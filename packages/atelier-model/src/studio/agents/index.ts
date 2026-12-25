@@ -9,4 +9,5 @@ export * from "./provenance-illustration.js";
 export * from "./extensions.js";
 export * from "./mcp.js";
 export * from "./emprises.js";
+export * from "./apercu.js";
 export * from "./capacites.js";

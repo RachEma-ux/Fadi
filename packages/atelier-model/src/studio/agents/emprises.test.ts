@@ -45,10 +45,52 @@ describe("A15.2 — emprises Studio pour un agent", () => {
     expect(r.ensemble).toMatchObject({ min: { z: 2 }, max: { z: 5 } });
   });
 
-  it("[−] rien d'inventé : l'ouverture répond « non_evalue » avec son motif, un identifiant absent « introuvable »", () => {
-    const r = emprisesStudioPourAgent(document(), ["o1", "inconnu", "o1"]);
+  it("[+] ouverture : le vide à travers l'épaisseur du mur hôte, cotes comptées depuis la base du mur", () => {
+    const d = document();
+    const mur = d.architecture!.find((e) => e.id === "m1")!, porte = d.architecture!.find((e) => e.id === "o1")!;
+    const r = emprisesStudioPourAgent({ ...d, architecture: [{ ...mur, base: 10 } as typeof mur, { ...porte, sill: 0.5 } as typeof porte] }, ["o1"]);
+    expect(r.objets).toEqual([{ id: "o1", famille: "ouverture", etat: "evalue", emprise: { min: { x: 2.5, y: -0.1, z: 10.5 }, max: { x: 3.5, y: 0.1, z: 12.6 }, dimensions: { x: 1, y: 0.2, z: 2.1 } } }]);
+  });
+
+  it("[+] PLA-040 : surface, subdivision, graphismes et occurrence ont leur emprise ; celle d'une surface est dite approchée", () => {
+    const boite = (id: string) => ({ id, type: "box" as const, placement: { origin: { x: 0, y: 0, z: 0 }, rotation: 0 }, width: 2, depth: 1, height: 4 });
+    const d = validateStudioDocument({
+      ...newStudioDocument("doc"),
+      surfaces: [{ id: "s", type: "surface-libre", degreU: 1, degreV: 1, lignes: 2, colonnes: 2, controle: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 3, z: 1 }, { x: 5, y: 0, z: 0 }, { x: 5, y: 3, z: 1 }] }],
+      subdivisions: [{ id: "sd", type: "surface-subdivision", niveau: 0, sommets: [{ x: 0, y: 0, z: 1 }, { x: 4, y: 0, z: 1 }, { x: 0, y: 2, z: 3 }], faces: [[0, 1, 2]] }],
+      graphismes: [
+        // Arche : la courbe culmine à y = 0,75, ses points de contrôle à y = 1.
+        { id: "sp", type: "spline", points: [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }, { x: 1, y: 0 }] },
+        { id: "ha", type: "hachure", contour: [{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 0, y: 2 }], angle: 0, espacement: 0.5 },
+        { id: "no", type: "symbole", symbole: "nord", position: { x: 10, y: 10 }, rotation: 0, echelle: 2 },
+      ],
+      composants: [{ id: "c", nom: "Bloc", solides: [boite("b")] }],
+      occurrences: [{ id: "oc", type: "occurrence", composantId: "c", placement: { origin: { x: 10, y: 0, z: 2 }, rotation: Math.PI / 2 } }],
+      cotesFaces: [{ id: "cf", type: "face-dimension", solidId: "b2", faces: ["base", "sommet"], toResolve: false }],
+      solides: [boite("b2")],
+      nonNatifs: [
+        { id: "n1", type: "non-native", origine: { format: "ifc", entite: "IfcColumn" }, raison: "representation-non-interpretable", empreinte: [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 2, y: 3 }] },
+        { id: "n2", type: "non-native", origine: { format: "ifc", entite: "IfcColumn" }, raison: "representation-non-interpretable" },
+      ],
+    });
+    const { objets } = emprisesStudioPourAgent(d);
+    expect(parId(objets, "s")).toMatchObject({ famille: "surface", etat: "evalue", approchee: true, emprise: { min: { x: 0, y: 0, z: 0 }, max: { x: 5, y: 3, z: 1 } } });
+    expect(parId(objets, "sd")).toMatchObject({ famille: "subdivision", etat: "evalue", emprise: { min: { x: 0, y: 0, z: 1 }, max: { x: 4, y: 2, z: 3 } } });
+    expect(parId(objets, "sd")).not.toHaveProperty("approchee");
+    expect(parId(objets, "sp")).toMatchObject({ famille: "graphisme", emprise: { min: { x: 0, y: 0 }, max: { x: 1, y: 0.75 } } });
+    expect(parId(objets, "ha")).toMatchObject({ emprise: { min: { x: 0, y: 0 }, max: { x: 3, y: 2 } } });
+    expect(parId(objets, "no")).toMatchObject({ emprise: { min: { x: 9, y: 9 }, max: { x: 11, y: 11 } } });
+    expect(parId(objets, "oc")).toMatchObject({ famille: "occurrence", etat: "evalue", emprise: { min: { x: 9, y: 0, z: 2 }, max: { x: 10, y: 2, z: 6 } } });
+    expect(parId(objets, "cf")).toEqual({ id: "cf", famille: "cote-face", etat: "non_evalue", motif: "une cote de face n’a pas d’emplacement propre : voir l’emprise du solide b2" });
+    expect(parId(objets, "n1")).toMatchObject({ famille: "non-natif", etat: "evalue", emprise: { min: { x: 1, y: 1 }, max: { x: 2, y: 3 } } });
+    expect(parId(objets, "n2")).toMatchObject({ etat: "non_evalue", motif: "objet importé sans empreinte en plan dans le fichier lu" });
+  });
+
+  it("[−] rien d'inventé : une ouverture sans mur répond « non_evalue » avec son motif, un identifiant absent « introuvable »", () => {
+    const d = document();
+    const r = emprisesStudioPourAgent({ ...d, architecture: d.architecture!.filter((e) => e.id !== "m1") }, ["o1", "inconnu", "o1"]);
     expect(r.objets).toEqual([
-      { id: "o1", famille: "ouverture", etat: "non_evalue", motif: "emprise portée par le mur hôte, non calculée seule" },
+      { id: "o1", famille: "ouverture", etat: "non_evalue", motif: "mur hôte introuvable : m1" },
       { id: "inconnu", etat: "introuvable" },
     ]);
     expect(r.ensemble).toBeNull();

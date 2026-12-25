@@ -32,7 +32,7 @@ export const SERVEUR_MCP_PLANCHE = Object.freeze({ name: "fadi-planche", title: 
 /** Chemin de la route MCP de la Planche sur le serveur de Fadi. */
 export const CHEMIN_MCP_PLANCHE = "/mcp/planche";
 
-export type NomOutilMcpPlanche = "planche_lister" | "planche_lire" | "planche_quantites" | "planche_emprises" | "planche_selection" | "planche_capture" | "planche_catalogue" | "planche_proposer" | "planche_proposition_etat" | "planche_proposer_script";
+export type NomOutilMcpPlanche = "planche_lister" | "planche_lire" | "planche_quantites" | "planche_emprises" | "planche_selection" | "planche_capture" | "planche_catalogue" | "planche_proposer" | "planche_proposition_etat" | "planche_proposer_script" | "planche_apercu_proposition";
 
 export interface OutilMcpPlanche {
   readonly name: NomOutilMcpPlanche;
@@ -107,6 +107,12 @@ export const OUTILS_MCP_PLANCHE: readonly OutilMcpPlanche[] = Object.freeze([
       pattern:"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},required:["plancheId","propositionId"]},annotations:lecture,
   },
   {
+    name:"planche_apercu_proposition",title:"Voir l’aperçu d’une proposition",
+    description:"Image PNG, vue de dessus, d’une proposition en attente de ce jeton : ce qu’elle créerait, modifierait ou supprimerait dans la version enregistrée. Rien n’est écrit ni enregistré. Un script n’a pas d’aperçu : aucun de ses gestes n’est calculé avant l’accord.",
+    inputSchema:{type:"object",additionalProperties:false,properties:{plancheId:identifiantPlanche,propositionId:{type:"string",maxLength:36,
+      pattern:"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},required:["plancheId","propositionId"]},annotations:lecture,
+  },
+  {
     name:"planche_proposer_script",title:"Proposer un script à lire",
     description:"Dépose un script du catalogue fermé, une commande planche.* par ligne et arguments JSON. Aucun JavaScript libre, aucun calcul avant accord humain.",
     inputSchema:{type:"object",additionalProperties:false,properties:{
@@ -171,7 +177,7 @@ const erreur = (id: IdJsonRpc, code: number, message: string) => ({ jsonrpc: "2.
 export type ReponseMcpPlanche = ReturnType<typeof reponse> | ReturnType<typeof erreur>;
 
 const INSTRUCTIONS =
-  "Planche Fadi : planche_lister donne les Planches de votre portée, planche_lire la version enregistrée sur le serveur d’une Planche. planche_quantites donne ses métrés, planche_emprises ses boîtes englobantes. Vous pouvez proposer un lot ; seul le propriétaire peut confirmer l’application dans sa Planche.";
+  "Planche Fadi : planche_lister donne les Planches de votre portée, planche_lire la version enregistrée sur le serveur d’une Planche. planche_quantites donne ses métrés, planche_emprises ses boîtes englobantes. Vous pouvez proposer un lot et voir son effet avec planche_apercu_proposition ; seul le propriétaire peut confirmer l’application dans sa Planche.";
 
 /** Un message JSON-RPC 2.0 ; `null` pour une notification (aucune réponse). */
 export async function traiterMessageMcpPlanche(message: unknown, g: GestionnairesMcpPlanche): Promise<ReponseMcpPlanche | null> {

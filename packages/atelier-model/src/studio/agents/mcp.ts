@@ -83,6 +83,12 @@ export const STUDIO_OUTILS_MCP: readonly StudioOutilMcp[] = Object.freeze([
     inputSchema: { type: "object", additionalProperties: false, properties: { propositionId: ident }, required: ["propositionId"] },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
+  {
+    name: "studio_apercu_proposition", title: "Aperçu d’une proposition", permission: "lire-propositions", confirmation: false,
+    description: "Image PNG en plan d’une proposition en attente : ce qu’elle créerait, modifierait ou supprimerait, sur le dessin de sa révision de base. Rien n’est écrit ni enregistré ; seul le compte du jeton qui a proposé la reçoit.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { propositionId: ident }, required: ["propositionId"] },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
 ] as StudioOutilMcp[]);
 
 /** Outils du registre tels qu'un agent les lit : seulement les commandes persistées, avec leur schéma tel quel. */
@@ -118,7 +124,7 @@ export function studioArgumentsMcpValides(outil: StudioOutilMcp, args: unknown):
   return null;
 }
 
-export interface StudioResultatOutilMcp { contenu: unknown; erreur: boolean }
+export interface StudioResultatOutilMcp { contenu: unknown; erreur: boolean; /** Image PNG en base64, jointe au texte. */ imagePng?: string }
 export interface StudioGestionnairesMcp {
   /** Permissions accordées à l'adaptateur (déclaration autorisée) ; un outil hors permission est refusé. */
   permissions: ReadonlySet<StudioPermissionExtension>;
@@ -145,7 +151,7 @@ export async function studioTraiterMessageMcp(message: unknown, g: StudioGestion
       const version = (STUDIO_MCP_VERSIONS_PROTOCOLE as readonly unknown[]).includes(demandee) ? demandee : STUDIO_MCP_VERSIONS_PROTOCOLE[0];
       return reponse(id, {
         protocolVersion: version, capabilities: { tools: { listChanged: false } }, serverInfo: STUDIO_MCP_SERVEUR,
-        instructions: "Studio : lisez avec studio_lire_variante, situez les objets avec studio_emprises, proposez avec studio_proposer_commandes. Aucune proposition n’est écrite avant la confirmation de la personne dans Studio.",
+        instructions: "Studio : lisez avec studio_lire_variante, situez les objets avec studio_emprises, proposez avec studio_proposer_commandes, voyez l’effet avec studio_apercu_proposition. Aucune proposition n’est écrite avant la confirmation de la personne dans Studio.",
       });
     }
     case "ping": return reponse(id, {});
@@ -159,7 +165,7 @@ export async function studioTraiterMessageMcp(message: unknown, g: StudioGestion
       const invalide = studioArgumentsMcpValides(outil, args);
       if (invalide) return erreur(id, -32602, invalide);
       const r = await g.appelerOutil(outil.name, args as Record<string, unknown>);
-      return reponse(id, { content: [{ type: "text", text: JSON.stringify(r.contenu) }], structuredContent: r.contenu, isError: r.erreur });
+      return reponse(id, { content: [{ type: "text", text: JSON.stringify(r.contenu) }, ...(r.imagePng === undefined ? [] : [{ type: "image", data: r.imagePng, mimeType: "image/png" }])], structuredContent: r.contenu, isError: r.erreur });
     }
     default: return erreur(id, -32601, `Méthode inconnue : ${m.method}`);
   }

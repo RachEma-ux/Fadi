@@ -156,6 +156,9 @@ export interface StudioSurface3d {
   controle: { points: StudioPoint3[]; segments: [number, number][] };
 }
 
+/** Triangles du maillage d'affichage, sans le calculer. */
+export const studioNombreTrianglesSurface = (s: StudioSurfaceLibre): number => 2 * echantillons(s.lignes, s.degreU) * echantillons(s.colonnes, s.degreV);
+
 export function studioMaillageSurface(s: StudioSurfaceLibre): StudioSurface3d {
   const nu = echantillons(s.lignes, s.degreU), nv = echantillons(s.colonnes, s.degreV);
   const vertices: StudioPoint3[] = [];

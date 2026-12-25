@@ -18,13 +18,13 @@ F23.2 à F23.5 (lecture, propositions, scripts, Blender, catalogue) sont fusionn
 
 ## Cartographie
 
-La table complète est dans [`A15-CARTOGRAPHIE.tsv`](A15-CARTOGRAPHIE.tsv) : une ligne par outil MCP déclaré dans le code, soit 10 pour la Planche (9 en A15.0, `planche_emprises` ajouté en A15.1) (`packages/sandbox-planche-model/src/agents-mcp.ts`, route `/mcp/planche`) et 6 pour Studio (5 en A15.0, `studio_emprises` ajouté en A15.2) (`packages/atelier-model/src/studio/agents/mcp.ts`, route `/mcp/studio`). Chaque ligne donne le niveau, l'accord humain, la trace, l'aperçu, les refus, le fichier du code, un test qui le prouve et un constat. Le constat dit si ce test a été joué pour ce lot.
+La table complète est dans [`A15-CARTOGRAPHIE.tsv`](A15-CARTOGRAPHIE.tsv) : une ligne par outil MCP déclaré dans le code, soit 11 pour la Planche (9 en A15.0, `planche_emprises` ajouté en A15.1, `planche_apercu_proposition` en E06) (`packages/sandbox-planche-model/src/agents-mcp.ts`, route `/mcp/planche`) et 7 pour Studio (5 en A15.0, `studio_emprises` ajouté en A15.2, `studio_apercu_proposition` en E06) (`packages/atelier-model/src/studio/agents/mcp.ts`, route `/mcp/studio`). Chaque ligne donne le niveau, l'accord humain, la trace, l'aperçu, les refus, le fichier du code, un test qui le prouve et un constat. Le constat dit si ce test a été joué pour ce lot.
 
 Niveaux (liste fermée, d'après MISSION-DOT-FADI ligne 12) : `consultation`, `consultation-sur-accord`, `proposition`, `simulation`, `validation`, `ecriture`.
 
 | Niveau | Planche | Studio |
 |---|---|---|
-| consultation | `planche_lister`, `planche_lire`, `planche_quantites`, `planche_emprises` (A15.1), `planche_catalogue`, `planche_proposition_etat` | `studio_lister_etudes`, `studio_lire_variante`, `studio_emprises` (A15.2), `studio_outils`, `studio_etat_proposition` |
+| consultation | `planche_lister`, `planche_lire`, `planche_quantites`, `planche_emprises` (A15.1), `planche_catalogue`, `planche_proposition_etat`, `planche_apercu_proposition` (E06) | `studio_lister_etudes`, `studio_lire_variante`, `studio_emprises` (A15.2), `studio_outils`, `studio_etat_proposition`, `studio_apercu_proposition` (E06) |
 | consultation-sur-accord | `planche_selection`, `planche_capture` | — |
 | proposition | `planche_proposer`, `planche_proposer_script` | `studio_proposer_commandes` |
 | simulation | aucun outil propre : l'exécution à blanc (`simulerPropositionAgent`) se fait dans `planche_proposer`, avant dépôt | aucun outil propre |
@@ -49,7 +49,7 @@ Le noyau offre des fonctions spatiales pures ou proches : `picking.ts` (`tablePi
 |---|---|---|
 | M1 | Aucune consultation spatiale pour l'agent (**levé en partie par A15.1 et A15.2** : emprises Planche et Studio) | Les outils lisent le dessin (Planche) ou le document (Studio), pas de positions, d'emprises, de points de vue ni de trajets calculés par le noyau 3D. |
 | M2 | Pas d'outil de simulation séparé | La simulation n'existe que dans le dépôt d'une proposition Planche. Studio n'a pas d'exécution à blanc côté agent. |
-| M3 | Aperçu visuel de la proposition | L'aperçu est un bilan chiffré. Une image n'est possible que par `planche_capture`, avec l'accord de la personne, et montre la vue courante, pas la proposition. |
+| M3 | Aperçu visuel de la proposition (**levé par E06**) | L'aperçu est un bilan chiffré. Une image n'est possible que par `planche_capture`, avec l'accord de la personne, et montre la vue courante, pas la proposition. |
 | M4 | Annotation `destructiveHint` incohérente (**levé par A15.1** : `true` partout) | `planche_proposer` et `planche_proposer_script` : `false` ; `studio_proposer_commandes` : `true`. Aucune des deux n'écrit sans accord. |
 | M5 | Accès du serveur au noyau 3D | Le noyau est côté navigateur. Un outil spatial serveur demanderait soit un calcul pur partagé, soit le pont navigateur déjà utilisé par la sélection et la capture (`sandbox-agents-pont.ts`). |
 
@@ -78,6 +78,14 @@ Plan visé par le coordinateur, empilé sur A15.1, mêmes décisions D2 et D3 : 
 - `mcp.ts` : outil `studio_emprises` (`studyId`, `variantId`, `revisionId` facultatif, `objets` facultatif de 1 à 200 identifiants), lecture seule, permission existante `lire-variante`, liste contrôlée avant le gestionnaire.
 - `apps/api/src/lib/studio-agents.ts` : lecture par `readStudioContext`, mêmes droits que `studio_lire_variante` ; réponse avec `revisionId`, unité `m`, plan (x, y) commun aux repères `local-2d` et `local-3d` comme le cadrage de la planche 2D, z en `local-3d` ; journal `outil.appeler` existant.
 - Exigences du concept V3 (ext. 12) pour cet outil : **exécution traçable** (journal, révision rendue), **prévisualisation** sans objet (lecture seule), **refus** (permission, liste invalide, révision introuvable).
+
+## E06 — emprises de toutes les familles Studio et aperçu avant accord (25 décembre 2026, PLA-040 et PLA-039)
+
+- **Emprises Studio** : ouvertures (vide à travers l'épaisseur du mur hôte), surfaces libres (maillage d'affichage : `approchee: true`), subdivisions, graphismes (extremums exacts des splines), occurrences de composants et objets importés qui portent une empreinte. Restent « non_evalue », avec leur motif : cotes de face, objets importés sans empreinte, implantations indicatives.
+- **Aperçu (M3)** : outils `studio_apercu_proposition` et `planche_apercu_proposition`, en lecture seule. Le serveur rejoue le lot en mémoire sur la version de base et rend une image PNG de 1 024 × 768 : inchangé, place d'avant, supprimé, modifié, créé, chacun avec sa couleur et son trait. Le cadre suit les changements. Un élément changé qui ne se dessine pas est nommé.
+- **Calcul à part et borné** : l'aperçu et `studio_emprises` se calculent dans un programme à part (`apps/api/src/lib/calcul-agent.ts`), arrêté au bout de 8 s, un à la fois par compte. L'aperçu admet 50 000 traits et 200 000 triangles par dessin, comptés avant tout maillage ; les emprises, 500 000 triangles par demande. Au-delà, la réponse est « non_evalue » avec son motif, jamais une image tronquée.
+- **Rien n'est écrit** hors du journal des appels. L'image n'est rendue qu'au compte qui a proposé (Studio) ou au jeton qui a proposé (Planche), tant que la proposition attend. Un script de la Planche n'a pas d'aperçu : aucun de ses gestes n'est calculé avant l'accord.
+- **Limites** : vue de dessus seulement ; un déplacement vertical se voit à la couleur, sans place d'avant ; les textes Studio sont figurés par leur cadre ; les annotations de la Planche (cotes, textes, guides) ne sont pas dessinées.
 
 ## Garde
 

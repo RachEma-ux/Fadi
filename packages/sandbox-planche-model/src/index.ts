@@ -264,6 +264,7 @@ export * from "./gabarits-documentaires.js";
 export * from "./edition-gabarits-documentaires.js";
 
 export * from "./agents-propositions.js";
+export * from "./agents-apercu.js";
 export * from "./agents-propositions-pont.js";
 export * from "./chantier-feuille.js";
 export * from "./edition-chantier-feuille.js";

@@ -18,6 +18,8 @@ import {
   type GestionnairesMcpPlanche, type NomOutilMcpPlanche, type PorteeJetonAgent, type ResultatOutilMcpPlanche,
 } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
+import { LEGENDE_APERCU } from "./apercu-agent.js";
+import { calculerPourAgent } from "./calcul-agent.js";
 import { newId } from "./ids.js";
 import { pontAgents, reponsePontSchema, type ClePont, type TypePont } from "./sandbox-agents-pont.js";
 
@@ -290,6 +292,27 @@ async function proposer(ctx:ContexteAgentPlanche,planche:string,brut:unknown,scr
 
   return {contenu:p?{etat:"attente",propositionId:p.id,expiration:p.expiration}:{etat:"indisponible"},erreur:false};
 }
+/**
+ * Aperçu d'une proposition en attente de CE jeton (A15, manque M3) : le lot rejoué à blanc sur la version enregistrée,
+ * comme au dépôt mais dans un programme à part (`calcul-agent.ts`) ; ni la Planche ni la proposition ne changent. Une version avancée depuis ne donne pas d'aperçu.
+ */
+async function apercuProposition(ctx:ContexteAgentPlanche,planche:string,id:string):Promise<ResultatOutilMcpPlanche>{
+  const absent={contenu:{etat:"indisponible"},erreur:false};
+  if(!dansPorteeJeton(ctx.portee,planche))return absent;
+  const d=propositionsAgents.lister(ctx.proprietaireId,planche).find(x=>x.id===id&&x.jeton===ctx.jetonId);
+  if(!d)return absent;
+  const non=(motif:string)=>({contenu:{etat:"non_evalue",propositionId:id,motif},erreur:false});
+  // Avant l'accord, aucun geste d'un script n'est calculé.
+  if(d.demande.script!==undefined)return non("script");
+  const b=await donnerBaseProposition({compte:ctx.proprietaireId,planche,jeton:ctx.jetonId});
+  if(!b)return absent;
+  if(b.version!==d.demande.versionBase||b.incarnation!==d.incarnation)return non("perimee");
+  const c=await calculerPourAgent(ctx.proprietaireId,{genre:"apercu-planche",modele:b.modele,version:b.version,demande:d.demande});
+  if(c.etat!=="image")return non(c.etat==="non_evalue"?c.motif:c.etat==="trop_lourd"?"dessin_trop_lourd":c.etat==="occupe"?"calcul_occupe":"calcul_indisponible");
+  const {dessin,...bilan}=c.image,commun={propositionId:id,versionBase:b.version,empreinte:c.empreinte,unite:"m",...bilan};
+  if(!dessin)return {contenu:{etat:"vide",...commun},erreur:false};
+  return {contenu:{etat:"evalue",vue:"dessus",legende:LEGENDE_APERCU,metresParPixel:dessin.metresParPixel,...commun},imagePng:dessin.png,erreur:false};
+}
 export async function listerPropositionsAgent(compte:string,planche:string){
   const ds=propositionsAgents.lister(compte,planche);
   const b=await Promise.all(ds.map(d=>versionJetonPont({compte:d.compte,planche:d.planche,destinataire:d.jeton,type:"selection"})));
@@ -341,12 +364,13 @@ export function gestionnairesMcpPlanche(ctx: ContexteAgentPlanche, incarnationPr
         : nom==="planche_proposer"||nom==="planche_proposer_script" ? await proposer(ctx,planche,args["lot"],nom==="planche_proposer_script",incarnationProposition)
         : nom==="planche_proposition_etat" ? {contenu:{etat:dansPorteeJeton(ctx.portee,planche)?
           propositionsAgents.statut({compte:ctx.proprietaireId,planche,jeton:ctx.jetonId},String(args["propositionId"])):"indisponible"},erreur:false}
+        : nom==="planche_apercu_proposition" ? await apercuProposition(ctx,planche,String(args["propositionId"]))
         : nom === "planche_lister" ? { contenu: await listerPlanches(ctx), erreur: false }
         : nom === "planche_emprises" ? await lireEmprises(ctx, planche, Array.isArray(args["objets"]) ? args["objets"].map(String) : undefined)
         : nom === "planche_selection" || nom === "planche_capture"
           ? await lireVueAgent(ctx, nom === "planche_capture" ? "capture" : "selection", String(args["plancheId"]), typeof args["demandeId"]==="string"?args["demandeId"]:undefined)
           : await lirePlanche(ctx, String(args["plancheId"]), nom === "planche_quantites");
-      await journal(ctx.proprietaireId, "agent", "outil.appeler", { jetonId: ctx.jetonId, outil: nom, plancheId: nom!=="planche_lister"&&nom!=="planche_catalogue"&&nom!=="planche_proposition_etat"&&!r.erreur?planche:null });
+      await journal(ctx.proprietaireId, "agent", "outil.appeler", { jetonId: ctx.jetonId, outil: nom, plancheId: nom!=="planche_lister"&&nom!=="planche_catalogue"&&nom!=="planche_proposition_etat"&&nom!=="planche_apercu_proposition"&&!r.erreur?planche:null });
       return r;
     },
   };
