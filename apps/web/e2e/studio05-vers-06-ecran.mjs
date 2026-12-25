@@ -202,10 +202,16 @@ async function jouer(langue, largeur) {
   assert.equal(await resume05(), `${T.parcours}. ${T.resumeDifferentes}.`);
   assert.equal(espaces(await differentes.innerText()), `${T.differentes} ${T.revision(p2.revision)} ${T.etude} ${T.revision(p1.revision)} ${T.autre}`);
   assert.equal(await envoi.locator("[data-livrer-envoi-etude]").inputValue(), autreEtude, "l'étude en retard est proposée");
+  // Plusieurs études nommées : chaque nom ouvre la sienne, aucun bouton ne laisse deviner laquelle s'ouvre.
+  const adresses = (zone) => zone.locator("a").evaluateAll((l) => l.map((x) => [x.textContent, x.getAttribute("href")]));
+  const [une, autre] = [[T.etude, etude], [T.autre, autreEtude]].map(([nom, cle]) => [nom, `/studio/analyse-economique?etude=${cle}`]);
+  assert.deepEqual(await adresses(differentes), [une, autre]);
+  assert.equal(await envoi.locator(".as-lien-bouton").count(), 0);
   await sansDebordement("deux révisions");
   await capture("05-F-deux-revisions", destinataires);
   await geste.click();
   await differentes.waitFor({ state: "detached" });
+  assert.deepEqual((await adresses(envoi)).sort(), [une, autre].sort(), "études alignées : chaque nom ouvre la sienne");
   assert.equal(await resume05(), `${T.parcours}. ${T.recue(p2.revision)}.`);
 
   // --- Studio 06 s'ouvre sur le poste à mettre à jour : avant, après ; adopter, revenir, adopter.

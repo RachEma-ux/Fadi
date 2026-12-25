@@ -12,12 +12,20 @@ import { remplir } from "./messages-recit";
 
 const ECONOMIE = "/studio/analyse-economique";
 
-function Recu({ envoi, destinations }: { envoi: EnvoiLu; destinations: EnvoisLus["destinations"] }) {
+const adresseEtude = (etude: string) => `${ECONOMIE}?etude=${encodeURIComponent(etude)}`;
+
+/** Nom d'une étude économique ; il l'ouvre dès que plusieurs études sont nommées, pour qu'aucune ouverture ne soit ambiguë. */
+function NomEtude({ etude, question, lien }: { etude: string; question: string; lien: boolean }) {
+  const nom = <strong translate={translateNomSaisi(question)}>{question}</strong>;
+  return lien ? <Link to={adresseEtude(etude)} data-livrer-envoi-ouvrir={etude}>{nom}</Link> : nom;
+}
+
+function Recu({ envoi, destinations, lien = false }: { envoi: EnvoiLu; destinations: EnvoisLus["destinations"]; lien?: boolean }) {
   const question = destinations.find((d) => d.id === envoi.etude)?.question;
   return (
     <p className="as-recu" data-livrer-envoi-recu={envoi.etude}>
       {question === undefined ? <span>{remplir(E.recueAutre, String(envoi.revision), instantEnvoi(envoi.envoyeLe))}</span>
-        : <><span>{remplir(E.recuePar, String(envoi.revision), instantEnvoi(envoi.envoyeLe))}</span> <strong translate={translateNomSaisi(question)}>{question}</strong></>}.
+        : <><span>{remplir(E.recuePar, String(envoi.revision), instantEnvoi(envoi.envoyeLe))}</span> <NomEtude etude={envoi.etude} question={question} lien={lien} /></>}.
     </p>
   );
 }
@@ -42,24 +50,25 @@ export function EnvoiStudio06({ envois, revision, enCours, envoyer, recharger }:
     recue: ["ok", E.recue], "nouvelle-revision": ["alerte", remplir(E.revisionNonEnvoyee, String(revision))], refuse: ["refus", E.refuse],
   }[etat] as [string, string];
   const differentes = revisionsDifferentes(envois);
+  const plusieurs = differentes.length > 0 || envois.envois.length > 1;
   const nouvelle = etat === "nouvelle-revision";
   const formulaire = etat !== "sans-mesure" && etat !== "sans-etude" && restantes.length > 0;
   return (
     <div className="as-destinataire" data-livrer-envoi={etat}>
       <p><strong>{E.titre}</strong> <span className={"as-badge " + classe}>{badge}</span></p>
-      {envois.envois.map((x) => <Recu key={x.id} envoi={x} destinations={envois.destinations} />)}
-      {envois.envois.length === 0 && envois.anterieur && <Recu envoi={envois.anterieur} destinations={envois.destinations} />}
+      {envois.envois.map((x) => <Recu key={x.id} envoi={x} destinations={envois.destinations} lien={plusieurs} />)}
+      {envois.envois.length === 0 && envois.anterieur && <Recu envoi={envois.anterieur} destinations={envois.destinations} lien={plusieurs} />}
       {differentes.length > 0 && (
         <p className="as-alerte" role="status" data-livrer-envoi-differentes="">
           <span>{E.differentes}</span>
-          {differentes.map((d, i) => <span key={i}><span>{remplir(E.recueUne, String(d.revision))}</span>, <strong translate={translateNomSaisi(d.question)}>{d.question}</strong></span>)}
+          {differentes.map((d, i) => <span key={i}><span>{remplir(E.recueUne, String(d.revision))}</span>, <NomEtude etude={d.etude} question={d.question} lien /></span>)}
         </p>
       )}
       {etat === "recue" && (
         <>
           <p className="as-aide">{E.gestePoste}</p>
-          {envois.destinations.some((d) => d.id === envois.envois[0]!.etude) && (
-            <Link className="as-lien-bouton" to={`${ECONOMIE}?etude=${encodeURIComponent(envois.envois[0]!.etude)}`}><Icon name="arrow-right" size={16} />{E.ouvrir}</Link>
+          {!plusieurs && envois.destinations.some((d) => d.id === envois.envois[0]!.etude) && (
+            <Link className="as-lien-bouton" to={adresseEtude(envois.envois[0]!.etude)}><Icon name="arrow-right" size={16} />{E.ouvrir}</Link>
           )}
         </>
       )}

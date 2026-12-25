@@ -50,7 +50,7 @@ describe("QA-29 · envoi des mesures à Studio 06 (écran de Studio 05)", () => 
   it("nomme les révisions quand les études n'ont pas la même, et propose celle en retard", () => {
     const deux = [{ etude: "8", revision: 2 }, { etude: "7", revision: 4 }];
     const e = lue({ envois: [envoi("7", 4)], revisions: deux });
-    expect(revisionsDifferentes(e)).toEqual([{ question: "Coût ?", revision: 4 }, { question: "Autre ?", revision: 2 }]);
+    expect(revisionsDifferentes(e)).toEqual([{ etude: "7", question: "Coût ?", revision: 4 }, { etude: "8", question: "Autre ?", revision: 2 }]);
     expect([ouvrirEnvoi(e), resumeEnvoi(e, 4), destinationProposee(e, situationEnvoi(e).restantes)]).toEqual([true, E.resumeDifferentes, "8"]);
     // Une révision plus récente que les deux : le dernier envoi ne masque pas l'étude la plus en retard.
     const suite = lue({ anterieur: envoi("7", 4), revisions: deux });

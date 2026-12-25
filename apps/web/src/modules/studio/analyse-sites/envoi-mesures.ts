@@ -82,9 +82,9 @@ export function situationEnvoi(e: EnvoisLus): SituationEnvoi {
 }
 
 /** Études du projet qui n'ont pas reçu la même révision, la plus récente d'abord ; vide si toutes ont la même. */
-export function revisionsDifferentes(e: EnvoisLus): readonly { readonly question: string; readonly revision: number }[] {
+export function revisionsDifferentes(e: EnvoisLus): readonly { readonly etude: string; readonly question: string; readonly revision: number }[] {
   if (new Set(e.revisions.map((r) => r.revision)).size < 2) return [];
-  return e.revisions.flatMap((r) => { const d = e.destinations.find((x) => x.id === r.etude); return d ? [{ question: d.question, revision: r.revision }] : []; })
+  return e.revisions.flatMap((r) => { const d = e.destinations.find((x) => x.id === r.etude); return d ? [{ etude: r.etude, question: d.question, revision: r.revision }] : []; })
     .sort((a, b) => b.revision - a.revision);
 }
 
