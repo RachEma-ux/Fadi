@@ -20,6 +20,11 @@ PR #915 (`claude/project-thread-yrmaee`), sur le groupe B (#914).
 - **Vérifié localement.** Types, modèles, suite API sans base, construction, recettes `position-membres`, `projet-contenus`, `studio06-publier` et `studio-import-planche`.
 - **Non vérifié.** CI complète et suites DB-3 (CI seulement).
 
+## B5-b — Essais Studio sous bail · 2026-12-22 (heure suisse 16:50)
+
+- **Implémenté.** Prise courte, calcul hors transaction, issue écrite par le seul détenteur du jeton, reprise des baux échus. `REVUE-G1-03.md` régénérée.
+- **Vérifié localement.** Types, essais purs, migrations sur base neuve, recette `studio-cmd.mjs`.
+- **Non vérifié.** Suites DB-3 (CI seulement).
 ## Groupe B — Mise à jour depuis la Planche, Studio 05, façade P.118 · 2026-12-22 (heure suisse 16:30)
 
 PR #914 (`claude/project-thread-1sgn9b-groupe-b3`), sur le groupe A (#913).

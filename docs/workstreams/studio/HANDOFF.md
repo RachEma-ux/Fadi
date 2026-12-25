@@ -21,6 +21,11 @@ PR #915 (`claude/project-thread-yrmaee`) : les lectures d'un projet partagé sui
 - Un code ou un nom de projet servi hors de ses routes passe par `identiteDeProjet` ; une route déclare les champs qu'elle contrôle.
 - Mettre à jour une variante depuis une Planche demande le droit d'export, à l'aperçu et à l'application.
 
+## Reprise B5-b — 2026-12-22 (heure suisse 16:50)
+
+Branche `claude/project-thread-md3w9j` : essais Studio pris sous bail avec jeton (0101), rejeu unique par `requestId` (index 0105), courriels sous jeton (0102). Un essai interrompu passe en échec « interrompu », sans relance. Fiche : `../moteur-3d/ce-05/B5B-FILES-STUDIO-COURRIELS.md`.
+
+- Prochaine action : constater les suites DB-3 en CI, puis fusion.
 ## Reprise groupe B — 2026-12-22 (heure suisse 16:30)
 
 PR #914 (`claude/project-thread-1sgn9b-groupe-b3`) réunit IP-2, la suite Studio 05 (soleil, Comparer 1 à 8c, contours lot A), la façade P.118, le déplacement d'un mur et la feuille vide, sur le groupe A (#913).

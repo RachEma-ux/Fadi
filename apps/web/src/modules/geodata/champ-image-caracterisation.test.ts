@@ -1,0 +1,43 @@
+/**
+ * Compute Engine, lot B8.1 (CE-08) : caractérisation de l'image d'un champ GeoData (`imageGrille`), écrite avant le calcul
+ * hors du fil principal et vraie avant comme après. L'empreinte des octets ne change qu'avec une nouvelle version de
+ * l'algorithme (`VERSION_CHAMP_IMAGE`). Grilles synthétiques d'essai : aucune donnée de projet.
+ */
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { grilleDuPas, grilleTypeeDuPas, imageGrille, imageGrilleTypee } from "./champs-ops";
+import type { GrilleServie, PasServi } from "./client";
+
+const grille = (width: number, height: number, values: (number | null)[] | null, mask?: boolean[]): GrilleServie =>
+  ({ x0: -7, y0: 33, dx: 0.5, dy: 0.5, width, height, values, ...(mask ? { mask } : {}) }) as GrilleServie;
+const PAS_SCALAIRE: PasServi = { instant: "2026-01-01T00:00:00Z", grille: grille(4, 3, [0, 1, 2, 3, null, 5, Number.NaN, 7, 8, 9, 10, 11], [true, true, true, true, true, true, true, false, true, true, true, true]) };
+const PAS_VECTORIEL: PasServi = { instant: "2026-01-01T01:00:00Z", u: grille(3, 2, [3, 0, null, 1, 2, 5]), v: grille(3, 2, [4, 1, 2, 1, null, 12]) };
+const BORNES = { min: 0, max: 13 };
+const empreinte = (o: { rgba: Uint8ClampedArray } | null) => (o ? createHash("sha256").update(o.rgba).digest("hex") : null);
+
+describe("B8.1 — image d'un champ, caractérisation", () => {
+  it("octets figés d'imageGrille (version d'algorithme 1) : valeur absente, non finie ou masquée transparente, nord en haut", () => {
+    const s = imageGrille(grilleDuPas(PAS_SCALAIRE), BORNES)!;
+    expect([s.largeur, s.hauteur]).toEqual([4, 3]);
+    // Ligne 0 de l'image = dernière ligne de la grille (nord) ; cellule (0,0) de la grille = début de la ligne 2.
+    expect([...s.rgba.slice(32, 36)]).toEqual([247, 244, 214, 200]);
+    for (const k of [4, 6, 7]) expect(s.rgba[((2 - Math.floor(k / 4)) * 4 + (k % 4)) * 4 + 3]).toBe(0);
+    expect(empreinte(s)).toBe("29623cef0a39e5f3ebaecea95615498f26a8ffd05cd1f45b8dc4423ee2e9f57d");
+    const v = imageGrille(grilleDuPas(PAS_VECTORIEL), BORNES)!;
+    expect(empreinte(v)).toBe("3b3bb4f321b86ac713b286eb184698a63fa2bded001d6f5a21b3cee6d7d69ac5");
+    expect(imageGrille(grille(2, 2, [5, 5, 5, 5]), { min: 5, max: 5 })!.rgba[3]).toBe(200);
+    expect(imageGrille(grille(2, 2, null), BORNES)).toBeNull();
+  });
+
+
+  it("B8.1-c : la grille typée (NaN pour une valeur absente, masque 0/1) donne les mêmes octets qu'imageGrille", () => {
+    const valeurs = [0, Number.POSITIVE_INFINITY, null, -3, 2.5, Number.NaN];
+    const cas: PasServi[] = [PAS_SCALAIRE, PAS_VECTORIEL, { instant: "x", grille: grille(3, 2, valeurs, [true, true, false, true, true, true]) }, { instant: "y", grille: grille(2, 2, null) }];
+    for (const p of cas) {
+      const typee = grilleTypeeDuPas(p);
+      expect(empreinte(imageGrilleTypee(typee, BORNES))).toBe(empreinte(imageGrille(grilleDuPas(p), BORNES)));
+    }
+    expect(Number.isNaN(grilleTypeeDuPas(cas[2]!).values![2])).toBe(true);
+    expect(empreinte(imageGrilleTypee(grilleTypeeDuPas({ instant: "z", grille: grille(2, 2, [5, 5, 5, 5]) }), { min: 5, max: 5 }))).toBe(empreinte(imageGrille(grille(2, 2, [5, 5, 5, 5]), { min: 5, max: 5 })));
+  });
+});

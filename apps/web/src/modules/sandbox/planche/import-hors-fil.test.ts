@@ -4,24 +4,29 @@ import {
 } from "@parcours/sandbox-planche-model";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BUDGET_IMPORT_S, borneImport, lancerImport, lireDebit, type TravailleurImport } from "./import-hors-fil";
-import type { DemandeImport, MessageImport } from "./import-planche.worker";
+import { BUDGET_IMPORT_S, borneImport, hoteImport, lancerImport, lireDebit, noterPose } from "./import-hors-fil";
+import { NATURE_ETALONNER, NATURE_IMPORTER, NATURE_REFERENCE, type ReponseImport } from "./import-traitements";
 
-class Faux implements TravailleurImport {
-  onmessage: ((e: { data: MessageImport }) => void) | null = null;
-  onerror: ((e: unknown) => void) | null = null;
-  recus: DemandeImport[] = [];
+/** Demande reçue par le travailleur (protocole commun, B8.3). */
+interface Recue { readonly id: number; readonly nature: string; readonly charge: Record<string, unknown> }
+
+/** Faux Worker : écouteurs de l'hôte commun, demandes reçues, réponses injectées. */
+class Faux {
+  private ecouteurs: Record<string, ((e: unknown) => void)[]> = {};
+  recus: Recue[] = [];
   arrete = false;
-  postMessage(m: DemandeImport): void {
-    this.recus.push(m);
-  }
-  terminate(): void {
-    this.arrete = true;
-  }
-  repondre(m: MessageImport): void {
-    this.onmessage?.({ data: m });
-  }
+  addEventListener(type: string, f: (e: unknown) => void): void { (this.ecouteurs[type] ??= []).push(f); }
+  removeEventListener(): void {}
+  postMessage(m: Recue): void { this.recus.push(m); }
+  terminate(): void { this.arrete = true; }
+  emettre(type: string, e: unknown): void { for (const f of this.ecouteurs[type] ?? []) f(e); }
+  /** Réponse à la dernière demande reçue. */
+  repondre(valeur: ReponseImport | Record<string, unknown>): void { this.emettre("message", { data: { id: this.recus.at(-1)!.id, valeur } }); }
+  progresser(progression: { etape: string; fait?: number; total?: number }): void { this.emettre("message", { data: { id: this.recus.at(-1)!.id, progression } }); }
+  get worker(): Worker { return this as unknown as Worker; }
 }
+const env = (w: Faux) => ({ creer: () => w.worker, workerDisponible: () => true });
+const tour = () => new Promise<void>((r) => setTimeout(r, 0));
 
 const memoire = new Map<string, string>();
 beforeEach(() => {
@@ -39,34 +44,112 @@ describe("import hors du fil principal (cas 4, étape 7a)", () => {
   it("sans débit gardé : étalonnage d'abord, puis import avec la borne mesurée", async () => {
     const w = new Faux();
     const etats: string[] = [];
-    const x = lancerImport(demande, (e) => etats.push(e.phase), { creer: () => w });
-    expect(w.recus[0]).toEqual({ genre: "etalonner" });
+    const x = lancerImport(demande, (e) => etats.push(e.phase), env(w));
+    await tour();
+    expect(w.recus[0]).toEqual({ id: 1, nature: NATURE_ETALONNER, charge: {} });
     w.repondre({ genre: "etalon", trianglesParSeconde: 5000 });
+    await tour();
     expect(lireDebit()?.trianglesParSeconde).toBe(5000);
-    expect(w.recus[1]).toMatchObject({ genre: "importer", borne: 100000 });
-    w.repondre({ genre: "lu", triangles: 10, echelleFichier: null });
-    w.repondre({ genre: "progression", fait: 10, total: 10 });
+    expect(w.recus[1]).toMatchObject({ nature: NATURE_IMPORTER, charge: { borne: 100000, format: "obj" } });
+    w.progresser({ etape: "lu", total: 10 });
+    w.progresser({ etape: "insertion", fait: 10, total: 10 });
     w.repondre({ genre: "fini", contenus: [], ignores: 0, echelle: 1, ms: 3 });
     expect(await x.issue).toMatchObject({ genre: "fini", triangles: 10 });
     expect(etats).toEqual(["etalonnage", "lecture", "insertion", "insertion"]);
     expect(w.arrete).toBe(true);
   });
+  it("deux imports simultanés : la pose de l'un affine le débit avec sa propre mesure (B8.3d)", async () => {
+    memoire.set("fadi.sandbox.planche.import.debit", JSON.stringify({ trianglesParSeconde: 5000, mesure: "2026-12-21T00:00:00.000Z" }));
+    const wa = new Faux(), wb = new Faux();
+    const a = lancerImport(demande, () => {}, env(wa));
+    const b = lancerImport(demande, () => {}, env(wb));
+    await tour();
+    wa.progresser({ etape: "lu", total: 2000 });
+    wa.repondre({ genre: "fini", contenus: [], ignores: 0, echelle: 1, ms: 1000 });
+    const ia = await a.issue;
+    wb.progresser({ etape: "lu", total: 4000 });
+    wb.repondre({ genre: "fini", contenus: [], ignores: 0, echelle: 1, ms: 400 });
+    const ib = await b.issue;
+    // Seul A est posé : le débit gardé est le sien (2 000 triangles en 1 s), jamais celui de B fini après lui.
+    if (ia.genre !== "fini" || ib.genre !== "fini") throw new Error("imports non finis");
+    expect([ia.mesure, ib.mesure]).toEqual([{ triangles: 2000, ms: 1000 }, { triangles: 4000, ms: 400 }]);
+    noterPose(ia.mesure, 0);
+    expect(lireDebit()?.trianglesParSeconde).toBe(2000);
+    // Sous mille triangles (ou sans durée) : aucune mesure, le débit gardé ne bouge pas.
+    noterPose(undefined, 5);
+    expect(lireDebit()?.trianglesParSeconde).toBe(2000);
+  });
   it("Annuler arrête le travailleur ; trop gros et erreur rendus tels quels", async () => {
     memoire.set("fadi.sandbox.planche.import.debit", JSON.stringify({ trianglesParSeconde: 100, mesure: "2026-11-27T10:00:00Z" }));
     const w = new Faux();
-    const x = lancerImport(demande, () => {}, { creer: () => w });
-    expect(w.recus[0]).toMatchObject({ genre: "importer", borne: 2000 });
+    const x = lancerImport(demande, () => {}, env(w));
+    await tour();
+    expect(w.recus[0]).toMatchObject({ nature: NATURE_IMPORTER, charge: { borne: 2000 } });
     x.annuler();
     expect(await x.issue).toEqual({ genre: "annule" });
     expect(w.arrete).toBe(true);
     const w2 = new Faux();
-    const y = lancerImport(demande, () => {}, { creer: () => w2 });
+    const y = lancerImport(demande, () => {}, env(w2));
+    await tour();
     w2.repondre({ genre: "trop-gros", triangles: 5000, borne: 2000 });
     expect(await y.issue).toEqual({ genre: "trop-gros", triangles: 5000, borne: 2000 });
     const w3 = new Faux();
-    const z = lancerImport(demande, () => {}, { creer: () => w3 });
+    const z = lancerImport(demande, () => {}, env(w3));
+    await tour();
     w3.repondre({ genre: "erreur", code: "illisible", message: "Aucun triangle" });
     expect(await z.issue).toEqual({ genre: "erreur", message: "Aucun triangle" });
+  });
+  it("Worker module disponible mais impossible à construire : « travailleur indisponible », jamais de calcul direct", async () => {
+    const x = lancerImport(demande, () => {}, { creer: () => { throw new Error("refusé"); }, workerDisponible: () => true });
+    expect(await x.issue).toEqual({ genre: "erreur", message: "travailleur indisponible" });
+  });
+  it("panne du Worker pendant l'import : erreur dite, aucun repli sur le fil principal", async () => {
+    memoire.set("fadi.sandbox.planche.import.debit", JSON.stringify({ trianglesParSeconde: 100, mesure: "essai" }));
+    const w = new Faux();
+    const x = lancerImport(demande, () => {}, env(w));
+    await tour();
+    w.emettre("error", {});
+    expect(await x.issue).toEqual({ genre: "erreur", message: "travailleur en panne" });
+    expect(w.recus).toHaveLength(1);
+  });
+  it("l'hôte recrée un Worker neuf après une panne non comptée, jamais celui déjà arrêté (relecture B8.3, P2-1)", async () => {
+    const faux: Faux[] = [];
+    const h = hoteImport({ workerDisponible: () => true, creer: () => { const f = new Faux(); faux.push(f); return f.worker; } })!;
+    const premiere = h.hote.demander(NATURE_ETALONNER, {}, { compterEchec: false }).catch((e: unknown) => e);
+    await tour();
+    faux[0]!.emettre("error", {});
+    expect(await premiere).toMatchObject({ code: "interrompu" });
+    expect(faux[0]!.arrete).toBe(true);
+    const seconde = h.hote.demander(NATURE_ETALONNER, {});
+    await tour();
+    expect(faux).toHaveLength(2);
+    expect(faux[1]!.arrete).toBe(false);
+    expect(faux[1]!.recus).toHaveLength(1);
+    faux[1]!.repondre({ genre: "etalon", trianglesParSeconde: 10 });
+    expect(await seconde).toEqual({ genre: "etalon", trianglesParSeconde: 10 });
+    h.hote.arreter();
+  });
+  it("exécution directe : les progressions « lu » puis « insertion » remontent comme avec un Worker", async () => {
+    memoire.set("fadi.sandbox.planche.import.debit", JSON.stringify({ trianglesParSeconde: 100000, mesure: "essai" }));
+    const etats: { phase: string; fait: number; total: number }[] = [];
+    const x = lancerImport({ format: "obj", donnees: "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 1 1 0\nf 1 2 3\nf 2 4 3\n", echelle: 1, nom: "t" },
+      (e) => etats.push({ phase: e.phase, fait: e.fait, total: e.total }), { workerDisponible: () => false });
+    expect(await x.issue).toMatchObject({ genre: "fini", triangles: 2 });
+    expect(etats[0]).toEqual({ phase: "lecture", fait: 0, total: 0 });
+    expect(etats[1]).toEqual({ phase: "insertion", fait: 0, total: 2 }); // « lu »
+    expect(etats.at(-1)).toMatchObject({ phase: "insertion", total: 2 });
+    expect(etats.at(-1)!.fait).toBe(etats.at(-1)!.total);
+  });
+  it("sans Worker module (détecté au départ) : mêmes traitements, directement, dès la première demande", async () => {
+    let creations = 0;
+    const etats: string[] = [];
+    const x = lancerImport({ format: "obj", donnees: "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", echelle: 1, nom: "t" }, (e) => etats.push(e.phase),
+      { creer: () => { creations += 1; return new Faux().worker; }, workerDisponible: () => false });
+    const issue = await x.issue;
+    expect(issue).toMatchObject({ genre: "fini", triangles: 1, ignores: 0, echelle: 1 });
+    expect(creations).toBe(0);
+    expect(etats[0]).toBe("etalonnage");
+    expect(lireDebit()?.trianglesParSeconde).toBeGreaterThan(0);
   });
 });
 
@@ -108,15 +191,17 @@ it("STEP transmet la source au visa via un vrai MessageChannel à chaque lecture
         const attendu = visa(x,avant);
         expect(attendu.distances.find(d=>d.local[0]===x)).toMatchObject({distance:0,depassement:false});
         expect(attendu.distances.find(d=>d.local[0]===x-2)).toMatchObject({distance:2,depassement:true});
-        const client: TravailleurImport = {onmessage:null,onerror:null,
-          postMessage: m=>port2.postMessage(m),terminate:()=>{port2.onmessage=null;}};
-        port2.onmessage = e=>client.onmessage?.(e);
+        // Faux Worker sur un vrai MessageChannel : la portée du module est port1, l'hôte écoute port2.
+        const client = {postMessage:(m:unknown,t?:Transferable[])=>port2.postMessage(m,t??[]),
+          addEventListener:(type:string,f:EventListener)=>port2.addEventListener(type,f),removeEventListener:()=>{},
+          terminate:()=>{port2.onmessage=null;}} as unknown as Worker;
+        port2.start();
         envois.mockClear();
-        const issue = await lancerImport({genre:"reference",lecture},()=>{},{creer:()=>client}).issue;
+        const issue = await lancerImport({genre:"reference",lecture},()=>{},{creer:()=>client,workerDisponible:()=>true}).issue;
         if (issue.genre!=="fini-reference") throw Error(issue.genre);
-        const fin = envois.mock.calls.filter(([m])=>m.genre==="fini-reference");
+        const fin = envois.mock.calls.filter(([m])=>(m as {valeur?:{genre?:string}}).valeur?.genre==="fini-reference");
         expect(fin).toHaveLength(1);
-        const message = fin[0]![0] as Extract<MessageImport,{genre:"fini-reference"}>;
+        const message = (fin[0]![0] as {valeur:Extract<ReponseImport,{genre:"fini-reference"}>}).valeur;
         expect(issue.triangles).toBe(1);
         const exact = Math.fround(x)===x;
         expect(fin[0]![1]).toHaveLength(exact?1:2);
@@ -157,8 +242,9 @@ it("STEP refuse les messages incomplets et incohérents sans repli sur le rendu"
     {precision:"exacte",source:null,objets:undefined},
   ]) {
     const w=new Faux();
-    const travail=lancerImport({genre:"reference",lecture:sceneStep(0)},()=>{},{creer:()=>w});
-    w.repondre({...message,...erreur} as unknown as MessageImport);
+    const travail=lancerImport({genre:"reference",lecture:sceneStep(0)},()=>{},env(w));
+    await tour();
+    w.repondre({...message,...erreur});
     expect(await travail.issue).toMatchObject({genre:"erreur"});
     expect(w.arrete).toBe(true);
   }
@@ -174,29 +260,32 @@ async function echanger(reponse: unknown, etalonnage = false) {
   if (!etalonnage) memoire.set("fadi.sandbox.planche.import.debit", JSON.stringify({trianglesParSeconde:100, mesure:"test"}));
   const {port1,port2} = new MessageChannel();
   const arreter = vi.fn();
-  const demandes: DemandeImport[] = [];
-  const client: TravailleurImport = {
-    onmessage:null, onerror:null, onmessageerror:null, terminate:arreter,
-    postMessage(m) { demandes.push(m); port1.postMessage(m); },
-  };
+  const demandes: Recue[] = [];
+  const ecouteurs: Record<string, ((e: unknown) => void)[]> = {};
+  const client = {
+    addEventListener: (type: string, f: (e: unknown) => void) => { (ecouteurs[type] ??= []).push(f); },
+    removeEventListener: () => {}, terminate: arreter,
+    postMessage(m: Recue) { demandes.push(m); port1.postMessage(m); },
+  } as unknown as Worker;
+  const emettre = (type: string, e: unknown) => { for (const f of ecouteurs[type] ?? []) f(e); };
   const reception = new Promise<void>(resolve => {
-    port1.onmessageerror = e => client.onmessageerror?.(e);
     port1.onmessage = e => {
       if (e.data === "fin-du-test") resolve();
-      else if (e.data === "messageerror") port1.dispatchEvent(new MessageEvent("messageerror"));
-      else client.onmessage?.(e);
+      else if (e.data === "messageerror") emettre("messageerror", new MessageEvent("messageerror"));
+      else emettre("message", e);
     };
-    port2.onmessage = () => {
-      port2.postMessage(reponse);
+    port2.onmessage = e => {
+      port2.postMessage(reponse === "messageerror" ? reponse : { id: (e.data as Recue).id, valeur: reponse });
       port2.postMessage("fin-du-test");
     };
   });
-  const travail = lancerImport({genre:"reference",lecture:sceneStep(0)},()=>{}, {creer:()=>client});
+  const travail = lancerImport({genre:"reference",lecture:sceneStep(0)},()=>{}, {creer:()=>client, workerDisponible:()=>true});
   try {
     await reception;
+    const issue = await travail.issue;
     expect(arreter).toHaveBeenCalledTimes(1);
-    expect(demandes.map(m=>m.genre)).toEqual([etalonnage ? "etalonner" : "reference"]);
-    return await travail.issue;
+    expect(demandes.map(m=>m.nature)).toEqual([etalonnage ? NATURE_ETALONNER : NATURE_REFERENCE]);
+    return issue;
   } finally {
     travail.annuler();
     port1.close();

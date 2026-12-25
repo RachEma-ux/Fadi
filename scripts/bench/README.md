@@ -54,3 +54,13 @@ node scripts/bench/solveur-bench.mjs --out "$BENCH/out/solveur.json"
 # Scène mixte bâtiment + machine + gaines (variante M) comparée à la scène bâtiment (B)
 BENCH_DIR="$BENCH" node scripts/bench/three-bench.mjs --frames 300 --variants B,M --no-webgpu --out "$BENCH/out/three-mixte.json"
 ```
+
+## Bancs de l'API sur doubles de vitest
+
+`*.banc.ts` : bancs qui passent par le routeur Express réel et la base simulée de Studio (`studio-base-simulee.ts`).
+Ils restent hors de `npm test` et se lancent depuis `apps/api` :
+
+```sh
+# B8.2f (CE-08) : actualité des publications Studio, 10, 100 et 500 dossiers
+B82F_BANC=1 B82F_OBJETS=500 B82F_SORTIE=/tmp/b82f.json npx vitest run --config ../../scripts/bench/vitest-banc-api.config.mts
+```

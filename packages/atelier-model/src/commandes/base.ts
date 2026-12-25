@@ -76,6 +76,14 @@ export interface ContexteCommande {
   ids: IdGenerateur;
   /** Ajouts sur place, pour les commandes qui ne font que créer un objet (`CREATIONS_SIMPLES`). */
   table?: TableDuLot;
+  /** Dernier contrôle des règles par classe, tant que seules des créations simples le suivent (`regles-classes.ts`). */
+  reglesClasses?: SuiviReglesClasses;
+}
+
+/** État jugé en dernier et, par règle, ce que son problème « non évalué » compte. */
+export interface SuiviReglesClasses {
+  etat: ModeleAtelier | null;
+  nonEvalues: Map<string, { nombre: number; variables: Set<string> }>;
 }
 
 export interface ResultatCommande {

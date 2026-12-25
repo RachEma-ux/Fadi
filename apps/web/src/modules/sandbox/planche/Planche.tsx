@@ -5218,7 +5218,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if (issue.genre !== "fini") return;
           const t0 = performance.now();
           const r = poserImport(histRef.current.present.modele, issue.contenus, issue.ignores, issue.echelle, { format, fichier: fichier.name });
-          noterPose(performance.now() - t0);
+          noterPose(issue.mesure, performance.now() - t0);
           poserHistorique(enregistrer(histRef.current, r.modele, nomOperation("planche.sb.import.operation", { format: format.toUpperCase() }), false));
           rafraichir();
           const echelle = issue.echelle;
@@ -9774,19 +9774,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const enveloppe = enveloppeDe(hist.present.modele);
   const [regleChoisieEtat, setRegleChoisie] = useState<string | null>(null);
   const regleChoisie = enveloppe.regles.find((r) => r.id === regleChoisieEtat) ?? null;
-  const [controleEnveloppe, setControleEnveloppe] = useState<{ resultat: ResultatControleEnveloppe | null; calcul: boolean }>({ resultat: null, calcul: false });
+  const [controleEnveloppe, setControleEnveloppe] = useState<{ resultat: ResultatControleEnveloppe | null; calcul: boolean; erreur: string | null }>({ resultat: null, calcul: false, erreur: null });
   const [erreurEnveloppe, setErreurEnveloppe] = useState<string | null>(null);
   const [noteEnveloppe, setNoteEnveloppe] = useState<string | null>(null);
   const controleurEnveloppeRef = useRef<ControleurEnveloppe | null>(null);
   useEffect(() => {
     if (!enveloppe.controle) {
       controleurEnveloppeRef.current?.arreter();
-      setControleEnveloppe({ resultat: null, calcul: false });
+      setControleEnveloppe({ resultat: null, calcul: false, erreur: null });
       return;
     }
-    const c = (controleurEnveloppeRef.current ??= creerControleurEnveloppe((resultat, err) => {
-      setControleEnveloppe({ resultat, calcul: false });
-      if (err) setErreurEnveloppe(err);
+    const c = (controleurEnveloppeRef.current ??= creerControleurEnveloppe((resultat, erreur) => {
+      // L'échec d'un contrôle disparaît au contrôle suivant ; une règle refusée garde son propre message.
+      setControleEnveloppe({ resultat, calcul: false, erreur });
     }));
     setControleEnveloppe((x) => ({ ...x, calcul: true }));
     const m = hist.present.modele;
@@ -14032,7 +14032,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const t0 = performance.now();
       const consigne = { format: lu.format, fichier: lu.nom };
       let r = poserScene(histRef.current.present.modele, issue.scene, echelle, consigne);
-      noterPose(performance.now() - t0);
+      // Aperçu déjà calculé (allègement) : aucune mesure de construction, le débit gardé ne bouge pas.
+      noterPose("mesure" in issue ? issue.mesure : undefined, performance.now() - t0);
       // Dit avant la pose et avant tout rangement : le serveur refuserait chaque enregistrement de cette Planche.
       const poidsDe = (m: Modele) => new TextEncoder().encode(JSON.stringify(m)).length;
       const poids = poidsDe(r.modele);
@@ -21367,7 +21368,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onModifier={(v) => regleChoisie && operationEnveloppe(modifierRegleHauteur(hist.present.modele, regleChoisie.id, v), t("planche.enveloppe.fiche"), null)}
                 executer={executerEnveloppe}
                 disponibilite={disponibiliteCommandeEnveloppe}
-                erreur={erreurEnveloppe}
+                erreur={erreurEnveloppe ?? controleEnveloppe.erreur}
                 note={noteEnveloppe}
               />
             )}
