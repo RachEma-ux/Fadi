@@ -22,6 +22,7 @@ import type { ModeleAtelier } from "../modele.js";
 import { m, pt, type Point2 } from "../unites.js";
 import { pointsPolyligne } from "../geometrie.js";
 import { accord } from "../accord.js";
+import { BORNE_COORDONNEE, horsBorne } from "../bornes.js";
 
 export type UniteDxf = "mm" | "cm" | "m" | "in" | "ft";
 const FACTEURS: Record<UniteDxf, number> = { mm: 0.001, cm: 0.01, m: 1, in: 0.0254, ft: 0.3048 };
@@ -232,7 +233,14 @@ export function commandesImportDxf(etat: ModeleAtelier, texte: string, options: 
   const P0 = (x: number, y: number): Point2 => pt(Math.round((x * f - ox) * 1e6) / 1e6, Math.round((y * f - oy) * 1e6) / 1e6);
 
   const comptes = new Map<string, { lues: number; importees: number; remarque: string | null }>();
+  /** Vrai dès que l'entité en cours a été laissée de côté parce qu'elle sort de la borne ; remis à faux quand elle est comptée. */
+  let ecartee = false;
   const compter = (type: string, ok: boolean, remarque: string | null = null) => {
+    if (ecartee) {
+      ok = false;
+      remarque = `à plus de ${BORNE_COORDONNEE / 1000} km de l'origine : non importé`;
+      ecartee = false;
+    }
     const c = comptes.get(type) ?? { lues: 0, importees: 0, remarque };
     c.lues++;
     if (ok) c.importees++;
@@ -265,7 +273,10 @@ export function commandesImportDxf(etat: ModeleAtelier, texte: string, options: 
     cadre.x1 = Math.max(cadre.x1, p.x + r);
     cadre.y1 = Math.max(cadre.y1, p.y + r);
   };
+  /** Une entité égarée hors de la borne est laissée de côté et comptée : elle ferait refuser tout le fichier. */
+  const ecarter = (params: Record<string, unknown>) => horsBorne(params) !== null && (ecartee = true);
   const poser = (type: string, params: Record<string, unknown>) => {
+    if (ecarter(params)) return;
     const id = nouvelId();
     commandes.push({ type, params: { id, niveauId: options.niveauId, ...params } });
     crees.push(id);
@@ -652,11 +663,13 @@ export function commandesImportDxf(etat: ModeleAtelier, texte: string, options: 
               compter("DIMENSION", false, "cotes de longueur nulle ignorées");
               break;
             }
-            const id = nouvelId();
-            commandes.push({ type: "cotation.creer", params: { id, niveauId: options.niveauId, a: A, b: B, decalage: m(0), calqueId: calqueDe(e) } });
-            crees.push(id);
-            etendre(A);
-            etendre(B);
+            if (!ecarter({ a: A, b: B })) {
+              const id = nouvelId();
+              commandes.push({ type: "cotation.creer", params: { id, niveauId: options.niveauId, a: A, b: B, decalage: m(0), calqueId: calqueDe(e) } });
+              crees.push(id);
+              etendre(A);
+              etendre(B);
+            }
             const r = "cotes radiales et diamétrales reprises en cotes linéaires (centre → courbe, ou d'un point à l'opposé : la valeur est le rayon ou le diamètre ; préfixe R / ⌀ non porté, non associatives)";
             compter("DIMENSION", true, texteImpose && texteImpose !== "<>" ? `${r} ; texte imposé « ${texteImpose.slice(0, 40)} » non repris` : r);
             break;
@@ -745,11 +758,13 @@ export function commandesImportDxf(etat: ModeleAtelier, texte: string, options: 
           }
           const Lg = P(ligne.x, ligne.y);
           const decalage = ((-(B.y - A.y) / L) * (Lg.x - A.x) + ((B.x - A.x) / L) * (Lg.y - A.y));
-          const id = nouvelId();
-          commandes.push({ type: "cotation.creer", params: { id, niveauId: options.niveauId, a: A, b: B, decalage: m(Math.round(decalage * 1e6) / 1e6), calqueId: calqueDe(e) } });
-          crees.push(id);
-          etendre(A);
-          etendre(B);
+          if (!ecarter({ a: A, b: B, decalage: m(decalage) })) {
+            const id = nouvelId();
+            commandes.push({ type: "cotation.creer", params: { id, niveauId: options.niveauId, a: A, b: B, decalage: m(Math.round(decalage * 1e6) / 1e6), calqueId: calqueDe(e) } });
+            crees.push(id);
+            etendre(A);
+            etendre(B);
+          }
           const texte = (txt(e, 1) ?? "").trim();
           compter("DIMENSION", true, texte && texte !== "<>" ? `${remarque} ; texte imposé « ${texte.slice(0, 40)} » non repris` : remarque);
           break;

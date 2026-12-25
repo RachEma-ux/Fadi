@@ -39,6 +39,7 @@ import {
 } from "./base.js";
 import { reducteursBloc } from "./bloc.js";
 import { controlerContraintes, reducteursContrainte } from "./contrainte.js";
+import { controlerBornes } from "../bornes.js";
 import { relireSuivis } from "../suivis.js";
 import { controlerVerrous, verrouillerObjets } from "./verrous.js";
 import { suivreHachures } from "./hachures-associees.js";
@@ -401,7 +402,9 @@ export function appliquerCommande(etat: ModeleAtelier, commande: Commande, ctx: 
   // Après le contrôle des verrous : une cote verrouillée garde aussi son dernier point quand son objet disparaît.
   if (commande.type === "interne.restaurer") return c0;
   const cf = figerExtremites(etat, c0.etat, c0.effets);
-  return suivreHachures(cf.etat, cf.effets);
+  const fin = suivreHachures(cf.etat, cf.effets);
+  controlerBornes(etat, fin.etat, fin.effets);
+  return fin;
 }
 
 export interface ResultatLot {
