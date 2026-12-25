@@ -13,6 +13,7 @@ import type { Contexte, Face, Id, Matrice4, Modele } from "./geometrie-libre.js"
 import { positionsFace } from "./geometrie-libre.js";
 import { triangulerFaceControlee } from "./maillage.js";
 import { situesDe } from "./copie-sans-position.js";
+import { SANS_MATIERE } from "./formats-3d.js";
 import { maillageFerme, omisExport, type OmisExport } from "./echanges.js";
 
 export interface ExportGltf {
@@ -130,7 +131,7 @@ function decaler(c: Contexte, d: readonly [number, number, number]): Contexte {
 }
 
 /** Écrit la Planche en glTF binaire. `nom` = nom de la scène et du nœud racine. */
-export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
+export function exporterGltf(m: Modele, nom = "Planche", calquesPresentation?: ReadonlyMap<Id,string>): ExportGltf {
   const morceaux: Uint8Array[] = [];
   let longueur = 0;
   const vues: Json[] = [];
@@ -158,6 +159,8 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
     }
     return vues.length - 1;
   };
+  /** Primitives sans matière : le format les lirait comme un métal, noir hors du soleil. Elles reçoivent une matière neutre, écrite en dernier. */
+  const sansMatiere: Json[] = [];
   const matiere = (id: Id | null): number | undefined => {
     if (id === null) return undefined;
     const mat = m.annotations?.materiaux[id];
@@ -203,7 +206,9 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
       accesseurs.push({ bufferView: vi, componentType: 5125, count: p.indices.length, type: "SCALAR" });
       const ai = accesseurs.length - 1;
       const mi = matiere(p.materiau);
-      sortie.push({ attributes: { POSITION: ap, NORMAL: an }, indices: ai, mode: 4, ...(mi !== undefined ? { material: mi } : {}) });
+      const primitive: Json = { attributes: { POSITION: ap, NORMAL: an }, indices: ai, mode: 4, ...(mi !== undefined ? { material: mi } : {}) };
+      if (mi === undefined) sansMatiere.push(primitive);
+      sortie.push(primitive);
       const base = tousPos.length / 3;
       // Ajout un à un : un étalement (`push(...)`) dépasse la limite d'arguments du moteur sur un gros maillage.
       for (const x of p.positions) tousPos.push(x);
@@ -251,12 +256,13 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
         noeuds.push({ name: d.nom, mesh: mi, translation: [dx, dy, dz] });
         sous.unshift(noeuds.length - 1);
       }
+      const calque = profondeur === 0 ? calquesPresentation?.get(o.id) : undefined;
       noeuds.push({
         name: o.nom ?? d.nom,
         ...(estIdentite(o.transformation) ? {} : { matrix: colonnes(o.transformation) }),
         ...(mi !== null && !decale ? { mesh: mi } : {}),
         ...(sous.length ? { children: sous } : {}),
-        extras: { genre: d.genre, ...(situes.objet(o) || situes.libre(d) ? { situe: true } : {}) },
+        extras: { genre: d.genre, ...(situes.objet(o) || situes.libre(d) ? { situe: true } : {}), ...(calque ? { fadi: { calquePresentation: calque } } : {}) },
       });
       enfants.push(noeuds.length - 1);
     }
@@ -278,6 +284,13 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
   noeuds.push({ name: nom, matrix: colonnes(MATRICE_VERS_GLTF), ...(enfants.length ? { children: enfants } : {}) });
   const racine = noeuds.length - 1;
 
+  // Ni comptée ni rendue à l'import (`SANS_MATIERE`) : le dessin n'a pas de matière là. Sans couleur écrite, le format lit du blanc.
+  const comptees = matieres.length;
+  if (sansMatiere.length) {
+    matieres.push({ name: "Sans matière", pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor: 0.9 }, doubleSided: true, extras: { fadi: { [SANS_MATIERE]: true } } });
+    for (const p of sansMatiere) p["material"] = matieres.length - 1;
+  }
+
   const json: Json = {
     asset: { version: "2.0", generator: "Fadi Planche (sandbox-planche-model)" },
     scene: 0,
@@ -290,7 +303,7 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
   const octets = empaqueterGlb(json, morceaux, longueur);
   const composants = [...poses.values()].filter((n) => n > 1).length;
   const matieresOmises = [...versoOmis.ids].filter((id) => !indexMatiere.has(id) && m.annotations?.materiaux[id]).length;
-  return { octets, objets, triangles, matieres: matieres.length, groupes, composants, versoOmis: versoOmis.n, matieresOmises, omis: omisExport(m), nonEtanches, nonMesurables };
+  return { octets, objets, triangles, matieres: comptees, groupes, composants, versoOmis: versoOmis.n, matieresOmises, omis: omisExport(m), nonEtanches, nonMesurables };
 }
 
 /** En-tête GLB (12 octets), bloc JSON complété d'espaces, bloc BIN complété de zéros, tous alignés sur 4. */

@@ -7,7 +7,8 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { brancherCalquesLecteur } from "./lecteur-calques";
+import { mouvementDuPlan, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { NOMBRES, nombreEcran } from "../../../lib/i18n";
@@ -106,10 +107,12 @@ interface PropsLecteur {
   readonly ambiance?: AmbianceLecteur;
   readonly afficherProfils?: (props: ProfilsLecteur) => ReactNode;
   readonly profilInitial?: ProfilRendu;
+  /** « Lire ce plan » : joue le mouvement de ce seul plan à l'ouverture, puis rend la main. */
+  readonly planInitial?: number;
 }
 
 export function LecteurPresentation({ charger, versionInitiale, telephone, onQuitter, onVersion,
-  ambiance = AMBIANCE_NEUTRE, afficherProfils, profilInitial = "technique" }: PropsLecteur) {
+  ambiance = AMBIANCE_NEUTRE, afficherProfils, profilInitial = "technique", planInitial }: PropsLecteur) {
   const profilsRendu = afficherProfils !== undefined;
   const amb = useRef(ambiance);
   amb.current = ambiance;
@@ -119,6 +122,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   const couche = useRef<HTMLDivElement>(null);
   const barre = useRef<HTMLElement>(null);
   const visee = useRef(0);
+  const planJoue = useRef(false);
   const mediaMouvement = useRef(false);
   const [mouvementReduit, setMouvementReduit] = useState(false);
   useEffect(() => {
@@ -322,12 +326,16 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           });
         const occultation = creerOccultation(caches);
         const tailles: { l: number; h: number }[] = [];
+        const lampes = new Map<string, THREE.PointLight>();
         if (a.environnement)
           poses.slice(0, 12).forEach((x) => {
             const l = new THREE.PointLight(0xffc07a, 4, 9, 1.6);
             l.position.copy(x.p).add(new THREE.Vector3(0, 0.8, 0));
             scene3.add(l);
+            lampes.set(x.e.local, l);
           });
+        scene3.updateMatrixWorld(true);
+        const calquesAnimables = brancherCalquesLecteur(s, gltf.scene, lampes);
         camera.fov = s.vol.champDeVision;
         camera.updateProjectionMatrix();
         const noterEffets = (postTraitement: boolean) => {
@@ -338,6 +346,13 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         setScene(s);
         // Boucle : progression lissée vers la visée ; étiquettes et barre posées sans rendu React.
         let courante = -1;
+        if (planInitial !== undefined && !planJoue.current && s.plans[planInitial]) {
+          planJoue.current = true;
+          const m = mouvementDuPlan(s.vol, planInitial);
+          courante = m.debut;
+          // Au premier plan, la fin du mouvement touche le plan suivant : on s'arrête juste avant.
+          visee.current = planInitial === 0 && s.plans.length > 1 ? m.fin * (1 - 1e-6) : m.fin;
+        }
         let derniere = performance.now();
         let planAffiche = -1;
         let temoinCamera = "";
@@ -370,6 +385,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             derniereProgression = temoinProgression;
             el.setAttribute("data-planche-lecteur-progression", temoinProgression);
           }
+          const calquesPoses = calquesAnimables?.poser(courante, reduit);
+          if (typeof calquesPoses === "string") el.setAttribute("data-planche-lecteur-calques", calquesPoses);
           const c = coupeLecteur(s, courante);
           coupe.constant = c ?? 1e9;
           if (passeGrain) passeGrain.uniforms.t.value = reduit ? 0 : (maintenant / 1000) % 100;
@@ -400,8 +417,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             const vues = poses.flatMap((x, k) => {
               const d = div[k] as HTMLElement | undefined;
               if (!d) return [];
-              const v = x.p.clone().project(camera);
-              const visible = a.etiquettes && etiquettesDuPlan(s.plans[i], x.e) && garde(x.p) && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && !occultation.masque(camera.position, x.p, garde);
+              const animation = calquesAnimables?.parLocal(x.e.local);
+              const pose = x.p.clone();
+              pose.y += animation?.decalageM ?? 0;
+              const v = pose.clone().project(camera);
+              const visible = animation?.visible !== false && a.etiquettes && etiquettesDuPlan(s.plans[i], x.e) && garde(pose) && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && !occultation.masque(camera.position, pose, garde);
               d.style.display = visible ? "" : "none";
               if (!visible) return [];
               const t = (tailles[k] ??= { l: d.offsetWidth, h: d.offsetHeight });

@@ -69,7 +69,7 @@ const DONNEES_OBJET = new Set([
 const DONNEES_EMPLACEMENT = new Set(["contexte-site", "terrain-site", "c2-d7-diagramme-solaire"]);
 /** Données de Fadi rangées dans le projet. */
 const DONNEES_PROJET = new Set([
-  "planche-c3-programme", "planche-c3-surfaces", "planche-c3-dossier", "planche-c3-decisions", "planche-c3-accessibilite",
+  "planche-c3-programme", "planche-c3-surfaces", "planche-c3-dossier", "planche-c3-decisions", "planche-c3-accessibilite", "planche-c3-gabarits",
   "planche-c5-revue", "planche-c5-coordination", "planche-c5-visites",
 ]);
 

@@ -22,6 +22,16 @@
 La mention du déposant accompagne le paquet à l'écran, elle n'est pas écrite dans l'archive : les octets de l'archive sont
 ce que les trois personnes signent, les modifier après la vérification annulerait cette vérification.
 
+## Attestation de surfaces
+
+- Sortie « Attestation de surfaces » du lot : un PDF par émission, pour **une catégorie** choisie. Il suit le paquet :
+  même jalon, mêmes empreintes, mêmes signatures, même diffusion. Aucune seconde archive.
+- Un local non évalué garde sa ligne avec son motif (contour ouvert, face non horizontale, local supprimé). Le total est
+  alors celui des locaux évalués, **dit « partiel »** ; sans local évalué, il est « Non évalué ».
+- La règle, sa source et le texte cité sont saisis dans la Planche. Sans texte saisi, la ligne « Texte cité » n'existe pas.
+  Le cadre de signature reste vide : l'attestation se signe hors de Fadi.
+- Un caractère que le PDF ne sait pas écrire arrête l'émission avec son motif, jamais un « ? » à sa place.
+
 ## Qui reçoit l'archive
 
 - Le déposant et le propriétaire du projet gardent toujours l'accès à leur paquet.

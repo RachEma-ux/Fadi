@@ -6,6 +6,7 @@ import { ecrireLot, nomSortie, segmentFichier, type FichierLot } from "./lot-ech
 import { composerFeuille, hachuresTropDenses, pdfFeuilles, relirePdf } from "./feuilles.js";
 import { etatsGabaritDocumentaire } from "./gabarits-documentaires.js";
 import { dxfFeuille } from "./dxf-feuilles.js";
+import { detailAttestation, pdfAttestation, releverAttestation } from "./planche-c3-attestation.js";
 import { csvDebit, listeDebit } from "./debit.js";
 import { controlerAvantEmissionIfc, exporterIfcStructure, relireIfcStructure, type SchemaIfc } from "./ifc-structure.js";
 import { lireZip } from "./zip.js";
@@ -20,6 +21,8 @@ export interface JeuJalonC5 {
   readonly schema:SchemaIfc;
   readonly georef:boolean;
   readonly date:string;
+  /** Catégorie de l'attestation, quand la sortie « surfaces » est demandée. */
+  readonly categorieSurfaces?:string|undefined;
 }
 const libelles = {projet:"Projet",phase:"Phase",titre:"Titre",date:"Date",numero:"Numéro",indice:"Indice",
   echelles:"Échelles",vueDessus:"Dessus",echelle:"ÉCHELLE {e}",mire:"Mire"};
@@ -66,6 +69,13 @@ export function preparerEmissionC5(j:Jalon, dessin:Modele|null, o:JeuJalonC5) {
         if(relirePdf(pdf)?.pages.length!==pages.length)return refus("pdf");
         fichiers.push({sortie:"pdf",nom:nom("feuilles.pdf"),donnees:pdf,details:pages.length+(pages.length>1?" feuilles":" feuille")});
       }
+    }
+    if(o.sorties.includes("surfaces")){
+      const releve=releverAttestation(m,o.categorieSurfaces??"");
+      if(!releve)return refus("surfaces");
+      const pdf=pdfAttestation(releve,{jalon:j,date,empreinte:j.empreinte});
+      if(!pdf.ok)return refus(pdf.motif);
+      fichiers.push({sortie:"surfaces",nom:nom("attestation-surfaces.pdf"),donnees:pdf.octets,details:detailAttestation(releve)});
     }
     if(o.sorties.includes("csv")){
       const lignes=listeDebit(m,{portee:"tout"});

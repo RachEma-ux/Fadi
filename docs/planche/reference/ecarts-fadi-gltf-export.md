@@ -25,6 +25,8 @@ seul à écrire ce format. Feuille de route : `analyses/familles/F15-Import-expo
 
 ## Écarts
 - Textures : non écrites (la Planche ne les porte pas encore, F12) ; la ligne Matières le dit.
+- Une face sans matière reçoit dans le fichier une matière neutre, non métallique, nommée « Sans matière » et marquée : sans
+  elle, le format la lit comme un métal, noir à l'ombre. Elle n'est pas comptée, et l'import la laisse de côté.
 - Une face glTF n'a qu'une matière : la matière du recto est écrite, celle du verso est laissée de côté. Les faces
   concernées sont comptées dans le message final, les matières portées seulement par des versos dans la colonne
   « omis » de la ligne Matières.

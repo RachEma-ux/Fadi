@@ -7,6 +7,7 @@
  * - les services de terrain de GeoData sont simulés par la recette (`page.route`) : un plan incliné d'essai, un point sans
  *   donnée, aucune donnée réelle ; GeoData n'est ni importé ni modifié ;
  * - une source dont la référence verticale n'est pas celle du ±0,00 est refusée, rien n'est posé ;
+ * - le dessin change pendant la lecture (point de base annulé) : la réponse est écartée, et c'est dit ;
  * - « Charger » pose le terrain en un pas : groupe verrouillé, cotes relatives au ±0,00, lacune laissée en trou ; Annuler le retire ;
  * - Maj+T, A : altitude lue au survol, cote NGF posée au clic ; Maj+T, N : grille de cotes, remplacée quand le pas change ;
  * - aucune erreur JavaScript. Captures dans OUT.
@@ -33,11 +34,13 @@ const RAD = Math.PI / 180;
 /** Mètres approchés est / nord depuis le centre (sphère locale) : suffisants pour un plan d'essai. */
 const versMetres = (lon, lat) => ({ x: (lon - LON0) * RAD * 6_388_000 * Math.cos(LAT0 * RAD), y: (lat - LAT0) * RAD * 6_367_000 });
 const altEssai = (x, y) => 412 + 0.05 * x - 0.02 * y;
-const SOURCE = (code, libelle) => ({ versionId: "essai-v1", titre: "MNT d'essai", produit: "MNT", pas: { metres: 1 }, date: "2026-11-01", attribution: "Données d'essai de la recette", qualite: { etat: "contrôlée" }, referenceVerticale: { statut: "declaree", code, libelle } });
+const SOURCE = (code, libelle) => ({ versionId: "essai-v1", titre: "MNT d'essai", produit: "MNT", pas: { metres: 1 }, date: "2026-11-01", attribution: "Données d'essai de la recette", qualite: { etat: "conforme" }, referenceVerticale: { statut: "declaree", code, libelle } });
 let source = SOURCE("EPSG:5720", "NGF-IGN69");
 /** Le point sans donnée (une lacune) : rang 10, colonne 20 de la grille par défaut, soit (−20 ; −20) dans le dessin. */
 let trou = null;
 const profils = [];
+/** Tant qu'elle est posée, les profils attendent : la réponse de GeoData arrive après un changement du dessin. */
+let retenue = null;
 const brancherGeoData = async (page) => {
   await page.route("**/geodata/api/terrain/profil", async (route) => {
     const corps = JSON.parse(route.request().postData() ?? "{}");
@@ -58,6 +61,7 @@ const brancherGeoData = async (page) => {
       const manque = trou && profils.length - 1 === trou.rang && k === trou.colonne;
       points.push({ lon, lat, altitude: manque ? null : altEssai(m.x, m.y), source: "essai-v1", interpolee: false });
     }
+    if (retenue) await retenue;
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ points, sources: [source] }) });
   });
   await page.route("**/geodata/api/terrain/point?**", async (route) => {
@@ -168,6 +172,29 @@ const pasAvant = await pas();
 await panneau.locator("[data-planche-terrain-charger]").click();
 await panneau.locator("[data-planche-terrain-erreur]").waitFor();
 check("source en EGM2008 : refus nommé, rien de posé", (await pas()) === pasAvant && Object.keys((await modele()).racine.occurrences).length === 0, await panneau.locator("[data-planche-terrain-erreur]").innerText());
+
+// --- 2 bis. Emplacement annulé pendant la lecture : la réponse ne se pose pas sur un dessin qui a changé --------------
+source = SOURCE("EPSG:5720", "NGF-IGN69");
+let liberer = () => undefined;
+retenue = new Promise((ok) => { liberer = ok; });
+profils.length = 0;
+await panneau.locator("[data-planche-terrain-charger]").click();
+await page.waitForTimeout(400);
+// Le point de base seul ne change ni le ±0,00 ni son système : on annule jusqu'à l'emplacement, qui porte la lecture.
+for (let n = pasAvant - 1; n >= 0; n--) {
+  await page.locator("[data-planche-annuler]").click();
+  await page.waitForFunction((x) => window.fadiPlanche.pas() === x, n);
+}
+check("emplacement annulé, lecture en cours", !(await modele()).annotations?.reglages?.emplacement && profils.length > 0);
+retenue = null;
+liberer();
+await panneau.locator("[data-planche-terrain-erreur]", { hasText: "a changé pendant la lecture" }).waitFor();
+check("emplacement annulé pendant la lecture : refus dit, aucun terrain posé", Object.keys((await modele()).racine.occurrences).length === 0);
+await page.screenshot({ path: `${OUT}/2-bis-dessin-change.png` });
+for (let n = 1; n <= pasAvant; n++) {
+  await page.locator("[data-planche-retablir]").click();
+  await page.waitForFunction((x) => window.fadiPlanche.pas() === x, n);
+}
 
 // --- 3. Chargement en un pas : groupe verrouillé, lacune, cotes relatives ---------------------------------------------
 source = SOURCE("EPSG:5720", "NGF-IGN69");

@@ -11,7 +11,7 @@ import { COMMANDES_LOT, type Disponibilite, type IdCommandeLot } from "./command
 import { afficherRaccourci } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
-const SORTIES: readonly SortieLot[] = ["ifc", "dxf", "pdf", "csv", "png", "images-scenes"];
+const SORTIES: readonly SortieLot[] = ["ifc", "dxf", "pdf", "surfaces", "csv", "png", "images-scenes"];
 
 export interface LigneRegistreLot {
   readonly id: string;
@@ -30,6 +30,7 @@ export function PanneauLotEchange({
   sorties,
   onSortie,
   details,
+  attestation,
   configurerImages,
   progressionImages,
   annulerImages,
@@ -50,6 +51,8 @@ export function PanneauLotEchange({
   sorties: ReadonlySet<SortieLot>;
   onSortie: (s: SortieLot, v: boolean) => void;
   details: Readonly<Partial<Record<SortieLot, string>>>;
+  /** Catégorie et texte cité, montrés quand la sortie « surfaces » est cochée. */
+  attestation?: React.ReactNode;
   configurerImages?: () => void;
   progressionImages?: string | null;
   annulerImages?: (() => void) | undefined;
@@ -83,10 +86,11 @@ export function PanneauLotEchange({
         {SORTIES.map((s) => (
           <label key={s}>
             <input type="checkbox" checked={sorties.has(s)} onKeyDown={arreter} onChange={(e) => onSortie(s, e.target.checked)} data-planche-lot-sortie={s} /> {t(`planche.lot.sortie.${s}` as CleMessage)}
-            {details[s] && <small> {details[s]}</small>}
+            {details[s] && <small className={s === "surfaces" ? "est-sous-libelle" : undefined}> {details[s]}</small>}
           </label>
         ))}
       </div>
+      {sorties.has("surfaces") && attestation}
       {sorties.has("images-scenes")&&configurerImages&&<button type="button" disabled={!!annulerImages} onClick={configurerImages}>{t("planche.f14.3.reglages")}</button>}
       {progressionImages&&<p role="status">{progressionImages}</p>}
       {annulerImages&&<button type="button" onClick={annulerImages}>{t("planche.f14.3.annuler")}</button>}

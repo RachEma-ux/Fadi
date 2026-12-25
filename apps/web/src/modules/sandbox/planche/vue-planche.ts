@@ -534,6 +534,7 @@ export class VuePlanche {
   private metreClasseActifs = "";
   private metreClasse: ReadonlyMap<string, { readonly chemin: readonly Id[]; readonly couleur?: string; readonly actif?: boolean; readonly exact?: boolean }> = new Map();
   private readonly groupeBoucleFaces = new THREE.Group();
+  private readonly groupeGabarits = new THREE.Group();
   private readonly groupeJeuxVoisins = new THREE.Group();
   private jeuxVoisins: JeuxVoisinsAffiches | null = null;
   /** (F12, lot 4) Aperçu du calepinage : contours des éléments, départ et axe du motif. */
@@ -585,6 +586,7 @@ export class VuePlanche {
   private marqueBaie: Etiquette[] = [];
   private marquesContourC24: Etiquette[] = [];
   private marqueHauteur: Etiquette[] = [];
+  private marquesGabarits: Etiquette[] = [];
   private readonly texturesHachure = new Map<string, THREE.Texture>();
   private groupeAxes: THREE.Group;
   private readonly etiquettesDom: HTMLDivElement;
@@ -767,7 +769,7 @@ export class VuePlanche {
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
     this.scene.add(this.groupeTraceEclate);
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeZonesThermiques, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeMetreClasse, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau, this.groupeBoucleFaces, this.groupeJeuxVoisins, this.groupeNomenclature);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeZonesThermiques, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeMetreClasse, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau, this.groupeBoucleFaces, this.groupeGabarits, this.groupeJeuxVoisins, this.groupeNomenclature);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -3281,6 +3283,30 @@ export class VuePlanche {
     this.rendre();
   }
 
+  /** Gabarits de l'unité de vie : affichage seul, rien n'entre dans le dessin. Le texte dit « tient » ou « ne tient pas », jamais la couleur seule. */
+  poserGabarits(gabarits: readonly { readonly contour: readonly Vec3[]; readonly titre: string; readonly tient: boolean }[]): void {
+    vider(this.groupeGabarits);
+    for (const x of this.marquesGabarits) x.el.remove();
+    this.marquesGabarits = gabarits.map(({ contour, titre, tient }) => {
+      const color = tient ? COULEUR_DIFF_AJOUTE : COULEUR_DIFF_SUPPRIME;
+      const points = contour.map((p) => new THREE.Vector3(p.x, p.y, p.z));
+      const trait = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color, depthTest: false }));
+      const fond = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints(points),
+        new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.18, side: THREE.DoubleSide }));
+      fond.geometry.setIndex(points.slice(2).flatMap((_, i) => [0, i + 1, i + 2]));
+      trait.renderOrder = fond.renderOrder = 5;
+      this.groupeGabarits.add(fond, trait);
+      const el = document.createElement("div");
+      el.className = `planche-marque-gabarit${tient ? "" : " ne-tient-pas"}`;
+      el.textContent = titre;
+      el.dataset["plancheMarqueGabarit"] = "";
+      this.etiquettesDom.append(el);
+      const somme = points.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(points.length);
+      return { el, point: { x: somme.x, y: somme.y, z: somme.z } };
+    });
+    this.rendre();
+  }
+
   /** Point le plus bas d'un local (cas 4, lot C3, étape 5a) : une étiquette à son lieu ; `null` la retire. */
   poserMarqueHauteur(marque: { readonly point: Vec3; readonly titre: string } | null): void {
     for (const x of this.marqueHauteur) x.el.remove();
@@ -3312,7 +3338,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesParois, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesContourC24, ...this.marqueHauteur, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.etiquettesReseaux, ...this.stationsVol]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesParois, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesContourC24, ...this.marqueHauteur, ...this.marquesGabarits, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.etiquettesReseaux, ...this.stationsVol]) {
       const glisse = e.groupe ? this.glisseEclate.get(e.groupe) : undefined;
       const point = e.point && glisse ? { x: e.point.x + glisse.x, y: e.point.y + glisse.y, z: e.point.z + glisse.z } : e.point;
       const p = e.cachee ? null : point ? this.versEcran(point) : e.ecran ?? null;
@@ -3323,8 +3349,23 @@ export class VuePlanche {
       Object.assign(e.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
     this.placerEtiquettesLocaux();
+    this.descendreMarquesGabarits();
     this.placerNiveaux();
     this.ecouteurRendu?.();
+  }
+
+  /** Un gabarit ne couvre pas le nom et la surface d'un local : son étiquette passe juste dessous. */
+  private descendreMarquesGabarits(): void {
+    if (!this.marquesGabarits.length) return;
+    const locaux = this.etiquettesLocaux.map((e) => e.el.getBoundingClientRect()).filter((r) => r.width > 0).sort((a, b) => a.top - b.top);
+    for (const { el } of this.marquesGabarits) {
+      let r = el.getBoundingClientRect();
+      for (const l of locaux) {
+        if (!r.width || r.right <= l.left || r.left >= l.right || r.bottom <= l.top || r.top >= l.bottom) continue;
+        el.style.top = `${parseFloat(el.style.top) + l.bottom + 4 - r.top}px`;
+        r = el.getBoundingClientRect();
+      }
+    }
   }
 
   /** Coins à l'écran des niveaux qui se voient : ni derrière la caméra, ni hors de la vue, ni entièrement coupés. */

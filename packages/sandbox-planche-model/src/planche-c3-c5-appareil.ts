@@ -2,7 +2,14 @@ import type { Local } from "./annotations.js";
 import { copieSansPosition, texteSitue } from "./copie-sans-position.js";
 import type { Id, Modele } from "./geometrie-libre.js";
 import { figerDossierConsultation, lireDossierConsultation } from "./planche-c3-consultation.js";
-import { lireSurfaces, saisirSurface } from "./planche-c3-surfaces.js";
+import { type EntreeSurface, lireSurfaces, saisirSurface } from "./planche-c3-surfaces.js";
+
+/** Le texte cité sert à l'attestation, pas au dossier : la copie ne l'emporte pas. */
+const sansTexteCite = (v: EntreeSurface): EntreeSurface => {
+  if (v.genre !== "part") return v;
+  const { texte: _texte, ...reste } = v;
+  return reste;
+};
 
 /** Durée la plus longue d'une copie gardée hors réseau : 30 jours. Hors réseau, une révocation ne peut pas l'atteindre. */
 export const COPIE_HEURES_MAX = 30 * 24;
@@ -27,7 +34,7 @@ export function copieAppareilC5(m: Modele): Modele | null {
   if (textes.some(texteSitue)) return null;
   let copie: Modele = { ...nu.modele, annotations: { ...nu.modele.annotations!, locaux } };
   for (const { cle, valeur } of surfaces) {
-    const suite = saisirSurface(copie, cle, valeur);
+    const suite = saisirSurface(copie, cle, sansTexteCite(valeur));
     // Local parti avec le terrain : le total ne serait plus celui du dossier en ligne.
     if (!suite) return null;
     copie = suite;

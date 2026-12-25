@@ -16,6 +16,8 @@
  * Les octets d'un objet retiré n'y sont plus. Les noms techniques, que le lecteur n'affiche pas, sont laissés, ainsi que
  * la direction du soleil, calculée depuis l'Emplacement (le lecteur montre alors un ciel neutre).
  */
+import { lireAnimationCalquesC2 } from "./presentation-calques.js";
+import { cleDuPlan } from "./presentation.js";
 import { type CopieRefusee, coupleDouteux, ELOIGNEMENT_MAX, enBase64, enDegres, MARQUE_SITUES, masquer, type ObjetSitue, texteSitue, tropImbrique } from "./copie-sans-position.js";
 import { type SonPlan, TAILLE_SON_MAX } from "./presentation.js";
 import { sonSansMetadonnees } from "./son-sans-metadonnees.js";
@@ -63,6 +65,8 @@ function matriceDe(n: Json): number[] {
 const composer = (a: readonly number[], b: readonly number[]) =>
   Array.from({ length: 16 }, (_, i) => [0, 1, 2, 3].reduce((s, k) => s + a[k * 4 + (i % 4)]! * b[Math.floor(i / 4) * 4 + k]!, 0));
 
+/** Forme des identifiants de calque écrits par `calquesDuModele` : tout autre texte est retiré. */
+const CALQUE = /^c\d{1,2}$/;
 type SceneFiltree = { readonly ok: true; readonly scene: GltfDecompose; readonly objets: ObjetSitue[]; readonly facesRetirees: number } | CopieRefusee;
 
 function filtrerScene(octets: Uint8Array): SceneFiltree {
@@ -85,6 +89,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
   const noeudGarde = new Map<number, number>(), maillageGarde = new Map<number, number>(), accesseurGarde = new Map<number, number>();
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   const objets: ObjetSitue[] = [];
+  const calquesGardes = new Set<string>();
   let longueur = 0, repli = 0, mesures = 0, eloigne = false, lisible = true;
   let facesRetirees = 0;
 
@@ -168,12 +173,14 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
     const f = objet(extras["fadi"]);
     const etiquette = f["etiquette"] === undefined ? null : garder(objet(f["etiquette"]), ["local", "numero", "nom", "surface", "niveau"]);
     if (etiquette) for (const k of ["local", "numero", "nom", "surface", "niveau"]) texte("local", etiquette[k]);
+    const calque = typeof f["calquePresentation"] === "string" && CALQUE.test(f["calquePresentation"]) ? f["calquePresentation"] : null;
+    if (calque) calquesGardes.add(calque);
     if (typeof n["mesh"] === "number") mesurer(n["mesh"], monde);
     const sortie: Json = {
       ...garder(n, ["camera"]),
       ...(nombres(n["matrix"]).length === 16 ? { matrix: nombres(n["matrix"]) } : n["translation"] ? { translation: nombres(n["translation"]) } : {}),
       ...(typeof n["mesh"] === "number" ? { mesh: maillage(n["mesh"]) } : {}),
-      ...(etiquette ? { extras: { fadi: { etiquette } } } : typeof f["plan"] === "number" ? { extras: { fadi: { plan: f["plan"] } } } : {}),
+      ...(etiquette ? { extras: { fadi: { etiquette } } } : calque ? { extras: { fadi: { calquePresentation: calque } } } : typeof f["plan"] === "number" ? { extras: { fadi: { plan: f["plan"] } } } : {}),
     };
     noeuds.push(sortie);
     const index = noeuds.length - 1;
@@ -189,6 +196,13 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
     for (const k of ["position", "cible"]) if (loin(Object.values(objet(p[k])) as number[])) eloigne = true;
     return { ...garder(p, ["nature", "ref", "debut", "fin", "texte", "position", "cible", "duree", "nom", "coupe"]), camera: noeudGarde.get(p["camera"] as number) ?? 0 };
   });
+  // Calques animés : identifiants neutres et décalages verticaux d'affichage, pour les objets qui restent dans la copie.
+  const animation = lireAnimationCalquesC2(fadi["animationCalquesC2"]);
+  const calques = animation?.calques.flatMap(({ id }) => (calquesGardes.has(id) ? [{ id, locaux: [] }] : [])) ?? [];
+  const chapitres = animation?.chapitres.flatMap((c) => {
+    const gardes = c.calques.filter((x) => calquesGardes.has(x.calqueId));
+    return gardes.length && plans.some((p) => cleDuPlan(p as unknown as Parameters<typeof cleDuPlan>[0]) === c.clePlan) ? [{ clePlan: c.clePlan, calques: gardes }] : [];
+  }) ?? [];
   texte("presentation", fadi["nom"]);
   if (!lisible) return illisible;
   if (eloigne || (maillages.length && enDegres([min[0]!, min[2]!], [max[0]!, max[2]!]))) return { ok: false, motif: "geometrie-projetee" };
@@ -198,7 +212,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
   const json: Json = {
     asset: { version: "2.0" },
     scene: 0,
-    scenes: [{ nodes: racines, extras: { fadi: { ...garder(fadi, ["format", "version", "nom", "champDeVision", "objetsSitues"]), plans } } }],
+    scenes: [{ nodes: racines, extras: { fadi: { ...garder(fadi, ["format", "version", "nom", "champDeVision", "objetsSitues"]), plans, ...(calques.length && chapitres.length ? { animationCalquesC2: { calques, chapitres } } : {}) } } }],
     nodes: noeuds,
     ...(maillages.length ? { meshes: maillages, accessors: accesseurs, bufferViews: vues } : {}),
     ...(matieresSource.length ? { materials: matieresSource.map((m) => ({ ...garder(m, ["doubleSided", "alphaMode"]), pbrMetallicRoughness: matiere(objet(m["pbrMetallicRoughness"])) })) } : {}),

@@ -1,6 +1,6 @@
-import { useEffect,useId,useRef,useState } from "react";
+import { useEffect,useId,useMemo,useRef,useState } from "react";
 import { attributsRaccourci } from "./outils-planche";
-import { entreeCommande, preparerEmissionC5, type Jalon, type JeuJalonC5 } from "@parcours/sandbox-planche-model";
+import { entreeCommande, preparerEmissionC5, empreinteModele, type Jalon, type JeuJalonC5, type Modele } from "@parcours/sandbox-planche-model";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ApiSessionsDessin, type ProjetDessin } from "./session-dessin";
 import { CompositionPaquet } from "./composition-paquet";
@@ -29,6 +29,8 @@ const motifs:Record<string,string>={
   hachures:"Les hachures sont trop denses pour le PDF.",
   ifc:"Le contrôle du fichier IFC a échoué.",
   pdf:"Le contrôle du PDF a échoué.",
+  surfaces:"Le jalon ne contient aucune part de surface dans la catégorie choisie.",
+  caracteres:"Un nom ou un texte de l'attestation contient un caractère que le PDF ne sait pas écrire.",
   debit:"Aucune ligne de débit dans ce jalon.",
   "noms-en-double":"Deux fichiers portent le même nom.",
   empreinte:"Les empreintes ne correspondent pas. Préparez de nouveau le jeu.",
@@ -40,6 +42,8 @@ const motifs:Record<string,string>={
 type Props={
   planche:string;jalons:readonly Jalon[];options:Omit<JeuJalonC5,"date"|"georef">;
   telecharger:(blob:Blob,nom:string)=>void;
+  /** Dessin ouvert : dit si l'attestation du jalon en diffère. */
+  modele?:Modele;
   /** Commande du registre lancée par son raccourci (Maj+I, Y, Maj+Y ou Z), traitée une fois par le panneau. */
   demande?:{id:"preparer-jalon"|"partager-jalon"|"publier-jalon";n:number}|null;
   traitee?:()=>void;
@@ -53,7 +57,7 @@ const attente="Non évaluée";
 function etapeSuivante(piece:PieceC5){
   return piece.decisions.some(d=>!d.accord||piece.valides?.[d.etape]!==true)?undefined:ordre.find(etape=>!piece.decisions.some(d=>d.etape===etape));
 }
-export function EmissionJalonC5({planche,jalons,options,telecharger,demande,traitee}:Props){
+export function EmissionJalonC5({planche,jalons,options,modele,telecharger,demande,traitee}:Props){
   const [source,choisir]=useState("");
   const jalon=jalons.find(j=>j.id===source);
   const [pret,preparer]=useState<{cle:string;demande:DepotC5;blob:Blob;nom:string}|null>(null);
@@ -74,6 +78,8 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
   const sansVerification=liste!==null&&!liste.droits.verifier;
   const [repere,choisirRepere]=useState("");
   const ifc=options.sorties.includes("ifc");
+  const attestation=options.sorties.includes("surfaces");
+  const depasse=useMemo(()=>attestation&&!!modele&&!!jalon&&empreinteModele(modele)!==jalon.empreinte,[attestation,modele,jalon]);
   const cle=JSON.stringify([options,repere]);
   useEffect(()=>{signaler("");preparer(null);},[cle]);
   useEffect(()=>{choisirRepere("");},[source,ifc]);
@@ -147,10 +153,11 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
     </select></label>
     <p>Le lot reprend le dessin figé à ce jalon. Les modifications ultérieures restent dans le dessin ouvert.</p>
     <dl><dt>Indice du jalon</dt><dd>{jalon?.indice?<span translate="no">{jalon.indice}</span>:"Non évalué"}</dd></dl>
-    <p>Fichiers du jeu</p><p translate="no">{options.sorties.map(s=>s.toUpperCase()).join(", ")}</p>
+    <p>Fichiers du jeu</p><p translate="no">{options.sorties.map(s=>s==="surfaces"?t("planche.lot.sortie.surfaces"):s.toUpperCase()).join(", ")}</p>
     {ifc&&<><label>Repère IFC du jalon<select data-repere-jalon value={repere} disabled={occupe||!jalon} onChange={e=>choisirRepere(e.target.value)}>
       <option value="">Choisir un repère</option><option value="local">Repère local</option><option value="geo">Géoréférencé</option>
     </select></label><p>Le repère est choisi pour ce jalon uniquement.</p></>}
+    {depasse&&jalon&&<p role="status" className="est-alerte" data-attestation-change><IconeSandbox nom="constatAttention"/>{t("planche.attestation.change",{jalon:jalon.nom})}</p>}
     {options.sorties.includes("png")&&<div role="status"><strong>Vue nécessaire pour le PNG</strong><p>{motifs.vue}</p></div>}
     <button type="button" data-preparer-jalon data-planche-commande="preparer-jalon" {...raccourciDe("preparer-jalon")} disabled={!preparable}
       onClick={()=>void agir(construire)}>{picto("preparer-jalon")}Préparer l'archive</button>

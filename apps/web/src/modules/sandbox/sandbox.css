@@ -7819,6 +7819,18 @@
   display: inline;
   margin-left: 0;
 }
+.sandbox-planche .planche-lot-sorties small.est-sous-libelle::before {
+  content: "· ";
+}
+@media (max-width: 600px) {
+  .sandbox-planche .planche-lot-sorties small.est-sous-libelle {
+    display: block;
+    margin-left: 22px;
+  }
+  .sandbox-planche .planche-lot-sorties small.est-sous-libelle::before {
+    content: none;
+  }
+}
 .sandbox-planche .planche-lot-registre {
   width: 100%;
   border-collapse: collapse;
@@ -10773,6 +10785,31 @@
   display: grid;
   min-width: 0;
 }
+.sandbox-planche .planche-calques-animes label { display: block; margin-top: 0.6rem; }
+.sandbox-planche .planche-calques-animes select { display: block; box-sizing: border-box; width: 100%; min-height: 44px; margin-top: 0.25rem; }
+.sandbox-planche .planche-calques-animes table { width: 100%; margin-top: 0.6rem; border-collapse: collapse; table-layout: fixed; text-align: left; }
+.sandbox-planche .planche-calques-animes th,
+.sandbox-planche .planche-calques-animes td { padding: 0.25rem; overflow-wrap: anywhere; }
+.sandbox-planche .planche-calques-animes thead th:nth-child(2) { width: 22%; }
+.sandbox-planche .planche-calques-animes thead th:nth-child(n + 3) { width: 25%; }
+.sandbox-planche .planche-calques-animes tbody { border-top: 1px solid var(--atelier-ligne); }
+.sandbox-planche .planche-calques-animes td input:not([type="checkbox"]) { box-sizing: border-box; width: 100%; min-height: 44px; }
+.sandbox-planche .planche-calques-animes td input[type="checkbox"] { width: 24px; height: 24px; }
+.sandbox-planche .planche-calques-animes [role="alert"] { display: block; color: var(--danger, maroon); }
+.sandbox-planche .planche-calque-objets { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.sandbox-planche .planche-calque-objets .est-vide { font-weight: 700; color: #8a4b00; }
+.sandbox-planche .planche-calques-animes button { min-height: 44px; padding: 0 0.75rem; }
+@media (max-width: 600px) {
+  .sandbox-planche .planche-calques-animes table,
+  .sandbox-planche .planche-calques-animes thead,
+  .sandbox-planche .planche-calques-animes tbody,
+  .sandbox-planche .planche-calques-animes tbody tr:last-child,
+  .sandbox-planche .planche-calques-animes tbody tr:last-child td { display: block; }
+  .sandbox-planche .planche-calques-animes thead tr,
+  .sandbox-planche .planche-calques-animes tbody tr:first-child { display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+  .sandbox-planche .planche-calques-animes thead th:nth-child(n) { width: auto; }
+}
+.sandbox-planche .planche-calques-boutons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.6rem; }
 .sandbox-planche .planche-ambiance small {
   display: block;
   color: var(--atelier-doux);
@@ -11512,6 +11549,20 @@
 .sandbox-planche .planche-menuiseries-pied {
   margin: 0.5rem 0 0.25rem;
 }
+.sandbox-planche .planche-marque-gabarit {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  padding: 0 0.35rem;
+  border-radius: 4px;
+  background: #2f6f4f;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 11px;
+  text-align: center;
+  pointer-events: none;
+}
+.sandbox-planche .planche-marque-gabarit.ne-tient-pas { background: #a1260d; }
 .sandbox-planche .planche-marque-baie {
   position: absolute;
   transform: translate(-50%, -140%);

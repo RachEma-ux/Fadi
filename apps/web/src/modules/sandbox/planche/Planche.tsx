@@ -208,6 +208,8 @@ import {
   ID_ALTITUDE_TERRAIN,
   PLAFOND_POINTS_TERRAIN_SITE,
   altitudeTerrainSite,
+  departLectureTerrain,
+  memeDepartLecture,
   construireTerrainSite,
   controlerReferences,
   depuisDessin,
@@ -763,6 +765,11 @@ import {
   dateSuisse,
   empreinteLot,
   type SortieLot,
+  categoriesAttestables,
+  citerTexteSurface,
+  detailAttestation,
+  pdfAttestation,
+  releverAttestation,
   ErreurNuagePoints,
   ajouterFaceContour,
   controlerPolygoneNuage,
@@ -888,6 +895,7 @@ import { creerDossierScenes, decalerDansListe, deplacerDansListe, dupliquerScene
 import { DialogueSupprimerScene, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { fuseauxDuNavigateur } from "./fuseaux";
 import { type InsertionC3, PanneauC3, estCommandeC3, type CommandeC3 } from "./planche-c3-site";
+import { AttestationLot, detailLotAttestation } from "./attestation-lot";
 import { SurfacesC3, commandesSurfaces } from "./planche-c3-surfaces";
 import { CoordinationC5, VisiteC5 } from "./planche-c3-c5-coordination";
 import { ChantierC3, EchangesC3 } from "./planche-c3-chantier";
@@ -1019,6 +1027,7 @@ import { PanneauPublication, type SortiePublication } from "./panneau-publicatio
 import { type PresentationPubliee, ErreurPresentation, adressePresentation, changerAudiencePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, versBase64 } from "./presentations-client";
 import { FORMAT_PUBLICATION, ambiancePubliee, controlerPublication, htmlPresentationHorsLigne, resumePublication, tailleHorsLigne, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
+import { SectionCalquesAnimes } from "./calques-animes";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, auPole, estFuseauLieu, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
 import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
@@ -6464,6 +6473,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const terrainCharge = terrainSiteDe(hist.present.modele);
   const zeroTerrain = (): number | null => plancheDe(indexRef.current).altitudeRef ?? null;
   const systemeVerticalTerrain = systemeVerticalPlanche(plancheDe(indexPlanches).altitudeQualite, annotationsDe(hist.present.modele.annotations).reglages?.pointDeBase) || null;
+  /** État du dessin dont dépend une altitude lue dans GeoData, pris au moment de l'appel. */
+  const departTerrain = () => {
+    const m = histRef.current.present.modele, p = plancheDe(indexRef.current);
+    return departLectureTerrain(m, indexRef.current.courante, p.altitudeRef ?? null, systemeVerticalPlanche(p.altitudeQualite, annotationsDe(m.annotations).reglages?.pointDeBase) || null);
+  };
   const separateurTerrain = LANGUE_INTERFACE === "en" ? "." : ",";
   const motTerrain = (x: number, d = 2) => x.toFixed(d).replace(".", separateurTerrain);
   const messageErreurTerrain = (e: unknown): string => {
@@ -6521,7 +6535,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteTerrain(null);
     setProgressionTerrain({ n: 0, total: plan.lignes.length });
     // La réponse appartient à la Planche qui l'a demandée : si une autre est ouverte entre-temps, rien n'y est posé.
-    const demandeur = indexRef.current.courante;
+    const depart = departTerrain(), demandeur = depart.planche;
     let lu: Awaited<ReturnType<typeof lireRangs>>;
     try {
       lu = await lireRangs(plan.lignes, p.pas, p.produit, (n) => setProgressionTerrain({ n, total: plan.lignes.length }));
@@ -6532,6 +6546,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     setProgressionTerrain(null);
     if (indexRef.current.courante !== demandeur) return;
+    if (!memeDepartLecture(depart, departTerrain())) return setErreurTerrain(t("planche.terrain.erreur.change"));
     const refus = controlerReferences(lu.sources, systemeVerticalTerrain);
     if (refus) {
       const ref = lu.sources.map(referenceVerticaleDe).find((x) => x) ?? t("planche.terrain.non-declare");
@@ -6572,12 +6587,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const a = altitudeTerrainSite(m, point.x, point.y);
     let z: number | null = a?.z ?? null;
     let source = a ? t("planche.terrain.altitude.terrain", { version: a.sourceLeve ?? a.info.sources.map((s) => s.titre ?? s.versionId).join(", "), ref: a.info.referenceVerticale }) : "";
-    const demandeur = indexRef.current.courante;
+    const depart = departTerrain();
     if (z === null && emplacement && zero !== null) {
       try {
         const [lon, lat] = depuisDessin(emplacement, point.x, point.y);
         const r = await lireAltitudeGeoData(lon, lat, terrainCharge?.info.produit ?? saisieTerrain.produit);
-        if (indexRef.current.courante !== demandeur) return;
+        if (indexRef.current.courante !== depart.planche) return;
+        if (!memeDepartLecture(depart, departTerrain())) {
+          setNoteTerrain(null);
+          return setErreurTerrain(t("planche.terrain.erreur.change"));
+        }
         if (r.altitude !== null && r.source && !controlerReferences([r.source], systemeVerticalTerrain)) {
           z = r.altitude - zero;
           source = t("planche.terrain.altitude.geodata", { version: r.source.titre ?? r.source.versionId, ref: referenceVerticaleDe(r.source) ?? "" });
@@ -11143,7 +11162,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const diagnosticC24 = useMemo(() => contourC24?.planche === indexPlanches.courante
     ? diagnostiquerContoursC24(hist.present.modele,contourC24.plan) : null,
     [hist.present.modele, indexPlanches.courante, contourC24]);
-  // Point le plus bas d'un local gardé dans la vue après la fermeture du panneau (téléphone) : retiré au geste suivant.
+  // Point le plus bas d'un local, ou gabarits de l'unité de vie, gardés dans la vue après la fermeture du panneau (téléphone) : retiré au geste suivant.
   const garderMarqueHauteurRef = useRef(false);
   const modeleMarqueRef = useRef(hist.present.modele);
   useEffect(() => {
@@ -11151,7 +11170,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     modeleMarqueRef.current = hist.present.modele;
     if (!garderMarqueHauteurRef.current || (panneau === null && !change)) return;
     garderMarqueHauteurRef.current = false;
-    if (panneau !== "locaux") vueRef.current?.poserMarqueHauteur(null);
+    if (panneau !== "locaux") {
+      vueRef.current?.poserMarqueHauteur(null);
+      vueRef.current?.poserGabarits([]);
+    }
   }, [panneau, hist.present.modele]);
   const planDiagnosticActif = panneau === "info-entite" && diagnosticC24?.planId === planChoisi();
   useEffect(() => {
@@ -14863,7 +14885,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   // Lecteur de présentation (étape 3) : plein écran sur la scène préparée (préparée d'abord si besoin) ; la version à
   // charger est compressée à la demande ; Échap rend la Planche.
-  const [lecteurPres, setLecteurPres] = useState<{ charger: (v: "complete" | "allegee") => Promise<Uint8Array>; version: "complete" | "allegee"; telephone: boolean; ambiance: AmbianceLecteur; profilInitial: ProfilRendu } | null>(null);
+  const [lecteurPres, setLecteurPres] = useState<{ charger: (v: "complete" | "allegee") => Promise<Uint8Array>; version: "complete" | "allegee"; telephone: boolean; ambiance: AmbianceLecteur; profilInitial: ProfilRendu; planInitial?: number } | null>(null);
   const disponibiliteCommandeLecteur = () => disponibiliteLecteur({ vide: dessinVide, planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0 });
   /** Soleil de la vue (date, heure et lieu de l'affichage) : direction vers le soleil ; `null` sans vue. */
   const soleilDeLaVue = (): { x: number; y: number; z: number } | null => {
@@ -14873,7 +14895,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const d = positionSoleil({ annee, ...dateDuRang(annee, o.jour), heure: o.heure, decalageMinutes: o.decalage ?? null, latitude: o.latitude, longitude: o.longitude ?? null, nord: o.nord }).direction;
     return d ? { x: d.x, y: d.y, z: d.z } : null;
   };
-  const executerLecteur = (profilInitial: ProfilRendu = "technique") => {
+  const executerLecteur = (profilInitial: ProfilRendu = "technique", planInitial?: number) => {
     if (!disponibiliteCommandeLecteur().disponible) return;
     const scene = scenePresValide?.scene ?? preparerScenePresentation(hist.present.modele, { nom: nomCourant || "Planche" });
     const charger = (v: "complete" | "allegee") => compresserSceneMeshopt(v === "allegee" ? scene.allegee : scene.complete);
@@ -14892,7 +14914,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       soleil: soleilVue,
       sons: Object.fromEntries(Object.entries(r.sons ?? {}).map(([k, x]) => [k, x.donnees])),
     };
-    setLecteurPres({ charger, version, telephone, ambiance, profilInitial });
+    setLecteurPres({ charger, version, telephone, ambiance, profilInitial, planInitial });
     setMessage(t("planche.lecteur.message.ouvert", { n: String(scene.rapport.cameras), version: t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee") }));
     void document.documentElement.requestFullscreen?.().catch(() => undefined);
   };
@@ -15167,6 +15189,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [jeuLot, setJeuLot] = useState("");
   const [nomJeuLot, setNomJeuLot] = useState("");
   const [sortiesLot, setSortiesLot] = useState<ReadonlySet<SortieLot>>(() => new Set<SortieLot>(["ifc", "dxf", "pdf", "csv"]));
+  const [categorieAttestee, setCategorieAttestee] = useState("");
   const [destinataireLot, setDestinataireLot] = useState("");
   const [erreurLot, setErreurLot] = useState<string | null>(null);
   const [noteLot, setNoteLot] = useState<string | null>(null);
@@ -15185,7 +15208,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [demandeJalon, setDemandeJalon] = useState<{ id: IdCommandeJalon; n: number } | null>(null);
   /** Nom d'une sortie DXF : la feuille, sans accents ni espaces, en minuscules (« Étage » → « etage.dxf »). */
   const suffixeFeuille = (f: Feuille) => `${(f.nom || f.numero).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || f.numero}.dxf`;
-  const ordreSorties: readonly SortieLot[] = ["ifc", "dxf", "pdf", "csv", "png", "images-scenes"];
+  const ordreSorties: readonly SortieLot[] = ["ifc", "dxf", "pdf", "surfaces", "csv", "png", "images-scenes"];
   // Chaque sortie DXF porte sa feuille : la retrouver par son nom confondrait « rez » et « haut-rez » (revue de #533).
   const nomsSortiesLot = (): { sortie: SortieLot; nom: string; feuille?: Feuille }[] =>
     ordreSorties.filter((x) => sortiesLot.has(x)).flatMap((x): { sortie: SortieLot; nom: string; feuille?: Feuille }[] => {
@@ -15193,6 +15216,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (x === "ifc") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "modele.ifc") }];
       if (x === "dxf") return feuillesListe.map((f) => ({ sortie: x, nom: nomSortie(nomCourant, jeu, suffixeFeuille(f)), feuille: f }));
       if (x === "pdf") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "feuilles.pdf") }];
+      if (x === "surfaces") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "attestation-surfaces.pdf") }];
       if (x === "csv") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "debit.csv") }];
       if(x==="images-scenes")return planImagesScenes.ok?planImagesScenes.lignes.map(l=>({sortie:x,nom:nomSortie(nomCourant,jeu,`scenes-${l.nom}`)})):[];
 
@@ -15202,7 +15226,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const apercuLot = useMemo(() => (panneau === "lot-echange" ? { texte: apercuManifeste(nomsSortiesLot().map((x) => ({ nom: x.nom, empreinte: null })), optionsLot(new Date())), archive: nomArchive(nomCourant, nomJeuLot || t("planche.lot.jeu"), new Date()) } : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [panneau, hist.present.modele, nomJeuLot, sortiesLot, destinataireLot, nomCourant, feuillesListe.length, reglagesImagesScenes]);
+  // Une seule catégorie se choisit d'elle-même ; au-delà, la personne choisit.
+  const attestationLot = useMemo(() => {
+    if (panneau !== "lot-echange") return { categories: [], categorie: "", releve: null };
+    const m = hist.present.modele, categories = categoriesAttestables(m);
+    const categorie = categories.includes(categorieAttestee) ? categorieAttestee : categories.length === 1 ? categories[0]! : "";
+    return { categories, categorie, releve: categorie ? releverAttestation(m, categorie) : null };
+  }, [panneau, hist.present.modele, categorieAttestee]);
   const detailsLot: Partial<Record<SortieLot, string>> = {
+    surfaces: detailLotAttestation(attestationLot.releve, attestationLot.categories.length),
     "images-scenes": planImagesScenes.ok?t("planche.f14.3.images",{n:String(planImagesScenes.lignes.length)}):t(`planche.f14.3.refus.${planImagesScenes.motif}`),
     ifc: t("planche.lot.detail.ifc", { schema: schemaIfc, georef: t(georefIfc && georefIfcTexte.possible ? "planche.lot.detail.georef" : "planche.lot.detail.sans-georef") }),
     dxf: feuillesListe.length ? t("planche.lot.detail.feuilles", { noms: feuillesListe.map((f) => f.nom || f.numero).join(", ") }) : t("planche.lot.detail.aucune-feuille"),
@@ -15245,6 +15277,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const octets = pdfFeuilles(pages, x.nom.replace(/\.pdf$/, ""));
         if (relirePdf(octets)?.pages.length !== pages.length) return refuser(t("planche.feuilles.erreur.pdf"));
         fichiers.push({ sortie: "pdf", nom: x.nom, donnees: octets, details: `${pages.length} feuilles` });
+      } else if (x.sortie === "surfaces") {
+        // Relu sur le dessin émis : un texte cité quitté par ce clic vient d'y entrer.
+        const releve = releverAttestation(m, attestationLot.categorie);
+        const pdf = releve && pdfAttestation(releve, { jalon: null, date, empreinte: empreinteModele(m) });
+        if (!releve || !pdf?.ok) return refuser(t(`planche.attestation.refus.${pdf && !pdf.ok ? pdf.motif : "surfaces"}`));
+        fichiers.push({ sortie: "surfaces", nom: x.nom, donnees: pdf.octets, details: detailAttestation(releve) });
       } else if (x.sortie === "csv") {
         const lignes = listeDebit(m, { portee: "tout" });
         if (!lignes.length) return refuser(t("planche.lot.erreur.debit"));
@@ -21374,6 +21412,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 sorties={sortiesLot}
                 onSortie={(x, v) => setSortiesLot((e) => { const n = new Set(e); if (v) n.add(x); else n.delete(x); return n; })}
                 details={detailsLot}
+                attestation={<AttestationLot key={plancheCourante} {...attestationLot} choisir={setCategorieAttestee} lecture={readOnly}
+                  citer={(categorie, source, texte) => operer(nomOperation("planche.attestation.texte-cite"), (m) => {
+                    const modele = citerTexteSurface(m, categorie, source, texte);
+                    return modele && { modele };
+                  })} />}
                 configurerImages={()=>{setImagesScenesOuvertes(true);setPanneau("scenes");}}
                 progressionImages={progressionImagesScenes}
                 annulerImages={imagesScenesOccupe?()=>controleImagesScenes.current?.abort():undefined}
@@ -21394,7 +21437,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   <DiffusionC5 key={"diffusion-"+plancheCourante} telecharger={telechargerFichier} demande={diffusionDemandee}/>
                   <EmissionJalonC5 key={plancheCourante} planche={plancheCourante}
                   jalons={registre.jalons} telecharger={telechargerFichier} demande={demandeJalon} traitee={() => setDemandeJalon(null)}
-                  options={{jeu:nomJeuLot, sorties:[...sortiesLot], destinataire:destinataireLot, schema:schemaIfc}} /></>}
+                  options={{jeu:nomJeuLot, sorties:[...sortiesLot], destinataire:destinataireLot, schema:schemaIfc, ...(sortiesLot.has("surfaces")?{categorieSurfaces:attestationLot.categorie}:{})}} modele={hist.present.modele} /></>}
               />
             )}
             {panneau === "plan-de-vol" && brouillonVol && (
@@ -21452,6 +21495,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 disponibilite={disponibiliteCommandeScenePres}
                 lecture={{ picto: COMMANDES_LECTEUR[0]!.picto, libelle: t("planche.lecteur.lire-presentation"), motif: disponibiliteCommandeLecteur().disponible ? null : t(disponibiliteCommandeLecteur().motif ?? "planche.lecteur.motif.vide"), onLire: executerLecteur }}
               >
+                <SectionCalquesAnimes
+                  modele={hist.present.modele}
+                  plans={plansAmbiance}
+                  lecture={readOnly}
+                  onChanger={(modele) => operer(nomOperation("planche.calques.operation"), () => ({ modele }))}
+                  onLire={(plan) => executerLecteur("technique", plan)}
+                  motifLecture={disponibiliteCommandeLecteur().disponible ? null : t(disponibiliteCommandeLecteur().motif ?? "planche.lecteur.motif.vide")}
+                />
                 <SectionsAmbiance
                   reglages={reglagesPresentationDe(hist.present.modele)}
                   plans={plansAmbiance}
@@ -21936,7 +21987,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               <LogementC3 key={indexPlanches.courante} commande={logementC3} ouvrir={setLogementC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
                 const message = t(logementC3 === "unite-de-vie" ? "planche.locaux.unite-de-vie" : "planche.locaux.cheminement-accessible");
                 if (!readOnly) operer(message, () => ({ modele, message }));
-              }} />
+              }}
+                exporter={(csv, nom) => telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nom)}
+                montrer={(gabarits, cadrer) => {
+                  if (!gabarits.length && garderMarqueHauteurRef.current) return;
+                  vueRef.current?.poserGabarits(gabarits);
+                  if (!cadrer) return;
+                  if (window.innerWidth < 600) {
+                    garderMarqueHauteurRef.current = true;
+                    setPanneau(null);
+                  }
+                  const xs = cadrer.map((p) => p.x), ys = cadrer.map((p) => p.y), z = cadrer[0]!.z;
+                  vueRef.current?.cadrer({ min: { x: Math.min(...xs) - 0.5, y: Math.min(...ys) - 0.5, z }, max: { x: Math.max(...xs) + 0.5, y: Math.max(...ys) + 0.5, z } }, margesVue(racineRef.current));
+                  rafraichir();
+                }} />
             )}
             {panneau === "locaux" && programmeC3 && (
               <ProgrammeC3 key={indexPlanches.courante} commande={programmeC3} ouvrir={setProgrammeC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
@@ -23478,7 +23542,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       {visite && <VisiteImmersive modele={hist.present.modele} hote={visite} onQuitter={fermerVisite} />}
       {lecteurPres && (
         <LecteurPresentation ambiance={lecteurPres.ambiance} charger={lecteurPres.charger}
-          versionInitiale={lecteurPres.version} telephone={lecteurPres.telephone} profilInitial={lecteurPres.profilInitial}
+          versionInitiale={lecteurPres.version} telephone={lecteurPres.telephone} profilInitial={lecteurPres.profilInitial} planInitial={lecteurPres.planInitial}
           afficherProfils={profilsDisponibles ? (props) => <SelecteurProfilsRendu {...props} /> : undefined}
           onQuitter={quitterLecteur} onVersion={() => setMessage(t("planche.lecteur.message.allegee"))} />
       )}

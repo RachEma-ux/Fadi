@@ -19,8 +19,8 @@ describe("lot d'échange daté (cas 4, lot C4, étape 7e)", () => {
   it("manifeste : en-tête, empreinte entière de chaque sortie et de chaque rapport", () => {
     const fichiers = [f("ifc", "modele.ifc", "ISO-10303-21;"), f("csv", "debit.csv", "a;b\n")];
     const m = manifesteLot(fichiers, o);
-    expect(m.split("\n")[0]).toBe("Lot « DCE lot 02 » · émis le 28.11.2026 à 12 h 10");
-    expect(m).toContain("Planche « Maison Dupuis » · empreinte du modèle 7f3a 91c0 … 2c21");
+    expect(m.split("\n")[0]).toBe("Lot «\u00a0DCE lot 02\u00a0» · émis le 28.11.2026 à 12 h 10");
+    expect(m).toContain("Planche «\u00a0Maison Dupuis\u00a0» · empreinte du modèle 7f3a 91c0 … 2c21");
     expect(m).toContain("Destinataire : bureau d'ingénieurs");
     expect(m).toContain(`Maison-Dupuis-DCE02-modele.ifc`);
     expect(m).toContain(sha256Hex("ISO-10303-21;"));

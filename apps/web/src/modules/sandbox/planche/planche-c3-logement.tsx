@@ -1,8 +1,9 @@
 import { t } from "../messages";
 import { useMemo, useState } from "react";
 import { lireAccessibilite, lireNombreSaisi, releverUnites, saisirAccessibilite, tableauLocaux, verifierChemin,
-  type CritereLocal, type EntreeAccessibilite, type EtatControleLocal, type Modele, type PassageDeclare } from "@parcours/sandbox-planche-model";
+  type CritereLocal, type EntreeAccessibilite, type EtatControleLocal, type Modele, type PassageDeclare, type Vec3 } from "@parcours/sandbox-planche-model";
 import { COMMANDES_LOCAUX } from "./commandes-objets";
+import { GabaritsUnite, type GabaritMontre } from "./planche-c3-gabarits";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 
 export type CommandeLogement = "unite-de-vie" | "cheminement-accessible";
@@ -14,9 +15,11 @@ interface Props {
   appliquer:(m:Modele)=>void;
   commande:CommandeLogement;
   ouvrir:(c:CommandeLogement)=>void;
+  montrer?:(gabarits:readonly GabaritMontre[],cadrer:readonly Vec3[]|null)=>void;
+  exporter?:(csv:string,nom:string)=>void;
 }
 
-export function LogementC3({modele,lecture,appliquer,commande,ouvrir}:Props) {
+export function LogementC3({modele,lecture,appliquer,commande,ouvrir,montrer,exporter}:Props) {
   const donnees = useMemo(()=>lireAccessibilite(modele),[modele]);
   const unites = useMemo(()=>releverUnites(modele),[modele]);
   const locaux = useMemo(()=>tableauLocaux(modele).lignes.map(l=>l.local),[modele]);
@@ -75,6 +78,7 @@ export function LogementC3({modele,lecture,appliquer,commande,ouvrir}:Props) {
       </button>;
     })}</nav>
     {erreur && <p role="alert">Enregistrement impossible</p>}
+    {commande==="unite-de-vie" && <GabaritsUnite modele={modele} lecture={lecture} appliquer={appliquer} montrer={montrer} exporter={exporter}/>}
     {commande==="unite-de-vie" ? <section>
       <h3>Unité de vie accessible</h3>
       {champ("Logement",logement,nommer)}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ajouterRectangle, copier, grouper, masquerEntites, modeleVide, modifierAnnotations, peindreFacesCote, peindreOccurrences, pousserTirer, type Modele } from "./geometrie-libre.js";
 import { exporterGltf, MATRICE_VERS_GLTF } from "./echanges-gltf.js";
-import { construireScene, lireGlb, maillagesDeScene, multiplier } from "./formats-3d.js";
+import { construireScene, lireGlb, lireGltfJson, maillagesDeScene, multiplier, poserScene } from "./formats-3d.js";
 import { maillagesPlanche } from "./representation.js";
 import { v3 } from "./vecteur.js";
 import { disponibiliteCoordonnees, MOTIFS_COORDONNEES } from "./echanges-coordonnees.js";
@@ -27,6 +27,8 @@ function lireJson(o: Uint8Array): Record<string, unknown> {
   const n = dv.getUint32(12, true);
   return JSON.parse(new TextDecoder().decode(o.subarray(20, 20 + n))) as Record<string, unknown>;
 }
+
+const binDe = (o: Uint8Array) => o.subarray(28 + new DataView(o.buffer, o.byteOffset, o.byteLength).getUint32(12, true));
 
 const boite = (pos: readonly number[]) => {
   const min = [Infinity, Infinity, Infinity];
@@ -83,6 +85,33 @@ describe("F15 lot 4b — export glTF binaire (.glb)", () => {
     const s = construireScene(l, 1, "y");
     expect(s.composants).toBe(1);
     expect(Object.values(l.matieres)).toEqual([{ nom: "Chêne", couleur: "#b08040" }]);
+  });
+
+  it("faces sans matière : neutres et non métalliques dans le fichier, toujours sans matière une fois réimportées", () => {
+    type Fichier = { meshes: { primitives: { material?: number }[] }[]; materials: { name: string; pbrMetallicRoughness: Record<string, unknown>; extras?: unknown }[] };
+    const { modele } = planche();
+    const r = exporterGltf(modele), j = lireJson(r.octets) as unknown as Fichier;
+    const primitives = j.meshes.flatMap((x) => x.primitives);
+    // Chaque primitive a sa matière ; la neutre vient après celles du dessin, sans couleur écrite.
+    expect(primitives.every((p) => p.material !== undefined)).toBe(true);
+    expect(j.materials.map((x) => x.name)).toEqual(["Chêne", "Sans matière"]);
+    expect(j.materials[1]!.pbrMetallicRoughness).toEqual({ metallicFactor: 0, roughnessFactor: 0.9 });
+    expect(primitives.some((p) => p.material === 0) && primitives.some((p) => p.material === 1)).toBe(true);
+    expect(r.matieres).toBe(1);
+    // Import : aucune matière inventée, ni dans la lecture, ni dans le dessin.
+    const l = lireGlb(r.octets), s = construireScene(l, 1, "y");
+    expect(s.objets.filter((o) => o.matiere === undefined).length).toBeGreaterThan(0);
+    const { modele: relu } = poserScene(modeleVide(), s, 1);
+    expect(Object.values(relu.annotations?.materiaux ?? {}).map((x) => x.nom)).toEqual(["Chêne"]);
+    expect(Object.values(relu.racine.occurrences).some((o) => o.materiau === undefined)).toBe(true);
+    // Dessin entièrement peint : pas de matière neutre.
+    const { modele: base, chene } = planche();
+    const peint = peindreFacesCote(base, Object.keys(base.racine.faces), "recto", chene).modele;
+    expect((lireJson(exporterGltf(peint).octets) as unknown as Fichier).materials.map((x) => x.name)).toEqual(["Chêne"]);
+    // Une matière du même nom venue d'un autre logiciel, sans la marque de Fadi, reste lue.
+    const autre = JSON.parse(JSON.stringify(j)) as Fichier;
+    for (const x of autre.materials) delete x.extras;
+    expect(Object.values(lireGltfJson(autre as never, binDe(r.octets), "glb").matieres).map((x) => x.nom)).toEqual(["Chêne", "Sans matière"]);
   });
 
   it("la rotation racine est l'inverse exact du passage Y → Z de l'import", () => {
