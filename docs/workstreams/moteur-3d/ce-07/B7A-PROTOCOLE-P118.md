@@ -12,7 +12,7 @@ Claude a visé le rejeu du protocole Studio sur l’exemple pédagogique public 
 1. Exécuter cinq paires en série. Pour chaque paire, inscrire un compte neuf, importer la référence par `POST /examples/p118-exemple-complet/import`, puis préparer deux copies propriétaires sans étude par API avant le premier passage. Transmettre uniquement les cookies de session au nouveau contexte de mesure.
 2. Ouvrir la première copie dans le contexte neuf pour le passage froid. Ouvrir la seconde copie dans une autre page du même contexte pour le passage chaud. Le profil concerne l’état du navigateur à l’entrée dans Studio. La navigation peut réchauffer les caches avant le clic. L’API reste active et la conversion du corpus est mémoïsée dans son processus dès l’import de la référence.
 3. Armer les observations de trafic et des Workers dédiés de la page avant la navigation, puis les observateurs d’état, de réponse et de tâches longues avant le clic « Charger l’exemple Studio P.118 ». Attribuer la réponse au `POST /projects/:id/studio/exemple` de la copie de l’essai.
-4. Exiger un seul appel d’installation avec HTTP `201`, le lien de l’étude visible et l’état `complete` relu par l’API. Vérifier les six variantes dans l’ordre du rapport, avec la version et l’empreinte du convertisseur. À corpus et convertisseur identiques à B0d, la version attendue est `2` et l’empreinte `e84e96bcfe7e`. Ouvrir ensuite la variante RDC et constater le premier mur visible. [Banc](../../../../apps/web/e2e/studio-mesures-p118.mjs) · [Route Studio](../../../../apps/api/src/routes/studio.ts) · [Référence B0d](../ce-00/B0D-MESURES-REFERENCE.md#résultats-de-référence)
+4. Exiger un seul appel d’installation avec HTTP `201`, le lien de l’étude visible et l’état `complete` relu par l’API. Vérifier les six variantes dans l’ordre du rapport, avec la version et l’empreinte du convertisseur. La version et l’empreinte attendues sont celles du code mesuré : `6` et `a61a2f594db8` depuis le 25 décembre 2026 (`2` et `e84e96bcfe7e` pour B0d et les relevés du 19 décembre). Ouvrir ensuite la variante RDC et constater le premier mur visible. [Banc](../../../../apps/web/e2e/studio-mesures-p118.mjs) · [Route Studio](../../../../apps/api/src/routes/studio.ts) · [Référence B0d](../ce-00/B0D-MESURES-REFERENCE.md#résultats-de-référence)
 
 | Observation | Fenêtre de mesure |
 | --- | --- |
@@ -85,3 +85,43 @@ La [trace expurgée de l’étape 2](b7a-p118-etape-2-reference.json) contient l
 - Recette `studio-exemple-p118.mjs` hors série de mesure. Les 53 contrôles ont réussi lors de la confirmation terminée à 19 h 05 min 16 s UTC, avec code Node `0`. La première invocation avait écrit 53 succès, son marqueur de fin et aucun échec, avec un retour de session `1`. La confirmation a vérifié le code du processus explicitement.
 - Test ciblé du service Studio `studio-exemple.test.ts` **6 réussis sur 6**, dont la reprise d’une installation interrompue sur base simulée. Test ciblé du convertisseur `p118.test.ts` **14 réussis sur 14**. Les résultats sont séparés des durées et les suites avec base attestée DB-3 relèvent de la CI.
 - Build global et typecheck verts sur le même code produit. La relance isolée de la commande CI des paquets purs et du Web rapporte **7 660 réussis, 14 échecs de durée et 3 tests déjà ignorés par le dépôt**. La garde simulée rapporte **252 réussis et 1 timeout** sur le test ARC-05 du dépôt. Les fichiers de production et les tests concernés sont hors de ce patch documentaire. Le cycle global reste ouvert.
+
+## Référence du 25 décembre 2026, P.118 en version 6
+
+**C’est la référence à employer pour B7c.** Elle remplace celle du 19 décembre, prise sur la conversion en version 2.
+
+| Ce qui est mesuré | Valeur |
+| --- | --- |
+| Conversion P.118 | version `6`, empreinte `a61a2f594db8`, six variantes |
+| `p118-exemple-complet.json` | SHA-256 `86c5b8859bf30a5a3bee0b0b1e0c21d553ea0841b4c15cb370a60138eb211cc5` |
+| `p118-native-model.json` | SHA-256 `c577f1b3e182b81dee915cb6346699a6e5175c50b0899322d7bfac68a56baa83` |
+| Produit et banc | commit de travail `27799b0d6`, avant report sur la branche principale |
+| Heure | 25 décembre 2026, de 12 h 12 à 12 h 15, heure suisse |
+| Machine | conteneur, 4 processeurs Intel Xeon à 2,30 GHz, 15 Go ; aucune carte graphique |
+| Logiciels | Chromium `159.0.8154.112` sans écran, Node `22.24.0`, PostgreSQL `16.16`, PostGIS `3.4.2` |
+
+Deux séries de cinq paires sur le même commit, chacune sur une base neuve. **Vingt passages valides sur vingt** : une seule demande
+d’installation, réponse `201`, six variantes, version et empreinte attendues, aucune erreur de page.
+
+Les cellules donnent la médiane [minimum–maximum] de cinq observations.
+
+| Mesure | Série A, froid | Série A, chaud | Série B, froid | Série B, chaud |
+| --- | ---: | ---: | ---: | ---: |
+| Clic → premier retour visible, ms | 4,6 [3,6–12,3] | 7,5 [6,7–8,4] | 7,1 [5,7–11,7] | 8,0 [5,7–8,7] |
+| Clic → fin de la réponse d’installation, ms | 759,2 [735,7–970,3] | 740,7 [652,6–794,4] | 672,0 [626,4–962,2] | 669,7 [582,9–692,8] |
+| Clic → lien de l’étude visible, ms | 803,3 [774,3–1 030,1] | 789,9 [690,9–833,0] | 707,0 [672,2–1 019,4] | 710,3 [628,6–736,1] |
+| Navigation RDC → premier mur visible, ms | 963,8 [753,0–1 024,4] | 816,2 [624,6–982,8] | 994,2 [909,7–1 006,2] | 967,0 [942,9–1 132,5] |
+| Tâches longues pendant l’installation, nombre | 0 [0–0] | 0 [0–0] | 0 [0–0] | 0 [0–0] |
+| Requêtes observées | 22 [22–24] | 22 [22–22] | 22 [22–24] | 22 [22–22] |
+| Octets encodés des requêtes terminées | 5 499 583 [5 498 418–5 499 583] | 1 087 949 [1 086 793–1 087 958] | 5 499 583 [5 499 583–5 499 583] | 1 087 949 [1 086 793–1 087 958] |
+| Workers dédiés simultanés | 0 [0–0] | 0 [0–0] | 0 [0–0] | 0 [0–0] |
+| Tas JS avant le clic, octets | 26 901 728 [14 989 224–27 490 988] | 17 504 952 [17 454 532–40 337 580] | 27 296 688 [26 457 804–27 652 068] | 35 017 092 [17 723 592–35 762 564] |
+| Tas JS après le lien, octets | 30 631 044 [29 673 684–35 713 160] | 43 113 488 [42 231 552–43 830 048] | 17 371 160 [12 248 960–43 238 348] | 43 307 888 [43 038 716–44 020 296] |
+
+Lecture :
+
+- Les étendues des deux séries se recouvrent pour toutes les durées : un écart plus petit que ces étendues ne prouve rien.
+- Ces durées ne se comparent pas à celles du 19 décembre : la machine, le navigateur, le code et le modèle ont changé.
+- Restent « non évalués » : une carte graphique, un téléphone, la préproduction, le p95 et la fluidité d’un geste pendant l’installation.
+
+Traces expurgées : [série A](b7a-p118-v6-serie-a.json), SHA-256 `5c8c06dcf2c90d623a6420e0c9b946a8811ddb7960e2bb4dc06d9fff2f518fe9` ; [série B](b7a-p118-v6-serie-b.json), SHA-256 `903915b02bebfe6c9579e36f0a21e0c19d39b992308a1bf09d32d9eb796cfa2b`.

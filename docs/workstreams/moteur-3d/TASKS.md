@@ -58,5 +58,5 @@ P.118 : vérification du contour S01 effectuée par la recette geodata-diagramme
 - [x] Voie B, économie de Studio 06 : pas de calcul hors du fil. Un scénario compte 61 flux au plus ; le taux de rendement et la valeur actuelle se calculent alors en 0,06 ms (p95 sur 2 000 essais, conteneur local, 25 décembre 2026). À revoir si cette limite change.
 - [x] Voie B, OCCT option C (une seule instance pour l'Atelier et Studio) : fermé le 25 décembre 2026, avec la mesure qui le justifie. [Bilan B2 à B6, section 4](ce-07/BILAN-B2-B6-ET-QUALIFICATION.md#4-mesures-du-25-décembre-2026)
 - [x] Voie B, bilan B2 à B6 et qualification des données et des appareils : [fiche](ce-07/BILAN-B2-B6-ET-QUALIFICATION.md). Taux de réutilisation des caches mesuré dans le [registre](ce-06/REGISTRE-CACHES.md).
-- [ ] Voie B, B7c : mettre à jour la version et l'empreinte attendues par `studio-mesures-p118.mjs` (conversion en version 6), puis refaire la référence P.118.
+- [x] Voie B, avant B7c : version et empreinte attendues par `studio-mesures-p118.mjs` mises à jour (conversion en version 6) et [référence P.118 refaite](ce-07/B7A-PROTOCOLE-P118.md) le 25 décembre 2026.
 - [ ] Voie B, Planche : préparer la scène de présentation dans un Worker (0,21 à 0,40 s dans le fil principal sur un projet réel).

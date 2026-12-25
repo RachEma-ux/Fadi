@@ -22,15 +22,15 @@ dans son propre processus (`apps/api/src/lib/atelier-exact.ts`).
 
 | Jeu | Origine et droits | État | Emploi admis |
 | --- | --- | --- | --- |
-| Exemple P.118 (`p118-exemple-complet.json`, `p118-native-model.json`) | Exemple du dépôt, versionné | **À reprendre** : le modèle a changé depuis B7a | Référence des mesures, après une nouvelle série |
+| Exemple P.118 (`p118-exemple-complet.json`, `p118-native-model.json`) | Exemple du dépôt, versionné | Référence refaite le 25 décembre 2026 (conversion en version 6) | Référence des mesures |
 | Corpus S1 à S7 de Studio | Généré par le code, sans donnée de projet | Qualifié pour les essais de charge | Essais répétables, à toute taille |
 | Dalles terrain de `fixtures-distantes.ts` | Synthétiques, marquées « test seulement » | Qualifiées pour les essais | Coût d'un rendu, jamais une altitude réelle |
 | Projets réels | Privés, hors du dépôt | **Non qualifiés** ici | Mesure locale seulement ; rien n'est versionné |
 
-**La référence B7a ne vaut plus pour une comparaison avant et après.** Elle a été prise sur la conversion en version 2, avec
-l'empreinte `e84e96bcfe7e` et le modèle `590d8713…`. Le code en est à la version 6, avec le modèle `c577f1b3…` (façade, dalles et baies
-reprises le 22 décembre). Le banc `studio-mesures-p118.mjs` vérifie encore l'ancienne version : il refuserait la série au lieu de
-la mesurer. Avant B7c, il faut mettre ces deux constantes à jour, puis refaire deux séries sur un même commit.
+**La référence B7a a été refaite le 25 décembre 2026 sur la conversion en version 6** (empreinte `a61a2f594db8`, modèle `c577f1b3…`),
+en deux séries sur un même commit : voir [le relevé](B7A-PROTOCOLE-P118.md#référence-du-25-décembre-2026-p118-en-version-6). Celle du
+19 décembre portait sur la version 2 (`e84e96bcfe7e`, modèle `590d8713…`) et ne vaut plus pour une comparaison avant et après. Le banc
+`studio-mesures-p118.mjs` attend désormais la version 6.
 
 ## 3. Appareils
 
