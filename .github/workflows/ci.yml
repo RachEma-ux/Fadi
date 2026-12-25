@@ -1820,6 +1820,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/planche-barre-telephone.mjs 2>&1 | tee -a e2e.log
+      - name: Recette ligne d'état au téléphone — message et refus lus en entier, options et colonnes au-dessus, 390 px, FR et EN (apps/web/e2e/planche-ligne-etat.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-ligne-etat.mjs 2>&1 | tee -a e2e.log
       - name: Recette STEP doubles — coordonnées en double précision jusqu'au visa C5, OCCT côté Node et travailleur d'import Chromium (apps/web/e2e/planche-step-precision.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

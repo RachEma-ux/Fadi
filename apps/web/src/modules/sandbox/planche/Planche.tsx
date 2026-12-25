@@ -1046,7 +1046,7 @@ import { apercuDepliage, appliquerActionPatronNatif, cibleDepliage, faceDepliage
 import { COMMANDES_FABRICATION, disponibiliteFabrication, estCommandePatron, type IdCommandeFabrication, type IdCommandePatron } from "./commandes-objets";
 import { CLASSES_DECOUPE, ECART_GABARIT_DEFAUT, ErreurFabrication, aretesOuvertesGabarit, classerContour, contourDe, dxfGabarit, estGabarit, mettreAPlat, nomFichierGabarit, svgGabarit, type ClasseDecoupe, type FormatGabarit, type OptionsExportGabarit, type Contexte } from "@parcours/sandbox-planche-model";
 import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee } from "./panneau-session-dessin";
-import { suivreBarresBasses } from "./barres-basses";
+import { depassementAvis, suivreBarresBasses } from "./barres-basses";
 import { BoutonAgents, PanneauAgents } from "./panneau-agents";
 import { pngPourAgent } from "./agents-image";
 import type { DemandeVueAgent, ReponseVueAgent } from "./agents-client";
@@ -1549,7 +1549,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
 
   const [message, setMessage] = useState<string | null>(null);
   /** Refus d'ouvrir une Planche : au téléphone, il se lit en entier à la place de la consigne. */
-  const [refusOuverture, setRefusOuverture] = useState<string | null>(null);
   // Cas 4, étape 7a : import hors du fil principal (progression, Annuler / Échap).
   const [importCours, setImportCours] = useState<(EtatImport & { readonly fichier: string; readonly octets: number }) | null>(null);
   const annulerImportRef = useRef<(() => void) | null>(null);
@@ -2672,7 +2671,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         change = true;
       }
       // Un survol ou le simple relâchement d'une touche (Ctrl après Ctrl + Z) n'efface pas le message en cours.
-      if (ev.genre !== "survol" && !(ev.genre === "touche" && ev.etat === "relachee")) setMessage(null);
+      if (ev.genre !== "survol" && !(ev.genre === "touche" && ev.etat === "relachee")) {
+        setMessage(null);
+        refusRetenuRef.current = null;
+      }
       rafraichir();
       // Outil demandé par la machine (Diviser rend la main à Sélection) : appliqué après la transition.
       if (tr.outil !== undefined && tr.outil !== outilRef.current) {
@@ -4422,6 +4424,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const validerRef = useRef(valider);
   validerRef.current = valider;
 
+  const barresBassesRef = useRef<ReturnType<typeof suivreBarresBasses> | null>(null);
   // --- Hauteur réelle du pied (barre de modificateurs + barre d'état) : la barre d'outils et les panneaux s'arrêtent au-dessus,
   // sans jamais passer sous lui ni le recouvrir (téléphone : la barre d'état tient sur plusieurs lignes).
   useEffect(() => {
@@ -4429,21 +4432,27 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const pied = piedRef.current;
     if (!racine || !pied) return;
     const volet = voletRef.current;
+    const etat = pied.querySelector("[data-planche-etat]");
     const mesurer = () => {
-      racine.style.setProperty("--pied-h", `${Math.ceil(pied.getBoundingClientRect().height)}px`);
+      // Téléphone : un message de plusieurs lignes monte sur la vue ; ce qui flotte s'arrête au-dessus de lui. Clavier ouvert,
+      // le pied est posé au-dessus du clavier, hors du volet : rien à dégager.
+      const avis = volet && etat && pied.dataset["clavier"] === undefined ? depassementAvis(volet.getBoundingClientRect(), etat.getBoundingClientRect()) : 0;
+      racine.style.setProperty("--avis-h", `${avis}px`);
+      racine.style.setProperty("--pied-h", `${Math.ceil(pied.getBoundingClientRect().height) + avis}px`);
       // Téléphone : le volet entier (outils + pied) ; au bureau il n'a pas de boîte (`display: contents`) → 0.
-      racine.style.setProperty("--volet-h", `${Math.ceil(volet?.getBoundingClientRect().height ?? 0)}px`);
+      racine.style.setProperty("--volet-h", `${Math.ceil(volet?.getBoundingClientRect().height ?? 0) + avis}px`);
+      barresBassesRef.current?.mesurer();
     };
     mesurer();
     if (typeof ResizeObserver === "undefined") return;
     const o = new ResizeObserver(mesurer);
     o.observe(pied);
     if (volet) o.observe(volet);
+    if (etat) o.observe(etat);
     return () => o.disconnect();
   }, []);
 
   // Téléphone : le bouton Agents et la colonne restent au-dessus des options de l'outil, du fil et de l'isolement.
-  const barresBassesRef = useRef<ReturnType<typeof suivreBarresBasses> | null>(null);
   useEffect(() => {
     if (!racineRef.current || !voletRef.current) return;
     const suivi = suivreBarresBasses(racineRef.current, voletRef.current);
@@ -4455,14 +4464,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Téléphone : le champ Mesures et OK restent au-dessus du clavier pendant la saisie.
   useEffect(() => (piedRef.current ? suivreClavier(piedRef.current) : undefined), [detache]);
 
-  // Réponse à une saisie validée (refus surtout) : montrée en entier au toucher, jusqu'à la frappe ou l'étape
-  // suivante.
-  const [saisieRepondue, setSaisieRepondue] = useState(false);
+  // Au toucher, un refus ou un message prend la place de la consigne et se lit en entier, jusqu'au geste suivant ou à la
+  // frappe suivante (`data-planche-avis`, sandbox.css).
+  const refusRetenuRef = useRef<{ readonly outil: string; readonly texte: string } | null>(null);
   const saisieRefuseeRef = useRef<string | null>(null);
   useEffect(() => {
     if (texte?.statut === "valide") saisieRefuseeRef.current = vue.erreur ? texte.texte : null;
   }, [texte, vue.erreur]);
-  useEffect(() => setSaisieRepondue(false), [outilId, vue.consigne]);
 
   useEffect(() => {
     // Largeur de la fenêtre qui porte la Planche (page, ou fenêtre détachée redimensionnée) : barre d'actions du bandeau
@@ -4896,7 +4904,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const comparerDAbord = dejaOuverte && plusRecente;
           if (plusRecente && !(await synchro.repos(id, DELAI_ENVOI_OUVERTURE_MS))) {
             const refus = t("planche.sb.ouvrir.envoi-en-cours");
-            setRefusOuverture(refus);
             return setMessage(refus);
           }
           const modeleOuvert = await ecrireCourante(!comparerDAbord);
@@ -13247,7 +13254,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     : traceGeste.genre === "deplacer"
       ? t("planche.f20.operation-deplacement", { delta: [traceGeste.delta.x, traceGeste.delta.y, traceGeste.delta.z].map((n) => new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 3 }).format(n)).join(" ; ") })
       : t("planche.f20.operation-decrite");
-  const etatBarre = OUTILS_BOOLEENS.has(outilId) && booleens === "chargement" ? t("planche.solides.chargement") : vue.erreur ?? vue.note ?? message;
+  // Au toucher, un refus reste lisible jusqu'au geste suivant : ni un survol ni un déplacement de la vue ne l'efface.
+  if (vue.erreur) refusRetenuRef.current = { outil: outilId, texte: vue.erreur };
+  const refusRetenu = (etroit || tactile) && refusRetenuRef.current?.outil === outilId ? refusRetenuRef.current.texte : null;
+  const etatBarre = OUTILS_BOOLEENS.has(outilId) && booleens === "chargement" ? t("planche.solides.chargement") : vue.erreur ?? refusRetenu ?? vue.note ?? message;
   const refusVolume = etatBarre?.includes(MOTIF_RETOUCHE_VOLUME) ?? false;
   const avisCopiesVu = avisCopies && avisCopies.modele === hist.present.modele && avisCopies.outil === outilId && (!avisCopies.formes || avisCopies.selection === selectionRef.current) ? avisCopies : null;
   const avisCopiesOuvert = avisCopiesVu !== null;
@@ -22064,7 +22074,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   {dans && <span className="planche-contexte">{volumeOuvertIci ? t("planche.volume.etat-ouvert") : t("planche.edition", { nom: nomOccurrence(hist.present.modele, dans) })} | </span>}
                   {vue.consigne}
                 </p>
-                {etatBarre && <p className="planche-message">{etatBarre}</p>}
+                {etatBarre && <p className="planche-message">{separerDiagnostic(etatBarre).message}</p>}
                 {fleches}
               </div>
             )}
@@ -22121,7 +22131,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           <button type="button" className="planche-fil-commande" title={t("planche.assemblageBois.avis.fermer")} aria-label={t("planche.assemblageBois.avis.fermer")} onClick={() => setAvisAssemblage(null)}><IconeSandbox nom="fermer" /></button>
         </div>
       )}
-      <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (saisieRepondue && etatBarre) || (refusOuverture !== null && etatBarre === refusOuverture) ? "" : undefined}>
+      <footer className="planche-bas" data-planche-avis={etatBarre && texte?.statut !== "frappe" ? "" : undefined}>
         {/* Pied façon SketchUp : aide, langue et périphérique à gauche, puis la consigne, puis Mesures à droite. */}
         {!etroit && <span className="planche-bas-aide">{aideBouton}</span>}
         {!etroit && canevasBas}
@@ -22157,7 +22167,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               <span className="planche-message" data-planche-message {...(d.code ? { "data-diagnostic": d.code } : {})}>
                 {refusVolume && !dans ? "" : <span className="planche-message-separateur"> | </span>}
                 <span>{d.message}</span>
-                {d.code && <span className="planche-diagnostic"> — {t(`planche.diag.${d.code}` as CleMessage)} ({d.code})</span>}
+                {d.code && d.code !== "EX_COMPLEXITY_LIMIT" && <span className="planche-diagnostic"> — {t(`planche.diag.${d.code}` as CleMessage)}</span>}
               </span>
             );
           })()}
@@ -22439,7 +22449,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           className="planche-mesures"
           onSubmit={(e) => {
             e.preventDefault();
-            setSaisieRepondue(true);
             valider();
           }}
         >
@@ -22478,7 +22487,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               }
             }}
             onChange={(e) => {
-              setSaisieRepondue(false);
               // Vidé, le champ reste vide : l'outil garde sa dernière saisie, qui ne doit pas revenir sous le doigt.
               setTexte({ texte: e.target.value, statut: "frappe" });
             }}

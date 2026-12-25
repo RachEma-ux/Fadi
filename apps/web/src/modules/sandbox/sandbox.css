@@ -3442,7 +3442,8 @@
 @media (max-width: 760px) {
   .sandbox-planche .planche-colonne {
     top: calc(0.5rem + 2 * 54px + 0.85rem + 0.25rem + 36px - 1px);
-    max-height: calc(100% - var(--volet-h, 10rem) - var(--barres-h, 0px) - 2 * 54px - 1.5rem - 39px);
+    /* Arrondie au bouton entier (44 px et 12 px d'écart) : aucun bouton rogné. */
+    max-height: calc(round(down, 100% - var(--volet-h, 10rem) - var(--barres-h, 0px) - 2 * 54px - 1.5rem - 39px + 12px, 56px) - 12px);
   }
 }
 .sandbox-planche .planche-colonne {
@@ -8978,7 +8979,7 @@
     justify-content: center;
     padding: 0;
     /* Au-dessus des options de l'outil, dont la hauteur varie (barres-basses.ts). */
-    margin: 0 calc(var(--colonne-l) + 1rem) calc(var(--barres-h, 0px) + 0.75rem) 0;
+    margin: 0 calc(var(--colonne-l) + 1rem) calc(var(--barres-h, 0px) + var(--avis-h, 0px) + 0.75rem) 0;
   }
   .sandbox-planche .planche-bouton-agents-texte {
     position: absolute;

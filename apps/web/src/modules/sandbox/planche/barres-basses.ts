@@ -9,16 +9,23 @@ export function hauteurBarres(hautVolet: number, barres: readonly { readonly top
   return Math.max(0, ...barres.filter((b) => b.height > 0).map((b) => Math.ceil(hautVolet - b.top)));
 }
 
+/** Hauteur d'un message qui dépasse au-dessus du volet du téléphone (px) ; 0 au bureau, où le volet n'a pas de boîte. */
+export function depassementAvis(volet: { readonly top: number; readonly height: number }, etat: { readonly top: number; readonly height: number }): number {
+  return volet.height > 0 && etat.height > 0 ? Math.max(0, Math.ceil(volet.top - etat.top)) : 0;
+}
+
 /**
  * Tient la variable `--barres-h` de `racine` à jour. `relever` se rappelle après chaque rendu : il ne mesure rien tant que les
  * barres sont les mêmes ; les tailles se lisent quand elles changent.
  */
-export function suivreBarresBasses(racine: HTMLElement, volet: HTMLElement): { readonly relever: () => void; readonly arreter: () => void } {
+export function suivreBarresBasses(racine: HTMLElement, volet: HTMLElement): { readonly relever: () => void; readonly mesurer: () => void; readonly arreter: () => void } {
   let barres: readonly Element[] = [];
   const mesurer = () => {
     const v = volet.getBoundingClientRect();
+    // Un message long porte déjà les barres plus haut (`--avis-h`, compté dans `--volet-h`).
+    const avis = Number.parseFloat(racine.style.getPropertyValue("--avis-h")) || 0;
     // Au bureau le volet n'a pas de boîte (`display: contents`) : les options sont dans le pied, rien à dégager.
-    racine.style.setProperty("--barres-h", `${v.height > 0 ? hauteurBarres(v.top, barres.map((b) => b.getBoundingClientRect())) : 0}px`);
+    racine.style.setProperty("--barres-h", `${v.height > 0 ? hauteurBarres(v.top - avis, barres.map((b) => b.getBoundingClientRect())) : 0}px`);
   };
   const o = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(mesurer);
   o?.observe(volet);
@@ -31,5 +38,5 @@ export function suivreBarresBasses(racine: HTMLElement, volet: HTMLElement): { r
     mesurer();
   };
   relever();
-  return { relever, arreter: () => o?.disconnect() };
+  return { relever, mesurer, arreter: () => o?.disconnect() };
 }
