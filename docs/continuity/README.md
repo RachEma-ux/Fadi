@@ -57,9 +57,9 @@ Faire un checkpoint **avant** toute opération destructrice/migration ou déploi
 - `Bloqué` : obstacle explicite ; ne pas supposer qu'il est résolu.
 - `Accepté` : validation explicite du responsable lorsqu'elle est requise.
 
-Une preuve (commit, CI, journal, fichier, capture ou revue) doit accompagner `Vérifié`.
+Une preuve (commit, CI, journal, fichier, capture ou revue) doit accompagner `Vérifié`. Un résultat d'une ancienne session ne devient pas automatiquement un résultat actuel.
 
-Leçons durables des audits passés (constats à recouper, contrôles non joués, mémoire, limites de GitHub) : [`LECONS.md`](LECONS.md). Un résultat d'une ancienne session ne devient pas automatiquement un résultat actuel.
+Leçons durables des audits passés (constats à recouper, contrôles non joués, mémoire, limites de GitHub) : [`LECONS.md`](LECONS.md).
 
 ## Reprise après perte de session
 
