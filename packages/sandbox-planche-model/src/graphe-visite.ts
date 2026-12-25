@@ -13,7 +13,7 @@ import { murIntact, mursDuModele } from "./murs.js";
 import { rayonFace, type ElementScene } from "./outils/selection.js";
 import { HAUTEUR_YEUX } from "./plan-de-vol.js";
 import { lireRampe, rampeIntacte, rampesDuModele } from "./rampes.js";
-import { construireSolVisite, type SolVisite } from "./sol-visite.js";
+import { construireSolVisite, type FaceObstacle, type SolVisite } from "./sol-visite.js";
 import { lireVoleesClassees, monteesClassees } from "./volees-classees.js";
 import { EPS, TOL, add, len, scale, sub, type Vec3 } from "./vecteur.js";
 
@@ -247,6 +247,7 @@ function solsDesNiveaux(m: Modele, locaux: readonly LocalVisite[], liaisons: rea
   for (const l of locaux) altitudes.set(l.niveau, (altitudes.get(l.niveau) ?? new Set()).add(l.triangles[0]![0].z));
   const affichees = new Set(faces.flatMap((f) => f.cheminOccurrence?.slice(0, 1) ?? []));
   const dalles = dallesDuModele(m).filter((d) => affichees.has(d.occurrence) && dalleIntacte(m, d));
+  const obstacles = [...faces, ...fenetresFermees(m, faces)];
   const deja: number[] = [];
   return [...altitudes].flatMap(([niveau, zs]) => [...zs].flatMap((z) => {
     if (deja.some((x) => memeAltitude(x, z))) return [];
@@ -259,8 +260,24 @@ function solsDesNiveaux(m: Modele, locaux: readonly LocalVisite[], liaisons: rea
         const { exterieur, trous } = positionsFace(m.racine, m.racine.faces[l.face]!);
         return { local: l.id, boucles: [exterieur, ...trous] };
       }),
-    ], faces, liaisons.filter((l) => l.genre === "baie" && memeAltitude(l.chemin[0]!.z, z)).flatMap((l) => l.triangles));
+    ], obstacles, liaisons.filter((l) => l.genre === "baie" && memeAltitude(l.chemin[0]!.z, z)).flatMap((l) => l.triangles));
     return sol ? [{ niveau, dalle: siennes[0]?.id ?? null, sol }] : [];
+  }));
+}
+
+/**
+ * Une fenêtre arrête le visiteur sur toute sa hauteur, même de plain-pied : son ouverture n'a pas toujours de face dans le
+ * dessin. Une face verticale, dans l'axe du mur, la remplace dans le calcul du sol libre.
+ */
+function fenetresFermees(m: Modele, faces: readonly FaceVisible[]): FaceObstacle[] {
+  const affichees = new Set(faces.flatMap((f) => f.cheminOccurrence?.slice(0, 1) ?? []));
+  return mursDuModele(m).filter((w) => affichees.has(w.occurrence)).flatMap((w) => (w.baies ?? []).flatMap((b) => {
+    const trou = b.genre === "fenetre" ? traceBaie(m, w, b)?.trou : undefined;
+    if (trou?.length !== 4 || !trou.every(fini)) return [];
+    const a = milieu(trou[0]!, trou[3]!), c = milieu(trou[1]!, trou[2]!), l = len(sub(c, a));
+    if (l <= EPS) return [];
+    const haut = a.z + b.hauteur;
+    return [{ exterieur: [a, c, planter(c, haut), planter(a, haut)], trous: [], normale: { x: (c.y - a.y) / l, y: (a.x - c.x) / l, z: 0 } }];
   }));
 }
 
