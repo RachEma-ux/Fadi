@@ -159,7 +159,7 @@ export function ComparaisonTerrain({ c, zoom }: { c: EtatComparaison; zoom?: num
         <label className="gd-champ"><span>Jeu à comparer</span>
           <select value={c.second?.versionId ?? ""} onChange={(e) => c.choisir(e.target.value)} data-gd-comparaison-choix>
             {!c.second && <option value="">Choisir un jeu</option>}
-            {c.comparables.map((x) => <option key={x.versionId} value={x.versionId} translate="no">{`${x.produit} · ${x.titre}`}</option>)}
+            {(["MNT", "MNS"] as const).map((p) => { const l = c.comparables.filter((x) => x.produit === p); return l.length > 0 && <optgroup key={p} label={p}>{l.map((x) => <option key={x.versionId} value={x.versionId} translate="no">{x.titre}</option>)}</optgroup>; })}
           </select>
         </label>
       )}

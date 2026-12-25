@@ -9,7 +9,7 @@
 import type { Traducteur } from "./traduire";
 import { definirSuiviTraduction, ZONE_CATALOGUE_ANGLAIS } from "./index";
 
-const ATTRIBUTS = ["title", "aria-label", "placeholder", "alt", "aria-valuetext", "aria-description", "aria-roledescription"];
+const ATTRIBUTS = ["title", "aria-label", "placeholder", "alt", "label", "aria-valuetext", "aria-description", "aria-roledescription"];
 /** Contenus jamais parcourus ; le texte d'une zone de saisie est une donnée (ses attributs se traduisent). */
 const EXCLUS = new Set(["SCRIPT", "STYLE", "CODE", "PRE", "NOSCRIPT"]);
 const TEXTE_EXCLU = new Set(["TEXTAREA"]);
