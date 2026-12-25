@@ -15,7 +15,7 @@ describe("Cas 2, lot 5 — soleil par l'algorithme de référence (NOAA, d'aprè
     const s = positionSoleil({ annee: 2003, mois: 10, jour: 17, heure: 12 + 30 / 60 + 30 / 3600, decalageMinutes: -7 * 60, latitude: 39.742476, longitude: -105.1786 });
     expect(s.legale).toBe(true);
     expect(Math.abs(90 - s.hauteur - 50.11162 - 0.013)).toBeLessThan(0.05);
-    expect(Math.abs(s.azimut - 194.34024)).toBeLessThan(0.05);
+    expect(Math.abs(s.azimut! - 194.34024)).toBeLessThan(0.05);
   });
 
   it("heure légale : fuseau, longitude et équation du temps donnent l'heure solaire vraie", () => {

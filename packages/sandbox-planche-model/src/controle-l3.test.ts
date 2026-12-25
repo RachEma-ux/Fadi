@@ -21,6 +21,7 @@ import {
   supprimerFacesInterieures,
 } from "./controle-l3.js";
 import { type Modele, ajouterSegments, estSolide, grouper, modeleVide, peindreFaces } from "./geometrie-libre.js";
+import { activerVariante, creerVariante, recopierDansVariante, suivreVariante } from "./variantes.js";
 import { type Vec3, v3 } from "./vecteur.js";
 
 const boucle = (ps: Vec3[]) => ps.map((p, i) => [p, ps[(i + 1) % ps.length]!] as const);
@@ -379,4 +380,18 @@ describe("F06, lot 2 : bouts ouverts et écarts du fond DAO", () => {
     // Délai du test aligné sur la borne mesurée ci-dessus (20 s) : la construction des 2 000 traits dépasse à elle seule
     // les 5 s par défaut sur un runner chargé (CI de #622, 5,7 s).
   }, 30000);
+});
+
+it("relevé du dessin : un objet recopié dans une variante n'est pas un double, un défaut de A n'est pas reproché à la base (X-372)", () => {
+  const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => { if (!r.ok) throw new Error(JSON.stringify(r)); return r as Extract<T, { ok: true }>; };
+  const m0 = boite(modeleVide(), 0, 4), objet = grouper(m0, [...Object.keys(m0.racine.faces), ...Object.keys(m0.racine.aretes)]);
+  const genres = (m: Modele) => releverDefauts(m).map((d) => d.genre);
+  expect(genres(objet.modele)).toEqual(["sans-balise"]);
+  const enA = ok(recopierDansVariante(ok(creerVariante(objet.modele, "A")).modele, [objet.occurrence])).modele;
+  expect(genres(enA)).toEqual(["sans-balise"]);
+  const v = (x: number, y: number) => v3(x, y, 0);
+  const penche = suivreVariante(enA, ajouterSegments(enA, [[v(20, 0), v(24, 0)], [v(20, 0), v(20.01, 4)]]).modele);
+  expect(genres(penche)).toContain("hors-objet");
+  const enBase = ok(activerVariante(penche, null)).modele;
+  expect(genres(enBase)).toEqual(["sans-balise"]);
 });

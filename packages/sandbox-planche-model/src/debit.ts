@@ -12,6 +12,7 @@ import { ajoutDebitBois, signatureAssemblages } from "./assemblages-bois-calcul.
 import { type Contexte, type Id, type Matrice4, type MetadonneesPiece, type Modele, IDENTITE, appliquer, composer } from "./geometrie-libre.js";
 import { type SourceSection, aireSection } from "./profiles.js";
 import { type Vec3, dot, len, v3 } from "./vecteur.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 export const NON_EVALUEE = "non évaluée";
 
@@ -93,6 +94,7 @@ function orthonorme(W: Matrice4): boolean {
 
 /** Pièces du modèle (imbrications comprises) ; portée « sélection » : sous les occurrences de la racine données. */
 export function piecesDuModele(m: Modele, o: Pick<OptionsDebit, "portee" | "selection"> = { portee: "tout" }): PieceDebit[] {
+  m = modeleCompte(m);
   const r: PieceDebit[] = [];
   const retenues = o.portee === "selection" ? new Set(o.selection ?? []) : null;
   const parcourir = (c: Contexte, M: Matrice4, chemin: readonly Id[], profondeur: number): void => {

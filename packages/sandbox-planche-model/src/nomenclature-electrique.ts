@@ -10,6 +10,7 @@
 import type { Id, Modele } from "./geometrie-libre.js";
 import { locauxTries } from "./locaux.js";
 import { type AppareilElectrique, type GenreAppareil, circuits, longueurCable } from "./reseaux-electriques.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 /** Libellés des genres dans le fichier exporté (document produit, non traduit). */
 export const LIBELLES_GENRE_CSV: Readonly<Record<GenreAppareil, string>> = { prise: "Prise", interrupteur: "Interrupteur", "point-lumineux": "Point lumineux", luminaire: "Luminaire", tableau: "Tableau", boite: "Boîte" };
@@ -43,6 +44,7 @@ const naturel = (a: string, b: string) => a.localeCompare(b, "fr", { numeric: tr
 
 /** Appareils comptés par local puis par appareil ; les locaux dans l'ordre des numéros, « hors local » en dernier. */
 export function nomenclatureAppareils(m: Modele): readonly LigneNomenclatureAppareils[] {
+  m = modeleCompte(m);
   const locaux = locauxTries(m);
   const rang = new Map(locaux.map((l, i) => [l.id, i] as const));
   const groupes = new Map<string, { local: Id | null; genre: GenreAppareil; element: AppareilElectrique["element"]; reperes: string[] }>();
@@ -64,6 +66,7 @@ export function nomenclatureAppareils(m: Modele): readonly LigneNomenclatureAppa
 
 /** Câbles par circuit, dans l'ordre des circuits ; un circuit sans câble garde sa ligne (longueur non évaluée). */
 export function nomenclatureCables(m: Modele): readonly LigneNomenclatureCables[] {
+  m = modeleCompte(m);
   const cab = Object.values(m.annotations?.cables ?? {});
   const rep = (id: Id) => m.annotations?.appareils?.[id]?.repere ?? "?";
   return circuits(m).map((c) => {

@@ -190,11 +190,10 @@ describe("Extension « Composants dynamiques » — commandes et liste de choix"
     expect(disponibiliteDynamique("redessiner-composant", { dynamique: true, lecture: true }).motif).toBe("planche.debit.motif.lecture");
   });
 
-  it("liste de choix : « Libellé=valeur ; … », un choix sans « = » vaut son libellé, aller-retour stable", async () => {
-    const { lireChoix, ecrireChoix } = await import("./panneau-dynamique");
-    const choix = lireChoix("Chêne=chene ; Hêtre ; ; Pin = pin ");
-    expect(choix).toEqual([{ libelle: "Chêne", valeur: "chene" }, { libelle: "Hêtre", valeur: "Hêtre" }, { libelle: "Pin", valeur: "pin" }]);
-    expect(lireChoix(ecrireChoix(choix))).toEqual(choix);
+  it("liste de choix : une ligne par choix, une valeur vide vaut son libellé, une ligne vide ne s'enregistre pas", async () => {
+    const { choixSaisis } = await import("./choix-dynamique");
+    expect(choixSaisis([{ libelle: "Chêne", valeur: "chene" }, { libelle: " Hêtre ", valeur: "" }, { libelle: "", valeur: "" }, { libelle: "Pin ; A=B", valeur: " pin " }]))
+      .toEqual([{ libelle: "Chêne", valeur: "chene" }, { libelle: "Hêtre", valeur: "Hêtre" }, { libelle: "Pin ; A=B", valeur: "pin" }]);
   });
 });
 

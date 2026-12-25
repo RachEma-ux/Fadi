@@ -76,7 +76,6 @@ const dyn = r.locator('[data-planche-panneau="dynamique"]');
 await dyn.locator('[data-planche-dynamique="dynamique"]').waitFor();
 
 // 1a : unités et paramètre du projet.
-await dyn.locator("[data-planche-dynamique-parametres] summary").click();
 const valeurLargeur = dyn.locator('[data-planche-dynamique-parametre="Largeur"] [data-planche-dynamique-valeur]');
 await valeurLargeur.fill("=Projet!module * 2");
 await valeurLargeur.press("Enter");

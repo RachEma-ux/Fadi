@@ -12,6 +12,7 @@
 import type { ElevationVue, Mur } from "./annotations.js";
 import { type Contexte, type Id, type Matrice4, type Modele, IDENTITE, appliquer, composer } from "./geometrie-libre.js";
 import { decalages, mursDuModele } from "./murs.js";
+import { entitesCachees } from "./variantes-vue.js";
 
 /** Profondeur proposée (m) : choix du maître d'ouvrage (29.11.2026, 13b), modifiable dans le panneau. */
 export const PROFONDEUR_ELEVATION_DEFAUT = 0.05;
@@ -234,11 +235,12 @@ export function projeterElevation(m: Modele, e: ElevationVue): ElevationProjetee
     if (dernier && dernier.mur === p.mur) dernier.x1 = p.x1;
     else parMur.push({ mur: p.mur, x0: p.x0, x1: p.x1 });
   }
-  // Objets : groupes et composants de la racine (hors murs et objets masqués), dos à `profondeur` au plus du nu.
+  // Objets : groupes et composants de la racine (hors murs, objets masqués et autres variantes), dos à `profondeur` au plus du nu.
   const occMurs = new Set(mursDuModele(m).map((w) => w.occurrence));
+  const cachees = entitesCachees(m);
   const objets: ObjetDeroule[] = [];
   for (const o of Object.values(m.racine.occurrences)) {
-    if (occMurs.has(o.id) || o.masquee) continue;
+    if (occMurs.has(o.id) || o.masquee || cachees.has(o.id)) continue;
     const pts = sommetsMonde(m, o.id);
     if (!pts.length) continue;
     // Pan qui porte l'objet : celui dont le nu est le plus proche du dos de l'objet, l'objet devant lui.

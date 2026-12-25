@@ -140,7 +140,7 @@ await page.waitForFunction((f) => !window.fadiPlanche.modele().racine.faces[f], 
 await page.locator("[data-planche-panneau-icone='locaux']").click();
 await panneau.waitFor();
 check("face effacée : « contour ouvert », jamais une surface fausse", (await ligne.getAttribute("data-planche-local-etat")) === "contour-ouvert" && (await ligne.locator("[data-planche-local-surface]").count()) === 0);
-check("total : 0,00 m² (0 local évalué sur 1)", Number(await panneau.locator("[data-planche-locaux-total]").getAttribute("data-planche-locaux-total")) === 0 && ((await panneau.textContent()) ?? "").includes("0 locaux évalués sur 1"));
+check("total : 0,00 m² (0 local évalué sur 1)", Number(await panneau.locator("[data-planche-locaux-total]").getAttribute("data-planche-locaux-total")) === 0 && ((await panneau.textContent()) ?? "").includes("0 local évalué sur 1"));
 await page.screenshot({ path: `${OUT}/2-contour-ouvert.png` });
 await page.locator("[data-planche-annuler]").click();
 await page.waitForFunction((f) => !!window.fadiPlanche.modele().racine.faces[f], face);

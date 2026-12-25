@@ -5,6 +5,7 @@
 import { type TypeAssemblageBois, champsRequis } from "./assemblages-bois-calcul.js";
 import { type AssemblageBois, assemblagesBois } from "./assemblages-bois.js";
 import type { Contexte, Id, Modele, Occurrence } from "./geometrie-libre.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 export type UsinageCompte = { readonly genre: "tenon" | "mortaise" | "queue" | "logement" | "entaille" | "percage"; readonly nombre: number };
 
@@ -24,8 +25,19 @@ const USINAGES: Readonly<Record<TypeAssemblageBois, (n: number) => readonly Usin
   tourillons: (n) => [{ genre: "percage", nombre: 2 * n }],
 };
 
-/** Lignes des assemblages ; portée « sélection » : ceux dont une pièce est sous les occurrences de la racine données. */
-export function listeAssemblagesBois(m: Modele, o: { readonly portee: "tout" | "selection"; readonly selection?: readonly Id[] } = { portee: "tout" }): LigneAssemblageBois[] {
+const racineId = (id: string): string => id.split("~")[0]!;
+
+/**
+ * Lignes des assemblages de la base et de la variante active ; le repère reste celui de tout le dessin, il ne change pas
+ * avec la variante. `toutes` : aussi les autres variantes (avis de suppression). Portée « sélection » : ceux dont une pièce est sous les occurrences de la racine données. */
+export function listeAssemblagesBois(m: Modele, o: { readonly portee: "tout" | "selection"; readonly selection?: readonly Id[]; readonly toutes?: boolean } = { portee: "tout" }): LigneAssemblageBois[] {
+  const dessin = m;
+  if (!o.toutes) m = modeleCompte(m);
+  const reperes = m === dessin ? null : assemblagesBois(dessin);
+  const rang = (x: AssemblageBois, i: number): number => {
+    const j = reperes?.findIndex((y) => racineId(y.id) === racineId(x.id) && [...y.a, ...y.b].includes(x.a[0] ?? x.b[0]!)) ?? i;
+    return (j < 0 ? i : j) + 1;
+  };
   const parDefinition = new Map<Id, Occurrence[]>();
   const visiter = (c: Contexte): void => {
     for (const x of Object.values(c.occurrences)) parDefinition.set(x.definition, [...(parDefinition.get(x.definition) ?? []), x]);
@@ -45,7 +57,7 @@ export function listeAssemblagesBois(m: Modele, o: { readonly portee: "tout" | "
   const nom = (defs: readonly Id[]): string => [...new Set(defs.flatMap((d) => (parDefinition.get(d) ?? []).map((x) => x.repere ?? ((x.nom ?? "").trim() || m.definitions[d]?.piece?.designation || m.definitions[d]?.nom || d))))]
     .sort((x, y) => x.localeCompare(y, "fr", { numeric: true })).join(", ");
   return assemblagesBois(m)
-    .map((x, i): LigneAssemblageBois => ({ ...x, repere: `A${i + 1}`, pieceA: nom(x.a), pieceB: nom(x.b), usinages: USINAGES[x.type](x.parametres["nombre"] ?? 1) }))
+    .map((x, i): LigneAssemblageBois => ({ ...x, repere: `A${rang(x, i)}`, pieceA: nom(x.a), pieceB: nom(x.b), usinages: USINAGES[x.type](x.parametres["nombre"] ?? 1) }))
     .filter((x) => !dedans || [...x.a, ...x.b].some((d) => dedans!.has(d)));
 }
 

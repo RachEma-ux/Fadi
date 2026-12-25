@@ -21,6 +21,7 @@ import { type Id, type Modele, boiteOccurrence, modifierAnnotations, positionsFa
 import { mesurerLocal, locauxTries } from "./locaux.js";
 import { baseDesBaies, mursDuModele, segmentDeBaie } from "./murs.js";
 import { niveauxTries } from "./niveaux.js";
+import { localNonCompte, modeleCompte } from "./variantes-vue.js";
 import { type Vec3, add, dist, scale, sub, v3 } from "./vecteur.js";
 
 export type NaturePlanVol = "arrivee" | "entree" | "local" | "niveau" | "ensemble";
@@ -161,9 +162,10 @@ function cameraDuLocal(m: Modele, l: Local, precedente: Vec3 | null): { position
 
 /**
  * Plan de vol proposé depuis le modèle. `entree` désigne la porte d'entrée quand le modèle en a plusieurs. Un modèle
- * vide donne un plan sans plan (rien à présenter).
+ * vide donne un plan sans plan (rien à présenter). Seuls la base et la variante active y entrent.
  */
 export function proposerPlanDeVol(m: Modele, options: { readonly entree?: EntreeVol } = {}): PropositionPlanDeVol {
+  m = modeleCompte(m);
   const boite = boiteDuDessin(m);
   const sautes: PlanSaute[] = [];
   if (!boite) return { plan: { plans: [], champDeVision: CHAMP_PRESENTATION }, sautes };
@@ -366,6 +368,23 @@ export function estPlanDeVol(v: unknown): v is PlanDeVol {
 }
 
 export const planDeVolDe = (m: Modele): PlanDeVol | null => m.annotations?.planDeVol ?? null;
+
+/** Le plan vise un local ou une porte d'une variante qui n'est pas montrée : ni disparu, ni présenté. */
+export function planHorsVariante(m: Modele, p: PlanVol): boolean {
+  if (p.nature === "local") return !!p.ref && localNonCompte(m, p.ref);
+  if (p.nature !== "entree" || !p.entree) return false;
+  const vu = modeleCompte(m);
+  const porte = (x: Modele) => portesDuModele(x).some((y) => y.mur.id === p.entree!.mur && y.baie.id === p.entree!.baie);
+  return vu !== m && porte(m) && !porte(vu);
+}
+
+/** Plan de vol accepté, tel que la présentation le montre : sans les plans des autres variantes, qui restent enregistrés. */
+export function planDeVolPresente(m: Modele): PlanDeVol | null {
+  const p = planDeVolDe(m);
+  if (!p) return null;
+  const plans = p.plans.filter((x) => !planHorsVariante(m, x));
+  return plans.length === p.plans.length ? p : { ...p, plans };
+}
 
 /** Écrit le plan de vol accepté dans le modèle (un pas d'annulation). Un plan vide le retire. */
 export function accepterPlanDeVol(m: Modele, p: PlanDeVol): Modele {

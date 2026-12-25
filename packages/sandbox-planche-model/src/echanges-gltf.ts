@@ -14,6 +14,7 @@ import { positionsFace } from "./geometrie-libre.js";
 import { triangulerFaceControlee } from "./maillage.js";
 import { situesDe } from "./copie-sans-position.js";
 import { maillageFerme, omisExport, type OmisExport } from "./echanges.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 export interface ExportGltf {
   /** Fichier .glb complet. */
@@ -131,6 +132,7 @@ function decaler(c: Contexte, d: readonly [number, number, number]): Contexte {
 
 /** Écrit la Planche en glTF binaire. `nom` = nom de la scène et du nœud racine. */
 export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
+  m = modeleCompte(m);
   const morceaux: Uint8Array[] = [];
   let longueur = 0;
   const vues: Json[] = [];

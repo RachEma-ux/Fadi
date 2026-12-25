@@ -9,8 +9,10 @@
  * Tout est pur et découpable (générateurs) : l'interface fait tourner le calcul hors du fil principal, l'annule et ne
  * montre jamais un résultat partiel comme complet. Aucune donnée climatique, réglementaire ou de projet n'est ici.
  */
+import { instantSolaireCivil, instantsSolairesCivils, type TableFuseauSolaire } from "./fuseau-solaire-utc.js";
+import { type ChangementHeureCivile, motifHeureCivile, type MotifHeureCivile } from "./soleil-l5.js";
 import { type Contexte, type Face, type Id, type Matrice4, type Modele, appliquer, composer, positionsFace, transformerNormale } from "./geometrie-libre.js";
-import { dateDuRang, positionSoleil, rangDuJour } from "./soleil-l5.js";
+import { auPole, dateDuRang, positionSoleil, rangDuJour } from "./soleil-l5.js";
 import { type Vec3, cross, dot, len, normalize, scale, sub, add, v3 } from "./vecteur.js";
 
 // ——————————————————————————————————————————————————————————————— Faces analysées
@@ -202,8 +204,22 @@ export interface LieuAnalyse {
   readonly latitude: number;
   readonly longitude?: number | null;
   readonly nord?: number;
-  /** Décalage légal du fuseau (minutes) d'une date ; absent : heure solaire. */
+  /** Convention : table absente = mode antérieur/solaire, table null = temps légal non évalué. */
+  readonly fuseauSolaire?: TableFuseauSolaire | null;
+  /** Anciennes recettes et calculateurs : décalage quotidien, indépendant de la table F17. */
   readonly decalage?: ((mois: number, jour: number) => number | null) | null;
+}
+
+/** `undefined` indique un temps légal demandé mais non résolu, distinct du mode solaire (`null`). */
+/** (F17) Motif d'une heure civile touchée par un changement d'heure (table du serveur seulement), sinon `null`. */
+export function motifHeureAnalyse(l: LieuAnalyse, mois: number, jour: number, heure: number, annee = l.annee): MotifHeureCivile | null {
+  if (!l.fuseauSolaire) return null;
+  const civils = instantsSolairesCivils(l.fuseauSolaire, annee, mois, jour, heure);
+  return civils ? motifHeureCivile(civils) : null;
+}
+export function decalageAnalyse(l: LieuAnalyse, mois: number, jour: number, heure: number, annee = l.annee): number | null | undefined {
+  if (l.fuseauSolaire !== undefined) return l.fuseauSolaire ? instantSolaireCivil(l.fuseauSolaire, annee, mois, jour, heure)?.minutes : undefined;
+  return l.decalage?.(mois, jour) ?? null;
 }
 
 /** Soleil levé à un instant de la période. `heures` : temps représenté (pas de temps × jours représentés), en heures. */
@@ -217,7 +233,7 @@ export interface InstantAnalyse {
   readonly heures: number;
 }
 
-export type RefusPeriode = "dates" | "heures" | "pas" | "trop";
+export type RefusPeriode = "dates" | "heures" | "pas" | "trop" | "fuseau" | "pole";
 
 const dateValide = (annee: number, d: { mois: number; jour: number }) => Number.isInteger(d.mois) && Number.isInteger(d.jour) && d.mois >= 1 && d.mois <= 12 && d.jour >= 1 && dateDuRang(annee, rangDuJour(annee, d.mois, d.jour)).jour === d.jour;
 const joursAnnee = (annee: number) => rangDuJour(annee, 12, 31);
@@ -248,7 +264,8 @@ export function decouperInstantsAnalyse(p: Pick<PeriodeAnalyse, "de" | "a" | "pa
  * pèse le nombre de jours qu'il représente (le dernier peut en représenter moins). `jours` = nombre de jours de la
  * période (pour une moyenne par jour).
  */
-export function instantsPeriode(p: PeriodeAnalyse, l: LieuAnalyse): { readonly ok: true; readonly instants: readonly InstantAnalyse[]; readonly jours: number; readonly calcules: number } | { readonly ok: false; readonly refus: RefusPeriode } {
+export function instantsPeriode(p: PeriodeAnalyse, l: LieuAnalyse): { readonly ok: true; readonly instants: readonly InstantAnalyse[]; readonly jours: number; readonly calcules: number; /** (F17) Heures sautées (exclues) ou répétées (comptées deux fois), toujours signalées. */ readonly changementsHeure: readonly ChangementHeureCivile[] } | { readonly ok: false; readonly refus: RefusPeriode } {
+  if (auPole(l.latitude)) return { ok: false, refus: "pole" };
   const calendrier = calendrierAnalyse(p, l.annee);
   if (!calendrier) return { ok: false, refus: "dates" };
   if (!(p.de >= 0 && p.a <= 24 && p.de < p.a)) return { ok: false, refus: "heures" };
@@ -258,20 +275,33 @@ export function instantsPeriode(p: PeriodeAnalyse, l: LieuAnalyse): { readonly o
   if (!decoupage) return { ok: false, refus: "trop" };
   const { tranches, calcules } = decoupage;
   const instants: InstantAnalyse[] = [];
+  const changementsHeure: ChangementHeureCivile[] = [];
   for (let k = 0; k < calcules; k++) {
     const rang = ((premier - 1 + k * p.pasJours) % dansAnnee) + 1;
     const poids = Math.min(p.pasJours, jours - k * p.pasJours);
     const { mois, jour } = dateDuRang(l.annee, rang);
-    const decalage = l.decalage ? l.decalage(mois, jour) : null;
+    const anneeInstant = l.fuseauSolaire !== undefined && premier - 1 + k * p.pasJours >= dansAnnee ? l.annee + 1 : l.annee;
     const duree = (p.a - p.de) / tranches;
     for (let t = 0; t < tranches; t++) {
       const heure = p.de + (t + 0.5) * duree;
-      const s = positionSoleil({ annee: l.annee, mois, jour, heure, decalageMinutes: decalage, latitude: l.latitude, longitude: l.longitude ?? null, nord: l.nord ?? 0 });
-      if (s.hauteur <= 0) continue;
-      instants.push({ rang, heure, azimut: s.azimut, hauteur: s.hauteur, direction: s.direction, heures: duree * poids });
+      // Temps légal (F17) : une heure civile sautée n'existe pas (aucun instant), une heure répétée existe deux fois.
+      // Seule une table absente ou une heure hors de la table refuse la période.
+      let decalages: readonly (number | null)[];
+      if (l.fuseauSolaire !== undefined) {
+        const civils = l.fuseauSolaire ? instantsSolairesCivils(l.fuseauSolaire, anneeInstant, mois, jour, heure) : null;
+        if (!civils) return { ok: false, refus: "fuseau" };
+        const motif = motifHeureCivile(civils);
+        if (motif) changementsHeure.push({ mois, jour, heure, motif });
+        decalages = civils.map((c) => c.minutes);
+      } else decalages = [l.decalage?.(mois, jour) ?? null];
+      for (const decalage of decalages) {
+        const s = positionSoleil({ annee: anneeInstant, mois, jour, heure, decalageMinutes: decalage, latitude: l.latitude, longitude: l.longitude ?? null, nord: l.nord ?? 0 });
+        if (s.hauteur <= 0) continue;
+        instants.push({ rang, heure, azimut: s.azimut ?? 0, hauteur: s.hauteur, direction: s.direction, heures: duree * poids });
+      }
     }
   }
-  return { ok: true, instants, jours, calcules };
+  return { ok: true, instants, jours, calcules, changementsHeure };
 }
 
 // ——————————————————————————————————————————————————————————————— Légende commune

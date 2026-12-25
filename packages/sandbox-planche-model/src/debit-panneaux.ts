@@ -12,6 +12,7 @@ import { ajoutDebitBois, signatureAssemblages } from "./assemblages-bois-calcul.
 import { type Contexte, type Id, type Matrice4, type Modele, IDENTITE, appliquer, composer } from "./geometrie-libre.js";
 import { type CotePanneau, type MetadonneesPanneau, COTES_PANNEAU, coteDebit } from "./panneaux-bois.js";
 import { type Vec3, dot, len, v3 } from "./vecteur.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 export const NON_EVALUE = "non évalué";
 const TOL = 1e-7;
@@ -94,6 +95,7 @@ function orthonorme(W: Matrice4): boolean {
 
 /** Pièces panneau du modèle (imbrications comprises) ; portée « sélection » : sous les occurrences de la racine données. */
 export function panneauxDuModele(m: Modele, o: { readonly portee: "tout" | "selection"; readonly selection?: readonly Id[] } = { portee: "tout" }): PiecePanneau[] {
+  m = modeleCompte(m);
   const r: PiecePanneau[] = [];
   const retenues = o.portee === "selection" ? new Set(o.selection ?? []) : null;
   const parcourir = (c: Contexte, M: Matrice4, chemin: readonly Id[], matiere: Id | null, profondeur: number): void => {

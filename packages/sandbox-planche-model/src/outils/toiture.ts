@@ -15,7 +15,7 @@ import {
   type ResultatToiture, type SaisieLucarne, type Toiture,
 } from "../toitures.js";
 import { appliquer, contexte, positionsFace, type Modele } from "../geometrie-libre.js";
-import { mursLiesToiture } from "../murs.js";
+import { mursLiesToiture, texteMurVerrouille } from "../murs.js";
 import { rayonFace, viser } from "./selection.js";
 import { type Inference, etatOutil, geometrieVisible, inferer } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
@@ -54,6 +54,7 @@ export const MOTIFS_ERREUR_TOITURE: Readonly<Record<ErreurToiture, string>> = {
   pan: "Le percement doit rester entièrement à l’intérieur du pan choisi.",
   "mur-absent": "Le mur choisi n’est plus disponible.",
   "mur-modifie": "Le mur choisi a été retouché : son profil n’est pas remplacé.",
+  "mur-verrouille": "Ce mur est verrouillé : il reste tel quel.",
   "mur-niveau": "Le mur et la toiture doivent appartenir au même niveau.",
   "mur-sous-toiture": "Le mur choisi ne se trouve pas entièrement sous la toiture.",
   "mur-baie": "Le nouveau profil du mur couperait une baie existante.",
@@ -167,7 +168,7 @@ function niveauPourMurs(m: Modele, p: ParametresToiture) {
 type ApercuPose = { readonly masses: NonNullable<VueOutil["toiture"]>; readonly faces: VueOutil["apercu"]["faces"]; readonly trous: NonNullable<VueOutil["apercu"]["trous"]> };
 
 function apercuReconstruction(r: ResultatToiture, info: NonNullable<VueOutil["toiture"]>, libre: boolean, murs?: readonly string[]): ApercuPose {
-  if (!r.ok) return { masses: { ...info, refus: r.erreur }, faces: [], trous: [] };
+  if (!r.ok) return { masses: { ...info, refus: r.erreur, ...(r.mur ? { murRefuse: r.mur } : {}) }, faces: [], trous: [] };
   const t = r.modele.annotations!.toitures![r.id]!;
   const occurrences = [
     t.occurrence, ...(t.lucarnes ?? []).map((l) => l.occurrence),
@@ -189,8 +190,8 @@ function apercuReconstruction(r: ResultatToiture, info: NonNullable<VueOutil["to
   };
 }
 
-function appliquerToiture(e: EtatToiture, r: ResultatToiture, operation: string, apres: EtatToiture = vide(e)): Transition<EtatToiture> {
-  if (!r.ok) return { etat: { ...e, erreur: motif(r.erreur) } };
+function appliquerToiture(e: EtatToiture, m: Modele, r: ResultatToiture, operation: string, apres: EtatToiture = vide(e)): Transition<EtatToiture> {
+  if (!r.ok) return { etat: { ...e, erreur: (r.mur && texteMurVerrouille(m, r.mur)) || motif(r.erreur) } };
   const occ = r.modele.annotations?.toitures?.[r.id]?.occurrence;
   return { etat: { ...apres, erreur: null }, modele: r.modele, ...(occ ? { selection: [occ] } : {}), operation };
 }
@@ -203,12 +204,12 @@ function confirmer(e: EtatToiture, ctx: ContexteOutil): Transition<EtatToiture> 
     const p = toit ? saisieLucarne(e, ctx, toit) : null;
     if (!toit || !p) return { etat: { ...e, erreur: motif("pan") } };
     const { ancrage: _retire, ...sansAncrage } = e;
-    return appliquerToiture(e, poserLucarne(ctx.modele, toit.id, p), "Lucarne", sansAncrage);
+    return appliquerToiture(e, ctx.modele, poserLucarne(ctx.modele, toit.id, p), "Lucarne", sansAncrage);
   }
   if (e.mode === "modifier") {
     const toit = cible(e, ctx);
     if (!toit || !ctx.parametresToiture) return { etat: { ...e, erreur: ERREUR_TOITURE_PARAMETRES } };
-    return appliquerToiture(e, modifierToiture(ctx.modele, toit.id, ctx.parametresToiture), "Modifier une toiture");
+    return appliquerToiture(e, ctx.modele, modifierToiture(ctx.modele, toit.id, ctx.parametresToiture), "Modifier une toiture");
   }
   return e.contour ? poser(e, ctx, e.contour, ctx.apercuToitureExplicite ? (e.cote ?? undefined) : undefined) : { etat: e };
 }
@@ -217,7 +218,7 @@ function poser(e: EtatToiture, ctx: ContexteOutil, contour: readonly Vec3[], ego
   const p = parametresAvecMurs(e, ctx);
   if (!p) return { etat: { ...e, erreur: ERREUR_TOITURE_PARAMETRES } };
   if (ctx.ajusterMurContourToiture && !p.murs?.length) return { etat: { ...e, erreur: motif("mur-absent") } };
-  return appliquerToiture(e, poserToiture(ctx.modele, contour, p, niveauPourMurs(ctx.modele, p), egout), "Toiture");
+  return appliquerToiture(e, ctx.modele, poserToiture(ctx.modele, contour, p, niveauPourMurs(ctx.modele, p), egout), "Toiture");
 }
 
 /** Contour fermé : aperçu et côté d'égout ; seule l'ancienne API pose aussitôt les plates. */

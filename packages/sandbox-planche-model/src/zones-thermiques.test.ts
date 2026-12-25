@@ -14,6 +14,7 @@ import { poserTerrainSite } from "./terrain-site.js";
 import { creerTypeMur } from "./types-murs.js";
 import { lireXml, descendants } from "./xml-mini.js";
 import { exporterIfcStructure, relireIfcStructure } from "./ifc-structure.js";
+import { activerVariante, creerVariante, suivreVariante } from "./variantes.js";
 import { v3 } from "./vecteur.js";
 import {
   DONNEES_ZONES_VIDES,
@@ -22,6 +23,7 @@ import {
   azimutNormale,
   controlerGbxml,
   confirmationsOrphelines,
+  confirmationsSansParoi,
   confirmerParoi,
   confirmerPropositions,
   constructionDeParoi,
@@ -33,6 +35,7 @@ import {
   limitesEspacesIfc,
   mesurerZones,
   modifierZone,
+  oublierConfirmations,
   paroisDesLocaux,
   saisirConductivite,
   secteurAzimut,
@@ -186,6 +189,21 @@ describe("parois proposées puis confirmées", () => {
     expect(tout.confirmations[ext.cle]).toBe("mitoyenne");
     expect(Object.keys(tout.confirmations)).toHaveLength(ps.length);
     expect(confirmationsOrphelines({ ...d, confirmations: { ...d.confirmations, "l9|sol": "plancher-bas" } }, ps)).toEqual(["l9|sol"]);
+  });
+
+  it("confirmations sans paroi : comptées par local, oubliées seules ; un local d'une autre variante n'est pas perdu (O70)", () => {
+    const { m, a } = maison();
+    const base = confirmerPropositions(DONNEES_ZONES_VIDES, paroisDesLocaux(m, DONNEES_ZONES_VIDES));
+    expect(confirmationsSansParoi(m, base, paroisDesLocaux(m, base))).toEqual([]);
+    const d = { ...base, confirmations: { ...base.confirmations, [`${a}|v|99,0|99,1`]: "mitoyenne" as const, "l999|sol": "plancher-bas" as const } };
+    const perdues = confirmationsSansParoi(m, d, paroisDesLocaux(m, d));
+    expect(perdues).toEqual([{ local: a, cles: [`${a}|v|99,0|99,1`] }, { local: null, cles: ["l999|sol"] }]);
+    expect(oublierConfirmations(d, perdues.flatMap((x) => x.cles))).toEqual(base);
+    // Un local dessiné dans la variante A, dessin revenu sur la base : ses confirmations gardent leur paroi dans A.
+    const enA = ok(creerVariante(m, "A")).modele, l = local(enA, 20, 24, 0, "9", 2.5), suivi = suivreVariante(enA, l.modele);
+    const dA = confirmerPropositions(DONNEES_ZONES_VIDES, paroisDesLocaux(suivi, DONNEES_ZONES_VIDES)), enBase = ok(activerVariante(suivi, null)).modele;
+    expect(paroisDesLocaux(enBase, dA).some((p) => p.local === l.id)).toBe(false);
+    expect(confirmationsSansParoi(enBase, dA, paroisDesLocaux(enBase, dA))).toEqual([]);
   });
 
   it("sol et plafond : la confirmation ne suit plus la paroi quand le local ou son voisin bouge (#725, constat Codex)", () => {

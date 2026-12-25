@@ -53,8 +53,8 @@ export interface ParametresToiture {
 }
 
 export type ErreurToiture = "contour" | "convexe" | "pente" | "epaisseur" | "decalage" | "egout" | "construction" | "absente" | "rectangle" | "debord" | "lucarne" | "pan"
-  | "mur-absent" | "mur-modifie" | "mur-niveau" | "mur-sous-toiture" | "mur-baie" | "mur-construction";
-export type ResultatToiture = { readonly ok: true; readonly modele: Modele; readonly id: Id } | { readonly ok: false; readonly erreur: ErreurToiture };
+  | "mur-absent" | "mur-modifie" | "mur-niveau" | "mur-sous-toiture" | "mur-baie" | "mur-construction" | "mur-verrouille";
+export type ResultatToiture = { readonly ok: true; readonly modele: Modele; readonly id: Id } | { readonly ok: false; readonly erreur: ErreurToiture; readonly mur?: Id };
 
 export const TYPES_LUCARNE = ["jacobine", "rampante", "chien-assis"] as const;
 export type TypeLucarne = (typeof TYPES_LUCARNE)[number];

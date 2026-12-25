@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { estRelevePercements, exporterCobie, instantPhoto, lireNombreSaisi, lirePhotoJpeg, locauxTries,
+import { estRelevePercements, exporterCobie, instantPhoto, lireNombreSaisi, lirePhotoJpeg, locauxTries, modeleCompte,
   versDessin, rangDuJour, rapprocherPercements, type MetadonneesPhoto, type Modele, type RelevePercements,
   champRecadre, estFichePC6, pointPC6, residusPC6, type FichePC6, type ImagePC6, type PointPC6
 } from "@parcours/sandbox-planche-model";
@@ -115,7 +115,7 @@ function Photo({vue,emplacement}:Vue) {
       const annee=d.getUTCFullYear();
       v.majOptions({annee,jour:rangDuJour(annee,d.getUTCMonth()+1,d.getUTCDate()),
         heure:d.getUTCHours()+d.getUTCMinutes()/60+d.getUTCSeconds()/3600,
-        latitude:p.latitude,longitude:p.longitude,nord,decalage:instant.decalageMinutes,ombres:true});
+        latitude:p.latitude,longitude:p.longitude,nord,decalage:instant.decalageMinutes,heureLegaleIndisponible:false,ombres:true});
     }
     dire([local?"Position locale (m)":"",orienter?"Direction de prise de vue":"",champ?"Focale équivalente":"",instant?.soleil && nord!==null?"Instant solaire":""].filter(Boolean).join(" / ")||absent);
   }
@@ -234,11 +234,11 @@ export function ChantierC3(p:Vue) {
 }
 
 export function EchangesC3({modele,exporter}:{modele:Modele;exporter:(()=>void)|null}) {
-  const locaux=locauxTries(modele);
+  const compte=modeleCompte(modele), locaux=locauxTries(compte);
   return <div className="planche-c3 c3-echanges"><section><h4>Locaux et programme</h4>
     <div>Locaux de la maquette<span>{locaux.length}</span></div>
     <button type="button" disabled={!locaux.length || !exporter} onClick={()=>exporter?.()}>Exporter les locaux IfcSpace</button>
-    <button type="button" disabled={!locaux.length && !Object.keys(modele.racine.occurrences).length}
+    <button type="button" disabled={!locaux.length && !Object.keys(compte.racine.occurrences).length}
       onClick={()=>enregistrer("COBie.xml",new Blob([exporterCobie(modele)],{type:"application/xml"}))}>Exporter les espaces COBie</button>
     <div>Programme de surfaces</div>
     <p>Non évalué, contrat K2 en cours d’intégration</p>

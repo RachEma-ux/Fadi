@@ -2,7 +2,7 @@
 import { contexteFormule, evaluerParametres, type ValeurDynamique } from "./composants-dynamiques.js";
 import { type Contexte, type Definition, type Id, type Matrice4, type Modele, type Occurrence, IDENTITE, composer } from "./geometrie-libre.js";
 import { aireFaceMonde, type PorteeMetre } from "./metres.js";
-import { entitesCachees } from "./variantes.js";
+import { entitesCachees, modeleCompte } from "./variantes-vue.js";
 
 export interface ReferenceFaceMetre { readonly id: Id; readonly chemin: readonly Id[] }
 export const cleFaceMetre = (id: Id, chemin: readonly Id[]): string => JSON.stringify([chemin,id]);
@@ -45,6 +45,8 @@ const nettoyer = (v: unknown): ValeurDynamique | null => typeof v === "number" &
 
 export function nomenclaturesMetre(m: Modele, options: OptionsNomenclaturesMetre): NomenclaturesMetre {
   const { portee, visibles, facesVisibles, occurrencesVisibles, grouper = { genre: "definition" } } = options;
+  // « Objets visibles » suit les faces du dessin affiché, qui a déjà retiré les autres variantes.
+  if (!visibles) m = modeleCompte(m);
   const cible = portee.portee === "selection" ? portee.chemin ?? [] : [];
   const choix = new Set(portee.portee === "selection" ? portee.ids : []);
   const toutes = portee.portee === "tout";
