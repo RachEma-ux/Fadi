@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { exporterIfc, importerModeleNatif, type JeuNatif } from "@parcours/atelier-model";
 import {
   importerIfcStructure, exporterIfcStructure, importerIfcAvecLocaux, exporterLocauxIfc, lireIfcStructure, lireStep, texteDe, refDe, refsDe,
-  locauxTries, modeleVide, SCHEMAS_IFC, guidIfc, sha256Hex, mesurerLocal, lireModelePlanche,
+  locauxTries, modeleVide, SCHEMAS_IFC, sha256Hex, mesurerLocal, lireModelePlanche,
 } from "@parcours/sandbox-planche-model";
 
 const horodatage = "2026-12-20T00:00:00.000Z";
@@ -128,7 +128,7 @@ it("P.118 · suit chaque espace par identité, y compris les refus, du STEP Atel
       const parents = liens.filter(r => refsDe(r.args[5]).includes(x.id));
       expect(parents).toHaveLength(1);
       const parent = entites.find(r => r.id === refDe(parents[0]!.args[4]))!;
-      expect(texteDe(parent.args[0])).toBe(guidIfc("niveau|" + ligne.niveauId));
+      expect(texteDe(parent.args[0])).toBe(ligne.etageGlobalId);
       expect(ligne.retour.filter(m => m.startsWith("contour"))).toEqual([]);
     }
     expect(locaux.length + Object.values(refus).reduce((a,b) => a+b, 0)).toBe(119);
