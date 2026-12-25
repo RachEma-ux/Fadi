@@ -49,7 +49,7 @@ async function terrain(pool: Pool, rang: number) {
   };
   const mesurer = async () => {
     const zone = await lireZone();
-    const [pv, mo] = await analysesDeLaZone({ ex: pool, stockage: null, zone }, [pleinVide, morphologie]);
+    const [pv, mo] = await analysesDeLaZone({ ex: pool, stockage: null, zone, osm: { lire: async () => [] } }, [pleinVide, morphologie]);
     return { pv: pv!, mo: mo!, zone };
   };
   return { couche, lireZone, mesurer, polygone };
@@ -199,7 +199,7 @@ export const scenariosBati: Scenario[] = [
     const reponse = Object.assign(new EventEmitter(), { destroyed: false });
     const enPanne = { ...pleinVide, lire: async (l: Parameters<typeof pleinVide.lire>[0]) => { await l.ex.query("SELECT 1/0"); throw new Error("inattendu"); } };
     const lire = () => calculBorne(randomUUID(), reponse, (client) =>
-      analysesDeLaZone({ ex: client as unknown as Pool, stockage: null, zone }, [enPanne, pleinVide, morphologie], client));
+      analysesDeLaZone({ ex: client as unknown as Pool, stockage: null, zone, osm: { lire: async () => [] } }, [enPanne, pleinVide, morphologie], client));
     const issue = await lire();
     assert.equal(issue.etat, "fait");
     assert.deepEqual(issue.etat === "fait" && issue.valeur.slice(1), [pv, mo]);
@@ -231,7 +231,7 @@ export const scenariosBati: Scenario[] = [
         }
         return client.query(sql, valeurs);
       } };
-      const [mo] = await analysesDeLaZone({ ex: ex as unknown as Pool, stockage: null, zone }, [morphologie], client);
+      const [mo] = await analysesDeLaZone({ ex: ex as unknown as Pool, stockage: null, zone, osm: { lire: async () => [] } }, [morphologie], client);
       return { mo: mo!, plan, pendant, apres: await lireReglages() };
     });
     assert.ok(issue.etat === "fait", issue.etat);

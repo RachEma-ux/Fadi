@@ -21,8 +21,8 @@ import { hierarchie, usages, voirie } from "./voies-batiments.js";
 
 export const PRODUCTEURS: readonly Producteur[] = [topographie, courbes, pentes, visibilite, population, densite, occupationSol, prix, ensoleillement, ombres, transports,
   voirie, hierarchie, usages, equipements, hydrographie, activites, contraintes, isochrones, accessibilite,
-  // La synthèse reprend les résultats des précédents ; les deux calculs du bâti, les plus longs, ferment la marche.
-  synthese, opportunites, demande, pleinVide, morphologie];
+  // Les deux calculs du bâti, les plus longs, passent après les autres mesures ; la synthèse reprend tous les résultats.
+  pleinVide, morphologie, synthese, opportunites, demande];
 export const MOTIF_LECTURE = "Le résultat de cette analyse n’a pas pu être relu.";
 export const MOTIF_PREUVE = "Preuve incomplète.";
 export const MOTIF_DELAI = "Le calcul a pris trop de temps.";
