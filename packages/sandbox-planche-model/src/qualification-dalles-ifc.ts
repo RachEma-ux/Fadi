@@ -1,5 +1,5 @@
 import { aireSignee } from "./dalles.js";
-import { guidIfc } from "./echanges-ifc.js";
+import { guidIfc, niveauEcrit } from "./echanges-ifc.js";
 import { plusProchesSegments, projeterSurSegment, type Id, type Modele } from "./geometrie-libre.js";
 import { exporterIfcStructure, lireIfcStructure, type OptionsExportIfcStructure } from "./ifc-structure.js";
 import {
@@ -310,9 +310,8 @@ export function creerReleveDallesIfc(modele: Modele, options: OptionsExportIfcSt
   const parGlobalId = new Map<string, { occurrenceId: Id; niveau: DemandeQualificationIfc["niveau"] } | null>();
   for (const occ of Object.values(modele.racine.occurrences)) {
     const globalId = occ.ifc?.globalId ?? guidIfc(`objet|${occ.id}`);
-    const niveau = occ.niveau ? modele.annotations?.niveaux?.[occ.niveau] : undefined;
     parGlobalId.set(globalId, parGlobalId.has(globalId) ? null : {
-      occurrenceId: occ.id, niveau: niveau ? { id: niveau.id, altitude: niveau.altitude, ifc: niveau.ifc } : null,
+      occurrenceId: occ.id, niveau: niveauEcrit(modele.annotations?.niveaux, occ.niveau),
     });
   }
 

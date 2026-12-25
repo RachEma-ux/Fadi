@@ -1,4 +1,5 @@
 /** Qualification d’un export de la Planche. Les preuves sont contrôlées par l’appelant. */
+import { niveauEcrit } from "./echanges-ifc.js";
 import type { Id, Modele } from "./geometrie-libre.js";
 import { coordonneeIfcPlanche, creerLecteurQualificationIfc, PAS_COORDONNEE_IFC, type RelireQualificationIfc } from "./lecture-qualification-ifc.js";
 import { type MaillagePlanche, volumePourImpression } from "./representation.js";
@@ -98,10 +99,9 @@ export function qualifierPoteauxIfc(
   const lecteur = creerLecteurQualificationIfc(contenu, relire);
   return poteaux.map(({ occurrenceId, globalId, maillage }) => {
     const niveauId = modele.racine.occurrences[occurrenceId]?.niveau ?? null;
-    const niveau = niveauId === null ? undefined : modele.annotations?.niveaux?.[niveauId];
     const demande = {
       occurrenceId, globalId, classe: "IfcColumn",
-      niveau: niveauId === null || !niveau ? null : { id: niveauId, altitude: niveau.altitude, ifc: niveau.ifc },
+      niveau: niveauEcrit(modele.annotations?.niveaux, niveauId),
     };
     const identite = lecteur.lireIdentite(demande);
     const motifs: MotifQualificationPoteau[] = [];

@@ -1,5 +1,5 @@
 import { volumeDuMaillage, type Maillage } from "./maillage.js";
-import { guidIfc } from "./echanges-ifc.js";
+import { guidIfc, niveauEcrit } from "./echanges-ifc.js";
 import type { Modele } from "./geometrie-libre.js";
 import { classeurIfc, lireIfcStructure, type ExportIfcStructure } from "./ifc-structure.js";
 import { coordonneeIfcPlanche, creerLecteurQualificationIfc, PAS_COORDONNEE_IFC as TOL, type MotifLectureQualificationIfc } from "./lecture-qualification-ifc.js";
@@ -166,12 +166,12 @@ export function qualifierMursIfc(modele: Modele, fichier: ExportIfcStructure,
   const lignes: MurQualifieIfc[] = [];
   for (const occ of Object.values(modele.racine.occurrences)) {
     if (classe(occ.id).classe !== "IfcWall") continue;
-    const niveau = occ.niveau ? modele.annotations?.niveaux?.[occ.niveau] : null;
+    const niveau = niveauEcrit(modele.annotations?.niveaux, occ.niveau);
     const globalId = occ.ifc?.globalId ?? guidIfc("objet|" + occ.id);
     const id = { ...version, occurrence: occ.id };
     // L’export stock ne désigne pas le produit renouvelé. Ne pas attribuer le GUID d’une copie.
     const lu = fichier.renouveles === 0 && ecrits.has(globalId)
-      ? lecteur.lire({ occurrenceId: occ.id, globalId, classe: "IfcWall", niveau: niveau ?? null })
+      ? lecteur.lire({ occurrenceId: occ.id, globalId, classe: "IfcWall", niveau })
       : null;
     if (!lu?.ok) {
       lignes.push({ ...id, niveau: occ.niveau ?? null, globalId: null, piece: null, axe: null, epaisseurM: null,

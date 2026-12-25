@@ -886,8 +886,9 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
     l.etages.forEach((e, k) => {
       let nom = e.nom.trim().slice(0, 60) || `Niveau ${k + 1}`;
       for (let j = 2; pris.has(nom.toLocaleLowerCase("fr")); j++) nom = `${e.nom.trim().slice(0, 55) || "Niveau"} (${j})`;
-      const suivant = l.etages[k + 1];
-      const hauteur = suivant && suivant.altitude > e.altitude ? Math.round((suivant.altitude - e.altitude) * 1e6) / 1e6 : 3;
+      // Le premier étage plus haut : deux étages à la même altitude ont le même.
+      const suivant = l.etages.slice(k + 1).find((x) => x.altitude > e.altitude);
+      const hauteur = suivant ? Math.round((suivant.altitude - e.altitude) * 1e6) / 1e6 : 3;
       const a = ajouterNiveau(modele, { nom, altitude: Math.round(e.altitude * 1e6) / 1e6, hauteur });
       if (!a.ok) return;
       pris.add(nom.toLocaleLowerCase("fr"));
@@ -899,7 +900,7 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
         const id = a.id;
         modele = modifierAnnotations(modele, (an) => {
           const n = an.niveaux[id]!;
-          an.niveaux[id] = { ...n, ifc: { globalId: e.globalId, hauteur: suivant && suivant.altitude > e.altitude ? "deduite" : "non-evaluee" } };
+          an.niveaux[id] = { ...n, ifc: { globalId: e.globalId, hauteur: suivant ? "deduite" : "non-evaluee" } };
         }).modele;
       }
       niveaux++;

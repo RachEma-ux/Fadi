@@ -76,6 +76,16 @@ export function globalIdsNiveaux(niveaux: readonly EtageIfc[]): ReadonlyMap<Id, 
   }));
 }
 
+/**
+ * Niveau d'un document tel que son export l'écrit, pour le retrouver dans le fichier : un niveau pris seul ne sait pas
+ * qu'un étage reçu porte déjà son identifiant.
+ */
+export function niveauEcrit(niveaux: Readonly<Record<Id, EtageIfc & { readonly altitude: number }>> | undefined, id: Id | null | undefined) {
+  const n = id ? niveaux?.[id] : undefined;
+  const globalId = n && globalIdsNiveaux(Object.values(niveaux!)).get(n.id);
+  return n && globalId ? { id: n.id, altitude: n.altitude, ifc: { globalId } } : null;
+}
+
 const reel = (x: number): string => {
   const v = Math.abs(x) < 5e-7 ? 0 : x;
   // Réel STEP : toujours un point décimal (« 2. »).

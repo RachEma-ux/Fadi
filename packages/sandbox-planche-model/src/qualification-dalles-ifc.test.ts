@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, expect, it } from "vitest";
 import { poserDalle } from "./dalles.js";
-import { deplacer, modeleVide } from "./geometrie-libre.js";
+import { deplacer, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
+import { guidIfc } from "./echanges-ifc.js";
 import { exporterIfcStructure, lireIfcStructure, SCHEMAS_IFC, type SchemaIfc } from "./ifc-structure.js";
 import { creerLecteurQualificationIfc } from "./lecture-qualification-ifc.js";
 import { ajouterNiveau } from "./niveaux.js";
@@ -37,6 +38,13 @@ function temoin(schema: SchemaIfc = "IFC4X3_ADD2", trous = quatreTrous) {
 }
 
 describe("LOD-P3 · qualification pure d'une dalle IFC Planche", () => {
+  it("un niveau renommé à l'export par un étage reçu garde sa dalle qualifiable", () => {
+    const { m, options, demande, preuve } = temoin();
+    const autre = ajouterNiveau(m, { nom: "Reçu", altitude: 9, hauteur: 3 });
+    assert(autre.ok);
+    const conflit = modifierAnnotations(autre.modele, (a) => { a.niveaux[autre.id] = { ...a.niveaux[autre.id]!, ifc: { globalId: guidIfc(`niveau|${demande.niveau!.id}`) } }; }).modele;
+    expect(creerReleveDallesIfc(conflit, options).qualifier(demande, preuve)).toMatchObject({ motifs: [], aireNetteM2: 16 });
+  });
   it.each(SCHEMAS_IFC)("%s relit les flancs extérieurs et ceux des trémies après JSON et export", schema => {
     for (const trous of [[], [rect(1, 1, 1, 1)]]) {
       const { m, options, demande, preuve } = temoin(schema, trous);
