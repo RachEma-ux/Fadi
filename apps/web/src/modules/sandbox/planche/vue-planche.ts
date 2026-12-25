@@ -23,7 +23,7 @@ import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
 import { CalqueRelief } from "../../../lib/moteur-3d/calque-relief";
 import type { TuileTerrainMaillee } from "../../../lib/moteur-3d/terrain-multiechelle";
-import { ordonnerZones, reunirTraits, zonerEnfants } from "../../../lib/moteur-3d/niveaux-de-detail";
+import { libererZonesLointaines, OCTETS_ZONES_MAX, ordonnerZones, reunirTraits, zonerEnfants } from "../../../lib/moteur-3d/niveaux-de-detail";
 import { borneSensibilite, facteurPan, interpreterMolette } from "../../../lib/moteur-3d/navigation";
 import { vider as viderRessources } from "../../../lib/moteur-3d/ressources-gpu";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
@@ -3839,6 +3839,7 @@ export class VuePlanche {
         this.jugerEtiquettes();
         if (this.lecteurVisite) this.lecteurVisite.rendreImage();
         else this.moteur.render(this.scene, this.cameraRendue());
+        libererZonesLointaines(this.moteur, OCTETS_ZONES_MAX.ordinateur);
         this.dessinerLoupe();
         this.placerMarqueur();
         this.placerEtiquettes();

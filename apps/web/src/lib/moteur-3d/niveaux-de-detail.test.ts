@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { comparerOpaques, decouperEnZones, objetTouche, regrouperObjets, reunirTraits, zonerEnfants } from "./niveaux-de-detail";
+import { comparerOpaques, decouperEnZones, libererZonesLointaines, objetTouche, regrouperObjets, reunirTraits, zonerEnfants } from "./niveaux-de-detail";
 
 /** Tirage reproductible (mulberry32). */
 const tirage = (graine: number) => () => {
@@ -193,5 +193,27 @@ describe("zones d'un grand maillage", () => {
     const [z2, z0, z1] = [element(9, 1, { lot: 7, rang: 2 }), element(8, 9, { lot: 7, rang: 0 }), element(7, 5, { lot: 7, rang: 1 })];
     const loin = element(1, 8), pres = element(2, 3), avant = element(3, 99, undefined, { id: 1 });
     expect([z2, loin, z0, pres, z1, avant].sort(comparerOpaques)).toEqual([avant, pres, loin, z0, z1, z2]);
+  });
+});
+
+describe("mémoire de la carte graphique", () => {
+  it("au-delà du budget, les zones les plus anciennement vues partent ; jamais celles de l'image, ni celles qui viennent d'en sortir", () => {
+    const m = new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(9 * 1000), 3)), new THREE.MeshBasicMaterial());
+    const zones = decouperEnZones(m, 100), moteur = { info: { render: { frame: 0 } } } as unknown as THREE.WebGLRenderer, parties: number[] = [];
+    zones.forEach((z, i) => z.geometry.addEventListener("dispose", () => parties.push(i)));
+    const dessiner = (image: number, l: number[]) => {
+      moteur.info.render.frame = image;
+      for (const i of l) zones[i]!.onBeforeRender(moteur, null!, null!, zones[i]!.geometry, null!, null!);
+    };
+    dessiner(1, [0, 1, 2, 3]);
+    dessiner(2, [4, 5, 6, 7, 8, 9]);
+    dessiner(100, [0, 5]);
+    expect(libererZonesLointaines(moteur, 36_000)).toBe(36_000);
+    expect(libererZonesLointaines(moteur, 18_000)).toBe(18_000);
+    expect(parties).toEqual([1, 2, 3, 4, 6]);
+    expect(libererZonesLointaines(moteur, 0)).toBe(7200);
+    dessiner(101, [1]);
+    expect(libererZonesLointaines(moteur, 0)).toBe(10_800);
+    expect(parties.sort()).toEqual([1, 2, 3, 4, 6, 7, 8, 9]);
   });
 });

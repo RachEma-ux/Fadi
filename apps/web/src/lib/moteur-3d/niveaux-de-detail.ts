@@ -6,6 +6,7 @@
  * - `regrouperObjets` : les objets opaques de même matière deviennent un seul maillage par lot. Chaque lot garde la table
  *   « triangle vers objet » (`picking.ts`) : un rayon désigne toujours l'objet d'origine.
  * - `decouperEnZones` : un grand maillage se dessine par zones ; une zone hors de l'image n'est pas dessinée. L'ordre de dessin reste celui du maillage entier (`ordonnerZones`).
+ * - `libererZonesLointaines` : au-delà d'un budget, les zones qui ne servent plus quittent la carte graphique.
  *
  * Rien ici ne lit ni ne change le modèle : accrochage, cotes, coupes et exports gardent la géométrie exacte. Les tableaux
  * restent en mémoire vive : si la carte graphique perd son contexte, three.js renvoie les tampons.
@@ -284,6 +285,8 @@ export function decouperEnZones(o: THREE.Object3D, parZone = ELEMENTS_PAR_ZONE):
     const zone = m.clone(false) as THREE.Mesh;
     zone.geometry = geometrie;
     zone.userData = { ...m.userData, [CLE_ZONE]: { lot: m.id, rang, premier } satisfies DonneesZone };
+    zone.onBeforeRender = (moteur, _scene, _camera, dessinee) => noterDessin(moteur, dessinee);
+    zone.onBeforeShadow = (moteur, _objet, _camera, _ombre, dessinee) => noterDessin(moteur, dessinee);
     return zone;
   });
 }
@@ -319,4 +322,53 @@ export function comparerOpaques(a: Element, b: Element): number {
 /** À appeler une fois sur le moteur de rendu de la vue. */
 export function ordonnerZones(moteur: Pick<THREE.WebGLRenderer, "setOpaqueSort">): void {
   moteur.setOpaqueSort(comparerOpaques as unknown as Parameters<THREE.WebGLRenderer["setOpaqueSort"]>[0]);
+}
+
+// ————————————————————————————————————————————————————————————— Mémoire de la carte graphique
+
+/** Images pendant lesquelles une zone sortie de la vue reste chargée : un aller-retour de caméra ne renvoie rien. */
+const IMAGES_GARDEES = 60;
+/** Ce que les zones peuvent occuper avant qu'on libère celles qui ne servent plus. */
+export const OCTETS_ZONES_MAX = { ordinateur: 256e6, telephone: 64e6 } as const;
+
+interface ZoneChargee { readonly octets: number; image: number }
+type Moteur = Pick<THREE.WebGLRenderer, "info">;
+const chargees = new WeakMap<object, Map<THREE.BufferGeometry, ZoneChargee>>();
+
+const octetsDe = (g: THREE.BufferGeometry): number => [...Object.values(g.attributes), g.index].reduce((n, a) => n + (a?.array.byteLength ?? 0), 0);
+
+function noterDessin(moteur: Moteur, g: THREE.BufferGeometry): void {
+  let registre = chargees.get(moteur);
+  if (!registre) chargees.set(moteur, (registre = new Map()));
+  const deja = registre.get(g), image = moteur.info.render.frame;
+  if (deja) {
+    deja.image = image;
+    return;
+  }
+  registre.set(g, { octets: octetsDe(g), image });
+  const retirer = () => {
+    registre.delete(g);
+    g.removeEventListener("dispose", retirer);
+  };
+  g.addEventListener("dispose", retirer);
+}
+
+/**
+ * Après une image : si les zones chargées dépassent le budget, libère les plus anciennement vues, jamais une zone encore
+ * à l'image. Une zone qui revient est renvoyée à la carte avant d'être dessinée : l'image ne change pas. Rend les octets
+ * encore chargés.
+ */
+export function libererZonesLointaines(moteur: Moteur, octetsMax: number): number {
+  const registre = chargees.get(moteur);
+  if (!registre) return 0;
+  let total = 0;
+  for (const z of registre.values()) total += z.octets;
+  if (total <= octetsMax) return total;
+  const image = moteur.info.render.frame;
+  for (const [g, z] of [...registre].sort((a, b) => a[1].image - b[1].image)) {
+    if (total <= octetsMax || image - z.image < IMAGES_GARDEES) break;
+    total -= z.octets;
+    g.dispose();
+  }
+  return total;
 }
