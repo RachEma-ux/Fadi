@@ -1,6 +1,6 @@
 /** Calques animés déclarés dans la Planche : une balise, des objets, une scène ; rien n'est ajouté sans déclaration. */
 import { describe, expect, it } from "vitest";
-import { type Modele, ajouterRectangle, baliserOccurrences, creerGroupeDepuisFaces, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
+import { type Modele, ajouterRectangle, baliserOccurrences, creerGroupeDepuisFaces, effacerEntites, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
 import { creerLocal } from "./locaux.js";
 import { accepterPlanDeVol, planDeVolDe } from "./plan-de-vol.js";
 import { calquesDuModele, preparerCalquesC2 } from "./presentation-calques.js";
@@ -8,6 +8,7 @@ import { cleDuPlan, estReglagesPresentation, reglagesPresentationDe, reglerCalqu
 import { presentationSansPosition } from "./presentation-sans-position.js";
 import { lireSceneLecteur } from "./lecteur-presentation.js";
 import { decomposerGlb, glbDeScene, lireAccesseurs, preparerScenePresentation } from "./scene-presentation.js";
+import { activerVariante, creerVariante, suivreVariante } from "./variantes.js";
 import { v3 } from "./vecteur.js";
 
 const plans = [
@@ -52,6 +53,18 @@ describe("calques animés de la présentation", () => {
     expect(reglerCalquesAnimes(r, entree, [])!.annotations?.presentation).toBeUndefined();
     expect(estReglagesPresentation({ calques: { a: [calque("b1")] } })).toBe(true);
     expect(estReglagesPresentation({ calques: { a: [{ balise: "b1" }] } })).toBe(false);
+  });
+
+  it("ne lisent que la base et la variante active : un objet retiré par la variante ne porte plus de calque", () => {
+    const { m, objets, etage, toiture } = maison();
+    const r = reglerCalquesAnimes(m, entree, [calque(etage), calque(toiture)])!;
+    const a = creerVariante(r, "A");
+    if (!a.ok) throw new Error("variante");
+    const enA = suivreVariante(a.modele, effacerEntites(a.modele, [objets[0]!, objets[2]!]).modele);
+    expect([...calquesDuModele(enA)!.occurrences]).toEqual([[objets[1], "c1"]]);
+    const base = activerVariante(enA, null);
+    if (!base.ok) throw new Error("base");
+    expect([...calquesDuModele(base.modele)!.occurrences.keys()].sort()).toEqual([...objets.slice(0, 3)].sort());
   });
 
   it("donnent à la scène des identifiants neutres : tous les objets de la balise, sans son nom", () => {
