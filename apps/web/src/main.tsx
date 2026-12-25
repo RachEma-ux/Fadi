@@ -51,8 +51,9 @@ reachability.browserOnlineChanged();
 prevenirAvantDePerdre(window);
 
 // Enveloppe hors-ligne (production) : l'application, le moteur de l'Atelier et l'outil Parcelle sont servis
-// depuis le cache du navigateur quand le réseau manque ; les appels à l'API, jamais.
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
+// depuis le cache du navigateur quand le réseau manque ; les appels à l'API, jamais. Le client qui ouvre un lien de
+// consultation n'installe rien sur son appareil.
+if (import.meta.env.PROD && !window.location.pathname.startsWith("/consultation/") && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => undefined);
   });

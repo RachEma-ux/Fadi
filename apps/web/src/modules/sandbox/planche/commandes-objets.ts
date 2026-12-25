@@ -826,10 +826,10 @@ export interface CommandeConsultation {
 export const COMMANDES_CONSULTATION: readonly CommandeConsultation[] = (["partager-lien", "creer-lien", "copier-lien", "revoquer-lien"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.consultation.${id}` as CleMessage, court: `planche.consultation.court.${id}` as CleMessage }));
 
 /** Disponibilité : ouvrir toujours ; créer hors lecture et hors envoi ; copier et révoquer un lien choisi encore actif. */
-export function disponibiliteConsultation(id: IdCommandeConsultation, s: { readonly lien: boolean; readonly actif: boolean; readonly occupe: boolean }): Disponibilite {
+export function disponibiliteConsultation(id: IdCommandeConsultation, s: { readonly lien: boolean; readonly actif: boolean; readonly occupe: boolean; readonly echeance?: boolean }): Disponibilite {
   if (id === "partager-lien") return { disponible: true, motif: null };
   if (s.occupe) return { disponible: false, motif: "planche.consultation.motif.occupe" };
-  if (id === "creer-lien") return { disponible: true, motif: null };
+  if (id === "creer-lien") return s.echeance === false ? { disponible: false, motif: "planche.consultation.motif.echeance" } : { disponible: true, motif: null };
   if (!s.lien) return { disponible: false, motif: "planche.consultation.motif.lien" };
   if (!s.actif) return { disponible: false, motif: "planche.consultation.motif.inactif" };
   return { disponible: true, motif: null };

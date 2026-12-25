@@ -221,6 +221,8 @@ export interface OptionsAffichage {
   readonly ombresSol: boolean;
   readonly guides: boolean;
   readonly axes: boolean;
+  /** Contour en tirets de chaque niveau ; ses étiquettes ne suivent pas ce réglage. */
+  readonly plansNiveaux: boolean;
   readonly plansDeCoupe: boolean;
   readonly objetsMasques: boolean;
   readonly geometrieMasquee: boolean;
@@ -250,7 +252,7 @@ export interface OptionsAffichage {
 }
 /** Convention SIA 400 : existant noir, à démolir jaune, projeté rouge. */
 export const COULEURS_STATUT_DEFAUT: Readonly<Record<StatutTravaux, string>> = { existant: "#1f1f1f", "a-demolir": "#e0a800", projete: "#d32f2f" };
-export const OPTIONS_AFFICHAGE_DEFAUT: OptionsAffichage = { etatTravaux: "tout", couleursStatut: COULEURS_STATUT_DEFAUT, aretes: true, aretesArriere: false, rayonsX: false, modeFace: "ombre", couleurParBalise: false, ombres: false, ombresSol: true, guides: true, axes: true, plansDeCoupe: true, objetsMasques: false, geometrieMasquee: false, masquerReste: false, masquerSemblables: false, sol: true, heure: 13.5, jour: 312, latitude: 46, annee: new Date().getFullYear(), longitude: null, decalage: null, nord: 0, flecheNord: false };
+export const OPTIONS_AFFICHAGE_DEFAUT: OptionsAffichage = { etatTravaux: "tout", couleursStatut: COULEURS_STATUT_DEFAUT, aretes: true, aretesArriere: false, rayonsX: false, modeFace: "ombre", couleurParBalise: false, ombres: false, ombresSol: true, guides: true, axes: true, plansNiveaux: true, plansDeCoupe: true, objetsMasques: false, geometrieMasquee: false, masquerReste: false, masquerSemblables: false, sol: true, heure: 13.5, jour: 312, latitude: 46, annee: new Date().getFullYear(), longitude: null, decalage: null, nord: 0, flecheNord: false };
 
 /** Vues standard (panneau Scènes) : direction de la caméra vers la cible, « sud » = −y du quadrillage (D-017). */
 export type VueStandard = "dessus" | "sud" | "est" | "nord" | "ouest" | "dessous" | "iso";
@@ -1776,7 +1778,7 @@ export class VuePlanche {
     }
     this.sol.visible = o.sol;
     this.sol.receiveShadow = o.ombres && o.ombresSol;
-    this.groupeAxes.visible = o.axes;
+    this.groupeAxes.visible = o.axes && !this.visiteActive;
     this.majAxes(modele);
     this.majAnnotations(modele, this.cleSelection ? this.cleSelection.split("|") : []);
     this.majCoupe(modele);
@@ -2776,7 +2778,8 @@ export class VuePlanche {
     // dérivés des baies, hors de la géométrie du mur. Mur masqué, ou hors de l'étage isolé : rien.
     const etageVu = this.visiteActive ? null : this.rappels.etage?.() ?? null;
     const reel = eclate && this.modeleSource ? this.modeleSource : modele;
-    for (const w of mursDuModele(reel)) {
+    // La visite se fait à hauteur d'œil : une convention de plan tracée dans l'air n'y a pas de sens.
+    for (const w of this.visiteActive ? [] : mursDuModele(reel)) {
       const o = reel.racine.occurrences[w.occurrence];
       if (!w.baies?.length || !o || o.masquee || (etageVu && o.niveau !== etageVu)) continue;
       if (eclate?.etat.traversants === "masques" && etages?.traversants.has(w.occurrence)) continue;
@@ -2842,13 +2845,13 @@ export class VuePlanche {
     }
     // Niveaux d'étage (cas 4) : plan de chaque niveau en pointillé autour du dessin, nom et altitude à son coin.
     // Étages éclatés : les pastilles des étages les remplacent (leur plan ne serait plus à l'altitude écrite).
-    const niveaux = eclate ? [] : niveauxTries(modele);
+    const niveaux = eclate || this.visiteActive ? [] : niveauxTries(modele);
     if (niveaux.length > 0) {
       const e = empriseNiveaux(modele);
       for (const n of niveaux) {
         const z = n.altitude;
         const coins = [{ x: e.min.x, y: e.min.y, z }, { x: e.max.x, y: e.min.y, z }, { x: e.max.x, y: e.max.y, z }, { x: e.min.x, y: e.max.y, z }];
-        this.groupeAnnotations.add(tirets(COULEUR_NIVEAU, [...coins, coins[0]!], 7));
+        if (this.options.plansNiveaux) this.groupeAnnotations.add(tirets(COULEUR_NIVEAU, [...coins, coins[0]!], 7));
         const el = document.createElement("div");
         el.className = "planche-etiquette planche-etiquette-niveau";
         const texte = `${n.nom}  ${texteAltitude(n.altitude)}`;
@@ -3387,7 +3390,7 @@ export class VuePlanche {
     // Pile ouverte : le bouton attend sous le dernier repère, visible seulement au clavier, pour la refermer.
     const dernier = places.at(-1);
     if (repliable && ouvert && dernier) poser(bouton, dernier.x, dernier.y + (this.taillesNiveaux.get(bouton.textContent!)?.h ?? 0) + 3);
-    this.traitsNiveaux.style.display = lignes ? "" : "none";
+    this.traitsNiveaux.style.display = lignes && this.options.plansNiveaux ? "" : "none";
     this.traitsNiveaux.style.opacity = String(force);
     this.traitsNiveaux.children[0]!.setAttribute("d", lignes);
     this.traitsNiveaux.children[1]!.setAttribute("d", points);
@@ -4090,11 +4093,26 @@ export class VuePlanche {
     return { origine: versVec3(this.lanceur.ray.origin), direction: versVec3(this.lanceur.ray.direction.clone().normalize()) };
   }
 
+  private maillagesFaces(): THREE.Mesh[] {
+    return [this.facesRecto, this.facesVerso, ...this.facesTexturees].filter((m): m is THREE.Mesh => m !== null);
+  }
+
+  /** Rien ne cache le point depuis la caméra ; ce qui est à moins de `porteur` mètres de lui ne compte pas. */
+  private degage(p: Vec3, porteur: number): boolean {
+    const vers = v3(p).sub(this.camera.position);
+    const distance = vers.length() - porteur;
+    if (distance <= 0) return true;
+    this.lanceur.set(this.camera.position, vers.normalize());
+    this.lanceur.far = distance;
+    const libre = this.lanceur.intersectObjects(this.maillagesFaces(), false).length === 0;
+    this.lanceur.far = Infinity;
+    return libre;
+  }
+
   /** Point visé sous le curseur : faces du modèle, sinon sol (z = 0), sinon la cible de la caméra. */
   private pointVise(ecran: Point2): THREE.Vector3 {
     const r = this.rayon(ecran);
-    const cibles = [this.facesRecto, this.facesVerso, ...this.facesTexturees].filter((m): m is THREE.Mesh => m !== null);
-    const touche = this.lanceur.intersectObjects(cibles, false)[0];
+    const touche = this.lanceur.intersectObjects(this.maillagesFaces(), false)[0];
     if (touche) return touche.point;
     if (Math.abs(r.direction.z) > 1e-6) {
       const t = -r.origine.z / r.direction.z;
@@ -4464,6 +4482,14 @@ export class VuePlanche {
       },
       regarder: (dx, dy) => this.regarder(dx, dy),
       direction: () => this.cible.clone().sub(this.camera.position),
+      // La vue ne se dessine qu'à l'image suivante : la place d'un point suit la caméra dès qu'elle tourne.
+      versEcran: (p) => {
+        this.camera.updateMatrixWorld();
+        return this.versEcran(p);
+      },
+      degage: (p, porteur) => this.degage(p, porteur),
+      rayon: (ecran) => this.rayon(ecran),
+      champ: () => this.camera.fov,
       deplacement: (pixels) => this.directionMarche().multiplyScalar(pixels * METRES_PAR_PIXEL_MARCHE),
       restaurer: () => {
         this.libererLecteurVisite();

@@ -4,16 +4,19 @@
  * lecteurs, un contenu ne peut ni bloquer l'API, ni l'épuiser, ni empêcher de lire les autres : il est refusé.
  */
 import type { ChildProcess } from "node:child_process";
-import type { CopieRefusee, PresentationLue } from "@parcours/sandbox-planche-model";
+import type { CopieRefusee, LieuConnu, PresentationLue } from "@parcours/sandbox-planche-model";
 import { demarrerLecteur, MEMOIRE_LECTURE_MO, surveillerMemoire } from "../lecture-a-part.js";
 
 /** `modele` : le texte JSON tel que rangé, relu dans le lecteur seulement. */
 export type ContenuALire =
-  | { readonly genre: "planche"; readonly nom: string; readonly modele: string }
+  /** Planche d'un projet ; `connus` : voir `degresDuLieuMontre`. */
+  | { readonly genre: "planche"; readonly nom: string; readonly modele: string; readonly connus: LieuConnu }
+  /** Lien de consultation ; `accordee`, `depot` : voir `copieDeConsultation`. */
+  | { readonly genre: "consultation"; readonly nom: string; readonly modele: string; readonly accordee: boolean; readonly depot: boolean; readonly projets?: readonly string[]; readonly connus?: readonly (readonly [number, number])[] }
   | { readonly genre: "presentation"; readonly publication: PresentationLue };
 export interface Demande { readonly contenu: ContenuALire; readonly avecCopie: boolean }
-/** `copie` : JSON de la copie montrable, déjà écrit ; vide si seul le verdict est demandé. */
-export type Reponse = { readonly ok: true; readonly copie: string; readonly sonsRetires: readonly string[]; readonly facesRetirees: number } | CopieRefusee;
+/** `copie` : JSON de la copie montrable, déjà écrit ; vide si seul le verdict est demandé. `pointsRetenus` : pour l'auteur d'un lien seul. */
+export type Reponse = { readonly ok: true; readonly copie: string; readonly sonsRetires: readonly string[]; readonly facesRetirees: number; readonly pointsRetenus?: readonly string[] } | CopieRefusee;
 /** `interrompue` : arrêtée au délai ou à la limite de mémoire ; `indisponible` : la lecture n'a pas pu commencer. */
 export type Issue = { readonly etat: "lu"; readonly reponse: Reponse } | { readonly etat: "interrompue" } | { readonly etat: "indisponible" };
 

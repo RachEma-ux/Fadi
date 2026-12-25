@@ -67,6 +67,32 @@ describe("Contenus du projet — API", () => {
     expect((await tiers.client.get(url)).status).toBe(404);
   });
 
+  it("les textes d'une Planche montrée se comparent au lieu du projet, relu à chaque lecture ; sans lieu connu, le doute refuse", async () => {
+    const { a, b, projet, url, id } = await projetPartage();
+    const situer = (latitude: number | null) => pool.query("UPDATE projects SET site_observations = $2 WHERE id = $1", [projet, latitude === null ? {} : { geographic: { latitude, longitude: 12.34 } }]);
+    const poser = async (texte: string, versionBase: number) => {
+      const m = dessin(texte), { emplacement: _sans, ...reglages } = m.annotations.reglages;
+      expect((await a.client.put("/sandbox/planches/p1").send({ nom: "Plan", versionBase, modele: { ...m, annotations: { ...m.annotations, reglages } } })).status).toBeLessThan(300);
+    };
+    const lire = async () => (await b.client.get(`${url}/${id}/planche`)).status;
+    await situer(45.67);
+    await poser("Tablettes 24,50 et 31,20", 1);
+    expect((await a.client.put(`${url}/${id}/montre`).send({ montre: true })).status).toBe(204);
+    expect(await lire()).toBe(200);
+    // Le lieu du projet change sans que la Planche change : le verdict gardé ne vaut plus.
+    await situer(24.5);
+    await pool.query("UPDATE projects SET site_observations = jsonb_set(site_observations, '{geographic,longitude}', '31.2') WHERE id = $1", [projet]);
+    expect(await lire()).toBe(409);
+    await situer(45.67);
+    expect(await lire()).toBe(200);
+    await situer(null);
+    expect(await lire()).toBe(409);
+    await situer(45.67);
+    await poser("Site 45.67, 12.34", 2);
+    expect(await lire()).toBe(409);
+    expect((await a.client.get(url)).body.contenus[0].refus).toMatchObject({ motif: "texte-coordonnees" });
+  });
+
   it("montrée, la Planche est lue sans sa position ; cachée puis détachée, elle ne l'est plus et reste chez son auteur", async () => {
     const { a, b, url, id } = await projetPartage();
     const montre = (oui: boolean) => a.client.put(`${url}/${id}/montre`).send({ montre: oui });

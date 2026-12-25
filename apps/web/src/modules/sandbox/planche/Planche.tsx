@@ -976,9 +976,9 @@ import type { ActionsReperage, DonneesReperage, EtatReperage } from "./reperage-
 import { lireEtalonnage } from "./echelle-vraie-vue";
 import { PanneauReserves, reduirePhoto } from "./panneau-reserves";
 import { PanneauEnveloppe } from "./panneau-enveloppe";
-import { figerDossierConsultation } from "@parcours/sandbox-planche-model";
-import type { ChoixDossier } from "./planche-c3-consultation";
-import { PanneauConsultations } from "./panneau-consultations";
+import { figerDossierConsultation, finVisiteRecevable } from "@parcours/sandbox-planche-model";
+import { DOSSIER_VIDE, type ChoixDossier } from "./planche-c3-consultation";
+import { PanneauConsultations, noteLienCree } from "./panneau-consultations";
 import { PanneauFonds, reduireFond } from "./panneau-fonds";
 import { ECHELLES_UNITE, PanneauReferences, type UniteReference } from "./panneau-references";
 import { PanneauFeuillesDxf, PanneauStatutTravaux, type ContenuDxf } from "./panneau-dxf";
@@ -9819,7 +9819,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
    * Liens de consultation (cas 4 du catalogue, étape 7d) : copie figée de la Planche, lue sans compte par son lien ;
    * le dessin n'est jamais modifié par le lien. Liste relue à l'ouverture du panneau.
    */
-  const [dossierC3, setDossierC3] = useState<ChoixDossier>({nom:"",rubriques:[]});
+  const [dossierC3, setDossierC3] = useState<ChoixDossier>(DOSSIER_VIDE);
   const [liensConsultation, setLiensConsultation] = useState<readonly LienConsultation[]>([]);
   const [liensCharges, setLiensCharges] = useState(false);
   const [lienChoisiEtat, setLienChoisi] = useState<string | null>(null);
@@ -9832,7 +9832,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Les lectures de A doivent aussi rester périmées après un aller-retour A / B / A.
   const generationLien=useRef(0);
   useLayoutEffect(()=>{
-    setDossierC3({nom:"",rubriques:[]});
+    setDossierC3(DOSSIER_VIDE);
     setEcheanceLien("");
     setMesureLien(true);
     setLienChoisi(null);
@@ -9845,6 +9845,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   },[indexPlanches.courante]);
   const messageErreurLien = (e: unknown): string => {
     const code = e instanceof ErreurConsultation ? e.code : "";
+    if (e instanceof ErreurConsultation && code === "position") return e.motif === "texte-coordonnees"
+      ? t("planche.consultation.erreur.coordonnees", { objets: e.objets.length ? e.objets.slice(0, 3).map((texte) => `« ${texte} »`).join(", ") : "…" }) : t(e.motif === "image-illisible" ? "planche.consultation.erreur.image" : "planche.consultation.erreur.projetee");
+    if (code === "occupe") return t("planche.consultation.erreur.occupe");
+    if (code === "visite") return t("planche.consultation.erreur.visite");
+    if (code === "visite-taille") return t("planche.consultation.erreur.visite-taille");
+    if (e instanceof ErreurConsultation && code === "export-requis") return e.motif === "texte"
+      ? t("planche.consultation.erreur.export-texte", { objets: e.objets.length ? e.objets.slice(0, 3).map((texte) => `« ${texte} »`).join(", ") : "…" })
+      : t(e.motif === "projet" || e.motif === "planche" || e.motif === "site" || e.motif === "repere" ? `planche.consultation.erreur.export-${e.motif}` : "planche.consultation.erreur.export");
     return t(code === "unauthorized" || (e instanceof ErreurConsultation && e.statut === 401) ? "planche.consultation.erreur.compte" : code === "reseau" ? "planche.consultation.erreur.reseau" : e instanceof ErreurConsultation && e.statut === 413 ? "planche.consultation.erreur.taille" : code === "limite" ? "planche.consultation.erreur.limite" : "planche.consultation.erreur.serveur");
   };
   useEffect(() => {
@@ -9856,7 +9864,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       .catch((e) => { if (!annule && generation===generationLien.current) { setErreurLien(messageErreurLien(e)); setLiensCharges(true); } });
     return () => { annule = true; };
   }, [panneau,indexPlanches.courante]); // eslint-disable-line react-hooks/exhaustive-deps
-  const disponibiliteCommandeConsultation = (id: IdCommandeConsultation) => disponibiliteConsultation(id, { lien: lienChoisi !== null, actif: lienChoisi !== null && lienActif(lienChoisi, dateDuJour()), occupe: envoiLien });
+  const disponibiliteCommandeConsultation = (id: IdCommandeConsultation) => disponibiliteConsultation(id, { lien: lienChoisi !== null, actif: lienChoisi !== null && lienActif(lienChoisi, dateDuJour()), occupe: envoiLien, echeance: !dossierC3.rubriques.includes("visite") || finVisiteRecevable(echeanceLien || null, dateDuJour()) });
   const executerConsultation = (id: IdCommandeConsultation) => {
     const generation=generationLien.current;
     const actuel=()=>generation===generationLien.current && indexRef.current.courante===indexPlanches.courante;
@@ -9867,16 +9875,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (id === "creer-lien") {
       const attente = avisOuverture();
       if (attente) return setErreurLien(attente);
-      const copie = figerDossierConsultation(hist.present.modele, { revision: crypto.randomUUID(), rubriques: dossierC3.rubriques });
+      const copie = figerDossierConsultation(hist.present.modele, { revision: crypto.randomUUID(), rubriques: dossierC3.rubriques, ...(dossierC3.position ? { position: true as const, planche: indexPlanches.courante } : {}) });
       if (!copie) return setErreurLien(t("planche.consultation.erreur.serveur"));
       setEnvoiLien(true);
       setErreurLien(null);
       void creerLien({ nom: dossierC3.nom.trim() || nomCourant, modele: copie, echeance: echeanceLien || null, mesure: mesureLien })
-        .then((l) => {
+        .then(({ lien: l, pointsRetenus = [] }) => {
           if (!actuel()) return;
           setLiensConsultation((x) => [l, ...x]);
           setLienChoisi(l.jeton);
-          setNoteLien(t("planche.consultation.note.cree"));
+          setNoteLien(noteLienCree(pointsRetenus));
         })
         .catch((e) => {if(actuel())setErreurLien(messageErreurLien(e));})
         .finally(() => {if(actuel())setEnvoiLien(false);});
@@ -23078,7 +23086,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         />
       )}
       {sitesProjet.fenetres}
-      {visite && <VisiteImmersive modele={hist.present.modele} hote={visite} onQuitter={fermerVisite}
+      {visite && <VisiteImmersive modele={hist.present.modele} hote={visite} onQuitter={fermerVisite} lecture={readOnly}
+        appliquer={(modele, libelle) => appliquer({ etat: null, modele }, libelle)}
         onEnregistrerParcours={readOnly ? undefined : enregistrerParcours} />}
       {lecteurPres && (
         <LecteurPresentation ambiance={lecteurPres.ambiance} charger={lecteurPres.charger}

@@ -4,7 +4,7 @@
  * - Fichier ▸ Partager un lien ouvre le panneau (en-tête : icône et raccourci Ctrl+Alt+7) ; « Créer le lien »
  *   (Ctrl+Alt+Maj+9) fige la Planche sans la modifier ; Copier (Ctrl+Alt+9) donne l'adresse ;
  * - téléphone, sans compte : nom et version datée visibles, lecture seule, Orbiter / Mesurer / Cadrer ; deux points
- *   accrochés donnent la longueur, « ≈ » quand elle est arrondie ; un lien sans mesure grise « Mesurer » ;
+ *   accrochés donnent la longueur, « ≈ » quand elle est arrondie ; un lien sans mesure ne montre pas « Mesurer » ;
  * - Révoquer (Ctrl+Alt+8) : le lien répond « lien indisponible » ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-consultation node apps/web/e2e/planche-consultation.mjs
@@ -131,7 +131,24 @@ await page.waitForFunction(() => document.querySelectorAll("[data-planche-consul
 const jeton2 = await page.locator("[data-planche-consultation]").first().getAttribute("data-planche-consultation");
 await p2.goto(`${BASE}/consultation/${jeton2}`);
 await p2.waitForSelector("[data-consultation='pret']");
-check("lien sans mesure : « Mesurer » grisé", await p2.locator("[data-consultation-mode='mesurer']").isDisabled());
+check("lien sans mesure : « Mesurer » absent pour le client", (await p2.locator("[data-consultation-mode='mesurer']").count()) === 0 && (await p2.locator("[data-consultation-mode='orbiter']").count()) === 1);
+check("lien sans visite : aucun bouton « Visiter »", (await p2.locator("[data-consultation-visiter]").count()) === 0);
+
+// --- Visite virtuelle : date de fin obligatoire, 90 jours au plus ; un dessin sans local n'en ouvre pas ------------------
+const creer = page.locator("[data-planche-commande='creer-lien']").first();
+await page.locator("[data-planche-consultation-rubrique='visite']").check();
+check("visite cochée sans échéance : « Créer le lien » attend la date", await creer.isDisabled());
+const jour = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date(Date.now() + d * 86400000));
+await page.locator("[data-planche-consultation-champ='echeance']").fill(jour(120));
+check("visite cochée, échéance à 120 jours : refusée", await creer.isDisabled());
+await page.locator("[data-planche-consultation-champ='echeance']").fill(jour(30));
+check("visite cochée, échéance à 30 jours : permise", await creer.isEnabled());
+await page.locator("[data-planche-consultations]").screenshot({ path: `${OUT}/consultation-visite-auteur.png` });
+await creer.click();
+await page.waitForSelector("[data-planche-consultations-erreur]");
+check("aucun local à visiter : le lien n'est pas créé, avec la raison", ((await page.locator("[data-planche-consultations-erreur]").textContent()) ?? "").includes("aucun local") && (await page.locator("[data-planche-consultation]").count()) === 2);
+await page.locator("[data-planche-consultation-rubrique='visite']").uncheck();
+await page.locator("[data-planche-consultation-champ='echeance']").fill("");
 
 // --- Révoquer -----------------------------------------------------------------------------------------------------------
 await page.locator(`[data-planche-consultation='${jeton}'] button`).first().click();

@@ -1,0 +1,120 @@
+/* Points et textes de la visite, côté auteur : même cadre que la fiche. */
+.visite-auteur ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.visite-auteur li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-block: 8px;
+  border-block-start: 1px solid var(--visite-trait);
+}
+.visite-auteur li[data-alerte] {
+  align-items: start;
+}
+.visite-auteur li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.visite-auteur small {
+  display: block;
+  font-weight: 400;
+}
+.visite-auteur.visite-auteur :is(.visite-auteur-poignee, .visite-auteur-rond) {
+  flex: none;
+  padding: 0;
+}
+.visite-auteur.visite-auteur .visite-auteur-poignee {
+  border-color: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+.visite-auteur-alerte {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  color: var(--visite-choix);
+}
+.visite-auteur-signe {
+  margin-inline-end: 6px;
+  vertical-align: middle;
+  color: var(--visite-choix);
+}
+.visite-auteur-onglets,
+.visite-auteur-duo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.visite-auteur-duo {
+  margin-block-start: 8px;
+}
+.visite-auteur.visite-auteur button[aria-pressed="true"] {
+  border-color: var(--visite-ici);
+  background: var(--visite-ici);
+  color: var(--visite-sur-couleur);
+}
+.visite-auteur label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+.visite-auteur.visite-auteur :is(input:not([type="checkbox"]), textarea, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--visite-trait);
+  border-radius: 10px;
+  background: #2c2c2c;
+  color: var(--visite-encre);
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+.visite-auteur.visite-auteur :is(input:not([type="checkbox"]), textarea)[aria-invalid] {
+  border-color: var(--visite-choix);
+}
+.visite-auteur.visite-auteur :is(input, textarea, select):focus-visible {
+  outline: 2px solid var(--visite-ici);
+}
+.visite-auteur .visite-auteur-case {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.visite-auteur-case input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--visite-ici);
+}
+.visite-auteur .visite-auteur-objet {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--visite-ici);
+  border-radius: 12px;
+}
+.visite-auteur.visite-auteur .visite-auteur-erreur {
+  font-weight: 600;
+  color: var(--visite-choix);
+}
+.visite-auteur > footer .est-principal {
+  flex: 1;
+}
+@media (max-width: 760px) {
+  .visite-auteur.visite-auteur:not([data-visite-auteur="visee"]) {
+    inset: 0;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+}

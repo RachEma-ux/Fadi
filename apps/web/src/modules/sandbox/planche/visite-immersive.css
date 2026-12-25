@@ -1,0 +1,157 @@
+/* Visite en cours : la vue occupe la zone, les commandes sont posées dessus (maquette lot-7a-mini-plan-v1.png). */
+.sandbox-planche dialog.planche-visite-en-cours {
+  --visite-fond: rgba(44, 44, 44, 0.92);
+  --visite-encre: #fffaf0;
+  --visite-trait: rgba(255, 250, 240, 0.4);
+  color: var(--visite-encre);
+  outline: none;
+}
+.planche-visite-en-cours .planche-visite-titre {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.planche-visite-en-cours .planche-visite-lieu {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  display: grid;
+  max-width: calc(100% - 160px);
+  margin: 0;
+  padding: 6px 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--visite-trait);
+  border-radius: 10px;
+  background: var(--visite-fond);
+  color: inherit;
+  font-size: 15px;
+  pointer-events: none;
+}
+.planche-visite-lieu > span {
+  font-size: 12px;
+  font-weight: 600;
+}
+.planche-visite-lieu > b {
+  font-weight: 500;
+}
+.planche-visite-outils {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 74px;
+  inset-inline-start: 12px;
+  display: flex;
+  gap: 8px;
+}
+/* Ce qui est au centre : pris par la touche Entrée. */
+.planche-visite-mire {
+  position: absolute;
+  z-index: 1;
+  inset: calc(50% - 7px) auto auto calc(50% - 7px);
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid var(--visite-encre);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(44, 44, 44, 0.92);
+  pointer-events: none;
+}
+.planche-visite-bas {
+  position: absolute;
+  z-index: 2;
+  inset-block-end: 16px;
+  inset-inline: 16px;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  pointer-events: none;
+}
+.planche-visite-en-cours .planche-visite-bas p {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--visite-fond);
+  color: inherit;
+}
+.planche-visite-etages,
+.planche-visite-marche {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+.planche-visite-en-cours :is(.planche-visite-bas, .planche-visite-outils) button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border: 1px solid var(--visite-trait);
+  border-radius: 22px;
+  background: var(--visite-fond);
+  color: var(--visite-encre);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  pointer-events: auto;
+}
+/* Le survol général des boutons de la page éclaircirait le fond sous un texte clair. */
+@media (hover: hover) {
+  .planche-visite-en-cours :is(.planche-visite-bas, .planche-visite-outils) button:hover:not(:disabled) {
+    border-color: var(--visite-encre);
+    background: color-mix(in srgb, var(--visite-fond), var(--visite-encre) 15%);
+  }
+}
+.planche-visite-en-cours :is(.planche-visite-bas, .planche-visite-outils) button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.planche-visite-en-cours :is(.planche-visite-bas, .planche-visite-outils) button:focus-visible {
+  outline: 2px solid var(--visite-encre);
+  outline-offset: 2px;
+}
+.planche-visite-en-cours :is(.planche-visite-bas, .planche-visite-outils) button svg.sandbox-picto {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: inherit;
+  stroke: currentColor;
+}
+.planche-visite-en-cours .planche-visite-outils button {
+  width: 44px;
+  padding: 0;
+}
+.planche-visite-en-cours .planche-visite-outils button[aria-pressed="true"] {
+  border-color: var(--visite-encre);
+  background: var(--visite-encre);
+  color: var(--forest-800, #11302a);
+}
+@media (max-width: 760px) {
+  .planche-visite-marche .est-quitter {
+    width: 44px;
+    margin-inline-start: auto;
+  }
+  .planche-visite-en-cours .planche-visite-marche .est-quitter {
+    padding: 0;
+  }
+  .planche-visite-marche .est-quitter > span {
+    display: none;
+  }
+}
+/* Les outils de dessin et les étiquettes du dessin reviennent à la sortie. */
+.sandbox-planche:has(dialog.planche-visite-en-cours) :is(.planche-volet, .planche-volet *, .barre-actions, .barre-actions *, .planche-bouton-agents, .planche-surcouche, .planche-surcouche *) {
+  visibility: hidden;
+}
+
+@media (max-width: 760px) {
+  .sandbox-planche:has(dialog.planche-visite-en-cours) :is(.planche-bandeau, .planche-bandeau *) {
+    visibility: hidden;
+  }
+}

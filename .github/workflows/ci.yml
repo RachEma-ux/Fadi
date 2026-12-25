@@ -2057,6 +2057,12 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-visite-immersive node apps/web/e2e/planche-visite-immersive.mjs 2>&1 | tee -a e2e.log
+      # Points d'intérêt et visite guidée, de l'auteur au client sans compte. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette des points de la visite (1280 px FR et 390 px EN, vrai lien de consultation) (apps/web/e2e/planche-points-visite.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-points-visite node apps/web/e2e/planche-points-visite.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'Affichage du relief A10 (Planche et Atelier, FR/EN, 1280 et 390 px, pictogramme eye-cog, retrait des maillages avec un reçu synthétique) (apps/web/e2e/a10-terrain-scenes.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

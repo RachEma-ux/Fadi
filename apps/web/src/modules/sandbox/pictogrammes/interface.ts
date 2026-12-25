@@ -55,6 +55,9 @@ export const ICONES_INTERFACE = {
   // Ordre des entrées d'une barre personnelle (panneau « Personnaliser les outils »).
   monter: "arrow-up",
   descendre: "arrow-down",
+  // Visite du client, depuis un lien de consultation.
+  etageMonter: "stairs-up",
+  etageDescendre: "stairs-down",
   // F14, lot 1 : liste « Mes scènes » (nouveau dossier, dupliquer, menu ⋯ d'une ligne).
   dossierNouveau: "folder-plus",
   dupliquer: "copy",
@@ -108,6 +111,10 @@ export const ICONES_INTERFACE = {
   toucheHaut: "arrow-up",
   toucheDroite: "arrow-right",
   toucheBas: "arrow-down",
+  // Visite, lot 7b : points d'intérêt et textes d'étape.
+  visiteSuivant: "arrow-right",
+  visiteLien: "external-link",
+  visiteValider: "check",
 } as const;
 
 export type IconeInterface = keyof typeof ICONES_INTERFACE;
