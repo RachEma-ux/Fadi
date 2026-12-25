@@ -102,6 +102,8 @@ try {
     await trajet.getByLabel("Latitude WGS 84 (°)").fill("46.52");
     await trajet.getByRole("button", { name: "Calculer le trajet" }).click();
     await trajet.getByRole("alert").filter({ hasText: /^Écrivez un nombre\.$/ }).waitFor();
+    // Le motif décrit le champ ; il n'entre pas dans son nom, il ne se lit donc qu'une fois.
+    assert.equal(await trajet.getByRole("textbox", { name: "Longitude WGS 84 (°)", exact: true }).count(), 1);
     assert.deepEqual([await longitude.getAttribute("aria-invalid"), await latitude.getAttribute("aria-invalid")], ["true", null]);
     await capture("mobilite-illisible");
     await longitude.fill("186,63");

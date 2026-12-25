@@ -88,6 +88,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
   const [refus, definirRefus] = useState<{ readonly lon?: string; readonly lat?: string }>({});
   const idRefus = useId();
   const invalide = (champ: "lon" | "lat") => refus[champ] ? { "aria-invalid": true, "aria-describedby": idRefus + champ } : {};
+  // Hors du libellé : le motif décrit le champ, il n'entre pas dans son nom et ne se lit pas deux fois.
   const motifRefus = (champ: "lon" | "lat") => refus[champ] && <span role="alert" id={idRefus + champ}>{refus[champ]}</span>;
   const course = useRef(new DemandeCourante());
   const site = selectionContexte?.site ?? null;
@@ -234,8 +235,14 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
           {!offreSeule && !reseau && !site && (
             <fieldset className="as-mobilite-saisie">
               <legend>{M.pointAcces}</legend>
-              <label>{M.longitude}<ChampNombre name="lon" required inputMode="decimal" autoComplete="off" {...invalide("lon")} />{motifRefus("lon")}</label>
-              <label>{M.latitude}<ChampNombre name="lat" required inputMode="decimal" autoComplete="off" {...invalide("lat")} />{motifRefus("lat")}</label>
+              <div>
+                <label>{M.longitude}<ChampNombre name="lon" required inputMode="decimal" autoComplete="off" {...invalide("lon")} /></label>
+                {motifRefus("lon")}
+              </div>
+              <div>
+                <label>{M.latitude}<ChampNombre name="lat" required inputMode="decimal" autoComplete="off" {...invalide("lat")} /></label>
+                {motifRefus("lat")}
+              </div>
             </fieldset>
           )}
           <button disabled={attente || (reseau && !reseaux.length) || departSiteIndisponible || reseauSansSite}><IconeAnalyse nom={offreSeule ? "list-details" : "route"} taille={18} />{offreSeule ? M.consulter : M.calculer}</button>
