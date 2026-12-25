@@ -53,7 +53,7 @@ function police(lus, id) {
   return { chiffres: 4, texte: (g) => textes.get(g) ?? "", largeur: (g) => largeurs.get(g) ?? defaut };
 }
 
-function passages(contenu, polices, boite) {
+function passages(contenu, polices, groupes, boite) {
   const jetons = contenu.match(/<[0-9A-Fa-f\s]*>|\((?:\\[\s\S]|[^\\()])*\)|\[|\]|\/[^\s/[\]<>()]+|<<|>>|[^\s/[\]<>()]+/g) ?? [];
   const sortie = [], pile = [];
   let etat = { m: [1, 0, 0, 1, 0, 0], cadre: boite }, t = [1, 0, 0, 1, 0, 0], ligne = t, f = null, taille = 0, args = [], rects = [];
@@ -82,6 +82,7 @@ function passages(contenu, polices, boite) {
     else if (j === "Tf") { f = polices.get(args.at(-2)); taille = n.at(-1); }
     else if (j === "Tm") t = ligne = n.slice(-6);
     else if (j === "Td") t = ligne = produit([1, 0, 0, 1, ...n.slice(-2)], ligne);
+    else if (j === "Do" && groupes.has(args.at(-1))) throw new Error(`Groupe ${args.at(-1)} : son texte ne serait pas lu`);
     else if (j === "Tj") ecrire([args.at(-1)]);
     else if (j === "TJ") ecrire(args.filter((a) => a !== "[" && a !== "]").map((a) => (a.startsWith("<") ? a : Number(a))));
     else if (j === "BDC" || j === "BMC") {
@@ -103,9 +104,10 @@ export function lirePdf(pdf) {
     if (enfants) { for (const [, e] of enfants[1].matchAll(/(\d+) 0 R/g)) visiter(Number(e), boite); return; }
     const ressources = /\/Resources (\d+) 0 R/.exec(dico), source = ressources ? lus.get(Number(ressources[1])).dico : dico;
     const polices = new Map([...(/\/Font <<([\s\S]*?)>>/.exec(source)?.[1] ?? "").matchAll(/(\/\S+) (\d+) 0 R/g)].map(([, nom, p]) => [nom, police(lus, Number(p))]));
+    const groupes = new Set([...(/\/XObject <<([\s\S]*?)>>/.exec(source)?.[1] ?? "").matchAll(/(\/\S+) (\d+) 0 R/g)].filter(([, , x]) => /\/Subtype \/Form\b/.test(lus.get(Number(x)).dico)).map(([, nom]) => nom));
     const contenu = lus.get(Number(/\/Contents (\d+) 0 R/.exec(dico)?.[1]))?.flux();
     if (contenu === undefined) throw new Error(`Page ${pages.length + 1} : contenu introuvable`);
-    pages.push({ boite, passages: passages(contenu, polices, boite) });
+    pages.push({ boite, passages: passages(contenu, polices, groupes, boite) });
   };
   visiter(Number(/\/Pages (\d+) 0 R/.exec(racine?.dico ?? "")?.[1]), null);
   return pages;

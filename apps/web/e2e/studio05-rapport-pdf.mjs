@@ -50,13 +50,13 @@ async function services(page, journal) {
   });
 }
 
-const FR = { langue: "fr", largeur: 1280, exporterJson: "Exporter le brouillon JSON", etudes: "Études", choisir: "Choisir une étude", ouvrir: "Ouvrir", imprimer: "Imprimer", html: "Exporter en HTML", dehors: ["Destinataires", "Vos droits", "Publier la révision"] };
-const EN = { langue: "en", largeur: 390, exporterJson: "Export draft as JSON", etudes: "Studies", choisir: "Choose a study", ouvrir: "Open", imprimer: "Print", html: "Export HTML", dehors: ["Recipients", "Your rights", "Publish revision"] };
+const FR = { langue: "fr", largeur: 1280, revision: "Publication, révision 3", obligatoire: RAPPORT.limites.obligatoires[0].texte, statuts: "Non examiné · non diffusé. Seule une remise approuvée par l’administrateur de Fadi vaut validation.", exporterJson: "Exporter le brouillon JSON", etudes: "Études", choisir: "Choisir une étude", ouvrir: "Ouvrir", imprimer: "Imprimer", html: "Exporter en HTML", dehors: ["Destinataires", "Vos droits", "Publier la révision"] };
+const EN = { langue: "en", largeur: 390, revision: "Publication, revision 3", obligatoire: "Analytical results not cited: the story cites no saved calculation result", statuts: "Not reviewed · not distributed. Only a handoff approved by the Fadi administrator counts as validation.", exporterJson: "Export draft as JSON", etudes: "Studies", choisir: "Choose a study", ouvrir: "Open", imprimer: "Print", html: "Export HTML", dehors: ["Recipients", "Your rights", "Publish revision"] };
 
-function controler(nom, pdf, dehors) {
+function controler(nom, pdf, { dehors, revision, statuts, obligatoire }) {
   const pages = lirePdf(pdf), texte = texteSerre(pages);
   const attendus = [
-    RAPPORT.cadre.nom, RAPPORT.cadre.question, RAPPORT.cadre.territoire, RAPPORT.cadre.phase, RAPPORT.cadre.scenario, RAPPORT.conclusion, "STUDIO05",
+    RAPPORT.cadre.nom, RAPPORT.cadre.question, RAPPORT.cadre.territoire, RAPPORT.cadre.phase, RAPPORT.cadre.scenario, RAPPORT.conclusion, "STUDIO05", revision, statuts, obligatoire,
     ...RAPPORT.sources.flatMap((s) => [s.id, s.empreinte, s.titre].filter(Boolean)), ...RAPPORT.recit.flatMap((c) => [c.titre, c.legende].filter(Boolean)), ...RAPPORT.limites.declarees,
   ];
   assert.deepEqual(attendus.filter((a) => !texte.includes(serrer(a))).map((a) => a.slice(0, 60)), [], `${nom} : textes absents du PDF`);
@@ -104,7 +104,7 @@ try {
     assert.equal(await page.evaluate(() => window.__impressions), 1);
     const imprime = await page.pdf({ preferCSSPageSize: true });
     if (SORTIE) await writeFile(`${SORTIE}/imprimer-${t.langue}.pdf`, imprime);
-    controler(`Imprimer ${t.langue} ${t.largeur}`, imprime, t.dehors);
+    controler(`Imprimer ${t.langue} ${t.largeur}`, imprime, t);
 
     if (t === FR) {
       const [fichier] = await Promise.all([page.waitForEvent("download"), publications.getByRole("button", { name: t.html, exact: true }).click()]);
@@ -113,7 +113,7 @@ try {
       await lecteur.setContent(html);
       const exporte = await lecteur.pdf({ preferCSSPageSize: true, format: "A4" });
       if (SORTIE) await writeFile(`${SORTIE}/exporter-html.pdf`, exporte);
-      controler("Exporter en HTML, imprimé", exporte, t.dehors);
+      controler("Exporter en HTML, imprimé", exporte, t);
     }
     await contexte.close();
   }
