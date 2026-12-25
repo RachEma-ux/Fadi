@@ -1716,7 +1716,19 @@ export const api = {
   /** « Actualiser les propositions » : révision +1 sur les données courantes, choix conservés pour réexamen. */
   generateHarmonie: (projectId: string, stepNumber: number) => request<ParcoursStep>(`/projects/${projectId}/steps/${stepNumber}/harmonie/generate`, { method: "POST" }),
   /** « Sauvegarder projet JSON » (`Parcours_V7_<nom>.json`). */
-  projectArchiveUrl: (projectId: string) => `/projects/${projectId}/archive`,
+  getProjectArchive: async (projectId: string): Promise<{ blob: Blob; nom: string }> => {
+    const res = await fetch(`/projects/${encodeURIComponent(projectId)}/archive`, { credentials: "include", cache: "no-store" });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as { message?: string } | null;
+      throw new ApiError(res.status, `http_${res.status}`, body?.message ?? null, body);
+    }
+    const m = /filename="?([^";]+)"?/i.exec(res.headers.get("content-disposition") ?? "");
+    // Le serveur écrit l'archive au fur et à mesure : une réponse 200 peut encore être coupée. L'accolade qui ferme le
+    // fichier, seule en début de ligne, est sa marque de fin, même si un relais a masqué la coupure.
+    const blob = await res.blob().catch(() => null);
+    if (!blob || (await blob.slice(-2).text()) !== "\n}") throw new ApiError(res.status, "archive_incomplete", "L’archive est arrivée incomplète : aucun fichier n’a été enregistré. Relancez la sauvegarde.", null);
+    return { blob, nom: m?.[1] ?? "projet.json" };
+  },
   /** « Importer projet JSON » : archive Fadi ou export du logiciel existant (Parcours V6 / V7, base V5) → nouveaux projets. */
   importProjectArchive: async (file: File): Promise<ImportedProjects> => {
     const res = await fetch("/projects/import", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: file });

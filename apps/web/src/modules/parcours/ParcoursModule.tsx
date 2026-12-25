@@ -21,6 +21,7 @@ import { StepComments } from "../collaboration/CollaborationModule";
 import { StepConversations } from "../collaboration/communication/CommunicationPanel";
 import { EtudesStudioLiees } from "../studio/liens/EtapesLiees";
 import { ImportProjectButton } from "../projets-sources/ImportProjectButton";
+import { SaveProjectButton } from "../projets-sources/SaveProjectButton";
 import { ParcelleTool } from "../projets-sources/ParcelleTool";
 import { StepSources } from "../projets-sources/StepSources";
 import { ProgrammeRepartition, ProgrammeTransfer } from "../programmation/ProgrammeRepartition";
@@ -521,9 +522,7 @@ export function ParcoursModule({ projectId }: { projectId: string }) {
           <summary>Outils du projet</summary>
           <div className="fold-card-body">
             <div className="h7-actions">
-              <a className="button-secondary" href={api.projectArchiveUrl(projectId)} download>
-                Sauvegarder projet JSON
-              </a>
+              <SaveProjectButton projectId={projectId} />
               <ImportProjectButton />
               <a className="button-secondary" href={api.harmonieReportUrl(projectId, null)} download>
                 Exporter la synthèse des choix Harmonie

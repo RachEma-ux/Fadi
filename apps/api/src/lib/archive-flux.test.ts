@@ -1,4 +1,9 @@
 import { randomBytes } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { motifFichierIllisible } from "@parcours/domain-model";
 import { describe, expect, it } from "vitest";
 import { dataUrlDe, ecrireArchive, type ArchiveSansContenus, type PieceArchive } from "./archive-flux.js";
 
@@ -24,5 +29,27 @@ describe("archive de projet écrite au fur et à mesure", () => {
     for await (const x of ecrireArchive(base, [suivie("a"), suivie("b")])) if (x.includes('"name": "b"')) pas.push("b commence");
     expect(pas).toEqual(["lue a", "b commence", "lue b"]);
     await expect(lire(base, [{ ...piece(Buffer.from("x")), lire: async () => { throw new Error("abîmée"); } }])).rejects.toThrow("abîmée");
+  });
+
+  it("une archive coupée n'est jamais du JSON, ne porte pas la marque de fin et se reconnaît à l'import", async () => {
+    const entiere = (await lire(base, [piece(Buffer.from("contenu"))])).join("");
+    expect(entiere.endsWith("\n}")).toBe(true);
+    for (let n = 1; n < entiere.length; n++) {
+      const coupee = entiere.slice(0, n);
+      expect(coupee.endsWith("\n}")).toBe(false);
+      expect(() => JSON.parse(coupee) as unknown).toThrow();
+      if (n > 40) expect(motifFichierIllisible(coupee)).toContain("incomplète ou abîmée");
+    }
+    expect(motifFichierIllisible("{not json")).toContain("Format attendu");
+  });
+
+  it("une pièce illisible coupe la réponse : le navigateur ne la reçoit pas comme complète", async () => {
+    const abimee = { ...piece(Buffer.from("x")), lire: async () => { throw new Error("abîmée"); } };
+    const serveur = createServer((_q, res) => void pipeline(Readable.from(ecrireArchive(base, [piece(randomBytes(300_000)), abimee])), res).catch(() => undefined)).listen(0, "127.0.0.1");
+    await new Promise((r) => serveur.once("listening", r));
+    try {
+      const res = await fetch(`http://127.0.0.1:${(serveur.address() as AddressInfo).port}/`);
+      await expect(res.text()).rejects.toThrow();
+    } finally { serveur.close(); }
   });
 });

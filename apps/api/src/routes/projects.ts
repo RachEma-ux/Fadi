@@ -4,7 +4,7 @@ import express, { Router, type ErrorRequestHandler, type Request, type Response 
 import { supportGrantsRouter, supportReadOnlyGuard } from "./support-grants.js";
 import { and, asc, eq, gt, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
-import { ARCHIVE_IMPORT_LIMIT, ArchiveError, archiveFileName, normalizeImportedProjects } from "@parcours/domain-model";
+import { ARCHIVE_IMPORT_LIMIT, ArchiveError, archiveFileName, motifFichierIllisible, normalizeImportedProjects } from "@parcours/domain-model";
 import { db } from "../db/client.js";
 import { projectEffectiveAccess, projects, projectSteps, projectSupportGrants, stepFiles, users } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -161,13 +161,13 @@ projectsRouter.post("/", async (req, res) => {
 
 const archiveBody = express.json({ limit: ARCHIVE_IMPORT_LIMIT, type: () => true });
 const archiveBodyError: ErrorRequestHandler = (err, _req, res, next) => {
-  const e = err as { type?: string; status?: number } | null;
+  const e = err as { type?: string; status?: number; body?: unknown } | null;
   if (e?.type === "entity.too.large") {
     res.status(413).json({ error: "archive_rule", message: "Le fichier dépasse 32 Mo." });
     return;
   }
   if (e?.type === "entity.parse.failed" || e?.status === 400) {
-    res.status(422).json({ error: "archive_rule", message: "Format attendu : export Parcours V6 / V7 ou base projets V5." });
+    res.status(422).json({ error: "archive_rule", message: motifFichierIllisible(typeof e.body === "string" ? e.body : "") });
     return;
   }
   next(err);

@@ -23290,5 +23290,9 @@
  "Autres données : {0} Mo": "Other data: {0} MB",
  "La place accordée par ce navigateur est pleine : {0} Mo de dessins de la Planche, {1} Mo de travail pas encore envoyé, {2} Mo d’écrans déjà lus, {3} Mo de fichiers de l’application. Aucun travail pas encore envoyé n’a été effacé. Libérez de la place sur cet appareil, puis réessayez.": "The space this browser allows is full: {0} MB of Planche drawings, {1} MB of work not sent yet, {2} MB of screens already read, {3} MB of application files. No unsent work was deleted. Free up space on this device, then try again.",
  "Fichiers de l’application : {0} Mo": "Application files: {0} MB",
- "{0} lecture": "{0} read"
+ "{0} lecture": "{0} read",
+ "Sauvegarde en préparation…": "Preparing the backup…",
+ "L’archive est arrivée incomplète : aucun fichier n’a été enregistré. Relancez la sauvegarde.": "The archive arrived incomplete: no file was saved. Start the backup again.",
+ "La sauvegarde n’a pas pu être préparée : aucun fichier n’a été enregistré. Relancez-la.": "The backup could not be prepared: no file was saved. Start it again.",
+ "Cette archive de projet est incomplète ou abîmée : rien n'a été importé. Sauvegardez de nouveau le projet d'origine, puis importez le nouveau fichier.": "This project archive is incomplete or damaged: nothing was imported. Save the original project again, then import the new file."
 }
