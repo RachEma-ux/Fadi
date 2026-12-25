@@ -39,10 +39,10 @@ La table indexe les `Map` et `WeakMap` déclarés au niveau module dont l’iden
 | `packages/atelier-model/src/raccords.ts` | `cacheCroisements` | Croisements de murs par identité de la collection `etat.objets`, puis niveau. Une collection remplacée a une entrée distincte. |
 | `packages/planche-model/src/outils/selection.ts` | `caches` | Arêtes et faces en coordonnées monde par identité du `Modele`. Un nouvel objet modèle est recalculé. |
 | `packages/planche-model/src/outils/texte-3d.ts` | `cache` | Faces locales par tuple texte, hauteur, plein et extrusion sérialisé en JSON. Le placement du texte est calculé à part. Le cache entier est vidé si sa taille dépasse 32 avant insertion. |
-| `packages/planche-model/src/police-geometrique.ts` | `CACHE` | Glyphe calculé par caractère mis en majuscule, à partir de la police intégrée. Les entrées restent en mémoire pendant la vie de l’instance du module. |
+| `packages/planche-model/src/police-geometrique.ts` | `CACHE` | Glyphe calculé par caractère mis en majuscule, à partir de la police intégrée. Les entrées restent en mémoire pendant la vie de l’instance du module. Seul un caractère de la police intégrée est gardé : le cache ne dépasse pas la taille de cet alphabet. |
 | `packages/sandbox-planche-model/src/outils/selection.ts` | `caches` | Arêtes et faces en coordonnées monde par identité du `Modele`, puis état des travaux. Un nouvel objet modèle, ou un état absent des entrées, est recalculé. |
 | `packages/sandbox-planche-model/src/outils/texte-3d.ts` | `cache` | Faces locales par tuple texte, hauteur, plein et extrusion sérialisé en JSON. Le placement du texte est calculé à part. Le cache entier est vidé si sa taille dépasse 32 avant insertion. |
-| `packages/sandbox-planche-model/src/police-geometrique.ts` | `CACHE` | Glyphe calculé par caractère mis en majuscule, à partir de la police intégrée. Les entrées restent en mémoire pendant la vie de l’instance du module. |
+| `packages/sandbox-planche-model/src/police-geometrique.ts` | `CACHE` | Glyphe calculé par caractère mis en majuscule, à partir de la police intégrée. Les entrées restent en mémoire pendant la vie de l’instance du module. Seul un caractère de la police intégrée est gardé : le cache ne dépasse pas la taille de cet alphabet. |
 
 ## 4. Autres mécanismes de cache et artefacts
 
