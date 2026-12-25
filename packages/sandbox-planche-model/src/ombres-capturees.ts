@@ -100,7 +100,7 @@ export interface OmbreCapturee {
   readonly date: { readonly mois: number; readonly jour: number };
   readonly heure: number;
   readonly legale: boolean;
-  readonly azimut: number;
+  readonly azimut: number | null;
   readonly hauteur: number;
   /** Vers le soleil, repère du dessin (unitaire). */
   readonly direction: Vec3;
@@ -385,7 +385,7 @@ export function calculerOmbre(d: DemandeOmbre): ResultatOmbre {
       date: d.date,
       heure: d.heure,
       legale: sol.legale,
-      azimut: sol.azimut ?? 0,
+      azimut: sol.azimut,
       hauteur: sol.hauteur,
       direction: sol.direction,
       segments: r.segments,
@@ -458,7 +458,7 @@ export function descriptionOmbre(o: OmbreCapturee, annee: number): string {
   return [
     `Ombre portée le ${deux(o.date.jour)}.${deux(o.date.mois)}.${annee} à ${deux(h)} h ${deux(mn)} (heure ${o.legale ? "légale" : "solaire"}) sur la face ${o.cle}.`,
     `Aire : ${texteAire(o.aire)} sur ${texteAire(o.aireFace)}.`,
-    `Soleil : azimut ${o.azimut.toFixed(1).replace(".", ",")}°, hauteur ${o.hauteur.toFixed(1).replace(".", ",")}°.`,
+    `Soleil : azimut ${o.azimut === null ? "non évalué" : `${o.azimut.toFixed(1).replace(".", ",")}°`}, hauteur ${o.hauteur.toFixed(1).replace(".", ",")}°.`,
     "Conformité : non évaluée.",
   ].join(" ");
 }

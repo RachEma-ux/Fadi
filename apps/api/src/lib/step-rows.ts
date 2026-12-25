@@ -3,7 +3,7 @@
  * d'un projet), partagées par le routeur des étapes, les transmissions du
  * programme (bibliothèque des bâtiments) et les imports.
  */
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { EMPTY_HARMONIE_STEP_STATE, type HarmonieStepState, type ParcoursStepContent, type ParcoursStepStatus } from "@parcours/domain-model";
 import type { db } from "../db/client.js";
 import { projects, projectSteps } from "../db/schema.js";
@@ -24,7 +24,10 @@ export type StepRows = Map<number, { status: ParcoursStepStatus; content: Parcou
  * Les contrôles par champ / par version (409) s'appliquent ensuite sur
  * l'état réellement courant.
  */
+/** Attente au plus d'un verrou, ensuite refusée (`55P03`) : moins que l'attente d'une connexion, que les autres comptes partagent. */
+export const ATTENTE_VERROU_MS = 8_000;
 export async function lockProject(tx: Tx, projectId: string): Promise<void> {
+  await tx.execute(sql`SELECT set_config('lock_timeout', ${String(ATTENTE_VERROU_MS)}, true)`);
   await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).for("update");
 }
 

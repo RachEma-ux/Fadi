@@ -9,7 +9,8 @@ describe("Réduire le maillage hors du fil principal, sur l'hôte commun des Wor
     expect(issueDepuisErreur(new ErreurHote("annulee", "a"))).toBeNull();
     expect(issueDepuisErreur(new ErreurHote("remplacee", "r"))).toBeNull();
     expect(issueDepuisErreur(new ErreurHote("delai", "d"))).toEqual({ genre: "trop-long" });
-    expect(issueDepuisErreur(new ErreurHote("interrompu", "Worker interrompu"))).toEqual({ genre: "erreur", message: "Worker interrompu" });
+    // Le motif de l'hôte est dit dans la langue de l'interface (dictionnaire de la Planche), jamais tel quel.
+    expect(issueDepuisErreur(new ErreurHote("interrompu", "Worker interrompu"))).toEqual({ genre: "erreur", message: "Calcul interrompu ; il sera relancé à la prochaine demande." });
     expect(issueDepuisErreur(new Error("calcul impossible"))).toEqual({ genre: "erreur", message: "calcul impossible" });
   });
 

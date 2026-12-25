@@ -157,7 +157,8 @@ export function decomposerGlb(octets: Uint8Array): GltfDecompose {
   const o = 20 + jsonLong;
   if (o + 8 <= octets.byteLength) {
     const binLong = dv.getUint32(o, true);
-    bin = octets.slice(o + 8, o + 8 + binLong);
+    // Copie, y compris d'un `Buffer` de Node : son `slice` rendrait une vue sur une mémoire partagée avec d'autres fichiers.
+    bin = new Uint8Array(octets.subarray(o + 8, o + 8 + binLong));
   }
   return { json, bin };
 }

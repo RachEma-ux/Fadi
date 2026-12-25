@@ -128,6 +128,11 @@ describe("TR-EX-045 — appel d'essai serveur à portée de révision", () => {
     const c2 = await post("editeur", `${V}/essais/${e2.body.id}/confirmer`);
     expect(c2.status).toBe(409);
     expect(c2.body.error).toBe("essai_abandonne");
+    // Essai encore sous bail : le refus dit qu'il est en calcul, pas qu'il est abandonné.
+    const e3 = await post("editeur", `${V}/essais`, enveloppe([rectangle("r6")]));
+    lignes(studioJobs).find((j) => j["id"] === e3.body.id)!["status"] = "en-calcul";
+    const c3 = await post("editeur", `${V}/essais/${e3.body.id}/confirmer`);
+    expect([c3.status, c3.body.error]).toEqual([409, "essai_en_calcul"]);
     expect((await post("editeur", `${V}/essais`, enveloppe([rectangle("r7")], "r1"))).status).toBe(409);
     expect((await post("lecteur", `${V}/essais`, enveloppe([rectangle("r7")]))).status).toBe(403);
   });

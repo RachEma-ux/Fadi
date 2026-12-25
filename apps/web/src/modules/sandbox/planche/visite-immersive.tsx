@@ -89,6 +89,7 @@ const MOTIFS_MODELE = {
   "baie-non-traversable": "planche.visite.motif.baie",
   "geometrie-indisponible": "planche.visite.motif.geometrie",
   "raccord-indisponible": "planche.visite.motif.raccord",
+  "raccord-ambigu": "planche.visite.motif.ambigu",
 } satisfies Record<string, CleMessage>;
 
 /** Pas du clavier (px) quand les commandes de marche sont cachées. */

@@ -76,3 +76,13 @@ npx tsx scripts/bench/planche-presentation-bench.mts --planche /hors/depot/planc
 Limites : le navigateur sans écran dessine par logiciel (`carteGraphique` le dit) ; ses images par seconde servent à
 comparer deux versions de Fadi, jamais à juger un appareil. Seul le téléphone réel compte pour le seuil de 30 images par
 seconde. Le résultat contient le dessin du projet : il reste hors du dépôt. Côté Unreal : non évalué.
+
+## Bancs de l'API sur doubles de vitest
+
+`*.banc.ts` : bancs qui passent par le routeur Express réel et la base simulée de Studio (`studio-base-simulee.ts`).
+Ils restent hors de `npm test` et se lancent depuis `apps/api` :
+
+```sh
+# B8.2f (CE-08) : actualité des publications Studio, 10, 100 et 500 dossiers
+B82F_BANC=1 B82F_OBJETS=500 B82F_SORTIE=/tmp/b82f.json npx vitest run --config ../../scripts/bench/vitest-banc-api.config.mts
+```

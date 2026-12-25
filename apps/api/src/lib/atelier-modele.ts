@@ -5,7 +5,7 @@
  * complet à l'import. Le modèle en mémoire est l'état sur lequel les réducteurs purs s'exécutent ; la base n'est
  * jamais modifiée par une route hors du service de commandes (R9).
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, getTableColumns, sql } from "drizzle-orm";
 import type { Calque, Definition, Groupe, ModeleAtelier, Niveau, OccurrenceQuelconque, Probleme, Reference, Relation } from "@parcours/atelier-model";
 import { differentiel, modeleVide } from "@parcours/atelier-model";
 import type { db } from "../db/client.js";
@@ -128,6 +128,8 @@ export async function remplacerModele(tx: Tx, projectId: string, etat: ModeleAte
   for (const lot of lots(Object.values(etat.problemes).map((p) => ({ projectId, id: p.id, type: p.type, objetId: p.objetId, message: p.message })))) await tx.insert(atelierProblemes).values(lot);
 }
 
+const LIGNES_PAR_ECRITURE = 100;
+
 /** Écrit en base la différence entre deux états : upsert des entrées modifiées ou créées, suppression des retirées. */
 export async function persisterDifferentiel(tx: Tx, projectId: string, avant: ModeleAtelier, apres: ModeleAtelier, modelRevision: number): Promise<void> {
   const diff = differentiel(avant, apres);
@@ -138,13 +140,14 @@ export async function persisterDifferentiel(tx: Tx, projectId: string, avant: Mo
     const aSupprimer = ids.filter((id) => !apresTable[id]);
     const aEcrire = ids.filter((id) => apresTable[id]).map((id) => ligne(apresTable[id]!));
     if (aSupprimer.length) await tx.delete(table).where(and(eq(table.projectId, projectId), inArray(table.id, aSupprimer)));
-    for (const row of aEcrire) {
-      const { projectId: _p, id: _i, ...set } = row as { projectId: string; id: string } & Record<string, unknown>;
-      void _p;
-      void _i;
+    if (!aEcrire.length) return;
+    // Par paquets : l'écriture se fait sous le verrou du projet, une instruction par ligne le retiendrait des secondes.
+    const colonnes = getTableColumns(table) as Record<string, { name: string }>;
+    const set = Object.fromEntries(Object.keys(aEcrire[0]!).filter((c) => c !== "projectId" && c !== "id").map((c) => [c, sql`excluded.${sql.identifier(colonnes[c]!.name)}`]));
+    for (let i = 0; i < aEcrire.length; i += LIGNES_PAR_ECRITURE) {
       await tx
         .insert(table)
-        .values(row as never)
+        .values(aEcrire.slice(i, i + LIGNES_PAR_ECRITURE) as never)
         .onConflictDoUpdate({ target: [table.projectId, table.id], set: set as never });
     }
   };

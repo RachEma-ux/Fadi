@@ -395,7 +395,7 @@ export function appliquerCommande(etat: ModeleAtelier, commande: Commande, ctx: 
   const cr = controlerReseau(etat, r.etat, ctx);
   r = { etat: cr.etat, effets: fusionnerEffets(r.effets, cr.effets) };
   // Règles par ontologie (P2-8) : chaque occurrence d'une classe visée est rejugée après chaque commande ; jamais corrigée.
-  const cg = controlerReglesClasses(etat, r.etat, ctx);
+  const cg = controlerReglesClasses(etat, r.etat, ctx, r.effets.crees);
   r = { etat: cg.etat, effets: fusionnerEffets(r.effets, cg.effets) };
   const c00 = controlerContraintes(etat, r.etat, commande.type, r.effets, ctx);
   // Contraintes verticales (D-155) : avant le contrôle des verrous, pour qu'un porté verrouillé refuse le lot.
@@ -437,7 +437,7 @@ export function* etapesLot(etat: ModeleAtelier, enveloppe: Enveloppe): Generator
   if (enveloppe.commands.length > 500) throw new ErreurCommande("invalide", "commands", "lot trop grand (500 commandes maximum)");
   const ctx: ContexteCommande = { ids: generateurIds(enveloppe.requestId) };
   // Les créations simples d'un import écrivent dans la table du lot ; toute autre commande travaille sur une copie.
-  const ctxCreation: ContexteCommande = { ...ctx, table: { objets: null } };
+  const ctxCreation: ContexteCommande = { ...ctx, table: { objets: null }, reglesClasses: { etat: null, nonEvalues: new Map() } };
   relireSuivis(etat.objets);
   let courant = etat;
   let effets = effetsVides();

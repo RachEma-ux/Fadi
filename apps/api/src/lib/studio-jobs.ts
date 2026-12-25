@@ -13,7 +13,8 @@
  * écritures (`submitStudioCommands`), sous la condition que la tête soit encore la révision de l'essai : un essai R12
  * confirmé quand R13 est la tête est refusé (409 `essai_perime`), un essai abandonné aussi (409 `essai_abandonne`).
  */
-import { and, eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
 import { StudioValidationError, type StudioDocument, type StudioEnvelope } from "@parcours/atelier-model";
 import { studioEffetsCommande, type StudioEffetsCommande } from "@parcours/atelier-model/studio-cmd";
 import { db } from "../db/client.js";
@@ -23,6 +24,7 @@ import { loadProjectAccess } from "./owned-project.js";
 import { assertAccess, essayerCommandesStudio, lockedAccess, notFound, parseStudioEnvelope, readStudioContext, studioArchivedRefusal, studioPayloadHash, StudioRequestError, submitStudioCommands, type StudioScope, type StudioSoumission } from "./studio-commands.js";
 import { revaliderBooleensStudio } from "./studio-exact.js";
 import type { Querier } from "./step-rows.js";
+import { BAIL_JOB_STUDIO_MS, decisionRejeu, executerJobSousBail, issueErreurInterne, prendreAvecRejeu, PRISES_MAX_ESSAI, resultatInterrompu } from "./studio-jobs-bail.js";
 
 export interface StudioJob {
   id: string;
@@ -86,51 +88,105 @@ function avertissementsDe(doc: StudioDocument, ids: Set<string>): string[] {
 /**
  * Essai d'une enveloppe sur la tête de la variante. Droits d'écriture exigés ; base ≠ tête → 409 `stale_revision`. Le
  * job est enregistré `termine` (résultat) ou `echec` (motif du refus) ; aucune révision n'est écrite dans les deux cas.
+ *
+ * Lot B5-b : le job est **pris sous bail** ({@link executerJobSousBail}) — transaction courte qui contrôle droits et tête
+ * puis inscrit le job `en-calcul` ; recalcul exact hors transaction (le verrou du projet n'est plus tenu pendant le
+ * noyau) ; issue écrite par le seul détenteur du jeton. Même `requestId` sur la variante : même contenu et même auteur →
+ * le job existant est rendu sans recalcul ; sinon 409 `request_conflict`.
  */
 export async function creerEssaiStudio(scope: StudioScope, actorId: string, input: unknown): Promise<StudioJob> {
   const envelope = parseStudioEnvelope(input);
   const payloadHash = studioPayloadHash(envelope);
-  return db.transaction(async (tx) => {
-    const access = await lockedAccess(tx, scope.projectId, actorId);
-    const current = await readStudioContext(tx, scope, actorId);
-    assertAccess(access, actorId, "modify", { studyId: current.study.id, variantIds: [current.variant.id] });
-    if (current.archived) return studioArchivedRefusal();
-    if (envelope.baseRevisionId !== current.variant.headRevisionId) {
-      throw new StudioRequestError(409, { error: "stale_revision", headRevisionId: current.variant.headRevisionId, baseRevisionId: envelope.baseRevisionId });
-    }
-    const id = newId("studio_job");
-    let status: StudioJobStatus = "termine";
-    let result: unknown;
-    // Le recalcul exact (booléens) est fait ici, par le noyau du serveur, sur une copie : l'enveloppe stockée porte le
-    // résultat du serveur, que la confirmation recalculera encore (le serveur fait autorité, R9).
-    const commandes = structuredClone(envelope.commands);
-    const refusExact = await revaliderBooleensStudio(current.revision.document, commandes, essayerCommandesStudio);
-    if (refusExact) { status = "echec"; result = { schema: "studio-essai/1", baseRevisionId: envelope.baseRevisionId, erreur: refusExact.body }; }
-    else {
+  const base = envelope.baseRevisionId;
+  return executerJobSousBail<{ id: string; document: StudioDocument }, StudioJob>({
+    // Index unique du rejeu (0105) : une course perdue hors du verrou du projet relance la prise, qui rejoue alors.
+    prendre: () => prendreAvecRejeu(() => db.transaction(async (tx) => {
+      const access = await lockedAccess(tx, scope.projectId, actorId);
+      const current = await readStudioContext(tx, scope, actorId);
+      assertAccess(access, actorId, "modify", { studyId: current.study.id, variantIds: [current.variant.id] });
+      const [connu] = await tx.select().from(studioJobs).where(and(
+        eq(studioJobs.projectId, scope.projectId), eq(studioJobs.variantId, scope.variantId), eq(studioJobs.kind, "essai-commandes"),
+        eq(studioJobs.requestId, envelope.requestId),
+      )).limit(1);
+      if (connu) {
+        if (decisionRejeu(connu, { payloadHash, actorId }) === "conflit") throw new StudioRequestError(409, { error: "request_conflict", message: "Cet identifiant de requête est déjà utilisé pour un autre contenu ou auteur." });
+        return { nouveau: false, job: versJob(connu) };
+      }
+      if (current.archived) return studioArchivedRefusal();
+      if (base !== current.variant.headRevisionId) {
+        throw new StudioRequestError(409, { error: "stale_revision", headRevisionId: current.variant.headRevisionId, baseRevisionId: base });
+      }
+      const id = newId("studio_job");
+      const jeton = randomUUID();
+      await tx.insert(studioJobs).values({
+        id, projectId: scope.projectId, studyId: scope.studyId, variantId: scope.variantId, kind: "essai-commandes", status: "en-calcul",
+        sourceRevisionId: base, payload: envelope, payloadHash, requestId: envelope.requestId, result: null, createdBy: actorId,
+        tentatives: PRISES_MAX_ESSAI, bailJeton: jeton, bailExpireLe: new Date(Date.now() + BAIL_JOB_STUDIO_MS),
+      });
+      return { nouveau: true, id, jeton, travail: { id, document: current.revision.document } };
+    })),
+    calculer: async ({ id, document }) => {
+      // Le recalcul exact (booléens) est fait ici, par le noyau du serveur, sur une copie : l'enveloppe stockée porte le
+      // résultat du serveur, que la confirmation recalculera encore (le serveur fait autorité, R9).
+      const commandes = structuredClone(envelope.commands);
+      const refusExact = await revaliderBooleensStudio(document, commandes, essayerCommandesStudio);
+      if (refusExact) return { status: "echec", result: { schema: "studio-essai/1", baseRevisionId: base, erreur: refusExact.body } };
       try {
-        const apres = essayerCommandesStudio(current.revision.document, commandes);
-        const effets = studioEffetsCommande(current.revision.document, apres, commandes, { revisionBase: envelope.baseRevisionId, revisionSortie: `essai:${id}`, source: "essai", auteurId: actorId, requestId: envelope.requestId });
-        const touches = new Set([...effets.crees, ...effets.modifies]);
-        const elements = elementsDe(apres);
-        const r: ResultatEssai = {
-          schema: "studio-essai/1", baseRevisionId: envelope.baseRevisionId, valideSur: envelope.baseRevisionId, effets,
-          geometrie: Object.fromEntries([...touches].filter((k) => elements.has(k)).sort().map((k) => [k, elements.get(k)])),
-          avertissements: avertissementsDe(apres, new Set([...touches, ...effets.supprimes])),
-          exacts: (apres.exacts ?? []).filter((x) => touches.has(x.id)).map((x) => ({ id: x.id, volume: x.resultat.volume ?? null, aire: x.resultat.aire ?? null, empreinte: x.resultat.empreinte ?? null })),
-        };
-        result = r;
+        const apres = essayerCommandesStudio(document, commandes);
+        return { status: "termine", result: resultatEssai(id, document, apres, commandes, envelope, actorId) };
       } catch (error) {
         if (!(error instanceof StudioValidationError)) throw error;
-        status = "echec";
-        result = { schema: "studio-essai/1", baseRevisionId: envelope.baseRevisionId, erreur: { error: "invalid_commands", code: error.code, path: error.path, message: error.message } };
+        return { status: "echec", result: { schema: "studio-essai/1", baseRevisionId: base, erreur: { error: "invalid_commands", code: error.code, path: error.path, message: error.message } } };
       }
-    }
-    const [row] = await tx.insert(studioJobs).values({
-      id, projectId: scope.projectId, studyId: scope.studyId, variantId: scope.variantId, kind: "essai-commandes", status,
-      sourceRevisionId: envelope.baseRevisionId, payload: envelope, payloadHash, result, createdBy: actorId, finishedAt: new Date(),
-    }).returning();
-    return versJob(row!);
+    },
+    finaliser: async (id, jeton, issue) => {
+      const [row] = await db.update(studioJobs).set({ status: issue.status, result: issue.result, finishedAt: new Date(), updatedAt: new Date(), bailJeton: null, bailExpireLe: null })
+        .where(and(eq(studioJobs.id, id), eq(studioJobs.status, "en-calcul"), eq(studioJobs.bailJeton, jeton))).returning();
+      return row ? versJob(row) : null;
+    },
+    relire: async (id) => {
+      const [row] = await db.select().from(studioJobs).where(eq(studioJobs.id, id)).limit(1);
+      return row ? versJob(row) : notFound();
+    },
+    renouveler: async (id, jeton) => {
+      await db.update(studioJobs).set({ bailExpireLe: new Date(Date.now() + BAIL_JOB_STUDIO_MS) })
+        .where(and(eq(studioJobs.id, id), eq(studioJobs.status, "en-calcul"), eq(studioJobs.bailJeton, jeton)));
+    },
+  }, (err, id) => {
+    // Le message brut de l'exception reste dans le journal du serveur, jamais dans le résultat du job (revue de B5-b).
+    console.error(JSON.stringify({ level: "error", message: "studio_job_erreur_interne", jobId: id, detail: String((err as Error)?.message ?? err).slice(0, 300) }));
+    return issueErreurInterne("studio-essai/1", base);
   });
+}
+
+/** Résultat d'un essai réussi : effets, géométrie des éléments touchés, avertissements, solides exacts. */
+function resultatEssai(id: string, avant: StudioDocument, apres: StudioDocument, commandes: StudioEnvelope["commands"], envelope: StudioEnvelope, actorId: string): ResultatEssai {
+  const effets = studioEffetsCommande(avant, apres, commandes, { revisionBase: envelope.baseRevisionId, revisionSortie: `essai:${id}`, source: "essai", auteurId: actorId, requestId: envelope.requestId });
+  const touches = new Set([...effets.crees, ...effets.modifies]);
+  const elements = elementsDe(apres);
+  return {
+    schema: "studio-essai/1", baseRevisionId: envelope.baseRevisionId, valideSur: envelope.baseRevisionId, effets,
+    geometrie: Object.fromEntries([...touches].filter((k) => elements.has(k)).sort().map((k) => [k, elements.get(k)])),
+    avertissements: avertissementsDe(apres, new Set([...touches, ...effets.supprimes])),
+    exacts: (apres.exacts ?? []).filter((x) => touches.has(x.id)).map((x) => ({ id: x.id, volume: x.resultat.volume ?? null, aire: x.resultat.aire ?? null, empreinte: x.resultat.empreinte ?? null })),
+  };
+}
+
+/**
+ * Reprise (lot B5-b) : les jobs `en-calcul` dont le bail a échu sans issue (processus arrêté pendant le calcul) passent en
+ * `echec` avec le motif `interrompu` — plafond d'une prise, aucune relance. Par lots bornés, `SKIP LOCKED` : deux
+ * instances ne se disputent pas un job, et un job dont le détenteur écrit l'issue au même instant n'est pas touché.
+ * Renvoie le nombre de jobs repris.
+ */
+export async function reprendreJobsStudioInterrompus(limite = 100): Promise<number> {
+  const r = await db.execute(sql`UPDATE studio_jobs AS j
+    SET status = 'echec', bail_jeton = NULL, bail_expire_le = NULL, finished_at = now(), updated_at = now(),
+        result = jsonb_build_object('schema', 'studio-essai/1', 'baseRevisionId', j.source_revision_id,
+          'erreur', ${JSON.stringify(resultatInterrompu(null).erreur)}::jsonb)
+    WHERE j.id IN (SELECT id FROM studio_jobs WHERE status = 'en-calcul' AND bail_expire_le < now()
+                   ORDER BY bail_expire_le LIMIT ${limite} FOR UPDATE SKIP LOCKED)
+    RETURNING j.id`);
+  return r.rows.length;
 }
 
 async function jobEssai(q: Querier, scope: StudioScope, jobId: string) {
@@ -159,6 +215,7 @@ export async function confirmerEssaiStudio(scope: StudioScope, actorId: string, 
   const row = await jobEssai(db, scope, jobId);
   assertAccess(await loadProjectAccess(scope.projectId, actorId), actorId, "read", { studyId: scope.studyId, variantIds: [scope.variantId] });
   if (row.status === "abandonne") throw new StudioRequestError(409, { error: "essai_abandonne", message: "Prévisualisation abandonnée : elle ne peut plus être confirmée." });
+  if (row.status === "en-calcul") throw new StudioRequestError(409, { error: "essai_en_calcul", message: "Cet essai est encore en calcul : attendez son résultat pour le confirmer." });
   if (row.status === "echec") throw new StudioRequestError(409, { error: "essai_echec", message: "Cet essai a échoué : rien à confirmer." });
   try {
     const r = await submitStudioCommands(scope, actorId, row.payload as StudioEnvelope, "modify", {

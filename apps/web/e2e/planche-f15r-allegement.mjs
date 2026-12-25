@@ -19,11 +19,14 @@ async function session(width,height){
     window.Worker=class extends W{
       constructor(url,opts){super(url,opts); this.f15r=opts?.name==="fadi-planche-import";}
       postMessage(d,...args){
-        if(this.f15r&&d?.genre==="scene"&&d.alleger){
+        // Protocole commun des Workers : demande { id, nature, charge }, puis { id, progression } et { id, valeur }.
+        if(this.f15r&&d?.nature==="planche.import.scene"&&d.charge.alleger){
           const e={debut:performance.now(),frames:0};
           window.__f15r.push(e);
-          this.addEventListener("message",({data:m})=>{
-            if(m?.genre==="lu"){e.lu=m.triangles;e.lecture=performance.now()-e.debut;return;}
+          this.addEventListener("message",({data:r})=>{
+            if(r?.id!==d.id)return;
+            if(r.progression?.etape==="lu"){e.lu=r.progression.total;e.lecture=performance.now()-e.debut;return;}
+            const m=r.valeur;
             if(["fini-scene","trop-gros","erreur"].includes(m?.genre)){
               e.fin=performance.now()-e.debut;e.genre=m.genre;e.borne=m.borne;
               if(m.bilan)e.bilan=m.bilan;
