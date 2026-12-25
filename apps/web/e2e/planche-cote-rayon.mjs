@@ -4,11 +4,12 @@
  *   Diamètre ; Alt passe de l'un à l'autre au clavier, les boutons suffisent au doigt ;
  * - au téléphone, le clic attiré par un sommet de l'arc propose quand même Rayon et Diamètre ;
  * - la cote posée dit « R 1,20 » ; Info entité la passe en diamètre et la remet en rayon ;
- * - l'arc effacé : la cote est orpheline et dit « non évalué » ; annuler la rend ; elle est gardée au rechargement.
+ * - l'arc effacé : la cote est orpheline et dit « non évalué » ; annuler la rend ; elle est gardée au rechargement ;
+ * - export DXF du modèle par « Échanges DXF » : une vraie cote de rayon, avec le même texte.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-cote-rayon node apps/web/e2e/planche-cote-rayon.mjs
  */
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
@@ -25,6 +26,22 @@ const CAS = [
   { langue: "fr", largeur: 1280, hauteur: 860, rayon: "R 1,20", diametre: "⌀ 2,40", non: "non évalué", boutons: ["Linéaire", "Rayon", "Diamètre"], titre: "Cote de rayon", suit: "Suit la courbe" },
   { langue: "en", largeur: 390, hauteur: 844, rayon: "R 1.20", diametre: "⌀ 2.40", non: "not evaluated", boutons: ["Linear", "Radius", "Diameter"], titre: "Radius dimension", suit: "Follows the curve" },
 ];
+
+// La CI coupe le dépôt automatique des extensions (EXTENSIONS_DEPOT_AUTO=non) : la recette dépose « Échanges DXF » en base.
+const dbUrl = process.env.DATABASE_URL ?? "";
+if (dbUrl === "" || !["localhost", "127.0.0.1"].includes(new URL(dbUrl).hostname)) {
+  console.log("✗ DATABASE_URL local requis : la recette dépose « Échanges DXF » en base");
+  process.exit(1);
+}
+const pg = (await import("pg")).default;
+const sql = new pg.Client({ connectionString: dbUrl });
+await sql.connect();
+const paquet = JSON.parse(readFileSync(new URL("../extensions/echanges-dxf/echanges-dxf.fadi-addon.json", import.meta.url), "utf8"));
+await sql.query(
+  "INSERT INTO addon_packages (addon_id, version, package, state, default_active) VALUES ($1, $2, $3::jsonb, 'disponible', false) ON CONFLICT (addon_id) DO UPDATE SET version = EXCLUDED.version, package = EXCLUDED.package, state = 'disponible', default_active = false",
+  ["echanges-dxf", paquet.fiche.version, JSON.stringify(paquet)],
+);
+await sql.end();
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 for (const T of CAS) {
@@ -170,6 +187,33 @@ for (const T of CAS) {
   await ouvrir();
   await etiquette.waitFor();
   await ditEtiquette("après rechargement : la même cote", T.rayon);
+
+  // --- Export DXF du modèle par l'extension « Échanges DXF », dans son espace isolé ------------------------------------------
+  await page.goto(`${BASE}/extensions`);
+  await page.locator('[data-extensions-option="disponibles"]').click();
+  await page.locator('[data-extension="echanges-dxf"] [data-extension-installer]').click();
+  await page.locator('[data-extension="echanges-dxf"] [data-extension-installer]').waitFor({ state: "detached" });
+  await ouvrir();
+  await etiquette.waitFor();
+  await page.locator("[data-planche-menu-ouvrir]").click();
+  await page.locator('[data-planche-menu-item="exporter"]').click();
+  await page.locator('[data-planche-exporter="dxf-exporter"]').click();
+  const saisieDxf = page.locator("[data-planche-saisie-extension]");
+  await saisieDxf.waitFor();
+  await saisieDxf.locator('button[type="submit"]').click();
+  await page.locator('[data-planche-fichier-extension="enregistrer"]').waitFor();
+  const [fichier] = await Promise.all([page.waitForEvent("download"), page.locator("[data-planche-fichier-valider]").click()]);
+  const chemin = `${OUT}/modele-${T.langue}.dxf`;
+  await fichier.saveAs(chemin);
+  const l = readFileSync(chemin, "utf8").split(/\r?\n/).map((x) => x.trim());
+  const paires = l.flatMap((x, i) => (i % 2 === 0 ? [[x, l[i + 1]]] : []));
+  const debut = paires.findIndex(([c, v]) => c === "0" && v === "DIMENSION");
+  const fin = paires.findIndex(([c], i) => i > debut && c === "0");
+  const cotesDxf = paires.filter(([c, v]) => c === "0" && v === "DIMENSION").length;
+  const d = Object.fromEntries(paires.slice(debut + 1, fin));
+  const rayonDxf = Math.hypot(d["15"] - d["10"], d["25"] - d["20"]);
+  // Fichier en millimètres (unité proposée d'office) : 1,20 m = 1200.
+  dit("DXF du modèle : une vraie cote de rayon, même texte qu'à l'écran", cotesDxf === 1 && d["70"] === "4" && d["1"] === T.rayon && Math.abs(rayonDxf - 1200) < 1e-3, JSON.stringify({ cotesDxf, genre: d["70"], texte: d["1"], rayonDxf }));
   dit("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
   await context.close();
 }
