@@ -117,10 +117,22 @@ export const pleinVide = producteur(PLEIN_VIDE, async (l, couche) => {
 
 const manquesCouverture = (part: number | null): string[] => (part === null ? [COUVERTURE_NON_DECLAREE] : part < 100 ? [COUVERTURE_PARTIELLE] : []);
 
+/**
+ * Écarte les boucles imbriquées du plan de cette seule requête : PostgreSQL ne connaît pas la taille des tables
+ * intermédiaires et relirait tous les bâtiments pour chaque paire. L'index spatial, seul chemin possible, reste employé.
+ * Réglage local à la transaction du calcul borné ; une erreur le retire avec le point de reprise.
+ */
+async function sansBoucle<T>(ex: Lecture["ex"], lire: () => Promise<T>): Promise<T> {
+  await ex.query("SELECT set_config('enable_nestloop', 'off', true)");
+  const r = await lire();
+  await ex.query("SELECT set_config('enable_nestloop', 'on', true)");
+  return r;
+}
+
 const MORPHOLOGIE = { analyse: "morphologie" as NomAnalyse, methode: { id: definitionMorphologie.id, version: definitionMorphologie.version }, droits: ["calcul"] } as const satisfies Declaration;
 export const morphologie = producteur(MORPHOLOGIE, async (l, couche) => {
   const { toleranceContactM: t, contactMinimalM: minimum } = PARAMETRES_BATI;
-  const { rows: [r] } = await l.ex.query(`
+  const { rows: [r] } = await sansBoucle(l.ex, () => l.ex.query(`
     WITH z AS MATERIALIZED (SELECT g, ${PROJECTION("g")} AS proj
       FROM (SELECT ${ZONE} AS g) x),
     projetes AS MATERIALIZED (SELECT o.id, o.geom, ST_Area(ST_Transform(o.geom, 6933)) AS aire, ST_Transform(o.geom, z.proj) AS g
@@ -136,7 +148,7 @@ export const morphologie = producteur(MORPHOLOGIE, async (l, couche) => {
     couverte AS (SELECT ST_Area(ST_Transform(ST_Intersection(v.emprise_couverte, z.g), 6933)) / ST_Area(ST_Transform(z.g, 6933)) AS part
       FROM geodata_couches c JOIN geodata_versions v ON v.id=c.version_id CROSS JOIN z WHERE c.id=$2)
     SELECT (SELECT coalesce(json_agg(json_build_array(id, aire)), '[]') FROM bati) AS batiments, (SELECT coalesce(json_agg(json_build_array(x, y)), '[]') FROM contacts) AS contacts,
-      (SELECT part FROM couverte) AS part, (SELECT oui FROM trop) AS trop`, [l.zone.geo, couche.id]);
+      (SELECT part FROM couverte) AS part, (SELECT oui FROM trop) AS trop`, [l.zone.geo, couche.id]));
   if (r.trop) return ferme(MORPHOLOGIE.analyse, MOTIFS_BATI.voisins);
   const batiments = r.batiments as [string, number][], rang = new Map(batiments.map(([id], i) => [id, i]));
   // Un voisin entièrement hors de la zone n'a pas de rang : son contact n'est pas compté.
