@@ -250,6 +250,17 @@ export function composerFeuille(etat: ModeleAtelier, params: ParamsFeuille, revi
     const x0 = pl.x;
     const y1 = pl.y;
     let y = grille(`${t.titre}`, g, entetesDe(t), x0, y1, 3.5);
+    if (g.phrases.length) {
+      // À droite du titre, dans la largeur de la grille : ce qui ne tient pas est signalé, jamais tu.
+      const xPhrase = x0 + t.titre.length * 3.5 * 0.62 + 4;
+      const max = Math.max(0, Math.floor((x0 + g.largeur - xPhrase) / (2.2 * 0.62)));
+      const phrase = g.phrases.join(" ; ");
+      if (phrase.length <= max) texte(xPhrase, y1 - 4, phrase, 2.2);
+      else {
+        if (max > 3) texte(xPhrase, y1 - 4, `${phrase.slice(0, max - 1)}…`, 2.2);
+        avertissements.push(`« ${t.titre} » : ${phrase}`);
+      }
+    }
     if (g.omises) {
       texte(x0, y - 4, `… ${g.omises} ligne(s) de plus : voir le tableau complet.`, 2.2);
       avertissements.push(`« ${t.titre} » : ${accord(g.omises, "ligne ne tient", "lignes ne tiennent")} pas sur la feuille (tableau complet au catalogue).`);
@@ -373,15 +384,19 @@ function empreinteTableauPlace(etat: ModeleAtelier, pl: { type: TypeTableau; x: 
  */
 const COLONNES_AUTEUR_SOUS_SECTIONS: Readonly<Record<string, readonly number[]>> = { "Trous de dalle": [0, 1, 2] };
 
-export function grilleTableau(t: SectionTableau, hauteurDispo: number): { colonnes: number[]; largeur: number; hauteurLigne: number; texte: number; lignes: string[][]; omises: number } {
+export function grilleTableau(t: SectionTableau, hauteurDispo: number): { colonnes: number[]; largeur: number; hauteurLigne: number; texte: number; lignes: string[][]; omises: number; phrases: string[] } {
   const hauteurLigne = 5;
-  const lignes = [...t.lignes, ...(t.total ? [t.total] : [])].map((l) => l.map(fmtCellule));
+  const horsGrille = new Set(t.phrases ?? []);
+  const phrases = t.lignes.filter((_, i) => horsGrille.has(i)).map((l) => fmtCellule(l[0] ?? null));
+  // Le détail d'un total partiel est déjà dans la phrase : sur la feuille, sa tête reste courte.
+  const total = t.total && phrases.length && typeof t.total[0] === "string" ? [t.total[0].split(",")[0]!, ...t.total.slice(1)] : t.total;
+  const lignes = [...t.lignes.filter((_, i) => !horsGrille.has(i)), ...(total ? [total] : [])].map((l) => l.map(fmtCellule));
   const entetes = t.colonnes.map((c, i) => (t.unites[i] ? `${c} (${t.unites[i]})` : c));
   const colonnes = entetes.map((e, i) => Math.min(60, Math.max(12, Math.max(e.length, ...lignes.map((l) => (l[i] ?? "").length)) * TEXTE_TABLEAU * 0.62 + 2.5)));
   const largeur = colonnes.reduce((s, c) => s + c, 0);
   const places = Math.max(0, Math.floor((hauteurDispo - 6 - 8) / hauteurLigne) - 1);
   const retenues = lignes.length > places ? lignes.slice(0, places) : lignes;
-  return { colonnes, largeur, hauteurLigne, texte: TEXTE_TABLEAU, lignes: retenues.map((l) => l.map((c, i) => tronquer(c, colonnes[i]!))), omises: lignes.length - retenues.length };
+  return { colonnes, largeur, hauteurLigne, texte: TEXTE_TABLEAU, lignes: retenues.map((l) => l.map((c, i) => tronquer(c, colonnes[i]!))), omises: lignes.length - retenues.length, phrases };
 }
 
 const tronquer = (c: string, largeurMm: number) => {

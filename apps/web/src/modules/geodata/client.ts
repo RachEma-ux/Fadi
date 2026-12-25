@@ -720,7 +720,8 @@ export type ExportDiagrammeGlbRecu = Omit<ExportDiagrammeRecu, "format" | "calqu
 export const apiExportsDiagramme = {
   /** 409 `indisponible` (révision périmée), 400 (calque non visible) : `ErreurGeoData`. */
   demander: (id: string, revision: number, format: FormatExportDiagramme, calque: string | null) =>
-    envoyer<ExportDiagrammeRecu>(`/diagrammes/${encodeURIComponent(id)}/${revision}/exports`, "POST", calque === null ? { format } : { format, calque }),
+    envoyer<ExportDiagrammeRecu>(`/diagrammes/${encodeURIComponent(id)}/${revision}/exports`, "POST",
+      { format, ...(calque === null ? {} : { calque }), ...(document.documentElement.lang.startsWith("en") ? { langue: "en" } : {}) }),
   demanderGlb: (id: string, revision: number, espacementM: number) =>
     envoyer<ExportDiagrammeGlbRecu>(`/diagrammes/${encodeURIComponent(id)}/${revision}/exports`, "POST", { format: "glb", espacementM }),
   /** Remise : le serveur relit la révision et régénère le fichier ; 409 `relancer`, 410 `export_expire`. */
