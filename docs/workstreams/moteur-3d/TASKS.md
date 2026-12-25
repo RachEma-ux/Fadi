@@ -10,7 +10,7 @@ Manques relevés le 25.12.2026 sur `main@fc211bfcc` ([relevé](CRITERES-ACCEPTAT
 - [ ] Repères : relief du site remis à l'Atelier (PLA-015, en relecture), puis à la Planche. (K1-M1, K1-M2)
 - [ ] Données : provenance des cartes d'ombre, registre des sources contrôlé en CI, licences et millésimes. (E04, E33, E58)
 - [ ] Calcul : documents et images hors du fil principal, travaux repris après un arrêt (PR #955) ; réseau coupé et deux serveurs. (E27)
-- [ ] « Recettes P.118 du moteur 3D », lot à créer : J5 (visite de P.118 en CI, après la PR #956), J6 (lots partiels des diagrammes), T11 (chaîne complète). ([contenu](CRITERES-ACCEPTATION.md))
+- [ ] « Recettes P.118 du moteur 3D » (E66) : J5 (visite de P.118 en CI, après la PR #956), J6 (lots partiels des diagrammes), T11 (chaîne complète). ([contenu](CRITERES-ACCEPTATION.md))
 
 ## En cours
 

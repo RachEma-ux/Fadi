@@ -14,7 +14,7 @@ Mis à jour : 2026-12-25 (UTC).
 ## Critères d'acceptation relevés un à un (lot E08, 25.12.2026)
 
 - Relevé sur `main@fc211bfcc` : 11 critères prouvés, 7 incomplets, chacun avec son manque et son lot.
-  [Relevé](CRITERES-ACCEPTATION.md). La liste de 20 citée par le volet Mission Dot est introuvable ; 18 critères sont écrits.
+  [Relevé](CRITERES-ACCEPTATION.md). La liste de 20 citée par le volet Mission Dot n'a pas été retrouvée ; les 18 critères du concept V3 font foi.
 - Phase P4 : visite, designers, IA et J4 prouvés ; J5 et J6 restent ouverts.
 - Matrice GDE-01 à GDE-14 et T01 à T12 remises au code de main dans l'[audit](AUDIT-8-0.md). Matrice de convergence des vues
   3D reprise plus bas.

@@ -9,6 +9,8 @@ Le volet Mission Dot (`MISSION-DOT-FADI.md`, dernière ligne) renvoie à « 20 c
 ni par une recherche dans le Drive. La seule liste écrite est le §13 du concept « 3D Engine et Compute Engine V3 » : elle
 compte **18 critères**, relevés ci-dessous. Les deux autres ne sont pas inventés.
 
+**Décision du 25.12.2026 (coordination) : ces 18 critères font foi.** PLA-513 se ferme quand les 18 sont prouvés, pas avant.
+
 **Bilan : 11 prouvés sur main, 7 prouvés en partie ou non prouvés.**
 
 ## Comment lire
@@ -117,14 +119,14 @@ compte **18 critères**, relevés ci-dessous. Les deux autres ne sont pas invent
 | Designers de présentation et de visite (A16a, A16b) | Prouvé | Fusionnés ; `planche-designer-presentation` et `planche-visite-immersive`. La fiche PLA-418 les disait encore hors de main |
 | IA traçable | Prouvé | Critère 12 |
 | J4, niveaux et inspection sur P.118 | Prouvé | `atelier-nouveau` : 7 niveaux en 3 présentations, dont l'éclaté, aucune vue vide ; un clic sur un mur ouvre sa fiche |
-| J5, visite de P.118 | **Non prouvé** | Le parcours de P.118 d'un bout à l'autre arrive avec la **PR #956** (avec la correction des fenêtres `0e3a41f6f`, demandée par la relecture). Aucune recette de CI ne le joue sur P.118 : lot à créer, ci-dessous |
+| J5, visite de P.118 | **Non prouvé** | Le parcours de P.118 d'un bout à l'autre arrive avec la **PR #956** (avec la correction des fenêtres `0e3a41f6f`, demandée par la relecture). Aucune recette de CI ne le joue sur P.118 : lot E66, ci-dessous |
 | J6, diagrammes sur P.118 | **En partie** | `gde-p118` : 9 lots vérifiés, 6 partiels, 0 échec. Manques nommés dans la matrice de l'[audit](AUDIT-8-0.md) |
 
 P4 reste donc ouverte pour J5 et J6.
 
-## Lot à créer : « Recettes P.118 du moteur 3D »
+## Lot E66 : « Recettes P.118 du moteur 3D »
 
-Ces manques n'ont aucun lot dans ENGINES-100. Un seul suffit, sans changement d'écran, après la PR #956 et la troisième tête 3D :
+Pris le 25.12.2026. Un seul lot, sans changement d'écran, écrit sur la PR #956 puis reposé sur la troisième tête 3D :
 
 1. J5 : une recette visite P.118 du rez-de-chaussée au dernier étage, sans traverser ni mur ni fenêtre.
 2. J6 : axonométrie ouverte sans WebGL2 et depuis un brouillon créé à l'écran ; réglage et borne haute de l'éclaté ; récit
@@ -137,7 +139,7 @@ Ces manques n'ont aucun lot dans ENGINES-100. Un seul suffit, sans changement d'
 |---|---|
 | PR #956 (`d0f6bb797`) | J5 : visite de P.118. GDE-04 et GDE-11 : feuille composée exportée en SVG, PDF et DXF (X-191, PLA-514) |
 | PR #955 (`ea776aafe`) | Critères 14 et 16 |
-| Troisième tête 3D, locale (`e3093c265`) | E03, grandes scènes : critères 4 et 10, en partie. Calques animés de la présentation : GDE-09. Mini-plan et points de la visite |
+| Troisième tête 3D, locale (`357085b3d`) | E03, grandes scènes : critères 4 et 10, en partie. Calques animés de la présentation : GDE-09. Mini-plan et points de la visite |
 | PLA-015, locale (`0c32fe80e`) | Critère 6, relief du site dans l'Atelier |
 
 Aucune de ces lignes n'est comptée comme prouvée.
