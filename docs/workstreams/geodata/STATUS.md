@@ -11,6 +11,13 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **Soleil et irradiation du site, STU-071 et PLA-113 (25 décembre 2026)** — la fiche « ensoleillement » du catalogue
+  thématique lit l'irradiation mensuelle de NASA POWER (maille de 1°, moyenne 2001–2020, CC BY 4.0) et calcule, au centre de
+  la zone, les heures de soleil et l'irradiation directe perdue derrière le relief publié. La position du soleil est celle de
+  `core-geometry/soleil.ts`, seul calcul employé. Un relief absent, troué ou lu sur moins de 1 km donne « non évalué » ; le
+  diffus caché, les bâtiments et la végétation ne sont pas comptés, et la fiche le dit. **Vérifié localement** : recette
+  `geodata-soleil-site`. **Non joué ici** : DB-3 (CI).
+
 - **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** — un jeu mis à disposition peut être borné par une zone
   du compte. Son rectangle est mesuré au serveur ; une zone plus grande que le gabarit est refusée avec sa mesure, jamais
   réduite. Le contour est copié dans le jeu : une zone modifiée ensuite est signalée et ne change le jeu que par le geste

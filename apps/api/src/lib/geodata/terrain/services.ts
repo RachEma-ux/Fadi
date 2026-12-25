@@ -285,6 +285,23 @@ export async function valeursNatives(stockage: StockageTerrain | null, s: Source
   return valeursDansTiff(await ouvrir(stockage.chemin(s.altitude)), s.nodata, pts);
 }
 
+/** Altitudes de points groupés (repère natif) lues en une seule fenêtre, bornée par `budget` cellules ; null hors couverture. */
+export async function altitudesFenetre(stockage: StockageTerrain | null, s: SourceTerrain, pts: readonly (readonly [number, number])[], budget: number): Promise<(number | null)[]> {
+  if (!stockage || !s.altitude) throw new ServiceRefuse(503, "terrain_indisponible", "Aucun volume terrain configuré sur ce serveur.");
+  const t = await ouvrir(stockage.chemin(s.altitude));
+  const g = await georef(t);
+  let c0 = Infinity, l0 = Infinity, c1 = -Infinity, l1 = -Infinity;
+  const pix = pts.map(([x, y]) => {
+    const c = (x - g.ox) / g.rx, l = (y - g.oy) / g.ry;
+    [c0, l0, c1, l1] = [Math.min(c0, c - 1), Math.min(l0, l - 1), Math.max(c1, c + 2), Math.max(l1, l + 2)];
+    return [c, l] as const;
+  });
+  const f = await lireFenetre(t, 0, c0, l0, c1, l1, budget);
+  if (!f) return pts.map(() => null);
+  const grille = { largeur: f.largeur, hauteur: f.hauteur, valeurs: f.valeurs, nodata: s.nodata, pasX: 1, pasY: 1 };
+  return pix.map(([c, l]) => valeurBilineaire(grille, c - f.c0, l - f.l0) ?? valeurCellule(grille, c - f.c0, l - f.l0));
+}
+
 /** Valeurs aux points (repère du COG) d'un GeoTIFF ouvert, par paquets de fenêtres ≤ 1 M cellules. */
 export async function valeursDansTiff(t: GeoTIFF, nodata: number | null, pts: readonly (readonly [number, number])[], cleTuilee?: string): Promise<({ valeur: number; methode: "bilineaire" | "cellule" } | null)[]> {
   const g = await georef(t, 0);

@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { canonique, NOMS_METHODES, NOMS_RUBRIQUES, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue, type ResultatAnalyse, type RubriqueAnalyse } from "@parcours/geodata-model";
+import { canonique, NOMS_RUBRIQUES, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue, type ResultatAnalyse, type RubriqueAnalyse } from "@parcours/geodata-model";
 import { lireCatalogueThematique } from "../client";
 import { IconeTabler } from "./IconeTabler";
+import { FicheSoleil } from "./FicheSoleil";
+import { PreuveAnalyse, ReferencesAnalyse, sourcesAnalyse } from "./PreuveAnalyse";
 import { libelleTypeBien } from "./prix-ops";
 import { SommairePliable } from "./SommairePliable";
 import "./catalogue-thematique.css";
@@ -35,9 +37,6 @@ function Portee({ portee: p }: { portee: NonNullable<ResultatAnalyse["portee"]> 
   }
 }
 
-const jourSuisse = (iso: string) => new Date(iso).toLocaleDateString(document.documentElement.lang === "en" ? "en-GB" : "fr-CH",
-  { timeZone: "Europe/Zurich", day: "numeric", month: "long", year: "numeric" });
-
 /** Une section par sorte de prix : un type par ligne, les types sans prix au m² réunis en une seule. */
 function SectionPrix({ rubriques, plusieurs, ouverte }: { rubriques: readonly RubriqueAnalyse[]; plusieurs: boolean; ouverte: boolean }) {
   const lieux = [...new Set(rubriques.map(r => r.lieu))];
@@ -67,7 +66,7 @@ function SectionPrix({ rubriques, plusieurs, ouverte }: { rubriques: readonly Ru
 /** Résultat relu d'une analyse : il s'affiche, il ne compose pas de plan. */
 function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: ResultatAnalyse }) {
   const manques = [...new Set(analyse.rubriques.flatMap(r => r.manques))];
-  const sources = [...new Map(analyse.rubriques.flatMap(r => r.sources).map(s => [s.version, s])).values()];
+  const sources = sourcesAnalyse(analyse);
   const plusieurs = analyse.portee?.genre === "territoires";
   const groupes = [...new Set(analyse.rubriques.map(r => r.id))].map(id => analyse.rubriques.filter(r => r.id === id));
   const prix = groupes.filter(g => g.some(r => r.bien)), mesures = groupes.filter(g => !prix.includes(g));
@@ -93,25 +92,20 @@ function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: Res
         <dd><span>Non évalué</span><small>{m}</small></dd>
       </Fragment>)}
       <dt>Portée</dt><dd>{analyse.portee && <Portee portee={analyse.portee}/>}</dd>
-      <dt>Méthode</dt><dd>{analyse.methode && NOMS_METHODES[analyse.methode.id]}</dd>
-      <dt>Version source</dt><dd>{sources.map(s => <div key={s.version}><span translate="no">{[s.nom, s.edition].filter(Boolean).join(", ")}</span><br/>
-        {s.periode && <><span>Période</span> <span translate="no">{s.periode}</span><br/></>}<span>Mise en ligne dans Fadi le</span> <span translate="no">{jourSuisse(s.publieeLe)}</span></div>)}</dd>
+      <PreuveAnalyse analyse={analyse} sources={sources} />
       <dt>Droits</dt><dd>Usages vérifiés</dd>
     </dl>
     {manques.map(m => <p key={m}>{m}</p>)}
-    {sources.map(s => <p translate="no" key={s.version}>{s.attribution} ({s.licence})</p>)}
-    <details className="gd-terrain-details" data-gd-references-techniques>
-      <SommairePliable titre="Références techniques" resume="Méthode, version et empreinte" />
-      {analyse.methode && <p translate="no">{[analyse.methode.id, analyse.methode.version].join(" ")}</p>}
+    <ReferencesAnalyse analyse={analyse} sources={sources}>
       {mesures.flat().map(r => typeof r.valeur === "number" && arrondie(r.valeur, r.unite) !== r.valeur && <p key={r.id + r.lieu}>
         {plusieurs && r.lieu ? <span translate="no">{r.lieu}</span> : <span>{NOMS_RUBRIQUES[r.id]}</span>}<br/>
         <span>Valeur exacte</span> <span translate="no">{String(r.valeur)} {r.unite}</span></p>)}
-      {sources.map(s => <p translate="no" key={s.version}>{s.version}<br/>{s.empreinte}</p>)}
-    </details>
+    </ReferencesAnalyse>
   </aside>;
 }
 
 function Fiche({ ligne, choisir, occupe }: { ligne: EntreeCatalogue; choisir: () => void; occupe: boolean }) {
+  if (ligne.disponible && ligne.analyse?.analyse === "ensoleillement") return <FicheSoleil ligne={ligne} analyse={ligne.analyse} />;
   if (ligne.disponible && ligne.analyse) return <FicheAnalyse ligne={ligne} analyse={ligne.analyse} />;
   const p = ligne.disponible ? ligne.preuve : null;
   return <aside>

@@ -1175,6 +1175,14 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-analyses node apps/web/e2e/geodata-analyses.mjs 2>&1 | tee -a e2e.log
+      # Soleil du site (STU-071, PLA-113) : fiche « ensoleillement » du catalogue, irradiation NASA POWER importée de sa fiche,
+      # relief synthétique publié par l'API (même volume terrain) ; base jetable exigée, jamais en préproduction (E2E_HORS).
+      - name: Recette GeoData sur base jetable uniquement — soleil et irradiation du site, avec et sans relief, français et anglais, 1 280 et 390 px (apps/web/e2e/geodata-soleil-site.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          export GEODATA_TERRAIN_DIR="$RUNNER_TEMP/terrain-k1"
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx OUT=atelier-captures/geodata-soleil-site node apps/web/e2e/geodata-soleil-site.mjs 2>&1 | tee -a e2e.log
       # Source SRC-1abc (PR-S2) : quatre blocs, axes croisés Familles · Nature · Fournisseurs, preuve filtrée par le serveur,
       # révisions divergentes, retrait métier, téléphone et anglais ; lectures Source interceptées avec un jeu SYNTHÉTIQUE.
       - name: Recette GeoData — Source, axes croisés et quatre blocs (apps/web/e2e/geodata-source-axes.mjs)

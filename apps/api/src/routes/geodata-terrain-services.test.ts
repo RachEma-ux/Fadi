@@ -757,6 +757,60 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(apres["pentes"]).toMatchObject({ disponible: false, motif: "Le relief publié n’a pas pu être relu." });
     expect(apres["topographie"]!.disponible).toBe(true);
   });
+
+  it("fiche « ensoleillement » : irradiation archivée et relief publié, chaque moitié se ferme seule", async () => {
+    await archiverCatalogue(pool, readFileSync(new URL("../../../../docs/workstreams/moteur-3d/GDE-L09-0-SOURCES.tsv", import.meta.url)));
+    const u = await compte("soleil@example.test");
+    const espace = (await u.get("/geodata/api/espace")).body.id as string;
+    // Relief synthétique en mer : 3 km de côté, mur de 400 m à 1 km à l'est du centre.
+    const plan: OptionsFixture = { largeur: 60, hauteur: 60, pas: 50, epsg: 32629, origine: [300000, 3503000], valeur: (c) => c >= 50 ? 500 : 100 };
+    const carre = async (id: string, x: number, y: number) => {
+      await pool.query(`INSERT INTO geodata_zones (id, espace_id, nature, nom, provenance, geom)
+        VALUES ($1, $2, 'zone', 'Zone', 'dessin', ST_Transform(ST_MakeEnvelope($3::float8 - 20, $4::float8 - 20, $3::float8 + 20, $4::float8 + 20, 32629), 4326))`, [id, espace, x, y]);
+    };
+    await carre("zon_soleil", 301500, 3501500);
+    await carre("zon_bord", 300300, 3501500);
+    const lire = async (zoneId = "zon_soleil") => {
+      const r = await u.post("/geodata/api/catalogue-thematique").send({ definition: null, selection: { zoneId, revision: 1, carte: null } });
+      expect(r.status).toBe(200);
+      const f = (r.body.familles as { famille: string; disponible: boolean; motif?: string; analyse?: { portee: unknown; rubriques: { id: string; valeur: number | string | null; motif: string | null; sources: { attribution: string }[] }[] } }[]).find((x) => x.famille === "ensoleillement")!;
+      return { ...f, r: (id: string) => f.analyse?.rubriques.find((x) => x.id === id) };
+    };
+    expect(await lire()).toMatchObject({ disponible: false, motif: "Aucune source d’irradiation publiée et autorisée." });
+
+    execFileSync("npx", ["tsx", "src/db/geodata-reference.ts", "--fiche", "nasa-power-mar-irradiation", "--livraison", "--archiver"], { env: process.env });
+    const seule = await lire();
+    expect(seule.disponible).toBe(true);
+    expect(seule.analyse!.portee).toMatchObject({ genre: "point" });
+    const mois = Array.from({ length: 12 }, (_, i) => seule.r(`irradiation-mois-${i + 1}`)!.valeur as number);
+    // Valeur annuelle de la même maille, bande 1 du fichier livré.
+    const image = await (await fromFile(join(dirname(new URL(import.meta.url).pathname), "../../../../docs/geodata/sources/donnees/nasa-power-mar-irradiation.tif"))).getImage();
+    const [x, y] = [(await pool.query<{ x: number; y: number }>("SELECT ST_X(ST_Centroid(geom)) AS x, ST_Y(ST_Centroid(geom)) AS y FROM geodata_zones WHERE id = 'zon_soleil'")).rows[0]!].map((p) => [Math.floor(p.x + 18), Math.floor(37 - p.y)])[0]!;
+    const [annuel] = (await image.readRasters({ window: [x!, y!, x! + 1, y! + 1], samples: [0], interleave: false })) as unknown as Float32Array[];
+    expect(seule.r("irradiation-annuelle")!.valeur).toBeCloseTo(annuel![0]!, 2);
+    expect(mois.reduce((a, b) => a + b, 0)).toBeCloseTo(annuel![0]!, 2);
+    expect(seule.r("relief")).toMatchObject({ valeur: null, motif: "Aucun relief publié et autorisé ne couvre cette zone." });
+    expect(seule.analyse!.rubriques.some((r) => r.id.startsWith("soleil-") || r.id === "irradiation-perdue-relief")).toBe(false);
+
+    await jeu("test-soleil", plan, { fiche: { synthetique: false, demonstration: false, etiquette: null, crsHorizontal: "EPSG:32629", pasNatif: { valeur: 50, unite: "m" }, precisionDeclaree: { texte: "1 m", verticaleM: 1, source: "test" } } });
+    const entiere = await lire();
+    expect(entiere.r("irradiation-perdue-relief")!.valeur).toBeGreaterThan(10);
+    expect(entiere.r("irradiation-perdue-relief")!.valeur).toBeLessThan(annuel![0]! / 4);
+    expect(entiere.r("irradiation-perdue-relief")!.sources).toHaveLength(2);
+    expect(entiere.r("relief-lu-min")!.valeur).toBeGreaterThan(1300);
+    // Mur à l'est : le matin commence tard, le soir finit à l'horizon, vers 18 h solaires à l'équinoxe.
+    expect(entiere.r("soleil-mars-debut-solaire")!.valeur).toBeGreaterThan(7 * 60);
+    expect(entiere.r("soleil-mars-fin-solaire")!.valeur).toBeGreaterThan(17.9 * 60);
+    // Relief lu sur moins de 1 km dans une direction : aucune heure de soleil.
+    expect((await lire("zon_bord")).r("relief")).toMatchObject({ valeur: null, motif: "Le relief publié s’arrête à moins de 1 km du site." });
+
+    // Fichier archivé altéré ou retiré : l'irradiation se ferme, le soleil du relief reste.
+    await pool.query("UPDATE geodata_versions v SET droits = jsonb_set(droits, '{calcul}', '\"refuse\"') FROM geodata_sources s WHERE s.id = v.source_id AND s.cle = 'nasa-power-mar-irradiation'");
+    const sansSource = await lire();
+    expect(sansSource.r("irradiation-annuelle")).toMatchObject({ valeur: null, motif: "Aucune source d’irradiation publiée et autorisée." });
+    expect(sansSource.r("irradiation-perdue-relief")).toBeUndefined();
+    expect(sansSource.r("soleil-mars")!.valeur).toEqual(entiere.r("soleil-mars")!.valeur);
+  }, 60_000);
 });
 
 it("G10-f : exige la fiche officielle unique du relevé avant et après la lecture MNT", async () => {

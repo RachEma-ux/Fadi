@@ -46,6 +46,14 @@
 .gd-thematique dt.gd-analyse-groupe { grid-column: 1 / -1; font-weight: 600; }
 .gd-thematique dd.gd-analyse-liste { text-transform: lowercase; }
 .gd-thematique dd small { display: block; color: var(--muted); font-weight: 400; }
+.gd-thematique .gd-soleil-titre { margin: 0; color: var(--gd-encre); font-weight: 600; }
+.gd-thematique .gd-soleil-maille { margin: 0 0 4px; font-size: 13px; }
+.gd-soleil-mois { display: block; width: 100%; margin-bottom: 12px; }
+.gd-soleil-mois rect { fill: var(--gd-accent); }
+.gd-soleil-mois text { font: 9px system-ui; text-anchor: middle; fill: var(--gd-encre); }
+.gd-soleil-mois .gd-soleil-nom { fill: var(--muted); }
+.gd-thematique .gd-soleil-jour { display: contents; }
+.gd-thematique .gd-soleil-jour :is(dt,dd):nth-of-type(n+2) { padding: 0 0 6px; border-top: 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 @container (max-width: 680px) {
   .gd-thematique-grille { display: block; }
   .gd-thematique-grille > aside { display: none; }
