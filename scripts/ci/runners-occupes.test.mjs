@@ -3,7 +3,10 @@
  * e2e complète sur les lourds après chaque CI verte d'un push sur main, jamais après une PR, un rouge ou une CI planifiée.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 const racine = new URL("../../", import.meta.url);
@@ -74,4 +77,55 @@ test("la répétition DB-3 rejoue validate-api à l'identique, sur la seule bran
   assert.ok(garde.includes("grep -Eqv '=completed/(success|skipped)$'"), "main-verte doit refuser tout run non vert");
   // Seul déclencheur : le push sur la branche fixe (aucune PR, aucun cron, aucun appel).
   assert.equal(repetition.split("\nconcurrency:")[0].split("\non:\n")[1], "  push:\n    branches: [claude/repetition-file]");
+});
+
+/**
+ * Aiguillage des jobs moyens joué pour de vrai, avec un faux `gh` qui sert un état des runs choisi (jq réel pour --jq).
+ * Cas : lourds libres, GitHub saturé (attente bornée d'un lourd), lourds hors ligne, job long, recette, état illisible.
+ */
+function aiguiller({ runs = [], jobs = {}, panne = false, nombre = 2 }) {
+  const dossier = mkdtempSync(join(tmpdir(), "aiguillage-"));
+  const bloc = job(lire(".github/workflows/aiguillage-moyen.yml"), "choisir");
+  const run = bloc.slice(bloc.indexOf("        run: |\n") + "        run: |\n".length).split("\n").map((l) => l.slice(10)).join("\n");
+  writeFileSync(join(dossier, "etat.json"), JSON.stringify({ runs, jobs }));
+  writeFileSync(join(dossier, "gh"), `#!/usr/bin/env bash
+${panne ? "exit 1" : ""}
+url="$2"; expr="$4"
+if [[ "$url" == */jobs* ]]; then id=$(sed -E 's|.*/runs/([0-9]+)/jobs.*|\\1|' <<< "$url"); jq -r --arg id "$id" '.jobs[$id] // {jobs: []}' "${dossier}/etat.json" | jq -r "$expr"
+else statut=$(sed -E 's|.*status=([a-z_]+).*|\\1|' <<< "$url"); jq -r --arg s "$statut" '{workflow_runs: [.runs[] | select(.status == $s)]}' "${dossier}/etat.json" | jq -r "$expr"; fi
+`, { mode: 0o755 });
+  const sortie = join(dossier, "sortie");
+  writeFileSync(sortie, "");
+  execFileSync("bash", ["-e", "-c", run], {
+    env: { PATH: `${dossier}:${process.env.PATH}`, ACTIF: "true", CAPACITE: "2", NOMBRE: String(nombre), REPLI: "ubuntu-24.04",
+      SATURATION: "2", REPO: "o/d", GITHUB_OUTPUT: sortie, GITHUB_STEP_SUMMARY: "/dev/null" },
+    stdio: ["ignore", process.env.DEBUG_AIG ? "inherit" : "ignore", process.env.DEBUG_AIG ? "inherit" : "ignore"],
+  });
+  return readFileSync(sortie, "utf8").trim();
+}
+const ilYa = (min) => new Date(Date.now() - min * 60_000).toISOString().replace(/\.\d+Z$/, "Z"); // format des dates GitHub
+const lourd = (status, min) => ({ status, labels: ["self-hosted", "fadi-lourd"], created_at: ilYa(min), started_at: status === "in_progress" ? ilYa(min) : null });
+const github = (status) => ({ status, labels: ["ubuntu-24.04"], created_at: ilYa(1), started_at: null });
+
+test("aiguillage : lourds libres, puis GitHub saturé avec attente bornée, sinon GitHub", () => {
+  const pr = (jobs) => ({ runs: [{ id: 1, name: "CI", status: "in_progress" }], jobs: { 1: { jobs } } });
+  assert.equal(aiguiller(pr([])), "runner=fadi-lourd");
+  // Deux lourds pris par des jobs moyens récents, GitHub non saturé : GitHub.
+  assert.equal(aiguiller(pr([lourd("in_progress", 3), lourd("in_progress", 3), github("queued")])), "runner=ubuntu-24.04");
+  // GitHub saturé : on attend une vague de lourds.
+  assert.equal(aiguiller(pr([lourd("in_progress", 3), lourd("in_progress", 3), github("queued"), github("queued")])), "runner=fadi-lourd");
+  // Plus d'une vague devant : GitHub.
+  assert.equal(aiguiller(pr([lourd("in_progress", 3), lourd("in_progress", 3), lourd("queued", 1), github("queued"), github("queued")])), "runner=ubuntu-24.04");
+  // Lourds hors ligne (job en file depuis 12 min) : GitHub.
+  assert.equal(aiguiller(pr([lourd("queued", 12), lourd("in_progress", 3), github("queued"), github("queued")])), "runner=ubuntu-24.04");
+  // Job long (20 min) sur un lourd : GitHub.
+  assert.equal(aiguiller(pr([lourd("in_progress", 20), lourd("in_progress", 3), github("queued"), github("queued")])), "runner=ubuntu-24.04");
+  // Répétition DB-3 sur les lourds : GitHub.
+  const rep = { runs: [{ id: 1, name: "CI", status: "in_progress" }, { id: 2, name: "Répétition DB-3", status: "in_progress" }],
+    jobs: { 1: { jobs: [github("queued"), github("queued")] }, 2: { jobs: [lourd("in_progress", 2), lourd("in_progress", 2)] } } };
+  assert.equal(aiguiller(rep), "runner=ubuntu-24.04");
+  // Recette de nuit en cours : GitHub même si GitHub sature.
+  assert.equal(aiguiller({ runs: [{ id: 3, name: "Recette e2e de nuit", status: "in_progress" }], jobs: { 3: { jobs: [github("queued"), github("queued")] } } }), "runner=ubuntu-24.04");
+  // État illisible : GitHub.
+  assert.equal(aiguiller({ panne: true }), "runner=ubuntu-24.04");
 });
