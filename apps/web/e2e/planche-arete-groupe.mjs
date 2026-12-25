@@ -69,7 +69,8 @@ await page.waitForFunction((id) => window.fadiPlanche.dans() === id, groupe);
 for (const t of [0.5, 0.35, 0.65, 0.25, 0.75]) {
   const e = await ecran({ x: a0.x + (b0.x - a0.x) * t, y: a0.y + (b0.y - a0.y) * t, z: 0 });
   await page.mouse.click(e.x, e.y);
-  await page.waitForTimeout(150);
+  // Le clic choisit quelque chose, ou rien à cet endroit : la boucle essaie alors le point suivant.
+  await page.waitForFunction(() => window.fadiPlanche.selection().length > 0, undefined, { timeout: 2000 }).catch(() => {});
   if (await page.evaluate((id) => window.fadiPlanche.selection().includes(id), arete.id)) break;
 }
 check("l'arête du groupe ouvert est choisie", await page.evaluate((id) => { const s = window.fadiPlanche.selection(); return s.length === 1 && s[0] === id; }, arete.id));
@@ -124,9 +125,12 @@ if (!TELEPHONE) {
   check("l'arête modifiée garde le bleu de la sélection à sa nouvelle place", b.vus >= 5 && b.bleus === b.vus, JSON.stringify(b));
 }
 
+const avantRefus = await longueur.getAttribute("value");
 await longueur.fill("0");
 await longueur.press("Enter");
-await page.waitForTimeout(200);
+// Échap rend la valeur du dessin au champ : la saisie refusée est alors traitée.
+await longueur.press("Escape");
+await page.waitForFunction((v) => document.querySelector("[data-planche-arete-longueur]")?.value === v, avantRefus);
 check("une longueur nulle est refusée", (await lire()).pas === depart.pas + 2);
 
 await page.evaluate(() => document.activeElement?.blur?.());

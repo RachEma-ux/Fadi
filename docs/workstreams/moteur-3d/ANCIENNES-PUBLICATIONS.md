@@ -20,6 +20,9 @@ Tout autre écart est un défaut.
 - **Faces sans matière** : blanc mat, au lieu du métal sombre que glTF impose par défaut (`1be883e8a`).
 - **Arrivée** : le bâtiment se cadre dans la place que laissent le titre et la colonne des plans (`2763f06e0`).
 - **Lisibilité** : voile sous les textes et les boutons (`5d75f1a6d`, `1be883e8a`).
+- **Étiquettes** : un local, une porte ou une baie se touche et ouvre sa fiche, avec ce que la publication porte déjà (PLA-366).
+- **Liste des plans** : repliée à l'ouverture (D15).
+- **Pièces découvertes** : un étage levé ou caché rend l'éclairage du ciel à ce qu'il couvrait, si la publication a des calques animés et la lumière des pièces (X-425).
 
 ## Audience
 
