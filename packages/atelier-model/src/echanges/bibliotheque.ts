@@ -47,7 +47,7 @@ export function modeleDepuisBibliotheque(texte: string): { modele: ModeleAtelier
   const definitions: Record<string, Definition> = {};
   f.definitions.forEach((d, i) => {
     const classe = d?.classe as string;
-    const ok = d && typeof d.id === "string" && d.id && typeof d.nom === "string" && d.params && typeof d.params === "object" && typeof d.version === "number" && (estClasse(classe as never) || ["bloc", "composant"].includes(classe)) && !EXCLUES.includes(classe);
+    const ok = d && typeof d.id === "string" && d.id && typeof d.nom === "string" && d.params && typeof d.params === "object" && typeof d.version === "number" && (estClasse(classe as never) || ["bloc", "composant", "famille", "catalogue"].includes(classe)) && !EXCLUES.includes(classe);
     if (!ok) throw new Error(`Définition ${i + 1} invalide (identifiant, nom, classe, paramètres, version).`);
     if (definitions[d.id]) throw new Error(`Définition en double : ${d.id}.`);
     definitions[d.id] = { id: d.id, classe: d.classe, nom: d.nom, params: d.params, version: d.version };

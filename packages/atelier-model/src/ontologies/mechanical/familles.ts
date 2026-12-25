@@ -57,3 +57,45 @@ export function controlerRegle(r: ParamsRegle, valeurs: Readonly<Record<string, 
   const ok = m[2] === "<=" ? g <= d + 1e-12 : m[2] === ">=" ? g >= d - 1e-12 : m[2] === "<" ? g < d : m[2] === ">" ? g > d : Math.abs(g - d) <= 1e-12;
   return ok ? null : `${r.message} (${r.expression} : ${Math.round(g * 1e6) / 1e6} contre ${Math.round(d * 1e6) / 1e6})`;
 }
+
+// ---------------------------------------------------------------------------
+// Pièce posée depuis une famille (suite d'O61) : dimensions nommées d'un poteau liées à des paramètres
+// ---------------------------------------------------------------------------
+
+/** Dimensions nommées d'un poteau, seules à pouvoir suivre une famille (un solide n'a pas de dimension nommée, R15). */
+export const DIMENSIONS_FAMILLE = ["largeur", "profondeur", "hauteur", "epaisseurProfil"] as const;
+export type DimensionFamille = (typeof DIMENSIONS_FAMILLE)[number];
+export const estDimensionFamille = (x: string): x is DimensionFamille => (DIMENSIONS_FAMILLE as readonly string[]).includes(x);
+
+/** Lien d'une pièce à sa famille : dimension → paramètre, taille et version de la famille appliquées à la géométrie. */
+export interface LienFamille {
+  id: string;
+  liens: Partial<Record<DimensionFamille, string>>;
+  taille: string | null;
+  versionFamille: number;
+  /** Dimensions appliquées à la géométrie, en mètres. */
+  valeurs: Partial<Record<DimensionFamille, number>>;
+}
+
+/** Facteurs de conversion vers le mètre (définition des unités, pas une donnée) ; autre unité : pas une longueur. */
+const VERS_METRE: Readonly<Record<string, number>> = { mm: 0.001, cm: 0.01, m: 1 };
+export const facteurVersMetre = (unite: string | null): number | null => (unite !== null && unite in VERS_METRE ? VERS_METRE[unite]! : null);
+
+/**
+ * Valeurs en mètres des dimensions liées, pour une taille de la famille. Erreur nommée si un paramètre lié manque,
+ * n'a pas d'unité de longueur ou donne une valeur non strictement positive : rien n'est deviné.
+ */
+export function dimensionsDeFamille(f: ParamsFamille, liens: LienFamille["liens"], taille: string | null = f.active): Partial<Record<DimensionFamille, number>> {
+  const valeurs = evaluerFamille(f, taille);
+  const out: Partial<Record<DimensionFamille, number>> = {};
+  for (const [dim, nom] of Object.entries(liens) as [DimensionFamille, string][]) {
+    const p = f.parametres[nom];
+    if (!p) throw new Error(`${dim} : paramètre « ${nom} » absent de la famille`);
+    const k = facteurVersMetre(p.unite);
+    if (k === null) throw new Error(`${dim} : le paramètre « ${nom} » n'a pas d'unité de longueur (mm, cm ou m)${p.unite ? ` : ${p.unite}` : ""}`);
+    const v = valeurs[nom]! * k;
+    if (!(v > 0)) throw new Error(`${dim} : « ${nom} » vaut ${valeurs[nom]} ${p.unite}, une dimension doit être positive`);
+    out[dim] = Math.round(v * 1e9) / 1e9;
+  }
+  return out;
+}

@@ -3,14 +3,15 @@
  * 22.12.2026). Sections pliées avec icône et résumé ; aucune valeur fournie par Fadi : le catalogue vient du fichier
  * (source, édition, page sur chaque ligne, D-180), la famille des paramètres saisis. Une commande par geste, annulable.
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { DOMAINES_CATALOGUE, ENTETES_CATALOGUE, FICHIER_GABARIT, modeleCatalogueVide, type Commande, type DomaineCatalogue, type ModeleAtelier, type ParamsFamille } from "@parcours/atelier-model";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { DIMENSIONS_FAMILLE, DOMAINES_CATALOGUE, ontologiesActives, ENTETES_CATALOGUE, FICHIER_GABARIT, modeleCatalogueVide, type Commande, type DimensionFamille, type DomaineCatalogue, type ModeleAtelier, type ParamsFamille } from "@parcours/atelier-model";
 import { Icon, type IconName } from "../../../../components/Icon";
 import { NOMBRES } from "../../../../lib/i18n";
 import { type EtatUi } from "../etat-ui";
 import {
-  cataloguesDuProjet, construireFamille, ecartEnClair, effetsTailleActive, famillesDuProjet, LIBELLES_DOMAINE, libelleColonne, lireCatalogue, REFUS_MONTRES, saisieDepuis,
-  valeursDesTailles, type FamilleSaisie, type LectureCatalogue, type MotifFamille,
+  apercuPose, cataloguesDuProjet, construireFamille, dimensionsDuPoteau, ecartEnClair, effetsTailleActive, famillesDuProjet, LIBELLES_DIMENSION, LIBELLES_DOMAINE, libelleColonne,
+  lireCatalogue, motifPieceEnClair, parametresLongueur, piecesDeLaFamille, REFUS_MONTRES, saisieDepuis, sourcePose, valeursDesTailles,
+  type FamilleSaisie, type LectureCatalogue, type MotifFamille, type PieceBloquee,
 } from "./donnees-projet-ops";
 import "./donnees-projet.css";
 
@@ -156,27 +157,43 @@ function MotifEnClair({ m }: { m: MotifFamille }) {
   }
 }
 
-export function OutilFamillePieces({ etat, readOnly, onCommandes }: Props) {
+export function OutilFamillePieces({ etat, ui, readOnly, onCommandes }: Props) {
   const familles = famillesDuProjet(etat);
   const [familleId, setFamilleId] = useState<string>("");
   const [saisie, setSaisie] = useState<FamilleSaisie>(VIDE);
   const [message, setMessage] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<{ suivront: string[]; bloquees: PieceBloquee[] } | null>(null);
+  const [misesAJour, setMisesAJour] = useState<number | null>(null);
   const existante = familleId ? etat.definitions[familleId] : undefined;
+  const familleVue = useRef(familleId);
   useEffect(() => {
     setSaisie(existante ? saisieDepuis(existante.nom, existante.params as unknown as ParamsFamille) : VIDE);
-    setMessage(null);
-    // Une autre famille choisie, ou la même rechargée après « Annuler » : la saisie repart du modèle.
+    // Une autre famille choisie, ou la même rechargée après « Annuler » : la saisie repart du modèle. Le message
+    // d'un enregistrement reste affiché quand la version suivante de la même famille arrive.
+    if (familleVue.current !== familleId) { setMessage(null); setMisesAJour(null); setConfirmation(null); }
+    familleVue.current = familleId;
   }, [familleId, existante?.version]); // eslint-disable-line react-hooks/exhaustive-deps
   const construite = useMemo(() => construireFamille(saisie), [saisie]);
   const valeurs = useMemo(() => valeursDesTailles(construite.ok ? construite.params : null), [construite]);
   const unite = (p: string) => saisie.parametres.find((x) => x.nom.trim() === p)?.unite.trim() ?? "";
   const activeAvant = existante ? ((existante.params as unknown as ParamsFamille).active ?? null) : null;
-  const effets = existante && saisie.active !== activeAvant ? effetsTailleActive(etat, existante.id) : null;
-  const maj = (f: (s: FamilleSaisie) => FamilleSaisie) => { setSaisie(f); setMessage(null); };
-  const enregistrer = () => {
-    if (!onCommandes || !construite.ok) return;
-    onCommandes([{ type: "famille.definir", params: { ...(existante ? { id: existante.id } : {}), nom: saisie.nom.trim(), parametres: construite.params.parametres, configurations: construite.params.configurations, active: construite.params.active } }], `Famille ${saisie.nom.trim()}`);
+  // Ce que l'enregistrement changera dans les pièces posées (même calcul que la mise à jour du modèle).
+  const prevision = useMemo(() => (existante && construite.ok ? effetsTailleActive(etat, existante.id, construite.params) : null), [etat, existante, construite]);
+  const effets = existante && saisie.active !== activeAvant ? prevision : null;
+  const maj = (f: (s: FamilleSaisie) => FamilleSaisie) => { setSaisie(f); setMessage(null); setConfirmation(null); setMisesAJour(null); };
+  const definir = (): Commande | null => construite.ok ? { type: "famille.definir", params: { ...(existante ? { id: existante.id } : {}), nom: saisie.nom.trim(), parametres: construite.params.parametres, configurations: construite.params.configurations, active: construite.params.active } } : null;
+  const envoyer = (suivre: string[] | null) => {
+    const d = definir();
+    if (!onCommandes || !d) return;
+    onCommandes([d, ...(suivre?.length ? [{ type: "pieceMecanique.suivreFamille", params: { ids: suivre } } as Commande] : [])], `Famille ${saisie.nom.trim()}`);
     setMessage(saisie.nom.trim());
+    setMisesAJour(suivre ? suivre.length : null);
+    setConfirmation(null);
+  };
+  // Des pièces changeraient : on demande d'abord (« Mettre à jour » ou « Plus tard »), jamais de suivi automatique.
+  const enregistrer = () => {
+    if (prevision && prevision.pieces > 0) { setConfirmation({ suivront: prevision.suivront, bloquees: prevision.bloquees }); return; }
+    envoyer(null);
   };
   const noms = saisie.parametres.map((p) => p.nom.trim()).filter(Boolean);
   return (
@@ -220,15 +237,107 @@ export function OutilFamillePieces({ etat, readOnly, onCommandes }: Props) {
         ))}</ul>
         <button type="button" onClick={() => maj((s) => ({ ...s, tailles: [...s.tailles, { nom: "", valeurs: {} }] }))} data-famille-taille-ajouter><Icon name="plus" />Ajouter une taille</button>
       </>} />
+      {existante && <PiecesDeLaFamille etat={etat} ui={ui} readOnly={readOnly} onCommandes={onCommandes} familleId={existante.id} />}
       {!construite.ok && (saisie.nom.trim() || noms.length > 0) && <p className="dp-erreur" role="alert" data-famille-motif={construite.motif.code}><Icon name="circle-x" /><span><MotifEnClair m={construite.motif} /></span></p>}
-      {effets && <p className="dp-attention" role="note" data-famille-effets={effets.pieces}><Icon name="info" /><span>
+      {effets && !confirmation && <p className="dp-attention" role="note" data-famille-effets={effets.pieces}><Icon name="info" /><span>
         {effets.pieces > 0 ? <><span>Pièces posées qui changent :</span> <b>{effets.pieces}</b><span>.</span></> : <span>Aucune pièce posée ne dépend de cette famille.</span>}
         {effets.regles > 0 && <> <span>Règles de la famille rejugées :</span> <b>{effets.regles}</b><span>.</span></>}
       </span></p>}
+      {confirmation && <div className="dp-attention dp-confirmation" role="alertdialog" aria-label="Pièces qui changent" data-famille-confirmation={confirmation.suivront.length + confirmation.bloquees.length}>
+        <p><Icon name="info" /><span><span>Cette taille change</span> <b>{confirmation.suivront.length + confirmation.bloquees.length}</b> <span>{confirmation.suivront.length + confirmation.bloquees.length > 1 ? "pièces posées." : "pièce posée."}</span>{confirmation.bloquees.length > 0 && <> <span>Pièces mises à jour si vous confirmez :</span> <b data-famille-suivront={confirmation.suivront.length}>{confirmation.suivront.length}</b><span>, les autres ne peuvent pas suivre (motif ci-dessous).</span></>}</span></p>
+        {confirmation.bloquees.length > 0 && <ul className="dp-bloquees">{confirmation.bloquees.map((b) => <li key={b.id} data-famille-bloquee={b.id}><span translate="no">{b.nom}</span> <span>ne peut pas suivre et garde sa géométrie :</span> <MotifPiece m={b.motif} /></li>)}</ul>}
+        <div className="dp-boutons">
+          <button type="button" className="dp-principal" disabled={readOnly || !confirmation.suivront.length} onClick={() => envoyer(confirmation.suivront)} data-famille-mettre-a-jour><Icon name="circle-check" />Mettre à jour</button>
+          <button type="button" onClick={() => envoyer(null)} data-famille-plus-tard><Icon name="studio-save" />Plus tard</button>
+        </div>
+        <p className="dp-consigne">« Plus tard » enregistre la famille ; les pièces gardent leur géométrie et sont signalées en retard.</p>
+      </div>}
+      {message && misesAJour !== null && <p className="dp-ok" role="status" data-famille-mises-a-jour={misesAJour}><Icon name="circle-check" /><span><span>Pièces mises à jour :</span> <b>{misesAJour}</b><span>.</span></span></p>}
       {message && <p className="dp-ok" role="status" data-famille-enregistree><Icon name="circle-check" /><span><span>Famille enregistrée :</span> <span translate="no">{message}</span><span>. « Annuler » revient en arrière.</span></span></p>}
       <div className="dp-boutons dp-pied">
-        <button type="button" className="dp-principal" disabled={readOnly || !onCommandes || !construite.ok} onClick={enregistrer} data-famille-enregistrer><Icon name="studio-save" />Enregistrer la famille</button>
+        <button type="button" className="dp-principal" disabled={readOnly || !onCommandes || !construite.ok || !!confirmation} onClick={enregistrer} data-famille-enregistrer><Icon name="studio-save" />Enregistrer la famille</button>
       </div>
     </section>
+  );
+}
+
+/** Motif d'une pièce de famille en clair : phrase fixe, paramètre cité en dehors de la traduction. */
+function MotifPiece({ m }: { m: string }) {
+  const { texte, parametre } = motifPieceEnClair(m);
+  return <><span>{texte}</span>{parametre && <> <span translate="no">« {parametre} »</span></>}</>;
+}
+
+const LIBELLE_ETAT: Record<"a-jour" | "en-retard" | "bloquee", string> = { "a-jour": "à jour", "en-retard": "en retard sur la taille active", bloquee: "ne peut pas suivre" };
+
+/**
+ * Suite d'O61 : poser une pièce de cette famille depuis le poteau sélectionné. Chaque dimension liée prend la valeur
+ * de la taille active ; une dimension sans lien garde celle du poteau (l'aperçu le dit ligne par ligne). Le bouton
+ * reste visible et dit ce qui manque.
+ */
+function PiecesDeLaFamille({ etat, ui, readOnly, onCommandes, familleId }: Omit<Props, "ui"> & { ui: EtatUi; familleId: string }) {
+  const famille = etat.definitions[familleId]!;
+  const params = famille.params as unknown as ParamsFamille;
+  const { lignes, suivront } = useMemo(() => piecesDeLaFamille(etat, familleId), [etat, familleId]);
+  const source = sourcePose(etat, ui.selection);
+  const [liens, setLiens] = useState<Partial<Record<DimensionFamille, string>>>({});
+  const [posee, setPosee] = useState<string | null>(null);
+  useEffect(() => { setLiens({}); setPosee(null); }, [familleId]);
+  // Le message de pose ne vaut que jusqu'au geste suivant sur la famille.
+  useEffect(() => { setPosee(null); }, [famille.version]);
+  const longueurs = parametresLongueur(params);
+  const dims = source.etat === "ok" ? dimensionsDuPoteau(source.poteau) : DIMENSIONS_FAMILLE.filter((d) => d !== "epaisseurProfil");
+  const liensUtiles = Object.fromEntries(Object.entries(liens).filter(([d, n]) => n && dims.includes(d as DimensionFamille))) as Partial<Record<DimensionFamille, string>>;
+  const apercu = source.etat === "ok" ? apercuPose(etat, source.poteau, familleId, liensUtiles) : null;
+  const manque: string | null = readOnly ? "Lecture seule : la pose est désactivée."
+    : !ontologiesActives(etat).includes("mechanical") ? "Activez l'ontologie « Mécanique et assemblages » dans le navigateur (section Ontologies) pour poser une pièce."
+    : source.etat === "aucune" ? "Sélectionnez un poteau dans la vue : la pièce prend sa position et ses dimensions non liées."
+    : source.etat === "plusieurs" ? "Sélectionnez un seul poteau : une pose part d'un poteau."
+    : source.etat === "autre" ? "L'objet sélectionné n'est pas un poteau : une pièce de famille se pose depuis un poteau."
+    : !params.active ? "Choisissez la taille active de la famille avant de poser."
+    : !longueurs.length ? "Aucun paramètre de la famille n'a d'unité de longueur (mm, cm ou m) : rien à lier."
+    : null;
+  const motif = !manque && apercu?.motif ? apercu.motif : null;
+  const poser = () => {
+    if (!onCommandes || manque || motif || source.etat !== "ok") return;
+    onCommandes([{ type: "pieceMecanique.creer", params: { sourceId: source.poteau.id, famille: { id: familleId, liens: liensUtiles } } }], `Pièce de ${famille.nom}`);
+    setPosee(source.poteau.id);
+  };
+  const enRetard = lignes.filter((l) => l.etat === "en-retard").length;
+  const bloquees = lignes.filter((l) => l.etat === "bloquee").length;
+  const resume = lignes.length
+    ? <><span>{lignes.length}</span><span>{lignes.length > 1 ? " posées" : " posée"}</span>{enRetard > 0 && <><span> · en retard :</span> <span>{enRetard}</span></>}{bloquees > 0 && <><span> · ne peuvent pas suivre :</span> <span>{bloquees}</span></>}</>
+    : "Aucune pièce posée";
+  return (
+    <Section icone="studio-component-instance" titre="Pièces de cette famille" resume={resume} attr="data-famille-pieces-posees" enfants={<>
+      {lignes.length > 0 && <ul className="dp-pieces">{lignes.map((l) => (
+        <li key={l.id} data-famille-piece={l.id} data-etat={l.etat}>
+          <span translate="no" className="dp-piece-nom">{l.nom}</span>
+          {l.taille && <span className="dp-calcule"><span>taille</span> <span translate="no">{l.taille}</span></span>}
+          <span className={l.etat === "a-jour" ? "dp-ok-texte" : "dp-attention-texte"}>{LIBELLE_ETAT[l.etat]}</span>
+          {l.motif && <span className="dp-consigne"><MotifPiece m={l.motif} /></span>}
+        </li>))}</ul>}
+      {suivront.length > 0 && <button type="button" disabled={readOnly || !onCommandes} onClick={() => onCommandes?.([{ type: "pieceMecanique.suivreFamille", params: { ids: suivront } }], `Pièces de ${famille.nom}`)} data-famille-suivre={suivront.length}>
+        <Icon name="circle-check" /><span>Mettre à jour les pièces en retard</span> <b>({suivront.length})</b></button>}
+      <p className="dp-consigne">Liez une dimension du poteau à un paramètre de la famille : elle prend la valeur de la taille active. Une dimension sans lien garde celle du poteau.</p>
+      <div className="dp-liens" data-famille-liens>{dims.map((d) => (
+        <label key={d} className="dp-champ"><span>{LIBELLES_DIMENSION[d]}</span>
+          <select value={liens[d] ?? ""} onChange={(e) => { const v = e.target.value; setLiens((l) => ({ ...l, [d]: v })); setPosee(null); }} data-famille-lien={d}>
+            <option value="">Garder celle du poteau</option>
+            {longueurs.map((p) => <option key={p.nom} value={p.nom}>{p.nom} ({p.unite})</option>)}
+          </select></label>))}</div>
+      {apercu && !manque && <ul className="dp-apercu" aria-label="Aperçu de la pose" data-famille-apercu>{apercu.lignes.map((l) => (
+        <li key={l.dimension} data-apercu-dimension={l.dimension} data-apercu-source={l.motif ? "refus" : l.parametre ? "famille" : "poteau"}>
+          <span className="dp-valeur-nom">{LIBELLES_DIMENSION[l.dimension]}</span>
+          {l.motif ? <span className="dp-erreur-texte"><span translate="no">{l.parametre}</span> <span>=</span> <span>{l.valeur !== null ? fmt(l.valeur) : ""}</span> <span translate="no">{l.unite ?? ""}</span> <span>:</span> <MotifPiece m={l.motif} /></span>
+            : l.parametre ? <span><span>de la famille :</span> <span translate="no">{l.parametre}</span> <span>=</span> <span>{fmt(l.valeur!)}</span> <span translate="no">{l.unite}</span><span>, soit</span> <span>{fmt(l.metres!)}</span> <span>m</span></span>
+            : <span><span>garde celle du poteau :</span> {l.metres !== null ? <><span>{fmt(l.metres)}</span> <span>m</span></> : <span>non évaluée</span>}</span>}
+        </li>))}</ul>}
+      {manque && <p className="dp-attention" role="note" data-famille-pose-manque><Icon name="info" /><span>{manque}</span></p>}
+      {motif && <p className="dp-erreur" role="alert" data-famille-pose-motif><Icon name="circle-x" /><span><span>Pose refusée :</span> <MotifPiece m={motif} /></span></p>}
+      {posee && <p className="dp-ok" role="status" data-famille-posee><Icon name="circle-check" /><span><span>Pièce posée depuis le poteau.</span> <span>« Annuler » revient en arrière.</span></span></p>}
+      <div className="dp-boutons">
+        <button type="button" className="dp-principal" aria-disabled={!!manque || !!motif || !onCommandes} onClick={poser} data-famille-poser><Icon name="plus" />Poser une pièce de cette famille</button>
+      </div>
+    </>} />
   );
 }

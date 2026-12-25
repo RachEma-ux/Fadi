@@ -22,6 +22,34 @@ import { enveloppeConvexe } from "../echanges/import-ifc.js";
 import { emprisePosee } from "../solide-exact.js";
 import { empriseMaillage, POSE_NULLE, positionsPosees3 } from "../ontologies/mechanical/geometrie.js";
 import { DDL_LIAISON, TYPES_LIAISON } from "../ontologies/mechanical/liaisons.js";
+import { estDimensionFamille, estNomParametre, type LienFamille } from "../ontologies/mechanical/familles.js";
+
+/** Lien d'une pièce à sa famille (forme seulement : la famille peut avoir disparu, la pièce le signale). */
+function lireLienFamille(brut: unknown): LienFamille {
+  if (!brut || typeof brut !== "object" || Array.isArray(brut)) throw new ErreurCommande("invalide", "famille", "{ id, liens, taille, versionFamille } attendu");
+  const b = brut as Record<string, unknown>;
+  if (typeof b["id"] !== "string" || !b["id"]) throw new ErreurCommande("invalide", "famille.id", "famille requise");
+  const l = b["liens"];
+  if (!l || typeof l !== "object" || Array.isArray(l) || !Object.keys(l).length) throw new ErreurCommande("invalide", "famille.liens", "au moins un lien dimension → paramètre");
+  const liens: LienFamille["liens"] = {};
+  for (const [dim, nom] of Object.entries(l as Record<string, unknown>)) {
+    if (!estDimensionFamille(dim)) throw new ErreurCommande("invalide", `famille.liens.${dim}`, "dimension inconnue (largeur, profondeur, hauteur, epaisseurProfil)");
+    if (typeof nom !== "string" || !estNomParametre(nom)) throw new ErreurCommande("invalide", `famille.liens.${dim}`, "nom de paramètre attendu");
+    liens[dim] = nom;
+  }
+  const taille = b["taille"] === null || b["taille"] === undefined ? null : String(b["taille"]);
+  const v = b["versionFamille"];
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 1) throw new ErreurCommande("invalide", "famille.versionFamille", "version entière attendue");
+  const vb = b["valeurs"];
+  const valeurs: LienFamille["valeurs"] = {};
+  if (vb && typeof vb === "object" && !Array.isArray(vb)) {
+    for (const [dim, x] of Object.entries(vb as Record<string, unknown>)) {
+      if (!estDimensionFamille(dim) || typeof x !== "number" || !Number.isFinite(x) || x <= 0) throw new ErreurCommande("invalide", `famille.valeurs.${dim}`, "dimension positive attendue (m)");
+      valeurs[dim] = x;
+    }
+  }
+  return { id: b["id"], liens, taille, versionFamille: v, valeurs };
+}
 import { AVEC_AILE, AVEC_EPAISSEUR, FORMES_SECTION, sectionDepuisCatalogue } from "../ontologies/structure/sections.js";
 import { estBetonDeclare } from "../ontologies/structure/beton.js";
 import type { LigneCatalogue } from "../catalogues/csv-source.js";
@@ -474,6 +502,7 @@ export const VALIDATEURS: { [C in Classe]: (etat: ModeleAtelier, params: Brut) =
       pose,
       // Emprise toujours recalculée : enveloppe convexe du maillage posé dans le repère du niveau.
       emprise: empriseMaillage(positionsPosees3(maillage, pose, repere)).emprise,
+      ...(p["famille"] ? { famille: lireLienFamille(p["famille"]) } : {}),
     };
   },
   assemblage(_etat, p) {

@@ -1301,6 +1301,9 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
   if (aReparer) remarques.add(`${aReparer} référence(s) à réparer au moment de l'export (non portées par l'IFC).`);
   const natives = (Object.values(etat.objets) as OccurrenceQuelconque[]).reduce((n, o) => n + Object.keys(o.proprietes).filter((k) => k.startsWith("natif:")).length, 0);
   if (natives) remarques.add(`${natives} propriété(s) d'import natif (natif:*) non exportées (conservées dans le paquet natif).`);
+  // Pièces de famille (suite d'O61) : la géométrie appliquée est écrite, le lien avec la famille ne l'est pas.
+  const deFamille = (Object.values(etat.objets) as OccurrenceQuelconque[]).filter((o) => o.classe === "piece-mecanique" && !!(o.params as { famille?: unknown }).famille).length;
+  if (deFamille) remarques.add(`${deFamille} pièce(s) de famille : géométrie de la taille appliquée écrite ; lien avec la famille non porté par l'IFC (conservé dans le projet).`);
 
   const entete = [
     "ISO-10303-21;",

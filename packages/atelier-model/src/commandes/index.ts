@@ -63,7 +63,7 @@ import { affecterClassification, affecterPhase, definirPropriete, rattacherRefer
 import { dupliquerNiveau, reducteursTransformer } from "./transformer.js";
 import { verifierModele } from "../archive.js";
 import { reducteursRefExterne } from "./refexterne.js";
-import { controlerLiaisons, reducteursMecanique } from "../ontologies/mechanical/index.js";
+import { controlerFamilles, controlerLiaisons, reducteursMecanique } from "../ontologies/mechanical/index.js";
 import { controlerStructure, reducteursStructure } from "../ontologies/structure/index.js";
 import { controlerBois, reducteursBois } from "../ontologies/timber/index.js";
 import { reducteursTolerie } from "../ontologies/sheetmetal/index.js";
@@ -384,6 +384,9 @@ export function appliquerCommande(etat: ModeleAtelier, commande: Commande, ctx: 
   let r = reducteur(etat, commande.params, ctx, commande.cibles ?? []);
   const cl = controlerLiaisons(etat, r.etat, ctx);
   r = { etat: cl.etat, effets: fusionnerEffets(r.effets, cl.effets) };
+  // Pièces de famille (suite d'O61) : en retard ou bloquées, signalées ; jamais corrigées.
+  const cf = controlerFamilles(etat, r.etat, ctx);
+  r = { etat: cf.etat, effets: fusionnerEffets(r.effets, cf.effets) };
   const cs = controlerStructure(etat, r.etat, ctx);
   r = { etat: cs.etat, effets: fusionnerEffets(r.effets, cs.effets) };
   const cb = controlerBois(etat, r.etat, ctx);

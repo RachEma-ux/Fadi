@@ -40,6 +40,7 @@ const TYPES: Record<TypeProbleme, string> = {
   "collision-mecanique": "Collision pièce / bâtiment",
   regle: "Règle de conception non tenue",
   reseau: "Connexion de réseau incompatible",
+  famille: "Pièce de famille à mettre à jour",
 };
 
 export function Modifications({ projectId, instantane, readOnly, onDecider, onAller, onConsulterRevision, onReprendre }: PropsModifications) {

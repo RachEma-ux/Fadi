@@ -430,6 +430,18 @@ export interface ParamsPieceMecanique {
   emprise: Point2[];
   /** Masse volumique déclarée avec sa source (kg/m³) pour la masse et les inerties (DA-17-10) ; absente : « non évaluées ». */
   masseVolumique?: { valeur: number; source: string } | null;
+  /**
+   * Famille de la pièce (suite d'O61) : dimensions du poteau source liées à des paramètres, taille et version de la
+   * famille appliquées ; absente : pièce sans famille. La pièce ne suit une autre taille qu'après confirmation.
+   */
+  famille?: {
+    id: string;
+    liens: Partial<Record<"largeur" | "profondeur" | "hauteur" | "epaisseurProfil", string>>;
+    taille: string | null;
+    versionFamille: number;
+    /** Dimensions appliquées (m) : la pièce est en retard quand la famille en donne d'autres. */
+    valeurs: Partial<Record<"largeur" | "profondeur" | "hauteur" | "epaisseurProfil", number>>;
+  } | null;
 }
 
 /** Assemblage (P2-2, DA-10-06 / 07) : repère dans le niveau (position, angle autour de z, décalage z), numérotation, éclaté. */
@@ -1143,7 +1155,8 @@ export type TypeProbleme =
   | "import"
   | "collision-mecanique"
   | "regle"
-  | "reseau";
+  | "reseau"
+  | "famille";
 
 export interface Probleme {
   id: string;

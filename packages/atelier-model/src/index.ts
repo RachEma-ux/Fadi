@@ -142,8 +142,8 @@ export * from "./solide-exact.js";
 export { resoudre as resoudreContraintes, type ContrainteSolveur, type Diagnostic, type PoseRigide, type ResultatSolveur } from "./ontologies/mechanical/solveur.js";
 export { developperLiaison, DDL_LIAISON, LIBELLES_LIAISON, PILOTAGE, TYPES_LIAISON } from "./ontologies/mechanical/liaisons.js";
 export { empriseMaillage, pointPose, positionsPosees3, POSE_NULLE, type RepereAssemblage } from "./ontologies/mechanical/geometrie.js";
-export { controlerRegle, estNomParametre, evaluerFamille, type ParamsFamille, type ParamsRegle } from "./ontologies/mechanical/familles.js";
-export { liaisonsDe, piecesDe, repereAssemblage, resoudreAssemblage } from "./ontologies/mechanical/index.js";
+export { controlerRegle, DIMENSIONS_FAMILLE, dimensionsDeFamille, estNomParametre, evaluerFamille, facteurVersMetre, type DimensionFamille, type LienFamille, type ParamsFamille, type ParamsRegle } from "./ontologies/mechanical/familles.js";
+export { etatPieceFamille, geometrieDeFamille, liaisonsDe, piecesDe, piecesDeFamille, repereAssemblage, resoudreAssemblage } from "./ontologies/mechanical/index.js";
 
 // Ontologie structure (P2-3).
 export { AVEC_AILE, AVEC_EPAISSEUR, aireSection, contourSection, designationSection, formeDepuisDesignation, FORMES_SECTION, LIBELLES_FORME, sectionDepuisCatalogue, trousSection } from "./ontologies/structure/sections.js";

@@ -3,7 +3,10 @@
  * Aucune valeur n'est fournie par Fadi : un catalogue vient du fichier du projet (D-180), une famille des paramètres
  * saisis ; ce module ne fait que lire, classer les refus et les écrire en clair.
  */
-import { estNomParametre, evaluerFamille, validerCatalogueCsv, type DomaineCatalogue, type EcartCellule, type ModeleAtelier, type ParamsFamille, type RapportCatalogueCsv } from "@parcours/atelier-model";
+import {
+  DIMENSIONS_FAMILLE, estNomParametre, etatPieceFamille, evaluerFamille, facteurVersMetre, geometrieDeFamille, piecesDeFamille, validerCatalogueCsv,
+  type DimensionFamille, type DomaineCatalogue, type EcartCellule, type LienFamille, type ModeleAtelier, type Occurrence, type ParamsFamille, type RapportCatalogueCsv,
+} from "@parcours/atelier-model";
 
 /** Domaines proposés à l'écran (libellés d'interface ; l'identifiant est celui de l'ontologie). */
 export const LIBELLES_DOMAINE: Readonly<Record<DomaineCatalogue, string>> = { structure: "Structure", timber: "Bois", sheetmetal: "Tôle", mep: "Réseaux" };
@@ -145,12 +148,115 @@ export function famillesDuProjet(etat: ModeleAtelier) {
   return Object.values(etat.definitions).filter((d) => d.classe === ("famille" as typeof d.classe)).sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
 }
 
+/** Motif d'un refus du modèle, sans le préfixe technique éventuel. */
+const motifDe = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^[\w.[\]]+ : (?=[a-zé])/u, "");
+
+/** État de la famille après enregistrement (nouveaux paramètres, version suivante), pour prévoir ce qui suivra. */
+function etatApres(etat: ModeleAtelier, familleId: string, params: ParamsFamille): ModeleAtelier {
+  const d = etat.definitions[familleId];
+  if (!d) return etat;
+  return { ...etat, definitions: { ...etat.definitions, [familleId]: { ...d, params: params as unknown as Record<string, unknown>, version: d.version + 1 } } };
+}
+
+/** Une pièce qui ne peut pas suivre sa famille, avec son motif. */
+export interface PieceBloquee { id: string; nom: string; motif: string }
+
 /**
- * Ce que change un autre choix de taille active : dans le modèle, aucune pièce posée ne lit une famille ; seules les
- * règles qui visent la famille sont rejugées. Le nombre de pièces est donc compté (0 aujourd'hui) et dit tel quel.
+ * Ce que change l'enregistrement d'une famille : les pièces qui suivront réellement après confirmation (même calcul
+ * que `pieceMecanique.suivreFamille`), celles qui ne pourront pas suivre (motif), et les règles rejugées.
  */
-export function effetsTailleActive(etat: ModeleAtelier, familleId: string): { pieces: number; regles: number } {
+export function effetsTailleActive(etat: ModeleAtelier, familleId: string, params?: ParamsFamille): { pieces: number; suivront: string[]; bloquees: PieceBloquee[]; regles: number } {
   const regles = Object.values(etat.definitions).filter((d) => d.classe === ("regle" as typeof d.classe) && (d.params as { familleId?: string | null }).familleId === familleId).length;
-  const pieces = Object.values(etat.objets).filter((o) => (o.params as { familleId?: string | null }).familleId === familleId).length;
-  return { pieces, regles };
+  const apres = params ? etatApres(etat, familleId, params) : etat;
+  const suivront: string[] = [];
+  const bloquees: PieceBloquee[] = [];
+  for (const p of piecesDeFamille(apres, familleId)) {
+    const e = etatPieceFamille(apres, p);
+    if (e.etat === "a-jour") continue;
+    if (e.etat === "bloquee") { bloquees.push({ id: p.id, nom: p.params.nom, motif: e.motif ?? "" }); continue; }
+    try { geometrieDeFamille(apres, p.params.sourceId ?? "", p.params.famille!.id, p.params.famille!.liens); suivront.push(p.id); }
+    catch (err) { bloquees.push({ id: p.id, nom: p.params.nom, motif: motifDe(err) }); }
+  }
+  return { pieces: suivront.length + bloquees.length, suivront, bloquees, regles };
+}
+
+/** Pièces posées depuis une famille et leur état (à jour, en retard, ne peut pas suivre). */
+export function piecesDeLaFamille(etat: ModeleAtelier, familleId: string) {
+  const prevision = effetsTailleActive(etat, familleId);
+  const motifs = new Map(prevision.bloquees.map((b) => [b.id, b.motif]));
+  const lignes = piecesDeFamille(etat, familleId).map((p) => ({
+    id: p.id, nom: p.params.nom, taille: p.params.famille?.taille ?? null,
+    etat: motifs.has(p.id) ? ("bloquee" as const) : prevision.suivront.includes(p.id) ? ("en-retard" as const) : ("a-jour" as const),
+    motif: motifs.get(p.id) ?? null,
+  }));
+  return { lignes, suivront: prevision.suivront };
+}
+
+/** Libellés d'interface des dimensions d'un poteau. */
+export const LIBELLES_DIMENSION: Readonly<Record<DimensionFamille, string>> = { largeur: "Largeur", profondeur: "Profondeur", hauteur: "Hauteur", epaisseurProfil: "Épaisseur de profil" };
+
+/** Poteau sélectionné pour une pose de famille, ou ce qui manque. */
+export type SourcePose = { etat: "ok"; poteau: Occurrence<"poteau"> } | { etat: "aucune" } | { etat: "plusieurs"; n: number } | { etat: "autre" };
+export function sourcePose(etat: ModeleAtelier, selection: readonly string[]): SourcePose {
+  const objets = selection.map((id) => etat.objets[id]).filter((o) => !!o);
+  if (!objets.length) return { etat: "aucune" };
+  if (objets.length > 1) return { etat: "plusieurs", n: objets.length };
+  const o = objets[0]!;
+  return o.classe === "poteau" ? { etat: "ok", poteau: o as Occurrence<"poteau"> } : { etat: "autre" };
+}
+
+/** Dimensions proposées pour ce poteau (l'épaisseur seulement pour un profilé à parois). */
+export const dimensionsDuPoteau = (poteau: Occurrence<"poteau">): DimensionFamille[] =>
+  DIMENSIONS_FAMILLE.filter((d) => d !== "epaisseurProfil" || poteau.params.epaisseurProfil !== undefined);
+
+/** Paramètres de la famille qui ont une unité de longueur (seuls liables à une dimension). */
+export const parametresLongueur = (f: ParamsFamille): { nom: string; unite: string }[] =>
+  Object.entries(f.parametres).filter(([, p]) => facteurVersMetre(p.unite) !== null).map(([nom, p]) => ({ nom, unite: p.unite! }));
+
+/** Une ligne de l'aperçu de pose : valeur prise dans la famille ou gardée du poteau, ou motif du refus. */
+export interface LigneApercu { dimension: DimensionFamille; parametre: string | null; metres: number | null; valeur: number | null; unite: string | null; motif: string | null }
+
+/**
+ * Aperçu de la pose, ligne par ligne : une dimension liée prend la valeur de la taille active (convertie en mètres),
+ * une dimension sans lien garde celle du poteau ; une valeur nulle ou négative est refusée avec son motif. `motif`
+ * global : refus du modèle (même calcul que la commande).
+ */
+export function apercuPose(etat: ModeleAtelier, poteau: Occurrence<"poteau">, familleId: string, liens: LienFamille["liens"]): { lignes: LigneApercu[]; motif: string | null } {
+  const def = etat.definitions[familleId];
+  const f = def?.params as unknown as ParamsFamille | undefined;
+  let valeurs: Record<string, number> | null = null;
+  try { valeurs = f ? evaluerFamille(f) : null; } catch { valeurs = null; }
+  const lignes = dimensionsDuPoteau(poteau).map((d): LigneApercu => {
+    const nom = liens[d] ?? null;
+    const actuelle = (poteau.params as unknown as Record<string, { value: number } | null | undefined>)[d]?.value ?? null;
+    if (!nom || !f) return { dimension: d, parametre: null, metres: actuelle, valeur: null, unite: null, motif: null };
+    const p = f.parametres[nom];
+    const k = facteurVersMetre(p?.unite ?? null);
+    const v = valeurs?.[nom];
+    if (!p || k === null || v === undefined) return { dimension: d, parametre: nom, metres: null, valeur: null, unite: p?.unite ?? null, motif: "paramètre sans unité de longueur" };
+    if (!(v > 0)) return { dimension: d, parametre: nom, metres: null, valeur: v, unite: p.unite, motif: "une dimension doit être positive" };
+    return { dimension: d, parametre: nom, metres: Math.round(v * k * 1e9) / 1e9, valeur: v, unite: p.unite, motif: null };
+  });
+  let motif: string | null = null;
+  if (!Object.keys(liens).length) motif = "aucune dimension liée";
+  else { try { geometrieDeFamille(etat, poteau.id, familleId, liens); } catch (e) { motif = motifDe(e); } }
+  return { lignes, motif };
+}
+
+/** Motif du modèle → phrase d'interface fixe (traduisible) et paramètre cité, s'il y en a un. */
+export function motifPieceEnClair(m: string): { texte: string; parametre: string | null } {
+  const parametre = /« ([^»]+) »/.exec(m)?.[1]?.trim() ?? null;
+  const regles: [RegExp, string][] = [
+    [/doit être positive/, "une dimension doit être positive (valeur nulle ou négative refusée)"],
+    [/pas d'unité de longueur|sans unité de longueur/, "le paramètre n'a pas d'unité de longueur (mm, cm ou m)"],
+    [/absent de la famille/, "le paramètre n'existe plus dans la famille"],
+    [/source disparue/, "son poteau a été supprimé"],
+    [/se pose depuis un poteau/, "une pièce de famille se pose depuis un poteau"],
+    [/famille inconnue|famille a disparu/, "sa famille a été supprimée"],
+    [/épaisseur sans objet/, "ce poteau n'a pas de profil à parois : l'épaisseur est sans objet"],
+    [/pas de hauteur/, "le poteau n'a pas de hauteur : liez-la à un paramètre"],
+    [/aucune dimension liée/, "aucune dimension n'est liée à un paramètre"],
+  ];
+  const r = regles.find(([re]) => re.test(m));
+  return r ? { texte: r[1], parametre: /source disparue|famille inconnue|famille a disparu|aucune dimension/.test(m) ? null : parametre } : { texte: m, parametre: null };
 }

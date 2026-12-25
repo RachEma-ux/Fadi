@@ -4,6 +4,8 @@
  * fautives, 20 au plus à l'écran, le total à part, aucune écriture) ; fichier valable → aperçu des vraies valeurs, une
  * commande, annulable ; famille : paramètres, tailles, valeurs calculées avec leur unité, taille active enregistrée avec
  * la famille, motif en clair. Fichiers de recette fictifs (« Document de recette »), aucune valeur de Fadi.
+ * Suite (25.12.2026) : poser une pièce de cette famille depuis un poteau, aperçu ligne par ligne, changement de taille
+ * confirmé (« Plus tard » laisse le problème, « Mettre à jour » suit), nombre annoncé = pièces mises à jour.
  * FR et EN, 1280 et 390 ; cibles de 44 px ; captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 node apps/web/e2e/atelier-catalogues-familles.mjs
@@ -119,6 +121,74 @@ for (const langue of ["fr", "en"]) {
   check(`${langue} · un seul bouton enregistre la famille et sa taille active`, f?.params.active === "M8" && f.params.configurations.M6.a === 6 && f.params.parametres.b.expression === "a * 2" && f.params.parametres.b.unite === "mm");
   check(`${langue} · petites cibles (famille, 1280)`, (await petitesCibles(page, "[data-outil-famille-pieces]")).length === 0, (await petitesCibles(page, "[data-outil-famille-pieces]")).join(" ; "));
 
+  // ——— Suite d'O61 : poser une pièce de cette famille depuis un poteau (25.12.2026) ———
+  const m = (value) => ({ value, unit: "m" });
+  const avant = await modele();
+  const niveauId = Object.values(avant.niveaux).sort((x, y) => x.ordre - y.ordre)[0].id;
+  const commandes = async (label, cmds) => { const r0 = (await api("get", `/projects/${pid}/atelier/model`)).body.revision; return api("post", `/projects/${pid}/atelier/commands`, { requestId: `pf-${langue}-${Date.now()}`, baseRevision: r0, contract: "atelier-commands/3", label, commands: cmds }); };
+  const rPose = await commandes("Recette pose famille", [
+    { type: "ontologie.activer", params: { nom: "mechanical" } },
+    { type: "poteau.creer", params: { niveauId, point: { x: 2, y: 1, frame: "local", unit: "m" }, formeId: "rectangle", largeur: m(0.2), profondeur: m(0.3), hauteur: m(1), angle: { value: 0, unit: "deg" } } },
+  ]);
+  check(`${langue} · pose : ontologie mécanique et poteau de recette`, rPose.status === 200, JSON.stringify(rPose.body).slice(0, 200));
+  const poteauId = Object.keys((await modele()).objets).find((id) => !avant.objets[id] && (avant.objets[id] === undefined));
+  await page.reload();
+  await page.waitForSelector(".plan2d .plan-objets [data-objet]", { timeout: 30000 });
+  const sectionPieces = async () => { const d = fam.locator("[data-famille-pieces-posees]"); if (!(await d.evaluate((e) => e.open))) await d.locator("summary").click(); return d; };
+  // Aucun poteau sélectionné : le bouton reste visible et dit ce qui manque.
+  await outil(langue === "fr" ? "famille de pièces" : "part family", "[data-outil-famille-pieces]");
+  await fam.locator("[data-famille-choix]").selectOption({ label: "Équerre de recette" });
+  const sec = await sectionPieces();
+  check(`${langue} · pose : sans poteau, le bouton reste visible et dit ce qui manque`, (await sec.locator("[data-famille-poser]").isVisible()) && (await sec.locator("[data-famille-pose-manque]").isVisible()) && (await sec.locator("[data-famille-poser]").getAttribute("aria-disabled")) === "true");
+  await sec.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/O61-pose-${langue}-1280-manque.png` });
+  // Poteau sélectionné (navigateur), outil rouvert par la palette en gardant la sélection.
+  await page.keyboard.press("Escape");
+  await page.locator(".nav-filtre").fill(poteauId);
+  await page.locator(`.nav-objets button[data-objet="${poteauId}"]`).first().click();
+  await page.locator(".nav-filtre").fill("");
+  await page.locator(".nav-filtre").evaluate((el) => el.blur());
+  await page.locator("[data-palette-bouton]").click();
+  await page.locator(".palette-champ").fill(langue === "fr" ? "famille de pièces" : "part family");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Enter");
+  await fam.waitFor();
+  await fam.locator("[data-famille-choix]").selectOption({ label: "Équerre de recette" });
+  const sec2 = await sectionPieces();
+  await sec2.locator("[data-famille-lien='largeur']").selectOption("a");
+  await sec2.locator("[data-famille-lien='profondeur']").selectOption("b");
+  const source = async (d) => sec2.locator(`[data-apercu-dimension='${d}']`).getAttribute("data-apercu-source");
+  check(`${langue} · aperçu ligne par ligne : largeur et profondeur de la famille, hauteur gardée du poteau`, (await source("largeur")) === "famille" && (await source("profondeur")) === "famille" && (await source("hauteur")) === "poteau");
+  await sec2.locator("[data-famille-apercu]").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/O61-pose-${langue}-1280-apercu.png` });
+  check(`${langue} · petites cibles (pose, 1280)`, (await petitesCibles(page, "[data-famille-pieces-posees]")).length === 0, (await petitesCibles(page, "[data-famille-pieces-posees]")).join(" ; "));
+  await sec2.locator("[data-famille-poser]").click();
+  await page.locator("[data-famille-posee]").waitFor();
+  const pieceDe = async () => Object.values((await modele()).objets).find((o) => o.classe === "piece-mecanique" && o.params.famille);
+  let piece = null;
+  for (let i = 0; i < 20 && !piece; i++) { await page.waitForTimeout(500); piece = await pieceDe(); }
+  check(`${langue} · pose : une pièce liée à la famille, taille M8 (8 mm, 16 mm), hauteur du poteau`, piece?.params.famille?.taille === "M8" && piece.params.famille.valeurs.largeur === 0.008 && piece.params.famille.valeurs.profondeur === 0.016 && piece.params.sourceId === poteauId, JSON.stringify(piece?.params.famille));
+  // Changer la taille active : la confirmation annonce la pièce ; « Plus tard » laisse le problème.
+  await fam.locator("[data-famille-taille='M6'] [data-famille-taille-active]").check();
+  await fam.locator("[data-famille-enregistrer]").click();
+  await page.locator("[data-famille-confirmation]").waitFor();
+  check(`${langue} · confirmation : « Cette taille change 1 pièce posée », une seule phrase quand toutes suivent`, (await page.locator("[data-famille-confirmation]").getAttribute("data-famille-confirmation")) === "1" && (await page.locator("[data-famille-suivront]").count()) === 0);
+  await page.locator("[data-famille-confirmation]").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/O61-pose-${langue}-1280-confirmation.png` });
+  await page.locator("[data-famille-plus-tard]").click();
+  await page.locator("[data-famille-enregistree]").waitFor();
+  let retard = false;
+  for (let i = 0; i < 20 && !retard; i++) { await page.waitForTimeout(500); const md = await modele(); retard = md.definitions[Object.keys(md.definitions).find((k) => md.definitions[k].classe === "famille")].params.active === "M6" && Object.values(md.problemes ?? {}).some((x) => x.type === "famille" && x.objetId === piece.id); }
+  check(`${langue} · « Plus tard » : famille enregistrée (M6), pièce gardée en M8 et signalée en retard`, retard && (await pieceDe()).params.famille.valeurs.largeur === 0.008);
+  const sec3 = await sectionPieces();
+  await sec3.locator("[data-famille-suivre='1']").waitFor();
+  check(`${langue} · la section dit la pièce en retard`, (await sec3.locator(`[data-famille-piece='${piece.id}']`).getAttribute("data-etat")) === "en-retard");
+  await sec3.locator("[data-famille-suivre='1']").click();
+  let suivie = null;
+  for (let i = 0; i < 20 && !suivie; i++) { await page.waitForTimeout(500); const p2 = await pieceDe(); if (p2?.params.famille.valeurs.largeur === 0.006) suivie = p2; }
+  const md2 = await modele();
+  check(`${langue} · mise à jour : la pièce suit M6 (6 mm, 12 mm), problème levé`, suivie?.params.famille.taille === "M6" && suivie.params.famille.valeurs.profondeur === 0.012 && !Object.values(md2.problemes ?? {}).some((x) => x.type === "famille"), JSON.stringify(suivie?.params.famille));
+
   // ——— 390 ———
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(400);
@@ -126,12 +196,27 @@ for (const langue of ["fr", "en"]) {
   if (await onglet.count()) await onglet.first().click();
   check(`${langue} · 390 : pas de défilement horizontal de la page`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await fam.locator("[data-famille-choix]").selectOption({ label: "Équerre de recette" });
-  await fam.locator("[data-famille-taille='M6'] [data-famille-taille-active]").check();
+  await fam.locator("[data-famille-taille='M8'] [data-famille-taille-active]").check();
   await page.locator("[data-famille-effets]").waitFor();
-  check(`${langue} · changer de taille active prévient (pièces posées : 0)`, (await page.locator("[data-famille-effets]").getAttribute("data-famille-effets")) === "0");
+  check(`${langue} · changer de taille active prévient (pièces posées qui changent : 1)`, (await page.locator("[data-famille-effets]").getAttribute("data-famille-effets")) === "1");
   await fam.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${OUT}/O61-${langue}-390.png`, fullPage: false });
   check(`${langue} · petites cibles (famille, 390)`, (await petitesCibles(page, "[data-outil-famille-pieces]")).length === 0, (await petitesCibles(page, "[data-outil-famille-pieces]")).join(" ; "));
+  await fam.locator("[data-famille-enregistrer]").click();
+  await page.locator("[data-famille-confirmation]").waitFor();
+  await page.locator("[data-famille-confirmation]").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/O61-pose-${langue}-390-confirmation.png`, fullPage: false });
+  check(`${langue} · petites cibles (confirmation, 390)`, (await petitesCibles(page, "[data-famille-confirmation]")).length === 0, (await petitesCibles(page, "[data-famille-confirmation]")).join(" ; "));
+  await page.locator("[data-famille-mettre-a-jour]").click();
+  await page.locator("[data-famille-mises-a-jour]").waitFor();
+  check(`${langue} · « Mettre à jour » : nombre annoncé = pièces réellement mises à jour (1)`, (await page.locator("[data-famille-mises-a-jour]").getAttribute("data-famille-mises-a-jour")) === "1");
+  let m8 = false;
+  for (let i = 0; i < 20 && !m8; i++) { await page.waitForTimeout(500); m8 = Object.values((await modele()).objets).some((o) => o.classe === "piece-mecanique" && o.params.famille?.taille === "M8" && o.params.famille.valeurs.largeur === 0.008); }
+  check(`${langue} · la pièce suit M8 après confirmation`, m8);
+  const sec390 = await sectionPieces();
+  await sec390.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/O61-pose-${langue}-390-pieces.png`, fullPage: false });
+  check(`${langue} · petites cibles (pose, 390)`, (await petitesCibles(page, "[data-famille-pieces-posees]")).length === 0, (await petitesCibles(page, "[data-famille-pieces-posees]")).join(" ; "));
   await outil(langue === "fr" ? "importer un catalogue" : "catalogue", "[data-outil-catalogue-source]");
   if (await onglet.count()) await onglet.first().click();
   await cat.waitFor();

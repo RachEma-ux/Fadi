@@ -15,7 +15,8 @@ import { developperLiaison, DDL_LIAISON, RANG_LIAISON, TYPES_LIAISON } from "./l
 import { changerRepere, empriseMaillage, poseVersRigide, positionsPosees3, rigideVersPose, type RepereAssemblage } from "./geometrie.js";
 import { positionsPosees } from "../../solide-exact.js";
 import { resoudre, type ContrainteSolveur, type PieceSolveur } from "./solveur.js";
-import { controlerRegle, estNomParametre, evaluerFamille, type ParamsFamille, type ParamsRegle } from "./familles.js";
+import { controlerRegle, dimensionsDeFamille, estDimensionFamille, estNomParametre, evaluerFamille, type LienFamille, type ParamsFamille, type ParamsRegle } from "./familles.js";
+import { validerParams } from "../../commandes/validation.js";
 
 type Brut = Record<string, unknown>;
 const brutsDe = (p: Brut): Brut => ((p["params"] as Brut | undefined) ?? p);
@@ -90,6 +91,89 @@ function geometrieSource(etat: ModeleAtelier, sourceId: string): Pick<ParamsPiec
   throw new ErreurCommande("precondition", "sourceId", `${sourceId} (${CLASSES[o.classe].libelle}) : une pièce se crée depuis un solide exact, un solide, un poteau ou une pièce`);
 }
 
+// ---------------------------------------------------------------------------
+// Pièce de famille (suite d'O61) : géométrie du poteau source, dimensions liées remplacées par celles de la famille
+// ---------------------------------------------------------------------------
+
+const MOTIF_SOURCE_FAMILLE = "une pièce de famille se pose depuis un poteau : ses dimensions sont nommées";
+
+/** Liens saisis `{ dimension: paramètre }` (au moins un) ; rien n'est deviné. */
+function lireLiensFamille(brut: unknown): LienFamille["liens"] {
+  if (!brut || typeof brut !== "object" || Array.isArray(brut)) throw new ErreurCommande("invalide", "famille.liens", "« liens » : { dimension: paramètre }");
+  const liens: LienFamille["liens"] = {};
+  for (const [dim, nom] of Object.entries(brut as Brut)) {
+    if (nom === null || nom === undefined || nom === "") continue;
+    if (!estDimensionFamille(dim)) throw new ErreurCommande("invalide", `famille.liens.${dim}`, "dimension inconnue (largeur, profondeur, hauteur, epaisseurProfil)");
+    if (typeof nom !== "string" || !estNomParametre(nom)) throw new ErreurCommande("invalide", `famille.liens.${dim}`, "nom de paramètre attendu");
+    liens[dim] = nom;
+  }
+  if (!Object.keys(liens).length) throw new ErreurCommande("invalide", "famille.liens", "au moins une dimension liée à un paramètre");
+  return liens;
+}
+
+/**
+ * Géométrie d'une pièce de famille : poteau source copié avec les dimensions liées remplacées par celles de la taille
+ * active (les autres gardent celles du poteau) ; la source n'est jamais modifiée. Erreur nommée (motif) sinon.
+ */
+export function geometrieDeFamille(etat: ModeleAtelier, sourceId: string, familleId: string, liens: LienFamille["liens"]) {
+  const src = etat.objets[sourceId];
+  if (!src) throw new ErreurCommande("precondition", "sourceId", `source disparue : ${sourceId}`);
+  if (src.classe !== "poteau") throw new ErreurCommande("precondition", "sourceId", MOTIF_SOURCE_FAMILLE);
+  const def = etat.definitions[familleId];
+  if (!def || def.classe !== "famille") throw new ErreurCommande("precondition", "famille.id", `famille inconnue : ${familleId}`);
+  const f = def.params as unknown as ParamsFamille;
+  let valeurs: LienFamille["valeurs"];
+  try { valeurs = dimensionsDeFamille(f, liens); } catch (e) { throw new ErreurCommande("invalide", "famille.liens", e instanceof Error ? e.message : String(e)); }
+  if (valeurs.epaisseurProfil !== undefined && src.params.epaisseurProfil === undefined) throw new ErreurCommande("precondition", "famille.liens.epaisseurProfil", "ce poteau n'a pas de profil à parois : épaisseur sans objet");
+  if (valeurs.hauteur === undefined && !src.params.hauteur) throw new ErreurCommande("precondition", "famille.liens.hauteur", "le poteau n'a pas de hauteur : la lier à un paramètre");
+  const params = { ...src.params } as Record<string, unknown>;
+  for (const [dim, v] of Object.entries(valeurs)) params[dim] = { value: v, unit: "m" };
+  const virtuel: ModeleAtelier = { ...etat, objets: { ...etat.objets, [sourceId]: { ...src, params } as unknown as OccurrenceQuelconque } };
+  const lien: LienFamille = { id: familleId, liens, taille: f.active, versionFamille: def.version, valeurs };
+  return { geo: geometrieSource(virtuel, sourceId), lien };
+}
+
+/** État d'une pièce de famille : à jour, en retard (dimensions de la famille changées) ou bloquée (motif). */
+export function etatPieceFamille(etat: ModeleAtelier, piece: Occurrence<"piece-mecanique">): { etat: "a-jour" | "en-retard" | "bloquee"; motif: string | null } {
+  const lien = piece.params.famille;
+  if (!lien) return { etat: "a-jour", motif: null };
+  const def = etat.definitions[lien.id];
+  if (!def || def.classe !== "famille") return { etat: "bloquee", motif: "sa famille a disparu" };
+  let courantes: LienFamille["valeurs"];
+  try { courantes = dimensionsDeFamille(def.params as unknown as ParamsFamille, lien.liens); } catch (e) { return { etat: "bloquee", motif: e instanceof Error ? e.message : String(e) }; }
+  const dims = new Set([...Object.keys(courantes), ...Object.keys(lien.valeurs)]) as Set<keyof LienFamille["valeurs"]>;
+  for (const d of dims) if (Math.abs((courantes[d] ?? NaN) - (lien.valeurs[d] ?? NaN)) > 1e-9 || courantes[d] === undefined || lien.valeurs[d] === undefined) return { etat: "en-retard", motif: null };
+  return { etat: "a-jour", motif: null };
+}
+
+/** Pièces posées depuis une famille. */
+export const piecesDeFamille = (etat: ModeleAtelier, familleId: string): Occurrence<"piece-mecanique">[] =>
+  (Object.values(etat.objets) as OccurrenceQuelconque[]).filter((o): o is Occurrence<"piece-mecanique"> => estPiece(o) && o.params.famille?.id === familleId).sort((a, b) => (a.id < b.id ? -1 : 1));
+
+/**
+ * Contrôle après commande : un problème « famille » par pièce en retard ou bloquée, effacé quand elle est à jour.
+ * Jamais corrigé : la pièce ne suit qu'après confirmation (`pieceMecanique.suivreFamille`).
+ */
+export function controlerFamilles(_avant: ModeleAtelier, etat: ModeleAtelier, ctx: ContexteCommande): ResultatCommande {
+  const effets = effetsVides();
+  let problemes = etat.problemes;
+  const avecFamille = (Object.values(etat.objets) as OccurrenceQuelconque[]).filter((o): o is Occurrence<"piece-mecanique"> => estPiece(o) && !!o.params.famille);
+  const vivants = new Set(avecFamille.map((p) => p.id));
+  const orphelins = Object.entries(problemes).filter(([, pb]) => pb.type === "famille" && (!pb.objetId || !vivants.has(pb.objetId)));
+  if (orphelins.length) problemes = Object.fromEntries(Object.entries(problemes).filter(([k]) => !orphelins.some(([id]) => id === k)));
+  for (const p of avecFamille) {
+    const e = etatPieceFamille(etat, p);
+    const message = e.etat === "a-jour" ? null
+      : e.etat === "en-retard" ? `${p.params.nom} : en retard sur la taille active de sa famille`
+      : `${p.params.nom} : ne peut pas suivre sa famille (${e.motif})`;
+    const anciens = Object.entries(problemes).filter(([, pb]) => pb.type === "famille" && pb.objetId === p.id);
+    if (anciens.length === 1 && anciens[0]![1].message === message) continue;
+    if (anciens.length) problemes = Object.fromEntries(Object.entries(problemes).filter(([k]) => !anciens.some(([id]) => id === k)));
+    if (message) { const pb = nouveauProbleme(ctx.ids, "famille", p.id, message); problemes = { ...problemes, [pb.id]: pb }; effets.problemes.push(pb); }
+  }
+  return { etat: problemes === etat.problemes ? etat : { ...etat, problemes }, effets };
+}
+
 /** Résout l'assemblage : poses des pièces libres, emprises, diagnostic sur l'assemblage et ses liaisons. */
 export function resoudreAssemblage(etat: ModeleAtelier, assemblageId: string): ResultatCommande {
   const asm = etat.objets[assemblageId];
@@ -154,7 +238,10 @@ export const reducteursMecanique: Record<string, Reducteur> = {
   "pieceMecanique.creer": (etat, p, ctx) => {
     const b = brutsDe(p);
     const sourceId = lire.chaine(b, "sourceId");
-    const geo = geometrieSource(etat, sourceId);
+    // Pièce de famille (suite d'O61) : `famille: { id, liens }`, source poteau ; sinon copie de la source.
+    const fb = b["famille"] as Brut | undefined | null;
+    const deFamille = fb ? geometrieDeFamille(etat, sourceId, lire.chaine(fb, "id"), lireLiensFamille(fb["liens"])) : null;
+    const geo = deFamille ? { ...deFamille.geo, famille: deFamille.lien } : geometrieSource(etat, sourceId);
     const assemblageId = lire.chaineOuNull(b, "assemblageId");
     const asm = assemblageId ? etat.objets[assemblageId] : undefined;
     if (assemblageId && !estAssemblage(asm)) throw new ErreurCommande("precondition", "assemblageId", `assemblage inconnu : ${assemblageId}`);
@@ -162,6 +249,32 @@ export const reducteursMecanique: Record<string, Reducteur> = {
     const params = { ...b, ...geo, sourceId, assemblageId, nom: lire.chaineOuNull(b, "nom") ?? ((etat.objets[sourceId]!.params as unknown as Brut)["nom"] as string | null) ?? sourceId };
     const r = creerOccurrence(etat, { ...p, niveauId, params }, ctx, "piece-mecanique");
     return assemblageId ? enchainer(r, (e) => resoudreAssemblage(e, assemblageId)) : r;
+  },
+  /**
+   * Pièces de famille qui suivent la taille active, après confirmation : chacune est recalculée depuis son poteau ;
+   * celle qui ne peut pas suivre garde sa géométrie (son problème dit le motif), les autres suivent. Les pièces
+   * réellement mises à jour sont celles des effets `modifies`.
+   */
+  "pieceMecanique.suivreFamille": (etat, p) => {
+    const ids = p["ids"];
+    if (!Array.isArray(ids) || !ids.length || !ids.every((x) => typeof x === "string")) throw new ErreurCommande("invalide", "ids", "« ids » : liste d'identifiants de pièces");
+    const objets = { ...etat.objets };
+    let r: ResultatCommande = { etat, effets: effetsVides() };
+    const assemblages = new Set<string>();
+    for (const id of ids as string[]) {
+      const o = objets[id];
+      if (!estPiece(o)) throw new ErreurCommande("precondition", "ids", `${id} n'est pas une pièce mécanique`);
+      if (!o.params.famille) throw new ErreurCommande("precondition", "ids", `${o.params.nom} n'est pas une pièce de famille`);
+      if (etatPieceFamille(etat, o).etat !== "en-retard") continue;
+      let calcul;
+      try { calcul = geometrieDeFamille(etat, o.params.sourceId ?? "", o.params.famille.id, o.params.famille.liens); } catch { continue; }
+      objets[id] = { ...o, params: validerParams(etat, "piece-mecanique", { ...(o.params as unknown as Brut), ...calcul.geo, famille: calcul.lien }) };
+      r.effets.modifies.push(id);
+      if (o.params.assemblageId) assemblages.add(o.params.assemblageId);
+    }
+    r = { etat: { ...etat, objets }, effets: r.effets };
+    for (const a of assemblages) r = enchainer(r, (e) => resoudreAssemblage(e, a));
+    return r;
   },
   "pieceMecanique.modifier": (etat, p, ctx) => {
     const r = modifierOccurrence(etat, p, ctx, "piece-mecanique");
