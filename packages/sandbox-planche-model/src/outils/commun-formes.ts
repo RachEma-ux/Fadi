@@ -394,7 +394,7 @@ export function messageErreur(e: unknown): string {
   if (e instanceof RangeError && !codeDe(e) && /segments/i.test(e.message)) return MSG_SEGMENTS;
   // Lot L19 (EX-ERR-01) : le code stable suit le message entre crochets ; l'interface le détache et affiche son recours.
   const code = codeDe(e);
-  return e instanceof Error ? `Opération impossible : ${e.message}${code ? ` [${code}]` : ""}` : "Opération impossible.";
+  return e instanceof Error ? `${code === "EX_COMPLEXITY_LIMIT" ? "" : "Opération impossible : "}${e.message}${code ? ` [${code}]` : ""}` : "Opération impossible.";
 }
 
 /** Lot L19 : message et code de diagnostic d'un texte d'erreur d'outil (`null` : texte sans code). */

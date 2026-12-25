@@ -52,8 +52,10 @@ export function codeDe(err: unknown): CodeDiagnostic | null {
  */
 export const PLAFOND_TRIANGLES = 2_000;
 
+const nombre = (x: number): string => Math.round(x).toLocaleString("fr-FR").replace(/\s/g, "\u202f");
+
 export const messagePlafond = (estimes: number, plafond: number): string =>
-  `Opération trop complexe : environ ${Math.round(estimes)} triangles à produire, au-delà du plafond de ${plafond}. Réduisez le profil, le chemin, la segmentation ou le texte.`;
+  `Trop complexe : environ ${nombre(estimes)} triangles, ${nombre(plafond)} au plus. Réduisez le profil, le chemin ou la segmentation.`;
 
 /** Refus avant génération si l'estimation dépasse le plafond (`plafond` réglable, défaut `PLAFOND_TRIANGLES`). */
 export function exigerComplexite(estimes: number, plafond: number = PLAFOND_TRIANGLES): void {

@@ -253,4 +253,14 @@ describe("L19 — message d'outil et code détachable (EX-ERR-01)", () => {
     expect(separerDiagnostic(t)).toEqual({ message: `Opération impossible : ${ERREUR_REVOLUTION_AXE_NUL}`, code: "EX_AXIS_INVALID" });
     expect(separerDiagnostic("Texte libre [EX_INCONNU]")).toEqual({ message: "Texte libre [EX_INCONNU]", code: null });
   });
+
+  it("le refus de complexité dit le compte et le plafond du modèle, sans préfixe ni conseil répété", async () => {
+    const { messageErreur, separerDiagnostic } = await import("./outils/commun-formes.js");
+    for (const plafond of [PLAFOND_TRIANGLES, 10_000]) {
+      const { message, code } = separerDiagnostic(messageErreur(piege(() => exigerComplexite(plafond + 40, plafond))));
+      const n = (x: number) => x.toLocaleString("fr-FR").replace(/\s/g, "\u202f");
+      expect(code).toBe("EX_COMPLEXITY_LIMIT");
+      expect(message).toBe(`Trop complexe : environ ${n(plafond + 40)} triangles, ${n(plafond)} au plus. Réduisez le profil, le chemin ou la segmentation.`);
+    }
+  });
 });
