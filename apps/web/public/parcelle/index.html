@@ -1845,23 +1845,7 @@ root.DesignParcel=Object.freeze({SCHEMA,VERSION,cleanInput,build,fromReport,kml,
     const d=input.display||{},source=['s01','google-earth','manual'].includes(input.source)?input.source:'manual';
     // Older files start with names and shapes visible; subsequent choices are saved independently.
     const labels=typeof d.shapes==='boolean'?d.labels!==false:true;
-    // Recognize this exact source geometry, never a filename or the vertex names alone.
-    const s01=[['B.266',0,0],['B.267',7.29,31.5],['B.268',49.02,2.37],['B.265',31.86,-22.21]],repereS01=points.find(p=>p.id==='B.266');
-    const matchesS01=input.crs==='EPSG:26191'&&points.length===4&&repereS01!==undefined&&s01.every(([id,x,y])=>points.some(p=>p.id===id&&Math.hypot(Number(p.x)-Number(repereS01.x)-x,Number(p.y)-Number(repereS01.y)-y)<.04));
-    let linkedFrontage=remapFrontage(input.frontage,before,points);
-    if(source==='google-earth'&&matchesS01&&(!linkedFrontage||(linkedFrontage.version||0)<3&&!linkedFrontage.roads?.length)){
-      linkedFrontage={...frontage(null,'s01'),customDistances:linkedFrontage?.customDistances||[]};
-    }
-
-    // One-time recovery for the exact contour supplied with 118-Pro-One.kml.
-    // Do not infer a road from a filename, point names, or an arbitrary quadrilateral.
-    const imported118=[[0,0],[16.847693,23.181306],[-24.838223,53.623282],[-32.127246,22.092358]];
-    const indicesDepuis=o=>imported118.map(([x,y])=>points.findIndex(p=>Math.hypot(Number(p.x)-Number(o.x)-x,Number(p.y)-Number(o.y)-y)<.04));
-    const originalIndices=points.map(indicesDepuis).find(indices=>indices.every(i=>i>=0))||[-1];
-    const matchesImported118=source==='google-earth'&&input.crs==='EPSG:26191'&&points.length===4&&originalIndices.every(i=>i>=0)&&new Set(originalIndices).size===4;
-    if(matchesImported118&&(!linkedFrontage||linkedFrontage.version!==4&&!linkedFrontage.roads?.length)){
-      linkedFrontage={version:4,roads:[{id:'frontage-imported-118',name:'Voie riveraine du Lot 118',edge:originalIndices.slice(0,2).map(i=>points[i].id),anchor:null,profile:{...ROAD_PROFILE},regulatory:{axis:10,alignment:null}}],customDistances:linkedFrontage?.customDistances||[]};
-    }
+    const linkedFrontage=remapFrontage(input.frontage,before,points);
     const p=input.provenance||{};
     const provenance={kind:['file','paste','manual','example','fictif'].includes(p.kind)?p.kind:source==='s01'?'example':source==='google-earth'?'file':'manual',filename:text(p.filename,255),entry:text(p.entry,255),openedFrom:text(p.openedFrom,255),feature:text(p.feature,80),edited:p.edited===true};
     return {kind:KIND,version:1,name:input.name,parcelNumber:parcelNumber(input),crs:input.crs,points,source,provenance,dossier:dossier(input.dossier),design:globalThis.DesignParcel.cleanInput(input.design),frontage:frontage(linkedFrontage,source),roadWidth:roadWidth(input.roadWidth),roadWidthEntered:enteredRoadWidth(input.roadWidthEntered),earth:importedEarth,display:{version:2,labels,roads:d.roads===true,roadAxis:d.roadAxis!==false,shapes:d.shapes!==false,dimensions:input.earth&&d.version!==2&&d.earthObjects!==false?true:d.dimensions!==false,lambertArea:typeof d.lambertArea==='boolean'?d.lambertArea:points.length<=12&&(!input.earth||d.dimensions!==false),draggable:d.draggable===true,opacity:number(d.opacity,0,100,12)}};
@@ -2539,7 +2523,7 @@ root.DesignParcel=Object.freeze({SCHEMA,VERSION,cleanInput,build,fromReport,kml,
     return {points,edge,length,distance:offset,source,normal,labels:['AX.'+firstNumber,'AX.'+(firstNumber+1)],center:[(points[0][0]+points[1][0])/2,(points[0][1]+points[1][1])/2]};
   }
   function create({$,F,proj,onChange,onSearch}){
-    let state=F.frontage(null,'s01'),result=null,points=[],found=null,geometrySignature='';
+    let state=F.frontage(null,'manual'),result=null,points=[],found=null,geometrySignature='';
     const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
     function removeButton(label,action){const b=el('button','text-button frontage-delete','Supprimer');b.type='button';b.setAttribute('aria-label',label);b.addEventListener('click',action);return b;}
     function numeric(value,id,label,update,{signed=false,width=false}={}){

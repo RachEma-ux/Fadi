@@ -233,6 +233,10 @@ try {
     const o = await ouvrir(existant.json.id);
     await o.outil.locator("#map-source").filter({ hasText: source }).waitFor();
     assert.ok(!(await o.outil.locator("#exemple-bandeau").isVisible()) && !(await o.outil.locator("#map-empty").isVisible()));
+    // Une parcelle importée ne reçoit aucune voie ni distance réglementaire de sa seule forme.
+    if (data.source === "google-earth") for (const id of ["fold-frontage", "fold-regulatory"]) {
+      await o.outil.locator(`#${id} > summary .fold-resume`).filter({ hasText: /^Non évalué$/ }).waitFor({ state: "attached" });
+    }
     // La commune trouvée à l'ouverture est affichée, sans entrer dans la parcelle.
     await o.outil.locator("#site-info-panel > summary .fold-resume").filter({ hasText: /^Commune de recette$/ }).waitFor({ state: "attached" });
     await vider(o.page);
