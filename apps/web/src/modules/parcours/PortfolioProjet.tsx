@@ -104,8 +104,8 @@ function DiagrammesCites({ diagrammes }: { diagrammes: NonNullable<ElementPortfo
         <span>{remplir(n > 1 ? M.diagrammesPlusieurs : M.diagrammesUn, n)}</span>
       </summary>
       <ul>{diagrammes.map((d, i) => <li key={i}>
-        <span>{remplir(M.diagramme, d.revision, d.zoneRevision)}</span>
-        {d.id && d.zoneId ? <Link className="portfolio-lien-diagramme" state={etatNavigationDiagramme("portfolio")}
+        <span>{d.zoneRevision ? remplir(M.diagramme, d.revision, d.zoneRevision) : remplir(M.diagrammeSansZone, d.revision)}</span>
+        {d.id && d.zoneId && d.zoneRevision ? <Link className="portfolio-lien-diagramme" state={etatNavigationDiagramme("portfolio")}
           to={adresseDiagrammeGeoData({ id: d.id, revision: d.revision, zone: { id: d.zoneId, revision: d.zoneRevision } }, "portfolio")}>
           <Icon name="external-link" /><span>{M.ouvrirDiagramme}</span>
         </Link> : null}

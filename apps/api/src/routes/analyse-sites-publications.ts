@@ -24,7 +24,7 @@
  *
  * L14b, publication figée (migration 0117). Publier une révision, c'est l'exporter vers le projet : le propriétaire de
  * l'étude rattachée, avec le droit d'écriture sur le projet, publie une révision que la route d'export servirait
- * telle quelle (déclarations résolues, sources et contexte autorisés pour l'export, relus dans la transaction). Le
+ * telle quelle (déclarations résolues, sources autorisées pour l'export, site et zones relus dans la transaction). Le
  * rapport est composé par le modèle depuis la révision scellée seulement (`composerRapportSite`), puis enregistré avec
  * l'empreinte SHA-256 de son contenu canonique. La même demande est rejouée en 200 ; une demande réutilisée pour autre
  * chose est refusée (409). À chaque lecture, l'empreinte est revérifiée et les droits courants relus (QA-28) : le
@@ -53,7 +53,7 @@ import type { PoolClient } from "pg";
 import { z } from "zod";
 import {
   cleReferenceRecit, composerRapportSite, contenuCanoniqueSite, contenuK5DepuisSite, decisionK5Studio05, lireContenuK5, PREFIXE_STUDIO05,
-  publierRapportSite, recitCitable, type CarteRecit, type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type PublicationSite, type ReferenceK5,
+  publicationSiteSansZone, publierRapportSite, recitCitable, type CarteRecit, type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type PublicationSite, type ReferenceK5,
   type RevisionEtude,
 } from "@parcours/domain-model";
 import { pool } from "../db/client.js";
@@ -251,12 +251,15 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
     } catch {
       return { statut: 422 as const, code: "invalid_stored_configuration" as const };
     }
-    // Mêmes contrôles que l'export de la révision : déclarations résolues, sources et contexte autorisés à l'export.
+    // Comme l'export de la révision : déclarations résolues et sources autorisées à l'export.
     if (!declarationsResolues({ configuration, sources: v.sources }) || !await verifierSources(ex, utilisateur, v.sources, "export")) {
       return { statut: 422 as const, code: "source_reference_unavailable" as const };
     }
+    // E66 : la zone d'étude GeoData retenue est admise à sa révision courante, sinon aucune étude citant un diagramme ne
+    // se publierait. Le rapport figé en garde l'identifiant, la révision et la surface, jamais le contour ; seul l'auteur
+    // les relit (`publicationSiteSansZone` pour tout autre lecteur). L'export JSON d'une révision, lui, refuse toujours une zone.
     const selection = selectionDeConfiguration(configuration);
-    if (selection && !await resoudreContexteStudio05(ex, utilisateur, selection, "export")) {
+    if (selection && !await resoudreContexteStudio05(ex, utilisateur, selection, "stockage")) {
       return { statut: 422 as const, code: "source_reference_unavailable" as const };
     }
     // Récit : ce que la relecture complète a lu n'a pas changé (verrou partagé, sans calcul).
@@ -502,7 +505,9 @@ studio05DecisionsRouter.get("/:did", async (req, res) => {
   // Règle D-2 / UM-4 : le rôle plateforme seul ne donne jamais accès au contenu d'un projet. Sans accès au projet,
   // l'administrateur décide sur les références et les empreintes ; le rapport ne lui est servi que s'il lit le projet.
   const lisible = !d.archivee && await projetPermis05(d.projet_id, req.user!.id, "read")
-    ? await publicationPour(d.projet_id, req.user!.id, lu.publication, d.conclusions) : null;
+    ? await publicationPour(d.projet_id, req.user!.id,
+      // E66 : la zone d'étude n'est servie qu'à l'auteur, seul à la voir dans GeoData ; les autres lisent la limite.
+      String(lu.ligne.auteur_id) === req.user!.id ? lu.publication : publicationSiteSansZone(lu.publication), d.conclusions) : null;
   // Revue P1 (7920224172) : le texte des conclusions est celui du rapport de l'auteur ; sans lecture du projet,
   // l'administrateur n'en reçoit que la référence (comme Studio 06) ; l'empreinte de la publication la couvre.
   const conclusions = lisible ? lisible.conclusions : d.conclusions.map(({ id, source }) => ({ id, source }));

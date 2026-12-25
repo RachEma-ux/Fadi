@@ -638,11 +638,23 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     await prix(false);
     expect((await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null })).status).toBe(200);
 
+    // E66 : la zone est dans l'espace personnel de l'auteur. Un membre, avec ou sans droit d'export, lit la limite.
+    for (const canExport of [false, true]) {
+      if (canExport) await exportAccordeEnBase(pa, admin.id, true); else await partagerEnBase(pa, admin.id, "lecteur", { canExport });
+      const lu = (await detail()).body.publicationFigee;
+      expect(JSON.stringify(lu)).not.toContain(zoneId);
+      expect(lu.rapport.recit[0].reference.diagramme).not.toHaveProperty("zone");
+      expect(lu.rapport.limites.obligatoires).toContainEqual({ code: "zone-non-montree", texte: "Zone d’étude non montrée" });
+    }
+    expect((await lirePublication()).body.publication.rapport.recit[0].reference.diagramme.zone).toEqual(reference.zone);
+
     // Après approbation : K5 et Portfolio relisent le diagramme (droitsK5Studio05) à chaque lecture.
     const k5 = () => a.client.get(`${base}/${t.body.id}/k5`);
     expect((await k5()).status).toBe(200);
     const recus = await recevoir(pa, a.id);
     expect(recus).toMatchObject([{ titre: "Étude P.156", diagrammes: [{ id: reference.id, zoneId: reference.zone.id, revision: reference.revision, zoneRevision: 1 }] }]);
+    // E66 : le même élément, sans la zone, pour un autre membre du projet.
+    expect((await recevoir(pa, admin.id)).map((e) => e.diagrammes)).toEqual([[{ id: reference.id, revision: reference.revision }]]);
     const refuse = async () => {
       expect((await k5()).status).toBe(409);
       expect(await recevoir(pa, a.id)).toEqual([]);

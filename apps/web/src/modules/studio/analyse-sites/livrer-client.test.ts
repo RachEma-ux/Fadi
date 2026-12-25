@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LIMITE_CARTES_IMPORTEES, LIMITE_RECIT_ABSENT, LIMITE_RESULTATS_SITE } from "@parcours/domain-model";
+import { LIMITE_CARTES_IMPORTEES, LIMITE_RECIT_ABSENT, LIMITE_RESULTATS_SITE, LIMITE_ZONE_NON_MONTREE } from "@parcours/domain-model";
 import dico from "../../../lib/i18n/en.json";
 import {
   cartesRefusees, corpsPublication, htmlPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
@@ -106,6 +106,9 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
     expect(html).not.toMatch(/<script|https?:\/\/|src=/);
     expect(html).toContain(MESSAGES_LIVRER.exportPasRemise);
     expect(html).toContain(LIMITE_RESULTATS_SITE.texte);
+    // E66 : la zone citée n'entre pas dans le fichier ; la limite écrite le dit.
+    expect(html).toContain(LIMITE_ZONE_NON_MONTREE.texte);
+    expect(html).not.toContain("z1");
   });
 
   it("affiche une carte sans titre par le libellé par défaut de son genre, sans l'inventer dans le rapport (ASP-L14b3)", () => {
@@ -121,7 +124,7 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
 
   it("a une traduction anglaise pour chaque texte de l'onglet et chaque limite posée par le serveur", () => {
     const en = dico as Record<string, string>;
-    const textes = [...Object.values(MESSAGES_LIVRER), LIMITE_RECIT_ABSENT.texte, LIMITE_CARTES_IMPORTEES.texte, LIMITE_RESULTATS_SITE.texte]
+    const textes = [...Object.values(MESSAGES_LIVRER), LIMITE_RECIT_ABSENT.texte, LIMITE_CARTES_IMPORTEES.texte, LIMITE_RESULTATS_SITE.texte, LIMITE_ZONE_NON_MONTREE.texte]
       .filter((t) => /[a-zà-ÿ]{2}/i.test(t));
     expect(textes.filter((t) => !en[t])).toEqual([]);
   });

@@ -43,6 +43,8 @@ export const LIMITE_CARTES_IMPORTEES = {
 export const LIMITE_RESULTATS_SITE = {
   code: "resultats-non-cites", texte: "Résultats analytiques non cités : le récit ne cite aucun résultat de calcul enregistré",
 } as const;
+/** Posée à la lecture seulement, jamais figée : elle remplace la zone d'étude pour qui ne la voit pas dans GeoData (E66). */
+export const LIMITE_ZONE_NON_MONTREE = { code: "zone-non-montree", texte: "Zone d’étude non montrée" } as const;
 export type LimiteObligatoireSite = typeof LIMITE_RECIT_ABSENT | typeof LIMITE_CARTES_IMPORTEES | typeof LIMITE_RESULTATS_SITE;
 
 /**
@@ -358,4 +360,39 @@ export function diagrammesCitesSite(recit: readonly CarteRecit[]): DiagrammeCite
     liste.push({ id: d.id, zoneId: d.zone.id, revision: d.revision, zoneRevision: d.zone.revision });
   }
   return liste;
+}
+
+/** Périmètre d'une zone GeoData choisie : ni la parcelle, ni le contour estimé du site. */
+const deZoneGeoData = (p: ContexteSiteStudio05["perimetres"][number]) => p.role !== "parcelle-juridique" && p.estimee !== true;
+
+/** Le rapport désigne-t-il une zone GeoData, par son contexte ou par son récit ? */
+export function designeZoneGeoData(r: Pick<RapportSite, "contexteSite" | "recit">): boolean {
+  return (r.contexteSite?.perimetres.some(deZoneGeoData) ?? false) || r.recit.some((c) => c.reference.genre !== "resultat");
+}
+
+/** Référence d'une carte sans la zone GeoData qu'elle désigne ; un diagramme garde son identité et son empreinte. */
+function referenceSansZone(r: CarteRecit["reference"]) {
+  if (r.genre === "situation") return { genre: r.genre };
+  if (r.genre === "resultat") return r;
+  const { format, id, revision, empreinte } = r.diagramme;
+  return { genre: r.genre, diagramme: { format, id, revision, empreinte } };
+}
+
+/**
+ * E66 : publication lue par un autre compte que son auteur. Les zones GeoData sont dans l'espace personnel de l'auteur ;
+ * leur identifiant, leur révision et leur surface sont retirés, et une limite écrite le dit. L'empreinte reste celle de
+ * l'original, que le serveur a contrôlé avant. Une publication sans zone est rendue telle quelle.
+ */
+export function publicationSiteSansZone(p: PublicationSite) {
+  const r = p.rapport;
+  if (!designeZoneGeoData(r)) return p;
+  return {
+    ...p, zoneRetiree: true as const, empreinteControlee: true as const,
+    rapport: {
+      ...r,
+      contexteSite: r.contexteSite && { ...r.contexteSite, perimetres: r.contexteSite.perimetres.filter((x) => !deZoneGeoData(x)) },
+      recit: r.recit.map((c) => ({ ...c, reference: referenceSansZone(c.reference) })),
+      limites: { ...r.limites, obligatoires: [...r.limites.obligatoires, { ...LIMITE_ZONE_NON_MONTREE }] },
+    },
+  };
 }

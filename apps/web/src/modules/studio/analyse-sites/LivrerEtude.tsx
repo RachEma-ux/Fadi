@@ -236,6 +236,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
         <section className="as-panneau" aria-labelledby="as-livrer-publier">
           <h2 id="as-livrer-publier"><Icon name="upload" size={18} />{M.publierRevision} <span className="as-mono">{etude.revision}</span></h2>
           <p className="as-aide">{M.publicationFigeeAide}</p>
+          <p className="as-aide" data-livrer-zone="">{M.zoneGardee}</p>
           <label>
             {M.conclusionAuteur}
             <textarea rows={4} maxLength={2000} value={conclusion} onChange={(e) => setConclusion(e.target.value)} />

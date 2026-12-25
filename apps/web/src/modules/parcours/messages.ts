@@ -41,6 +41,8 @@ export const MESSAGES_PORTFOLIO = {
   diagrammesUn: "{0} diagramme",
   diagrammesPlusieurs: "{0} diagrammes",
   diagramme: "Diagramme GeoData publié, révision {0}, zone révision {1}",
+  // E66 : la zone est dans l'espace personnel de l'auteur ; un autre lecteur lit la limite, sans lien vers GeoData.
+  diagrammeSansZone: "Diagramme GeoData publié, révision {0}, zone d’étude non montrée",
   ouvrirDiagramme: "Ouvrir dans GeoData",
   diagrammesLecture: "Lecture seule. Révision, zone et droits des couches vérifiés à chaque ouverture du Portfolio.",
 } as const;

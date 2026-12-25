@@ -202,6 +202,7 @@ export const MESSAGES_LIVRER = {
   droitEcriture: "modification",
   droitDiffusion: "diffusion au Parcours",
   publierRevision: "Publier la révision",
+  zoneGardee: "Zone d’étude : le rapport garde l’identifiant, la révision et la surface des zones GeoData citées, jamais leur contour. Vous seul lisez ces références ; tout autre lecteur lit « Zone d’étude non montrée ».",
   publicationFigeeAide: "La publication est figée : une modification ultérieure de l’étude donne une nouvelle révision, jamais une publication modifiée.",
   conclusionAuteur: "Votre conclusion (facultative, 2 000 caractères au plus)",
   limitesDossier: "Limites du dossier",
