@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import type { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import { controlerMigration } from "./migrations-lint.js";
-import { empreinte, indexCree, instructions, lireMigrations, migrer } from "./schema-migrations.js";
+import { empreinte, indexCree, instructions, lireMigrations, migrer, soclePourRejeu } from "./schema-migrations.js";
 
 const dossierMigrations = new URL("./migrations/", import.meta.url);
 const initSql = readFileSync(new URL("./init.sql", import.meta.url), "utf8");
@@ -240,6 +240,29 @@ it("SRC-6c rejoue le socle sans rétrécir le CHECK après 0058 et sans réappli
     appliquerBase: async (_, sql) => { rejoue = sql; },
   });
   expect(resultat).toMatchObject({ baseAppliquee: true, appliquees: [] });
-  expect(rejoue).toEqual(initSql.replace(/^ALTER TABLE geodata_valeurs DROP CONSTRAINT .*motif_absence_check;\r?\nALTER TABLE geodata_valeurs ADD CONSTRAINT .*motif_absence_check .*;$/m, ""));
+  expect(rejoue).toEqual(soclePourRejeu(initSql, new Set(fichiers.map((f) => f.version)), fichiers));
   expect(rejoue).not.toContain("geodata_valeurs_motif_absence_check");
+  // Seules des paires « DROP CONSTRAINT IF EXISTS » / « ADD CONSTRAINT » ont été retirées du socle, rien d'autre.
+  const gardees = new Set(rejoue.split("\n"));
+  const retirees = initSql.split("\n").filter((l) => !gardees.has(l));
+  expect(retirees.length % 2).toBe(0);
+  for (const l of retirees) expect(l).toMatch(/^ALTER TABLE [A-Za-z0-9_."]+ (DROP CONSTRAINT IF EXISTS|ADD CONSTRAINT) [A-Za-z0-9_]+\b/);
+});
+
+it("GEO-599 : rejoué sur une base migrée, le socle laisse en place toute contrainte qu'une migration appliquée a redéfinie", () => {
+  const fichiers = lireMigrations(dossierMigrations);
+  const toutes = new Set(fichiers.map((f) => f.version));
+  const rejoue = soclePourRejeu(initSql, toutes, fichiers);
+  // Rôles des fichiers GeoData élargis par 0028, 0033 et 0126 : la forme historique n'est plus réinstallée.
+  expect(initSql).toMatch(/^ALTER TABLE geodata_fichiers ADD CONSTRAINT geodata_fichiers_role_check /m);
+  expect(rejoue).not.toMatch(/^ALTER TABLE geodata_fichiers (ADD|DROP) CONSTRAINT[^\n]*geodata_fichiers_role_check/m);
+  // Base neuve (aucune version) : socle intact.
+  expect(soclePourRejeu(initSql, new Set(), fichiers)).toBe(initSql);
+  // Cas construits : une paire retirée seulement si la migration est appliquée et si les deux lignes existent.
+  const base = "CREATE TABLE t (r text);\nALTER TABLE t DROP CONSTRAINT IF EXISTS t_r_check;\nALTER TABLE t ADD CONSTRAINT t_r_check CHECK (r IN ('a'));\nSELECT 1;\n";
+  const m = [{ version: "0900", sql: "ALTER TABLE t DROP CONSTRAINT IF EXISTS t_r_check;\nALTER TABLE t ADD CONSTRAINT t_r_check CHECK (r IN ('a', 'b'));\n" }];
+  expect(soclePourRejeu(base, new Set(["0900"]), m)).toBe("CREATE TABLE t (r text);\nSELECT 1;\n");
+  expect(soclePourRejeu(base, new Set(["0901"]), m)).toBe(base);
+  const sansAjout = "ALTER TABLE t DROP CONSTRAINT IF EXISTS t_r_check;\nSELECT 1;\n";
+  expect(soclePourRejeu(sansAjout, new Set(["0900"]), m)).toBe(sansAjout);
 });

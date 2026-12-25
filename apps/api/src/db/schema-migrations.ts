@@ -202,11 +202,26 @@ async function appliquerFichier(client: PoolClient, f: FichierMigration, proprie
 /** Le socle gelé réinstalle le CHECK historique en deux instructions. Après 0058,
  * conserver la contrainte en place, y compris son état de validation. Le journal
  * garde l'empreinte du fichier complet. Les autres instructions restent intactes. */
-export function soclePourRejeu(sql: string, versions: ReadonlySet<string>): string {
-  if (!versions.has("0058")) return sql;
-  const retrait = "ALTER TABLE geodata_valeurs DROP CONSTRAINT IF EXISTS geodata_valeurs_motif_absence_check;";
-  const historique = "ALTER TABLE geodata_valeurs ADD CONSTRAINT geodata_valeurs_motif_absence_check CHECK (motif_absence IN ('non-publiee', 'secret-statistique', 'hors-couverture', 'non-appariee', 'non-comparable', 'non-evaluee', 'sans-objet'));";
-  return sql.replace(retrait + "\n" + historique, "").replace(retrait + "\r\n" + historique, "");
+export function soclePourRejeu(sql: string, versions: ReadonlySet<string>, migrations: readonly Pick<FichierMigration, "version" | "sql">[] = []): string {
+  let socle = sql;
+  if (versions.has("0058")) {
+    const retrait = "ALTER TABLE geodata_valeurs DROP CONSTRAINT IF EXISTS geodata_valeurs_motif_absence_check;";
+    const historique = "ALTER TABLE geodata_valeurs ADD CONSTRAINT geodata_valeurs_motif_absence_check CHECK (motif_absence IN ('non-publiee', 'secret-statistique', 'hors-couverture', 'non-appariee', 'non-comparable', 'non-evaluee', 'sans-objet'));";
+    socle = socle.replace(retrait + "\n" + historique, "").replace(retrait + "\r\n" + historique, "");
+  }
+  // GEO-599 (25.12.2026) : même règle pour toute contrainte qu'une migration appliquée a redéfinie. Le socle la retire puis
+  // la réinstalle dans sa forme historique (deux lignes ALTER TABLE) : rejoué sur une base migrée, il la rétrécissait, ou
+  // échouait sur les lignes déjà admises par la migration (geodata_fichiers_role_check, élargi par 0028, 0033 et 0126 :
+  // une restauration de la préprod s'arrêtait là). La paire n'est retirée que si les deux lignes sont trouvées.
+  for (const m of migrations) {
+    if (!versions.has(m.version)) continue;
+    for (const [, nom] of m.sql.matchAll(/\bADD\s+CONSTRAINT\s+([A-Za-z0-9_]+)/gi)) {
+      const ligne = (verbe: string) => new RegExp(`^ALTER TABLE [A-Za-z0-9_."]+ ${verbe} ${nom}\\b[^\\n]*;\\r?\\n`, "m");
+      const retrait = ligne("DROP CONSTRAINT IF EXISTS"), ajout = ligne("ADD CONSTRAINT");
+      if (retrait.test(socle) && ajout.test(socle)) socle = socle.replace(retrait, "").replace(ajout, "");
+    }
+  }
+  return socle;
 }
 
 /**
@@ -231,7 +246,7 @@ export async function migrer(pool: Pool, o: Options): Promise<RapportMigration> 
       if (faites.get(VERSION_BASE) !== empreinteBase) {
         log({ level: "info", message: faites.has(VERSION_BASE) ? "migration : init.sql a changé, base de départ rejouée" : "migration : base de départ (init.sql) appliquée" });
         const base = await (o.appliquerBase ?? ((c: PoolClient, sql: string) =>
-          appliquerSchemaClient(c, sql, process.env, (m) => log({ level: "warn", message: m }), o.sleep)))(client, soclePourRejeu(o.baseSql, new Set(faites.keys())));
+          appliquerSchemaClient(c, sql, process.env, (m) => log({ level: "warn", message: m }), o.sleep)))(client, soclePourRejeu(o.baseSql, new Set(faites.keys()), fichiers));
         if (base) rapport.base = base;
         await client.query(
           `INSERT INTO schema_migrations (version, name, checksum) VALUES ($1, 'init', $2)
