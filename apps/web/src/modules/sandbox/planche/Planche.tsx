@@ -14214,21 +14214,23 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [enLectureVol, planVol, arreterLectureVol, detache]);
   // Scène de présentation (cas 4, lot C2, volet P, étape 2) : préparée à la demande (Maj+M, G), jamais à l'ouverture ;
   // l'encodeur meshopt est chargé à la première préparation compressée. Le modèle change : la scène préparée tombe.
-  const [scenePres, setScenePres] = useState<{ scene: ScenePresentation; tailles: { complete: number; allegee: number }; modele: unknown } | null>(null);
+  const [scenePres, setScenePres] = useState<{ scene: ScenePresentation; tailles: { complete: number; allegee: number }; modele: unknown; nom: string } | null>(null);
   const [compresserScene, setCompresserScene] = useState(true);
   const [calculScene, setCalculScene] = useState(false);
   const [erreurScene, setErreurScene] = useState<string | null>(null);
   const jetonSceneRef = useRef(0);
   /** Dernière scène composée : une publication reprise ne la recompose pas, ni sa lumière. */
-  const derniereSceneRef = useRef<{ modele: Modele; scene: ScenePresentation } | null>(null);
-  const scenePresValide = scenePres && scenePres.modele === hist.present.modele ? scenePres : null;
+  const derniereSceneRef = useRef<{ modele: Modele; nom: string; scene: ScenePresentation } | null>(null);
+  // Le nom de la Planche est écrit dans la scène : la renommer la fait refaire.
+  const nomScenePres = nomCourant || "Planche";
+  const scenePresValide = scenePres && scenePres.modele === hist.present.modele && scenePres.nom === nomScenePres ? scenePres : null;
   const disponibiliteCommandeScenePres = (id: IdCommandeScenePresentation) => disponibiliteScenePresentation(id, { vide: dessinVide, preparee: scenePresValide !== null && !calculScene });
   /** Scène de la Planche, images des matières comprises ; celle déjà préparée si rien n'a changé. */
   const scenePresentationDe = async (m: Modele) => {
     if (scenePresValide?.modele === m) return scenePresValide.scene;
-    if (derniereSceneRef.current?.modele === m) return derniereSceneRef.current.scene;
-    const scene = preparerScenePresentation(m, { nom: nomCourant || "Planche", images: await imagesDeLaScene(m) });
-    derniereSceneRef.current = { modele: m, scene };
+    if (derniereSceneRef.current?.modele === m && derniereSceneRef.current.nom === nomScenePres) return derniereSceneRef.current.scene;
+    const scene = preparerScenePresentation(m, { nom: nomScenePres, images: await imagesDeLaScene(m) });
+    derniereSceneRef.current = { modele: m, nom: nomScenePres, scene };
     return scene;
   };
   // Lumière des pièces (X-357) : calculée sur cet appareil à la préparation ou à la publication, pour un dessin et un soleil
@@ -14254,7 +14256,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const tailles = { complete: await taille(versions.complete), allegee: await taille(versions.allegee) };
       if (jeton !== jetonSceneRef.current) return;
       setIssueLumiere(issue);
-      setScenePres({ scene, tailles, modele: m });
+      setScenePres({ scene, tailles, modele: m, nom: nomScenePres });
       const r = scene.rapport;
       setMessage(t("planche.presentation.message.prete", { complete: r.trianglesComplete.toLocaleString(NOMBRES), allegee: r.trianglesAllegee.toLocaleString(NOMBRES) }));
     } catch (e) {

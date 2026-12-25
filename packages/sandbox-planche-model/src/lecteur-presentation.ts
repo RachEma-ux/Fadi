@@ -179,13 +179,12 @@ export interface EclairageLecteur {
   /** Lumières chaudes posées dans les locaux (au plus `max`, intensité de chacune). */
   readonly lampes: { readonly max: number; readonly intensite: number };
   /**
-   * Halo : force, seuil de clarté à partir duquel une surface rayonne, et lueur donnée aux vitrages. Le soir, les vitrages
-   * éclairés rayonnent ; de jour ils ne luisent pas, et seules les taches de soleil dépassent le seuil.
+   * Halo des baies éclairées : force, seuil de clarté à partir duquel une surface rayonne, et lueur donnée aux vitrages.
+   * `null` de jour : aucune baie n'est éclairée, et un sol clair au soleil voilerait toute l'image.
    */
-  readonly halo: { readonly force: number; readonly seuil: number; readonly vitres: number };
+  readonly halo: { readonly force: number; readonly seuil: number; readonly vitres: number } | null;
 }
-const HALO_SOIR: EclairageLecteur["halo"] = { force: 0.55, seuil: 0.82, vitres: 1.4 };
-const HALO_JOUR: EclairageLecteur["halo"] = { force: 0.2, seuil: 1.6, vitres: 0 };
+const HALO_SOIR = { force: 0.55, seuil: 0.82, vitres: 1.4 };
 
 /**
  * Éclairage de la copie montrée sans la position du terrain, quand elle porte sa lumière calculée : un ciel de la même clarté
@@ -199,7 +198,7 @@ export const eclairageUniforme = (environnement: boolean): EclairageLecteur => (
   soleil: { couleur: 0xffffff, intensite: 0 },
   exposition: 1,
   lampes: { max: 0, intensite: 0 },
-  halo: HALO_JOUR,
+  halo: null,
 });
 
 /** Direction vers le soleil du lecteur, dans le repère de la scène ; sans soleil de la vue, une direction fixe du dehors. */
@@ -230,7 +229,7 @@ export function eclairageLecteur(environnement: boolean, soleil: Vec3 | null): E
       soleil: { couleur: 0xfff4e2, intensite: 2.6 },
       exposition: 1,
       lampes: { max: 0, intensite: 0 },
-      halo: HALO_JOUR,
+      halo: null,
     };
   if (hauteur > 0)
     return { moment: "crepuscule", ciel: soir, brume: { couleur: 0x6a5f72, proche: 30, lointain: 160 }, hemisphere: { ciel: 0x8a90b8, sol: 0x3a3028, intensite: 0.9 }, soleil: { couleur: 0xffb27a, intensite: 2.0 }, exposition: 1.05, lampes: { max: 12, intensite: 4 }, halo: HALO_SOIR };

@@ -84,6 +84,23 @@ describe("lumière des pièces (X-357)", () => {
     expect(() => preparerLumiere([boite([0, 0, 0], [3000, 1, 3000])], { ...JOUR, pas: 0.25 })).toThrow(SceneTropGrande);
   });
 
+  it("la finesse vient des pièces : un terrain de 300 m porte ombre sans élargir leurs cases, ni tourner la grille", () => {
+    const maison = piece(), sol: SurfaceLumiere = { ...boite([-150, -1, -150], [150, -0.3, 150]), alentours: true };
+    // Un voisin en biais, bien plus long que la maison.
+    const voisin: SurfaceLumiere = { positions: [-60, 0, 20, 60, 0, 50, 60, 30, 50, -60, 30, 20], indices: [0, 1, 2, 0, 2, 3], couleur: [0.6, 0.6, 0.6], opacite: 1, alentours: true };
+    expect(pasDeLumiere([...maison, sol, voisin])).toBe(pasDeLumiere(maison));
+    expect(pasDeLumiere([sol])).toBeGreaterThan(1);
+    const r = { ...JOUR, pas: pasDeLumiere(maison) }, seule = preparerLumiere(maison, r), avec = preparerLumiere([...maison, sol, voisin], r);
+    expect(avec.cases).toBeLessThan(seule.cases + 40_000);
+    const vide = new Float32Array(3 * avec.cases), carte = avec.terminer(vide, vide), carteSeule = seule.terminer(new Float32Array(3 * seule.cases), new Float32Array(3 * seule.cases));
+    // Mêmes cases sous chaque triangle de la maison : l'étendue de ses côtés, dans la carte, ne change pas.
+    const etendue = (c: CarteLumiere, k: number) => {
+      const { indices: t, uv } = c.pieces[k]!;
+      return t.reduce((somme, a, i) => { const b = t[i % 3 === 2 ? i - 2 : i + 1]!; return somme + Math.hypot(uv[2 * b]! - uv[2 * a]!, uv[2 * b + 1]! - uv[2 * a + 1]!); }, 0);
+    };
+    maison.forEach((_, k) => expect(etendue(carte, k)).toBeCloseTo(etendue(carteSeule, k), 3));
+  });
+
   it("l'image garde l'éclairement à 4 % près, du sombre au plein soleil", () => {
     const valeurs = new Float32Array([0, 0, 0, 0.004, 0.004, 0.0038, 0.35, 0.3, 0.22, 2.5, 2.4, 2.2]);
     const c = { largeur: 4, hauteur: 1, valeurs } as CarteLumiere;

@@ -51,14 +51,15 @@ commande est propre à Fadi, hors catalogue (exclue nommément du contrôle du c
   direction est indicative. C'est un rendu, **jamais une étude d'éclairage** : le panneau le dit toujours.
 - **Le soleil direct n'est pas dans l'image** : le lecteur le dessine en ombre nette, une fois par coupe d'étage. L'image ne
   porte que la lumière indirecte, qui varie lentement ; ses cases font de 0,25 m à ce que permet une carte de 2 048 px.
+  Leur finesse vient du bâtiment seul : le relief et les voisins ont leurs propres cases, larges, et portent ombre.
 - **Une lumière ne survit pas à ce qu'elle décrit.** Elle est liée au dessin et à une clé d'éclairage (moment, ciel, soleil).
   Le dessin ou le soleil change : elle est recalculée. Le lecteur ignore une carte dont la clé n'est pas la sienne.
 - **Le calcul n'empêche jamais de publier** : projet trop grand, échec, soleil bas ou couché, la présentation garde
   l'éclairage ordinaire et le panneau dit pourquoi. Annuler pendant une publication ne publie rien.
 - **Couleur renvoyée réduite à 35 %** et **exposition par plan** : choix de rendu, pour qu'un mur coloré ne teinte pas la
   pièce et que la matière choisie reste reconnaissable. La clarté de deux plans ne se compare donc pas.
-- **Halo et grain suivent l'exposition** de la pièce : le même grain partout, et un halo sur les seules taches de soleil. De
-  jour, les vitrages ne luisent plus ; la lueur orangée des maquettes p3a à p3c reste au soir.
+- **Le grain suit l'exposition** de la pièce : le même partout. **Le halo des baies éclairées est du soir** (maquettes p3a à
+  p3c) : de jour, aucune baie n'est éclairée, et un sol clair au soleil voilerait l'image.
 - **Copie montrée sans la position du terrain** : elle a sa propre lumière, celle d'un **ciel uniforme, sans soleil**, calculée
   à la publication en ligne après celle de l'auteur (`lumiereSansPosition`, `TEXCOORD_2`). Le relief et les autres objets
   situés n'y font pas d'ombre. Le serveur n'écrit que celle-ci dans la copie, jamais l'image au soleil ni sa clé : deux

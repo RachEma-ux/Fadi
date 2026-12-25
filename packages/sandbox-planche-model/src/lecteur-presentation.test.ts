@@ -139,11 +139,10 @@ describe("recul sur écran étroit (390 px)", () => {
     expect(c.cible).toEqual({ x: 0, y: 0, z: 1 });
   });
 
-  it("halo : les vitrages ne luisent que le soir ; sous un ciel uniforme, ni soleil, ni lampe, ni dégradé", () => {
+  it("halo des baies éclairées : le soir seulement ; sous un ciel uniforme, ni soleil, ni lampe, ni dégradé", () => {
     const jour = eclairageLecteur(true, { x: 0, y: -0.5, z: 0.87 }), soir = eclairageLecteur(true, { x: 1, y: 0, z: 0.05 });
-    expect([jour.halo.vitres, soir.halo.vitres, eclairageLecteur(true, null).halo.vitres]).toEqual([0, 1.4, 1.4]);
-    expect(jour.halo.seuil).toBeGreaterThan(soir.halo.seuil);
+    expect([jour.halo, soir.halo?.vitres, eclairageLecteur(true, null).halo?.vitres]).toEqual([null, 1.4, 1.4]);
     const u = eclairageUniforme(true);
-    expect([u.soleil.intensite, u.lampes.max, u.brume, new Set(u.ciel!.map((x) => x.couleur)).size, eclairageUniforme(false).ciel]).toEqual([0, 0, null, 1, null]);
+    expect([u.soleil.intensite, u.lampes.max, u.brume, u.halo, new Set(u.ciel!.map((x) => x.couleur)).size, eclairageUniforme(false).ciel]).toEqual([0, 0, null, null, 1, null]);
   });
 });

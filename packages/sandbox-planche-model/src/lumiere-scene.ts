@@ -17,6 +17,8 @@ export interface SurfaceLumiere {
   readonly couleur: V3;
   /** 1 = opaque ; moins = laisse passer la lumière. */
   readonly opacite: number;
+  /** Alentours (relief, voisins) : font de l'ombre et renvoient la lumière, sans rien décider de la finesse des pièces. */
+  readonly alentours?: boolean;
 }
 
 export interface ReglagesLumiere {
@@ -70,6 +72,10 @@ const COULEUR_RENVOYEE = 0.35;
 const COTE_CARTE_MAX = 2048;
 /** Cases visées : environ une minute de calcul sur un fil, un quart de minute sur quatre. */
 const CASES_VISEES = 60_000;
+/** Cases laissées en plus aux alentours, tous ensemble : les leurs sont aussi larges qu'il le faut. */
+const CASES_ALENTOURS = 10_000;
+/** Bâtiment seul ; toutes les surfaces s'il n'y en a pas. */
+const batiment = (l: readonly SurfaceLumiere[]) => (l.some((s) => !s.alentours) ? l.filter((s) => !s.alentours) : l);
 const COS_PLAN = Math.cos((20 * Math.PI) / 180);
 
 /** Trop de surfaces pour une carte de lumière : la scène garde l'éclairage du lecteur. */
@@ -79,8 +85,10 @@ export class SceneTropGrande extends Error {
   }
 }
 
-/** Côté de case (m) : 25 cm pour une maison, plus large quand le bâtiment grandit, pour garder le même temps de calcul. */
-export function pasDeLumiere(surfaces: readonly SurfaceLumiere[]): number {
+/** Côté de case (m) : 25 cm pour une maison, plus large quand le bâtiment grandit, pour garder le même temps de calcul. Les alentours n'y comptent pas. */
+export const pasDeLumiere = (surfaces: readonly SurfaceLumiere[]): number => Math.max(0.25, Math.sqrt(aireDe(batiment(surfaces)) / CASES_VISEES));
+
+function aireDe(surfaces: readonly SurfaceLumiere[]): number {
   let aire = 0;
   for (const { positions: p, indices } of surfaces)
     for (let i = 0; i + 2 < indices.length; i += 3) {
@@ -88,7 +96,7 @@ export function pasDeLumiere(surfaces: readonly SurfaceLumiere[]): number {
       const u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!), v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!);
       aire += Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2;
     }
-  return Math.max(0.25, Math.sqrt(aire / CASES_VISEES));
+  return aire;
 }
 
 /** Découpe une primitive en nappes presque planes (triangles voisins par une arête, normales à moins de 20° de la première). */
@@ -472,7 +480,7 @@ export function calculerLumiere(posees: readonly SurfaceLumiere[], reglages: Reg
 
 export function preparerLumiere(posees: readonly SurfaceLumiere[], reglages: ReglagesLumiere): CalculLumiere {
   // 0. Le calcul se fait dans le repère du bâtiment ; le résultat n'en dépend pas (le ciel ne change pas autour de la verticale).
-  const angle = orientation(posees), ca0 = Math.cos(angle), sa0 = Math.sin(angle);
+  const angle = orientation(batiment(posees)), ca0 = Math.cos(angle), sa0 = Math.sin(angle);
   const surfaces = posees.map((s) => {
     const q = Float64Array.from(s.positions);
     for (let i = 0; i < q.length; i += 3) {
@@ -488,8 +496,9 @@ export function preparerLumiere(posees: readonly SurfaceLumiere[], reglages: Reg
   const o: ReglagesLumiere = { ...reglages, soleil: so && { ...so, vers: [so.vers[0] * ca0 + so.vers[2] * sa0, so.vers[1], so.vers[2] * ca0 - so.vers[0] * sa0] } };
   // 1. Nappes et rangement.
   const cartes: Nappe[] = [];
+  const pasAlentours = Math.max(o.pas, Math.sqrt(aireDe(posees.filter((s) => s.alentours)) / CASES_ALENTOURS));
   surfaces.forEach((s, k) => {
-    for (const x of nappes(s.positions, s.indices)) cartes.push(poserNappe(k, s, x.tri, x.n, o.pas));
+    for (const x of nappes(s.positions, s.indices)) cartes.push(poserNappe(k, s, x.tri, x.n, s.alentours ? pasAlentours : o.pas));
   });
   const cases = cartes.reduce((a, c) => a + c.nx * c.ny, 0);
   const largeur = Math.max(4, ...cartes.map((c) => c.nx), Math.min(COTE_CARTE_MAX, Math.ceil(Math.sqrt(cases * 1.08) / 4) * 4));

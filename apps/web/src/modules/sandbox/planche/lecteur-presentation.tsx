@@ -266,6 +266,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         const portee = lumiereDeLaScene(decompose);
         const uniforme = portee?.lumiere.cle === CLE_CIEL_UNIFORME && a.soleil === null;
         const ecl = uniforme ? eclairageUniforme(a.environnement) : eclairageLecteur(a.environnement, a.soleil);
+        const halo = a.halo ? ecl.halo : null;
         if (ecl.ciel) {
           const ciel = document.createElement("canvas");
           ciel.width = 4;
@@ -356,17 +357,17 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             m.castShadow = !lumiere || (Array.isArray(m.material) ? m.material : [m.material]).some((x) => !x.transparent || matiereCache(x.opacity));
             m.receiveShadow = true;
           }
-          if (a.halo && avecEffets && ecl.halo.vitres > 0)
+          if (halo && avecEffets)
             for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
               const std = mat as THREE.MeshStandardMaterial;
               if (std.transparent && std.opacity < 1 && std.emissive) {
                 if (!emissions.has(std)) emissions.set(std, { couleur: std.emissive.clone(), intensite: std.emissiveIntensity });
                 std.emissive.set(0xffb966);
-                std.emissiveIntensity = ecl.halo.vitres;
+                std.emissiveIntensity = halo.vitres;
               }
             }
         });
-        if ((a.halo || a.etalonnage) && avecEffets) {
+        if ((halo || a.etalonnage) && avecEffets) {
           const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { ShaderPass }, { OutputPass }] = await Promise.all([
             import("three/addons/postprocessing/EffectComposer.js"),
             import("three/addons/postprocessing/RenderPass.js"),
@@ -378,7 +379,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           const r = el.getBoundingClientRect();
           const c = new EffectComposer(renderer);
           c.addPass(new RenderPass(scene3, camera));
-          if (a.halo) c.addPass((passeHalo = new UnrealBloomPass(new THREE.Vector2(r.width, r.height), ecl.halo.force, 0.6, ecl.halo.seuil)));
+          if (halo) c.addPass((passeHalo = new UnrealBloomPass(new THREE.Vector2(r.width, r.height), halo.force, 0.6, halo.seuil)));
           if (a.etalonnage) {
             const g = new ShaderPass(PASSE_ETALONNAGE);
             passeGrain = g as unknown as NonNullable<typeof passeGrain>;
@@ -431,7 +432,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         camera.fov = s.vol.champDeVision;
         camera.updateProjectionMatrix();
         const noterEffets = (postTraitement: boolean) => {
-          setEffets([a.environnement && "ciel", a.environnement && ecl.moment, soleil.castShadow && "ombres", lumiere && "lumiere", postTraitement && composer && a.halo && "halo", postTraitement && composer && a.etalonnage && "grain"].filter(Boolean).join(" "));
+          setEffets([a.environnement && "ciel", a.environnement && ecl.moment, soleil.castShadow && "ombres", lumiere && "lumiere", postTraitement && composer && halo && "halo", postTraitement && composer && a.etalonnage && "grain"].filter(Boolean).join(" "));
         };
         let postTraitement = true;
         noterEffets(postTraitement);
@@ -525,7 +526,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           coupe.constant = c ?? 1e9;
           // Halo et grain s'ajoutent avant l'exposition : ils se règlent sur l'image exposée, sinon une pièce sombre les amplifie.
           const clarte = renderer.toneMappingExposure / ecl.exposition;
-          if (passeHalo) passeHalo.threshold = ecl.halo.seuil / clarte;
+          if (passeHalo && halo) passeHalo.threshold = halo.seuil / clarte;
+          if (halo && postTraitement) for (const mat of emissions.keys()) mat.emissiveIntensity = halo.vitres / clarte;
           if (passeGrain) passeGrain.uniforms.clarte.value = clarte;
           if (passeGrain) passeGrain.uniforms.t.value = reduit ? 0 : (maintenant / 1000) % 100;
           const effetsVoulus = effetsAmbianceC2(profilRef.current);
@@ -534,7 +536,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             for (const [mat, origine] of emissions) {
               if (postTraitement) mat.emissive.set(0xffb966);
               else mat.emissive.copy(origine.couleur);
-              mat.emissiveIntensity = postTraitement ? ecl.halo.vitres : origine.intensite;
+              mat.emissiveIntensity = postTraitement && halo ? halo.vitres : origine.intensite;
             }
             noterEffets(postTraitement);
             images = 0;

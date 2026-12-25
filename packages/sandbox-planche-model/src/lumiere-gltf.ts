@@ -105,12 +105,12 @@ function posesDe(json: Json): { readonly noeud: number; readonly matrice: readon
 /** Surfaces de la scène, une par primitive posée, dans le repère de la scène. */
 export function surfacesDeLumiere(s: GltfDecompose, moyennes: ScenePresentation["moyennes"], destination: DestinationLumiere = "auteur"): SurfaceLumiere[] {
   const tableaux = lireAccesseurs(s), matieres = (s.json["materials"] ?? []) as Json[];
-  return posesDe(s.json).filter((x) => concerne(destination, x.situe)).flatMap(({ noeud, matrice: m }) =>
+  return posesDe(s.json).filter((x) => concerne(destination, x.situe)).flatMap(({ noeud, matrice: m, situe }) =>
     ((s.json["meshes"] as Json[])[(s.json["nodes"] as Json[])[noeud]!["mesh"] as number]!["primitives"] as Json[]).map((pr) => {
       const p = tableaux[pr["attributes"]["POSITION"] as number]!, positions = new Float64Array(p.length);
       for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) positions[i + k] = m[k]! * p[i]! + m[4 + k]! * p[i + 1]! + m[8 + k]! * p[i + 2]! + m[12 + k]!;
       const f = (matieres[pr["material"] as number]?.["pbrMetallicRoughness"]?.["baseColorFactor"] ?? [1, 1, 1, 1]) as number[];
-      return { positions, indices: tableaux[pr["indices"] as number]!, couleur: moyennes.get(pr["material"] as number) ?? ([f[0]!, f[1]!, f[2]!] as const), opacite: f[3] ?? 1 };
+      return { positions, indices: tableaux[pr["indices"] as number]!, couleur: moyennes.get(pr["material"] as number) ?? ([f[0]!, f[1]!, f[2]!] as const), opacite: f[3] ?? 1, ...(situe ? { alentours: true } : {}) };
     }),
   );
 }
