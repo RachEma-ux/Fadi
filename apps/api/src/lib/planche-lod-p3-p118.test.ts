@@ -107,6 +107,13 @@ it.each(SCHEMAS_IFC)("LOD-P3 · %s conserve les six identités P.118, mesure ses
   expect(releve.flatMap(r => r.trous).length).toBe(20);
   // Sommet répété à la suite dans la source : lu une seule fois, sans écart d'aire ; la mention reste (décision du 25.12.2026).
   expect(releve.flatMap(r => (r.sommetsRepetes ? [[r.source.dalleId, r.sommetsRepetes]] : []))).toEqual([["EX118-mezz-SLAB-0", 1]]);
+  const mezzanine = releve.find(r => r.source.dalleId === "EX118-mezz-SLAB-0");
+  assert(mezzanine);
+  expect(mezzanine.trous.length).toBe(4);
+  expect(mezzanine.aireBruteM2).toBeCloseTo(378.27, 2);
+  expect(mezzanine.aireNetteM2).toBeCloseTo(340.35, 2);
+  // Les quatre trous sont mesurés chacun : leur somme est l'aire des vides.
+  expect(mezzanine.trous.reduce((s, t) => s + (t.aireM2 ?? Number.NaN), 0)).toBeCloseTo(37.92, 2);
 
   const sansTrou = releve.find(r => r.source.dalleId === "EX118-ss-SLAB-0");
   assert(sansTrou);
