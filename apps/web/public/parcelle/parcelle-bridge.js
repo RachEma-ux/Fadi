@@ -18,15 +18,16 @@
     const target = path === '/api/parcels' ? base : path.startsWith('/api/parcels/') ? base + path.slice('/api/parcels'.length) : null;
     if (!target) return { ok: false, status: 404, json: async () => ({ error: 'Opération indisponible.' }) };
     const ecrit = !['GET', 'HEAD'].includes((init.method || 'GET').toUpperCase());
-    if (!envoyer && ecrit) throw new Error('Rien n’a été enregistré : ouvrez la parcelle depuis un projet de Fadi.');
+    // Dans un cadre sans ce `fetch` : la page date d'avant cet outil.
+    if (!envoyer && ecrit) throw new Error(parent !== window ? 'Rien n’a été enregistré : cette page est ancienne. Téléchargez votre saisie, puis rechargez la page.' : 'Rien n’a été enregistré : ouvrez la parcelle depuis un projet de Fadi.');
     let r;
     try { r = await (envoyer || fetch)(target, { ...init, credentials: 'include' }); }
     // Une erreur réseau de la page n'est pas une `TypeError` de ce document.
     catch (e) { throw e?.name === 'TypeError' ? new TypeError(e.message) : e; }
     if (r.ok) return r;
     // `error` peut n'être qu'un code : la phrase destinée à la personne est dans `message`.
-    const corps = await r.json();
-    return { ok: false, status: r.status, json: async () => ({ ...corps, error: corps.message || corps.error }) };
+    // Lue par l'outil : une réponse illisible (serveur frontal, corps vide) y a déjà sa phrase.
+    return { ok: false, status: r.status, json: async () => { const corps = await r.json(); return { ...corps, error: corps.message || corps.error }; } };
   }
   if (!crypto.randomUUID) {
     crypto.randomUUID = () => {
