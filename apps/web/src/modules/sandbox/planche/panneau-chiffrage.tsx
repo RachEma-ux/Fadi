@@ -72,7 +72,7 @@ function Calcul({ vue }: { readonly vue: Vue }) {
       <li key={i}>
         <strong>{l.libelle ? <span translate="no">{l.libelle}</span> : classe ? <span className="chiffrage-non-partage">{mot("libelle-non-partage")}</span> : mot("poste", { type: mot("origine." + l.genre), n: String(i + 1) })}</strong>
         {classe && <span translate="no">{mot("lot-code", { lot: l.lot, code: l.code || mot("non-evalue") })}</span>}
-        <span>{mot("quantite-lue", { valeur: l.quantite === null ? mot("non-evalue") : `${formatMontantChiffrage(l.quantite, NOMBRES)}\u00a0${unite(l.unite)}` })}</span>
+        <span>{mot("quantite-lue", { valeur: l.quantite === null ? mot("non-evaluee") : `${formatMontantChiffrage(l.quantite, NOMBRES)}\u00a0${unite(l.unite)}` })}</span>
         {l.code && !classe && <span translate="no">{mot("code-source", { code: l.code, source: l.sourcePrix ?? mot("non-evalue") })}</span>}
         {l.prixUnitaire !== null && <span>{mot("prix-lu", { valeur: montant(l.prixUnitaire, vue.devise) })}</span>}
         {classe && l.sourcePrix && <span translate="no">{mot("source-prix", { source: l.sourcePrix })}</span>}
@@ -268,9 +268,9 @@ export function PanneauChiffrage({ source, classe, lecture, telecharger }: { rea
                 {g && <><br />{evaluable ? `${formatMontantChiffrage(g.quantite!, NOMBRES)}\u00a0${unite(g.unite)}` : mot("non-evalue")}</>}
               </p>
               {l.motifsQuantite?.map(m => <p key={m} className="chiffrage-avis">{t(`planche.metre-classe.motif.${m}`)}</p>)}
-              {(!regroupe.horsQuantite || !ligneEvaluee) && <label className="chiffrage-case">
+              {!regroupe.horsQuantite || !ligneEvaluee ? <label className="chiffrage-case">
                 <input type="checkbox" checked={!!x} disabled={charge} onChange={e => choisirClassement(l, e.target.checked)}/>{mot("retenir")}
-              </label>}
+              </label> : <p data-chiffrage-suit-classement="">{mot("suit-classement")}</p>}
               {x && <label>{mot("libelle-partage")}<input data-chiffrage-libelle={l.id} value={x.libellePartage ?? ""} disabled={charge} maxLength={200} onChange={e => changer(l, { ...x, libellePartage: e.target.value })} /></label>}
             </fieldset>;
           }
@@ -325,8 +325,8 @@ export function PanneauChiffrage({ source, classe, lecture, telecharger }: { rea
       </SectionPliable></div>}
       <SectionPliable key={`partages-${projet}`} nom="partages" titre={mot("partages")} resume={estimatifs.length === 0 ? mot("sans-partage") : estimatifs.length === 1 ? mot("partages.un") : mot("partages.nombre", { n: String(estimatifs.length) })}>
         {estimatifs.length === 0 && <p>{mot("sans-partage")}</p>}
-        {estimatifs.map(e => <details key={e.id} data-chiffrage-partage={e.id}>
-          <summary>{mot("partage-titre", { n: e.id, portee: porteeNom(e.portee) })}</summary>
+        {estimatifs.map(e => <div key={e.id} data-chiffrage-partage={e.id}><SectionPliable nom={`partage-${e.id}`} titre={mot("partage-titre", { n: e.id, portee: porteeNom(e.portee) })}
+          resume={<><span>{montant(e.calcul.total, e.devise)}, </span><span>{couverture(e.calcul.evalues, e.calcul.nombre)}</span></>}>
           <p>{mot("partage-le", { date: new Date(e.partageLe).toLocaleDateString(LOCALE) })}</p>
           <Calcul vue={e} />
           <button type="button" disabled={charge} data-chiffrage-export="" onClick={() => { void action(async () => {
@@ -345,7 +345,7 @@ export function PanneauChiffrage({ source, classe, lecture, telecharger }: { rea
                 setEstimatifs(l => l.filter(x => x.id !== e.id)); setRetirer(null); setAvis(mot("retire"));
               }); }}>{mot("retirer-confirmer")}</button>
             </div>)}
-        </details>)}
+        </SectionPliable></div>)}
       </SectionPliable>
     </>}
   </section>;

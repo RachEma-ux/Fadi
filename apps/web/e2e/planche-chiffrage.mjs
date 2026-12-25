@@ -157,7 +157,8 @@ try {
     }
     // Sections pliées par défaut, résumé d'une ligne ; celles qui restent à remplir sont ouvertes.
     const sections = () => panneau.locator("details[data-section-pliable]").evaluateAll(l => Object.fromEntries(l.map(d => [d.dataset.sectionPliable, d.open])));
-    assert.deepEqual(await sections(), { importer: false, bordereau: true, quantites: true, coefficient: false, partages: false });
+    assert.deepEqual(await sections(), { importer: false, bordereau: true, quantites: true, coefficient: false, partages: false,
+      "partage-4": false, "partage-3": false });
     const deplier = async nom => { if (!(await sections())[nom]) await panneau.locator(`[data-section-pliable='${nom}'] > summary`).click(); };
     const resumeDe = nom => panneau.locator(`[data-section-pliable='${nom}'] > summary .planche-section-resume`).textContent();
     assert.equal(await resumeDe("coefficient"), en ? "None" : "Aucun");
