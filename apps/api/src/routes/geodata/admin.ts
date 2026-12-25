@@ -23,15 +23,24 @@ const exiger = (...c: Capacite[]) => async (req: Request, res: Response, next: N
   next();
 };
 
-adminRouter.get("/admin/versions", exiger("preparer-version", "publier-version"), async (_req, res) => {
+/**
+ * Versions du catalogue commun. `?etat=publiee` : versions publiées seulement, celles sans emprise déclarée d'abord ; sinon les
+ * préparations les plus récentes. `total` compte celles qui répondent à la demande : au-delà de la limite, la liste est incomplète.
+ */
+const VERSIONS_LUES = 200, VERSIONS_PUBLIEES_LUES = 1_000;
+adminRouter.get("/admin/versions", exiger("preparer-version", "publier-version"), async (req, res) => {
+  const etat = req.query["etat"];
+  if (etat !== undefined && etat !== "publiee") return erreur(res, 400, "invalid_input", "État demandé inconnu.", { champs: ["etat"] });
+  const publiees = etat === "publiee";
   const lignes = await requete(`SELECT ${COLONNES_VERSION}, v.preparee_le, (SELECT count(*) FROM geodata_couches c WHERE c.version_id = v.id) AS couches,
-      ST_Area(v.emprise_couverte::geography) AS emprise_aire,
+      ST_Area(v.emprise_couverte::geography) AS emprise_aire, count(*) OVER ()::int AS total,
       CASE WHEN v.emprise_couverte IS NOT NULL THEN coalesce(d.le, v.publiee_le) END AS emprise_le,
       (SELECT jsonb_build_array(ST_XMin(e), ST_YMin(e), ST_XMax(e), ST_YMax(e)) FROM (SELECT ST_Extent(c.emprise) AS e FROM geodata_couches c WHERE c.version_id = v.id) x WHERE e IS NOT NULL) AS etendue
     FROM geodata_versions v JOIN geodata_sources s ON s.id = v.source_id
-    LEFT JOIN (SELECT ressource, max(le) AS le FROM geodata_journal WHERE action = 'version.emprise_declaree' GROUP BY ressource) d ON d.ressource = v.id WHERE v.espace_id IS NULL ORDER BY v.preparee_le DESC LIMIT 200`);
+    LEFT JOIN (SELECT ressource, max(le) AS le FROM geodata_journal WHERE action = 'version.emprise_declaree' GROUP BY ressource) d ON d.ressource = v.id WHERE v.espace_id IS NULL
+    ${publiees ? "AND v.etat = 'publiee' ORDER BY v.emprise_couverte IS NOT NULL, s.titre, v.id" : "ORDER BY v.preparee_le DESC"} LIMIT $1`, [publiees ? VERSIONS_PUBLIEES_LUES : VERSIONS_LUES]);
   // L'emprise déclarée après la publication porte la date du journal ; déclarée avec elle, la date de publication.
-  res.json({ versions: lignes.map((l) => {
+  res.json({ total: lignes.length ? Number(lignes[0]!["total"]) : 0, versions: lignes.map((l) => {
     const v = lireVersion(l);
     return { ...v, prepareeLe: l["preparee_le"], couches: Number(l["couches"]), etendue: l["etendue"], empriseCouverte: v.empriseCouverte && { ...v.empriseCouverte, aireM2: Number(l["emprise_aire"]), declareeLe: l["emprise_le"] } };
   }) });

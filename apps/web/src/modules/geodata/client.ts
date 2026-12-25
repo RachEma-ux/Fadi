@@ -537,7 +537,7 @@ export const api = {
   activerSite: (id: string) => envoyer<SitePriveRecu>(`/sites/${encodeURIComponent(id)}/activer`, "POST", {}),
   desactiverSites: () => envoyer<{ desactives: number }>("/sites-desactiver", "POST", {}),
   supprimerSite: (id: string) => envoyer<void>(`/sites/${encodeURIComponent(id)}`, "DELETE"),
-  versionsAdministrees: () => appeler<{ versions: VersionAdministree[] }>("/admin/versions"),
+  versionsPubliees: () => appeler<{ total: number; versions: VersionAdministree[] }>("/admin/versions?etat=publiee"),
   declarerEmprise: (versionId: string, empriseCouverte: { geometrie: unknown; base: string }) => envoyer<{ id: string }>(`/admin/versions/${encodeURIComponent(versionId)}/emprise-couverte`, "POST", { empriseCouverte }),
   zones: () => appeler<{ zones: ZoneRecue[] }>("/zones"),
   /** GDE-L04b : objets des calques visibles, découpés à la fenêtre du plan, pour le repli SVG sans WebGL. */

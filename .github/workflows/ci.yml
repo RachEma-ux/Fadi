@@ -1221,13 +1221,13 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/projet-contenus node apps/web/e2e/projet-contenus.mjs 2>&1 | tee -a e2e.log
-      # Quatre comptes, données synthétiques, aucune attente fixe. E2E_DEFAUT reprend automatiquement cet appel.
+      # Publie des couches synthétiques, qui ne s'effacent plus : base jetable seulement, hors préproduction (E2E_HORS).
       - name: Recette Partager une carte — membre choisi, liste des accès, retrait, FR/EN à 1 280 et 390 px (apps/web/e2e/partager-carte.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/partager-carte node apps/web/e2e/partager-carte.mjs 2>&1 | tee -a e2e.log
-      # Versions synthétiques retirées en fin de recette, aucune attente fixe. E2E_DEFAUT reprend automatiquement cet appel.
+      # Publie des versions synthétiques, qui ne s'effacent plus : base jetable seulement, hors préproduction (E2E_HORS).
       - name: Recette Emprise couverte — déclaration unique sur une version publiée, FR/EN à 1 280 et 390 px (apps/web/e2e/emprise-couverte.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

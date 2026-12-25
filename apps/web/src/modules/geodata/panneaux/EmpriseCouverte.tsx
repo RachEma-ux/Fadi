@@ -15,6 +15,7 @@ const jour = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(doc
 const km2 = (m2: number | null) => (m2 === null ? "aire non évaluée" : `${(m2 / 1e6).toLocaleString("fr-FR", { maximumSignificantDigits: 3 })} km²`);
 const surface = (z: ZoneRecue) => z.nature === "zone" && (z.geometrie.type === "Polygon" || z.geometrie.type === "MultiPolygon");
 
+const nombre = (n: number) => n.toLocaleString("fr-FR");
 const degres = (x: number) => x.toLocaleString("fr-FR", { maximumFractionDigits: 4 });
 
 type Bornes = readonly [number, number, number, number];
@@ -87,6 +88,7 @@ function Declaration({ version, zones, onDeclaree }: { version: VersionAdministr
       <label>Sur quoi se fonde cette emprise
         <textarea rows={3} value={base} maxLength={500} placeholder="Ex. : notice du producteur, page 4" onChange={(e) => { setBase(e.target.value); setConfirmer(false); }} data-emprise-base />
       </label>
+      <p className="gd-discret">Ce texte sera lisible par toute personne qui consulte la source : ni note interne, ni adresse. Une copie du contour est fixée dans la version ; votre zone reste privée.</p>
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
       {confirmer && zone && <p role="status" data-emprise-confirmation><strong>Cette déclaration est définitive.</strong> <span>Pour la changer, il faudra publier une nouvelle version de la source.</span></p>}
       <div className="gd-actions">
@@ -98,7 +100,7 @@ function Declaration({ version, zones, onDeclaree }: { version: VersionAdministr
 }
 
 export function EmpriseCouverte({ onFermer }: { onFermer(): void }) {
-  const [lu, setLu] = useState<{ versions: readonly VersionAdministree[]; zones: readonly ZoneRecue[] } | null>(null);
+  const [lu, setLu] = useState<{ total: number; versions: readonly VersionAdministree[]; zones: readonly ZoneRecue[] } | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [avis, setAvis] = useState<string | null>(null);
   // L'avis est en tête d'une longue liste : il est amené à l'écran, la version déclarée a quitté sa place.
@@ -106,8 +108,8 @@ export function EmpriseCouverte({ onFermer }: { onFermer(): void }) {
   useEffect(() => { if (avis) lieuAvis.current?.scrollIntoView({ block: "center" }); }, [avis]);
   const charger = useCallback(async () => {
     try {
-      const [v, z] = await Promise.all([api.versionsAdministrees(), api.zones()]);
-      setLu({ versions: v.versions.filter((x) => x.etat === "publiee").sort((a, b) => a.source.titre.localeCompare(b.source.titre, "fr")), zones: z.zones.filter(surface) });
+      const [v, z] = await Promise.all([api.versionsPubliees(), api.zones()]);
+      setLu({ total: v.total, versions: [...v.versions].sort((a, b) => a.source.titre.localeCompare(b.source.titre, "fr")), zones: z.zones.filter(surface) });
       setErreur(null);
     } catch (e) {
       setErreur(message(e));
@@ -144,6 +146,7 @@ export function EmpriseCouverte({ onFermer }: { onFermer(): void }) {
               <input type="search" value={recherche} maxLength={120} onChange={(e) => setRecherche(e.target.value)} data-emprise-recherche />
             </label>
           )}
+          {lu.total > toutes.length && <p role="status" className="gd-alerte" data-emprise-incomplete>{`Liste incomplète : ${nombre(toutes.length)} versions publiées affichées sur ${nombre(lu.total)}. Celles sans emprise déclarée passent en premier ; la recherche ne porte que sur les versions affichées.`}</p>}
           {cherche !== "" && !vues.length && <p role="status">Aucune source ne correspond à cette recherche.</p>}
           <h3>{`À déclarer (${sans.length})`}</h3>
           {!cherche && !sans.length && <p className="gd-discret">Toutes les versions publiées ont une emprise déclarée.</p>}
@@ -152,7 +155,7 @@ export function EmpriseCouverte({ onFermer }: { onFermer(): void }) {
               <li key={v.id} className="gd-carte-couche" data-emprise-version={v.id}>
                 <details>
                   <summary className="gd-jeu-sommaire"><span className="gd-jeu-chevron"><IconeTabler nom="chevron-right" /></span>{titre(v)}</summary>
-                  <Declaration version={v} zones={lu.zones} onDeclaree={() => { setAvis(`Emprise déclarée pour « ${v.source.titre} ».`); void charger(); }} />
+                  <Declaration version={v} zones={lu.zones} onDeclaree={() => { setAvis(`Emprise déclarée pour « ${v.source.titre} ». Dans Studio 05, recalculez les comparaisons déjà enregistrées pour qu’elle soit prise en compte.`); void charger(); }} />
                 </details>
               </li>
             ))}

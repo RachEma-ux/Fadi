@@ -1302,6 +1302,15 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
     expect((await pub.client.get(`${API}/couches/${sans.coucheId}`)).body.version.empriseCouverte).toBeNull();
 
     // 0186 : une version publiée sans emprise en reçoit une, une seule fois ; rien d'autre ne change avec elle.
+    // La liste des versions publiées les donne toutes, même quand plus de 200 préparations sont plus récentes.
+    await pool.query(`INSERT INTO geodata_versions (id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, synthetique)
+      SELECT 'prep-' || i, v.source_id, 'p' || i, encode(sha256(convert_to('prep-' || i, 'UTF8')), 'hex'), v.licence, v.attribution, v.droits, v.crs_source, true
+        FROM geodata_versions v, generate_series(1, 210) i WHERE v.id = $1`, [sans.versionId]);
+    const liste = (await pub.client.get(`${API}/admin/versions?etat=publiee`)).body as { total: number; versions: { id: string; etat: string }[] };
+    expect(liste.versions.map((v) => v.id)).toEqual(expect.arrayContaining([sans.versionId, avec.versionId]));
+    expect(liste.versions.every((v) => v.etat === "publiee")).toBe(true);
+    expect(liste.total).toBe(liste.versions.length);
+    expect((await pub.client.get(`${API}/admin/versions?etat=autre`)).status).toBe(400);
     const declarer = (corps?: object) => pub.client.post(`${API}/admin/versions/${sans.versionId}/emprise-couverte`).send(corps);
     expect((await declarer()).status).toBe(400);
     await expect(pool.query("UPDATE geodata_versions SET emprise_couverte = ST_Multi(ST_MakeEnvelope(-9, 30, -8, 31, 4326)), emprise_couverte_base = 'Notice', libelle = 'autre' WHERE id = $1", [sans.versionId])).rejects.toThrow();

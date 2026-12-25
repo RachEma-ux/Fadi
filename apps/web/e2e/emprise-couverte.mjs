@@ -52,6 +52,9 @@ async function version(nom, titre = nom.startsWith("Z") ? "Réseau homonyme" : `
 // Onze versions et deux sources de même nom : le champ de recherche paraît, l'identifiant les distingue.
 for (let i = 0; i < 9; i++) await version(`Z${i}`);
 const versions = [await version("A"), await version("B"), await version("C")];
+// 210 préparations plus récentes que les versions publiées : aucune ne doit chasser une version publiée de l'écran.
+await sql.query("INSERT INTO geodata_versions (id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, synthetique, preparee_le) SELECT 'prep_' || i || '_' || $1::text, $2, 'p' || i, encode(sha256(convert_to('prep_' || i || $1::text, 'UTF8')), 'hex'), 'Recette', 'Recette', $3, 'EPSG:4326', true, clock_timestamp() FROM generate_series(1, 210) i",
+  [String(T), `src_A_${T}`, { consultation: "autorise", tuiles: "autorise" }]);
 const responsable = await compte("responsable"), autre = await compte("autre");
 await sql.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [responsable.id]);
 const geometrie = { type: "Polygon", coordinates: [[[-9, 30], [-8, 30], [-8, 31], [-9, 31], [-9, 30]]] };
@@ -108,6 +111,21 @@ for (const [i, largeur] of [390, 1280].entries()) {
   await page.context().close();
 }
 
+{
+  const lues = await responsable.appel("GET", "/admin/versions?etat=publiee");
+  check("210 préparations plus récentes : la liste garde chaque version publiée, celles à déclarer d'abord", lues.status === 200 && versions.every((v) => lues.body.versions.some((x) => x.id === v)) && lues.body.versions.every((x) => x.etat === "publiee") && lues.body.total === lues.body.versions.length && lues.body.versions.findIndex((x) => x.empriseCouverte) >= lues.body.versions.filter((x) => !x.empriseCouverte).length, lues.body?.total);
+  check("la liste générale dit combien de versions elle ne montre pas", await responsable.appel("GET", "/admin/versions").then((r) => r.body.versions.length === 200 && r.body.total > 200));
+  check("état inconnu : refusé", (await responsable.appel("GET", "/admin/versions?etat=autre")).status === 400);
+  // Réponse tronquée : l'écran le dit au lieu de laisser croire à une liste complète.
+  const page = await ouvrir(responsable, 390);
+  await page.route("**/geodata/api/admin/versions?etat=publiee", async (r) => { const x = await r.fetch(); await r.fulfill({ response: x, json: { ...(await x.json()), total: 1234 } }); });
+  await page.locator('[data-gd-menu-entree="administration:emprise"]').click();
+  await page.locator("[data-emprise-incomplete]").waitFor();
+  check("liste limitée : l'écran l'annonce", /sur 1\s234/.test(await page.locator("[data-emprise-incomplete]").innerText()));
+  await page.screenshot({ path: `${OUT}/4-incomplete-390.png` });
+  await page.context().close();
+}
+
 // --- Une seule fois --------------------------------------------------------------------------------------------------
 const encore = await declarer(responsable, versions[0], { empriseCouverte: { geometrie, base: "Autre base" } });
 check("seconde déclaration refusée, la première intacte", encore.status === 409 && encore.body.error === "emprise_deja_declaree" && (await enBase(versions[0])).base === "Notice du producteur, page 4", encore);
@@ -131,6 +149,7 @@ check("version retirée : refusée", (await declarer(responsable, versions[1], b
   await page.context().close();
 }
 for (const nom of ["A", "B", "C", "D", ...Array.from({ length: 9 }, (_, i) => `Z${i}`)]) await responsable.appel("POST", `/admin/versions/ver_${nom}_${T}/retirer`, { motif: "Fin de recette" });
+await sql.query("DELETE FROM geodata_versions WHERE id LIKE 'prep\\_%' AND id LIKE '%' || $1::text", [String(T)]);
 check("aucune erreur de page", erreurs.length === 0, erreurs);
 await navigateur.close();
 await sql.end();

@@ -23346,7 +23346,6 @@
   "Cette déclaration est définitive.": "This declaration is permanent.",
   "Pour la changer, il faudra publier une nouvelle version de la source.": "To change it, a new version of the source will have to be published.",
   "Aucune zone enregistrée. Dessinez ou importez d’abord le contour couvert dans « Études », puis revenez ici.": "No saved area. First draw or import the covered outline in “Studies”, then come back here.",
-  "Emprise déclarée pour « {0} ».": "Extent declared for “{0}”.",
   "Fondée sur :": "Based on:",
   "aire non évaluée": "area not assessed",
   "L’emprise couverte de cette version est déjà déclarée ; elle ne change plus.": "The covered extent of this version is already declared; it can no longer change.",
@@ -23358,5 +23357,8 @@
   "Contour choisi, nord en haut ; en pointillé, l’étendue des couches de la source.": "Selected outline, north up; dashed, the extent of the source’s layers.",
   "Ouest {0}°, est {1}°, sud {2}°, nord {3}°.": "West {0}°, east {1}°, south {2}°, north {3}°.",
   "Aucune source ne correspond à cette recherche.": "No source matches this search.",
-  "Déclarée le {0}": "Declared on {0}"
+  "Déclarée le {0}": "Declared on {0}",
+  "Emprise déclarée pour « {0} ». Dans Studio 05, recalculez les comparaisons déjà enregistrées pour qu’elle soit prise en compte.": "Extent declared for “{0}”. In Studio 05, recalculate the comparisons already saved so that it is taken into account.",
+  "Liste incomplète : {0} versions publiées affichées sur {1}. Celles sans emprise déclarée passent en premier ; la recherche ne porte que sur les versions affichées.": "Incomplete list: {0} published versions shown out of {1}. Those without a declared extent come first; the search covers only the versions shown.",
+  "Ce texte sera lisible par toute personne qui consulte la source : ni note interne, ni adresse. Une copie du contour est fixée dans la version ; votre zone reste privée.": "This text can be read by anyone who consults the source: no internal note, no address. A copy of the outline is fixed in the version; your area stays private."
 }
