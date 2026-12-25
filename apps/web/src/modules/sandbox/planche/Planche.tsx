@@ -892,7 +892,7 @@ import { avecCourante, avecInfo, avecNouvelle, chargerIndex, enVariante, enregis
 import { ChoixPeripherique } from "../panneaux/Navigation";
 import { CATALOGUE, LANGUE_INTERFACE, type CleMessage, t } from "../messages";
 import { gesteTient } from "./geste-conserve";
-import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, DialogueSaisieExtension, IconeExtension, ajouterAvis, clePanneauExtension, retirerFichier, retirerSaisie, texteFiche, useExtensionsAjoutees, type AvisAffiche, type FichierDemande, type ReponseActionPanneau, type SaisieOuverte } from "./extensions-installees";
+import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, DialogueSaisieExtension, IconeExtension, ajouterAvis, avisConstat, clePanneauExtension, retirerFichier, retirerSaisie, texteFiche, useExtensionsAjoutees, type AvisAffiche, type FichierDemande, type ReponseActionPanneau, type SaisieOuverte } from "./extensions-installees";
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, suivreSiteHistorique, enregistrer, enregistrerZero, historiqueInitial, joindreZero, operationAAnnuler, operationARetablir, retablir, type EtatZero, type Historique, type Pas } from "./historique";
@@ -12225,6 +12225,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
   }, [paquetsInstalles]);
   const poserAvisExtension = (extension: string, texte: string, genre: AvisAffiche["genre"]) => setAvisExtensions((liste) => ajouterAvis(liste, { cle: ++cleExtensions.current, extension, texte, genre }));
+  // Paquet écarté à la relecture ou lecture en panne : un seul avis, remplacé par le constat suivant, retiré quand tout est lu.
+  const cleConstat = useRef<number | null>(null);
+  useEffect(() => {
+    const a = avisConstat(extensionsAjoutees.constat), ancien = cleConstat.current, cle = ++cleExtensions.current;
+    cleConstat.current = a ? cle : null;
+    setAvisExtensions((liste) => {
+      const reste = liste.filter((x) => x.cle !== ancien);
+      return a ? ajouterAvis(reste, { cle, extension: a.titre, texte: a.texte, genre: "arret" }) : reste.length === liste.length ? liste : reste;
+    });
+  }, [extensionsAjoutees.constat]);
   // ——— Événements adressés aux extensions (lot 7) : dessin, sélection, projet.
   const paquetsRef = useRef(paquetsInstalles);
   paquetsRef.current = paquetsInstalles;

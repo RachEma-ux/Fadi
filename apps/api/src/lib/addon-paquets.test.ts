@@ -1,7 +1,7 @@
 /** Extensions installées côté serveur : lignes → paquets servis et fiches d'administration (pur, sans base). */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { fichesAdminPaquets, fichesComptePaquets, paquetsDeLignes, paquetsDuCompte, type LignePaquet } from "./addon-paquets.js";
+import { fichesAdminPaquets, fichesComptePaquets, paquetsDeLignes, paquetsDuCompte, relireCompte, relireLignes, type LignePaquet } from "./addon-paquets.js";
 
 const essai = (): Record<string, unknown> => JSON.parse(readFileSync(new URL("../../../web/e2e/donnees/essai-commandes.fadi-addon.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const at = new Date("2026-11-26T02:00:00Z");
@@ -34,6 +34,16 @@ describe("extensions installées — lignes de la base", () => {
 
   it("une ligne dont l'identifiant ne correspond pas à sa fiche n'est pas servie", () => {
     expect(paquetsDeLignes([ligne("autre-nom", essai())])).toEqual([]);
+    expect(relireLignes([ligne("autre-nom", essai())]).ecartes).toMatchObject([{ id: "autre-nom", nom: { fr: "Essai des commandes" }, motif: "forme_invalide" }]);
+  });
+
+  it("un compte apprend quels paquets qu'il a installés ne lui sont pas rendus, et pourquoi ; jamais ceux qu'il n'a pas", () => {
+    const lignes = [ligne("casse", { format: "fadi-addon/1" }), ligne("essai-commandes", essai()), ligne("zz-conflit", renomme("zz-conflit", (i) => `Alt+Maj+F${i + 2}`))];
+    const lu = relireCompte(lignes, {});
+    expect(lu.paquets.map((p) => p.fiche.id)).toEqual(["essai-commandes"]);
+    expect(lu.ecartes.map((e) => [e.id, e.nom.fr, e.motif])).toEqual([["casse", "casse", "forme_invalide"], ["zz-conflit", "Essai des commandes", "raccourci_refuse"]]);
+    expect(lu.ecartes[1]!.detail).toContain("« essai-commandes »");
+    expect(relireCompte(lignes, { casse: false, "zz-conflit": false }).ecartes).toEqual([]);
   });
 
   it("écran d'administration : le réglage paraît dans la fiche ; un compte ne reçoit que ce qu'il a installé", () => {

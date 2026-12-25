@@ -38,7 +38,7 @@ import { requireAuth } from "../middleware/require-auth.js";
 import { lireCorpsPreferencesSandbox, reponsePreferences } from "../lib/sandbox-preferences.js";
 import { lireReglagesPlateforme } from "../lib/addons-lecture.js";
 import { basculerPaquet, extensionSandbox, lireChoixPaquets, reglageEnVigueur, type ChoixPaquets } from "@parcours/sandbox-planche-model";
-import { fichesComptePaquets, paquetsDuCompte } from "../lib/addon-paquets.js";
+import { fichesComptePaquets, paquetsDuCompte, relireCompte } from "../lib/addon-paquets.js";
 import { empreintePaquet, extensionsDuDepot } from "../lib/extensions-depot.js";
 import { lireLignesPaquets } from "../lib/addon-paquets-lecture.js";
 import { archiverFichierExtension, BORNES_ARCHIVE, BORNES_METEO, bornesArchive, estNomArchive, LONGUEUR_SOURCE_ARCHIVE, lireArchive, lireOctetsArchive, listerArchives } from "../lib/sandbox-fichiers.js";
@@ -85,7 +85,8 @@ async function versionExtensionLivreeActive(userId: string, id: string): Promise
 }
 
 sandboxPreferencesRouter.get("/extensions", async (req, res) => {
-  res.json({ extensions: paquetsDuCompte(await lireLignesPaquets(), await choixPaquetsDe(req.user!.id)) });
+  const { paquets, ecartes } = relireCompte(await lireLignesPaquets(), await choixPaquetsDe(req.user!.id));
+  res.json({ extensions: paquets, ...(ecartes.length ? { ecartes } : {}) });
 });
 
 // Autorité étroite : seule l’empreinte exacte du paquet Escaliers actif et livré est remontée.

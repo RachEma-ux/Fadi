@@ -1,7 +1,7 @@
 /** Extensions installées (protocole 1.0, lot 3) : règles d'import d'un paquet et relecture de la liste reçue. */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { cleCommandeExtension, estDessinSvg, idBarreExtension, imageIcone, jugerImportPaquet, lirePaquetsInstalles, nomAppelCommande } from "./extensions-installees.js";
+import { cleCommandeExtension, estDessinSvg, idBarreExtension, imageIcone, jugerImportPaquet, lirePaquetsEcartes, lirePaquetsInstalles, nomAppelCommande, relirePaquetsInstalles } from "./extensions-installees.js";
 import type { PaquetExtension } from "./protocole-extensions.js";
 
 const lire = (nom: string): unknown => JSON.parse(readFileSync(new URL(`../../../apps/web/e2e/donnees/${nom}.fadi-addon.json`, import.meta.url), "utf8"));
@@ -105,6 +105,11 @@ describe("relecture de la liste reçue du serveur", () => {
     });
     const conflit = avec((p) => void (p.fiche.id = "conflit"));
     expect(lirePaquetsInstalles([essai(), { format: "x" }, autre, essai(), conflit, null]).map((p) => p.fiche.id)).toEqual(["essai-commandes", "autre"]);
+    const { ecartes } = relirePaquetsInstalles([essai(), { format: "x" }, autre, essai(), conflit, null]);
+    expect(ecartes.map((e) => [e.id, e.nom.fr, e.motif])).toEqual([["", "", "version_non_prise_en_charge"], ["essai-commandes", "Essai des commandes", "identifiant_reserve"], ["conflit", "Essai des commandes", "raccourci_refuse"], ["", "", "forme_invalide"]]);
+    expect(ecartes[2]!.detail).toContain("« essai-commandes »");
+    // Relus après l'envoi : les mêmes, sauf ceux qu'on ne sait pas nommer ou dont le motif est inconnu.
+    expect(lirePaquetsEcartes(JSON.parse(JSON.stringify([...ecartes, { ...ecartes[2], motif: "autre" }, null])))).toEqual([ecartes[1], ecartes[2]]);
     expect(lirePaquetsInstalles("rien")).toEqual([]);
     expect(lirePaquetsInstalles(undefined)).toEqual([]);
   });

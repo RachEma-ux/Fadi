@@ -257,6 +257,43 @@ const commande = (page, id) => page.locator(`[data-outils-commande="extension:${
   await page.context().close();
 }
 
+// ——— 3. Lecture des extensions (X-116) : un paquet écarté est nommé avec son motif, une panne n'est pas une liste vide.
+{
+  const { page } = await ouvrir("fr");
+  check("tout est lu : aucun avis", (await avis(page)).length === 0);
+  const servir = async (repondre) => {
+    await page.unroute("**/sandbox/preferences/extensions");
+    await page.route("**/sandbox/preferences/extensions", repondre);
+    await page.reload();
+    await page.waitForFunction(() => !!window.fadiPlanche);
+  };
+  const json = (corps) => (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(corps) });
+  // Deux extensions aux mêmes raccourcis : la seconde reçue est écartée.
+  const jumelle = { ...paquet, fiche: { ...paquet.fiche, id: "essai-jumelle", nom: { fr: "Essai jumeau", en: "Twin trial" } } };
+  await servir(json({ extensions: [paquet, jumelle] }));
+  await attendreAvis(page, 1);
+  const seul = await avis(page);
+  check("paquet écarté à la relecture : nommé, avec le raccourci en cause", seul.length === 1 && seul[0].genre === "arret" && seul[0].nom === "Essai jumeau" && /non chargée\. Raccourci refusé : .*déjà pris par l'extension « essai-commandes »/.test(seul[0].texte), JSON.stringify(seul));
+  await page.screenshot({ path: join(OUT, "5-extension-ecartee.png") });
+  await servir(json({ extensions: [jumelle, paquet], ecartes: [{ id: "casse", nom: { fr: "casse", en: "casse" }, motif: "forme_invalide", detail: "fiche : objet attendu" }] }));
+  await attendreAvis(page, 1);
+  check("deux paquets écartés, au serveur et ici : un seul avis les nomme", (await avis(page)).length === 1 && /^2 extensions .*casse \(Fichier mal formé.*Essai des commandes \(Raccourci refusé/.test((await dernierAvis(page)).texte), (await dernierAvis(page)).texte);
+  await servir((r) => r.fulfill({ status: 503, body: "" }));
+  await attendreAvis(page, 1);
+  check("serveur en erreur : dit, sans prétendre que la liste est vide", /non lue : le serveur a répondu par une erreur/.test((await dernierAvis(page)).texte), (await dernierAvis(page)).texte);
+  await servir((r) => r.abort());
+  await attendreAvis(page, 1);
+  check("serveur injoignable : dit", /serveur injoignable/.test((await dernierAvis(page)).texte), (await dernierAvis(page)).texte);
+  await page.unroute("**/sandbox/preferences/extensions");
+  await page.route("**/sandbox/preferences/extensions", json({ extensions: [paquet] }));
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.waitForFunction(() => document.querySelectorAll("[data-planche-avis-extension]").length === 0, null, { timeout: 15000 }).catch(() => undefined);
+  await ouvrirListe(page);
+  await deplierExtensions(page);
+  check("retour du réseau : la liste est relue, l'avis disparaît, l'extension est là", (await avis(page)).length === 0 && (await page.locator(`[data-outils-extension-installee="${ID}"]`).count()) === 1);
+  await page.context().close();
+}
+
 if (sql) {
   await lacherPaquets(sql, [ID]);
   await retirerPaquet(sql, ID);

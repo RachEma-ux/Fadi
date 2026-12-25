@@ -5,7 +5,7 @@ import type { ImplantationEscalier } from "./capture-escalier-natif";
  * Extensions installées dans la Planche (protocole 1.0, lot 3) — ce que la Planche montre pour elles :
  *
  *  - `useExtensionsAjoutees` : paquets activés (relus par `lirePaquetsInstalles`) et fiches proposées, relus à l'ouverture et à chaque changement annoncé ;
- *    sans réseau ou sans compte, aucune extension installée n'est offerte ;
+ *    sans compte, aucune extension installée n'est offerte ; une panne ou un paquet écarté est dit (`avisConstat`) ;
  *  - `IconeExtension` : l'icône d'une commande, un dessin SVG du paquet affiché comme une **image** (`<img>`) — rien de
  *    ce qu'il contient ne s'exécute ni n'atteint la page ;
  *  - `AvisExtensions` : les avis au-dessus de la barre d'état (demandés par une extension, ou posés par la Planche
@@ -18,10 +18,10 @@ import type { ImplantationEscalier } from "./capture-escalier-natif";
  * Les textes venus d'une extension sont toujours posés comme du texte, jamais comme du balisage.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BORNES_FICHIER, BORNES_PANNEAU, composerPagePanneau, donneesPanneau, lireMessagePagePanneau, lireNombreSaisi, typeDeFichier, valeursInitiales, validerSaisie, type DemandeEnregistrement, type DemandeOuverture, type DemandeSaisie, type FichePaquetCompte, type FichierLu, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { BORNES_FICHIER, BORNES_PANNEAU, composerPagePanneau, donneesPanneau, lireMessagePagePanneau, lireNombreSaisi, typeDeFichier, valeursInitiales, validerSaisie, type DemandeEnregistrement, type DemandeOuverture, type DemandeSaisie, type FichePaquetCompte, type FichierLu, type PaquetEcarte, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
-import { lireCatalogueExtensionsServeur, lireExtensionsServeur } from "../preferences/client";
+import { ErreurPreferences, lireCatalogueExtensionsServeur, lireExtensionsServeur } from "../preferences/client";
 import { ecouterChangementExtensions } from "../preferences/annonce-extensions";
 
 /** Texte d'une fiche dans la langue de l'interface. */
@@ -32,26 +32,46 @@ export const texteFiche = (x: { readonly fr: string; readonly en: string }): str
  * (fiches sans code de toutes celles que la plateforme propose, activées ou non, pour la recherche d'outil). Relues à
  * l'ouverture, après `recharger()` et quand un autre onglet annonce un changement (écarts 2 et 4, 28 novembre 2026).
  */
-export function useExtensionsAjoutees(): { readonly installees: readonly PaquetExtension[]; readonly catalogue: readonly FichePaquetCompte[]; readonly recharger: () => Promise<void> } {
+export function useExtensionsAjoutees(): { readonly installees: readonly PaquetExtension[]; readonly catalogue: readonly FichePaquetCompte[]; readonly constat: ConstatExtensions | null; readonly recharger: () => Promise<void> } {
+  const [constat, setConstat] = useState<ConstatExtensions | null>(null);
   const [installees, setInstallees] = useState<readonly PaquetExtension[]>([]);
   const [catalogue, setCatalogue] = useState<readonly FichePaquetCompte[]>([]);
   const vivant = useRef(true);
   const recharger = useCallback(async () => {
     const [p, c] = await Promise.allSettled([lireExtensionsServeur(), lireCatalogueExtensionsServeur()]);
     if (!vivant.current) return;
-    if (p.status === "fulfilled") setInstallees(p.value);
+    if (p.status === "fulfilled") setInstallees(p.value.paquets);
+    const neuf = p.status === "fulfilled" ? { ecartes: p.value.ecartes, panne: null } : { ecartes: [], panne: p.reason instanceof ErreurPreferences ? p.reason.statut : -1 };
+    // Le même constat, relu, n'est pas annoncé deux fois.
+    setConstat((avant) => (JSON.stringify(avant) === JSON.stringify(neuf) ? avant : neuf));
     if (c.status === "fulfilled") setCatalogue(c.value);
   }, []);
   useEffect(() => {
     vivant.current = true;
     void recharger();
     const arreter = ecouterChangementExtensions(() => void recharger());
+    const enLigne = () => void recharger();
+    window.addEventListener("online", enLigne);
     return () => {
       vivant.current = false;
+      window.removeEventListener("online", enLigne);
       arreter();
     };
   }, [recharger]);
-  return { installees, catalogue, recharger };
+  return { installees, catalogue, constat, recharger };
+}
+
+/** Dernière lecture des extensions : paquets écartés, ou `panne` (0 : serveur injoignable, sinon son code de réponse). */
+export interface ConstatExtensions { readonly ecartes: readonly PaquetEcarte[]; readonly panne: number | null }
+
+/** Ce que la Planche en dit : rien quand tout est lu, ou sans compte (401 : aucune extension n'est offerte). */
+export function avisConstat(c: ConstatExtensions | null): { readonly titre: string; readonly texte: string } | null {
+  if (!c || c.panne === 401 || (c.panne === null && !c.ecartes.length)) return null;
+  if (c.panne !== null) return { titre: t("extensions.lecture.titre"), texte: c.panne === 0 ? t("extensions.lecture.injoignable") : t("extensions.lecture.erreur") };
+  const motif = (e: PaquetEcarte) => t("extensions.lecture.motif", { motif: t(`extensions.admin.motif.${e.motif}`), detail: e.detail });
+  const [seule] = c.ecartes;
+  if (c.ecartes.length === 1) return { titre: texteFiche(seule!.nom) || t("extensions.lecture.sans-nom"), texte: t("extensions.lecture.ecartee", { motif: motif(seule!) }) };
+  return { titre: t("extensions.lecture.titre"), texte: t("extensions.lecture.ecartees", { nombre: String(c.ecartes.length), liste: c.ecartes.map((e) => `${texteFiche(e.nom) || t("extensions.lecture.sans-nom")} (${motif(e)})`).join(" ; ") }) };
 }
 
 export function IconeExtension({ image, className }: { image: string; className?: string }) {
