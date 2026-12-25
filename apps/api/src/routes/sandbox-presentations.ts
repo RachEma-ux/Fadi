@@ -18,7 +18,9 @@
  *   GET  /:jeton           → { nom, creeLe, publication } pour le propriétaire ou un membre actif d'une organisation
  *                            active dont le propriétaire est aussi membre actif ; révoquée, échue (heure suisse),
  *                            inconnue, d'un compte qui n'est pas actif ou hors des organisations du propriétaire →
- *                            404 { error: "indisponible" }, sans dire lequel. Jamais de lecture publique (point 57 : aucune page publique).
+ *                            404 { error: "indisponible" }, sans dire lequel. Un autre que le propriétaire la lit sans
+ *                            la position du site, comme un lien de consultation (`positionAccordee`) ; une copie dont
+ *                            Fadi ne sait pas la retirer est indisponible pour lui. Jamais de lecture publique (point 57 : aucune page publique).
  *
  * Réponses jamais mises en cache ; aucune écriture n'est possible par le lien.
  */
@@ -26,6 +28,8 @@ import { randomBytes } from "node:crypto";
 import express, { Router, type Response } from "express";
 import { FORMAT_PUBLICATION, LIMITE_PUBLICATION, PUBLICATIONS_ACTIVES_MAX, controlerPublication, echeanceValide, taillePublication, type PresentationLue, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
+import { positionAccordee } from "../lib/position-accordee.js";
+import { lireIsole } from "../lib/projet-contenus/lecture-isolee.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
 /** Corps JSON : 40 Mo décodés, soit environ 54 Mo en base64, plus la marge des champs. */
@@ -104,7 +108,7 @@ sandboxPresentationsRouter.post("/:jeton/revoquer", async (req, res) => {
   res.json({ presentation: presentation(r.rows[0]) });
 });
 
-interface LigneCopie { nom: string; cree_le: Date; scene_complete: Buffer; scene_allegee: Buffer; reglages: Omit<PublicationPresentation, "format" | "nom" | "scenes"> }
+interface LigneCopie { proprietaire_id: string; nom: string; cree_le: Date; scene_complete: Buffer; scene_allegee: Buffer; reglages: Omit<PublicationPresentation, "format" | "nom" | "scenes"> }
 const copieLue = (l: LigneCopie): { nom: string; creeLe: string; publication: PublicationPresentation } => ({
   nom: l.nom,
   creeLe: l.cree_le.toISOString(),
@@ -123,15 +127,16 @@ const copieLue = (l: LigneCopie): { nom: string; creeLe: string; publication: Pu
  * servie aux membres d'un projet qu'après `presentationSansPosition`.
  */
 export async function lirePublicationActive(auteur: string, jeton: string): Promise<(PresentationLue & { creeLe: string }) | null> {
-  const r = await pool.query<LigneCopie>(
+  const r = await pool.query<Omit<LigneCopie, "proprietaire_id">>(
     `SELECT nom, cree_le, scene_complete, scene_allegee, reglages FROM sandbox_presentations
       WHERE jeton = $1 AND proprietaire_id = $2 AND revoque_le IS NULL
         AND (echeance IS NULL OR echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)`,
     [jeton, auteur],
   );
   const l = r.rows[0];
-  return l ? { nom: l.nom, creeLe: l.cree_le.toISOString(), scenes: { complete: l.scene_complete, allegee: l.scene_allegee }, ambiance: l.reglages.ambiance, sons: l.reglages.sons } : null;
+  return l ? { creeLe: l.cree_le.toISOString(), ...presentationLue(l) } : null;
 }
+const presentationLue = (l: Omit<LigneCopie, "proprietaire_id">): PresentationLue => ({ nom: l.nom, scenes: { complete: l.scene_complete, allegee: l.scene_allegee }, ambiance: l.reglages.ambiance, sons: l.reglages.sons });
 
 /** Lecture par le lien : compte connecté, puis propriétaire ou membre d'une organisation du propriétaire. */
 export const presentationLectureRouter = Router();
@@ -142,7 +147,7 @@ presentationLectureRouter.get("/:jeton", async (req, res) => {
   const indisponible = () => void res.status(404).json({ error: "indisponible", message: "Présentation indisponible." });
   if (!JETON.test(jeton)) return indisponible();
   const r = await pool.query<LigneCopie>(
-    `SELECT s.nom, s.cree_le, s.scene_complete, s.scene_allegee, s.reglages FROM sandbox_presentations s
+    `SELECT s.proprietaire_id, s.nom, s.cree_le, s.scene_complete, s.scene_allegee, s.reglages FROM sandbox_presentations s
       WHERE s.jeton = $1 AND ${ACTIVE}
         AND EXISTS (SELECT 1 FROM users u WHERE u.id = s.proprietaire_id AND u.status = 'active' AND u.deletion_requested_at IS NULL)
         AND (s.proprietaire_id = $2 OR EXISTS (
@@ -153,5 +158,10 @@ presentationLectureRouter.get("/:jeton", async (req, res) => {
   const l = r.rows[0];
   if (!l) return indisponible();
   res.setHeader("X-Robots-Tag", "noindex");
-  res.json(copieLue(l));
+  // Rien, à la publication, ne demande encore de montrer la position : aucun droit relevé, donc jamais pour un autre compte.
+  if (l.proprietaire_id === req.user.id || await positionAccordee(l.proprietaire_id, null)) return void res.json(copieLue(l));
+  const issue = await lireIsole(req.user.id, async () => ({ genre: "presentation", publication: presentationLue(l) }), true);
+  if (issue?.etat === "indisponible") return void res.status(503).json({ error: "occupe", message: "Réessayez dans un instant." });
+  if (issue?.etat !== "lu" || !issue.reponse.ok) return indisponible();
+  res.type("json").send(`${JSON.stringify({ nom: l.nom, creeLe: l.cree_le.toISOString() }).slice(0, -1)},"publication":${issue.reponse.copie}}`);
 });

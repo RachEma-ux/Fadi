@@ -28,7 +28,7 @@ const { outputFiles } = await build({
     const lien = {jeton:"copie-essai",creeLe:"2026-01-02T12:00:00Z",nom:"Test",mesure:false,echeance:null,revoqueLe:null};
     function Essai(){
       const [modele,appliquer] = useState(m);
-      const [choix,changer] = useState({nom:"",rubriques:[]});
+      const [choix,changer] = useState({nom:"",rubriques:[],position:false});
       const props = {modele,appliquer,choix,changer,lecture:false};
       return <><ChoisirDossier {...props}/><button id="figer" onClick={()=>window.copie={...lien,modele:figerDossierConsultation(modele,{revision:"revision1",rubriques:choix.rubriques})}}>Test</button>
         <RetourDossier {...props} lien={lien}/></>;
@@ -113,6 +113,9 @@ try {
     await pc6.click();
     assert.deepEqual([...partageB,await point.inputValue()],["",false,""],"Saisies de consultation et PC6 isolées par dessin");
     await page.goto("http://localhost/essai");
+    const ombres=page.locator("[data-planche-consultation-rubrique=ombres]");
+    assert.ok(await ombres.isDisabled(),"L’étude d’ombres dépend de la position");
+    await page.locator("[data-planche-consultation-position]").check();
     for (const c of await page.locator("input[type=checkbox]").all()) await c.check();
     await page.locator("#figer").click();
     copie=await page.evaluate(()=>window.copie);

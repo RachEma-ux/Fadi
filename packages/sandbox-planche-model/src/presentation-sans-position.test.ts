@@ -106,6 +106,12 @@ describe("présentation publiée, sans position", () => {
     expect(presentationSansPosition(publiee(undefined, { sons: { p: son } }))).toMatchObject({ objets: [{ genre: "son" }] });
   });
 
+  it("refuse deux nombres à virgule sans unité, garde les mesures écrites avec la leur", () => {
+    const nommee = (nom: string) => presentationSansPosition(publiee(undefined, { nom }));
+    for (const nom of ["Site 30.76 / -20.12", "Site 30,7 et 20,1", "Site 30‘76 / 20‘12", "Site 30ʼ76 ; 20˙12", `30.76 ${".".repeat(90)} 20.12`, "Villa 5,36 (4,01)"]) expect(nommee(nom), nom).toMatchObject({ ok: false, motif: "texte-coordonnees", objets: [{ genre: "presentation" }] });
+    for (const nom of ["Villa R+3", "Porte 0,90 x 2,10", "T3, 62,15 m² et terrasse 8,40 m²", "Niveau +3,20", "Version 1.2.3", "Écran 1024,5 et 2,5"]) expect(nommee(nom), nom).toMatchObject({ ok: true });
+  });
+
   it("un son sort sans ses étiquettes ; s'il ne se nettoie pas sûrement, il est laissé de côté et nommé à l'auteur", () => {
     const bloc = (nom: string, c: Buffer) => { const t = Buffer.alloc(8); t.write(nom, "latin1"); t.writeUInt32LE(c.length, 4); return Buffer.concat([t, c]); };
     const corps = Buffer.concat([bloc("fmt ", Buffer.from([1, 0, 1, 0, 0x40, 0x1f, 0, 0, 0x80, 0x3e, 0, 0, 2, 0, 16, 0])), bloc("LIST", Buffer.from("+33.7654-007.1234/", "utf16le")), bloc("data", Buffer.alloc(8))]);

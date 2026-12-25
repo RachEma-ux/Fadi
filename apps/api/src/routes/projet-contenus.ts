@@ -55,7 +55,7 @@ const MESSAGES_POSITION: Record<Motif, string> = {
   illisible: "Ce contenu ne peut pas être relu.",
   "a-republier": "Cette présentation a été publiée avant que Fadi sache en retirer le terrain et la parcelle. Publiez-la de nouveau pour la montrer.",
   "geometrie-projetee": "Le dessin est tracé en coordonnées géographiques ou projetées : sa position ne peut pas être retirée.",
-  "texte-coordonnees": "Un nom ou un texte contient des coordonnées ou un système de repérage.",
+  "texte-coordonnees": "Un nom ou un texte contient des coordonnées, un système de repérage, ou deux nombres à virgule sans unité qui pourraient situer le terrain.",
   "image-illisible": "Une image du dessin ne peut pas être débarrassée de ses métadonnées.",
 };
 const refusPosition = (motif: Motif) => ({ motif, message: MESSAGES_POSITION[motif] });
