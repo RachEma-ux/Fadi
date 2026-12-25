@@ -3,7 +3,7 @@
  * route de téléchargement est jouée avec ses vrais contrôles, base simulée.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -27,8 +27,8 @@ import type { PiloteObjet } from "../../stockage-objet/pilote.js";
 import { terrainRouter } from "../../../routes/geodata/terrain.js";
 import { StockageTerrain } from "./stockage.js";
 import {
-  AGE_EXPORT_INCONNU_MS, bilanEnDefaut, cleObjetTerrain, decrireBilanDerives, lireConfigDerives, objetExportAPurger, piloteDerives, PREFIXE_OBJETS_TERRAIN,
-  rapatrierDerives, synchroniserDerives, type EtatExport, type ReferenceTerrain,
+  AGE_EXPORT_INCONNU_MS, bilanEnDefaut, cleObjetTerrain, consignerCopie, decrireBilanDerives, lireConfigDerives, objetExportAPurger, piloteDerives, PREFIXE_OBJETS_TERRAIN,
+  rapatrierDerives, suivreDefauts, synchroniserDerives, type DefautDerive, type EtatExport, type ReferenceTerrain,
 } from "./stockage-derives.js";
 
 const S3 = { FADI_S3_ENDPOINT: "https://s3.exemple.invalid", FADI_S3_REGION: "r", FADI_S3_BUCKET: "fadi-test", FADI_S3_ACCESS_KEY_ID: "id-test", FADI_S3_SECRET_ACCESS_KEY: "secret-test" };
@@ -254,6 +254,55 @@ describe("purge : mêmes états que sur le volume", () => {
   });
 });
 
+describe("fichier illisible sur le volume", () => {
+  const cles = ["derives/v1/a.tif", "derives/v1/b.tif", "derives/v1/c.tif"];
+  /** Lien qui tourne en rond : ELOOP à chaque lecture, même pour root. */
+  const casser = (cle: string) => { rmSync(stockage.chemin(cle)); symlinkSync(stockage.chemin(cle), stockage.chemin(cle)); };
+  const tour = async (avant: readonly DefautDerive[] = [], o = {}) => { const b = await synchroniserDerives(ex, stockage, objets, o); return { b, defauts: suivreDefauts(avant, b) }; };
+  beforeEach(() => { refs = cles.map((c) => poser(c, c)); });
+
+  it("au milieu : sauté et nommé, les suivants sont copiés ; réparé, il est copié à la passe suivante", async () => {
+    casser(cles[1]!);
+    const un = await tour();
+    expect(un.b).toMatchObject({ copies: 2, illisibles: ["derives/v1/b.tif (ELOOP)"], panne: null, suite: null, enRetard: 0 });
+    expect(objets.m.has("geodata_terrain/derives/v1/c.tif")).toBe(true);
+    expect(bilanEnDefaut(un.b)).toBe(true);
+    expect(decrireBilanDerives(un.b)).toContain("derives/v1/b.tif (ELOOP)");
+    expect(un.defauts).toEqual([{ cle: "derives/v1/b.tif", motif: "illisible", detail: "ELOOP" }]);
+    rmSync(stockage.chemin(cles[1]!)); poser(cles[1]!, cles[1]!);
+    const deux = await tour(un.defauts);
+    expect(deux).toMatchObject({ b: { copies: 1, conformes: 2, illisibles: [] }, defauts: [] });
+  });
+  it("clé hors format en base : même traitement", async () => {
+    refs.splice(1, 0, { cle: "ailleurs/x.tif", empreinte: sha("x"), taille: 1 });
+    expect((await tour()).b).toMatchObject({ copies: 3, illisibles: ["ailleurs/x.tif (clé hors format)"], panne: null });
+  });
+  it("une passe coupée n'oublie pas un défaut qu'elle n'a pas revu ; un fichier que la base n'attend plus en sort", async () => {
+    casser(cles[1]!);
+    const { defauts } = await tour();
+    const coupee = await tour(defauts, { dureeMaxMs: 0 });
+    expect(coupee.b.suite).not.toBeNull();
+    expect(coupee.defauts).toEqual(defauts);
+    refs = refs.filter((r) => r.cle !== cles[1]);
+    expect((await tour(defauts, { dureeMaxMs: 0 })).defauts).toEqual([]);
+  });
+  it("journal : une ligne par changement, le nouveau fichier en défaut compris ; sain seulement après une passe complète", async () => {
+    const ecrits: { resultat: string; details: { nombre: number; fichiers: DefautDerive[] } }[] = [];
+    const journal = { query: async (_t: string, v: unknown[]) => { ecrits.push({ resultat: String(v[1]), details: JSON.parse(String(v[2])) }); return { rows: [] }; } } as never;
+    let etat: string | null = null, defauts: DefautDerive[] = [];
+    const passer = async (o = {}) => { const t = await tour(defauts, o); defauts = t.defauts; etat = await consignerCopie(journal, etat, t.b, defauts); return ecrits.length; };
+    expect(await passer({ dureeMaxMs: 0 })).toBe(0);
+    casser(cles[1]!);
+    expect([await passer(), await passer()]).toEqual([1, 1]);
+    casser(cles[2]!); objets.m.clear();
+    expect(await passer()).toBe(2);
+    expect(ecrits[1]).toMatchObject({ resultat: "echec", details: { nombre: 2, fichiers: [{ cle: cles[1] }, { cle: cles[2] }] } });
+    for (const c of [cles[1]!, cles[2]!]) { rmSync(stockage.chemin(c)); poser(c, c); }
+    expect([await passer(), await passer()]).toEqual([3, 3]);
+    expect(ecrits[2]).toMatchObject({ resultat: "succes", details: { nombre: 0, fichiers: [] } });
+  });
+});
+
 describe("rapatriement d'un dérivé perdu", () => {
   it("remis à l'identique ; une copie altérée n'est jamais remise", async () => {
     refs = [poser("derives/v1/altitude.tif", "altitude"), poser("derives/v1/pente.tif", "pente")];
@@ -262,7 +311,11 @@ describe("rapatriement d'un dérivé perdu", () => {
     const b = await synchroniserDerives(ex, stockage, objets);
     expect(b.aRapatrier.map((r) => r.cle)).toEqual(refs.map((r) => r.cle));
     objets.m.get("geodata_terrain/derives/v1/pente.tif")!.corps = Buffer.from("PENTE");
-    await expect(rapatrierDerives(stockage, objets, b.aRapatrier)).rejects.toThrow(/altérée/);
+    const horsFormat = { cle: "originaux/x", empreinte: sha("x"), taille: 1 };
+    // L'altérée passe la première : les autres sont remises quand même.
+    expect(await rapatrierDerives(stockage, objets, [b.aRapatrier[1]!, horsFormat, b.aRapatrier[0]!])).toEqual({
+      remis: ["derives/v1/altitude.tif"], nonRemis: ["derives/v1/pente.tif (copie altérée)", expect.stringMatching(/^originaux\/x \(.*refusée/)],
+    });
     expect(readFileSync(stockage.chemin("derives/v1/altitude.tif"), "utf8")).toBe("altitude");
     expect(existsSync(stockage.chemin("derives/v1/pente.tif"))).toBe(false);
     expect(readdirSync(join(racine, "travail"))).toEqual([]);
@@ -316,7 +369,10 @@ describe("téléchargement d'un export dont le fichier manque sur le volume", ()
   });
   it("panne du stockage objet : 503 motivé ; réglage absent : la copie n'est pas lue", async () => {
     objets.panne = true;
+    const dit = vi.spyOn(console, "error").mockImplementation(() => {});
     const r = await telecharger();
+    expect(dit.mock.calls.flat().join()).toMatch(/exports\/gdte_1\/1\/courbes\.geojson \(.+\)/);
+    dit.mockRestore();
     expect(r.statut).toBe(503);
     expect(r.corps).toContain("fichier_indisponible");
     expect(r.entetes.get("content-disposition")).toBeNull();
@@ -324,5 +380,32 @@ describe("téléchargement d'un export dont le fichier manque sur le volume", ()
     vi.stubEnv("FADI_TERRAIN_DERIVES", "");
     expect((await telecharger()).statut).not.toBe(200);
     expect(objets.appels).toEqual([]);
+  });
+});
+
+describe("état de la copie pour l'administration GeoData", () => {
+  const lire = async (role: string | null, ligne: unknown) => {
+    base.query.mockImplementation(async (t: string) => ({ rows: t.includes("geodata_roles") ? (role ? [{ role }] : []) : t.startsWith("SELECT le, resultat") && ligne ? [ligne] : [] }));
+    const app = express();
+    app.use((req, _res, next) => { (req as unknown as { user: { id: string } }).user = { id: "u1" }; next(); });
+    app.use(terrainRouter);
+    const s = app.listen(0, "127.0.0.1");
+    await new Promise((r) => s.once("listening", r));
+    try {
+      const r = await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/terrain/administration/copie`);
+      return { statut: r.status, corps: await r.json() as Record<string, unknown> };
+    } finally { s.close(); }
+  };
+  const fichiers = [{ cle: "derives/v1/b.tif", motif: "illisible", detail: "EACCES" }];
+  const ligne = { le: new Date("2026-12-25T21:00:00Z"), resultat: "echec", details: { panne: null, attendus: 5, effacementsRefuses: 0, nombre: 1, fichiers } };
+
+  it("réservé au responsable de publication ; fichiers nommés", async () => {
+    expect(await lire(null, ligne)).toMatchObject({ statut: 403, corps: { error: "forbidden" } });
+    expect(await lire("responsable-publication", ligne)).toEqual({ statut: 200, corps: { active: false, etat: { depuis: "2026-12-25T21:00:00.000Z", enDefaut: true, panne: null, attendus: 5, effacementsRefuses: 0, nombre: 1, fichiers } } });
+  });
+  it("copie activée sans rien de consigné ; ligne écrite avant ce lot, sans liste", async () => {
+    for (const [k, v] of Object.entries({ FADI_TERRAIN_DERIVES: "miroir", ...S3 })) vi.stubEnv(k, v);
+    expect((await lire("responsable-publication", null)).corps).toEqual({ active: true, etat: null });
+    expect((await lire("responsable-publication", { ...ligne, details: { bilan: "x" } })).corps).toMatchObject({ etat: { enDefaut: true, nombre: 0, fichiers: [] } });
   });
 });

@@ -54,7 +54,7 @@ import { resoudreFiche } from "../lib/geodata/acquisitions/fiches.js";
 import { adaptateurFicheQualifiee, adaptateurTerrain, lancerChaineImport, rendreBail, traiterUneExecution, type PriseEnCours } from "../lib/geodata/acquisitions/execution.js";
 import { controlerQualite, deciderRevue, traiterVersion, versionsATraiter } from "../lib/geodata/terrain/traitement.js";
 import { expirerExports, lireDureeExportsTerrainHeures, reconcilierExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
-import { bilanEnDefaut, decrireBilanDerives, DUREE_PASSE_MANUELLE_MS, PASSE_DERIVES_MS, piloteDerives, rapatrierDerives, synchroniserDerives } from "../lib/geodata/terrain/stockage-derives.js";
+import { bilanEnDefaut, decrireBilanDerives, DUREE_PASSE_MANUELLE_MS, PASSE_DERIVES_MS, piloteDerives, consignerCopie, rapatrierDerives, suivreDefauts, synchroniserDerives, type DefautDerive } from "../lib/geodata/terrain/stockage-derives.js";
 import { publierVersion } from "../lib/geodata/terrain/services.js";
 import { calculerDerives } from "../lib/geodata/terrain/derives.js";
 import { ecrireFixture } from "../lib/geodata/terrain/fixtures-synthetiques.js";
@@ -294,6 +294,8 @@ async function principal(): Promise<void> {
       let prochainePasse = 0;
       let defautPrecedent = false;
       let suiteCopie: string | null = null;
+      let defautsCopie: DefautDerive[] = [];
+      let etatConsigne: string | null = null;
       // Une connexion par tour, rendue pendant la pause ; un tour coupé par la perte de la base est repris (B0e).
       // Sonde de vie (terrain-worker) : battement au début de chaque tour et de chaque pause.
       await boucleTravailleur({
@@ -326,14 +328,13 @@ async function principal(): Promise<void> {
             try {
               const b = await synchroniserDerives(client, stockage(), copie, { depuis: suiteCopie });
               suiteCopie = b.suite;
+              defautsCopie = suivreDefauts(defautsCopie, b);
               const defaut = bilanEnDefaut(b);
               // Suite des copies au tour suivant ; de simples contrôles restants attendent la passe ordinaire (service lent).
               if (b.copies && b.enRetard && !b.panne) prochainePasse = 0;
               if (defaut) console.error(`Copie des dérivés : ${decrireBilanDerives(b)}.`);
               else if (b.copies || b.purges || defautPrecedent) console.log(`Copie des dérivés : ${decrireBilanDerives(b)}.`);
-              // Une panne et son retour sont consignés une fois chacun, lisibles dans l'administration GeoData.
-              if (continu && defaut !== defautPrecedent) await client.query("INSERT INTO geodata_journal (action, resultat, details) VALUES ('terrain.derives.copie', $1, $2)",
-                [defaut ? "echec" : "succes", JSON.stringify({ bilan: decrireBilanDerives(b).slice(0, 2000) })]);
+              if (continu) etatConsigne = await consignerCopie(client, etatConsigne, b, defautsCopie); // lu par l'administration GeoData
               defautPrecedent = defaut;
             } catch (e) {
               if (connexionPerdue(e)) throw e;
@@ -350,8 +351,9 @@ async function principal(): Promise<void> {
       const passe = () => synchroniserDerives(pool, stockage(), copie, { dureeMaxMs: DUREE_PASSE_MANUELLE_MS });
       let b = await passe();
       if (process.argv.includes("--rapatrier") && !b.panne) {
-        const remis = await rapatrierDerives(stockage(), copie, b.aRapatrier.filter((r) => r.cle.startsWith("derives/")));
+        const { remis, nonRemis } = await rapatrierDerives(stockage(), copie, b.aRapatrier.filter((r) => r.cle.startsWith("derives/")));
         console.log(`Dérivés remis sur le volume : ${remis.length ? remis.join(", ") : "aucun"}.`);
+        if (nonRemis.length) console.error(`Dérivés non remis : ${nonRemis.join(", ")}.`);
         if (remis.length) b = await passe();
       }
       console.log(`Copie des dérivés : ${decrireBilanDerives(b)}.`);
