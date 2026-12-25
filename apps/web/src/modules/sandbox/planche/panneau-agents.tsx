@@ -10,6 +10,7 @@ import { SectionAssistantIntegre } from "./assistant-integre";
  */
 import { PanneauPropositionsAgents,type PropsPropositionsAgents } from "./panneau-propositions-agents";
 import { CatalogueAgents } from "./catalogue-agents";
+import { SectionPliable } from "./section-pliable";
 import { afficherRaccourci } from "./outils-planche";
 import { useCallback, useEffect, useState } from "react";
 import { JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, type Pictogramme as PictogrammeRegistre } from "@parcours/sandbox-planche-model";
@@ -34,6 +35,12 @@ export const usageAgent = (iso: string | null, maintenant = new Date()): string 
   if (!iso) return t("planche.agents.jamais");
   return memeJour(new Date(iso), maintenant) ? t("planche.agents.aujourdhui", { heure: heureAgent(iso) }) : dateAgent(iso);
 };
+
+/** Résumé de « Jetons », section pliée. Avant la première lecture, rien n'est affirmé. */
+export const resumeJetons = (jetons: readonly Pick<JetonAgentLu, "expireLe" | "revoqueLe">[] | null, maintenant = Date.now()): string =>
+  jetons === null ? t("planche.agents.resume.non-lu")
+    : jetons.length === 0 ? t("planche.agents.jetons.aucun")
+    : t("planche.agents.jetons.resume", { n: String(jetons.filter((j) => !j.revoqueLe && Date.parse(j.expireLe) > maintenant).length), total: String(jetons.length) });
 
 const MESSAGES_REFUS: Readonly<Record<string, CleMessage>> = {
   invalid_password: "planche.agents.erreur.mot-de-passe",
@@ -81,6 +88,8 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
   const [revisionPropositions, rafraichirPropositions] = useState(0);
   const [jetons, setJetons] = useState<readonly JetonAgentLu[]>([]);
   const [journal, setJournal] = useState<readonly EvenementAgentLu[]>([]);
+  /** Jetons et journal ont été lus au moins une fois : avant, un résumé dit « Non lu », jamais « Aucun ». */
+  const [lu, setLu] = useState(false);
   const [nom, setNom] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
   const [toutes, setToutes] = useState(false);
@@ -128,6 +137,7 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
       const [j, e] = await Promise.all([apiAgentsPlanche.jetons(), apiAgentsPlanche.journal()]);
       setJetons(j);
       setJournal(e.filter((x) => x.acteur === "agent"));
+      setLu(true);
       setErreur(null);
     } catch (e) {
       setErreur(messageRefus(e));
@@ -223,8 +233,8 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
             </p>
           </div>
         ) : (
-          <section aria-labelledby="planche-agents-creer">
-            <h4 id="planche-agents-creer">{t("planche.agents.creer.titre")}</h4>
+          <SectionPliable nom="agents-creer" titre={t("planche.agents.creer.titre")}
+            resume={joursValides ? t(n === 1 ? "planche.agents.creer.resume.jour" : "planche.agents.creer.resume", { portee: t(toutes ? "planche.agents.creer.resume.toutes" : "planche.agents.creer.resume.une"), n: String(n) }) : t("planche.agents.creer.resume.a-corriger")}>
             <form
               className="planche-agents-formulaire"
               onSubmit={(e) => {
@@ -258,11 +268,10 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
                 </button>
               </div>
             </form>
-          </section>
+          </SectionPliable>
         )}
 
-        <section aria-labelledby="planche-agents-jetons">
-          <h4 id="planche-agents-jetons">{t("planche.agents.jetons.titre")}</h4>
+        <SectionPliable nom="agents-jetons" titre={<span id="planche-agents-jetons">{t("planche.agents.jetons.titre")}</span>} resume={resumeJetons(lu ? jetons : null)}>
           {jetons.length === 0 ? (
             <p className="planche-agents-vide">{t("planche.agents.jetons.aucun")}</p>
           ) : (
@@ -295,13 +304,12 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
               </tbody>
             </table>
           )}
-        </section>
+        </SectionPliable>
 
         <SectionAssistantIntegre planche={plancheId} version={versionVue ?? null} incarnation={incarnationVue ?? null}
           lecture={lectureAssistant} rafraichirPropositions={() => rafraichirPropositions(n => n + 1)} />
 
-        <section aria-labelledby="planche-agents-brancher">
-          <h4 id="planche-agents-brancher">{t("planche.agents.brancher.titre")}</h4>
+        <SectionPliable nom="agents-brancher" titre={t("planche.agents.brancher.titre")} resume={t("planche.agents.brancher.resume")}>
           <p className="planche-agents-valeur">
             {t("planche.agents.brancher.adresse")} <code translate="no" data-planche-agents-adresse>{adresse}</code>{" "}
             <button type="button" onClick={() => copier(adresse)} data-planche-agents-copier-adresse>{t("planche.agents.copier")}</button>
@@ -316,10 +324,10 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
               <code translate="no">{commandeRelaisLocal(origine)}</code>
             </div>
           )}
-        </section>
+        </SectionPliable>
 
-        <section aria-labelledby="planche-agents-journal">
-          <h4 id="planche-agents-journal">{t("planche.agents.journal.titre")}</h4>
+        <SectionPliable nom="agents-journal" titre={t("planche.agents.journal.titre")}
+          resume={!lu ? t("planche.agents.resume.non-lu") : journal[0] ? t("planche.agents.journal.resume", { le: usageAgent(journal[0].le) }) : t("planche.agents.journal.aucun")}>
           {journal.length === 0 ? (
             <p className="planche-agents-vide">{t("planche.agents.journal.aucun")}</p>
           ) : (
@@ -327,7 +335,7 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
               {journal.slice(0, 50).map((e) => <li key={e.id}>{ligneJournalAgent(e)}</li>)}
             </ul>
           )}
-        </section>
+        </SectionPliable>
         {erreur && <p role="alert" className="planche-agents-erreur" data-planche-agents-erreur>{erreur}</p>}
       </div>
     </section>
