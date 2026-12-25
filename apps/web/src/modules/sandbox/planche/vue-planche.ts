@@ -1,5 +1,5 @@
 import type { JeuxVoisinsAffiches } from "./jeux-voisins-vue";
-import { appliquerEtatScene } from "@parcours/sandbox-planche-model";
+import { COULEURS_STATUT_TRAVAUX, appliquerEtatScene } from "@parcours/sandbox-planche-model";
 import { cleFaceMetre, cleOccurrenceMetre } from "@parcours/sandbox-planche-model";
 import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import type { HoteVisitePlanche } from "./visite-immersive";
@@ -240,8 +240,8 @@ export interface OptionsAffichage {
   /** Couleurs des arêtes par statut des travaux (convention SIA 400 par défaut, réglables). */
   readonly couleursStatut: Readonly<Record<StatutTravaux, string>>;
 }
-/** Convention SIA 400 : existant noir, à démolir jaune, projeté rouge. */
-export const COULEURS_STATUT_DEFAUT: Readonly<Record<StatutTravaux, string>> = { existant: "#1f1f1f", "a-demolir": "#e0a800", projete: "#d32f2f" };
+/** Existant noir, à démolir jaune, projeté rouge : la table des feuilles, dans le modèle. */
+export const COULEURS_STATUT_DEFAUT: Readonly<Record<StatutTravaux, string>> = COULEURS_STATUT_TRAVAUX;
 export const OPTIONS_AFFICHAGE_DEFAUT: OptionsAffichage = { etatTravaux: "tout", couleursStatut: COULEURS_STATUT_DEFAUT, aretes: true, aretesArriere: false, rayonsX: false, modeFace: "ombre", couleurParBalise: false, ombres: false, ombresSol: true, guides: true, axes: true, plansDeCoupe: true, objetsMasques: false, geometrieMasquee: false, masquerReste: false, masquerSemblables: false, sol: true, heure: 13.5, jour: 312, latitude: 46, annee: new Date().getFullYear(), longitude: null, decalage: null, nord: 0, flecheNord: false };
 
 /** Vues standard (panneau Scènes) : direction de la caméra vers la cible, « sud » = −y du quadrillage (D-017). */
