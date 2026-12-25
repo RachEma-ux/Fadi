@@ -11,6 +11,11 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **Matrice V01, vingt-cinq lignes essayées (25 décembre 2026)** — un essai par ligne sur le critère écrit. Huit lignes
+  passent « recettée », dix-sept restent partielles avec ce qui manque ([note](V01-CLOTURE.md)). **Vérifié localement** :
+  essais des modèles et de l'export 3D, recette `geodata-archimap` sur serveur et base réels. **Non joué ici** : DB-3 (CI).
+  Aucune fonction n'est ajoutée ; la parité avec ArchiMap reste non évaluée.
+
 - **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** — un jeu mis à disposition peut être borné par une zone
   du compte. Son rectangle est mesuré au serveur ; une zone plus grande que le gabarit est refusée avec sa mesure, jamais
   réduite. Le contour est copié dans le jeu : une zone modifiée ensuite est signalée et ne change le jeu que par le geste

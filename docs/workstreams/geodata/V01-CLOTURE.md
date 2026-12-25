@@ -12,16 +12,22 @@ Le plan (§4, voie C) demande, pour V01, que chaque exigence soit « recettée o
 | Motif | Sens | Lignes |
 |---|---|---:|
 | `SOURCE_DROIT` | Source, droit ou qualification externe requis (G02, G08, G12, G13, G15, G16, G23, G24 rendent un blocage motivé) | 52 |
-| `LOT_NON_LIVRE` | Lot du plan non fusionné sur main : G11, G14, G18, G21, G22 | 32 |
-| `REEMPLOI_NON_RACCORDE` | Capacité présente hors GeoData (Planche, Studio, Atelier), raccord non livré | 16 |
-| `RECETTE_NAVIGATEUR_NON_JOUEE` | Preuve par recette Chromium (`apps/web/e2e/geodata*.mjs`), non jouée pour ce lot | 12 |
-| `RECETTE_BASE_NON_JOUEE` | Preuve par test API sur PostGIS jetable, refusé sans base (`TARGET_REQUIRED`) | 8 |
-| `TEST_PROPRE_ABSENT` | Fonction présente, aucun test n'asserte la recette entière | 10 |
-| `FONCTION_ABSENTE` | Aucune fonction GeoData identifiée | 5 |
-| **Recettées** | A02, A11, C02, T02, T05 | 5 |
+| `LOT_NON_LIVRE` | Lot du plan non fusionné sur main : G11, G14, G18, G21, G22 | 28 |
+| `REEMPLOI_NON_RACCORDE` | Capacité présente hors GeoData (Planche, Studio, Atelier), raccord non livré | 11 |
+| `RECETTE_NAVIGATEUR_NON_JOUEE` | Preuve par recette Chromium (`apps/web/e2e/geodata*.mjs`), non jouée pour ce lot | 6 |
+| `RECETTE_BASE_NON_JOUEE` | Preuve par test API sur PostGIS jetable, refusé sans base (`TARGET_REQUIRED`) | 5 |
+| `TEST_PROPRE_ABSENT` | Fonction présente, aucun test n'asserte la recette entière | 3 |
+| `FONCTION_ABSENTE` | Aucune fonction GeoData identifiée, ou une partie manque (« Partiel » dans le constat) | 22 |
+| **Recettées** | A02, A09, A11, A14, B07, B18, B24, C01, C02, D07, T02, T05, X10 | 13 |
 | **Total** | | **140** |
 
-Les cinq lignes recettées ne valent pas parité : elles disent seulement que la recette décrite par G01 est assertée par un test vert à ce SHA.
+Les lignes recettées ne valent pas parité : elles disent seulement que la recette décrite par G01 est assertée par un test vert, à ce SHA ou à celui de la reprise ci-dessous.
+
+## Reprise du 25 décembre 2026 : vingt-cinq lignes essayées
+
+Vingt-cinq lignes ont reçu un essai chacune, sur le critère écrit pour elles. Huit passent « recettée » (A09, A14, B07, B18, B24, C01, D07, X10). Dix-sept restent en « blocage qualifié », motif `FONCTION_ABSENTE` : leur constat commence par « Partiel », dit ce qui est prouvé et ce qui manque. L'essai d'une ligne partielle affirme l'absence ; il échoue le jour où la fonction arrive, et la ligne est alors à relire.
+
+Essais : `packages/geodata-model/src/archimap.test.ts`, `packages/sandbox-planche-model/src/archimap-fabrication.test.ts`, `apps/api/src/lib/geodata/archimap-glb.test.ts` et la recette `apps/web/e2e/geodata-archimap.mjs`, jouée en local sur un vrai serveur et une base jetable, puis en CI. Une recette ne vaut preuve que si la CI la lance. Les décomptes du tableau des motifs tiennent compte de cette reprise ; le reste de la note décrit toujours `cc22d74c`.
 
 ## Portes transversales rejouées à `cc22d74c`
 
@@ -41,10 +47,12 @@ Les cinq lignes recettées ne valent pas parité : elles disent seulement que la
 
 ## Garde
 
-`scripts/validation/v01-matrice.test.mjs`, raccordé à `npm run test:scripts`, refuse : un identifiant ajouté, retiré ou déplacé par rapport à G01 ; un verdict ou un motif hors liste ; une ligne recettée sans test existant ; un chemin de preuve introuvable ; un pourcentage ; une parité ArchiMap autre que « non évaluée ».
+`scripts/validation/v01-matrice.test.mjs`, raccordé à `npm run test:scripts`, refuse : un identifiant ajouté, retiré ou déplacé par rapport à G01 ; un verdict ou un motif hors liste ; une ligne recettée sans test existant, ou dont la recette n'est pas lancée par la CI ; un chemin de preuve introuvable ; un pourcentage ; une parité ArchiMap autre que « non évaluée ».
 
 ## Suite
 
 Lever les blocages se fait lot par lot, et non dans V01 : livrer G11, G14, G18, G21 et G22 ; jouer les recettes Chromium et les tests sur base de la tête intégrée ; qualifier les sources (G02) ; consulter l'inventaire ArchiMap par accès légitime. V01 sera rejoué ensuite sur la même règle.
+
+**English summary, 25 December 2026.** Twenty-five lines received one check each: eight are now accepted, seventeen stay blocked as partial, with what is proven and what is missing. The summary below describes `cc22d74c`.
 
 **English summary.** V01 re-audits the 140 G01 requirements at `main@cc22d74c`. Five are accepted by a green test that asserts their acceptance check (A02, A11, C02, T02, T05). The other 135 carry exactly one qualified blocker from a closed list: external source or rights, plan lot not merged (G11, G14, G18, G21, G22), reuse not wired, browser or database acceptance not run here, missing dedicated test, or missing function. No parity rate is published. Parity with ArchiMap stays unevaluated because the authenticated inventory was not consulted (INT-10), so V01 remains open. A `node --test` guard wired into `test:scripts` keeps the matrix aligned with G01 and its closed lists.
