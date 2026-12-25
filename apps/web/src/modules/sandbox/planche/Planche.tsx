@@ -2376,6 +2376,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // Niveau de travail : une opération nouvelle (ni annulation ni rétablissement, ni chargement) rattache les objets
     // qu'elle crée à la racine au niveau de travail, dans le même pas d'historique.
     let h = h0, copiesFaites: string | null = null;
+    const selectionAvant = selectionRef.current, etatMachineAvant = etatMachineRef.current;
     // Dessiner à plusieurs : le dessin enregistré par la session (`distant`) est posé tel quel, sans aucun suivi local.
     if (!_options.distant) {
     const niveau = niveauTravailRef.current;
@@ -2414,10 +2415,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         // Un appareil qui ne peut pas suivre reste tel quel : jamais de perte de l'opération.
       }
       try {
-        const suivi = suivreConduits(avantHist.present.modele, h.present.modele);
+        // Une valeur saisie remplace le dernier pas : le composant est alors parti de l'état d'avant ce pas.
+        const suivi = suivreConduits(h.passe.at(-1)?.modele ?? avantHist.present.modele, h.present.modele);
         if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
       } catch (err) {
         setMessage(t(err instanceof Error && err.message === COMPOSANT_DECLARE_ABSENT ? "planche.fluides.declarer.retenu" : "planche.fluides.refus"));
+        // Les murs reconstruits par ce geste refusé n'existent pas : la sélection et l'outil reviennent à ceux d'avant.
+        mursRemplacesRef.current = {};
+        setSelection(selectionAvant);
+        etatMachineRef.current = etatMachineAvant;
         return;
       }
       // F21, lot 2 : chaque câble refait son chemin depuis ses appareils (coins glissés gardés), dans le même pas.
@@ -2691,8 +2697,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const ctx = contexte();
       const tr = m.configurer(etatMachineRef.current, option, valeur, ctx);
       etatMachineRef.current = tr.etat;
+      const historique = histRef.current;
       // F03, lot 1 : une option peut créer (boutons « Fermer » et « Terminer » du tracé des courbes libres) : un pas.
-      if (tr.modele && tr.modele !== ctx.modele && !readOnly) poserHistorique(enregistrer(histRef.current, tr.modele, tr.operation ?? libelleOutil(outilRef.current), tr.remplaceDernier === true, tr.operationRejouable ?? null), { sourceGeste: "local" });
+      if (tr.modele && tr.modele !== ctx.modele && !readOnly) {
+        poserHistorique(enregistrer(historique, tr.modele, tr.operation ?? libelleOutil(outilRef.current), tr.remplaceDernier === true, tr.operationRejouable ?? null), { sourceGeste: "local" });
+        // Opération refusée : même règle que pour un geste.
+        if (histRef.current === historique) {
+          etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
+          return rafraichir();
+        }
+      }
       if (tr.selection) setSelection(tr.selection);
       if (outilRef.current === "texte-3d" && option === "alignement") etatUi.set((u) => ({ parametresOutil: { ...u.parametresOutil, alignementTexte3D: lireAlignementTexte3D(valeur) } }));
       // (F10, lot 1) Axes de la boîte hors-tout du Mètre : préférence mémorisée par appareil.
@@ -2706,7 +2720,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Applique une transition produite hors machine (barre du plan de coupe, panneaux) : un pas d'historique. */
   const appliquer = useCallback(
     (tr: Transition<unknown>, operation: string | NomOperation) => {
-      if (tr.modele && tr.modele !== histRef.current.present.modele && !readOnly) poserHistorique(enregistrer(histRef.current, tr.modele, tr.operation ?? operation, tr.remplaceDernier === true, tr.operationRejouable), { sourceGeste: "local" });
+      const historique = histRef.current;
+      if (tr.modele && tr.modele !== historique.present.modele && !readOnly) {
+        poserHistorique(enregistrer(historique, tr.modele, tr.operation ?? operation, tr.remplaceDernier === true, tr.operationRejouable), { sourceGeste: "local" });
+        // Opération refusée : le motif et la sélection restent.
+        if (histRef.current === historique) return rafraichir();
+      }
       if (tr.selection) setSelection(tr.selection);
       setMessage(null);
       rafraichir();
@@ -2915,7 +2934,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const n = Object.keys(m.definitions).length + 1;
       // Objets O-6 : origine du groupe au coin de sa boîte englobante (axes parallèles à ceux du contexte).
       const r = grouper(m, sel, { nom: `Groupe ${n}`, origine: "coin", ...(dansRef.current !== undefined ? { dans: dansRef.current } : {}) });
-      poserHistorique(enregistrer(histRef.current, r.modele, nomOperation("planche.groupe.operation"), false), { sourceGeste: "local" });
+      const historique = histRef.current;
+      poserHistorique(enregistrer(historique, r.modele, nomOperation("planche.groupe.operation"), false), { sourceGeste: "local" });
+      // Groupement refusé (composant déclaré comme équipement, vue éclatée…) : le motif et la sélection restent.
+      if (histRef.current === historique) {
+        rafraichir();
+        return false;
+      }
       setSelection([r.occurrence]);
       const rompus = liensRompus(m, r.modele);
       setMessage(rompus > 0 ? `${t("planche.groupe.cree")} ${t("planche.objets.liens-rompus", { nombre: String(rompus) })}` : t("planche.groupe.cree"));
@@ -16503,9 +16528,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       });
       for (const delta of deltas) {
         if (!delta) continue;
-        const courant = histRef.current.present.modele;
+        const historique = histRef.current, courant = historique.present.modele;
         const modele = appliquerDeltaPlanche(courant, { ...delta, prochainId: Math.max(courant.prochainId, r.modele.prochainId) });
-        poserHistorique(enregistrer(histRef.current, modele, nomOperation("planche.volume-batiment.operation"), false), { sourceGeste: "local" });
+        poserHistorique(enregistrer(historique, modele, nomOperation("planche.volume-batiment.operation"), false), { sourceGeste: "local" });
+        // Palier refusé : le motif reste affiché, rien n'est annoncé comme fait.
+        if (histRef.current === historique) return rafraichir();
       }
       setSelection([]);
       etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;

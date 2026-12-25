@@ -11,6 +11,7 @@ import { bilanFluides, type SectionFluide, type Fluides, type BoutFluide } from 
 
 import { positionBout, traceConduit } from "./trace-conduits.js";
 import { fluidesDuModele } from "./commandes-fluides.js";
+import { portsHorsComposant } from "./port-composant.js";
 
 const FACETTES_TUYAU = 48;
 
@@ -165,7 +166,7 @@ const ECART_ALTITUDE = 0.001;
 type Controle =
   | { genre: "altitudes-differentes" | "altitude-inconnue"; bout: BoutFluide; altitudes: AltitudeRaccord[] }
   | { genre: "raccord-incomplet"; bout: BoutFluide; conduits: number }
-  | { genre: "port-libre"; bout: BoutFluide }
+  | { genre: "port-libre" | "port-hors-composant"; bout: BoutFluide }
   | { genre: "sections-differentes" | "section-inconnue"; bout: BoutFluide; sections: SectionFluide[] }
   | { genre: "contre-pente" | "pente-inconnue" | "geometrie-incomplete"; conduit: string }
   | { genre: "traversee" | "contact-ambigu"; conduit: string; porteur: string }
@@ -206,6 +207,7 @@ export function controleFluides(m: Modele) {
     }
     if (ecoulement.has(c.reseau) && c.pente === null) constats.push({ genre: "pente-inconnue", conduit: c.id });
   }
+  for (const bout of portsHorsComposant(m)) constats.push({ genre: "port-hors-composant", bout });
   for (const constat of bilan.constats) {
     if (constat.genre === "port-libre") constats.push({ genre: constat.genre, bout: constat });
     else if (constat.genre === "sections-differentes") {

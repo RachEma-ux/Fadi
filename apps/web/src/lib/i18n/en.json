@@ -18292,6 +18292,8 @@
 "Contrôler les réseaux": "Check networks",
 "Contrôle des réseaux": "Network checks",
 "Port libre": "Free port",
+"Port hors du composant": "Port off the component",
+"La forme du composant a changé depuis la déclaration. Le port n’a pas été déplacé.": "The component’s shape has changed since it was declared. The port was not moved.",
 "Aucun port libre.": "No free ports.",
 "Aucun équipement à contrôler.": "No equipment to check.",
 "Sections différentes": "Mismatched sections",

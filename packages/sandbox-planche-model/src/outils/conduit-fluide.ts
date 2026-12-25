@@ -2,8 +2,8 @@ import { appliquerCommandeFluide, fluidesDuModele, preparerEquipementFluide } fr
 import { lireElementBibliotheque, type ElementBibliotheque } from "../bibliotheque-elements.js";
 import { axeFluide, type PointFluide, type SectionFluide, type BoutFluide } from "../fluides.js";
 import { positionBout, traceConduit } from "../trace-conduits.js";
-import { etatOutil, geometrieVisible, inferer, type Inference, type TypeInference } from "../inference.js";
-import { len, normalize, sub } from "../vecteur.js";
+import { construire, etatOutil, faceTouchee, geometrieVisible, inferer, type AreteVisible, type Inference, type TypeInference } from "../inference.js";
+import { add, dot, len, normalize, scale, sub, type Vec3 } from "../vecteur.js";
 import { saisieDe, vueModif } from "./commun-modif.js";
 import type { Modele } from "../geometrie-libre.js";
 import type { ContexteOutil, MachineOutil, Rayon, Transition } from "./machine.js";
@@ -41,20 +41,43 @@ export function composantDeclarable(m:Modele,id:string):"oui"|"absent"|"deja" {
   if (!o || m.definitions[o.definition]?.genre!=="composant") return "absent";
   return fluidesDuModele(m).equipements.some(e=>e.origine.genre==="composant" && e.origine.instance===id)?"deja":"oui";
 }
-/** Vise le composant seul : le point rendu est sur sa géométrie visible, sinon rien. Une arête vue à travers une face
- * donnerait un port à une autre altitude que celle montrée : c'est alors la face sous le curseur qui compte. */
+/** Point de l'arête le plus proche d'une ligne de vue, ses deux bouts compris : une arête vue par le bout n'a qu'un point
+ * à l'écran, et c'est son bout le plus proche de l'œil qui se voit. */
+function pointsSurLigne(a:AreteVisible,o:Vec3,v:Vec3) {
+  const ab=sub(a.b,a.a), w=sub(a.a,o), l=dot(ab,ab), b=dot(ab,v), den=l-b*b;
+  const t=den>1e-12*l?(b*dot(w,v)-dot(w,ab))/den:0;
+  return [a.a,a.b,...(t>0&&t<1?[add(a.a,scale(ab,t))]:[])];
+}
+/** Vise le composant seul : le point rendu est celui qui se voit à cet endroit de l'écran, sinon rien. L'accrochage ignore
+ * la profondeur : de deux points superposés à l'écran, le plus proche de l'œil est gardé ; un point caché par une face
+ * laisse la place à la face sous le curseur. */
 function viserComposant(instance:string,rayon:Rayon,tolerance:number,ctx:ContexteOutil):Inference|null {
   const geometrie=geometrieVisible(ctx.modele,{...etatOutil(ctx),isole:{chemin:[],ids:[instance]}});
-  const face=(r:Rayon)=>{
-    const i=inferer({rayon:r,tolerance,geometrie:{faces:geometrie.faces,aretes:[],centres:[]}});
-    return i.type==="sur-face"?i:null;
+  const direction=normalize(rayon.direction);
+  const surFace=():Inference|null=>{
+    const f=faceTouchee({rayon,tolerance,geometrie});
+    return f?construire("sur-face",f.point,{entite:f.face.id,normale:f.face.normale}):null;
   };
   const i=inferer({rayon,tolerance,geometrie});
-  if (!SUR_COMPOSANT.has(i.type)) return null;
-  if (i.type==="sur-face") return i;
-  const distance=len(sub(i.point,rayon.origine));
-  const devant=face({origine:rayon.origine,direction:normalize(sub(i.point,rayon.origine))});
-  return devant && len(sub(devant.point,rayon.origine))<distance-1e-6*Math.max(1,distance)?face(rayon):i;
+  if (i.type==="sur-face" || !SUR_COMPOSANT.has(i.type)) return surFace();
+  const ligne=(p:Vec3)=>{
+    const ecart=sub(p,rayon.origine);
+    if (!rayon.parallele) return {o:rayon.origine,v:normalize(ecart),d:len(ecart)};
+    const d=dot(ecart,direction);
+    return {o:sub(p,scale(direction,d)),v:direction,d};
+  };
+  const {o,v,d}=ligne(i.point), marge=1e-6*Math.max(1,d);
+  let vu=i, profondeur=d;
+  for (const a of geometrie.aretes) for (const p of pointsSurLigne(a,o,v)) {
+    const w=sub(p,o), t=dot(w,v);
+    if (t<=0 || t>=profondeur-marge || len(sub(w,scale(v,t)))>tolerance/4) continue;
+    profondeur=t;
+    vu=construire(p===a.a||p===a.b?"extremite":"sur-arete",p,{entite:a.id});
+  }
+  const l=ligne(vu.point);
+  const devant=faceTouchee({rayon:{origine:l.o,direction:l.v},tolerance,geometrie});
+  if (!devant || len(sub(devant.point,l.o))>=l.d-marge) return vu;
+  return surFace() ?? construire("sur-face",devant.point,{entite:devant.face.id,normale:devant.face.normale});
 }
 /** Premier nom libre : A à Z, puis P27, P28… L'utilisateur le remplace à volonté. */
 function nomLibre(ports:readonly PortDeclare[]) {

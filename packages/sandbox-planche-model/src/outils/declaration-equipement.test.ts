@@ -4,6 +4,7 @@ import { fluidesDuModele } from "../commandes-fluides.js";
 import { bilanFluides } from "../fluides.js";
 import { COMPOSANT_DECLARE_ABSENT, suivreConduits } from "../trace-conduits.js";
 import { normalize, sub, v3 } from "../vecteur.js";
+import { controleFluides } from "../controle-fluides.js";
 import { composantDeclarable, machineConduit, type EtatConduit } from "./conduit-fluide.js";
 import type { ContexteOutil } from "./machine.js";
 
@@ -100,5 +101,33 @@ describe("F21.5 · composant du dessin déclaré comme équipement", () => {
     expect(fluidesDuModele(suivi).equipements[0]!.ports[0]).toMatchObject({ x: 0.5, y: 2.5, z: 1.5 });
     expect(fluidesDuModele(suivi).equipements[1]).toEqual(fluidesDuModele(m).equipements[1]);
     expect(() => suivreConduits(m, effacerEntites(m, [a.id]).modele)).toThrow(COMPOSANT_DECLARE_ABSENT);
+  });
+
+  it("place un port cliqué sur un bord ou un coin à l'altitude montrée, en perspective et en projection parallèle", () => {
+    const e = commencer(a.m, a.id);
+    for (const [x, y] of [[0, 0.4], [1, 0.4], [0.4, 0], [0, 0], [1, 1], [1.01, 0.4], [0.99, 1.01], [0.5, 1]] as const)
+      for (const hauteur of [10, 1e4]) for (const parallele of [{}, { parallele: true as const }]) {
+        const r = machineConduit.traiter(e, { ...vertical(x, y), rayon: { origine: v3(x, y, hauteur), direction: v3(0, 0, -1), ...parallele } }, ctx(a.m)).etat;
+        expect(r.declaration?.ports.map(p => p.z)).toEqual([1]);
+      }
+  });
+
+  it("place un port sous le curseur quand la face visée est traversée par un axe du dessin", () => {
+    const loin = cube(modeleVide(), -0.5, "Pompe"), e = commencer(loin.m, loin.id);
+    expect(machineConduit.traiter(e, vertical(0, 0.4), ctx(loin.m)).etat.declaration!.ports[0]).toMatchObject({ x: 0, y: 0.4, z: 1 });
+  });
+
+  it("signale un port que la forme modifiée du composant a laissé, sans le déplacer", () => {
+    const pose = machineConduit.traiter(commencer(a.m, a.id), vertical(0.5, 0.5), ctx(a.m)).etat;
+    const m = regler(pose, ctx(a.m), "valider", "").modele!;
+    const hors = (x: Modele) => controleFluides(x).filter(c => c.genre === "port-hors-composant");
+    expect(hors(m)).toEqual([]);
+    expect(hors(suivreConduits(m, deplacer(m, [a.id], v3(2, 0, 0)).modele))).toEqual([]);
+    const def = m.definitions[m.racine.occurrences[a.id]!.definition]!;
+    const dessus = Object.values(def.contenu.faces).find(f => f.exterieur.every(s => def.contenu.sommets[s]!.position.z === 1))!.id;
+    const hausse = suivreConduits(m, pousserTirer(m, dessus, 0.5, { dans: a.id }).modele);
+    expect(fluidesDuModele(hausse)).toEqual(fluidesDuModele(m));
+    const { id, ports } = fluidesDuModele(m).equipements[0]!;
+    expect(hors(hausse)).toEqual([{ genre: "port-hors-composant", bout: { equipement: id, port: ports[0]!.id } }]);
   });
 });

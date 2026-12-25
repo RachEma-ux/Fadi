@@ -4100,7 +4100,7 @@ export class VuePlanche {
   /** Rayon caméra → curseur (repère local du projet, mètres). */
   rayon(ecran: Point2): Rayon {
     this.lanceur.setFromCamera(new THREE.Vector2((ecran.x / this.largeur) * 2 - 1, -(ecran.y / this.hauteur) * 2 + 1), this.cameraRendue());
-    return { origine: versVec3(this.lanceur.ray.origin), direction: versVec3(this.lanceur.ray.direction.clone().normalize()) };
+    return { origine: versVec3(this.lanceur.ray.origin), direction: versVec3(this.lanceur.ray.direction.clone().normalize()), ...(this.projectionParallele ? { parallele: true as const } : {}) };
   }
 
   /** Point visé sous le curseur : faces du modèle, sinon sol (z = 0), sinon la cible de la caméra. */

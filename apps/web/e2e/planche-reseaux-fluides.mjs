@@ -339,6 +339,26 @@ try {
     const barre=page.locator("[data-planche-etat]");
     assert(await barre.evaluate(n=>n.scrollWidth<=n.clientWidth&&n.scrollHeight<=n.clientHeight+1),"Motif du refus coupé");
     await photo("retenu");
+    // Le grouper est refusé de la même façon : aucun « Groupe créé », la sélection reste sur lui.
+    await page.keyboard.press("Control+g");
+    await page.waitForTimeout(200);
+    assert.equal(await pas(),depart+1);
+    assert.doesNotMatch(await barre.innerText(),/Groupe créé|Group created/);
+    assert.match(await barre.innerText(),fr?/déclaré comme équipement/:/declared as equipment/);
+    assert.deepEqual(await page.evaluate(()=>window.fadiPlanche.selection()),[pompe.origine.instance]);
+    // Déplacer, puis corriger la distance au clavier : le port reste sur le composant.
+    await page.keyboard.press("m");
+    await viser({x:0,y:0,z:1});
+    await viser({x:.3,y:0,z:1});
+    await page.waitForFunction(p=>window.fadiPlanche.pas()===p,depart+2);
+    await page.keyboard.type(fr?"0,6":"0.6");
+    await page.keyboard.press("Enter");
+    const place=()=>page.evaluate(id=>{ const m=window.fadiPlanche.modele(); return [m.racine.occurrences[id].transformation[3],m.annotations.fluides.equipements[0].ports[0].x].map(v=>Math.round(v*1e4)/1e4); },pompe.origine.instance);
+    await page.waitForFunction(id=>Math.abs(window.fadiPlanche.modele().racine.occurrences[id].transformation[3]-.6)<1e-6,pompe.origine.instance);
+    const portX=Math.round(pompe.ports[0].x*1e4)/1e4;
+    assert.deepEqual(await place(),[.6,Math.round((portX+.6)*1e4)/1e4]);
+    await page.keyboard.press("Control+z");
+    assert.deepEqual(await place(),[0,portX]);
     // Second composant, puis conduit entre les deux.
     await declarer({x:3.5,y:.5,z:1},[{x:3.5,y:.5,z:1}]);
     await panel.getByRole("button",{name:fr?"Déclarer l’équipement":"Declare equipment"}).click();
@@ -356,6 +376,42 @@ try {
     assert.equal((await fluides()).equipements.length,2);
     await page.waitForFunction(()=>window.fadiPlanche.reseaux().conduits>0);
     await photo("conduit");
+    // Vue de dessus : un port cliqué sur un bord ou un coin prend l'altitude du dessus, seule chose montrée.
+    await fermer().catch(()=>{});
+    await vue.focus();
+    while((await fluides())?.equipements.length>1) await page.keyboard.press("Control+z");
+    await choisir({x:3.5,y:.5,z:1});
+    await page.locator("[data-planche-panneau-icone=scenes]").evaluate(b=>b.click());
+    await page.locator("[data-planche-vue-standard=dessus]").first().evaluate(b=>b.click());
+    await page.locator("[data-planche-panneau=scenes] .canevas-fermer").first().evaluate(b=>b.click());
+    await porte("Shift+Digit2");
+    await bouton.click();
+    await fermer();
+    await page.waitForTimeout(1200);
+    for(const q of [{x:3,y:.4,z:1},{x:3.4,y:1,z:1},{x:4,y:1,z:1},{x:3.5,y:.5,z:1}]) await viser(q);
+    const altitudes=await page.evaluate(()=>window.fadiPlanche.etatOutil().declaration.ports.map(p=>Math.round(p.z*1e6)/1e6));
+    assert.deepEqual(altitudes,[1,1,1,1]);
+    await photo("dessus");
+    // Une face du composant déclaré est tirée dans son édition : le port reste où il est, et le contrôle le dit.
+    await vue.focus();
+    await page.keyboard.press("Space");
+    await viser({x:.5,y:.91,z:1},false);
+    await page.mouse.down({clickCount:1}); await page.mouse.up({clickCount:1});
+    await page.mouse.down({clickCount:2}); await page.mouse.up({clickCount:2});
+    await page.waitForFunction(id=>window.fadiPlanche.dans()===id,pompe.origine.instance);
+    await page.keyboard.press("p");
+    await survoler({x:.5,y:.91,z:1});
+    await viser({x:.5,y:.91,z:1});
+    await page.keyboard.type("1");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(d=>{ const m=window.fadiPlanche.modele(); return Object.values(m.definitions[m.racine.occurrences[d].definition].contenu.sommets).some(s=>s.position.z>1.5); },pompe.origine.instance);
+    await porte("Shift+Digit3");
+    const hors=page.locator("[data-section-pliable=fluides-port-hors-composant]");
+    await hors.locator("summary").click();
+    assert.equal(await hors.locator("[data-constat=port-hors-composant]").count(),2);
+    assert.match(await hors.innerText(),fr?/Port hors du composant[\s\S]*Le port n’a pas été déplacé/:/Port off the component[\s\S]*The port was not moved/);
+    await hors.scrollIntoViewIfNeeded();
+    await photo("hors-forme");
     console.log(width,langue,"composant déclaré équipement OK");
     assert.deepEqual(erreurs,[]);
     await page.close();
