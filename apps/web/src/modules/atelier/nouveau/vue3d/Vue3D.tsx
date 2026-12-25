@@ -215,6 +215,12 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
   }, [mesure, pret]);
   const geste = useRef<{ x: number; y: number; bouge: boolean; pousser: null | { o: OccurrenceQuelconque; cle: "hauteur" | "epaisseur"; depart: number; ppm: number; valeur: number }; lateral?: { face: FaceLaterale; ecran: { x: number; y: number }; d: number; params: Record<string, unknown> | null }; poignee?: { axe: "x" | "y" | "z"; t0: number; d: number }; rotation?: { a0: number; angle: number; centre: { x: number; y: number } } } | null>(null);
   const [deplace, setDeplace] = useState<{ axe: "x" | "y" | "z" | "r"; d: number } | null>(null);
+  /** Geste interrompu (pointeur perdu, canevas remplacé) : rien n'est modifié. */
+  const oublierGeste = () => {
+    geste.current = null;
+    setPousse(null);
+    setDeplace(null);
+  };
   const webgpuDisponible = typeof navigator !== "undefined" && "gpu" in navigator;
 
   // Création / recréation du moteur.
@@ -225,6 +231,7 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
     const s = new Scene3D(canvas);
     sceneRef.current = s;
     setPret(0);
+    setErreur(null);
     s.initialiser(webgpu)
       .then((m) => {
         if (annule) return;
@@ -234,9 +241,12 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
         s.majNavigation(etatUi.get().navigation);
         setPret(++generationScene.current);
       })
-      .catch((err: unknown) => setErreur(err instanceof Error ? err.message : String(err)));
+      .catch((err: unknown) => {
+        if (!annule) setErreur(err instanceof Error ? err.message : String(err)); // l'échec d'un moteur abandonné ne concerne plus la vue
+      });
     return () => {
       annule = true;
+      oublierGeste();
       s.liberer();
       sceneRef.current = null;
     };
@@ -614,12 +624,10 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
         onPointerMove={surMouvement}
         onPointerUp={surRelache}
         onPointerCancel={() => {
-          geste.current = null;
+          oublierGeste();
           sceneRef.current?.activerControles(true);
           sceneRef.current?.majApercu(null);
           sceneRef.current?.apercuDeplacement(0, 0);
-          setPousse(null);
-          setDeplace(null);
         }}
       />
       <div className="vue3d-commandes" role="group" aria-label="Réglages de la vue 3D">
