@@ -166,7 +166,7 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
     const html = htmlPublication(lue, "P.118");
     for (const t of ["<dd>62,77 %</dd>", "22.12.26 16:00", "<li>Mesure descriptive de couverture polygonale</li>", "gdver_1"]) expect(html).toContain(t);
     expect(limitesDesMesures({ mesures: [lue.rapport.mesures[0]!, lue.rapport.mesures[0]!] }))
-      .toEqual(["Mesure descriptive de couverture polygonale", MESSAGES_MESURES_PUBLIEES.couvertureInconnue, MESSAGES_MESURES_PUBLIEES.coucheNonNommee]);
+      .toEqual(["Mesure descriptive de couverture polygonale", MESSAGES_MESURES_PUBLIEES.couvertureInconnue]);
     // Période de la couche, ou « Non évaluée » ; le périmètre mesuré est nommé par son rôle.
     expect(html).toContain("<dt>Périmètre mesuré</dt><dd>Zone d’étude</dd><dt>Période de la couche</dt><dd>2024</dd>");
     expect(htmlPublication(avec([{ ...mesure, periode: null }])!, "P.118")).toContain("<dt>Période de la couche</dt><dd>Non évaluée</dd>");

@@ -26,6 +26,10 @@ const couleursOrigineStudio = {
 
 const rolesPresentation = Object.keys(ROLES) as RolePalettePresentation[];
 
+/** Des couleurs choisies dans Colorgram ne sont pas encore appliquées à l'étude. */
+export const paletteAAppliquer = (session: SessionColorgram, couleurs: CouleursPresentation): boolean =>
+  rolesPresentation.some(role => lireCouleurPresentation(session, role).hex !== normalizeColorgramHex(couleurs[role]));
+
 /** Palette de présentation rattachée à l'étude où elle a été choisie (`undefined` : brouillon sans étude). */
 export type PaletteEtude = { etude: string | undefined; session: SessionColorgram };
 

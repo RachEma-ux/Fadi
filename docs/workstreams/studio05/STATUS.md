@@ -148,3 +148,16 @@ Comparaison de scénarios portée sur la pile, sections pliées par défaut. Pre
 Un catalogue se met à jour par le dépôt : modifier `docs/geodata/sources/registre/studio05-catalogue-globe.json` et lui donner
 une révision nouvelle. L'API l'importe à son démarrage ; un contenu changé sous la même révision est refusé et signalé. Aucun
 écran ni aucune route ne modifie un catalogue.
+
+## Travail gardé (STU-435, 25.12.2026)
+
+- Quitter Studio 05 sans enregistrer garde toute l'étude en mémoire (`travail-garde.ts`, sur `lib/saisie-gardee.ts`) ; elle
+  revient au retour. Une étude enregistrée et intacte se rouvre par « Mes études », comme avant.
+- Recharger ou changer de langue garde les cinq textes de « Cadrer » : une copie sur l'appareil
+  (`lib/saisie-sur-appareil.ts`), liée au compte et effacée avec lui. Pour une étude enregistrée, l'écran revient sur
+  « Cadrer » et rouvre l'étude avec ces textes. Le reste (sources, récit, couleurs, critères) n'a pas de copie : le
+  navigateur prévient avant de le perdre. Un texte repris d'un fichier et une révision passée n'ont pas de copie non plus.
+- Deux onglets : une copie n'est remplacée que par l'onglet qui l'a lue ou écrite en dernier ; l'autre prévient.
+- Une copie par étude : écrire dans une autre étude, ou en ouvrir une autre, garde le texte de la première jusqu'à sa
+  réouverture. Une étude devenue illisible garde aussi le sien, et l'écran le dit.
+- Recette : `apps/web/e2e/studio05-travail-garde.mjs`.

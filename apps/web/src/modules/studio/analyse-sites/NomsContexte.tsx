@@ -7,24 +7,39 @@ import { MESSAGES_PERSISTANCE as P } from "./messages";
 
 export const versionDe = (revision: string | number) => P.version.replace("{0}", String(revision));
 
-/** Le nom, puis la version. L'étude ne garde que l'identifiant : le nom est lu à la source, et dit absent s'il ne se lit pas. */
-function Nom({ reference, lire, absent }: { reference: RevisionEtude; lire: (id: string, signal: AbortSignal) => Promise<string>; absent: string }) {
-  const [nom, definirNom] = useState<string>();
+interface NomLu { readonly nom: string; readonly revision: string | null }
+const SANS_NOM: NomLu = { nom: "", revision: null };
+
+/**
+ * Le nom et la version retenue. L'étude ne garde que l'identifiant : le nom est lu à la source, et dit absent s'il ne se
+ * lit pas. La source ne garde que son nom d'aujourd'hui : à côté d'une version passée, il est dit « nom actuel ».
+ */
+function Nom({ reference, lire, absent }: { reference: RevisionEtude; lire: (id: string, signal: AbortSignal) => Promise<NomLu>; absent: string }) {
+  const [lu, definirNom] = useState<NomLu>();
   useEffect(() => {
     const controle = new AbortController();
     definirNom(undefined);
-    lire(reference.id, controle.signal).catch(() => "").then(lu => { if (!controle.signal.aborted) definirNom(lu.trim()); });
+    lire(reference.id, controle.signal).catch(() => SANS_NOM).then(v => { if (!controle.signal.aborted) definirNom({ ...v, nom: v.nom.trim() }); });
     return () => controle.abort();
   }, [reference.id, lire]);
+  return <NomEtVersion nom={lu?.nom} absent={absent} version={reference.revision} actuelle={lu?.revision === reference.revision} />;
+}
+
+/** `nom` : `undefined` tant qu'il n'est pas lu. `actuelle` : la version retenue est celle dont on a lu le nom. */
+export function NomEtVersion({ nom, absent, version, actuelle }: { nom: string | undefined; absent: string; version: string; actuelle: boolean }) {
+  if (nom && !actuelle) return <><span>{versionDe(version)}</span>, <span>{P.nomActuel}</span> <span translate="no">{nom}</span></>;
   return <>
     {nom ? <><span translate="no">{nom}</span>, </> : nom === "" && <><span>{absent}</span>, </>}
-    <span>{versionDe(reference.revision)}</span>
+    <span>{versionDe(version)}</span>
   </>;
 }
 
 const lireNomZone = (id: string, signal: AbortSignal) =>
-  apiRequest<{ zones: ZoneGeoData[] }>("/geodata/api/zones", { cache: "no-store", signal }).then(({ zones }) => zones.find(z => z.id === id)?.nom ?? "");
-const lireNomSite = (id: string) => lireSite(id).then(site => site.fiche.nom);
+  apiRequest<{ zones: ZoneGeoData[] }>("/geodata/api/zones", { cache: "no-store", signal }).then(({ zones }) => {
+    const zone = zones.find(z => z.id === id);
+    return zone ? { nom: zone.nom, revision: String(zone.revision) } : SANS_NOM;
+  });
+const lireNomSite = (id: string) => lireSite(id).then(site => ({ nom: site.fiche.nom, revision: String(site.revision) }));
 
 export const NomZone = ({ zone }: { zone: RevisionEtude }) => <Nom reference={zone} lire={lireNomZone} absent={P.zoneSansNom} />;
 export const NomSite = ({ site }: { site: RevisionEtude }) => <Nom reference={site} lire={lireNomSite} absent={P.siteSansNom} />;

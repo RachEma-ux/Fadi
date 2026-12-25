@@ -1,6 +1,8 @@
 import { definitionDeCritere, evaluerComparaison, IntentionComparaisonSchema, type IntentionComparaison } from "@parcours/domain-model";
 import { describe, expect, it } from "vitest";
-import { contrainteVide, controlerContrainte, controlerLigne, intentionDeSaisie, ligneVide, lireNombre, lirePoids, ouvrirSaisie, saisieModifiee, saisieValide, seuilExtreme, totalPoids, type LigneCritere } from "./saisie-criteres";
+import { contrainteVide, controlerContrainte, controlerLigne, intentionDeSaisie, ligneVide, lireNombre, lirePoids, ouvrirSaisie, placeRestante, saisieModifiee, saisieValide, seuilExtreme, totalPoids, type LigneCritere } from "./saisie-criteres";
+import { phraseMaximum } from "./CriteresEtPoids";
+import { MComparaison } from "./messages";
 
 const definition = definitionDeCritere({ id: "c1", empreinte: "a".repeat(64) });
 const ref = (id: string) => ({ id, revision: "r1" });
@@ -118,5 +120,16 @@ describe("saisie des critères de Comparer", () => {
     const seule = intentionDeSaisie({ base: null, variantes: [], contraintes: [], lignes: [nomme()] })!;
     const vide = ouvrirSaisie(seule);
     expect(intentionDeSaisie({ ...vide, lignes: vide.lignes.map(l => ({ ...l, retire: true })) })).toBeNull();
+  });
+});
+
+describe("maximum de critères (G7-019)", () => {
+  it("se lit avant d'être atteint, et une étude plus longue dit combien retirer", () => {
+    const lignes = (n: number, retires = 0) => Array.from({ length: n }, (_, i) => ({ retire: i < retires }));
+    expect([placeRestante(lignes(3), 20), placeRestante(lignes(20), 20), placeRestante(lignes(22), 20), placeRestante(lignes(22, 2), 20)]).toEqual([17, 0, -2, 0]);
+    const m = MComparaison.criteres;
+    expect(phraseMaximum(m, 20, 17)).toBe("20 critères au plus.");
+    expect(phraseMaximum(m, 20, 0)).toBe("20 critères au plus. Retirez-en un pour en ajouter un autre.");
+    expect(phraseMaximum(m, 20, -2)).toBe("22 critères, pour 20 au plus. Tous restent lisibles. Pour enregistrer une modification, retirez-en 2.");
   });
 });

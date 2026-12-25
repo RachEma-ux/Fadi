@@ -7,9 +7,10 @@ import type { AtelierClient } from "./atelier-client";
 
 const clients = new Map<string, AtelierClient>();
 
-/** Le client déjà ouvert pour ce projet, sans en créer (en-tête, bandeau des conflits). */
+/** Le client déjà ouvert pour ce projet, sans en créer (en-tête, bandeau des conflits) ; jamais celui d'un compte quitté. */
 export function atelierClientExistant(projectId: string): AtelierClient | null {
-  return clients.get(projectId) ?? null;
+  const c = clients.get(projectId);
+  return c && !c.termine ? c : null;
 }
 
 /** Réservé à `atelier-client.ts` : inscrit le client créé pour ce projet. */

@@ -5,6 +5,8 @@ import { apiRequest } from "../../../lib/api";
 import type { ZoneGeoData } from "./contexte-terrain";
 import { MESSAGES_GDE as G, MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_TERRAIN as T } from "./messages-terrain";
+import { versionDe } from "./NomsContexte";
+import { ReferencesTechniques } from "./ReferencesTechniques";
 import { disponibiliteGde, estSituationGde, registreGde, type MotifIndisponibiliteGde } from "./registre-gde";
 import { lireSituation } from "./situation-etude";
 
@@ -85,7 +87,9 @@ export function SituationEtude({ selection, contexteIndisponible, vue }: Situati
           <figcaption>
             <span>{G.contour}</span>
             <p>{G.echelleIndicative}</p>
-            <p><span translate="no">{resultat.nom}</span>{" / "}<code translate="no">{capacite.plan.definition.zoneId} / {capacite.plan.definition.revision}</code></p>
+            <p><span translate="no">{resultat.nom}</span>, <span>{versionDe(capacite.plan.definition.revision)}</span></p>
+            <ReferencesTechniques titre={T.referencesTechniques} libelle={T.referencesTechniques}
+              lignes={[{ cle: "zone", texte: `${capacite.plan.definition.zoneId} / ${capacite.plan.definition.revision}` }]} />
             <p>{resultat.avertissement}</p>
             <p>{G.legendeNonQualifiee}</p>
             <button type="button" onClick={() => definirEssai(v => v + 1)}>{T.actualiser}</button>

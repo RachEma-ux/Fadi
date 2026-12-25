@@ -84,6 +84,9 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   const [limite, setLimite] = useState("");
   const [avecConclusion, setAvecConclusion] = useState(false);
   const [enCours, setEnCours] = useState(false);
+  /** Relecture après un geste : ce qui est affiché reste en place, les gestes attendent. */
+  const [relit, setRelit] = useState(false);
+  const attente = enCours || relit;
   const [statut, setStatut] = useState("");
   type Zone = "projet" | "publier" | "publications" | "destinataires";
   const [refus, setRefus] = useState<{ zone: Zone; code?: string; message: string; cartes: CarteRefusee[] } | null>(null);
@@ -92,6 +95,10 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   const [impression, setImpression] = useState(false);
   const controleur = useRef<AbortController | null>(null);
   const demandeEnvoi = useRef<{ cle: string; requestId: string } | null>(null);
+  const panneaux = useRef<HTMLDivElement>(null);
+  const lue = useRef<string | null>(null);
+  /** Dernier geste : l'élément d'où il est parti et son panneau, pour y rendre le focus. */
+  const depart = useRef<{ element: Element | null; zone: Zone } | null>(null);
   const chemin = etude ? API_ETUDES + "/" + encodeURIComponent(etude.id) : null;
   const revisionEtude = etude?.revision ?? null;
 
@@ -99,7 +106,8 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
     if (!chemin) return;
     const c = new AbortController();
     controleur.current = c;
-    setLecture({ etat: "chargement" });
+    const cible = chemin + "/" + revisionEtude;
+    if (lue.current !== cible) setLecture({ etat: "chargement" });
     void (async () => {
       try {
         const brut = await apiRequest<unknown>(chemin + "/rattachement", { cache: "no-store", signal: c.signal });
@@ -131,9 +139,17 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
             apercu = null;
           }
         }
-        if (!c.signal.aborted) setLecture({ etat: "pret", rattachement, ...publications, transmissions, suspension, envois, apercu });
+        if (!c.signal.aborted) {
+          lue.current = cible;
+          setLecture({ etat: "pret", rattachement, ...publications, transmissions, suspension, envois, apercu });
+          setRelit(false);
+        }
       } catch {
-        if (!c.signal.aborted) setLecture({ etat: "erreur" });
+        if (!c.signal.aborted) {
+          lue.current = null;
+          setLecture({ etat: "erreur" });
+          setRelit(false);
+        }
       }
     })();
     return () => c.abort();
@@ -167,10 +183,24 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
     return () => window.removeEventListener("afterprint", fin);
   }, [impression]);
 
-  const recharger = useCallback(() => setGeneration((g) => g + 1), []);
+  const recharger = useCallback(() => {
+    setRelit(true);
+    setGeneration((g) => g + 1);
+  }, []);
+
+  // Un bouton désactivé ou retiré par le geste perd le focus : il revient au bouton, sinon à l'en-tête du panneau.
+  useEffect(() => {
+    if (attente || !depart.current) return;
+    const { element, zone } = depart.current;
+    depart.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    if (element instanceof HTMLButtonElement && element.isConnected && !element.disabled) element.focus();
+    else panneaux.current?.querySelector<HTMLElement>(`[data-livrer-section="${zone}"] > :is(summary, h2)`)?.focus();
+  }, [attente]);
 
   async function geste(zone: Zone, action: () => Promise<void>) {
-    if (enCours) return;
+    if (attente) return;
+    depart.current = { element: document.activeElement, zone };
     setEnCours(true);
     setStatutZone(zone);
     setStatut("");
@@ -263,9 +293,9 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
 
   return (
     <div className="as-livrer">
-      <div className="as-livrer-panneaux">
-        <SectionPliee data-livrer-section="projet" titre={<><Icon name="folder" size={18} />{M.projet}</>} entier
-          ouvrirSi={erreurProjet(refus?.zone, projets.etat) !== null} resume={erreurProjet(refus?.zone, projets.etat) ?? (!r.rattachee ? M.nonRattachee
+      <div className="as-livrer-panneaux" ref={panneaux}>
+        <SectionPliee niveau={2} data-livrer-section="projet" titre={<><Icon name="folder" size={18} />{M.projet}</>} entier
+          ouvrirSi={erreurProjet(refus?.zone, projets.etat) !== null && (refus ?? true)} resume={erreurProjet(refus?.zone, projets.etat) ?? (!r.rattachee ? M.nonRattachee
             : r.lecture && projetTexte ? <><span>{M.rattachee}</span> · <span translate="no">{projetTexte}</span></>
             : <><span>{M.rattachee}</span> · <span>{M.projetMasque}</span></>)}>
           {r.rattachee ? (
@@ -298,7 +328,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
                       {projets.liste.map((p) => <option key={p.id} value={p.id} translate="no">{projetAffiche(p)}</option>)}
                     </select>
                   </label>
-                  <Bouton icone="folder" disabled={!projetChoisi || enCours} onClick={() => setConfirme(true)}>{M.rattacher}</Bouton>
+                  <Bouton icone="folder" disabled={!projetChoisi || attente} onClick={() => setConfirme(true)}>{M.rattacher}</Bouton>
                   <p className="as-aide">{M.rattachementFige}</p>
                   {confirme && projetAConfirmer && createPortal(
                     <ConfirmDialog title={M.confirmerRattachement} confirmLabel={M.rattacher} annulerDabord onClose={() => setConfirme(false)} onConfirm={rattacher}>
@@ -312,20 +342,20 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
           {retour("projet")}
         </SectionPliee>
 
-        <section className="as-panneau" aria-labelledby="as-livrer-publier">
-          <h2 id="as-livrer-publier"><Icon name="upload" size={18} />{M.publierRevision} <span className="as-mono">{etude.revision}</span></h2>
+        <section className="as-panneau" aria-labelledby="as-livrer-publier" data-livrer-section="publier">
+          <h2 id="as-livrer-publier" tabIndex={-1}><Icon name="upload" size={18} />{M.publierRevision} <span className="as-mono">{etude.revision}</span></h2>
           <p className="as-aide">{M.publicationFigeeAide}</p>
           {/* La conclusion est un texte saisi : seul résumé qui peut être coupé. */}
-          <SectionPliee data-livrer-section="conclusion" titre={M.conclusion}
-            ouvrirSi={refus?.code === "redaction"}
+          <SectionPliee niveau={3} data-livrer-section="conclusion" titre={M.conclusion}
+            ouvrirSi={refus?.code === "redaction" && refus}
             resume={conclusion.trim() ? <span translate="no">{conclusion.trim()}</span> : M.aucuneConclusion}>
             <label>
               {M.conclusionAuteur}
               <textarea rows={4} maxLength={2000} value={conclusion} onChange={(e) => setConclusion(e.target.value)} />
             </label>
           </SectionPliee>
-          <SectionPliee data-livrer-section="limites" titre={M.limitesDossier} entier
-            ouvrirSi={refus?.code === "redaction"} resume={resumeLimites(limites.length, limite)}>
+          <SectionPliee niveau={3} data-livrer-section="limites" titre={M.limitesDossier} entier
+            ouvrirSi={refus?.code === "redaction" && refus} resume={resumeLimites(limites.length, limite)}>
           <p className="as-aide">{M.limitesServeur}</p>
           {limites.length > 0 && (
             <ul className="as-limites">
@@ -344,7 +374,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
           <Bouton icone="plus" disabled={!limite.trim() || limites.length >= 20} onClick={() => { setLimites([...limites, limite.trim()]); setLimite(""); }}>{M.ajouter}</Bouton>
           </SectionPliee>
           <div className="as-livrer-actions">
-            <Bouton icone="upload" className="as-primary" disabled={!r.rattachee || !r.ecriture || enCours || motifPublication !== null || limiteEnAttente(limite)} onClick={() => void geste("publier", async () => {
+            <Bouton icone="upload" className="as-primary" disabled={!r.rattachee || !r.ecriture || attente || motifPublication !== null || limiteEnAttente(limite)} onClick={() => void geste("publier", async () => {
               const corps = corpsPublication(etude.revision, conclusion, limites, crypto.randomUUID());
               if (!corps) {
                 setRefus({ zone: "publier", code: "redaction", message: M.refusRedaction, cartes: [] });
@@ -365,8 +395,8 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
           {retour("publier")}
         </section>
 
-        <SectionPliee data-livrer-section="publications" titre={<><Icon name="file" size={18} />{M.publications}</>} entier
-          ouvrirSi={refus?.zone === "publications"} resume={refus?.zone === "publications" ? M.resumeRefus
+        <SectionPliee niveau={2} data-livrer-section="publications" titre={<><Icon name="file" size={18} />{M.publications}</>} entier
+          ouvrirSi={refus?.zone === "publications" && refus} resume={refus?.zone === "publications" ? M.resumeRefus
             : cible === null ? M.aucunePublication
             : remplir(M.publicationResume, String(cible.revision), lecture.revisionCourante === cible.revision ? M.aJour : M.posterieure)}>
           {publications.length === 0 ? <p className="as-aide">{M.aucunePublication}</p> : (
@@ -385,12 +415,12 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
                   <ReferencesTechniques titre={M.referencesTechniques} libelle={M.empreinte} data-livrer-publication-empreinte=""
                     lignes={[{ cle: p.id, texte: p.empreinte }]} />
                   <div className="as-livrer-actions">
-                    <Bouton icone="review" disabled={enCours} onClick={() => void geste("publications", async () => setVue(await lirePub(p.id)))}>{M.voir}</Bouton>
-                    <Bouton icone="studio-print" disabled={enCours || impression} onClick={() => void geste("publications", async () => {
+                    <Bouton icone="review" disabled={attente} onClick={() => void geste("publications", async () => setVue(await lirePub(p.id)))}>{M.voir}</Bouton>
+                    <Bouton icone="studio-print" disabled={attente || impression} onClick={() => void geste("publications", async () => {
                       setVue(await lirePub(p.id));
                       setImpression(true);
                     })}>{M.imprimer}</Bouton>
-                    <Bouton icone="file" disabled={enCours} onClick={() => void geste("publications", async () => {
+                    <Bouton icone="file" disabled={attente} onClick={() => void geste("publications", async () => {
                       const lu = await lirePub(p.id);
                       telecharger("studio-05-publication-" + p.id + ".html", htmlPublication(lu, projetTexte));
                     })}>{M.exporterHtml}</Bouton>
@@ -403,8 +433,8 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
           {retour("publications")}
         </SectionPliee>
 
-        <SectionPliee data-livrer-section="destinataires" titre={<><Icon name="arrow-right" size={18} />{M.destinataires}</>} entier
-          ouvrirSi={refus?.zone === "destinataires" || remise?.etat === "retiree" || ouvrirEnvoi(envois)}
+        <SectionPliee niveau={2} data-livrer-section="destinataires" titre={<><Icon name="arrow-right" size={18} />{M.destinataires}</>} entier
+          ouvrirSi={refus?.zone === "destinataires" ? refus : remise?.etat === "retiree" || ouvrirEnvoi(envois)}
           resume={refus?.zone === "destinataires" ? M.resumeRefus : <>
             <span>{RESUME_PARCOURS[remise?.etat ?? "aucune"]}</span>{cible && <>. <span>{resumeEnvoi(envois, cible.revision)}</span></>}.
           </>}>
@@ -413,11 +443,11 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
             {!cible ? <p className="as-aide">{M.choisirPublication}</p> : (
               <>
                 <label className="as-case">
-                  <input type="checkbox" checked={avecConclusion} disabled={!r.diffusion || remiseVivante || enCours}
+                  <input type="checkbox" checked={avecConclusion} disabled={!r.diffusion || remiseVivante || attente}
                     onChange={(e) => setAvecConclusion(e.target.checked)} />
                   {M.joindreConclusion}
                 </label>
-                <Bouton icone="arrow-right" className="as-primary" disabled={!r.diffusion || remiseVivante || enCours} onClick={() => void geste("destinataires", async () => {
+                <Bouton icone="arrow-right" className="as-primary" disabled={!r.diffusion || remiseVivante || attente} onClick={() => void geste("destinataires", async () => {
                   await apiRequest(chemin + "/publications/" + cible.id + "/transmissions", {
                     method: "POST", body: JSON.stringify({ requestId: crypto.randomUUID(), conclusion: avecConclusion }),
                   });
@@ -440,7 +470,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               </p>
             )}
           </div>
-          {cible && <EnvoiStudio06 envois={envois} revision={cible.revision} enCours={enCours}
+          {cible && <EnvoiStudio06 envois={envois} revision={cible.revision} enCours={attente}
             envoyer={(id) => void envoyerMesures(cible.id, id)} recharger={() => void relireEnvois(cible.id)} />}
           {[[M.studio0001, M.studio0001Motif], [M.studio04, M.studio04Motif]].map(([nom, motif]) => (
             <div className="as-destinataire" key={nom}>

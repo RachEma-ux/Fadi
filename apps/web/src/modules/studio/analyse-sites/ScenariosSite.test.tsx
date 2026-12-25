@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { resumeScenarios, ScenariosSite, textePoint, type Recu } from "./ScenariosSite";
+import { resumeScenarios, ScenariosSite, textePoint, titreSegment, type Recu } from "./ScenariosSite";
 
 const recu = (revisionEtude: number): Recu => ({
   id: String(revisionEtude), revisionEtude, producteur: "00", sourceId: "p", revisionSource: "3", objetId: "e1", auteurDisponible: true,
@@ -20,6 +20,12 @@ describe("ScenariosSite", () => {
     expect(textePoint({ x: 1, y: 2 })).toBe("(1 ; 2)");
     expect(textePoint({ x: 1, y: 2, z: 3 })).toBe("(1 ; 2 ; 3)");
     expect(textePoint({ x: 4.5, y: 0 })).toBe("(4,5 ; 0)");
+  });
+
+  it("désigne un segment par son rang et ses deux bouts, jamais par son identifiant", () => {
+    const s = { id: "7c0f3a52", repere: "local-3d", unite: "m" };
+    expect(titreSegment({ ...s, debut: { x: 0, y: 0 }, fin: { x: 4.5, y: 0 } }, 1)).toBe("2 · (0 ; 0) → (4,5 ; 0) · m");
+    expect(titreSegment(s, 0)).toBe("1 · m");
   });
 
   it("est pliée par défaut et refuse le rattachement d’un brouillon modifié", () => {

@@ -1,10 +1,10 @@
-import type { RevisionEtude } from "@parcours/domain-model";
+import { CRITERES_MAX, type RevisionEtude } from "@parcours/domain-model";
 import { useId, useState, type ReactNode } from "react";
 import { Icon } from "../../../components/Icon";
 import { LANGUE, NOMBRES } from "../../../lib/i18n";
 import { MComparaison } from "./messages";
 import {
-  controlerLigne, INTITULE_MAX, ligneVide, lirePoids, METHODE_PART_COUVERTE, totalPoids,
+  controlerLigne, INTITULE_MAX, ligneVide, lirePoids, METHODE_PART_COUVERTE, placeRestante, totalPoids,
   type ChampCritere, type LigneCritere, type SaisieCriteres,
 } from "./saisie-criteres";
 import { SectionPliee } from "./SectionPliee";
@@ -21,10 +21,14 @@ export interface EnregistrementEtude {
   message: string | null;
   occupe: boolean;
   bloque: boolean;
+  /** Une révision passée est ouverte. */
+  ancienne: boolean;
   /** Révision enregistrée de l'étude ouverte ; `null` tant qu'elle n'est pas enregistrée. */
   revision: number | null;
   /** Le brouillon diffère de cette révision. */
   modifiee: boolean;
+  /** Il porte, hors des textes de « Cadrer », un contenu que cette révision (ou une étude vierge) n'a pas. */
+  fondModifie: boolean;
 }
 
 /** Ce que la révision lue sait d'un critère : évalué pour chaque variante, et ses valeurs mesurées. */
@@ -70,6 +74,13 @@ export function resumeCriteres(lignes: readonly LigneCritere[], evalues: Readonl
   const poids = nonSaisis ? remplir(M.poidsNonSaisis, entier.format(nonSaisis))
     : remplir(M.total, entier.format(total ?? 0));
   return `${etat} · ${poids}`;
+}
+
+/** Le maximum se lit avant d'être atteint ; au-delà (étude plus ancienne), ce qu'il faut retirer pour enregistrer. */
+export function phraseMaximum(m: { maximum: string; maximumAtteint: string; maximumDepasse: string }, maximum: number, place: number): string {
+  return place > 0 ? remplir(m.maximum, String(maximum))
+    : place === 0 ? remplir(m.maximumAtteint, String(maximum))
+      : remplir(m.maximumDepasse, String(maximum - place), String(maximum), String(-place));
 }
 
 function TotalJeu({ titre, lignes, jeu }: { titre: string; lignes: readonly LigneCritere[]; jeu: 0 | 1 }) {
@@ -255,6 +266,9 @@ export function CriteresEtPoids({ saisie, modifiee, lectures, lectureSeule, sour
 }) {
   const [nouveau, setNouveau] = useState<string | null>(null);
   const { lignes } = saisie;
+  const id = useId();
+  const place = placeRestante(lignes, CRITERES_MAX);
+  const pleine = place <= 0;
   // Une saisie en cours n'a pas encore été évaluée par le serveur.
   const evalues = new Set(modifiee ? [] : [...lectures].filter(([, lecture]) => lecture.evalue).map(([id]) => id));
   const changer = (ligne: LigneCritere) =>
@@ -280,18 +294,19 @@ export function CriteresEtPoids({ saisie, modifiee, lectures, lectureSeule, sour
               <EditeurCritere ligne={ligne} nouveau={ligne.id === nouveau} lecture={lectures.get(ligne.id)}
                 sources={sources} relire={relire} changer={changer} />
             </fieldset>}
-            {!lectureSeule && <button type="button" onClick={() => changer({ ...ligne, retire: !ligne.retire })}>
+            {!lectureSeule && <button type="button" disabled={ligne.retire && pleine} onClick={() => changer({ ...ligne, retire: !ligne.retire })}>
               {ligne.retire ? M.retablir : M.retirer}
             </button>}
           </SectionPliee>)}
         </div>
       </>}
       {!lectureSeule && <>
-        <button type="button" className="as-critere-ajout" onClick={() => {
+        <button type="button" className="as-critere-ajout" disabled={pleine} aria-describedby={id} onClick={() => {
           const id = crypto.randomUUID();
           setNouveau(id);
           modifier({ ...saisie, lignes: [...lignes, ligneVide(id)] });
         }}><Icon name="plus" size={16} />{M.ajouter}</button>
+        <p role="status" id={id}>{phraseMaximum(M, CRITERES_MAX, place)}</p>
         {(modifiee || lignes.length > 0) && pied}
       </>}
     </div>

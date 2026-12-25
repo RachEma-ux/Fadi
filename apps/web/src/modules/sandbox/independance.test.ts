@@ -54,6 +54,8 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
           && (c === "lib/moteur-3d/lecteur-scene" || c === "lib/moteur-3d/webgl2")) continue;
         // A12 : le panneau de visite consomme la navigation immersive pure.
         if (f === join(RACINE, "planche", "visite-immersive.tsx") && c === "lib/moteur-3d/navigation-immersive") continue;
+        // BD-7.4 : les envois de la Planche s'arrêtent quand le compte de l'onglet change (un signal, aucun client HTTP).
+        if (f === join(RACINE, "planche", "Planche.tsx") && c === "lib/envois-du-compte") continue;
         // G1-001 : saisie décimale commune (`lib/saisie-decimale`), champ pur (React et lireNombreSaisi du modèle de la Planche), aucun client HTTP ni lien Studio ou GeoData.
         // ADR-MOTEUR3D-01, étape 2 : navigation pure du noyau.
         // ADR-COMPUTE-01, pilote B3 et B4 : l'hôte commun des Workers, son protocole et le noyau manifold partagé et sa mémoire de chargement (`lib/calcul`).

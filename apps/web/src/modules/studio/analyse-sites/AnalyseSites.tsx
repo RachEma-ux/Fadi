@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   avecContextesGeoData,
   selectionDuContexteStudio05,
   type ContexteGeoDataStudio05,
-  type ContexteSiteStudio05,
   type RevisionEtude,
   type SelectionContexteStudio05,
   type CarteRecit,
@@ -19,7 +18,7 @@ import { globeInitial } from "./etat-globe";
 import { LivrerEtude } from "./LivrerEtude";
 import { MESSAGES_GLOBE as MGlobe } from "./messages-globe";
 import { RenvoiFamille } from "./RenvoiFamille";
-import { lireRevisionExportable, PersistanceEtude, type VersionLiee } from "./PersistanceEtude";
+import { lireRevisionExportable, PersistanceEtude, type EtatPersistance, type VersionLiee } from "./PersistanceEtude";
 import { ComparerEtude } from "./ComparerEtude";
 import { remplir } from "./messages-recit";
 import type { EnregistrementEtude } from "./CriteresEtPoids";
@@ -30,10 +29,15 @@ import { refusDeLEtude, type RefusSignales } from "./demande-courante";
 import { controlerVariantes, mesuresDe, useSourcesVariantes, zoneEtudeDe } from "./variantes-client";
 import { MESSAGES_PERSISTANCE as M, MESSAGES_PRESENTER as P } from "./messages";
 import {
-  couleursInitialesPresentation, creerPalettePresentation, paletteDeLEtude, type CouleursPresentation, type PaletteEtude,
+  couleursInitialesPresentation, creerPalettePresentation, paletteAAppliquer, paletteDeLEtude, type CouleursPresentation, type PaletteEtude,
 } from "./palette-presentation";
 import { PresenterEtude } from "./PresenterEtude";
-import { adresseAnalyse, onglets, type Onglet } from "./navigation";
+import {
+  cadrageEnregistre, cadrageRepris, cadrageRetrouve, cadragesACopier, COPIE_CADRAGE, declarerCadrage, lireCopieCadrages, memeCadrage, rendreCadrages, type FormulaireCadrage,
+} from "../../../lib/cadrage-studio05";
+import { CopieSurAppareil } from "../../../lib/saisie-sur-appareil";
+import { cadrageGarde, poidsBrouillonHistorique, travailGarde, type ContexteEtude } from "./travail-garde";
+import { adresseAnalyse, onglets, PARAMETRE_ETUDE, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
 import { PanneauReferences } from "./PanneauReferences";
 import RatiosSpatiaux from "./RatiosSpatiaux";
@@ -74,8 +78,6 @@ const initial = {
   phase: "Opportunité",
   scenario: "A",
 };
-// Les anciens formats /1 et /2 exigent encore ces champs. Ils ne déclarent aucun paramètre ASP-L12.
-const poidsBrouillonHistorique = [35, 30, 20, 15];
 function nouvelleSessionPalette(couleurs: CouleursPresentation, revision: number) {
   return creerPalettePresentation("studio05-brouillon", String(revision), couleurs, {
     id: "ouverture",
@@ -153,46 +155,77 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
   retourAnalyseEconomique?: ReactNode;
 }) {
   const { user } = useAuth();
-  return <EtudeAutonome key={user?.id} onglet={onglet} retourAnalyseEconomique={retourAnalyseEconomique} />;
+  return <EtudeRetrouvee key={user?.id} compte={user?.id} onglet={onglet} retourAnalyseEconomique={retourAnalyseEconomique} />;
 }
 
-function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
+/** Page rechargée : la copie du cadrage est lue avant le premier affichage ; celui d'une étude enregistrée se rouvre avec elle. */
+function EtudeRetrouvee({ compte, onglet, retourAnalyseEconomique }: {
+  compte: string | undefined;
   onglet: Onglet;
   retourAnalyseEconomique?: ReactNode;
 }) {
-  const [cadre, setCadre] = useState(initial),
-    [form, setForm] = useState(initial);
-  const [revision, setRevision] = useState(0),
-    [familleChoisie, setFamille] = useState<number>();
+  const naviguer = useNavigate();
+  const { search } = useLocation();
+  const [copie, setCopie] = useState<CopieSurAppareil | null>(() => travailGarde(compte).etat().saisie?.copie ?? null);
+  const [pret, setPret] = useState(() => compte === undefined || !travailGarde(compte).propre());
+  useEffect(() => {
+    if (pret || compte === undefined) return;
+    let quitte = false;
+    void lireCopieCadrages(compte).then(lue => {
+      if (quitte) return;
+      if (lue) rendreCadrages(lue.cadrages);
+      // La dernière étude écrite se rouvre, sauf si l'adresse en nomme une ; les autres attendent d'être rouvertes.
+      const derniere = lue?.cadrages.at(-1)?.etude ?? null;
+      if (derniere !== null && !new URLSearchParams(search).has(PARAMETRE_ETUDE)) {
+        naviguer(adresseAnalyse("cadrer") + "&" + new URLSearchParams({ [PARAMETRE_ETUDE]: derniere }), { replace: true });
+      }
+      setCopie(new CopieSurAppareil(compte, COPIE_CADRAGE, lue && { jeton: lue.jeton, valeur: lue.cadrages }));
+      setPret(true);
+    });
+    return () => { quitte = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- une seule lecture, à l'ouverture de l'écran
+  }, []);
+  if (!pret) return <section className="analyse-sites" aria-busy="true" />;
+  return <EtudeAutonome compte={compte} copie={copie} onglet={onglet} retourAnalyseEconomique={retourAnalyseEconomique} />;
+}
+
+function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
+  compte: string | undefined;
+  copie: CopieSurAppareil | null;
+  onglet: Onglet;
+  retourAnalyseEconomique?: ReactNode;
+}) {
+  const garde = travailGarde(compte);
+  // Studio 05 quitté sans enregistrer : tout le travail revient.
+  const [repris] = useState(() => garde.etat().saisie);
+  // Textes retrouvés (session expirée, page rechargée) : une étude jamais enregistrée reprend son formulaire tel quel.
+  const [cadre, setCadre] = useState(repris?.cadre ?? initial),
+    [form, setForm] = useState(() => repris?.formulaire ?? cadrageRetrouve(null)?.formulaire ?? initial);
+  const [formEnregistre, setFormEnregistre] = useState<FormulaireCadrage>(repris?.formulaireEnregistre ?? initial);
+  const [revision, setRevision] = useState(repris?.revision ?? 0),
+    [familleChoisie, setFamille] = useState(repris?.famille);
   const famille = familleChoisie ?? 8;
-  const [mode, setMode] = useState<string>("Environnemental"),
-    [vue, setVue] = useState<string>("Perspective");
-  const [liaisons, setLiaisons] = useState<ReferencesEtude>({ references: [], sources: [] });
-  const [reprise, setReprise] = useState<BrouillonEtude | null>(null);
-  const [globe, setGlobe] = useState<BrouillonEtude["globe"]>();
+  const [mode, setMode] = useState<string>(repris?.mode ?? "Environnemental"),
+    [vue, setVue] = useState<string>(repris?.vue ?? "Perspective");
+  const [liaisons, setLiaisons] = useState<ReferencesEtude>(repris?.liaisons ?? { references: [], sources: [] });
+  const [reprise, setReprise] = useState<BrouillonEtude | null>(repris?.reprise ?? null);
+  const [globe, setGlobe] = useState<BrouillonEtude["globe"]>(repris?.globe);
   // Territoire porté du globe à Cadrer : annoncé tant que le champ le garde et qu'il n'est pas enregistré.
   const [territoireRepris, setTerritoireRepris] = useState<string | null>(null);
   const naviguer = useNavigate();
-  const [referenceSite, setReferenceSite] = useState<ReferenceSiteEtude>();
-  const [jeuxRetenus, setJeuxRetenus] = useState<ContexteGeoDataStudio05[]>([]);
-  const [contexte, setContexte] = useState<{
-    selection: SelectionContexteStudio05 | null;
-    lu: ContexteSiteStudio05 | null;
-    modifie: boolean;
-    indisponible: boolean;
-    /** Noms du site et des zones lus avec l'étude (propriétaire seul), pour l'aperçu ; jamais enregistrés. */
-    noms?: Readonly<Record<string, string>>;
-  }>({ selection: null, lu: null, modifie: false, indisponible: false });
-  const [recit, setRecit] = useState<EntreeRecit[]>([]);
+  const [referenceSite, setReferenceSite] = useState<ReferenceSiteEtude | undefined>(repris?.referenceSite);
+  const [jeuxRetenus, setJeuxRetenus] = useState<ContexteGeoDataStudio05[]>(repris?.jeuxRetenus ?? []);
+  const [contexte, setContexte] = useState<ContexteEtude>(repris?.contexte ?? { selection: null, lu: null, modifie: false, indisponible: false });
+  const [recit, setRecit] = useState<EntreeRecit[]>(repris?.recit ?? []);
   // GDE-L12b : diagramme GeoData publié choisi dans Présenter › Vues, gardé avec l'étude ; absent sans choix.
-  const [diagramme, setDiagramme] = useState<ReferenceDiagrammeEtude>();
+  const [diagramme, setDiagramme] = useState<ReferenceDiagrammeEtude | undefined>(repris?.diagramme);
   // GDE-L12b-r2 : vue de l'auteur avant que le diagramme ne la porte sur Plan 2D, rendue au retrait.
-  const vueAvantDiagramme = useRef<string | null>(null);
+  const vueAvantDiagramme = useRef<string | null>(repris?.vueAvantDiagramme ?? null);
   // Le lecteur du Récit montre le mode et la vue de chaque carte, puis rétablit ceux de l'étude à la fermeture.
   const vueAvantRecit = useRef<{ mode: string; vue: string } | null>(null);
-  const [couleurs, setCouleurs] = useState<CouleursPresentation>(couleursInitialesPresentation);
+  const [couleurs, setCouleurs] = useState<CouleursPresentation>(repris?.couleurs ?? couleursInitialesPresentation);
   // L16-5.3 : la palette est rattachée à l'étude où elle a été choisie ; une autre étude repart de ses couleurs.
-  const [paletteRetenue, setPaletteRetenue] = useState<PaletteEtude>(() => ({
+  const [paletteRetenue, setPaletteRetenue] = useState<PaletteEtude>(() => repris?.palette ?? ({
     etude: undefined, session: nouvelleSessionPalette(couleursInitialesPresentation, 0),
   }));
   const [importation, setImportation] = useState<ImportEtude | null>(null),
@@ -200,7 +233,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   const [clePersistance, setClePersistance] = useState(0);
   const lectureImport = useRef(0);
   const champImport = useRef<HTMLInputElement>(null);
-  const [versionLiee, setVersionLiee] = useState<VersionLiee | null>(null);
+  const [versionLiee, setVersionLiee] = useState<VersionLiee | null>(repris?.versionLiee ?? null);
   const idEtude = versionLiee?.id;
   // ASP-L15d : la dernière mesure enregistrée dans Analyser devient la vue courante du Récit ;
   // une mesure n'est relue que dans l'étude enregistrée qui la porte.
@@ -211,7 +244,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   const lectureComparaison = useComparaisonRevision(versionLiee, onglet === "comparer");
   const apercuVariantes = useApercuVariantes(versionLiee,
     lectureComparaison.etat === "scellee" && lectureComparaison.sceau.intention.variantes.length > 0);
-  const [saisieCriteres, setSaisieCriteres] = useState<SaisieCriteres | null>(null);
+  const [saisieCriteres, setSaisieCriteres] = useState<SaisieCriteres | null>(repris?.saisieCriteres ?? null);
   const { lecture: lectureSources, relire: relireSources } = useSourcesVariantes(onglet === "comparer" && idEtude !== undefined);
   const sourcesVariantes = lectureSources.etat === "prete" ? lectureSources.sources : null;
   const zoneEtude = useMemo(() => contexte.indisponible ? null : zoneEtudeDe(contexte.selection), [contexte]);
@@ -236,7 +269,9 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         .some(c => c.etat === "non_evaluee" && c.motif === "resultat_introuvable"))
     && !mesuresRefusees.some(refus => refus.code !== null && refus.critereId === critereId && refus.contrainteId === contrainteId
       && refus.entrees.variante.id === entrees.variante.id));
-  const [enregistrement, setEnregistrement] = useState<EnregistrementEtude>({ message: null, occupe: false, bloque: false, revision: null, modifiee: false });
+  const [enregistrement, setEnregistrement] = useState<EnregistrementEtude>({
+    message: null, occupe: false, bloque: false, ancienne: false, revision: repris?.persistance?.etude?.revision ?? null, modifiee: repris !== null, fondModifie: repris !== null,
+  });
   const commandeEnregistrer = useRef<(() => void) | null>(null);
   // La commande lit la saisie affichée : elle part une fois celle-ci en place.
   const [saisieAEnregistrer, setSaisieAEnregistrer] = useState<SaisieCriteres | null>(null);
@@ -260,6 +295,11 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
       vueAvantRecit.current = null;
     }
   }, [mode, vue]);
+  const persistance = useRef<EtatPersistance | null>(null);
+  // Repris d'un fichier : son auteur peut être un autre compte, rien n'en est mis de côté tant que l'étude n'est pas enregistrée ici.
+  const texteImporte = useRef(repris?.importe ?? false);
+  // Pas de retrait : le travail gardé reste à mettre de côté si la session expire une fois l'écran quitté.
+  useLayoutEffect(() => { cadrageRepris(null); declarerCadrage(compte, () => cadrageGarde(compte)); }, [compte]);
   const brouillon: BrouillonEtude = avecContextesGeoData({
     ...reprise,
     schema: "studio05-brouillon/1",
@@ -292,6 +332,30 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     [idEtude, paletteRetenue]);
   const palette = paletteDeLEtude(paletteRetenue, idEtude, () => sessionOuverte);
   const setPalette = (session: PaletteEtude["session"]) => setPaletteRetenue({ etude: idEtude, session });
+
+  useLayoutEffect(() => {
+    const autreContenu = enregistrement.fondModifie || criteresAEnregistrer !== null || paletteAAppliquer(palette, couleurs);
+    const cadrageModifie = !memeCadrage(form, formEnregistre);
+    const aGarder = cadrageModifie || autreContenu || (versionLiee ? enregistrement.modifiee : !memeCadrage(cadre, initial));
+    const travail = aGarder ? {
+      cadre, formulaire: form, formulaireEnregistre: formEnregistre, revision, famille: familleChoisie,
+      // Le Récit montre un temps le mode et la vue de ses cartes : ceux de l'étude sont gardés.
+      mode: vueAvantRecit.current?.mode ?? mode, vue: vueAvantRecit.current?.vue ?? vue, vueAvantDiagramme: vueAvantDiagramme.current,
+      liaisons, reprise, globe, referenceSite, jeuxRetenus, contexte, recit, diagramme, couleurs, palette: paletteRetenue,
+      versionLiee, saisieCriteres, importe: texteImporte.current, persistance: persistance.current, copie,
+    } : null;
+    garde.taper(travail);
+    if (!copie) return;
+    const copiable = cadrageModifie && !texteImporte.current && !versionLiee?.historique;
+    // Le cadrage d'une autre étude reste sur l'appareil tant qu'elle n'est pas rouverte.
+    const valeur = cadragesACopier(copiable ? { etude: idEtude ?? null, formulaire: form, base: formEnregistre } : null);
+    const perdu = autreContenu || (cadrageModifie && !copiable);
+    const noter = () => { if (travail && !perdu) garde.noterCopie(travail); };
+    if (copie.porte(valeur)) { noter(); return; }
+    void copie.ecrire(valeur).then(ecrite => {
+      if ((ecrite || valeur === null) && garde.etat().saisie === travail) noter();
+    });
+  });
 
   useLayoutEffect(() => {
     definirExportEnCours(false);
@@ -345,6 +409,23 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         definirExportEnCours(false);
       }
     }
+  }
+
+  function lierEtude(version: VersionLiee, formulaire: FormulaireCadrage, ouverture: boolean): string | null {
+    if (!ouverture) for (const id of new Set([versionLiee?.id ?? null, version.id])) cadrageEnregistre(id);
+    // Une autre étude (ou une révision passée) s'ouvre : le texte pas encore enregistré de celle-ci l'attendra.
+    else if ((version.historique || version.id !== versionLiee?.id) && !texteImporte.current && !versionLiee?.historique && !memeCadrage(form, formEnregistre)) {
+      rendreCadrages([{ etude: versionLiee?.id ?? null, formulaire: form, base: formEnregistre }]);
+    }
+    texteImporte.current = false;
+    setVersionLiee(version);
+    setFormEnregistre(formulaire);
+    // Une révision de l'historique se consulte telle quelle : le texte retrouvé attend l'étude courante.
+    const retrouve = ouverture && !version.historique ? cadrageRetrouve(version.id) : null;
+    if (!retrouve) return null;
+    cadrageRepris(version.id);
+    setForm({ ...retrouve.formulaire });
+    return memeCadrage(retrouve.base, formulaire) || memeCadrage(retrouve.formulaire, formulaire) ? null : M.cadrageAutre;
   }
 
   function modifierContexte(selection: SelectionContexteStudio05 | null) {
@@ -460,7 +541,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         {cadre.territoire || "Territoire à définir"} · {cadre.phase}
         <span data-etat-etude="">
           {enregistrement.revision === null ? <span>{M.etudeNonEnregistree}</span> : <>
-            <span>{remplir(M.revisionEnregistree, String(enregistrement.revision))}</span>
+            <span>{remplir(enregistrement.ancienne ? M.revisionAncienne : M.revisionEnregistree, String(enregistrement.revision))}</span>
             {enregistrement.modifiee && <> · <span>{M.modificationsNonEnregistrees}</span></>}
           </>}
         </span>
@@ -555,6 +636,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                         <p>Remplacer le brouillon par cette configuration ?</p>
                         <strong>{importation.configuration.cadre.nom}</strong>
                         <button type="button" onClick={() => {
+                          texteImporte.current = true;
+                          setFormEnregistre(initial);
                           appliquerImport(importation.configuration);
                           setVersionLiee(null);
                           setClePersistance(cle => cle + 1);
@@ -817,7 +900,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
           selectionContexte={contexte.selection}
           contexteModifie={contexte.modifie}
           contexteIndisponible={contexte.indisponible}
-          lier={setVersionLiee}
+          lier={lierEtude}
           restaurer={appliquerImport}
           confirmerContexte={confirmerContexte}
           criteres={criteresAEnregistrer}
@@ -825,6 +908,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
           signalerRefus={setRefusSignales}
           confirmerCriteres={enregistree => setSaisieCriteres(actuelle => actuelle === enregistree ? null : actuelle)}
           signaler={setEnregistrement}
+          repris={clePersistance === 0 ? repris?.persistance ?? null : null}
+          etat={persistance}
           commande={commandeEnregistrer}
         />
       </div>

@@ -1,5 +1,5 @@
 import {
-  coucheDuCritere, METHODE_RATIO_VARIANTE, METHODE_SEUIL_VARIANTE, type IntentionComparaison, type RevisionEtude,
+  CONTRAINTES_MAX, coucheDuCritere, CRITERES_MAX, METHODE_RATIO_VARIANTE, METHODE_SEUIL_VARIANTE, type IntentionComparaison, type RevisionEtude,
 } from "@parcours/domain-model";
 
 type Critere = IntentionComparaison["criteres"][number];
@@ -165,9 +165,13 @@ export function contrainteDe({ id, definition, condition, seuil, autre }: LigneC
     ? { id, definition, controle: { type: "seuil", comparateur: condition, seuil: lu, unite: "%" } } : null;
 }
 
-export const criteresValides = (saisie: SaisieCriteres): boolean =>
+/** Place restante sous le maximum enregistrable ; négative pour une étude plus ancienne qui en a davantage. */
+export const placeRestante = (lignes: readonly { retire: boolean }[], maximum: number): number =>
+  maximum - lignes.filter(ligne => !ligne.retire).length;
+
+export const criteresValides = (saisie: SaisieCriteres): boolean => placeRestante(saisie.lignes, CRITERES_MAX) >= 0 &&
   saisie.lignes.every(ligne => Object.keys(controlerLigne(ligne)).length === 0);
-export const contraintesValides = (saisie: SaisieCriteres): boolean =>
+export const contraintesValides = (saisie: SaisieCriteres): boolean => placeRestante(saisie.contraintes, CONTRAINTES_MAX) >= 0 &&
   saisie.contraintes.every(ligne => Object.keys(controlerContrainte(ligne)).length === 0);
 export const saisieValide = (saisie: SaisieCriteres): boolean => criteresValides(saisie) && contraintesValides(saisie);
 
