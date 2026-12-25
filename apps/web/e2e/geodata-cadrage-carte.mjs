@@ -5,6 +5,8 @@
  *  A. La personne déplace la carte avant l'arrivée du site actif : sa vue est gardée (X-263).
  *  B. Sans geste, le site actif cadre la carte ; ajouter ensuite une première couche garde ce cadrage (F9-010).
  *  C. Sans site, la première couche ajoutée cadre la carte sur son étendue (comportement gardé).
+ *  D à F. Avant l'arrivée du site, un geste par bouton (zoom avant, nord, « Ma position ») garde aussi la vue.
+ *  G. Sans site, un résultat de recherche choisi puis une première couche ajoutée : la carte reste sur le résultat.
  * Contour, couche et étendues SYNTHÉTIQUES (aucune position réelle).
  */
 import assert from "node:assert/strict";
@@ -47,6 +49,8 @@ const reponses = {
   "/geodata/api/source/retenues": { revision: 0, retenues: [] },
   "/geodata/api/registre/natures": { regroupements: null, natures: [] }, "/geodata/api/registre/metier": { regroupements: null, domaines: [], statut: null },
   "/geodata/api/registre/referentiels": { regroupements: null, referentiels: [] }, "/geodata/api/registre/selection": { regroupements: null },
+  // Résultat de recherche synthétique (coordonnées loin du site et de l'étendue de la couche).
+  "/geodata/api/recherche": { resultats: [{ type: "coordonnees", libelle: "lon -40 lat -30", point: { lon: -40, lat: -30 }, provenance: "Coordonnées saisies" }] },
 };
 
 async function intercepter(contexte, { attente, avecSite }) {
@@ -100,10 +104,11 @@ let echecs = 0;
 const check = (nom, ok, detail = "") => { console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`); if (!ok) echecs++; };
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
 
-async function scenario(nom, { avecSite, retenir }, corps) {
+async function scenario(nom, { avecSite, retenir, geolocalisation }, corps) {
   let relacher = () => {};
   const attente = retenir ? new Promise((r) => { relacher = r; }) : Promise.resolve();
-  const contexte = await browser.newContext({ viewport: { width: 1280, height: 800 }, baseURL: base });
+  const contexte = await browser.newContext({ viewport: { width: 1280, height: 800 }, baseURL: base,
+    ...(geolocalisation ? { geolocation: geolocalisation, permissions: ["geolocation"] } : {}) });
   await intercepter(contexte, { attente, avecSite });
   const page = await contexte.newPage();
   const erreurs = [];
@@ -147,6 +152,39 @@ await scenario("C (sans site)", { avecSite: false, retenir: false }, async (page
   await ajouterCouche(page);
   const cadre = await attendreCamera(page, (c) => Math.abs(c[0] - 30) < 1 && Math.abs(c[1] - 20) < 1);
   check("C : sans site ni geste, la première couche cadre sur son étendue", !!cadre && Math.abs(cadre[0] - 30) < 1 && Math.abs(cadre[1] - 20) < 1, String(cadre));
+});
+
+// D à F : un geste par bouton avant l'arrivée du site ; le site arrive ensuite et la vue de la personne est gardée.
+for (const [lettre, cle, libelle, options] of [
+  ["D", "zoom-plus", "zoom avant", {}],
+  ["E", "nord", "nord en haut", {}],
+  ["F", "position", "« Ma position »", { geolocalisation: { latitude: 45, longitude: -60 } }],
+]) {
+  await scenario(`${lettre} (${libelle} avant le site)`, { avecSite: true, retenir: true, ...options }, async (page, relacher) => {
+    await page.locator(`[data-gd-barre-outil='${cle}']`).click();
+    await page.waitForTimeout(1500);
+    const apresGeste = await camera(page);
+    if (cle === "position") check(`${lettre} : la carte va sur la position`, !!apresGeste && Math.abs(apresGeste[0] + 60) < 0.01 && Math.abs(apresGeste[1] - 45) < 0.01, String(apresGeste));
+    relacher();
+    await page.waitForTimeout(3000);
+    const fin = await camera(page);
+    check(`${lettre} : le site arrive ensuite, la vue choisie par ${libelle} est gardée`, proche(fin, apresGeste, 1e-4), `${apresGeste} → ${fin}`);
+  });
+}
+
+await scenario("G (résultat de recherche, puis couche)", { avecSite: false, retenir: false }, async (page) => {
+  await page.waitForTimeout(1500);
+  await page.locator("[data-gd-loupe]").click();
+  await page.locator("[data-gd-recherche]").fill("lon -40 lat -30");
+  await page.locator("[data-gd-recherche]").press("Enter");
+  await page.locator("[data-gd-resultat='coordonnees']").click();
+  const surResultat = await attendreCamera(page, (c) => Math.abs(c[0] + 40) < 0.01 && Math.abs(c[1] + 30) < 0.01);
+  check("G : la carte va sur le résultat choisi", !!surResultat && Math.abs(surResultat[0] + 40) < 0.01, String(surResultat));
+  await page.waitForTimeout(1000);
+  await ajouterCouche(page);
+  await page.waitForTimeout(2500);
+  const apres = await camera(page);
+  check("G : la première couche ajoutée garde le lieu cherché", proche(apres, surResultat, 1e-4), `${surResultat} → ${apres}`);
 });
 
 await browser.close();
