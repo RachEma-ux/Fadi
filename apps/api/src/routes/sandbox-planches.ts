@@ -16,7 +16,8 @@
  *                  - version du serveur différente de `versionBase` (enregistrée ailleurs entre-temps, ou retirée) →
  *                    409 conflit, avec la version du serveur ; rien n'est écrit ;
  *                  - 50 Planches déjà et celle-ci nouvelle → 409 limite ;
- *                  sinon la version avance de 1 ; rien n'est écrit à moitié ;
+ *                  sinon la version avance de 1 ; rien n'est écrit à moitié ; un dessin qui a perdu son site sans le dire
+ *                  (onglet resté sur une ancienne version) en reçoit la mémoire (`garderMemoireSite`) ;
  *   DELETE /:id?version=N → 204 ; version différente → 409 conflit ; absente → 404.
  *
  * F19, jalons sur le compte (suite du lot 1, 30.11.2026) : ce qui suit la Planche en plus de son dessin. Planche absente
@@ -35,13 +36,14 @@
  */
 import { pontAgents } from "../lib/sandbox-agents-pont.js";
 import express, { Router, type Response } from "express";
-import { BORNES_PLANCHE_SERVEUR, IDENTIFIANT_PLANCHE, fusionnerRegistres, jugerOperationsDeclarees, lireContenuJalon, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, lireTracesInfos, registreCompte, registreVide, reunirInfosCompte, tracerInfos, type InfosPlancheCompte, type RegistreVersions, type TraceInfosCompte } from "@parcours/sandbox-planche-model";
+import { BORNES_PLANCHE_SERVEUR, IDENTIFIANT_PLANCHE, fusionnerRegistres, jugerOperationsDeclarees, lireContenuJalon, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, lireTracesInfos, registreCompte, registreVide, reunirInfosCompte, tracerInfos, type InfosPlancheCompte, type Modele, type RegistreVersions, type TraceInfosCompte } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { lireLignesPaquets } from "../lib/addon-paquets-lecture.js";
 import { paquetsDuCompte } from "../lib/addon-paquets.js";
 import { choixPaquetsDe } from "./sandbox-preferences.js";
 import { sandboxEditionsFeuillesRouter } from "./sandbox-editions-feuilles.js";
+import { garderMemoireSite } from "../lib/planche-site-garde.js";
 import { emissionsC5 } from "../lib/planche-c3-c5-emission.js";
 
 /** Taille maximale d'un enregistrement (le corps JSON entier), comme le lien de consultation. */
@@ -100,7 +102,6 @@ sandboxPlanchesRouter.put("/:id", async (req, res) => {
     const refus = jugerOperationsDeclarees(e.operations, installees);
     if (refus) return void res.status(422).json({ error: "operation_refusee", message: "Opération d'extension refusée.", operation: refus });
   }
-  const texte = JSON.stringify(e.modele);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -112,6 +113,11 @@ sandboxPlanchesRouter.put("/:id", async (req, res) => {
       await client.query("ROLLBACK");
       return void res.status(409).json({ error: "conflit", message: "La Planche a changé sur le serveur.", serveur: avant ? fiche(avant) : null });
     }
+    // Mémoire du site : un vieil onglet ne l'efface pas en silence.
+    const modele = avant
+      ? await garderMemoireSite(e.modele, async () => (await client.query<{ modele: Modele }>("SELECT modele FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [req.user!.id, id])).rows[0]?.modele ?? null)
+      : e.modele;
+    const texte = JSON.stringify(modele);
     // Même nom et même dessin que la version du serveur (réouverture de la Planche) : rien n'est écrit, la version reste.
     if (avant) {
       const meme = (await client.query<{ meme: boolean }>("SELECT (nom = $3 AND modele = $4::jsonb) AS meme FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [req.user!.id, id, e.nom, texte])).rows[0]?.meme === true;
