@@ -46,9 +46,9 @@ import { db } from "../db/client.js";
 import { atelierCommands, atelierLockEvents, atelierLocks, atelierPublications, atelierVariants, atelierVersions, projects, users, volumes } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { traiterEvenements } from "../lib/atelier-events.js";
-import { chargerModele, creerModeleVide } from "../lib/atelier-modele.js";
+import { chargerModele, chargerModeleEtRevision, creerModeleVide } from "../lib/atelier-modele.js";
 import { EchecLot, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
-import { cataloguesActuels, creerVersion, effetsJournal, journalDepuis, modeleARevision, produireDocumentsPublies } from "../lib/atelier-versions.js";
+import { cataloguesActuels, creerVersion, effetsJournal, etatPasse, journalDepuis, modeleARevision, produireDocumentsPublies } from "../lib/atelier-versions.js";
 import { accessAllows, EXPORT_DE_LA_SOURCE, loadProjectAccess, projectOr404, roleAllows, type AccessibleProject } from "../lib/owned-project.js";
 import { nomSansPosition } from "../lib/position-projet.js";
 import { copierAuTour, uneCopieParCompte } from "../lib/copies-projet.js";
@@ -172,16 +172,19 @@ atelierVersionsRouter.post("/versions/:versionId/restaurer", async (req, res) =>
 // Comparer
 // ---------------------------------------------------------------------------
 
-async function etatDesigne(project: AccessibleProject, designation: string): Promise<{ etat: ModeleAtelier; libelle: string; revision: number } | { erreur: string }> {
+type ModeleActuel = Awaited<ReturnType<typeof chargerModeleEtRevision>>;
+
+/** `actuel` rend le modèle et son numéro lus au même instant, une seule fois pour les deux côtés de la comparaison. */
+async function etatDesigne(project: AccessibleProject, designation: string, actuel: () => Promise<ModeleActuel>): Promise<{ etat: ModeleAtelier; libelle: string; revision: number } | { erreur: string }> {
   if (designation === "courante") {
-    const etat = await modeleARevision(db, project.id, project.modelRevision, null);
-    return etat ? { etat, libelle: `révision courante (${project.modelRevision})`, revision: project.modelRevision } : { erreur: "aucun modèle" };
+    const charge = await actuel();
+    return charge ? { etat: charge.etat, libelle: `révision courante (${charge.revision})`, revision: charge.revision } : { erreur: "aucun modèle" };
   }
   const r = /^r:(\d+)$/.exec(designation);
   if (r) {
     const revision = Number(r[1]);
-    const etat = await modeleARevision(db, project.id, project.modelRevision, revision);
-    return etat ? { etat, libelle: `révision ${revision}`, revision } : { erreur: "aucun modèle" };
+    const charge = await actuel();
+    return charge ? { etat: await etatPasse(db, project.id, charge, revision), libelle: `révision ${revision}`, revision } : { erreur: "aucun modèle" };
   }
   const v = /^v:(.+)$/.exec(designation);
   if (v) {
@@ -194,9 +197,11 @@ async function etatDesigne(project: AccessibleProject, designation: string): Pro
 atelierVersionsRouter.get("/comparer", async (req, res) => {
   const project = await projectOr404(req, res, "read");
   if (!project) return;
+  let lecture: Promise<ModeleActuel> | null = null;
+  const actuel = () => (lecture ??= chargerModeleEtRevision(db, project.id));
   try {
-    const de = await etatDesigne(project, String(req.query["de"] ?? ""));
-    const a = await etatDesigne(project, String(req.query["a"] ?? "courante"));
+    const de = await etatDesigne(project, String(req.query["de"] ?? ""), actuel);
+    const a = await etatDesigne(project, String(req.query["a"] ?? "courante"), actuel);
     if ("erreur" in de) return void res.status(404).json({ erreur: "introuvable", message: `de : ${de.erreur}` });
     if ("erreur" in a) return void res.status(404).json({ erreur: "introuvable", message: `a : ${a.erreur}` });
     res.json({ de: { libelle: de.libelle, revision: de.revision }, a: { libelle: a.libelle, revision: a.revision }, difference: comparerModeles(de.etat, a.etat) });

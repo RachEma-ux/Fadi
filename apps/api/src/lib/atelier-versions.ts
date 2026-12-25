@@ -65,6 +65,14 @@ export async function modeleARevision(q: Querier, projectId: string, revisionCou
   return etatARevision(charge.etat, revisionCourante, entrees, revision);
 }
 
+/** Modèle à une révision passée, depuis un modèle lu avec son numéro (`chargerModeleEtRevision`) ; mêmes refus. */
+export async function etatPasse(q: Querier, projectId: string, charge: { readonly etat: ModeleAtelier; readonly revision: number }, revision: number): Promise<ModeleAtelier> {
+  if (revision === charge.revision) return charge.etat;
+  // Un lot enregistré après la lecture du modèle n'a rien à y défaire.
+  const entrees = (await journalDepuis(q, projectId, revision)).filter((e) => e.resultRevision <= charge.revision);
+  return etatARevision(charge.etat, charge.revision, entrees, revision);
+}
+
 /** Versions des catalogues de règles et des contrats dont dépend une publication. */
 export function cataloguesActuels(etat: ModeleAtelier | null): Record<string, string> {
   return {
