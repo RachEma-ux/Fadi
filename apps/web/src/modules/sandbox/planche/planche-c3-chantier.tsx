@@ -241,6 +241,6 @@ export function EchangesC3({modele,exporter}:{modele:Modele;exporter:(()=>void)|
     <button type="button" disabled={!locaux.length && !Object.keys(modele.racine.occurrences).length}
       onClick={()=>enregistrer("COBie.xml",new Blob([exporterCobie(modele)],{type:"application/xml"}))}>Exporter les espaces COBie</button>
     <div>Programme de surfaces</div>
-    <p>Non évalué, contrat K2 en cours d’intégration</p>
+    <p>Non évalué : le programme de surfaces n’est pas encore relié à la Planche.</p>
   </section></div>;
 }
