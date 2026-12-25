@@ -904,7 +904,14 @@ describe("compléments : historique d'un objet, réutilisation de modèle", () =
     const svgMembre = await brut(etrangerB.get(`/projects/${a}/documents/atelier/vues/va.svg`));
     expect(svgMembre.status).toBe(200);
     expect((String(svgMembre.body).match(/<line/g) ?? []).length).toBeLessThan((String(svg.body).match(/<line/g) ?? []).length);
-    // Publication écrite sous un autre contrat : « non lisible », conservée, jamais redessinée ; rattachement refusé.
+    // Publication écrite sous un contrat antérieur encore accepté : lue comme les autres.
+    for (const ancien of ["atelier-commands/1", "atelier-commands/2"]) {
+      await pool.query("UPDATE atelier_publications SET catalogues = catalogues || jsonb_build_object('contratCommandes', $2::text) WHERE id = $1", [pub2.id, ancien]);
+      const lue = (await client.get(`/projects/${a}/atelier/references-externes`)).body.references[0];
+      expect(lue.etat).toBe("a-jour");
+      expect(lue.representation).not.toBeNull();
+    }
+    // Publication écrite sous un contrat plus récent : « non lisible », conservée, jamais redessinée ; rattachement refusé.
     await pool.query("UPDATE atelier_publications SET catalogues = catalogues || '{\"contratCommandes\":\"atelier-commands/9\"}'::jsonb WHERE id = $1", [pub2.id]);
     const nl = (await client.get(`/projects/${a}/atelier/references-externes`)).body.references[0];
     expect(nl).toMatchObject({ etat: "non-lisible", representation: null });
