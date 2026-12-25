@@ -69,7 +69,7 @@ export function architectureBloc(etat: ModeleAtelier, o: { id: string; niveauId:
     const p = { ...e.params } as Record<string, unknown>;
     let id: string;
     if (e.classe === "mur") {
-      id = `${o.id}:${e.instance}:${e.cle ?? objets.length}`;
+      id = `${o.id}:${e.instance}:${e.cle ?? `#${objets.length}`}`;
       if (e.cle) murs.set(`${e.instance}|${e.cle}`, id);
       p["a"] = P(p["a"] as Vec);
       p["b"] = P(p["b"] as Vec);
@@ -81,7 +81,7 @@ export function architectureBloc(etat: ModeleAtelier, o: { id: string; niveauId:
     } else {
       const hote = murs.get(`${e.instance}|${String(p["murHoteId"])}`);
       if (!hote) continue; // hôte absent du contenu : rien d'inventé
-      id = `${o.id}:${e.instance}:${objets.length}`;
+      id = `${o.id}:${e.instance}:#${objets.length}`; // « # » : un rang ne prend jamais la clé d'un mur
       p["murHoteId"] = hote;
       const ouvrant = p["ouvrant"] as { cote?: string } | null | undefined;
       if (miroir && ouvrant?.cote) p["ouvrant"] = { ...ouvrant, cote: ouvrant.cote === "gauche" ? "droite" : "gauche" };
