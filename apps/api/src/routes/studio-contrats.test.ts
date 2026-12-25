@@ -440,6 +440,22 @@ describe("Contrats versionnés des routes Studio (réserve G1, P-11)", () => {
   });
 });
 
+describe("site de l'étude (V02) : lecture, reprise, remplacement refusé à une révision périmée, retrait", () => {
+  it("le site repris se relit avec son origine, puis se retire ; l'étude redevient sans site", async () => {
+    initialiserProjet();
+    expect((await comme("proprietaire", request(app).get(`${S}/studies/s/site`))).body).toMatchObject({ site: null, canWrite: true, choices: [{ id: "41", revision: 3 }] });
+    const reprise = { etudeAnalyseId: "41", revisionAnalyse: 3, expectedRevision: 0 };
+    expect((await comme("proprietaire", request(app).put(`${S}/studies/s/site`)).send(reprise)).status).toBe(200);
+    const lu = (await comme("proprietaire", request(app).get(`${S}/studies/s/site`))).body;
+    expect(lu).toMatchObject({ revision: 1, site: { origine: { etudeId: "41", revision: 3 } } });
+    expect((await comme("proprietaire", request(app).put(`${S}/studies/s/site`)).send(reprise)).status).toBe(409);
+    expect((await comme("proprietaire", request(app).delete(`${S}/studies/s/site`)).send({ expectedRevision: 2 })).status).toBe(409);
+    expect((await comme("proprietaire", request(app).get(`${S}/studies/s/site`))).body).toEqual(lu);
+    expect((await comme("proprietaire", request(app).delete(`${S}/studies/s/site`)).send({ expectedRevision: 1 })).status).toBe(200);
+    expect((await comme("proprietaire", request(app).get(`${S}/studies/s/site`))).body.site).toBeNull();
+  });
+});
+
 interface CoucheExpress { route?: { path: string; methods: Record<string, boolean>; stack: { handle: unknown }[] }; handle?: { stack?: CoucheExpress[] } }
 /** Routes déclarées dans un routeur Express (récursif) et le contrat posé sur chacune. */
 function inventaireExecution(routeur: unknown): { route: string; methode: string; chemin: string; contrat: StudioContratRoute | null }[] {

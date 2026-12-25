@@ -139,11 +139,12 @@ describe("panneaux solaires sur une toiture plate", () => {
     const h = 90 - 46.95 - 23.44;
     expect(ap.rangees!.soleil).toBeCloseTo(h, 1);
     const profondeur = 1.13 * Math.cos(Math.PI / 6);
-    const libre = (1.13 * 0.5) / Math.tan((h * Math.PI) / 180);
+    // L'écartement suit exactement la hauteur de soleil rendue, elle-même contrôlée ci-dessus.
+    const libre = (1.13 * 0.5) / Math.tan((ap.rangees!.soleil * Math.PI) / 180);
     expect(ap.type).toBe("plate");
     expect(ap.rangees!.jour).toBe("21-decembre");
-    expect(ap.rangees!.entraxe).toBeCloseTo(profondeur + libre, 2);
-    expect(ap.rangees!.libre).toBeCloseTo(libre, 2);
+    expect(ap.rangees!.entraxe).toBeCloseTo(profondeur + libre, 9);
+    expect(ap.rangees!.libre).toBeCloseTo(libre, 9);
     expect(ap.rangees!.entraxe).toBeCloseTo(2.56, 1);
     // 12 - 1 → 6 panneaux de 1,72 par rangée ; 3 rangées dans 9,5 m (maquette : 18 panneaux).
     expect(ap.rangees!.nombre).toBe(3);
