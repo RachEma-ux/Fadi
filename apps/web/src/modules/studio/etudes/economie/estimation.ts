@@ -12,6 +12,14 @@ import {
 } from "@parcours/domain-model";
 import { nombreHypothese } from "../scenario-economique";
 import { gabarit } from "./gabarit";
+import { LANGUE, modeleInterface } from "../../../../lib/i18n";
+
+/**
+ * Revue G1 (suite #881, P3 de littéralité) : texte affiché qui porte une valeur saisie (motif, libellé, unité). Le gabarit
+ * est localisé d'abord (anglais de `en.json`), la valeur y est posée une seule fois, et l'appelant rend le résultat hors
+ * traduction du DOM (`translate="no"`) : « Dalle 1,2 » reste « Dalle 1,2 », jamais « Dalle 1.2 ».
+ */
+const localise = (fr: string, ...valeurs: readonly string[]) => gabarit(modeleInterface(fr, LANGUE), ...valeurs);
 import { MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, MESSAGES_POSTES as MP, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 
 export type EtatSaisi = "hypothese" | "observee" | "manquante";
@@ -229,19 +237,19 @@ export type LigneAffichee = { etat: "valorise"; montant: number } | { etat: "non
 export function ligneAffichee(l: LignePoste, relation: CouverturePoste["relation"]): LigneAffichee {
   switch (l.etat) {
     case "valorise": return { etat: "valorise", montant: l.montant };
-    case "exclu": return { etat: "hors-total", texte: M.exclu.replace("{0}", () => l.motif) };
-    case "non-applicable": return { etat: "hors-total", texte: M.nonApplicable.replace("{0}", () => l.motif) };
-    case "couvert": return { etat: "hors-total", texte: relation === "inclus-dans" ? M.inclusNonAdditionne : M.remplaceNonAdditionne };
+    case "exclu": return { etat: "hors-total", texte: localise(M.exclu, l.motif) };
+    case "non-applicable": return { etat: "hors-total", texte: localise(M.nonApplicable, l.motif) };
+    case "couvert": return { etat: "hors-total", texte: localise(relation === "inclus-dans" ? M.inclusNonAdditionne : M.remplaceNonAdditionne) };
     case "non-valorise": {
-      const detail = l.detail ?? M.motifSansDetail;
+      const detail = l.detail ?? modeleInterface(M.motifSansDetail, LANGUE);
       const motif = {
-        "quantite-absente": M.motifQuantiteAbsente.replace("{0}", () => detail),
-        "prix-absent": M.motifPrixAbsent.replace("{0}", () => detail),
-        "montant-absent": M.motifMontantAbsent.replace("{0}", () => detail),
-        "devise-non-declaree": M.motifDeviseNonDeclaree,
-        "devise-differente": M.motifDeviseDifferente.replace("{0}", () => detail),
-        "unites-incompatibles": M.motifUnites.replace("{0}", () => detail.replace("|", " / ")),
-        "hors-plage": M.motifHorsPlage,
+        "quantite-absente": localise(M.motifQuantiteAbsente, detail),
+        "prix-absent": localise(M.motifPrixAbsent, detail),
+        "montant-absent": localise(M.motifMontantAbsent, detail),
+        "devise-non-declaree": localise(M.motifDeviseNonDeclaree),
+        "devise-differente": localise(M.motifDeviseDifferente, detail),
+        "unites-incompatibles": localise(M.motifUnites, detail.replace("|", " / ")),
+        "hors-plage": localise(M.motifHorsPlage),
       }[l.motif];
       return { etat: "non-evalue", motif };
     }

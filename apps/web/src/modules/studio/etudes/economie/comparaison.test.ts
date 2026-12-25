@@ -1,9 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PosteEconomique, ScenarioEconomique, Sensibilite, ValeurEconomique } from "@parcours/domain-model";
 import {
   avecPlage, ecartCouverture, libelleValeur, motifRefus, origineAffichee, plageDeSaisie, sansPlagesOrphelines, saisieDePlage,
   valeursVariables,
 } from "./comparaison";
+import dicoEn from "../../../../lib/i18n/en.json";
+import { definirTraducteurInterface } from "../../../../lib/i18n";
+import { Traducteur } from "../../../../lib/i18n/traduire";
+
+// D-163 : l'anglais des gabarits chiffrés vient de en.json, chargé au démarrage de l'interface (`demarrerLangue`).
+beforeAll(() => definirTraducteurInterface(new Traducteur(dicoEn as Record<string, string>)));
+afterAll(() => definirTraducteurInterface(null));
 
 // Valeurs artificielles de test (devise de test ISO XTS) : aucune n'est un prix ou un ratio réel.
 const hyp = (valeur: number, unite: string): ValeurEconomique => ({ etat: "hypothese", valeur, unite, justification: "Test", auteur: "recette" });

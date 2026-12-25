@@ -1,3 +1,5 @@
+import { modeleInterface } from "../../../../lib/i18n";
+
 export const MESSAGES_ECONOMIE = {
   session: "Session temporaire",
   sources: "Territoire et sources",
@@ -304,82 +306,60 @@ export const MESSAGES_COMPARER = {
 } as const;
 
 /**
- * Textes de l'onglet Comparer qui portent un nombre formaté ou une donnée de l'étude, posés hors traduction : la
- * couche de traduction lirait la virgule des milliers anglais comme une décimale et traduirait un libellé de poste.
+ * Textes de l'onglet Comparer qui portent un nombre formaté ou une donnée de l'étude (libellé saisi, « Dalle 1,2 »),
+ * posés hors traduction : la couche de traduction lirait la virgule des milliers anglais ou d'un libellé comme une
+ * décimale et traduirait un libellé de poste. Revue D #881 (D-163) : le français
+ * est ici, l'anglais dans `en.json` sous la même clé ; `en` lit le dictionnaire au moment du rendu (`modeleInterface`).
  */
-export const TEXTES_CHIFFRES_STUDIO06 = {
-  fr: {
-    quantite: "Quantité : de {0} à {1}",
-    prixUnitaire: "Prix unitaire : de {0} à {1}",
-    montant: "Montant : de {0} à {1}",
-    plage: "de {0} à {1}",
-    horsBornes: "La valeur actuelle ({0}) doit être comprise entre les bornes.",
-    optionQuantite: "Quantité de « {0} » ({1})",
-    optionPrixUnitaire: "Prix unitaire de « {0} » ({1})",
-    optionMontant: "Montant de « {0} » ({1})",
-    titreResultat: "Résultat du scénario « {0} »",
-    titreFlux: "Flux par période (scénario {0})",
-    cadreFlux: "Pas : {0} ; Horizon : {1} périodes ; Période 0 : {2} (date de référence)",
-    cadreFluxSansDate: "Pas : {0} ; Horizon : {1} périodes ; Période 0 : date de référence non déclarée",
-    cadreFluxUne: "Pas : {0} ; Horizon : 1 période ; Période 0 : {1} (date de référence)",
-    cadreFluxUneSansDate: "Pas : {0} ; Horizon : 1 période ; Période 0 : date de référence non déclarée",
-    annee: "année",
-    mois: "mois",
-    totalParts: "Total des parts : {0} %",
-    totalPartiel: "Total partiel : {0} poste(s) valorisé(s) sur {1}.",
-    revisionScenario: "Révision du scénario : {0}",
-    avertissementChevauchement: "« {0} » porte un montant et est aussi couvert par un autre poste : vérifiez le double comptage.",
-    avertissementRemplacement: "« {0} » est remplacé par un détail incomplet.",
-    avertissementProbleme: "« {0} » : couverture incohérente ({1}).",
-    prixModifie: "(prix modifié, quantité inchangée)",
-    quantiteModifiee: "(quantité modifiée, prix inchangé)",
-    deuxModifies: "(quantité et prix modifiés)",
-    // L08c : publication et transmission (numéros, dates, noms d'auteur hors traduction).
-    revisionN: "Révision {0}",
-    publicationN: "Publication {0}",
-    publieeLe: "Publiée le {0}",
-    demandeN: "Demande {0}",
-    proposeeLe: "Proposée le {0}",
-    decideeLe: "Décidée le {0}",
-    projet: "Projet {0}, {1}",
-    comparaison: "{0} comparée à {1}",
-  },
-  en: {
-    quantite: "Quantity: from {0} to {1}",
-    prixUnitaire: "Unit price: from {0} to {1}",
-    montant: "Amount: from {0} to {1}",
-    plage: "from {0} to {1}",
-    horsBornes: "The current value ({0}) must lie between the bounds.",
-    optionQuantite: "Quantity of “{0}” ({1})",
-    optionPrixUnitaire: "Unit price of “{0}” ({1})",
-    optionMontant: "Amount of “{0}” ({1})",
-    titreResultat: "Result of scenario “{0}”",
-    titreFlux: "Cash flows by period (scenario {0})",
-    cadreFlux: "Step: {0}; Horizon: {1} periods; Period 0: {2} (reference date)",
-    cadreFluxSansDate: "Step: {0}; Horizon: {1} periods; Period 0: reference date not declared",
-    cadreFluxUne: "Step: {0}; Horizon: 1 period; Period 0: {1} (reference date)",
-    cadreFluxUneSansDate: "Step: {0}; Horizon: 1 period; Period 0: reference date not declared",
-    annee: "year",
-    mois: "month",
-    totalParts: "Total of shares: {0}%",
-    totalPartiel: "Partial total: {0} valued item(s) out of {1}.",
-    revisionScenario: "Scenario revision: {0}",
-    avertissementChevauchement: "“{0}” carries an amount and is also covered by another item: check for double counting.",
-    avertissementRemplacement: "“{0}” is replaced by an incomplete detail.",
-    avertissementProbleme: "“{0}”: inconsistent coverage ({1}).",
-    prixModifie: "(price changed, quantity unchanged)",
-    quantiteModifiee: "(quantity changed, price unchanged)",
-    deuxModifies: "(quantity and price changed)",
-    revisionN: "Revision {0}",
-    publicationN: "Publication {0}",
-    publieeLe: "Published on {0}",
-    demandeN: "Request {0}",
-    proposeeLe: "Proposed on {0}",
-    decideeLe: "Decided on {0}",
-    projet: "Project {0}, {1}",
-    comparaison: "{0} compared with {1}",
-  },
+const CHIFFRES_FR = {
+  quantite: "Quantité : de {0} à {1}",
+  prixUnitaire: "Prix unitaire : de {0} à {1}",
+  montant: "Montant : de {0} à {1}",
+  plage: "de {0} à {1}",
+  horsBornes: "La valeur actuelle ({0}) doit être comprise entre les bornes.",
+  optionQuantite: "Quantité de « {0} » ({1})",
+  optionPrixUnitaire: "Prix unitaire de « {0} » ({1})",
+  optionMontant: "Montant de « {0} » ({1})",
+  titreResultat: "Résultat du scénario « {0} »",
+  titreFlux: "Flux par période (scénario {0})",
+  cadreFlux: "Pas : {0} ; Horizon : {1} périodes ; Période 0 : {2} (date de référence)",
+  cadreFluxSansDate: "Pas : {0} ; Horizon : {1} périodes ; Période 0 : date de référence non déclarée",
+  cadreFluxUne: "Pas : {0} ; Horizon : 1 période ; Période 0 : {1} (date de référence)",
+  cadreFluxUneSansDate: "Pas : {0} ; Horizon : 1 période ; Période 0 : date de référence non déclarée",
+  annee: "année",
+  mois: "mois",
+  totalParts: "Total des parts : {0} %",
+  totalPartiel: "Total partiel : {0} poste(s) valorisé(s) sur {1}.",
+  revisionScenario: "Révision du scénario : {0}",
+  avertissementChevauchement: "« {0} » porte un montant et est aussi couvert par un autre poste : vérifiez le double comptage.",
+  avertissementRemplacement: "« {0} » est remplacé par un détail incomplet.",
+  avertissementProbleme: "« {0} » : couverture incohérente ({1}).",
+  prixModifie: "(prix modifié, quantité inchangée)",
+  quantiteModifiee: "(quantité modifiée, prix inchangé)",
+  deuxModifies: "(quantité et prix modifiés)",
+  // L08c : publication et transmission (numéros, dates, noms d'auteur hors traduction).
+  revisionN: "Révision {0}",
+  publicationN: "Publication {0}",
+  publieeLe: "Publiée le {0}",
+  demandeN: "Demande {0}",
+  proposeeLe: "Proposée le {0}",
+  decideeLe: "Décidée le {0}",
+  projet: "Projet {0}, {1}",
+  comparaison: "{0} comparée à {1}",
 } as const;
+
+type TextesChiffres = { readonly [K in keyof typeof CHIFFRES_FR]: string };
+const chiffresAnglais = (): TextesChiffres => {
+  const o = {} as Record<keyof typeof CHIFFRES_FR, string>;
+  for (const k of Object.keys(CHIFFRES_FR) as (keyof typeof CHIFFRES_FR)[]) {
+    Object.defineProperty(o, k, { enumerable: true, get: () => modeleInterface(CHIFFRES_FR[k], "en") });
+  }
+  return o;
+};
+
+export const TEXTES_CHIFFRES_STUDIO06: { readonly fr: TextesChiffres; readonly en: TextesChiffres } = { fr: CHIFFRES_FR, en: chiffresAnglais() };
+/** Clés françaises des gabarits chiffrés : chacune doit avoir son anglais dans `en.json`. */
+export const GABARITS_CHIFFRES_STUDIO06: readonly string[] = Object.values(CHIFFRES_FR);
 
 /**
  * « Entrées », « Sortie » et « Entrée » sont des clés partagées (réseaux : « Inputs », « Outlet », « Inlet ») :
@@ -647,4 +627,13 @@ export const MESSAGES_PUBLIER = {
   approuvee: "Approuvée",
   retiree: "Retirée",
   motif: "Motif :",
+  // ECO-A17 : sources de la publication (maquette visée).
+  sourcesPublication: "Sources de la publication",
+  sourcesPublicationInfo: "Les sources sont figées à la publication. Leurs droits d’usage sont relus à chaque ouverture ; la publication reste consultable telle qu’elle a été publiée.",
+  sourcesPublicationAucune: "Aucune source dans cette publication.",
+  sourcePublicationIndisponible: "Source devenue indisponible depuis la publication : {0}. Une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.",
+  colDroitsRelus: "Droits d’usage (relus à l’ouverture)",
+  // Source encore consultable dont le calcul ou le stockage est refusé depuis la publication (relecture P3).
+  sourcePublicationCalculRefuse: "Calcul refusé depuis la publication pour cette source. La publication reste consultable ; une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.",
+  sourcePublicationStockageRefuse: "Stockage refusé depuis la publication pour cette source. La publication reste consultable ; une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.",
 } as const;

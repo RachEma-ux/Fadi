@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import type { ElementPortfolio, LectureVersionPortfolio } from "@parcours/domain-model";
-import { ContenuVersionPortfolio, motifRefusPortfolio } from "./PortfolioProjet";
+import { ContenuVersionPortfolio, motifApresRelecture, motifRefusPortfolio } from "./PortfolioProjet";
 import { MESSAGES_PORTFOLIO as M } from "./messages";
 
 const modele: ElementPortfolio = {
@@ -60,6 +60,16 @@ describe("Portfolio du projet — motif d’un refus source_indisponible (relect
     expect(motifRefusPortfolio(["k4", "k5"], { k4: nonQualifiee, k5: qualifiee })).toBe("famille");
     expect(motifRefusPortfolio([], { k4: nonQualifiee, k5: qualifiee })).toBe("source");
     expect(M.refusFamille).not.toBe(M.refusSource);
+  });
+
+  it("attend la relecture, puis fige le motif ; relecture en échec : texte de repli (relecture P3)", () => {
+    const familles = { k4: qualifiee, k5: nonQualifiee };
+    expect(motifApresRelecture(["k5"], { etat: "attente" })).toBeNull();
+    expect(motifApresRelecture(["k5"], { etat: "charge", donnees: { familles } })).toBe("famille");
+    expect(motifApresRelecture(["k4"], { etat: "charge", donnees: { familles } })).toBe("source");
+    expect(motifApresRelecture(["k5"], { etat: "erreur" })).toBe("relecture");
+    expect(motifApresRelecture(["k5"], { etat: "refus" })).toBe("relecture");
+    expect(new Set([M.refusFamille, M.refusSource, M.refusSourceNonRelu]).size).toBe(3);
   });
 });
 
