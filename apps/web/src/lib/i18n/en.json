@@ -22795,5 +22795,6 @@
   "Déjà reprise": "Already brought in",
   "L’estimation par cellule WorldPop se consulte dans GeoData. Elle ne remplace pas la population d’un territoire et ne se reprend pas ici.": "The WorldPop estimate per cell can be viewed in GeoData. It does not replace the population of a territory and cannot be brought in here.",
   "Jeux refusés": "Refused datasets",
-  "Reprendre la population": "Bring in population"
+  "Reprendre la population": "Bring in population",
+  "Écart entre le Royaume et la somme des communes, non réparti : {0}": "Difference between the Kingdom and the sum of the communes, not distributed: {0}"
 }
