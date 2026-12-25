@@ -1126,6 +1126,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-terrain node apps/web/e2e/geodata-terrain.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData — observateur, hauteur de 1 à 300 m et anneaux de distance (apps/web/e2e/geodata-observateur.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-observateur node apps/web/e2e/geodata-observateur.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData SRC-6c sur base jetable uniquement — motif « indisponible », fiche territoriale, tableaux croisé et ventilé, copie imprimable, français et anglais (apps/web/e2e/geodata-src6c.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |

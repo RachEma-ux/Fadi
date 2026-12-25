@@ -15,6 +15,7 @@ import { api, ErreurGeoData, type AltitudeRecue, type JeuTerrainRecu, type Profi
 import type { AffichageTerrain, EtatTuilesTerrain, OutilCarte } from "../carte/moteur";
 import type { TraceSaisi } from "../etat/outils-ops";
 import { ComparaisonTerrain, useComparaisonTerrain } from "./ComparaisonTerrain";
+import { Observateur, useObservateur } from "./Observateur";
 import { Visibilite } from "./Visibilite";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import { LacunesProfil, LIBELLES_ABSENCE, MotifAbsenceRelief } from "./AbsenceRelief";
@@ -268,6 +269,7 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
 
   const comparaison = useComparaisonTerrain({ produit, jeu, vue: vueSuivie?.vue ?? null, point: pointDemande });
   const { affichage: hauteur, bulle: bulleHauteur } = comparaison;
+  const observateur = useObservateur(point?.etat === "ok" ? point.recu : null);
   const affichage = useMemo<AffichageTerrain | null>(() => {
     if (!jeux) return null;
     const couv = couvertures ? { type: "FeatureCollection" as const, features: jeux.filter((j) => j.couverture).map((j) => ({ type: "Feature", properties: { versionId: j.versionId }, geometry: j.couverture })) } : null;
@@ -284,11 +286,11 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
       // Sans plage de version (fond mondial en dalles, jamais lu en entier) : l'altitude attend une légende adaptée.
       altitude: { ...altitude, visible: altitude.visible && (plageAlt !== null || jeu?.plageAltitude != null), plage: plageAlt },
       zoomMinimal: jeu?.fondMondial?.zoomMinimal ?? null, zoomMinimalCourbes: jeu?.fondMondial?.zoomMinimalCourbes ?? null, bulle,
-      pente, orientation: { ...orientation, penteMin }, ombrage, hauteur, courbes, couvertures: couv, repere, profil: profil?.ligne ?? null,
+      pente, orientation: { ...orientation, penteMin }, ombrage, hauteur, courbes, couvertures: couv, repere, profil: profil?.ligne ?? null, anneaux: observateur.affichage,
       // L'étiquette du jeu accompagne son attribution sur la carte : une démonstration n'est jamais lue comme un site réel.
       attribution: jeu ? (jeu.etiquette ? `${jeu.attribution} — ${jeu.etiquette}` : jeu.attribution) : null,
     };
-  }, [jeux, jeu, altitude, pente, orientation, penteMin, ombrage, hauteur, bulleHauteur, courbes, couvertures, survol, point, pointDemande, profil, portee.mode, plageAdaptee]);
+  }, [jeux, jeu, altitude, pente, orientation, penteMin, ombrage, hauteur, bulleHauteur, courbes, couvertures, survol, point, pointDemande, profil, observateur.affichage, portee.mode, plageAdaptee]);
 
   // Légende adaptée à la vue : elle suit la carte (lecture après un court délai, la dernière vue l'emporte), sauf pour une
   // zone d'étude ou sous le zoom minimal du fond mondial (rien n'y est lu).
@@ -311,7 +313,7 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     produit, changerProduit, jeux, erreur, jeu, versionId, ouvrir, recharger: () => void charger(produit),
     setVersionId: (v: string) => { choixManuel.current = true; setVersionId(v); }, suivreVue, tuiles, setTuiles,
     altitude, setAltitude, pente, setPente, orientation, setOrientation, penteMin, setPenteMin, ombrage, setOmbrage, modeLegende, setModeLegende, adapter, adaptation, portee,
-    courbes, setCourbes, equidistances, couvertures, setCouvertures, point, calculVisibilite, profil, survol, setSurvol, surTrace, affichage, comparaison,
+    courbes, setCourbes, equidistances, couvertures, setCouvertures, point, calculVisibilite, profil, survol, setSurvol, surTrace, affichage, comparaison, observateur,
     effacerResultats: () => {
       generation.current.profil += 1;
       invaliderPoint();
@@ -585,6 +587,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
           )}
         </section>
       )}
+      {t.point?.etat === "ok" && <Observateur o={t.observateur} recu={t.point.recu} calcul={t.calculVisibilite} />}
       {t.jeux !== null && t.point?.etat === "ok" && t.point.recu.disponible && t.point.recu.source.produit === "MNT" &&
         (t.calculVisibilite ? <Visibilite key={JSON.stringify([t.point.recu.source.versionId, t.point.recu.lon, t.point.recu.lat])} point={t.point.recu} ouvert={visibiliteOuverte} onOuvert={setVisibiliteOuverte} />
           : <p className="gd-alerte" role="status" data-gd-visibilite-droits>Visibilité non évaluée. Le calcul n’est pas autorisé pour cette source.</p>)}

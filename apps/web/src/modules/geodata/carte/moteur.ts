@@ -39,6 +39,8 @@ export interface AffichageTerrain {
   readonly zoomMinimalCourbes?: number | null;
   /** Bulle de l'altitude au point, à l'endroit touché (« 221 m », « indisponible »…), ou null. */
   readonly bulle?: { readonly lon: number; readonly lat: number; readonly texte: string } | null;
+  /** Anneaux de distance autour de l'observateur (GWS-237) : lignes fermées partant du nord, où se pose leur distance. */
+  readonly anneaux?: readonly { readonly texte: string; readonly ligne: readonly (readonly [number, number])[] }[] | null;
 }
 
 /** Tuiles du terrain en cours de chargement, ou refusées (« indisponible », « chargement » trop long) après nouveaux essais. */

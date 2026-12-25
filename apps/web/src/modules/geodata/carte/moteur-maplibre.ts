@@ -100,7 +100,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   let fondCourant = "neutre";
 
   const poserSourcesLocales = () => {
-    for (const id of ["gd-zones", "gd-trace", "gd-territoire", "gd-entite", "gd-terrain-couvertures", "gd-terrain-repere"]) {
+    for (const id of ["gd-zones", "gd-trace", "gd-territoire", "gd-entite", "gd-terrain-couvertures", "gd-terrain-repere", "gd-terrain-anneaux"]) {
       if (!carte.getSource(id)) carte.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     }
   };
@@ -484,7 +484,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
 
   // ——— Terrain haute résolution (TER-05) ———
   /** Calques du terrain, masqués pendant une capture (hors carte enregistrée, droits d'export non jugés par l'export). */
-  const CALQUES_TERRAIN = ["gd-terrain-altitude", "gd-terrain-pente", "gd-terrain-orientation", "gd-terrain-ombrage", "gd-terrain-hauteur", "gd-terrain-courbes", "gd-terrain-courbes-cotes", "gd-terrain-couvertures", "gd-terrain-profil", "gd-terrain-point"];
+  const CALQUES_TERRAIN = ["gd-terrain-altitude", "gd-terrain-pente", "gd-terrain-orientation", "gd-terrain-ombrage", "gd-terrain-hauteur", "gd-terrain-courbes", "gd-terrain-courbes-cotes", "gd-terrain-couvertures", "gd-terrain-profil", "gd-terrain-point", "gd-terrain-anneaux", "gd-terrain-anneaux-distances"];
   /** Adresse de chaque source du terrain (une adresse changée recrée la source : version, portée de la légende, équidistance). */
   const adressesTerrain = new Map<string, string>();
   let terrainVoulu: AffichageTerrain | null = null;
@@ -564,12 +564,20 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       carte.addLayer({ id: "gd-terrain-couvertures", type: "line", source: "gd-terrain-couvertures", paint: { "line-color": "#5b3a8c", "line-width": 2, "line-dasharray": [3, 2] } }, "gd-trace-ligne");
       carte.addLayer({ id: "gd-terrain-profil", type: "line", source: "gd-terrain-repere", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": "#5b3a8c", "line-width": 3 } }, "gd-trace-ligne");
       carte.addLayer({ id: "gd-terrain-point", type: "circle", source: "gd-terrain-repere", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-color": "#5b3a8c", "circle-radius": 6, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } }, "gd-trace-ligne");
+      carte.addLayer({ id: "gd-terrain-anneaux", type: "line", source: "gd-terrain-anneaux", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": "#5b3a8c", "line-width": 1.6 } }, "gd-terrain-point");
+      carte.addLayer({ id: "gd-terrain-anneaux-distances", type: "symbol", source: "gd-terrain-anneaux", filter: ["==", ["geometry-type"], "Point"],
+        layout: { "text-field": ["get", "texte"], "text-font": [POLICE_ETIQUETTES], "text-size": 12, "text-anchor": "bottom", "text-offset": [0, -0.2] },
+        paint: { "text-color": "#5b3a8c", "text-halo-color": "#ffffff", "text-halo-width": 1.6 } }, "gd-trace-ligne");
     }
     (carte.getSource("gd-terrain-couvertures") as GeoJSONSource).setData((t?.couvertures ?? { type: "FeatureCollection", features: [] }) as FeatureCollection);
     const reperes: Feature[] = [];
     if (t?.profil && t.profil.length >= 2) reperes.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: t.profil.map((p) => [...p]) } });
     if (t?.repere) reperes.push({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [...t.repere] } });
     (carte.getSource("gd-terrain-repere") as GeoJSONSource).setData({ type: "FeatureCollection", features: reperes });
+    (carte.getSource("gd-terrain-anneaux") as GeoJSONSource).setData({ type: "FeatureCollection", features: (t?.anneaux ?? []).flatMap((a): Feature[] => [
+      { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: a.ligne.map((p) => [...p]) } },
+      { type: "Feature", properties: { texte: a.texte }, geometry: { type: "Point", coordinates: [...a.ligne[0]!] } },
+    ]) });
     // Altitude au point (TER-09) : une bulle à l'endroit touché, comme sur une carte ordinaire.
     const b = t?.bulle ?? null;
     if (!b) { bulleTerrain?.remove(); bulleTerrain = null; }

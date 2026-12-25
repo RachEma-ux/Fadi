@@ -24206,5 +24206,22 @@
  "Non publiés": "Not published",
  "1 type publié": "1 published type",
  "{0} types publiés": "{0} published types",
- "{0} annonce": "{0} listing"
+ "{0} annonce": "{0} listing",
+"Observateur": "Observer",
+"Anneaux": "Rings",
+"anneaux": "rings",
+"Hauteur de l'œil et anneaux de distance": "Eye height and distance rings",
+"Saisie à corriger": "Entry to correct",
+"Hauteur de l'œil (m, de 1 à 300)": "Eye height (m, from 1 to 300)",
+"Altitude de l'œil au-dessus de la surface": "Eye elevation above the surface",
+"Altitude de l'œil au-dessus du terrain": "Eye elevation above the terrain",
+"Le calcul de visibilité garde la hauteur de son relevé.": "The visibility calculation keeps the height from its survey.",
+"Distances des anneaux (m, séparées par des points-virgules)": "Ring distances (m, separated by semicolons)",
+"Distances horizontales sur l'ellipsoïde WGS 84, autour du point lu.": "Horizontal distances on the WGS 84 ellipsoid, around the point read.",
+"Hauteur illisible : écrivez un nombre de mètres.": "Unreadable height: enter a number of metres.",
+"Hauteur refusée : elle doit être comprise entre 1 et 300 m.": "Height refused: it must be between 1 and 300 m.",
+"Distance illisible : écrivez des nombres de mètres, séparés par des points-virgules.": "Unreadable distance: enter numbers of metres, separated by semicolons.",
+"Distance refusée : elle doit être comprise entre 1 m et 100 km.": "Distance refused: it must be between 1 m and 100 km.",
+"Huit anneaux au plus.": "Eight rings at most.",
+"Anneaux non tracés : l'un d'eux entoure un pôle.": "Rings not drawn: one of them surrounds a pole."
 }
