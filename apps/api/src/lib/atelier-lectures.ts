@@ -1,5 +1,5 @@
 /** Fichiers reçus par l'Atelier (IFC, STEP, nuage de points), lus à part (`lecture-a-part.ts`) ; refus en une phrase. */
-import type { SolideExact } from "@parcours/geometry-exact";
+import type { SolideStepLu } from "@parcours/geometry-exact";
 import type { LectureIfc, NuageLu } from "@parcours/atelier-model";
 import { executerAPart, type TravailAPart } from "./lecture-a-part.js";
 
@@ -7,7 +7,7 @@ export type DemandeAtelier =
   | { readonly genre: "ifc" }
   | { readonly genre: "step" }
   | { readonly genre: "nuage"; readonly nom: string; readonly plafond: number };
-interface Resultats { readonly ifc: LectureIfc; readonly step: readonly SolideExact[]; readonly nuage: NuageLu }
+interface Resultats { readonly ifc: LectureIfc; readonly step: readonly SolideStepLu[]; readonly nuage: NuageLu }
 export type ReponseAtelier<T> = { readonly ok: true; readonly lecture: T } | { readonly ok: false; readonly message: string } | { readonly ok: false; readonly memoire: true };
 
 const TROP_LOURD = "Ce fichier demande trop de temps ou de mémoire pour être lu. Exportez-le en plusieurs parties, ou avec une géométrie simplifiée.";

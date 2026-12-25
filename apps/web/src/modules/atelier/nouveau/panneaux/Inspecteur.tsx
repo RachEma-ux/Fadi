@@ -231,7 +231,7 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId }: { o: Occurren
       {o.classe === "mur" && !desactive && <ScinderEnParts o={o as Occurrence<"mur">} onCommandes={onCommandes} />}
       {o.classe === "mur" && <CompositionParoi o={o as Occurrence<"mur">} etat={etat} desactive={desactive} onCommandes={onCommandes} />}
       {o.classe === "bloc-occurrence" && <FicheOccurrenceBloc o={o} etat={etat} />}
-      {o.classe === "solide-exact" && projectId && <FicheSolideExact o={o} projectId={projectId} />}
+      {o.classe === "solide-exact" && projectId && <FicheSolideExact o={o} etat={etat} projectId={projectId} />}
       {o.classe === "piece-mecanique" && <FichePieceMecanique key={`pm-${o.id}`} o={o as Occurrence<"piece-mecanique">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
       {o.classe === "assemblage" && <FicheAssemblage o={o as Occurrence<"assemblage">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
       {o.classe === "liaison" && <FicheLiaison o={o as Occurrence<"liaison">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}

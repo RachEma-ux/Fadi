@@ -1,7 +1,12 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-22 (UTC).
+Mis à jour : 2026-12-25 (UTC).
 
+
+## Deuxième tête 3D · reprise (25.12.2026)
+
+- PR #956 (`06a944420`, posée sur #954) : cinq lots relus, aucune migration ; bundle, corps et avis dans `analyses/livraisons/tete-2-3d/`.
+- Prochaine action : CI verte (dont `atelier-exact.test.ts` en DB-3), puis fusion ; la cote de rayon (`a69f84c97`) suit dans la troisième tête 3D.
 
 ## GDE-L04 · reprise (21.12.2026)
 

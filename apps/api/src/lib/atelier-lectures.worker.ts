@@ -1,7 +1,7 @@
 /** Lecteur à part des fichiers de l'Atelier : un fichier, une réponse. */
 import { memoireMoteur } from "./memoire-moteur.js";
 import { ErreurNuage, lireNuage } from "@parcours/atelier-model";
-import { MoteurExact, type SolideExact } from "@parcours/geometry-exact";
+import { ErreurExacte, MoteurExact, type SolideStepLu } from "@parcours/geometry-exact";
 import { lireIfc } from "./atelier-ifc.js";
 import { BORNES_IFC_SERVEUR, controlerLectureIfc } from "./ifc-bornes.js";
 import { repondreAPart } from "./lecteur-a-part.js";
@@ -25,11 +25,12 @@ async function lire(octets: Buffer, d: DemandeAtelier): Promise<ReponseAtelier<u
     }
   }
   const moteur = await MoteurExact.charger();
-  let solides: readonly SolideExact[];
+  let solides: readonly SolideStepLu[];
   try {
     solides = moteur.lireSolidesStep(new TextDecoder().decode(octets));
   } catch (err) {
-    return { ok: false, message: `Fichier STEP illisible : ${texte(err)}` };
+    // Le message du noyau commence par le nom du champ refusé, qui n'est pas pour l'utilisateur.
+    return { ok: false, message: `Fichier STEP illisible : ${err instanceof ErreurExacte ? err.message.slice(err.chemin.length + 3) : texte(err)}` };
   }
   // Même borne de géométrie que pour un IFC : la réponse passe en entier dans la mémoire de l'API.
   if (solides.reduce((n, s) => n + s.maillage.indices.length / 3, 0) > BORNES_IFC_SERVEUR.triangles) return { ok: false, memoire: true };

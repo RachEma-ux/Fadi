@@ -111,6 +111,18 @@ describe("pièces, ossature de mur générée après aperçu, charpente, CLT, as
     const e1 = lot(e0, [{ type: "ossature.generer", params: { id: "os1", hauteur: m(2.5) } }]).etat;
     expect(Object.values(e1.objets).filter((o) => o.classe === "element-bois").length).toBeGreaterThan(5);
   });
+  it("mur courbe : ossature refusée à la création, à l'aperçu et à la génération, jamais posée sur la corde", () => {
+    const mur = (b: object) => ({ type: "mur.tracer", params: { id: "m1", niveauId: "n1", a: pt(0, 0), b: pt(3, 0), epaisseur: m(0.145), hauteur: m(2.5), ...b } });
+    const creer = { type: "ossature.creer", params: { id: "os1", nom: "O", genre: "mur", hoteId: "m1", entraxe: m(0.6), sectionMontant: S45 } };
+    expect(() => lot(base(), [mur({ renflement: 0.3 }), creer])).toThrow(/murs droits seulement/);
+    // Ossature créée avant ce refus, sur un mur devenu courbe.
+    const e = lot(base(), [mur({}), creer]).etat;
+    const mu = e.objets["m1"]!;
+    const courbe = { ...e, objets: { ...e.objets, m1: { ...mu, params: { ...mu.params, renflement: 0.3 } } } } as typeof e;
+    expect(() => planOssature(courbe, objet<"ossature">(courbe, "os1"), null)).toThrow(/murs droits seulement/);
+    expect(() => lot(courbe, [{ type: "ossature.generer", params: { id: "os1" } }])).toThrow(/murs droits seulement/);
+    expect(planOssature(e, objet<"ossature">(e, "os1"), null).length).toBeGreaterThan(5);
+  });
   it("charpente depuis une toiture bipente : sablières, faîtière, chevrons de l'égout au faîtage ; toiture plate refusée", () => {
     const e0 = lot(base(), [
       { type: "toiture.creer", params: { id: "t1", niveauId: "n1", contour: [pt(0, 0), pt(8, 0), pt(8, 6), pt(0, 6)], trous: [], type: "bipente", epaisseur: m(0.2), pente: { value: 30, unit: "deg" }, decalageBase: m(2.7), nom: null } },

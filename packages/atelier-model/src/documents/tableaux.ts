@@ -5,8 +5,9 @@
  * les mêmes octets.
  */
 import { aireBaie, LIBELLES_CINTRE } from "../cintres.js";
-import { aire, aireNette, distance } from "../geometrie.js";
+import { aire, aireNette, longueurAxeMur } from "../geometrie.js";
 import { contoursArchitecture } from "../blocs-places.js";
+import { blocsDistincts, modeleAMetrer, type BlocNonEvalue, type ModeleAMetrer } from "../quantites-blocs.js";
 import { aireSection, designationSection } from "../ontologies/structure/sections.js";
 import { longueurBarre, longueurPoutre } from "../ontologies/structure/geometrie.js";
 import { designationReseau as designationReseauDebit } from "../ontologies/mep/sections.js";
@@ -18,7 +19,7 @@ import { designationReseau } from "../ontologies/mep/sections.js";
 import { longueurSegment } from "../ontologies/mep/geometrie.js";
 import { connexionDuPort, portsDe } from "../ontologies/mep/connectivite.js";
 import type { ModeleAtelier, Occurrence } from "../modele.js";
-import { niveauxOrdonnes, objetsDeClasse, ouverturesDuMur } from "../modele.js";
+import { niveauxOrdonnes, objetsDeClasse, ouverturesDuMur, type OccurrenceQuelconque } from "../modele.js";
 import { CLASSES } from "../ontologie.js";
 import { lireNoyauAscenseur } from "../noyaux-ascenseur.js";
 import { detailsTrousDalles, quantites, type AnomalieTrouDalle } from "../quantites.js";
@@ -64,6 +65,11 @@ export interface SectionTableau {
   lignes: Cellule[][];
   /** Ligne de total (même longueur que les colonnes), null si sans objet. */
   total: Cellule[] | null;
+  /**
+   * Rangs des lignes qui sont une phrase (bloc non évalué, escaliers non comptés). Une feuille les écrit à côté du titre,
+   * hors de la grille : elles n'y prennent ni largeur ni hauteur, et une feuille déjà composée ne bouge pas.
+   */
+  phrases?: number[];
 }
 
 export interface Tableau extends SectionTableau {
@@ -77,20 +83,38 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const parId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-function ouvertures(etat: ModeleAtelier, classe: "porte" | "fenetre"): Cellule[][] {
+/** Une ligne par raison de ne pas compter un bloc en entier : chaque valeur est « non évaluée », le motif est dit (X-073). */
+const lignesBlocs = (etat: ModeleAtelier, blocs: readonly BlocNonEvalue[], colonnes: number): Cellule[][] =>
+  blocs.map((b) => {
+    const niveau = b.niveauId ? etat.niveaux[b.niveauId]?.nom : undefined;
+    return [`bloc « ${b.nom} » (${niveau ? `${b.occurrenceId}, ${niveau}` : b.occurrenceId})\u00a0: ${b.motif}`, ...Array<null>(colonnes - 1).fill(null)];
+  });
+
+/** Tête de la ligne de total : « partiel », avec le nombre de blocs, dès qu'un bloc n'est pas compté en entier (X-073). */
+const teteTotal = (blocs: readonly BlocNonEvalue[]): string => {
+  const n = blocsDistincts(blocs);
+  return n === 0 ? "Total" : `Total partiel, ${n} ${n > 1 ? "blocs non évalués" : "bloc non évalué"}`;
+};
+
+const typeOuBloc = (o: OccurrenceQuelconque, blocs: ReadonlyMap<string, string>): string | null => {
+  const bloc = blocs.get(o.id);
+  return bloc === undefined ? o.definitionId : `bloc « ${bloc} »`;
+};
+
+function ouvertures({ modele: etat, blocs }: ModeleAMetrer, classe: "porte" | "fenetre"): Cellule[][] {
   const lignes: Cellule[][] = [];
   for (const n of niveauxOrdonnes(etat)) {
     for (const o of objetsDeClasse(etat, classe, n.id).sort(parId)) {
       const mur = etat.objets[o.params.murHoteId];
-      lignes.push([n.nom, o.params.repere ?? null, o.id, mur?.id ?? `${o.params.murHoteId} (absent)`, r3(o.params.largeur.value), r3(o.params.hauteur.value), o.params.allege ? r3(o.params.allege.value) : null, o.params.cintre ? LIBELLES_CINTRE[o.params.cintre.type] : "droit", o.definitionId ?? null, o.phase ?? null]);
+      lignes.push([n.nom, o.params.repere ?? null, o.id, mur?.id ?? `${o.params.murHoteId} (absent)`, r3(o.params.largeur.value), r3(o.params.hauteur.value), o.params.allege ? r3(o.params.allege.value) : null, o.params.cintre ? LIBELLES_CINTRE[o.params.cintre.type] : "droit", typeOuBloc(o, blocs), o.phase ?? null]);
     }
   }
   return lignes;
 }
 
-/** Surface d'une face de mur (longueur d'axe × hauteur) moins les ouvertures hébergées ; null sans hauteur. */
+/** Surface d'une face de mur (longueur d'axe, celle de l'arc pour un mur courbe, × hauteur) moins les ouvertures hébergées ; null sans hauteur. */
 function surfaceNette(etat: ModeleAtelier, m: Occurrence<"mur">): number | null {
-  const L = distance(m.params.a, m.params.b);
+  const L = longueurAxeMur(m.params);
   let H: number | null = m.params.hauteur?.value ?? null;
   if (H === null && m.params.niveauHautId && m.niveauId) {
     const bas = etat.niveaux[m.niveauId]?.elevation;
@@ -106,6 +130,9 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
   let colonnes: string[];
   let unites: (string | null)[];
   let lignes: Cellule[][] = [];
+  const phrases: number[] = [];
+  /** Lignes qui disent une limite du compte dans leur première cellule. */
+  const dire = (ls: Cellule[][]) => { for (const l of ls) phrases.push(lignes.push(l) - 1); };
   let total: Cellule[] | null = null;
   let sousSections: SectionTableau[] | undefined;
   switch (type) {
@@ -119,25 +146,30 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
       break;
     }
     case "portes":
-    case "fenetres":
+    case "fenetres": {
       // Haut de baie (D-141) : « droit » ou le cintre ; la hauteur va jusqu'à la clé.
       colonnes = ["Niveau", "Repère", "Identifiant", "Mur hôte", "Largeur", "Hauteur", "Allège", "Haut", "Type", "Phase"];
       unites = [null, null, null, null, "m", "m", "m", null, null, null];
-      lignes = ouvertures(etat, type === "portes" ? "porte" : "fenetre");
-      total = ["Total", null, `${lignes.length} ${type === "portes" ? "porte(s)" : "fenêtre(s)"}`, null, null, null, null, null, null, null];
+      const aMetrer = modeleAMetrer(etat);
+      lignes = ouvertures(aMetrer, type === "portes" ? "porte" : "fenetre");
+      total = [teteTotal(aMetrer.nonEvalues), null, `${lignes.length} ${type === "portes" ? "porte(s)" : "fenêtre(s)"}`, null, null, null, null, null, null, null];
+      dire(lignesBlocs(etat, aMetrer.nonEvalues, colonnes.length));
       break;
+    }
     case "murs": {
       colonnes = ["Niveau", "Identifiant", "Type", "Extérieur", "Longueur d'axe", "Épaisseur", "Hauteur", "Surface nette d'une face", "Phase"];
       unites = [null, null, null, null, "m", "m", "m", "m²", null];
       let L = 0;
+      const { modele, blocs, nonEvalues } = modeleAMetrer(etat);
       for (const n of niveauxOrdonnes(etat)) {
-        for (const m of objetsDeClasse(etat, "mur", n.id).sort(parId)) {
-          const l = distance(m.params.a, m.params.b);
+        for (const m of objetsDeClasse(modele, "mur", n.id).sort(parId)) {
+          const l = longueurAxeMur(m.params);
           L += l;
-          lignes.push([n.nom, m.id, m.definitionId ?? "non typé", m.params.exterieur ? "oui" : "non", r3(l), r3(m.params.epaisseur.value), m.params.hauteur ? r3(m.params.hauteur.value) : m.params.niveauHautId ? `jusqu'à ${etat.niveaux[m.params.niveauHautId]?.nom ?? m.params.niveauHautId}` : null, surfaceNette(etat, m), m.phase ?? null]);
+          lignes.push([n.nom, m.id, typeOuBloc(m, blocs) ?? "non typé", m.params.exterieur ? "oui" : "non", r3(l), r3(m.params.epaisseur.value), m.params.hauteur ? r3(m.params.hauteur.value) : m.params.niveauHautId ? `jusqu'à ${etat.niveaux[m.params.niveauHautId]?.nom ?? m.params.niveauHautId}` : null, surfaceNette(modele, m), m.phase ?? null]);
         }
       }
-      total = ["Total", `${lignes.length} mur(s)`, null, null, r2(L), null, null, null, null];
+      total = [teteTotal(nonEvalues), `${lignes.length} mur(s)`, null, null, r2(L), null, null, null, null];
+      dire(lignesBlocs(etat, nonEvalues, colonnes.length));
       break;
     }
     case "composants": {
@@ -173,9 +205,10 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
       colonnes = ["Niveau", "Élément", "Classe", "Nom", "Rôle", "Section", "Source du profil", "Matériau", "Longueur", "Volume", "Masse", "Préfabriqué", "Trame", "Coulage"];
       unites = [null, null, null, null, null, null, null, null, "m", "m³", "kg", null, null, null];
       const coulages = objetsDeClasse(etat, "coulage");
+      const aMetrer = modeleAMetrer(etat); // poteaux placés par un bloc (X-073)
       const coulageDe = (id: string) => coulages.find((c) => c.params.elements.includes(id))?.params.nom ?? null;
       for (const n of niveauxOrdonnes(etat)) {
-        for (const o of objetsDeClasse(etat, "poteau", n.id).sort(parId)) {
+        for (const o of objetsDeClasse(aMetrer.modele, "poteau", n.id).sort(parId)) {
           const c = contoursArchitecture("poteau", o.params as unknown as Record<string, unknown>);
           const h = o.params.hauteur?.value ?? null;
           const vol = c && h ? aire(c.contour) * h : null;
@@ -191,7 +224,8 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
         }
       }
       const masses = lignes.map((l) => l[10]).filter((v): v is number => typeof v === "number");
-      total = ["Total", `${lignes.length} élément(s)`, null, null, null, null, null, null, r3(lignes.reduce((acc, l) => acc + (typeof l[8] === "number" ? l[8] : 0), 0)), r3(lignes.reduce((acc, l) => acc + (typeof l[9] === "number" ? l[9] : 0), 0)), masses.length === lignes.length && lignes.length ? r2(masses.reduce((acc, v) => acc + v, 0)) : null, null, null, null];
+      total = [teteTotal(aMetrer.nonEvalues), `${lignes.length} élément(s)`, null, null, null, null, null, null, r3(lignes.reduce((acc, l) => acc + (typeof l[8] === "number" ? l[8] : 0), 0)), r3(lignes.reduce((acc, l) => acc + (typeof l[9] === "number" ? l[9] : 0), 0)), masses.length === lignes.length && lignes.length ? r2(masses.reduce((acc, v) => acc + v, 0)) : null, null, null, null];
+      dire(lignesBlocs(etat, aMetrer.nonEvalues, colonnes.length));
       break;
     }
     case "armatures": {
@@ -373,9 +407,13 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
       unites = [null, "m", "u", "m²", "u", "m", "u", "u", "u", "m²", "u", "u"];
       const q = quantites(etat);
       for (const n of q.niveaux) lignes.push([n.nom, r3(n.elevation), n.pieces.length, r2(n.airePieces), n.murs.nombre, r2(n.murs.longueurAxe), n.murs.sansHauteur, n.ouvertures.portes, n.ouvertures.fenetres, r2(n.dalles.aireNette), n.poteaux, n.escaliers]);
+      dire(lignesBlocs(etat, q.blocsNonEvalues ?? [], colonnes.length));
+      // Escaliers dessinés en plan seulement : absents de la 3D et du compte, dits s'il y en a (X-054).
+      const horsCompte = q.niveaux.reduce((s, n) => s + (n.escaliersNonComptes ?? 0), 0);
+      if (horsCompte) dire([[`${horsCompte} ${horsCompte > 1 ? "escaliers en plan seul, non comptés" : "escalier en plan seul, non compté"}`, ...Array<string>(colonnes.length - 1).fill("")]]);
       const t = q.totaux;
-      total = ["Total", null, t.pieces, r2(t.airePieces), t.murs, r2(t.longueurMurs), q.niveaux.reduce((s, n) => s + n.murs.sansHauteur, 0), t.portes, t.fenetres, r2(t.aireDalles), t.poteaux, t.escaliers];
-      const details = detailsTrousDalles(etat);
+      total = [teteTotal(q.blocsNonEvalues ?? []), null, t.pieces, r2(t.airePieces), t.murs, r2(t.longueurMurs), q.niveaux.reduce((s, n) => s + n.murs.sansHauteur, 0), t.portes, t.fenetres, r2(t.aireDalles), t.poteaux, t.escaliers];
+      const details = detailsTrousDalles(modeleAMetrer(etat).modele);
       if (details.length) sousSections = [{
         titre: "Trous de dalle",
         colonnes: ["Niveau", "Dalle", "Contour à cette révision", "Aire brute", "Aire des vides", "Aire nette", "Aire du trou", "Fonction", "Signalement"],
@@ -394,7 +432,7 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
   }
   const details = sousSections ? { sousSections } : {};
   // Empreinte historique du tableau seul (CSV, catalogue) ; ce qui rend aussi les sous-sections lit `empreinteAvecSousSections`.
-  return { type, titre: TABLEAUX[type], colonnes, unites, lignes, total, ...details, empreinte: empreinteDe({ type, colonnes, lignes, total }) };
+  return { type, titre: TABLEAUX[type], colonnes, unites, lignes, total, ...(phrases.length ? { phrases } : {}), ...details, empreinte: empreinteDe({ type, colonnes, lignes, total }) };
 }
 
 /** Empreinte de ce qui est rendu : celle du tableau seul s'il n'a pas de sous-section, sinon tableau et sous-sections (LOD-4c). */

@@ -393,7 +393,7 @@ export interface ParamsSolideExact {
    * `percage` : le trou d'une opération « trou », conservé par le serveur **après** recalcul pour le tableau des perçages
    * (centre et direction dans le repère du solide, Ø et profondeur en m ; profondeur null : traversant).
    */
-  operation: { type: string; sources: string[]; libelle: string; entrees?: Record<string, unknown>; percage?: Percage };
+  operation: { type: string; sources: string[]; libelle: string; entrees?: Record<string, unknown>; percage?: Percage; /** Import STEP : unité de longueur lue dans le fichier ; absente sur les imports antérieurs, qui ne la lisaient pas. */ unite?: string };
 }
 
 /** Perçage d'une opération exacte « trou » (P2-7, DA-15-18), dans le repère du solide. */
