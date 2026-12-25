@@ -44,8 +44,7 @@ export const FAMILLES_STUDIO: readonly FamilleStudio[] = Object.freeze([
   { id: "catalogue", libelleFR: "Catalogue", trace: "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3ZM5 17a3 3 0 0 1 3-3h11M9 8h6" },
 ]);
 
-/** Icône du menu « Plus » (familles qui ne tiennent pas dans la rangée). */
-export const TRACE_PLUS = "M5 12h.01M12 12h.01M19 12h.01M4 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0M11 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0M18 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0";
+export { TRACE_PLUS } from "../espace/trace-plus";
 
 /** Placements explicites ; les autres suivent leur barre (`DEPUIS_BARRE`). */
 const PLACEMENT: Readonly<Record<string, IdFamille>> = Object.freeze({
@@ -200,10 +199,12 @@ export function indexNavigation(touche: string, courant: number, nombre: number)
  * Position d'un menu ouvert (coordonnées de la fenêtre) : sous son bouton, ramené dans la fenêtre (8 px de marge),
  * hauteur bornée au bas de la fenêtre, jamais moins de 120 px.
  */
-export function placementMenu(bouton: { left: number; bottom: number }, largeurMenu: number, fenetre: { largeur: number; hauteur: number }): { left: number; top: number; hauteurMax: number } {
-  const left = Math.max(8, Math.min(bouton.left, fenetre.largeur - largeurMenu - 8));
-  const top = Math.round(bouton.bottom + 4);
-  return { left: Math.round(left), top, hauteurMax: Math.max(120, Math.floor(fenetre.hauteur - top - 8)) };
+export function placementMenu(bouton: { left: number; top: number; bottom: number }, largeurMenu: number, hauteurMenu: number, fenetre: { largeur: number; hauteur: number }): { left: number; top: number; hauteurMax: number } {
+  const left = Math.round(Math.max(8, Math.min(bouton.left, fenetre.largeur - largeurMenu - 8)));
+  const top = Math.round(bouton.bottom + 4), dessous = Math.floor(fenetre.hauteur - top - 8), dessus = Math.floor(bouton.top - 12);
+  if (dessous >= hauteurMenu || dessous >= dessus) return { left, top, hauteurMax: Math.max(120, dessous) };
+  const hauteurMax = Math.max(120, dessus);
+  return { left, top: Math.max(8, Math.round(bouton.top - 4 - Math.min(hauteurMenu, hauteurMax))), hauteurMax };
 }
 
 /**

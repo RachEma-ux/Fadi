@@ -32,6 +32,7 @@ import {
 import { ApiError, api, type AtelierJournalEntry } from "../../../lib/api";
 import { localStore, queuePersistenceStore, type LotEntry } from "../../../lib/local-store";
 import { reachability } from "../../../lib/reachability";
+import { atelierClientExistant, inscrireClientOuvert } from "./clients-ouverts";
 
 export type EtatChargement = "initial" | "chargement" | "pret" | "aucun-modele" | "erreur";
 
@@ -120,7 +121,9 @@ export class AtelierClient {
       const reponse = await api.getAtelierModel(this.projectId);
       this.etatServeurCache = reponse.modele;
       void localStore.cacheModel({ projectId: this.projectId, modele: JSON.stringify(reponse.modele), revision: reponse.revision, nativeId: reponse.nativeId, fetchedAt: new Date().toISOString() });
-      const rejeu = rejouerLots(reponse.modele, reponse.revision, await this.sansDejaValides(lotsLocaux));
+      const valides = await this.lotsDejaValides(lotsLocaux, reponse.revision);
+      for (const requestId of valides) await this.retirerLotLocal(requestId);
+      const rejeu = rejouerLots(reponse.modele, reponse.revision, lotsLocaux.filter((l) => !valides.has(l.enveloppe.requestId)));
       this.emettre({ etat: rejeu.etat, revisionServeur: reponse.revision, revision: reponse.revision + rejeu.rejoues.length, nativeId: reponse.nativeId, chargement: "pret", lots: [...rejeu.rejoues, ...rejeu.incompatibles.map((i) => i.lot)] });
       await this.persisterLots();
       await this.chargerJournal();
@@ -401,13 +404,15 @@ export class AtelierClient {
           // L'état serveur local avance du lot validé : on l'applique au cache serveur.
           const base = await this.etatServeurLocal();
           try {
-            this.etatServeurCache = appliquerLot(base, enveloppe).etat;
+            // Une relecture croisée a pu déjà le contenir : il n'est pas appliqué deux fois.
+            if (reponse.revision > this.instantane.revisionServeur) this.etatServeurCache = appliquerLot(base, enveloppe).etat;
           } catch {
             this.etatServeurCache = null;
           }
           // La file est relue après les attentes : un lot ajouté pendant l'envoi ne doit pas être perdu.
           const restants = this.instantane.lots.filter((l) => l.enveloppe.requestId !== lot.enveloppe.requestId);
-          this.emettre({ revisionServeur: reponse.revision, revision: reponse.revision + restants.filter((l) => l.etat === "local").length, lots: restants, dernierEffets: reponse.effets });
+          const revision = Math.max(reponse.revision, this.instantane.revisionServeur);
+          this.emettre({ revisionServeur: revision, revision: revision + restants.filter((l) => l.etat === "local").length, lots: restants, dernierEffets: reponse.effets });
           valides += 1;
         } catch (err) {
           if (err instanceof ApiError && err.status === 409) {
@@ -447,14 +452,25 @@ export class AtelierClient {
     this.emettre({ lots: this.instantane.lots.map((l) => (l.enveloppe.requestId === requestId ? { ...l, ...patch } : l)) });
   }
 
-  /** Relit l'état serveur et rejoue la file locale dessus (rebase) ; les lots incompatibles deviennent des brouillons « conflit ». */
+  /**
+   * Relit l'état serveur et rejoue la file locale dessus (rebase) ; les lots incompatibles deviennent des brouillons
+   * « conflit ». La file est lue après la dernière attente : un lot validé ou ajouté pendant la lecture reste à l'écran.
+   */
   async relireServeur(revisionAttendue?: number): Promise<void> {
     try {
-      const r = await api.getAtelierModel(this.projectId);
-      this.etatServeurCache = r.modele;
-      void localStore.cacheModel({ projectId: this.projectId, modele: JSON.stringify(r.modele), revision: r.revision, nativeId: r.nativeId, fetchedAt: new Date().toISOString() });
-      const rejeu = rejouerLots(r.modele, r.revision, await this.sansDejaValides(this.instantane.lots));
-      this.emettre({ etat: rejeu.etat, revisionServeur: r.revision, revision: r.revision + rejeu.rejoues.length, nativeId: r.nativeId, chargement: "pret", horsLigne: false, lots: [...rejeu.rejoues, ...rejeu.incompatibles.map((i) => i.lot)] });
+      for (;;) {
+        const connue = this.instantane.revisionServeur;
+        const r = await api.getAtelierModel(this.projectId);
+        const valides = await this.lotsDejaValides(this.instantane.lots, r.revision);
+        // Un lot validé pendant la lecture manque au modèle reçu, et n'est plus dans la file : le modèle est à relire.
+        if (this.instantane.revisionServeur !== connue && this.instantane.revisionServeur > r.revision) continue;
+        this.etatServeurCache = r.modele;
+        void localStore.cacheModel({ projectId: this.projectId, modele: JSON.stringify(r.modele), revision: r.revision, nativeId: r.nativeId, fetchedAt: new Date().toISOString() });
+        const rejeu = rejouerLots(r.modele, r.revision, this.instantane.lots.filter((l) => !valides.has(l.enveloppe.requestId)));
+        this.emettre({ etat: rejeu.etat, revisionServeur: r.revision, revision: r.revision + rejeu.rejoues.length, nativeId: r.nativeId, chargement: "pret", horsLigne: false, lots: [...rejeu.rejoues, ...rejeu.incompatibles.map((i) => i.lot)] });
+        for (const requestId of valides) await this.retirerLotLocal(requestId);
+        break;
+      }
       await this.persisterLots();
       await this.chargerJournal();
       void revisionAttendue;
@@ -464,21 +480,20 @@ export class AtelierClient {
   }
 
   /**
-   * Lots de la file déjà validés par le serveur (D-147) : page fermée ou réseau coupé entre la validation et le retrait
-   * de la file. Leur `requestId` figure au journal ; ils sont retirés au lieu d'être rejoués sur un modèle qui les
-   * contient déjà (le rejeu échouerait et les ferait passer pour des conflits).
+   * Lots de la file que le modèle lu à `revision` contient déjà (D-147) : page fermée ou réseau coupé entre la validation
+   * et le retrait de la file. Leur `requestId` figure au journal, à cette révision au plus ; ils sont retirés au lieu
+   * d'être rejoués sur un modèle qui les contient (le rejeu échouerait et les ferait passer pour des conflits). Un lot
+   * validé après cette lecture n'y est pas : il reste rejoué.
    */
-  private async sansDejaValides(lots: LotEnAttente[]): Promise<LotEnAttente[]> {
-    if (!lots.length) return lots;
+  private async lotsDejaValides(lots: LotEnAttente[], revision: number): Promise<Set<string>> {
+    if (!lots.length) return new Set();
     try {
       const plusAncien = Math.min(...lots.map((l) => l.enveloppe.baseRevision));
       const j = await api.getAtelierJournal(this.projectId, Math.max(0, plusAncien - 50));
-      const valides = new Set(j.entrees.map((e) => e.requestId));
-      const restants = lots.filter((l) => !valides.has(l.enveloppe.requestId));
-      for (const l of lots) if (valides.has(l.enveloppe.requestId)) await this.retirerLotLocal(l.enveloppe.requestId);
-      return restants;
+      const valides = new Set(j.entrees.filter((e) => e.resultRevision <= revision).map((e) => e.requestId));
+      return new Set(lots.map((l) => l.enveloppe.requestId).filter((id) => valides.has(id)));
     } catch {
-      return lots; // journal illisible : rejeu ordinaire
+      return new Set(); // journal illisible : rejeu ordinaire
     }
   }
 
@@ -507,21 +522,17 @@ function versJournal(e: AtelierJournalEntry): EntreeJournal {
   return { id: e.id, kind: e.kind, requestId: e.requestId, label: e.label, baseRevision: e.baseRevision, resultRevision: e.resultRevision, inverseOf: e.inverseOf, inverse: e.inverse };
 }
 
-const clients = new Map<string, AtelierClient>();
 // Position du terrain retirée à ce compte pendant que l'onglet est ouvert : le modèle en mémoire est vidé puis relu.
-if (typeof window !== "undefined") window.addEventListener(EVENEMENT_POSITION_MASQUEE, (e) => void clients.get((e as CustomEvent<string>).detail)?.relireSansPosition());
+if (typeof window !== "undefined") window.addEventListener(EVENEMENT_POSITION_MASQUEE, (e) => void atelierClientExistant((e as CustomEvent<string>).detail)?.relireSansPosition());
 
-/** Le client déjà ouvert pour ce projet, sans en créer (en-tête, bandeau des conflits). */
-export function atelierClientExistant(projectId: string): AtelierClient | null {
-  return clients.get(projectId) ?? null;
-}
+export { atelierClientExistant };
 
 /** Un client par projet et par onglet (la file locale est partagée par Dexie). */
 export function atelierClient(projectId: string, options: { readOnly?: boolean } = {}): AtelierClient {
-  let c = clients.get(projectId);
+  let c = atelierClientExistant(projectId);
   if (!c) {
     c = new AtelierClient(projectId, options);
-    clients.set(projectId, c);
+    inscrireClientOuvert(projectId, c);
     c.demarrage = c.demarrer();
   } else if (options.readOnly !== undefined) c.setReadOnly(options.readOnly);
   return c;

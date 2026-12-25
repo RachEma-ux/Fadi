@@ -147,7 +147,7 @@ try {
     (await enAttente(B.page)) === 1 && (await B.page.locator("[data-studio-reporter]").isEnabled()) && (await B.page.locator("[data-studio-recharger]").count()) === 1);
   check("conflit en ligne : rien d'écrit sur l'appareil", (await B.page.locator("[data-studio-hors-ligne]").getAttribute("data-studio-conserve")) === "non");
   await B.page.locator("[data-studio-reporter]").click();
-  await B.page.locator(".studio-info").filter({ hasText: "reportée(s) sur la nouvelle version courante" }).waitFor();
+  await B.page.locator(".studio-info").filter({ hasText: "sur la nouvelle version courante" }).waitFor();
   check("report sans chevauchement : aucune confirmation demandée, rectangle de A visible chez B", B.dialogues.length === 0 && (await B.page.locator('svg [role="button"][aria-label^="Rectangle "]').count()) === 2);
   envoisB.length = 0;
   await enregistrer(B.page);
@@ -175,7 +175,7 @@ try {
   check("report à chevauchement : confirmation nommant ligne-a ; refusée, rien ne change", B.dialogues.at(-1)?.includes("ligne-a") && (await tete()).id === r4.revision.id
     && (await B.page.locator('[data-studio-hors-ligne="conflit"]').count()) === 1, B.dialogues.at(-1));
   await B.page.locator("[data-studio-reporter]").click();
-  await B.page.locator(".studio-info").filter({ hasText: "reportée(s) sur la nouvelle version courante" }).waitFor();
+  await B.page.locator(".studio-info").filter({ hasText: "sur la nouvelle version courante" }).waitFor();
   await enregistrer(B.page);
   await enregistre(B.page);
   const r5 = await tete();

@@ -23,6 +23,7 @@ import { niveauxOrdonnes } from "../modele.js";
 import { centroide, longueurAxeMur } from "../geometrie.js";
 import { collisions } from "../versions.js";
 import { developperScript, SCRIPTS_INTEGRES } from "./scripts.js";
+import { accord } from "../accord.js";
 
 export const VERSION_REGLES = "regles-fadi/1";
 export const ITERATIONS_MAX = 3;
@@ -134,7 +135,7 @@ export function boucleControlee(etat: ModeleAtelier, intention: string, generate
     }
     iterations.push({ numero: n, commandes: g.commandes.length, resultat: "refuse", erreur: r.erreur.message });
     const suivante = n < ITERATIONS_MAX ? generateur.corriger(g, r.erreur, etat) : null;
-    if (!suivante) return { ...base, regle: g.regle, explication: `${g.explication} — refusée par le modèle après ${n} essai(s) : ${r.erreur.message}`, commandes: g.commandes, hypotheses: g.hypotheses, iterations, statut: "echouee", effets: null, depuisCache: false };
+    if (!suivante) return { ...base, regle: g.regle, explication: `${g.explication} — refusée par le modèle après ${accord(n, "essai")} : ${r.erreur.message}`, commandes: g.commandes, hypotheses: g.hypotheses, iterations, statut: "echouee", effets: null, depuisCache: false };
     g = suivante;
   }
   return { ...base, regle: g.regle, explication: g.explication, commandes: g.commandes, hypotheses: g.hypotheses, iterations, statut: "echouee", effets: null, depuisCache: false };
@@ -180,7 +181,7 @@ function feuillesEtQuantites(etat: ModeleAtelier): Generation {
   }
   return {
     regle: "feuilles-quantites",
-    explication: commandes.length ? `Un plan et une feuille pour ${k} niveau(x) qui n'en ont pas ; les tableaux de quantités sont produits par le serveur à chaque révision (mode Documents).` : "Chaque niveau a déjà un plan : rien à ajouter. Les tableaux de quantités sont à jour à chaque révision (mode Documents).",
+    explication: commandes.length ? `Un plan et une feuille pour ${accord(k, "niveau qui n'en a pas", "niveaux qui n'en ont pas")} ; les tableaux de quantités sont produits par le serveur à chaque révision (mode Documents).` : "Chaque niveau a déjà un plan : rien à ajouter. Les tableaux de quantités sont à jour à chaque révision (mode Documents).",
     commandes,
     hypotheses,
   };
@@ -199,7 +200,7 @@ function piecesDetectees(etat: ModeleAtelier, niveauId: string | null): Generati
   }
   return {
     regle: "pieces-detectees",
-    explication: commandes.length ? `${commandes.length} pièce(s) fermée(s) par des murs sans pièce dessinée${niveauId ? " sur le niveau actif" : ""}.` : "Aucune boucle de murs sans pièce : rien à proposer.",
+    explication: commandes.length ? `${accord(commandes.length, "pièce fermée", "pièces fermées")} par des murs sans pièce dessinée${niveauId ? " sur le niveau actif" : ""}.` : "Aucune boucle de murs sans pièce : rien à proposer.",
     commandes,
     hypotheses: commandes.length ? [{ texte: "Noms provisoires « Pièce n (à nommer) », sans usage ni catégorie", motif: "aucun usage n'est déduit d'une géométrie" }] : [],
   };
@@ -253,11 +254,11 @@ function annoterReserves(etat: ModeleAtelier, reserves: readonly ReserveHarmonie
     placees++;
     commandes.push({ type: "etiquette.creer", params: { niveauId: o.niveauId, calqueId, objetId: o.id, position: { x: Math.round(position.x * 1000) / 1000, y: Math.round(position.y * 1000) / 1000, frame: "local", unit: "m" }, texte } });
   }
-  if (nonPlacees.length) hypotheses.push({ texte: `${nonPlacees.length} réserve(s) sans objet du modèle à annoter : ${nonPlacees.slice(0, 5).join(" ; ")}`, motif: "réserve portant sur le projet ou sur un élément absent du modèle : elle reste dans le bilan Harmonie" });
+  if (nonPlacees.length) hypotheses.push({ texte: `${accord(nonPlacees.length, "réserve sans objet du modèle à annoter", "réserves sans objet du modèle à annoter")} : ${nonPlacees.slice(0, 5).join(" ; ")}`, motif: "réserve portant sur le projet ou sur un élément absent du modèle : elle reste dans le bilan Harmonie" });
   if (placees) hypotheses.push({ texte: "Étiquettes au centre de l'objet concerné, calque « Réserves Harmonie »", motif: "position de lecture ; les réserves restent celles du bilan, rien n'est corrigé" });
   return {
     regle: "reserves-harmonie",
-    explication: placees ? `${placees} réserve(s) du bilan Harmonie annotée(s) sur les objets concernés (étiquettes reliées).` : "Aucune réserve Harmonie à annoter sur le modèle.",
+    explication: placees ? `${accord(placees, "réserve du bilan Harmonie annotée", "réserves du bilan Harmonie annotées")} sur les objets concernés (étiquettes reliées).` : "Aucune réserve Harmonie à annoter sur le modèle.",
     commandes: placees ? commandes : [],
     hypotheses,
   };
@@ -278,7 +279,7 @@ function corrigerOuvertures(etat: ModeleAtelier): Generation {
     commandes.push({ type: "ouverture.deplacer", params: { id: o.id, position: Math.round(position * 1e6) / 1e6 } });
     hypotheses.push({ texte: `${o.id} ramenée dans le mur ${mur.id} (position ${Math.round(position * 1000) / 1000})`, motif: "plus petit déplacement qui la remet dans son hôte" });
   }
-  return { regle: "ouvertures-hors-mur", explication: commandes.length ? `${commandes.length} ouverture(s) dépassant de leur mur, ramenée(s) à l'intérieur.` : "Aucune ouverture ne dépasse de son mur.", commandes, hypotheses };
+  return { regle: "ouvertures-hors-mur", explication: commandes.length ? accord(commandes.length, "ouverture dépassant de son mur, ramenée à l'intérieur.", "ouvertures dépassant de leur mur, ramenées à l'intérieur.") : "Aucune ouverture ne dépasse de son mur.", commandes, hypotheses };
 }
 
 /** Générateur déterministe (sans modèle de langage) : reconnaissance d'intentions par mots-clés. */

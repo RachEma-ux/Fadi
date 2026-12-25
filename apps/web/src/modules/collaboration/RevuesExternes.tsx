@@ -49,7 +49,7 @@ async function publicationsOf(projectId: string): Promise<PublicationChoice[]> {
 
 function Liens({ mails }: { mails: InvitationMail[] }) {
   const sans = mails.filter((m) => !m.queued && m.link);
-  if (!sans.length) return mails.length ? <p role="status" className="h7-muted">Invitation(s) envoyée(s) par courriel.</p> : null;
+  if (!sans.length) return mails.length ? <p role="status" className="h7-muted">{mails.length < 2 ? "Invitation envoyée par courriel." : "Invitations envoyées par courriel."}</p> : null;
   return (
     <div role="status" className="h7-muted">
       <p>Courriel non envoyé (configuration ou domaine réservé aux essais) : transmettez vous-même le lien nominatif. Il ne vaut que pour l’adresse invitée.</p>

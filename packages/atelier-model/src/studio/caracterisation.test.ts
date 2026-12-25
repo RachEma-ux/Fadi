@@ -336,6 +336,8 @@ const AJOUTS = {
   ]),
   types: new Set(["angular-dimension", "text", "wall", "opening", "scene", "appearance", "non-native", "spline", "hachure", "symbole", "source", "ladder", "face-dimension", "column", "beam", "slab", "occurrence"]),
   exports: new Set([
+    // Accord des noms comptés dans les textes d'interface (`accord.test.ts`), sans effet sur le modèle.
+    "accord",
     // Dérivation en copie indépendante (TR-EX-013 / TR-INV-003) et tolérance contractuelle des gestes (TR-IF-002), P-12.
     "STUDIO_MODES_DERIVATION", "studioCopieIndependante", "studioIdentitesDocument", "studioIdentitesReutilisees",
     "STUDIO_TOLERANCES_GESTES", "studioDansToleranceGeste",
@@ -455,6 +457,13 @@ const AJOUTS = {
     "STUDIO_LIBELLES_FORMAT_SOURCE",
     // IP-1b : poids d'un lot d'enregistrement (`noyau/limites.ts`), extension additive.
     "STUDIO_ENVELOPPE_OCTETS_MAX", "octetsCommandeStudio",
+    // IP-4a : ouvrages (`objets-3d/ouvrages.ts`, `superpositions.ts`, `quantites-ouvrages.ts`), extension additive.
+    "SCHEMA_OUVRAGE", "STUDIO_CLASSE_NON_CLASSEE", "STUDIO_LIMITES_OUVRAGES", "validerOuvrage", "STUDIO_SUPERPOSITION", "studioSuperpositions",
+    "studioOuvrageEstime", "studioQuantitesOuvrages",
+    // Locaux comptés à part.
+    "additionnesDuCalque", "horsLocaux", "studioLocalImporte", "studioNomLocalImporte", "totaliserLocaux",
+    // IP-4b : locaux déclarés (`objets/local.ts`, `locaux-importes.ts`), extension additive.
+    "nomLocal", "STUDIO_ECART_SURFACE_LOCAL", "studioLocauxMesures", "studioSurfaceLocal", "studioHauteurNomLocal", "studioPlaceNomLocal",
   ]),
 };
 function sansAjouts(value: unknown): unknown {
@@ -472,6 +481,8 @@ function sansAjouts(value: unknown): unknown {
   // Lot F1 (extension additive consignée) : direction d'extrusion facultative (`extrusion.direction`, `extruder`) et,
   // pour le prisme, direction et source facultatives ; retirées pour comparer à la base.
   if (props && "base" in props && "height" in props) delete props.direction;
+  // IP-4b : local d'une polyligne et son niveau, facultatifs.
+  if (props && "bulges" in props) { delete props.local; delete props.niveauId; }
   if (props && "profile" in props) { delete props.direction; delete props.source; }
   return out;
 }
@@ -514,7 +525,7 @@ describe("Studio : caractérisation du découpage (sorties identiques à la base
    */
   const AJOUTS_PAQUET = [
     "SCHEMA_BOITE:object", "SCHEMA_PRISME:object", "SCHEMA_SOLIDE:object", "STUDIO_FRAME_SOLIDES:string", "STUDIO_LIMITES_SOLIDES:object",
-    "aireProfil:function", "atelierIfcAncragesBcf:function", "atelierIfcProduitsBcf:function", "bcfComposantsAvecRecus:function", "cotesSolide:function", "couperStudio:function", "empriseSolide:function", "profilLocal:function",
+    "aireProfil:function", "atelierIfcAncragesBcf:function", "atelierIfcProduitsBcf:function", "bcfComposantsAvecRecus:function", "cotesSolide:function", "couperStudio:function", "empriseSolide:function", "etapesImportIfc:function", "etapesLot:function", "profilLocal:function",
     "studioIfcProduitsBcf:function", "studioMaillageSolide:function", "studioMettreAJourDepuisPlanche:function", "studioQuantitesSolides:function",
     "studioResoudreLienBcf:function", "studioSolideVers3d:function", "studioVolumeSolide:function", "surfaceNetteDalle:function", "validerSolide:function",
   ];

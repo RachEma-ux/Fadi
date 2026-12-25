@@ -5,10 +5,12 @@
  * sans table de valeurs ; P&ID dérivé. Réducteurs purs, mêmes dans le navigateur et sur le serveur. Aucune autre
  * ontologie importée ; aucun diamètre, débit ni pression connu du code.
  */
+import { objetsSuivis } from "../../suivis.js";
 import type { Definition, ModeleAtelier, Occurrence, OccurrenceQuelconque, Point3Reseau, PortReseau, Relation, SectionReseau, SystemeReseau } from "../../modele.js";
 import { effetsVides, ErreurCommande, fusionnerEffets, lire, nouveauProbleme, type ContexteCommande, type Reducteur, type ResultatCommande } from "../../commandes/base.js";
 import { creerOccurrence, modifierOccurrence, supprimerIds, supprimerOccurrence } from "../../commandes/objets.js";
 import { connexionDuPort, connexions, estReseau, etatConnexions, incompatibilites, portDe, portsDe, portsLibres, TOLERANCE_PORT, type PortAbsolu } from "./connectivite.js";
+import { accord } from "../../accord.js";
 
 type Brut = Record<string, unknown>;
 const brutsDe = (p: Brut): Brut => ((p["params"] as Brut | undefined) ?? p);
@@ -226,7 +228,7 @@ export const reducteursReseaux: Record<string, Reducteur> = {
     const d = etat.definitions[id];
     if (!d || d.classe !== "specification") throw new ErreurCommande("precondition", "id", `spécification inconnue : ${id}`);
     const usages = (Object.values(etat.objets) as OccurrenceQuelconque[]).filter((o) => estReseau(o) && o.classe !== "equipement-reseau" && (o.params as { specificationId?: string | null }).specificationId === id);
-    if (usages.length) throw new ErreurCommande("precondition", "id", `spécification ${d.nom} : ${usages.length} objet(s) la suivent encore`);
+    if (usages.length) throw new ErreurCommande("precondition", "id", `spécification ${d.nom} : ${accord(usages.length, "objet la suit encore", "objets la suivent encore")}`);
     const definitions = { ...etat.definitions };
     delete definitions[id];
     const effets = effetsVides();
@@ -250,8 +252,8 @@ export function controlerReseau(_avant: ModeleAtelier, etat: ModeleAtelier, ctx:
     problemes = Object.fromEntries(Object.entries(problemes).filter(([, pb]) => pb.type !== "reseau"));
     for (const v of voulus) { const pb = nouveauProbleme(ctx.ids, "reseau", v.objetId, v.message); problemes[pb.id] = pb; effets.problemes.push(pb); }
   }
-  for (const o of Object.values(etat.objets) as OccurrenceQuelconque[]) {
-    if (o.classe !== "support-reseau" || etat.objets[o.params.porteId]) continue;
+  for (const o of objetsSuivis(etat.objets).supports) {
+    if (etat.objets[o.params.porteId]) continue;
     if (Object.values(problemes).some((pb) => pb.objetId === o.id && pb.type === "reference-a-reparer")) continue;
     const pb = nouveauProbleme(ctx.ids, "reference-a-reparer", o.id, `support ${o.id} : le segment ${o.params.porteId} a disparu — à réparer`);
     problemes = { ...problemes, [pb.id]: pb };

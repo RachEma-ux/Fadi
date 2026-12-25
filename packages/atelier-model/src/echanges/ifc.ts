@@ -50,6 +50,7 @@ import { RANG_NATIF } from "../import/natif.js";
 import { PREUVE_MUR_Q02, signatureMurQ02 } from "../import/qualification-murs.js";
 
 import { relireLiensIfcAtelier, type DemandeLienIfc, type ObjetLienIfc, type RelectureLienIfc } from "./liens-ifc.js";
+import { accord } from "../accord.js";
 
 export const SCHEMA_IFC = "IFC4X3_ADD2";
 
@@ -1130,7 +1131,7 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
     if (nonEvalues.length || nombreTremies !== detail.tremiesDeclarees) detail.motifs.push("ouverture-ifc-non-resolue");
     else detail.etat = "qualifie";
     compter(o.classe, "IfcElementAssembly", "— (Context)", true, "Noyau d’ascenseur : membres existants liés par IfcRelAssignsToProduct (Context), sans corps de machine ni changement de rattachement spatial.");
-    remarques.add(`Noyau « ${o.params.nom ?? o.id} » : ${nombreTremies} trémie(s) liée(s) en Reference${nonEvalues.length ? ` ; coïncidence non évaluée pour : ${[...new Set(nonEvalues)].join(", ")}` : ""}.`);
+    remarques.add(`Noyau « ${o.params.nom ?? o.id} » : ${accord(nombreTremies, "trémie liée", "trémies liées")} en Reference${nonEvalues.length ? ` ; coïncidence non évaluée pour : ${[...new Set(nonEvalues)].join(", ")}` : ""}.`);
   }
 
   // Planches (cahier-planche lot 7, P-1 / D-167) : chaque objet de la racine d'une Planche devient un
@@ -1237,7 +1238,7 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
     s.ajouter(`IFCRELASSIGNSTOGROUP(${gid(`rel-reseau|${r.id}`)},$,$,$,${liste(membres)},$,${ref(sys)})`);
     compter("reseau-connexe", "IfcDistributionSystem", "—", true, "réseau (composante connexe dérivée des connexions) : IfcDistributionSystem .USERDEFINED. (ObjectType systèmes:fluides), membres par IfcRelAssignsToGroup");
   }
-  if (nbPorts) remarques.add(`${nbPorts} port(s) de réseau écrits (IfcDistributionPort emboîtés par IfcRelNests) et ${nbConnexions} connexion(s) (IfcRelConnectsPorts) ; sens en FlowDirection, système en PredefinedType.`);
+  if (nbPorts) remarques.add(`${accord(nbPorts, "port de réseau écrit", "ports de réseau écrits")} (IfcDistributionPort emboîtés par IfcRelNests) et ${accord(nbConnexions, "connexion")} (IfcRelConnectsPorts) ; sens en FlowDirection, système en PredefinedType.`);
   // Contenance spatiale, typage, propriétés.
   for (const [structure, elements] of contenus) s.ajouter(`IFCRELCONTAINEDINSPATIALSTRUCTURE(${gid(`rel-contenu|${structure}`)},$,$,$,${liste(elements)},${ref(structure)})`);
   for (const [type, objetsTypes] of typage) s.ajouter(`IFCRELDEFINESBYTYPE(${gid(`rel-type|${type}`)},$,$,$,${liste(objetsTypes)},${ref(type)})`);
@@ -1271,7 +1272,7 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
       const idRef = s.ajouter(`IFCCLASSIFICATIONREFERENCE($,${chaineStep(e.code)},${e.libelle ? chaineStep(e.libelle) : "$"},${ref(idSys)},$,$)`);
       s.ajouter(`IFCRELASSOCIATESCLASSIFICATION(${gid(`rel-classification|${e.systeme}|${e.code}`)},$,$,$,${liste([...e.objets].sort((x, y) => x - y))},${ref(idRef)})`);
     }
-    remarques.add(`${parCode.size} code(s) de classification écrit(s) (IfcClassificationReference) dans ${systemes.size} système(s) ; codes vérifiés seulement si un référentiel était chargé.`);
+    remarques.add(`${accord(parCode.size, "code de classification écrit", "codes de classification écrits")} (IfcClassificationReference) dans ${accord(systemes.size, "système")} ; codes vérifiés seulement si un référentiel était chargé.`);
   }
   // Connexions des murs (D-038) : extrémités partagées, tés, croisements — IfcRelConnectsPathElements.
   const TYPE_CONNEXION: Record<ExtremiteConnexion, string> = { debut: ".ATSTART.", fin: ".ATEND.", courant: ".ATPATH." };
@@ -1287,7 +1288,7 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
       connexions++;
     }
   }
-  if (connexions) remarques.add(`${connexions} connexion(s) de murs écrites (IfcRelConnectsPathElements : extrémités, tés, croisements), sans priorités de couches.`);
+  if (connexions) remarques.add(`${accord(connexions, "connexion de murs écrite", "connexions de murs écrites")} (IfcRelConnectsPathElements : extrémités, tés, croisements), sans priorités de couches.`);
   // Hypothèses, sources, structure déclarée : propriétés du projet, statut explicite.
   if (etat.site.hypotheses.length) pset(projet, "Fadi_Hypotheses", etat.site.hypotheses.map((h) => `#${prop(h.id, texte(`${h.domaine} — ${h.texte} (statut : ${h.statut})`))}`));
   if (etat.site.sources.length) pset(projet, "Fadi_Sources", etat.site.sources.map((src) => `#${prop(src.id, texte(JSON.stringify(src.champs).slice(0, 2000)))}`));
@@ -1298,9 +1299,9 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
     s.ajouter(`IFCRELDEFINESBYPROPERTIES(${gid(`rel-pset|${i}|${p.nom}|${p.objets.join(",")}`)},$,$,$,${liste(p.objets)},${ref(ensemble)})`);
   });
   const aReparer = Object.values(etat.references).filter((r) => r.etat === "a-reparer").length;
-  if (aReparer) remarques.add(`${aReparer} référence(s) à réparer au moment de l'export (non portées par l'IFC).`);
+  if (aReparer) remarques.add(`${accord(aReparer, "référence à réparer", "références à réparer")} au moment de l'export (non portées par l'IFC).`);
   const natives = (Object.values(etat.objets) as OccurrenceQuelconque[]).reduce((n, o) => n + Object.keys(o.proprietes).filter((k) => k.startsWith("natif:")).length, 0);
-  if (natives) remarques.add(`${natives} propriété(s) d'import natif (natif:*) non exportées (conservées dans le paquet natif).`);
+  if (natives) remarques.add(`${accord(natives, "propriété d'import natif (natif:*) non exportée", "propriétés d'import natif (natif:*) non exportées")} (conservées dans le paquet natif).`);
 
   const entete = [
     "ISO-10303-21;",

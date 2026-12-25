@@ -190,6 +190,12 @@ Exporter en IFC / OBJ / STL, Importer en IFC / OBJ / STL | Informations, Téléc
   dessin et chaque changement du registre, sans bloquer ; registres de deux appareils réunis sans rien perdre ; contenu d'un
   jalon contrôlé par son empreinte, rangé une fois, relu du serveur s'il manque ici. Lève l'écart du lot 1. Recette
   `apps/web/e2e/planche-jalons-compte.mjs` (deux appareils).
+- **±0,00 gardé sur le compte** (22 décembre 2026) : « non lu » n'est jamais envoyé comme « vide ». Chaque envoi des
+  informations porte la base lue du compte (`InfoPlanche.compte`) ; `reunirInfosCompte` garde la valeur du compte sauf
+  changement fait ici depuis cette base ; sans base, rien de connu ne s'efface. Le serveur garde la valeur d'avant dans
+  `historique` (20 entrées) et refuse d'écraser un contenu illisible (409). Lecture en échec : dite à l'écran, puis
+  reprise. Emplacement, nord et point de base sont dans le dessin, protégés par sa version. Recette
+  `apps/web/e2e/planche-zero-compte.mjs`.
 - **Partager** : fichier IFC via le partage du navigateur (Web Share), sinon téléchargé.
 - **Export IFC** (`echanges-ifc.ts`) : IFC4, un `IfcBuildingElementProxy` par maillage en `IfcTriangulatedFaceSet`, mètres ;
   aucune classe, propriété ni quantité inventée. OBJ et STL : inchangés.

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { ouvrirSectionsStudio06 } from "./lib-studio06-sections.mjs";
 
 const base = new URL(process.env.BASE_URL ?? "http://localhost:3001");
 const urlS02 = "/studio/analyse-economique";
@@ -352,6 +353,8 @@ try {
       viewport: { width, height: 850 }, locale: langue === "fr" ? "fr-FR" : "en-GB", serviceWorkers: "block",
       storageState: { cookies: [], origins: [{ origin: base.origin, localStorage: [{ name: "fadi.langue", value: langue }] }] },
     });
+    // Sections pliables : ouvertes avant d'agir (lib-studio06-sections.mjs).
+    await ouvrirSectionsStudio06(contexte);
     const page = await contexte.newPage();
     const { appels, incidents } = temoinsAppels(page);
     const verdicts = { programmeARefuse: false };

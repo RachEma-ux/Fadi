@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { bilanDecoupage, lireEntites, lireNiveaux, validerDecoupage, type BilanDecoupage, type EntiteAdministrative } from "@parcours/geodata-model";
+import { bilanDecoupage, lireEntites, lireNiveaux, validerDecoupage, type BilanDecoupage, type EntiteAdministrative, accord } from "@parcours/geodata-model";
 import type { PoolClient } from "pg";
 import { majParentsDuPays } from "./territoires.js";
 
@@ -44,7 +44,7 @@ export function lireDecoupage(dossier: string, declaration: string) {
   const niveaux = lireNiveaux(lireDeclare(dossier, d.niveaux).toString("utf8")).filter((n) => n.pays === d.pays);
   const entites = lireEntites(lireDeclare(dossier, d.entites).toString("utf8")).filter((e) => e.pays === d.pays);
   const erreurs = validerDecoupage(niveaux, entites);
-  if (erreurs.length) throw new Error(`Découpage ${d.pays} refusé (${erreurs.length} erreur(s)) : ${erreurs.slice(0, 5).join(" ; ")}`);
+  if (erreurs.length) throw new Error(`Découpage ${d.pays} refusé (${accord(erreurs.length, "erreur")}) : ${erreurs.slice(0, 5).join(" ; ")}`);
   const empreinte = createHash("sha256").update(`${d.niveaux.empreinte}:${d.entites.empreinte}`).digest("hex");
   return { declaration: d, niveaux, entites, empreinte };
 }
@@ -68,7 +68,7 @@ export async function importerDecoupage(client: Pick<PoolClient, "query">, dossi
         [n.pays, n.code, n.rang, n.singulier, n.pluriel, n.fiche]);
     }
     const restants = (await client.query("SELECT code FROM geodata_niveaux_administratifs WHERE pays = $1 AND rang > 10000", [d.pays])).rows.map((r) => r.code as string);
-    if (restants.length) throw new Error(`Niveau(x) en base absent(s) du fichier, encore utilisé(s) : ${restants.join(", ")} (retrait d'un niveau : décision explicite).`);
+    if (restants.length) throw new Error(`${restants.length < 2 ? "Niveau en base absent du fichier, encore utilisé" : "Niveaux en base absents du fichier, encore utilisés"} : ${restants.join(", ")} (retrait d'un niveau : décision explicite).`);
     const avant = (await client.query(
       "SELECT pays, code, niveau, parent_code AS parent, nom, nom_ar AS \"nomAr\", type FROM geodata_entites_administratives WHERE pays = $1 AND retire_le IS NULL", [d.pays])).rows as EntiteAdministrative[];
     const bilan = bilanDecoupage(avant, entites, niveaux);
@@ -102,5 +102,5 @@ export async function importerDecoupage(client: Pick<PoolClient, "query">, dossi
 /** Ligne de journal lisible du bilan d'un import. */
 export const ligneBilanDecoupage = (b: BilanImportDecoupage): string => b.deja
   ? `Découpage ${b.pays} déjà importé (empreinte ${b.empreinte.slice(0, 12)}…) : rien n'est fait.`
-  : `Découpage ${b.pays} importé : ${b.niveaux} niveau(x), ${b.entites} entité(s) ; ajoutées ${b.ajoutees.length}, modifiées ${b.modifiees.length}, `
+  : `Découpage ${b.pays} importé : ${accord(b.niveaux, "niveau", "niveaux")}, ${accord(b.entites, "entité")} ; ajoutées ${b.ajoutees.length}, modifiées ${b.modifiees.length}, `
     + `retirées ${b.retirees.length}, sans parent ${b.sansParent.length}${b.sansParent.length ? ` (${b.sansParent.slice(0, 20).join(", ")})` : ""}.`;

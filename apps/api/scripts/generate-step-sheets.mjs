@@ -127,7 +127,7 @@ for (const s of steps) {
   } else {
     md.push(`Champ « ${forms.summary.field.label} » (clé \`summary\`), intro : « ${forms.summary.intro} ».`);
   }
-  if (n === 6 || n === 7) md.push("", "Répartition programmatique : type `tertiaire`, surface de référence 673 m², position « Cible », ratios circulation 15 % · technique 6 % · sanitaires 2 % · accueil/convivialité 5 % (fourchettes par type dans `programme-repartition.json`).");
+  if (n === 6 || n === 7) md.push("", "Répartition programmatique : type `tertiaire`, surface de référence non évaluée, position « Cible », ratios circulation 15 % · technique 6 % · sanitaires 2 % · accueil/convivialité 5 % (fourchettes par type dans `programme-repartition.json`).");
   md.push("");
   md.push("## Composants visuels et actions (prototype exécuté)");
   md.push("");

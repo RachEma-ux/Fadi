@@ -13,6 +13,7 @@ import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_VERSION, type Disponibilite, type IdCommandeVersion } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+import type { SortJalon } from "./planches-client";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const commande = (id: IdCommandeVersion) => COMMANDES_VERSION.find((c) => c.id === id)!;
@@ -57,12 +58,22 @@ export interface VarianteAffichee {
   readonly creeA: string;
 }
 
+const MOTIF_SORT: Readonly<Record<Exclude<SortJalon, "range">, CleMessage>> = {
+  taille: "planche.version.jalon-sort.taille",
+  refus: "planche.version.jalon-sort.refus",
+  attente: "planche.version.jalon-sort.attente",
+  ailleurs: "planche.version.jalon-sort.ailleurs",
+};
+const SortDuJalon = ({ sort }: { sort: SortJalon | undefined }) =>
+  sort && sort !== "range" ? <small className="planche-versions-sort" data-planche-versions-sort={sort}>{t(MOTIF_SORT[sort])}</small> : null;
+
 export function PanneauVersions({
   revision,
   statuts,
   onRevision,
   lecture,
   jalons,
+  sorts = null,
   choisi,
   onChoisir,
   onPoserJalon,
@@ -79,6 +90,8 @@ export function PanneauVersions({
   onRevision: (r: Revision) => void;
   lecture: boolean;
   jalons: readonly Jalon[];
+  /** Contenu de chaque jalon sur le compte ; `null` : pas encore su. Seul ce qui n'y est pas se dit. */
+  sorts?: ReadonlyMap<string, SortJalon> | null;
   choisi: string | null;
   onChoisir: (id: string) => void;
   /** Pose d'un jalon : son nom se tape ensuite dans Mesures (réglage interactif, aucun champ ajouté au panneau). */
@@ -130,8 +143,9 @@ export function PanneauVersions({
           <li key={j.id} className={j.id === jalon?.id ? "planche-versions-choisi" : undefined} data-planche-versions-jalon={j.id}>
             <button type="button" className="planche-versions-ligne" aria-pressed={j.id === jalon?.id} onClick={() => onChoisir(j.id)}>
               <span>
-                <b>{j.nom}</b>
+                <b translate="no">{j.nom}</b>
                 <small>{dateCourte(j.date)} · {t("planche.version.empreinte", { empreinte: empreinteCourte(j.empreinte) })}</small>
+                <SortDuJalon sort={sorts?.get(j.id)} />
               </span>
               <span>{j.statut || t("planche.version.non-renseigne")}</span>
               <b className="planche-versions-indice">{j.indice || "—"}</b>
@@ -142,7 +156,7 @@ export function PanneauVersions({
           <li key={v.id} data-planche-versions-variante={v.id}>
             <span className="planche-versions-ligne">
               <span>
-                <b>{v.nom}</b>
+                <b translate="no">{v.nom}</b>
                 <small>{dateCourte(v.creeA)}{v.jalon ? ` · ${t("planche.version.derivee", { nom: nomJalon(v.jalon) ?? v.jalon })}` : ""}</small>
               </span>
             </span>
@@ -237,7 +251,7 @@ export function PanneauComparer({
             {objets.map((o) => (
               <li key={`${o.etat}-${o.id}`} data-planche-comparer-objet={o.etat}>
                 <span>
-                  {o.nom} <small>{t(`planche.comparer.etat.${o.etat}`)}{o.aspects.length ? ` · ${o.aspects.map((a) => t(`planche.comparer.aspect.${a}`)).join(", ")}` : ""}</small>
+                  <span translate="no">{o.nom}</span> <small>{t(`planche.comparer.etat.${o.etat}`)}{o.aspects.length ? ` · ${o.aspects.map((a) => t(`planche.comparer.aspect.${a}`)).join(", ")}` : ""}</small>
                 </span>
               </li>
             ))}
@@ -313,7 +327,7 @@ export function PanneauBrouillon({
       <ul className="planche-versions-registre" data-planche-brouillon-variantes>
         {variantes.map((v) => (
           <li key={v.id} data-planche-brouillon-variante={v.id}>
-            <button type="button" className="planche-lien-bouton" onClick={() => onOuvrir(v.id)}>{v.nom}</button>
+            <button type="button" className="planche-lien-bouton" onClick={() => onOuvrir(v.id)} translate="no">{v.nom}</button>
             <small>{v.jalon ? t("planche.brouillon.depuis-jalon", { jalon: nomJalon(v.jalon) }) : t("planche.brouillon.depuis-etat", { date: dateCourte(v.creeA).slice(0, 10) })}</small>
           </li>
         ))}

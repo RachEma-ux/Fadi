@@ -189,7 +189,7 @@ export async function createFinding(packageId: string, userId: string, input: z.
       const doc = validateStudioDocument(revision!.document);
       const known = new Set([...doc.objects.map((o) => o.id), ...(doc.dimensions ?? []).map((d) => d.id)]);
       const unknown = objectIds.filter((id) => !known.has(id));
-      if (unknown.length) refuse(400, "invalid_input", "Objet(s) absent(s) de la révision du paquet.", { code: "unknown_objects", objectIds: unknown, revisionId: pkg.revisionId });
+      if (unknown.length) refuse(400, "invalid_input", unknown.length < 2 ? "Objet absent de la révision du paquet." : "Objets absents de la révision du paquet.", { code: "unknown_objects", objectIds: unknown, revisionId: pkg.revisionId });
     }
     const attachments: ReviewAttachment[] = [];
     for (const att of input.attachments ?? []) {

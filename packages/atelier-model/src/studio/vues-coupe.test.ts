@@ -92,7 +92,7 @@ describe("EX-075 — page d'une vue de coupe incomplète (correctif revue PR #33
     const page = pageVueCoupe(vue);
     expect(page.omis).toEqual(["E"]);
     const mention = textes(page).find((t) => t.objetId === "solides-omis");
-    expect(mention?.texte).toMatch(/^Section incomplète : 1 solide\(s\) non coupé\(s\).*: E$/);
+    expect(mention?.texte).toMatch(/^Section incomplète : 1 solide non coupé.*: E$/);
     // L'omission entre dans l'empreinte de la section : une page complète et une page incomplète ne se confondent pas.
     const coupee = creerVueCoupe("vc", def({ niveau: { repere: "local-3d", z: 0.5 } }), avecExact(), src());
     expect(coupee.empreinteSection).not.toBe(vue.empreinteSection);

@@ -114,6 +114,9 @@ it("LOD-P8-R · le mur déplacé seul perd ses baies ; l'ensemble déplacé et t
   const { porte, mur, surMur } = porteEtMur(m);
   const murDeplace = deplacer(m, [mur.id], { x: 0, y: 1, z: 0 }).modele;
   const murSeul = reexporter(murDeplace);
+  // Le compte de référence est celui de la source : un lien perdu à l'import ne passerait pas pour normal.
+  const niveaux = Object.values((jeuP118() as JeuNatif & { domains: { floorDesign: { levels: Record<string, Niveau> } } }).domains.floorDesign.levels);
+  expect(liees()).toBe(niveaux.reduce((n, x) => n + x.doors.length + x.windows.length, 0));
   const constat = (x: Modele) => controlerAvantEmissionIfc(x, { schema: "IFC4", georef: false, reference: null }).find((c) => c.cle === "baies-modifiees");
   expect(constat(m)).toBeUndefined();
   expect(constat(murDeplace)).toMatchObject({ niveau: "attention", nombre: surMur, motifs: [{ motif: "position-modifiee", nombre: surMur }] });

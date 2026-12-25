@@ -1412,6 +1412,18 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/saisie-pendant-envoi node apps/web/e2e/saisie-pendant-envoi.mjs 2>&1 | tee -a e2e.log
+      # Une valeur retirée est non évaluée partout, jamais 0 ; elle supprime ses projets. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette du champ vidé — Répartition, programme, export, position de l'étape 01 et panneau en anglais, FR/EN à 1 280 et 390 px (apps/web/e2e/champ-vide.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/champ-vide node apps/web/e2e/champ-vide.mjs 2>&1 | tee -a e2e.log
+      # Aucune attente fixe ; elle supprime ses projets. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette de la page d'étape en sections pliables — résumés, refus, ancre, impression, espaces, FR/EN à 1 280 et 390 px (apps/web/e2e/parcours-sections-pliables.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/sections-pliables node apps/web/e2e/parcours-sections-pliables.mjs 2>&1 | tee -a e2e.log
       # Position du terrain : cinq comptes lisent toutes les routes du projet (tirées du code du serveur) ; un compte sans
       # droit d'export et l'accès support ne la reçoivent pas, et le navigateur l'oublie quand le droit est retiré.
       # E2E_DEFAUT reprend cet appel.
@@ -1841,6 +1853,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-niveaux node apps/web/e2e/planche-niveaux.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des sections pliées — dix panneaux de la Planche, résumés, position jamais montrée, FR/EN à 1 280 et 390 px (apps/web/e2e/planche-sections-pliees.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-sections-pliees node apps/web/e2e/planche-sections-pliees.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la Planche en anglais — barre d'aide et Instructeur entiers et sans français, onze outils, à 390 et 1 280 px (apps/web/e2e/planche-anglais-outils.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-anglais-outils node apps/web/e2e/planche-anglais-outils.mjs 2>&1 | tee -a e2e.log
       - name: Recette du sélecteur d'étage (cas 4, lot C1, étape 1a) — trois temps Ctrl+Maj+Espace, Maj+B, E ; étage isolé, niveau de travail, coupe à la hauteur de plan, colonne Coupe (apps/web/e2e/planche-etage.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1966,6 +1988,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-charpente-bois node apps/web/e2e/planche-charpente-bois.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des assemblages bois (F08.10) — Maj+B 9, 1280 et 390 px, français et anglais, débit et CSV (apps/web/e2e/planche-assemblages-bois.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-assemblages-bois node apps/web/e2e/planche-assemblages-bois.mjs 2>&1 | tee -a e2e.log
       - name: Recette trouver les pièces (F11.5) — aperçu des contours fermés par niveau, extrémités ouvertes, création des locaux cochés en un pas (apps/web/e2e/planche-trouver-pieces.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |
@@ -2009,6 +2036,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/planche-contexte-jeu.mjs 2>&1 | tee -a e2e.log
+      - name: Recette barre d'état au téléphone — saisie sans recouvrement, consigne sur une ligne, Réglages dans le menu, 320 à 430 px, FR et EN ; 761 et 1 280 px inchangés (apps/web/e2e/planche-barre-telephone.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-barre-telephone.mjs 2>&1 | tee -a e2e.log
       - name: Recette STEP doubles — coordonnées en double précision jusqu'au visa C5, OCCT côté Node et travailleur d'import Chromium (apps/web/e2e/planche-step-precision.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -2381,6 +2413,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-fiche-calage node apps/web/e2e/planche-fiche-calage.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la cote d'altitude (IFC-GEO) — cote posée à la main, ±0,00 du projet lu avec son système et son statut, suivi des changements, rechargement (apps/web/e2e/planche-cote-altitude.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-cote-altitude node apps/web/e2e/planche-cote-altitude.mjs 2>&1 | tee -a e2e.log
       - name: Recette des références verrouillées (cas 4, lot C4, étape 3) — raccourcis en deux temps, maquette reçue archivée, verrou, récolement, rechargement (apps/web/e2e/planche-references.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -2416,6 +2453,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-ifc-bim node apps/web/e2e/planche-ifc-bim.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des pièces d'escalier et de rampe déclarées (IP-4c) — volée, palier et rampe en liste fermée, 150 volumes classés et annulés en un pas, mur inchangé, export IFC4, FR et EN (apps/web/e2e/planche-ifc-circulation.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-ifc-circulation NODE_OPTIONS=--import=tsx node apps/web/e2e/planche-ifc-circulation.mjs 2>&1 | tee -a e2e.log
       - name: Recette des tables de classification (F16 BIM, lot 4) — table sourcée jugée puis rangée par l'administrateur, recherche par code ou libellé dans la rubrique BIM, code posé sur le composant, pinceau, IfcClassification écrite et relue (apps/web/e2e/planche-classification.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -2781,6 +2823,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-jalons-compte node apps/web/e2e/planche-jalons-compte.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « ±0,00 gardé sur le compte » (22.12.2026) — lecture en échec, lecture lente, deux onglets, le ±0,00 du compte n'est jamais effacé sans geste, effacement voulu tracé, écran prévenu puis reprise (apps/web/e2e/planche-zero-compte.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-zero-compte node apps/web/e2e/planche-zero-compte.mjs 2>&1 | tee -a e2e.log
       - name: Recette Axes et repères du Sandbox — repère de travail hors historique, origine saisie, points alignés refusés, aligner sur une face, plan de travail et verrou, vue normale, Précédent ≠ Annuler, inspecteur, clavier et téléphone (apps/web/e2e/sandbox-axes.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -2939,6 +2986,21 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-publier.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 06 révisions — consulter une révision passée en lecture seule (sections pliées, comparaison avec la révision actuelle), repartir de cette révision (confirmation, Renoncer sans écriture, modifications non enregistrées refusées, révision créée et provenance affichée, refus du serveur sans révision, réponse perdue avant et après création relue au serveur, même demande rejouée), FR 1 280 px, FR 390 px, EN 390 px et EN 1 280 px (apps/web/e2e/studio06-revisions.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio06-revisions.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 06 sections pliables — sections pliées par défaut (seule « Étude » ouverte sur une étude vide, sans style bloquant), résumés exacts et entiers à 390 px, barre des scénarios au-dessus d'Analyser, pliage sans requête ni changement du contenu, ouverture gardée d'un onglet à l'autre, enregistrement refusé (section ouverte, « Bloquant » en mots, champ pointé et aria-invalid), FR 1 280 px, FR 390 px, EN 390 px et EN 1 280 px (apps/web/e2e/studio06-sections.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio06-sections.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 06 saisie gardée — réponse du serveur retenue pendant l'enregistrement (cadre, source retirée et poste ajouté pendant l'envoi restent à l'écran), avis des changements non enregistrés, envoi suivant complet, échec qui garde la saisie, même demande rejouée après une réponse perdue, édition bloquée pendant la reprise d'une révision puis contenu repris envoyé, deux conflits (Remplacer par la mienne, Reprendre sa version) sans écriture avant le choix, icône du bouton « Rattacher à un projet » alignée, confirmation avant « Nouvelle étude » et « Ouvrir » (enregistrer d'abord, abandonner, annuler), FR 1 280 px, FR 390 px, EN 390 px et EN 1 280 px (apps/web/e2e/studio06-saisie-gardee.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio06-saisie-gardee.mjs 2>&1 | tee -a e2e.log
       - name: Recette du socle Temps réel — montée de protocole refusée, session idempotente, présence, vue et sélection projetées, révision annoncée, hôte sans droit, révocations immédiates, clôture et journal (apps/web/e2e/temps-reel-sessions.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

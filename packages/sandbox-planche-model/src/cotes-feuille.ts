@@ -13,6 +13,7 @@
  *
  * Tout est en mètres dans le repère de la vue (x à droite, y vers le haut) ; logique pure, sans DOM.
  */
+import { altitudeLue, type ZeroProjet } from "./altitude-zero.js";
 import type { Feuille, FenetreVue } from "./annotations.js";
 import type { Id, Modele } from "./geometrie-libre.js";
 import type { P2, PlanProjete } from "./plan-vectoriel.js";
@@ -210,10 +211,9 @@ export function valeurControle(m: Modele, c: CoteControle): number | null {
   return a && b ? Math.hypot(b.x - a.x, b.y - a.y) : null;
 }
 
-/** Référence altimétrique d'une cote de contrôle : ±0,00 = z 0 ; altitude de l'Emplacement si elle est déclarée. */
-export function referenceControle(m: Modele): { readonly altitude: number | null } {
-  const alt = m.annotations?.reglages?.emplacement?.altitude;
-  return { altitude: typeof alt === "number" && Number.isFinite(alt) ? alt : null };
+/** Référence altimétrique d'une cote de contrôle : ±0,00 = z 0 ; altitude du ±0,00 du projet si elle est déclarée. */
+export function referenceControle(m: Modele, zero?: ZeroProjet): { readonly altitude: number | null } {
+  return { altitude: altitudeLue(zero, m.annotations?.reglages?.emplacement?.altitude)?.altitude ?? null };
 }
 
 /** Cotes de contrôle dessinées sur une vue de dessus : nom et valeur ; un sommet disparu n'est pas dessiné. */

@@ -61,7 +61,7 @@ const LECTEURS: Record<Famille, readonly StudioDomaineDerive[]> = {
   exacts: ["maillage-3d", "quantites", "exports", "publications"],
   // Surfaces libres (X.1-05) : vue 3D, exports (OBJ ; comptées ailleurs) et publications ; aucun métré.
   surfaces: ["maillage-3d", "exports", "publications"],
-  subdivisions: ["maillage-3d", "exports", "publications"],
+  subdivisions: ["maillage-3d", "quantites", "exports", "publications"],
   // Cotes de faces 3D (lot G2) : lues par la vue 3D et les publications (aucun format ne les écrit).
   cotesFaces: ["maillage-3d", "publications"],
   architecture: ["plan-2d", "maillage-3d", "quantites", "exports", "publications"],
@@ -111,6 +111,8 @@ export function studioRelations(doc: StudioDocument): StudioRelation[] {
     out.push({ de: o.id, vers: o.composantId, nature: "definition" });
     if (o.niveauId !== undefined) out.push({ de: o.id, vers: o.niveauId, nature: "niveau" });
   }
+  for (const o of doc.objects) if (o.type === "polyline" && o.niveauId !== undefined) out.push({ de: o.id, vers: o.niveauId, nature: "niveau" });
+  for (const s of doc.subdivisions ?? []) if (s.niveauId !== undefined) out.push({ de: s.id, vers: s.niveauId, nature: "niveau" });
   for (const c of doc.cotesFaces ?? []) out.push({ de: c.id, vers: c.solidId, nature: "cote-liee" });
   for (const s of doc.solides ?? []) if (s.type === "prism" && s.source) out.push({ de: s.id, vers: s.source.objectId, nature: "source-profil" });
   for (const s of doc.exacts ?? []) for (const id of studioIdsOperandes(s)) out.push({ de: s.id, vers: id, nature: "operande" });

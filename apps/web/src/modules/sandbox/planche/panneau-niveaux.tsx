@@ -88,6 +88,7 @@ export function PanneauNiveaux({
   reference,
   systemeVertical,
   referenceFigee = null,
+  referenceNonLue = false,
   lecture,
   onChoisir,
   onModifier,
@@ -123,6 +124,8 @@ export function PanneauNiveaux({
   systemeVertical?: string;
   /** Motif qui empêche de changer le ±0,00 (session partagée) ; `null` = modifiable. */
   referenceFigee?: string | null;
+  /** Le ±0,00 du compte n'est pas encore lu : inconnu, pas vide. */
+  referenceNonLue?: boolean;
   lecture: boolean;
   onChoisir: (id: Id) => void;
   onModifier: (id: Id, s: SaisieNiveau) => void;
@@ -173,10 +176,10 @@ export function PanneauNiveaux({
       <div className="planche-niveaux-reference">
         <label>
           <span>{t("planche.niveaux.reference")}</span>
-          <input value={ref} disabled={lecture || referenceFigee !== null} inputMode="decimal" aria-invalid={erreur === "reference"} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrerRef(); }} onBlur={enregistrerRef} onChange={(e) => setRef(e.target.value)} data-planche-niveaux-reference />
+          <input value={ref} disabled={lecture || referenceFigee !== null || referenceNonLue} placeholder={referenceNonLue ? t("planche.zero.non-lu") : undefined} inputMode="decimal" aria-invalid={erreur === "reference"} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrerRef(); }} onBlur={enregistrerRef} onChange={(e) => setRef(e.target.value)} data-planche-niveaux-reference />
           <span>{systemeVertical ? `m ${systemeVertical}` : t("planche.niveaux.reference.unite")}</span>
         </label>
-        <span className="planche-niveaux-reference-aide">{!systemeVertical && reference !== null ? `${t("planche.niveaux.reference.sans-systeme")} ` : ""}{referenceFigee ?? t("planche.niveaux.reference.aide")}</span>
+        <span className="planche-niveaux-reference-aide">{!systemeVertical && reference !== null ? `${t("planche.niveaux.reference.sans-systeme")} ` : ""}{referenceFigee ?? t(referenceNonLue ? "planche.zero.non-lu.aide" : "planche.niveaux.reference.aide")}</span>
       </div>
       {niveaux.length === 0 ? (
         <p className="inspecteur-aide" data-planche-niveaux-vide>{t("planche.niveaux.vide")}</p>
@@ -281,7 +284,7 @@ export function PanneauNiveaux({
                 const z = zones.find((x) => x.id === e.target.value) ?? null;
                 onArase({ ...arase, zone: z?.id ?? null, nom: z?.nom ?? "", source: z?.source ?? "", points: z ? z.points.map((p) => [p.x, p.y, p.z].map((v) => String(v).replace(".", separateur())).join(" ; ")).join("\n") : "" });
               }} data-planche-arase-zone>
-                {zones.map((z) => <option key={z.id} value={z.id}>{z.source ? `${z.nom} (${z.source})` : z.nom}</option>)}
+                {zones.map((z) => <option key={z.id} value={z.id} translate="no">{z.source ? `${z.nom} (${z.source})` : z.nom}</option>)}
                 <option value="">{t("planche.arase.nouvelle")}</option>
               </select>
             </label>

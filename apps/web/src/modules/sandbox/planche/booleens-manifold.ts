@@ -104,3 +104,10 @@ export function chargerBooleens(): Promise<AdaptateurBooleens> {
     };
   });
 }
+
+/**
+ * (LOD-V) Moteur de découpe pour lire un IFC reçu : chargé seulement si le fichier déclare des ouvertures. Absent ou en
+ * échec, la lecture se fait sans lui et annonce chaque ouverture comme non percée.
+ */
+export const booleensPourIfc = async (texte: string): Promise<AdaptateurBooleens | undefined> =>
+  /\bIFCRELVOIDSELEMENT\s*\(/i.test(texte) ? chargerBooleens().catch(() => undefined) : undefined;

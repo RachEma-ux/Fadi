@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { ContenuDessin } from "@parcours/sandbox-planche-model";
+import { NOMBRES } from "../../../lib/i18n";
 import { t } from "../messages";
 import { dateHeureServeur } from "./informations-planche";
 import type { EtatServeur } from "./synchro-serveur";
@@ -96,19 +97,23 @@ export function DialogueConflitServeur({ nom, conflit, ici, serveur, occupe, ech
   );
 }
 
+/** Mo à deux décimales, arrondi au-dessus : un dessin à peine trop lourd ne s'affiche pas au poids de la limite. */
+const poidsEnMo = (octets: number): string => (Math.ceil((octets / (1024 * 1024)) * 100) / 100).toLocaleString(NOMBRES, { maximumFractionDigits: 2 });
+
 export function BandeauRefusServeur({ refus }: { refus: Refus }) {
   const [details, setDetails] = useState(false);
   const op = refus.operation;
-  const texte = op ? t(`planche.serveur.refus.${op.motif}`, { operation: op.nom }) : t("planche.serveur.refus.champ", { champ: refus.champ ?? "modele" });
+  const poids = refus.poids ? { taille: poidsEnMo(refus.poids.octets), limite: poidsEnMo(refus.poids.limite) } : null;
+  const texte = poids ? t("planche.serveur.refus.taille", poids) : op ? t(`planche.serveur.refus.${op.motif}`, { operation: op.nom }) : t("planche.serveur.refus.champ", { champ: refus.champ ?? "modele" });
   return (
-    <div className="planche-sauvegarde-erreur planche-serveur-refus" role="alert" data-planche-serveur-refus={op?.motif ?? "champ"}>
+    <div className="planche-sauvegarde-erreur planche-serveur-refus" role="alert" data-planche-serveur-refus={poids ? "taille" : op?.motif ?? "champ"}>
       <p>
         <span>{texte}</span>
         <button type="button" aria-expanded={details} onClick={() => setDetails((d) => !d)} data-planche-serveur-details>{t("planche.serveur.refus.details")}</button>
       </p>
       {details && (
         <p className="planche-serveur-doux" data-planche-serveur-detail>
-          {op ? t("planche.serveur.refus.detail.operation", { extension: op.extension, operation: op.nom }) : t("planche.serveur.refus.detail.champ", { champ: refus.champ ?? "modele" })} {t("planche.serveur.refus.detail.regle")}
+          {poids ? t("planche.serveur.refus.detail.taille") : <>{op ? t("planche.serveur.refus.detail.operation", { extension: op.extension, operation: op.nom }) : t("planche.serveur.refus.detail.champ", { champ: refus.champ ?? "modele" })} {t("planche.serveur.refus.detail.regle")}</>}
         </p>
       )}
     </div>

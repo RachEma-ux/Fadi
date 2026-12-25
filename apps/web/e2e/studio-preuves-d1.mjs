@@ -27,6 +27,7 @@ import { accepterInvitation } from "./lib-invitations.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreAutoControle } from "./lib-publication.mjs";
 import { randomUUID } from "node:crypto";
+import { deplierObjet } from "./lib-architecture.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const erreurs = [];
@@ -228,7 +229,7 @@ try {
     await page.waitForFunction((r) => document.querySelector("[data-studio-fil-revision]")?.getAttribute("data-studio-fil-revision") === r, tete0).catch(() => {});
     const b0 = await bandeau();
     check("I.3-02 : bandeau — le bon projet (en-tête), l'étude, la variante et la révision de tête affichée (identifiant et texte)",
-      b0.projet.includes(projet.code) && b0.fil.includes("Parcours A — détail 2D") && b0.fil.includes(variante.name) && b0.revision === tete0 && b0.revisionTexte.includes(`Révision ${tete0.slice(-8)}`) && !b0.revisionTexte.includes("historique"), court(b0));
+      b0.projet.includes(projet.code) && b0.fil.includes("Parcours A — détail 2D") && b0.fil.includes(variante.name) && b0.revision === tete0 && /Révision \d+ · /.test(b0.revisionTexte) && !b0.revisionTexte.includes("historique"), court(b0));
 
     // Tracé (Ligne, deux clics), avec PERF-03 (aperçu) et PERF-04 (accrochage).
     await (await bouton(page, "Ligne")).click();
@@ -288,7 +289,7 @@ try {
       && (doc.document.annotations ?? []).filter((a) => a.type === "text" && a.content === "Repère A").length === 1 && !(doc.document.solides ?? []).length && !(doc.document.architecture ?? []).length && !ligne.extrusion, court(doc.document));
     await page.waitForFunction((r) => document.querySelector("[data-studio-fil-revision]")?.getAttribute("data-studio-fil-revision") === r, doc.id).catch(() => {});
     const b1 = await bandeau();
-    check("I.3-02 : après l'enregistrement, le bandeau affiche la nouvelle révision de tête", b1.revision === doc.id && b1.revisionTexte.includes(doc.id.slice(-8)), court(b1));
+    check("I.3-02 : après l'enregistrement, le bandeau affiche la nouvelle révision de tête", b1.revision === doc.id && /Révision \d+ · /.test(b1.revisionTexte) && b1.revisionTexte !== b0.revisionTexte, court(b1));
     // Fermeture, réouverture dans une nouvelle session (nouvelle connexion).
     await context.close();
     const A2 = await session("a-rouvert", { email: A.cred.email, password: A.cred.password, inscrire: false });
@@ -353,7 +354,7 @@ try {
     await page.locator("[data-studio-lecture-seule-revision]").waitFor();
     const b2 = await bandeau();
     check("I.3-02 : révision historique ouverte — le bandeau affiche « Révision historique » et son identifiant, pas la tête",
-      b2.revision === tete0 && b2.revisionTexte.includes(`Révision historique ${tete0.slice(-8)}`) && b2.fil.includes(variante.name) && b2.projet.includes(projet.code), court(b2));
+      b2.revision === tete0 && /Révision historique \d+ · /.test(b2.revisionTexte) && b2.fil.includes(variante.name) && b2.projet.includes(projet.code), court(b2));
   });
 
   // ——— 2 bis. I.5-03 : plein écran explicite, sortie visible ———
@@ -566,7 +567,7 @@ try {
     await page.keyboard.press("Escape");
     const choisir = async (id) => {
       const b = proprietes.locator(`[data-studio-architecture-choisir="${id}"]`);
-      if ((await b.getAttribute("aria-pressed")) !== "true") await b.click();
+      if ((await b.getAttribute("aria-pressed")) !== "true") await (await deplierObjet(b)).click();
       const c = proprietes.locator(`[data-studio-architecture-choisi="${id}"]`);
       await c.waitFor();
       return c;
@@ -675,7 +676,7 @@ try {
     const proprietesB = B.page.getByRole("complementary", { name: "Propriétés du dessin" });
     const choisirB = async (id) => {
       const b = proprietesB.locator(`[data-studio-architecture-choisir="${id}"]`);
-      if ((await b.getAttribute("aria-pressed")) !== "true") await b.click();
+      if ((await b.getAttribute("aria-pressed")) !== "true") await (await deplierObjet(b)).click();
       const c = proprietesB.locator(`[data-studio-architecture-choisi="${id}"]`);
       await c.waitFor();
       return c;
@@ -697,7 +698,7 @@ try {
       teteA.parentRevisionId === teteAvant && (await A.api("GET", chemin)).revision.id === teteA.id && (await enAttente(B.page)) === 1);
     const nDialogues = B.dialogues.length;
     await B.page.locator("[data-studio-reporter]").click();
-    await B.page.locator(".studio-info").filter({ hasText: "reportée(s) sur la nouvelle version courante" }).waitFor();
+    await B.page.locator(".studio-info").filter({ hasText: "sur la nouvelle version courante" }).waitFor();
     check("E2E-03 : report du conflit — confirmation explicite nommant le mur modifié des deux côtés", B.dialogues.length === nDialogues + 1 && B.dialogues.at(-1).includes(idMur), B.dialogues.at(-1));
     await enregistrer(B.page);
     const teteB = (await A.api("GET", chemin)).revision;

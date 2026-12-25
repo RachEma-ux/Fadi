@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { Icon } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { ChoixCouche } from "./CriteresEtPoids";
 import { MComparaison } from "./messages";
 import {
@@ -13,8 +13,8 @@ import "./criteres-et-poids.css";
 import "./contraintes-dures.css";
 
 const M = MComparaison.contraintes;
-const entier = new Intl.NumberFormat(LOCALE);
-const seuilLu = new Intl.NumberFormat(LOCALE, { maximumSignificantDigits: 17 });
+const entier = new Intl.NumberFormat(NOMBRES);
+const seuilLu = new Intl.NumberFormat(NOMBRES, { maximumSignificantDigits: 17 });
 const remplir = (message: string, valeur: string) => message.replace("{0}", valeur);
 
 export type EtatContrainte = "echouee" | "non_evaluee" | "satisfaite" | "sans_objet";

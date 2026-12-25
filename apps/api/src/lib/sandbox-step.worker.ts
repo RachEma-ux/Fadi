@@ -1,4 +1,5 @@
-import { parentPort, workerData } from "node:worker_threads";
+import { memoireMoteur } from "./memoire-moteur.js";
+import { repondreAPart } from "./lecteur-a-part.js";
 import { ErreurExacte, MoteurExact } from "@parcours/geometry-exact";
 import type { LectureStepFabricant, Matrice4 } from "@parcours/sandbox-planche-model";
 import type { RefusLectureStep, ResultatLectureStep } from "./sandbox-step.js";
@@ -42,7 +43,7 @@ async function lire(donnees: Uint8Array): Promise<ResultatLectureStep> {
     const contenu = JSON.stringify(resultat);
     return Buffer.byteLength(contenu, "utf8") <= LIMITE_SCENE_OCTETS ? { ok: true, contenu } : { ok: false, code: "step_limite" };
   } catch (err) {
-    let code: RefusLectureStep = "step_fichier";
+    let code: RefusLectureStep = memoireMoteur.atteinte ? "step_limite" : "step_fichier";
     if (err instanceof ErreurExacte) {
       if (err.chemin === "unite") code = "step_unite";
       else if (err.chemin === "limite") code = "step_limite";
@@ -52,5 +53,4 @@ async function lire(donnees: Uint8Array): Promise<ResultatLectureStep> {
   }
 }
 
-const port = parentPort;
-if (port) port.postMessage(await lire(workerData as Uint8Array));
+await repondreAPart((octets) => lire(octets));
