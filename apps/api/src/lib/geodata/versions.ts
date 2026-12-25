@@ -8,7 +8,7 @@
  */
 import type { PoolClient } from "pg";
 import type { DefinitionTableauDeBord, DescriptionRaster, DroitsVersion, Milieu, MotifAbsence, ObjetImporte, Qualification, Sexe, StyleCouche } from "@parcours/geodata-model";
-import { estMilieu, estMotifAbsence, estSexe, accord } from "@parcours/geodata-model";
+import { estMilieu, estMotifAbsence, estSexe, accord, lireDeclarationStatut, type DeclarationStatut } from "@parcours/geodata-model";
 import { newId } from "../ids.js";
 import { compresser, type GrilleRaster } from "./raster.js";
 import type { LignePrixPublie } from "./prix/agregats.js";
@@ -41,6 +41,11 @@ export interface IndicateurDeclare {
    * l'indicateur prend la nature « calcule », jamais présenté comme une valeur publiée par la source.
    */
   readonly calcul?: string;
+  /**
+   * Statut des valeurs (mesuré, estimé, calculé) et version de la méthode, tels que la fiche de source les déclare.
+   * Absent : les valeurs n'ont pas de statut et ne sont pas proposées comme preuve d'un repère.
+   */
+  readonly annotation?: DeclarationStatut;
 }
 
 /** Concept du producteur (D-GD-37) : une entrée par concept et par langue. */
@@ -139,9 +144,19 @@ export function codesDesObjets(objets: readonly ObjetImporte[], champCode: strin
   return { codes, doublons: [...doublons], manquants };
 }
 
+/** Déclarations de statut des indicateurs, dans leur ordre ; une déclaration invalide refuse la version avant toute écriture. */
+export function declarationsDeStatut(indicateurs: readonly Pick<IndicateurDeclare, "titre" | "calcul" | "annotation">[]): (DeclarationStatut | null)[] {
+  return indicateurs.map((ind) => {
+    const lu = lireDeclarationStatut(ind.annotation, !!ind.calcul);
+    if (!lu.ok) throw Object.assign(new Error(`Statut de l'indicateur « ${ind.titre} » refusé : ${lu.motif}.`), { code: "statut_indicateur" });
+    return lu.declaration;
+  });
+}
+
 export async function ecrireVersion(client: PoolClient, v: VersionAEcrire): Promise<VersionEcrite> {
   const { codes, doublons } = codesDesObjets(v.objets, v.couche.champCode);
   if (doublons.length) throw Object.assign(new Error("codes_en_double"), { code: "codes_en_double", doublons });
+  const statuts = declarationsDeStatut(v.indicateurs);
   const [src] = (await client.query<{ id: string }>(
     `INSERT INTO geodata_sources (id, cle, espace_id, titre, producteur, theme, couverture, description) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      ON CONFLICT (cle) DO UPDATE SET titre = EXCLUDED.titre, producteur = EXCLUDED.producteur, theme = EXCLUDED.theme,
@@ -293,6 +308,11 @@ export async function ecrireVersion(client: PoolClient, v: VersionAEcrire): Prom
      WHERE id = $1`,
     [coucheId],
   );
+  // Les identifiants des indicateurs déclarés suivent l'ordre de la fiche ; la version est encore en préparation.
+  const annotations = Object.fromEntries(statuts.flatMap((statut, i) => (statut ? [[indicateurs[i]!, statut]] : [])));
+  if (Object.keys(annotations).length) {
+    await client.query(`UPDATE geodata_versions SET controles = controles || jsonb_build_object('annotations', $2::jsonb) WHERE id = $1`, [versionId, JSON.stringify(annotations)]);
+  }
   if (reparees) {
     await client.query(`UPDATE geodata_versions SET transformations = transformations || $2::jsonb WHERE id = $1`, [versionId, JSON.stringify([`${accord(reparees, "géométrie invalide réparée", "géométries invalides réparées")} par ST_MakeValid (objets marqués « géométrie réparée »)`])]);
   }
