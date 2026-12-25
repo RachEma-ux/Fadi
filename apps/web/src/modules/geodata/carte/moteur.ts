@@ -127,6 +127,8 @@ export interface MoteurCarte {
   definirOutil(outil: OutilCarte): void;
   terminerTrace(): void;
   annulerTrace(): void;
+  /** GWS-473 : mesure terminée saisie au clavier (distance, surface), dessinée comme une mesure tracée au clic. */
+  montrerMesure?(outil: OutilCarte, sommets: readonly (readonly [number, number])[]): void;
   /** Voie clavier (P7) : ajoute un sommet au tracé, au centre de la carte par défaut (Espace) ; rend le nombre de sommets. */
   ajouterSommet(point?: readonly [number, number]): number;
   /** Voie clavier (P7) : retire le dernier sommet (Retour arrière) ; rend le nombre de sommets restants. */

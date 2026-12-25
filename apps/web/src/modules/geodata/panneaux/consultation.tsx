@@ -7,9 +7,11 @@ import { ChevronPli } from "./ChevronPli";
 import { libelleVersion } from "../etat/libelles-couche";
 import { groupesComposition } from "../etat/groupes-composition";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { type EntreeLegende, arbreIndicateurs, categorieDe, declinaisonParDefaut, declinaisonProche, grouperIndicateurs, indicateurPourCle, type CleIndicateur, indicateursPrincipaux, LIBELLES_MILIEU, LIBELLES_SEXE, type FamilleIndicateurs, type Milieu, type Sexe, compterParType, type RangementCatalogue, degradeCss, regrouperCatalogue, type TypeCatalogue, typeCatalogue, formatNombre, libelleAbsence, LIBELLES_METHODES, PALETTES_CLASSES, type LegendeLue, LIBELLES_USAGES, USAGES, type Composition, type StyleCouche, type ValeurIndicateur, accord } from "@parcours/geodata-model";
+import { type EntreeLegende, type ReglageClasses, arbreIndicateurs, categorieDe, declinaisonParDefaut, declinaisonProche, grouperIndicateurs, indicateurPourCle, type CleIndicateur, indicateursPrincipaux, LIBELLES_MILIEU, LIBELLES_SEXE, type FamilleIndicateurs, type Milieu, type Sexe, compterParType, type RangementCatalogue, degradeCss, regrouperCatalogue, type TypeCatalogue, typeCatalogue, formatNombre, libelleAbsence, LIBELLES_METHODES, PALETTES_CLASSES, type LegendeLue, LIBELLES_USAGES, USAGES, type Composition, type StyleCouche, type ValeurIndicateur, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type IndicateurRecu, type ValeurRasterRecue, type CoucheRecue, type Disponibilite, type LigneTable, type ValeurRecue, type VersionRecue } from "../client";
 import { nombreEntrees, type legendesEffectives } from "../etat/legende-effective";
+import type { PasClassement } from "../classement-ops";
+import { ClassesCouleurs } from "./ClassesCouleurs";
 import type { Color } from "./colorgram/Colorgram";
 import { IconeTabler } from "./IconeTabler";
 import { PaletteCouche } from "./PaletteCouche";
@@ -296,6 +298,9 @@ export function PanneauCouches(p: {
   indicateurs?: ReadonlyMap<string, IndicateurRecu> | undefined; masques?: ReadonlySet<string> | undefined; onAfficherIndicateur?(id: string, afficher: boolean): void;
   /** Coloration selon l'indicateur actif (D-GD-55) : couches où elle est coupée. */
   colorationsCoupees?: ReadonlySet<string>; onColorerIndicateur?(id: string, colorer: boolean): void;
+  /** Classes et couleurs (D-GD-62) : valeurs lues des couches colorées, réglages à ramener. */
+  classements?: ReadonlyMap<string, readonly ValeurIndicateur[]>; pasClassement?: ReadonlyMap<string, readonly PasClassement[]>;
+  onClassement?(id: string, r: ReglageClasses | undefined, geste?: string): void; onAnnulerClassement?(id: string): void;
 }) {
   const [groupeActif, choisirGroupe] = useState("");
   if (!p.composition.couches.length) return <p className="gd-etat">Aucune couche active : ajoutez-en depuis le Catalogue.</p>;
@@ -369,6 +374,10 @@ export function PanneauCouches(p: {
                 <input type="checkbox" checked={!p.colorationsCoupees?.has(k.coucheId)} onChange={(e) => p.onColorerIndicateur?.(k.coucheId, e.target.checked)} />
                 Colorer selon l'indicateur
               </label>
+            )}
+            {c && p.onClassement && p.indicateurs?.get(k.coucheId) && p.classements?.has(k.coucheId) && (
+              <ClassesCouleurs cle={k.coucheId} valeurs={p.classements.get(k.coucheId)!} indicateurId={p.indicateurs.get(k.coucheId)!.id} reglage={k.classement}
+                onReglage={(r, geste) => p.onClassement!(k.coucheId, r, geste)} onAnnuler={p.pasClassement?.get(k.coucheId)?.length ? () => p.onAnnulerClassement?.(k.coucheId) : null} />
             )}
             <div className="gd-actions">
               <button type="button" onClick={() => p.onDeplacer(k.coucheId, 1)} disabled={i === 0} aria-label={`Monter ${c?.titre ?? ""}`}>Monter</button>
@@ -639,6 +648,7 @@ function EntreesIndicateur({ indicateur: i, entrees, lue, couche }: { indicateur
         <p className="gd-discret" data-gd-legende-classification={`${lue.classification.methode}:${lue.classification.classes}:${lue.classification.palette}`}>
           <span>{LIBELLES_METHODES[lue.classification.methode]}</span>{", "}<span>{`${lue.classification.classes} classes`}</span>{" · "}
           <span>palette</span> <span>{PALETTES_CLASSES[lue.classification.palette].libelle}</span> <span>{lue.classification.natureP === "sequentielle" ? "(séquentielle)" : "(divergente)"}</span>
+          {lue.classification.personnalisees && <>{" · "}<span>couleurs choisies à la main</span></>}
         </p>
       )}
       <ul className="gd-entrees" data-gd-legende-classes>

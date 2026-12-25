@@ -155,7 +155,10 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
 }
 
 /** Tracé en cours ; `provenance` : saisi au clavier (« coordonnees », P7) ou dessiné (par défaut). */
-export interface TraceEnCours { outil: OutilCarte; sommets: readonly [number, number][]; provenance?: "dessin" | "coordonnees" }
+export interface TraceEnCours { outil: OutilCarte; sommets: readonly [number, number][]; provenance?: "dessin" | "coordonnees"; /** GWS-473 : tracé terminé (la mesure reste dessinée). */ termine?: boolean }
+
+/** GWS-473 : mesure de distance ou de surface terminée, encore dessinée sur la carte. */
+export const mesureTerminee = (t: TraceEnCours | null): boolean => !!t?.termine && (t.outil === "distance" || t.outil === "surface");
 
 /** Mesure indicative d'un tracé (concept § 5.1), méthode affichée. */
 export function mesureDuTrace(t: TraceEnCours | null): string | null {
@@ -220,7 +223,7 @@ export function Etudes(p: {
         {OUTILS.map(([o, l]) => <label key={o} className="gd-case"><input type="radio" name="gd-outil" checked={p.outil === o} onChange={() => p.onOutil(o)} data-gd-outil={o} />{l}</label>)}
       </fieldset>
       {p.outil !== "navigation" && <p className="gd-discret">{p.outil === "annotation" ? "Cliquez sur la carte pour poser l'annotation." : "Cliquez pour ajouter des sommets (au clavier, carte active : Espace au centre, Retour arrière retire le dernier) ; double-clic, Entrée ou « Terminer le tracé » pour finir ; Échap annule."}</p>}
-      {p.outil !== "navigation" && p.outil !== "annotation" && <div className="gd-actions"><button type="button" onClick={p.onTerminer}>Terminer le tracé</button><button type="button" onClick={p.onAnnulerTrace}>Annuler le tracé</button></div>}
+      {p.outil !== "navigation" && p.outil !== "annotation" && <div className="gd-actions"><button type="button" onClick={p.onTerminer} disabled={mesureTerminee(p.trace)} data-gd-terminer-trace>Terminer le tracé</button><button type="button" onClick={p.onAnnulerTrace} data-gd-annuler-trace>{mesureTerminee(p.trace) ? "Effacer la mesure" : "Annuler le tracé"}</button></div>}
       {p.onTraceCoordonnees && p.outil !== "navigation" && <SaisieCoordonnees key={p.outil} outil={p.outil} onTrace={p.onTraceCoordonnees} />}
       {p.onTampon && <TamponPonctuel centreCarte={p.centreCarte} tampon={p.tampon ?? null} onTampon={p.onTampon} />}
       {mesure && <p role="status" className="gd-mesure" data-gd-mesure>{mesure}<br /><span className="gd-discret">{METHODE_MESURE_INDICATIVE}</span></p>}

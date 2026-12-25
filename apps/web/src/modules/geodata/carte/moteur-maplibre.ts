@@ -92,6 +92,8 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   let outil: OutilCarte = "navigation";
   let serieClics: SerieClics | null = null;
   let sommets: [number, number][] = [];
+  // GWS-473 : mesure terminée (distance, surface) gardée dessinée jusqu'au tracé suivant, au changement d'outil ou à l'annulation.
+  let mesureTerminee: { outil: OutilCarte; sommets: [number, number][] } | null = null;
   let couchesAffichees: string[] = [];
   /** Sources vectorielles servies en grappes (D-GD-40) : changer de mode recrée la source (adresse de tuiles différente). */
   const sourcesRegroupees = new Map<string, boolean>();
@@ -201,15 +203,17 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   const dessinerTrace = () => {
     const src = carte.getSource("gd-trace") as GeoJSONSource | undefined;
     if (!src) return;
-    const fermer = outil === "surface" || outil === "zone";
-    const features: Feature[] = sommets.map((p) => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: p } }));
-    if (sommets.length >= 2) features.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: fermer && sommets.length >= 3 ? [...sommets, sommets[0]!] : sommets } });
+    const montre = sommets.length === 0 && mesureTerminee ? mesureTerminee : { outil, sommets };
+    const fermer = montre.outil === "surface" || montre.outil === "zone";
+    const features: Feature[] = montre.sommets.map((p) => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: p } }));
+    if (montre.sommets.length >= 2) features.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: fermer && montre.sommets.length >= 3 ? [...montre.sommets, montre.sommets[0]!] : montre.sommets } });
     src.setData({ type: "FeatureCollection", features });
   };
 
   /** Sommet ajouté par un clic ou par la voie clavier (P7) ; rend le nombre de sommets du tracé en cours. */
   const ajouter = (lon: number, lat: number): number => {
     if (outil === "navigation") return 0;
+    mesureTerminee = null;
     sommets.push([Number(lon.toFixed(7)), Number(lat.toFixed(7))]);
     // Un clic suffit à l'annotation et à l'altitude au point (TER-05).
     if (outil === "annotation" || outil === "altitude") { ev.surTraceTermine(outil, sommets); sommets = []; dessinerTrace(); return 1; }
@@ -249,7 +253,10 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   function terminer() {
     if (outil === "navigation") return;
     const min = outil === "distance" || outil === "profil" ? 2 : 3;
-    if (sommets.length >= min) ev.surTraceTermine(outil, sommets);
+    if (sommets.length >= min) {
+      if (outil === "distance" || outil === "surface") mesureTerminee = { outil, sommets: [...sommets] };
+      ev.surTraceTermine(outil, sommets);
+    }
     sommets = [];
     dessinerTrace();
   }
@@ -570,7 +577,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       bulleTerrain ??= new Popup({ closeButton: false, closeOnClick: false, className: "gd-terrain-bulle", offset: 10 });
       const el = document.createElement("span");
       el.dataset["gdTerrainBulle"] = "";
-      el.setAttribute("translate", /^[\d\s.,]+ m$/.test(b.texte) ? "no" : "yes");
+      el.setAttribute("translate", /^[−\d\s.,]+ m$/.test(b.texte) ? "no" : "yes");
       el.textContent = b.texte;
       bulleTerrain.setLngLat([b.lon, b.lat]).setDOMContent(el);
       if (!bulleTerrain.isOpen()) bulleTerrain.addTo(carte);
@@ -625,12 +632,19 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     definirOutil(o) {
       outil = o;
       sommets = [];
+      mesureTerminee = null;
       dessinerTrace();
       carte.getCanvas().style.cursor = o === "navigation" ? "" : "crosshair";
       serieClics = null;
     },
     terminerTrace: terminer,
-    annulerTrace() { sommets = []; dessinerTrace(); },
+    annulerTrace() { sommets = []; mesureTerminee = null; dessinerTrace(); },
+    montrerMesure(o, s) {
+      if (o !== "distance" && o !== "surface") return;
+      sommets = [];
+      mesureTerminee = { outil: o, sommets: s.map((p) => [p[0], p[1]] as [number, number]) };
+      dessinerTrace();
+    },
     ajouterSommet(point) {
       const c = point ?? (() => { const m = carte.getCenter(); return [m.lng, m.lat] as const; })();
       return ajouter(c[0], c[1]);

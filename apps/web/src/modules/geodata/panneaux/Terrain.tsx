@@ -39,6 +39,7 @@ export const ICONES_TERRAIN = {
 /** Dérivée de la table unique des raccourcis (P3). */
 export { RACCOURCIS_TERRAIN } from "../raccourcis";
 import { RACCOURCIS_TERRAIN } from "../raccourcis";
+import { langueNombres } from "../nombres-affiches";
 
 /**
  * Bouton « Terrain » de la carte, à côté de « Données » : la barre d'outils verticale garde ses seize outils (au-delà, elle
@@ -276,7 +277,7 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     const bulle = point && pointDemande ? {
       lon: pointDemande[0], lat: pointDemande[1],
       texte: bulleHauteur ?? (point.etat === "chargement" ? "…" : point.etat !== "ok" ? "indisponible"
-        : point.recu.disponible ? formaterAltitude(point.recu.altitude, point.recu.source) : point.recu.etat === "chargement" ? "…" : point.recu.absence ? LIBELLES_ABSENCE[point.recu.absence] : "indisponible"),
+        : point.recu.disponible ? formaterAltitude(point.recu.altitude, point.recu.source, langueNombres()) : point.recu.etat === "chargement" ? "…" : point.recu.absence ? LIBELLES_ABSENCE[point.recu.absence] : "indisponible"),
     } : null;
     return {
       versionId: jeu && jeu.droits.tuiles === "autorise" ? jeu.versionId : null,
@@ -355,7 +356,7 @@ function Legende({ min, max, palette, unite, libelle, zone }: { min: number; max
   return (
     <figure className="gd-terrain-legende" data-gd-terrain-legende={unite}>
       <div className="gd-terrain-degrade" style={{ background: degrade(palette) }} aria-hidden="true" />
-      <div className="gd-terrain-graduations" translate="no">{graduations(min, max, 5).map((g, i) => <span key={i}>{`${nombreFr(g, max - min < 20 ? 1 : 0)} ${unite}`}</span>)}</div>
+      <div className="gd-terrain-graduations" translate="no">{graduations(min, max, 5).map((g, i) => <span key={i}>{`${nombreFr(g, max - min < 20 ? 1 : 0, langueNombres())} ${unite}`}</span>)}</div>
       {libelle && <figcaption className="gd-discret" data-gd-terrain-portee><span>{libelle}</span>{zone && <> <span translate="no">{zone}</span></>}</figcaption>}
     </figure>
   );
@@ -408,7 +409,7 @@ function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol(p: [nu
       {recu.transitions.length > 0 && (
         <ul className="gd-liste" data-gd-profil-raccords>
           {recu.transitions.map((r, i) => (
-            <li key={i}><span>Raccord à</span> <span translate="no">{distanceFr(r.chainage)}</span> <span>:</span> <span translate="no">{r.de ? titres.get(r.de) ?? r.de : "—"}</span> <span>→</span> <span translate="no">{r.vers ? titres.get(r.vers) ?? r.vers : "—"}</span></li>
+            <li key={i}><span>Raccord à</span> <span translate="no">{distanceFr(r.chainage, langueNombres())}</span> <span>:</span> <span translate="no">{r.de ? titres.get(r.de) ?? r.de : "—"}</span> <span>→</span> <span translate="no">{r.vers ? titres.get(r.vers) ?? r.vers : "—"}</span></li>
           ))}
         </ul>
       )}
@@ -542,10 +543,10 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
             <div data-gd-terrain-courbes>
             <label className="gd-terrain-equidistance"><span>Équidistance</span>
               <select value={t.courbes.equidistance ?? ""} disabled={!t.equidistances.length} onChange={(e) => t.setCourbes({ ...t.courbes, equidistance: Number(e.target.value) })} data-gd-terrain-equidistance>
-                {t.equidistances.map((e) => <option key={e} value={e} translate="no">{`${nombreFr(e, e < 1 ? 2 : 0)} m`}</option>)}
+                {t.equidistances.map((e) => <option key={e} value={e} translate="no">{`${nombreFr(e, e < 1 ? 2 : 0, langueNombres())} m`}</option>)}
               </select>
             </label>
-            <p className="gd-discret" data-gd-terrain-equidistance-min><span>Équidistance minimale admise par la précision de la source :</span> <span translate="no">{`${nombreFr(j.courbes.equidistanceMinimale, j.courbes.equidistanceMinimale < 1 ? 2 : 0)} m`}</span></p>
+            <p className="gd-discret" data-gd-terrain-equidistance-min><span>Équidistance minimale admise par la précision de la source :</span> <span translate="no">{`${nombreFr(j.courbes.equidistanceMinimale, j.courbes.equidistanceMinimale < 1 ? 2 : 0, langueNombres())} m`}</span></p>
             {!t.equidistances.length && <p className="gd-alerte">Aucune courbe calculée n'atteint ce seuil : courbes indisponibles pour cette version.</p>}
             </div>
           </fieldset>
@@ -570,7 +571,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
           {t.point.etat === "ok" && !t.point.recu.disponible && <MotifAbsenceRelief absence={t.point.recu.absence} motif={t.point.recu.motif} />}
           {t.point.etat === "ok" && t.point.recu.disponible && (
             <>
-              <p className="gd-terrain-valeur" data-gd-terrain-altitude={t.point.recu.altitude}><span translate="no">{formaterAltitude(t.point.recu.altitude, t.point.recu.source)}</span></p>
+              <p className="gd-terrain-valeur" data-gd-terrain-altitude={t.point.recu.altitude}><span translate="no">{formaterAltitude(t.point.recu.altitude, t.point.recu.source, langueNombres())}</span></p>
               <p className="gd-discret"><ResumeSource source={t.point.recu.source} /></p>
               <OrientationAuPoint recue={t.point.recu.orientation} seuil={t.penteMin} />
               <details className="gd-terrain-details" data-gd-terrain-point-details>
@@ -631,7 +632,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
               {t.jeux.map((x) => (
                 <li key={x.versionId} data-gd-terrain-jeu={x.versionId}>
                   <label className="gd-case"><input type="radio" name="gd-terrain-jeu" checked={t.versionId === x.versionId} onChange={() => t.setVersionId(x.versionId)} /><span translate="no">{x.titre}</span></label>
-                  <span className="gd-discret"><span>Pas</span> <span translate="no">{`${nombreFr(x.pas.metres, x.pas.metres < 1 ? 2 : 1)} m`}</span></span>
+                  <span className="gd-discret"><span>Pas</span> <span translate="no">{`${nombreFr(x.pas.metres, x.pas.metres < 1 ? 2 : 1, langueNombres())} m`}</span></span>
                   <Etiquette s={x} />
                   {x.acces === "a-la-demande" && <span className="gd-discret" data-gd-terrain-a-la-demande>Fond mondial lu à la demande : emprise affichée seulement</span>}
                   {empriseGeometrie(x.couverture) && x.acces !== "a-la-demande" && <button type="button" onClick={() => onCentrer(empriseGeometrie(x.couverture)!)} data-gd-terrain-centrer={x.versionId}>Centrer sur la couverture</button>}

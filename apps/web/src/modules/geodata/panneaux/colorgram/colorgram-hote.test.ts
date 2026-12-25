@@ -165,3 +165,54 @@ describe("Colorgram CG-B — écriture du brouillon (anti-rebond, révision, con
     expect(ecrire).not.toHaveBeenCalled();
   });
 });
+
+describe("GWS-533 · renommer une palette privée", () => {
+  const p = (id: string, nom: string, revision = 3) => ({ id, nom, revision, palette: {} as never, creeLe: "", modifieLe: "" });
+  it("révision de la liste, nom nettoyé ; un nom porté par une autre palette est refusé, la palette elle-même peut changer de casse", async () => {
+    const { choixRenommagePalette } = await import("./colorgram-hote");
+    const liste = [p("a", "Quartier ocre", 4), p("b", "Front de mer")];
+    expect(choixRenommagePalette("a", "  Variante ", liste)).toEqual({ ok: true, id: "a", revision: 4, nom: "Variante" });
+    expect(choixRenommagePalette("a", "front de MER", liste)).toEqual({ ok: false, motif: "nomPris" });
+    expect(choixRenommagePalette("a", "QUARTIER OCRE", liste)).toMatchObject({ ok: true, nom: "QUARTIER OCRE" });
+    expect(choixRenommagePalette("z", "Autre", liste)).toEqual({ ok: false, motif: "paletteIntrouvable" });
+  });
+});
+
+describe("GWS-557 · palette Colorgram dans l'image exportée", () => {
+  const pal = (sol: string, contour: string): PaletteV1 => ({ schemaVersion: 1, mood: "Auto" as never, colors: [{ id: "s", hex: sol as never, locked: false }, { id: "c", hex: contour as never, locked: false }],
+    bindings: { ground: "s", vegetation: null, roads: null, buildings: null, studyBoundary: "c" } });
+  const libelles = { ground: "Sol", vegetation: "Végétation", roads: "Voirie", buildings: "Bâtiments", studyBoundary: "Contour de la zone" };
+  it("provenance par égalité exacte : privée, puis démonstration, sinon composée ; jamais supposée", async () => {
+    const { provenancePalette } = await import("./colorgram-hote");
+    const a = pal("#C9A46B", "#3A3F45");
+    expect(provenancePalette(a, [{ id: "p", name: "Quartier ocre", palette: pal("#c9a46b", "#3a3f45") }], [])).toBe("Palette privée « Quartier ocre »");
+    expect(provenancePalette(a, [], [{ id: "d", name: "Dunes", palette: a }])).toBe("Palette de démonstration « Dunes »");
+    expect(provenancePalette(a, [{ id: "p", name: "Proche", palette: pal("#C9A46B", "#000000") }], [])).toBe("Palette composée dans Colorgram");
+    // Plusieurs palettes identiques : toutes nommées.
+    expect(provenancePalette(a, [{ id: "p1", name: "Ocre", palette: a }, { id: "p2", name: "Ocre bis", palette: a }], [])).toBe("Palettes privées identiques « Ocre », « Ocre bis »");
+    // Une seule palette dont le nom porte une virgule : singulier.
+    expect(provenancePalette(a, [{ id: "p1", name: "Ocre, clair", palette: a }], [])).toBe("Palette privée « Ocre, clair »");
+  });
+  it("liste absente (non lue) et liste vide sont distinguées", async () => {
+    const { provenancePalette } = await import("./colorgram-hote");
+    const a = pal("#C9A46B", "#3A3F45");
+    expect(provenancePalette(a, [], [])).toBe("Palette composée dans Colorgram");
+    expect(provenancePalette(a, null, [])).toBe("Provenance de la palette non évaluée");
+    expect(provenancePalette(a, [], null)).toBe("Provenance de la palette non évaluée");
+    // Trouvée dans la liste lue : nommée même si l'autre liste manque.
+    expect(provenancePalette(a, null, [{ id: "d", name: "Dunes", palette: a }])).toBe("Palette de démonstration « Dunes »");
+  });
+  it("seuls les rôles peints sur la carte sont légendés ; couleurs natives : aucun bloc", async () => {
+    const { colorgramExporte } = await import("./colorgram-hote");
+    const r = colorgramExporte(pal("#C9A46B", "#3A3F45"), "image", libelles, [], []);
+    // Sous un fond image, seul le contour est peint (couleurs du fournisseur protégées).
+    expect(r?.roles).toEqual([{ libelle: "Contour de la zone", couleur: "#3A3F45" }]);
+    expect(r?.provenance).toBe("Palette composée dans Colorgram");
+    expect(colorgramExporte(originalColorgramPalette(), "neutre", libelles, [], [])).toBeNull();
+    // Aucune zone d'étude affichée : le contour de zone n'est pas légendé.
+    const avecZone = colorgramExporte(pal("#C9A46B", "#3A3F45"), "neutre", libelles, [], [], true)!.roles.map((x) => x.libelle);
+    const sansZone = colorgramExporte(pal("#C9A46B", "#3A3F45"), "neutre", libelles, [], [], false)!.roles.map((x) => x.libelle);
+    expect(avecZone).toContain(libelles.studyBoundary);
+    expect(sansZone).not.toContain(libelles.studyBoundary);
+  });
+});

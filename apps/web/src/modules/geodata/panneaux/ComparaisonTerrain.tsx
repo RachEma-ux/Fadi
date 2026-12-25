@@ -8,6 +8,7 @@ import { CLASSES_HAUTEUR, COULEUR_SOUS_LE_SOL, PALETTE_HAUTEUR, refusComparaison
 import { api, ErreurGeoData, type BilanHauteursRecu, type HauteurRecue, type JeuTerrainRecu, type SourceTerrainRecue } from "../client";
 import type { AffichageTerrain } from "../carte/moteur";
 import { formaterAltitude, formaterHauteur, jeuPourVue, nombreFr, partFr, partiesResumeSource, texteReference } from "../terrain-ops";
+import { langueNombres } from "../nombres-affiches";
 import { SommairePliable } from "./SommairePliable";
 
 type Emprise = readonly [number, number, number, number];
@@ -59,7 +60,7 @@ export function useComparaisonTerrain({ produit, jeu, vue, point }: { produit: P
   } : null), [affichee, ids, couche.opacite, zoomMinimal]);
   /** Texte de la bulle quand la couche est affichée : la hauteur, jamais l'altitude sous un nom de hauteur. */
   const bulle = !affichee || !paire || !auPoint ? null : auPoint.etat === "chargement" ? "…"
-    : auPoint.etat === "ok" && auPoint.recu.comparable ? formaterHauteur(auPoint.recu.hauteur, paire.mnt, paire.mns) : "non évaluée";
+    : auPoint.etat === "ok" && auPoint.recu.comparable ? formaterHauteur(auPoint.recu.hauteur, paire.mnt, paire.mns, langueNombres()) : "non évaluée";
   const ouvrir = useCallback((o: boolean) => setOuverte(o), []);
   return { ouverte, ouvrir, couche, setCouche, mnt, mns, refus, paire, bilan, auPoint, tuiles, zoomMinimal, affichage, bulle, autres };
 }

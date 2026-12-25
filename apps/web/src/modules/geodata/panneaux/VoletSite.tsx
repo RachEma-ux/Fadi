@@ -8,6 +8,7 @@
  * Sections pliables (pliées à l'ouverture) : chaque rubrique et « Lire un autre lieu » gardent une ligne de résumé
  * (`resumes-site.ts`) ; une erreur de saisie passe dans le résumé et ouvre la section sur le champ en cause.
  */
+import { langueNombres } from "../nombres-affiches";
 import { TransmissionK1 } from "./TransmissionK1";
 import { heureSuisse } from "../contexte-osm-ops";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -70,6 +71,8 @@ export function VoletSite(p: {
   onLire(lieu: { lon: number; lat: number; libelle: string }): void;
   /** Copie la référence du site ; rend le message à annoncer. */
   onCopierReference(): Promise<string>;
+  /** Sections ouvertes au départ ; aucune sans ce choix. */
+  ouvertes?: readonly string[];
 }) {
   const [lon, setLon] = useState("");
   const [lat, setLat] = useState("");
@@ -78,7 +81,7 @@ export function VoletSite(p: {
   const [invalides, setInvalides] = useState<{ lon: boolean; lat: boolean }>({ lon: false, lat: false });
   const [copie, setCopie] = useState<string | null>(null);
   // Sections ouvertes, gardées tant que le volet reste ouvert (une relecture ne les replie pas).
-  const [ouvertes, setOuvertes] = useState<ReadonlySet<string>>(() => new Set());
+  const [ouvertes, setOuvertes] = useState<ReadonlySet<string>>(() => new Set(p.ouvertes));
   const plis: Plis = {
     ouvert: (id) => ouvertes.has(id),
     basculer: (id) => setOuvertes((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; }),
@@ -115,13 +118,13 @@ export function VoletSite(p: {
           <RubriqueSite id="indicateurs" titre="Indicateurs" r={s.lecture.indicateurs} resume={resumes!.indicateurs} plis={plis} rendu={(is) => (
             <dl className="gd-site-valeurs">{is.map((i, k) => (
               <div key={k}><dt translate="no">{`${i.titre}${i.periode ? ` · ${i.periode}` : ""}`}</dt>
-                <dd>{i.valeur.valeur === null ? <><span>Valeur absente</span>{" — "}<span>{libelleAbsence(i.valeur.motifAbsence)}</span></> : <><span data-gd-site-nombre>{formatNombre(i.valeur.valeur, Math.abs(i.valeur.valeur) >= 100 ? 0 : 2)}</span>{i.unite && <>{" "}<span translate="no">{i.unite}</span></>}</>}</dd></div>
+                <dd>{i.valeur.valeur === null ? <><span>Valeur absente</span>{" — "}<span>{libelleAbsence(i.valeur.motifAbsence)}</span></> : <><span translate="no" data-gd-site-nombre>{formatNombre(i.valeur.valeur, Math.abs(i.valeur.valeur) >= 100 ? 0 : 2, langueNombres())}</span>{i.unite && <>{" "}<span translate="no">{i.unite}</span></>}</>}</dd></div>
             ))}</dl>
           )} />
           <RubriqueSite id="services" titre={`Équipements à ${formatNombre(p.rayonM, 0)} m`} r={s.lecture.services} resume={resumes!.services} plis={plis} rendu={(ss) => (
             <ul className="gd-liste-simple">{ss.map((x) => (
-              <li key={x.coucheId}><strong translate="no">{x.titre}</strong>{" : "}<span data-gd-site-nombre>{formatNombre(x.nombre, 0)}</span>
-                {x.plusProche && <>{" · "}<span>le plus proche :</span> <span translate="no">{x.plusProche.nom}</span>{" ("}<span data-gd-site-nombre>{`${formatNombre(x.plusProche.distanceM, 0)} m`}</span>{")"}</>}
+              <li key={x.coucheId}><strong translate="no">{x.titre}</strong>{" : "}<span translate="no" data-gd-site-nombre>{formatNombre(x.nombre, 0, langueNombres())}</span>
+                {x.plusProche && <>{" · "}<span>le plus proche :</span> <span translate="no">{x.plusProche.nom}</span>{" ("}<span translate="no" data-gd-site-nombre>{`${formatNombre(x.plusProche.distanceM, 0, langueNombres())} m`}</span>{")"}</>}
                 <br /><span className="gd-discret">Couverture du rayon par la couche : non évaluée</span>{x.couvertureDeclaree && <span className="gd-discret">{" · "}<span>couverture déclarée :</span> <span translate="no">{x.couvertureDeclaree}</span></span>}</li>
             ))}</ul>
           )} />
@@ -133,10 +136,10 @@ export function VoletSite(p: {
               <div key={g.coucheId} data-gd-site-grille={g.coucheId}><dt translate="no">{`${g.titre} · ${g.grandeur}`}</dt>
                 <dd>{g.valeur === null ? <span data-gd-site-motif={g.motif ?? "sans-donnee"}>{libelleNonEvalue(g.motif ?? "sans-donnee")}</span>
                   : g.classe ? <span translate="no">{g.classe}</span>
-                  : <><span data-gd-site-nombre>{formatNombre(g.valeur, Math.abs(g.valeur) >= 100 ? 0 : 2)}</span>{g.unite && <>{" "}<span translate="no">{g.unite}</span></>}</>}</dd></div>
+                  : <><span translate="no" data-gd-site-nombre>{formatNombre(g.valeur, Math.abs(g.valeur) >= 100 ? 0 : 2, langueNombres())}</span>{g.unite && <>{" "}<span translate="no">{g.unite}</span></>}</>}</dd></div>
             ))}</dl>
           )} />
-          <RubriqueSite id="terrain" titre="Altitude" r={s.lecture.terrain} resume={resumes!.terrain} plis={plis} rendu={(t) => <p data-gd-site-altitude data-gd-site-nombre>{`${formatNombre(t.altitude, 1)} m`}</p>} />
+          <RubriqueSite id="terrain" titre="Altitude" r={s.lecture.terrain} resume={resumes!.terrain} plis={plis} rendu={(t) => <p data-gd-site-altitude translate="no" data-gd-site-nombre>{`${formatNombre(t.altitude, 1, langueNombres())} m`}</p>} />
           <RubriqueSite id="parcelle" titre="Parcelle, urbanisme, foncier, risques" r={s.lecture.parcelle} resume={resumes!.parcelle} plis={plis} rendu={() => null} />
           <ContextePoint lon={s.lieu.lon} lat={s.lieu.lat} onEtat={setContexte} />
           <div className="gd-actions">

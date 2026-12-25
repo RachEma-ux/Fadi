@@ -4,6 +4,7 @@ export * from "./motif.js";
 export * from "./valeurs.js";
 export * from "./statistiques-territoriales.js";
 export * from "./classification.js";
+export * from "./reglage-classes.js";
 export * from "./legende-lue.js";
 export * from "./site.js";
 export * from "./reference-site.js";

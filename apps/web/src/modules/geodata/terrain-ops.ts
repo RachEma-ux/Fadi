@@ -7,7 +7,7 @@
  * Une valeur absente reste absente (« non évaluée », jamais zéro) ; aucune précision n'est inventée : sans précision
  * mesurée ni déclarée, l'altitude est donnée au mètre.
  */
-import { EQUIDISTANCES, secteurOrientation, verifierEquidistance, type AbsenceRelief, type ReferenceVerticale } from "@parcours/geodata-model";
+import { EQUIDISTANCES, secteurOrientation, verifierEquidistance, type AbsenceRelief, type LangueNombres, type ReferenceVerticale } from "@parcours/geodata-model";
 import type { JeuTerrainRecu, ProfilRecu, SourceTerrainRecue } from "./client";
 
 export type NaturePrecision = "mesuree" | "declaree" | "non-evaluee";
@@ -28,23 +28,23 @@ export function decimalesPour(precision: number | null): number {
   return 0;
 }
 
-/** Nombre au format français (virgule décimale, espace fine pour les milliers). */
-export function nombreFr(v: number, decimales: number): string {
+/** Nombre au format français (virgule décimale, espace fine pour les milliers), ou anglais sous `translate="no"` (`langueNombres`). */
+export function nombreFr(v: number, decimales: number, langue: LangueNombres = "fr"): string {
   const [ent, dec] = Math.abs(v).toFixed(decimales).split(".");
-  const groupe = ent!.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  return `${v < 0 && Number(Math.abs(v).toFixed(decimales)) !== 0 ? "−" : ""}${groupe}${dec ? `,${dec}` : ""}`;
+  const groupe = ent!.replace(/\B(?=(\d{3})+(?!\d))/g, langue === "en" ? "," : " ");
+  return `${v < 0 && Number(Math.abs(v).toFixed(decimales)) !== 0 ? "−" : ""}${groupe}${dec ? `${langue === "en" ? "." : ","}${dec}` : ""}`;
 }
 
 /** Altitude arrondie à la précision de sa source, avec l'unité ; null → « non évaluée ». */
-export function formaterAltitude(v: number | null, s: Pick<SourceTerrainRecue, "qualite" | "precisionDeclaree">): string {
+export function formaterAltitude(v: number | null, s: Pick<SourceTerrainRecue, "qualite" | "precisionDeclaree">, langue: LangueNombres = "fr"): string {
   if (v === null || !Number.isFinite(v)) return "non évaluée";
-  return `${nombreFr(v, decimalesPour(precisionSupportee(s).valeur))} m`;
+  return `${nombreFr(v, decimalesPour(precisionSupportee(s).valeur), langue)} m`;
 }
 
 /** Hauteur au-dessus du sol, arrondie à la moins précise des deux sources (GEO-245) ; null → « non évaluée ». */
-export function formaterHauteur(h: number | null, mnt: Pick<SourceTerrainRecue, "qualite" | "precisionDeclaree">, mns: Pick<SourceTerrainRecue, "qualite" | "precisionDeclaree">): string {
+export function formaterHauteur(h: number | null, mnt: Pick<SourceTerrainRecue, "qualite" | "precisionDeclaree">, mns: Pick<SourceTerrainRecue, "qualite" | "precisionDeclaree">, langue: LangueNombres = "fr"): string {
   if (h === null || !Number.isFinite(h)) return "non évaluée";
-  return `${nombreFr(h, Math.min(...[mnt, mns].map((s) => decimalesPour(precisionSupportee(s).valeur))))} m`;
+  return `${nombreFr(h, Math.min(...[mnt, mns].map((s) => decimalesPour(precisionSupportee(s).valeur))), langue)} m`;
 }
 
 /** Part d'une zone en pour cent ; une part non nulle ne se lit jamais « 0 % », ni une part incomplète « 100 % ». */
@@ -271,7 +271,7 @@ export const polygoneEmprise = (e: readonly [number, number, number, number]) =>
 });
 
 /** Distance au format français (m sous 1 km, km au-delà). */
-export const distanceFr = (m: number) => (m < 1000 ? `${nombreFr(m, m < 10 ? 1 : 0)} m` : `${nombreFr(m / 1000, 2)} km`);
+export const distanceFr = (m: number, langue: LangueNombres = "fr") => (m < 1000 ? `${nombreFr(m, m < 10 ? 1 : 0, langue)} m` : `${nombreFr(m / 1000, 2, langue)} km`);
 
 /** Étendue « début – fin » : une seule unité et la même précision aux deux bouts, celles de la fin. */
 export function etendueFr(debut: number, fin: number): string {

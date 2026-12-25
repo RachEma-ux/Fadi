@@ -1,4 +1,5 @@
 import type { Composition, DescriptionRaster, EntreeLegende } from "@parcours/geodata-model";
+import { langueNombres } from "../nombres-affiches";
 import { entreesCategories, entreesRaster, type Categorie } from "../composition-ops";
 
 /** La coloration temporaire prime sur le style enregistré. Les effectifs de
@@ -29,7 +30,7 @@ export function legendesEffectives<T extends { readonly entrees: readonly Entree
       }
       case "raster": {
         const raster = source?.raster ?? null;
-        return { ...base, mode: style.mode, raster, entrees: raster ? entreesRaster(raster) : null };
+        return { ...base, mode: style.mode, raster, entrees: raster ? entreesRaster(raster, langueNombres()) : null };
       }
       case "thematique":
         // Les anciennes cartes conservent ce style même lorsqu'il n'est plus rendu.
