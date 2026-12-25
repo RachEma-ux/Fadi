@@ -207,7 +207,7 @@ export const scenariosBati: Scenario[] = [
     assert.deepEqual(await lire(), { etat: "abandonne" });
   } },
 
-  { nom: "4 500 bâtiments noyés dans une grande table sont mesurés dans le délai", executer: async (pool) => {
+  { nom: "4 500 bâtiments noyés dans une grande table sont mesurés dans le délai, par l'index", executer: async (pool) => {
     const { couche, lireZone } = await terrain(pool, 11);
     // Zone de 200 unités : 67 rangées de 67 maisons accolées ; plus loin, neuf fois plus d'objets d'une autre couche.
     const grille = (id: string, n: number, x: number, y: number) => pool.query(`INSERT INTO geodata_objets(couche_id,code,nom,proprietes,geom)
@@ -221,12 +221,25 @@ export const scenariosBati: Scenario[] = [
     const { calculBorne } = await import("../lib/geodata/calcul-borne.js");
     const zone = await lireZone();
     const issue = await calculBorne(randomUUID(), Object.assign(new EventEmitter(), { destroyed: false }), async (client) => {
-      const [mo] = await analysesDeLaZone({ ex: client as unknown as Pool, stockage: null, zone }, [morphologie], client);
-      return { mo: mo!, boucle: (await client.query("SELECT current_setting('enable_nestloop') AS v")).rows[0].v as string };
+      // Réglages et plan lus juste avant la mesure : un temps dépendrait des statistiques de la base.
+      const lireReglages = async () => (await client.query("SELECT current_setting('enable_nestloop') || ' ' || current_setting('enable_seqscan') AS v")).rows[0].v as string;
+      let plan = "", pendant = "";
+      const ex = { query: async (sql: string, valeurs?: unknown[]) => {
+        if (sql.includes("voisins AS MATERIALIZED")) {
+          pendant = await lireReglages();
+          plan = (await client.query(`EXPLAIN ${sql}`, valeurs)).rows.map((l) => l["QUERY PLAN"]).join("\n");
+        }
+        return client.query(sql, valeurs);
+      } };
+      const [mo] = await analysesDeLaZone({ ex: ex as unknown as Pool, stockage: null, zone }, [morphologie], client);
+      return { mo: mo!, plan, pendant, apres: await lireReglages() };
     });
     assert.ok(issue.etat === "fait", issue.etat);
     assert.equal(valeur(issue.valeur.mo, "batiments"), 4489);
     assert.equal(valeur(issue.valeur.mo, "ensembles-batis"), 1);
-    assert.equal(issue.valeur.boucle, "on", "réglage rendu après la mesure");
+    assert.match(issue.valeur.plan, /Index Scan .*on geodata_objets k|Bitmap Heap Scan on geodata_objets k/, "voisins cherchés par l'index");
+    assert.doesNotMatch(issue.valeur.plan, /Seq Scan on geodata_objets/, "jamais toute la table par bâtiment");
+    assert.equal(issue.valeur.pendant, "off off", "sans la seconde, la lecture entière de la table vaut l'index");
+    assert.equal(issue.valeur.apres, "on on", "réglages rendus après la mesure");
   } },
 ];
