@@ -698,7 +698,7 @@ export async function publierVersion(c: PoolClient, id: string, par: string, mot
     }
     if (v.etat !== "accepte" && v.etat !== "remplace") throw new ServiceRefuse(409, "etat_incompatible", `Version en état « ${v.etat} » : seule une version acceptée (ou remplacée, pour un retour arrière) se publie.`);
     const [{ n }] = (await c.query<{ n: number }>("SELECT count(*)::int AS n FROM geodata_terrain_couvertures WHERE terrain_version_id = $1", [id])).rows as [{ n: number }];
-    if (!n) throw new ServiceRefuse(409, "etat_incompatible", "Version sans dérivés ni couverture : la traiter avant de la publier.");
+    if (!n) throw new ServiceRefuse(409, "relief_non_traite", "Version sans dérivés ni couverture : la traiter avant de la publier.");
     const [actuelle] = (await c.query<{ id: string }>("SELECT id FROM geodata_terrain_versions WHERE cle = $1 AND etat = 'publie' FOR UPDATE", [v.cle])).rows;
     if (actuelle) {
       await c.query("UPDATE geodata_terrain_versions SET etat = 'remplace', etat_le = now() WHERE id = $1", [actuelle.id]);

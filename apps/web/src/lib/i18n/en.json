@@ -22414,6 +22414,7 @@
 "Republier cette version": "Republish this version",
 "Retirer cette version": "Withdraw this version",
 "Version publiée.": "Version published.",
+"Version sans dérivés ni couverture : la traiter avant de la publier.": "Version without processed tiles or coverage: process it before publishing.",
 "Version retirée.": "Version withdrawn.",
 "Cette version a changé entre-temps : la liste est relue, vérifiez-la avant de recommencer.": "This version has changed in the meantime: the list has been reloaded, check it before trying again.",
 "Motif de publication obligatoire (10 à 500 caractères).": "Publication reason required (10 to 500 characters).",

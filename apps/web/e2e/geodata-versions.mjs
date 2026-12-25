@@ -176,7 +176,30 @@ try {
   const publiee = await etat(A);
   assert.deepEqual([publiee.etat, publiee.empriseCouverte], ["publiee", { base: "Territoire annoncé par la fiche de la source d'exemple." }]);
   assert.ok(!JSON.stringify(publiee).includes("30.45"), "Le contour déclaré n'est pas servi");
+  // Version changée pendant la confirmation : la liste affichée porte une ancienne empreinte, le vrai serveur refuse. La
+  // confirmation se ferme et les contrôles sont relus : un second clic ne publie jamais une version que personne n'a revue.
+  let ancienne = true, relectures = 0;
+  const LISTE = (u) => u.pathname === "/geodata/api/admin/versions";
+  await page.route(LISTE, async (r) => {
+    const reponse = await r.fetch(), corps = await reponse.json();
+    if (ancienne) for (const v of corps.versions) if (v.source.titre === C.titre) v.empreinte = "0".repeat(64);
+    await r.fulfill({ response: reponse, json: corps });
+  });
+  page.on("request", (r) => { if (r.url().endsWith("/verdict")) relectures++; });
+  await ouvrir();
+  await section("couche-a-publier").click();
   await version(C).locator("summary").first().click();
+  await version(C).locator("[data-gd-publier]").click();
+  await version(C).locator("[data-gd-motif]").fill(MOTIF);
+  ancienne = false; demandes = 0; relectures = 0;
+  await version(C).locator("[data-gd-confirmer]").click();
+  await ecran.getByText(EN["Cette version a changé entre-temps : la liste est relue, vérifiez-la avant de recommencer."], { exact: true }).waitFor();
+  await version(C).locator("[data-gd-confirmer]").waitFor({ state: "detached" });
+  await version(C).locator("[data-gd-publier]").waitFor();
+  assert.ok(demandes === 1 && relectures >= 1, `Contrôles relus après le refus : ${demandes} demande, ${relectures} relecture`);
+  assert.equal((await etat(C)).etat, "preparation", "Le refus ne publie rien");
+  await ecran.screenshot({ path: join(OUT, "5-version-changee-390-en.png") });
+  await page.unroute(LISTE);
   await version(C).locator("[data-gd-publier]").click();
   await version(C).getByText(EN["Non déclarée"], { exact: true }).waitFor();
   await version(C).locator("[data-gd-motif]").fill(MOTIF);

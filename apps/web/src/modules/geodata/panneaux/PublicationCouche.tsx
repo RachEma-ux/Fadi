@@ -46,6 +46,15 @@ export function PublicationCouche(p: {
     api.verdictPublication(v.id).then((r) => (r.etat === "preparation" ? setVerdict({ etat: "lu", blocages: r.blocages, etendue: r.etendue }) : p.onPerimee()))
       .catch((e) => setVerdict({ etat: "erreur", message: texteErreur(e) }));
   };
+  /** La version n'est plus celle qui a été relue : la confirmation se ferme et les contrôles sont redemandés. */
+  const relire = () => { setConfirme(false); setErreur(null); lireVerdict(); };
+  // Même règle quand la liste, relue pour une autre raison, apporte une autre empreinte.
+  const relue = useRef(preparation.empreinte);
+  useEffect(() => {
+    if (relue.current === preparation.empreinte) return;
+    relue.current = preparation.empreinte;
+    if (verdict) relire();
+  }, [preparation.empreinte]);
   // Le motif prend le focus à l'ouverture de la confirmation ; il revient au bouton quand elle se referme.
   const etaitConfirme = useRef(false);
   useEffect(() => {
@@ -64,9 +73,9 @@ export function PublicationCouche(p: {
     try {
       await api.publierVersion(v.id, preparation.empreinte, motif, contour ? { geometrie: contour, base: base.trim() } : null);
     } catch (e) {
-      if (versionPerimee(e)) return p.onPerimee();
+      if (versionPerimee(e)) { relire(); return p.onPerimee(); }
       if (!(e instanceof ErreurGeoData)) throw e;
-      if (e.code === "publication_bloquee") { setConfirme(false); return lireVerdict(); }
+      if (e.code === "publication_bloquee") return relire();
       // Seul un refus qui porte sur le contour parle du contour ; tout autre refus garde la phrase du serveur.
       const champs = Array.isArray(e.corps["champs"]) ? e.corps["champs"].map(String) : [];
       if (!champs.some((c) => c.startsWith("empriseCouverte"))) throw e;

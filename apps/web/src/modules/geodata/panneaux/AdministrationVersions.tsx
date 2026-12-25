@@ -50,9 +50,9 @@ function LigneVersion(p: { readonly version: VersionAdministree; readonly onFait
       await apiAdministration.agirVersion(v.famille, v.id, geste, m);
       p.onFait(geste === "publier" ? "Version publiée." : "Version retirée.");
     } catch (e) {
-      setRefus(motifsDuRefus(e));
-      // État changé entre-temps par un autre compte : la liste est relue, et l'écran le dit.
-      if (versionPerimee(e)) p.onPerimee();
+      // État changé entre-temps par un autre compte : la confirmation, écrite pour l'ancien état, se ferme ; la liste est
+      // relue et l'écran le dit.
+      if (versionPerimee(e)) { ouvrir(null); p.onPerimee(); } else setRefus(motifsDuRefus(e));
     } finally { setEnvoi(false); }
   };
   return (

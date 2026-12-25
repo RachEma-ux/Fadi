@@ -8,7 +8,7 @@ import en from "../../lib/i18n/en.json";
 import { Traducteur } from "../../lib/i18n/traduire";
 import { traductionsIncompletes } from "./aide-essai-traduction";
 import {
-  effetDuGeste, gestesPossibles, motifValable, phraseEtat, phrasesUtilisation, resumeSection, SECTIONS, versionsDeCouches, versionsDeReliefs,
+  effetDuGeste, gestesPossibles, motifValable, phraseEtat, phrasesUtilisation, resumeSection, SECTIONS, versionPerimee, versionsDeCouches, versionsDeReliefs,
   type ReliefRecu, type VersionAdministree, type VersionCoucheRecue,
 } from "./administration-versions-ops";
 import { ErreurGeoData } from "./client";
@@ -118,6 +118,19 @@ it("B7-1 · tous les textes de l'écran existent en anglais", () => {
     "Contrôles de qualité non réussis.", "Motif de publication obligatoire (10 à 500 caractères).",
     "Motif de retrait obligatoire (10 à 500 caractères).", "Seule une version publiée ou remplacée se retire.", "Version de terrain introuvable.", "Publication bloquée.",
     "Rôle GeoData requis pour cette action.", "Rôle GeoData « responsable-publication » requis.", "Seule une version en préparation se publie.",
+    "Version sans dérivés ni couverture : la traiter avant de la publier.",
   ])];
   expect(traductionsIncompletes((s) => t.traduire(s), textes)).toEqual([]);
+});
+
+describe("version changée pendant la confirmation", () => {
+  const refus = (statut: number, code: string) => new ErreurGeoData(statut, code, "Refus");
+  it("seul un changement d'état fait relire la liste ; un relief jamais traité garde la raison du serveur", () => {
+    for (const [statut, code] of [[404, "introuvable"], [409, "version_modifiee"], [409, "deja_publiee"], [409, "version_retiree"], [409, "etat_incompatible"]] as const)
+      expect(versionPerimee(refus(statut, code)), code).toBe(true);
+    for (const code of ["relief_non_traite", "publication_bloquee"]) expect(versionPerimee(refus(409, code)), code).toBe(false);
+    // Le code écrit par le serveur, lu dans sa source : les deux côtés ne peuvent pas diverger.
+    const service = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../../../api/src/lib/geodata/terrain/services.ts"), "utf8");
+    expect(service).toMatch(/"relief_non_traite", "Version sans dérivés ni couverture/);
+  });
 });
