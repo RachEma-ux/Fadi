@@ -651,7 +651,7 @@ export const MComparaison = {
     revision_incompatible: "La révision de la preuve ne correspond pas à la déclaration.",
     source_non_integree: "Source non intégrée.",
     methode_indisponible: "Méthode indisponible.",
-    couverture_insuffisante: "La source ne couvre pas toute la zone d’étude.",
+    couverture_insuffisante: "La source ne couvre pas toute la zone d’étude, ou sa couverture n’est pas déclarée.",
     denominateur_invalide: "Dénominateur invalide.",
     donnee_non_qualifiee: "Donnée non qualifiée.",
     preuve_inapplicabilite_absente: "Aucune preuve d’inapplicabilité.",

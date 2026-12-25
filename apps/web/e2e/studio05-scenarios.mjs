@@ -35,7 +35,7 @@ try {
         { id: "e1", repere: "local-3d", unite: "m" }, { id: "e2", repere: "local-3d", unite: "m" },
       ] } });
       if (chemin === "01/variante-1") return r.fulfill({ json: { revision: "rev-7", incarnation: null, segments: [], lisible: true, ecarts: [
-        { motif: "type_non_pris_en_charge", nombre: 7, exemples: ["Façade", "c2", "c3", "c4", "c5"] },
+        { motif: "type_non_pris_en_charge", nombre: 7, exemples: ["Façade", "Auvent", "Mur nord", "Mur sud", "Perron"] },
       ] } });
       if (chemin === "01/variante-vide") return r.fulfill({ json: { revision: "rev-1", incarnation: null, segments: [], lisible: true, ecarts: [] } });
       return r.fulfill({ status: 404, json: { error: "not_found" } });
@@ -88,7 +88,7 @@ try {
     // Ce qui est écarté se dit par motif ; une source vide se distingue d'une source non prise en charge.
     const ecarts = groupe.locator("[data-scenarios-ecarts]");
     await ecarts.locator("summary").click();
-    for (const texte of ["7 objets écartés de cette source", "Objet qui n’est pas un segment", "Façade, c2, c3, c4, c5", "et 2 autres"]) await ecarts.getByText(texte, { exact: true }).waitFor();
+    for (const texte of ["7 objets écartés de cette source", "Objet qui n’est pas un segment", "Façade, Auvent, Mur nord, Mur sud, Perron", "et 2 autres"]) await ecarts.getByText(texte, { exact: true }).waitFor();
     await capture("scenarios-ecartes");
     await groupe.getByRole("combobox", { name: /^Source/ }).selectOption("variante-vide");
     await groupe.getByText("Cette source ne contient aucun segment.", { exact: true }).waitFor();

@@ -30,7 +30,7 @@ export interface SegmentScenario {
 
 export const MOTIFS_ECART = ["longueur_nulle", "sommet_absent", "type_non_pris_en_charge", "geometrie_invalide"] as const;
 export type MotifEcart = typeof MOTIFS_ECART[number];
-/** Objets d'une source hors de ses segments pris en charge : leur nombre et les premiers, par leur nom ou à défaut leur identifiant. */
+/** Objets d'une source hors de ses segments pris en charge : leur nombre, et le nom des premiers qui en ont un. */
 export interface EcartScenario { readonly motif: MotifEcart; readonly nombre: number; readonly exemples: readonly string[] }
 export interface LectureScenario {
   /** Faux quand le document entier ne se lit pas : rien n'est alors ni repris, ni écarté. */
@@ -38,27 +38,31 @@ export interface LectureScenario {
   readonly segments: readonly SegmentScenario[];
   readonly ecarts: readonly EcartScenario[];
 }
-const EXEMPLES_MAX = 5;
+const NOMS_MAX = 5;
 
 /** Un segment de longueur nulle n'est pas un segment : il est écarté, comme par la contrainte de la base. */
 const distincts = (s: SegmentScenario) => s.debut.x !== s.fin.x || s.debut.y !== s.fin.y || s.debut.z !== s.fin.z;
 
-type Lu = SegmentScenario | { readonly nom?: unknown; readonly id: unknown; readonly motif: MotifEcart };
+type Lu = SegmentScenario | { readonly nom?: unknown; readonly motif: MotifEcart };
 
-const lisible = (valeur: unknown) => { const lu = id.trim().safeParse(valeur); return lu.success ? lu.data : null; };
-const libelle = (lu: { readonly nom?: unknown; readonly id: unknown }) => lisible(lu.nom) ?? lisible(lu.id);
+const nomLisible = id.trim();
 
 function lectureDe(lus: readonly Lu[]): LectureScenario {
   const segments: SegmentScenario[] = [];
-  const ecartes = new Map<MotifEcart, (string | null)[]>();
+  const ecartes = new Map<MotifEcart, { nombre: number; readonly exemples: string[] }>();
   for (const lu of lus) {
     const motif = "motif" in lu ? lu.motif : distincts(lu) ? null : "longueur_nulle";
-    if (motif === null) segments.push(lu as SegmentScenario);
-    else ecartes.set(motif, [...ecartes.get(motif) ?? [], libelle(lu)]);
+    if (motif === null) { segments.push(lu as SegmentScenario); continue; }
+    let ecart = ecartes.get(motif);
+    if (!ecart) ecartes.set(motif, ecart = { nombre: 0, exemples: [] });
+    ecart.nombre++;
+    if (ecart.exemples.length === NOMS_MAX || !("nom" in lu)) continue;
+    const nom = nomLisible.safeParse(lu.nom);
+    if (nom.success) ecart.exemples.push(nom.data);
   }
   return { lisible: true, segments, ecarts: MOTIFS_ECART.flatMap(motif => {
-    const ids = ecartes.get(motif);
-    return ids ? [{ motif, nombre: ids.length, exemples: ids.filter(i => i !== null).slice(0, EXEMPLES_MAX) }] : [];
+    const ecart = ecartes.get(motif);
+    return ecart ? [{ motif, ...ecart }] : [];
   }) };
 }
 
@@ -74,10 +78,11 @@ export function lireSourceScenario(producteur: ProducteurScenario, document: unk
     return lectureDe(source.data.objects.map((objet): Lu => {
       const segment = ligne.safeParse(objet);
       if (!segment.success) {
-        return { nom: champ(objet, "nom"), id: champ(objet, "id"), motif: champ(objet, "type") === "line" ? "geometrie_invalide" : "type_non_pris_en_charge" };
+        return { nom: champ(objet, "nom"), motif: champ(objet, "type") === "line" ? "geometrie_invalide" : "type_non_pris_en_charge" };
       }
       const { id: ident, start, end } = segment.data;
-      return { id: ident, repere: "local-2d", unite: "m", debut: { x: start.x, y: start.y }, fin: { x: end.x, y: end.y } };
+      const segment01: SegmentScenario = { id: ident, repere: "local-2d", unite: "m", debut: { x: start.x, y: start.y }, fin: { x: end.x, y: end.y } };
+      return distincts(segment01) ? segment01 : { nom: champ(objet, "nom"), motif: "longueur_nulle" };
     }));
   }
   const source = planche.safeParse(document);
@@ -86,7 +91,7 @@ export function lireSourceScenario(producteur: ProducteurScenario, document: unk
   return lectureDe(Object.entries(aretes).map(([cle, a]): Lu => {
     const debut = Object.hasOwn(sommets, a.a) ? sommets[a.a] : undefined;
     const fin = Object.hasOwn(sommets, a.b) ? sommets[a.b] : undefined;
-    if (a.id !== cle || !debut || !fin || debut.id !== a.a || fin.id !== a.b) return { id: cle, motif: "sommet_absent" };
+    if (a.id !== cle || !debut || !fin || debut.id !== a.a || fin.id !== a.b) return { motif: "sommet_absent" };
     const p = (v: { x: number; y: number; z: number }) => ({ x: v.x, y: v.y, z: v.z });
     return { id: a.id, repere: "local-3d", unite: "m", debut: p(debut.position), fin: p(fin.position) };
   }));

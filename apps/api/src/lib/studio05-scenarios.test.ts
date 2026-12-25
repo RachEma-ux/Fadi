@@ -29,16 +29,33 @@ describe("segment de scénario figé",()=>{
     expect(segmentsScenario("00",{racine:{...s.racine,sommets:{}}})).toEqual([]);
     expect(segmentsScenario("01",{...d,objects:[{id:"face",type:"mesh"}]})).toEqual([]);
   });
-  it("dit ce qui est écarté et pourquoi, dans un ordre stable, avec cinq identifiants au plus",()=>{
+  it("dit ce qui est écarté et pourquoi, dans un ordre stable, avec cinq noms au plus et jamais un identifiant",()=>{
     const [l] = d.objects;
-    const plats = ["p1","p2","p3","p4","p5","p6"].map(id=>({...l,id,end:l!.start}));
+    const plats = ["p1","p2","p3","p4","p5","p6"].map(id=>({...l,id,nom:`Trait ${id}`,end:l!.start}));
     expect(lireSourceScenario("01",{...d,objects:[{id:"f",type:"mesh",nom:"Façade"},l,...plats,{id:"n",type:"line"},null]})).toEqual({
       lisible:true, segments:[expect.objectContaining({id:"l"})], ecarts:[
-        {motif:"longueur_nulle",nombre:6,exemples:["p1","p2","p3","p4","p5"]},
+        {motif:"longueur_nulle",nombre:6,exemples:["Trait p1","Trait p2","Trait p3","Trait p4","Trait p5"]},
         {motif:"type_non_pris_en_charge",nombre:2,exemples:["Façade"]},
-        {motif:"geometrie_invalide",nombre:1,exemples:["n"]},
+        {motif:"geometrie_invalide",nombre:1,exemples:[]},
       ]});
-    expect(lireSourceScenario("00",{racine:{...s.racine,sommets:{}}}).ecarts).toEqual([{motif:"sommet_absent",nombre:1,exemples:["e"]}]);
+    expect(lireSourceScenario("00",{racine:{...s.racine,sommets:{}}}).ecarts).toEqual([{motif:"sommet_absent",nombre:1,exemples:[]}]);
+  });
+  it.each(["01","00"] as const)("50 000 objets écartés : le travail croît avec leur nombre, pas avec son carré (%s)",producteur=>{
+    const n = 50_000;
+    const document = producteur==="01" ? {...d,objects:Array.from({length:n},(_,i)=>({id:`o${i}`,type:"circle",nom:`Objet ${i}`}))}
+      : {racine:{aretes:Object.fromEntries(Array.from({length:n},(_,i)=>[`e${i}`,{id:`e${i}`,a:"a",b:"b"}])),sommets:{}}};
+    // Éléments de tableau parcourus ou recopiés ; au-delà du seuil, l'essai s'arrête au lieu de durer.
+    let lus = 0;
+    const compter = (k:number)=>{ lus += k; if(lus>20*n) throw new Error(`${lus} éléments lus pour ${n} objets`); };
+    const {[Symbol.iterator]:parcourir,concat,slice} = Array.prototype;
+    let ecarts;
+    try {
+      Array.prototype[Symbol.iterator] = function(this:unknown[]) { compter(this.length); return parcourir.call(this); } as typeof parcourir;
+      Array.prototype.concat = function(this:unknown[],...a:unknown[]) { compter(this.length); return concat.apply(this,a); };
+      Array.prototype.slice = function(this:unknown[],...a:[]) { compter(this.length); return slice.apply(this,a); };
+      ({ecarts} = lireSourceScenario(producteur,document));
+    } finally { Object.assign(Array.prototype,{[Symbol.iterator]:parcourir,concat,slice}); }
+    expect(ecarts).toEqual([producteur==="01" ? {motif:"type_non_pris_en_charge",nombre:n,exemples:[0,1,2,3,4].map(i=>`Objet ${i}`)} : {motif:"sommet_absent",nombre:n,exemples:[]}]);
   });
   it("distingue une source vide d'une source illisible",()=>{
     expect(lireSourceScenario("01",{...d,objects:[]})).toEqual({lisible:true,segments:[],ecarts:[]});

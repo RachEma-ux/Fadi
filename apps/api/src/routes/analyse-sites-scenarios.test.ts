@@ -68,7 +68,7 @@ it("liste les sources du compte et les seuls segments pris en charge", async () 
   });
   expect((await request(app).get("/scenarios/sources/00").expect(200)).body).toEqual({ sources: [{ id: "p", nom: "Planche", revision: "3" }] });
   expect((await request(app).get("/scenarios/sources/01/variant").expect(200)).body).toEqual({ revision: "r2", incarnation: null, segments: [{ id: "segment", repere: "local-2d", unite: "m" }],
-    lisible: true, ecarts: [{ motif: "type_non_pris_en_charge", nombre: 1, exemples: ["cercle"] }] });
+    lisible: true, ecarts: [{ motif: "type_non_pris_en_charge", nombre: 1, exemples: [] }] });
   await request(app).get("/scenarios/sources/02").expect(404);
   expect(ecritures()).toEqual([]);
 });
