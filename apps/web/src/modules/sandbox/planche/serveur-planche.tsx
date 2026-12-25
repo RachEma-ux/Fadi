@@ -40,7 +40,7 @@ function LigneVersion({ cle, titre, version }: { cle: string; titre: string; ver
   );
 }
 
-export function DialogueConflitServeur({ nom, conflit, ici, serveur, occupe, echec, onDeux, onMienne, onServeur }: {
+export function DialogueConflitServeur({ nom, conflit, ici, serveur, occupe, echec, onRelire, onDeux, onMienne, onServeur }: {
   nom: string;
   conflit: Conflit & { readonly serveur: NonNullable<Conflit["serveur"]> };
   ici: VersionConflit;
@@ -48,6 +48,8 @@ export function DialogueConflitServeur({ nom, conflit, ici, serveur, occupe, ech
   occupe: boolean;
   /** Motif d'un choix qui n'a rien changé : version du serveur non lue, ou mise de côté impossible. */
   echec: "lecture" | "cote" | null;
+  /** Dessin d'ici non relu (`ici.contenu` « illisible ») : seule cette relecture est proposée. */
+  onRelire(): void;
   onDeux(): void;
   onMienne(): void;
   onServeur(): void;
@@ -55,6 +57,9 @@ export function DialogueConflitServeur({ nom, conflit, ici, serveur, occupe, ech
   // Le titre prend le clavier : le dialogue s'ouvre en haut, même quand il défile (téléphone).
   const titre = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => titre.current?.focus(), []);
+  const illisible = ici.contenu === "illisible";
+  // Un dessin vide n'a rien à garder à part : aucune copie vide n'est proposée.
+  const copiable = !(typeof ici.contenu === "object" && ici.contenu?.vide);
   const choix = (cle: "deux" | "mienne" | "serveur", principal: boolean, effet: string, onClick: () => void) => (
     <button type="button" className={principal ? "button-primary" : "button-secondary"} disabled={occupe} onClick={onClick} data-planche-serveur-choix={cle}>
       <b>{t(`planche.serveur.conflit.${cle}`)}</b>
@@ -71,14 +76,21 @@ export function DialogueConflitServeur({ nom, conflit, ici, serveur, occupe, ech
             <LigneVersion cle="ici" titre={t("planche.serveur.conflit.ici")} version={ici} />
             <LigneVersion cle="serveur" titre={t("planche.serveur.conflit.la-bas")} version={serveur} />
           </dl>
-          <p className="planche-serveur-doux" data-planche-serveur-assurance>{t("planche.serveur.conflit.assurance")}</p>
+          {!illisible && <p className="planche-serveur-doux" data-planche-serveur-assurance>{t("planche.serveur.conflit.assurance")}</p>}
         </div>
-        {echec && <p role="alert" data-planche-serveur-echec={echec}>{t(echec === "cote" ? "planche.serveur.conflit.echec-cote" : "planche.serveur.conflit.echec")}</p>}
-        <div className="planche-serveur-choix">
-          {choix("deux", true, t("planche.serveur.conflit.deux.effet", { copie: nomCopieNavigateur(nom) }), onDeux)}
-          {choix("mienne", false, t("planche.serveur.conflit.mienne.effet", { version: String(conflit.serveur.version + 1) }), onMienne)}
-          {choix("serveur", false, t("planche.serveur.conflit.serveur.effet"), onServeur)}
-        </div>
+        {illisible && <p role="alert" data-planche-serveur-illisible>{t("planche.serveur.conflit.illisible")}</p>}
+        {!illisible && echec && <p role="alert" data-planche-serveur-echec={echec}>{t(echec === "cote" ? "planche.serveur.conflit.echec-cote" : "planche.serveur.conflit.echec")}</p>}
+        {illisible ? (
+          <div className="planche-serveur-choix">
+            <button type="button" className="button-primary" onClick={onRelire} data-planche-serveur-relire>{t("planche.serveur.conflit.relire")}</button>
+          </div>
+        ) : (
+          <div className="planche-serveur-choix">
+            {copiable && choix("deux", true, t("planche.serveur.conflit.deux.effet", { copie: nomCopieNavigateur(nom) }), onDeux)}
+            {choix("mienne", false, t("planche.serveur.conflit.mienne.effet", { version: String(conflit.serveur.version + 1) }), onMienne)}
+            {choix("serveur", !copiable, t("planche.serveur.conflit.serveur.effet"), onServeur)}
+          </div>
+        )}
       </div>
     </div>
   );
