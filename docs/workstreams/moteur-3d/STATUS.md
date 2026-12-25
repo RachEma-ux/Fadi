@@ -1,6 +1,6 @@
 # Noyau 3D partagé (moteur-3d) — Statut
 
-Mis à jour : 2026-12-22 (UTC).
+Mis à jour : 2026-12-25 (UTC).
 
 
 ## GDE-L04 · gabarits, preuve L02 et témoins DB-3 (21.12.2026)
@@ -10,6 +10,16 @@ Mis à jour : 2026-12-22 (UTC).
 ## État
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
+
+## Critères d'acceptation relevés un à un (lot E08, 25.12.2026)
+
+- Relevé sur `main@fc211bfcc` : 11 critères prouvés, 7 incomplets, chacun avec son manque et son lot.
+  [Relevé](CRITERES-ACCEPTATION.md). La liste de 20 citée par le volet Mission Dot est introuvable ; 18 critères sont écrits.
+- Phase P4 : visite, designers, IA et J4 prouvés ; J5 et J6 restent ouverts.
+- Matrice GDE-01 à GDE-14 et T01 à T12 remises au code de main dans l'[audit](AUDIT-8-0.md). Matrice de convergence des vues
+  3D reprise plus bas.
+- Les sections datées qui suivent gardent leur texte d'origine : « non fusionné » s'y lit à leur date. A7, A8, A13, A16a, A16b
+  et A17, les lots GDE-L01 à L13 et A15 sont sur main.
 
 ## Stock A7, A8, A13, A16a et A17 (22.12.2026)
 
@@ -212,36 +222,39 @@ Mis à jour : 2026-12-22 (UTC).
 
 Tenue à jour à chaque lot de la voie A (source : 3D Engine et Compute Engine V3, §9.6 ; ADR-MOTEUR3D-01 et 02). Elle
 identifie les migrations sans élargir les étapes approuvées : une migration hors des étapes 2 à 6 demande sa propre
-décision. Relevé : `main@50a866bd`, 6 décembre 2026.
+décision. Relevé : `main@fc211bfcc`, 25 décembre 2026 (lot E08), sur les imports réels de chaque fichier.
 
 ### Pièces du noyau (`apps/web/src/lib/moteur-3d/`)
 
-| Étape | Lot | Pièce | État |
+| Étape | Lot | Pièce | État sur main |
 |---|---|---|---|
-| 1 | — | ADR-MOTEUR3D-01, règle `lib/moteur-3d` de `frontieres.json` | Fusionnée (#559) |
-| 2 | A2 | `navigation.ts` (copie Atelier / Sandbox supprimée) | Fusionnée (#690) |
-| 3 | A3 | `picking.ts`, `ressources-gpu.ts` et tests | Fusionnée (#691) |
-| 4 | A4 | `initialisation.ts` : `choisirMoteur` (décision, règle de l'hôte en paramètre), `creerMoteur` (WebGPU à la demande, repli WebGL2 déclaré) | Proposée (branche du fil, PR à venir) |
-| 5 | A5a | `lots.ts` : lots groupés (tampons fusionnés, table triangle → objet) | Proposée (branche du fil) |
-| 5 | A5b | `cameras.ts` : point de vue lu et rejoué, projection à l'écran, caméra parallèle | Proposée (branche du fil) |
-| 5 | A5c | `lecteur.ts` : `Lecteur3D` (scène, caméras, moteur, taille, rendu à la demande, mesures, capture) composé par `Scene3D` | Proposée (branche du fil) |
-| 6 | A6 | Portage du lecteur C2 (ADR-MOTEUR3D-02, acceptée) | À faire (après fusion de A5) |
+| 1 | — | ADR-MOTEUR3D-01, règle `lib/moteur-3d` de `frontieres.json` | Fait (#559) |
+| 2 | A2 | `navigation.ts` | Fait (#690) |
+| 3 | A3 | `picking.ts`, `ressources-gpu.ts` | Fait (#691) |
+| 4 | A4 | `initialisation.ts` : choix du moteur, WebGPU à la demande, repli WebGL2 déclaré ; `webgl2.ts` : création WebGL2 commune | Fait |
+| 5 | A5 | `lots.ts`, `cameras.ts`, `lecteur.ts` (`Lecteur3D`) | Fait |
+| 6 | A6 | `lecteur-scene.ts` (`LecteurScene3D`), portage du lecteur C2 (ADR-MOTEUR3D-02) | Fait |
+| 7 | A10 | `terrain-multiechelle.ts`, `calque-relief.ts` : relief commun à la Planche et à l'Atelier | Fait ; le relief du site n'est pas encore remis aux deux vues (K1-M1, K1-M2, [K1-CLOTURE](K1-CLOTURE.md)) |
+| 9 | A12, A16b | `navigation-immersive.ts`, `lecture-immersive.ts` | Fait |
+| — | A13 | `profils.ts` : quatre profils de rendu | Fait, extension désactivée au départ |
+| 8 | A11 | Service commun des couleurs et légendes d'analyse (`superpositions.ts`) | **Absent de main**, lot E04 |
+| — | E03 | Grandes scènes (`niveaux-de-detail.ts`) | **Absent de main**, troisième tête 3D |
 
 ### Consommateurs
 
-| Consommateur | Rendu actuel | Pièces du noyau déjà utilisées | Objectif | Étapes | Hors étapes 2-6 (décision à part) |
-|---|---|---|---|---|---|
-| Atelier 3D | `atelier/nouveau/vue3d/scene3d.ts` (1 197 l.) | navigation, initialisation (A4), lots (A5a), caméras (A5b), `Lecteur3D` (A5c) | Composer le lecteur générique ; méthodes publiques et `window.fadiMesures3D` inchangées ; P.118 complet : appels et triangles inchangés (308 et 69 128, recette `atelier-nouveau`) | 4, 5 | — |
-| Atelier, mode Planche | `atelier/nouveau/planche/vue-planche.ts` (1 345 l., `WebGLRenderer` direct) | navigation | Primitives communes compatibles ; reste dans le module (ADR-01, point 6) | 2, 5 | — |
-| Atelier, Planches posées en 3D | `Scene3D.majPlanches` (`atelier/nouveau/vue3d/scene3d.ts`) : feuilles posées dans la scène de l'Atelier 3D | celles de l'Atelier 3D (`Lecteur3D`, même moteur) | Suivent l'Atelier 3D, aucun moteur propre | 4, 5 | — |
-| Sandbox Planche | `sandbox/planche/vue-planche.ts` (3 715 l., `WebGLRenderer` direct) | navigation | Primitives communes (désignation, initialisation) ; inférences, triade, loupe restent (lot A7) | 3, 4 | Lecteur générique pour la vue de dessin |
-| Studio 3D | `studio/vue3d/Vue3DStudio.tsx` (1 497 l.), `moteur-3d.ts`, `scene-rendu.ts` | picking, ressources GPU, choix du moteur (A4, F.1-01 en paramètre) | Initialisation commune, règle F.1-01 en paramètre de Studio ; rendu incrémental et instanciation gardés (lot A8) | 3, 4 | Lecteur générique |
-| Lecteur C2 | `sandbox/planche/lecteur-presentation.tsx` (470 l., three.js direct) | aucune | Portage sur le lecteur générique, adaptateur Planche (ADR-02) | 6 | Chargeur GLB au noyau, profils de rendu |
-| Lecteur C2, mouvement réduit | absent sur `main@50a866bd` | — | Lot A6b, fait par Dot (item 104 de sa série 13, #692) ; intégration à vérifier | — | — |
-| Lecteur hors ligne C2 | `sandbox/presentation/lecteur-hors-ligne.tsx` | aucune | Compatibilité avec les composants partagés | 6 | Empaquetage du noyau |
-| Visionneuse Planche (WebGL sans three.js) | `sandbox-planche-model/src/visionneuse.ts` (246 l.) | aucune | **Gardée** (lot A9 : décision du coordinateur, 7.12.2026, sur proposition de Codex A) | — | — |
-| GeoData | MapLibre (`geodata/carte/moteur-maplibre.ts`) | aucune | Adaptateur SIG / 3D, MapLibre conservé (lot A10) | 7 | Oui |
-| Visite virtuelle | à venir | — | Réutiliser le noyau (lot A12) | 9 | Oui |
+| Consommateur | Rendu actuel | Pièces du noyau utilisées | État | Reste, avec décision à part |
+|---|---|---|---|---|
+| Atelier 3D | `atelier/nouveau/vue3d/scene3d.ts` (1 159 l.) | navigation, initialisation, lots, caméras, `Lecteur3D`, relief | **Convergé** | — |
+| Atelier, mode Planche | `atelier/nouveau/planche/vue-planche.ts` (1 360 l.) | navigation | **En partie** : crée encore son propre `WebGLRenderer` (ligne 287) | Reste dans le module (ADR-01, point 6) ; passage à `creerMoteurWebGl2` facultatif, sans lot |
+| Atelier, Planches posées en 3D | `Scene3D.majPlanches` | celles de l'Atelier 3D | **Convergé** | — |
+| Sandbox Planche | `sandbox/planche/vue-planche.ts` (5 028 l.) | navigation, `LecteurScene3D`, WebGL2 commun, ressources GPU, profils, relief | **Convergé** (A7) ; inférences, triade et loupe restent propres à la vue | — |
+| Studio 3D | `studio/vue3d/Vue3DStudio.tsx` (1 521 l.), `moteur-3d.ts`, `scene-rendu.ts` | picking, ressources GPU, choix du moteur, WebGL2 commun | **Convergé** sur les primitives (A8) ; rendu incrémental et instanciation gardés | Lecteur générique : à décider |
+| Lecteur C2 | `sandbox/planche/lecteur-presentation.tsx` (811 l.) | `LecteurScene3D`, WebGL2 commun, profils | **Convergé** (A6), mouvement réduit compris (A6b) | — |
+| Lecteur hors ligne C2 | `sandbox/presentation/lecteur-hors-ligne.tsx` | celles du lecteur C2, qu'il embarque dans le fichier | **Convergé** | Anciennes publications rejouées : lot E10 |
+| Visionneuse Planche (WebGL sans three.js) | `sandbox-planche-model/src/visionneuse.ts` (246 l.) | aucune | **Gardée** (décision A9, [fiche](A9-VISIONNEUSE.md)) | — |
+| GeoData, carte | MapLibre (`geodata/carte/moteur-maplibre.ts`) | aucune | MapLibre conservé | — |
+| GeoData, axonométrie du diagramme | `geodata/panneaux/DiagrammeAxonometrie.tsx` (432 l.) | `LecteurScene3D`, lots, picking, ressources GPU, WebGL2 commun | **Convergé** (GDE-L06) | — |
+| Visite virtuelle | `sandbox/planche/visite-immersive.tsx` (369 l.), `designer-visite.tsx` | navigation et lecture immersives | **Convergé** (A12, A16b) | — |
 
 ### Besoins hors noyau suivis (ADR-MOTEUR3D-02)
 
