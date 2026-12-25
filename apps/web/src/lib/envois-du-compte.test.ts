@@ -52,12 +52,15 @@ describe("Un envoi commencé sous un compte ne part jamais sous un autre", () =>
     expect(compteDit(2)).toBeNull();
   });
 
-  it("ni la connexion, ni une autre origine, ni une page sans compte ne reçoivent l'en-tête", async () => {
-    await cible.fetch("/projects", { method: "POST" });
+  it("ni la connexion, ni une autre origine, ni une lecture ne reçoivent l'en-tête ; une page sans compte dit « inconnu »", async () => {
+    await cible.fetch("/projects");
     poserCompteDesEnvois("a");
     await cible.fetch("/auth/login", { method: "POST" });
     await cible.fetch("https://tuiles.test/x", { method: "POST" });
     expect([compteDit(0), compteDit(1), compteDit(2)]).toEqual([null, null, null]);
+    oublierCompteDesEnvois();
+    await cible.fetch("/projects", { method: "POST" });
+    expect(compteDit(3)).toBe("inconnu");
   });
 
   it("le compte change : ce qui est en vol est interrompu, lecture comprise ; le compte suivant repart à neuf", async () => {

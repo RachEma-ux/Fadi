@@ -5,7 +5,8 @@
  *
  * 1. Toute écriture vers l'API dit pour quel compte elle est faite (`X-Fadi-Compte`, empreinte du compte affiché, ou
  *    « aucun » après une déconnexion). Le serveur la compare au compte de la session, seule autorité, et refuse avant
- *    d'écrire si elles diffèrent ; l'onglet relit alors son identité et oublie ce qu'il gardait.
+ *    d'écrire si elles diffèrent ; l'onglet relit alors son identité et oublie ce qu'il gardait. Sans en-tête du tout, la page
+ *    est ancienne : le serveur la refuse aussi (X-356), d'où « inconnu » quand la page n'a pas encore de compte à dire.
  * 2. Quand le compte de l'onglet change, tout ce qui est en vol est interrompu : une suite d'étapes (lire, puis écrire)
  *    ne continue pas pour le compte suivant. Une suite qui se relance d'elle-même s'arrête avec `signalDuCompte()`.
  *
@@ -16,6 +17,8 @@ import { EVENEMENT_IDENTITE_CHANGEE } from "./purge-stockage-compte";
 
 export const EN_TETE_COMPTE = "X-Fadi-Compte";
 const AUCUN = "aucun";
+/** Aucun compte encore affiché par la page, ou empreinte impossible : dit au serveur que la page est à jour, sans plus. */
+const INCONNU = "inconnu";
 
 interface Compte { readonly id: string | null; readonly empreinte: Promise<string | null>; readonly fin: AbortController; signale: boolean }
 /** `null` : aucun compte n'a encore été affiché dans cette page (démarrage, page publique). */
@@ -66,15 +69,15 @@ export function installerEnvoisDuCompte(cible: Window & typeof globalThis = wind
     const requete = typeof Request !== "undefined" && entree instanceof Request ? entree : null;
     const adresse = new URL(requete ? requete.url : String(entree), cible.location.href);
     const ecrit = !["GET", "HEAD"].includes((init?.method ?? requete?.method ?? "GET").toUpperCase());
-    if (!c || adresse.origin !== cible.location.origin || (adresse.pathname.startsWith("/auth/") && !(ecrit && /^\/auth\/me(\/|$)/.test(adresse.pathname)))) return natif.call(cible, entree, init);
-    const signal = reunir(init?.signal ?? requete?.signal, c.fin.signal);
+    if (adresse.origin !== cible.location.origin || (adresse.pathname.startsWith("/auth/") && !(ecrit && /^\/auth\/me(\/|$)/.test(adresse.pathname)))) return natif.call(cible, entree, init);
+    if (!c && !ecrit) return natif.call(cible, entree, init);
+    const signal = c ? reunir(init?.signal ?? requete?.signal, c.fin.signal) : init?.signal ?? requete?.signal;
     if (!ecrit) return natif.call(cible, entree, { ...init, signal });
     const headers = new Headers(init?.headers ?? requete?.headers);
-    const e = await c.empreinte;
-    if (e !== null) headers.set(EN_TETE_COMPTE, e);
-    const r = await natif.call(cible, entree, { ...init, headers, signal });
+    headers.set(EN_TETE_COMPTE, (await c?.empreinte) ?? INCONNU);
+    const r = await natif.call(cible, entree, { ...init, headers, ...(signal ? { signal } : {}) });
     // Le serveur connaît un autre compte que celui affiché ici : l'onglet relit son identité (une fois par compte).
-    if (r.status === 409 && r.headers.get(EN_TETE_COMPTE) === "autre" && c === compte && !c.signale) {
+    if (r.status === 409 && r.headers.get(EN_TETE_COMPTE) === "autre" && c && c === compte && !c.signale) {
       c.signale = true;
       cible.dispatchEvent(new Event(EVENEMENT_IDENTITE_CHANGEE));
     }

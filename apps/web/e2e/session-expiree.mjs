@@ -431,6 +431,10 @@ async function passage(largeur, langue) {
     const refus = await rejouer([]), ancienne = await rejouer(["x-fadi-compte"], { "sec-fetch-site": "same-origin" });
     check(`${nom} · serveur : l'envoi de A sous la session de B est refusé, rien n'est écrit`, refus.statut === 409 && refus.erreur === "compte_change" && await planchesDe(b.id) === 0, JSON.stringify(refus));
     check(`${nom} · serveur : une page ancienne, qui ne dit pas son compte, est refusée et invitée à recharger`, ancienne.statut === 409 && ancienne.erreur === "page_ancienne" && await planchesDe(b.id) === 0, JSON.stringify(ancienne));
+    const projet = { data: { code: "PA", name: "Page ancienne" }, headers: { origin: BASE, "sec-fetch-site": "same-origin" } };
+    const autreEcran = await ctx.request.post(`${BASE}/projects`, projet), dit = await autreEcran.json().catch(() => null);
+    const projets = await (await ctx.request.get(`${BASE}/projects`)).json();
+    check(`${nom} · serveur : une page ancienne est refusée aussi hors de la Planche, sans passer pour un conflit`, autreEcran.status() === 428 && dit?.error === "page_ancienne" && !JSON.stringify(projets).includes("Page ancienne"), JSON.stringify(dit));
     await versParametres();
     await seDeconnecter();
     await enConnexion();

@@ -42,11 +42,21 @@ describe("Une écriture commencée sous un compte n'est jamais faite sous un aut
     expect(await envoyer("PUT", chemin, { [EN_TETE_COMPTE]: sha256Hex("b") })).toMatchObject({ status: 200, ecritures: 1 });
   });
 
-  it("page ancienne, qui ne dit pas son compte : la Planche refuse et demande de recharger ; ailleurs, l'écriture passe", async () => {
+  it("page ancienne, qui ne dit pas son compte : refusée partout avant d'écrire, sans passer pour un conflit hors de la Planche", async () => {
     session = "b";
     for (const chemin of ["/sandbox/planches/p", "/sandbox/planches", "/Sandbox/Planches/p", "/sandbox/planches/p/versions"])
       expect(await envoyer("PUT", chemin)).toMatchObject({ status: 409, error: "page_ancienne", ecritures: 0 });
-    expect(await envoyer("PUT", "/projects/p")).toMatchObject({ status: 200 });
+    for (const chemin of ["/projects/p", "/projects/p/atelier/commandes", "/projects/p/parcels/x", "/geodata/api/zones", "/com/messages", "/auth/me"])
+      for (const m of ["POST", "PUT", "PATCH", "DELETE"])
+        expect(await envoyer(m, chemin)).toMatchObject({ status: 428, error: "page_ancienne", autre: undefined, ecritures: 0 });
+    // Page à jour qui n'affiche pas encore de compte : acceptée, sauf pour la Planche.
+    expect(await envoyer("POST", "/projects/p", { [EN_TETE_COMPTE]: "inconnu" })).toMatchObject({ status: 200, ecritures: 1 });
+    expect(await envoyer("PUT", "/sandbox/planches/p", { [EN_TETE_COMPTE]: "inconnu" })).toMatchObject({ status: 409, error: "page_ancienne", ecritures: 0 });
+    // Un autre client qu'une page (script, agent) n'a pas d'onglet à confondre.
+    expect(await envoyer("PUT", "/projects/p", { page: "non" })).toMatchObject({ status: 200 });
+    // Ni lecture ni connexion.
+    expect(await envoyer("GET", "/projects/p")).toMatchObject({ status: 200 });
+    expect(await envoyer("POST", "/auth/login")).toMatchObject({ status: 200 });
     expect(await envoyer("PUT", "/sandbox/planches/p", { page: "non" })).toMatchObject({ status: 200 });
   });
 
