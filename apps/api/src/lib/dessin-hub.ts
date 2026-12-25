@@ -97,7 +97,8 @@ export class HubDessin {
     if (!this.connexions.has(c)) return;
     c.fermee = true;
     this.connexions.delete(c);
-    await this.sortir(c);
+    try { await this.sortir(c); }
+    catch (e) { this.d.journal("warn", "dessin : sortie incomplète", { erreur: e instanceof Error ? e.message : String(e) }); }
   }
 
   battement(): void {

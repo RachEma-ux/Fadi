@@ -130,6 +130,29 @@ describe("TR-EX-046 — journal d'accès Studio : minimisation, conservation 12 
     expect(ecrit).toHaveLength(1);
   });
 
+  it("TR-EX-046 [−] une adresse Studio inconnue, dans un routeur imbriqué, est journalisée sans son texte et sans erreur", async () => {
+    const recus: EvenementAccesStudio[] = [];
+    const levees: unknown[] = [];
+    const app = express();
+    const projets = express.Router();
+    const studio = express.Router({ mergeParams: true });
+    studio.use(journalAccesStudio(async (e) => { recus.push(e); }));
+    studio.get("/studies/:studyId", (_req, res) => { res.json({ ok: true }); });
+    projets.use("/:projectId/studio", studio);
+    // Erreurs levées à la fin de la réponse, relevées ici.
+    app.use((_req, res, next) => {
+      const emettre = res.emit.bind(res);
+      res.emit = ((nom: string, ...reste: unknown[]) => { try { return emettre(nom, ...reste); } catch (err) { levees.push(err); return true; } }) as typeof res.emit;
+      next();
+    });
+    app.use("/projects", projets);
+    expect((await request(app).get("/projects/p1/studio/nom@example.com")).status).toBe(404);
+    expect((await request(app).delete("/projects/p1/studio/studies/s1")).status).toBe(404);
+    await vi.waitFor(() => expect(recus.length + levees.length).toBe(2));
+    expect(levees).toEqual([]);
+    expect(recus).toEqual(["GET", "DELETE"].map((method) => ({ actorId: null, projectId: "p1", method, route: "/route-inconnue", status: 404, kind: "refus", motif: "non-divulgue" })));
+  });
+
   it("TR-EX-046 [−] sans puits activé (routeur monté seul), rien n'est écrit ; une écriture qui échoue est signalée sans casser la réponse", async () => {
     const lignes: string[] = [];
     const app = express();
@@ -146,5 +169,13 @@ describe("TR-EX-046 — journal d'accès Studio : minimisation, conservation 12 
     expect((await request(app2).get("/projects/p1/studio/x")).status).toBe(404);
     await vi.waitFor(() => expect(lignes).toHaveLength(1));
     expect(lignes[0]).toMatch(/studio_access_journal.*base indisponible/);
+    // Un puits qui lève tout de suite, même autre chose qu'une erreur, laisse la même trace.
+    const app3 = express();
+    const studio3 = express.Router({ mergeParams: true });
+    studio3.use(journalAccesStudio((() => { throw null; }) as never, (l) => lignes.push(l)));
+    studio3.get("/x", (_req, res) => { res.status(404).end(); });
+    app3.use("/projects/:projectId/studio", studio3);
+    expect((await request(app3).get("/projects/p1/studio/x")).status).toBe(404);
+    await vi.waitFor(() => expect(lignes).toHaveLength(2));
   });
 });
