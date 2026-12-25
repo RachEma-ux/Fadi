@@ -161,25 +161,25 @@ describe("ET-A-07, ET-A-09 : aller-retour DXF", () => {
     await p.jouer("exporter", EXPORT);
     return { avant: lignes(lire("echange/ET-A-07-calques.dxf")), apres: lignes(p.etat.fichiers.at(-1)!) };
   };
-  const ascii = (nom: string) => /^[ -~]*$/.test(nom);
 
-  it("ET-A-07 : aucun trait perdu, écart nul à 1e-6 m, aucun calque sans accent renommé après l'aller-retour", async () => {
+  it("ET-A-07 : aucun calque renommé, accents compris, aucun trait perdu, écart nul à 1e-6 m après l'aller-retour", async () => {
     const { avant, apres } = await allerRetour();
-    expect(apres).toHaveLength(avant.length);
-    expect(apres.map((l) => l.calque)).toEqual(expect.arrayContaining(avant.map((l) => l.calque).filter(ascii)));
-    // Chaque trait de l'étalon a sa propre ordonnée : c'est elle qui l'identifie, pas son calque.
+    expect(apres.map((l) => l.calque).sort()).toEqual(avant.map((l) => l.calque).sort());
     for (const a of avant) {
-      const b = apres.find((l) => Math.abs(l.x[1]! - a.x[1]!) < 1)!;
+      const b = apres.find((l) => l.calque === a.calque)!;
       const bouts = (x: number[]) => [[x[0]!, x[1]!], [x[2]!, x[3]!]].sort((s, t) => s[0]! - t[0]!).flat();
       bouts(a.x).forEach((v, i) => expect(Math.abs(v - bouts(b.x)[i]!) / 1000, a.calque).toBeLessThanOrEqual(1e-6));
     }
   });
 
-  // Écart déclaré : l'extension lit « \U+00C9 » dans un nom de calque sans le décoder, puis l'écrit « _U+00C9 ».
-  it.fails("ET-A-07 (écart) : un calque accentué garde son nom après l'aller-retour", async () => {
-    const { avant, apres } = await allerRetour();
-    const accentues = avant.map((l) => l.calque).filter((n) => !ascii(n));
-    if (!accentues.length) return;
-    expect(apres.map((l) => l.calque)).toEqual(expect.arrayContaining(accentues));
+  it("ET-A-07 : le DXF écrit reste en ASCII, et l'Atelier y lit les mêmes noms de calques", async () => {
+    const p = planche();
+    await p.jouer("importer", IMPORT("4"), lire("echange/ET-A-07-calques.dxf"));
+    await p.jouer("exporter", EXPORT);
+    const sortie = p.etat.fichiers.at(-1)!;
+    expect(sortie).toMatch(/^[\n -~]*$/);
+    const etat = appliquerLot(atelierVide(), { requestId: "n", baseRevision: 0, contract: CONTRAT_COMMANDES, label: "n", commands: [{ type: "niveau.creer", params: { id: "rdc", nom: "RDC", elevation: 0 } }] }).etat;
+    const { calques } = commandesImportDxf(etat, sortie, { source: "etalon.dxf", niveauId: "rdc", repere: "local", uniteSiAbsente: "m" }).rapport;
+    expect(calques).toEqual(expect.arrayContaining(tableau("echange/ET-A-07-calques.csv").map((l) => l["nom"]!)));
   });
 });

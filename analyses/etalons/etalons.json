@@ -61,13 +61,13 @@
   {
    "id": "ET-A-07",
    "titre": "Vingt noms de calques",
-   "etat": "ecart",
+   "etat": "partiel",
    "fichiers": [
     "echange/ET-A-07-calques.csv",
     "echange/ET-A-07-calques.dxf"
    ],
    "attendu": "Dix noms conformes à l'ISO 13567 et dix hors gabarit reconnus ; aucun calque renommé après un aller-retour DXF.",
-   "reste": "Un calque accentué écrit « \\U+00C9lévation » dans le DXF revient sous le nom « _U+00C9lévation »."
+   "reste": "Les calques du PDF et les états par vue ne sont pas contrôlés."
   },
   {
    "id": "ET-A-08",
