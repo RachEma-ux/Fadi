@@ -9,12 +9,13 @@ import { definitionRatioVariante } from "./geodata/ratio-variante.js";
 import { relireComparaisonStudio05, scellerComparaisonStudio05, type ContexteComparaisonStudio05 } from "./studio05-comparaison.js";
 
 // Pilote SQL simulé : la suite sur base (DB-3) est dans geodata.test.ts (Comparer, étape 3).
-const pilote = vi.hoisted(() => ({ calcul: vi.fn(), couche: vi.fn(), clause: vi.fn() }));
+const pilote = vi.hoisted(() => ({ calcul: vi.fn(), couche: vi.fn(), clause: vi.fn(), remplacees: vi.fn() }));
 vi.mock("../db/client.js", () => ({ pool: { query: vi.fn() } }));
 vi.mock("../routes/geodata/ratio-variante.js", () => ({ calculerRatioVariante: pilote.calcul }));
 vi.mock("../routes/geodata/consultation.js", () => ({ coucheConsultable: pilote.couche }));
 import { SQL_CONTOUR_CONSERVE, sqlBordVarianteConservee, sqlRatioVarianteConservee } from "./studio05-variante-conservee.js";
-vi.mock("./geodata/clause-variante.js", () => ({ lireClauseVariante: pilote.clause }));
+vi.mock("./geodata/clause-variante.js", () => ({ lireClauseVariante: pilote.clause, couchesRemplacees: pilote.remplacees }));
+import { reglementsRemplaces } from "./studio05-clauses.js";
 import { autoriteVariantesStudio05, METHODES_ADMISES } from "./studio05-autorite-variantes.js";
 
 const admise = autoriteVariantesStudio05(new Set(["emprise-couche-sur-variante/1"]));
@@ -358,5 +359,14 @@ describe("clause d'un règlement (STU-297)", () => {
     if (preuve?.etat !== "qualifiee" || !("avis" in preuve.contraintes[0]!)) throw new Error("Avis attendu.");
     preuve.contraintes[0].avis!.motif = "Autre motif";
     await expect(relireComparaisonStudio05(ex, "a", sceau, "consultation", admise)).rejects.toThrow();
+  });
+
+  it("nomme les contraintes dont le règlement a une version plus récente, et rien sans clause", async () => {
+    pilote.remplacees.mockResolvedValue(new Set(["reglement"]));
+    expect(await reglementsRemplaces(ex, "a", declaree())).toEqual(["k"]);
+    pilote.remplacees.mockResolvedValue(new Set());
+    expect(await reglementsRemplaces(ex, "a", declaree())).toEqual([]);
+    pilote.remplacees.mockClear();
+    expect([await reglementsRemplaces(ex, "a", intention), pilote.remplacees.mock.calls.length]).toEqual([[], 0]);
   });
 });

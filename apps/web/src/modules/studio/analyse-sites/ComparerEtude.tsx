@@ -276,11 +276,13 @@ function changementDepuis(zone: RevisionEtude, zones: readonly ZoneChoisissable[
   return String(courante.revision) === zone.revision ? null : "revisee";
 }
 
-function Cartes({ colonnes, profil, choisies, zones, reprise, contraintesSaisies, seuils, couches, apercu }: {
+function Cartes({ colonnes, profil, choisies, zones, reprise, contraintesSaisies, reglementRemplace, seuils, couches, apercu }: {
   colonnes: Colonne[];
   apercu: ApercuVariantes | null;
   /** La révision lue porte au moins une contrainte dure. */
   contraintesSaisies: boolean;
+  /** Une clause de la révision lue vient d'un règlement remplacé depuis. */
+  reglementRemplace: boolean;
   seuils: ReadonlyMap<string, SeuilDeclare>;
   couches: readonly CoucheMesurable[];
   profil: ProfilEvalue | undefined;
@@ -314,6 +316,7 @@ function Cartes({ colonnes, profil, choisies, zones, reprise, contraintesSaisies
               {analyse?.titre && <span className="as-comparaison-lettre" aria-hidden="true">{emplacement}</span>}
               <NomVariante colonne={colonne} />
             </h2>
+            {reglementRemplace && <p><strong>{M.reglementChange}</strong></p>}
             <p>{admissibilite(analyse, contraintesSaisies)}</p>
             {motif && motif !== "contrainte_echouee" && <p>{motif === "revision_incompatible" ? M.zoneRevisee : raison(motif)}</p>}
             {mesuresDecisives(analyse, seuils, couches).map((ligne, i) => <p key={i}>{ligne}</p>)}
@@ -434,6 +437,7 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
   // La révision créée est relue : la section d'où l'on enregistre reste ouverte et le confirme.
   const [enregistre, setEnregistre] = useState<SectionSaisie | null>(null);
   const sceau = lecture.etat === "scellee" ? lecture.sceau : undefined;
+  const reglementsRemplaces = lecture.etat === "scellee" ? lecture.reglementsRemplaces : [];
   const criteres = sceau?.intention.criteres ?? [];
   const evaluation = sceau?.evaluation;
   const colonnes: Colonne[] = (sceau?.intention.variantes ?? []).map(({ definition, scenario }, index) => ({
@@ -517,7 +521,7 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
             onClick={() => enregistrerSaisie({ ...courante, variantes: actuelles.variantes })}>
             {actuelles.revisees > 1 ? M.comparerActuelles : M.comparerActuelle}
           </button>}
-          contraintesSaisies={declarees.length > 0} seuils={seuilsDe(declarees)} couches={couches}
+          contraintesSaisies={declarees.length > 0} reglementRemplace={reglementsRemplaces.length > 0} seuils={seuilsDe(declarees)} couches={couches}
           zones={zones} choisies={variantesModifiees ? choisies.length || null : null} />
         {perimetreRevise && <p>{texte(M.zoneEtudeRevisee, perimetreRevise.revision)}</p>}
         <div className="as-sections-pliees">
@@ -537,7 +541,7 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
               {criteres.length > 0 && colonnes.length > 0 && <Matrice colonnes={colonnes} criteres={criteres} />}
             </SectionPliee>
             <BaseCommune colonnes={colonnes} criteres={criteres} zones={zones} zonesLimitees={zonesLimitees} couches={couches} />
-            <ContraintesDures saisie={courante} zoneEtude={zoneEtude} enregistrees={declarees}
+            <ContraintesDures saisie={courante} zoneEtude={zoneEtude} enregistrees={declarees} reglementsRemplaces={reglementsRemplaces}
               variantes={courante.variantes.flatMap((variante, index) => variante ? [{
                 scenario: variante.scenario, emplacement: String.fromCharCode("A".charCodeAt(0) + index),
                 nom: zones?.find(({ id }) => id === variante.scenario.id)?.nom ?? null,

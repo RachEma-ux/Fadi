@@ -76,3 +76,11 @@ export async function lireClauseVariante(ex: Executeur, espaceId: string, demand
     version: { empreinte: ligne.empreinteVersion, qualification: ligne.qualification },
   };
 }
+
+/** Couches dont une version plus récente de la source est publiée. Une couche hors de portée n'est pas nommée ici. */
+export async function couchesRemplacees(
+  ex: Executeur, espaceId: string, couches: readonly { couche: string; version: string }[],
+): Promise<ReadonlySet<string>> {
+  const lues = await resoudreRetenues(espaceId, couches.map(({ couche, version }) => ({ type: "couche", coucheId: couche, versionId: version })), ex);
+  return new Set(couches.filter((_, index) => lues[index]?.etat === "obsolete").map(({ couche }) => couche));
+}

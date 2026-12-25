@@ -3,8 +3,8 @@ import {
   idClause, type AvisClause, type AvisSigne, type ControleClause, type IntentionComparaison, type PreuveContrainteComparaison,
   type RevisionEtude,
 } from "@parcours/domain-model";
-import { requete, type Executeur } from "./geodata/acces.js";
-import { lireClauseVariante, type ClauseLue } from "./geodata/clause-variante.js";
+import { espacePersonnel, requete, type Executeur } from "./geodata/acces.js";
+import { couchesRemplacees, lireClauseVariante, type ClauseLue } from "./geodata/clause-variante.js";
 
 /**
  * STU-297 : clause d'un règlement parmi les contraintes dures. Le serveur établit si la clause touche la variante ; seul
@@ -77,4 +77,15 @@ export async function prouverClause(
     ...constat, avis, etat: avis.avis === "respectee" ? "satisfaite" : "echouee",
     preuve: preuve({ id: `avis:${idClause(controle)}`, revision: sha256(avis) }),
   };
+}
+
+/**
+ * Contraintes d'une comparaison enregistrée dont le règlement a une version plus récente. Le sceau garde son résultat ;
+ * l'écran le dit à revoir et l'export ne le porte pas.
+ */
+export async function reglementsRemplaces(ex: Executeur, utilisateur: string, { contraintes }: IntentionComparaison): Promise<string[]> {
+  const clauses = contraintes.flatMap(contrainte => estClause(contrainte) ? [contrainte] : []);
+  if (!clauses.length) return [];
+  const remplacees = await couchesRemplacees(ex, (await espacePersonnel(utilisateur, ex)).id, clauses.map(({ controle }) => controle));
+  return clauses.filter(({ controle }) => remplacees.has(controle.couche)).map(({ id }) => id);
 }

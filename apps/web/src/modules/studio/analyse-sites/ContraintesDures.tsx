@@ -2,7 +2,7 @@ import { CONTRAINTES_MAX, type IntentionComparaison } from "@parcours/domain-mod
 import { useId, useState, type ReactNode } from "react";
 import { Icon } from "../../../components/Icon";
 import { NOMBRES } from "../../../lib/i18n";
-import { aujourdhui, EditeurClause, reglementRemplace, useCouchesDocumentaires, type VarianteClause } from "./ClauseReglement";
+import { aujourdhui, EditeurClause, useCouchesDocumentaires, type VarianteClause } from "./ClauseReglement";
 import { ChoixCouche, phraseMaximum } from "./CriteresEtPoids";
 import { MComparaison } from "./messages";
 import { MESSAGES_CONTRAINTES } from "./messages-contraintes";
@@ -128,13 +128,15 @@ function ChoixType({ ligne, changer }: { ligne: LigneContrainte; changer: (ligne
   </div>;
 }
 
-export function ContraintesDures({ saisie, lectures: scellees, lectureSeule, sources, relire, modifier, ouverte, pied, variantes, zoneEtude, enregistrees }: {
+export function ContraintesDures({ saisie, lectures: scellees, lectureSeule, sources, relire, modifier, ouverte, pied, variantes, zoneEtude, enregistrees, reglementsRemplaces }: {
   saisie: SaisieCriteres;
   /** Variantes choisies, dans l'ordre A, B, C, avec leurs contrôles dans la révision lue. */
   variantes: readonly VarianteClause[];
   zoneEtude: ZoneEtude | null;
   /** Contraintes de la révision lue, avant la saisie en cours. */
   enregistrees: IntentionComparaison["contraintes"];
+  /** Contraintes de cette révision dont le règlement a été remplacé depuis. */
+  reglementsRemplaces: readonly string[];
   lectures: ReadonlyMap<string, LectureContrainte>;
   lectureSeule: boolean;
   sources: LectureSources;
@@ -152,7 +154,7 @@ export function ContraintesDures({ saisie, lectures: scellees, lectureSeule, sou
   const lectures = new Map([...scellees].map(([contrainteId, lecture]) => {
     const ligne = contraintes.find(({ id }) => id === contrainteId);
     if (!ligne?.clause) return [contrainteId, lecture];
-    const remplacee = reglementRemplace(ligne, documentaires.lecture);
+    const remplacee = reglementsRemplaces.includes(contrainteId);
     const etats = lecture.etats.map((etat, index) => avisPerime(etat, remplacee || lecture.changees[index]!) ? "non_evaluee" : etat);
     return [contrainteId, { ...lecture, etats }];
   }));
@@ -185,7 +187,7 @@ export function ContraintesDures({ saisie, lectures: scellees, lectureSeule, sou
               <div className="as-critere-champs">
                 {!ligne.autre && <ChoixType ligne={ligne} changer={changer} />}
                 {ligne.clause && <EditeurClause ligne={ligne} variantes={variantes} zoneEtude={zoneEtude} couches={documentaires.lecture}
-                  relireCouches={documentaires.relire} enregistree={enregistrees.find(({ id }) => id === ligne.id)}
+                  relireCouches={documentaires.relire} enregistree={enregistrees.find(({ id }) => id === ligne.id)} remplacee={reglementsRemplaces.includes(ligne.id)}
                   lectureSeule={lectureSeule} changer={changer}
                   nommer={nom => setNoms(avant => {
                     const apres = new Map(avant);

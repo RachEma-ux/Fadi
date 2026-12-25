@@ -794,6 +794,7 @@ export const MComparaison = {
   zoneReviseeDepuis: "Zone révisée depuis. Comparaison enregistrée avec sa révision {0}.",
   comparerActuelle: "Comparer avec la zone actuelle",
   comparerActuelles: "Comparer avec les zones actuelles",
+  reglementChange: "À revoir : le règlement a changé",
   zoneRetiree: "Zone indisponible depuis. Comparaison enregistrée avec sa révision {0}.",
   zoneEtudeRevisee: "Zone d’étude révisée depuis. Comparaison enregistrée avec sa révision {0}.",
   zoneRevisee: "La zone a changé depuis sa sélection. Reprenez sa révision courante.",

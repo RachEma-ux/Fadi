@@ -30,7 +30,7 @@ const TEXTES = {
     attendu: "La clause s’applique. Sans avis, la variante n’est pas classée.", demande: "Votre avis est demandé si la clause s’applique à cette variante.",
     sansObjet: "Sans objet", nonTouchee: "La clause ne touche pas cette variante.", aRevoir: "À revoir : la clause ou la variante a changé depuis cet avis.",
     remplacee: "La version de ce règlement a été remplacée ou retirée. Choisissez la version publiée : les avis déjà donnés seront à revoir.",
-    ecartee: "Écartée par une contrainte", actuelle: "Comparer avec la zone actuelle", validite: (d) => `du ${d}, sans fin déclarée`, de: "Avis de", cite: (t) => `« ${t} »`,
+    reglement: "À revoir : le règlement a changé", ecartee: "Écartée par une contrainte", actuelle: "Comparer avec la zone actuelle", validite: (d) => `du ${d}, sans fin déclarée`, de: "Avis de", cite: (t) => `« ${t} »`,
     limite: "Fadi vérifie seulement si la clause touche la variante. Il ne juge jamais si elle est respectée.",
   },
   en: {
@@ -40,7 +40,7 @@ const TEXTES = {
     attendu: "The clause applies. Without an opinion, the variant is not ranked.", demande: "Your opinion is needed if the clause applies to this variant.",
     sansObjet: "Not applicable", nonTouchee: "The clause does not reach this variant.", aRevoir: "Needs review: the clause or the variant has changed since this opinion.",
     remplacee: "This version of the regulation has been replaced or withdrawn. Choose the published version: opinions already given will need review.",
-    ecartee: "Ruled out by a constraint", actuelle: "Compare with the current area", validite: (d) => `from ${d}, no declared end`, de: "Opinion of", cite: (t) => `“${t}”`,
+    reglement: "Needs review: the regulation has changed", ecartee: "Ruled out by a constraint", actuelle: "Compare with the current area", validite: (d) => `from ${d}, no declared end`, de: "Opinion of", cite: (t) => `“${t}”`,
     limite: "Fadi only checks whether the clause reaches the variant. It never judges whether it is met.",
   },
 };
@@ -237,6 +237,9 @@ async function jouer(langue, largeur) {
   await contient(section, T.remplacee);
   await contient(varianteA, T.aRevoir);
   assert.equal(await varianteA.locator("[data-etat]").count(), 0);
+  // Chaque carte garde le résultat enregistré, marqué à revoir.
+  for (const carte of await module.locator(".as-comparaison-carte").all()) await contient(carte, T.reglement);
+  await module.locator(".as-comparaison-cartes").screenshot({ path: `${OUT}/7-cartes-a-revoir-${langue}-${largeur}.png` });
   // Le résumé, lu section repliée, ne garde pas la conclusion d'avant.
   await contient(section.locator(":scope > summary"), langue === "fr" ? "Non évaluées : 1" : "Not evaluated: 1");
   await capture("5-reglement-remplace");
@@ -245,6 +248,7 @@ async function jouer(langue, largeur) {
   await contient(varianteA, T.aRevoir);
   await enregistrer();
   await contient(varianteA, T.aRevoir);
+  assert.ok(!espaces(await module.locator(".as-comparaison-cartes").innerText()).includes(T.reglement), "Enregistrée avec la version publiée, la carte n'est plus marquée.");
   assert.deepEqual([(await preuve()).etat, (await preuve()).motif, (await preuve()).avis.version], ["non_evaluee", "avis_a_revoir", `${source}_v1`]);
   await capture("6-clause-changee");
 

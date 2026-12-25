@@ -53,10 +53,6 @@ export function useCouchesDocumentaires(actif: boolean): { lecture: LectureCouch
   return { lecture, relire: () => setEssai(n => n + 1) };
 }
 
-/** Le catalogue lu ne publie plus la version de la clause choisie. */
-export const reglementRemplace = ({ clause }: LigneContrainte, couches: LectureCouchesDocumentaires): boolean =>
-  couches.etat === "prete" && !!clause?.couche && !couches.couches.some(({ id }) => id === clause.couche);
-
 /** Clauses qui touchent la zone d'étude à la date d'examen. La dernière demande seule est retenue. */
 function useClauses(zone: ZoneEtude | null, { clause }: LigneContrainte): { lecture: LectureClauses | null; attendue: boolean } {
   const [lecture, setLecture] = useState<LectureClauses | null>(null);
@@ -172,7 +168,7 @@ function VarianteDevantClause({ ligne, variante, enregistree, remplacee, lecture
  * Clause d'un règlement comme contrainte dure (STU-297). Fadi lit la clause et dira si elle touche la variante ; la personne
  * donne son avis et son motif. Rien n'est proposé, et un avis donné pour une autre version est montré à revoir.
  */
-export function EditeurClause({ ligne, variantes, zoneEtude, couches, relireCouches, enregistree, lectureSeule, changer, nommer }: {
+export function EditeurClause({ ligne, variantes, zoneEtude, couches, relireCouches, enregistree, remplacee, lectureSeule, changer, nommer }: {
   ligne: LigneContrainte;
   variantes: readonly VarianteClause[];
   zoneEtude: ZoneEtude | null;
@@ -180,6 +176,8 @@ export function EditeurClause({ ligne, variantes, zoneEtude, couches, relireCouc
   relireCouches: () => void;
   /** Contrainte de la révision lue, avant la saisie en cours. */
   enregistree: IntentionComparaison["contraintes"][number] | undefined;
+  /** Le règlement de cette révision a été remplacé depuis. */
+  remplacee: boolean;
   lectureSeule: boolean;
   changer: (ligne: LigneContrainte) => void;
   /** Nom de la clause lue, pour le titre de la section. */
@@ -197,7 +195,8 @@ export function EditeurClause({ ligne, variantes, zoneEtude, couches, relireCouc
   const { definition: _definition, ...sansDefinition } = ligne;
   const publiees = couches.etat === "prete" ? couches.couches : [];
   const couche = publiees.find(c => c.id === clause.couche);
-  const remplacee = reglementRemplace(ligne, couches);
+  // La ligne en cours de saisie peut citer une autre version que la révision lue : le catalogue la départage.
+  const horsCatalogue = couches.etat === "prete" && clause.couche !== "" && !couche;
   const invalide = (champ: "couche" | "date" | "clause") =>
     erreurs[champ] ? { "aria-invalid": true, "aria-describedby": `${id}-${champ}` } : {};
   const erreur = (champ: "couche" | "date" | "clause") =>
@@ -226,7 +225,7 @@ export function EditeurClause({ ligne, variantes, zoneEtude, couches, relireCouc
       </label>
       {erreur("date")}
     </div>
-    {remplacee && <p className="as-critere-large" role="status">{M.versionRemplacee}</p>}
+    {horsCatalogue && <p className="as-critere-large" role="status">{M.versionRemplacee}</p>}
     {!zoneEtude ? <p className="as-critere-large">{MESSAGES_CONTRAINTES.aucuneZone}</p>
       : attendue && !lecture ? <p className="as-critere-large" role="status">{MESSAGES_CONTRAINTES.chargement}</p>
       : lecture?.etat === "refus" ? <p className="as-critere-large" role="alert">{lecture.motif}</p>
