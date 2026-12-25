@@ -84,7 +84,11 @@ export function CommentThread({ projectId, stepNumber, comments, compact = false
   };
   const add = useMutation({
     mutationKey: MUTATION_KEYS.comment,
-    mutationFn: (v: CommentVars) => api.addComment(v.projectId, v.body, v.stepNumber, v.parentId ?? null, null, v.audience),
+    mutationFn: (v: CommentVars) => {
+      // L'envoi part : la file ne garde qu'une publication suspendue, recharger maintenant perdrait le texte.
+      confierBrouillonGarde(cleDuCommentaire(v), false);
+      return api.addComment(v.projectId, v.body, v.stepNumber, v.parentId ?? null, null, v.audience);
+    },
     onSuccess: (created, v) => {
       // Afficher uniquement le commentaire réellement accepté par l'API, puis relire les fils après l'écriture
       // (une lecture partie avant la publication est annulée, `adoptComment`).
@@ -96,6 +100,7 @@ export function CommentThread({ projectId, stepNumber, comments, compact = false
       setError(null);
       void adoptComment(queryClient, created, v);
     },
+    // Hors ligne, la publication attend dans une file qui survit au rechargement.
     onMutate: (v) => confierBrouillonGarde(cleDuCommentaire(v), true),
     onError: (err, v) => {
       confierBrouillonGarde(cleDuCommentaire(v), false);

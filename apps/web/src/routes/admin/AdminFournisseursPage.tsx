@@ -167,7 +167,7 @@ function FormulaireFournisseur({ edition, online, onAnnuler, onEnregistre }: { e
     const saisie: SaisieFournisseur = { ...s, id: s.id.trim(), type: maptiler ? "maptiler" : "xyz", mode: maptiler ? "cle-derivee" : s.mode, conditions: { ...s.conditions, relaisAutorise: maptiler ? false : s.conditions.relaisAutorise } };
     try {
       const r = edition.creation ? await fournisseursCarteApi.creer(saisie) : await fournisseursCarteApi.remplacer(saisie, edition.fiche.revision);
-      if (edition.creation) vider(); else enregistree(s, saisieDe(r.fournisseur));
+      enregistree(s, edition.creation ? edition.saisie : saisieDe(r.fournisseur));
       await onEnregistre(r.fournisseur);
     } catch (err) { setErreur(messageErreur(err)); } finally { setEnvoi(false); }
   };

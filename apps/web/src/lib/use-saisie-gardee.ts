@@ -69,8 +69,8 @@ export function useFicheGardee<T extends object>(cle: string, serveur: T, libell
       .map((k) => { const [a, s] = [autre[k], etat.saisie[k]]; return typeof a === "string" && typeof s === "string" ? avisEcart(libelles[k], a, s) : avisEcartSansValeur(libelles[k]); }) : [],
     /** Abandon voulu (« Annuler »). */
     vider: () => controle.reprendre(serveur),
-    /** Envoi accepté : `recue`, ce que le serveur porte maintenant. */
-    enregistree: (envoyee: T, recue: T = envoyee) => controle.enregistree(envoyee, recue),
+    /** Envoi accepté : `recue`, ce que le serveur porte maintenant. `false` si la saisie a changé depuis (elle reste, le panneau aussi). */
+    enregistree: (envoyee: T, recue: T = envoyee) => { controle.enregistree(envoyee, recue); return controle.propre(); },
   };
 }
 

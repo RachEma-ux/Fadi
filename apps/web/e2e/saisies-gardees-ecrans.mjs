@@ -23,8 +23,8 @@ const check = (nom, ok, detail = "") => {
   if (!ok) echecs++;
 };
 const TEXTES = {
-  fr: { un: "1 saisie à reprendre", plusieurs: (n) => `${n} saisies à reprendre`, rien: "Aucun envoi en attente", ecart: /Adaptation proposée ou motif : modifié entre-temps. La fiche contient maintenant « Sa version »\. Votre saisie est gardée/, vide: /La fiche contient maintenant « Sa version »\. Vous l’aviez laissé vide/ },
-  en: { un: "1 entry to resume", plusieurs: (n) => `${n} entries to resume`, rien: "No uploads pending", ecart: /changed in the meantime. The record now contains “Sa version”\. Your entry is kept/, vide: /The record now contains “Sa version”\. You had left it empty/ },
+  fr: { contactEnregistre: "Contact enregistré", un: "1 saisie à reprendre", plusieurs: (n) => `${n} saisies à reprendre`, rien: "Aucun envoi en attente", ecart: /Adaptation proposée ou motif : modifié entre-temps. La fiche contient maintenant « Sa version »\. Votre saisie est gardée/, vide: /La fiche contient maintenant « Sa version »\. Vous l’aviez laissé vide/ },
+  en: { contactEnregistre: "Contact saved", un: "1 entry to resume", plusieurs: (n) => `${n} entries to resume`, rien: "No uploads pending", ecart: /changed in the meantime. The record now contains “Sa version”\. Your entry is kept/, vide: /The record now contains “Sa version”\. You had left it empty/ },
 };
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 
@@ -36,8 +36,9 @@ async function passage(largeur, langue) {
   const page = await ctx.newPage();
   page.setDefaultTimeout(20_000);
   const erreurs = [], dialogues = [];
+  let refuserSortie = false;
   page.on("pageerror", (e) => erreurs.push(e.message));
-  page.on("dialog", (d) => { dialogues.push(d.type()); void d.accept(); });
+  page.on("dialog", (d) => { dialogues.push(d.type()); void (refuserSortie ? d.dismiss() : d.accept()); });
   const api = async (m, chemin, data) => {
     const r = await ctx.request.fetch(`${BASE}${chemin}`, { method: m, headers: { origin: BASE }, ...(data === undefined ? {} : { data }) });
     return { status: r.status(), body: await r.json().catch(() => null) };
@@ -144,6 +145,12 @@ async function passage(largeur, langue) {
       await aller(chemin.etape(2));
       await nouveau.waitFor();
       check(`${nom} · commentaire en route : son bouton n'en publie pas un second`, await nouveau.locator("button[type=submit]").isDisabled());
+      refuserSortie = true;
+      const avantRoute = dialogues.length;
+      await page.evaluate(() => window.location.reload());
+      for (const fin = Date.now() + 10_000; dialogues.length === avantRoute && Date.now() < fin;) await page.waitForTimeout(50);
+      refuserSortie = false;
+      check(`${nom} · commentaire en route : recharger demande confirmation, le texte est encore là`, dialogues.slice(avantRoute).includes("beforeunload") && (await nouveau.locator("textarea").inputValue()) === "Publié en partant", dialogues.slice(avantRoute).join(","));
       await aller(chemin.accueil);
       rendre();
       check(`${nom} · commentaire accepté écran fermé : plus rien à reprendre`, await annonce(t.rien));
@@ -218,6 +225,21 @@ async function passage(largeur, langue) {
       await aller(chemin.collaboration);
       await contact.waitFor();
       check(`${nom} · contact : retrouvé ouvert, nom et fonction`, (await contact.locator('[data-champ="nom"]').inputValue()) === "Bureau Exemple" && (await contact.locator('[data-champ="fonction"]').inputValue()) === "Structure");
+      // Un champ rempli pendant l'enregistrement : le contact est créé, la suite reste à l'écran.
+      let liberer;
+      const attente = new Promise((ok) => { liberer = ok; });
+      let partie;
+      const depart = new Promise((ok) => { partie = ok; });
+      const motifContact = `**/projects/${pid}/participants/contacts`;
+      const retenirContact = async (r) => { if (r.request().method() !== "POST") return r.fallback(); partie(r.request().url()); await attente; return r.continue(); };
+      await page.route(motifContact, retenirContact);
+      await contact.locator("button[type=submit]").click();
+      await depart;
+      await contact.locator('[data-champ="telephone"]').fill("+41 00 000 00 00");
+      liberer();
+      await page.locator("[data-participants]", { hasText: t.contactEnregistre }).waitFor();
+      check(`${nom} · contact : un champ rempli pendant l'enregistrement reste à l'écran`, (await contact.count()) === 1 && (await contact.locator('[data-champ="telephone"]').inputValue()) === "+41 00 000 00 00");
+      await page.unroute(motifContact, retenirContact);
       await contact.locator("button.button-secondary").last().click();
       check(`${nom} · contact annulé : plus rien à reprendre`, await annonce(t.rien));
     });

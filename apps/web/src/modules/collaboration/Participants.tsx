@@ -160,7 +160,7 @@ export function ParticipantsSection({ projectId }: { projectId: string }) {
               <Commande commande="nouveau-contact" disabled={creating} onClick={() => setCreating(true)} />
             </div>
           )}
-          {creating && manage && <ContactForm projectId={projectId} onClose={() => setCreating(false)} onDone={(t) => { setCreating(false); done(t); }} onOpen={(id) => { setCreating(false); setMode({ kind: "modifier", id }); }} />}
+          {creating && manage && <ContactForm projectId={projectId} onClose={() => setCreating(false)} onDone={(t, reste) => { if (!reste) setCreating(false); done(t); }} onOpen={(id) => { setCreating(false); setMode({ kind: "modifier", id }); }} />}
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Annuaire des participants">
             <table className="programme-table participants-table">
               <thead>
@@ -241,7 +241,7 @@ export function ParticipantsSection({ projectId }: { projectId: string }) {
             const p = v.participants.find((x) => x.id === mode.id);
             if (!p) return null;
             return mode.kind === "modifier"
-              ? <EditForm key={p.id} projectId={projectId} p={p} onClose={() => setMode(null)} onDone={(t) => { setMode(null); done(t); }} />
+              ? <EditForm key={p.id} projectId={projectId} p={p} onClose={() => setMode(null)} onDone={(t, reste) => { if (!reste) setMode(null); done(t); }} />
               : <RolesForm key={p.id} projectId={projectId} p={p} onClose={() => setMode(null)} onDone={done} onError={setError} />;
           })()}
         </div>
@@ -341,8 +341,11 @@ interface SaisieContact { kind: "personne" | "organisation"; name: string; jobTi
 const CONTACT_VIDE: SaisieContact = { kind: "personne", name: "", jobTitle: "", workEmail: "", workPhone: "", orgName: "", org: null, businessRole: "", resp: [] };
 const cleContact = (projectId: string) => cleBrouillonGarde(projectId, "contact");
 
-function ContactForm({ projectId, onClose, onDone, onOpen }: { projectId: string; onClose: () => void; onDone: (t: string) => void; onOpen: (participationId: string) => void }) {
-  const { s, champ, vider } = useFormulaireGarde(cleContact(projectId), CONTACT_VIDE, ["name", "jobTitle", "workEmail", "workPhone", "orgName", "org", "businessRole", "resp"]);
+/** `reste` : la saisie a changé pendant l'envoi ; elle reste à l'écran, le formulaire aussi. */
+type Fait = (texte: string, reste?: boolean) => void;
+
+function ContactForm({ projectId, onClose, onDone, onOpen }: { projectId: string; onClose: () => void; onDone: Fait; onOpen: (participationId: string) => void }) {
+  const { s, champ, vider, accepte } = useFormulaireGarde(cleContact(projectId), CONTACT_VIDE, ["name", "jobTitle", "workEmail", "workPhone", "orgName", "org", "businessRole", "resp"]);
   const { kind, name, jobTitle, workEmail, workPhone, orgName, org, businessRole, resp } = s;
   const setKind = champ("kind"), setName = champ("name"), setJobTitle = champ("jobTitle"), setWorkEmail = champ("workEmail"), setWorkPhone = champ("workPhone"),
     setOrgName = champ("orgName"), setOrg = champ("org"), setBusinessRole = champ("businessRole"), setResp = champ("resp");
@@ -356,14 +359,14 @@ function ContactForm({ projectId, onClose, onDone, onOpen }: { projectId: string
     onError: (err) => setError(apiMessage(err, "La recherche n’a pas pu aboutir.")),
   });
   const create = useMutation({
-    mutationFn: (input: ContactInput) => participantsApi.createContact(projectId, input),
-    onSuccess: () => { vider(); onDone(kind === "personne" ? "Contact enregistré, sans aucun accès au projet." : "Organisation ajoutée à l’annuaire, sans aucun accès."); },
-    onError: (err) => {
+    mutationFn: ({ input }: { input: ContactInput; envoyee: SaisieContact }) => participantsApi.createContact(projectId, input),
+    onSuccess: (_r, { envoyee }) => onDone(envoyee.kind === "personne" ? "Contact enregistré, sans aucun accès au projet." : "Organisation ajoutée à l’annuaire, sans aucun accès.", !accepte(envoyee)),
+    onError: (err, { envoyee }) => {
       if (err instanceof ApiError && err.status === 409 && err.body && typeof err.body === "object") {
         const b = err.body as { matches?: ExistingMatches; blocking?: boolean; participationId?: string };
         if (b.matches) setMatches(b.matches);
         setBlocking(Boolean(b.blocking));
-        if (b.participationId) { vider(); onOpen(b.participationId); return; }
+        if (b.participationId) { accepte(envoyee); onOpen(b.participationId); return; }
       }
       setError(apiMessage(err, "Le contact n’a pas pu être enregistré."));
     },
@@ -372,9 +375,9 @@ function ContactForm({ projectId, onClose, onDone, onOpen }: { projectId: string
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    create.mutate(kind === "personne"
+    create.mutate({ envoyee: s, input: kind === "personne"
       ? { kind, displayName: name.trim(), jobTitle: jobTitle.trim() || null, workEmail: workEmail.trim() || null, workPhone: workPhone.trim() || null, ...(org ? { representedOrganizationId: org.id } : { representedOrganizationName: orgName.trim() || null }), ...common }
-      : { kind, name: name.trim(), ...common });
+      : { kind, name: name.trim(), ...common } });
   };
   return (
     <form className="h7-form participants-form" onSubmit={submit} data-formulaire-contact aria-label="Nouveau contact">
@@ -401,7 +404,7 @@ function ContactForm({ projectId, onClose, onDone, onOpen }: { projectId: string
       <label>Rôle métier déclaré (saisie libre)<input value={businessRole} maxLength={200} placeholder="ingénieur structure, client…" onChange={(e) => setBusinessRole(e.target.value)} data-champ="role-metier" /></label>
       <Responsabilites value={resp} onChange={setResp} />
       <p className="h7-muted">Une fiche de contact ne donne aucun accès et n’envoie aucune invitation. Coordonnées visibles des seuls responsables du projet. Les listes de rôles métier et de types d’organisation restent en saisie libre tant que le maître d’ouvrage ne les a pas fournies.</p>
-      {matches && <Correspondances matches={matches} onOpen={onOpen} onReuse={(personId) => create.mutate({ kind: "personne", personId, ...common })} onPickOrg={(id, n) => { setOrg({ id, name: n }); setMatches(null); }} />}
+      {matches && <Correspondances matches={matches} onOpen={onOpen} onReuse={(personId) => create.mutate({ envoyee: s, input: { kind: "personne", personId, ...common } })} onPickOrg={(id, n) => { setOrg({ id, name: n }); setMatches(null); }} />}
       {matches && !blocking && (matches.people.length > 0 || matches.organizations.length > 0 || matches.accountExists) && (
         <label className="participants-case wide">
           <input type="checkbox" checked={distinct} onChange={(e) => setDistinct(e.target.checked)} data-confirmer-distinct />
@@ -422,7 +425,7 @@ const LIBELLES_PARTICIPATION = {
   businessRole: "Rôle métier déclaré (saisie libre)", orgName: "Organisation représentée", resp: "Responsabilités", startsOn: "Début de la participation",
   name: "Nom", jobTitle: "Fonction", workEmail: "E-mail professionnel", workPhone: "Téléphone professionnel",
 } as const;
-function EditForm({ projectId, p, onClose, onDone }: { projectId: string; p: Participant; onClose: () => void; onDone: (t: string) => void }) {
+function EditForm({ projectId, p, onClose, onDone }: { projectId: string; p: Participant; onClose: () => void; onDone: Fait }) {
   const contact = Boolean(p.person && !p.person.account && !p.person.erased);
   const { s, champ, ecarts, enregistree } = useFicheGardee(cleBrouillonGarde(projectId, "participation", p.id), {
     businessRole: p.businessRole ?? "", orgName: p.representedOrganization?.name ?? "", resp: p.responsibilities, startsOn: p.startsOn ?? "",
@@ -433,7 +436,8 @@ function EditForm({ projectId, p, onClose, onDone }: { projectId: string; p: Par
     setName = champ("name"), setJobTitle = champ("jobTitle"), setWorkEmail = champ("workEmail"), setWorkPhone = champ("workPhone");
   const [error, setError] = useState<string | null>(null);
   const save = useMutation({
-    mutationFn: () => {
+    // Les champs sont ceux du moment de l'envoi, rendus tels quels à la réussite.
+    mutationFn: (_envoyee: typeof s) => {
       const orgChanged = orgName.trim() !== (p.representedOrganization?.name ?? "");
       return participantsApi.update(projectId, p.id, {
         businessRole: businessRole.trim() || null, responsibilities: resp, ...(startsOn ? { startsOn } : {}),
@@ -441,11 +445,11 @@ function EditForm({ projectId, p, onClose, onDone }: { projectId: string; p: Par
         ...(contact ? { displayName: name.trim(), jobTitle: jobTitle.trim() || null, workEmail: workEmail.trim() || null, workPhone: workPhone.trim() || null } : {}),
       });
     },
-    onSuccess: () => { enregistree(s); onDone("Participation modifiée."); },
+    onSuccess: (_r, envoyee) => onDone("Participation modifiée.", !enregistree(envoyee)),
     onError: (err) => setError(apiMessage(err, "La modification n’a pas pu être enregistrée.")),
   });
   return (
-    <form className="h7-form participants-form" data-formulaire-participation={p.id} aria-label={`Modifier la participation de ${nomTexte(p)}`} onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+    <form className="h7-form participants-form" data-formulaire-participation={p.id} aria-label={`Modifier la participation de ${nomTexte(p)}`} onSubmit={(e) => { e.preventDefault(); save.mutate(s); }}>
       <h3 className="wide">{`Participation de ${nomTexte(p)}`}</h3>
       {contact && (
         <>

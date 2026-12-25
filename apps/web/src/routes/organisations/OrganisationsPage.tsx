@@ -725,7 +725,7 @@ function Projets({ d }: { d: OrganizationDetail }) {
               )}
               {proposing?.projectId === p.projectId && (
                 <ProposeMandate orgId={orgId} projectId={p.projectId} replaces={proposing.replaces} members={(directory.data?.members ?? []).filter((m) => m.status === "active")}
-                  onDone={(text) => { setProposing(null); if (text) done(text); }} />
+                  onDone={(text, reste) => { if (!reste) setProposing(null); if (text) done(text); }} />
               )}
             </li>
           );
@@ -756,7 +756,7 @@ function Projets({ d }: { d: OrganizationDetail }) {
   );
 }
 
-function ProposeMandate({ orgId, projectId, replaces, members, onDone }: { orgId: string; projectId: string; replaces: OrganizationMandate | null; members: DirectoryMember[]; onDone: (text: string | null) => void }) {
+function ProposeMandate({ orgId, projectId, replaces, members, onDone }: { orgId: string; projectId: string; replaces: OrganizationMandate | null; members: DirectoryMember[]; onDone: (text: string | null, reste?: boolean) => void }) {
   const online = useOnline();
   const { s, champ, vider, accepte } = useFormulaireGarde<{ membershipId: string; note: string; responsibilities: TeamResponsibility[] }>(cleBrouillonGarde(projectId, "mandat", orgId, replaces?.id ?? null),
     { membershipId: "", note: "", responsibilities: replaces?.responsibilities ?? [] }, ["note"]);
@@ -764,13 +764,13 @@ function ProposeMandate({ orgId, projectId, replaces, members, onDone }: { orgId
   const setMembershipId = champ("membershipId"), setNote = champ("note"), setResponsibilities = champ("responsibilities");
   const [error, setError] = useState<string | null>(null);
   const m = useMutation({
-    mutationFn: () => organizationsApi.proposeMandate(orgId, { projectId, membershipId, responsibilities, note: note.trim() || null, ...(replaces ? { replacesMandateId: replaces.id } : {}) }),
-    onSuccess: () => { accepte(s); onDone(replaces ? "Remplacement proposé : il prendra effet quand le nouveau représentant l’acceptera ; l’actuel reste mandaté d’ici là." : "Mandat proposé : il prendra effet quand le représentant l’acceptera."); },
+    mutationFn: (e: typeof s) => organizationsApi.proposeMandate(orgId, { projectId, membershipId: e.membershipId, responsibilities: e.responsibilities, note: e.note.trim() || null, ...(replaces ? { replacesMandateId: replaces.id } : {}) }),
+    onSuccess: (_r, e) => onDone(replaces ? "Remplacement proposé : il prendra effet quand le nouveau représentant l’acceptera ; l’actuel reste mandaté d’ici là." : "Mandat proposé : il prendra effet quand le représentant l’acceptera.", !accepte(e)),
     onError: (err) => setError(apiMessage(err, "Le mandat n’a pas pu être proposé.")),
   });
   const candidates = members.filter((x) => x.membershipId !== replaces?.membershipId);
   return (
-    <form className="account-form account-subsection" onSubmit={(e: FormEvent) => { e.preventDefault(); if (membershipId) m.mutate(); }} data-mandate-form>
+    <form className="account-form account-subsection" onSubmit={(e: FormEvent) => { e.preventDefault(); if (membershipId) m.mutate(s); }} data-mandate-form>
       <h4>{replaces ? "Remplacer le représentant" : "Mandater un représentant"}</h4>
       <p className="h7-muted">Le mandat ne prend effet qu’à l’acceptation de la personne mandatée ; il ne donne aucun accès au projet. Les décisions déjà enregistrées gardent leur auteur.</p>
       <label>Représentant<select name="mandateMember" value={membershipId} onChange={(e) => setMembershipId(e.target.value)}>

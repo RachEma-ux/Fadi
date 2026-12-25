@@ -589,7 +589,7 @@ function DialogueAnimation({ projectId, c, membres, onFin, onErreur }: { project
 
 function DialoguePartage({ projectId, c, selection, conversations, onFin }: { projectId: string; c: ComConversationDetail; selection: string[]; conversations: ComConversation[]; onFin: (ok: string | null) => void }) {
   const cibles = conversations.filter((x) => x.id !== c.id && x.peut.ecrire);
-  const { s, champ, vider } = useFormulaireGarde(cleReglageGarde(projectId, "partage", c.id), { cibleId: "", note: "" }, ["cibleId", "note"]);
+  const { s, champ, accepte } = useFormulaireGarde(cleBrouillonGarde(projectId, "partage", c.id), { cibleId: "", note: "" }, ["note"]);
   const cibleId = cibles.some((x) => x.id === s.cibleId) ? s.cibleId : cibles[0]?.id ?? "", { note } = s;
   const setCibleId = champ("cibleId"), setNote = champ("note");
   const [apercu, setApercu] = useState<ComApercuPartage | null>(null);
@@ -600,7 +600,7 @@ function DialoguePartage({ projectId, c, selection, conversations, onFin }: { pr
       onConfirm={() => {
         if (!apercu) { void lireApercu(); return; }
         comApi.partager(projectId, c.id, { messageIds: selection, cibleId, ...(note.trim() ? { note: note.trim() } : {}), empreinte: apercu.empreinte })
-          .then(() => { vider(); onFin("Extrait partagé : la conversation d’origine garde son audience."); })
+          .then(() => { accepte(s); onFin("Extrait partagé : la conversation d’origine garde son audience."); })
           .catch((err: unknown) => { setApercu(null); setError(erreur(err, "Le partage a été refusé.")); });
       }}>
       <label>Conversation de destination
@@ -623,7 +623,7 @@ function DialoguePartage({ projectId, c, selection, conversations, onFin }: { pr
 function DialogueAction({ projectId, message, membres, onFin }: { projectId: string; message: ComMessage; membres: ComMembre[]; onFin: (ok: string | null) => void }) {
   const access = useProjectAccess(projectId);
   const lecteur = access.role === "lecteur";
-  const { s, changer, champ, vider } = useFormulaireGarde<{ type: "demande" | "observation-studio"; audience: CommentAudience; responderId: string; echeance: string; studyId: string; variantId: string }>(
+  const { s, changer, champ, accepte } = useFormulaireGarde<{ type: "demande" | "observation-studio"; audience: CommentAudience; responderId: string; echeance: string; studyId: string; variantId: string }>(
     cleReglageGarde(projectId, "action-liee", message.id), { type: "demande", audience: lecteur ? "projet" : "equipe", responderId: membres[0]?.id ?? "", echeance: "", studyId: "", variantId: "" }, ["type", "audience", "responderId", "echeance", "studyId"]);
   const { type, audience, responderId, echeance, studyId, variantId } = s;
   const setType = champ("type"), setAudience = champ("audience"), setResponderId = champ("responderId"), setEcheance = champ("echeance"), setVariantId = champ("variantId");
@@ -641,7 +641,7 @@ function DialogueAction({ projectId, message, membres, onFin }: { projectId: str
       onConfirm={() => {
         if (!apercu) { comApi.apercuAction(projectId, message.id, input()).then((a) => { setApercu(a); setError(null); }).catch((err: unknown) => setError(erreur(err, "L’aperçu n’a pas pu être établi."))); return; }
         comApi.action(projectId, message.id, { ...input(), empreinte: apercu.empreinte })
-          .then(() => { vider(); onFin(type === "demande" ? "Demande de précision créée : son état est suivi dans « Demandes de précision »." : "Observation Studio ouverte : son suivi se fait dans Studio."); })
+          .then(() => { accepte(s); onFin(type === "demande" ? "Demande de précision créée : son état est suivi dans « Demandes de précision »." : "Observation Studio ouverte : son suivi se fait dans Studio."); })
           .catch((err: unknown) => { setApercu(null); setError(erreur(err, "L’action a été refusée.")); });
       }}>
       <label>Action

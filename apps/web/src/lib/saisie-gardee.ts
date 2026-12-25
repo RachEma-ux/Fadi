@@ -308,6 +308,7 @@ export const brouillonGarde = (cle: string): boolean => { const s = gardees.get(
  */
 export function viderBrouillonGarde<T>(cle: string, envoye: (courant: T) => boolean): boolean {
   const s = gardees.get(cle) as SaisieGardee<T> | undefined;
+  s?.confier(false);
   if (!s || s.propre()) return true;
   if (!envoye(s.etat().saisie)) return false;
   s.abandonnerTexte();

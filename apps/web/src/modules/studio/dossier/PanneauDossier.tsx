@@ -133,7 +133,7 @@ function NouvelleFeuille({ projectId, studyId, variantId, revisionId, revision, 
   projectId: string; studyId: string; variantId: string; revisionId: string; revision: StudioDocument; feuilles: StudioSheet[]; surCree: () => Promise<unknown>;
 }) {
   const nommer = useNommeRevision();
-  const { s, changer: setS, modifier: regler, demande, accepte } = useFormulaireGarde<SaisieFeuilleUi>(cleBrouillonGarde(projectId, "feuille", studyId), saisieInitiale(feuilles), ["titre", "auteur", "calques"]);
+  const { s, changer: setS, modifier: regler, demande, accepte } = useFormulaireGarde<SaisieFeuilleUi>(cleBrouillonGarde(projectId, "feuille", studyId, variantId), saisieInitiale(feuilles), ["titre", "auteur", "calques"]);
   const [erreur, setErreur] = useState("");
   const [enCours, setEnCours] = useState(false);
   const calques = calquesProposes(revision);
@@ -201,10 +201,10 @@ const LIBELLES_BORDS = { xMin: "X minimum", yMin: "Y minimum", xMax: "X maximum"
  */
 function VuesCoupe({ projectId, studyId, variantId, vues, revision, ecriture, surChange }: { projectId: string; studyId: string; variantId: string; vues: StudioSectionView[]; revision: StudioDocument; ecriture: boolean; surChange: () => Promise<unknown> }) {
   const nommer = useNommeRevision();
-  const { s: vue, champ, accepte } = useFormulaireGarde<SaisieVueCoupe>(cleBrouillonGarde(projectId, "vue-coupe", studyId), VUE_COUPE_VIDE, ["nom", "z", "cadrage"]);
+  const { s: vue, champ, accepte } = useFormulaireGarde<SaisieVueCoupe>(cleBrouillonGarde(projectId, "vue-coupe", studyId, variantId), VUE_COUPE_VIDE, ["nom", "z", "cadrage"]);
   const { nom, z, cadrage, echelle, trait, hachure } = vue;
   const setNom = champ("nom"), setZ = champ("z"), setCadrage = champ("cadrage"), setEchelle = champ("echelle"), setTrait = champ("trait"), setHachure = champ("hachure");
-  const [annotation, setAnnotation] = useBrouillonGarde<Record<string, string>>(cleBrouillonGarde(projectId, "annotation-coupe", studyId), SANS_ANNOTATION, (a) => Object.values(a).some((x) => x.trim() !== ""));
+  const [annotation, setAnnotation] = useBrouillonGarde<Record<string, string>>(cleBrouillonGarde(projectId, "annotation-coupe", studyId, variantId), SANS_ANNOTATION, (a) => Object.values(a).some((x) => x.trim() !== ""));
   const [erreur, setErreur] = useState("");
   const [enCours, setEnCours] = useState(false);
   async function agir(action: () => Promise<unknown>) {

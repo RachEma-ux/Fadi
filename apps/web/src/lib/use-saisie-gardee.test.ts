@@ -68,6 +68,14 @@ describe("brouillon gardé quand l'écran est quitté", () => {
     confierBrouillonGarde(cle, false);
     expect(saisieEnDanger()).toBe(true);
   });
+  it("confié puis accepté : le même texte retapé est de nouveau protégé au rechargement", () => {
+    rendre(cle);
+    changer({ texte: "D'accord", lecteurs: false });
+    confierBrouillonGarde(cle, true);
+    expect(viderBrouillonGarde<typeof VIDE>(cle, (c) => c.texte === "D'accord")).toBe(true);
+    changer({ texte: "D'accord", lecteurs: false });
+    expect(saisieEnDanger()).toBe(true);
+  });
   it("projet devenu inaccessible : ses saisies sont oubliées, pas celles des autres", () => {
     for (const p of ["p1", "p2"]) { rendre(cleBrouillonGarde(p, "demande")); changer({ texte: "x", lecteurs: false }); saisiePour(`etape:${p}:3:note`, "").taper("y"); }
     oublierSaisiesDe("p1");
