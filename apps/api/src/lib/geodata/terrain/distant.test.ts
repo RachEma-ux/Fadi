@@ -1,6 +1,6 @@
 // Fond mondial à la demande (TER-09) — service terrain-distant et lecture par l'API, sans base ni réseau : l'origine est
 // simulée (transport de test) et sert des dalles synthétiques « test seulement » ; aucune donnée réelle.
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
@@ -11,7 +11,7 @@ import { BUDGET_DISTANT_DEFAUT, ErreurDistante, lirePlageOrigine, ServiceDistant
 import { courbesDistantes, grilleExportDistante, grilleMetrique, oublierDistants, statistiquesDistantes, valeursDistantes } from "./fond-mondial.js";
 import { espacementMetrique, pente } from "@parcours/geodata-model";
 import { invaliderCaches, tuileTerrain, type Executeur, type SourceTerrain } from "./services.js";
-import { ACQ_TEST, ficheDistanteTest, HOTE_TEST, MODELE_TEST, origineTest, PAS_TEST, urlTest } from "./fixtures-distantes.js";
+import { ACQ_TEST, centreTuile, ficheDistanteTest, HOTE_TEST, MODELE_TEST, octetsTuiles, origineTest, PAS_TEST, urlTest } from "./fixtures-distantes.js";
 import { ecrireFixture, octetsFixture } from "./fixtures-synthetiques.js";
 import { demanderExport, traiterUnExport } from "./exports.js";
 import { comparerPoint, comparerZone } from "./comparaison.js";
@@ -455,8 +455,72 @@ describe("garde de confidentialité des sites privés (SU-3)", () => {
     expect(v?.valeur).toBeCloseTo(550, 6);
     expect(origine.requetes).toBeGreaterThan(0);
   });
+
+  /** Deux lecteurs d'un même fichier tuilé, déjà ouvert : plages envoyées au service et promesses rejetées sans écouteur. */
+  const fichierPartage = async (f: (o: { lire: (sitePrive: boolean, tuile: number) => Promise<number | undefined>; blocs: () => string[]; appels: ReturnType<typeof vi.spyOn> }) => Promise<void>) => {
+    const url = urlTest("N46E008"), ancien = ORIGINE.get(url)!;
+    ORIGINE.set(url, { octets: octetsTuiles(), etag: "\"t1\"" });
+    const rejets: unknown[] = [];
+    const ecoute = (e: unknown) => { rejets.push(e); };
+    process.on("unhandledRejection", ecoute);
+    await demarrer();
+    const ex = executeur();
+    await valeursDistantes(ex, source(), [centreTuile(0)]);
+    const appels = vi.spyOn(globalThis, "fetch");
+    const plage = (i: unknown) => /^bytes=(\d+)-(\d+)$/.exec((i as { headers: Record<string, string> }).headers["Range"]!)!.slice(1).map(Number) as [number, number];
+    try {
+      await f({
+        lire: async (sitePrive, tuile) => (await dansContexteConfidentiel(sitePrive, () => valeursDistantes(ex, source(), [centreTuile(tuile)])))[0]?.valeur,
+        blocs: () => appels.mock.calls.map(([, i]) => { const [a, z] = plage(i); return `${a / TAILLE_BLOC}..${(z + 1) / TAILLE_BLOC - 1}`; }),
+        appels,
+      });
+      // Un rejet sans écouteur est signalé par Node après la file des microtâches : un tour complet suffit à le voir.
+      await new Promise((ok) => setImmediate(ok));
+      expect(rejets).toEqual([]);
+    } finally { appels.mockRestore(); process.off("unhandledRejection", ecoute); ORIGINE.set(url, ancien); }
+  };
+
+  it.each([
+    ["compte sans site, puis compte au site privé", [false, true]],
+    ["compte au site privé, puis compte sans site", [true, false]],
+  ])("deux lectures simultanées du même fichier (%s) : chacune suit la règle de son compte", async (_nom, ordre) => {
+    await fichierPartage(async ({ lire, blocs }) => {
+      const r = await Promise.allSettled(ordre.map((prive) => lire(prive, prive ? 13 : 6)));
+      ordre.forEach((prive, k) => expect(r[k]).toMatchObject(prive ? { status: "rejected", reason: { etat: "refuse" } } : { status: "fulfilled", value: 106 }));
+      expect(blocs()).toEqual(["6..7"]);
+    });
+  });
+
+  it("une lecture refusée puis une lecture permise du même fichier : seule la seconde est envoyée", async () => {
+    await fichierPartage(async ({ lire, blocs }) => {
+      await expect(lire(true, 13)).rejects.toMatchObject({ etat: "refuse" });
+      expect(blocs()).toEqual([]);
+      expect(await lire(false, 6)).toBe(106);
+      expect(blocs()).toEqual(["6..7"]);
+    });
+  });
+
+  it("service en échec pendant deux lectures qui partagent un bloc : chacune reçoit son motif, aucun rejet sans écouteur", async () => {
+    await fichierPartage(async ({ lire, blocs, appels }) => {
+      // Tuile 6 : blocs 6 et 7, réponse retenue. Tuile 7 : bloc 7 déjà demandé, bloc 8 refusé aussitôt.
+      let lacher = () => {};
+      const retenue = new Promise<void>((ok) => { lacher = ok; });
+      const echec = () => new Response(JSON.stringify({ error: "indisponible", message: "service en échec" }), { status: 503 });
+      appels.mockImplementation(async () => { if (appels.mock.calls.length === 1) await retenue; return echec(); });
+      const premiere = lire(false, 6);
+      await vi.waitFor(() => expect(blocs()).toEqual(["6..7"]));
+      const seconde = lire(false, 7);
+      await vi.waitFor(() => expect(blocs()).toEqual(["6..7", "8..8"]));
+      const fin = Promise.allSettled([premiere, seconde]);
+      await new Promise((ok) => setImmediate(ok));
+      lacher();
+      for (const r of await fin) expect(r).toMatchObject({ status: "rejected", reason: { etat: "indisponible", message: "service en échec" } });
+    });
+  });
+
   /** Base simulée d'un export mondial : la version publiée, l'état du site du demandeur, puis l'issue écrite. */
-  const base = (siteActif: boolean) => {
+  const base = (siteActif: boolean | (() => boolean), emprise = [8.2, 47.2, 8.25, 47.25]) => {
+    const actif = () => (typeof siteActif === "function" ? siteActif() : siteActif);
     const pins = executeur();
     const ecrites: { sql: string; p: unknown[] }[] = [];
     const ligne = {
@@ -464,10 +528,10 @@ describe("garde de confidentialité des sites privés (SU-3)", () => {
       reference_verticale: FICHE.referenceVerticale, nodata: -9999, etiquette: FICHE.etiquette, etat_le: new Date(0), srid_natif: 4326, altitude: null, pente: null, ombrage: null, rapport: null, etat_qualite: null,
       ouest: -180, sud: -90, est: 180, nord: 90, lat: 47,
     };
-    const pris = { id: "gdte_mondial", demandeur_id: "compte-essai", terrain_version_id: ligne.id, format: "geotiff", emprise: [8.2, 47.2, 8.25, 47.25], equidistance: null, tentatives: 0 };
+    const pris = { id: "gdte_mondial", demandeur_id: "compte-essai", terrain_version_id: ligne.id, format: "geotiff", emprise, equidistance: null, tentatives: 0 };
     const query = async (sql: string, p: unknown[] = []) => {
       if (sql.includes("FROM geodata_terrain_versions v")) return { rows: [ligne], rowCount: 1 };
-      if (sql.includes("FROM geodata_sites")) { expect(p).toEqual(["compte-essai"]); return { rows: siteActif ? [{}] : [], rowCount: siteActif ? 1 : 0 }; }
+      if (sql.includes("FROM geodata_sites")) { expect(p).toEqual(["compte-essai"]); const rows = actif() ? [{}] : []; return { rows, rowCount: rows.length }; }
       if (sql.includes("FOR UPDATE SKIP LOCKED")) return { rows: [pris], rowCount: 1 };
       if (/^(INSERT INTO geodata_(terrain_exports|journal)|UPDATE geodata_terrain_exports)/.test(sql)) { ecrites.push({ sql, p }); return { rows: [], rowCount: 1 }; }
       if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql)) return { rows: [], rowCount: 0 };
@@ -504,6 +568,23 @@ describe("garde de confidentialité des sites privés (SU-3)", () => {
     // Témoin : même export, aucun site actif, l'origine est bien lue.
     await traiterUnExport(base(false).c, stockage);
     expect(origine.requetes).toBeGreaterThan(0);
+  });
+
+  it("site devenu actif pendant la préparation : la dalle suivante n'est pas lue et le motif est consigné", async () => {
+    await demarrer();
+    const stockage = new StockageTerrain(racine);
+    await stockage.preparer();
+    // Deux dalles ; le site devient actif après la première.
+    let relu = 0;
+    const { c, ecrites } = base(() => ++relu > 1, [8.95, 47.2, 9.05, 47.25]);
+    const appels = vi.spyOn(globalThis, "fetch");
+    try {
+      expect(await traiterUnExport(c, stockage)).toBe(true);
+      const lues = appels.mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/source/"));
+      expect(lues.length).toBeGreaterThan(0);
+      expect(new Set(lues.map((u) => u.split("/").at(-1)))).toEqual(new Set(["N47E008"]));
+    } finally { appels.mockRestore(); }
+    expect(ecrites.at(-1)!.p).toContain(MOTIFS_ECHEC_EXPORT["site-prive"]);
   });
 });
 

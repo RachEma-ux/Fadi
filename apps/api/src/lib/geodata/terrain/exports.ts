@@ -22,7 +22,7 @@ import type { Pool, PoolClient } from "pg";
 import { type EmpriseExport, dxfCourbes, exportTropGrand, geojsonCourbes, LIMITE_POINTS_EXPORT_DISTANT, mesurerExport, MOTIFS_ECHEC_EXPORT, motifEchecExport, verifierEquidistance, type MetadonneesCourbes } from "@parcours/geodata-model";
 import { connexionPerdue } from "../../../db/pool-options.js";
 import { newId } from "../../ids.js";
-import { sitePriveActifCourant, sitePriveActifDuCompte } from "../confidentialite.js";
+import { avecControleAvantLecture, sitePriveActifCourant, sitePriveActifDuCompte } from "../confidentialite.js";
 import { empreinteFichier, type StockageTerrain } from "./stockage.js";
 import { courbesExportDistantes, equidistanceDistante, ErreurDistante, grilleExportDistante, verifierDallesExport, type GrilleExport } from "./fond-mondial.js";
 import { equidistanceExigeeVersion } from "./traitement.js";
@@ -202,12 +202,12 @@ async function fabriquer(c: PoolClient, stockage: StockageTerrain, t: ExportPris
   // Droits relus à la préparation, comme à la demande et au téléchargement.
   exigerUsage(s, "export");
   exigerUsage(s, "telechargement");
-  // Le travailleur n'a pas le contexte de la requête : l'état du demandeur est relu avant toute lecture à l'origine.
-  if (s.distant && await sitePriveActifDuCompte(c, t.demandeur_id)) throw sitePriveRefuse();
+  // Le travailleur n'a pas le contexte de la requête : l'état du demandeur est relu avant chaque dalle lue à l'origine.
+  const lire = <T>(f: () => Promise<T>) => avecControleAvantLecture(async () => { if (await sitePriveActifDuCompte(c, t.demandeur_id)) throw sitePriveRefuse(); }, f);
   const nom = nomFichierExport(t.format, s.produit, t.equidistance);
   if (t.format === "geotiff") {
     const provisoire = `${dossier}/grille.tif`;
-    const grille = s.distant ? await grilleExportDistante(c, s, t.emprise) : null;
+    const grille = s.distant ? await lire(() => grilleExportDistante(c, s, t.emprise)) : null;
     if (s.distant && !grille) throw new ServiceRefuse(422, "sans_valeur", MOTIFS_ECHEC_EXPORT["sans-valeur"]);
     if (grille) await ecrireGrille(stockage.chemin(provisoire), grille);
     const fenetre = grille ? [grille.ouest, grille.nord - grille.hauteur * grille.pasY, grille.ouest + grille.largeur * grille.pasX, grille.nord] as const : fenetreExport(await empriseNative(c, s, t.emprise), s.bornes);
@@ -227,7 +227,7 @@ async function fabriquer(c: PoolClient, stockage: StockageTerrain, t: ExportPris
   }
   const eq = t.equidistance!;
   const srid = t.format === "courbes-geojson" ? 4326 : s.srid;
-  const courbes = s.distant ? await courbesExportDistantes(c, s, t.emprise, eq, srid) : await courbesExport(c, s, t.emprise, eq, srid);
+  const courbes = s.distant ? await lire(() => courbesExportDistantes(c, s, t.emprise, eq, srid)) : await courbesExport(c, s, t.emprise, eq, srid);
   if (!courbes.length) throw new ServiceRefuse(422, "aucune_courbe", MOTIFS_ECHEC_EXPORT["aucune-courbe"]);
   if (t.format === "courbes-geojson") {
     await writeFile(stockage.chemin(`${dossier}/${nom}`), geojsonCourbes(courbes, metaCourbes(s, eq, "EPSG:4326 (WGS 84, longitude puis latitude)", "degre")));

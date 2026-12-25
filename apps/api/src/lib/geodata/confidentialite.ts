@@ -28,12 +28,22 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { decisionSortie, type SortieReseau } from "@parcours/geodata-model";
 
-interface ContexteConfidentiel { readonly sitePriveActif: boolean }
+interface ContexteConfidentiel {
+  readonly sitePriveActif: boolean;
+  /** Travailleur : contrôle à refaire avant chaque dalle lue à l'origine ; lève l'erreur qui arrête la lecture. */
+  readonly avantLecture?: () => Promise<void>;
+}
 
 const contexte = new AsyncLocalStorage<ContexteConfidentiel>();
 
 /** Exécute `f` dans le contexte d'une requête : `sitePriveActif` vrai = sorties gardées refusées. */
 export const dansContexteConfidentiel = <T>(sitePriveActif: boolean, f: () => T): T => contexte.run({ sitePriveActif }, f);
+
+/** Exécute `f` hors requête (travailleur) : `avantLecture` est rejoué avant chaque dalle lue à l'origine. */
+export const avecControleAvantLecture = <T>(avantLecture: () => Promise<void>, f: () => T): T => contexte.run({ sitePriveActif: false, avantLecture }, f);
+
+/** Rejoue le contrôle du travailleur, s'il y en a un ; sans effet pendant une requête. */
+export const controlerAvantLecture = async (): Promise<void> => { await contexte.getStore()?.avantLecture?.(); };
 
 /** Motif du refus d'une sortie dans le contexte courant, ou null si elle est permise. */
 export function sortieRefusee(sortie: SortieReseau): string | null {

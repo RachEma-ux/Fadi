@@ -31,6 +31,39 @@ const dalle = (lon: number, lat: number, valeur: (c: number, l: number) => numbe
   octetsFixture({ geographique: true, largeur: 120, hauteur: 120, pas: PAS_TEST, origine: [lon, lat + 1], valeur, nodata: -9999 });
 export const urlTest = (d: string) => MODELE_TEST.replaceAll("{lat}", d.slice(0, 3)).replaceAll("{lon}", d.slice(3));
 
+/**
+ * GeoTIFF Float32 tuilé, non compressé, 1024 × 1024 en 16 tuiles de 256 × 256 sur la dalle N46E008, comme un vrai COG :
+ * la tuile `t` vaut 100 + t partout et tient à cheval sur les blocs `t` et `t + 1` du cache.
+ */
+export function octetsTuiles(): Buffer {
+  const cote = 1024, tuile = 256, nb = 16, octetsTuile = 4 * tuile * tuile, tete = 1024;
+  const b = Buffer.alloc(tete + nb * octetsTuile);
+  const suite = (pas: number, v: readonly number[], ecrire: (x: Buffer, v: number, o: number) => void) => { const x = Buffer.alloc(pas * v.length); v.forEach((n, k) => ecrire(x, n, pas * k)); return x; };
+  const doubles = (v: readonly number[]) => suite(8, v, (x, n, o) => x.writeDoubleLE(n, o));
+  const longs = (v: readonly number[]) => suite(4, v, (x, n, o) => x.writeUInt32LE(n, o));
+  const courts = (v: readonly number[]) => suite(2, v, (x, n, o) => x.writeUInt16LE(n, o));
+  const rang = Array.from({ length: nb }, (_, t) => t);
+  // [étiquette, type, nombre, valeur ou données]
+  const champs: readonly (readonly [number, number, number, number | Buffer])[] = [
+    [256, 4, 1, cote], [257, 4, 1, cote], [258, 3, 1, 32], [259, 3, 1, 1], [262, 3, 1, 1], [277, 3, 1, 1], [284, 3, 1, 1], [322, 4, 1, tuile], [323, 4, 1, tuile],
+    [324, 4, nb, longs(rang.map((t) => tete + t * octetsTuile))], [325, 4, nb, longs(rang.map(() => octetsTuile))], [339, 3, 1, 3],
+    [33550, 12, 3, doubles([1 / cote, 1 / cote, 0])], [33922, 12, 6, doubles([0, 0, 0, 8, 47, 0])],
+    [34735, 3, 16, courts([1, 1, 0, 3, 1024, 0, 1, 2, 1025, 0, 1, 1, 2048, 0, 1, 4326])], [42113, 2, 6, Buffer.from("-9999\0")],
+  ];
+  b.write("II", 0); b.writeUInt16LE(42, 2); b.writeUInt32LE(8, 4); b.writeUInt16LE(champs.length, 8);
+  let fin = 8 + 2 + 12 * champs.length + 4;
+  champs.forEach(([etiquette, type, n, v], k) => {
+    const o = 10 + 12 * k;
+    b.writeUInt16LE(etiquette, o); b.writeUInt16LE(type, o + 2); b.writeUInt32LE(n, o + 4);
+    if (typeof v === "number") { b.writeUInt32LE(v, o + 8); return; }
+    b.writeUInt32LE(fin, o + 8); v.copy(b, fin); fin += v.length;
+  });
+  for (const t of rang) for (let k = 0; k < tuile * tuile; k++) b.writeFloatLE(100 + t, tete + t * octetsTuile + 4 * k);
+  return b;
+}
+/** Centre de la tuile `t` de {@link octetsTuiles}, en longitude et latitude. */
+export const centreTuile = (t: number): [number, number] => [8 + ((t % 4) * 256 + 128.5) / 1024, 47 - (Math.floor(t / 4) * 256 + 128.5) / 1024];
+
 export type ModeOrigine = "normal" | "panne" | "redirection" | "ignore-plage" | "lent";
 
 /** Origine simulée : dalles, mode de panne, compteur de requêtes. */

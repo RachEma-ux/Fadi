@@ -451,6 +451,8 @@ class ReponseService extends BaseResponse {
 export class ClientServiceDistant extends BaseClient {
   /** Dernier refus reçu (geotiff remplace l'erreur d'un bloc par une erreur générique : l'état est relu ici). */
   derniereErreur: ErreurDistante | null = null;
+  /** Nombre de refus reçus depuis l'ouverture. */
+  echecs = 0;
   constructor(base: string, readonly cle: string, readonly dalle: string | null, private readonly surEpinglage: (url: string, e: EpinglageDistant) => Promise<void>, private readonly delaiMs = 30_000) {
     super(`${base}/source/${cle}/${dalle ?? "-"}`);
   }
@@ -458,7 +460,7 @@ export class ClientServiceDistant extends BaseClient {
   override async request({ headers, signal }: { headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<BaseResponse> {
     let r: Response;
     const signaux = [AbortSignal.timeout(this.delaiMs), ...(signal ? [signal] : [])];
-    const echec = (e: ErreurDistante) => { this.derniereErreur = e; return e; };
+    const echec = (e: ErreurDistante) => { this.derniereErreur = e; this.echecs++; return e; };
     // Garde SU-3 : site privé actif dans l'espace du demandeur → aucune lecture distante, avant tout appel.
     const refus = sortieRefusee("terrain-distant");
     if (refus) throw echec(new ErreurDistante("refuse", refus));

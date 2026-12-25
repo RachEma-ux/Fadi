@@ -14,6 +14,7 @@ import {
   couleurContinue, courbesDeNiveau, dallesEmprise, empriseDalle, EQUIDISTANCES, espacementMetrique, LIMITES_FOND_MONDIAL, latitudeMercator, memeSource, nomDalle, ombrage,
   couleurOrientation, orientation, PALETTE_ALTITUDE, PALETTE_PENTE, pente, sansValeur, statistiquesZone, verifierEquidistance, zoomMinimalTuiles, type AcquisitionDistante, type EpinglageDistant, type StatistiquesZone,
 } from "@parcours/geodata-model";
+import { controlerAvantLecture, sortieRefusee } from "../confidentialite.js";
 import { adresseServiceDistant, ClientServiceDistant, ErreurDistante, TAILLE_BLOC } from "./distant.js";
 import { georef, lireFenetreTuilee, ServiceRefuse, valeursDansTiff, type Executeur, type SourceTerrain } from "./services.js";
 import { equidistanceExigeeVersion } from "./traitement.js";
@@ -64,6 +65,20 @@ export function oublierDistants(): void {
   epingles.clear();
 }
 
+/**
+ * geotiff garde les promesses des blocs demandés par tous les lecteurs d'un même fichier. Chacune est écoutée dès son
+ * envoi, pour qu'un échec du service ne reste jamais sans destinataire ; le lecteur reçoit toujours son erreur.
+ */
+function ecouterLesBlocs(tiff: GeoTIFF): GeoTIFF {
+  const source = tiff.source as unknown as { blockRequests: Map<number, Promise<void>>; fetchBlocks(signal?: AbortSignal): void };
+  const envoyer = source.fetchBlocks.bind(source);
+  source.fetchBlocks = (signal) => {
+    envoyer(signal);
+    for (const p of source.blockRequests.values()) p.catch(() => undefined);
+  };
+  return tiff;
+}
+
 async function ouvrir(ex: Executeur, s: SourceTerrain, dalle: string | null): Promise<Ouvert> {
   const k = `${s.id}|${dalle ?? "-"}`;
   const deja = ouverts.get(k);
@@ -78,7 +93,7 @@ async function ouvrir(ex: Executeur, s: SourceTerrain, dalle: string | null): Pr
   const client = new ClientServiceDistant(base, s.cle, dalle, (url, e) => epingler(ex, s.id, url, dalle, e));
   const p = (async (): Promise<Ouvert> => {
     try {
-      return { tiff: await fromCustomClient(client, { blockSize: TAILLE_BLOC, cacheSize: 64 } as Parameters<typeof fromCustomClient>[1]), client, le: Date.now() };
+      return { tiff: ecouterLesBlocs(await fromCustomClient(client, { blockSize: TAILLE_BLOC, cacheSize: 64 } as Parameters<typeof fromCustomClient>[1])), client, le: Date.now() };
     } catch (e) {
       const err = client.derniereErreur ?? (e instanceof ErreurDistante ? e : null);
       if (err?.etat === "hors-couverture") return { tiff: null, client: null, le: Date.now() };
@@ -92,14 +107,19 @@ async function ouvrir(ex: Executeur, s: SourceTerrain, dalle: string | null): Pr
 
 /** Exécute une lecture geotiff sur un COG distant ; null hors couverture ; l'état réel du refus est relu sur le client. */
 async function surDalle<T>(ex: Executeur, s: SourceTerrain, dalle: string | null, f: (t: GeoTIFF) => Promise<T>): Promise<T | null> {
+  // Contrôles de la requête, faits avant toute ouverture et toute lecture par geotiff.
+  const refus = sortieRefusee("terrain-distant");
+  if (refus) throw new ErreurDistante("refuse", refus);
+  await controlerAvantLecture();
   const o = await ouvrir(ex, s, dalle);
   if (!o.tiff || !o.client) return null;
-  o.client.derniereErreur = null;
+  const echecsAvant = o.client.echecs;
   try {
     return await f(o.tiff);
   } catch (e) {
     if (e instanceof ServiceRefuse) throw e;
-    const err = o.client.derniereErreur as ErreurDistante | null;
+    // Seul un échec survenu pendant cette lecture l'explique ; une autre lecture du même fichier ne l'efface pas.
+    const err = o.client.echecs > echecsAvant ? o.client.derniereErreur : null;
     if (err?.etat === "hors-couverture") return null;
     throw err ?? (e instanceof ErreurDistante ? e : new ErreurDistante("indisponible", `Lecture distante en échec (${(e as Error).message}).`));
   }
