@@ -207,6 +207,8 @@ import {
   ID_ALTITUDE_TERRAIN,
   PLAFOND_POINTS_TERRAIN_SITE,
   altitudeTerrainSite,
+  departLectureTerrain,
+  memeDepartLecture,
   construireTerrainSite,
   controlerReferences,
   depuisDessin,
@@ -6348,6 +6350,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const terrainCharge = terrainSiteDe(hist.present.modele);
   const zeroTerrain = (): number | null => plancheDe(indexRef.current).altitudeRef ?? null;
   const systemeVerticalTerrain = systemeVerticalPlanche(plancheDe(indexPlanches).altitudeQualite, annotationsDe(hist.present.modele.annotations).reglages?.pointDeBase) || null;
+  /** État du dessin dont dépend une altitude lue dans GeoData, pris au moment de l'appel. */
+  const departTerrain = () => {
+    const m = histRef.current.present.modele, p = plancheDe(indexRef.current);
+    return departLectureTerrain(m, indexRef.current.courante, p.altitudeRef ?? null, systemeVerticalPlanche(p.altitudeQualite, annotationsDe(m.annotations).reglages?.pointDeBase) || null);
+  };
   const separateurTerrain = LANGUE_INTERFACE === "en" ? "." : ",";
   const motTerrain = (x: number, d = 2) => x.toFixed(d).replace(".", separateurTerrain);
   const messageErreurTerrain = (e: unknown): string => {
@@ -6405,7 +6412,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteTerrain(null);
     setProgressionTerrain({ n: 0, total: plan.lignes.length });
     // La réponse appartient à la Planche qui l'a demandée : si une autre est ouverte entre-temps, rien n'y est posé.
-    const demandeur = indexRef.current.courante;
+    const depart = departTerrain(), demandeur = depart.planche;
     let lu: Awaited<ReturnType<typeof lireRangs>>;
     try {
       lu = await lireRangs(plan.lignes, p.pas, p.produit, (n) => setProgressionTerrain({ n, total: plan.lignes.length }));
@@ -6416,6 +6423,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     setProgressionTerrain(null);
     if (indexRef.current.courante !== demandeur) return;
+    if (!memeDepartLecture(depart, departTerrain())) return setErreurTerrain(t("planche.terrain.erreur.change"));
     const refus = controlerReferences(lu.sources, systemeVerticalTerrain);
     if (refus) {
       const ref = lu.sources.map(referenceVerticaleDe).find((x) => x) ?? t("planche.terrain.non-declare");
@@ -6456,12 +6464,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const a = altitudeTerrainSite(m, point.x, point.y);
     let z: number | null = a?.z ?? null;
     let source = a ? t("planche.terrain.altitude.terrain", { version: a.sourceLeve ?? a.info.sources.map((s) => s.titre ?? s.versionId).join(", "), ref: a.info.referenceVerticale }) : "";
-    const demandeur = indexRef.current.courante;
+    const depart = departTerrain();
     if (z === null && emplacement && zero !== null) {
       try {
         const [lon, lat] = depuisDessin(emplacement, point.x, point.y);
         const r = await lireAltitudeGeoData(lon, lat, terrainCharge?.info.produit ?? saisieTerrain.produit);
-        if (indexRef.current.courante !== demandeur) return;
+        if (indexRef.current.courante !== depart.planche) return;
+        if (!memeDepartLecture(depart, departTerrain())) {
+          setNoteTerrain(null);
+          return setErreurTerrain(t("planche.terrain.erreur.change"));
+        }
         if (r.altitude !== null && r.source && !controlerReferences([r.source], systemeVerticalTerrain)) {
           z = r.altitude - zero;
           source = t("planche.terrain.altitude.geodata", { version: r.source.titre ?? r.source.versionId, ref: referenceVerticaleDe(r.source) ?? "" });
