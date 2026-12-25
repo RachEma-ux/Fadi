@@ -190,6 +190,45 @@ export function SectionAltitudes({ modele, ids, reference, systemeVertical }: { 
   );
 }
 
+/**
+ * Contour du ciel masqué : un polygone par intervalle couvert de chaque tranche (un objet en hauteur laisse le ciel
+ * dessous), réunis en retirant les bords communs à deux tranches voisines. Dessinés, ces bords laisseraient de fines
+ * lignes claires dans la zone masquée.
+ */
+export function contourMasques(s: ResultatCourseSolaire["silhouette"], xy: (azimut: number, hauteur: number) => [number, number]): string {
+  const pt = (azimut: number, hauteur: number) => xy(azimut, hauteur).map((v) => (Math.round(v * 1e3) / 1e3).toString()).join(",");
+  const nb = s.intervalles.length;
+  // Sommets d'un bord : les hauteurs des deux tranches voisines, pour que chaque segment commun soit le même des deux côtés.
+  const bord = (k: number, lo: number, hi: number) =>
+    [...new Set([lo, hi, ...[k - 1, k].flatMap((j) => (s.intervalles[(j + nb) % nb] ?? []).flat())])]
+      .filter((h) => h >= lo && h <= hi)
+      .sort((a, b) => a - b)
+      .map((h) => pt(k * s.pas, h));
+  const suites = new Map<string, string[]>();
+  const retirer = (de: string, a: string): boolean => {
+    const i = suites.get(de)?.indexOf(a) ?? -1;
+    if (i >= 0) suites.get(de)!.splice(i, 1);
+    return i >= 0;
+  };
+  s.intervalles.forEach((liste, k) => {
+    for (const [lo, hi] of liste) {
+      const tour = [...bord(k, lo, hi).reverse(), ...bord(k + 1, lo, hi)];
+      tour.forEach((de, i) => {
+        const a = tour[(i + 1) % tour.length]!;
+        if (de !== a && !retirer(a, de)) suites.set(de, [...(suites.get(de) ?? []), a]);
+      });
+    }
+  });
+  let d = "";
+  for (const depart of suites.keys())
+    while (suites.get(depart)?.length) {
+      const trace = [depart];
+      for (let p = suites.get(depart)!.pop(); p !== undefined && p !== depart; p = suites.get(p)?.pop()) trace.push(p);
+      d += `M${trace.join("L")}Z`;
+    }
+  return d;
+}
+
 /** Diagramme solaire (projection stéréographique, nord en haut) : courses du 21 juin, 21 mars, 21 décembre et masques. */
 export function DiagrammeCourseSolaire({ resultat, reference, systemeVertical, onFermer }: { resultat: ResultatCourseSolaire; reference: number | null; systemeVertical?: string; onFermer: () => void }) {
   const R = 150;
@@ -200,11 +239,7 @@ export function DiagrammeCourseSolaire({ resultat, reference, systemeVertical, o
     return [C + r * Math.sin(a), C - r * Math.cos(a)];
   };
   const s = resultat.silhouette;
-  // Masques : un quadrilatère par intervalle couvert de chaque tranche (un objet en hauteur laisse le ciel dessous).
-  const pt = ([x, y]: [number, number]) => `${x.toFixed(1)},${y.toFixed(1)}`;
-  const masque = s.intervalles
-    .flatMap((liste, k) => liste.map(([lo, hi]) => `M${pt(xy(k * s.pas, lo))}L${pt(xy((k + 1) * s.pas, lo))}L${pt(xy((k + 1) * s.pas, hi))}L${pt(xy(k * s.pas, hi))}Z`))
-    .join("");
+  const masque = contourMasques(s, xy);
   // Couleurs déjà en usage dans la Planche (aucune couleur nouvelle) : juin, mars, décembre ; journée choisie en bleu
   // pointillé (F17, lot 2).
   const p = resultat.point;

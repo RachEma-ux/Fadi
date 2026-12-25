@@ -137,4 +137,37 @@ describe("B9-h · demi-espace de la face porteuse", () => {
     expect(estMasque(s, 180, 20)).toBe(true);
     expect(estMasque(s, 180, 89)).toBe(false);
   });
+
+  it("le diagramme dit la même chose que le rayon, y compris sous une face tournée vers le bas", () => {
+    // Pentes de la face porteuse, sous-faces de surplomb comprises (z négatif) ; le point est dessus.
+    for (const inclinaison of [0, 20, 45, 70, 90, 110, 135, 160, 180]) {
+      for (const cap of [0, 90, 215]) {
+        const i = inclinaison * Math.PI / 180, a = cap * Math.PI / 180;
+        const n = [Math.sin(a) * Math.sin(i), Math.cos(a) * Math.sin(i), Math.cos(i)] as const;
+        const u = [Math.cos(a), -Math.sin(a), 0] as const;
+        const v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]] as const;
+        const sommet = (x: number, y: number) => [0, 1, 2].map((k) => u[k]! * x + v[k]! * y);
+        const positions = [...sommet(-1, -1), ...sommet(1, -1), ...sommet(0, 1)];
+        for (const nord of [0, 37]) {
+          const s = silhouetteMasques(point, [{ positions, triangles: [0, 1, 2] }], nord);
+          for (let k = 0; k < s.intervalles.length; k++) {
+            for (let hauteur = 0.5; hauteur < 90; hauteur += 1) {
+              const dessine = s.intervalles[k]!.some(([lo, hi]) => hauteur >= lo && hauteur < hi);
+              expect(dessine).toBe(estMasque(s, (k + 0.5) * s.pas, hauteur));
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("sous une sous-face inclinée à 45°, le haut du ciel est caché devant elle, le bas reste libre", () => {
+    // Plan x - z = 0, normale (1, 0, -1) : vers l'est, on voit sous le surplomb jusqu'à 45°.
+    const s = silhouetteMasques(point, [{ positions: [-1, -1, -1, 0, 1, 0, 1, -1, 1], triangles: [0, 1, 2] }]);
+    const est = s.intervalles[45]!;
+    expect(est).toHaveLength(1);
+    expect(est[0]![0]).toBeCloseTo(45, 1);
+    expect(est[0]![1]).toBe(90);
+    expect(s.intervalles[135]).toEqual([[0, 90]]);
+  });
 });
