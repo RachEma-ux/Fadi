@@ -131,5 +131,9 @@ describe("maximum de critères (G7-019)", () => {
     expect(phraseMaximum(m, 20, 17)).toBe("20 critères au plus.");
     expect(phraseMaximum(m, 20, 0)).toBe("20 critères au plus. Retirez-en un pour en ajouter un autre.");
     expect(phraseMaximum(m, 20, -2)).toBe("22 critères, pour 20 au plus. Tous restent lisibles. Pour enregistrer une modification, retirez-en 2.");
+    const c = MComparaison.contraintes;
+    expect([5, 0, -1].map((place) => phraseMaximum(c, 20, place))).toEqual(["20 contraintes au plus.",
+      "20 contraintes au plus. Retirez-en une pour en ajouter une autre.",
+      "21 contraintes, pour 20 au plus. Toutes restent lisibles. Pour enregistrer une modification, retirez-en 1."]);
   });
 });

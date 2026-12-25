@@ -230,6 +230,10 @@ try { for (const l of ["fr", "en"]) for (const w of [1280, 390]) {
   // Le maximum se lit avant d'être atteint.
   await voir(criteres, T("20 critères au plus.", "20 criteria at most."));
   await cap(p, criteres, "11a-maximum-annonce");
+  const contraintes = p.getByTestId("studio05-contraintes-dures");
+  const plis = contraintes.locator("xpath=ancestor::details[1]");
+  if (!await plis.evaluate(e => e.open)) await plis.locator(":scope > summary").click();
+  await voir(contraintes, T("20 contraintes au plus.", "20 constraints at most."));
   for (let n = 1; n < 20; n++) await ajouter.click();
   await voir(criteres, T("20 critères au plus. Retirez-en un pour en ajouter un autre.", "20 criteria at most. Remove one to add another."));
   assert.equal(await ajouter.isDisabled(), true);
@@ -261,6 +265,13 @@ try { for (const l of ["fr", "en"]) for (const w of [1280, 390]) {
   assert.equal(lectures, 1, "aucun nouvel essai avant le délai");
   await cap(p, catalogue, "10a-attendre");
   await voir(catalogue, T("Vous pouvez réessayer.", "You can try again."));
+  // Absent de ce serveur : une autre phrase, sans délai à attendre.
+  refus = { status: 404 };
+  await reessayer.click();
+  await voir(catalogue, T("Le catalogue est absent de ce serveur.", "The catalogue is missing from this server."));
+  assert.equal(await catalogue.getByRole("status").count(), 0);
+  assert.equal(await reessayer.isDisabled(), false);
+  await cap(p, catalogue, "10c-absent");
   refus = { status: 403 };
   await reessayer.click();
   await voir(catalogue, T("Ce compte n’a pas le droit de lire le catalogue.", "This account is not allowed to read the catalogue."));
