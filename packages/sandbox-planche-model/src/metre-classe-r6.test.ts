@@ -27,7 +27,7 @@ function classer(m: Modele, ...chemins: string[][]) {
 function montant(m: Modele) {
   const l = lignesChiffrables(m, "metre-classe")!;
   return chiffrer(l, [{ code: "P", unite: "m²", prixUnitaire: "10", source: "Essai" }],
-    affectationsMetreClasse(l, l.map(x => x.id))!, null)!.total;
+    affectationsMetreClasse(l, l.map(({ id }) => ({ id })))!, null)!.total;
 }
 function reprises(avant: Modele, apres: Modele) {
   const delta = JSON.parse(JSON.stringify(differencePlanche(avant, apres)));

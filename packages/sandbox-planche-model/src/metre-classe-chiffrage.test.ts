@@ -38,10 +38,14 @@ it("reprend le total exact du tableau sans compter le volume inconnu ni le non-c
   expect(ls[0]?.chemins).toEqual([[a], [b]]);
   expect(ls[1]?.chemins).toEqual([[c]]);
   expect(rapport.nonClasses.chemins).toHaveLength(1);
-  expect(affectationsMetreClasse(ls, [ls[0]!.id])).toBeNull();
-  expect(affectationsMetreClasse(ls, ["classe:99"])).toBeNull();
-  const aff = affectationsMetreClasse(ls, ls.map(v => v.id))!;
-  expect(aff).toEqual(ls.map(l => ({ id: l.id, code: "STD", lot: "Structure", unite: "m³", libellePartage: "Coques" })));
+  expect(affectationsMetreClasse(ls, [{ id: ls[0]!.id }])).toBeNull();
+  expect(affectationsMetreClasse(ls, [{ id: "classe:99" }])).toBeNull();
+  const aff = affectationsMetreClasse(ls, ls.map(({ id }) => ({ id })))!;
+  expect(aff).toEqual(ls.map(l => ({ id: l.id, code: "STD", lot: "Structure", unite: "m³" })));
+  // Le libellé privé ne part jamais de lui-même : seul le texte saisi pour le partage est repris.
+  expect(chiffrer(ls, [prix], aff, null)?.postes.map(p => p.libelle)).toEqual(["", ""]);
+  const saisi = affectationsMetreClasse(ls, [{ id: ls[0]!.id, libellePartage: "Béton" }, { id: ls[1]!.id }])!;
+  expect(chiffrer(ls, [prix], saisi, null)?.postes.map(p => p.libelle)).toEqual(["Béton", ""]);
   const devis = chiffrer(ls, [prix], aff, null)!;
   expect(devis).toMatchObject({ evalues: 1, nombre: 2, total: "20.7" });
   expect(devis.postes[1]?.motif).toBe("quantite");
@@ -52,7 +56,7 @@ it("reprend le total exact du tableau sans compter le volume inconnu ni le non-c
 it("n'accepte l'alias u/pièce que pour le métré classé et conserve le code natif en comparaison", () => {
   const { classe } = temoin("u");
   const ls = lignesChiffrables(classe, "metre-classe")!;
-  const aff = affectationsMetreClasse(ls, ls.map(v => v.id))!;
+  const aff = affectationsMetreClasse(ls, ls.map(({ id }) => ({ id })))!;
   const p = { ...prix, unite: "u" };
   expect(chiffrer(ls, [p], aff, null)?.total).toBe("3.45");
   expect(chiffrer(ls.map(l => ({ ...l, origine: "metres" })), [p], aff, null)?.postes[0]?.motif).toBe("unite");
@@ -70,7 +74,7 @@ function classerPourChiffrage(m: Modele, chemin: string[], unite: UniteMetreClas
 function devisDuTemoin(modele: Modele, unite: UniteMetreClasse) {
   const lignes = lignesChiffrables(modele, "metre-classe")!;
   return chiffrer(lignes, [{ code: "Mur", unite, prixUnitaire: "10", source: "Témoin" }],
-    affectationsMetreClasse(lignes, lignes.map(l => l.id))!, null)!;
+    affectationsMetreClasse(lignes, lignes.map(({ id }) => ({ id })))!, null)!;
 }
 
 it("exclut la surface sans preuve du mur 4 × 2,5 × 0,20 m, y compris les couches et les agrégats", () => {
