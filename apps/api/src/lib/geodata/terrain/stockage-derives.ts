@@ -17,8 +17,11 @@
  *   volume : il suit la version source.
  * - **Droits** : le compartiment n'est jamais exposé. Un export n'est rendu que par la route de l'API, après les contrôles
  *   habituels (demandeur, échéance, source encore servie, droits `export` et `telechargement`).
+ * - **Durée** : une échéance vaut pour toute la passe et accompagne chaque appel. Atteinte, elle coupe l'appel en cours ; le
+ *   reste est compté en retard et la passe suivante reprend à ce fichier (`suite`), sinon les derniers ne seraient jamais vus.
+ * - **Refus** : un fichier refusé par le service est nommé et la passe continue. Plusieurs refus de suite sont une panne.
  * - **Panne** : elle arrête la passe, elle est rendue dans le bilan et journalisée ; le terrain continue sur le volume et la
- *   passe suivante reprend les copies manquantes.
+ *   passe suivante reprend plus loin.
  */
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
@@ -38,8 +41,14 @@ type Env = Readonly<Record<string, string | undefined>>;
 export const PREFIXE_OBJETS_TERRAIN = "geodata_terrain/";
 /** Pause entre deux passes de contrôle quand rien n'a changé. */
 export const PASSE_DERIVES_MS = 10 * 60 * 1000;
-/** Au-delà, plus aucune copie n'est commencée dans la passe : le reste est compté en retard et repris à la suivante. */
+/** Échéance de la passe entière, appel en cours compris : le travailleur prépare aussi les exports. */
 export const DUREE_PASSE_MAX_MS = 5 * 60 * 1000;
+/** La passe lancée à la main n'attend personne : un gros fichier sur une liaison lente y passe. */
+export const DUREE_PASSE_MANUELLE_MS = 2 * 60 * 60 * 1000;
+/** Refus de suite au-delà desquels le service lui-même est tenu pour en panne. */
+export const REFUS_DE_SUITE_MAX = 3;
+/** Attente du premier octet quand une personne télécharge un export depuis la copie. */
+export const OUVERTURE_COPIE_MAX_MS = 60_000;
 /** Un export vit 24 h : un objet d'export absent de la base et plus vieux que cette durée est expiré de toute façon. */
 export const AGE_EXPORT_INCONNU_MS = 25 * 60 * 60 * 1000;
 /** Délais du client du travailleur : une panne muette ne doit pas le figer. */
@@ -103,93 +112,154 @@ export interface BilanDerives {
   alteres: string[];
   /** Plus gros que ce qu'un dépôt en une fois admet. */
   tropGros: string[];
-  /** Copies non commencées faute de temps ou à cause d'une panne. */
+  /** Refusés par le service (clé et motif), nouvel essai à la passe suivante. */
+  refuses: string[];
+  /** Une passe entière n'a pas suffi pour ce seul fichier : à copier à la main (`--derives-objet`). */
+  tropLents: string[];
+  /** Non contrôlés ou non copiés, faute de temps ou à cause d'une panne. */
   enRetard: number;
   purges: number;
+  /** Exports finis dont l'objet n'est pas encore effacé : repris à la passe suivante. */
+  purgesEnRetard: number;
+  /** Fichier par lequel la passe suivante doit commencer, `null` si tout a été vu. */
+  suite: string | null;
   /** Motif de l'arrêt de la passe si le stockage objet ne répond pas ou refuse ; `null` sinon. */
   panne: string | null;
 }
 
-export interface OptionsDerives { readonly maintenant?: () => Date; readonly dureeMaxMs?: number }
-
-class Panne extends Error {}
-/** Toute erreur du pilote est une panne du stockage objet, distincte d'une erreur de la base ou du volume. */
-async function objet<T>(f: () => Promise<T>): Promise<T> {
-  try { return await f(); } catch (e) {
-    const code = ((e as Error).cause as { code?: unknown } | undefined)?.code;
-    throw new Panne(((e as Error).message || String(e)) + (typeof code === "string" ? ` [${code}]` : ""));
-  }
+export interface OptionsDerives {
+  readonly maintenant?: () => Date;
+  readonly dureeMaxMs?: number;
+  /** `suite` de la passe précédente. */
+  readonly depuis?: string | null;
 }
 
-async function empreintes(chemin: string): Promise<{ sha256: string; md5: string; taille: number }> {
+class Panne extends Error {}
+class Echeance extends Error {}
+async function empreintes(chemin: string, signal: AbortSignal): Promise<{ sha256: string; md5: string; taille: number }> {
   const s = createHash("sha256"), m = createHash("md5");
   let taille = 0;
-  for await (const b of createReadStream(chemin) as AsyncIterable<Buffer>) { s.update(b); m.update(b); taille += b.length; }
+  for await (const b of createReadStream(chemin, { signal }) as AsyncIterable<Buffer>) { s.update(b); m.update(b); taille += b.length; }
   return { sha256: s.digest("hex"), md5: m.digest("base64"), taille };
 }
 
 const present = (chemin: string) => stat(chemin).then((s) => s.isFile(), (e: NodeJS.ErrnoException) => { if (e.code === "ENOENT") return false; throw e; });
 const typeMime = (cle: string) => (cle.endsWith(".tif") ? "image/tiff" : cle.endsWith(".geojson") ? "application/geo+json" : "application/octet-stream");
 
-/** Une passe : purge des exports finis, puis contrôle et copie des fichiers attendus. Idempotente. */
+/** Références à partir de `depuis`, puis le début : le dernier fichier finit toujours par être vu. */
+function tournees(refs: readonly ReferenceTerrain[], depuis: string | null | undefined): ReferenceTerrain[] {
+  const i = depuis ? refs.findIndex((r) => r.cle === depuis) : 0;
+  return i > 0 ? [...refs.slice(i), ...refs.slice(0, i)] : [...refs];
+}
+
+/** Une passe : purge des exports finis, puis contrôle et copie des fichiers attendus. Idempotente, jamais plus longue que son échéance. */
 export async function synchroniserDerives(ex: Executeur, stockage: StockageTerrain, pilote: PiloteObjet, o: OptionsDerives = {}): Promise<BilanDerives> {
   const maintenant = o.maintenant ?? (() => new Date());
-  const fin = maintenant().getTime() + (o.dureeMaxMs ?? DUREE_PASSE_MAX_MS);
-  const b: BilanDerives = { attendus: 0, conformes: 0, copies: 0, octetsCopies: 0, introuvables: [], aRapatrier: [], alteres: [], tropGros: [], enRetard: 0, purges: 0, panne: null };
-  // Les références sont lues hors du piège à pannes : une erreur de la base remonte telle quelle.
-  const refs = await references(ex);
-  b.attendus = refs.length;
-  let vus = 0;
-  try {
-    // Purge d'abord : ce qui a expiré part même si les copies prennent toute la passe. La base est lue après la liste ;
-    // un objet n'est déposé qu'après sa référence, et une clé remplacée ne redevient jamais courante.
-    const objets: { cle: string; id: string; modifieLe: Date | null }[] = [];
-    await objet(async () => {
-      for await (const x of pilote.lister(`${PREFIXE_OBJETS_TERRAIN}exports/`)) {
-        const cle = x.cle.slice(PREFIXE_OBJETS_TERRAIN.length);
-        objets.push({ cle, id: cle.split("/")[1] ?? "", modifieLe: x.modifieLe });
-      }
-    });
-    if (objets.length) {
-      const lignes = new Map((await ex.query<EtatExport & { id: string }>("SELECT id, etat, cle_stockage AS cle, coalesce(expire_le < now(), false) AS expire FROM geodata_terrain_exports WHERE id = ANY($1::text[])",
-        [[...new Set(objets.map((x) => x.id))]])).rows.map((l) => [l.id, l] as const));
-      for (const x of objets) {
-        if (!objetExportAPurger(lignes.get(x.id), x.cle, x.modifieLe, maintenant())) continue;
-        await objet(() => pilote.supprimer(PREFIXE_OBJETS_TERRAIN + x.cle));
-        b.purges++;
-      }
+  const dureeMaxMs = o.dureeMaxMs ?? DUREE_PASSE_MAX_MS;
+  const echeance = new AbortController();
+  if (dureeMaxMs <= 0) echeance.abort(new Echeance());
+  const minuterie = setTimeout(() => echeance.abort(new Echeance()), dureeMaxMs);
+  const { signal } = echeance;
+  const borne = pilote.sousSignal(signal);
+  /** Erreur du pilote : l'échéance de la passe, sinon un refus ou une panne ; distincte d'une erreur de la base ou du volume. */
+  const objet = async <T>(f: () => Promise<T>): Promise<T> => {
+    if (signal.aborted) throw new Echeance();
+    try { return await f(); } catch (e) {
+      if (signal.aborted) throw new Echeance();
+      const code = ((e as Error).cause as { code?: unknown } | undefined)?.code;
+      throw new Panne(((e as Error).message || String(e)) + (typeof code === "string" ? ` [${code}]` : ""));
     }
+  };
+  const b: BilanDerives = {
+    attendus: 0, conformes: 0, copies: 0, octetsCopies: 0, introuvables: [], aRapatrier: [], alteres: [], tropGros: [], refuses: [], tropLents: [],
+    enRetard: 0, purges: 0, purgesEnRetard: 0, suite: null, panne: null,
+  };
+  let refusDeSuite = 0;
+  /** Un geste qui peut être refusé sans arrêter la passe ; `false` si le service l'a refusé. */
+  const tenter = async (cle: string, f: () => Promise<void>): Promise<boolean> => {
+    try { await f(); refusDeSuite = 0; return true; } catch (e) {
+      if (!(e instanceof Panne)) throw e;
+      if (++refusDeSuite >= REFUS_DE_SUITE_MAX) throw e;
+      b.refuses.push(`${cle} (${e.message})`);
+      return false;
+    }
+  };
 
-    for (const r of refs) {
-      const cle = cleObjetTerrain(r.cle);
-      const d = await objet(() => pilote.decrire(cle));
-      const conforme = d !== null && d.taille === r.taille && d.sha256 === r.empreinte;
-      const chemin = stockage.chemin(r.cle);
-      if (!(await present(chemin))) {
-        if (conforme) b.aRapatrier.push(r); else b.introuvables.push(r.cle);
-      } else if (conforme) b.conformes++;
-      else if (r.taille > DEPOT_UNIQUE_MAX_OCTETS) b.tropGros.push(r.cle);
-      else if (maintenant().getTime() >= fin) b.enRetard++;
-      else {
-        const f = await empreintes(chemin).catch((e: NodeJS.ErrnoException) => { if (e.code === "ENOENT") return null; throw e; });
-        if (!f) b.introuvables.push(r.cle); // expiré et effacé pendant la passe, ou perdu : relu à la passe suivante
-        else if (f.sha256 !== r.empreinte || f.taille !== r.taille) b.alteres.push(r.cle);
-        else {
-          await objet(async () => {
-            await pilote.deposerFichier(cle, chemin, { mime: typeMime(r.cle), sha256: f.sha256, md5: f.md5, taille: f.taille });
-            const relu = await pilote.decrire(cle);
-            if (!relu || relu.taille !== r.taille || relu.sha256 !== r.empreinte) throw new Error(`stockage objet : ${cle} relu différent du fichier déposé`);
-          });
-          b.copies++;
-          b.octetsCopies += f.taille;
+  try {
+    const refs = tournees(await references(ex), o.depuis);
+    b.attendus = refs.length;
+    let i = 0, purgeFinie = false;
+    try {
+      // Purge d'abord : ce qui a expiré part même si les copies prennent toute la passe. La base est lue après la liste ;
+      // un objet n'est déposé qu'après sa référence, et une clé remplacée ne redevient jamais courante.
+      const objets: { cle: string; id: string; modifieLe: Date | null }[] = [];
+      await objet(async () => {
+        for await (const x of borne.lister(`${PREFIXE_OBJETS_TERRAIN}exports/`)) {
+          const cle = x.cle.slice(PREFIXE_OBJETS_TERRAIN.length);
+          objets.push({ cle, id: cle.split("/")[1] ?? "", modifieLe: x.modifieLe });
+        }
+      });
+      if (objets.length) {
+        const lignes = new Map((await ex.query<EtatExport & { id: string }>("SELECT id, etat, cle_stockage AS cle, coalesce(expire_le < now(), false) AS expire FROM geodata_terrain_exports WHERE id = ANY($1::text[])",
+          [[...new Set(objets.map((x) => x.id))]])).rows.map((l) => [l.id, l] as const));
+        const finis = objets.filter((x) => objetExportAPurger(lignes.get(x.id), x.cle, x.modifieLe, maintenant()));
+        b.purgesEnRetard = finis.length;
+        for (const x of finis) {
+          if (await tenter(x.cle, () => objet(() => borne.supprimer(PREFIXE_OBJETS_TERRAIN + x.cle)))) { b.purges++; b.purgesEnRetard--; }
         }
       }
-      vus++;
+
+      purgeFinie = true;
+
+      for (; i < refs.length; i++) {
+        const r = refs[i]!;
+        await tenter(r.cle, async () => {
+          const cle = cleObjetTerrain(r.cle);
+          const d = await objet(() => borne.decrire(cle));
+          const conforme = d !== null && d.taille === r.taille && d.sha256 === r.empreinte;
+          const chemin = stockage.chemin(r.cle);
+          if (!(await present(chemin))) {
+            if (conforme) b.aRapatrier.push(r); else b.introuvables.push(r.cle);
+          } else if (conforme) b.conformes++;
+          else if (r.taille > DEPOT_UNIQUE_MAX_OCTETS) b.tropGros.push(r.cle);
+          else {
+            const f = await empreintes(chemin, signal).catch((e: NodeJS.ErrnoException) => {
+              if (signal.aborted) throw new Echeance();
+              if (e.code === "ENOENT") return null;
+              throw e;
+            });
+            if (!f) b.introuvables.push(r.cle); // expiré et effacé pendant la passe, ou perdu : relu à la passe suivante
+            else if (f.sha256 !== r.empreinte || f.taille !== r.taille) b.alteres.push(r.cle);
+            else {
+              await objet(async () => {
+                await borne.deposerFichier(cle, chemin, { mime: typeMime(r.cle), sha256: f.sha256, md5: f.md5, taille: f.taille });
+                const relu = await borne.decrire(cle);
+                if (!relu || relu.taille !== r.taille || relu.sha256 !== r.empreinte) throw new Error(`stockage objet : ${cle} relu différent du fichier déposé`);
+              });
+              b.copies++;
+              b.octetsCopies += f.taille;
+            }
+          }
+        });
+      }
+    } catch (e) {
+      if (!(e instanceof Panne) && !(e instanceof Echeance)) throw e;
+      if (e instanceof Panne) {
+        b.panne = e.message;
+        b.enRetard = refs.length - i;
+        i++; // le dernier refus est dans `panne` : la passe suivante reprend après lui
+      } else {
+        // Rien de fait dans toute la passe : un seul appel l'a prise entière. Si c'est un fichier, il passe son tour, sinon il
+        // retiendrait les autres ; si c'est la liste ou un effacement, le service ne répond pas utilement.
+        if (dureeMaxMs > 0 && i === 0 && b.purges === 0) {
+          if (purgeFinie) { b.tropLents.push(refs[0]!.cle); i++; } else b.panne = "aucune réponse complète avant la fin de la passe";
+        }
+        b.enRetard = refs.length - i;
+      }
+      b.suite = refs[i % (refs.length || 1)]?.cle ?? null;
     }
-  } catch (e) {
-    if (!(e instanceof Panne)) throw e;
-    b.panne = e.message;
-    b.enRetard += b.attendus - vus; // non contrôlés dans cette passe
+  } finally {
+    clearTimeout(minuterie);
   }
   return b;
 }
@@ -221,7 +291,7 @@ export async function rapatrierDerives(stockage: StockageTerrain, pilote: Pilote
 }
 
 /** Le bilan demande-t-il l'attention de l'exploitant ? Un simple retard (première copie longue) n'est pas un défaut. */
-export const bilanEnDefaut = (b: BilanDerives): boolean => b.panne !== null || b.introuvables.length + b.aRapatrier.length + b.alteres.length + b.tropGros.length > 0;
+export const bilanEnDefaut = (b: BilanDerives): boolean => b.panne !== null || b.introuvables.length + b.aRapatrier.length + b.alteres.length + b.tropGros.length + b.refuses.length + b.tropLents.length > 0;
 
 /** Bilan en une ligne pour le journal du travailleur (aucun identifiant d'accès). */
 export function decrireBilanDerives(b: BilanDerives): string {
@@ -231,7 +301,10 @@ export function decrireBilanDerives(b: BilanDerives): string {
     `${b.conformes + b.copies} sur ${accord(b.attendus, "fichier attendu", "fichiers attendus")} contrôlés dans la copie`,
     `${accord(b.copies, "fichier copié", "fichiers copiés")} (${b.octetsCopies} octets)`,
     `${accord(b.purges, "export effacé", "exports effacés")}`,
-    ...(b.enRetard ? [`${b.enRetard} en retard`] : []),
+    ...(b.enRetard ? [`${b.enRetard} en retard, repris à la passe suivante`] : []),
+    ...(b.purgesEnRetard ? [`${accord(b.purgesEnRetard, "export fini reste à effacer", "exports finis restent à effacer")}`] : []),
+    ...(b.refuses.length ? [`refusés par le service : ${liste(b.refuses)}`] : []),
+    ...(b.tropLents.length ? [`trop lents pour une passe, à copier avec --derives-objet : ${liste(b.tropLents)}`] : []),
     ...(b.aRapatrier.length ? [`absents du volume, présents dans la copie : ${liste(b.aRapatrier.map((r) => r.cle))}`] : []),
     ...(b.introuvables.length ? [`introuvables aux deux endroits : ${liste(b.introuvables)}`] : []),
     ...(b.alteres.length ? [`altérés sur le volume, non copiés : ${liste(b.alteres)}`] : []),

@@ -17,7 +17,7 @@ import type { ObjetDecrit, PiloteObjet } from "./pilote.js";
 
 /** Ce que le pilote utilise du client du SDK (`S3Client.send`). */
 export interface EnvoyeurS3 {
-  send(commande: unknown): Promise<unknown>;
+  send(commande: unknown, options?: { abortSignal?: AbortSignal }): Promise<unknown>;
 }
 
 /** Limite d'un dépôt en une fois (`PutObject`) : 5 Gio. */
@@ -58,10 +58,24 @@ export class ErreurStockageObjet extends Error {
   }
 }
 
-export function piloteS3(client: EnvoyeurS3, bucket: string): PiloteObjet {
+/**
+ * L'appel, ou l'erreur du signal si elle vient avant. Le client reçoit aussi le signal, mais il ne le regarde plus une fois
+ * les en-têtes reçus : sans cette course, un corps de réponse au goutte à goutte ne rendrait jamais la main.
+ */
+function jusquAuSignal<T>(appel: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resoudre, rejeter) => {
+    const arreter = () => rejeter(signal.reason as Error);
+    signal.addEventListener("abort", arreter, { once: true });
+    appel.then(resoudre, rejeter).finally(() => signal.removeEventListener("abort", arreter));
+    if (signal.aborted) arreter();
+  });
+}
+
+export function piloteS3(client: EnvoyeurS3, bucket: string, signal?: AbortSignal): PiloteObjet {
   const envoyer = async <T>(commande: unknown, quoi: string): Promise<T> => {
     try {
-      return (await client.send(commande)) as T;
+      signal?.throwIfAborted();
+      return (await (signal ? jusquAuSignal(client.send(commande, { abortSignal: signal }), signal) : client.send(commande))) as T;
     } catch (e) {
       if (introuvable(e)) throw e;
       const nom = (e as { name?: string })?.name ?? "erreur";
@@ -69,6 +83,7 @@ export function piloteS3(client: EnvoyeurS3, bucket: string): PiloteObjet {
     }
   };
   return {
+    sousSignal: (s) => piloteS3(client, bucket, s),
     async deposer(cle, octets, meta) {
       await envoyer(new PutObjectCommand({
         Bucket: bucket, Key: cle, Body: octets, ContentLength: octets.length, ContentType: meta.mime,

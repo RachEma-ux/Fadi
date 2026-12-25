@@ -178,6 +178,10 @@ Retour arrière :
   les mêmes contrôles (demandeur, échéance, source encore servie, droits `export` et `telechargement`).
 - **Purge** : un export expiré, en échec ou remplacé part des deux endroits au même tour. Un dérivé n'est jamais effacé, comme
   sur le volume. Sur un compartiment avec versions, une règle de cycle de vie doit aussi retirer les anciennes versions.
+- **Un compartiment par installation** : deux installations qui partageraient le même effaceraient chacune les exports de l'autre.
+- **Durée** : cinq minutes au plus par passe, appel en cours compris ; la suivante reprend au fichier où elle s'est arrêtée. Un
+  fichier qu'une passe entière ne suffit pas à copier est nommé : le copier à la main (`--derives-objet`, deux heures au plus).
+- **Refus** : un fichier refusé par le service est nommé et les autres continuent ; trois refus de suite valent une panne.
 - **Panne** : le terrain continue sur le volume ; la passe s'arrête, le travailleur l'écrit dans son journal et dans le journal
   GeoData (`terrain.derives.copie`), puis reprend dix minutes plus tard ou dès qu'un fichier change.
 - **À la main** (travailleur terrain) : `npm run geodata:terrain -- --derives-objet` fait une passe et affiche le bilan (code 1

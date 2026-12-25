@@ -30,7 +30,7 @@ import {
 } from "../../lib/geodata/terrain/services.js";
 import { equidistanceDistante, equidistancesDistantes } from "../../lib/geodata/terrain/fond-mondial.js";
 import { demanderExport, equidistanceAdmise, baseCourbes, exportDuDemandeur } from "../../lib/geodata/terrain/exports.js";
-import { cleObjetTerrain, lireConfigDerives } from "../../lib/geodata/terrain/stockage-derives.js";
+import { cleObjetTerrain, lireConfigDerives, OUVERTURE_COPIE_MAX_MS } from "../../lib/geodata/terrain/stockage-derives.js";
 import { envoyerFichier } from "../../lib/stockage-objet/index.js";
 import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.js";
 
@@ -347,7 +347,7 @@ terrainRouter.get("/terrain/exports/:id/fichier", service(async (req, res) => {
   if (e.empreinte && e.taille !== null && !existsSync(chemin) && lireConfigDerives()) {
     res.attachment(e.nom_fichier ?? "export");
     try {
-      await envoyerFichier(res, { content: null, objetCle: cleObjetTerrain(e.cle_stockage) }, { sha256: e.empreinte, taille: e.taille });
+      await envoyerFichier(res, { content: null, objetCle: cleObjetTerrain(e.cle_stockage) }, { sha256: e.empreinte, taille: e.taille }, undefined, OUVERTURE_COPIE_MAX_MS);
     } catch {
       res.removeHeader("Content-Disposition");
       throw new ServiceRefuse(503, "fichier_indisponible", "Le fichier de cet export est momentanément indisponible : réessayer plus tard ou le demander de nouveau.");

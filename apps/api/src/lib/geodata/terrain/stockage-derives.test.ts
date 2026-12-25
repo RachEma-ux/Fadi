@@ -57,6 +57,27 @@ class Objets implements PiloteObjet {
   async supprimer(cle: string) { this.appel(`suppression ${cle}`); this.m.delete(cle); }
   async *lister(prefixe: string) { this.appel(`liste ${prefixe}`); for (const [cle, o] of [...this.m]) if (cle.startsWith(prefixe)) yield { cle, taille: o.corps.length, sha256: null, modifieLe: o.modifieLe }; }
   async verifierAcces() { /* sans objet */ }
+  /** Service figé pour les clés données : seul le signal rend la main. */
+  figees = new Set<string>();
+  refusees = new Set<string>();
+  signaux = 0;
+  sousSignal(signal: AbortSignal): PiloteObjet {
+    this.signaux++;
+    const attendre = (cle: string) => {
+      if (signal.aborted) throw signal.reason;
+      if (this.refusees.has(cle)) { this.appels.push(`refus ${cle}`); throw new Error("stockage objet : description impossible (AccessDenied)"); }
+      return this.figees.has(cle) ? new Promise<never>((_, rejeter) => signal.addEventListener("abort", () => rejeter(signal.reason))) : undefined;
+    };
+    return {
+      sousSignal: (s) => this.sousSignal(s), verifierAcces: () => this.verifierAcces(), lire: (cle) => this.lire(cle),
+      deposer: (...a) => this.deposer(...a),
+      deposerFichier: async (...a) => { await attendre(`depot ${a[0]}`); return this.deposerFichier(...a); },
+      ouvrir: async (cle) => { await attendre(cle); return this.ouvrir(cle); },
+      decrire: async (cle) => { await attendre(cle); return this.decrire(cle); },
+      supprimer: async (cle) => { await attendre(cle); return this.supprimer(cle); },
+      lister: (prefixe) => { const o = this; return (async function* () { await attendre(prefixe); yield* o.lister(prefixe); })(); },
+    };
+  }
 }
 
 let racine: string, stockage: StockageTerrain, objets: Objets;
@@ -121,7 +142,7 @@ describe("passe de copie", () => {
     refs = [poser("derives/v1/altitude.tif", "altitude")];
     objets.panne = true;
     const b = await synchroniserDerives(ex, stockage, objets);
-    expect(b).toMatchObject({ attendus: 1, copies: 0, enRetard: 1 });
+    expect(b).toMatchObject({ attendus: 1, copies: 0, enRetard: 1, suite: "derives/v1/altitude.tif" });
     expect(b.panne).toMatch(/TimeoutError/);
     expect(decrireBilanDerives(b)).toMatch(/PANNE du stockage objet/);
     expect(existsSync(stockage.chemin("derives/v1/altitude.tif"))).toBe(true);
@@ -141,6 +162,66 @@ describe("passe de copie", () => {
     const b = await synchroniserDerives(ex, stockage, objets, { dureeMaxMs: 0 });
     expect(b).toMatchObject({ copies: 0, enRetard: 2, panne: null });
     expect(bilanEnDefaut(b)).toBe(false);
+  });
+});
+
+describe("service lent ou qui refuse un fichier", () => {
+  const O = PREFIXE_OBJETS_TERRAIN;
+  const trois = () => [poser("derives/v1/a.tif", "a"), poser("derives/v1/b.tif", "b"), poser("derives/v1/c.tif", "c")];
+
+  it("l'échéance coupe l'appel en cours ; la passe suivante reprend à ce fichier, et le dernier est vu", async () => {
+    refs = trois();
+    objets.figees.add(`${O}derives/v1/b.tif`);
+    const debut = Date.now();
+    const b = await synchroniserDerives(ex, stockage, objets, { dureeMaxMs: 80 });
+    expect(Date.now() - debut).toBeLessThan(2000);
+    expect(b).toMatchObject({ copies: 1, enRetard: 2, panne: null, tropLents: [], suite: "derives/v1/b.tif" });
+    // Toujours figé : il prend cette passe entière, est nommé, et ne retient plus les autres.
+    const b2 = await synchroniserDerives(ex, stockage, objets, { dureeMaxMs: 80, depuis: b.suite });
+    expect(b2).toMatchObject({ copies: 0, enRetard: 2, tropLents: ["derives/v1/b.tif"], suite: "derives/v1/c.tif" });
+    expect(bilanEnDefaut(b2)).toBe(true);
+    const b3 = await synchroniserDerives(ex, stockage, objets, { dureeMaxMs: 80, depuis: b2.suite });
+    expect(b3).toMatchObject({ copies: 1, conformes: 1, enRetard: 1, suite: "derives/v1/b.tif" });
+    objets.figees.clear();
+    expect(await synchroniserDerives(ex, stockage, objets, { depuis: b3.suite })).toMatchObject({ copies: 1, conformes: 2, enRetard: 0, suite: null });
+  });
+
+  it("un dépôt figé est coupé lui aussi ; la liste figée est une panne, rien n'est effacé", async () => {
+    refs = trois();
+    objets.figees.add(`depot ${O}derives/v1/a.tif`);
+    expect(await synchroniserDerives(ex, stockage, objets, { dureeMaxMs: 80 })).toMatchObject({ copies: 0, tropLents: ["derives/v1/a.tif"], suite: "derives/v1/b.tif" });
+    objets.figees = new Set([`${O}exports/`]);
+    const b = await synchroniserDerives(ex, stockage, objets, { dureeMaxMs: 80 });
+    expect(b).toMatchObject({ enRetard: 3, purges: 0, suite: "derives/v1/a.tif" });
+    expect(b.panne).toMatch(/aucune réponse complète/);
+  });
+
+  it("les effacements regardent aussi l'échéance ; ceux qui restent sont comptés", async () => {
+    for (const n of [1, 2]) await objets.deposer(`${O}exports/e${n}/1/a.dxf`, Buffer.from("a"), { sha256: sha("a") });
+    exportsBase = [1, 2].map((n) => ({ id: `e${n}`, etat: "expire", cle: null, expire: true }));
+    objets.figees.add(`${O}exports/e2/1/a.dxf`);
+    const b = await synchroniserDerives(ex, stockage, objets, { dureeMaxMs: 80 });
+    expect(b).toMatchObject({ purges: 1, purgesEnRetard: 1, panne: null });
+    expect(decrireBilanDerives(b)).toContain("reste à effacer");
+  });
+
+  it("un fichier refusé est nommé et les autres sont copiés ; trois refus de suite sont une panne, reprise après eux", async () => {
+    refs = [...trois(), poser("derives/v1/d.tif", "d")];
+    objets.refusees.add(`${O}derives/v1/b.tif`);
+    const b = await synchroniserDerives(ex, stockage, objets);
+    expect(b).toMatchObject({ copies: 3, enRetard: 0, panne: null, suite: null });
+    expect(b.refuses).toEqual([expect.stringMatching(/^derives\/v1\/b\.tif .*AccessDenied/)]);
+    expect(bilanEnDefaut(b)).toBe(true);
+    objets.refusees = new Set(["a", "b", "c"].map((n) => `${O}derives/v1/${n}.tif`));
+    const p = await synchroniserDerives(ex, stockage, objets);
+    expect(p.panne).toMatch(/AccessDenied/);
+    expect(p).toMatchObject({ enRetard: 2, suite: "derives/v1/d.tif" });
+    expect(await synchroniserDerives(ex, stockage, objets, { depuis: p.suite })).toMatchObject({ conformes: 1 });
+  });
+
+  it("une suite disparue de la base : la passe repart du début", async () => {
+    refs = trois();
+    expect(await synchroniserDerives(ex, stockage, objets, { depuis: "exports/parti/1/a.dxf" })).toMatchObject({ copies: 3, suite: null });
   });
 });
 

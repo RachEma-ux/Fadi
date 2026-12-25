@@ -27,6 +27,8 @@ export interface PiloteObjet {
   supprimer(cle: string): Promise<void>;
   /** Objets dont la clé commence par `prefixe`, page par page. */
   lister(prefixe: string): AsyncIterable<ObjetDecrit>;
+  /** Même stockage, dont chaque appel s'arrête (erreur) dès que `signal` est levé, même si le service répond au goutte à goutte. */
+  sousSignal(signal: AbortSignal): PiloteObjet;
   /** Accès au compartiment (droits, existence) ; lève une erreur explicite sinon. */
   verifierAcces(): Promise<void>;
 }
