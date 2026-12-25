@@ -1,0 +1,58 @@
+/**
+ * R2-034 : dans les recettes déjà reprises, aucune attente n'avale son échec. Chaque attente échoue en disant pourquoi
+ * (`attendu`, apps/web/e2e/lib-attente.mjs), ou porte sa raison sur la ligne d'avant : `// facultatif : …`.
+ * La liste s'allonge paquet par paquet ; une recette n'en sort pas.
+ */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const E2E = new URL("../../apps/web/e2e/", import.meta.url);
+const REPRISES = [
+  "atelier-barre", "atelier-canevas", "calcul-coupure-reseau", "comptes-admin", "extensions-ecarts", "p2-automatisation",
+  "planche-points-de-sauvegarde", "planche-versions", "recette-p118", "studio-domaines", "studio-navigation",
+];
+const AVALE = /\.catch\(\(\) ?=> ?(\{\}|undefined|null|false)\)/, ATTENTE = /\bwaitFor\w*\(/;
+
+/** Lignes où une attente avale son échec ; une attente peut s'écrire sur plusieurs lignes, jusqu'à celle de son `.catch`. */
+export function attentesMuettes(source) {
+  const lignes = source.split("\n"), out = [];
+  lignes.forEach((ligne, i) => {
+    const catchee = AVALE.exec(ligne);
+    if (!catchee) return;
+    let debut = i;
+    // La suite d'un appel ouvert plus haut commence par sa fermeture.
+    if (/^\s*[}\])]/.test(ligne)) {
+      const retrait = /^\s*/.exec(ligne)[0].length;
+      do debut -= 1; while (debut > 0 && /^\s*/.exec(lignes[debut])[0].length > retrait);
+    }
+    const appel = debut === i ? ligne.slice(0, catchee.index) : lignes[debut];
+    if (ATTENTE.test(appel) && !/^\s*\/\/ facultatif : \S/.test(lignes[debut - 1] ?? "")) out.push(debut + 1);
+  });
+  return out;
+}
+
+test("une attente muette est vue, une attente facultative dite ne l'est pas", () => {
+  const muette = 'await page.waitForSelector("x").catch(() => {});';
+  assert.deepEqual(attentesMuettes(`a\n${muette}`), [2]);
+  assert.deepEqual(attentesMuettes(`  // facultatif : second essai plus bas.\n${muette}`), []);
+  assert.deepEqual(attentesMuettes("await page.waitForFunction((n) => {\n  return n;\n}, 1).catch(() => undefined);"), [1]);
+  assert.deepEqual(attentesMuettes("await page.click(() => {\n  return n;\n}).catch(() => undefined);"), []);
+  assert.deepEqual(attentesMuettes(`// facultatif : \n${muette}`), [1 + 1]);
+});
+
+for (const nom of REPRISES) {
+  test(`${nom} : aucune attente muette`, () => {
+    assert.deepEqual(attentesMuettes(readFileSync(new URL(`${nom}.mjs`, E2E), "utf8")), [], "ligne(s) à passer par attendu(…) ou à justifier");
+  });
+}
+
+test("attendu : l'échec est écrit et la recette sort en erreur, même par process.exit(0)", () => {
+  const lib = new URL("lib-attente.mjs", E2E).href;
+  const jouer = (corps) => spawnSync(process.execPath, ["--input-type=module", "-e", `import { attendu } from ${JSON.stringify(lib)}; ${corps}; console.log("suite"); process.exit(0);`], { encoding: "utf8" });
+  const rate = jouer('await attendu(Promise.reject(new Error("délai dépassé")), "panneau ouvert")');
+  assert.equal(rate.status, 1);
+  assert.match(rate.stdout, /✗ attente non remplie : panneau ouvert — délai dépassé\nsuite/);
+  assert.equal(jouer('await attendu(Promise.resolve(1), "panneau ouvert")').status, 0);
+});

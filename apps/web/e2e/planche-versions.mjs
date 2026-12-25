@@ -19,6 +19,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-versions";
@@ -95,7 +96,7 @@ await panneau("fiche-projet").waitFor({ timeout: 5000 });
 check("Ctrl+Maj+Espace, Maj+F : « Fiche du projet » s'ouvre", true);
 await champ(racine.locator("[data-planche-fiche-champ='projet']"), "Immeuble A (essai)");
 // L'écriture dans la Planche suit la validation : on attend l'état observable, pas un délai (main 81eb38f, échec à 200 ms).
-await page.waitForFunction(() => window.fadiPlanche.modele().annotations?.reglages?.ficheProjet?.projet === "Immeuble A (essai)", null, { timeout: 5000 }).catch(() => {});
+await attendu(page.waitForFunction(() => window.fadiPlanche.modele().annotations?.reglages?.ficheProjet?.projet === "Immeuble A (essai)", null, { timeout: 5000 }), "champ Projet écrit dans la fiche");
 let m = await modele();
 check("fiche : le champ saisi est écrit dans la Planche, rien n'est complété", m.annotations?.reglages?.ficheProjet?.projet === "Immeuble A (essai)" && Object.keys(m.annotations.reglages.ficheProjet).length === 1, JSON.stringify(m.annotations?.reglages?.ficheProjet));
 check("fiche : un champ vide reste « non renseigné »", (await racine.locator("[data-planche-fiche-champ='adresse']").getAttribute("placeholder")) === "non renseigné");
@@ -221,10 +222,10 @@ const essai = JSON.stringify((await modele()).racine.occurrences);
 if ((await panneau("brouillon").count()) === 0) await deuxTemps("Shift+V");
 await racine.locator("[data-planche-brouillon-appliquer]").click();
 await page.waitForFunction(() => !document.querySelector("[data-planche-brouillon-bandeau]"), null, { timeout: 10000 });
-await page.waitForFunction((e) => JSON.stringify(window.fadiPlanche.modele().racine.occurrences) === e, essai, { timeout: 10000 }).catch(() => undefined);
+await attendu(page.waitForFunction((e) => JSON.stringify(window.fadiPlanche.modele().racine.occurrences) === e, essai, { timeout: 10000 }), "dessin du brouillon appliqué à l'original");
 // Le bandeau disparaît dès que l'index désigne l'original, avant que son dessin et son historique soient rechargés :
 // le brouillon a le même contenu, donc on attend aussi l'historique rechargé (un seul pas) avant de le lire.
-await page.waitForFunction(() => window.fadiPlanche.pas() === 1, null, { timeout: 10000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => window.fadiPlanche.pas() === 1, null, { timeout: 10000 }), "historique rechargé (un seul pas)");
 check("Appliquer : l'original reçoit le brouillon", JSON.stringify((await modele()).racine.occurrences) === essai);
 check("Appliquer : un seul pas d'historique", (await page.evaluate(() => window.fadiPlanche.pas())) === 1, String(await page.evaluate(() => window.fadiPlanche.pas())));
 await vue.focus();
@@ -243,7 +244,7 @@ if ((await panneau("brouillon").count()) === 0) await deuxTemps("Shift+V");
 await racine.locator("[data-planche-brouillon-garder]").click();
 await page.waitForFunction(() => !document.querySelector("[data-planche-brouillon-bandeau]"), null, { timeout: 10000 });
 // Le message est posé après le changement de Planche (le bandeau disparaît avant) : on l'attend.
-await page.waitForFunction(() => /gardé comme variante/.test(document.querySelector("[data-planche-message], .planche-message")?.textContent ?? ""), null, { timeout: 10000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => /gardé comme variante/.test(document.querySelector("[data-planche-message], .planche-message")?.textContent ?? ""), null, { timeout: 10000 }), "message « gardé comme variante »");
 check("Garder : le brouillon devient une variante", /gardé comme variante/.test(await message()), await message());
 await deuxTemps("v");
 await panneau("versions-jalons").waitFor();
