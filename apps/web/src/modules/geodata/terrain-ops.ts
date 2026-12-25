@@ -83,15 +83,16 @@ export function lignesSource(s: SourceTerrainRecue): [string, string][] {
  * court est le titre avant son tiret ; la précision est la mesurée, sinon celle du producteur, sinon celle de l'étiquette
  * d'un modèle mondial, sinon « précision non évaluée ».
  */
-export function resumeSource(s: SourceTerrainRecue): string {
+export function partiesResumeSource(s: SourceTerrainRecue): { nom: string; pas: string; precision: string } {
   const nom = s.titre.split(" — ")[0]!.trim();
   const pas = `${nombreFr(s.pas.metres, s.pas.metres < 1 ? 2 : 0)} m`;
   const p = precisionSupportee(s);
   const precision = p.nature === "mesuree" && p.valeur !== null ? `précision mesurée ${nombreFr(p.valeur, 2)} m`
     : s.niveau === "mondial" ? "précision de plusieurs mètres"
     : p.nature === "declaree" && p.valeur !== null ? `précision déclarée ${nombreFr(p.valeur, 2)} m` : "précision non évaluée";
-  return `${nom} · ${pas} · ${precision}`;
+  return { nom, pas, precision };
 }
+export const resumeSource = (s: SourceTerrainRecue): string => { const r = partiesResumeSource(s); return `${r.nom} · ${r.pas} · ${r.precision}`; };
 
 /** Compte ce que le profil reçu permet de contrôler, pas la précision du relief ni une couverture surfacique. */
 export function bilanControleProfil(points: ProfilRecu["points"]): { natifs: number; interpoles: number; sansAltitude: number } | null {

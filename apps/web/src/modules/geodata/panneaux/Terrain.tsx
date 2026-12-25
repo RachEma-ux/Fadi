@@ -19,7 +19,7 @@ import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import { LacunesProfil, LIBELLES_ABSENCE, MotifAbsenceRelief } from "./AbsenceRelief";
 import { SommairePliable } from "./SommairePliable";
 import {
-  bilanControleProfil, degrade, distanceFr, empriseGeometrie, equidistancesProposees, formaterAltitude, graduations, intersectionEmprises, jeuPourVue, lignesSource, longueurApprochee, messageCouverture, nombreFr, resumeSource,
+  bilanControleProfil, degrade, distanceFr, empriseGeometrie, equidistancesProposees, formaterAltitude, graduations, intersectionEmprises, jeuPourVue, lignesSource, longueurApprochee, messageCouverture, nombreFr, partiesResumeSource,
   direOrientation, lireSeuilPente, NOMS_SECTEURS, pasProfil, porteeLegende, traceProfil, type ModeLegende,
 } from "../terrain-ops";
 
@@ -342,6 +342,12 @@ function SourcesEtPrecision({ s }: { s: SourceTerrainRecue }) {
   );
 }
 
+/** Résumé d'une source en une ligne : seul le nom du jeu est protégé, le pas et la précision suivent la langue. */
+function ResumeSource({ source }: { source: SourceTerrainRecue }) {
+  const { nom, pas, precision } = partiesResumeSource(source);
+  return <><span translate="no">{nom}</span> · <span>{pas}</span> · <span>{precision}</span></>;
+}
+
 function Legende({ min, max, palette, unite, libelle, zone }: { min: number; max: number; palette: readonly string[]; unite: string; libelle?: string; zone?: string | null }) {
   return (
     <figure className="gd-terrain-legende" data-gd-terrain-legende={unite}>
@@ -488,7 +494,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
       {j && (
         <>
           {/* Ce qui s'affiche, en une ligne ; le détail est dans « Sources et précision », replié (TER-09). */}
-          <p className="gd-terrain-resume" data-gd-terrain-resume-jeu><span translate="no">{resumeSource(j)}</span></p>
+          <p className="gd-terrain-resume" data-gd-terrain-resume-jeu><ResumeSource source={j} /></p>
           {/* L'étiquette d'une démonstration ou d'un jeu de test reste en tête ; celle d'un modèle mondial (« précision de
               plusieurs mètres ») est déjà dite par le résumé, elle reste dans « Sources et précision ». */}
           {j.niveau !== "mondial" && <Etiquette s={j} />}
@@ -516,7 +522,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
                 </div>
               </div>
             )}
-            {couche("pente", "Pente", t.pente, t.setPente)}
+            {couche("pente", "Pente du terrain", t.pente, t.setPente)}
             {t.pente.visible && <Legende min={0} max={45} palette={PALETTE_PENTE} unite="°" libelle="Pente en degrés, de 0 à 45°" />}
             {couche("orientation", "Orientation du terrain", t.orientation, t.setOrientation)}
             {t.orientation.visible && <LegendeOrientation seuil={t.penteMin} onSeuil={t.setPenteMin} />}
@@ -560,7 +566,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
           {t.point.etat === "ok" && t.point.recu.disponible && (
             <>
               <p className="gd-terrain-valeur" data-gd-terrain-altitude={t.point.recu.altitude}><span translate="no">{formaterAltitude(t.point.recu.altitude, t.point.recu.source)}</span></p>
-              <p className="gd-discret"><span translate="no">{resumeSource(t.point.recu.source)}</span></p>
+              <p className="gd-discret"><ResumeSource source={t.point.recu.source} /></p>
               <OrientationAuPoint recue={t.point.recu.orientation} seuil={t.penteMin} />
               <details className="gd-terrain-details" data-gd-terrain-point-details>
                 <summary>Détail de la valeur</summary>
@@ -597,7 +603,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
       {t.jeux && t.jeux.length > 0 && (
         // Rigueur en un geste, repliée par défaut (TER-09) : jeux publiés et leur couverture, source détaillée.
         <details className="gd-terrain-details" data-gd-terrain-details>
-          <SommairePliable titre="Sources et précision" resume={j ? <span translate="no">{resumeSource(j)}</span> : "Aucun jeu affiché"} />
+          <SommairePliable titre="Sources et précision" resume={j ? <ResumeSource source={j} /> : "Aucun jeu affiché"} />
           {j && (
             <section aria-label="Sources et précision" data-gd-terrain-rubrique-sources>
               <h3>Sources et précision</h3>
