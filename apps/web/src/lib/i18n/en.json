@@ -23799,5 +23799,16 @@
   "Type d'objet": "Object type",
   "Masse linéique": "Mass per length",
   "Diamètre nominal": "Nominal diameter",
-  "{0} : le mien": "{0}: mine"
+  "{0} : le mien": "{0}: mine",
+  "{0} m²": "{0} m²",
+  "assemblage inconnu : {0}": "unknown assembly: {0}",
+  "catalogue inconnu : {0}": "unknown catalogue: {0}",
+  "Classe de résistance": "Strength class",
+  "de {0} à {1}": "from {0} to {1}",
+  "Le lot est conservé sur cet appareil.": "The batch is kept on this device.",
+  "Le lot reste en mémoire ; sa sauvegarde locale n’est pas confirmée.": "The batch stays in memory; its local save is not confirmed.",
+  "(aucune densité sourcée)": "(no sourced density)",
+  "du projet": "of the project",
+  "retirer": "remove",
+  "ce niveau": "this level"
 }
