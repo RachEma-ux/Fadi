@@ -26,7 +26,7 @@ import { ErreurScript, creerFonctionsPlanche, type FonctionScript, type Fonction
 import { type Vec3, add, sub, v3 } from "./vecteur.js";
 import { type ControleCourbe, SEGMENTS_COURBE_LIBRE, SEGMENTS_LIBRE_MAX, bezierDeSpline, estControleCourbe, segmentsMinimum, transformerControle, versBezier } from "./courbes-libres.js";
 import { niveauxTries } from "./niveaux.js";
-import { tableauLocaux } from "./locaux.js";
+import { solDuLocal, tableauLocaux } from "./locaux.js";
 import { rayonFace, scene } from "./outils/selection.js";
 import { collisionsEntreObjets, normaleNewell, type FacePlacee } from "./intersections-extensions.js";
 import { PasUnSolide, maillageDuSolide, motifNonSolide, type Maillage } from "./maillage.js";
@@ -1338,8 +1338,7 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
           const m = vue().modele();
           return rendu({
             locaux: tableauLocaux(m).lignes.map((l) => {
-              const f = m.racine.faces[l.local.face];
-              const pos = f ? positionsFace(m.racine, f) : null;
+              const pos = solDuLocal(m, l.local);
               const pt = (q: Vec3) => [q.x, q.y, q.z];
               return {
                 id: l.local.id,

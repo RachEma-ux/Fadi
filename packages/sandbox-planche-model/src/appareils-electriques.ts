@@ -16,7 +16,7 @@
  * élément de bibliothèque sourcé (dimensions de la plaque seulement). Chaque pose est un pas d'historique.
  */
 import type { Local, Mur } from "./annotations.js";
-import { type Id, type Modele, modifierAnnotations, positionsFace } from "./geometrie-libre.js";
+import { type Id, type Modele, modifierAnnotations } from "./geometrie-libre.js";
 import { locauxTries, mesurerLocal, solDuLocal } from "./locaux.js";
 import { baseDesBaies, decalages, empreinteMur, longueurAxe, mursDuModele } from "./murs.js";
 import { altitudeFinie } from "./niveaux.js";
@@ -196,9 +196,8 @@ function dansPolygone(x: number, y: number, p: readonly Vec3[]): boolean {
 export function localSous(m: Modele, point: Vec3): Local | null {
   let r: { l: Local; z: number } | null = null;
   for (const l of locauxTries(m)) {
-    const f = m.racine.faces[l.face];
-    if (!f) continue;
-    const pos = positionsFace(m.racine, f);
+    const pos = solDuLocal(m, l);
+    if (!pos) continue;
     const z = pos.exterieur[0]?.z;
     if (z === undefined || z > point.z + 1e-3) continue;
     if (!dansPolygone(point.x, point.y, pos.exterieur) || pos.trous.some((t) => dansPolygone(point.x, point.y, t))) continue;

@@ -1,8 +1,8 @@
 /** C3.4 — Les catégories, les parts de métré et leurs sources sont déclarées dans
  * le dessin. Aucun barème n'est attaché aux noms des catégories. */
 import { changerDonneesExtension, estCleDonnee, lireDonneesExtension, lireValeurDonnee } from "./donnees-extensions.js";
-import { positionsFace, type Modele } from "./geometrie-libre.js";
-import { tableauLocaux } from "./locaux.js";
+import { type Modele } from "./geometrie-libre.js";
+import { solDuLocal, tableauLocaux } from "./locaux.js";
 
 export interface PartMetre {
   readonly genre: "part";
@@ -75,10 +75,10 @@ export function releverSurfaces(m: Modele) {
   const parts = entrees.flatMap(({cle, valeur}) => {
     if (valeur.genre !== "part") return [];
     const l = locaux.get(valeur.local);
-    const face = l && m.racine.faces[l.local.face];
+    const sol = l && solDuLocal(m, l.local);
     const surface = l?.surface ?? null;
     const retenue = mesure(surface) ? surface * (valeur.pourcentage / 100) : null;
-    const contour = face && retenue !== null ? { repere:"local" as const, ...positionsFace(m.racine, face) } : null;
+    const contour = sol && retenue !== null ? { repere:"local" as const, ...sol } : null;
     return [{ cle, ...valeur, nom: l?.local.nom ?? null, numero: l?.local.numero ?? null,
       niveau: l?.niveau?.id ?? null, surface, retenue, contour }];
   });

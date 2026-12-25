@@ -17,8 +17,8 @@
  * réglages (station, visée, durée) se font sur le brouillon, dans la vue.
  */
 import type { BaieMur, Local, Mur, Niveau } from "./annotations.js";
-import { type Id, type Modele, boiteOccurrence, modifierAnnotations, positionsFace } from "./geometrie-libre.js";
-import { mesurerLocal, locauxTries } from "./locaux.js";
+import { type Id, type Modele, boiteOccurrence, modifierAnnotations } from "./geometrie-libre.js";
+import { locauxTries, mesurerLocal, solDuLocal } from "./locaux.js";
 import { baseDesBaies, mursDuModele, segmentDeBaie } from "./murs.js";
 import { niveauxTries } from "./niveaux.js";
 import { type Vec3, add, dist, scale, sub, v3 } from "./vecteur.js";
@@ -136,9 +136,8 @@ function dansPolygone(x: number, y: number, p: readonly Vec3[]): boolean {
  */
 function cameraDuLocal(m: Modele, l: Local, precedente: Vec3 | null): { position: Vec3; cible: Vec3 } | null {
   const mesure = mesurerLocal(m, l);
-  const f = m.racine.faces[l.face];
-  if (mesure.etat !== "ferme" || !f || !mesure.centre || mesure.altitude === null) return null;
-  const pos = positionsFace(m.racine, f);
+  const pos = solDuLocal(m, l);
+  if (mesure.etat !== "ferme" || !pos || !mesure.centre || mesure.altitude === null) return null;
   const c = mesure.centre;
   const z = mesure.altitude;
   const candidats = pos.exterieur

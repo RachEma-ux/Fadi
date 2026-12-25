@@ -26,8 +26,8 @@
  */
 import type { Local } from "./annotations.js";
 import type { Id, Modele } from "./geometrie-libre.js";
-import { modifierAnnotations, positionsFace } from "./geometrie-libre.js";
-import { mesurerLocal, locauxTries, type MesureLocal } from "./locaux.js";
+import { modifierAnnotations } from "./geometrie-libre.js";
+import { locauxTries, mesurerLocal, solDuLocal, type MesureLocal } from "./locaux.js";
 import { baseDesBaies, decalages, mursDuModele, segmentDeBaie } from "./murs.js";
 import { couchesDuMur, murConformeAuType } from "./types-murs.js";
 import { altitudeTerrainSite } from "./terrain-site.js";
@@ -349,9 +349,8 @@ function geometrieLocaux(m: Modele): LocalGeo[] {
   const r: LocalGeo[] = [];
   for (const l of locauxTries(m)) {
     const mesure = mesurerLocal(m, l);
-    const f = m.racine.faces[l.face];
-    if (mesure.etat !== "ferme" || !f || mesure.altitude === null) continue;
-    const pos = positionsFace(m.racine, f);
+    const pos = solDuLocal(m, l);
+    if (mesure.etat !== "ferme" || !pos || mesure.altitude === null) continue;
     const contour = aireSigneePlan(pos.exterieur) < 0 ? [...pos.exterieur].reverse() : [...pos.exterieur];
     // Trous en sens indirect : leur côté « extérieur au local » est à l'intérieur du trou.
     const trous = pos.trous.map((t) => (aireSigneePlan(t) > 0 ? [...t].reverse() : [...t]));

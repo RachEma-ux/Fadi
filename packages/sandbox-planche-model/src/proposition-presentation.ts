@@ -9,8 +9,8 @@
  * hauteur, altitude, compte), sinon le texte est refusé (« valeur non tirée du modèle »). L'assistant ne crée ni pièce,
  * ni objet, ni son.
  */
-import { type Id, type Modele, positionsFace } from "./geometrie-libre.js";
-import { locauxTries, mesurerLocal } from "./locaux.js";
+import { type Id, type Modele } from "./geometrie-libre.js";
+import { locauxTries, mesurerLocal, solDuLocal } from "./locaux.js";
 import { mursDuModele } from "./murs.js";
 import { niveauxTries } from "./niveaux.js";
 import { type PlanDeVol, TEXTE_PLAN_MAX, accepterPlanDeVol, deplacerStation, planDeVolDe, poserTextePlan, viserStation } from "./plan-de-vol.js";
@@ -98,11 +98,11 @@ export function chiffresDuModele(m: Modele): ChiffresModele {
   const locaux = locauxTries(m).map((l): ChiffresLocal => {
     const me = mesurerLocal(m, l);
     let dimensions: readonly [number, number] | null = null;
-    const f = m.racine.faces[l.face];
-    if (f && me.surface !== null) {
+    const pos = solDuLocal(m, l);
+    if (pos && me.surface !== null) {
       const xs: number[] = [];
       const ys: number[] = [];
-      for (const p of positionsFace(m.racine, f).exterieur) {
+      for (const p of pos.exterieur) {
         xs.push(p.x);
         ys.push(p.y);
       }
