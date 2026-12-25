@@ -36,9 +36,9 @@ import { STUDIO_CAPACITES_EXPORT, STUDIO_RAISONS_FIDELITE, type StudioFormatEcha
 
 export const STUDIO_MATRICE_ECHANGES_SCHEMA = "studio-matrice-echanges/1" as const;
 /** Révision de la matrice : à incrémenter avec toute modification d'une entrée (empreinte épinglée par test). */
-export const STUDIO_MATRICE_ECHANGES_REVISION = 18 as const;
+export const STUDIO_MATRICE_ECHANGES_REVISION = 19 as const;
 /** Date de l'audit qui a établi la révision courante. */
-export const STUDIO_MATRICE_ECHANGES_DATE = "2026-12-22" as const;
+export const STUDIO_MATRICE_ECHANGES_DATE = "2026-12-25" as const;
 
 /**
  * Décisions **Studio** admises pour un statut « renoncé » : vide aujourd'hui (aucune décision du maître d'ouvrage ne
@@ -132,6 +132,7 @@ export const STUDIO_STATUT_DE_RAISON: Readonly<Record<StudioRaisonFidelite, Stud
   "extrusion-non-portee": "approche", "arcs-discretises": "approche", "cote-eclatee": "approche", "texte-police-generique": "approche",
   "texte-ascii-echappe": "approche", "texte-remplace": "approche", "texte-tronque": "approche", "ouverture-en-lacune": "approche",
   "poteau-source-hors-export": "non-couvert",
+  "local-source-hors-export": "non-couvert",
   "non-extrude": "non-couvert", "cote-hors-ifc": "non-couvert", "annotation-hors-ifc": "non-couvert", "solide-hors-2d": "non-couvert",
   "visualisation-hors-export": "non-couvert", "type-sans-capacite": "non-couvert", "propriete-non-exportee": "non-couvert",
   "propriete-non-evaluee": "non-couvert", "non-natif-hors-export": "non-couvert", "solide-exact-hors-ifc": "non-couvert",
@@ -150,6 +151,7 @@ const TRACE_2D = ["trace-exact", "extrusion-non-portee"] as const;
 const VISU = ["visualisation-hors-export"] as const;
 const NN = ["non-natif-hors-export"] as const;
 const POTEAU_SOURCE = ["poteau-source-hors-export"] as const;
+const LOCAL_SOURCE = ["local-source-hors-export"] as const;
 /**
  * Couverture par type et par format des exports SVG, DXF et IFC : raisons que le juge de `STUDIO_CAPACITES_EXPORT`
  * peut rendre pour ce type. Recoupée par test avec la table des capacités (aucune raison de plus, aucune de moins).
@@ -169,6 +171,7 @@ export const STUDIO_COUVERTURE_EXPORT: { readonly [F in StudioFormatEchange]: Pa
     scenes: { scene: VISU, appearance: VISU },
     nonNatifs: { "non-native": NN },
     poteauxSource: { "poteau-source": POTEAU_SOURCE },
+    locauxSource: { "local-source": LOCAL_SOURCE },
     graphismes: { spline: ["trace-exact"], hachure: ["trace-exact"], symbole: ["trace-exact"] },
     sources: { source: ["provenance-hors-dessin"] },
     niveaux: { niveau: ["niveau-hors-2d"] }, composants: { composant: ["solide-hors-2d"] }, occurrences: { occurrence: ["solide-hors-2d"] },
@@ -190,6 +193,7 @@ export const STUDIO_COUVERTURE_EXPORT: { readonly [F in StudioFormatEchange]: Pa
     scenes: { scene: VISU, appearance: VISU },
     nonNatifs: { "non-native": NN },
     poteauxSource: { "poteau-source": POTEAU_SOURCE },
+    locauxSource: { "local-source": LOCAL_SOURCE },
     graphismes: { spline: ["spline-decoupee"], hachure: ["trace-exact", "transparence-non-portee"], symbole: ["trace-exact", "transparence-non-portee"] },
     sources: { source: ["provenance-hors-dessin"] },
     niveaux: { niveau: ["niveau-hors-2d"] }, composants: { composant: ["solide-hors-2d"] }, occurrences: { occurrence: ["solide-hors-2d"] },
@@ -214,6 +218,7 @@ export const STUDIO_COUVERTURE_EXPORT: { readonly [F in StudioFormatEchange]: Pa
     scenes: { scene: VISU, appearance: VISU },
     nonNatifs: { "non-native": NN },
     poteauxSource: { "poteau-source": POTEAU_SOURCE },
+    locauxSource: { "local-source": LOCAL_SOURCE },
     graphismes: { spline: ["graphisme-hors-ifc"], hachure: ["graphisme-hors-ifc"], symbole: ["graphisme-hors-ifc"] },
     sources: { source: ["provenance-hors-dessin"] },
     niveaux: { niveau: ["niveau-en-etage"] }, composants: { composant: ["type-partage"] }, occurrences: { occurrence: ["occurrence-partagee"] },

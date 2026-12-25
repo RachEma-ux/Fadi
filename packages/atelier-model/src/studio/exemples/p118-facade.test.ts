@@ -179,7 +179,7 @@ describe("Façade P.118 : reprise du projet retenu « Peau flottante »", () => 
   });
 
   it("conversion v6 : source et statut rappelés, 8 motifs écrits, 11 baies croisées listées sans correction, éléments non représentés déclarés, aucune baie refusée", () => {
-    expect(VERSION_CONVERSION_P118).toBe(6);
+    expect(VERSION_CONVERSION_P118).toBe(7);
     const lue = lireFacadeRetenueP118(retenu)!;
     const conversion = convertirExempleP118({ levels: corpus.domains.levels, floorDesign: corpus.domains.floorDesign }, { facadeRetenue: lue });
     expect(conversion.niveauxRefuses).toEqual([]);

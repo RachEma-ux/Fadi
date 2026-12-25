@@ -133,6 +133,8 @@ describe("Matrice d'échanges : donnée versionnée et cohérente", () => {
       17: "97a147474a8f3d88a665dacf5e3514df6cd063037d1a0cc3e5ac56a98f68083f",
       // Révision 18 (22.12.2026) : publication Studio 05 exportée en HTML autonome depuis Livrer (ASP-L14), export seul.
       18: "947fdaed1e8d31134760f8496a908d94e2c000ee99766f4fcfa16564e26b9ff4",
+      // Révision 19 (25.12.2026) : espaces déclarés de P.118 conservés dans la révision, hors SVG, DXF et IFC.
+      19: "fab7499f6fecbe98d1df450cb9f7b59f72af26159a59fcc19b6053eb3a192044",
     };
     // Depuis la révision 8, l'empreinte couvre aussi les capacités par sens d'échange (EX-079).
     const capacites = STUDIO_MATRICE_ECHANGES.revision >= 8 ? { capacites: STUDIO_CAPACITES_PAR_SENS } : {};
@@ -353,6 +355,10 @@ const complet = (): StudioDocument => ({
   poteauxSource: [{
     id: "col-source", niveauId: "niveau-natif", position: { x: 0, y: 0 },
     provenance: { exampleId: "p118-exemple-complet", width: null, depth: null, height: 3.2 },
+  }],
+  locauxSource: [{
+    id: "ss-espace-S01", niveauId: "niveau-natif", code: "S01", nom: "Archives",
+    provenance: { exampleId: "p118-exemple-complet", aireDeclaree: null, categorie: null, notes: null },
   }],
   // Lot W3-A (X.1-01) : un bloc défini par l'utilisateur, une insertion, une contrainte (ligne l1 horizontale).
   blocs: [{ id: "bl1", type: "bloc", nom: "Repère", base: { x: 0, y: 0 }, elements: [{ id: "e1", type: "line", start: { x: 0, y: 0 }, end: { x: 1, y: 0 } }] }],

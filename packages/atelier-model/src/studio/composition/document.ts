@@ -24,6 +24,7 @@ import { validerSources, type StudioSourceExterne } from "../sources/sources.js"
 import { controlerBlocs, validerDefinitionBloc, validerInsertionBloc, type StudioDefinitionBloc, type StudioInsertionBloc } from "../blocs/blocs.js";
 import { STUDIO_LIMITES_CONTRAINTES, studioRefusContrainte, validerContrainte, type StudioContrainte } from "../contraintes/contraintes.js";
 import type { StudioDocument } from "./types.js";
+import { validerLocalSource, type StudioLocalSource } from "../architecture/locaux-source.js";
 import { validerPoteauSource, type StudioPoteauSource } from "../architecture/poteaux-source.js";
 import { validerNiveaux, type StudioNiveau } from "../batiment/niveaux.js";
 import { validerComposants, validerOccurrence, type StudioComposant, type StudioOccurrence } from "../batiment/composants.js";
@@ -31,7 +32,7 @@ import { validerComposants, validerOccurrence, type StudioComposant, type Studio
 /** Document Studio : forme canonique, validation complète, création, lectures (sélection, mesure d'une cote). */
 
 /** Forme canonique : `layers`, `dimensions`, `solides` et `annotations` vides sont omis. */
-export function sortie(id: string, objects: StudioShape[], layers: StudioLayer[], dimensions: StudioDimension[], solides: StudioSolid[] = [], annotations: StudioAnnotation[] = [], architecture: StudioArchitectureItem[] = [], proprietes: StudioPropriete[] = [], scenes: StudioElementVisualisation[] = [], nonNatifs: StudioNonNatif[] = [], exacts: StudioSolideExact[] = [], graphismes: StudioGraphisme[] = [], systemeProjet?: StudioSystemeProjet, sources: StudioSourceExterne[] = [], cotesFaces: StudioCoteFace[] = [], blocs: StudioDefinitionBloc[] = [], insertions: StudioInsertionBloc[] = [], contraintes: StudioContrainte[] = [], batiment: Batiment = {}, libres: Libres = {}, poteauxSource: StudioPoteauSource[] = []): StudioDocument {
+export function sortie(id: string, objects: StudioShape[], layers: StudioLayer[], dimensions: StudioDimension[], solides: StudioSolid[] = [], annotations: StudioAnnotation[] = [], architecture: StudioArchitectureItem[] = [], proprietes: StudioPropriete[] = [], scenes: StudioElementVisualisation[] = [], nonNatifs: StudioNonNatif[] = [], exacts: StudioSolideExact[] = [], graphismes: StudioGraphisme[] = [], systemeProjet?: StudioSystemeProjet, sources: StudioSourceExterne[] = [], cotesFaces: StudioCoteFace[] = [], blocs: StudioDefinitionBloc[] = [], insertions: StudioInsertionBloc[] = [], contraintes: StudioContrainte[] = [], batiment: Batiment = {}, libres: Libres = {}, poteauxSource: StudioPoteauSource[] = [], locauxSource: StudioLocalSource[] = []): StudioDocument {
   const { niveaux = [], composants = [], occurrences = [] } = batiment;
   const { surfaces = [], subdivisions = [] } = libres;
   return {
@@ -46,6 +47,7 @@ export function sortie(id: string, objects: StudioShape[], layers: StudioLayer[]
     ...(annotations.length ? { annotations } : {}),
     ...(architecture.length ? { architecture } : {}),
     ...(poteauxSource.length ? { poteauxSource } : {}),
+    ...(locauxSource.length ? { locauxSource } : {}),
     ...(proprietes.length ? { proprietes } : {}),
     ...(scenes.length ? { scenes } : {}),
     ...(nonNatifs.length ? { nonNatifs } : {}),
@@ -68,7 +70,7 @@ export interface Libres { surfaces?: StudioSurfaceLibre[]; subdivisions?: Studio
 
 /** Returns a private, canonical copy (empty `layers` / `dimensions` / `annotations` omitted) or throws `StudioValidationError`. */
 export function validateStudioDocument(value: unknown): StudioDocument {
-  const d = record(value, ["id", "schemaVersion", "units", "frame", "objects"], "document", ["layers", "dimensions", "solides", "annotations", "architecture", "proprietes", "scenes", "nonNatifs", "exacts", "graphismes", "systemeProjet", "sources", "cotesFaces", "blocs", "insertions", "contraintes", "niveaux", "composants", "occurrences", "surfaces", "subdivisions", "poteauxSource"]);
+  const d = record(value, ["id", "schemaVersion", "units", "frame", "objects"], "document", ["layers", "dimensions", "solides", "annotations", "architecture", "proprietes", "scenes", "nonNatifs", "exacts", "graphismes", "systemeProjet", "sources", "cotesFaces", "blocs", "insertions", "contraintes", "niveaux", "composants", "occurrences", "surfaces", "subdivisions", "poteauxSource", "locauxSource"]);
   if (d.schemaVersion !== "studio-document/1") fail("studioDocument.schemaVersion", "version non prise en charge");
   if (d.units !== "m") fail("studioDocument.units", "unité m attendue");
   if (d.frame !== "local-2d") fail("studioDocument.frame", "repère local-2d attendu");
@@ -244,8 +246,13 @@ export function validateStudioDocument(value: unknown): StudioDocument {
   if (rawPoteauxSource.length > STUDIO_LIMITS.objects) fail("studioDocument.poteauxSource", `${STUDIO_LIMITS.objects} poteaux de source au plus`);
   const poteauxSource = rawPoteauxSource.map((o, i) => validerPoteauSource(o, `studioDocument.poteauxSource[${i}]`));
   for (const p of poteauxSource) unique(p.id, "poteauxSource");
+  // Espaces déclarés par la source : mêmes règles d'identité que les implantations.
+  const rawLocauxSource = Object.hasOwn(d, "locauxSource") ? array(d.locauxSource, "studioDocument.locauxSource") : [];
+  if (rawLocauxSource.length > STUDIO_LIMITS.objects) fail("studioDocument.locauxSource", `${STUDIO_LIMITS.objects} locaux de source au plus`);
+  const locauxSource = rawLocauxSource.map((o, i) => validerLocalSource(o, `studioDocument.locauxSource[${i}]`));
+  for (const l of locauxSource) unique(l.id, "locauxSource");
 
-  return sortie(identifier(d.id, "studioDocument.id"), objects, layers, dimensions, solides, annotations, architecture, proprietes, scenes, nonNatifs, exacts, graphismes, systemeProjet, sources, cotesFaces, blocs, insertions, contraintes, { niveaux, composants, occurrences }, { surfaces, subdivisions }, poteauxSource);
+  return sortie(identifier(d.id, "studioDocument.id"), objects, layers, dimensions, solides, annotations, architecture, proprietes, scenes, nonNatifs, exacts, graphismes, systemeProjet, sources, cotesFaces, blocs, insertions, contraintes, { niveaux, composants, occurrences }, { surfaces, subdivisions }, poteauxSource, locauxSource);
 }
 
 /** Valeur mesurée d'une cote angulaire (degrés), dérivée ; « non évaluée » (null) tant qu'elle est à résoudre. */

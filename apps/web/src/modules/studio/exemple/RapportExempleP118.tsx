@@ -89,6 +89,55 @@ function ListeRefus({ refus, libelle, autre, aria }: {
   );
 }
 
+/** « 1,94 m » reste sur une ligne : l’espace entre un nombre et son unité devient insécable, à l’affichage seulement. */
+const uniteInsecable = (nom: string) => nom.replace(/(\d) (m²?)(?![\p{L}\d])/gu, "$1\u00a0$2");
+
+/** Espaces déclarés (conversion 7) : données du programme sans contour ; tracés du plan nommés par leur code, aires comparées. */
+function BilanLocaux({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) {
+  const parNiveau = niveaux.flatMap((n) => (n.rapport.locaux ? [{ n, l: n.rapport.locaux }] : []));
+  if (!parNiveau.length) return null;
+  const total = (champ: "repris" | "refuses" | "airesDeclarees" | "sansTrace" | "airesEnEcart") => parNiveau.reduce((s, { l }) => s + l[champ], 0);
+  const resume = [
+    compte(total("repris"), messages.resumeLocal, messages.resumeLocaux),
+    compte(total("sansTrace"), messages.resumeSansTrace, messages.resumeSansTrace),
+    compte(total("refuses"), messages.resumeLocalRefuse, messages.resumeLocauxRefuses),
+  ].join(" · ");
+  return (
+    <details data-studio-locaux-source>
+      <summary><span>{messages.locaux}</span> <span data-studio-locaux-resume>{resume}</span> <span data-studio-locaux-ecarts>{compte(total("airesEnEcart"), messages.resumeAireEnEcart, messages.resumeAiresEnEcart)}</span></summary>
+      <dl>
+        <div><dt>{messages.locauxEnregistres}</dt><dd data-studio-locaux-repris>{total("repris")}</dd></div>
+        <div><dt>{messages.airesDeclarees}</dt><dd data-studio-locaux-aires>{total("airesDeclarees")}</dd></div>
+        <div><dt>{messages.locauxSansTrace}</dt><dd data-studio-locaux-sans-trace>{total("sansTrace")}</dd></div>
+        <div><dt>{messages.locauxRefuses}</dt><dd data-studio-locaux-refuses>{total("refuses")}</dd></div>
+        <div><dt>{messages.contourLocaux}</dt><dd>{messages.nonEvalue}<br /><small>{messages.motifContourLocaux}</small></dd></div>
+        <div><dt>{messages.source}</dt><dd>{messages.modelNatif}</dd></div>
+      </dl>
+      <details data-studio-locaux-par-niveau>
+        <summary><span>{messages.locauxParNiveau}</span> <span data-studio-locaux-par-niveau-resume>{compte(parNiveau.length, messages.resumeNiveau, messages.resumeNiveaux)}</span></summary>
+        <table>
+          <thead><tr>
+            <th scope="col">{messages.colCode}</th><th scope="col">{messages.colEspace}</th>
+            <th scope="col">{messages.colAireDeclaree}</th><th scope="col">{messages.colTraces}</th>
+          </tr></thead>
+          {parNiveau.map(({ n, l }) => (
+            <tbody key={n.niveauId}>
+              <tr><th scope="rowgroup" colSpan={4} translate="no">{n.nom}</th></tr>
+              {l.locaux.map((x) => (
+                <tr key={x.id} data-studio-local={x.id}>
+                  <td><code translate="no">{x.code}</code></td><td translate="no">{uniteInsecable(x.nom)}</td>
+                  <td data-studio-local-aire>{x.aireDeclaree === null ? messages.nonEvalue : AIRE.format(x.aireDeclaree)}</td>
+                  <td data-studio-local-traces>{x.traces.length || messages.aucunTrace}</td>
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </details>
+    </details>
+  );
+}
+
 function BilanPoteaux({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) {
   const bilans = niveaux.flatMap(({ rapport }) => rapport.poteaux ? [rapport.poteaux] : []);
   // Une somme partielle ne donne pas le bilan de l’étude entière.
@@ -284,6 +333,7 @@ export function RapportExempleP118({ rapport }: { rapport: StudioExempleRapport 
     <details data-studio-exemple-rapport>
       <summary>{historique ? messages.rapportHistorique.replace("{0}", String(absents)) : messages.rapport}</summary>
       {!historique && <BilanPoteaux niveaux={rapport.niveaux} />}
+      {!historique && <BilanLocaux niveaux={rapport.niveaux} />}
       {!historique && <BilanDalles niveaux={rapport.niveaux} />}
       {!historique && <BilanFacade niveaux={rapport.niveaux} />}
       {rapport.niveaux.map((n, rang) => {

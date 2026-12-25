@@ -625,3 +625,5 @@ Seuls les processus/ressources créés et identifiés par le profil peuvent êtr
 Pour la revue de MOTEUR_3D-03 (#691), contrôler les preuves actives du registre et les tests picking/GPU dans le noyau. La scène incrémentale et les intitulés des cas restent inchangés.
 
 - 2026-12-22 (pile Studio 05, PR #896) : matrice d’échanges révision 16 — export HTML d’une publication Studio 05 depuis Livrer (`natif-studio05-publication-html`, export seul) ; routes des résultats Studio 05 renommées `routes/analyse-sites-resultats.ts` (montées sous `/studio05/api`, hors de la revue G1-03 des routes `/projects/:projectId/studio`) ; `REVUE-G1-03.md` et `MATRICE-ECHANGES.md` régénérés. Aucun autre changement Studio.
+
+- 2026-12-25 : espaces déclarés de P.118 repris en données de source (`architecture/locaux-source.ts`, conversion 7, matrice révision 19). Reste ouvert : aucun lien vers les tracés n'est écrit dans le document, seulement au rapport ; l'export IFC de Studio n'écrit pas d'IfcSpace pour un espace sans contour.

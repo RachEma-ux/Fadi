@@ -41,6 +41,13 @@ const attendusParNiveau = new Map(corpus.domains.levels.map(({ id: niveauId }) =
     provenance: { exampleId: "p118-exemple-complet", width, depth, height },
   })),
 ]));
+const locauxParNiveau = new Map(corpus.domains.levels.map(({ id: niveauId }) => [
+  niveauId,
+  (corpus.domains.floorDesign.levels[niveauId].rooms ?? []).map(({ code, name, area, category, notes }) => ({
+    id: `${niveauId}-espace-${code}`, niveauId, code, nom: name,
+    provenance: { exampleId: "p118-exemple-complet", aireDeclaree: area, categorie: category || null, notes: notes || null },
+  })),
+]));
 const parId = (poteaux) => new Map(poteaux.map((poteau) => [poteau?.id, poteau]));
 const memesPoteaux = (lus, attendus) => Array.isArray(lus) && lus.length === attendus.length && isDeepStrictEqual(parId(lus), parId(attendus));
 const erreurs = [];
@@ -86,7 +93,7 @@ try {
   const installe = await api("post", `${studio(pid)}/exemple`);
   check("installation déjà faite : 200, created false, même étude (rien écrit)", installe.status === 200 && installe.body?.created === false && installe.body?.etude?.study?.id === sid, String(installe.status));
   const rapport = installe.body?.rapport?.niveaux ?? [];
-  check("rapport de conversion : 6 niveaux, escaliers et métadonnées rooms déclarés absents", rapport.length === 6 && rapport.every((n) => ["stairs", "rooms"].every((f) => n.rapport.absents.some((a) => a.famille === f))));
+  check("rapport de conversion : 6 niveaux, escaliers et contours des espaces déclarés absents", rapport.length === 6 && rapport.every((n) => ["stairs", "rooms · polygons"].every((f) => n.rapport.absents.some((a) => a.famille === f))));
   check("rapport enregistré : version, empreinte, chaque niveau relié à sa variante (même ordre)", typeof installe.body?.rapport?.version === "number" && /^[0-9a-f]{12}$/.test(installe.body?.rapport?.empreinte ?? "")
     && JSON.stringify(rapport.map((n) => n.variantId)) === JSON.stringify(variantes.map((v) => v.id)));
   check("rapport exhaustif : clés non reprises déclarées (ex. walls · color, paths · height)", rapport.some((n) => n.rapport.absents.some((a) => a.famille === "walls · color")) && rapport.some((n) => n.rapport.absents.some((a) => a.famille === "paths · height")));
@@ -115,6 +122,9 @@ try {
         source: 20, convertis: 20, refuses: 0, sectionsNonEvaluees: 20, hauteursDeclarees: 20, hauteursNonEvaluees: 0, materiauxNonEvalues: 20,
       }), JSON.stringify(rapport[i].rapport.poteaux));
   }
+  const locauxAttendus = lectures.flatMap(({ niveauId }) => locauxParNiveau.get(niveauId) ?? []);
+  check("espaces déclarés : les 45 du corpus, étage, code, nom et aire, à la racine puis en tête", locauxAttendus.length === 45
+    && ["initiale", "tete"].every((cle) => isDeepStrictEqual(lectures.flatMap((l) => l[cle]?.body?.revision?.document?.locauxSource ?? []), locauxAttendus)));
   const rdc = variantes.find((v) => v.name === "RDC");
   const revisions = (await api("get", `${studio(pid)}/studies/${sid}/variants/${rdc.id}/revisions`)).body?.revisions ?? [];
   check("RDC peuplé par le contrat de commandes : initialisation puis lots de commandes (aucune insertion directe)", revisions.length >= 2 && revisions.at(-1).source === "variant-initialization" && revisions.slice(0, -1).every((r) => r.source === "authenticated-session"), revisions.map((r) => r.source).join(", "));
@@ -208,6 +218,12 @@ try {
   check("bilan visible : 120 poteaux, 120 sections non évaluées, 120 hauteurs déclarées, 0 refus",
     (await lireBilan("convertis")) === "120" && (await lireBilan("sections")) === "120"
     && (await lireBilan("hauteurs")) === "120" && (await lireBilan("refuses")) === "0");
+  const bilanLocaux = rapportUi.locator("[data-studio-locaux-source]");
+  await bilanLocaux.locator(":scope > summary").click();
+  await bilanLocaux.locator("[data-studio-locaux-par-niveau] > summary").click();
+  const lireLocaux = async (champ) => (await bilanLocaux.locator(`[data-studio-locaux-${champ}]`).textContent())?.trim();
+  check("bilan visible : 45 espaces, 45 aires déclarées, 7 sans tracé, 14 aires en écart, 0 refus, 45 lignes", (await lireLocaux("repris")) === "45" && (await lireLocaux("aires")) === "45"
+    && (await lireLocaux("sans-trace")) === "7" && (await lireLocaux("ecarts")) === "14 aires en écart avec le plan" && (await lireLocaux("refuses")) === "0" && (await bilanLocaux.locator("[data-studio-local]").count()) === 45);
   check("après le chargement : la page garde son action principale, sans aperçu documentaire", (await page.locator(".studio-page-entete [data-studio-nouvelle-etude]").count()) === 1 && (await page.locator("[data-studio-apercu-domaines]").count()) === 0);
   await page.locator("[data-studio-ouvrir-exemple]").click();
   await page.waitForURL(/\/etudes\/studio_study_/, { timeout: 120000 });

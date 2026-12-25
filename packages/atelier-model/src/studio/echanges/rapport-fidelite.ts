@@ -2,6 +2,7 @@ import { studioDxfLayerNames } from "../export.js";
 import { STUDIO_DEFAULT_LAYER_ID } from "../noyau/limites.js";
 import { validateStudioDocument } from "../composition/document.js";
 import type { StudioDocument } from "../composition/types.js";
+import type { StudioLocalSource } from "../architecture/locaux-source.js";
 import type { StudioPoteauSource } from "../architecture/poteaux-source.js";
 import type { StudioAnnotation, StudioShape } from "../objets/formes.js";
 import type { StudioDimension } from "../objets/cote.js";
@@ -56,6 +57,7 @@ export const STUDIO_RAISONS_FIDELITE = Object.freeze([
   // Élément non natif (lot F3) : conservé tel que l’import l’a lu, écrit dans aucun format.
   "non-natif-hors-export",
   "poteau-source-hors-export",
+  "local-source-hors-export",
   // Propriétés BIM déclarées (E.1-01) : jeu de projet `Fadi_ProprietesDeclarees` en IFC ; ni SVG ni DXF ; une propriété
   // sans valeur (« non évaluée ») n'est écrite nulle part.
   "propriete-non-exportee", "propriete-en-pset", "propriete-non-evaluee",
@@ -84,9 +86,9 @@ export type StudioRaisonFidelite = (typeof STUDIO_RAISONS_FIDELITE)[number];
 
 /** Catégorie = liste du document qui porte l'élément. */
 /** Liste du document de chaque catégorie connue (clé de `StudioDocument`). */
-export type StudioCategorieEchange = "objets" | "cotes" | "annotations" | "solides" | "exacts" | "surfaces" | "subdivisions" | "cotesFaces" | "architecture" | "poteauxSource" | "proprietes" | "scenes" | "nonNatifs" | "graphismes" | "sources" | "blocs" | "insertions" | "contraintes" | "niveaux" | "composants" | "occurrences" | "inconnue";
+export type StudioCategorieEchange = "objets" | "cotes" | "annotations" | "solides" | "exacts" | "surfaces" | "subdivisions" | "cotesFaces" | "architecture" | "poteauxSource" | "locauxSource" | "proprietes" | "scenes" | "nonNatifs" | "graphismes" | "sources" | "blocs" | "insertions" | "contraintes" | "niveaux" | "composants" | "occurrences" | "inconnue";
 /** Liste du document de chaque catégorie connue (clé de `StudioDocument`). */
-export const STUDIO_LISTES_ECHANGE = Object.freeze({ objets: "objects", cotes: "dimensions", annotations: "annotations", solides: "solides", exacts: "exacts", surfaces: "surfaces", subdivisions: "subdivisions", cotesFaces: "cotesFaces", architecture: "architecture", poteauxSource: "poteauxSource", proprietes: "proprietes", scenes: "scenes", nonNatifs: "nonNatifs", graphismes: "graphismes", sources: "sources", blocs: "blocs", insertions: "insertions", contraintes: "contraintes", niveaux: "niveaux", composants: "composants", occurrences: "occurrences" } as const);
+export const STUDIO_LISTES_ECHANGE = Object.freeze({ objets: "objects", cotes: "dimensions", annotations: "annotations", solides: "solides", exacts: "exacts", surfaces: "surfaces", subdivisions: "subdivisions", cotesFaces: "cotesFaces", architecture: "architecture", poteauxSource: "poteauxSource", locauxSource: "locauxSource", proprietes: "proprietes", scenes: "scenes", nonNatifs: "nonNatifs", graphismes: "graphismes", sources: "sources", blocs: "blocs", insertions: "insertions", contraintes: "contraintes", niveaux: "niveaux", composants: "composants", occurrences: "occurrences" } as const);
 
 export interface StudioJugementFidelite { statut: StudioStatutFidelite; raison: StudioRaisonFidelite }
 type Juge<T> = (item: T) => StudioJugementFidelite;
@@ -155,6 +157,7 @@ export const STUDIO_CAPACITES_EXPORT: {
   readonly cotesFaces: { readonly "face-dimension": ParFormat<StudioCoteFace> };
   readonly architecture: { readonly [K in StudioArchitectureItem["type"]]: ParFormat<Extract<StudioArchitectureItem, { type: K }>> };
   readonly poteauxSource: { readonly "poteau-source": ParFormat<StudioPoteauSource> };
+  readonly locauxSource: { readonly "local-source": ParFormat<StudioLocalSource> };
   /** Propriétés déclarées (E.1-01) : sans discriminant de type, un seul type « propriete ». */
   readonly proprietes: { readonly propriete: ParFormat<StudioPropriete> };
   readonly scenes: { readonly [K in StudioElementVisualisation["type"]]: ParFormat<Extract<StudioElementVisualisation, { type: K }>> };
@@ -221,6 +224,10 @@ export const STUDIO_CAPACITES_EXPORT: {
   },
   poteauxSource: {
     "poteau-source": { svg: () => nonCouvert("poteau-source-hors-export"), dxf: () => nonCouvert("poteau-source-hors-export"), ifc: () => nonCouvert("poteau-source-hors-export") },
+  },
+  // Espaces déclarés, sans contour : aucun format ne peut les tracer, et aucun IfcSpace sans géométrie n'est écrit.
+  locauxSource: {
+    "local-source": { svg: () => nonCouvert("local-source-hors-export"), dxf: () => nonCouvert("local-source-hors-export"), ifc: () => nonCouvert("local-source-hors-export") },
   },
   // Propriétés déclarées : ni le SVG ni le DXF ne les portent ; l'IFC écrit celles qui ont une valeur.
   proprietes: {
@@ -365,6 +372,9 @@ export function studioRapportFidelite(input: StudioDocument, format: StudioForma
   // Implantations P.118 : données de source, sans calque.
   for (const p of doc.poteauxSource ?? []) {
     poser("poteauxSource", "poteau-source", STUDIO_CAPACITES_EXPORT.poteauxSource["poteau-source"][format](p), p.id);
+  }
+  for (const l of doc.locauxSource ?? []) {
+    poser("locauxSource", "local-source", STUDIO_CAPACITES_EXPORT.locauxSource["local-source"][format](l), l.id);
   }
   // Propriétés déclarées : identifiées par « cible#nom » ; elles n'ont pas de calque propre (non comptées sur les calques).
   for (const p of doc.proprietes ?? []) poser("proprietes", "propriete", STUDIO_CAPACITES_EXPORT.proprietes.propriete[format](p), `${p.cibleId}#${p.nom}`);

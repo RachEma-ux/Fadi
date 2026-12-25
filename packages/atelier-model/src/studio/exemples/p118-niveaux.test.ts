@@ -48,7 +48,7 @@ function cotesIfc(doc: StudioDocument, nom: string): Map<string, number> {
 
 describe("LOD-S3 · niveaux de P.118", () => {
   it("un niveau de document par feuille : clé, nom et cote de la source, en tête des commandes", () => {
-    expect(conversion.version).toBe(6);
+    expect(conversion.version).toBe(7);
     expect(conversion.niveaux.map((c) => c.niveauId)).toEqual(Object.keys(NIVEAUX).filter((k) => conversion.niveaux.some((c) => c.niveauId === k)));
     for (const c of conversion.niveaux) {
       const n = NIVEAUX[c.niveauId]!;

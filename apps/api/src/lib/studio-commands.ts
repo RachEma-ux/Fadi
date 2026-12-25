@@ -360,6 +360,7 @@ async function replayCreation(tx: Tx, variantId: string, sources: InitialSource[
  */
 interface StudioInitialisationExemple {
   poteauxSource: NonNullable<StudioDocument["poteauxSource"]>;
+  locauxSource?: NonNullable<StudioDocument["locauxSource"]>;
 }
 
 export interface StudioCreationOptions {
@@ -374,11 +375,12 @@ export interface StudioCreationOptions {
 function documentInitialExemple(initialisation: StudioInitialisationExemple | undefined, autorisee: boolean): StudioDocument | undefined {
   if (!initialisation) return undefined;
   if (!autorisee) throw new StudioRequestError(400, { error: "invalid_input", path: "poteauxSource" });
-  return validateStudioDocument({ ...newStudioDocument(newId("studio_document")), poteauxSource: initialisation.poteauxSource });
+  return validateStudioDocument({ ...newStudioDocument(newId("studio_document")), poteauxSource: initialisation.poteauxSource, locauxSource: initialisation.locauxSource ?? [] });
 }
 
 function memeInitialisationExemple(stocke: StudioDocument, attendu: StudioDocument | undefined): boolean {
-  return isDeepStrictEqual(stocke.poteauxSource ?? [], attendu?.poteauxSource ?? []);
+  return isDeepStrictEqual(stocke.poteauxSource ?? [], attendu?.poteauxSource ?? [])
+    && isDeepStrictEqual(stocke.locauxSource ?? [], attendu?.locauxSource ?? []);
 }
 
 export async function createStudioStudy(projectId: string, actorId: string, name: string, requestId?: string, options: StudioCreationOptions = {}): Promise<StudioCreation> {
@@ -416,7 +418,7 @@ export async function createStudioStudy(projectId: string, actorId: string, name
     await tx.insert(studioRevisions).values({
       id: revisionId, variantId, parentRevisionId: null, document: response.revision.document, envelope: null,
       requestId: newId("initialization"), payloadHash: createHash("sha256").update(JSON.stringify({
-        projectId, studyId, variantId, name, ...(documentExemple ? { poteauxSource: documentExemple.poteauxSource } : {}),
+        projectId, studyId, variantId, name, ...(documentExemple ? { poteauxSource: documentExemple.poteauxSource, locauxSource: documentExemple.locauxSource } : {}),
       })).digest("hex"),
       source: "study-initialization", authorId: actorId, response,
     });
@@ -492,7 +494,7 @@ export async function createStudioVariant(projectId: string, studyId: string, ac
     await tx.insert(studioRevisions).values({
       id: revisionId, variantId, parentRevisionId: null, document, envelope: null,
       requestId: newId("initialization"), payloadHash: createHash("sha256").update(JSON.stringify({
-        projectId, studyId: study.id, variantId, name, derivedFrom, ...(documentExemple ? { poteauxSource: documentExemple.poteauxSource } : {}),
+        projectId, studyId: study.id, variantId, name, derivedFrom, ...(documentExemple ? { poteauxSource: documentExemple.poteauxSource, locauxSource: documentExemple.locauxSource } : {}),
       })).digest("hex"),
       source: derivedFrom ? "variant-derivation" : "variant-initialization", authorId: actorId, response,
     });

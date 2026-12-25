@@ -296,13 +296,59 @@ describe("Exemple P.118 → commandes Studio (convertisseur pur)", () => {
     expect(c.commandes.slice(premierVerrou).every((x) => x.toolId === "studio.calque.modifier")).toBe(true);
   });
 
-  it("rapport : escaliers, métadonnées rooms (autre repère) et surfaces déclarés absents, rien de simulé", () => {
+  it("reprend les 45 espaces déclarés en données de source : étage, code, nom, aire, sans contour ni aire mesurée", () => {
+    const locaux = conversion.niveaux.flatMap((c) => c.locauxSource);
+    expect(locaux).toHaveLength(45);
+    expect(new Set(locaux.map((l) => l.id)).size).toBe(45);
+    for (const c of conversion.niveaux) {
+      const n = NIVEAUX[c.niveauId]!;
+      expect(c.locauxSource).toEqual(n.rooms.map((r: Brut) => ({
+        id: `${c.niveauId}-espace-${r.code}`, niveauId: c.niveauId, code: r.code, nom: r.name,
+        provenance: { exampleId: "p118-exemple-complet", aireDeclaree: r.area, categorie: r.category || null, notes: r.notes || null },
+      })));
+      expect(c.rapport.locaux).toMatchObject({ source: n.rooms.length, repris: n.rooms.length, refuses: 0, airesDeclarees: n.rooms.length });
+      expect(c.rapport.refus.filter((r) => r.famille === "rooms")).toEqual([]);
+      const doc = validateStudioDocument({ ...DOCS.get(c.niveauId)!, locauxSource: c.locauxSource });
+      expect(validateStudioDocument(JSON.parse(JSON.stringify(doc))).locauxSource).toEqual(c.locauxSource);
+      // Le rapport ne nomme que des tracés du même niveau dont le nom porte le code de l'espace.
+      for (const l of c.rapport.locaux!.locaux) for (const t of l.traces) {
+        expect((n.paths as Brut[]).find((p) => p.id === t)).toMatchObject({ role: "room", name: expect.stringMatching(new RegExp(`^${l.code} · `)) });
+      }
+    }
+    // Sept espaces du programme n'ont aucun tracé dans le plan : dits, jamais complétés.
+    expect(conversion.niveaux.flatMap((c) => c.rapport.locaux!.locaux.filter((l) => !l.traces.length).map((l) => l.id)))
+      .toEqual(["rdc-espace-R05", "rdc-espace-R07", "mezz-espace-M04", "mezz-espace-M06", "r1-espace-E07", "r2-espace-E07", "r3-espace-E07"]);
+    // Aire déclarée et aire du plan comparées, avec la tolérance de l'Atelier : les mêmes 14 espaces, jamais corrigés.
+    expect(conversion.niveaux.map((c) => c.rapport.locaux!.airesEnEcart)).toEqual([3, 2, 3, 2, 2, 2]);
+    const s01 = conversion.niveaux[0]!.rapport.locaux!.locaux[0]!;
+    expect(s01.aireDeclaree).toBe(253.394);
+    expect(s01.aireTraces).toBeCloseTo(230.614, 3);
+  });
+
+  it("espaces déclarés : sans code, sans nom, en double ou d'un autre niveau sont refusés et nommés ; aire absente « null »", () => {
+    const plan = structuredClone(NIVEAUX.ss!) as Brut;
+    const base = { level: "ss", name: "Local", category: "", notes: " " };
+    plan.rooms = [{ ...base, code: "A", area: 0 }, { ...base, code: "A" }, { ...base }, { ...base, code: "B", name: "" }, { ...base, code: "C", level: "rdc" }, 4];
+    const c = convertirNiveauP118(plan);
+    expect(c.locauxSource).toEqual([{ id: "ss-espace-A", niveauId: "ss", code: "A", nom: "Local", provenance: { exampleId: "p118-exemple-complet", aireDeclaree: null, categorie: null, notes: null } }]);
+    expect(c.rapport.locaux).toMatchObject({ source: 6, repris: 1, refuses: 5, airesDeclarees: 0, sansTrace: 1, airesEnEcart: 0 });
+    expect(c.rapport.locaux!.locaux[0]!.aireTraces).toBeNull();
+    // Un trou illisible : aire du plan non évaluée, donc aucun écart annoncé.
+    const abime = structuredClone(NIVEAUX.ss!) as Brut;
+    abime.paths.find((p: Brut) => p.id === "EX118-ss-P-007").holes[0].poly = null;
+    expect(convertirNiveauP118(abime).rapport.locaux).toMatchObject({ airesEnEcart: 2, locaux: expect.arrayContaining([expect.objectContaining({ code: "S01", aireTraces: null })]) });
+    expect(c.rapport.refus.filter((r) => r.famille === "rooms").map((r) => r.id)).toEqual(["ss-espace-A", "rooms[2]", "B", "C", "rooms[5]"]);
+  });
+
+  it("rapport : escaliers, contours des espaces déclarés (autre repère) et surfaces déclarés absents, rien de simulé", () => {
     for (const c of conversion.niveaux) {
       const n = NIVEAUX[c.niveauId]!;
       const absent = (f: string) => c.rapport.absents.find((a) => a.famille === f);
       expect(absent("columns")).toBeUndefined();
       expect(absent("stairs")?.nombre).toBe(n.stairs.length);
-      expect(absent("rooms")?.raison).toMatch(/repère distinct/);
+      expect(absent("rooms")).toBeUndefined();
+      expect(absent("rooms · polygons")?.raison).toMatch(/repère distinct/);
+      expect(absent("rooms · label")?.raison).toMatch(/repère distinct/);
       expect(absent("niveau · areas")).toBeDefined();
       expect(c.rapport.conventions.map((x) => x.nom)).toContain("texte · hauteur");
       // Aucun solide, aucune extrusion, aucun objet hors des familles déclarées.
@@ -327,7 +373,7 @@ describe("Exemple P.118 → commandes Studio (convertisseur pur)", () => {
         const reste = [...presentes.keys()].filter((k) => !CLES_CONSOMMEES_P118[f].includes(k) && !declarees.has(k));
         expect(reste, `${c.niveauId} · ${f}`).toEqual([]);
         // Une clé consommée n'est jamais déclarée absente ; chaque clé déclarée porte le compte des éléments qui l'ont.
-        if (["rooms", "stairs"].includes(f)) {
+        if (f === "stairs") {
           if (objets(n, f).length) expect(c.rapport.absents.find((a) => a.famille === f)?.nombre).toBe(objets(n, f).length);
           continue;
         }

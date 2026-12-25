@@ -1,7 +1,7 @@
 import type {
   StudioDifferenceDocuments, StudioDocument, StudioDossierConception, StudioEnvelope, StudioFeuilleComposeeDefinition, StudioPhaseWorkflow, StudioSheetTitleBlock, StudioVueDocumentaire,
 } from "@parcours/atelier-model";
-import type { AbsentConversion, CodeRefusDalleP118, CodeRefusPoteauP118, RapportDallesP118, RapportFacadeP118, RapportPoteauxP118 } from "@parcours/atelier-model/studio-exemples";
+import type { AbsentConversion, CodeRefusDalleP118, CodeRefusPoteauP118, RapportDallesP118, RapportFacadeP118, RapportLocauxP118, RapportPoteauxP118 } from "@parcours/atelier-model/studio-exemples";
 /**
  * Client HTTP minimal vers `apps/api`. Toujours `credentials: "include"`
  * (cookie de session httpOnly) ; jamais de jeton stocké en `localStorage`
@@ -1173,6 +1173,8 @@ export interface StudioExempleRapport {
       absents: AbsentConversion[];
       refus: { famille: string; id: string; raison: string; code?: CodeRefusPoteauP118 | CodeRefusDalleP118; sourceId?: string; repere?: string }[];
       poteaux?: RapportPoteauxP118;
+      /** Conversion 7 : espaces déclarés repris en données de source. */
+      locaux?: RapportLocauxP118;
       /** Conversion 4 (LOD-S2) : dalles reprises, vides, aires en plan dérivées. */
       dalles?: RapportDallesP118;
       /** Conversion 6 : baies du projet retenu, motifs écrits, croisements signalés, éléments non représentés. */

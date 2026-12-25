@@ -21,7 +21,7 @@ export const LIBELLES_FAMILLE_ECHANGE: Readonly<Record<StudioFamilleEchange, str
   rendu: "Rendu", paquet: "Paquet", rapport: "Rapport", diagnostic: "Diagnostic", coordination: "Coordination",
 });
 export const LIBELLES_CATEGORIE: Readonly<Record<string, string>> = Object.freeze({
-  poteauxSource: MESSAGES_EXEMPLE_STUDIO.poteaux,
+  poteauxSource: MESSAGES_EXEMPLE_STUDIO.poteaux, locauxSource: MESSAGES_EXEMPLE_STUDIO.locaux,
   objets: "Formes", cotes: "Cotes", annotations: "Annotations", solides: "Solides", exacts: "Solides exacts", surfaces: "Surfaces libres", subdivisions: "Surfaces de subdivision", cotesFaces: "Cotes de faces 3D", architecture: "Architecture", proprietes: "Propriétés", scenes: "Visualisation", nonNatifs: "Éléments non natifs", niveaux: "Niveaux", composants: "Composants", occurrences: "Occurrences de composants",
 });
 

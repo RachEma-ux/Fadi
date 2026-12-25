@@ -468,7 +468,7 @@ function sansAjouts(value: unknown): unknown {
   const props = out.properties as Record<string, unknown> | undefined;
   if (props && "schemaVersion" in props) { delete props.annotations; delete props.architecture; delete props.proprietes; delete props.scenes; delete props.nonNatifs; delete props.exacts; delete props.graphismes; delete props.systemeProjet; delete props.sources; delete props.cotesFaces; delete props.surfaces; delete props.subdivisions; delete props.blocs; delete props.insertions; delete props.contraintes; delete props.niveaux; delete props.composants; delete props.occurrences; }
   // LOD-S1 : liste optionnelle de provenance, vérifiée par la recette dédiée.
-  if (props && "schemaVersion" in props) delete props.poteauxSource;
+  if (props && "schemaVersion" in props) { delete props.poteauxSource; delete props.locauxSource; }
   // Lot F1 (extension additive consignée) : direction d'extrusion facultative (`extrusion.direction`, `extruder`) et,
   // pour le prisme, direction et source facultatives ; retirées pour comparer à la base.
   if (props && "base" in props && "height" in props) delete props.direction;

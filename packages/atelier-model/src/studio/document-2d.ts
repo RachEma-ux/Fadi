@@ -18,6 +18,7 @@
 
 export { octetsCommandeStudio, STUDIO_BULGE_MAX, STUDIO_CONTRACT, STUDIO_DEFAULT_LAYER_ID, STUDIO_ENVELOPPE_OCTETS_MAX, STUDIO_LIMITS, STUDIO_TOLERANCES_GESTES, studioDansToleranceGeste, type StudioGesteTolere, type StudioOrigineValeur } from "./noyau/limites.js";
 export type { StudioCommand, StudioCommandToolId, StudioDocument, StudioEnvelope } from "./composition/types.js";
+export type { StudioLocalSource } from "./architecture/locaux-source.js";
 export type { StudioPoteauSource } from "./architecture/poteaux-source.js";
 export type { StudioDirectionExtrusion, StudioExtrusion, StudioLayer, StudioPoint } from "./noyau/types.js";
 export { STUDIO_DIRECTIONS_EXTRUSION, studioCotesExtrusion } from "./noyau/types.js";
