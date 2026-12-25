@@ -58,7 +58,7 @@ describe("Course solaire · passage 0/360° de l'azimut", () => {
     // Sydney au solstice de juin : le soleil culmine au nord, l'azimut passe de ~359° à ~1° vers midi.
     const site = { latitude: -33.8688, longitude: 151.2093 };
     const minuit = instantsCivils("2026-06-21T00:00", "Australia/Sydney")[0]!;
-    const jour = courseSite(site, minuit, minuit + 1440 * MINUTE, 10).points.filter(p => p.hauteur > 0);
+    const jour = courseSite(site, minuit, minuit + 1440 * MINUTE, 10).points.flatMap(p => p.hauteur > 0 && p.azimut !== null ? [{ ...p, azimut: p.azimut }] : []);
     const saut = jour.some((p, i) => i > 0 && Math.abs(p.azimut - jour[i - 1]!.azimut) > 180);
     expect(saut).toBe(true);
     const x = (a: number) => a, y = (h: number) => -h;
@@ -71,7 +71,7 @@ describe("Course solaire · passage 0/360° de l'azimut", () => {
     expect(segments.join(" ").split(" ")).toHaveLength(jour.length);
     // Sans passage (Zurich en juin), une seule courbe.
     const m2 = instantsCivils("2026-06-21T00:00", "Europe/Zurich")[0]!;
-    expect(segmentsCourse(courseSite({ latitude: 47.37, longitude: 8.54 }, m2, m2 + 1440 * MINUTE, 10).points.filter(p => p.hauteur > 0), x, y)).toHaveLength(1);
+    expect(segmentsCourse(courseSite({ latitude: 47.37, longitude: 8.54 }, m2, m2 + 1440 * MINUTE, 10).points.flatMap(p => p.hauteur > 0 && p.azimut !== null ? [{ ...p, azimut: p.azimut }] : []), x, y)).toHaveLength(1);
   });
 });
 

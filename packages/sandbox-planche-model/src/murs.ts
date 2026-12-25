@@ -26,7 +26,7 @@ export const REFERENCES_MUR: readonly ReferenceMur[] = ["axe", "interieur", "ext
 const EPS = 1e-6;
 const COS_AIGU = Math.cos((10 * Math.PI) / 180);
 
-export type JonctionMur = "angle" | "te" | "croix" | "noeud" | "couches" | "aigu" | "voisin-modifie";
+export type JonctionMur = "angle" | "te" | "croix" | "noeud" | "couches" | "aigu" | "voisin-modifie" | "voisin-verrouille";
 export type ErreurMur = "axe" | "epaisseur" | "hauteur" | "couches" | "aigu" | "absent";
 
 export interface ParametresMur {
@@ -48,6 +48,37 @@ export function couchesValides(couches: readonly CoucheMur[] | undefined, epaiss
   if (couches.length < 1 || couches.length > COUCHES_MUR_MAX) return false;
   if (!couches.every((c) => Number.isFinite(c.epaisseur) && c.epaisseur > 0 && (c.nom === null || (typeof c.nom === "string" && c.nom.length > 0 && c.nom.length <= 60)) && (c.materiau === undefined || (typeof c.materiau === "string" && c.materiau.length > 0 && c.materiau.length <= 40)))) return false;
   return Math.abs(couches.reduce((t, c) => t + c.epaisseur, 0) - epaisseur) <= 1e-6;
+}
+
+/** Refus commun : le mur est verrouillé, par lui-même ou par sa balise ; `mur` est celui qu'il faut nommer. */
+export interface RefusMurVerrouille {
+  readonly ok: false;
+  readonly erreur: "mur-verrouille";
+  readonly mur: Id;
+}
+
+/** Ce qui verrouille un mur : lui-même (`objet`), sa balise (son nom), ou les deux ; une de ses couches compte comme lui. */
+export function verrouMur(m: Modele, w: Pick<Mur, "occurrence">): { readonly objet: boolean; readonly balise: string | null } | null {
+  const o = m.racine.occurrences[w.occurrence];
+  if (!o) return null;
+  const couches = Object.values(m.definitions[o.definition]?.contenu.occurrences ?? {});
+  const objet = !!o.verrouille || couches.some((c) => c.verrouille);
+  const balise = [o, ...couches].map((x) => (x.balise ? m.annotations?.balises?.[x.balise] : undefined)).find((b) => b?.verrouillee)?.nom ?? null;
+  return objet || balise !== null ? { objet, balise } : null;
+}
+
+export const refusMurVerrouille = (mur: Id): RefusMurVerrouille => ({ ok: false, erreur: "mur-verrouille", mur });
+
+/** Phrase affichée pour un mur verrouillé resté tel quel : lequel, et pourquoi ; `null` s'il n'est pas verrouillé. */
+export function texteMurVerrouille(m: Modele, id: Id): string | null {
+  const w = m.annotations?.murs?.[id];
+  const v = w ? verrouMur(m, w) : null;
+  if (!w || !v) return null;
+  const nom = m.racine.occurrences[w.occurrence]?.nom || id;
+  if (v.objet && v.balise !== null) return `Le mur « ${nom} » reste tel quel : il est verrouillé, et sa balise « ${v.balise} » aussi. Déverrouillez les deux (Info entité et panneau Balises) pour le modifier.`;
+  return v.balise === null
+    ? `Le mur « ${nom} » reste tel quel : il est verrouillé. Déverrouillez-le (Info entité ou menu contextuel) pour le modifier.`
+    : `Le mur « ${nom} » reste tel quel : sa balise « ${v.balise} » est verrouillée. Déverrouillez-la (panneau Balises) pour le modifier.`;
 }
 
 type P2 = { readonly x: number; readonly y: number };
@@ -611,8 +642,8 @@ export type ResultatMur = { readonly ok: true; readonly modele: Modele; readonly
 
 /**
  * Pose des murs (un pas d'historique à l'appelant : une seule opération rendue) : chaque tracé devient un mur ; les murs
- * voisins joints en L par leurs extrémités sont régénérés pour l'onglet, sauf s'ils ont été modifiés à la main
- * (jonction signalée « voisin modifié »).
+ * voisins joints en L par leurs extrémités sont régénérés pour l'onglet, sauf s'ils ont été modifiés à la main ou s'ils sont
+ * verrouillés (jonction signalée « voisin modifié » ou « voisin verrouillé »).
  */
 export function poserMurs(m: Modele, traces: readonly (readonly Vec3[])[], p: ParametresMur): ResultatMur {
   const e = validerParametres(p);
@@ -638,7 +669,7 @@ export function poserMurs(m: Modele, traces: readonly (readonly Vec3[])[], p: Pa
     ids.push(idMur);
     toutes.push(...emp.jonctions);
     // Voisins dont l'empreinte change avec le nouveau mur (L, T, nœud), quel que soit l'ordre de tracé : régénérés
-    // s'ils sont intacts, sinon la jonction est signalée « voisin modifié ».
+    // s'ils sont intacts et libres, sinon la jonction est signalée.
     const r = regenererVoisins(modele, existants, idMur);
     modele = r.modele;
     toutes.push(...r.signales);
@@ -660,11 +691,13 @@ export function reconstruireMur(m: Modele, id: Id): Modele | null {
   return typeof r === "string" ? null : r;
 }
 
-type ErreurPignon = "mur-absent" | "mur-modifie" | "mur-niveau" | "mur-sous-toiture" | "mur-baie" | "mur-construction";
+type ErreurPignon = "mur-absent" | "mur-modifie" | "mur-niveau" | "mur-sous-toiture" | "mur-baie" | "mur-construction" | "mur-verrouille";
 
 function reconstruireMurDetail(m: Modele, id: Id, garderOccurrence = false): Modele | ErreurPignon {
   const w = m.annotations?.murs?.[id];
   if (!w) return "mur-absent";
+  // Un mur verrouillé ne change jamais, quelle que soit la commande qui l'atteint.
+  if (verrouMur(m, w)) return "mur-verrouille";
   const voisins = mursDuModele(m).filter((x) => x.id !== id);
   const emp = empreinteMur(w, voisins);
   if (emp.erreur) return "mur-construction";
@@ -720,7 +753,7 @@ export function mursLiesToiture(m: Modele, idToiture: Id): readonly Id[] {
 }
 
 /** Ajuste tous les murs ou aucun. Le résultat prend place dans la même transaction native que la toiture. */
-export function ajusterMursSousToiture(m: Modele, idToiture: Id, idsMur: readonly Id[], sousFace: SousFacePourMurs): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: ErreurPignon } {
+export function ajusterMursSousToiture(m: Modele, idToiture: Id, idsMur: readonly Id[], sousFace: SousFacePourMurs): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: ErreurPignon; readonly mur?: Id } {
   const ids = [...new Set(idsMur)];
   if (!ids.length) return { ok: true, modele: m };
   const profil = { toiture: idToiture, niveau: sousFace.niveau, pans: sousFace.pans };
@@ -729,8 +762,9 @@ export function ajusterMursSousToiture(m: Modele, idToiture: Id, idsMur: readonl
     const w = m.annotations?.murs?.[id];
     const o = w && m.racine.occurrences[w.occurrence];
     if (!w || !o) return { ok: false, erreur: "mur-absent" };
+    if (verrouMur(m, w)) return refusMurVerrouille(id);
     if ((o.niveau ?? null) !== sousFace.niveau) return { ok: false, erreur: "mur-niveau" };
-    if (o.verrouille || !murIntact(m, w) || (w.profilToiture && w.profilToiture.toiture !== idToiture)) return { ok: false, erreur: "mur-modifie" };
+    if (!murIntact(m, w) || (w.profilToiture && w.profilToiture.toiture !== idToiture)) return { ok: false, erreur: "mur-modifie" };
   }
   try {
     let modele = modifierAnnotations(m, (a) => {
@@ -755,7 +789,8 @@ export function detacherMursSousToiture(m: Modele, idToiture: Id, idsMur?: reado
   if (ids.some((id) => !lies.includes(id))) return { ok: false, erreur: "mur-absent" };
   for (const id of ids) {
     const w = m.annotations!.murs![id]!;
-    if (!murIntact(m, w) || m.racine.occurrences[w.occurrence]?.verrouille) return { ok: false, erreur: "mur-modifie" };
+    if (verrouMur(m, w)) return refusMurVerrouille(id);
+    if (!murIntact(m, w)) return { ok: false, erreur: "mur-modifie" };
   }
   try {
     let modele = modifierAnnotations(m, (a) => {
@@ -788,7 +823,8 @@ export function reprendreAttributs(m: Modele, occ: Id, ancienne: Occurrence | un
 
 /**
  * Régénère les murs dont l'empreinte change entre l'état `avant` des murs et l'état actuel (nouveau mur posé, mur déplacé) :
- * ceux qui sont intacts sont reconstruits, les autres sont signalés « voisin modifié ». `exclus` : murs déjà traités.
+ * ceux qui sont intacts sont reconstruits ; les autres sont signalés « voisin modifié » ou « voisin verrouillé ». `exclus` :
+ * murs déjà traités.
  */
 export function regenererVoisins(m: Modele, avant: readonly Mur[], ...exclus: readonly Id[]): { readonly modele: Modele; readonly signales: readonly JonctionMur[] } {
   let modele = m;
@@ -800,8 +836,9 @@ export function regenererVoisins(m: Modele, avant: readonly Mur[], ...exclus: re
     const e0 = empreinteMur(ancien, avant.filter((x) => x.id !== w.id));
     const e1 = empreinteMur(w, maintenant.filter((x) => x.id !== w.id));
     if (JSON.stringify([e0.boucles, e0.couches]) === JSON.stringify([e1.boucles, e1.couches])) continue;
-    if (!murIntact(modele, w)) {
-      signales.push("voisin-modifie");
+    const verrou = verrouMur(modele, w);
+    if (verrou || !murIntact(modele, w)) {
+      signales.push(verrou ? "voisin-verrouille" : "voisin-modifie");
       continue;
     }
     modele = regenerer(modele, w.id);
@@ -813,9 +850,10 @@ export function regenererVoisins(m: Modele, avant: readonly Mur[], ...exclus: re
  * (D4-F5-027) Change les couches d'un mur posé (Info entité) : l'épaisseur devient leur somme ; `null` retire les couches
  * et garde l'épaisseur. Le mur et ses voisins sont reconstruits en un pas ; un mur modifié à la main est refusé.
  */
-export function modifierCouchesMur(m: Modele, id: Id, couches: readonly CoucheMur[] | null): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: ErreurMur | "modifie" | "percement" } {
+export function modifierCouchesMur(m: Modele, id: Id, couches: readonly CoucheMur[] | null): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: ErreurMur | "modifie" | "percement" } | RefusMurVerrouille {
   const w = m.annotations?.murs?.[id];
   if (!w || !m.racine.occurrences[w.occurrence]) return { ok: false, erreur: "absent" };
+  if (verrouMur(m, w)) return refusMurVerrouille(id);
   if (!murIntact(m, w)) return { ok: false, erreur: "modifie" };
   const epaisseur = couches ? couches.reduce((t, c) => t + c.epaisseur, 0) : w.epaisseur;
   if (couches && !couchesValides(couches, epaisseur)) return { ok: false, erreur: "couches" };
@@ -828,6 +866,24 @@ export function modifierCouchesMur(m: Modele, id: Id, couches: readonly CoucheMu
   const r = reconstruireMur(ecrit, id);
   if (!r) return { ok: false, erreur: "percement" };
   return { ok: true, modele: regenererVoisins(r, avant, id).modele };
+}
+
+/**
+ * Murs verrouillés qu'une opération (`avant` → `apres`) a laissés tels quels alors que leur raccord change : un mur posé,
+ * déplacé, scindé, joint ou d'une autre épaisseur les touche. La disparition d'un voisin ne compte pas.
+ */
+export function mursVerrouillesLaisses(avant: Modele, apres: Modele): Id[] {
+  if (avant.annotations?.murs === apres.annotations?.murs) return [];
+  const anciens = mursDuModele(avant), actuels = mursDuModele(apres), presents = new Set(actuels.map((w) => w.id));
+  return actuels.filter((w) => {
+    const w0 = verrouMur(apres, w) ? anciens.find((x) => x.id === w.id) : undefined;
+    if (!w0 || w0.occurrence !== w.occurrence) return false;
+    const forme = (x: Mur, murs: readonly Mur[]) => {
+      const e = empreinteMur(x, murs.filter((y) => y.id !== x.id && presents.has(y.id)));
+      return JSON.stringify([e.boucles, e.couches]);
+    };
+    return forme(w0, anciens) !== forme(w, actuels);
+  }).map((w) => w.id);
 }
 
 /** Déplacement dans le plan (translation, rotation autour de la verticale) : seul mouvement qu'un mur suit. */

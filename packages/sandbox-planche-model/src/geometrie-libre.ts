@@ -370,6 +370,13 @@ export interface ComposantDynamique {
    * `ALTER("Nom", v1, v2…)`, plusieurs actions séparées par « ; ». Absent = le composant ne réagit pas au clic.
    */
   readonly surClic?: string;
+  /**
+   * (DC-0) Définition détachée par le moteur pour une autre taille : nom d'origine et dimension qui le suit. Le nom suit
+   * la dimension tant que personne ne l'a changé à la main.
+   */
+  readonly nomme?: { readonly origine: string; readonly suffixe: string };
+  /** (DC-0) Taille propre à certaines copies d'un objet : définition d'où elle vient, et empreinte de celle-ci. */
+  readonly variante?: { readonly source: Id; readonly empreinte: string };
 }
 
 /** (Lot L11) Métadonnées d'une pièce de profilé, portées par sa définition (composant). */
@@ -1196,7 +1203,7 @@ function reporterDynamique<D extends MetadonneesDefinition>(d: D, map: ReadonlyM
   if (!dyn) return d;
   const neuf = (id: Id): Id => map.get(id) ?? id;
   const copies = dyn.copies ? Object.fromEntries(Object.entries(dyn.copies).map(([o, ids]) => [neuf(o), ids.map(neuf)])) : undefined;
-  return { ...d, dynamique: { parametres: dyn.parametres, regles: dyn.regles.map((r) => ({ ...r, objet: neuf(r.objet) })), ...(copies ? { copies } : {}), ...(dyn.surClic !== undefined ? { surClic: dyn.surClic } : {}) } };
+  return { ...d, dynamique: { parametres: dyn.parametres, regles: dyn.regles.map((r) => ({ ...r, objet: neuf(r.objet) })), ...(copies ? { copies } : {}), ...(dyn.surClic !== undefined ? { surClic: dyn.surClic } : {}), ...(dyn.nomme ? { nomme: dyn.nomme } : {}) } };
 }
 
 function cloner(t: Travail, c: Ctx, map: Map<Id, Id> = new Map()): Ctx {
@@ -1424,6 +1431,9 @@ function differences(avant: Modele, apres: Modele): Rapport {
   if (rapportOmis()) return RAPPORT_OMIS;
   return differencesParSegments(avant, apres) ?? differencesCompletes(avant, apres);
 }
+
+/** (DC-0) Rapport entre deux modèles, pour une opération composée hors du noyau. */
+export const rapportEntre = (avant: Modele, apres: Modele): Rapport => differences(avant, apres);
 
 /** Pour les tests : le calcul complet, référence du calcul par segments. */
 export const differencesPourTest = { parSegments: differences, completes: differencesCompletes, familles: { enregistrements: NOMS_ANNOTATIONS, uniques: UNIQUES_ANNOTATIONS } };
@@ -4396,6 +4406,72 @@ export function rendreUnique(m: Modele, occurrence: Id): Resultat {
   t.rendreUnique(occurrence);
   const modele = t.fermer();
   return { modele, rapport: differences(m, modele) };
+}
+
+/**
+ * (DC-1) Sépare une seule copie, désignée par son chemin depuis la racine : elle reçoit sa propre définition si une autre
+ * occurrence emploie la sienne. Un groupe partagé traversé est rendu unique, comme pour toute édition ; un composant qui la
+ * porte garde ses copies, qui changent donc avec elle. Les identifiants du chemin ne changent pas.
+ */
+export function separerCopie(m: Modele, chemin: readonly Id[]): Modele {
+  const t = new Travail(m);
+  const neufs = new Map<Id, Id[]>();
+  chemin.forEach((id, k) => {
+    const def = t.definitions.get(t.occurrence(id).occ.definition);
+    const derniere = k === chemin.length - 1;
+    if (!def || t.nombreOccurrences(def.id) < 2 || !(derniere || def.genre === "groupe")) return;
+    const map = new Map<Id, Id>();
+    t.rendreUnique(id, !derniere, map);
+    for (const [ancien, neuf] of map) neufs.set(ancien, [...(neufs.get(ancien) ?? []), neuf]);
+  });
+  const modele = t.fermer();
+  return neufs.size && modele.annotations ? { ...modele, annotations: suivreCopies(modele.annotations, modele, neufs, null) } : modele;
+}
+/**
+ * Cotes, textes et classement du métré rattachés par un chemin : chacun est relu depuis la racine, dans toutes les copies
+ * que la séparation a renumérotées, pas seulement celle que la personne a désignée. `ici` : contexte où mène le chemin.
+ */
+function suivreCopies<T>(x: T, m: Modele, neufs: ReadonlyMap<Id, readonly Id[]>, ici: Contexte | null): T {
+  const dans = (c: Contexte, id: Id): boolean => [c.occurrences, c.faces, c.aretes, c.sommets, c.courbes].some((r) => r[id] !== undefined);
+  const suivant = (c: Contexte, id: Id): Id => (dans(c, id) ? id : (neufs.get(id)?.find((n) => dans(c, n)) ?? id));
+  if (typeof x === "string") return (ici ? suivant(ici, x) : x) as T;
+  if (x === null || typeof x !== "object") return x;
+  const lu = Array.isArray(x) ? undefined : (x as { chemin?: unknown }).chemin;
+  let chemin: Id[] | null = null;
+  if (Array.isArray(lu) && lu.length > 0 && lu.every((id) => typeof id === "string")) {
+    let c: Contexte | null = m.racine;
+    chemin = lu.map((id: Id) => {
+      const n: Id = c ? suivant(c, id) : id;
+      const d: Id | undefined = c?.occurrences[n]?.definition;
+      c = (d !== undefined && m.definitions[d]?.contenu) || null;
+      return n;
+    });
+    ici = c;
+  }
+  let change = false;
+  const suivi = (cle: string, v: unknown): unknown => {
+    if (cle === "texte" || cle === "texteForce") return v;
+    const r = cle === "chemin" && chemin ? (chemin.some((id, k) => id !== (lu as Id[])[k]) ? chemin : v) : suivreCopies(v, m, neufs, ici);
+    if (r !== v) change = true;
+    return r;
+  };
+  const r = Array.isArray(x) ? x.map((v) => suivi("", v)) : Object.fromEntries(Object.entries(x).map(([k, v]) => [k, suivi(k, v)]));
+  return change ? (r as T) : x;
+}
+
+/**
+ * (DC-0) Copie d'une définition sous un nouvel identifiant, sans toucher aux occurrences : l'appelant y rattache les
+ * siennes dans le même pas (une définition sans occurrence est purgée à l'opération suivante).
+ */
+export function dupliquerDefinition(m: Modele, source: Id): { readonly modele: Modele; readonly definition: Id } {
+  const t = new Travail(m);
+  const d = t.definitions.get(source);
+  if (!d) throw new Error(`Définition inconnue : ${source}`);
+  const map = new Map<Id, Id>();
+  const contenu = versContexte(cloner(t, d.contenu, map));
+  const id = t.id("d");
+  const copie: Definition = Object.freeze({ id, nom: d.nom, genre: d.genre, contenu, ...metaDe(reporterDynamique(d, map)) });
+  return { modele: { ...m, prochainId: t.prochain, definitions: { ...m.definitions, [id]: copie } }, definition: id };
 }
 
 /**

@@ -114,7 +114,8 @@ export function objetsDuNiveau(m: Modele, niveau: Id): Id[] {
 
 /**
  * Modifie un niveau. Si son altitude change, ses objets sont déplacés du même écart vertical dans le même pas
- * d'historique ; un objet verrouillé rattaché au niveau bloque ce changement (le verrou interdit tout déplacement).
+ * d'historique ; un objet verrouillé, par lui-même ou par sa balise, rattaché au niveau bloque ce changement (le verrou
+ * interdit tout déplacement).
  */
 export function modifierNiveau(m: Modele, id: Id, v: ValeursNiveau): ResultatNiveau {
   const n = m.annotations?.niveaux?.[id];
@@ -125,7 +126,7 @@ export function modifierNiveau(m: Modele, id: Id, v: ValeursNiveau): ResultatNiv
   let modele = m;
   if (dz !== 0) {
     const objets = objetsDuNiveau(m, id);
-    if (objets.some((o) => m.racine.occurrences[o]?.verrouille)) return refus("verrou");
+    if (objets.some((o) => m.racine.occurrences[o]?.verrouille || m.annotations?.balises?.[m.racine.occurrences[o]?.balise ?? ""]?.verrouillee)) return refus("verrou");
     if (objets.length > 0) modele = deplacer(modele, objets, { x: 0, y: 0, z: dz }).modele;
   }
   modele = modifierAnnotations(modele, (a) => {

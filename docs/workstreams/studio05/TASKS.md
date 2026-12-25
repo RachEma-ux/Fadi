@@ -14,6 +14,10 @@ Backlog, lot séparé (décision du coordinateur, 22.12.2026) : conserver le con
 
 Revue de la première paire L00 et L01 sous #788.
 
+## À venir
+
+Trajectoires solaires : lire le fuseau dans les tables du serveur (`fuseau-solaire/1`, comme la Planche), et non dans celles du navigateur (décision du 22.12.2026, F17).
+
 ## Terminé
 
 Inventaire des sept onglets et des 34 planches, vérification de la navigation clavier et des formats mobiles.

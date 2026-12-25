@@ -87,6 +87,19 @@ describe("copier un ouvrage garde sa fiche", () => {
     sansFiche(P.copier(range, Object.keys(range.racine.occurrences), LOIN).modele, range);
   });
 
+  it.each(TOUS)("%s sous une balise verrouillée : la copie est un vrai ouvrage, l'original et la balise ne changent pas", (_nom, faire) => {
+    const { modele, famille, objets } = faire();
+    let b = "";
+    const avec = P.modifierAnnotations(modele, (a, id) => { b = id("b"); a.balises[b] = { id: b, nom: "Existant", couleur: "#000000", visible: true }; }).modele;
+    const m = P.modifierBalise(P.baliserOccurrences(avec, objets, b).modele, b, { verrouillee: true }).modele;
+    const r = suivre(m, P.copier(m, objets, LOIN).modele).modele;
+    expect(ouvrages(r)).toHaveLength(objets.length * 2);
+    expect(r.annotations!.balises).toEqual(m.annotations!.balises);
+    expect((r.annotations![famille] as unknown as Record<Id, Fiche>)[fiches(m, famille)[0]!.id]).toEqual(fiches(m, famille)[0]);
+    for (const o of objets) expect(r.racine.occurrences[o]).toEqual(m.racine.occurrences[o]);
+    for (const o of nouvelles(m, r)) expect(r.racine.occurrences[o]!.balise).toBe(b);
+  });
+
   it("identité neuve : ni étage lié, ni identité IFC, ni repère ; la matière et le nom restent", () => {
     const { modele } = OUVRAGES["dalle"]!(), o = Object.keys(modele.racine.occurrences)[0]!;
     const m = change(modele, o, { copieDe: "o999", repere: "A1", ifc: { classe: "IfcSlab", globalId: "0".repeat(22) }, nom: "Plancher estimé", materiau: "ma1" });

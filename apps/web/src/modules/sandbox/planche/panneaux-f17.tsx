@@ -12,8 +12,9 @@
  * l'Emplacement, période, modèle du diffus, albédo sourcé, calcul annulable, statistiques par face, hypothèses, CSV).
  * Aucun calcul ici : tout vient du modèle pur (`etude-solaire.ts`, `soleil-l5.ts`, `analyse-solaire.ts`, `ensoleillement.ts`).
  */
-import { classeAnalyse, type ClassesAnalyse, type ComparaisonSeuil, type DateEtude, HEURES_EPW, type LieuMeteo, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, type ModeleCiel, PALETTE_ANALYSE, PAS_HEURES_DIAGRAMME, type PeriodeAnalyse, type PeriodeIrradiation, type ResultatCourseSolaire, type ResultatEnsoleillement, type ResultatIrradiation, type ResultatOmbresCumulees, type ResultatOmbreVoisins, texteHeure, texteHeureEtude } from "@parcours/sandbox-planche-model";
+import { type ChangementHeureCivile, resumerChangementsHeure, classeAnalyse, type ClassesAnalyse, type ComparaisonSeuil, type DateEtude, HEURES_EPW, type LieuMeteo, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, type ModeleCiel, PALETTE_ANALYSE, PAS_HEURES_DIAGRAMME, type PeriodeAnalyse, type PeriodeIrradiation, type ResultatCourseSolaire, type ResultatEnsoleillement, type ResultatIrradiation, type ResultatOmbresCumulees, type ResultatOmbreVoisins, texteHeure, texteHeureEtude } from "@parcours/sandbox-planche-model";
 import { type ReactNode, useState } from "react";
+import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import type { SurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -31,6 +32,41 @@ export function nomDateF17(mois: number, jour: number): string {
 /** « 21 juin 2026 ». */
 export function nomDateCompleteF17(annee: number, mois: number, jour: number, forme: "long" | "short" = "long"): string {
   return new Intl.DateTimeFormat(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: forme, year: "numeric", timeZone: "UTC" }).format(Date.UTC(annee, mois - 1, jour));
+}
+
+/**
+ * Avertissement du panneau Ombres, toujours visible hors des sections pliées ; `motif` : ce qui empêche l'évaluation. Une lecture
+ * en cours n'est pas un avertissement. `reessayer` : ce que la personne peut refaire ; le bouton reste en place pendant l'essai.
+ */
+export function AvisHoraire({ motif, reessayer, relecture = false, children }: { motif: string; reessayer?: () => void; relecture?: boolean; children: ReactNode }) {
+  return (
+    <div className={`planche-f17-avis${motif === "lecture" ? " est-neutre" : ""}`} role="status" data-planche-f17-fuseau={motif}>
+      {motif !== "lecture" && <IconeSandbox nom="constatAttention" />}
+      <span>{children}</span>
+      {reessayer && <button type="button" aria-disabled={relecture} onClick={() => { if (!relecture) reessayer(); }} data-planche-f17-reessayer>{t(relecture ? "planche.f17.fuseau.relecture" : "planche.f17.fuseau.reessayer")}</button>}
+    </div>
+  );
+}
+
+/**
+ * (F17, temps légal du serveur) Heures civiles touchées par un changement d'heure : sautées (instants exclus) ou répétées
+ * (deux instants). Chaque jour touché est dit avec son motif et ce que le calcul en a fait ; rien n'est retiré en silence.
+ */
+export function ChangementsHeure({ liste, contexte }: { readonly liste: readonly ChangementHeureCivile[] | undefined; readonly contexte: "diagramme" | "course" | "periode" }) {
+  const resume = resumerChangementsHeure(liste ?? []);
+  if (!resume.length) return null;
+  return (
+    <div className="inspecteur-aide" role="status" data-planche-f17-changements-heure={contexte}>
+      <p>{t("planche.f17.changement-heure.titre")}</p>
+      <ul>
+        {resume.map((c) => (
+          <li key={`${c.mois}-${c.jour}-${c.motif}`} data-planche-f17-changement-heure={c.motif}>
+            {t(`planche.f17.changement-heure.${c.motif}.${contexte}`, { date: nomDateF17(c.mois, c.jour), de: texteHeureEtude(c.de), a: texteHeureEtude(c.a), n: String(c.n) })}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 /** Nom d'une scène de l'étude : « 21 juin, 13:00 ». */
@@ -475,7 +511,7 @@ export function SectionCapturerOmbre(p: {
   /** L'Emplacement est défini ; sinon le résumé dit « Position requise ». */
   readonly position: boolean;
   readonly face: { readonly nom: string; readonly aire: number } | null;
-  readonly soleil: { readonly azimut: number; readonly hauteur: number } | null;
+  readonly soleil: { readonly azimut: number | null; readonly hauteur: number } | null;
   readonly commande: ReactNode;
   readonly resultat: { readonly nom: string; readonly aire: number; readonly part: number; readonly balise: string } | null;
   readonly refus: string | null;
@@ -488,7 +524,7 @@ export function SectionCapturerOmbre(p: {
         {p.face ? t("planche.f17.ombre.face-valeur", { nom: p.face.nom, aire: nombreF17(p.face.aire, p.face.aire < 10 ? 2 : 0) }) : t("planche.f17.ombre.face-aucune")}
       </Ligne>
       <Ligne libelle={t("planche.f17.ombre.soleil")} attribut="data-planche-ombre-soleil">
-        {!p.soleil ? "—" : p.soleil.hauteur <= 0 ? t("planche.f17.ombre.soleil-couche") : t("planche.f17.ombre.soleil-valeur", { az: nombreF17(p.soleil.azimut, 1), h: nombreF17(p.soleil.hauteur, 1) })}
+        {!p.soleil ? "—" : p.soleil.hauteur <= 0 ? t("planche.f17.ombre.soleil-couche") : p.soleil.azimut === null ? t("planche.f17.ombre.soleil-pole", { h: nombreF17(p.soleil.hauteur, 1) }) : t("planche.f17.ombre.soleil-valeur", { az: nombreF17(p.soleil.azimut, 1), h: nombreF17(p.soleil.hauteur, 1) })}
       </Ligne>
       {p.commande}
       {p.refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-ombre-refus>{p.refus}</p>}
