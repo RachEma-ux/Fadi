@@ -226,6 +226,7 @@ export * from "./planche-c3-surfaces.js";
 export * from "./plan-surfaces.js";
 export * from "./poser-plan-surfaces.js";
 export * from "./planche-c3-attestation.js";
+export * from "./planche-c3-recalcul.js";
 export * from "./planche-c3-consultation.js";
 export * from "./planche-c3-copie-servie.js";
 export * from "./planche-c3-urbanisme.js";

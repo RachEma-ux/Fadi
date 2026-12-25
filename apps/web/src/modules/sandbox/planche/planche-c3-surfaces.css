@@ -13,3 +13,4 @@
 .c3-surfaces .c3-non-evalue { color:var(--danger, maroon); }
 .c3-surfaces .c3-plan-table td { vertical-align:top; }
 .c3-surfaces .c3-plan-table td:nth-child(2) { white-space:nowrap; }
+.planche-c3 a.c3-recalcul-page { display:flex; align-items:center; justify-content:center; min-height:44px; margin-top:8px; border:1px solid currentColor; border-radius:6px; color:inherit; font-weight:600; text-align:center; text-decoration:none; }
