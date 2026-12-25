@@ -31,6 +31,9 @@ export const METHODES_ADMISES: ReadonlySet<string> = new Set([
   // Décisions du coordinateur du projet, 22.12.2026 : docs/workstreams/studio05/ASP-L12/ADMISSION.md.
   "emprise-couche-sur-variante/1",
   "seuil-emprise-couche-sur-variante/1",
+  // Décision du 25.12.2026, même document.
+  "emprise-couche-sur-variante/2",
+  "seuil-emprise-couche-sur-variante/2",
 ]);
 
 const memeRevision = (a: RevisionEtude, b: RevisionEtude) => a.id === b.id && a.revision === b.revision;

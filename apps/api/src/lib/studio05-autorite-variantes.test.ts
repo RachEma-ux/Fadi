@@ -103,7 +103,10 @@ describe("autorité native des variantes", () => {
   });
 
   it("admet les seules méthodes décidées ; sans admission, le critère reste « méthode indisponible »", async () => {
-    expect([...METHODES_ADMISES]).toEqual(["emprise-couche-sur-variante/1", "seuil-emprise-couche-sur-variante/1"]);
+    expect([...METHODES_ADMISES]).toEqual([
+      "emprise-couche-sur-variante/1", "seuil-emprise-couche-sur-variante/1",
+      "emprise-couche-sur-variante/2", "seuil-emprise-couche-sur-variante/2",
+    ]);
     expect(await motifs(autoriteVariantesStudio05(new Set()))).toEqual(["methode_indisponible", "methode_indisponible"]);
     expect(pilote.calcul).not.toHaveBeenCalled();
   });

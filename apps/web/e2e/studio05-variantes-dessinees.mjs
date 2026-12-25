@@ -1,7 +1,8 @@
 /**
- * Recette Studio 05 « Variantes dessinées », sur le vrai serveur : une variante dessinée dans le
+ * Recette Studio 05 « Variantes dessinées, révisions remesurées », sur le vrai serveur : une variante dessinée dans le
  * repère de la zone d'étude et une autre reprise d'une Planche située sont mesurées à l'enregistrement ; une source sans
- * position reste « non évaluée ». Aucune coordonnée géographique n'est affichée.
+ * position reste « non évaluée » ; après la révision d'une zone, l'ancienne révision se remesure sur le contour gardé, et
+ * le résultat d'avant n'est pas réécrit. Aucune coordonnée géographique n'est affichée.
  *
  * Le jeu GeoData est synthétique et posé en base (base jetable) ; tout le reste passe par l'application.
  * Usage : BASE_URL=http://localhost:3001 DATABASE_URL=… API_LOG=… [CHROMIUM_PATH=…] [OUT=dossier] node apps/web/e2e/studio05-variantes-dessinees.mjs
@@ -130,6 +131,9 @@ async function passage(navigateur, langue, largeur) {
     await deplier("Variantes");
     await variantes.waitFor();
   };
+  /** Résultats de mesure gardés en base, du plus ancien au plus récent. */
+  const mesures = async () => (await sql.query(
+    "SELECT id, methode, variante_id, variante_revision, resultat FROM studio05_resultats WHERE etude_id = $1 ORDER BY enregistre_le, id", [etude.id])).rows;
   /** Enregistre depuis la section des variantes et rend la comparaison scellée de la nouvelle révision. */
   const enregistrer = async (revision) => {
     const [reponse] = await Promise.all([
@@ -227,17 +231,43 @@ async function passage(navigateur, langue, largeur) {
   await criteres.getByLabel(t("Repère bas"), { exact: true }).fill("0");
   await criteres.getByLabel(t("Repère haut"), { exact: true }).fill("100");
   const avant = await enregistrer(2);
+  const premieres = await mesures();
+  assert.equal(premieres.length, 2);
   const valeurDe = (sceau, id) => sceau.preuves.find((p) => p.scenario.id === id).criteres[0];
   for (const { id } of [dessinee, reprise]) {
     assert.ok(Math.abs(valeurDe(avant, id).valeur - 50) < 0.1, JSON.stringify(valeurDe(avant, id)));
     assert.equal(valeurDe(avant, id).base.methode.revision, "1");
   }
 
+  // 4. La variante dessinée est révisée dans GeoData : la mesure du jour la refuse, la révision gardée se remesure.
+  const revisee = await api("PUT", `/geodata/api/zones/${dessinee.id}`, { revisionAttendue: dessinee.revision, geometrie: rectangle(-24, -10, 0, 10) });
+  await ouvrir();
+  const ligne = variantes.locator(".as-variante-ligne").first();
+  await ligne.getByRole("button", { name: t("Prendre la révision {0}", String(revisee.revision)), exact: true }).waitFor();
+  await photo("4-zone-revisee", variantes);
+  await ligne.getByRole("button", { name: t("Mesurer la révision {0} gardée", String(dessinee.revision)), exact: true }).click();
+  await ligne.getByText(t("Mesurée sur le contour de la révision {0}, gardé avec l’étude. La zone est maintenant à la révision {1}.", String(dessinee.revision), String(revisee.revision)), { exact: true }).waitFor();
+  await photo("5-revision-gardee", variantes);
+  const apres = await enregistrer(3);
+  const refaite = valeurDe(apres, dessinee.id);
+  assert.equal(refaite.base.methode.revision, "2");
+  assert.equal(refaite.valeur, valeurDe(avant, dessinee.id).valeur, "Même contour, même couche : même valeur.");
+  const secondes = (await mesures()).filter((r) => r.methode.endsWith("/2"));
+  assert.equal(secondes.length, 2);
+  const limitesDe = (id) => secondes.find((r) => r.variante_id === id).resultat.limites.join(" | ");
+  assert.match(limitesDe(dessinee.id), new RegExp(`contour de la variante : révision ${dessinee.revision}, copie gardée avec l'étude`));
+  assert.match(limitesDe(reprise.id), new RegExp(`contour de la variante : révision ${reprise.revision}, celle de la zone au moment de la mesure`));
+  await photo("6-comparaison", module.getByTestId("studio05-comparer-scores"));
+
+  // 5. L'ancien résultat est intact, dans l'étude comme en base.
+  assert.deepEqual((await api("GET", `${chemin}/versions/2`)).comparaison, avant);
+  assert.deepEqual((await mesures()).filter((r) => r.methode.endsWith("/1")), premieres);
+
   const debord = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(debord <= 0, `Débordement horizontal de ${debord} px`);
   assert.deepEqual(erreurs, []);
   await contexte.close();
-  console.log(`✓ ${langue} ${largeur} px : dessin, reprise d'une Planche, mesure`);
+  console.log(`✓ ${langue} ${largeur} px : dessin, reprise d'une Planche, mesure, révision gardée remesurée, ancien résultat intact`);
 }
 
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
