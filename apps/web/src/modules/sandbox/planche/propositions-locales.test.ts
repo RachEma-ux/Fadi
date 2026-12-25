@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { modeleVide } from "@parcours/sandbox-planche-model";
-import { annuler, enregistrer, historiqueInitial } from "./historique";
+import { annuler, enregistrer, historiqueInitial, pasDOrigine } from "./historique";
 import { creerSessionPropositionsLocales, MAX_OCTETS_PROPOSITION_LOCALE, type EtatPropositionLocale } from "./propositions-locales";
 
 const rectangle = { action: "rectangle", params: { coin: [0, 0, 0], cote1: [3, 0, 0], cote2: [0, 2, 0] } };
@@ -22,7 +22,7 @@ describe("propositions locales de la Planche", () => {
     const poser = vi.fn((modele) => { hist = enregistrer(hist, modele, "Proposition", false); return true; });
     expect(s.appliquer(a, e, poser)).toEqual({ ok: true });
     expect(hist.passe).toHaveLength(1);
-    expect(annuler(hist)?.present.modele).toBe(e.modele);
+    expect(pasDOrigine(annuler(hist)!.present).modele).toBe(e.modele);
     expect(s.appliquer(a, e, poser)).toMatchObject({ ok: false, raison: "deja" });
     expect(s.lire(fichier([{ action: "rectangle", params: { cote2: [0, 2, 0], coin: [0, 0, 0], cote1: [3, 0, 0] } }], "Renommée"), e)).toMatchObject({ ok: false, raison: "deja" });
     expect(poser).toHaveBeenCalledTimes(1);

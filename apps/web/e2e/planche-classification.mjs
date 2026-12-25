@@ -251,6 +251,61 @@ try {
   const relu = (await exp.locator("[data-planche-ifc-note]").textContent()) ?? "";
   check("relu à l'identique, 3 codes de classification", relu.includes("Relu à l'identique") && relu.includes("3 code(s) de classification"), relu);
   await page.screenshot({ path: `${OUT}/6-ifc.png` });
+
+  // ——— 6. Copier, tout annuler, dessiner autre chose, coller : l'objet copié revient, avec ses propres mesures (G3-007).
+  const contexteCopie = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "fr-CH" });
+  const copie = await contexteCopie.newPage();
+  copie.setDefaultTimeout(30000);
+  copie.on("pageerror", (e) => erreurs.push(e.message));
+  await inscrireDansLaPage(copie, `copie-${Date.now()}@example.com`, "planche-classification-ci-123", BASE);
+  await copie.waitForURL(/\/(accueil|projets)$/);
+  await copie.goto(`${BASE}/sandbox`);
+  await copie.waitForFunction(() => !!window.fadiPlanche);
+  await copie.waitForTimeout(1000);
+  const dessin = copie.locator("[data-planche-vue]").first();
+  const cadre = await dessin.locator("canvas").first().boundingBox();
+  const largeurs = () => copie.evaluate(() => {
+    const m = window.fadiPlanche.modele();
+    return Object.values(m.racine.occurrences).map((o) => {
+      const xs = Object.values(m.definitions[o.definition].contenu.sommets).map((p) => p.position.x);
+      return (Math.max(...xs) - Math.min(...xs)).toFixed(2);
+    }).join(" et ");
+  });
+  const carre = async (cote) => {
+    await copie.keyboard.press("Escape");
+    await dessin.focus();
+    await copie.keyboard.press("l");
+    const p = await copie.evaluate(() => window.fadiPlanche.versEcran({ x: 1, y: 1, z: 0 }));
+    await copie.mouse.move(cadre.x + p.x, cadre.y + p.y);
+    const mesures = copie.locator("[data-planche-mesures]").first();
+    for (const [x, y] of [[0, 0], [cote, 0], [cote, cote], [0, cote], [0, 0]]) {
+      await mesures.fill(`[${x};${y};0]`);
+      await mesures.press("Enter");
+      await copie.waitForTimeout(120);
+    }
+    await copie.keyboard.press("Escape");
+    await copie.evaluate(() => { const c = window.fadiPlanche.modele().racine; window.fadiPlanche.choisir([...Object.keys(c.faces), ...Object.keys(c.aretes)]); });
+    await dessin.focus();
+    await copie.keyboard.press("g");
+    await copie.locator("[data-planche-composant-creer]").click();
+    await copie.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 1);
+  };
+  const objets = () => copie.evaluate(() => { const c = window.fadiPlanche.modele().racine; return Object.keys(c.sommets).length + Object.keys(c.occurrences).length; });
+  await carre(1);
+  await dessin.focus();
+  await copie.keyboard.press("Control+c");
+  for (let i = 0; i < 10 && (await objets()) > 0; i++) {
+    await dessin.focus();
+    await copie.keyboard.press("Control+z");
+    await copie.waitForTimeout(200);
+  }
+  await carre(3);
+  await copie.keyboard.press("Escape");
+  await dessin.focus();
+  await copie.keyboard.press("Control+v");
+  await copie.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 2);
+  check("copié puis annulé : coller rend l'objet copié, 1 m, à côté de celui de 3 m", (await largeurs()) === "3.00 et 1.00", await largeurs());
+  await contexteCopie.close();
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } finally {
   await browser.close();

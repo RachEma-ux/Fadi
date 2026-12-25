@@ -4,7 +4,8 @@
  * avec la même règle de report que la route (`reporterOperation`).
  */
 import { describe, expect, it } from "vitest";
-import { aContenuSite, ajouterRectangle, appliquerDeltaPlanche, differencePlanche, marquerSiteImporte, modeleVide, modelePartage, modifierAnnotations, REGLAGES_DEFAUT, reporterOperation, suivreSiteImporte, v3, type DeltaPlanche, type Modele, type PositionAnnoncee } from "@parcours/sandbox-planche-model";
+import { aContenuSite, ajouterRectangle, appliquerDeltaPlanche, differencePlanche, marquerSiteImporte, modeleVide, modelePartage, modifierAnnotations, REGLAGES_DEFAUT, reporterOperation, suivreSiteImporte, v3, type DeltaPlanche, type Modele, type PlageRenumerotee, type PositionAnnoncee } from "@parcours/sandbox-planche-model";
+import { suivrePressePapiers, suivreSelection } from "./presse-papiers-session";
 import { ApiSessionsDessin, SuiviSession, couleursParticipants, estInvite, zeroAEnvoyer, operationAAnnulerSession, operationARetablirSession, type OperationSession } from "./session-dessin";
 
 const rectangle = (m: Modele, x: number) => ajouterRectangle(m, v3(x, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
@@ -135,6 +136,57 @@ describe("dessiner à plusieurs — suivi de la session", () => {
     const zs = Object.values(sv.dessin.racine.sommets).map((x) => x.position.z);
     expect(zs.filter((z) => Math.abs(z - 1) < 1e-9)).toHaveLength(2);
     expect(Object.values(sv.dessin.racine.sommets).filter((x) => x.position.x >= 9 && x.position.z !== 0)).toHaveLength(0);
+  });
+
+  it("la copie et la sélection d'un objet pas encore enregistré le suivent, jamais l'objet d'une autre personne au même numéro", async () => {
+    const base = json(modeleVide());
+    const s = serveur(base);
+    const plages: PlageRenumerotee[] = [];
+    const sv = new SuiviSession(s.api, "p1", "sd_1", base, [], { dessin: (_m, _n, r) => plages.push(...r), refus: () => {}, etat: () => {} }, null);
+    const liberer = s.retenir();
+    s.autre(differencePlanche(base, rectangle(base, 9))!);
+    const m1 = rectangle(base, 0), m2 = rectangle(m1, 3);
+    sv.operer("Rectangle", base, m1);
+    sv.operer("Rectangle", m1, m2);
+    const [f1, f2] = Object.keys(m2.racine.faces) as [string, string];
+    const copie = { ids: [f2], dans: undefined, source: m2 };
+    // Le même numéro est, dans le dessin enregistré, le rectangle de Léa.
+    expect(Object.keys(sv.dessin.racine.faces)).toEqual([]);
+    liberer();
+    await attendre(() => sv.enAttente === 0 && plages.length > 1);
+    expect(plages.every((p) => (p.decalage ?? 0) > 0)).toBe(true);
+    const x = (m: Modele, face: string) => Math.min(...m.racine.faces[face]!.exterieur.map((id) => m.racine.sommets[id]!.position.x));
+    expect(x(sv.dessin, f1)).toBe(9);
+    const suivie = suivrePressePapiers(copie, plages);
+    expect(suivie.ids).not.toEqual([f2]);
+    expect(x(sv.dessin, suivie.ids[0]!)).toBe(3);
+    expect(x(suivie.source, suivie.ids[0]!)).toBe(3);
+    expect(suivreSelection([f1, f2], plages).map((id) => x(sv.dessin, id))).toEqual([0, 3]);
+    // Une copie d'avant ces créations ne change pas.
+    const ancienne = { ids: ["f1"], dans: undefined, source: base };
+    expect(suivrePressePapiers(ancienne, plages)).toBe(ancienne);
+    // Une fois le dessin posé, l'écran porte les nouveaux numéros : rien à suivre deux fois.
+    expect(sv.prendreRenumerotees()).toEqual([]);
+  });
+
+  it("création refusée : sa copie se colle par son contenu, elle ne reste pas choisie", async () => {
+    const base = json(rectangle(modeleVide(), 0));
+    const s = serveur(base);
+    const recues: PlageRenumerotee[] = [];
+    const sv: SuiviSession = new SuiviSession(s.api, "p1", "sd_1", base, [], { dessin: () => {}, refus: () => recues.push(...sv.prendreRenumerotees()), etat: () => {} }, null);
+    const face = Object.keys(base.racine.faces)[0]!;
+    const { pousserTirer } = await import("@parcours/sandbox-planche-model");
+    const liberer = s.retenir();
+    // Léa et moi tirons la même face : la seconde opération est refusée, avec ce qu'elle créait.
+    s.autre(differencePlanche(base, pousserTirer(base, face, 2).modele)!);
+    const m1 = pousserTirer(base, face, 1).modele;
+    sv.operer("Pousser", base, m1);
+    liberer();
+    await attendre(() => recues.length > 0);
+    const neuve = Object.keys(m1.racine.faces).find((id) => !base.racine.faces[id])!;
+    expect(suivreSelection([face, neuve], recues)).toEqual([face]);
+    const copie = { ids: [neuve], dans: undefined, source: m1 };
+    expect(suivrePressePapiers(copie, recues)).toEqual({ ...copie, autreDessin: true });
   });
 
   it("Annuler → Rétablir → Annuler, seul : chaque pas est accepté (codex PR #578)", async () => {

@@ -39,20 +39,41 @@ export function entreesTouchees(d: DeltaPlanche): Set<string> {
 
 /** Renumérote, partout dans une valeur (clés et chaînes), les identifiants de numéro dans [de, a[ décalés de `decalage`. */
 function renumeroter(v: unknown, de: number, a: number, decalage: number): unknown {
-  const id = (x: string): string => {
-    const m = ID.exec(x);
-    if (!m) return x;
-    const n = Number(m[2]);
-    return n >= de && n < a ? `${m[1]}${n + decalage}` : x;
-  };
+  return renommer(v, (x) => numeroSuivi(x, [{ de, a, decalage }]) ?? x);
+}
+
+/** Numéros [de, a[ décalés de `decalage` ; `null` : créations refusées, sans numéro enregistré. */
+export interface PlageRenumerotee {
+  readonly de: number;
+  readonly a: number;
+  readonly decalage: number | null;
+}
+
+/** Identifiant après renumérotation ; `null` si sa création a été refusée. */
+export function numeroSuivi(id: string, plages: readonly PlageRenumerotee[]): string | null {
+  const m = ID.exec(id);
+  if (!m) return id;
+  const n = Number(m[2]);
+  const p = plages.find((x) => n >= x.de && n < x.a);
+  if (!p) return id;
+  return p.decalage === null ? null : `${m[1]}${n + p.decalage}`;
+}
+
+function renommer(v: unknown, id: (x: string) => string): unknown {
   if (typeof v === "string") return id(v);
-  if (Array.isArray(v)) return v.map((x) => renumeroter(x, de, a, decalage));
+  if (Array.isArray(v)) return v.map((x) => renommer(x, id));
   if (v && typeof v === "object") {
     const r: Record<string, unknown> = {};
-    for (const [k, x] of Object.entries(v)) r[id(k)] = renumeroter(x, de, a, decalage);
+    for (const [k, x] of Object.entries(v)) r[id(k)] = renommer(x, id);
     return r;
   }
   return v;
+}
+
+/** Un modèle de l'écran sous les numéros enregistrés par le serveur : toutes les plages en une fois. */
+export function renumeroterPlages(m: Modele, plages: readonly PlageRenumerotee[]): Modele {
+  const r = renommer(m, (x) => numeroSuivi(x, plages) ?? x) as Modele;
+  return { ...r, prochainId: Math.max(m.prochainId, ...plages.map((p) => (Number.isFinite(p.a) ? p.a + (p.decalage ?? 0) : 0))) };
 }
 
 /**

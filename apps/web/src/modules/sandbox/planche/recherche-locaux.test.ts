@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { ajouterNiveau, creerLocauxTrouves, lireModelePlanche, mesurerLocal, modeleVide, mursDuModele, poserMurs, rattacherAuNiveau, rechercherLocaux, type AdaptateurPlans, type Modele } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "./booleens-manifold";
-import { annuler, enregistrer, historiqueInitial } from "./historique";
+import { annuler, enregistrer, historiqueInitial, pasDOrigine } from "./historique";
 
 let plans: AdaptateurPlans;
 beforeAll(async () => {
@@ -60,7 +60,7 @@ describe("F11.5 : recherche et création natives dans les locaux", () => {
     expect(JSON.stringify(m)).toBe(avant);
     const hist = enregistrer(historiqueInitial(m), apres.modele, "Créer les locaux sélectionnés");
     expect(hist.passe).toHaveLength(1);
-    expect(annuler(hist)?.present.modele).toBe(m);
+    expect(pasDOrigine(annuler(hist)!.present).modele).toBe(m);
   });
 
   it("refuse le modèle périmé, l'altitude ambiguë ou une clé non reconnue", () => {
