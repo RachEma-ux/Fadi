@@ -23,7 +23,7 @@ import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
 import { CalqueRelief } from "../../../lib/moteur-3d/calque-relief";
 import type { TuileTerrainMaillee } from "../../../lib/moteur-3d/terrain-multiechelle";
-import { reunirTraits } from "../../../lib/moteur-3d/niveaux-de-detail";
+import { ordonnerZones, reunirTraits, zonerEnfants } from "../../../lib/moteur-3d/niveaux-de-detail";
 import { borneSensibilite, facteurPan, interpreterMolette } from "../../../lib/moteur-3d/navigation";
 import { vider as viderRessources } from "../../../lib/moteur-3d/ressources-gpu";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
@@ -746,6 +746,7 @@ export class VuePlanche {
     this.surcouche.append(this.contourSvg, this.marqueur, this.infobulle, this.cadre, this.etiquettesDom, this.triadeSvg, this.echelleDom);
     // WebGL2 (three.js ≥ r163 n'a plus de repli WebGL1) : une erreur ici est remontée à l'interface.
     this.moteur = creerMoteurWebGl2(this.canvas, { antialias: true });
+    ordonnerZones(this.moteur);
     hote.append(this.canvas, this.surcouche, this.boutonNiveaux);
     this.moteur.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 
@@ -1648,7 +1649,7 @@ export class VuePlanche {
     const recto = o.modeFace === "lignes-cachees" ? new THREE.MeshBasicMaterial({ color: "#ffffff", side: THREE.FrontSide, ...base }) : new THREE.MeshLambertMaterial({ color: "#ffffff", side: THREE.FrontSide, ...base });
     const verso = new THREE.MeshLambertMaterial({ color: o.modeFace === "lignes-cachees" ? "#ffffff" : COULEUR_VERSO, side: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, transparent, opacity: transparent ? 0.45 : 1, depthWrite: !transparent });
     this.facesRecto = new THREE.Mesh(g, recto);
-    this.facesVerso = new THREE.Mesh(g.clone(), verso);
+    this.facesVerso = new THREE.Mesh(g, verso);
     this.facesRecto.castShadow = this.facesRecto.receiveShadow = o.ombres;
     this.facesVerso.receiveShadow = o.ombres;
     const segments = this.geometrie.aretes.filter((a) => !a.adoucie && !a.horsContexte && !a.statut && !enVoile(a)).map((a) => [a.a, a.b] as const);
@@ -1756,6 +1757,8 @@ export class VuePlanche {
       this.groupeModele.add(l);
     }
     if (eclate) this.separerEclate(eclate.pris);
+    // PLA-302 : faces et arêtes par zones. `facesRecto` et `facesVerso` gardent le maillage entier (visée, occultation).
+    else zonerEnfants(this.groupeModele, (x) => Object.keys(x.userData).length > 0);
     groupesSuivis = null;
     this.tracerEtagePris();
     vider(this.groupeMetreClasse);

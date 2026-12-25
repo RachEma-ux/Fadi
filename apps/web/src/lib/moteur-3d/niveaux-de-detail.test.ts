@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { objetTouche, regrouperObjets, reunirTraits } from "./niveaux-de-detail";
+import { comparerOpaques, decouperEnZones, objetTouche, regrouperObjets, reunirTraits, zonerEnfants } from "./niveaux-de-detail";
 
 /** Tirage reproductible (mulberry32). */
 const tirage = (graine: number) => () => {
@@ -76,6 +76,9 @@ describe("objets regroupés par matière", () => {
   it("un rayon touche le même objet, au même point, sur la même face", () => {
     const avant = scene(90), apres = scene(90), h = tirage(7), rayon = new THREE.Raycaster();
     regrouperObjets(apres);
+    for (const lot of apres.children) expect(lot.children.length > 0 || decouperEnZones(lot, 60).length > 1).toBe(true);
+    const lots = apres.children.flatMap((o) => (o.children.length ? [o] : decouperEnZones(o, 60)));
+    apres.clear().add(...lots).updateMatrixWorld(true);
     let touches = 0;
     for (let i = 0; i < 1500; i++) {
       rayon.set(new THREE.Vector3(h() * 50 - 20, h() * 50 - 20, h() * 50 - 20), new THREE.Vector3());
@@ -103,6 +106,13 @@ describe("objets regroupés par matière", () => {
     expect(noms).toEqual(["étiquette", "", ""]);
     expect(transparents).toHaveLength(30);
   });
+  it("une forme lourde et répétée garde son tampon unique", () => {
+    const r = new THREE.Group(), forme = new THREE.SphereGeometry(1, 64, 48), matiere = new THREE.MeshStandardMaterial();
+    for (let i = 0; i < 3; i++) r.add(new THREE.Mesh(forme, matiere), new THREE.Mesh(new THREE.BoxGeometry(), matiere));
+    r.traverse((o) => (o as THREE.Mesh).geometry?.clearGroups());
+    regrouperObjets(r);
+    expect(r.children.map((o) => (o as THREE.Mesh).geometry === forme)).toEqual([true, true, true, false]);
+  });
   it("les normales suivent la rotation, l'échelle et le miroir", () => {
     const r = scene(60);
     regrouperObjets(r);
@@ -116,5 +126,72 @@ describe("objets regroupés par matière", () => {
         expect(b.sub(a).cross(c.sub(a)).normalize().dot(v(n, i))).toBeGreaterThan(0.999);
       }
     });
+  });
+});
+
+/** Triangles dessinés par une suite de maillages, dans l'ordre : positions des trois sommets. */
+const triangles = (os: readonly THREE.Object3D[]): string[] => os.flatMap((o) => {
+  const g = (o as THREE.Mesh).geometry, p = g.getAttribute("position"), n = g.index?.count ?? p.count, { start, count } = g.drawRange, r: string[] = [];
+  for (let i = start; i < Math.min(n, start + count); i += 3) r.push([0, 1, 2].map((k) => (g.index ? g.index.getX(i + k) : i + k)).map((k) => `${p.getX(k)},${p.getY(k)},${p.getZ(k)}`).join(" "));
+  return r;
+});
+
+describe("zones d'un grand maillage", () => {
+  const nappe = (n: number) => {
+    const h = tirage(n), pos: number[] = [];
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos.push(i / 10 + h(), h() * 3, h() * 3);
+    return new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)), new THREE.MeshBasicMaterial());
+  };
+  it("mêmes triangles, même ordre, aucune copie, tampons communs à l'endroit et à l'envers ; chaque zone tient dans sa sphère", () => {
+    const m = nappe(1003), z = decouperEnZones(m, 100);
+    expect(z).toHaveLength(10);
+    expect(triangles(z)).toEqual(triangles([m]));
+    expect(decouperEnZones(new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial()), 100).map((x) => x.geometry)).toEqual(z.map((x) => x.geometry));
+    for (const x of z) {
+      expect((x.geometry.getAttribute("position").array as Float32Array).buffer).toBe((m.geometry.getAttribute("position").array as Float32Array).buffer);
+      const p = x.geometry.getAttribute("position"), v = new THREE.Vector3(), { start, count } = x.geometry.drawRange;
+      for (let i = start; i < Math.min(p.count, start + count); i++) expect(x.geometry.boundingSphere!.containsPoint(v.fromBufferAttribute(p, i))).toBe(true);
+    }
+  });
+  it("une zone écartée par la caméra n'a aucun sommet dans l'image", () => {
+    const h = tirage(11), z = decouperEnZones(nappe(2400), 100), v = new THREE.Vector3();
+    let ecartees = 0;
+    for (let c = 0; c < 60; c++) {
+      const camera = new THREE.PerspectiveCamera(20 + h() * 60, 1.5, 0.05, 500);
+      camera.position.set(h() * 240, h() * 20 - 10, h() * 20 - 10);
+      camera.lookAt(h() * 240, h() * 3, h() * 3);
+      camera.updateMatrixWorld(true);
+      const image = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      for (const x of z) {
+        if (image.intersectsObject(x)) continue;
+        ecartees++;
+        const p = x.geometry.getAttribute("position"), { start, count } = x.geometry.drawRange;
+        for (let i = start; i < Math.min(p.count, start + count); i++) if (image.containsPoint(v.fromBufferAttribute(p, i))) throw new Error("sommet visible dans une zone écartée");
+      }
+    }
+    expect(ecartees).toBeGreaterThan(300);
+  });
+  it("un petit maillage, un objet transparent ou déjà partiel reste entier ; 24 zones au plus", () => {
+    const transparent = nappe(500), partiel = nappe(500);
+    (transparent.material as THREE.Material).transparent = true;
+    partiel.geometry.setDrawRange(3, 300);
+    expect([nappe(150), transparent, partiel].map((m) => decouperEnZones(m, 100).length)).toEqual([0, 0, 0]);
+    expect(decouperEnZones(nappe(5000), 100)).toHaveLength(24);
+  });
+  it("les zones prennent la place du maillage ; les enfants gardés restent", () => {
+    const g = new THREE.Group(), a = nappe(10), b = nappe(9000), c = nappe(9000);
+    c.userData["suivi"] = true;
+    g.add(a, b, c);
+    zonerEnfants(g, (o) => "suivi" in o.userData);
+    expect(g.children).toHaveLength(4);
+    expect([g.children[0], g.children[3]]).toEqual([a, c]);
+    expect(b.parent).toBeNull();
+  });
+  it("tri : les zones suivent leur rang quelle que soit la distance, le reste suit three.js", () => {
+    const matiere = { id: 5 }, objet = (userData: object) => ({ userData }) as unknown as THREE.Object3D;
+    const element = (id: number, z: number, zone?: object, material = matiere) => ({ id, z, renderOrder: 0, groupOrder: 0, material, object: objet(zone ? { zone } : {}) });
+    const [z2, z0, z1] = [element(9, 1, { lot: 7, rang: 2 }), element(8, 9, { lot: 7, rang: 0 }), element(7, 5, { lot: 7, rang: 1 })];
+    const loin = element(1, 8), pres = element(2, 3), avant = element(3, 99, undefined, { id: 1 });
+    expect([z2, loin, z0, pres, z1, avant].sort(comparerOpaques)).toEqual([avant, pres, loin, z0, z1, z2]);
   });
 });

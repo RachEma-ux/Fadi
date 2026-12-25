@@ -13,7 +13,7 @@ import * as THREE from "three";
 import { creerCiel, creerReflets, preparerReflet, type Reflets } from "./ciel-reflets";
 import { NOMBRES, nombreEcran } from "../../../lib/i18n";
 import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
-import { regrouperObjets } from "../../../lib/moteur-3d/niveaux-de-detail";
+import { ordonnerZones, regrouperObjets, zonerEnfants } from "../../../lib/moteur-3d/niveaux-de-detail";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
@@ -257,6 +257,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     void (async () => {
       try {
         const renderer = creerMoteurWebGl2(canvas, { antialias: true, preserveDrawingBuffer: true });
+        ordonnerZones(renderer);
         lecteur.installerMoteur(renderer, "webgl2");
         el.prepend(canvas);
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -479,6 +480,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             if (p) for (let k = 0; k < p.count; k++) voir(v.fromBufferAttribute(p, k).applyMatrix4(m.matrixWorld).x, -v.z, v.y);
           });
         });
+        // Une fois la scène entière lue (étiquettes, cadrage) : elle ne se dessine plus que par zones visibles (PLA-302).
+        zonerEnfants(gltf.scene);
         let cadreVoulu: CadrageLecteur | null = null;
         let cadreMontre: CadrageLecteur | null = null;
         let images = 0;
