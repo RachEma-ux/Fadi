@@ -1314,6 +1314,7 @@
 "Tableau sur une heure": "One-hour table",
 "hauteur {0}°": "altitude {0}°",
 "azimut {0}°": "azimuth {0}°",
+"Soleil : azimut non évalué, hauteur {0}°.": "Sun: azimuth not evaluated, altitude {0}°.",
 "Calculer la trajectoire sur une heure": "Calculate the path over one hour",
 "Date et heure civiles": "Civil date and time",
 "Durée d’exposition": "Exposure duration",

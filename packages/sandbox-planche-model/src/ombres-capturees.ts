@@ -458,7 +458,9 @@ export function descriptionOmbre(o: OmbreCapturee, annee: number): string {
   return [
     `Ombre portée le ${deux(o.date.jour)}.${deux(o.date.mois)}.${annee} à ${deux(h)} h ${deux(mn)} (heure ${o.legale ? "légale" : "solaire"}) sur la face ${o.cle}.`,
     `Aire : ${texteAire(o.aire)} sur ${texteAire(o.aireFace)}.`,
-    `Soleil : azimut ${o.azimut === null ? "non évalué" : `${o.azimut.toFixed(1).replace(".", ",")}°`}, hauteur ${o.hauteur.toFixed(1).replace(".", ",")}°.`,
+    o.azimut === null
+      ? `Soleil : azimut non évalué, hauteur ${o.hauteur.toFixed(1).replace(".", ",")}°.`
+      : `Soleil : azimut ${o.azimut.toFixed(1).replace(".", ",")}°, hauteur ${o.hauteur.toFixed(1).replace(".", ",")}°.`,
     "Conformité : non évaluée.",
   ].join(" ");
 }
