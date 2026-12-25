@@ -125,6 +125,9 @@ export async function decouperGDE(db: Executeur, portee: HoteGDE, entree: unknow
     id: sha(canonique([espaceId,cloisonId,empreinteEntrees,empreinte])), version: String(zone.revision),
     empreinte, empreinteEntrees, artefacts: [],
   };
+  // G5-006 : un registre des prix importé entre ce contrôle et la fin de la transaction ne bloque pas le calcul. Son
+  // import n'attend pas un calcul de 30 s, et le résultat vaut celui d'un calcul fini juste avant l'import. Il ne sert
+  // plus ensuite : chaque relecture refait `resoudre`, qui exclut la source (témoin « registre prix même actif »).
   const courant = await resoudre(db,portee,d,[]);
   exiger(canonique(courant) === canonique({ sources, empreinteEntrees }));
   verifier();

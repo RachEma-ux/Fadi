@@ -17,11 +17,12 @@ const demandePublication = z.strictObject({
   }).optional(),
 });
 
-const LIMITES = { octets: 200_000, objets: 1, sommets: 10_000, proprietes: 0, longueurTexte: 0 };
+/** Mille kilo-octets : 10 000 sommets y tiennent avec toutes leurs décimales et une altitude (X-164). */
+const LIMITES = { octets: 1_000_000, objets: 1, sommets: 10_000, proprietes: 0, longueurTexte: 0 };
 
 export interface EmpriseCouverte { geojson: string; base: string }
 export type LectureEmprise =
-  | { ok: true; emprise: EmpriseCouverte | null; empreinte?: string }
+  | { ok: true; emprise: EmpriseCouverte | null; empreinte?: string; avertissements?: string[] }
   | { ok: false; champs: string[]; message: string };
 
 const refus = (message: string, champ = "empriseCouverte.geometrie"): LectureEmprise => ({ ok: false, champs: [champ], message });
@@ -36,11 +37,14 @@ export function lireDemandePublication(corps: unknown): LectureEmprise {
   const declaree = lue.data.empriseCouverte;
   const attendue = lue.data.empreinte === undefined ? {} : { empreinte: lue.data.empreinte };
   if (!declaree) return { ok: true, emprise: null, ...attendue };
+  if (Buffer.byteLength(JSON.stringify(declaree.geometrie ?? null)) > LIMITES.octets) return refus("Emprise couverte trop lourde : 1 Mo au plus.");
   const v = validerGeoJSON({ type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: declaree.geometrie }] }, LIMITES);
   if (!v.ok) return refus(v.rapport.diagnostics.find(d => d.niveau === "erreur")?.message ?? "Emprise couverte illisible.");
   const { geometrie } = v.objets[0]!;
   if (geometrie.type !== "Polygon" && geometrie.type !== "MultiPolygon") return refus("L’emprise couverte est un polygone.");
-  return { ok: true, emprise: { geojson: JSON.stringify(geometrie), base: declaree.base }, ...attendue };
+  // Ce que la lecture a retiré (les altitudes) est dit : la géométrie figée n'est pas exactement celle reçue.
+  const avertissements = v.rapport.diagnostics.filter(d => d.niveau === "avertissement").map(d => d.message);
+  return { ok: true, emprise: { geojson: JSON.stringify(geometrie), base: declaree.base }, ...attendue, ...(avertissements.length ? { avertissements } : {}) };
 }
 
 /** Motif de refus topologique, ou null. Rien n'est réparé : l'administrateur corrige ce qu'il déclare. */

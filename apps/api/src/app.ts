@@ -20,6 +20,7 @@ import { notificationsRouter } from "./routes/notifications.js";
 import { comGlobalRouter } from "./routes/com.js";
 import { preferencesRouter } from "./routes/preferences.js";
 import { sandboxPreferencesRouter } from "./routes/sandbox-preferences.js";
+import { recoitUnContour } from "./lib/geodata/corps-contour.js";
 import { geodataRouter } from "./routes/geodata/index.js";
 import { sitesRouter } from "./routes/sites.js";
 import { planchesStudioRouter } from "./routes/planches-studio.js";
@@ -80,10 +81,10 @@ export function createApp() {
   // (6 Mo, routes/studio.ts), l'import d'un paquet d'extension (1,3 Mo, routes/admin/addons.ts), l'import de la bibliothèque de matières avec ses images (56 Mo, routes/admin/bibliotheque-matieres.ts), l'archivage d'un fichier d'extension (1,2 Mo,
   // routes/sandbox-preferences.ts) le lien de consultation de la Planche (8 Mo, routes/sandbox-consultations.ts), la présentation publiée (60 Mo, routes/sandbox-presentations.ts) et l'original d'un fond calé (25 Mo, brut,
   // routes/sandbox-fonds.ts), l'archive d'une référence et la lecture STEP (60 Mo, brut, routes/sandbox-references.ts), les sessions de dessin
-  // de la Planche (8 Mo, après authentification, routes/sessions-dessin.ts) ont leur propre
+  // de la Planche (8 Mo, après authentification, routes/sessions-dessin.ts), les contours de GeoData (1 Mo, lib/geodata/corps-contour.ts) ont leur propre
   // lecture de corps (limite dédiée).
   const jsonBody = express.json({ limit: "256kb" });
-  app.use((req, res, next) => (/\/atelier\/commands(\/|$)|\/atelier\/import-ifc$|\/atelier\/model(\/|$)|\/steps\/\d+\/files(\/|$)|\/documents\/dessins(\/|$)|^\/projects\/import$|^\/reviews\/[^/]+\/findings$|^\/geodata\/api\/imports$|^\/geodata\/api\/sites(?:\/[^/]+)?$|^\/geodata\/api\/prix\/imports$|^\/geodata\/api\/prix\/officielles\/imports$|^\/admin\/addons\/paquets$|^\/admin\/addons\/bibliotheque$|^\/admin\/addons\/bibliotheque-matieres$|^\/admin\/addons\/classifications$|^\/admin\/addons\/exigences$|^\/sandbox\/preferences\/fichiers$|^\/sandbox\/consultations\/?$|^\/sandbox\/presentations\/?$|^\/sandbox\/planches(?:\/[^/]+)?\/?$|^\/sandbox\/planches\/[^/]+\/(?:versions|jalons\/[^/]+)\/?$|^\/sandbox\/fonds\/?$|^\/sandbox\/references(?:\/lire-step)?\/?$|^\/sandbox\/projections\/?$|^\/projects\/[^/]+\/sessions-dessin(?:\/|$)|\/studio\/studies\/[^/]+\/variants\/[^/]+\/(?:modeles-externes|illustrations)$/.test(req.path) ? next() : jsonBody(req, res, next)));
+  app.use((req, res, next) => (/\/atelier\/commands(\/|$)|\/atelier\/import-ifc$|\/atelier\/model(\/|$)|\/steps\/\d+\/files(\/|$)|\/documents\/dessins(\/|$)|^\/projects\/import$|^\/reviews\/[^/]+\/findings$|^\/geodata\/api\/imports$|^\/geodata\/api\/sites(?:\/[^/]+)?$|^\/geodata\/api\/prix\/imports$|^\/geodata\/api\/prix\/officielles\/imports$|^\/admin\/addons\/paquets$|^\/admin\/addons\/bibliotheque$|^\/admin\/addons\/bibliotheque-matieres$|^\/admin\/addons\/classifications$|^\/admin\/addons\/exigences$|^\/sandbox\/preferences\/fichiers$|^\/sandbox\/consultations\/?$|^\/sandbox\/presentations\/?$|^\/sandbox\/planches(?:\/[^/]+)?\/?$|^\/sandbox\/planches\/[^/]+\/(?:versions|jalons\/[^/]+)\/?$|^\/sandbox\/fonds\/?$|^\/sandbox\/references(?:\/lire-step)?\/?$|^\/sandbox\/projections\/?$|^\/projects\/[^/]+\/sessions-dessin(?:\/|$)|\/studio\/studies\/[^/]+\/variants\/[^/]+\/(?:modeles-externes|illustrations)$/.test(req.path) || recoitUnContour(req.path) ? next() : jsonBody(req, res, next)));
   // Ce qui tourne : commit et date de construction de l'image (« inconnu » en développement). Monté avant attachUser :
   // aucune lecture de session, donc aucune requête à la base, même avec un cookie.
   app.use("/version", versionRouter());

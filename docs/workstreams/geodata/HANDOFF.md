@@ -34,6 +34,8 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Garde-fous de la base et des limites, E35 (25 décembre 2026)** : posé sur `058b0a3cc`. Migration 0189, à appliquer
+  après l'effacement des projets d'essai du 26 décembre. Prochaine action : relecture.
 - **Premiers champs réels, E57 (25 décembre 2026)** : pluie annuelle 2024, pluie de chaque mois de 2025, vent moyen à
   100 m, lus depuis la version publiée de leur source. Aucune migration. Attention : l'API importe seule les fiches livrées,
   la fusion charge donc les données. Méthode : `source-universelle/SU-6/CHAMPS-DEPUIS-VERSION.md`. Prochaine action :
