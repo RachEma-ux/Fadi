@@ -23608,5 +23608,6 @@
   "identique à l'état courant.": "identical to the current state.",
   "Voir les {0} suivants": "Show the next {0}",
   "{0} : valeur hors borne ({1} m, pour {2} m au plus depuis l'origine du projet). Vérifier l'unité ou rapprocher l'objet de l'origine.": "{0}: value out of range ({1} m, {2} m at most from the project origin). Check the unit or move the object closer to the origin.",
-  "à plus de {0} km de l'origine : non importé": "more than {0} km from the origin: not imported"
+  "à plus de {0} km de l'origine : non importé": "more than {0} km from the origin: not imported",
+  "en partie à plus de {0} km de l'origine : seul le reste est importé": "partly more than {0} km from the origin: only the rest is imported"
 }

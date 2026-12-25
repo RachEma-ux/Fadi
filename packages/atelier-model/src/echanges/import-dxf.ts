@@ -235,12 +235,15 @@ export function commandesImportDxf(etat: ModeleAtelier, texte: string, options: 
   const comptes = new Map<string, { lues: number; importees: number; remarque: string | null }>();
   /** Vrai dès que l'entité en cours a été laissée de côté parce qu'elle sort de la borne ; remis à faux quand elle est comptée. */
   let ecartee = false;
+  /** Vrai dès qu'une partie au moins de l'entité en cours est entrée dans le dessin (contour d'une hachure, texte d'une cote). */
+  let posee = false;
   const compter = (type: string, ok: boolean, remarque: string | null = null) => {
     if (ecartee) {
-      ok = false;
-      remarque = `à plus de ${BORNE_COORDONNEE / 1000} km de l'origine : non importé`;
-      ecartee = false;
+      const loin = `à plus de ${BORNE_COORDONNEE / 1000} km de l'origine`;
+      remarque = ok && posee ? `en partie ${loin} : seul le reste est importé` : `${loin} : non importé`;
+      ok = ok && posee;
     }
+    ecartee = posee = false;
     const c = comptes.get(type) ?? { lues: 0, importees: 0, remarque };
     c.lues++;
     if (ok) c.importees++;
@@ -277,6 +280,7 @@ export function commandesImportDxf(etat: ModeleAtelier, texte: string, options: 
   const ecarter = (params: Record<string, unknown>) => horsBorne(params) !== null && (ecartee = true);
   const poser = (type: string, params: Record<string, unknown>) => {
     if (ecarter(params)) return;
+    posee = true;
     const id = nouvelId();
     commandes.push({ type, params: { id, niveauId: options.niveauId, ...params } });
     crees.push(id);

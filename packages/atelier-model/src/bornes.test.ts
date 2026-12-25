@@ -56,4 +56,22 @@ describe("borne des coordonnées", () => {
     const apres = r.lots.reduce((e, l) => lot(e, ...l.commands).etat, depart);
     expect(Object.values(apres.objets).filter((o) => o.classe.startsWith("esquisse"))).toHaveLength(2);
   });
+
+  it("import DXF : une hachure ou une cote dont une partie est égarée compte comme importée en partie", () => {
+    const contour = (x: number) => `92\n2\n72\n0\n73\n1\n93\n3\n10\n${x}\n20\n0\n10\n${x + 4}\n20\n0\n10\n${x}\n20\n4\n97\n0\n`;
+    const hachure = (...xs: number[]) => `0\nHATCH\n8\n0\n2\nANSI31\n70\n0\n91\n${xs.length}\n${xs.map(contour).join("")}75\n0\n`;
+    const cote = (x: number) => `0\nDIMENSION\n8\n0\n70\n70\n10\n0\n20\n0\n13\n1\n23\n1\n14\n${x}\n24\n2\n`;
+    const importer = (corps: string) => commandesImportDxf(depart, `0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n6\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n${corps}0\nENDSEC\n0\nEOF\n`, { niveauId: "rdc", repere: "local", uniteSiAbsente: "m", source: "plan.dxf" });
+    const poses = (r: ReturnType<typeof importer>, type: string) => r.lots.flatMap((l) => l.commands).filter((c) => c.type === type).length;
+    const partie = importer(hachure(0, 1e9));
+    expect(poses(partie, "esquisse.hachure")).toBe(1);
+    expect(partie.rapport.entites).toEqual([{ type: "HATCH", lues: 1, importees: 1, remarque: "en partie à plus de 10000 km de l'origine : seul le reste est importé" }]);
+    // Tout est loin : rien n'entre, et le compte de l'entité précédente ne déborde pas sur la suivante.
+    const suite = importer(hachure(0) + hachure(1e9, 2e9));
+    expect(poses(suite, "esquisse.hachure")).toBe(1);
+    expect(suite.rapport.entites[0]).toMatchObject({ lues: 2, importees: 1 });
+    expect(suite.rapport.entites[0]!.remarque).toContain("à plus de 10000 km de l'origine : non importé");
+    expect(suite.rapport.entites[0]!.remarque).not.toContain("en partie");
+    expect(importer(cote(1e9)).rapport.entites).toEqual([{ type: "DIMENSION", lues: 1, importees: 0, remarque: "à plus de 10000 km de l'origine : non importé" }]);
+  });
 });

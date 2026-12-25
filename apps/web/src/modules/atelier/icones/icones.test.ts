@@ -30,6 +30,11 @@ describe("Atelier — icônes", () => {
     expect(Object.keys(ICONES_OUTILS).sort()).toEqual(OUTILS.map((o) => o.id).sort());
     const cles = Object.values(ICONES_OUTILS);
     expect(cles.filter((c, i) => cles.indexOf(c) !== i)).toEqual([]);
+    // Ni par un outil et une commande de l'interface : l'œil ne voit pas de quelle table vient le dessin.
+    const interfaces = Object.entries(ICONES_INTERFACE);
+    expect(interfaces.filter(([, c]) => cles.includes(c)).map(([nom, c]) => `${nom} = ${c}`)).toEqual([]);
+    const communes = interfaces.map(([, c]) => c);
+    expect(communes.filter((c, i) => communes.indexOf(c) !== i)).toEqual([]);
   });
 
   it("donnees.ts est à jour et ne contient que les icônes employées ; chaque dessin de l'Atelier sert", () => {

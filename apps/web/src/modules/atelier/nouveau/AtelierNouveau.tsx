@@ -97,7 +97,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
   const inst = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   const ui = useEtatUi();
   // Consultation d'un état passé (révision ou version, lot 7 / compléments) : affiché en lecture seule, aucune commande.
-  const [consultation, setConsultation] = useState<{ libelle: string; etat: ModeleAtelier } | null>(null);
+  const [consultation, setConsultation] = useState<{ /** Nom de version saisi, ou « révision N » : seul le nom échappe à la traduction. */ libelle: string; nomSaisi: boolean; etat: ModeleAtelier } | null>(null);
   // Références externes (DA-05-11) : relues quand l'une d'elles change ou que la révision serveur avance.
   const signatureRefs = Object.values(inst.etat.definitions).filter((d) => d.classe === "reference-externe").map((d) => `${d.id}@${d.version}`).join(",");
   const referencesExternes = useQuery({ queryKey: ["atelier-references-externes", projectId, signatureRefs, inst.revisionServeur], queryFn: () => api.getAtelierReferencesExternes(projectId), enabled: !!signatureRefs && !inst.horsLigne, retry: false, staleTime: 60_000 });
@@ -728,7 +728,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
         {rapportEchange && <RapportEchangeDialogue rapport={rapportEchange} onFermer={() => setRapportEchange(null)} />}
         {consultation && (
           <span className="barre-consultation" role="status" data-consultation={consultation.libelle}>
-            Consultation : {consultation.libelle} — lecture seule
+            Consultation : <span translate={consultation.nomSaisi ? "no" : undefined}>{consultation.libelle}</span> — lecture seule
             <button type="button" onClick={() => setConsultation(null)}>Revenir à l'état courant</button>
           </span>
         )}
@@ -857,10 +857,10 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
             if (id) void client.decider(lot.enveloppe.requestId, "abandonner");
             // La fiche est au-dessus de la liste des lots : ses deux valeurs viennent sous les yeux.
             requestAnimationFrame(() => (document.querySelector('.atelier-n-droite [data-alerte="ailleurs"]') ?? document.querySelector(".atelier-n-droite [data-modifier]"))?.scrollIntoView({ block: "nearest" }));
-          }} onAller={(id) => { etatUi.selectionner([id]); centrerSur(id); }} onConsulterRevision={(revision) => void api.getAtelierModelARevision(projectId, revision).then((r) => { setConsultation({ libelle: `révision ${revision}`, etat: r.modele }); etatUi.set({ selection: [] }); }).catch((err: unknown) => setErreur(err instanceof ApiError ? (err.serverMessage ?? `Révision ${revision} inaccessible`) : String(err)))} />
+          }} onAller={(id) => { etatUi.selectionner([id]); centrerSur(id); }} onConsulterRevision={(revision) => void api.getAtelierModelARevision(projectId, revision).then((r) => { setConsultation({ libelle: `révision ${revision}`, nomSaisi: false, etat: r.modele }); etatUi.set({ selection: [] }); }).catch((err: unknown) => setErreur(err instanceof ApiError ? (err.serverMessage ?? `Révision ${revision} inaccessible`) : String(err)))} />
         </div>
         <div className="droite-versions">
-          <Versions projectId={projectId} client={client} etat={inst.etat} revision={inst.revisionServeur} selection={ui.selection} niveauId={ui.niveauId} readOnly={readOnlyProjet || protectedReference} consultation={consultation?.libelle ?? null} onConsulter={(libelle, e) => { setConsultation({ libelle, etat: e }); etatUi.set({ selection: [] }); }} />
+          <Versions projectId={projectId} client={client} etat={inst.etat} revision={inst.revisionServeur} selection={ui.selection} niveauId={ui.niveauId} readOnly={readOnlyProjet || protectedReference} consultation={consultation?.libelle ?? null} onConsulter={(libelle, e) => { setConsultation({ libelle, nomSaisi: true, etat: e }); etatUi.set({ selection: [] }); }} />
           <Reprise projectId={projectId} client={client} readOnly={readOnlyProjet || protectedReference} />
           <ReferencesExternes projectId={projectId} client={client} niveaux={niveauxTries} niveauId={ui.niveauId} references={signatureRefs ? referencesExternes.data?.references ?? [] : []} readOnly={readOnlyProjet || protectedReference || consultation !== null || inst.horsLigne} horsLigne={inst.horsLigne} />
           <Automatisation projectId={projectId} client={client} etat={inst.etat} revision={inst.revisionServeur} niveauId={ui.niveauId} readOnly={readOnly || protectedReference} onCommandes={(c, l) => void executer(c, l, false)} />

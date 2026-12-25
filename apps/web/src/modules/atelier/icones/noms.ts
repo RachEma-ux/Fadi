@@ -32,7 +32,7 @@ export const ICONES_OUTILS: Readonly<Record<string, CleIcone>> = {
   poteau: "fadi:poteau",
   solide: "tabler:cube",
   "solide-exact": "tabler:cube-3d-sphere",
-  "piece-mecanique": "tabler:settings",
+  "piece-mecanique": "tabler:nut",
   assemblage: "tabler:assembly",
   poutre: "fadi:poutre",
   "trame-structure": "tabler:grid-dots",
