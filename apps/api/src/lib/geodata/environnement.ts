@@ -10,6 +10,10 @@ interface Ligne {
   couche: string; classes: ClasseRaster[] | null;
 }
 
+/** Ce qui manque au bruit et aux risques : aucune source lue, donc le même motif quelle que soit l'issue des lectures. */
+export const MANQUE_BRUIT = "Mesures acoustiques datées, durée, récepteur, étalonnage et droits à qualifier.";
+export const MANQUE_RISQUES = "Aléa, scénario, exposition et vulnérabilité à qualifier sur la même emprise.";
+
 /** Consultation du catalogue commun. Aucun report du droit de consultation vers l'export. */
 export async function bilanEnvironnement(
   ex: Executeur, version: string, longitude: number, latitude: number,
@@ -34,8 +38,8 @@ export async function bilanEnvironnement(
   const lue = rows.length === 1 ? await grilleLue(ex, rows[0]!.couche) : null;
   return {
     mention: "non réglementaire", longitude, latitude,
-    bruit: blocage("Mesures acoustiques datées, durée, récepteur, étalonnage et droits à qualifier."),
-    risques: blocage("Aléa, scénario, exposition et vulnérabilité à qualifier sur la même emprise."),
+    bruit: blocage(MANQUE_BRUIT),
+    risques: blocage(MANQUE_RISQUES),
     couvertureVegetale: blocage("Une classe dominante ne donne pas la fraction de surface végétalisée."),
     occupationSol: lue ? classeAuPoint(rows[0]!, lue.grille, longitude, latitude)
       : blocage("Version WorldCover unique, publiée, qualifiée, archivée et autorisée requise."),

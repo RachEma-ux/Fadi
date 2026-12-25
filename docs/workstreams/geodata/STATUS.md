@@ -14,7 +14,8 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 - **« Que sait-on d'ici ? », relief absent et environnement du lieu (22 décembre 2026)** — le volet s'ouvre en sections
   pliées ; un relief absent dit pourquoi : hors de l'emprise, sans donnée, ou interdit de calcul (droits de la version) ;
   l'environnement et la population d'un point se lisent sans allumer de grille, et une grille publiée n'est décompressée
-  qu'une fois (12 au plus en mémoire, partagées avec les tuiles). L'échec d'un plan d'acquisition donne une raison
+  qu'une fois (12 au plus en mémoire, partagées avec les tuiles) ; une lecture qui échoue ne retire que sa rubrique, avec
+  cette raison. L'échec d'un plan d'acquisition donne une raison
   choisie dans une liste fermée (quota, durée, fournisseur, stockage, base, réponse invalide) ; un doute reste « non
   précisé ». Un seul calcul du soleil, celui de `core-geometry`. **Vérifié localement** : tests unitaires touchés, tsc API
   et web, recettes du navigateur sur base jetable. **Non joué ici** : suites DB-3 (CI).
