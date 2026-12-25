@@ -152,3 +152,11 @@ export function phrasePlaceSite(p: PlaceSiteRecue): string {
   const part = p.partHors * 100;
   return M.partiel(p.zone.nom, part < 1 ? M.partSousUn : part > 99 ? M.partSuperieure : formatNombre(part, 0), p.autresZones);
 }
+
+type Cadre = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
+/** Hauteur de carte couverte par un volet posé en bas, sur toute sa largeur (téléphone) ; un volet à côté n'en couvre pas. */
+export function hauteurMasquee(carte: Cadre | undefined, volet: Cadre | undefined): number {
+  if (!carte || !volet || volet.left > carte.left + 1 || volet.right < carte.right - 1 || volet.top <= carte.top) return 0;
+  // Au moins 120 px de carte restent au cadrage : une marge plus haute que la carte serait refusée par le moteur.
+  return Math.max(0, Math.min(carte.bottom - volet.top, carte.bottom - carte.top - 120));
+}

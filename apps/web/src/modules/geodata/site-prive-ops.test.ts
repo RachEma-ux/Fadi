@@ -5,7 +5,7 @@ import { validerSitePrive } from "@parcours/geodata-model";
 import dico from "../../lib/i18n/en.json";
 import { Traducteur } from "../../lib/i18n/traduire";
 import { libelleForme } from "./panneaux/travail";
-import { avertissementsConfidentialite, cadrageInitialRenonce, cibleSiteOuvert, compteRenduKml, empriseACadrer, empriseAjoutCouche, empriseCadrageInitial, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, perimetresDeSaisie, phrasePlaceSite, saisiesDe, ZOOM_CADRAGE_SITE } from "./site-prive-ops";
+import { hauteurMasquee, avertissementsConfidentialite, cadrageInitialRenonce, cibleSiteOuvert, compteRenduKml, empriseACadrer, empriseAjoutCouche, empriseCadrageInitial, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, perimetresDeSaisie, phrasePlaceSite, saisiesDe, ZOOM_CADRAGE_SITE } from "./site-prive-ops";
 
 describe("Site de projet — opérations pures (SU-3)", () => {
   it("périmètres : vide = non défini (jamais zéro), virgule décimale, zéro ou texte refusé en nommant l'échelle ; aller-retour de saisie", () => {
@@ -87,7 +87,15 @@ describe("Site de projet — opérations pures (SU-3)", () => {
     expect(moteur).toContain("maxZoom: cible.zoomMax ?? 13");
     const page = readFileSync(new URL("./PageGeoData.tsx", import.meta.url), "utf8");
     // Volet du site : lecture du fichier, choix des polygones, activation et ouverture passent par ce cadrage.
-    expect(page).toContain("moteur.current?.allerA({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE });");
+    expect(page).toContain("moteur.current?.allerA({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE,");
+  });
+
+  it("au téléphone, le site se cadre au-dessus du volet qui couvre le bas de la carte", () => {
+    const carte = { left: 0, right: 390, top: 105, bottom: 844 };
+    expect(hauteurMasquee(carte, { left: 0, right: 390, top: 322, bottom: 844 })).toBe(522);
+    expect(hauteurMasquee(carte, { left: 0, right: 390, top: 130, bottom: 844 })).toBe(619);
+    expect(hauteurMasquee({ ...carte, right: 920 }, { left: 920, right: 1280, top: 105, bottom: 844 })).toBe(0);
+    expect(hauteurMasquee(carte, undefined)).toBe(0);
   });
 
   it("menu Sites : un site ouvert avec une zone se cadre sur son emprise jusqu'au zoom du site, sinon sur sa position", () => {

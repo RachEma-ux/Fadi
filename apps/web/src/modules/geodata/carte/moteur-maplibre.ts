@@ -48,7 +48,7 @@ function imageEnPng(image: { largeur: number; hauteur: number; rgba: Uint8Clampe
 }
 /** Site privé (SU-3) : surface, contour, point et périmètres ; masqués à l'export (jamais dans une image). */
 const CALQUES_CHAMP = ["gd-champ-image", "gd-champ-emprise"] as const;
-const CALQUES_SITE_PRIVE = ["gd-site-prive-surface", "gd-site-prive-contour", "gd-site-prive-point", "gd-site-prive-perimetres"] as const;
+const CALQUES_SITE_PRIVE = ["gd-site-prive-surface", "gd-site-prive-contour", "gd-site-prive-point", "gd-site-prive-perimetres", "gd-site-prive-visee"] as const;
 
 /** Cercle géodésique approché (64 sommets) d'un rayon en mètres autour d'un point WGS 84 (signe seulement, aucune mesure). */
 function cercleSite(lon: number, lat: number, rayonM: number): number[][] {
@@ -697,7 +697,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       else enAttente = f;
     },
     allerA(cible) {
-      if ("emprise" in cible) carte.fitBounds([[cible.emprise[0], cible.emprise[1]], [cible.emprise[2], cible.emprise[3]]], { padding: cible.horsBarres ? { top: 60, bottom: 60, left: 40, right: Math.min(120, Math.round(carte.getContainer().clientWidth / 3)) } : 40, maxZoom: cible.zoomMax ?? 13, duration: 600 });
+      if ("emprise" in cible) carte.fitBounds([[cible.emprise[0], cible.emprise[1]], [cible.emprise[2], cible.emprise[3]]], { padding: cible.horsBarres ? { top: 60, bottom: 60, left: 40, right: Math.min(120, Math.round(carte.getContainer().clientWidth / 3)) } : { top: 40, left: 40, right: 40, bottom: 40 + (cible.masqueBas ?? 0) }, maxZoom: cible.zoomMax ?? 13, duration: 600 });
       // Carte rouverte : caméra enregistrée restituée à l'identique (orientation comprise), sans animation.
       else if (cible.cap !== undefined) {
         globeCarte = cible.projection === "globe";
@@ -907,12 +907,15 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
           carte.addLayer({ id: CALQUES_SITE_PRIVE[1], type: "line", source: "gd-site-prive", filter: poly, paint: { "line-color": "#7b3fa0", "line-width": 2.5 } });
           carte.addLayer({ id: CALQUES_SITE_PRIVE[2], type: "circle", source: "gd-site-prive", filter: ["all", ["==", ["get", "role"], "site"], ["==", ["geometry-type"], "Point"]], paint: { "circle-color": "#7b3fa0", "circle-radius": 7, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
           carte.addLayer({ id: CALQUES_SITE_PRIVE[3], type: "line", source: "gd-site-prive", filter: ["==", ["get", "role"], "perimetre"], paint: { "line-color": "#7b3fa0", "line-width": 1.5, "line-dasharray": [4, 3] } });
+          carte.addLayer({ id: CALQUES_SITE_PRIVE[4], type: "line", source: "gd-site-prive", filter: ["==", ["get", "role"], "visee"], paint: { "line-color": "#7b3fa0", "line-width": 6 } });
         }
         (carte.getSource("gd-site-prive") as GeoJSONSource).setData(site ? { type: "FeatureCollection", features: [
-          { type: "Feature", properties: { role: "site" }, geometry: site.contour as Feature["geometry"] },
+          ...(site.contour ? [{ type: "Feature" as const, properties: { role: "site" }, geometry: site.contour as Feature["geometry"] }] : []),
+          ...(site.visee ? [{ type: "Feature" as const, properties: { role: "visee" }, geometry: site.visee as Feature["geometry"] }] : []),
           ...site.perimetres.map((p) => ({ type: "Feature" as const, properties: { role: "perimetre", echelle: p.echelle }, geometry: { type: "LineString" as const, coordinates: p.anneau.map((q) => [q[0], q[1]]) } })),
         ] } : { type: "FeatureCollection", features: [] });
-        conteneur.setAttribute("data-gd-site-prive-carte", site ? String(1 + site.perimetres.length) : "");
+        conteneur.setAttribute("data-gd-site-prive-carte", site ? String((site.contour ? 1 : 0) + site.perimetres.length) : "");
+        conteneur.toggleAttribute("data-gd-site-prive-visee", !!site?.visee);
       };
       if (pret) f(); else carte.once("load", f);
     },
