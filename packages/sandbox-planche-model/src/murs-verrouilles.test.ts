@@ -4,6 +4,7 @@ import { modifierBaie, poserBaie, repererBaie, retirerBaie, type SaisieBaie } fr
 import { etirer } from "./etirer-f02.js";
 import { type Modele, baliserOccurrences, deplacer, modeleVide, modifierAnnotations, rattacherOccurrencesNiveau, renommerOccurrence, verrouillerOccurrences } from "./geometrie-libre.js";
 import { joindreMurs, scinderMur } from "./murs-scinder.js";
+import { poserMenuiserie } from "./menuiseries-generees.js";
 import { ajusterMursSousToiture, detacherMursSousToiture, modifierCouchesMur, mursDuModele, mursVerrouillesLaisses, poserMurs, reconstruireMur, suivreMursDeplaces, texteMurVerrouille } from "./murs.js";
 import { ajouterNiveau, modifierNiveau } from "./niveaux.js";
 import { modifierToiture, oublierToiture, poserToiture } from "./toitures.js";
@@ -67,6 +68,17 @@ describe.each<Verrou>(["balise", "objet"])("mur verrouillé par %s", (par) => {
     expect(modifierBaie(v, id, b.id, { largeur: 0.8 })).toEqual(refus);
     expect(repererBaie(v, id, b.id, "F-12")).toEqual(refus);
     expect(retirerBaie(v, id, b.id)).toEqual(refus);
+  });
+
+  it("menuiserie posée dans une baie déjà là : un objet à part, le mur n'est ni percé ni reconstruit", () => {
+    const { m, id } = unMur();
+    const b = ok(poserBaie(m, id, BAIE));
+    const v = verrouiller(b.modele, id, par);
+    const r = ok(poserMenuiserie(v, id, b.id, { dormant: 0.05, profondeur: 0.07, ouvrant: 0.05, vitrage: 0.024, seuil: 0, pose: "tableau", decalage: 0.05, colonnes: 1, rangees: 1, petitBois: 0 }));
+    const forme = (x: Modele) => JSON.stringify([groupe(x, id), x.definitions[groupe(x, id).definition]]);
+    expect(forme(r.modele)).toBe(forme(v));
+    expect(mur(r.modele, id).signature).toBe(mur(v, id).signature);
+    expect(poserMenuiserie(verrouiller(m, id, par), id, "F1", { dormant: 0.05, profondeur: 0.07, ouvrant: 0.05, vitrage: 0.024, seuil: 0, pose: "tableau", decalage: 0.05, colonnes: 1, rangees: 1, petitBois: 0 })).toEqual({ ok: false, erreur: "baie-absente" });
   });
 
   it("couches et type du mur : refusés ; un type changé laisse le mur verrouillé et le nomme", () => {

@@ -4,6 +4,7 @@
  *   nomme le mur et sa balise ;
  * - le mur raccordé à lui change d'épaisseur (Info entité) : l'opération passe en un pas, le mur verrouillé garde sa forme, un
  *   avis le nomme et se ferme ; Annuler le retire ;
+ * - mur verrouillé lui-même : Info entité le dit, au lieu de « modifié à la main » ;
  * - balise déverrouillée : la même pente passe et le mur suit ;
  * - aucun débordement de l'avis ; aucune erreur JavaScript.
  *
@@ -80,15 +81,18 @@ const PHRASE = EN
 
 // --- Toiture changée : refusée en entier, le mur nommé ----------------------------------------------------------------------
 const info = page.locator("[data-planche-panneau='info-entite']");
-const changerPente = async (valeur) => {
-  await choisir([TOIT]);
+const ouvrirInfo = async (section) => {
   if ((await info.count()) === 0) {
     const icone = page.locator("[data-planche-panneau-icone='info-entite']");
     await icone.scrollIntoViewIfNeeded();
     await icone.click();
   }
   await info.waitFor();
-  await deplierInfo(page, "toiture");
+  await deplierInfo(page, section);
+};
+const changerPente = async (valeur) => {
+  await choisir([TOIT]);
+  await ouvrirInfo("toiture");
   const champ = page.locator("[data-planche-info-toiture-pente]");
   await champ.fill(valeur);
   await champ.press("Enter");
@@ -131,6 +135,18 @@ await page.locator("[data-planche-vue]").focus();
 await page.keyboard.press("Control+z");
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n, pas0);
 check("Annuler : aucun avis, mur toujours tel quel", (await avis.count()) === 0 && (await forme(NORD)) === avant);
+
+// --- Info entité d'un mur verrouillé lui-même : la fiche dit ce qui le retient, pas « modifié à la main » ---------------------
+await semer(page, { texte: brouillon(P.verrouillerOccurrences(P.modifierBalise(dessin, BALISE, { verrouillee: false }).modele, [occ(NORD)], true).modele), id: occ(NORD) });
+await choisir([occ(NORD)]);
+await ouvrirInfo("mur");
+const etatMur = page.locator("[data-planche-info-mur]");
+check("Info entité dit pourquoi le mur ne change pas", (await etatMur.getAttribute("data-planche-info-mur")) === "verrouille" && (await texte(etatMur)) === (EN
+  ? "Wall “Mur nord” stays as it is: it is locked. Unlock it (Entity info or context menu) to change it."
+  : "Le mur « Mur nord » reste tel quel : il est verrouillé. Déverrouillez-le (Info entité ou menu contextuel) pour le modifier."), await texte(etatMur));
+check("ses couches ne se saisissent pas", await couches.isDisabled());
+await etatMur.scrollIntoViewIfNeeded();
+await page.screenshot({ path: `${OUT}/3-info-entite-${SUITE}.png` });
 
 // --- Témoin : balise déverrouillée, la même pente passe et le mur suit ----------------------------------------------------------
 await semer(page, { texte: brouillon(P.modifierBalise(dessin, BALISE, { verrouillee: false }).modele), id: occ(NORD) });
