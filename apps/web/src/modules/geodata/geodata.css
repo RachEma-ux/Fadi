@@ -767,6 +767,11 @@
 .geodata-page .gd-qualification{overflow-wrap:anywhere}
 .geodata-page .gd-qualification details{border-top:1px solid var(--gd-ligne);margin:6px 0}
 .geodata-page .gd-qualification summary{padding:9px 0;cursor:pointer;font-weight:600}
+.geodata-page .gd-qualification .gd-echange-ligne{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;list-style:none}
+.geodata-page .gd-echange-ligne::-webkit-details-marker{display:none}
+.geodata-page details[open]>.gd-echange-ligne .gd-jeu-chevron{transform:rotate(90deg)}
+.geodata-page .gd-echange-nom{flex:1 1 8rem;min-width:0;overflow-wrap:anywhere}
+.geodata-page .gd-echange-etat{display:inline-flex;align-items:center;gap:4px;margin-left:auto;font-weight:400;white-space:nowrap}
 .geodata-page .gd-qualification dl{margin:4px 0 10px}
 .geodata-page .gd-qualification dt{font-size:12px}
 .geodata-page .gd-qualification dd{margin:0 0 6px}
