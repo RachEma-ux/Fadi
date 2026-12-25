@@ -22278,7 +22278,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         </div>
       )}
       <AvisMursVerrouilles phrases={avisMurs} onFermer={() => setAvisMurs([])} />
-      <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (saisieRepondue && etatBarre) || (avisEntier !== null && etatBarre === avisEntier) ? "" : undefined}>
+      <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (outilId === "deplacer" && vue.note) || (saisieRepondue && etatBarre) || (avisEntier !== null && etatBarre === avisEntier) ? "" : undefined}>
         {/* Pied façon SketchUp : aide, langue et périphérique à gauche, puis la consigne, puis Mesures à droite. */}
         {!etroit && <span className="planche-bas-aide">{aideBouton}</span>}
         {!etroit && canevasBas}

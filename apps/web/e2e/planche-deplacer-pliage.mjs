@@ -129,6 +129,38 @@ await attendreConsigne(T.empeche);
 await outil();
 check("quitter l'outil remet le pliage à « permis »", (await consigne()).includes(T.permis), await consigne());
 
+// Un solide de plus de 447 triangles (cylindre de 120 côtés) se déplace, et l'avis dit que le contrôle est partiel (X-403).
+const dense = (() => {
+  const n = 120, sommets = {}, aretes = {}, faces = {};
+  const at = (i, haut) => `s${1 + (i % n) + (haut ? n : 0)}`;
+  const arete = (id, a, b) => { aretes[id] = { id, a, b }; };
+  for (let i = 0; i < n; i++) {
+    const t = (2 * Math.PI * i) / n, u = (2 * Math.PI * (i + 0.5)) / n;
+    for (const haut of [false, true]) sommets[at(i, haut)] = { id: at(i, haut), position: { x: 2 + 2 * Math.cos(t), y: 2 + 2 * Math.sin(t), z: haut ? 1 : 0 } };
+    arete(`a${300 + i}`, at(i, false), at(i + 1, false));
+    arete(`a${500 + i}`, at(i, true), at(i + 1, true));
+    arete(`a${700 + i}`, at(i, false), at(i, true));
+    faces[`f${900 + i}`] = { id: `f${900 + i}`, exterieur: [at(i, false), at(i + 1, false), at(i + 1, true), at(i, true)], trous: [], normale: { x: Math.cos(u), y: Math.sin(u), z: 0 } };
+  }
+  const tour = [...Array(n).keys()];
+  faces.f1100 = { id: "f1100", exterieur: tour.map((i) => at(i, true)), trous: [], normale: { x: 0, y: 0, z: 1 } };
+  faces.f1101 = { id: "f1101", exterieur: tour.map((i) => at(i, false)).reverse(), trous: [], normale: { x: 0, y: 0, z: -1 } };
+  return JSON.stringify({ format: "sandbox-planche-brouillon/1", enregistreA: new Date().toISOString(), modele: { racine: { sommets, aretes, faces, courbes: {}, occurrences: {} }, definitions: {}, prochainId: 1200 } });
+})();
+await semer(page, { texte: dense });
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.faces).length === 122);
+await page.locator("[data-planche-cadrer]").first().click();
+await page.waitForTimeout(500);
+const avantDense = await etat();
+await outil();
+const rond = await ecran({ x: 2, y: 2, z: 1 });
+await page.mouse.click(rond.x, rond.y);
+await mesurer("<0;0;1>");
+await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, avantDense.pas);
+const partiel = await avis();
+check("solide très dense : déplacé, et le contrôle partiel se lit en entier", partiel.lisible && partiel.texte.includes(EN ? "Partial check: this solid has more than 447 triangles" : "Contrôle partiel : ce solide compte plus de 447 triangles") && (await etat()).zMax === 2, JSON.stringify(partiel));
+await photo("4-partiel");
+
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs > 0) {

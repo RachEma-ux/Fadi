@@ -24,6 +24,9 @@ const COMPARAISONS_MAX = 2e7;
 
 /** Angles solides admis pour chercher un volume compté deux fois ou à l'envers (quelques dizaines de millisecondes). */
 const ANGLES_MAX = 4e5;
+/** Au-delà de ce nombre de triangles, les contacts exacts ne sont pas cherchés : la personne en est avertie. */
+export const TRIANGLES_MAX_CONTACTS = Math.floor(Math.sqrt(ANGLES_MAX / 2));
+export const AVIS_CONTROLE_PARTIEL = `Déplacé. Contrôle partiel : ce solide compte plus de ${TRIANGLES_MAX_CONTACTS} triangles, vérifiez qu'il ne se recoupe pas.`;
 
 const cle = (a: Id, b: Id): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const bords = (f: Face): readonly (readonly Id[])[] => [f.exterieur, ...f.trous];
@@ -147,7 +150,16 @@ function recouverte(c: Contexte, coque: readonly Face[], sens: number): boolean 
 const croisee = (c: Contexte, f: Face): boolean => { const p = positionsFace(c, f); return contoursSeCroisent([p.exterieur, ...p.trous], f.normale); };
 
 /** Motif du refus d'un déplacement déjà calculé (`apres`), ou `null` s'il est accepté. `vecteur` : repère du contexte. */
-export function motifRefusDeplacement(m: Modele, apres: Modele, entites: readonly Id[], vecteur: Vec3, pliage: boolean, dans?: Id): string | null {
+export const motifRefusDeplacement = (m: Modele, apres: Modele, entites: readonly Id[], vecteur: Vec3, pliage: boolean, dans?: Id): string | null =>
+  jugerDeplacement(m, apres, entites, vecteur, pliage, dans).motif;
+
+/** Le même jugement, qui dit aussi si un solide trop dense n'a pas pu être contrôlé en entier (`partiel`). */
+export function jugerDeplacement(m: Modele, apres: Modele, entites: readonly Id[], vecteur: Vec3, pliage: boolean, dans?: Id): { readonly motif: string | null; readonly partiel: boolean } {
+  const suivi = { partiel: false }, motif = juger(m, apres, entites, vecteur, pliage, dans, suivi);
+  return { motif, partiel: motif === null && suivi.partiel };
+}
+
+function juger(m: Modele, apres: Modele, entites: readonly Id[], vecteur: Vec3, pliage: boolean, dans: Id | undefined, suivi: { partiel: boolean }): string | null {
   const c = contexte(m, dans), bouges = sommetsDesEntites(c, entites);
   if (bouges.size === 0) return null;
   const etirees = Object.values(c.faces).filter((f) => { const s = bords(f).flat(), n = s.filter((x) => bouges.has(x)).length; return n > 0 && n < s.length; });
@@ -178,9 +190,12 @@ export function motifRefusDeplacement(m: Modele, apres: Modele, entites: readonl
     const v1 = volumeSigne(d, suite);
     if (Math.abs(v1) <= 1e-9 * Math.abs(v0)) return MOTIF_SOLIDE.aplati;
     if (Math.sign(v1) !== Math.sign(v0)) return MOTIF_SOLIDE.retourne;
-    const faux = suite.some((f) => touchees.has(f.id) && croisee(d, f)) || traverse(d, suite, touchees) === true;
+    const traversee = traverse(d, suite, touchees), faux = traversee === true || suite.some((f) => touchees.has(f.id) && croisee(d, f));
     if (faux && !coque.some((f) => touchees.has(f.id) && croisee(c, f)) && traverse(c, coque, touchees) === false) return MOTIF_SOLIDE.recoupe;
-    if (!faux && recouverte(d, suite, Math.sign(v1)) === true && recouverte(c, coque, Math.sign(v0)) === false) return MOTIF_SOLIDE.recoupe;
+    if (faux) continue;
+    const contact = recouverte(d, suite, Math.sign(v1));
+    if (contact === true && recouverte(c, coque, Math.sign(v0)) === false) return MOTIF_SOLIDE.recoupe;
+    if (contact === null || traversee === null) suivi.partiel = true;
   }
   return null;
 }

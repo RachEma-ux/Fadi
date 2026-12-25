@@ -21329,6 +21329,7 @@
 "Le solide s'aplatirait : rien n'est déplacé.": "The solid would be flattened: nothing was moved.",
 "Le solide se retournerait : rien n'est déplacé.": "The solid would be turned inside out: nothing was moved.",
 "Le solide se recouperait : rien n'est déplacé.": "The solid would cross itself: nothing was moved.",
+"Déplacé. Contrôle partiel : ce solide compte plus de 447 triangles, vérifiez qu'il ne se recoupe pas.": "Moved. Partial check: this solid has more than 447 triangles, make sure it does not cross itself.",
 "Verrouille le déplacement sur l'axe rouge.": "Locks the move on the red axis.",
 "Verrouille le déplacement sur l'axe vert.": "Locks the move on the green axis.",
 "Verrouille le déplacement sur l'axe bleu.": "Locks the move on the blue axis.",

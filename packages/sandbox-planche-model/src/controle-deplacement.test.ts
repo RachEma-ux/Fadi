@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MOTIF_FACE_PERCEE, MOTIF_SOLIDE, motifPliage, motifRefusDeplacement } from "./controle-deplacement.js";
+import { AVIS_CONTROLE_PARTIEL, TRIANGLES_MAX_CONTACTS, jugerDeplacement, MOTIF_FACE_PERCEE, MOTIF_SOLIDE, motifPliage, motifRefusDeplacement } from "./controle-deplacement.js";
 import { type Id, type Modele, ajouterSegments, contexte, deplacer, estSolide, grouper, modeleVide, positionsFace, pousserTirer } from "./geometrie-libre.js";
 import { triangulerFace } from "./maillage.js";
 import { type Vec3, cross, dist, dot, len, sub, v3 } from "./vecteur.js";
@@ -65,6 +65,15 @@ describe("ce qu'un déplacement fait aux faces voisines (PL1-178)", () => {
       expect(solideJuste(apres, dans, pres(apres, dans, tirage(1)))).toBe(false);
       expect(juger(m, dans, a, v), `hauteur ${h}`).toMatch(/^Le solide/);
     }
+  });
+  it("un solide trop dense est déplacé, et le contrôle partiel est dit", () => {
+    for (const [cotes, partiel] of [[100, false], [120, true]] as const) {
+      const rond = Array.from({ length: cotes }, (_, i) => v3(3 * Math.cos((2 * Math.PI * i) / cotes), 3 * Math.sin((2 * Math.PI * i) / cotes), 0));
+      const { m, dans } = prisme(rond, 2), f = [face(m, dans, v3(0, 0, 1), 2)], v = v3(0.3, 0.2, 0.5);
+      expect(jugerDeplacement(m, deplacer(m, f, v, { dans }).modele, f, v, true, dans)).toEqual({ motif: null, partiel });
+      expect(juger(m, dans, f, v3(0, 0, -3))).toBe(MOTIF_SOLIDE.retourne);
+    }
+    expect(AVIS_CONTROLE_PARTIEL).toContain(String(TRIANGLES_MAX_CONTACTS));
   });
   it("une surface ouverte n'est jamais jugée comme un solide", () => {
     const m = contour(modeleVide(), BOITE), a = [Object.keys(m.racine.aretes)[0]!];
