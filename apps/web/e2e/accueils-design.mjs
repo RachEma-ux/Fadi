@@ -247,7 +247,9 @@ try {
   await page.reload();
   await page.locator(".cockpit-baseline-summary").waitFor();
   await page.locator(".cockpit-step").first().click();
-  check("R2 : saisie persistante après rechargement", await page.locator(".cockpit-planning-editor textarea").inputValue() === "Confirmer le relevé du site.");
+  // Le champ s'affiche avant la fin de la relecture du planning : la valeur est attendue, pas lue à l'instant.
+  const relue = await page.waitForFunction((v) => document.querySelector(".cockpit-planning-editor textarea")?.value === v, "Confirmer le relevé du site.", { timeout: 20000 }).then(() => true, () => false);
+  check("R2 : saisie persistante après rechargement", relue);
   await page.getByRole("button", { name: "Vue tableau" }).click();
   check("cockpit : tableau simple des 21 étapes", await page.locator(".cockpit-table tbody tr").count() === 21);
   await page.getByRole("button", { name: "Masquer le panneau de pilotage" }).click();
