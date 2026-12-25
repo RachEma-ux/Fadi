@@ -80,7 +80,9 @@ de référence non chargé en base de données » (API : 503 `catalogue_non_char
 
 La restauration se fait **d'abord dans une base de contrôle**, jamais directement dans la base courante. Elle garde les
 **propriétaires et les droits** : l'API se connecte en `fadi_app`, une base restaurée sans eux lui est fermée. La migration ne
-les rétablit pas : elle ne rejoue `init.sql` que si ce fichier a changé. `scripts/restore.sh` charge donc les rôles, puis
+les rétablit pas : elle ne rejoue `init.sql` que si ce fichier a changé, et sur une base déjà migrée seulement son
+dernier bloc, propriétaires et droits D-7 (rejoué en entier, le socle rendait à des fonctions et des index leur forme
+d'avant les migrations ; GEO-599). `scripts/restore.sh` charge donc les rôles, puis
 le contenu, et refuse de se dire terminé si un droit manque.
 
 Il faut deux fichiers du même horodatage, écrits ensemble par `scripts/backup.sh` : `fadi-<horodatage>.dump` et
