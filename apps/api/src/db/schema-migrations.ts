@@ -202,11 +202,43 @@ async function appliquerFichier(client: PoolClient, f: FichierMigration, proprie
 /** Le socle gelé réinstalle le CHECK historique en deux instructions. Après 0058,
  * conserver la contrainte en place, y compris son état de validation. Le journal
  * garde l'empreinte du fichier complet. Les autres instructions restent intactes. */
-export function soclePourRejeu(sql: string, versions: ReadonlySet<string>): string {
-  if (!versions.has("0058")) return sql;
-  const retrait = "ALTER TABLE geodata_valeurs DROP CONSTRAINT IF EXISTS geodata_valeurs_motif_absence_check;";
-  const historique = "ALTER TABLE geodata_valeurs ADD CONSTRAINT geodata_valeurs_motif_absence_check CHECK (motif_absence IN ('non-publiee', 'secret-statistique', 'hors-couverture', 'non-appariee', 'non-comparable', 'non-evaluee', 'sans-objet'));";
-  return sql.replace(retrait + "\n" + historique, "").replace(retrait + "\r\n" + historique, "");
+export function soclePourRejeu(sql: string, versions: ReadonlySet<string>, migrations: readonly Pick<FichierMigration, "version" | "sql">[] = []): string {
+  let socle = sql;
+  if (versions.has("0058")) {
+    const retrait = "ALTER TABLE geodata_valeurs DROP CONSTRAINT IF EXISTS geodata_valeurs_motif_absence_check;";
+    const historique = "ALTER TABLE geodata_valeurs ADD CONSTRAINT geodata_valeurs_motif_absence_check CHECK (motif_absence IN ('non-publiee', 'secret-statistique', 'hors-couverture', 'non-appariee', 'non-comparable', 'non-evaluee', 'sans-objet'));";
+    socle = socle.replace(retrait + "\n" + historique, "").replace(retrait + "\r\n" + historique, "");
+  }
+  // GEO-599 (25.12.2026) : même règle pour toute contrainte qu'une migration appliquée a redéfinie. Le socle la retire puis
+  // la réinstalle dans sa forme historique (deux lignes ALTER TABLE) : rejoué sur une base migrée, il la rétrécissait, ou
+  // échouait sur les lignes déjà admises par la migration (geodata_fichiers_role_check, élargi par 0028, 0033 et 0126 :
+  // une restauration de la préprod s'arrêtait là). La paire n'est retirée que si les deux lignes sont trouvées.
+  for (const m of migrations) {
+    if (!versions.has(m.version)) continue;
+    for (const [, nom] of m.sql.matchAll(/\bADD\s+CONSTRAINT\s+([A-Za-z0-9_]+)/gi)) {
+      const ligne = (verbe: string) => new RegExp(`^ALTER TABLE [A-Za-z0-9_."]+ ${verbe} ${nom}\\b[^\\n]*;\\r?\\n`, "m");
+      const retrait = ligne("DROP CONSTRAINT IF EXISTS"), ajout = ligne("ADD CONSTRAINT");
+      if (retrait.test(socle) && ajout.test(socle)) socle = socle.replace(retrait, "").replace(ajout, "");
+    }
+  }
+  return socle;
+}
+
+/**
+ * GEO-599, suite de la relecture (25.12.2026) : sur une base déjà migrée, le socle ne se rejoue plus en entier. Rejoué,
+ * il remettait 36 fonctions de déclencheur dans leur forme d'avant 0004 (chemin de recherche perdu), recréait 4 index
+ * que des migrations ont retirés, et aurait rendu à `geodata_version_immuable` sa forme d'avant 0186. Seul le dernier
+ * bloc d'`init.sql`, propriétaires et droits D-7, est rejoué : c'est ce qu'une base restaurée ou un rôle recréé
+ * attend. Tout autre changement du schéma passe par un fichier numéroté (le socle est gelé).
+ */
+export const MARQUE_DROITS = "RAISE NOTICE 'D-7 : rôles fadi_* absents, droits inchangés";
+export function blocDroits(sql: string): string {
+  const marque = sql.indexOf(MARQUE_DROITS);
+  if (marque < 0 || sql.indexOf(MARQUE_DROITS, marque + 1) >= 0) throw new Error("socle : bloc des droits D-7 introuvable ou en double dans init.sql");
+  const debut = sql.lastIndexOf("\nDO $$", marque);
+  const fin = sql.indexOf("\nEND $$;", marque);
+  if (debut < 0 || fin < 0) throw new Error("socle : bloc des droits D-7 mal délimité dans init.sql");
+  return sql.slice(debut + 1, fin + "\nEND $$;".length) + "\n";
 }
 
 /**
@@ -229,9 +261,11 @@ export async function migrer(pool: Pool, o: Options): Promise<RapportMigration> 
       }
       const empreinteBase = empreinte(o.baseSql);
       if (faites.get(VERSION_BASE) !== empreinteBase) {
-        log({ level: "info", message: faites.has(VERSION_BASE) ? "migration : init.sql a changé, base de départ rejouée" : "migration : base de départ (init.sql) appliquée" });
+        const migree = faites.has(VERSION_BASE);
+        log({ level: "info", message: migree ? "migration : init.sql a changé, propriétaires et droits D-7 rejoués (le reste du socle ne se rejoue pas sur une base migrée)" : "migration : base de départ (init.sql) appliquée" });
+        const socle = migree ? blocDroits(o.baseSql) : soclePourRejeu(o.baseSql, new Set(faites.keys()), fichiers);
         const base = await (o.appliquerBase ?? ((c: PoolClient, sql: string) =>
-          appliquerSchemaClient(c, sql, process.env, (m) => log({ level: "warn", message: m }), o.sleep)))(client, soclePourRejeu(o.baseSql, new Set(faites.keys())));
+          appliquerSchemaClient(c, sql, process.env, (m) => log({ level: "warn", message: m }), o.sleep)))(client, socle);
         if (base) rapport.base = base;
         await client.query(
           `INSERT INTO schema_migrations (version, name, checksum) VALUES ($1, 'init', $2)
