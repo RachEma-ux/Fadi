@@ -51,3 +51,6 @@
   .gd-thematique-grille > aside { display: none; }
   .gd-thematique-grille div aside { display: block; position: static; background: var(--gd-fond); padding: 12px; }
 }
+/* E17 : barre d'une rubrique répétée par lieu (parts des classes, densité par commune), sous sa valeur écrite. */
+.gd-thematique .gd-analyse-barre { display: block; inline-size: 100%; block-size: 8px; margin-top: 4px; border-radius: 4px; background: var(--gd-ligne); overflow: hidden; }
+.gd-thematique .gd-analyse-barre > span { display: block; block-size: 100%; background: var(--gd-accent); }

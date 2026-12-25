@@ -22807,5 +22807,14 @@
 "Cette zone touche plus de vingt communes. Dessinez une zone plus petite.": "This area touches more than twenty municipalities. Draw a smaller area.",
 "Aucun prix publié et autorisé pour les communes de cette zone.": "No published and authorised price for the municipalities of this area.",
 "Aucun prix publié et autorisé pour cette commune.": "No published and authorised price for this municipality.",
-"Prix au m² non publié par l’éditeur.": "Price per m² not published by the publisher."
+"Prix au m² non publié par l’éditeur.": "Price per m² not published by the publisher.",
+  "Part de la classe": "Share of the class",
+  "Part de chaque classe d’occupation du sol, cellules dont le centre est dans la zone": "Share of each land cover class, cells whose centre lies in the zone",
+  "Aucune édition de l’occupation du sol publiée, qualifiée, archivée et autorisée.": "No published, qualified, archived and authorised land cover edition.",
+  "Plusieurs éditions de l’occupation du sol sont publiées : aucune n’est choisie à votre place.": "Several land cover editions are published: none is chosen on your behalf.",
+  "La zone est hors de l’emprise de l’occupation du sol publiée.": "The zone is outside the extent of the published land cover.",
+  "La zone est plus petite que le pas de la grille : aucune cellule n’a son centre dans la zone.": "The zone is smaller than the grid spacing: no cell has its centre in the zone.",
+  "L’occupation du sol n’a aucune valeur dans cette zone.": "The land cover has no value in this zone.",
+  "Classe absente ou ambiguë dans la légende publiée.": "Class missing or ambiguous in the published legend.",
+  "L’occupation du sol publiée n’a pas pu être relue.": "The published land cover could not be read back."
 }

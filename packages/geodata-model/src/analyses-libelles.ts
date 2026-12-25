@@ -10,6 +10,7 @@ export const NOMS_METHODES: Readonly<Record<string, string>> = {
   "geodata.densite-km2": "Population légale divisée par la surface de la commune",
   "prix-medians-publies": "Médianes publiées par l’éditeur, reprises sans recalcul",
   "geodata.visibilite": "Ciel et surface visibles depuis le point relevé",
+  "worldcover-parts-zone": "Part de chaque classe d’occupation du sol, cellules dont le centre est dans la zone",
 };
 
 export const NOMS_RUBRIQUES: Readonly<Record<string, string>> = {
@@ -32,6 +33,8 @@ export const NOMS_RUBRIQUES: Readonly<Record<string, string>> = {
   "densite-population": "Densité de population",
   "prix-m2-vente": "Prix demandé au m², à la vente",
   "prix-m2-location": "Prix demandé au m², à la location",
+  "part-classe": "Part de la classe",
+  "pas-de-la-grille": "Pas de la grille",
 };
 
 /** Motifs d'une visibilité non évaluée, par code rendu par le calcul. */

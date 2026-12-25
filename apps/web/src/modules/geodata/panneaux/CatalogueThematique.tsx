@@ -24,7 +24,7 @@ const arrondie = (v: number, unite: string | null) => unite !== null && /^m²$|\
 function Valeur({ v, unite }: { v: number | string; unite: string | null }) {
   if (typeof v === "string") return <span translate="no">{v}</span>;
   const affichee = unite === "%" && v > 0 && v < 100 ? Math.min(99.99, Math.max(0.01, v)) : v;
-  return <span>{nombres.format(arrondie(affichee, unite)) + (unite === "°" ? "°" : unite ? "\u00a0" + unite : "")}</span>;
+  return <span>{nombres.format(arrondie(affichee, unite)) + (unite === "°" || unite === "″" ? unite : unite ? "\u00a0" + unite : "")}</span>;
 }
 function Portee({ portee: p }: { portee: NonNullable<ResultatAnalyse["portee"]> }) {
   switch (p.genre) {
@@ -64,6 +64,19 @@ function SectionPrix({ rubriques, plusieurs, ouverte }: { rubriques: readonly Ru
   </details>;
 }
 
+/**
+ * E17 · Diagramme en barres d'une rubrique répétée par lieu (parts des classes, densité par commune) : une part en % se lit
+ * sur 100, toute autre grandeur sur la plus grande valeur évaluée du groupe, dans la même unité. Décoratif : la valeur écrite
+ * à côté fait foi ; rien sous deux valeurs.
+ */
+function Barre({ r, groupe }: { r: RubriqueAnalyse; groupe: readonly RubriqueAnalyse[] }) {
+  const valeurs = groupe.filter(x => x.etat === "évalué" && typeof x.valeur === "number" && x.lieu && x.unite === r.unite).map(x => x.valeur as number);
+  if (typeof r.valeur !== "number" || !r.lieu || valeurs.length < 2) return null;
+  const echelle = r.unite === "%" ? 100 : Math.max(...valeurs);
+  if (!(echelle > 0) || r.valeur < 0) return null;
+  return <span className="gd-analyse-barre" aria-hidden="true" data-gd-analyse-barre><span style={{ inlineSize: `${Math.min(100, (r.valeur / echelle) * 100)}%` }} /></span>;
+}
+
 /** Résultat relu d'une analyse : il s'affiche, il ne compose pas de plan. */
 function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: ResultatAnalyse }) {
   const manques = [...new Set(analyse.rubriques.flatMap(r => r.manques))];
@@ -76,20 +89,22 @@ function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: Res
   // Un même motif ne s'écrit qu'une fois, avec tout ce qu'il ferme.
   const fermees = [...prix.flat().filter(sansPrix), ...mesures.flat().filter(r => r.etat === "non évalué")];
   const motifs = [...new Set(fermees.map(r => r.motif))];
-  const sujet = (r: RubriqueAnalyse) => plusieurs && r.lieu ? <span translate="no">{r.lieu}</span> : <span>{NOMS_RUBRIQUES[r.id]}</span>;
+  // Une rubrique répétée par lieu (territoire, ou classe d'occupation du sol) est nommée par son lieu, sous le nom du groupe.
+  const sujet = (r: RubriqueAnalyse) => r.lieu ? <span translate="no">{r.lieu}</span> : <span>{NOMS_RUBRIQUES[r.id]}</span>;
+  const nomme = (g: readonly RubriqueAnalyse[]) => plusieurs || g.some(r => r.lieu);
   return <aside data-gd-analyse={analyse.analyse}>
     <strong>{ligne.domaine}</strong>
     <h3>{ligne.famille}</h3>
     {prix.map((g, i) => <SectionPrix key={g[0]!.id} rubriques={g.filter(r => !sansPrix(r))} plusieurs={plusieurs} ouverte={i === 0} />)}
     <dl>
       {mesures.map(g => g.some(r => r.etat === "évalué") && <Fragment key={g[0]!.id}>
-        {plusieurs && <dt className="gd-analyse-groupe">{NOMS_RUBRIQUES[g[0]!.id]}</dt>}
+        {nomme(g) && <dt className="gd-analyse-groupe">{NOMS_RUBRIQUES[g[0]!.id]}</dt>}
         {g.map(r => r.etat === "évalué" && <Fragment key={r.lieu ?? r.id}>
-          <dt>{sujet(r)}</dt><dd className="gd-analyse-valeur"><Valeur v={r.valeur} unite={r.unite}/></dd>
+          <dt>{sujet(r)}</dt><dd className="gd-analyse-valeur"><Valeur v={r.valeur} unite={r.unite}/><Barre r={r} groupe={g} /></dd>
         </Fragment>)}
       </Fragment>)}
       {motifs.map(m => <Fragment key={m}>
-        <dt>{[...new Map(fermees.filter(r => r.motif === m).map(r => [plusieurs && r.lieu ? r.lieu : r.id, r])).values()].map((r, i) => <Fragment key={i}>{i > 0 && ", "}{sujet(r)}</Fragment>)}</dt>
+        <dt>{[...new Map(fermees.filter(r => r.motif === m).map(r => [r.lieu ?? r.id, r])).values()].map((r, i) => <Fragment key={i}>{i > 0 && ", "}{sujet(r)}</Fragment>)}</dt>
         <dd><span>Non évalué</span><small>{m}</small></dd>
       </Fragment>)}
       <dt>Portée</dt><dd>{analyse.portee && <Portee portee={analyse.portee}/>}</dd>
@@ -104,7 +119,7 @@ function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: Res
       <SommairePliable titre="Références techniques" resume="Méthode, version et empreinte" />
       {analyse.methode && <p translate="no">{[analyse.methode.id, analyse.methode.version].join(" ")}</p>}
       {mesures.flat().map(r => typeof r.valeur === "number" && arrondie(r.valeur, r.unite) !== r.valeur && <p key={r.id + r.lieu}>
-        {plusieurs && r.lieu ? <span translate="no">{r.lieu}</span> : <span>{NOMS_RUBRIQUES[r.id]}</span>}<br/>
+        {r.lieu ? <span translate="no">{r.lieu}</span> : <span>{NOMS_RUBRIQUES[r.id]}</span>}<br/>
         <span>Valeur exacte</span> <span translate="no">{String(r.valeur)} {r.unite}</span></p>)}
       {sources.map(s => <p translate="no" key={s.version}>{s.version}<br/>{s.empreinte}</p>)}
     </details>

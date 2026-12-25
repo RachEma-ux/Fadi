@@ -10,7 +10,7 @@ export const FORME_ANALYSE = "geodata.analyse/1" as const;
 export const ANALYSES = [
   "statistiques", "climat", "vent", "mobilite", "environnement", "barometre",
   "topographie", "courbes de niveau", "pentes", "population", "densité", "prix immobiliers", "visibilité",
-  "ombres", "transports", "isochrones",
+  "ombres", "transports", "isochrones", "occupation du sol",
 ] as const;
 export type NomAnalyse = typeof ANALYSES[number];
 

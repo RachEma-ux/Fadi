@@ -1216,6 +1216,13 @@ jobs:
           set -o pipefail
           DATABASE_URL=postgresql://fadi:fadi_ci_password@localhost:5432/fadi_e2e node --import tsx apps/api/src/db/geodata-gde-catalogue.ts
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-gde-catalogue.mjs 2>&1 | tee -a e2e.log
+      # E17 : occupation du sol d'une zone sur une édition fictive publiée puis retirée par la recette. Crée un compte :
+      # exclue de la préproduction (E2E_HORS).
+      - name: Recette GeoData E17 — occupation du sol d'une zone, parts en barres, FR 1 280 et EN 390 px (apps/web/e2e/geodata-occupation-zone.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-occupation-zone.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-b — gabarits de plan et mise en page, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-gabarits.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |
