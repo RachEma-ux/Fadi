@@ -6,9 +6,10 @@
 import { Router, type Request, type Response } from "express";
 import { attribuerCategories, bornerEmprise, grilleRegroupement, lireCoordonnees, lireDroits, lireQualification, OBJETS_PAR_COUCHE, PLAGES_GLYPHES, regroupementActif, verifierUsage } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, requete, VERSION_CONSULTABLE, type Executeur } from "../../lib/geodata/acces.js";
+import { pool } from "../../db/client.js";
+import { grilleLue } from "../../lib/geodata/grilles-lues.js";
 import { nombreDemande } from "../../lib/geodata/nombre-demande.js";
-import { decompresser, pngTransparent, tuileRaster, valeurAuPoint, type GrilleRaster } from "../../lib/geodata/raster.js";
-import type { DescriptionRaster } from "@parcours/geodata-model";
+import { motifAuPoint, pngTransparent, tuileRaster, valeurAuPoint } from "../../lib/geodata/raster.js";
 import { prixPubliesDeLObjet } from "./prix.js";
 import { correspond, etagTuile, type CleTuile } from "../../lib/geodata/cache-tuiles.js";
 import { entreesCatalogueOsm } from "./osm-emprise.js";
@@ -317,22 +318,9 @@ consultationRouter.get("/etiquettes/:coucheId/:z/:x/:y", async (req, res) => {
 });
 
 /**
- * Couches raster (D-GD-13) : grille figée lue une fois puis gardée en mémoire (au plus 12 grilles), tuiles PNG et valeur
+ * Couches raster (D-GD-13) : grille figée lue une fois puis gardée en mémoire (`grilles-lues.ts`), tuiles PNG et valeur
  * en un point. Mêmes règles d'accès que les tuiles vectorielles (couche consultable, droit « tuiles »).
  */
-const grilles = new Map<string, { grille: GrilleRaster; description: DescriptionRaster }>();
-async function grilleDe(coucheId: string) {
-  const deja = grilles.get(coucheId);
-  if (deja) return deja;
-  const [r] = await requete<{ largeur: number; hauteur: number; ouest: number; sud: number; est: number; nord: number; nodata: number | null; valeurs: Buffer; description: DescriptionRaster }>(
-    `SELECT largeur, hauteur, ouest, sud, est, nord, nodata, valeurs, description FROM geodata_rasters WHERE couche_id = $1`, [coucheId]);
-  if (!r) return null;
-  const g = { grille: { largeur: r.largeur, hauteur: r.hauteur, emprise: [r.ouest, r.sud, r.est, r.nord] as const, nodata: r.nodata, valeurs: decompresser(r.valeurs, r.largeur * r.hauteur) }, description: r.description };
-  if (grilles.size >= 12) grilles.delete(grilles.keys().next().value!);
-  grilles.set(coucheId, g);
-  return g;
-}
-
 consultationRouter.get("/raster/:coucheId/:z/:x/:y", async (req, res) => {
   const z = Number(req.params.z);
   const x = Number(req.params.x);
@@ -342,26 +330,29 @@ consultationRouter.get("/raster/:coucheId/:z/:x/:y", async (req, res) => {
   if (!couche) return introuvable(res);
   const droit = verifierUsage(lireDroits(couche["droits"]), "tuiles");
   if (!droit.ok) return erreur(res, 403, "usage_refuse", droit.motif, { usage: "tuiles", etat: droit.etat });
-  const g = await grilleDe(req.params.coucheId);
+  const g = await grilleLue(pool, req.params.coucheId);
   if (!g) return introuvable(res);
   res.setHeader("Content-Type", "image/png");
   res.setHeader("Cache-Control", couche["privee"] ? "private, no-store" : "private, max-age=3600");
   res.send(tuileRaster(g.grille, g.description, z, x, y) ?? pngTransparent());
 });
 
-/** Valeur d'une couche raster au point (lon, lat WGS 84) ; hors emprise ou nodata : `null` (« non évaluée »). */
+/**
+ * Valeur d'une couche raster au point (lon, lat WGS 84) ; hors emprise ou nodata : `null` (« non évaluée »), avec son
+ * motif (champ additif) : « hors-emprise » ou « sans-donnee ».
+ */
 consultationRouter.get("/raster/:coucheId/valeur", async (req, res) => {
   const lon = nombreDemande(req.query["lon"]);
   const lat = nombreDemande(req.query["lat"]);
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || lon < -180 || lon > 180 || lat < -90 || lat > 90) return erreur(res, 400, "invalid_input", "Point lon/lat attendu.", { champs: ["lon", "lat"] });
   const couche = await coucheConsultable(await espaceDe(req), req.params.coucheId);
   if (!couche) return introuvable(res);
-  const g = await grilleDe(req.params.coucheId);
+  const g = await grilleLue(pool, req.params.coucheId);
   if (!g) return introuvable(res);
   const v = valeurAuPoint(g.grille, lon, lat);
   const classe = v !== null && g.description.classes ? g.description.classes.find((c) => c.valeur === v) ?? null : null;
   // Version lue (P8, champ additif) : la valeur au point se rattache à sa version publiée, comme la fiche.
-  res.json({ lon, lat, valeur: v, classe: classe?.libelle ?? null, unite: g.description.unite, grandeur: g.description.grandeur, version: lireVersion(couche) });
+  res.json({ lon, lat, valeur: v, motif: motifAuPoint(g.grille, lon, lat), classe: classe?.libelle ?? null, unite: g.description.unite, grandeur: g.description.grandeur, version: lireVersion(couche) });
 });
 
 /** Table paginée des objets d'une couche (sans géométrie), filtre et tri sur liste autorisée. */

@@ -44,6 +44,12 @@ const suffixe = Date.now().toString(36);
 const AVEC_WEBGL = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 const lancer = (args) => chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args });
 
+// « Lire un autre lieu » est une section pliée du volet « Que sait-on d'ici ? » : ouverte avant la saisie.
+async function ouvrirLireLieu(p) {
+  const b = p.locator('[data-gd-pli-bouton="lieu"]');
+  await b.waitFor({ timeout: 5000 }).catch(() => undefined);
+  if ((await b.getAttribute("aria-expanded").catch(() => null)) === "false") await b.click();
+}
 async function inscrire(page, email) {
   await inscrireDansLaPage(page, email, MDP, BASE);
   await page.waitForURL(/\/(accueil|projets)/);
@@ -677,6 +683,7 @@ await page.locator("[data-gd-site='ok']").waitFor({ timeout: 20_000 }).catch(() 
   check("P13 · axe-core sur le volet « Site » : aucune violation, même « moderate » (D2)", axeSite.length === 0, axeSite.join(" ; "));
   // Lieu saisi dans le territoire synthétique : les unités qui le contiennent sont lues en base, avec leurs indicateurs.
   // Province synthétique 1001 (de -8 à -7,8 ; de 31,2 à 31,6), dans la région 1.
+  await ouvrirLireLieu(page);
   await page.locator("[data-gd-site-lon]").fill("-7.9");
   await page.locator("[data-gd-site-lat]").fill("31.4");
   await page.locator("[data-gd-site-coordonnees] button[type='submit']").click();
@@ -1153,7 +1160,7 @@ check("raster : légende en dégradé avec grandeur et unité", (await legendeRa
 const idRaster = (await legendeRaster.getAttribute("data-gd-legende-couche")) ?? "";
 const valeurRaster = await (await page.request.get(`${BASE}/geodata/api/raster/${idRaster}/valeur?lon=-8.79&lat=30.15`)).json();
 const horsRaster = await (await page.request.get(`${BASE}/geodata/api/raster/${idRaster}/valeur?lon=-8.995&lat=30.295`)).json();
-check("raster : valeur au point exacte ; cellule sans donnée « non évaluée » (null, jamais 0)", valeurRaster.valeur === 225 && horsRaster.valeur === null, `${valeurRaster.valeur} / ${horsRaster.valeur}`);
+check("raster : valeur au point exacte ; cellule sans donnée « non évaluée » (null, jamais 0), avec son motif", valeurRaster.valeur === 225 && valeurRaster.motif === null && horsRaster.valeur === null && horsRaster.motif === "sans-donnee", `${valeurRaster.valeur} / ${horsRaster.valeur} ${horsRaster.motif}`);
 // P8 (champs additifs de l'API) : version de la valeur au point ; version et couverture « non évaluée » de la proximité.
 check("P8 · valeur au point : version publiée jointe (empreinte SHA-256)", /^[0-9a-f]{64}$/.test(valeurRaster.version?.empreinte ?? ""), JSON.stringify(valeurRaster.version?.empreinte));
 {
@@ -1167,6 +1174,7 @@ check("P8 · valeur au point : version publiée jointe (empreinte SHA-256)", /^[
 // « non évaluée », jamais 0.
 {
   const lireSiteA = async (lon, lat) => {
+    await ouvrirLireLieu(page);
     await page.locator("[data-gd-site-lon]").fill(String(lon));
     await page.locator("[data-gd-site-lat]").fill(String(lat));
     await page.locator("[data-gd-site-coordonnees] button[type='submit']").click();
@@ -1174,14 +1182,14 @@ check("P8 · valeur au point : version publiée jointe (empreinte SHA-256)", /^[
   };
   await page.evaluate(() => document.activeElement?.blur());
   await page.locator("body").press("Alt+q");
-  await page.locator("[data-gd-site-lon]").waitFor({ timeout: 5000 }).catch(() => undefined);
+  await page.locator("[data-gd-site-lon]").waitFor({ state: "attached", timeout: 5000 }).catch(() => undefined);
   await lireSiteA(-8.79, 30.15);
   const grille = page.locator("[data-gd-site-rubrique='grilles']");
   const texteGrille = ((await grille.textContent()) ?? "").replace(/\s+/g, " ");
   check("site · grille affichée : valeur de la cellule lue (225) avec sa source", (await grille.getAttribute("data-gd-site-etat")) === "evaluee" && texteGrille.includes("225") && (await grille.locator("[data-gd-site-provenance]").count()) === 1, texteGrille.slice(0, 200));
   await page.screenshot({ path: join(OUT, "site-grille.png") });
   await lireSiteA(-8.995, 30.295);
-  check("site · cellule sans donnée : grille « non évaluée » (hors emprise), jamais 0", (await grille.getAttribute("data-gd-site-etat")) === "non-evaluee" && (await grille.locator("[data-gd-site-motif='hors-emprise']").count()) === 1, ((await grille.textContent()) ?? "").slice(0, 200));
+  check("site · cellule sans donnée : grille « non évaluée » (cellule sans donnée, pas « hors emprise »), jamais 0", (await grille.getAttribute("data-gd-site-etat")) === "non-evaluee" && (await grille.locator("[data-gd-site-motif='sans-donnee']").count()) === 1, ((await grille.textContent()) ?? "").slice(0, 200));
   await page.evaluate(() => document.activeElement?.blur());
   await page.locator("body").press("Alt+q");
 }
@@ -2058,7 +2066,8 @@ await p2.screenshot({ path: join(OUT, "p7-sans-webgl-altitude.png") });
 // P13 sans WebGL : l'analyse de site se fait par la fiche ou par coordonnées saisies.
 await p2.evaluate(() => document.activeElement?.blur());
 await p2.locator("body").press("Alt+q");
-await p2.locator("[data-gd-site-lon]").waitFor({ timeout: 5000 }).catch(() => undefined);
+await p2.locator("[data-gd-site-lon]").waitFor({ state: "attached", timeout: 5000 }).catch(() => undefined);
+await ouvrirLireLieu(p2);
 await p2.locator("[data-gd-site-lon]").fill("-8.9");
 await p2.locator("[data-gd-site-lat]").fill("30.1");
 await p2.locator("[data-gd-site-coordonnees] button[type='submit']").click();

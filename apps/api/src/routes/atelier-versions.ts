@@ -51,6 +51,7 @@ import { EchecLot, validerDansTransaction, type ResultatValidation } from "../li
 import { cataloguesActuels, creerVersion, effetsJournal, journalDepuis, modeleARevision, produireDocumentsPublies } from "../lib/atelier-versions.js";
 import { accessAllows, EXPORT_DE_LA_SOURCE, loadProjectAccess, projectOr404, roleAllows, type AccessibleProject } from "../lib/owned-project.js";
 import { nomSansPosition } from "../lib/position-projet.js";
+import { copierAuTour, uneCopieParCompte } from "../lib/copies-projet.js";
 import { exportProjectArchive, importProjectArchive } from "../lib/project-archive.js";
 import { lockProject } from "../lib/step-rows.js";
 import { etatReferences, modelesPourMiseAJour } from "../lib/atelier-refexterne.js";
@@ -235,13 +236,13 @@ atelierVersionsRouter.get("/variantes", async (req, res) => {
 
 const varianteSchema = z.object({ nom: z.string().trim().min(1).max(80) });
 
-atelierVersionsRouter.post("/variantes", async (req, res) => {
+atelierVersionsRouter.post("/variantes", uneCopieParCompte, async (req, res) => {
   const project = await projectOr404(req, res, "write");
   if (!project) return;
   const p = varianteSchema.safeParse(req.body ?? {});
   if (!p.success) return void invalide(res, "nom requis (80 caractères au plus)", "nom");
   const now = new Date().toISOString();
-  const created = await db.transaction(async (tx) => {
+  const faite = await copierAuTour(req, res, () => db.transaction(async (tx) => {
     await lockProject(tx, project.id);
     const charge = await chargerModele(tx, project.id);
     if (!charge) return null;
@@ -250,7 +251,9 @@ atelierVersionsRouter.post("/variantes", async (req, res) => {
     const copie = await importProjectArchive(tx, req.user!.id, { ...archive, project: { ...archive.project, name: `${source.name} · variante ${p.data.nom}`, exampleMode: source.exampleMode ? "editable" : null } }, now);
     await tx.insert(atelierVariants).values({ projectId: copie.project.id, parentId: project.id, nom: p.data.nom, forkRevision: source.modelRevision, baseRevision: copie.project.modelRevision, forkEmpreinte: empreinteDe(charge.etat), statut: "ouverte", authorId: req.user!.id, createdAt: new Date() });
     return copie.project;
-  });
+  }));
+  if (!faite) return;
+  const created = faite.copie;
   if (!created) return void res.status(404).json({ erreur: "aucun-modele", message: "Ce projet n'a pas encore de modèle typé." });
   res.status(201).json({ id: created.id, name: created.name, nom: p.data.nom, forkRevision: project.modelRevision });
 });

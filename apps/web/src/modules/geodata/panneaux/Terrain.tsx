@@ -16,6 +16,7 @@ import type { AffichageTerrain, EtatTuilesTerrain, OutilCarte } from "../carte/m
 import type { TraceSaisi } from "../etat/outils-ops";
 import { Visibilite } from "./Visibilite";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
+import { LacunesProfil, LIBELLES_ABSENCE, MotifAbsenceRelief } from "./AbsenceRelief";
 import { SommairePliable } from "./SommairePliable";
 import {
   bilanControleProfil, degrade, distanceFr, empriseGeometrie, equidistancesProposees, formaterAltitude, graduations, intersectionEmprises, jeuPourVue, lignesSource, longueurApprochee, messageCouverture, nombreFr, resumeSource,
@@ -269,7 +270,7 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     const bulle = point && pointDemande ? {
       lon: pointDemande[0], lat: pointDemande[1],
       texte: point.etat === "chargement" ? "…" : point.etat !== "ok" ? "indisponible"
-        : point.recu.disponible ? formaterAltitude(point.recu.altitude, point.recu.source) : point.recu.etat === "chargement" ? "…" : "indisponible",
+        : point.recu.disponible ? formaterAltitude(point.recu.altitude, point.recu.source) : point.recu.etat === "chargement" ? "…" : point.recu.absence ? LIBELLES_ABSENCE[point.recu.absence] : "indisponible",
     } : null;
     return {
       versionId: jeu && jeu.droits.tuiles === "autorise" ? jeu.versionId : null,
@@ -399,7 +400,8 @@ function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol(p: [nu
           ))}
         </ul>
       )}
-      {recu.lacunes.length > 0 && <p className="gd-alerte" data-gd-profil-lacunes><span>Lacunes (hors couverture ou sans valeur) :</span> <span translate="no">{recu.lacunes.map((l) => `${distanceFr(l.debut)} – ${distanceFr(l.fin)}`).join(" ; ")}</span>{recu.recu && <>{" "}<span data-gd-profil-lacunes-version>Lacunes de la version choisie : un autre jeu peut couvrir ces points.</span></>}</p>}
+      <LacunesProfil points={recu.points} />
+      {recu.lacunes.length > 0 && recu.recu && <p className="gd-alerte" data-gd-profil-lacunes-version>Lacunes de la version choisie : un autre jeu peut couvrir ces points.</p>}
       {recu.referencesEcartees.length > 0 && <p className="gd-alerte" data-gd-profil-references><span>Jeux écartés (autre référence verticale, aucun mélange) :</span> <span translate="no">{recu.referencesEcartees.join(", ")}</span></p>}
       <p className="gd-discret"><span>Chaînage :</span> <span>{recu.chainage}</span></p>
     </figure>
@@ -510,7 +512,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
           <h3>Altitude au point</h3>
           {t.point.etat === "chargement" && <p role="status">Lecture…</p>}
           {t.point.etat === "erreur" && <p className="gd-alerte" role="alert">{t.point.message}</p>}
-          {t.point.etat === "ok" && !t.point.recu.disponible && <p className="gd-alerte" data-gd-terrain-indisponible>{t.point.recu.motif}</p>}
+          {t.point.etat === "ok" && !t.point.recu.disponible && <MotifAbsenceRelief absence={t.point.recu.absence} motif={t.point.recu.motif} />}
           {t.point.etat === "ok" && t.point.recu.disponible && (
             <>
               <p className="gd-terrain-valeur" data-gd-terrain-altitude={t.point.recu.altitude}><span translate="no">{formaterAltitude(t.point.recu.altitude, t.point.recu.source)}</span></p>
@@ -540,7 +542,10 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
                 <GraphiqueProfil recu={t.profil.recu} onSurvol={t.setSurvol} />
                 {t.profil.recu.sources.map((s) => <details key={s.versionId}><summary translate="no">{s.titre}</summary><Etiquette s={s} /><SourcesEtPrecision s={s} /></details>)}
               </>
-            : <p className="gd-alerte" data-gd-terrain-indisponible>Aucune altitude publiée le long de cette ligne : profil indisponible (jamais estimé).</p>)}
+            : <>
+                <p className="gd-alerte" data-gd-terrain-indisponible>Aucune altitude publiée le long de cette ligne : profil indisponible (jamais estimé).</p>
+                <LacunesProfil points={t.profil.recu.points} />
+              </>)}
         </section>
       )}
       {(t.point || t.profil) && <div className="gd-actions"><button type="button" onClick={t.effacerResultats} data-gd-terrain-effacer>Effacer les résultats</button></div>}

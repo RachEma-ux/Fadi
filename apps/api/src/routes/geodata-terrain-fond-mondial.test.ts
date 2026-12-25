@@ -183,7 +183,7 @@ describe("TER-09 : fond mondial à la demande", () => {
     await mondial();
     const a = await compte("lecteur2@example.test");
     const ocean = await a.get(`${API}/point?lon=-30.5&lat=33.5&produit=MNT`);
-    expect(ocean.body).toMatchObject({ disponible: false, altitude: null, etat: "hors-couverture" });
+    expect(ocean.body).toMatchObject({ disponible: false, altitude: null, etat: "hors-couverture", absence: "sans-donnee" });
     origine.etat.mode = "panne";
     invaliderCaches();
     rmSync(join(racine, "cache-distant"), { recursive: true, force: true });

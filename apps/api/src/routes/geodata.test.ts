@@ -1451,8 +1451,9 @@ describe("Couches raster (D-GD-13)", () => {
     expect((await alice.client.get(`${API}/raster/${coucheId}/valeur?lon=-8.79&lat=30.15`)).body).toMatchObject({ valeur: 225, unite: "u" });
     // P8 (additif) : la valeur au point porte sa version publiée.
     expect((await alice.client.get(`${API}/raster/${coucheId}/valeur?lon=-8.79&lat=30.15`)).body.version.empreinte).toMatch(/^[0-9a-f]{64}$/);
-    expect((await alice.client.get(`${API}/raster/${coucheId}/valeur?lon=-8.995&lat=30.295`)).body.valeur).toBeNull();
-    expect((await alice.client.get(`${API}/raster/${coucheId}/valeur?lon=10&lat=10`)).body.valeur).toBeNull();
+    expect((await alice.client.get(`${API}/raster/${coucheId}/valeur?lon=-8.995&lat=30.295`)).body).toMatchObject({ valeur: null, motif: "sans-donnee" });
+    expect((await alice.client.get(`${API}/raster/${coucheId}/valeur?lon=10&lat=10`)).body).toMatchObject({ valeur: null, motif: "hors-emprise" });
+    expect((await alice.client.get(`${API}/raster/${coucheId}/valeur?lon=-8.79&lat=30.15`)).body.motif).toBeNull();
     expect((await alice.client.get(`${API}/raster/gdcou_inconnue/0/0/0.png`)).status).toBe(404);
     // Contenu figé : la grille d'une version publiée ne se modifie pas.
     await expect(pool.query("UPDATE geodata_rasters SET nodata = 1 WHERE couche_id = $1", [coucheId])).rejects.toThrow();

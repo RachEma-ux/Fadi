@@ -13,7 +13,7 @@ const observations: BesoinScientifique = {
   edition: "Stations, révisions, périodes et historiques instrumentaux datés",
   resolution: "Fréquence, hauteur des instruments et durée d’intégration",
   couverture: "Implantation des capteurs, continuité, lacunes et représentativité",
-  validation: "Porte Q des séries homogènes, étalonnage et contrôles croisés",
+  validation: "Validation des séries homogènes, étalonnage et contrôles croisés",
 };
 const atmosphere: BesoinScientifique = {
   id: "GL-ERA5", produit: "Température de l’air, humidité, vent et rayonnement synchronisés",

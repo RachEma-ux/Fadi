@@ -21,6 +21,10 @@ async function emettre(page) {
   await page.goto(base + "/geodata");
   await page.locator("[data-gd-moteur]").first().waitFor();
   await page.locator("body").press("Alt+q");
+  // « Lire un autre lieu » est une section pliée : ouverte avant la saisie.
+  const lieuPlie = page.locator('[data-gd-pli-bouton="lieu"]');
+  await lieuPlie.waitFor();
+  if ((await lieuPlie.getAttribute("aria-expanded")) === "false") await lieuPlie.click();
   await page.locator("[data-gd-site-lon]").fill(lon.toFixed(6));
   await page.locator("[data-gd-site-lat]").fill(lat.toFixed(6));
   await page.locator("[data-gd-site-coordonnees] button[type=submit]").click();

@@ -18,6 +18,11 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **« Que sait-on d'ici ? » et suite (22 décembre 2026)** : branche `claude/project-thread-mubwy4-suite-2`, posée sur
+  `claude/project-thread-mubwy4-suite` (34461073) : sections pliées, relief absent expliqué, environnement et population du
+  lieu, raisons d'échec d'un plan, soleil commun, essais T02 et T08 des diagrammes. Prochaine action : visa des captures,
+  relecture de l'écart, puis PR après la première ; la branche `-garde` se pose ensuite sur celle-ci.
+
 - **GDE-L06 (22 décembre 2026)** : préparation de la vue 3D depuis l'écran, carte neuve à chaque préparation, carte d'une
   publication figée, enregistrement repris sans doublon après une réponse perdue. Prochaine action : contre-relecture de
   l'écart depuis eaaae595, puis PR par le fil d'intégration.

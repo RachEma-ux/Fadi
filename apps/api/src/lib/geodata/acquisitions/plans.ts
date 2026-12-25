@@ -269,6 +269,16 @@ export async function lirePlan(ex: Executeur, planId: string, espaceId: string) 
   return { plan: p, executions, provenance: journal };
 }
 
+/** Message de la dernière exécution échouée de chaque plan échoué : interne, à passer par `raisonEchecPlan` avant de sortir. */
+export async function messagesEchec(ex: Executeur, plans: readonly LignePlan[]): Promise<Map<string, string | null>> {
+  const ids = plans.filter((p) => p.etat === "echoue").map((p) => p.id);
+  if (!ids.length) return new Map();
+  const { rows } = await ex.query<{ plan_id: string; erreur: string | null }>(
+    `SELECT DISTINCT ON (plan_id) plan_id, erreur FROM geodata_acquisitions_executions
+      WHERE plan_id = ANY($1::text[]) AND etat = 'echouee' ORDER BY plan_id, tentative DESC`, [ids]);
+  return new Map(rows.map((l) => [l.plan_id, l.erreur]));
+}
+
 export async function listerPlans(ex: Executeur, sourceId: string, espaceId: string): Promise<LignePlan[]> {
   return (await ex.query<LignePlan>(SQL_PLANS_SOURCE, [sourceId, espaceId])).rows;
 }

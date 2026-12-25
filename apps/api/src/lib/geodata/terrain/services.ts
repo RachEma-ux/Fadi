@@ -15,7 +15,7 @@ import { fromFile, type GeoTIFF } from "geotiff";
 import {
   couleurContinue, dateDeDonnees, LIMITES_FOND_MONDIAL, zoomMinimalTuiles, espacementMetrique, lonLatTuile, ordonnerSources, PALETTE_ALTITUDE, PALETTE_PENTE, pasPixelTuile, pointsLigne,
   profil, sansValeur, statistiquesZone, valeurBilineaire, valeurCellule,
-  type AcquisitionDistante, type DeclarationTerrain, type DroitsVersion, type EnTeteRaster, type EtatQualite, type ProduitTerrain, type Profil, type RapportQualite,
+  type AbsenceRelief, type AcquisitionDistante, type DeclarationTerrain, type DroitsVersion, type EnTeteRaster, type EtatQualite, type ProduitTerrain, type Profil, type RapportQualite,
   type ReferenceVerticale, type SourceAltitude, type StatistiquesZone,
 } from "@parcours/geodata-model";
 import { encoderPng, pngTransparent } from "../raster.js";
@@ -69,6 +69,8 @@ export interface SourceTerrain {
   readonly ombrage: string | null;
   readonly nodata: number | null;
   readonly emprise: readonly [number, number, number, number];
+  /** Rectangle entier de la grille dans son repère natif (`srid`), cellules sans donnée comprises. */
+  readonly bornes: readonly [number, number, number, number];
   /** Source distante lue à la demande (fond mondial, TER-09), ou null (version locale du volume). */
   readonly distant: AcquisitionDistante | null;
 }
@@ -104,7 +106,7 @@ function versSource(l: LigneSource): SourceTerrain {
     precisionDeclaree: d.precisionDeclaree, precisionMesuree: g?.rmsez ?? null,
     qualite: { etat: l.etat_qualite ?? "non-evaluee", rmsez: g?.rmsez ?? null, p95: g?.p95 ?? null, n: g?.n ?? 0 },
     date: d.version.date, publieeLe: new Date(l.etat_le).toISOString(), doi: d.version.doi, altitude: l.altitude, pente: l.pente, ombrage: l.ombrage, nodata: l.nodata,
-    emprise: [l.ouest, l.sud, l.est, l.nord], distant: d.acquisition.methode === "distant" ? d.acquisition : null,
+    emprise: [l.ouest, l.sud, l.est, l.nord], bornes: l.entete.bornes, distant: d.acquisition.methode === "distant" ? d.acquisition : null,
   };
 }
 
@@ -314,10 +316,42 @@ export async function valeursDansTiff(t: GeoTIFF, nodata: number | null, pts: re
 
 // ——— Point, profil, statistiques ———
 
+/**
+ * Cause de chaque point sans altitude (O50) : « sans donnée » si la grille d'un relief publié s'étend jusqu'au point,
+ * « interdit de calcul » si seul un relief publié sans ce droit s'y étend, « hors de l'emprise » sinon. L'emprise est le rectangle entier de la grille, pas la couverture valide (qui exclut déjà
+ * les cellules sans donnée). Les rectangles sont ramenés en WGS 84, jamais les points dans un repère où ils sortiraient
+ * du domaine de validité.
+ */
+export async function absencesRelief(
+  ex: Executeur, sources: readonly Pick<SourceTerrain, "bornes" | "srid">[], pts: readonly (readonly [number, number])[], interdites: readonly Pick<SourceTerrain, "bornes" | "srid">[] = [],
+): Promise<AbsenceRelief[]> {
+  if (!pts.length) return [];
+  if (!sources.length && !interdites.length) return pts.map(() => "hors-emprise");
+  const { rows } = await ex.query<{ dedans: boolean; interdit: boolean }>(`
+    WITH reliefs AS MATERIALIZED (
+      SELECT ST_Transform(ST_Segmentize(ST_MakeEnvelope(r.ouest, r.sud, r.est, r.nord, r.srid),
+               GREATEST(r.est - r.ouest, r.nord - r.sud) / 64), 4326) AS g, r.interdit
+        FROM jsonb_to_recordset($1::jsonb) AS r(ouest float8, sud float8, est float8, nord float8, srid int, interdit boolean))
+    SELECT EXISTS (SELECT 1 FROM reliefs WHERE NOT interdit AND ST_Covers(g, ST_SetSRID(ST_MakePoint(p.lon, p.lat), 4326))) AS dedans,
+           EXISTS (SELECT 1 FROM reliefs WHERE interdit AND ST_Covers(g, ST_SetSRID(ST_MakePoint(p.lon, p.lat), 4326))) AS interdit
+      FROM unnest($2::float8[], $3::float8[]) WITH ORDINALITY AS p(lon, lat, rang) ORDER BY p.rang`,
+  [JSON.stringify([...sources.map((s) => ({ ...s, interdit: false })), ...interdites.map((s) => ({ ...s, interdit: true }))]
+    .map(({ bornes: [ouest, sud, est, nord], srid, interdit }) => ({ ouest, sud, est, nord, srid, interdit }))), pts.map((p) => p[0]), pts.map((p) => p[1])]);
+  return rows.map((r) => (r.dedans ? "sans-donnee" : r.interdit ? "calcul-interdit" : "hors-emprise"));
+}
+
+const MOTIFS_ABSENCE: Readonly<Record<AbsenceRelief, string>> = {
+  "hors-emprise": "Hors de l'emprise : aucun relief publié ne s'étend jusqu'à ce point. Altitude indisponible, jamais estimée.",
+  "sans-donnee": "Sans donnée : un relief publié s'étend jusqu'à ce point, mais n'y donne aucune altitude (jamais estimée).",
+  "calcul-interdit": "Interdit de calcul : un relief publié s'étend jusqu'à ce point, mais ses droits n'autorisent pas à y lire une altitude.",
+};
+
 export async function altitudePoint(ex: Executeur, stockage: StockageTerrain | null, lon: number, lat: number, produit: ProduitTerrain) {
   // Un point n'a qu'une source : la référence verticale est celle de la première source qui a une valeur au point (aucun
   // mélange possible), jamais celle d'une source qui ne fait que recouvrir le point par son rectangle englobant.
-  const sources = ordonnerSourcesTerrain((await sourcesPubliees(ex, produit)).filter((s) => s.droits.calcul === "autorise" && lon >= s.emprise[0] && lon <= s.emprise[2] && lat >= s.emprise[1] && lat <= s.emprise[3]), produit, false);
+  const publiees = await sourcesPubliees(ex, produit);
+  const lisibles = publiees.filter((s) => s.droits.calcul === "autorise");
+  const sources = ordonnerSourcesTerrain(lisibles.filter((s) => lon >= s.emprise[0] && lon <= s.emprise[2] && lat >= s.emprise[1] && lat <= s.emprise[3]), produit, false);
   // Fond mondial (TER-09) : une source distante injoignable n'écarte pas une source plus grossière ; si aucune autre n'a
   // de valeur, l'altitude est « indisponible » (ou « chargement » si la lecture dépasse le délai), jamais estimée.
   let distante: { etat: "indisponible" | "chargement"; motif: string } | null = null;
@@ -334,7 +368,8 @@ export async function altitudePoint(ex: Executeur, stockage: StockageTerrain | n
     if (v) return { disponible: true as const, lon, lat, altitude: v.valeur, echantillonnage: v.methode, source: metadonnees(s) };
   }
   if (distante) return { disponible: false as const, lon, lat, altitude: null, etat: distante.etat, motif: `Altitude indisponible (jamais estimée) — ${distante.motif}` };
-  return { disponible: false as const, lon, lat, altitude: null, etat: "hors-couverture" as const, motif: "Aucune version publiée ne couvre ce point : altitude indisponible (jamais estimée)." };
+  const [absence] = await absencesRelief(ex, lisibles, [[lon, lat]], publiees.filter((s) => s.droits.calcul !== "autorise"));
+  return { disponible: false as const, lon, lat, altitude: null, etat: "hors-couverture" as const, absence: absence!, motif: MOTIFS_ABSENCE[absence!] };
 }
 
 /**
@@ -404,7 +439,7 @@ export async function lireProfilVerifie(stockage: StockageTerrain | null, s: Sou
   }
 }
 
-export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | null, ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrain, demande?: VersionProfil): Promise<{ recu?: VersionProfil & { droits: DroitsVersion }; profil: Profil; lonLat: [number, number][]; sources: ReturnType<typeof metadonnees>[]; referencesEcartees: string[] }> {
+export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | null, ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrain, demande?: VersionProfil): Promise<{ recu?: VersionProfil & { droits: DroitsVersion }; profil: Profil; absences: ReadonlyMap<number, AbsenceRelief>; lonLat: [number, number][]; sources: ReturnType<typeof metadonnees>[]; referencesEcartees: string[] }> {
   if (ligne.length < 2 || ligne.length > 500) throw new ServiceRefuse(400, "invalid_input", "Ligne de 2 à 500 sommets attendue.");
   if (!(pas >= 0.05 && pas <= 10_000)) throw new ServiceRefuse(400, "invalid_input", "Pas d'échantillonnage entre 0,05 m et 10 km.");
   const [lon0, lat0] = ligne[0]!;
@@ -415,7 +450,9 @@ export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | n
   const lonLat = await transformer(ex, pts.map((p) => [p.x, p.y] as const), proj, 4326);
   const [o, s0, e, n] = [Math.min(...lonLat.map((p) => p[0])), Math.min(...lonLat.map((p) => p[1])), Math.max(...lonLat.map((p) => p[0])), Math.max(...lonLat.map((p) => p[1]))];
   const imposee = demande ? await verifierVersionProfil(ex, demande, produit) : null;
-  const toutes = imposee ? [imposee] : (await sourcesPubliees(ex, produit)).filter((s) => s.droits.calcul === "autorise" && s.emprise[0] <= e && s.emprise[2] >= o && s.emprise[1] <= n && s.emprise[3] >= s0);
+  const publiees = imposee ? [imposee] : await sourcesPubliees(ex, produit);
+  const lisibles = imposee ? publiees : publiees.filter((s) => s.droits.calcul === "autorise");
+  const toutes = imposee ? [imposee] : lisibles.filter((s) => s.emprise[0] <= e && s.emprise[2] >= o && s.emprise[1] <= n && s.emprise[3] >= s0);
   const ordre = ordonnerSourcesTerrain(toutes, produit);
   const ecartees = toutes.filter((s) => !ordre.includes(s)).map((s) => s.id);
   const valeurs = new Map<string, Map<string, { valeur: number; interpolee: boolean }>>();
@@ -431,7 +468,13 @@ export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | n
     id: s.id, produit: s.produit, publiee: true, pas: s.pas, precisionMesuree: s.precisionMesuree, precisionDeclaree: s.precisionDeclaree?.verticaleM ?? null, date: dateDeDonnees(s.date), referenceVerticale: refCode(s),
     valeur: (x, y) => valeurs.get(s.id)!.get(`${x},${y}`) ?? null,
   }));
-  const resultat = { profil: profil(locale, pas, sourcesAlt, LIMITES_SERVICES.pointsProfil), lonLat, sources: ordre.map(metadonnees), referencesEcartees: ecartees };
+  const trace = profil(locale, pas, sourcesAlt, LIMITES_SERVICES.pointsProfil);
+  // Cause de chaque point sans altitude, sur les reliefs que ce profil peut lire (une référence verticale écartée n'en est pas).
+  const vides = trace.points.flatMap((p, i) => (p.altitude === null ? [i] : []));
+  const causes = await absencesRelief(ex, lisibles.filter((s) => !ordre.length || refCode(s) === refCode(ordre[0]!)), vides.map((i) => lonLat[i]!),
+    publiees.filter((s) => !lisibles.includes(s)));
+  const absences = new Map(vides.map((i, k) => [i, causes[k]!]));
+  const resultat = { profil: trace, absences, lonLat, sources: ordre.map(metadonnees), referencesEcartees: ecartees };
   if (!demande) return resultat;
   // Une ligne entièrement hors couverture est une lecture faite, toute en lacunes : le reçu vide le dit, sans refus.
   const confirmee = await verifierVersionProfil(ex, demande, produit);
