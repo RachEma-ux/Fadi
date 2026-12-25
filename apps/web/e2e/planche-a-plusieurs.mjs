@@ -53,6 +53,9 @@ check("projet créé par l'hôte", projet.status === 201, String(projet.status))
 const pid = projet.body?.id;
 check("Léa éditrice du projet", (await inviterEtAccepter(hote.appel, lea.appel, pid, lea.email, "editeur")).ok);
 check("Noé lecteur du projet", (await inviterEtAccepter(hote.appel, noe.appel, pid, noe.email, "lecteur")).ok);
+// Une session montre le dessin entier, position comprise : un invité doit avoir le droit d'export (règle de main).
+const noeId = ((m) => m?.user?.id ?? m?.id)((await noe.appel("GET", "/auth/me")).body);
+check("Noé reçoit le droit d'export", (await hote.appel("PATCH", `/projects/${pid}/members/${noeId}`, { canExport: true })).status === 200);
 
 for (const q of [hote, lea, noe]) {
   await q.page.goto(`${BASE}/sandbox`);
