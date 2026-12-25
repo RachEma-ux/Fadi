@@ -6,6 +6,7 @@
 import type { ChildProcess } from "node:child_process";
 import type { CopieRefusee, PresentationLue } from "@parcours/sandbox-planche-model";
 import { demarrerLecteur, MEMOIRE_LECTURE_MO, surveillerMemoire } from "../lecture-a-part.js";
+import { avecPlaceDeCalcul } from "../places-calcul.js";
 
 /** `modele` : le texte JSON tel que rangé, relu dans le lecteur seulement. */
 export type ContenuALire =
@@ -105,7 +106,8 @@ function avancer(): void {
     if (!t) return;
     poste.compte = t.compte;
     clearTimeout(poste.repos);
-    void jouer(poste, t).catch((): Issue => ({ etat: "indisponible" })).then((i) => {
+    // Le contenu n'est chargé qu'une fois la place de calcul obtenue : une attente ne garde rien en mémoire.
+    void avecPlaceDeCalcul(async () => ({ issue: await jouer(poste, t) })).then((r): Issue | null => (r ? r.issue : { etat: "indisponible" })).catch((): Issue => ({ etat: "indisponible" })).then((i) => {
       poste.compte = null;
       poste.repos = setTimeout(() => {
         if (poste.lecteur) void arreter(poste.lecteur);

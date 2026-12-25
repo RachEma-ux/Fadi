@@ -6,6 +6,7 @@
  */
 import { existsSync } from "node:fs";
 import { Worker } from "node:worker_threads";
+import { avecPlaceDeCalcul } from "../places-calcul.js";
 import type { DemandeTriangulation, ReponseTriangulation } from "./triangulation.worker.js";
 
 /**
@@ -83,7 +84,9 @@ function avancer(): void {
     if (!t) return;
     poste.libre = false;
     clearTimeout(poste.repos);
-    void jouer(poste, t).catch((): IssueTriangulation => ({ ok: false, cause: "indisponible" })).then((i) => {
+    // Son échéance court depuis la demande : elle n'attend aucune place, les calculs plus longs l'attendent.
+    void avecPlaceDeCalcul(() => jouer(poste, t), { sansAttendre: true }).catch(() => null).then((r) => {
+      const i: IssueTriangulation = r ?? { ok: false, cause: "indisponible" };
       poste.libre = true;
       poste.repos = setTimeout(() => {
         void poste.worker?.terminate();
