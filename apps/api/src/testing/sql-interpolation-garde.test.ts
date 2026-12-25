@@ -57,6 +57,8 @@ const ACCEPTE: Record<string, number> = {
   "routes/geodata/exports.ts": 1,
   // T12 : listes fixes COLONNES_GABARIT / COLONNES_JEU et fragments fixes de selectionEmprise (valeurs en $1…$8).
   "routes/geodata/jeux-contexte.ts": 5,
+  // Emplacements : liste fixe COLONNES (constante du module) ; toutes les valeurs sont liées.
+  "routes/geodata/emplacements.ts": 5,
   "routes/geodata/objets-emprise.ts": 1,
   // Condition de service d'une source de prix : fragment constant SOURCE_PRIX_SERVIE, seul l'alias de table (littéral du code) change.
   "routes/geodata/prix.ts": 8,
