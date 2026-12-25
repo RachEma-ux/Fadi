@@ -171,7 +171,7 @@ export async function activerSource(ex: Executeur, sourceId: string, s: SaisieAc
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
     [id, sourceId, s.cible.type, s.cible.fiche, fiche.versionRef, fiche.empreinteFiche, JSON.stringify(droits), s.couverturePreuve.trim(), s.qualitePreuve?.trim() ?? null, s.motif.trim(), acteur],
   );
-  await journaliser(ex, acteur, "acquisition.source.activation", sourceId, "succes", { activation: id, fiche: s.cible, versionRef: fiche.versionRef, qualiteEvaluee: s.qualitePreuve !== null });
+  await journaliser(ex, acteur, "acquisition.source.activation", sourceId, "succes", { activation: id, fiche: s.cible, versionRef: fiche.versionRef, qualiteEvaluee: s.qualitePreuve !== null, motif: s.motif.trim() });
   return { ok: true as const, activation: { id, sourceId, cible: s.cible, versionRef: fiche.versionRef, droits, qualiteEvaluee: s.qualitePreuve !== null } };
 }
 
@@ -183,7 +183,7 @@ export async function revoquerActivation(ex: Executeur, sourceId: string, motif:
   );
   const [a] = r.rows;
   if (!a) throw new ErreurPlan(404, "activation_absente", "Aucune activation courante pour cette source.");
-  await journaliser(ex, acteur, "acquisition.source.revocation", sourceId, "succes", { activation: a.id });
+  await journaliser(ex, acteur, "acquisition.source.revocation", sourceId, "succes", { activation: a.id, motif: motif.trim() });
   return { id: a.id };
 }
 

@@ -13,14 +13,16 @@ import rateLimit from "express-rate-limit";
 import { LIMITES_FOND_MONDIAL, PRODUITS_TERRAIN, zoomMinimalTuiles, type ProduitTerrain } from "@parcours/geodata-model";
 import { lireVisibilite } from "../../lib/geodata/visibilite.js";
 import { pool } from "../../db/client.js";
-import { capacites, erreur, espacePersonnel, journal, rolesDe } from "../../lib/geodata/acces.js";
+import { capacites, erreur, espacePersonnel, journal, porteEncore, rolesDe } from "../../lib/geodata/acces.js";
 import { capacitesPrixDe } from "../../lib/geodata/prix/droits.js";
 import { resoudreK1 } from "../../lib/geodata/terrain/raccord-k1.js";
 import { etatsDeVersions } from "./cartes.js";
+import { utilisationsDesVersions } from "../../lib/geodata/utilisation-versions.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import {
-  altitudePoint, empreinteAltitude, exigerUsage, metadonnees, plageEmprise, plageVersion, profilTerrain, publierVersion, ServiceRefuse, sourcePubliee, sourceRestituable, sourcesPubliees, statistiquesTerrain, terrainActive,
+  altitudePoint, empreinteAltitude, exigerUsage, metadonnees, plageEmprise, plageVersion, profilTerrain, publierVersion, reliefsAdministres, retirerVersion, ServiceRefuse, sourcePubliee, sourceRestituable, sourcesPubliees, statistiquesTerrain, terrainActive,
   tuileCourbesDistante, tuileTerrain, type SourceTerrain, type StyleTuile,
+  type Autorisation,
 } from "../../lib/geodata/terrain/services.js";
 import { equidistanceDistante, equidistancesDistantes } from "../../lib/geodata/terrain/fond-mondial.js";
 import { demanderExport, equidistanceAdmise, baseCourbes, exportDuDemandeur } from "../../lib/geodata/terrain/exports.js";
@@ -291,6 +293,15 @@ terrainRouter.get("/terrain/exports/:id/fichier", service(async (req, res) => {
 }));
 
 /** Publication d'une version acceptée, ou retour arrière vers une version remplacée (responsable de publication). */
+const motifLu = (req: Request): string => {
+  const m = (req.body as { motif?: unknown } | undefined)?.motif;
+  return typeof m === "string" ? m : "";
+};
+/** Rôle relu sous verrou dans la transaction du geste : retiré entre-temps, rien n'est écrit. */
+const relirePublication = (req: Request): Autorisation => async (c) => {
+  if (!await porteEncore(c, req.user!.id, "publier-version")) throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « responsable-publication » requis.");
+};
+
 terrainRouter.post("/terrain/versions/:id/publier", service(async (req, res) => {
   const caps = await capacites(req.user!.id);
   if (!caps.has("publier-version")) {
@@ -299,8 +310,37 @@ terrainRouter.post("/terrain/versions/:id/publier", service(async (req, res) => 
   }
   const c = await pool.connect();
   try {
-    const r = await publierVersion(c, String(req.params["id"]), req.user!.id, String((req.body as { motif?: unknown } | undefined)?.motif ?? ""));
+    const r = await publierVersion(c, String(req.params["id"]), req.user!.id, motifLu(req), relirePublication(req));
     res.json({ publiee: req.params["id"], remplacee: r.remplacee });
+  } finally {
+    c.release();
+  }
+}));
+
+/** Refus journalisé si le compte ne porte pas la capacité de publication. */
+async function exigerPublication(req: Request, action: string): Promise<void> {
+  if ((await capacites(req.user!.id)).has("publier-version")) return;
+  await journal(req.user!.id, action, req.params["id"] === undefined ? null : String(req.params["id"]), "refus");
+  throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « responsable-publication » requis.");
+}
+
+/** Reliefs à publier, publiés, remplacés et retirés (Administration GeoData), avec le nombre de diagrammes qui les lisent. */
+terrainRouter.get("/terrain/administration/versions", service(async (req, res) => {
+  await exigerPublication(req, "terrain.administration.refusee");
+  const { total, reliefs } = await reliefsAdministres(pool);
+  const utilisations = await utilisationsDesVersions(reliefs.map((r) => r.id));
+  res.setHeader("Cache-Control", "private, no-store");
+  // Une carte n'enregistre pas le relief qu'elle lit : seul le nombre de diagrammes est connu, l'autre n'est pas inventé.
+  res.json({ total, reliefs: reliefs.map((r) => ({ ...r, utilisation: { cartes: null, diagrammes: utilisations.get(r.id)?.diagrammes ?? 0 } })) });
+}));
+
+/** Retrait définitif d'une version publiée ou remplacée, motif obligatoire ; rien n'est effacé. */
+terrainRouter.post("/terrain/versions/:id/retirer", service(async (req, res) => {
+  await exigerPublication(req, "terrain.retrait.refuse");
+  const c = await pool.connect();
+  try {
+    await retirerVersion(c, String(req.params["id"]), req.user!.id, motifLu(req), relirePublication(req));
+    res.json({ id: req.params["id"], etat: "retire" });
   } finally {
     c.release();
   }

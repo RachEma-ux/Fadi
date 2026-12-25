@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * GeoData · « Versions à publier » sur la vraie API (base jetable) : versions pliées, contrôles manquants dits et bouton
- * absent, trois choix d'emprise l'un sous l'autre à 44 px, avis sur le contour, confirmation avant le geste, annulation,
- * publication avec une zone puis sans emprise, entrée absente pour un compte sans le rôle.
+ * GeoData · « Publication des versions » sur la vraie API (base jetable) : sections et versions pliées, contrôles manquants
+ * dits et bouton absent, trois choix d'emprise l'un sous l'autre à 44 px, avis sur le contour et sur une emprise qui ne
+ * touche pas la couche, confirmation et motif avant le geste, annulation, publication avec une zone puis sans emprise,
+ * retrait depuis le même écran, entrée absente pour un compte sans le rôle.
  *
  * Données : deux copies SYNTHÉTIQUES du jeu de test (`synthetique-unites`), l'une conforme, l'autre dont un objet perd son
  * code. La zone déclarée est fictive elle aussi. Préparées par la chaîne administrative réelle, jamais publiées ailleurs.
@@ -20,7 +21,7 @@ import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 if (process.env.GEODATA_AMORCAGE !== "1") {
-  console.log("· Versions à publier : recette réservée à une base jetable (GEODATA_AMORCAGE=1), rien n'est joué ici.");
+  console.log("· Publication des versions : recette réservée à une base jetable (GEODATA_AMORCAGE=1), rien n'est joué ici.");
   process.exit(0);
 }
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -75,15 +76,19 @@ try {
   preparer(A.cle, A.titre, compte, true);
   preparer(B.cle, B.titre, compte, false);
   preparer(C.cle, C.titre, compte, true);
-  const zone = await page.request.post(`${BASE}/geodata/api/zones`, {
+  const creerZone = (nom, anneau) => page.request.post(`${BASE}/geodata/api/zones`, {
     headers: { "Idempotency-Key": randomUUID() },
-    data: { nature: "zone", nom: "Zone d'exemple", provenance: "dessin", geometrie: { type: "Polygon", coordinates: [[[-9.1, 29.9], [-8.3, 29.9], [-8.2, 30.3], [-8.5, 30.5], [-9.05, 30.45], [-9.1, 29.9]]] } },
+    data: { nature: "zone", nom, provenance: "dessin", geometrie: { type: "Polygon", coordinates: [anneau] } },
   });
-  assert.equal(zone.status(), 201, "Zone d'exemple créée");
+  const ANNEAU = [[-9.1, 29.9], [-8.3, 29.9], [-8.2, 30.3], [-8.5, 30.5], [-9.05, 30.45], [-9.1, 29.9]];
+  assert.equal((await creerZone("Zone d'exemple", ANNEAU)).status(), 201, "Zone d'exemple créée");
+  assert.equal((await creerZone("Zone inversée", ANNEAU.map(([lon, lat]) => [lat, lon]))).status(), 201, "Zone aux coordonnées inversées créée");
 
-  const ecran = page.locator("[data-gd-versions-a-publier]");
+  const ecran = page.locator("[data-gd-administration-versions]");
   const version = (v) => ecran.locator("[data-gd-version]").filter({ hasText: v.titre });
-  const ouvrir = async () => { await ouvrirMenu(); await entree.click(); await version(C).waitFor(); };
+  const section = (cle) => ecran.locator(`[data-gd-section='${cle}'] > summary`);
+  const ouvrir = async () => { await ouvrirMenu(); await entree.click(); await section("couche-a-publier").waitFor(); };
+  const MOTIF = "Contrôles relus avec le producteur d'exemple";
 
   for (const langue of ["fr", "en"]) for (const largeur of [1280, 390]) {
     const T = (x) => (langue === "en" ? EN[x] : x);
@@ -97,8 +102,10 @@ try {
       await ecran.screenshot({ path: join(OUT, `${nom}-${largeur}-${langue}.png`) });
       await page.setViewportSize({ width: largeur, height: largeur === 390 ? 844 : 860 });
     };
-    assert.equal(await ecran.locator("details[open]").count(), 0, "Versions pliées par défaut");
+    assert.equal(await ecran.locator("details[open]").count(), 0, "Sections pliées par défaut");
     await capture("1-pliees");
+    await section("couche-a-publier").click();
+    assert.equal(await version(C).locator("details[open]").count(), 0, "Versions pliées par défaut");
 
     // Contrôles manquants : dits, et aucun bouton de publication.
     await version(B).locator("summary").first().click();
@@ -121,15 +128,26 @@ try {
     await version(A).locator("[data-gd-emprise='zone']").check();
     const publier = version(A).locator("[data-gd-publier]");
     assert.ok(await publier.isDisabled(), "Zone et base obligatoires");
+    // Coordonnées inversées : dit avant le geste.
+    await version(A).locator("[data-gd-emprise-zone]").selectOption({ label: "Zone inversée" });
+    await version(A).locator("[data-gd-emprise-ecart]").waitFor();
+    if (langue === "fr") await capture("2b-emprise-ailleurs");
     await version(A).locator("[data-gd-emprise-zone]").selectOption({ label: "Zone d'exemple" });
+    await version(A).locator("[data-gd-emprise-ecart]").waitFor({ state: "detached" });
     await version(A).locator("[data-gd-emprise-avis]").waitFor();
     assert.ok(await publier.isDisabled(), "Base obligatoire");
     await version(A).locator("[data-gd-emprise-base]").fill("Territoire annoncé par la fiche de la source d'exemple.");
     await capture("3-zone");
     await publier.click();
-    const confirmation = version(A).locator("[data-gd-publication-confirmation]");
+    const confirmation = version(A).locator("[data-gd-confirmation]");
     await confirmation.waitFor();
-    assert.ok(await confirmation.evaluate((e) => e === document.activeElement), "Focus porté sur la confirmation");
+    const motif = confirmation.locator("[data-gd-motif]");
+    const confirmer = confirmation.locator("[data-gd-confirmer]");
+    await page.waitForFunction(() => document.activeElement?.matches("[data-gd-motif]"));
+    await motif.fill("\u3164".repeat(12));
+    assert.ok(await confirmer.isDisabled(), "Un motif invisible ne publie pas");
+    await motif.fill(MOTIF);
+    assert.ok(await confirmer.isEnabled(), "Motif écrit : la confirmation s'ouvre");
     const texte = await confirmation.innerText();
     assert.ok(texte.includes(A.titre) && texte.includes("Zone d'exemple"), texte);
     assert.ok(texte.includes("Territoire annoncé par la fiche"), "La phrase devenue publique est répétée");
@@ -137,7 +155,7 @@ try {
     await capture("4-confirmation");
     await page.keyboard.press("Escape");
     await confirmation.waitFor({ state: "detached" });
-    assert.ok(await publier.evaluate((e) => e === document.activeElement), "Échap revient au bouton, sans publier");
+    await page.waitForFunction(() => document.activeElement?.matches("[data-gd-publier]"));
     const debordement = await page.evaluate(() => document.documentElement.scrollWidth);
     assert.ok(debordement <= largeur, `débordement horizontal ${debordement} > ${largeur}`);
   }
@@ -149,9 +167,10 @@ try {
   // Double clic : une seule demande part.
   let demandes = 0;
   page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/publier")) demandes++; });
-  await version(A).locator("[data-gd-publier-confirmer]").dblclick();
+  await version(A).locator("[data-gd-motif]").fill(MOTIF);
+  await version(A).locator("[data-gd-confirmer]").dblclick();
   await ecran.getByText(EN["Version publiée, emprise couverte déclarée."], { exact: true }).waitFor();
-  await version(A).waitFor({ state: "detached" });
+  await version(A).locator("[data-gd-publier]").waitFor({ state: "detached" });
   assert.equal(demandes, 1, "Un double clic ne publie qu'une fois");
   assert.ok((await ecran.locator(".gd-publication-avis").innerText()).startsWith(`${A.titre}, Édition d'exemple`), "Le message nomme la version publiée");
   const publiee = await etat(A);
@@ -160,14 +179,24 @@ try {
   await version(C).locator("summary").first().click();
   await version(C).locator("[data-gd-publier]").click();
   await version(C).getByText(EN["Non déclarée"], { exact: true }).waitFor();
-  await version(C).locator("[data-gd-publier-confirmer]").click();
+  await version(C).locator("[data-gd-motif]").fill(MOTIF);
+  await version(C).locator("[data-gd-confirmer]").click();
   await ecran.getByText(EN["Version publiée, sans emprise couverte."], { exact: true }).waitFor();
   assert.deepEqual([(await etat(C)).etat, (await etat(C)).empriseCouverte], ["publiee", null]);
   await ecran.screenshot({ path: join(OUT, "5-publiee-390-en.png") });
   // Les couches d'exemple quittent le catalogue : les recettes suivantes de la même base ne les voient pas.
-  for (const v of [A, C]) assert.equal((await page.request.post(`${BASE}/geodata/api/admin/versions/${(await etat(v)).id}/retirer`, { data: { motif: "Fin de la recette" } })).status(), 200);
+  // Retrait depuis le même écran : effet dit, motif demandé, confirmation.
+  await section("couche-publiee").click();
+  for (const v of [A, C]) {
+    await version(v).locator("[data-gd-geste='retirer']").click();
+    if (v === A) await ecran.screenshot({ path: join(OUT, "6-retrait-390-en.png") });
+    await version(v).locator("[data-gd-motif]").fill("Fin de la recette d'exemple");
+    await version(v).locator("[data-gd-confirmer]").click();
+    await ecran.locator("[role='status']").filter({ hasText: v.titre }).filter({ hasText: EN["Version retirée."] }).waitFor();
+    assert.equal((await etat(v)).etat, "retiree");
+  }
   assert.deepEqual(erreurs, []);
-  console.log("GeoData · « Versions à publier » : contrôles manquants dits, confirmation, publication avec et sans emprise, 1 280 et 390 px, français et anglais.");
+  console.log("GeoData · « Publication des versions » : contrôles manquants dits, motif et confirmation, publication avec et sans emprise, retrait, 1 280 et 390 px, français et anglais.");
 } finally {
   await navigateur.close();
   rmSync(dossier, { recursive: true, force: true });

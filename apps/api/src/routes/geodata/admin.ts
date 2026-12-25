@@ -5,31 +5,39 @@
  * droits de consultation et de tuiles autorisés : un droit inconnu bloque la publication (concept § 7.2).
  */
 import { Router, type NextFunction, type Request, type Response } from "express";
-import { estRoleGeoData, type Capacite } from "@parcours/geodata-model";
+import { estRoleGeoData, motifEcrit, type Capacite } from "@parcours/geodata-model";
 import { pool } from "../../db/client.js";
-import { capacites, erreur, introuvable, journal, requete, transaction } from "../../lib/geodata/acces.js";
+import { capacites, erreur, introuvable, journal, porteEncore, requete, transaction } from "../../lib/geodata/acces.js";
 import { lireDemandePublication, motifEmpriseInvalide } from "../../lib/geodata/emprise-couverte.js";
+import { donnerRole, retirerRole } from "../../lib/geodata/roles-geodata.js";
+import { utilisationsDesVersions } from "../../lib/geodata/utilisation-versions.js";
 import { blocagesPublication } from "../../lib/geodata/verdict-publication.js";
 import { COLONNES_VERSION, lireVersion } from "./consultation.js";
 
 export const adminRouter = Router();
 
+const sansRole = (res: Response) => erreur(res, 403, "forbidden", "Rôle GeoData requis pour cette action.");
 const exiger = (...c: Capacite[]) => async (req: Request, res: Response, next: NextFunction) => {
   const caps = await capacites(req.user!.id);
   if (!c.some((x) => caps.has(x))) {
     await journal(req.user!.id, "admin.refuse", req.path, "refus", { capacites: c });
-    return erreur(res, 403, "forbidden", "Rôle GeoData requis pour cette action.");
+    return sansRole(res);
   }
   next();
 };
 
-/** Versions communes, la plus récente d'abord ; `?etat=preparation` : celles qui attendent leur publication. */
-adminRouter.get("/admin/versions", exiger("preparer-version", "publier-version"), async (req, res) => {
-  const enPreparation = req.query["etat"] === "preparation";
-  if (req.query["etat"] !== undefined && !enPreparation) return erreur(res, 400, "invalid_input", "État inconnu.", { champs: ["etat"] });
+/** Versions communes : celles qui attendent leur publication d'abord, puis la plus récente ; la limite ne les cache pas. */
+adminRouter.get("/admin/versions", exiger("preparer-version", "publier-version"), async (_req, res) => {
   const lignes = await requete(`SELECT ${COLONNES_VERSION}, v.preparee_le, (SELECT count(*) FROM geodata_couches c WHERE c.version_id = v.id) AS couches
-    FROM geodata_versions v JOIN geodata_sources s ON s.id = v.source_id WHERE v.espace_id IS NULL AND (NOT $1::boolean OR v.etat = 'preparation') ORDER BY v.preparee_le DESC LIMIT 200`, [enPreparation]);
-  res.json({ versions: lignes.map((l) => ({ ...lireVersion(l), prepareeLe: l["preparee_le"], couches: Number(l["couches"]) })) });
+    FROM geodata_versions v JOIN geodata_sources s ON s.id = v.source_id WHERE v.espace_id IS NULL ORDER BY (v.etat = 'preparation') DESC, v.preparee_le DESC LIMIT 200`);
+  const [compte] = await requete("SELECT count(*)::int AS total FROM geodata_versions WHERE espace_id IS NULL");
+  const utilisations = await utilisationsDesVersions(lignes.map((l) => String(l["version_id"])));
+  res.json({
+    total: Number(compte?.["total"] ?? lignes.length),
+    versions: lignes.map((l) => ({
+      ...lireVersion(l), prepareeLe: l["preparee_le"], couches: Number(l["couches"]), utilisation: utilisations.get(String(l["version_id"])),
+    })),
+  });
 });
 
 /** Ce qui empêche la publication, à montrer avant le geste ; la publication refait le même contrôle sous verrou. */
@@ -37,16 +45,27 @@ adminRouter.get("/admin/versions/:id/verdict", exiger("preparer-version", "publi
   const [v] = await requete(`SELECT etat, droits, controles, qualification, qualification_motif, qualification_decision
     FROM geodata_versions WHERE id = $1 AND espace_id IS NULL`, [String(req.params["id"])]);
   if (!v) return introuvable(res);
-  res.json({ etat: v["etat"], blocages: v["etat"] === "preparation" ? await blocagesPublication(pool, v) : [] });
+  // Étendue des objets : l'écran avertit quand l'emprise déclarée ne la touche pas. Nulle : inconnue, rien n'est dit.
+  const [e] = await requete(`SELECT ST_XMin(g) AS ouest, ST_YMin(g) AS sud, ST_XMax(g) AS est, ST_YMax(g) AS nord
+    FROM (SELECT ST_Extent(emprise) AS g FROM geodata_couches WHERE version_id = $1) x WHERE g IS NOT NULL`, [String(req.params["id"])]);
+  res.json({
+    etat: v["etat"], blocages: v["etat"] === "preparation" ? await blocagesPublication(pool, v) : [],
+    etendue: e ? [e["ouest"], e["sud"], e["est"], e["nord"]].map(Number) : null,
+  });
 });
 
 adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async (req, res) => {
-  const demande = lireDemandePublication(req.body);
+  // Le motif est une trace du geste, distincte de la déclaration d'emprise : lu à part, obligatoire, puis journalisé.
+  const { motif: motifLu, ...declaration } = (req.body ?? {}) as Record<string, unknown>;
+  const motifPublication = motifEcrit(motifLu);
+  if (!motifPublication) return erreur(res, 400, "invalid_input", "Motif de publication obligatoire (10 à 500 caractères).", { champs: ["motif"] });
+  const demande = lireDemandePublication(declaration);
   if (!demande.ok) return erreur(res, 400, "invalid_input", demande.message, { champs: demande.champs });
   const { emprise, empreinte } = demande;
   const id = String(req.params["id"]);
   const acteur = req.user!.id;
   const resultat = await transaction(async (c) => {
+    if (!await porteEncore(c, acteur, "publier-version")) return { genre: "sans_role" } as const;
     const [v] = await requete(`SELECT etat, empreinte, droits, controles, qualification, qualification_motif, qualification_decision
       FROM geodata_versions WHERE id = $1 AND espace_id IS NULL FOR UPDATE`, [id], c);
     if (!v) return { genre: "absente" } as const;
@@ -66,10 +85,12 @@ adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async
     await requete(`UPDATE geodata_versions SET etat = 'publiee', publiee_par = $2, publiee_le = now(),
         emprise_couverte = ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON($3::text), 4326)), emprise_couverte_base = $4
       WHERE id = $1 AND etat = 'preparation'`, [id, acteur, emprise?.geojson ?? null, emprise?.base ?? null], c);
-    await journal(acteur, "version.publiee", id, "succes", emprise ? { empriseCouverte: emprise.base } : {}, c);
+    await journal(acteur, "version.publiee", id, "succes", { ...(emprise ? { empriseCouverte: emprise.base } : {}), motif: motifPublication }, c);
     return { genre: "publiee" } as const;
   });
+  if (resultat.genre === "sans_role") return sansRole(res);
   if (resultat.genre === "absente") return introuvable(res);
+  if (resultat.genre === "hors_preparation" && resultat.etat === "retiree") return erreur(res, 409, "version_retiree", "Une version retirée ne se publie plus.", { etat: resultat.etat });
   if (resultat.genre === "hors_preparation") return erreur(res, 409, "deja_publiee", "Seule une version en préparation se publie.", { etat: resultat.etat });
   if (resultat.genre === "modifiee") return erreur(res, 409, "version_modifiee", "La version a changé depuis son affichage.");
   if (resultat.genre === "refusee") return erreur(res, 409, "publication_bloquee", "Publication bloquée.", { motifs: resultat.motifs });
@@ -78,31 +99,68 @@ adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async
 });
 
 adminRouter.post("/admin/versions/:id/retirer", exiger("publier-version"), async (req, res) => {
-  const { motif } = (req.body ?? {}) as Record<string, unknown>;
-  if (typeof motif !== "string" || motif.trim().length < 3 || motif.length > 500) return erreur(res, 400, "invalid_input", "Motif de retrait obligatoire (3 à 500 caractères).", { champs: ["motif"] });
-  const lignes = await requete(`UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = $2 WHERE id = $1 AND espace_id IS NULL AND etat = 'publiee' RETURNING id`, [String(req.params["id"]), motif.trim()]);
-  if (!lignes.length) return introuvable(res);
-  await journal(req.user!.id, "version.retiree", String(req.params["id"]), "succes");
+  const motif = motifEcrit((req.body as { motif?: unknown } | undefined)?.motif);
+  if (!motif) return erreur(res, 400, "invalid_input", "Motif de retrait obligatoire (10 à 500 caractères).", { champs: ["motif"] });
+  // Le retrait et sa trace vont ensemble : jamais l'un sans l'autre.
+  const retiree = await transaction(async (c) => {
+    if (!await porteEncore(c, req.user!.id, "publier-version")) return null;
+    const lignes = await requete(`UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = $2 WHERE id = $1 AND espace_id IS NULL AND etat = 'publiee' RETURNING id`, [String(req.params["id"]), motif], c);
+    if (lignes.length) await journal(req.user!.id, "version.retiree", String(req.params["id"]), "succes", { motif }, c);
+    return lignes.length > 0;
+  });
+  if (retiree === null) return sansRole(res);
+  if (!retiree) return introuvable(res);
   res.json({ id: String(req.params["id"]), etat: "retiree" });
 });
 
-adminRouter.get("/admin/roles", exiger("gerer-roles"), async (_req, res) => {
-  const lignes = await requete(`SELECT r.user_id, r.role, r.attribue_le, u.email FROM geodata_roles r JOIN users u ON u.id = r.user_id ORDER BY u.email, r.role`);
-  res.json({ roles: lignes.map((l) => ({ userId: l["user_id"], email: l["email"], role: l["role"], attribueLe: l["attribue_le"] })) });
+adminRouter.get("/admin/roles", exiger("gerer-roles"), async (req, res) => {
+  const lignes = await requete(`SELECT r.user_id, r.role, r.attribue_le, u.email, (u.status = 'active' AND u.deletion_requested_at IS NULL) AS actif FROM geodata_roles r JOIN users u ON u.id = r.user_id ORDER BY u.email, r.role`);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ roles: lignes.map((l) => ({ userId: l["user_id"], email: l["email"], role: l["role"], attribueLe: l["attribue_le"], actif: l["actif"] === true, moi: l["user_id"] === req.user!.id })) });
+});
+
+const sansMotif = (res: Response) => erreur(res, 400, "invalid_input", "Motif obligatoire (10 à 500 caractères).", { champs: ["motif"] });
+const compteInconnu = (res: Response) => erreur(res, 404, "compte_introuvable", "Aucun compte actif n'a cette adresse.");
+const roleInconnu = (res: Response) => erreur(res, 400, "invalid_input", "Rôle GeoData inconnu.", { champs: ["role"] });
+
+/** Compte désigné par son adresse exacte : ni liste des comptes, ni suggestion. L'adresse n'entre pas au journal. */
+adminRouter.post("/admin/roles", exiger("gerer-roles"), async (req, res) => {
+  const { email, role, motif: motifLu } = (req.body ?? {}) as Record<string, unknown>;
+  if (!estRoleGeoData(role)) return roleInconnu(res);
+  const motif = motifEcrit(motifLu);
+  if (!motif) return sansMotif(res);
+  const adresse = typeof email === "string" ? email.trim() : "";
+  if (!adresse || adresse.length > 254) return erreur(res, 400, "invalid_input", "Adresse e-mail du compte obligatoire.", { champs: ["email"] });
+  const comptes = await requete<{ id: string }>(`SELECT u.id FROM users u WHERE lower(u.email) = lower($1) AND (u.status = 'active' AND u.deletion_requested_at IS NULL)`, [adresse]);
+  if (comptes.length !== 1) return compteInconnu(res);
+  const resultat = await transaction((c) => donnerRole(c, { acteur: req.user!.id, userId: comptes[0]!.id, role, motif }));
+  if (resultat === "auteur-sans-role") return sansRole(res);
+  if (resultat === "compte-inactif") return compteInconnu(res);
+  res.status(resultat === "donne" ? 201 : 200).json({ role, resultat });
 });
 
 adminRouter.put("/admin/roles/:userId/:role", exiger("gerer-roles"), async (req, res) => {
-  if (!estRoleGeoData(String(req.params["role"]))) return erreur(res, 400, "invalid_input", "Rôle GeoData inconnu.", { champs: ["role"] });
-  const [u] = await requete(`SELECT id FROM users WHERE id = $1`, [String(req.params["userId"])]);
+  const userId = String(req.params["userId"]);
+  const role = String(req.params["role"]);
+  if (!estRoleGeoData(role)) return roleInconnu(res);
+  const motif = motifEcrit((req.body as { motif?: unknown } | undefined)?.motif);
+  if (!motif) return sansMotif(res);
+  const [u] = await requete(`SELECT u.id FROM users u WHERE u.id = $1 AND (u.status = 'active' AND u.deletion_requested_at IS NULL)`, [userId]);
   if (!u) return introuvable(res);
-  await requete(`INSERT INTO geodata_roles (user_id, role, attribue_par) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [String(req.params["userId"]), String(req.params["role"]), req.user!.id]);
-  await journal(req.user!.id, "role.attribue", String(req.params["userId"]), "succes", { role: String(req.params["role"]) });
-  res.json({ userId: String(req.params["userId"]), role: String(req.params["role"]) });
+  const resultat = await transaction((c) => donnerRole(c, { acteur: req.user!.id, userId, role, motif }));
+  if (resultat === "auteur-sans-role") return sansRole(res);
+  if (resultat === "compte-inactif") return introuvable(res);
+  res.json({ userId, role });
 });
 
 adminRouter.delete("/admin/roles/:userId/:role", exiger("gerer-roles"), async (req, res) => {
-  const lignes = await requete(`DELETE FROM geodata_roles WHERE user_id = $1 AND role = $2 RETURNING user_id`, [String(req.params["userId"]), String(req.params["role"])]);
-  if (!lignes.length) return introuvable(res);
-  await journal(req.user!.id, "role.retire", String(req.params["userId"]), "succes", { role: String(req.params["role"]) });
+  const role = String(req.params["role"]);
+  if (!estRoleGeoData(role)) return roleInconnu(res);
+  const motif = motifEcrit((req.body as { motif?: unknown } | undefined)?.motif);
+  if (!motif) return sansMotif(res);
+  const resultat = await transaction((c) => retirerRole(c, { acteur: req.user!.id, userId: String(req.params["userId"]), role, motif }));
+  if (resultat === "auteur-sans-role") return sansRole(res);
+  if (resultat === "absent") return introuvable(res);
+  if (resultat === "dernier-administrateur") return erreur(res, 409, "dernier_administrateur", "Ce compte est le dernier administrateur GeoData : donnez d'abord ce rôle à un autre compte.");
   res.status(204).end();
 });

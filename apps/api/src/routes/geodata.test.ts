@@ -1291,27 +1291,30 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
     const alice = await compte("gd-role@example.com");
     expect((await alice.client.post("/projects").send({ code: "GD.2", name: "Projet" })).status).toBe(201);
     const prep = await publierReference({ publier: false, droits: { ...TOUT, tuiles: "inconnu" } });
-    expect((await alice.client.post(`${API}/admin/versions/${prep.versionId}/publier`)).status).toBe(403);
+    expect((await alice.client.post(`${API}/admin/versions/${prep.versionId}/publier`).send({ motif: "Contrôles relus, publication décidée" })).status).toBe(403);
     await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'gestionnaire-donnees')", [alice.id]);
     expect((await alice.client.get(`${API}/admin/versions`)).status).toBe(200);
-    expect((await alice.client.post(`${API}/admin/versions/${prep.versionId}/publier`)).status).toBe(403);
+    expect((await alice.client.post(`${API}/admin/versions/${prep.versionId}/publier`).send({ motif: "Contrôles relus, publication décidée" })).status).toBe(403);
     await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [alice.id]);
-    const bloque = await alice.client.post(`${API}/admin/versions/${prep.versionId}/publier`);
+    const bloque = await alice.client.post(`${API}/admin/versions/${prep.versionId}/publier`).send({ motif: "Contrôles relus, publication décidée" });
     expect(bloque.status).toBe(409);
     expect(bloque.body.motifs).toEqual(["Production de tuiles : droit non qualifié pour cette source"]);
     // L'écran lit le même verdict avant le geste ; une version prête n'a aucun blocage, une version publiée quitte la liste.
     const verdict = (id: string) => alice.client.get(`${API}/admin/versions/${id}/verdict`);
-    expect((await verdict(prep.versionId)).body).toEqual({ etat: "preparation", blocages: [{ code: "droit-tuiles", message: bloque.body.motifs[0] }] });
+    expect((await verdict(prep.versionId)).body).toMatchObject({ etat: "preparation", blocages: [{ code: "droit-tuiles", message: bloque.body.motifs[0] }] });
     const prete = await publierReference({ cle: "test-verdict-prete", publier: false });
-    expect((await verdict(prete.versionId)).body).toEqual({ etat: "preparation", blocages: [] });
-    const aPublier = async () => (await alice.client.get(`${API}/admin/versions?etat=preparation`)).body.versions.map((v: { id: string }) => v.id);
+    const { etendue, ...pret } = (await verdict(prete.versionId)).body;
+    expect(pret).toEqual({ etat: "preparation", blocages: [] });
+    // Étendue des objets, pour avertir d'une emprise qui ne la touche pas : ouest < est, sud < nord.
+    expect(etendue).toHaveLength(4);
+    expect(etendue[0] < etendue[2] && etendue[1] < etendue[3]).toBe(true);
+    const aPublier = async () => (await alice.client.get(`${API}/admin/versions`)).body.versions.filter((v: { etat: string }) => v.etat === "preparation").map((v: { id: string }) => v.id);
     expect(await aPublier()).toEqual(expect.arrayContaining([prep.versionId, prete.versionId]));
-    const change = await alice.client.post(`${API}/admin/versions/${prete.versionId}/publier`).send({ empreinte: "0".repeat(64) });
+    const change = await alice.client.post(`${API}/admin/versions/${prete.versionId}/publier`).send({ motif: "Contrôles relus, publication décidée", empreinte: "0".repeat(64) });
     expect([change.status, change.body.error]).toEqual([409, "version_modifiee"]);
-    expect((await alice.client.post(`${API}/admin/versions/${prete.versionId}/publier`)).status).toBe(200);
+    expect((await alice.client.post(`${API}/admin/versions/${prete.versionId}/publier`).send({ motif: "Contrôles relus, publication décidée" })).status).toBe(200);
     expect(await aPublier()).not.toContain(prete.versionId);
     expect((await verdict("inconnue")).status).toBe(404);
-    expect((await alice.client.get(`${API}/admin/versions?etat=autre`)).status).toBe(400);
     expect((await alice.client.get(`${API}/admin/roles`)).status).toBe(403);
   });
 
@@ -1323,7 +1326,7 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
       const pub = await compte("gd-provisoire@example.com");
       await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [pub.id]);
       const prep = await publierReference({ cle: "test-provisoire-prep", publier: false, qualification });
-      const refus = await pub.client.post(`${API}/admin/versions/${prep.versionId}/publier`);
+      const refus = await pub.client.post(`${API}/admin/versions/${prep.versionId}/publier`).send({ motif: "Contrôles relus, publication décidée" });
       expect(refus.status).toBe(409);
       expect(refus.body.motifs.join(" ")).toMatch(/Source provisoire \(D-GD-54\)/);
       // Une version provisoire déjà publiée (base d'une préproduction copiée, par exemple) n'est servie nulle part.
@@ -1336,7 +1339,7 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
       const servie = await pub.client.get(`${API}/couches/${e.coucheId}`);
       expect(servie.status).toBe(200);
       expect(servie.body.version.qualification).toEqual(qualification);
-      expect((await pub.client.post(`${API}/admin/versions/${prep.versionId}/publier`)).status).toBe(200);
+      expect((await pub.client.post(`${API}/admin/versions/${prep.versionId}/publier`).send({ motif: "Contrôles relus, publication décidée" })).status).toBe(200);
       // Une source qualifiée l'est sans rien déclarer.
       expect((await pub.client.get(`${API}/couches/${(await publierReference({ cle: "test-qualifiee" })).coucheId}`)).body.version.qualification).toEqual({ etat: "qualifiee", motif: null, decision: null });
     } finally {
@@ -1346,7 +1349,7 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
   it("emprise couverte (0129) : déclarée à la publication avec sa base, figée ensuite ; absente, elle reste nulle", async () => {
     const pub = await compte("gd-emprise@example.com");
     await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [pub.id]);
-    const publier = (id: string, corps?: object) => pub.client.post(`${API}/admin/versions/${id}/publier`).send(corps);
+    const publier = (id: string, corps?: object) => pub.client.post(`${API}/admin/versions/${id}/publier`).send({ motif: "Contrôles relus, publication décidée", ...corps });
     const enBase = async (id: string) => (await pool.query(
       "SELECT etat, ST_AsText(emprise_couverte) AS emprise, emprise_couverte_base AS base FROM geodata_versions WHERE id = $1", [id])).rows[0];
     const geometrie = { type: "Polygon", coordinates: [[[-9, 30], [-8, 30], [-8, 31], [-9, 31], [-9, 30]]] };
@@ -1359,6 +1362,8 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
     expect(refus.status).toBe(400);
     expect(refus.body.message).toMatch(/^Emprise couverte invalide/);
     expect((await publier(avec.versionId, { empriseCouverte: { geometrie } })).status).toBe(400);
+    // Une base faite de lettres sans dessin serait publiée vide, pour toujours.
+    expect((await publier(avec.versionId, { empriseCouverte: { geometrie, base: "\u3164\u3164\u3164" } })).status).toBe(400);
     expect(await enBase(avec.versionId)).toEqual({ etat: "preparation", emprise: null, base: null });
 
     expect((await publier(avec.versionId, { empriseCouverte: { geometrie, base } })).status).toBe(200);
@@ -1371,6 +1376,81 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
     expect((await publier(sans.versionId)).status).toBe(200);
     expect(await enBase(sans.versionId)).toEqual({ etat: "publiee", emprise: null, base: null });
     expect((await pub.client.get(`${API}/couches/${sans.coucheId}`)).body.version.empriseCouverte).toBeNull();
+  });
+  it("B7-1 : la liste dit combien de cartes utilisent la version, sans nom ni propriétaire ; publication et retrait journalisés avec leur motif", async () => {
+    const pub = await compte("gd-b7-pub@example.com");
+    const autre = await compte("gd-b7-autre@example.com");
+    await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [pub.id]);
+    const ref = await publierReference({ cle: "test-b7", publier: false });
+    const url = `${API}/admin/versions/${ref.versionId}`;
+    for (const corps of [undefined, {}, { motif: "x" }, { motif: "          " }])
+      expect((await pub.client.post(`${url}/publier`).send(corps)).status).toBe(400);
+    expect((await pub.client.post(`${url}/publier`).send({ motif: "Contrôles relus, publication décidée" })).status).toBe(200);
+    for (const [c, nom] of [[pub, "Carte fictive A"], [autre, "Carte fictive B"]] as const) {
+      expect((await c.client.post(`${API}/cartes`).send({ nom, composition: composition(ref.coucheId, ref.versionId) })).status).toBe(201);
+    }
+    const liste = await pub.client.get(`${API}/admin/versions`);
+    expect(liste.body.total).toBe(1);
+    expect(liste.body.versions[0].utilisation).toEqual({ cartes: 2, diagrammes: 0 });
+    expect(JSON.stringify(liste.body)).not.toMatch(/Carte fictive|gd-b7-autre/);
+    expect((await autre.client.post(`${url}/retirer`).send({ motif: "Tentative sans le rôle requis" })).status).toBe(403);
+    expect((await pub.client.post(`${url}/retirer`).send({ motif: "Droits retirés par le producteur" })).status).toBe(200);
+    const republiee = await pub.client.post(`${url}/publier`).send({ motif: "Tentative de republication" });
+    expect([republiee.status, republiee.body.error]).toEqual([409, "version_retiree"]);
+    const traces = await pool.query("SELECT acteur_id, action, details->>'motif' AS motif FROM geodata_journal WHERE ressource = $1 AND resultat = 'succes' AND action IN ('version.publiee', 'version.retiree') ORDER BY id", [ref.versionId]);
+    expect(traces.rows).toEqual([
+      { acteur_id: pub.id, action: "version.publiee", motif: "Contrôles relus, publication décidée" },
+      { acteur_id: pub.id, action: "version.retiree", motif: "Droits retirés par le producteur" },
+    ]);
+  });
+  it("B7-1 : rôle retiré pendant la publication : publiée sous le rôle, ou refusée sans rien écrire", async () => {
+    const pub = await compte("gd-b7-course@example.com");
+    const adm = await compte("gd-b7-course-admin@example.com");
+    await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'administrateur')", [adm.id]);
+    for (let tour = 0; tour < 3; tour++) {
+      await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication') ON CONFLICT DO NOTHING", [pub.id]);
+      const ref = await publierReference({ cle: `test-b7-course-${tour}`, publier: false });
+      const [retrait, publication] = await Promise.all([
+        adm.client.delete(`${API}/admin/roles/${pub.id}/responsable-publication`).send({ motif: "Départ du service" }),
+        pub.client.post(`${API}/admin/versions/${ref.versionId}/publier`).send({ motif: "Contrôles relus, publication décidée" }),
+      ]);
+      expect(retrait.status).toBe(204);
+      expect([200, 403]).toContain(publication.status);
+      const { rows: [v] } = await pool.query("SELECT etat FROM geodata_versions WHERE id = $1", [ref.versionId]);
+      expect(v.etat).toBe(publication.status === 200 ? "publiee" : "preparation");
+    }
+  });
+  it("B7-2 : rôle donné par l'adresse exacte, motif obligatoire ; de deux retraits simultanés d'administrateur, un seul passe", async () => {
+    const a = await compte("gd-b7-admin-a@example.com");
+    const b = await compte("gd-b7-admin-b@example.com");
+    await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'administrateur')", [a.id]);
+    const donner = (email: string, motif = "Second administrateur nommé") => a.client.post(`${API}/admin/roles`).send({ email, role: "administrateur", motif });
+    expect((await b.client.post(`${API}/admin/roles`).send({ email: "gd-b7-admin-b@example.com", role: "administrateur", motif: "Tentative sans le rôle" })).status).toBe(403);
+    const absent = await donner("gd-b7-admin@example.com");
+    expect([absent.status, absent.body.error]).toEqual([404, "compte_introuvable"]);
+    expect(JSON.stringify(absent.body)).not.toContain("gd-b7-admin-");
+    expect((await donner("gd-b7-admin-b@example.com", "court")).status).toBe(400);
+    const retirer = (c: typeof a, id: string, role = "administrateur") => c.client.delete(`${API}/admin/roles/${id}/${role}`).send({ motif: "Changement d'équipe" });
+    const seul = await retirer(a, a.id);
+    expect([seul.status, seul.body.error]).toEqual([409, "dernier_administrateur"]);
+    for (let tour = 0; tour < 3; tour++) {
+      const [reste] = (await pool.query("SELECT user_id FROM geodata_roles WHERE role = 'administrateur'")).rows as { user_id: string }[];
+      await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'administrateur')", [reste!.user_id === a.id ? b.id : a.id]);
+      // Chacun retire son propre rôle : les deux gestes sont permis séparément, jamais ensemble.
+      const r = await Promise.all([retirer(a, a.id), retirer(b, b.id)]);
+      expect(r.map((x) => x.status).sort()).toEqual([204, 409]);
+      expect((await pool.query("SELECT count(*)::int AS n FROM geodata_roles WHERE role = 'administrateur'")).rows[0].n).toBe(1);
+    }
+    // Un compte retiré pendant qu'il se redonne le rôle : quel que soit l'ordre, il ne reste que l'autre administrateur.
+    await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'administrateur'), ($2, 'administrateur') ON CONFLICT DO NOTHING", [a.id, b.id]);
+    const seDonner = () => b.client.put(`${API}/admin/roles/${b.id}/administrateur`).send({ motif: "Se redonner le rôle" });
+    const [retrait, ...redonnes] = await Promise.all([retirer(a, b.id), seDonner(), seDonner()]);
+    expect(retrait.status).toBe(204);
+    for (const r of redonnes) expect([200, 403]).toContain(r.status);
+    expect((await pool.query("SELECT user_id FROM geodata_roles WHERE role = 'administrateur'")).rows).toEqual([{ user_id: a.id }]);
+    for (const motif of ["", "          ", "\u200b".repeat(12), "\u3164".repeat(12), "Départ\u0000 du service", null, 1234567890]) expect((await a.client.put(`${API}/admin/roles/${b.id}/administrateur`).send({ motif })).status).toBe(400);
+    const traces = await pool.query("SELECT details->>'motif' AS motif FROM geodata_journal WHERE action = 'role.retire'");
+    expect(traces.rows).toEqual([1, 2, 3, 4].map(() => ({ motif: "Changement d'équipe" })));
   });
   it("version publiée immuable et non effaçable ; retrait motivé : la carte garde la référence et l'explique", async () => {
     const alice = await compte("gd-ret@example.com");

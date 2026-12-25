@@ -371,6 +371,8 @@ export interface AdminTrashItem {
 export interface AdminAuditEntry { id: number; action: string; actorId: string | null; targetType: string | null; targetId: string | null; metadata: Record<string, unknown>; ip: string | null; createdAt: string }
 export interface AdminUserDetail {
   user: AdminUser;
+  /** Seul administrateur GeoData au compte actif : averti avant de le suspendre ou de le supprimer. */
+  geodataLastAdmin?: boolean;
   projects: { id: string; code: string; name: string; role: ProjectRole }[];
   sessions: { id: string; createdAt: string; lastSeenAt: string; userAgent: string | null; ip: string | null }[];
   supportGrants: { id: string; projectId: string; code: string; expiresAt: string; revokedAt: string | null; purpose: string }[];
@@ -512,17 +514,18 @@ export const accountApi = {
   mfaDisable: (password: string, code: string) => request<{ enabled: false }>("/auth/me/mfa/disable", json(withLocale({ password, code }))),
   mfaRecoveryCodes: (password: string, code: string) => request<{ recoveryCodes: string[] }>("/auth/me/mfa/recovery-codes", json({ password, code })),
   exportUrl: "/auth/me/export",
-  deleteAccount: (password: string) => request<{ deletionAt: string; mail: { queued: boolean; link?: string } }>("/auth/me", { method: "DELETE", body: JSON.stringify(withLocale({ password, confirm: "SUPPRIMER" })) }),
+  deletionEffects: () => request<{ geodataLastAdmin: boolean }>("/auth/me/deletion-effects"),
+  deleteAccount: (password: string, geodataLastAdminConfirmed = false) => request<{ deletionAt: string; mail: { queued: boolean; link?: string } }>("/auth/me", { method: "DELETE", body: JSON.stringify(withLocale({ password, confirm: "SUPPRIMER", geodataLastAdminConfirmed })) }),
   // --- Administration (404 pour un non-administrateur, 403 `mfa_required` sans double authentification) ---
   adminUsers: (f: AdminUsersFilters) => request<AdminUsersPage>(`/admin/users${query({ q: f.q, status: f.status, role: f.role, page: f.page, pageSize: f.pageSize, hideTest: f.hideTest ? "true" : "false" })}`),
   adminUser: (id: string) => request<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}`),
   adminSetRole: (id: string, role: "user" | "admin") => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/role`, { method: "PATCH", body: JSON.stringify({ role }) }),
   /** OP-6 : option « Auto-contrôle » d'un compte. */
   adminSetSelfControl: (id: string, allowed: boolean) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/self-control`, { method: "PATCH", body: JSON.stringify({ allowed }) }),
-  adminSuspend: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/suspend`, json(withLocale({}))),
+  adminSuspend: (id: string, geodataLastAdminConfirmed = false) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/suspend`, json(withLocale({ geodataLastAdminConfirmed }))),
   adminReactivate: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/reactivate`, { method: "POST" }),
   adminRevokeSessions: (id: string) => request<{ revoked: number }>(`/admin/users/${encodeURIComponent(id)}/revoke-sessions`, { method: "POST" }),
-  adminDelete: (id: string) => request<{ deletionAt: string; mail?: { queued: boolean; link?: string } }>(`/admin/users/${encodeURIComponent(id)}`, { method: "DELETE", body: JSON.stringify(withLocale({})) }),
+  adminDelete: (id: string, geodataLastAdminConfirmed = false) => request<{ deletionAt: string; mail?: { queued: boolean; link?: string } }>(`/admin/users/${encodeURIComponent(id)}`, { method: "DELETE", body: JSON.stringify(withLocale({ geodataLastAdminConfirmed })) }),
   adminTrash: () => request<{ graceDays: number; items: AdminTrashItem[] }>("/admin/trash"),
   adminRestore: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/restore`, { method: "POST" }),
   adminAnonymize: (id: string, confirmEmail: string) => request<{ anonymized: true; userId: string }>(`/admin/users/${encodeURIComponent(id)}/anonymize`, json({ confirmEmail })),

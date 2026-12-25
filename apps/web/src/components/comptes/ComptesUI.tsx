@@ -7,6 +7,7 @@
 import { useState, type ReactNode } from "react";
 import { Dialog } from "../../modules/accueil/Dialog";
 import { ApiError } from "../../lib/api";
+import { LANGUE } from "../../lib/i18n";
 import { passwordStrength, PASSWORD_MAX, STRENGTH_LABEL } from "../../lib/password-strength";
 import "./comptes.css";
 
@@ -28,6 +29,9 @@ export function PasswordField({ id, label, value, onChange, autoComplete = "new-
   );
 }
 
+/** Ferme la boîte sans agir. Libellé propre : la clé partagée « Annuler » se lit « Undo », qui est celui de l’historique. */
+const LIBELLE_FERMER = LANGUE === "en" ? "Cancel" : "Annuler";
+
 export function ConfirmDialog({ title, children, confirmLabel, danger = false, busy = false, confirmDisabled = false, onConfirm, onClose }: {
   title: string; children: ReactNode; confirmLabel: string; danger?: boolean; busy?: boolean;
   /** Confirmation incomplète (ex. adresse à ressaisir) : le bouton reste inactif. */
@@ -37,7 +41,7 @@ export function ConfirmDialog({ title, children, confirmLabel, danger = false, b
     <Dialog title={title} onClose={onClose} className="confirm-dialog">
       <div>{children}</div>
       <div className="h7-actions">
-        <button type="button" className="button-secondary" onClick={onClose}>Annuler</button>
+        <button type="button" className="button-secondary" onClick={onClose} translate="no">{LIBELLE_FERMER}</button>
         <button type="button" className={danger ? "danger-button" : "button-primary"} disabled={busy || confirmDisabled} onClick={onConfirm} data-confirm>
           {busy ? "En cours…" : confirmLabel}
         </button>

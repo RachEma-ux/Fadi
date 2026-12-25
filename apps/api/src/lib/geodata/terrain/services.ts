@@ -13,6 +13,7 @@
 import type { PoolClient } from "pg";
 import { fromFile, type GeoTIFF } from "geotiff";
 import {
+  motifEcrit,
   couleurContinue, dateDeDonnees, LIMITES_FOND_MONDIAL, zoomMinimalTuiles, espacementMetrique, lonLatTuile, ordonnerSources, PALETTE_ALTITUDE, PALETTE_PENTE, pasPixelTuile, pointsLigne,
   profil, sansValeur, statistiquesZone, valeurBilineaire, valeurCellule,
   type AbsenceRelief, type AcquisitionDistante, type DeclarationTerrain, type DroitsVersion, type EnTeteRaster, type EtatQualite, type ProduitTerrain, type Profil, type RapportQualite,
@@ -676,14 +677,18 @@ export async function tuileCourbesDistante(ex: Executeur, s: SourceTerrain, z: n
 
 // ——— Publication et retour arrière ———
 
+/** Relit le droit de l'auteur au début de la transaction ; lève un refus s'il ne l'a plus. */
+export type Autorisation = (c: PoolClient) => Promise<void>;
+
 /**
  * Publie une version acceptée, ou republie une version remplacée (retour arrière du plan) ; la version publiée du même
  * jeu devient « remplacée ». Rien n'est effacé ; caches invalidés.
  */
-export async function publierVersion(c: PoolClient, id: string, par: string, motif: string): Promise<{ remplacee: string | null }> {
-  if (!motif || motif.trim().length < 10) throw new ServiceRefuse(400, "invalid_input", "Motif écrit requis (10 caractères au moins).");
+export async function publierVersion(c: PoolClient, id: string, par: string, motif: string, autorise?: Autorisation): Promise<{ remplacee: string | null }> {
+  if (!motifEcrit(motif, 10, Number.MAX_SAFE_INTEGER)) throw new ServiceRefuse(400, "invalid_input", "Motif écrit requis (10 caractères au moins).");
   await c.query("BEGIN");
   try {
+    await autorise?.(c);
     const [v] = (await c.query<{ cle: string; etat: string; methode: string | null }>("SELECT cle, etat, declaration->'acquisition'->>'methode' AS methode FROM geodata_terrain_versions WHERE id = $1 FOR UPDATE", [id])).rows;
     if (!v) throw new ServiceRefuse(404, "not_found", "Version de terrain introuvable.");
     // Version distante (TER-09) : aucun fichier n'est archivé tel quel (D-GD-29) ; sa publication attend la dérogation
@@ -702,7 +707,7 @@ export async function publierVersion(c: PoolClient, id: string, par: string, mot
     await c.query("UPDATE geodata_terrain_versions SET etat = 'publie', etat_le = now() WHERE id = $1", [id]);
     await c.query("INSERT INTO geodata_terrain_evenements (terrain_version_id, de, vers, motif, acteur_id) VALUES ($1, $2, 'publie', $3, $4)", [id, v.etat, motif, par]);
     await c.query("INSERT INTO geodata_journal (acteur_id, action, ressource, resultat, details) VALUES ($1, $2, $3, 'succes', $4)",
-      [par, v.etat === "remplace" ? "terrain.retour-arriere" : "terrain.publication", id, JSON.stringify({ remplacee: actuelle?.id ?? null })]);
+      [par, v.etat === "remplace" ? "terrain.retour-arriere" : "terrain.publication", id, JSON.stringify({ remplacee: actuelle?.id ?? null, motif: motif.trim() })]);
     await c.query("COMMIT");
     invaliderCaches();
     return { remplacee: actuelle?.id ?? null };
@@ -710,4 +715,53 @@ export async function publierVersion(c: PoolClient, id: string, par: string, mot
     await c.query("ROLLBACK").catch(() => undefined);
     throw e;
   }
+}
+
+/**
+ * Retire une version publiée ou remplacée, avec son motif. Rien n'est effacé, mais aucun état ne suit le retrait : la
+ * base refuse de republier une version retirée. Retirer la version publiée n'en publie aucune autre à sa place.
+ */
+export async function retirerVersion(c: PoolClient, id: string, par: string, motif: string, autorise?: Autorisation): Promise<void> {
+  const ecrit = motifEcrit(motif);
+  if (!ecrit) throw new ServiceRefuse(400, "invalid_input", "Motif de retrait obligatoire (10 à 500 caractères).");
+  await c.query("BEGIN");
+  try {
+    await autorise?.(c);
+    const [v] = (await c.query<{ etat: string }>("SELECT etat FROM geodata_terrain_versions WHERE id = $1 FOR UPDATE", [id])).rows;
+    if (!v) throw new ServiceRefuse(404, "not_found", "Version de terrain introuvable.");
+    if (v.etat !== "publie" && v.etat !== "remplace") throw new ServiceRefuse(409, "etat_incompatible", "Seule une version publiée ou remplacée se retire.");
+    await c.query("UPDATE geodata_terrain_versions SET etat = 'retire', etat_le = now() WHERE id = $1", [id]);
+    await c.query("INSERT INTO geodata_terrain_evenements (terrain_version_id, de, vers, motif, acteur_id) VALUES ($1, $2, 'retire', $3, $4)", [id, v.etat, ecrit, par]);
+    await c.query("INSERT INTO geodata_journal (acteur_id, action, ressource, resultat, details) VALUES ($1, 'terrain.retrait', $2, 'succes', $3)",
+      [par, id, JSON.stringify({ de: v.etat, motif: ecrit })]);
+    await c.query("COMMIT");
+    invaliderCaches();
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  }
+}
+
+/** Version de relief telle que l'administration la lit : ni fichier, ni clé de stockage, ni emprise. */
+export interface ReliefAdministre {
+  readonly id: string; readonly titre: string; readonly produit: ProduitTerrain; readonly etat: string; readonly etatLe: string;
+  /** Un relief du même jeu est publié : publier celui-ci le remplacera. */
+  readonly remplacera: boolean;
+  readonly date: string | null; readonly attribution: string; readonly licence: string; readonly etiquette: string | null; readonly motifRetrait: string | null;
+}
+
+/** Reliefs qui se publient ou se retirent, et ceux déjà retirés, du plus récemment changé au plus ancien. */
+export async function reliefsAdministres(ex: Executeur, limite = 200): Promise<{ total: number; reliefs: ReliefAdministre[] }> {
+  const r = await ex.query<{ id: string; remplacera: boolean; produit: ProduitTerrain; etat: string; etat_le: string; declaration: DeclarationTerrain; etiquette: string | null; motif_retrait: string | null; total: number }>(`
+    SELECT v.id, v.produit, v.etat, v.etat_le, v.declaration, v.etiquette, count(*) OVER ()::int AS total,
+           EXISTS (SELECT 1 FROM geodata_terrain_versions p WHERE p.cle = v.cle AND p.etat = 'publie' AND p.id <> v.id) AS remplacera,
+           CASE WHEN v.etat = 'retire' THEN (SELECT e.motif FROM geodata_terrain_evenements e WHERE e.terrain_version_id = v.id AND e.vers = 'retire' ORDER BY e.id DESC LIMIT 1) END AS motif_retrait
+      FROM geodata_terrain_versions v WHERE v.etat IN ('accepte', 'publie', 'remplace', 'retire') ORDER BY v.etat_le DESC, v.id LIMIT $1`, [limite]);
+  return {
+    total: r.rows[0]?.total ?? 0,
+    reliefs: r.rows.map((l) => ({
+      id: l.id, remplacera: l.remplacera, titre: l.declaration.titre, produit: l.produit, etat: l.etat, etatLe: new Date(l.etat_le).toISOString(), date: l.declaration.version.date,
+      attribution: l.declaration.attribution, licence: l.declaration.licence.nom, etiquette: l.etiquette, motifRetrait: l.motif_retrait,
+    })),
+  };
 }

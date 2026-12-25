@@ -117,7 +117,7 @@ export function refusRelever(e: Extract<EtatCoucheJeu, { etat: "depassement" }>)
 export const plafondReleve = (e: Extract<EtatCoucheJeu, { etat: "depassement" }>): number | null =>
   e.gestes.includes("relever-plafond") && e.disponibles !== null ? Math.min(e.disponibles, LIMITES_LECTURE_EMPRISE.objetsMax) : null;
 
-const accord = (n: number, un: string, plusieurs: string) => `${nombreFr(n)} ${n > 1 ? plusieurs : un}`;
+export const accord = (n: number, un: string, plusieurs: string) => `${nombreFr(n)} ${n > 1 ? plusieurs : un}`;
 /** Résumé du jeu : « 2 prêtes · 1 en dépassement · 1 non évaluée » ; les parties nulles sont omises. */
 export function texteResumeJeu(r: { pretes: number; depassement: number; nonEvaluees: number }): string {
   const parties = [

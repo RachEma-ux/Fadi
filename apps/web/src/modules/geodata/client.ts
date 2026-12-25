@@ -82,8 +82,6 @@ export interface VersionRecue {
   qualification?: Qualification;
   source: { id: string; titre: string; producteur: string; theme: string; couverture: string; description: string };
 }
-/** Version préparée, telle que la liste de l'administration la rend. */
-export interface VersionPreparee extends VersionRecue { prepareeLe: string; couches: number; controles: { ok?: unknown } | null }
 export interface CoucheRecue {
   /** Rattachements natifs de la fiche, fournis par le catalogue même sans territoire sélectionné. */
   familles?: string[];
@@ -542,10 +540,9 @@ export const api = {
   activerSite: (id: string) => envoyer<SitePriveRecu>(`/sites/${encodeURIComponent(id)}/activer`, "POST", {}),
   desactiverSites: () => envoyer<{ desactives: number }>("/sites-desactiver", "POST", {}),
   supprimerSite: (id: string) => envoyer<void>(`/sites/${encodeURIComponent(id)}`, "DELETE"),
-  versionsAPublier: () => appeler<{ versions: VersionPreparee[] }>("/admin/versions?etat=preparation"),
-  verdictPublication: (id: string) => appeler<{ etat: string; blocages: { code: string; message: string }[] }>(`/admin/versions/${encodeURIComponent(id)}/verdict`),
-  publierVersion: (id: string, empreinte: string, empriseCouverte: { geometrie: unknown; base: string } | null) =>
-    envoyer<{ id: string; etat: string }>(`/admin/versions/${encodeURIComponent(id)}/publier`, "POST", { empreinte, ...(empriseCouverte ? { empriseCouverte } : {}) }),
+  verdictPublication: (id: string) => appeler<{ etat: string; blocages: { code: string; message: string }[]; etendue: import("./publication-couche-ops").Etendue | null }>(`/admin/versions/${encodeURIComponent(id)}/verdict`),
+  publierVersion: (id: string, empreinte: string, motif: string, empriseCouverte: { geometrie: unknown; base: string } | null) =>
+    envoyer<{ id: string; etat: string }>(`/admin/versions/${encodeURIComponent(id)}/publier`, "POST", { empreinte, motif, ...(empriseCouverte ? { empriseCouverte } : {}) }),
   zones: () => appeler<{ zones: ZoneRecue[] }>("/zones"),
   /** GDE-L04b : objets des calques visibles, découpés à la fenêtre du plan, pour le repli SVG sans WebGL. */
   /** Le filtre de chaque calque est appliqué par le serveur avant sa borne d'objets (comme l'export). */
@@ -830,4 +827,20 @@ export const apiContexte = {
   enregistrerJeu: (id: string, corps: CorpsJeuContexte & { revisionAttendue: number }) =>
     envoyer<JeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}`, "PUT", corps),
   supprimerJeu: (id: string) => envoyer<undefined>(`/contexte/jeux/${encodeURIComponent(id)}`, "DELETE"),
+};
+
+/** Administration des versions communes (B7-1) : le serveur contrôle le rôle, l'état et le motif de chaque geste. */
+export const apiAdministration = {
+  couches: () => appeler<{ total: number; versions: import("./administration-versions-ops").VersionCoucheRecue[] }>("/admin/versions"),
+  reliefs: () => appeler<{ total: number; reliefs: import("./administration-versions-ops").ReliefRecu[] }>("/terrain/administration/versions"),
+  agirVersion: (famille: "couche" | "relief", id: string, geste: "publier" | "retirer", motif: string) =>
+    envoyer<unknown>(`${famille === "couche" ? "/admin" : "/terrain"}/versions/${encodeURIComponent(id)}/${geste}`, "POST", { motif }),
+  roles: () => appeler<{ roles: import("./administration-roles-ops").AttributionRecue[] }>("/admin/roles"),
+  /** Compte désigné par son adresse exacte ; aucune recherche de compte n'existe. */
+  donnerRole: (email: string, role: string, motif: string) => envoyer<{ resultat: "donne" | "deja" }>("/admin/roles", "POST", { email, role, motif }),
+  sources: () => appeler<{ sources: import("./administration-sources-ops").SourceAdministreeRecue[]; fiches: import("./administration-sources-ops").FicheActivableRecue[] }>("/admin/sources"),
+  activerSource: (id: string, corps: { cible: { type: string; fiche: string }; couverturePreuve: string; qualitePreuve: string | null; motif: string }) =>
+    envoyer<unknown>(`/registre-sources/${encodeURIComponent(id)}/activation`, "POST", corps),
+  couperSource: (id: string, motif: string) => envoyer<unknown>(`/registre-sources/${encodeURIComponent(id)}/activation`, "DELETE", { motif }),
+  retirerRole: (userId: string, role: string, motif: string) => envoyer<unknown>(`/admin/roles/${encodeURIComponent(userId)}/${encodeURIComponent(role)}`, "DELETE", { motif }),
 };

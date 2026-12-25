@@ -1,4 +1,4 @@
-import { validerGeoJSON } from "@parcours/geodata-model";
+import { motifEcrit, validerGeoJSON } from "@parcours/geodata-model";
 import { z } from "zod";
 import type { Executeur } from "./acces.js";
 
@@ -12,7 +12,8 @@ const demandePublication = z.strictObject({
   empreinte: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   empriseCouverte: z.strictObject({
     geometrie: z.unknown(),
-    base: z.string().trim().min(3).max(500),
+    /** Phrase définitive, lisible par tous ceux qui voient la couche : un texte invisible ne la vaut pas. */
+    base: z.string().trim().refine((b) => motifEcrit(b, 3) !== null),
   }).optional(),
 });
 

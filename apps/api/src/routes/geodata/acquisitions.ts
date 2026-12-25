@@ -5,6 +5,7 @@
  *
  *   POST   /registre-sources/:id/activation       { cible, couverturePreuve, qualitePreuve, motif }   autoriser-acquisition
  *   DELETE /registre-sources/:id/activation       { motif }                                           autoriser-acquisition
+ *   GET    /admin/sources                         (activation, licence, budgets, fiches activables)     autoriser-acquisition
  *   GET    /registre-sources/:id/activation                                                          compte connecté
  *   GET    /acquisitions?source=<id>                                                                 compte connecté
  *   GET    /acquisitions/:id                      (plan, exécutions, provenance)                     compte connecté
@@ -20,8 +21,10 @@
  * Un plan privé n'est visible que de l'espace qui l'a créé (404 pour les autres, GEO 08).
  */
 import { Router, type Request, type Response } from "express";
-import { LIBELLES_MOTIFS_ACTIVATION, LIBELLES_USAGES, libelleMotifPlan, lireDemandePlan, lireSaisieActivation, raisonEchecPlan, type Capacite, type MotifPlan } from "@parcours/geodata-model";
-import { capacites, erreur, espacePersonnel, requete, transaction } from "../../lib/geodata/acces.js";
+import type { PoolClient } from "pg";
+import { LIBELLES_MOTIFS_ACTIVATION, LIBELLES_USAGES, libelleMotifPlan, lireDemandePlan, lireSaisieActivation, motifEcrit, raisonEchecPlan, type Capacite, type MotifPlan } from "@parcours/geodata-model";
+import { capacites, erreur, espacePersonnel, porteEncore, requete, transaction } from "../../lib/geodata/acces.js";
+import { sourcesAdministrees } from "../../lib/geodata/acquisitions/administration-sources.js";
 import { resoudreFiche } from "../../lib/geodata/acquisitions/fiches.js";
 import {
   ErreurPlan, SQL_ACTIVATION_COURANTE, activerSource, agirSurPlan, creerPlan, lirePlan, listerPlans, messagesEchec, revoquerActivation, type ActionApi, type LignePlan,
@@ -41,6 +44,12 @@ async function exiger(req: Request, res: Response, ...une: Capacite[]): Promise<
   return false;
 }
 
+/** Rôle relu sous verrou dans la transaction du geste : retiré entre-temps, rien n'est écrit. */
+async function porteur(c: PoolClient, req: Request, ...une: Capacite[]): Promise<PoolClient> {
+  if (await porteEncore(c, req.user!.id, ...une)) return c;
+  throw new ErreurPlan(403, "forbidden", "Rôle GeoData requis pour cette action.");
+}
+
 /** Réponse d'un plan : motifs en code et en clair (libellés du modèle). */
 const vuePlan = (p: LignePlan, messageEchec?: string | null) => ({
   id: p.id, source: p.source_id, titre: resoudreFiche({ type: p.cible_type, fiche: p.cible_fiche }).titre ?? null, cible: { type: p.cible_type, fiche: p.cible_fiche }, versionVisee: p.version_visee, activation: p.activation_id,
@@ -55,12 +64,15 @@ function echec(res: Response, e: unknown): void {
   throw e;
 }
 
-const motifDe = (corps: unknown): string | null => {
-  const m = (corps as Record<string, unknown> | undefined)?.["motif"];
-  return typeof m === "string" && m.trim().length >= 3 && m.length <= 2000 ? m.trim() : null;
-};
+const motifDe = (corps: unknown): string | null => motifEcrit((corps as Record<string, unknown> | undefined)?.["motif"], 3, 2000);
 
 // ——— Activation d'une source ———
+
+acquisitionsRouter.get("/admin/sources", async (req, res) => {
+  if (!(await exiger(req, res, "autoriser-acquisition"))) return;
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json(await transaction((c) => sourcesAdministrees(c), "lecture-coherente"));
+});
 
 acquisitionsRouter.get("/registre-sources/:id/activation", async (req, res) => {
   if (!ID_SOURCE.test(req.params.id)) { erreur(res, 404, "source_absente", "Source inconnue."); return; }
@@ -74,7 +86,7 @@ acquisitionsRouter.post("/registre-sources/:id/activation", async (req, res) => 
   const s = lireSaisieActivation(req.body);
   if (!s.ok) { erreur(res, 400, "invalid_input", s.motif, { champs: [s.champ] }); return; }
   try {
-    const r = await transaction((c) => activerSource(c, req.params.id, s.saisie, req.user!.id, resoudreFiche));
+    const r = await transaction(async (c) => activerSource(await porteur(c, req, "autoriser-acquisition"), req.params.id, s.saisie, req.user!.id, resoudreFiche));
     if (!r.ok) {
       erreur(res, 422, "activation_refusee", "Activation refusée : conditions non vérifiées.", { motifs: r.motifs, libelles: r.motifs.map((m) => LIBELLES_MOTIFS_ACTIVATION[m]) });
       return;
@@ -89,7 +101,7 @@ acquisitionsRouter.delete("/registre-sources/:id/activation", async (req, res) =
   const motif = motifDe(req.body);
   if (!motif) { erreur(res, 400, "invalid_input", "Motif de la révocation requis.", { champs: ["motif"] }); return; }
   try {
-    res.json({ revocation: await transaction((c) => revoquerActivation(c, req.params.id, motif, req.user!.id)) });
+    res.json({ revocation: await transaction(async (c) => revoquerActivation(await porteur(c, req, "autoriser-acquisition"), req.params.id, motif, req.user!.id)) });
   } catch (e) { echec(res, e); }
 });
 
@@ -146,7 +158,7 @@ acquisitionsRouter.post("/acquisitions/:id/:action", async (req, res) => {
   if (!(await exiger(req, res, ...CAPACITES_ACTION[action]))) return;
   const espace = await espacePersonnel(req.user!.id);
   try {
-    const r = await transaction((c) => agirSurPlan(c, req.params.id, action, req.user!.id, espace.id, resoudreFiche, motifDe(req.body)));
+    const r = await transaction(async (c) => agirSurPlan(await porteur(c, req, ...CAPACITES_ACTION[action]), req.params.id, action, req.user!.id, espace.id, resoudreFiche, motifDe(req.body)));
     res.json({ plan: vuePlan(r.plan), execution: r.executionId, ...(r.verdict ? { stockage: r.verdict.stockage, droitsRequis: r.verdict.droitsRequis } : {}) });
   } catch (e) { echec(res, e); }
 });

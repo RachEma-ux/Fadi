@@ -11,9 +11,11 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
-- **« Versions à publier », qualité déclarée et registre d'essai (25 décembre 2026)** — l'administration GeoData voit les
-  versions en préparation, les contrôles qui leur manquent et publie après une confirmation qui répète l'emprise et ce qui
-  la fonde ; la version est relue avant d'être publiée (`409 version_modifiee`). Le contour déclaré n'est servi à personne,
+- **« Publication des versions », rôles, sources, qualité déclarée et registre d'essai (25 décembre 2026)** — un seul écran
+  publie et retire couches et reliefs, en sections pliées : contrôles manquants d'une couche, emprise déclarée, avis quand
+  elle ne touche pas la couche, puis effet, motif écrit et confirmation ; la version est relue avant d'être publiée
+  (`409 version_modifiee`) et le rôle est relu dans la transaction de chaque geste. Deux autres écrans donnent les rôles et
+  activent les sources d'acquisition ; perdre le dernier administrateur demande une confirmation. Le contour déclaré n'est servi à personne,
   sa phrase l'est à tous. La fiche de donnée montre la précision que la source déclare, sinon « Non évalué » avec sa raison ;
   aucune qualité n'est calculée. Les essais de prix utilisent un registre d'essai sans échéance ; un contrôle avertit
   21 jours avant l'échéance réelle, sans bloquer (`scripts/geodata/echeances-revue.mjs`). Colorgram et volet ne sont

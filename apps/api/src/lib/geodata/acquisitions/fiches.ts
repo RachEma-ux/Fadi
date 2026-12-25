@@ -6,12 +6,12 @@
  * Aucun réseau ici : seule la fiche est lue.
  */
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import {
-  FICHE_ABSENTE, NOM_FICHE_APPROUVEE, adresseDistante, lireDroits, validerDeclarationTerrain,
-  type CibleAcquisition, type DeclarationTerrain, type FicheApprouvee, type MethodeFiche,
+  FICHE_ABSENTE, NOM_FICHE_APPROUVEE, TYPES_CIBLE, adresseDistante, lireDroits, validerDeclarationTerrain,
+  type CibleAcquisition, type DeclarationTerrain, type FicheApprouvee, type MethodeFiche, type TypeCible,
 } from "@parcours/geodata-model";
 import { lireConnecteur, type Connecteur } from "./connecteurs.js";
 import { dossierFiches as dossierFichesTerrain } from "../terrain/fiches.js";
@@ -109,3 +109,30 @@ export function resoudreFicheQualifiee(nom: string, dossier: string | null = dos
 
 /** Résolveur par défaut : la liste fermée des fiches livrées. */
 export const resoudreFiche: Resolveur = (c) => (c.type === "terrain" ? resoudreFicheTerrain(c.fiche) : resoudreFicheQualifiee(c.fiche));
+
+export interface FicheListee { readonly type: TypeCible; readonly nom: string; readonly titre: string; readonly licence: string | null; readonly resolue: FicheResolue }
+
+/** Titre et licence écrits dans une fiche qualifiée relue, ou null. */
+function presentationQualifiee(chemin: string): { titre: string; licence: string | null } | null {
+  try {
+    const f = JSON.parse(readFileSync(chemin, "utf8")) as { titre?: unknown; version?: { licence?: unknown } };
+    return typeof f.titre === "string" ? { titre: f.titre, licence: typeof f.version?.licence === "string" ? f.version.licence : null } : null;
+  } catch { return null; }
+}
+
+/** Fiches livrées, par titre : seules celles que le résolveur relit sont rendues, les autres ne sont pas des cibles. */
+export function listerFiches(): FicheListee[] {
+  const dossiers: Readonly<Record<TypeCible, string | null>> = { terrain: dossierTerrain(), "fiche-qualifiee": dossierFichesQualifiees() };
+  return TYPES_CIBLE.flatMap((type) => {
+    const dossier = dossiers[type];
+    if (!dossier) return [];
+    return readdirSync(dossier).filter((f) => f.endsWith(".json")).flatMap((f): FicheListee[] => {
+      const nom = f.slice(0, -".json".length);
+      const resolue = type === "terrain" ? resoudreFicheTerrain(nom, dossier) : resoudreFicheQualifiee(nom, dossier);
+      if (!resolue.trouvee) return [];
+      const d = resolue.declarationTerrain;
+      const p = d ? { titre: d.titre, licence: d.licence.nom } : presentationQualifiee(join(dossier, f));
+      return p ? [{ type, nom, ...p, resolue }] : [];
+    });
+  }).sort((a, b) => a.titre.localeCompare(b.titre, "fr"));
+}

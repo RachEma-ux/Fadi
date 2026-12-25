@@ -106,6 +106,23 @@ describe("SU-5 — acquisition contrôlée", () => {
     expect((await g.client.get(`${API}/acquisitions?source=${source}`)).body).toMatchObject({ capacites: { preparer: true, autoriser: false } });
   });
 
+  it("B7-3 : l'administration lit activation, licence et budgets communs ; activation et révocation journalisées avec leur motif", async () => {
+    const resp = await compte("resp-b7@example.test", "responsable-publication");
+    const gest = await compte("gest-b7@example.test", "gestionnaire-donnees");
+    const lire = async () => ((await resp.client.get(`${API}/admin/sources`)).body.sources as { id: string }[]).find((s) => s.id === source);
+    expect((await gest.client.get(`${API}/admin/sources`)).status).toBe(403);
+    expect(await lire()).toMatchObject({ activation: null, revocation: null, plans: [], plansPrives: 0, plansEnService: 0 });
+    expect((await resp.client.post(`${API}/registre-sources/${source}/activation`).send(activation)).status).toBe(201);
+    expect((await gest.client.post(`${API}/acquisitions`).send(plan())).status).toBe(201);
+    const active = await lire();
+    expect(active).toMatchObject({ activation: { motif: "Recette SU-5" }, plans: [{ octets: 10_000_000, requetes: 3 }] });
+    expect(JSON.stringify(active)).not.toMatch(/lucerne-dtm2024|@example/);
+    expect((await resp.client.delete(`${API}/registre-sources/${source}/activation`).send({ motif: "Fin de la recette" })).status).toBe(200);
+    expect(await lire()).toMatchObject({ activation: null, revocation: { motif: "Fin de la recette" } });
+    const traces = await pool.query("SELECT details->>'motif' AS motif FROM geodata_journal WHERE action LIKE 'acquisition.source.%' AND ressource = $1 ORDER BY id", [source]);
+    expect(traces.rows).toEqual([{ motif: "Recette SU-5" }, { motif: "Fin de la recette" }]);
+  });
+
   it("limite un plan piloté par fournisseur à son espace même avec un stockage commun", async () => {
     const g = await compte("gest@example.test", "gestionnaire-donnees");
     const r = await compte("resp@example.test", "responsable-publication");

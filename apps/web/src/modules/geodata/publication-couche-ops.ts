@@ -1,4 +1,4 @@
-/** Écran « Versions à publier » : libellés des blocages, emprise lue d'un fichier et contour d'aperçu (logique pure). */
+/** Publication d'une couche préparée : libellés des blocages, emprise lue d'un fichier et contour d'aperçu (logique pure). */
 
 /** Blocages du serveur, dits en clair ; un code inconnu reste signalé, jamais tu. */
 export const LIBELLES_BLOCAGES: Readonly<Record<string, string>> = {
@@ -35,6 +35,18 @@ export function lireEmpriseFichier(texte: string): { ok: true; contour: Contour 
   const seul = objets[0];
   const contour = contourDe(objet(seul) && seul["type"] === "Feature" ? seul["geometry"] : seul);
   return contour ? { ok: true, contour } : { ok: false, message: "Le contour doit être un polygone." };
+}
+
+/** Étendue des objets : ouest, sud, est, nord. */
+export type Etendue = readonly [number, number, number, number];
+
+/** Faux seulement quand les deux rectangles sont disjoints : le contour ne peut alors toucher aucun objet. */
+export function toucheEtendue(c: Contour, [ouest, sud, est, nord]: Etendue): boolean {
+  let [o, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of (c.type === "Polygon" ? c.coordinates : c.coordinates.flat()).flat() as [number, number][]) {
+    o = Math.min(o, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y);
+  }
+  return o <= est && e >= ouest && s <= nord && n >= sud;
 }
 
 /** Tracé SVG dans un cadre `largeur` × `hauteur`, sans coordonnée affichée ; `null` si le contour ne se dessine pas. */

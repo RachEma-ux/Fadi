@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { lireDroits, type Usage } from "@parcours/geodata-model";
 import type { Executeur } from "../archive-fichiers.js";
 import { empreinteAttendue } from "../empreinte-fiche.js";
+import { SOURCE_PRIX_SERVIE } from "../prix-servie.js";
 import { lirePrixPublies, rattacherAgregats, type LignePrixPublie, type ObjetVille } from "./agregats.js";
 import { qualifierPrix, refusPrix, type PreuvePrix } from "./qualification.js";
 
@@ -80,9 +81,7 @@ export async function lireBarometre(ex: Executeur, version: string, usage: Usage
       AND a.retire_le IS NULL AND a.empreinte = v.controles->'prixPublies'->>'empreinte'
     WHERE p.cle = $1 AND v.id = $2 AND v.etat = 'publiee' AND v.qualification = 'qualifiee'
       AND NOT v.synthetique AND v.controles->>'ok' = 'true' AND p.couche = 'annonces'
-      AND p.licence IS NOT NULL AND p.statut = 'active'
-      AND (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date >= p.revue_le
-      AND (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date < p.revue_avant`,
+      AND p.statut = 'active' AND ${SOURCE_PRIX_SERVIE("p")}`,
     [cleBarometre, version]);
   return rows.length === 1 ? verifierBarometre(rows[0]!, usage) : bloquer("version-indisponible");
 }
