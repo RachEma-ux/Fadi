@@ -115,6 +115,10 @@ try {
       // Jusqu'à 760 px, la consigne tient exprès sur une ligne coupée (6d32e94e) : son texte entier se lit dans « ? ».
       const etroit = l.viewport.width <= 760;
       let consigne = null;
+      const pied = await page.locator(".planche-bas").evaluate((e) => [e, ...e.querySelectorAll("[aria-label], [title], [placeholder]")]
+        .flatMap((x) => [x === e ? [...e.querySelectorAll("p, span, button")].map((y) => y.textContent).join(" ") : "", x.getAttribute("aria-label"), x.getAttribute("title"), x.getAttribute("placeholder")])
+        .filter(Boolean).join(" ").match(/\b(Aide|Langue|Cliquez|Maj|glisser|maintenu|aucune|Repère|Unité|Périphérique|Barre|Rien)\b/gi) ?? []);
+      check(`${l.nom} px · ${id} : barre du bas et ses infobulles sans français`, pied.length === 0, pied.join(", "));
       if (!etroit) {
         const aide = await coupes(page, "[data-planche-etat]");
         check(`${l.nom} px · ${id} : barre d'aide entière`, aide.length === 0, aide.join(" | "));
