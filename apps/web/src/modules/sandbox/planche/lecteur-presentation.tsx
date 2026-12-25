@@ -7,7 +7,7 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, reculEcranLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type CreditAbord, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, reculEcranLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { NOMBRES, nombreEcran } from "../../../lib/i18n";
@@ -16,6 +16,7 @@ import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import { type ComposeurLiberable, libererComposeur } from "./liberer-effets";
+import { texteCreditsLecteur } from "./panneau-publication-abords";
 import { effetsAmbianceC2, profilRenduEffectif, type ProfilRendu } from "../../../lib/moteur-3d/profils";
 
 type Version = "complete" | "allegee";
@@ -80,12 +81,14 @@ export interface AmbianceLecteur {
   readonly soleil: { readonly x: number; readonly y: number; readonly z: number } | null;
   /** Son de chaque plan, par clé stable du plan (`cleDuPlan`) : adresse data:. */
   readonly sons: Readonly<Record<string, string>>;
+  /** X-360 : crédits des abords servis avec la version « avec abords » (absents sinon). */
+  readonly credits?: readonly CreditAbord[];
 }
 const AMBIANCE_NEUTRE: AmbianceLecteur = { environnement: false, halo: false, etalonnage: false, etiquettes: true, son: false, soleil: null, sons: {} };
 
 /** Ambiance d'une présentation publiée (étape 5) : interrupteurs, soleil et sons figés à la publication. */
-export function ambianceDePublication(p: Pick<PublicationPresentation, "ambiance" | "soleil" | "sons">): AmbianceLecteur {
-  return { ...p.ambiance, soleil: p.soleil, sons: Object.fromEntries(Object.entries(p.sons).map(([k, x]) => [k, x.donnees])) };
+export function ambianceDePublication(p: Pick<PublicationPresentation, "ambiance" | "soleil" | "sons" | "abords">): AmbianceLecteur {
+  return { ...p.ambiance, soleil: p.soleil, sons: Object.fromEntries(Object.entries(p.sons).map(([k, x]) => [k, x.donnees])), credits: p.abords?.credits ?? [] };
 }
 
 /** Grain fin, vignettage et teinte du soir (écrits dans le dépôt, sans bibliothèque). */
@@ -589,8 +592,9 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   const aller = (v: number) => void (visee.current = v);
   const chiffres = scene ? chiffresLecteur(scene) : null;
   const versionTexte = t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee");
+  const credits = texteCreditsLecteur(ambiance.credits ?? []);
   return (
-    <div ref={hote} className={`planche-lecteur${telephone ? " est-telephone" : ""}${effets.split(" ").some((x) => x === "jour" || x === "crepuscule") ? " est-voile" : ""}`} role="dialog" aria-modal="true" aria-label={t("planche.lecteur.titre")} tabIndex={-1} data-planche-lecteur={scene ? "pret" : erreur ? "erreur" : "chargement"} data-planche-lecteur-version={version} data-planche-lecteur-effets={effets} data-planche-lecteur-mouvement={mouvementReduit ? "reduit" : "standard"} data-planche-lecteur-plan={scene ? plan + 1 : undefined}>
+    <div ref={hote} className={`planche-lecteur${telephone ? " est-telephone" : ""}${credits ? " a-credits" : ""}${effets.split(" ").some((x) => x === "jour" || x === "crepuscule") ? " est-voile" : ""}`} role="dialog" aria-modal="true" aria-label={t("planche.lecteur.titre")} tabIndex={-1} data-planche-lecteur={scene ? "pret" : erreur ? "erreur" : "chargement"} data-planche-lecteur-version={version} data-planche-lecteur-effets={effets} data-planche-lecteur-mouvement={mouvementReduit ? "reduit" : "standard"} data-planche-lecteur-plan={scene ? plan + 1 : undefined}>
       <div ref={couche} className="planche-lecteur-etiquettes" aria-hidden="true">
         {scene?.etiquettes.map((e) => (
           <div key={e.local} className="planche-lecteur-etiquette" style={{ display: "none" }} translate="no" data-planche-lecteur-etiquette={e.numero}>
@@ -668,6 +672,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             <IconeSandbox nom="lecteurSuivant" />
           </button>
         </div>
+      )}
+      {credits && (
+        <p className="planche-lecteur-credits" translate="no" data-planche-lecteur-credits>
+          {credits}
+        </p>
       )}
       <div className="planche-lecteur-progression" aria-hidden="true">
         <i ref={barre} />

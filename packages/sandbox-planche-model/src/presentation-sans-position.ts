@@ -241,6 +241,23 @@ function sonMontre(s: SonPlan): SonPlan | null {
 }
 
 /** Copie montrable d'une présentation publiée, ou le motif du refus. */
+/**
+ * X-360 : une scène préparée sans ses objets situés (terrain, voisins, parcelle, site IFC…), composée à la publication
+ * pour la version « sans abords » rangée à côté de l'autre. Même filtre que la copie montrée aux membres d'un projet ;
+ * refusée avec son motif quand la scène ne se laisse pas filtrer.
+ */
+export function sceneSansSitues(octets: Uint8Array): { readonly ok: true; readonly scene: GltfDecompose } | CopieRefusee {
+  try {
+    const f = filtrerScene(octets);
+    if (!f.ok) return f;
+    if (f.objets.length) return { ok: false, motif: "texte-coordonnees", objets: f.objets };
+    return { ok: true, scene: f.scene };
+  } catch (e) {
+    if (e instanceof SceneRefusee || e instanceof RangeError) return { ok: false, motif: "illisible" };
+    throw e;
+  }
+}
+
 export function presentationSansPosition(p: PresentationLue): PresentationSansPosition {
   try {
     return copier(p);

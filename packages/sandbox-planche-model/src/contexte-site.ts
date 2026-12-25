@@ -123,6 +123,11 @@ export interface BatimentContexte {
   readonly code: string;
   readonly hauteur: HauteurBati;
   readonly niveaux: NiveauxBati;
+  /**
+   * X-360 : anneaux de l'emprise au sol, repère du dessin (x, y en m), pour monter le volume dans la scène publiée.
+   * Absents : contexte posé avant X-360 (le recharger pour obtenir les volumes).
+   */
+  readonly anneaux?: readonly (readonly { readonly x: number; readonly y: number }[])[];
 }
 
 export interface BatiLu {
@@ -289,7 +294,8 @@ export function batiDuContexte(e: Emplacement, objets: readonly ObjetContexteLu[
     const propres = (anneaux ?? []).map((a) => anneauPropre(a.map(([lon, lat]): Vec3 => ({ ...versDessin(e, lon, lat), z: 0 }))));
     if (!anneaux || propres.some((a) => a === null)) { ignores++; continue; }
     const hauteur = hauteurBati(o.proprietes);
-    batiments.push({ code: o.code, hauteur, niveaux: niveauxBati(o.proprietes) });
+    const arrondi = (v: number) => Math.round(v * 1e6) / 1e6;
+    batiments.push({ code: o.code, hauteur, niveaux: niveauxBati(o.proprietes), anneaux: (propres as (readonly Vec3[])[]).map((a) => a.map((p) => ({ x: arrondi(p.x), y: arrondi(p.y) }))) });
     for (const bas of propres as (readonly Vec3[])[]) {
       for (let i = 0; i < bas.length; i++) segments.push([bas[i]!, bas[(i + 1) % bas.length]!]);
       if (hauteur.etat !== "evaluee") continue;

@@ -1,0 +1,222 @@
+import { readFileSync, mkdirSync } from "node:fs";
+// X-360 · Autour du bâtiment (maquette visée le 25.12.2026) : la présentation publiée peut montrer les bâtiments voisins
+// en volume ; deux versions composées à la publication (avec, sans abords), crédits tels que déclarés (absent = « non
+// déclarée »), accord du propriétaire jamais donné par défaut et retirable sur un lien envoyé, crédits lisibles à 390 dans
+// le lecteur. Recette autonome, sans compte ni réseau : la vraie Planche et la vraie page de lecture sont montées dans une
+// page éphémère ; GeoData et le serveur des présentations sont simulés par routes interceptées.
+// Coordonnées SYNTHÉTIQUES (près de 0° N 0° E) : aucune position réelle.
+// CHROMIUM_PATH=/opt/pw-browsers/chromium OUT=/tmp/x360 node apps/web/e2e/planche-abords-presentation.mjs
+import { build } from "esbuild";
+import { chromium } from "playwright";
+import { fileURLToPath } from "node:url";
+import assert from "node:assert/strict";
+
+const OUT = process.env.OUT ?? "atelier-captures/planche-abords-presentation";
+mkdirSync(OUT, { recursive: true });
+const { outputFiles } = await build({
+  absWorkingDir: fileURLToPath(new URL("../", import.meta.url)),
+  stdin: { resolveDir: fileURLToPath(new URL("../src/", import.meta.url)), loader: "tsx", contents: `
+    import { createRoot } from "react-dom/client";
+    import { MemoryRouter, Route, Routes } from "react-router-dom";
+    import SandboxPlanche from "./modules/sandbox/SandboxPlanche";
+    import { PagePresentation } from "./modules/sandbox/presentation/PagePresentation";
+    import "./modules/sandbox/sandbox.css";
+    import { LANGUE } from "./lib/i18n";
+    import { Traducteur } from "./lib/i18n/traduire";
+    import { demarrerTraductionDom } from "./lib/i18n/dom";
+    import en from "./lib/i18n/en.json";
+    if (LANGUE === "en") demarrerTraductionDom(new Traducteur(en));
+    const lien = location.pathname.startsWith("/presentation/");
+    createRoot(document.querySelector("#root")).render(lien
+      ? <MemoryRouter initialEntries={[location.pathname]}><Routes><Route path="/presentation/:jeton" element={<PagePresentation/>}/></Routes></MemoryRouter>
+      : <SandboxPlanche/>);
+  ` },
+  external: ["node:module"],
+  loader: { ".svg": "dataurl" },
+  plugins: [{ name: "assets", setup(b) { b.onLoad({ filter: /.*/ }, (args) => (args.suffix === "?url" ? { contents: readFileSync(args.path), loader: "file" } : undefined)); } }],
+  jsx: "automatic", outfile: "recette.js", format: "esm", bundle: true, write: false,
+  define: { "process.env.NODE_ENV": '"production"' },
+});
+
+const LAT = 0.1052, LON = 0.1052;
+const empriseCouche = JSON.stringify({ type: "Polygon", coordinates: [[[0.1, 0.1], [0.11, 0.1], [0.11, 0.11], [0.1, 0.11], [0.1, 0.1]]] });
+const droits = { consultation: "autorise", export: "autorise", tuiles: "autorise" };
+const version = (id, x = {}) => ({ id, libelle: "Base d'essai", licence: "ODbL 1.0", attribution: "© contributeurs d'essai", droits, source: { titre: "Voirie d'essai" }, ...x });
+const CATALOGUE = { suivant: null, couches: [
+  { id: "c-voirie", titre: "Voirie d'essai", typeGeometrie: "ligne", raster: null, emprise: empriseCouche, proprietesExposees: ["code", "highway"], version: version("v-voirie", { qualification: { etat: "qualifiee" } }) },
+  { id: "c-bati-q", titre: "Bâti d'essai", typeGeometrie: "polygone", raster: null, emprise: empriseCouche, proprietesExposees: ["code", "building", "height", "building:levels"],
+    version: version("v-bati-q", { licence: "ODbL 1.0", attribution: null, qualification: { etat: "qualifiee" } }) },
+] };
+const OBJETS = [{ code: "way/1", nom: null, geometrie: { type: "LineString", coordinates: [[LON - 0.0004, LAT - 0.0002], [LON + 0.0004, LAT - 0.0002]] }, proprietes: { highway: "residential" } }];
+const P = (pts) => ({ type: "Polygon", coordinates: [[...pts, pts[0]]] });
+// Un voisin avec sa hauteur en mètres (volume), un sans hauteur (emprise au sol, jamais supposée).
+const OBJETS_BATI = [
+  { code: "way/10", nom: null, geometrie: P([[LON + 0.0002, LAT], [LON + 0.0003, LAT], [LON + 0.0003, LAT + 0.0001], [LON + 0.0002, LAT + 0.0001]]), proprietes: { building: "yes", height: "9" } },
+  { code: "way/11", nom: null, geometrie: P([[LON - 0.0003, LAT], [LON - 0.0002, LAT], [LON - 0.0002, LAT + 0.0001]]), proprietes: { building: "house" } },
+];
+const JETON = "x".repeat(32);
+
+/** Nœuds d'une scène .glb (base64) : chunk JSON lu sans bibliothèque. */
+function noeuds(b64) {
+  const o = Buffer.from(b64, "base64");
+  const longueur = o.readUInt32LE(12);
+  return JSON.parse(o.subarray(20, 20 + longueur).toString("utf8")).nodes ?? [];
+}
+const marques = (b64) => noeuds(b64).filter((n) => n.extras?.fadi?.abords === true || n.extras?.situe === true).length;
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--enable-unsafe-swiftshader"] });
+try {
+  for (const [width, langue] of [[1280, "fr"], [390, "en"], [1280, "en"], [390, "fr"]]) {
+    const fr = langue === "fr";
+    // Le dessin se prépare à 1280 ; la largeur visée (390 ou 1280) vaut pour le panneau et le lecteur.
+    const page = await browser.newPage({ viewport: { width: 1280, height: 844 }, deviceScaleFactor: 2 });
+    const erreurs = [];
+    page.on("pageerror", (e) => { console.error(e.message); erreurs.push(e.message); });
+    await page.addInitScript((l) => localStorage.setItem("fadi.langue", l), langue);
+    let publie = null, accordDemande = null, accordLigne = false;
+    const ligne = () => ({ jeton: JETON, nom: "Essai", creeLe: "2026-12-25T12:00:00.000Z", echeance: null, revoqueLe: null, taille: 1, audience: "moi", audienceReprise: false, dansProjet: false, abords: { accord: accordLigne } });
+    await page.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      const path = url.pathname;
+      if (path === "/" || path.startsWith("/presentation/x")) return route.fulfill({ contentType: "text/html", body: '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0;font:14px Arial}</style><link rel="stylesheet" href="/recette.css"><div id="root"></div><script type="module" src="/recette.js"></script>' });
+      const fichier = outputFiles.find((f) => f.path.endsWith(path));
+      if (fichier) return route.fulfill({ body: fichier.text, contentType: path.endsWith(".css") ? "text/css" : "application/javascript" });
+      if (path === "/sites/api/sites") return route.fulfill({ json: { sites: [] } });
+      if (path === "/geodata/api/catalogue") return route.fulfill({ json: CATALOGUE });
+      if (path === "/geodata/api/couches/c-voirie/objets-emprise") return route.fulfill({ json: { coucheId: "c-voirie", versionId: "v-voirie", titre: "Voirie d'essai", source: "Voirie d'essai", libelle: "Base d'essai", licence: "ODbL 1.0", attribution: "© contributeurs d'essai", emprise: [0, 0, 0, 0], objets: OBJETS } });
+      if (path === "/geodata/api/couches/c-bati-q/objets-emprise") return route.fulfill({ json: { coucheId: "c-bati-q", versionId: "v-bati-q", titre: "Bâti d'essai", source: "Bâti d'essai", libelle: "Base d'essai", licence: "ODbL 1.0", attribution: null, emprise: [0, 0, 0, 0], objets: OBJETS_BATI } });
+      if (path === "/sandbox/presentations" && route.request().method() === "GET") return route.fulfill({ json: { presentations: publie ? [ligne()] : [], organisations: 0 } });
+      if (path === "/sandbox/presentations" && route.request().method() === "POST") {
+        publie = JSON.parse(route.request().postData()).publication;
+        return route.fulfill({ status: 201, json: { presentation: ligne() } });
+      }
+      if (path === `/sandbox/presentations/${JETON}/abords`) {
+        accordDemande = JSON.parse(route.request().postData()).accord;
+        accordLigne = accordDemande;
+        return route.fulfill({ json: { presentation: ligne() } });
+      }
+      if (path === `/presentation/api/${JETON}`) return route.fulfill({ json: { nom: "Essai", creeLe: "2026-12-25T12:00:00.000Z", publication: { ...publie, abords: { aucunSitue: false, sans: null, credits: publie.abords.credits, accord: true } } } });
+      return route.fulfill({ status: 404, body: "" });
+    });
+    await page.goto("http://localhost/");
+    await page.waitForFunction(() => !!window.fadiPlanche);
+    const racine = page.locator("[data-sandbox-planche]");
+    const vue = page.locator("[data-planche-vue]");
+    const porte = async (maj, lettre) => {
+      await vue.focus();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Control+Shift+Space");
+      await page.keyboard.press(maj);
+      await page.keyboard.press(lettre);
+    };
+
+    // Emplacement synthétique, puis un sol de 6 × 4 m devenu local, plan de vol accepté.
+    await racine.locator("[data-planche-menu-ouvrir]").click();
+    await racine.locator('[data-planche-menu-item="extensions"]').click();
+    await page.locator('[data-planche-extension-interrupteur="emplacement"]').click();
+    await page.locator('[data-planche-extension-interrupteur="emplacement"][aria-checked="true"]').waitFor({ state: "attached" });
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await racine.locator('[data-planche-panneau-icone="emplacement"]').click();
+    const lieu = racine.locator("[data-planche-lieu]");
+    for (const [champ, valeur] of [["lieu", "Site d'essai"], ["latitude", fr ? "0,1052" : "0.1052"], ["longitude", fr ? "0,1052" : "0.1052"], ["nord", "0"]]) await lieu.locator(`[data-planche-lieu-champ="${champ}"]`).fill(valeur);
+    await lieu.locator("[data-planche-lieu-enregistrer]").click();
+    await page.waitForFunction(() => window.fadiPlanche.modele().annotations?.reglages?.emplacement?.nord === 0);
+
+    await vue.focus();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("r");
+    const boite = await page.locator("[data-planche-vue] canvas").first().boundingBox();
+    const cx = boite.x + boite.width * 0.45, cy = boite.y + boite.height * 0.55;
+    await page.mouse.move(cx, cy, { steps: 4 });
+    await page.mouse.click(cx, cy);
+    await page.mouse.move(cx + 40, cy + 20, { steps: 4 });
+    await page.keyboard.type("6;4");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.faces).length === 1).catch(async (e) => { await page.screenshot({ path: `${OUT}/echec-${langue}-${width}.png` }); throw e; });
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Control+Shift+D");
+    await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.locaux ?? {}).length === 1);
+    await porte("Shift+M", "f");
+    await page.waitForFunction(() => document.querySelectorAll("[data-planche-vol-plan]").length > 0);
+    await page.locator("[data-planche-panneau='plan-de-vol'] [data-planche-commande='accepter-plan-de-vol']").click();
+    await page.waitForFunction(() => (window.fadiPlanche.modele().annotations?.planDeVol?.plans.length ?? 0) > 0);
+
+    // Contexte : voirie et bâti qualifié posés (porte Site, Maj+W).
+    await porte("Shift+T", "Shift+W");
+    const c3 = page.locator('[data-planche-c3="contexte-emplacement"]');
+    await c3.waitFor();
+    await c3.locator("[data-c3-cote]").fill("200");
+    await c3.locator("[data-c3-chercher]").click();
+    await c3.locator("[data-c3-couche-bati]").selectOption("c-bati-q");
+    await c3.locator("[data-c3-lire]").click();
+    await c3.locator('[data-c3-bati="evalue"]').waitFor();
+    await c3.locator("button.est-principal").click();
+    await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().racine.occurrences).some((x) => x.donnees?.["contexte-site"]?.bati?.batiments?.every((b) => b.anneaux)));
+    const modeleAvant = await page.evaluate(() => JSON.stringify(window.fadiPlanche.modele()));
+
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForTimeout(500);
+    // Publier (Maj+M, U) : « Autour du bâtiment » pliée, résumé d'une ligne, accord non donné.
+    await porte("Shift+M", "u");
+    const pub = page.locator("[data-planche-panneau='publication']");
+    const section = pub.locator("[data-section-pliable='publication-abords']");
+    await section.waitFor();
+    assert.equal(await section.evaluate((d) => d.open), false, "pliée par défaut");
+    const resume = (await section.locator("summary").innerText()).replace(/\s+/g, " ");
+    assert.ok(resume.includes(fr ? "Voisins : 1 en volume, 1 au sol · non montré sur le lien" : "Neighbours: 1 in volume, 1 on the ground · not shown on the link"), resume);
+    await section.locator("summary").click();
+    await pub.locator("[data-planche-abords-allegee='pret']").waitFor({ timeout: 60000 });
+    const lignes = await pub.locator("[data-planche-abords-allegee-ligne]").allInnerTexts();
+    assert.equal(lignes.length, 2, "allégée sur deux lignes");
+    assert.match(lignes[0], fr ? /^avec les abords : \d+ triangles sur 30\s000 · / : /^with surroundings: \d+ triangles of 30,000 · /);
+    assert.match(lignes[1], fr ? /^sans : \d+ triangles · / : /^without: \d+ triangles · /);
+    assert.equal(await pub.locator("[data-planche-abords-hors-budget]").count(), 0);
+    assert.equal((await pub.locator("[data-planche-abords-credits] li").allInnerTexts()).join("|"), fr ? "Bâti : Bâti d'essai · ODbL 1.0 · non déclarée" : "Buildings: Bâti d'essai · ODbL 1.0 · not declared");
+    assert.equal(await pub.locator("[data-planche-abords-case='accord'] input").isChecked(), false, "accord jamais donné par défaut");
+    for (const c of ["voisins", "accord"]) assert.ok((await pub.locator(`[data-planche-abords-case='${c}']`).boundingBox()).height >= 44, `cible 44 px : ${c}`);
+    assert.ok(await pub.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "rien ne déborde");
+    await section.screenshot({ path: `${OUT}/X360-${langue}-${width}-section.png` });
+
+    // Publication : deux versions ; « avec » marque la racine des voisins, « sans » ne porte aucun objet situé.
+    await pub.locator("[data-planche-commande='envoyer-publication']").click();
+    await page.waitForFunction(() => document.querySelector("[data-planche-publication-item]"));
+    assert.ok(publie, "publication envoyée");
+    assert.equal(publie.abords.aucunSitue, false);
+    assert.equal(publie.abords.accord, false);
+    assert.deepEqual(publie.abords.credits, [{ role: "bati", titre: "Bâti d'essai", licence: "ODbL 1.0", attribution: null }]);
+    assert.ok(marques(publie.scenes.complete) > 0, "racine des abords marquée");
+    assert.equal(marques(publie.abords.sans.complete), 0);
+    assert.equal(marques(publie.abords.sans.allegee), 0);
+    assert.equal(await page.evaluate(() => JSON.stringify(window.fadiPlanche.modele())), modeleAvant, "la Planche n'est pas modifiée");
+
+    // Lien envoyé : l'accord se donne puis se retire depuis la ligne.
+    const publiees = pub.locator("[data-section-pliable='publication-publiees']");
+    if (!(await publiees.evaluate((d) => d.open))) await publiees.locator("summary").click();
+    await pub.locator("[data-planche-publication-abords-ligne='cache']").waitFor();
+    await pub.locator("[data-planche-publication-abords-accord='montrer']").click();
+    await pub.locator("[data-planche-publication-abords-ligne='montre']").waitFor();
+    assert.equal(accordDemande, true);
+    await pub.locator("[data-planche-publication-abords-accord='retirer']").click();
+    await pub.locator("[data-planche-publication-abords-ligne='cache']").waitFor();
+    assert.equal(accordDemande, false);
+    await pub.screenshot({ path: `${OUT}/X360-${langue}-${width}-publiee.png` });
+    assert.deepEqual(erreurs, []);
+
+    // Lecteur du lien (version avec abords servie avec ses crédits) : crédits lisibles, dans l'écran.
+    await page.goto(`http://localhost/presentation/${JETON}`);
+    const credits = page.locator("[data-planche-lecteur-credits]");
+    await credits.waitFor({ timeout: 60000 });
+    assert.equal((await credits.innerText()).trim(), fr ? "Crédits : Bâti : Bâti d'essai (ODbL 1.0)" : "Credits: Buildings: Bâti d'essai (ODbL 1.0)");
+    const b = await credits.boundingBox();
+    assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= width && b.y + b.height <= 844, `crédits dans l'écran : ${JSON.stringify(b)}`);
+    const nav = await page.locator(".planche-lecteur-nav").boundingBox().catch(() => null);
+    if (nav) assert.ok(nav.y + nav.height <= b.y + 1, "la navigation ne couvre pas les crédits");
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${OUT}/X360-${langue}-${width}-lecteur.png` });
+    assert.deepEqual(erreurs, []);
+    console.log(width, langue, "X-360 · section pliée, deux lignes, crédits « non déclarée », deux versions, accord retirable, crédits du lecteur OK");
+    await page.close();
+  }
+} finally { await browser.close(); }

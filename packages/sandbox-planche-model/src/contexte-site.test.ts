@@ -167,7 +167,9 @@ describe("F09.9 · pose du bâti avec la voirie", () => {
     expect(Object.keys(c.aretes)).toHaveLength(1 + 12 + 3);
     expect(r.info.bati).toMatchObject({ etat: "evalue", coucheId: "b1", versionId: "vb1", licence: "ODbL 1.0", attribution: "© bâti", emprises: 2, ignores: 0, hauteursEvaluees: 1 });
     if (r.info.bati.etat !== "evalue") return;
-    expect(r.info.bati.batiments[0]).toEqual({ code: "way/1", hauteur: { etat: "evaluee", metres: 6.5, propriete: "height", ecrit: "6.5" }, niveaux: { etat: "lus", nombre: 2, ecrit: "2" } });
+    expect(r.info.bati.batiments[0]).toMatchObject({ code: "way/1", hauteur: { etat: "evaluee", metres: 6.5, propriete: "height", ecrit: "6.5" }, niveaux: { etat: "lus", nombre: 2, ecrit: "2" } });
+    // X-360 : l'emprise au sol est gardée dans le dessin (anneaux), pour le volume des voisins de la présentation.
+    expect(r.info.bati.batiments[0]!.anneaux?.[0]).toHaveLength(4);
     expect(r.info.bati.batiments[1]!.hauteur).toEqual({ etat: "non-evaluee", motif: "absente", ecrit: null });
     expect(contexteSiteDe(r.modele)?.info.bati.etat).toBe("evalue");
   });

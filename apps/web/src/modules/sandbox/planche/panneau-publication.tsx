@@ -9,7 +9,7 @@
  * Contenu, Sortie et Publiées sont pliées au départ (règle du 22.12.2026) : le résumé de Sortie dit toujours qui pourra
  * ouvrir le lien ; une publication faite ouvre la liste.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_PUBLICATION, type Disponibilite, type IdCommandePublication } from "./commandes-objets";
@@ -82,6 +82,8 @@ export function PanneauPublication({
   executer,
   disponibilite,
   disponibiliteLigne,
+  abords,
+  onAccordLigne,
 }: {
   resume: { readonly plans: number; readonly scenes: number; readonly sautes: number; readonly allumes: number; readonly interrupteurs: number; readonly sons: number; readonly octetsSons: number; readonly sonsCoupes: boolean; readonly soleil: boolean };
   /** Scène préparée : triangles et taille compressée ; `null` = préparée au moment de publier. */
@@ -113,6 +115,10 @@ export function PanneauPublication({
   disponibilite: (id: IdCommandePublication) => Disponibilite;
   /** Disponibilité d'une commande d'audience pour la publication d'une ligne. */
   disponibiliteLigne: (id: IdCommandePublication, p: PresentationPubliee) => Disponibilite;
+  /** X-360 : section « Autour du bâtiment », présente quand la Planche porte des abords. */
+  abords?: ReactNode;
+  /** X-360 : retirer ou donner l'accord de montrer le site sur un lien déjà envoyé (réglage de la ligne, sans raccourci). */
+  onAccordLigne?: (jeton: string, accord: boolean) => void;
 }) {
   // La section « Publiées » reste pliée à l'arrivée ; elle s'ouvre seulement sur une publication faite depuis ce panneau.
   const avantCalcul = useRef<{ readonly choisie: string | null } | null>(null);
@@ -165,6 +171,7 @@ export function PanneauPublication({
         />
         <Ligne attr="scene" titre={t("planche.publication.scene")} valeur={scene ? t("planche.publication.scene.valeur", { complete: n(scene.complete), allegee: n(scene.allegee), taille: tailleLisible(scene.octets) }) : t("planche.publication.scene.attente")} />
       </SectionPliable>
+      {abords}
       <SectionPliable nom="publication-sortie" titre={t("planche.publication.sortie")} resume={resumeSortie}>
         <div role="radiogroup" aria-label={t("planche.publication.sortie")}>
           <button type="button" role="radio" aria-checked={sortie === "lien"} className="planche-publication-choix" onClick={() => onSortie("lien")} data-planche-publication-sortie="lien">
@@ -239,6 +246,9 @@ export function PanneauPublication({
                 </span>
                 <small>{etat(p)}</small>
                 {active(p) && p.dansProjet && p.audience === "organisations" && <small data-planche-publication-projet>{t("planche.publication.audience.projet")}</small>}
+                {p.abords && (
+                  <small data-planche-publication-abords-ligne={p.abords.accord ? "montre" : "cache"}>{t(p.abords.accord ? "planche.publication.abords.ligne.montre" : "planche.publication.abords.ligne.cache")}</small>
+                )}
                 {p.audienceReprise && (
                   <small data-planche-publication-reprise>
                     <i>{t("planche.publication.audience.reprise")}</i>
@@ -263,6 +273,21 @@ export function PanneauPublication({
                       />
                     );
                   })}
+                  {p.abords && onAccordLigne && (
+                    <button
+                      type="button"
+                      disabled={calcul}
+                      aria-pressed={p.abords.accord}
+                      onClick={() => {
+                        onChoisir(p.jeton);
+                        onAccordLigne(p.jeton, !p.abords!.accord);
+                      }}
+                      data-planche-publication-abords-accord={p.abords.accord ? "retirer" : "montrer"}
+                    >
+                      <Pictogramme picto={picto(p.abords.accord ? "restreindre-presentation" : "ouvrir-presentation-organisations")} />{" "}
+                      <span className="planche-publication-libelle">{t(p.abords.accord ? "planche.publication.abords.ligne.retirer" : "planche.publication.abords.ligne.montrer")}</span>
+                    </button>
+                  )}
                 </span>
               )}
             </li>

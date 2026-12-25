@@ -8,6 +8,7 @@
  * ou un fichier .html unique, lisible sans réseau, à remettre en main propre. Le même contrôle sert au client et au
  * serveur : une publication n'est jamais crue sur parole.
  */
+import type { CreditAbord } from "./abords-presentation.js";
 import { INTERRUPTEURS_AMBIANCE, type InterrupteurAmbiance, type SonPlan, controlerSon } from "./presentation.js";
 
 export const FORMAT_PUBLICATION = "fadi-presentation-publiee/1";
@@ -34,6 +35,20 @@ export interface PublicationPresentation {
   /** Sons par clé de plan (voir `cleDuPlan`). */
   readonly sons: Readonly<Record<string, SonPlan>>;
   readonly soleil: SoleilPublie | null;
+  /**
+   * X-360 : abords (terrain, voisins). `sans` : les deux scènes sans abords ni objet situé, composées à la publication ;
+   * `null` quand la scène n'a aucun contenu situé
+   * (`aucunSitue`). `credits` : crédits des abords retenus. Absent : publication d'avant X-360.
+   */
+  readonly abords?: PublicationAbords;
+}
+
+export interface PublicationAbords {
+  readonly aucunSitue: boolean;
+  readonly sans: { readonly complete: string; readonly allegee: string } | null;
+  readonly credits: readonly CreditAbord[];
+  /** Accord du propriétaire demandé à la publication (« Montrer le site autour du bâtiment sur le lien »). */
+  readonly accord: boolean;
 }
 
 /**
@@ -45,7 +60,7 @@ export const AUDIENCES_PUBLICATION: readonly AudiencePublication[] = ["moi", "or
 export const AUDIENCE_PAR_DEFAUT: AudiencePublication = "moi";
 export const audienceValide = (v: unknown): v is AudiencePublication => v === "moi" || v === "organisations";
 
-export type MotifPublication = "format" | "nom" | "scenes" | "ambiance" | "sons" | "soleil" | "taille";
+export type MotifPublication = "format" | "nom" | "scenes" | "ambiance" | "sons" | "soleil" | "abords" | "taille";
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
@@ -56,8 +71,9 @@ export function octetsBase64(b64: string): number {
 }
 
 /** Taille d'une publication en octets décodés (scènes et sons). */
-export function taillePublication(p: Pick<PublicationPresentation, "scenes" | "sons">): number {
-  return octetsBase64(p.scenes.complete) + octetsBase64(p.scenes.allegee) + Object.values(p.sons).reduce((s, x) => s + x.taille, 0);
+export function taillePublication(p: Pick<PublicationPresentation, "scenes" | "sons" | "abords">): number {
+  const sans = p.abords?.sans;
+  return octetsBase64(p.scenes.complete) + octetsBase64(p.scenes.allegee) + (sans ? octetsBase64(sans.complete) + octetsBase64(sans.allegee) : 0) + Object.values(p.sons).reduce((s, x) => s + x.taille, 0);
 }
 
 /** Contrôle d'une publication reçue ; `null` = acceptée. */
@@ -91,8 +107,28 @@ export function controlerPublication(v: unknown): MotifPublication | null {
     const d = so as Record<string, unknown>;
     if (Object.keys(d).length !== 3 || !["x", "y", "z"].every((k) => Number.isFinite(d[k]))) return "soleil";
   }
+  if (o["abords"] !== undefined && !abordsValides(o["abords"])) return "abords";
   if (taillePublication(o as unknown as PublicationPresentation) > LIMITE_PUBLICATION) return "taille";
   return null;
+}
+
+const texteOuNul = (v: unknown) => v === null || (typeof v === "string" && v.length <= 500);
+const scenesB64 = (v: unknown) => {
+  if (typeof v !== "object" || v === null) return false;
+  const sc = v as Record<string, unknown>;
+  return ["complete", "allegee"].every((k) => { const s = sc[k]; return typeof s === "string" && s.length > 0 && s.length % 4 === 0 && BASE64.test(s); });
+};
+/** X-360 : forme des abords ; une scène situable sans version « sans abords » est refusée (jamais servie sans eux). */
+function abordsValides(v: unknown): boolean {
+  if (typeof v !== "object" || v === null) return false;
+  const a = v as Record<string, unknown>;
+  if (typeof a["aucunSitue"] !== "boolean" || typeof a["accord"] !== "boolean" || !Array.isArray(a["credits"]) || a["credits"].length > 20) return false;
+  if (a["aucunSitue"] ? a["sans"] !== null : !scenesB64(a["sans"])) return false;
+  return (a["credits"] as unknown[]).every((c) => {
+    if (typeof c !== "object" || c === null) return false;
+    const x = c as Record<string, unknown>;
+    return (x["role"] === "terrain" || x["role"] === "bati") && texteOuNul(x["titre"]) && texteOuNul(x["licence"]) && texteOuNul(x["attribution"]);
+  });
 }
 
 export const estPublicationPresentation = (v: unknown): v is PublicationPresentation => controlerPublication(v) === null;

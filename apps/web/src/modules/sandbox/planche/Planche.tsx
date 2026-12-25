@@ -984,12 +984,14 @@ import { VisiteImmersive, type HoteVisitePlanche } from "./visite-immersive";
 import { COMMANDE_PROFILS_RENDU, SelecteurProfilsRendu } from "./selecteur-profils-rendu";
 import { apparenceProfilPlanche, type ProfilRendu } from "../../../lib/moteur-3d/profils";
 import { PanneauPublication, type SortiePublication } from "./panneau-publication";
-import { type PresentationPubliee, ErreurPresentation, adressePresentation, changerAudiencePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, versBase64 } from "./presentations-client";
+import { type PresentationPubliee, ErreurPresentation, adressePresentation, changerAccordAbords, changerAudiencePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, versBase64 } from "./presentations-client";
 import { FORMAT_PUBLICATION, ambiancePubliee, controlerPublication, htmlPresentationHorsLigne, resumePublication, tailleHorsLigne, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
 import { imagesDeLaScene } from "./images-scene";
+import { SectionAbords, type MesureAbords } from "./panneau-publication-abords";
+import { type ChoixAbords, type ScenesAbords, etatAbords, preparerScenesAbords } from "@parcours/sandbox-planche-model";
 import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
 import { AVERTISSEMENT_SCENES, type PlanDeVol, type PropositionPlanDeVol, accepterPlanDeVol, ajouterScenePlan, amortir, champSceneDifferent, deplacerPlan, lignesAjoutScenes, plansConcus, retirerPlan, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
 import { EmissionJalonC5 } from "./planche-c3-c5-emission";
@@ -1407,6 +1409,9 @@ function remplacerCibles(etat: unknown, r: Readonly<Record<string, string>>): un
   if (entites === e.entites && (!e.rotation || rotation === e.rotation.entites)) return etat;
   return { ...e, ...(entites !== e.entites ? { entites } : {}), ...(e.rotation && rotation !== e.rotation.entites ? { rotation: { ...e.rotation, entites: rotation } } : {}) };
 }
+
+/** X-360 : la version sans abords ni objet situé n'a pas pu être faite ; rien n'est publié. */
+class ErreurAbords extends Error {}
 
 export function Planche({ readOnly: lectureProp = false, compteImagesBlender = null, terrainA10 }: PropsPlanche) {
   // Cas 2, lot 7 (n° 86) : consultation seule — la Planche courante, ou un jalon figé dont le modèle remplace un moment
@@ -14350,14 +14355,79 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   useEffect(() => {
     if (organisationsPub === 0) setAudiencePub("moi");
   }, [organisationsPub]);
-  /** Publication figée : les deux scènes compressées (meshopt), l'ambiance, les sons (si l'interrupteur Son est allumé), le soleil. */
-  const construirePublication = async (): Promise<PublicationPresentation> => {
+  // X-360 (maquette visée le 25.12.2026) : abords de la présentation. Terrain et voisins choisis dans le panneau ; l'accord
+  // de les montrer sur le lien n'est jamais donné par défaut. Deux versions composées à la publication (avec, sans).
+  const [choixAbordsPub, setChoixAbordsPub] = useState<ChoixAbords>({ terrain: true, voisins: true });
+  const [accordAbordsPub, setAccordAbordsPub] = useState(false);
+  const etatAbordsPub = useMemo(() => (panneau === "publication" ? etatAbords(hist.present.modele) : null), [panneau, hist.present.modele]);
+  const [scenesAbordsPub, setScenesAbordsPub] = useState<{ modele: unknown; choix: ChoixAbords; scenes: ScenesAbords; mesure: MesureAbords } | { modele: unknown; choix: ChoixAbords; scenes: null; mesure: MesureAbords } | null>(null);
+  const jetonAbordsRef = useRef(0);
+  /** Les deux versions de la scène pour ce modèle et ce choix ; celles déjà préparées si rien n'a changé. */
+  const scenesAbordsDe = async (m: Modele, choix: ChoixAbords): Promise<ScenesAbords> => {
+    const c = scenesAbordsPub;
+    if (c && c.scenes && c.modele === m && c.choix.terrain === choix.terrain && c.choix.voisins === choix.voisins) return c.scenes;
+    return preparerScenesAbords(m, choix, { nom: nomCourant || "Planche", images: await imagesDeLaScene(m) });
+  };
+  const avecAbordsPub = !!etatAbordsPub && (etatAbordsPub.terrain !== null || etatAbordsPub.voisins !== null);
+  useEffect(() => {
+    if (!avecAbordsPub) return;
     const m = hist.present.modele;
-    const scene = await scenePresentationDe(m);
-    const [complete, allegee] = await Promise.all([compresserSceneMeshopt(scene.complete), compresserSceneMeshopt(scene.allegee)]);
+    const choix = choixAbordsPub;
+    const jeton = ++jetonAbordsRef.current;
+    setScenesAbordsPub({ modele: m, choix, scenes: null, mesure: { etat: "mesure" } });
+    // Mesure différée : un clic de case suivi d'un autre ne prépare qu'une fois.
+    const minuterie = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const scenes = preparerScenesAbords(m, choix, { nom: nomCourant || "Planche", images: await imagesDeLaScene(m) });
+          const avec = scenes.rapport.horsAllegee ? null : (await compresserSceneMeshopt(scenes.avec.allegee)).byteLength;
+          const sans = scenes.sans.ok ? (await compresserSceneMeshopt(scenes.sans.allegee)).byteLength : null;
+          if (jeton !== jetonAbordsRef.current) return;
+          const mesure: MesureAbords = scenes.sans.ok
+            ? { etat: "pret", avec: { triangles: scenes.rapport.trianglesAllegeeAvec, octets: avec }, sans: { triangles: scenes.rapport.trianglesAllegeeSans, octets: sans! }, budget: scenes.rapport.budget, horsAllegee: scenes.rapport.horsAllegee }
+            : { etat: "erreur", erreur: scenes.sans.motif };
+          setScenesAbordsPub({ modele: m, choix, scenes, mesure });
+        } catch (e) {
+          if (jeton !== jetonAbordsRef.current) return;
+          setScenesAbordsPub({ modele: m, choix, scenes: null, mesure: { etat: "erreur", erreur: e instanceof Error ? e.message : String(e) } });
+        }
+      })();
+    }, 250);
+    return () => window.clearTimeout(minuterie);
+  }, [avecAbordsPub, hist.present.modele, choixAbordsPub]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Lien déjà envoyé : retirer ou donner l'accord ; le serveur le relit à chaque lecture du lien. */
+  const accordLignePub = (jeton: string, accord: boolean) => {
+    setCalculPub(true);
+    setErreurPub(null);
+    void changerAccordAbords(jeton, accord)
+      .then(() => {
+        setMessage(t(accord ? "planche.publication.abords.message.montre" : "planche.publication.abords.message.retire"));
+        return rafraichirPubliees();
+      })
+      .catch((e: unknown) => setErreurPub(t("planche.publication.erreur.autre", { code: e instanceof ErreurPresentation ? e.code : "?" })))
+      .finally(() => setCalculPub(false));
+  };
+  /**
+   * Publication figée : les deux scènes compressées (meshopt), l'ambiance, les sons (si l'interrupteur Son est allumé), le
+   * soleil ; X-360 : la version sans abords ni objet situé, rangée à côté (sauf scène sans aucun contenu situé), les
+   * crédits et l'accord. Le fichier hors ligne part sans les abords tant que l'accord n'est pas donné.
+   */
+  const construirePublication = async (sortie: SortiePublication = "lien"): Promise<PublicationPresentation> => {
+    const m = hist.present.modele;
+    const s = await scenesAbordsDe(m, avecAbordsPub ? choixAbordsPub : { terrain: false, voisins: false });
+    if (!s.aucunSitue && !s.sans.ok) throw new ErreurAbords(s.sans.motif);
     const r = reglagesPresentationDe(m);
     const ambiance = ambiancePubliee(r.ambiance);
-    return { format: FORMAT_PUBLICATION, nom: (nomPub ?? nomCourant).trim() || "Planche", scenes: { complete: versBase64(complete), allegee: versBase64(allegee) }, ambiance, sons: ambiance.son ? (r.sons ?? {}) : {}, soleil: ambiance.environnement ? soleilDeLaVue() : null };
+    const base = { format: FORMAT_PUBLICATION as typeof FORMAT_PUBLICATION, nom: (nomPub ?? nomCourant).trim() || "Planche", ambiance, sons: ambiance.son ? (r.sons ?? {}) : {}, soleil: ambiance.environnement ? soleilDeLaVue() : null };
+    const deux = async (c: ScenesAbords["avec"]["complete"], a: ScenesAbords["avec"]["complete"]) => {
+      const [x, y] = await Promise.all([compresserSceneMeshopt(c), compresserSceneMeshopt(a)]);
+      return { complete: versBase64(x), allegee: versBase64(y) };
+    };
+    const accord = avecAbordsPub && accordAbordsPub;
+    if (sortie === "fichier" && !accord && !s.aucunSitue && s.sans.ok)
+      return { ...base, scenes: await deux(s.sans.complete, s.sans.allegee), abords: { aucunSitue: true, sans: null, credits: [], accord: false } };
+    const sans = s.aucunSitue || !s.sans.ok ? null : await deux(s.sans.complete, s.sans.allegee);
+    return { ...base, scenes: await deux(s.avec.complete, s.avec.allegee), abords: { aucunSitue: s.aucunSitue, sans, credits: s.credits, accord } };
   };
   const copierLienPub = (jeton: string) => {
     const adresse = adressePresentation(jeton, window.location.origin);
@@ -14415,7 +14485,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setErreurPub(null);
     void (async () => {
       try {
-        const p = await construirePublication();
+        const p = await construirePublication(sortiePub);
         if (sortiePub === "fichier") {
           const l = await chargerLecteurHorsLigne().catch(() => null);
           if (!l) return setErreurPub(t("planche.publication.erreur.lecteur"));
@@ -14432,6 +14502,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         setMessage(t(publiee.audience === "organisations" ? "planche.publication.message.publiee" : "planche.publication.message.publiee.moi"));
         await rafraichirPubliees();
       } catch (e) {
+        if (e instanceof ErreurAbords) return setErreurPub(t("planche.publication.abords.refus", { motif: e.message }));
         const code = e instanceof ErreurPresentation ? e.code : "autre";
         setErreurPub(code === "connexion" || e instanceof ErreurPresentation && e.statut === 401 ? t("planche.publication.erreur.connexion") : code === "limite" || code === "trop_grand" || code === "reseau" || code === "sans_organisation" || code === "non_montrable" || code === "occupe" ? t(`planche.publication.erreur.${code}`) : t("planche.publication.erreur.autre", { code }));
       } finally {
@@ -20566,6 +20637,21 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 executer={executerPub}
                 disponibilite={disponibiliteCommandePub}
                 disponibiliteLigne={disponibiliteLignePub}
+                onAccordLigne={accordLignePub}
+                abords={
+                  etatAbordsPub && avecAbordsPub ? (
+                    <SectionAbords
+                      etat={etatAbordsPub}
+                      choix={choixAbordsPub}
+                      onChoix={setChoixAbordsPub}
+                      accord={accordAbordsPub}
+                      onAccord={setAccordAbordsPub}
+                      credits={scenesAbordsPub?.scenes?.credits ?? etatAbordsPub.credits.filter((c) => (c.role === "terrain" ? choixAbordsPub.terrain : choixAbordsPub.voisins))}
+                      mesure={scenesAbordsPub?.mesure ?? { etat: "mesure" }}
+                      calcul={calculPub}
+                    />
+                  ) : undefined
+                }
               />
             )}
             {panneau === "visionneuse" && resumeVis && (

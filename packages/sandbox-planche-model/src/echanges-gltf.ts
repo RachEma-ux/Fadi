@@ -155,6 +155,13 @@ function decaler(c: Contexte, d: readonly [number, number, number]): Contexte {
 }
 
 /**
+ * X-360 : racine des abords de la présentation (terrain chargé depuis GeoData, groupe des bâtiments voisins), marquée
+ * `extras.fadi.abords` pour que le lecteur et la scène les reconnaissent (obstacles de lumière, coupe d'étage).
+ */
+const estRacineAbords = (o: { readonly donnees?: Readonly<Record<string, unknown>> | undefined }): boolean =>
+  !!o.donnees?.["terrain-site"] || (o.donnees?.["site"] as { abords?: unknown } | undefined)?.abords === "voisins";
+
+/**
  * Écrit la Planche en glTF binaire. `nom` = nom de la scène et du nœud racine. `textures` : matières dont l'image sera
  * posée ensuite (`scene-presentation.ts`) ; leurs faces reçoivent leurs coordonnées de texture et la matière est rendue
  * blanche, repérée par `extras.fadi.matiere`.
@@ -291,7 +298,7 @@ export function exporterGltf(m: Modele, nom = "Planche", textures: ReadonlySet<I
         ...(estIdentite(o.transformation) ? {} : { matrix: colonnes(o.transformation) }),
         ...(mi !== null && !decale ? { mesh: mi } : {}),
         ...(sous.length ? { children: sous } : {}),
-        extras: { genre: d.genre, ...(estObjetSitue(o) ? { situe: true } : {}) },
+        extras: { genre: d.genre, ...(estObjetSitue(o) ? { situe: true } : {}), ...(estRacineAbords(o) ? { fadi: { abords: true } } : {}) },
       });
       enfants.push(noeuds.length - 1);
     }
