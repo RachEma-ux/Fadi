@@ -4,8 +4,9 @@
  */
 import { rubriquesProuvees, type ResultatAnalyse } from "@parcours/geodata-model";
 import { ferme, type Lecture, type Producteur } from "./contrat.js";
+import { courbes, pentes, topographie } from "./relief.js";
 
-export const PRODUCTEURS: readonly Producteur[] = [];
+export const PRODUCTEURS: readonly Producteur[] = [topographie, courbes, pentes];
 export const MOTIF_LECTURE = "Le résultat de cette analyse n’a pas pu être relu.";
 export const MOTIF_PREUVE = "Preuve incomplète.";
 
