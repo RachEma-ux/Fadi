@@ -119,7 +119,10 @@ export function PopulationSource() {
       <ComparaisonNiveaux r={lecture.r.rapprochement} />
     </>}
     <form className="gd-source-filtres" onSubmit={(e) => { e.preventDefault(); setDemande((d) => ({ texte: saisie.trim(), n: (d?.n ?? 0) + 1 })); }}>
-      <label>Nom d’une unité, ou « lon … lat … »<input type="search" value={saisie} maxLength={80} onChange={(e) => setSaisie(e.target.value)} data-gd-population-saisie /></label>
+      <div className="gd-population-champ">
+        <label>Nom d’une unité ou coordonnées<input type="search" value={saisie} maxLength={80} onChange={(e) => setSaisie(e.target.value)} aria-describedby="gd-population-exemple" data-gd-population-saisie /></label>
+        <p id="gd-population-exemple" className="gd-discret" data-gd-population-exemple>Exemple fictif : Ville A, ou lon 1.5 lat 2.5</p>
+      </div>
       <button type="submit" data-gd-population-lire>Lire la population</button>
     </form>
     {motif && <p role="alert">{motif}</p>}

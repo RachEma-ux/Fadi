@@ -978,3 +978,6 @@
 .geodata-page .gd-decoupage th:first-child{text-align:left;overflow-wrap:anywhere}
 .geodata-page .gd-decoupage tbody th{font-weight:400}
 .geodata-page .gd-decoupage details{border-top:1px solid var(--gd-ligne);padding-top:4px;margin-top:4px}
+/* E55 : l'exemple fictif reste sous le champ de la population, jamais à côté du bouton. */
+.geodata-page .gd-population-champ{display:grid;gap:4px;grid-column:1/-1;min-width:0}
+.geodata-page .gd-population-champ p{margin:0}
