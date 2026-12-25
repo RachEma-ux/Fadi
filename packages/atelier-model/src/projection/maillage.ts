@@ -598,7 +598,8 @@ function toitureEnPente(t: Tampon, g: GeometrieToiture, z0: number, ep: number):
       t.indices.push(bas[tri[k]!]!, bas[tri[k + 2]!]!, bas[tri[k + 1]!]!);
     }
   }
-  const c = g.contour;
+  // Les pans sont tournés vers l'extérieur : les côtés le sont aussi, quel que soit le sens du tracé.
+  const c = aireSignee(g.contour) < 0 ? [...g.contour].reverse() : g.contour;
   const bas = c.map((p) => t.sommet(p.x, p.y, z0 + g.hauteur(p)));
   const haut = c.map((p) => t.sommet(p.x, p.y, z0 + ep + g.hauteur(p)));
   for (let k = 0; k < c.length; k++) t.quad(bas[k]!, bas[(k + 1) % c.length]!, haut[(k + 1) % c.length]!, haut[k]!);

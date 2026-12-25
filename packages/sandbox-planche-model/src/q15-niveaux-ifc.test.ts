@@ -131,10 +131,10 @@ describe("Q15 · niveau Planche : étage IFC d'origine", () => {
     expect(ids.get(natif.id)).not.toBe(source);
   });
 
-  it("deux étages à la même altitude sous un troisième : seule la hauteur du dernier est non évaluée", () => {
+  it.each([["à la même altitude", 0], ["à une fraction de micromètre", 2e-7]])("deux étages %s sous un troisième : les trois arrivent, seule la hauteur du dernier est non évaluée", (_nom, jeu) => {
     const l = lireIfcStructure(exporterIfcStructure(importer().modele, { schema: "IFC4", georef: false, nom: "Aller", maintenant: DATE, reference: null }).contenu);
     const [bas, milieu, haut] = l.etages;
-    const jumeaux = { ...l, etages: [bas!, { ...milieu!, altitude: bas!.altitude }, haut!] };
+    const jumeaux = { ...l, etages: [bas!, { ...milieu!, altitude: bas!.altitude + jeu }, haut!] };
     const recus = montants(importerIfcStructure(modeleVide(), jumeaux, { niveaux: true, trame: false, georef: false }, "jumeaux.ifc").modele);
     const ecart = haut!.altitude - bas!.altitude;
     expect(recus.map((n) => [n.ifc?.hauteur, n.ifc?.hauteur === "deduite" ? n.hauteur : null])).toEqual([["deduite", ecart], ["deduite", ecart], ["non-evaluee", null]]);

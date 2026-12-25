@@ -30,10 +30,11 @@ function volumeSigne(ma: Pick<Maillage, "positions" | "indices">): number {
 }
 
 const carre = (x: number, y: number, c: number) => [pt(x, y), pt(x + c, y), pt(x + c, y + c), pt(x, y + c)];
-const solide = (params: Record<string, unknown>) => {
+const solide = (params: Record<string, unknown>) => corps("objet.creer", { classe: "solide", params: { trous: [], ferme: true, hauteur: m(1), ...params } });
+const corps = (type: string, params: Record<string, unknown>) => {
   const commands: Commande[] = [
     { type: "niveau.creer", params: { id: "n", nom: "R", elevation: 0, hauteur: 3 } },
-    { type: "objet.creer", params: { id: "s", classe: "solide", niveauId: "n", params: { trous: [], ferme: true, hauteur: m(1), ...params } } },
+    { type, params: { id: "s", niveauId: "n", ...params } } as Commande,
   ];
   const { etat } = appliquerLot(modeleVide(), { requestId: "r", baseRevision: 0, contract: CONTRAT_COMMANDES, label: "r", commands });
   return maillageObjet(etat, etat.objets["s"]!)!;
@@ -56,6 +57,15 @@ describe("corps extrudés fermés, faces vers l'extérieur, quel que soit le sen
     for (const ma of [a!, b!]) expect(aretesOuvertes(ma)).toBe(0);
     expect(volumeSigne(b!)).toBeCloseTo(volumeSigne(a!), 9);
     expect(volumeSigne(a!)).toBeGreaterThan(0);
+  });
+
+  it.each(["monopente", "bipente"] as const)("toiture %s, dans les deux sens de tracé", (type) => {
+    const rect = [pt(0, 0), pt(8, 0), pt(8, 6), pt(0, 6)];
+    for (const contour of [rect, envers(rect)]) {
+      const ma = corps("toiture.creer", { contour, type, pente: { value: 30, unit: "deg" }, epaisseur: m(0.2) });
+      expect(aretesOuvertes(ma)).toBe(0);
+      expect(volumeSigne(ma)).toBeCloseTo(9.6, 9);
+    }
   });
 
   it("profil vertical, dans les deux sens de tracé", () => {
