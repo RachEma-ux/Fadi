@@ -881,6 +881,7 @@ import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, suivreSiteHistorique, enregistrer, enregistrerZero, historiqueInitial, joindreZero, operationAAnnuler, operationARetablir, retablir, type EtatZero, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, chargerSuiviServeur, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
 import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur } from "./planches-client";
+import { type ActeursRetrait, type IssueRetrait, retirerPlancheEtSesLiens } from "./retrait-planche";
 import { choixOuverture, PARAMETRE_PLANCHE, reunirPlanches, type ListePlanches } from "./planches-du-compte";
 import { empreinteDessin } from "./empreinte-dessin";
 import { dateHeureServeur } from "./informations-planche";
@@ -2027,6 +2028,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     synchroRef.current = s;
     return s;
   });
+  // Fin commune d'une Planche retirée de l'appareil : « Supprimer », brouillon appliqué ou abandonné (relecture du 25.12).
+  const acteursRetrait: ActeursRetrait = {
+    oublier: (id) => synchro.oublierPlanche(id),
+    retirerServeur: retirerPlancheServeur,
+    revoquerLiens: revoquerPresentationsPlanche,
+    estPresente: (e) => e instanceof ErreurPresentation && e.code === "planche_presente",
+  };
   /** Envoie au serveur le dessin `modele` que la Planche `id` vient d'écrire ici, avec les opérations d'extension qu'il contient. */
   const envoyerServeurRef = useRef<(id: string, modele: Modele) => void>(() => undefined);
   envoyerServeurRef.current = (id, modele) => {
@@ -4780,19 +4788,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           await supprimerDocument(id);
           await supprimerJournal(id).catch(() => undefined);
           await supprimerVersions(id);
-          // Lot 7 : retirée aussi du serveur, à la version connue (une version plus récente ailleurs y reste).
-          const versionServeur = await synchro.oublierPlanche(id);
-          // P.118 bis : le serveur révoque les liens de présentation avec la Planche qu'il retire ; une Planche qu'il n'a
-          // jamais reçue fait révoquer les siens ici (refusé, sans effet, si une Planche du même identifiant y est).
-          // Revue B : la réponse est attendue ; la suppression n'est annoncée qu'une fois confirmée par le serveur.
-          // Arbitrage du coordinateur : un 409 planche_presente (la Planche est sur le serveur, enregistrée ailleurs) est
-          // un échec, ses liens restent actifs ; jamais le message de succès.
-          // Après un retrait du serveur (204, ou 404 déjà absente), la révocation par l'identifiant passe aussi : elle
-          // consigne le retrait et couvre une Planche que le serveur n'avait plus.
-          const revoquer = () => revoquerPresentationsPlanche(id).then(() => "confirme" as const, (e: unknown) => (e instanceof ErreurPresentation && e.code === "planche_presente" ? "presente" as const : "sans-serveur" as const));
-          const retrait: "confirme" | "presente" | "sans-serveur" = versionServeur > 0
-            ? await retirerPlancheServeur(id, versionServeur).then((ok) => (ok ? revoquer() : "sans-serveur" as const), () => "sans-serveur" as const)
-            : await revoquer();
+          // Lot 7 et P.118 bis (revue B, arbitrage du coordinateur) : retirée aussi du serveur à la version connue, puis
+          // ses liens de présentation révoqués ; la suppression n'est annoncée qu'une fois confirmée (retrait-planche.ts).
+          const retrait = await retirerPlancheEtSesLiens(id, acteursRetrait);
           setEtatsServeur((x) => { const { [id]: _retire, ...reste } = x; return reste; });
           await basculerVers(sansPlanche(indexRef.current, id));
           setMessage(retrait === "confirme" ? t("planche.sb.supprimee", { nom }) : retrait === "presente" ? t("planche.sb.supprimee-liens-actifs", { nom }) : t("planche.sb.supprimee-sans-serveur", { nom }));
@@ -11191,10 +11189,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       await enregistrerJournal(idx.courante, ajouterEntree([], { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.creee") })).catch(() => undefined);
       await basculerVers(idx);
     };
-    const retirer = async (id: string) => {
+    // Un brouillon appliqué ou abandonné finit comme une Planche supprimée : retiré du serveur, ses liens révoqués.
+    const retirer = async (id: string): Promise<IssueRetrait> => {
       await supprimerDocument(id);
       await supprimerJournal(id).catch(() => undefined);
       await supprimerVersions(id);
+      const retrait = await retirerPlancheEtSesLiens(id, acteursRetrait);
+      setEtatsServeur((x) => { const { [id]: _retire, ...reste } = x; return reste; });
+      return retrait;
     };
     const echec = (e: unknown) => setMessage(e instanceof RangeError ? t("planche.sb.max", { n: "50" }) : t("planche.sb.echec", { motif: e instanceof Error ? e.message : String(e) }));
     /** Brouillon ouvert et son original (encore présent), sinon `null`. */
@@ -11234,9 +11236,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         try {
           sauvegarde.invalider();
           appliquerApresRef.current = histRef.current.present.modele;
-          await retirer(o.b.id);
+          const retrait = await retirer(o.b.id);
           await basculerVers(avecCourante(sansPlanche(indexRef.current, o.b.id), o.orig));
-          setMessage(t("planche.brouillon.applique", { nom: o.nom }));
+          setMessage(retrait === "confirme" ? t("planche.brouillon.applique", { nom: o.nom }) : retrait === "presente" ? t("planche.brouillon.applique-liens-actifs", { nom: o.nom }) : t("planche.brouillon.applique-sans-serveur", { nom: o.nom }));
         } catch (e) {
           appliquerApresRef.current = null;
           echec(e);
@@ -11259,9 +11261,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (!o) return;
         try {
           sauvegarde.invalider();
-          await retirer(o.b.id);
+          const retrait = await retirer(o.b.id);
           await basculerVers(avecCourante(sansPlanche(indexRef.current, o.b.id), o.orig));
-          setMessage(t("planche.brouillon.abandonne", { nom: o.nom }));
+          setMessage(retrait === "confirme" ? t("planche.brouillon.abandonne", { nom: o.nom }) : retrait === "presente" ? t("planche.brouillon.abandonne-liens-actifs", { nom: o.nom }) : t("planche.brouillon.abandonne-sans-serveur", { nom: o.nom }));
         } catch (e) {
           echec(e);
         }

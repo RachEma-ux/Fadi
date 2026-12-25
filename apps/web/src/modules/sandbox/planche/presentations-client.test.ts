@@ -32,15 +32,26 @@ describe("P.118 bis — liens de présentation d'une Planche", () => {
   });
   it("supprimer une Planche : le serveur révoque avec elle ; jamais envoyée, la révocation part d'ici ; succès annoncé après la réponse, jamais sur un 409 planche_presente (revue B, arbitrage)", () => {
     const planche = readFileSync(new URL("./Planche.tsx", import.meta.url), "utf8");
-    const i = planche.indexOf("const retrait: ");
+    // La fin commune est dans retrait-planche.ts (son essai) ; « Supprimer » l'attend avant d'annoncer quoi que ce soit.
+    const i = planche.indexOf("      supprimer: async () => {");
     expect(i).toBeGreaterThan(0);
-    const bloc = planche.slice(i - 600, i + 900);
-    expect(bloc).toContain("? await retirerPlancheServeur(id, versionServeur).then((ok) => (ok ? revoquer() :");
-    expect(bloc).toContain(": await revoquer();");
-    expect(bloc).toContain('e.code === "planche_presente" ? "presente"');
+    const bloc = planche.slice(i, planche.indexOf("      partager: async () => {", i));
+    expect(bloc).toContain("const retrait = await retirerPlancheEtSesLiens(id, acteursRetrait);");
+    expect(planche).toContain("retirerServeur: retirerPlancheServeur,");
+    expect(planche).toContain("revoquerLiens: revoquerPresentationsPlanche,");
+    expect(planche).toContain('estPresente: (e) => e instanceof ErreurPresentation && e.code === "planche_presente",');
     // Le message de succès vient après la réponse attendue, jamais avant ; 409 planche_presente → liens toujours actifs.
-    expect(bloc.indexOf("planche.sb.supprimee")).toBeGreaterThan(bloc.indexOf("await retirerPlancheServeur"));
+    expect(bloc.indexOf("planche.sb.supprimee")).toBeGreaterThan(bloc.indexOf("await retirerPlancheEtSesLiens"));
     expect(bloc).toContain('retrait === "confirme" ? t("planche.sb.supprimee", { nom }) : retrait === "presente" ? t("planche.sb.supprimee-liens-actifs", { nom }) : t("planche.sb.supprimee-sans-serveur", { nom })');
+    // Relecture du 25.12 (P2) : un brouillon appliqué ou abandonné finit de même, et ne dit « appliqué » ou
+    // « abandonné » sans réserve qu'une fois ses liens révoqués.
+    const r = planche.slice(planche.indexOf("    const retirer = async (id: string): Promise<IssueRetrait> => {"));
+    expect(r.slice(0, 600)).toContain("const retrait = await retirerPlancheEtSesLiens(id, acteursRetrait);");
+    for (const geste of ["applique", "abandonne"]) {
+      expect(planche).toContain(`setMessage(retrait === "confirme" ? t("planche.brouillon.${geste}", { nom: o.nom }) : retrait === "presente" ? t("planche.brouillon.${geste}-liens-actifs", { nom: o.nom }) : t("planche.brouillon.${geste}-sans-serveur", { nom: o.nom }));`);
+    }
+    expect(planche.match(/const retrait = await retirer\(o\.b\.id\);/g)).toHaveLength(2);
+    expect(planche).not.toMatch(/\n\s*await retirer\(o\.b\.id\);/);
     expect(planche).not.toContain("void retirerPlancheServeur(id, versionServeur)");
     // La Planche source est celle dont le dessin est affiché au clic ; ouverture en cours ou changement pendant le calcul :
     // refus (revue B, arbitrage du coordinateur).
