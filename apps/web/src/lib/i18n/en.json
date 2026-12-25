@@ -1,4 +1,5 @@
 {
+"Les tables de correspondance du baromètre ne sont pas chargées en base.": "The barometer's correspondence tables are not loaded in the database.",
 "Compléments des douars : non évalués, les libellés ne sont pas disponibles.": "Douar supplements: not assessed, the labels are not available.",
 "Publication Analyse de sites de projets (HTML autonome)": "Project site analysis publication (standalone HTML)",
 "Révision publiée figée, texte échappé, sans script ni ressource externe ; ce n’est pas une remise.": "Frozen published revision, escaped text, no script or external resource; this is not a submission.",

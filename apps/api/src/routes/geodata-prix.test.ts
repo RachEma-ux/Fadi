@@ -8,7 +8,7 @@ import { afterAll, beforeEach, describe, it } from "vitest";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
-import { chaineObservations, feenwayReel, fichesDesCommunes, prx01BaseVide, referenceOfficielle, registreReel, restaurationBase, type ContexteEssai } from "./geodata-prix.scenarios.js";
+import { chaineObservations, correspondancesEnBase, feenwayReel, fichesDesCommunes, prx01BaseVide, referenceOfficielle, registreReel, restaurationBase, type ContexteEssai } from "./geodata-prix.scenarios.js";
 
 const ctx: ContexteEssai = { app: createApp(), pool, reinitialiser: () => resetTestDatabase(pool, ["projects", "sessions", "users"]) };
 // `users` en CASCADE vide aussi toutes les tables geodata_* et geodata_prix_* (sources du registre comprises).
@@ -29,6 +29,10 @@ describe("Prix immobiliers — baromètre FeenWay réel (agrégat publié)", () 
 
 describe("Catalogue thématique — population, densité et prix à la commune entière", () => {
   it("chaque commune touchée garde sa valeur et son nom, sans prorata ni total ; contour incomplet, revue échue et version retirée ferment", () => fichesDesCommunes(ctx), 60_000);
+});
+
+describe("Tables de correspondance en base (CPT-328 / CPT-329)", () => {
+  it("chargement des fichiers réels, rechargement inchangé, remplacement d'un domaine en une transaction, refus sans écriture, lecture connectée bornée à la liste fermée", () => correspondancesEnBase(ctx), 60_000);
 });
 
 describe("Prix immobiliers — chaîne des observations (jeux synthétiques)", () => {

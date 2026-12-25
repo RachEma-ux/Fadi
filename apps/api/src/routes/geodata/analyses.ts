@@ -287,6 +287,7 @@ const MOTIF_BAROMETRE: Record<string, string> = {
   "annexe": "Annexe des prix publiés illisible ou vide.",
   "ecart-archive": "Les agrégats en base diffèrent de l'annexe archivée.",
   "archive-invalide": "Archive de l'édition illisible.",
+  "correspondances": "Les tables de correspondance du baromètre ne sont pas chargées en base.",
   "version-indisponible": "Aucune édition publiée, qualifiée et en cours de revue.",
 };
 
