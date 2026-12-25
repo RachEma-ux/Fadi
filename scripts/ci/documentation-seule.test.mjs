@@ -142,7 +142,7 @@ function jouer(script, d, env) {
   writeFileSync(sortie, "");
   try {
     execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script], {
-      cwd: d, stdio: "pipe", env: { PATH: process.env.PATH, HOME: process.env.HOME, RUNNER_TEMP: tmp, GITHUB_OUTPUT: sortie, ...env },
+      cwd: d, stdio: "pipe", env: { PATH: process.env.PATH, HOME: process.env.HOME, RUNNER_TEMP: tmp, GITHUB_OUTPUT: sortie, GITHUB_STEP_SUMMARY: join(tmp, "resume"), ...env },
     });
     return { code: 0, sortie: readFileSync(sortie, "utf8") };
   } catch (e) {
@@ -176,6 +176,20 @@ test("F7R-003 : validate — le verdict exécuté n'est vert que noyau réussi E
       ["PR vers une autre base que main", doc, pr(doc, { NOYAU: "success", API: "skipped", GITHUB_BASE_REF: "feat/x" }), 1],
       ["base illisible", doc, pr(doc, { NOYAU: "success", API: "skipped", BASE_SHA: "0".repeat(40) }), 1],
     ];
+    // Réunion avec #923 (reprise du résultat de la PR sur main) : tableau rejoué avec REPRISE et DOC ensemble.
+    if (script.includes("REPRISE")) {
+      const push = (autre) => ({ GITHUB_EVENT_NAME: "push", BASE_SHA: "", ...autre });
+      cas.push(
+        ["reprise sur main : noyau et API sautés", code, push({ REPRISE: "oui", NOYAU: "skipped", API: "skipped" }), 0, "repris"],
+        ["reprise et DOC « oui » : la reprise décide seule", code, push({ REPRISE: "oui", NOYAU: "skipped", API: "skipped", DOC: "oui" }), 0, "repris"],
+        ["reprise annoncée mais noyau rouge", code, push({ REPRISE: "oui", NOYAU: "failure", API: "skipped" }), 1],
+        ["reprise annoncée mais API rouge", code, push({ REPRISE: "oui", NOYAU: "skipped", API: "failure" }), 1],
+        ["reprise annoncée, noyau joué, API sautée", code, push({ REPRISE: "oui", NOYAU: "success", API: "skipped" }), 1],
+        ["reprise « non » et DOC « oui » sur push", code, push({ REPRISE: "non", NOYAU: "success", API: "skipped", DOC: "oui" }), 1],
+        ["PR doc, reprise vide, tout vert", doc, pr(doc, { REPRISE: "", NOYAU: "success", API: "success" }), 0, "complet"],
+        ["PR doc, reprise « oui » mensongère, noyau rouge", doc, pr(doc, { REPRISE: "oui", NOYAU: "failure", API: "skipped" }), 1],
+      );
+    }
     for (const [libelle, depot, env, attendu, mode] of cas) {
       const r = jouer(script, depot.d, env);
       assert.equal(r.code === 0 ? 0 : 1, attendu, libelle);
@@ -201,6 +215,11 @@ test("F7R-003 : e2e et image — la confirmation exécutée refuse une PR de cod
     const tranches = scriptDeLEtape("e2e", "Toutes les tranches e2e ont réussi");
     for (const r of ["failure", "cancelled", "skipped", ""]) assert.notEqual(jouer(tranches, doc.d, { RESULT: r }).code, 0, r);
     assert.equal(jouer(tranches, doc.d, { RESULT: "success" }).code, 0);
+    if (tranches.includes("REPRISE")) {
+      assert.equal(jouer(tranches, doc.d, { REPRISE: "oui", RESULT: "skipped" }).code, 0);
+      for (const r of ["failure", "cancelled", ""]) assert.notEqual(jouer(tranches, doc.d, { REPRISE: "oui", RESULT: r }).code, 0, `reprise ${r}`);
+      assert.notEqual(jouer(tranches, doc.d, { REPRISE: "non", RESULT: "skipped" }).code, 0);
+    }
   } finally {
     rmSync(doc.d, { recursive: true, force: true });
     rmSync(code.d, { recursive: true, force: true });
