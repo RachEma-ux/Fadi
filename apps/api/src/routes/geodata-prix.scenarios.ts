@@ -841,6 +841,8 @@ export async function restaurationBase(ctx: ContexteEssai) {
  * lecture réservée à une personne connectée, domaine de la liste fermée, réponse bornée, source de chaque ligne.
  */
 export async function correspondancesEnBase(ctx: ContexteEssai) {
+  // La remise à zéro commune ne vide pas cette table (elle ne dépend ni des comptes ni des projets) : la vider ici.
+  await ctx.pool.query("DELETE FROM geodata_correspondances");
   // Base vide : rien en base, la lecture rend une liste vide (« non évaluée » à l'écran), le baromètre est bloqué.
   assert.equal(await lireCorrespondancesFeenway(ctx.pool), null);
   const premier = await chargerTablesCorrespondances(ctx);
