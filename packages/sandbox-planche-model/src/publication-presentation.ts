@@ -36,6 +36,15 @@ export interface PublicationPresentation {
   readonly soleil: SoleilPublie | null;
 }
 
+/**
+ * Audience d'un lien publié (lot A17, « privé par défaut ») : `moi` = le propriétaire seul ; `organisations` = aussi les
+ * membres actifs connectés des organisations actives dont le propriétaire est membre actif. Jamais public.
+ */
+export type AudiencePublication = "moi" | "organisations";
+export const AUDIENCES_PUBLICATION: readonly AudiencePublication[] = ["moi", "organisations"];
+export const AUDIENCE_PAR_DEFAUT: AudiencePublication = "moi";
+export const audienceValide = (v: unknown): v is AudiencePublication => v === "moi" || v === "organisations";
+
 export type MotifPublication = "format" | "nom" | "scenes" | "ambiance" | "sons" | "soleil" | "taille";
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
@@ -101,9 +110,10 @@ export function tailleHorsLigne(p: Pick<PublicationPresentation, "scenes" | "son
   return lecteur + Math.ceil((taillePublication(p) * 4) / 3) + 4096;
 }
 
-/** Résumé du panneau Publier : plans, sautés, interrupteurs allumés, sons et leur poids. */
-export function resumePublication(o: { readonly plans: number; readonly sautes: number; readonly ambiance: Readonly<Record<InterrupteurAmbiance, boolean>>; readonly sons: Readonly<Record<string, SonPlan>> }): {
+/** Résumé du panneau Publier : plans (dont scènes de « Mes scènes », A16a), sautés, interrupteurs allumés, sons et leur poids. */
+export function resumePublication(o: { readonly plans: number; readonly scenes?: number; readonly sautes: number; readonly ambiance: Readonly<Record<InterrupteurAmbiance, boolean>>; readonly sons: Readonly<Record<string, SonPlan>> }): {
   readonly plans: number;
+  readonly scenes: number;
   readonly sautes: number;
   readonly allumes: number;
   readonly interrupteurs: number;
@@ -113,6 +123,7 @@ export function resumePublication(o: { readonly plans: number; readonly sautes: 
   const sons = Object.values(o.sons);
   return {
     plans: o.plans,
+    scenes: o.scenes ?? 0,
     sautes: o.sautes,
     allumes: INTERRUPTEURS_AMBIANCE.filter((k) => o.ambiance[k]).length,
     interrupteurs: INTERRUPTEURS_AMBIANCE.length,

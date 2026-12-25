@@ -6,13 +6,19 @@
  *   plan 1 = nom et chiffres calculés (1 local, 24,0 m²), « Défiler pour visiter », rendu Three.js non vide ;
  * - Suivant, flèche droite, molette, points des plans, Début / Fin : plan 2 « Séjour » avec son étiquette, plan 3
  *   « Vue d'ensemble » ; Échap rend la Planche sans rien y écrire ;
+ * - une maison importée au nord déclaré : « Façade sud, Porte d'entrée » à l'arrivée, la baie du séjour et ses dimensions
+ *   dans le séjour, jamais l'une dans le plan de l'autre ; ordinateur et téléphone, français et anglais ;
  * - écran de téléphone (390 × 844) : version allégée, boutons et points sans texte ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-lecteur-presentation node apps/web/e2e/planche-lecteur-presentation.mjs
  */
+import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { tsImport } from "tsx/esm/api";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+
+const { REGLAGES_DEFAUT, accepterPlanDeVol, ajouterNiveau, ajouterRectangle, creerLocal, modeleVide, modifierAnnotations, poserBaie, poserMurs, proposerPlanDeVol } = await tsImport("../../../packages/sandbox-planche-model/src/index.ts", import.meta.url);
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-lecteur-presentation";
@@ -101,6 +107,15 @@ const cadre = await lecteur.boundingBox();
 const versionOuverte = await lecteur.getAttribute("data-planche-lecteur-version");
 const passageDit = versionOuverte === "allegee" && (await page.locator("body").textContent()).includes("Fluidité sous 30 images par seconde");
 check("Maj+M, A : lecteur plein écran, version complète sur ordinateur (ou passage à l'allégée dit)", cadre.width === fenetre.width && cadre.height === fenetre.height && (versionOuverte === "complete" || passageDit), JSON.stringify({ cadre, version: versionOuverte }));
+const nomLecteur = lecteur.locator("h2.planche-lecteur-nom");
+const chevauche = await nomLecteur.evaluate((h) => {
+  const avant = h.textContent;
+  h.textContent = "Résidence fictive au nom vraiment très long";
+  const a = h.getBoundingClientRect(), b = document.querySelector(".planche-lecteur-defiler").getBoundingClientRect();
+  h.textContent = avant;
+  return { titre: a.bottom, invite: b.top, separes: a.bottom <= b.top || a.right <= b.left };
+});
+check("un titre long ne passe pas sur « Défiler pour visiter »", chevauche.separes, JSON.stringify(chevauche));
 const texte = async () => ((await lecteur.textContent()) ?? "").replace(/\s+/g, " ");
 const chiffres = ((await lecteur.locator("[data-planche-lecteur-chiffres]").textContent()) ?? "").replace(/[\u202f\u00a0]/g, " ");
 check("plan 1 : nom et chiffres calculés, « Défiler pour visiter »", (await lecteur.getAttribute("data-planche-lecteur-plan")) === "1" && chiffres === "1 local · 24,0 m² de locaux · calculé depuis la Planche" && (await texte()).includes("Défiler pour visiter"), chiffres);
@@ -245,9 +260,102 @@ await page.locator("[data-planche-lecteur-plan='2']").waitFor();
 await page.waitForTimeout(1200);
 check("téléphone : version allégée, boutons et points sans texte", (await lecteur.getAttribute("data-planche-lecteur-version")) === "allegee" && ((await lecteur.locator("[data-planche-lecteur-suivant]").textContent()) ?? "").trim() === "" && ((await lecteur.locator(".planche-lecteur-points").textContent()) ?? "").trim() === "" && (await texte()).includes("allégée"));
 await page.screenshot({ path: `${OUT}/3-telephone.png` });
+// Mouvement réduit au téléphone : l'arrivée recule pour tenir dans l'écran, mais chaque plan garde une seule caméra.
+await page.emulateMedia({ reducedMotion: "reduce" });
+await page.locator("[data-planche-lecteur-mouvement='reduit']").waitFor();
+await page.keyboard.press("Home");
+await page.waitForFunction(() => Number(document.querySelector("[data-planche-lecteur]")?.getAttribute("data-planche-lecteur-progression")) === 0);
+const parPlan = await page.evaluate(async () => {
+  const n = document.querySelector("[data-planche-lecteur]");
+  const vues = {};
+  const image = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  for (let k = 0; k < 400 && Number(n.getAttribute("data-planche-lecteur-progression")) < 1; k++) {
+    // Le plan affiché suit la caméra d'une image : la position se range sous le plan lu une fois l'image rendue.
+    await image();
+    const p = n.getAttribute("data-planche-lecteur-plan");
+    (vues[p] ??= []).push(n.getAttribute("data-planche-lecteur-camera"));
+    n.dispatchEvent(new WheelEvent("wheel", { deltaY: 60, bubbles: true, cancelable: true }));
+    await image();
+  }
+  return Object.fromEntries(Object.entries(vues).map(([p, v]) => [p, { gestes: v.length, cameras: [...new Set(v)] }]));
+});
+check("A6b réduit, 390 px : une seule caméra par plan pendant tout le défilement", ["1", "2"].every((p) => parPlan[p]?.gestes > 2 && parPlan[p].cameras.length === 1), JSON.stringify(parPlan));
+await page.emulateMedia({ reducedMotion: "no-preference" });
+await page.locator("[data-planche-lecteur-mouvement='standard']").waitFor();
 await lecteur.locator("[data-planche-lecteur-quitter]").click();
 await lecteur.waitFor({ state: "detached" });
 check("Quitter : le lecteur se ferme", true);
+
+// --- Étiquettes d'objets (F4-010) ------------------------------------------------------------------------------------
+/** Maison fictive de 9 × 5 m : porte et baie au sud, petite baie au nord, un séjour ; emplacement fictif (0, 0), nord en haut du dessin. */
+const maison = () => {
+  const ok = (r) => { if (!r.ok) throw new Error(JSON.stringify(r)); return r; };
+  let m = ok(ajouterNiveau(modeleVide(), { nom: "RDC", altitude: 0, hauteur: 3 })).modele;
+  m = ajouterRectangle(m, { x: 0, y: 0, z: 0 }, { x: 9, y: 0, z: 0 }, { x: 0, y: 5, z: 0 }).modele;
+  m = ok(creerLocal(m, Object.keys(m.racine.faces)[0], { numero: "0.01", nom: "Séjour" })).modele;
+  const w = ok(poserMurs(m, [[[0, 0], [9, 0], [9, 5], [0, 5], [0, 0]].map(([x, y]) => ({ x, y, z: 0 }))], { epaisseur: 0.2, hauteur: 2.8, reference: "axe" }));
+  const baie = (genre, distance, largeur, hauteur, allege) => ({ genre, distance, largeur, hauteur, allege, vantaux: 1, main: "gauche", cote: "gauche" });
+  m = ok(poserBaie(w.modele, w.ids[0], baie("porte", 1, 0.9, 2.1, 0))).modele;
+  m = ok(poserBaie(m, w.ids[0], baie("fenetre", 4, 3.6, 1.4, 0.9))).modele;
+  m = ok(poserBaie(m, w.ids[0], baie("fenetre", 20, 1.2, 1, 1.1))).modele;
+  m = modifierAnnotations(m, (x) => { x.reglages = { ...REGLAGES_DEFAUT, ...x.reglages, emplacement: { latitude: 0, longitude: 0, nord: 0 } }; }).modele;
+  return accepterPlanDeVol(m, proposerPlanDeVol(m).plan);
+};
+const horodatage = new Date().toISOString();
+const brouillon = JSON.stringify({ format: "sandbox-planche-brouillon/1", enregistreA: horodatage, modele: maison() });
+const importer = async () => {
+  await page.locator("[data-planche-natif-fichier]").setInputFiles({ name: "maison.planche", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ format: "fadi-planche/1", nom: "Maison exemple", exporteLe: horodatage, empreinte: createHash("sha256").update(brouillon).digest("hex"), modele: brouillon })) });
+  await page.waitForFunction(() => window.fadiPlanche.modele().annotations?.planDeVol?.plans.length === 4);
+};
+const objet = (nature) => lecteur.locator(`[data-planche-lecteur-objet^='${nature}:']`);
+const lu = async (l) => ((await l.innerText()) ?? "").replace(/\s+/g, " ");
+const visibles = async (nature) => {
+  const r = [];
+  for (const l of await objet(nature).all()) if (await l.isVisible()) r.push(await lu(l));
+  return r;
+};
+/** Une étiquette ne touche ni une autre étiquette, ni un texte ou un bouton de l'écran. */
+const contacts = () => lecteur.evaluate((el) => {
+  const b = (x) => ({ nom: x.textContent.slice(0, 30), r: x.getBoundingClientRect() });
+  const vues = [...el.querySelectorAll(".planche-lecteur-etiquette")].filter((x) => x.offsetParent).map(b);
+  const ecran = [...el.querySelectorAll(".planche-lecteur-marque, .planche-lecteur-haut > *, .planche-lecteur-points button, .planche-lecteur-scene > *, .planche-lecteur-nav button")].map(b);
+  const touche = (p, q) => p.r.left < q.r.right && p.r.right > q.r.left && p.r.top < q.r.bottom && p.r.bottom > q.r.top;
+  return vues.flatMap((v, i) => [...vues.slice(i + 1), ...ecran].filter((o) => touche(v, o)).map((o) => `${v.nom} / ${o.nom}`));
+});
+const allerPlan = async (n) => {
+  await lecteur.locator(`[data-planche-lecteur-point='${n}']`).click();
+  await page.locator(`[data-planche-lecteur-plan='${n}']`).waitFor();
+  await page.waitForTimeout(1500);
+};
+await page.setViewportSize({ width: 1280, height: 800 });
+await importer();
+for (const [langue, facade, porte, baie] of [["fr", "FAÇADE SUD", "Porte d'entrée", ["BAIE 1,20 × 1,00 m"]], ["en", "SOUTH FAÇADE", "Front door", ["WINDOW 1.20 × 1.00 m"]]]) {
+  if (langue === "en") {
+    await page.evaluate(() => localStorage.setItem("fadi.langue", "en"));
+    await page.reload();
+    await page.waitForFunction(() => window.fadiPlanche?.modele().annotations?.planDeVol?.plans.length === 4);
+  }
+  for (const [largeur, hauteur] of [[1280, 800], [390, 844]]) {
+    await page.setViewportSize({ width: largeur, height: hauteur });
+    await page.waitForTimeout(500);
+    await ouvrir();
+    await allerPlan(1);
+    const entree = await lu(objet("entree"));
+    check(`${langue}, ${largeur} px : arrivée, façade et porte d'entrée étiquetées, pas la baie`, (await objet("entree").isVisible()) && entree === `${facade} ${porte}` && (await visibles("baie")).length === 0, entree);
+    check(`${langue}, ${largeur} px : arrivée, aucune étiquette sur un autre texte`, (await contacts()).length === 0, (await contacts()).join(" ; "));
+    await page.screenshot({ path: `${OUT}/4-objets-arrivee-${langue}-${largeur}.png` });
+    await allerPlan(3);
+    // La grande baie, au sud, est coupée par le bord de l'écran : elle n'est pas étiquetée.
+    const dimensions = await visibles("baie");
+    check(`${langue}, ${largeur} px : séjour, baies vues et leurs dimensions, pas la porte`, dimensions.join() === baie.join() && !(await objet("entree").isVisible()), dimensions.join(" ; "));
+    const coupees = await lecteur.locator(".planche-lecteur-etiquette").evaluateAll((l) => l.filter((e) => e.offsetParent && (e.getBoundingClientRect().right > innerWidth || e.getBoundingClientRect().left < 0)).map((e) => e.textContent));
+    check(`${langue}, ${largeur} px : aucune étiquette coupée par le bord`, coupees.length === 0, coupees.join(" ; "));
+    check(`${langue}, ${largeur} px : séjour, aucune étiquette sur un autre texte`, (await contacts()).length === 0, (await contacts()).join(" ; "));
+    await page.screenshot({ path: `${OUT}/5-objets-sejour-${langue}-${largeur}.png` });
+    await lecteur.locator("[data-planche-lecteur-quitter]").click();
+    await lecteur.waitFor({ state: "detached" });
+  }
+}
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs > 0) {

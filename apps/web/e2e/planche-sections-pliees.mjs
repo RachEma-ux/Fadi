@@ -38,7 +38,7 @@ const SECTIONS = {
 };
 const TEXTES = {
   fr: { absente: "Position non définie", definie: "Position définie", requise: "Position requise", chaines: "Aucune chaîne à contrôler", nonEnregistre: "Réglages non enregistrés", note: "Options d'affichage de cette vue : rien n'est écrit dans la Planche." },
-  en: { absente: "Position not set", definie: "Position set", requise: "Position required", chaines: "No chain to check", nonEnregistre: "Unsaved settings", note: "Display options of this view: nothing is written onto the Board." },
+  en: { absente: "Position not set", definie: "Position set", requise: "Position required", chaines: "No chain to check", nonEnregistre: "Unsaved settings", note: "Display options of this view: nothing is written onto the Planche." },
 };
 /** Lieu fictif : ces valeurs ne doivent paraître dans aucun résumé plié. */
 const LIEU = { lieu: "Lieu fictif", latitude: "41.25", longitude: "-30.75", nord: "12.5" };

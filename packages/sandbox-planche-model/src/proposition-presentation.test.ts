@@ -18,6 +18,7 @@ import {
   bilanProposition,
   chiffresDuModele,
   controlerProposition,
+  nombreTireDuModele,
   nombresDuTexte,
   nombresNonTires,
   planDeVolPropose,
@@ -57,6 +58,26 @@ describe("proposition de présentation : chiffres et nombres des textes", () => 
     expect(c.niveaux.map((n) => [n.nom, n.altitude])).toEqual([["R+1", 3], ["RDC", 0]]);
     expect(c.baies).toEqual([expect.objectContaining({ genre: "porte", largeur: 0.9, hauteur: 2.1 })]);
     expect(c.murs).toEqual([expect.objectContaining({ epaisseur: 0.2, hauteur: 2.8 })]);
+  });
+  it("un nombre se lit comme il s'affiche : passage à la ligne, signe collé, unité et échelle en lettres", () => {
+    const valeurs = { surface: [2, 45, 140], volume: [], longueur: [9, 45], compte: [2, 3] };
+    const refuses = (t: string) => nombresDuTexte(t).filter((n) => !nombreTireDuModele(n, valeurs)).length;
+    for (const t of ["Salle de 2\n140 m²", "Salle de 2\r\n140 m²", "2 '\n140 m²", "2\u2028140 m²", "-45 m²", "\u221245 m²", "2-45 m²", "2\u201345 m²",
+      "45 acres", "45 pieds", "45 pouces", "45 feet", "45 yards", "45 mille", "45 millions de mètres carrés", "45 milliards", "45 thousand", "45 kilomètres", "45 kilome\u0300tres", "3 mètres carrés", "3 mètres", "9 square metres", "45 mètres cubes"])
+      expect(refuses(t), t).toBeGreaterThan(0);
+    for (const t of ["45 ㎡\n3 baies", "45 mètres carrés", "45 me\u0300tres carrés", "45 square meters", "9 mètres de long", "9 metres", "- 45 m²", "Rez-de-chaussée, 45 m²", "3 pièces"])
+      expect(refuses(t), t).toBe(0);
+  });
+
+  it("un nombre se lit en entier, séparateurs compris ; ce qui se lit de deux façons ne vaut rien", () => {
+    const valeurs = (t: string, noms: string[] = []) => nombresDuTexte(t, noms).map((n) => n.valeur);
+    for (const t of ["2 045 m²", "2\u00a0045 m²", "2\u202f045 m²", "2\u2009045 m²", "2'045 m²", "2’045 m²", "2  045 m²", "2·045 m²"]) expect(valeurs(t), t).toEqual([2045]);
+    expect(valeurs("1 234 567,5 m³")).toEqual([1234567.5]);
+    for (const t of ["2 45 m²", "045 m²", "2,045,000 m²", "4e5 m²", "４５ m²", "٤٥ m²", "⁴⁵ m²", "𝟒𝟓 m²", "①", "½ m", "45 ha", "45 km", "45 %"]) expect(valeurs(t).every(Number.isNaN), t).toBe(true);
+    // Le numéro d'un local collé à un nombre n'en retire pas les milliers.
+    expect(valeurs("Séjour de 2 045 m²", ["2"])).toEqual([2045]);
+    expect(valeurs("Chambre 2 045 m²", ["Chambre 2"])).toEqual([2045]);
+    expect(valeurs("Chambre 2 : 45 ㎡\n3 baies, 9 × 5 m", ["Chambre 2"])).toEqual([45, 3, 9, 5]);
   });
   it("relève les nombres d'un texte, unités converties, noms et numéros retirés", () => {
     expect(nombresDuTexte("Séjour de 45,0 m², porte de 90 cm", []).map((n) => [n.ecrit, n.valeur, n.decimales, n.genre])).toEqual([["45,0 m²", 45, 1, "surface"], ["90 cm", 0.9, 2, "longueur"]]);

@@ -1,4 +1,5 @@
 import { useEffect,useRef,useState } from "react";
+import { SectionPliable } from "./section-pliable";
 import { t } from "../messages";
 import { apiAgentsPlanche,RefusAgents,type JournalPropositionAgent,type PropositionAgentLue } from "./agents-client";
 
@@ -93,13 +94,13 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
       <button type="button" disabled={occupe||!!raison} onClick={()=>void decider(true)} data-planche-agent-proposition-accepter>{t(p.demande.script===undefined?"planche.agents.proposition.accepter":"planche.agents.script.accepter")}</button>}
     </article>}
     {avis&&<p role="status" data-planche-agent-proposition-avis={avis}>{t(`planche.agents.proposition.etat.${avis}`)}</p>}
-    {journal.length>0&&<details data-planche-agent-proposition-journal><summary>{t("planche.agents.proposition.historique")}</summary>
+    {journal.length>0&&<div data-planche-agent-proposition-journal><SectionPliable nom="agents-propositions-journal" titre={t("planche.agents.proposition.historique")} resume={t("planche.agents.proposition.historique.resume",{n:String(journal.length)})}>
       {journal.map(x=><details key={x.id}><summary>{t("planche.agents.proposition.auteur")} : {x.demande.proposition.nom}</summary>
         <p>{x.demande.demande}</p><code>{x.empreinte}</code><pre>{x.demande.script??JSON.stringify(x.demande.proposition,null,2)}</pre>
         <button type="button" disabled={occupe} onClick={()=>void rejouer(x).then(ok=>{
           setAvis(ok?"rejeu":"indisponible");rafraichir(i=>i+1);
         }).catch(()=>setAvis("indisponible"))}>{t("planche.agents.proposition.rejouer")}</button>
       </details>)}
-    </details>}
+    </SectionPliable></div>}
   </section>;
 }

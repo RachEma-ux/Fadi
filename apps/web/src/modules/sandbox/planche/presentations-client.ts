@@ -3,7 +3,7 @@
  * `/sandbox/presentations` (publications du compte : publier, lister, révoquer) et de `/presentation/api` (lecture
  * réservée au propriétaire et aux membres de ses organisations, jamais sans compte).
  */
-import type { PublicationPresentation } from "@parcours/sandbox-planche-model";
+import type { AudiencePublication, PublicationPresentation } from "@parcours/sandbox-planche-model";
 
 export const ADRESSE_PRESENTATIONS = "/sandbox/presentations";
 export const ADRESSE_LECTURE_PRESENTATION = "/presentation/api";
@@ -17,6 +17,11 @@ export interface PresentationPubliee {
   readonly echeance: string | null;
   readonly revoqueLe: string | null;
   readonly taille: number;
+  /** Lot A17 : qui peut ouvrir le lien ; `audienceReprise` = publication antérieure à ce choix, redevenue « moi seul ». */
+  readonly audience: AudiencePublication;
+  readonly audienceReprise: boolean;
+  /** Montrée aux membres d'un projet (« Contenus du projet »), quelle que soit l'audience du lien. */
+  readonly dansProjet: boolean;
 }
 
 export interface LecturePresentation {
@@ -63,15 +68,19 @@ export async function lireLecteurHorsLigne(): Promise<{ script: string; feuille:
 
 export const listerPresentations = (): Promise<{ presentations: readonly PresentationPubliee[]; organisations: number }> => appeler(ADRESSE_PRESENTATIONS);
 
-export const publierPresentation = async (publication: PublicationPresentation, echeance: string | null): Promise<PresentationPubliee> =>
-  (await appeler<{ presentation: PresentationPubliee }>(ADRESSE_PRESENTATIONS, { method: "POST", body: JSON.stringify({ publication, echeance }) })).presentation;
+export const publierPresentation = async (publication: PublicationPresentation, echeance: string | null, audience: AudiencePublication): Promise<PresentationPubliee> =>
+  (await appeler<{ presentation: PresentationPubliee }>(ADRESSE_PRESENTATIONS, { method: "POST", body: JSON.stringify({ publication, echeance, audience }) })).presentation;
+
+/** Restreindre ou ouvrir l'audience d'une publication active, sans la révoquer (lot A17). */
+export const changerAudiencePresentation = async (jeton: string, audience: AudiencePublication): Promise<PresentationPubliee> =>
+  (await appeler<{ presentation: PresentationPubliee }>(`${ADRESSE_PRESENTATIONS}/${encodeURIComponent(jeton)}/audience`, { method: "POST", body: JSON.stringify({ audience }) })).presentation;
 
 export const revoquerPresentation = async (jeton: string): Promise<PresentationPubliee> =>
   (await appeler<{ presentation: PresentationPubliee }>(`${ADRESSE_PRESENTATIONS}/${encodeURIComponent(jeton)}/revoquer`, { method: "POST", body: "{}" })).presentation;
 
 export const lirePresentation = (jeton: string): Promise<LecturePresentation> => appeler<LecturePresentation>(`${ADRESSE_LECTURE_PRESENTATION}/${encodeURIComponent(jeton)}`);
 
-/** Adresse du lien (page de l'application ; s'ouvre après connexion, pour les organisations du propriétaire). */
+/** Adresse du lien (page de l'application ; s'ouvre après connexion, pour le propriétaire ou selon l'audience). */
 export const adressePresentation = (jeton: string, origine: string): string => `${origine}/presentation/${jeton}`;
 
 /** Active : ni révoquée ni échue (échéance passée, jour de l'appareil). */

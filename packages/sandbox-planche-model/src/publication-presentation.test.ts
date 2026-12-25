@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FORMAT_PUBLICATION, LIMITE_PUBLICATION, ambiancePubliee, controlerPublication, echeanceValide, octetsBase64, resumePublication, tailleHorsLigne, taillePublication } from "./publication-presentation.js";
+import { AUDIENCE_PAR_DEFAUT, AUDIENCES_PUBLICATION, FORMAT_PUBLICATION, audienceValide, LIMITE_PUBLICATION, ambiancePubliee, controlerPublication, echeanceValide, octetsBase64, resumePublication, tailleHorsLigne, taillePublication } from "./publication-presentation.js";
 
 const b64 = (n: number) => Buffer.alloc(n, 7).toString("base64");
 const son = { nom: "vent.wav", type: "audio/wav" as const, donnees: `data:audio/wav;base64,${b64(30)}`, taille: 30, origine: "fichiers" as const };
@@ -30,10 +30,24 @@ describe("publication de la présentation", () => {
   it("résume interrupteurs et sons ; échéance réelle", () => {
     const a = ambiancePubliee({ halo: false, son: false });
     expect(a).toEqual({ environnement: true, halo: false, etalonnage: true, etiquettes: true, son: false });
-    expect(resumePublication({ plans: 3, sautes: 1, ambiance: a, sons: { arrivee: son } })).toEqual({ plans: 3, sautes: 1, allumes: 3, interrupteurs: 5, sons: 1, octetsSons: 30 });
+    expect(resumePublication({ plans: 3, sautes: 1, ambiance: a, sons: { arrivee: son } })).toEqual({ plans: 3, scenes: 0, sautes: 1, allumes: 3, interrupteurs: 5, sons: 1, octetsSons: 30 });
     expect(echeanceValide(null)).toBe(true);
     expect(echeanceValide("2026-12-31")).toBe(true);
     expect(echeanceValide("2026-02-31")).toBe(false);
+  });
+});
+
+describe("audience d'un lien publié (A17)", () => {
+  it("privé par défaut : « moi » ; deux valeurs seulement", () => {
+    expect(AUDIENCE_PAR_DEFAUT).toBe("moi");
+    expect(AUDIENCES_PUBLICATION).toEqual(["moi", "organisations"]);
+    expect(audienceValide("moi")).toBe(true);
+    expect(audienceValide("organisations")).toBe(true);
+    for (const v of ["public", "", null, undefined, 1, "Moi"]) expect(audienceValide(v)).toBe(false);
+  });
+  it("le résumé compte les scènes de « Mes scènes » du parcours", () => {
+    const a = ambiancePubliee({});
+    expect(resumePublication({ plans: 4, scenes: 1, sautes: 0, ambiance: a, sons: {} })).toMatchObject({ plans: 4, scenes: 1 });
   });
 });
 

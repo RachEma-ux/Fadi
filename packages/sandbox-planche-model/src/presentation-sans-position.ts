@@ -7,6 +7,7 @@
  * (`extras.situe`) et la scène dit qu'elle l'a fait (`extras.fadi.objetsSitues`), terrain éclaté compris. Une présentation
  * publiée avant cette marque n'est donc pas montrable : son auteur la publie de nouveau.
  *
+ * L'image d'une matière est réduite à ses pixels : ses métadonnées (un appareil photo y écrit la position) partent toutes.
  * Un son est réduit à son flux audio : ses étiquettes ne sont pas lues, elles partent toutes.
  *
  * Limite de confiance : la marque des objets situés et les bornes de chaque maillage sont écrites par le navigateur de
@@ -14,14 +15,17 @@
  *
  * La copie est recomposée de ce qui est permis : les nœuds gardés et la géométrie qu'ils posent, rien d'autre du fichier.
  * Les octets d'un objet retiré n'y sont plus. Les noms techniques, que le lecteur n'affiche pas, sont laissés, ainsi que
- * la direction du soleil, calculée depuis l'Emplacement (le lecteur montre alors un ciel neutre).
+ * la direction du soleil, calculée depuis l'Emplacement, et la lumière des pièces calculée avec elle. À la place, la copie
+ * porte la lumière d'un ciel uniforme, sans soleil, que la publication range à part (`lumiereSansPosition`).
  */
-import { type CopieRefusee, ELOIGNEMENT_MAX, enBase64, enDegres, MARQUE_SITUES, masquer, type ObjetSitue, texteSitue, tropImbrique } from "./copie-sans-position.js";
+import { type CopieRefusee, ELOIGNEMENT_MAX, enBase64, enDegres, MARQUE_SITUES, masquer, octetsImageSansMetadonnees, type ObjetSitue, texteSitue, tropImbrique } from "./copie-sans-position.js";
 import { type SonPlan, TAILLE_SON_MAX } from "./presentation.js";
 import { sonSansMetadonnees } from "./son-sans-metadonnees.js";
 import { decoderBase64 } from "./formats-3d.js";
 import type { PublicationPresentation } from "./publication-presentation.js";
-import { decomposerGlb, FORMAT_SCENE_PRESENTATION, glbDeScene, type GltfDecompose } from "./scene-presentation.js";
+import { CLE_CIEL_UNIFORME } from "./lumiere-gltf.js";
+import { estPlacementImage } from "./surface-matiere.js";
+import { decomposerGlb, FORMAT_SCENE_PRESENTATION, glbDeScene, TRANSFORMATION_TEXTURE, type GltfDecompose } from "./scene-presentation.js";
 
 export interface PresentationLue {
   readonly nom: string;
@@ -47,6 +51,7 @@ const PROFONDEUR_MAX = 200, MESURES_MAX = 2_000_000;
 /** Scène que Fadi n'écrit pas : la lecture s'arrête là. */
 class SceneRefusee extends Error {}
 const MESHOPT = "EXT_meshopt_compression";
+const COTE_LUMIERE_MAX = 4096;
 const aligne = (n: number) => Math.ceil(n / 4) * 4;
 const loin = (v: readonly number[]) => v.some((x) => !Number.isFinite(x) || Math.abs(x) > ELOIGNEMENT_MAX);
 
@@ -75,13 +80,14 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
   const fadi = objet(objet(scene["extras"])["fadi"]);
   if (fadi["format"] !== FORMAT_SCENE_PRESENTATION) return illisible;
   if (fadi["objetsSitues"] !== MARQUE_SITUES) return { ok: false, motif: "a-republier" };
-  if ([...nombresOuTextes(j["extensionsUsed"]), ...nombresOuTextes(j["extensionsRequired"])].some((x) => x !== MESHOPT)) return illisible;
+  if ([...nombresOuTextes(j["extensionsUsed"]), ...nombresOuTextes(j["extensionsRequired"])].some((x) => x !== MESHOPT && x !== TRANSFORMATION_TEXTURE)) return illisible;
 
   const noeudsSource = liste(j["nodes"]), maillagesSource = liste(j["meshes"]), accesseursSource = liste(j["accessors"]), vuesSource = liste(j["bufferViews"]), matieresSource = liste(j["materials"]);
   const noeuds: Json[] = [], maillages: Json[] = [], accesseurs: Json[] = [], vues: Json[] = [], morceaux: { octets: Uint8Array; debut: number }[] = [];
   const noeudGarde = new Map<number, number>(), maillageGarde = new Map<number, number>(), accesseurGarde = new Map<number, number>();
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   const objets: ObjetSitue[] = [];
+  const uniforme = lumiereUniforme(fadi["lumiereSansPosition"]);
   let longueur = 0, repli = 0, mesures = 0, eloigne = false, lisible = true;
   let facesRetirees = 0;
 
@@ -102,7 +108,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
       repli = aligne(repli + Number(v["byteLength"] ?? 0));
     } else vues.push({ buffer: 0, byteOffset: longueur, ...garder(v, ["byteLength", "byteStride", "target"]) });
     longueur = aligne(longueur + taille);
-    accesseurs.push({ bufferView: vues.length - 1, ...garder(a, ["componentType", "count", "type", "min", "max"]) });
+    accesseurs.push({ bufferView: vues.length - 1, ...garder(a, ["componentType", "normalized", "count", "type", "min", "max"]) });
     accesseurGarde.set(i, accesseurs.length - 1);
     return accesseurs.length - 1;
   };
@@ -113,7 +119,11 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
       const a = objet(p["attributes"]);
       if (typeof a["POSITION"] !== "number" || typeof p["indices"] !== "number") lisible = false;
       return {
-        attributes: Object.fromEntries(["POSITION", "NORMAL"].filter((k) => typeof a[k] === "number").map((k) => [k, accesseur(a[k] as number)])),
+        attributes: {
+          ...Object.fromEntries(["POSITION", "NORMAL", "TEXCOORD_0"].filter((k) => typeof a[k] === "number").map((k) => [k, accesseur(a[k] as number)])),
+          // Les coordonnées de la lumière du ciel uniforme prennent la place de celles de la lumière du soleil, qui restent dehors.
+          ...(uniforme && typeof a["TEXCOORD_2"] === "number" ? { TEXCOORD_1: accesseur(a["TEXCOORD_2"]) } : {}),
+        },
         indices: accesseur(p["indices"] as number),
         ...garder(p, ["mode", "material"]),
       };
@@ -165,12 +175,14 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
     const f = objet(extras["fadi"]);
     const etiquette = f["etiquette"] === undefined ? null : garder(objet(f["etiquette"]), ["local", "numero", "nom", "surface", "niveau"]);
     if (etiquette) for (const k of ["numero", "nom", "niveau"]) texte("local", etiquette[k]);
+    const objetEtiquete = f["objet"] === undefined ? null : garder(objet(f["objet"]), ["nature", "repere", "genre", "largeur", "hauteur", "niveau", "facade", "local"]);
+    if (objetEtiquete) for (const k of ["repere", "niveau"]) texte("local", objetEtiquete[k]);
     if (typeof n["mesh"] === "number") mesurer(n["mesh"], monde);
     const sortie: Json = {
       ...garder(n, ["camera"]),
       ...(nombres(n["matrix"]).length === 16 ? { matrix: nombres(n["matrix"]) } : n["translation"] ? { translation: nombres(n["translation"]) } : {}),
       ...(typeof n["mesh"] === "number" ? { mesh: maillage(n["mesh"]) } : {}),
-      ...(etiquette ? { extras: { fadi: { etiquette } } } : typeof f["plan"] === "number" ? { extras: { fadi: { plan: f["plan"] } } } : {}),
+      ...(etiquette ? { extras: { fadi: { etiquette } } } : objetEtiquete ? { extras: { fadi: { objet: objetEtiquete } } } : typeof f["plan"] === "number" ? { extras: { fadi: { plan: f["plan"] } } } : {}),
     };
     noeuds.push(sortie);
     const index = noeuds.length - 1;
@@ -190,20 +202,72 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
   if (!lisible) return illisible;
   if (eloigne || (maillages.length && enDegres([min[0]!, min[2]!], [max[0]!, max[2]!]))) return { ok: false, motif: "geometrie-projetee" };
 
+  const imagesSource = liste(j["images"]), texturesSource = liste(j["textures"]);
+  const images: Json[] = [], textures: Json[] = [], textureGardee = new Map<number, number>();
+  /** Image nettoyée, rangée dans la copie. Fadi n'écrit que du PNG et du JPEG dans le fichier ; toute autre forme est refusée. */
+  const imageNette = (image: Json | undefined): number => {
+    const vue = image && vuesSource[image["bufferView"] as number];
+    const debut = Number(vue?.["byteOffset"] ?? 0), taille = Number(vue?.["byteLength"]);
+    if (!vue || (vue["buffer"] ?? 0) !== 0 || vue["extensions"] !== undefined || !(debut >= 0) || !(taille > 0) || debut + taille > source.bin.byteLength) throw new SceneRefusee();
+    const type = image["mimeType"] as string, net = octetsImageSansMetadonnees(type, source.bin.subarray(debut, debut + taille));
+    if (!net) throw new SceneRefusee();
+    vues.push({ buffer: 0, byteOffset: longueur, byteLength: net.length });
+    morceaux.push({ octets: net, debut: longueur });
+    longueur = aligne(longueur + net.length);
+    images.push({ bufferView: vues.length - 1, mimeType: type });
+    return images.length - 1;
+  };
+  /** Pas propre d'une image : quatre nombres. */
+  let transformees = false;
+  const pas = (v: unknown): Json => {
+    const x = objet(objet(v)["extensions"])[TRANSFORMATION_TEXTURE];
+    if (x === undefined) return {};
+    const p = { decalage: objet(x)["offset"], echelle: objet(x)["scale"] };
+    if (!estPlacementImage(p)) throw new SceneRefusee();
+    transformees = true;
+    return { extensions: { [TRANSFORMATION_TEXTURE]: { offset: [...p.decalage], scale: [...p.echelle] } } };
+  };
+  /** Texture d'une matière : son image nettoyée. */
+  const texture = (v: unknown): Json => {
+    const i = objet(v)["index"] as number, deja = textureGardee.get(i);
+    if (deja !== undefined) return { index: deja, ...pas(v) };
+    if (textures.length >= texturesSource.length) throw new SceneRefusee();
+    textures.push({ sampler: 0, source: imageNette(imagesSource[texturesSource[i]?.["source"] as number]) });
+    textureGardee.set(i, textures.length - 1);
+    return { index: textures.length - 1, ...pas(v) };
+  };
+  // Seules les matières des maillages gardés emportent leur image : celle d'un objet retiré n'est plus dans le fichier.
+  const employees = new Set(maillages.flatMap((x) => liste(x["primitives"]).map((p) => p["material"])));
+  const matieres = matieresSource.map((m, i) => {
+    const pbr = objet(m["pbrMetallicRoughness"]);
+    const images = (o: Json, cles: readonly string[]): Json => Object.fromEntries(employees.has(i) ? cles.flatMap((k) => (o[k] !== undefined ? [[k, texture(o[k])]] : [])) : []);
+    return { ...garder(m, ["doubleSided", "alphaMode"]), ...images(m, ["normalTexture", "occlusionTexture"]), pbrMetallicRoughness: { ...matiere(pbr), ...images(pbr, ["baseColorTexture", "metallicRoughnessTexture"]) } };
+  });
+  const lumiere = uniforme && { cle: CLE_CIEL_UNIFORME, image: imageNette(imagesSource[uniforme.image]), largeur: uniforme.largeur, hauteur: uniforme.hauteur, expositions: uniforme.expositions };
   const bin = new Uint8Array(longueur);
   for (const m of morceaux) bin.set(m.octets, m.debut);
   const json: Json = {
     asset: { version: "2.0" },
     scene: 0,
-    scenes: [{ nodes: racines, extras: { fadi: { ...garder(fadi, ["format", "version", "nom", "champDeVision", "objetsSitues"]), plans } } }],
+    scenes: [{ nodes: racines, extras: { fadi: { ...garder(fadi, ["format", "version", "nom", "champDeVision", "objetsSitues"]), plans, ...(lumiere ? { lumiere } : {}) } } }],
     nodes: noeuds,
     ...(maillages.length ? { meshes: maillages, accessors: accesseurs, bufferViews: vues } : {}),
-    ...(matieresSource.length ? { materials: matieresSource.map((m) => ({ ...garder(m, ["doubleSided", "alphaMode"]), pbrMetallicRoughness: matiere(objet(m["pbrMetallicRoughness"])) })) } : {}),
+    ...(matieres.length ? { materials: matieres } : {}),
+    ...(images.length ? { images, textures, samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }] } : {}),
     ...(j["cameras"] ? { cameras: liste(j["cameras"]).map((c) => garder(c, ["type", "perspective"])) } : {}),
     ...(longueur ? { buffers: [{ byteLength: longueur }, ...(repli ? [{ byteLength: repli, extensions: { [MESHOPT]: { fallback: true } } }] : [])] } : {}),
-    ...(repli ? { extensionsUsed: [MESHOPT], extensionsRequired: [MESHOPT] } : {}),
+    ...(repli || transformees ? { extensionsUsed: [...(repli ? [MESHOPT] : []), ...(transformees ? [TRANSFORMATION_TEXTURE] : [])] } : {}),
+    ...(repli ? { extensionsRequired: [MESHOPT] } : {}),
   };
   return tropImbrique(json) ? illisible : { ok: true, scene: { json, bin }, objets, facesRetirees };
+}
+/** Lumière du ciel uniforme, telle que Fadi l'écrit : des nombres seulement ; son nom est écrit par le serveur. `null` sans elle. */
+function lumiereUniforme(v: unknown): { image: number; largeur: number; hauteur: number; expositions: number[] } | null {
+  if (v === undefined) return null;
+  const { image, largeur, hauteur, expositions } = objet(v);
+  const entier = (x: unknown, max: number): x is number => Number.isInteger(x) && (x as number) >= 0 && (x as number) <= max;
+  if (!entier(image, 1e6) || !entier(largeur, COTE_LUMIERE_MAX) || !entier(hauteur, COTE_LUMIERE_MAX) || !Array.isArray(expositions) || !expositions.every((x) => Number.isFinite(x))) throw new SceneRefusee();
+  return { image, largeur, hauteur, expositions: expositions as number[] };
 }
 const matiere = (m: Json): Json => ({ ...garder(m, ["metallicFactor", "roughnessFactor"]), ...(m["baseColorFactor"] ? { baseColorFactor: nombres(m["baseColorFactor"]) } : {}) });
 const nombresOuTextes = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);

@@ -19,6 +19,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BORNES_MATIERES } from "@parcours/sandbox-planche-model";
 import { bibliothequeAdminApi, enBase64, matieresAdminApi, refusFichier, type EssaiMatieres, type ImageJointe } from "../../lib/bibliotheque-admin";
 import { LANGUE_INTERFACE, t, type CleMessage } from "../../modules/sandbox/messages";
+import { contenuSurface } from "../../modules/sandbox/planche/section-surface";
 import { produireManquants } from "../../modules/sandbox/planche/producteur-derives";
 import { deposerDerive, lireTexture } from "../../modules/sandbox/planche/textures-client";
 
@@ -211,7 +212,7 @@ function CellulesTexture({ x, vignettes }: { x: EssaiMatieres["nouvelles"][numbe
   const v = vignettes.get(tx.empreinte);
   return (
     <>
-      <td>{v ? <img src={v.url} alt="" width={64} height={28} style={{ objectFit: "cover", borderRadius: 3, verticalAlign: "middle" }} data-admin-matieres-vignette={x.id} /> : "—"}</td>
+      <td>{v ? <img src={v.url} alt="" width={64} height={28} style={{ objectFit: "cover", borderRadius: 3, verticalAlign: "middle" }} data-admin-matieres-vignette={x.id} /> : "—"}{x.surface && <small data-admin-matieres-surface={x.id} style={{ display: "block" }}>{contenuSurface(x.surface)}</small>}</td>
       <td data-admin-matieres-taille={x.id}>{mm(tx.largeur)} × {mm(tx.hauteur)} mm</td>
       <td>{tx.largeurPx} × {tx.hauteurPx}{v ? ` · ${ko(v.taille)}` : ""}</td>
       <td>{tx.licence}{tx.auteur ? ` · ${tx.auteur}` : ""}</td>

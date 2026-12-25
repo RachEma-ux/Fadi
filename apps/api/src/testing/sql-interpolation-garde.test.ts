@@ -67,6 +67,8 @@ const ACCEPTE: Record<string, number> = {
   "routes/geodata/territoires.ts": 10,
   // F11.6 (#821) : liste fixe de colonnes COLONNES (constante du module) dans RETURNING, aucune valeur interpolée.
   "routes/sandbox-chiffrage.ts": 1,
+  // A17 : fragment fixe ACTIVE (constante du module) dans la relecture d'une publication ; jeton et compte en paramètres liés.
+  "routes/sandbox-presentations.ts": 1,
   "testing/guarded-test-pool.ts": 1,
 };
 

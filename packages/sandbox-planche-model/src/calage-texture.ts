@@ -22,7 +22,18 @@ import { cross, dot, len, normalize, sub, type Vec3 } from "./vecteur.js";
 
 export type ProjectionTexture = "plane" | "boite" | "cylindrique";
 
-export interface CalageTexture {
+/**
+ * (X-398) Placement lu dans un fichier importé : (u, v) y est donné sommet par sommet. Sur une face plane il s'écrit
+ * exactement u = u0·x + u1·y + u2·z + u3 (de même v, vers le haut), en coordonnées du contexte de la face.
+ */
+export type CalageFichier = {
+  readonly projection: "fichier";
+  readonly u: readonly [number, number, number, number];
+  readonly v: readonly [number, number, number, number];
+} & { readonly [C in Exclude<keyof CalageMotif, "projection">]?: undefined };
+export type CalageTexture = CalageMotif | CalageFichier;
+
+export interface CalageMotif {
   readonly projection: ProjectionTexture;
   /** Origine du motif (plane, boîte) ou point de l'axe (cylindrique), en coordonnées du contexte de la face. */
   readonly origine: Vec3;
@@ -47,6 +58,8 @@ const positif = (v: unknown) => v === undefined || (fini(v) && v > 0 && v < 1e6)
 export function estCalageTexture(v: unknown): v is CalageTexture {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
   const c = v as Record<string, unknown>;
+  const forme = (x: unknown) => Array.isArray(x) && x.length === 4 && x.every(fini);
+  if (c["projection"] === "fichier") return Object.keys(c).length === 3 && forme(c["u"]) && forme(c["v"]);
   if (Object.keys(c).some((k) => !["projection", "origine", "axeU", "axeV", "axe", "rayon", "largeur", "hauteur"].includes(k))) return false;
   if (!estVec(c["origine"]) || !unitaire(c["axeU"]) || !positif(c["largeur"]) || !positif(c["hauteur"])) return false;
   if (c["projection"] === "plane") return c["axeV"] === undefined && c["axe"] === undefined && c["rayon"] === undefined;
@@ -58,7 +71,59 @@ export function estCalageTexture(v: unknown): v is CalageTexture {
 const projeter = (d: Vec3, n: Vec3): Vec3 => sub(d, { x: n.x * dot(d, n), y: n.y * dot(d, n), z: n.z * dot(d, n) });
 
 /** Taille du motif retenue : celle du calage, sinon la taille réelle de la texture. */
-export const tailleMotif = (t: { readonly largeur: number; readonly hauteur: number }, c?: CalageTexture): { largeur: number; hauteur: number } => ({ largeur: c?.largeur ?? t.largeur, hauteur: c?.hauteur ?? t.hauteur });
+export const tailleMotif = (t: { readonly largeur: number; readonly hauteur: number }, c?: CalageTexture): { largeur: number; hauteur: number } => (c && c.projection !== "fichier" ? { largeur: c.largeur ?? t.largeur, hauteur: c.hauteur ?? t.hauteur } : { largeur: t.largeur, hauteur: t.hauteur });
+
+type Forme = CalageFichier["u"];
+const valeur = (f: Forme, p: Vec3): number => f[0] * p.x + f[1] * p.y + f[2] * p.z + f[3];
+
+/**
+ * Placement d'un triangle d'après les (u, v) de ses trois sommets, v vers le haut ; `null` s'il est dégénéré. Sept chiffres
+ * suffisent aux pentes ; le reste est repris au centre du triangle, pour que l'arrondi ne dépende pas de sa position.
+ */
+export function calageDesSommets(points: readonly [Vec3, Vec3, Vec3], uv: readonly (readonly [number, number])[]): CalageFichier | null {
+  const [a, b, c] = points, e = sub(b, a), f = sub(c, a);
+  const ee = dot(e, e), ff = dot(f, f), ef = dot(e, f), det = ee * ff - ef * ef;
+  if (!(det > 0)) return null;
+  const g = { x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3, z: (a.z + b.z + c.z) / 3 };
+  const forme = (k: 0 | 1): Forme => {
+    const d1 = uv[1]![k] - uv[0]![k], d2 = uv[2]![k] - uv[0]![k];
+    const p = (d1 * ff - d2 * ef) / det, q = (d2 * ee - d1 * ef) / det;
+    const pente = (x: number, y: number) => Number((p * x + q * y).toPrecision(7));
+    const r: [number, number, number, number] = [pente(e.x, f.x), pente(e.y, f.y), pente(e.z, f.z), 0];
+    r[3] = Number(((uv[0]![k] + uv[1]![k] + uv[2]![k]) / 3 - valeur(r, g)).toFixed(6));
+    return r;
+  };
+  const r: CalageFichier = { projection: "fichier", u: forme(0), v: forme(1) };
+  return estCalageTexture(r) ? r : null;
+}
+
+/** Vrai si deux placements donnent le même (u, v) à chacun de ces points. */
+export const memePlacement = (a: CalageFichier, b: CalageFichier, points: readonly Vec3[], ecart = 1e-4): boolean =>
+  points.every((p) => Math.abs(valeur(a.u, p) - valeur(b.u, p)) < ecart && Math.abs(valeur(a.v, p) - valeur(b.v, p)) < ecart);
+
+/** (u, v) d'un placement au point `p`, v vers le haut. */
+export const uvDuPlacement = (k: CalageFichier, p: Vec3): [number, number] => [valeur(k.u, p), valeur(k.v, p)];
+
+/** Le même calage dans un repère dont l'origine est en `d`. */
+export function decalerCalage(k: CalageTexture, d: Vec3): CalageTexture {
+  if (k.projection !== "fichier") return { ...k, origine: sub(k.origine, d) };
+  const f = (x: Forme): Forme => [x[0], x[1], x[2], valeur(x, d)];
+  return { ...k, u: f(k.u), v: f(k.v) };
+}
+
+/** Taille réelle moyenne d'une répétition de l'image (m), pondérée par l'aire des faces ; `null` si l'image n'y varie pas. */
+export function tailleDuPlacement(faces: readonly { readonly calage: CalageFichier; readonly aire: number }[]): { largeur: number; hauteur: number } | null {
+  const cote = (k: "u" | "v"): number => {
+    let s = 0, aire = 0;
+    for (const f of faces) {
+      const pente = Math.hypot(f.calage[k][0], f.calage[k][1], f.calage[k][2]);
+      if (pente > 1e-6) (s += f.aire * pente), (aire += f.aire);
+    }
+    return s > 0 ? Math.round((aire / s) * 1e4) / 1e4 : 0;
+  };
+  const largeur = cote("u"), hauteur = cote("v");
+  return largeur > 0 && hauteur > 0 ? { largeur, hauteur } : null;
+}
 
 /** Repère (u, v) d'un plan de projection, u le long de `axe` projeté sur le plan de normale n ; `null` si dégénéré. */
 function repereDansPlan(n: Vec3, axe: Vec3): { u: Vec3; v: Vec3 } | null {
@@ -74,6 +139,7 @@ function repereDansPlan(n: Vec3, axe: Vec3): { u: Vec3; v: Vec3 } | null {
  */
 export function coordonneesCalees(exterieur: readonly Vec3[], normale: Vec3, t: { readonly largeur: number; readonly hauteur: number }, calage: CalageTexture | undefined, points: readonly Vec3[]): number[] | null {
   if (!calage) return coordonneesTexture(exterieur, normale, t, points);
+  if (calage.projection === "fichier") return points.flatMap((p) => [valeur(calage.u, p), valeur(calage.v, p)]);
   const { largeur: L, hauteur: H } = tailleMotif(t, calage);
   const n = normalize(normale);
   const o = calage.origine;
@@ -140,7 +206,7 @@ export function reglagesCalage(exterieur: readonly Vec3[], normale: Vec3, t: { r
  * Calage plan d'une face depuis des réglages relatifs. La taille n'est gardée que si elle diffère de la taille réelle
  * de la texture (sinon la texture la donne). `null` si la face est dégénérée ou les réglages invalides.
  */
-export function calageDepuisReglages(exterieur: readonly Vec3[], normale: Vec3, t: { readonly largeur: number; readonly hauteur: number }, r: ReglagesCalage): CalageTexture | null {
+export function calageDepuisReglages(exterieur: readonly Vec3[], normale: Vec3, t: { readonly largeur: number; readonly hauteur: number }, r: ReglagesCalage): CalageMotif | null {
   const D = repereTexture(exterieur, normale);
   if (!D || ![r.decalageU, r.decalageV, r.angle, r.largeur, r.hauteur].every(fini) || r.largeur <= 0 || r.hauteur <= 0) return null;
   const a = (r.angle * Math.PI) / 180;
@@ -177,7 +243,7 @@ function arretePlusLongue(exterieur: readonly Vec3[]): { depart: Vec3; direction
 }
 
 /** « Fil du bois » : motif le long de l'arête la plus longue, départ à son premier sommet ; la taille est gardée. */
-export function calageFilDuBois(exterieur: readonly Vec3[], normale: Vec3, avant?: CalageTexture): CalageTexture | null {
+export function calageFilDuBois(exterieur: readonly Vec3[], normale: Vec3, avant?: CalageTexture): CalageMotif | null {
   const a = arretePlusLongue(exterieur);
   if (!a || exterieur.length < 3) return null;
   const R = repereDansPlan(normalize(normale), a.direction);
@@ -186,7 +252,7 @@ export function calageFilDuBois(exterieur: readonly Vec3[], normale: Vec3, avant
 }
 
 /** Projection boîte d'un ensemble de points : repère du contexte (x, y), origine au coin bas de la boîte englobante. */
-export function calageBoite(points: readonly Vec3[]): CalageTexture | null {
+export function calageBoite(points: readonly Vec3[]): CalageMotif | null {
   if (!points.length) return null;
   const min = { x: Math.min(...points.map((p) => p.x)), y: Math.min(...points.map((p) => p.y)), z: Math.min(...points.map((p) => p.z)) };
   return { projection: "boite", origine: min, axeU: { x: 1, y: 0, z: 0 }, axeV: { x: 0, y: 1, z: 0 } };
@@ -196,7 +262,7 @@ export function calageBoite(points: readonly Vec3[]): CalageTexture | null {
  * Projection cylindrique d'un ensemble de points : axe le long de la plus grande dimension de la boîte englobante
  * (z pour un poteau debout), passant par son centre ; rayon = distance moyenne des points à l'axe.
  */
-export function calageCylindre(points: readonly Vec3[]): CalageTexture | null {
+export function calageCylindre(points: readonly Vec3[]): CalageMotif | null {
   if (points.length < 3) return null;
   const min = { x: Math.min(...points.map((p) => p.x)), y: Math.min(...points.map((p) => p.y)), z: Math.min(...points.map((p) => p.z)) };
   const max = { x: Math.max(...points.map((p) => p.x)), y: Math.max(...points.map((p) => p.y)), z: Math.max(...points.map((p) => p.z)) };

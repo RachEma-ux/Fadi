@@ -162,9 +162,10 @@ export interface ResultatImport {
   readonly occurrences: readonly Id[];
 }
 
-/** Triangles d'un maillage lu, à l'échelle (mètres), sans les triangles d'aire nulle (comptés). */
-export function trianglesDuMaillage(mesh: MaillageLu, echelle: number): { readonly triangles: [Vec3, Vec3, Vec3][]; readonly ignores: number } {
+/** Triangles d'un maillage lu, à l'échelle (mètres), sans les triangles d'aire nulle (comptés) ; `rangs` : place de chacun dans le maillage lu. */
+export function trianglesDuMaillage(mesh: MaillageLu, echelle: number): { readonly triangles: [Vec3, Vec3, Vec3][]; readonly rangs: number[]; readonly ignores: number } {
   const tris: [Vec3, Vec3, Vec3][] = [];
+  const rangs: number[] = [];
   let ignores = 0;
   const p = (i: number): Vec3 => scale(v3(mesh.positions[i * 3] as number, mesh.positions[i * 3 + 1] as number, mesh.positions[i * 3 + 2] as number), echelle);
   for (let k = 0; k < mesh.triangles.length; k += 3) {
@@ -172,9 +173,9 @@ export function trianglesDuMaillage(mesh: MaillageLu, echelle: number): { readon
     const b = p(mesh.triangles[k + 1] as number);
     const c = p(mesh.triangles[k + 2] as number);
     if (len(cross(sub(b, a), sub(c, a))) < 1e-12) ignores++;
-    else tris.push([a, b, c]);
+    else tris.push([a, b, c]), rangs.push(k / 3);
   }
-  return { triangles: tris, ignores };
+  return { triangles: tris, rangs, ignores };
 }
 
 /** Contenus prêts à poser (étape coûteuse, faite dans le travailleur d'import) ; `progression` reçoit le total des triangles traités. */

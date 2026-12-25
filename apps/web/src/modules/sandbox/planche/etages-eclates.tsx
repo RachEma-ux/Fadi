@@ -284,6 +284,24 @@ export function SurcoucheEtages({ vue, analyse, etat, pris, marges, onPrendre, o
 }
 
 /** Bandeau de la vue éclatée : résumé d'une ligne, Annuler, Rassembler ; déplié, écart, étages et ouvrages traversants. */
+/** Hauteur du bandeau sur la vue : au téléphone, la pastille du profil de rendu se pose au-dessus. */
+function useHauteurBandeau(bandeau: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const el = bandeau.current;
+    const cadre = el?.closest<HTMLElement>(".planche-vue-cadre");
+    if (!el || !cadre) return;
+    const mesurer = () => cadre.style.setProperty("--etages-bandeau-h", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    mesurer();
+    const Observateur = (el.ownerDocument.defaultView as (Window & typeof globalThis) | null)?.ResizeObserver;
+    const o = Observateur ? new Observateur(mesurer) : null;
+    o?.observe(el);
+    return () => {
+      o?.disconnect();
+      cadre.style.removeProperty("--etages-bandeau-h");
+    };
+  }, [bandeau]);
+}
+
 export function BandeauEtages({ vue, analyse, eclatee, onRegler, onPrendre, onAnnuler, onRassembler }: {
   vue: RefObject<VuePlanche | null>;
   analyse: AnalyseEtages;
@@ -320,8 +338,10 @@ export function BandeauEtages({ vue, analyse, eclatee, onRegler, onPrendre, onAn
     const [avant, apres] = [decalagesEtages(analyse, e), decalagesEtages(analyse, { ...e, ecart })];
     vue.current?.glisserEtages(new Map([...apres].map(([g, d]) => { const o = avant.get(g) ?? NUL; return [g, { x: d.x - o.x, y: d.y - o.y, z: d.z - o.z }]; })));
   };
+  const bandeau = useRef<HTMLElement>(null);
+  useHauteurBandeau(bandeau);
   return (
-    <section className={`planche-etages-bandeau${avis === "refus" || avis === "image" ? " a-avis" : ""}`} aria-label={t("planche.etages-eclates.titre")} onPointerDown={(x) => x.stopPropagation()} data-planche-etages-bandeau>
+    <section ref={bandeau} className={`planche-etages-bandeau${avis === "refus" || avis === "image" ? " a-avis" : ""}`} aria-label={t("planche.etages-eclates.titre")} onPointerDown={(x) => x.stopPropagation()} data-planche-etages-bandeau>
       {ouvert && (
         <div className="planche-etages-details" data-etages-details>
           <label className="planche-etages-curseur">
@@ -385,8 +405,10 @@ export function BandeauEtages({ vue, analyse, eclatee, onRegler, onPrendre, onAn
 
 /** Aucun étage à écarter : « non évalué », avec le chemin vers le panneau Niveaux. */
 export function EtagesNonEvalues({ raison, onNiveaux, onFermer }: { raison: "niveaux" | "objets" | "hauteur"; onNiveaux: () => void; onFermer: () => void }) {
+  const bandeau = useRef<HTMLElement>(null);
+  useHauteurBandeau(bandeau);
   return (
-    <section className="planche-etages-bandeau" aria-label={t("planche.etages-eclates.titre")} onPointerDown={(x) => x.stopPropagation()} data-planche-etages-non-evalues={raison}>
+    <section ref={bandeau} className="planche-etages-bandeau" aria-label={t("planche.etages-eclates.titre")} onPointerDown={(x) => x.stopPropagation()} data-planche-etages-non-evalues={raison}>
       <div className="planche-etages-barre">
         <IconeSandbox nom="etages" />
         <p role="status"><b>{t("planche.etages-eclates.non-evalue")}</b><span>{t(`planche.etages-eclates.non-evalue.${raison}`)}</span></p>

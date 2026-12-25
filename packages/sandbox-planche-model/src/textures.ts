@@ -179,8 +179,9 @@ export function retirerTextureMatiere(m: Modele, matiere: Id): Modele | null {
   const x = m.annotations?.materiaux[matiere];
   if (!x?.texture) return null;
   return modifierAnnotations(m, (a) => {
-    const { texture: _, coloris: _c, ...reste } = a.materiaux[matiere]!;
-    a.materiaux[matiere] = reste;
+    const { texture: _, coloris: _c, surface: s, ...reste } = a.materiaux[matiere]!;
+    // (FAB-176) Les images de surface suivent le motif de la texture ; la valeur de rugosité reste.
+    a.materiaux[matiere] = { ...reste, ...(s?.rugosite !== undefined ? { surface: { rugosite: s.rugosite } } : {}) };
     const employees = imagesEmployees(a.materiaux);
     for (const k of Object.keys(a.textures)) if (!employees.has(k)) delete a.textures[k];
   }).modele;

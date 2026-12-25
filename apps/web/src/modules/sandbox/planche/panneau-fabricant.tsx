@@ -34,7 +34,7 @@ export interface ResumeFabricant {
   readonly uniteLue: boolean;
   readonly axeLu: boolean;
   readonly omis: readonly string[];
-  readonly gltf?: { readonly compagnons: readonly string[]; readonly images: number; readonly normales: boolean; readonly draco: number; readonly meshopt: number };
+  readonly gltf?: { readonly compagnons: readonly string[]; readonly images: number; readonly normales: boolean; readonly draco: number; readonly meshopt: number; readonly gardees: number; readonly poids: string; readonly limite: string };
 }
 
 export interface ApercuStepFabricant {
@@ -195,7 +195,8 @@ export function PanneauFabricant({
         {lu.gltf.compagnons.length > 0 && <><h4>{t("planche.fabricant.lot.compagnons")}</h4><ul>{lu.gltf.compagnons.map((nom) => <li key={nom}>{nom}</li>)}</ul></>}
         {lu.gltf.draco > 0 && <p data-planche-fabricant-draco>{t("planche.fabricant.lot.draco", {n: String(lu.gltf.draco)})}</p>}
         {lu.gltf.meshopt > 0 && <p data-planche-fabricant-meshopt>{t("planche.fabricant.lot.meshopt", {n: String(lu.gltf.meshopt)})}</p>}
-        {lu.gltf.images > 0 && <p>{t("planche.fabricant.lot.images", {n: String(lu.gltf.images)})}</p>}
+        <p data-planche-fabricant-poids>{t("planche.fabricant.lot.poids", { poids: lu.gltf.poids, limite: lu.gltf.limite })}</p>
+        <p data-planche-fabricant-garde>{t("planche.fabricant.lot.garde")}{lu.gltf.images > 0 && ` ${t("planche.fabricant.lot.images", { n: String(lu.gltf.gardees), total: String(lu.gltf.images) })}`}</p>
         {lu.gltf.normales && <p>{t("planche.fabricant.lot.normales")}</p>}
       </section>}
       {annulerLecture && (lectureStep

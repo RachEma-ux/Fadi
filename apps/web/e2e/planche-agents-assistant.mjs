@@ -60,9 +60,9 @@ async function verifie(lg, largeur) {
     await page.locator("[data-planche-deux-temps-commande='agents']").waitFor();
     await page.keyboard.press("a");
   } else await page.locator("[data-planche-bouton-agents]").click();
-  const assistant = box.locator("[data-planche-assistant]"), ouvrir = assistant.getByRole("button", { name: t.assistant });
+  const assistant = box.locator("[data-planche-assistant]"), ouvrir = assistant.locator("summary", { hasText: t.assistant });
   await ouvrir.waitFor();
-  assert.equal(await ouvrir.getAttribute("aria-expanded"), "false");
+  assert.equal(await assistant.locator('[data-section-pliable="agents-assistant"]').evaluate(d => d.open), false);
   assert.equal(await assistant.evaluate(s => Boolean(s.compareDocumentPosition(document.querySelector("#planche-agents-jetons")) & Node.DOCUMENT_POSITION_PRECEDING) &&
     Boolean(s.compareDocumentPosition(document.querySelector("[data-planche-agents-propositions]")) & Node.DOCUMENT_POSITION_PRECEDING)), true);
   await ouvrir.click();

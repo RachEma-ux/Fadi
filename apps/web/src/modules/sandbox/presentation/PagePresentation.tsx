@@ -14,7 +14,7 @@ import { depuisBase64, ErreurPresentation, lirePresentation } from "../planche/p
 import "../sandbox.css";
 import "./page-presentation.css";
 
-type Etat = { genre: "chargement" } | { genre: "connexion" } | { genre: "indisponible" } | { genre: "erreur" } | { genre: "pret"; publication: PublicationPresentation };
+type Etat = { genre: "chargement" } | { genre: "connexion" } | { genre: "indisponible" } | { genre: "non_montrable" } | { genre: "erreur" } | { genre: "pret"; publication: PublicationPresentation };
 
 function Message({ etat, titre, texte, pied, action }: { etat: string; titre: string; texte: string; pied?: string; action?: { libelle: string; vers: string } }) {
   return (
@@ -44,7 +44,7 @@ export function PagePresentation() {
       .catch((e: unknown) => {
         if (annule) return;
         const code = e instanceof ErreurPresentation ? e.code : "";
-        setEtat({ genre: code === "connexion" ? "connexion" : code === "indisponible" ? "indisponible" : "erreur" });
+        setEtat({ genre: code === "connexion" ? "connexion" : code === "indisponible" || code === "non_montrable" ? code : "erreur" });
       });
     return () => { annule = true; };
   }, [jeton]);
@@ -62,6 +62,7 @@ export function PagePresentation() {
     );
   if (etat.genre === "indisponible")
     return <Message etat="indisponible" titre={t("planche.publication.page.indisponible.titre")} texte={t("planche.publication.page.indisponible.texte")} pied={t("planche.publication.page.indisponible.pied")} action={{ libelle: t("planche.publication.page.accueil"), vers: "/accueil" }} />;
+  if (etat.genre === "non_montrable") return <Message etat="non_montrable" titre={t("planche.publication.page.indisponible.titre")} texte={t("planche.publication.page.non-montrable")} action={{ libelle: t("planche.publication.page.accueil"), vers: "/accueil" }} />;
   if (etat.genre === "erreur") return <Message etat="erreur" titre={t("planche.publication.page.indisponible.titre")} texte={t("planche.publication.page.erreur")} />;
   const p = etat.publication;
   const tactile = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;

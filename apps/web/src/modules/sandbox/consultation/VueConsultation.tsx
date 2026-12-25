@@ -71,6 +71,8 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, dossie
         setPoints(suite);
         afficher(v, suite, null);
       },
+      // La mesure ne lit que les clics : un geste abandonné ne laisse rien.
+      abandon: () => undefined,
       outilCamera: () => (modeRef.current === "orbiter" ? "orbite" : null),
       navigation: () => NAVIGATION_DEFAUT,
       ...(textures ? { resoudreTexture: textures } : {}),

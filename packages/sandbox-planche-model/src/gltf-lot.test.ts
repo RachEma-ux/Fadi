@@ -50,8 +50,12 @@ it("l’archive glTF dédiée restitue l’entrée et tous les compagnons octet 
   const archive=ecrireArchiveLotGltf(liste);
   expect(lireArchiveLotGltf(archive)).toEqual(liste);
   expect(lireArchiveLotGltf(json.octets)).toBeNull();
-  const copie=JSON.parse(new TextDecoder().decode(archive));
-  copie.extras.fadiLotGltfV1.pieces[0].base64="!";
+  // Les archives d'avant (JSON, base 64) se relisent toujours.
+  const ancienne={asset:{version:"2.0"},extras:{fadiLotGltfV1:{format:"fadi-gltf-originals/1",pieces:liste.map((p)=>({nom:p.nom,octets:p.octets.length,base64:Buffer.from(p.octets).toString("base64")}))}}};
+  expect(lireArchiveLotGltf(oct(ancienne))).toEqual(liste);
+  expect(()=>lireArchiveLotGltf(archive.slice(0,-8))).toThrow();
+  const copie=structuredClone(ancienne);
+  copie.extras.fadiLotGltfV1.pieces[0]!.base64="!";
   expect(()=>lireArchiveLotGltf(oct(copie))).toThrow("invalides");
 });
 

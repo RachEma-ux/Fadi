@@ -9,6 +9,7 @@
  * - l'assistant, avec ce jeton, lit par /mcp/planche la version de la Planche enregistrée sur le serveur ; une autre
  *   Planche du compte est introuvable pour lui ; le journal de la boîte le montre ;
  * - révoquer : le jeton n'ouvre plus rien ;
+ * - sections pliées à l'ouverture, chacune avec son résumé ; boutons, champs et résumés d'au moins 44 px de haut ;
  * - au téléphone : bouton rond sans texte, boîte en plein écran ; aucune erreur JavaScript.
  *
  * Lit les courriels d'inscription (lib-inscription → lib-invitations : MAILPIT_URL ou API_LOG) : recette de CI, pas de préproduction.
@@ -18,6 +19,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-agents";
@@ -30,7 +32,10 @@ const check = (nom, ok, detail = "") => {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const erreurs = [];
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" }));
+/** Boutons, champs et résumés visibles de la boîte sous 44 px ; un bouton rond se choisit par sa ligne entière. */
+const tropPetits = (pg) => pg.locator("[data-planche-agents] .planche-agents-corps").evaluate((corps) => [...corps.querySelectorAll("button, summary, select, input:not([type=radio], [type=checkbox]), label:has(> input[type=radio])")]
+  .map((e) => ({ e, r: e.getBoundingClientRect() })).filter(({ r }) => r.width > 0 && r.height > 0 && r.height < 43.9).map(({ e, r }) => `${e.textContent?.trim().slice(0, 30) || Object.keys(e.dataset)[0] || e.className || e.type} : ${r.height}`));
 const page = await context.newPage();
 page.setDefaultTimeout(30000);
 page.on("pageerror", (e) => erreurs.push(e.message));
@@ -142,6 +147,7 @@ check("le journal montre ce que l'agent a lu", journal.includes("Claude bureau :
 await page.waitForFunction(() => document.querySelector("[data-planche-agents-ligne]")?.textContent?.includes("aujourd’hui"), null, { timeout: 5000 }).catch(() => {});
 check("dernier usage noté", (await lignes.first().innerText()).includes("aujourd’hui"));
 await page.screenshot({ path: `${OUT}/1a-agents.png` });
+{ const petits = await tropPetits(page); check("ordinateur : boutons, champs et résumés d'au moins 44 px", petits.length === 0, petits.join(" | ")); }
 
 // --- Révoquer ------------------------------------------------------------------------------------------------------------
 await page.locator("[data-planche-agents-revoquer]").first().click();
@@ -172,7 +178,16 @@ await pt.locator("[data-planche-agents]").waitFor();
 const pp = await pt.locator("[data-planche-agents]").boundingBox();
 const cadre = await pt.locator(".planche").boundingBox();
 check("téléphone : la boîte en plein écran", !!pp && !!cadre && Math.abs(pp.width - cadre.width) < 2 && Math.abs(pp.height - cadre.height) < 2, JSON.stringify({ pp, cadre }));
+const sections = pt.locator("[data-planche-agents] details[data-section-pliable]");
+check("téléphone : six sections de même forme, toutes pliées à l'ouverture", (await sections.count()) === 6 && (await pt.locator("[data-planche-agents] .planche-agents-corps details:not([data-section-pliable])").count()) === 0 && (await sections.evaluateAll((l) => l.every((d) => !d.open))));
+await pt.locator('[data-section-pliable="agents-jetons"] .planche-section-resume').getByText("Aucun jeton.", { exact: true }).waitFor();
+check("téléphone : résumé de « Créer un jeton »", (await pt.locator('[data-section-pliable="agents-creer"] .planche-section-resume').innerText()) === "30 jours, cette Planche seulement");
 await pt.screenshot({ path: `${OUT}/1c-telephone.png` });
+for (let i = 0; i < 6; i++) await sections.nth(i).locator("summary").first().tap();
+await pt.locator("[data-planche-agents-jours]").fill("0");
+check("téléphone : une validité à corriger se lit dans le résumé", (await pt.locator('[data-section-pliable="agents-creer"] .planche-section-resume').innerText()) === "Validité à corriger");
+{ const petits = await tropPetits(pt); check("téléphone : boutons, champs et résumés d'au moins 44 px", petits.length === 0, petits.join(" | ")); }
+await pt.screenshot({ path: `${OUT}/1c-telephone-ouvertes.png` });
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

@@ -30,6 +30,25 @@ surbrillance ne change pas le modèle.
   Le journal des lots effectivement appliqués reste en base. Les documents
   ne contiennent ni données sensibles ni fichiers de projet.
 
+## Assistant de présentation (AP-1, AP-2)
+
+- `planche_presentation_lire` rend le plan de vol accepté, l'ambiance et les
+  chiffres citables. Les stations sont relatives à la visée du premier plan :
+  ni l'emplacement, ni les coordonnées du dessin, ni une altitude ne sortent.
+- `planche_presentation_proposer` dépose des changements de plans et
+  d'ambiance. Un nombre écrit dans un texte doit se lire dans la Planche.
+  Trois essais au plus par version avant une décision, comptés par le
+  serveur ; un essai remplace le précédent du même jeton.
+- La personne lit la proposition dans la section « Assistant » du plan de
+  vol. Elle prévisualise, décoche un changement, accepte en un seul pas
+  d'annulation ou refuse. Fadi n'envoie rien : elle copie sa demande et la
+  donne à son assistant.
+- Le texte de l'assistant est affiché tel quel. Un jeton révoqué ou expiré
+  retire ses propositions. En session partagée, rien ne s'accepte ici.
+- L'ambiance n'est pas rendue dans la prévisualisation. La réponse directe
+  d'un service d'assistant (AP-3) n'est pas faite.
+- Recette : `node apps/web/e2e/planche-assistant-presentation.mjs`.
+
 ## Intégration
 
 Migration API `apps/api/src/db/migrations/0037_sandbox_agents_propositions.sql`

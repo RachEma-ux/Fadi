@@ -17,6 +17,8 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium, devices } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { libererLumiere, retenirLumiere } from "./lib-lumiere.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-publier-presentation";
@@ -28,7 +30,8 @@ const check = (nom, ok, detail = "") => {
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true }));
+await retenirLumiere(context);
 const page = await context.newPage();
 page.setDefaultTimeout(60000);
 const erreurs = [];
@@ -92,11 +95,26 @@ await panneau.locator("[data-planche-publication-seul]").waitFor();
 check("sortie « lien » par défaut ; sans organisation, le lien ne s'ouvrira que pour soi", (await panneau.locator("[data-planche-publication-sortie='lien']").getAttribute("aria-checked")) === "true");
 const pasAvant = await page.evaluate(() => window.fadiPlanche.pas());
 
+// --- Lumière des pièces (X-357) : annuler pendant le calcul ne publie rien ------------------------------------------------
+await panneau.locator("[data-planche-commande='envoyer-publication']").click();
+await panneau.locator("[data-planche-lumiere-annuler]").click();
+await panneau.locator("[data-planche-publication='prete']").waitFor();
+check("annulée pendant le calcul de la lumière : rien n'est publié, et c'est dit", (await panneau.locator("[data-planche-publication-item]").count()) === 0 && ((await page.locator("body").textContent()) ?? "").includes("Publication annulée : rien n'a été publié."));
+await libererLumiere(page);
+
 // --- Publier (lien) -----------------------------------------------------------------------------------------------------
+check("lumière de la copie sans la position : annoncée sous un ciel uniforme, sans soleil", (await valeur("lumiere")).endsWith("sans la position du terrain : ciel uniforme, sans soleil"), await valeur("lumiere"));
+const envoi = page.waitForRequest((r) => r.method() === "POST" && (r.postData() ?? "").includes('"allegee"'), { timeout: 120000 });
 await panneau.locator("[data-planche-commande='envoyer-publication']").click();
 const item = panneau.locator("[data-planche-publication-item][data-actif='oui']").first();
 await item.waitFor({ timeout: 120000 });
 const jeton = await item.getAttribute("data-planche-publication-item");
+const corps = JSON.parse((await envoi).postData()), publie = corps.scenes ? corps : Object.values(corps).find((x) => x?.scenes);
+const lumieres = ["complete", "allegee"].map((v) => {
+  const glb = Buffer.from(publie.scenes[v], "base64"), { fadi } = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()).scenes[0].extras;
+  return `${fadi.lumiere?.cle.split(" ")[0]} puis ${fadi.lumiereSansPosition?.cle}`;
+});
+check("les deux versions publiées portent les deux lumières, celle de la copie à part", lumieres.every((x) => x === "jour puis ciel-uniforme"), lumieres.join(" | "));
 check("publiée : une publication active listée, rien d'écrit dans la Planche", /^[A-Za-z0-9_-]{32}$/.test(jeton ?? "") && (await page.evaluate(() => window.fadiPlanche.pas())) === pasAvant, jeton ?? "");
 await page.screenshot({ path: `${OUT}/1-panneau-publier.png` });
 
@@ -106,6 +124,33 @@ proprio.on("pageerror", (e) => erreurs.push(e.message));
 await proprio.goto(`${BASE}/presentation/${jeton}`);
 await proprio.locator("[data-presentation-page='pret'] [data-planche-lecteur='pret']").waitFor({ timeout: 120000 });
 check("le propriétaire ouvre la présentation dans le lecteur", true);
+// Lumière des pièces (X-357) : calculée à la publication, lue par le lecteur sans rien recalculer.
+check("la présentation publiée porte la lumière des pièces", ((await proprio.locator("[data-planche-lecteur]").getAttribute("data-planche-lecteur-effets")) ?? "").split(" ").includes("lumiere"), (await proprio.locator("[data-planche-lecteur]").getAttribute("data-planche-lecteur-effets")) ?? "");
+// Ciel selon l'heure (F4-011) et reflets par pièce (X-359), en version complète seulement. La fluidité mesurée peut faire
+// passer le lecteur à l'allégée : les effets affichés la suivent quand sa scène est prête.
+const ciel = await proprio.waitForFunction(() => {
+  const e = document.querySelector("[data-planche-lecteur='pret']");
+  const version = e?.getAttribute("data-planche-lecteur-version"), effets = (e?.getAttribute("data-planche-lecteur-effets") ?? "").split(" ");
+  return effets.includes("ciel-calcule") && effets.includes("reflets") === (version === "complete") ? `${version} : ${effets.join(", ")}` : false;
+}, null, { timeout: 30000 }).then((h) => h.jsonValue(), () => "");
+check("ciel calculé d'après le soleil de la scène ; reflets en version complète seulement", ciel !== "", ciel);
+// Copie sans la position du terrain : le serveur en retire le soleil, qui dirait le nord et la date. Le lecteur n'en montre donc rien.
+const copie = await context.newPage();
+copie.on("pageerror", (e) => erreurs.push(e.message));
+await copie.route(`**/presentation/api/${jeton}*`, async (route) => {
+  const reponse = await route.fetch(), corpsLu = await reponse.json();
+  await route.fulfill({ response: reponse, json: { ...corpsLu, publication: { ...corpsLu.publication, soleil: null } } });
+});
+await copie.goto(`${BASE}/presentation/${jeton}`);
+await copie.locator("[data-planche-lecteur='pret'][data-planche-lecteur-effets]").waitFor({ timeout: 120000 });
+const effetsCopie = ((await copie.locator("[data-planche-lecteur]").getAttribute("data-planche-lecteur-effets")) ?? "").split(" ");
+check("copie sans soleil : ni ciel calculé, ni reflets", effetsCopie.includes("ciel") && !effetsCopie.includes("ciel-calcule") && !effetsCopie.includes("reflets"), effetsCopie.join(", "));
+await copie.close();
+const place = await proprio.evaluate(() => {
+  const r = (q) => document.querySelector(q).getBoundingClientRect();
+  return { titre: r(".planche-lecteur-scene").right, points: r(".planche-lecteur-points").left };
+});
+check("à l'arrivée, le titre et la colonne des plans ne se touchent pas", place.titre < place.points);
 
 // --- Sans compte, puis un autre compte hors des organisations --------------------------------------------------------
 const tel = devices["iPhone 13"];
@@ -131,6 +176,14 @@ await pb.screenshot({ path: `${OUT}/3-telephone-indisponible.png` });
 // --- Révoquer -------------------------------------------------------------------------------------------------------------
 await page.bringToFront();
 await item.locator("[data-planche-commande='revoquer-presentation']").click();
+const revocation = panneau.locator("[data-planche-revocation-confirmation]");
+await revocation.waitFor();
+check("Révoquer demande une confirmation, « Annuler » prend le focus", await revocation.locator("[data-planche-revocation-annuler]").evaluate((b) => b === b.ownerDocument.activeElement));
+await page.keyboard.press("Escape");
+await revocation.waitFor({ state: "detached" });
+check("Échap annule : la publication reste active", (await item.getAttribute("data-actif")) === "oui");
+await item.locator("[data-planche-commande='revoquer-presentation']").click();
+await revocation.locator("[data-planche-revocation-confirmer]").click();
 await panneau.locator(`[data-planche-publication-item='${jeton}'][data-actif='non']`).waitFor();
 await proprio.reload();
 await proprio.locator("[data-presentation-page='indisponible']").waitFor();

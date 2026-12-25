@@ -22,6 +22,7 @@ import { isolerGroupesEdition, nombreInstances, type Contexte, type Face, type I
 import { filtrerEntitesSelectionnables } from "./outils/selection.js";
 import { texteRecherche } from "./catalogue-outils.js";
 import { cleImageTexture } from "./textures.js";
+import { poserSurfaceMatiere, type SurfaceMatiere } from "./surface-matiere.js";
 
 /** Longueur maximale d'un nom de matière (même borne que le protocole des extensions). */
 export const NOM_MATIERE_MAX = 80;
@@ -79,7 +80,7 @@ export function listerMatieres(m: Modele, recherche: string, tri: TriMatieres): 
     .sort((a, b) => (tri === "emploi" ? total(b.id) - total(a.id) || parNom(a, b) : parNom(a, b)));
 }
 
-export type ErreurMatiere = "absente" | "nom" | "nom-pris" | "couleur" | "motif" | "opacite" | "meme" | "report";
+export type ErreurMatiere = "absente" | "nom" | "nom-pris" | "couleur" | "motif" | "opacite" | "surface" | "meme" | "report";
 
 export interface ChampsMatiere {
   readonly nom: string;
@@ -88,6 +89,8 @@ export interface ChampsMatiere {
   readonly motif: Id | null;
   /** Opacité de 0,05 à 1 ; 1 = opaque. */
   readonly opacite: number;
+  /** (FAB-176) Rugosité et relief ; `null` les retire, absent = inchangés. */
+  readonly surface?: SurfaceMatiere | null;
 }
 
 export type ResultatMatiere = { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: ErreurMatiere };
@@ -107,7 +110,10 @@ export function modifierMatiere(m: Modele, id: Id, v: ChampsMatiere): ResultatMa
   if (!(Number.isFinite(v.opacite) && v.opacite >= OPACITE_MATIERE_MIN && v.opacite <= 1)) return { ok: false, erreur: "opacite" };
   const { motif: _m, opacite: _o, ...reste } = ancienne;
   const nouvelle: Materiau = { ...reste, nom, couleur: v.couleur.toLowerCase(), ...(v.motif !== null ? { motif: v.motif } : {}), ...(v.opacite < 1 ? { opacite: v.opacite } : {}) };
-  return { ok: true, modele: avecMateriaux(m, { ...a.materiaux, [id]: nouvelle }) };
+  const modele = avecMateriaux(m, { ...a.materiaux, [id]: nouvelle });
+  if (v.surface === undefined) return { ok: true, modele };
+  const avecSurface = poserSurfaceMatiere(modele, id, v.surface);
+  return avecSurface ? { ok: true, modele: avecSurface } : { ok: false, erreur: "surface" };
 }
 
 export interface BilanRemplacement {

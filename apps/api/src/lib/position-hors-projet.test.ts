@@ -16,6 +16,8 @@ const controle = (champs: string, ...par: string[]): Controle => ({ par, champs:
 /** `EXPORT` : le droit d'export est exigé avant de lire. Une phrase : pourquoi rien du projet ne sort. */
 const ROUTES: Readonly<Record<string, string | Controle>> = {
   "POST /mcp/studio": controle("*", "pourCompte"),
+  "GET /sandbox/presentations": "publications du compte ; dit seulement si l'auteur en montre une dans un projet, sans le nommer",
+  "POST /sandbox/presentations/:jeton/audience": "publication du compte ; dit seulement si l'auteur la montre dans un projet, sans le nommer",
   "POST /examples/:exampleId/import": "crée un projet du compte, dont il devient propriétaire",
   "GET /preferences/notifications": controle("code name", "identitesDeProjets"),
   "PUT /preferences/notifications": controle("code name", "identitesDeProjets"),

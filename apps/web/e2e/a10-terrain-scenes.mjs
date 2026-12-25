@@ -39,7 +39,9 @@ async function verifierPanneau(page, vue, largeur, langue, etat) {
   const rectangle = await resume.boundingBox();
   assert.ok(rectangle && rectangle.height >= 44 && rectangle.x >= -1 && rectangle.x + rectangle.width <= largeur + 1);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  // Section repliable comme les autres : son seul pictogramme est le chevron.
   assert.equal(await resume.locator('[data-picto="tabler:chevron-right"]').count(), 1);
+  assert.equal(await resume.locator("[data-picto]").count(), 1);
   await resume.click();
   await statut.waitFor({ state: "hidden" });
   await resume.press("Enter");

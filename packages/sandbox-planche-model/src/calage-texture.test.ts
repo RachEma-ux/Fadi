@@ -16,6 +16,7 @@ import {
   lireMesuresCalage,
   projeterGroupe,
   reglagesCalage,
+  type CalageMotif,
   type CalageTexture,
 } from "./calage-texture.js";
 import { coordonneesTexture } from "./textures.js";
@@ -72,7 +73,7 @@ describe("F12 lot 5b — calage plan", () => {
     // Motif posé en travers (90° du plaquage par défaut, quel qu'il soit), puis « Fil du bois ».
     const travers = calerFaces(m, [face], calageDepuisReglages(e, n, T, { decalageU: 0, decalageV: 0, angle: 90, largeur: 1.2, hauteur: 0.2 })!)!;
     const r = filDuBois(travers, [face])!;
-    const k = r.racine.faces[face]!.calage!;
+    const k = r.racine.faces[face]!.calage! as CalageMotif;
     expect(Math.abs(k.axeU.x)).toBeCloseTo(1, 9);
     expect(differencePlanche(travers, r)).not.toBeNull();
     const uv = coordonneesCalees(e, n, T, k, [v3(1.8, 0, 0)])!;

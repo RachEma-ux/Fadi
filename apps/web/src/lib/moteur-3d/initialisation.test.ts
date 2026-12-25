@@ -2,8 +2,9 @@
  * Initialisation commune du moteur 3D (ADR-MOTEUR3D-01, étape 4) : WebGL2 par défaut ; WebGPU demandé n'est retenu qu'avec
  * un navigateur qui l'expose, un adaptateur, la règle de l'hôte et une vue qui sait le rendre ; sinon repli déclaré.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { choisirMoteur, creerMoteur, estRepliSilencieux, MoteurAbandonne, type RenduMoteur } from "./initialisation";
+import { creerMoteurWebGl2 } from "./webgl2";
 
 const gpuAvec = (adaptateur: unknown) => ({ requestAdapter: async () => adaptateur });
 const faux = (nom: string): RenduMoteur & { nom: string } => ({ nom, setPixelRatio() {}, setSize() {}, render() {}, dispose() {}, localClippingEnabled: false });
@@ -114,4 +115,25 @@ describe("creerMoteur — création sur le canevas", () => {
     expect(libere).toBe(false);
     expect(webgl2Cree).toBe(0);
   });
+});
+
+it("le constructeur de la vue Planche ouvre WebGL2 et remonte immédiatement une erreur de contexte", () => {
+  const demandes: { nom: string; attributs: WebGLContextAttributes }[] = [];
+  const indisponible = new Error("contexte WebGL2 indisponible");
+  const canvas = {
+    addEventListener() {},
+    removeEventListener() {},
+    getContext(nom: string, attributs: WebGLContextAttributes): never {
+      demandes.push({ nom, attributs });
+      throw indisponible;
+    },
+  } as unknown as HTMLCanvasElement;
+  const journal = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    expect(() => creerMoteurWebGl2(canvas, { antialias: true })).toThrow(indisponible);
+  } finally {
+    journal.mockRestore();
+  }
+  expect(demandes).toHaveLength(1);
+  expect(demandes[0]).toMatchObject({ nom: "webgl2", attributs: { antialias: true, preserveDrawingBuffer: false } });
 });

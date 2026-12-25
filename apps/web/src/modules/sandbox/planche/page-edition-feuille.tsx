@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { LOCALE } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
 import { adresseCourante, adresseEdition, requeteEdition, type EditionFeuilleServeur } from "./planches-client";
 import "../presentation/page-presentation.css";
@@ -67,7 +68,7 @@ function EditionProtegee({ jeton, courant }: { jeton: string; courant: boolean }
     <a className="presentation-page-bouton" href={adresseEdition(fiche.jeton) + "/pdf"} target="_blank" rel="noreferrer">{msg("pdf")}</a>
     <section aria-label={msg("visa")}>
       <h2>{msg("visa")}</h2>
-      <ul>{visas.map((v) => <li key={v.auteur}>{msg(v.decision)} · <time dateTime={v.date}>{new Date(v.date).toLocaleDateString()}</time>{v.note ? " · " + v.note : ""}</li>)}</ul>
+      <ul>{visas.map((v) => <li key={v.auteur}>{msg(v.decision)} · <time dateTime={v.date}>{new Date(v.date).toLocaleDateString(LOCALE)}</time>{v.note ? " · " + v.note : ""}</li>)}</ul>
       <form onSubmit={(e) => { e.preventDefault(); void adresserVisa(); }}>
         <label>{msg("decision")} <select value={decision} onChange={(e) => setDecision(e.target.value === "a-revoir" ? "a-revoir" : "vise")}>
           <option value="vise">{msg("vise")}</option><option value="a-revoir">{msg("a-revoir")}</option>

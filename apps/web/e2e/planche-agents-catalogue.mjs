@@ -188,9 +188,9 @@ try {
   assert.equal(application.demande.proposition.nom, nom);
   assert.match(application.empreinte, /^[a-f0-9]{64}$/);
   assert.ok(Number.isFinite(Date.parse(application.date)));
-  const historique = panneau.locator("[data-planche-agent-proposition-journal]");
+  const historique = panneau.locator('[data-section-pliable="agents-propositions-journal"]');
   await historique.locator(":scope > summary").click();
-  const entree = historique.locator("details");
+  const entree = historique.locator(".planche-section-corps > details");
   await entree.getByText(`Agent : ${nom}`, { exact: true }).click();
   assert.equal(await entree.locator("p").innerText(), demande);
   assert.equal(await entree.locator("code").innerText(), application.empreinte);

@@ -13,6 +13,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
   catalogueMcpProposition,creerFilePropositionsAgents,simulerPropositionAgent,lireDemandeProposition,lireDemandeScriptAgent,ciblesPorteeProposition,empreintePlanche,
+  presentationPourAgent,simulerPresentationAgent,ESSAIS_MAX,type DemandePresentationAgent,
   type ClePropositionAgent,
   dansPorteeJeton, emprisesPourAgent, lireModelePlanche, metrePourAgent, IDENTIFIANT_PLANCHE, JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, PREFIXE_JETON_AGENT_PLANCHE,
   type GestionnairesMcpPlanche, type NomOutilMcpPlanche, type PorteeJetonAgent, type ResultatOutilMcpPlanche,
@@ -116,6 +117,7 @@ export async function revoquerJetonAgentPlanche(proprietaireId: string, id: stri
     await pool.query("UPDATE sandbox_agents_jetons SET revoque_le = now() WHERE proprietaire_id = $1 AND id = $2 AND revoque_le IS NULL", [proprietaireId, id]);
     pontAgents.retireJeton(proprietaireId,id);
     propositionsAgents.revoquer(proprietaireId,id);
+    presentationsAgents.revoquer(proprietaireId,id);
     await journal(proprietaireId, "humain", "jeton.revoquer", { jetonId: id });
   }
   return { id, revoque: true };
@@ -253,6 +255,9 @@ async function lireVueAgent(ctx:ContexteAgentPlanche,type:TypePont,plancheId:str
 // Horloge lue à chaque appel (une référence capturée ignorerait l'horloge simulée des tests).
 export const propositionsAgents=creerFilePropositionsAgents({maintenant:()=>Date.now(),id:randomUUID,
   programmer:(fn,ms)=>{setTimeout(fn,ms).unref();}});
+/** Propositions de présentation (AP-1) : même file bornée, à part, car la personne les lit dans « Plan de vol ». */
+export const presentationsAgents=creerFilePropositionsAgents<DemandePresentationAgent,null>({maintenant:()=>Date.now(),id:randomUUID,
+  programmer:(fn,ms)=>{setTimeout(fn,ms).unref();}});
 async function donnerBaseProposition(cle:ClePropositionAgent){
   const r=await pool.query<{version:number;modele:unknown;nom_jeton:string;incarnation:string}>(
     `SELECT p.version,p.modele,p.incarnation,j.nom AS nom_jeton
@@ -290,6 +295,42 @@ async function proposer(ctx:ContexteAgentPlanche,planche:string,brut:unknown,scr
 
   return {contenu:p?{etat:"attente",propositionId:p.id,expiration:p.expiration}:{etat:"indisponible"},erreur:false};
 }
+const PRESENTATION_ABSENTE:ResultatOutilMcpPlanche={contenu:{error:"not_found",message:"Planche introuvable dans la portée du jeton, ou pas encore enregistrée sur le serveur."},erreur:true};
+/** AP-1 : plan de vol accepté, ambiance et chiffres citables. Ni le dessin, ni son emplacement (`presentationPourAgent`). */
+async function lirePresentation(ctx:ContexteAgentPlanche,planche:string):Promise<ResultatOutilMcpPlanche>{
+  if(!dansPorteeJeton(ctx.portee,planche))return PRESENTATION_ABSENTE;
+  const b=await donnerBaseProposition({compte:ctx.proprietaireId,planche,jeton:ctx.jetonId});
+  if(!b)return PRESENTATION_ABSENTE;
+  const m=lireModelePlanche(b.modele);
+  const base={id:planche,version:b.version,source:"version_enregistree"};
+  return {contenu:m?{...base,etat:"evalue",...presentationPourAgent(m)}:{...base,etat:"non_evalue",motif:"modele_non_lisible"},erreur:false};
+}
+/** AP-1 : dépôt contrôlé par le modèle. Le serveur compte les essais lui-même ; un essai remplace le précédent du jeton. */
+async function proposerPresentation(ctx:ContexteAgentPlanche,planche:string,brut:unknown):Promise<ResultatOutilMcpPlanche>{
+  if(!dansPorteeJeton(ctx.portee,planche))return PRESENTATION_ABSENTE;
+  const cle={compte:ctx.proprietaireId,planche,jeton:ctx.jetonId};
+  const b=await donnerBaseProposition(cle);
+  if(!b)return PRESENTATION_ABSENTE;
+  const refus=(motif:string,x:object={}):ResultatOutilMcpPlanche=>({contenu:{etat:"refusee",motif,...x},erreur:false});
+  const m=lireModelePlanche(b.modele);
+  if(!m)return refus("modele");
+  const essai=presentationsAgents.essais(cle,d=>d.versionBase===b.version)+1;
+  if(essai>ESSAIS_MAX)return refus("essai",{message:"Trois essais déposés : attendre la décision de la personne."});
+  const a=simulerPresentationAgent(m,b.version,brut);
+  if(!a.ok)return refus(a.raison,a.problemes?{problemes:a.problemes}:{});
+  const demande:DemandePresentationAgent={...a.demande,presentation:{...a.demande.presentation,essai}};
+  // Aucune attente entre le compte des essais et le dépôt : deux appels simultanés ne passent pas la limite.
+  const p=presentationsAgents.remplacer({...cle,empreinte:sha(JSON.stringify(demande)),nomJeton:b.nom_jeton,
+    incarnation:b.incarnation,base:a.base,demande,bilan:null});
+  return {contenu:p?{etat:"attente",propositionId:p.id,expiration:p.expiration,essai,essaisMax:ESSAIS_MAX}:{etat:"indisponible"},erreur:false};
+}
+/** Propositions de présentation de la personne ; un jeton révoqué ou expiré retire les siennes, relu en base à chaque lecture. */
+export async function listerPresentationsAgent(compte:string,planche:string){
+  const ds=presentationsAgents.lister(compte,planche);
+  const b=await Promise.all(ds.map(d=>versionJetonPont({compte:d.compte,planche:d.planche,destinataire:d.jeton,type:"selection"})));
+  return ds.flatMap((d,i)=>b[i]?[{id:d.id,nomJeton:d.nomJeton,empreinte:d.empreinte,expiration:d.expiration,base:d.base,demande:d.demande,
+    ...(d.indeterminee?{indeterminee:true as const,perimee:false}:{perimee:b[i]!.version!==d.demande.versionBase||b[i]!.incarnation!==d.incarnation})}]:[]);
+}
 export async function listerPropositionsAgent(compte:string,planche:string){
   const ds=propositionsAgents.lister(compte,planche);
   const b=await Promise.all(ds.map(d=>versionJetonPont({compte:d.compte,planche:d.planche,destinataire:d.jeton,type:"selection"})));
@@ -324,10 +365,17 @@ export async function rejouerPropositionAgent(compte:string,planche:string,id:st
 // Contre-revue #767 (0bd90c42, point 3) : une issue indéterminée ne se refuse pas. Son COMMIT a peut-être été appliqué ;
 // la refuser masquerait l'issue (« refusee » pour l'agent alors que le journal porte l'application). Seule la
 // réconciliation la clôt.
-export function refuserPropositionAgent(compte:string,planche:string,id:string,empreinte:string):"refusee"|"absente"|"indeterminee"{
-  const a=propositionsAgents.reserver(compte,planche,id,empreinte);if(!a)return "absente";
+export function refuserPropositionAgent(compte:string,planche:string,id:string,empreinte:string,
+  file:Pick<typeof propositionsAgents,"reserver">|Pick<typeof presentationsAgents,"reserver">=propositionsAgents):"refusee"|"absente"|"indeterminee"{
+  const a=file.reserver(compte,planche,id,empreinte);if(!a)return "absente";
   if(a.indeterminee){a.fermer("indeterminee");return "indeterminee";}
   a.fermer("refusee");return "refusee";
+}
+
+function etatProposition(ctx:ContexteAgentPlanche,planche:string,id:string){
+  if(!dansPorteeJeton(ctx.portee,planche))return "indisponible";
+  const cle={compte:ctx.proprietaireId,planche,jeton:ctx.jetonId},v=propositionsAgents.statut(cle,id);
+  return v==="indisponible"?presentationsAgents.statut(cle,id):v;
 }
 
 /** L’assistant peut en plus verrouiller l’incarnation consentie. Elle ne vient pas des arguments MCP publics. */
@@ -339,8 +387,9 @@ export function gestionnairesMcpPlanche(ctx: ContexteAgentPlanche, incarnationPr
       const planche=String(args["plancheId"]);
       const r: ResultatOutilMcpPlanche = nom==="planche_catalogue" ? {contenu:{actions:catalogueMcpProposition()},erreur:false}
         : nom==="planche_proposer"||nom==="planche_proposer_script" ? await proposer(ctx,planche,args["lot"],nom==="planche_proposer_script",incarnationProposition)
-        : nom==="planche_proposition_etat" ? {contenu:{etat:dansPorteeJeton(ctx.portee,planche)?
-          propositionsAgents.statut({compte:ctx.proprietaireId,planche,jeton:ctx.jetonId},String(args["propositionId"])):"indisponible"},erreur:false}
+        : nom==="planche_presentation_lire" ? await lirePresentation(ctx,planche)
+        : nom==="planche_presentation_proposer" ? await proposerPresentation(ctx,planche,args["lot"])
+        : nom==="planche_proposition_etat" ? {contenu:{etat:etatProposition(ctx,planche,String(args["propositionId"]))},erreur:false}
         : nom === "planche_lister" ? { contenu: await listerPlanches(ctx), erreur: false }
         : nom === "planche_emprises" ? await lireEmprises(ctx, planche, Array.isArray(args["objets"]) ? args["objets"].map(String) : undefined)
         : nom === "planche_selection" || nom === "planche_capture"

@@ -2,7 +2,7 @@
  * Client des agents de la Planche (famille F23, lot 1) : seul appelant de `/sandbox/agents` (jetons de la personne,
  * journal de ce que ses agents ont lu). Le jeton n'est rendu qu'à la création ; il n'est gardé nulle part ici.
  */
-import { CHEMIN_MCP_PLANCHE,type BilanProposition,type DemandePropositionAgent,type Modele } from "@parcours/sandbox-planche-model";
+import { CHEMIN_MCP_PLANCHE,type BilanProposition,type DemandePresentationAgent,type DemandePropositionAgent,type Modele } from "@parcours/sandbox-planche-model";
 
 export const ADRESSE_AGENTS = "/sandbox/agents";
 
@@ -20,6 +20,16 @@ export interface PropositionAgentLue {
   /** Acceptation précédente d'issue inconnue : le serveur la réconcilie avant tout nouvel essai. */
   readonly indeterminee?:true;
 }
+/** Proposition de présentation (AP-2) : lue dans « Plan de vol », jamais dans « Agents ». */
+export type PresentationAgentLue=Omit<PropositionAgentLue,"demande"|"bilan">&{readonly demande:DemandePresentationAgent};
+type RefProposition=Pick<PropositionAgentLue,"id"|"empreinte">;
+const refuserDe=(famille:"propositions"|"presentations")=>(planche:string,p:RefProposition)=>appeler<{ok:true}>(`/${famille}/${encodeURIComponent(planche)}/${encodeURIComponent(p.id)}/refuser`,{
+  method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({empreinte:p.empreinte}),
+});
+/** Réconciliation seule d'une issue indéterminée (aucune écriture, aucun accord) : appliquée, ou absente et rouverte. */
+const reconcilierDe=(famille:"propositions"|"presentations")=>(planche:string,p:RefProposition)=>appeler<{etat:"appliquee";planche:PropositionAgentAppliquee}|{etat:"absente"}>(`/${famille}/reconcilier`,{
+  method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({planche,id:p.id,empreinte:p.empreinte}),
+});
 export interface JournalPropositionAgent {
   readonly id:string;readonly empreinte:string;readonly demande:DemandePropositionAgent;readonly acteur:"agent";readonly date:string;
 }
@@ -77,16 +87,17 @@ export const apiAgentsPlanche = {
   propositions:(planche:string,signal?:AbortSignal)=>appeler<{propositions:PropositionAgentLue[]}>(`/propositions/${encodeURIComponent(planche)}`,signal?{signal}:{}).then(r=>r.propositions),
   journalPropositions:(planche:string,signal?:AbortSignal)=>appeler<{propositions:JournalPropositionAgent[]}>(`/propositions/${encodeURIComponent(planche)}/journal`,signal?{signal}:{}).then(r=>r.propositions),
   rejouerProposition:(planche:string,id:string)=>appeler<{ok:true}>(`/propositions/${encodeURIComponent(planche)}/${encodeURIComponent(id)}/rejouer`,{method:"POST"}),
-  refuserProposition:(planche:string,p:PropositionAgentLue)=>appeler<{ok:true}>(`/propositions/${encodeURIComponent(planche)}/${encodeURIComponent(p.id)}/refuser`,{
-    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({empreinte:p.empreinte}),
+  refuserProposition:refuserDe("propositions"),
+  presentations:(planche:string,signal?:AbortSignal)=>appeler<{propositions:PresentationAgentLue[]}>(`/presentations/${encodeURIComponent(planche)}`,signal?{signal}:{}).then(r=>r.propositions),
+  refuserPresentation:refuserDe("presentations"),
+  reconcilierPresentation:reconcilierDe("presentations"),
+  accepterPresentation:(planche:string,p:PresentationAgentLue,ecartes:readonly string[])=>appeler<PropositionAgentAppliquee>("/presentations/accepter",{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({planche,id:p.id,empreinte:p.empreinte,...(ecartes.length?{ecartes}:{})}),
   }),
   accepterProposition:(planche:string,p:PropositionAgentLue,resultatScript?:string)=>appeler<PropositionAgentAppliquee>("/propositions/accepter",{
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({planche,id:p.id,empreinte:p.empreinte,...(resultatScript===undefined?{}:{resultatScript})}),
   }),
-  /** Réconciliation seule d'une issue indéterminée (aucune écriture, aucun accord) : appliquée, ou absente et rouverte. */
-  reconcilierProposition:(planche:string,p:PropositionAgentLue)=>appeler<{etat:"appliquee";planche:PropositionAgentAppliquee}|{etat:"absente"}>("/propositions/reconcilier",{
-    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({planche,id:p.id,empreinte:p.empreinte}),
-  }),
+  reconcilierProposition:reconcilierDe("propositions"),
   demandesVue: (plancheId:string,version:number,incarnation:string,signal?:AbortSignal) => appeler<{demandes:DemandeVueAgent[]}>(`/vue/${encodeURIComponent(plancheId)}?version=${version}&incarnation=${encodeURIComponent(incarnation)}`,signal?{signal}:{}).then(x=>x.demandes),
   repondreVue: (id:string,version:number,incarnation:string,reponse:ReponseVueAgent) => appeler<{ok:true}>(`/vue/${encodeURIComponent(id)}/reponse`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({version,incarnation,reponse})}),
   jetons: () => appeler<{ jetons: JetonAgentLu[] }>("/jetons").then((r) => r.jetons),

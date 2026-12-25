@@ -26,6 +26,7 @@ import type { Fond, OriginalFond } from "./fonds.js";
 import type { ImageTexture, TextureMatiere } from "./textures.js";
 import type { ParametresMatiere } from "./matieres-parametriques.js";
 import type { Coloris } from "./coloris.js";
+import type { SurfaceMatiere } from "./surface-matiere.js";
 import type { Reference } from "./references.js";
 import type { ReglagesEnveloppe } from "./enveloppe.js";
 import type { PlanDeVol } from "./plan-de-vol.js";
@@ -201,6 +202,10 @@ export interface Materiau {
   readonly parametrique?: ParametresMatiere;
   /** (F12, lot 7b) Coloris : réglages appliqués au rendu de la texture partagée avec la matière d'origine ; absent = aucun. */
   readonly coloris?: Coloris;
+  /** (FAB-176) Rugosité et relief, employés par la seule présentation ; absents = non évalués, rendu mat. */
+  readonly surface?: SurfaceMatiere;
+  /** (FAB-176) Jour de lecture à la source (AAAA-MM-JJ), repris de la bibliothèque. */
+  readonly lueLe?: string;
 }
 
 /** (F12, lot 3) Référence d'une teinte de nuancier : la note, pas la couleur (la couleur reste celle de la matière). */

@@ -75,6 +75,18 @@ const LIEN = `SELECT c.id, c.auteur_id AS auteur, coalesce(u.display_name, '') A
     JOIN users u ON u.id = c.auteur_id
    WHERE c.projet_id = $1`;
 
+/** Présentations qu'un auteur montre en ce moment aux membres d'au moins un projet, selon la même règle que `LIEN`. */
+export async function presentationsMontrees(auteur: string): Promise<ReadonlySet<string>> {
+  const r = await requete<{ cible: string } & QueryResultRow>(
+    `SELECT DISTINCT c.cible FROM projets_contenus c
+       JOIN project_effective_access a ON a.project_id = c.projet_id AND a.user_id = c.auteur_id
+      WHERE c.auteur_id = $1 AND c.genre = 'presentation' AND c.detache_le IS NULL AND c.montre_le IS NOT NULL
+        AND (a.role = 'proprietaire' OR EXISTS (
+          SELECT 1 FROM project_participations pp JOIN people pe ON pe.id = pp.person_id
+           WHERE pp.project_id = c.projet_id AND pe.user_id = c.auteur_id AND pp.status = 'active' AND pp.created_at <= c.montre_le))`, [auteur]);
+  return new Set(r.map((l) => l.cible));
+}
+
 /** Liens du projet dont l'auteur a encore accès au projet, ceux que le propriétaire a détachés compris. */
 export const listerLiens = (projet: string) => requete<LienContenu & QueryResultRow>(LIEN + " ORDER BY c.rattache_le, c.id", [projet]);
 

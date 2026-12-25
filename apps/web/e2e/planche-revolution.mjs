@@ -17,8 +17,9 @@ const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures/planche-revolution";
 mkdirSync(OUT, { recursive: true });
 let echecs = 0;
+let surface = "";
 const check = (nom, ok, detail = "") => {
-  console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
+  console.log(`${ok ? "✓" : "✗"} ${surface} : ${nom}${detail ? ` — ${detail}` : ""}`);
   if (!ok) echecs++;
 };
 
@@ -41,6 +42,12 @@ async function preparer(contexte) {
   };
   await inscrireDansLaPage(page, `revolution-${Date.now()}-${Math.round(Math.random() * 1e6)}@example.com`, "planche-pass-123", BASE);
   await page.waitForURL(/\/(projets|accueil)/);
+  if (surface === "Planche") return { page, erreurs, commandes, ouvrirPlanche: async () => {
+    await page.goto(`${BASE}/sandbox`);
+    await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+    await page.waitForFunction(() => !!window.fadiPlanche, null, { timeout: 30000 });
+    enPlanche = true;
+  } };
   const reference = (await api("post", "/examples/p118-exemple-complet/import")).body.id;
   const pid = (await api("post", `/projects/${reference}/copies`, { name: "P.118 · révolution" })).body.id;
   await page.goto(`${BASE}/projets/${pid}?module=atelier`);
@@ -150,7 +157,8 @@ function aides(page) {
   return { ecran, etat, survoler, cliquer, saisir, consigne, contient, segment, vider };
 }
 
-{
+// Deux vues distinctes portent les mêmes outils : celle de l'Atelier et celle de la Planche.
+for (surface of ["Atelier", "Planche"]) {
   const ctx = await sectionsOuvertes(browser.newContext({ viewport: { width: 1536, height: 864 }, locale: "fr-FR" }));
   const s = await preparer(ctx);
   const { page } = s;
@@ -187,12 +195,12 @@ function aides(page) {
   await page.waitForTimeout(150);
   const ap = await page.evaluate(() => window.fadiPlanche.etatOutil()?.apercu?.faces?.length ?? 0);
   check("survol du profil : aperçu de 192 faces, segments et écart de facettage annoncés, modèle inchangé", ap === 192 && /48 segments, écart de facettage/.test(await consigne()) && (await etat()).pas === pas0, `${ap} ${await consigne()}`);
-  await page.screenshot({ path: `${OUT}/apercu.png` });
+  await page.screenshot({ path: `${OUT}/${surface.toLowerCase()}-apercu.png` });
   // Validation, puis corrections R-04.
   await cliquer({ x: 2, y: 0, z: 1 });
   const b = await etat();
   check("clic : corps de révolution (192 faces), un pas d'historique", b.faces === 192 && b.pas === pas0 + 1, JSON.stringify({ faces: b.faces, pas: b.pas }));
-  await page.screenshot({ path: `${OUT}/tour-complet.png` });
+  await page.screenshot({ path: `${OUT}/${surface.toLowerCase()}-tour-complet.png` });
   check("l'axe présélectionné reste sélectionné : la consigne demande déjà le profil suivant", /cliquez sur le profil/.test(await consigne()), await consigne());
   await saisir("90");
   const c = await etat();
@@ -200,7 +208,7 @@ function aides(page) {
   await saisir("96s");
   const d = await etat();
   check("« 96s » : régénéré depuis le profil d'origine (24 segments + 2 coiffes), dernier pas remplacé", d.faces === 4 * 24 + 2 && d.pas === b.pas, JSON.stringify({ faces: d.faces, pas: d.pas }));
-  await page.screenshot({ path: `${OUT}/quart-96.png` });
+  await page.screenshot({ path: `${OUT}/${surface.toLowerCase()}-quart-96.png` });
   check("aucune commande envoyée (brouillon local)", s.commandes.length === 0, String(s.commandes.length));
   check("aucune erreur JavaScript", s.erreurs.length === 0, s.erreurs.join(" | "));
   await ctx.close();

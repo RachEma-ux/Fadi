@@ -11,6 +11,7 @@ import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_SCENE_PRESENTATION, type CommandeScenePresentation, type Disponibilite, type IdCommandeScenePresentation } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import { NOMBRES } from "../../../lib/i18n";
+import { AvanceeLumiere } from "./lumiere-pieces";
 
 type PictogrammeCommande = CommandeScenePresentation["picto"];
 
@@ -62,6 +63,10 @@ export function PanneauScenePresentation({
   ecart,
   compresser,
   onCompresser,
+  lumiere,
+  avancee,
+  onAnnulerLumiere,
+  issueLumiere,
   calcul,
   erreur,
   executer,
@@ -77,6 +82,13 @@ export function PanneauScenePresentation({
   ecart: number;
   compresser: boolean;
   onCompresser: (v: boolean) => void;
+  /** Case « Calculer la lumière des pièces ». */
+  lumiere?: ReactNode;
+  /** Part faite du calcul de la lumière ; `null` hors calcul. */
+  avancee: number | null;
+  onAnnulerLumiere: () => void;
+  /** Issue du dernier calcul de la lumière, dite sous la note ; `null` = non demandée. */
+  issueLumiere: string | null;
   calcul: boolean;
   erreur: string | null;
   executer: (id: IdCommandeScenePresentation) => void;
@@ -95,7 +107,7 @@ export function PanneauScenePresentation({
     <div className="planche-controle planche-scene-presentation" data-planche-scene-presentation={calcul ? "calcul" : r ? "prete" : "attente"}>
       <p className="inspecteur-aide">{t("planche.presentation.aide")}</p>
       <h3 className="planche-scene-p-section">{t("planche.presentation.contenu")}</h3>
-      <Ligne attr="maquette" titre={t("planche.presentation.maquette")} valeur={r ? (r.objets === 1 ? t("planche.presentation.maquette.valeur.un") : t("planche.presentation.maquette.valeur", { n: nombre(r.objets) })) : tiret} detail={t("planche.presentation.maquette.detail", { omis: r ? nombre(r.omis) : tiret }) + (r && r.versoOmis > 0 ? ` ${t("planche.presentation.maquette.verso", { n: nombre(r.versoOmis) })}` : "") + (r && r.nonMesurables > 0 ? ` ${t("planche.echange.non-mesurables", { n: nombre(r.nonMesurables) })}` : "")} />
+      <Ligne attr="maquette" titre={t("planche.presentation.maquette")} valeur={r ? (r.objets === 1 ? t("planche.presentation.maquette.valeur.un") : t("planche.presentation.maquette.valeur", { n: nombre(r.objets) })) : tiret} detail={t("planche.presentation.maquette.detail", { omis: r ? nombre(r.omis) : tiret }) + (r && r.versoOmis > 0 ? ` ${t("planche.presentation.maquette.verso", { n: nombre(r.versoOmis) })}` : "") + (r && r.nonMesurables > 0 ? ` ${t("planche.echange.non-mesurables", { n: nombre(r.nonMesurables) })}` : "") + (r && r.doublesLaissees > 0 ? ` ${t("planche.presentation.maquette.doubles", { n: nombre(r.doublesLaissees) })}` : "")} />
       <Ligne
         attr="plan"
         titre={t("planche.presentation.plan")}
@@ -103,7 +115,7 @@ export function PanneauScenePresentation({
         detail={t(r && r.cameras === 0 ? "planche.presentation.plan.detail.aucun" : "planche.presentation.plan.detail")}
       />
       <Ligne attr="etiquettes" titre={t("planche.presentation.etiquettes")} valeur={r ? nombre(r.etiquettes) : tiret} detail={t("planche.presentation.etiquettes.detail")} />
-      <Ligne attr="textures" titre={t("planche.presentation.textures")} valeur={t("planche.presentation.textures.valeur")} detail={t("planche.presentation.textures.detail")} />
+      <Ligne attr="textures" titre={t("planche.presentation.textures")} valeur={r ? (r.textures > 0 ? nombre(r.textures) : t("planche.presentation.textures.valeur")) : tiret} detail={t(r && r.texturesAbsentes > 0 ? "planche.presentation.textures.absentes" : "planche.presentation.textures.detail", { n: nombre(r?.texturesAbsentes ?? 0) })} />
       <h3 className="planche-scene-p-section">{t("planche.presentation.versions")}</h3>
       <Ligne attr="complete" titre={t("planche.presentation.complete")} valeur={version(r?.trianglesComplete, tailles?.complete)} detail="" octets={tailles?.complete} />
       <Ligne
@@ -130,10 +142,17 @@ export function PanneauScenePresentation({
         </span>
         <small>{t("planche.presentation.compresser.detail")}</small>
       </button>
+      {lumiere}
       {children}
       <p className="inspecteur-aide" role="status" data-planche-scene-note>
         {erreur ?? t(calcul ? "planche.presentation.calcul" : r ? "planche.presentation.note" : "planche.presentation.note.attente")}
       </p>
+      {issueLumiere && !calcul && (
+        <p className="inspecteur-aide" role="status" data-planche-lumiere-issue>
+          {issueLumiere}
+        </p>
+      )}
+      <AvanceeLumiere avancee={calcul ? avancee : null} onAnnuler={onAnnulerLumiere} />
       <div className="planche-debit-barre planche-scene-p-barre" role="toolbar" aria-label={t("panneau.scene-presentation")}>
         {lecture && (
           <button type="button" disabled={lecture.motif !== null} title={lecture.motif ?? lecture.libelle} onClick={lecture.onLire} data-planche-commande="lire-presentation">

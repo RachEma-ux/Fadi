@@ -80,3 +80,28 @@ describe("textures partagées entre moteurs de rendu (TEST-037)", () => {
   });
 });
 
+
+describe("vidage d'un groupe de la vue Planche", () => {
+  it("libère les enfants directs en laissant les textures des caches et les descendants", () => {
+    const { vivantes, suivre } = suivi();
+    const groupe = new THREE.Group();
+    const texture = suivre(new THREE.Texture());
+    const sousGroupe = new THREE.Group();
+    const geoInterne = suivre(new THREE.BufferGeometry());
+    const matInterne = suivre(new THREE.MeshBasicMaterial());
+    sousGroupe.add(new THREE.Mesh(geoInterne, matInterne));
+    const ressourcesGardees = [texture, geoInterne, matInterne];
+
+    for (let i = 0; i < 3; i++) {
+      const materiaux = [suivre(new THREE.MeshBasicMaterial({ map: texture })), suivre(new THREE.MeshBasicMaterial())];
+      groupe.add(new THREE.Mesh(suivre(new THREE.BoxGeometry()), materiaux), sousGroupe);
+      vider(groupe, { descendants: false, textures: false });
+      expect(groupe.children).toHaveLength(0);
+      expect([...vivantes]).toEqual(ressourcesGardees);
+    }
+
+    libererObjet(sousGroupe);
+    texture.dispose();
+    expect(vivantes.size).toBe(0);
+  });
+});

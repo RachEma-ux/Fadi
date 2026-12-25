@@ -10,10 +10,13 @@
  * archivée telle quelle dans `sandbox_bibliotheque_fichiers` (une fois par empreinte), sa taille réelle et sa licence
  * rangées dans `sandbox_bibliotheque_matieres_textures`. L'image se lit par son empreinte, seulement si une texture
  * l'emploie (`lireImageTexture`).
+ *
+ * (FAB-176) Rugosité, relief, creux et jour de lecture à la source : `sandbox_bibliotheque_matieres_surfaces` et ses
+ * images (`…_surfaces_images`), archivées et servies comme celles des textures.
  */
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { associerImages, lireFichierMatieres, lireMatiereBibliotheque, matieresAJour, type ImageRecue, type MatiereBibliotheque, type RefusLigneMatiere, type TypeImageTexture } from "@parcours/sandbox-planche-model";
+import { associerImages, IMAGES_SURFACE, lireFichierMatieres, lireMatiereBibliotheque, matieresAJour, type CleImageBibliotheque, type ImageRecue, type ImageSurface, type MatiereBibliotheque, type RefusLigneMatiere, type TypeImageTexture } from "@parcours/sandbox-planche-model";
 import { db, pool } from "../db/client.js";
 import { audit } from "./audit.js";
 import { newId } from "./ids.js";
@@ -36,6 +39,22 @@ interface LigneMatiere {
   t_largeur_px?: number | null;
   t_hauteur_px?: number | null;
   t_type?: string | null;
+  /** (FAB-176) Surface de la matière ; absente ou nulle = non évaluée. */
+  surface?: { readonly rugosite: number | null; readonly sensRelief: string | null; readonly lueLe: string | null; readonly images: Readonly<Record<string, ImageSurface>> | null } | null;
+}
+
+/** Rôle en base de chaque image de surface. */
+const ROLES: Readonly<Record<CleImageBibliotheque, string>> = { imageRugosite: "rugosite", imageRelief: "relief", imageCreux: "creux" };
+
+/** Champs de la surface, tels que le modèle les relit. */
+function versSurface(s: LigneMatiere["surface"]): Record<string, unknown> {
+  if (!s) return {};
+  const surface = {
+    ...(s.rugosite !== null ? { rugosite: s.rugosite } : {}),
+    ...(s.sensRelief !== null ? { sensRelief: s.sensRelief } : {}),
+    ...Object.fromEntries(IMAGES_SURFACE.flatMap((k) => (s.images?.[ROLES[k]] ? [[k, s.images[ROLES[k]]]] : []))),
+  };
+  return { ...(Object.keys(surface).length ? { surface } : {}), ...(s.lueLe !== null ? { lueLe: s.lueLe } : {}) };
 }
 
 const versMatiere = (l: LigneMatiere): MatiereBibliotheque | null =>
@@ -62,11 +81,17 @@ const versMatiere = (l: LigneMatiere): MatiereBibliotheque | null =>
           },
         }
       : {}),
+    ...versSurface(l.surface),
   });
 
 /** Colonnes de la texture jointe (alias `t` pour la texture, `ti` pour son image archivée). */
 const COLONNES_TEXTURE = `ti.empreinte AS t_empreinte, t.largeur AS t_largeur, t.hauteur AS t_hauteur, t.licence AS t_licence, t.auteur AS t_auteur,
-       t.largeur_px AS t_largeur_px, t.hauteur_px AS t_hauteur_px, t.type AS t_type`;
+       t.largeur_px AS t_largeur_px, t.hauteur_px AS t_hauteur_px, t.type AS t_type,
+            (SELECT jsonb_build_object('rugosite', s.rugosite, 'sensRelief', s.sens_relief, 'lueLe', to_char(s.lue_le, 'YYYY-MM-DD'), 'images',
+              (SELECT jsonb_object_agg(i.role, jsonb_build_object('empreinte', fi.empreinte, 'largeurPx', i.largeur_px, 'hauteurPx', i.hauteur_px, 'type', i.type))
+                 FROM sandbox_bibliotheque_matieres_surfaces_images i JOIN sandbox_bibliotheque_fichiers fi ON fi.id = i.image_id
+                WHERE i.id = s.id AND i.version = s.version))
+              FROM sandbox_bibliotheque_matieres_surfaces s WHERE s.id = m.id AND s.version = m.version) AS surface`;
 const JOINTURE_TEXTURE = `LEFT JOIN sandbox_bibliotheque_matieres_textures t ON t.id = m.id AND t.version = m.version
        LEFT JOIN sandbox_bibliotheque_fichiers ti ON ti.id = t.image_id`;
 
@@ -103,7 +128,7 @@ export type JugementImportMatieres =
   | { readonly ok: false; readonly erreur: "vide" | "en-tete" | "trop-de-lignes" | "aucune-matiere"; readonly detail: string };
 
 const memesValeurs = (a: MatiereBibliotheque, b: MatiereBibliotheque): boolean =>
-  a.nom === b.nom && a.categorie === b.categorie && a.couleur === b.couleur && a.opacite === b.opacite && a.epaisseur === b.epaisseur && a.source === b.source && memeTexture(a, b);
+  a.nom === b.nom && a.categorie === b.categorie && a.couleur === b.couleur && a.opacite === b.opacite && a.epaisseur === b.epaisseur && a.source === b.source && a.lueLe === b.lueLe && memeTexture(a, b) && memeSurface(a, b);
 
 /** Même texture (ou aucune des deux), champ par champ. */
 function memeTexture(a: MatiereBibliotheque, b: MatiereBibliotheque): boolean {
@@ -112,12 +137,26 @@ function memeTexture(a: MatiereBibliotheque, b: MatiereBibliotheque): boolean {
   return x.empreinte === y.empreinte && x.largeur === y.largeur && x.hauteur === y.hauteur && x.licence === y.licence && x.auteur === y.auteur && x.largeurPx === y.largeurPx && x.hauteurPx === y.hauteurPx && x.type === y.type;
 }
 
+/** Même rugosité et même relief, champ par champ. */
+function memeSurface(a: MatiereBibliotheque, b: MatiereBibliotheque): boolean {
+  const x = a.surface, y = b.surface;
+  return x?.rugosite === y?.rugosite && x?.sensRelief === y?.sensRelief && IMAGES_SURFACE.every((k) => x?.[k]?.empreinte === y?.[k]?.empreinte);
+}
+
+/** Empreintes des images d'une matière : couleur, rugosité, relief et creux. */
+const empreintesDe = (x: MatiereBibliotheque): string[] => [x.texture, ...IMAGES_SURFACE.map((k) => x.surface?.[k])].flatMap((i) => (i ? [i.empreinte] : []));
+
 type LireRanges = (cles: readonly { readonly id: string; readonly version: number }[]) => Promise<readonly LigneMatiere[]>;
 const requeteRanges = (cles: readonly { readonly id: string; readonly version: number }[]) =>
   // Mêmes colonnes et jointure que COLONNES_TEXTURE / JOINTURE_TEXTURE, écrites en clair (aucun sql.raw, garde BD-2.5).
   sql`SELECT m.id, m.version, m.nom, m.categorie, m.couleur, m.opacite, m.epaisseur, m.source,
             ti.empreinte AS t_empreinte, t.largeur AS t_largeur, t.hauteur AS t_hauteur, t.licence AS t_licence, t.auteur AS t_auteur,
-            t.largeur_px AS t_largeur_px, t.hauteur_px AS t_hauteur_px, t.type AS t_type
+            t.largeur_px AS t_largeur_px, t.hauteur_px AS t_hauteur_px, t.type AS t_type,
+            (SELECT jsonb_build_object('rugosite', s.rugosite, 'sensRelief', s.sens_relief, 'lueLe', to_char(s.lue_le, 'YYYY-MM-DD'), 'images',
+              (SELECT jsonb_object_agg(i.role, jsonb_build_object('empreinte', fi.empreinte, 'largeurPx', i.largeur_px, 'hauteurPx', i.hauteur_px, 'type', i.type))
+                 FROM sandbox_bibliotheque_matieres_surfaces_images i JOIN sandbox_bibliotheque_fichiers fi ON fi.id = i.image_id
+                WHERE i.id = s.id AND i.version = s.version))
+              FROM sandbox_bibliotheque_matieres_surfaces s WHERE s.id = m.id AND s.version = m.version) AS surface
        FROM sandbox_bibliotheque_matieres m
        LEFT JOIN sandbox_bibliotheque_matieres_textures t ON t.id = m.id AND t.version = m.version
        LEFT JOIN sandbox_bibliotheque_fichiers ti ON ti.id = t.image_id
@@ -149,9 +188,9 @@ export async function jugerFichierMatieres(texte: string, images: readonly Image
     }
   }
   if (!nouvelles.length && !deja.length) return { ok: false, erreur: "aucune-matiere", detail: "aucune ligne valable dans le fichier" };
-  const employees = new Set(nouvelles.flatMap((x) => (x.texture ? [x.texture.empreinte] : [])));
+  const employees = new Set(nouvelles.flatMap(empreintesDe));
   // (F12, lot 5c) Images servies par `/sandbox/textures` : celles des matières nouvelles et déjà rangées.
-  const servies = new Set([...nouvelles, ...deja].flatMap((x) => (x.texture ? [x.texture.empreinte] : [])));
+  const servies = new Set([...nouvelles, ...deja].flatMap(empreintesDe));
   return { ok: true, nouvelles, deja, refus: lu.refus, versions, images: lu.images.filter((x) => employees.has(x.empreinte)), servies: lu.images.filter((x) => servies.has(x.empreinte)) };
 }
 
@@ -203,6 +242,19 @@ export async function importerFichierMatieres(compte: string, nom: string, octet
               VALUES (${x.id}, ${x.version}, ${imagesArchivees.get(t.empreinte)!}, ${t.largeur}, ${t.hauteur}, ${t.licence}, ${t.auteur ?? null}, ${t.largeurPx}, ${t.hauteurPx}, ${t.type})`,
         );
       }
+      if (!x.surface && !x.lueLe) continue;
+      await tx.execute(
+        sql`INSERT INTO sandbox_bibliotheque_matieres_surfaces (id, version, rugosite, sens_relief, lue_le)
+            VALUES (${x.id}, ${x.version}, ${x.surface?.rugosite ?? null}, ${x.surface?.sensRelief ?? null}, ${x.lueLe ?? null})`,
+      );
+      for (const k of IMAGES_SURFACE) {
+        const i = x.surface?.[k];
+        if (!i) continue;
+        await tx.execute(
+          sql`INSERT INTO sandbox_bibliotheque_matieres_surfaces_images (id, version, role, image_id, largeur_px, hauteur_px, type)
+              VALUES (${x.id}, ${x.version}, ${ROLES[k]}, ${imagesArchivees.get(i.empreinte)!}, ${i.largeurPx}, ${i.hauteurPx}, ${i.type})`,
+        );
+      }
     }
     const total = await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM sandbox_bibliotheque_matieres WHERE fichier_id = ${ligne.id}`);
     await audit(tx, {
@@ -237,15 +289,16 @@ export async function listerFichiersMatieres(): Promise<readonly FichierMatieres
 }
 
 /**
- * (F12, lot 5a) Image d'une texture, par son empreinte : seulement une image qu'une texture de la bibliothèque emploie
+ * (F12, lot 5a) Image d'une texture, par son empreinte : seulement une image qu'une matière de la bibliothèque emploie
  * (un fichier CSV archivé n'est jamais rendu ici). `null` sinon.
  */
 export async function lireImageTexture(empreinte: string): Promise<{ readonly contenu: Buffer; readonly type: TypeImageTexture } | null> {
   if (!/^[0-9a-f]{64}$/.test(empreinte)) return null;
   const r = await pool.query<{ contenu: Buffer; type: TypeImageTexture }>(
-    `SELECT f.contenu, t.type FROM sandbox_bibliotheque_fichiers f
-       JOIN sandbox_bibliotheque_matieres_textures t ON t.image_id = f.id
-      WHERE f.empreinte = $1 LIMIT 1`,
+    `SELECT f.contenu, e.type FROM sandbox_bibliotheque_fichiers f
+       JOIN LATERAL (SELECT t.type FROM sandbox_bibliotheque_matieres_textures t WHERE t.image_id = f.id
+                     UNION ALL SELECT i.type FROM sandbox_bibliotheque_matieres_surfaces_images i WHERE i.image_id = f.id LIMIT 1) e ON true
+      WHERE f.empreinte = $1`,
     [empreinte],
   );
   return r.rows[0] ?? null;

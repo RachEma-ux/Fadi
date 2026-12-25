@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { applyStudioCommands, newStudioDocument, studioMesh3d, type StudioCommand } from "@parcours/atelier-model";
 import { designer } from "../../../lib/moteur-3d/picking";
-import { cleForme, impactDe, SceneRendu, SEUIL_INSTANCIATION, type EntreeRendu } from "./scene-rendu";
+import { cleForme, compterReconstruits, impactDe, SceneRendu, SEUIL_INSTANCIATION, type EntreeRendu } from "./scene-rendu";
 
 const aspect = { couleur: 0xb9d3cf, mode: "shaded" as const, apparence: false, double: false };
 const rect = (id: string, x: number, y: number, w = 1): StudioCommand => ({ toolId: "studio.dessin.rectangle", params: { id, type: "rectangle", origin: { x, y }, width: w, height: 1 } });
@@ -61,5 +61,21 @@ describe("C.2-02 — désignation conservée avec l'instanciation", () => {
     expect(groupe.children.some((o) => o instanceof THREE.InstancedMesh)).toBe(false);
     expect(cliquer(groupe, 4.5, 0.5)).toBe("p1");
     expect(SEUIL_INSTANCIATION).toBe(3);
+  });
+
+  it("compteurs de la recette : la suppression d'un exemplaire puis le passage sous le seuil comptent les groupes d'exemplaires", () => {
+    const poteaux = [0, 4, 8, 12].map((x, i) => ({ id: `p${i}`, x, y: 0 }));
+    const { entrees } = scene(poteaux);
+    const s = new SceneRendu(new THREE.Group());
+    expect(compterReconstruits([s.mettreAJour(entrees, "r1:c1")])).toEqual({ reconstruits: 1, instances: 1 });
+    // Un exemplaire supprimé : le groupe est reconstruit, il compte dans le total et dans son compteur séparé.
+    const apresSuppression = s.mettreAJour(entrees.filter((e) => e.id !== "p3"), "r2:c2");
+    expect(apresSuppression).toMatchObject({ construits: 0, lotsConstruits: 0, instancesConstruites: 1 });
+    expect(compterReconstruits([apresSuppression])).toEqual({ reconstruits: 1, instances: 1 });
+    // Sous le seuil : plus aucun groupe d'exemplaires, les lots fusionnés prennent le relais.
+    const sousSeuil = s.mettreAJour(entrees.filter((e) => e.id === "p0" || e.id === "p1"), "r3:c3");
+    expect(sousSeuil.instancesConstruites).toBe(0);
+    expect(sousSeuil.lotsConstruits).toBeGreaterThan(0);
+    expect(compterReconstruits([sousSeuil])).toEqual({ reconstruits: sousSeuil.lotsConstruits, instances: 0 });
   });
 });

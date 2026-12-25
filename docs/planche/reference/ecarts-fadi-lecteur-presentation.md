@@ -28,9 +28,12 @@ du catalogue dans `registre-sandbox.test.ts`).
 
 1. **Ambiance et son.** Lumière neutre, sans halo, grain ni étalonnage, et sans bouton son : c'est l'étape 4 (maquettes
    p3a à p3c, réglages p5).
-2. **Étiquette de façade.** La maquette p3a montre « Façade sud · Porte d'entrée » au plan d'arrivée ; le lecteur ne pose que
-   les étiquettes des locaux : les étiquettes d'objets (porte, baie et ses dimensions, maquette p3b) viendront avec
-   l'étape 4, avec les matières de F12.
+2. **Étiquettes d'objets** (livrées, F4-010). La porte d'entrée du plan de vol à l'arrivée et à son approche, les baies vitrées
+   et leurs dimensions dans le local visité, calculées du modèle à la préparation de la scène. Le nom de la façade n'est
+   donné que si le nord est déclaré ; sinon l'étiquette dit le niveau. Une présentation publiée avant elles ne les montre
+   qu'une fois publiée de nouveau. Le point est au centre de l'ouverture ; coupée par le
+   bord de l'écran, cachée par un mur ou vue de trop près, elle n'est pas étiquetée. Une étiquette passe à gauche de son
+   point, puis s'efface, plutôt que de couvrir un texte, un bouton ou une autre étiquette.
 3. **Chargement progressif.** La scène est déjà dans la page : le bâtiment s'affiche dès sa lecture, les étiquettes au
    premier rendu. Le chargement par morceaux depuis le réseau sera celui de la page publiée (étape 5).
 4. **Texte clair.** Les couleurs du lecteur reprennent deux teintes déjà présentes dans les feuilles (fond `#2c2c2c`, texte

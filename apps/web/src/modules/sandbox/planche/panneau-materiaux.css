@@ -67,6 +67,7 @@
 }
 .sandbox-planche .planche-matieres-encart {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.35rem;
   margin: 0 0 0.6rem;
   padding: 0.45rem 0.6rem;
@@ -88,6 +89,9 @@
   align-items: center;
   gap: 0.4rem;
   font-size: 0.9rem;
+}
+.sandbox-planche .planche-matieres-encart :is(input, select) {
+  max-width: 100%;
 }
 .sandbox-planche .planche-matieres-encart button.est-danger {
   color: var(--danger, #a12626);
@@ -351,6 +355,7 @@
   font-weight: 600;
 }
 .sandbox-planche .planche-nuanciers-reference {
+  min-width: 0;
   margin: 0.4rem 0;
   padding: 0.3rem 0.5rem;
   border: 1px solid var(--line);
@@ -758,4 +763,40 @@
   .sandbox-planche .planche-coloris-reglage > span {
     grid-column: 1 / -1;
   }
+}
+
+/* FAB-176 : rugosité et relief d'une matière. */
+.sandbox-planche .planche-surface-champ {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.4rem;
+  justify-items: start;
+  padding-bottom: 0.7rem;
+  margin-bottom: 0.7rem;
+  border-bottom: 1px solid var(--line);
+}
+.sandbox-planche .planche-surface-tete {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.sandbox-planche .planche-surface-tete small {
+  display: block;
+  color: var(--muted);
+}
+.sandbox-planche .planche-surface-vignette {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background-size: cover;
+}
+.sandbox-planche .planche-matieres-fiche-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-surface-champ select {
+  flex: none;
 }

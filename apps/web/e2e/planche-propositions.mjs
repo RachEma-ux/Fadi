@@ -95,7 +95,7 @@ try {
   await panneauAnglais.waitFor();
   const refus = join(exemples, "refus.json");
   for (const [action, message] of [
-    [{ action: "HORS_CATALOGUE_TEST", params: {} }, "This proposal does not follow the Drawing Board catalogue. Action 1: This action is not in the catalogue."],
+    [{ action: "HORS_CATALOGUE_TEST", params: {} }, "This proposal does not follow the Planche catalogue. Action 1: This action is not in the catalogue."],
     [{ action: "deplacer", params: { elements: ["f-inexistante"], vecteur: [1, 0, 0] } }, "Proposal refused. Nothing changed. Action 1: The element was not found in the open drawing context."],
   ]) {
     await writeFile(refus, JSON.stringify({ contrat: "planche-actions/1", nom: "Refusal fixture", actions: [action] }));

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
@@ -40,7 +40,7 @@ try {
   await p.locator("[data-planche-import-fabricant-dossier]").setInputFiles(dossier);
   await p.waitForFunction(()=>document.querySelector("[data-planche-fabricant]")?.getAttribute("data-planche-fabricant")==="2");
   assert.match(await pan.locator("[data-planche-fabricant-lot]").textContent(),/Structure\.bin/);
-  assert.match(await pan.locator("[data-planche-fabricant-lot]").textContent(),/Textures ne sont pas importées/i);
+  assert.match(await pan.locator("[data-planche-fabricant-lot]").textContent(),/Images gardées dans les matières : 0 sur 1/);
   assert.equal(await dimensions(),"7 × 1 × 2 m");
   await pan.locator("[data-planche-fabricant-axe='z']").check();
   assert.equal(await dimensions(),"7 × 2 × 1 m");
@@ -53,12 +53,17 @@ try {
   assert.equal(await p.evaluate(()=>Object.keys(window.fadiPlanche.modele().racine.occurrences).length),2);
   const {fichier}=await ar.json(), lu=await ctx.request.get(`${BASE}/sandbox/references/${fichier.id}`);
   assert(lu.ok());
-  const archive=await lu.body(), pieces=JSON.parse(archive.toString("utf8")).extras.fadiLotGltfV1.pieces;
+  // Archive binaire : les originaux suivent, octet pour octet, l'en-tête qui les liste.
+  const archive=await lu.body(), tailleJson=archive.readUInt32LE(12);
+  const pieces=JSON.parse(archive.subarray(20,20+tailleJson).toString("utf8")).extras.fadiLotGltfV1.pieces;
   assert.deepEqual(pieces.map(o=>o.nom.split("/").at(-1)).sort(),["Apercu.png","Maquette.gltf","Structure.bin"]);
-  for(const [nom,octets] of [["Maquette.gltf",gltf],["Structure.bin",pos],["Apercu.png",png]]) {
-    assert(Buffer.from(pieces.find(o=>o.nom.endsWith(`/${nom}`)).base64,"base64").equals(octets),nom);
+  let debut=28+tailleJson;
+  for(const o of pieces) {
+    const attendu={"Maquette.gltf":gltf,"Structure.bin":pos,"Apercu.png":png}[o.nom.split("/").at(-1)];
+    assert(archive.subarray(debut,debut+o.octets).equals(attendu),o.nom);
+    debut+=o.octets;
   }
-  await lire("Modele.fadi-lot.gltf",archive);
+  await lire("Modele.fadi-lot.glb",archive);
   await pan.locator("[data-planche-fabricant-lot]").waitFor();
   assert.equal(await dimensions(),"7 × 1 × 2 m");
   await deuxTemps("Shift+I","b");
@@ -86,7 +91,31 @@ try {
   await pan.locator("[data-planche-fabricant-erreur]").waitFor();
   assert(await pan.locator("[data-planche-commande='importer-fabricant']") .isDisabled());
   assert(urls.filter((x)=>/draco_decoder|draco_wasm_wrapper|meshopt_decoder/i.test(x)).every(x=>new URL(x).origin===new URL(BASE).origin));
+  // Images portées par le fichier : couleur teintée, relief, rugosité et métal réunis, chacune rangée dans la matière.
+  const image=(...couleurs)=>p.evaluate((cs)=>{const k=document.createElement("canvas");k.width=k.height=16;const x=k.getContext("2d");cs.forEach((c,i)=>{x.fillStyle=c;x.fillRect(8*i,0,16,16);});return k.toDataURL("image/png");},couleurs);
+  const plan=Buffer.from(new Float32Array([0,0,0,2,0,0,2,1,0,0,1,0, 0,1,3,1,3,0,0,0]).buffer), rangs=Buffer.from(new Uint16Array([0,1,2,0,2,3]).buffer), corps=Buffer.concat([plan,rangs]);
+  const habille={asset:{version:"2.0",copyright:"Essai CC0"},buffers:[{byteLength:corps.length,uri:`data:application/octet-stream;base64,${corps.toString("base64")}`}],
+    bufferViews:[{buffer:0,byteLength:48},{buffer:0,byteOffset:48,byteLength:32},{buffer:0,byteOffset:80,byteLength:12}],
+    accessors:[{bufferView:0,componentType:5126,count:4,type:"VEC3",min:[0,0,0],max:[2,1,0]},{bufferView:1,componentType:5126,count:4,type:"VEC2"},{bufferView:2,componentType:5123,count:6,type:"SCALAR"}],
+    images:[{uri:await image("#ff8040","#804020")},{uri:await image("#8080ff","#a080f0")},{uri:await image("#0080ff","#00c010")}],textures:[{source:0},{source:1},{source:2}],
+    materials:[{name:"Panneau",pbrMetallicRoughness:{baseColorTexture:{index:0},baseColorFactor:[1,1,1,1],metallicRoughnessTexture:{index:2},roughnessFactor:1,metallicFactor:1},normalTexture:{index:1}}],
+    meshes:[{primitives:[{attributes:{POSITION:0,TEXCOORD_0:1},indices:2,material:0}]}],nodes:[{mesh:0}],scenes:[{nodes:[0]}],scene:0};
+  await lire("Panneau.gltf",Buffer.from(JSON.stringify(habille)));
+  await p.waitForFunction(()=>/3 sur 3/.test(document.querySelector("[data-planche-fabricant-garde]")?.textContent??""));
+  await pan.locator("[data-planche-commande='importer-fabricant']").click();
+  await p.waitForFunction(()=>/Images rangées dans les matières : \d/.test(document.querySelector("[data-planche-fabricant-note]")?.textContent??""));
+  const posee=await p.evaluate(()=>{const m=window.fadiPlanche.modele(),x=Object.values(m.annotations.materiaux).find(o=>o.nom==="Panneau");
+    const faces=Object.values(m.definitions).flatMap(d=>Object.values(d.contenu.faces)).filter(f=>f.calage?.projection==="fichier");return {x,faces};});
+  assert.equal(posee.x.texture.licence,"Essai CC0");
+  assert.deepEqual([posee.x.texture.largeur,posee.x.texture.hauteur],[0.6667,1],JSON.stringify(posee.x.texture));
+  assert(posee.x.surface.imageRelief&&posee.x.surface.imageRugosite&&posee.x.surface.imageMetal,JSON.stringify(posee.x.surface));
+  assert.equal(posee.faces.length,1,"les deux triangles du plan ne font qu'une face");
+  // Trop lourd : refusé avant toute lecture, avec le poids, la limite et ce qu'il reste.
+  writeFileSync(`${OUT}/lourd.glb`,Buffer.alloc(61*1024*1024));
+  await selecteur.setInputFiles(`${OUT}/lourd.glb`);
+  await p.waitForFunction(()=>/61 Mo : la limite est de 60 Mo.*Rien n'est importé/.test(document.querySelector("[data-planche-fabricant-erreur]")?.textContent??""));
+  rmSync(`${OUT}/lourd.glb`);
   await p.screenshot({path:`${OUT}/fabricants-gltf.png`});
   assert.deepEqual(erreurs,[]);
-  console.log("Fabricants glTF : compagnons, préservation des octets, axes, export/relecture, vrais décodeurs locaux et refus.");
+  console.log("Fabricants glTF : compagnons, préservation des octets, axes, export/relecture, vrais décodeurs locaux, images des matières et refus.");
 } finally { await voie.close(); }

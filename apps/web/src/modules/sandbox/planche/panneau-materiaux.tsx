@@ -29,6 +29,7 @@ import { PanneauBibliothequeMatieres, type EtatBibliothequeMatieres } from "./pa
 import type { MatiereLue } from "./bibliotheque-matieres-client";
 import { EncartTeintesDuModele, PanneauNuanciers, ReferenceNuancierMatiere, type EtatNuanciers } from "./panneau-nuanciers";
 import type { TeinteLue } from "./nuanciers-client";
+import { SectionSurface, useSaisieSurface } from "./section-surface";
 import { SectionTexture, fondVignette } from "./section-texture";
 import { DeclinerColoris, type PropsDeclinerColoris } from "./panneau-coloris";
 import { OngletParametrique, type PropsOngletParametrique } from "./panneau-parametrique";
@@ -312,6 +313,7 @@ function EditeurMatiere({ modele, id, erreur, onAnnuler, onEnregistrer, children
   const [couleur, setCouleur] = useState(m.couleur);
   const [motif, setMotif] = useState<string>(m.motif ?? "");
   const [opacite, setOpacite] = useState(String(Math.round((m.opacite ?? 1) * 100)));
+  const surface = useSaisieSurface(m);
   // « Associer et prendre la teinte », Remplacer ou Annuler changent la couleur enregistrée : seul le champ couleur suit,
   // les autres champs en cours de saisie et la section de référence restent tels quels.
   useEffect(() => setCouleur(m.couleur), [m.couleur]);
@@ -323,7 +325,7 @@ function EditeurMatiere({ modele, id, erreur, onAnnuler, onEnregistrer, children
       onSubmit={(ev) => {
         ev.preventDefault();
         const o = Number(opacite.replace(",", "."));
-        onEnregistrer({ nom, couleur, motif: motif === "" ? null : motif, opacite: opacite.trim() !== "" && Number.isFinite(o) ? o / 100 : Number.NaN });
+        onEnregistrer({ nom, couleur, motif: motif === "" ? null : motif, opacite: opacite.trim() !== "" && Number.isFinite(o) ? o / 100 : Number.NaN, surface: surface.lue === "illisible" ? { rugosite: Number.NaN } : surface.lue });
       }}
     >
       <h4>{t("planche.matieres.modifier.titre", { nom: m.nom })}</h4>
@@ -348,6 +350,7 @@ function EditeurMatiere({ modele, id, erreur, onAnnuler, onEnregistrer, children
       </label>
       </div>
       {children}
+      <SectionSurface matiere={m} saisie={surface} />
       {erreur && <p className="planche-erreur" role="alert">{erreur}</p>}
       <p>
         <button type="submit" className="est-principal" data-planche-matieres-enregistrer>{t("planche.matieres.enregistrer")}</button>{" "}

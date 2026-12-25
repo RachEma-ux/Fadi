@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {creerFilePropositionsAgents,DUREE_PROPOSITION_AGENT_MS} from "./agents-propositions-pont.js";
+import {creerFilePropositionsAgents,DUREE_PROPOSITION_AGENT_MS,MAX_PROPOSITION_EN_ATTENTE_PAR_COMPTE,MAX_PROPOSITION_TERMINEE_PAR_COMPTE} from "./agents-propositions-pont.js";
 import {lireDemandeProposition} from "./agents-propositions.js";
 const demande=lireDemandeProposition({versionBase:1,demande:"Déplacer",
   portee:{genre:"groupe",id:"o1"},proposition:{contrat:"planche-actions/1",nom:"Déplacement",actions:[{action:"deplacer",params:{elements:"o1",vecteur:[1,0,0]}}]}})!;
@@ -60,5 +60,22 @@ describe("file des propositions explicites",()=>{
     const r2=a.reserver("a","p1",q.id,"sha")!;
     t+=DUREE_PROPOSITION_AGENT_MS;expect(r2.courante()).toBe(false);
     r2.fermer("perimee");expect(a.statut(k,q.id)).toBe("indisponible");
+  });
+  it("limite par compte, propositions en attente seulement : deux comptes ne se gênent pas",()=>{
+    let i=0;
+    const a=creerFilePropositionsAgents({maintenant:()=>0,id:()=>String(++i),programmer:()=>{}}),b={...data,compte:"b",jeton:"jb"};
+    const gardee=a.ajouter(b)!,refusees=Array.from({length:200},()=>{
+      const p=a.ajouter(data)!;a.reserver("a","p1",p.id,"sha")!.fermer("refusee");return p.id;
+    });
+    for(let n=0;n<MAX_PROPOSITION_EN_ATTENTE_PAR_COMPTE;n++)expect(a.ajouter(data)).not.toBeNull();
+    expect(a.ajouter(data)).toBeNull();
+    // L'autre compte garde sa proposition, et toute sa place.
+    expect(a.statut(b,gardee.id)).toBe("attente");
+    for(let n=1;n<MAX_PROPOSITION_EN_ATTENTE_PAR_COMPTE;n++)expect(a.ajouter(b)).not.toBeNull();
+    expect(a.ajouter(b)).toBeNull();
+    expect(a.lister("b","p1").map((p)=>p.id)).toContain(gardee.id);
+    // Les dernières issues répondent encore, les plus anciennes du même compte sont oubliées.
+    expect(a.statut(k,refusees.at(-1)!)).toBe("refusee");
+    expect(refusees.filter((id)=>a.statut(k,id)==="refusee").length).toBeLessThanOrEqual(MAX_PROPOSITION_TERMINEE_PAR_COMPTE);
   });
 });

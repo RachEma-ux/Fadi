@@ -56,6 +56,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_bibliotheque_matieres",
   // F12, lot 5a (migration 0029) : textures des matières (images archivées dans sandbox_bibliotheque_fichiers).
   "public.sandbox_bibliotheque_matieres_textures",
+  // FAB-176 (migration 0169) : rugosité et relief des matières, avec leurs images archivées.
+  "public.sandbox_bibliotheque_matieres_surfaces", "public.sandbox_bibliotheque_matieres_surfaces_images",
   // F16, lot 4 (migration 0017) : tables de classification importées par l'administrateur.
   "public.sandbox_classification_codes",
   // T11-1 (migration 0121) : fournisseurs de fonds de carte et leurs secrets scellés, en SQL brut.
