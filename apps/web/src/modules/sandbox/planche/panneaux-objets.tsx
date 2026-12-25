@@ -9,7 +9,7 @@ import type { ChoixRangement } from "@parcours/sandbox-planche-model";
  * eux-mêmes (la Planche applique les opérations, un pas d'historique chacune).
  */
 import { texteSource } from "./sections-planche";
-import { Fragment, type ComponentProps, type DragEvent as EvenementGlisse, type PointerEvent as EvenementPointeur, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ComponentProps, type DragEvent as EvenementGlisse, type PointerEvent as EvenementPointeur, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { analyserSaisie, lireTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
 import { type Emplacement, type ZeroProjet, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, chainesDeCotes, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, ajoutDebitBois, coteDebit, formuleDebit, type CotePanneau, altitudeEgout } from "@parcours/sandbox-planche-model";
 import { type CleMessage, majuscule, t, tn } from "../messages";
@@ -133,6 +133,7 @@ export function DialogueComposant({ nomDefaut, onCreer, onAnnuler }: { nomDefaut
   const [origine, setOrigine] = useState<OrigineObjet>("coin");
   const [decouper, setDecouper] = useState(false);
   const [faceCamera, setFaceCamera] = useState(false);
+  const idAideFace = useId();
   const champ = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     champ.current?.focus();
@@ -195,8 +196,9 @@ export function DialogueComposant({ nomDefaut, onCreer, onAnnuler }: { nomDefaut
               <input type="checkbox" checked={decouper} onChange={(e) => setDecouper(e.target.checked)} /> {t("planche.composant.decouper")}
             </label>
             <label>
-              <input type="checkbox" checked={faceCamera} onChange={(e) => setFaceCamera(e.target.checked)} /> {t("planche.composant.face-camera")}
+              <input type="checkbox" checked={faceCamera} onChange={(e) => setFaceCamera(e.target.checked)} aria-describedby={idAideFace} data-planche-composant-face /> {t("planche.composant.face-camera")}
             </label>
+            <p id={idAideFace} className="inspecteur-aide">{t("planche.composant.face-camera.aide")}</p>
             <label>
               <input type="checkbox" disabled /> {t("planche.composant.ombres-soleil")}
             </label>

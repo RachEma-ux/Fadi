@@ -1472,6 +1472,10 @@
   align-items: center;
   gap: 0.4rem;
 }
+.sandbox-planche .planche-dialogue-options > .inspecteur-aide {
+  margin: 0;
+  text-align: center;
+}
 .sandbox-planche .planche-dialogue-options {
   display: grid;
   gap: 0.3rem;

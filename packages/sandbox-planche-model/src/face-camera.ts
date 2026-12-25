@@ -69,13 +69,31 @@ export function objetTournant(m: Modele, id: Id, M: Matrice4): ObjetTournant {
   return { M, centre: appliquer(M, b ? v3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2) : v3(0, 0, 0)) };
 }
 
+/** Ce qui ne bouge pas quand l'objet tourne : son centre et son axe vertical, du bas au haut de l'objet (monde). */
+export interface AxeTournant {
+  readonly centre: Vec3;
+  readonly bas: Vec3;
+  readonly haut: Vec3;
+}
+
+/** Axe d'un objet posé par `M` ; `null` s'il ne tourne jamais (sa face avant est à plat). */
+export function axeTournant(m: Modele, id: Id, { M, centre }: ObjetTournant): AxeTournant | null {
+  const b = boiteLocale(m, id);
+  if (!b || !avantDe(M)) return null;
+  const z = [b.min.x, b.max.x].flatMap((x) => [b.min.y, b.max.y].flatMap((y) => [b.min.z, b.max.z].map((k) => appliquer(M, v3(x, y, k)).z)));
+  return { centre, bas: v3(centre.x, centre.y, Math.min(...z)), haut: v3(centre.x, centre.y, Math.max(...z)) };
+}
+
+/** Point de l'axe à la hauteur de `p`. */
+export const surAxeTournant = (a: AxeTournant, p: Vec3): Vec3 => v3(a.centre.x, a.centre.y, Math.min(a.haut.z, Math.max(a.bas.z, p.z)));
+
 /** L'occurrence au bout de `chemin` tourne-t-elle ? Pas si elle est ouverte à l'édition, ou contient ce qui l'est. */
 export function tourneVersCamera(d: Definition | undefined, chemin: readonly Id[], ouvert: readonly Id[] = []): boolean {
   return d?.faceCamera === true && !(ouvert.length >= chemin.length && chemin.every((id, i) => ouvert[i] === id));
 }
 
 /** Objet tournant auquel appartient ce qui est au bout de `chemin` : son chemin et sa place ; `null` : aucun. */
-export function objetFaceCamera(m: Modele, chemin: readonly Id[], ouvert?: readonly Id[]): (ObjetTournant & { readonly chemin: readonly Id[] }) | null {
+export function objetFaceCamera(m: Modele, chemin: readonly Id[], ouvert?: readonly Id[]): (ObjetTournant & { readonly chemin: readonly Id[]; readonly definition: Id }) | null {
   let c = m.racine;
   let M: Matrice4 = IDENTITE;
   for (let i = 0; i < chemin.length; i++) {
@@ -84,18 +102,23 @@ export function objetFaceCamera(m: Modele, chemin: readonly Id[], ouvert?: reado
     if (!o || !d) return null;
     M = composer(M, o.transformation);
     const ici = chemin.slice(0, i + 1);
-    if (tourneVersCamera(d, ici, ouvert)) return { chemin: ici, ...objetTournant(m, d.id, M) };
+    if (tourneVersCamera(d, ici, ouvert)) return { chemin: ici, definition: d.id, ...objetTournant(m, d.id, M) };
     c = d.contenu;
   }
   return null;
 }
 
-/** Angle (rad, autour de la verticale) qui amène l'objet face à la caméra ; 0 si sa face avant est à plat. */
-export function angleFaceCamera({ M, centre }: ObjetTournant, vue: PointDeVue): number {
+/** Face avant de l'objet, à plat sur le sol ; `null` si elle n'a pas de direction (objet couché). */
+function avantDe(M: Matrice4): { readonly x: number; readonly y: number } | null {
   const g = (i: number) => M[i] ?? 0;
   const avant = { x: -g(1), y: -g(5) };
-  const taille = Math.hypot(avant.x, avant.y, g(9));
-  if (!(Math.hypot(avant.x, avant.y) > 1e-6 * taille)) return 0;
+  return Math.hypot(avant.x, avant.y) > 1e-6 * Math.hypot(avant.x, avant.y, g(9)) ? avant : null;
+}
+
+/** Angle (rad, autour de la verticale) qui amène l'objet face à la caméra ; 0 si sa face avant est à plat. */
+export function angleFaceCamera({ M, centre }: ObjetTournant, vue: PointDeVue): number {
+  const avant = avantDe(M);
+  if (!avant) return 0;
   const vers = vue.position ? { x: vue.position.x - centre.x, y: vue.position.y - centre.y, z: vue.position.z - centre.z } : { x: -vue.direction.x, y: -vue.direction.y, z: -vue.direction.z };
   // Vue à l'aplomb : le bas de l'écran tient lieu de caméra, comme juste avant d'y arriver.
   const plat = Math.hypot(vers.x, vers.y) > 1e-4 * Math.hypot(vers.x, vers.y, vers.z) ? vers : { x: -vue.haut.x, y: -vue.haut.y };

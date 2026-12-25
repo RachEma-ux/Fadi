@@ -21183,6 +21183,8 @@
 "Prolonger l'arête": "Extension of the edge",
 "Tangente au sommet": "Tangent at the vertex",
 "Point mesuré": "Measured point",
+"Axe de rotation : cet objet tourne avec la vue": "Rotation axis: this object turns with the view",
+"Centre de rotation : cet objet tourne avec la vue": "Rotation center: this object turns with the view",
 "Point mesuré · écart au point visé {0} mm": "Measured point · {0} mm from the aimed point",
 "Toutes actives": "All active",
 "Toutes coupées": "All off",

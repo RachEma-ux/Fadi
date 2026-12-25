@@ -2,6 +2,7 @@
  * Recette A13 : composant « Toujours face à la caméra » (PL1-210) et étiquette qui suit sa pièce (PL1-253).
  * - la silhouette montre toute sa largeur à chaque angle, pendant le geste comme au repos ; le panneau ordinaire, non ;
  * - elle se prend là où elle est affichée ; tourner la vue ne change ni le dessin ni l'historique ;
+ * - le Mètre n'y accroche que son axe et son centre, au même endroit quel que soit l'angle, et la bulle le dit ;
  * - ouverte à l'édition, elle reprend sa place réelle ;
  * - une pièce déplacée emmène son étiquette, en un pas ; Annuler ramène les deux ; aucune erreur JavaScript.
  *
@@ -119,6 +120,43 @@ for (const x of [repos.face.x0 + 5, repos.face.x1 - 5]) {
 await page.screenshot({ path: `${OUT}/${SUITE}-2-choisie.png` });
 check("tourner la vue et choisir ne changent ni le dessin ni l'historique", (await modele()) === depart && (await pas()) === pasDepart);
 
+// Mesurer : son bord affiché dépend de la vue, il ne s'accroche pas ; son axe et son centre, si.
+await page.evaluate(() => window.fadiPlanche.choisir([]));
+await page.evaluate(() => document.activeElement?.blur?.());
+await page.keyboard.press("t");
+await page.waitForFunction(() => window.fadiPlanche.outil() === "metre");
+const bulle = page.locator(".planche-infobulle");
+const viserMetre = async (x, y) => {
+  await page.mouse.move(x - 3, y, { steps: 2 });
+  await page.mouse.move(x, y);
+  await page.waitForTimeout(120);
+  return { ...(await page.evaluate(() => { const i = window.fadiPlanche.etatOutil().inference; return { type: i.type, point: i.point }; })), texte: await bulle.textContent(), vue: await bulle.isVisible() };
+};
+const phrase = EN ? "this object turns with the view" : "cet objet tourne avec la vue";
+const surAxe = (i) => i.type === "axe-rotation" && Math.abs(i.point.x) < 1e-9 && Math.abs(i.point.y) < 1e-9 && i.vue && i.texte.includes(phrase);
+const ici = await lire();
+const bords = [await viserMetre(ici.face.x0 + 2, ici.face.y), await viserMetre(ici.face.x1 - 2, ici.face.y)];
+check("le Mètre sur ses deux bords : l'axe de rotation, et la bulle le dit", bords.every(surAxe), JSON.stringify(bords));
+await page.screenshot({ path: `${OUT}/${SUITE}-5-axe.png` });
+const milieuEcran = await page.evaluate((c) => { const p = window.fadiPlanche.versEcran({ x: 0, y: 0, z: 1 }); return { x: p.x + c.x, y: p.y + c.y }; }, cadre);
+const auCentre = await viserMetre(milieuEcran.x, milieuEcran.y);
+check("au milieu : le centre de rotation", auCentre.type === "centre" && Math.abs(auCentre.point.z - 1) < 1e-9 && auCentre.texte.includes(phrase), JSON.stringify(auCentre));
+await page.mouse.move(milieu.x, milieu.y);
+await page.mouse.down({ button: "middle" });
+await page.mouse.move(milieu.x - 90, milieu.y, { steps: 5 });
+await page.mouse.up({ button: "middle" });
+await page.waitForTimeout(500);
+const la = await lire();
+const bord = await viserMetre(la.face.x1 - 2, la.face.y);
+check("sous un autre angle, le même axe", la.angle !== ici.angle && surAxe(bord), JSON.stringify([ici.angle, la.angle, bord]));
+await page.keyboard.press("Escape");
+await page.keyboard.press(" ");
+await page.mouse.move(milieu.x, milieu.y);
+await page.mouse.down({ button: "middle" });
+await page.mouse.move(milieu.x + 90, milieu.y, { steps: 5 });
+await page.mouse.up({ button: "middle" });
+await page.waitForTimeout(500);
+
 // Ouverte à l'édition : sa place réelle, plus étroite sous cet angle.
 await page.mouse.dblclick((repos.face.x0 + repos.face.x1) / 2, repos.face.y);
 await page.waitForFunction((id) => window.fadiPlanche.dans() === id, silhouette);
@@ -160,6 +198,17 @@ await page.screenshot({ path: `${OUT}/${SUITE}-4-etiquette.png` });
 await page.keyboard.press("Control+z");
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n, pasDepart);
 check("Annuler ramène la pièce et son étiquette, d'un seul pas", JSON.stringify(await etiquette()) === JSON.stringify(avant));
+// La case, dans les options de « Créer un composant » : une phrase dit ce qu'elle fait.
+await page.evaluate((id) => window.fadiPlanche.choisir([id]), barre);
+await page.evaluate(() => document.activeElement?.blur?.());
+await page.keyboard.press("g");
+await page.locator("[data-planche-composant-options]").click();
+const caseFace = page.locator("[data-planche-composant-face]");
+const aide = page.locator(`[id="${await caseFace.getAttribute("aria-describedby")}"]`);
+await aide.scrollIntoViewIfNeeded();
+check("sous la case, la phrase dit que le dessin et les exports ne changent pas", (await aide.innerText()) === (EN ? "Turns on screen only; the drawing and exports do not change." : "Tourne à l'écran seulement ; le dessin et les exports ne changent pas."), await aide.innerText());
+await page.screenshot({ path: `${OUT}/${SUITE}-6-case.png` });
+await page.locator("[data-planche-composant-annuler]").click();
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 console.log(echecs ? `\n${echecs} échec(s)` : "\nTout est vert.");

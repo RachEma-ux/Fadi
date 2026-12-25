@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { type PointDeVue, angleFaceCamera, definitionsFaceCamera, objetFaceCamera } from "./face-camera.js";
-import { type Id, type Modele, ajouterFaceContour, contexte, copier, grouper, modeleVide, tourner } from "./geometrie-libre.js";
-import { geometrieVisible } from "./inference.js";
+import { type Id, type Modele, ajouterFaceContour, ajouterSegment, contexte, copier, grouper, modeleVide, tourner } from "./geometrie-libre.js";
+import { type Verrou, geometrieVisible, inferer } from "./inference.js";
+import { lectureVisee } from "./outils/lire-pente.js";
+import type { ContexteOutil } from "./outils/machine.js";
 import { viser } from "./outils/selection.js";
 import { v3 } from "./vecteur.js";
 
@@ -84,5 +86,63 @@ describe("PL1-210 : composant toujours face à la caméra", () => {
     expect(vise()).toBeNull();
     expect(vise(de(30, 0))).toEqual([id]);
     expect(vise({ ...de(30, 0), ouvert: [id] })).toBeNull();
+  });
+});
+
+describe("PL1-210 : accroche d'un objet qui tourne", () => {
+  /** Vise le point `p` du dessin depuis (x, y, 1,7). */
+  const vise = (m: Modele, x: number, y: number, p: { x: number; y: number; z: number }, options: { depart?: ReturnType<typeof v3>; verrou?: Verrou } = {}) => {
+    const camera = de(x, y);
+    return inferer({ rayon: { origine: camera.position!, direction: v3(p.x - x, p.y - y, p.z - 1.7) }, tolerance: 0.05, geometrie: geometrieVisible(m, { camera }), ...options });
+  };
+  const VUES = [[10, -20], [30, 0], [24, -14], [-5, 12]] as const;
+
+  it("le coin affiché ne s'accroche plus : le point donné est sur l'axe, le même quelle que soit la vue", () => {
+    const { m } = silhouette();
+    for (const [x, y] of VUES) {
+      const camera = de(x, y);
+      for (const coin of geometrieVisible(m, { camera }).faces[0]!.exterieur) {
+        const i = vise(m, x, y, coin);
+        expect(i.type).toBe("axe-rotation");
+        expect(i.libelle.fr).toContain("tourne avec la vue");
+        expect([i.point.x, i.point.y]).toEqual([10, 0]);
+        expect(i.point.z).toBeGreaterThanOrEqual(0);
+        expect(i.point.z).toBeLessThanOrEqual(2);
+      }
+      const centre = vise(m, x, y, v3(10, 0, 1));
+      expect(centre.type).toBe("centre");
+      expect(centre.libelle.fr).toContain("Centre de rotation");
+      expect(centre.point).toEqual(v3(10, 0, 1));
+      expect(vise(m, x, y, v3(10, 0, 0.02)).point).toEqual(v3(10, 0, 0));
+      expect(vise(m, x, y, v3(10, 0, 1.98)).point).toEqual(v3(10, 0, 2));
+    }
+  });
+  it("sans caméra, ouvert à l'édition, ou couché : ses coins s'accrochent comme les autres", () => {
+    const { m, id } = silhouette();
+    const viser2 = (geometrie: ReturnType<typeof geometrieVisible>) => inferer({ rayon: { origine: v3(10, -20, 1.7), direction: v3(-0.5, 20, -1.7) }, tolerance: 0.05, geometrie });
+    expect(viser2(geometrieVisible(m)).type).toBe("extremite");
+    expect(viser2(geometrieVisible(m, { camera: { ...de(30, 0), ouvert: [id] } })).type).toBe("extremite");
+    const couche = tourner(m, [id], v3(10, 0, 0), v3(1, 0, 0), 90 * DEG).modele;
+    expect(geometrieVisible(couche, { camera: de(30, 0) }).aretes.some((a) => a.tournant)).toBe(false);
+  });
+  it("ce qui passe devant garde ses accroches, ce qui est caché derrière attend", () => {
+    const { m } = silhouette();
+    const devant = ajouterSegment(m, v3(9.8, -3, 0.4), v3(9.8, -3, 0.6)).modele;
+    expect(vise(devant, 10, -20, v3(9.8, -3, 0.4))).toMatchObject({ type: "extremite", point: v3(9.8, -3, 0.4) });
+    const derriere = ajouterSegment(m, v3(9.8, 3, 0.4), v3(9.8, 3, 0.6)).modele;
+    expect(vise(derriere, 10, -20, v3(9.8, 3, 0.4)).type).toBe("axe-rotation");
+  });
+  it("une direction verrouillée se mesure jusqu'à l'axe", () => {
+    const { m } = silhouette();
+    for (const [x, y] of VUES) {
+      const i = vise(m, x, y, geometrieVisible(m, { camera: de(x, y) }).faces[0]!.exterieur[0]!, { depart: v3(0, 0, 0), verrou: { genre: "axe", axe: "x" } });
+      expect(i.point).toEqual(v3(10, 0, 0));
+    }
+  });
+  it("Lire la pente épingle sa bulle sur l'axe", () => {
+    const { m } = silhouette();
+    const camera = de(30, 0);
+    const l = lectureVisee({ modele: m, camera } as ContexteOutil, { origine: camera.position!, direction: v3(-20, 0.3, -0.5) }, 0.01)!;
+    expect([l.point.x, l.point.y]).toEqual([10, 0]);
   });
 });

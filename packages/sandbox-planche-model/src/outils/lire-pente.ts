@@ -9,6 +9,7 @@
 import { type Id } from "../geometrie-libre.js";
 import { type LecturePente, dixieme, genreLecture, lirePente } from "../modification-f02.js";
 import { type Vec3, add, cross, dot, len, normalize, scale, sub, v3 } from "../vecteur.js";
+import { axeTournant, definitionsFaceCamera, objetFaceCamera, surAxeTournant } from "../face-camera.js";
 import { APERCU_VIDE } from "./commun-formes.js";
 import type { ContexteOutil, MachineOutil, Rayon, Transition, VueOutil } from "./machine.js";
 import { type ElementScene, rayonFace, scene, viser } from "./selection.js";
@@ -40,7 +41,11 @@ function pointSurArete(r: Rayon, a: Vec3, b: Vec3): Vec3 {
 export function lectureVisee(ctx: ContexteOutil, rayon: Rayon, tolerance: number): LecturePente | null {
   const el = viser(ctx.modele, rayon, tolerance, undefined, ctx.etatTravaux, ctx.etage, ctx.camera);
   if (!el) return null;
-  if (el.genre === "arete") return lirePente(ctx.modele, el, pointSurArete(rayon, el.a, el.b));
+  // Un objet tourné vers la caméra : la pente ne dépend pas de la vue, le point épinglé non plus.
+  const objet = ctx.camera && definitionsFaceCamera(ctx.modele).size ? objetFaceCamera(ctx.modele, el.chemin, ctx.camera.ouvert) : null;
+  const axe = objet && axeTournant(ctx.modele, objet.definition, objet);
+  const place = (p: Vec3): Vec3 => (axe ? surAxeTournant(axe, p) : p);
+  if (el.genre === "arete") return lirePente(ctx.modele, el, place(pointSurArete(rayon, el.a, el.b)));
   const t = rayonFace(rayon, el);
   const point = t === null ? (el.exterieur[0] as Vec3) : add(rayon.origine, scale(normalize(rayon.direction), t));
   const cle = el.chemin.join("/");
@@ -48,7 +53,7 @@ export function lectureVisee(ctx: ContexteOutil, rayon: Rayon, tolerance: number
   for (const x of scene(ctx.modele, ctx.etatTravaux)) {
     if (x.genre === "face" && x.chemin.join("/") === cle) normales.set(x.id, (x as Extract<ElementScene, { genre: "face" }>).normale);
   }
-  return lirePente(ctx.modele, el, point, (id) => normales.get(id) ?? null);
+  return lirePente(ctx.modele, el, place(point), (id) => normales.get(id) ?? null);
 }
 
 /** Libellé du genre lu, tel qu'affiché dans la bulle et la consigne. */

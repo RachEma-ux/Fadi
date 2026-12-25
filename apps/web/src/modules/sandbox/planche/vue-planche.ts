@@ -1630,9 +1630,36 @@ export class VuePlanche {
     if (!this.pivots.some((p) => ecart(p) > ECART_FACE_CAMERA / 2)) return;
     this.minuterieFaceCamera = window.setTimeout(() => {
       if (this.estManipulee() || this.glisseEclate.size) return this.planifierFaceCamera();
-      if (this.modeleSource) this.majModele(this.modeleSource);
+      if (this.modeleSource && !this.suivreAuRepos()) this.majModele(this.modeleSource);
       this.majSurcouche(...this.surcouche3D);
     }, DELAI_FACE_CAMERA_MS);
+  }
+
+  /**
+   * Les objets dessinés sont déjà tournés : seules les coordonnées sont relues, sans refaire le dessin (0,5 s sur un
+   * immeuble). `false` : étages éclatés, coupe ou repères de métré suivent la géométrie, tout se refait.
+   */
+  private suivreAuRepos(): boolean {
+    if (!this.modele || this.eclate || this.moteur.clippingPlanes.length || this.groupeMetreClasse.children.length || this.groupeNomenclature.children.length) return false;
+    const vue = this.pointDeVue();
+    this.geometrie = this.geometrieVueDe(this.modele, vue);
+    this.geometrieComplete = this.geometrie;
+    this.suivrePivots(this.modele, vue);
+    pivotsSuivis = null;
+    this.inventaireVisible = null;
+    this.occultationPerimee = true;
+    this.indexAffiche = null;
+    this.majAnnotations(this.modele, this.cleSelection ? this.cleSelection.split("|") : []);
+    this.rendre();
+    return true;
+  }
+
+  private geometrieVueDe(modele: Modele, vue: PointDeVue): GeometrieVisible {
+    const dans = this.visiteActive ? undefined : this.rappels.dans?.();
+    const chemin = dans !== undefined ? (this.rappels.chemin?.() ?? cheminOccurrence(modele, dans)) : [];
+    const o = this.options;
+    const etage = this.visiteActive ? null : this.rappels.etage?.() ?? null;
+    return geometrieVisible(modele, { chemin, avecCheminsOccurrences: true, isole: this.visiteActive ? null : this.rappels.isolement?.() ?? null, masquerReste: !this.visiteActive && o.masquerReste, masquerSemblables: !this.visiteActive && o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}), camera: vue });
   }
 
   /** Remplace la géométrie affichée par celle du modèle (aplatie : racine et occurrences). */
@@ -1651,9 +1678,8 @@ export class VuePlanche {
     const dans = this.visiteActive ? undefined : this.rappels.dans?.();
     const chemin = dans !== undefined ? (this.rappels.chemin?.() ?? cheminOccurrence(modele, dans)) : [];
     const o = this.options;
-    const etage = this.visiteActive ? null : this.rappels.etage?.() ?? null;
     const vue = this.pointDeVue();
-    this.geometrie = geometrieVisible(modele, { chemin, avecCheminsOccurrences: true, isole: this.visiteActive ? null : this.rappels.isolement?.() ?? null, masquerReste: !this.visiteActive && o.masquerReste, masquerSemblables: !this.visiteActive && o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}), camera: vue });
+    this.geometrie = this.geometrieVueDe(modele, vue);
     this.geometrieComplete = this.geometrie;
     const voile = eclate?.etat.traversants === "avec" ? analyse?.traversants : undefined;
     const enVoile = (x: { readonly cheminOccurrence?: readonly string[] }): boolean => voile !== undefined && x.cheminOccurrence !== undefined && voile.has(x.cheminOccurrence[0] ?? "");
