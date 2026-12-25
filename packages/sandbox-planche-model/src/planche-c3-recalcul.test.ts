@@ -111,5 +111,9 @@ describe("lecture d'un fichier inconnu", () => {
     expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
     expect(csv).toContain('"-1"');
     expect(csv.split("\r\n")[0]).toContain('"Dans le fichier (m²)"');
+    for (const debut of ["=1+1", "+1", "-1+1", "@SOMME(A1)", " =1+1"]) {
+      const g = base(); g.locaux[0].nom = debut;
+      expect(csvRecalcul(lu(g)), debut).toContain(`"'${debut}"`);
+    }
   });
 });

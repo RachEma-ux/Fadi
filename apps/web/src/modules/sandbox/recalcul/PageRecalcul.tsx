@@ -96,6 +96,7 @@ function Resultat({ nom, fichier, ouvrir }: { nom: string; fichier: FichierRecal
       <div>
         <h1><Pictogramme picto={{ source: "tabler", nom: "calculator", teinte: "info" }} /><bdi>{nom}</bdi></h1>
         <p>{t("recalcul.emis", { date: dateHeure(fichier.emisLe) })}</p>
+        <p>{t("recalcul.non-signe")}</p>
       </div>
       <div className="recalcul-actions">
         <button type="button" className="recalcul-principal" onClick={ouvrir}>{t("recalcul.ouvrir")}</button>
