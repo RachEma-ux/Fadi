@@ -698,15 +698,18 @@ describe("services numériques du terrain (TER-04)", () => {
     await jeu("test-grand-pas", { largeur: 40, hauteur: 30, pas: 3, valeur: (c) => 500 + c },
       { fiche: { synthetique: false, demonstration: false, etiquette: null, precisionDeclaree: { texte: "0,1 m", verticaleM: 0.1, source: "Essai du relief" } } });
     const { rows: [e] } = await pool.query<{ x: number; y: number }>(`SELECT ST_XMin(g) AS x, ST_YMin(g) AS y FROM (SELECT ST_Transform(geom, 2056) AS g FROM geodata_terrain_couvertures) t`);
-    const part = async (decalage: number) => {
+    const lue = async (decalage: number, cote = 5) => {
       const x = e!.x + 30 + decalage, y = e!.y + 30;
-      const coins = await Promise.all(([[x, y], [x + 5, y], [x + 5, y + 5], [x, y + 5]] as const).map(([a, b]) => lonLat(a, b)));
+      const coins = await Promise.all(([[x, y], [x + cote, y], [x + cote, y + cote], [x, y + cote]] as const).map(([a, b]) => lonLat(a, b)));
       const anneaux = [[...coins, coins[0]!]], zone = { id: "z", revision: 1, anneaux, geo: JSON.stringify({ type: "Polygon", coordinates: anneaux }) };
       const [t] = await analysesDeLaZone({ ex: pool, stockage, zone }, [topographie]);
-      return t!.rubriques.find((r) => r.id === "part-couverte")?.valeur;
+      return t!.rubriques;
     };
+    const part = async (decalage: number) => (await lue(decalage)).find((r) => r.id === "part-couverte")?.valeur;
     expect(await part(0)).toBe(100);
     expect(await part(-32.5)).toBeCloseTo(50, 0);
+    // Un carré de 0,5 m au coin d'une cellule de 3 m n'en contient pas le centre : la fiche dit pourquoi elle ne mesure rien.
+    expect((await lue(0.1, 0.5)).map((r) => r.motif)).toEqual(["La zone est plus petite que le pas du relief : aucune cellule n’a son centre dans la zone."]);
   });
 
   it("fiches du catalogue : relief, courbes et pentes de la zone exacte ; un jeu étiqueté ou un droit absent les ferme", async () => {

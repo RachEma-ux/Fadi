@@ -180,7 +180,8 @@ try {
       assert.equal(await action.isDisabled(),!famille.disponible);
       if (!famille.disponible) {
         const detail = await panneau.locator("aside:visible").innerText();
-        assert.equal(detail.includes(famille.motif),!en,famille.famille);
+        // Le panneau lit la zone affichée : son motif est celui des producteurs, pas la condition générale de la table.
+        assert.equal(detail.includes(ici.familles[i].motif),!en,famille.famille);
         assert.equal(detail.includes(en?"Not evaluated":"Non évalué"),false,"un seul motif, sans liste de champs vides");
       }
     }
