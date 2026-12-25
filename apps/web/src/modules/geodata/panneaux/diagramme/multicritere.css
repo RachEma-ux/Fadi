@@ -21,7 +21,7 @@
 .gd-diagramme .gd-multicritere [aria-invalid="true"] { border-color: var(--gd-alerte); }
 .gd-diagramme .gd-multicritere :is(label small, .gd-multicritere-absent, [data-gd-contrainte-etat="non respectée"], [data-gd-contrainte-etat="non évaluée"]) { color: var(--gd-alerte); }
 .gd-diagramme .gd-multicritere-pastilles { display: flex; flex-wrap: wrap; gap: 6px; }
-.gd-diagramme .gd-multicritere .gd-multicritere-pastille { padding: 2px 10px; border-radius: 12px; font-size: 13px; background: #fdf0e6; color: var(--gd-alerte); }
+.gd-diagramme .gd-multicritere .gd-multicritere-pastille { padding: 2px 10px; border-radius: 12px; font-size: 13px; background: #fcf0eb; color: var(--gd-alerte); }
 .gd-diagramme .gd-multicritere [data-gd-verdict="ecartee"] { background: var(--gd-alerte); color: #fff; font-size: 16px; padding: 6px 14px; }
 .gd-diagramme .gd-multicritere .gd-multicritere-points { margin: 10px 0 0; color: var(--gd-encre); }
 .gd-diagramme .gd-multicritere-points strong { font-size: 26px; color: var(--gd-encre); }
@@ -29,13 +29,13 @@
 .gd-diagramme .gd-multicritere-second .gd-multicritere-points strong { font-size: 16px; }
 .gd-diagramme .gd-multicritere-jauge { display: flex; height: 12px; margin: 10px 0 4px; overflow: hidden; border-radius: 6px; background: #eef3f3; }
 .gd-diagramme .gd-multicritere-jauge i { background: var(--gd-accent); }
-.gd-diagramme .gd-multicritere-jauge u { background: repeating-linear-gradient(45deg, #c9d8d9 0 5px, #eef3f3 5px 10px); }
+.gd-diagramme .gd-multicritere-jauge u { background: repeating-linear-gradient(45deg, #c9d8db 0 5px, #eef3f3 5px 10px); }
 .gd-diagramme .gd-multicritere dl > div { display: contents; }
 .gd-diagramme .gd-multicritere-scenarios { margin: 10px 0; }
 .gd-diagramme .gd-multicritere-ligne { display: grid; grid-template-columns: minmax(0,1.5fr) repeat(3, minmax(0,1fr)); gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--gd-ligne); font-size: 14px; }
 .gd-diagramme .gd-multicritere-ligne > :not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .gd-diagramme .gd-multicritere-ligne input { text-align: right; padding-inline: 8px; }
-.gd-diagramme .gd-multicritere-ligne[data-resultat] { background: #f1f7f6; font-weight: 600; }
+.gd-diagramme .gd-multicritere-ligne[data-resultat] { background: #f1f6f5; font-weight: 600; }
 .gd-diagramme .gd-multicritere-ligne small { font-weight: 400; }
 /* Le nom de la ligne est déjà écrit à gauche : celui de chaque champ reste aux lecteurs d'écran. */
 .gd-diagramme .gd-multicritere-ligne label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

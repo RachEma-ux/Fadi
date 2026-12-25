@@ -181,7 +181,7 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
   const [nom, choisir] = useState("");
   const generation = useRef(0);
   // Libellés tels qu'affichés, traduits : gardés pendant une relecture, sinon une recherche en anglais ne trouverait plus rien.
-  const libelles = useRef(new Map<string,HTMLSpanElement>());
+  const libelles = useRef(new Map<string,HTMLSpanElement>()), nomsLus = useRef(new Map<string,string>());
   useEffect(() => {
     const courant = ++generation.current;
     recevoir(undefined);
@@ -203,9 +203,16 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
     brouillon={brouillonSynthese} fermer={() => { revenir.current = true; ouvrirSynthese(false); chercher(""); recevoir(undefined); relire(n => n + 1); }} />;
   if (!lecture) return erreur ? <p role="alert">Référence du catalogue indisponible.</p> : <p role="status">Chargement du catalogue…</p>;
 
+  // La recherche porte sur le nom lu à l'écran, traduit. Une liste remontée le montre un instant en français : le dernier nom
+  // traduit reste alors la référence.
+  const nomLu = (famille: string) => {
+    const texte = libelles.current.get(famille)?.textContent;
+    if (texte && texte !== famille) nomsLus.current.set(famille, texte);
+    return nomsLus.current.get(famille) ?? famille;
+  };
   const domaines = [...new Set(lecture.familles.map(f => f.domaine))];
   const lignes = lecture.familles.filter(f => (!domaine || f.domaine === domaine) &&
-    normaliser(libelles.current.get(f.famille)?.textContent || f.famille).includes(normaliser(recherche)));
+    normaliser(nomLu(f.famille)).includes(normaliser(recherche)));
   const active = lignes.find(f => f.famille === nom) ?? lignes[0];
   const ouvrir = active && selection && estFamilleSynthese(active.famille) ? () => { choisir(active.famille); ouvrirSynthese(true); } : undefined;
   const utiliserChoix = async () => {

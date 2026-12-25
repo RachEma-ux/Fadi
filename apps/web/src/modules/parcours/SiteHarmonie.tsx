@@ -21,7 +21,7 @@ import { avisEcart, EcartServeur, memeContenu } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 import { POSITION_MASQUEE, useProjectAccess } from "../../lib/access";
 import { Icon } from "../../components/Icon";
-import { atelierClientExistant } from "../atelier/bus/atelier-client";
+import { atelierClientExistant } from "../atelier/bus/clients-ouverts";
 import { OutilParcelleContexte } from "../projets-sources/outil-parcelle-contexte";
 import { MapTilerCard } from "./MapTilerCard";
 import { OuvrirSite, texteErreur } from "./OuvrirSite";
