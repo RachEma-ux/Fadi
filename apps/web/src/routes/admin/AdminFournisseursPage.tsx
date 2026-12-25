@@ -12,6 +12,9 @@ import { dateHeure, fournisseursCarteApi, TEXTE_ESSAI, type FicheFournisseur, ty
 import { IconeFournisseurs } from "../../components/comptes/IconeFournisseurs";
 import { useOnline } from "../../components/SyncIndicator";
 import { MfaRequired, MfaSessionRequired } from "./AdminUsersPage";
+import { AvisChamp } from "../../lib/avis-champ";
+import { cleBrouillonGarde } from "../../lib/saisie-gardee";
+import { useFicheGardee } from "../../lib/use-saisie-gardee";
 import { AdminNav } from "./AdminNav";
 import "../../components/comptes/comptes.css";
 
@@ -146,8 +149,10 @@ export function AdminFournisseursPage() {
   );
 }
 
+const LIBELLES_FOURNISSEUR = { id: "Identifiant", nom: "Nom affiché", type: "Type", mode: "Mode d’accès", actif: "État", styles: "Styles", attribution: "Attribution", zoomMax: "Zoom maximal", conditions: "Conditions du fournisseur" } as const;
 function FormulaireFournisseur({ edition, online, onAnnuler, onEnregistre }: { edition: Edition; online: boolean; onAnnuler: () => void; onEnregistre: (f: FicheFournisseur) => Promise<void> }) {
-  const [s, setS] = useState<SaisieFournisseur>(edition.saisie);
+  // Fiche gardée quand la page est quittée ; la clé du fournisseur, elle, ne l'est jamais (`PanneauCle`).
+  const { s, changer: setS, ecarts, vider, enregistree } = useFicheGardee<SaisieFournisseur>(edition.creation ? cleBrouillonGarde("fournisseurs-carte", "nouveau") : cleBrouillonGarde("fournisseurs-carte", "fiche", edition.fiche.id), edition.saisie, LIBELLES_FOURNISSEUR);
   const [erreur, setErreur] = useState<readonly string[] | null>(null);
   const [envoi, setEnvoi] = useState(false);
   const maptiler = s.id === MAPTILER;
@@ -162,6 +167,7 @@ function FormulaireFournisseur({ edition, online, onAnnuler, onEnregistre }: { e
     const saisie: SaisieFournisseur = { ...s, id: s.id.trim(), type: maptiler ? "maptiler" : "xyz", mode: maptiler ? "cle-derivee" : s.mode, conditions: { ...s.conditions, relaisAutorise: maptiler ? false : s.conditions.relaisAutorise } };
     try {
       const r = edition.creation ? await fournisseursCarteApi.creer(saisie) : await fournisseursCarteApi.remplacer(saisie, edition.fiche.revision);
+      if (edition.creation) vider(); else enregistree(s, saisieDe(r.fournisseur));
       await onEnregistre(r.fournisseur);
     } catch (err) { setErreur(messageErreur(err)); } finally { setEnvoi(false); }
   };
@@ -202,10 +208,11 @@ function FormulaireFournisseur({ edition, online, onAnnuler, onEnregistre }: { e
         </fieldset>
         <label>Référence des conditions<input name="reference" value={s.conditions.reference ?? ""} maxLength={300} onChange={(e) => setCond({ reference: e.target.value || null })} /><small className="h7-muted">Adresse des conditions ou référence d’un accord, jamais une clé.</small></label>
         <label>Justification<input name="justification" value={s.conditions.justification ?? ""} maxLength={500} placeholder="Requise si l’export est autorisé." onChange={(e) => setCond({ justification: e.target.value || null })} /></label>
+        {ecarts.map((avis, i) => <AvisChamp key={i} id={`fournisseur-ecart-${i}`} avis={avis} />)}
         {erreur && <p role="alert" className="form-error" data-fournisseur-erreur><Phrases texte={erreur} /></p>}
         <div className="admin-trash-actions">
           <button type="submit" className="button-primary" data-fournisseur-enregistrer disabled={!online || envoi}><IconeFournisseurs nom="enregistrer" />Enregistrer</button>
-          <button type="button" className="button-secondary" onClick={onAnnuler}>Annuler</button>
+          <button type="button" className="button-secondary" onClick={() => { vider(); onAnnuler(); }}>Annuler</button>
         </div>
       </form>
     </section>

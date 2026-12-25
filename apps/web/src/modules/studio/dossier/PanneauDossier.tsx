@@ -9,12 +9,15 @@
  *   fidélité ; le cartouche porte « non évalué » pour toute valeur absente. PDF et JSON téléchargeables ; le dossier
  *   figure aussi au catalogue des Documents du projet.
  */
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { STUDIO_SHEET_SCALES, type StudioDocument } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
 import { api, ApiError, type StudioDossier, type StudioSectionView, type StudioSheet } from "../../../lib/api";
+import { AvisChamp, lienAvis } from "../../../lib/avis-champ";
 import { NOMBRES } from "../../../lib/i18n";
+import { avisEcart, cleBrouillonGarde, cleDeDemande, demandePour, memeContenu, viderBrouillonGarde } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde, useFormulaireGarde, useSaisieGardee } from "../../../lib/use-saisie-gardee";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import { etatFeuille } from "../taches/etats-contenus";
 import { EtatContenu } from "../taches/EtatContenu";
@@ -130,12 +133,10 @@ function NouvelleFeuille({ projectId, studyId, variantId, revisionId, revision, 
   projectId: string; studyId: string; variantId: string; revisionId: string; revision: StudioDocument; feuilles: StudioSheet[]; surCree: () => Promise<unknown>;
 }) {
   const nommer = useNommeRevision();
-  const [s, setS] = useState<SaisieFeuilleUi>(() => saisieInitiale(feuilles));
+  const { s, changer: setS, modifier: regler, demande, accepte } = useFormulaireGarde<SaisieFeuilleUi>(cleBrouillonGarde(projectId, "feuille", studyId), saisieInitiale(feuilles), ["titre", "auteur", "calques"]);
   const [erreur, setErreur] = useState("");
   const [enCours, setEnCours] = useState(false);
-  const demande = useRef<{ cle: string; id: string } | null>(null);
   const calques = calquesProposes(revision);
-  const regler = (r: Partial<SaisieFeuilleUi>) => setS((v) => ({ ...v, ...r }));
   // Numéro proposé suivant après une création (la liste a changé) tant que l'utilisateur n'a rien saisi.
   useEffect(() => { setS((v) => (v.titre ? v : { ...v, numero: saisieInitiale(feuilles).numero })); }, [feuilles.length]);
   async function envoyer(e: FormEvent) {
@@ -144,13 +145,10 @@ function NouvelleFeuille({ projectId, studyId, variantId, revisionId, revision, 
     const refus = refusSaisie(s);
     if (refus) { setErreur(refus); return; }
     const corps = corpsFeuille(s);
-    const cle = JSON.stringify([variantId, revisionId, corps]);
-    if (demande.current?.cle !== cle) demande.current = { cle, id: crypto.randomUUID() };
     setEnCours(true); setErreur("");
     try {
-      await api.createStudioSheet(projectId, studyId, variantId, { ...corps, revisionId, requestId: demande.current.id });
-      demande.current = null;
-      setS(saisieInitiale([...feuilles, { definition: { numero: corps.number } } as StudioSheet]));
+      await api.createStudioSheet(projectId, studyId, variantId, { ...corps, revisionId, requestId: demande([variantId, revisionId, corps]) });
+      if (accepte(s)) setS(saisieInitiale([...feuilles, { definition: { numero: corps.number } } as StudioSheet]));
       await surCree();
     } catch (err) { setErreur(erreurDe(err)); } finally { setEnCours(false); }
   }
@@ -189,6 +187,9 @@ function NouvelleFeuille({ projectId, studyId, variantId, revisionId, revision, 
   );
 }
 
+interface SaisieVueCoupe { nom: string; z: string; cadrage: Record<(typeof BORDS)[number], string>; echelle: number; trait: "fin" | "moyen" | "fort"; hachure: "aucune" | "diagonale" | "croisee" }
+const VUE_COUPE_VIDE: SaisieVueCoupe = Object.freeze({ nom: "Coupe AA", z: "", cadrage: { xMin: "", yMin: "", xMax: "", yMax: "" }, echelle: 50, trait: "fort", hachure: "diagonale" });
+const SANS_ANNOTATION: Record<string, string> = Object.freeze({});
 /** Bords du cadrage d'une vue de coupe, dans l'ordre du formulaire. */
 const BORDS = ["xMin", "yMin", "xMax", "yMax"] as const;
 const LIBELLES_BORDS = { xMin: "X minimum", yMin: "Y minimum", xMax: "X maximum", yMax: "Y maximum" } as const;
@@ -200,13 +201,10 @@ const LIBELLES_BORDS = { xMin: "X minimum", yMin: "Y minimum", xMax: "X maximum"
  */
 function VuesCoupe({ projectId, studyId, variantId, vues, revision, ecriture, surChange }: { projectId: string; studyId: string; variantId: string; vues: StudioSectionView[]; revision: StudioDocument; ecriture: boolean; surChange: () => Promise<unknown> }) {
   const nommer = useNommeRevision();
-  const [nom, setNom] = useState("Coupe AA");
-  const [z, setZ] = useState("");
-  const [cadrage, setCadrage] = useState({ xMin: "", yMin: "", xMax: "", yMax: "" });
-  const [echelle, setEchelle] = useState<number>(50);
-  const [trait, setTrait] = useState<"fin" | "moyen" | "fort">("fort");
-  const [hachure, setHachure] = useState<"aucune" | "diagonale" | "croisee">("diagonale");
-  const [annotation, setAnnotation] = useState<Record<string, string>>({});
+  const { s: vue, champ, accepte } = useFormulaireGarde<SaisieVueCoupe>(cleBrouillonGarde(projectId, "vue-coupe", studyId), VUE_COUPE_VIDE, ["nom", "z", "cadrage"]);
+  const { nom, z, cadrage, echelle, trait, hachure } = vue;
+  const setNom = champ("nom"), setZ = champ("z"), setCadrage = champ("cadrage"), setEchelle = champ("echelle"), setTrait = champ("trait"), setHachure = champ("hachure");
+  const [annotation, setAnnotation] = useBrouillonGarde<Record<string, string>>(cleBrouillonGarde(projectId, "annotation-coupe", studyId), SANS_ANNOTATION, (a) => Object.values(a).some((x) => x.trim() !== ""));
   const [erreur, setErreur] = useState("");
   const [enCours, setEnCours] = useState(false);
   async function agir(action: () => Promise<unknown>) {
@@ -223,7 +221,7 @@ function VuesCoupe({ projectId, studyId, variantId, vues, revision, ecriture, su
     e.preventDefault();
     const c = { xMin: nombre(cadrage.xMin), yMin: nombre(cadrage.yMin), xMax: nombre(cadrage.xMax), yMax: nombre(cadrage.yMax) };
     if (manquants.length > 0 || ![nombre(z), c.xMin, c.yMin, c.xMax, c.yMax].every(Number.isFinite)) { setErreur("Cote et cadrage : nombres attendus (mètres)."); return; }
-    void agir(() => api.createStudioSectionView(projectId, studyId, variantId, { definition: { nom: nom.trim() || "Coupe", niveau: { repere: "local-3d", z: nombre(z) }, cadrage: c, echelle, styles: { trait, hachure }, annotations: [] } }));
+    void agir(async () => { await api.createStudioSectionView(projectId, studyId, variantId, { definition: { nom: nom.trim() || "Coupe", niveau: { repere: "local-3d", z: nombre(z) }, cadrage: c, echelle, styles: { trait, hachure }, annotations: [] } }); accepte(vue); });
   }
   return (
     <section aria-labelledby="studio-dossier-coupes-titre" data-studio-vues-coupe>
@@ -245,7 +243,7 @@ function VuesCoupe({ projectId, studyId, variantId, vues, revision, ecriture, su
             <input aria-label="Annotation de la vue" maxLength={500} value={annotation[v.id] ?? ""} onChange={(e) => setAnnotation({ ...annotation, [v.id]: e.target.value })} data-studio-vue-coupe-annotation-saisie />
             <button type="button" disabled={enCours || !(annotation[v.id] ?? "").trim()} onClick={() => void agir(async () => {
               await api.updateStudioSectionView(projectId, studyId, v.id, { annotation: { op: "ajouter", annotation: { id: crypto.randomUUID(), type: "texte", position: { x: v.definition.cadrage.xMin, y: v.definition.cadrage.yMin }, texte: annotation[v.id]!.trim() } } });
-              setAnnotation({ ...annotation, [v.id]: "" });
+              setAnnotation((a) => (a[v.id] === annotation[v.id] ? { ...a, [v.id]: "" } : a));
             })} data-studio-vue-coupe-annoter>Annoter la vue</button>
           </div>}
         </li>
@@ -338,22 +336,31 @@ function ResumeDossier({ d }: { d: Awaited<ReturnType<typeof api.studioDossier>>
   );
 }
 
+interface SaisieDossier { titre: string; ordre: string[]; coupes: string[]; metre: boolean; fidelite: boolean; reepingler: boolean }
+/** Formulaire à l'ouverture : le dossier enregistré, ou un nouveau avec toutes les feuilles de l'étude dans leur ordre. */
+const saisieDossier = (d: StudioDossier | null, feuilles: StudioSheet[]): SaisieDossier => ({
+  titre: d?.title ?? "Dossier de conception",
+  ordre: d ? d.sheetIds.filter((id) => feuilles.some((f) => f.id === id)) : feuilles.map((f) => f.id),
+  coupes: d?.sectionViewIds ?? [], metre: d ? d.quantities !== null : true, fidelite: d?.includeFidelity ?? true, reepingler: false,
+});
+
 function EditerDossier({ projectId, studyId, variantId, revisionId, feuilles, vues, dossier, surEnregistre }: {
   projectId: string; studyId: string; variantId: string; revisionId: string; feuilles: StudioSheet[]; vues: StudioSectionView[]; dossier: StudioDossier | null; surEnregistre: (id: string) => Promise<void>;
 }) {
   const nommer = useNommeRevision();
   // EX-076 : vues de coupe de la maquette jointes au dossier (publiées avec les feuilles, chacune avec sa source).
-  const [coupes, setCoupes] = useState<string[]>(dossier?.sectionViewIds ?? []);
-  const [titre, setTitre] = useState(dossier?.title ?? "Dossier de conception");
-  const [ordre, setOrdre] = useState<string[]>(() => (dossier ? dossier.sheetIds.filter((id) => feuilles.some((f) => f.id === id)) : feuilles.map((f) => f.id)));
-  const [metre, setMetre] = useState(dossier ? dossier.quantities !== null : true);
-  const [fidelite, setFidelite] = useState(dossier?.includeFidelity ?? true);
   // Réépinglage explicite du métré déjà joint sur la révision affichée (ajustements enregistrés depuis compris).
-  const [reepingler, setReepingler] = useState(false);
+  const cle = cleBrouillonGarde(projectId, "dossier", studyId, dossier?.id ?? "nouveau");
+  const { etat, controle } = useSaisieGardee(saisieDossier(dossier, feuilles), { cle, egal: memeContenu, champs: true });
+  const { coupes, titre, ordre, metre, fidelite, reepingler } = etat.saisie;
+  const champ = <K extends keyof SaisieDossier>(k: K) => (v: SaisieDossier[K]) => controle.taper({ ...controle.etat().saisie, [k]: v });
+  const setCoupes = champ("coupes"), setTitre = champ("titre"), setOrdre = champ("ordre"), setMetre = champ("metre"), setFidelite = champ("fidelite"), setReepingler = champ("reepingler");
+  const titreAutre = etat.autre?.valeur.titre;
+  const avisTitre = titreAutre !== undefined && titreAutre !== etat.base.titre && titreAutre !== titre ? avisEcart("Titre", titreAutre, titre) : null;
+  const idAvis = useId();
   const metreJoint = dossier?.quantities ?? null;
   const [erreur, setErreur] = useState("");
   const [enCours, setEnCours] = useState(false);
-  const demande = useRef<{ cle: string; id: string } | null>(null);
   const nom = (id: string) => { const f = feuilles.find((x) => x.id === id); return f ? `${f.definition.numero} — ${f.definition.titre}` : id; };
   const absentes = feuilles.filter((f) => !ordre.includes(f.id));
   async function envoyer(e: FormEvent, nouveau: boolean) {
@@ -368,12 +375,15 @@ function EditerDossier({ projectId, studyId, variantId, revisionId, feuilles, vu
     const corps = { title: titre.trim(), sheetIds: ordre, quantities, includeFidelity: fidelite, ...(coupes.length || dossier?.sectionViewIds?.length ? { sectionViewIds: coupes } : {}) };
     setEnCours(true); setErreur("");
     try {
-      if (dossier && !nouveau) await surEnregistre((await api.updateStudioDossier(projectId, studyId, dossier.id, repin ? { ...corps, repinQuantities: true } : corps)).id);
-      else {
-        const cle = JSON.stringify(corps);
-        if (demande.current?.cle !== cle) demande.current = { cle, id: crypto.randomUUID() };
-        const cree = await api.createStudioDossier(projectId, studyId, { ...corps, requestId: demande.current.id });
-        demande.current = null;
+      const envoyee = etat.saisie;
+      if (dossier && !nouveau) {
+        const d = await api.updateStudioDossier(projectId, studyId, dossier.id, repin ? { ...corps, repinQuantities: true } : corps);
+        controle.enregistree(envoyee, saisieDossier(d, feuilles));
+        await surEnregistre(d.id);
+      } else {
+        const cree = await api.createStudioDossier(projectId, studyId, { ...corps, requestId: cleDeDemande(cle, corps) });
+        demandePour(cle).demande = null;
+        viderBrouillonGarde(cle, (c) => memeContenu(c, envoyee));
         await surEnregistre(cree.id);
       }
     } catch (err) { setErreur(erreurDe(err)); } finally { setEnCours(false); }
@@ -381,7 +391,8 @@ function EditerDossier({ projectId, studyId, variantId, revisionId, feuilles, vu
   return (
     <form className="studio-dossier-editer" onSubmit={(e) => void envoyer(e, dossier === null)} data-studio-dossier-editer={dossier?.id ?? "nouveau"}>
       <h4>{dossier ? "Modifier le dossier" : "Nouveau dossier"}</h4>
-      <label>Titre<input value={titre} maxLength={200} onChange={(e) => setTitre(e.target.value)} data-studio-dossier-titre-saisie /></label>
+      <label>Titre<input value={titre} maxLength={200} onChange={(e) => setTitre(e.target.value)} {...lienAvis(idAvis, avisTitre)} data-studio-dossier-titre-saisie /></label>
+      <AvisChamp id={idAvis} avis={avisTitre} />
       <fieldset>
         <legend>Feuilles, dans l’ordre du dossier</legend>
         <ol className="studio-dossier-ordre">

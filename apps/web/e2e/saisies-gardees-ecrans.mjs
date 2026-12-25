@@ -208,6 +208,114 @@ async function passage(largeur, langue) {
       check(`${nom} · message envoyé : plus rien à reprendre`, await annonce(t.rien));
     });
 
+    await etape("Contact d'un projet", async () => {
+      await aller(chemin.collaboration);
+      const contact = page.locator("[data-formulaire-contact]");
+      await page.locator("[data-participants] [data-commande-collaboration=nouveau-contact]").click();
+      await contact.locator('[data-champ="nom"]').fill("Bureau Exemple");
+      await contact.locator('[data-champ="fonction"]').fill("Structure");
+      check(`${nom} · accueil : un contact commencé est compté`, await annonce(t.un));
+      await aller(chemin.collaboration);
+      await contact.waitFor();
+      check(`${nom} · contact : retrouvé ouvert, nom et fonction`, (await contact.locator('[data-champ="nom"]').inputValue()) === "Bureau Exemple" && (await contact.locator('[data-champ="fonction"]').inputValue()) === "Structure");
+      await contact.locator("button.button-secondary").last().click();
+      check(`${nom} · contact annulé : plus rien à reprendre`, await annonce(t.rien));
+    });
+
+    await etape("Fiche d'une organisation", async () => {
+      const org = (await api("POST", "/organizations", { name: "Atelier Essai", details: "Rue A" })).body.organization.id;
+      const champ = (n) => page.locator(`[name="${n}"]`);
+      /** Revenir sur l'onglet relit le serveur dès que la dernière lecture a vieilli ; l'état attendu est observé. */
+      const relue = async (vrai) => { while (!(await page.evaluate(vrai))) { await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true }))); await page.waitForFunction(vrai, null, { timeout: 500 }).catch(() => undefined); if (Date.now() > fin) throw new Error("fiche jamais relue"); } };
+      const fin = Date.now() + 30_000;
+      await aller(`/organisations/${org}`);
+      await champ("editDetails").fill("Rue de ma saisie");
+      await aller(chemin.accueil);
+      await tuile.waitFor();
+      check(`${nom} · organisation : un autre appareil change le nom`, (await api("PATCH", `/organizations/${org}`, { name: "Atelier Renommé" })).status === 200);
+      await aller(`/organisations/${org}`);
+      await relue(() => document.querySelector('[name="editName"]')?.value === "Atelier Renommé");
+      check(`${nom} · organisation : ma saisie reste, l'autre champ suit le serveur, sans avis`, (await champ("editDetails").inputValue()) === "Rue de ma saisie" && (await page.locator(".avis-champ").count()) === 0);
+      await aller(chemin.accueil);
+      await tuile.waitFor();
+      await api("PATCH", `/organizations/${org}`, { details: "Sa version" });
+      await aller(`/organisations/${org}`);
+      await relue(() => document.querySelector(".avis-champ")?.textContent.includes("Sa version"));
+      check(`${nom} · organisation : le même champ changé ailleurs est dit, ma saisie reste`, (await champ("editDetails").inputValue()) === "Rue de ma saisie");
+      await page.locator(".avis-champ").first().evaluate((e) => e.scrollIntoView({ block: "center" }));
+      await page.screenshot({ path: `${OUT}/organisation-ecart-${largeur}-${langue}.png` });
+      await champ("editDetails").locator("xpath=ancestor::form").locator("button[type=submit]").click();
+      await page.locator(".avis-champ").waitFor({ state: "detached" });
+      const lue = (await api("GET", `/organizations/${org}`)).body.organization;
+      check(`${nom} · organisation : valider de nouveau écrit ma saisie, et le nom de l'autre appareil reste`, lue.details === "Rue de ma saisie" && lue.name === "Atelier Renommé", JSON.stringify([lue.name, lue.details]));
+      check(`${nom} · organisation enregistrée : plus rien à reprendre`, await annonce(t.rien));
+    });
+
+    await etape("Nouveau projet", async () => {
+      await aller("/projets#new-project-heading");
+      await page.locator("#project-code").fill("SG-2");
+      await page.locator("#project-name").fill("Projet commencé");
+      await aller(chemin.accueil);
+      await tuile.waitFor();
+      await aller("/projets");
+      await page.locator("#project-code").waitFor();
+      check(`${nom} · nouveau projet : retrouvé, sa rubrique ouverte`, (await page.locator("#project-code").inputValue()) === "SG-2" && (await page.locator("#project-name").inputValue()) === "Projet commencé");
+      const [cree] = await Promise.all([page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/projects"), page.locator("#project-name").press("Enter")]);
+      projets.push((await cree.json()).id);
+      check(`${nom} · nouveau projet créé : plus rien à reprendre`, cree.ok() && await annonce(t.rien));
+    });
+
+    await etape("Exigence de Studio", async () => {
+      const racine = `/projects/${pid}/studio/studies`;
+      const e = (await api("POST", racine, { name: "Étude des saisies" })).body;
+      const domaine = `/studio/projets/${pid}/etudes/${e.study.id}/variantes/${e.variant.id}?domaine=bim`;
+      const champ = (n) => page.locator(`[data-studio-exigence-formulaire] [data-studio-champ-exigence="${n}"]`);
+      await aller(domaine);
+      await champ("libelle").fill("Exigence commencée");
+      await champ("source").fill("Programme d'essai");
+      check(`${nom} · accueil : une exigence commencée est comptée`, await annonce(t.un));
+      await aller(domaine);
+      await champ("libelle").waitFor();
+      check(`${nom} · Studio : l'exigence commencée se retrouve`, (await champ("libelle").inputValue()) === "Exigence commencée" && (await champ("source").inputValue()) === "Programme d'essai");
+      await champ("libelle").fill("");
+      await champ("source").fill("");
+      check(`${nom} · exigence vidée : plus rien à reprendre`, await annonce(t.rien));
+    });
+
+    // Le navigateur de l'Atelier est une colonne, absente en largeur de téléphone.
+    if (largeur >= 1280) await etape("Niveau de l'Atelier", async () => {
+      const formulaire = page.locator(".nav-formulaire");
+      await aller(`/projets/${pid}?module=atelier`);
+      await page.locator("form", { hasText: "Nom du niveau" }).locator("input").nth(1).fill("0");
+      await page.getByRole("button", { name: "Créer le niveau" }).click();
+      await page.locator(".nav-ajout").click();
+      await formulaire.locator("input").nth(1).fill("3,1");
+      check(`${nom} · accueil : un niveau commencé est compté`, await annonce(t.un));
+      await aller(`/projets/${pid}?module=atelier`);
+      await formulaire.waitFor();
+      check(`${nom} · Atelier : le niveau commencé se retrouve ouvert`, (await formulaire.locator("input").nth(1).inputValue()) === "3,1");
+      await formulaire.locator("button[type=button]").click();
+      check(`${nom} · niveau annulé : plus rien à reprendre`, await annonce(t.rien));
+    });
+
+    await etape("Emplacement de GeoData", async () => {
+      await aller("/geodata");
+      const bouton = page.locator("[data-gd-mini-emplacements]"), champ = (c) => page.locator(`[data-gd-emplacement-champ='${c}']`);
+      await bouton.click();
+      await champ("lieu").fill("Lieu d'essai");
+      await champ("altitude").fill("12");
+      // En largeur de téléphone, le volet couvre le bouton qui le ferme.
+      await bouton.evaluate((e) => e.click());
+      await champ("lieu").waitFor({ state: "detached" });
+      await bouton.click();
+      check(`${nom} · GeoData : l'emplacement commencé se retrouve au panneau rouvert`, (await champ("lieu").inputValue()) === "Lieu d'essai" && (await champ("altitude").inputValue()) === "12");
+      await champ("latitude").fill("1");
+      await champ("longitude").fill("2");
+      await page.locator("[data-gd-emplacement-enregistrer]").click();
+      await page.locator("[data-gd-emplacement]").first().waitFor();
+      check(`${nom} · GeoData, emplacement enregistré : plus rien à reprendre`, await annonce(t.rien));
+    });
+
     check(`${nom} · aucune erreur de page`, erreurs.length === 0, erreurs.join(" ; "));
   } catch (e) {
     check(`${nom} · passage complet`, false, String(e?.message ?? e).split("\n").slice(0, 3).join(" "));

@@ -17,8 +17,8 @@ import { MUTATION_KEYS, type ComMessageVars } from "../../../lib/mutations";
 import { useProjectAccess } from "../../../lib/access";
 import { useAuth } from "../../../lib/auth-context";
 import { cleBrouillon, ecrireBrouillon, lireBrouillon } from "../../../lib/com-brouillons";
-import { brouillonGarde, cleBrouillonGarde, viderBrouillonGarde } from "../../../lib/saisie-gardee";
-import { useBrouillonGarde } from "../../../lib/use-saisie-gardee";
+import { brouillonGarde, cleBrouillonGarde, cleReglageGarde, viderBrouillonGarde } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde, useFormulaireGarde } from "../../../lib/use-saisie-gardee";
 import { LOCALE } from "../../../lib/i18n";
 import { SectionPliable } from "../../../components/SectionPliable";
 import { ConfirmDialog } from "../../../components/comptes/ComptesUI";
@@ -589,8 +589,9 @@ function DialogueAnimation({ projectId, c, membres, onFin, onErreur }: { project
 
 function DialoguePartage({ projectId, c, selection, conversations, onFin }: { projectId: string; c: ComConversationDetail; selection: string[]; conversations: ComConversation[]; onFin: (ok: string | null) => void }) {
   const cibles = conversations.filter((x) => x.id !== c.id && x.peut.ecrire);
-  const [cibleId, setCibleId] = useState(cibles[0]?.id ?? "");
-  const [note, setNote] = useState("");
+  const { s, champ, vider } = useFormulaireGarde(cleReglageGarde(projectId, "partage", c.id), { cibleId: "", note: "" }, ["cibleId", "note"]);
+  const cibleId = cibles.some((x) => x.id === s.cibleId) ? s.cibleId : cibles[0]?.id ?? "", { note } = s;
+  const setCibleId = champ("cibleId"), setNote = champ("note");
   const [apercu, setApercu] = useState<ComApercuPartage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lireApercu = () => comApi.apercuPartage(projectId, c.id, { messageIds: selection, cibleId, ...(note.trim() ? { note: note.trim() } : {}) }).then((a) => { setApercu(a); setError(null); }).catch((err: unknown) => setError(erreur(err, "L’aperçu n’a pas pu être établi.")));
@@ -599,7 +600,7 @@ function DialoguePartage({ projectId, c, selection, conversations, onFin }: { pr
       onConfirm={() => {
         if (!apercu) { void lireApercu(); return; }
         comApi.partager(projectId, c.id, { messageIds: selection, cibleId, ...(note.trim() ? { note: note.trim() } : {}), empreinte: apercu.empreinte })
-          .then(() => onFin("Extrait partagé : la conversation d’origine garde son audience."))
+          .then(() => { vider(); onFin("Extrait partagé : la conversation d’origine garde son audience."); })
           .catch((err: unknown) => { setApercu(null); setError(erreur(err, "Le partage a été refusé.")); });
       }}>
       <label>Conversation de destination
@@ -622,12 +623,10 @@ function DialoguePartage({ projectId, c, selection, conversations, onFin }: { pr
 function DialogueAction({ projectId, message, membres, onFin }: { projectId: string; message: ComMessage; membres: ComMembre[]; onFin: (ok: string | null) => void }) {
   const access = useProjectAccess(projectId);
   const lecteur = access.role === "lecteur";
-  const [type, setType] = useState<"demande" | "observation-studio">("demande");
-  const [audience, setAudience] = useState<CommentAudience>(lecteur ? "projet" : "equipe");
-  const [responderId, setResponderId] = useState(membres[0]?.id ?? "");
-  const [echeance, setEcheance] = useState("");
-  const [studyId, setStudyId] = useState("");
-  const [variantId, setVariantId] = useState("");
+  const { s, changer, champ, vider } = useFormulaireGarde<{ type: "demande" | "observation-studio"; audience: CommentAudience; responderId: string; echeance: string; studyId: string; variantId: string }>(
+    cleReglageGarde(projectId, "action-liee", message.id), { type: "demande", audience: lecteur ? "projet" : "equipe", responderId: membres[0]?.id ?? "", echeance: "", studyId: "", variantId: "" }, ["type", "audience", "responderId", "echeance", "studyId"]);
+  const { type, audience, responderId, echeance, studyId, variantId } = s;
+  const setType = champ("type"), setAudience = champ("audience"), setResponderId = champ("responderId"), setEcheance = champ("echeance"), setVariantId = champ("variantId");
   const [apercu, setApercu] = useState<ComApercuAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const etudes = useQuery({ queryKey: ["studio-etudes-com", projectId], queryFn: () => api.studioStudies(projectId), enabled: type === "observation-studio" });
@@ -642,7 +641,7 @@ function DialogueAction({ projectId, message, membres, onFin }: { projectId: str
       onConfirm={() => {
         if (!apercu) { comApi.apercuAction(projectId, message.id, input()).then((a) => { setApercu(a); setError(null); }).catch((err: unknown) => setError(erreur(err, "L’aperçu n’a pas pu être établi."))); return; }
         comApi.action(projectId, message.id, { ...input(), empreinte: apercu.empreinte })
-          .then(() => onFin(type === "demande" ? "Demande de précision créée : son état est suivi dans « Demandes de précision »." : "Observation Studio ouverte : son suivi se fait dans Studio."))
+          .then(() => { vider(); onFin(type === "demande" ? "Demande de précision créée : son état est suivi dans « Demandes de précision »." : "Observation Studio ouverte : son suivi se fait dans Studio."); })
           .catch((err: unknown) => { setApercu(null); setError(erreur(err, "L’action a été refusée.")); });
       }}>
       <label>Action
@@ -665,7 +664,7 @@ function DialogueAction({ projectId, message, membres, onFin }: { projectId: str
       ) : (
         <>
           <label>Étude
-            <select value={studyId} onChange={(e) => { setStudyId(e.target.value); setVariantId(""); setApercu(null); }}>
+            <select value={studyId} onChange={(e) => { const v = e.target.value; changer((x) => ({ ...x, studyId: v, variantId: "" })); setApercu(null); }}>
               <option value="">—</option>
               {etudes.data?.studies.filter((s) => !s.archived).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>

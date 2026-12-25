@@ -789,7 +789,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, proprietai
       )}
 
       <aside className="atelier-n-gauche" aria-label="Navigateur">
-        <Navigateur etat={etat} ui={ui} readOnly={readOnly} onCommandes={(c, l) => void executer(c, l, false)} onCentrer={centrerSur} />
+        <Navigateur projectId={projectId} etat={etat} ui={ui} readOnly={readOnly} onCommandes={(c, l) => void executer(c, l, false)} onCentrer={centrerSur} />
       </aside>
 
       <main className="atelier-n-travail" ref={zone}>

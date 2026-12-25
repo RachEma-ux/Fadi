@@ -25,11 +25,15 @@ import {
   angleNord, CHAMPS_CARTOUCHE, cartoucheCourant, nomFichierFeuille, REGLAGES_INITIAUX, svgSansProlog, type ReglagesFeuille,
 } from "./feuille-ui";
 import "./feuille.css";
+import { cleReglageGarde } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde } from "../../../lib/use-saisie-gardee";
 import { useNommeRevision } from "../variante/NomRevision";
 
 export interface PanneauFeuilleProps {
   /** Document de la révision affichée (enregistrée), jamais le brouillon. */
   doc: StudioDocument;
+  projectId: string;
+  studyId: string;
   /** Révision affichée : nommée par son rang et sa date dans l'état de l'aperçu. */
   revisionId: string;
   /** Champs lus (projet, étude, variante, révision, auteur). */
@@ -39,6 +43,7 @@ export interface PanneauFeuilleProps {
   surFermer: () => void;
 }
 
+const SANS_SAISIE: Partial<StudioSheetTitleBlock> = Object.freeze({});
 const VIDE: ResultatFeuille = Object.freeze({ feuille: null, svg: null, pdf: null, erreur: "" });
 
 /** Adresse `blob:` d'un contenu, libérée quand il change ou à la fermeture. */
@@ -53,9 +58,10 @@ function useAdresseBlob(contenu: string | Uint8Array | null, type: string): stri
   return url;
 }
 
-export function PanneauFeuille({ doc, revisionId, cartouche, brouillonNonEnregistre, surFermer }: PanneauFeuilleProps) {
-  const [reglages, setReglages] = useState<ReglagesFeuille>(REGLAGES_INITIAUX);
-  const [saisies, setSaisies] = useState<Partial<StudioSheetTitleBlock>>({});
+export function PanneauFeuille({ doc, projectId, studyId, revisionId, cartouche, brouillonNonEnregistre, surFermer }: PanneauFeuilleProps) {
+  // Rien de tout cela n'est enregistré par le serveur : retrouvé à la réouverture du panneau, sans rien annoncer.
+  const [reglages, setReglages] = useBrouillonGarde<ReglagesFeuille>(cleReglageGarde(projectId, "feuille", studyId), REGLAGES_INITIAUX);
+  const [saisies, setSaisies] = useBrouillonGarde<Partial<StudioSheetTitleBlock>>(cleReglageGarde(projectId, "cartouche", studyId, revisionId), SANS_SAISIE);
   const nommer = useNommeRevision();
   const champs = cartoucheCourant(cartouche, saisies);
   const cleChamps = JSON.stringify(champs);

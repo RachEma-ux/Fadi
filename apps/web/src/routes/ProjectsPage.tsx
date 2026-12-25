@@ -7,23 +7,27 @@ import { ImportProjectButton } from "../modules/projets-sources/ImportProjectBut
 import { InvitationsRecues, RECEIVED_INVITATIONS_KEY } from "../modules/collaboration/InvitationsRecues";
 import { IMPORT_PROGRESS_TEXT, useImportExample } from "../lib/use-import-example";
 import { dispositionProjets, voletDeLAncre, type VoletProjets } from "./projets-disposition";
+import { brouillonGarde, cleBrouillonGarde } from "../lib/saisie-gardee";
+import { useFormulaireGarde } from "../lib/use-saisie-gardee";
 
 /**
  * Rubrique de la page Projets : ouverte (compte sans projet) ou repliée sous les projets avec un résumé d'une ligne. Un
  * lien de l'application qui vise la rubrique par son ancre la déplie et l'amène à l'écran.
  */
-function Rubrique({ volet, titreId, titre, resume, repliable, className, children }: {
+function Rubrique({ volet, titreId, titre, resume, repliable, className, saisie, children }: {
   volet: VoletProjets;
   titreId: string;
   titre: string;
   resume: string;
   repliable: boolean;
   className: string;
+  /** Formulaire gardé : la rubrique s'ouvre s'il est commencé. */
+  saisie?: string;
   children: ReactNode;
 }) {
   const { hash, key } = useLocation();
   const vise = voletDeLAncre(hash) === volet;
-  const [ouvert, setOuvert] = useState(vise);
+  const [ouvert, setOuvert] = useState(vise || (saisie !== undefined && brouillonGarde(saisie)));
   const element = useRef<HTMLElement>(null);
   // Les projets et les invitations se posent au-dessus : la rubrique visée est ramenée à l'écran une fois, après eux.
   const enLecture = useIsFetching({ predicate: (x) => x.queryKey[0] === "projects" || x.queryKey[0] === RECEIVED_INVITATIONS_KEY[0] }) > 0;
@@ -128,6 +132,8 @@ function ExamplesSection({ repliable }: { repliable: boolean }) {
   );
 }
 
+const CLE_NOUVEAU_PROJET = cleBrouillonGarde("projets", "nouveau");
+const NOUVEAU_PROJET_VIDE = { code: "", name: "" };
 export function ProjectsPage() {
   const queryClient = useQueryClient();
   const projectsQuery = useQuery({ queryKey: ["projects"], queryFn: api.listProjects });
@@ -140,15 +146,15 @@ export function ProjectsPage() {
 
   const navigate = useNavigate();
   const { hash, search } = useLocation();
-  const [code, setCode] = useState("");
-  const [name, setName] = useState("");
+  const { s, champ, accepte } = useFormulaireGarde(CLE_NOUVEAU_PROJET, NOUVEAU_PROJET_VIDE, ["code", "name"]);
+  const { code, name } = s;
+  const setCode = champ("code"), setName = champ("name");
   const [formError, setFormError] = useState<string | null>(null);
 
   const createProject = useMutation({
-    mutationFn: () => api.createProject(code, name),
-    onSuccess: () => {
-      setCode("");
-      setName("");
+    mutationFn: (e: typeof s) => api.createProject(e.code, e.name),
+    onSuccess: (_projet, e) => {
+      accepte(e);
       // Le formulaire ouvert par son ancre a servi : le projet créé, en tête de liste, reste à l'écran.
       if (hash) navigate({ search, hash: "" }, { replace: true });
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
@@ -163,7 +169,7 @@ export function ProjectsPage() {
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
-    createProject.mutate();
+    createProject.mutate(s);
   }
 
   const departs = (
@@ -175,6 +181,7 @@ export function ProjectsPage() {
         resume="Un code et un nom suffisent"
         repliable={projetsEnTete}
         className="panel"
+        saisie={CLE_NOUVEAU_PROJET}
       >
         <form onSubmit={onSubmit} noValidate>
           <label htmlFor="project-code">Code (ex. P.118)</label>

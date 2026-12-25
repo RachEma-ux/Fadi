@@ -17,6 +17,8 @@ import { controlerExigences, proprietesDe, type EcartExigence, type ExigenceStud
 import { etatDemandeControle, type DemandeControle } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
+import { cleBrouillonGarde, memeContenu } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde, useFormulaireGarde } from "../../../lib/use-saisie-gardee";
 import { LIBELLE_GRANDEUR, LIBELLE_NATURE } from "../quantites/quantites-vue";
 import { NomObjet } from "../NomObjet";
 import { nomsObjets } from "../noms-objets";
@@ -84,8 +86,8 @@ function EtatControle({ r }: { r: Pick<ResultatControle, "execution" | "conclusi
   </p>;
 }
 
-function Proprietes({ doc, cibleId, modifiable, surCommandes, surErreur }: Pick<PanneauExigencesProps, "doc" | "cibleId" | "modifiable" | "surCommandes" | "surErreur">) {
-  const [saisie, setSaisie] = useState<SaisiePropriete>(SAISIE_PROPRIETE_VIDE);
+function Proprietes({ projectId, studyId, doc, cibleId, modifiable, surCommandes, surErreur }: Pick<PanneauExigencesProps, "projectId" | "studyId" | "doc" | "cibleId" | "modifiable" | "surCommandes" | "surErreur">) {
+  const { s: saisie, changer: setSaisie } = useFormulaireGarde<SaisiePropriete>(cleBrouillonGarde(projectId, "propriete-bim", studyId), SAISIE_PROPRIETE_VIDE, ["nom", "valeur", "unite", "source"]);
   const liste = cibleId ? proprietesDe(doc.proprietes, cibleId) : [];
   const maj = (k: keyof SaisiePropriete, v: string) => setSaisie((s) => ({ ...s, [k]: v }));
   function declarer(e?: FormEvent) {
@@ -163,6 +165,11 @@ function FormulaireExigence({ saisie, setSaisie, surValider, surAnnuler, edition
   </form>;
 }
 
+/** Exigence en cours de rédaction ; `origine` : l'exigence modifiée telle qu'elle a été lue. */
+interface Redaction { saisie: SaisieExigence; editee: string | null; origine: SaisieExigence | null }
+const REDACTION_VIDE: Redaction = Object.freeze({ saisie: SAISIE_EXIGENCE_VIDE, editee: null, origine: null });
+const redactionUtile = (r: Redaction): boolean => !memeContenu(r.saisie, r.origine ?? SAISIE_EXIGENCE_VIDE);
+
 /** EX-068 : conclusions normatives et états d'exécution d'une demande (jamais « conforme » hors exécution). */
 const LIBELLE_NORMATIVE: Readonly<Record<string, string>> = { conforme: "conforme", "non-conforme": "non conforme", "non-teste": "non testé", "non-applicable-justifie": "non applicable justifié" };
 const DELAI_CONTROLE_MS = 30_000;
@@ -192,8 +199,9 @@ export function PanneauExigences(props: PanneauExigencesProps) {
   const cleControles = ["studio-controles", projectId, studyId, variantId] as const;
   const jeu = useQuery({ queryKey: cleJeu, queryFn: () => apiExigences.lire(projectId, studyId), retry: false });
   const controles = useQuery({ queryKey: cleControles, queryFn: () => apiExigences.controles(projectId, studyId, variantId), retry: false });
-  const [saisie, setSaisie] = useState<SaisieExigence>(SAISIE_EXIGENCE_VIDE);
-  const [editee, setEditee] = useState<string | null>(null);
+  const [redaction, setRedaction] = useBrouillonGarde<Redaction>(cleBrouillonGarde(projectId, "exigence", studyId), REDACTION_VIDE, redactionUtile);
+  const { saisie, editee, origine } = redaction;
+  const setSaisie = (f: (s: SaisieExigence) => SaisieExigence) => setRedaction((r) => ({ ...r, saisie: f(r.saisie) }));
   const [occupe, setOccupe] = useState(false);
   // EX-068 : demande de contrôle en cours — « en attente » puis « délai dépassé » sans résultat ; jamais une conclusion.
   const [demande, setDemande] = useState<DemandeControle | null>(null);
@@ -204,8 +212,9 @@ export function PanneauExigences(props: PanneauExigencesProps) {
     return () => clearInterval(t);
   }, [demande]);
   const etatDemande = demande ? etatDemandeControle(demande, null, maintenant) : null;
-  const [naExigence, setNaExigence] = useState("");
-  const [naMotif, setNaMotif] = useState("");
+  const { s: nonApplicable, champ: champNa, vider: viderNa } = useFormulaireGarde(cleBrouillonGarde(projectId, "non-applicable", studyId), { exigence: "", motif: "" }, ["motif"]);
+  const { exigence: naExigence, motif: naMotif } = nonApplicable;
+  const setNaExigence = champNa("exigence"), setNaMotif = champNa("motif");
   const [nonApplicables, setNonApplicables] = useState<{ exigenceId: string; motif: string }[]>([]);
   async function controler() {
     const d: DemandeControle = { id: crypto.randomUUID(), revisionId, demandeLe: new Date().toISOString(), delaiMs: DELAI_CONTROLE_MS };
@@ -235,15 +244,23 @@ export function PanneauExigences(props: PanneauExigencesProps) {
       await client.invalidateQueries({ queryKey: cleControles });
     }
   }
-  async function enregistrer(liste: ExigenceStudio[], ok: string) {
+  /** `redigee` : ce qui part du formulaire ; effacé une fois enregistré, sauf si la rédaction a continué. */
+  async function enregistrer(liste: ExigenceStudio[], ok: string, redigee: Redaction | null = null) {
     const r = await envoyer(() => apiExigences.enregistrer(projectId, studyId, { baseVersion: courante?.version ?? 0, exigences: liste, requestId: crypto.randomUUID() }), ok);
-    if (r) { setSaisie(SAISIE_EXIGENCE_VIDE); setEditee(null); }
+    if (r && redigee) setRedaction((c) => (memeContenu(c, redigee) ? REDACTION_VIDE : c));
   }
   function valider(e: FormEvent) {
     e.preventDefault();
     const r = exigenceDe(saisie, editee ?? `exigence-${crypto.randomUUID()}`);
     if ("erreur" in r) { surErreur(r.erreur); return; }
-    void enregistrer(listeSuivante(exigences, r.exigence), "Nouvelle version du jeu d’exigences enregistrée.");
+    // Rédaction reprise plus tard : l'exigence a pu changer entre-temps. Dit une fois ; valider de nouveau la remplace.
+    const actuelle = exigences.find((x) => x.id === editee);
+    if (origine && !(actuelle && memeContenu(saisieDe(actuelle), origine))) {
+      surErreur(actuelle ? "Cette exigence a été modifiée entre-temps. Votre saisie est gardée ; validez de nouveau pour la remplacer." : "Cette exigence a été retirée entre-temps. Votre saisie est gardée ; validez de nouveau pour l’ajouter.");
+      setRedaction((c) => (actuelle ? { ...c, origine: saisieDe(actuelle) } : { ...c, editee: null, origine: null }));
+      return;
+    }
+    void enregistrer(listeSuivante(exigences, r.exigence), "Nouvelle version du jeu d’exigences enregistrée.", redaction);
   }
   const versionSuivante = (courante?.version ?? 0) + 1;
 
@@ -268,7 +285,7 @@ export function PanneauExigences(props: PanneauExigencesProps) {
               {x.origine && <><br /><small data-studio-exigence-reference={x.origine.acceptation ? "acceptee" : "non-acceptee"}>{"Référence partenaire : "}<span translate="no">{x.origine.reference}</span>{" — "}
                 {x.origine.acceptation ? `acceptée par ${x.origine.acceptation.parEmail ?? x.origine.acceptation.par} le ${date(x.origine.acceptation.le)}` : "non acceptée : non utilisée par les contrôles"}</small></>}
               {ecriture && <div className="studio-exigences-actions">
-                <button type="button" className="studio-exigences-bouton" disabled={occupe} onClick={() => { setEditee(x.id); setSaisie(saisieDe(x)); }} data-studio-exigence-modifier={x.id}>Modifier</button>
+                <button type="button" className="studio-exigences-bouton" disabled={occupe} onClick={() => setRedaction({ saisie: saisieDe(x), editee: x.id, origine: saisieDe(x) })} data-studio-exigence-modifier={x.id}>Modifier</button>
                 <button type="button" className="studio-exigences-bouton" disabled={occupe} onClick={() => void enregistrer(listeSans(exigences, x.id), "Exigence retirée : nouvelle version enregistrée.")} data-studio-exigence-retirer={x.id}>Retirer</button>
                 {x.origine && !x.origine.acceptation && jeu.data.peutAccepter === true && <button type="button" className="studio-exigences-bouton" disabled={occupe}
                   onClick={() => void envoyer(() => apiExigences.accepter(projectId, studyId, { baseVersion: courante.version, exigenceId: x.id, requestId: crypto.randomUUID() }), "Référence partenaire acceptée : nouvelle version enregistrée.")}
@@ -279,7 +296,7 @@ export function PanneauExigences(props: PanneauExigencesProps) {
             <ol reversed>{jeu.data.versions.map((v) => <li key={v.version}>{`v${v.version} — ${accord(v.nombre, "exigence")} — ${date(v.creeLe)}`}{v.motif ? <>{" — "}<span translate="no">{v.motif}</span></> : null}</li>)}</ol>
           </details>}
         </>)}
-      {ecriture && jeu.data && <FormulaireExigence saisie={saisie} setSaisie={setSaisie} surValider={valider} edition={editee !== null} surAnnuler={() => { setEditee(null); setSaisie(SAISIE_EXIGENCE_VIDE); }} />}
+      {ecriture && jeu.data && <FormulaireExigence saisie={saisie} setSaisie={setSaisie} surValider={valider} edition={editee !== null} surAnnuler={() => setRedaction(REDACTION_VIDE)} />}
       {ecriture && jeu.data && <p className="studio-exigences-unite">{`L’enregistrement créera la version v${versionSuivante}.`}</p>}
     </div>
 
@@ -302,7 +319,7 @@ export function PanneauExigences(props: PanneauExigencesProps) {
         </select></label>
         <label>Justification<input maxLength={2000} value={naMotif} onChange={(e) => setNaMotif(e.target.value)} /></label>
         <button type="button" className="studio-exigences-bouton" disabled={!naExigence || !naMotif.trim()}
-          onClick={() => { setNonApplicables([...nonApplicables.filter((x) => x.exigenceId !== naExigence), { exigenceId: naExigence, motif: naMotif.trim() }]); setNaExigence(""); setNaMotif(""); }}
+          onClick={() => { setNonApplicables([...nonApplicables.filter((x) => x.exigenceId !== naExigence), { exigenceId: naExigence, motif: naMotif.trim() }]); viderNa(); }}
           data-studio-non-applicable-ajouter>Déclarer non applicable (justifié)</button>
         {nonApplicables.length > 0 && <p className="studio-exigences-unite">{accord(nonApplicables.length, "exigence déclarée non applicable pour le prochain contrôle.", "exigences déclarées non applicables pour le prochain contrôle.")}</p>}
       </div>}

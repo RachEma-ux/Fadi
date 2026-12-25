@@ -26,6 +26,9 @@ import {
   type BusinessRole, type ContactInput, type ExistingMatches, type Participant, type ParticipationStatus, type Responsibility, type RoleScope, type StatusChange,
 } from "./participants-api";
 import { accord } from "@parcours/atelier-model";
+import { AvisChamp } from "../../lib/avis-champ";
+import { brouillonGarde, cleBrouillonGarde } from "../../lib/saisie-gardee";
+import { useFicheGardee, useFormulaireGarde } from "../../lib/use-saisie-gardee";
 
 const STATUS_LABEL: Record<ParticipationStatus, string> = { contact: "Contact, sans accès", active: "Active", suspendue: "Suspendue", terminee: "Terminée" };
 const ACCOUNT_LABEL: Record<"active" | "suspended" | "closed", string> = { active: "Compte actif", suspended: "Compte suspendu", closed: "Compte fermé" };
@@ -67,7 +70,7 @@ export function ParticipantsSection({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["participants", projectId], queryFn: () => participantsApi.list(projectId) });
   const [tab, setTab] = useState<"participants" | "equipe">("participants");
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(() => brouillonGarde(cleContact(projectId)));
   const [mode, setMode] = useState<Mode>(null);
   const [dialog, setDialog] = useState<Dialogue>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -333,16 +336,16 @@ function Correspondances({ matches, onOpen, onReuse, onPickOrg }: { matches: Exi
   );
 }
 
+/** Fiche de contact en cours de saisie : retrouvée ouverte au retour sur l'écran. */
+interface SaisieContact { kind: "personne" | "organisation"; name: string; jobTitle: string; workEmail: string; workPhone: string; orgName: string; org: { id: string; name: string } | null; businessRole: string; resp: Responsibility[] }
+const CONTACT_VIDE: SaisieContact = { kind: "personne", name: "", jobTitle: "", workEmail: "", workPhone: "", orgName: "", org: null, businessRole: "", resp: [] };
+const cleContact = (projectId: string) => cleBrouillonGarde(projectId, "contact");
+
 function ContactForm({ projectId, onClose, onDone, onOpen }: { projectId: string; onClose: () => void; onDone: (t: string) => void; onOpen: (participationId: string) => void }) {
-  const [kind, setKind] = useState<"personne" | "organisation">("personne");
-  const [name, setName] = useState("");
-  const [jobTitle, setJobTitle] = useState("");
-  const [workEmail, setWorkEmail] = useState("");
-  const [workPhone, setWorkPhone] = useState("");
-  const [orgName, setOrgName] = useState("");
-  const [org, setOrg] = useState<{ id: string; name: string } | null>(null);
-  const [businessRole, setBusinessRole] = useState("");
-  const [resp, setResp] = useState<Responsibility[]>([]);
+  const { s, champ, vider } = useFormulaireGarde(cleContact(projectId), CONTACT_VIDE, ["name", "jobTitle", "workEmail", "workPhone", "orgName", "org", "businessRole", "resp"]);
+  const { kind, name, jobTitle, workEmail, workPhone, orgName, org, businessRole, resp } = s;
+  const setKind = champ("kind"), setName = champ("name"), setJobTitle = champ("jobTitle"), setWorkEmail = champ("workEmail"), setWorkPhone = champ("workPhone"),
+    setOrgName = champ("orgName"), setOrg = champ("org"), setBusinessRole = champ("businessRole"), setResp = champ("resp");
   const [matches, setMatches] = useState<ExistingMatches | null>(null);
   const [distinct, setDistinct] = useState(false);
   const [blocking, setBlocking] = useState(false);
@@ -354,13 +357,13 @@ function ContactForm({ projectId, onClose, onDone, onOpen }: { projectId: string
   });
   const create = useMutation({
     mutationFn: (input: ContactInput) => participantsApi.createContact(projectId, input),
-    onSuccess: () => onDone(kind === "personne" ? "Contact enregistré, sans aucun accès au projet." : "Organisation ajoutée à l’annuaire, sans aucun accès."),
+    onSuccess: () => { vider(); onDone(kind === "personne" ? "Contact enregistré, sans aucun accès au projet." : "Organisation ajoutée à l’annuaire, sans aucun accès."); },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 409 && err.body && typeof err.body === "object") {
         const b = err.body as { matches?: ExistingMatches; blocking?: boolean; participationId?: string };
         if (b.matches) setMatches(b.matches);
         setBlocking(Boolean(b.blocking));
-        if (b.participationId) { onOpen(b.participationId); return; }
+        if (b.participationId) { vider(); onOpen(b.participationId); return; }
       }
       setError(apiMessage(err, "Le contact n’a pas pu être enregistré."));
     },
@@ -408,23 +411,26 @@ function ContactForm({ projectId, onClose, onDone, onOpen }: { projectId: string
       <div className="h7-actions">
         <button type="button" className="button-secondary" disabled={!name.trim() || search.isPending} onClick={() => search.mutate()}>Rechercher l’existant</button>
         <button type="submit" className="button-primary" disabled={!name.trim() || create.isPending}>Enregistrer le contact</button>
-        <button type="button" className="button-secondary" onClick={onClose}>Annuler</button>
+        <button type="button" className="button-secondary" onClick={() => { vider(); onClose(); }}>Annuler</button>
       </div>
       {error && <p className="h7-error wide" role="alert">{error}</p>}
     </form>
   );
 }
 
+const LIBELLES_PARTICIPATION = {
+  businessRole: "Rôle métier déclaré (saisie libre)", orgName: "Organisation représentée", resp: "Responsabilités", startsOn: "Début de la participation",
+  name: "Nom", jobTitle: "Fonction", workEmail: "E-mail professionnel", workPhone: "Téléphone professionnel",
+} as const;
 function EditForm({ projectId, p, onClose, onDone }: { projectId: string; p: Participant; onClose: () => void; onDone: (t: string) => void }) {
   const contact = Boolean(p.person && !p.person.account && !p.person.erased);
-  const [businessRole, setBusinessRole] = useState(p.businessRole ?? "");
-  const [orgName, setOrgName] = useState(p.representedOrganization?.name ?? "");
-  const [resp, setResp] = useState<Responsibility[]>(p.responsibilities);
-  const [startsOn, setStartsOn] = useState(p.startsOn ?? "");
-  const [name, setName] = useState(p.person?.displayName ?? "");
-  const [jobTitle, setJobTitle] = useState(p.person?.jobTitle ?? "");
-  const [workEmail, setWorkEmail] = useState(p.person?.workEmail ?? "");
-  const [workPhone, setWorkPhone] = useState(p.person?.workPhone ?? "");
+  const { s, champ, ecarts, enregistree } = useFicheGardee(cleBrouillonGarde(projectId, "participation", p.id), {
+    businessRole: p.businessRole ?? "", orgName: p.representedOrganization?.name ?? "", resp: p.responsibilities, startsOn: p.startsOn ?? "",
+    name: p.person?.displayName ?? "", jobTitle: p.person?.jobTitle ?? "", workEmail: p.person?.workEmail ?? "", workPhone: p.person?.workPhone ?? "",
+  }, LIBELLES_PARTICIPATION);
+  const { businessRole, orgName, resp, startsOn, name, jobTitle, workEmail, workPhone } = s;
+  const setBusinessRole = champ("businessRole"), setOrgName = champ("orgName"), setResp = champ("resp"), setStartsOn = champ("startsOn"),
+    setName = champ("name"), setJobTitle = champ("jobTitle"), setWorkEmail = champ("workEmail"), setWorkPhone = champ("workPhone");
   const [error, setError] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: () => {
@@ -435,7 +441,7 @@ function EditForm({ projectId, p, onClose, onDone }: { projectId: string; p: Par
         ...(contact ? { displayName: name.trim(), jobTitle: jobTitle.trim() || null, workEmail: workEmail.trim() || null, workPhone: workPhone.trim() || null } : {}),
       });
     },
-    onSuccess: () => onDone("Participation modifiée."),
+    onSuccess: () => { enregistree(s); onDone("Participation modifiée."); },
     onError: (err) => setError(apiMessage(err, "La modification n’a pas pu être enregistrée.")),
   });
   return (
@@ -453,6 +459,7 @@ function EditForm({ projectId, p, onClose, onDone }: { projectId: string; p: Par
       {p.kind === "personne" && <label>Organisation représentée<input value={orgName} maxLength={200} onChange={(e) => setOrgName(e.target.value)} /></label>}
       <label>Début de la participation<input type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} /></label>
       <Responsabilites value={resp} onChange={setResp} />
+      {ecarts.map((avis, i) => <AvisChamp key={i} id={`participation-ecart-${i}`} avis={avis} />)}
       <div className="h7-actions">
         <button type="submit" className="button-primary" disabled={save.isPending}>Enregistrer</button>
         <button type="button" className="button-secondary" onClick={onClose}>Fermer</button>

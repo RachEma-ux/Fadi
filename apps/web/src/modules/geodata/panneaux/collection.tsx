@@ -9,7 +9,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ajouterCarte, deplacerCarte, retirerCarte, titreCollectionValide, type CarteDeCollection, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type CarteRecue, type CollectionDetail, type CollectionRecue } from "../client";
-import { useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
+import { cleBrouillonGarde } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde, useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -66,16 +67,12 @@ export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollectio
   const { etat } = p;
   const c = etat.ouverte;
   const [erreur, setErreur] = useState<string | null>(null);
-  const [description, setDescription] = useState("");
-  const titreInitial = () => (p.mode === "enregistrer-sous" && c ? `${c.nom.slice(0, 110)} (copie)` : "");
-  const [titre, setTitre] = useState(titreInitial);
-  // Posé avec le formulaire, jamais après son affichage : un titre arrivé plus tard se mêlerait à une saisie déjà commencée.
-  const [modeSaisi, setModeSaisi] = useState(p.mode);
-  if (p.mode !== modeSaisi) {
-    setModeSaisi(p.mode);
-    if (p.mode === "nouveau" || p.mode === "enregistrer-sous") setTitre(titreInitial());
-    if (p.mode === "nouveau") setDescription("");
-  }
+  // Un formulaire par objet (nouvelle collection, copie de celle-ci), gardé quand le panneau est fermé. Le titre proposé
+  // est là dès l'ouverture : arrivé plus tard, il se mêlerait à une saisie déjà commencée.
+  const copie = p.mode === "enregistrer-sous" && c ? c : null;
+  const formulaireVide = { titre: copie ? `${copie.nom.slice(0, 110)} (copie)` : "", description: "" };
+  const [{ titre, description }, setFormulaire] = useBrouillonGarde(cleBrouillonGarde("geodata", "collection", copie?.id ?? "nouvelle"), formulaireVide);
+  const setTitre = (v: string) => setFormulaire((f) => ({ ...f, titre: v })), setDescription = (v: string) => setFormulaire((f) => ({ ...f, description: v }));
   const [liste, setListe] = useState<CollectionRecue[] | null>(null);
   const [confirmer, setConfirmer] = useState(false);
   const champTitre = useRef<HTMLInputElement>(null);
@@ -94,7 +91,7 @@ export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollectio
     <div data-gd-collection-panneau={p.mode}>
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
       {p.mode === "nouveau" && (
-        <form className="gd-formulaire" onSubmit={(e) => { e.preventDefault(); if (titreCollectionValide(titre)) void agir(async () => { const cree = await etat.creer(titre, description); if (cree) p.onMode("ouverte"); return cree; }, `Collection « ${titre.trim()} » créée.`); }} data-gd-collection-nouvelle>
+        <form className="gd-formulaire" onSubmit={(e) => { e.preventDefault(); if (titreCollectionValide(titre)) void agir(async () => { const cree = await etat.creer(titre, description); if (cree) { setFormulaire(formulaireVide); p.onMode("ouverte"); } return cree; }, `Collection « ${titre.trim()} » créée.`); }} data-gd-collection-nouvelle>
           <h3>Nouvelle collection</h3>
           <p className="gd-discret">Un ensemble ordonné de cartes enregistrées, pour regrouper les cartes d'une même étude ou d'un même territoire.</p>
           <label className="gd-champ">Titre<input ref={champTitre} value={titre} disabled={etat.enCours} onChange={(e) => setTitre(e.target.value)} maxLength={120} required data-gd-collection-titre-saisie /></label>
@@ -119,13 +116,13 @@ export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollectio
         </section>
       )}
       {p.mode === "enregistrer-sous" && c && (
-        <form className="gd-formulaire" onSubmit={(e) => { e.preventDefault(); if (titreCollectionValide(titre)) void agir(async () => { const cree = await etat.enregistrerSous(titre); if (cree) p.onMode("ouverte"); return cree; }, `Collection enregistrée sous « ${titre.trim()} ».`); }} data-gd-collection-enregistrer-sous>
+        <form className="gd-formulaire" onSubmit={(e) => { e.preventDefault(); if (titreCollectionValide(titre)) void agir(async () => { const cree = await etat.enregistrerSous(titre); if (cree) { setFormulaire(formulaireVide); p.onMode("ouverte"); } return cree; }, `Collection enregistrée sous « ${titre.trim()} ».`); }} data-gd-collection-enregistrer-sous>
           <h3>Enregistrer la collection sous</h3>
           <p className="gd-discret">Une copie est créée sous ce titre, avec les mêmes cartes dans le même ordre (références, pas de copie des cartes).</p>
           <label className="gd-champ">Nouveau titre<input ref={champTitre} value={titre} disabled={etat.enCours} onChange={(e) => setTitre(e.target.value)} maxLength={120} required data-gd-collection-titre-saisie /></label>
           <div className="gd-actions">
             <button type="submit" disabled={etat.enCours} data-gd-collection-valider-sous>Enregistrer la copie</button>
-            <button type="button" onClick={() => p.onMode("ouverte")}>Annuler</button>
+            <button type="button" onClick={() => { setFormulaire(formulaireVide); p.onMode("ouverte"); }}>Annuler</button>
           </div>
         </form>
       )}

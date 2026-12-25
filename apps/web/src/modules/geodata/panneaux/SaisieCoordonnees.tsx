@@ -8,17 +8,20 @@ import { useState } from "react";
 import { type RepereSaisie } from "../etat/selection-mesures";
 import type { OutilCarte } from "../carte/moteur";
 import { SOMMETS_OUTIL, traceDepuisCoordonnees, type TraceSaisi } from "../etat/outils-ops";
+import { cleReglageGarde } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde } from "../../../lib/use-saisie-gardee";
 
 const ACTION: Record<Exclude<OutilCarte, "navigation">, string> = {
   distance: "Mesurer la distance", surface: "Mesurer la surface", zone: "Tracer la zone", annotation: "Placer l'annotation",
   altitude: "Lire l'altitude", profil: "Tracer le profil",
 };
 
+const COORDONNEES_VIDES = { lon: "", lat: "", points: "" };
 export function SaisieCoordonnees(p: { outil: OutilCarte; onTrace(t: TraceSaisi): void }) {
   const [repere, definirRepere] = useState<RepereSaisie>("geographic");
-  const [lon, setLon] = useState("");
-  const [lat, setLat] = useState("");
-  const [points, setPoints] = useState("");
+  const [{ lon, lat, points }, setCoordonnees] = useBrouillonGarde(cleReglageGarde("geodata", "coordonnees", p.outil), COORDONNEES_VIDES);
+  const regler = (k: keyof typeof COORDONNEES_VIDES) => (v: string) => setCoordonnees((c) => ({ ...c, [k]: v }));
+  const setLon = regler("lon"), setLat = regler("lat"), setPoints = regler("points");
   const [erreur, setErreur] = useState<string | null>(null);
   if (p.outil === "navigation") return null;
   const unPoint = SOMMETS_OUTIL[p.outil].max === 1;

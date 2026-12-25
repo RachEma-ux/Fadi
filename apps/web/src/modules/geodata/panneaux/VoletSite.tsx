@@ -6,6 +6,8 @@
  */
 import { useState, type ReactNode } from "react";
 import { formatNombre, libelleAbsence, libelleNonEvalue, type LectureSite, type Provenance, type Rubrique } from "@parcours/geodata-model";
+import { cleReglageGarde } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde } from "../../../lib/use-saisie-gardee";
 
 export type EtatSite =
   | { etat: "chargement"; lieu: { lon: number; lat: number; libelle: string } }
@@ -49,14 +51,15 @@ function RubriqueSite<T>({ id, titre, r, rendu }: { id: string; titre: string; r
   );
 }
 
+const LIEU_VIDE = { lon: "", lat: "" };
 export function VoletSite(p: {
   site: EtatSite | null; rayonM: number;
   onLire(lieu: { lon: number; lat: number; libelle: string }): void;
   /** Copie la référence du site ; rend le message à annoncer. */
   onCopierReference(): Promise<string>;
 }) {
-  const [lon, setLon] = useState("");
-  const [lat, setLat] = useState("");
+  const [{ lon, lat }, setLieu] = useBrouillonGarde(cleReglageGarde("geodata", "lieu"), LIEU_VIDE);
+  const setLon = (v: string) => setLieu((l) => ({ ...l, lon: v })), setLat = (v: string) => setLieu((l) => ({ ...l, lat: v }));
   const [erreur, setErreur] = useState<string | null>(null);
   const [copie, setCopie] = useState<string | null>(null);
   const s = p.site;

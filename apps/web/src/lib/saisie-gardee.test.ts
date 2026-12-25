@@ -447,3 +447,30 @@ describe("prévenir avant de recharger ou de fermer la page", () => {
     expect(saisieEnDanger()).toBe(false);
   });
 });
+
+describe("fiche enregistrée par son écran", () => {
+  const lue = { nom: "A", note: "n" };
+  const fiche = () => new SaisieGardee<{ nom: string; note: string }>(lue, memeContenu, true);
+
+  it("la valeur enregistrée devient la référence ; l'écran encore en retard ne la défait pas", () => {
+    const s = fiche();
+    const envoyee = { nom: "B ", note: "n" };
+    s.taper(envoyee);
+    s.enregistree(envoyee, { nom: "B", note: "n" });
+    expect(s.propre()).toBe(true);
+    s.recevoir({ ...lue }); // relecture pas encore arrivée
+    expect(s.etat().saisie.nom).toBe("B");
+    s.recevoir({ nom: "B", note: "n" });
+    expect(s.etat()).toMatchObject({ saisie: { nom: "B", note: "n" }, autre: null });
+  });
+
+  it("un champ changé pendant l'envoi reste à enregistrer, seul", () => {
+    const s = fiche();
+    const envoyee = { nom: "B ", note: "n" };
+    s.taper(envoyee);
+    s.taper({ nom: "B ", note: "suite" });
+    s.enregistree(envoyee, { nom: "B", note: "n" });
+    expect(s.etat()).toMatchObject({ saisie: { nom: "B", note: "suite" }, base: { nom: "B", note: "n" }, autre: null });
+    expect(s.propre()).toBe(false);
+  });
+});

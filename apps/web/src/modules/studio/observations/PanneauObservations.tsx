@@ -16,6 +16,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { StudioDocument } from "@parcours/atelier-model";
 import { api, ApiError, type StudioComment, type StudioParticipant } from "../../../lib/api";
 import { LOCALE } from "../../../lib/i18n";
+import { brouillonGarde, cleBrouillonGarde } from "../../../lib/saisie-gardee";
+import { useFormulaireGarde } from "../../../lib/use-saisie-gardee";
 import { declenche, propsRaccourci } from "../../collaboration/commandes-collaboration";
 import { IconeCollaboration, RaccourciCollaboration } from "../../collaboration/IconeCollaboration";
 import { ObservationCommentaire } from "../commentaires/Observation";
@@ -76,7 +78,7 @@ export function PanneauObservations(props: PanneauObservationsProps) {
   const publications = useQuery({ queryKey: ["studio-observations-publications", projectId, studyId], queryFn: () => api.studioPublications(projectId, studyId), retry: false });
   const rapprochements = useQuery({ queryKey: [...cle, "rapprochements"], queryFn: () => apiObservations.rapprochements(projectId, studyId, variantId), retry: false });
   const [filtre, setFiltre] = useState<FiltreSuivi>("toutes");
-  const [ouvrir, setOuvrir] = useState(false);
+  const [ouvrir, setOuvrir] = useState(() => brouillonGarde(cleBrouillonGarde(projectId, "observation", variantId)));
   const [rapprochement, setRapprochement] = useState<{ enCours: boolean; message: string | null; inconnus?: string[] }>({ enCours: false, message: null });
   const liste = lecture.data?.observations ?? [];
   const comptes = compterSuivi(liste);
@@ -187,21 +189,23 @@ function ChoixLien({ ctx, domaine, refLien, surDomaine, surRef, sauf }: { ctx: C
   </>;
 }
 
+interface SaisieObservation {
+  body: string; responsableId: string; echeance: string; citer: boolean; lecteurs: boolean; domaine: DomaineObservation | ""; refLien: string;
+  categorie: CategorieObservation | ""; gravite: GraviteObservation | "";
+}
+const OBSERVATION_VIDE: SaisieObservation = Object.freeze({ body: "", responsableId: "", echeance: "", citer: true, lecteurs: false, domaine: "", refLien: "", categorie: "", gravite: "" });
+
 function Ouverture({ ctx, surFermer }: { ctx: Ctx; surFermer: () => void }) {
   const assignables = ctx.participants.filter((p) => p.assignable);
-  const [body, setBody] = useState("");
-  const [responsableId, setResponsable] = useState(assignables[0]?.id ?? "");
-  const [echeance, setEcheance] = useState("");
-  const [citer, setCiter] = useState(true);
-  const [lecteurs, setLecteurs] = useState(false);
-  const [domaine, setDomaine] = useState<DomaineObservation | "">("");
-  const [refLien, setRef] = useState("");
+  const { s, champ, modifier, demande, accepte } = useFormulaireGarde<SaisieObservation>(cleBrouillonGarde(ctx.projectId, "observation", ctx.variantId),
+    { ...OBSERVATION_VIDE, responsableId: assignables[0]?.id ?? "" }, ["body", "echeance"]);
+  const { body, responsableId, echeance, citer, lecteurs, domaine, refLien, categorie, gravite } = s;
+  const setBody = champ("body"), setResponsable = champ("responsableId"), setEcheance = champ("echeance"), setCiter = champ("citer"), setLecteurs = champ("lecteurs");
+  const setDomaine = champ("domaine"), setRef = champ("refLien"), setCategorie = champ("categorie"), setGravite = champ("gravite");
   const [envoi, setEnvoi] = useState(false);
   const [refus, setRefus] = useState<{ message: string; observationId: string | null } | null>(null);
-  const [categorie, setCategorie] = useState<CategorieObservation | "">("");
-  const [gravite, setGravite] = useState<GraviteObservation | "">("");
+  // Un fichier choisi n'est pas gardé : le navigateur ne le remontre pas dans sa case.
   const [pieces, setPieces] = useState<PieceSaisie[]>([]);
-  const demande = useDemande();
   async function lirePieces(files: FileList | null) {
     const lues: PieceSaisie[] = [];
     for (const f of [...(files ?? [])].slice(0, 5)) {
@@ -225,13 +229,14 @@ function Ouverture({ ctx, surFermer }: { ctx: Ctx; surFermer: () => void }) {
       ...(categorie ? { categorie } : {}), ...(gravite ? { gravite } : {}), ...(pieces.length ? { pieces } : {}),
     };
     try {
-      await apiObservations.ouvrir(ctx.projectId, ctx.studyId, ctx.variantId, { ...input, requestId: demande.id(JSON.stringify(input)) });
-      demande.oublier(); surFermer(); ctx.relire();
+      await apiObservations.ouvrir(ctx.projectId, ctx.studyId, ctx.variantId, { ...input, requestId: demande(input) });
+      if (accepte(s)) surFermer();
+      ctx.relire();
     } catch (err) { setRefus(lireRefus(err, "Observation refusée par le serveur.")); }
     finally { setEnvoi(false); }
   }
   return <form className="studio-commentaires-form" onSubmit={(e) => void envoyer(e)} data-studio-suivi-ouverture
-    onKeyDown={(e) => { if (ctx.equipe && declenche(e, "visible-lecteurs")) { e.preventDefault(); setLecteurs((v) => !v); } }}>
+    onKeyDown={(e) => { if (ctx.equipe && declenche(e, "visible-lecteurs")) { e.preventDefault(); modifier({ lecteurs: !lecteurs }); } }}>
     <label htmlFor="studio-suivi-texte">Observation</label>
     <textarea id="studio-suivi-texte" required maxLength={4000} rows={3} value={body} onChange={(e) => setBody(e.target.value)} />
     <label htmlFor="studio-suivi-responsable">Responsable</label>
@@ -275,8 +280,12 @@ function commentaireDe(o: ObservationSuivie, meId: string | undefined): StudioCo
   };
 }
 
+/** Tâche ou décision commencée sur une observation : retrouvée ouverte ; « Fermer » la replie sans l'effacer. */
+const cleSuivi = (ctx: Ctx, o: ObservationSuivie, geste: "tache" | "decision") => cleBrouillonGarde(ctx.projectId, `suivi-${geste}`, o.id);
+const clePassageTache = (ctx: Ctx, t: TacheObservation, action: PassageTache) => cleBrouillonGarde(ctx.projectId, "passage-tache", t.id, action);
+
 function Fiche({ o, ctx }: { o: ObservationSuivie; ctx: Ctx }) {
-  const [geste, setGeste] = useState<"lier" | "tache" | "decision" | null>(null);
+  const [geste, setGeste] = useState<"lier" | "tache" | "decision" | null>(() => (["tache", "decision"] as const).find((g) => brouillonGarde(cleSuivi(ctx, o, g))) ?? null);
   const basculer = (g: typeof geste) => setGeste((v) => (v === g ? null : g));
   return <article className="studio-commentaire studio-suivi" data-studio-suivi={o.id} data-statut={o.statut} tabIndex={-1}>
     <p className="studio-commentaire-entete">
@@ -366,20 +375,20 @@ function Lier({ o, ctx, surFermer }: { o: ObservationSuivie; ctx: Ctx; surFermer
 
 function NouvelleTache({ o, ctx, surFermer }: { o: ObservationSuivie; ctx: Ctx; surFermer: () => void }) {
   const assignables = ctx.participants.filter((p) => p.assignable);
-  const [libelle, setLibelle] = useState("");
-  const [assigneeId, setAssignee] = useState(o.responsableId);
-  const [echeance, setEcheance] = useState("");
+  const { s, champ, demande, accepte } = useFormulaireGarde(cleSuivi(ctx, o, "tache"), { libelle: "", assigneeId: o.responsableId, echeance: "" }, ["libelle", "echeance"]);
+  const { libelle, assigneeId, echeance } = s;
+  const setLibelle = champ("libelle"), setAssignee = champ("assigneeId"), setEcheance = champ("echeance");
   const [envoi, setEnvoi] = useState(false);
   const [error, setError] = useState("");
-  const demande = useDemande();
   async function envoyer(e: FormEvent) {
     e.preventDefault();
     if (!libelle.trim() || !assigneeId || envoi) return;
     setEnvoi(true); setError("");
     const input = { libelle: libelle.trim(), assigneeId, ...(echeance ? { echeance } : {}) };
     try {
-      await apiObservations.creerTache(ctx.projectId, ctx.studyId, ctx.variantId, o.id, { ...input, requestId: demande.id(JSON.stringify(input)) });
-      demande.oublier(); surFermer(); ctx.relire();
+      await apiObservations.creerTache(ctx.projectId, ctx.studyId, ctx.variantId, o.id, { ...input, requestId: demande(input) });
+      if (accepte(s)) surFermer();
+      ctx.relire();
     } catch (err) { setError(lireRefus(err, "Tâche refusée par le serveur.").message); }
     finally { setEnvoi(false); }
   }
@@ -402,7 +411,7 @@ function NouvelleTache({ o, ctx, surFermer }: { o: ObservationSuivie; ctx: Ctx; 
 }
 
 function Tache({ o, t, ctx }: { o: ObservationSuivie; t: TacheObservation; ctx: Ctx }) {
-  const [action, setAction] = useState<PassageTache | null>(null);
+  const [action, setAction] = useState<PassageTache | null>(() => t.possibles.find((a) => brouillonGarde(clePassageTache(ctx, t, a))) ?? null);
   return <div className="studio-suivi-tache" data-studio-suivi-tache={t.id} data-statut={t.statut}>
     <strong>{LIBELLE_STATUT_TACHE[t.statut]}</strong> <span translate="no">{t.libelle}</span>
     {" · "}<span>Chargée : <span translate="no">{t.assignedToMe ? "Vous" : t.assigneeEmail}</span></span>
@@ -423,11 +432,11 @@ function Tache({ o, t, ctx }: { o: ObservationSuivie; t: TacheObservation; ctx: 
 
 function PassageTacheForm({ o, t, ctx, action, surFermer }: { o: ObservationSuivie; t: TacheObservation; ctx: Ctx; action: PassageTache; surFermer: () => void }) {
   const candidats = ctx.participants.filter((p) => p.assignable && p.id !== t.assigneeId);
-  const [assigneeId, setAssignee] = useState(candidats[0]?.id ?? "");
-  const [note, setNote] = useState("");
+  const { s, champ, demande, accepte } = useFormulaireGarde(clePassageTache(ctx, t, action), { assigneeId: candidats[0]?.id ?? "", note: "" }, ["note"]);
+  const { assigneeId, note } = s;
+  const setAssignee = champ("assigneeId"), setNote = champ("note");
   const [envoi, setEnvoi] = useState(false);
   const [error, setError] = useState("");
-  const demande = useDemande();
   const reattribuer = action === "reattribuer";
   async function envoyer(e: FormEvent) {
     e.preventDefault();
@@ -435,8 +444,9 @@ function PassageTacheForm({ o, t, ctx, action, surFermer }: { o: ObservationSuiv
     setEnvoi(true); setError("");
     const input = { action, ...(reattribuer ? { assigneeId } : {}), ...(note.trim() ? { note: note.trim() } : {}) };
     try {
-      await apiObservations.passerTache(ctx.projectId, ctx.studyId, ctx.variantId, o.id, t.id, { ...input, requestId: demande.id(JSON.stringify(input)) });
-      demande.oublier(); surFermer(); ctx.relire();
+      await apiObservations.passerTache(ctx.projectId, ctx.studyId, ctx.variantId, o.id, t.id, { ...input, requestId: demande(input) });
+      if (accepte(s)) surFermer();
+      ctx.relire();
     } catch (err) { setError(lireRefus(err, "Passage refusé par le serveur.").message); }
     finally { setEnvoi(false); }
   }
@@ -459,12 +469,11 @@ function PassageTacheForm({ o, t, ctx, action, surFermer }: { o: ObservationSuiv
 }
 
 function Decision({ o, ctx, surFermer }: { o: ObservationSuivie; ctx: Ctx; surFermer: () => void }) {
-  const [nature, setNature] = useState<NatureDecision>("proposition");
-  const [portee, setPortee] = useState<PorteeDecision>("autre");
-  const [texte, setTexte] = useState("");
+  const { s, champ, demande, accepte } = useFormulaireGarde<{ nature: NatureDecision; portee: PorteeDecision; texte: string }>(cleSuivi(ctx, o, "decision"), { nature: "proposition", portee: "autre", texte: "" }, ["texte"]);
+  const { nature, portee, texte } = s;
+  const setNature = champ("nature"), setPortee = champ("portee"), setTexte = champ("texte");
   const [envoi, setEnvoi] = useState(false);
   const [error, setError] = useState("");
-  const demande = useDemande();
   // La décision de clôture se prend par le passage « Clôturer » (après recontrôle) : jamais ici ; la dérogation (IF-009) se décide ici.
   const porteeAdmise = nature === "decision" && portee === "cloture" ? "autre" : portee;
   async function envoyer(e: FormEvent) {
@@ -473,8 +482,9 @@ function Decision({ o, ctx, surFermer }: { o: ObservationSuivie; ctx: Ctx; surFe
     setEnvoi(true); setError("");
     const input = { nature, portee: porteeAdmise, texte: texte.trim(), revisionId: ctx.revisionId };
     try {
-      await apiObservations.decider(ctx.projectId, ctx.studyId, ctx.variantId, o.id, { ...input, requestId: demande.id(JSON.stringify(input)) });
-      demande.oublier(); surFermer(); ctx.relire();
+      await apiObservations.decider(ctx.projectId, ctx.studyId, ctx.variantId, o.id, { ...input, requestId: demande(input) });
+      if (accepte(s)) surFermer();
+      ctx.relire();
     } catch (err) { setError(lireRefus(err, "Décision refusée par le serveur.").message); }
     finally { setEnvoi(false); }
   }

@@ -20,8 +20,8 @@ import type { Camera, Composition, PointGeographique } from "@parcours/geodata-m
 import type { TamponCarte } from "../etat/selection-mesures";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import type { TraceSaisi } from "../etat/outils-ops";
-import { viderSiInchange } from "../../../lib/saisie-gardee";
-import { useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
+import { cleBrouillonGarde, cleReglageGarde, viderSiInchange } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde, useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -36,16 +36,12 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
   const [collections, setCollections] = useState<CollectionRecue[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const nomPropose = () => (p.carte && p.enregistrerSous ? `${p.carte.nom.slice(0, 110)} (copie)` : "");
-  const [nom, setNom] = useState(nomPropose);
-  // Posé avec le formulaire, jamais après son affichage : un nom arrivé plus tard se mêlerait à une saisie déjà commencée.
-  const [sousAvant, setSousAvant] = useState(p.enregistrerSous);
-  if (p.enregistrerSous !== sousAvant) {
-    setSousAvant(p.enregistrerSous);
-    if (p.carte && p.enregistrerSous) setNom(nomPropose());
-  }
+  const [vue, saisirVue] = useState(false);
+  // Un nom par formulaire (vue, copie de cette carte, nouvelle carte), gardé quand le panneau est fermé. Le nom proposé
+  // est là dès l'ouverture : arrivé plus tard, il se mêlerait à une saisie déjà commencée.
+  const [nom, setNom] = useBrouillonGarde(cleBrouillonGarde("geodata", "nom-carte", vue ? "vue" : p.enregistrerSous ? "copie" : "nouvelle", vue ? null : p.carte?.id ?? null), vue ? "" : nomPropose());
   const [collection, setCollection] = useState("");
   const [renommer, setRenommer] = useState<string | null>(null);
-  const [vue, saisirVue] = useState(false);
   const champNom = useRef<HTMLInputElement>(null);
   // Une lecture lente ne doit pas recadrer une autre carte ni survivre à la fermeture.
   const requeteVue = useRef(0);
@@ -65,8 +61,8 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
   const boutonVue = useRef<HTMLButtonElement>(null);
   const formulaire = vue || !p.carte || !!p.enregistrerSous;
   function fermerSaisie() {
+    setNom(vue ? "" : nomPropose());
     saisirVue(false);
-    setNom("");
     setCollection("");
     p.onFinEnregistrerSous?.();
     requestAnimationFrame(() => boutonVue.current?.focus());
@@ -145,7 +141,7 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
           </li>
         ) : (
           <VueEnregistree key={c.id + ":" + c.revision} carte={c} active={p.carte?.id === c.id}
-            requete={requeteVue} bloquee={enCours} proteger={p.proteger || !!nom.trim()} onOuvrir={ouvrir} onReprendre={p.onReprendre} />
+            requete={requeteVue} bloquee={enCours} proteger={p.proteger || (formulaire && !!nom.trim())} onOuvrir={ouvrir} onReprendre={p.onReprendre} />
         ))}
       </ul>
     </div>
@@ -164,6 +160,7 @@ export function mesureDuTrace(t: TraceEnCours | null): string | null {
   return null;
 }
 
+const BORNES_VIDES = { lonMin: "", latMin: "", lonMax: "", latMax: "" };
 export function Etudes(p: {
   composition: Composition;
   outil: OutilCarte; trace: TraceEnCours | null; tracePret: TraceEnCours | null; couchesPolygones: CoucheRecue[];
@@ -182,9 +179,10 @@ export function Etudes(p: {
   const situation = useSituationDiagrammeAdresse(p.diagrammeAdresse ?? null, p.zones, !!p.zonesLues);
   const [analyses, setAnalyses] = useState<AnalyseRecue[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [nom, setNom] = useState("");
-  const [texte, setTexte] = useState("");
-  const [bbox, setBbox] = useState({ lonMin: "", latMin: "", lonMax: "", latMax: "" });
+  // Les tracés ne sont pas gardés : le nom et le texte de la zone le sont, comme ses coordonnées tapées.
+  const [nom, setNom] = useBrouillonGarde(cleBrouillonGarde("geodata", "zone", "nom"), "");
+  const [texte, setTexte] = useBrouillonGarde(cleBrouillonGarde("geodata", "zone", "texte"), "");
+  const [bbox, setBbox] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "bornes"), BORNES_VIDES);
   const [couche, setCouche] = useState("");
   const [enCours, setEnCours] = useState<string | null>(null);
   const creation = useUnSeulEnvoi("geodata.zone");
@@ -227,7 +225,7 @@ export function Etudes(p: {
           <h3>{p.tracePret.outil === "zone" ? "Enregistrer la zone dessinée" : "Enregistrer l'annotation"}</h3>
           <label className="gd-champ">Nom<input value={nom} onChange={(e) => setNom(e.target.value)} maxLength={120} data-gd-nom-zone /></label>
           <label className="gd-champ">Texte<textarea value={texte} onChange={(e) => setTexte(e.target.value)} maxLength={2000} /></label>
-          <button type="submit" disabled={creation.enCours} data-gd-enregistrer-zone>Enregistrer</button><button type="button" onClick={p.onAnnulerTrace}>Abandonner</button>
+          <button type="submit" disabled={creation.enCours} data-gd-enregistrer-zone>Enregistrer</button><button type="button" onClick={() => { setNom(""); setTexte(""); p.onAnnulerTrace(); }}>Abandonner</button>
         </form>
       )}
       <details className="gd-formulaire" data-gd-zone-par-coordonnees>

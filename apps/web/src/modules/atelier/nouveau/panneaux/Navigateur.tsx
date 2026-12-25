@@ -7,11 +7,15 @@ import { ProprietesCible } from "./Inspecteur";
 import { ClasserParRegle, EtatsCalques } from "./Complements";
 import { Arborescence } from "./Affichage";
 import { useMemo, useState } from "react";
+import { AvisChamp } from "../../../../lib/avis-champ";
+import { cleBrouillonGarde } from "../../../../lib/saisie-gardee";
+import { useBrouillonGarde, useFicheGardee } from "../../../../lib/use-saisie-gardee";
 import { altimetrieDu, descendantsCalque, CLASSES, ensemblesPartages, LIBELLES_ONTOLOGIE, niveauxOrdonnes, ONTOLOGIES_ACTIVABLES, ontologiesActives, type Classe, type Commande, type ModeleAtelier, type OccurrenceQuelconque, accord } from "@parcours/atelier-model";
 import { etatUi, type EtatUi, type FiltresAffichage } from "../etat-ui";
 import { normaliser } from "../outils";
 
 export interface PropsNavigateur {
+  projectId: string;
   etat: ModeleAtelier;
   ui: EtatUi;
   readOnly: boolean;
@@ -27,11 +31,11 @@ function nomObjet(o: OccurrenceQuelconque): string {
   return o.id;
 }
 
-export function Navigateur({ etat, ui, readOnly, onCommandes, onCentrer }: PropsNavigateur) {
+export function Navigateur({ projectId, etat, ui, readOnly, onCommandes, onCentrer }: PropsNavigateur) {
   const niveaux = niveauxOrdonnes(etat);
   const altimetrie = altimetrieDu(etat);
   const [filtre, setFiltre] = useState("");
-  const [nouveauNiveau, setNouveauNiveau] = useState<{ nom: string; elevation: string; source: string } | null>(null);
+  const [nouveauNiveau, setNouveauNiveau] = useBrouillonGarde<{ nom: string; elevation: string; source: string } | null>(cleBrouillonGarde(projectId, "niveau", "nouveau"), null, (v) => v !== null && v.elevation.trim() !== "");
   const calques = arbreCalques(etat);
   const parClasse = useMemo(() => {
     const m = new Map<Classe, OccurrenceQuelconque[]>();
@@ -63,7 +67,7 @@ export function Navigateur({ etat, ui, readOnly, onCommandes, onCentrer }: Props
             </li>
           ))}
         </ul>
-        {!readOnly && ui.niveauId && etat.niveaux[ui.niveauId] && <GererNiveau key={ui.niveauId} etat={etat} niveauId={ui.niveauId} onCommandes={onCommandes} />}
+        {!readOnly && ui.niveauId && etat.niveaux[ui.niveauId] && <GererNiveau key={ui.niveauId} projectId={projectId} etat={etat} niveauId={ui.niveauId} onCommandes={onCommandes} />}
         {!readOnly && !nouveauNiveau && (
           <button type="button" className="nav-ajout" onClick={() => setNouveauNiveau({ nom: `Niveau ${niveaux.length + 1}`, elevation: "", source: "" })}>
             Ajouter un niveau
@@ -136,7 +140,7 @@ export function Navigateur({ etat, ui, readOnly, onCommandes, onCentrer }: Props
             ? `${etat.site.parcelle.crs}${etat.site.parcelle.aire ? ` · parcelle ${etat.site.parcelle.aire.value.toFixed(2).replace(".", ",")} m²` : ""} · origine locale ${etat.site.parcelle.origineLocale.x.toFixed(2).replace(".", ",")} ; ${etat.site.parcelle.origineLocale.y.toFixed(2).replace(".", ",")}`
             : "Aucune parcelle transmise : repère local libre (étape 01 pour la rattacher au cadastre)."}
         </p>
-        <RepereAltimetrique etat={etat} readOnly={readOnly} onCommandes={onCommandes} />
+        <RepereAltimetrique projectId={projectId} etat={etat} readOnly={readOnly} onCommandes={onCommandes} />
       </section>
 
       <section aria-labelledby="nav-calques">
@@ -225,14 +229,16 @@ export function Navigateur({ etat, ui, readOnly, onCommandes, onCentrer }: Props
   );
 }
 
+const LIBELLES_NIVEAU = { nom: "Nom", alt: "Altitude (m)" } as const;
 /**
  * Niveau actif : renommer, changer l'altitude (niveau.modifier) ; supprimer — vide, avec ses objets, ou en les
  * réaffectant à un autre niveau (D-044). Aucune valeur supposée : l'altitude est saisie.
  */
-function GererNiveau({ etat, niveauId, onCommandes }: { etat: ModeleAtelier; niveauId: string; onCommandes: PropsNavigateur["onCommandes"] }) {
+function GererNiveau({ projectId, etat, niveauId, onCommandes }: { projectId: string; etat: ModeleAtelier; niveauId: string; onCommandes: PropsNavigateur["onCommandes"] }) {
   const n = etat.niveaux[niveauId]!;
-  const [nom, setNom] = useState(n.nom);
-  const [alt, setAlt] = useState(String(n.elevation));
+  const { s, champ, ecarts, enregistree } = useFicheGardee(cleBrouillonGarde(projectId, "niveau", niveauId), { nom: n.nom, alt: String(n.elevation) }, LIBELLES_NIVEAU);
+  const { nom, alt } = s;
+  const setNom = champ("nom"), setAlt = champ("alt");
   const [mode, setMode] = useState("");
   const nbObjets = Object.values(etat.objets).filter((o) => o.niveauId === niveauId).length;
   const autres = niveauxOrdonnes(etat).filter((x) => x.id !== niveauId);
@@ -246,6 +252,7 @@ function GererNiveau({ etat, niveauId, onCommandes }: { etat: ModeleAtelier; niv
           const elevation = Number(alt.replace(",", "."));
           if (!nom.trim() || !Number.isFinite(elevation)) return;
           onCommandes([{ type: "niveau.modifier", params: { id: niveauId, nom: nom.trim(), elevation } }], `Niveau ${nom.trim()}`);
+          enregistree(s, { nom: nom.trim(), alt: String(elevation) });
         }}
       >
         <label>
@@ -256,6 +263,7 @@ function GererNiveau({ etat, niveauId, onCommandes }: { etat: ModeleAtelier; niv
           Altitude (m)
           <input inputMode="decimal" value={alt} onChange={(e) => setAlt(e.target.value)} onKeyDown={(e) => e.stopPropagation()} required />
         </label>
+        {ecarts.map((avis, i) => <AvisChamp key={i} id={`niveau-ecart-${i}`} avis={avis} />)}
         <div className="nav-actions">
           <button type="submit">Enregistrer</button>
         </div>
@@ -371,9 +379,11 @@ function EnsemblesAffichage({ etat, ui, readOnly, onCommandes }: { etat: ModeleA
 }
 
 /** Repère altimétrique (D-067, R5) : altitude absolue de la cote locale 0, déclarée avec son système et sa source. */
-function RepereAltimetrique({ etat, readOnly, onCommandes }: { etat: ModeleAtelier; readOnly: boolean; onCommandes: (commandes: Commande[], label: string) => void }) {
+const LIBELLES_ALTIMETRIE = { altitude: "Altitude de la cote 0 (m)", systeme: "Système altimétrique", source: "Source" } as const;
+function RepereAltimetrique({ projectId, etat, readOnly, onCommandes }: { projectId: string; etat: ModeleAtelier; readOnly: boolean; onCommandes: (commandes: Commande[], label: string) => void }) {
   const a = altimetrieDu(etat);
-  const [form, setForm] = useState({ altitude: a ? String(a.altitude).replace(".", ",") : "", systeme: a?.systeme ?? "", source: a?.source ?? "" });
+  const { s: form, changer, ecarts, enregistree } = useFicheGardee(cleBrouillonGarde(projectId, "altimetrie"), { altitude: a ? String(a.altitude).replace(".", ",") : "", systeme: a?.systeme ?? "", source: a?.source ?? "" }, LIBELLES_ALTIMETRIE);
+  const setForm = (f: typeof form) => changer(() => f);
   const v = Number(form.altitude.trim().replace(",", "."));
   const pret = form.altitude.trim() !== "" && Number.isFinite(v) && form.systeme.trim() && form.source.trim();
   return (
@@ -381,10 +391,11 @@ function RepereAltimetrique({ etat, readOnly, onCommandes }: { etat: ModeleAteli
       <summary>{a ? `Cote 0 = ${String(a.altitude).replace(".", ",")} m ${a.systeme}` : "Altitude de référence non déclarée"}</summary>
       {a && <p className="nav-detail">Source : {a.source} (déclarée, non vérifiée par Fadi).</p>}
       {!readOnly && (
-        <form className="nav-formulaire-altimetrie" onSubmit={(e) => { e.preventDefault(); if (pret) onCommandes([{ type: "site.altimetrie.definir", params: { altitude: { value: v, unit: "m" }, systeme: form.systeme.trim(), source: form.source.trim() } }], `Repère altimétrique : cote 0 = ${form.altitude} m ${form.systeme.trim()}`); }}>
+        <form className="nav-formulaire-altimetrie" onSubmit={(e) => { e.preventDefault(); if (!pret) return; onCommandes([{ type: "site.altimetrie.definir", params: { altitude: { value: v, unit: "m" }, systeme: form.systeme.trim(), source: form.source.trim() } }], `Repère altimétrique : cote 0 = ${form.altitude} m ${form.systeme.trim()}`); enregistree(form, { altitude: String(v).replace(".", ","), systeme: form.systeme.trim(), source: form.source.trim() }); }}>
           <input aria-label="Altitude de la cote 0 (m)" placeholder="Altitude de la cote 0 (m)" inputMode="decimal" value={form.altitude} onChange={(e) => setForm({ ...form, altitude: e.target.value })} onKeyDown={(e) => e.stopPropagation()} data-altimetrie-champ="altitude" />
           <input aria-label="Système altimétrique" placeholder="Système (ex. NGF-IGN69)" value={form.systeme} maxLength={60} onChange={(e) => setForm({ ...form, systeme: e.target.value })} onKeyDown={(e) => e.stopPropagation()} data-altimetrie-champ="systeme" />
           <input aria-label="Source" placeholder="Source (relevé, plan…)" value={form.source} maxLength={200} onChange={(e) => setForm({ ...form, source: e.target.value })} onKeyDown={(e) => e.stopPropagation()} data-altimetrie-champ="source" />
+          {ecarts.map((avis, i) => <AvisChamp key={i} id={`altimetrie-ecart-${i}`} avis={avis} />)}
           <button type="submit" disabled={!pret}>Déclarer</button>
           {a && <button type="button" className="lien" onClick={() => onCommandes([{ type: "site.altimetrie.definir", params: { altitude: null } }], "Retirer le repère altimétrique")}>Retirer</button>}
         </form>
