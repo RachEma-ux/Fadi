@@ -270,7 +270,7 @@ export interface PointClient {
   readonly niveau: string | null;
 }
 
-/** Un texte dit-il où est le projet ? L'hôte qui connaît le lieu du projet donne un contrôle plus strict. */
+/** Un texte dit-il où est le projet ? L'hôte qui connaît le lieu du projet donne un contrôle plus strict ; `null` : la position part aussi, les textes ne sont pas contrôlés. */
 export type ControleLieu = (texte: string) => boolean;
 
 const CARTES = /\b(?:google\.[a-z.]{2,6}\/maps|bing\.com\/maps|yandex\.[a-z.]{2,6}\/maps|waze\.com|osm\.org|mappy\.com|what3words\.com|w3w\.co|geoportail\.|here\.com|openstreetmap|goo\.gl|plus\.codes|maps\.)/i;
@@ -295,7 +295,15 @@ interface Envoi {
   readonly refuse: boolean;
 }
 
-function envois(m: Modele, ditLeLieu: ControleLieu): Envoi[] {
+/** Un point dit-il où est le projet, par un de ses textes, son lien ou une position en coordonnées projetées ? */
+function situe(p: PointClient, ditLeLieu: ControleLieu | null): boolean {
+  if ([p.position.x, p.position.y, p.position.z].some((v) => !Number.isFinite(v) || Math.abs(v) > ELOIGNEMENT_MAX)) return true;
+  if (!ditLeLieu) return false;
+  const textes = [p.nom, p.texte, p.lien, p.local, p.niveau].filter((x): x is string => !!x).map(enClair);
+  return CARTES.test(enClair(p.lien)) || textes.some((x) => texteSitue(x) || ditLeLieu(x));
+}
+
+function envois(m: Modele, ditLeLieu: ControleLieu | null): Envoi[] {
   return pointsPlaces(m).flatMap(({ point: p, place }) => {
     if (!p.montrer || !place) return [];
     const client: PointClient = {
@@ -304,10 +312,7 @@ function envois(m: Modele, ditLeLieu: ControleLieu): Envoi[] {
       local: (place.local && m.annotations?.locaux?.[place.local]?.nom) || null,
       niveau: (place.niveau && m.annotations?.niveaux?.[place.niveau]?.nom) || null,
     };
-    const textes = [client.nom, client.texte, client.lien, client.local, client.niveau].filter((x): x is string => !!x).map(enClair);
-    const { x, y, z } = place.position;
-    const refuse = CARTES.test(enClair(p.lien)) || textes.some((x) => texteSitue(x) || ditLeLieu(x)) || [x, y, z].some((v) => !Number.isFinite(v) || Math.abs(v) > ELOIGNEMENT_MAX);
-    return [{ point: p, client, refuse }];
+    return [{ point: p, client, refuse: situe(client, ditLeLieu) }];
   });
 }
 
@@ -315,13 +320,42 @@ function envois(m: Modele, ditLeLieu: ControleLieu): Envoi[] {
  * Points demandés pour le client qui ne partent pas parce qu'ils diraient où est le projet : par leurs textes, par le nom de
  * leur pièce ou de leur niveau, ou par une position en coordonnées projetées. L'auteur doit le savoir.
  */
-export const pointsRefuses = (m: Modele, ditLeLieu: ControleLieu = () => false): PointVisite[] => envois(m, ditLeLieu).filter((e) => e.refuse).map((e) => e.point);
+export const pointsRefuses = (m: Modele, ditLeLieu: ControleLieu | null = () => false): PointVisite[] => envois(m, ditLeLieu).filter((e) => e.refuse).map((e) => e.point);
 
 /**
  * Points envoyés au client, dans l'ordre de l'auteur : seulement ceux qu'il a demandé de montrer, dont l'objet se voit
  * (variante active, balise allumée) et que `pointsRefuses` ne retient pas. Les autres n'y sont pas, ni leur nom ni leur nombre.
  */
-export const pointsPourClient = (m: Modele, ditLeLieu: ControleLieu = () => false): PointClient[] => envois(m, ditLeLieu).filter((e) => !e.refuse).map((e) => e.client);
+export const pointsPourClient = (m: Modele, ditLeLieu: ControleLieu | null = () => false): PointClient[] => envois(m, ditLeLieu).filter((e) => !e.refuse).map((e) => e.client);
+
+const DIMENSIONS_POINT = ["longueur", "largeur", "hauteur", "epaisseur", "surface"] as const satisfies readonly (keyof DimensionsPoint)[];
+
+/**
+ * Relit les points d'une copie et n'en garde que les champs connus ; `null` si une valeur est altérée. Refait sur sa propre
+ * sortie, il ne change rien. Un point qui dit où est le projet (`ditLeLieu`) est retiré.
+ */
+export function lirePointsClient(v: unknown, ditLeLieu: ControleLieu | null = null): readonly PointClient[] | null {
+  if (!Array.isArray(v) || v.length > POINTS_VISITE_MAX) return null;
+  const relus: PointClient[] = [];
+  for (const p of v as unknown[]) {
+    if (typeof p !== "object" || p === null) return null;
+    const { nature, nom, texte, lien, position, dimensions, local, niveau } = p as Record<string, unknown>;
+    const lieu = (x: unknown): x is string | null => x === null || (typeof x === "string" && x.length <= 1_000);
+    if ((nature !== "point" && nature !== "etape") || !estTexte(nom, NOM_POINT_MAX) || !nom || !estTexte(texte, TEXTE_POINT_MAX) || typeof lien !== "string" || (lien !== "" && !siteDuLien(lien)) || !lieu(local) || !lieu(niveau)) return null;
+    if (typeof position !== "object" || position === null || typeof dimensions !== "object" || dimensions === null) return null;
+    const { x, y, z } = position as Record<string, unknown>;
+    if (![x, y, z].every((n) => typeof n === "number" && Number.isFinite(n))) return null;
+    const d: Record<string, number> = {};
+    for (const c of DIMENSIONS_POINT) {
+      const n = (dimensions as Record<string, unknown>)[c];
+      if (n === undefined) continue;
+      if (typeof n !== "number" || !Number.isFinite(n) || n < 0) return null;
+      d[c] = n;
+    }
+    relus.push({ nature, nom, texte, lien, position: { x: x as number, y: y as number, z: z as number }, dimensions: d, local, niveau });
+  }
+  return relus.filter((p) => !situe(p, ditLeLieu));
+}
 
 // ————————————————————————————————————————————————————————————— Écriture
 

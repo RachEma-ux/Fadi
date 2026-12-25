@@ -35,7 +35,7 @@ import { estMotif } from "./plan-vectoriel.js";
 import { estFeuille } from "./feuilles.js";
 import { estVolumeCompose, volumesCoherents } from "./volume-compose-refs.js";
 import { estReserve, type Reserve } from "./reserves.js";
-import { estPointVisite, type PointVisite } from "./points-visite.js";
+import { estPointVisite, lirePointsClient, type PointVisite } from "./points-visite.js";
 import { estFond, estOriginalFond, type Fond, type OriginalFond } from "./fonds.js";
 import { estImageTexture, estTextureMatiere, type ImageTexture } from "./textures.js";
 import { lireColoris } from "./coloris.js";
@@ -492,6 +492,7 @@ export function lireModelePlanche(brut: unknown): Modele | null {
     if (an["planDeVol"] !== undefined && !estPlanDeVol(an["planDeVol"])) return null;
     if (an["parcoursVisite"] !== undefined && !estParcoursVisite(an["parcoursVisite"])) return null;
     if (an["visiteClient"] !== undefined && !lireVisiteClient(an["visiteClient"])) return null;
+    if (an["pointsClient"] !== undefined && !lirePointsClient(an["pointsClient"])) return null;
     if (an["presentation"] !== undefined && !estReglagesPresentation(an["presentation"])) return null;
     if (an["exigencesBim"] !== undefined && !estEnsembleExigences(an["exigencesBim"])) return null;
     if (an["schemasParametriques"] !== undefined && !estSchemasParametriques(an["schemasParametriques"])) return null;

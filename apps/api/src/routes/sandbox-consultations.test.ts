@@ -5,7 +5,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createHash } from "node:crypto";
-import { ajouterNiveau, creerLocal, saisirSurface, figerDossierConsultation, type RubriqueConsultation, ajouterReference, referencesDe, pieceVisaC5, consignerRetourC5, retoursC5, ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterNiveau, creerLocal, saisirSurface, figerDossierConsultation, creerPointVisite, type RubriqueConsultation, ajouterReference, referencesDe, pieceVisaC5, consignerRetourC5, retoursC5, ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { LIENS_ACTIFS_MAX } from "./sandbox-consultations.js";
 import { pool } from "../db/client.js";
@@ -207,6 +207,31 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     const inconnu = await request(app).get(`/consultation/api/${"A".repeat(32)}`).expect(404);
     expect(fini.body).toEqual(inconnu.body);
     expect(fini.headers["x-taille-copie"]).toBeUndefined();
+  });
+
+  it("points de visite : la réponse sans compte et la ligne rangée ne disent rien d'un point que l'auteur ne montre pas", async () => {
+    const a = await compte("points@example.com");
+    const n = ajouterNiveau(dessin(), { nom: "REZ-TEMOIN", altitude: 0, hauteur: 3 });
+    if (!n.ok) throw Error(n.erreur);
+    const l = creerLocal(n.modele, Object.keys(n.modele.racine.faces)[0]!, { numero: "1", nom: "SALLE-TEMOIN", hauteur: 3 });
+    if (!l.ok) throw Error(l.erreur);
+    const place = { genre: "local", id: Object.keys(l.modele.annotations!.locaux!)[0]! } as const;
+    const prive = creerPointVisite(l.modele, place, { nom: "ETAPE-PRIVEE", texte: "TEXTE-PRIVE", lien: "" });
+    if (!prive.ok) throw Error(prive.erreur);
+    const montre = creerPointVisite(l.modele, place, { nom: "ETAPE-MONTREE", texte: "TEXTE-MONTRE", lien: "", montrer: true });
+    if (!montre.ok) throw Error(montre.erreur);
+    const echeance = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date(Date.now() + 30 * 86_400_000));
+    const reponse = async (m: Modele, rubriques: RubriqueConsultation[]) => {
+      const { jeton } = (await a.post("/sandbox/consultations").send({ nom: "Maison", modele: figerDossierConsultation(m, { revision: "r", rubriques })!, mesure: false, echeance }).expect(201)).body.lien;
+      const range = JSON.stringify((await pool.query("SELECT modele FROM sandbox_consultations WHERE jeton = $1", [jeton])).rows[0].modele);
+      return { range, lu: (await request(app).get(`/consultation/api/${jeton}`).expect(200)).text };
+    };
+    const cache = await reponse(prive.modele, ["visite"]);
+    for (const t of [cache.range, cache.lu]) for (const x of ["ETAPE-PRIVEE", "TEXTE-PRIVE", "pointsVisite", "pointsClient", prive.id]) expect(t).not.toContain(x);
+    const vu = await reponse(montre.modele, ["visite"]);
+    expect(JSON.parse(vu.lu).modele.annotations.pointsClient).toMatchObject([{ nature: "etape", nom: "ETAPE-MONTREE", texte: "TEXTE-MONTRE", local: "SALLE-TEMOIN" }]);
+    const decochee = await reponse(montre.modele, []);
+    for (const t of [decochee.range, decochee.lu]) expect(t).not.toContain("MONTRE");
   });
 
   it("le lien suit l'état du compte : actif lisible, sinon même réponse qu'un lien inconnu", async () => {
