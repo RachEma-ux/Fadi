@@ -4,6 +4,7 @@ import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { estCatalogueNonCharge } from "./lib/catalogues.js";
+import { EtudeOccupee, verrouOccupe } from "./lib/rendre-la-main.js";
 import { politiqueContenuStatique } from "./lib/sandbox-scripts-csp.js";
 import rateLimit from "express-rate-limit";
 import { attachUser } from "./middleware/require-auth.js";
@@ -230,6 +231,12 @@ export function createApp() {
       // eslint-disable-next-line no-console
       console.error(JSON.stringify({ level: "warn", code: "entity.parse.failed" }));
       res.status(400).json({ error: "invalid_json", message: "Le corps de la requête n'est pas un JSON valide." });
+      return;
+    }
+    // Étude occupée par une autre écriture : attente bornée, rien n'est écrit, la demande est à refaire.
+    if (err instanceof EtudeOccupee || verrouOccupe(err)) {
+      res.setHeader("Retry-After", "5");
+      res.status(503).json({ error: "etude_occupee", erreur: "etude-occupee", message: "Une autre écriture est en cours sur ce projet. Rien n'a été enregistré : réessayez dans un instant." });
       return;
     }
     // BD-9.6 (D-GD-29) : catalogue de données absent de la base — état explicite, jamais de repli sur une copie embarquée.

@@ -31,6 +31,7 @@
  * Ni React ni DOM : seulement l'API Worker (injectée par `creer`).
  */
 import { lireEnveloppe } from "./enveloppe-worker";
+import { posterAvecTransfert } from "./transferts";
 
 export interface Progression {
   /** Étape en cours (identifiant stable, traduit par l'interface). */
@@ -106,6 +107,12 @@ export interface OptionsDemande {
    * comptée par l'ordonnanceur : un document qui fait toujours planter le Worker ne coûte qu'un échec par soumission).
    */
   compterEchec?: boolean;
+  /**
+   * Tampons de la charge à transférer plutôt que copier (D.3-01, lot B8.1-c) : ils n'appartiennent plus à l'appelant après
+   * l'envoi. Une telle demande n'est jamais renvoyée à un nouveau Worker (ses tampons ne sont plus lisibles) : si son
+   * Worker est arrêté pour une autre demande, elle est rejetée « interrompu ». Sans Worker, la charge est lue sur place.
+   */
+  transfert?: readonly ArrayBuffer[];
 }
 
 interface Attente {
@@ -115,6 +122,9 @@ interface Attente {
   canal: string | undefined;
   surProgression: ((p: Progression) => void) | undefined;
   compterEchec: boolean;
+  transfert: readonly ArrayBuffer[] | undefined;
+  /** Déjà envoyée une fois (une demande transférée ne se renvoie pas). */
+  envoyee: boolean;
   resoudre: (v: unknown) => void;
   rejeter: (e: Error) => void;
   minuteur: ReturnType<typeof setTimeout> | undefined;
@@ -178,6 +188,7 @@ export class HoteWorker {
       o.signal?.addEventListener("abort", surAbandon, { once: true });
       this.enAttente.set(id, {
         nature, charge, delai: o.delaiMs ?? this.options.delaiMs, canal: o.canal, surProgression: o.surProgression, compterEchec: o.compterEchec !== false,
+        transfert: o.transfert, envoyee: false,
         resoudre: resoudre as (v: unknown) => void, rejeter, minuteur: undefined, detacher: () => o.signal?.removeEventListener("abort", surAbandon),
       });
       this.poster(w, id);
@@ -227,14 +238,30 @@ export class HoteWorker {
     s.addEventListener("error", () => { if (this.secours === s) { this.secours = undefined; s.terminate(); } });
   }
 
-  /** Envoie (ou renvoie) une demande ; son délai repart de zéro à chaque envoi. Copie seule, jamais de transfert. */
+  /**
+   * Relance demandée par la personne : un hôte devenu indisponible recrée un Worker à la demande suivante, avec un compte
+   * d'échecs remis à zéro. Sans effet sur un hôte encore utilisable. Jamais appelée d'office.
+   */
+  relancer(): void {
+    if (this.fil !== null) return;
+    this.fil = undefined;
+    this.echecs = 0;
+  }
+
+  /**
+   * Envoie (ou renvoie) une demande ; son délai repart de zéro à chaque envoi. Copie, sauf les tampons déclarés
+   * `transfert` ; une demande transférée n'est envoyée qu'une fois.
+   */
   private poster(w: Worker, id: number): void {
     const a = this.enAttente.get(id)!;
+    if (a.envoyee && a.transfert?.length) { this.ecarter(id, erreur("interrompu")); return; }
     clearTimeout(a.minuteur);
     a.minuteur = setTimeout(() => { if (this.enAttente.has(id)) this.abandonner("delai"); }, a.delai);
     const message: DemandeWorker = { id, nature: a.nature, charge: a.charge };
     try {
-      w.postMessage(message);
+      if (a.transfert?.length) posterAvecTransfert((m: DemandeWorker, t) => w.postMessage(m, t), message, a.transfert);
+      else w.postMessage(message);
+      a.envoyee = true;
     } catch {
       // Charge non clonable : erreur de la demande seule, le Worker reste sain.
       this.ecarter(id, new ErreurHote("calcul", "Données du calcul non transmissibles au Worker."));

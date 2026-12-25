@@ -1322,6 +1322,51 @@
 .docs-echec p {
   margin: 0;
 }
+.docs-section {
+  border-top: 1px solid var(--atelier-ligne);
+}
+.docs-section > summary,
+.docs-references > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.4rem;
+  list-style: none;
+}
+.docs-section > summary::-webkit-details-marker,
+.docs-references > summary::-webkit-details-marker {
+  display: none;
+}
+.docs-section > summary > svg,
+.docs-references > summary > svg {
+  flex: none;
+}
+.docs-section[open] > summary > svg,
+.docs-references[open] > summary > svg {
+  transform: rotate(90deg);
+}
+.docs-section > summary {
+  min-height: 34px;
+  padding: 0.4rem 0;
+  cursor: pointer;
+}
+.docs-section-titre {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.docs-section-resume {
+  margin-left: 0.2rem;
+  font-size: 0.82rem;
+  color: var(--atelier-doux);
+}
+.docs-references {
+  font-size: 0.78rem;
+  color: var(--atelier-doux);
+}
+.docs-references > summary {
+  padding: 0.2rem 0;
+  cursor: pointer;
+}
 .docs-avertissements {
   margin: 0 0 0.6rem;
   padding-left: 1.1rem;
@@ -1502,8 +1547,15 @@
   .docs-item,
   .doc-bouton,
   .docs-nouvelle > summary,
-  .docs-gabarits > summary {
+  .docs-gabarits > summary,
+  .docs-echec button {
     min-height: 44px;
+  }
+  .docs-section > summary,
+  .docs-references > summary {
+    box-sizing: border-box;
+    min-height: 44px;
+    padding-block: 0.75rem;
   }
 }
 

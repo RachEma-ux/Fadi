@@ -19,6 +19,8 @@ import { contactRetentionEnabled } from "./participants.js";
 import { relabelShareInviter, revokeSharesOfUser } from "./project-access-db.js";
 import { audit } from "./audit.js";
 import { processMailOutbox } from "./mailer/outbox.js";
+import { reprendreJobsStudioInterrompus } from "./studio-jobs.js";
+import { BAIL_JOB_STUDIO_MS } from "./studio-jobs-bail.js";
 import { nettoyageVolumes } from "./volumes-gc-app.js";
 import * as clientBase from "../db/client.js";
 import { configRetention, retentionActive, runRetentionTechnique } from "./retention-technique.js";
@@ -104,6 +106,8 @@ export const PERIODE_HORAIRE_MS = 3_600_000;
 export function startAccountWorkers(log: (line: string) => void = (l) => console.log(l), s: SurveillanceStudio = surveillanceStudio): () => void {
   // Chaque boucle est déclarée à la surveillance : succès et échecs comptés, règle « worker.echec » (R.5-03).
   s.declarerWorker("mail_outbox", PERIODE_COURRIELS_MS);
+  // B5-b : reprise des jobs Studio dont le bail a échu sans issue (échec « interrompu », sans relance), une fois par bail.
+  s.declarerWorker("studio_jobs_reprise", BAIL_JOB_STUDIO_MS);
   // BD-6.1 : purge des données techniques, active seulement si des durées sont fournies (registre de traitement).
   const retention = configRetention();
   for (const nom of ["account_deletion_job", "studio_access_retention_job", "geodata_osm_retention_job", ...(contactRetentionEnabled() ? ["contact_retention_job"] : []), ...(retentionActive(retention) ? ["retention_technique_job"] : [])]) s.declarerWorker(nom, PERIODE_HORAIRE_MS);
@@ -114,6 +118,12 @@ export function startAccountWorkers(log: (line: string) => void = (l) => console
     processMailOutbox().then(() => s.workerReussi("mail_outbox"), (err: unknown) => { s.workerEchoue("mail_outbox", err); log(JSON.stringify({ level: "error", message: "mail_outbox", detail: (err as Error).message })); })
       .finally(() => { busy = false; });
   }, PERIODE_COURRIELS_MS);
+  const reprise = setInterval(() => {
+    reprendreJobsStudioInterrompus().then((n) => {
+      s.workerReussi("studio_jobs_reprise");
+      if (n) log(JSON.stringify({ level: "info", message: "studio_jobs_reprise", interrompus: n }));
+    }, (err: unknown) => { s.workerEchoue("studio_jobs_reprise", err); log(JSON.stringify({ level: "error", message: "studio_jobs_reprise", detail: (err as Error).message })); });
+  }, BAIL_JOB_STUDIO_MS);
   const deletion = async () => {
     try {
       const r = await runDeletionJob();
@@ -154,6 +164,6 @@ export function startAccountWorkers(log: (line: string) => void = (l) => console
   };
   const daily = setInterval(deletion, PERIODE_HORAIRE_MS);
   void deletion();
-  mail.unref(); daily.unref();
-  return () => { clearInterval(mail); clearInterval(daily); nettoyageVolumes.arreter(); };
+  mail.unref(); daily.unref(); reprise.unref();
+  return () => { clearInterval(mail); clearInterval(daily); clearInterval(reprise); nettoyageVolumes.arreter(); };
 }

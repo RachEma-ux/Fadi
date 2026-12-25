@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { appliquerLot, CONTRAT_COMMANDES, etapesLot, modeleVide, type Commande, type ModeleAtelier } from "@parcours/atelier-model";
-import { aTourDeRole, parEtapes } from "./rendre-la-main.js";
+import { aTourDeRole, EtudeOccupee, parEtapes, verrouOccupe } from "./rendre-la-main.js";
 
 const occuper = (ms: number) => { const t = performance.now(); while (performance.now() - t < ms); };
 
@@ -26,6 +26,12 @@ describe("travail long du serveur", () => {
     expect(faites).toBe(2);
   });
 
+  it("le travail s'arrête quand la vérification lève, la main rendue", async () => {
+    let faites = 0;
+    function* etapes(): Generator<void, string, void> { for (;;) { faites++; occuper(3); yield; } }
+    await expect(parEtapes(etapes(), 5, () => { if (faites > 4) throw new Error("client parti"); })).rejects.toThrow("client parti");
+  });
+
   it("un lot appliqué par étapes rend le même modèle ; refusé en route, il ne rend rien", async () => {
     const lot = (commands: Commande[]) => ({ requestId: "etapes", baseRevision: 0, contract: CONTRAT_COMMANDES, label: "", commands });
     const texte = (id: string): Commande => ({ type: "texte.creer", params: { id, niveauId: "n", position: { x: 0, y: 0, frame: "local", unit: "m" }, texte: id } });
@@ -38,6 +44,19 @@ describe("travail long du serveur", () => {
 });
 
 describe("écritures d'une même étude", () => {
+  it("l'attente est bornée : la demande est refusée sans être faite plus tard, et la suivante passe", async () => {
+    let rendre = () => {}, faite = false;
+    const longue = aTourDeRole("C", () => new Promise<void>((r) => { rendre = r; }), 20);
+    await expect(aTourDeRole("C", async () => { faite = true; }, 20)).rejects.toBeInstanceOf(EtudeOccupee);
+    const suivante = aTourDeRole("C", async () => "passe", 500);
+    rendre();
+    await longue; // commencée : jamais coupée, même plus longue que l'attente
+    expect([await suivante, faite]).toEqual(["passe", false]);
+  });
+  it("un verrou non rendu à temps se reconnaît, erreur enveloppée ou non", () => {
+    const pg = Object.assign(new Error("lock"), { code: "55P03" });
+    expect([pg, new Error("requête", { cause: pg }), new Error("autre"), null].map(verrouOccupe)).toEqual([true, true, false, false]);
+  });
   it("passent une à une, dans l'ordre, même après un échec ; une autre étude n'attend pas", async () => {
     const ordre: string[] = [];
     const attendre = () => new Promise<void>((r) => setTimeout(r, 5));
