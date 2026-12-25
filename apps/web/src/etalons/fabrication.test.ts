@@ -51,10 +51,10 @@ describe("E-FAB-05, E-FAB-08, E-FAB-20 : débit et panneaux", () => {
     expect(debit().map((l) => Math.round(l.longueurUnitaire * 1e7) / 1e4).sort()).toEqual([599.6, 600.4]);
   });
 
-  // Écart déclaré : le CSV arrondit au millimètre, les deux lignes s'y lisent « 0.6 ».
-  it.fails("E-FAB-20 (écart) : le CSV de débit distingue 600,4 et 599,6 mm", () => {
-    const longueurs = csvDebit(debit()).split("\r\n").slice(1, 3).map((l) => l.split(";")[3]);
-    expect(longueurs[0]).not.toBe(longueurs[1]);
+  it("E-FAB-20 : le CSV de débit écrit les deux longueurs, et leur somme juste", () => {
+    const l = csvDebit(debit()).trimEnd().split("\r\n").map((x) => x.split(";"));
+    expect(l.slice(1, 3).map((x) => x[3])).toEqual(["0.6004", "0.5996"]);
+    expect(l[3]![4]).toBe("1.2");
   });
 });
 

@@ -563,12 +563,12 @@
   {
    "id": "E-FAB-20",
    "titre": "Deux traverses proches",
-   "etat": "ecart",
+   "etat": "partiel",
    "fichiers": [
     "fabrication/E-FAB-20-traverses.csv"
    ],
    "attendu": "600,4 et 599,6 mm distinguées.",
-   "reste": "La liste les distingue ; le CSV arrondit au millimètre et écrit « 0.6 » deux fois."
+   "reste": "Le CSV distingue les deux longueurs ; la liste à l'écran arrondit encore au millimètre."
   }
  ]
 }
