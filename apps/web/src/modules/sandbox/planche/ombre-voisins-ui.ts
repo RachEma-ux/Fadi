@@ -2,7 +2,7 @@
  * Ombre sur les voisins (F17, lot 5, maquettes validées le 5 décembre 2026, n° 103) : passage de la sélection de la
  * Planche aux voisins (faces) et au projet (objets de premier niveau), valeurs de la carte. Pur, sans React ni DOM.
  */
-import { type ClassesAnalyse, type FaceAnalyse, type Modele, PALETTE_ANALYSE, type PeriodeOmbreVoisins, classeAnalyse, classesAnalyse, contexte } from "@parcours/sandbox-planche-model";
+import { type FaceAnalyse, type Modele, type PeriodeOmbreVoisins, contexte } from "@parcours/sandbox-planche-model";
 
 /** Choix de la sélection retenu pour les voisins : clés de faces et préfixes d'objets (comme les heures d'ensoleillement). */
 export interface DesignationVoisins {
@@ -37,19 +37,18 @@ export const COULEUR_SANS_OMBRE = "#e3e9e4";
 export type CarteVoisins = "ajoutee" | "avant" | "apres";
 
 /**
- * Valeurs par point de la carte choisie, en heures par jour, et leurs classes : l'ombre ajoutée sur les seuls points qui
- * perdent du soleil (les autres `null`, gris neutre), avant et après sur une légende commune aux deux états.
+ * Valeurs par point de la carte choisie, en heures par jour : l'ombre ajoutée (zéro où rien ne change), ou l'état avant ou
+ * après avec la plage commune aux deux, pour les comparer sur une même légende.
  */
-export function valeursCarteVoisins(p: PeriodeOmbreVoisins, carte: CarteVoisins): { readonly valeurs: readonly (readonly (number | null)[])[]; readonly classes: ClassesAnalyse | null } {
+export function valeursCarteVoisins(p: PeriodeOmbreVoisins, carte: CarteVoisins): { readonly valeurs: readonly (readonly number[])[]; readonly plage?: { readonly min: number; readonly max: number } } {
   const j = p.jours > 0 ? p.jours : 1;
-  if (carte === "ajoutee") {
-    const valeurs = p.ajoutee.map((vs) => vs.map((v) => (v > 1e-9 ? v / j : null)));
-    return { valeurs, classes: classesAnalyse(valeurs.flat().filter((v): v is number => v !== null)) };
+  const parJour = (valeurs: readonly (readonly number[])[]) => valeurs.map((vs) => vs.map((v) => v / j));
+  if (carte === "ajoutee") return { valeurs: parJour(p.ajoutee.map((vs) => vs.map((v) => (v > 1e-9 ? v : 0)))) };
+  const avant = parJour(p.avant.valeurs), apres = parJour(p.apres.valeurs);
+  let min = Number.POSITIVE_INFINITY, max = Number.NEGATIVE_INFINITY;
+  for (const vs of [...avant, ...apres]) for (const v of vs) {
+    min = Math.min(min, v);
+    max = Math.max(max, v);
   }
-  const tous = [...p.avant.valeurs.flat(), ...p.apres.valeurs.flat()].map((v) => v / j);
-  const etat = carte === "avant" ? p.avant : p.apres;
-  return { valeurs: etat.valeurs.map((vs) => vs.map((v) => v / j)), classes: classesAnalyse(tous) };
+  return { valeurs: carte === "avant" ? avant : apres, plage: { min, max } };
 }
-
-/** Couleur d'un point de la carte. */
-export const couleurPointVoisins = (v: number | null, c: ClassesAnalyse | null): string => (v === null || !c ? COULEUR_SANS_OMBRE : PALETTE_ANALYSE[classeAnalyse(v, c.min, c.pas)]!);
