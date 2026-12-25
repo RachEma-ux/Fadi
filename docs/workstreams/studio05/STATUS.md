@@ -114,3 +114,10 @@ Comparaison de scénarios portée sur la pile, sections pliées par défaut. Pre
   référence citée. Diagrammes cités : « un diagramme réservé à l'auteur » pour tout autre lecteur.
 - Preuves locales : essai sur base locale A, B, C ; recettes `studio05-zone-etude.mjs` (application réelle, FR et EN,
   1280 et 390, en CI) et `parcours-portfolio.mjs` (ligne de zone, diagrammes réservés) vertes. DB-3 : CI seulement.
+
+## Règles gardées (coordinateur, 25.12.2026)
+
+- Export d'un contexte (G1-023) : seule une zone d'étude se publie, par son nom et sa surface. Une zone de contexte ou de
+  comparaison est refusée, dans l'API (`studio05-contexte.ts`) et dans Livrer, où le motif se lit avant l'envoi.
+- Comparer (LIV-001) : une source doit renseigner toute la zone d'étude. Une couverture partielle laisse la mesure « Non
+  évaluée », motif `couverture_insuffisante` ; il n'y a pas de seuil plus bas.
