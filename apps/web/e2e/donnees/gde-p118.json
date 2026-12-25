@@ -3,7 +3,7 @@
   "description": "Jeu P.118 du diagramme (GDE-L13a, jalon J6). Références seulement : aucune donnée n'est recopiée ici. Les couches sont importées en base jetable depuis leurs fiches qualifiées (docs/geodata/sources), l'empreinte de chaque fichier est contrôlée avant l'import.",
   "zone": {
     "fichier": "apps/api/src/data/examples/p118-parcel.json",
-    "empreinte": "adccb85cf2d34c850cb6235a39c205aa2e55fa634213767cadf4f0b4698d68fc",
+    "empreinte": "503b4dc08a69e873354a15712fb1d0f2c5b58372152602a70da014d8c51e3899",
     "nom": "P.118 · El Mansouria",
     "repere": "geographic",
     "provenance": "import",
