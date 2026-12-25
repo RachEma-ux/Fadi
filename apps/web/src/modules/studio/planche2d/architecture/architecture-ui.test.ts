@@ -17,6 +17,7 @@ import {
   type ParametresArchitecture,
 } from "./architecture-ui";
 import { PanneauArchitecture } from "./PanneauArchitecture";
+import { nomsObjets } from "../../noms-objets";
 
 const pp = (x: number, y: number): PointPose => ({ point: { x, y }, accroche: null });
 const PARAMS: ParametresArchitecture = { mur: { epaisseur: 0.2, hauteur: 3, base: 0, justification: "center" }, ouverture: { largeur: 1, hauteur: 2.1, allege: 0, type: "" }, echelle: { largeur: 0.5, hauteur: 3, base: 0, echelons: 9, section: 0.04, orientation: 90 } };
@@ -68,13 +69,13 @@ describe("REC-A-03 depuis le panneau : modification de l'ouverture, même identi
     const d2 = appliquer(d1, commandeModifierArchitecture(o, { ...e, largeur: 1.2 } as typeof e, lireSommets));
     const panneau = (doc: StudioDocument) => renderToStaticMarkup(createElement(PanneauArchitecture, {
       doc, outil: "studio.dessin.selection", selection: "m1", modifiable: true, parametres: PARAMS, surParametres: () => {}, contexte: () => ({ nouvelId: () => "x", layerId: undefined }),
-      surCommandes: () => true, surErreur: () => {}, surSelection: () => {},
+      surCommandes: () => true, surErreur: () => {}, surSelection: () => {}, surOuvrage: () => {},
     }));
     expect(panneau(d1)).toMatch(/Volume net<\/dt><dd translate="no">3,180 m³/);
     expect(panneau(d2)).toMatch(/Volume net<\/dt><dd translate="no">3,096 m³/);
     expect(panneau(d2)).toMatch(/Déduction des ouvertures déclarées \(1\)<\/dt><dd translate="no">0,504 m³/);
     // Mêmes identifiants sur la planche et dans la vue 3D.
-    const plan = renderToStaticMarkup(createElement("svg", null, createElement(Architecture2D, { doc: d2, selection: new Set(["o1"]), surSelection: () => {}, versPlanche: false })));
+    const plan = renderToStaticMarkup(createElement("svg", null, createElement(Architecture2D, { doc: d2, noms: nomsObjets(d2), selection: new Set(["o1"]), surSelection: () => {}, versPlanche: false })));
     const ids2d = [...plan.matchAll(/data-studio-architecture="([^"]+)"/g)].map((m) => m[1]);
     expect(ids2d).toEqual(["m1", "o1"]);
     expect(studioMesh3d(d2).architecture!.map((a) => a.id)).toEqual(ids2d);
@@ -123,7 +124,7 @@ describe("EX-027 (lot G2) — outil Échelle d'accès sur la planche : un clic, 
     const a = outilPlanche("studio.architecture.echelle-acces")!.premierClic!(pp(2, 1), ctx(PARAMS));
     expect(a).toEqual({ type: "commandes", apres: "fin-trace", commandes: [{ toolId: "studio.architecture.echelle-acces", params: { id: "id-1", type: "ladder", position: { x: 2, y: 1 }, rotation: Math.PI / 2, width: 0.5, height: 3, base: 0, rungs: 9, section: 0.04 } }] });
     const d = applyStudioCommands(newStudioDocument("ex027"), (a as { commandes: StudioCommand[] }).commandes);
-    const html = renderToStaticMarkup(createElement("svg", null, createElement(Architecture2D, { doc: d, selection: new Set(["id-1"]), surSelection: () => {}, versPlanche: false })));
+    const html = renderToStaticMarkup(createElement("svg", null, createElement(Architecture2D, { doc: d, noms: nomsObjets(d), selection: new Set(["id-1"]), surSelection: () => {}, versPlanche: false })));
     expect(html).toContain('data-studio-architecture="id-1" data-studio-type="ladder"');
     expect((html.match(/<polygon/g) ?? []).length).toBe(3);
     expect(toutSelectionnable(d)).toEqual(["id-1"]);
@@ -139,7 +140,7 @@ describe("EX-027 (lot G2) — outil Échelle d'accès sur la planche : un clic, 
     expect(studioMesh3d(d).architecture?.map((x) => [x.id, x.type])).toEqual([["id-1", "ladder"]]);
     // Panneau : formulaire de l'outil (aucune valeur proposée), puis métré de l'échelle sélectionnée.
     const panneau = (outil: string, selection: string | null, parametres = PARAMETRES_ARCHITECTURE_VIDES) => renderToStaticMarkup(createElement(PanneauArchitecture, {
-      doc: d, outil: outil as never, selection, modifiable: true, parametres, surParametres: () => {}, contexte: () => ({ nouvelId: () => "x", layerId: undefined }), surCommandes: () => true, surErreur: () => {}, surSelection: () => {},
+      doc: d, outil: outil as never, selection, modifiable: true, parametres, surParametres: () => {}, contexte: () => ({ nouvelId: () => "x", layerId: undefined }), surCommandes: () => true, surErreur: () => {}, surSelection: () => {}, surOuvrage: () => {},
     }));
     const vide = panneau("studio.architecture.echelle-acces", null);
     expect(vide).toContain("data-studio-architecture-echelle-formulaire");

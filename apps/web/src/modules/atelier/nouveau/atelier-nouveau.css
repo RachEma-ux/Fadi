@@ -1312,6 +1312,16 @@
   background: #fff;
   pointer-events: none;
 }
+.docs-echec {
+  margin: 0.7rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.7rem;
+}
+.docs-echec p {
+  margin: 0;
+}
 .docs-avertissements {
   margin: 0 0 0.6rem;
   padding-left: 1.1rem;
@@ -1363,7 +1373,8 @@
 }
 .docs-actions button,
 .docs-placements button,
-.docs-placer button {
+.docs-placer button,
+.docs-echec button {
   min-height: 34px;
   padding: 0.2rem 0.7rem;
   border: 1px solid var(--atelier-ligne);
@@ -1416,7 +1427,8 @@
   width: 100%;
   max-width: 100%;
 }
-.docs-erreur {
+.docs-erreur,
+.docs-echec p {
   color: #a0351f;
   font-weight: 600;
 }

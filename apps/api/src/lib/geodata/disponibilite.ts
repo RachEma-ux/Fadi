@@ -17,8 +17,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   calculerMatriceDisponibilite, lireCorrespondancesDisponibilite, lireDroits, type InterpretationTerritoire, type MatriceDisponibilite,
-  type PorteeTerritoireDeclare, type PublicationPourMatrice,
-} from "@parcours/geodata-model";
+  type PorteeTerritoireDeclare, type PublicationPourMatrice, accord } from "@parcours/geodata-model";
 import type { Executeur, SourceConnexions } from "./archive-fichiers.js";
 
 export const CHEMIN_CORRESPONDANCES_DISPONIBILITE = "registre/disponibilite-correspondances.json";
@@ -33,8 +32,8 @@ export interface BilanDisponibilite {
 
 export const ligneBilanDisponibilite = (b: BilanDisponibilite): string =>
   b.etat === "absent" ? "Correspondances de disponibilité : absentes du dossier livré."
-    : b.etat === "inchange" ? `Correspondances de disponibilité : inchangées (${b.liens} rattachement(s), ${b.territoires} territoire(s) déclaré(s)).`
-      : `Correspondances de disponibilité : chargées (${b.liens} rattachement(s), ${b.territoires} territoire(s) déclaré(s)).`;
+    : b.etat === "inchange" ? `Correspondances de disponibilité : inchangées (${accord(b.liens, "rattachement")}, ${accord(b.territoires, "territoire déclaré", "territoires déclarés")}).`
+      : `Correspondances de disponibilité : chargées (${accord(b.liens, "rattachement")}, ${accord(b.territoires, "territoire déclaré", "territoires déclarés")}).`;
 
 /** Charge les correspondances dans une transaction propre, sous verrou consultatif. */
 export async function chargerCorrespondancesDisponibilite(source: SourceConnexions, dossier: string): Promise<BilanDisponibilite> {

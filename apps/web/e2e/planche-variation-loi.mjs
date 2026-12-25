@@ -45,7 +45,14 @@ try {
   await valeur("pointer").click();
   // Un clic dans la scène native fournit l’attracteur dans le plan de sélection.
   const M=avant.racine.occurrences[f.id].transformation;
-  const cible=await p.evaluate(([x,y,z])=>window.fadiPlanche.versEcran({x,y,z}),[M[3],M[7],M[11]]);
+  const point=[M[3],M[7],M[11]];
+  // L’ouverture cadre les ouvrages, ici le seul composant, à 4 m de son point d’insertion : « Cadrer » montre tout le dessin.
+  await p.locator("[data-planche-cadrer]").first().click();
+  await p.waitForFunction(([x,y,z])=> {
+    const e=window.fadiPlanche.versEcran({x,y,z}), v=document.querySelector("[data-planche-vue]").getBoundingClientRect();
+    return !!e && e.x>0 && e.y>0 && e.x<v.width && e.y<v.height;
+  },point);
+  const cible=await p.evaluate(([x,y,z])=>window.fadiPlanche.versEcran({x,y,z}),point);
   assert(cible,"Point d’insertion projeté");
   await vue.click({position:cible});
   await valeur("apercu").waitFor();

@@ -12,13 +12,14 @@
  *
  * Les règles s'exécutent côté serveur ; ses refus sont affichés tels quels.
  */
-import { useEffect, useState } from "react";
+import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WriteFieldset } from "../../components/WriteFieldset";
-import { HYPOTHESIS_STATUSES, fmtLib, type BuildingHypothesis } from "@parcours/domain-model";
+import { HYPOTHESIS_STATUSES, NON_EVALUE, fmtLib, type BuildingHypothesis } from "@parcours/domain-model";
 import { api, ApiError, type ProgrammeModelLinksView } from "../../lib/api";
 import { appliedCase } from "./ProgrammeCase";
+import { AvisChamp, lienAvis, useMotifRefus } from "../../lib/avis-champ";
 import { avisEcart, EcartServeur, exigerValeurLue } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 import "../bibliotheque/building-library.css";
@@ -119,7 +120,7 @@ export function ProgrammeModelLinksPage({ projectId }: { projectId: string }) {
                 <tr key={r.space.id} data-space={r.space.id}>
                   <td>
                     <b>{r.space.name}</b>
-                    <small>{fmt(r.space.target, 3)} m² programmés</small>
+                    <small>{r.space.target === null ? NON_EVALUE : `${fmt(r.space.target, 3)} m² programmés`}</small>
                   </td>
                   <td>
                     {r.linked.length
@@ -141,10 +142,10 @@ export function ProgrammeModelLinksPage({ projectId }: { projectId: string }) {
                       : "Non lié"}
                     <small>
                       {r.linked.length ? `${fmt(r.drawnArea ?? 0, 3)} m² calculés` : "—"}
-                      {r.missing.length ? " · liaison(s) devenue(s) absente(s) du modèle" : ""}
+                      {r.missing.length ? (r.missing.length < 2 ? " · liaison devenue absente du modèle" : " · liaisons devenues absentes du modèle") : ""}
                     </small>
                   </td>
-                  <td className="num">{r.delta !== null ? `${fmt(r.delta, 3)} m²` : "Non calculable"}</td>
+                  <td className="num">{r.delta !== null ? `${fmt(r.delta, 3)} m²` : r.linked.length && r.space.target === null ? NON_EVALUE : "Non calculable"}</td>
                   <td>
                     <select
                       aria-label={`Zone à lier à ${r.space.name}`}
@@ -198,21 +199,23 @@ function HypothesisRow({ projectId, h, onError }: { projectId: string; h: Buildi
       if (mine) setStatus(mine.status);
       void queryClient.invalidateQueries({ queryKey: ["programme", projectId] });
     },
-    onError: (err) => {
+    onError: (err, patch) => {
       if (err instanceof EcartServeur) { void queryClient.invalidateQueries({ queryKey: ["programme", projectId] }); return; }
+      // Le refus d'un texte est dit sous sa case.
+      if (patch.status === undefined) return;
       // Le prototype remet le statut précédent et affiche le motif.
       setStatus(h.status);
       onError(errorMessage(err, "Modification refusée."));
     },
   });
-  const ecartOwner = owner.etat.autre?.valeur, ecartProof = proof.etat.autre?.valeur;
-  useEffect(() => {
-    if (ecartOwner !== undefined) onError(avisEcart(`Responsable ${h.id}`, ecartOwner));
-    else if (ecartProof !== undefined) onError(avisEcart(`Preuve ou motif ${h.id}`, ecartProof));
-  }, [ecartOwner, ecartProof, h.id, onError]);
+  const refusOwner = useMotifRefus(owner.etat), refusProof = useMotifRefus(proof.etat);
+  const avisOwner = owner.etat.autre ? avisEcart(`Responsable ${h.id}`, owner.etat.autre.valeur) : refusOwner.motif;
+  const avisProof = proof.etat.autre ? avisEcart(`Preuve ou motif ${h.id}`, proof.etat.autre.valeur) : refusProof.motif;
+  const idAvis = useId();
   const envoyer = (champ: "owner" | "proof") => {
     const { etat, controle } = champ === "owner" ? owner : proof;
-    void controle.soumettre(etat.saisie, async (lue) => (await edit.mutateAsync({ [champ]: etat.saisie, lue })).hypotheses.find((x) => x.id === h.id)?.[champ] ?? "");
+    const { suivre } = champ === "owner" ? refusOwner : refusProof;
+    void controle.soumettre(etat.saisie, suivre(async (lue) => (await edit.mutateAsync({ [champ]: etat.saisie, lue })).hypotheses.find((x) => x.id === h.id)?.[champ] ?? ""));
   };
   const knownStatus = STATUSES.includes(status);
   return (
@@ -244,22 +247,26 @@ function HypothesisRow({ projectId, h, onError }: { projectId: string; h: Buildi
         </select>
         <input
           aria-label={`Responsable ${h.id}`}
+          {...lienAvis(`${idAvis}-responsable`, avisOwner)}
           value={owner.etat.saisie}
           maxLength={250}
           onChange={(e) => owner.controle.taper(e.target.value)}
           onBlur={() => envoyer("owner")}
         />
+        <AvisChamp id={`${idAvis}-responsable`} avis={avisOwner} />
       </td>
       <td>
         {h.check}
         <textarea
           aria-label={`Preuve ou motif ${h.id}`}
+          {...lienAvis(`${idAvis}-preuve`, avisProof)}
           placeholder="Référence de pièce, date, motif…"
           value={proof.etat.saisie}
           maxLength={3000}
           onChange={(e) => proof.controle.taper(e.target.value)}
           onBlur={() => envoyer("proof")}
         />
+        <AvisChamp id={`${idAvis}-preuve`} avis={avisProof} />
       </td>
     </tr>
   );

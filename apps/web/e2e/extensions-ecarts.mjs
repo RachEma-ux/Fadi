@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { tenirPaquets } from "./lib-paquet-partage.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/extensions-ecarts";
@@ -47,7 +48,7 @@ for (const id of ["escaliers", "echanges-dxf"]) {
 console.log("· Escaliers et Échanges DXF proposées en base, non activées d'origine");
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }));
 const erreurs = [];
 const page = await context.newPage();
 page.setDefaultTimeout(30000);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, modeleVide, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, eclater, grouper, modeleVide, type Modele } from "./geometrie-libre.js";
 import { presentationSansPosition, type PresentationLue } from "./presentation-sans-position.js";
 import type { SonPlan } from "./presentation.js";
 import { ambiancePubliee } from "./publication-presentation.js";
@@ -13,7 +13,7 @@ function modele(mur = "Mur"): Modele {
   const occ = (id: string, definition: string, plus = {}) => ({ id, definition, transformation: I, ...plus });
   return {
     ...modeleVide(),
-    racine: { ...modeleVide().racine, occurrences: { m: occ("m", "dm", { nom: mur }), t: occ("t", "dt", { nom: "Relief", donnees: { "terrain-geodata": {} } }) } },
+    racine: { ...modeleVide().racine, occurrences: { m: occ("m", "dm", { nom: mur }), t: occ("t", "dt", { nom: "Relief", donnees: { "terrain-site": {} } }) } },
     definitions: { dm: { id: "dm", nom: "Mur", genre: "groupe", contenu: carre(1) }, dt: { id: "dt", nom: "Terrain-Secret", genre: "groupe", contenu: carre(77.125) } },
   } as Modele;
 }
@@ -29,6 +29,17 @@ const modifier = (p: PresentationLue, f: (j: Record<string, never>) => void): Pr
 };
 
 describe("présentation publiée, sans position", () => {
+  it("retire aussi le terrain éclaté, ou éclaté puis regroupé", () => {
+    const eclate = eclater({ ...modele(), prochainId: 500 }, "t").modele, regroupe = grouper(eclate, Object.keys(eclate.racine.faces), { nom: "Forme" }).modele;
+    for (const m of [eclate, regroupe]) {
+      const avant = publiee(m), r = presentationSansPosition(avant);
+      expect(flottants(avant.scenes.complete)).toHaveLength(flottants(publiee().scenes.complete).length);
+      if (!r.ok) throw new Error(r.motif);
+      expect(r.facesRetirees).toBe(m === eclate ? 1 : 0);
+      expect(decomposerGlb(r.scenes.complete).json["meshes"]).toHaveLength(1);
+    }
+  });
+
   it("retire le terrain avec ses octets, garde le bâtiment, laisse les noms techniques", () => {
     const avant = publiee();
     expect(flottants(avant.scenes.complete)).toContain(77.125);
@@ -47,6 +58,7 @@ describe("présentation publiée, sans position", () => {
   it("refuse une présentation publiée avant la marque des objets situés, ou illisible", () => {
     const ancienne = modifier(publiee(), (j) => { delete (j as unknown as { scenes: { extras: { fadi: { objetsSitues?: boolean } } }[] }).scenes[0]!.extras.fadi.objetsSitues; });
     expect(presentationSansPosition(ancienne)).toEqual({ ok: false, motif: "a-republier" });
+    expect(presentationSansPosition(modifier(publiee(), (j) => Object.assign((j as unknown as { scenes: { extras: { fadi: object } }[] }).scenes[0]!.extras.fadi, { objetsSitues: true })))).toEqual({ ok: false, motif: "a-republier" });
     expect(presentationSansPosition({ ...publiee(), scenes: { complete: new Uint8Array(30), allegee: new Uint8Array(30) } })).toEqual({ ok: false, motif: "illisible" });
     expect(presentationSansPosition(modifier(publiee(), (j) => Object.assign(j, { extensionsUsed: ["AUTRE"] })))).toEqual({ ok: false, motif: "illisible" });
   });

@@ -74,7 +74,7 @@ export async function setStudioStudySteps(projectId: string, studyId: string, ac
     const known = new Set((await projectStepOptions(tx, projectId)).map((s) => s.number));
     const unknown = steps.filter((n) => !known.has(n));
     if (unknown.length) {
-      throw new StudioRequestError(400, { error: "invalid_input", code: "unknown_steps", steps: unknown, message: "Étape(s) absente(s) du Parcours de ce projet." });
+      throw new StudioRequestError(400, { error: "invalid_input", code: "unknown_steps", steps: unknown, message: unknown.length < 2 ? "Étape absente du Parcours de ce projet." : "Étapes absentes du Parcours de ce projet." });
     }
     await tx.delete(studioStudySteps).where(steps.length
       ? and(eq(studioStudySteps.studyId, study.id), notInArray(studioStudySteps.stepNumber, steps))

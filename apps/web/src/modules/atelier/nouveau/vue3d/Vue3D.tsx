@@ -6,7 +6,7 @@
  */
 import type { Vector3 } from "three";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { atelierIfcAncragesBcf, guidStable, type SourceBcfAtelier, planches as planchesDe, CLASSES, areteLaPlusProche, etendueDalle, etendueMur, importerBcf, lireZip, maillageObjet, normaleExterieure, pousserArete, vues3D, type Commande, type ModeleAtelier, type OccurrenceQuelconque } from "@parcours/atelier-model";
+import { atelierIfcAncragesBcf, guidStable, type SourceBcfAtelier, planches as planchesDe, CLASSES, areteLaPlusProche, etendueDalle, etendueMur, importerBcf, lireZip, maillageObjet, normaleExterieure, pousserArete, vues3D, type Commande, type ModeleAtelier, type OccurrenceQuelconque, accord } from "@parcours/atelier-model";
 import { maillagesPlanche } from "@parcours/planche-model";
 import type { TuileTerrainMaillee } from "../../../../lib/moteur-3d/terrain-multiechelle";
 import { traduireTexteInterface } from "../../../../lib/i18n";
@@ -357,8 +357,8 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
         pris.add(nom);
         return { type: "vue3d.enregistrer", params: { nom, camera: v.camera, niveauId: null, ...(v.liaisonBcf ? { liaisonBcf: v.liaisonBcf } : {}), ...(v.annotations.length ? { annotations: v.annotations } : {}) } };
       });
-      onCommandes(commandes, `Importer ${vues.length} vue(s) 3D depuis ${f.name}`);
-      etatUi.set({ aide: `BCF : ${vues.length} vue(s) 3D importée(s) (repère local du projet).${avertissements.length ? ` ${avertissements.join(" ")}` : ""}` });
+      onCommandes(commandes, `Importer ${accord(vues.length, "vue 3D", "vues 3D")} depuis ${f.name}`);
+      etatUi.set({ aide: `BCF : ${accord(vues.length, "vue 3D importée", "vues 3D importées")} (repère local du projet).${avertissements.length ? ` ${avertissements.join(" ")}` : ""}` });
     } catch (err) {
       etatUi.set({ aide: `BCF illisible : ${err instanceof Error ? err.message : String(err)}` });
     }

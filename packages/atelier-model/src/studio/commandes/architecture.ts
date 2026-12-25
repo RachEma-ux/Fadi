@@ -11,6 +11,7 @@ import { STUDIO_DEFAULT_LAYER_ID } from "../noyau/limites.js";
 import { boolean, fail, finite, identifier, idList, point, record, same } from "../noyau/validation.js";
 import { studioEchelle, studioRotation, studioSymetrie, studioTranslation, type StudioTransformation } from "../transformations.js";
 import { STUDIO_COPIES_MAX, studioIdCopie } from "./modification.js";
+import { accord } from "../../accord.js";
 
 /**
  * Commandes architecturales (A.4) : créer un mur, créer une ouverture dans un mur, modifier l'un ou l'autre (même
@@ -138,7 +139,7 @@ function retirer(state: Etat, ids: readonly string[], cascade: boolean, path: st
     if (it.type !== "wall") continue;
     const portees = (parMur.get(id) ?? []).filter((o) => !partants.has(o.id));
     if (portees.length && !cascade) {
-      fail(path, `le mur ${id} porte ${portees.length} ouverture(s) (${portees.map((o) => o.id).join(", ")}) : supprimez-les d’abord, ou utilisez « Supprimer le mur et ses ouvertures » (cascade explicite)`);
+      fail(path, `le mur ${id} porte ${accord(portees.length, "ouverture")} (${portees.map((o) => o.id).join(", ")}) : ${portees.length < 2 ? "supprimez-la" : "supprimez-les"} d’abord, ou utilisez « Supprimer le mur et ses ouvertures » (cascade explicite)`);
     }
     for (const o of portees) partants.add(o.id);
   }

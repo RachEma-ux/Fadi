@@ -29,7 +29,9 @@ import {
   type ParamsContrainte,
   type ParamsReferentiel,
   type TypeContrainte,
+  accord,
 } from "@parcours/atelier-model";
+import { lireNombre } from "../../../../lib/non-evalue";
 
 type OnCommandes = (commandes: Commande[], label: string) => void;
 const PHASES = [
@@ -114,7 +116,7 @@ export function Classification({ sel, etat, readOnly, onCommandes }: { sel: Occu
                   const r = lireReferentielCsv(t);
                   if (!r.codes.length) return setMessage(`${f.name} : aucun code lu.`);
                   onCommandes([{ type: "referentiel.charger", params: { systeme: charge.systeme.trim(), edition: charge.edition.trim() || null, source: f.name, codes: r.codes } }], `Référentiel ${charge.systeme.trim()} chargé (${r.codes.length} codes)`);
-                  setMessage(`${r.codes.length} code(s) lu(s) dans ${f.name}${r.refus.length ? ` ; ${r.refus.length} ligne(s) refusée(s) (code vide)` : ""}.`);
+                  setMessage(`${accord(r.codes.length, "code lu", "codes lus")} dans ${f.name}${r.refus.length ? ` ; ${accord(r.refus.length, "ligne refusée", "lignes refusées")} (code vide)` : ""}.`);
                 });
               }} />
             </label>
@@ -156,7 +158,7 @@ export function ClasserParRegle({ etat, niveauId, onCommandes }: { etat: ModeleA
         <label className="case"><input type="checkbox" checked={remplacer} onChange={(e) => setRemplacer(e.target.checked)} /> Remplacer un code déjà posé</label>
         {p && (
           <p className="inspecteur-aide" data-regle-proposition={p.cibles.length}>
-            Proposition : {p.cibles.length} objet(s) à classer{p.dejaClasses.length ? ` ; ${p.dejaClasses.length} déjà classé(s) dans ce système, écarté(s)` : ""}{p.verrouilles.length ? ` ; ${p.verrouilles.length} verrouillé(s), écarté(s)` : ""}.{!codeConnu ? " Code absent du référentiel chargé : il serait refusé." : ""}
+            Proposition : {accord(p.cibles.length, "objet à classer", "objets à classer")}{p.dejaClasses.length ? ` ; ${accord(p.dejaClasses.length, "déjà classé dans ce système, écarté", "déjà classés dans ce système, écartés")}` : ""}{p.verrouilles.length ? ` ; ${accord(p.verrouilles.length, "verrouillé, écarté", "verrouillés, écartés")}` : ""}.{!codeConnu ? " Code absent du référentiel chargé : il serait refusé." : ""}
           </p>
         )}
         <button type="button" disabled={!p || !p.commandes.length || !codeConnu} data-regle-appliquer onClick={() => p && onCommandes(p.commandes, p.label)}>Appliquer la proposition</button>
@@ -266,7 +268,7 @@ function caracteristiques(o: OccurrenceQuelconque & { classe: "esquisse" }, genr
   if (genre === "segment") return [...Array.from({ length: Math.max(0, nbSeg) }, (_, i) => ({ cle: `segment[${i}]`, libelle: `${i + 1}` })), ...(tangence && rond ? [{ cle: "cercle", libelle: "cercle" }] : [])];
   return rond ? [{ cle: "cercle", libelle: o.params.forme === "arc" ? "arc" : "cercle" }] : [];
 }
-const nombre = (v: string) => Number(v.trim().replace(",", "."));
+const nombre = (v: string) => lireNombre(v) ?? Number.NaN;
 
 /** Contraintes d'une ou deux esquisses sélectionnées : ajout, diagnostic, suppression. */
 export function Contraintes({ sel, etat, readOnly, onCommandes }: { sel: OccurrenceQuelconque[]; etat: ModeleAtelier; readOnly: boolean; onCommandes: OnCommandes }) {
@@ -325,10 +327,10 @@ export function Contraintes({ sel, etat, readOnly, onCommandes }: { sel: Occurre
   };
   return (
     <details className="inspecteur-contraintes" open={liste.length > 0}>
-      <summary>Contraintes ({liste.length}) · {diag.degresDeLiberte} degré(s) de liberté</summary>
+      <summary>Contraintes ({liste.length}) · {accord(diag.degresDeLiberte, "degré de liberté", "degrés de liberté")}</summary>
       <p className="inspecteur-aide">
-        {diag.ecart > 1e-6 ? "Contraintes non respectées : à réparer." : diag.degresDeLiberte === 0 ? "Esquisse entièrement contrainte." : `Sous-contrainte : ${diag.degresDeLiberte} degré(s) de liberté restant(s).`}
-        {diag.aReparer ? ` ${diag.aReparer} contrainte(s) à réparer.` : ""}
+        {diag.ecart > 1e-6 ? "Contraintes non respectées : à réparer." : diag.degresDeLiberte === 0 ? "Esquisse entièrement contrainte." : `Sous-contrainte : ${accord(diag.degresDeLiberte, "degré de liberté restant.", "degrés de liberté restants.")}`}
+        {diag.aReparer ? ` ${accord(diag.aReparer, "contrainte à réparer.", "contraintes à réparer.")}` : ""}
       </p>
       {liste.length > 0 && (
         <ul className="liste-contraintes">
@@ -412,7 +414,7 @@ export function EtatsCalques({ etat, onCommandes }: { etat: ModeleAtelier; onCom
           {liste.map((d) => (
             <li key={d.id} data-etat-calques={d.id}>
               <button type="button" data-etat-calques-restaurer={d.id} onClick={() => onCommandes([{ type: "etatCalques.restaurer", params: { id: d.id } }], `Restaurer l'état de calques « ${d.nom} »`)}>{d.nom}</button>
-              <span className="nav-detail">version {d.version} · {Object.keys(d.params.calques).length} calque(s)</span>
+              <span className="nav-detail">version {d.version} · {accord(Object.keys(d.params.calques).length, "calque")}</span>
               <button type="button" className="lien" data-etat-calques-maj={d.id} onClick={() => onCommandes([{ type: "etatCalques.enregistrer", params: { id: d.id } }], `Mettre à jour l'état de calques « ${d.nom} »`)}>Mettre à jour</button>
               <button type="button" className="lien" onClick={() => onCommandes([{ type: "etatCalques.supprimer", params: { id: d.id } }], `Supprimer l'état de calques « ${d.nom} »`)}>Supprimer</button>
             </li>

@@ -3,6 +3,7 @@ export { type Vec3, EPS, TOL, v3, ORIGINE, AXE_X, AXE_Y, AXE_Z, add, sub, scale,
 export * from "./geometrie-libre.js";
 export * from "./rangement-objets.js";
 export { objetsDesFiches, prouveOuvrage } from "./preuve-ouvrage.js";
+export { POIDS_MAX_COPIES, copiesTropLourdes, suivreCopiesEtMurs, type CopiesTropLourdes, type SuiviCopies } from "./copie-fiches.js";
 export { aContenuSite, estClasseOuvrage, CLE_ORIGINE_OBJETS, estMarqueSite, marquerSiteImporte, objetsDuSiteDesignes, type MotifOrigine, type OrigineSuivie, originesLibres, originesObjet, pireMotif, suivreSiteImporte } from "./origine-objets.js";
 export * from "./faces-coupe-liees.js";
 export * from "./grille-niveaux-faces.js";
@@ -278,7 +279,11 @@ export * from "./charpente-bois.js";
 export { apercuCharpenteCourant, MOTIFS_CHARPENTE, type EtatCharpente } from "./outils/charpente-bois.js";
 export * from "./quincaillerie-percages-bois.js";
 export * from "./quincaillerie-percages-natif.js";
+export * from "./assemblages-bois-calcul.js";
+export * from "./assemblages-bois.js";
+export * from "./debit-assemblages-bois.js";
 export * from "./commande-bois.js";
+export { CONSIGNES_ASSEMBLAGE_BOIS, lectureAssemblageBois, type EtatAssemblageBois, type ParametresOutilAssemblageBois } from "./outils/assemblage-bois.js";
 export type { ParametresOutilPercagesBois } from "./outils/percages-bois.js";
 
 export * from "./agents-script-propose.js";
@@ -305,4 +310,6 @@ export * from "./planche-c3-c5-coordination.js";
 export * from "./planche-c3-c5-revue.js";
 export * from "./visibilite-etiquettes.js";
 export * from "./copie-sans-position.js";
+export * from "./reliefs-possibles.js";
+export * from "./images-sans-metadonnees.js";
 export * from "./presentation-sans-position.js";

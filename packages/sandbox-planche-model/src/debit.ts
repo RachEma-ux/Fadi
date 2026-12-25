@@ -8,6 +8,7 @@
  * les identifiants exacts des occurrences qu'elle regroupe. La **masse** n'existe que si la ligne de catalogue porte une
  * masse linéique sourcée, ou si l'utilisateur déclare une masse volumique **avec sa source** ; sinon « non évaluée ».
  */
+import { ajoutDebitBois, signatureAssemblages } from "./assemblages-bois-calcul.js";
 import { type Contexte, type Id, type Matrice4, type MetadonneesPiece, type Modele, IDENTITE, appliquer, composer } from "./geometrie-libre.js";
 import { type SourceSection, aireSection } from "./profiles.js";
 import { type Vec3, dot, len, v3 } from "./vecteur.js";
@@ -34,6 +35,8 @@ export interface PieceDebit {
   readonly chemin: readonly Id[];
   readonly repere: string | null;
   readonly meta: MetadonneesPiece;
+  /** (F08.10) Empreinte des usinages d'assemblage ; `null` sans assemblage. */
+  readonly usinages: string | null;
   /** Longueur à l'axe, décalages des extrémités droites compris (m). */
   readonly longueur: number;
   /** Angles de coupe des deux extrémités (°), le plus grand d'abord ; 0 = coupe droite. */
@@ -51,6 +54,7 @@ export interface PieceDebit {
 export type MotifMasse =
   | { readonly genre: "sans-source" }
   | { readonly genre: "recoupee" }
+  | { readonly genre: "assemblee" }
   | { readonly genre: "echelle" }
   | { readonly genre: "catalogue"; readonly source: string; readonly edition: string; readonly page?: string }
   | { readonly genre: "volumique"; readonly source: string };
@@ -103,8 +107,8 @@ export function piecesDuModele(m: Modele, o: Pick<OptionsDebit, "portee" | "sele
         const meta = d.piece;
         const a = [meta.coupeDebut?.angle ?? 0, meta.coupeFin?.angle ?? 0].sort((x, y) => y - x) as [number, number];
         const echelle = !orthonorme(W);
-        const longueur = longueurPiece(meta) * (echelle ? len(colonne(W, 0)) : 1);
-        r.push({ occurrence: occ.id, chemin: ch, repere: occ.repere ?? null, meta, longueur, angles: a, milieu: appliquer(W, v3(meta.longueur / 2, 0, 0)), miseAEchelle: echelle });
+        const longueur = (longueurPiece(meta) + ajoutDebitBois(d).longueur) * (echelle ? len(colonne(W, 0)) : 1);
+        r.push({ occurrence: occ.id, chemin: ch, repere: occ.repere ?? null, meta, usinages: signatureAssemblages(d), longueur, angles: a, milieu: appliquer(W, v3(meta.longueur / 2, 0, 0)), miseAEchelle: echelle });
       } else parcourir(d.contenu, W, ch, profondeur + 1);
     }
   };
@@ -122,6 +126,8 @@ export function texteMotifMasse(m: MotifMasse): string {
       return `${NON_EVALUEE} : ni masse linéique sourcée, ni masse volumique déclarée avec sa source`;
     case "recoupee":
       return `${NON_EVALUEE} : pièce recoupée par un profil`;
+    case "assemblee":
+      return `${NON_EVALUEE} : pièce usinée par un assemblage`;
     case "echelle":
       return `${NON_EVALUEE} : pièce mise à l'échelle (sa section peut ne plus être celle de la source)`;
     case "catalogue":
@@ -135,7 +141,7 @@ export function texteMotifMasse(m: MotifMasse): string {
 export function listeDebit(m: Modele, o: OptionsDebit = { portee: "tout" }): LigneDebit[] {
   const groupes = new Map<string, PieceDebit[]>();
   for (const p of piecesDuModele(m, o)) {
-    const cle = JSON.stringify([p.meta.designation, p.meta.section, cleSource(p.meta.source), arrondi(p.longueur, 1e-9), arrondi(p.angles[0], 1e-6), arrondi(p.angles[1], 1e-6), !!p.meta.coupesProfil, p.miseAEchelle]);
+    const cle = JSON.stringify([p.meta.designation, p.meta.section, cleSource(p.meta.source), arrondi(p.longueur, 1e-9), arrondi(p.angles[0], 1e-6), arrondi(p.angles[1], 1e-6), !!p.meta.coupesProfil, p.miseAEchelle, ...(p.usinages ? [p.usinages] : [])]);
     const g = groupes.get(cle);
     if (g) g.push(p);
     else groupes.set(cle, [p]);
@@ -147,7 +153,8 @@ export function listeDebit(m: Modele, o: OptionsDebit = { portee: "tout" }): Lig
     const src = p0.meta.source;
     let masse: number | null = null;
     let motifMasse: MotifMasse = { genre: "sans-source" };
-    if (p0.meta.coupesProfil) motifMasse = { genre: "recoupee" };
+    if (p0.usinages) motifMasse = { genre: "assemblee" };
+    else if (p0.meta.coupesProfil) motifMasse = { genre: "recoupee" };
     else if (p0.miseAEchelle) motifMasse = { genre: "echelle" };
     else if (src.genre === "catalogue" && typeof src.masseLineique === "number" && src.masseLineique > 0) {
       masse = src.masseLineique * total;

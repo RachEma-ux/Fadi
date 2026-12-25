@@ -11,9 +11,9 @@ import { BARRE_GAUCHE_SANDBOX, PICTOGRAMMES_PARTAGES, RACCOURCI_RECHERCHE, RACCO
 const catalogue = REGISTRE_SANDBOX.filter((e) => !e.horsCatalogue);
 
 describe("registre du Sandbox — contenu", () => {
-  it("118 entrées du catalogue : 84 outils (Mur, Baie, Dalle, Toiture, Escalier, Réserve et Calage compris, cas 4 ; Lire la pente, Rendre coplanaire, Étirer, Copier le long d'un chemin, Projeter sur une face, Déformer et Plier, F02 ; Courbe de Bézier, Courbe par points et Modifier la courbe, F03 ; Garde-corps, Rampe, Menuiserie et Sol et plinthes, F07 ; Panneau, Caisson et Boîte en caisson, F08 ; Pinceau de propriétés, F16 ; Poser un appareil électrique et Tracer les câbles et Panneaux solaires, F21), 21 commandes (Remonter, F05.2, compris), 13 panneaux (la sous-liste « Objets et vue » a disparu, lot 4)", () => {
-    expect(catalogue).toHaveLength(118);
-    expect(catalogue.filter((e) => e.nature === "outil")).toHaveLength(84);
+  it("119 entrées du catalogue : 85 outils (Mur, Baie, Dalle, Toiture, Escalier, Réserve et Calage compris, cas 4 ; Lire la pente, Rendre coplanaire, Étirer, Copier le long d'un chemin, Projeter sur une face, Déformer et Plier, F02 ; Courbe de Bézier, Courbe par points et Modifier la courbe, F03 ; Garde-corps, Rampe, Menuiserie et Sol et plinthes, F07 ; Panneau, Caisson, Boîte en caisson et Assemblage bois, F08 ; Pinceau de propriétés, F16 ; Poser un appareil électrique et Tracer les câbles et Panneaux solaires, F21), 21 commandes (Remonter, F05.2, compris), 13 panneaux (la sous-liste « Objets et vue » a disparu, lot 4)", () => {
+    expect(catalogue).toHaveLength(119);
+    expect(catalogue.filter((e) => e.nature === "outil")).toHaveLength(85);
     expect(catalogue.filter((e) => e.nature === "commande")).toHaveLength(21);
     expect(catalogue.filter((e) => e.nature === "panneau")).toHaveLength(13);
     expect(entreeSandbox("panneau", "objets")).toBeUndefined();
@@ -28,6 +28,7 @@ describe("registre du Sandbox — contenu", () => {
     expect(entreeOutil("charpente-bois").raccourci).toBe("Ctrl+Maj+Espace, Maj+B, 8");
     expect(extensionDe("outil", "charpente-bois")?.id).toBe("bois");
     expect(entreeOutil("quincaillerie-percages").raccourci).toBe("Ctrl+Maj+Espace, Maj+B, 7");
+    expect(entreeOutil("assemblage-bois").raccourci).toBe("Ctrl+Maj+Espace, Maj+B, 9");
     expect(entreeCommande("plan-atelier-bois").raccourci).toBe("Ctrl+Maj+Espace, Maj+S, J");
     expect(entreeCommande("liste-commande-bois").raccourci).toBe("Ctrl+Maj+Espace, Maj+S, Maj+J");
   });
@@ -227,7 +228,7 @@ describe("registre du Sandbox — contenu", () => {
 
   it("douze dessins sur mesure validés le 20 octobre 2026, plus ceux de la barre « Axes et repères » (chantier Axes) et de la famille Modification (F02) et les familles Métrés (F11) et Assistants (F23)", () => {
     const fadi = new Set(REGISTRE_SANDBOX.filter((e) => e.pictogramme.source === "fadi" && e.famille !== "repere" && e.id !== "reperes").map((e) => e.pictogramme.nom));
-    expect([...fadi].sort()).toEqual(["aligner", "allonger", "boite-en-caisson", "caisson", "charpente-bois", "copier-chemin", "coupe-profil", "debit", "decalage", "declarer-panneau", "deformer", "eclater", "epaissir", "etirer", "facades-feuille", "facades-tiroirs", "fiche-objet", "habiller-feuille", "lineaire-niche", "lire-pente", "liste-commande-bois", "menuiserie", "metres", "onglet", "panneau", "plan-atelier-bois", "plier", "pousser", "profile", "projeter-face", "propositions", "quincaillerie-percages", "rampe", "rapporteur", "rendre-coplanaire", "sol-plinthes", "suivez"]);
+    expect([...fadi].sort()).toEqual(["aligner", "allonger", "assemblage-bois", "boite-en-caisson", "caisson", "charpente-bois", "copier-chemin", "coupe-profil", "debit", "decalage", "declarer-panneau", "deformer", "eclater", "epaissir", "etirer", "facades-feuille", "facades-tiroirs", "fiche-objet", "habiller-feuille", "lineaire-niche", "lire-pente", "liste-commande-bois", "menuiserie", "metres", "onglet", "panneau", "plan-atelier-bois", "plier", "pousser", "profile", "projeter-face", "propositions", "quincaillerie-percages", "rampe", "rapporteur", "rendre-coplanaire", "sol-plinthes", "suivez"]);
     expect(entreeCommande("metres").pictogramme).toMatchObject({ source: "fadi", nom: "metres" });
     const axes = REGISTRE_SANDBOX.filter((e) => e.famille === "repere").map((e) => e.pictogramme.nom);
     expect(axes.sort()).toEqual(["axes-affichage", "origine-composant", "plan-travail", "plan-verrou", "repere-actif", "repere-aligner", "repere-enregistrer", "repere-modele", "repere-pivoter", "repere-precedent", "reperes-liste", "vue-normale"]);

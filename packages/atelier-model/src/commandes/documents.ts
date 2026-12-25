@@ -6,6 +6,7 @@ import type { Definition, ModeleAtelier } from "../modele.js";
 import { lireParamsFeuille, type ParamsFeuille } from "../documents/feuilles.js";
 import { lireAnnotationVue, lireParamsVue, type ParamsVue } from "../documents/vues.js";
 import { effetsVides, ErreurCommande, lire, type ContexteCommande, type Reducteur, type ResultatCommande } from "./base.js";
+import { accord } from "../accord.js";
 
 type Brut = Record<string, unknown>;
 const VUE = "vue" as Definition["classe"];
@@ -66,7 +67,7 @@ export const reducteursDocuments: Record<string, Reducteur> = {
     definitionDe(etat, id, VUE, "vue");
     const feuilles = feuillesAvec(etat, id);
     const retirer = lire.booleen(p, "retirerDesFeuilles", false);
-    if (feuilles.length && !retirer) throw new ErreurCommande("precondition", "id", `vue placée sur ${feuilles.length} feuille(s) (${feuilles.map((f) => (f.params as unknown as ParamsFeuille).numero).join(", ")}) : la retirer d'abord, ou demander retirerDesFeuilles`);
+    if (feuilles.length && !retirer) throw new ErreurCommande("precondition", "id", `vue placée sur ${accord(feuilles.length, "feuille")} (${feuilles.map((f) => (f.params as unknown as ParamsFeuille).numero).join(", ")}) : la retirer d'abord, ou demander retirerDesFeuilles`);
     const definitions = { ...etat.definitions };
     delete definitions[id];
     const effets = effetsVides();

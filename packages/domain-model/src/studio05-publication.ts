@@ -87,8 +87,11 @@ export interface RapportSite {
   readonly etudeRevision: number;
   readonly projet: string;
   readonly cadre: CadreRapportSite;
-  /** Référence du site telle qu'enregistrée (format GeoData), ou absente. */
-  readonly referenceSite: unknown;
+  /**
+   * Manifeste des lectures de la référence du site (rubrique, version, empreinte), ou absent. Le point d'entrée, les
+   * paramètres, la provenance et les géométries des périmètres de la référence enregistrée n'y entrent jamais.
+   */
+  readonly referenceSite: ManifesteReferenceSite | null;
   readonly contexteSite: ContexteSiteStudio05 | null;
   readonly sources: readonly SourceRapportSite[];
   /** Cartes de récit citées, dans l'ordre de l'auteur, chacune relue avant le gel (ASP-L14b2). */
@@ -96,6 +99,36 @@ export interface RapportSite {
   readonly limites: { readonly obligatoires: readonly LimiteObligatoireSite[]; readonly declarees: readonly string[] };
   readonly conclusion: string | null;
   readonly statuts: { readonly examen: "non-examine"; readonly diffusion: "non-diffuse" };
+}
+
+export const FORMAT_MANIFESTE_REFERENCE_SITE = "studio05.manifeste-lectures/1" as const;
+export interface ManifesteReferenceSite {
+  readonly format: typeof FORMAT_MANIFESTE_REFERENCE_SITE;
+  readonly lectures: readonly { readonly rubrique: string; readonly versionId: string; readonly empreinteVersion: string }[];
+}
+
+const objetSimple = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Manifeste publié d'une référence de site enregistrée (`geodata.reference-site/1` ou `/2`) : la rubrique, la version et
+ * l'empreinte de chaque lecture, rien d'autre. `null` si la référence est absente ; `undefined` si elle est illisible.
+ */
+export function manifesteReferenceSite(brut: unknown): ManifesteReferenceSite | null | undefined {
+  if (brut === undefined || brut === null) return null;
+  if (!objetSimple(brut)) return undefined;
+  const lecture = brut.format === "geodata.reference-site/2" ? brut.lecture : brut.format === "geodata.reference-site/1" ? brut : undefined;
+  if (!objetSimple(lecture) || !Array.isArray(lecture.lectures)) return undefined;
+  const lectures = lecture.lectures.map((l: unknown) => objetSimple(l) && texteContrat(l.rubrique) && texteContrat(l.versionId, 256)
+    && texteContrat(l.empreinteVersion, 256) ? { rubrique: l.rubrique as string, versionId: l.versionId as string, empreinteVersion: l.empreinteVersion as string } : null);
+  if (lectures.some((l) => l === null)) return undefined;
+  return { format: FORMAT_MANIFESTE_REFERENCE_SITE, lectures: lectures as ManifesteReferenceSite["lectures"] };
+}
+
+/** Contexte publié : l'origine d'un périmètre estimé ne garde que sa nature (ni identifiant ni révision du site privé). */
+function contexteSansOrigine(c: ContexteSiteStudio05 | null): ContexteSiteStudio05 | null {
+  return c === null ? null : {
+    ...c, perimetres: c.perimetres.map((p) => (p.origine ? { ...p, origine: { genre: p.origine.genre } } : p)),
+  };
 }
 
 export interface RevisionScelleeSite {
@@ -108,7 +141,7 @@ export interface RevisionScelleeSite {
 
 export type RefusRapportSite =
   | "reference-invalide" | "configuration-invalide" | "sources-invalides" | "conclusion-invalide" | "limite-invalide"
-  | "rapport-non-serialisable" | "recit-non-relu";
+  | "rapport-non-serialisable" | "recit-non-relu" | "reference-site-illisible";
 
 const LIMITE_TEXTE = 2000;
 const LIMITES_DECLAREES_MAX = 20;
@@ -179,12 +212,13 @@ export function composerRapportSite(revision: RevisionScelleeSite, redaction: Re
 
   const titres = new Map(configuration.references.map((r) => [r.id, r.titre]));
   const { nom, question, territoire, phase, scenario } = configuration.cadre;
-  const brut = (configuration as { referenceSite?: unknown }).referenceSite;
+  const referenceSite = manifesteReferenceSite((configuration as { referenceSite?: unknown }).referenceSite);
+  if (referenceSite === undefined) return { ok: false, refus: "reference-site-illisible" };
   const rapport: RapportSite = {
     format: FORMAT_RAPPORT_SITE, etude: revision.etude, etudeRevision: revision.etudeRevision, projet: revision.projet,
     cadre: { nom, question, territoire, phase, scenario },
-    referenceSite: brut === undefined ? null : brut,
-    contexteSite: configuration.schema === "studio05-brouillon/2" ? configuration.contexteSite ?? null : null,
+    referenceSite,
+    contexteSite: contexteSansOrigine(configuration.schema === "studio05-brouillon/2" ? configuration.contexteSite ?? null : null),
     sources: revision.sources.map((s) => ({ id: s.id, empreinte: s.revision, titre: titres.get(s.id) ?? null })),
     recit,
     limites: { obligatoires: limitesObligatoiresSite(recit.length, importees, resultatsCites(recit)), declarees: [...redaction.limites] },

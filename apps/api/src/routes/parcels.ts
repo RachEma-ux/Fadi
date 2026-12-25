@@ -20,7 +20,8 @@ import { z } from "zod";
 import { db } from "../db/client.js";
 import { parcels, projects } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
-import { projectOr404 } from "../lib/owned-project.js";
+import { accessAllows, projectOr404 } from "../lib/owned-project.js";
+import { POSITION_MASQUEE } from "../lib/position-projet.js";
 import { acceptParcel, hashOf, measure, summarize, type NativeParcelDomain, type ParcelSnapshot, type ParcelTransmission, SUPPORTED_CRS } from "../lib/parcel-transmission.js";
 import { commandesParcelleNative, projeterPourAnalyse } from "@parcours/atelier-model";
 import { chargerModele, creerModeleVide } from "../lib/atelier-modele.js";
@@ -82,6 +83,11 @@ parcelsRouter.get("/", async (req, res) => {
 parcelsRouter.get("/:parcelId", async (req, res) => {
   const project = await projectOr404(req, res, "read");
   if (!project) return;
+  // Le fichier de l'outil n'est fait que de coordonnées : sans droit d'export, il est refusé plutôt que vidé.
+  if (!accessAllows(project, "export")) {
+    res.status(403).json({ error: "position_masquee", message: POSITION_MASQUEE });
+    return;
+  }
   const id = req.params["parcelId"] as string;
   const row = (await db.select().from(parcels).where(and(eq(parcels.projectId, project.id), eq(parcels.id, id))).limit(1))[0];
   if (!row) {

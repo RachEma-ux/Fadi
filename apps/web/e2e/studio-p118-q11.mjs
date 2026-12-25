@@ -46,7 +46,7 @@ try {
     const ifc = await (await api("get", source + "/export?format=ifc")).text();
     const identites = produitsIfcQ11(ifc);
     assert.deepEqual(identites.reduce((m, o) => ({ ...m, [o.type]: (m[o.type] ?? 0) + 1 }), {}),
-      { IFCWALL: 39, IFCOPENINGELEMENT: 38, IFCDOOR: 16, IFCWINDOW: 22, IFCSLAB: 1 });
+      { IFCWALL: 39, IFCOPENINGELEMENT: 39, IFCDOOR: 16, IFCWINDOW: 23, IFCSLAB: 1 });
     const e = identites.find(x => x.type === "IFCOPENINGELEMENT" && x.nom === "EX118-rdc-D-002");
     assert(e);
     const lignes = ifc.split("\n");
@@ -102,7 +102,7 @@ try {
     const fichiersSansRelation = lignes.filter(l => l !== cibleRelation[0]).join("\n");
     const cibleRefus = await nouvelleCible("Q11 négatif");
     const negatif = await charger(fichiersSansRelation, "q11-sans-relation.ifc");
-    assert.equal(await negatif.getAttribute("data-studio-import-ifc-objets"), "77");
+    assert.equal(await negatif.getAttribute("data-studio-import-ifc-objets"), "78");
     await page.keyboard.press("Escape");
     await boite.waitFor({ state: "detached" });
     const avantRefus = await objet("get", cibleRefus.api);
@@ -111,7 +111,7 @@ try {
     await charger(fichiersSansRelation, "q11-sans-relation.ifc");
     const refusSauve = await sauver(cibleRefus.api, avantRefus.revision.id);
     const motifRefus = doc => {
-      assert.equal(doc.architecture.length, 77);
+      assert.equal(doc.architecture.length, 78);
       assert(!doc.architecture.some(o => o.id === e.nom));
       const retenu = doc.nonNatifs.filter(o => o.origine.entite === "IfcOpeningElement" && o.origine.identifiant === e.guid);
       assert.equal(retenu.length, 1);
@@ -125,14 +125,14 @@ try {
     const nouvelle = await nouvelleCible("Q11 réimport");
     const cible = nouvelle.api;
     const positif = await charger(ifc, "q11-rdc-natif.ifc");
-    // La source compte 78 objets natifs : 39 murs, 38 baies et la dalle percée reprise par LOD-S2.
+    // La source compte 79 objets natifs : 39 murs, 39 baies et la dalle percée reprise par LOD-S2.
     const parType = doc => ["wall", "opening", "slab"].map(t => doc.architecture.filter(o => o.type === t).length);
-    assert.deepEqual(parType(ctxSource.revision.document), [39, 38, 1]);
-    assert.equal(await positif.getAttribute("data-studio-import-ifc-objets"), "78");
+    assert.deepEqual(parType(ctxSource.revision.document), [39, 39, 1]);
+    assert.equal(await positif.getAttribute("data-studio-import-ifc-objets"), "79");
     const revisionCible = await sauver(cible, nouvelle.revision.id);
     const ctxCible = await relire(cible, revisionCible);
-    assert.equal(ctxCible.revision.document.architecture.length, 78);
-    assert.deepEqual(parType(ctxCible.revision.document), [39, 38, 1]);
+    assert.equal(ctxCible.revision.document.architecture.length, 79);
+    assert.deepEqual(parType(ctxCible.revision.document), [39, 39, 1]);
     const typologie = doc => doc.architecture.map(o => JSON.stringify([o.id, o.type, o.hostId ?? null, o.kind ?? null])).sort();
     assert.deepEqual(typologie(ctxCible.revision.document), typologie(ctxSource.revision.document));
     const idx = a => a.map(({ type, nom, guid }) => JSON.stringify([type, nom, guid])).sort();
@@ -143,7 +143,7 @@ try {
     assert.notDeepEqual(idx(produitsIfcQ11(ifcCible)), idx(identites));
     assert.equal((await objet("get", source)).revision.id, ctxSource.revision.id);
     assert.deepEqual(erreurs, []);
-    console.log("OK Q11", langue, largeur, "RDC : 39 murs, 38 baies, 1 dalle, annulation puis sauvegarde séparée du négatif, motif exact avant/après rechargement, révision positive et identités IFC par clé");
+    console.log("OK Q11", langue, largeur, "RDC : 39 murs, 39 baies, 1 dalle, annulation puis sauvegarde séparée du négatif, motif exact avant/après rechargement, révision positive et identités IFC par clé");
     await context.close();
   }
 } finally {

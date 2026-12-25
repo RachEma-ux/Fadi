@@ -198,7 +198,7 @@ for (let k = 1; k <= 36; k++) await page.mouse.move(cx + rx * Math.cos((k * Math
 await page.mouse.up();
 await page.keyboard.up("Alt");
 const aideLasso = (await page.locator(".etat-aide").textContent()) ?? "";
-check("lasso : les objets entièrement entourés sont sélectionnés", /objet\(s\) sélectionné\(s\) au lasso/.test(aideLasso) && /objets$/.test((await page.locator(".etat-selection").textContent()) ?? ""), aideLasso);
+check("lasso : les objets entièrement entourés sont sélectionnés", /(objet sélectionné|objets sélectionnés) au lasso/.test(aideLasso) && /objets$/.test((await page.locator(".etat-selection").textContent()) ?? ""), aideLasso);
 await page.keyboard.press("Escape");
 
 // 3. Réutilisation d'une partie d'un autre modèle (dans un projet vide).
@@ -225,8 +225,8 @@ await page.locator('[data-famille="architecture"]').uncheck().catch(() => {});
 await page.locator('[data-famille="definitions"]').check();
 const champBib = await page.locator('[data-reprise="bibliotheque"]').isVisible().catch(() => false);
 await page.locator('details.reprise button:has-text("Aperçu")').click();
-await page.waitForFunction(() => /définition\(s\)/.test(document.querySelector("[data-reprise-apercu]")?.textContent ?? ""), null, { timeout: 30000 }).catch(() => {});
-check("bibliothèque de définitions : filtre proposé, aperçu sans écriture", champBib && /définition\(s\)/.test((await page.locator("[data-reprise-apercu]").textContent().catch(() => "")) ?? "") && (await modele(cible)).revision === 2);
+await page.waitForFunction(() => /\d+ définitions?/.test(document.querySelector("[data-reprise-apercu]")?.textContent ?? ""), null, { timeout: 30000 }).catch(() => {});
+check("bibliothèque de définitions : filtre proposé, aperçu sans écriture", champBib && /\d+ définitions?/.test((await page.locator("[data-reprise-apercu]").textContent().catch(() => "")) ?? "") && (await modele(cible)).revision === 2);
 
 // 4. Référence externe : la publication du voisin, superposée en gris sur le RDC du projet.
 const pub1 = await api("post", `/projects/${voisin}/atelier/publications`, { nom: "Voisin v1" });
@@ -277,7 +277,7 @@ await page.waitForSelector('.refext-liste [data-etat="plus-recente"]', { timeout
 check("publication plus récente signalée", (await page.locator('.refext-liste [data-etat="plus-recente"]').count()) === 1);
 await page.locator('.refext-liste button:has-text("Différences")').click();
 await page.waitForFunction(() => /1 modifié/.test(document.querySelector(".refext-liste")?.textContent ?? ""), null, { timeout: 15000 }).catch(() => {});
-check("différences avant d'épingler : 1 objet modifié", /1 modifié\(s\)/.test((await page.locator(".refext-liste").textContent()) ?? ""));
+check("différences avant d'épingler : 1 objet modifié", /1 modifié(?![a-zé])/.test((await page.locator(".refext-liste").textContent()) ?? ""));
 await page.locator("[data-epingler]").click();
 await page.waitForSelector('.refext-liste [data-etat="a-jour"]', { timeout: 20000 }).catch(() => {});
 check("dernière publication épinglée : de nouveau « à jour »", (await page.locator('.refext-liste [data-etat="a-jour"]').count()) === 1);
@@ -1114,7 +1114,7 @@ await page.waitForSelector(".plan2d");
       survol = (await page.locator("[data-plancher-survol]").textContent({ timeout: 2000 }).catch(() => "")) ?? "";
     }
   }
-  check("outil Plancher : aperçu chiffré au survol d'une proposition", /m² · 0\/0 trémie\(s\) · net .* m²/.test(survol), survol);
+  check("outil Plancher : aperçu chiffré au survol d'une proposition", /m² · 0\/0 trémie · net .* m²/.test(survol), survol);
   if (b1 && b3) await page.mouse.click((b1.x + b1.width / 2 + b3.x + b3.width / 2) / 2, (b1.y + b1.height / 2 + b3.y + b3.height / 2) / 2);
   let cree = null;
   for (let k = 0; k < 30 && !cree; k++) {

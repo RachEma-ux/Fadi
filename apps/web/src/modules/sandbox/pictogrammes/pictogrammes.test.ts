@@ -51,7 +51,7 @@ describe("Sandbox — pictogrammes (lot 3)", () => {
 
   it("dessins sur mesure (douze validés le 20 octobre 2026, plus la barre « Axes et repères » et la famille Modification F02 et les familles Métrés F11 et Assistants F23), sur la grille de 24 px de Tabler au trait de 2 px, tous utilisés", () => {
     expect(Object.keys(surMesure).sort()).toEqual([
-      "aligner", "allonger", "axes-affichage", "boite-en-caisson", "caisson", "charpente-bois", "copier-chemin", "coupe-profil", "debit", "decalage", "declarer-panneau", "deformer", "eclater", "epaissir", "etirer", "facades-feuille", "facades-tiroirs", "fiche-objet", "habiller-feuille", "lineaire-niche", "lire-pente", "liste-commande-bois", "menuiserie", "metres", "onglet", "origine-composant", "panneau", "plan-atelier-bois", "plan-travail", "plan-verrou", "plier", "pousser", "profile", "projeter-face", "propositions", "quincaillerie-percages", "rampe", "rapporteur", "rendre-coplanaire", "repere-actif", "repere-aligner", "repere-enregistrer", "repere-modele", "repere-pivoter", "repere-precedent", "reperes-liste", "sol-plinthes", "suivez", "vue-normale",
+      "aligner", "allonger", "assemblage-bois", "axes-affichage", "boite-en-caisson", "caisson", "charpente-bois", "copier-chemin", "coupe-profil", "debit", "decalage", "declarer-panneau", "deformer", "eclater", "epaissir", "etirer", "facades-feuille", "facades-tiroirs", "fiche-objet", "habiller-feuille", "lineaire-niche", "lire-pente", "liste-commande-bois", "menuiserie", "metres", "onglet", "origine-composant", "panneau", "plan-atelier-bois", "plan-travail", "plan-verrou", "plier", "pousser", "profile", "projeter-face", "propositions", "quincaillerie-percages", "rampe", "rapporteur", "rendre-coplanaire", "repere-actif", "repere-aligner", "repere-enregistrer", "repere-modele", "repere-pivoter", "repere-precedent", "reperes-liste", "sol-plinthes", "suivez", "vue-normale",
     ]);
     for (const [nom, svg] of Object.entries(surMesure)) {
       expect(svg, nom).toContain('viewBox="0 0 24 24"');
@@ -77,9 +77,9 @@ describe("Sandbox — pictogrammes (lot 3)", () => {
   it("plus aucun caractère Unicode ne sert d'icône dans l'interface du Sandbox", () => {
     const fichiers = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? fichiers(join(dir, n)) : [join(dir, n)]));
     const SYMBOLES = /[←-⇿⌀-⏿①-⓿■-➿⤀-⥿⨀-⯿\u{1F300}-\u{1FAFF}]/u;
-    // Restes typographiques, pas des icônes : noms des touches fléchées, numéros de section, sens de tri, cote de diamètre ;
+    // Restes typographiques, pas des icônes : numéros de section, sens de tri, cote de diamètre ;
     // libellés hérités du menu de l'Atelier, absents de l'interface du Sandbox.
-    const ADMIS: readonly RegExp[] = [/\["Fleche(Gauche|Haut|Droite|Bas)", "[←↑→↓]"/, /numero: "[①②③]"/, /" ▲" : " ▼"/, /`⌀ \$\{/, /"menu\.(fichier|harmonie)": "[☰◈] /];
+    const ADMIS: readonly RegExp[] = [/numero: "[①②③]"/, /" ▲" : " ▼"/, /`⌀ \$\{/, /"menu\.(fichier|harmonie)": "[☰◈] /];
     for (const f of fichiers(MODULE).filter((x) => /\.tsx?$/.test(x) && !/\.test\.ts$/.test(x) && !x.endsWith("donnees.ts"))) {
       readFileSync(f, "utf8")
         .split("\n")

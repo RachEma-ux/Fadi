@@ -26,6 +26,7 @@ import { controlerSensibilites, lireEtudeEconomique, type EtudeEconomique } from
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { donneesRetenues, lireSourcesEtude, type SourceEtudeLue } from "../lib/studio06-sources.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
+import { identiteDeProjet } from "../lib/position-projet.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import * as schemaDb from "../db/schema.js";
 
@@ -229,17 +230,22 @@ studio06Router.post("/", async (req, res) => {
       await ecrireSources(ex, nouvelle.id, 1, lu.etude);
       return { statut: 201 as const, id: nouvelle.id, revision: 1 };
     }
-    // Rejeu de la même création : même réponse si le document est identique.
-    const [rejeu] = await requete<{ id: string; revision: number; identique: boolean }>(`
-      SELECT e.id, v.revision, v.document = $3::jsonb AS identique
+    // Rejeu de la même création : même réponse si le document est identique. Sinon (saisie changée après une réponse
+    // perdue), le conflit rend l'étude déjà créée et sa révision actuelle, pour qu'aucune seconde étude ne naisse ; la
+    // recherche est faite dans les études du compte seul : un autre compte n'apprend rien.
+    const [rejeu] = await requete<{ id: string; revision: number; tete: number; identique: boolean }>(`
+      SELECT e.id, v.revision, e.revision AS tete, v.document = $3::jsonb AS identique
         FROM studio06_etudes e JOIN studio06_etudes_versions v ON v.etude_id = e.id AND v.requete_id = $2
        WHERE e.utilisateur_id = $1 AND e.creation_id = $2 AND NOT e.archivee`,
     [utilisateur, creationId, document], ex);
-    return rejeu?.identique ? { statut: 200 as const, id: rejeu.id, revision: rejeu.revision } : { statut: 409 as const };
+    if (rejeu?.identique) return { statut: 200 as const, id: rejeu.id, revision: rejeu.revision };
+    return rejeu ? { statut: 409 as const, etude: { id: rejeu.id, revision: rejeu.tete } } : { statut: 409 as const, etude: null };
   });
   if (resultat.statut === "projet") return refuserProjet(res);
   if (resultat.statut === 422) return refuserSources(res, resultat);
-  if (resultat.statut === 409) return erreur(res, 409, "revision_conflict", "Cette création a déjà été utilisée.");
+  if (resultat.statut === 409) {
+    return erreur(res, 409, "revision_conflict", "Cette création a déjà été utilisée.", resultat.etude ?? undefined);
+  }
   res.status(resultat.statut).json({ id: resultat.id, revision: resultat.revision });
 });
 
@@ -260,8 +266,9 @@ async function lireRevision(res: Response, utilisateur: string, id: string, vers
   if (!ligne || !(await projetPermis(ligne.projet_id, utilisateur, "read"))) return introuvable(res);
   const lu = lireEtudeEconomique(ligne.document);
   if (!lu.ok) return erreur(res, 422, "invalid_stored_study", "Étude économique enregistrée invalide.");
-  const revisions = await requete<{ revision: number; enregistre_le: string }>(
-    "SELECT revision, enregistre_le FROM studio06_etudes_versions WHERE etude_id = $1 ORDER BY revision DESC",
+  // `reprise_de` : révision dont celle-ci reprend le contenu (« Repartir de cette révision »), sinon null.
+  const revisions = await requete<{ revision: number; enregistre_le: string; reprise_de: number | null }>(
+    "SELECT revision, enregistre_le, reprise_de FROM studio06_etudes_versions WHERE etude_id = $1 ORDER BY revision DESC",
     [ligne.id],
   );
   // Droits relus à l'ouverture : une source indisponible reste listée avec son motif, l'étude s'ouvre.
@@ -269,7 +276,7 @@ async function lireRevision(res: Response, utilisateur: string, id: string, vers
   res.json({
     id: ligne.id, revision: ligne.revision, tete: ligne.tete, enregistreLe: ligne.enregistre_le, etude: lu.etude, revisions, sources,
     // L08c : projet de rattachement (code et nom) relu sous les droits ci-dessus, pour l'afficher sans lire /projects.
-    projet: ligne.projet_id === null ? null : { id: ligne.projet_id, code: ligne.projet_code, nom: ligne.projet_nom },
+    projet: ligne.projet_id === null ? null : await identiteDeProjet(utilisateur, { id: ligne.projet_id, code: ligne.projet_code, nom: ligne.projet_nom }),
   });
 }
 
@@ -341,6 +348,75 @@ studio06Router.put("/:id", async (req, res) => {
     return erreur(res, 409, "revision_conflict", "La révision attendue ne correspond plus.", { revision: resultat.revision });
   }
   res.json({ id, revision: resultat.revision });
+});
+
+/**
+ * Studio 06 · révisions : « Repartir de cette révision ». Crée la révision N+1 avec le contenu de la révision
+ * choisie ; aucune révision n'est modifiée. Le rattachement actuel est gardé (une étude rattachée le reste), et le
+ * document passe par les mêmes contrôles qu'un enregistrement : une ancienne révision qui ne les passe plus est
+ * refusée avec son motif, jamais corrigée. Rejeu idempotent par `requestId`.
+ */
+const reprise = z.strictObject({ requestId: z.uuid(), expectedRevision: revisionPositive });
+studio06Router.post("/:id/versions/:revision/repartir", async (req, res) => {
+  const { id } = req.params;
+  if (!idValide(id)) return introuvable(res);
+  const choisie = revisionChemin.safeParse(req.params.revision);
+  if (!choisie.success) return introuvable(res);
+  const entree = reprise.safeParse(req.body);
+  if (!entree.success) return erreur(res, 400, "invalid_input", "Révision invalide.");
+  const utilisateur = req.user!.id;
+  const [actuel] = await requete<{ projet_id: string | null }>(
+    "SELECT projet_id FROM studio06_etudes WHERE id = $1 AND utilisateur_id = $2 AND NOT archivee", [id, utilisateur]);
+  if (!actuel || !(await projetPermis(actuel.projet_id, utilisateur, "write"))) {
+    if (!actuel || !(await projetPermis(actuel.projet_id, utilisateur, "read"))) return introuvable(res);
+    return refuserProjet(res);
+  }
+  const { requestId, expectedRevision } = entree.data;
+  const r = choisie.data;
+  const resultat = await transaction(async ex => {
+    const [tete] = await requete<{ revision: number; projet_id: string | null }>(
+      "SELECT revision, projet_id FROM studio06_etudes WHERE id = $1 AND utilisateur_id = $2 AND NOT archivee FOR UPDATE",
+      [id, utilisateur], ex,
+    );
+    if (!tete) return { statut: 404 as const };
+    if (!(await projetPermis(tete.projet_id, utilisateur, "write", ex))) return { statut: "projet" as const };
+    const [rejeu] = await requete<{ revision: number; reprise_de: number | null }>(
+      "SELECT revision, reprise_de FROM studio06_etudes_versions WHERE etude_id = $1 AND requete_id = $2", [id, requestId], ex);
+    if (rejeu) {
+      return rejeu.reprise_de === r && rejeu.revision === expectedRevision + 1
+        ? { statut: 200 as const, revision: rejeu.revision }
+        : { statut: 409 as const, revision: tete.revision };
+    }
+    if (tete.revision !== expectedRevision || tete.revision === 2147483647) return { statut: 409 as const, revision: tete.revision };
+    if (r > tete.revision) return { statut: 404 as const };
+    if (r === tete.revision) return { statut: "actuelle" as const };
+    const [source] = await requete<{ document: Record<string, unknown> }>(
+      "SELECT document FROM studio06_etudes_versions WHERE etude_id = $1 AND revision = $2", [id, r], ex);
+    if (!source) return { statut: 404 as const };
+    // Le rattachement est celui d'aujourd'hui : une révision autonome reprise dans une étude rattachée le devient.
+    const rattachement = tete.projet_id === null ? { type: "autonome" } : { type: "projet", projectId: tete.projet_id };
+    const lu = lireDocument({ ...source.document, rattachement }, utilisateur);
+    if (!lu.ok) return { statut: "refus" as const, lu };
+    const refus = indisponibles(await lireSourcesEtude(ex, utilisateur, lu.etude.sources, "stockage"));
+    if (refus) return refus;
+    const revision = tete.revision + 1;
+    await ex.query(
+      "INSERT INTO studio06_etudes_versions (etude_id, revision, requete_id, document, reprise_de) VALUES ($1, $2, $3, $4::jsonb, $5)",
+      [id, revision, requestId, JSON.stringify(lu.etude), r],
+    );
+    await ecrireSources(ex, id, revision, lu.etude);
+    await ex.query("UPDATE studio06_etudes SET revision = $2 WHERE id = $1", [id, revision]);
+    return { statut: 200 as const, revision };
+  });
+  if (resultat.statut === 404) return introuvable(res);
+  if (resultat.statut === "projet") return refuserProjet(res);
+  if (resultat.statut === "refus") return refuser(res, resultat.lu);
+  if (resultat.statut === "actuelle") return erreur(res, 422, "revision_is_current", "Cette révision est déjà la révision actuelle.");
+  if (resultat.statut === 422) return refuserSources(res, resultat);
+  if (resultat.statut === 409) {
+    return erreur(res, 409, "revision_conflict", "La révision attendue ne correspond plus.", { revision: resultat.revision });
+  }
+  res.json({ id, revision: resultat.revision, repriseDe: r });
 });
 
 studio06Router.post("/:id/archive", async (req, res) => {

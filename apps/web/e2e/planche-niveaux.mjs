@@ -13,6 +13,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { deplierInfo } from "./lib-info-entite.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -124,6 +125,7 @@ await page.locator("[data-planche-vue]").focus();
 await page.keyboard.press("Control+a");
 await page.waitForFunction((id) => JSON.stringify(window.fadiPlanche.selection()).includes(id), occ.id);
 await page.locator("[data-planche-panneau-icone='info-entite']").click();
+await deplierInfo(page, "niveau");
 const info = page.locator("[data-planche-info-niveau]");
 await info.waitFor();
 check("Info entité : l'objet porte R+1", (await info.inputValue()) === r1.id);

@@ -142,7 +142,7 @@ describe("routage, ports et connectivité", () => {
     expect(p3).toHaveLength(3);
     expect(p3[2]!.position.x).toBeCloseTo(1.9, 9);
     expect(portsDe(O<"raccord-reseau">(e, "red")).map((p) => designationReseau(p.section))).toEqual(["Ø 60 × 2.9 mm", "Ø 34 × 2.6 mm"]);
-    expect(() => lot(base(), [{ type: "raccordReseau.creer", params: { id: "te", niveauId: "n1", type: "te", systeme: "tuyau", position: pt(0, 0), section: D50, ports: [{ id: "1", dx: -0.1 }, { id: "2", dx: 0.1 }] } }])).toThrow(/3 port\(s\), 2 donné/);
+    expect(() => lot(base(), [{ type: "raccordReseau.creer", params: { id: "te", niveauId: "n1", type: "te", systeme: "tuyau", position: pt(0, 0), section: D50, ports: [{ id: "1", dx: -0.1 }, { id: "2", dx: 0.1 }] } }])).toThrow(/3 ports, 2 donnés/);
     expect(() => lot(base(), [{ type: "raccordReseau.creer", params: { id: "r", niveauId: "n1", type: "reduction", systeme: "tuyau", position: pt(0, 0), section: D50, ports: [{ id: "1", dx: -0.1 }, { id: "2", dx: 0.1 }] } }])).toThrow(/section propre/);
     expect(() => lot(base(), [{ type: "vanne.creer", params: { id: "v", niveauId: "n1", type: "arret", position: pt(0, 0), section: D50 } }])).toThrow(/longueur/);
   });
@@ -173,7 +173,7 @@ describe("spécifications, supports, géométrie, documents, IFC", () => {
     const e1 = lot(e, [{ type: "segmentReseau.creer", params: { id: "s", niveauId: "n1", systeme: "tuyau", sommets: [P3(0, 0, 2.5), P3(4, 0, 2.5)], section: { catalogueId: "cat", designation: "Tube 60,3 x 2,9" }, specificationId: "spec-ef" } }]).etat;
     expect(O<"segment-reseau">(e1, "s").params.fluide).toBe("eau froide");
     expect(O<"segment-reseau">(e1, "s").params.materiau).toBe("acier");
-    expect(() => lot(e1, [{ type: "specification.supprimer", params: { id: "spec-ef" } }])).toThrow(/la suivent encore/);
+    expect(() => lot(e1, [{ type: "specification.supprimer", params: { id: "spec-ef" } }])).toThrow(/1 objet la suit encore/);
     expect(lot(e1, [{ type: "specification.supprimer", params: { id: "spec-g" } }]).etat.definitions["spec-g"]).toBeUndefined();
   });
   it("supports : attachés à un segment (suspente avec longueur), supprimés avec lui ; signalés à réparer si le segment disparaît autrement", () => {
@@ -244,7 +244,7 @@ describe("spécifications, supports, géométrie, documents, IFC", () => {
     for (const a of ["IFCPIPESEGMENT(", ".RIGIDSEGMENT.", "IFCPIPEFITTING(", ".BEND.", "IFCVALVE(", ".CHECK.", "IFCFLOWMOVINGDEVICE(", "IFCDUCTSEGMENT(", "IFCCABLECARRIERSEGMENT(", ".CABLETRAYSEGMENT.", "IFCDISCRETEACCESSORY(", "IFCDISTRIBUTIONPORT(", ".SINK.", ".SOURCE.", ".PIPE.", ".DUCT.", "IFCRELNESTS(", "IFCRELCONNECTSPORTS(", "IFCDISTRIBUTIONSYSTEM(", "'Fadi_Reseau'", "'DiametreNominal'", "IFCRELASSOCIATESMATERIAL("]) expect(ifc.contenu, a).toContain(a);
     expect((ifc.contenu.match(/IFCRELCONNECTSPORTS\(/g) ?? []).length).toBe(4);
     expect((ifc.contenu.match(/IFCDISTRIBUTIONPORT\(/g) ?? []).length).toBe(13);
-    expect(ifc.rapport.remarques.some((r: string) => /13 port\(s\) de réseau/.test(r))).toBe(true);
+    expect(ifc.rapport.remarques.some((r: string) => /13 ports de réseau écrits/.test(r))).toBe(true);
   });
 });
 

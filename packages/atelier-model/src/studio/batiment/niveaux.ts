@@ -1,4 +1,4 @@
-import { fail, finite, identifier, record } from "../noyau/validation.js";
+import { fail, finite, identifier, nomSaisi, record } from "../noyau/validation.js";
 import { id } from "../registre/schemas-base.js";
 
 /**
@@ -30,13 +30,6 @@ export const SCHEMA_NIVEAU = {
   type: "object", additionalProperties: false, required: ["id", "nom", "cote"],
   properties: { id, nom: { type: "string", minLength: 1, maxLength: STUDIO_LIMITES_NIVEAUX.nom }, cote: { type: "number" } },
 } as const;
-
-/** Nom saisi : chaîne non vide (hors blancs), sans caractère nul, bornée. */
-export function nomSaisi(value: unknown, path: string, max: number): string {
-  if (typeof value !== "string" || !value.trim() || value.includes("\0")) fail(path, "nom non vide attendu");
-  if (value.length > max) fail(path, `nom de ${max} caractères au plus`);
-  return value;
-}
 
 export function validerNiveau(value: unknown, path: string): StudioNiveau {
   const o = record(value, ["id", "nom", "cote"], path);

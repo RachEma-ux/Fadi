@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { StudioPoint } from "@parcours/atelier-model";
-import { LOCALE } from "../../../../lib/i18n";
+import { NOMBRES } from "../../../../lib/i18n";
 import { formaterMetres } from "../geometrie-2d";
 import { angleAffiche } from "./mesures";
 import { PAS_POLAIRES } from "./moteur";
@@ -28,7 +28,7 @@ export interface ChampMesuresProps {
   desactive?: boolean;
 }
 
-const nombre = (v: number, max = 3) => v.toLocaleString(LOCALE, { maximumFractionDigits: max });
+const nombre = (v: number, max = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: max });
 /** Touche qui ouvre la saisie depuis la planche (le « - » reste au zoom arrière). */
 const OUVRE_SAISIE = /^[0-9.,<]$/;
 
@@ -69,7 +69,7 @@ export function ChampMesures({ base, survol, direction, verrou, pasPolaire, surP
           onChange={(e) => { setTexte(e.target.value); setRefus(""); }}
           onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTexte(""); setRefus(""); champ.current?.blur(); } }} />
       </label>
-      <span className="studio-mesures-valeur"><span>Longueur</span> <output data-studio-mesures-longueur={longueur ?? undefined}>{longueur === null ? "—" : formaterMetres(longueur, LOCALE)}</output></span>
+      <span className="studio-mesures-valeur"><span>Longueur</span> <output data-studio-mesures-longueur={longueur ?? undefined}>{longueur === null ? "—" : formaterMetres(longueur, NOMBRES)}</output></span>
       <span className="studio-mesures-valeur"><span>{verrou !== null ? "Angle imposé" : "Angle"}</span> <output data-studio-mesures-angle={verrou ?? (direction === null ? undefined : angleAffiche(direction))}>{verrou !== null ? `${nombre(verrou, 2)}°` : direction === null ? "—" : `${nombre(angleAffiche(direction), 2)}°`}</output></span>
       <label>
         <span>Pas polaire</span>

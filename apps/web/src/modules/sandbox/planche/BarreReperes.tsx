@@ -320,12 +320,13 @@ export function BarreReperes(p: PropsBarreReperes) {
               role="menuitemradio"
               aria-checked={p.contexte.source.genre === "enregistre" && p.contexte.source.id === r.id}
               data-reperes-choix={r.id}
+              translate="no"
               onClick={() => {
                 setOuvert(null);
                 p.onActiverEnregistre(r.id);
               }}
             >
-              {r.nom}
+              <span translate="no">{r.nom}</span>
             </button>
           ))}
         </div>

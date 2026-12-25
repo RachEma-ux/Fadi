@@ -31,3 +31,8 @@
 .planche-c3 .planche-c3-couches li { display: grid; grid-template-columns: 20px 1fr; gap: 4px 8px; padding: 6px 0; border-bottom: 1px solid var(--atelier-ligne); }
 .planche-c3 .planche-c3-couches li > :not(svg) { grid-column: 2; }
 .planche-c3 .planche-c3-couches svg { width: 20px; height: 20px; }
+.planche-c3 section > .planche-c3-zones { display: block; }
+.planche-c3 .planche-c3-zones p { margin: 4px 0; font-weight: bold; }
+.planche-c3 .planche-c3-zones ul { margin: 0; padding: 0; list-style: none; }
+.planche-c3 .planche-c3-zones li { padding: 4px 0; }
+.planche-c3 .planche-c3-zones li > * { display: block; text-align: left; }

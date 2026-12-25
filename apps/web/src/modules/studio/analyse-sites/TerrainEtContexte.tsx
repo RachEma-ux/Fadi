@@ -7,6 +7,7 @@ import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_TERRAIN as M } from "./messages-terrain";
 import { ProfilTerrain } from "./ProfilTerrain";
 import "./terrain-contexte.css";
+import { NOMBRES } from "../../../lib/i18n";
 
 type Lecture<T> = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; valeur: T };
 type ZoneLue = NonNullable<ReturnType<typeof lireZone>>;
@@ -23,7 +24,7 @@ const titresZone = {
   comparaison: M.comparaison,
 } as const;
 
-const mesure = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+const mesure = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 2 });
 
 function aire(valeur: number | null): string {
   return valeur !== null && Number.isFinite(valeur) ? mesure.format(valeur) : M.nonEvalue;

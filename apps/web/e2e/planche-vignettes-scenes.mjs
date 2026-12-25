@@ -31,10 +31,18 @@ try {
   await page.waitForFunction(()=>!!window.fadiPlanche);
   await page.locator("[data-planche-panneau-icone='scenes']").click();
   const scenes=page.locator("[data-planche-scenes]");
+  /** Les sections du panneau sont pliées à son ouverture. */
+  const deplier=async nom=>{
+    const section=scenes.locator(`[data-section-pliable='${nom}']`);
+    await section.waitFor();
+    if(!await section.evaluate(d=>d.open)) await section.locator("> summary").click();
+  };
+  await deplier("mes-scenes");
+  await deplier("vues-standard");
   const vues=()=>page.evaluate(()=>Object.keys(window.fadiPlanche.modele().annotations?.scenes??{}));
   const image=id=>scenes.locator(`img[data-planche-scene-vignette='${id}']`);
   /** Une vignette n'est calculée qu'une fois sa ligne à l'écran. */
-  const montrer=id=>scenes.locator(`li[data-planche-scene='${id}']`).scrollIntoViewIfNeeded();
+  const montrer=async id=>{await deplier("mes-scenes");await scenes.locator(`li[data-planche-scene='${id}']`).scrollIntoViewIfNeeded();};
   async function ajouter() {
     const avant=await vues();
     await scenes.locator("[data-planche-scene-ajouter]").click();
@@ -110,9 +118,10 @@ try {
   assert.equal(await images(),0,"Panneau fermé : aucune vignette calculée à l'import.");
   const repos=await etat();
   await icone.click();
-  await scenes.locator("[data-planche-scene-vignette-attente]").first().waitFor();
+  await scenes.locator("[data-planche-scene-vignette-attente]").first().waitFor({state:"attached"});
   await calme();
-  assert.equal(await images(),0,"La liste est plus bas dans le panneau : rien n'est calculé tant qu'on n'y arrive pas.");
+  assert.equal(await images(),0,"« Mes scènes » pliée : rien n'est calculé tant qu'on ne l'ouvre pas.");
+  await deplier("mes-scenes");
   await montrer("premier0");
   await visiblesPretes();
   await calme();
@@ -164,7 +173,9 @@ try {
   await montrer("premier0");
   await image("premier0").waitFor();
   // Choisir une scène ne change pas le dessin des autres.
+  await montrer("premier1");
   await visiblesPretes();
+  await calme();
   const gardees=await images();
   await scenes.locator("[data-planche-scene-choisir='premier1']").click();
   await calme();

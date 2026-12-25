@@ -12,7 +12,7 @@ export interface ReglagesDebit {
   readonly sourceMasse: string;
   readonly tri: { readonly colonne: ColonneDebit; readonly sens: 1 | -1 } | null;
   /** (F08, lot 1) Onglet ouvert : Profilés (lot L14) ou Panneaux ; Renuméroter, Étiquettes et l'export agissent sur lui. */
-  readonly onglet: "profiles" | "panneaux";
+  readonly onglet: "profiles" | "panneaux" | "assemblages";
   readonly triPanneaux: { readonly colonne: ColonnePanneau; readonly sens: 1 | -1 } | null;
 }
 export const REGLAGES_DEBIT_DEFAUT: ReglagesDebit = { portee: "tout", prefixe: "P", depart: "1", masseVolumique: "", sourceMasse: "", tri: null, onglet: "profiles", triPanneaux: null };

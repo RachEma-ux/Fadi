@@ -19,6 +19,7 @@ import {
   STATUT_ORGANISATION, type Onglet,
 } from "./libelles";
 import "./organisations.css";
+import { accord } from "@parcours/atelier-model";
 
 const date = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString(LOCALE, { day: "2-digit", month: "short", year: "numeric" }) : "—");
 const OFFLINE = "Hors connexion : les actions de l’organisation exigent le réseau (jamais mises en attente).";
@@ -551,7 +552,7 @@ function Gabarits({ d }: { d: OrganizationDetail }) {
             <h3 translate="no">{t.name}</h3>
             {t.versions.map((v) => (
               <details key={v.id} open={v === last}>
-                <summary>Version {v.version} · {date(v.createdAt)}{v.applications.length ? ` · appliquée à ${v.applications.length} projet(s)` : ""}</summary>
+                <summary>Version {v.version} · {date(v.createdAt)}{v.applications.length ? ` · appliquée à ${accord(v.applications.length, "projet")}` : ""}</summary>
                 <ul className="org-list">
                   {v.entries.map((e, i) => (
                     <li key={i}>

@@ -15,7 +15,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { lireRegistreSources, texteRechercheSource, type FiltresRegistre } from "@parcours/geodata-model";
+import { lireRegistreSources, texteRechercheSource, type FiltresRegistre, accord } from "@parcours/geodata-model";
 import type { Executeur, SourceConnexions } from "./archive-fichiers.js";
 
 /** Chemin du registre dans le dossier des sources livrées (et dans `geodata_fichiers`). */
@@ -32,8 +32,8 @@ export interface BilanRegistreSources {
 
 export const ligneBilanRegistreSources = (b: BilanRegistreSources): string =>
   b.etat === "absent" ? "Registre universel des sources : absent du dossier livré."
-    : b.etat === "inchange" ? `Registre universel des sources : inchangé (${b.sources} source(s), ${b.liens} lien(s)).`
-      : `Registre universel des sources : chargé (${b.sources} source(s), ${b.liens} lien(s), ${b.retirees} source(s) retirée(s)).`;
+    : b.etat === "inchange" ? `Registre universel des sources : inchangé (${accord(b.sources, "source")}, ${accord(b.liens, "lien")}).`
+      : `Registre universel des sources : chargé (${accord(b.sources, "source")}, ${accord(b.liens, "lien")}, ${accord(b.retirees, "source retirée", "sources retirées")}).`;
 
 /** Charge le registre dans une transaction propre, sous verrou consultatif (deux démarrages ne se croisent pas). */
 export async function chargerRegistreSources(source: SourceConnexions, dossier: string): Promise<BilanRegistreSources> {

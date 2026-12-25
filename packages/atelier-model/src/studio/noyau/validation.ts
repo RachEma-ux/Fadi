@@ -150,3 +150,10 @@ export function idList(value: unknown, path: string): string[] {
   if (new Set(ids).size !== ids.length) fail(path, "identifiant répété");
   return ids;
 }
+
+/** Nom saisi : chaîne non vide (hors blancs), sans caractère nul, bornée. */
+export function nomSaisi(value: unknown, path: string, max: number): string {
+  if (typeof value !== "string" || !value.trim() || value.includes("\0")) fail(path, "nom non vide attendu");
+  if (value.length > max) fail(path, `nom de ${max} caractères au plus`);
+  return value;
+}

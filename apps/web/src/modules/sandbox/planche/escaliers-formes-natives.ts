@@ -5,6 +5,7 @@ import { empreinteEscaliersActifs, type ContextePose } from "./escaliers-droit-r
 import { creerConfirmationEscalierDroitHote } from "./escaliers-droit-confirmation-hote";
 import type { ReponseActionPanneau } from "./extensions-installees";
 import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
+import { NOMBRES } from "../../../lib/i18n";
 
 export const ACTION_FORME_NATIF = "poser-forme-escalier-native";
 export const ACTION_EDITER_FORME_NATIF = "modifier-forme-escalier-native";
@@ -165,7 +166,7 @@ async function poserOuModifierFormeNativeFr(o: ContextePose & { selection: () =>
   const planFoulee = ligneFouleeM ? {
     ligne: ligneFouleeM, marches: surfaces.map(s => s.contourM), angleRad: pose.angleRad,
   } : undefined;
-  const fmt=new Intl.NumberFormat(o.langue==="en"?"en":"fr",{maximumFractionDigits:3});
+  const fmt=new Intl.NumberFormat(NOMBRES,{maximumFractionDigits:3});
   try{
     const v=await o.dialoguer({titre:edition?"Confirmer la réédition native":"Confirmer l’escalier natif",
       champs:[{id:"confirme",genre:"case",libelle:edition?"Appliquer à cet objet":"Poser dans la Planche",valeur:false}]},

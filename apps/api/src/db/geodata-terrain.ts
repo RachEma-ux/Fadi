@@ -14,6 +14,7 @@
  *   npm run geodata:terrain -- --publier <id> --motif "…" --par <courriel>  publication ou retour arrière (TER-04)
  *   npm run geodata:terrain -- --exports                                  prépare les exports en attente, efface les expirés
  *   npm run geodata:terrain -- --continu [secondes]                       travailleur : traitements et exports en boucle
+ *                                                                         (battement pour la sonde de vie, dist/terrain-sonde-vie.js)
  *   npm run geodata:terrain -- --essai-gdal                              essai du travailleur sur une fixture « test seulement »
  *   npm run geodata:terrain -- --distant-serveur                         service terrain-distant (fond mondial à la demande, TER-09)
  *   npm run geodata:terrain -- --distant-etat                            état du service terrain-distant (cache, budget)
@@ -36,7 +37,8 @@ import { join } from "node:path";
 import { Pool } from "pg";
 import { connexionPerdue, optionsPoolTravailleur, surveillerPool } from "./pool-options.js";
 import { avecConnexion, boucleTravailleur } from "../lib/boucle-travailleur.js";
-import { LIBELLES_ETATS_TERRAIN, LIMITES_PLAN, LIMITES_TERRAIN, type EtatTerrain } from "@parcours/geodata-model";
+import { cheminBattement, ecrireBattement } from "../lib/battement-travailleur.js";
+import { LIBELLES_ETATS_TERRAIN, LIMITES_PLAN, LIMITES_TERRAIN, type EtatTerrain, accord } from "@parcours/geodata-model";
 import { dossierFiches, fichesLivrees, lireFiche } from "../lib/geodata/terrain/fiches.js";
 import { StockageTerrain } from "../lib/geodata/terrain/stockage.js";
 import { importerTerrain, importerTerrainDistant, leverQuarantaine } from "../lib/geodata/terrain/import.js";
@@ -97,7 +99,7 @@ async function principal(): Promise<void> {
     try {
       ecrireFixture(join(d, "plan.tif"), { valeur: (c) => 500 + c });
       const r = await calculerDerives(join(d, "plan.tif"), join(d, "derives"), { geographique: false, nodata: -9999, equidistance: 10 });
-      console.log(`Essai GDAL réussi (${r.logiciels.gdal}) : ${r.fichiers.map((f) => f.nature).join(", ")} ; ${r.courbes.length} niveau(x) de courbes ; ${r.cellulesValides} cellules valides.`);
+      console.log(`Essai GDAL réussi (${r.logiciels.gdal}) : ${r.fichiers.map((f) => f.nature).join(", ")} ; ${accord(r.courbes.length, "niveau de courbes", "niveaux de courbes")} ; ${r.cellulesValides} cellules valides.`);
     } finally {
       rmSync(d, { recursive: true, force: true });
     }
@@ -248,7 +250,7 @@ async function principal(): Promise<void> {
       try {
         const r = await controlerQualite(client, stockage(), argument("controler")!, { points: lirePointsControle(readFileSync(fichier, "utf8")), methode: argument("methode") ?? "", cibles, par });
         const g = r.rapport.global;
-        console.log(`Rapport qualité : ${r.etat}${g ? ` — n ${g.n}, biais ${g.biais.toFixed(3)} m, RMSEz ${g.rmsez.toFixed(3)} m, P95 ${g.p95.toFixed(3)} m` : ""} ; ${r.rapport.exclus.length} point(s) exclu(s).`);
+        console.log(`Rapport qualité : ${r.etat}${g ? ` — n ${g.n}, biais ${g.biais.toFixed(3)} m, RMSEz ${g.rmsez.toFixed(3)} m, P95 ${g.p95.toFixed(3)} m` : ""} ; ${accord(r.rapport.exclus.length, "point exclu", "points exclus")}.`);
       } finally {
         client.release();
       }
@@ -268,9 +270,12 @@ async function principal(): Promise<void> {
     if (process.argv.includes("--exports") || process.argv.includes("--continu")) {
       const pause = Number(argument("continu") ?? 30);
       const continu = process.argv.includes("--continu");
+      const pauseMs = Math.max(5, Number.isFinite(pause) ? pause : 30) * 1000;
+      const battement = cheminBattement();
       // Une connexion par tour, rendue pendant la pause ; un tour coupé par la perte de la base est repris (B0e).
+      // Sonde de vie (terrain-worker) : battement au début de chaque tour et de chaque pause.
       await boucleTravailleur({
-        continu, pauseMs: Math.max(5, Number.isFinite(pause) ? pause : 30) * 1000,
+        continu, pauseMs, battement: (etape) => ecrireBattement(battement, etape, pauseMs),
         tour: () => avecConnexion(pool, async (client) => {
           let n = 0;
           if (continu) for (const id of await versionsATraiter(client)) {

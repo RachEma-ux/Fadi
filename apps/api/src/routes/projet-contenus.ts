@@ -91,12 +91,12 @@ export interface ContenuVu {
  * Verdicts déjà rendus : le contenu entier n'est relu que s'il a changé (sa date fait partie de la clé). Une lecture
  * interrompue vaut refus, retenu dix minutes : la machine était peut-être chargée.
  */
-interface Verdict { readonly refus: Omit<CopieRefusee, "motif"> & { readonly motif: Motif } | null; readonly sonsRetires: readonly string[] }
+interface Verdict { readonly refus: Omit<CopieRefusee, "motif"> & { readonly motif: Motif } | null; readonly sonsRetires: readonly string[]; readonly facesRetirees: number }
 const verdicts = new Map<string, { readonly verdict: Verdict; readonly jusqua: number }>();
 const enCours = new Map<string, Promise<Verdict>>();
-const MONTRABLE: Verdict = { refus: null, sonsRetires: [] };
+const MONTRABLE: Verdict = { refus: null, sonsRetires: [], facesRetirees: 0 };
 const MOTIFS_ARRET = { interrompue: "trop-long", indisponible: "en-cours" } as const;
-const EN_COURS: Verdict = { refus: { ok: false, motif: "en-cours" }, sonsRetires: [] };
+const EN_COURS: Verdict = { refus: { ok: false, motif: "en-cours" }, sonsRetires: [], facesRetirees: 0 };
 const VERDICTS_GARDES = 500, OUBLI_MS = 10 * 60_000;
 /** Temps qu'une liste donne à l'ensemble de ses contenus pas encore vérifiés ; ce qui reste se vérifie sans elle. */
 const BUDGET_LISTE_MS = 3_000;
@@ -108,7 +108,7 @@ function retenir(cle: string, issue: Issue | null): Verdict {
   if (!issue) return MONTRABLE;
   if (issue.etat === "indisponible") return EN_COURS;
   const verdict: Verdict = issue.etat !== "lu" ? { ...MONTRABLE, refus: { ok: false, motif: "trop-long" } }
-    : issue.reponse.ok ? { refus: null, sonsRetires: issue.reponse.sonsRetires } : { ...MONTRABLE, refus: issue.reponse };
+    : issue.reponse.ok ? { refus: null, sonsRetires: issue.reponse.sonsRetires, facesRetirees: issue.reponse.facesRetirees } : { ...MONTRABLE, refus: issue.reponse };
   if (verdicts.size >= VERDICTS_GARDES) verdicts.delete(verdicts.keys().next().value!);
   verdicts.set(cle, { verdict, jusqua: issue.etat === "lu" ? Infinity : Date.now() + OUBLI_MS });
   return verdict;
@@ -312,12 +312,12 @@ async function carteMembre(l: LienContenu) {
 }
 
 type Empechement = { code: "absent" | "position" | "sans-couche"; message: string; objets?: readonly ObjetSitue[]; autres?: number };
-/** Ce qui empêche l'auteur de montrer, et les sons que les membres n'entendraient pas. */
-async function examiner(l: LienContenu): Promise<{ empechement: Empechement | null; sonsRetires: readonly string[] }> {
+/** Ce qui empêche l'auteur de montrer, et ce que la copie laisse de côté : des sons, des faces mêlées au terrain. */
+async function examiner(l: LienContenu): Promise<{ empechement: Empechement | null; sonsRetires: readonly string[]; facesRetirees: number }> {
   const [f] = await lireFiches(l.genre, l.auteur, [l.cible]);
-  if (!f?.present) return { empechement: { code: "absent", message: "Ce contenu n’est plus disponible." }, sonsRetires: [] };
-  const { refus: v, sonsRetires } = await verdictDe(l.auteur, l, f, BUDGET_CONTENU_MS);
-  const empechement = (e: Empechement | null) => ({ empechement: e, sonsRetires });
+  if (!f?.present) return { empechement: { code: "absent", message: "Ce contenu n’est plus disponible." }, sonsRetires: [], facesRetirees: 0 };
+  const { refus: v, sonsRetires, facesRetirees } = await verdictDe(l.auteur, l, f, BUDGET_CONTENU_MS);
+  const empechement = (e: Empechement | null) => ({ empechement: e, sonsRetires, facesRetirees });
   if (v) return empechement({ code: "position", message: MESSAGES_POSITION[v.motif], ...objetsACorriger(v.objets) });
   if (l.genre === "carte" && !(await carteMembre(l))?.fragment) return empechement({ code: "sans-couche", message: "Cette carte n’a aucune couche publique : les membres n’y verraient rien." });
   return empechement(null);

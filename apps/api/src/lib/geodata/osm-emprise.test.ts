@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  blocAnonymise, entreeCatalogueOsm, MOTIFS_OSM, OCTETS_MAX_MAILLE_OSM, reponseObjetsEmpriseOsm, type CoucheOsm, type LectureFicheConnecteur, type LectureMaille,
+  blocAnonymise, entreeCatalogueOsm, MOTIFS_OSM, OCTETS_MAX_MAILLE_OSM, reponseObjetsEmpriseOsm, type CoucheOsm, type LectureFicheConnecteur, type LectureMaille, COUCHES_OSM_EMPRISE, empriseMaille,
 } from "@parcours/geodata-model";
 import { lireFicheConnecteur } from "./fiche-connecteur.js";
 import {
@@ -148,6 +148,19 @@ describe("GEO-OSM, lecture des mailles", () => {
     const r = await lireMaillesOsm("bati", BLOC, { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: { ...FOURNISSEUR, budgetJour: 4 }, transport: tr, maintenant: () => T });
     expect(tr.appels).toHaveLength(4);
     expect(r.etats.filter((e) => e.motif === MOTIFS_OSM.budget)).toHaveLength(5);
+  });
+
+  it("le quota atteint est gardé avec la maille : la Planche reçoit ce motif le jour même, « Zone non lue. » le lendemain", async () => {
+    const st = stockageMemoire();
+    await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: { ...FOURNISSEUR, budgetJour: 4 }, transport: transportSynthetique(), maintenant: () => T });
+    const m = BLOC[8]!;
+    const [o, s, e, n] = empriseMaille(m);
+    const refus = async (quand: Date) => reponseObjetsEmpriseOsm("voirie", COUCHES_OSM_EMPRISE.voirie.versionId, [o + 0.001, s + 0.001, e - 0.001, n - 0.001], await st.lire("voirie", [m]), 5000, quand, FICHE);
+    expect(await refus(T)).toMatchObject({ statut: 409, extra: { mailles: [{ maille: m, motif: MOTIFS_OSM.budget }] } });
+    expect(await refus(new Date("2026-12-22T23:59:59Z"))).toMatchObject({ extra: { mailles: [{ motif: MOTIFS_OSM.budget }] } });
+    expect(await refus(new Date("2026-12-23T00:00:00Z"))).toMatchObject({ statut: 409, extra: { mailles: [{ motif: MOTIFS_OSM.nonLue }] } });
+    // Une maille déjà lue n'est jamais remplacée par le quota.
+    expect([...st.mailles.values()].filter((x) => x.etat === "lue")).toHaveLength(4);
   });
 
   it("un 429 suspend les requêtes suivantes (recul), sans maille vide", async () => {

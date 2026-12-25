@@ -14,3 +14,11 @@ it("ne charge pas le catalogue anglais en français et conserve le texte source 
   expect(await traduireTexteInterface("Contrôles", "en")).toBe("Contrôles");
   expect(chargement).toHaveBeenCalledOnce();
 });
+
+it("un nombre écrit avec NOMBRES n'est converti qu'une fois en anglais (milliers : espace ou virgule, décimales : point)", async () => {
+  const { NOMBRES, traduireTexteInterface } = await import("./index");
+  const ecrire = async (v: number, suite = "") => (await traduireTexteInterface(`${v.toLocaleString(NOMBRES)} m²${suite}`, "en")).replace(/(\d)[\s,](?=\d{3})/g, "$1_");
+  expect(await ecrire(1000.5)).toBe("1_000.5 m²");
+  expect(await ecrire(1234567)).toBe("1_234_567 m²");
+  expect((await traduireTexteInterface(`partiel : 2 non évalués, ${(1000.5).toLocaleString(NOMBRES)} m² connus`, "en")).replace(/(\d)[\s,](?=\d{3})/g, "$1_")).toBe("partial: 2 not evaluated, 1_000.5 m² known");
+});

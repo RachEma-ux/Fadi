@@ -1,6 +1,6 @@
 import type { StudioDocument } from "./types.js";
 import { validateStudioDocument } from "./document.js";
-import { quantitesStudio, type QuantitesStudio } from "../quantites.js";
+import { additionnesDuCalque, horsLocaux, quantitesStudio, type QuantitesStudio } from "../quantites.js";
 import { exigenceUtilisable, UNITE_NOMBRE, type ComparaisonExigence, type ExigenceStudio, type JeuExigences, type MetriqueExigence } from "../exigences/exigences.js";
 
 /**
@@ -70,7 +70,8 @@ export function mesurerMetrique(m: MetriqueExigence, q: QuantitesStudio, doc: St
     return { valeur: p.valeur, unite: p.unite ?? "" };
   }
   if (m.type === "nombre") {
-    const objets = (m.calqueId === undefined ? q.objets : q.objets.filter((o) => o.calqueId === m.calqueId))
+    // Comme les totaux : un local n'est pas un ouvrage bâti ; un calque qui ne porte que des locaux les compte.
+    const objets = (m.calqueId === undefined ? horsLocaux(q.objets) : additionnesDuCalque(q.objets.filter((o) => o.calqueId === m.calqueId)))
       .filter((o) => m.nature === undefined || o.nature === m.nature);
     // Un calque visé inconnu du document : métrique absente (jamais « zéro objet » par défaut).
     if (m.calqueId !== undefined && !q.calques.some((c) => c.calqueId === m.calqueId)) return { valeur: null, unite: UNITE_NOMBRE, motif: "metrique-absente" };

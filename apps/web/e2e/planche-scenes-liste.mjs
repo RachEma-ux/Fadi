@@ -15,6 +15,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-scenes-liste";
@@ -26,7 +27,7 @@ const check = (nom, ok, detail = "") => {
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" }));
 const page = await context.newPage();
 page.setDefaultTimeout(30000);
 const erreurs = [];
@@ -152,6 +153,8 @@ await page.waitForTimeout(150);
 check("Glisser sur le dossier : rangée dedans", (await scenes()).find((s) => s.id === c).dossier === d.id, JSON.stringify(await arbre()));
 // Glisser le dossier avant « Vue d'ensemble » (moitié haute).
 const cibleHaut = page.locator(`[data-planche-scene='${a}']`);
+// Un défilement du panneau pendant le glisser l'annulerait : les deux lignes sont d'abord à l'écran.
+await page.locator('[data-planche-panneau="scenes"]').evaluate((p) => { p.scrollTop = 0; });
 await page.locator(`[data-planche-scene-dossier='${d.id}']`).dragTo(cibleHaut, { targetPosition: { x: 40, y: 3 } });
 await page.waitForTimeout(150);
 check("Glisser le dossier en tête de liste", (await arbre())[0] === "[Façades]", JSON.stringify(await arbre()));

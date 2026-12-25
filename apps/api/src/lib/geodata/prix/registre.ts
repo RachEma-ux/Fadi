@@ -13,7 +13,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { estDateIso, NOM_FICHE_APPROUVEE, USAGES, type Usage } from "@parcours/geodata-model";
+import { estDateIso, NOM_FICHE_APPROUVEE, USAGES, type Usage, accord } from "@parcours/geodata-model";
 import type { Executeur } from "../archive-fichiers.js";
 import { qualifierPrix, refusPrix } from "./qualification.js";
 import { retablirSource, retirerSortiesDeSource, sourceAutorisee, verrouillerSourcesPrix } from "./pipeline.js";
@@ -141,8 +141,8 @@ export interface BilanRegistre {
 /** Ligne lue par le bilan de l'import automatique. */
 export const ligneBilanRegistre = (b: BilanRegistre): string =>
   b.etat === "absent" ? "Registre des sources de prix : absent du dossier livré."
-    : b.etat === "inchange" ? `Registre des sources de prix : inchangé (${b.sources} source(s)).`
-      : `Registre des sources de prix : ${b.sources} source(s), ${b.ajoutees} ajoutée(s), ${b.modifiees} mise(s) à jour, ${b.statutsChanges} changement(s) de statut, ${b.retirees} retirée(s).`;
+    : b.etat === "inchange" ? `Registre des sources de prix : inchangé (${accord(b.sources, "source")}).`
+      : `Registre des sources de prix : ${accord(b.sources, "source")}, ${accord(b.ajoutees, "ajoutée")}, ${accord(b.modifiees, "mise à jour", "mises à jour")}, ${accord(b.statutsChanges, "changement de statut", "changements de statut")}, ${accord(b.retirees, "retirée")}.`;
 
 const journal = (ex: Executeur, action: string, cle: string, details: Record<string, unknown>) =>
   ex.query("INSERT INTO geodata_journal (acteur_id, action, ressource, resultat, details) VALUES (NULL, $1, $2, 'succes', $3)", [action, cle, JSON.stringify({ par: "registre", ...details })]);

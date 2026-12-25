@@ -130,6 +130,7 @@ export type IconName =
   | "studio-architecture-edit"
   | "studio-architecture-delete"
   | "studio-ladder"
+  | "studio-room"
   | "studio-level"
   | "studio-component"
   | "studio-component-instance"
@@ -340,6 +341,8 @@ const PATHS: Record<IconName, string> = {
   "studio-ladder": "M7 2v20M17 2v20M7 6h10M7 10h10M7 14h10M7 18h10",
   // Lot W3-B : niveau (deux planchers superposés et repère de cote) ; composant (cube et ses arêtes cachées) ;
   // occurrence de composant (deux cubes, l'un reprenant l'autre) ; élément structurel (poteau et poutre en T).
+  // Local : pièce fermée, ouverture dans son contour et cartouche de son nom.
+  "studio-room": "M13 4H4v16h16V4h-3M8 11h8M10 15h4",
   "studio-level": "M3 9h13M3 17h13M19 5v16M17 7l2-2 2 2M17 19l2 2 2-2",
   "studio-component": "M12 3 20 7.5v9L12 21l-8-4.5v-9ZM4 7.5 12 12l8-4.5M12 12v9",
   "studio-component-instance": "M3 9 8 6.5 13 9v6l-5 2.5L3 15ZM13 9l5-2.5L23 9v6l-5 2.5-5-2.5M8 12v5.5M18 12v5.5",

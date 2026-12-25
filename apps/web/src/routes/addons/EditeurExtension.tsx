@@ -26,7 +26,7 @@ export function erreurEcritureCode(code: string): string | null {
 
 function texteControle(c: ControlePaquet): string {
   if (c.genre === "fiche") return c.ok ? t("extensions.admin.controle.fiche.ok") : t("extensions.admin.controle.fiche.non", { detail: c.detail });
-  if (c.genre === "commandes") return c.ok ? t("extensions.admin.controle.commandes.ok", { n: c.detail }) : /^\d+$/.test(c.detail) ? t("extensions.admin.controle.commandes.aucune") : t("extensions.admin.controle.commandes.non", { detail: c.detail });
+  if (c.genre === "commandes") return c.ok ? (c.detail === "1" ? t("extensions.admin.controle.commandes.une") : t("extensions.admin.controle.commandes.ok", { n: c.detail })) : /^\d+$/.test(c.detail) ? t("extensions.admin.controle.commandes.aucune") : t("extensions.admin.controle.commandes.non", { detail: c.detail });
   if (c.genre === "raccourcis") return c.ok ? t("extensions.admin.controle.raccourcis.ok") : t("extensions.admin.controle.raccourcis.non", { detail: c.detail });
   if (c.genre === "code") return c.ok ? t("extensions.admin.controle.code.ok") : c.detail ? t("extensions.admin.controle.code.non", { detail: c.detail }) : t("extensions.admin.controle.code.vide");
   if (c.genre === "reponse") return t("extensions.admin.controle.reponse.non", { commande: c.commande ?? "", detail: c.detail });

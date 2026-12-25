@@ -21,6 +21,8 @@ import { importerDecoupage } from "../lib/geodata/decoupage.js";
 import { archiverFichiers } from "../lib/geodata/archive-fichiers.js";
 import { sqlBordVariante } from "../lib/geodata/contrainte-variante.js";
 import { calculerRatioVariante } from "./geodata/ratio-variante.js";
+import { SQL_COPIE_CARTE, SQL_CREER_COLLECTION } from "./geodata/cartes.js";
+import { SQL_CREER_ZONE } from "./geodata/etudes.js";
 import { lireApercuVariantes, sqlApercuCouche } from "../lib/studio05-apercu-variantes.js";
 import { autoriteVariantesStudio05 } from "../lib/studio05-autorite-variantes.js";
 import { relireComparaisonStudio05, scellerComparaisonStudio05 } from "../lib/studio05-comparaison.js";
@@ -896,6 +898,35 @@ describe("GEO 13 — modifications concurrentes", () => {
     expect((await alice.client.get(`${API}/zones`)).body.zones).toHaveLength(1);
     expect((await alice.client.get(`${API}/collections`)).body.collections).toHaveLength(1);
     expect((await alice.client.get(`${API}/cartes`)).body.cartes).toHaveLength(2);
+  });
+  it("(#914) la même création écrite en même temps sur deux connexions : une ligne, jamais d'erreur d'unicité (zones, collections, copies)", async () => {
+    // Cause du 500 de #914 : avec ON CONFLICT (id), l'index UNIQUE (id, espace_id) n'arbitrait pas ; deux insertions
+    // simultanées du même identifiant passaient la vérification de la clé primaire et la seconde levait 23505 sur cet
+    // index. Rejoué ici directement sur deux connexions, en paires simultanées : environ une paire sur dix échouait.
+    const alice = await compte("gd-course@example.com");
+    const carte = (await alice.client.post(`${API}/cartes`).send({ nom: "Source" })).body;
+    const espace = (await pool.query<{ espace_id: string }>("SELECT espace_id FROM geodata_cartes WHERE id = $1", [carte.id])).rows[0]!.espace_id;
+    const zone = JSON.stringify({ type: "Polygon", coordinates: carre(-8.9, 30.05, 0.3) });
+    const ecritures: [string, (id: string) => [string, unknown[]]][] = [
+      ["copie", (id) => [SQL_COPIE_CARTE, [id, espace, alice.id, "Copie", JSON.stringify(carte.composition), null]]],
+      ["collection", (id) => [SQL_CREER_COLLECTION, [id, espace, alice.id, "Collection", ""]]],
+      ["zone", (id) => [SQL_CREER_ZONE, [id, espace, alice.id, "zone", "Zone", "", "dessin", zone, null]]],
+    ];
+    const PAIRES = 120, EN_MEME_TEMPS = 4;
+    for (const [nature, ecriture] of ecritures) {
+      const refus: string[] = [];
+      let creees = 0;
+      for (let i = 0; i < PAIRES; i += EN_MEME_TEMPS) {
+        const lot = Array.from({ length: Math.min(EN_MEME_TEMPS, PAIRES - i) }, (_, k) => `gd914_${nature}_${i + k}`);
+        const issues = await Promise.allSettled(lot.flatMap((id) => { const [texte, valeurs] = ecriture(id); return [pool.query(texte, valeurs), pool.query(texte, valeurs)]; }));
+        for (const issue of issues) {
+          if (issue.status === "rejected") refus.push(String((issue.reason as Error)?.message ?? issue.reason));
+          else creees += issue.value.rows.length;
+        }
+      }
+      expect(refus, nature).toEqual([]);
+      expect(creees, nature).toBe(PAIRES);
+    }
   });
   it("« Dupliquer » renvoyé après une modification de la source crée la copie à jour, jamais l'ancienne rendue comme une réussite", async () => {
     const alice = await compte("gd-cle-revision@example.com");

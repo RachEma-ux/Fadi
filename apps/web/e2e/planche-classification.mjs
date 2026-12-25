@@ -171,7 +171,7 @@ try {
   const resultats = page.locator("[data-planche-info-bim-classification-resultats]");
   await resultats.waitFor();
   const texteResultats = (await resultats.textContent()) ?? "";
-  check("« pote » : 3 codes trouvés par libellé, groupés par table", texteResultats.includes(`${TABLE} 2026 · 3 résultat(s)`) && texteResultats.includes("B 2.1 · Poteau porteur") && texteResultats.includes("B 2 · Poteaux (niveau 2)"), texteResultats);
+  check("« pote » : 3 codes trouvés par libellé, groupés par table", texteResultats.includes(`${TABLE} 2026 · 3 résultats`) && texteResultats.includes("B 2.1 · Poteau porteur") && texteResultats.includes("B 2 · Poteaux (niveau 2)"), texteResultats);
   await page.screenshot({ path: `${OUT}/3-recherche.png` });
   const pas0 = await pas();
   await page.locator('[data-planche-info-bim-classification-choix="B 2.1"]').click();

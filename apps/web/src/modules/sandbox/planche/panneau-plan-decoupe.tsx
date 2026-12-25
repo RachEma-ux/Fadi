@@ -6,7 +6,7 @@
  * affiché : pièces repérées et cotées, chute hachurée, coupes numérotées dans l'ordre, fil du format. Aucun prix.
  */
 import { type DecoupeMatiere, type FormatDecoupe, type Id, type LignePanneau, groupesPiecesFormat, mmAuDixieme, PIECES_DECOUPE_MAX, suitesCoupes } from "@parcours/sandbox-planche-model";
-import { LOCALE } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { type CleMessage, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_DECOUPE, type Disponibilite, type IdCommandeDecoupe } from "./commandes-objets";
@@ -18,7 +18,7 @@ const SEPARATEUR: "." | "," = (1.5).toLocaleString(LOCALE).includes(",") ? "," :
 /** Mètres → mm au dixième (« 798,4 »). */
 export const mmTexte = (v: number) => mmAuDixieme(v, SEPARATEUR).texte;
 /** Mètres → mm, sans décimale inutile (« 2800 × 2070 », « 798,4 × 398 »). */
-const mmCourt = (v: number) => (Math.round(v * 10000) / 10).toLocaleString(LOCALE, { maximumFractionDigits: 1, useGrouping: false });
+const mmCourt = (v: number) => (Math.round(v * 10000) / 10).toLocaleString(NOMBRES, { maximumFractionDigits: 1, useGrouping: false });
 
 export function PanneauPlanDecoupe({
   decoupes,
@@ -134,7 +134,7 @@ export function PanneauPlanDecoupe({
                       t("planche.debit.panneaux.non-evaluee")
                     ) : (
                       <>
-                        <b>{Math.round(d.tauxChute * 100)} %</b> · {d.chute.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²
+                        <b>{Math.round(d.tauxChute * 100)} %</b> · {d.chute.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²
                       </>
                     )}
                   </td>

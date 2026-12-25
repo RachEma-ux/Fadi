@@ -5,6 +5,7 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { archiverOriginalFond } from "./fonds-client";
+import { NOMBRES } from "../../../lib/i18n";
 
 type Genre = "attracteurs" | "formule" | "image";
 type ImageLue = { fichier: File; largeur: number; hauteur: number; largeurPx: number; hauteurPx: number; gris: number[]; miniature: string; canvas: HTMLCanvasElement };
@@ -144,7 +145,7 @@ export function RubriqueVariationLoi({ modele, ids, dans, contexteAvant, lecture
       {champ("min", min, setMin)} {champ("max", max, setMax)} <span>{unite}</span>
       {genre === "attracteurs" ? <>
         <button type="button" data-varier-loi-pointer disabled={!plan || points.length >= 32} onClick={() => setPointage(!pointage)}>{t(pointage ? "planche.loi.pointer.annuler" : "planche.loi.pointer")}</button>
-        <ol>{points.map((p, i) => <li key={i}><span>{[p.x, p.y, p.z].map((x) => x.toLocaleString(undefined, { maximumFractionDigits: 3 })).join(" / ")}</span>{" "}<button type="button" onClick={() => setPoints(points.filter((_, j) => j !== i))}>{t("planche.loi.retirer")}</button></li>)}</ol>
+        <ol>{points.map((p, i) => <li key={i}><span>{[p.x, p.y, p.z].map((x) => x.toLocaleString(NOMBRES, { maximumFractionDigits: 3 })).join(" / ")}</span>{" "}<button type="button" onClick={() => setPoints(points.filter((_, j) => j !== i))}>{t("planche.loi.retirer")}</button></li>)}</ol>
         {champ("rayon", rayon, setRayon)}
         <select aria-label={t("planche.loi.profil")} value={courbe} onKeyDown={stopper} onChange={(e) => setCourbe(e.currentTarget.value as typeof courbe)}>
           <option value="lineaire">{t("planche.loi.lineaire")}</option><option value="puissance">{t("planche.loi.puissance")}</option>

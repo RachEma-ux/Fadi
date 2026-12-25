@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { apiRequest } from "../../../lib/api";
+import { ApiError, apiRequest } from "../../../lib/api";
 
 const categories = { bld: "Buildings", geo: "Geography", env: "Environment" } as const;
 
@@ -22,10 +22,20 @@ interface Catalogue {
   notices: Notice[];
 }
 
+/**
+ * Une seule reprise, et seulement sur un échec passager : une réponse 4xx (route absente, droit refusé) est la réponse du
+ * serveur, la redemander ne fait qu'ajouter un aller-retour à l'ouverture de l'onglet (première ouverture au téléphone).
+ */
+export function reprendreLectureCatalogue(echecs: number, erreur: unknown): boolean {
+  const definitive = erreur instanceof ApiError && erreur.status >= 400 && erreur.status < 500 && erreur.status !== 408 && erreur.status !== 429;
+  return echecs < 1 && !definitive;
+}
+
 export function SourcesGlobe() {
   const lecture = useQuery({
     queryKey: ["studio05", "catalogue-actif"],
     queryFn: ({ signal }) => apiRequest<{ catalogue: Catalogue | null }>("/studio05/api/catalogues/actif", { signal }),
+    retry: reprendreLectureCatalogue,
   });
   const catalogue = lecture.data?.catalogue;
   if (lecture.isError) return <button onClick={() => void lecture.refetch()}>Réessayer le catalogue</button>;

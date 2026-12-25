@@ -7,7 +7,7 @@
 import type { BilanLocauxIfc, BilanReprise, RepriseIfc, ConstatIfc, DecoupeNonFaiteIfc, EtageAmbiguIfc, EtageNonEvalueIfc, ObjetEcarteIfc, MotifGeorefNonEvalue, SchemaIfc, UniteNonLueIfc } from "@parcours/sandbox-planche-model";
 import { SCHEMAS_IFC } from "@parcours/sandbox-planche-model";
 import type { ReactNode } from "react";
-import { LOCALE } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { LANGUE_INTERFACE, t, type CleMessage } from "../messages";
 import { UNITES_FABRICANT } from "./panneau-fabricant";
 import { SectionPliable } from "./section-pliable";
@@ -18,14 +18,12 @@ import { afficherRaccourci } from "./outils-planche";
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 export type FormatFichierIfc = "ifc" | "ifczip";
 
-/** Les nombres s'écrivent à la française : l'affichage anglais les convertit (lib/i18n), une seconde fois les fausserait. */
-const FRANCAIS = "fr-FR";
 type Quoi<C> = C extends `planche.ifc.compte.${infer Q}.un` ? Q : never;
 type Compte = Quoi<CleMessage>;
 /** Nombre accordé avec son nom : en français zéro est au singulier, en anglais au pluriel. */
 export function compteIfc(quoi: Compte, n: number, params: Record<string, string> = {}): string {
   const un = LANGUE_INTERFACE === "en" ? n === 1 : n < 2;
-  return t(`planche.ifc.compte.${quoi}.${un ? "un" : "plusieurs"}`, { nombre: n.toLocaleString(FRANCAIS), ...params });
+  return t(`planche.ifc.compte.${quoi}.${un ? "un" : "plusieurs"}`, { nombre: n.toLocaleString(NOMBRES), ...params });
 }
 const NOMMEES = "IfcWall IfcSlab IfcBeam IfcColumn IfcDoor IfcWindow IfcRoof IfcStair IfcStairFlight IfcRamp IfcRampFlight IfcRailing IfcCovering IfcCurtainWall IfcPlate IfcMember IfcFooting IfcPile IfcBuildingElementProxy IfcBuildingElementPart IfcFurnishingElement IfcFurniture IfcFlowTerminal IfcFlowSegment IfcFlowFitting IfcDistributionElement IfcChimney IfcShadingDevice IfcGeographicElement IfcCivilElement IfcElementAssembly IfcTransportElement IfcBuildingStorey IfcSpace IfcOpeningElement".split(" ");
 /** Nom lisible d'une classe reçue ; une classe sans nom garde le sien. */
@@ -213,7 +211,7 @@ export const ChevronRepli = () => (
 export const LIGNES_AVERTISSEMENT_MAX = 100;
 function EnPlus({ total: n }: { total: number }) {
   if (n <= LIGNES_AVERTISSEMENT_MAX) return null;
-  return <li data-planche-import-ifc-en-plus={n - LIGNES_AVERTISSEMENT_MAX}><small>{t("planche.ifc.import.en-plus", { nombre: (n - LIGNES_AVERTISSEMENT_MAX).toLocaleString(FRANCAIS) })}</small></li>;
+  return <li data-planche-import-ifc-en-plus={n - LIGNES_AVERTISSEMENT_MAX}><small>{t("planche.ifc.import.en-plus", { nombre: (n - LIGNES_AVERTISSEMENT_MAX).toLocaleString(NOMBRES) })}</small></li>;
 }
 
 /** Détail plié sous une ligne d'avertissement ; le titre replié reste aligné après ses icônes. */
@@ -325,7 +323,7 @@ export function motifRefusLocal(motif: string): string {
   return t(`planche.ifc.import.local-refus.${raison ?? "illisible"}`);
 }
 
-const texteAire = (m2: number) => m2.toLocaleString(FRANCAIS, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const texteAire = (m2: number) => m2.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Toitures ou escaliers que le fichier décrit et qui n'ont pas été réunis, un par ligne avec la raison ; rien s'il n'y en a pas. */
 export function ElementsNonRepris({ quoi, bilan: { nonRepris, enPartie } }: { quoi: "toitures" | "escaliers"; bilan: BilanReprise }) {
@@ -345,13 +343,13 @@ export function ElementsNonRepris({ quoi, bilan: { nonRepris, enPartie } }: { qu
       <Repli titre={t(`planche.ifc.import.${quoi}`, { liste })}>
         {nonRepris.length > 0 && (
           <li>
-            <b>{t(`planche.ifc.import.${quoi}.non-repris`, { nombre: nonRepris.length.toLocaleString(FRANCAIS) })}</b>
+            <b>{t(`planche.ifc.import.${quoi}.non-repris`, { nombre: nonRepris.length.toLocaleString(NOMBRES) })}</b>
             <small>{t(`planche.ifc.import.${quoi}.non-repris.aide`)}</small>
           </li>
         )}
         {lignes(nonRepris)}
         <EnPlus total={nonRepris.length} />
-        {enPartie.length > 0 && <li><b>{t(`planche.ifc.import.${quoi}.en-partie`, { nombre: enPartie.length.toLocaleString(FRANCAIS) })}</b></li>}
+        {enPartie.length > 0 && <li><b>{t(`planche.ifc.import.${quoi}.en-partie`, { nombre: enPartie.length.toLocaleString(NOMBRES) })}</b></li>}
         {lignes(enPartie)}
         <EnPlus total={enPartie.length} />
       </Repli>
@@ -365,7 +363,7 @@ function LocauxIfc({ locaux: { nombre, bilan, importes } }: { locaux: ResumeImpo
   const { crees, dejaImportes, nettoyes, refuses, definitionsRepetees, nonPoses, recouvrements } = bilan;
   const etages = [...new Set(nonPoses.map((e) => e.etage))];
   const titre = t("planche.ifc.import.locaux", { liste: [
-    ...(crees || !dejaImportes ? [importes ? compteIfc("crees", crees) : t("planche.ifc.import.locaux.a-creer", { nombre: crees.toLocaleString(FRANCAIS) })] : []),
+    ...(crees || !dejaImportes ? [importes ? compteIfc("crees", crees) : t("planche.ifc.import.locaux.a-creer", { nombre: crees.toLocaleString(NOMBRES) })] : []),
     ...(dejaImportes ? [compteIfc("deja", dejaImportes)] : []),
     ...(refuses.length ? [compteIfc("refuses", refuses.length)] : []),
     ...(nonPoses.length ? [compteIfc("non-poses", nonPoses.length)] : []),
@@ -384,13 +382,13 @@ function LocauxIfc({ locaux: { nombre, bilan, importes } }: { locaux: ResumeImpo
           ))}
           {nonPoses.length > 0 && (
             <li>
-              <b>{t("planche.ifc.import.locaux.non-poses", { nombre: nonPoses.length.toLocaleString(FRANCAIS) })}</b>
+              <b>{t("planche.ifc.import.locaux.non-poses", { nombre: nonPoses.length.toLocaleString(NOMBRES) })}</b>
               <small>{t("planche.ifc.import.locaux.non-poses.aide")}</small>
             </li>
           )}
           {etages.map((etage) => [etage, nonPoses.filter((e) => e.etage === etage)] as const).map(([etage, espaces]) => (
             <li key={etage ?? ""} data-planche-import-ifc-non-poses-etage={espaces.length}>
-              <span translate="no">{etage ?? t("planche.ifc.import.etage-sans-nom")}</span> ({espaces.length.toLocaleString(FRANCAIS)})
+              <span translate="no">{etage ?? t("planche.ifc.import.etage-sans-nom")}</span> ({espaces.length.toLocaleString(NOMBRES)})
               {espaces.map((e, i) => (
                 <small key={i}><span translate="no">{e.nom}</span>{e.aire === null ? t("planche.ifc.import.locaux.aire-absente") : t("planche.ifc.import.locaux.aire", { aire: texteAire(e.aire) })}</small>
               ))}
@@ -398,7 +396,7 @@ function LocauxIfc({ locaux: { nombre, bilan, importes } }: { locaux: ResumeImpo
           ))}
           {recouvrements.length > 0 && (
             <li>
-              <b>{t("planche.ifc.import.locaux.recouvrements", { nombre: recouvrements.length.toLocaleString(FRANCAIS) })}</b>
+              <b>{t("planche.ifc.import.locaux.recouvrements", { nombre: recouvrements.length.toLocaleString(NOMBRES) })}</b>
               <small>{t("planche.ifc.import.locaux.recouvrements.aide")}</small>
             </li>
           )}
@@ -426,7 +424,7 @@ function LocauxIfc({ locaux: { nombre, bilan, importes } }: { locaux: ResumeImpo
 /** Nom d'une unité de longueur choisie à l'écran. */
 export const nomUnite = (metres: number): string => {
   const u = UNITES_FABRICANT.find((x) => x.metres === metres);
-  return u ? t(`planche.fabricant.unite.${u.id}` as CleMessage).toLocaleLowerCase(LOCALE) : `${metres.toLocaleString(FRANCAIS, { maximumFractionDigits: 6 })} m`;
+  return u ? t(`planche.fabricant.unite.${u.id}` as CleMessage).toLocaleLowerCase(LOCALE) : `${metres.toLocaleString(NOMBRES, { maximumFractionDigits: 6 })} m`;
 };
 /** Demande d'unité : `taille` est celle de l'ensemble dans l'unité du fichier ; `importer` manque quand le panneau a déjà son bouton. */
 export interface DemandeUnite {
@@ -440,7 +438,7 @@ export interface DemandeUnite {
 /** Dimensions en mètres ; au-dessous du centimètre, le millimètre reste lisible. */
 function texteTaille(taille: readonly number[], metres: number): string {
   const t0 = taille.map((v) => v * metres), decimales = Math.max(...t0) < 0.1 ? 4 : 2;
-  return t0.map((v) => v.toLocaleString(FRANCAIS, { minimumFractionDigits: decimales, maximumFractionDigits: decimales })).join(" × ");
+  return t0.map((v) => v.toLocaleString(NOMBRES, { minimumFractionDigits: decimales, maximumFractionDigits: decimales })).join(" × ");
 }
 
 /**
@@ -527,12 +525,12 @@ export function PanneauImportIfc({
             {Object.entries(lu.classes).map(([k, v]) => [nomClasseIfc(k), k, v] as const).sort((a, b) => a[0].localeCompare(b[0], LOCALE)).map(([nom, k, v]) => (
               <div key={k} title={k} data-planche-import-ifc-classe={k}>
                 <dt>{nom}</dt>
-                <dd>{v.toLocaleString(FRANCAIS)}</dd>
+                <dd>{v.toLocaleString(NOMBRES)}</dd>
               </div>
             ))}
             <div className="est-total">
               <dt>{t("planche.ifc.import.total")}</dt>
-              <dd>{lu.objets.toLocaleString(FRANCAIS)}</dd>
+              <dd>{lu.objets.toLocaleString(NOMBRES)}</dd>
             </div>
           </dl>
           {aPart && aPart.length > 0 && <p className="inspecteur-aide" data-planche-import-ifc-a-part>{t("planche.ifc.import.a-part", { liste: aPart.join(", ") })}</p>}

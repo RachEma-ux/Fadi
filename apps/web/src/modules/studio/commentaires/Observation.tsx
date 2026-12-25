@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, ApiError, type StudioComment, type StudioObservationTransition, type StudioParticipant } from "../../../lib/api";
 import { LOCALE } from "../../../lib/i18n";
 import { enRetard, JOURNAL_LIBELLE, PASSAGE_AVEC_REVISION, PASSAGE_LIBELLE, STATUT_LIBELLE } from "./observations";
+import { useNommeRevision } from "../variante/NomRevision";
 
 export interface ContexteObservation {
   projectId: string;
@@ -24,7 +25,6 @@ export interface ContexteObservation {
 
 const jour = (iso: string) => { const d = new Date(`${iso}T00:00:00`); return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(LOCALE, { dateStyle: "medium" }); };
 const date = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" }); };
-const court = (id: string) => id.slice(-8);
 const aujourdhui = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 function messageRefus(err: unknown, defaut: string): string {
@@ -39,6 +39,7 @@ function demandeId(demande: { current: { cle: string; id: string } | null }, cle
 
 export function ObservationCommentaire({ c, ctx }: { c: StudioComment; ctx: ContexteObservation }) {
   const o = c.observation;
+  const nommer = useNommeRevision();
   const [promouvoir, setPromouvoir] = useState(false);
   if (!o) {
     if (c.parentId || c.deletedAt || !ctx.peutPromouvoir) return null;
@@ -53,14 +54,14 @@ export function ObservationCommentaire({ c, ctx }: { c: StudioComment; ctx: Cont
       <strong className={`studio-observation-statut studio-observation-${o.statut}`} data-studio-observation-statut={o.statut}>{STATUT_LIBELLE[o.statut]}</strong>
       <span>Responsable : <span translate="no">{o.assignedToMe ? "Vous" : o.responsableEmail}</span></span>
       {o.echeance && <span data-studio-observation-retard={retard ? "" : undefined}>{retard ? "Échéance dépassée : " : "Échéance : "}<span translate="no">{jour(o.echeance)}</span></span>}
-      {o.correctionRevisionId && <span>Corrigée en révision <span translate="no" title={o.correctionRevisionId}>{court(o.correctionRevisionId)}</span></span>}
-      {o.recontroleRevisionId && <span>Recontrôlée en révision <span translate="no" title={o.recontroleRevisionId}>{court(o.recontroleRevisionId)}</span></span>}
+      {o.correctionRevisionId && <span>Corrigée en révision <span translate="no" title={o.correctionRevisionId}>{nommer(o.correctionRevisionId)}</span></span>}
+      {o.recontroleRevisionId && <span>Recontrôlée en révision <span translate="no" title={o.recontroleRevisionId}>{nommer(o.recontroleRevisionId)}</span></span>}
     </p>
     <details className="studio-observation-journal">
       <summary>{`Journal (${o.journal.length})`}</summary>
       <ol data-studio-observation-journal>{o.journal.map((e) => <li key={e.seq} data-seq={e.seq} data-action={e.action}>
         <strong>{JOURNAL_LIBELLE[e.action]}</strong> <span translate="no">{e.actorEmail}</span> <span translate="no">{date(e.at)}</span>
-        {e.revisionId && <> · Révision <span translate="no" title={e.revisionId}>{court(e.revisionId)}</span></>}
+        {e.revisionId && <> · Révision <span translate="no" title={e.revisionId}>{nommer(e.revisionId)}</span></>}
         {e.responsableId && <> · Responsable <span translate="no">{ctx.participants.find((p) => p.id === e.responsableId)?.email ?? e.responsableId}</span></>}
         {e.note && <> · <span translate="no">{e.note}</span></>}
       </li>)}</ol>
@@ -120,6 +121,7 @@ function Passages({ c, ctx }: { c: StudioComment; ctx: ContexteObservation }) {
 
 function Passage({ c, ctx, action, surFermer }: { c: StudioComment; ctx: ContexteObservation; action: StudioObservationTransition; surFermer: () => void }) {
   const avecRevision = PASSAGE_AVEC_REVISION[action];
+  const nommer = useNommeRevision();
   const revisions = useQuery({
     queryKey: ["studio-observation-revisions", ctx.projectId, ctx.studyId, ctx.variantId],
     queryFn: () => api.studioRevisions(ctx.projectId, ctx.studyId, ctx.variantId),
@@ -151,8 +153,8 @@ function Passage({ c, ctx, action, surFermer }: { c: StudioComment; ctx: Context
     {avecRevision && <>
       <label htmlFor={`${id}-revision`}>{action === "corriger" ? "Révision de la correction" : "Révision recontrôlée"}</label>
       <select id={`${id}-revision`} required value={revisionId} onChange={(e) => setRevision(e.target.value)}>
-        {!liste.some((r) => r.id === revisionId) && <option value={revisionId} translate="no">{court(revisionId)}</option>}
-        {liste.map((r) => <option key={r.id} value={r.id} translate="no">{`${court(r.id)} · ${date(r.createdAt)}`}</option>)}
+        {!liste.some((r) => r.id === revisionId) && <option value={revisionId} translate="no">{nommer(revisionId)}</option>}
+        {liste.map((r, i) => <option key={r.id} value={r.id} title={r.id} translate="no">{`${liste.length - i} · ${date(r.createdAt)}`}</option>)}
       </select>
     </>}
     {reattribuer && <>

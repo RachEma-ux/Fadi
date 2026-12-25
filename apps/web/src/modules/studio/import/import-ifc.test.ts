@@ -43,7 +43,7 @@ describe("Boîte « Importer IFC » (TEST-028)", () => {
     expect(html).toContain('data-studio-import-ifc-non-natifs="3"');
     expect(html).toContain('data-studio-import-ifc-pertes="5"');
     expect(html).toContain("Unité du fichier : MILLI METRE · 1 unité = 0,001 m");
-    expect(html).toContain("5 objet(s) natif(s) à ajouter : 2 mur(s), 2 ouverture(s) dont 1 porte(s) et 1 fenêtre(s), 0 dalle(s), 1 prisme(s) libre(s).");
+    expect(html).toContain("5 objets natifs à ajouter : 2 murs, 2 ouvertures dont 1 porte et 1 fenêtre, 0 dalle, 1 prisme libre.");
     expect(html).toContain('<li data-studio-import-ifc-non-natif="IfcSpace" data-nombre="1"><span translate="no">IfcSpace</span>');
     expect(html).toContain('data-studio-import-ifc-perte="IfcSlab" data-motif="prisme-libre"');
   });

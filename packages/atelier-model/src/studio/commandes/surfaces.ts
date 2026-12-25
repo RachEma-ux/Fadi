@@ -1,4 +1,5 @@
 import { editable, freeId, type Gestionnaire } from "./etat.js";
+import { niveauConnu } from "./batiment.js";
 import { fail, identifier, record } from "../noyau/validation.js";
 import { validerEpaisseur, validerSens, validerSurfaceLibre } from "../objets-3d/surfaces-libres.js";
 import { validerResultatExact, validerSolideExact, type StudioSolideExactEpaissi, type StudioSolideExactSolidifie } from "../objets-3d/exacts.js";
@@ -42,6 +43,7 @@ function introuvable(ids: ReadonlySet<string>, id: string, path: string): never 
 export const creerSubdivision: Gestionnaire = (state, params, path) => {
   const s = validerSurfaceSubdivision(params, `${path}.params`);
   editable(state, s, path);
+  niveauConnu(state, s.niveauId, `${path}.params`);
   freeId(state, s.id, path);
   state.subdivisions.push(s);
   state.ids.add(s.id);
@@ -54,6 +56,7 @@ export const modifierSurface: Gestionnaire = (state, params, path) => {
     if (i < 0) introuvable(state.ids, s.id, `${path}.params.id`);
     editable(state, state.subdivisions[i]!, path);
     editable(state, s, path);
+    niveauConnu(state, s.niveauId, `${path}.params`);
     state.subdivisions[i] = s;
     return;
   }
@@ -94,6 +97,7 @@ export const solidifierSubdivision: Gestionnaire = (state, params, path) => {
   if (i < 0) fail(`${path}.params.subdivision`, state.ids.has(sid) ? `ce n’est pas une surface de subdivision : ${sid}` : `surface de subdivision introuvable : ${sid}`);
   const subdivision = state.subdivisions[i]!;
   editable(state, subdivision, path);
+  if (subdivision.ouvrage) fail(`${path}.params.subdivision`, "un ouvrage est déjà un volume exact, compté dans les quantités : il ne se solidifie pas");
   const op = studioOperationPolyedre(subdivision);
   if (typeof op === "string") fail(`${path}.params.subdivision`, op);
   state.subdivisions.splice(i, 1);

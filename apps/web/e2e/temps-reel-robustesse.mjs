@@ -46,6 +46,8 @@ const bandeau = (page) => page.locator("[data-tr-bandeau]");
 /** Hors session : ouvre l'entrée « En direct » de la barre de l'espace (panneau des sessions). */
 async function ouvrirEntree(page) {
   const b = page.locator("[data-tr-entree-bouton]");
+  // Au téléphone, l'entrée est une ligne du menu « Autres actions ».
+  if (page.viewportSize().width <= 540) await page.locator("[data-studio-espace-plus]").click();
   await b.waitFor();
   if ((await b.getAttribute("aria-expanded")) !== "true") await b.click();
 }

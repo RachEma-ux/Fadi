@@ -84,7 +84,7 @@ export function BarreMur({
         <select value={saisie.type} disabled={lecture || !onType} onKeyDown={arreter} onChange={(e) => onType?.(e.target.value)} data-planche-mur-champ="type">
           <option value="">{t("planche.types-murs.sans-type")}</option>
           {types.map((x) => (
-            <option key={x.id} value={x.id}>{x.nom}</option>
+            <option key={x.id} value={x.id} translate="no">{x.nom}</option>
           ))}
         </select>
       </label>

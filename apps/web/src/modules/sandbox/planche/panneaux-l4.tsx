@@ -9,6 +9,9 @@
  * d'historique chacune). Aucune épaisseur, couleur ni échelle n'est fournie par Fadi : elles sont saisies ou viennent du
  * gabarit de l'agence.
  */
+import { citer } from "../../../lib/i18n";
+import { SectionPliable } from "./section-pliable";
+import { resumeNombreScenes } from "./resumes-sections";
 import { useEffect, useState } from "react";
 import {
   type ArchiveFichier,
@@ -134,12 +137,12 @@ export function PanneauBalises({
         <select value={courante ?? ""} onChange={(e) => onCourante(e.target.value || null)} data-planche-balise-courante>
           <option value="">{t("planche.info.sans-balise")}</option>
           {balises.map((b) => (
-            <option key={b.id} value={b.id}>{b.nom}</option>
+            <option key={b.id} value={b.id} translate="no">{b.nom}</option>
           ))}
         </select>
       </label>
       <p className="inspecteur-aide">{t("planche.balise.courante.aide")}</p>
-      <h4>{t("panneau.balises")}</h4>
+      <SectionPliable nom="balises" titre={t("panneau.balises")} resume={t(balises.length === 0 ? "planche.section.balises.aucune" : balises.length === 1 ? "planche.section.balises.un" : "planche.section.balises", { n: String(balises.length) })}>
       {balises.length > 0 && (
         <div className="planche-balises-tete" aria-hidden="true">
           <span />
@@ -154,16 +157,16 @@ export function PanneauBalises({
           const g = genreReserve(reservees, b.id);
           return (
             <li key={b.id} role="option" aria-selected={courante === b.id} className={`planche-balises-ligne${courante === b.id ? " est-actif" : ""}`} data-planche-balise={b.id} data-planche-balise-verrouillee={b.verrouillee ? "oui" : undefined}>
-              <input type="checkbox" checked={b.visible} disabled={lecture} aria-label={`${t("planche.balise.visible")} — ${b.nom}`} onChange={(e) => onVisible(b.id, e.target.checked)} data-planche-balise-visible />
+              <input type="checkbox" checked={b.visible} disabled={lecture} aria-label={`${t("planche.balise.visible")} — ${citer(b.nom)}`} onChange={(e) => onVisible(b.id, e.target.checked)} data-planche-balise-visible />
               <button type="button" className="planche-ligne-choix" onClick={() => onChoisir(b.id)}>
                 <span className="planche-pastille" style={{ background: b.couleur }} aria-hidden="true" />
-                {b.nom}
+                <span translate="no">{b.nom}</span>
                 {g && <small className="inspecteur-aide"> ({t("planche.balise.reservee")})</small>}
               </button>
               <ChampValide
                 valeur={b.epaisseur !== undefined ? nb(b.epaisseur, separateur) : ""}
                 desactive={lecture}
-                etiquette={`${t("planche.balise.epaisseur")} — ${b.nom}`}
+                etiquette={`${t("planche.balise.epaisseur")} — ${citer(b.nom)}`}
                 attribut="data-planche-balise-epaisseur"
                 onValider={(s) => {
                   if (!s.trim()) return onModifier(b.id, { epaisseur: null });
@@ -171,7 +174,7 @@ export function PanneauBalises({
                   return v !== null && onModifier(b.id, { epaisseur: v });
                 }}
               />
-              <select value={b.trait ?? "continu"} disabled={lecture} aria-label={`${t("planche.balise.trait")} — ${b.nom}`} onChange={(e) => onModifier(b.id, { trait: e.target.value as TraitBalise })} data-planche-balise-trait>
+              <select value={b.trait ?? "continu"} disabled={lecture} aria-label={`${t("planche.balise.trait")} — ${citer(b.nom)}`} onChange={(e) => onModifier(b.id, { trait: e.target.value as TraitBalise })} data-planche-balise-trait>
                 {TRAITS_BALISE.map((x) => (
                   <option key={x} value={x}>{t(`planche.balise.trait.${x}` as CleMessage)}</option>
                 ))}
@@ -182,6 +185,7 @@ export function PanneauBalises({
         })}
       </ul>
       {balises.length === 0 && <p className="inspecteur-aide">{t("planche.balise.aucune")}</p>}
+      </SectionPliable>
       <div className="planche-debit-barre" role="toolbar" aria-label={t("panneau.balises")}>
         <BoutonCommande id="balises-phase" disponibilite={disponibilite} executer={executer} plein />
         <BoutonCommande id="classer-selection" disponibilite={disponibilite} executer={() => setClasser((v) => !v)} />
@@ -193,7 +197,7 @@ export function PanneauBalises({
           {balises.map((b) => (
             <li key={b.id}>
               <button type="button" onClick={() => { setClasser(false); onClasser(b.id); }} data-planche-balise-classer-vers={b.id}>
-                <span><span className="planche-pastille" style={{ background: b.couleur }} aria-hidden="true" /> {b.nom}</span>
+                <span><span className="planche-pastille" style={{ background: b.couleur }} aria-hidden="true" /> <span translate="no">{b.nom}</span></span>
               </button>
             </li>
           ))}
@@ -218,7 +222,7 @@ export function PanneauBalises({
           }}
           data-planche-balise-creation
         >
-          <h4>{t("planche.balise.nouvelle")}</h4>
+          <SectionPliable nom="nouvelle-balise" titre={t("planche.balise.nouvelle")} resume={nom.trim() ? <span className="est-abregeable" translate="no">{nom.trim()}</span> : t("planche.section.balise-nouvelle")}>
           <label>
             {t("planche.materiau.nom")}
             <input value={nom} onChange={(e) => setNom(e.target.value)} autoComplete="off" data-planche-balise-nom />
@@ -228,6 +232,7 @@ export function PanneauBalises({
             <input type="color" value={couleur} onChange={(e) => setCouleur(e.target.value)} data-planche-balise-couleur />
           </label>
           <button type="submit" data-planche-balise-creer>{t("planche.balise.creer")}</button>
+          </SectionPliable>
         </form>
       )}
     </div>
@@ -285,13 +290,13 @@ export function SectionScenesL4({
   const planActif = s?.etat?.plansActifs?.map((id) => a?.plansDeCoupe[id]?.nom).filter(Boolean).join(", ");
   return (
     <div className="planche-accrochage planche-scenes-l4" data-planche-scenes-l4>
-      <h4>{t("planche.scene.projet")}</h4>
+      <SectionPliable nom="scenes-types" titre={t("planche.section.scenes-types")} resume={scenes.length === 0 ? resumeNombreScenes(0) : `${resumeNombreScenes(scenes.length)} · ${t(types.length === 0 ? "planche.section.scenes-types.aucun" : types.length === 1 ? "planche.section.scenes-types.un" : "planche.section.scenes-types.resume", { n: String(types.length) })}`}>
       {scenes.length === 0 && <p className="inspecteur-aide">{t("planche.scenes.aucune")}</p>}
       <dl className="planche-accrochage-genres">
         {scenes.map((x) => (
           <div key={x.id} className={`planche-accrochage-ligne${active === x.id ? " est-actif" : ""}`}>
             <dt>
-              <button type="button" className="planche-ligne-choix" onClick={() => onAppliquer(x)} data-planche-scene-l4={x.id}>{x.nom}</button>
+              <button type="button" className="planche-ligne-choix" onClick={() => onAppliquer(x)} data-planche-scene-l4={x.id} translate="no">{x.nom}</button>
             </dt>
             <dd>{t(x.projection === "parallele" ? "planche.scene.parallele" : "planche.scene.perspective")}</dd>
           </div>
@@ -316,9 +321,10 @@ export function SectionScenesL4({
           </li>
         </ul>
       )}
+      <p className="inspecteur-aide">{t("planche.scene.types.aide")}</p>
+      </SectionPliable>
       {s && (
-        <>
-          <h4>{t("planche.scene.memorise", { nom: s.nom })}</h4>
+        <SectionPliable nom="scene-memoire" titre={<span translate="no">{t("planche.scene.memorise", { nom: s.nom })}</span>} resume={t("planche.section.memorises", { n: String([s.etat?.balisesVisibles, s.etat?.plansActifs, s.etat?.style, s.etat?.masques, s.echelle, s.soleil].filter((x) => x !== undefined && x !== null).length) })}>
           <dl className="planche-accrochage-genres" data-planche-scene-memoire>
             <div className="planche-accrochage-ligne"><dt>{t("planche.scene.balises-visibles")}</dt><dd>{s.etat?.balisesVisibles ? balisesVisibles || t("planche.scene.aucun") : t("planche.scene.non-memorise")}</dd></div>
             <div className="planche-accrochage-ligne"><dt>{t("planche.scene.plan-actif")}</dt><dd>{s.etat?.plansActifs ? planActif || t("planche.scene.aucun") : t("planche.scene.non-memorise")}</dd></div>
@@ -355,9 +361,8 @@ export function SectionScenesL4({
               }}
             />
           </label>
-        </>
+        </SectionPliable>
       )}
-      <p className="inspecteur-aide">{t("planche.scene.types.aide")}</p>
     </div>
   );
 }
@@ -520,7 +525,7 @@ export function PanneauGabarit({
         <select value={choisi} onChange={(e) => onChoisir(e.target.value)} data-planche-gabarit-choix>
           <option value="">{t("planche.gabarit.vide")}</option>
           {gabarits.map((x) => (
-            <option key={x.id} value={x.id}>{x.gabarit.nom}</option>
+            <option key={x.id} value={x.id} translate="no">{x.gabarit.nom}</option>
           ))}
         </select>
       </label>

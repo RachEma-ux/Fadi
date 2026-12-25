@@ -174,6 +174,20 @@ describe("hauteur libre (lot C1, étape 1b, D4-F5-041)", () => {
     expect(epaisseurDalle(avecTout, avecTout.annotations!.niveaux![x.rdc]!, { x: 2, y: 2 })).toBeNull();
   });
 
+  it("les lectures de dalle gardées pour un dessin donnent le tableau d'un calcul de zéro, avant et après un déplacement", () => {
+    const x = maison();
+    const m = ok(modifierFauxPlafond(ok(modifierSolFini(x.m, x.rdc, 0.08)).modele, x.local, 0.22)).modele;
+    // Une copie sans aucun objet partagé : rien ne peut venir de ce qui a été gardé.
+    const neuf = (d: Modele): Modele => structuredClone(d) as Modele;
+    expect(tableauLocaux(m)).toEqual(tableauLocaux(neuf(m)));
+    for (const v of [{ x: 0.5, y: 0, z: 0 }, { x: 20, y: 0, z: 0 }, { x: 0, y: 0, z: 0.1 }]) {
+      const b = deplacer(m, [x.dalle], v).modele;
+      expect(tableauLocaux(b)).toEqual(tableauLocaux(neuf(b)));
+    }
+    expect(tableauLocaux(deplacer(m, [x.dalle], { x: 20, y: 0, z: 0 }).modele).lignes[0]!.dalle).toBeNull();
+    expect(tableauLocaux(m).lignes[0]!.dalle).toBeCloseTo(0.25, 9);
+  });
+
   it("la dalle doit couvrir réellement le point : deux morceaux groupés, le vide entre eux n'a pas de dalle", () => {
     const a = ok(ajouterNiveau(modeleVide(), { nom: "R+1", altitude: 2.85, hauteur: 2.85 }));
     let m = a.modele;

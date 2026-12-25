@@ -18,7 +18,7 @@ vi.mock("../lib/atelier-refexterne.js", () => ({ controlerRattachements: vi.fn()
 import express from "express";
 import request from "supertest";
 import { STUDIO_CONTRACT, type StudioCommand } from "@parcours/atelier-model";
-import { studioRevisionEvents } from "../db/schema.js";
+import { projectMembers, studioRevisionEvents } from "../db/schema.js";
 import { studioRouter } from "./studio.js";
 import { banc, initialiserProjet, type Acteur } from "../testing/studio-base-simulee.js";
 
@@ -155,6 +155,25 @@ describe("Fusion de variantes — API (lot W3-D, X.1-06)", () => {
     expect(a.canWrite).toBe(false);
     const r = await appel("post", `${S}/variants/${C}/fusion`, { requestId: "fz", sourceVariantId: "v", sourceRevisionId: a.source.revisionId, baseRevisionId: a.cible.revisionId, empreinte: a.apercu.empreinte ?? "0".repeat(64) });
     expect([r.status, r.body.error]).toEqual([409, "archived"]);
+  });
+
+  it("sans droit d'export, l'aperçu rend un jeton propre au compte et aux deux révisions", async () => {
+    const membre = banc.lignes.get(projectMembers)!.find((m) => m["projectId"] === "p" && m["role"] === "lecteur")!;
+    const B = await scenario(), lire = async (acteur?: Acteur): Promise<string> => (await apercu(B, tousSource, acteur)).body.apercu.empreinte;
+    membre["canExport"] = true;
+    expect(await lire("lecteur")).toBe(await lire());
+    membre["canExport"] = false;
+    const sans = await lire("lecteur");
+    expect(sans).toMatch(/^[0-9a-f]{64}$/);
+    expect(sans).not.toBe(await lire());
+    expect(await lire("lecteur")).toBe(sans);
+    const corps = await corpsDepuisApercu(B, tousSource), perime = await appel("post", `${A}/fusion`, { ...corps, empreinte: "0".repeat(64) });
+    expect([perime.status, Object.keys(perime.body).sort()]).toEqual([409, ["error", "message"]]);
+    const autre = await appel("post", `${A}/fusion`, { ...corps, empreinte: sans });
+    expect([autre.status, autre.body.error]).toEqual([409, "apercu_perime"]);
+    await commandes("v", { toolId: "studio.dessin.deplacer", params: { id: "c1", dx: 1, dy: 0 } });
+    await commandes("v", { toolId: "studio.dessin.deplacer", params: { id: "c1", dx: -1, dy: 0 } });
+    expect(await lire("lecteur")).not.toBe(sans);
   });
 
   it("têtes changées et aperçu périmé : stale_revision, source_changee, apercu_perime ; résolution inconnue 400 ; rien à fusionner 409", async () => {

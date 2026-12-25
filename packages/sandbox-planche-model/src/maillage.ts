@@ -263,7 +263,7 @@ export function motifNonSolide(m: Modele, occurrence: Id): string | null {
     }
   }
   const mauvaises = Object.values(c.aretes).filter((a) => usages.get(cle(a.a, a.b)) !== 2);
-  if (mauvaises.length) return `${mauvaises.length} arête(s) ne bordent pas exactement deux faces (${mauvaises.slice(0, 3).map((a) => a.id).join(", ")})`;
+  if (mauvaises.length) return mauvaises.length === 1 ? "1 arête ne borde pas exactement deux faces" : `${mauvaises.length} arêtes ne bordent pas exactement deux faces`;
   return null;
 }
 

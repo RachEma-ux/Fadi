@@ -15,6 +15,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-visionneuse";
@@ -26,7 +27,7 @@ const check = (nom, ok, detail = "") => {
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true }));
 const page = await context.newPage();
 page.setDefaultTimeout(30000);
 const erreurs = [];
@@ -141,7 +142,7 @@ const note = (await pan.locator("[data-planche-visionneuse-note]").textContent()
 check("la note dit ce qui est écrit", note.includes(nom) && note.includes("12 triangles") && note.includes("vues : 1"), note);
 
 // Le fichier, hors ligne.
-const hors = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, offline: true });
+const hors = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, offline: true }));
 const requetes = [];
 await hors.route("**/*", (r) => {
   if (!r.request().url().startsWith("file:")) requetes.push(r.request().url());

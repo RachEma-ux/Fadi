@@ -25,6 +25,7 @@ import { deciderLot, useFileAtelier } from "../modules/atelier/bus/etat-projet";
 import { useOnline, useReachable, useSyncConflicts } from "./SyncIndicator";
 import { useProjectAccess } from "../lib/access";
 import { LOCALE } from "../lib/i18n";
+import { accord } from "../lib/i18n/accord";
 
 const STATUS_LABEL: Record<HarmonieProposalStatus, string> = {
   proposed: "proposée",
@@ -197,7 +198,7 @@ export function ConflictPanel({ projectId }: { projectId: string }) {
   return (
     <section className="conflict-banner" role="alert" aria-label="Conflits de synchronisation">
       <p>
-        <b>{total} écriture(s) à examiner</b> : comparez le refus et les valeurs conservées, puis décidez : garder le serveur, ou reprendre votre saisie sur
+        <b>{accord(total, "écriture à examiner", "écritures à examiner")}</b> : comparez le refus et les valeurs conservées, puis décidez : garder le serveur, ou reprendre votre saisie sur
         l’état courant.
       </p>
       <ul>

@@ -35,7 +35,7 @@ export function BarreRampe({ saisie, onSaisie, niveaux, valide, lecture }: { sai
       <select value={saisie[c] ?? ""} disabled={lecture || niveaux.length === 0} aria-invalid={!valide} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value === "" ? null : e.target.value })} data-planche-rampe-niveau={c}>
         {niveaux.length === 0 && <option value="">{t("planche.rampe.aucun-niveau")}</option>}
         {niveaux.map((n) => (
-          <option key={n.id} value={n.id}>
+          <option key={n.id} value={n.id} translate="no">
             {n.nom}
           </option>
         ))}

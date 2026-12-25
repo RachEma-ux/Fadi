@@ -16,8 +16,8 @@ export const OUTILS_CAMERA_TEMPORAIRES: ReadonlySet<string> = new Set(["zoom-ete
 export const estOutilCamera = (id: string): id is OutilCamera => OUTILS_CAMERA.has(id);
 /** Outils de solides (lot 6) : le moteur booléen (manifold-3d) est chargé à la demande au premier choix de l'un d'eux. */
 export const OUTILS_SOLIDES: ReadonlySet<string> = new Set(["enveloppe-exterieure", "union", "soustraction", "ajuster", "intersection", "scinder"]);
-/** Outils qui demandent le moteur booléen (chargé à leur premier choix) : solides, Coupe par profil et « couper après pose » (lot L13). */
-export const OUTILS_BOOLEENS: ReadonlySet<string> = new Set([...OUTILS_SOLIDES, "coupe-profil", "profiles-aretes"]);
+/** Outils qui demandent le moteur booléen (chargé à leur premier choix) : solides, Coupe par profil et « couper après pose » (lot L13), Assemblage bois (F08.10). */
+export const OUTILS_BOOLEENS: ReadonlySet<string> = new Set([...OUTILS_SOLIDES, "coupe-profil", "profiles-aretes", "assemblage-bois"]);
 
 /** Outils permis à un lecteur (C25) : navigation et sélection seulement. */
 const OUTILS_LECTURE: ReadonlySet<string> = new Set(["selection", "lasso", "metre", "orbite", "panoramique", "zoom", "zoom-etendu", "zoom-fenetre", "positionner-camera", "regarder-autour", "marcher"]);
@@ -126,6 +126,16 @@ export function nomOutil(o: Pick<Outil, "libelle" | "libelleSketchUp">, langue: 
   return langue === "en" ? o.libelleSketchUp : o.libelle;
 }
 
+/** Noms français des touches (notation canonique) et leur nom anglais. */
+const TOUCHES_EN: Readonly<Record<string, string>> = {
+  Maj: "Shift",
+  Espace: "Space",
+  "Flèche haut": "Up arrow",
+  "Flèche bas": "Down arrow",
+  "Flèche gauche": "Left arrow",
+  "Flèche droite": "Right arrow",
+};
+
 /** Raccourci affiché dans la langue de l'interface : notation canonique française (`Maj+L`), en anglais `Shift+L`. */
 export function afficherRaccourci(r: string, langue: Langue = LANGUE_INTERFACE): string {
   if (langue !== "en") return r;
@@ -134,16 +144,17 @@ export function afficherRaccourci(r: string, langue: Langue = LANGUE_INTERFACE):
     .map((t) =>
       t
         .split("+")
-        .map((x) => (x === "Maj" ? "Shift" : x === "Espace" ? "Space" : x))
+        .map((x) => TOUCHES_EN[x] ?? x)
         .join("+"),
     )
     .join(", ");
 }
 
 /** Titre d'un bouton d'outil : « Nom (raccourci) » (relevé, ou couche Fadi), suivi du motif d'indisponibilité. */
-export function titreOutil(o: Outil, raison: string | null): string {
+export function titreOutil(o: Outil, raison: string | null, langue: Langue = LANGUE_INTERFACE): string {
+  // Nom et raccourci dans la langue de l'écran : « Sélectionner (Espace) » ne se lit pas morceau par morceau.
   const r = raccourciOutil(o);
-  return `${o.libelle}${r ? ` (${r})` : ""}${raison ? ` — ${raison}` : ""}`;
+  return `${nomOutil(o, langue)}${r ? ` (${afficherRaccourci(r, langue)})` : ""}${raison ? ` — ${raison}` : ""}`;
 }
 
 /** Pictogramme d'un outil (Tabler ou sur mesure), lu au registre du Sandbox ; un identifiant inconnu est une erreur. */

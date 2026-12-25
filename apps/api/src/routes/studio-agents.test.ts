@@ -5,7 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * même schéma, droits, confirmation et idempotence que l'interface humaine), F.3-02, TR-INV-010 (action d'agent
  * distinguée dans l'historique et le journal), TR-EX-031 / F.3-01 (extensions), transport stdio.
  */
-vi.mock("../db/client.js", async () => ({ db: (await import("../testing/studio-base-simulee.js")).baseSimulee() }));
+vi.mock("../db/client.js", async () => ({
+  db: (await import("../testing/studio-base-simulee.js")).baseSimulee(),
+  // Droit d'export lu par la garde de position avant toute réponse à un agent (`pourCompte`) : ici, tous sauf le lecteur.
+  pool: { query: async (_sql: string, [, compte]: [string, string]) => ({ rows: [{ voit: compte !== "lecteur", origine: null, bornes: [] }] }) },
+}));
 vi.mock("../middleware/require-auth.js", async () => (await import("../testing/studio-base-simulee.js")).authSimulee());
 vi.mock("../lib/owned-project.js", async (original) => (await import("../testing/studio-base-simulee.js")).accesSimule(await original<typeof import("../lib/owned-project.js")>()));
 vi.mock("../lib/step-rows.js", () => ({ lockProject: vi.fn(async () => undefined) }));

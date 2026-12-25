@@ -84,7 +84,7 @@ describe("registre des sources de prix (fichier réel)", () => {
   });
 
   it("bilan lisible", () => {
-    expect(ligneBilanRegistre({ etat: "inchange", sources: 9, ajoutees: 0, modifiees: 0, statutsChanges: 0, retirees: 0 })).toBe("Registre des sources de prix : inchangé (9 source(s)).");
+    expect(ligneBilanRegistre({ etat: "inchange", sources: 9, ajoutees: 0, modifiees: 0, statutsChanges: 0, retirees: 0 })).toBe("Registre des sources de prix : inchangé (9 sources).");
   });
 });
 

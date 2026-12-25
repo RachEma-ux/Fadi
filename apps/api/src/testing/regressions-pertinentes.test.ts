@@ -95,7 +95,7 @@ describe("EX-101 — affaiblissement d'une assertion refusé", () => {
   it("assertions retirées d'un test : refusé, sauf dérogation écrite dans un commit (rapportée) ; un renforcement passe", () => {
     const d = lireDiff(diffDe(F, ["expect(a2).toBe(2);"], []));
     const refus = affaiblissements(d, () => lignes(3), () => lignes(2), [F], []);
-    expect(refus).toEqual([{ regle: "assertions-retirees", fichier: F, detail: "3 → 2 assertion(s)" }]);
+    expect(refus).toEqual([{ regle: "assertions-retirees", fichier: F, detail: "3 → 2 assertions" }]);
     const v = analyser(TABLE, [F], diffDe(F, ["expect(a2).toBe(2);"], []), () => lignes(3), () => lignes(2), [`Assertion-retiree: ${F} — cas fusionné avec le précédent (même oracle)`]);
     expect(v.refus).toEqual([]);
     expect(v.derogations.map((x) => x.deroge)).toEqual(["cas fusionné avec le précédent (même oracle)"]);

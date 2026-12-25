@@ -10,12 +10,16 @@
  * transparents. Pur : ni React ni DOM (le contexte est injecté).
  */
 import { exportStudioSvg, STUDIO_MOTEURS_PAR_DEFAUT, studioMoteurEffectif, type StudioDocument, type StudioRapportAcceleration, type StudioVerdictAcceleration } from "@parcours/atelier-model";
+import { locauxSuperposes } from "../../locaux/locaux-ui";
 import type { Cadre } from "../geometrie-2d";
 import { dessinerCanvas, lirePrimitivesSvg, type Cadre2D, type Contexte2D, type SceneSvg } from "./comparaison-moteurs";
 import { motifsVerdict } from "./motifs-acceleration";
 
-/** Scène du document pour le moteur Canvas : primitives de l'export SVG (repère SVG, y retourné). */
-export const scenePlanche = (doc: StudioDocument): SceneSvg => lirePrimitivesSvg(exportStudioSvg(doc));
+/** Scène du document pour le moteur Canvas : primitives de l'export SVG (repère SVG, y retourné), sans les noms de locaux superposés. */
+export function scenePlanche(doc: StudioDocument): SceneSvg {
+  const svg = exportStudioSvg(doc);
+  return lirePrimitivesSvg(locauxSuperposes(doc) ? svg.replace(/<text data-local="[^"]*"[^>]*>[^<]*<\/text>\n?/g, "") : svg);
+}
 
 /**
  * Cadre Canvas de la vue de la planche : même placement que la `viewBox` SVG (proportions préservées, centrée), axe y

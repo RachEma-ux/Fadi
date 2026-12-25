@@ -70,7 +70,7 @@ export interface JeuSourcesQuantite {
   revisions: RevisionSourceQuantite[];
 }
 
-export type MotifExclusion = "cote-hors-metre" | "annotation-hors-metre" | "non-natif-hors-metre" | "grandeur-non-evaluee";
+export type MotifExclusion = "cote-hors-metre" | "annotation-hors-metre" | "non-natif-hors-metre" | "local-compte-a-part" | "grandeur-non-evaluee";
 export interface ExclusionQuantite {
   ref: string;
   motif: MotifExclusion;
@@ -189,7 +189,8 @@ export function resultatsQuantitatifs(doc: StudioDocument, source: RevisionSourc
     for (const objet of metre.objets) {
       const v = objet.valeurs.find((x) => x.grandeur === t.grandeur);
       if (!v) continue;
-      if (v.valeur === null) exclus.push({ ref: objet.objetId, motif: "grandeur-non-evaluee", detail: v.motif ?? "geometrie-invalide" });
+      if (objet.local) exclus.push({ ref: objet.objetId, motif: "local-compte-a-part" });
+      else if (v.valeur === null) exclus.push({ ref: objet.objetId, motif: "grandeur-non-evaluee", detail: v.motif ?? "geometrie-invalide" });
       else inclus.push(objet.objetId);
     }
     const deductions = t.grandeur === "volume-net" ? bilan.lignes.flatMap((l) => (l.net !== null ? l.deductions : [])) : [];

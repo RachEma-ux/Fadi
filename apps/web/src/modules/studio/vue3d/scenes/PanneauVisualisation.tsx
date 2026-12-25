@@ -6,7 +6,7 @@
  */
 import { STUDIO_FINITIONS_AFFICHAGE, STUDIO_MODES_AFFICHAGE, studioScenes, type StudioDocument, type StudioFinitionAffichage, type StudioModeAffichage } from "@parcours/atelier-model";
 import { Icon } from "../../../../components/Icon";
-import { libelleType } from "../../variante/rapport-export";
+import { nomObjet, nomsObjets } from "../../noms-objets";
 import { apparenceDe, calquesVisualisation, LIBELLES_FINITION, LIBELLES_MODE, TYPES_RENDU } from "./scenes-ui";
 
 export interface PanneauVisualisationProps {
@@ -34,11 +34,10 @@ export interface PanneauVisualisationProps {
   surAction: (action: string) => void;
 }
 
-const court = (id: string) => (id.length > 10 ? id.slice(0, 8) : id);
-
 export function PanneauVisualisation(p: PanneauVisualisationProps) {
   const scenes = studioScenes(p.doc);
   const calques = calquesVisualisation(p.doc);
+  const noms = nomsObjets(p.doc);
   const objets = [
     ...p.doc.objects.map((o) => ({ id: o.id, type: o.type })),
     ...(p.doc.solides ?? []).map((s) => ({ id: s.id, type: s.type })),
@@ -102,7 +101,7 @@ export function PanneauVisualisation(p: PanneauVisualisationProps) {
             <select name="apparence-cible" value={p.cible} onChange={(e) => p.surCible(e.target.value)} data-studio-apparence-cible>
               <option value="">Choisir…</option>
               <optgroup label="Calques">{calques.map((c) => <option key={c.id} value={`layer:${c.id}`}>{c.nom}</option>)}</optgroup>
-              {objets.length > 0 && <optgroup label="Objets">{objets.map((o) => <option key={o.id} value={`object:${o.id}`}>{`${libelleType(o.type)} ${court(o.id)}`}</option>)}</optgroup>}
+              {objets.length > 0 && <optgroup label="Objets">{objets.map((o) => <option key={o.id} value={`object:${o.id}`} translate={nomObjet(noms, o.id).donnee ? "no" : undefined}>{nomObjet(noms, o.id).texte}</option>)}</optgroup>}
             </select>
           </label>
           <label>Couleur d’affichage

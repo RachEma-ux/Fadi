@@ -98,7 +98,7 @@ export function PanneauNumerotation({
           <ol className="planche-numerotation-apercu" data-planche-numerotation-apercu>
             {apercu.map((a, i) => (
               <li key={i}>
-                <span>{a.avant}</span> <IconeSandbox nom="sousMenu" /> <strong>{a.apres}</strong>
+                <span translate="no">{a.avant}</span> <IconeSandbox nom="sousMenu" /> <strong translate="no">{a.apres}</strong>
               </li>
             ))}
           </ol>

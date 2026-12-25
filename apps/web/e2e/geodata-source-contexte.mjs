@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { adresseSansPosition, cameraGeoData, LIRE_CAMERA } from "./lib-camera-geodata.mjs";
 
 const dist = fileURLToPath(new URL("../dist", import.meta.url));
 const sortie = resolve(process.env.OUT || "atelier-captures/geodata-source-contexte");
@@ -200,8 +201,8 @@ async function scenario(langue, mobile) {
     await L("[data-gd-mini-fond]").click();
     await L("[data-gd-fond-choix=temoin]").click();
     await moteur.locator(".maplibregl-ctrl-attrib:not(.maplibregl-attrib-empty)").filter({ hasText: attribution }).waitFor({ state: "attached" });
-    const camera = url => new URLSearchParams(url.hash.slice(1)).get("v")?.split(",").map(Number);
-    const publique = camera(new URL(page.url()));
+    const camera = async () => (await cameraGeoData(page))?.split(",").map(Number);
+    const publique = await camera();
     assert.equal(publique?.length, 4, "Caméra initiale de la carte");
     await L("[data-gd-onglet-page=source]").click();
     await section.waitFor();
@@ -313,12 +314,13 @@ async function scenario(langue, mobile) {
     assert.equal(await fond(), "neutre");
     r.phase = "retour";
     await L("[data-gd-onglet-page=cartes]").click();
-    await page.waitForURL(url => !!camera(url));
-    assert.deepEqual(camera(new URL(page.url())), publique, "Aucune caméra privée dans l'adresse au retour");
+    await page.waitForFunction(LIRE_CAMERA);
+    assert.deepEqual(await camera(), publique, "Aucune caméra privée dans la session au retour");
+    assert.ok(adresseSansPosition(page.url()), "Aucune caméra dans l'adresse au retour");
     // Le zoom centré force le moteur à relire son propre centre après la restauration.
     await L("[data-gd-barre-outil=zoom-plus]").click();
-    await page.waitForURL(url => camera(url)?.[2] > publique[2]);
-    const retour = camera(new URL(page.url()));
+    await page.waitForFunction(`Number((${LIRE_CAMERA})?.split(",")[2]) > ${publique[2]}`);
+    const retour = await camera();
     assert.deepEqual(retour.slice(0, 2), publique.slice(0, 2), "Centre public effectivement rétabli");
     assert.equal(retour[2], publique[2] + 1);
     r.phase = "terminé";

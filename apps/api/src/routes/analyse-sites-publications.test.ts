@@ -15,7 +15,7 @@ import { validationsPortfolio } from "../lib/portfolio-projet.js";
 import { composerAutoritesPortfolio, possedeStudio05, possedeStudio06, type AutoritePortfolio } from "../lib/transmission-studio-parcours.js";
 import { base32Decode, hotp, stepAt } from "../lib/security/totp.js";
 import { inscrire } from "../test-helpers/inscription.js";
-import { partagerEnBase, retirerPartageEnBase } from "../test-helpers/partage.js";
+import { exportAccordeEnBase, partagerEnBase, retirerPartageEnBase } from "../test-helpers/partage.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 
 const app = createApp();
@@ -459,10 +459,19 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     const detail = await admin.session.get(`/studio05/api/decisions/${t.body.id}`);
     expect(detail.body).toMatchObject({ id: t.body.id, publicationFigee: null });
     expect(detail.body.etudes).toHaveLength(1);
-    // Revue P1 (7920224172) : le texte de la conclusion (rapport de l'auteur) n'est pas servi ; référence et empreinte seules.
+    // Revue P1 (7920224172) : le texte de la conclusion (rapport de l'auteur) n'est pas servi ; référence seule.
     expect(detail.body.conclusions).toHaveLength(1);
-    expect(Object.keys(detail.body.conclusions[0]).sort()).toEqual(["empreinte", "id", "source"]);
+    expect(Object.keys(detail.body.conclusions[0]).sort()).toEqual(["id", "source"]);
     expect(JSON.stringify(detail.body)).not.toContain("Conclusion de recette.");
+
+    // Membre du projet sans droit d'export : le rapport sans le site, l'empreinte contrôlée par le serveur ; avec ce droit, l'original.
+    await partagerEnBase(pa, admin.id, "lecteur", { canExport: false });
+    const sansSite = (await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body.publicationFigee;
+    expect(sansSite).toMatchObject({ positionRetiree: true, empreinteControlee: true, rapport: { referenceSite: null, contexteSite: null, conclusion: "Conclusion de recette." } });
+    await exportAccordeEnBase(pa, admin.id, true);
+    const entiere = (await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body.publicationFigee;
+    expect(entiere.positionRetiree).toBeUndefined();
+    expect(entiere.empreinte).toBe(sansSite.empreinte);
 
     // Une source retirée de l'export bloque l'approbation (QA-28).
     const droits = (exportable: boolean) => sourceSuspendue(source.id, !exportable);

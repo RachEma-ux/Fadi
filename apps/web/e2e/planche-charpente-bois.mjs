@@ -5,6 +5,7 @@ import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE=(process.env.BASE_URL??"http://localhost:3001").replace(/\/$/,"");
 if(!["localhost","127.0.0.1","[::1]"].includes(new URL(BASE).hostname))throw Error("Serveur de recette local requis.");
@@ -13,7 +14,7 @@ await mkdir(OUT,{recursive:true});
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
 try {
   console.log("Chromium",browser.version());
-  const page=await browser.newPage({locale:"fr-CH",viewport:{width:1500,height:1000}});
+  const page=await sectionsOuvertes(browser.newPage({locale:"fr-CH",viewport:{width:1500,height:1000}}));
   const erreurs=[];page.on("pageerror",e=>erreurs.push(String(e)));
   page.setDefaultTimeout(25000);
   await inscrireDansLaPage(page,`charpente-${randomUUID()}@example.com`,randomUUID(),BASE);

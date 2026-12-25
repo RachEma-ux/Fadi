@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 const BASE=(process.env.BASE_URL??"http://localhost:3001").replace(/\/$/,"");
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??undefined});
 function entrees(zip){
@@ -15,7 +16,7 @@ function entrees(zip){
   return r;
 }
 try{
-  const page=await browser.newPage({viewport:{width:1440,height:900},locale:"fr-CH",acceptDownloads:true});
+  const page=await sectionsOuvertes(browser.newPage({viewport:{width:1440,height:900},locale:"fr-CH",acceptDownloads:true}));
   await inscrireDansLaPage(page,`f143-${Date.now()}@example.com`,"images-scenes-ci-123",BASE);
   await page.waitForURL(/\/(accueil|projets)$/);await page.goto(`${BASE}/sandbox`);
   await page.waitForFunction(()=>!!window.fadiPlanche);

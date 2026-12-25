@@ -70,6 +70,6 @@ describe("SU-6b — qualification des versions citées", () => {
   });
   it("bilan lisible", () => {
     expect(ligneBilanChamps({ fichiers: 1, couches: { chargees: 1, inchangees: 0, retirees: 0, refusees: [{ id: "t", motifs: ["v1 : version inconnue"] }] }, recits: { charges: 0, inchanges: 0, retires: 0 } }))
-      .toContain("1 refusée(s) (t — v1 : version inconnue)");
+      .toContain("1 refusée (t — v1 : version inconnue)");
   });
 });

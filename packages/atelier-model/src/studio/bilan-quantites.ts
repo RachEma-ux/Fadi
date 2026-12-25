@@ -112,6 +112,8 @@ export function bilanQuantitesStudio(doc: StudioDocument, metre: QuantitesStudio
   const lignes: LigneBilanQuantites[] = [];
   let ecartMax = 0, lignesControlees = 0, coherent = true;
   for (const o of metre.objets) {
+    // Un local est une surface de vie : il n'a pas de ligne au bilan des volumes.
+    if (o.local) continue;
     const v = o.valeurs.find((x) => x.grandeur === "volume");
     if (!v) continue;
     const base = { objetId: o.objetId, type: o.type, nature: o.nature, calqueId: o.calqueId, calqueMasque: o.calqueMasque, grandeur: "volume" as const, unite: "m3" as const };

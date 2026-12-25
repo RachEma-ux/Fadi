@@ -56,6 +56,10 @@ export function resume(page: ContenusDuProjet): string[] {
   return prives || c.contenus.length ? ["Aucun contenu à ouvrir", ...suitePrives] : ["Aucun contenu rattaché"];
 }
 
+/** Dit à l'auteur avant de montrer : rien ne distingue plus ces faces de celles du terrain. */
+export const facesNonMontrees = (n: number): string =>
+  `${n.toLocaleString("fr-FR")} ${n > 1 ? "faces sans groupe ne seront pas montrées" : "face sans groupe ne sera pas montrée"} : le terrain éclaté s’y trouve mêlé. Pour garder celles du bâtiment, groupez-les avant d’éclater le terrain.`;
+
 /** Détail d'un contenu à soi ; ce qui n'est pas connu est dit, jamais supposé. */
 export function detail(c: Pick<Contenu, "genre" | "nombre">, date: string | null): string {
   switch (c.genre) {

@@ -65,8 +65,10 @@ describe("Transformations au pointeur", () => {
 });
 
 describe("Transformations par la saisie numérique", () => {
+  // Rien n'est proposé à l'ouverture : les champs qui ne sont pas l'objet de l'essai sont saisis ici.
+  const REMPLI = { x: 0, y: 0, a: 4, b: 3, dx: 1, dy: 0, angle: 90, facteur: 2 };
   const saisie = (tool: (typeof STUDIO_TOOLS)[number]["toolId"], v = {}, selectionIds = ["l"]) => soumettre({
-    tool, values: { ...VALEURS_INITIALES, ...v }, sommetsTexte: "", fermee: false, selected: null, selectionIds, drawing: doc(), creation: { nouvelId: () => "p", layerId: undefined, decalageCote: 0.5 },
+    tool, values: { ...VALEURS_INITIALES, ...REMPLI, ...v }, sommetsTexte: "", fermee: false, selected: null, selectionIds, drawing: doc(), creation: { nouvelId: () => "p", layerId: undefined, decalageCote: 0.5 },
   });
   it("champs, libellés, boutons et sélection requise", () => {
     expect(champsFormulaire("studio.dessin.copier", null).fields).toEqual(["dx", "dy", "copies"]);

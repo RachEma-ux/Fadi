@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { FormulaireExtrusion } from "./FormulaireExtrusion";
 import { applyStudioCommands, newStudioDocument, studioMesh3d, type StudioDocument } from "@parcours/atelier-model";
-import { commandesAplatir, commandesExtrusion, valeursDe, VALEURS_VIDES } from "./extrusion";
+import { commandesAplatir, commandesExtrusion, formesExtrudables, valeursDe, VALEURS_VIDES } from "./extrusion";
 
 const doc = (): StudioDocument => ({
   ...newStudioDocument("d"),
@@ -57,5 +57,11 @@ describe("Studio : formulaire d'extrusion", () => {
     expect(commandesAplatir(d, ["l", "c"])).toEqual([{ toolId: "studio.objet.aplatir", params: { ids: ["l"] } }]);
     expect(commandesAplatir(doc(), ["l"])).toEqual([]);
     expect(valeursDe(doc().objects[0]!)).toBeNull();
+  });
+
+  it("un local de la Planche ne s'extrude pas, même choisi avec d'autres formes", () => {
+    const avec = applyStudioCommands(doc(), [{ toolId: "studio.dessin.polyligne", params: { id: "p", type: "polyline", points: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }], closed: true, local: { numero: "01", nom: "Séjour", usage: null, vides: [], base: 0, surfaceSource: null, hauteur: null, origineHauteur: null } } }]);
+    expect(formesExtrudables(avec, ["p"])).toEqual([]);
+    expect(formesExtrudables(avec, ["p", "r"]).map((o) => o.id)).toEqual(["r"]);
   });
 });

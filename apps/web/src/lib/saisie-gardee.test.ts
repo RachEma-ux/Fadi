@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { EcartServeur, SaisieGardee, UnSeulEnvoi, exigerValeurLue, memeContenu, oublierSaisies, reprendreSiInchange, saisiePour, viderSiInchange } from "./saisie-gardee";
+import { EcartServeur, SaisieGardee, UnSeulEnvoi, demandePour, exigerValeurLue, memeContenu, oublierSaisies, prevenirAvantDePerdre, reprendreSiInchange, saisieEnDanger, saisiePour, viderSiInchange } from "./saisie-gardee";
 
 /** Réponse commandée par l'essai : aucune attente fixe. */
 function reponse<T>() {
@@ -327,6 +327,19 @@ describe("un seul envoi à la fois", () => {
     await v.lancer("c", succes);
     expect(cles).toEqual(["cle-1", "cle-1", "cle-2", "cle-3", "cle-4"]);
   });
+  it("un bouton remonté après un échec renvoie la même demande ; un autre bouton, ou un autre compte, non", async () => {
+    let n = 0;
+    const cles: string[] = [], bouton = (nom: string) => new UnSeulEnvoi(undefined, () => `cle-${++n}`, demandePour(nom));
+    const echec = async (c: string) => { cles.push(c); throw new Error("réseau"); };
+    const succes = async (c: string) => { cles.push(c); };
+    await expect(bouton("zone").lancer("a", echec)).rejects.toThrow("réseau");
+    await expect(bouton("collection").lancer("a", echec)).rejects.toThrow("réseau");
+    await expect(bouton("zone").lancer("a", echec)).rejects.toThrow("réseau");
+    oublierSaisies();
+    await bouton("zone").lancer("a", succes);
+    await bouton("zone").lancer("a", succes);
+    expect(cles).toEqual(["cle-1", "cle-2", "cle-1", "cle-3", "cle-4"]);
+  });
   it("deux fichiers différents n'ont jamais la même clé d'envoi", async () => {
     let n = 0;
     const cles: string[] = [], v = new UnSeulEnvoi(undefined, () => `cle-${++n}`);
@@ -339,5 +352,56 @@ describe("un seul envoi à la fois", () => {
     boucle["soi"] = boucle;
     await expect(v.lancer(boucle, async () => 1)).rejects.toThrow();
     expect(await v.lancer("a", async () => "ok")).toBe("ok");
+  });
+});
+
+describe("prévenir avant de recharger ou de fermer la page", () => {
+  const quitter = () => {
+    let ecouteur!: (e: BeforeUnloadEvent) => void;
+    prevenirAvantDePerdre({ addEventListener: (_nom: string, f: unknown) => { ecouteur = f as typeof ecouteur; } } as unknown as Window);
+    const e = { preventDefault: vi.fn(), returnValue: undefined as unknown };
+    ecouteur(e as unknown as BeforeUnloadEvent);
+    return e.preventDefault.mock.calls.length > 0;
+  };
+  it("demande tant qu'un texte n'est pas parti, plus rien une fois enregistré", async () => {
+    oublierSaisies();
+    expect(quitter()).toBe(false);
+    const c = saisiePour("champ", "a"), r = reponse<string>();
+    c.taper("b");
+    expect(quitter()).toBe(true);
+    const fin = c.soumettre("b", () => r.promesse);
+    expect(quitter()).toBe(true);
+    r.rendre("b");
+    await fin;
+    expect(quitter()).toBe(false);
+  });
+  it("un envoi confié à la file qui survit au rechargement ne demande rien ; un texte tapé ensuite, si", () => {
+    oublierSaisies();
+    const c = saisiePour("champ", "a");
+    c.taper("b");
+    void c.soumettre("b", () => new Promise<string>(() => undefined), { file: true });
+    expect(saisieEnDanger()).toBe(false);
+    c.taper("bc");
+    expect(saisieEnDanger()).toBe(true);
+  });
+  it("un envoi refusé demande encore ; une étude pas encore créée ne compte que tant que son écran est ouvert", async () => {
+    oublierSaisies();
+    const c = saisiePour("champ", "a");
+    c.taper("b");
+    await c.soumettre("b", async () => { throw new Error("panne"); }, { file: true });
+    expect(saisieEnDanger()).toBe(true);
+    oublierSaisies();
+    // Un écran qui ne retrouvera pas son texte l'abandonne en se fermant ; son envoi en cours compte encore.
+    const etude = saisiePour("etude", "");
+    etude.taper("x");
+    let finir = (_: string) => {};
+    const envoi = etude.soumettre("x", () => new Promise<string>((ok) => { finir = ok; }));
+    await Promise.resolve();
+    etude.taper("xy");
+    etude.abandonnerTexte();
+    expect([etude.etat().saisie, saisieEnDanger()]).toEqual(["x", true]);
+    finir("x");
+    await envoi;
+    expect(saisieEnDanger()).toBe(false);
   });
 });

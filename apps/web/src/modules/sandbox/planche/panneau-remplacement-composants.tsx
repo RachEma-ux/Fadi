@@ -56,7 +56,7 @@ export function PanneauRemplacementComposants({ composants, onPreparer, onConfir
             {t("planche.composants.remplacement.source")}
             <select value={choix.source} onChange={(e) => choisir({ source: e.target.value, ...(choix.destination === e.target.value ? { destination: "" } : {}) })}>
               <option value="">{t("planche.composants.remplacement.choisir")}</option>
-              {composants.map((d) => <option key={d.id} value={d.id}>{d.nom}</option>)}
+              {composants.map((d) => <option key={d.id} value={d.id} translate="no">{d.nom}</option>)}
             </select>
           </label>
         )}
@@ -64,7 +64,7 @@ export function PanneauRemplacementComposants({ composants, onPreparer, onConfir
           {t("planche.composants.remplacement.destination")}
           <select value={destinations.some((d) => d.id === choix.destination) ? choix.destination : ""} onChange={(e) => choisir({ destination: e.target.value })}>
             <option value="">{t("planche.composants.remplacement.choisir")}</option>
-            {destinations.map((d) => <option key={d.id} value={d.id}>{d.nom}</option>)}
+            {destinations.map((d) => <option key={d.id} value={d.id} translate="no">{d.nom}</option>)}
           </select>
         </label>
         <button type="button" disabled={!pret} onClick={() => {

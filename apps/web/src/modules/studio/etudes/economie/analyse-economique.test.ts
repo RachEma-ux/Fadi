@@ -12,7 +12,8 @@ describe("S02 : analyse économique temporaire", () => {
   it("présente les sources non qualifiées ; le bloc de session n'est plus sur la page (ECO-L07)", () => {
     const html = renderToStaticMarkup(createElement(PageAnalyseEconomique));
     expect(html).toContain("Session temporaire");
-    const sources = html.match(/<details[^>]+>/)?.[0];
+    // Sections pliables : la rubrique est une section de la page, pliée par défaut.
+    const sources = html.match(/<section[^>]*data-studio-analyse-economique-rubriques[^>]*><details[^>]*>/)?.[0];
     expect(sources).toContain('data-etat="non-qualifie"');
     expect(sources).not.toMatch(/\sopen(?:[\s=>])/);
     // ECO-L05 : les rubriques suivent le diagnostic déclaré ; sans déclaration, chacune reste non évaluée avec son motif.
@@ -21,6 +22,14 @@ describe("S02 : analyse économique temporaire", () => {
     expect(html).toContain('data-studio-demande="true" data-etat="sans-scenario"');
     expect(html).not.toContain("data-studio-scenario-economique");
     expect(html).not.toContain('value="MAD"');
+  });
+
+  it("sections pliées par défaut ; sur une première étude vide, seule « Étude » est ouverte, sans style bloquant", () => {
+    const html = renderToStaticMarkup(createElement(PageAnalyseEconomique));
+    const ouvertes = [...html.matchAll(/<details class="as-section-pliee"[^>]*\sopen=""[^>]*><summary>.*?<span class="as-section-titre">([^<]*)<\/span><span class="as-section-ligne"[^>]*>([^<]*)</g)];
+    expect(ouvertes.map((m) => [m[1], m[2]])).toEqual([["Étude", "À remplir : question et périmètre"]]);
+    expect(html).not.toContain('data-ton="erreur"');
+    expect(html).toContain('<span class="as-section-titre">Conventions</span><span class="as-section-ligne" translate="no">Non déclarées : 4 conventions</span>');
   });
 
   it("le bloc de session reste l'outil des analyses de projet, vide au départ", () => {

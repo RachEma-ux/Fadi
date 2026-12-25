@@ -17,21 +17,25 @@ const K = [
 
 /** Encodage UTF-8 d'une chaîne JavaScript (paires de substitution comprises ; substitut isolé → U+FFFD). */
 export function encoderUtf8(texte: string): Uint8Array {
-  const octets: number[] = [];
+  // Au plus 3 octets par unité UTF-16 (une paire de substitution, 2 unités, donne 4 octets) : écrit sur place, sans liste.
+  const octets = new Uint8Array(texte.length * 3);
+  let n = 0;
   for (let i = 0; i < texte.length; i++) {
     let c = texte.charCodeAt(i);
+    if (c < 0x80) { octets[n++] = c; continue; }
     if (c >= 0xd800 && c <= 0xdbff && i + 1 < texte.length) {
       const d = texte.charCodeAt(i + 1);
       if (d >= 0xdc00 && d <= 0xdfff) { c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00); i++; }
       else c = 0xfffd;
     } else if (c >= 0xd800 && c <= 0xdfff) c = 0xfffd;
-    if (c < 0x80) octets.push(c);
-    else if (c < 0x800) octets.push(0xc0 | (c >> 6), 0x80 | (c & 63));
-    else if (c < 0x10000) octets.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
-    else octets.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    if (c < 0x800) { octets[n++] = 0xc0 | (c >> 6); octets[n++] = 0x80 | (c & 63); }
+    else if (c < 0x10000) { octets[n++] = 0xe0 | (c >> 12); octets[n++] = 0x80 | ((c >> 6) & 63); octets[n++] = 0x80 | (c & 63); }
+    else { octets[n++] = 0xf0 | (c >> 18); octets[n++] = 0x80 | ((c >> 12) & 63); octets[n++] = 0x80 | ((c >> 6) & 63); octets[n++] = 0x80 | (c & 63); }
   }
-  return Uint8Array.from(octets);
+  return octets.slice(0, n);
 }
+
+const KK = Int32Array.from(K);
 
 /** Empreinte SHA-256 en hexadécimal minuscule d'une chaîne (encodée en UTF-8) ou d'octets. */
 export function sha256Hex(entree: string | Uint8Array): string {
@@ -47,33 +51,34 @@ export function sha256Hex(entree: string | Uint8Array): string {
     m[total - 8 + i] = (haut >>> (24 - 8 * i)) & 0xff;
     m[total - 4 + i] = (bas >>> (24 - 8 * i)) & 0xff;
   }
-  const h = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
-  const w = new Uint32Array(64);
-  const rotd = (x: number, n: number) => (x >>> n) | (x << (32 - n));
+  // Mêmes opérations que FIPS 180-4, sur des entiers 32 bits (`| 0`) : les additions modulo 2^32 donnent les mêmes bits.
+  let h0 = 0x6a09e667 | 0, h1 = 0xbb67ae85 | 0, h2 = 0x3c6ef372 | 0, h3 = 0xa54ff53a | 0;
+  let h4 = 0x510e527f | 0, h5 = 0x9b05688c | 0, h6 = 0x1f83d9ab | 0, h7 = 0x5be0cd19 | 0;
+  const w = new Int32Array(64);
   for (let bloc = 0; bloc < total; bloc += 64) {
     for (let t = 0; t < 16; t++) {
       const j = bloc + 4 * t;
-      w[t] = ((m[j]! << 24) | (m[j + 1]! << 16) | (m[j + 2]! << 8) | m[j + 3]!) >>> 0;
+      w[t] = (m[j]! << 24) | (m[j + 1]! << 16) | (m[j + 2]! << 8) | m[j + 3]!;
     }
     for (let t = 16; t < 64; t++) {
       const x = w[t - 15]!, y = w[t - 2]!;
-      const s0 = rotd(x, 7) ^ rotd(x, 18) ^ (x >>> 3);
-      const s1 = rotd(y, 17) ^ rotd(y, 19) ^ (y >>> 10);
-      w[t] = (w[t - 16]! + s0 + w[t - 7]! + s1) >>> 0;
+      const s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+      const s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+      w[t] = (w[t - 16]! + s0 + w[t - 7]! + s1) | 0;
     }
-    let [a, b, c, d, e, f, g, hh] = h as [number, number, number, number, number, number, number, number];
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, hh = h7;
     for (let t = 0; t < 64; t++) {
-      const S1 = rotd(e, 6) ^ rotd(e, 11) ^ rotd(e, 25);
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
       const ch = (e & f) ^ (~e & g);
-      const t1 = (hh + S1 + ch + K[t]! + w[t]!) >>> 0;
-      const S0 = rotd(a, 2) ^ rotd(a, 13) ^ rotd(a, 22);
+      const t1 = (hh + S1 + ch + KK[t]! + w[t]!) | 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
       const maj = (a & b) ^ (a & c) ^ (b & c);
-      const t2 = (S0 + maj) >>> 0;
-      hh = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      const t2 = (S0 + maj) | 0;
+      hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
     }
-    h[0] = (h[0]! + a) >>> 0; h[1] = (h[1]! + b) >>> 0; h[2] = (h[2]! + c) >>> 0; h[3] = (h[3]! + d) >>> 0;
-    h[4] = (h[4]! + e) >>> 0; h[5] = (h[5]! + f) >>> 0; h[6] = (h[6]! + g) >>> 0; h[7] = (h[7]! + hh) >>> 0;
+    h0 = (h0 + a) | 0; h1 = (h1 + b) | 0; h2 = (h2 + c) | 0; h3 = (h3 + d) | 0;
+    h4 = (h4 + e) | 0; h5 = (h5 + f) | 0; h6 = (h6 + g) | 0; h7 = (h7 + hh) | 0;
   }
-  return h.map((x) => x.toString(16).padStart(8, "0")).join("");
+  return [h0, h1, h2, h3, h4, h5, h6, h7].map((x) => (x >>> 0).toString(16).padStart(8, "0")).join("");
 }
 

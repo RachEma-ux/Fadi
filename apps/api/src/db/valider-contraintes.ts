@@ -15,6 +15,7 @@
  */
 import "dotenv/config";
 import { Pool } from "pg";
+import { accord } from "@parcours/atelier-model";
 
 const connectionString = process.env["DATABASE_MIGRATION_URL"] || process.env["DATABASE_URL"];
 if (!connectionString) throw new Error("DATABASE_MIGRATION_URL (ou DATABASE_URL) is not set.");
@@ -33,7 +34,7 @@ async function main() {
     );
     bilan.restantes = rows.length;
     // eslint-disable-next-line no-console
-    console.log(`${rows.length} contrainte(s) NOT VALID.`);
+    console.log(accord(rows.length, "contrainte NOT VALID.", "contraintes NOT VALID."));
     if (essai) {
       // eslint-disable-next-line no-console
       for (const r of rows) console.log(`  ${r.contype === "f" ? "FK   " : "CHECK"} ${r.tbl}.${r.conname}`);

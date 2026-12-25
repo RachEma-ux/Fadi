@@ -18,6 +18,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { deplierInfo } from "./lib-info-entite.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-menuiserie";
@@ -166,6 +167,7 @@ check("dormant 0,08 : régénérée en un pas, même identifiant", (await pas())
 await page.evaluate((occ) => window.fadiPlanche.choisir([occ]), w.occurrence);
 await page.locator("[data-planche-panneau-icone='info-entite']").click();
 const info = page.locator("[data-planche-panneau='info-entite']");
+await deplierInfo(page, "mur");
 await info.locator("[data-planche-baies]").waitFor();
 const largeurAvant = etendueX(await modele(), (await menuiseries())[0].occurrence);
 const pas2 = await pas();

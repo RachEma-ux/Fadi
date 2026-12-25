@@ -315,7 +315,7 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
             <label>
               {t("planche.visite.niveau")}
               <select value={niveau} disabled={!niveau} onChange={(e) => { setNiveauChoisi(e.target.value); setMotif(null); }} data-planche-visite-niveau>
-                {niveauxChoisis.map((n) => <option key={n.id} value={n.id}>{n.nom}</option>)}
+                {niveauxChoisis.map((n) => <option key={n.id} value={n.id} translate="no">{n.nom}</option>)}
               </select>
             </label>
             <label>

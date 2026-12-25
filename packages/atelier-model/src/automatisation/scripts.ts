@@ -141,6 +141,9 @@ export function validerScript(brut: unknown): ScriptAtelier {
     if (typeof q["nom"] !== "string" || !NOM.test(q["nom"])) throw new ErreurScript(`parametres[${k}].nom`, "nom de variable attendu (lettres, chiffres, _)");
     const type = q["type"] as TypeParametre;
     if (!["nombre", "entier", "longueur", "chaine", "niveau"].includes(type)) throw new ErreurScript(`parametres[${k}].type`, "type : nombre, entier, longueur, chaine ou niveau");
+    // Un nombre illisible (NaN, infini) est refusé : JSON l'écrirait null, une valeur perdue sans avertissement.
+    for (const c of ["defaut", "min", "max"] as const)
+      if (typeof q[c] === "number" && !Number.isFinite(q[c])) throw new ErreurScript(`parametres[${k}].${c}`, "nombre illisible");
     return {
       nom: q["nom"],
       libelle: typeof q["libelle"] === "string" ? q["libelle"] : q["nom"],

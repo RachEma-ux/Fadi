@@ -56,6 +56,7 @@ const initial = (alignement: AlignementTexte3D = "gauche"): EtatTexte3D => ({ bo
 export function configurerTexte3D(etat: EtatTexte3D, p: ParametresTexte3D): EtatTexte3D {
   if (p.texte.trim() === "") return { ...etat, erreur: "Le texte 3D est vide." };
   if (!(p.hauteur > 0)) return { ...etat, erreur: "La hauteur du texte doit être strictement positive." };
+  if (!Number.isFinite(p.extrusion)) return { ...etat, erreur: "L'extrusion est vide : indiquez une valeur, 0 pour un texte plat." };
   if (p.extrusion < 0) return { ...etat, erreur: "L'extrusion ne peut pas être négative." };
   return { ...etat, ...p, boite: false, erreur: null };
 }

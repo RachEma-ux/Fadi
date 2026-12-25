@@ -14,7 +14,7 @@ import { DialogueConflitServeur, texteContenu, type VersionConflit } from "./ser
 import { chargerJalon, chargerRegistre, mettreDeCote } from "./versions-stockage";
 
 const rendu = (ici: VersionConflit["contenu"], serveur: VersionConflit["contenu"], echec: "lecture" | "cote" | null = null) =>
-  renderToStaticMarkup(<DialogueConflitServeur nom="Brouillon Sandbox" occupe={false} echec={echec} onDeux={() => {}} onMienne={() => {}} onServeur={() => {}}
+  renderToStaticMarkup(<DialogueConflitServeur nom="Brouillon Sandbox" occupe={false} echec={echec} onRelire={() => {}} onDeux={() => {}} onMienne={() => {}} onServeur={() => {}}
     conflit={{ genre: "conflit", versionBase: 0, serveur: { id: "p", nom: "P", version: 3, modifieLe: "2026-12-22T10:00:00.000Z" } }}
     ici={{ contenu: ici, date: "2026-12-22T11:00:00.000Z" }} serveur={{ contenu: serveur, date: "2026-12-22T10:00:00.000Z" }} />);
 const vide = { vide: true, objets: 0, faces: 0, aretes: 0 };
@@ -28,6 +28,19 @@ describe("Dialogue de conflit : ce que contient chaque version", () => {
     expect(texteContenu({ ...vide, vide: false })).toBe("aucun objet, des réglages ou des composants");
     expect(rendu(vide, null)).toContain("lecture en cours");
     expect(rendu(vide, "illisible")).toContain("contenu non lu");
+  });
+
+  it("dessin d'ici vide : aucune copie vide n'est proposée", () => {
+    const html = rendu(vide, { vide: false, objets: 1, faces: 0, aretes: 0 });
+    expect([...html.matchAll(/serveur-choix="(\w+)"/g)].map((m) => m[1])).toEqual(["mienne", "serveur"]);
+  });
+
+  it("dessin d'ici non relu : le dialogue le dit, ne propose que de le relire", () => {
+    const html = rendu("illisible", { vide: false, objets: 1, faces: 0, aretes: 0 }, "cote");
+    expect(html).toContain("Votre dessin n&#x27;a pas pu être relu dans ce navigateur : rien n&#x27;a changé.");
+    expect(html).toContain("data-planche-serveur-relire");
+    expect(html).not.toContain("data-planche-serveur-choix=");
+    expect(html).not.toContain("Rien n&#x27;est perdu");
   });
 
   it("mise de côté impossible : le dialogue dit que rien n'a changé", () => {

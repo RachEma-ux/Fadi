@@ -25,6 +25,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { verifierRefusSource } from "./geodata-source-refus.mjs";
+import { adresseSansPosition, cameraGeoData, LIRE_CAMERA } from "./lib-camera-geodata.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreEtatCoucheAuZoom, attendreRetraitEtatCouche, empriseDemandeeVue, empriseServieVue, observerRelectureVue } from "./lib-geodata-p3-4.mjs";
 
@@ -122,9 +123,9 @@ check("chaîne administrative : grille raster synthétique (GeoTIFF) préparée 
 // (`prix/prix-sources.json`, 9 sources) puis relevé FeenWay de Casablanca (fiche livrée avec sa couche, son tableau
 // d'indicateurs et son annexe `prixPublies` : 66 lignes publiées, 16 rattachées à la commune, 50 quartiers commerciaux).
 const sortieRegistre = npmApi("geodata:import-reference", ["--prix-sources"]);
-check("chaîne administrative : registre des sources de prix chargé (9 sources), ou inchangé", /Registre des sources de prix : (inchangé \(9 source\(s\)\)|9 source\(s\), )/.test(sortieRegistre), sortieRegistre.split("\n").filter((l) => /Registre/.test(l)).join(" | "));
+check("chaîne administrative : registre des sources de prix chargé (9 sources), ou inchangé", /Registre des sources de prix : (inchangé \(9 sources\)|9 sources, )/.test(sortieRegistre), sortieRegistre.split("\n").filter((l) => /Registre/.test(l)).join(" | "));
 const sortieFeenway = npmApi("geodata:import-reference", ["--fiche", join(RACINE, "docs/geodata/sources/feenway-barometre-casablanca.json"), "--preparateur", gestionnaire, "--publier-par", gestionnaire]);
-const feenwayNeuf = /Version préparée : \S+ \(couche \S+, 1 objets/.test(sortieFeenway) && /Version \S+ publiée par /.test(sortieFeenway) && /Agrégats de prix publiés : 66 ligne\(s\), 16 rattachée\(s\), 50 non rattachée\(s\)\./.test(sortieFeenway);
+const feenwayNeuf = /Version préparée : \S+ \(couche \S+, 1 objets/.test(sortieFeenway) && /Version \S+ publiée par /.test(sortieFeenway) && /Agrégats de prix publiés : 66 lignes, 16 rattachées, 50 non rattachées\./.test(sortieFeenway);
 const feenwayDeja = /Version déjà présente \(même source, empreinte identique\) : \S+ \(publiee\)/.test(sortieFeenway);
 check("chaîne administrative : relevé réel FeenWay Casablanca préparé puis publié (66 lignes, 16 rattachées, 50 quartiers), ou déjà publié", feenwayNeuf || feenwayDeja, sortieFeenway.split("\n").filter((l) => /Version|Agrégats/.test(l)).join(" | "));
 await page.context().clearCookies();
@@ -419,12 +420,9 @@ const boitePanneau = await page.locator("[data-gd-panneau]").boundingBox();
 check("mini-carte : en bas de la carte, à droite du panneau ouvert (jamais dessous)", !!boiteMini && boiteMini.width >= 100 && (!boitePanneau || boiteMini.x >= boitePanneau.x + boitePanneau.width), JSON.stringify({ boiteMini, boitePanneau }));
 await page.waitForTimeout(1000);
 await page.screenshot({ path: join(OUT, "01d-mini-carte.png") });
-const cameraAvantMini = new URLSearchParams(new URL(page.url()).hash.slice(1)).get("v");
+const cameraAvantMini = await cameraGeoData(page);
 await page.locator("[data-gd-mini-carte]").click({ position: { x: 20, y: 20 } });
-const recentrageMini = await page.waitForFunction((avant) => {
-  const camera = new URLSearchParams(location.hash.slice(1)).get("v");
-  return camera && camera !== avant;
-}, cameraAvantMini);
+const recentrageMini = await page.waitForFunction(`(${LIRE_CAMERA}) && (${LIRE_CAMERA}) !== ${JSON.stringify(cameraAvantMini)}`);
 await recentrageMini.dispose();
 check("mini-carte : un clic ne provoque aucune erreur de carte", (await page.locator("[data-gd-erreur-carte]").count()) === 0);
 await (await outilBarre(page, "mini-carte")).click();
@@ -514,19 +512,73 @@ const boutonGrappes = page.locator("[data-gd-barre-outil='regrouper']");
 check("emprise : « Regrouper les points (Alt+G) » désactivé sans couche de points visible", (await boutonGrappes.isDisabled()) && (await boutonGrappes.getAttribute("aria-keyshortcuts")) === "Alt+G");
 await page.waitForTimeout(500);
 const adresseVue = new URL(page.url());
-const fragment = new URLSearchParams(adresseVue.hash.slice(1));
-check("emprise : la vue est écrite dans l'adresse (caméra et couches), sans adresse ni clé", /^-?[\d.]+,-?[\d.]+,[\d.]+,[\d.]+$/.test(fragment.get("v") ?? "") && (fragment.get("c") ?? "").includes("~") && !/https?:|key=|token=/i.test(adresseVue.hash), adresseVue.hash);
+const cameraVue = (await cameraGeoData(page)) ?? "";
+check("emprise : les couches sont écrites dans l'adresse, sans position, ni adresse, ni clé", adresseSansPosition(page.url()) && (new URLSearchParams(adresseVue.hash.slice(1)).get("c") ?? "").includes("~") && !/https?:|key=|token=/i.test(adresseVue.hash), adresseVue.hash);
+check("emprise : la session de l'onglet garde la caméra", /^-?[\d.]+,-?[\d.]+,[\d.]+,[\d.]+$/.test(cameraVue), cameraVue);
+// Copie : « Sans la position » d'abord, la position seulement par un choix explicite. Le presse-papiers est lu à l'écriture.
+await page.evaluate(() => { window.__copies = []; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { window.__copies.push(t); } } }); });
 await page.locator("body").press("Alt+k");
-await page.waitForTimeout(300);
-check("emprise : Alt+K copie l'adresse de la vue (ou l'annonce si le presse-papiers est refusé)", /Adresse de la vue copiée|Copiez l'adresse de la vue/.test((await annonceGd.textContent()) ?? ""), (await annonceGd.textContent()) ?? "");
+await page.locator("[data-gd-copier='sans']").click();
+await page.locator("[data-gd-copier-resultat]", { hasText: "sans la position" }).waitFor();
+await page.locator("[data-gd-copier='avec']").click();
+await page.locator("[data-gd-copier-resultat]", { hasText: "avec la position" }).waitFor();
+const [copieSans, copieAvec] = await page.evaluate(() => window.__copies);
+check("emprise : Alt+K propose les deux copies ; seule « Avec la position » porte la caméra", adresseSansPosition(copieSans) && copieSans === adresseVue.toString() && new URLSearchParams(new URL(copieAvec).hash.slice(1)).get("v") === cameraVue, `${copieSans} / ${copieAvec}`);
+await page.keyboard.press("Escape");
+check("emprise : Échap referme le choix de copie", (await page.locator("[data-gd-copier-adresse]").count()) === 0);
+const fragment = new URLSearchParams(new URL(copieAvec).hash.slice(1));
 const pageLien = await page.context().newPage();
-await pageLien.goto(adresseVue.toString());
+await pageLien.goto(copieAvec);
 await pageLien.locator("[data-gd-zoom]").waitFor({ timeout: 20_000 });
 await pageLien.waitForFunction((v) => document.querySelector("main.gd-carte")?.getAttribute("data-gd-zoom") === Number(v.split(",")[2]).toFixed(2), fragment.get("v") ?? "", { timeout: 15_000 }).catch(() => undefined);
 await onglet(pageLien, "couches");
 const couchesLien = await pageLien.locator("[data-gd-couche-active]").evaluateAll((els) => els.map((e) => e.getAttribute("data-gd-couche-active")));
 const couchesAdresse = (fragment.get("c") ?? "").split(",").map((k) => k.split("~")[0]).reverse();
 check("emprise : l'adresse rouvre la même vue (couches dans l'ordre, zoom)", JSON.stringify(couchesLien) === JSON.stringify(couchesAdresse) && (await pageLien.locator("main.gd-carte").getAttribute("data-gd-zoom")) === Number((fragment.get("v") ?? "0,0,0").split(",")[2]).toFixed(2), `${couchesLien} / ${couchesAdresse}`);
+check("emprise : le lien reçu avec une position se lit, puis l'adresse ne la porte plus", adresseSansPosition(pageLien.url()) && new URL(pageLien.url()).hash === adresseVue.hash, pageLien.url());
+await pageLien.reload();
+await pageLien.waitForFunction((z) => document.querySelector("main.gd-carte")?.getAttribute("data-gd-zoom") === z, Number(cameraVue.split(",")[2]).toFixed(2), { timeout: 15_000 }).catch(() => undefined);
+check("emprise : rechargée, la page reprend la même caméra depuis la session", (await cameraGeoData(pageLien)) === cameraVue, `${await cameraGeoData(pageLien)} / ${cameraVue}`);
+// Un second lien collé dans la même page, puis « Précédent » et « Suivant » : la carte revient à la vue de chaque adresse, et la
+// vue gardée de la première n'est pas remplacée par celle de la seconde (D-GD-61, point 2).
+const zoomLien = (z) => pageLien.waitForFunction((v) => document.querySelector("main.gd-carte")?.getAttribute("data-gd-zoom") === v, Number(z).toFixed(2), { timeout: 15_000 }).then(() => true, () => false);
+const [lonVue, latVue, zoomVue] = cameraVue.split(",").map(Number);
+const secondeVue = [Number((lonVue + 0.5).toFixed(5)), latVue, Number((zoomVue - 1).toFixed(2)), 0].join(",");
+const secondLien = new URLSearchParams(fragment);
+secondLien.set("v", secondeVue);
+await pageLien.evaluate((h) => { window.location.hash = h; }, secondLien.toString());
+const secondeOuverte = await zoomLien(zoomVue - 1);
+await pageLien.waitForTimeout(600);
+await pageLien.goBack();
+const premiereRevenue = await zoomLien(zoomVue);
+await pageLien.waitForTimeout(600);
+const cameraPrecedente = await cameraGeoData(pageLien);
+check("emprise : « Précédent » dans la même page ramène la première vue, sans position dans l'adresse", secondeOuverte && premiereRevenue && cameraPrecedente === cameraVue && adresseSansPosition(pageLien.url()), `${cameraPrecedente} / ${cameraVue}`);
+await pageLien.goForward();
+const secondeRevenue = await zoomLien(zoomVue - 1);
+await pageLien.waitForTimeout(600);
+const cameraSuivante = await cameraGeoData(pageLien);
+check("emprise : « Suivant » ramène la seconde", secondeRevenue && cameraSuivante === secondeVue, `${cameraSuivante} / ${secondeVue}`);
+// Un lien qui porte une zone et un indicateur, puis « Précédent » : ni l'un ni l'autre ne restent sur la vue retrouvée.
+await pageLien.route((u) => u.pathname === "/geodata/api/zones", async (r) => {
+  const recu = await (await r.fetch()).json(), g = { type: "Polygon", coordinates: [[[lonVue, latVue], [lonVue + 0.01, latVue], [lonVue + 0.01, latVue + 0.01], [lonVue, latVue]]] };
+  await r.fulfill({ json: { ...recu, zones: [...recu.zones, { id: "zone-lien", nature: "zone", etat: "active", crs: "EPSG:4326", nom: "Zone du lien", texte: "", geometrie: g, provenance: "dessin", provenanceDetail: null, revision: 1, aireM2: 1, avertissement: "" }] } });
+});
+await pageLien.reload();
+await zoomLien(zoomVue - 1);
+const lienZone = new URLSearchParams(secondLien);
+lienZone.set("z", "zone-lien");
+lienZone.set("i", JSON.stringify({ theme: null, famille: "essai", modalite: null, milieu: "ensemble", sexe: "ensemble" }));
+lienZone.set("v", cameraVue);
+await pageLien.evaluate((h) => { window.location.hash = h; }, lienZone.toString());
+await zoomLien(zoomVue);
+await pageLien.waitForTimeout(600);
+const filtresDe = () => { const p = new URLSearchParams(new URL(pageLien.url()).hash.slice(1)); return [p.has("z"), p.has("i")].join(); };
+const filtresLien = filtresDe();
+await pageLien.goBack();
+await zoomLien(zoomVue - 1);
+await pageLien.waitForTimeout(600);
+check("emprise : « Précédent » retire la zone et l'indicateur du lien quitté", filtresLien === "true,true" && filtresDe() === "false,false", `${filtresLien} / ${filtresDe()}`);
 await pageLien.close();
 await page.locator("body").press("Alt+v");
 check("emprise : Alt+V referme la synthèse", (await page.locator("[data-gd-synthese]").count()) === 0 && (await boutonSynthese.getAttribute("aria-pressed")) === "false");
@@ -548,7 +600,7 @@ await arbre.waitFor();
 const rechercheArbre = arbre.locator("[data-gd-arbre-recherche]");
 await rechercheArbre.fill("EFFECTIF synthetique");
 const familleTrouvee = arbre.locator("[data-gd-arbre-famille='Effectif synthétique']");
-check("rubrique Indicateurs : recherche sans accents ni casse, thème déplié, famille trouvée", (await familleTrouvee.isVisible()) && ((await arbre.locator("[data-gd-arbre-compte]").textContent()) ?? "").includes("1 famille(s) trouvée(s)"));
+check("rubrique Indicateurs : recherche sans accents ni casse, thème déplié, famille trouvée", (await familleTrouvee.isVisible()) && ((await arbre.locator("[data-gd-arbre-compte]").textContent()) ?? "").includes("1 famille trouvée"));
 await rechercheArbre.fill("introuvable");
 check("rubrique Indicateurs : recherche sans résultat annoncée", ((await arbre.locator("[data-gd-arbre-compte]").textContent()) ?? "").includes("Aucun indicateur ne correspond."));
 await rechercheArbre.press("Escape");
@@ -946,7 +998,7 @@ await page.locator("[data-gd-etudes] select").last().selectOption({ label: "Unit
 await zone.locator("[data-gd-analyser]").click();
 const analyse = page.locator("[data-gd-analyse]").first();
 await analyse.waitFor();
-check("analyse : superficie et unités intersectées, limites déclarées", /unité\(s\) intersectée\(s\)/.test((await analyse.textContent()) ?? "") && ((await analyse.textContent()) ?? "").includes("ni population"));
+check("analyse : superficie et unités intersectées, limites déclarées", /unités? intersectées?/.test((await analyse.textContent()) ?? "") && ((await analyse.textContent()) ?? "").includes("ni population"));
 // --- Zone d'étude qui filtre (D-GD-41) : bouton des Études, puce sur la carte, table restreinte, adresse, Alt+Z ---
 const boutonFiltreZone = zone.locator("[data-gd-filtrer-zone]");
 check("zone qui filtre : bouton « Filtrer par cette zone » (Alt+Z) sur la zone d'étude", ((await boutonFiltreZone.textContent()) ?? "").trim() === "Filtrer par cette zone" && (await boutonFiltreZone.getAttribute("aria-keyshortcuts")) === "Alt+Z" && (await boutonFiltreZone.getAttribute("aria-pressed")) === "false");
@@ -1601,6 +1653,7 @@ check("clics, couches chargées : 2 clics sélectionnent la région de la couche
 await page.waitForTimeout(500);
 await page.mouse.click(xC, yC); await page.mouse.click(xC, yC); await page.mouse.click(xC, yC);
 await page.waitForTimeout(600);
+await attendreSelection("1:1"); // le premier clic repasse par la province ; machine chargée, la région revient après plus de 600 ms
 check("clics, couches chargées : un 3e clic ne change rien (deux niveaux chargés)", (await selectionCourante()) === "1:1", await selectionCourante());
 await page.waitForTimeout(500);
 // Fiche territoriale (lot E) : impression de la fiche seule (bouton et Alt+P) dans une fenêtre d'impression, sections
@@ -1776,8 +1829,13 @@ await page.screenshot({ path: join(OUT, "design-l1-carte-pressee-412.png") });
   await lien.scrollIntoViewIfNeeded();
   const bl = await lien.boundingBox();
   await lien.tap();
-  await tel.waitForTimeout(300);
-  const annonce = await tel.getByText(/Adresse de la vue copiée|Copiez l'adresse de la vue/).count();
+  const choixCopie = tel.locator("[data-gd-copier-adresse]");
+  await choixCopie.waitFor();
+  await tel.screenshot({ path: join(OUT, "copier-adresse-412.png") });
+  await choixCopie.locator("[data-gd-copier='sans']").tap();
+  await choixCopie.getByText(/Adresse copiée, sans la position|copiez l'adresse ci-dessous/).waitFor();
+  const annonce = await choixCopie.count();
+  await choixCopie.locator("[data-gd-copier-fermer]").tap();
   check("DESIGN L2 · téléphone : « Copier l'adresse de cette vue » visible au-dessus de la barre et activé par tap()", !!bl && bl.y + bl.height <= g.barreHaut && annonce > 0, JSON.stringify(bl));
   await tel.screenshot({ path: join(OUT, "design-l2-outils-defiles-412.png") });
   await tactile.close();

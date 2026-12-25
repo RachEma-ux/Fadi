@@ -177,7 +177,7 @@ export function PanneauScripts({
                 <select value={script?.id??""} disabled={enCours} onKeyDown={arreterTouche} data-planche-macro-script={c.numero}
                   onChange={e=>macros.choisir(c.numero,e.target.value||null)}>
                   <option value="">{t("planche.macro.libre")}</option>
-                  {scripts.map(s=><option value={s.id} key={s.id}>{s.nom}</option>)}
+                  {scripts.map(s=><option value={s.id} key={s.id} translate="no">{s.nom}</option>)}
                 </select>
               </label>
               <button type="button" aria-label={t("planche.macro.lancer",{numero})} disabled={!disponible.disponible}
@@ -197,7 +197,7 @@ export function PanneauScripts({
             <option value="nouveau">{t("planche.scripts.nouveau")}</option>
             {scripts.length > 0 && (
               <optgroup label={t("planche.scripts.groupe.personnels")}>
-                {scripts.map((s) => <option key={s.id} value={`personnel:${s.id}`}>{s.nom}</option>)}
+                {scripts.map((s) => <option key={s.id} value={`personnel:${s.id}`} translate="no">{s.nom}</option>)}
               </optgroup>
             )}
             <optgroup label={t("planche.scripts.groupe.exemples")}>

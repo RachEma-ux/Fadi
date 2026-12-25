@@ -92,7 +92,7 @@ check("modification du tronc (épaisseur d'un mur)", (await lot(pid, `mod-${Date
 await ouvrir(pid);
 await page.locator('.ver-liste [data-version] button:has-text("Comparer")').first().click();
 await page.waitForSelector('.ver-diff[data-diff="differences"]', { timeout: 20000 });
-check("comparer à la version : 1 objet modifié (epaisseur)", /0 ajouté\(s\), 1 modifié\(s\), 0 supprimé\(s\)/.test(await page.locator(".ver-diff").textContent()) && (await page.locator(".ver-diff").textContent()).includes("epaisseur"));
+check("comparer à la version : 1 objet modifié (epaisseur)", /0 ajouté, 1 modifié, 0 supprimé/.test(await page.locator(".ver-diff").textContent()) && (await page.locator(".ver-diff").textContent()).includes("epaisseur"));
 await page.locator(".ver-diff .ver-evidence").click();
 await page.waitForSelector(".vue3d canvas", { timeout: 30000 });
 check("mise en évidence en 3D : vue 3D ouverte, l'objet modifié sélectionné", (await page.locator(".etat-selection").textContent()).includes(murA.id));
@@ -181,7 +181,7 @@ await page.waitForSelector(`.nav-objets button[data-objet="${murA.id}"]`, { stat
 await page.evaluate((id) => document.querySelector(`.nav-objets button[data-objet="${id}"]`)?.click(), murA.id);
 await page.waitForFunction((id) => (document.querySelector(".etat-selection")?.textContent ?? "").includes(id), murA.id, { timeout: 10000 });
 await page.locator('.versions button:has-text("Verrouiller la sélection")').click();
-check("verrou posé sur l'objet sélectionné, listé « vous »", /1 objet\(s\) verrouillé\(s\)/.test(await info()) && (await page.locator(`.ver-liste [data-verrou="${murA.id}"]`).textContent()).includes("vous"));
+check("verrou posé sur l'objet sélectionné, listé « vous »", /1 objet verrouillé/.test(await info()) && (await page.locator(`.ver-liste [data-verrou="${murA.id}"]`).textContent()).includes("vous"));
 const revV = (await modele(pid)).revision;
 const refus = await lot(pid, `autre-verrou-${Date.now()}`, revV, [{ type: "objet.modifier", params: { id: murA.id, params: { epaisseur: m(0.33) } } }], autre);
 check("le second compte est refusé sur l'objet verrouillé (423, auteur et échéance)", refus.status === 423 && refus.body.erreur === "verrou" && refus.body.verrous[0].auteur === email);

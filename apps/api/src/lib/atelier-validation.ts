@@ -15,6 +15,7 @@ import { controlerRattachements } from "./atelier-refexterne.js";
 import { emballerCommande, EntreeTropLourde } from "./journal-lourd.js";
 import { parEtapes } from "./rendre-la-main.js";
 import { revaliderSolidesExacts, TYPE_CREER_EXACT } from "./atelier-exact.js";
+import { garderCommandes } from "./position-valeurs.js";
 import { lockProject } from "./step-rows.js";
 import { controlerCheminEcriture } from "./studio-journal.js";
 
@@ -123,6 +124,9 @@ const echecCommande = (err: ErreurCommande, baseRevision: number, revisionCouran
   reponse: err.code === "precondition" ? { erreur: "conflit", motif: "precondition", baseRevision, revisionCourante, conflits: [{ chemin: err.chemin, motif: err.message }] } : { erreur: "invalide", details: [{ chemin: err.chemin, message: err.message }] },
 });
 
+/** Seul un compte qui modifie le projet écrit dans l'Atelier : il a toujours l'export au moment de l'écriture. */
+const AVEC_EXPORT = { role: "editeur", canExport: true } as const;
+
 /** Handler Atelier historique : réducteurs, journal, outbox et réponses conservés. */
 async function appliquerAtelierDansTransaction(tx: Tx, projectId: string, auteurId: string, enveloppe: Enveloppe, kind: JournalKind, inverseOf: string | null, label: string, pret?: LotPret): Promise<ResultatValidation> {
   const courant = (await tx.select({ modelRevision: projects.modelRevision }).from(projects).where(eq(projects.id, projectId)).limit(1))[0]!;
@@ -143,6 +147,8 @@ async function appliquerAtelierDansTransaction(tx: Tx, projectId: string, auteur
     const refus = await revaliderSolidesExacts(enveloppe.commands);
     if (refus) throw new EchecLot({ status: refus.status, revision: courant.modelRevision, reponse: { ...refus.reponse, baseRevision: enveloppe.baseRevision, revisionCourante: courant.modelRevision } });
   }
+  // Écran resté ouvert depuis que le droit d'export a été rendu : un texte encore masqué ne remplace pas la valeur rangée.
+  if (kind === "commande" && !pret) enveloppe = { ...enveloppe, commands: await garderCommandes(projectId, auteurId, AVEC_EXPORT, enveloppe.commands, charge.etat, "atelier-commands.ts", "modele") };
   let resultat = pret?.resultat;
   try {
     resultat ??= await parEtapes(etapesLot(charge.etat, enveloppe));

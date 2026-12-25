@@ -14,6 +14,7 @@ import {
   CHOIX_ILLUSTRATION_INITIAL, corpsIllustration, LIBELLES_CLASSIFICATION, LIBELLES_STYLE, libelleCout, messageRefusIllustration, raisonIndisponible, type ChoixIllustration,
 } from "./illustration-ui";
 import "./illustration.css";
+import { useNommeRevision } from "../variante/NomRevision";
 
 export interface DialogueIllustrationProps {
   projectId: string; studyId: string; variantId: string;
@@ -24,6 +25,7 @@ export interface DialogueIllustrationProps {
 }
 
 export function DialogueIllustration({ projectId, studyId, variantId, capture, modifiable, surFermer }: DialogueIllustrationProps) {
+  const nommer = useNommeRevision();
   const [fournisseurs, setFournisseurs] = useState<FournisseurIllustration[]>([]);
   const [liste, setListe] = useState<IllustrationLue[]>([]);
   const [choix, setChoix] = useState<ChoixIllustration>(CHOIX_ILLUSTRATION_INITIAL);
@@ -61,7 +63,7 @@ export function DialogueIllustration({ projectId, studyId, variantId, capture, m
       <div className="studio-illustration-corps" data-studio-illustration>
         <p className="studio-note">Une illustration est une image séparée, tirée du rendu du modèle de la vue. Elle est <strong>non vérifiée</strong> : ni métrique, ni conforme. Le modèle n’est jamais modifié.</p>
         {capture
-          ? <p data-studio-illustration-source>Source : rendu du modèle, révision <code translate="no">{capture.provenance.revisionId.slice(-8)}</code>{capture.provenance.scene ? `, scène « ${capture.provenance.scene.nom} »` : ", vue courante"}.</p>
+          ? <p data-studio-illustration-source>Source : rendu du modèle, révision <span translate="no" title={capture.provenance.revisionId}>{nommer(capture.provenance.revisionId)}</span>{capture.provenance.scene ? `, scène « ${capture.provenance.scene.nom} »` : ", vue courante"}.</p>
           : <p className="studio-hint">Aucun rendu capturé : consultation des illustrations archivées seulement.</p>}
         <fieldset>
           <legend>Fournisseur</legend>
@@ -102,7 +104,7 @@ export function DialogueIllustration({ projectId, studyId, variantId, capture, m
           <img src={resultat.image} alt="Illustration produite (non vérifiée)" width={Math.min(480, resultat.largeur)} />
           <p data-studio-illustration-verification="non-verifiee">Non vérifiée — {String(resultat.provenance["verification"]?.["portee"] ?? "")}</p>
           <p data-studio-illustration-reproductibilite>{String(resultat.provenance["reproductibilite"]?.["garantie"] ?? "")}</p>
-          <p data-studio-illustration-modele={resultat.provenance["modele"]?.["inchange"] ? "inchange" : "inconnu"}>Modèle source inchangé : révision <code translate="no">{resultat.revisionId.slice(-8)}</code>.</p>
+          <p data-studio-illustration-modele={resultat.provenance["modele"]?.["inchange"] ? "inchange" : "inconnu"}>Modèle source inchangé : révision <span translate="no" title={resultat.revisionId}>{nommer(resultat.revisionId)}</span>.</p>
         </section>}
         <h3>Illustrations archivées de la variante</h3>
         {liste.length === 0 ? <p className="studio-hint">Aucune illustration archivée.</p> : <ul className="studio-illustration-liste">

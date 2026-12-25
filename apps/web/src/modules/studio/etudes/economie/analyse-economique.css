@@ -1,35 +1,6 @@
-.studio-economie-sources,
 .studio-economie-scenario {
   min-width: 0;
   border: 1px solid #d5e1e4;
-}
-
-.studio-economie-sources {
-  margin-block: 0 14px;
-  padding: 14px 16px;
-  border-radius: 12px;
-}
-
-.studio-economie-sources > summary {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  gap: 8px;
-  list-style: none;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.studio-economie-sources > summary::-webkit-details-marker {
-  display: none;
-}
-
-.studio-economie-sources[open] > summary svg {
-  transform: rotate(180deg);
-}
-
-.studio-economie-sources-corps {
-  padding-top: 8px;
 }
 
 .studio-economie-scenario {
@@ -128,10 +99,6 @@
 }
 
 @media (max-width: 540px) {
-  .studio-economie-sources {
-    padding: 10px 12px;
-  }
-
   .studio-economie-scenario {
     padding: 11px;
   }
@@ -152,8 +119,14 @@
 .studio-shell .studio-economie-onglets button { flex: 0 0 auto; white-space: nowrap; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
 .studio-shell .studio-economie-onglets button[aria-selected="true"] { border-bottom-color: currentColor; font-weight: 600; }
 @media (max-width: 640px) { .studio-shell .studio-economie-onglets button { padding: 0 10px; } }
-@media (max-width: 480px) { .studio-shell .studio-economie-onglets { gap: 2px; } .studio-shell .studio-economie-onglets button { padding: 0 4px; font-size: 14px; } }
-.studio-economie-grille { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+/* E-16 : à 390 px en français, les cinq onglets dépassaient la barre de 21 px et elle défilait. Sur un écran étroit,
+   la barre passe à la ligne plutôt que de défiler ou de couper un onglet, quelle que soit la langue. */
+@media (max-width: 480px) {
+  .studio-shell .studio-economie-onglets { flex-wrap: wrap; gap: 2px; overflow-x: visible; }
+  .studio-shell .studio-economie-onglets button { padding: 0 4px; font-size: 14px; }
+}
+/* Écart vertical porté par la marge des cartes : la grille n'en ajoute pas (même écart au-dessus de chaque section). */
+.studio-economie-grille { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 16px; align-items: start; }
 .studio-economie-bloc { min-width: 0; margin: 0 0 14px; padding: 16px; border: 1px solid #d5e1e4; border-radius: 10px; }
 .studio-economie-bloc > legend, .studio-economie-bloc > h2 { margin: 0 0 10px; padding-inline: 5px; font-size: 1rem; font-weight: 600; }
 .studio-economie-champs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -223,7 +196,7 @@
 }
 
 /* L08c : onglet Publier (publication du rapport, transmission au Parcours). */
-.studio-economie-grille-publier { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.studio-economie-grille-publier { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 16px; align-items: start; }
 @media (max-width: 900px) { .studio-economie-grille-publier { grid-template-columns: minmax(0, 1fr); } }
 .studio-economie-info { display: flex; align-items: flex-start; gap: 10px; }
 .studio-economie-info > svg { flex: 0 0 auto; margin-top: 2px; }
@@ -238,3 +211,77 @@
 .studio-economie-citation { margin: 0 0 8px 30px; }
 .studio-economie-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .studio-economie-pastille[data-etat="neutre"] { border-color: #b9cbd0; background: #eef3f3; }
+
+/* Studio 06 · révisions : révision passée en lecture seule, au-dessus des onglets (maquette visée le 22.12.2026). */
+.studio-economie-revision { border-color: #1a6268; }
+.studio-economie-revision > h2 { margin-bottom: 4px; }
+.studio-economie-revision-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; margin: 10px 0; }
+/* Studio 06 · sections pliables (maquette visée le 22.12.2026). Règles de SectionPliee
+   (analyse-sites/section-pliee.css, portée .analyse-sites) reprises pour toute la page. */
+.studio-economie .as-section-pliee > summary {
+  display: grid; grid-template-columns: auto 1fr; gap: .15rem .75rem; align-items: baseline;
+  padding: .6rem .75rem; cursor: pointer; list-style: none;
+}
+.studio-economie .as-section-pliee > summary::-webkit-details-marker { display: none; }
+.studio-economie .as-section-pliee > summary > svg { grid-row: span 2; align-self: center; color: #1a6268; }
+.studio-economie .as-section-pliee[open] > summary > svg { transform: rotate(90deg); }
+.studio-economie .as-section-titre { font-weight: 600; }
+/* Une ligne : les résumés sont écrits pour tenir à 390 px ; seul un texte libre de la personne se coupe. */
+.studio-economie .as-section-ligne { grid-column: 2; opacity: .8; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-economie .as-section-corps { padding: 0 .75rem .75rem; }
+/* Carte d'onglet : la carte est la section, son titre est celui du résumé. */
+.studio-economie-pliable { padding: 0; }
+.studio-economie-pliable > .as-section-pliee > summary { padding: 14px 16px; }
+.studio-economie-pliable > .as-section-pliee > summary .as-section-titre { font-size: 1rem; }
+.studio-economie-pliable > .as-section-pliee > .as-section-corps { padding: 0 16px 16px; }
+.studio-economie-pliable fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+/* Sous-sections d'une carte (diagnostic) : encadrées, même écart entre elles. */
+.studio-economie-sous-section { margin: 8px 0 0; border: 1px solid #d5e1e4; border-radius: 8px; }
+.studio-economie-sous-section > .as-section-pliee > .as-section-corps > h3:first-child { margin-top: 0; }
+/* Section qui bloque l'enregistrement : le mot « Bloquant » est dans le résumé ; bord et couleur le soulignent. */
+.studio-economie-pliable:has(> .as-section-pliee[data-ton="erreur"]) { border-color: #c2410c; border-left-width: 4px; }
+.studio-economie .as-section-pliee[data-ton="erreur"] .as-section-ligne { opacity: 1; color: #9a3412; font-weight: 600; }
+.studio-economie-cachee { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Révision consultée : sections encadrées ; le résumé passe à la ligne, l'écart total doit rester lisible plié. */
+.studio-economie-revision .as-section-pliee { border: 1px solid #d5e1e4; border-radius: 8px; }
+.studio-economie-revision .as-section-ligne { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.studio-economie-revision-dl { display: grid; gap: 4px; margin: 0; }
+.studio-economie-revision-dl > div { display: grid; grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr); gap: 12px; }
+.studio-economie-revision-dl dt { opacity: .8; }
+.studio-economie-revision-dl dd { margin: 0; overflow-wrap: anywhere; }
+.studio-economie-revision-lignes { margin: 6px 0; padding: 0; list-style: none; }
+.studio-economie-revision-lignes > li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid #d5e1e4; }
+.studio-economie-revision-lignes > li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+/* Écart de montant en couleur neutre : le signe dit le sens, une couleur ferait lire une hausse de coût comme un gain. */
+.studio-economie-revision-ecart { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.studio-economie-revision-scenario > h3 { margin: 12px 0 2px; font-size: .95rem; }
+/* « Consulter » : icône et mot sur une ligne, jamais coupé ; sans place à côté de la révision, le bouton passe dessous. */
+.studio-economie-revisions li { flex-wrap: wrap; row-gap: 6px; }
+.studio-economie-revisions li > span { flex: 1 1 10em; min-width: 0; }
+.studio-shell .studio-economie-revisions button { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-left: auto; white-space: nowrap; overflow-wrap: normal; word-break: normal; hyphens: none; }
+@media (max-width: 720px) {
+  .studio-economie-revision-dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+/* Studio 06 · révisions : confirmation en ligne de « Repartir de cette révision » (phrase entière, jamais coupée). */
+.studio-economie-revision-confirmation { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid #d5e1e4; border-radius: 8px; }
+.studio-economie-revision-confirmation p { margin: 0; overflow-wrap: anywhere; }
+.studio-economie-revision > .studio-economie-actions { flex-wrap: wrap; }
+
+/* « Retirer » d'une source : icône et mot sur une ligne, jamais coupé (« Retire / r » à 1 280 px). */
+.studio-shell [data-studio-source-retirer] { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+
+/* Rattachement : icône centrée sur le mot, à côté de lui (« Rattacher à un projet », « Rester autonome »). */
+.studio-shell [data-studio-rattachement-proposer],
+.studio-shell [data-studio-rattachement-rester] { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Reprise d'une révision : le bloc des onglets devient un fieldset désactivé, sans cadre ni marge propres. */
+.studio-shell .studio-economie-verrou { border: 0; padding: 0; margin: 0; min-width: 0; }
+
+/* Avis d'avertissement : changements faits pendant l'enregistrement, pas encore enregistrés (ni réussite, ni erreur). */
+.studio-economie-message[data-ton="avertissement"] { border-color: #e3c48a; background: #fbf0d4; }
+
+/* Conflit d'enregistrement : ce que porte la révision enregistrée entre-temps, et le choix. */
+.studio-economie-conflit { border: 1px solid #e6bc87; background: #fff3e5; border-radius: 8px; padding: 12px 16px; margin: 0 0 16px; }
+.studio-economie-conflit h2 { font-size: 1rem; margin: 0 0 6px; }
+.studio-economie-conflit p { margin: 0 0 6px; }
+.studio-economie-conflit .studio-economie-actions { margin: 10px 0 0; flex-wrap: wrap; }

@@ -4,7 +4,7 @@
  * visible agit réellement sur le serveur ; une action impossible dit pourquoi (aucune réussite simulée).
  */
 import { useEffect, useRef, useState } from "react";
-import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHODE_MESURE_INDICATIVE, pointGeographique, type RapportImport } from "@parcours/geodata-model";
+import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHODE_MESURE_INDICATIVE, pointGeographique, type RapportImport, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, lireAxonometrieDiagramme, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type Fond, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
@@ -61,7 +61,7 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
   };
   useEffect(charger, [archives, p.carte?.revision, p.carte?.id]);
   const [enCours, enregistrer] = useState(false);
-  const copie = useUnSeulEnvoi();
+  const copie = useUnSeulEnvoi("geodata.copie-carte");
   const boutonVue = useRef<HTMLButtonElement>(null);
   const formulaire = vue || !p.carte || !!p.enregistrerSous;
   function fermerSaisie() {
@@ -140,7 +140,7 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
         {cartes?.map(c => archives ? (
           <li key={c.id} className="gd-carte-couche" data-gd-carte={c.id}>
             <strong translate="no">{c.nom}</strong>
-            <p className="gd-discret">{`${c.couches} couche(s) · révision ${c.revision}`}</p>
+            <p className="gd-discret">{`${accord(c.couches, "couche")} · révision ${c.revision}`}</p>
             <button type="button" onClick={() => void agir(() => api.archiverCarte(c.id, true))}>Restaurer</button>
           </li>
         ) : (
@@ -187,8 +187,8 @@ export function Etudes(p: {
   const [bbox, setBbox] = useState({ lonMin: "", latMin: "", lonMax: "", latMax: "" });
   const [couche, setCouche] = useState("");
   const [enCours, setEnCours] = useState<string | null>(null);
-  const creation = useUnSeulEnvoi();
-  const recalcul = useUnSeulEnvoi();
+  const creation = useUnSeulEnvoi("geodata.zone");
+  const recalcul = useUnSeulEnvoi("geodata.zone-recalcul");
   const chargerAnalyses = () => { api.analyses().then((a) => setAnalyses(a.analyses)).catch((e) => setErreur(message(e))); };
   useEffect(chargerAnalyses, []);
   useEffect(() => { if (!couche && p.couchesPolygones[0]) setCouche(p.couchesPolygones[0].id); }, [p.couchesPolygones, couche]);
@@ -309,7 +309,7 @@ function Analyse({ a, zones, onRecalculer }: { a: AnalyseRecue; zones: ZoneRecue
       <p className="gd-discret">{`Calculée le ${new Date(a.creeLe).toLocaleString()} · méthode ${a.methode} v${a.versionMethode} · zone révision ${a.zoneRevision}`}</p>
       <p translate="no" className="gd-discret">{`Version : ${r.version.libelle}`}</p>
       {a.aRecalculer && <div role="status" className="gd-alerte"><p>À recalculer :</p><ul>{a.motifsRecalcul.map((m) => <li key={m}>{m}</li>)}</ul><button type="button" onClick={onRecalculer}>Recalculer (nouveau résultat)</button></div>}
-      <p>{`Superficie de la zone : ${libelleSurface(r.aireZoneM2)} · ${r.unitesIntersectees} unité(s) intersectée(s)`}</p>
+      <p>{`Superficie de la zone : ${libelleSurface(r.aireZoneM2)} · ${accord(r.unitesIntersectees, "unité intersectée", "unités intersectées")}`}</p>
       {r.aireHorsCouvertureM2 > 1 && <p className="gd-alerte">{`Hors de la couverture de la couche : ${libelleSurface(r.aireHorsCouvertureM2)}`}</p>}
       {r.unites.length > 0 && <div className="gd-defilement"><table><thead><tr><th scope="col">Unité</th><th scope="col">Intersection</th><th scope="col">Part de la zone</th><th scope="col">Part de l'unité</th></tr></thead>
         <tbody>{r.unites.slice(0, 100).map((u) => <tr key={u.code}><td translate="no">{u.nom ?? u.code}</td><td>{libelleSurface(u.aireIntersectionM2)}</td><td>{pct(u.partDeLaZone)}</td><td>{pct(u.partDeLUnite)}</td></tr>)}</tbody></table></div>}
@@ -388,7 +388,7 @@ function RapportVue({ imp }: { imp: ImportRecu }) {
       <p>WGS 84, longitude puis latitude</p>
       {imp.etat === "valide" && <p role="status">Fichier validé par le serveur. Confirmation requise.</p>}
       {imp.etat === "annule" && <p role="status">Import annulé.</p>}
-      <p>{`${r.objets} objet(s) · ${r.sommets} sommet(s)`}</p>
+      <p>{`${accord(r.objets, "objet")} · ${accord(r.sommets, "sommet")}`}</p>
       <p><span>Types de géométrie</span>{" "}{Object.keys(r.types).length
         ? <span translate="no">{Object.entries(r.types).map(([type, nombre]) => `${type} (${nombre})`).join(", ")}</span>
         : <span>non évaluée</span>}</p>

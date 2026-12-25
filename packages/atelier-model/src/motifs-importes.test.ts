@@ -26,7 +26,7 @@ describe("motifs DXF nommés importés (D-121, DA-01-11)", () => {
     expect(h.params.motifLignes).toHaveLength(1);
     expect(h.params.motifLignes![0]!.angle).toBeCloseTo(45, 6);
     expect(h.params.motifLignes![0]!.pas).toBeCloseTo(0.003175, 9);
-    expect(r.rapport.entites.find((x) => x.type === "HATCH")?.remarque).toMatch(/1 ligne\(s\) de définition/);
+    expect(r.rapport.entites.find((x) => x.type === "HATCH")?.remarque).toMatch(/motif nommé avec 1 ligne de définition/);
     const v = appliquerLot(e, lot([{ type: "vue.creer", params: { id: "v", type: "plan", titre: "R", echelle: 50, niveauId: "rdc" } }], "v")).etat;
     const g = genererVue(v, v.definitions["v"]!.params as unknown as ParamsVue, "v");
     expect(g.primitives.filter((p) => p.type === "ligne" && (p as { objetId?: string }).objetId === h.id).length).toBeGreaterThan(20);

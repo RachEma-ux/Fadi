@@ -290,7 +290,7 @@ function AccesSpatial({ diagramme, zone }: { diagramme: DiagrammeNatif; zone: Zo
 
 function ValeursSource({ diagramme }: { diagramme: DiagrammeNatif }) {
   const cellule = (v: number | null, motif?: MotifAbsence | null) => {
-    if (v !== null) return formaterValeurSource(v);
+    if (v !== null) return <span translate="no">{formaterValeurSource(v)}</span>;
     return motif && motif !== "non-evaluee"
       ? <span title={libelleAbsence(motif)}>{m.nonEvaluee}</span>
       : m.nonEvaluee;

@@ -44,6 +44,12 @@ describe("BD-1.7 — purge des données du compte dans le stockage local", () =>
   it("la liste couvre la clé de session MapTiler", () => {
     expect(PREFIXES_DONNEES_COMPTE).toContain("fadi.maptiler.session-key");
   });
+
+  it("efface les vues de carte de l'onglet (positions), garde les autres réglages GeoData (D-GD-61)", () => {
+    const s = stockage({ "geodata.vues": "[]", "geodata.derniere-carte": "c1", "geodata.mini-carte": "1" });
+    expect(purgerStockageCompte(s)).toEqual(["geodata.vues"]);
+    expect(s.restantes()).toEqual(["geodata.derniere-carte", "geodata.mini-carte"]);
+  });
 });
 
 describe("Clé MapTiler conservée à la demande de l'utilisateur", () => {

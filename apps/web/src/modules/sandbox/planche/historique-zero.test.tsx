@@ -52,6 +52,13 @@ it("en désaccord, choisir un statut ne tranche pas ; saisir un système, si", (
   expect(qualiteChoisie({ systemeVertical: "", statut: null }, null)).toEqual({ qualite: { systemeVertical: "", statut: null }, aligner: true });
 });
 
+it("±0,00 pas encore lu du compte : dit « non lu », jamais « non déclaré », et ne se modifie pas", () => {
+  const html = renderToStaticMarkup(<SectionZeroProjet nonLu lecture={false} reference={null} qualite={null} erreur={false} onReference={() => {}} onQualite={() => {}} />);
+  expect(html).toContain('data-planche-zero="non-lu"');
+  expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-planche-zero-valeur/);
+  expect(html).not.toContain('data-planche-zero="non-declare"');
+});
+
 it("session partagée : le ±0,00 est en lecture seule, avec son motif", () => {
   const rendu = (session: boolean) => renderToStaticMarkup(<SectionZeroProjet session={session ? t(cleZeroSession({ altitude: 42.84, systemeVertical: "", statut: null }, false)) : null} lecture={session} reference={42.84} qualite={null} erreur={false} onReference={() => {}} onQualite={() => {}} />);
   expect(rendu(true)).toContain("Quittez la session partagée pour modifier le ±0,00.");

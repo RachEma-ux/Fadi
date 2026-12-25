@@ -3,7 +3,7 @@
  * points ou s'il émet un lot de commandes (annexe B). Fonctions pures sur l'état du modèle et l'état d'affichage :
  * le composant React ne fait que les appeler et transmettre les commandes au bus.
  */
-import { versRepereSource, type ParamsReferenceExterne, commeEsquisse, raisonNonContraignable, estFormeFermee, longueurSaisie, axesDesMurs, pointsEllipse, tremiesRetenues, longueurAxeMur, projectionSurAxeMur, renflementTroisPoints, arcTangent, boucles, proposerPlancher, caracteristiqueAuPoint, cercleTroisPoints, commandesTrame, ellipseTroisPoints, lireEntraxes, polygoneRegulier, pointsSpline, rectangleTroisPoints, detecterPieces, distance, projectionSurSegment, pt, referenceExtremite, type AxeMur, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2 } from "@parcours/atelier-model";
+import { versRepereSource, type ParamsReferenceExterne, commeEsquisse, raisonNonContraignable, estFormeFermee, longueurSaisie, axesDesMurs, pointsEllipse, tremiesRetenues, longueurAxeMur, projectionSurAxeMur, renflementTroisPoints, arcTangent, boucles, proposerPlancher, caracteristiqueAuPoint, cercleTroisPoints, commandesTrame, ellipseTroisPoints, lireEntraxes, polygoneRegulier, pointsSpline, rectangleTroisPoints, detecterPieces, distance, projectionSurSegment, pt, referenceExtremite, type AxeMur, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2, accord } from "@parcours/atelier-model";
 import type { EtatUi } from "../etat-ui";
 
 export interface ResultatClic {
@@ -174,8 +174,8 @@ export function clic(outil: string, point: Point2, etat: ModeleAtelier, ui: Etat
       // Trémies écartées une à une dans l'inspecteur (D-098), avant validation.
       const exclues = Array.isArray(ui.parametresOutil["tremiesExclues"]) ? (ui.parametresOutil["tremiesExclues"] as string[]) : [];
       const retenues = tremiesRetenues(choix, exclues);
-      const deja = props.planchers.length ? ` Ce niveau a déjà ${props.planchers.length} plancher(s) : signalé, rien n'est fusionné.` : "";
-      return emettre([{ type: "dalle.creer", params: { ...base, contour: choix.contour, trous: retenues.map((t) => t.contour), epaisseur: m(ep), usage: "plancher" } }], `Plancher ${fmt(choix.aire)} m²`, `Plancher créé (${fmt(choix.aire)} m², ${retenues.length} trémie(s)${retenues.length < choix.trous.length ? `, ${choix.trous.length - retenues.length} écartée(s)` : ""}).${deja}`);
+      const deja = props.planchers.length ? ` Ce niveau a déjà ${accord(props.planchers.length, "plancher")} : signalé, rien n'est fusionné.` : "";
+      return emettre([{ type: "dalle.creer", params: { ...base, contour: choix.contour, trous: retenues.map((t) => t.contour), epaisseur: m(ep), usage: "plancher" } }], `Plancher ${fmt(choix.aire)} m²`, `Plancher créé (${fmt(choix.aire)} m², ${accord(retenues.length, "trémie")}${retenues.length < choix.trous.length ? `, ${accord(choix.trous.length - retenues.length, "écartée")}` : ""}).${deja}`);
     }
     case "piece": {
       const axes: AxeMur[] = axesDesMurs(Object.values(etat.objets).filter((o): o is Occurrence<"mur"> => o.classe === "mur" && o.niveauId === niveauId));
@@ -313,7 +313,7 @@ export function clic(outil: string, point: Point2, etat: ModeleAtelier, ui: Etat
       const dy = point.y - pts[0]!.y;
       // Copier avec Alt (D-060) : les pièces copiées prennent le code suivant libre (B07 → B08).
       const suivant = outil === "copier" && options.alt === true;
-      return emettre([{ type: outil === "deplacer" ? "transformer.deplacer" : "transformer.copier", params: { dx, dy, ...(suivant ? { codes: "suivant" } : {}) }, cibles: ui.selection }], `${outil === "deplacer" ? "Déplacer" : "Copier"} ${ui.selection.length} objet(s)${suivant ? " (codes suivants)" : ""}`);
+      return emettre([{ type: outil === "deplacer" ? "transformer.deplacer" : "transformer.copier", params: { dx, dy, ...(suivant ? { codes: "suivant" } : {}) }, cibles: ui.selection }], `${outil === "deplacer" ? "Déplacer" : "Copier"} ${accord(ui.selection.length, "objet")}${suivant ? " (codes suivants)" : ""}`);
     }
     case "tourner": {
       if (ui.selection.length === 0) return attendre([], "Sélectionnez d'abord des objets.");
@@ -582,7 +582,7 @@ export function clic(outil: string, point: Point2, etat: ModeleAtelier, ui: Etat
         commandes[0] = { type: "cotation.creer", params: { ...base, id, a, b, decalage: m(decalage), externe: { referenceId: refA, a: versRepereSource(a, ref), b: versRepereSource(b, ref) } } };
         return emettre(commandes, `Cote ${fmt(l)} m`, `Cote posée sur la référence « ${def.nom} » : elle suivra son calage.`);
       }
-      return emettre(commandes, `Cote ${fmt(l)} m`, n ? `Cote posée, ${n} extrémité(s) rattachée(s) : elle suivra les objets.` : "Cote posée, libre (aucune extrémité sur un objet).");
+      return emettre(commandes, `Cote ${fmt(l)} m`, n ? `Cote posée, ${accord(n, "extrémité rattachée", "extrémités rattachées")} : elle suivra les objets.` : "Cote posée, libre (aucune extrémité sur un objet).");
     }
     case "texte":
       return emettre([{ type: "texte.creer", params: { ...base, position: point, texte: (ui.parametresOutil["texte"] as string | undefined) || "Texte" } }], "Texte", "Texte posé : modifiez-le dans l'inspecteur.");
@@ -677,7 +677,7 @@ export function escalierVolees(pts: Point2[], ui: EtatUi, niveauId: string): Res
   const contremarches = Number(ui.parametresOutil["contremarchesVolees"]);
   const palier = Number(ui.parametresOutil["epaisseurPalier"]);
   if (![largeur, hauteur, palier].every((x) => Number.isFinite(x) && x > 0) || !Number.isInteger(contremarches) || contremarches < 2) return attendre(pts, "Renseignez dans l'inspecteur la largeur, la hauteur à franchir, le nombre de contremarches et l'épaisseur des paliers.");
-  return { commandes: [{ type: "escalier.volees", params: { niveauId, points: pts, largeur: m(largeur), hauteurAFranchir: m(hauteur), contremarches, epaisseurPalier: m(palier), ...(ui.parametresOutil["niveauArriveeVolees"] ? { niveauArriveeId: ui.parametresOutil["niveauArriveeVolees"] } : {}) } }], label: `Escalier à ${pts.length - 1} volées`, pointsEnCours: [], aide: `Escalier à ${pts.length - 1} volées et ${pts.length - 2} palier(s) posé.` };
+  return { commandes: [{ type: "escalier.volees", params: { niveauId, points: pts, largeur: m(largeur), hauteurAFranchir: m(hauteur), contremarches, epaisseurPalier: m(palier), ...(ui.parametresOutil["niveauArriveeVolees"] ? { niveauArriveeId: ui.parametresOutil["niveauArriveeVolees"] } : {}) } }], label: `Escalier à ${pts.length - 1} volées`, pointsEnCours: [], aide: `Escalier à ${pts.length - 1} volées et ${accord(pts.length - 2, "palier")} posé.` };
 }
 
 /** Escalier balancé (D-123) : axe cliqué (départ, angles, arrivée), toutes les dimensions saisies dans l'inspecteur. */

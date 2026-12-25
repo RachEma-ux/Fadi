@@ -1,6 +1,7 @@
 /**
- * État de la carte dans l'adresse (D-GD-40) : la vue courante s'écrit dans le fragment de l'adresse (`#…`), pour être
- * rouverte telle quelle par un lien. Le fragment ne quitte jamais le navigateur (il n'est pas envoyé au serveur) et ne
+ * État de la carte dans l'adresse (D-GD-40, D-GD-61) : la vue courante s'écrit dans le fragment de l'adresse (`#…`), pour
+ * être rouverte par un lien. La caméra (`v`) n'y entre que dans une adresse copiée « avec la position » : l'adresse de la
+ * page ne la porte jamais, la session de l'onglet la garde (`CLE_VUES_SESSION`). Le fragment ne quitte jamais le navigateur (il n'est pas envoyé au serveur) et ne
  * contient ni donnée, ni adresse, ni clé : seulement des identifiants que le serveur contrôle à la lecture (une couche
  * privée d'un autre espace reste refusée). Logique pure.
  *
@@ -52,11 +53,53 @@ export function retourParHistorique(etatHistorique: unknown, retour: DiagrammeAd
   return typeof usr === "object" && usr !== null && (usr as Record<string, unknown>)[CLE_ETAT_RETOUR_DIAGRAMME] === retour;
 }
 
+/**
+ * D-GD-61 : la dernière caméra reste dans la session de l'onglet (`sessionStorage`, `CLE_VUES_SESSION`), page d'historique
+ * par page d'historique. L'historique ne porte qu'un numéro sans signification (`history.state[CLE_ETAT_VUE]`) : la
+ * déconnexion efface la session d'un coup, y compris pour les pages précédentes, que le navigateur ne laisse pas réécrire.
+ */
+export const CLE_ETAT_VUE = "vueGeoData";
+export const CLE_VUES_SESSION = "geodata.vues";
+const MAX_VUES_SESSION = 20;
+
+/** Vues gardées : numéro de la page d'historique, carte ouverte (`null` : vue libre), caméra. Illisible : aucune. */
+function lireVues(texte: string | null): [string, string | null, string][] {
+  try {
+    const l: unknown = JSON.parse(texte ?? "[]");
+    return Array.isArray(l) ? l.filter((x): x is [string, string | null, string] => Array.isArray(x) && x.length === 3 && typeof x[0] === "string" && (x[1] === null || typeof x[1] === "string") && typeof x[2] === "string") : [];
+  } catch { return []; }
+}
+
+/** Numéro de la page d'historique, ou null si Fadi n'y a pas encore gardé de vue. */
+export function numeroVue(etatHistorique: unknown): string | null {
+  const n = typeof etatHistorique === "object" && etatHistorique !== null ? (etatHistorique as Record<string, unknown>)[CLE_ETAT_VUE] : null;
+  return typeof n === "string" ? n : null;
+}
+
+/** Vues de la session avec celle de cette page à la fin ; les plus anciennes sortent. */
+export function garderVue(texte: string | null, numero: string, carteId: string | null, camera: Camera): string {
+  return JSON.stringify([...lireVues(texte).filter(([n]) => n !== numero), [numero, carteId, ecrireCamera(camera)]].slice(-MAX_VUES_SESSION));
+}
+
+/** Caméra gardée pour cette page et cette carte ; null si rien n'est gardé, si c'est une autre carte ou si c'est mal formé. */
+export function vueDeSession(texte: string | null, numero: string | null, carteId: string | null): Camera | null {
+  const vue = lireVues(texte).find(([n, carte]) => n === numero && carte === carteId);
+  return vue ? lireCamera(vue[2]) : null;
+}
+
+/** Fragment sans caméra : le reste de l'adresse est gardé tel quel. */
+export function sansPosition(fragment: string): string {
+  const p = new URLSearchParams(fragment.replace(/^#/, ""));
+  p.delete("v");
+  return p.toString();
+}
+
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ID_DIAGRAMME = /^[A-Za-z0-9_.-]{1,64}$/;
 const NUMERO = /^[1-9][0-9]{0,8}$/;
 const MAX_COUCHES_ADRESSE = 20;
 const arrondi = (x: number, n: number) => Number(x.toFixed(n));
+const ecrireCamera = (c: Camera) => [arrondi(c.lon, 5), arrondi(c.lat, 5), arrondi(c.zoom, 2), arrondi(c.cap, 1)].join(",");
 
 export function ecrireAdresseVue(e: EtatAdresse): string {
   const p = new URLSearchParams();
@@ -68,7 +111,7 @@ export function ecrireAdresseVue(e: EtatAdresse): string {
     if (e.diagramme.retour) p.set("retour", e.diagramme.retour);
     return p.toString();
   }
-  if (e.camera) p.set("v", [arrondi(e.camera.lon, 5), arrondi(e.camera.lat, 5), arrondi(e.camera.zoom, 2), arrondi(e.camera.cap, 1)].join(","));
+  if (e.camera) p.set("v", ecrireCamera(e.camera));
   if (e.carteId) p.set("carte", e.carteId);
   if (e.couches.length) p.set("c", e.couches.map((k) => [k.coucheId, k.versionId, ...(k.visible ? [] : ["m"]), ...(k.regrouper ? ["g"] : [])].join("~")).join(","));
   if (e.indicateur) p.set("i", JSON.stringify(e.indicateur));

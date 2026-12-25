@@ -355,7 +355,7 @@ function SectionLourds({ l }: { l: ProprietesLourds }) {
                   <td>{i + 1}</td>
                   <td>
                     <button type="button" className="planche-controle-lourds-nom" onClick={(e) => { e.stopPropagation(); l.onChoisir(o.definition); }}>
-                      {o.nom} <span>({t(`planche.lourds.genre.${o.genre}`)})</span>
+                      <span translate="no">{o.nom}</span> <span>({t(`planche.lourds.genre.${o.genre}`)})</span>
                     </button>
                   </td>
                   <td className="n">{nombreFr(o.faces)} × {o.occurrences}</td>

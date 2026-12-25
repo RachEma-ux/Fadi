@@ -30,7 +30,9 @@ import { ApiError, api, type ParcoursStep, type Project } from "../../lib/api";
 import { COMPLETE_EXAMPLE_ID } from "../../lib/use-import-example";
 import type { HarmonieTab } from "./HarmoniePanel";
 import { SiteHero } from "./SiteHarmonie";
+import { ouNonEvalue } from "../../lib/non-evalue";
 import { MapTilerCard } from "./MapTilerCard";
+import { accord } from "@parcours/atelier-model";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -273,13 +275,13 @@ function ProgrammeKpis({ projectId }: { projectId: string }) {
     <>
       <div className="ex81-kpis">
         <div>
-          <b>{fmtFr(sums.total)} m²</b>Total programme
+          <b>{ouNonEvalue(sums.total, (v) => `${fmtFr(v)} m²`)}</b>Total programme
         </div>
         <div>
-          <b>{fmtFr(sums.principal)} m²</b>Espaces principaux
+          <b>{ouNonEvalue(sums.principal, (v) => `${fmtFr(v)} m²`)}</b>Espaces principaux
         </div>
         <div>
-          <b>{fmtFr(sums.support)} m²</b>Supports et circulations
+          <b>{ouNonEvalue(sums.support, (v) => `${fmtFr(v)} m²`)}</b>Supports et circulations
         </div>
       </div>
       <p>Décision déjà prise : aucun transfert de surface n’est nécessaire pour cette variante ; réduire la densité plutôt qu’inventer un transfert sans besoin identifié.</p>
@@ -334,7 +336,7 @@ export function ReferenceHarmoniePanel({
   return (
     <details className="h7-panel h7-panel-reference" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} ref={panelRef}>
       <summary>
-        Harmonie · {step.scope ?? step.title} · {step.retainedCount} choix retenu(s)
+        Harmonie · {step.scope ?? step.title} · {accord(step.retainedCount, "choix retenu", "choix retenus")}
         {step.stale ? " · à réexaminer" : ""}
       </summary>
       <div className="h7-content">

@@ -11,6 +11,7 @@
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-couches-matieres node apps/web/e2e/planche-couches-matieres.mjs
  */
 import { mkdirSync } from "node:fs";
+import { deplierInfo } from "./lib-info-entite.mjs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
@@ -152,6 +153,7 @@ try {
   await page.keyboard.press("Space");
   await page.locator("[data-planche-panneau-icone='info-entite']").click();
   await page.evaluate((id) => window.fadiPlanche.choisir([id]), ms[0].occurrence);
+  await deplierInfo(page, "mur");
   const info = page.locator("[data-planche-info-mur-couche-matiere]");
   const visible = await info.first().waitFor({ timeout: 4000 }).then(() => true, () => false);
   if (visible) {

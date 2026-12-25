@@ -25,6 +25,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { deplierObjet } from "./lib-architecture.mjs";
+import { nommeRevision } from "./lib-nom-revision.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio-g1";
@@ -102,7 +104,7 @@ try {
   };
   const choisirArchi = async (id) => {
     const bouton = proprietes.locator(`[data-studio-architecture-choisir="${id}"]`);
-    if ((await bouton.getAttribute("aria-pressed")) !== "true") await bouton.click();
+    if ((await bouton.getAttribute("aria-pressed")) !== "true") await (await deplierObjet(bouton)).click();
     const form = proprietes.locator(`[data-studio-architecture-choisi="${id}"]`);
     await form.waitFor();
     return form;
@@ -239,7 +241,7 @@ try {
   await page.locator(`[data-studio-quantites] [data-studio-quantites-objet="${idMur}"]`).waitFor();
   await page.waitForFunction(() => document.querySelector('[data-studio-etat-contenu="metre"]')?.getAttribute("data-etat") === "a-jour");
   check("TR-EX-016 : métré « À jour pour la révision R » (révision affichée, état dérivé cohérent)",
-    (await etatMetre.textContent()) === `À jour pour la révision ${r3.id.slice(-8)}` && (await etatMetre.getAttribute("data-coherent")) === "oui", await etatMetre.textContent());
+    (await nommeRevision(etatMetre, r3.id, "À jour pour la révision ")) && (await etatMetre.getAttribute("data-coherent")) === "oui", await etatMetre.textContent());
   const netMetre = await page.locator(`[data-studio-quantites-objet="${idMur}"] [data-grandeur="volume-net"]`).textContent();
   check("TR-EX-002 (métré) : volume net du mur 3,096 m³ dans le métré de Documentation", (netMetre ?? "").replace(/\s/g, "").includes("3,096"), netMetre);
   await sansFocus();
@@ -252,7 +254,7 @@ try {
   const carteF = boite.locator('[data-studio-feuille][data-numero="F-01"]');
   await carteF.waitFor();
   const etatFeuille = carteF.locator('[data-studio-etat-contenu="feuille"]');
-  check("TR-EX-016 : feuille composée « À jour pour la révision R » (épinglée sur la tête)", (await etatFeuille.getAttribute("data-etat")) === "a-jour" && (await etatFeuille.textContent()) === `À jour pour la révision ${r3.id.slice(-8)}`, await etatFeuille.textContent());
+  check("TR-EX-016 : feuille composée « À jour pour la révision R » (épinglée sur la tête)", (await etatFeuille.getAttribute("data-etat")) === "a-jour" && (await nommeRevision(etatFeuille, r3.id, "À jour pour la révision ")), await etatFeuille.textContent());
   const feuille = (await api("GET", `${racine}/studies/${studyId}/sheets`)).sheets[0];
   const editer = boite.locator('[data-studio-dossier-editer="nouveau"]');
   await editer.waitFor();
@@ -278,7 +280,7 @@ try {
   await carteP.waitFor();
   const pubId = await carteP.getAttribute("data-studio-publication");
   const etatPub = carteP.locator('[data-studio-etat-contenu="publication"]');
-  check("TR-EX-016 : publication préparée « À jour pour la révision R »", (await etatPub.getAttribute("data-etat")) === "a-jour" && (await etatPub.textContent()) === `À jour pour la révision ${r3.id.slice(-8)}`, await etatPub.textContent());
+  check("TR-EX-016 : publication préparée « À jour pour la révision R »", (await etatPub.getAttribute("data-etat")) === "a-jour" && (await nommeRevision(etatPub, r3.id, "À jour pour la révision ")), await etatPub.textContent());
   const transition = async (action, attendu, commentaire = "") => {
     await carteP.locator(`[data-studio-publication-action="${action}"]`).click();
     const confirmerAuto = carteP.locator("[data-auto-controle-confirmer]");
@@ -339,7 +341,7 @@ try {
   check("TR-EX-016 : publication de R3, variante passée à R4 — « À recalculer », image R3 (jamais « à jour »)", (await etatPub2.getAttribute("data-etat")) === "a-recalculer" && (await etatPub2.getAttribute("data-image")) === r3.id && (await etatPub2.textContent()) === "À recalculer", `${await etatPub2.getAttribute("data-etat")} ${await etatPub2.getAttribute("data-image")} r3=${r3.id} r4=${r4.id} ${court((await api("GET", pubs)).publications.map((p) => [p.revisionId, p.headRevisionId, p.freshness]))}`);
   await page.goto(`${urlVariante}?domaine=documentation`);
   await page.waitForFunction(() => document.querySelector('[data-studio-etat-contenu="metre"]')?.getAttribute("data-etat") === "a-jour");
-  check("TR-EX-016 : métré recalculé, « À jour pour la révision R4 »", (await etatMetre.textContent()) === `À jour pour la révision ${r4.id.slice(-8)}`, await etatMetre.textContent());
+  check("TR-EX-016 : métré recalculé, « À jour pour la révision R4 »", (await nommeRevision(etatMetre, r4.id, "À jour pour la révision ")), await etatMetre.textContent());
   await sansFocus();
   await page.keyboard.press("Control+Shift+D");
   await boite.waitFor();
@@ -349,7 +351,7 @@ try {
     (await etatFeuille.getAttribute("data-etat")) === "a-recalculer" && (await etatFeuille.textContent()) === "À recalculer" && (await carteF.getAttribute("data-actualite")) === "perimee", await etatFeuille.textContent());
   await carteF.locator("[data-studio-feuille-actualiser]").click();
   await page.waitForFunction(() => document.querySelector('[data-studio-feuille][data-numero="F-01"] [data-studio-etat-contenu="feuille"]')?.getAttribute("data-etat") === "a-jour");
-  check("TR-EX-016 : feuille actualisée sur la dernière révision — « À jour pour la révision R4 »", (await etatFeuille.textContent()) === `À jour pour la révision ${r4.id.slice(-8)}`, await etatFeuille.textContent());
+  check("TR-EX-016 : feuille actualisée sur la dernière révision — « À jour pour la révision R4 »", (await nommeRevision(etatFeuille, r4.id, "À jour pour la révision ")), await etatFeuille.textContent());
   await page.keyboard.press("Escape");
   // Non applicable : métré d'une variante sans aucun objet ; publication retirée.
   const vide = await api("POST", `${racine}/studies/${studyId}/variants`, { name: "Variante vide" });
@@ -409,7 +411,7 @@ try {
   const r5 = await tete();
   const nbRevisionsA = (await api("GET", `${variante}/revisions`)).revisions.length;
   const choisirB = proprietesB.locator(`[data-studio-architecture-choisir="${idMur}"]`);
-  if ((await choisirB.getAttribute("aria-pressed")) !== "true") await choisirB.click();
+  if ((await choisirB.getAttribute("aria-pressed")) !== "true") await (await deplierObjet(choisirB)).click();
   const editionB = proprietesB.locator(`[data-studio-architecture-choisi="${idMur}"]`);
   await editionB.waitFor();
   await editionB.getByLabel("Épaisseur (m)", { exact: true }).fill("0.3");

@@ -7,10 +7,11 @@
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { calageCadastral, pt, type Commande } from "@parcours/atelier-model";
+import { calageCadastral, pt, type Commande, accord } from "@parcours/atelier-model";
 import { api, type ReferenceExterneEtat } from "../../../../lib/api";
 import type { AtelierClient } from "../../bus/atelier-client";
 import { messageErreur } from "./Versions";
+import { lireNombre } from "../../../../lib/non-evalue";
 
 interface Props {
   projectId: string;
@@ -38,6 +39,9 @@ async function executerEtValider(client: AtelierClient, commandes: Commande[], l
 }
 
 const ETAT: Record<ReferenceExterneEtat["etat"], string> = { "a-jour": "à jour", "plus-recente": "publication plus récente disponible", inaccessible: "source inaccessible", "non-lisible": "non lisible (contrat ou modèle plus récent)" };
+
+/** Décalage d'altitude enregistré, tel que le champ l'affiche. */
+const decalageDe = (r: ReferenceExterneEtat) => String((r.params as { decalageAltitude?: { value: number } }).decalageAltitude?.value ?? 0).replace(".", ",");
 
 export function ReferencesExternes({ projectId, niveaux, niveauId, references, readOnly, client, horsLigne = false }: Props) {
   const [ouvert, setOuvert] = useState(false);
@@ -69,15 +73,15 @@ export function ReferencesExternes({ projectId, niveaux, niveauId, references, r
     agir(async () => {
       const pub = publication.data;
       if (!pub) throw new Error("Choisissez une publication.");
-      const [x, y] = position.split(/[;\s]+/).map((v) => Number(v.replace(",", ".")));
-      const a = Number(angle.replace(",", "."));
-      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(a)) throw new Error("Position « x;y » et angle en degrés attendus.");
+      const [x = null, y = null] = position.trim().split(/[;\s]+/).map(lireNombre);
+      const a = lireNombre(angle);
+      if (x === null || y === null || a === null) throw new Error("Position « x;y » et angle en degrés attendus.");
       const niveauCible = cible || niveauId;
       if (!niveauCible) throw new Error("Choisissez le niveau du projet.");
       if (!niveauSourceId) throw new Error("Choisissez le niveau source.");
       const nomSource = projets.data?.find((p) => p.id === sourceId)?.name ?? "source";
       await executerEtValider(client, 
-        [{ type: "refexterne.rattacher", params: { nom: `${nomSource} — ${pub.nom}`.slice(0, 120), projetSourceId: sourceId, publicationId: pub.id, revisionSource: pub.revision, empreinteSource: pub.empreinte, niveauSourceId, niveauId: niveauCible, position: pt(x!, y!), angle: { value: a, unit: "deg" }, calqueId: null } }],
+        [{ type: "refexterne.rattacher", params: { nom: `${nomSource} — ${pub.nom}`.slice(0, 120), projetSourceId: sourceId, publicationId: pub.id, revisionSource: pub.revision, empreinteSource: pub.empreinte, niveauSourceId, niveauId: niveauCible, position: pt(x, y), angle: { value: a, unit: "deg" }, calqueId: null } }],
         `Référence externe « ${pub.nom} »`,
       );
       return "Référence rattachée (lecture seule, rien n'est copié).";
@@ -105,7 +109,7 @@ export function ReferencesExternes({ projectId, niveaux, niveauId, references, r
     agir(async () => {
       const d = await api.getAtelierMiseAJourReference(projectId, r.id);
       const lignes = [
-        `De « ${d.epinglee.nom} » (r${d.epinglee.revision}) à « ${d.derniere.nom} » (r${d.derniere.revision}) : ${d.differences.ajoutes} objet(s) ajouté(s), ${d.differences.modifies} modifié(s), ${d.differences.supprimes} supprimé(s).`,
+        `De « ${d.epinglee.nom} » (r${d.epinglee.revision}) à « ${d.derniere.nom} » (r${d.derniere.revision}) : ${accord(d.differences.ajoutes, "objet ajouté", "objets ajoutés")}, ${accord(d.differences.modifies, "modifié")}, ${accord(d.differences.supprimes, "supprimé")}.`,
         d.representation.change ? `Le plan référencé change (${d.representation.traitsAvant} → ${d.representation.traitsApres} traits).` : "Le plan référencé ne change pas.",
         d.niveauSourcePresent ? "" : "Le niveau source n'existe plus dans la dernière publication.",
       ].filter(Boolean);
@@ -153,15 +157,15 @@ export function ReferencesExternes({ projectId, niveaux, niveauId, references, r
               <span className="ver-actions" data-refext-altitude={r.id}>
                 <label>
                   Décalage d'altitude (m)
-                  <input inputMode="decimal" value={altitudes[r.id] ?? String((r.params as { decalageAltitude?: { value: number } }).decalageAltitude?.value ?? 0).replace(".", ",")} onChange={(e) => setAltitudes({ ...altitudes, [r.id]: e.target.value })} onKeyDown={(e) => e.stopPropagation()} data-refext-decalage={r.id} />
+                  <input inputMode="decimal" value={altitudes[r.id] ?? decalageDe(r)} onChange={(e) => setAltitudes({ ...altitudes, [r.id]: e.target.value })} onKeyDown={(e) => e.stopPropagation()} data-refext-decalage={r.id} />
                 </label>
                 <button
                   type="button"
                   data-refext-decalage-appliquer={r.id}
                   onClick={() =>
                     void agir(async () => {
-                      const v = Number((altitudes[r.id] ?? "0").replace(",", "."));
-                      if (!Number.isFinite(v)) throw new Error("Décalage d'altitude en mètres attendu.");
+                      const v = lireNombre(altitudes[r.id] ?? decalageDe(r));
+                      if (v === null) throw new Error("Décalage d'altitude en mètres attendu.");
                       await executerEtValider(client, [{ type: "refexterne.rattacher", params: { ...r.params, id: r.id, position: pt(r.params.position.x, r.params.position.y), decalageAltitude: { value: v, unit: "m" } } }], `Décalage d'altitude de « ${r.nom} »`);
                       return `Référence posée à ${String(v).replace(".", ",")} m du niveau.`;
                     })

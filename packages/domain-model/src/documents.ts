@@ -9,6 +9,7 @@
  */
 import type { DesignAnalysis } from "./design-review.js";
 import type { DocumentFreshness } from "./entities.js";
+import { NON_EVALUE } from "./programme.js";
 
 export const DOCUMENTS_VERSION = "1.0.0";
 
@@ -35,7 +36,7 @@ export function surfacesCsv(r: DesignAnalysis): string {
   const rows: unknown[][] = [["Niveau", "Zone", "Identifiant", "Surface_zone_m2", "Usage", "Capacité_indiquée", "Cible_programme_m2", "Écart_m2", "Statut", "Lecture"]];
   for (const f of r.floors) {
     const rooms = r.rooms.filter((x) => x.level === f.id);
-    for (const x of rooms) rows.push([f.name, x.name, x.objectId, num(x.area), x.usage, x.capacity ?? "", num(x.target), num(x.delta), x.status, x.reading]);
+    for (const x of rooms) rows.push([f.name, x.name, x.objectId, num(x.area), x.usage, x.capacity ?? "", x.cibleNonEvaluee ? NON_EVALUE : num(x.target), x.cibleNonEvaluee ? NON_EVALUE : num(x.delta), x.status, x.reading]);
     rows.push([
       f.name,
       "TOTAL NIVEAU",
@@ -68,7 +69,7 @@ export function surfacesCsv(r: DesignAnalysis): string {
 export function resolvedSpacesCsv(spaces: readonly Record<string, unknown>[]): string {
   return csvFile([
     ["ID", "Niveau", "Espace", "Surface m2", "Capacité cible", "Source capacité", "Statut"],
-    ...spaces.map((s) => [s["id"], s["level"], s["name"], s["unitArea"], s["capacityNumeric"], s["sourceCapacity"] ?? "Non mentionnée", "Capacité hypothétique ; surface calculée"]),
+    ...spaces.map((s) => [s["id"], s["level"], s["name"], s["unitArea"] ?? NON_EVALUE, s["capacityNumeric"], s["sourceCapacity"] ?? "Non mentionnée", "Capacité hypothétique ; surface calculée"]),
   ]);
 }
 

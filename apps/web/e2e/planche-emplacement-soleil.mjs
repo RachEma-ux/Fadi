@@ -16,7 +16,9 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { deplierInfo } from "./lib-info-entite.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-emplacement-soleil";
@@ -29,7 +31,7 @@ const check = (nom, ok, detail = "") => {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 // Fuseau du navigateur fixé : la liste des fuseaux et l'heure légale ne dépendent pas de la machine de recette.
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", timezoneId: "Europe/Zurich" });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", timezoneId: "Europe/Zurich" }));
 const page = await context.newPage();
 page.setDefaultTimeout(30000);
 const erreurs = [];
@@ -133,8 +135,6 @@ for (const [champ, valeur] of [["lieu", "Parcelle exemple"], ["latitude", "46,2"
 await lieu.locator("[data-planche-lieu-enregistrer]").click();
 await page.waitForTimeout(400);
 const zero = racine.locator("[data-planche-zero]");
-// Section pliée par défaut : on l'ouvre pour saisir.
-await zero.locator("summary").click();
 check("±0,00 : non déclaré au départ", (await zero.getAttribute("data-planche-zero")) === "non-declare");
 await zero.locator("[data-planche-zero-valeur]").click();
 await zero.locator("[data-planche-zero-saisie]").fill("abc");
@@ -175,6 +175,7 @@ const dessus = await faceA(3);
 await choisir([dessus]);
 await icone("info-entite");
 const ie = racine.locator("[data-planche-panneau='info-entite']");
+await deplierInfo(page, "niveau");
 check("Info entité : altitude de la face du dessus +3,00 · 435,50", (await ie.locator("[data-planche-altitude-basse]").innerText()).includes("+3,00") && (await ie.locator("[data-planche-altitude-haute]").innerText()).includes("435,50 (système non évalué)"), await ie.locator("[data-planche-altitude-haute]").innerText().catch(() => ""));
 check("Info entité : encombrement 4,00 × 3,00 × 0,00 m", (await ie.locator("[data-planche-encombrement]").innerText()).includes("4,00 × 3,00 × 0,00"), await ie.locator("[data-planche-encombrement]").innerText().catch(() => ""));
 await ie.screenshot({ path: `${OUT}/3-info-entite-altitudes.png` });

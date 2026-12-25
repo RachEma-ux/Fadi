@@ -106,7 +106,7 @@ try {
     (await boite.locator('[data-studio-fusion-appliques] [data-cle="objects:b1"]').count()) === 1 && JSON.stringify(ids) === JSON.stringify(["modification:objects:l1/end", "modification:objects:l1/start"]), JSON.stringify(ids));
   const appliquer = boite.locator("[data-studio-fusion-appliquer]");
   check("aucun choix par défaut : aucune option cochée, « Fusionner dans cette variante » indisponible et la raison est dite",
-    (await boite.locator('input[type="radio"]:checked').count()) === 0 && (await appliquer.isDisabled()) && /2 conflit\(s\) sans choix/.test(await boite.locator("[data-studio-fusion-blocage]").textContent()));
+    (await boite.locator('input[type="radio"]:checked').count()) === 0 && (await appliquer.isDisabled()) && /2 conflits sans choix/.test(await boite.locator("[data-studio-fusion-blocage]").textContent()));
   for (const id of ids) {
     const sel = `[data-studio-fusion-conflit="${id}"] [data-studio-fusion-choix="source"]`;
     // Pendant l'aperçu relancé par le choix précédent, les options sont indisponibles : on attend qu'elles reviennent.

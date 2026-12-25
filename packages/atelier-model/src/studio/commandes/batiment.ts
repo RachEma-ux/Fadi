@@ -4,6 +4,7 @@ import { validerNiveau } from "../batiment/niveaux.js";
 import { controlerMurs } from "../architecture/validation.js";
 import { fail, idList, record } from "../noyau/validation.js";
 import { editable, freeId, type Etat, type Gestionnaire } from "./etat.js";
+import { accord } from "../../accord.js";
 
 /**
  * Commandes du bâtiment (lot W3-B, X.1-04) : niveaux comme objets, composants 3D (définition partagée + occurrences).
@@ -23,7 +24,7 @@ import { editable, freeId, type Etat, type Gestionnaire } from "./etat.js";
 const rattache = (x: StudioArchitectureItem): x is Exclude<StudioArchitectureItem, { type: "opening" }> => x.type !== "opening";
 const pur = (v: number) => (Object.is(v, -0) ? 0 : v);
 
-function niveauConnu(state: Etat, niveauId: string | undefined, path: string): void {
+export function niveauConnu(state: Etat, niveauId: string | undefined, path: string): void {
   if (niveauId !== undefined && !state.niveaux.some((n) => n.id === niveauId)) fail(`${path}.niveauId`, `niveau introuvable : ${niveauId}`);
 }
 
@@ -57,6 +58,16 @@ export const definirNiveau: Gestionnaire = (state, params, path) => {
     if (o.niveauId !== n.id) return o;
     editable(state, o, `${path} (occurrence ${o.id} du niveau ${n.id})`);
     return { ...o, placement: { ...o.placement, origin: { ...o.placement.origin, z: pur(o.placement.origin.z + dz) } } };
+  });
+  state.objects = state.objects.map((o) => {
+    if (o.type !== "polyline" || o.niveauId !== n.id || !o.local) return o;
+    editable(state, o, `${path} (local ${o.id} du niveau ${n.id})`);
+    return { ...o, local: { ...o.local, base: pur(o.local.base + dz) } };
+  });
+  state.subdivisions = state.subdivisions.map((s) => {
+    if (s.niveauId !== n.id) return s;
+    editable(state, s, `${path} (forme ${s.id} du niveau ${n.id})`);
+    return { ...s, sommets: s.sommets.map((p) => ({ ...p, z: pur(p.z + dz) })) };
   });
   controlerMurs(state.architecture, murs, path);
 };
@@ -119,7 +130,7 @@ export function avecBatiment(base: Gestionnaire): Gestionnaire {
     for (const c of state.composants) {
       if (!choisis.has(c.id)) continue;
       const restantes = state.occurrences.filter((o: StudioOccurrence) => o.composantId === c.id && !partantes.has(o.id));
-      if (restantes.length) fail(path, `le composant ${c.id} a encore ${restantes.length} occurrence(s) (${restantes.slice(0, 5).map((o) => o.id).join(", ")}) : supprimez-les d’abord, ou choisissez-les avec lui`);
+      if (restantes.length) fail(path, `le composant ${c.id} a encore ${accord(restantes.length, "occurrence")} (${restantes.slice(0, 5).map((o) => o.id).join(", ")}) : ${restantes.length < 2 ? "supprimez-la d’abord, ou choisissez-la avec lui" : "supprimez-les d’abord, ou choisissez-les avec lui"}`);
     }
     state.occurrences = state.occurrences.filter((o) => !partantes.has(o.id));
     state.composants = state.composants.filter((c) => !choisis.has(c.id));
@@ -136,6 +147,18 @@ export function avecBatiment(base: Gestionnaire): Gestionnaire {
         if (o.niveauId === undefined || !niveauxRetires.has(o.niveauId)) return o;
         editable(state, o, `${path} (occurrence ${o.id} détachée)`);
         const { niveauId: _n, ...reste } = o;
+        return reste;
+      });
+      state.objects = state.objects.map((o) => {
+        if (o.type !== "polyline" || o.niveauId === undefined || !niveauxRetires.has(o.niveauId)) return o;
+        editable(state, o, `${path} (local ${o.id} détaché)`);
+        const { niveauId: _n, ...reste } = o;
+        return reste;
+      });
+      state.subdivisions = state.subdivisions.map((s) => {
+        if (s.niveauId === undefined || !niveauxRetires.has(s.niveauId)) return s;
+        editable(state, s, `${path} (forme ${s.id} détachée)`);
+        const { niveauId: _n, ...reste } = s;
         return reste;
       });
       state.niveaux = state.niveaux.filter((n) => !niveauxRetires.has(n.id));

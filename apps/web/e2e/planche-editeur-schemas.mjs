@@ -65,13 +65,18 @@ try{
   await panneau.locator('[data-planche-schema-erreur="forme"]').waitFor();
   assert(await appliquer.isDisabled());
   assert.deepEqual(await modele(),avant);
-  await panneau.locator('input[inputmode="decimal"]').first().fill("3");
+  // G1-001 : « 2,5 » tapé touche par touche donne 2,5 (et non 25, la virgule effacée au réaffichage).
+  const valeurSaisie=panneau.locator('input[inputmode="decimal"]').first();
+  await valeurSaisie.fill("");
+  await valeurSaisie.pressSequentially("2,5");
+  assert.equal(await valeurSaisie.inputValue(),"2,5");
+  await panneau.and(p.locator('[data-planche-schema-apercu="pret"]')).waitFor();
   await appliquer.click();
   const table=()=>p.evaluate(()=>window.fadiPlanche.modele().annotations?.schemasParametriques);
   await p.waitForFunction(()=>Object.values(window.fadiPlanche.modele().annotations?.schemasParametriques??{}).length===1);
   const entree=Object.values(await table())[0];
   assert.equal(await pas(),initial+1);
-  assert.equal(entree.schema.noeuds.find(x=>x.id==="hauteur").valeur,3);
+  assert.equal(entree.schema.noeuds.find(x=>x.id==="hauteur").valeur,2.5);
   assert.equal(Object.keys((await modele()).racine.occurrences).length,Object.keys(avant.racine.occurrences).length+1);
   await p.screenshot({path:`${out}/bureau.png`});
   await attendreDansLaPage(p,async ({id,groupe})=>{
@@ -83,7 +88,7 @@ try{
   await p.setViewportSize({width:412,height:860});
   await noeud.selectOption("hauteur");
   await curseur.waitFor();
-  assert.equal(await curseur.inputValue(),"3");
+  assert.equal(await curseur.inputValue(),"2.5");
   assert.equal(await panneau.getByRole("button",{name:"Ajouter un nœud",exact:true}).count(),0);
   assert(await panneau.evaluate(e=>e.scrollWidth<=e.clientWidth+2),"Le panneau déborde sur téléphone");
   await p.screenshot({path:`${out}/telephone.png`});

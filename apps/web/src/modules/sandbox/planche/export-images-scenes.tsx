@@ -19,9 +19,9 @@ export function ExportImagesScenes({modele,ouvert,reglage,maj,basculer,exporter,
           <option value="toutes">{t("planche.f14.3.toutes")}</option><option value="dossier">{t("planche.f14.3.dossier")}</option><option value="selection">{t("planche.f14.3.selection")}</option>
         </select></label>
         {reglage.portee==="dossier"&&<label>{t("planche.f14.3.dossier")} <select value={reglage.dossier} onChange={e=>maj({...reglage,dossier:e.currentTarget.value})}>
-          <option value="">{t("planche.f14.3.choisir")}</option>{dossiers.map(d=><option key={d.id} value={d.id}>{d.nom}</option>)}
+          <option value="">{t("planche.f14.3.choisir")}</option>{dossiers.map(d=><option key={d.id} value={d.id} translate="no">{d.nom}</option>)}
         </select></label>}
-        {reglage.portee==="selection"&&scenes.map(s=><label key={s.id}><input type="checkbox" checked={reglage.selection.includes(s.id)} onChange={e=>decocher(s.id,e.currentTarget.checked)} />{s.nom}</label>)}
+        {reglage.portee==="selection"&&scenes.map(s=><label key={s.id}><input type="checkbox" checked={reglage.selection.includes(s.id)} onChange={e=>decocher(s.id,e.currentTarget.checked)} /><span translate="no">{s.nom}</span></label>)}
         <label>{t("planche.f14.3.format")} <select value={reglage.format} data-planche-images-scenes-format onChange={e=>maj({...reglage,format:e.currentTarget.value==="jpeg"?"jpeg":"png"})}><option value="png">PNG</option><option value="jpeg">JPEG</option></select></label>
         <label>{t("planche.f14.3.definition")} <select value={reglage.definition} data-planche-images-scenes-definition onChange={e=>maj({...reglage,definition:e.currentTarget.value==="a4"?"a4":"hd"})}>
           {Object.entries(DEFINITIONS_IMAGES_SCENES).map(([k,d])=><option key={k} value={k}>{d.largeur} x {d.hauteur}</option>)}
@@ -30,7 +30,7 @@ export function ExportImagesScenes({modele,ouvert,reglage,maj,basculer,exporter,
         <label>{t("planche.f14.3.motif")} <input value={reglage.motif} maxLength={96} onChange={e=>maj({...reglage,motif:e.currentTarget.value})} /></label>
         <label><input type="checkbox" checked={reglage.filigrane} onChange={e=>maj({...reglage,filigrane:e.currentTarget.checked})}/>{t("planche.f14.3.filigrane")}</label>
         {reglage.filigrane&&<label>{t("planche.f14.3.feuille")} <select value={reglage.feuille} onChange={e=>maj({...reglage,feuille:e.currentTarget.value})}>
-          <option value="">{t("planche.f14.3.choisir")}</option>{Object.values(modele.annotations?.feuilles??{}).map(f=><option key={f.id} value={f.id}>{f.numero} {f.nom}</option>)}
+          <option value="">{t("planche.f14.3.choisir")}</option>{Object.values(modele.annotations?.feuilles??{}).map(f=><option key={f.id} value={f.id} translate="no">{f.numero} {f.nom}</option>)}
         </select></label>}
       </fieldset>
       {exemple&&<p data-planche-images-scenes-nom>{t("planche.f14.3.apercu")} <span translate="no">{exemple}</span></p>}

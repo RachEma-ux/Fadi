@@ -35,6 +35,8 @@ import { PanneauPublications } from "./publication/PanneauPublications";
 import { NouvelleEtude, StudioAccueil } from "./accueil/AccueilStudio";
 import { libellePhase, PastilleWorkflow } from "./espace/EspaceStudio";
 import "./studio.css";
+import { NomRevision, rangRevision } from "./variante/NomRevision";
+import { nomVariante, useNomVariante } from "./variante/nom-variante";
 
 /** Une création non confirmée (réseau, 5xx) se rejoue avec le même requestId : le serveur rend la même étude ou variante, sans doublon. */
 function demandeId(demande: { current: { nom: string; id: string } | null }, nom: string): string {
@@ -187,7 +189,7 @@ function FilProjet({ projectId, lien }: { projectId: string; lien: boolean }) {
   const projet = useProjetStudio(projectId);
   const code = projet.projet?.code ?? null;
   const texte = <span data-studio-fil-projet>Études</span>;
-  return <span> / {lien ? <Link to={cheminProjetStudio(projectId)} title={code ? `Études du projet ${code}` : undefined}>{texte}</Link> : <span aria-current="page">{texte}</span>}</span>;
+  return <span data-studio-fil-parents> / {lien ? <Link to={cheminProjetStudio(projectId)} title={code ? `Études du projet ${code}` : undefined}>{texte}</Link> : <span aria-current="page">{texte}</span>}</span>;
 }
 
 /** Rôle de l'utilisateur sur le projet, tel que le serveur le renvoie avec le projet (jamais déduit côté client). */
@@ -201,7 +203,7 @@ function BadgeRole({ projectId }: { projectId: string }) {
 function FilEtude({ projectId, studyId, lien }: { projectId: string; studyId: string; lien: boolean }) {
   const etude = useEtude(projectId, studyId);
   const nom = etude.data && !refused(etude.error) ? <span translate="no">{etude.data.study.name}</span> : "Étude";
-  return <span> / {lien ? <Link to={cheminEtudeStudio(projectId, studyId)}>{nom}</Link> : <span aria-current="page">{nom}</span>}</span>;
+  return <span className="studio-fil-etude"><span className="studio-fil-separateur"> / </span>{lien ? <Link to={cheminEtudeStudio(projectId, studyId)}>{nom}</Link> : <span aria-current="page">{nom}</span>}</span>;
 }
 
 /**
@@ -231,8 +233,8 @@ function FilVariante({ projectId, studyId, variantId, revisionId }: { projectId:
   const etude = useEtude(projectId, studyId);
   const variante = !refused(etude.error) ? etude.data?.variants.find((v) => v.id === variantId) : undefined;
   const revision = revisionId ?? variante?.headRevisionId ?? null;
-  return <span aria-current="page"> / {variante ? <span translate="no">{variante.name}</span> : "Variante"}
-    {revision && <span className="studio-fil-revision" data-studio-fil-revision={revision}>{" · "}{revisionId ? "Révision historique" : "Révision"} <span translate="no" title={revision}>{revision.slice(-8)}</span></span>}
+  return <span aria-current="page" data-studio-fil-variante> / {variante ? <span translate="no">{nomVariante(variante, etude.data?.study.initialVariantId)}</span> : "Variante"}
+    {revision && <span className="studio-fil-revision" data-studio-fil-revision={revision}>{" · "}{revisionId ? "Révision historique" : "Révision"} <NomRevision projectId={projectId} studyId={studyId} variantId={variantId} id={revision} /></span>}
   </span>;
 }
 
@@ -449,7 +451,7 @@ function StudioEtude({ projectId, studyId, archives }: { projectId: string; stud
     client.invalidateQueries({ queryKey: ["studio-study", projectId, study.id] }),
     client.invalidateQueries({ queryKey: ["studio-studies", projectId] }),
   ]);
-  const nomVariante = (id: string) => variants.find((v) => v.id === id)?.name;
+  const nomDe = (id: string) => { const v = variants.find((x) => x.id === id); return v && nomVariante(v, study.initialVariantId); };
   return (
     <section className="studio-welcome" data-studio-etude={study.id} data-studio-archivee={study.archived || undefined}>
       <p className="studio-eyebrow">FADI / STUDIO</p>
@@ -474,9 +476,9 @@ function StudioEtude({ projectId, studyId, archives }: { projectId: string; stud
             return (
               <li key={v.id} style={carte} data-studio-variante-carte={v.id} data-studio-archivee={v.archived || undefined}>
                 <Link to={cheminVarianteStudio(projectId, study.id, v.id)}>
-                  <strong translate="no">{v.name}</strong>
+                  <strong translate="no">{nomVariante(v, study.initialVariantId)}</strong>
                   {initiale && <small>Variante initiale</small>}
-                  {v.derivedFrom && <small data-studio-provenance={v.derivedFrom.variantId} data-studio-provenance-mode={v.derivedFrom.mode ?? "version"}>{v.derivedFrom.mode === "copie" ? "Copie indépendante de : " : "Dérivée de : "}<span translate="no">{`${nomVariante(v.derivedFrom.variantId) ?? v.derivedFrom.variantId.slice(-8)} · ${v.derivedFrom.revisionId.slice(-8)}`}</span></small>}
+                  {v.derivedFrom && <small data-studio-provenance={v.derivedFrom.variantId} data-studio-provenance-mode={v.derivedFrom.mode ?? "version"}>{v.derivedFrom.mode === "copie" ? "Copie indépendante de : " : "Dérivée de : "}<span translate="no">{`${nomDe(v.derivedFrom.variantId) ?? v.derivedFrom.variantId.slice(-8)} · `}</span><NomRevision projectId={projectId} studyId={study.id} variantId={v.derivedFrom.variantId} id={v.derivedFrom.revisionId} /></small>}
                   {v.archived && <BadgeArchive />}
                   <span>Ouvrir la planche →</span>
                 </Link>
@@ -529,6 +531,7 @@ function DeriverVariante({ projectId, studyId, source }: { projectId: string; st
   const demande = useRef<{ nom: string; id: string } | null>(null);
   const navigate = useNavigate();
   const client = useQueryClient();
+  const nommerVariante = useNomVariante(projectId, studyId);
   const historique = useQuery({ queryKey: ["studio-revisions", projectId, studyId, source.id], queryFn: () => api.studioRevisions(projectId, studyId, source.id), retry });
   const date = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" }); };
   async function create(e: FormEvent) {
@@ -550,13 +553,13 @@ function DeriverVariante({ projectId, studyId, source }: { projectId: string; st
   return (
     <form className="studio-create" style={{ marginTop: 8 }} onSubmit={(e) => void create(e)} data-studio-deriver-formulaire={source.id}>
       <h3>Dériver une variante</h3>
-      <p>Copie d’une révision de : <span translate="no">{source.name}</span></p>
+      <p>Copie d’une révision de : <span translate="no">{nommerVariante(source.id, source.name)}</span></p>
       <p>La variante source n’est pas modifiée.</p>
       <label htmlFor={`studio-deriver-revision-${source.id}`}>Révision source</label>
       <select id={`studio-deriver-revision-${source.id}`} value={revision} onChange={(e) => setRevision(e.target.value)} data-studio-deriver-revision>
         <option value="">Tête (version courante)</option>
         {historique.data?.revisions.filter((r) => r.id !== source.headRevisionId).map((r) => (
-          <option key={r.id} value={r.id}>{`Révision ${r.id.slice(-8)} — ${date(r.createdAt)} — ${SOURCES_REVISION[r.source] ?? r.source}`}</option>
+          <option key={r.id} value={r.id} title={r.id}>{`Révision ${rangRevision(historique.data.revisions, r.id)} — ${date(r.createdAt)} — ${SOURCES_REVISION[r.source] ?? r.source}`}</option>
         ))}
       </select>
       {historique.isError && <p role="alert">Historique indisponible : seule la tête peut être choisie.</p>}

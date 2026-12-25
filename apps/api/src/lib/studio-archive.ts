@@ -19,7 +19,7 @@
  * préférences ne sont pas repris. Les contrôles d'intégrité (manifeste, empreintes) refusent toujours (422).
  */
 import { sql } from "drizzle-orm";
-import { validateStudioDocument } from "@parcours/atelier-model";
+import { validateStudioDocument, accord } from "@parcours/atelier-model";
 import { newId } from "./ids.js";
 import { archivedShareRole } from "./project-access.js";
 import { grantShare } from "./project-access-db.js";
@@ -222,7 +222,7 @@ export async function importStudioArchive(tx: Tx, projectId: string, importerId:
     if (declared.length) warnings.push(`Auteurs d'origine déclarés (non vérifiés) : ${declared.join(", ")}.`);
   }
   if (collision) {
-    warnings.push(`Données Studio non restaurées : leurs identifiants existent déjà dans cette base (projet d'origine présent) ; ${studioCount} étude(s) restent dans le projet d'origine.`);
+    warnings.push(`Données Studio non restaurées : leurs identifiants existent déjà dans cette base (projet d'origine présent) ; ${accord(studioCount, "étude reste", "études restent")} dans le projet d'origine.`);
   } else if (studioCount || tables.studio_publications.length) {
     let publications = tables.studio_publications;
     let extraEvents: StudioArchiveRow[] = [];
@@ -240,7 +240,7 @@ export async function importStudioArchive(tx: Tx, projectId: string, importerId:
       if (j.cleared) {
         const emailOf = new Map(section.accounts.map((a) => [a.id, a.email]));
         const who = j.clearedAccounts.map((id) => emailOf.get(id) || id).join(", ");
-        warnings.push(`Exigences : ${j.cleared} acceptation(s) de référence partenaire non reprise(s) (acceptant absent de cette base : ${who}) : les références redeviennent « non acceptées » et doivent être acceptées à nouveau.`);
+        warnings.push(`Exigences : ${accord(j.cleared, "acceptation de référence partenaire non reprise", "acceptations de référence partenaire non reprises")} (acceptant absent de cette base : ${who}) : les références redeviennent « non acceptées » et doivent être acceptées à nouveau.`);
       }
     } else {
       const d = distrustStudioPublications(publications, tables.studio_variants, importerId, new Date().toISOString(), () => newId("studio_publication_event"));
@@ -258,18 +258,18 @@ export async function importStudioArchive(tx: Tx, projectId: string, importerId:
     // Ajustements du métré (E.3-05) : journal append-only inséré tel quel (déclencheur UPDATE intact) ; archive non
     // vérifiée : auteurs = compte qui restaure (colonne author_id, comme tout acteur), contenu inchangé.
     await insertRows(tx, "studio_quantity_adjustments", tables.studio_quantity_adjustments);
-    if (!trusted && tables.studio_quantity_adjustments.length) warnings.push(`${tables.studio_quantity_adjustments.length} ajustement(s) du métré repris, attribué(s) au compte qui restaure : valeurs, motifs, dates et révisions d'origine conservés.`);
+    if (!trusted && tables.studio_quantity_adjustments.length) warnings.push(`${accord(tables.studio_quantity_adjustments.length, "ajustement du métré repris, attribué", "ajustements du métré repris, attribués")} au compte qui restaure : valeurs, motifs, dates et révisions d'origine conservés.`);
     // Feuilles composées puis dossiers qui les citent (E.3-02 / E.3-03) : définitions et ordre conservés tels quels.
     await insertRows(tx, "studio_sheets", tables.studio_sheets);
     await insertRows(tx, "studio_dossiers", tables.studio_dossiers);
-    if (clearedAcceptances) warnings.push(`${clearedAcceptances} acceptation(s) de référence partenaire non reprise(s) : les références redeviennent « non acceptées » et doivent être acceptées à nouveau.`);
+    if (clearedAcceptances) warnings.push(`${accord(clearedAcceptances, "acceptation de référence partenaire non reprise", "acceptations de référence partenaire non reprises")} : les références redeviennent « non acceptées » et doivent être acceptées à nouveau.`);
     // Volumes adressés par leur contenu : un volume déjà présent est le même fichier (même SHA-256).
     await insertRows(tx, "volumes", tables.volumes, "ignore");
     await insertRows(tx, "studio_publications", publications);
     await insertRows(tx, "studio_publication_events", [...tables.studio_publication_events, ...extraEvents]);
     restored = true;
-    if (downgraded) warnings.push(`${downgraded} publication(s) approuvée(s) ou diffusée(s) remise(s) « à relire » (en revue, diffusion retirée à la restauration) : manifeste et paquet conservés et lisibles, nouvelle approbation exigée avant toute diffusion.`);
-    if (reassigned.length) warnings.push(`Historique Studio : auteur technique réattribué au compte qui restaure pour ${reassigned.length} compte(s) absent(s) de cette base (${reassigned.join(", ")}).`);
+    if (downgraded) warnings.push(`${accord(downgraded, "publication approuvée ou diffusée remise", "publications approuvées ou diffusées remises")} « à relire » (en revue, diffusion retirée à la restauration) : manifeste et paquet conservés et lisibles, nouvelle approbation exigée avant toute diffusion.`);
+    if (reassigned.length) warnings.push(`Historique Studio : auteur technique réattribué au compte qui restaure pour ${accord(reassigned.length, "compte absent de cette base", "comptes absents de cette base")} (${reassigned.join(", ")}).`);
   }
   if (!trusted) return { warnings, trust, restored, downgraded };
 
@@ -288,7 +288,7 @@ export async function importStudioArchive(tx: Tx, projectId: string, importerId:
     });
   }
   const lostMembers = section.tables.project_members.length - members.length;
-  if (lostMembers > 0) warnings.push(`Droits : ${lostMembers} membre(s) non repris (compte absent de cette base ou compte qui restaure).`);
+  if (lostMembers > 0) warnings.push(`Droits : ${accord(lostMembers, "membre non repris", "membres non repris")} (compte absent de cette base ou compte qui restaure).`);
   const owner = section.accounts.find((a) => a.id === section.ownerId);
   if (owner && map.get(owner.id) !== importerId) warnings.push(`Droits : le propriétaire d'origine (${owner.email}) n'est pas propriétaire du projet restauré.`);
   // Préférences d'outils : reprises seulement pour un compte retrouvé qui n'en a pas (jamais écrasées).

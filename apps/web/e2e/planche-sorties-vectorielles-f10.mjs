@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/,"");
 const OUT = process.env.OUT ?? "atelier-captures/planche-sorties-vectorielles-f10";
@@ -13,7 +14,7 @@ const b={ ...a,id:f.console,transformation:a.transformation.map((n,i)=>i===3?n+3
 f.modele.racine.occurrences={ [a.id]:a,[b.id]:b };
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??undefined});
 try {
-  const ctx=await browser.newContext({viewport:{width:1440,height:900},locale:"fr-CH",acceptDownloads:true});
+  const ctx=await sectionsOuvertes(browser.newContext({viewport:{width:1440,height:900},locale:"fr-CH",acceptDownloads:true}));
   const page=await ctx.newPage();
   page.setDefaultTimeout(30000);
   const erreurs=[];page.on("pageerror",e=>erreurs.push(e.message));

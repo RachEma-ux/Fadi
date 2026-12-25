@@ -3358,7 +3358,7 @@ root.AtelierExport={build,filename,roads};
   // Le compte est celui qu'affiche l'onglet, posé par l'application ; le stockage est partagé entre onglets et peut déjà
   // nommer un autre compte. Il ne sert que si l'outil est ouvert seul.
   let compteDepart=null;try{compteDepart=parent!==window&&'fadiCompteOnglet' in parent?parent.fadiCompteOnglet:compteDe(localStorage.getItem('fadi.lastUser'));}catch{}
-  async function verifierCompte(){const depart=oubliCompte;let session;try{const r=await fetch('/auth/me',{credentials:'same-origin',cache:'no-store'});session=r.status===401?null:r.ok?(await r.json()).id:undefined;}catch{}if(depart!==oubliCompte)throw new DOMException('Compte changé','AbortError');if(session===undefined||!compteDepart)throw Error('identité du compte non vérifiée auprès du serveur.');if(session!==compteDepart){oublierConnexionCompte();try{parent.dispatchEvent(new Event('fadi-identite-changee'));}catch{}throw new DOMException('Compte changé','AbortError');}}
+  async function verifierCompte(){const depart=oubliCompte;let session;try{const r=await fetch('/auth/me',{credentials:'same-origin',cache:'no-store'});session=r.ok?(await r.json()).id:(await r.text(),r.status===401?null:undefined);}catch{}if(depart!==oubliCompte)throw new DOMException('Compte changé','AbortError');if(session===undefined||!compteDepart)throw Error('identité du compte non vérifiée auprès du serveur.');if(session!==compteDepart){oublierConnexionCompte();try{parent.dispatchEvent(new Event('fadi-identite-changee'));}catch{}throw new DOMException('Compte changé','AbortError');}}
   function registerTools(){
     const context=document.modelContext;if(!context?.registerTool)return;
     const lifecycle=new AbortController();window.addEventListener('pagehide',()=>lifecycle.abort(),{once:true});
@@ -3481,7 +3481,7 @@ root.AtelierExport={build,filename,roads};
     // ne se rebranche après une déconnexion.
     const oubliDepart=oubliCompte;
     const connecterMemorisee=()=>{if(oubliDepart!==oubliCompte||activeKey)return;let memorisee='';try{memorisee=localStorage.getItem(KEY_STORAGE)||'';}catch{}if(!memorisee)return;$('remember-key').checked=true;$('api-key').value=memorisee;connectSatellite(memorisee,true,false,true).catch(e=>{$('key-message').textContent=e.message;setSatelliteStatus('À reconnecter');$('map-notice').textContent=e.message;$('map-notice').classList.add('problem');});};
-    fetch(CLE_FOURNIE_URL+'?usage=parcelle',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>typeof j?.cle==='string'?j.cle:'').catch(()=>'')
+    fetch(CLE_FOURNIE_URL+'?usage=parcelle',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():r.text().then(()=>null)).then(j=>typeof j?.cle==='string'?j.cle:'').catch(()=>'')
       .then(cle=>cle&&oubliDepart===oubliCompte&&!activeKey?connectSatellite(cle,false,true).catch(()=>{$('key-message').textContent='';}):null).then(()=>{if(!cleFournie)connecterMemorisee();});
   }catch(e){$('validation').classList.add('error');$('validation').textContent=e.message;$('map-empty').hidden=false;$('map-empty').querySelector('strong').textContent='Carte indisponible';$('map-empty').querySelector('span').textContent=e.message;$('export-open').disabled=true;}
 })();

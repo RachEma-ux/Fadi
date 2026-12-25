@@ -10,6 +10,7 @@ import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_SCENE_PRESENTATION, type CommandeScenePresentation, type Disponibilite, type IdCommandeScenePresentation } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+import { NOMBRES } from "../../../lib/i18n";
 
 type PictogrammeCommande = CommandeScenePresentation["picto"];
 
@@ -17,8 +18,8 @@ const commande = (id: IdCommandeScenePresentation) => COMMANDES_SCENE_PRESENTATI
 
 /** Taille lisible d'un fichier : « 1,4 Mo », « 820 ko ». */
 export function tailleLisible(octets: number): string {
-  if (octets >= 1e6) return `${(octets / 1e6).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${t("planche.presentation.unite.mo")}`;
-  return `${Math.max(1, Math.round(octets / 1e3)).toLocaleString()} ${t("planche.presentation.unite.ko")}`;
+  if (octets >= 1e6) return `${(octets / 1e6).toLocaleString(NOMBRES, { maximumFractionDigits: 1 })} ${t("planche.presentation.unite.mo")}`;
+  return `${Math.max(1, Math.round(octets / 1e3)).toLocaleString(NOMBRES)} ${t("planche.presentation.unite.ko")}`;
 }
 
 function Ligne({ titre, valeur, detail, attr, octets }: { titre: string; valeur: string; detail: string; attr: string; octets?: number }) {
@@ -86,7 +87,7 @@ export function PanneauScenePresentation({
   lecture?: { readonly picto: PictogrammeCommande; readonly libelle: string; readonly motif: string | null; readonly onLire: () => void };
 }) {
   const tiret = "—";
-  const nombre = (n: number) => n.toLocaleString();
+  const nombre = (n: number) => n.toLocaleString(NOMBRES);
   const version = (triangles: number | undefined, taille: number | undefined) =>
     triangles === undefined ? tiret : t("planche.presentation.version.valeur", { triangles: nombre(triangles), taille: taille === undefined ? tiret : tailleLisible(taille) });
   const r = rapport;
@@ -110,7 +111,7 @@ export function PanneauScenePresentation({
         titre={t("planche.presentation.allegee")}
         valeur={version(r?.trianglesAllegee, tailles?.allegee)}
         octets={tailles?.allegee}
-        detail={t("planche.presentation.allegee.detail", { budget: nombre(budget), ecart: (ecart * 100).toLocaleString() })}
+        detail={t("planche.presentation.allegee.detail", { budget: nombre(budget), ecart: (ecart * 100).toLocaleString(NOMBRES) })}
       />
       {r && r.maillagesGardes > 0 && (
         <p className="inspecteur-aide planche-scene-p-avertissement" role="status" data-planche-scene-gardes>

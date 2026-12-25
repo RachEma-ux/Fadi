@@ -2,7 +2,7 @@ import { concevoirEscalierV2, calculEscalier, contexte, modifierEscalier, longue
 import { creerConfirmationEscalierDroitHote, type EtatHote, type FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import type { ReponseActionPanneau } from "./extensions-installees";
 import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
-import { traduireTexteInterface } from "../../../lib/i18n";
+import { traduireTexteInterface, NOMBRES } from "../../../lib/i18n";
 
 export const ACTION_ESCALIER_DROIT_NATIF = "poser-droit-natif";
 export const ACTION_POSER_ETUDE_ESCALIER = "poser-etude-native";
@@ -117,7 +117,7 @@ async function poserEscalierDroitDepuisCarteFr(o: ContextePose): Promise<Reponse
       ...(declare && estContexteEscalierDroitV2(contexteV2) ? { contexteV2 } : {}) },
   });
   if (!p) return refus("Pose refusée : vérifiez les niveaux, la volée et la paillasse.");
-  const fmt = new Intl.NumberFormat(o.langue === "en" ? "en" : "fr", { minimumFractionDigits: 3, maximumFractionDigits: 4 });
+  const fmt = new Intl.NumberFormat(NOMBRES, { minimumFractionDigits: 3, maximumFractionDigits: 4 });
   const mesure = (libelle: string, m: number) => `${libelle} : ${fmt.format(m)} m`;
   const hauteurSimulee = d?.hauteur;
   const recapitulatif = [
@@ -333,7 +333,7 @@ async function poserEtudeEscalierDepuisCarteFr(o: ContextePose): Promise<Reponse
   if(!p)return rive ? refus("Étude non posée : vérifiez les dimensions et l’appui du tronçon. Rien n’a été créé.") : refus("Étude refusée : vérifiez les niveaux, le giron, le rayon ou le palier.");
   try{
     if(d?.conception){
-      const fmt=new Intl.NumberFormat(o.langue==="en"?"en":"fr",{maximumFractionDigits:3});
+      const fmt=new Intl.NumberFormat(NOMBRES,{maximumFractionDigits:3});
       const mesure=(libelle:string,x:number)=>libelle+" : "+fmt.format(x)+" m";
       const rotationReelle = parametres.type === "divergent" ? [] : [
         "Rotation réelle : " + fmt.format(

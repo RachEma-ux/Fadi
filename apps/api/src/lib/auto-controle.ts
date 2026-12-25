@@ -16,6 +16,7 @@
  * TRUE par défaut) autorise l'approbation, alors marquée ; désactivée, l'approbation d'un dossier produit est refusée.
  * Aucun seuil : une seule révision suffit à signaler. Le diffuseur n'est pas concerné (seule l'approbation l'est).
  */
+import { accord } from "@parcours/atelier-model";
 
 export type SourceRevision = "authenticated-session" | "study-initialization" | "variant-initialization" | "variant-derivation" | "agent-mcp" | "variant-merge" | "variant-merge-undo";
 
@@ -79,7 +80,7 @@ export function evaluerAutoControle(e: EntreeAutoControle): ResultatAutoControle
 /** Message du refus 422 `self_approval_forbidden` (français, traduit à l'affichage par l'interface). */
 export function messageRefusAutoControle(r: Pick<ResultatAutoControle, "revisionsAuteur" | "soumisParLui">): string {
   const motifs = [
-    r.revisionsAuteur > 0 ? `vous avez produit ${r.revisionsAuteur} révision(s) de ce dossier` : null,
+    r.revisionsAuteur > 0 ? `vous avez produit ${accord(r.revisionsAuteur, "révision")} de ce dossier` : null,
     r.soumisParLui ? "vous l'avez soumis" : null,
   ].filter((m): m is string => m !== null);
   return `Approbation refusée : ${motifs.join(" et ")}, et l'auto-contrôle n'est pas autorisé pour votre compte. Demandez à un autre approbateur du projet.`;

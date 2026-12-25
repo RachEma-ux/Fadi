@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SelectionContexteStudio05 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
+import { NOMBRES } from "../../../lib/i18n";
 import { lireSite, type SiteOuvert } from "../../../lib/sites/client";
 import { MESSAGES_MOBILITE as M, MOTIFS_MOBILITE } from "./messages-mobilite";
 import { SectionPliee } from "./SectionPliee";
@@ -43,7 +44,7 @@ export function coucheEmployable(c: CoucheCatalogue, type: "point" | "ligne", ch
     !!c.version.periode?.trim() && champs.every(k => c.proprietesExposees?.includes(k));
 }
 
-const nombre = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+const nombre = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 1 });
 /** Valeur rendue par la route : mètres, ou secondes écrites en minutes et secondes. */
 export function texteValeur(valeur: number, unite: "m" | "s"): string {
   if (unite === "m") return `${nombre.format(valeur)} m`;
@@ -216,7 +217,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
                 <div><dt>{M.resultat}</dt><dd>{resultat.motif
                   ? <>{M.nonEvalue} : <span>{MOTIFS_MOBILITE[resultat.motif] ?? MOTIFS_MOBILITE["indisponible"]}</span></>
                   : typeof resultat.valeur === "number" && resultat.unite
-                    ? <output translate="no">{texteValeur(resultat.valeur, resultat.unite)}</output>
+                    ? <output>{texteValeur(resultat.valeur, resultat.unite)}</output>
                     : M.nonEvalue}</dd></div>
               )}
               {offreSeule && resultat.motif && <div><dt>{M.offre}</dt><dd>{M.nonEvalue} : <span>{MOTIFS_MOBILITE[resultat.motif] ?? MOTIFS_MOBILITE["indisponible"]}</span></dd></div>}

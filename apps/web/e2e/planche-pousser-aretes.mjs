@@ -11,6 +11,7 @@ import { mkdirSync } from "node:fs";
 import { chromium, devices } from "playwright";
 import { ecarterBarreActions } from "./lib-barre.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures/planche-pousser-aretes";
@@ -155,7 +156,7 @@ async function outilPret(page) {
 
 // ————————————————————————————————————————————————————————————— Desktop
 {
-  const ctx = await browser.newContext({ viewport: { width: 1536, height: 864 }, locale: "fr-FR" });
+  const ctx = await sectionsOuvertes(browser.newContext({ viewport: { width: 1536, height: 864 }, locale: "fr-FR" }));
   const s = await preparer(ctx);
   const { page } = s;
   const { etat, survoler, cliquer, saisir, consigne, contient, segment, vider } = aides(page);
@@ -300,7 +301,7 @@ async function outilPret(page) {
 
 // ————————————————————————————————————————————————————————————— Téléphone (390 px, tactile)
 {
-  const ctx = await browser.newContext({ ...devices["iPhone 13"], locale: "fr-FR" });
+  const ctx = await sectionsOuvertes(browser.newContext({ ...devices["iPhone 13"], locale: "fr-FR" }));
   const s = await preparer(ctx);
   const { page } = s;
   const { etat, ecran, saisir, contient, segment } = aides(page);

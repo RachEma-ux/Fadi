@@ -4,14 +4,21 @@ import {
   type ScenarioEconomique, type SourceEconomique, type ValeurEconomique,
 } from "@parcours/domain-model";
 import { LANGUE, LOCALE } from "../../../../lib/i18n";
+import { accorder, gabarit } from "./gabarit";
+import { useBrouillon, useModifieeDepuis } from "./brouillons";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
   avecPoste, avertissementsAffiches, changementPoste, identifiantLibre, totalParts, ligneAffichee, nouveauPoste, nouveauScenario, origineAffichee,
   posteDeSaisie, postesLiesMetre, postesNonEvalues, saisieDePoste, sansPoste, type EtatSaisi, type SaisiePoste, type SaisieValeur,
 } from "./estimation";
 import { FluxEtude } from "./FluxEtude";
+import { SectionPliee } from "../../analyse-sites/SectionPliee";
+import { resumePostes, resumeResultat } from "./resumes-sections";
+import { useSection } from "./sections-etude";
 import { requalifierScenarios, sourceIndisponible, useIndisponibles } from "./requalification";
-import { LIBELLE_MONTANT_STUDIO06, LIBELLES_FLUX_STUDIO06, MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, MESSAGES_POSTES as MP, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
+import {
+  LIBELLE_MONTANT_STUDIO06, LIBELLES_FLUX_STUDIO06, MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, MESSAGES_POSTES as MP, TEXTES_CHIFFRES_STUDIO06, TEXTES_SECTIONS_STUDIO06,
+} from "./messages";
 
 const MONTANT = <span translate="no">{LIBELLE_MONTANT_STUDIO06[LANGUE]}</span>;
 
@@ -186,6 +193,7 @@ function FormulairePoste({ initiale, nouveau, autres, sources, appliquer, annule
 }) {
   const [s, modifier] = useState(initiale);
   const [motif, setMotif] = useState<string | null>(null);
+  useBrouillon(useModifieeDepuis(s.id, s), "analyser", "analyser-postes", "[data-studio-poste-formulaire]");
   const valider = () => {
     const r = posteDeSaisie(s, sources);
     if (!r.ok) { setMotif(r.motif); return; }
@@ -277,7 +285,7 @@ const cite = (t: string) => (LANGUE === "fr" ? `« ${t} »` : `\u201c${t}\u201d`
 function TotalPartiel({ valorises, comptes, liste }: { valorises: number; comptes: number; liste: { libelle: string; motif: string }[] }) {
   return (
     <>
-      <span translate="no">{CHIFFRES.totalPartiel.replace("{0}", String(valorises)).replace("{1}", String(comptes))}</span>{" "}
+      <span translate="no">{gabarit(CHIFFRES.totalPartiel, accorder(CHIFFRES.postesValorises, valorises, LANGUE), comptes)}</span>{" "}
       <span>{MP.nonEvalueListe}</span>
       {liste.map((p, i) => (
         <span key={i}>{" "}<span translate="no">{cite(p.libelle)} (</span><span>{p.motif}</span><span translate="no">){i < liste.length - 1 ? "," : "."}</span></span>
@@ -337,8 +345,40 @@ function OrigineMontant({ p, montant, devise, revision, avant }: {
  * Onglet Analyser, ECO-L03 : scénarios et estimation initiale, enregistrés avec l'étude. La valorisation est
  * celle du contrat ; sans devise déclarée dans Cadrer, aucun montant n'est évalué.
  */
-export function EstimationEtude({ scenarios, modifier, sources, devise, pas = null, horizon = null, date = null, enregistres = [] }: {
+/**
+ * Barre des scénarios : un onglet par scénario et « Ajouter un scénario ». Dans la page, au-dessus des sections
+ * d'Analyser, qu'elle commande toutes (demande, postes, résultat, flux) ; pliée dans une section, elle serait cachée.
+ */
+export function BarreScenarios({ scenarios, actif, choisir, ajouter }: {
+  scenarios: readonly ScenarioEconomique[]; actif: string | null; choisir: (id: string) => void; ajouter: () => void;
+}) {
+  const clavier = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (actif === null || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
+    const i = scenarios.findIndex((s) => s.id === actif) + (e.key === "ArrowRight" ? 1 : scenarios.length - 1);
+    const suivant = scenarios[i % scenarios.length]!;
+    choisir(suivant.id);
+    e.currentTarget.querySelector<HTMLButtonElement>(`[data-studio-scenario-onglet="${suivant.id}"]`)?.focus();
+  };
+  return (
+    <div className="studio-economie-barre" data-studio-scenarios-barre>
+      {scenarios.length > 0 && (
+        <div role="tablist" aria-label={M.scenarios} onKeyDown={clavier}>
+          {scenarios.map((s) => (
+            <button key={s.id} type="button" role="tab" aria-selected={s.id === actif} tabIndex={s.id === actif ? 0 : -1}
+              onClick={() => choisir(s.id)} data-studio-scenario-onglet={s.id} translate="no">{s.id}</button>
+          ))}
+        </div>
+      )}
+      <button type="button" onClick={ajouter} data-studio-scenario-ajouter><IconeAnalyse nom="plus" taille={18} />{M.ajouterScenario}</button>
+    </div>
+  );
+}
+
+export function EstimationEtude({ scenarios, modifier, sources, devise, pas = null, horizon = null, date = null, enregistres = [], actif: actifPage, choisir }: {
   scenarios: readonly ScenarioEconomique[];
+  /** Scénario affiché, tenu par la page avec sa barre ; absent : la section tient le sien et montre la barre. */
+  actif?: string | null;
+  choisir?: (id: string | null) => void;
   /** ECO-L04c : scénarios de la révision enregistrée, pour nommer ce qui a changé dans un poste. */
   enregistres?: readonly ScenarioEconomique[];
   modifier: (f: (courants: ScenarioEconomique[]) => ScenarioEconomique[]) => void;
@@ -350,10 +390,18 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
   date?: string | null;
 }) {
   const indisponibles = useIndisponibles();
-  const [actif, setActif] = useState<string | null>(null);
+  const [interne, setInterne] = useState<string | null>(null);
+  const actif = choisir ? actifPage ?? null : interne;
+  const setActif = choisir ?? setInterne;
   const [edition, setEdition] = useState<{ saisie: SaisiePoste; nouveau: boolean } | null>(null);
   const [origine, setOrigine] = useState<string | null>(null);
   const scenario = scenarios.find((s) => s.id === actif) ?? scenarios[0] ?? null;
+  // Un autre scénario affiché ferme le formulaire de poste ouvert sur le précédent.
+  const [vu, setVu] = useState(scenario?.id ?? null);
+  if ((scenario?.id ?? null) !== vu) { setVu(scenario?.id ?? null); setEdition(null); }
+  const sectionPostes = useSection("analyser-postes");
+  const sectionResultat = useSection("analyser-resultat");
+  const TS = TEXTES_SECTIONS_STUDIO06[LANGUE];
   const changer = (f: (s: ScenarioEconomique) => ScenarioEconomique) => {
     if (!scenario) return;
     modifier((c) => c.map((s) => (s.id === scenario.id ? f(s) : s)));
@@ -364,22 +412,14 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
     setActif(s.id);
     setEdition(null);
   };
-  const clavier = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!scenario || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
-    const i = scenarios.findIndex((s) => s.id === scenario.id) + (e.key === "ArrowRight" ? 1 : scenarios.length - 1);
-    const suivant = scenarios[i % scenarios.length]!;
-    setActif(suivant.id);
-    setEdition(null);
-    e.currentTarget.querySelector<HTMLButtonElement>(`[data-studio-scenario-onglet="${suivant.id}"]`)?.focus();
-  };
-
   if (!scenario) {
     return (
-      <section className="studio-economie-bloc" data-studio-estimation data-etat="vide">
-        <h2>{M.titre}</h2>
-        <p>{M.intro}</p>
-        <p>{M.vide}</p>
-        <button type="button" onClick={ajouterScenario} data-studio-scenario-ajouter><IconeAnalyse nom="plus" taille={18} />{M.ajouterScenario}</button>
+      <section className="studio-economie-bloc studio-economie-pliable" data-studio-estimation data-etat="vide">
+        <SectionPliee titre={M.titre} resume={TS.sansScenario} resumeHorsTraduction {...sectionPostes}>
+          <p>{M.intro}</p>
+          <p>{M.vide}</p>
+          {!choisir && <button type="button" onClick={ajouterScenario} data-studio-scenario-ajouter><IconeAnalyse nom="plus" taille={18} />{M.ajouterScenario}</button>}
+        </SectionPliee>
       </section>
     );
   }
@@ -402,22 +442,16 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
     return liste.length === 0 ? null : { valorises: ls.filter((l) => l.etat === "valorise").length, comptes: ls.length, liste };
   };
   const lieMetre = postesLiesMetre([scenario]).length > 0;
+  const rPostes = resumePostes(scenario.postes.length, nonEvalues.map((n) => n.libelle), devise !== null, lieMetre, LANGUE);
+  const rResultat = resumeResultat(v.couverture.valorises, v.couverture.comptes, nonEvalues.map((n) => n.libelle), devise !== null, LANGUE);
   const posteOrigine = scenario.postes.find((p) => p.id === origine);
   const ligneOrigine = posteOrigine ? lignes.get(posteOrigine.id) : undefined;
   return (
     <>
-      <section className="studio-economie-bloc" data-studio-estimation data-etat="scenarios">
-        <h2>{M.titre}</h2>
+      <section className="studio-economie-bloc studio-economie-pliable" data-studio-estimation data-etat="scenarios">
+        <SectionPliee titre={M.titre} resume={rPostes.texte} ton={rPostes.bloquant ? "erreur" : undefined} resumeHorsTraduction {...sectionPostes}>
         <p>{M.intro}</p>
-        <div className="studio-economie-barre">
-          <div role="tablist" aria-label={M.scenarios} onKeyDown={clavier}>
-            {scenarios.map((s) => (
-              <button key={s.id} type="button" role="tab" aria-selected={s.id === scenario.id} tabIndex={s.id === scenario.id ? 0 : -1}
-                onClick={() => { setActif(s.id); setEdition(null); }} data-studio-scenario-onglet={s.id} translate="no">{s.id}</button>
-            ))}
-          </div>
-          <button type="button" onClick={ajouterScenario} data-studio-scenario-ajouter><IconeAnalyse nom="plus" taille={18} />{M.ajouterScenario}</button>
-        </div>
+        {!choisir && <BarreScenarios scenarios={scenarios} actif={scenario.id} choisir={(id) => { setActif(id); setEdition(null); }} ajouter={ajouterScenario} />}
         <div className="studio-economie-champs">
           <label>
             <span>{M.nomScenario}</span>
@@ -486,6 +520,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
         <button type="button" onClick={() => setEdition({ saisie: nouveauPoste(identifiantLibre(scenario.postes.map((p) => p.id), "p")), nouveau: true })} data-studio-poste-ajouter>
           <IconeAnalyse nom="plus" taille={18} />{M.ajouterPoste}
         </button>
+        </SectionPliee>
       </section>
       {posteOrigine && ligneOrigine?.etat === "valorise" && (
         <OrigineMontant p={posteOrigine} montant={ligneOrigine.montant} devise={devise} revision={scenario.revision}
@@ -496,8 +531,8 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
           autres={scenario.postes.filter((p) => p.id !== edition.saisie.id)}
           appliquer={(p) => { changer((s) => avecPoste(s, p)); setEdition(null); }} annuler={() => setEdition(null)} />
       )}
-      <section className="studio-economie-bloc" data-studio-estimation-resultat>
-        <h2 translate="no">{CHIFFRES.titreResultat.replace("{0}", () => scenario.nom)}</h2>
+      <section className="studio-economie-bloc studio-economie-pliable" data-studio-estimation-resultat>
+        <SectionPliee titre={<span translate="no">{CHIFFRES.titreResultat.replace("{0}", () => scenario.nom)}</span>} resume={rResultat.texte} resumeHorsTraduction {...sectionResultat}>
         {devise === null && <p className="studio-economie-message" data-ton="erreur" role="alert">{M.deviseAbsente}</p>}
         {nonEvalues.length > 0 && (
           <p className="studio-economie-message" data-ton="erreur" role="status" data-studio-total-partiel>
@@ -518,7 +553,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
             <dt>{M.couverture}</dt>
             <dd>
               <strong translate="no">{v.couverture.valorises} / {v.couverture.comptes}</strong>
-              <small>{M.couvertureTexte.replace("{0}", String(v.couverture.valorises)).replace("{1}", String(v.couverture.comptes))}</small>
+              <small translate="no">{gabarit(CHIFFRES.couverture, accorder(CHIFFRES.postesValorises, v.couverture.valorises, LANGUE), accorder(CHIFFRES.postesRetenus, v.couverture.comptes, LANGUE))}</small>
             </dd>
           </div>
         </dl>
@@ -527,6 +562,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
             {avertissements.map((a) => <li key={a} translate="no">{a}</li>)}
           </ul>
         )}
+        </SectionPliee>
       </section>
       <FluxEtude key={scenario.id} document={document} scenario={scenario} changer={changer} date={date} />
     </>

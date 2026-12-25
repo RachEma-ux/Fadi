@@ -3,10 +3,10 @@ import {
   METHODE_RATIO_VARIANTE, type ApercuVariantes, type ComparaisonEvaluee, type IntentionComparaison, type RevisionEtude,
 } from "@parcours/domain-model";
 import { Icon } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { ApercuVariante, LegendeApercu } from "./ApercuVariante";
 import type { EtatLectureComparaison } from "./comparaison-client";
-import { CriteresEtPoids, type EnregistrementEtude, type LectureCritere } from "./CriteresEtPoids";
+import { CriteresEtPoids, pourcentage, type EnregistrementEtude, type LectureCritere } from "./CriteresEtPoids";
 import { MComparaison as M, MESSAGES_PERSISTANCE } from "./messages";
 import { ContraintesDures, type LectureContrainte } from "./ContraintesDures";
 import { contrainteDe, contraintesValides, criteresValides, ouvrirSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
@@ -30,9 +30,10 @@ interface Colonne {
   analyse: VarianteEvaluee | undefined;
 }
 
-const entier = new Intl.NumberFormat(LOCALE);
+const entier = new Intl.NumberFormat(NOMBRES);
+/** Affiché sous translate="no" : la traduction n'y passe pas. */
 const nombre = new Intl.NumberFormat(LOCALE, { maximumSignificantDigits: 17 });
-const pourcentage = new Intl.NumberFormat(LOCALE, { style: "percent", maximumFractionDigits: 2 });
+const pourcentageLu = new Intl.NumberFormat(LOCALE, { style: "percent", maximumFractionDigits: 2 });
 /** Séparateur décimal des nombres repris dans les champs, celui de la langue affichée. */
 const SEPARATEUR = nombre.formatToParts(0.5).find(partie => partie.type === "decimal")?.value ?? ",";
 const memesReferences = (a: RevisionEtude, b: RevisionEtude) => a.id === b.id && a.revision === b.revision;
@@ -47,21 +48,22 @@ function raison(motif: Motif): string {
 }
 
 /** Ce qui sépare un nombre du signe %, dans la langue affichée : « 25,00 % », « 25.00% ». */
-const AVANT_POURCENT = pourcentage.formatToParts(0).find(partie => partie.type === "literal")?.value ?? "";
+const AVANT_POURCENT = pourcentageLu.formatToParts(0).find(partie => partie.type === "literal")?.value ?? "";
 const avecUnite = (valeur: string, unite: string) => valeur + (unite === "%" ? AVANT_POURCENT : " ") + unite;
 
 interface Quantite { valeur: number; unite: string; precision?: number | undefined }
 
-/** Sa précision limite les décimales affichées ; la preuve scellée garde la valeur entière. */
-function formatDe({ precision }: Quantite): { format: Intl.NumberFormat; decimales: number } {
-  if (!precision) return { format: nombre, decimales: 0 };
+/** Sa précision limite les décimales affichées ; la preuve scellée garde la valeur entière. `enTexte` : dans une phrase traduite. */
+function formatDe({ precision }: Quantite): { format: Intl.NumberFormat; enTexte: Intl.NumberFormat; decimales: number } {
+  if (!precision) return { format: nombre, enTexte: entier, decimales: 0 };
   const decimales = Math.min(20, Math.max(0, -Math.floor(Math.log10(precision))));
-  return { decimales, format: new Intl.NumberFormat(LOCALE, { minimumFractionDigits: decimales, maximumFractionDigits: decimales }) };
+  const options = { minimumFractionDigits: decimales, maximumFractionDigits: decimales };
+  return { decimales, format: new Intl.NumberFormat(LOCALE, options), enTexte: new Intl.NumberFormat(NOMBRES, options) };
 }
 
 function Valeur({ mesure }: { mesure: Quantite }) {
   const { valeur, unite, precision } = mesure;
-  const { format, decimales } = formatDe(mesure);
+  const { format, enTexte, decimales } = formatDe(mesure);
   if (!precision) return <span translate="no">{avecUnite(format.format(valeur), unite)}</span>;
   // La précision s'arrondit vers le haut : elle n'est jamais annoncée meilleure qu'elle n'est.
   const arrondie = Math.ceil(precision * 10 ** decimales) / 10 ** decimales;
@@ -69,8 +71,8 @@ function Valeur({ mesure }: { mesure: Quantite }) {
     <span translate="no">{avecUnite(format.format(valeur), unite)}</span>
     {/* L'écart d'un pourcentage se dit en points : « ± 0,04 % » se lirait comme une part de la valeur. */}
     <div>{unite === "%"
-      ? texte(arrondie < 2 ? M.preuves.point : M.preuves.points, format.format(arrondie))
-      : texte(M.preuves.precision, `${format.format(arrondie)} ${unite}`)}</div>
+      ? texte(arrondie < 2 ? M.preuves.point : M.preuves.points, enTexte.format(arrondie))
+      : texte(M.preuves.precision, `${enTexte.format(arrondie)} ${unite}`)}</div>
   </>;
 }
 
@@ -177,7 +179,7 @@ function BaseCommune({ colonnes, criteres, zones, couches }: {
           [M.preuves.base.periode, <Declare valeur={periode} sinon={M.preuves.nonDeclare} />],
           [M.preuves.base.resolution,
             <Declare valeur={base.resolution && `${nombre.format(base.resolution.pas)} ${base.resolution.unite}`} sinon={M.preuves.nonDeclare} />],
-          [M.preuves.base.couverture, <span translate="no">{pourcentage.format(base.couverture.proportion)}</span>],
+          [M.preuves.base.couverture, <span translate="no">{pourcentageLu.format(base.couverture.proportion)}</span>],
         ];
         return (
           <section key={colonne.emplacement + index} className="as-comparaison-provenance">
@@ -212,7 +214,7 @@ function Matrice({ colonnes, criteres }: { colonnes: Colonne[]; criteres: readon
                   <b className="as-comparaison-etiquette" aria-hidden="true"><NomVariante colonne={colonnes[i]!} /></b>
                   {mesure && "valeur" in mesure && <Valeur mesure={mesure} />}
                   <div>{mesure?.etat === "evaluee"
-                    ? texte(M.preuves.normalisee, pourcentage.format(mesure.normalisee)) : M.nonEvalue}</div>
+                    ? texte(M.preuves.normalisee, pourcentage(mesure.normalisee)) : M.nonEvalue}</div>
                 </td>)}
                 <td className="as-comparaison-motifs">{mesures.map((mesure, i) => mesure?.etat === "evaluee" ? null : (
                   <div key={colonnes[i]!.emplacement}>
@@ -310,7 +312,7 @@ function Cartes({ colonnes, profil, choisies, zones, reprise, contraintesSaisies
             <p>{admissibilite(analyse, contraintesSaisies)}</p>
             {motif && motif !== "contrainte_echouee" && <p>{motif === "revision_incompatible" ? M.zoneRevisee : raison(motif)}</p>}
             {mesuresDecisives(analyse, seuils, couches).map((ligne, i) => <p key={i}>{ligne}</p>)}
-            {score?.etat === "evaluee" && <p>{texte(M.score, pourcentage.format(score.score))}</p>}
+            {score?.etat === "evaluee" && <p>{texte(M.score, pourcentage(score.score))}</p>}
             {score?.etat === "non_evaluee" && score.motif !== motif && <p>{raison(score.motif)}</p>}
             {position && <p>{texte(position.scenarios.length > 1 ? M.rangEgalite : M.rang, entier.format(position.rang))}</p>}
             {changement && <p>{texte(changement === "revisee" ? M.zoneReviseeDepuis : M.zoneRetiree, scenario.revision)}</p>}
@@ -344,8 +346,8 @@ function Sensibilite({ sensibilite, colonnes, criteres }: {
             const index = criteres.findIndex(c => c.id === contribution.critereId);
             return index < 0 ? [] : [<div key={contribution.critereId}>
               <dt><NomCritere critere={criteres[index]!} index={index} /></dt>
-              <dd>{texte(M.sensibilite.ecartInitial, pourcentage.format(contribution.ecartInitial))}</dd>
-              <dd>{texte(M.sensibilite.ecartVarie, pourcentage.format(contribution.ecartVarie))}</dd>
+              <dd>{texte(M.sensibilite.ecartInitial, pourcentage(contribution.ecartInitial))}</dd>
+              <dd>{texte(M.sensibilite.ecartVarie, pourcentage(contribution.ecartVarie))}</dd>
             </div>];
           })}
         </dl>

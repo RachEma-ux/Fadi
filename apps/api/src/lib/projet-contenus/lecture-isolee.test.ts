@@ -11,7 +11,7 @@ describe("lecture isolée d'un contenu montré", () => {
     const lue = await lire(planche());
     if (lue?.etat !== "lu" || !lue.reponse.ok) throw new Error("copie attendue");
     expect(Object.keys(JSON.parse(lue.reponse.copie).racine.faces)).toHaveLength(1);
-    expect(await lire(planche(), false)).toEqual({ etat: "lu", reponse: { ok: true, copie: "", sonsRetires: [] } });
+    expect(await lire(planche(), false)).toEqual({ etat: "lu", reponse: { ok: true, copie: "", sonsRetires: [], facesRetirees: 0 } });
     expect(await lire(planche(modele, "EPSG 2154"))).toMatchObject({ reponse: { ok: false, motif: "texte-coordonnees" } });
     expect(await lire(null)).toBeNull();
   }, 30_000);

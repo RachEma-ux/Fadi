@@ -16,6 +16,7 @@ import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { nommeRevision } from "./lib-nom-revision.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const RELAIS = fileURLToPath(new URL("../../api/scripts/studio-mcp-stdio.mjs", import.meta.url));
@@ -91,7 +92,7 @@ try {
   const boite = page.locator("[data-studio-illustration]");
   await boite.waitFor();
   await boite.locator('[data-studio-fournisseur="externe"]').waitFor();
-  check("boîte : source = rendu du modèle de la révision affichée", (await boite.locator("[data-studio-illustration-source]").textContent()).includes(modele.id.slice(-8)));
+  check("boîte : source = rendu du modèle de la révision affichée", await nommeRevision(boite.locator("[data-studio-illustration-source]"), modele.id, "révision "));
   check("boîte : fournisseur local « sans IA » disponible ; service externe non configuré annoncé indisponible", (await boite.locator('[data-studio-fournisseur="local-derive"][data-studio-disponible="oui"]').count()) === 1 && (await boite.locator('[data-studio-fournisseur="externe"][data-studio-disponible="non"] input[disabled]').count()) === 1);
   await boite.locator("[data-studio-illustration-style]").selectOption("lavis");
   await boite.locator("[data-studio-illustration-generer]").click();

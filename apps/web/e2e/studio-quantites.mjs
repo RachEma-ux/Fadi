@@ -197,7 +197,7 @@ try {
   check("CSV : colonnes brute, ajustée, retenue, motif, auteur, date, écart, statut, révision, valeur à revoir",
     ["Valeur dérivée", "Valeur ajustée", "Valeur retenue", "Motif de l’ajustement", "Auteur", "Date", "Écart d’ajustement", "Statut de l’ajustement", "Révision de l’ajustement", "Valeur à revoir (non retenue)"].every((c) => entetes.includes(c)), lignes[0]);
   const col = (l, nom) => l.split(";")[entetes.indexOf(nom)];
-  const ligneL1 = lignes.find((l) => l.split(";")[2] === "l1" && l.split(";")[5] === "Longueur") ?? "";
+  const ligneL1 = lignes.find((l) => col(l, "Identifiant") === "l1" && l.split(";")[5] === "Longueur") ?? "";
   check("CSV : l1 brute 5, ajustée 5,2, écart 0,2, en vigueur, révision de tête, motif et auteur",
     col(ligneL1, "Valeur dérivée") === "5" && col(ligneL1, "Valeur ajustée") === "5,2" && col(ligneL1, "Valeur retenue") === "5,2" && col(ligneL1, "Écart d’ajustement") === "0,2"
     && col(ligneL1, "Statut de l’ajustement") === "en vigueur" && col(ligneL1, "Révision de l’ajustement") === rev2 && col(ligneL1, "Motif de l’ajustement") === "Nouveau relevé" && col(ligneL1, "Auteur") === email, ligneL1);

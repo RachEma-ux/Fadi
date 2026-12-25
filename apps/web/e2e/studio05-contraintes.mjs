@@ -79,6 +79,9 @@ async function services(page, journal) {
     return p === `/studio05/api/studies/${ETUDE.id}` && journal.etude
       ? r.fulfill({ json: journal.etude }) : r.fulfill({ status: 404, json: { error: "not_found" } });
   });
+  // ASP-L11 : le panneau Études lit les sources et les reçus de scénarios ; aucun ici (`studio05-scenarios.mjs` les couvre).
+  await page.route((url) => url.pathname.startsWith("/studio05/api/scenarios/sources/"), (r) => r.fulfill({ json: { sources: [] } }));
+  await page.route((url) => /^\/studio05\/api\/studies\/[^/]+\/scenarios$/.test(url.pathname), (r) => r.fulfill({ json: { scenarios: [] } }));
   await page.route(chemin("/geodata/api/contraintes-site"), async (r) => {
     const q = Object.fromEntries(new URL(r.request().url()).searchParams);
     journal.lectures.push(q);

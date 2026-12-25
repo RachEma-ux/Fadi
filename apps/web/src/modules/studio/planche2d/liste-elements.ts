@@ -6,6 +6,7 @@
  */
 import type { StudioDimension, StudioDocument, StudioShape } from "@parcours/atelier-model";
 import { estSelectionnable, listeCalques } from "./calques";
+import { accord } from "@parcours/atelier-model";
 
 /** Libellé de type affiché (interface, traduit par le dictionnaire anglais). */
 export const TYPES_ELEMENT: Record<StudioShape["type"] | "dimension", string> = {
@@ -14,8 +15,6 @@ export const TYPES_ELEMENT: Record<StudioShape["type"] | "dimension", string> = 
 
 export interface ElementListe {
   id: string;
-  /** Identifiant court (8 premiers caractères), affiché ; l'identifiant complet reste dans `id`. */
-  court: string;
   type: string;
   layerId: string;
   /** Hauteur et base saisies, ou null (objet plat, ou cote). */
@@ -36,12 +35,10 @@ export interface GroupeListe {
   elements: ElementListe[];
 }
 
-export const idCourt = (id: string): string => (id.length > 8 ? id.slice(0, 8) : id);
-
 function element(doc: StudioDocument, o: StudioShape | StudioDimension, layerId: string): ElementListe {
   const ex: { base: number; height: number; thickness?: number } | undefined = o.type === "dimension" ? undefined : o.extrusion;
   return {
-    id: o.id, court: idCourt(o.id), type: o.type, layerId,
+    id: o.id, type: o.type, layerId,
     extrusion: ex ? { base: ex.base, height: ex.height, ...(ex.thickness !== undefined ? { thickness: ex.thickness } : {}) } : null,
     aResoudre: o.type === "dimension" && o.toResolve === true,
     selectionnable: estSelectionnable(doc, o.layerId),
@@ -113,8 +110,8 @@ export function focusApresSuppression(ordre: readonly string[], supprimes: reado
 export function annonce(avant: { selection: number; total: number } | null, apres: { selection: number; total: number }): string | null {
   if (!avant) return null;
   const morceaux: string[] = [];
-  if (apres.total < avant.total) morceaux.push(`${avant.total - apres.total} élément(s) retiré(s) du dessin`);
-  else if (apres.total > avant.total) morceaux.push(`${apres.total - avant.total} élément(s) ajouté(s) au dessin`);
-  if (apres.selection !== avant.selection || morceaux.length) morceaux.push(apres.selection === 0 ? "Aucun élément sélectionné" : `${apres.selection} élément(s) sélectionné(s)`);
+  if (apres.total < avant.total) morceaux.push(accord(avant.total - apres.total, "élément retiré du dessin", "éléments retirés du dessin"));
+  else if (apres.total > avant.total) morceaux.push(accord(apres.total - avant.total, "élément ajouté au dessin", "éléments ajoutés au dessin"));
+  if (apres.selection !== avant.selection || morceaux.length) morceaux.push(apres.selection === 0 ? "Aucun élément sélectionné" : accord(apres.selection, "élément sélectionné", "éléments sélectionnés"));
   return morceaux.length ? `${morceaux.join(" ; ")}.` : null;
 }

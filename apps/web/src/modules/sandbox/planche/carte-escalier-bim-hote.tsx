@@ -7,6 +7,7 @@ import { preparerActionsBimEscalier, type CapacitesBimEscalier, type CibleBimEsc
 import { capacitesLectureBimNatives, prouverCarteEscalierActive } from "./escaliers-v2-bim-hote";
 import { SectionPliable } from "./section-pliable";
 import { CHEMINS_ICONES_ESCALIERS, ICONE_ACTION_RESULTAT_BIM, ICONE_CALCUL_RESULTAT_BIM, ICONE_COMMANDE_BIM, type NomIconeEscalier } from "./icones-escaliers";
+import { NOMBRES } from "../../../lib/i18n";
 
 /** Icône Tabler de la commande, au trait, couleur du texte du bouton ; décorative, le libellé reste le nom accessible. */
 function IconeEscalier({ nom }: { nom: NomIconeEscalier }) {
@@ -210,7 +211,7 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
   if (!actions) return null;
   const forme = lireFormeRadiale(cible.modele, cible.occurrence);
   const ne = "Non évalué";
-  const nombres = new Intl.NumberFormat(langue, { maximumFractionDigits: 3 });
+  const nombres = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 3 });
   const quantite = (v: unknown, unite: string) => typeof v === "number" && Number.isFinite(v) ? `${nombres.format(v)} ${unite}`.trim() : ne;
   const regles = [
     resultat?.etat === "quantitatifs" && Object.hasOwn(resultat.donnees, "hauteurPoseeM")

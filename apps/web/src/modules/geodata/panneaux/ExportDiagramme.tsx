@@ -145,7 +145,7 @@ export function ExportDiagramme({ reference, calques, fermer, actualiser, espace
       <dt>{texteGlb.revision}</dt><dd>{reference.revision}</dd>
       <dt>{texteGlb.presentation}</dt><dd>{espacementGlb > 0 ? texteGlb.eclate : texteGlb.axonometrie}</dd>
       {espacementGlb > 0 && <><dt>{texteGlb.espacement}</dt>
-        <dd>{espacementGlb.toLocaleString(document.documentElement.lang)}</dd></>}
+        <dd translate="no">{espacementGlb.toLocaleString(document.documentElement.lang)}</dd></>}
     </dl> : <>
       <fieldset>
         <legend>Format</legend>

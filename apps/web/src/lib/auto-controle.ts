@@ -4,6 +4,7 @@
  * Français source, traduits à l'affichage par `en.json` (D-163).
  */
 import type { ApprobateurPossible, ControleApprobation } from "./api";
+import { accord } from "@parcours/atelier-model";
 
 export const MARQUE_AUTO_CONTROLE = "Auto-contrôle";
 export const TITRE_MARQUE = "Approbation enregistrée par une personne qui a produit ou soumis ce dossier";
@@ -12,8 +13,8 @@ export const LIBELLE_JOURNAL_AUTO = "Approbation enregistrée (auto-contrôle)";
 
 /** Motifs relevés par le serveur, en une phrase (sans rien inventer). */
 export function motifsAutoControle(c: Pick<ControleApprobation, "revisionsAuteur" | "soumisParLui">): string {
-  if (c.revisionsAuteur > 0 && c.soumisParLui) return `Vous avez produit ${c.revisionsAuteur} révision(s) de ce dossier et vous l’avez soumis`;
-  if (c.revisionsAuteur > 0) return `Vous avez produit ${c.revisionsAuteur} révision(s) de ce dossier`;
+  if (c.revisionsAuteur > 0 && c.soumisParLui) return `Vous avez produit ${accord(c.revisionsAuteur, "révision")} de ce dossier et vous l’avez soumis`;
+  if (c.revisionsAuteur > 0) return `Vous avez produit ${accord(c.revisionsAuteur, "révision")} de ce dossier`;
   return "Vous avez soumis ce dossier";
 }
 

@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { type ColonneComparatif, type Id, type Pictogramme as PictogrammeSandbox, type Variante } from "@parcours/sandbox-planche-model";
 import { type KeyboardEvent, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
+import { afficherRaccourci } from "./outils-planche";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_NIVEAUX, type Disponibilite, type IdCommandeNiveau } from "./commandes-objets";
 
@@ -44,7 +45,7 @@ export function SelecteurVariante({ variantes, active, picto, lecture, onChoisir
 function BoutonCommande({ id, texte, executer, disponibilite, donnees }: { id: IdCommandeNiveau; texte: string; executer: (id: IdCommandeNiveau) => void; disponibilite: (id: IdCommandeNiveau) => Disponibilite; donnees: Record<string, string> }) {
   const c = COMMANDES_NIVEAUX.find((x) => x.id === id)!;
   const d = disponibilite(id);
-  const bulle = `${t(c.libelle)} (${c.raccourci})${d.motif ? ` : ${t(d.motif as "planche.variantes.motif.base")}` : ""}`;
+  const bulle = `${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` : ${t(d.motif as "planche.variantes.motif.base")}` : ""}`;
   return (
     <button type="button" disabled={!d.disponible} title={bulle} aria-label={t(c.libelle)} onClick={() => executer(id)} data-planche-commande={id} {...donnees}>
       <Pictogramme picto={c.picto} />
@@ -120,7 +121,7 @@ export function PanneauVariantes({
           {variantes.map((v) => (
             <tr key={v.id} className={v.id === active ? "est-choisi" : undefined} data-planche-variante-ligne={v.id}>
               <td>
-                <input type="radio" name="planche-variante" checked={v.id === active} disabled={lecture} onChange={() => onChoisir(v.id)} aria-label={v.nom} data-planche-variante-radio={v.id} />
+                <input type="radio" name="planche-variante" checked={v.id === active} disabled={lecture} onChange={() => onChoisir(v.id)} aria-label={v.nom} translate="no" data-planche-variante-radio={v.id} />
               </td>
               <td translate="no">
                 {edition?.id === v.id ? (

@@ -1219,8 +1219,8 @@ export const COMMANDE_CLASSER_IFC: string = COMMANDES_IFC.find((c) => c.id === "
  * permis en lecture) ; importer un fichier lu, hors lecture.
  */
 export function disponibiliteIfc(id: IdCommandeIfc, s: { readonly bloquant: boolean; readonly lu: boolean; readonly lecture: boolean; readonly objets?: number }): Disponibilite {
-  // (F16, lot 1) Classer : un seul objet de la racine sélectionné (Info entité s'ouvre aussi en lecture).
-  if (id === "classer-objet-ifc") return s.objets === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.ifc.motif.un-objet" };
+  // (F16, lot 1 ; IP-4c) Classer : un ou plusieurs objets de la racine sélectionnés (Info entité s'ouvre aussi en lecture).
+  if (id === "classer-objet-ifc") return (s.objets ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.ifc.motif.un-objet" };
   if (id === "ifc-structure" || id === "import-ifc" || id === "controler-ifc") return { disponible: true, motif: null };
   if (id === "exporter-ifc") return s.bloquant ? { disponible: false, motif: "planche.ifc.motif.vide" } : { disponible: true, motif: null };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };

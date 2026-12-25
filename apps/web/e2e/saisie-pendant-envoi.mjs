@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
+import { ouvrirSectionsPliables } from "./lib-sections-pliables.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/saisie";
@@ -72,6 +73,14 @@ async function devient(lire, attendu, timeout = 15_000) {
   return false;
 }
 
+/** Le message est juste sous la case, relié à elle pour un lecteur d'écran, et la case porte un contour d'erreur. */
+const relie = (champ) => champ.evaluate((e) => {
+  const avis = e.ownerDocument.getElementById(e.getAttribute("aria-describedby") ?? "");
+  if (!avis || e.getAttribute("aria-invalid") !== "true" || avis.getAttribute("role") !== "alert") return false;
+  const a = e.getBoundingClientRect(), b = avis.getBoundingClientRect(), v = e.ownerDocument.documentElement;
+  return b.top >= a.bottom - 1 && b.top - a.bottom < 24 && b.right <= v.clientWidth + 1 && e.ownerDocument.defaultView.getComputedStyle(e).borderTopWidth === "2px";
+});
+
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
 const TEXTES = {
@@ -83,12 +92,16 @@ async function passage(largeur, langue) {
   const nom = `${largeur} ${langue}`;
   const t = TEXTES[langue];
   const ctx = await navigateur.newContext({ viewport: { width: largeur, height: 900 } });
+  await ouvrirSectionsPliables(ctx);
   await ctx.addInitScript((l) => localStorage.setItem("fadi.langue", l), langue);
   const page = await ctx.newPage();
   page.setDefaultTimeout(20_000);
   const erreurs = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
-  page.on("dialog", (d) => void d.accept());
+  /** Demandes de confirmation du navigateur ; `rester` : la personne choisit de ne pas quitter la page. */
+  const dialogues = [];
+  let rester = false;
+  page.on("dialog", (d) => { dialogues.push(d.type()); void (rester ? d.dismiss() : d.accept()); });
   const api = async (m, chemin, data) => {
     const r = await ctx.request.fetch(`${BASE}${chemin}`, { method: m, headers: { origin: BASE }, ...(data === undefined ? {} : { data }) });
     return { status: r.status(), body: await r.json().catch(() => null) };
@@ -146,8 +159,9 @@ async function passage(largeur, langue) {
       await champ.press("Enter");
       await r.attendre(5);
       r.perdre();
-      await page.locator(".h7-error").filter({ hasText: t.echecChamp }).waitFor();
-      check(`${nom} · Parcours : un enregistrement en échec garde la saisie et le dit`, (await champ.inputValue()) === "Trois");
+      await page.locator("[data-biz-echec=f1]").filter({ hasText: t.echecChamp }).waitFor();
+      check(`${nom} · Parcours : un enregistrement en échec garde la saisie et le dit sous le champ`, (await champ.inputValue()) === "Trois" && await relie(champ));
+      await page.locator("[data-biz-echec=f1]").evaluate((e) => e.scrollIntoView({ block: "center" }));
       await captures("parcours-echec");
       await champ.fill("Deux");
       await champ.press("Enter");
@@ -175,6 +189,39 @@ async function passage(largeur, langue) {
       await captures("parcours-autre-valeur");
       await champ.press("Enter");
       check(`${nom} · Parcours : valider de nouveau la remplace`, await devient(() => servi(), "Ma saisie"));
+    });
+    await etape("Rechargement", async () => {
+      // Une frappe pas encore envoyée : recharger, ou changer de langue, demande confirmation ; rester garde la saisie.
+      await page.goto(`${BASE}/projets/${pid}?module=parcours&etape=2`);
+      await champ.waitFor();
+      const avant = await champ.inputValue();
+      await champ.click();
+      await champ.press("End");
+      await champ.pressSequentially(" suite");
+      const langues = page.locator("select[data-choix-langue]").first();
+      dialogues.length = 0;
+      rester = true;
+      await page.evaluate(() => { location.reload(); });
+      check(`${nom} · Rechargement : une saisie pas encore envoyée demande confirmation`, await devient(async () => dialogues.join(), "beforeunload"));
+      check(`${nom} · Rechargement : rester garde la saisie`, (await champ.inputValue()) === `${avant} suite`);
+      rester = false;
+      await champ.press("Tab");
+      check(`${nom} · Rechargement : la saisie validée est enregistrée`, await devient(() => servi(), `${avant} suite`));
+      await page.waitForLoadState("networkidle");
+      dialogues.length = 0;
+      await page.reload();
+      await champ.waitFor();
+      check(`${nom} · Rechargement : rien à perdre, rien n'est demandé`, dialogues.length === 0 && (await champ.inputValue()) === `${avant} suite`, dialogues.join());
+      if (await langues.isVisible()) {
+        await champ.click();
+        await champ.pressSequentially("x");
+        rester = true;
+        await langues.selectOption(langue === "fr" ? "en" : "fr");
+        check(`${nom} · Rechargement : changer de langue avec une saisie en cours demande confirmation`, await devient(async () => dialogues.join(), "beforeunload"));
+        rester = false;
+        await page.evaluate((l) => localStorage.setItem("fadi.langue", l), langue);
+        await champ.press("Backspace").catch(() => undefined);
+      }
     });
     await etape("Projets", async () => {
       // 5. D'un projet à l'autre sans rechargement : aucun texte ne passe dans le second.
@@ -268,9 +315,9 @@ async function passage(largeur, langue) {
       await api("PUT", new URL(r.recues[0].url).pathname, { ...autres, note: "Valeur B7" });
       await r.fin();
       await enregistrerSite.click();
-      const avisSite = cadre.locator(".h7-panel form .h7-error");
+      const avisSite = cadre.locator(".h7-panel form .avis-champ");
       await avisSite.waitFor();
-      check(`${nom} · Données du site : la note d'un autre appareil est montrée, rien n'est remplacé`, (await avisSite.innerText()).includes("Valeur B7") && (await note.inputValue()) === "Note un et suite" && (await observations()).note === "Valeur B7", await avisSite.innerText());
+      check(`${nom} · Données du site : la note d'un autre appareil est montrée sous sa case, rien n'est remplacé`, (await avisSite.count()) === 1 && await relie(note) && (await avisSite.innerText()).includes("Valeur B7") && (await note.inputValue()) === "Note un et suite" && (await observations()).note === "Valeur B7", await avisSite.innerText());
       await cadre.locator(".h7-panel form").first().screenshot({ path: `${OUT}/site-autre-valeur-${largeur}-${langue}.png` });
       await enregistrerSite.click();
       check(`${nom} · Données du site : enregistrer de nouveau la remplace`, await devient(async () => (await observations()).note, "Note un et suite"));

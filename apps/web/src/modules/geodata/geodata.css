@@ -489,6 +489,14 @@
 /* Aide « Raccourcis clavier » (P5). */
 .geodata-page .gd-aide-raccourcis{position:absolute;z-index:9;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:#fff;border:1px solid var(--gd-ligne);border-radius:10px;box-shadow:0 12px 36px rgba(23,59,67,.18);padding:10px 14px}
 .geodata-page .gd-aide-raccourcis h2{font-size:16px;margin:0}
+.geodata-page .gd-copier-adresse{width:min(400px,calc(100% - 24px))}
+.geodata-page .gd-copier-adresse .gd-copier-choix{display:flex;align-items:flex-start;gap:12px;width:100%;min-height:44px;margin-top:8px;padding:10px 12px;text-align:left;white-space:normal}
+.geodata-page .gd-copier-choix svg{flex:none;margin-top:2px}
+.geodata-page .gd-copier-choix span>span{display:block;font-weight:400;font-size:13px}
+.geodata-page .gd-copier-adresse p{margin:10px 0 0;font-size:13px}
+.geodata-page .gd-copier-adresse .gd-copier-resultat:empty{display:none}
+.geodata-page .gd-copier-resultat{font-weight:600}
+.geodata-page .gd-copier-adresse input{width:100%;margin-top:6px}
 .geodata-page .gd-aide-raccourcis kbd{font:inherit;font-size:12px;border:1px solid var(--gd-ligne);border-radius:4px;padding:0 6px;background:#f7faf9;white-space:nowrap}
 .geodata-page .gd-carte-couche kbd{font:inherit;font-size:11px;border:1px solid var(--gd-ligne);border-radius:4px;padding:0 4px;margin-left:4px;white-space:nowrap}
 /* Analyse de site (P13) : rubriques du volet « Que sait-on d'ici ? ». */

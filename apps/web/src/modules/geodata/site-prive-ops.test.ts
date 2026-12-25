@@ -51,7 +51,9 @@ describe("Site de projet — opérations pures (SU-3)", () => {
     const volet = readFileSync(new URL("./panneaux/SitePrive.tsx", import.meta.url), "utf8");
     // Lecture d'un fichier, choix d'un polygone, activation : trois cadrages, en plus de l'ouverture d'un site.
     expect(volet.match(/if \(emprise\) p\.onCentrer\(emprise\);/g)).toHaveLength(2);
-    expect(volet).toContain("if (!s.actif) p.onCentrer(empriseSite(s.geometrie));");
+    // L'activation ne cadre qu'une fois la liste relue affichée (`relirePuisCadrer`, éprouvé dans derniere-lecture.test.ts).
+    expect(volet).toContain("else await relirePuisCadrer(charger, () => p.onCentrer(empriseSite(s.geometrie)));");
+    expect(volet.match(/p\.onCentrer\(empriseSite\(s\.geometrie\)\)/g)).toHaveLength(2);
   });
 
   it("premier affichage de la Carte avec un site actif : un seul cadrage, après la dernière carte, jamais contre une adresse de vue", () => {

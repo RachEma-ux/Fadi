@@ -50,7 +50,7 @@ try {
   const premier = migrer();
   verifier(premier.includes('Schema applied (init.sql).'), 'montée de version : « Schema applied (init.sql). » écrit', premier);
   const second = migrer();
-  verifier(/Base de départ inchangée ; 0 migration\(s\) appliquée\(s\)\./.test(second), 'second passage : rien n\'est rejoué', second);
+  verifier(/Base de départ inchangée ; 0 migration appliquée\./.test(second), 'second passage : rien n\'est rejoué', second);
 
   const c = new pg.Client({ connectionString: urlBase(nomBase) });
   await c.connect();

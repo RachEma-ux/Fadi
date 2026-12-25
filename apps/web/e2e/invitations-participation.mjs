@@ -239,7 +239,7 @@ try {
     await form.locator('input[type="email"]').press("Control+Alt+Shift+Quote");
     await page.waitForSelector("[data-invitation-apercu]", { timeout: 10000 });
     const apercu = await page.locator("[data-invitation-apercu]").textContent();
-    check("formulaire : aperçu au clavier, compte existant, Lecteur · Coordinateur", /compte existant/.test(apercu) && /Coordinateur/.test(apercu) && /lecteur · export non/.test(apercu), apercu);
+    check("formulaire : aperçu au clavier, compte existant, Lecteur · Coordinateur", /compte existant/.test(apercu) && /Coordinateur/.test(apercu) && /lecteur · export et position du terrain non/.test(apercu), apercu);
     check("formulaire : icône et raccourci de l'aperçu affichés", (await form.locator('[data-icone-collaboration="apercu-invitation"]').count()) === 1 && /Ctrl\+Alt\+Maj\+'/.test(await form.locator('[data-raccourci-collaboration="apercu-invitation"]').textContent()));
     await axe(page, "Collaboration — invitation et aperçu (bureau)");
     await form.locator('button[type="submit"]').click();

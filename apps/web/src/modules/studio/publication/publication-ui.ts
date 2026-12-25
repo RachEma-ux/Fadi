@@ -84,12 +84,12 @@ const LIBELLE_CHAMP: Readonly<Record<string, string>> = Object.freeze({
   projectCode: "code du projet", projectName: "nom du projet", studyName: "nom de l’étude", variantName: "nom de la variante",
 });
 /** Écart du manifeste en une phrase (identifiants et noms viennent du serveur). */
-export function libelleEcart(e: StudioManifestDrift): string {
+export function libelleEcart(e: StudioManifestDrift, nommer: (id: string) => string = court): string {
   if (e.type === "source") {
     const quoi = e.role === "principale" ? "Variante publiée" : "Variante coordonnée";
     return e.revisionCourante
-      ? `${quoi} modifiée : révision ${court(e.revisionFigee)} figée, ${court(e.revisionCourante)} courante.`
-      : `${quoi} introuvable (révision ${court(e.revisionFigee)} figée).`;
+      ? `${quoi} modifiée : révision ${nommer(e.revisionFigee)} figée, ${nommer(e.revisionCourante)} courante.`
+      : `${quoi} introuvable (révision ${nommer(e.revisionFigee)} figée).`;
   }
   if (e.type === "documents") return `Documents régénérés : ${e.formats.map((f) => f.toUpperCase()).join(", ")}.`;
   if (e.type === "controles") return "Contrôles changés depuis le manifeste (règles, rapports ou observations bloquantes) : actualisez, puis faites approuver le nouvel ensemble.";
@@ -97,20 +97,22 @@ export function libelleEcart(e: StudioManifestDrift): string {
 }
 
 /** Message d'un refus serveur, sans rien inventer : les identifiants viennent du corps de la réponse. */
-export function messageRefus(status: number, body: unknown): string {
+export function messageRefus(status: number, body: unknown, nommer: (id: string) => string = court): string {
   const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   if (status === 409 && b["error"] === "manifest_mismatch") {
     return `Diffusion refusée : le manifeste courant diffère du manifeste approuvé (approuvé ${empreinteCourte(String(b["approvedManifestHash"] ?? ""))}, courant ${empreinteCourte(String(b["currentManifestHash"] ?? ""))}). Une nouvelle approbation est requise : actualisez, soumettez puis faites approuver.`;
   }
   if (status === 409 && b["error"] === "stale_approval") {
-    return `Diffusion refusée : la variante a changé depuis l’approbation (révision approuvée ${court(String(b["approvedRevisionId"] ?? ""))}, tête ${court(String(b["headRevisionId"] ?? ""))}). Préparez une publication de la nouvelle révision.`;
+    return `Diffusion refusée : la variante a changé depuis l’approbation (révision approuvée ${nommer(String(b["approvedRevisionId"] ?? ""))}, tête ${nommer(String(b["headRevisionId"] ?? ""))}). Préparez une publication de la nouvelle révision.`;
   }
   if (status === 409 && b["error"] === "manifest_outdated") return "Une source a changé depuis le manifeste : actualisez le dossier avant de le soumettre ou de l’approuver.";
   if (status === 409 && b["error"] === "manifest_missing") return "Ce dossier n’a pas de manifeste approuvé : actualisez-le, soumettez-le et faites-le approuver.";
   if (status === 409 && b["error"] === "manifest_current") return "Le manifeste est déjà à jour : rien à actualiser.";
   if (status === 409 && b["error"] === "blocking_observation_open") {
     const n = Array.isArray(b["observations"]) ? (b["observations"] as unknown[]).length : 0;
-    return `Publication refusée : ${n} observation(s) bloquante(s) ni clôturée(s) ni dérogée(s). Clôturez-les ou faites décider une dérogation par le propriétaire, puis actualisez.`;
+    return n < 2
+      ? `Publication refusée : ${n} observation bloquante ni clôturée ni dérogée. Clôturez-la ou faites décider une dérogation par le propriétaire, puis actualisez.`
+      : `Publication refusée : ${n} observations bloquantes ni clôturées ni dérogées. Clôturez-les ou faites décider une dérogation par le propriétaire, puis actualisez.`;
   }
   if (status === 409 && b["error"] === "piece_refusee") return "Publication refusée : une pièce du dossier est présentée pour ce qu’elle n’est pas (planche présentée comme feuille, ou dessin 2D annoncé synchronisé sans maquette associée).";
   if (status === 409 && b["error"] === "revision_mismatch") return "Approbation refusée : l’ensemble examiné n’est pas celui de la publication.";
@@ -135,9 +137,9 @@ export function publicationsAApprouver<P extends Pick<StudioPublication, "workSt
 }
 
 /** Refus de l'approbation lancée par la commande : un 403 dit que ni les préférences ni un profil n'y changent rien. */
-export function messageRefusApprobation(status: number, body: unknown): string {
+export function messageRefusApprobation(status: number, body: unknown, nommer: (id: string) => string = court): string {
   if (status === 403) return "Approbation refusée par le serveur : vous ne détenez pas le droit d’approuver dans ce projet. Ni vos préférences, ni un profil importé, ni un rôle d’administration technique ne le donnent.";
-  return messageRefus(status, body);
+  return messageRefus(status, body, nommer);
 }
 
 /** Base d'autorité d'une transition (écart E5, CR-D6) : au titre de quoi elle a été permise, pour le journal. */

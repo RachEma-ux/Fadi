@@ -6,6 +6,8 @@ import { build } from "esbuild";
 import { chromium } from "playwright";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { deplierInfo } from "./lib-info-entite.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const { outputFiles } = await build({
   absWorkingDir: fileURLToPath(new URL("../", import.meta.url)),
@@ -53,7 +55,7 @@ try {
     [1280, "fr"],
     [390, "en"],
   ]) {
-    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    const page = await sectionsOuvertes(browser.newPage({ viewport: { width, height: 844 } }));
     const erreurs = [];
     page.on("pageerror", (e) => {
       console.error(e.message);
@@ -115,6 +117,7 @@ try {
     await selectionner("o7");
     const form = page.locator("[data-planche-transformation-objet]");
     const axe = (k) => form.locator(`[data-planche-transformation-axe='${k}']`);
+    await deplierInfo(page, "position");
     await form.waitFor();
     let p = await pas();
     assert.equal(await form.locator("button").innerText(), langue === "fr" ? "Appliquer la position" : "Apply position");

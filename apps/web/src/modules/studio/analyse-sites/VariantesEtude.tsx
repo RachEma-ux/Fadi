@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Icon } from "../../../components/Icon";
-import { LANGUE, LOCALE } from "../../../lib/i18n";
+import { LANGUE, NOMBRES } from "../../../lib/i18n";
 import { MComparaison, MESSAGES_PERSISTANCE } from "./messages";
 import { VARIANTES_MAX, type SaisieCriteres, type VarianteChoisie } from "./saisie-criteres";
 import { SectionPliee } from "./SectionPliee";
@@ -11,7 +11,7 @@ import {
 import "./variantes-etude.css";
 
 const M = MComparaison.choixVariantes;
-const entier = new Intl.NumberFormat(LOCALE);
+const entier = new Intl.NumberFormat(NOMBRES);
 const avecNombre = (message: string, n: number) => message.replace("{0}", entier.format(n));
 
 export function resumeVariantes(

@@ -1,8 +1,12 @@
 import { useId, useState, type ReactNode } from "react";
+import { useBrouillon } from "./brouillons";
 import { fluxScenario, type EtudeEconomique, type ScenarioEconomique } from "@parcours/domain-model";
 import { LANGUE, LOCALE } from "../../../../lib/i18n";
 import { cadreFlux, indicateursFlux, motifsFlux, saisieDeTaux, tauxDeSaisie, type SaisieTaux } from "./flux";
 import { LIBELLES_FLUX_STUDIO06, MESSAGES_FLUX as M, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
+import { SectionPliee } from "../../analyse-sites/SectionPliee";
+import { resumeFlux } from "./resumes-sections";
+import { useSection } from "./sections-etude";
 
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
 
@@ -31,6 +35,7 @@ export function FluxEtude({ document, scenario, changer, date }: {
   const f = fluxScenario(document, scenario.id);
   const devise = document.conventions.devise;
   const lecture = tauxDeSaisie(saisie);
+  useBrouillon(lecture.etat === "incomplet", "analyser", "analyser-flux", "[data-studio-flux]");
   const ind = indicateursFlux(f, devise, scenario.actualisation, scenario.postes);
   const motifs = f.ok ? motifsFlux(f, scenario.postes) : [];
   const modifierTaux = (s: SaisieTaux) => {
@@ -47,10 +52,14 @@ export function FluxEtude({ document, scenario, changer, date }: {
   const TC = TEXTES_CHIFFRES_STUDIO06[LANGUE];
   // Nom accessible tiré du titre hors traduction : un aria-label serait réécrit par la couche de traduction (« 1,2 »).
   const titreId = useId();
+  const section = useSection("analyser-flux");
+  const rFlux = resumeFlux(ind.van === null || devise === null ? null : `${NOMBRE.format(ind.van)} ${devise}`,
+    ind.tri === null ? null : `${NOMBRE.format(ind.tri)} %`, LANGUE);
   return (
-    <section className="studio-economie-bloc" data-studio-flux data-etat={etat}>
+    <section className="studio-economie-bloc studio-economie-pliable" data-studio-flux data-etat={etat}>
       {/* Revue D #881 : le nom saisi n'est jamais traduit ; titre bilingue posé hors traduction. */}
-      <h2 translate="no" id={titreId}>{TC.titreFlux.replace("{0}", () => scenario.nom)}</h2>
+      <SectionPliee titre={<span translate="no" id={titreId}>{TC.titreFlux.replace("{0}", () => scenario.nom)}</span>}
+        resume={rFlux.texte} resumeHorsTraduction {...section}>
       {!f.ok ? (
         <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-flux-motif>{f.motif === "aucun-poste" ? M.aucunPoste : M.sansCadre}</p>
       ) : (
@@ -109,6 +118,7 @@ export function FluxEtude({ document, scenario, changer, date }: {
           </dd>
         </div>
       </dl>
+      </SectionPliee>
     </section>
   );
 }

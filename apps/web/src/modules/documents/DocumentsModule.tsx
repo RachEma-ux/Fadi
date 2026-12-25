@@ -14,6 +14,7 @@ import { Link } from "react-router-dom";
 import { api, type DocumentDescriptor, type DocumentsView, type StudioDossierDocument, type StudioPackageDocument } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
 import { libelleErreurDossier } from "../../lib/studio-dossier-erreurs";
+import { accord } from "@parcours/atelier-model";
 
 const GROUPS: { id: DocumentDescriptor["group"]; title: string; note: string }[] = [
   { id: "harmonie", title: "Rapports Harmonie", note: "Documents HTML autonomes des choix par étape (feuille du prototype), produits depuis l'état courant des propositions et des arbitrages." },
@@ -54,7 +55,7 @@ function DocumentRow({ projectId, d, onProduced }: { projectId: string; d: Docum
             {new Date(d.produced.producedAt).toLocaleString(LOCALE)}
             <br />
             <small>
-              {d.produced.count} production(s) · empreinte {d.produced.inputHash}
+              {accord(d.produced.count, "production")} · empreinte {d.produced.inputHash}
             </small>
           </>
         ) : (
@@ -108,7 +109,7 @@ function StudioDossiers({ dossiers }: { dossiers: StudioDossierDocument[] }) {
                   <b translate="no">{d.title}</b>
                   <br />
                   <small>
-                    Étude <span translate="no">{d.studyName}</span>{` · ${d.sheetCount} feuille(s)`}
+                    Étude <span translate="no">{d.studyName}</span>{` · ${accord(d.sheetCount, "feuille")}`}
                   </small>
                 </td>
                 <td>
@@ -246,7 +247,7 @@ export function DocumentsModule({ projectId }: { projectId: string }) {
       <section className="biz-card">
         <h2>Documents du projet</h2>
         <p className="biz-sub">
-          Révision du modèle {v.modelRevision} · empreinte {v.nativeHash} · {v.documents.length} documents productibles · {produced.length} produit(s), dont {stale.length} périmé(s)
+          Révision du modèle {v.modelRevision} · empreinte {v.nativeHash} · {accord(v.documents.length, "document productible", "documents productibles")} · {accord(produced.length, "document produit", "documents produits")}, dont {accord(stale.length, "périmé")}
         </p>
         <p className="programme-note">
           Chaque document porte la révision du projet dont il a été produit. Il est périmé dès que ses entrées changent (modèle, parcelle, programme, réponses, arbitrages) : deux documents ne peuvent
@@ -283,7 +284,7 @@ export function DocumentsModule({ projectId }: { projectId: string }) {
             {steps.length > 0 && (
               <details className="fold-card documents-steps" open={stepsOpen} onToggle={(e) => setStepsOpen((e.target as HTMLDetailsElement).open)}>
                 <summary>
-                  {steps.length} rapports d'étape · {steps.filter((d) => d.produced).length} produit(s)
+                  {accord(steps.length, "rapport d'étape", "rapports d'étape")} · {accord(steps.filter((d) => d.produced).length, "rapport produit", "rapports produits")}
                 </summary>
                 <div className="fold-card-body">
                   <div className="table-scroll" tabIndex={0}>

@@ -6,6 +6,7 @@
 import type { FormEvent } from "react";
 import { Icon } from "../../../components/Icon";
 import type { ValeursExtrusion } from "./extrusion";
+import { accord } from "@parcours/atelier-model";
 
 export interface FormulaireExtrusionProps {
   valeurs: ValeursExtrusion;
@@ -30,7 +31,7 @@ export function FormulaireExtrusion({ valeurs, modifiable, formes, extrudes, sur
   return (
     <form className="studio-extrusion" onSubmit={soumettre} data-studio-extrusion aria-labelledby="studio-extrusion-titre">
       <h3 id="studio-extrusion-titre">Volume</h3>
-      <p data-studio-extrusion-etat={extrudes > 0 ? "extrude" : "plat"}>{extrudes > 0 ? `${extrudes} objet(s) extrudé(s) dans la sélection` : "Sélection non extrudée : hauteur non évaluée."}</p>
+      <p data-studio-extrusion-etat={extrudes > 0 ? "extrude" : "plat"}>{extrudes > 0 ? accord(extrudes, "objet extrudé dans la sélection", "objets extrudés dans la sélection") : "Sélection non extrudée : hauteur non évaluée."}</p>
       <fieldset disabled={!modifiable || formes === 0}>
         <legend>Extrusion en mètres</legend>
         {CHAMPS.map((c) => (

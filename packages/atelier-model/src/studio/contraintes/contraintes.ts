@@ -97,7 +97,7 @@ export function validerContrainte(value: unknown, path: string): StudioContraint
   if (!(STUDIO_TYPES_CONTRAINTES as readonly unknown[]).includes(o.type)) fail(`${path}.type`, `type de contrainte inconnu (${STUDIO_TYPES_CONTRAINTES.join(", ")})`);
   const type = o.type as StudioTypeContrainte;
   const brut = array(o.cibles, `${path}.cibles`);
-  if (!ARITE[type].includes(brut.length)) fail(`${path}.cibles`, `${ARITE[type].join(" ou ")} cible(s) attendue(s) pour « ${type} »`);
+  if (!ARITE[type].includes(brut.length)) fail(`${path}.cibles`, `${ARITE[type].join(" ou ")} ${Math.max(...ARITE[type]) < 2 ? "cible attendue" : "cibles attendues"} pour « ${type} »`);
   const cibles = brut.map((c, i) => validerCible(c, `${path}.cibles[${i}]`));
   const points = cibles.filter(estPoint).length;
   if (type === "coincidence" && points !== 2) fail(`${path}.cibles`, "la coïncidence porte sur deux points");

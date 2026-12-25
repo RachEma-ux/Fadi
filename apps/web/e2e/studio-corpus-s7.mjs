@@ -145,7 +145,7 @@ try {
   await attendreEtat("conflit");
   check("écriture concurrente : reconnexion en conflit, la révision de l'autre appareil n'est pas écrasée", (await api("get", variantePath)).revision.id === teteAutre.revision.id && (await revisions()).length === avant5 + 1);
   await page.locator("[data-studio-reporter]").click();
-  await page.locator(".studio-info").filter({ hasText: "reportée(s) sur la nouvelle version courante" }).waitFor();
+  await page.locator(".studio-info").filter({ hasText: "sur la nouvelle version courante" }).waitFor();
   await (await atteindre(page.getByRole("toolbar", { name: "Actions de l’espace" }), ':is(button)[aria-label="Enregistrer"], :is(button)[aria-label="Réessayer la sauvegarde"]')).click();
   await page.getByRole("status").filter({ hasText: /^Enregistré sur le serveur$/ }).waitFor({ timeout: 40000 });
   const tete5 = (await api("get", variantePath));

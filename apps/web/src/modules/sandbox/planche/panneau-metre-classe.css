@@ -5,7 +5,6 @@
   outline: 2px solid currentColor; outline-offset: 2px;
 }
 .planche-metre-classe-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .4rem; }
-.planche-metre-classe-lot { border: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 21%, transparent); border-radius: .5rem; padding: .5rem; }
 .planche-metre-classe-lot h3, .planche-metre-classe-editeur h3 { margin-block: 0 .45rem; font-size: 1em; }
 .planche-metre-classe-lot ul, .planche-metre-classe-editeur ul { margin: 0 0 .45rem; padding-inline-start: 1.1rem; }
 .planche-metre-classe-ligne { display: flex; justify-content: space-between; text-align: start; gap: .5rem; width: 100%; }

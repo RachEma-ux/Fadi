@@ -10,9 +10,9 @@ import { etatUi, type EtatUi } from "../etat-ui";
 import { apercuExact, chargerNoyauExact, etatNoyauExact, surNoyauExact } from "../exact/moteur-exact";
 import { construireOperation, OPERATIONS_EXACTES, type TypeOperationExacte } from "../exact/operations";
 import { api } from "../../../../lib/api";
-import { LOCALE } from "../../../../lib/i18n";
+import { NOMBRES } from "../../../../lib/i18n";
 
-const fmt = (v: number, d = 3) => v.toLocaleString(LOCALE, { maximumFractionDigits: d });
+const fmt = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
 
 export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: ModeleAtelier; ui: EtatUi; readOnly: boolean; onCommandes?: (commandes: Commande[], label: string) => void }) {
   const [noyau, setNoyau] = useState(etatNoyauExact());

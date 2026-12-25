@@ -49,12 +49,45 @@ describe("traduction de l'interface (D-163)", () => {
 
   it("milliers : le format suit la langue (« 1 000 » en français, « 1,000 » en anglais), codes jamais regroupés", () => {
     expect(t.traduire("Aucun texte connu 1\u202f000 et 12\u00a0345,5")).toBe("Aucun texte connu 1,000 et 12,345.5");
-    expect(t.traduire("Valeur 1 234 567")).toBe("Valeur 1,234,567");
+    expect(t.traduire("Valeur 1\u202f234\u202f567")).toBe("Valeur 1,234,567");
     expect(t.traduire("Parcelle B265 268")).toBe("Parcelle B265 268");
     expect(t.traduire("Année 2026 · lot 12")).toBe("Année 2026 · lot 12");
     // Valeur déjà traduite dans un motif composé (résumé du jeu « Mixte ») : jamais repassée, « 1,000 » reste « 1,000 ».
     expect(t.traduire("1 couche prête · 1 refusée · 1 non évaluée · Carré de 1\u202f000 m centré sur la vue")).not.toContain("1.000");
     expect(t.traduire("Carré de 1\u202f000 m centré sur la vue · 1 couche prête · 1 refusée · 1 non évaluée")).not.toContain("1.000");
+  });
+
+  it("relecture T12, P3-1 : l'espace ordinaire ne groupe jamais (données, téléphones, profilés)", () => {
+    expect(t.traduire("Tél. 022 123 456")).toBe("Tél. 022 123 456");
+    expect(t.traduire("HEA 200 300")).toBe("HEA 200 300");
+    expect(t.traduire("rue 5 100 Casablanca")).toBe("rue 5 100 Casablanca");
+    expect(t.traduire("Valeur 1 234 567")).toBe("Valeur 1 234 567");
+    // Écrit par NOMBRES (fr-FR : espace fine), le nombre passe à l'anglaise.
+    expect(t.traduire(`Valeur ${(1234567).toLocaleString("fr-FR")}`)).toBe("Valeur 1,234,567");
+  });
+
+  it("relecture T12, P3-2 : un morceau inconnu à côté d'un morceau traduit passe ses nombres à l'anglaise", () => {
+    const d = new Traducteur({ "Voirie": "Roads", "Mur": "Wall" });
+    expect(d.traduire("Bâti · 12,5 m² · Voirie")).toBe("Bâti · 12.5 m² · Roads");
+    expect(d.traduire("Mur · 1\u202f000")).toBe("Wall · 1,000");
+  });
+
+  it("pile des extensions, P2-1 : aucune mémoire des sorties, un texte français est traduit quel que soit l'ordre d'affichage", () => {
+    const d = new Traducteur(dico as Record<string, string>);
+    const couples: readonly (readonly [string, string, string])[] = [
+      ["Emplacement", "Location", "Rental"], ["Coulage", "Pour", "For"], ["Clôturer", "Close", "Closed"],
+      ["Panoramique", "Pan", "Roof plane"], ["Fichiers", "Files", "Lines"], ["Importer IFC", "Import IFC", "IFC import"],
+    ];
+    for (const [fr, sortie, ensuite] of couples) {
+      expect(d.traduire(fr)).toBe(sortie);
+      // Le même texte, cette fois français : sa propre traduction, jamais la sortie précédente gardée telle quelle.
+      expect(d.traduire(sortie)).toBe(ensuite);
+    }
+    // Nombres à milliers : « 12 345 m » donne « 12,345 m » ; la longueur française « 12,345 m » donne ensuite « 12.345 m ».
+    expect(t.traduire("Longueur 12\u202f345 m")).toBe("Longueur 12,345 m");
+    expect(t.traduire("Longueur 12,345 m")).toBe("Longueur 12.345 m");
+    expect(t.traduire("Valeur 1\u202f000")).toBe("Valeur 1,000");
+    expect(t.traduire("Valeur 1,000")).toBe("Valeur 1.000");
   });
 
   it("nombres décimaux d'un texte inconnu passés au point", () => {
@@ -113,4 +146,21 @@ it("à indice égal, le motif le plus complet l'emporte, quel que soit l'ordre d
   expect(reel.traduire("Ratio spatial enregistré, résultat révision 1, zone révision 2, enregistré le 21.12.2026")).toBe(
     "Saved spatial ratio, result revision 1, zone revision 2, saved on 21.12.2026",
   );
+});
+
+describe("traducteur sûr : un nombre déjà à l'anglaise n'est jamais converti une seconde fois", () => {
+  const t = new Traducteur({ "Surface de plancher mesurée {0}": "Measured floor area {0}" });
+  it("forme anglaise certaine laissée telle quelle", () => {
+    expect(t.traduire("1,000.0 m²")).toBe("1,000.0 m²");
+    expect(t.traduire("1,234,567 triangles")).toBe("1,234,567 triangles");
+    expect(t.traduire("Surface de plancher mesurée 12,345.67 m²")).toBe("Measured floor area 12,345.67 m²");
+  });
+  it("nombre français toujours converti", () => {
+    expect(t.traduire("2,5 m")).toBe("2.5 m");
+    expect(t.traduire("Surface de plancher mesurée 1\u202f000,0 m²")).toBe("Measured floor area 1,000.0 m²");
+    expect(t.traduire("12\u202f345 triangles")).toBe("12,345 triangles");
+  });
+  it("forme ambiguë « 1,234 » lue comme français : aucun affichage ne doit l'écrire à l'anglaise", () => {
+    expect(t.traduire("1,234 m")).toBe("1.234 m");
+  });
 });

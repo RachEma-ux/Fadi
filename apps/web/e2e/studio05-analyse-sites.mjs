@@ -40,6 +40,8 @@ try {
     return true;
   };
   const servicesDeRecette = async (p) => {
+    // ASP-L11 : le panneau Études liste aussi les sources de scénarios (Sandbox, Dessin) ; aucune ici.
+    await p.route((url) => url.pathname.startsWith("/studio05/api/scenarios/sources/"), (r) => r.fulfill({ json: { sources: [] } }));
     await p.route("**/auth/me", (r) =>
       r.fulfill({
         json: {

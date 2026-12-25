@@ -11,7 +11,7 @@
  * - Un seul pas par objet peint ; un refus ne change rien.
  */
 import { baliserOccurrences, modifierDefinition, type Id, type JeuProprietesIfc, type Modele } from "./geometrie-libre.js";
-import { CLASSES_IFC_CHOISIES, classerObjetIfc, classeurIfc } from "./ifc-structure.js";
+import { CLASSES_IFC_CHOISIES, choixClasseIfc, classerObjetIfc, classeurIfc } from "./ifc-structure.js";
 import { jeuxProprietesDe } from "./proprietes-ifc.js";
 import { classificationsDe } from "./classification.js";
 
@@ -89,9 +89,9 @@ export function peindreProprietesIfc(
       // Même classe fixe des deux côtés (deux murs) : rien à recopier pour la classe.
       if (cs.classe !== cv.classe) return { ok: false, erreur: "fixe", classe: cv.classe };
     } else {
-      if (!(CLASSES_IFC_CHOISIES as readonly string[]).includes(cs.classe)) return { ok: false, erreur: "classe-outil", classe: cs.classe };
+      if (!(CLASSES_IFC_CHOISIES as readonly string[]).includes(choixClasseIfc(cs))) return { ok: false, erreur: "classe-outil", classe: cs.classe };
       // Un type lu dans un fichier peut dépasser la longueur admise à la saisie : il est recopié tel quel.
-      const r = classerObjetIfc(x, vise, cs.classe, cs.type ?? "", Number.POSITIVE_INFINITY);
+      const r = classerObjetIfc(x, vise, choixClasseIfc(cs), cs.type ?? "", Number.POSITIVE_INFINITY);
       if (!r.ok) return { ok: false, erreur: "classe-outil", classe: cs.classe };
       x = r.modele;
       classe = cs.classe;

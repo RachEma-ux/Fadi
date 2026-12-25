@@ -10,6 +10,7 @@ import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_PLAN_DE_VOL, type Disponibilite, type IdCommandePlanDeVol } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+import { NOMBRES } from "../../../lib/i18n";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 
@@ -168,7 +169,7 @@ export function FrisePlanDeVol({
     const r = barre.current?.getBoundingClientRect();
     return r && r.width > 0 ? Math.min(1, Math.max(0, (clientX - r.left) / r.width)) : 0;
   };
-  const fmt = (x: number) => x.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmt = (x: number) => x.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return (
     <div className="planche-frise-vol" data-planche-frise-vol>
       <div className="planche-frise-vol-barre" ref={barre}>

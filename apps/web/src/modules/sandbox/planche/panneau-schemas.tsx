@@ -1,4 +1,5 @@
 import { useEffect,useMemo,useState,type ReactNode } from "react";
+import { ChampDecimal } from "../../../lib/saisie-decimale";
 import { compilerSchema,FONCTIONS_SCHEMA,MAX_NOEUDS,SIGNATURES_SCHEMA,type FonctionSchema,type NoeudSchema,type SchemaParametrique,type SchemasParametriques } from "@parcours/sandbox-planche-model";
 import { t,type CleMessage } from "../messages";
 import { libelleNoeudSchema,SchemaGraphe } from "./schema-parametrique-graphe";
@@ -18,7 +19,6 @@ type Famille=Exclude<NoeudSchema["type"],"appel">;
 const familles:readonly Famille[]=["parametre","lecture","calcul","serie","geometrie","texte","point","indice"];
 const operations=["addition","soustraction","produit","division","sinus","cosinus","radians"] as const;
 const mots={addition:"+",soustraction:"-",produit:"*",division:"/",sinus:"sin",cosinus:"cos",radians:"rad"};
-const nombre=(texte:string)=>texte.trim()===""?NaN:Number(texte.replace(",","."));
 const afficherNombre=(v:number)=>Number.isFinite(v)?v:"";
 const couper=(e:{stopPropagation():void})=>e.stopPropagation();
 function noeudNeuf(id:string,type:Famille|FonctionSchema):NoeudSchema {
@@ -75,8 +75,11 @@ export function PanneauSchemas(p:ProprietesSchemas){
       {schema?.noeuds.filter(x=>x.id!==actif).map(x=><option key={x.id} value={x.id}>{x.id}</option>)}
     </select>{lien&&lien!==actif&&<button type="button" onClick={()=>{maj(lien);setLien(null)}}>{lien}</button>}
   </label>;
-  const champ=(label:string,valeur:string|number,maj:(v:string)=>void,inputMode?:"decimal")=>
-    <label className="planche-debit-champ"><span>{label}</span><input inputMode={inputMode} value={valeur} onChange={e=>maj(e.target.value)}/></label>;
+  const champ=(label:string,valeur:string,maj:(v:string)=>void)=>
+    <label className="planche-debit-champ"><span>{label}</span><input value={valeur} onChange={e=>maj(e.target.value)}/></label>;
+  // G1-001 : saisie décimale commune ; le texte tapé (« 1, ») reste affiché, la valeur retenue est le nombre lu (NaN si vide).
+  const champNombre=(label:string,valeur:number,maj:(v:number)=>void)=>
+    <label className="planche-debit-champ"><span>{label}</span><ChampDecimal valeur={valeur} onValeur={v=>maj(v??NaN)}/></label>;
   function ajouter(){
     if(!schema||p.lecture||schema.noeuds.length>=MAX_NOEUDS)return;
     let i=1;while(schema.noeuds.some(x=>x.id===`n-${i}`))i++;
@@ -124,7 +127,7 @@ export function PanneauSchemas(p:ProprietesSchemas){
       <select aria-label={t("planche.schemas.choisir")} value={schema&&p.schemas[schema.id]?schema.id:""} onChange={ev=>{
         const s=p.schemas[ev.target.value]?.schema;if(s)choisir(s);
       }}><option value="">{t("planche.schemas.choisir")}</option>
-      {Object.values(p.schemas).map(({schema:s})=><option key={s.id} value={s.id}>{s.nom}</option>)}</select>
+      {Object.values(p.schemas).map(({schema:s})=><option key={s.id} value={s.id} translate="no">{s.nom}</option>)}</select>
       {!mobile&&!p.lecture&&<button type="button" onClick={()=>nouveau(false)}>{t("planche.schemas.nouveau")}</button>}
       {!p.lecture&&<button type="button" onClick={()=>nouveau(true)} data-planche-schema-exemple>{t("planche.schemas.exemple")}</button>}
     </div>
@@ -143,12 +146,12 @@ export function PanneauSchemas(p:ProprietesSchemas){
       </select></label>
       {n?.type==="parametre"&&<>
         {controls&&<label className="planche-debit-champ"><span>{t("planche.schemas.valeur")} : {afficherNombre(n.valeur)} {controls.unite==="m"?"m":controls.unite==="degres"?t("planche.schemas.degres"):""}</span><input type="range" min={controls.min} max={controls.max} step="any" value={Number.isFinite(n.valeur)?n.valeur:controls.min} disabled={p.lecture} onChange={e=>adj({...n,valeur:e.target.valueAsNumber})} data-planche-schema-curseur/></label>}
-        {!p.lecture&&champ(t("planche.schemas.valeur"),afficherNombre(n.valeur),v=>adj({...n,valeur:nombre(v)}),"decimal")}
+        {!p.lecture&&champNombre(t("planche.schemas.valeur"),n.valeur,v=>adj({...n,valeur:v}))}
         {!mobile&&!p.lecture&&(()=>{
           const regler=(delta:Partial<NonNullable<typeof controls>>)=>setSchema(modifierControleSchema(schema,n.id,{min:NaN,max:NaN,unite:"sans",...controls,...delta}));
           return <div className="planche-debit-reglages">
-            {champ(t("planche.schemas.min"),afficherNombre(controls?.min??NaN),v=>regler({min:nombre(v)}),"decimal")}
-            {champ(t("planche.schemas.max"),afficherNombre(controls?.max??NaN),v=>regler({max:nombre(v)}),"decimal")}
+            {champNombre(t("planche.schemas.min"),controls?.min??NaN,v=>regler({min:v}))}
+            {champNombre(t("planche.schemas.max"),controls?.max??NaN,v=>regler({max:v}))}
             <label className="planche-debit-champ"><span>{t("planche.schemas.unite")}</span><select value={controls?.unite??"sans"} onChange={e=>regler({unite:e.target.value==="m"?"m":e.target.value==="degres"?"degres":"sans"})}>
               <option value="sans">{t("planche.schemas.sans")}</option><option value="m">{t("planche.schemas.metres")}</option><option value="degres">{t("planche.schemas.degres")}</option>
             </select></label>

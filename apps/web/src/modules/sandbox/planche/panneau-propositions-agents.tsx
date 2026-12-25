@@ -72,9 +72,9 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
     {!liste.length&&<p>{t("planche.agents.proposition.vide")}</p>}
     {liste.map(x=><button key={x.id} type="button" aria-pressed={choisie===x.id} data-planche-agent-proposition={x.id} onClick={()=>{
       setAvis(null);setChoisie(x.id);
-    }}>{x.demande.proposition.nom}</button>)}
+    }} translate="no">{x.demande.proposition.nom}</button>)}
     {p&&<article data-planche-agent-proposition-choisie={p.id}>
-      <h4>{p.demande.proposition.nom}</h4>
+      <h4 translate="no">{p.demande.proposition.nom}</h4>
       <p>{p.nomJeton} : {p.demande.demande}</p>
       <p>{t("planche.agents.proposition.version",{version:String(p.demande.versionBase)})}</p>
       <p>{t(`planche.agents.proposition.portee.${p.demande.portee.genre}`)} :

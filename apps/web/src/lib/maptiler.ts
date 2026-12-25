@@ -47,6 +47,15 @@ export function useMaptilerKey(key: string, remember: boolean): void {
   }
 }
 
+/**
+ * Corps d'une réponse refusée lu jusqu'au bout, sans s'en servir (#914). Laissé non lu, le refus (404 « non fournie »,
+ * 403, 401) reste une requête en cours pour le navigateur : la page ne revient jamais au repos réseau.
+ */
+export async function liberer(r: Response): Promise<null> {
+  await r.text().catch(() => "");
+  return null;
+}
+
 /** (T11-5) Adresse de la clé MapTiler fournie par la plateforme (même origine, session du compte). */
 export const ADRESSE_CLE_MAPTILER_FADI = "/geodata/api/cle-maptiler";
 
@@ -70,7 +79,7 @@ export function cleMaptilerFadi(usage: UsageCleMaptiler): Promise<string> {
   const gen = generation;
   const adresse = `${ADRESSE_CLE_MAPTILER_FADI}?usage=${encodeURIComponent(usage)}`;
   const lecture = fetch(adresse, { credentials: "include", cache: "no-store", signal: annulation.signal })
-    .then(async (r) => (r.ok ? ((await r.json()) as { cle?: unknown }) : null))
+    .then(async (r) => (r.ok ? ((await r.json()) as { cle?: unknown }) : liberer(r)))
     .then((j) => (typeof j?.cle === "string" ? j.cle : ""))
     .catch(() => "")
     .then((cle) => {
@@ -127,9 +136,9 @@ export async function verifierIdentiteOnglet(): Promise<IdentiteOnglet> {
   let session: string | null;
   try {
     const r = await fetch("/auth/me", { credentials: "include", cache: "no-store", signal: annulation.signal });
-    if (r.status === 401) session = null;
+    if (r.status === 401) { await liberer(r); session = null; }
     else {
-      const id = r.ok ? ((await r.json()) as { id?: unknown }).id : undefined;
+      const id = r.ok ? ((await r.json()) as { id?: unknown }).id : await liberer(r).then(() => undefined);
       if (typeof id !== "string") return "inconnue";
       session = id;
     }

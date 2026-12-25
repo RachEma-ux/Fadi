@@ -4,8 +4,8 @@
  * n'est pas modifiée.
  *
  * Une scène 3D ne dit pas d'elle-même lesquels de ses objets viennent d'une source géographique. L'export les marque
- * (`extras.situe`) et la scène dit qu'elle l'a fait (`extras.fadi.objetsSitues`). Une présentation publiée avant cette
- * marque n'est donc pas montrable : son auteur la publie de nouveau.
+ * (`extras.situe`) et la scène dit qu'elle l'a fait (`extras.fadi.objetsSitues`), terrain éclaté compris. Une présentation
+ * publiée avant cette marque n'est donc pas montrable : son auteur la publie de nouveau.
  *
  * Un son est réduit à son flux audio : ses étiquettes ne sont pas lues, elles partent toutes.
  *
@@ -16,7 +16,7 @@
  * Les octets d'un objet retiré n'y sont plus. Les noms techniques, que le lecteur n'affiche pas, sont laissés, ainsi que
  * la direction du soleil, calculée depuis l'Emplacement (le lecteur montre alors un ciel neutre).
  */
-import { type CopieRefusee, ELOIGNEMENT_MAX, enBase64, enDegres, masquer, type ObjetSitue, texteSitue, tropImbrique } from "./copie-sans-position.js";
+import { type CopieRefusee, ELOIGNEMENT_MAX, enBase64, enDegres, MARQUE_SITUES, masquer, type ObjetSitue, texteSitue, tropImbrique } from "./copie-sans-position.js";
 import { type SonPlan, TAILLE_SON_MAX } from "./presentation.js";
 import { sonSansMetadonnees } from "./son-sans-metadonnees.js";
 import { decoderBase64 } from "./formats-3d.js";
@@ -29,7 +29,7 @@ export interface PresentationLue {
   readonly ambiance: PublicationPresentation["ambiance"];
   readonly sons: PublicationPresentation["sons"];
 }
-export type PresentationSansPosition = ({ readonly ok: true; /** Noms des sons laissés de côté, pour l'auteur seulement. */ readonly sonsRetires: readonly string[] } & PresentationLue) | CopieRefusee;
+export type PresentationSansPosition = ({ readonly ok: true; /** Noms des sons laissés de côté, pour l'auteur seulement. */ readonly sonsRetires: readonly string[]; /** Voir `CopieSansPosition`. */ readonly facesRetirees: number } & PresentationLue) | CopieRefusee;
 
 type Json = Record<string, unknown>;
 const objet = (v: unknown): Json => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Json) : {});
@@ -60,7 +60,7 @@ function matriceDe(n: Json): number[] {
 const composer = (a: readonly number[], b: readonly number[]) =>
   Array.from({ length: 16 }, (_, i) => [0, 1, 2, 3].reduce((s, k) => s + a[k * 4 + (i % 4)]! * b[Math.floor(i / 4) * 4 + k]!, 0));
 
-type SceneFiltree = { readonly ok: true; readonly scene: GltfDecompose; readonly objets: ObjetSitue[] } | CopieRefusee;
+type SceneFiltree = { readonly ok: true; readonly scene: GltfDecompose; readonly objets: ObjetSitue[]; readonly facesRetirees: number } | CopieRefusee;
 
 function filtrerScene(octets: Uint8Array): SceneFiltree {
   const illisible: CopieRefusee = { ok: false, motif: "illisible" };
@@ -74,7 +74,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
   const scene = liste(j["scenes"])[0] ?? {};
   const fadi = objet(objet(scene["extras"])["fadi"]);
   if (fadi["format"] !== FORMAT_SCENE_PRESENTATION) return illisible;
-  if (fadi["objetsSitues"] !== true) return { ok: false, motif: "a-republier" };
+  if (fadi["objetsSitues"] !== MARQUE_SITUES) return { ok: false, motif: "a-republier" };
   if ([...nombresOuTextes(j["extensionsUsed"]), ...nombresOuTextes(j["extensionsRequired"])].some((x) => x !== MESHOPT)) return illisible;
 
   const noeudsSource = liste(j["nodes"]), maillagesSource = liste(j["meshes"]), accesseursSource = liste(j["accessors"]), vuesSource = liste(j["bufferViews"]), matieresSource = liste(j["materials"]);
@@ -83,6 +83,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   const objets: ObjetSitue[] = [];
   let longueur = 0, repli = 0, mesures = 0, eloigne = false, lisible = true;
+  let facesRetirees = 0;
 
   const accesseur = (i: number): number => {
     const deja = accesseurGarde.get(i);
@@ -155,7 +156,10 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
       return null;
     }
     const extras = objet(n["extras"]);
-    if (extras["situe"] === true) return null;
+    if (extras["situe"] === true) {
+      facesRetirees += Number.isSafeInteger(extras["faces"]) ? Math.max(0, extras["faces"] as number) : 0;
+      return null;
+    }
     const place = matriceDe(n), monde = composer(pose, place), suite = new Set(chemin).add(i);
     if (loin(place)) eloigne = true;
     const f = objet(extras["fadi"]);
@@ -199,7 +203,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
     ...(longueur ? { buffers: [{ byteLength: longueur }, ...(repli ? [{ byteLength: repli, extensions: { [MESHOPT]: { fallback: true } } }] : [])] } : {}),
     ...(repli ? { extensionsUsed: [MESHOPT], extensionsRequired: [MESHOPT] } : {}),
   };
-  return tropImbrique(json) ? illisible : { ok: true, scene: { json, bin }, objets };
+  return tropImbrique(json) ? illisible : { ok: true, scene: { json, bin }, objets, facesRetirees };
 }
 const matiere = (m: Json): Json => ({ ...garder(m, ["metallicFactor", "roughnessFactor"]), ...(m["baseColorFactor"] ? { baseColorFactor: nombres(m["baseColorFactor"]) } : {}) });
 const nombresOuTextes = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -234,6 +238,6 @@ function copier(p: PresentationLue): PresentationSansPosition {
   return {
     ok: true, nom: p.nom, scenes: { complete: glbDeScene(complete.scene), allegee: glbDeScene(allegee.scene) }, ambiance: p.ambiance,
     sons: Object.fromEntries(sons.flatMap((s) => (s.montre ? [[s.cle, s.montre]] : []))),
-    sonsRetires: sons.flatMap((s) => (s.montre ? [] : [s.nom])),
+    sonsRetires: sons.flatMap((s) => (s.montre ? [] : [s.nom])), facesRetirees: complete.facesRetirees,
   };
 }

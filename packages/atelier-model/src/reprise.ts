@@ -17,6 +17,7 @@ import type { Commande } from "./commandes/index.js";
 import { empreinteDe } from "./documents/empreinte.js";
 import { definitionsImbriquees } from "./blocs-places.js";
 import type { Calque, Definition, Groupe, ModeleAtelier, Niveau, OccurrenceQuelconque, Reference, Relation } from "./modele.js";
+import { accord } from "./accord.js";
 
 export const FAMILLES_REPRISE = {
   architecture: ["mur", "porte", "fenetre", "ouverture", "dalle", "toiture", "escalier", "poteau", "garde-corps"],
@@ -170,7 +171,7 @@ export function planifierReprise(source: ModeleAtelier, cible: ModeleAtelier, op
       if (options.bibliotheque && bib !== options.bibliotheque) continue;
       definitionsUtilisees.add(d.id);
     }
-    rapport.remarques.push(options.bibliotheque ? `Bibliothèque « ${options.bibliotheque} » : ${definitionsUtilisees.size - avant} définition(s) de blocs et composants retenue(s) en plus des définitions utilisées.` : `Bibliothèque de définitions : ${definitionsUtilisees.size - avant} définition(s) retenue(s) en plus des définitions utilisées (types, blocs, composants).`);
+    rapport.remarques.push(options.bibliotheque ? `Bibliothèque « ${options.bibliotheque} » : ${accord(definitionsUtilisees.size - avant, "définition de blocs et composants retenue", "définitions de blocs et composants retenues")} en plus des définitions utilisées.` : `Bibliothèque de définitions : ${accord(definitionsUtilisees.size - avant, "définition retenue", "définitions retenues")} en plus des définitions utilisées (types, blocs, composants).`);
   }
   // Blocs imbriqués (D-078) : les définitions placées dans les blocs repris suivent.
   for (const id of [...definitionsUtilisees]) for (const x of definitionsImbriquees(source, id)) definitionsUtilisees.add(x);
@@ -239,7 +240,7 @@ export function planifierReprise(source: ModeleAtelier, cible: ModeleAtelier, op
     if ((d.classe as string) !== "feuille") continue;
     const vues = (d.params as { vues?: { vueId: string }[] }).vues ?? [];
     const gardees = vues.filter((v) => table.has(v.vueId));
-    if (gardees.length !== vues.length) rapport.remarques.push(`Feuille « ${d.nom} » : ${vues.length - gardees.length} vue(s) non reprise(s) retirée(s).`);
+    if (gardees.length !== vues.length) rapport.remarques.push(`Feuille « ${d.nom} » : ${accord(vues.length - gardees.length, "vue non reprise retirée.", "vues non reprises retirées.")}`);
     d.params = { ...d.params, vues: gardees };
   }
 

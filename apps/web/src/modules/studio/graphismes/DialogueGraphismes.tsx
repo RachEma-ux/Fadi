@@ -6,7 +6,8 @@
 import { useState } from "react";
 import { STUDIO_SYMBOLES, type StudioCommand, type StudioDocument, type StudioNomSymbole } from "@parcours/atelier-model";
 import { Dialogue } from "../planche2d/CatalogueOutils";
-import { NOMS_GRAPHISMES } from "../planche2d/rendus/graphismes";
+import { nomsObjets } from "../noms-objets";
+import { NomObjet } from "../NomObjet";
 import { commandeGraphisme, commandeRetrait, NOMS_SYMBOLES, NOMS_TYPES_GRAPHISME, SAISIE_GRAPHISME_INITIALE, traitsPrevus, type SaisieGraphisme, type TypeGraphisme } from "./graphismes-ui";
 import "./graphismes.css";
 
@@ -36,7 +37,7 @@ export function DialogueGraphismes({ doc, modifiable, layerId, coches = [], surA
     const cs = commandeRetrait(doc, [...choisis]);
     if (cs.length && surAppliquer(cs)) setChoisis(new Set());
   };
-  const liste = doc.graphismes ?? [];
+  const liste = doc.graphismes ?? [], noms = nomsObjets(doc);
   return (
     <Dialogue titre="Graphismes" id="studio-graphismes-titre" classe="studio-graphismes" surFermer={surFermer}>
       <div className="studio-graphismes-corps" data-studio-graphismes>
@@ -78,7 +79,7 @@ export function DialogueGraphismes({ doc, modifiable, layerId, coches = [], surA
           {liste.length > 0 && <ul className="studio-graphismes-ul">{liste.map((g) => (
             <li key={g.id}><label className="studio-graphismes-coche">
               <input type="checkbox" checked={choisis.has(g.id)} onChange={(e) => setChoisis((v) => { const n = new Set(v); if (e.target.checked) n.add(g.id); else n.delete(g.id); return n; })} data-studio-graphisme-coche={g.id} />
-              <span>{NOMS_GRAPHISMES[g.type]}</span> <span translate="no">{g.id}</span>{g.opacite !== undefined && <> · <span>{`opacité ${Math.round(g.opacite * 100)} %`}</span></>}
+              <NomObjet noms={noms} id={g.id} />{g.opacite !== undefined && <> · <span>{`opacité ${Math.round(g.opacite * 100)} %`}</span></>}
             </label></li>
           ))}</ul>}
           <button type="button" disabled={!modifiable || choisis.size === 0} onClick={retirer} data-studio-graphisme-retirer>Retirer les graphismes cochés</button>

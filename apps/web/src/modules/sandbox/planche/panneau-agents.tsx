@@ -277,7 +277,7 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
               <tbody>
                 {jetons.map((j) => (
                   <tr key={j.id} className={j.revoqueLe ? "planche-agents-revoque" : cree?.id === j.id ? "planche-agents-nouveau" : undefined} data-planche-agents-ligne={j.id}>
-                    <td>{j.nom}</td>
+                    <td translate="no">{j.nom}</td>
                     <td>{portee(j)}</td>
                     <td>{j.revoqueLe ? "—" : dateAgent(j.expireLe)}</td>
                     <td>{j.revoqueLe ? t("planche.agents.jetons.revoque-le", { date: dateAgent(j.revoqueLe).slice(0, 5) }) : usageAgent(j.dernierUsageLe)}</td>

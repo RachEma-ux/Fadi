@@ -62,7 +62,7 @@ export function PanneauScinderMur(p: PropsPanneauScinder) {
           {p.apercu &&
             [p.apercu.a, p.apercu.b].map((x, k) => (
               <tr key={k} className={k === 1 ? "sel" : undefined} data-planche-scinder-moitie={k + 1} data-longueur={x.longueur}>
-                <td>{x.nom}</td>
+                <td translate="no">{x.nom}</td>
                 <td className="n">{m(x.longueur)}</td>
                 <td data-planche-scinder-baies={x.baies.join(" ")}>{x.baies.join(", ")}</td>
               </tr>

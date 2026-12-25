@@ -317,6 +317,7 @@ export interface ContexteOutil {
   readonly parametresCaisson?: import("./caisson.js").ParametresOutilCaisson;
   readonly parametresAgencement?: import("./agencement-bois.js").ParametresOutilAgencement;
   readonly parametresCharpente?: import("../charpente-bois.js").ParametresCharpente;
+  readonly parametresAssemblageBois?: import("./assemblage-bois.js").ParametresOutilAssemblageBois;
   readonly parametresPercagesBois?: import("./percages-bois.js").ParametresOutilPercagesBois;
   /** (Cas 4, lot C4) Fond choisi dans le panneau Fonds calés : visé en priorité là où des fonds se superposent. */
   readonly fondCourant?: string;

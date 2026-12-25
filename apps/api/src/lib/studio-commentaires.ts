@@ -650,7 +650,7 @@ export async function createStudioComment(scope: StudioScope, actorId: string, i
     const known = new Set([...revision.document.objects.map((o) => o.id), ...(revision.document.dimensions ?? []).map((d) => d.id)]);
     const unknown = objectIds.filter((id) => !known.has(id));
     if (unknown.length) {
-      throw new StudioRequestError(400, { error: "invalid_input", code: "unknown_objects", objectIds: unknown, revisionId: revision.id, message: "Objet(s) absent(s) de la révision citée." });
+      throw new StudioRequestError(400, { error: "invalid_input", code: "unknown_objects", objectIds: unknown, revisionId: revision.id, message: unknown.length < 2 ? "Objet absent de la révision citée." : "Objets absents de la révision citée." });
     }
     // Des objets cités sans révision sont ancrés à la tête contre laquelle ils ont été vérifiés.
     revisionId = revision.id;

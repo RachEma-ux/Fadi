@@ -19,6 +19,7 @@ import type {
   ProgrammeFieldConflict,
   ProgrammeModelLinkRow,
   ProgrammeScenarioRow,
+  ProgrammeTotals,
   SiteObservations,
   SiteZoningGeographic,
   StepResults,
@@ -155,6 +156,8 @@ export interface ConceptPreview {
 }
 
 export interface Project {
+  /** Position du terrain retirée par le serveur : compte sans droit d’export. */
+  positionMasquee?: true;
   id: string;
   ownerId: string;
   code: string;
@@ -304,6 +307,8 @@ export interface MembersView {
   members: ProjectMember[];
   /** Invitations en attente — propriétaire seulement ; `awaiting` : acceptation par un compte existant, ou création du compte. */
   invitations?: (InvitationView & { awaiting?: "acceptation" | "creation-compte" })[];
+  /** Comptes qui voient la position du terrain, et par quel droit — propriétaire seulement. */
+  voientPosition?: { email: string; par: "concepteur" | "export" | "documents" }[];
   /** Responsabilités d'anciens participants à réattribuer (E6) — propriétaire seulement. */
   aReattribuer?: ResponsabiliteOrpheline[];
 }
@@ -668,6 +673,8 @@ export interface HarmonieProposal {
 
 /** Étape 01 — le bloc « site » servi avec l'étape : parcelle, géolocalisation, observations déclarées, proposition de départ. */
 export interface SiteView {
+  /** Position du terrain retirée par le serveur : compte sans droit d’export. */
+  positionMasquee?: true;
   parcel: {
     parcelNumber: string;
     commune: string;
@@ -756,7 +763,7 @@ export interface ParcoursStep {
   /** Étapes 10/11 : empreinte et niveaux du modèle lu ; `null` sans modèle. */
   model: { nativeHash: string; floors: { id: string; name: string; count: number; rooms: number }[]; roomCount: number } | null;
   /** Étapes ≥ 07 avec cas de programme appliqué : « Programme : N fiches · X m² de cibles de travail ». */
-  programme: { spaceCount: number; total: number } | null;
+  programme: { spaceCount: number; total: number | null } | null;
 }
 
 /** Bilan Harmonie du bâtiment conçu (flow-v62) tel que le serveur le calcule sur le modèle courant. */
@@ -828,9 +835,10 @@ export type ProgrammeMode = "min" | "cible" | "max";
 
 export interface ProgrammeRepartition {
   type: string;
-  baseArea: number;
+  /** `null` : non évalué (champ vidé), jamais zéro. */
+  baseArea: number | null;
   mode: ProgrammeMode;
-  custom: Record<string, number>;
+  custom: Record<string, number | null>;
   components: string[];
   stored: boolean;
 }
@@ -838,8 +846,8 @@ export interface ProgrammeRepartition {
 export interface ProgrammeView {
   repartition: ProgrammeRepartition;
   typeLabel: string;
-  rows: { key: string; label: string; range: [number, number]; ratio: number; area: number }[];
-  totals: { baseArea: number; supportPercent: number; supportArea: number; netPercent: number; netArea: number };
+  rows: { key: string; label: string; range: [number, number]; ratio: number | null; area: number | null }[];
+  totals: ProgrammeTotals;
   reference: {
     subtitle: string;
     modes: { key: ProgrammeMode; label: string }[];
@@ -852,7 +860,7 @@ export interface ProgrammeView {
   resolvedExample: boolean;
 }
 
-export type ProgrammeSumsView = Record<"principal" | "circulation" | "technique" | "sanitaires" | "convivialite" | "supportAutres" | "parois" | "support" | "programme" | "total", number>;
+export type ProgrammeSumsView = Record<"principal" | "circulation" | "technique" | "sanitaires" | "convivialite" | "supportAutres" | "parois" | "support" | "programme" | "total", number | null>;
 
 /** Le cas de programme appliqué au projet, tel que le module Programmation le sert ; `readOnly` pour le cas d'un exemple conservé en pièce jointe. */
 export type ProgrammeCaseView = {
@@ -1715,7 +1723,7 @@ export const api = {
   previewProgrammeTransfer: (projectId: string, input: { from: string; to: string; amount: string | number; reason: string }) =>
     request<SurfaceTransferView>(`/projects/${projectId}/programme/case/transfer/preview`, { method: "POST", body: JSON.stringify(input) }),
   applyProgrammeTransfer: (projectId: string, transfer: SurfaceTransferView) =>
-    request<ProgrammeView & { transfer: { total: number; revision: number } }>(`/projects/${projectId}/programme/case/transfer`, { method: "POST", body: JSON.stringify(transfer) }),
+    request<ProgrammeView & { transfer: { total: number | null; revision: number } }>(`/projects/${projectId}/programme/case/transfer`, { method: "POST", body: JSON.stringify(transfer) }),
   /** « Essayer une autre répartition en copie » (`copy()` de l'exemple résolu) : un nouveau projet modifiable, la référence intacte. */
   copyProject: (projectId: string, name?: string) =>
     request<{ id: string; code: string; name: string; warnings: string[] }>(`/projects/${projectId}/copies`, { method: "POST", body: JSON.stringify(name ? { name } : {}) }),
@@ -1807,7 +1815,7 @@ export const api = {
     return request<{ transmission: ParcelTransmission }>(`/projects/${projectId}/parcels/${encodeURIComponent(parcelId)}/transmit`, { method: "POST", body, keepalive: body.length < 60000 });
   },
   getProgramme: (projectId: string) => request<ProgrammeView>(`/projects/${projectId}/programme`),
-  putProgramme: (projectId: string, rep: { type: string; baseArea: number; mode: ProgrammeMode; custom: Record<string, number> }) =>
+  putProgramme: (projectId: string, rep: { type: string; baseArea: number | null; mode: ProgrammeMode; custom: Record<string, number | null> }) =>
     request<ProgrammeView>(`/projects/${projectId}/programme`, { method: "PUT", body: JSON.stringify(rep) }),
 
   listExamples: () => request<ParcoursExample[]>("/examples"),

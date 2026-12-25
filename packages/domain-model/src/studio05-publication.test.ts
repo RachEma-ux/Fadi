@@ -50,6 +50,35 @@ describe("Studio 05 · rapport et publication figée (ASP-L14b)", () => {
     expect(r2.ok && contenuCanoniqueSite(r2.rapport)).toBe(contenuCanoniqueSite(r.rapport));
   });
 
+  it("ne publie de la référence du site que le manifeste de ses lectures, et l'origine d'un périmètre sans le site privé", () => {
+    const lecture = {
+      format: "geodata.reference-site/1", constitueeLe: "2026-12-22T10:00:00.000Z",
+      entree: { nature: "point", repere: "geographic", crs: "EPSG:4326", point: { lon: 7.1234567, lat: 46.7654321 },
+        geometrie: { type: "Point", coordinates: [7.1234567, 46.7654321] } },
+      lectures: [{ rubrique: "terrain", versionId: "v-site", empreinteVersion: "e2", methode: "m", parametres: { lon: 7.1234567 },
+        provenance: { versionId: "v-site", empreinte: "e2" } }],
+      exclusions: [], empreinte: "a".repeat(64),
+    };
+    const v2 = { format: "geodata.reference-site/2", lecture, perimetres: [{ id: "z", revision: "1", role: "zone-etude",
+      geometrie: { repere: "geographic", type: "Polygon", coordinates: [[[7.1234567, 46.7654321]]] }, qualification: "q", source: { id: "v-site", revision: "e2" } }] };
+    const contexteSite = {
+      format: "fadi.site-context/1", site: { id: "s-1", revision: "4" }, transformations: [],
+      perimetres: [{ role: "zone-etude", geometrie: { id: "s-1", revision: "4" }, repere: { type: "geographic", crs: "OGC:CRS84" },
+        surfaceDeclaree: null, surfaceMesuree: null, estimee: true, origine: { genre: "kml", geometrie: { id: "prive-9", revision: "3" } } }],
+    };
+    const manifeste = { format: "studio05.manifeste-lectures/1", lectures: [{ rubrique: "terrain", versionId: "v-site", empreinteVersion: "e2" }] };
+    for (const referenceSite of [lecture, v2]) {
+      const r = composerRapportSite({ ...revision, configuration: { ...configuration, schema: "studio05-brouillon/2", contexteSite, referenceSite } }, redaction);
+      if (!r.ok) throw new Error(r.refus);
+      expect(r.rapport.referenceSite).toEqual(manifeste);
+      expect(r.rapport.contexteSite?.perimetres[0]?.origine).toEqual({ genre: "kml" });
+      const texte = contenuCanoniqueSite(r.rapport);
+      expect(texte).not.toMatch(/7\.12|46\.76|prive-9|entree|parametres/);
+    }
+    const illisible = { ...revision, configuration: { ...configuration, referenceSite: { format: "geodata.reference-site/1" } } };
+    expect(composerRapportSite(illisible, redaction)).toEqual({ ok: false, refus: "reference-site-illisible" });
+  });
+
   it("refuse une révision invalide, une rédaction invalide ou un texte non stockable", () => {
     expect(composerRapportSite({ ...revision, configuration: { schema: "x" } }, redaction)).toEqual({ ok: false, refus: "configuration-invalide" });
     expect(composerRapportSite({ ...revision, etudeRevision: 0 }, redaction)).toEqual({ ok: false, refus: "reference-invalide" });

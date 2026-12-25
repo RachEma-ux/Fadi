@@ -15,6 +15,9 @@ const serveur = await createServer({
   root:fileURLToPath(new URL("../",import.meta.url)),configFile:false,esbuild:{jsx:"automatic"},
   server:{host:"127.0.0.1",port:0,hmr:false},optimizeDeps:{entries:["e2e/geodata-gde-catalogue-hote.tsx"]},
 });
+// Node ferme une connexion gardée ouverte après environ six secondes sans demande. Une lecture de module partie au même
+// instant tombait en « read ECONNRESET » (deux fois en CI) : ce serveur de recette garde ses connexions jusqu'à la fin.
+serveur.httpServer.keepAliveTimeout = 0;
 const browser = await chromium.launch({ args:["--enable-unsafe-swiftshader"],executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
   const page = await browser.newPage();

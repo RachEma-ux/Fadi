@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { analyser, controlerTable, paquetDe, type TableRegressions } from "./regressions-pertinentes.js";
+import { accord } from "@parcours/atelier-model";
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const arg = (n: string) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -32,7 +33,7 @@ const ci = readFileSync(join(RACINE, ".github/workflows/ci.yml"), "utf8");
 const lire = (f: string) => { try { return readFileSync(join(RACINE, f), "utf8"); } catch { return null; } };
 const table0 = controlerTable(table, lire, git("ls-files").split("\n").filter(Boolean), ci);
 
-console.log(`Base ${fusion.slice(0, 12)} → ${tete} : ${fichiers.length} fichier(s) modifié(s) ; zones touchées : ${v.zones.join(", ") || "aucune"}.`);
+console.log(`Base ${fusion.slice(0, 12)} → ${tete} : ${accord(fichiers.length, "fichier modifié", "fichiers modifiés")} ; zones touchées : ${v.zones.join(", ") || "aucune"}.`);
 for (const [c, l] of Object.entries(v.pertinents)) if (l.length) console.log(`  ${c} : ${l.join(", ")}`);
 for (const a of v.derogations) console.log(`! dérogation (${a.regle}) ${a.fichier} : ${a.detail} — ${a.deroge}`);
 for (const a of v.refus) console.log(`✗ ${a.regle} — ${a.fichier} : ${a.detail}`);

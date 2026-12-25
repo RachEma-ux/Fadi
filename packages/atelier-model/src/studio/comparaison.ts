@@ -13,7 +13,7 @@ import {
 
 export type StudioEtatDifference = "ajoute" | "supprime" | "modifie" | "identique";
 /** Propriétés comparées d'un objet (ligne, rectangle, cercle, arc, polyligne). */
-export type StudioProprieteObjet = "geometrie" | "calque" | "extrusion";
+export type StudioProprieteObjet = "geometrie" | "calque" | "extrusion" | "local";
 /** Propriétés comparées d'un calque. */
 export type StudioProprieteCalque = "nom" | "visible" | "verrouille";
 /** Propriétés comparées d'une cote. */
@@ -92,7 +92,7 @@ function geometryPoints(o: StudioShape): StudioPoint[] {
     case "line": return [o.start, o.end];
     case "rectangle": return [o.origin];
     case "circle": case "arc": return [o.center];
-    case "polyline": return o.points;
+    case "polyline": return o.local ? [...o.points, ...o.local.vides.flat()] : o.points;
   }
 }
 const sameNumbers = (a: readonly number[] | undefined, b: readonly number[] | undefined): boolean =>
@@ -151,10 +151,18 @@ function compareObjects(from: StudioDocument, to: StudioDocument): StudioDiffere
     if (!sameShapeGeometry(avant, apres)) proprietes.push("geometrie");
     if (layerOf(avant) !== layerOf(apres)) proprietes.push("calque");
     if (!sameExtrusion(avant.extrusion, apres.extrusion)) proprietes.push("extrusion");
+    if (!memeLocal(avant, apres)) proprietes.push("local");
     const deplacement = proprietes.length === 1 && proprietes[0] === "geometrie" ? shapeTranslation(avant, apres) : null;
     out.push({ id, etat: proprietes.length ? "modifie" : "identique", type: apres.type, avant: structuredClone(avant), apres: structuredClone(apres), proprietes, deplacement });
   }
   return out;
+}
+/** Même déclaration de local et même niveau ; ses vides, déplacés avec le contour, relèvent de la géométrie. */
+function memeLocal(a: StudioShape, b: StudioShape): boolean {
+  if (a.type !== "polyline" || b.type !== "polyline" || (!a.local && !b.local)) return true;
+  if (!a.local || !b.local || a.niveauId !== b.niveauId || a.local.vides.length !== b.local.vides.length) return false;
+  const x = a.local, y = b.local;
+  return (["numero", "nom", "usage", "base", "surfaceSource", "hauteur", "origineHauteur"] as const).every((k) => x[k] === y[k]);
 }
 
 function compareLayers(from: StudioDocument, to: StudioDocument): StudioDifferenceCalque[] {

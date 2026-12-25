@@ -25,6 +25,18 @@ preprod.fadimmo.com {
 		basic_auth {
 			preprod HASH_BCRYPT
 		}
+		# Compression (QA-31) : seuls les fichiers de l'application partent compressés, scripts, styles, WebAssembly et outil
+		# Parcelle. Les flux en direct (WebSocket, événements), les réponses de l'API, les images, les PDF et les archives
+		# passent tels quels ; une réponse déjà compressée n'est jamais recompressée.
+		encode zstd gzip {
+			match {
+				header Content-Type text/javascript*
+				header Content-Type text/css*
+				header Content-Type application/wasm*
+			}
+		}
+		@parcelle path /parcelle/*
+		encode @parcelle zstd gzip
 		reverse_proxy fadi-preprod-app:3001
 	}
 }

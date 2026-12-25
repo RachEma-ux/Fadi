@@ -36,7 +36,7 @@ describe("historique local borné : refus explicite, aucune perte masquée (EX-0
     expect(pasHorsHistorique(b)).toBe(3);
     const html = barre(b);
     expect(html).toContain('data-studio-historique-borne="3"');
-    expect(html).toContain("Historique local borné : 3 modification(s) plus ancienne(s) ne s’annulent plus (toujours à enregistrer)");
+    expect(html).toContain("Historique local borné : 3 modifications plus anciennes ne s’annulent plus (toujours à enregistrer)");
     expect(html).toContain('role="status"');
     // On annule tout ce qui peut l'être : il reste les 3 lots hors historique, toujours en attente, et le refus est net.
     let k = 0;

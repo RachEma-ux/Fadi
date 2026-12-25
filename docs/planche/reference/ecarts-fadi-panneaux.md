@@ -85,3 +85,13 @@ avec le statut `fadi`. Fadi ne fournit **aucune** valeur : épaisseurs, chants e
 Dans la porte Bâtiment, Maj+B puis **8**, la barre Charpente reprend la toiture native sélectionnée (type, niveau et côté d’égout). Saisir l’entraxe, les deux sections et leur provenance, puis demander un aperçu. Sans ces données, aucune pièce n’est évaluée. Les axes de chevrons et de pannes sablières/faîtières viennent du même calcul que dans l’Atelier. Le choix de l’égout est pris dans la toiture native. Poser crée un groupe de pièces dans la Planche, visible au Débit ; la toiture d’origine reste inchangée, y compris sa signature. La pose entière s’annule en un pas.
 
 Toiture plate, type non pris en charge ou toiture modifiée à la main : refus explicite. Fermes, liteaux et pannes intermédiaires : non évalués. Ce parcours ne dimensionne pas la structure.
+
+## § 10 — Assemblage bois (F08.10)
+
+- **Assemblage bois** (Maj+B 9) : cliquer deux profilés ou deux panneaux, choisir tenon-mortaise, queue d'aronde, mi-bois ou tourillons, saisir les cotes et le jeu, puis Confirmer. Les deux pièces sont usinées en un seul pas d'annulation. Aucune cote ni aucun jeu n'est proposé : un champ vide reste « À saisir ».
+- Sections pliées par défaut avec leur résumé. Au téléphone, le panneau se réduit tant que les deux pièces ne sont pas choisies, et son contenu défile au-dessus de Confirmer.
+- Refus motivés, sans rien changer au dessin : pièces sans contact, usinage hors de la pièce, perçage ou autre assemblage rencontré, pièce verrouillée, mise à l'échelle, coupée par un profil ou retouchée à la main.
+- **Liste de débit** : onglet Assemblages (pliés), CSV, sélectionner, modifier, retirer. Tenons et queues s'ajoutent à la cote de débit. Les tourillons sont comptés « à prévoir », sans référence inventée.
+- Supprimer une des deux pièces retire l'assemblage de l'autre dans le même pas, avec un message.
+- La résistance reste « Non évalué ».
+- Détail et vérifications : `docs/planche/analyses/F08-ASSEMBLAGES-BOIS.md`.

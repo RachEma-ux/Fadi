@@ -3,16 +3,18 @@
  * placeholder, alt, aria-valuetext, aria-description) du document sont traduits à l'affichage et le restent quand
  * React les met à jour. Couche d'adaptation : aucun composant n'est réécrit. Ne sont jamais touchés : les champs
  * de saisie (valeurs), les blocs marqués `translate="no"` (données du projet, aperçus de documents), les scripts et
- * les styles.
+ * les styles. Sous un conteneur marqué `ZONE_CATALOGUE_ANGLAIS` (racine de la Planche), un texte déjà écrit par le
+ * catalogue anglais de la Planche reste tel quel ; ailleurs, la liste ne joue pas.
  */
 import type { Traducteur } from "./traduire";
+import { definirSuiviTraduction, ZONE_CATALOGUE_ANGLAIS } from "./index";
 
 const ATTRIBUTS = ["title", "aria-label", "placeholder", "alt", "aria-valuetext", "aria-description", "aria-roledescription"];
 /** Contenus jamais parcourus ; le texte d'une zone de saisie est une donnée (ses attributs se traduisent). */
 const EXCLUS = new Set(["SCRIPT", "STYLE", "CODE", "PRE", "NOSCRIPT"]);
 const TEXTE_EXCLU = new Set(["TEXTAREA"]);
 
-export function demarrerTraductionDom(t: Traducteur, racine: Node = document.body): () => void {
+export function demarrerTraductionDom(t: Traducteur, racine: Node = document.body, page = true): () => void {
   /** Dernière valeur écrite par la traduction : une mutation qui la redonne vient de nous. */
   const ecrits = new WeakMap<Node, string>();
   const ecritsAttr = new WeakMap<Element, Map<string, string>>();
@@ -27,12 +29,15 @@ export function demarrerTraductionDom(t: Traducteur, racine: Node = document.bod
     return false;
   };
 
+  const ZONE = `[${ZONE_CATALOGUE_ANGLAIS}]`;
+  const dansZone = (el: Element | null): boolean => !!el?.closest(ZONE);
+
   const texte = (n: Text) => {
     const v = n.nodeValue ?? "";
     if (ecrits.get(n) === v) return;
     if (n.parentElement && TEXTE_EXCLU.has(n.parentElement.tagName)) return;
     if (exclu(n.parentNode)) return;
-    const tr = t.traduire(v);
+    const tr = t.traduire(v, dansZone(n.parentElement));
     if (tr !== v) {
       ecrits.set(n, tr);
       n.nodeValue = tr;
@@ -44,7 +49,7 @@ export function demarrerTraductionDom(t: Traducteur, racine: Node = document.bod
     if (v === null) return;
     const deja = ecritsAttr.get(el);
     if (deja?.get(a) === v) return;
-    const tr = t.traduire(v);
+    const tr = t.traduire(v, dansZone(el));
     if (tr !== v) {
       const m = deja ?? new Map<string, string>();
       m.set(a, tr);
@@ -75,7 +80,10 @@ export function demarrerTraductionDom(t: Traducteur, racine: Node = document.bod
   const obs = new MutationObserver((ms) => {
     for (const m of ms) {
       if (m.type === "characterData") texte(m.target as Text);
-      else if (m.type === "attributes" && m.attributeName) attribut(m.target as Element, m.attributeName);
+      // Un attribut modifié après coup sous un bloc `translate="no"` reste tel quel, comme à l'insertion.
+      else if (m.type === "attributes" && m.attributeName) {
+        if (!exclu(m.target)) attribut(m.target as Element, m.attributeName);
+      }
       else
         m.addedNodes.forEach((n) => {
           if (n.nodeType === 3) texte(n as Text);
@@ -83,7 +91,12 @@ export function demarrerTraductionDom(t: Traducteur, racine: Node = document.bod
         });
     }
   });
-  obs.observe(racine, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRIBUTS });
+  const suivre = (n: Node) => obs.observe(n, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRIBUTS });
+  suivre(racine);
+  // Un nœud déplacé dans une autre fenêtre (Planche détachée) sort de `racine` : il s'observe pour lui-même. Dans la page,
+  // un même observateur ne reçoit chaque changement qu'une fois, même s'il suit le nœud et son ancêtre.
+  // Un panneau traduit à part (`traduirePanneau`) ne prend ni ne retire ce suivi, qui est celui de la page.
+  if (page) definirSuiviTraduction(suivre);
   // Titre de l'onglet.
   const titre = () => {
     const tr = t.traduire(document.title);
@@ -94,6 +107,7 @@ export function demarrerTraductionDom(t: Traducteur, racine: Node = document.bod
   const elTitre = document.querySelector("title");
   if (elTitre) obsTitre.observe(elTitre, { childList: true, characterData: true, subtree: true });
   return () => {
+    if (page) definirSuiviTraduction(null);
     obs.disconnect();
     obsTitre.disconnect();
   };

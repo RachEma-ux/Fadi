@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState, useSyncExternalStore } from "react";
-import { UnSeulEnvoi, saisiePour, type Egal, type EtatSaisie, type SaisieGardee } from "./saisie-gardee";
+import { UnSeulEnvoi, demandePour, saisiePour, type Egal, type EtatSaisie, type SaisieGardee } from "./saisie-gardee";
 
 /**
  * Relie un champ à sa saisie gardée (`saisie-gardee.ts`). `valeur` : la valeur du serveur telle que l'écran l'afficherait.
@@ -22,9 +22,12 @@ export function useSaisieGardee<T>(valeur: T, { cle, egal }: { cle: string; egal
   return { etat, controle };
 }
 
-/** Un seul envoi à la fois pour un bouton qui crée : `disabled={enCours}` et `lancer(contenu, (cle) => …)`. */
-export function useUnSeulEnvoi(): { enCours: boolean; lancer: UnSeulEnvoi["lancer"] } {
+/**
+ * Un seul envoi à la fois pour un bouton qui crée : `disabled={enCours}` et `lancer(contenu, (cle) => …)`. `bouton` le nomme
+ * dans toute l'application : sa demande restée sans réponse est retrouvée quand le panneau est fermé puis rouvert.
+ */
+export function useUnSeulEnvoi(bouton: string): { enCours: boolean; lancer: UnSeulEnvoi["lancer"] } {
   const [enCours, setEnCours] = useState(false);
-  const [verrou] = useState(() => new UnSeulEnvoi(setEnCours));
+  const [verrou] = useState(() => new UnSeulEnvoi(setEnCours, undefined, demandePour(bouton)));
   return { enCours, lancer: verrou.lancer };
 }

@@ -15,6 +15,6 @@ describe("types de notification (réglages et cloche)", () => {
       expect(t.traduire(NOTIFICATION_KIND_LABEL[k])).not.toBe(NOTIFICATION_KIND_LABEL[k]);
       expect(t.traduire(NOTIFICATION_KIND_DESCRIPTION[k])).not.toBe(NOTIFICATION_KIND_DESCRIPTION[k]);
     }
-    expect(t.traduire("3 notification(s) masquée(s) par vos préférences.")).toBe("3 notification(s) hidden by your preferences.");
+    expect(t.traduire("3 notifications masquées par vos préférences.")).toBe("3 notifications hidden by your preferences.");
   });
 });

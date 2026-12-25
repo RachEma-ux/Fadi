@@ -4,6 +4,7 @@
  * refuser — rien n'est écrit sans ce geste ; la confirmation passe par le même point d'entrée que l'enregistrement —, et
  * journal agent / humain. Connexion : serveur MCP HTTP `/mcp/studio` (jeton en `Authorization: Bearer`) ou relais stdio.
  */
+import { accord } from "@parcours/atelier-model";
 import { useCallback, useEffect, useState } from "react";
 import { Icon } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
@@ -44,7 +45,7 @@ export function PanneauAgents({ projectId, surFermer }: { projectId: string; sur
           {propositions.length === 0 ? <p className="studio-hint">Aucune proposition.</p> : <ul>
             {propositions.map((p) => (
               <li key={p.id} data-studio-proposition={p.id} data-studio-proposition-statut={p.statut}>
-                <strong>{LIBELLES_STATUT_PROPOSITION[p.statut]}</strong> — {p.apercu.commandes ?? p.commandes.length} commande(s) : <code translate="no">{(p.apercu.outils ?? []).join(", ")}</code>, {p.apercu.nombreElementsModifies ?? 0} élément(s) touché(s) · {date(p.creeLe)}
+                <strong>{LIBELLES_STATUT_PROPOSITION[p.statut]}</strong>{` — ${accord(p.apercu.commandes ?? p.commandes.length, "commande")} : `}<code translate="no">{(p.apercu.outils ?? []).join(", ")}</code>{", "}{accord(p.apercu.nombreElementsModifies ?? 0, "élément touché", "éléments touchés")}{" · "}{date(p.creeLe)}
                 {p.statut === "en-attente" && <span className="studio-vue3d-actions">
                   <button type="button" onClick={() => void agir(() => apiAgents.decider(projectId, p.id, "confirmer"), "Proposition confirmée : révision enregistrée (source « agent »).")} data-studio-proposition-confirmer><Icon name="studio-save" size={16} /> Confirmer</button>
                   <button type="button" onClick={() => void agir(() => apiAgents.decider(projectId, p.id, "refuser"), "Proposition refusée : rien n’a été écrit.")} data-studio-proposition-refuser><Icon name="studio-cancel" size={16} /> Refuser</button>

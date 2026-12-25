@@ -5,7 +5,8 @@
  * l'objet figure déjà : « non disponible ».
  */
 import type { AspectDifference } from "@parcours/sandbox-planche-model";
-import { t, type CleMessage } from "../messages";
+import { t, tn, type CleMessage } from "../messages";
+import { PliableInfo } from "./section-info";
 import type { HistoriqueObjet, LigneHistorique } from "./historique-objet";
 
 const p2 = (n: number) => String(n).padStart(2, "0");
@@ -33,7 +34,7 @@ export function SectionHistoriqueObjet({ nom, historique, chargement, session, c
   const { lignes, nonDisponibleAvant } = historique;
   return (
     <section className="planche-historique-objet" aria-label={t("planche.historique.titre")} data-planche-historique-objet={lignes.length}>
-      <h4>{t("planche.historique.titre")}</h4>
+      <PliableInfo nom="historique" titre={t("planche.historique.titre")} resume={<span className="est-abregeable">{chargement ? t("planche.historique.chargement") : tn("planche.historique.resume", lignes.length)}</span>}>
       <p className="planche-historique-aide">{t("planche.historique.aide", { nom })}</p>
       <ul>
         {lignes.map((l) => {
@@ -62,6 +63,7 @@ export function SectionHistoriqueObjet({ nom, historique, chargement, session, c
           </li>
         )}
       </ul>
+      </PliableInfo>
     </section>
   );
 }

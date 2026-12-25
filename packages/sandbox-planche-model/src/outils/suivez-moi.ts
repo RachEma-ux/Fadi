@@ -501,7 +501,10 @@ function vueRevolution(etat: EtatSuivezMoi, ctx: ContexteOutil): VueOutil {
   const reglage = `${formaterNombre(etat.angle)}°, ${etat.segments} segments par tour`;
   let consigne = !axe ? (etat.axeClique ? CONSIGNE_AXE_2 : CONSIGNE_AXE_1) : `${CONSIGNE_PROFIL_REVOLUTION} (${reglage}).`;
   if (axe && etat.apercu?.segments !== undefined) {
-    consigne = `${consigne.slice(0, -1)} — ${etat.apercu.segments} segment${etat.apercu.segments > 1 ? "s" : ""}, écart de facettage ≈ ${formaterNombre((etat.apercu.ecart ?? 0) * 1000)} mm.`;
+    const ecart = formaterNombre((etat.apercu.ecart ?? 0) * 1000);
+    // Singulier et pluriel écrits en entier : chaque forme a sa traduction à l'affichage.
+    const facettage = etat.apercu.segments > 1 ? `${etat.apercu.segments} segments, écart de facettage ≈ ${ecart} mm.` : `${etat.apercu.segments} segment, écart de facettage ≈ ${ecart} mm.`;
+    consigne = `${consigne.slice(0, -1)} — ${facettage}`;
   }
   const v = vueModif({
     consigne,

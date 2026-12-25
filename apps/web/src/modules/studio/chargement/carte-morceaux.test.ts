@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { classesPrecache, construireCarte, famillesDe, fermetureStatique, PLANCHE_PARTAGES_COQUILLE, verifierDecoupage, type SortieBuild } from "./carte-morceaux";
+import { classesPrecache, construireCarte, PLAFOND_INITIAL_OCTETS, famillesDe, fermetureStatique, PLANCHE_PARTAGES_COQUILLE, verifierDecoupage, type SortieBuild } from "./carte-morceaux";
 
 const W = "/w/apps/web/src/modules/studio";
 const NM = "/w/node_modules";
@@ -78,6 +78,25 @@ describe("Carte des morceaux et contrôle du découpage (B.3-06)", () => {
     const v = construireCarte(s, "b1").verification.violations.join("\n");
     expect(v).toMatch(/coquille-studio : .*« studio-planche »/);
     expect(v).toMatch(/rendu-3d : .*« manifold »/);
+  });
+
+  it("modèle de l'Atelier ou de la Planche, ou zod, dans l'entrée du site : violation nommée (première ouverture au téléphone)", () => {
+    const P = "/w/packages";
+    for (const [module, famille] of [[`${P}/atelier-model/src/index.ts`, "modele-atelier"], [`${P}/planche-model/src/import-planche.ts`, "modele-planche"], ["/w/node_modules/zod/v4/classic/schemas.js", "zod"]] as const) {
+      const s = sortiesConformes().map((o) => (o.fileName === "assets/index-a.js" ? { ...o, moduleIds: [...(o.moduleIds ?? []), module] } : o));
+      expect(construireCarte(s, "b1").verification.violations.join("\n")).toMatch(new RegExp(`initial : /assets/index-a\\.js contient « ${famille} »`));
+    }
+    // Chargés à la demande (Atelier, Planche), ils ne touchent pas l'entrée.
+    const s = sortiesConformes().map((o) => (o.fileName === "assets/Atelier-z.js" ? { ...o, moduleIds: [...(o.moduleIds ?? []), `${P}/atelier-model/src/index.ts`] } : o));
+    expect(construireCarte(s, "b1").verification.ok).toBe(true);
+  });
+
+  it("bundle initial au-delà du plafond : violation chiffrée ; au plafond : conforme", () => {
+    expect(PLAFOND_INITIAL_OCTETS).toBe(1_000_000);
+    const avec = (taille: number) => sortiesConformes().map((o) => (o.fileName === "assets/index-a.js" ? { ...o, taille } : o));
+    expect(construireCarte(avec(PLAFOND_INITIAL_OCTETS - 10), "b1").verification.ok).toBe(true);
+    const v = construireCarte(avec(PLAFOND_INITIAL_OCTETS), "b1").verification.violations;
+    expect(v).toEqual([`initial : ${PLAFOND_INITIAL_OCTETS + 10} octets > plafond ${PLAFOND_INITIAL_OCTETS} — démarrage léger : charger à la demande ce qui a été ajouté à l'entrée du site`]);
   });
 
   it("moteur introuvable dans le build : violation", () => {

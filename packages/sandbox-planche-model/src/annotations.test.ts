@@ -128,7 +128,8 @@ describe("Maillage (lot 6) — triangulation et conversions", () => {
   it("une géométrie libre non fermée n'est pas un solide : motif nommé", () => {
     const m = sol();
     const g = grouper(m, [...Object.keys(m.racine.faces), ...Object.keys(m.racine.aretes)]);
-    expect(motifNonSolide(g.modele, g.occurrence)).toMatch(/arête/);
+    // Le nombre s'accorde, et aucun identifiant interne ne paraît.
+    expect(motifNonSolide(g.modele, g.occurrence)).toBe("4 arêtes ne bordent pas exactement deux faces");
     expect(() => maillageDuSolide(g.modele, g.occurrence)).toThrow(/pas un solide/);
   });
 });

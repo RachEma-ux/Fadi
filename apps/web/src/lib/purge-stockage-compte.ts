@@ -9,7 +9,7 @@
  *
  * Toute nouvelle clé qui porte des données de compte ou de projet doit être ajoutée ici (test associé).
  */
-import { CLE_LOCALE_MAPTILER, CLE_SESSION_MAPTILER } from "@parcours/geodata-model";
+import { CLE_LOCALE_MAPTILER, CLE_SESSION_MAPTILER, CLE_VUES_SESSION } from "@parcours/geodata-model";
 
 /**
  * Clé MapTiler que l'utilisateur a demandé de conserver, mise de côté pour son compte pendant qu'il n'est pas connecté
@@ -27,12 +27,16 @@ export const PREFIXES_DONNEES_COMPTE: readonly string[] = Object.freeze([
   "fadi.atelier.ensembles-sync",
   // Bac à sable : contexte de travail par planche.
   "fadi.sandbox.contexte-travail.",
+  // Empreintes des dessins de la Planche écrits par cet onglet et pas encore acceptés par le serveur.
+  "sandbox-planche-ecrits/",
   // Conflits d'écriture affichés (déjà vidés par `conflictsStore.clearAll`, repris ici par sûreté).
   "fadi.conflicts.",
   // Clé d'API MapTiler active : un secret, retiré avec la session. Si l'utilisateur a demandé de la conserver, elle est
   // d'abord mise de côté pour son compte (`oublierStockageCompte`), puis rendue à son retour (`rendreCleMaptiler`).
   CLE_LOCALE_MAPTILER,
   CLE_SESSION_MAPTILER,
+  // GeoData : dernières vues de l'onglet, donc des positions (D-GD-61).
+  CLE_VUES_SESSION,
 ]);
 
 /** Événement émis après la purge : les modules déjà chargés (Atelier) vident leur état en mémoire. */

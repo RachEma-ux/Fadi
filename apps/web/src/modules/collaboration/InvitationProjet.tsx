@@ -158,7 +158,7 @@ export function InvitationProjet({ projectId, onSent, representative }: { projec
             <dt>Invitation en attente</dt><dd>{current.pendingInvitation ? `oui : elle sera renvoyée (même invitation, nouveau lien), valable jusqu’au ${date(current.invitationExpiresAt)}` : "aucune"}</dd>
             <dt>Rôles proposés</dt><dd>{rolesLisibles(current.roles)}</dd>
             <dt>Accès après acceptation</dt>
-            <dd data-apercu-acces>{current.access ? `${ROLE_LABEL[current.access.role]} · export ${current.access.canExport ? "oui" : "non"} · approbation ${current.access.canApprove ? "oui" : "non"} · diffusion ${current.access.canPublish ? "oui" : "non"}` : "aucun"}</dd>
+            <dd data-apercu-acces>{current.access ? `${ROLE_LABEL[current.access.role]} · export et position du terrain ${current.access.canExport ? "oui" : "non"} · approbation ${current.access.canApprove ? "oui" : "non"} · diffusion ${current.access.canPublish ? "oui" : "non"}` : "aucun"}</dd>
             <dt>Échéance de l’invitation</dt><dd>{date(current.invitationExpiresAt)}</dd>
             <dt>Échéance de l’accès</dt><dd>{current.accessExpiresAt ? date(current.accessExpiresAt) : "aucune"}</dd>
           </dl>

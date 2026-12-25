@@ -45,6 +45,67 @@ export function lireInfosPlancheCompte(v: unknown): InfosPlancheCompte | null {
   return { altitudeRef: a as number | null, ...(altitudeQualite ? { altitudeQualite } : {}), ...(origine ? { origine } : {}), ...(b !== undefined ? { brouillonDe: b as string } : {}) };
 }
 
+/** Champs réunis séparément ; l'altitude et sa qualité (système vertical, statut) ne se séparent jamais. */
+export type ChampInfosCompte = "altitude" | "origine" | "brouillonDe";
+const CHAMPS_INFOS: readonly ChampInfosCompte[] = ["altitude", "origine", "brouillonDe"];
+const partieInfos = (i: InfosPlancheCompte, champ: ChampInfosCompte): Partial<InfosPlancheCompte> =>
+  champ === "altitude"
+    ? { altitudeRef: i.altitudeRef, ...(i.altitudeQualite ? { altitudeQualite: i.altitudeQualite } : {}) }
+    : champ === "origine" ? (i.origine ? { origine: i.origine } : {}) : i.brouillonDe !== undefined ? { brouillonDe: i.brouillonDe } : {};
+const videInfos = (i: InfosPlancheCompte, champ: ChampInfosCompte): boolean =>
+  champ === "altitude" ? i.altitudeRef === null : i[champ] === undefined;
+/** Forme canonique d'un champ (ordre des clés compris), pour comparer sans dépendre de la source. */
+const cleInfos = (i: InfosPlancheCompte, champ: ChampInfosCompte): string => {
+  const { origine: o, altitudeQualite: q } = i;
+  if (champ === "altitude") return JSON.stringify([i.altitudeRef, q?.systemeVertical ?? "", q?.statut ?? null]);
+  return champ === "origine" ? JSON.stringify(o ? [o.planche, o.nomPlanche, o.jalon ?? null, o.nomJalon ?? null] : null) : JSON.stringify(i.brouillonDe ?? null);
+};
+/** Champs dont la valeur diffère entre deux états. */
+export const champsInfosChanges = (a: InfosPlancheCompte, b: InfosPlancheCompte): ChampInfosCompte[] => CHAMPS_INFOS.filter((c) => cleInfos(a, c) !== cleInfos(b, c));
+
+/**
+ * Réunit les informations du compte (`compte`) et celles d'un navigateur (`ici`). `base` : ce que ce navigateur avait lu
+ * du compte avant ses propres changements ; `null` = il ne l'a jamais lu.
+ * - avec une base : seul un champ changé ici depuis cette base l'emporte, effacement compris (c'est un geste) si
+ *   la base est bien la valeur actuelle du compte ; le reste garde la valeur du compte, même posée entre-temps par un autre onglet ou un autre appareil ;
+ * - sans base : « non lu » n'est pas « vide », une valeur connue du compte n'est jamais effacée. Seule exception : un
+ *   brouillon devenu variante (origine reçue, plus de brouillon) n'est plus un brouillon.
+ */
+export function reunirInfosCompte(compte: InfosPlancheCompte | null, ici: InfosPlancheCompte, base: InfosPlancheCompte | null): InfosPlancheCompte {
+  if (!compte) return ici;
+  const prend = (c: ChampInfosCompte): boolean => {
+    // On ne retire que ce qu'on a vu : un retrait depuis une base périmée laisse la valeur du compte.
+    if (base) return cleInfos(ici, c) !== cleInfos(base, c) && (!videInfos(ici, c) || cleInfos(base, c) === cleInfos(compte, c));
+    if (c === "brouillonDe" && ici.origine && ici.brouillonDe === undefined) return true;
+    // Même altitude reçue sans sa qualité : la qualité connue reste.
+    if (c === "altitude" && ici.altitudeRef === compte.altitudeRef && !ici.altitudeQualite) return false;
+    return !videInfos(ici, c);
+  };
+  return Object.assign({ altitudeRef: null }, ...CHAMPS_INFOS.map((c) => partieInfos(prend(c) ? ici : compte, c))) as InfosPlancheCompte;
+}
+
+/** Trace d'une valeur connue remplacée ou effacée sur le compte. */
+export interface TraceInfosCompte {
+  readonly le: string;
+  readonly champ: ChampInfosCompte;
+  readonly geste: "efface" | "remplace";
+  /** Valeur d'avant, telle qu'elle était rangée. */
+  readonly avant: Partial<InfosPlancheCompte>;
+}
+export const TRACES_INFOS_MAX = 20;
+
+/** Historique relu ; une entrée mal formée est ignorée. */
+export const lireTracesInfos = (v: unknown): TraceInfosCompte[] =>
+  !Array.isArray(v) ? [] : v.filter((x): x is TraceInfosCompte =>
+    estObjet(x) && typeof x["le"] === "string" && CHAMPS_INFOS.includes(x["champ"] as ChampInfosCompte) && (x["geste"] === "efface" || x["geste"] === "remplace") && estObjet(x["avant"])).slice(0, TRACES_INFOS_MAX);
+
+/** Historique après le passage de `avant` à `apres` : une valeur connue changée laisse sa trace, la plus récente d'abord. */
+export const tracerInfos = (traces: readonly TraceInfosCompte[], avant: InfosPlancheCompte | null, apres: InfosPlancheCompte, le: string): TraceInfosCompte[] =>
+  [
+    ...(avant ? champsInfosChanges(avant, apres).filter((c) => !videInfos(avant, c)).map((champ): TraceInfosCompte => ({ le, champ, geste: videInfos(apres, champ) ? "efface" : "remplace", avant: partieInfos(avant, champ) })) : []),
+    ...traces,
+  ].slice(0, TRACES_INFOS_MAX);
+
 /** Registre envoyé tel quel (objet JSON, format compris) ; `null` s'il est mal formé. */
 export const lireRegistreCompte = (v: unknown): RegistreVersions | null => (estObjet(v) && v["format"] === FORMAT_VERSIONS ? lireRegistreVersions(JSON.stringify(v)) : null);
 

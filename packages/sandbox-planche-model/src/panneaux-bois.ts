@@ -243,12 +243,14 @@ const debitPositif = (p: Pick<MetadonneesPanneau, "longueur" | "largeur" | "chan
 };
 
 /** Formule affichée de la cote de débit, en millimètres au dixième (« 800,0 − 0,8 − 0,8 = 798,4 »). */
-export function formuleDebit(p: Pick<MetadonneesPanneau, "longueur" | "largeur" | "chants">, separateur: "." | ","): { readonly longueur: string; readonly largeur: string } {
+export function formuleDebit(p: Pick<MetadonneesPanneau, "longueur" | "largeur" | "chants">, separateur: "." | ",", ajout: { readonly longueur: number; readonly largeur: number } = { longueur: 0, largeur: 0 }): { readonly longueur: string; readonly largeur: string } {
   const mm = (x: number): string => (x * 1000).toFixed(1).replace(".", separateur);
   const d = coteDebit(p);
+  // (F08.10) Tenons et queues d'aronde, au-delà de la cote finie.
+  const plus = (x: number): string => (x > 0 ? ` + ${mm(x)}` : "");
   return {
-    longueur: `${mm(p.longueur)} − ${mm(ep(p.chants.l1))} − ${mm(ep(p.chants.l2))} = ${mm(d.longueur)}`,
-    largeur: `${mm(p.largeur)} − ${mm(ep(p.chants.L1))} − ${mm(ep(p.chants.L2))} = ${mm(d.largeur)}`,
+    longueur: `${mm(p.longueur)} − ${mm(ep(p.chants.l1))} − ${mm(ep(p.chants.l2))}${plus(ajout.longueur)} = ${mm(d.longueur + ajout.longueur)}`,
+    largeur: `${mm(p.largeur)} − ${mm(ep(p.chants.L1))} − ${mm(ep(p.chants.L2))}${plus(ajout.largeur)} = ${mm(d.largeur + ajout.largeur)}`,
   };
 }
 

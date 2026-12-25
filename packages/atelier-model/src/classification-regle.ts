@@ -8,6 +8,7 @@ import type { Commande } from "./commandes/index.js";
 import { raisonVerrou } from "./commandes/verrous.js";
 import type { ModeleAtelier } from "./modele.js";
 import type { Classe } from "./ontologie.js";
+import { accord } from "./accord.js";
 
 export interface RegleClassification {
   systeme: string;
@@ -51,5 +52,5 @@ export function proposerClassification(etat: ModeleAtelier, r: RegleClassificati
     cibles.push(o.id);
   }
   const commandes: Commande[] = systeme && code && cibles.length ? [{ type: "classification.affecter", params: { ids: cibles, systeme, code } }] : [];
-  return { cibles, dejaClasses, verrouilles, commandes, label: `Classer ${cibles.length} objet(s) ${r.classe} : ${systeme} ${code}` };
+  return { cibles, dejaClasses, verrouilles, commandes, label: `Classer ${accord(cibles.length, "objet")} ${r.classe} : ${systeme} ${code}` };
 }

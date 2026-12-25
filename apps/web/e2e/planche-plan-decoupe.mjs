@@ -14,6 +14,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { deplierInfo } from "./lib-info-entite.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-plan-decoupe";
@@ -107,6 +108,7 @@ const occGrand = occs.find((o) => o.def === grand.id).id;
 await P((id) => window.fadiPlanche.choisir([id]), occGrand);
 await page.locator("[data-planche-panneau-icone='info-entite']").click();
 const info = page.locator("[data-planche-panneau='info-entite']");
+await deplierInfo(page, "panneau");
 await info.locator("[data-planche-info-panneau]").waitFor();
 const chant = info.locator("[data-planche-info-panneau-chant-epaisseur='L1']");
 await chant.fill("2");

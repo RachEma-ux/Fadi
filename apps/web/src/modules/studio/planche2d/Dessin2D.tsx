@@ -11,17 +11,20 @@
  * (`rendus/moteur-canvas.ts`) — trace le dessin sur un canevas posé au-dessus (`PlancheCanvas`, transparent aux gestes) ;
  * la planche SVG garde tous ses éléments (désignation, accrochage, accessibilité), leurs traits devenus transparents.
  */
-import { useCallback, useRef, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from "react";
+import { useCallback, useMemo, useRef, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from "react";
 import type { StudioDocument, StudioPoint, StudioShape } from "@parcours/atelier-model";
 import { estSelectionnable, estVisible } from "./calques";
 import { viewBox, type Cadre, type PointAccroche } from "./geometrie-2d";
 import type { StudioToolId } from "./raccourcis";
 import type { ModeRectangle } from "./selection";
+import { nomsObjets } from "../noms-objets";
 import { Annotation } from "./rendus/annotations";
 import { Architecture2D } from "./rendus/architecture";
 import { Apercu } from "./rendus/apercu";
 import { Cote } from "./rendus/cote";
 import { Forme } from "./rendus/formes";
+import { estLocal, Locaux } from "./rendus/local";
+import { locauxSuperposes } from "../locaux/locaux-ui";
 import { Graphisme } from "./rendus/graphismes";
 import { Insertion, MarquesContraintes } from "./rendus/blocs";
 import { insertionsPosees } from "./selection";
@@ -71,6 +74,7 @@ export interface Dessin2DProps {
 
 export function Dessin2D({ svgRef, doc, cadre, pas, outil, selection, trace, survol, rectangle, glissement, apercuForme, sommetsPoses = [], clicsVersPlanche, surPlanche, surSurvol, surPointeurBas, surPointeurHaut, surClicCapture, surSelection, architecture, superposition, moteur = "svg" }: Dessin2DProps) {
   const visible = (layerId: string | undefined) => estVisible(doc, layerId);
+  const noms = useMemo(() => nomsObjets(doc), [doc]);
   const interne = useRef<SVGSVGElement | null>(null);
   const poserRef = useCallback((el: SVGSVGElement | null) => {
     interne.current = el;
@@ -83,21 +87,23 @@ export function Dessin2D({ svgRef, doc, cadre, pas, outil, selection, trace, sur
       onAuxClick={(e) => e.preventDefault()}>
       <defs><pattern id="studio-grid" width={pas} height={pas} patternUnits="userSpaceOnUse"><path d={`M ${pas} 0 L 0 0 0 ${pas}`} fill="none" stroke="#dbe5eb" strokeWidth={pas * 0.025} /></pattern></defs>
       <rect x={cadre.x} y={cadre.y} width={cadre.w} height={cadre.h} fill="url(#studio-grid)" data-studio-grille={pas} />
-      {architecture && <Architecture2D doc={doc} selection={architecture.selection} surSelection={architecture.surSelection} versPlanche={architecture.versPlanche} />}
-      {doc.objects.filter((o) => visible(o.layerId)).map((o) => (
-        <Forme key={o.id} o={o} choisie={selection.has(o.id)} selectionnable={estSelectionnable(doc, o.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(o)} />
+      {architecture && <Architecture2D doc={doc} noms={noms} selection={architecture.selection} surSelection={architecture.surSelection} versPlanche={architecture.versPlanche} />}
+      {doc.objects.some(estLocal) && <Locaux locaux={doc.objects.filter(estLocal).filter((o) => visible(o.layerId))} architecture={doc.architecture} cadre={cadre} sansNoms={locauxSuperposes(doc)}
+        proprietes={(o) => ({ noms, choisie: selection.has(o.id), selectionnable: estSelectionnable(doc, o.layerId), surSelection, versPlanche: clicsVersPlanche(o) })} />}
+      {doc.objects.filter((o) => visible(o.layerId) && !estLocal(o)).map((o) => (
+        <Forme key={o.id} o={o} noms={noms} choisie={selection.has(o.id)} selectionnable={estSelectionnable(doc, o.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(o)} />
       ))}
       {(doc.dimensions ?? []).filter((d) => visible(d.layerId)).map((d) => (
-        <Cote key={d.id} d={d} choisie={selection.has(d.id)} selectionnable={estSelectionnable(doc, d.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(d)} />
+        <Cote key={d.id} d={d} noms={noms} choisie={selection.has(d.id)} selectionnable={estSelectionnable(doc, d.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(d)} />
       ))}
       {(doc.annotations ?? []).filter((a) => visible(a.layerId)).map((a) => (
-        <Annotation key={a.id} a={a} choisie={selection.has(a.id)} selectionnable={estSelectionnable(doc, a.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(a)} />
+        <Annotation key={a.id} a={a} noms={noms} choisie={selection.has(a.id)} selectionnable={estSelectionnable(doc, a.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(a)} />
       ))}
       {(doc.graphismes ?? []).filter((g) => visible(g.layerId)).map((g) => (
-        <Graphisme key={g.id} g={g} choisie={selection.has(g.id)} selectionnable={estSelectionnable(doc, g.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(g)} />
+        <Graphisme key={g.id} g={g} noms={noms} choisie={selection.has(g.id)} selectionnable={estSelectionnable(doc, g.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(g)} />
       ))}
       {insertionsPosees(doc).filter((p) => visible(p.layerId)).map((p) => (
-        <Insertion key={p.id} p={p} nom={doc.blocs?.find((b) => b.id === p.insertion.bloc)?.nom ?? p.insertion.bloc} choisie={selection.has(p.id)} selectionnable={estSelectionnable(doc, p.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(p)} />
+        <Insertion key={p.id} p={p} noms={noms} nom={doc.blocs?.find((b) => b.id === p.insertion.bloc)?.nom ?? p.insertion.bloc} choisie={selection.has(p.id)} selectionnable={estSelectionnable(doc, p.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(p)} />
       ))}
       <MarquesContraintes doc={doc} taille={Math.max(cadre.w, cadre.h) / 60} />
       <Apercu cadre={cadre} outil={outil} trace={trace} survol={survol} rectangle={rectangle} apercuForme={apercuForme} sommetsPoses={sommetsPoses} />

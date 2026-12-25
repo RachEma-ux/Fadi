@@ -10,6 +10,8 @@ import { STUDIO_PHASES_WORKFLOW, type StudioPhaseWorkflow } from "@parcours/atel
 import { db } from "../db/client.js";
 import { studioStudies, studioVariants } from "../db/schema.js";
 import type { Tx } from "./atelier-validation.js";
+import { loadProjectAccess } from "./owned-project.js";
+import { garderValeurs } from "./position-valeurs.js";
 import {
   assertAccess, lockedAccess, notFound, readStudioStudy, studioArchivedRefusal, studioVariantSummaryColumns, studyOf, StudioRequestError,
   toVariantSummary, type StudioStudyRead, type StudioVariantSummary,
@@ -37,10 +39,17 @@ async function managedVariant(tx: Tx, studyId: string, variantId: string) {
   return variant ?? notFound();
 }
 
+/** Un nom resté comme il a été montré à ce compte n'en est pas un nouveau. */
+async function nomGarde(tx: Tx, projectId: string, actorId: string, name: string, garde: string): Promise<string> {
+  const access = await loadProjectAccess(projectId, actorId, tx);
+  return access ? garderValeurs(projectId, actorId, access, name, garde, "studio.ts", "name") : name;
+}
+
 export async function renameStudioStudy(projectId: string, studyId: string, actorId: string, name: string): Promise<StudioStudyRead> {
   return db.transaction(async (tx) => {
     const study = await managedStudy(tx, projectId, studyId, actorId, true);
     if (study.archivedAt !== null) return studioArchivedRefusal();
+    name = await nomGarde(tx, projectId, actorId, name, study.name);
     if (study.name !== name) await tx.update(studioStudies).set({ name, updatedAt: new Date() }).where(eq(studioStudies.id, study.id));
     return readStudioStudy(tx, projectId, study.id, actorId);
   });
@@ -94,6 +103,7 @@ export async function renameStudioVariant(projectId: string, studyId: string, va
     const study = await managedStudy(tx, projectId, studyId, actorId, true);
     const variant = await managedVariant(tx, study.id, variantId);
     if (study.archivedAt !== null || variant.archivedAt !== null) return studioArchivedRefusal();
+    name = await nomGarde(tx, projectId, actorId, name, variant.name);
     if (variant.name === name) return { variant: toVariantSummary(variant), studyArchived: false };
     const updatedAt = new Date();
     await tx.update(studioVariants).set({ name, updatedAt }).where(eq(studioVariants.id, variant.id));

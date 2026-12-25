@@ -8,6 +8,7 @@ import type { StudioText } from "./objets/texte.js";
 import type { StudioSolid } from "./objets-3d/solides.js";
 import { studioAnchorPoint } from "./objets/index.js";
 import { fail } from "./noyau/validation.js";
+import { transformerLocal } from "./objets/local.js";
 
 /**
  * Transformations planes de Studio (Copier, Rotation, Symétrie, Échelle) : similitudes du repère `local-2d` (mètres),
@@ -120,6 +121,7 @@ export function studioTransformerForme(o: StudioShape, t: StudioTransformation, 
       return {
         id, type: "polyline", ...layer, points: o.points.map(t.point), closed: o.closed,
         ...(o.bulges ? { bulges: t.miroir ? o.bulges.map((b) => pur(-b)) : [...o.bulges] } : {}), ...extrusion(o.extrusion, t),
+        ...(o.niveauId !== undefined ? { niveauId: o.niveauId } : {}), ...(o.local ? { local: transformerLocal(o.local, t.point) } : {}),
       };
     case "rectangle": {
       const { x, y } = o.origin;

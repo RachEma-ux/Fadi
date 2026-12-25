@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { diagnosticVide } from "@parcours/domain-model";
 import { documentDeSaisie, nouvelleSaisieCadre } from "./cadre-etude";
-import { DonneesEtude } from "./DonneesEtude";
+import { DELAI_RETRAIT_MS, DonneesEtude, retraitTropProche } from "./DonneesEtude";
 import {
   appliquerRefus, droitsAffiches, lireDonneesRetenues, lireSourcesVues, motifSource, noteRetenue, sourceDeDonnee, sourcesDuDocument,
   type SourceVue,
@@ -45,7 +45,7 @@ describe("ECO-L02 : sources de l'étude et données retenues", () => {
 
   it("affiche les rubriques non évaluées, les sources et l'alerte d'une source indisponible", () => {
     const source: SourceVue = { ...sourceDeDonnee(lireDonneesRetenues({ donnees: [donnee] })[0]!)!, disponible: false, motif: "version_retiree" };
-    const html = renderToStaticMarkup(createElement(DonneesEtude, { sources: [source], modifier: vi.fn(), occupe: false, actif: false, diagnostic: diagnosticVide(), modifierDiagnostic: vi.fn() }));
+    const html = renderToStaticMarkup(createElement(DonneesEtude, { sources: [source], modifier: vi.fn(), actif: false, diagnostic: diagnosticVide(), modifierDiagnostic: vi.fn() }));
     expect(html).toContain("Source devenue indisponible : version retirée. Retirez-la pour enregistrer une révision.");
     expect(html).toContain('data-studio-etude-source="v1" data-disponible="non"');
     expect(html).toContain("Consultation : autorisé");
@@ -53,8 +53,17 @@ describe("ECO-L02 : sources de l'étude et données retenues", () => {
     expect(html.match(/<strong>Non évaluée<\/strong>/g)).toHaveLength(4);
     expect(html).toContain("Programme non rattaché (ECO-L03).");
     expect(html).toContain('href="/geodata/source"');
-    const vide = renderToStaticMarkup(createElement(DonneesEtude, { sources: [], modifier: vi.fn(), occupe: false, actif: false, diagnostic: diagnosticVide(), modifierDiagnostic: vi.fn() }));
+    const vide = renderToStaticMarkup(createElement(DonneesEtude, { sources: [], modifier: vi.fn(), actif: false, diagnostic: diagnosticVide(), modifierDiagnostic: vi.fn() }));
     expect(vide).toContain("Aucune source retenue pour cette étude.");
     expect(vide).not.toContain("role=\"alert\"");
+  });
+});
+
+describe("Données · « Retirer » au double appui", () => {
+  it("ignore le second appui rapproché : la ligne suivante, remontée sous le doigt, reste", () => {
+    expect(retraitTropProche(null, 1000)).toBe(false);
+    expect(retraitTropProche(1000, 1000 + 120)).toBe(true);
+    expect(retraitTropProche(1000, 1000 + DELAI_RETRAIT_MS - 1)).toBe(true);
+    expect(retraitTropProche(1000, 1000 + DELAI_RETRAIT_MS)).toBe(false);
   });
 });

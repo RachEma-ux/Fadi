@@ -20,6 +20,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join, relative, sep } from "node:path";
 import type { PoolClient } from "pg";
 import { DOSSIER_PROVISOIRES } from "./provisoires.js";
+import { accord } from "@parcours/geodata-model";
 
 export type Executeur = Pick<PoolClient, "query">;
 
@@ -211,4 +212,4 @@ async function archiverDans(ex: Executeur, dossier: string, livres: readonly Fic
 
 /** Ligne de journal lue par le bilan de l'import automatique (`import-auto.ts`). */
 export const ligneBilanArchive = (b: BilanArchive): string =>
-  `Archive des fichiers : ${b.ajoutes} ajouté(s), ${b.modifies} modifié(s), ${b.inchanges} inchangé(s), ${b.retires} retiré(s).`;
+  `Archive des fichiers : ${accord(b.ajoutes, "ajouté")}, ${accord(b.modifies, "modifié")}, ${accord(b.inchanges, "inchangé")}, ${accord(b.retires, "retiré")}.`;

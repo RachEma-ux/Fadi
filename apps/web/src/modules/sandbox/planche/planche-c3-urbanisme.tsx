@@ -3,11 +3,13 @@ import { useState, type FormEvent } from "react";
 import { empreintePlanche, lireNombreSaisi, lireUrbanisme, saisirUrbanisme,
   type EntreeUrba, type EtatControleLocal, type Modele, type RepereDeclare, type RepereUrba } from "@parcours/sandbox-planche-model";
 import { apiAgentsPlanche, type PropositionAgentLue } from "./agents-client";
-import { LOCALE } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 
 type Props = {modele:Modele;lecture:boolean;appliquer:(m:Modele)=>void;plancheId:string};
 const etat:Record<EtatControleLocal,string> = {satisfait:"Satisfait",ecart:"Critère non satisfait","non-evalue":"Non évalué"};
-const nombre = (v:number|null)=>v===null?"Non évaluée":v.toLocaleString(LOCALE,{maximumSignificantDigits:15});
+const nombre = (v:number|null)=>v===null?"Non évaluée":v.toLocaleString(NOMBRES,{maximumSignificantDigits:15});
+/** Nombre d'un bloc `translate="no"` (règle et sa source) : la langue de l'écran, la traduction n'y passe pas. */
+const nombreBloc = (v:number|null)=>v===null?"Non évaluée":v.toLocaleString(LOCALE,{maximumSignificantDigits:15});
 const symboles = {minimum:t("planche.c3.minimum"),maximum:t("planche.c3.maximum"),egal:t("planche.c3.egal")};
 const champ = (nom:string,label:string,decimal=false,obligatoire=true)=>
   <label>{label}<input name={nom} inputMode={decimal?"decimal":"text"} required={obligatoire}/></label>;
@@ -20,7 +22,7 @@ export function CapacitesC3({modele}:{modele:Modele}) {
     return <article key={v.cle}>
       <strong translate="no">{v.nom}</strong> · {etat[v.etat]}
       <p><span translate="no">{v.grandeur}</span> · {nombre(v.mesure)} <span translate="no">{v.unite} · {v.source}</span></p>
-      {r && <p translate="no">{symboles[r.sens]} {nombre(r.valeur)} {r.unite} · {r.source}</p>}
+      {r && <p translate="no">{symboles[r.sens]} {nombreBloc(r.valeur)} {r.unite} · {r.source}</p>}
     </article>;
   })}</>;
 }
@@ -116,7 +118,7 @@ export function UrbanismeC3({modele,lecture,appliquer,plancheId}:Props) {
       <form onSubmit={e=>soumettre(e)}>
         {champ("nom","Nom de la variante")}
         <label>Règle applicable<select name="regle" required defaultValue=""><option value="">Choisir une règle</option>
-          {regles.map(([id,r])=><option key={id} value={id} translate="no">{r.grandeur} {symboles[r.sens]} {nombre(r.valeur)} {r.unite} · {r.source}</option>)}
+          {regles.map(([id,r])=><option key={id} value={id} translate="no">{r.grandeur} {symboles[r.sens]} {nombreBloc(r.valeur)} {r.unite} · {r.source}</option>)}
         </select></label>
         {champ("mesure","Mesure dans l’unité de la règle",true,false)}{champ("source","Source de la mesure")}
         <button disabled={lecture || !regles.length}>Comparer les variantes</button>
@@ -125,7 +127,7 @@ export function UrbanismeC3({modele,lecture,appliquer,plancheId}:Props) {
       {d.variantes.map(v=><div key={v.cle}><span translate="no">{v.nom}</span>{retirer(v.cle)}</div>)}
     </>}
     {onglet===1 && <><form onSubmit={e=>soumettre(e)}>{champsRegle}<button disabled={lecture}>Enregistrer la règle</button></form>
-      {regles.map(([cle,r])=><article key={cle}><span translate="no">{r.grandeur} {symboles[r.sens]} {nombre(r.valeur)} {r.unite} · {r.source}</span>
+      {regles.map(([cle,r])=><article key={cle}><span translate="no">{r.grandeur} {symboles[r.sens]} {nombreBloc(r.valeur)} {r.unite} · {r.source}</span>
         {r.proposition && <p translate="no">{r.proposition.extrait}</p>}{retirer(cle)}</article>)}</>}
     {onglet===2 && <>
       <p>Seules les hypothèses des propositions existantes sont disponibles. L’extraction automatique du règlement est indisponible.</p>
@@ -150,9 +152,9 @@ export function UrbanismeC3({modele,lecture,appliquer,plancheId}:Props) {
         <button disabled={lecture}>Contrôler l’implantation</button>
       </form>
       {d.permis.map(p=><article key={p.cle}><strong translate="no">{p.permis} · {p.point}</strong>
-        <p translate="no">{p.origine.repere} · {p.origine.reference} · {nombre(p.realise)} {p.origine.unite} · {p.source}</p>
-        <p translate="no">{p.commun.repere} · {p.commun.reference} · {nombre(p.autorise)} {p.commun.unite}</p>
-        {p.conversion && <p translate="no">{nombre(p.conversion.valeur)} {p.commun.unite} · {p.conversion.source}</p>}
+        <p translate="no">{p.origine.repere} · {p.origine.reference} · {nombreBloc(p.realise)} {p.origine.unite} · {p.source}</p>
+        <p translate="no">{p.commun.repere} · {p.commun.reference} · {nombreBloc(p.autorise)} {p.commun.unite}</p>
+        {p.conversion && <p translate="no">{nombreBloc(p.conversion.valeur)} {p.commun.unite} · {p.conversion.source}</p>}
         <p>{t("planche.c3.tolerance")} · {nombre(p.tolerance)} <span translate="no">{p.sourceTolerance}</span></p>
         <p>{t("planche.c3.ecart")} · {nombre(p.ecart)} <span translate="no">{p.commun.unite}</span> · {etat[p.etat]}</p>{retirer(p.cle)}</article>)}
     </>}

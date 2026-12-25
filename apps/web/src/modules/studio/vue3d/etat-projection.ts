@@ -48,7 +48,7 @@ export interface EtatProjection {
 const cle = (s: SourceProjection) => `${s.revisionServeur}#${s.revisionSession}`;
 const court = (r: string) => r.slice(-8);
 
-export function etatProjection3d(e: EntreeEtatProjection): EtatProjection {
+export function etatProjection3d(e: EntreeEtatProjection, nommer: (id: string) => string = court): EtatProjection {
   const revision = cle(e.courante);
   const image = e.affichee ? cle(e.affichee) : null;
   let etat: StudioEtatDerive;
@@ -60,7 +60,7 @@ export function etatProjection3d(e: EntreeEtatProjection): EtatProjection {
   const domainesPerimes = e.docAffiche && e.docAffiche !== e.docCourant && image !== revision
     ? studioEffetsCommande(e.docAffiche, e.docCourant, [], { revisionBase: null, revisionSortie: "", source: "vue-3d", auteurId: "", requestId: null }).domainesInvalides
     : [];
-  const libelle = studioLibelleEtatDerive(etat, () => court(e.courante.revisionServeur));
-  const source = e.affichee ? `${court(e.affichee.revisionServeur)}${e.affichee.brouillon ? " (brouillon non enregistré)" : ""}` : "aucune";
+  const libelle = studioLibelleEtatDerive(etat, () => nommer(e.courante.revisionServeur));
+  const source = e.affichee ? `${nommer(e.affichee.revisionServeur)}${e.affichee.brouillon ? " (brouillon non enregistré)" : ""}` : "aucune";
   return { etat, libelle, source, sourceRevisionId: e.affichee?.revisionServeur ?? null, domainesPerimes, coherent: studioEtatDeriveCoherent(etat, revision) };
 }

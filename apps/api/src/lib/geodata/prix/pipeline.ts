@@ -89,7 +89,7 @@ export function lireFichierTabulaire(contenu: string, format: "csv" | "json", ob
   if (lignes.length > LIMITES_IMPORT_PRIX.lignes) throw new ErreurPrix(413, "limite_depassee", `${lignes.length} lignes : ${LIMITES_IMPORT_PRIX.lignes} au plus.`);
   const presentes = new Set(lignes.flatMap((l) => Object.keys(l.valeurs)));
   const manquantes = obligatoires.filter((c) => !presentes.has(c));
-  if (manquantes.length) throw new ErreurPrix(400, "colonnes_manquantes", `Colonne(s) manquante(s) : ${manquantes.join(", ")}.`, { colonnes: manquantes });
+  if (manquantes.length) throw new ErreurPrix(400, "colonnes_manquantes", `${manquantes.length < 2 ? "Colonne manquante" : "Colonnes manquantes"} : ${manquantes.join(", ")}.`, { colonnes: manquantes });
   return lignes;
 }
 

@@ -7,11 +7,12 @@
 import type { StudioDocument } from "@parcours/atelier-model";
 import { SYMBOLES_CONTRAINTES, etatsContraintes } from "../../blocs/blocs-ui";
 import type { InsertionPosee } from "../selection";
+import { proprietesNom } from "../../noms-objets";
 import { TraceForme, type PropsElement } from "./formes";
 
-export function Insertion({ p, nom, choisie, selectionnable, surSelection, versPlanche }: PropsElement & { p: InsertionPosee; nom: string }) {
+export function Insertion({ p, nom, noms, choisie, selectionnable, surSelection, versPlanche }: PropsElement & { p: InsertionPosee; nom: string }) {
   return (
-    <g role="button" tabIndex={selectionnable ? 0 : -1} aria-disabled={!selectionnable || undefined} aria-label={`Insertion ${p.id}`} data-studio-bloc-nom={nom} aria-pressed={choisie}
+    <g role="button" tabIndex={selectionnable ? 0 : -1} aria-disabled={!selectionnable || undefined} {...proprietesNom(noms, p.id)} data-studio-bloc-nom={nom} aria-pressed={choisie}
       data-studio-calque={p.layerId ?? "default"} data-studio-insertion={p.id} data-studio-bloc={p.insertion.bloc} data-studio-type="insertion" data-studio-selectionnable={selectionnable || undefined}
       data-studio-rotation={p.insertion.rotation} data-studio-echelle={p.insertion.echelle} data-studio-symetrie={p.insertion.symetrie ? "oui" : undefined}
       onKeyDown={(e) => { if (selectionnable && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); surSelection(p.id, e.shiftKey); } }}

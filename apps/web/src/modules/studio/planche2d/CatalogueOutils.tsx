@@ -21,7 +21,7 @@ import { Icon } from "../../../components/Icon";
 import { api, ApiError, type StudioConflitRaccourci } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth-context";
 import { lireRouteStudio } from "../routes-studio";
-import { STUDIO_CONTEXTES_OUTILS, STUDIO_MANIFESTE_OUTILS_VERSION, type StudioContexteOutil } from "@parcours/atelier-model";
+import { STUDIO_CONTEXTES_OUTILS, STUDIO_MANIFESTE_OUTILS_VERSION, type StudioContexteOutil, accord } from "@parcours/atelier-model";
 import { LIBELLES_RAISON, estRefusDeDroit, type RaisonIndisponible } from "../variante/droits";
 import { CATALOGUE, filtrerCatalogue, groupesCatalogue, rechercher, separerFavoris, type EntreeCatalogue, type FiltresCatalogue } from "./catalogue";
 import {
@@ -336,7 +336,7 @@ function ImportExportProfil({ profil }: { profil: ReturnType<typeof useProfilOut
       {etat.etape === "refus" && (
         <p role="alert" data-studio-import-refus={etat.capacites.join(" ")}><span>{etat.message}</span>{etat.capacites.length > 0 && <span translate="no">{` (${etat.capacites.join(", ")})`}</span>}</p>
       )}
-      {etat.etape === "importe" && <p role="status" data-studio-import-ok={etat.ecartes}>{etat.ecartes ? `Profil importé ; ${etat.ecartes} raccourci(s) en conflit écarté(s).` : "Profil importé."}</p>}
+      {etat.etape === "importe" && <p role="status" data-studio-import-ok={etat.ecartes}>{etat.ecartes ? `Profil importé ; ${accord(etat.ecartes, "raccourci en conflit écarté", "raccourcis en conflit écartés")}.` : "Profil importé."}</p>}
     </div>
   );
 }
@@ -432,7 +432,7 @@ function Regroupements({ profil, compose, surComposer }: { profil: ReturnType<ty
             {profil.groupes.map((g) => (
               <li key={g.id} data-studio-groupe={g.id}>
                 <span>{g.nom}</span>
-                <span className="studio-catalogue-meta" data-studio-groupe-taille={g.outils.length}>{`${g.outils.length} outil(s)`}</span>
+                <span className="studio-catalogue-meta" data-studio-groupe-taille={g.outils.length}>{accord(g.outils.length, "outil")}</span>
                 <button type="button" aria-pressed={compose === g.id} disabled={!profil.modifiable} aria-label={`Composer le regroupement : ${g.nom}`}
                   onClick={() => surComposer(compose === g.id ? null : g.id)} data-studio-composer-groupe={g.id}>{compose === g.id ? "Terminer" : "Composer"}</button>
                 <button type="button" disabled={!profil.modifiable} aria-label={`Supprimer le regroupement : ${g.nom}`} onClick={() => profil.supprimerGroupe(g.id)} data-studio-supprimer-groupe={g.id}>Supprimer</button>
@@ -478,7 +478,7 @@ export function GestionnaireOutils({ disponible, raison, surExecuter, surFermer,
         <PanneauRessources />
         <label>Rechercher un outil<input ref={champ} type="search" value={recherche} placeholder="Nom, synonyme, famille, domaine, raccourci ou identifiant" onChange={(e) => setRecherche(e.target.value)} data-studio-recherche-outils /></label>
         <FiltresOutils filtres={filtresActifs} surFiltres={setFiltres} groupes={profil.groupes} />
-        <p role="status" className="studio-dialogue-aide" data-studio-nombre-entrees={trouvees.length}>{`${trouvees.length} entrée(s)`}</p>
+        <p role="status" className="studio-dialogue-aide" data-studio-nombre-entrees={trouvees.length}>{accord(trouvees.length, "entrée")}</p>
         {!trouvees.length && <p>Aucun outil ne correspond à la recherche.</p>}
         {groupes.map((g) => (
           <section key={g.barre.id} aria-labelledby={`studio-outils-${g.barre.id}`} data-studio-catalogue-barre={g.barre.id}>

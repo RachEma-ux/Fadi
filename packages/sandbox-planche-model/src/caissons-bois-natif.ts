@@ -124,14 +124,14 @@ export function modifierCaissonNatif(
   const occ = contexte(m, dans).occurrences[id];
   const definition = occ ? m.definitions[occ.definition] : undefined;
   if (!occ || occ.verrouille || definition?.donnees?.bois?.format !== "caisson/1") return { ok: false, motif: "selection" };
-  // N'efface jamais des perçages déjà posés lorsqu'on régénère le corps.
+  // N'efface jamais des perçages ou des assemblages (F08.10) déjà posés lorsqu'on régénère le corps.
   const vus=new Set<Id>();
   const perces=(id:Id):boolean=>{
     if(vus.has(id))return false;
     vus.add(id);
     const x=m.definitions[id];
     if(!x)return false;
-    return x.donnees?.["bois-percages"]?.format==="bois-percages/1" || Object.values(x.contenu.occurrences).some(o=>perces(o.definition));
+    return x.donnees?.["bois-percages"]?.format==="bois-percages/1" || !!x.donnees?.["bois-assemblages"] || Object.values(x.contenu.occurrences).some(o=>perces(o.definition));
   };
   if(perces(occ.definition))return {ok:false,motif:"percages"};
   // Une façade ou poignée versionnée doit suivre la nouvelle emprise ; un refus ne laisse pas un meuble incomplet.

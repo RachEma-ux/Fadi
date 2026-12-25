@@ -22,6 +22,7 @@ import { chromium } from "playwright";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { deplierObjet } from "./lib-architecture.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio-preuves-b";
@@ -324,7 +325,7 @@ try {
   const ids2d = await page.locator("svg [data-studio-architecture]").evaluateAll((els) => els.map((e) => e.getAttribute("data-studio-architecture")).sort());
   const proprietes5 = page.getByRole("complementary", { name: "Propriétés du dessin" });
   const choisirMur = proprietes5.locator('[data-studio-architecture-choisir="mur-b"]');
-  await choisirMur.waitFor();
+  await deplierObjet(choisirMur);
   if ((await choisirMur.getAttribute("aria-pressed")) !== "true") await choisirMur.click();
   const choisi = proprietes5.locator('[data-studio-architecture-choisi="mur-b"]');
   await choisi.waitFor();

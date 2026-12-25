@@ -8,7 +8,7 @@
  */
 import type { PoolClient } from "pg";
 import type { DefinitionTableauDeBord, DescriptionRaster, DroitsVersion, Milieu, MotifAbsence, ObjetImporte, Qualification, Sexe, StyleCouche } from "@parcours/geodata-model";
-import { estMilieu, estMotifAbsence, estSexe } from "@parcours/geodata-model";
+import { estMilieu, estMotifAbsence, estSexe, accord } from "@parcours/geodata-model";
 import { newId } from "../ids.js";
 import { compresser, type GrilleRaster } from "./raster.js";
 import type { LignePrixPublie } from "./prix/agregats.js";
@@ -294,7 +294,7 @@ export async function ecrireVersion(client: PoolClient, v: VersionAEcrire): Prom
     [coucheId],
   );
   if (reparees) {
-    await client.query(`UPDATE geodata_versions SET transformations = transformations || $2::jsonb WHERE id = $1`, [versionId, JSON.stringify([`${reparees} géométrie(s) invalide(s) réparée(s) par ST_MakeValid (objets marqués « géométrie réparée »)`])]);
+    await client.query(`UPDATE geodata_versions SET transformations = transformations || $2::jsonb WHERE id = $1`, [versionId, JSON.stringify([`${accord(reparees, "géométrie invalide réparée", "géométries invalides réparées")} par ST_MakeValid (objets marqués « géométrie réparée »)`])]);
   }
   return { sourceId, versionId, coucheId, objets: v.objets.length, reparees, indicateurs };
 }

@@ -83,7 +83,7 @@ export function PanneauNuanciers({ etat, modele, lecture, onCreer }: { etat: Eta
               <li key={cle(x)} role="option" tabIndex={0} aria-selected={choisie === cle(x)} className={choisie === cle(x) ? "est-actif" : undefined} onClick={() => setChoisie(cle(x))} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setChoisie(cle(x)); } }} data-planche-nuancier-teinte={x.code}>
                 <span className="planche-matieres-vignette-couleur" style={{ background: x.couleur }} aria-hidden="true" />
                 <b>{x.code}</b>
-                <small>{x.nom}</small>
+                <small translate="no">{x.nom}</small>
                 {matiereDeTeinte(modele, x) && <small className="planche-matieres-dans" data-planche-nuancier-dans-modele={x.code}><IconeSandbox nom="coche" /> {t("planche.matieres.bibliotheque.dans-modele")}</small>}
               </li>
             ))}
@@ -92,7 +92,7 @@ export function PanneauNuanciers({ etat, modele, lecture, onCreer }: { etat: Eta
           {fiche && (
             <div className="planche-matieres-encart" data-planche-nuancier-fiche={fiche.code}>
               <p>
-                <b>{fiche.code} · {fiche.nom}</b> · {fiche.nuancier} · <span className="planche-pastille" style={{ background: fiche.couleur }} aria-hidden="true" /> <code>{fiche.couleur}</code> <span className="inspecteur-aide">{t("planche.nuanciers.equivalent")}</span>
+                <b translate="no">{fiche.code} · {fiche.nom}</b> · {fiche.nuancier} · <span className="planche-pastille" style={{ background: fiche.couleur }} aria-hidden="true" /> <code>{fiche.couleur}</code> <span className="inspecteur-aide">{t("planche.nuanciers.equivalent")}</span>
               </p>
               <p className="inspecteur-aide" data-planche-nuancier-fiche-source>
                 {t("planche.nuanciers.source", { source: fiche.source })}
@@ -137,7 +137,7 @@ export function ReferenceNuancierMatiere({ modele, id, etat, onAssocier, onRetir
       </legend>
       {m.nuancier && (
         <p data-planche-matieres-reference-actuelle>
-          <span className="planche-nuanciers-ref">{m.nuancier.code} · {m.nuancier.nom} · {m.nuancier.nuancier}</span>{" "}
+          <span className="planche-nuanciers-ref" translate="no">{m.nuancier.code} · {m.nuancier.nom} · {m.nuancier.nuancier}</span>{" "}
           <button type="button" onClick={onRetirer} data-planche-matieres-reference-retirer>{t("planche.nuanciers.retirer")}</button>
         </p>
       )}
@@ -160,7 +160,7 @@ export function ReferenceNuancierMatiere({ modele, id, etat, onAssocier, onRetir
             <tbody>
               {proches.map(({ teinte, deltaE }) => (
                 <tr key={cle(teinte)} data-planche-matieres-reference-teinte={teinte.code}>
-                  <td><span className="planche-pastille" style={{ background: teinte.couleur }} aria-hidden="true" /> {teinte.code} · {teinte.nom}</td>
+                  <td><span className="planche-pastille" style={{ background: teinte.couleur }} aria-hidden="true" /> <span translate="no">{teinte.code} · {teinte.nom}</span></td>
                   <td className={`planche-nuanciers-delta est-${palierDeltaE(deltaE)}`}>{texteDeltaE(deltaE)} · {textePalier(palierDeltaE(deltaE))}</td>
                   <td>
                     <button type="button" onClick={() => onAssocier(teinte, false)} data-planche-matieres-associer={teinte.code}>{t("planche.nuanciers.associer")}</button>{" "}
@@ -209,8 +209,8 @@ export function EncartTeintesDuModele(p: { modele: Modele; etat: EtatNuanciers; 
             <tbody>
               {lignes.map((l) => (
                 <tr key={l.materiau} data-planche-teintes-ligne={l.materiau} data-planche-teintes-palier={l.palier}>
-                  <td><span className="planche-pastille" style={{ background: l.couleur }} aria-hidden="true" /> {l.nom}</td>
-                  <td><span className="planche-pastille" style={{ background: l.teinte.couleur }} aria-hidden="true" /> {l.teinte.code} {l.teinte.nom}</td>
+                  <td><span className="planche-pastille" style={{ background: l.couleur }} aria-hidden="true" /> <span translate="no">{l.nom}</span></td>
+                  <td><span className="planche-pastille" style={{ background: l.teinte.couleur }} aria-hidden="true" /> <span translate="no">{l.teinte.code} {l.teinte.nom}</span></td>
                   <td className={`planche-nuanciers-delta est-${l.palier}`} data-planche-teintes-delta={texteDeltaE(l.deltaE)}>{texteDeltaE(l.deltaE)} · {l.exacte ? t("planche.nuanciers.exacte") : textePalier(l.palier)}</td>
                   <td className="inspecteur-aide">{t(l.faces > 1 ? "planche.matieres.emploi.faces" : "planche.matieres.emploi.face", { n: String(l.faces) })}</td>
                   <td>

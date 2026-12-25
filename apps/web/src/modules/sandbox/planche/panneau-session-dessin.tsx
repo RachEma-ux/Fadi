@@ -82,7 +82,7 @@ export function PanneauSessionDessin(p: PropsPanneauSession) {
           <ul className="planche-session-invitations" data-planche-session-invitations={e.invitations.length}>
             {e.invitations.map((s) => (
               <li key={s.session.id}>
-                <span>{t("planche.session.invitation", { nom: s.session.nom, projet: s.projet.nom || s.projet.id })}</span>
+                <span translate="no">{t("planche.session.invitation", { nom: s.session.nom, projet: s.projet.nom || s.projet.id })}</span>
                 <button type="button" className="planche-bouton-texte" disabled={p.occupe} onClick={() => p.onRejoindre(s)} data-planche-session-rejoindre={s.session.id}>{t("planche.session.rejoindre")}</button>
               </li>
             ))}
@@ -99,7 +99,7 @@ export function PanneauSessionDessin(p: PropsPanneauSession) {
   const invitables = (e.membres ?? []).filter((m) => !dejaLa.has(m.userId));
   return (
     <div className="planche-controle planche-session" data-planche-session="en-session" data-planche-session-canal={e.canal}>
-      <p className="planche-session-note">{t("planche.session.de", { nom: e.session.nom, projet: e.projet.nom || e.projet.id })} · {texteEtatCanal(e.canal)}</p>
+      <p className="planche-session-note" translate="no">{t("planche.session.de", { nom: e.session.nom, projet: e.projet.nom || e.projet.id })} · {texteEtatCanal(e.canal)}</p>
       {!!e.proprietesRetenues && <p className="planche-session-note" data-planche-session-proprietes={e.proprietesRetenues}>{t("planche.session.proprietes-ifc", { nombre: String(e.proprietesRetenues) })}</p>}
       <table className="planche-session-participants">
         <thead>
@@ -156,7 +156,7 @@ export function PanneauSessionDessin(p: PropsPanneauSession) {
               const mienne = r.auteurId === e.moi;
               return (
                 <tr key={`${r.genre}:${r.cible}`} data-planche-session-reservation={`${r.genre}:${r.cible}`} data-planche-session-reservation-auteur={r.auteurId}>
-                  <td>{r.nom}</td>
+                  <td translate="no">{r.nom}</td>
                   <td>
                     <span className={`planche-session-pastille${mienne ? " planche-session-pastille-moi" : ""}`} style={mienne ? undefined : { ["--planche-participant" as string]: p.couleurs.get(r.auteurId) ?? "" }}>{mienne ? t("planche.session.vous") : r.auteur || r.auteurId}</span>
                   </td>

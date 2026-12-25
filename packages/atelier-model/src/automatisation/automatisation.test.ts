@@ -97,7 +97,7 @@ describe("assistant à boucle contrôlée (D4)", () => {
     const etiquettes = p.commandes.filter((c) => c.type === "etiquette.creer");
     expect(etiquettes).toHaveLength(1);
     expect(etiquettes[0]!.params).toMatchObject({ objetId: piece.id, niveauId: piece.niveauId, texte: "Réserve Harmonie (prioritaire) · Capacité à vérifier" });
-    expect(p.hypotheses[0]!.texte).toMatch(/1 réserve\(s\) sans objet/);
+    expect(p.hypotheses[0]!.texte).toMatch(/1 réserve sans objet/);
     expect(boucleControlee(P118, "réserves harmonie", generateurRegles, { niveauId: null }).explication).toMatch(/indisponible/);
   });
 

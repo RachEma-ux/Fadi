@@ -92,7 +92,7 @@ async function reopen(s) {
   await page.evaluate(() => localStorage.setItem('fadi.langue', 'en'));
   await page.reload();
   await page.getByRole('toolbar', { name: 'Drawing tools', exact: true }).waitFor();
-  await page.getByRole('group', { name: '2D drawing board', exact: true }).waitFor();
+  await page.getByRole('group', { name: '2D drawing Planche', exact: true }).waitFor();
   await page.getByRole('heading', { name: s.studyName, exact: true }).waitFor();
   check('English mobile interface and unmodified study data are available', () => assert(s.studyName));
   const afterPresentation = await getState(c, s);
@@ -297,8 +297,8 @@ async function exerciseStudioUI(page, projectId) {
   const rectangleObject = page.locator('svg [role="button"][aria-label^="Rectangle "]');
   assert.equal(await lineObject.count(), 1);
   assert.equal(await rectangleObject.count(), 1);
-  const lineId = (await lineObject.getAttribute('aria-label')).slice('Ligne '.length);
-  const rectangleId = (await rectangleObject.getAttribute('aria-label')).slice('Rectangle '.length);
+  const lineId = await lineObject.getAttribute('data-studio-objet');
+  const rectangleId = await rectangleObject.getAttribute('data-studio-objet');
   await tool('Sélection').click();
   await lineObject.press('Enter');
   check('keyboard selection identifies the existing line', () => assert(lineId));
@@ -317,8 +317,8 @@ async function exerciseStudioUI(page, projectId) {
   check('save ACK comes from one real API command batch', () => assert.equal(commandRequests.length, 1));
   await page.reload();
   await page.getByRole('heading', { name: 'Étude QA Studio', exact: true }).waitFor();
-  const reloadedLine = page.locator(`svg [role="button"][aria-label="Ligne ${lineId}"] line`);
-  const reloadedRectangle = page.locator(`svg [role="button"][aria-label="Rectangle ${rectangleId}"] rect`);
+  const reloadedLine = page.locator(`svg [role="button"][data-studio-objet="${lineId}"] line`);
+  const reloadedRectangle = page.locator(`svg [role="button"][data-studio-objet="${rectangleId}"] rect`);
   await reloadedLine.waitFor({ state: 'attached' });
   await reloadedRectangle.waitFor({ state: 'attached' });
   const rendered = await reloadedLine.evaluate((line) => {

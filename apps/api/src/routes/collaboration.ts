@@ -33,6 +33,7 @@ import { loadStepRows } from "../lib/step-rows.js";
 import { listMembers, ownerEmailOf } from "./members.js";
 import { contentOf } from "../lib/step-context.js";
 import { HISTORY_COMMAND_LIMIT, HISTORY_LIMIT, historyEvent, latestHistory, type RevisionEvent } from "../lib/history.js";
+import { accord } from "@parcours/atelier-model";
 
 export const collaborationRouter = Router({ mergeParams: true });
 collaborationRouter.use(requireAuth);
@@ -169,7 +170,7 @@ export async function revisionJournalSnapshot(project: OwnedProject) {
       at: d.producedAt.toISOString(),
       kind: "document",
       label: `Document produit · ${d.label}`,
-      detail: `${d.fileName} · révision du modèle ${d.modelRevision} · ${d.count} production(s)`,
+      detail: `${d.fileName} · révision du modèle ${d.modelRevision} · ${accord(d.count, "production")}`,
       stepNumber: d.stepNumber,
       revision: d.modelRevision,
       id: `document:${d.kind}:${d.producedAt.toISOString()}`,
@@ -182,7 +183,7 @@ export async function revisionJournalSnapshot(project: OwnedProject) {
       at: siteElevation.at,
       kind: "maptiler",
       label: "Altimétrie du site collectée (service MapTiler)",
-      detail: `${Array.isArray(siteElevation.points) ? siteElevation.points.length : 0} point(s) de modèle de terrain · amplitude ${Number(siteElevation.range ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} m · non relevé topographique`,
+      detail: `${accord(Array.isArray(siteElevation.points) ? siteElevation.points.length : 0, "point de modèle de terrain", "points de modèle de terrain")} · amplitude ${Number(siteElevation.range ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} m · non relevé topographique`,
       stepNumber: 1,
       revision: null,
     });

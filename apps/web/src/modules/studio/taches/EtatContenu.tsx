@@ -6,7 +6,7 @@
 import type { EtatContenuAffiche } from "./etats-contenus";
 
 export function EtatContenu({ etat, nom, statut = false }: { etat: EtatContenuAffiche; nom: string; statut?: boolean }) {
-  return <span className={`studio-etat-contenu studio-etat-contenu-${etat.etat.etat}`} role={statut ? "status" : undefined}
+  return <span className={`studio-etat-contenu studio-etat-contenu-${etat.etat.etat}`} role={statut ? "status" : undefined} title={etat.etat.etat === "a-jour" ? etat.reference : undefined}
     data-studio-etat-contenu={nom} data-etat={etat.etat.etat} data-image={etat.etat.image ?? ""} data-coherent={etat.coherent ? "oui" : "non"}>
     {etat.libelle}
   </span>;

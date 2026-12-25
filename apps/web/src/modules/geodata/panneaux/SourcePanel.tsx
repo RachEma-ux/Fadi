@@ -12,7 +12,7 @@
  */
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CoucheComposee } from "@parcours/geodata-model";
-import { LIBELLES_MODALITES, LIBELLES_USAGES, USAGES, estModalite, libelleMotif, type MotifBlocage } from "@parcours/geodata-model";
+import { LIBELLES_MODALITES, LIBELLES_USAGES, USAGES, estModalite, libelleMotif, type MotifBlocage, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type CoucheRecue, type ZoneRecue, type DiagnosticSourceRecu, type ProjectionsSourceRecues, type RegistreSourcesRecu } from "../client";
 import { FournisseursSource } from "./FournisseursSource";
 import { GuideSource } from "./GuideSource";
@@ -645,7 +645,7 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
         note="Seules les données retenues consultables sont présentées.">
         {modeActif === "carte" && <p role="status" data-gd-source-presentation-carte>{omisesCarte === 0
           ? "Les données retenues sont affichées sur la carte de Source."
-          : `Les données retenues affichables sont sur la carte de Source. ${omisesCarte} donnée(s) retenue(s) non affichée(s) : couche masquée, autre version sur la carte ou rendu en carte impossible.`}</p>}
+          : `Les données retenues affichables sont sur la carte de Source. ${accord(omisesCarte, "donnée retenue non affichée", "données retenues non affichées")} : couche masquée, autre version sur la carte ou rendu en carte impossible.`}</p>}
         {modeActif === "tableau" && <ModeTableau retenues={refsCouches} couchesRelues={couchesRetenuesRelues}
           couplesRetires={couplesRetires} onIndisponible={signalerRetraitCouche}
           selection={choixCourants?.tableau ?? null} onSelection={(cle) => choisirDansMode("tableau", cle)} />}

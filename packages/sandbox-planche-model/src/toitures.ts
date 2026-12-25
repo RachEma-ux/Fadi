@@ -488,7 +488,7 @@ export function poserToiture(m: Modele, contour: readonly Vec3[], p: ParametresT
   return appliquerLiaisonsMurs(r,p.murs??[]);
 }
 
-function poserToitureAvec(m:Modele,contour:readonly Vec3[],p:ParametresToiture,niveau:Niveau|null,egout:number|undefined,saisies:readonly SaisieLucarne[]):ResultatToiture {
+export function poserToitureAvec(m:Modele,contour:readonly Vec3[],p:ParametresToiture,niveau:Niveau|null,egout:number|undefined,saisies:readonly SaisieLucarne[]):ResultatToiture {
   const r=preparerToiture(contour,p,niveau,egout);
   if (!r.ok) return r;
   const {g,altitude}=r;

@@ -6,13 +6,13 @@ const base64 = (o: Uint8Array) => Buffer.from(o.buffer, o.byteOffset, o.byteLeng
 function lire(c: ContenuALire, avecCopie: boolean): Reponse {
   if (c.genre === "planche") {
     const copie = copieSansPosition(JSON.parse(c.modele), c.nom);
-    return copie.ok ? { ok: true, copie: avecCopie ? JSON.stringify(copie.modele) : "", sonsRetires: [] } : copie;
+    return copie.ok ? { ok: true, copie: avecCopie ? JSON.stringify(copie.modele) : "", sonsRetires: [], facesRetirees: copie.facesRetirees } : copie;
   }
   const copie = presentationSansPosition(c.publication);
   if (!copie.ok) return copie;
-  const { nom, scenes, ambiance, sons, sonsRetires } = copie;
+  const { nom, scenes, ambiance, sons, sonsRetires, facesRetirees } = copie;
   const publication = { format: FORMAT_PUBLICATION, nom, scenes: { complete: base64(scenes.complete), allegee: base64(scenes.allegee) }, ambiance, sons, soleil: null };
-  return { ok: true, copie: avecCopie ? JSON.stringify(publication) : "", sonsRetires };
+  return { ok: true, copie: avecCopie ? JSON.stringify(publication) : "", sonsRetires, facesRetirees };
 }
 
 // L'API s'est arrêtée : plus personne n'attend de réponse.

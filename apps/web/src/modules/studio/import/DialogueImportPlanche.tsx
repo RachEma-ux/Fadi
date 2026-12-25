@@ -8,7 +8,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { StudioCommand, StudioDocument } from "@parcours/atelier-model";
 import { Icon, type IconName } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import {
   avecElementsCoches, dateCourte, importInterrompu, libelleLigne, lireImportPlanche, lirePlanches, MESSAGES_REFUS_PLANCHE, NOM_PLANCHE_VIDE, resumes, sourcePlanche, sourcesPlanche,
@@ -106,7 +106,7 @@ export function BilanPlanche({ bilan }: { bilan: BilanImport }) {
   </details>;
   return <>{section("repris", "Repris tel quel", "check")}{section("converti", "Converti", "studio-import-convert")}{section("absent", "Ne passe pas", "studio-import-omit")}</>;
 }
-const Ecart = ({ ligne }: { ligne: LigneBilan }) => (ligne.ecart === undefined ? null : <>, <span>{`écart total ${ligne.ecart.toLocaleString(LOCALE, { maximumFractionDigits: 3 })} m³`}</span></>);
+const Ecart = ({ ligne }: { ligne: LigneBilan }) => (ligne.ecart === undefined ? null : <>, <span>{`écart total ${ligne.ecart.toLocaleString(NOMBRES, { maximumFractionDigits: 3 })} m³`}</span></>);
 
 /**
  * Ligne « Source » des quatre domaines : d'où vient la copie et de quand elle date. « Mettre à jour » n'est montré que si la

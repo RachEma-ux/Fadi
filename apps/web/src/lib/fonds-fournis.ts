@@ -3,6 +3,7 @@
  * Paramètres : nom, styles, mode et attribution, sans adresse ni clé. Réponse absente ou refusée : liste vide, et
  * Paramètres reste l'écran d'avant (rien d'inventé).
  */
+import { liberer } from "./maptiler";
 export interface FournisseurFourni {
   id: string;
   nom: string;
@@ -19,10 +20,21 @@ const estFourni = (f: unknown): f is FournisseurFourni => {
     && (x.mode === "relais" || x.mode === "cle-derivee") && typeof x.attribution === "string";
 };
 
-export async function lireFondsFournis(): Promise<FournisseurFourni[]> {
+/**
+ * Une seule lecture en vol : Paramètres et la carte des fournisseurs la demandent au même affichage ; le second appel
+ * reçoit la réponse du premier (recette `appels-doublons`). Une fois réglée, la lecture suivante repart du serveur.
+ */
+let enVol: Promise<FournisseurFourni[]> | null = null;
+export function lireFondsFournis(): Promise<FournisseurFourni[]> {
+  if (!enVol) enVol = lireUneFois().finally(() => { enVol = null; });
+  return enVol;
+}
+
+async function lireUneFois(): Promise<FournisseurFourni[]> {
   try {
     const r = await fetch(ADRESSE_FONDS_FOURNIS, { credentials: "include", cache: "no-store" });
-    if (!r.ok) return [];
+    // #914 : le corps d'un refus est lu, sinon la requête reste en cours pour le navigateur.
+    if (!r.ok) return liberer(r).then(() => []);
     const j = (await r.json()) as { fournisseurs?: unknown };
     return Array.isArray(j?.fournisseurs) ? j.fournisseurs.filter(estFourni) : [];
   } catch {

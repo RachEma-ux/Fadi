@@ -9,10 +9,11 @@ import { etatUi, type EtatUi } from "../etat-ui";
 import { arborescence, infoModele, masquer, materiauxEnUsage, reafficherDernier, reafficherTout, type NoeudArbre } from "../panneaux-modele";
 import { PanneauRelief } from "../../../../components/terrain-a10/PanneauRelief";
 import type { TerrainSceneA10 } from "../../../../lib/contrats-projet/terrain-scene-a10";
-import { LOCALE } from "../../../../lib/i18n";
+import { NOMBRES } from "../../../../lib/i18n";
+import { accord } from "@parcours/atelier-model";
 
-const nombre = (n: number) => n.toLocaleString(LOCALE);
-const metres = (v: number) => `${v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
+const nombre = (n: number) => n.toLocaleString(NOMBRES);
+const metres = (v: number) => `${v.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
 
 export function masquerSelection(ui: EtatUi): void {
   const r = masquer(ui, ui.selection);
@@ -21,7 +22,7 @@ export function masquerSelection(ui: EtatUi): void {
     return;
   }
   const n = r.pileMasques[r.pileMasques.length - 1]!.length;
-  etatUi.set({ ...r, selection: [], aide: `${n} objet(s) masqué(s) pour vous ; le modèle n'est pas modifié.` });
+  etatUi.set({ ...r, selection: [], aide: `${accord(n, "objet masqué", "objets masqués")} pour vous ; le modèle n'est pas modifié.` });
 }
 
 export function AffichagePanneau({ ui, etat, terrain }: { ui: EtatUi; etat: ModeleAtelier; terrain: TerrainSceneA10 }) {
@@ -33,14 +34,14 @@ export function AffichagePanneau({ ui, etat, terrain }: { ui: EtatUi; etat: Mode
         <button type="button" disabled={!ui.selection.length} onClick={() => masquerSelection(ui)} data-masquer-selection>
           Masquer la sélection{ui.selection.length ? ` (${ui.selection.length})` : ""}
         </button>
-        <button type="button" disabled={!ui.pileMasques.length} onClick={() => { const r = reafficherDernier(ui); if (r) etatUi.set({ masques: r.masques, pileMasques: r.pileMasques, aide: `${r.reaffiches.length} objet(s) réaffiché(s).` }); }} data-reafficher-dernier>
+        <button type="button" disabled={!ui.pileMasques.length} onClick={() => { const r = reafficherDernier(ui); if (r) etatUi.set({ masques: r.masques, pileMasques: r.pileMasques, aide: accord(r.reaffiches.length, "objet réaffiché.", "objets réaffichés.") }); }} data-reafficher-dernier>
           Réafficher le dernier
         </button>
         <button type="button" disabled={!ui.masques.length} onClick={() => etatUi.set({ ...reafficherTout(), aide: "Tous les objets masqués sont réaffichés." })} data-reafficher-tout>
           Réafficher tout
         </button>
       </div>
-      <p className="nav-detail" data-masques={masquesPresents}>{masquesPresents ? `${nombre(masquesPresents)} objet(s) masqué(s).` : "Aucun objet masqué."}</p>
+      <p className="nav-detail" data-masques={masquesPresents}>{masquesPresents ? `${nombre(masquesPresents)} ${masquesPresents < 2 ? "objet masqué." : "objets masqués."}` : "Aucun objet masqué."}</p>
       <div className="ver-actions affichage-actions">
         {ui.isolement ? (
           <button type="button" onClick={() => etatUi.set({ isolement: null, aide: "Isolement quitté : tout l'affichage revient." })} data-affichage-isolement="quitter">Quitter l'isolement ({ui.isolement.length})</button>
@@ -109,13 +110,13 @@ export function MateriauxPanneau({ etat }: { etat: ModeleAtelier }) {
           {materiaux.map((m) => (
             <li key={m.materiau} data-materiau={m.materiau}>
               <strong>{m.materiau}</strong>
-              <span className="nav-detail"> — {m.fonctions.length ? m.fonctions.join(", ") : "fonction non renseignée"} ; {m.types.join(", ")} ; {nombre(m.murs.length)} mur(s)</span>{" "}
+              <span className="nav-detail"> — {m.fonctions.length ? m.fonctions.join(", ") : "fonction non renseignée"} ; {m.types.join(", ")} ; {nombre(m.murs.length)} {m.murs.length < 2 ? "mur" : "murs"}</span>{" "}
               <button type="button" className="lien" onClick={() => etatUi.selectionner(m.murs)} data-materiau-selectionner>Sélectionner les murs</button>
             </li>
           ))}
         </ul>
       )}
-      <p className="nav-detail" data-murs-sans-composition={mursSansComposition}>{mursSansComposition ? `${nombre(mursSansComposition)} mur(s) sans composition : matériau non renseigné.` : "Tous les murs ont une composition."}</p>
+      <p className="nav-detail" data-murs-sans-composition={mursSansComposition}>{mursSansComposition ? `${nombre(mursSansComposition)} ${mursSansComposition < 2 ? "mur" : "murs"} sans composition : matériau non renseigné.` : "Tous les murs ont une composition."}</p>
     </div>
   );
 }

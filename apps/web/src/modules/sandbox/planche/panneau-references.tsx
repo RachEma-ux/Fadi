@@ -6,7 +6,7 @@
  */
 import type { PlacementReference, Reference, ResultatRecolement } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_REFERENCES, type Disponibilite, type IdCommandeReference } from "./commandes-objets";
@@ -15,7 +15,7 @@ import type { PlancheServeur } from "./planches-client";
 import { dateHistorique } from "./section-historique-objet";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
-const nombre = (v: number, d = 2, max = d): string => v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: max, useGrouping: false });
+const nombre = (v: number, d = 2, max = d): string => v.toLocaleString(NOMBRES, { minimumFractionDigits: d, maximumFractionDigits: max, useGrouping: false });
 /** « 12,4 » ou « 12.4 » → 12,4 ; "" → null ; illisible → undefined. */
 const lireNombre = (s: string): number | null | undefined => {
   const v = s.trim().replace(",", ".");
@@ -125,12 +125,12 @@ export function PanneauReferences({
           {references.map((x) => (
             <li key={x.id} className={x.id === choisie?.id ? "est-choisi" : ""} data-planche-reference={x.id} data-etat={etats[x.id] ?? "lecture"} data-version={x.version}>
               <button type="button" onClick={() => onChoisir(x.id)} aria-pressed={x.id === choisie?.id}>
-                <b>{x.nom}</b>
+                <b translate="no">{x.nom}</b>
                 <span className={`planche-fonds-etat ${x.verrouille && x.visible ? "est-cale" : "est-non-cale"}`}>{t(!x.visible ? "planche.references.etat.masquee" : x.verrouille ? "planche.references.etat.verrouillee" : "planche.references.etat.libre", { version: String(x.version) })}</span>
                 <small data-planche-reference-source={x.source?.planche}>
                   {x.source
-                    ? t(x.source.extraite ? "planche.references.planche.detail-extraite" : "planche.references.planche.detail", { version: String(x.source.version), date: dateHistorique(x.source.modifieLe), triangles: x.triangles.toLocaleString(LOCALE) })
-                    : t("planche.references.detail", { format: x.format.toUpperCase(), triangles: x.triangles.toLocaleString(LOCALE), date: x.chargeLe.split("-").reverse().join("."), empreinte: x.fichier.empreinte.slice(0, 12) })}
+                    ? t(x.source.extraite ? "planche.references.planche.detail-extraite" : "planche.references.planche.detail", { version: String(x.source.version), date: dateHistorique(x.source.modifieLe), triangles: x.triangles.toLocaleString(NOMBRES) })
+                    : t("planche.references.detail", { format: x.format.toUpperCase(), triangles: x.triangles.toLocaleString(NOMBRES), date: x.chargeLe.split("-").reverse().join("."), empreinte: x.fichier.empreinte.slice(0, 12) })}
                   {etats[x.id] === "non-pris-en-charge" ? <span data-planche-reference-non-prise-en-charge>{` · ${t("planche.references.format-non-pris-en-charge")}`}</span> : etats[x.id] === "lecture" ? ` · ${t("planche.references.lecture")}` : etats[x.id] === "introuvable" ? ` · ${t(x.source ? "planche.references.planche.introuvable" : "planche.references.introuvable")}` : ""}
                   {etats[x.id] === "step-occupe" && <small data-planche-reference-step-occupe>{t("planche.fabricant.step.erreur.step_occupe")}</small>}
                   {etats[x.id] === "step-indisponible" && <small data-planche-reference-step-indisponible>{t("planche.fabricant.step.erreur.step_indisponible")}</small>}
@@ -203,7 +203,7 @@ export function PanneauReferences({
           ) : (
             choixPlanche.map(({ fiche, refusee }) => (
               <button key={fiche.id} type="button" role="option" aria-selected={false} disabled={refusee || lecture} className={refusee ? "est-refusee" : ""} onClick={() => onPrendrePlanche(fiche.id)} data-planche-choix-planche-entree={fiche.id} data-refusee={refusee || undefined}>
-                {fiche.nom}
+                <span translate="no">{fiche.nom}</span>
                 <small>{refusee ? t("planche.references.planche.refusee") : t("planche.references.planche.version", { version: String(fiche.version), date: dateHistorique(fiche.modifieLe) })}</small>
               </button>
             ))
@@ -221,7 +221,7 @@ export function PanneauReferences({
       {r && (
         <div className="planche-fonds-recue" data-planche-recolement={r.resultat.horsTolerance === null ? "non-juge" : String(r.resultat.horsTolerance.length)}>
           <p>
-            <b>{t("planche.references.resultat", { points: r.resultat.points.toLocaleString(LOCALE), moyen: r.resultat.moyen === null ? "—" : cm(r.resultat.moyen), max: r.resultat.max === null ? "—" : cm(r.resultat.max) })}</b>
+            <b>{t("planche.references.resultat", { points: r.resultat.points.toLocaleString(NOMBRES), moyen: r.resultat.moyen === null ? "—" : cm(r.resultat.moyen), max: r.resultat.max === null ? "—" : cm(r.resultat.max) })}</b>
           </p>
           {r.resultat.horsTolerance === null ? (
             <p>{t("planche.references.non-juge")}</p>

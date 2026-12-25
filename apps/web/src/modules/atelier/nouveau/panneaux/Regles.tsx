@@ -6,7 +6,7 @@
  * n'est corrigé. La règle vient du projet, avec sa source dans son nom ou son message : Fadi n'en fournit aucune (R3).
  */
 import { useMemo, useState } from "react";
-import { CLASSES, controlesClasses, LIBELLES_ONTOLOGIE, ontologiesActives, valeursObjet, type Classe, type Commande, type ModeleAtelier, type OccurrenceQuelconque, type ParamsRegle } from "@parcours/atelier-model";
+import { CLASSES, controlesClasses, LIBELLES_ONTOLOGIE, ontologiesActives, valeursObjet, type Classe, type Commande, type ModeleAtelier, type OccurrenceQuelconque, type ParamsRegle, accord } from "@parcours/atelier-model";
 
 export interface PropsRegles {
   etat: ModeleAtelier;
@@ -41,7 +41,7 @@ export function Regles({ etat, readOnly, onCommandes }: PropsRegles) {
                 <strong>{d.nom}</strong> · {CLASSES[r.classe as Classe]?.libelle ?? r.classe} · <code>{r.expression}</code>
                 <br />
                 <span className="nav-detail">
-                  {c ? `${c.objets} objet(s), ${c.nonTenus.length} non tenu(s)${c.nonEvalues.length ? `, ${c.nonEvalues.length} non évalué(s)` : ""}` : "aucun objet"} — {r.message}
+                  {c ? `${accord(c.objets, "objet")}, ${accord(c.nonTenus.length, "non tenu", "non tenus")}${c.nonEvalues.length ? `, ${accord(c.nonEvalues.length, "non évalué", "non évalués")}` : ""}` : "aucun objet"} — {r.message}
                 </span>
                 {!readOnly && (
                   <button type="button" className="bouton-mini" onClick={() => onCommandes([{ type: "definition.supprimer", params: { id: d.id } }], `Retirer la règle « ${d.nom} »`)} data-regle-retirer={d.id}>

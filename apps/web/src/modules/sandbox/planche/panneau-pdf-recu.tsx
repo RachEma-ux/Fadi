@@ -6,14 +6,14 @@
  */
 import { accrocherPdf, bilanFinitionsPdf, type RegroupementPdf, cheminCourbesPdf, estCercleComplet, estPageVectorielle, mesurePdf, type ImagePdf, type PagePdf, type PointPdf } from "@parcours/sandbox-planche-model";
 import { useMemo, useRef } from "react";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_PDF, type Disponibilite, type IdCommandePdf } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
-const nombre = (v: number, d = 1, max = d): string => v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: max });
+const nombre = (v: number, d = 1, max = d): string => v.toLocaleString(NOMBRES, { minimumFractionDigits: d, maximumFractionDigits: max });
 /** Traits dessinés dans l'aperçu (tous sont insérés). */
 export const TRAITS_APERCU_MAX = 30_000;
 
@@ -136,7 +136,7 @@ export function PanneauPdfRecu({
                     <b>{t("planche.pdf.page", { numero: String(p.numero), format: formatPage(p.largeur, p.hauteur), largeur: nombre(p.largeur, 0), hauteur: nombre(p.hauteur, 0) })}</b>
                     <span className={`planche-fonds-etat ${vect ? "est-cale" : "est-non-cale"}`}>{t(vect ? "planche.pdf.page.vectorielle" : img ? "planche.pdf.page.image" : "planche.pdf.page.vide")}</span>
                     <small>
-                      {vect && t("planche.pdf.page.detail", { traits: p.traits.length.toLocaleString(LOCALE), arcs: p.arcs.length.toLocaleString(LOCALE), courbes: p.courbesEnSegments.toLocaleString(LOCALE), libres: p.courbes.length.toLocaleString(LOCALE), aplats: p.aplats.toLocaleString(LOCALE) })}
+                      {vect && t("planche.pdf.page.detail", { traits: p.traits.length.toLocaleString(NOMBRES), arcs: p.arcs.length.toLocaleString(NOMBRES), courbes: p.courbesEnSegments.toLocaleString(NOMBRES), libres: p.courbes.length.toLocaleString(NOMBRES), aplats: p.aplats.toLocaleString(NOMBRES) })}
                       {img && `${vect ? " · " : ""}${t("planche.pdf.page.detail-image", { format: img.format === "jpeg" ? "JPEG" : "PNG", largeur: String(img.largeurPx), hauteur: String(img.hauteurPx) })}`}
                       {p.nonLus > 0 && ` · ${t("planche.pdf.page.non-lus", { nombre: String(p.nonLus) })}`}
                       {p.tropDeTraits && ` · ${t("planche.pdf.page.trop")}`}
@@ -174,7 +174,7 @@ export function PanneauPdfRecu({
           </svg>
           <p className="inspecteur-aide">
             {t(mode === "mesure" ? "planche.pdf.mode.mesure" : mode === "barre" ? "planche.pdf.mode.barre" : "planche.pdf.apercu")}
-            {page.traits.length > TRAITS_APERCU_MAX ? ` ${t("planche.pdf.apercu-partiel", { nombre: TRAITS_APERCU_MAX.toLocaleString(LOCALE) })}` : ""}
+            {page.traits.length > TRAITS_APERCU_MAX ? ` ${t("planche.pdf.apercu-partiel", { nombre: TRAITS_APERCU_MAX.toLocaleString(NOMBRES) })}` : ""}
           </p>
           {mode === "mesure" && papier !== null && (
             <p className="planche-pdf-resultat" data-planche-pdf-mesure={confirmee !== null ? mesurePdf(points[0]!, points[1]!, confirmee).toFixed(4) : ""}>
@@ -211,7 +211,7 @@ export function PanneauPdfRecu({
               <select value={niveau ?? ""} disabled={lecture} onKeyDown={arreter} onChange={(e) => onNiveau(e.target.value || null)} data-planche-pdf-niveau>
                 {niveaux.length === 0 && <option value="">{t("planche.pdf.niveau-aucun")}</option>}
                 {niveaux.map((n) => (
-                  <option key={n.id} value={n.id}>{`${n.nom} (${n.altitude >= 0 ? "+" : ""}${nombre(n.altitude, 2)})`}</option>
+                  <option key={n.id} value={n.id} translate="no">{`${n.nom} (${n.altitude >= 0 ? "+" : ""}${nombre(n.altitude, 2)})`}</option>
                 ))}
               </select>
             </label>

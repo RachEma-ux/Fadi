@@ -17,6 +17,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { chromium, devices } from "playwright";
+import { cameraGeoData, LIRE_CAMERA } from "./lib-camera-geodata.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -229,19 +230,19 @@ await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press("Alt+o");
 // Vue élargie (zoom 12 centré sur 7° E, 47° N) : un point à l'ouest du centre est hors de la couverture fictive
 // (6,99–7,03° E) ; le panneau Données couvre le bord gauche de la carte.
-// La caméra est lue dans l'adresse (D-GD-40) : on attend que chaque recul de zoom soit appliqué et la carte immobile, au
+// La caméra est lue dans la session de l'onglet (D-GD-61) : on attend que chaque recul de zoom soit appliqué et la carte immobile, au
 // lieu d'un délai fixe — sur un banc lent, l'animation du double-clic du profil ou d'un recul n'était pas finie et le clic
 // tombait encore dans la couverture (6,99° E).
-const zoomAdresse = () => page.evaluate(() => Number(new URLSearchParams(window.location.hash.slice(1)).get("v")?.split(",")[2]));
+const zoomCamera = async () => Number((await cameraGeoData(page))?.split(",")[2]);
 const cameraImmobile = async () => {
   let avant = null;
-  for (let i = 0; i < 40; i++) { const h = await page.evaluate(() => window.location.hash); if (h === avant) return; avant = h; await page.waitForTimeout(500); }
+  for (let i = 0; i < 40; i++) { const h = await cameraGeoData(page); if (h === avant) return; avant = h; await page.waitForTimeout(500); }
 };
 await cameraImmobile();
-const zoomDepart = await zoomAdresse();
+const zoomDepart = await zoomCamera();
 for (const recul of [1, 2]) {
   await page.locator("[data-gd-barre-outil='zoom-moins']").click();
-  await page.waitForFunction((z) => Number(new URLSearchParams(window.location.hash.slice(1)).get("v")?.split(",")[2]) <= z, zoomDepart - recul + 0.01, { timeout: 15000 });
+  await page.waitForFunction(`Number((${LIRE_CAMERA})?.split(",")[2]) <= ${zoomDepart - recul + 0.01}`, undefined, { timeout: 15000 });
 }
 await cameraImmobile();
 await page.mouse.click(canevas.x + 420, canevas.y + 300);

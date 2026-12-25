@@ -15,7 +15,9 @@ export function commandeTrace(outil: StudioToolId, c: ContexteCreation, start: S
 
 /** Cote de `debut` à `fin` ; un point accroché lie l'extrémité au sommet de l'objet. */
 export function commandeCote(c: ContexteCreation, debut: PointPose, fin: PointPose): ActionOutil {
-  return { type: "commandes", commandes: [{ toolId: "studio.dessin.cote", params: nouvelleCote(c.nouvelId(), debut, fin, Number.isFinite(c.decalageCote) ? c.decalageCote : 0.5, c.layerId) }] };
+  // Décalage vidé dans le formulaire : il manque, aucune valeur ne le remplace.
+  if (!Number.isFinite(c.decalageCote)) return { type: "erreur", message: "Saisissez le décalage de la cote." };
+  return { type: "commandes", commandes: [{ toolId: "studio.dessin.cote", params: nouvelleCote(c.nouvelId(), debut, fin, c.decalageCote, c.layerId) }] };
 }
 
 export const OUTILS_TRACE_DEUX_POINTS: OutilPlanche = {

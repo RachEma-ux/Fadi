@@ -1,10 +1,9 @@
 import type { StudioPoint3 } from "../exporteurs/maillage.js";
-import { array, fail, identifier, layerRef, record } from "../noyau/validation.js";
+import { array, fail, identifier, layerRef, nomSaisi, record } from "../noyau/validation.js";
 import { id, layerId } from "../registre/schemas-base.js";
 import { studioMaillageSolide } from "../objets-3d/maillage.js";
 import { aireProfil, hauteurPerpendiculaire, SCHEMA_BOITE, SCHEMA_PRISME, validerPlacement, validerSolide, type StudioPlacement3d, type StudioSolid } from "../objets-3d/solides.js";
 import { niveauRef } from "../architecture/structure.js";
-import { nomSaisi } from "./niveaux.js";
 
 /**
  * Composants 3D (lot W3-B, X.1-04 ; REF-02 § 4.1 « groupes, composants », § 18.2 S4 « composants répétitifs ») :

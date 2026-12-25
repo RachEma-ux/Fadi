@@ -11,3 +11,20 @@ describe("nombre saisi dans un champ (D-049)", () => {
     expect(nombreSaisi("")).toBeNull();
   });
 });
+
+describe("paramètre tapé illisible (relecture G1-001)", () => {
+  it("défaut, minimum ou maximum NaN : refusé avec son chemin, jamais écrit null", async () => {
+    const { validerScript, ErreurScript } = await import("./scripts.js");
+    const base = { id: "essai", nom: "Essai", commandes: [{ type: "texte.creer", params: {} }] };
+    for (const c of ["defaut", "min", "max"]) {
+      try {
+        validerScript({ ...base, parametres: [{ nom: "n", type: "nombre", [c]: Number.NaN }] });
+        expect.unreachable();
+      } catch (e) {
+        expect(e).toBeInstanceOf(ErreurScript);
+        expect((e as InstanceType<typeof ErreurScript>).chemin).toBe(`parametres[0].${c}`);
+      }
+    }
+    expect(validerScript({ ...base, parametres: [{ nom: "n", type: "nombre", defaut: 2.5, min: 0, max: 10 }] }).parametres[0]!.defaut).toBe(2.5);
+  });
+});

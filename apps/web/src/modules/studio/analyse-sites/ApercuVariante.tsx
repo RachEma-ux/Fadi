@@ -1,14 +1,14 @@
 import { useId, type ReactNode } from "react";
 import { CADRE_APERCU, type ApercuVariantes, type RevisionEtude } from "@parcours/domain-model";
 import { Icon } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { chemin, longueurEchelle, situer, type ApercuDessine } from "./apercu-variantes";
 import { MComparaison } from "./messages";
 import "./apercu-variantes.css";
 
 const M = MComparaison.apercu;
 const { largeur, hauteur } = CADRE_APERCU;
-const distance = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
+const distance = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 2 });
 const metres = (valeur: number) => valeur >= 1000 ? `${distance.format(valeur / 1000)} km` : `${distance.format(valeur)} m`;
 const remplir = (message: string, ...valeurs: string[]) => message.replace(/\{(\d)\}/g, (_, i: string) => valeurs[Number(i)] ?? "");
 

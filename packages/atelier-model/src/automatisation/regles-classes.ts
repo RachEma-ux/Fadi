@@ -12,6 +12,7 @@
 import type { ModeleAtelier, OccurrenceQuelconque, Probleme } from "../modele.js";
 import { effetsVides, type ContexteCommande, type ResultatCommande, type SuiviReglesClasses } from "../commandes/base.js";
 import { controlerRegle, type ParamsRegle } from "../ontologies/mechanical/familles.js";
+import { accord } from "../accord.js";
 
 const NOM = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -77,7 +78,7 @@ export function controlesClasses(etat: ModeleAtelier, ids?: readonly string[]): 
 const deRegleDeClasse = (pb: Probleme) => pb.type === "regle" && (pb.objetId !== null || pb.message.includes("non évalué"));
 const idNonEvalue = (regleId: string) => `pb-regle-${regleId}-non-evalue`;
 const problemeNonTenu = (c: ControleClasse, nt: { objetId: string; message: string }): Probleme => ({ id: `pb-regle-${c.regleId}-${nt.objetId}`, type: "regle", objetId: nt.objetId, message: `${c.nom} : ${nt.message}` });
-const problemeNonEvalue = (c: ControleClasse, nombre: number, variables: Iterable<string>): Probleme => ({ id: idNonEvalue(c.regleId), type: "regle", objetId: null, message: `${c.nom} : ${nombre} objet(s) « ${c.classe} » non évalué(s) — variable absente : ${[...variables].sort().join(", ")}` });
+const problemeNonEvalue = (c: ControleClasse, nombre: number, variables: Iterable<string>): Probleme => ({ id: idNonEvalue(c.regleId), type: "regle", objetId: null, message: `${c.nom} : ${accord(nombre, "objet")} « ${c.classe} » ${nombre < 2 ? "non évalué" : "non évalués"} — variable absente : ${[...variables].sort().join(", ")}` });
 
 /**
  * Contrôle après chaque commande : les problèmes « regle » rattachés à un objet sont recalculés (les problèmes de famille,

@@ -2,7 +2,7 @@ import { UrbanismeC3 } from "./planche-c3-urbanisme";
 import { COMMANDES_LOCAUX } from "./commandes-objets";
 import { useMemo, useState } from "react";
 import { lireNombreSaisi, releverSurfaces, saisirSurface, tableauLocaux, type Modele } from "@parcours/sandbox-planche-model";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { t } from "../messages";
 import "./planche-c3-surfaces.css";
@@ -10,7 +10,7 @@ import "./planche-c3-surfaces.css";
 type Bilan = NonNullable<ReturnType<typeof releverSurfaces>>;
 const onglets = ["Contrôle", "Règles", "Plan", "Attestation"];
 export const commandesSurfaces = ["confronter-surfaces", "surfaces-regles", "plan-surfaces", "attestation-surfaces"] as const;
-const afficher = (n: number | null) => n === null ? "Non évaluée" : n.toLocaleString(LOCALE,{maximumSignificantDigits:15});
+const afficher = (n: number | null) => n === null ? "Non évaluée" : n.toLocaleString(NOMBRES,{maximumSignificantDigits:15});
 const proteger = (s: string) => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
 function exporter(nom: string, contenu: string, type = "text/html") {
   const a = document.createElement("a");
@@ -129,7 +129,7 @@ export function SurfacesC3({modele,lecture,appliquer,onglet,ouvrir,plancheId}:{p
       <p>Sans règle sourcée ou sans mesure, la comparaison reste non évaluée.</p>
       <button disabled={lecture || !source.trim() || !bilan.categories.some(c=>c.categorie===cat) || mesure===null || mesure<0}
         onClick={()=>{if (mesure!==null) enregistrer(saisirSurface(modele,"surface-"+crypto.randomUUID(),{genre:"citation",document,categorie:cat,source,surface:mesure}));}}>Enregistrer la comparaison</button>
-      {bilan.comparaisons.map(c=><article key={c.cle}><span translate="no">{c.document} · {c.source} · {c.categorie} · {afficher(c.surface)} m²</span>
+      {bilan.comparaisons.map(c=><article key={c.cle}><span translate="no">{c.document} · {c.source} · {c.categorie}</span> · {afficher(c.surface)} m²
         <p>Écart (m²) <strong>{afficher(c.ecart)}</strong></p>{retirer(c.cle)}</article>)}
     </>}
     {onglet===1 && <>

@@ -6,6 +6,7 @@
  * l'original » plus tard. Relevé des textures manquantes avant un partage ou un export : il prévient, il ne bloque rien.
  * Interface ≠ base de données : aucune image n'est fournie ici, tout vient des matières et du serveur.
  */
+import { SectionPliable } from "./section-pliable";
 import { useEffect, useMemo, useState } from "react";
 import {
   IMAGES_TEXTURES_MAX_PLANCHE,
@@ -128,10 +129,9 @@ export function SectionTexturesModele({
   };
   if (lignes.length === 0) {
     return (
-      <>
-        <h4>{t("planche.textures-modele.titre", { n: "0" })}</h4>
+      <SectionPliable nom="textures" titre={t("planche.section.textures.titre")} resume={t("planche.section.textures.aucune")}>
         <p className="inspecteur-aide" data-planche-textures-modele="0">{t("planche.textures-modele.aucune")}</p>
-      </>
+      </SectionPliable>
     );
   }
   const etatDe = (l: TextureDuModele): { cle: string; classe: string; aide?: string } => {
@@ -141,9 +141,10 @@ export function SectionTexturesModele({
     return { cle: e, classe: e === "manquante" ? "planche-info-cote-alerte" : e === "servie" ? "planche-textures-etat-ok" : "" };
   };
   const choisie = reduction ? lignes.find((l) => l.empreinte === reduction.empreinte) : undefined;
+  const manquantes = lignes.filter((l) => etatDe(l).cle === "manquante").length;
   return (
-    <>
-      <h4>{t("planche.textures-modele.titre", { n: String(lignes.length) })}</h4>
+    <SectionPliable nom="textures" titre={t("planche.section.textures.titre")} alerte={manquantes > 0}
+      resume={manquantes > 0 ? t(manquantes === 1 ? "planche.section.textures.manquante" : "planche.section.textures.manquantes", { n: String(manquantes) }) : t(lignes.length === 1 ? "planche.section.textures.un" : "planche.section.textures", { n: String(lignes.length) })}>
       <p data-planche-textures-jauge={total}>
         {t("planche.textures-modele.jauge", { poids: poids(octetsTotal), budget: poids(budget) })}
       </p>
@@ -244,7 +245,7 @@ export function SectionTexturesModele({
         </div>
       )}
       <p className="inspecteur-aide">{t("planche.textures-modele.note")}</p>
-    </>
+    </SectionPliable>
   );
 }
 

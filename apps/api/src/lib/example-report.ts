@@ -105,7 +105,7 @@ export function exampleReportInput(project: OwnedProject, dctx: DesignContext): 
   const programme = ctx.programmeCase;
   const analysis = dctx.analysis;
   const hasModel = dctx.input.nativeId !== null && analysis.floors.length > 0;
-  const programmeArea = programme ? programmeCaseSums(programme.spaces).total : Number.NaN;
+  const programmeArea = programme ? programmeCaseSums(programme.spaces).total ?? Number.NaN : Number.NaN;
   const audit = {
     fields: BIZ_FIELD_COUNT,
     filled: BIZ_FIELD_COUNT - missingBizFields(dctx).length,

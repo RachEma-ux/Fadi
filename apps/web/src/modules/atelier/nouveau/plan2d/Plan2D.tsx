@@ -5,7 +5,7 @@
  */
 import { facteurPan, interpreterMolette } from "../../../../lib/moteur-3d/navigation";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { espacesTraversant, tolerancesAdaptatives, abscissesIntersections, effacerPortion, aireNette, centroide, cleTremie, pointDansPolygone, tremiesRetenues, cercleTroisPoints, polygoneMurCourbe, renflementTroisPoints, distance, intersectionSegments, proposerPlancher, rectangleEnglobant, simplifierTrace, ellipseTroisPoints, pointsEllipse, polygoneMur, polygoneRegulier, pointsSpline, pt, raisonVerrou, rectangleTroisPoints, type Commande, type ModeleAtelier, type OccurrenceQuelconque, type Point2 } from "@parcours/atelier-model";
+import { espacesTraversant, tolerancesAdaptatives, abscissesIntersections, effacerPortion, aireNette, centroide, cleTremie, pointDansPolygone, tremiesRetenues, cercleTroisPoints, polygoneMurCourbe, renflementTroisPoints, distance, intersectionSegments, proposerPlancher, rectangleEnglobant, simplifierTrace, ellipseTroisPoints, pointsEllipse, polygoneMur, polygoneRegulier, pointsSpline, pt, raisonVerrou, rectangleTroisPoints, type Commande, type ModeleAtelier, type OccurrenceQuelconque, type Point2, accord } from "@parcours/atelier-model";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { accrocher, areteSurvolee, avecExternes, objetSousPointeur, PREFIXE_EXTERNE, segmentsDuNiveau, type Accroche } from "./accrochage";
 import { clic, objetsDansCadre, objetsDansLasso, type ResultatClic } from "./outils-2d";
@@ -465,7 +465,7 @@ export function Plan2D({ etat, ui, readOnly, onResultat, onTerminer, onCommandes
           return !(o?.calqueId && calquesMasques.has(o.calqueId));
         });
         etatUi.selectionner(ids, e.shiftKey);
-        etatUi.set({ aide: ids.length ? `${ids.length} objet(s) sélectionné(s) au lasso.` : "Aucun objet entièrement entouré." });
+        etatUi.set({ aide: ids.length ? accord(ids.length, "objet sélectionné au lasso.", "objets sélectionnés au lasso.") : "Aucun objet entièrement entouré." });
         return;
       }
       const sous = objetSousPointeur(p, cache, etat, ui.niveauId, rayon);
@@ -493,7 +493,7 @@ export function Plan2D({ etat, ui, readOnly, onResultat, onTerminer, onCommandes
           return !(o?.calqueId && calquesMasques.has(o.calqueId));
         });
         etatUi.selectionner(ids, e.shiftKey);
-        etatUi.set({ aide: ids.length ? `${ids.length} objet(s) sélectionné(s).` : "Aucun objet entièrement dans le cadre." });
+        etatUi.set({ aide: ids.length ? accord(ids.length, "objet sélectionné.", "objets sélectionnés.") : "Aucun objet entièrement dans le cadre." });
         return;
       }
       const sous = objetSousPointeur(p, cache, etat, ui.niveauId, rayon);
@@ -660,7 +660,7 @@ export function Plan2D({ etat, ui, readOnly, onResultat, onTerminer, onCommandes
               const q = pr.vers(centroide(c.contour));
               return (
                 <text x={q.x} y={q.y} className="plan-cote-apercu plan-plancher-survol" textAnchor="middle" data-plancher-survol={survolPlancher}>
-                  {`${fmt(c.aire)} m² · ${retenues.length}/${c.trous.length} trémie(s) · net ${fmt(aireNette(c.contour, retenues.map((t) => t.contour)))} m²`}
+                  {`${fmt(c.aire)} m² · ${retenues.length}/${c.trous.length} ${c.trous.length < 2 ? "trémie" : "trémies"} · net ${fmt(aireNette(c.contour, retenues.map((t) => t.contour)))} m²`}
                 </text>
               );
             })()}
@@ -868,7 +868,7 @@ export function gommer(trace: readonly Point2[], etat: ModeleAtelier, cache: { s
   const verrouilles = [...touches].filter((id) => raisonVerrou(etat, etat.objets[id]!));
   const ids = [...touches].filter((id) => !verrouilles.includes(id)).sort();
   if (!ids.length) return { message: verrouilles.length ? `Esquisses verrouillées, non gommées : ${verrouilles.join(", ")}.` : "Aucun trait d'esquisse traversé." };
-  return { commandes: ids.map((id) => ({ type: "objet.supprimer", params: { id } })), label: `Gommer ${ids.length} esquisse(s)${verrouilles.length ? ` (${verrouilles.length} verrouillée(s) gardée(s))` : ""}` };
+  return { commandes: ids.map((id) => ({ type: "objet.supprimer", params: { id } })), label: `Gommer ${accord(ids.length, "esquisse")}${verrouilles.length ? ` (${accord(verrouilles.length, "verrouillée gardée", "verrouillées gardées")})` : ""}` };
 }
 
 /** Rejet de la paume (D-109) : un contact du doigt est ignoré pendant qu'un stylet touche l'écran et 1 s après. */
@@ -910,7 +910,7 @@ function gommerPartiel(trace: readonly Point2[], etat: ModeleAtelier, cache: { s
     for (const m of morceaux.slice(1)) commandes.push({ type: `esquisse.${forme(m)}`, params: { niveauId: o.niveauId, points: m, ferme: false, calqueId: o.calqueId } });
   }
   if (!n) return { message: verrouilles.length ? `Esquisses verrouillées, non gommées : ${verrouilles.join(", ")}.` : "Aucune ligne ni polyligne traversée (effacement partiel : lignes et polylignes)." };
-  return { commandes, label: `Effacement partiel de ${n} trait(s)${verrouilles.length ? ` (${verrouilles.length} verrouillé(s) gardé(s))` : ""}` };
+  return { commandes, label: `Effacement partiel de ${accord(n, "trait")}${verrouilles.length ? ` (${accord(verrouilles.length, "verrouillé gardé", "verrouillés gardés")})` : ""}` };
 }
 
 // ---------------------------------------------------------------------------

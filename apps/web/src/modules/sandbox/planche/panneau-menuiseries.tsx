@@ -43,7 +43,7 @@ export function PanneauMenuiseries(p: PropsPanneauMenuiseries) {
           <select value={niveau ?? "*"} onChange={(e) => setNiveau(e.target.value === "*" ? null : e.target.value)} data-planche-menuiseries-filtre="niveau">
             <option value="*">{t("planche.menuiseries.tous")}</option>
             {p.niveaux.map((n) => (
-              <option key={n.id} value={n.id}>{n.nom}</option>
+              <option key={n.id} value={n.id} translate="no">{n.nom}</option>
             ))}
             {sansNiveau && <option value="">{t("planche.menuiseries.sans-niveau")}</option>}
           </select>

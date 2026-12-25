@@ -5,7 +5,7 @@
  * historique `CLE_BROUILLON` : aucun dessin déjà conservé n'est perdu ni migré. Partie pure (index) séparée des
  * écritures. Lecture tolérante : un index illisible est ignoré (jamais une erreur bloquante) et recomposé.
  */
-import { lireQualiteAltitude, type OrigineVariante, type QualiteAltitude } from "@parcours/sandbox-planche-model";
+import { champsInfosChanges, lireInfosPlancheCompte, lireQualiteAltitude, reunirInfosCompte, type InfosPlancheCompte, type OrigineVariante, type QualiteAltitude } from "@parcours/sandbox-planche-model";
 import { localStore } from "../../../lib/local-store";
 import { cleDe } from "./brouillon";
 
@@ -30,7 +30,14 @@ export interface InfoPlanche {
   readonly origine?: OrigineVariante;
   /** (Cas 2, lot 7, n° 73) Brouillon d'essai : identifiant de l'original, que le brouillon ne touche pas. */
   readonly brouillonDe?: string;
+  /** Informations telles que ce navigateur les a lues du compte : la base de ses propres changements. Absente = jamais lues. */
+  readonly compte?: InfosPlancheCompte;
+  /** Ouverte depuis le compte sans que ses informations aient pu être lues : elles sont inconnues, pas vides. */
+  readonly nonLues?: true;
 }
+
+/** Informations de l'index qui suivent la Planche sur le compte. */
+export const infosCompteDe = (p: InfoPlanche): InfosPlancheCompte => ({ altitudeRef: p.altitudeRef, ...(p.altitudeQualite ? { altitudeQualite: p.altitudeQualite } : {}), ...(p.origine ? { origine: p.origine } : {}), ...(p.brouillonDe ? { brouillonDe: p.brouillonDe } : {}) });
 
 export interface IndexPlanches {
   readonly courante: string;
@@ -63,7 +70,8 @@ export function lireIndex(texte: string | null): IndexPlanches | null {
           : undefined;
       const altitudeQualite = lireQualiteAltitude(p["altitudeQualite"]);
       const brouillonDe = typeof p["brouillonDe"] === "string" ? p["brouillonDe"] : undefined;
-      planches.push({ id: p["id"], nom: p["nom"], altitudeRef: alt, ...(altitudeQualite ? { altitudeQualite } : {}), creeA: p["creeA"], modifieA: p["modifieA"], ...(origine ? { origine } : {}), ...(brouillonDe ? { brouillonDe } : {}) });
+      const compte = lireInfosPlancheCompte(p["compte"]);
+      planches.push({ id: p["id"], nom: p["nom"], altitudeRef: alt, ...(altitudeQualite ? { altitudeQualite } : {}), creeA: p["creeA"], modifieA: p["modifieA"], ...(origine ? { origine } : {}), ...(brouillonDe ? { brouillonDe } : {}), ...(compte ? { compte } : {}), ...(p["nonLues"] === true ? { nonLues: true as const } : {}) });
     }
     if (planches.length === 0) return null;
     const courante = planches.some((p) => p.id === brut["courante"]) ? (brut["courante"] as string) : (planches[0] as InfoPlanche).id;
@@ -113,9 +121,27 @@ export function avecInfo(idx: IndexPlanches, id: string, changes: Partial<Pick<I
       // Une autre altitude n'hérite pas du statut de l'ancienne ; retirée, elle n'a plus ni système ni statut.
       const changee = changes.altitudeQualite === undefined && suite.altitudeRef !== p.altitudeRef;
       const qualite = suite.altitudeRef === null ? null : lireQualiteAltitude(changee && demandee ? { ...demandee, statut: null } : demandee);
-      return { ...suite, ...(qualite ? { altitudeQualite: qualite } : {}) };
+      const suivante: InfoPlanche = { ...suite, ...(qualite ? { altitudeQualite: qualite } : {}) };
+      // Index d'avant la base : une valeur connue ici que l'on change sert de base, pour que ce geste soit reconnu comme tel.
+      const geste = !p.compte && p.altitudeRef !== null && champsInfosChanges(infosCompteDe(p), infosCompteDe(suivante)).includes("altitude");
+      return geste ? { ...suivante, compte: infosCompteDe(p) } : suivante;
     }),
   };
+}
+
+/**
+ * Index après une lecture du compte (`lues` ; `null` = le compte n'en a encore aucune). `envoyees` : ce qui venait d'être
+ * envoyé ; un changement fait pendant l'échange reste. Le même index est rendu si rien ne change.
+ */
+export function avecInfosCompte(idx: IndexPlanches, id: string, lues: InfosPlancheCompte | null, envoyees?: InfosPlancheCompte): IndexPlanches {
+  const p = idx.planches.find((x) => x.id === id);
+  if (!p) return idx;
+  const { altitudeRef: _a, altitudeQualite: _q, origine: _o, brouillonDe: _b, compte: _c, nonLues: _n, ...reste } = p;
+  const base = envoyees ?? p.compte ?? null;
+  const infos = reunirInfosCompte(lues, infosCompteDe(p), base);
+  const suivante: InfoPlanche = { ...reste, ...infos, ...(lues ? { compte: lues } : {}) };
+  const memes = !p.nonLues && champsInfosChanges(infosCompteDe(p), infos).length === 0 && (lues ? !!p.compte && champsInfosChanges(p.compte, lues).length === 0 : !p.compte);
+  return memes ? idx : { ...idx, planches: idx.planches.map((x) => (x.id === id ? suivante : x)) };
 }
 
 /** (Cas 2, lot 7) Le brouillon `id` devient une variante : il n'est plus un brouillon et garde le lien vers son origine. */

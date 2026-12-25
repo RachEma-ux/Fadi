@@ -7,11 +7,13 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { CHECK_STATUS_LABELS, type CheckStatus, type TraceableCheck } from "@parcours/domain-model";
+import { CHECK_STATUS_LABELS, NON_EVALUE, type CheckStatus, type TraceableCheck } from "@parcours/domain-model";
 import { api, type AnalysesView } from "../../lib/api";
-import { LOCALE } from "../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../lib/i18n";
 
-const fmt = (v: number | null | undefined, digits = 2) => (Number.isFinite(v as number) ? (v as number).toLocaleString(LOCALE, { maximumFractionDigits: digits }) : "Non renseigné");
+const fmt = (v: number | null | undefined, digits = 2) => (Number.isFinite(v as number) ? (v as number).toLocaleString(NOMBRES, { maximumFractionDigits: digits }) : "Non renseigné");
+/** Surface d'un programme : `null` = une ligne n'est pas évaluée. */
+const m2Programme = (v: number | null) => (v === null ? NON_EVALUE : m2(v));
 const m2 = (v: number | null | undefined, digits = 2) => (Number.isFinite(v as number) ? `${fmt(v, digits)} m²` : "Non renseigné");
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -186,7 +188,7 @@ export function AnalysesModule({ projectId }: { projectId: string }) {
         )}
         {q.programme && (
           <p className="programme-note">
-            <b>Programme appliqué :</b> {m2(q.programme.programme)} hors parois ({m2(q.programme.total)} avec parois, support {m2(q.programme.support)}) ; {q.programme.linkedRooms} local(aux) lié(s) :{" "}
+            <b>Programme appliqué :</b> {m2Programme(q.programme.programme)} hors parois ({m2Programme(q.programme.total)} avec parois, support {m2Programme(q.programme.support)}) ; {q.programme.linkedRooms} local(aux) lié(s) :{" "}
             {m2(q.programme.linkedTarget)} de cibles pour {m2(q.programme.linkedDrawn)} dessinés. <Link to={`${base}?module=programmation&vue=modele`}>Programme ↔ modèle dessiné</Link>
           </p>
         )}
@@ -308,9 +310,9 @@ export function AnalysesModule({ projectId }: { projectId: string }) {
                     <td>
                       {s.title} · {s.scenarioLabel}
                     </td>
-                    <td>{m2(s.sums.programme)}</td>
-                    <td>{m2(s.sums.total)}</td>
-                    <td>{s.current ? "—" : `${s.deltaProgramme > 0 ? "+" : ""}${fmt(s.deltaProgramme)} m²`}</td>
+                    <td>{m2Programme(s.sums.programme)}</td>
+                    <td>{m2Programme(s.sums.total)}</td>
+                    <td>{s.current ? "—" : s.deltaProgramme === null ? NON_EVALUE : `${s.deltaProgramme > 0 ? "+" : ""}${fmt(s.deltaProgramme)} m²`}</td>
                     <td>{s.current ? "Courante" : `Archivée le ${new Date(s.archived ?? s.updated).toLocaleDateString(LOCALE)}`}</td>
                   </tr>
                 ))}

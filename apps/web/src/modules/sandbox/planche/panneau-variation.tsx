@@ -125,10 +125,10 @@ function PanneauVariationHistorique({ mode, modele, dans, ids, cleContexte, lect
     </> : enFaces ? <>{champ("h0")}{champ("h1")}</> : <>
       {(["dx","dy","dz","retirer"] as const).map(champ)}
       <label>{t("planche.varier.matieres")} <select multiple onKeyDown={stop} value={[...matieres]} onChange={(e) => setMatieres(Array.from(e.currentTarget.selectedOptions, (o) => o.value))}>
-        {Object.values(modele.annotations?.materiaux ?? {}).map((m) => <option key={m.id} value={m.id}>{m.nom}</option>)}
+        {Object.values(modele.annotations?.materiaux ?? {}).map((m) => <option key={m.id} value={m.id} translate="no">{m.nom}</option>)}
       </select></label>
       <label>{t("planche.varier.remplacement")} <select data-varier-remplacement value={definition} onKeyDown={stop} onChange={(e) => setDefinition(e.currentTarget.value)}>
-        <option value="">{t("planche.varier.aucun")}</option>{definitions.map((d) => <option key={d.id} value={d.id}>{d.nom}</option>)}
+        <option value="">{t("planche.varier.aucun")}</option>{definitions.map((d) => <option key={d.id} value={d.id} translate="no">{d.nom}</option>)}
       </select></label>
       {definition && champ("proportion")}
     </>}

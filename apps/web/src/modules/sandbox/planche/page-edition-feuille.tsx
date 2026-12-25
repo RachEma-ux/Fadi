@@ -62,7 +62,7 @@ function EditionProtegee({ jeton, courant }: { jeton: string; courant: boolean }
     finally { setOccupe(false); }
   };
   return <main className="presentation-page" data-edition-feuille={fiche.indice}>
-    <h1>{fiche.nom}</h1>
+    <h1 translate="no">{fiche.nom}</h1>
     <p>{msg((courant ? "indice-actuel" : "brouillon-indice"), { indice: fiche.indice })}</p>
     <a className="presentation-page-bouton" href={adresseEdition(fiche.jeton) + "/pdf"} target="_blank" rel="noreferrer">{msg("pdf")}</a>
     <section aria-label={msg("visa")}>

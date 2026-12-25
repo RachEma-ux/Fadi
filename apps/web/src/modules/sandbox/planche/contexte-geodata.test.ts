@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { coucheBati, coucheContexte, empriseGeoJson, lireContexte } from "./contexte-geodata";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { coucheBati, coucheContexte, empriseGeoJson, lireContexte, lireObjetsEmprise, resumeBati, zonesNonLues } from "./contexte-geodata";
+import { ErreurTerrainGeoData } from "./terrain-geodata";
 
 const EMPRISE = [6.62, 46.51, 6.64, 46.53] as const;
 const droits = { consultation: "autorise", export: "autorise", tuiles: "autorise" };
@@ -74,5 +75,59 @@ describe("F09.9 · voirie attestée (avis E-27 Claude)", () => {
   it("écarte une voirie provisoire ou sans déclaration de propriétés", () => {
     expect(coucheContexte(couche({}, { qualification: { etat: "provisoire", motif: "relevé partiel", decision: "D-GD-1" } }), EMPRISE)).toBeNull();
     expect(coucheContexte(couche({ proprietesExposees: null }), EMPRISE)).toBeNull();
+  });
+});
+
+describe("GEO-OSM · zones non lues nommées", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const LUE = { coucheId: "c1", versionId: "v1", titre: "Voirie", source: null, libelle: null, licence: null, attribution: null };
+  // Emprise d'essai centrée sur 6,632 / 46,519 (l'emplacement) ; mailles de 0,01°.
+  const AUTOUR = [6.627, 46.514, 6.637, 46.524] as const;
+  const maille = (o: number, s: number, motif: unknown = "Zone non lue.") => ({ maille: "x", emprise: [o, s, o + 0.01, s + 0.01], motif });
+  const refus = async (corps: unknown, statut = 409) => {
+    vi.stubGlobal("fetch", async () => new Response(typeof corps === "string" ? corps : JSON.stringify(corps), { status: statut }));
+    return lireObjetsEmprise(LUE, AUTOUR).then(() => null, (x: unknown) => x);
+  };
+  it("situe chaque zone par rapport à l'emplacement, avec le motif du serveur, sans coordonnée", async () => {
+    const x = await refus({ error: "osm-non-evalue", message: "…", mailles: [
+      maille(6.62, 46.51, "Quota du jour vers le fournisseur atteint."), maille(6.63, 46.51), maille(6.62, 46.52), maille(6.63, 46.52)] });
+    expect(zonesNonLues(x, AUTOUR)).toEqual([
+      { zone: "Zone à l’ouest de l’emplacement", motif: "Quota du jour vers le fournisseur atteint." },
+      { zone: "Zone de l’emplacement", motif: "Zone non lue." },
+      { zone: "Zone au nord-ouest de l’emplacement", motif: "Zone non lue." },
+      { zone: "Zone au nord de l’emplacement", motif: "Zone non lue." }]);
+  });
+  it("le bord ouest et le bord sud d'une zone lui appartiennent, comme dans la grille de GeoData", async () => {
+    const pile = [6.62, 46.51, 6.64, 46.53] as const;
+    const x = await refus({ error: "osm-non-evalue", mailles: [maille(6.63, 46.52), maille(6.62, 46.51)] });
+    expect(zonesNonLues(x, pile)?.map((z) => z.zone)).toEqual(["Zone de l’emplacement", "Zone au sud-ouest de l’emplacement"]);
+  });
+  it("une zone mal formée ne fait pas perdre les autres : ce qui manque est « non évalué », rien n'est inventé", async () => {
+    const x = await refus({ error: "osm-non-evalue", mailles: [maille(6.63, 46.51), maille(6.62, 46.51, null), { motif: "Zone non lue.", emprise: [1, 2, 3] }, null] });
+    expect(zonesNonLues(x, AUTOUR)).toEqual([
+      { zone: "Zone de l’emplacement", motif: "Zone non lue." },
+      { zone: "Zone à l’ouest de l’emplacement", motif: "Motif non évalué." },
+      { zone: "Position non évaluée", motif: "Zone non lue." },
+      { zone: "Position non évaluée", motif: "Motif non évalué." }]);
+  });
+  it("refus sans liste de zones : aucune zone nommée, mais le refus reste reconnu", async () => {
+    for (const corps of [{ error: "osm-non-evalue" }, { error: "osm-non-evalue", mailles: [] }]) expect(zonesNonLues(await refus(corps), AUTOUR)).toEqual([]);
+  });
+  it("autre conflit ou réponse illisible : message général", async () => {
+    for (const corps of [{ error: "conflit" }, "<html>"]) {
+      const x = await refus(corps);
+      expect(x).toBeInstanceOf(ErreurTerrainGeoData);
+      expect((x as ErreurTerrainGeoData).code).toBe("conflit");
+      expect(zonesNonLues(x, AUTOUR)).toBeNull();
+    }
+    expect(zonesNonLues(await refus({ error: "osm-non-evalue", mailles: [maille(6.63, 46.51)] }, 500), AUTOUR)).toBeNull();
+    expect(zonesNonLues(new Error("x"), AUTOUR)).toBeNull();
+  });
+});
+
+describe("F09.9 · résumé du bâti accordé en nombre", () => {
+  it("zéro et un au singulier, au-delà au pluriel, chaque compte de son côté", () => {
+    expect([[0, 0], [1, 0], [1, 1], [2, 0], [2, 1], [3, 2]].map(([e, h]) => resumeBati(e!, h!))).toEqual(["0 emprise, 0 hauteur évaluée", "1 emprise, 0 hauteur évaluée",
+      "1 emprise, 1 hauteur évaluée", "2 emprises, 0 hauteur évaluée", "2 emprises, 1 hauteur évaluée", "3 emprises, 2 hauteurs évaluées"]);
   });
 });

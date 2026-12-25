@@ -4,6 +4,7 @@ import { StudioValidationError, type StudioDocument } from "./document-2d.js";
 import { studioSha256 } from "./empreinte-sha256.js";
 import { STUDIO_SHEET_SCALES } from "./feuille.js";
 import { studioJsonStable } from "./projections.js";
+import { accord } from "../accord.js";
 
 /**
  * Vue de coupe enregistrée (EX-075). Pur : ni React, ni DOM, ni stockage (le serveur range la définition à part des
@@ -210,7 +211,7 @@ const TRAIT_DE: Readonly<Record<StudioTraitCoupe, Trait>> = Object.freeze({ fin:
 
 /** Mention portée par une page de coupe incomplète (solides non coupés), ou null si la section est complète. */
 export function mentionSolidesOmis(omis: readonly string[]): string | null {
-  return omis.length ? `Section incomplète : ${omis.length} solide(s) non coupé(s) — plan sur une face horizontale ou section non dérivable — absents de cette page : ${omis.join(", ")}` : null;
+  return omis.length ? `Section incomplète : ${accord(omis.length, "solide non coupé", "solides non coupés")} — plan sur une face horizontale ou section non dérivable — absents de cette page : ${omis.join(", ")}` : null;
 }
 
 /**

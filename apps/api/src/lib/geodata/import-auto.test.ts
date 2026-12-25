@@ -25,10 +25,10 @@ describe("import automatique des données GeoData au déploiement (D-GD-23)", ()
     const ok = join(dossier, "ok.mjs");
     writeFileSync(ok, `const a = process.argv.slice(2).join(" ");
 if (a !== "--exclusif --archiver --fiche toutes --preparateur donnees@example.test --publier-par donnees@example.test") { console.error("arguments : " + a); process.exit(2); }
-console.log("Archive des fichiers : 2 ajouté(s), 0 modifié(s), 5 inchangé(s), 0 retiré(s).\\nVersion préparée : gdver_1 (couche c, 2 objets)\\nVersion gdver_1 publiée par donnees@example.test.\\nVersion déjà présente (même source, empreinte identique) : gdver_0 (publiee) ; aucune nouvelle version.\\nRetrait : osm-mar-villes (gdver_9) — remplacée");`);
+console.log("Archive des fichiers : 2 ajoutés, 0 modifié, 5 inchangés, 0 retiré.\\nVersion préparée : gdver_1 (couche c, 2 objets)\\nVersion gdver_1 publiée par donnees@example.test.\\nVersion déjà présente (même source, empreinte identique) : gdver_0 (publiee) ; aucune nouvelle version.\\nRetrait : osm-mar-villes (gdver_9) — remplacée");`);
     lancerImportAuto({ GEODATA_IMPORT_AUTO_PAR: "donnees@example.test" }, ok);
     expect(etatImportAuto().etat).toBe("en-cours");
-    expect(await attendreFin()).toMatchObject({ etat: "termine", message: "Archive des fichiers : 2 ajouté(s), 0 modifié(s), 5 inchangé(s), 0 retiré(s). 1 version(s) préparée(s), 1 publiée(s), 1 retirée(s), 1 fiche(s) déjà en base." });
+    expect(await attendreFin()).toMatchObject({ etat: "termine", message: "Archive des fichiers : 2 ajoutés, 0 modifié, 5 inchangés, 0 retiré. 1 version préparée, 1 publiée, 1 retirée, 1 fiche déjà en base." });
     const ko = join(dossier, "ko.mjs");
     writeFileSync(ko, `console.error("Publication bloquée (droits enregistrés ou contrôles)"); process.exit(1);`);
     lancerImportAuto({ GEODATA_IMPORT_AUTO_PAR: "donnees@example.test" }, ko);
@@ -39,10 +39,10 @@ console.log("Archive des fichiers : 2 ajouté(s), 0 modifié(s), 5 inchangé(s),
     const script = join(dossier, "livraison.mjs");
     writeFileSync(script, `const a = process.argv.slice(2).join(" ");
 if (a !== "--exclusif --archiver --fiche toutes --livraison") { console.error("arguments : " + a); process.exit(2); }
-console.log("Archive des fichiers : 121 ajouté(s), 0 modifié(s), 0 inchangé(s), 0 retiré(s).\\nVersion préparée : gdver_1 (couche c, 2 objets)\\nVersion gdver_1 publiée par la livraison.");`);
+console.log("Archive des fichiers : 121 ajoutés, 0 modifié, 0 inchangé, 0 retiré.\\nVersion préparée : gdver_1 (couche c, 2 objets)\\nVersion gdver_1 publiée par la livraison.");`);
     lancerImportAuto({}, script);
     expect(etatImportAuto().message).toContain("par la livraison");
-    expect(await attendreFin()).toMatchObject({ etat: "termine", message: "Archive des fichiers : 121 ajouté(s), 0 modifié(s), 0 inchangé(s), 0 retiré(s). 1 version(s) préparée(s), 1 publiée(s), 0 retirée(s), 0 fiche(s) déjà en base." });
+    expect(await attendreFin()).toMatchObject({ etat: "termine", message: "Archive des fichiers : 121 ajoutés, 0 modifié, 0 inchangé, 0 retiré. 1 version préparée, 1 publiée, 0 retirée, 0 fiche déjà en base." });
   });
   it("arrêt de l'API : l'import en cours est arrêté avec elle, l'état le dit et la fermeture de l'enfant ne le réécrit pas", async () => {
     const dossier = mkdtempSync(join(tmpdir(), "gd-arret-"));
@@ -61,13 +61,13 @@ console.log("Archive des fichiers : 121 ajouté(s), 0 modifié(s), 0 inchangé(s
     const script = join(dossier, "livraison.mjs");
     writeFileSync(script, `const a = process.argv.slice(2).join(" ");
 if (a !== "--exclusif --archiver --fiche toutes --livraison") { console.error("arguments : " + a); process.exit(2); }
-console.log("Archive des fichiers : 0 ajouté(s), 0 modifié(s), 121 inchangé(s), 0 retiré(s).");`);
+console.log("Archive des fichiers : 0 ajouté, 0 modifié, 121 inchangés, 0 retiré.");`);
     lancerImportAuto({ GEODATA_IMPORT_AUTO_PAR: "<adresse du compte GeoData>" }, script);
     expect(etatImportAuto()).toMatchObject({ etat: "en-cours", message: expect.stringContaining("ignoré") });
     expect(await attendreFin()).toMatchObject({ etat: "termine", message: expect.stringContaining("ignoré (pas une adresse de courriel) : import par la livraison") });
   });
   it("bilan : compte les lignes du journal de la chaîne d'import", () => {
-    expect(bilanImport("")).toBe("0 version(s) préparée(s), 0 publiée(s), 0 retirée(s), 0 fiche(s) déjà en base.");
+    expect(bilanImport("")).toBe("0 version préparée, 0 publiée, 0 retirée, 0 fiche déjà en base.");
   });
   it("BD-8.1 : une autre instance tient le verrou de l'import automatique — rien n'est importé, l'état le dit", async () => {
     expect(bilanImport(`${IMPORT_DEJA_EN_COURS}\n`)).toBe(IMPORT_DEJA_EN_COURS);

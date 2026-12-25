@@ -10,7 +10,7 @@ import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
-import { partager } from "../test-helpers/partage.js";
+import { exportAccordeEnBase, partager } from "../test-helpers/partage.js";
 
 const app = createApp();
 const avant = process.env["FADI_TEMPS_REEL"];
@@ -40,6 +40,8 @@ async function decor() {
   const projet = p.body.id as string;
   expect((await partager(hote.client, projet, "dessin-editeur@example.com", "editeur")).status).toBe(201);
   expect((await partager(hote.client, projet, "dessin-lecteur@example.com", "lecteur")).status).toBe(201);
+  // La session montre le dessin entier : un lecteur la suit avec le droit d'export.
+  await exportAccordeEnBase(projet, lecteur.id, true);
   const base = json(rectangle(modeleVide(), 0));
   const o = await hote.client.post(`/projects/${projet}/sessions-dessin`).send({ plancheId: "brouillon", nom: "Cuisine", modele: base, requestId: "req-1" });
   expect(o.status).toBe(201);
@@ -193,6 +195,10 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     expect(rejeu.body.session.id).toBe(d.session);
     expect((await d.hote.client.post(`${url}/${d.session}/participants`).send({ userId: d.tiers.id })).status).toBe(422);
     expect((await d.hote.client.post(`${url}/${d.session}/participants`).send({ userId: d.lecteur.id, droit: "dessine" })).status).toBe(422);
+    await exportAccordeEnBase(d.projet, d.lecteur.id, false);
+    const refus = await d.hote.client.post(`${url}/${d.session}/participants`).send({ userId: d.lecteur.id });
+    expect([refus.status, refus.body.error]).toEqual([422, "cible_sans_position"]);
+    await exportAccordeEnBase(d.projet, d.lecteur.id, true);
     const l = await d.hote.client.post(`${url}/${d.session}/participants`).send({ userId: d.lecteur.id });
     expect(l.body.participants.find((p: { userId: string }) => p.userId === d.lecteur.id).droit).toBe("lecture");
     const e = await d.hote.client.post(`${url}/${d.session}/participants`).send({ userId: d.editeur.id });

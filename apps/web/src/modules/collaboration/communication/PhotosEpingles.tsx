@@ -12,6 +12,7 @@ import { api, comApi, type ComEpingle, type ComLocalisation, type ComPiece } fro
 import { ConfirmDialog } from "../../../components/comptes/ComptesUI";
 import { cheminVarianteStudio } from "../../studio/routes-studio";
 import { ImageDifferee } from "../../../components/ImageDifferee";
+import { accord } from "@parcours/atelier-model";
 
 const nf = (n: number, d = 2) => n.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
 
@@ -72,7 +73,7 @@ export function EpingleMessage({ projectId, epingle }: { projectId: string; epin
     <details className="com-epingle" data-com-epingle={epingle.revisionId} open={ouvert} onToggle={(e) => setOuvert((e.target as HTMLDetailsElement).open)}>
       <summary>
         {"Épinglé sur "}<span translate="no">{epingle.variante ?? "une variante Studio"}</span>{` · révision ${epingle.revisionId.slice(-8)} · point (${nf(epingle.point.x)} ; ${nf(epingle.point.y)}) m`}
-        {epingle.objetIds.length > 0 && ` · ${epingle.objetIds.length} objet(s) cité(s)`}
+        {epingle.objetIds.length > 0 && ` · ${accord(epingle.objetIds.length, "objet cité", "objets cités")}`}
       </summary>
       <p className="h7-muted">L’épingle reste sur cette révision, même si la variante a avancé depuis. <Link to={cheminVarianteStudio(projectId, epingle.studyId, epingle.variantId, epingle.revisionId, { domaine: "documentation" })}>Ouvrir la révision dans Studio</Link></p>
       {ouvert && (plan.data ? <PlanEpingle svg={plan.data.svg} point={epingle.point} /> : plan.isError ? <p role="alert">Plan indisponible.</p> : <p role="status">Lecture du plan…</p>)}

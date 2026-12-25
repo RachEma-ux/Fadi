@@ -10,6 +10,7 @@ import { mkdirSync } from "node:fs";
 import { chromium, devices } from "playwright";
 import { ecarterBarreActions } from "./lib-barre.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures/planche-pousser-l10a";
@@ -153,7 +154,7 @@ const objets = (page) => page.evaluate(() => Object.keys(window.fadiPlanche.mode
 const message = (page) => page.locator("[data-planche-etat]").first().textContent().then((t) => t ?? "");
 
 {
-  const ctx = await browser.newContext({ viewport: { width: 1536, height: 864 }, locale: "fr-FR" });
+  const ctx = await sectionsOuvertes(browser.newContext({ viewport: { width: 1536, height: 864 }, locale: "fr-FR" }));
   const s = await preparer(ctx);
   const { page } = s;
   const { etat, cliquer, survoler, saisir, consigne } = aides(page);

@@ -12,6 +12,7 @@ import type { Primitive, Trait } from "./dessin.js";
 import { empreinteDe } from "./empreinte.js";
 import { empreinteVue, genererVueDefinition, paramsDeDefinition, type OptionsGeneration, type VueGeneree } from "./vues.js";
 import { genererTableau, TABLEAUX, type SectionTableau, type Tableau, type TypeTableau } from "./tableaux.js";
+import { accord } from "../accord.js";
 
 export type FormatFeuille = "A0" | "A1" | "A2" | "A3" | "A4";
 export const FORMATS: Record<FormatFeuille, { largeur: number; hauteur: number }> = {
@@ -251,7 +252,7 @@ export function composerFeuille(etat: ModeleAtelier, params: ParamsFeuille, revi
     let y = grille(`${t.titre}`, g, entetesDe(t), x0, y1, 3.5);
     if (g.omises) {
       texte(x0, y - 4, `… ${g.omises} ligne(s) de plus : voir le tableau complet.`, 2.2);
-      avertissements.push(`« ${t.titre} » : ${g.omises} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
+      avertissements.push(`« ${t.titre} » : ${accord(g.omises, "ligne ne tient", "lignes ne tiennent")} pas sur la feuille (tableau complet au catalogue).`);
       y -= 6;
     }
     let x1 = x0 + g.largeur;
@@ -261,14 +262,14 @@ export function composerFeuille(etat: ModeleAtelier, params: ParamsFeuille, revi
       if (haut === null) {
         // Aucune ligne ne tient : rien n'est dessiné, l'omission est signalée comme pour le tableau.
         const total = s.lignes.length + (s.total ? 1 : 0);
-        avertissements.push(`« ${t.titre} », sous-section « ${s.titre} » : ${total} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
+        avertissements.push(`« ${t.titre} », sous-section « ${s.titre} » : ${accord(total, "ligne ne tient", "lignes ne tiennent")} pas sur la feuille (tableau complet au catalogue).`);
         sousSections.push({ titre: s.titre, lignes: s.lignes.length, omises: total });
         continue;
       }
       y = grille(s.titre, gs, entetesDe(s), x0, haut, 3, COLONNES_AUTEUR_SOUS_SECTIONS[s.titre] ?? []);
       if (gs.omises) {
         texte(x0, y - 4, `… ${gs.omises} ligne(s) de plus : voir le tableau complet.`, 2.2);
-        avertissements.push(`« ${t.titre} », sous-section « ${s.titre} » : ${gs.omises} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
+        avertissements.push(`« ${t.titre} », sous-section « ${s.titre} » : ${accord(gs.omises, "ligne ne tient", "lignes ne tiennent")} pas sur la feuille (tableau complet au catalogue).`);
         y -= 6;
       }
       x1 = Math.max(x1, x0 + gs.largeur);

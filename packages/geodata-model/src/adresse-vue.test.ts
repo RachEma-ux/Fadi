@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLE_ETAT_RETOUR_DIAGRAMME, ecrireAdresseVue, lireAdresseVue, retourParHistorique, type EtatAdresse } from "./adresse-vue.js";
+import { CLE_ETAT_RETOUR_DIAGRAMME, CLE_ETAT_VUE, ecrireAdresseVue, garderVue, lireAdresseVue, numeroVue, retourParHistorique, sansPosition, vueDeSession, type EtatAdresse } from "./adresse-vue.js";
 
 const etat: EtatAdresse = {
   camera: { lon: -7.468281234, lat: 33.646431234, zoom: 14.3049, cap: 0 },
@@ -74,5 +74,33 @@ describe("GDE-L12d r1 · retour par l'historique", () => {
     expect(retourParHistorique({ usr: { [CLE_ETAT_RETOUR_DIAGRAMME]: "etude" } }, "portfolio")).toBe(false);
     for (const s of [null, undefined, 2, "x", {}, { usr: null }, { usr: "etude" }, { [CLE_ETAT_RETOUR_DIAGRAMME]: "etude" }]) expect(retourParHistorique(s, "etude")).toBe(false);
     expect(retourParHistorique({ usr: { [CLE_ETAT_RETOUR_DIAGRAMME]: "etude" } }, null)).toBe(false);
+  });
+});
+
+describe("D-GD-61 · caméra gardée par la session de l'onglet, jamais par l'adresse", () => {
+  const camera = { lon: 1.234567, lat: 2.345678, zoom: 12.345, cap: 10.04 };
+
+  it("reprend la caméra de la même page et de la même carte seulement", () => {
+    const vues = garderVue(garderVue(null, "p1", "gdcarte_x", camera), "p2", null, { ...camera, zoom: 3 });
+    expect(vueDeSession(vues, "p1", "gdcarte_x")).toEqual({ lon: 1.23457, lat: 2.34568, zoom: 12.35, cap: 10 });
+    expect(vueDeSession(vues, "p2", null)!.zoom).toBe(3);
+    for (const [n, c] of [["p1", "gdcarte_y"], ["p1", null], ["p3", "gdcarte_x"], [null, null]] as const) expect(vueDeSession(vues, n, c)).toBeNull();
+    expect(vueDeSession(garderVue(vues, "p1", null, camera), "p1", "gdcarte_x")).toBeNull();
+  });
+  it("garde les vingt dernières pages", () => {
+    let vues: string | null = null;
+    for (let i = 0; i < 25; i++) vues = garderVue(vues, `p${i}`, null, camera);
+    expect(vueDeSession(vues, "p4", null)).toBeNull();
+    expect(vueDeSession(vues, "p5", null)).not.toBeNull();
+  });
+  it("ignore une session absente ou mal formée, et un numéro étranger", () => {
+    for (const t of [null, "", "{", "3", "{}", "[3]", '[["p1",null,"999,0,3,0"]]', '[["p1",null,3]]']) expect(vueDeSession(t, "p1", null)).toBeNull();
+    for (const e of [null, undefined, 3, {}, { [CLE_ETAT_VUE]: 3 }]) expect(numeroVue(e)).toBeNull();
+    expect(numeroVue({ key: "k", [CLE_ETAT_VUE]: "p1" })).toBe("p1");
+  });
+  it("ôte la caméra d'un ancien lien et garde ses identifiants", () => {
+    expect(sansPosition("#v=1,2,3,4&carte=gdcarte_x&z=gdzone_1")).toBe("carte=gdcarte_x&z=gdzone_1");
+    expect(sansPosition("#v=1,2,3,4")).toBe("");
+    expect(lireAdresseVue(sansPosition(`#${ecrireAdresseVue(etat)}`))).toEqual({ ...etat, camera: null });
   });
 });

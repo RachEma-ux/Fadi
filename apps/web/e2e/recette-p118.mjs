@@ -187,10 +187,43 @@ check("garde : aucune requête externe, avant comme après l'activation, ne port
 if (idSite && process.env.P118_GARDER !== "1") {
   await page.keyboard.press("Alt+b");
   await page.locator("[data-gd-site-prive]").waitFor();
+  // Liste d'ouverture affichée avant de retenir quoi que ce soit : c'est la relecture suivante qui compte.
+  await page.locator(`[data-gd-site-activer='${idSite}']`).waitFor();
+  // La liste relue après la désactivation est retenue jusqu'à celle qui suit le retrait : la réponse ancienne arrive en
+  // dernier, et ne doit pas faire réapparaître le site.
+  const estListe = (r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/geodata/api/sites";
+  let liberer, ancienneLue;
+  const relue = new Promise((ok) => { liberer = ok; });
+  const lue = new Promise((ok) => { ancienneLue = ok; });
+  let listes = 0;
+  const retenir = async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const premiere = ++listes === 1;
+    const reponse = await route.fetch();
+    if (premiere) { ancienneLue(await reponse.json()); await relue; }
+    await route.fulfill({ response: reponse });
+  };
+  const surListes = (url) => url.pathname === "/geodata/api/sites";
+  await page.route(surListes, retenir);
   await page.locator(`[data-gd-site-activer='${idSite}']`).click();
+  // Lue au serveur avant le retrait, l'ancienne liste porte encore le site.
+  check("fin : la liste retenue porte encore le site", (await lue).sites.some((s) => s.id === idSite));
+  const suppression = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().endsWith(`/geodata/api/sites/${idSite}`));
+  const nouvelle = page.waitForResponse(estListe);
   await page.locator(`[data-gd-site-retirer='${idSite}']`).click();
-  await page.waitForTimeout(800);
-  check("fin : site retiré de l'espace privé", (await page.locator(`[data-gd-site='${idSite}']`).count()) === 0);
+  const statut = (await suppression).status();
+  await nouvelle;
+  const disparu = await page.locator(`[data-gd-site='${idSite}']`).waitFor({ state: "detached", timeout: 10_000 }).then(() => true, () => false);
+  const ancienne = page.waitForResponse(estListe);
+  liberer();
+  await (await ancienne).finished();
+  await page.unroute(surListes, retenir);
+  // Deux images : le temps que l'écran redessine ce que la réponse ancienne aurait changé.
+  await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+  const retiree = disparu && (await page.locator(`[data-gd-site='${idSite}']`).count()) === 0;
+  check("fin : site retiré de l'espace privé", retiree && statut === 204, `réponse ${statut}`);
+  const reste = await page.evaluate(async () => (await (await fetch("/geodata/api/sites", { credentials: "include" })).json()).sites.map((s) => s.id));
+  check("fin : le serveur ne garde plus le site", !reste.includes(idSite));
 }
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.slice(0, 3).join(" | "));
 await navigateur.close();

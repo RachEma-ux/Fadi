@@ -8,3 +8,10 @@ export function gabarit(modele: string, ...valeurs: readonly (string | number)[]
     return v === undefined ? motif : String(v);
   });
 }
+
+/** Accord d'un nombre : `une` au singulier, `n` au pluriel. */
+export type Accord = { readonly une: string; readonly n: string };
+/** « 1 poste », « 3 postes » : en français, 0 et 1 s'accordent au singulier ; en anglais, 1 seulement. */
+export function accorder(c: Accord, n: number, langue: "fr" | "en"): string {
+  return gabarit((langue === "fr" ? n < 2 : n === 1) ? c.une : c.n, n);
+}

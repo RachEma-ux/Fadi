@@ -14,8 +14,7 @@ import type { Pool, PoolClient } from "pg";
 import {
   CONTRAT_COMMANDES,
   TYPE_RESTAURER,
-  importerModeleNatif,
-} from "@parcours/atelier-model";
+  importerModeleNatif, accord } from "@parcours/atelier-model";
 import * as schema from "./schema.js";
 import { atelierCommands } from "./schema.js";
 import { remplacerModele } from "../lib/atelier-modele.js";
@@ -120,7 +119,7 @@ export async function basculerAncienMoteur(
       if (sautes.length) {
         const liste = sautes.join(", ");
         if (process.env["FADI_BASCULE_IGNORER_SANS_ACTIF"] !== "1") {
-          throw new Error(`Bascule de l'Atelier annulée : ${sautes.length} projet(s) du magasin sans projet actif lisible (${liste}). Rien n'a été supprimé. Examiner ces projets, puis relancer avec FADI_BASCULE_IGNORER_SANS_ACTIF=1 pour les abandonner.`);
+          throw new Error(`Bascule de l'Atelier annulée : ${accord(sautes.length, "projet du magasin sans projet actif lisible", "projets du magasin sans projet actif lisible")} (${liste}). Rien n'a été supprimé. Examiner ces projets, puis relancer avec FADI_BASCULE_IGNORER_SANS_ACTIF=1 pour les abandonner.`);
         }
         // eslint-disable-next-line no-console
         console.warn(JSON.stringify({ level: "warn", message: "bascule : projets du magasin abandonnés sur décision explicite", projets: sautes }));

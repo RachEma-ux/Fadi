@@ -31,9 +31,11 @@ try{
   assert.equal(initial.id,id);
   assert.equal(typeof initial.incarnation,"string");
   const garder=mod=>JSON.parse(JSON.stringify(mod));
-  const attendreEnvoi=verifier=>p.waitForResponse(rep=>{
-    const req=rep.request();
-    return ecriture(req)&&verifier(req.postDataJSON().modele);
+  // Le corps de l'envoi part en Blob (illisible ici) : après chaque écriture acceptée, la Planche est relue sur le serveur.
+  const attendreEnvoi=verifier=>p.waitForResponse(async rep=>{
+    if(!ecriture(rep.request())||!rep.ok())return false;
+    const lu=await ctx.request.get(urlPlanche);
+    return lu.ok()&&verifier((await lu.json()).modele);
   });
   await p.exposeFunction("f18EnvoisPlancheEnVol",()=>requetes.size);
   // Règle des recettes Planche : recharger seulement après 1,5 s sans aucun PUT (aucun envoi en vol ni récent).

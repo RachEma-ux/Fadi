@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { newStudioDocument } from "@parcours/atelier-model";
-import { documentSansElement, etatApercuFeuille, etatFeuille, etatMetre, etatPublication, MOTIF_FEUILLE_VIDE, MOTIF_METRE_VIDE, MOTIF_PUBLICATION_REMPLACEE, MOTIF_PUBLICATION_RETIREE } from "./etats-contenus";
+import { documentSansElement, etatApercuFeuille, etatFeuille, etatMetre, etatPublication, LIBELLE_METRE_A_PART, MOTIF_FEUILLE_VIDE, MOTIF_METRE_VIDE, MOTIF_PUBLICATION_REMPLACEE, MOTIF_PUBLICATION_RETIREE } from "./etats-contenus";
 import { EtatContenu } from "./EtatContenu";
 import { Traducteur } from "../../../lib/i18n/traduire";
 import dico from "../../../lib/i18n/en.json";
@@ -23,6 +23,8 @@ describe("TR-EX-016 — cinq états dérivés du métré, des feuilles et des pu
     expect([echec.etat.etat, echec.libelle]).toEqual(["echec", "Échec du calcul : Le calcul n’a pas répondu à temps : réessayez ; il sera relancé."]);
     const na = etatMetre({ ...base, affichee: "13", objets: 0 });
     expect([na.etat.etat, na.libelle]).toEqual(["non-applicable", `Non applicable : ${MOTIF_METRE_VIDE}`]);
+    expect(etatMetre({ ...base, affichee: "13", objets: 0, aPart: 4 })).toMatchObject({ etat: { etat: "non-applicable" }, libelle: LIBELLE_METRE_A_PART });
+    expect(etatMetre({ ...base, affichee: "13", aPart: 4 }).libelle).toBe(aJour.libelle);
     // Sans métré de la révision courante, « aucun objet » n'est pas conclu : à recalculer.
     expect(etatMetre({ ...base, objets: 0 }).etat.etat).toBe("a-recalculer");
     expect([aJour, calcul, echec, na].every((e) => e.coherent)).toBe(true);

@@ -62,7 +62,7 @@ describe("archive en base des fichiers de données livrés (D-GD-29)", () => {
   });
 
   it("bilan lisible par l'import automatique", () => {
-    expect(ligneBilanArchive({ ajoutes: 3, modifies: 1, inchanges: 2, retires: 0, octets: 10 })).toBe("Archive des fichiers : 3 ajouté(s), 1 modifié(s), 2 inchangé(s), 0 retiré(s).");
+    expect(ligneBilanArchive({ ajoutes: 3, modifies: 1, inchanges: 2, retires: 0, octets: 10 })).toBe("Archive des fichiers : 3 ajoutés, 1 modifié, 2 inchangés, 0 retiré.");
   });
 
   it("sources provisoires (D-GD-54) : inventoriées seulement si admises, fiche et données rattachées à leur source", () => {

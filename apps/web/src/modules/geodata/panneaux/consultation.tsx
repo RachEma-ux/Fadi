@@ -6,7 +6,7 @@
 import { libelleVersion } from "../etat/libelles-couche";
 import { groupesComposition } from "../etat/groupes-composition";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { type EntreeLegende, arbreIndicateurs, categorieDe, declinaisonParDefaut, declinaisonProche, grouperIndicateurs, indicateurPourCle, type CleIndicateur, indicateursPrincipaux, LIBELLES_MILIEU, LIBELLES_SEXE, type FamilleIndicateurs, type Milieu, type Sexe, compterParType, type RangementCatalogue, degradeCss, regrouperCatalogue, type TypeCatalogue, typeCatalogue, formatNombre, libelleAbsence, LIBELLES_METHODES, PALETTES_CLASSES, type LegendeLue, LIBELLES_USAGES, USAGES, type Composition, type StyleCouche, type ValeurIndicateur } from "@parcours/geodata-model";
+import { type EntreeLegende, arbreIndicateurs, categorieDe, declinaisonParDefaut, declinaisonProche, grouperIndicateurs, indicateurPourCle, type CleIndicateur, indicateursPrincipaux, LIBELLES_MILIEU, LIBELLES_SEXE, type FamilleIndicateurs, type Milieu, type Sexe, compterParType, type RangementCatalogue, degradeCss, regrouperCatalogue, type TypeCatalogue, typeCatalogue, formatNombre, libelleAbsence, LIBELLES_METHODES, PALETTES_CLASSES, type LegendeLue, LIBELLES_USAGES, USAGES, type Composition, type StyleCouche, type ValeurIndicateur, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type IndicateurRecu, type ValeurRasterRecue, type CoucheRecue, type Disponibilite, type LigneTable, type ValeurRecue, type VersionRecue } from "../client";
 import type { legendesEffectives } from "../etat/legende-effective";
 import type { Color } from "./colorgram/Colorgram";
@@ -78,7 +78,7 @@ export function PanneauCatalogue(p: { /** GEO-OSM : rubrique « Contexte OpenStr
               <button type="button" className="gd-entete-categorie" aria-expanded={ouverteInd} aria-controls="gd-categorie-indicateurs" onClick={() => basculer("indicateurs")} data-gd-entete-categorie="indicateurs">
                 <span aria-hidden="true" className="gd-chevron">{ouverteInd ? "▾" : "▸"}</span>
                 <span className="gd-nom-categorie">Indicateurs</span>
-                <span className={`gd-compte${p.indicateurs!.actif ? " gd-compte-actif" : ""}`} title={`${p.indicateurs!.liste.length} indicateur(s)`}>{String(p.indicateurs!.liste.length)}</span>
+                <span className={`gd-compte${p.indicateurs!.actif ? " gd-compte-actif" : ""}`} title={accord(p.indicateurs!.liste.length, "indicateur")}>{String(p.indicateurs!.liste.length)}</span>
               </button>
               {ouverteInd && <div id="gd-categorie-indicateurs"><RubriqueIndicateursContenu {...p.indicateurs!} /></div>}
             </li>
@@ -90,7 +90,7 @@ export function PanneauCatalogue(p: { /** GEO-OSM : rubrique « Contexte OpenStr
               <button type="button" className="gd-entete-categorie" aria-expanded={ouverte} aria-controls={`gd-categorie-${categorie.cle}`} onClick={() => basculer(categorie.cle)} data-gd-entete-categorie={categorie.cle}>
                 <span aria-hidden="true" className="gd-chevron">{ouverte ? "▾" : "▸"}</span>
                 <span className="gd-nom-categorie">{categorie.libelle}</span>
-                <span className={`gd-compte${n ? " gd-compte-actif" : ""}`} title={`${n} couche(s) active(s) sur ${couches.length}`}>{n ? `${n}/${couches.length}` : String(couches.length)}</span>
+                <span className={`gd-compte${n ? " gd-compte-actif" : ""}`} title={`${accord(n, "couche active", "couches actives")} sur ${couches.length}`}>{n ? `${n}/${couches.length}` : String(couches.length)}</span>
               </button>
               {ouverte && (
                 <ul className="gd-liste" id={`gd-categorie-${categorie.cle}`}>
@@ -102,7 +102,7 @@ export function PanneauCatalogue(p: { /** GEO-OSM : rubrique « Contexte OpenStr
                         {c.niveauAdministratif && <p className="gd-niveau-admin" translate="no" data-gd-niveau-admin={c.niveauAdministratif.code}>{c.niveauAdministratif.pluriel}</p>}
                         <div className="gd-ligne-titre"><strong translate="no">{c.titre}</strong>{c.version.privee && <span className="gd-badge">Privée</span>}{c.version.synthetique && <span className="gd-badge gd-badge-alerte">Jeu synthétique</span>}<BadgeProvisoire version={c.version} /></div>
                         <p className="gd-discret" translate="no">{c.version.source.producteur}</p>
-                        <p className="gd-discret">{c.typeGeometrie === "raster" ? "Couche raster (grille de valeurs)" : `${c.nombreObjets} objets · ${c.indicateurs.length} indicateur(s)`}</p>
+                        <p className="gd-discret">{c.typeGeometrie === "raster" ? "Couche raster (grille de valeurs)" : `${accord(c.nombreObjets, "objet")} · ${accord(c.indicateurs.length, "indicateur")}`}</p>
                         <div className="gd-actions">
                           <button type="button" disabled={dedans} onClick={() => p.onAjouter(c)} data-gd-ajouter={c.id}>{dedans ? "Déjà sur la carte" : "Ajouter à la carte"}</button>
                           <button type="button" aria-expanded={details === c.id} onClick={() => setDetails(details === c.id ? null : c.id)}>Fiche de la couche</button>
@@ -167,8 +167,8 @@ export function FicheVersion({ couche: c }: { couche: CoucheRecue }) {
       <dt>Transformations</dt><dd translate="no">{v.transformations.length ? v.transformations.join(" ; ") : "Aucune"}</dd>
       <dt>Droits par usage</dt>
       <dd><ul className="gd-droits">{USAGES.map((u) => <li key={u} data-droit={v.droits[u]}>{`${LIBELLES_USAGES[u]} : ${v.droits[u] === "autorise" ? "autorisé" : v.droits[u] === "refuse" ? "refusé" : "non qualifié"}`}</li>)}</ul></dd>
-      {c.indicateurs.length > 24 && <><dt>Indicateurs</dt><dd><p>{`${c.indicateurs.length} indicateurs, regroupés en familles :`}</p><ul>{grouperIndicateurs(c.indicateurs).map((f) => <li key={`${f.theme}|${f.famille}`}><span translate="no">{`${f.theme} — ${f.famille}`}</span>{` (${f.indicateurs.length} déclinaison(s))`}</li>)}</ul></dd></>}
-      {c.indicateurs.length > 0 && c.indicateurs.length <= 24 && <><dt>Indicateurs</dt><dd><ul>{c.indicateurs.map((i) => <li key={i.id}><span translate="no">{`${i.titre} (${i.unite})`}</span>{` — ${i.nature === "calcule" ? "résultat calculé" : "valeur de la source"} ; ${i.absentes} valeur(s) absente(s)`}<br /><span className="gd-discret" translate="no">{i.methode}</span></li>)}</ul></dd></>}
+      {c.indicateurs.length > 24 && <><dt>Indicateurs</dt><dd><p>{`${c.indicateurs.length} indicateurs, regroupés en familles :`}</p><ul>{grouperIndicateurs(c.indicateurs).map((f) => <li key={`${f.theme}|${f.famille}`}><span translate="no">{`${f.theme} — ${f.famille}`}</span>{` (${accord(f.indicateurs.length, "déclinaison")})`}</li>)}</ul></dd></>}
+      {c.indicateurs.length > 0 && c.indicateurs.length <= 24 && <><dt>Indicateurs</dt><dd><ul>{c.indicateurs.map((i) => <li key={i.id}><span translate="no">{`${i.titre} (${i.unite})`}</span>{` — ${i.nature === "calcule" ? "résultat calculé" : "valeur de la source"} ; ${accord(i.absentes, "valeur absente", "valeurs absentes")}`}<br /><span className="gd-discret" translate="no">{i.methode}</span></li>)}</ul></dd></>}
     </dl>
   );
 }
@@ -202,7 +202,7 @@ function ArbreIndicateurs(p: { liste: readonly IndicateurRecu[]; cle: string; co
       <label className="gd-champ">Rechercher un indicateur
         <input type="search" value={recherche} onChange={(e) => setRecherche(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && recherche) { e.preventDefault(); setRecherche(""); } }} placeholder="Ex. : chômage, âge, logement" data-gd-arbre-recherche />
       </label>
-      <p className="gd-discret" role="status" data-gd-arbre-compte>{cherche ? (familles ? `${familles} famille(s) trouvée(s)` : "Aucun indicateur ne correspond.") : `${arbre.length} thème(s)`}</p>
+      <p className="gd-discret" role="status" data-gd-arbre-compte>{cherche ? (familles ? accord(familles, "famille trouvée", "familles trouvées") : "Aucun indicateur ne correspond.") : accord(arbre.length, "thème")}</p>
       <ul className="gd-arbre-themes">
         {arbre.map((b) => (
           <li key={b.theme}>
@@ -332,7 +332,7 @@ export function PanneauCouches(p: {
             {indispo && <p role="status" className="gd-alerte" data-gd-indisponible>{d.motif}</p>}
             {k.visible && p.refusees?.has(k.coucheId) && <p className="gd-alerte" role="status" data-gd-etat-couche="refusee">Tuiles refusées par le serveur : couche inaccessible.</p>}
             {k.visible && p.etats?.get(k.coucheId) === "chargement" && <p className="gd-discret" role="status" data-gd-etat-couche="chargement">Chargement…</p>}
-            {k.visible && p.etats?.get(k.coucheId) === "ok" && p.nombres?.has(k.coucheId) && <p className="gd-discret" data-gd-etat-couche="ok"><span>{formatNombre(p.nombres.get(k.coucheId)!, 0)}</span> <span>objet(s) dessiné(s) dans la vue</span></p>}
+            {k.visible && p.etats?.get(k.coucheId) === "ok" && p.nombres?.has(k.coucheId) && <p className="gd-discret" data-gd-etat-couche="ok"><span>{`${formatNombre(p.nombres.get(k.coucheId)!, 0)} ${p.nombres.get(k.coucheId)! < 2 ? "objet dessiné dans la vue" : "objets dessinés dans la vue"}`}</span></p>}
             {k.visible && p.etats?.get(k.coucheId) === "vide" && <p className="gd-discret" role="status" data-gd-etat-couche="vide">Aucun objet dans la vue : déplacez ou dézoomez la carte.</p>}
             {/* Limites administratives (D-GD-44) : un mélange de versions n'est jamais silencieux, les frontières d'une version
                 antérieure peuvent ne pas coïncider avec celles des autres niveaux. */}
@@ -524,7 +524,7 @@ export function TableAttributs(p: PropsTableAttributs) {
       {!donnees && !erreur && <p role="status">Chargement de la table…</p>}
       {donnees && (
         <>
-          <p className="gd-discret" role="status">{`${donnees.total} objet(s) · page ${page} sur ${pages}`}</p>
+          <p className="gd-discret" role="status">{`${accord(donnees.total, "objet")} · page ${page} sur ${pages}`}</p>
           {colonnes.length < couche.indicateurs.length && <p className="gd-discret" data-gd-colonnes-principales>
             {renduSource ? `${colonnes.length} indicateurs principaux sur ${couche.indicateurs.length}` : `${colonnes.length} indicateurs principaux sur ${couche.indicateurs.length} ; la fiche d'un objet les montre tous.`}
           </p>}

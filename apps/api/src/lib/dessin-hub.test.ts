@@ -72,6 +72,29 @@ describe("dessiner à plusieurs — canal", () => {
     expect(h.prise.de("trace-masque").map((x) => x.de)).toContain("alice");
   });
 
+  it("accès retiré dans le projet : plus rien ne part dès le signal, puis la connexion est coupée ; les autres continuent", async () => {
+    const m = monde();
+    const h = m.connecter("hote"), a = m.connecter("alice"), b = m.connecter("bob");
+    for (const p of [h, a, b]) await p.envoyer({ type: "rejoindre", sessionId: "sd_1" });
+    m.droits.set("bob", null);
+    const relu = m.hub.signal({ type: "acces", projectId: "p" });
+    await h.envoyer({ type: "curseur", point: { x: 1, y: 2, z: 0 } });
+    expect(b.prise.de("curseur")).toHaveLength(0);
+    await relu;
+    expect(b.prise.fermeture).toEqual({ code: FERMETURE.accesRetire, raison: "acces-retire" });
+    await h.envoyer({ type: "curseur", point: { x: 3, y: 2, z: 0 } });
+    expect([a.prise.de("curseur").length, a.prise.fermeture]).toEqual([1, null]);
+  });
+
+  it("une relecture commencée avant le retrait ne rend pas le droit", async () => {
+    const m = monde(), b = m.connecter("bob"), h = m.connecter("hote");
+    for (const p of [h, b]) await p.envoyer({ type: "rejoindre", sessionId: "sd_1" });
+    const avant = m.hub.revalider();
+    m.droits.set("bob", null);
+    await Promise.all([avant, m.hub.signal({ type: "acces", projectId: "p", userId: "bob" })]);
+    expect(b.prise.fermeture?.raison).toBe("acces-retire");
+  });
+
   it("opération annoncée à toute la salle ; personne retirée coupée ; session close : chacun prévenu", async () => {
     const m = monde();
     const h = m.connecter("hote"), a = m.connecter("alice");

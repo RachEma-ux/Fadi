@@ -5,7 +5,7 @@
  * source ; sinon « non évaluée ». Barre du panneau : Renuméroter, Étiquettes, Effacer les étiquettes, Exporter le CSV.
  */
 import { type ColonneDebit, type LigneDebit, type MotifMasse, type SourceSection } from "@parcours/planche-model";
-import { LOCALE } from "../../../../lib/i18n";
+import { NOMBRES } from "../../../../lib/i18n";
 import { type CleMessage, t } from "../messages";
 import { COMMANDES_DEBIT, type Disponibilite, type IdCommandeDebit } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
@@ -33,7 +33,7 @@ function texteMotif(m: MotifMasse): string {
 }
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
-const nombre = (v: number, d = 3) => v.toLocaleString(LOCALE, { maximumFractionDigits: d });
+const nombre = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
 
 export interface ReglagesDebit {
   readonly portee: "tout" | "selection";

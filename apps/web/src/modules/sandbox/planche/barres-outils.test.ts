@@ -83,6 +83,10 @@ describe("Barres d'opérations (D-198) — correspondance outil → ① Créer �
     expect(libelleOperation(outilParId("ligne")!)).toBe("Ligne — L");
     expect(libelleOperation(outilParId("main-levee")!)).toBe("Main levée — Maj+L");
     expect(titreOutil(outilParId("polygone")!, null)).toBe("Polygone (Maj+P)");
+    // En anglais, nom et raccourci dans la langue de l'écran (avis P3 : « Sélectionner (Espace) », « Zoom étendu (Maj+Z) »).
+    expect(titreOutil(outilParId("selection")!, null, "en")).toBe("Select (Space)");
+    expect(titreOutil(outilParId("zoom-etendu")!, null, "en")).toBe(`Zoom Extents (${afficherRaccourci(raccourciOutil(outilParId("zoom-etendu")!)!, "en")})`);
+    expect(titreOutil(outilParId("zoom-etendu")!, null, "en")).not.toMatch(/Maj|étendu/);
   });
 
   it("groupes par famille dans l'ordre du catalogue ; recherche ; Entrée prend le meilleur résultat", () => {

@@ -14,8 +14,8 @@ const t = new Traducteur(en as Record<string, string>);
 
 describe("auto-contrôle — libellés", () => {
   it("motifs relevés par le serveur, sans rien inventer", () => {
-    expect(motifsAutoControle({ revisionsAuteur: 2, soumisParLui: true })).toBe("Vous avez produit 2 révision(s) de ce dossier et vous l’avez soumis");
-    expect(motifsAutoControle({ revisionsAuteur: 1, soumisParLui: false })).toBe("Vous avez produit 1 révision(s) de ce dossier");
+    expect(motifsAutoControle({ revisionsAuteur: 2, soumisParLui: true })).toBe("Vous avez produit 2 révisions de ce dossier et vous l’avez soumis");
+    expect(motifsAutoControle({ revisionsAuteur: 1, soumisParLui: false })).toBe("Vous avez produit 1 révision de ce dossier");
     expect(motifsAutoControle({ revisionsAuteur: 0, soumisParLui: true })).toBe("Vous avez soumis ce dossier");
     expect(avertissementAutoControle({ revisionsAuteur: 0, soumisParLui: true })).toBe("Vous avez soumis ce dossier : cette approbation sera marquée auto-contrôle.");
   });

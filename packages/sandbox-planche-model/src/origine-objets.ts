@@ -11,7 +11,7 @@
  * donc aussi, clé `site-importe` des données du projet, la mémoire d'avoir contenu un site, même effacé ou annulé.
  */
 import type { Definition, DonneesExtensions, Id, Modele, Occurrence } from "./geometrie-libre.js";
-import { ANNOTATIONS_VIDES, REGLAGES_DEFAUT } from "./annotations.js";
+import { ANNOTATIONS_VIDES, REGLAGES_DEFAUT, type Cote } from "./annotations.js";
 import { CLE_CONTEXTE_SITE } from "./contexte-site.js";
 import { CLE_DONNEES_IFC } from "./echanges-l6.js";
 import { CLE_PROVENANCE_SOL } from "./etude-solaire.js";
@@ -56,6 +56,17 @@ export function unirOrigines(...listes: readonly (readonly OrigineSuivie[])[]): 
   for (const o of listes.flat()) r.set(JSON.stringify([o.site, o.classes, o.parents, o.batiment]), o);
   return [...r.values()];
 }
+
+/**
+ * Cotes de la grille d'un terrain chargé, d'après les données de son groupe ; `altitudeZero` : celle de son chargement.
+ * Une grille posée avant que chaque cote porte son zéro n'est connue que par cette liste.
+ */
+export function cotesDuGroupe(o: Pick<Occurrence, "donnees">): { readonly ids: readonly Id[]; readonly altitudeZero: number } {
+  const { cotes, zero } = objetDe(o.donnees?.[CLE_TERRAIN_SITE]);
+  return { ids: Array.isArray(cotes) ? cotes.filter((c): c is Id => typeof c === "string") : [], altitudeZero: typeof zero === "number" ? zero : 0 };
+}
+/** Cote lue sur le terrain (grille ou altitude d'un point) : elle porte le zéro du terrain, copiée ou non. */
+export const estCoteDuTerrain = (c: Cote): boolean => c.genre === "niveau" && c.altitudeZero !== undefined;
 
 type Porteur = Pick<Definition, "donnees" | "classeIfc">;
 
