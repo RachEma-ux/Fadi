@@ -11,6 +11,7 @@
  * remplacée : toutes ses occurrences changent ensemble (point 18a), en un seul pas.
  */
 import { type Contexte, type Id, type Modele, construireMaillageImporte, contexte, remplacerContenuDefinition } from "./geometrie-libre.js";
+import { calageDesSommets, uvDuPlacement, type CalageFichier, type CalageTexture } from "./calage-texture.js";
 import { triangulerFace } from "./maillage.js";
 import { type Vec3, cross, dot, len, scale, sub } from "./vecteur.js";
 
@@ -63,7 +64,7 @@ interface MaillageIndexe {
 const cleMatiere = (f: { readonly materiauRecto?: string; readonly materiauVerso?: string }): string => `${f.materiauRecto ?? ""}\u0000${f.materiauVerso ?? ""}`;
 
 /** Triangles d'un contexte (faces non masquées comprises), sommets partagés par identifiant, sens selon la normale de la face. */
-export function trianglesDuContenu(c: Contexte): MaillageIndexe {
+export function trianglesDuContenu(c: Contexte): MaillageIndexe & { readonly placements?: readonly (CalageFichier | null)[] } {
   const index = new Map<Id, number>();
   const positions: Vec3[] = [];
   const idx = (id: Id): number => {
@@ -77,6 +78,7 @@ export function trianglesDuContenu(c: Contexte): MaillageIndexe {
   };
   const triangles: [number, number, number][] = [];
   const matieres: string[] = [];
+  const placements: (CalageFichier | null)[] = [];
   for (const f of Object.values(c.faces)) {
     const ids = [...f.exterieur, ...f.trous.flat()];
     const pts = ids.map((id) => (c.sommets[id] as { position: Vec3 }).position);
@@ -95,9 +97,29 @@ export function trianglesDuContenu(c: Contexte): MaillageIndexe {
       if (dot(cross(sub(pts[b] as Vec3, pts[a] as Vec3), sub(pts[d] as Vec3, pts[a] as Vec3)), f.normale) < 0) [a, b] = [b, a];
       triangles.push([idx(ids[a] as Id), idx(ids[b] as Id), idx(ids[d] as Id)]);
       matieres.push(cleMatiere(f));
+      placements.push(f.calage?.projection === "fichier" ? f.calage : null);
     }
   }
-  return { positions, triangles, matieres };
+  return { positions, triangles, matieres, ...(placements.some(Boolean) ? { placements } : {}) };
+}
+
+/**
+ * (X-398) Maillage dont chaque sommet n'a qu'un (u, v) : un sommet où les images du fichier se coupent est dédoublé. Les
+ * arêtes de coupure n'ont alors plus qu'un triangle, donc ne bougent pas, et un sommet gardé garde son (u, v) exact.
+ */
+function separerPlacements(m: MaillageIndexe, placements: readonly (CalageFichier | null)[]): { readonly maillage: MaillageIndexe; readonly origine: readonly number[]; readonly uv: readonly (readonly [number, number] | null)[] } {
+  const positions: Vec3[] = [], origine: number[] = [], uv: ([number, number] | null)[] = [];
+  const copies = new Map<number, number[]>();
+  const triangles = m.triangles.map((t, i) => t.map((s) => {
+    const p = m.positions[s] as Vec3, k = placements[i], x = k ? uvDuPlacement(k, p) : null;
+    const l = copies.get(s) ?? copies.set(s, []).get(s)!;
+    const deja = l.find((c) => (uv[c] && x ? Math.abs(uv[c]![0] - x[0]) < 1e-4 && Math.abs(uv[c]![1] - x[1]) < 1e-4 : uv[c] === x));
+    if (deja !== undefined) return deja;
+    l.push(positions.length);
+    positions.push(p), origine.push(s), uv.push(x);
+    return positions.length - 1;
+  }) as [number, number, number]);
+  return { maillage: { ...m, positions, triangles }, origine, uv };
 }
 
 const cleArete = (a: number, b: number): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
@@ -142,6 +164,37 @@ function aretesVivesDe(m: MaillageIndexe, angleVif: number): { vives: Set<string
     if (dot(n1, n2) / (l1 * l2) < cosVif - 1e-12) vives.add(k);
   }
   return { vives, bloquees, frontieres };
+}
+
+/**
+ * (X-398) Triangles d'un contenu, et le moins qu'une réduction peut en laisser. Les sommets d'une arête vive, d'un bord ou
+ * d'une coupure d'image restent tous ; un morceau d'un seul tenant (triangles joints par leurs arêtes) qui garde `n` sommets
+ * a au moins `n - 2` triangles, et jamais moins d'un.
+ */
+export function trianglesIncompressibles(c: Contexte, angleVif: number): { readonly triangles: number; readonly auMoins: number } {
+  const { placements, ...lu } = trianglesDuContenu(c);
+  const m = placements ? separerPlacements(lu, placements).maillage : lu;
+  const { vives, bloquees } = aretesVivesDe(m, angleVif);
+  const gardes = new Set([...vives, ...bloquees].flatMap((k) => k.split("|").map(Number)));
+  const parent = m.triangles.map((_, i) => i);
+  const racine = (i: number): number => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]!]!;
+    return i;
+  };
+  const parArete = new Map<string, number>();
+  m.triangles.forEach((t, i) => {
+    for (let e = 0; e < 3; e++) {
+      const k = cleArete(t[e]!, t[(e + 1) % 3]!), voisin = parArete.get(k);
+      if (voisin === undefined) parArete.set(k, i);
+      else parent[racine(i)] = racine(voisin);
+    }
+  });
+  const morceaux = new Map<number, Set<number>>();
+  m.triangles.forEach((t, i) => {
+    const r = racine(i), l = morceaux.get(r) ?? morceaux.set(r, new Set()).get(r)!;
+    for (const s of t) if (gardes.has(s)) l.add(s);
+  });
+  return { triangles: m.triangles.length, auMoins: [...morceaux.values()].reduce((n, x) => n + Math.max(1, x.size - 2), 0) };
 }
 
 // ————————————————————————————————————————————————————————————— Contraction de demi-arêtes (quadriques)
@@ -519,12 +572,13 @@ export function echelleMaxDefinition(m: Modele, definition: Id): number {
  * matière (recto et verso). Un sommet de frontière retiré d'un côté (alignement) mais gardé de l'autre est remis dans
  * le contour qui le longe : aucune jonction en T.
  */
-function contenuParMatieres(nom: string, P: readonly Vec3[], triangles: readonly (readonly number[])[], cles: readonly string[], frontiere: ReadonlySet<number>): Contexte {
-  const parCle = new Map<string, [Vec3, Vec3, Vec3][]>();
+function contenuParMatieres(nom: string, P: readonly Vec3[], triangles: readonly (readonly number[])[], cles: readonly string[], frontiere: ReadonlySet<number>, placements?: readonly (CalageFichier | null)[]): Contexte {
+  const parCle = new Map<string, { tris: [Vec3, Vec3, Vec3][]; placements: (CalageFichier | null)[] }>();
   triangles.forEach((t, i) => {
     const k = cles[i] as string;
-    const l = parCle.get(k) ?? parCle.set(k, []).get(k)!;
-    l.push(t.map((s) => P[s] as Vec3) as [Vec3, Vec3, Vec3]);
+    const l = parCle.get(k) ?? parCle.set(k, { tris: [], placements: [] }).get(k)!;
+    l.tris.push(t.map((s) => P[s] as Vec3) as [Vec3, Vec3, Vec3]);
+    l.placements.push(placements?.[i] ?? null);
   });
   const sommets: Record<Id, { id: Id; position: Vec3 }> = {};
   const parPosition = new Map<string, Id>();
@@ -540,13 +594,13 @@ function contenuParMatieres(nom: string, P: readonly Vec3[], triangles: readonly
     }
     return id;
   };
-  const faces: { id: Id; exterieur: Id[]; trous: Id[][]; normale: Vec3; materiauRecto?: string; materiauVerso?: string }[] = [];
-  for (const [k, tris] of parCle) {
+  const faces: { id: Id; exterieur: Id[]; trous: Id[][]; normale: Vec3; materiauRecto?: string; materiauVerso?: string; calage?: CalageTexture }[] = [];
+  for (const [k, { tris, placements: places }] of parCle) {
     const [recto, verso] = k.split("\u0000") as [string, string];
-    const c = construireMaillageImporte(nom, tris).contenu;
+    const c = construireMaillageImporte(nom, tris, undefined, places).contenu;
     const ren = (id: Id) => sommet((c.sommets[id] as { position: Vec3 }).position);
     for (const f of Object.values(c.faces))
-      faces.push({ id: `f${n++}`, exterieur: f.exterieur.map(ren), trous: f.trous.map((b) => b.map(ren)), normale: f.normale, ...(recto ? { materiauRecto: recto } : {}), ...(verso ? { materiauVerso: verso } : {}) });
+      faces.push({ id: `f${n++}`, exterieur: f.exterieur.map(ren), trous: f.trous.map((b) => b.map(ren)), normale: f.normale, ...(recto ? { materiauRecto: recto } : {}), ...(verso ? { materiauVerso: verso } : {}), ...(f.calage ? { calage: f.calage } : {}) });
   }
   // Jonctions en T le long des frontières : un sommet posé strictement sur un côté d'un contour y est inséré.
   const surFrontiere = new Set([...frontiere].map((i) => parPosition.get(clePos(P[i] as Vec3))).filter((x): x is Id => x !== undefined));
@@ -611,12 +665,19 @@ export function apercuReductionContenu(c: Contexte, nom: string, o: OptionsReduc
   const mi0 = trianglesDuContenu(c);
   const mi: MaillageIndexe = cles.length > 1 ? mi0 : { positions: mi0.positions, triangles: mi0.triangles };
   const cible = Math.max(4, Math.ceil(mi.triangles.length * o.part));
-  const r = reduireMaillageIndexe(mi, cible, o.angleVif);
+  const places = mi0.placements;
+  const s = places && separerPlacements(mi, places);
+  const reduit = reduireMaillageIndexe(s ? s.maillage : mi, cible, o.angleVif);
+  const r = s ? { ...reduit, triangles: reduit.triangles.map((t) => t.map((x) => s.origine[x]!) as [number, number, number]) } : reduit;
+  const placements = s && reduit.triangles.map((t) => {
+    const uv = t.map((x) => s.uv[x]!);
+    return uv.every(Boolean) ? calageDesSommets(t.map((x) => s.maillage.positions[x]) as [Vec3, Vec3, Vec3], uv) : null;
+  });
   // Écart dans le dessin : mesuré dans le repère de la définition, multiplié par son plus grand agrandissement.
   const ecart = ecartMaillages(mi.positions, mi.triangles, r.triangles) * echelle;
   const avant = aretesVivesDe(mi, o.angleVif);
   const sommetsFrontiere = new Set([...avant.frontieres].flatMap((k) => k.split("|").map(Number)));
-  const brut = cles.length > 1 && r.matieres ? contenuParMatieres(nom, mi.positions, r.triangles, r.matieres, sommetsFrontiere) : construireMaillageImporte(nom, r.triangles.map((t) => t.map((s) => mi.positions[s] as Vec3) as [Vec3, Vec3, Vec3])).contenu;
+  const brut = cles.length > 1 && r.matieres ? contenuParMatieres(nom, mi.positions, r.triangles, r.matieres, sommetsFrontiere, placements) : construireMaillageImporte(nom, r.triangles.map((t) => t.map((s) => mi.positions[s] as Vec3) as [Vec3, Vec3, Vec3]), undefined, placements).contenu;
   // Une seule paire recto / verso avec un verso : chaque face réduite la reprend (sinon les deux matières se perdraient).
   const verso = une?.materiauVerso;
   const contenu: Contexte = verso ? { ...brut, faces: Object.fromEntries(Object.entries(brut.faces).map(([id, f]) => [id, { ...f, ...(une.materiauRecto ? { materiauRecto: une.materiauRecto } : {}), materiauVerso: verso }])) } : brut;

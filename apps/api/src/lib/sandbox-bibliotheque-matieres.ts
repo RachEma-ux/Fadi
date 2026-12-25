@@ -16,7 +16,7 @@
  */
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { associerImages, IMAGES_SURFACE, lireFichierMatieres, lireMatiereBibliotheque, matieresAJour, type CleImageSurface, type ImageRecue, type ImageSurface, type MatiereBibliotheque, type RefusLigneMatiere, type TypeImageTexture } from "@parcours/sandbox-planche-model";
+import { associerImages, IMAGES_SURFACE, lireFichierMatieres, lireMatiereBibliotheque, matieresAJour, type CleImageBibliotheque, type ImageRecue, type ImageSurface, type MatiereBibliotheque, type RefusLigneMatiere, type TypeImageTexture } from "@parcours/sandbox-planche-model";
 import { db, pool } from "../db/client.js";
 import { audit } from "./audit.js";
 import { newId } from "./ids.js";
@@ -44,7 +44,7 @@ interface LigneMatiere {
 }
 
 /** Rôle en base de chaque image de surface. */
-const ROLES: Readonly<Record<CleImageSurface, string>> = { imageRugosite: "rugosite", imageRelief: "relief", imageCreux: "creux" };
+const ROLES: Readonly<Record<CleImageBibliotheque, string>> = { imageRugosite: "rugosite", imageRelief: "relief", imageCreux: "creux" };
 
 /** Champs de la surface, tels que le modèle les relit. */
 function versSurface(s: LigneMatiere["surface"]): Record<string, unknown> {

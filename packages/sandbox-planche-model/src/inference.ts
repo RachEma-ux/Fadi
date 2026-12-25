@@ -34,6 +34,7 @@ import {
   baseDuPlan,
   composer,
   transformerNormale,
+  transformerCalage,
 } from "./geometrie-libre.js";
 import { type Vec3, AXE_X, AXE_Y, AXE_Z, EPS, ORIGINE, TOL, add, cross, dist, dot, len, lerp, normalize, scale, sub } from "./vecteur.js";
 import { facesSousCalepinage } from "./calepinage.js";
@@ -214,6 +215,7 @@ export interface AreteVisible {
 
 /** (F12, lot 5b) Calage d'une face porté en coordonnées monde : origine transformée, axes tournés et normés. */
 function calageMonde(M: Matrice4, k: CalageTexture): CalageTexture {
+  if (k.projection === "fichier") return transformerCalage(M, k);
   const o = appliquer(M, k.origine);
   const dir = (d: Vec3): Vec3 => normalize(sub(appliquer(M, { x: k.origine.x + d.x, y: k.origine.y + d.y, z: k.origine.z + d.z }), o));
   return { ...k, origine: o, axeU: dir(k.axeU), ...(k.axeV ? { axeV: dir(k.axeV) } : {}), ...(k.axe ? { axe: dir(k.axe) } : {}) };

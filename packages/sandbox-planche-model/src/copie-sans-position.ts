@@ -254,7 +254,7 @@ function objetsSitues(nom: string, racine: Contexte, definitions: Readonly<Recor
 const loin = (...n: number[]) => n.some((v) => !Number.isFinite(v) || Math.abs(v) > ELOIGNEMENT_MAX);
 const contexteLoin = (c: Contexte) =>
   Object.values(c.sommets).some((s) => loin(s.position.x, s.position.y, s.position.z)) ||
-  Object.values(c.faces).some((f) => f.calage && loin(f.calage.origine.x, f.calage.origine.y, f.calage.origine.z)) ||
+  Object.values(c.faces).some((f) => f.calage?.origine && loin(f.calage.origine.x, f.calage.origine.y, f.calage.origine.z)) ||
   Object.values(c.occurrences).some((o) => loin(o.transformation[3]!, o.transformation[7]!, o.transformation[11]!));
 
 /**
