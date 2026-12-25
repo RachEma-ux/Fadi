@@ -186,7 +186,11 @@ try { for (const l of ["fr", "en"]) for (const w of [1280, 390]) {
   await cap(p, s, "6b-vide");
   // Segments rattachés : la source par son nom et sa version ; aucun identifiant hors des références pliées.
   const cellules = (await s.locator("tbody tr").evaluateAll(l => l.map(r => r.cells[2].innerText.replace(/\s+/g, " ").trim())));
-  assert.deepEqual(cellules, en
+  // Au téléphone, une fiche par segment : chaque valeur sous son titre, rien ne déborde.
+  const enFiches = await s.locator(".as-recus-titre").first().isVisible();
+  assert.equal(enFiches, p.viewportSize().width <= 540);
+  assert.ok(await s.locator(".as-profile-table").evaluate(e => e.scrollWidth <= e.clientWidth + 1) || !enFiches);
+  assert.deepEqual(cellules.map(c => enFiches ? c.replace(/^Source /, "") : c), en
     ? ["Planche d’exemple version 3", "version 3 current name: Planche d’exemple", "Dessin d’exemple Current version", "Earlier version current name: Dessin d’exemple"]
     : ["Planche d’exemple version 3", "version 3 nom actuel : Planche d’exemple", "Dessin d’exemple Version actuelle", "Version antérieure nom actuel : Dessin d’exemple"]);
   assert.doesNotMatch(await s.locator("tbody").innerText(), /source-|objet-|rev-7|local-/);

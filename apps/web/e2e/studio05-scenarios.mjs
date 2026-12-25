@@ -104,8 +104,8 @@ try {
     await groupe.getByText("Segment rattaché à la révision enregistrée.", { exact: true }).waitFor();
     assert.deepEqual(envoi, { revisionEtude: 1, producteur: "00", sourceId: "planche-1", incarnationSource: INCARNATION, revisionSource: "3", objetId: "e1" });
     // La source par son nom et sa version ; les identifiants seulement dans « Références techniques ».
-    await scenarios.getByRole("cell", { name: "Planche d’essai version 3", exact: true }).waitFor();
-    await scenarios.getByRole("cell", { name: "Local, 3D · m", exact: true }).waitFor();
+    await scenarios.getByRole("cell", { name: largeur <= 540 ? "Source Planche d’essai version 3" : "Planche d’essai version 3", exact: true }).waitFor();
+    await scenarios.getByRole("cell", { name: largeur <= 540 ? "Repère et unité Local, 3D · m" : "Local, 3D · m", exact: true }).waitFor();
     assert.doesNotMatch(await scenarios.getByRole("table").innerText(), /planche-1|e1|local-3d/);
     assert.equal(await groupe.getByLabel("Segment physique").locator("option").nth(1).innerText(), "1 · (0 ; 0 ; 0) → (4,5 ; 0 ; 0) · m");
     const references = scenarios.locator("[data-scenarios-references]");
@@ -121,7 +121,7 @@ try {
     await groupe.getByText("Révision modifiée. Choisissez à nouveau la source et le segment.", { exact: true }).waitFor();
     assert.equal(recus.length, 1);
     // La planche a changé : son nom d'aujourd'hui n'est pas donné pour celui de la version rattachée.
-    await scenarios.getByRole("cell", { name: "version 3 nom actuel : Planche d’essai", exact: true }).waitFor();
+    await scenarios.getByRole("cell", { name: largeur <= 540 ? "Source version 3 nom actuel : Planche d’essai" : "version 3 nom actuel : Planche d’essai", exact: true }).waitFor();
     await capture("scenarios-version-anterieure");
 
     // Compte de l'auteur supprimé : le reçu reste lisible et le dit.

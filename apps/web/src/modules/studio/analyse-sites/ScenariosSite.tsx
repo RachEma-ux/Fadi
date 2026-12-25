@@ -67,6 +67,9 @@ export function resumeScenarios(recus: Lecture<readonly Recu[]>, revision: numbe
     : (n > 1 ? M.segmentsRattaches : M.segmentRattache).replace("{0}", String(n)).replace("{1}", String(revision));
 }
 
+/** Titre de colonne répété dans la cellule : lu seulement quand le tableau s'empile en fiches, au téléphone. */
+const titre = (texte: string) => <strong className="as-recus-titre">{texte}</strong>;
+
 /** Rattacher un segment physique d'une source Sandbox ou Dessin à la révision enregistrée de l'étude (ASP-L11). */
 export function ScenariosSite({ etude, enregistree }: { etude: { readonly id: string; readonly revision: number }; enregistree: boolean }) {
   const [producteur, choisirProducteur] = useState<Producteur>("00");
@@ -181,22 +184,22 @@ export function ScenariosSite({ etude, enregistree }: { etude: { readonly id: st
       {recus.etat === "erreur" && <p role="alert">{M.lectureIndisponible}</p>}
       {recus.etat === "prete" && recus.valeur.length > 0 && (
         <div className="as-profile-table" role="region" aria-label={M.recus} tabIndex={0}>
-          <table>
+          <table className="as-recus">
             <caption>{M.recus}</caption>
             <thead><tr><th>{M.revisionEtude}</th><th>{M.producteur}</th><th>{M.source}</th><th>{M.repere}</th><th>{M.debutFin}</th></tr></thead>
             <tbody>{recus.valeur.map(r => (
               <tr key={r.id}>
-                <td>{r.revisionEtude}</td>
-                <td>{libelleProducteur(r.producteur)}</td>
-                <td>
+                <td>{titre(M.revisionEtude)}{r.revisionEtude}</td>
+                <td>{titre(M.producteur)}{libelleProducteur(r.producteur)}</td>
+                <td>{titre(M.source)}
                   {r.sourceNom && r.sourceActuelle && <div translate="no">{r.sourceNom}</div>}
                   {!r.sourceNom && <div>{M.sourceSansNom}</div>}
                   <div>{versionSource(r)}</div>
                   {r.sourceNom && !r.sourceActuelle && <div><span>{MESSAGES_PERSISTANCE.nomActuel}</span> <span translate="no">{r.sourceNom}</span></div>}
                   {!r.auteurDisponible && <div>{M.auteurIndisponible}</div>}
                 </td>
-                <td><span>{repereEnMots(r.segment.repere)}</span> · <span translate="no">{r.segment.unite}</span></td>
-                <td translate="no">{textePoint(r.segment.debut)} → {textePoint(r.segment.fin)}</td>
+                <td>{titre(M.repere)}<span>{repereEnMots(r.segment.repere)}</span> · <span translate="no">{r.segment.unite}</span></td>
+                <td>{titre(M.debutFin)}<span translate="no">{textePoint(r.segment.debut)} → {textePoint(r.segment.fin)}</span></td>
               </tr>
             ))}</tbody>
           </table>
