@@ -15,7 +15,7 @@ import type { PoolClient } from "pg";
 import { z } from "zod";
 import { erreur, introuvable, requete, transaction } from "../lib/geodata/acces.js";
 import { auteurInscriptible } from "../lib/studio05-scenarios-auteur.js";
-import { producteurScenario, segmentsScenario, type ProducteurScenario } from "../lib/studio05-scenarios.js";
+import { lireSourceScenario, producteurScenario, segmentsScenario, type ProducteurScenario } from "../lib/studio05-scenarios.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
 const ident = z.string().trim().min(1).max(200);
@@ -71,8 +71,8 @@ sourcesScenariosStudio05.get("/sources/:producteur/:id", async (req, res) => {
   if (!p.success || !id.success) return introuvable(res);
   const source = await ouvrirSource(p.data, req.user!.id, id.data);
   if (!source) return introuvable(res);
-  const segments = segmentsScenario(p.data, source.document);
-  res.json({ revision: source.revision, incarnation: source.incarnation, segments: segments.map(s => ({ id: s.id, repere: s.repere, unite: s.unite })) });
+  const { lisible, segments, ecarts } = lireSourceScenario(p.data, source.document);
+  res.json({ revision: source.revision, incarnation: source.incarnation, segments: segments.map(s => ({ id: s.id, repere: s.repere, unite: s.unite })), lisible, ecarts });
 });
 
 /** Reçus d'une étude, montés dans le routeur des études (`/studio05/api/studies`, session et cache privé hérités). */

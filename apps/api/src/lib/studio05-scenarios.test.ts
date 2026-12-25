@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { segmentsScenario } from "./studio05-scenarios.js";
+import { lireSourceScenario, segmentsScenario } from "./studio05-scenarios.js";
 
 const s = {racine:{sommets:{a:{id:"a",position:{x:1,y:2,z:3}},b:{id:"b",position:{x:2,y:5,z:8}}},
   aretes:{e:{id:"e",a:"a",b:"b",masquee:true}}}};
@@ -28,5 +28,20 @@ describe("segment de scénario figé",()=>{
   it("écarte une arête orpheline et une géométrie non prise en charge",()=>{
     expect(segmentsScenario("00",{racine:{...s.racine,sommets:{}}})).toEqual([]);
     expect(segmentsScenario("01",{...d,objects:[{id:"face",type:"mesh"}]})).toEqual([]);
+  });
+  it("dit ce qui est écarté et pourquoi, dans un ordre stable, avec cinq identifiants au plus",()=>{
+    const [l] = d.objects;
+    const plats = ["p1","p2","p3","p4","p5","p6"].map(id=>({...l,id,end:l!.start}));
+    expect(lireSourceScenario("01",{...d,objects:[{id:"f",type:"mesh",nom:"Façade"},l,...plats,{id:"n",type:"line"},null]})).toEqual({
+      lisible:true, segments:[expect.objectContaining({id:"l"})], ecarts:[
+        {motif:"longueur_nulle",nombre:6,exemples:["p1","p2","p3","p4","p5"]},
+        {motif:"type_non_pris_en_charge",nombre:2,exemples:["Façade"]},
+        {motif:"geometrie_invalide",nombre:1,exemples:["n"]},
+      ]});
+    expect(lireSourceScenario("00",{racine:{...s.racine,sommets:{}}}).ecarts).toEqual([{motif:"sommet_absent",nombre:1,exemples:["e"]}]);
+  });
+  it("distingue une source vide d'une source illisible",()=>{
+    expect(lireSourceScenario("01",{...d,objects:[]})).toEqual({lisible:true,segments:[],ecarts:[]});
+    expect(lireSourceScenario("01",{...d,units:"ft"})).toEqual({lisible:false,segments:[],ecarts:[]});
   });
 });

@@ -3,6 +3,7 @@ import { Icon } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { LOCALE } from "../../../lib/i18n";
 import { MESSAGES_SCENARIOS as M } from "./messages-scenarios";
+import { SectionPliee } from "./SectionPliee";
 import "./scenarios.css";
 
 export const API_SOURCES_SCENARIOS = "/studio05/api/scenarios/sources/";
@@ -11,6 +12,17 @@ const adresseRecus = (etude: string) => "/studio05/api/studies/" + encodeURIComp
 type Producteur = "00" | "01";
 interface Source { readonly id: string; readonly nom: string; readonly revision: string }
 interface SegmentDisponible { readonly id: string; readonly repere: string; readonly unite: string }
+export type MotifEcart = keyof typeof M.motifs;
+/** Ce que la source contient hors des segments repris : le nombre et les premiers objets (leur nom, sinon leur identifiant), par motif. */
+interface Ecart { readonly motif: MotifEcart; readonly nombre: number; readonly exemples: readonly string[] }
+interface Tete {
+  readonly revision: string;
+  readonly incarnation: string | null;
+  readonly segments: readonly SegmentDisponible[];
+  /** Absents d'un serveur plus ancien. */
+  readonly lisible?: boolean;
+  readonly ecarts?: readonly Ecart[];
+}
 interface Point { readonly x: number; readonly y: number; readonly z?: number }
 export interface Recu {
   readonly id: string;
@@ -41,7 +53,7 @@ export function ScenariosSite({ etude, enregistree }: { etude: { readonly id: st
   const [producteur, choisirProducteur] = useState<Producteur>("00");
   const [sources, definirSources] = useState<Lecture<readonly Source[]>>({ etat: "chargement" });
   const [sourceId, choisirSource] = useState("");
-  const [tete, definirTete] = useState<Lecture<{ revision: string; incarnation: string | null; segments: readonly SegmentDisponible[] }> | null>(null);
+  const [tete, definirTete] = useState<Lecture<Tete> | null>(null);
   const [objet, choisirObjet] = useState("");
   const [recus, definirRecus] = useState<Lecture<readonly Recu[]>>({ etat: "chargement" });
   const [generation, relire] = useState(0);
@@ -61,7 +73,7 @@ export function ScenariosSite({ etude, enregistree }: { etude: { readonly id: st
     if (!sourceId) { definirTete(null); return; }
     const c = new AbortController();
     definirTete({ etat: "chargement" });
-    apiRequest<{ revision: string; incarnation: string | null; segments: SegmentDisponible[] }>(API_SOURCES_SCENARIOS + producteur + "/" + encodeURIComponent(sourceId), { signal: c.signal })
+    apiRequest<Tete>(API_SOURCES_SCENARIOS + producteur + "/" + encodeURIComponent(sourceId), { signal: c.signal })
       .then(v => { if (!c.signal.aborted) definirTete({ etat: "prete", valeur: v }); })
       .catch(() => { if (!c.signal.aborted) definirTete({ etat: "erreur" }); });
     return () => c.abort();
@@ -94,6 +106,8 @@ export function ScenariosSite({ etude, enregistree }: { etude: { readonly id: st
     }
   }
 
+  const ecarts = tete?.etat === "prete" ? tete.valeur.ecarts ?? [] : [];
+  const ecartes = ecarts.reduce((n, e) => n + e.nombre, 0);
   const segments = tete?.etat === "prete" ? tete.valeur.segments : [];
   const libelleProducteur = (p: Producteur) => p === "00" ? M.sandbox : M.dessin;
   return (
@@ -122,7 +136,22 @@ export function ScenariosSite({ etude, enregistree }: { etude: { readonly id: st
             {segments.map(s => <option key={s.id} value={s.id} translate="no">{s.id} · {s.repere} · {s.unite}</option>)}
           </select>
         </label>
-        {tete?.etat === "prete" && segments.length === 0 && <p role="status">{M.aucunSegment}</p>}
+        {tete?.etat === "prete" && segments.length === 0 && <p role="status">{
+          tete.valeur.lisible === false ? M.documentIllisible
+            : tete.valeur.ecarts && ecartes === 0 ? M.sourceVide : M.aucunSegment}</p>}
+        {ecartes > 0 && (
+          <SectionPliee titre={M.objetsParMotif} entier resume={(ecartes > 1 ? M.ecartes : M.ecarte).replace("{0}", String(ecartes))} data-scenarios-ecarts="">
+            <ul>{ecarts.map(({ motif, nombre: n, exemples }) => (
+              <li key={motif}>
+                <span>{M.motifs[motif]}</span> <span translate="no">({n})</span>
+                {exemples.length > 0 && <div>
+                  <span translate="no">{exemples.join(", ")}</span>
+                  {n > exemples.length && <>{" "}<span>{(n - exemples.length > 1 ? M.autres : M.autre).replace("{0}", String(n - exemples.length))}</span></>}
+                </div>}
+              </li>
+            ))}</ul>
+          </SectionPliee>
+        )}
         {(sources.etat === "erreur" || tete?.etat === "erreur") && <p role="alert">{M.lectureIndisponible}</p>}
         <p>{M.repereSite}</p>
         <button type="button" disabled={!objet || !enregistree} onClick={() => void rattacher()}>{M.rattacher} {etude.revision}</button>

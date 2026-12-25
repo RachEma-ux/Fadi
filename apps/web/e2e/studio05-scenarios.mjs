@@ -30,11 +30,14 @@ try {
     await page.route(u => u.pathname.startsWith("/studio05/api/scenarios/sources/"), r => {
       const chemin = new URL(r.request().url()).pathname.slice("/studio05/api/scenarios/sources/".length);
       if (chemin === "00") return r.fulfill({ json: { sources: [{ id: "planche-1", nom: "Planche d’essai", revision: revisionPlanche }] } });
-      if (chemin === "01") return r.fulfill({ json: { sources: [{ id: "variante-1", nom: "Variante A", revision: "rev-7" }] } });
+      if (chemin === "01") return r.fulfill({ json: { sources: [{ id: "variante-1", nom: "Variante A", revision: "rev-7" }, { id: "variante-vide", nom: "Variante B", revision: "rev-1" }] } });
       if (chemin === "00/planche-1") return r.fulfill({ json: { revision: revisionPlanche, incarnation: INCARNATION, segments: [
         { id: "e1", repere: "local-3d", unite: "m" }, { id: "e2", repere: "local-3d", unite: "m" },
       ] } });
-      if (chemin === "01/variante-1") return r.fulfill({ json: { revision: "rev-7", incarnation: null, segments: [] } });
+      if (chemin === "01/variante-1") return r.fulfill({ json: { revision: "rev-7", incarnation: null, segments: [], lisible: true, ecarts: [
+        { motif: "type_non_pris_en_charge", nombre: 7, exemples: ["Façade", "c2", "c3", "c4", "c5"] },
+      ] } });
+      if (chemin === "01/variante-vide") return r.fulfill({ json: { revision: "rev-1", incarnation: null, segments: [], lisible: true, ecarts: [] } });
       return r.fulfill({ status: 404, json: { error: "not_found" } });
     });
     const recus = [];
@@ -81,6 +84,15 @@ try {
     await groupe.getByRole("combobox", { name: /^Source/ }).selectOption("variante-1");
     await groupe.getByText("Aucun segment pris en charge dans cette source : non évalué.", { exact: true }).waitFor();
     assert.equal(await groupe.getByRole("button", { name: /^Rattacher le segment/ }).isDisabled(), true);
+
+    // Ce qui est écarté se dit par motif ; une source vide se distingue d'une source non prise en charge.
+    const ecarts = groupe.locator("[data-scenarios-ecarts]");
+    await ecarts.locator("summary").click();
+    for (const texte of ["7 objets écartés de cette source", "Objet qui n’est pas un segment", "Façade, c2, c3, c4, c5", "et 2 autres"]) await ecarts.getByText(texte, { exact: true }).waitFor();
+    await capture("scenarios-ecartes");
+    await groupe.getByRole("combobox", { name: /^Source/ }).selectOption("variante-vide");
+    await groupe.getByText("Cette source ne contient aucun segment.", { exact: true }).waitFor();
+    assert.equal(await ecarts.count(), 0);
 
     // Sandbox : rattachement explicite, puis conflit après évolution de la planche.
     await groupe.getByLabel("Producteur").selectOption("00");

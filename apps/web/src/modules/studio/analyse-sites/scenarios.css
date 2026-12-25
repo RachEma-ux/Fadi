@@ -50,7 +50,7 @@
   min-width: 0;
 }
 
-.analyse-sites .as-scenarios fieldset > :is(p, button, legend) {
+.analyse-sites .as-scenarios fieldset > :is(p, button, legend, details) {
   grid-column: 1 / -1;
 }
 

@@ -23386,5 +23386,15 @@
 "{0} opérations autorisées sur {1}": "{0} operations authorised out of {1}",
 "{0} opération autorisée sur {1}": "{0} operation authorised out of {1}",
 "Origine, aptitude, droits et état": "Origin, fitness, rights and status",
-"Cette version ne peut plus être lue.": "This version can no longer be read."
+"Cette version ne peut plus être lue.": "This version can no longer be read.",
+"Cette source n’a pas pu être lue : non évalué.": "This source could not be read: not evaluated.",
+"Cette source ne contient aucun segment.": "This source contains no segments.",
+"{0} objet écarté de cette source": "{0} object left out of this source",
+"{0} objets écartés de cette source": "{0} objects left out of this source",
+"Objets écartés, par motif": "Objects left out, by reason",
+"et {0} autre": "and {0} other",
+"Longueur nulle": "Zero length",
+"Sommet absent ou incohérent": "Missing or inconsistent vertex",
+"Objet qui n’est pas un segment": "Object that is not a segment",
+"Coordonnées ou identifiant invalides": "Invalid coordinates or identifier"
 }
