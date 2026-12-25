@@ -5,14 +5,14 @@ import {
 } from "@parcours/geodata-model";
 import type { DiagnosticTerritorial } from "@parcours/domain-model";
 import { apiRequest } from "../../../../lib/api";
-import { LOCALE } from "../../../../lib/i18n";
+import { NOMBRES } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { API_ETUDES_ECONOMIQUES } from "./CadrerEtude";
 import type { SourceVue } from "./donnees-etude";
 import { MESSAGES_POPULATION as M } from "./messages";
 import { dejaReprise, lireRecherche, sourceDeUnite } from "./population";
 
-const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
+const NOMBRE = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 0 });
 
 /** Résultat d'une recherche : unités à reprendre, puis jeux refusés avec leur motif. */
 export function ResultatPopulation({ r, diagnostic, reprendre, occupe }: {
