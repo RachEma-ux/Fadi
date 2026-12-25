@@ -49,6 +49,8 @@ export const ICONES_INTERFACE = {
   menuImporter: "file-import",
   menuImporterFond: "photo-up",
   menuInformations: "info-circle",
+  /** STU-213 : contours des variantes d'une étude de site reçue. */
+  menuContours: "polygon",
   menuImage: "photo-down",
   menuExtensions: "puzzle",
   menuRetour: "arrow-left",

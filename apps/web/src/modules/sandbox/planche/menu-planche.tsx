@@ -7,10 +7,11 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
-import type { Modele, Pictogramme as DescriptionPictogramme, QualiteAltitude } from "@parcours/sandbox-planche-model";
+import type { InfoContoursEtude, Modele, VarianteAPoser, Pictogramme as DescriptionPictogramme, QualiteAltitude } from "@parcours/sandbox-planche-model";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { DELAI_APPUI_MS, SEUIL_MOUVEMENT_PX, bornerPosition, coteOuverture, ecrirePositionMenu, lirePositionMenu, stockageLocal, type PositionMenu } from "./deplacement-menu";
 import { InformationsPlancheVue, type InformationsPlanche } from "./informations-planche";
+import { DialogueContoursEtude } from "./contours-etude";
 import { lireEtudesRecues, type EtudeRecue } from "./planches-client";
 import { altitudeSaisie, nomValide, type InfoPlanche } from "./registre-planches";
 import type { EtatSauvegarde } from "./sauvegarde-brouillon";
@@ -52,6 +53,10 @@ export interface ActionsMenuPlanche {
   importerStep?(): Promise<void>;
   telechargerPng(): Promise<void>;
   informations(): InformationsPlanche;
+  /** (STU-213) Révisions d'une étude de site dont les contours sont déjà dans le dessin ; `null` en lecture seule. */
+  revisionsContours(etude: string): readonly number[] | null;
+  /** (STU-213) Pose les contours choisis dans un nouveau groupe verrouillé, et cadre ce groupe. */
+  insererContours(variantes: readonly VarianteAPoser[], nom: string, info: InfoContoursEtude): Promise<void>;
 }
 
 /** Une extension telle que la fenêtre « Extensions » l'affiche : textes déjà traduits, état du compte. */
@@ -120,6 +125,8 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
   const [occupe, setOccupe] = useState(false);
   const [infos, setInfos] = useState<InformationsPlanche | null>(null);
   const [recues, setRecues] = useState<{ readonly id: string; readonly etudes: readonly EtudeRecue[] | null } | null>(null);
+  const [contours, setContours] = useState<EtudeRecue | null>(null);
+  const contoursOuverts = contours !== null;
   const [fenetreExtensions, setFenetreExtensions] = useState(false);
   /** (F19, lot 1) Liste réunie, relue à chaque ouverture de « Ouvrir une Planche » ; `null` pendant la lecture. */
   const [listeCompte, setListeCompte] = useState<ListePlanches | null>(null);
@@ -234,6 +241,7 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
     setVolet(null);
     setErreur(null);
     setInfos(null);
+    setContours(null);
     setFenetreExtensions(false);
   };
   useEffect(() => {
@@ -244,7 +252,8 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
     const clavier = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
-      if (infosOuvertes) setInfos(null);
+      if (contoursOuverts) setContours(null);
+      else if (infosOuvertes) setInfos(null);
       else if (volet) setVolet(null);
       else if (fenetreExtensions) setFenetreExtensions(false);
       else fermer();
@@ -257,7 +266,7 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
       w.removeEventListener("pointerdown", dehors, true);
       w.removeEventListener("keydown", clavier, true);
     };
-  }, [ouvert, volet, infosOuvertes, fenetreExtensions]);
+  }, [ouvert, volet, infosOuvertes, contoursOuverts, fenetreExtensions]);
 
   const executer = async (fn: () => Promise<unknown>, fermerApres = true) => {
     setOccupe(true);
@@ -576,6 +585,7 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
           {...(serveur ? { serveur } : {})}
           recues={recues?.id === courante.id ? recues.etudes : []}
           onRelireRecues={relireRecues}
+          onContours={actions.revisionsContours("") === null ? undefined : setContours}
           nomAffiche={titre}
           onFermer={() => setInfos(null)}
           onRenommer={() => { setInfos(null); ouvrirVolet("renommer"); }}
@@ -584,6 +594,16 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
           onEnregistrer={() => void executer(() => actions.enregistrer(), false).then(() => setInfos(actions.informations()))}
           onPartager={() => void executer(() => actions.partager(), false)}
           onSupprimer={() => { setInfos(null); ouvrirVolet("supprimer"); }}
+        />
+      )}
+      {infos && contours && serveur?.genre === "enregistre" && (
+        <DialogueContoursEtude
+          planche={courante.id}
+          version={serveur.version}
+          recue={contours}
+          revisionsPosees={actions.revisionsContours(contours.etude ?? "") ?? []}
+          onInserer={(variantes, nom, info) => void executer(() => actions.insererContours(variantes, nom, info))}
+          onFermer={() => setContours(null)}
         />
       )}
     </div>

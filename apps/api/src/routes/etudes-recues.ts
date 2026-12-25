@@ -3,6 +3,7 @@
  * consultation (migrations 0159 et 0180).
  *
  *   GET /sandbox/planches/:id/etudes-recues            → { recues } : Planche du compte
+ *   GET /sandbox/planches/:id/etudes-recues/:remise/contours?version=N → contours des variantes, en mètres du dessin
  *   GET /projects/:projectId/etudes-recues/:studyId    → { recues } : dessins et dossiers d'une étude Studio du projet
  *
  * Le nom et la question viennent de la publication figée et ne sortent de la base que pour qui peut les lire : dans un
@@ -12,6 +13,7 @@
  */
 import { Router } from "express";
 import { requete, transaction, type Executeur } from "../lib/geodata/acces.js";
+import { lireContoursVariantes } from "../lib/contours-variantes-planche.js";
 import { projectOr404 } from "../lib/owned-project.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { droitsCourantsPublication05, lirePublication05 } from "./analyse-sites-publications.js";
@@ -63,6 +65,31 @@ etudesRecuesPlancheRouter.get("/:id/etudes-recues", requireAuth, async (req, res
   const r = await transaction(async (ex) => vues(ex, await requete<LigneRecue>(`${recues("a.user_id IS NOT NULL", "a.user_id IS NOT NULL")}
     WHERE r.proprietaire_id = $1 AND r.planche_id = $2 ORDER BY r.id DESC`, [compte, req.params["id"]!], ex)), "lecture-coherente");
   res.json({ recues: r });
+});
+
+/**
+ * Contours des variantes de la révision remise, dans le repère de cette Planche telle qu'enregistrée. Pour l'auteur de
+ * l'étude, propriétaire de la Planche, tant que le lien est vivant : aucune coordonnée géographique n'en sort.
+ */
+etudesRecuesPlancheRouter.get("/:id/etudes-recues/:remise/contours", requireAuth, async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const compte = req.user!.id;
+  const { id, remise } = req.params as { id: string; remise: string };
+  const version = Number(req.query["version"]);
+  const introuvable = { statut: 404, corps: { error: "not_found", message: "Étude reçue introuvable." } };
+  const r = await transaction(async (ex) => {
+    if (!/^[1-9]\d{0,17}$/.test(remise)) return introuvable;
+    const [ligne] = await requete<LigneRecue>(`${recues("a.user_id IS NOT NULL", "a.user_id IS NOT NULL")}
+      WHERE r.id = $3 AND r.proprietaire_id = $1 AND r.planche_id = $2`, [compte, id, remise], ex);
+    const [planche] = await requete<{ version: number; modele: unknown }>("SELECT version, modele FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [compte, id], ex);
+    if (!ligne || !planche) return introuvable;
+    const recue = await vue(ex, ligne);
+    if (recue.etude === null) return { statut: 409, corps: { error: "etude_fermee", message: "Cette étude ne s’ouvre plus." } };
+    if (planche.version !== version) return { statut: 409, corps: { error: "version", message: "La Planche a changé depuis sa lecture." } };
+    const contours = await lireContoursVariantes(ex, compte, recue.etude, recue.revision, planche.modele);
+    return { statut: 200, corps: { etudeId: recue.etude, nom: recue.nom, revision: recue.revision, contours } };
+  }, "lecture-coherente");
+  res.status(r.statut).json(r.corps);
 });
 
 export const etudesRecuesProjetRouter = Router({ mergeParams: true });

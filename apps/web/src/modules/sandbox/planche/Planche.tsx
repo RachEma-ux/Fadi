@@ -914,6 +914,7 @@ import { changementEnAttente, creerSauvegardeBrouillon, etatPour, type AnnonceSa
 import { OUTILS_BOOLEENS, OUTILS_CAMERA_TEMPORAIRES, afficherRaccourci, commenceSaisie, disponibilite, estOutilCamera, estRecherche, libelleOutil, lotPrevu, nomOutil, outilDuClavier, outilsDeBarre, pictoOutil, raccourciClavier, raccourciOutil, sectionsGrille, titreOutil, toucheEtat, type OutilCamera } from "./outils-planche";
 import { type PlancheChargee, gardeLaVue } from "./ouverture-vue";
 import { HAUTEUR_OEIL_DEFAUT, OPTIONS_AFFICHAGE_DEFAUT, VuePlanche, type OptionsAffichage, type VueStandard } from "./vue-planche";
+import { contoursEtudePoses, poserContoursEtude, type InfoContoursEtude, type VarianteAPoser } from "@parcours/sandbox-planche-model";
 import { lireTransformationObjet, poserPositionObjet, reinitialiserTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
 import { DEFINITIONS_IMAGES_SCENES, REGLAGES_IMAGES_SCENES, planifierImagesScenes, segmentFichier, type ReglagesImagesScenes } from "@parcours/sandbox-planche-model";
 import { ExportImagesScenes, encoderImageScene } from "./export-images-scenes";
@@ -2352,6 +2353,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [avisCopies, setAvisCopies] = useState<AvisCopies | null>(null);
   const formesSeulesRef = useRef(false);
   const envoyerRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
+  const cadrerOccurrencesRef = useRef<(ids: readonly string[]) => void>(() => undefined);
   const opererRef = useRef<(nom: string | NomOperation, fn: OperationObjets) => boolean>(() => false);
   const setSelection = useCallback((s0: readonly string[]) => {
     const r = mursRemplacesRef.current;
@@ -5449,6 +5451,21 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           chronologie: dernieresEntrees(journalRef.current),
         };
       },
+      // STU-213 : contours des variantes d'une étude de site reçue ; un seul pas, rien d'existant ne bouge.
+      revisionsContours: (etude: string) =>
+        readOnlyRef.current ? null : contoursEtudePoses(histRef.current.present.modele).filter((x) => x.info.etude === etude).map((x) => x.info.revision),
+      insererContours: async (variantes: readonly VarianteAPoser[], nom: string, info: InfoContoursEtude) => {
+        const pose: { occurrence?: string } = {};
+        const fait = opererRef.current(nomOperation("planche.contours.titre"), (m) => {
+          const r = poserContoursEtude(m, variantes, nom, info);
+          if (!r) return null;
+          pose.occurrence = r.occurrence;
+          const message = t(r.contours === 1 ? "planche.contours.pose.un" : "planche.contours.pose.n", { n: String(r.contours), nom });
+          setAvisEntier(message);
+          return { modele: r.modele, message };
+        });
+        if (fait && pose.occurrence) cadrerOccurrencesRef.current([pose.occurrence]);
+      },
     };
   }, [poserHistorique, rafraichir, sauvegarde]);
 
@@ -6417,6 +6434,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     rafraichir();
   };
+  cadrerOccurrencesRef.current = cadrerOccurrences;
   const montrerEcartExigence = (i: number) => {
     const liste = verificationExigences?.ecarts ?? [];
     const e = liste[i];

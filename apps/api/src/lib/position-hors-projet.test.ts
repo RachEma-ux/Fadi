@@ -45,6 +45,7 @@ const ROUTES: Readonly<Record<string, string | Controle>> = {
   "GET /studio05/api/studies/:id/publications/:pid/remises": "étude du compte : ses Planches, et les noms des dessins et des dossiers du projet qu'il peut modifier",
   "POST /studio05/api/studies/:id/publications/:pid/remises": "rend le reçu : numéros, dates et nom du destinataire, que ce compte peut modifier",
   "GET /sandbox/planches/:id/etudes-recues": "étude du compte dans sa propre Planche : son nom et sa question, tant qu'il a accès au projet",
+  "GET /sandbox/planches/:id/etudes-recues/:remise/contours": "étude du compte dans sa propre Planche : contours de ses variantes en mètres du dessin, sans coordonnée",
   "POST /studio05/api/studies/:id/remises/:rid/retrait": "rend l'identifiant et la date du retrait",
   "POST /studio05/api/studies/:id/scenarios": EXPORT,
   "GET /studio05/api/studies/:id/scenarios": EXPORT,

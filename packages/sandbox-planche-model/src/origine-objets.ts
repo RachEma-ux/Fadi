@@ -13,6 +13,7 @@
 import type { Definition, DonneesExtensions, Id, Modele, Occurrence } from "./geometrie-libre.js";
 import { ANNOTATIONS_VIDES, REGLAGES_DEFAUT, type Cote } from "./annotations.js";
 import { CLE_CONTEXTE_SITE } from "./contexte-site.js";
+import { CLE_CONTOURS_ETUDE } from "./contours-etude.js";
 import { CLE_DONNEES_IFC } from "./echanges-l6.js";
 import { CLE_PROVENANCE_SOL } from "./etude-solaire.js";
 import { CLE_TERRAIN_SITE } from "./terrain-site.js";
@@ -41,7 +42,7 @@ export interface OrigineSuivie {
 export const CLASSE_IFC_SITE = /^IFC(SITE|GEO|BOREHOLE|EARTHWORKS|REINFORCEDSOIL|ALIGNMENT|LINEAR|REFERENT|ROAD|RAILWAY|BRIDGE|MARINE|FACILITY|PAVEMENT|COURSE|KERB|TRACK)/i;
 /** Marques des objets qui décrivent le site, son voisinage ou la parcelle. */
 export const estMarqueSite = (cle: string): boolean =>
-  [CLE_TERRAIN_SITE, CLE_CONTEXTE_SITE, "limite-cadastrale", CLE_PROVENANCE_SOL, "site", "contexte-analyses", "gabarits-servitudes"].includes(cle);
+  [CLE_TERRAIN_SITE, CLE_CONTEXTE_SITE, CLE_CONTOURS_ETUDE, "limite-cadastrale", CLE_PROVENANCE_SOL, "site", "contexte-analyses", "gabarits-servitudes"].includes(cle);
 /** Objets du site désignés depuis les données du projet de l'extension, sans marque sur l'objet. */
 const OBJETS_DESIGNES: Readonly<Record<string, readonly string[]>> = { "contexte-analyses": ["contexte.objet"], "gabarits-servitudes": ["gabarit.objet", "servitudes.zones"] };
 

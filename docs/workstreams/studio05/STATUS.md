@@ -239,3 +239,21 @@ Réuni avec la tête de la PR des Diagrammes. Un diagramme cité est « réserv�
 Livrer dit qui lit quoi avant la publication. Les écritures locales des mises de côté passent par la file des écritures
 (`file-ecritures.ts`), et la reprise d'une Planche du compte s'arrête avec ce compte. Recettes `studio05-rapport-pdf` et
 `lib-gde-chaine` adaptées aux sections pliées et à la confirmation du rattachement. DB-3 : en CI seulement.
+
+## Contours des variantes insérés dans une Planche (STU-213, 25.12.2026)
+
+- Dans les informations d'une Planche qui a reçu une étude, « Insérer les contours » montre un aperçu puis, après accord, pose un
+  seul groupe verrouillé (étude, révision, date dans le nom), avec un groupe par variante : deux variantes d'une même parcelle
+  se touchent sans que leurs traits se coupent. Rien d'existant ne bouge ; une annulation le retire. Aucune migration.
+- `GET /sandbox/planches/:id/etudes-recues/:remise/contours?version=N` : pour l'auteur de l'étude, propriétaire de la Planche, lien
+  vivant. Rend des mètres du dessin, jamais une coordonnée. L'emplacement est lu dans la Planche enregistrée à cette version.
+- Placement : à sa place si la Planche a un emplacement et un nord au statut choisi ; sinon au centre de l'étude, nord en haut,
+  « sans calage ». Emplacement plus loin du centre que l'étude n'est grande : distance en mètres et confirmation.
+- Contours de la révision remise : la zone encore à cette révision, sinon la copie gardée avec la comparaison ; sinon la variante
+  est « Non évaluée », avec son motif. La zone d'étude révisée depuis : rien ne se place, comme dans l'aperçu de l'étude.
+- Une révision déjà posée est annoncée, une nouvelle insertion s'ajoute à côté. L'ancien groupe garde sa révision dans son nom.
+- Ces contours portent la marque du site (`estMarqueSite`) : ils ne partent pas avec un dessin montré sans son site.
+- Limite : la lecture d'une Planche par l'étude (contours d'une source 00) ne lit que les arêtes de la racine. Pour y renvoyer un
+  contour inséré, déverrouiller puis éclater son groupe ; il revient alors au même lieu, au millimètre (essai aller et retour).
+- Preuves : `contours-etude.test.ts`, `contours-etude-placement.test.ts`, `studio05-contours-planche.mjs` (vrai serveur). DB-3 :
+  `analyse-sites-remises.test.ts`, CI seulement.

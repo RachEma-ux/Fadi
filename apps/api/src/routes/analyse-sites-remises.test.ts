@@ -295,4 +295,20 @@ describe("Remises d'une étude de site pour consultation (DB-3)", () => {
     const refus = await remettre(d.a.client, d.site, d.pub, "00", d.feuille);
     expect([refus.status, refus.body.error]).toEqual([422, "source_reference_unavailable"]);
   });
+
+  it("ne lit les contours d'une remise que pour l'auteur, sur sa Planche à la version lue, lien vivant", async () => {
+    const d = await depart("remises-contours", "P.309");
+    const recu = await remettre(d.a.client, d.site, d.pub, "00", d.feuille);
+    expect(recu.status).toBe(201);
+    const contours = (client: Client, remise: string, version = 1, feuille = d.feuille) => client.get(`/sandbox/planches/${feuille}/etudes-recues/${remise}/contours?version=${version}`);
+    const lu = await contours(d.a.client, recu.body.id);
+    expect([lu.status, lu.body]).toEqual([200, { etudeId: d.site, nom: NOM, revision: 1, contours: { etat: "indisponible", motif: "sans_variante" } }]);
+    expect((await contours(d.a.client, recu.body.id, 2)).body.error).toBe("version");
+    const autre = await compte("remises-contours-autre");
+    await planche(autre.client, d.feuille);
+    for (const r of [await contours(autre.client, recu.body.id), await contours(d.a.client, "x"), await contours(d.a.client, recu.body.id, 1, "p-ailleurs")]) expect(r.status).toBe(404);
+    await d.a.client.post(`/studio05/api/studies/${d.site}/remises/${recu.body.id}/retrait`).send({});
+    const ferme = await contours(d.a.client, recu.body.id);
+    expect([ferme.status, ferme.body.error]).toEqual([409, "etude_fermee"]);
+  });
 });
