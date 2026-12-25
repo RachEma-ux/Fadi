@@ -113,7 +113,7 @@ else statut=$(sed -E 's|.*status=([a-z_]+).*|\\1|' <<< "$url"); jq -r --arg s "$
 }
 const ilYa = (min) => new Date(Date.now() - min * 60_000).toISOString().replace(/\.\d+Z$/, "Z"); // format des dates GitHub
 const lourd = (status, min) => ({ status, labels: ["self-hosted", "fadi-lourd"], created_at: ilYa(min), started_at: status === "in_progress" ? ilYa(min) : null });
-const github = (status) => ({ status, labels: ["ubuntu-24.04"], created_at: ilYa(1), started_at: null });
+const github = (status, min = 2) => ({ status, labels: ["ubuntu-24.04"], created_at: ilYa(min), started_at: null });
 
 test("aiguillage : lourds libres, puis GitHub saturé avec attente bornée, sinon GitHub", () => {
   const pr = (jobs) => ({ runs: [{ id: 1, name: "CI", status: "in_progress" }], jobs: { 1: { jobs } } });
@@ -122,6 +122,8 @@ test("aiguillage : lourds libres, puis GitHub saturé avec attente bornée, sino
   assert.equal(aiguiller(pr([lourd("in_progress", 3), lourd("in_progress", 3), github("queued")])), "runner=ubuntu-24.04");
   // GitHub saturé : on attend une vague de lourds.
   assert.equal(aiguiller(pr([lourd("in_progress", 3), lourd("in_progress", 3), github("queued"), github("queued")])), "runner=fadi-lourd");
+  // Jobs GitHub en file depuis quelques secondes (ouverture d'une PR) : pas une saturation, GitHub.
+  assert.equal(aiguiller(pr([lourd("in_progress", 3), lourd("in_progress", 3), github("queued", 0.1), github("queued", 0.1)])), "runner=ubuntu-24.04");
   // Plus d'une vague devant : GitHub.
   assert.equal(aiguiller(pr([lourd("in_progress", 3), lourd("in_progress", 3), lourd("queued", 1), github("queued"), github("queued")])), "runner=ubuntu-24.04");
   // Lourds hors ligne (job en file depuis 12 min) : GitHub.
@@ -143,14 +145,20 @@ test("relevé des essais rouges : essais, fichier rouge sans essai, rapport abse
   const rapport = { testResults: [
     { name: "/r/apps/api/src/a.test.ts", status: "failed", assertionResults: [
       { status: "passed", fullName: "a ok" },
-      { status: "failed", fullName: "a > rouge", failureMessages: ["\nAssertionError: attendu 2\n    at x"] } ] },
+      { status: "failed", fullName: "a > rouge", failureMessages: ["\nAssertionError: attendu 2\n    at x"] },
+      { status: "failed", fullName: "a > sur\ndeux lignes", failureMessages: ["x"] } ] },
     { name: "/r/apps/api/src/b.test.ts", status: "failed", message: "Hook timed out in 20000ms", assertionResults: [] },
     { name: "/r/apps/api/src/c.test.ts", status: "passed", assertionResults: [{ status: "passed", fullName: "c" }] },
   ] };
   assert.deepEqual(rougesDuRapport(rapport, "/r"), [
     { fichier: "apps/api/src/a.test.ts", essai: "a > rouge", message: "AssertionError: attendu 2" },
+    { fichier: "apps/api/src/a.test.ts", essai: "a > sur deux lignes", message: "x" },
     { fichier: "apps/api/src/b.test.ts", essai: "(fichier)", message: "Hook timed out in 20000ms" },
   ]);
   const sortie = execFileSync("node", [fileURLToPath(new URL("./rouges-vitest.mjs", import.meta.url)), "/inexistant.json", "p7"], { encoding: "utf8" });
   assert.match(sortie, /^ROUGE-REPETITION\u241fp7\u241f\(rapport absent\)/);
+  // Résumé impossible à écrire : jamais d'erreur (le verdict reste celui de la tranche).
+  const rapportOk = join(mkdtempSync(join(tmpdir(), "rouges-")), "r.json");
+  writeFileSync(rapportOk, JSON.stringify(rapport));
+  execFileSync("node", [fileURLToPath(new URL("./rouges-vitest.mjs", import.meta.url)), rapportOk, "p7", "/inexistant/dossier/resume.md"], { encoding: "utf8" });
 });

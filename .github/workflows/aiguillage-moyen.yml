@@ -67,7 +67,8 @@ jobs:
               done
               while read -r run repetition; do
                 [ -n "$run" ] || continue
-                # Bloqué : en file depuis plus de 10 min sur un lourd (lourds hors ligne ou engorgés). Long : un job de la
+                # GitHub en file : seulement depuis plus de 60 s (à l'ouverture d'une PR, tous les jobs passent 2 à 7 s en file ;
+                # relecture du 25.12.2026). Bloqué : en file depuis plus de 10 min sur un lourd (lourds hors ligne ou engorgés). Long : un job de la
                 # répétition DB-3, ou parti depuis plus de 15 min (au-delà d'un job moyen, ≈ 10 min sur un lourd).
                 read -r a b l g < <(gh api "repos/$REPO/actions/runs/$run/jobs?filter=latest&per_page=100" --jq "
                   [.jobs[] | select(.status != \"completed\")] as \$j
@@ -75,7 +76,7 @@ jobs:
                   | [ (\$l | length),
                       (\$l | map(select(.status == \"queued\" and (.created_at | fromdateiso8601) < (now - 600))) | length),
                       (\$l | map(select($repetition or (.status == \"in_progress\" and ((.started_at // .created_at) | fromdateiso8601) < (now - 900)))) | length),
-                      (\$j | map(select(.status == \"queued\" and any(.labels[]; startswith(\"ubuntu-\")))) | length) ]
+                      (\$j | map(select(.status == \"queued\" and any(.labels[]; startswith(\"ubuntu-\")) and (.created_at | fromdateiso8601) < (now - 60))) | length) ]
                   | map(tostring) | join(\" \")") || return 1
                 actifs=$((actifs + a)); bloques=$((bloques + b)); longs=$((longs + l)); file_github=$((file_github + g))
               done < <(printf '%s\n' "$ids" | sort -u)

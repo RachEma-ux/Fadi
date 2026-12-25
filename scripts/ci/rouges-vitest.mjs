@@ -21,7 +21,7 @@ export function rougesDuRapport(rapport, racine = process.cwd()) {
     const nom = relative(racine, fichier.name ?? "");
     const echecs = (fichier.assertionResults ?? []).filter((a) => a.status === "failed");
     for (const a of echecs) {
-      rouges.push({ fichier: nom, essai: a.fullName ?? a.title ?? "?", message: premiereLigne(a.failureMessages?.[0]) });
+      rouges.push({ fichier: nom, essai: uneLigne(a.fullName ?? a.title ?? "?"), message: premiereLigne(a.failureMessages?.[0]) });
     }
     // Fichier rouge sans essai rouge : erreur de chargement ou de crochet (beforeAll…).
     if (fichier.status === "failed" && echecs.length === 0) {
@@ -29,6 +29,11 @@ export function rougesDuRapport(rapport, racine = process.cwd()) {
     }
   }
   return rouges;
+}
+
+/** Nom d'essai sur une seule ligne (un retour à la ligne couperait la ligne de journal). */
+function uneLigne(texte) {
+  return String(texte).replace(/\s*\n\s*/g, " ").replaceAll(SEP, " ");
 }
 
 function premiereLigne(texte) {
@@ -59,6 +64,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       lignes.push("| Fichier | Essai | Trace |", "|---|---|---|");
       for (const r of rouges) lignes.push(`| \`${cellule(r.fichier)}\` | ${cellule(r.essai)} | ${cellule(r.message)} |`);
     }
-    appendFileSync(resume, `${lignes.join("\n")}\n\n`);
+    try {
+      appendFileSync(resume, `${lignes.join("\n")}\n\n`);
+    } catch (e) {
+      console.log(`résumé non écrit : ${premiereLigne(e.message)}`);
+    }
   }
 }
