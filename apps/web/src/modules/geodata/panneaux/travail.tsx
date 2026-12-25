@@ -444,8 +444,8 @@ export function Export(p: { composition: Composition; zone: ZoneRecue | null; co
   const [inclure, setInclure] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const bouton = useRef<HTMLButtonElement>(null);
-  if (!p.carte) return <><p className="gd-etat">Enregistrez d'abord la carte : l'export porte sur une composition enregistrée et figée.</p><FabricationLien /><EchangeVectoriel /></>;
-  if (!p.enregistree) return <><p className="gd-etat">Des modifications ne sont pas enregistrées : enregistrez-les pour exporter exactement ce que vous voyez.</p><FabricationLien /><EchangeVectoriel /></>;
+  if (!p.carte) return <><p className="gd-etat">Enregistrez d'abord la carte : l'export porte sur une composition enregistrée et figée.</p><FabricationLien /><EchangeVectoriel composition={p.composition} couches={p.couches} /></>;
+  if (!p.enregistree) return <><p className="gd-etat">Des modifications ne sont pas enregistrées : enregistrez-les pour exporter exactement ce que vous voyez.</p><FabricationLien /><EchangeVectoriel composition={p.composition} couches={p.couches} /></>;
   return (
     <div data-gd-export>
       <p>Image PNG de la carte (légende, échelle, attributions) et fiche de sources HTML. Les droits de chaque couche et du fond sont vérifiés par le serveur avant tout export.</p>
@@ -473,7 +473,7 @@ export function Export(p: { composition: Composition; zone: ZoneRecue | null; co
       )}
       <ExportContour composition={p.composition} carte={p.carte} zone={p.zone} couches={p.couches} fond={p.fond} />
       <FabricationLien />
-      <EchangeVectoriel />
+      <EchangeVectoriel composition={p.composition} couches={p.couches} />
     </div>
   );
 }

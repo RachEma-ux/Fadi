@@ -1,6 +1,6 @@
-import type { EtatDroit } from "@parcours/geodata-model";
+import type { Composition, EtatDroit } from "@parcours/geodata-model";
 import type { CarteRecue, CoucheRecue, ExportRecu, Fond } from "../client";
-import { qualifierSources } from "../etat/qualification-sorties";
+import { qualifierEchange, qualifierSources } from "../etat/qualification-sorties";
 import { IconeTabler } from "./IconeTabler";
 
 function Valeur({ texte }: { texte: string | null }) {
@@ -62,11 +62,32 @@ export function SourcesExportees({ sources }: Pick<ExportRecu, "sources">) {
   );
 }
 
-export function EchangeVectoriel() {
+/** Reprise des objets par Studio 05 et par la Planche (X-200) : ce qui part, ce qui ne part pas, et pourquoi. */
+export function EchangeVectoriel(p: { composition: Composition; couches: ReadonlyMap<string, CoucheRecue> }) {
+  const lignes = qualifierEchange(p.composition, p.couches);
   return (
-    <section className="gd-formulaire" data-gd-echange-vectoriel>
+    <section className="gd-formulaire gd-qualification" data-gd-echange-vectoriel>
       <h3 className="gd-case"><IconeTabler nom="vector" />Échange vectoriel</h3>
-      <p><strong>Indisponible</strong>{" "}<span>Contrat d'échange neutre non disponible.</span></p>
+      {lignes.length === 0 && <p>Aucune couche visible.</p>}
+      {lignes.map((l) => (
+        <details key={l.coucheId} data-gd-echange-couche={l.coucheId} data-gd-echange-etat={l.motif ? "refuse" : "possible"}>
+          <summary><Valeur texte={l.titre ?? l.coucheId} />{" "}<span className="gd-case"><IconeTabler nom={l.motif ? "alert-triangle" : "circle-check"} />{l.motif ? "Non transmissible" : "Transmissible"}</span></summary>
+          {l.motif ? <p className="gd-alerte">{l.motif}</p> : (
+            <dl>
+              <dt>Version enregistrée</dt><dd><Valeur texte={l.version} /></dd>
+              <dt>Dans Studio 05</dt><dd>Par un jeu de contexte, onglet « Mettre à disposition »</dd>
+              <dt>Dans la Planche</dt><dd>{l.planche === "voirie" ? "Voirie, autour de l'emplacement" : l.planche === "bati" ? "Bâti, autour de l'emplacement" : "Non reprise : seuls la voirie et le bâti qualifiés le sont"}</dd>
+            </dl>
+          )}
+        </details>
+      ))}
+      {lignes.some((l) => !l.motif) && (
+        <dl>
+          <dt>Transmis</dt><dd>Géométrie exacte (WGS 84, longitude puis latitude), nom, propriétés publiées, source, licence, attribution</dd>
+          <dt>Non transmis</dt><dd>Couleurs et styles, propriétés non publiées</dd>
+        </dl>
+      )}
+      <p className="gd-discret">Le serveur vérifie de nouveau les droits à chaque lecture.</p>
     </section>
   );
 }
