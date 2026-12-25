@@ -294,6 +294,52 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
     expect((await client.get(chemin + "/versions/2/export")).status).toBe(422);
   });
 
+  it("R1-077 : l'archive d'un projet rend à l'étude Studio le site repris ; une source retirée depuis l'écarte et le dit", async () => {
+    const client = await compte("r1-077");
+    const sourceId = await sourceDeRecette();
+    const source = await publierVersion(sourceId, sourceId + "-v1", "5".repeat(64), true);
+    const date = new Date("2026-01-01T10:00:00Z");
+    const referenceSite = {
+      format: "geodata.reference-site/2",
+      lecture: constituerReferenceSite(assemblerLectureSite({
+        entree: { nature: "point", repere: "geographic", crs: "EPSG:4326", point: { lon: 1, lat: 2 } },
+        maintenant: date, fiche: null, unites: null, prix: null, terrain: null, services: null,
+      }), [], date),
+      perimetres: [{
+        id: "p1", revision: "r1", role: "zone-etude", qualification: "Recette", source,
+        geometrie: { repere: "geographic", type: "Polygon", coordinates: [[[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]]] },
+      }],
+    };
+    const projet = (await client.post("/projects").send({ code: "P.R1077", name: "Projet au site repris" })).body.id as string;
+    const analyse = await client.post(etudes).send({ creationId: randomUUID(), configuration: { ...configuration("Site"), referenceSite }, sources: [source] });
+    expect(analyse.status).toBe(201);
+    expect((await client.put(`${etudes}/${analyse.body.id}/rattachement`).send({ projectId: projet })).status).toBe(200);
+    const etude = await client.post(`/projects/${projet}/studio/studies`).send({ name: "Étude au site" });
+    expect(etude.status).toBe(201);
+    const chemin = (p: string) => `/projects/${p}/studio/studies/${etude.body.study.id}/site`;
+    expect((await client.put(chemin(projet)).send({ etudeAnalyseId: String(analyse.body.id), revisionAnalyse: 1, expectedRevision: 0 })).status).toBe(200);
+    const avant = (await client.get(chemin(projet))).body;
+    expect(avant.site.referenceGeoData).toEqual(referenceSite);
+
+    const archive = JSON.parse((await client.get(`/projects/${projet}/archive`)).text) as Record<string, unknown>;
+    const retirer = async (id: string) => expect((await client.delete(`/projects/${id}`)).status).toBe(204);
+    await retirer(projet);
+
+    const rendu = await client.post("/projects/import").send(archive);
+    expect(rendu.status).toBe(201);
+    const nouveau = rendu.body.projects[0].id as string;
+    const apres = (await client.get(chemin(nouveau))).body;
+    expect({ revision: apres.revision, site: apres.site }).toEqual({ revision: avant.revision, site: avant.site });
+    expect(JSON.stringify(rendu.body.projects[0].warnings)).not.toContain("non repris");
+    await retirer(nouveau);
+
+    await pool.query("UPDATE geodata_versions SET etat = 'retiree', motif_retrait = 'Recette', retiree_le = now() WHERE id = $1", [source.id]);
+    const ecarte = await client.post("/projects/import").send(archive);
+    expect(ecarte.status).toBe(201);
+    expect((await client.get(chemin(ecarte.body.projects[0].id))).body.site).toBeNull();
+    expect(ecarte.body.projects[0].warnings.join(" ")).toContain("1 site(s) d'étude non repris");
+  });
+
   it("réserve la lecture et la citation d’une version privée à son espace", async () => {
     const proprietaire = await compte("asp-l02-source-privee");
     const voisin = await compte("asp-l02-source-voisine");

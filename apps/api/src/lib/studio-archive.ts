@@ -1,6 +1,6 @@
 /**
  * Section Studio de l'archive de projet (R.1-02) : lecture des tables Studio d'un projet (études, variantes, révisions
- * immuables et leurs documents, commentaires, observations et leur journal, liens d'étapes du Parcours, publications,
+ * immuables et leurs documents, commentaires, observations et leur journal, liens d'étapes du Parcours, site repris par une étude, publications,
  * leur journal et les fichiers figés de leurs paquets, exigences et contrôles, journal des ajustements du métré, droits
  * du projet, préférences d'outils des comptes du projet) et
  * réinsertion TELLE QUELLE dans un nouveau projet. La logique pure (manifeste, contrôle, réattribution, signature) est
@@ -32,6 +32,7 @@ import {
   type StudioArchiveRow, type StudioArchiveSection, type StudioArchiveTable,
 } from "./studio-archive-manifest.js";
 import { contenuFichier } from "./stockage-objet/index.js";
+import { sitesRepris } from "./studio-archive-sites.js";
 
 /** Section Studio refusée à la relecture : la transaction d'import est annulée, rien n'est créé. */
 export class StudioArchiveError extends Error {
@@ -64,6 +65,7 @@ export async function loadStudioTables(q: Querier, projectId: string, ownerId: s
   tables.studio_observation_task_events = await rows(q, sql`SELECT to_jsonb(t) AS row FROM studio_observation_task_events t WHERE task_id IN (SELECT id FROM studio_observation_tasks WHERE observation_id IN ${inObservations}) ORDER BY id`);
   tables.studio_observation_decisions = await rows(q, sql`SELECT to_jsonb(t) AS row FROM studio_observation_decisions t WHERE observation_id IN ${inObservations} ORDER BY id`);
   tables.studio_study_steps = await rows(q, sql`SELECT to_jsonb(t) AS row FROM studio_study_steps t WHERE study_id IN ${inStudies} ORDER BY study_id, step_number`);
+  tables.studio_etudes_sites = await rows(q, sql`SELECT to_jsonb(t) AS row FROM studio_etudes_sites t WHERE study_id IN ${inStudies} ORDER BY study_id`);
   tables.studio_requirement_sets = await rows(q, sql`SELECT to_jsonb(t) AS row FROM studio_requirement_sets t WHERE study_id IN ${inStudies} ORDER BY id`);
   tables.studio_requirement_checks = await rows(q, sql`SELECT to_jsonb(t) AS row FROM studio_requirement_checks t WHERE study_id IN ${inStudies} ORDER BY id`);
   tables.studio_quantity_adjustments = await rows(q, sql`SELECT to_jsonb(t) AS row FROM studio_quantity_adjustments t WHERE study_id IN ${inStudies} ORDER BY id`);
@@ -252,6 +254,10 @@ export async function importStudioArchive(tx: Tx, projectId: string, importerId:
       "studio_studies", "studio_variants", "studio_revisions", "studio_comments", "studio_observations", "studio_observation_events",
       "studio_observation_links", "studio_observation_tasks", "studio_observation_task_events", "studio_observation_decisions", "studio_study_steps",
     ] as const) await insertRows(tx, t, tables[t]);
+    // Site repris par une étude : la référence est recontrôlée comme à la reprise, avec les droits du compte qui restaure.
+    const sites = await sitesRepris(tx, importerId, tables.studio_etudes_sites);
+    await insertRows(tx, "studio_etudes_sites", sites.lignes);
+    if (sites.ecartes) warnings.push(`${sites.ecartes} site(s) d'étude non repris : référence illisible, ou source GeoData absente de cette base ou fermée à votre compte. Reprenez le site depuis l'Analyse de sites.`);
     // Exigences (lot E.1) : versions insérées (append-only, déclencheur UPDATE intact), puis contrôles qui les citent.
     await insertRows(tx, "studio_requirement_sets", requirementSets);
     await insertRows(tx, "studio_requirement_checks", tables.studio_requirement_checks);

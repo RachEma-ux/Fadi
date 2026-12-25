@@ -48,6 +48,16 @@ export interface StudioEtudeSiteVue {
   choices: { id: string; nom: string | null; revision: number }[];
 }
 
+/** Empreinte que porte une référence de site lisible ; `null` si elle ne l'est pas. */
+export function empreinteDeReference(brut: unknown): string | null {
+  try {
+    const reference = lireReferenceSiteCompatible(brut);
+    return reference.format === "geodata.reference-site/1" ? reference.empreinte : reference.lecture.empreinte;
+  } catch {
+    return null;
+  }
+}
+
 const notFound = (): never => { throw new StudioRequestError(404, { error: "not_found" }); };
 const conflict = (): never => {
   throw new StudioRequestError(409, { error: "site_revision_conflict", message: "Le site de l'étude a changé entre-temps : relisez-le avant de réessayer." });
@@ -121,11 +131,8 @@ export async function reprendreStudioEtudeSite(
     if (etude.revision !== demande.revisionAnalyse) {
       throw new StudioRequestError(409, { error: "analysis_study_conflict", message: "L'étude d'analyse a changé entre-temps : relisez-la avant de réessayer." });
     }
-    let empreinte: string;
-    try {
-      const reference = lireReferenceSiteCompatible(etude.referenceSite);
-      empreinte = reference.format === "geodata.reference-site/1" ? reference.empreinte : reference.lecture.empreinte;
-    } catch {
+    const empreinte = empreinteDeReference(etude.referenceSite);
+    if (empreinte === null) {
       throw new StudioRequestError(422, { error: "invalid_reference", message: "La référence de site de l'étude d'analyse est illisible." });
     }
     // Exactement le contrôle de l'enregistrement studio05 : chaque couple lu doit rester publié, consultable et stockable.

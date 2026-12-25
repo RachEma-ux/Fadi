@@ -18,8 +18,11 @@ aucune position de projet réel dans la recette ni dans ses captures.
 - Sans droit d'export, le serveur retire la référence et son empreinte (`RETIRES`, `position-formes.ts`) : le bloc dit
   « Position non montrée par le propriétaire. »
 - Seules les études d'analyse de l'acteur, rattachées à ce projet et non archivées, sont proposées.
+- L'archive d'un projet contient le site repris (`studio_etudes_sites`, version de tables `studio-v1/2026-12-25`). À la
+  restauration, chaque référence est recontrôlée pour le compte qui restaure (lisible, empreinte exacte, sources encore
+  ouvertes) ; un site écarté n'empêche pas la restauration, l'étude revient sans lui et une réserve le dit. Une archive
+  antérieure se restaure comme avant, sans site.
 
 ## Limites
 
-- L'archive d'un projet ne contient pas encore le site repris : après une restauration, il est à reprendre.
 - Les liens étude ↔ étape sont des liens de lecture : aucune donnée d'étape n'est écrite.
