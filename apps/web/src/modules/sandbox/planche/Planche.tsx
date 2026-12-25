@@ -1000,6 +1000,7 @@ import { PanneauPublication, type SortiePublication } from "./panneau-publicatio
 import { type PresentationPubliee, ErreurPresentation, adressePresentation, changerAudiencePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, versBase64 } from "./presentations-client";
 import { FORMAT_PUBLICATION, ambiancePubliee, controlerPublication, htmlPresentationHorsLigne, resumePublication, tailleHorsLigne, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
+import { SectionCalquesAnimes } from "./calques-animes";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
 import { imagesDeLaScene } from "./images-scene";
@@ -14759,7 +14760,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   // Lecteur de présentation (étape 3) : plein écran sur la scène préparée (préparée d'abord si besoin) ; la version à
   // charger est compressée à la demande ; Échap rend la Planche.
-  const [lecteurPres, setLecteurPres] = useState<{ charger: (v: "complete" | "allegee") => Promise<Uint8Array>; version: "complete" | "allegee"; telephone: boolean; ambiance: AmbianceLecteur; profilInitial: ProfilRendu } | null>(null);
+  const [lecteurPres, setLecteurPres] = useState<{ charger: (v: "complete" | "allegee") => Promise<Uint8Array>; version: "complete" | "allegee"; telephone: boolean; ambiance: AmbianceLecteur; profilInitial: ProfilRendu; planInitial?: number } | null>(null);
   const disponibiliteCommandeLecteur = () => disponibiliteLecteur({ vide: dessinVide, planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0 });
   /** Soleil de la vue (date, heure et lieu de l'affichage) : direction vers le soleil ; `null` sans vue. */
   const soleilDeLaVue = (): { x: number; y: number; z: number } | null => {
@@ -14769,7 +14770,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const d = positionSoleil({ annee, ...dateDuRang(annee, o.jour), heure: o.heure, decalageMinutes: o.decalage ?? null, latitude: o.latitude, longitude: o.longitude ?? null, nord: o.nord }).direction;
     return d ? { x: d.x, y: d.y, z: d.z } : null;
   };
-  const executerLecteur = (profilInitial: ProfilRendu = "technique") => {
+  const executerLecteur = (profilInitial: ProfilRendu = "technique", planInitial?: number) => {
     if (!disponibiliteCommandeLecteur().disponible) return;
     const m = hist.present.modele;
     let scene: Promise<ScenePresentation> | null = null;
@@ -14794,7 +14795,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       soleil: soleilVue,
       sons: Object.fromEntries(Object.entries(r.sons ?? {}).map(([k, x]) => [k, x.donnees])),
     };
-    setLecteurPres({ charger, version, telephone, ambiance, profilInitial });
+    setLecteurPres({ charger, version, telephone, ambiance, profilInitial, planInitial });
     setMessage(t("planche.lecteur.message.ouvert", { n: String(planDeVolDe(m)?.plans.length ?? 0), version: t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee") }));
     void document.documentElement.requestFullscreen?.().catch(() => undefined);
   };
@@ -21108,6 +21109,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 disponibilite={disponibiliteCommandeScenePres}
                 lecture={{ picto: COMMANDES_LECTEUR[0]!.picto, libelle: t("planche.lecteur.lire-presentation"), motif: disponibiliteCommandeLecteur().disponible ? null : t(disponibiliteCommandeLecteur().motif ?? "planche.lecteur.motif.vide"), onLire: executerLecteur }}
               >
+                <SectionCalquesAnimes
+                  modele={hist.present.modele}
+                  plans={plansAmbiance}
+                  lecture={readOnly}
+                  onChanger={(modele) => operer(nomOperation("planche.calques.operation"), () => ({ modele }))}
+                  onLire={(plan) => executerLecteur("technique", plan)}
+                  motifLecture={disponibiliteCommandeLecteur().disponible ? null : t(disponibiliteCommandeLecteur().motif ?? "planche.lecteur.motif.vide")}
+                />
                 <SectionsAmbiance
                   reglages={reglagesPresentationDe(hist.present.modele)}
                   plans={plansAmbiance}
@@ -23102,7 +23111,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         onEnregistrerParcours={readOnly ? undefined : enregistrerParcours} />}
       {lecteurPres && (
         <LecteurPresentation ambiance={lecteurPres.ambiance} charger={lecteurPres.charger}
-          versionInitiale={lecteurPres.version} telephone={lecteurPres.telephone} profilInitial={lecteurPres.profilInitial}
+          versionInitiale={lecteurPres.version} telephone={lecteurPres.telephone} profilInitial={lecteurPres.profilInitial} planInitial={lecteurPres.planInitial}
           afficherProfils={profilsDisponibles ? (props) => <SelecteurProfilsRendu {...props} /> : undefined}
           onQuitter={quitterLecteur} onVersion={() => setMessage(t("planche.lecteur.message.allegee"))} />
       )}

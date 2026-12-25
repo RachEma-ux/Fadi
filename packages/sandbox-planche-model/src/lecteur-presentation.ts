@@ -10,6 +10,7 @@ import { FORMAT_SCENE_PRESENTATION, type EtiquetteScene, type PlanScene } from "
 import type { ObjetEtiquete } from "./etiquettes-objets.js";
 import { type PlanDeVol, cameraALaProgression, instantsDesStations, planALaProgression, progressionVoisine } from "./plan-de-vol.js";
 import { CADRAGE_NEUTRE, type CadrageLecteur } from "./cadrage-lecteur.js";
+import { lireAnimationCalquesC2, type AnimationCalquesC2 } from "./presentation-calques.js";
 import type { Vec3 } from "./vecteur.js";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,6 +28,7 @@ export interface SceneLecteur {
   readonly etiquettes: readonly EtiquetteScene[];
   /** Porte d'entrée et baies vitrées étiquetées ; vide pour une scène préparée avant elles. */
   readonly objets: readonly ObjetEtiquete[];
+  readonly animationCalquesC2?: AnimationCalquesC2;
 }
 
 /** Lit la scène préparée ; `null` si ce n'est pas une scène de présentation. */
@@ -36,7 +38,9 @@ export function lireSceneLecteur(json: Json): SceneLecteur | null {
   const plans = (f["plans"] ?? []) as PlanScene[];
   const etiquettes = ((json["nodes"] ?? []) as Json[]).map((n) => n["extras"]?.["fadi"]?.["etiquette"] as EtiquetteScene | undefined).filter((e): e is EtiquetteScene => !!e);
   const objets = ((json["nodes"] ?? []) as Json[]).map((n) => n["extras"]?.["fadi"]?.["objet"] as ObjetEtiquete | undefined).filter((o): o is ObjetEtiquete => !!o);
+  const animation = lireAnimationCalquesC2(f["animationCalquesC2"]);
   return {
+    ...(animation ? { animationCalquesC2: animation } : {}),
     nom: typeof f["nom"] === "string" ? f["nom"] : "",
     version: f["version"] === "allegee" ? "allegee" : "complete",
     plans,
