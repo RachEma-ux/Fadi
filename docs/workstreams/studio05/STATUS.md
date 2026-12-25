@@ -36,7 +36,7 @@ Diagramme GeoData publié dans Présenter › Vues (L12b), transmis au Portfolio
 
 ## ASP-L14 (21.12.2026), tranches a à e
 
-- a : rattachement immuable d'une étude à un projet (migration 0116), purge avec le projet.
+- a : rattachement immuable d'une étude à un projet (migration 0116), purge avec le projet. Confirmé avant le geste, dit définitif (25.12.2026).
 - b : publication figée `studio05.rapport-site/1` depuis la révision scellée, droits courants relus (0117).
 - c : proposition K5 et décision de l'administrateur de Fadi, quatre yeux (0118).
 - d : autorité Portfolio de Studio 05, écrite et testée, non montée (montage composite avec Studio 06 après L08c).

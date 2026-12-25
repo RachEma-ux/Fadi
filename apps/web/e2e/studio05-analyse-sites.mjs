@@ -1854,8 +1854,18 @@ try {
     assert.equal(await cadrer.getByRole("alert").filter({ hasText: /^Lecture des projets impossible/ }).count(), 0);
     assert.deepEqual(await choixProjet.locator("option").evaluateAll((os) => os.map((o) => o.value)), ["", PROJET_LIVRER.id]);
     await choixProjet.selectOption(PROJET_LIVRER.id);
-    const pose = await action("PUT", cheminLiee + "/rattachement", () =>
-      cadrer.getByRole("button", { name: "Rattacher au projet", exact: true }).click());
+    // Le rattachement est définitif : la confirmation le dit et nomme le projet ; renoncer n'envoie rien.
+    const rattacher = cadrer.getByRole("button", { name: "Rattacher au projet", exact: true });
+    const confirmation = etudesPage.getByRole("dialog", { name: "Rattacher définitivement l’étude ?", exact: true });
+    await rattacher.click();
+    await confirmation.getByText("Ce rattachement est définitif : l’étude ne pourra plus être détachée ni changer de projet.", { exact: true }).waitFor();
+    await confirmation.getByText("Projet de recette Livrer (P.905)", { exact: true }).waitFor();
+    await confirmation.locator("[data-annuler]").click();
+    await confirmation.waitFor({ state: "detached" });
+    assert.deepEqual(rattachementsPoses, []);
+    assert.equal(await choixProjet.inputValue(), PROJET_LIVRER.id);
+    await rattacher.click();
+    const pose = await action("PUT", cheminLiee + "/rattachement", () => confirmation.locator("[data-confirm]").click());
     assert.equal(pose.status(), 200);
     assert.deepEqual(rattachementsPoses, [{ projectId: PROJET_LIVRER.id }]);
     // Résumé de la section Projet : le nom, puis le code (consigne du 22.12.2026).

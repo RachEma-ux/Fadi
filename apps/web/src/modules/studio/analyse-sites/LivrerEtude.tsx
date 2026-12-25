@@ -7,6 +7,8 @@
  * avec son icône. Les droits affichés sont ceux que le serveur renvoie ; le serveur les relit à chaque geste.
  */
 import { Fragment, useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { ConfirmDialog } from "../../../components/comptes/ComptesUI";
 import { Icon, type IconName } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import {
@@ -69,6 +71,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   const [lecture, setLecture] = useState<Lecture>({ etat: "chargement" });
   const [generation, setGeneration] = useState(0);
   const [projetChoisi, setProjetChoisi] = useState("");
+  const [confirme, setConfirme] = useState(false);
   const [projets, setProjets] = useState<ListeProjets>({ etat: "repos" });
   const lectureProjets = useRef<AbortController | null>(null);
   const [conclusion, setConclusion] = useState("");
@@ -128,6 +131,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   useEffect(() => {
     setProjets({ etat: "repos" });
     setProjetChoisi("");
+    setConfirme(false);
     return () => lectureProjets.current?.abort();
   }, [chemin]);
 
@@ -212,6 +216,14 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   );
   const cible = publications[0] ?? null;
   const remise = remiseCourante(transmissions);
+  const projetAConfirmer = projets.etat === "pret" ? projets.liste.find((p) => p.id === projetChoisi) : undefined;
+  const rattacher = () => {
+    setConfirme(false);
+    void geste("projet", async () => {
+      await apiRequest(chemin + "/rattachement", { method: "PUT", body: JSON.stringify({ projectId: projetChoisi }) });
+      recharger();
+    });
+  };
   const badge = BADGES[remise?.etat ?? "aucune"];
   const remiseVivante = remise !== null && remise.etat !== "retiree";
   const projetTexte = r.nomme ? projetAffiche(r.nomme) : r.projet ?? "";
@@ -253,11 +265,13 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
                       {projets.liste.map((p) => <option key={p.id} value={p.id} translate="no">{projetAffiche(p)}</option>)}
                     </select>
                   </label>
-                  <Bouton icone="folder" disabled={!projetChoisi || enCours} onClick={() => void geste("projet", async () => {
-                    await apiRequest(chemin + "/rattachement", { method: "PUT", body: JSON.stringify({ projectId: projetChoisi }) });
-                    recharger();
-                  })}>{M.rattacher}</Bouton>
+                  <Bouton icone="folder" disabled={!projetChoisi || enCours} onClick={() => setConfirme(true)}>{M.rattacher}</Bouton>
                   <p className="as-aide">{M.rattachementFige}</p>
+                  {confirme && projetAConfirmer && createPortal(
+                    <ConfirmDialog title={M.confirmerRattachement} confirmLabel={M.rattacher} onClose={() => setConfirme(false)} onConfirm={rattacher}>
+                      <p><strong translate="no">{projetAffiche(projetAConfirmer)}</strong></p>
+                      <p>{M.rattachementDefinitif}</p>
+                    </ConfirmDialog>, document.body)}
                 </>
               )}
             </>

@@ -19371,6 +19371,8 @@
 "Rattacher à un projet": "Attach to a project",
 "Lecture des projets modifiables…": "Reading editable projects…",
 "Lecture des projets impossible. Réessayez.": "Projects could not be read. Try again.",
+"Rattacher définitivement l’étude ?": "Attach the study permanently?",
+"Ce rattachement est définitif : l’étude ne pourra plus être détachée ni changer de projet.": "This attachment is permanent: the study can no longer be detached or moved to another project.",
 "Une étude rattachée le reste : elle se publie pour ce projet seulement.": "An attached study stays attached: it is published for this project only.",
 "Vos droits": "Your rights",
 "lecture": "read",

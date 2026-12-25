@@ -4,6 +4,7 @@
 // l'autre comme zone de contexte. Dans Livrer, avant l'envoi, l'auteur lit exactement ce que les membres liront de la
 // zone (nom et surface, ni forme ni position, nom réservé aux membres qui peuvent exporter) ; l'étude à zone de contexte
 // montre son motif, visible et non recouvert, et Publier reste inactif. La publication garde le nom et la surface figés.
+// Le rattachement à un projet, définitif, se confirme : la fenêtre le dit et nomme le projet.
 // Passages : FR 1280, FR 390, EN 1280, EN 390. CAPTURES=<dossier> enregistre les vues.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -20,12 +21,16 @@ const TEXTES = {
     etudes: "Études", choisir: "Choisir une étude", ouvrir: "Ouvrir", publier: "Publier", voir: "Voir",
     apercu: (s) => `Ce que les membres du projet liront de la zone d’étude : Zone d’étude : ${NOM_ZONE}, ${s} m². Ni sa forme ni sa position ; le nom n’est lu que par les membres qui peuvent exporter.`,
     vue: (s) => `Zone d’étude : ${NOM_ZONE}, ${s} m²`,
+    lireProjets: "Rattacher à un projet", projet: "Projet de rattachement", rattacher: "Rattacher au projet", rattachee: "Rattachée",
+    confirmer: "Rattacher définitivement l’étude ?", definitif: "Ce rattachement est définitif : l’étude ne pourra plus être détachée ni changer de projet.",
     motif: "Publication impossible pour l’instant : une zone de contexte ou de comparaison ne se publie pas encore.",
   },
   en: {
     etudes: "Studies", choisir: "Choose a study", ouvrir: "Open", publier: "Publish", voir: "View",
     apercu: (s) => `What project members will read of the study area: Study area: ${NOM_ZONE}, ${s} m². Neither its shape nor its position; the name is read only by members who can export.`,
     vue: (s) => `Study area: ${NOM_ZONE}, ${s} m²`,
+    lireProjets: "Attach to a project", projet: "Project to attach to", rattacher: "Attach to the project", rattachee: "Attached",
+    confirmer: "Attach the study permanently?", definitif: "This attachment is permanent: the study can no longer be detached or moved to another project.",
     motif: "Publication not possible yet: a context or comparison area cannot be published yet.",
   },
 };
@@ -72,12 +77,15 @@ try {
   const zoneRef = { id: String(zone.id), revision: String(zone.revision) };
   const etude = async (nom, role) => {
     const e = await api("POST", "/studio05/api/studies", { creationId: crypto.randomUUID(), configuration: configuration(nom),
-      selectionContexte: { ...ref, zones: [{ role, zone: zoneRef }] } });
-    await api("PUT", `/studio05/api/studies/${e.id}/rattachement`, { projectId: projet.id });
+      selectionContexte: { ...ref, zones: role ? [{ role, zone: zoneRef }] : [] } });
+    if (role) await api("PUT", `/studio05/api/studies/${e.id}/rattachement`, { projectId: projet.id });
     return String(e.id);
   };
   const avecZone = await etude("Étude avec zone d’étude", "zone-etude");
   const avecContexte = await etude("Étude avec zone de contexte", "contexte");
+  // Une étude sans projet par passage : le rattachement ne se fait qu'une fois.
+  const libres = [];
+  for (let i = 0; i < 4; i++) libres.push(await etude(`Étude sans projet ${i + 1}`, null));
   const session = await prep.storageState();
   await prep.close();
 
@@ -102,6 +110,29 @@ try {
       ]);
       await module.locator('nav a[href*="onglet=livrer"]').click();
     };
+
+    // Rattachement définitif : la confirmation le dit avant le geste et nomme le projet ; renoncer n'envoie rien.
+    const libre = libres.shift();
+    const poses = [];
+    page.on("request", (r) => { if (r.method() === "PUT" && r.url().endsWith("/rattachement")) poses.push(r.url()); });
+    await ouvrirEtude(libre);
+    const sectionProjet = module.locator('details[data-livrer-section="projet"]');
+    await sectionProjet.locator("summary").click();
+    await sectionProjet.getByRole("button", { name: t.lireProjets, exact: true }).click();
+    await sectionProjet.getByRole("combobox", { name: t.projet, exact: true }).selectOption(projet.id);
+    const rattacher = sectionProjet.getByRole("button", { name: t.rattacher, exact: true });
+    const confirmation = page.getByRole("dialog", { name: t.confirmer, exact: true });
+    await rattacher.click();
+    await motifVisible(confirmation.getByText(t.definitif, { exact: true }), `${langue} ${largeur} : « définitif » lisible avant le geste`);
+    await confirmation.getByText(`Projet de recette zone d’étude (${projet.code})`, { exact: true }).waitFor();
+    if (CAPTURES) await page.screenshot({ path: `${CAPTURES}/rattachement-${langue}-${largeur}.png` });
+    await page.keyboard.press("Escape");
+    await confirmation.waitFor({ state: "detached" });
+    assert.deepEqual(poses, [], "renoncer n'envoie rien");
+    await rattacher.click();
+    await confirmation.locator("[data-confirm]").click();
+    await sectionProjet.locator("summary").getByText(t.rattachee, { exact: true }).waitFor();
+    assert.equal(poses.length, 1);
 
     // Étude à zone d'étude : l'auteur lit, avant l'envoi, ce que les membres liront.
     await ouvrirEtude(avecZone);
