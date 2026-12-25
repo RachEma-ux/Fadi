@@ -186,13 +186,18 @@ try {
   await ecran.screenshot({ path: join(OUT, "5-publiee-390-en.png") });
   // Les couches d'exemple quittent le catalogue : les recettes suivantes de la même base ne les voient pas.
   // Retrait depuis le même écran : effet dit, motif demandé, confirmation.
-  await section("couche-publiee").click();
-  for (const v of [A, C]) {
+  for (const [v, langue] of [[A, "en"], [C, "fr"]]) {
+    const T = (x) => (langue === "en" ? EN[x] : x);
+    await page.evaluate((l) => localStorage.setItem("fadi.langue", l), langue);
+    await ouvrir();
+    await section("couche-publiee").click();
     await version(v).locator("[data-gd-geste='retirer']").click();
-    if (v === A) await ecran.screenshot({ path: join(OUT, "6-retrait-390-en.png") });
+    assert.equal(await version(v).getByText(T("Aucune carte ne l'utilise."), { exact: true }).count(), 1, "Utilisation dite une seule fois");
+    assert.equal(await version(v).getByRole("button", { name: T("Confirmer ce retrait") }).count(), 1);
+    await version(v).screenshot({ path: join(OUT, `6-retrait-390-${langue}.png`) });
     await version(v).locator("[data-gd-motif]").fill("Fin de la recette d'exemple");
     await version(v).locator("[data-gd-confirmer]").click();
-    await ecran.locator("[role='status']").filter({ hasText: v.titre }).filter({ hasText: EN["Version retirée."] }).waitFor();
+    await ecran.locator("[role='status']").filter({ hasText: v.titre }).filter({ hasText: T("Version retirée.") }).waitFor();
     assert.equal((await etat(v)).etat, "retiree");
   }
   assert.deepEqual(erreurs, []);
