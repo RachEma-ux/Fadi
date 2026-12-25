@@ -9,6 +9,7 @@ import {
 } from "../../../lib/moteur-3d/navigation-immersive";
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
+import type { NomOperation } from "./operations-langue";
 import { MiniPlanVisite, PortesVisite, placesDesPortes, type AccesPiece, type PorteVisible } from "./mini-plan-visite";
 import { PanneauPointsVisite } from "./points-visite-auteur";
 import { PointsDansLaVue, TexteEtapeVisite } from "./points-visite-ecran";
@@ -49,7 +50,7 @@ interface Props {
   /** Vrai : les points et les textes se lisent sans pouvoir être changés. */
   readonly lecture: boolean;
   /** Écrit les points dans le dessin, en un pas d'historique. */
-  readonly appliquer: (modele: Modele, libelle: string) => void;
+  readonly appliquer: (modele: Modele, libelle: NomOperation) => void;
 }
 
 const ICONES = {

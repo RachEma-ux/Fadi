@@ -12,6 +12,7 @@ import {
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { nomOperation, type NomOperation } from "./operations-langue";
 import "./points-visite-ecran.css";
 import "./points-visite-auteur.css";
 
@@ -73,7 +74,7 @@ export function PanneauPointsVisite({ modele, lecture, localCourant, ditLeLieu, 
   readonly localCourant: Id | null;
   /** Le contrôle qu'applique le lien client : un point retenu là-bas est annoncé ici. */
   readonly ditLeLieu: ControleLieu;
-  readonly appliquer: (modele: Modele, libelle: string) => void;
+  readonly appliquer: (modele: Modele, libelle: NomOperation) => void;
   /** Attend un objet touché dans la vue ; `null` si le signal l'interrompt. */
   readonly viser: (signal: AbortSignal) => Promise<AncrePoint | null>;
   readonly onFermer: () => void;
@@ -94,7 +95,7 @@ export function PanneauPointsVisite({ modele, lecture, localCourant, ditLeLieu, 
   const refuses = new Set(pointsRefuses(modele, ditLeLieu).map((p) => p.id));
   const sansTexte = locauxTries(modele).filter((l) => !etapes.some((x) => x.point.ancre.id === l.id));
 
-  const rendre = (r: ResultatPoint, libelle: string): boolean => {
+  const rendre = (r: ResultatPoint, libelle: NomOperation): boolean => {
     setErreur(r.ok ? null : r.erreur);
     if (r.ok && r.modele !== modele) appliquer(r.modele, libelle);
     return r.ok;
@@ -125,7 +126,7 @@ export function PanneauPointsVisite({ modele, lecture, localCourant, ditLeLieu, 
     if (!fiche) return;
     const { id, ancre, ...saisie } = fiche;
     const r = id ? modifierPointVisite(modele, id, saisie) : creerPointVisite(modele, ancre, saisie);
-    if (rendre(r, t(id ? "planche.visite.points.modifier" : "planche.visite.points.ajouter-point", { nom: fiche.nom.trim() }))) setFiche(null);
+    if (rendre(r, nomOperation(id ? "planche.visite.points.modifier" : ancre.genre === "local" ? "planche.visite.points.ajouter-etape" : "planche.visite.points.ajouter-point", { nom: fiche.nom.trim() }))) setFiche(null);
   };
   const reculer = () => {
     setErreur(null);
@@ -145,7 +146,7 @@ export function PanneauPointsVisite({ modele, lecture, localCourant, ditLeLieu, 
     if (r === modele) return;
     // La ligne change de place dans la page et perdrait le foyer.
     foyer.current = document.activeElement;
-    appliquer(r, t("planche.visite.points.titre"));
+    appliquer(r, nomOperation("planche.visite.points.titre"));
   };
   const poignee = (p: PointVisite) => (
     <button type="button" className="visite-auteur-poignee" translate="no" aria-label={t("planche.visite.points.deplacer", { nom: p.nom })} title={t("planche.visite.points.deplacer", { nom: p.nom })}
@@ -229,7 +230,7 @@ export function PanneauPointsVisite({ modele, lecture, localCourant, ditLeLieu, 
           {alerte}
         </div>
         <footer>
-          {fiche.id && <Supprimer avecIcone onSupprimer={() => { if (rendre(supprimerPointVisite(modele, fiche.id!), t("planche.visite.points.supprimer"))) setFiche(null); }} />}
+          {fiche.id && <Supprimer avecIcone onSupprimer={() => { if (rendre(supprimerPointVisite(modele, fiche.id!), nomOperation("planche.visite.points.supprimer"))) setFiche(null); }} />}
           <button type="button" className="est-principal" data-visite-auteur-enregistrer="" onClick={enregistrer}>{picto("check")}{t("planche.visite.points.enregistrer")}</button>
         </footer>
       </>,
@@ -265,8 +266,8 @@ export function PanneauPointsVisite({ modele, lecture, localCourant, ditLeLieu, 
                   </small>
                   {!present && !lecture && (
                     <span className="visite-auteur-duo">
-                      {onglet === "points" && <button type="button" onClick={() => void choisir((ancre) => rendre(modifierPointVisite(modele, p.id, { ancre }), t("planche.visite.points.rattacher")))}>{t("planche.visite.points.rattacher")}</button>}
-                      <Supprimer onSupprimer={() => rendre(supprimerPointVisite(modele, p.id), t("planche.visite.points.supprimer"))} />
+                      {onglet === "points" && <button type="button" onClick={() => void choisir((ancre) => rendre(modifierPointVisite(modele, p.id, { ancre }), nomOperation("planche.visite.points.rattacher")))}>{t("planche.visite.points.rattacher")}</button>}
+                      <Supprimer onSupprimer={() => rendre(supprimerPointVisite(modele, p.id), nomOperation("planche.visite.points.supprimer"))} />
                     </span>
                   )}
                 </div>
