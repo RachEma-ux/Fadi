@@ -1,0 +1,120 @@
+import * as THREE from "three";
+import { describe, expect, it } from "vitest";
+import { objetTouche, regrouperObjets, reunirTraits } from "./niveaux-de-detail";
+
+/** Tirage reproductible (mulberry32). */
+const tirage = (graine: number) => () => {
+  graine = (graine + 0x6d2b79f5) | 0;
+  let t = Math.imul(graine ^ (graine >>> 15), 1 | graine);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const P = (...l: number[][]) => l.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+const plein = (couleur: string, pts: THREE.Vector3[]) => new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: couleur }));
+const tirets = (couleur: string, pts: THREE.Vector3[]) => {
+  const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: couleur, dashSize: 2, gapSize: 1 }));
+  l.computeLineDistances();
+  return l;
+};
+/** Segments dessinés, avec leur couleur et leurs longueurs cumulées : ce que l'écran montre. */
+const segments = (g: THREE.Object3D): string[] => g.children.flatMap((o) => {
+  const l = o as THREE.Line & { isLineSegments?: boolean }, p = l.geometry.getAttribute("position"), d = l.geometry.getAttribute("lineDistance"), r: string[] = [];
+  for (let i = 0; i + 1 < p.count; i += l.isLineSegments ? 2 : 1) {
+    r.push(JSON.stringify([(l.material as THREE.LineBasicMaterial).color.getHex(), l.userData["groupe"] ?? null, [i, i + 1].map((k) => [p.getX(k), p.getY(k), p.getZ(k), d?.getX(k) ?? null])]));
+  }
+  return r;
+}).sort();
+
+describe("traits réunis", () => {
+  it("mêmes segments, mêmes couleurs, mêmes tirets ; un objet par style et par étage", () => {
+    const g = new THREE.Group();
+    for (let i = 0; i < 20; i++) {
+      const a = plein(i % 2 ? "#222222" : "#ff0000", P([i, 0, 0], [i, 1, 0], [i, 1, 2]));
+      if (i >= 10) a.userData["groupe"] = "n2";
+      g.add(a, tirets("#222222", P([i, 0, 0], [i, 5, 0], [i + 1, 5, 0.5])));
+    }
+    const avant = segments(g);
+    reunirTraits(g);
+    expect(segments(g)).toEqual(avant);
+    expect(g.children).toHaveLength(5);
+  });
+  it("un trait suivi un par un, un maillage ou un trait déplacé restent seuls, à leur rang", () => {
+    const g = new THREE.Group(), suivi = plein("#222222", P([0, 0, 0], [1, 0, 0])), bouge = plein("#222222", P([0, 0, 0], [1, 0, 0])), m = new THREE.Mesh();
+    bouge.position.x = 3;
+    g.add(m, plein("#222222", P([0, 0, 0], [0, 1, 0])), suivi, plein("#222222", P([0, 0, 0], [0, 0, 1])), bouge);
+    reunirTraits(g, new Set([suivi]));
+    expect(g.children.map((o) => [m, suivi, bouge].indexOf(o as never))).toEqual([0, -1, 1, 2]);
+    expect(g.children.every((o) => o.parent === g)).toBe(true);
+  });
+});
+
+/** Boîtes tournées, agrandies ou en miroir, en trois matières dont une transparente, sous un nœud lui-même tourné. */
+function scene(nombre: number): THREE.Group {
+  const h = tirage(302), racine = new THREE.Group(), noeud = new THREE.Group();
+  const matieres = [new THREE.MeshStandardMaterial({ color: "red" }), new THREE.MeshStandardMaterial({ color: "blue" }), new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5 })];
+  noeud.rotation.set(-Math.PI / 2, 0, 0.3);
+  for (let i = 0; i < nombre; i++) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.5 + h(), 0.5 + h(), 0.5 + h()), matieres[i % 3]);
+    m.geometry.clearGroups();
+    m.name = `Objet ${i}`;
+    m.userData = { rang: i };
+    m.position.set(h() * 12, h() * 12, h() * 12);
+    m.rotation.set(h() * 6, h() * 6, h() * 6);
+    m.scale.set(1 + h(), 1, i % 4 === 0 ? -1 : 1);
+    noeud.add(m);
+  }
+  const etiquette = new THREE.Object3D();
+  etiquette.name = "étiquette";
+  noeud.add(etiquette);
+  racine.add(noeud);
+  racine.position.set(3, 1, 2);
+  racine.updateMatrixWorld(true);
+  return racine;
+}
+
+describe("objets regroupés par matière", () => {
+  it("un rayon touche le même objet, au même point, sur la même face", () => {
+    const avant = scene(90), apres = scene(90), h = tirage(7), rayon = new THREE.Raycaster();
+    regrouperObjets(apres);
+    let touches = 0;
+    for (let i = 0; i < 1500; i++) {
+      rayon.set(new THREE.Vector3(h() * 50 - 20, h() * 50 - 20, h() * 50 - 20), new THREE.Vector3());
+      rayon.ray.direction.copy(new THREE.Vector3(3 + h() * 12, 1 + h() * 12, 2 - h() * 12).sub(rayon.ray.origin).normalize());
+      const [a, b] = [avant, apres].map((r) => rayon.intersectObject(r, true)[0]);
+      expect(!!a).toBe(!!b);
+      if (!a || !b) continue;
+      touches++;
+      expect(objetTouche(b)).toEqual({ nom: a.object.name, donnees: a.object.userData });
+      expect(b.point.distanceTo(a.point)).toBeLessThan(1e-4);
+      const n = (x: THREE.Intersection) => x.face!.normal.clone().transformDirection(x.object.matrixWorld);
+      // Face d'un objet en miroir : three.js rend la normale géométrique, au signe du miroir près.
+      expect(Math.abs(n(a).dot(n(b)))).toBeGreaterThan(0.9999);
+    }
+    expect(touches).toBeGreaterThan(300);
+  });
+  it("un lot par matière opaque ; objets transparents et étiquettes gardent leur place", () => {
+    const r = scene(90), noms: string[] = [], transparents: string[] = [];
+    regrouperObjets(r);
+    r.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) ((m.material as THREE.Material).transparent ? transparents : noms).push(m.name);
+      else if (o.name) noms.push(o.name);
+    });
+    expect(noms).toEqual(["étiquette", "", ""]);
+    expect(transparents).toHaveLength(30);
+  });
+  it("les normales suivent la rotation, l'échelle et le miroir", () => {
+    const r = scene(60);
+    regrouperObjets(r);
+    r.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || (m.material as THREE.Material).transparent) return;
+      const p = m.geometry.getAttribute("position"), n = m.geometry.getAttribute("normal"), k = m.geometry.index!;
+      const v = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number) => new THREE.Vector3().fromBufferAttribute(a, k.getX(i));
+      for (let i = 0; i < k.count; i += 3) {
+        const [a, b, c] = [v(p, i), v(p, i + 1), v(p, i + 2)];
+        expect(b.sub(a).cross(c.sub(a)).normalize().dot(v(n, i))).toBeGreaterThan(0.999);
+      }
+    });
+  });
+});

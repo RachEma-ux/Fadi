@@ -13,6 +13,7 @@ import * as THREE from "three";
 import { creerCiel, creerReflets, preparerReflet, type Reflets } from "./ciel-reflets";
 import { NOMBRES, nombreEcran } from "../../../lib/i18n";
 import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
+import { regrouperObjets } from "../../../lib/moteur-3d/niveaux-de-detail";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
@@ -341,6 +342,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         });
         scene3.add(gltf.scene);
         gltf.scene.updateMatrixWorld(true);
+        regrouperObjets(gltf.scene);
         // Lumière des pièces (X-357), calculée à la préparation pour cet éclairage-ci : elle remplace la lumière d'ambiance.
         // Un autre ciel ou un autre soleil que ceux du calcul : la scène garde l'éclairage ordinaire.
         const lumiere = portee && (uniforme || portee.lumiere.cle === eclairageDuCalcul(ecl, vers)?.cle) ? portee.lumiere : null;

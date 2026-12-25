@@ -23,6 +23,7 @@ import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
 import { CalqueRelief } from "../../../lib/moteur-3d/calque-relief";
 import type { TuileTerrainMaillee } from "../../../lib/moteur-3d/terrain-multiechelle";
+import { reunirTraits } from "../../../lib/moteur-3d/niveaux-de-detail";
 import { borneSensibilite, facteurPan, interpreterMolette } from "../../../lib/moteur-3d/navigation";
 import { vider as viderRessources } from "../../../lib/moteur-3d/ressources-gpu";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
@@ -2732,6 +2733,8 @@ export class VuePlanche {
     const suivre = (debut: number, groupe: string | null | undefined): void => {
       if (groupe) for (const o of this.groupeAnnotations.children.slice(debut)) o.userData["groupe"] = groupe;
     };
+    /** Traits montrés ou cachés avec leur étiquette : ils restent dessinés un par un. */
+    const traitsSuivis = new Set<THREE.Object3D>();
     // Choisie seule, une annotation reste lisible derrière une face ; dans une sélection multiple (Tout sélectionner), non.
     const seule = sel.size === 1;
     const etiquette = (texte: string, point: Vec3, classe: string, jugement?: Etiquette["jugement"], groupe?: string): void => {
@@ -2826,6 +2829,7 @@ export class VuePlanche {
         if (t.entite && !affiche!.entite(t.chemin, t.entite)) continue;
         const trait = plein(cs(t.id, "#333333"), [t.ancre, t.position]);
         this.groupeAnnotations.add(trait);
+        if (t.entite) traitsSuivis.add(trait);
         const groupe = etages ? groupeDuTexte(reel, etages, eclate!.etat, t) : null;
         suivre(this.groupeAnnotations.children.length - 1, groupe);
         // Texte libre, sans composant : toujours montré.
@@ -2914,6 +2918,7 @@ export class VuePlanche {
       const couleur = sel.has(p.id) ? "#e8891c" : "#8a8a8a";
       this.groupeAnnotations.add(...rectanglePlan(p.origine, p.u, p.w, p.demiU, p.demiW, couleur, p.inverse ? v3(p.normale).multiplyScalar(-1) : v3(p.normale), pas));
     }
+    reunirTraits(this.groupeAnnotations, traitsSuivis);
   }
 
   /**
