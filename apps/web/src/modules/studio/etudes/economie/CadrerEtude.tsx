@@ -54,7 +54,8 @@ export function empreinteEditeur(saisie: SaisieCadre, sources: readonly SourceVu
 }
 
 /** Issue de « Repartir de cette révision » : créée, ou refusée avec son texte (la révision reste consultable). */
-export type IssueReprise = { ok: true } | { ok: false; texte: string };
+/** `inconnue` : le serveur n'a pas répondu ; la même demande peut se rejouer, ou les révisions se relire. */
+export type IssueReprise = { ok: true } | { ok: false; texte: string; inconnue?: true };
 
 /**
  * Texte d'un refus du serveur pour « Repartir » (aucune révision n'a été créée), ou `null` si l'issue est inconnue :
@@ -72,12 +73,13 @@ export function texteRefusReprise(e: unknown): string | null {
 }
 
 /**
- * Issue d'une reprise sans réponse, d'après l'étude relue : tête inchangée, rien n'a été créé ; une révision de plus
+ * Issue d'une reprise sans réponse, d'après l'étude relue : tête inchangée, rien n'est visible pour l'instant (la demande
+ * peut encore aboutir) ; une révision de plus
  * qui reprend `reprise`, elle a été créée ; sinon une autre révision est arrivée entre-temps. Pur.
  */
 export function issueRelue(avant: number, reprise: number, relue: { revision: number; revisions: readonly RevisionListe[] }):
-  "non-creee" | "creee" | "autre" {
-  if (relue.revision === avant) return "non-creee";
+  "non-visible" | "creee" | "autre" {
+  if (relue.revision === avant) return "non-visible";
   const tete = relue.revisions.find((r) => r.revision === relue.revision);
   return relue.revision === avant + 1 && tete?.reprise_de === reprise ? "creee" : "autre";
 }
@@ -761,9 +763,10 @@ export function useEtudeEconomique() {
   /**
    * Identifiant de la demande de reprise en cours, gardé jusqu'à une réponse du serveur : un nouvel essai après une
    * réponse perdue rejoue la même demande (même réponse, aucune seconde révision) au lieu de finir en conflit.
+   * `relireSeulement` : après un résultat inconnu, relit les révisions sans rien envoyer.
    */
   const demandeReprise = useRef<{ cle: string; requestId: string } | null>(null);
-  const reprendreRevision = useCallback(async (revision: number): Promise<IssueReprise> => {
+  const reprendreRevision = useCallback(async (revision: number, relireSeulement = false): Promise<IssueReprise> => {
     if (!ouverte) return { ok: false, texte: MV.echecReprise };
     if (modifiee) return { ok: false, texte: MV.modifications };
     if (conflitEnAttente.current) return { ok: false, texte: M.conflitChoix };
@@ -772,17 +775,35 @@ export function useEtudeEconomique() {
     setOccupe(true);
     enReprise.current = true;
     setReprise(true);
-    setAvis({ ton: "info", texte: M.repriseEnCours });
+    const enCours = relireSeulement ? MV.relectureEnCours : M.repriseEnCours;
+    setAvis({ ton: "info", texte: enCours });
     const base = `${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(ouverte.id)}`;
     const cle = `${ouverte.id}:${revision}:${ouverte.revision}`;
     if (demandeReprise.current?.cle !== cle) demandeReprise.current = { cle, requestId: crypto.randomUUID() };
     const { requestId } = demandeReprise.current;
-    let resultat: IssueReprise = { ok: false, texte: MV.resultatInconnu };
+    let resultat: IssueReprise = { ok: false, texte: MV.resultatInconnu, inconnue: true };
     let creee = revision;
     const refuser = (texte: string): never => { resultat = { ok: false, texte }; throw new EnvoiRefuse(); };
+    const inconnu = (texte: string): never => { resultat = { ok: false, texte, inconnue: true }; throw new EnvoiRefuse(); };
     const issue = await envoyer({ ...controle.etat().saisie, demande: requestId }, async (tete, signal) => {
       const attendue = tete?.revision ?? ouverte.revision;
       const relire = () => lireTete(ouverte.id, signal);
+      // Ce que le serveur a fait se relit ; la demande gardée se rejoue sans rien créer deux fois.
+      const issueInconnue = async (): Promise<Issue> => {
+        let l: Awaited<ReturnType<typeof relire>>;
+        try { l = await relire(); } catch (e) {
+          if (signal.aborted) throw e;
+          return inconnu(MV.resultatInconnu);
+        }
+        const suite = issueRelue(attendue, revision, l.o);
+        if (suite === "non-visible") return inconnu(MV.nonVisible);
+        demandeReprise.current = null;
+        // Une autre révision est arrivée : relue à la demande de la personne, elle s'affiche avec le choix du conflit.
+        if (suite === "autre") { if (relireSeulement) throw new TeteDepassee(l); return refuser(M.conflit); }
+        creee = l.o.revision;
+        return { type: "enregistree", ...l };
+      };
+      if (relireSeulement) return issueInconnue();
       let r: { revision: number };
       try {
         r = await apiRequest<{ revision: number }>(`${base}/versions/${revision}/repartir`, {
@@ -793,15 +814,7 @@ export function useEtudeEconomique() {
         if (signal.aborted) throw e;
         const refus = texteRefusReprise(e);
         if (refus !== null) { demandeReprise.current = null; return refuser(refus); }
-        // Réponse perdue : ce que le serveur a fait se relit ; la demande gardée se rejoue sans rien créer deux fois.
-        let l: Awaited<ReturnType<typeof relire>>;
-        try { l = await relire(); } catch { return refuser(MV.resultatInconnu); }
-        const suite = issueRelue(attendue, revision, l.o);
-        if (suite === "non-creee") return refuser(MV.nonCreee);
-        demandeReprise.current = null;
-        if (suite === "autre") return refuser(M.conflit);
-        creee = l.o.revision;
-        return { type: "enregistree", ...l };
+        return issueInconnue();
       }
       demandeReprise.current = null;
       creee = r.revision;
@@ -822,7 +835,7 @@ export function useEtudeEconomique() {
     });
     enReprise.current = false;
     setReprise(false);
-    setAvis((av) => (av?.texte === M.repriseEnCours ? null : av));
+    setAvis((av) => (av?.texte === enCours ? null : av));
     if (issue.type === "abandon") return resultat;
     setOccupe(false);
     if (issue.type === "enregistree") {
@@ -837,10 +850,10 @@ export function useEtudeEconomique() {
     }
     if (issue.type === "conflit") return { ok: false, texte: M.conflit };
     if (repriseARelire.current && !resultat.ok) setAvis({ ton: "avertissement", texte: resultat.texte, relire: true });
-    if (issue.type === "refus") return issue.erreur instanceof EnvoiRefuse ? resultat : { ok: false, texte: MV.resultatInconnu };
+    if (issue.type === "refus") return issue.erreur instanceof EnvoiRefuse ? resultat : { ok: false, texte: MV.resultatInconnu, inconnue: true };
     return resultat;
   }, [ouverte, modifiee, controle, envoyer, lireTete, fermerConsultation, charger, setARelire]);
-  const repartir = useCallback((revision: number) => suivre(reprendreRevision(revision)), [suivre, reprendreRevision]);
+  const repartir = useCallback((revision: number, relireSeulement?: boolean) => suivre(reprendreRevision(revision, relireSeulement)), [suivre, reprendreRevision]);
 
   /** Conflit : la version enregistrée entre-temps remplace la saisie, rien n'est envoyé. */
   const reprendreAutre = useCallback(() => {

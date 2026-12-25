@@ -15,7 +15,10 @@ const L = {
     cadrer: "Cadrer", publier: "Publier", analyser: "Analyser", nomScenario: "Nom du scénario",
     nonEnregistre: "Des scénarios ont changé depuis la révision enregistrée. La publication reprend la révision enregistrée : enregistrez d’abord pour publier vos changements.", question: "Question étudiée", projet: "Projet PRJ-01, Résidence de recette", aucunePublication: "Aucune publication pour cette étude.",
     revision: (n) => `Révision ${n}`, publierRapport: "Publier le rapport", publicationEcrite: "Une conclusion ou une limite est écrite dans Publier : publiez-la ou effacez-la.", conclusion: "Conclusion de l’auteur (facultatif)",
-    comparaison: "A comparée à B", aJour: "À jour", posterieure: "Révision postérieure", modifies: "Scénarios modifiés depuis :",
+    comparaison: "A comparée à B", aJour: "À jour", nonEvaluee: "Situation non évaluée",
+    publicationIllisible: "Les repères de comparaison de cette publication sont illisibles.",
+    etudeIllisible: "L’étude actuelle est illisible : la situation des publications ne peut pas être évaluée.",
+    refusRapport: "Cette publication ne s’ouvre pas : le rapport enregistré ne correspond plus à son empreinte.", posterieure: "Révision postérieure", modifies: "Scénarios modifiés depuis :",
     publieeLe: "Publiée le 21.12.2026", proposer: "Proposer la transmission", joindre: "Joindre la conclusion de l’auteur",
     proposee: "Transmission proposée.", enAttente: "En attente de décision", demande: (n) => `Demande ${n}`,
     autonome: "Cette étude n’est rattachée à aucun projet : elle se publie, mais ne se transmet pas.",
@@ -29,7 +32,10 @@ const L = {
     cadrer: "Scope", publier: "Publish", analyser: "Analyse", nomScenario: "Scenario name",
     nonEnregistre: "Some scenarios have changed since the saved revision. Publishing uses the saved revision: save first to publish your changes.", question: "Question studied", projet: "Project PRJ-01, Résidence de recette", aucunePublication: "No publication for this study.",
     revision: (n) => `Revision ${n}`, publierRapport: "Publish the report", publicationEcrite: "A conclusion or limitation is written in Publish: publish it or clear it.", conclusion: "Author’s conclusion (optional)",
-    comparaison: "A compared with B", aJour: "Up to date", posterieure: "Later revision", modifies: "Scenarios changed since:",
+    comparaison: "A compared with B", aJour: "Up to date", nonEvaluee: "Status not evaluated",
+    publicationIllisible: "The comparison references of this publication cannot be read.",
+    etudeIllisible: "The current study cannot be read: the status of the publications cannot be evaluated.",
+    refusRapport: "This publication cannot be opened: the stored report no longer matches its fingerprint.", posterieure: "Later revision", modifies: "Scenarios changed since:",
     publieeLe: "Published on 21/12/2026", proposer: "Propose the transmission", joindre: "Attach the author’s conclusion",
     proposee: "Transmission proposed.", enAttente: "Awaiting decision", demande: (n) => `Request ${n}`,
     autonome: "This study is not attached to a project: it can be published but not transmitted.",
@@ -127,7 +133,7 @@ async function intercepter(context, appels, etat) {
     if (m && methode === "GET") {
       if (etat.verrouListe?.[m[1]]) await etat.verrouListe[m[1]].promesse;
       return json({ publications: etat.publications.filter((p) => p.etude === m[1]).map((p) => ({
-        id: p.id, revision: p.revision, empreinte: EMPREINTE, scenarios: [], publieLe: "2026-12-21T09:00:00Z", situation: p.situation })).reverse() });
+        id: p.id, revision: p.revision, empreinte: EMPREINTE, scenarios: [], publieLe: "2026-12-21T09:00:00Z", situation: p.situation, refus: p.refus ?? null })).reverse() });
     }
     if (m && methode === "POST") {
       if (etat.verrouPublication) await etat.verrouPublication.promesse;
@@ -401,6 +407,31 @@ async function verifier(page, appels, etat, langue) {
   await demander();
   await fenetre.locator("[data-confirm]").click();
   await page.waitForFunction(() => document.activeElement?.matches('[data-studio-publier-limite="0"]'));
+  await transition.locator('[data-studio-publier-limite="0"]').fill("");
+
+  // STU-365 : une publication illisible garde sa ligne, sans rien changer aux autres ; « Ouvrir » dit pourquoi il refuse.
+  const illisible = { etat: "non-evaluee", motif: "publication-illisible" };
+  etat.publications.push({ id: "31", etude: "1", revision: 1, corps: null, situation: illisible },
+    { id: "32", etude: "1", revision: 1, corps: null, situation: illisible, refus: "rapport-illisible" });
+  await ouvrirEtude(page, T, etat, "1");
+  await page.getByRole("tab", { name: T.publier, exact: true }).click();
+  for (const p of ["31", "32"]) assert.equal(await liste.locator(`[data-studio-publication="${p}"] [data-studio-publication-situation="non-evaluee"]`).innerText(), T.nonEvaluee);
+  assert.equal(await liste.getByText(T.publicationIllisible, { exact: true }).count(), 2);
+  assert.equal(await liste.locator('[data-studio-publication="11"] [data-studio-publication-situation]').innerText(), T.aJour);
+  assert.equal(await liste.locator('[data-studio-publication-ouvrir="31"]').isDisabled(), false);
+  assert.equal(await liste.locator('[data-studio-publication-ouvrir="32"]').isDisabled(), true);
+  await liste.getByText(T.refusRapport, { exact: true }).waitFor();
+  assert.equal(await liste.locator("[data-studio-publications-etude-illisible]").count(), 0);
+  await capturer(page, `stu365-publication-illisible-${langue}-${largeur}`);
+  // Étude actuelle illisible : dit une seule fois, au-dessus de la liste ; la liste est relue au retour d'une publication.
+  for (const p of etat.publications) if (p.etude === "1" && p.situation !== illisible) p.situation = { etat: "non-evaluee", motif: "etude-illisible" };
+  await liste.locator('[data-studio-publication-ouvrir="11"]').click();
+  await panneau.getByText(T.etudeIllisible, { exact: true }).waitFor();
+  await panneau.locator("[data-studio-publication-retour]").click();
+  await liste.locator("[data-studio-publications-etude-illisible]").waitFor();
+  assert.equal(await panneau.getByText(T.etudeIllisible, { exact: true }).count(), 1);
+  assert.equal(await liste.locator('[data-studio-publication-situation="non-evaluee"]').count(), 4);
+  await capturer(page, `stu365-etude-illisible-${langue}-${largeur}`);
 
   // Administration : sans double authentification, la page renvoie vers Mon compte.
   etat.mfa = true;

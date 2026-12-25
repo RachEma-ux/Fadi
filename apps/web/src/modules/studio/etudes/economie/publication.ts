@@ -5,10 +5,13 @@
 export type Langue = "fr" | "en";
 
 export interface ProjetRattache { id: string; code: string; nom: string }
-export type Situation = { etat: "a-jour" } | { etat: "revision-posterieure"; scenariosModifies: string[]; scenariosRetires: string[] };
-export interface PublicationListee { id: string; revision: number; publieLe: string; situation: Situation | null }
+export type Situation = { etat: "a-jour" } | { etat: "revision-posterieure"; scenariosModifies: string[]; scenariosRetires: string[] }
+  | { etat: "non-evaluee"; motif: "publication-illisible" | "etude-illisible" | null };
+/** `refus` : pourquoi le serveur ne peut pas ouvrir la publication ; `null` si elle s'ouvre. */
+export type RefusOuverture = "etude-publiee-illisible" | "rapport-illisible";
+export interface PublicationListee { id: string; revision: number; publieLe: string; situation: Situation; refus: RefusOuverture | null }
 export interface PublicationDetail {
-  id: string; revision: number; publieLe: string; conclusion: string | null; situation: Situation | null;
+  id: string; revision: number; publieLe: string; conclusion: string | null; situation: Situation;
   /** Revue D #881 : une source du rapport n'est plus disponible ; le rapport n'est plus servi ni transmissible. */
   suspendue: boolean;
 }
@@ -33,17 +36,20 @@ export function lireProjet(v: unknown): ProjetRattache | null {
   return objet(v) && texte(v.id) && typeof v.code === "string" && typeof v.nom === "string" ? { id: v.id, code: v.code, nom: v.nom } : null;
 }
 
-function lireSituation(v: unknown): Situation | null {
-  if (!objet(v)) return null;
+/** Une situation absente ou inconnue est « non évaluée », sans motif : jamais tue, jamais « à jour ». */
+function lireSituation(v: unknown): Situation {
+  if (!objet(v)) return { etat: "non-evaluee", motif: null };
   if (v.etat === "a-jour") return { etat: "a-jour" };
   const modifies = textes(v.scenariosModifies), retires = textes(v.scenariosRetires);
-  return v.etat === "revision-posterieure" && modifies && retires ? { etat: "revision-posterieure", scenariosModifies: modifies, scenariosRetires: retires } : null;
+  return v.etat === "revision-posterieure" && modifies && retires ? { etat: "revision-posterieure", scenariosModifies: modifies, scenariosRetires: retires }
+    : { etat: "non-evaluee", motif: v.motif === "publication-illisible" || v.motif === "etude-illisible" ? v.motif : null };
 }
 
 export function lirePublications(brut: unknown): PublicationListee[] {
   const liste = objet(brut) && Array.isArray(brut.publications) ? brut.publications : [];
   return liste.flatMap((p: unknown) => (objet(p) && texte(p.id) && entier(p.revision) && texte(p.publieLe)
-    ? [{ id: p.id, revision: p.revision, publieLe: p.publieLe, situation: lireSituation(p.situation) }] : []));
+    ? [{ id: p.id, revision: p.revision, publieLe: p.publieLe, situation: lireSituation(p.situation),
+      refus: p.refus === "etude-publiee-illisible" || p.refus === "rapport-illisible" ? p.refus : null }] : []));
 }
 
 export function lireDetail(brut: unknown): PublicationDetail | null {

@@ -233,6 +233,30 @@ export function situationPublication(p: Pick<PublicationEconomique, "cles" | "et
   return { etat: "revision-posterieure", scenariosModifies: modifies, scenariosRetires: retires };
 }
 
+/** Situation affichée d'une publication : « non évaluée », avec son motif, quand la comparaison ne peut pas se faire. */
+export type SituationAffichee = ReturnType<typeof situationPublication> | { etat: "non-evaluee"; motif: "publication-illisible" | "etude-illisible" };
+
+/** Clés figées telles qu'enregistrées ; `null` si elles sont illisibles (une publication porte au moins un scénario). */
+function lireCles(brut: unknown): PublicationEconomique["cles"] | null {
+  if (!Array.isArray(brut) || brut.length === 0) return null;
+  // La clé est le texte canonique des entrées du scénario : sa longueur n'est pas bornée.
+  const plein = (v: unknown) => typeof v === "string" && v !== "";
+  const lisibles = brut.every((c: unknown) => typeof c === "object" && c !== null
+    && plein((c as Record<string, unknown>)["scenario"]) && plein((c as Record<string, unknown>)["cle"]));
+  return lisibles ? (brut as PublicationEconomique["cles"]) : null;
+}
+
+/**
+ * (STU-365) Situation d'une publication relue de la base : des clés illisibles ou une étude actuelle illisible (`null`)
+ * donnent « non évaluée », jamais une erreur ni « à jour ». Une publication illisible ne touche donc pas les autres.
+ */
+export function situationAffichee(p: { readonly cles: unknown; readonly etudeRevision: number }, etude: EtudeEconomique | null, revisionCourante: number): SituationAffichee {
+  const cles = lireCles(p.cles);
+  if (!cles) return { etat: "non-evaluee", motif: "publication-illisible" };
+  if (!etude) return { etat: "non-evaluee", motif: "etude-illisible" };
+  return situationPublication({ cles, etudeRevision: p.etudeRevision }, etude, revisionCourante);
+}
+
 /** Référence K5 d'une publication d'une étude rattachée : la variante est l'identifiant de la publication. */
 export function referenceK5Publication(p: PublicationEconomique, publicationId: string): ReferenceEtudeStudio | null {
   if (p.rattachement.type !== "projet" || !texteContrat(publicationId)) return null;
