@@ -956,3 +956,18 @@
 .geodata-page .gd-analyse-calcul label{flex-basis:100%;font-size:12px}
 .geodata-page .gd-analyse-calcul select{min-height:44px;flex:1;min-width:150px}
 .geodata-page .gd-analyse-calcul button{min-height:44px}
+/* STU-012 : découpage des couches dans une zone. */
+.geodata-page .gd-formes-zone button,.geodata-page .gd-decouper,.geodata-page .gd-decoupage button,.geodata-page [data-gd-zone-par-coordonnees] button[type="submit"]{display:inline-flex;align-items:center;gap:6px}
+.geodata-page .gd-decoupage{border:1px solid var(--gd-ligne);border-radius:8px;background:var(--gd-fond);padding:10px;margin-top:8px}
+.geodata-page .gd-decoupage h4,.geodata-page .gd-decoupage-ancien{display:flex;align-items:center;gap:6px;margin:0 0 6px}
+.geodata-page .gd-decoupage-ancien{color:var(--gd-alerte)}
+.geodata-page .gd-decoupage p{margin:0 0 6px}
+.geodata-page .gd-decoupage ul{margin:0 0 6px;padding-left:18px}
+.geodata-page .gd-decoupage-avis{border-left:3px solid var(--gd-alerte);padding:2px 0 2px 10px;margin:8px 0}
+.geodata-page .gd-decoupage dl{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:0 0 8px}
+.geodata-page .gd-decoupage dd{margin:0;font-weight:600;text-align:right;white-space:nowrap}
+.geodata-page .gd-decoupage-nombre{white-space:nowrap}
+.geodata-page .gd-decoupage th,.geodata-page .gd-decoupage td{padding:5px 3px;text-align:right;border-top:1px solid var(--gd-ligne);vertical-align:top}
+.geodata-page .gd-decoupage th:first-child{text-align:left;overflow-wrap:anywhere}
+.geodata-page .gd-decoupage tbody th{font-weight:400}
+.geodata-page .gd-decoupage details{border-top:1px solid var(--gd-ligne);padding-top:4px;margin-top:4px}

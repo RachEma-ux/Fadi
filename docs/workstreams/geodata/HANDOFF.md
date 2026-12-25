@@ -18,6 +18,11 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Découpage d'une zone depuis Études, STU-012 (25 décembre 2026)** : posé sur `-droit-calcul`. Aucune migration, serveur
+  inchangé. Zone par coordonnées en rectangle, cercle ou polygone ; « Découper » (Alt+Y) appelle `POST /decoupages` et donne
+  surfaces, longueurs et part couverte. La vue 3D d'une zone en cercle prend l'écart déclaré du cercle. Recette
+  `geodata-decoupage-ecran` (base jetable). Prochaine action : relecture.
+
 - **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-jeu-zone`,
   posée sur `-credit-reunion`. Migration 0164 (contour copié et référence de la zone). Essais du modèle, des routes et des
   écrans, recette `geodata-jeux-contexte`. Prochaine action : relecture, PR après `-credit-reunion`.

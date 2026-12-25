@@ -68,6 +68,7 @@ import { useSelectionFiche } from "./etat/useSelectionFiche";
 import { definirClassement, pasDesPresentes, retenirPas, type PasClassement } from "./classement-ops";
 import { decisionPremierClic } from "./etat/selection-ops";
 import { outilQuiEnregistre, outilTerrain, voletDeOutil, zoneARetablir } from "./etat/outils-ops";
+import type { DemandeDecoupage } from "./panneaux/DecoupageZone";
 import type { TamponCarte } from "./etat/selection-mesures";
 import { focaliserSaisie } from "./panneaux/SaisieCoordonnees";
 import { VoletSite, type EtatSite } from "./panneaux/VoletSite";
@@ -597,6 +598,14 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     setAnnonce(id ? `Filtre de zone d'étude : ${z?.nom ?? id}` : "Filtre de zone d'étude retiré");
   };
   /** Alt+Z : retire le filtre de zone, ou rétablit la dernière zone filtrée (sinon la zone d'étude la plus récente). */
+  // Découpage analytique (Alt+Y) : la zone du filtre, sinon celle qu'Alt+Z rétablirait ; le volet Études montre le résultat.
+  const [decoupageDemande, setDecoupageDemande] = useState<DemandeDecoupage | null>(null);
+  const decouperZone = () => {
+    const cible = zoneActive ?? zoneARetablir(zones, derniereZone.current);
+    if (!cible) return setAnnonce("Aucune zone d'étude : tracez-en une avec « Tracer une zone d'étude ».");
+    setDecoupageDemande({ zoneId: cible.id });
+    afficherVolet("etudes");
+  };
   const basculerFiltreZone = () => {
     if (zoneFiltre) return filtrerZone(null);
     const cible = zoneARetablir(zones, derniereZone.current);
@@ -1216,6 +1225,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       colorgram: basculerColorgram,
       "site-prive": basculerSitePrive,
       champs: basculerChamps,
+      decouper: decouperZone,
       // GDE-L05 : même effet que le bouton Exporter du diagramme ouvert, inactif tant que la révision n'est pas enregistrée.
       "exporter-diagramme": () => {
         const bouton = document.querySelector<HTMLButtonElement>("dialog.gd-diagramme[open] [data-gd-exporter-diagramme]");
@@ -1960,6 +1970,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             {volet === "collection" && <PanneauCollection etat={collection} mode={modeCollection} onMode={setModeCollection} carte={carte} onOuvrirCarte={(id) => void ouvrirCarte(id)} onAnnonce={setAnnonce} />}
             {volet === "etudes" && <Etudes composition={composition} outil={outil} trace={trace} tracePret={tracePret} couchesPolygones={couchesPolygones} zones={zones} onOutil={setOutil} zoneFiltre={zoneFiltre} onFiltrerZone={filtrerZone}
               onTerminer={() => moteur.current?.terminerTrace()} onAnnulerTrace={() => { moteur.current?.annulerTrace(); setTrace(null); setTracePret(null); }} onZonesChangees={chargerZones} onTraceCoordonnees={tracerParCoordonnees} tampon={tampon} onTampon={setTampon}
+              decoupage={{ carte, enregistree: etat.etat === "enregistree", couches: couchesConnues, demande: decoupageDemande,
+                onDemandeLue: () => setDecoupageDemande(null), onEnregistrer: () => { if (!enregistrementImpossible) void enregistrer(); } }}
               diagrammeAdresse={diagrammeAdresse} zonesLues={zonesLues} zonesLimite={zonesLimite} zonesEchec={zonesEchec} onRelireZones={chargerZones}
               centreCarte={erreurCarte ? null : { repere: "geographic", lon: composition.camera.lon, lat: composition.camera.lat }}
               onCentrer={(g) => { const e = empriseGeometrie(g); if (e) moteur.current?.allerA({ emprise: e }); }} />}

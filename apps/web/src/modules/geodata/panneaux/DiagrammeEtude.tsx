@@ -24,6 +24,7 @@ import { actionMenuDiagramme, MENU_DIAGRAMME, type EtapeMenuDiagramme } from "..
 import type { PresentationCalquesEclates } from "./diagramme/PresentationEclatee";
 import { PreparerVue3D } from "./diagramme/PreparerVue3D";
 import { calquesADecouper, nomCarteVue3D } from "../etat/preparer-vue-3d";
+import { cercleDeZone, libelleCercle } from "../etat/zone-cercle";
 import { SectionPliable, useSections } from "./diagramme/SectionPliable";
 import "./diagramme-etude.css";
 
@@ -484,7 +485,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
               opacifier={opacite => editer({ ...trace, opacite })}>
               <details className="gd-source-version" data-gd-source-version={trace.type}>
                 <summary><IconeTabler nom="file-description" /> <span>Révision de la zone</span> {luAffiche.zone.revision} <IconeTabler nom="chevron-down" /></summary>
-                <span translate="no">{luAffiche.zone.provenanceDetail?.replaceAll("\u2192", "/") || luAffiche.zone.provenance}</span>
+                {cercleDeZone(luAffiche.zone) ? <span>{libelleCercle(cercleDeZone(luAffiche.zone)!)}</span> : <span translate="no">{luAffiche.zone.provenanceDetail?.replaceAll("\u2192", "/") || luAffiche.zone.provenance}</span>}
               </details>
             </Reglage>;
           })}

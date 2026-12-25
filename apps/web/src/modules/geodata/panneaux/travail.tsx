@@ -4,7 +4,7 @@
  * visible agit réellement sur le serveur ; une action impossible dit pourquoi (aucune réussite simulée).
  */
 import { heureSuisse } from "../contexte-osm-ops";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHODE_MESURE_INDICATIVE, pointGeographique, type RapportImport, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, lireAxonometrieDiagramme, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type Fond, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
 import { nouvelIdDemande } from "../composition-ops";
@@ -14,6 +14,10 @@ import { MESSAGES_DIAGRAMME_ADRESSE as MA, revenirDiagrammeAdresse, useSituation
 import { MESSAGES_EPOQUE } from "./diagramme/messages";
 import { ExportContour } from "./ExportContour";
 import { PlanZone } from "./PlanZone";
+import { DecoupageZone, useDecoupage, type PropsDecoupage } from "./DecoupageZone";
+import { ZoneParCoordonnees } from "./ZoneParCoordonnees";
+import { LIBELLE_DECOUPAGE, RACCOURCI_DECOUPAGE } from "../etat/decoupage-zone";
+import { cercleDeZone, libelleCercle, type FormeCercle } from "../etat/zone-cercle";
 import { TamponPonctuel } from "./TamponPonctuel";
 import { EchangeVectoriel, SourcesCarte, SourcesExportees } from "./QualificationSorties";
 import { IconeTabler } from "./IconeTabler";
@@ -181,6 +185,8 @@ export function Etudes(p: {
   centreCarte?: PointGeographique | null;
   tampon?: TamponCarte | null;
   onTampon?(tampon: TamponCarte | null): void;
+  /** Carte de référence du découpage analytique ; absente, les zones ne se découpent pas. */
+  decoupage?: PropsDecoupage;
   /** GDE-L12d : diagramme publié ouvert depuis son adresse directe, et zones déjà lues ou non. */
   diagrammeAdresse?: DiagrammeOuvert | null; zonesLues?: boolean; /** Liste limitée aux zones les plus récentes : leur nombre (G7-023). */ zonesLimite?: number | null;
   /** R1-060 : lecture des zones en échec, et la relance. */
@@ -194,7 +200,6 @@ export function Etudes(p: {
   const [erreur, setErreur] = useState<string | null>(null);
   const [nom, setNom] = useState("");
   const [texte, setTexte] = useState("");
-  const [bbox, setBbox] = useState({ lonMin: "", latMin: "", lonMax: "", latMax: "" });
   const [couche, setCouche] = useState("");
   const [enCours, setEnCours] = useState<string | null>(null);
   const creation = useUnSeulEnvoi("geodata.zone");
@@ -217,6 +222,20 @@ export function Etudes(p: {
     } catch (e) {
       const diag = e instanceof ErreurGeoData && Array.isArray(e.corps["diagnostics"]) ? ` ${(e.corps["diagnostics"] as { message: string }[]).map((d) => d.message).join(" ")}` : "";
       setErreur(`${message(e)}${diag}`);
+    }
+  };
+  const creerCercle = async (forme: FormeCercle) => {
+    const corps = { nom: nom.trim() || "Zone d'étude", forme };
+    try {
+      setErreur(null);
+      if (!(await creation.lancer(corps, () => api.creerZoneCercle(corps.nom, forme)))) return;
+      setNom(viderSiInchange(nom));
+      p.onZonesChangees();
+    } catch (e) {
+      // Une réponse perdue ne dit pas si la zone existe : la liste est relue et la personne prévenue avant un nouvel essai.
+      const incertain = !(e instanceof ErreurGeoData) || e.statut === 0 || e.statut >= 500;
+      if (incertain) p.onZonesChangees();
+      setErreur(incertain ? "Aucune réponse du serveur : la zone a peut-être été créée. Vérifiez la liste avant de recommencer." : "Ce cercle ne peut pas être enregistré : vérifiez le centre, le rayon et l’écart.");
     }
   };
   const OUTILS: [OutilCarte, string][] = [["navigation", "Naviguer et sélectionner"], ["distance", "Mesurer une distance"], ["surface", "Mesurer une surface"], ["zone", "Dessiner une zone d'étude"], ["annotation", "Poser une annotation"]];
@@ -242,20 +261,8 @@ export function Etudes(p: {
           <button type="submit" disabled={creation.enCours} data-gd-enregistrer-zone>Enregistrer</button><button type="button" onClick={p.onAnnulerTrace}>Abandonner</button>
         </form>
       )}
-      <details className="gd-formulaire" data-gd-zone-par-coordonnees>
-        <summary>Zone par coordonnées (sans souris)</summary>
-        <form onSubmit={(e) => {
-          e.preventDefault();
-          const [a, b, c, d] = [bbox.lonMin, bbox.latMin, bbox.lonMax, bbox.latMax].map((x) => Number(x.replace(",", ".")));
-          if (![a, b, c, d].every((x) => Number.isFinite(x)) || a! >= c! || b! >= d! || !pointGeographique(a!, b!) || !pointGeographique(c!, d!)) return setErreur("Longitudes −180 à 180 et latitudes −90 à 90, minimum inférieur au maximum.");
-          void enregistrer("zone", { type: "Polygon", coordinates: [[[a, b], [c, b], [c, d], [a, d], [a, b]]] }, "coordonnees");
-        }}>
-          <p className="gd-discret">WGS 84, en degrés décimaux.</p>
-          {(["lonMin", "latMin", "lonMax", "latMax"] as const).map((k) => <label key={k} className="gd-champ">{({ lonMin: "Longitude minimale", latMin: "Latitude minimale", lonMax: "Longitude maximale", latMax: "Latitude maximale" })[k]}<input inputMode="decimal" value={bbox[k]} onChange={(e) => setBbox({ ...bbox, [k]: e.target.value })} required /></label>)}
-          <label className="gd-champ">Nom<input value={nom} onChange={(e) => setNom(e.target.value)} maxLength={120} /></label>
-          <button type="submit" disabled={creation.enCours}>Créer la zone</button>
-        </form>
-      </details>
+      <ZoneParCoordonnees nom={nom} onNom={setNom} enCours={creation.enCours} centreCarte={p.centreCarte ?? null} onErreur={setErreur}
+        onPolygone={(g) => void enregistrer("zone", g, "coordonnees")} onCercle={(forme) => void creerCercle(forme)} />
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
       {p.diagrammeAdresse && situation && <DiagrammeAdresseAvis d={p.diagrammeAdresse} s={situation} onReessayer={p.onRelireZones}
         voirEpoque={() => voirEpoque({ zoneId: p.diagrammeAdresse!.zoneId, reference: { id: p.diagrammeAdresse!.id, revision: p.diagrammeAdresse!.revision } })} />}
@@ -266,7 +273,7 @@ export function Etudes(p: {
         {p.zones.map((z) => (
           <li key={z.id} className="gd-carte-couche" data-gd-zone={z.id}>
             <strong translate="no">{z.nom}</strong>
-            <p className="gd-discret">{`${z.nature === "zone" ? "Zone d'étude" : "Annotation"} · ${z.provenance === "dessin" ? "dessinée" : z.provenance === "coordonnees" ? "par coordonnées" : "importée"} · révision ${z.revision}${z.aireM2 ? ` · ${libelleSurface(z.aireM2)}` : ""}`}</p>
+            <p className="gd-discret">{`${z.nature === "zone" ? "Zone d'étude" : "Annotation"} · ${z.provenance === "dessin" ? "dessinée" : z.provenance === "coordonnees" ? "par coordonnées" : "importée"}${cercleDeZone(z) ? ` · ${libelleCercle(cercleDeZone(z)!)}` : ""} · révision ${z.revision}${z.aireM2 ? ` · ${libelleSurface(z.aireM2)}` : ""}`}</p>
             {z.texte && <p translate="no">{z.texte}</p>}
             {z.nature === "zone" && <>
               <PlanZone zone={z} />
@@ -277,7 +284,7 @@ export function Etudes(p: {
                 retour={p.diagrammeAdresse?.retour && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
                   ? retourDe(p.diagrammeAdresse) : undefined} />
             </>}
-            <div className="gd-actions">
+            <ActionsZone zone={z} decoupage={z.nature === "zone" ? p.decoupage : undefined} avis={<AvisCalcul enCours={enCours === z.id} reponse={reponse?.id === z.id ? reponse : null} />}>
               <button type="button" onClick={() => p.onCentrer(z.geometrie)}>Centrer</button>
               {z.nature === "zone" && p.onFiltrerZone && <button type="button" aria-pressed={p.zoneFiltre === z.id} title="Carte, table et synthèse limitées aux objets qui recoupent cette zone (Alt+Z)" aria-keyshortcuts="Alt+Z"
                 onClick={() => p.onFiltrerZone?.(p.zoneFiltre === z.id ? null : z.id)} data-gd-filtrer-zone={z.id}>{p.zoneFiltre === z.id ? "Retirer le filtre de zone" : "Filtrer par cette zone"}</button>}
@@ -286,8 +293,7 @@ export function Etudes(p: {
                 try { await api.analyser(z.id, couche); chargerAnalyses(); setReponse({ id: z.id, refus: null }); } catch (e) { setReponse({ id: z.id, refus: message(e) }); } finally { setEnCours(null); }
               }} data-gd-analyser={z.id}>Analyser</button>}
               <button type="button" onClick={async () => { try { await api.archiverZone(z.id); p.onZonesChangees(); } catch (e) { setErreur(message(e)); } }}>Archiver</button>
-            </div>
-            <AvisCalcul enCours={enCours === z.id} reponse={reponse?.id === z.id ? reponse : null} />
+            </ActionsZone>
           </li>
         ))}
       </ul>
@@ -301,6 +307,23 @@ export function Etudes(p: {
       }} />)}
     </div>
   );
+}
+
+/** Gestes d'une zone ou d'une annotation, puis la réponse du dernier geste. Une zone se découpe aussi (STU-012). */
+function ActionsZone(p: { zone: ZoneRecue; decoupage: PropsDecoupage | undefined; avis: ReactNode; children: ReactNode }) {
+  return p.decoupage ? <ActionsDecoupage {...p} decoupage={p.decoupage} /> : <><div className="gd-actions">{p.children}</div>{p.avis}</>;
+}
+function ActionsDecoupage({ zone, decoupage, avis, children }: { zone: ZoneRecue; decoupage: PropsDecoupage; avis: ReactNode; children: ReactNode }) {
+  const d = useDecoupage(zone, decoupage);
+  return <>
+    <div className="gd-actions">
+      <button type="button" className="gd-decouper" disabled={d.enCours} title={`${LIBELLE_DECOUPAGE} (${RACCOURCI_DECOUPAGE})`} aria-keyshortcuts={RACCOURCI_DECOUPAGE}
+        onClick={() => void d.decouper()} data-gd-decouper={zone.id}><IconeTabler nom="scissors" /> Découper</button>
+      {children}
+    </div>
+    {avis}
+    <DecoupageZone d={d} zone={zone} {...decoupage} />
+  </>;
 }
 
 /** GDE-L12d r1 : retour à la page d'origine, pour l'avis du volet et l'en-tête du dialogue. */

@@ -13,6 +13,9 @@ import {
   entreesCanoniquesDiagramme, lireDefinitionDiagramme, type FormatExportDiagramme,
   type LectureAxonometrie, type LectureAxonometrieTransmise, type RefusGeometrieDiagramme,
 } from "@parcours/geodata-model";
+import type { DefinitionDiagramme } from "@parcours/geodata-model";
+import type { ResultatDecoupage } from "./etat/decoupage-zone";
+import type { FormeCercle } from "./etat/zone-cercle";
 export const RACINE_API = "/geodata/api";
 
 /** Erreur d'un appel : `statut` HTTP (0 = réseau indisponible), code métier et corps reçu. */
@@ -557,6 +560,10 @@ export const api = {
       + (filtres.length ? `&filtres=${encodeURIComponent(JSON.stringify(filtres))}` : ""));
   },
   creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; geometrie: unknown; provenance: "dessin" | "import" | "coordonnees" }, cle: string) => creer<ZoneRecue>("/zones", corps, cle),
+  /** GDE-L02 : cercle déclaré par son centre et son rayon. Sans clé de reprise : après une réponse perdue, relire la liste. */
+  creerZoneCercle: (nom: string, forme: FormeCercle) => envoyer<{ zoneId: string; revision: number }>("/decoupages/zones", "POST", { nom, forme }),
+  /** GDE-L02 : même demande, même référence ; le serveur ne garde jamais deux fois le même résultat. */
+  decouper: (demande: DefinitionDiagramme) => envoyer<{ reference: DefinitionDiagramme["resultats"][number]; resultat: ResultatDecoupage }>("/decoupages", "POST", demande),
   archiverZone: (id: string) => envoyer<{ id: string }>(`/zones/${encodeURIComponent(id)}/archiver`, "POST", {}),
   analyses: () => appeler<{ analyses: AnalyseRecue[] }>("/analyses"),
   analyser: (zoneId: string, coucheId: string) => envoyer<AnalyseRecue>("/analyses", "POST", { zoneId, coucheId }),
