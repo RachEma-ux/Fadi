@@ -778,8 +778,8 @@ export async function lireAxonometrieDiagramme(id: string, revision: number, sig
   } };
 }
 export function lireCatalogueThematique(definition: import("@parcours/geodata-model").DefinitionDiagramme | null,
-  selection?: import("@parcours/geodata-model").SelectionCatalogue) {
-  return envoyer<import("@parcours/geodata-model").CatalogueThematiqueLu>("/catalogue-thematique", "POST", { definition, selection });
+  selection?: import("@parcours/geodata-model").SelectionCatalogue, signal?: AbortSignal) {
+  return appeler<import("@parcours/geodata-model").CatalogueThematiqueLu>("/catalogue-thematique", { method: "POST", body: JSON.stringify({ definition, selection }), ...(signal && { signal }) });
 }
 
 /** T12 : jeu de contexte tel que rendu par l'API (centre `null` si le jeu est posé sous un site privé d'un autre compte). */

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { NOMS_METHODES, rubrique, type ResultatAnalyse } from "@parcours/geodata-model";
 import { ferme, surLaZone, type Lecture, type Producteur } from "./contrat.js";
-import { analysesDeLaZone, MOTIF_LECTURE, MOTIF_PREUVE, PRODUCTEURS } from "./index.js";
+import { analysesDeLaZone, MOTIF_DELAI, MOTIF_LECTURE, MOTIF_PREUVE, PRODUCTEURS } from "./index.js";
 
 vi.mock("../../../db/client.js", () => ({ pool: {} }));
 
@@ -35,6 +35,21 @@ describe("porte commune des producteurs", () => {
   it("un producteur qui échoue ne ferme que sa fiche", async () => {
     const r = await analysesDeLaZone(lecture, [{ ...base, analyse: "pentes", lire: () => Promise.reject(new Error("panne")) }, { ...base, lire: async () => bon }]);
     expect(r).toEqual([ferme("pentes", MOTIF_LECTURE), bon]);
+  });
+
+  it("calcul borné : une fiche en échec rend la transaction aux suivantes, rien ne commence après le délai", async () => {
+    const gestes: string[] = [], enEchec = { lire: () => Promise.reject(Object.assign(new Error(), { code: "57014" })) };
+    let fini = false, refuser = true;
+    const calcul = { fini: () => fini, partie: async (g: string) => {
+      gestes.push(g);
+      if (g === "RELEASE" && refuser) { refuser = false; throw new Error("transaction en échec"); }
+    } };
+    const jamais = vi.fn();
+    const r = await analysesDeLaZone(lecture, [{ ...base, analyse: "pentes", ...enEchec }, { ...base, lire: async () => { fini = true; return bon; } },
+      { ...base, analyse: "morphologie", lire: jamais }], calcul);
+    expect(r).toEqual([ferme("pentes", MOTIF_DELAI), bon, ferme("morphologie", MOTIF_DELAI)]);
+    expect(gestes).toEqual(["", "RELEASE", "ROLLBACK TO", "", "RELEASE"]);
+    expect(jamais).not.toHaveBeenCalled();
   });
 
   it("chaque producteur branché a une famille à lui, une méthode nommée et versionnée et ses droits", () => {
