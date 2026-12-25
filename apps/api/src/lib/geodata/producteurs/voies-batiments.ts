@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import {
   COUCHES_OSM_EMPRISE, MAILLES_MAX_EMPRISE_OSM, maillesDeEmprise, motifFicheConnecteur, nonEvalue, rubrique, selectionObjetsOsm,
-  type CoucheOsm, type EmpriseOsm, type RubriqueAnalyse, type SourceAnalyse,
+  type EmpriseOsm, type RubriqueAnalyse, type SourceAnalyse,
 } from "@parcours/geodata-model";
 import { ficheOsm } from "../osm-emprise.js";
 import type { Executeur } from "../terrain/services.js";
@@ -33,9 +33,12 @@ export const emprise = (z: ZoneAnalyse): EmpriseOsm => {
   return [Math.min(...p.map((c) => c[0])), Math.min(...p.map((c) => c[1])), Math.max(...p.map((c) => c[0])), Math.max(...p.map((c) => c[1]))];
 };
 
+/** Couches mesurées ici, chacune par sa seule balise. */
+type CoucheMesuree = "voirie" | "bati";
+
 interface Objets { readonly objets: readonly { readonly proprietes: unknown; readonly geometrie: unknown }[]; readonly source: SourceAnalyse; readonly notes: readonly string[] }
 
-async function lireOsm({ zone, osm }: Lecture, couche: CoucheOsm): Promise<Objets | string> {
+async function lireOsm({ zone, osm }: Lecture, couche: CoucheMesuree): Promise<Objets | string> {
   const fiche = ficheOsm();
   if (fiche.etat !== "valide" || motifFicheConnecteur(fiche, ["consultation", "calcul"])) return MOTIFS_VOIES[couche];
   const e = emprise(zone), decl = COUCHES_OSM_EMPRISE[couche];
@@ -56,11 +59,11 @@ async function lireOsm({ zone, osm }: Lecture, couche: CoucheOsm): Promise<Objet
   };
 }
 
-async function lireObjets(l: Lecture, couche: CoucheOsm): Promise<Objets | string> {
+async function lireObjets(l: Lecture, couche: CoucheMesuree): Promise<Objets | string> {
   const osm = await lireOsm(l, couche);
   if (typeof osm !== "string") return osm;
-  const { balise, typeGeometrie } = COUCHES_OSM_EMPRISE[couche];
-  const publiee = await coucheExposant(l.ex, l.zone.geo, balise, typeGeometrie);
+  const { balises, typeGeometrie } = COUCHES_OSM_EMPRISE[couche];
+  const publiee = await coucheExposant(l.ex, l.zone.geo, balises[0]!, typeGeometrie);
   if (!publiee) return osm;
   const { rows: objets } = await l.ex.query<Objets["objets"][number]>(`SELECT o.proprietes, ST_AsGeoJSON(o.geom, 15)::jsonb AS geometrie FROM geodata_objets o
     WHERE o.couche_id = $1 AND ST_Intersects(o.geom, ST_SetSRID(ST_GeomFromGeoJSON($2), 4326)) LIMIT $3`, [publiee.id, l.zone.geo, OBJETS_MAX + 1]);
@@ -89,12 +92,12 @@ export async function mesurerCategories(ex: Executeur, geo: string, objets: Obje
 
 const somme = (m: readonly MesureCategorie[], de: "nombre" | "mesure" | "nommee" | "invalides") => m.reduce((t, x) => t + x[de], 0);
 
-const fiche = (d: Declaration, couche: CoucheOsm, inconnu: string, rendre: (m: MesureCategorie[], r: (id: string, v: number, unite: string | null) => RubriqueAnalyse) => RubriqueAnalyse[]): Producteur => ({
+const fiche = (d: Declaration, couche: CoucheMesuree, inconnu: string, rendre: (m: MesureCategorie[], r: (id: string, v: number, unite: string | null) => RubriqueAnalyse) => RubriqueAnalyse[]): Producteur => ({
   ...d,
   lire: async (l) => {
     const lu = await lireObjets(l, couche);
     if (typeof lu === "string") return ferme(d.analyse, lu);
-    const m = await mesurerCategories(l.ex, l.zone.geo, lu.objets, COUCHES_OSM_EMPRISE[couche].balise, inconnu);
+    const m = await mesurerCategories(l.ex, l.zone.geo, lu.objets, COUCHES_OSM_EMPRISE[couche].balises[0]!, inconnu);
     const notes = [...lu.notes, ...(somme(m, "invalides") ? [NOTES.invalide] : [])];
     const presentes = m.filter((x) => x.nombre > 0);
     if (!presentes.length && notes.includes(NOTES.invalide)) return ferme(d.analyse, NOTES.invalide);
