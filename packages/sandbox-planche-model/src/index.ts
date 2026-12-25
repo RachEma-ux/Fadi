@@ -4,7 +4,7 @@ export * from "./geometrie-libre.js";
 export * from "./rangement-objets.js";
 export { objetsDesFiches, prouveOuvrage } from "./preuve-ouvrage.js";
 export { POIDS_MAX_COPIES, copiesTropLourdes, suivreCopiesEtMurs, type CopiesTropLourdes, type SuiviCopies } from "./copie-fiches.js";
-export { aContenuSite, estClasseOuvrage, CLE_ORIGINE_OBJETS, estMarqueSite, marquerSiteImporte, objetsDuSiteDesignes, type MotifOrigine, type OrigineSuivie, originesLibres, originesObjet, pireMotif, suivreSiteImporte } from "./origine-objets.js";
+export { aContenuSite, mentionsTerrainSite, CREDIT_A_DEMANDER, CREDIT_A_DEMANDER_ANGLAIS, remplacerPhraseNeutre, repererCredits, estClasseOuvrage, CLE_ORIGINE_OBJETS, estMarqueSite, marquerSiteImporte, objetsDuSiteDesignes, type MotifOrigine, type OrigineSuivie, originesLibres, originesObjet, pireMotif, suivreSiteImporte } from "./origine-objets.js";
 export * from "./faces-coupe-liees.js";
 export * from "./grille-niveaux-faces.js";
 export { CLE_FACES_COUPE } from "./reference-faces-coupe.js";

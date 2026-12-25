@@ -42,6 +42,10 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   l'administration B7 (versions, rôles, sources, dernier administrateur). Un seul écran « Publication des versions », qualité déclarée dans la fiche de donnée, registre de prix d'essai, avertissement d'échéance, un seul volet avec
   le Colorgram. Prochaine action : relecture de l'écart, puis PR après `-suite-2`. Aucune PR séparée pour B7.
 
+- **Crédit du relief et éléments non proposés (25 décembre 2026)** : branche `claude/project-thread-mubwy4-suite-3`, posée
+  sur `claude/project-thread-mubwy4-suite-2`. Première relecture favorable sous un point (visionneuse), corrigé ensuite.
+  Prochaine action : relecture de l'écart depuis 5003929c6, puis PR après la suite.
+
 - **« Que sait-on d'ici ? » et suite (22 décembre 2026)** : branche `claude/project-thread-mubwy4-suite-2`, posée sur
   `claude/project-thread-mubwy4-suite` (34461073) : sections pliées, relief absent expliqué, environnement et population du
   lieu, raisons d'échec d'un plan, soleil commun, essais T02 et T08 des diagrammes. Écart relu favorablement le

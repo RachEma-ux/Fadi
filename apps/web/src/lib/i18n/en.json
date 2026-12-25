@@ -22646,5 +22646,14 @@
 "Contour extérieur": "Outer outline",
 "Trait commun, coupé deux fois": "Shared line, cut twice",
 "Bord créé par l’emprise du site": "Edge created by the site extent",
-"Découpe laser indisponible : ouvrez un document GeoData (K1) dont le site est celui du dessin.": "Laser cutting unavailable: open a GeoData document (K1) whose site is the drawing site."
+"Découpe laser indisponible : ouvrez un document GeoData (K1) dont le site est celui du dessin.": "Laser cutting unavailable: open a GeoData document (K1) whose site is the drawing site.",
+"{0} élément non proposé": "{0} item not offered",
+"{0} éléments non proposés": "{0} items not offered",
+"Exemples :": "Examples:",
+"La source n’est pas dans un format, une unité ou un repère pris en charge": "The source is not in a supported format, unit or coordinate frame",
+"Autre objet qu’une ligne": "Object other than a line",
+"L’arête est rangée dans un groupe, donc dans un autre repère": "The edge sits inside a group, so in another coordinate frame",
+"Les coordonnées ne se lisent pas": "The coordinates cannot be read",
+"Une extrémité manque dans la source": "An end point is missing from the source",
+"Les deux extrémités sont au même point": "Both end points are at the same place"
 }

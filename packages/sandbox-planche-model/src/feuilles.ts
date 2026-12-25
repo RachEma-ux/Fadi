@@ -43,7 +43,8 @@ import { type PoliceTrueType, sousEnsembleTrueType } from "./police-pdf.js";
 import { estListeHabillagesFeuille, type HabillageFeuille } from "./habillage-feuille.js";
 import { donneesFicheObjet, estVueFicheObjet, projeterVueFicheObjet, sourceVueFicheObjetDisponible, type GenreVueFicheObjet } from "./fiche-objet-geometrie.js";
 import { DEMI_TEINTE, PERMIS_DEFAUT, calqueDeLaBalise, type Rvb, estDemiTeinte, estRemplacementsFenetre, estSortieFeuille, grisDeNoir, ligneDeLaCouleur, rendreBalise, tracerCroquis } from "./sorties.js";
-import { mentionsTerrainSite, replierMention } from "./terrain-site.js";
+import { CREDIT_A_DEMANDER, mentionsTerrainSite } from "./origine-objets.js";
+import { replierMention } from "./terrain-site.js";
 
 /** Épaisseurs des traits (mm papier) : convention graphique du dessin, pas une donnée de projet. */
 export const EPAISSEURS_TRAITS: Readonly<Record<ClasseTrait, number>> = { coupe: 0.5, vu: 0.18, cache: 0.13 };
@@ -680,6 +681,8 @@ const LIBELLES_CALQUES = { dessin: "Dessin sans balise", cotes: "Cotes", habilla
 export interface LibellesFeuille {
   readonly ficheObjet?: Partial<Record<GenreVueFicheObjet | "reference" | "designation" | "dimensions" | "nonRenseigne", string>>;
   readonly vuePerimee?: string;
+  /** Phrase neutre d'un invité, dans la langue de l'interface. */
+  readonly creditADemander?: string;
   readonly attestationsTerrain?: ReadonlyMap<string, string>;
   readonly documentaire?: { readonly metreSource?: string; readonly sansSol?: string; readonly materiauNonRenseigne?: string; readonly soleilLegal?: string; readonly soleilSolaire?: string };
   readonly projet: string;
@@ -1415,7 +1418,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
   // Crédits du relief : au bas de la feuille, à gauche du cartouche, ou au-dessus de lui quand il prend toute la largeur.
   if (fenetres.length && !fenetres.some((w) => w.roleDocumentaireVerifie === "site")) {
     const libre = x0 - cadre.x - 6, aGauche = libre >= 60;
-    const lignes = mentionsTerrainSite(m).flatMap((t) => replierMention(t, Math.floor(aGauche ? libre : CARTOUCHE.largeur)));
+    const lignes = mentionsTerrainSite(m).flatMap((t) => replierMention(t === CREDIT_A_DEMANDER ? (l.creditADemander ?? t) : t, Math.floor(aGauche ? libre : CARTOUCHE.largeur)));
     const bas = aGauche ? cadre.y + cadre.hauteur - 2.5 : y0 - 10;
     lignes.forEach((texte, i) => prims.push({ genre: "texte", x: aGauche ? cadre.x + 3 : x0, y: bas - (lignes.length - 1 - i) * 2.6, taille: 1.8, texte, gris: true }));
   }
