@@ -81,7 +81,8 @@ nomme les champs couverts. Un code ou un nom de projet s'y lit en SQL sous `proj
 - Un lieu écrit en toutes lettres dans un texte libre (nom du projet, commentaire, note de plan) n'est pas reconnu : seuls
   les nombres d'une position (dans le système de la parcelle ou en degrés), un numéro de titre foncier et les noms de fichiers géographiques le sont.
 - Une présentation ne déclare aucun lieu : deux nombres à virgule sans unité dans un même texte la font refuser, et son
-  auteur écrit l'unité ou change le texte.
+  auteur écrit l'unité ou change le texte. Une Planche montrée est comparée au lieu du projet ; quand ce lieu n'est pas
+  connu, la même règle s'applique.
 - Une position très arrondie, écrite dans un texte libre, peut y rester. Certaines comparaisons confirment une valeur déjà
   connue, sans en donner une nouvelle.
 - L'orientation du projet reste lue ; les empreintes d'une parcelle permettent d'en confirmer une déjà connue, pas de la

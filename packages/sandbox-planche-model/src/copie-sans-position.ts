@@ -243,20 +243,22 @@ export function texteSitue(t: string): boolean {
   return COORDONNEES.some((r) => r.test(serre) || (net !== serre && r.test(net)));
 }
 
-/** Deux nombres à virgule proches dans un texte, quoi qu'il y ait entre eux. */
-const COUPLE_ECRIT = /(?<![\d.,])(?=(\d{1,3}[.,]\d+)(?!\d)([^]{1,60}))/g, SUIVANTS = /(?<!\d|\d[.,])\d{1,3}[.,]\d+(?!\d)/g;
+const A_VIRGULE = /(?<!\d|\d[.,])\d{1,3}[.,]\d+(?!\d)/g;
 const PRES = 0.02;
 /**
  * Ce texte porte-t-il, même écrit court, le couple de degrés de l'un de ces points (longitude, latitude), dans un ordre ou
- * dans l'autre ? Le signe n'est pas comparé. Une seule décimale est comparée à sa précision.
+ * dans l'autre ? Le signe n'est pas comparé. Une seule décimale est comparée à sa précision. `ecart` : signes au plus entre
+ * les deux ; un long document compte trop de nombres pour s'en passer.
  */
-export function coupleEcritPresDe(t: string, points: readonly (readonly [number, number])[]): boolean {
+export function coupleEcritPresDe(t: string, points: readonly (readonly [number, number])[], ecart = 60): boolean {
   if (!points.length) return false;
-  const nombre = (x: string): readonly [number, number] => [Number(x.replace(",", ".")), Math.max(PRES, 1.001 * 10 ** -(x.length - 1 - x.search(/[.,]/)))];
-  const pres = ([n, marge]: readonly [number, number], axe: number) => Math.abs(n - Math.abs(axe)) < marge;
-  return [...normaliserNombres(t).matchAll(COUPLE_ECRIT)].some((m) => {
-    const a = nombre(m[1]!);
-    return points.some(([x, y]) => (pres(a, x) || pres(a, y)) && (m[2]!.match(SUIVANTS) ?? []).map(nombre).some((b) => (pres(a, x) && pres(b, y)) || (pres(a, y) && pres(b, x))));
+  const nombres = [...normaliserNombres(t).matchAll(A_VIRGULE)].map(({ 0: x, index }) => ({
+    n: Number(x.replace(",", ".")), marge: Math.max(PRES, 1.001 * 10 ** -(x.length - 1 - x.search(/[.,]/))), debut: index, fin: index + x.length,
+  }));
+  return points.some(([x, y]) => {
+    const pres = (axe: number) => nombres.filter(({ n, marge }) => Math.abs(n - Math.abs(axe)) < marge);
+    const enY = pres(y);
+    return pres(x).some((a) => enY.some((b) => a !== b && Math.max(a.debut, b.debut) - Math.min(a.fin, b.fin) <= ecart));
   });
 }
 
@@ -321,11 +323,14 @@ const coupleSigne = (t: string): boolean => [...normaliserNombres(t).matchAll(CO
   const x = Number(a!.replace(",", ".")), y = Number(b!.replace(",", ".")), seuil = s1 === "+" || s2 === "+" ? 15 : 5;
   return (s1 === "-") !== (s2 === "-") && Math.min(x, y) >= seuil && Math.min(x, y) <= 90 && Math.max(x, y) <= 180;
 });
-/** Texte qui situe ce dessin : par lui-même, ou parce qu'il répète, même écrit court, un lieu que le dessin déclare. `connus` : ce lieu en degrés, calculé ailleurs. */
-export function texteDuSite(m: Modele, connus: readonly (readonly [number, number])[] = []): (t: string) => boolean {
+/** Lieu en degrés (longitude, latitude) ; `null` : le serveur n'en connaît aucun à quoi comparer un texte. */
+export type LieuConnu = readonly (readonly [number, number])[] | null;
+/** Texte qui situe ce dessin : par lui-même, ou parce qu'il répète, même écrit court, un lieu que le dessin déclare.
+ * `connus` : ce lieu en degrés, calculé ailleurs ; `null` : inconnu, deux nombres sans unité sont alors douteux. */
+export function texteDuSite(m: Modele, connus: LieuConnu = []): (t: string) => boolean {
   const e = m.annotations?.reglages?.emplacement;
-  const points = [...connus, ...(e && Number.isFinite(e.latitude) && Number.isFinite(e.longitude) ? [[e.longitude, e.latitude] as const] : [])];
-  return (t) => texteSitue(t) || coupleSigne(t) || coupleEcritPresDe(t, points);
+  const points = [...(connus ?? []), ...(e && Number.isFinite(e.latitude) && Number.isFinite(e.longitude) ? [[e.longitude, e.latitude] as const] : [])];
+  return (t) => texteSitue(t) || coupleSigne(t) || coupleEcritPresDe(t, points, Infinity) || (connus === null && coupleDouteux(t));
 }
 
 const loin = (...n: number[]) => n.some((v) => !Number.isFinite(v) || Math.abs(v) > ELOIGNEMENT_MAX);
@@ -390,8 +395,8 @@ export interface ReglesCopie {
   readonly ombres?: boolean;
   /** Textures hors du dessin, que le serveur sert aussi à qui lit cette copie. */
   readonly texturesServies?: boolean;
-  /** Lieu du dessin en degrés (longitude, latitude), quand il n'est déclaré que dans un système projeté. */
-  readonly connus?: readonly (readonly [number, number])[];
+  /** Lieu en degrés, tel que le serveur le connaît. */
+  readonly connus?: LieuConnu;
 }
 
 /** Copie montrable d'un modèle rangé, ou le motif du refus. `nom` : nom de la Planche, lu avec les textes. */

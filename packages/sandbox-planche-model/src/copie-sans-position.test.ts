@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copieSansPosition, texteSitue } from "./copie-sans-position.js";
+import { copieSansPosition, texteDuSite, texteSitue } from "./copie-sans-position.js";
 import { ajouterRectangle, eclater, effacerEntites, grouper, modeleVide, modifierAnnotations, verrouillerOccurrences, type Modele } from "./geometrie-libre.js";
 import { construireTerrainSite, planTerrainSite, poserGrilleCotesTerrain, poserTerrainSite } from "./terrain-site.js";
 import { v3 } from "./vecteur.js";
@@ -129,6 +129,19 @@ describe("copie d'une Planche sans position", () => {
   it("reconnaît les coordonnées sans prendre les textes ordinaires pour telles", () => {
     for (const t of ["33°45'55\" N", "X 318765.43 Y 345678.91", "lat: 33.7", "altitude 42,84 NGF", "33.76 N, 7.12 W", "2'600'000 / 1'200'000", "X = 318765.43", "8CFGJV2G+5X", "https://maps.google.com/x"]) expect(texteSitue(t), t).toBe(true);
     for (const t of ["Séjour 24,50 m²", "+3,20", "Escalier 17 x 28", "21.12.2026", "Angle 90°", "3.20, 4.50", "Budget 1'200'000 DH", "N 12", "Classe C25/30", "Lot 118"]) expect(texteSitue(t), t).toBe(false);
+  });
+
+  it("un texte court se compare au lieu connu, quel que soit l'écart ; sans lieu connu, deux nombres sans unité se refusent", () => {
+    const m = modeleVide(), lieu = [[-12.34, 45.67]] as const;
+    const longs = `45.67 ${"mot ".repeat(40)}-12.34`;
+    for (const t of ["Site 45.67, 12.34", "Site 45,67 et 12,34", "45.670 / 12.340", "45.67 nord 12.34 ouest", "45.67 ; 12.34", longs]) {
+      expect(texteDuSite(m, lieu)(t), t).toBe(true);
+      expect(texteDuSite(m, null)(t), t).toBe(true);
+    }
+    for (const t of ["Séjour 24,50 m²", "Porte 0,90 x 2,10", "Lot 118", "Niveau +3,20"]) expect(texteDuSite(m, null)(t), t).toBe(false);
+    expect(texteDuSite(m, lieu)("Tablettes 24,50 et 31,20")).toBe(false);
+    expect(texteDuSite(m, lieu)("Hauteur 45.67")).toBe(false);
+    expect(texteDuSite(m, [[20.5, 20.5]])("Hauteur 20.5")).toBe(false);
   });
 
   it("reconnaît une coordonnée écrite par milliers, par axe, en degrés, et un titre foncier", () => {
