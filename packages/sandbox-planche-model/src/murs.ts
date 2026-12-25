@@ -15,7 +15,7 @@ import { signerGroupeMur } from "./provenance-mur.js";
  * Un mur modifié à la main (sa géométrie n'est plus celle qui a été posée) n'est jamais régénéré.
  */
 import type { BaieMur, CoucheMur, Mur } from "./annotations.js";
-import { type Definition, type Id, type Matrice4, type Modele, type Occurrence, IDENTITE, ajouterSegment, ajouterSegments, appliquer, contexte, creerGroupeDepuisFaces, deplacerVersContexte, effacerEntites, estSolide, grouperVide, modifierAnnotations, modifierAretes, nombreOccurrences, peindreOccurrences, pousserTirer, rattacherOccurrencesNiveau, remplacerContenuDefinition, volume } from "./geometrie-libre.js";
+import { type Definition, type Id, type Matrice4, type Modele, type Occurrence, IDENTITE, ajouterSegment, ajouterSegments, appliquer, contexte, creerGroupeDepuisFaces, deplacerVersContexte, effacerEntites, estSolide, grouperVide, modifierAnnotations, modifierAretes, nombreInstances, nombreOccurrences, peindreOccurrences, pousserTirer, rattacherOccurrencesNiveau, remplacerContenuDefinition, volume } from "./geometrie-libre.js";
 import { estProfilMurSousToiture, facesMurSousToiture, type SousFacePourMurs } from "./murs-sous-toiture.js";
 import { altitudeFinie } from "./niveaux.js";
 import { type Vec3, dist } from "./vecteur.js";
@@ -825,10 +825,11 @@ function toituresSupprimees(avant: Modele, apres: Modele): Id[] {
   return perdues.filter((t) => nombreOccurrences(apres, avant.racine.occurrences[t.occurrence]!.definition) === 0).map((t) => t.id);
 }
 
-/** (G1-007) Le mur suit une toiture qui n'est plus dans le dessin. */
+/** (G1-007) Le mur suit une toiture qui n'est plus dans le dessin. Rangée dans un groupe, elle y est encore ; éclatée, elle n'est plus une toiture. */
 const toitureDuMurAbsente = (m: Modele, w: Mur): boolean => {
   const t = w.profilToiture && m.annotations?.toitures?.[w.profilToiture.toiture];
-  return !!t && !m.racine.occurrences[t.occurrence];
+  // Seules comptent les définitions encore posées : celle d'un groupe supprimé peut rester en réserve.
+  return !!t && !m.racine.occurrences[t.occurrence] && !Object.values(m.definitions).some((d) => d.contenu.occurrences[t.occurrence] && nombreInstances(m, d.id) > 0);
 };
 
 /**

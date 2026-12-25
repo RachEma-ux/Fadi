@@ -51,6 +51,22 @@ describe("G1-007 : murs d'une toiture supprimée", () => {
       expect(mursLiesToiture(apres, toit)).toEqual([mur]);
     }
   });
+  it("toiture rangée dans un groupe, même d'un groupe : scinder et joindre refusent encore ; le groupe supprimé, le mur se scinde", () => {
+    const { m, mur, groupe } = sousToit();
+    const suite = ok(poserMurs(m, [[v3(0.3, 7, 0), v3(0.3, 9, 0)]], { reference: "axe", epaisseur: 0.2, hauteur: 4 }));
+    const un = grouper(suite.modele, [groupe], { genre: "groupe" });
+    const deux = grouper(un.modele, [un.occurrence], { genre: "groupe" });
+    for (const range of [un, deux]) {
+      expect(scinderMur(range.modele, mur, 3)).toEqual({ ok: false, erreur: "modifie" });
+      expect(joindreMurs(range.modele, mur, suite.ids[0]!).ok).toBe(false);
+      expect(scinderMur(effacerEntites(range.modele, [range.occurrence]).modele, mur, 3).ok).toBe(true);
+    }
+  });
+  it("toiture éclatée : ses faces ne sont plus une toiture, le premier « Scinder » rend sa hauteur au mur", () => {
+    const { m, mur, groupe } = sousToit();
+    const r = ok(scinderMur(eclater(m, groupe).modele, mur, 3));
+    expect(Object.values(r.modele.annotations!.murs!).every((w) => !w.profilToiture)).toBe(true);
+  });
   it("un mur verrouillé reste tel quel, il est nommé, et se scinde une fois déverrouillé", () => {
     const { m, mur, groupe } = sousToit();
     const o = m.annotations!.murs![mur]!.occurrence;
