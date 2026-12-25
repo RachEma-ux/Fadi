@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatNombre, type Composition } from "@parcours/geodata-model";
 import { api, type CarteRecue, type CoucheRecue, type ZoneRecue } from "../client";
 import {
-  couchesDuDecoupage, demandeDecoupageZone, echecDecoupage, longueurLue, partLue, resumerDecoupage, surfaceLue,
+  couchesALire, couchesDuDecoupage, demandeDecoupageZone, echecDecoupage, longueurLue, partLue, resumerDecoupage, surfaceLue,
   type EchecDecoupage, type MotifBlocage, type MotifEcart, type ResultatDecoupage,
 } from "../etat/decoupage-zone";
 import { IconeTabler } from "./IconeTabler";
@@ -36,6 +36,7 @@ export interface PropsDecoupage {
   readonly demande: DemandeDecoupage | null;
   onDemandeLue(): void;
   onEnregistrer(): void;
+  onCouchesLues(couches: CoucheRecue[]): void;
 }
 
 interface Fait { readonly resultat: ResultatDecoupage; readonly cle: string; readonly composition: Composition; readonly carte: string; readonly revisionCarte: number; readonly revisionZone: number }
@@ -43,7 +44,7 @@ interface Fait { readonly resultat: ResultatDecoupage; readonly cle: string; rea
 /** « Découper » et son résultat, dans la fiche de la zone (GDE-L02, STU-012). */
 export function useDecoupage(zone: ZoneRecue, p: PropsDecoupage) {
   const [ouvert, ouvrir] = useState(false);
-  const [enCours, setEnCours] = useState(false);
+  const [enCours, setEnCours] = useState<"lecture" | "calcul" | null>(null);
   const [refus, setRefus] = useState<EchecDecoupage | null>(null);
   const [fait, setFait] = useState<Fait | null>(null);
   const verrou = useRef(false);
@@ -52,16 +53,24 @@ export function useDecoupage(zone: ZoneRecue, p: PropsDecoupage) {
   const decouper = async () => {
     ouvrir(true); setRefus(null);
     if (!carte || !cle || zone.geometrieReparee || verrou.current) return;
-    verrou.current = true; setEnCours(true);
+    verrou.current = true; setEnCours("calcul");
     try {
       // La composition enregistrée fait foi : celle de l'écran peut porter une coloration que le serveur ne connaît pas.
       const lue = await api.carte(carte.id);
       if (lue.revision !== carte.revision) return setRefus("conflit");
-      const demande = demandeDecoupageZone(zone, lue.composition, p.couches, { id: lue.id, revision: lue.revision });
-      if (!demande) return setRefus(couchesDuDecoupage(lue.composition, p.couches).some((c) => !c.ecart) ? "refus" : null);
+      const aLire = couchesALire(lue, p.couches), couches = new Map(p.couches);
+      if (aLire.length) {
+        setEnCours("lecture");
+        const lues = await Promise.all(aLire.map((id) => api.couche(id)));
+        for (const c of lues) couches.set(c.id, c);
+        p.onCouchesLues(lues); setEnCours("calcul");
+      }
+      // Une couche qui bloque, ou rien à découper : la liste affichée suffit, un nouvel essai n'y changerait rien.
+      const demande = demandeDecoupageZone(zone, lue.composition, couches, { id: lue.id, revision: lue.revision });
+      if (!demande) return;
       const { resultat } = await api.decouper(demande);
       setFait({ resultat, cle, composition: lue.composition, carte: lue.nom, revisionCarte: lue.revision, revisionZone: zone.revision });
-    } catch (e) { setRefus(echecDecoupage(e)); } finally { verrou.current = false; setEnCours(false); }
+    } catch (e) { setRefus(echecDecoupage(e)); } finally { verrou.current = false; setEnCours(null); }
   };
   const demandee = p.demande?.zoneId === zone.id;
   useEffect(() => { if (demandee) { p.onDemandeLue(); void decouper(); } }, [demandee]);
@@ -75,9 +84,10 @@ export function DecoupageZone({ d, zone, ...p }: PropsDecoupage & { d: ReturnTyp
   if (!d.ouvert) return null;
   const titre = (id: string) => <span translate="no">{p.couches.get(id)?.titre ?? id}</span>;
   const etats = p.carte ? couchesDuDecoupage(p.carte.composition, p.couches) : [];
+  const aLire = p.carte ? couchesALire(p.carte, p.couches).length > 0 : false;
   const bloquees = etats.filter((c) => c.blocage), rien = etats.every((c) => c.ecart || c.blocage);
   return (
-    <section ref={section} className="gd-decoupage" aria-label="Découpage des couches" aria-busy={d.enCours} data-gd-decoupage={zone.id}>
+    <section ref={section} className="gd-decoupage" aria-label="Découpage des couches" aria-busy={d.enCours !== null} data-gd-decoupage={zone.id}>
       <h4><IconeTabler nom="scissors" /> Découpage des couches</h4>
       <p>Surfaces et longueurs calculées dans la zone. Le cadre du diagramme, lui, cache seulement le dessin.</p>
       {zone.geometrieReparee ? <div className="gd-decoupage-avis" role="alert" data-gd-decoupage-avis="reparee">
@@ -85,17 +95,17 @@ export function DecoupageZone({ d, zone, ...p }: PropsDecoupage & { d: ReturnTyp
       </div> : !p.enregistree || !p.carte ? <div className="gd-decoupage-avis" role="status" data-gd-decoupage-avis="carte">
         <p>{p.carte ? "Des modifications de la carte ne sont pas enregistrées. Le découpage se rattache à une carte enregistrée." : "Le découpage se rattache à une carte enregistrée."}</p>
         <button type="button" onClick={p.onEnregistrer}><IconeTabler nom="device-floppy" /> Enregistrer la carte</button>
-      </div> : bloquees.length > 0 ? <div className="gd-decoupage-avis" role="alert" data-gd-decoupage-avis="blocage">
+      </div> : aLire ? null : bloquees.length > 0 ? <div className="gd-decoupage-avis" role="alert" data-gd-decoupage-avis="blocage">
         <p>Retirez ces couches de la carte pour découper les autres :</p>
         <ul>{bloquees.map((c) => <li key={c.coucheId}>{titre(c.coucheId)}{" : "}<span>{BLOCAGES[c.blocage!]}</span></li>)}</ul>
       </div> : rien ? <div className="gd-decoupage-avis" role="status" data-gd-decoupage-avis="rien">
         <p>Aucune couche de cette carte ne se découpe.</p>
         <ul>{etats.map((c) => <li key={c.coucheId}>{titre(c.coucheId)}{" : "}<span>{ECARTS[c.ecart!]}</span></li>)}</ul>
       </div> : null}
-      {d.enCours && <p role="status" data-gd-decoupage-avis="calcul">Calcul en cours…</p>}
+      {d.enCours && <p role="status" data-gd-decoupage-avis={d.enCours}>{d.enCours === "lecture" ? "Lecture des couches…" : "Calcul en cours…"}</p>}
       {d.refus && <div className="gd-decoupage-avis" role="alert" data-gd-decoupage-avis={d.refus}>
         <p>{ECHECS[d.refus]}</p>
-        <button type="button" disabled={d.enCours || !p.enregistree} onClick={() => void d.decouper()}><IconeTabler nom="rotate-clockwise" /> Réessayer</button>
+        <button type="button" disabled={d.enCours !== null || !p.enregistree} onClick={() => void d.decouper()}><IconeTabler nom="rotate-clockwise" /> Réessayer</button>
       </div>}
       {d.fait && <Resultat fait={d.fait} ancien={d.ancien} titre={titre} couches={p.couches} />}
     </section>

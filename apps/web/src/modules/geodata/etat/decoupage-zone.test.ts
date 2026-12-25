@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COMPOSITION_INITIALE, type Composition, type CoucheComposee } from "@parcours/geodata-model";
 import { ErreurGeoData, type CoucheRecue } from "../client";
-import { couchesDuDecoupage, demandeDecoupageZone, echecDecoupage, longueurLue, partLue, resumerDecoupage, surfaceLue, type ResultatDecoupage } from "./decoupage-zone";
+import { couchesALire, couchesDuDecoupage, demandeDecoupageZone, echecDecoupage, longueurLue, partLue, resumerDecoupage, surfaceLue, type ResultatDecoupage } from "./decoupage-zone";
 import { demandeDecoupage } from "./preparer-vue-3d";
 import { cercleDeZone, libelleCercle, lireCercleSaisi } from "./zone-cercle";
 
@@ -25,6 +25,10 @@ describe("découpage analytique d'une zone (STU-012)", () => {
     const lues = couchesDuDecoupage(carte, connues(couche("a"), couche("relief", { type: "raster" }), couche("masque"), couche("filtre"), couche("droits", { droits: droits("refuse") }), couche("vide", { objets: 0 }),
       couche("repere", { crs: "EPSG:26191" }), couche("ancienne", { version: "autre" })));
     expect(lues.map((c) => [c.coucheId, c.blocage ?? c.ecart])).toEqual([["partie", "inconnue"], ["ancienne", "version"], ["repere", "repere"], ["vide", "vide"], ["droits", "droits"], ["filtre", "filtre"], ["masque", "masque"], ["relief", "raster"], ["a", null]]);
+  });
+  it("une couche disponible dont la fiche n'est pas lue est à lire, pas indisponible", () => {
+    const carte = { composition: carteDe(calque("a"), calque("lente"), calque("retiree")), disponibilite: { a: { etat: "disponible" }, lente: { etat: "disponible" }, retiree: { etat: "retiree" } } as never };
+    expect(couchesALire(carte, connues(couche("a")))).toEqual(["lente"]);
   });
   it("déclare chaque couche de la carte et ne calcule que celles qui se découpent", () => {
     const d = demandeDecoupageZone(zone, carteDe(calque("a"), calque("b", { visible: false })), connues(couche("a"), couche("b", { crs: "EPSG:4326" })), reference)!;
@@ -74,6 +78,9 @@ describe("zone en cercle", () => {
   it("accepte la virgule décimale et refuse ce que le serveur refuserait", () => {
     const s = { lon: "0,5", lat: "-0.25", rayon: "250", ecart: "0,1" };
     expect(lireCercleSaisi(s)).toEqual({ forme: { type: "Cercle", centre: [0.5, -0.25], rayonM: 250, toleranceM: 0.1 } });
+    // Milliers écrits avec une espace, insécable ou fine comprise ; une espace ailleurs reste refusée.
+    for (const rayon of ["50 000", "50\u00a0000", "50\u202f000"]) expect(lireCercleSaisi({ ...s, rayon })).toMatchObject({ forme: { rayonM: 50_000 } });
+    for (const rayon of ["50 00", "5 0000", "1 2"]) expect(lireCercleSaisi({ ...s, rayon })).toHaveProperty("erreur");
     for (const faux of [{ lon: "" }, { lat: "86" }, { rayon: "0" }, { rayon: "50001" }, { rayon: "" }, { ecart: "0" }, { ecart: "" }, { ecart: "250" }, { rayon: "50000", ecart: "0,0001" }])
       expect(lireCercleSaisi({ ...s, ...faux })).toHaveProperty("erreur");
   });

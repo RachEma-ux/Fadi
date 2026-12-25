@@ -147,6 +147,33 @@ try {
   assert.equal(await texte(z.locator("[data-gd-decoupage-part]")), "non évaluée");
   etape("Alt+Y découpe la dernière zone ; sans couche de surfaces, « non évaluée »");
 
+
+  // Réseau lent : une couche dont la fiche n'est pas encore lue n'est jamais dite « indisponible » ; elle est lue, puis découpée.
+  const fiches = (url) => /^\/geodata\/api\/(catalogue|couches\/[^/]+)$/.test(url.pathname);
+  let repondre; const plusTard = new Promise((ok) => { repondre = ok; });
+  await page.route(fiches, async (r) => { await plusTard; await r.continue().catch(() => undefined); });
+  await page.reload();
+  await ouvrirEtudes();
+  z = fiche("Cercle d’exemple");
+  await z.locator("[data-gd-decouper]").click();
+  await z.locator("[data-gd-decoupage-avis=lecture]").waitFor();
+  assert.equal(await z.locator("[data-gd-decoupage-avis]").count(), 1);
+  repondre();
+  await z.locator("[data-gd-decoupage-resultat=actuel]").waitFor();
+  assert.equal(await z.locator("[data-gd-decoupage-avis]").count(), 0);
+  await page.unroute(fiches);
+  // Lecture en échec : dite comme une panne de réseau, et « Réessayer » suffit.
+  await page.route(fiches, (r) => r.abort());
+  await page.reload();
+  await ouvrirEtudes();
+  await z.locator("[data-gd-decouper]").click();
+  await z.locator("[data-gd-decoupage-avis=reseau]").waitFor();
+  assert.equal(await z.locator("[data-gd-decoupage-avis]").count(), 1);
+  await page.unroute(fiches);
+  await z.locator("[data-gd-decoupage-avis=reseau] button").click();
+  await z.locator("[data-gd-decoupage-resultat=actuel]").waitFor();
+  etape("fiches lues en retard ou en échec : jamais « indisponible », découpage après lecture");
+
   if (captures) await reviser(carte.revision + 1, composition);
   if (captures) for (const [largeur, langue] of [[390, "fr"], [390, "en"], [1280, "fr"], [1280, "en"]]) {
     await page.setViewportSize({ width: largeur, height: 2200 });

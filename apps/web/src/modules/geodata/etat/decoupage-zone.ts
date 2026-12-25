@@ -2,7 +2,7 @@ import {
   formatNombre, libelleDistance, libelleSurface, lireDefinitionDiagramme, verifierUsage,
   type Composition, type CoucheComposee, type DefinitionDiagramme,
 } from "@parcours/geodata-model";
-import { ErreurGeoData, type CoucheRecue, type ZoneRecue } from "../client";
+import { ErreurGeoData, type CarteRecue, type CoucheRecue, type ZoneRecue } from "../client";
 import { spatial } from "./preparer-vue-3d";
 import { cercleDeZone } from "./zone-cercle";
 
@@ -17,6 +17,9 @@ export const RACCOURCI_DECOUPAGE = "Alt+Y", LIBELLE_DECOUPAGE = "Découper la zo
 export type MotifEcart = "masque" | "raster" | "filtre" | "droits" | "vide";
 /** Couche que le serveur refuse avec toute la carte, même laissée de côté : il faut la retirer d'abord. */
 export type MotifBlocage = "inconnue" | "version" | "repere";
+/** Couches que la carte dit disponibles et dont la fiche n'est pas encore lue : à lire avant de juger, jamais « indisponibles ». */
+export const couchesALire = (carte: Pick<CarteRecue, "composition" | "disponibilite">, couches: ReadonlyMap<string, CoucheRecue>): string[] =>
+  carte.composition.couches.map((k) => k.coucheId).filter((id) => !couches.has(id) && carte.disponibilite[id]?.etat === "disponible");
 export interface CoucheDuDecoupage { readonly coucheId: string; readonly ecart: MotifEcart | null; readonly blocage: MotifBlocage | null }
 
 function blocage(k: CoucheComposee, c: CoucheRecue | undefined): MotifBlocage | null {

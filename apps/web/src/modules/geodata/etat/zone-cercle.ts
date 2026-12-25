@@ -20,7 +20,8 @@ export const libelleCercle = (c: Pick<FormeCercle, "rayonM">) => `cercle de ${li
 
 /** Bornes du serveur (GDE-L02) : latitude, rayon et nombre de segments du contour. */
 const LATITUDE_MAX = 85, RAYON_MAX_M = 50_000, QUADRANTS_MAX = 2048;
-const nombre = (v: string): number => /^\d+(?:[.,]\d+)?$/.test(v.trim()) ? Number(v.trim().replace(",", ".")) : NaN;
+/** « 50 000 » s'écrit avec une espace, insécable comprise, entre les milliers seulement. */
+const nombre = (v: string): number => /^(?:\d+|\d{1,3}(?:\s\d{3})+)(?:[.,]\d+)?$/.test(v.trim()) ? Number(v.replace(/\s/g, "").replace(",", ".")) : NaN;
 
 export function lireCercleSaisi(s: { lon: string; lat: string; rayon: string; ecart: string }): { forme: FormeCercle } | { erreur: string } {
   const centre = lirePoint(`${s.lon.trim().replace(",", ".")} ${s.lat.trim().replace(",", ".")}`);
