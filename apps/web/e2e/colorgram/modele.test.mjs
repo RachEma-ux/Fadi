@@ -62,7 +62,7 @@ test('T8/T9/T10/T16 — bornes, IDs, défauts, plusieurs rôles par ID', () => {
   assert.equal(s.session.draft.colors.length,10);
   for (let n=10;n>=2;n--) s.edit({type:'supprimer',id:'c'+n});
   assert.deepEqual(s.session.draft.colors.map(c=>c.id),['c1','c5']);
-  assert.deepEqual(s.session.draft.bindings,{ground:'c1',vegetation:null,roads:null,buildings:null,studyBoundary:'c5'});
+  assert.deepEqual(s.session.draft.bindings,{ground:'c1',vegetation:null,roads:null,buildings:null,studyBoundary:'c5',water:null});
   s.edit({type:'verrouiller',id:'c1',locked:false});
   s.edit({type:'supprimer',id:'c1'});
   assert.equal(s.session.draft.colors.length,2);
@@ -76,7 +76,7 @@ test('T11/T12/T15/T17 — chargement, contour absent, mélange et origine', () =
   const lib = {...structuredClone(palette),colors:palette.colors.slice(0,4).map((c,i)=>({...c,id:'lib'+i,locked:false})),
     bindings:Object.fromEntries(roles.map((r,i)=>[r,i<4?'lib'+i:null]))};
   s.edit({type:'charger',palette:lib,newId:()=>'extra'});
-  assert.deepEqual(s.session.draft.bindings,palette.bindings);
+  assert.deepEqual(s.session.draft.bindings,{...palette.bindings,water:null});
   assert.deepEqual(s.session.draft.colors.slice(0,5).map(c=>c.hex),
     [palette.colors[0].hex,...lib.colors.slice(0,3).map(c=>c.hex),palette.colors[4].hex]);
   const previous = structuredClone(s.session.draft.colors);

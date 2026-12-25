@@ -102,7 +102,7 @@ describe("Colorgram CG-C — palette privée et style de carte", () => {
 });
 
 const palette4 = { ...originalColorgramPalette(), colors: originalColorgramPalette().colors.slice(0, 4) };
-const paletteDemo = { ...palette4, bindings: { ...palette4.bindings, studyBoundary: null } };
+const paletteDemo = { ...palette4, bindings: { ...palette4.bindings, studyBoundary: null, water: null } };
 const fichierAmbiances = (ambiances: unknown[]) => ({ schema: SCHEMA_AMBIANCES, version: "1", source: { libelle: "Essai", licence: null }, ambiances });
 const fichierPalettes = (palettes: unknown[]) => ({ schema: SCHEMA_PALETTES_DEMO, version: "1", source: { libelle: "Essai", licence: "Interne" }, palettes });
 

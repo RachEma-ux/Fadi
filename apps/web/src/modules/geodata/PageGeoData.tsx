@@ -30,7 +30,7 @@ import { ColorgramPanel, LIBELLES_ROLES_COLORGRAM } from "./panneaux/colorgram/C
 import { colorgramExporte } from "./panneaux/colorgram/colorgram-hote";
 import { useColorgram, type HoteColorgram } from "./panneaux/colorgram/useColorgram";
 import type { PaletteV1 } from "@parcours/geodata-model";
-import { renduColorgram2D, rolesIndisponibles2D } from "@parcours/geodata-model";
+import { renduColorgram2D, rolesIndisponibles2D, type RolesPresents2D } from "@parcours/geodata-model";
 import { BarreOutilsCarte } from "./panneaux/BarreOutilsCarte";
 import { BarreRecherche, type ChoixFond } from "./panneaux/BarreRecherche";
 import { PanneauCollection, useCollection, type ModeCollection } from "./panneaux/collection";
@@ -404,10 +404,13 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // Colorgram CG-E : le style appliqué peint les calques natifs de la carte ; les rôles sans rendu sont dits au panneau.
   const fondColorgram = fond.type === "raster" ? "image" : "neutre";
   /** GWS-557 : palette, fond et zone du dernier rendu, relus par l'export après ses attentes. */
-  const colorgramExportRef = useRef<{ applique: PaletteV1; fond: "neutre" | "image"; zone: boolean } | null>(null);
+  const colorgramExportRef = useRef<{ applique: PaletteV1; fond: "neutre" | "image"; presents: RolesPresents2D } | null>(null);
   const sessionColorgram = colorgram?.session;
-  const peinturesColorgram = useMemo(() => (sessionColorgram ? renduColorgram2D(sessionColorgram.applied as PaletteV1, fondColorgram).peintures : []), [sessionColorgram, fondColorgram]);
-  const colorgramAffiche = useMemo(() => (colorgram ? { ...colorgram, unavailable: { ...rolesIndisponibles2D(fondColorgram), ...colorgram.unavailable } } : undefined), [colorgram, fondColorgram]);
+  /** Rôles dont la carte montre au moins un objet : seuls ceux-là sont peints, légendés et dits appliqués. */
+  const zoneAffichee = !!zoneActive;
+  const rolesPresents = useMemo<RolesPresents2D>(() => new Set(zoneAffichee ? ["studyBoundary"] : []), [zoneAffichee]);
+  const peinturesColorgram = useMemo(() => (sessionColorgram ? renduColorgram2D(sessionColorgram.applied as PaletteV1, fondColorgram, rolesPresents).peintures : []), [sessionColorgram, fondColorgram, rolesPresents]);
+  const colorgramAffiche = useMemo(() => (colorgram ? { ...colorgram, unavailable: { ...rolesIndisponibles2D(fondColorgram, rolesPresents), ...colorgram.unavailable } } : undefined), [colorgram, fondColorgram, rolesPresents]);
   /** Choix de fonds : une seule liste, pour le sélecteur « Fond » de la barre et la liste « Fond de carte » de la mini-barre. */
   const choixFonds = useMemo<ChoixFond[]>(() => [
     ...(espace ? fondsDisponibles : [fond]).map((f) => ({ valeur: f.id, cle: f.id, libelle: f.libelle, desactive: false })),
@@ -1340,7 +1343,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const couchesPolygones = composition.couches.map((k) => couchesConnues.get(k.coucheId)).filter((c): c is CoucheRecue => !!c && c.typeGeometrie === "polygone");
 
   /** Image autorisée de la carte (export et impression : même verdict du serveur, D-GD-07). */
-  colorgramExportRef.current = colorgram ? { applique: colorgram.session.applied as PaletteV1, fond: fondColorgram, zone: !!zoneActive } : null;
+  colorgramExportRef.current = colorgram ? { applique: colorgram.session.applied as PaletteV1, fond: fondColorgram, presents: rolesPresents } : null;
   const imageAutorisee = async (analyseIds: string[]) => {
     // Le globe de Source n'est pas la vue enregistrée de la carte : aucune image sous son nom (revue Codex de #790).
     if (globeSourceActif) throw new Error(AVIS_EXPORT_SOURCE);
@@ -1393,7 +1396,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     // Palette, fond et zone relus après l'attente des listes : la légende décrit la carte telle qu'elle est prise.
     const cg = colorgramExportRef.current;
     const png = await composerPng({ carte: m.canevas(), titre: carte!.nom, date: new Date(), metresParPixel: m.metresParPixel(), legendes, attributions: r.attributions, revision: r.carteRevision, miniCarte: miniCarte ? m.canevasMiniCarte() : null,
-      colorgram: cg ? colorgramExporte(cg.applique, cg.fond, LIBELLES_ROLES_COLORGRAM, listes.privees, listes.demonstrations, cg.zone) : null });
+      colorgram: cg ? colorgramExporte(cg.applique, cg.fond, LIBELLES_ROLES_COLORGRAM, listes.privees, listes.demonstrations, cg.presents) : null });
     return { r, png };
   };
   const exporter = async (analyseIds: string[]) => {

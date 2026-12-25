@@ -13,10 +13,10 @@
  */
 import { originalColorgramPalette, validatePalette } from "./palette.js";
 import { COLORGRAM_DEFAULT_PROFILE, resolvePalette } from "./resolveur.js";
-import { estPaletteOrigine, renduColorgram2D } from "./rendu.js";
+import { estPaletteOrigine, renduColorgram2D, rolesIndisponibles2D, type RolesPresents2D } from "./rendu.js";
 import { COLORGRAM_ROLES, type Hex, type PaletteV1, type Role, type StyleApplique } from "./types.js";
 
-export type MotifIgnore = "NO_GEOMETRY" | "PROTECTED" | "UNSUPPORTED";
+export type MotifIgnore = "NO_GEOMETRY" | "PROTECTED" | "UNSUPPORTED" | "CONFLICT";
 
 /** Résultat commun d'un adaptateur : rôles appliqués et rôles ignorés avec leur motif, pour une révision de style. */
 export interface GeoStyleResultV1 {
@@ -25,35 +25,42 @@ export interface GeoStyleResultV1 {
   readonly skipped: readonly { readonly role: Role; readonly reason: MotifIgnore }[];
 }
 
-/** Carte 2D (CG-E1) au format commun : un fond image protège les couleurs, un rôle sans calque n'est pas pris en charge. */
-export function resultat2D(applique: PaletteV1, fond: "neutre" | "image"): GeoStyleResultV1 {
-  const r = renduColorgram2D(applique, fond);
-  const peints = new Set(r.peintures.map((p) => p.calque));
-  const ignores = new Map(r.nonRendus.map((n) => [n.role, n.motif === "fond-image" ? "PROTECTED" as const : "UNSUPPORTED" as const]));
-  const appliedRoles = COLORGRAM_ROLES.filter((role) => !ignores.has(role) && applique.bindings[role] !== null && peintureDe(role, peints));
-  return { styleRevision: resolvePalette(applique).styleRevision, appliedRoles, skipped: COLORGRAM_ROLES.flatMap((role) => (ignores.has(role) ? [{ role, reason: ignores.get(role)! }] : [])) };
+/** Carte 2D (CG-E1) au format commun : un rôle n'est dit appliqué que si la carte montre au moins un de ses objets. */
+export function resultat2D(applique: PaletteV1, fond: "neutre" | "image", presents: RolesPresents2D): GeoStyleResultV1 {
+  const r = renduColorgram2D(applique, fond, presents);
+  const indisponibles = rolesIndisponibles2D(fond, presents);
+  const ignores = new Set(r.nonRendus.map((n) => n.role));
+  return {
+    styleRevision: resolvePalette(applique).styleRevision,
+    appliedRoles: r.peintures.length ? COLORGRAM_ROLES.filter((role) => applique.bindings[role] !== null && !ignores.has(role)) : [],
+    skipped: COLORGRAM_ROLES.flatMap((role) => (ignores.has(role) ? [{ role, reason: indisponibles[role]! }] : [])),
+  };
 }
-
-const CALQUES_ROLE_2D: Readonly<Record<Role, readonly string[]>> = {
-  ground: ["gd-fond-neutre"], vegetation: [], roads: [], buildings: [],
-  studyBoundary: ["gd-zones-remplissage", "gd-zones-contour", "gd-zones-points"],
-};
-const peintureDe = (role: Role, peints: ReadonlySet<string>) => CALQUES_ROLE_2D[role].some((c) => peints.has(c));
 
 /**
  * Scène 3D telle que son moteur la déclare : pour chaque rôle, les groupes de rendu **déjà présents** qu'il peut
  * colorer (matériau sol, volumes de contexte, voirie, végétation, ligne projetée de la zone d'étude).
  * - rôle absent de `groupes` : la scène ne sait pas le rendre (« UNSUPPORTED ») ;
  * - liste vide : la scène le sait mais n'a aucune géométrie chargée (« NO_GEOMETRY ») ;
- * - `proteges` : rôles dont les couleurs appartiennent à un fournisseur (texture, tuiles 3D) : jamais recolorés.
+ * - `proteges` : rôles dont les couleurs appartiennent à un fournisseur (texture, tuiles 3D) : jamais recolorés ;
+ * - `groupesProteges` : groupes de rendu protégés, quel que soit le rôle qui les réclame.
+ * Un groupe d'un rôle protégé est lui-même protégé. Un groupe déclaré pour deux rôles garde son matériau natif : rien ne
+ * dit lequel des deux doit le peindre (« CONFLICT »).
  */
 export interface Scene3D {
   readonly groupes: Partial<Readonly<Record<Role, readonly string[]>>>;
   readonly proteges?: readonly Role[];
+  readonly groupesProteges?: readonly string[];
 }
 
 export interface MateriauPresentation { readonly role: Role; readonly groupe: string; readonly couleur: Hex }
-export interface RenduColorgram3D { readonly materiaux: readonly MateriauPresentation[]; readonly resultat: GeoStyleResultV1 }
+/** Groupe laissé à son matériau natif alors que son rôle est affecté. */
+export interface GroupeIgnore3D { readonly role: Role; readonly groupe: string; readonly reason: "PROTECTED" | "CONFLICT" }
+export interface RenduColorgram3D {
+  readonly materiaux: readonly MateriauPresentation[];
+  readonly groupesIgnores: readonly GroupeIgnore3D[];
+  readonly resultat: GeoStyleResultV1;
+}
 
 /**
  * Matériaux de présentation pour une scène 3D. Seuls les rôles affectés sont appliqués (un rôle libre garde le matériau
@@ -62,9 +69,13 @@ export interface RenduColorgram3D { readonly materiaux: readonly MateriauPresent
  */
 export function renduColorgram3D(applique: PaletteV1, scene: Scene3D): RenduColorgram3D {
   const style = resolvePalette(applique);
-  if (estPaletteOrigine(applique)) return { materiaux: [], resultat: { styleRevision: style.styleRevision, appliedRoles: [], skipped: [] } };
+  if (estPaletteOrigine(applique)) return { materiaux: [], groupesIgnores: [], resultat: { styleRevision: style.styleRevision, appliedRoles: [], skipped: [] } };
   const proteges = new Set(scene.proteges ?? []);
+  const groupesProteges = new Set([...(scene.groupesProteges ?? []), ...[...proteges].flatMap((role) => scene.groupes[role] ?? [])]);
+  const demandeurs = new Map<string, number>();
+  for (const role of COLORGRAM_ROLES) for (const groupe of new Set(scene.groupes[role] ?? [])) demandeurs.set(groupe, (demandeurs.get(groupe) ?? 0) + 1);
   const materiaux: MateriauPresentation[] = [];
+  const groupesIgnores: GroupeIgnore3D[] = [];
   const appliedRoles: Role[] = [];
   const skipped: { role: Role; reason: MotifIgnore }[] = [];
   for (const role of COLORGRAM_ROLES) {
@@ -73,15 +84,23 @@ export function renduColorgram3D(applique: PaletteV1, scene: Scene3D): RenduColo
     if (proteges.has(role)) { skipped.push({ role, reason: "PROTECTED" }); continue; }
     if (groupes === undefined) { skipped.push({ role, reason: "UNSUPPORTED" }); continue; }
     if (!groupes.length) { skipped.push({ role, reason: "NO_GEOMETRY" }); continue; }
-    for (const groupe of [...new Set(groupes)]) materiaux.push({ role, groupe, couleur: style.roles[role] });
-    appliedRoles.push(role);
+    const ignores: GroupeIgnore3D[] = [];
+    let peint = false;
+    for (const groupe of new Set(groupes)) {
+      if (groupesProteges.has(groupe)) ignores.push({ role, groupe, reason: "PROTECTED" });
+      else if (demandeurs.get(groupe)! > 1) ignores.push({ role, groupe, reason: "CONFLICT" });
+      else { materiaux.push({ role, groupe, couleur: style.roles[role] }); peint = true; }
+    }
+    groupesIgnores.push(...ignores);
+    if (peint) appliedRoles.push(role);
+    else skipped.push({ role, reason: ignores.some((i) => i.reason === "CONFLICT") ? "CONFLICT" : "PROTECTED" });
   }
-  return { materiaux, resultat: { styleRevision: style.styleRevision, appliedRoles, skipped } };
+  return { materiaux, groupesIgnores, resultat: { styleRevision: style.styleRevision, appliedRoles, skipped } };
 }
 
 /**
  * Garde de révision : chaque demande reçoit un jeton croissant ; seule la réponse au dernier jeton est appliquée
- * (une réponse tardive d'une demande plus ancienne est écartée). `rejouer` donne la dernière demande, à réappliquer
+ * (une réponse tardive d'une demande plus ancienne est écartée ; avant toute demande, aucun jeton n'est courant). `rejouer` donne la dernière demande, à réappliquer
  * quand une géométrie compatible apparaît après chargement.
  */
 export interface GardeRevision<T> {
@@ -94,7 +113,7 @@ export function creerGardeRevision<T>(): GardeRevision<T> {
   let valeur: T | undefined;
   return {
     demander(v) { jeton += 1; valeur = v; return jeton; },
-    estActuelle(j) { return j === jeton; },
+    estActuelle(j) { return jeton > 0 && j === jeton; },
     derniere() { return valeur; },
   };
 }

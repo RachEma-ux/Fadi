@@ -95,7 +95,7 @@ export function ColorgramEtude({ couleurs, modifierCouleurs, session, modifierSe
   const apercu = {
     Bâti: lireCouleurPresentation(session, "Bâti").hex,
     Végétation: lireCouleurPresentation(session, "Végétation").hex,
-    Eau: couleurs.Eau,
+    Eau: lireCouleurPresentation(session, "Eau").hex,
     Voirie: lireCouleurPresentation(session, "Voirie").hex,
   };
   const annulation = deplacerHistoriquePresentation(session, "annuler");
@@ -149,9 +149,8 @@ export function ColorgramEtude({ couleurs, modifierCouleurs, session, modifierSe
     }
   }
 
-  function rangRole(role: RolePalettePresentation | "Eau") {
-    const lectureSeule = role === "Eau";
-    const couleur = lectureSeule ? null : lireCouleurPresentation(session, role);
+  function rangRole(role: RolePalettePresentation) {
+    const couleur = lireCouleurPresentation(session, role);
     const idCouleur = identifiant + "-" + role;
     const idVerrou = idCouleur + "-verrou";
     return (
@@ -161,24 +160,19 @@ export function ColorgramEtude({ couleurs, modifierCouleurs, session, modifierSe
           id={idCouleur}
           type="color"
           value={apercu[role]}
-          disabled={!couleur?.modifiable}
-          aria-describedby={lectureSeule ? identifiant + "-eau-motif" : undefined}
+          disabled={!couleur.modifiable}
           onChange={event => {
-            if (role !== "Eau") {
-              modifierBrouillon(modifierCouleurPresentation(session, role, event.currentTarget.value, action(libelles[role])));
-            }
+            modifierBrouillon(modifierCouleurPresentation(session, role, event.currentTarget.value, action(libelles[role])));
           }}
         />
         <label className="as-colorgram-verrou">
           <input
             type="checkbox"
-            checked={couleur?.verrouillee ?? false}
-            disabled={!couleur || (!couleur.modifiable && !couleur.verrouillee)}
+            checked={couleur.verrouillee}
+            disabled={!couleur.modifiable && !couleur.verrouillee}
             aria-labelledby={idVerrou + " " + idCouleur + "-libelle"}
             onChange={event => {
-              if (role !== "Eau") {
-                modifierBrouillon(verrouillerCouleurPresentation(session, role, event.currentTarget.checked, action(M.verrouiller)));
-              }
+              modifierBrouillon(verrouillerCouleurPresentation(session, role, event.currentTarget.checked, action(M.verrouiller)));
             }}
           />
           <span id={idVerrou}>{M.verrouiller}</span>
@@ -192,7 +186,6 @@ export function ColorgramEtude({ couleurs, modifierCouleurs, session, modifierSe
       <article className="as-colorgram-carte">
         <h2>{M.titre}</h2>
         {roles.map(rangRole)}
-        <p id={identifiant + "-eau-motif"}>{M.eauMotif}</p>
         <div className="as-colorgram-actions">
           <button type="button" onClick={() => modifierBrouillon(reinitialiserPalettePresentation(session, action(M.reinitialiser)))}>
             {M.reinitialiser}

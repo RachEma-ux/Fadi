@@ -48,6 +48,24 @@ describe("palette de Présenter", () => {
     expect(projeterCouleursPresentation(retablir(annuler(applique)), couleurs)).toEqual(projection);
   });
 
+  it("X-224 : la couleur Eau se modifie, se verrouille et s'applique comme les autres", () => {
+    const session = ouvrir();
+    expect(lireCouleurPresentation(session, "Eau")).toEqual({ hex: "#B5D3D6", verrouillee: false, modifiable: true });
+    const modifie = valeur(modifierCouleurPresentation(session, "Eau", "#2255aa", action("eau")));
+    expect(projeterCouleursPresentation(modifie, couleurs)).toEqual(couleurs);
+    expect(projeterCouleursPresentation(appliquerPalettePresentation(modifie), couleurs)).toEqual({ ...couleurs, Eau: "#2255AA" });
+    expect(lireCouleurPresentation(valeur(reinitialiserPalettePresentation(modifie, action("origine"))), "Eau").hex).toBe("#B5D3D6");
+  });
+
+  it("X-224 : une palette d'avant le rôle Eau garde la couleur d'eau de l'étude, toujours modifiable", () => {
+    const { water, ...bindings } = originalColorgramPalette().bindings;
+    const avant = { ...originalColorgramPalette(), bindings, colors: originalColorgramPalette().colors.filter((c) => c.id !== water) };
+    const modifie = valeur(modifierCouleurPresentation(ouvrir(), "Eau", "#2255aa", action("eau")));
+    const charge = valeur(chargerPalettePresentation(modifie, avant, action("charger")));
+    expect(lireCouleurPresentation(charge, "Eau")).toEqual({ hex: "#2255AA", verrouillee: false, modifiable: true });
+    expect(lireCouleurPresentation(charge, "Bâti").hex).toBe(COLORGRAM_DEFAULT_PROFILE.roles.buildings);
+  });
+
   it("préserve la couleur verrouillée au chargement et à la remise à l'origine", () => {
     const session = ouvrir();
     const verrouille = valeur(verrouillerCouleurPresentation(session, "Bâti", true, action("verrouiller")));

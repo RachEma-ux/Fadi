@@ -197,7 +197,7 @@ describe("Colorgram — catalogue en base (D-GD-29)", () => {
     const vide = await a.get(`${API}/colorgram/catalogue`);
     expect(vide.body).toMatchObject({ ambiances: [], palettes: [], etats: { ambiances: "vide", palettes: "vide" } });
     const palette = { ...originalColorgramPalette(), colors: originalColorgramPalette().colors.slice(0, 4) };
-    const demo = { ...palette, bindings: { ...palette.bindings, studyBoundary: null } };
+    const demo = { ...palette, bindings: { ...palette.bindings, studyBoundary: null, water: null } };
     const client = await pool.connect();
     try {
       await client.query("BEGIN");

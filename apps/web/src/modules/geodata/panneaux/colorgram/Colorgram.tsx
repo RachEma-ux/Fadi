@@ -4,7 +4,7 @@ import { ErreurColorgram } from './colorgram-hote';
 import { IconeTabler } from '../IconeTabler';
 
 export type Hex = `#${string}`;
-export type Role = 'ground' | 'vegetation' | 'roads' | 'buildings' | 'studyBoundary';
+export type Role = 'ground' | 'vegetation' | 'water' | 'roads' | 'buildings' | 'studyBoundary';
 type MoodParameters = { hue: number; saturation: number; lightness: number };
 export type Color = { readonly id: string; readonly hex: Hex; readonly locked: boolean };
 export type Palette<Mood extends string = string> = {
@@ -89,7 +89,7 @@ const catalogMessages: Record<Exclude<CatalogState, 'chargees'>, string> = {
 
 /** Libellés des rôles (aussi repris par l'image exportée, GWS-557). */
 export const LIBELLES_ROLES_COLORGRAM: Record<Role, string> = {
-  ground: 'Sol', vegetation: 'Végétation', roads: 'Voirie',
+  ground: 'Sol', vegetation: 'Végétation', water: 'Eau', roads: 'Voirie',
   buildings: 'Bâtiments', studyBoundary: 'Contour de la zone',
 };
 const reasons = {

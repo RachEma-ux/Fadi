@@ -71,7 +71,7 @@ try {
       };
     };
     const pose = async (p, zone, f = natif) => {
-      moteur.appliquer(composition, f, { ...donnees, zoneColorgram: zone, colorgram: renduColorgram2D(p, f.type === "raster" ? "image" : "neutre").peintures });
+      moteur.appliquer(composition, f, { ...donnees, zoneColorgram: zone, colorgram: renduColorgram2D(p, f.type === "raster" ? "image" : "neutre", new Set(["studyBoundary"])).peintures });
       if (!await moteur.attendreChargement(12_000)) throw new Error("MapLibre non stabilisé");
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       return pixels();

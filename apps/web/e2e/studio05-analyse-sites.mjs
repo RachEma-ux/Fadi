@@ -195,7 +195,10 @@ try {
   const eau = champsCouleur.and(colorgram.getByLabel("Eau", { exact: true }));
   const voirie = champsCouleur.and(colorgram.getByLabel("Voirie", { exact: true }));
   assert.equal(await bati.inputValue(), "#c8c0b4");
-  assert.equal(await eau.isDisabled(), true);
+  assert.equal(await eau.isDisabled(), false);
+  assert.equal(await eau.inputValue(), "#b5d3d6");
+  await eau.fill("#2255aa");
+  await colorgram.getByRole("button", { name: "Annuler", exact: true }).click();
   assert.equal(await eau.inputValue(), "#b5d3d6");
   await bati.fill("#445566");
   const verrouBati = colorgram.getByRole("checkbox", { name: "Verrouiller Bâti", exact: true });

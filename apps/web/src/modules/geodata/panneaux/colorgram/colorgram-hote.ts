@@ -8,7 +8,7 @@
  */
 import {
   COLORGRAM_MOODS, COLORGRAM_ROLES, estPaletteOrigine, rolesIndisponibles2D, createColorgramSession, validateColorgramSession, validatePalette, resolvePalette,
-  type Mood, type MoodParameters, type PaletteV1, type Role, type SessionColorgram,
+  type Mood, type MoodParameters, type PaletteV1, type Role, type RolesPresents2D, type SessionColorgram,
 } from "@parcours/geodata-model";
 import type { BrouillonColorgramRecu, CatalogueColorgramRecu, FavoriColorgramRecu, PaletteColorgramRecue } from "../../client";
 
@@ -156,15 +156,15 @@ export function provenancePalette(applique: PaletteV1, privees: readonly Palette
 }
 
 /**
- * Bloc Colorgram de l'image exportée : null pour les couleurs natives (rien n'est peint). Le contour de zone n'est légendé
- * que si une zone d'étude est affichée sur la carte exportée (`zoneAffichee`).
+ * Bloc Colorgram de l'image exportée : null pour les couleurs natives (rien n'est peint). Un rôle n'est légendé que si
+ * la carte exportée montre au moins un de ses objets (`presents`) : contour d'une zone active, par exemple.
  */
-export function colorgramExporte(applique: PaletteV1, fond: "neutre" | "image", libelles: Readonly<Record<Role, string>>, privees: readonly PaletteNommee[] | null, demonstrations: readonly PaletteNommee[] | null, zoneAffichee = true):
+export function colorgramExporte(applique: PaletteV1, fond: "neutre" | "image", libelles: Readonly<Record<Role, string>>, privees: readonly PaletteNommee[] | null, demonstrations: readonly PaletteNommee[] | null, presents: RolesPresents2D):
   { provenance: string; style: string; roles: { libelle: string; couleur: string }[] } | null {
   if (estPaletteOrigine(applique)) return null;
   const style = resolvePalette(applique);
-  const indisponibles = rolesIndisponibles2D(fond);
-  const roles = COLORGRAM_ROLES.filter((r) => applique.bindings[r] !== null && !indisponibles[r] && (zoneAffichee || r !== "studyBoundary")).map((r) => ({ libelle: libelles[r], couleur: style.roles[r] }));
+  const indisponibles = rolesIndisponibles2D(fond, presents);
+  const roles = COLORGRAM_ROLES.filter((r) => applique.bindings[r] !== null && !indisponibles[r]).map((r) => ({ libelle: libelles[r], couleur: style.roles[r] }));
   if (!roles.length) return null;
   return { provenance: provenancePalette(applique, privees, demonstrations), style: style.styleRevision, roles };
 }

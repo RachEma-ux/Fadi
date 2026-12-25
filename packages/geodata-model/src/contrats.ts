@@ -2,7 +2,7 @@
  * ni mesures ni session Colorgram. Les empreintes contrôlent l'intégrité,
  * les droits courants restent à vérifier par le serveur avant utilisation. */
 import { isHex, originalColorgramPalette, record, validatePalette } from "./colorgram/palette.js";
-import { resolvePalette } from "./colorgram/resolveur.js";
+import { avecRoleEau, COLORGRAM_DEFAULT_PROFILE, resolvePalette } from "./colorgram/resolveur.js";
 import { COLORGRAM_ROLES, type PaletteV1, type StyleApplique } from "./colorgram/types.js";
 import { pointGeographique } from "./coordonnees.js";
 import { QUALIFIEE } from "./qualification.js";
@@ -93,11 +93,13 @@ function indexer(r: ReferenceSiteGeoData): SourceReferencee[] | null {
 
 function styleValide(style: StyleApplique): boolean {
   const origine = originalColorgramPalette();
-  if (!COLORGRAM_ROLES.every(role => isHex(style.roles[role]))) return false;
+  // Enveloppe d'avant le rôle Eau : contrôlée avec la couleur native de l'eau, et rendue telle quelle (même empreinte).
+  const roles = avecRoleEau({ ...style.roles }, COLORGRAM_DEFAULT_PROFILE.roles.water) as StyleApplique["roles"];
+  if (!COLORGRAM_ROLES.every(role => isHex(roles[role]))) return false;
   const colors = COLORGRAM_ROLES.map(role => ({
-    id: origine.bindings[role]!, hex: style.roles[role], locked: false,
+    id: origine.bindings[role]!, hex: roles[role], locked: false,
   }));
-  return empreinteCanonique(style) === empreinteCanonique(resolvePalette({ ...origine, colors }));
+  return empreinteCanonique({ ...style, roles }) === empreinteCanonique(resolvePalette({ ...origine, colors }));
 }
 
 function assembler(reference: unknown, colorgram: EnveloppeSiteGeoData["colorgram"]): ResultatSite {

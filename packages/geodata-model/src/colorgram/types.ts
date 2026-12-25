@@ -1,5 +1,8 @@
-/** Présentation native GeoData. Les couches, données et droits restent hors de ce modèle. */
-export const COLORGRAM_ROLES = ["ground", "vegetation", "roads", "buildings", "studyBoundary"] as const;
+/**
+ * Présentation native GeoData. Les couches, données et droits restent hors de ce modèle.
+ * `water` (Eau, X-224) est le dernier rôle venu : une palette, une session ou un style écrits sans lui restent valides.
+ */
+export const COLORGRAM_ROLES = ["ground", "vegetation", "roads", "buildings", "studyBoundary", "water"] as const;
 export type Role = typeof COLORGRAM_ROLES[number];
 export type Hex = `#${string}`;
 export type ColorId = string;

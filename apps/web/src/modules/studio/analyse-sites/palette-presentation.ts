@@ -2,10 +2,10 @@ import type { ConfigurationStudio05 } from "@parcours/domain-model";
 import {
   annuler, appliquer, COLORGRAM_DEFAULT_PROFILE, COLORGRAM_ROLES, createColorgramSession,
   editColorgramPalette, editColorgramSession, normalizeColorgramHex, retablir, validatePalette,
-  type ColorgramHistoryEntry, type Hex, type SessionColorgram, type ValidationColorgram,
+  type ColorgramHistoryEntry, type Hex, type PaletteV1, type SessionColorgram, type ValidationColorgram,
 } from "@parcours/geodata-model";
 
-const ROLES = { Bâti: "buildings", Végétation: "vegetation", Voirie: "roads" } as const;
+const ROLES = { Bâti: "buildings", Végétation: "vegetation", Eau: "water", Voirie: "roads" } as const;
 
 export type RolePalettePresentation = keyof typeof ROLES;
 export type CouleursPresentation = ConfigurationStudio05["couleurs"];
@@ -21,6 +21,7 @@ export const couleursInitialesPresentation = {
 const couleursOrigineStudio = {
   buildings: normalizeColorgramHex(couleursInitialesPresentation.Bâti)!,
   vegetation: normalizeColorgramHex(couleursInitialesPresentation.Végétation)!,
+  water: normalizeColorgramHex(couleursInitialesPresentation.Eau)!,
   roads: normalizeColorgramHex(couleursInitialesPresentation.Voirie)!,
 };
 
@@ -87,7 +88,17 @@ export function chargerPalettePresentation(
     } while (occupes.has(id));
     return id;
   }
-  return editColorgramSession(session, { type: "charger", palette: controle.value, newId }, action);
+  return editColorgramSession(session, { type: "charger", palette: avecEauCourante(session, controle.value, newId), newId }, action);
+}
+
+/** Palette d'avant le rôle Eau (non affecté) : la couleur d'eau de l'étude est gardée et reste modifiable, s'il y a la place. */
+function avecEauCourante(session: SessionColorgram, palette: PaletteV1, newId: () => string): PaletteV1 {
+  const eau = couleurLiee(session, "Eau");
+  if (palette.bindings.water !== null || !eau || palette.colors.length >= 10) return palette;
+  const prises = new Set(palette.colors.map(couleur => couleur.id));
+  let id = newId();
+  while (prises.has(id)) id = newId();
+  return { ...palette, colors: [...palette.colors, { ...eau, id }], bindings: { ...palette.bindings, water: id } };
 }
 
 export function reinitialiserPalettePresentation(session: SessionColorgram, action: ActionPalettePresentation) {
