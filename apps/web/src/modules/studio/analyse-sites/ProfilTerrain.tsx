@@ -28,17 +28,23 @@ export function ProfilTerrain() {
 
   useLayoutEffect(() => () => course.current.oublier(), []);
 
+  /** Le profil affiché répond toujours aux champs affichés : une saisie changée ou refusée le retire. */
+  function effacer() {
+    setErreur("");
+    setProfil(null);
+    setAnnule(false);
+  }
+
   async function demander(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (course.current.enCours) return;
     const donnees = lireTransect(new FormData(event.currentTarget));
     if (!donnees) {
+      effacer();
       setErreur(M.transectInvalide);
       return;
     }
-    setErreur("");
-    setProfil(null);
-    setAnnule(false);
+    effacer();
     setCharge(true);
     const issue = await course.current.lancer(async signal => qualifierProfilTerrain(await apiRequest<ProfilTerrainRecu>("/geodata/api/terrain/profil", {
       method: "POST", cache: "no-store", signal,
@@ -61,7 +67,7 @@ export function ProfilTerrain() {
   return (
     <article>
       <h3>{M.profil}</h3>
-      <form onSubmit={demander}>
+      <form onSubmit={demander} onChange={effacer}>
         <fieldset className="as-profile-inputs" disabled={charge}>
           <legend>{M.wgs84}</legend>
           {coordonnees.map(info => (

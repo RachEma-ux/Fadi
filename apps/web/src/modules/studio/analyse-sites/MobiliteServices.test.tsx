@@ -23,7 +23,8 @@ describe("MobiliteServices", () => {
   it("lit une coordonnée avec une virgule ou un point, et refuse ce qui n'est pas sur le globe", () => {
     for (const t of ["6,63", "6.63", " 6,63 "]) expect(lireCoordonnee(t, 180)).toBe(6.63);
     expect([lireCoordonnee("-105,1786", 180), lireCoordonnee("\u22128", 90), lireCoordonnee("0", 90)]).toEqual([-105.1786, -8, 0]);
-    for (const t of ["", "6,6,3", "1 000", "nord", "90,1", "1e2"]) expect(lireCoordonnee(t, 90), t).toBeNull();
+    for (const t of ["", "6,6,3", "1 000", "nord", "1e2"]) expect(lireCoordonnee(t, 90), t).toBe("illisible");
+    for (const t of ["90,1", "-90.1", "1000"]) expect(lireCoordonnee(t, 90), t).toBe("hors-globe");
   });
 
   it("écrit les mètres et les secondes rendus par la route", () => {

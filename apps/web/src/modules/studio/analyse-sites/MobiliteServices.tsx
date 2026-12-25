@@ -68,10 +68,11 @@ function motifErreur(e: unknown): string {
   return "indisponible";
 }
 
-/** Coordonnée saisie en degrés, virgule ou point ; `null` si elle est illisible ou hors du globe. */
-export function lireCoordonnee(texte: string, borne: number): number | null {
+/** Coordonnée saisie en degrés, virgule ou point, ou ce qui empêche de la lire. */
+export function lireCoordonnee(texte: string, borne: number): number | "illisible" | "hors-globe" {
   const t = texte.trim().replace("\u2212", "-").replace(",", ".");
-  return /^[+-]?\d+(\.\d+)?$/.test(t) && Math.abs(Number(t)) <= borne ? Number(t) : null;
+  if (!/^[+-]?\d+(\.\d+)?$/.test(t)) return "illisible";
+  return Math.abs(Number(t)) <= borne ? Number(t) : "hors-globe";
 }
 const coordonnee = (degres: number) => nombreEcran(degres.toLocaleString(NOMBRES, { maximumFractionDigits: 8 }));
 
@@ -83,10 +84,11 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
   const [resultat, definirResultat] = useState<ResultatMobilite | null>(null);
   const [attente, definirAttente] = useState(false);
   const [annule, definirAnnule] = useState(false);
-  /** Longitude ou latitude saisie illisible ou hors du globe : dit sous les champs, rien n'est envoyé. */
-  const [bornes, definirBornes] = useState(false);
-  const idBornes = useId();
-  const invalide = bornes ? { "aria-invalid": true, "aria-describedby": idBornes } : {};
+  /** Longitude ou latitude illisible, ou hors du globe : dit sous le champ en cause, rien n'est envoyé. */
+  const [refus, definirRefus] = useState<{ readonly lon?: string; readonly lat?: string }>({});
+  const idRefus = useId();
+  const invalide = (champ: "lon" | "lat") => refus[champ] ? { "aria-invalid": true, "aria-describedby": idRefus + champ } : {};
+  const motifRefus = (champ: "lon" | "lat") => refus[champ] && <span role="alert" id={idRefus + champ}>{refus[champ]}</span>;
   const course = useRef(new DemandeCourante());
   const site = selectionContexte?.site ?? null;
   const [lecture, definirLecture] = useState<Lecture>({ etat: "chargement" });
@@ -123,7 +125,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
   // Relecture (P2) : sur réseau, le nœud de départ est contrôlé par le serveur contre le site du contexte de l'étude.
   const reseauSansSite = reseau && (!site || !positionSite);
 
-  function effacer() { course.current.oublier(); definirAttente(false); definirAnnule(false); definirResultat(null); definirBornes(false); }
+  function effacer() { course.current.oublier(); definirAttente(false); definirAnnule(false); definirResultat(null); definirRefus({}); }
 
   // Un autre site, une autre révision ou l'autre usage (trajet / offre) : la demande en cours est interrompue et le
   // résultat retiré, comme pour les contraintes. Une réponse tardive ne s'affiche jamais sous les nouveaux paramètres.
@@ -144,7 +146,11 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
     const f = new FormData(e.currentTarget);
     const texte = (k: string) => String(f.get(k) ?? "").trim();
     const lon = lireCoordonnee(texte("lon"), 180), lat = lireCoordonnee(texte("lat"), 90);
-    if (!offreSeule && !reseau && !positionSite && (lon === null || lat === null)) { definirBornes(true); return; }
+    if (!offreSeule && !reseau && !positionSite && (typeof lon === "string" || typeof lat === "string")) {
+      const motif = (v: number | string, bornes: string) => v === "illisible" ? M.nombreAttendu : v === "hors-globe" ? bornes : undefined;
+      definirRefus({ lon: motif(lon, M.bornesLongitude), lat: motif(lat, M.bornesLatitude) });
+      return;
+    }
     const commun = { equipements: texte("equipements"), code: texte("code") };
     const corps = offreSeule ? { ...commun, methode: "offre" }
       : reseau ? { ...commun, methode, reseau: texte("reseau"), depart: texte("depart"), mode: texte("mode"), site: { id: site!.id, revision: Number(site!.revision) } }
@@ -228,9 +234,8 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
           {!offreSeule && !reseau && !site && (
             <fieldset className="as-mobilite-saisie">
               <legend>{M.pointAcces}</legend>
-              <label>{M.longitude}<ChampNombre name="lon" required inputMode="decimal" autoComplete="off" {...invalide} /></label>
-              <label>{M.latitude}<ChampNombre name="lat" required inputMode="decimal" autoComplete="off" {...invalide} /></label>
-              {bornes && <p role="alert" id={idBornes}>{M.bornesCoordonnees}</p>}
+              <label>{M.longitude}<ChampNombre name="lon" required inputMode="decimal" autoComplete="off" {...invalide("lon")} />{motifRefus("lon")}</label>
+              <label>{M.latitude}<ChampNombre name="lat" required inputMode="decimal" autoComplete="off" {...invalide("lat")} />{motifRefus("lat")}</label>
             </fieldset>
           )}
           <button disabled={attente || (reseau && !reseaux.length) || departSiteIndisponible || reseauSansSite}><IconeAnalyse nom={offreSeule ? "list-details" : "route"} taille={18} />{offreSeule ? M.consulter : M.calculer}</button>

@@ -145,6 +145,16 @@ try {
   await studio.getByText("Source de recette", { exact: true }).waitFor();
   assert.ok((await lignes.nth(0).locator("td").nth(3).textContent()).includes("Datum de recette"));
   assert.equal(await lignes.nth(0).locator("td").nth(4).textContent(), "mnt-v1");
+  // Une coordonnée changée retire le profil ; un tracé refusé n'en laisse aucun, et rien ne part.
+  const profils = () => requetes.filter(({ chemin }) => chemin === "/geodata/api/terrain/profil").length;
+  const lus = profils();
+  await studio.getByLabel("Longitude d’arrivée", { exact: true }).fill("2");
+  await studio.getByRole("table").waitFor({ state: "detached" });
+  await studio.getByRole("button", { name: "Lire le profil", exact: true }).click();
+  await studio.getByRole("alert").filter({ hasText: /^Transect ou pas invalide\.$/ }).waitFor();
+  assert.equal(await studio.getByRole("table").count(), 0);
+  assert.equal(profils(), lus);
+  await studio.getByLabel("Longitude d’arrivée", { exact: true }).fill("2.001");
   refuserProfil = true;
   await studio.getByRole("button", { name: "Lire le profil", exact: true }).click();
   await studio.getByRole("alert").filter({ hasText: /^Profil indisponible\.$/ }).waitFor();
