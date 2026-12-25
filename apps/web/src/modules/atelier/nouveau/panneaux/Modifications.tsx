@@ -243,6 +243,14 @@ function ControleInterferences({ etat, onAller }: { etat: ModeleAtelier; onAller
   const [controle, setControle] = useState<{ liste: Interference[]; enPente: string[] } | null>(null);
   const resultat = controle?.liste ?? null;
   const enPente = controle?.enPente ?? [];
+  // Un nom porté par plusieurs objets s'écrit une fois, avec leur nombre ; chacun reste atteignable sous ce nom.
+  const enPenteParNom = new Map<string, string[]>();
+  for (const id of enPente) {
+    const o = etat.objets[id];
+    const nom = o && "nom" in o.params && o.params.nom ? o.params.nom : id;
+    enPenteParNom.set(nom, [...(enPenteParNom.get(nom) ?? []), id]);
+  }
+  const lienVers = (id: string, texte: string) => (etat.objets[id] ? <button type="button" className="lien" onClick={() => onAller(id)}>{texte}</button> : texte);
   const fmt = (v: number) => String(Math.round(v * 1000) / 1000).replace(".", ",");
   return (
     <details className="mod-problemes" data-interferences>
@@ -256,11 +264,16 @@ function ControleInterferences({ etat, onAller }: { etat: ModeleAtelier; onAller
         <details data-interferences-en-pente>
           <summary className="mod-alerte">{accord(enPente.length, "objet en pente n'est pas évalué", "objets en pente ne sont pas évalués")}</summary>
           <ul>
-            {enPente.map((id) => {
-              const o = etat.objets[id];
-              const nom = o && "nom" in o.params && o.params.nom ? o.params.nom : id;
-              return <li key={id} translate="no">{o ? <button type="button" className="lien" onClick={() => onAller(id)}>{nom}</button> : nom}</li>;
-            })}
+            {[...enPenteParNom].map(([nom, ids]) => (
+              <li key={nom} translate="no">
+                {ids.length === 1 ? lienVers(ids[0]!, nom) : (
+                  <details>
+                    <summary>{`${nom}, ${ids.length}`}</summary>
+                    <ul>{ids.map((id) => <li key={id}>{lienVers(id, id)}</li>)}</ul>
+                  </details>
+                )}
+              </li>
+            ))}
           </ul>
         </details>
       )}
