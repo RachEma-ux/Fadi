@@ -1,7 +1,7 @@
 /**
  * Recette Studio 05 « Variantes dessinées, révisions remesurées », sur le vrai serveur : une variante dessinée dans le
  * repère de la zone d'étude et une autre reprise d'une Planche située sont mesurées à l'enregistrement ; une source sans
- * position reste « non évaluée » ; après la révision d'une zone, l'ancienne révision se remesure sur le contour gardé, et
+ * position reste « non évaluée » ; un contour groupé se lit, un groupe masqué est refusé ; après la révision d'une zone, l'ancienne révision se remesure sur le contour gardé, et
  * le résultat d'avant n'est pas réécrit. Aucune coordonnée géographique n'est affichée.
  *
  * Le jeu GeoData est synthétique et posé en base (base jetable) ; tout le reste passe par l'application.
@@ -59,6 +59,20 @@ function planche(x1, y1, x2, y2, emplacement) {
   };
 }
 
+/** Planche située de deux contours, chacun dans son groupe : l'un verrouillé, l'autre masqué. Rien n'est à la racine. */
+function groupee(emplacement) {
+  const groupes = [["Pavillon groupé", planche(-10, -8, 10, 8), { verrouille: true }], ["Essai masqué", planche(0, 0, 5, 5), { masquee: true }]];
+  return {
+    ...planche(0, 0, 1, 1, emplacement),
+    racine: {
+      sommets: {}, aretes: {}, faces: {}, courbes: {},
+      occurrences: Object.fromEntries(groupes.map(([, , etat], i) => [`o${i + 20}`, { id: `o${i + 20}`, definition: `d${i + 30}`, transformation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], ...etat }])),
+    },
+    definitions: Object.fromEntries(groupes.map(([nom, { racine }], i) => [`d${i + 30}`, { id: `d${i + 30}`, nom, genre: "groupe", contenu: racine }])),
+    prochainId: 40,
+  };
+}
+
 async function passage(navigateur, langue, largeur) {
   const t = (fr, ...valeurs) => {
     const texte = langue === "en" ? EN[fr] : fr;
@@ -85,7 +99,7 @@ async function passage(navigateur, langue, largeur) {
     fiche: { nom: "Site témoin" }, observations: { geographic: { longitude: LON, latitude: LAT, source: "recette" } },
   }, 201);
   const situee = { latitude: LAT, longitude: LON, nord: 0, nordStatut: "declaree" };
-  for (const [id, nom, modele] of [["situee", "Pavillon situé", planche(-10, -8, 10, 8, situee)], ["sans-lieu", "Pavillon sans lieu", planche(0, 0, 10, 8)]]) {
+  for (const [id, nom, modele] of [["situee", "Pavillon situé", planche(-10, -8, 10, 8, situee)], ["sans-lieu", "Pavillon sans lieu", planche(0, 0, 10, 8)], ["groupee", "Étude groupée", groupee(situee)]]) {
     await api("PUT", `/sandbox/planches/${id}`, { nom, modele, versionBase: 0, operations: [] });
   }
   const nomEtude = "Étude des variantes";
@@ -118,7 +132,7 @@ async function passage(navigateur, langue, largeur) {
   };
   const ouvrir = async () => {
     await page.goto(`${BASE}/studio/analyse-sites?onglet=cadrer`);
-    const panneau = module.locator("summary").filter({ hasText: new RegExp(`^${t("Études")}$`) }).locator("xpath=..");
+    const panneau = module.locator("summary").filter({ hasText: new RegExp(`^${t("Études")}`) }).locator("xpath=..");
     await panneau.locator("summary").first().click();
     const choisir = panneau.getByLabel(t("Choisir une étude"), { exact: true });
     await choisir.locator(`option[value="${etude.id}"]`).waitFor({ state: "attached" });
@@ -196,11 +210,21 @@ async function passage(navigateur, langue, largeur) {
   await dessin.getByText(t("Repère du site non évalué : cette source ne déclare pas sa position. Renseignez l’Emplacement de la Planche."), { exact: true }).waitFor();
   assert.ok(await valider.isDisabled(), "Une source sans position ne crée rien.");
   await photo("2-source-non-evaluee", dessin);
-  await source.selectOption("situee");
+  // Un contour placé dans un groupe verrouillé se lit ; celui d'un groupe masqué est refusé, avec son motif et son nom.
   const contour = dessin.getByRole("combobox", { name: t("Contour de la source"), exact: true });
+  await source.selectOption("groupee");
+  await contour.waitFor();
+  assert.deepEqual(await contour.locator("option").allInnerTexts(), [t("Choisir un contour"), `${t("Contour {0} · {1} m²", "1", "320")} · Pavillon groupé`]);
+  await contour.selectOption({ index: 1 });
+  await dessin.getByText(t("Surface du contour : {0} m²", "320"), { exact: true }).waitFor();
+  assert.equal(await dessin.locator('[data-refus-contours="masque"]').innerText(), `${t("Contours masqués dans la Planche, non proposés : {0}", "1").replace(" :", "\u00a0:")} (Essai masqué)`);
+  assert.equal(await dessin.getByLabel(t("Nom de la variante"), { exact: true }).inputValue(), "Pavillon groupé");
+  await photo("2b-contour-dans-un-groupe", dessin);
+  await dessin.getByLabel(t("Nom de la variante"), { exact: true }).fill("");
+  await source.selectOption("situee");
   await contour.waitFor();
   await contour.selectOption({ index: 1 });
-  await dessin.getByText(t("Placé d’après l’Emplacement de la Planche, nord déclaré."), { exact: true }).waitFor();
+  await dessin.getByText(`${t("Placé d’après l’Emplacement de la Planche, nord déclaré.")} ${t("Seuls les contours fermés et horizontaux sont lus.")}`, { exact: true }).waitFor();
   await dessin.getByText(t("Surface du contour : {0} m²", "320"), { exact: true }).waitFor();
   assert.equal(await dessin.getByLabel(t("Nom de la variante"), { exact: true }).inputValue(), "Pavillon situé");
   await photo("3-contour-de-planche", dessin);

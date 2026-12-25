@@ -253,7 +253,10 @@ Livrer dit qui lit quoi avant la publication. Les écritures locales des mises d
   est « Non évaluée », avec son motif. La zone d'étude révisée depuis : rien ne se place, comme dans l'aperçu de l'étude.
 - Une révision déjà posée est annoncée, une nouvelle insertion s'ajoute à côté. L'ancien groupe garde sa révision dans son nom.
 - Ces contours portent la marque du site (`estMarqueSite`) : ils ne partent pas avec un dessin montré sans son site.
-- Limite : la lecture d'une Planche par l'étude (contours d'une source 00) ne lit que les arêtes de la racine. Pour y renvoyer un
-  contour inséré, déverrouiller puis éclater son groupe ; il revient alors au même lieu, au millimètre (essai aller et retour).
+- Retour : la lecture d'une Planche par l'étude (`studio05-contours-scenarios.ts`, source 00) lit aussi les traits placés dans un
+  groupe, transformations comprises, sans rien déverrouiller ; chaque groupe se lit seul. Un contour inséré revient au même lieu,
+  au millimètre. Un contour masqué ou sur un calque caché n'est pas proposé et son motif est dit, ni ce que la variante active de la Planche ne montre pas. Un groupe inséré « sans calage » est refusé, même si la Planche se situe ensuite, et deux contours qui se touchent en un seul point aussi ; le terrain et le voisinage du
+  site ne se lisent pas ; au-delà de 200 000 traits, les groupes suivants sont annoncés non lus. À l'écran : la racine d'abord, puis
+  les groupes du plus grand contour au plus petit, 50 au plus. Le rattachement d'un segment (reçu) ne lit toujours que la racine.
 - Preuves : `contours-etude.test.ts`, `contours-etude-placement.test.ts`, `studio05-contours-planche.mjs` (vrai serveur). DB-3 :
   `analyse-sites-remises.test.ts`, CI seulement.

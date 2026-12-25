@@ -530,8 +530,19 @@ export const MComparaison = {
     contourSource: "Contour de la source",
     choisirContour: "Choisir un contour",
     contourLibelle: "Contour {0} · {1} m²",
-    aucunContour: "Aucun contour fermé dans cette source : non évalué.",
+    aucunContour: "Aucun contour fermé et horizontal dans cette source : non évalué.",
+    seulsLus: "Seuls les contours fermés et horizontaux sont lus.",
     nonRendus: "Contours trop détaillés ou trop nombreux, non proposés : {0}",
+    refus: {
+      masque: "Contours masqués dans la Planche, non proposés : {0}",
+      calque_cache: "Contours sur un calque caché, non proposés : {0}",
+      autre_variante: "Contours d’une autre variante de la Planche, non proposés : {0}",
+      sans_calage: "Contours insérés sans calage, place inconnue, groupes non lus : {0}",
+      point_commun: "Contours qui se touchent en un seul point, non proposés : {0}",
+      site: "Groupes de terrain ou de voisinage, non lus : {0}",
+      illisible: "Groupes illisibles, non lus : {0}",
+      trop_de_traits: "Planche trop chargée, groupes non lus : {0}"
+    },
     lecture: "Lecture de la source en cours.",
     erreurLecture: "La source n’a pas pu être lue.",
     repere: {

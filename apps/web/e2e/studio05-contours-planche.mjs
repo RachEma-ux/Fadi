@@ -3,7 +3,7 @@
  * Contours des variantes d'une étude de site insérés dans une Planche (STU-213), sur la vraie API et la vraie base, sans
  * réponse simulée : une étude qui compare trois variantes est publiée puis remise à une Planche du compte. Aperçu sans
  * calage puis calé, variante sans contour listée avec son motif, contour de la révision remise même si la zone a changé,
- * groupe verrouillé, place exacte dans le dessin enregistré, annulation, seconde insertion annoncée, emplacement loin du
+ * groupe verrouillé, place exacte dans le dessin enregistré, retour vers Studio 05 sans déverrouiller, annulation, seconde insertion annoncée, emplacement loin du
  * site à confirmer, étude refermée ; un autre compte ne lit rien ; aucune coordonnée ne sort. Joué en français à 390 px et en anglais à
  * 1280 px ; `ECRANS=tout` y ajoute les deux autres combinaisons (captures). Données fictives, au large.
  *
@@ -37,8 +37,8 @@ function attendu(e, [lon, lat]) {
 }
 
 const TEXTES = {
-  fr: { groupe: (n) => `${NOM}, révision ${n}, `, pose: /2 contours posés dans/, deja: /est déjà dans le dessin/, motif: /son contour n’a pas été gardé/, loin: /^L’emplacement de cette Planche est à [\d\s]+\sm du centre/, second: "Insérer un second groupe", defaire: /l’annulation \(Ctrl\+Z\) le retire ensuite/, retour: /éclatez ce groupe/ },
-  en: { groupe: (n) => `${NOM}, revision ${n}, `, pose: /2 outlines placed in/, deja: /is already in the drawing/, motif: /outline was not kept/, loin: /^This Planche’s location is [\d,]+\sm from/, second: "Insert a second group", defaire: /undo \(Ctrl\+Z\) removes it afterwards/, retour: /explode this group/ },
+  fr: { groupe: (n) => `${NOM}, révision ${n}, `, pose: /2 contours posés dans/, deja: /est déjà dans le dessin/, motif: /son contour n’a pas été gardé/, loin: /^L’emplacement de cette Planche est à [\d\s]+\sm du centre/, second: "Insérer un second groupe", defaire: /l’annulation \(Ctrl\+Z\) le retire ensuite/ },
+  en: { groupe: (n) => `${NOM}, revision ${n}, `, pose: /2 outlines placed in/, deja: /is already in the drawing/, motif: /outline was not kept/, loin: /^This Planche’s location is [\d,]+\sm from/, second: "Insert a second group", defaire: /undo \(Ctrl\+Z\) removes it afterwards/ },
 };
 
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
@@ -138,8 +138,6 @@ async function jouer(langue, largeur) {
   assert.deepEqual(await dialogue.locator("[data-planche-contours-variante]").evaluateAll((l) => l.map((x) => x.getAttribute("data-planche-contours-variante"))), ["lue", "lue", "non_conservee"]);
   assert.match(await dialogue.locator('[data-planche-contours-variante="non_conservee"]').innerText(), T.motif);
   assert.match(await dialogue.innerText(), T.defaire);
-  // Posé au centre, le groupe n'est pas calé : le retour vers l'étude n'est pas proposé.
-  assert.doesNotMatch(await dialogue.innerText(), T.retour);
   await capture("2-centre");
   // Échap ferme l'aperçu seul ; l'écran des informations reste.
   await page.keyboard.press("Escape");
@@ -151,7 +149,6 @@ async function jouer(langue, largeur) {
   await placer(CALE);
   await ouvrir();
   await dialogue.locator('[data-planche-contours-avis="cale"]').waitFor();
-  assert.match(await dialogue.innerText(), T.retour);
   assert.equal(await inserer.getAttribute("data-planche-contours-inserer"), "2");
   await capture("3-cale");
   await inserer.click();
@@ -173,6 +170,14 @@ async function jouer(langue, largeur) {
       const [x, y] = attendu(CALE, p);
       assert.ok(lus.some((q) => Math.hypot(q.x - x, q.y - y) < 0.001 && q.z === 0), `${nom} : sommet attendu au millimètre`);
     }
+  }
+  // Retour vers Studio 05 : le groupe reste verrouillé, chaque contour revient au même lieu.
+  const retour = await api("GET", `/studio05/api/scenarios/sources/00/${planche}/contours`);
+  assert.deepEqual([retour.repere.etat, retour.trouves, retour.refus], ["qualifie", 2, []]);
+  for (const [nom, [anneau]] of [["Compacte", COMPACTE], ["En L", EN_L]]) {
+    const { points } = retour.contours.find((x) => x.groupe === nom);
+    assert.equal(points.length, anneau.length - 1, nom);
+    for (const [lon, lat] of anneau) assert.ok(points.some(([x, y]) => Math.abs(x - lon) < 1e-8 && Math.abs(y - lat) < 1e-8), `${nom} : retour au millimètre`);
   }
   await page.keyboard.press("Control+z");
   const annule = await lirePlanche(0);

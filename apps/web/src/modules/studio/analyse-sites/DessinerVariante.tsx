@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Icon } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
-import { LANGUE, NOMBRES } from "../../../lib/i18n";
+import { LANGUE, NOMBRES, traduireAffichage } from "../../../lib/i18n";
 import { longueurEchelle } from "./apercu-variantes";
 import type { ZoneGeoData } from "./contexte-terrain";
 import { MComparaison } from "./messages";
@@ -30,8 +30,9 @@ interface SourceDessin { id: string; nom: string; revision: string }
 interface ContoursLus {
   revision: string;
   repere: { etat: "qualifie"; nordStatut: "declaree" | "estimee" } | { etat: "non_evalue"; motif: "position_absente" | "statut_nord_absent" };
-  contours: { id: string; points: [number, number][] }[];
+  contours: { id: string; points: [number, number][]; groupe?: string }[];
   trouves: number;
+  refus: { motif: keyof typeof M.refus; nombre: number; exemples: string[] }[];
 }
 type Lecture<T> = { etat: "chargement" | "erreur" } | { etat: "prete"; valeur: T };
 
@@ -71,7 +72,7 @@ function DepuisSource({ producteur, zone, poser }: {
   const choisir = (id: string) => {
     setContourId(id);
     const contour = lus?.contours.find(c => c.id === id);
-    if (contour && source && lus) poser(enSite(contour.points), `Studio 05, contour repris de « ${source.nom} », ${lus.revision}`, source.nom);
+    if (contour && source && lus) poser(enSite(contour.points), `Studio 05, contour repris de « ${source.nom} », ${lus.revision}`, contour.groupe ?? source.nom);
   };
   return <>
     <label>{M.source}
@@ -92,14 +93,21 @@ function DepuisSource({ producteur, zone, poser }: {
           <label>{M.contourSource}
             <select value={contourId} onChange={e => choisir(e.target.value)}>
               <option value="">{M.choisirContour}</option>
-              {lus.contours.map((c, i) => <option key={c.id} value={c.id}>
-                {M.contourLibelle.replace("{0}", String(i + 1)).replace("{1}", surface.format(aireSite(enSite(c.points))))}
-              </option>)}
+              {lus.contours.map((c, i) => {
+                const libelle = M.contourLibelle.replace("{0}", String(i + 1)).replace("{1}", surface.format(aireSite(enSite(c.points))));
+                // Le nom du groupe est saisi : il ne se traduit pas.
+                return <option key={c.id} value={c.id} {...(c.groupe ? { translate: "no" as const } : {})}>{c.groupe ? `${traduireAffichage(libelle)} · ${c.groupe}` : libelle}</option>;
+              })}
             </select>
           </label>
-          <p>{M.repere[lus.repere.nordStatut]}</p>
+          <p>{M.repere[lus.repere.nordStatut]} {M.seulsLus}</p>
           {lus.trouves > lus.contours.length && <p>{M.nonRendus.replace("{0}", mesure.format(lus.trouves - lus.contours.length))}</p>}
         </>)}
+    {lus?.refus.map(({ motif, nombre, exemples }) => <p key={motif} data-refus-contours={motif}>
+      {/* Insécable : le « : » ne commence jamais une ligne. */}
+      <span>{M.refus[motif].replace("{0}", mesure.format(nombre)).replace(" :", "\u00a0:")}</span>
+      {exemples.length > 0 && <span translate="no">{` (${exemples.join(", ")}${nombre > exemples.length ? "…" : ""})`}</span>}
+    </p>)}
   </>;
 }
 
