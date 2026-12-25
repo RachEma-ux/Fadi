@@ -1,5 +1,9 @@
 # État — Studio
 
+## Troisième tête « 3D Engine » · 2026-12-25 (heure suisse 22:40)
+
+`IMPORT-PLANCHE.md` (limites connues) : un onglet resté sur une version antérieure qui efface un terrain ne perd plus la mémoire du site quand la version remplacée en avait une (`garderMemoireSite`) ; reste dit : un terrain importé puis effacé entre deux enregistrements par cet onglet ne laisse aucune trace. Aucun autre fichier du chantier touché.
+
 ## Groupe C — Planche et recettes · 2026-12-22 (heure suisse 20:25)
 
 PR du groupe C (`claude/project-thread-1sgn9b-groupe-c6`), sur main `d9a40c72`.
