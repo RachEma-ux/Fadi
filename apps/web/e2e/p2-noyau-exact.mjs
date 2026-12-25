@@ -147,6 +147,18 @@ let importes = [];
 for (let i = 0; i < 60; i++) { importes = (await exacts()).filter((o) => o.params.operation.type === "import-step"); if (importes.length) break; await page.waitForTimeout(500); }
 check("import STEP : un solide exact « tube » importé, même volume que l'export", importes.length === 1 && Math.abs(importes[0].params.volume - volumeTube) < 1e-5 && importes[0].params.nom === "tube", JSON.stringify(importes.map((o) => [o.params.nom, o.params.volume])));
 
+// Unité (X-221) : écrite dans le fichier, lue à l'import, montrée dans la fiche ; absente, le fichier est refusé.
+const cotes = [...step.matchAll(/VERTEX_POINT\('[^']*',(#\d+)\)/g)].flatMap((v) => new RegExp(`${v[1]} = CARTESIAN_POINT\\('[^']*',\\(([^)]*)\\)\\)`).exec(step)[1].split(",").map(Number));
+check("export STEP : millimètres déclarés et sommets écrits en millimètres", step.includes("SI_UNIT(.MILLI.,.METRE.)") && Math.max(...cotes.map(Math.abs)) >= 100, JSON.stringify(cotes.slice(0, 9)));
+await page.locator(".nav-objets button", { hasText: /^tube$/ }).first().click();
+const dimensionsLues = await page.locator("[data-exact-dimensions]").textContent();
+check("fiche du solide importé : dimensions lues", /^[\d,]+ × [\d,]+ × [\d,]+ m$/.test(dimensionsLues), dimensionsLues);
+check("message d'import : mêmes dimensions", (await page.getByText(/Dimensions lues/).first().textContent()).includes(dimensionsLues));
+check("fiche du solide importé : unité lue dans le fichier", (await page.locator("[data-exact-unite]").textContent()) === "mm" && !(await page.locator("[data-exact-sans-unite]").count()));
+await page.locator('[data-entree="step"]').setInputFiles({ name: "sans-unite.step", mimeType: "application/step", buffer: Buffer.from(step.replace("GLOBAL_UNIT_ASSIGNED_CONTEXT", "GLOBAL_UNIT_RETIRE")) });
+await page.getByText(/unité de longueur du STEP absente/).first().waitFor({ timeout: 30000 });
+check("fichier sans unité : refusé avec son motif, aucun objet créé", (await exacts()).filter((o) => o.params.operation.type === "import-step").length === 1);
+
 // Téléphone et axe-core.
 await page.setViewportSize({ width: 390, height: 844 });
 await page.waitForTimeout(400);
