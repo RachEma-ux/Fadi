@@ -22,7 +22,7 @@ import { lireRevisionExportable, PersistanceEtude, type EtatPersistance, type Ve
 import { ComparerEtude } from "./ComparerEtude";
 import { remplir } from "./messages-recit";
 import type { EnregistrementEtude } from "./CriteresEtPoids";
-import { intentionDeSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
+import { intentionDeSaisie, revisionDesMesures, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
 import { useApercuVariantes } from "./apercu-variantes";
 import { useComparaisonRevision } from "./comparaison-client";
 import { refusDeLEtude, type RefusSignales } from "./demande-courante";
@@ -262,7 +262,8 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   const criteresAEnregistrer = useMemo(() => {
     if (!saisieCriteres || !saisieModifiee(saisieCriteres)) return null;
     const valide = saisieValide(saisieCriteres)
-      && controlerVariantes(saisieCriteres.variantes, sourcesVariantes?.zones ?? null, mesuresRefusees, zoneEtude).every(e => e === null);
+      && controlerVariantes(saisieCriteres.variantes, sourcesVariantes?.zones ?? null, mesuresRefusees, zoneEtude,
+        revisionDesMesures(saisieCriteres) !== "1").every(e => e === null);
     return { saisie: saisieCriteres, intention: valide ? intentionDeSaisie(saisieCriteres) : undefined };
   }, [saisieCriteres, sourcesVariantes, mesuresRefusees, zoneEtude]);
   const sceauLu = lectureComparaison.etat === "scellee" ? lectureComparaison.sceau : null;

@@ -5,9 +5,9 @@ vi.mock("../../../lib/api", async importer => ({ ...await importer<typeof import
 import { IntentionComparaisonSchema } from "@parcours/domain-model";
 import { ApiError } from "../../../lib/api";
 import { resumeContraintes } from "./ContraintesDures";
-import { CONTROLE_SEUIL, contrainteVide, intentionDeSaisie, ligneVide, METHODE_PART_COUVERTE, ouvrirSaisie, saisieModifiee, saisieValide } from "./saisie-criteres";
+import { CONTROLE_SEUIL, contrainteVide, intentionDeSaisie, ligneVide, mesurerConservees, METHODE_PART_COUVERTE, ouvrirSaisie, revisionDesMesures, saisieModifiee, saisieValide } from "./saisie-criteres";
 import {
-  controlerVariantes, definitionDeCouche, lancerMesures, mesuresDe, varianteDeZone, variantesActuelles, zoneEtudeDe, type MesureRefusee, type SourcesVariantes,
+  controlerVariantes, definitionDeCouche, lancerMesures, mesuresDe, placerVariante, varianteDeZone, variantesActuelles, zoneEtudeDe, type MesureRefusee, type SourcesVariantes,
 } from "./variantes-client";
 import { resumeVariantes } from "./VariantesEtude";
 
@@ -43,7 +43,7 @@ it("exige un intitulé et une couche pour un critère mesuré", () => {
 it("signale une zone révisée, absente, choisie deux fois ou hors de la zone d'étude, sans rien remplacer", () => {
   const [a, b] = saisie.variantes;
   const refus = [{
-    critereId: "k", code: "variant_outside_study", motif: "m",
+    critereId: "k", methode: "1", code: "variant_outside_study", motif: "m",
     entrees: { perimetre, variante: { id: "va", revision: 1 }, couche: { id: "c1", version: "v1", empreinte: couche.empreinte } },
   }] satisfies MesureRefusee[];
   expect(controlerVariantes([a!, b!, null], sources.zones)).toEqual([null, null, { motif: "vide" }]);
@@ -126,4 +126,31 @@ it("lit la zone d'étude retenue, jamais une autre zone du contexte", () => {
   expect(zoneEtudeDe(selection("zone-etude"))).toEqual(perimetre);
   expect(zoneEtudeDe(selection("contexte"))).toBeNull();
   expect(zoneEtudeDe(null)).toBeNull();
+});
+
+it("mesure une révision gardée avec l'étude par la révision 2 de la méthode, pour tous les critères, une fois admise", async () => {
+  const depart = { ...saisie, contraintes: [contrainte] };
+  const deux = ["emprise-couche-sur-variante/2", "seuil-emprise-couche-sur-variante/2"];
+  expect(mesurerConservees(depart, [METHODE_PART_COUVERTE, CONTROLE_SEUIL])).toBeNull();
+  // Sans le contrôle de seuil, la contrainte ne se mesurerait plus : le geste n'est pas offert.
+  expect(mesurerConservees(depart, deux.slice(0, 1))).toBeNull();
+  expect(mesurerConservees({ ...saisie, lignes: [] }, deux)).toBeNull();
+  const passee = mesurerConservees(depart, deux)!;
+  expect([revisionDesMesures(depart), revisionDesMesures(passee)]).toEqual(["1", "2"]);
+  expect(passee.lignes[0]!.definition).toEqual({ id: "emprise-couche-sur-variante/2:c1", revision: couche.empreinte });
+
+  const revisees = [zone("va", 2), zone("vb", 3)];
+  expect(controlerVariantes(passee.variantes, revisees, [], perimetre, true)).toEqual([null, null]);
+  const mesures = mesuresDe(intentionDeSaisie(passee), perimetre, { ...sources, methodes: deux });
+  expect(mesures.map(m => [m.methode, m.entrees.variante])).toEqual(Array(2).fill([["2", { id: "va", revision: 1 }], ["2", { id: "vb", revision: 3 }]]).flat());
+  api.apiRequest.mockResolvedValueOnce({}).mockRejectedValueOnce(new ApiError(409, "contour_non_conserve", "Absent."));
+  const refus = await lancerMesures({ id: "7", revision: 4 }, mesures.slice(0, 2), new AbortController().signal);
+  expect(JSON.parse(api.apiRequest.mock.calls[0]![1].body)).toMatchObject({ methode: "2" });
+  expect(controlerVariantes(passee.variantes, revisees, refus, perimetre, true)).toEqual([null, { motif: "nonConservee" }]);
+});
+
+it("place une variante dessinée sur la ligne encore vide", () => {
+  const [a, b] = saisie.variantes;
+  expect(placerVariante([a!, null], b!)).toEqual([a, b]);
+  expect(placerVariante([a!], b!)).toEqual([a, b]);
 });

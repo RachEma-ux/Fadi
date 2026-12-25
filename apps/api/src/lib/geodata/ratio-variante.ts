@@ -45,14 +45,18 @@ export const polygoneGeographique = (g: string) => `CASE WHEN (${polygoneMetriqu
 const aireAuDela = (a: string, b: string) =>
   `ST_Area(ST_Transform(ST_Difference(${a}, ST_Buffer(${b}, ${definitionRatioVariante.ecartBordDegres})), 6933))`;
 
+/** Variante à la révision courante de sa zone. $1 espace, $4-$5 variante et révision. */
+const VARIANTE_COURANTE = "geodata_zones WHERE id=$4 AND espace_id=$1 AND nature='zone' AND etat='active' AND revision=$5";
+
 // $1 espace, $2-$3 périmètre et révision, $4-$5 variante et révision, $6 couche. Rien n'est réparé.
-export const sqlRatioVariante = `
+// `variante` : lignes qui portent `geom`, le contour de la variante. Seul ce point diffère d'une révision de la méthode à l'autre.
+export const composerRatioVariante = (variante: string) => `
 WITH perimetre AS MATERIALIZED (
   SELECT ${polygoneGeographique("geom")} AS degres, ${polygoneMetrique("geom")} AS metrique
   FROM geodata_zones WHERE id=$2 AND espace_id=$1 AND nature='zone' AND etat='active' AND revision=$3
 ), variante AS MATERIALIZED (
   SELECT geom, ${polygoneGeographique("geom")} AS degres, ${polygoneMetrique("geom")} AS metrique
-  FROM geodata_zones WHERE id=$4 AND espace_id=$1 AND nature='zone' AND etat='active' AND revision=$5
+  FROM ${variante}
 ), source AS MATERIALIZED (
   SELECT ${polygoneGeographique("v.emprise_couverte")} AS degres, ${polygoneMetrique("v.emprise_couverte")} AS metrique, v.emprise_couverte IS NOT NULL AS declaree
   FROM geodata_couches c JOIN geodata_versions v ON v.id=c.version_id WHERE c.id=$6
@@ -69,6 +73,8 @@ SELECT ST_Area(v.metrique) AS denominateur, ST_Perimeter(v.degres::geography) AS
   s.declaree AS "empriseDeclaree", ST_Area(ST_Intersection(s.metrique, p.metrique)) AS renseignee,
   ${aireAuDela("p.degres", "ST_Intersection(s.degres, p.degres)")} AS lacune
 FROM perimetre p CROSS JOIN variante v CROSS JOIN source s CROSS JOIN mesures m`;
+
+export const sqlRatioVariante = composerRatioVariante(VARIANTE_COURANTE);
 
 export interface AiresVariante extends AiresRatio {
   /** Longueur du contour de la variante, trous compris, en mètres. */

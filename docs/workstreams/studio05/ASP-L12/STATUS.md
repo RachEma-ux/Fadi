@@ -62,3 +62,12 @@ Contrôle des types, tests unitaires du modèle, de l’API et du web, et recett
 - **Effacement.** Les copies partent avec l’étude, avec la zone, et dès l’archivage de la zone. Une zone dont l’archivage est en cours n’est pas copiée.
 - **Droits.** Seul l’aperçu, réservé à l’auteur de l’étude, lit les copies ; il rend des mètres relatifs au cadre. Rien n’en sort dans l’étude, son export ou une publication.
 - **Limites.** Les comparaisons déjà enregistrées ne sont pas reprises. Une zone d’étude révisée rend toujours indisponible tout le contexte de l’étude, comparaison comprise : son contour n’est donc pas copié. Aucune mesure ne se refait sur une ancienne révision.
+
+## Variantes dessinées, révisions remesurées (25.12, migration 0190)
+
+- **Dessin.** « Dessiner une variante » (`DessinerVariante.tsx`, `repere-site.ts`) pose les points au doigt, à la souris ou au clavier, en mètres vers l’est et le nord depuis le centre de la zone d’étude. Un contour croisé, sans surface ou hors de la zone est refusé avant l’envoi. La variante devient une zone GeoData du compte, indicative ; aucune coordonnée n’est affichée.
+- **Contour repris.** `GET /studio05/api/scenarios/sources/:producteur/:id/contours` rend les contours fermés d’une Planche, placés d’après son Emplacement et le statut de son nord. Sans position, ou sans statut du nord, le repère est « non évalué » avec son motif et rien n’est placé. Un dessin de Dessin et modélisation ne déclare aucune position : toujours « non évalué ».
+- **Révision passée.** La révision 2 des deux méthodes (`studio05-variante-conservee.ts`) fait le même calcul ; elle lit le contour de la zone si elle est encore à la révision demandée, sinon la copie gardée avec l’étude (0133). Sans copie, rien n’est mesuré. Chaque résultat écrit la révision du contour et dit s’il vient de la copie. L’écran ne la propose que si elle est admise.
+- **Rien n’est réécrit.** Une nouvelle mesure est un nouveau résultat, dans une nouvelle révision de l’étude. Les définitions, les résultats et les études de la révision 1 ne changent pas.
+- **Limite.** Une comparaison enregistrée avant la migration 0133 n’a pas de copie : sa révision passée reste « non évaluée ». Une zone d’étude révisée rend toujours le contexte indisponible.
+- **Contrôles.** Recette `studio05-variantes-dessinees.mjs` sur le vrai serveur, français et anglais, 1280 et 390 px. Les suites DB-3 se jouent en CI.
