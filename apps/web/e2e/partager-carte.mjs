@@ -169,10 +169,34 @@ check("départ du projet : introuvable", (await lecteur.appel("GET", `${C}/${lie
 await partagerEnBase(sql, projet, lecteur.id, "lecteur", "Auteur");
 await partagerEnBase(sql, projet, editeur.id, "editeur", "Auteur");
 check("invitée de nouveau : l'ancien accès ne revient pas, et l'auteur ne le voit plus dans sa liste", (await refusee()) && (await lirePartage()).body.membres.every((m) => m.accordeLe === null));
+const passer = async (de, a) => ok(await de.appel("POST", `/projects/${projet}/members/${a.id}/propriete`), [200, 204], "changer de propriétaire");
+await passer(auteur, lecteur);
+check("devenue propriétaire du projet, elle ne retrouve pas non plus l'ancien accès", await refusee());
+ok(await donner(auteur, lecteur), 204, "partager avec la propriétaire");
+check("un nouvel accord lui ouvre la carte", (await lecteur.appel("GET", `${C}/${lien}/carte`)).status === 200);
+await sql.query("UPDATE projets_contenus SET rattache_le = clock_timestamp() WHERE id = $1", [lien]);
+check("un accord plus ancien que le rattachement ne vaut rien", await refusee());
+await passer(lecteur, auteur);
 ok(await donner(auteur, lecteur), 204, "partager de nouveau");
 ok(await auteur.appel("DELETE", `${C}/${lien}`), 204, "détacher");
 ok(await auteur.appel("POST", C, { genre: "carte", cible: carte.id }), 204, "rattacher");
 check("détachée puis rattachée : de nouveau privée", (await vuPar(lecteur)).contenus.length === 0 && (await vuPar(auteur)).contenus[0].partages === 0);
+
+// --- L'auteur part, revient, puis devient propriétaire ----------------------------------------------------------------
+ok(await donner(editeur, lecteur, projet, carteEditeur.id), 204, "partage d'un éditeur");
+check("carte d'un éditeur partagée : la personne la lit", (await vuPar(lecteur)).contenus.length === 1);
+await sql.query("UPDATE project_participations SET status = 'terminee', ends_on = greatest(current_date, coalesce(starts_on, current_date)), updated_at = now() WHERE project_id = $1 AND status <> 'terminee' AND person_id = (SELECT id FROM people WHERE user_id = $2)", [projet, editeur.id]);
+await partagerEnBase(sql, projet, editeur.id, "editeur", "Auteur");
+await passer(auteur, editeur);
+check("auteur revenu puis propriétaire : son ancien partage reste fermé", (await vuPar(lecteur)).contenus.length === 0);
+await passer(editeur, auteur);
+{
+  // Six accords et rattachements en même temps, carte jamais rattachée : aucun accord confirmé n'est perdu.
+  const neuve = await carteDe(auteur, "Repères", "n");
+  const r = await Promise.all([1, 2, 3].flatMap(() => [donner(auteur, lecteur, projet, neuve.id), donner(auteur, editeur, projet, neuve.id)]));
+  check("accords simultanés sur une carte neuve : tous valables", r.every((x) => x.status === 204) && (await lirePartage(auteur, projet, neuve.id)).body.membres.every((m) => m.accordeLe !== null), r.map((x) => x.status));
+  ok(await auteur.appel("DELETE", `${C}/${(await vuPar(auteur)).contenus.find((x) => x.nom === "Repères").id}`), 204, "détacher");
+}
 
 // --- Propriétaire du projet destinataire, et partage dans deux projets -----------------------------------------------
 ok(await donner(editeur, lecteur, projet, carteEditeur.id), 204, "partage d'un éditeur");

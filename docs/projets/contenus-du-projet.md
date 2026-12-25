@@ -44,7 +44,9 @@ Code : `apps/api/src/routes/projet-contenus.ts`, `apps/api/src/lib/projet-conten
 - La marque des objets situés et les bornes de chaque maillage sont écrites par le navigateur de l'auteur à la publication ;
   le serveur ne décode pas la géométrie compressée pour les recalculer. Seul l'auteur peut donc les fausser, sur son contenu.
 - Un dessin tracé en degrés n'est reconnu que s'il tient dans un dixième de degré, sans autre objet près de l'origine.
-- Un membre suspendu puis réactivé retrouve ce qu'il montrait. Retiré puis invité de nouveau, il doit le montrer encore.
+- Un membre suspendu puis réactivé retrouve ce qu'il montrait. Retiré puis invité de nouveau, il doit le montrer encore,
+  même s'il devient ensuite propriétaire du projet. Un accès au projet expiré puis prolongé suit la règle de la suspension.
+  Un partage nommé suit la même règle, pour l'auteur comme pour la personne choisie.
 
 ## À faire
 

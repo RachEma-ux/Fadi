@@ -66,13 +66,15 @@ export async function lireFiches(genre: GenreRattachable, auteur: string, cibles
      ) p WHERE present OR $2::text[] IS NOT NULL ORDER BY date DESC LIMIT 500`, [auteur, cibles])).map(fiche);
 }
 
-/** Le compte participe au projet, sans interruption depuis `depuis` (il en est le propriétaire, ou sa participation en cours est plus ancienne). */
-const PRESENT_DEPUIS = (compte: string, depuis: string) => `(EXISTS (SELECT 1 FROM projects pr WHERE pr.id = c.projet_id AND pr.owner_id = ${compte}) OR EXISTS (
+/** Le compte participe au projet, sans interruption depuis `depuis` (sa participation en cours est plus ancienne ; sans participation, il en est le propriétaire). */
+const PRESENT_DEPUIS = (compte: string, depuis: string) => `(EXISTS (SELECT 1 FROM projects pr WHERE pr.id = c.projet_id AND pr.owner_id = ${compte}
+             AND NOT EXISTS (SELECT 1 FROM project_participations pp JOIN people pe ON pe.id = pp.person_id
+                              WHERE pp.project_id = pr.id AND pe.user_id = ${compte} AND pp.status = 'active')) OR EXISTS (
            SELECT 1 FROM project_participations pp JOIN people pe ON pe.id = pp.person_id
             WHERE pp.project_id = c.projet_id AND pe.user_id = ${compte} AND pp.status = 'active' AND pp.created_at <= ${depuis}))`;
 
-/** Accès nommé en vigueur : contenu non détaché, auteur et destinataire présents depuis l'accord, destinataire ayant accès au projet. */
-const ACCES_VALABLE = `c.detache_le IS NULL AND ${PRESENT_DEPUIS("c.auteur_id", "x.accorde_le")} AND ${PRESENT_DEPUIS("x.compte_id", "x.accorde_le")}
+/** Accès nommé en vigueur : contenu non détaché, accord donné depuis son rattachement, auteur et destinataire présents depuis l'accord, destinataire ayant accès au projet. */
+const ACCES_VALABLE = `c.detache_le IS NULL AND x.accorde_le >= c.rattache_le AND ${PRESENT_DEPUIS("c.auteur_id", "x.accorde_le")} AND ${PRESENT_DEPUIS("x.compte_id", "x.accorde_le")}
            AND EXISTS (SELECT 1 FROM project_effective_access ax WHERE ax.project_id = c.projet_id AND ax.user_id = x.compte_id)`;
 
 /**
@@ -167,10 +169,11 @@ export async function partagerAvec(projet: string, auteur: string, genre: GenreR
     await client.query("BEGIN");
     await rattacher(projet, auteur, genre, cible, client);
     const r = await client.query(
-      `INSERT INTO projets_contenus_acces (contenu_id, compte_id)
-       SELECT c.id, a.user_id FROM projets_contenus c JOIN project_effective_access a ON a.project_id = c.projet_id
+      // L'heure de l'écriture, pas celle du début : un rattachement simultané du même auteur ne doit pas la précéder.
+      `INSERT INTO projets_contenus_acces (contenu_id, compte_id, accorde_le)
+       SELECT c.id, a.user_id, clock_timestamp() FROM projets_contenus c JOIN project_effective_access a ON a.project_id = c.projet_id
         WHERE c.projet_id = $1 AND c.auteur_id = $2 AND c.genre = $3 AND c.cible = $4 AND a.user_id = $5 AND a.user_id <> c.auteur_id
-       ON CONFLICT (contenu_id, compte_id) DO UPDATE SET accorde_le = now()`, [projet, auteur, genre, cible, compte]);
+       ON CONFLICT (contenu_id, compte_id) DO UPDATE SET accorde_le = excluded.accorde_le`, [projet, auteur, genre, cible, compte]);
     await client.query(r.rowCount ? "COMMIT" : "ROLLBACK");
     return !!r.rowCount;
   } catch (e) {
