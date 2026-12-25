@@ -459,7 +459,7 @@ await page.waitForSelector(".parcours-steps-summary");
 await page.waitForSelector(".seed888", { timeout: 10000 });
 const [kmzDl] = await Promise.all([page.waitForEvent("download"), page.locator('.seed888 a:has-text("118_exemple.kmz")').click()]);
 const kmzBytes = await (await import("node:fs/promises")).readFile(await kmzDl.path());
-check("exemple : « Documents de base intégrés » (118_exemple.kmz, ZONE-I-5.pdf, scénario étudié) → KMZ téléchargé intact (1 645 octets, archive zip)", (await page.locator(".seed888 a").allTextContents()).join(",") === "118_exemple.kmz,ZONE-I-5.pdf" && /Scénario étudié : P\.118/.test(await page.locator(".seed888 p").textContent()) && kmzBytes.length === 1645 && kmzBytes.subarray(0, 2).toString("latin1") === "PK");
+check("exemple : « Documents de base intégrés » (118_exemple.kmz, ZONE-I-5.pdf, scénario étudié) → KMZ téléchargé intact (1 566 octets, archive zip)", (await page.locator(".seed888 a").allTextContents()).join(",") === "118_exemple.kmz,ZONE-I-5.pdf" && /Scénario étudié : P\.118/.test(await page.locator(".seed888 p").textContent()) && kmzBytes.length === 1566 && kmzBytes.subarray(0, 2).toString("latin1") === "PK");
 await measure("ouverture de l'étape 02 de l'exemple (réponses renseignées, panneau Harmonie de l'exemple)", async () => {
   await page.goto(`${exampleUrl}?module=parcours&etape=2`);
   await page.waitForSelector(".reference-answers");

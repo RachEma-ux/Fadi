@@ -306,7 +306,7 @@ const seedFiles = literalAfter(host, "const SEED888_FILES=");
 const pdfB64 = seedFiles.match(/pdf:'([A-Za-z0-9+/=]+)'/)[1];
 const pdf = Buffer.from(pdfB64, "base64");
 mkdirSync(join(DATA, "examples/files"), { recursive: true });
-// La parcelle de l'exemple est une pièce fabriquée, gardée telle quelle dans le dépôt : l'extraction ne l'écrit jamais.
+// La parcelle de l'exemple est une pièce placée à une position fictive, gardée telle quelle dans le dépôt : l'extraction ne l'écrit jamais.
 const kmzExemple = readFileSync(join(DATA, "examples/files/118_exemple.kmz"));
 writeFileSync(join(DATA, "examples/files/ZONE-I-5.pdf"), pdf);
 writeJson("examples/p118-base-documents.json", {
@@ -315,7 +315,7 @@ writeJson("examples/p118-base-documents.json", {
   exampleId: exemple.id,
   caption: "Scénario étudié : P.118 — pôle tertiaire, services aux entreprises & formation.",
   files: [
-    { file: "118_exemple.kmz", name: "118_exemple.kmz", type: "application/vnd.google-earth.kmz", size: kmzExemple.length, sha256: createHash("sha256").update(kmzExemple).digest("hex"), stepNumber: 1, note: "Parcelle d’exemple (fictive) : doc.kml, bornes Lambert et WGS84 (CSV), notice" },
+    { file: "118_exemple.kmz", name: "118_exemple.kmz", type: "application/vnd.google-earth.kmz", size: kmzExemple.length, sha256: createHash("sha256").update(kmzExemple).digest("hex"), stepNumber: 1, note: "Parcelle d’exemple, position fictive : doc.kml, bornes Lambert et WGS84 (CSV), notice" },
     { file: "ZONE-I-5.pdf", name: "ZONE-I-5.pdf", type: "application/pdf", size: pdf.length, sha256: createHash("sha256").update(pdf).digest("hex"), stepNumber: 2, note: "Règlement de la zone I — secteur I5 (source des réponses de l'étape 02)" },
   ],
 });

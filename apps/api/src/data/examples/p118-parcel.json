@@ -117,5 +117,5 @@
     "x": 321969.1332212173,
     "y": 347187.4245213032
   },
-  "notice": "LOT 118 : PARCELLE D'EXEMPLE\nRepère : Merchich / Nord Maroc (EPSG:26191). Conversion vers WGS84 par les translations +31 / +146 / +47 m.\nLongueurs Lambert : 32,33 m, 50,89 m, 29,98 m, 38,84 m. Périmètre : 152,04 m. Surface : 1 345,55 m².\nAucune altitude fournie : tracé plaqué au sol.\n"
+  "notice": "LOT 118 : PARCELLE D'EXEMPLE\nExemple placé à une position fictive, en mer : il ne désigne aucun terrain à cet endroit.\n\nRepère : Merchich / Nord Maroc (EPSG:26191). Conversion vers WGS84 par les translations +31 / +146 / +47 m.\nLongueurs Lambert : 32,33 m, 50,89 m, 29,98 m, 38,84 m. Périmètre : 152,04 m. Surface : 1 345,55 m².\nAucune altitude fournie : tracé plaqué au sol.\n"
 }

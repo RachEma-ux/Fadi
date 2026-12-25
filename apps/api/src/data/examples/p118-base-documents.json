@@ -8,10 +8,10 @@
       "file": "118_exemple.kmz",
       "name": "118_exemple.kmz",
       "type": "application/vnd.google-earth.kmz",
-      "size": 1645,
-      "sha256": "bb3daed8a2f4e033c3cf15adbfbb30afa0c42dd19d21516945b4194b37b5fa2a",
+      "size": 1566,
+      "sha256": "0131d6105e62ca82baa351e23b7cdabe26b6b321af2b866c53a9a04961b93742",
       "stepNumber": 1,
-      "note": "Parcelle d’exemple (fictive) : doc.kml, bornes Lambert et WGS84 (CSV), notice"
+      "note": "Parcelle d’exemple, position fictive : doc.kml, bornes Lambert et WGS84 (CSV), notice"
     },
     {
       "file": "ZONE-I-5.pdf",
