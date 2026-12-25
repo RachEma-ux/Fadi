@@ -415,8 +415,10 @@ describe("services numériques du terrain (TER-04)", () => {
     const tiers = await compte("tiers-reprise-terrain@example.test");
     const versionId = await jeu("test-export-redemarrage", A);
     const sw = await lonLat(2662503, 1210488), ne = await lonLat(2662517, 1210497);
-    const demander = async (): Promise<string> => {
-      const r = await demandeur.post(`${API}/exports`).send({ versionId, format: "courbes-geojson", emprise: [...sw, ...ne], equidistance: 20 });
+    // Même demande par un autre compte : répétée par la même personne, elle rendrait la tâche encore en attente.
+    const autre = await compte("autre-reprise-terrain@example.test");
+    const demander = async (par = demandeur): Promise<string> => {
+      const r = await par.post(`${API}/exports`).send({ versionId, format: "courbes-geojson", emprise: [...sw, ...ne], equidistance: 20 });
       expect(r.status).toBe(202);
       return r.body.id as string;
     };
@@ -446,7 +448,7 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(integritePrete).toEqual({ taille: pretAvant!.taille, empreinte: pretAvant!.empreinte });
     const octetsPrets = readFileSync(stockage.chemin(clePrete));
 
-    const actif = await demander(), echu = await demander();
+    const actif = await demander(autre), echu = await demander();
     const bailSecondes = BAIL_EXPORT_MS / 1000;
     for (const [id, secondes] of [[actif, bailSecondes], [echu, -bailSecondes]] as const) {
       expect((await pool.query(`UPDATE geodata_terrain_exports SET tentatives = 1, bail_jeton = $2,
@@ -512,7 +514,7 @@ describe("services numériques du terrain (TER-04)", () => {
         expect(fichier.headers["cache-control"]).toBe("private, no-store");
         expect(fichier.body).toEqual(octetsPrets);
       }
-      expect((await demandeur.get(`${API}/exports/${actif}/fichier`)).status).toBe(409);
+      expect((await autre.get(`${API}/exports/${actif}/fichier`)).status).toBe(409);
     } finally { process.env["GEODATA_TERRAIN_DIR"] = racine; }
   });
 
