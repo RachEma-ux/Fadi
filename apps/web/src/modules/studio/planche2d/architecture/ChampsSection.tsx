@@ -37,7 +37,7 @@ export function ChampsSection({ nom, attribut, poutre, valeur, hauteur, surValeu
     {apercu?.motif && <span id={idMotif} role="status" tabIndex={-1} className="studio-refus-champ studio-section-large" data-studio-section-motif="">{apercu.motif}</span>}
     {apercu && apercu.points.length > 0 && <figure className="studio-section-apercu studio-section-large" data-studio-section-apercu={apercu.motif ? "refuse" : "admis"}>
       <svg viewBox={`${-cadre / 2} ${-cadre / 2} ${cadre} ${cadre}`} role="img" aria-label="Aperçu de la section"><polygon points={apercu.points.map((p) => `${p.x},${-p.y}`).join(" ")} /></svg>
-      <figcaption><span translate="no">{`${m(apercu.largeur)} × ${m(apercu.hauteur)} m`}</span></figcaption>
+      <figcaption>{`${m(apercu.largeur)} × ${m(apercu.hauteur)} m`}</figcaption>
     </figure>}
   </>;
 }

@@ -1,9 +1,13 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { applyStudioCommands, newStudioDocument, type StudioCommand, type StudioColumn } from "@parcours/atelier-model";
 import en from "../../../../lib/i18n/en.json";
+import { Traducteur } from "../../../../lib/i18n/traduire";
 import { commandeStructure, SAISIE_STRUCTURE_VIDE, type SaisieStructure } from "../../batiment/batiment-ui";
 import { lireSommets } from "../geometrie-2d";
 import { commandeModifierArchitecture, editionDe } from "./architecture-ui";
+import { ChampsSection } from "./ChampsSection";
 import { apercuSection, ERREUR_CONTOUR_SECTION, ERREUR_DIMENSIONS_SECTION, ERREUR_FORME_SECTION, LIBELLES_SECTION, lireSection, SECTION_VIDE } from "./section-ui";
 
 const ctx = { nouvelId: () => "p1", layerId: undefined }, vide = { ...SECTION_VIDE, largeur: Number.NaN };
@@ -49,5 +53,12 @@ describe("saisie d'une section", () => {
     const rond = params({ ...edition, section: "round" } as typeof edition);
     expect(rond).toEqual({ ...ancien, depth: 0.3, section: { type: "round" } });
     expect(params({ ...editionDe(rond), section: "rectangle", profondeur: 0.4 } as typeof edition, rond)).toEqual(ancien);
+  });
+
+  it("la légende de l'aperçu s'écrit avec les nombres de la langue affichée", () => {
+    const rendu = renderToStaticMarkup(createElement(ChampsSection, { nom: "x", attribut: "data-x", poutre: false, valeur: { ...SECTION_VIDE, section: "rectangle", largeur: 0.3 }, hauteur: 0.5, surValeur: () => {}, surHauteur: () => {} }));
+    const legende = /<figcaption>([^<]*)<\/figcaption>/.exec(rendu)?.[1];
+    expect(legende).toBe("0,3 × 0,5 m");
+    expect(new Traducteur(en).traduire(legende!)).toBe("0.3 × 0.5 m");
   });
 });
