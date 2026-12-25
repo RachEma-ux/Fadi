@@ -1240,6 +1240,12 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/position-membres node apps/web/e2e/position-membres.mjs 2>&1 | tee -a e2e.log
+      # Paquet du cas 4 : dépôt, trois signatures, diffusion nominative et révocation, sans réponse simulée.
+      - name: Recette cas 4 C5 — émission et diffusion d'un paquet sur l'API réelle (apps/web/e2e/planche-c3-c5-serveur.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          NODE_OPTIONS=--import=tsx node apps/web/e2e/planche-c3-c5-serveur.mjs 2>&1 | tee -a e2e.log
       # Le tableau des sommets d'une limite porte une position : l'API réelle dit seule qui peut le sortir.
       - name: Recette C3.3 — export des sommets d'une limite selon le droit d'export (apps/web/e2e/planche-limite-export.mjs)
         if: ${{ matrix.shard == 'complements' }}
