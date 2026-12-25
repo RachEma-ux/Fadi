@@ -230,9 +230,14 @@ export interface SourceTerrainRecue {
   doi?: string | null;
   acces?: "local" | "a-la-demande";
 }
-/** Comparaison d'un MNT et d'un MNS (GEO-245) : jamais une hauteur sans les deux altitudes et la même référence verticale. */
-export type HauteurRecue = { lon: number; lat: number } & ({ comparable: false } | { comparable: true; mnt: number | null; mns: number | null; hauteur: number | null });
-export type BilanHauteursRecu = { comparable: false } | { comparable: true; pas: number; motif?: "zone-trop-grande"; bilan: { cellules: number; comparees: number; sousLeSol: number; max: number | null } | null };
+/**
+ * Comparaison de deux jeux : MNT puis MNS → hauteur (GEO-245) ; même produit → écart, jeu comparé moins jeu de départ
+ * (GWS-421). Jamais une valeur sans les deux altitudes et la même référence verticale.
+ */
+export type HauteurRecue = { lon: number; lat: number } & ({ comparable: false } | { comparable: true; mode?: "hauteur"; mnt: number | null; mns: number | null; hauteur: number | null } | { comparable: true; mode: "ecart"; depart: number | null; compare: number | null; ecart: number | null });
+export type BilanHauteursRecu = { comparable: false }
+  | { comparable: true; mode?: "hauteur"; pas: number; motif?: "zone-trop-grande"; grille?: { colonnes: number; lignes: number }; bilan: { cellules: number; comparees: number; sousLeSol: number; max: number | null } | null }
+  | { comparable: true; mode: "ecart"; pas: number; motif?: "zone-trop-grande"; grille?: { colonnes: number; lignes: number }; bilan: { cellules: number; comparees: number; moyenne: number | null; min: number | null; max: number | null } | null };
 export interface JeuTerrainRecu extends SourceTerrainRecue {
   couverture: { type: string; coordinates: unknown } | null;
   droits: DroitsVersion;

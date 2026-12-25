@@ -39,7 +39,7 @@ let service: ServiceDistant;
 let serveur: Server | null = null;
 
 async function demarrerService(): Promise<void> {
-  service = new ServiceDistant({ racine, sources: sourcesDistantes([ficheDistanteTest(), ficheDistanteTest({ cle: "test-fond-mondial-mns", produit: "MNS" })]), quotaCache: 1e9, quotaVolume: 2e9, budget: BUDGET_DISTANT_DEFAUT, transport: origine.transport });
+  service = new ServiceDistant({ racine, sources: sourcesDistantes([ficheDistanteTest(), ficheDistanteTest({ cle: "test-fond-mondial-mns", produit: "MNS" }), ficheDistanteTest({ cle: "test-fond-mondial-2" })]), quotaCache: 1e9, quotaVolume: 2e9, budget: BUDGET_DISTANT_DEFAUT, transport: origine.transport });
   await service.demarrer();
   serveur = service.serveur();
   await new Promise<void>((ok) => serveur!.listen(0, "127.0.0.1", ok));
@@ -203,6 +203,19 @@ describe("TER-09 : fond mondial à la demande", () => {
     invaliderCaches();
     const arret = await a.get(`${API}/point?lon=8.5&lat=47.5&produit=MNT`);
     expect(arret.body).toMatchObject({ disponible: false, etat: "indisponible" });
+  });
+
+  it("deux versions mondiales publiées en même temps : proposées toutes les deux et comparées sur la même grille (GWS-450, GWS-421)", async () => {
+    const un = await mondial(), deux = await mondial({ cle: "test-fond-mondial-2", titre: "Second fond mondial de test" });
+    const a = await compte("lecteur-versions@example.test");
+    const jeux = (await a.get(`${API}/jeux?produit=MNT`)).body.jeux as { versionId: string }[];
+    expect(jeux.map((j) => j.versionId)).toEqual(expect.arrayContaining([un, deux]));
+    const c = `${API}/comparaison/${un}/${deux}`;
+    expect((await a.get(`${c}/point?lon=8.5&lat=47.5`)).body).toMatchObject({ comparable: true, mode: "ecart", ecart: 0 });
+    const zone = (await a.get(`${c}?ouest=8.4&sud=47.4&est=8.5&nord=47.5`)).body;
+    expect(zone).toMatchObject({ mode: "ecart", sources: { depart: { versionId: un }, compare: { versionId: deux } }, bilan: { moyenne: 0, min: 0, max: 0 } });
+    expect(zone.bilan.comparees).toBe(zone.bilan.cellules);
+    expect((await a.get(`${API}/comparaison/${un}/${un}/point?lon=8.5&lat=47.5`)).status).toBe(400);
   });
 
   it("MNT et MNS jamais mélangés ; un levé local garde la priorité sur son emprise exacte (TER-D16)", async () => {

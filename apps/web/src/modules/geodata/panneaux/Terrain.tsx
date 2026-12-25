@@ -266,7 +266,7 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     if (o === "profil" && sommets.length >= 2) void tracerProfil(sommets.map((s) => [s[0], s[1]] as [number, number]));
   };
 
-  const comparaison = useComparaisonTerrain({ produit, jeu, vue: vueSuivie?.vue ?? null, point: pointDemande });
+  const comparaison = useComparaisonTerrain({ produit, jeux, jeu, vue: vueSuivie?.vue ?? null, point: pointDemande });
   const { affichage: hauteur, bulle: bulleHauteur } = comparaison;
   const affichage = useMemo<AffichageTerrain | null>(() => {
     if (!jeux) return null;

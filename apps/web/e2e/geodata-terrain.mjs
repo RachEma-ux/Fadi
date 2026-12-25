@@ -67,6 +67,9 @@ const JEU_L = { ...source("ter-test-local", "Levé local synthétique", 0.25), c
 let modeMondial = false;
 /** Surface synthétique servie avec le MNT, pour les comparer (GEO-245) ; aucune au départ. */
 let jeuxMns = [];
+/** Seconde version du même produit, publiée en même temps (GWS-450) ; absente au départ. */
+let secondeVersion = false;
+const JEU_V2 = { ...JEU_A, versionId: "ter-test-a2", titre: "Jeu synthétique A, version 2", date: "2026-01-01" };
 /** Exports du compte (GWS-409) ; droits et échec réglés par les contrôles. */
 const exportsTerrain = [];
 let exportEnEchec = false, exportAutorise = false;
@@ -399,6 +402,9 @@ async function intercepter(ctx) {
     if (p === "/jeux" && attenteCatalogueG14) return json({ jeux: await attenteCatalogueG14 });
     if (p === "/jeux" && u.searchParams.get("produit") !== "MNS" && retardMNT) await new Promise((r) => setTimeout(r, retardMNT));
     if (/^\/comparaison\/.*\/tuiles\//.test(p)) return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
+    // Deux jeux du même produit : un écart, jamais une hauteur (GWS-421).
+    if (/^\/comparaison\/ter-test-a\/ter-test-a2\/point$/.test(p)) return json({ comparable: true, mode: "ecart", lon: 7, lat: 47, depart: 512.3, compare: 511.1, ecart: -1.2 });
+    if (p === "/comparaison/ter-test-a/ter-test-a2") return json({ comparable: true, mode: "ecart", pas: 0.5, grille: { pas: 0.5, colonnes: 40, lignes: 25 }, bilan: { cellules: 1000, comparees: 800, moyenne: -0.44, min: -3.21, max: 1.08 } });
     if (/^\/comparaison\/.*\/point$/.test(p)) return json({ comparable: true, lon: 7, lat: 47, mnt: 512.3, mns: 511.7, hauteur: -0.6 });
     // Exports du relief (GWS-409) : liste du compte, demande, fichier ; le premier passage est « en préparation ».
     if (p === "/exports" && req.method() === "POST") {
@@ -414,7 +420,7 @@ async function intercepter(ctx) {
     }
     if (/^\/exports\/.*\/fichier$/.test(p)) return route.fulfill({ status: 200, contentType: "image/tiff", body: Buffer.from("fichier synthétique") });
     if (p.startsWith("/comparaison/")) return json({ comparable: true, pas: 0.5, bilan: { cellules: 1000, comparees: 450, sousLeSol: 6, max: 16.04 } });
-    if (p === "/jeux") return json({ jeux: u.searchParams.get("produit") === "MNS" ? jeuxMns : modeMondial ? [JEU_M, JEU_L] : [JEU_B, exportAutorise ? { ...JEU_A, droits: { ...JEU_A.droits, telechargement: "autorise" } } : JEU_A] });
+    if (p === "/jeux") return json({ jeux: u.searchParams.get("produit") === "MNS" ? jeuxMns : modeMondial ? [JEU_M, JEU_L] : [JEU_B, ...(secondeVersion ? [JEU_V2] : []), exportAutorise ? { ...JEU_A, droits: { ...JEU_A.droits, telechargement: "autorise" } } : JEU_A] });
     if (modeMondial && p === "/point") {
       const lon = Number(u.searchParams.get("lon")), lat = Number(u.searchParams.get("lat"));
       // Première réponse « chargement » (lecture distante plus longue que le délai) : l'interface redemande, jamais une valeur.
@@ -647,8 +653,29 @@ for (let i = 0; i < 12 && await comparaison.locator("[data-gd-comparaison-zoom-m
 for (let i = 0; i < 30 && !appelsComparaison().some((a) => a.includes("/tuiles/")); i++) await page.waitForTimeout(500);
 check("comparaison : de près, tuiles de hauteur des deux versions demandées", appelsComparaison().some((a) => /\/comparaison\/ter-test-a\/ter-test-s\/tuiles\//.test(a)), appelsComparaison().slice(-3).join(" | "));
 await comparaison.locator("[data-gd-terrain-visible='hauteur']").uncheck();
+// GWS-421, GWS-450 : une seconde version du même produit se choisit dans la même section ; elle donne un écart.
+secondeVersion = true;
+await page.locator("[data-gd-terrain-produit='MNS']").check();
+await page.locator("[data-gd-terrain-produit='MNT']").check();
+const choixComparaison = comparaison.locator("[data-gd-comparaison-choix]");
+await choixComparaison.locator("option[value='ter-test-a2']").waitFor({ state: "attached" });
+check("comparaison : la surface reste proposée d'abord, le jeu affiché n'est jamais proposé", (await choixComparaison.inputValue()) === "ter-test-s" && (await choixComparaison.locator("option[value='ter-test-a']").count()) === 0);
+await choixComparaison.selectOption("ter-test-a2");
+await comparaison.locator("[data-gd-comparaison-bilan='ecart']").waitFor();
+const texteEcart = (await comparaison.innerText()).replace(/\s+/g, " ");
+check("comparaison : écart moyen, du plus bas au plus haut, signes écrits", /Écart moyen −0,4 m/.test(texteEcart) && /−3,2 m \/ \+1,1 m/.test(texteEcart) && /80 %/.test(texteEcart), texteEcart);
+check("comparaison : deux jeux du même produit ne donnent jamais une hauteur", /Jeu affiché Jeu comparé/.test(texteEcart) && !/Hauteur au-dessus|MNS sous le MNT|bâtiment/.test(texteEcart.replace("Hauteur au-dessus du sol, ou écart entre deux jeux", "")));
+await comparaison.locator("[data-gd-terrain-visible='hauteur']").check();
+await comparaison.locator("[data-gd-terrain-legende='ecart']").waitFor();
+for (let i = 0; i < 30 && !appelsComparaison().some((a) => /ter-test-a\/ter-test-a2\/tuiles\//.test(a)); i++) await page.waitForTimeout(500);
+check("comparaison : tuiles d'écart des deux versions, légende dans les deux sens", appelsComparaison().some((a) => /ter-test-a\/ter-test-a2\/tuiles\//.test(a)) && (await comparaison.locator("[data-gd-terrain-legende='ecart'] p").count()) === 7);
+await comparaison.screenshot({ path: join(OUT, "08-ecart-deux-jeux.png") });
+await comparaison.locator("[data-gd-terrain-visible='hauteur']").uncheck();
 await sommaireComparaison.click();
 jeuxMns = [];
+secondeVersion = false;
+await page.locator("[data-gd-terrain-produit='MNS']").check();
+await page.locator("[data-gd-terrain-produit='MNT']").check();
 
 // ——— GWS-409 : exporter ce terrain, section pliée ———
 const exportTerrain = page.locator("[data-gd-export-terrain]"), sommaireExport = exportTerrain.locator(":scope > summary");
@@ -829,6 +856,27 @@ check("interface anglaise : panneau Terrain, bouton Terrain et barre d'outils sa
 check("G09 : contrôle du profil traduit", /Profile quality check/.test(await en.locator("[data-gd-profil-controle] h4").textContent()));
 check("interface anglaise : titres anglais (Terrain profile, Sources and accuracy)", /Terrain profile/.test(await en.locator("[data-gd-terrain-profil-resultat] h3").textContent()) && /Sources and accuracy/.test(await en.locator("[data-gd-terrain-rubrique-sources] h3").textContent()));
 await en.screenshot({ path: join(OUT, "04-anglais.png") });
+// Écart entre deux versions en anglais (GWS-421), au format ordinateur puis téléphone.
+secondeVersion = true;
+await en.goto(`${BASE}/geodata#v=7,47,18,0`);
+await en.reload();
+await en.locator("[data-gd-terrain-bouton]").click();
+const compareEn = en.locator("[data-gd-comparaison]");
+await compareEn.locator(":scope > summary").click();
+await compareEn.locator("[data-gd-comparaison-choix]").selectOption("ter-test-a2");
+await compareEn.locator("[data-gd-comparaison-bilan='ecart']").waitFor();
+await compareEn.locator("[data-gd-terrain-visible='hauteur']").check();
+await compareEn.locator("[data-gd-terrain-legende='ecart']").waitFor();
+await en.waitForTimeout(800);
+const ecartEn = (await compareEn.evaluate((r) => { const c = r.cloneNode(true); c.querySelectorAll("[translate='no'], option").forEach((e) => e.remove()); return c.textContent; })).replace(/\s+/g, " ");
+check("interface anglaise : écart entre deux jeux traduit, nombres compris", /Mean difference/.test(ecartEn) && /−0\.4 m/.test(ecartEn) && /\+1\.1 m/.test(ecartEn) && !FR.test(ecartEn), ecartEn);
+await compareEn.screenshot({ path: join(OUT, "09-ecart-anglais.png") });
+await en.setViewportSize({ width: 390, height: 844 });
+await en.waitForTimeout(500);
+check("écart à 390 px : rien ne déborde", await compareEn.evaluate((r) => r.scrollWidth <= r.clientWidth + 1));
+await compareEn.screenshot({ path: join(OUT, "10-ecart-telephone.png") });
+await en.setViewportSize({ width: 1280, height: 800 });
+secondeVersion = false;
 // Fond mondial en anglais (TER-09) : messages de zoom minimal et d'accès à la demande traduits.
 modeMondial = true;
 await en.goto(`${BASE}/geodata#v=-7.106,33.53,6,0`);
