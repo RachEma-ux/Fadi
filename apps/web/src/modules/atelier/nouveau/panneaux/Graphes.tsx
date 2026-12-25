@@ -26,6 +26,8 @@ import {
   type TypeNoeud,
   type TypeParametre,
 } from "@parcours/atelier-model";
+import { Icon } from "../../../../components/Icon";
+import "./modification/modification.css";
 import { api, type AtelierGraphe, type AtelierProposition } from "../../../../lib/api";
 import { messageErreur } from "./Versions";
 
@@ -162,6 +164,7 @@ export function Graphes({ projectId, etat, niveauId, readOnly, synchroniser, onP
   const [valeurs, setValeurs] = useState<Record<string, string>>({});
   const [selection, setSelection] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
+  const [aSupprimer, setASupprimer] = useState<string | null>(null);
   const script = useMemo(() => (graphe ? compilerGraphe(graphe) : null), [graphe]);
   const valeurDe = (p: { nom: string; type: TypeParametre; defaut?: number | string }) => valeurs[p.nom] ?? (p.type === "niveau" ? (niveauId ?? "") : p.defaut !== undefined ? String(p.defaut) : "");
   const parametres = () => Object.fromEntries((script?.parametres ?? []).map((p) => [p.nom, p.type === "chaine" || p.type === "niveau" ? valeurDe(p) : valeurDe(p) === "" ? undefined : Number(valeurDe(p).replace(",", "."))]));
@@ -233,6 +236,18 @@ export function Graphes({ projectId, etat, niveauId, readOnly, synchroniser, onP
               </span>
             </form>
           )}
+          {graphe?.origine === "projet" && !readOnly && (aSupprimer !== graphe.id
+            ? <div className="modif-boutons"><button type="button" className="graphe-supprimer" data-graphe="supprimer" onClick={() => setASupprimer(graphe.id)}><Icon name="studio-delete" size={16} />Supprimer ce graphe</button></div>
+            : (
+              <div className="graphe-confirmer" role="group" aria-labelledby="graphe-confirmer" data-graphe-confirmer>
+                <p id="graphe-confirmer"><strong>{`Supprimer le graphe «\u00a0${graphe.nom}\u00a0»\u00a0?`}</strong></p>
+                <p>Les objets déjà créés par ce graphe restent dans le projet. « Annuler » rétablit le graphe.</p>
+                <div className="modif-boutons">
+                  <button type="button" data-graphe="garder" onClick={() => setASupprimer(null)}>Garder</button>
+                  <button type="button" className="graphe-supprimer" data-graphe="confirmer" onClick={() => { onCommandes([{ type: "graphe.supprimer", params: { id: graphe.id } }], `Supprimer le graphe « ${graphe.nom} »`); setASupprimer(null); setGrapheId(GRAPHES_INTEGRES[0]!.id); setValeurs({}); setSelection(null); }}><Icon name="studio-delete" size={16} />Supprimer le graphe</button>
+                </div>
+              </div>
+            ))}
           {!readOnly && <EditeurGraphe etat={etat} graphes={tous} onCommandes={onCommandes} onEnregistre={(id) => { setGrapheId(id); setValeurs({}); }} />}
         </>
       )}
