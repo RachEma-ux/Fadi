@@ -220,6 +220,23 @@ try {
   await page.waitForFunction((j) => document.querySelector(`[data-planche-publication-item='${j}'] [data-planche-publication-audience-ligne]`)?.getAttribute("data-planche-publication-audience-ligne") === "moi", jetonPub);
   check("Restreindre : la ligne revient à « Moi seul », sans révocation", (await ligne.getAttribute("data-actif")) === "oui");
   check("B : de nouveau « Présentation indisponible »", (await etatPageB()) === "indisponible");
+  // --- Publication antérieure au choix : privée, dite à son auteur, rouverte en un geste au même lien (PLA-431) -----------
+  const listeServie = "**/sandbox/presentations";
+  await page.route(listeServie, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const r = await route.fetch(), corps = await r.json();
+    return route.fulfill({ response: r, json: { ...corps, presentations: corps.presentations.map((x) => (x.jeton === jetonPub ? { ...x, audienceReprise: true } : x)) } });
+  });
+  await relire();
+  const reprise = ligne.locator("[data-planche-publication-reprise]");
+  check("publication antérieure : la ligne dit qu'elle ne s'ouvre plus que pour l'auteur", ((await reprise.textContent()) ?? "").startsWith("Publiée avant ce réglage : le lien ne s'ouvre plus que pour vous."), (await reprise.textContent()) ?? "");
+  await page.screenshot({ path: `${OUT}/1c-publication-anterieure.png` });
+  await page.unroute(listeServie);
+  await ligne.locator("[data-planche-commande='ouvrir-presentation-organisations']").click();
+  await page.waitForFunction((j) => document.querySelector(`[data-planche-publication-item='${j}'] [data-planche-publication-audience-ligne]`)?.getAttribute("data-planche-publication-audience-ligne") === "organisations", jetonPub);
+  check("rouverte en un geste : la phrase part, B lit au même lien", (await reprise.count()) === 0 && (await etatPageB()) === "pret");
+  await ligne.locator("[data-planche-commande='restreindre-presentation']").click();
+  await page.waitForFunction((j) => document.querySelector(`[data-planche-publication-item='${j}'] [data-planche-publication-audience-ligne]`)?.getAttribute("data-planche-publication-audience-ligne") === "moi", jetonPub);
   check("aucune erreur JavaScript (français, ordinateur)", erreurs.length === 0, erreurs.join(" | "));
 
   // --- Anglais, téléphone 390 × 844 ---------------------------------------------------------------------------------------

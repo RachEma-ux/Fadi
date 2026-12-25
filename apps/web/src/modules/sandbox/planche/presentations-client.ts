@@ -17,7 +17,7 @@ export interface PresentationPubliee {
   readonly echeance: string | null;
   readonly revoqueLe: string | null;
   readonly taille: number;
-  /** Lot A17 : qui peut ouvrir le lien ; `audienceReprise` = audience écrite pour une publication antérieure, jamais choisie. */
+  /** Lot A17 : qui peut ouvrir le lien ; `audienceReprise` = publication antérieure à ce choix, redevenue « moi seul ». */
   readonly audience: AudiencePublication;
   readonly audienceReprise: boolean;
   /** Montrée aux membres d'un projet (« Contenus du projet »), quelle que soit l'audience du lien. */
