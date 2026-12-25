@@ -2922,7 +2922,7 @@ function plisDeFace(c: Ctx, g: Face, nouvelle: (s: Id) => Vec3): Id[][][] {
       const kk = cle(T[k] as Id, T[(k + 1) % 3] as Id);
       const j = parArete.get(kk);
       if (j === undefined) parArete.set(kk, i);
-      else if (memePlan(plans[i] as Plan, plans[j] as Plan)) parent[racine(i)] = racine(j);
+      else if (memePlan(plans[i] as Plan, plans[j] as Plan) && T.every((s) => surPlan(plans[j] as Plan, P(s))) && (orientes[j] as Id[]).every((s) => surPlan(plans[i] as Plan, P(s)))) parent[racine(i)] = racine(j);
     }
   });
   const groupes = new Map<number, number[]>();
@@ -2969,9 +2969,32 @@ function plisDeFace(c: Ctx, g: Face, nouvelle: (s: Id) => Vec3): Id[][][] {
     loops.sort((a, b) => Math.abs(aire(b)) - Math.abs(aire(a)));
     const [ext, ...trous] = loops;
     if (!ext) throw erreurPlanche("EX_PROFILE_INVALID", ERREUR_PLI_TRIANGULATION);
-    resultat.push([ext, ...trous]);
+    // Contour pincé sur lui-même ou sur un trou (un sommet y revient) : les triangles sont gardés, sans ambiguïté.
+    const sommets = loops.flat();
+    if (new Set(sommets).size !== sommets.length) resultat.push(...membres.map((i) => [[...(orientes[i] as [Id, Id, Id])]]));
+    else resultat.push([ext, ...trous]);
   }
   return resultat;
+}
+
+/** Remplace une face par ses plis (`plisDeFace`) ; les arêtes de pli sont créées. */
+function poserPlis(t: Travail, c: Ctx, g: Face, groupes: readonly Id[][][]): void {
+  c.faces.delete(g.id);
+  groupes.forEach(([exterieur, ...trous], i) => {
+    for (const b of [exterieur as Id[], ...trous]) {
+      for (let k = 0; k < b.length; k++) {
+        const x = b[k] as Id;
+        const y = b[(k + 1) % b.length] as Id;
+        if (!areteEntre(c, x, y)) {
+          const id = t.id("a");
+          c.aretes.set(id, { id, a: x, b: y });
+        }
+      }
+    }
+    const id = i === 0 ? g.id : t.id("f");
+    const nf = normalize(newell((exterieur as Id[]).map((s) => pos(c, s))));
+    c.faces.set(id, { ...g, id, exterieur: exterieur as Id[], trous, normale: nf });
+  });
 }
 
 export function etirerFace(m: Modele, face: Id, distance: number, o: OptionsContexte = {}): Resultat {
@@ -3009,24 +3032,7 @@ export function etirerFace(m: Modele, face: Id, distance: number, o: OptionsCont
       const g = c.faces.get(id) as Face;
       c.faces.set(id, { ...g, normale: n });
     }
-    for (const { face: g, groupes } of pliees) {
-      c.faces.delete(g.id);
-      groupes.forEach(([exterieur, ...trous], i) => {
-        for (const b of [exterieur as Id[], ...trous]) {
-          for (let k = 0; k < b.length; k++) {
-            const x = b[k] as Id;
-            const y = b[(k + 1) % b.length] as Id;
-            if (!areteEntre(c, x, y)) {
-              const id = t.id("a");
-              c.aretes.set(id, { id, a: x, b: y });
-            }
-          }
-        }
-        const id = i === 0 ? g.id : t.id("f");
-        const nf = normalize(newell((exterieur as Id[]).map((s) => pos(c, s))));
-        c.faces.set(id, { ...g, id, exterieur: exterieur as Id[], trous, normale: nf });
-      });
-    }
+    for (const { face: g, groupes } of pliees) poserPlis(t, c, g, groupes);
     for (const k of [...c.courbes.values()]) {
       const tous = k.aretes.every((aid) => {
         const a = c.aretes.get(aid);
@@ -3153,24 +3159,7 @@ export function deplacerSommets(m: Modele, positions: ReadonlyMap<Id, Vec3>, o: 
       const g = c.faces.get(id) as Face;
       c.faces.set(id, { ...g, normale: n });
     }
-    for (const { face: g, groupes } of pliees) {
-      c.faces.delete(g.id);
-      groupes.forEach(([exterieur, ...trous], i) => {
-        for (const b of [exterieur as Id[], ...trous]) {
-          for (let k = 0; k < b.length; k++) {
-            const x = b[k] as Id;
-            const y = b[(k + 1) % b.length] as Id;
-            if (!areteEntre(c, x, y)) {
-              const id = t.id("a");
-              c.aretes.set(id, { id, a: x, b: y });
-            }
-          }
-        }
-        const id = i === 0 ? g.id : t.id("f");
-        const nf = normalize(newell((exterieur as Id[]).map((s) => pos(c, s))));
-        c.faces.set(id, { ...g, id, exterieur: exterieur as Id[], trous, normale: nf });
-      });
-    }
+    for (const { face: g, groupes } of pliees) poserPlis(t, c, g, groupes);
     for (const k of [...c.courbes.values()]) {
       const sommetsK = new Set<Id>();
       for (const aid of k.aretes) {
@@ -3646,7 +3635,11 @@ function replanifier(t: Travail, c: Ctx, f: Face): void {
           const iy = B.indexOf(y);
           if (iy < 0 || B[(iy + 1) % B.length] !== x) continue;
           if (!memePlan(planP(A), planP(B))) continue;
-          polys[i] = fusionnerBoucles(A, B, x, y);
+          // Deux plans presque parallèles s'écartent loin de leur arête commune : la face réunie doit rester plane.
+          const reunie = fusionnerBoucles(A, B, x, y);
+          const plan = planP(reunie);
+          if (!reunie.every((s) => surPlan(plan, pos(c, s)))) continue;
+          polys[i] = reunie;
           polys = polys.filter((_, q) => q !== j);
           change = true;
           break boucle;
@@ -3728,10 +3721,39 @@ function refuserVerrouilles(c: Ctx, entites: readonly Id[], t?: Travail): void {
   }
 }
 
+/**
+ * Faces percées étirées en partie qui ne restent pas planes : leurs plis, trous gardés. Une face dont un pli se
+ * retournerait ou se recouperait n'y figure pas ; elle est laissée telle quelle. Une face d'une surface liée non plus :
+ * la liaison la recalcule après l'opération, ou refuse la modification (EX-LINK-03).
+ */
+function plisDesFacesPercees(t: Travail, c: Ctx, bouges: ReadonlySet<Id>, nouvelle: (s: Id) => Vec3): ReadonlyMap<Id, Id[][][]> {
+  const plis = new Map<Id, Id[][][]>();
+  // Les liaisons ne portent que sur la racine : ailleurs, le même identifiant désigne un autre sommet.
+  const lies = new Set(c === t.racine ? Object.values(t.annotations.extrusions).flatMap((l) => Object.keys(l.sommetsCrees ?? {})) : []);
+  for (const f of c.faces.values()) {
+    if (f.trous.length === 0) continue;
+    const ids = [f.exterieur, ...f.trous].flat();
+    if (!ids.some((s) => bouges.has(s)) || ids.every((s) => bouges.has(s))) continue;
+    const ext = f.exterieur.map(nouvelle);
+    const n = newell(ext);
+    if (len(n) < EPS) continue;
+    const plan = planCanonique(n, ext[0] as Vec3);
+    if (ids.every((s) => surPlan(plan, nouvelle(s))) || ids.some((s) => lies.has(s))) continue;
+    try {
+      plis.set(f.id, plisDeFace(c, f, nouvelle));
+    } catch {
+      continue;
+    }
+  }
+  return plis;
+}
+
 function transformerSurPlace(t: Travail, c: Ctx, entites: readonly Id[], M: Matrice4): void {
   refuserVerrouilles(c, entites, t);
   const S = sommetsDe(c, entites);
-  for (const s of S) c.sommets.set(s, { id: s, position: appliquer(M, pos(c, s)) });
+  const nouvelle = (s: Id): Vec3 => (S.has(s) ? appliquer(M, pos(c, s)) : pos(c, s));
+  const percees = plisDesFacesPercees(t, c, S, nouvelle);
+  for (const s of S) c.sommets.set(s, { id: s, position: nouvelle(s) });
   const det = determinant3(M);
   for (const f of [...c.faces.values()]) {
     const vs = [f.exterieur, ...f.trous].flat();
@@ -3745,7 +3767,8 @@ function transformerSurPlace(t: Travail, c: Ctx, entites: readonly Id[], M: Matr
           ? { ...f, exterieur: [...f.exterieur].reverse(), trous: f.trous.map((b) => [...b].reverse()), normale: n }
           : { ...f, normale: n },
       );
-    } else replanifier(t, c, f);
+    } else if (percees.has(f.id)) poserPlis(t, c, f, percees.get(f.id) as Id[][][]);
+    else replanifier(t, c, f);
   }
   for (const id of entites) {
     const occ = c.occurrences.get(id);
