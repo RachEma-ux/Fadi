@@ -1114,6 +1114,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-hors-ligne node apps/web/e2e/studio-hors-ligne.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Panne de réseau pendant un calcul — vrai service worker et vrais Workers, premier calcul sans réseau, coupure et rechargement en cours de calcul, changement de compte (apps/web/e2e/calcul-coupure-reseau.mjs)
+        if: ${{ matrix.shard == 'parcours' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/calcul-coupure-reseau node apps/web/e2e/calcul-coupure-reseau.mjs 2>&1 | tee -a e2e.log
       - name: Recette du corpus S6 — étude à variantes et révisions créée par l'API, têtes, dossier et contrôles conformes à l'oracle (apps/web/e2e/studio-corpus-s6.mjs)
         if: ${{ matrix.shard == 'parcours' }}
         run: |
