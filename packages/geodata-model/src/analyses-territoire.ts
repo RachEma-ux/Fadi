@@ -12,6 +12,10 @@ export const ANALYSES = [
 export type NomAnalyse = typeof ANALYSES[number];
 
 export interface SourceAnalyse {
+  /** Nom de la source, numéro de version du producteur (`null` s'il n'en donne pas) et date de publication (ISO). */
+  readonly nom: string;
+  readonly edition: string | null;
+  readonly publieeLe: string;
   /** Version publiée lue, et son empreinte SHA-256. */
   readonly version: string;
   readonly empreinte: string;
@@ -24,10 +28,14 @@ export interface SourceAnalyse {
 export type PorteeAnalyse =
   | { readonly genre: "zone"; readonly id: string; readonly revision: number }
   | { readonly genre: "territoire"; readonly code: string; readonly nom: string; readonly niveau: string }
+  /** Plusieurs territoires touchés par la zone : chacun garde sa valeur (`lieu` de la rubrique), jamais un total. */
+  | { readonly genre: "territoires"; readonly niveau: string; readonly territoires: readonly { readonly code: string; readonly nom: string }[] }
   | { readonly genre: "point"; readonly lon: number; readonly lat: number };
 
 interface CommunRubrique {
   readonly id: string;
+  /** Nom du territoire que la valeur décrit, quand le résultat en couvre plusieurs. */
+  readonly lieu?: string;
   readonly unite: string | null;
   readonly manques: readonly string[];
   readonly sources: readonly SourceAnalyse[];
@@ -61,7 +69,7 @@ export function rubrique(id: string, valeur: number | string | null, unite: stri
 const plein = (s: string) => s.trim() !== "";
 /** Source assez complète pour prouver une valeur. */
 export const sourceComplete = (s: SourceAnalyse) =>
-  plein(s.version) && /^[0-9a-f]{64}$/.test(s.empreinte) && plein(s.licence) && plein(s.attribution);
+  plein(s.nom) && Number.isFinite(Date.parse(s.publieeLe)) && plein(s.version) && /^[0-9a-f]{64}$/.test(s.empreinte) && plein(s.licence) && plein(s.attribution);
 
 /** Rubriques qui prouvent quelque chose : évaluées, avec méthode, portée et sources complètes. */
 export const rubriquesProuvees = (r: ResultatAnalyse): readonly RubriqueAnalyse[] =>

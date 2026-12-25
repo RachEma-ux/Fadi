@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { rubrique, type ResultatAnalyse } from "@parcours/geodata-model";
+import { NOMS_METHODES, rubrique, type ResultatAnalyse } from "@parcours/geodata-model";
 import { ferme, surLaZone, type Lecture, type Producteur } from "./contrat.js";
 import { analysesDeLaZone, MOTIF_LECTURE, MOTIF_PREUVE, PRODUCTEURS } from "./index.js";
 
 const zone = { id: "z", revision: 3, anneaux: [], geo: "" };
 const lecture = { ex: {}, stockage: null, zone } as unknown as Lecture;
-const base = { analyse: "topographie", methode: { id: "m", version: "1" }, droits: ["calcul"] } as const;
-const source = { version: "v", empreinte: "a".repeat(64), periode: null, licence: "Licence", attribution: "Producteur" };
-const bon = surLaZone(base, zone, [rubrique("x", 0, "m", [source], "absente")]);
+const base = { analyse: "topographie", methode: { id: "terrain-altitude-zone", version: "1" }, droits: ["calcul"] } as const;
+const source = { nom: "Relief", edition: null, publieeLe: "2026-12-01T00:00:00.000Z", version: "v", empreinte: "a".repeat(64), periode: null, licence: "Licence", attribution: "Producteur" };
+const bon = surLaZone(base, zone, [rubrique("altitude-minimale", 0, "m", [source], "absente")]);
 const lire = async (r: ResultatAnalyse, p: Partial<Producteur> = {}) => (await analysesDeLaZone(lecture, [{ ...base, lire: async () => r, ...p }]))[0];
 
 describe("porte commune des producteurs", () => {
@@ -19,11 +19,13 @@ describe("porte commune des producteurs", () => {
   it("refuse un producteur sans preuve, sans droit déclaré ou qui rend autre chose que ce qu'il déclare", async () => {
     const refuse = ferme("topographie", MOTIF_PREUVE);
     for (const r of [
-      { ...bon, methode: null }, { ...bon, methode: { id: "m", version: "2" } }, { ...bon, analyse: "pentes" as const },
+      { ...bon, methode: null }, { ...bon, methode: { id: "terrain-altitude-zone", version: "2" } }, { ...bon, analyse: "pentes" as const },
       { ...bon, portee: null }, { ...bon, portee: { genre: "zone" as const, id: "z", revision: 2 } },
-      { ...bon, rubriques: [rubrique("x", 1, "m", [], "absente")] },
-      { ...bon, rubriques: [...bon.rubriques, rubrique("y", 1, "m", [{ ...source, licence: "" }], "absente")] },
+      { ...bon, rubriques: [rubrique("altitude-minimale", 1, "m", [], "absente")] },
+      { ...bon, rubriques: [...bon.rubriques, rubrique("altitude-maximale", 1, "m", [{ ...source, licence: "" }], "absente")] },
+      { ...bon, rubriques: [rubrique("sans-nom", 1, "m", [source], "absente")] },
     ]) expect(await lire(r)).toEqual(refuse);
+    expect(await lire({ ...bon, methode: { id: "sans-nom", version: "1" } }, { methode: { id: "sans-nom", version: "1" } })).toEqual(refuse);
     expect(await lire(bon, { droits: [] })).toEqual(refuse);
   });
 
@@ -32,8 +34,8 @@ describe("porte commune des producteurs", () => {
     expect(r).toEqual([ferme("pentes", MOTIF_LECTURE), bon]);
   });
 
-  it("chaque producteur branché a une famille à lui, une méthode versionnée et ses droits", () => {
+  it("chaque producteur branché a une famille à lui, une méthode nommée et versionnée et ses droits", () => {
     expect(new Set(PRODUCTEURS.map((p) => p.analyse)).size).toBe(PRODUCTEURS.length);
-    for (const p of PRODUCTEURS) expect(p.droits.length > 0 && !!p.methode.id && !!p.methode.version, p.analyse).toBe(true);
+    for (const p of PRODUCTEURS) expect(p.droits.length > 0 && Object.hasOwn(NOMS_METHODES, p.methode.id) && !!p.methode.version, p.analyse).toBe(true);
   });
 });

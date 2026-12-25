@@ -312,9 +312,9 @@ try {
   const temoin = {forme:"geodata.analyse/1",analyse:"topographie",mention:null,methode:{id:"terrain-altitude-zone",version:"1"},
     portee:{genre:"zone",id:z.zoneId,revision:z.revision},rubriques:[
       {id:"altitude-minimale",etat:"évalué",valeur:1502.5,unite:"m",motif:null,manques:["Référence verticale non déclarée."],
-        sources:[{version:"relief-temoin",empreinte:"a".repeat(64),periode:null,licence:"Licence témoin",attribution:"Producteur témoin"}]},
+        sources:[{nom:"Relief témoin",edition:"édition 2",publieeLe:"2026-12-01T12:00:00Z",version:"relief-temoin",empreinte:"a".repeat(64),periode:null,licence:"Licence témoin",attribution:"Producteur témoin"}]},
       {id:"part-couverte",etat:"évalué",valeur:99.9999,unite:"%",motif:null,manques:[],
-        sources:[{version:"relief-temoin",empreinte:"a".repeat(64),periode:null,licence:"Licence témoin",attribution:"Producteur témoin"}]},
+        sources:[{nom:"Relief témoin",edition:"édition 2",publieeLe:"2026-12-01T12:00:00Z",version:"relief-temoin",empreinte:"a".repeat(64),periode:null,licence:"Licence témoin",attribution:"Producteur témoin"}]},
       {id:"altitude-maximale",etat:"non évalué",valeur:null,unite:"m",motif:"Le relief n’a aucune valeur dans cette zone.",manques:[],sources:[]}]};
   const poser = async route => {
     const response = await route.fetch(), corps = await response.json();
@@ -322,15 +322,20 @@ try {
     await route.fulfill({response,json:corps});
   };
   await page.route(base+"/geodata/api/catalogue-thematique",poser);
-  for (const [lang,width,textes] of [["fr",1280,["Altitude minimale","1 502,5 m","99,99 %","Non évalué","Contour exact de la zone","Référence verticale non déclarée."]],
-    ["en",390,["Lowest elevation","1,502.5 m","99.99 %","Not evaluated","Exact outline of the area","No vertical reference has been declared."]]]) {
+  for (const [lang,width,textes] of [["fr",1280,["Altitude minimale","1 502,5 m","99,99 %","Non évalué","Contour exact de la zone","Altitudes du relief dans la zone","Relief témoin, édition 2","1 décembre 2026","Référence verticale non déclarée."]],
+    ["en",390,["Lowest elevation","1,502.5 m","99.99 %","Not evaluated","Exact outline of the area","Terrain elevations within the area","Published on","1 December 2026","No vertical reference has been declared."]]]) {
     await page.setViewportSize({width,height:900});
     await monter(lang);
     await panneau.getByRole("searchbox").fill("topogra");
     const fiche = panneau.locator('aside[data-gd-analyse="topographie"]:visible');
     await fiche.waitFor();
     const lu = (await fiche.innerText()).replace(/[\u00a0\u202f]/g," ");
-    for (const t of [...textes,"relief-temoin","Producteur témoin (Licence témoin)"]) assert.ok(lu.includes(t),lang+" : "+t+"\n"+lu);
+    assert.ok(!lu.includes("relief-temoin") && !lu.includes("terrain-altitude-zone"),"identifiants repliés");
+    const premiere = await fiche.locator("h3").evaluate(h=>[getComputedStyle(h).display,getComputedStyle(h,"::first-letter").textTransform]);
+    assert.deepEqual(premiere,["block","uppercase"]);
+    await fiche.locator("[data-gd-references-techniques] summary").click();
+    await fiche.getByText("relief-temoin").waitFor();
+    for (const t of [...textes,"Producteur témoin (Licence témoin)"]) assert.ok(lu.includes(t),lang+" : "+t+"\n"+lu);
     assert.equal(await fiche.getByRole("button").count(),0,"une analyse ne compose pas de plan");
     assert.ok(await page.getByRole("dialog").evaluate(el=>el.scrollWidth<=el.clientWidth));
     if(process.env.T07_CAPTURES) await page.screenshot({path:process.env.T07_CAPTURES+"/analyse-"+lang+".png"});

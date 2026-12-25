@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { canonique, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue, type ResultatAnalyse, type RubriqueAnalyse } from "@parcours/geodata-model";
+import { canonique, NOMS_METHODES, NOMS_RUBRIQUES, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue, type ResultatAnalyse, type RubriqueAnalyse } from "@parcours/geodata-model";
 import { lireCatalogueThematique } from "../client";
 import { IconeTabler } from "./IconeTabler";
+import { SommairePliable } from "./SommairePliable";
 import "./catalogue-thematique.css";
 
 export interface OptionsCatalogue {
@@ -14,12 +15,6 @@ export interface OptionsCatalogue {
 
 const normaliser = (s: string) => s.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 
-const LIBELLES: Record<string, string> = {
-  "altitude-minimale": "Altitude minimale", "altitude-maximale": "Altitude maximale", "altitude-moyenne": "Altitude moyenne",
-  "reference-verticale": "Référence verticale", "part-couverte": "Part de la zone couverte",
-  equidistance: "Équidistance", niveaux: "Niveaux traversés", "courbe-basse": "Courbe la plus basse", "courbe-haute": "Courbe la plus haute",
-  "pente-moyenne": "Pente moyenne", "pente-maximale": "Pente maximale", "pas-du-relief": "Pas du relief",
-};
 /** Au plus deux décimales, sans jamais annoncer 100 % ni 0 % pour une couverture qui ne l'atteint pas. */
 const valeurLue = (r: RubriqueAnalyse) => {
   if (r.etat !== "évalué") return null;
@@ -28,6 +23,9 @@ const valeurLue = (r: RubriqueAnalyse) => {
   const affichee = r.unite === "%" && v > 0 && v < 100 ? Math.min(99.99, Math.max(0.01, v)) : v;
   return affichee.toLocaleString(document.documentElement.lang || "fr", { maximumFractionDigits: 2 }) + (r.unite === "°" ? "°" : r.unite ? "\u00a0" + r.unite : "");
 };
+
+const jourSuisse = (iso: string) => new Date(iso).toLocaleDateString(document.documentElement.lang === "en" ? "en-GB" : "fr-CH",
+  { timeZone: "Europe/Zurich", day: "numeric", month: "long", year: "numeric" });
 
 /** Résultat relu d'une analyse : il s'affiche, il ne compose pas de plan. */
 function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: ResultatAnalyse }) {
@@ -38,16 +36,22 @@ function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: Res
     <h3>{ligne.famille}</h3>
     <dl>
       {analyse.rubriques.map(r => <Fragment key={r.id}>
-        <dt>{LIBELLES[r.id] ?? r.id}</dt>
+        <dt>{NOMS_RUBRIQUES[r.id]}</dt>
         {r.etat === "évalué" ? <dd className="gd-analyse-valeur" translate="no">{valeurLue(r)}</dd> : <dd><span>Non évalué</span><br/><small>{r.motif}</small></dd>}
       </Fragment>)}
       <dt>Portée</dt><dd>{analyse.portee?.genre === "zone" ? "Contour exact de la zone" : null}</dd>
-      <dt>Méthode</dt><dd translate="no">{analyse.methode && [analyse.methode.id, analyse.methode.version].join(" ")}</dd>
-      <dt>Version source</dt><dd translate="no">{sources.map(s => s.version).join(", ")}</dd>
+      <dt>Méthode</dt><dd>{analyse.methode && NOMS_METHODES[analyse.methode.id]}</dd>
+      <dt>Version source</dt><dd>{sources.map(s => <div key={s.version}><span translate="no">{[s.nom, s.edition].filter(Boolean).join(", ")}</span><br/>
+        <span>Publiée le</span> <span translate="no">{jourSuisse(s.publieeLe)}</span></div>)}</dd>
       <dt>Droits</dt><dd>Usages vérifiés</dd>
     </dl>
     {manques.map(m => <p key={m}>{m}</p>)}
     {sources.map(s => <p translate="no" key={s.version}>{s.attribution} ({s.licence})</p>)}
+    <details className="gd-terrain-details" data-gd-references-techniques>
+      <SommairePliable titre="Références techniques" resume="Méthode, version et empreinte" />
+      {analyse.methode && <p translate="no">{[analyse.methode.id, analyse.methode.version].join(" ")}</p>}
+      {sources.map(s => <p translate="no" key={s.version}>{s.version}<br/>{s.empreinte}</p>)}
+    </details>
   </aside>;
 }
 
