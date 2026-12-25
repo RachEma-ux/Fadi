@@ -103,6 +103,17 @@ function composer(e: Lecture): Verdict {
   };
 }
 
+/**
+ * Remise : la langue de la feuille n'est pas rangée avec le verdict, l'empreinte désigne la version française ou
+ * anglaise. L'anglais est essayé aussi quand la légende française ne tient pas : les deux n'ont pas la même longueur.
+ */
+export function composerRemise(l: Lecture, empreinte: string): Verdict {
+  const v = composer(l);
+  if (l.etat !== "entrees" || !l.demande.feuille || (v.etat === "autorise" && v.empreinte === empreinte)) return v;
+  const anglais = composer({ ...l, demande: { ...l.demande, feuille: { ...l.demande.feuille, langue: "en" } } });
+  return anglais.etat === "autorise" && anglais.empreinte === empreinte ? anglais : v;
+}
+
 /** Crédits du terrain d'une feuille, comme à l'écran (`CreditsPlan`). */
 export function reliefExport(s: Pick<SourceTerrain, "id" | "titre" | "produit" | "niveau" | "etiquette" | "attribution" | "licence" | "pas" | "referenceVerticale">,
   equidistance: number, courbes: ReliefExport["courbes"]): ReliefExport {
@@ -231,7 +242,8 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, requet
   let relief: ReliefExport | null = null;
   if (terrain && source) {
     const filtre = [source.id, terrain.equidistance, ouest, sud, est, nord];
-    const { rows: [volume] } = await db.query(`SELECT coalesce(sum(ST_NPoints(geom)), 0)::float8 AS n FROM geodata_terrain_courbes
+    // Une ligne par altitude couvre tout le terrain : seuls les points du cadre comptent.
+    const { rows: [volume] } = await db.query(`SELECT coalesce(sum(ST_NPoints(ST_ClipByBox2D(geom, ST_MakeEnvelope($3, $4, $5, $6, 4326)))), 0)::float8 AS n FROM geodata_terrain_courbes
       WHERE terrain_version_id = $1 AND equidistance = $2 AND geom && ST_MakeEnvelope($3, $4, $5, $6, 4326)`, filtre);
     if (Number(volume!.n) > POINTS_MAX_EXPORT) return { etat: "refuse", refus: [{ coucheId: null, titre: source.titre, motif: MOTIFS_EXPORT.volumeCourbes }], attributions };
     const { rows: courbes } = await db.query(`SELECT altitude, maitresse, ST_AsGeoJSON(ST_ClipByBox2D(geom, ST_MakeEnvelope($3, $4, $5, $6, 4326)), 7) AS g
@@ -343,10 +355,7 @@ exportsDiagrammeRouter.get("/diagrammes/exports/:exportId/fichier", debitRemises
   if (resultat.statut === 410) return erreur(res, 410, "export_expire", "Export expiré : relancez l'export.");
   const { l, e } = resultat;
   // Composition et encodage hors transaction : les verrous de lecture sont déjà relâchés.
-  let v = composer(l);
-  // La langue de la feuille n'est pas rangée avec le verdict : l'empreinte désigne la version française ou anglaise.
-  if (v.etat === "autorise" && v.empreinte !== e.empreinte && l.etat === "entrees" && l.demande.feuille)
-    v = composer({ ...l, demande: { ...l.demande, feuille: { ...l.demande.feuille, langue: "en" } } });
+  const v = composerRemise(l, String(e.empreinte));
   // Droits, styles et objets d'une version publiée sont figés (geodata_version_immuable) : un verdict autorisé ne peut
   // changer à la remise que par un retrait, une zone révisée ou une version effacée, qui rendent la révision indisponible.
   // Tout écart répond donc 409 « relancer » ; un refus recalculé (défense) porte ses motifs.

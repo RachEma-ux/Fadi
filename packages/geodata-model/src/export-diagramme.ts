@@ -248,17 +248,31 @@ function elementsDe(g: GeometrieExport, projeter: (lon: number, lat: number) => 
   }
 }
 
-/** Découpe un texte en lignes d'au plus `n` caractères, aux espaces si possible. */
-export function couperTexte(s: string, n: number): string[] {
+/**
+ * Largeur d'un texte en cadratins, majorée d'après Helvetica : 0,95 pour M, W et les signes les plus larges, 0,78 pour
+ * les autres capitales, 0,56 pour le reste (moyenne des minuscules et des chiffres).
+ */
+export function largeurTexte(s: string): number {
+  let largeur = 0;
+  for (const c of s) largeur += /[MW@%…—Œœ]/u.test(c) ? 0.95 : /[\p{Lu}mw&]/u.test(c) ? 0.78 : 0.56;
+  return largeur;
+}
+
+/** Découpe un texte en lignes d'au plus `n` (caractères, ou l'unité de `mesure`), aux espaces si possible. */
+export function couperTexte(s: string, n: number, mesure: (t: string) => number = (t) => t.length): string[] {
   const mots = s.trim().split(/\s+/);
   const lignes: string[] = [];
   let courante = "";
   for (const mot of mots) {
     for (let morceau = mot; morceau.length > 0;) {
-      const libre = courante ? n - courante.length - 1 : n;
-      if (morceau.length <= libre) { courante = courante ? courante + " " + morceau : morceau; morceau = ""; }
+      if (mesure(courante ? `${courante} ${morceau}` : morceau) <= n) { courante = courante ? courante + " " + morceau : morceau; morceau = ""; }
       else if (courante) { lignes.push(courante); courante = ""; }
-      else { lignes.push(morceau.slice(0, n)); morceau = morceau.slice(n); }
+      else {
+        let fin = 1;
+        while (fin < morceau.length && mesure(morceau.slice(0, fin + 1)) <= n) fin++;
+        lignes.push(morceau.slice(0, fin));
+        morceau = morceau.slice(fin);
+      }
     }
   }
   if (courante) lignes.push(courante);
@@ -284,9 +298,9 @@ function mettreEnPage(f: FeuilleExport, titre: string, entrees: readonly EntreeC
   const largeurMm = f.orientation === "paysage" ? grand : petit;
   const hauteurMm = f.orientation === "paysage" ? petit : grand;
   const W = largeurMm - 2 * MARGE_MM;
-  const caracteres = (largeur: number, taille: number) => Math.max(8, Math.floor(largeur / (taille * 0.56)));
+  const couper = (texte: string, largeur: number, taille: number) => couperTexte(texte, Math.max(4.5, largeur / taille), largeurTexte);
   const enTete = [
-    ...couperTexte(titre, caracteres(W, 5)).map((texte) => ({ texte, taille: 5 })),
+    ...couper(titre, W, 5).map((texte) => ({ texte, taille: 5 })),
     { texte: MOTS[f.langue][f.gabarit], taille: 3.5 },
   ];
   const haut = MARGE_MM + enTete.reduce((h, l) => h + l.taille + 1.5, 0) + 2;
@@ -294,7 +308,7 @@ function mettreEnPage(f: FeuilleExport, titre: string, entrees: readonly EntreeC
   const decouper = (largeur: number) => entrees.flatMap((e) => {
     const taille = e.nature === "legende" ? 3 : 2.7;
     const decalage = (e.retrait ? 3 : 0) + (e.pastille ? (e.trait ? 9 : 4) : 0);
-    return couperTexte(e.texte, caracteres(largeur - decalage, taille)).map((texte, i) => ({ ...e, texte, taille, decalage: e.retrait ? 3 : 0, pastille: i ? null : e.pastille }));
+    return couper(e.texte, largeur - decalage, taille).map((texte, i) => ({ ...e, texte, taille, decalage: e.retrait ? 3 : 0, pastille: i ? null : e.pastille }));
   });
   // Dimensions en millimètres : côté du plan (sa bande d'échelle comprise dans la hauteur), puis bloc de légende.
   const bas = 1 + BAS_PLAN / 220;
@@ -375,7 +389,8 @@ export function composerPlanDiagramme(d: DemandePlanDiagramme): ResultatPlanDiag
     }
   }
   const relief = d.calqueSeul === null ? d.feuille?.relief ?? null : null;
-  if (d.feuille && !gabaritsPlan.some((g) => g.id === d.feuille!.gabarit && g.relief === (d.feuille!.relief !== null))) return { ok: false, motif: "entree" };
+  // Un calque seul part sans le terrain : l'accord du gabarit et du relief ne vaut que pour le diagramme entier.
+  if (d.feuille && !gabaritsPlan.some((g) => g.id === d.feuille!.gabarit && (d.calqueSeul !== null || g.relief === (d.feuille!.relief !== null)))) return { ok: false, motif: "entree" };
   if (relief && (!ID.test(relief.versionId) || !(relief.equidistance > 0) || !(relief.pas > 0) || !texteValide(relief.titre, 300) || !relief.courbes.every((c) => Number.isFinite(c.altitude)) ||
     !relief.credits.every((c) => texteValide(c, 700)))) return { ok: false, motif: "entree" };
   const calques = d.calqueSeul === null ? d.calques : d.calques.filter((c) => c.coucheId === d.calqueSeul);

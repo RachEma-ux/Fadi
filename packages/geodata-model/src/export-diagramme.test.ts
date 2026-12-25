@@ -248,11 +248,27 @@ describe("Feuille L04 exportée (PLA-514)", () => {
     for (const format of ["svg", "pdf", "dxf"] as const) expect(encoderExportDiagramme(p, format).octets).toEqual(encoderExportDiagramme(plan({ feuille: feuille({ gabarit: "topographie", relief, annotations: 2 }) }), format).octets);
   });
 
-  it("calque seul : la feuille reste, sans le terrain ni les traces", () => {
-    const p = plan({ feuille: feuille({ gabarit: "topographie", relief }), calqueSeul: "eau" });
+  it.each([["lu", relief], ["non lu par l'hôte", null]] as const)("calque seul, relief %s : la feuille reste, sans le terrain ni les traces", (_, lu) => {
+    const p = plan({ feuille: feuille({ gabarit: "topographie", relief: lu }), calqueSeul: "eau" });
     expect(p.groupes.map((g) => g.id)).toEqual(["calque-eau"]);
     expect(p.feuille).toBeDefined();
     expect(p.cartouche.map((l) => l.texte).join(" ")).not.toMatch(/Courbes|altitude/);
+  });
+
+  it("un titre long en capitales reste dans la marge", () => {
+    const titre = "PLAN D'AMÉNAGEMENT COMMUNAL ET MOUVEMENTS DE TERRAIN DU SECTEUR HAMMAM WAGONS MAXIMUM MOULIN";
+    for (const orientation of ["portrait", "paysage"] as const) {
+      const p = plan({ diagramme: { ...demande().diagramme, nom: titre }, feuille: feuille({ orientation }) });
+      const lignes = p.cartouche.filter((l) => l.nature === "titre");
+      expect(lignes.slice(0, -1).map((l) => l.texte).join(" ")).toBe(titre);
+      const f = p.feuille!;
+      // Largeurs d'Helvetica (AFM) des capitales du titre, en millièmes de cadratin.
+      const afm: Record<string, number> = { " ": 278, "'": 191, I: 278, J: 500, L: 556, F: 611, T: 611, Z: 611, A: 667, "É": 667, E: 667, P: 667, S: 667, V: 667, X: 667, B: 667, C: 722, D: 722, H: 722, N: 722, R: 722, U: 722, G: 778, O: 778, M: 833, W: 944 };
+      for (const l of lignes.slice(0, -1)) {
+        const largeur = [...l.texte].reduce((s, c) => s + afm[c]!, 0) / 1000 * l.taille;
+        expect(l.x! + largeur).toBeLessThanOrEqual(f.x + f.largeur - 12 * f.largeur / f.largeurMm + 0.01);
+      }
+    }
   });
 
   it("légende trop longue : refus, rien n'est coupé ; terrain absent d'une topographie ou de trop : refus", () => {
