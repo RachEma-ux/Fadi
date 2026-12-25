@@ -22521,5 +22521,8 @@
 "Cette version devient visible pour tous les comptes.": "This version becomes visible to all accounts.",
 "Ni la version ni son emprise ne se corrigent ensuite : il faudra une nouvelle version.": "Neither the version nor its extent can be corrected afterwards: a new version will be needed.",
 "Ce contour ne touche aucun objet de la couche. Vérifiez-le : ses coordonnées sont peut-être inversées.": "This outline does not touch any feature of the layer. Check it: its coordinates may be reversed.",
-"Diagramme non ouvert : la liste des zones n’a pas pu être lue.": "Diagram not opened: the list of zones could not be read."
+"Diagramme non ouvert : la liste des zones n’a pas pu être lue.": "Diagram not opened: the list of zones could not be read.",
+"Donnée privée": "Private data",
+"Donnée commune": "Shared data",
+"Modalité de disponibilité": "Availability mode"
 }
