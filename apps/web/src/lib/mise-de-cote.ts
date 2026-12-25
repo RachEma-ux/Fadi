@@ -14,7 +14,7 @@
  */
 import type { QueryClient } from "@tanstack/react-query";
 import { ApiError, apiRequest, type ParcoursFieldValue } from "./api";
-import { cadrageRepris, cadragesNonEnregistres, ecouterCadrageEnregistre, rendreCadrages, type CadrageDeCote } from "./cadrage-studio05";
+import { cadrageRepris, cadragesNonEnregistres, ecouterCadrageEnregistre, lireCopieCadrage, rendreCadrages, type CadrageDeCote } from "./cadrage-studio05";
 import { localStore, PREFIXE_MISE_DE_COTE, type KeyValueEntry, type LotEntry } from "./local-store";
 import { MUTATION_KEYS, type StepPatchVars } from "./mutations";
 import { QUERY_CACHE_VERSION } from "./query-persister";
@@ -90,7 +90,7 @@ const cleChamp = (projectId: string, etape: number, champ: string): string => `e
 export async function collecter(queryClient: QueryClient, compte: string, tous = false): Promise<ContenuDeCote> {
   const champs = new Map<string, ChampDeCote>();
   // Lu avant toute attente : l'écran peut se fermer pendant la lecture du disque.
-  const cadrages = cadragesNonEnregistres(compte);
+  const cadragesEnMemoire = cadragesNonEnregistres(compte);
   const donnees = queryClient.getQueryCache().getAll().map((q) => ({ cle: q.queryKey, data: q.state.data as unknown }));
   const envois: unknown[] = queryClient.getMutationCache().getAll()
     .filter((m) => m.options.mutationKey?.[0] === MUTATION_KEYS.stepPatch[0] && m.state.status !== "success").map((m) => m.state.variables);
@@ -114,6 +114,9 @@ export async function collecter(queryClient: QueryClient, compte: string, tous =
     const projectId = /^etape:([^:]+):\d+:./.exec(s.cle)?.[1];
     if (projectId && propre(projectId) && typeof s.saisie === "string" && typeof s.base === "string") champs.set(s.cle, { projectId, cle: s.cle, saisie: s.saisie, base: s.base });
   }
+  // Page rechargée, Studio 05 pas encore rouvert : son cadrage n'est que sur le disque. Ce que l'onglet tient est plus récent.
+  const copie = await lireCopieCadrage(compte);
+  const cadrages = copie && !cadragesEnMemoire.some((c) => c.etude === copie.cadrage.etude) ? [...cadragesEnMemoire, copie.cadrage] : cadragesEnMemoire;
   const lots = (await localStore.lotsNonEnvoyes(compte)).filter((l) => propre(l.projectId));
   const p = planches ? await (await planches()).collecter(tous) : { lignes: {}, dessins: 0 };
   return { planches: p.lignes, dessins: p.dessins, lots, champs: [...champs.values()], cadrages };

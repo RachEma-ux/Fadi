@@ -40,11 +40,12 @@ vi.mock("dexie", () => ({
 }));
 
 import { ApiError } from "./api";
-import { cadrageEnregistre, cadrageRepris, cadrageRetrouve, cadragesNonEnregistres, declarerCadrage } from "./cadrage-studio05";
+import { cadrageEnregistre, cadrageRepris, cadrageRetrouve, cadragesNonEnregistres, COPIE_CADRAGE, declarerCadrage } from "./cadrage-studio05";
 import { creerGardeSession, forgetDevice, oublierOnglet } from "./auth-context";
 import { localStore, type LotEntry } from "./local-store";
 import { compteExpire, declarerCollecteurPlanches, DUREE_MISE_DE_COTE_MS, encoreValables, empreinteCompte, rendreMiseDeCote, retourMiseDeCote, verifierRetours } from "./mise-de-cote";
 import { oublierSaisies, saisiePour } from "./saisie-gardee";
+import { CopieSurAppareil } from "./saisie-sur-appareil";
 import { cleDe, enregistrerBrouillon, enregistrerSuiviServeur, serialiserBrouillon } from "../modules/sandbox/planche/brouillon";
 import { empreinteDessin } from "../modules/sandbox/planche/empreinte-dessin";
 import { chargerIndex, enregistrerIndex, type InfoPlanche } from "../modules/sandbox/planche/registre-planches";
@@ -351,6 +352,16 @@ describe("mise de côté après une expiration simple", () => {
     await vi.waitFor(() => expect(rangee()?.contenu).toMatchObject({ cadrages: [] }));
     await recharger();
     expect(cadrageRetrouve("12")).toBeNull();
+  });
+  it("Studio 05 : page rechargée puis session expirée avant d'y revenir, la copie de l'appareil est mise de côté, puis part", async () => {
+    const vide = { nom: "", question: "", territoire: "", phase: "Opportunité", scenario: "A" };
+    localStore.setOwner(A);
+    expect(await new CopieSurAppareil(A, COPIE_CADRAGE).ecrire({ etude: null, formulaire: { ...vide, nom: "Cour rechargée" }, base: vide })).toBe(true);
+    await expirer();
+    expect(String(deCote()[0]!["value"])).toContain("Cour rechargée");
+    expect([...valeurs().keys()].filter((k) => k.startsWith("saisie-gardee:"))).toEqual([]);
+    await rendreMiseDeCote(A);
+    expect(cadrageRetrouve(null)?.formulaire.nom).toBe("Cour rechargée");
   });
   it("Studio 05 : l'étude ouverte sous un autre compte n'est jamais collectée", async () => {
     const vide = { nom: "", question: "", territoire: "", phase: "Opportunité", scenario: "A" };

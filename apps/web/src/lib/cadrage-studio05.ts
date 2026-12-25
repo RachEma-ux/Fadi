@@ -1,8 +1,11 @@
 /**
  * Studio 05, onglet « Cadrer » : ce que la personne a écrit et que son étude enregistrée ne porte pas encore, tenu entre
  * l'écran et la mise de côté d'une session expirée (`mise-de-cote.ts`). Seulement les cinq champs saisis, jamais le site,
- * les contextes ni les références de l'étude. Sans React ni réseau ; rien n'est gardé quand l'écran est simplement quitté.
+ * les contextes ni les références de l'étude. Sans React ni réseau. L'écran quitté puis rouvert les rend, et une copie sur
+ * l'appareil les rend après un rechargement (`modules/studio/analyse-sites/travail-garde.ts`).
  */
+import { lireCopie } from "./saisie-sur-appareil";
+
 const CHAMPS = ["nom", "question", "territoire", "phase", "scenario"] as const;
 export type FormulaireCadrage = Readonly<Record<(typeof CHAMPS)[number], string>>;
 export interface CadrageDeCote {
@@ -19,7 +22,18 @@ export const memeCadrage = (a: FormulaireCadrage, b: FormulaireCadrage): boolean
 let ouvert: { compte: string | undefined; lire: () => CadrageDeCote | null } | null = null;
 const retrouves = new Map<string | null, CadrageDeCote>();
 
-/** L'écran ouvert dit de quel compte il est et ce qu'il porte (`null` : rien qui soit de ce compte) ; rend le retrait. */
+/** Nom de la copie sur l'appareil : le cadrage de l'étude ouverte. */
+export const COPIE_CADRAGE = "studio05-cadrage";
+/** La copie de ce compte, si elle est lisible. */
+export async function lireCopieCadrage(compte: string): Promise<{ jeton: string; cadrage: CadrageDeCote } | null> {
+  const copie = await lireCopie(compte, COPIE_CADRAGE);
+  const c = copie?.valeur as Partial<CadrageDeCote> | null | undefined;
+  const lisible = (f: unknown): f is FormulaireCadrage => f !== null && typeof f === "object" && CHAMPS.every((x) => typeof (f as Record<string, unknown>)[x] === "string");
+  if (!copie || !c || !(c.etude === null || typeof c.etude === "string") || !lisible(c.formulaire) || !lisible(c.base)) return null;
+  return { jeton: copie.jeton, cadrage: { etude: c.etude, formulaire: champs(c.formulaire), base: champs(c.base) } };
+}
+
+/** L'écran dit de quel compte il est et ce qu'il porte (`null` : rien qui soit de ce compte) ; rend le retrait. */
 export function declarerCadrage(compte: string | undefined, lire: () => CadrageDeCote | null): () => void {
   const o = { compte, lire };
   ouvert = o;

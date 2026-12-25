@@ -16,6 +16,7 @@ import { MComparaison, MESSAGES_PERSISTANCE as M } from "./messages";
 import { ouvrirEtudes, statutEtudes } from "./etats-sections";
 import { configurationAEnregistrer, configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
 import type { SaisieCriteres } from "./saisie-criteres";
+import { fondDe, FOND_VIERGE, signature } from "./travail-garde";
 import { ScenariosSite } from "./ScenariosSite";
 import type { RefusSignales } from "./demande-courante";
 import { lancerMesures, type MesureDemandee } from "./variantes-client";
@@ -69,6 +70,16 @@ interface ActionEnCours {
 interface DemandeEcriture {
   signature: string;
   id: string;
+}
+
+/** Ce que le panneau doit retrouver quand Studio 05 est quitté puis rouvert avec un travail non enregistré. */
+export interface EtatPersistance {
+  etude: EtudeOuverte | null;
+  instantane: string | null;
+  fondEnregistre: string;
+  conflit: boolean;
+  /** Dernière demande sans réponse : la renvoyer telle quelle ne crée rien en double. */
+  demande: RefObject<DemandeEcriture | null>;
 }
 
 type Liste = { etat: "chargement" | "erreur" } | { etat: "prete"; etudes: EntreeListe[] };
@@ -125,14 +136,6 @@ function lireListe(valeur: unknown): EntreeListe[] {
   });
 }
 
-// JSONB peut changer l'ordre des clés sans modifier le brouillon.
-function signature(valeur: unknown): string {
-  return JSON.stringify(valeur, (_cle, champ: unknown) => {
-    if (!objet(champ)) return champ;
-    return Object.fromEntries(Object.keys(champ).sort().map(cle => [cle, champ[cle]]));
-  });
-}
-
 function resumeCadrage(cadre: BrouillonEtude["cadre"]): string {
   return [cadre.nom, cadre.question, cadre.territoire, cadre.phase, cadre.scenario].filter(Boolean).join(" / ");
 }
@@ -146,7 +149,7 @@ export interface CriteresAEnregistrer {
 
 export function PersistanceEtude({
   configuration, sources, selectionContexte, contexteModifie, contexteIndisponible, criteres, mesures, signalerRefus,
-  lier, restaurer, confirmerContexte, confirmerCriteres, signaler, commande, visible,
+  lier, restaurer, confirmerContexte, confirmerCriteres, signaler, commande, visible, repris, etat,
 }: {
   configuration: BrouillonEtude;
   sources: RevisionEtude[];
@@ -168,23 +171,28 @@ export function PersistanceEtude({
   /** « Enregistrer » de l'onglet Comparer : la même action que celle du panneau. */
   commande: RefObject<(() => void) | null>;
   visible: boolean;
+  /** Travail non enregistré retrouvé à la réouverture de l'écran. */
+  repris: EtatPersistance | null;
+  etat: RefObject<EtatPersistance | null>;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [liste, setListe] = useState<Liste>({ etat: "chargement" });
   const [generationListe, setGenerationListe] = useState(0);
-  const [selection, setSelection] = useState("");
+  const [selection, setSelection] = useState(repris?.etude?.id ?? "");
   const [tetes, setTetes] = useState<Record<string, number>>({});
   const [revisionHistorique, setRevisionHistorique] = useState("");
-  const [etude, setEtude] = useState<EtudeOuverte | null>(null);
+  const [etude, setEtude] = useState<EtudeOuverte | null>(repris?.etude ?? null);
   const [apercu, setApercu] = useState<EtudeOuverte | null>(null);
-  const [instantane, setInstantane] = useState<string | null>(null);
+  const [instantane, setInstantane] = useState<string | null>(repris?.instantane ?? null);
+  const [fondEnregistre, setFondEnregistre] = useState(repris?.fondEnregistre ?? FOND_VIERGE);
   const [occupe, setOccupe] = useState(false);
-  const [conflit, setConflit] = useState(false);
+  const [conflit, setConflit] = useState(repris?.conflit ?? false);
   const [message, setMessage] = useState<string | null>(null);
   const panneau = useRef<HTMLDetailsElement>(null);
   const actionEnCours = useRef<ActionEnCours | null>(null);
-  const demande = useRef<DemandeEcriture | null>(null);
+  const demande = useRef<DemandeEcriture | null>(repris?.demande.current ?? null);
   const empreinteEtude = signature({ configuration, sources, selectionContexte, contexteIndisponible });
+  const fond = fondDe({ configuration, sources, selectionContexte, contexteIndisponible });
   const empreinteBrouillon = criteres ? empreinteEtude + signature([criteres.saisie.lignes, criteres.saisie.variantes]) : empreinteEtude;
   const courant = useRef({ empreinteBrouillon, visible });
 
@@ -261,10 +269,9 @@ export function PersistanceEtude({
       ...(lecture.historique ? { historique: true } : {}),
     }, reprise.formulaire, true);
     setApercu(null);
-    setInstantane(signature({
-      configuration: configurationTravailEtude(reprise), sources: lecture.sources,
-      selectionContexte, contexteIndisponible,
-    }));
+    const contenu = { configuration: configurationTravailEtude(reprise), sources: lecture.sources, selectionContexte, contexteIndisponible };
+    setInstantane(signature(contenu));
+    setFondEnregistre(fondDe(contenu));
     setSelection(lecture.id);
     setConflit(false);
     setMessage(retrouve);
@@ -380,6 +387,7 @@ export function PersistanceEtude({
       setApercu(null);
       retenirTete(version);
       setInstantane(avant);
+      setFondEnregistre(fond);
       setConflit(false);
       setSelection(version.id);
       setRevisionHistorique("");
@@ -412,9 +420,12 @@ export function PersistanceEtude({
   });
   const revisionEnregistree = etude?.revision ?? null;
   const modifiee = revisionEnregistree !== null && (conflit || instantane !== empreinteBrouillon);
+  const fondModifie = fond !== fondEnregistre;
   useEffect(() => {
-    signaler({ message, occupe, bloque: conflit || historique, revision: revisionEnregistree, modifiee });
-  }, [signaler, message, occupe, conflit, historique, revisionEnregistree, modifiee]);
+    signaler({ message, occupe, bloque: conflit || historique, revision: revisionEnregistree, modifiee, fondModifie });
+  }, [signaler, message, occupe, conflit, historique, revisionEnregistree, modifiee, fondModifie]);
+  // Avant l'effet de la page, qui garde le travail entier.
+  useLayoutEffect(() => { etat.current = { etude, instantane, fondEnregistre, conflit, demande }; });
 
   const etudes = liste.etat === "prete" ? liste.etudes : [];
   const selectionnee = etudes.find(item => item.id === selection);

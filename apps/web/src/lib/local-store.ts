@@ -499,6 +499,14 @@ export const localStore = {
   /** Pour les écritures rejouables : l'appelant doit exposer un échec. */
   setValueChecked: (key: string, value: string) => checked((d) => d.keyValue.put({ key, value, updatedAt: new Date().toISOString() }).then(() => undefined)),
   removeValue: (key: string) => safe((d) => d.keyValue.delete(key), undefined),
+  /** Remplace (`null` : retire) la valeur si `accepte` la présente et si `compte` est encore celui de l'onglet ; `false` sinon, ou si le stockage refuse. */
+  remplacerValeurSi: (key: string, compte: string, accepte: (present: string | null) => boolean, value: string | null) => safe((d) => d.transaction("rw", d.keyValue, async () => {
+    const present = (await d.keyValue.get(key))?.value ?? null;
+    if (owner !== compte || !accepte(present)) return false;
+    if (value === null) await d.keyValue.delete(key);
+    else await d.keyValue.put({ key, value, updatedAt: new Date().toISOString() });
+    return true;
+  }), false, "remplacerValeurSi"),
   /** Modèle typé mis en cache (ouverture de l'Atelier sans réseau). */
   cacheModel: (entry: ModelCacheEntry) => safe((d) => d.modelCache.put(entry).then(() => undefined), undefined),
   /** Modèle mis en cache oublié (position du terrain retirée au compte) ; les saisies en attente ne sont pas touchées. */

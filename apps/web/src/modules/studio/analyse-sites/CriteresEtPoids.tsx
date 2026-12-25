@@ -25,6 +25,8 @@ export interface EnregistrementEtude {
   revision: number | null;
   /** Le brouillon diffère de cette révision. */
   modifiee: boolean;
+  /** Il porte, hors des textes de « Cadrer », un contenu que cette révision (ou une étude vierge) n'a pas. */
+  fondModifie: boolean;
 }
 
 /** Ce que la révision lue sait d'un critère : évalué pour chaque variante, et ses valeurs mesurées. */

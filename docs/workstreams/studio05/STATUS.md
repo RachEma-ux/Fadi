@@ -121,3 +121,14 @@ Comparaison de scénarios portée sur la pile, sections pliées par défaut. Pre
   comparaison est refusée, dans l'API (`studio05-contexte.ts`) et dans Livrer, où le motif se lit avant l'envoi.
 - Comparer (LIV-001) : une source doit renseigner toute la zone d'étude. Une couverture partielle laisse la mesure « Non
   évaluée », motif `couverture_insuffisante` ; il n'y a pas de seuil plus bas.
+
+## Travail gardé (STU-435, 25.12.2026)
+
+- Quitter Studio 05 sans enregistrer garde toute l'étude en mémoire (`travail-garde.ts`, sur `lib/saisie-gardee.ts`) ; elle
+  revient au retour. Une étude enregistrée et intacte se rouvre par « Mes études », comme avant.
+- Recharger ou changer de langue garde les cinq textes de « Cadrer » : une copie sur l'appareil
+  (`lib/saisie-sur-appareil.ts`), liée au compte et effacée avec lui. Pour une étude enregistrée, l'écran revient sur
+  « Cadrer » et rouvre l'étude avec ces textes. Le reste (sources, récit, couleurs, critères) n'a pas de copie : le
+  navigateur prévient avant de le perdre. Un texte repris d'un fichier et une révision passée n'ont pas de copie non plus.
+- Deux onglets : une copie n'est remplacée que par l'onglet qui l'a lue ou écrite en dernier ; l'autre prévient.
+- Recette : `apps/web/e2e/studio05-travail-garde.mjs`.
