@@ -443,6 +443,31 @@ await importerUnite.click();
 await page.locator("[data-planche-echange-unite-choisie]").waitFor();
 check("import général : posé à l'unité choisie, et le rapport le dit", (await nombreObjets()) > avantUnite && (await demande.count()) === 0 && ((await page.locator("[data-planche-echange-unite-choisie]").textContent()) ?? "").includes("Unité choisie : millimètre, absente du fichier"));
 
+// Mur rattaché aux deux étages, et un numéro donné à deux objets : rien n'est choisi, tout est dit.
+writeFileSync(`${OUT}/ambigu.ifc`, IFC.replace("ENDSEC;\nEND-ISO", `#41=IFCRELCONTAINEDINSPATIALSTRUCTURE('0R000000000000000000a3',$,$,$,(#27),#14);
+#70=IFCBEAM('0B000000000000000000a1',$,'Poutre 1',$,$,#9,#26,$,$);
+#70=IFCCOLUMN('0C000000000000000000a2',$,'Poteau 2',$,$,#9,#26,$,$);
+ENDSEC;
+END-ISO`));
+const avertissements = async (panneau) => {
+  const lire = async (cle) => ((await panneau.locator(`[data-planche-import-ifc-${cle}]`).textContent()) ?? "").replace(/\s+/g, " ");
+  const [ambigus, ecartes] = [await lire("etages-ambigus"), await lire("ecartes")];
+  return ambigus.includes("étage non évalué (1)") && ambigus.includes("Mur nord") && ambigus.includes("Rez ; Etage 1") && ecartes.includes("non importés (2)") && ecartes.includes("Poutre 1") && ecartes.includes("Poteau 2") && ecartes.includes("numéro défini plusieurs fois");
+};
+await page.locator("[data-planche-menu-ouvrir]").click();
+await page.locator('[data-planche-menu-item="importer"]').click();
+const [choixAmbigu] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-planche-importer="ifc"]').click()]);
+await choixAmbigu.setFiles(`${OUT}/ambigu.ifc`);
+const rapportAmbigu = page.locator('[data-planche-panneau="echange-import"]');
+await rapportAmbigu.locator("[data-planche-import-ifc-etages-ambigus]").waitFor();
+check("import général : objet à deux étages et objets au numéro répété nommés au rapport", await avertissements(rapportAmbigu));
+check("import général : le mur à deux étages est rangé sans étage", (await rapportAmbigu.locator("[data-planche-echange-etage='']").count()) === 1);
+await page.locator("[data-planche-import-ifc-entree]").setInputFiles(`${OUT}/ambigu.ifc`);
+await imp.locator("[data-planche-import-ifc-etages-ambigus]").waitFor();
+check("import structuré : mêmes avertissements avant d'importer", await avertissements(imp));
+for (const d of await imp.locator("[data-planche-import-ifc-etages-ambigus] summary, [data-planche-import-ifc-ecartes] summary").all()) await d.click();
+await page.locator('[data-planche-panneau="import-ifc"]').screenshot({ path: `${OUT}/ambigu.png` });
+
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs > 0) {

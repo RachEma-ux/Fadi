@@ -157,6 +157,7 @@ export * from "./lot-echange.js";
 export * from "./fiche-calage.js";
 export * from "./pdf-recu.js";
 export * from "./ifc-step.js";
+export type { EtageAmbiguIfc } from "./etages-objets-ifc.js";
 export * from "./ifc-structure.js";
 export * from "./decoupes-ifc.js";
 export * from "./import-locaux-ifc.js";

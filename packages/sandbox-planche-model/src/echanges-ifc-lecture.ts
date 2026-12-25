@@ -16,6 +16,8 @@ import { triangulerFace } from "./maillage.js";
 import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, trianglesFaceIfc, VIDE_DEJA_PERCE, volumeSigne, type CorpsIfc, type DecoupeNonFaiteIfc, type FormeOuverture, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
 import { add, cross, dot, len, normalize, scale, sub, v3, type Vec3 } from "./vecteur.js";
 import { ErreurImport, type UniteNonLueIfc } from "./echanges-import.js";
+import { ajouterParentIfc, etagesAtteintsIfc, type EtageAmbiguIfc } from "./etages-objets-ifc.js";
+import type { ObjetEcarteIfc } from "./ifc-step.js";
 import { origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
 
 // ————————————————————————————————————————————————————————————— Lecture STEP (ISO 10303-21)
@@ -110,11 +112,16 @@ function lireArgs(s: string, i0: number): { valeurs: ValeurStep[]; fin: number }
   }
 }
 
-/** Entités de la section DATA ; les instructions sont coupées aux `;` hors chaînes. */
-export function lireEntitesStep(texte: string): Map<number, EntiteStep> {
+/**
+ * Entités de la section DATA ; les instructions sont coupées aux `;` hors chaînes. Un numéro défini plusieurs fois ne dit
+ * pas laquelle de ses définitions est la bonne : aucune n'est gardée, toutes sont rendues dans `repetees`.
+ */
+function lireEntitesStep(texte: string): { readonly entites: Map<number, EntiteStep>; readonly repetees: readonly EntiteStep[] } {
   const debut = texte.indexOf("DATA;");
   if (debut < 0) throw new ErreurImport("illisible", "Section DATA absente : ce n'est pas un fichier IFC (STEP).");
   const entites = new Map<number, EntiteStep>();
+  const repetees: EntiteStep[] = [];
+  const numerosRepetes = new Set<number>();
   let i = debut + 5;
   let instr = "";
   let dansChaine = false;
@@ -125,14 +132,22 @@ export function lireEntitesStep(texte: string): Map<number, EntiteStep> {
       const m = /^\s*#(\d+)\s*=\s*([A-Za-z0-9_]+)\s*\(/.exec(instr);
       if (m) {
         const r = lireArgs(instr, m[0].length);
-        entites.set(Number(m[1]), { id: Number(m[1]), type: (m[2] as string).toUpperCase(), args: r.valeurs });
+        const id = Number(m[1]);
+        const entite: EntiteStep = { id, type: (m[2] as string).toUpperCase(), args: r.valeurs };
+        const precedente = entites.get(id);
+        if (precedente || numerosRepetes.has(id)) {
+          if (precedente) repetees.push(precedente);
+          repetees.push(entite);
+          numerosRepetes.add(id);
+          entites.delete(id);
+        } else entites.set(id, entite);
       } else if (/^\s*ENDSEC\s*$/.test(instr)) break;
       instr = "";
       continue;
     }
     instr += c;
   }
-  return entites;
+  return { entites, repetees };
 }
 
 // ————————————————————————————————————————————————————————————— Modèle lu
@@ -184,6 +199,10 @@ export interface LectureIfc {
   readonly uniteNonLue?: UniteNonLueIfc;
   /** L'unité vient de l'utilisateur, pas du fichier. */
   readonly uniteChoisie?: UniteNonLueIfc;
+  /** Objets que le fichier rattache à plusieurs étages : leur `etage` est `null`. */
+  readonly etagesAmbigus?: readonly EtageAmbiguIfc[];
+  /** Objets du fichier qui ne sont pas importés : numéro défini plusieurs fois, ou aucune forme. */
+  readonly ecartes?: readonly ObjetEcarteIfc[];
 }
 
 /** Classes courantes, pour écrire la classe comme la norme (IFCWALLSTANDARDCASE → IfcWallStandardCase). */
@@ -199,6 +218,8 @@ const CLASSES = [
   "IfcFaceBasedSurfaceModel", "IfcSurfaceCurveSweptAreaSolid", "IfcFixedReferenceSweptAreaSolid", "IfcCsgSolid", "IfcBlock",
 ];
 const CLASSE_PAR_MAJ = new Map(CLASSES.map((c) => [c.toUpperCase(), c]));
+/** Structure spatiale, ouvertures et repères : sans forme, ils ne manquent pas au dessin. */
+const SANS_FORME_PROPRE: ReadonlySet<string> = new Set(["IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY", "IFCSPACE", "IFCSPATIALZONE", "IFCOPENINGELEMENT", "IFCOPENINGSTANDARDCASE", "IFCGRID", "IFCANNOTATION", "IFCVIRTUALELEMENT"]);
 export const classeIfc = (type: string): string => CLASSE_PAR_MAJ.get(type) ?? (type.startsWith("IFC") ? `Ifc${type.slice(3, 4)}${type.slice(4).toLowerCase()}` : type);
 
 const FACTEURS_SI: Readonly<Record<string, number>> = { "": 1, MILLI: 0.001, CENTI: 0.01, DECI: 0.1, KILO: 1000 };
@@ -654,7 +675,7 @@ function texteValeur(v: ValeurStep | undefined): string | null {
 /** Lecture complète d'un fichier IFC (texte) ; `booleens` : moteur qui perce les ouvertures (LOD-V), annoncées sans lui. */
 export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDecoupe; readonly bornes?: BornesLectureIfc; readonly metresParUnite?: number } = {}): LectureIfc {
   const bornes = o.bornes ?? new BornesLectureIfc();
-  const e = lireEntitesStep(texte);
+  const { entites: e, repetees } = lireEntitesStep(texte);
   const L = new Lecteur(e);
   // L'unité choisie sert quand le fichier ne dit pas la sienne, ou la dit de façon illisible.
   const uniteDuFichier = (): number | null => {
@@ -668,30 +689,17 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
   const duFichier = uniteDuFichier();
   const lue = o.metresParUnite ?? duFichier;
   L.echelle = lue ?? 1;
-  // Étages : contenance spatiale, puis agrégation (une volée hérite de l'étage de son escalier).
-  const etageDe = new Map<number, number>();
-  const parent = new Map<number, number>();
+  // Étages : contenance spatiale et agrégation (une volée hérite de l'étage de son escalier).
+  const parents = new Map<number, Set<number>>();
+  const refsArg = (v: ValeurStep | undefined): number[] => (Array.isArray(v) ? (v as ValeurStep[]) : [v ?? null]).flatMap((r) => (r && typeof r === "object" && "ref" in r ? [r.ref] : []));
   for (const x of e.values()) {
-    if (x.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE") {
-      const s = L.get(x.args[5]);
-      for (const r of Array.isArray(x.args[4]) ? (x.args[4] as ValeurStep[]) : []) if (s && r && typeof r === "object" && "ref" in r) etageDe.set(r.ref, s.id);
-    } else if (x.type === "IFCRELAGGREGATES") {
-      const p = x.args[4];
-      for (const r of Array.isArray(x.args[5]) ? (x.args[5] as ValeurStep[]) : []) if (p && typeof p === "object" && "ref" in p && r && typeof r === "object" && "ref" in r) parent.set(r.ref, p.ref);
-    }
+    const [structure, membres] = x.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE" ? [5, 4] : x.type === "IFCRELAGGREGATES" ? [4, 5] : [];
+    if (structure === undefined) continue;
+    for (const parent of refsArg(x.args[structure])) for (const enfant of refsArg(x.args[membres!])) ajouterParentIfc(parents, enfant, parent);
   }
-  const origineDe = origineIfcDe(e, (v) => (Array.isArray(v) ? (v as ValeurStep[]) : [v ?? null]).flatMap((r) => (r && typeof r === "object" && "ref" in r ? [r.ref] : [])));
-  const structureDe = (id: number): EntiteStep | undefined => {
-    for (let k = id, n = 0; n < 32; n++) {
-      const s = etageDe.get(k);
-      if (s !== undefined) return e.get(s);
-      const p = parent.get(k);
-      if (p === undefined) return undefined;
-      if (e.get(p)?.type === "IFCBUILDINGSTOREY") return e.get(p);
-      k = p;
-    }
-    return undefined;
-  };
+  const liens = { estEtage: (id: number) => e.get(id)?.type === "IFCBUILDINGSTOREY", parents };
+  const etagesAmbigus: EtageAmbiguIfc[] = [];
+  const origineDe = origineIfcDe(e, refsArg);
   // Propriétés et quantités.
   const proprietes = new Map<number, Record<string, Record<string, string>>>();
   const typesProprietes = new Map<number, Record<string, Record<string, string>>>();
@@ -771,7 +779,7 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
   };
   // (LOD-V) Ouvertures : percées dans leur hôte, ou annoncées sur lui.
   const partiesDe = new Map<number, number[]>();
-  for (const [enfant, p] of parent) ajouterA(partiesDe, p, enfant);
+  for (const x of e.values()) if (x.type === "IFCRELAGGREGATES") for (const p of refsArg(x.args[4])) for (const enfant of refsArg(x.args[5])) ajouterA(partiesDe, p, enfant);
   const percements = [...e.values()].filter((x) => x.type === "IFCRELVOIDSELEMENT").map((x) => [ref(x.args[4]), ref(x.args[5])] as const).filter((x): x is readonly [number, number] => x[0] !== null && x[1] !== null);
   const ouverturesDe = repartirOuvertures(percements, partiesDe, (id) => !!L.get(e.get(id)?.args[6]));
   const formes = new Map<number, FormeOuverture>();
@@ -788,13 +796,28 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
     }
     return r;
   };
+  const ecarteDe = (x: EntiteStep, motif: ObjetEcarteIfc["motif"]): ObjetEcarteIfc => ({ globalId: typeof x.args[0] === "string" ? x.args[0] : "", classe: classeIfc(x.type), nom: typeof x.args[2] === "string" ? x.args[2] : classeIfc(x.type), motif });
+  const ecartes: ObjetEcarteIfc[] = [];
+  // Un produit a un placement ; une ligne recopiée à l'identique n'est qu'un seul objet.
+  const vus = new Set<ValeurStep>();
+  for (const x of repetees) {
+    const identite = x.args[0];
+    if (typeof identite !== "string" || x.type.startsWith("IFCREL") || ref(x.args[5]) === null || vus.has(identite)) continue;
+    vus.add(identite);
+    ecartes.push(ecarteDe(x, "numero-repete"));
+  }
   const percees = new Set<number>();
   const decoupesNonFaites: DecoupeNonFaiteIfc[] = [];
   for (const x of [...e.values()].sort((a, b) => a.id - b.id)) {
     // Un produit : GlobalId, placement local, définition de forme.
     const placement = L.get(x.args[5]);
     const forme = L.get(x.args[6]);
-    if (!placement || placement.type !== "IFCLOCALPLACEMENT" || !forme || forme.type !== "IFCPRODUCTDEFINITIONSHAPE") continue;
+    if (!placement || placement.type !== "IFCLOCALPLACEMENT") continue;
+    if (!forme || forme.type !== "IFCPRODUCTDEFINITIONSHAPE") {
+      // Un site, un étage ou un assemblage dont les parties sont lues n'ont pas de forme propre ; un autre objet manque.
+      if (!SANS_FORME_PROPRE.has(x.type) && !partiesDe.has(x.id)) ecartes.push(ecarteDe(x, "sans-forme"));
+      continue;
+    }
     if (x.type === "IFCOPENINGELEMENT") {
       ouvertures++;
       continue;
@@ -812,8 +835,9 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
     const nonFaites = lu.triangles.length ? [...lu.refus.values()].reduce((a, b) => a + b, 0) : 0;
     const nom = typeof x.args[2] === "string" ? x.args[2] : null, globalId = typeof x.args[0] === "string" ? x.args[0] : null;
     if (nonFaites) for (const [motif, nombre] of lu.refus) decoupesNonFaites.push({ globalId: globalId ?? `#${x.id}`, classe: classeIfc(x.type), nom: nom ?? globalId ?? classeIfc(x.type), motif, nombre });
-    const s = structureDe(x.id);
-    const etage = s?.type === "IFCBUILDINGSTOREY" ? (typeof s.args[2] === "string" ? s.args[2] : `Étage #${s.id}`) : null;
+    const atteints = etagesAtteintsIfc(x.id, liens).map((id) => (typeof e.get(id)!.args[2] === "string" ? (e.get(id)!.args[2] as string) : `Étage #${id}`));
+    const etage = atteints.length === 1 ? atteints[0]! : null;
+    if (atteints.length > 1) etagesAmbigus.push({ globalId: globalId ?? "", classe: classeIfc(x.type), nom: nom ?? classeIfc(x.type), etages: atteints });
     objets.push({
       globalId,
       classe: classeIfc(x.type),
@@ -828,5 +852,5 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
       ...(nonFaites ? { decoupesNonFaites: nonFaites } : {}),
     });
   }
-  return { objets, etages: [...etages.values()], lues, ouvertures, ouverturesPercees: percees.size, decoupesNonFaites, echelle: L.echelle, ...(lue === null ? { uniteNonLue: "absente" as const } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: duFichier === null ? "absente" as const : "illisible" as const } : {}) };
+  return { objets, etages: [...etages.values()], ...(etagesAmbigus.length ? { etagesAmbigus } : {}), ...(ecartes.length ? { ecartes } : {}), lues, ouvertures, ouverturesPercees: percees.size, decoupesNonFaites, echelle: L.echelle, ...(lue === null ? { uniteNonLue: "absente" as const } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: duFichier === null ? "absente" as const : "illisible" as const } : {}) };
 }

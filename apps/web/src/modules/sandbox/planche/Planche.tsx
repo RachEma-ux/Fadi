@@ -13331,6 +13331,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         objets: luIfc.lecture.objets.length,
         etages: luIfc.lecture.etages.map((e) => ({ nom: e.nom, altitude: texteAltitude(e.altitude, SEPARATEUR_DECIMAL).replace(/^[+±]/, "") })),
         etagesNonEvalues: luIfc.lecture.etagesNonEvalues ?? [],
+        etagesAmbigus: luIfc.lecture.etagesAmbigus ?? [],
+        ecartes: luIfc.lecture.ecartes ?? [],
         axes: luIfc.lecture.axes.map((a) => a.etiquette).filter(Boolean),
         georefNonEvalue: luIfc.lecture.georefNonEvalue ?? null,
         georef: luIfc.lecture.georef ? t("planche.ifc.import.georef-detail", { systeme: luIfc.lecture.georef.systeme, e: texteCoordonnee(luIfc.lecture.georef.e, SEPARATEUR_DECIMAL), n: texteCoordonnee(luIfc.lecture.georef.n, SEPARATEUR_DECIMAL), h: texteHauteurIfc(luIfc.lecture.georef, SEPARATEUR_DECIMAL) }) : null,

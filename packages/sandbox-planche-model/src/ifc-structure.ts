@@ -26,7 +26,9 @@ import type { Maillage } from "./maillage.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { annotationsDe, REGLAGES_DEFAUT } from "./annotations.js";
 import { modeleVide, appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, modifierDefinition, rattacherOccurrencesNiveau, videsNonPercesDe, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
-import { type ArgStep, type EntiteIfcStep, ErreurStep, enumDe, listeDe, lireStep, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
+import { type ArgStep, type EntiteIfcStep, type ObjetEcarteIfc, ErreurStep, enumDe, listeDe, lireStep, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
+import { ajouterParentIfc, etagesAtteintsIfc, type EtageAmbiguIfc } from "./etages-objets-ifc.js";
+import { classeIfc } from "./echanges-ifc-lecture.js";
 import { chaineIfc, guidIfc } from "./echanges-ifc.js";
 import { construireImport, exigerUniteIfc, poserImport, type MaillageLu, type UniteNonLueIfc } from "./echanges-import.js";
 import type { ContenuImporte } from "./geometrie-libre.js";
@@ -143,6 +145,10 @@ export interface LectureIfcStructure extends ToituresLues {
   readonly etages: readonly EtageIfcStructure[];
   /** Étages à l'altitude non évaluée, avec leur motif ; absent = aucun. */
   readonly etagesNonEvalues?: readonly EtageNonEvalueIfc[];
+  /** Objets que le fichier rattache à plusieurs étages : `etage` y est `null`, aucun n'est choisi. */
+  readonly etagesAmbigus?: readonly EtageAmbiguIfc[];
+  /** Objets écartés parce que leur numéro est défini plusieurs fois dans le fichier. */
+  readonly ecartes?: readonly ObjetEcarteIfc[];
   readonly axes: readonly AxeIfc[];
   readonly georef: GeoreferencementIfc | null;
   /** Le fichier annonce un géoréférencement qui ne se lit pas en entier : il n'est ni complété ni posé. */
@@ -595,18 +601,14 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   etages.sort((a, b) => a.altitude - b.altitude);
 
   // Contenance : élément → étage (IfcRelContainedInSpatialStructure, puis décomposition IfcRelAggregates).
-  const etageDe = new Map<number, string>();
-  const idEtage = new Map(parType("IFCBUILDINGSTOREY").map((s) => [s.id, texteDe(s.args[0]) ?? ""]));
-  for (const r of parType("IFCRELCONTAINEDINSPATIALSTRUCTURE")) {
-    const st = refDe(r.args[5]);
-    const g = st !== null ? idEtage.get(st) : undefined;
-    if (g) for (const e of refsDe(r.args[4])) etageDe.set(e, g);
+  const etagesParNumero = new Map(parType("IFCBUILDINGSTOREY").map((x) => [x.id, x]));
+  const parents = new Map<number, Set<number>>();
+  for (const [type, structure, membres] of [["IFCRELCONTAINEDINSPATIALSTRUCTURE", 5, 4], ["IFCRELAGGREGATES", 4, 5]] as const) for (const r of parType(type)) {
+    const parent = refDe(r.args[structure]);
+    if (parent !== null) for (const enfant of refsDe(r.args[membres])) ajouterParentIfc(parents, enfant, parent);
   }
-  for (const r of parType("IFCRELAGGREGATES")) {
-    const parent = refDe(r.args[4]);
-    const g = parent !== null ? (idEtage.get(parent) ?? etageDe.get(parent)) : undefined;
-    if (g) for (const e of refsDe(r.args[5])) if (!etageDe.has(e)) etageDe.set(e, g);
-  }
+  const liens = { estEtage: (id: number) => etagesParNumero.has(id), parents };
+  const etagesAmbigus: EtageAmbiguIfc[] = [];
 
   const ajouterA = (m: Map<number, number[]>, cle: number, id: number) => {
     const l = m.get(cle);
@@ -654,6 +656,10 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   let decoupesFaites = 0;
   const videsPerces = new Set<number>();
 
+  const ecartes = (f.ambiguites?.produitsExclus ?? []).map(({ type, globalId, nom }): ObjetEcarteIfc => {
+    const classe = SANS_STANDARD(CASSE.get(type) ?? classeIfc(type));
+    return { globalId, classe, nom: nom ?? classe, motif: "numero-repete" };
+  });
   // Objets.
   const origineDe = origineIfcDe(E, (a) => { const r = refDe(a); return r === null ? refsDe(a) : [r]; });
   const baiesImportees = releverBaiesIfc(f);
@@ -671,7 +677,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
       continue;
     }
     if (tris.length === 0) {
-      if (illisible) nonLus[classe] = (nonLus[classe] ?? 0) + 1;
+      nonLus[classe] = (nonLus[classe] ?? 0) + 1;
       continue;
     }
     // Lu en partie : l'objet est importé, la perte est comptée à part.
@@ -685,13 +691,16 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     const nonFaites = [...motifs.values()].reduce((s, n) => s + n, 0);
     for (const [motif, nombre] of motifs) decoupes.push({ globalId: texteDe(e.args[0]) || `#${e.id}`, classe: SANS_STANDARD(classe), nom: texteDe(e.args[2]) ?? classe, motif, nombre });
     entitesLues.push(e.id);
+    const atteints = etagesAtteintsIfc(e.id, liens).map((id) => etagesParNumero.get(id)!);
+    const etage = atteints.length === 1 ? texteDe(atteints[0]!.args[0]) || null : null;
+    if (atteints.length > 1) etagesAmbigus.push({ globalId: texteDe(e.args[0]) ?? "", classe: SANS_STANDARD(classe), nom: texteDe(e.args[2]) ?? classe, etages: atteints.map((x) => texteDe(x.args[2]) ?? texteDe(x.args[7]) ?? `#${x.id}`) });
     objets.push({
       ...(baie ? { baie } : {}),
       ...(nonFaites ? { decoupesNonFaites: nonFaites } : {}),
       globalId: texteDe(e.args[0]) ?? "",
       classe: SANS_STANDARD(classe),
       nom: texteDe(e.args[2]) ?? classe,
-      etage: etageDe.get(e.id) ?? null,
+      etage,
       origine: origineDe(e.id),
       positions: corps.positions,
       triangles: corps.triangles,
@@ -795,7 +804,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     }
   }
 
-  return { ...lireToitures(contenu, f, objets), ...(escaliersLus.pertes.length ? { pertesEscaliers: escaliersLus.pertes } : {}), schema: f.schema, echelle, ...(uniteNonLue ? { uniteNonLue } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: true as const } : {}), etages, ...(nonEvalues.length ? { etagesNonEvalues: nonEvalues.map(({ etage }) => ({ ...etage, objets: objets.filter((o) => o.etage === etage.globalId).length })) } : {}), axes, georef, ...(georefNonEvalue ? { georefNonEvalue } : {}), objets, nonLus, partiels, ...(decoupesFaites ? { decoupesFaites } : {}), ...(decoupes.length ? { decoupesNonFaites: decoupes } : {}), espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches(), ...(f.ambiguites?.globalIds.size ? { globalIdsDoubles: f.ambiguites.globalIds.size } : {}) };
+  return { ...lireToitures(contenu, f, objets), ...(escaliersLus.pertes.length ? { pertesEscaliers: escaliersLus.pertes } : {}), schema: f.schema, echelle, ...(uniteNonLue ? { uniteNonLue } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: true as const } : {}), etages, ...(nonEvalues.length ? { etagesNonEvalues: nonEvalues.map(({ etage }) => ({ ...etage, objets: objets.filter((o) => o.etage === etage.globalId).length })) } : {}), ...(etagesAmbigus.length ? { etagesAmbigus } : {}), ...(ecartes.length ? { ecartes } : {}), axes, georef, ...(georefNonEvalue ? { georefNonEvalue } : {}), objets, nonLus, partiels, ...(decoupesFaites ? { decoupesFaites } : {}), ...(decoupes.length ? { decoupesNonFaites: decoupes } : {}), espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches(), ...(f.ambiguites?.globalIds.size ? { globalIdsDoubles: f.ambiguites.globalIds.size } : {}) };
 }
 
 /** Point de base déduit d'un géoréférencement lu : E, N, système, rotation (nord du quadrillage depuis +y). */

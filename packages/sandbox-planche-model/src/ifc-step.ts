@@ -22,6 +22,14 @@ export interface EntiteIfcStep {
   readonly args: readonly ArgStep[];
 }
 
+/** Objet du fichier qui n'arrive pas dans la Planche, et pourquoi. */
+export interface ObjetEcarteIfc {
+  readonly globalId: string;
+  readonly classe: string;
+  readonly nom: string;
+  readonly motif: "numero-repete" | "sans-forme";
+}
+
 export interface FichierStep {
   /** Schéma déclaré (« IFC2X3 », « IFC4 », « IFC4X3_ADD2 »…), en capitales ; `null` = absent. */
   readonly schema: string | null;
@@ -43,6 +51,8 @@ export interface FichierStep {
     /** Types lus pour chaque numéro exclu, sans retenir ses définitions. */
     readonly typesExclus?: ReadonlyMap<number, ReadonlySet<string>>;
     readonly contenances: ReadonlySet<number>;
+    /** Produits exclus (objets, étages, locaux) : identité seule, pour les annoncer. */
+    readonly produitsExclus?: readonly { readonly type: string; readonly globalId: string; readonly nom: string | null }[];
     /** Enfant → jeux possibles, sans réintroduire une relation exclue dans les entités. */
     readonly proprietes?: ReadonlyMap<number, ReadonlySet<number>>;
     /** Candidats exclus réservés aux contrôles de conflit, jamais à la lecture d’une fiche. */
@@ -234,6 +244,8 @@ export function lireStep(texte: string): FichierStep {
   const espacesExclus = new Set<string>();
   const proprietes = new Map<number, Set<number>>();
   const candidatsProprietes = new Map<number, EntiteIfcStep[]>();
+  const produitsVus = new Set<string>();
+  const produitsExclus: { type: string; globalId: string; nom: string | null }[] = [];
   let projetExclu = false;
   const parentsDesMembres = new Map<number, Set<number>>(), typesExclus = new Map<number, Set<string>>();
   function exclure(e: EntiteIfcStep) {
@@ -256,6 +268,11 @@ export function lireStep(texte: string): FichierStep {
     if (guid && /^[0-9A-Za-z_$]{22}$/.test(guid)) {
       globalIds.add(guid);
       if (e.type === "IFCSPACE") espacesExclus.add(guid);
+      // Un produit a un placement ; une ligne recopiée à l'identique n'est qu'un seul objet.
+      if (!e.type.startsWith("IFCREL") && refDe(e.args[5]) !== null && !produitsVus.has(guid)) {
+        produitsVus.add(guid);
+        produitsExclus.push({ type: e.type, globalId: guid, nom: texteDe(e.args[2]) });
+      }
     }
     if (e.type === "IFCRELAGGREGATES") {
       const parent = refDe(e.args[4]);
@@ -324,7 +341,7 @@ export function lireStep(texte: string): FichierStep {
     if (guid && globalIds.has(guid)) exclure(e);
   }
   return { schema, entites, definitionsRepetees, ambiguites: {
-    projetExclu, espacesExclus, globalIds, parentsAgregations, agregations, contenances, parentsDesMembres, typesExclus, proprietes, candidatsProprietes,
+    projetExclu, espacesExclus, globalIds, parentsAgregations, agregations, contenances, parentsDesMembres, typesExclus, proprietes, candidatsProprietes, produitsExclus,
   } };
 }
 

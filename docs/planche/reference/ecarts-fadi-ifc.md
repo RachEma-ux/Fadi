@@ -72,6 +72,10 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
   autres. Le laissent encore de côté : sols et plinthes, revêtements, zones thermiques, visite, plan de vol,
   présentation, appareils électriques.
 - Trame (IfcGrid) : chaque axe devient un guide en ligne et un texte avec son étiquette, posé au début de l'axe.
+- Étage d'un objet : contenance et agrégation comptent ensemble, dans n'importe quel ordre du fichier. Si elles mènent à
+  des étages différents, l'objet arrive sans étage et l'écran le nomme avec les étages possibles.
+- Objets écartés : un numéro défini plusieurs fois ne garde aucune de ses définitions ; ces objets, et ceux sans forme
+  dans l'import général, sont listés à l'écran et au rapport.
 - Géoréférencement incomplet : sans Est, sans Nord, ou quand le repère du contexte manque, est illisible ou n'est pas
   l'origine du projet, rien n'est posé et l'écran dit « non évalué » avec la raison. Aucune valeur absente ne vaut 0.
 - Export général : `IfcSite` part sans latitude, longitude ni altitude. L'écran et le rapport disent si la position n'est

@@ -4,7 +4,7 @@
  * - « IFC structuré » : schéma, classes écrites, géoréférencement, .ifc ou .ifczip, contrôle avant émission, export relu ;
  * - « Import IFC structuré » : fichier lu, étages en niveaux, trame en repères, géoréférencement en point de base.
  */
-import type { BilanLocauxIfc, ConstatIfc, DecoupeNonFaiteIfc, EtageNonEvalueIfc, MotifGeorefNonEvalue, SchemaIfc, UniteNonLueIfc } from "@parcours/sandbox-planche-model";
+import type { BilanLocauxIfc, ConstatIfc, DecoupeNonFaiteIfc, EtageAmbiguIfc, EtageNonEvalueIfc, ObjetEcarteIfc, MotifGeorefNonEvalue, SchemaIfc, UniteNonLueIfc } from "@parcours/sandbox-planche-model";
 import { SCHEMAS_IFC } from "@parcours/sandbox-planche-model";
 import type { ReactNode } from "react";
 import { LOCALE } from "../../../lib/i18n";
@@ -27,7 +27,7 @@ export function compteIfc(quoi: Compte, n: number, params: Record<string, string
   const un = LANGUE_INTERFACE === "en" ? n === 1 : n < 2;
   return t(`planche.ifc.compte.${quoi}.${un ? "un" : "plusieurs"}`, { nombre: n.toLocaleString(FRANCAIS), ...params });
 }
-const NOMMEES = "IfcWall IfcSlab IfcBeam IfcColumn IfcDoor IfcWindow IfcRoof IfcStair IfcStairFlight IfcRamp IfcRampFlight IfcRailing IfcCovering IfcCurtainWall IfcPlate IfcMember IfcFooting IfcPile IfcBuildingElementProxy IfcBuildingElementPart IfcFurnishingElement IfcFurniture IfcFlowTerminal IfcFlowSegment IfcFlowFitting IfcDistributionElement IfcChimney IfcShadingDevice IfcGeographicElement IfcCivilElement IfcElementAssembly IfcTransportElement".split(" ");
+const NOMMEES = "IfcWall IfcSlab IfcBeam IfcColumn IfcDoor IfcWindow IfcRoof IfcStair IfcStairFlight IfcRamp IfcRampFlight IfcRailing IfcCovering IfcCurtainWall IfcPlate IfcMember IfcFooting IfcPile IfcBuildingElementProxy IfcBuildingElementPart IfcFurnishingElement IfcFurniture IfcFlowTerminal IfcFlowSegment IfcFlowFitting IfcDistributionElement IfcChimney IfcShadingDevice IfcGeographicElement IfcCivilElement IfcElementAssembly IfcTransportElement IfcBuildingStorey IfcSpace IfcOpeningElement".split(" ");
 /** Nom lisible d'une classe reçue ; une classe sans nom garde le sien. */
 export const nomClasseIfc = (classe: string): string => (NOMMEES.includes(classe) ? t(`planche.ifc.nom.${classe}` as CleMessage) : classe);
 
@@ -180,6 +180,9 @@ export interface ResumeImportIfc {
   readonly etages: readonly { readonly nom: string; readonly altitude: string }[];
   /** Étages dont l'altitude ne se lit pas : leurs objets arrivent sans niveau. */
   readonly etagesNonEvalues: readonly EtageNonEvalueIfc[];
+  /** Objets rattachés à plusieurs étages : importés sans étage. */
+  readonly etagesAmbigus: readonly EtageAmbiguIfc[];
+  readonly ecartes: readonly ObjetEcarteIfc[];
   readonly axes: readonly string[];
   /** Texte du géoréférencement lu ; `null` = absent. */
   readonly georef: string | null;
@@ -225,6 +228,40 @@ export function VidesNonPerces({ liste }: { liste: readonly DecoupeNonFaiteIfc[]
           <li key={cle}>
             <b translate="no">{vides[0]!.nom}</b> <span title={vides[0]!.classe}>{nomClasseIfc(vides[0]!.classe)}</span>
             <small>{vides.map((x) => compteIfc("vides", x.nombre, { motif: t(`planche.ifc.import.vides.${x.motif}`) })).join(" ; ")}</small>
+          </li>
+        ))}
+      </Repli>
+    </div>
+  );
+}
+
+/** Objets que le fichier rattache à plusieurs étages : aucun n'est choisi, les étages possibles sont dits. */
+export function EtagesAmbigus({ liste }: { liste: readonly EtageAmbiguIfc[] }) {
+  if (liste.length === 0) return null;
+  return (
+    <div data-planche-import-ifc-etages-ambigus={liste.length}>
+      <Repli titre={t("planche.ifc.import.etages-ambigus", { nombre: String(liste.length) })}>
+        {liste.map((o, i) => (
+          <li key={i}>
+            <b translate="no">{o.nom}</b> <span title={o.classe}>{nomClasseIfc(o.classe)}</span>
+            <small translate="no">{o.etages.join(" ; ")}</small>
+          </li>
+        ))}
+      </Repli>
+    </div>
+  );
+}
+
+/** Objets du fichier qui n'arrivent pas dans la Planche, un par ligne avec la raison. */
+export function ObjetsEcartes({ liste }: { liste: readonly ObjetEcarteIfc[] }) {
+  if (liste.length === 0) return null;
+  return (
+    <div data-planche-import-ifc-ecartes={liste.length}>
+      <Repli titre={t("planche.ifc.import.ecartes", { nombre: String(liste.length) })}>
+        {liste.map((o, i) => (
+          <li key={i}>
+            <b translate="no">{o.nom}</b> <span title={o.classe}>{nomClasseIfc(o.classe)}</span>
+            <small>{t(`planche.ifc.import.ecartes.${o.motif}`)}</small>
           </li>
         ))}
       </Repli>
@@ -422,6 +459,8 @@ export function PanneauImportIfc({
           {total(lu.partiels) > 0 && <p className="inspecteur-aide" data-planche-import-ifc-partiels>{compteIfc("partiels", total(lu.partiels), { classes: noms(lu.partiels) })}</p>}
           <VidesNonPerces liste={lu.vides} />
           <EtagesNonEvalues liste={lu.etagesNonEvalues} />
+          <EtagesAmbigus liste={lu.etagesAmbigus} />
+          <ObjetsEcartes liste={lu.ecartes} />
           <LocauxIfc locaux={lu.locaux} />
           <p className="inspecteur-aide">{t("planche.ifc.import.aide")}</p>
         </>

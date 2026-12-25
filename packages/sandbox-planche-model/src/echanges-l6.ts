@@ -19,6 +19,8 @@ import { SEGMENTS_LIBRE_MAX, bezierDeSpline, echantillonner, segmentsMinimum, ty
 import { sha256Hex } from "./empreinte.js";
 import type { ExportMaillage } from "./echanges.js";
 import type { DecoupeNonFaiteIfc, MotifDecoupeIfc } from "./decoupes-ifc.js";
+import type { EtageAmbiguIfc } from "./etages-objets-ifc.js";
+import type { ObjetEcarteIfc } from "./ifc-step.js";
 import { exigerUniteIfc, type UniteNonLueIfc } from "./echanges-import.js";
 import type { LectureIfc, ObjetIfc } from "./echanges-ifc-lecture.js";
 import type { OrigineIfc } from "./origine-ifc.js";
@@ -76,6 +78,9 @@ export interface RapportEchange {
   readonly nonLues: readonly { readonly classe: string; readonly objet: string }[];
   /** (LOD-V) Vides déclarés et non percés, objet par objet (import IFC) ; absent = aucun. */
   readonly vides?: readonly DecoupeNonFaiteIfc[];
+  /** Objets rattachés à plusieurs étages (étage non évalué) et objets écartés (import IFC) ; absents = aucun. */
+  readonly etagesAmbigus?: readonly EtageAmbiguIfc[];
+  readonly ecartes?: readonly ObjetEcarteIfc[];
   /** Unité source et repère du résultat à l'import, unité et repère écrits à l'export. */
   readonly unite?: string;
   /** Mètres par unité du fichier, choisis à l'import parce que le fichier ne les donne pas. */
@@ -146,6 +151,14 @@ export function texteRapport(r: RapportEchange): string {
   if (r.vides?.length) {
     sortie.push("", "Trous et ouvertures non percés (volume de l'objet non évalué) :");
     for (const v of r.vides) sortie.push(`- ${v.nom} (${v.classe}) : ${v.nombre} vide(s), ${MOTIFS_DECOUPE_TEXTE[v.motif]}`);
+  }
+  if (r.etagesAmbigus?.length) {
+    sortie.push("", "Objets rattachés à plusieurs étages (étage non évalué) :");
+    for (const o of r.etagesAmbigus) sortie.push(`- ${o.nom} (${o.classe}) : ${o.etages.join(" ; ")}`);
+  }
+  if (r.ecartes?.length) {
+    sortie.push("", "Objets écartés, non importés :");
+    for (const o of r.ecartes) sortie.push(`- ${o.nom} (${o.classe}) : ${o.motif === "numero-repete" ? "numéro défini plusieurs fois dans le fichier" : "sans forme dans le fichier"}`);
   }
   sortie.push("", "Aucune valeur absente n'est remplacée.");
   return `${sortie.join("\n")}\n`;
@@ -318,7 +331,7 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
     fichier,
     date,
     lignes: [
-      ligne("objets", exacts, Math.max(0, lu.ouvertures - lu.ouverturesPercees) + omisLimite, approches, refuses),
+      ligne("objets", exacts, Math.max(0, lu.ouvertures - lu.ouverturesPercees) + omisLimite + (lu.ecartes?.length ?? 0), approches, refuses),
       ligne("triangulation", lu.lues.triangulation),
       ligne("faces-polygonales", lu.lues["faces-polygonales"]),
       ligne("extrusion", lu.lues.extrusion),
@@ -328,6 +341,8 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
     nonLues,
     ...(lu.uniteChoisie ? { uniteChoisie: { metres: lu.echelle, motif: lu.uniteChoisie } } : {}),
     ...(lu.decoupesNonFaites.length ? { vides: lu.decoupesNonFaites } : {}),
+    ...(lu.etagesAmbigus ? { etagesAmbigus: lu.etagesAmbigus } : {}),
+    ...(lu.ecartes ? { ecartes: lu.ecartes } : {}),
   };
   return { modele: courant, rapport, arbre, occurrence };
 }

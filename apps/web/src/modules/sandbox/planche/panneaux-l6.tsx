@@ -31,7 +31,7 @@ import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_ECHANGE, type Disponibilite, type IdCommandeEchange } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
-import { nomClasseIfc, nomUnite, VidesNonPerces } from "./panneau-ifc";
+import { EtagesAmbigus, nomClasseIfc, nomUnite, ObjetsEcartes, VidesNonPerces } from "./panneau-ifc";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const v = (x: number | null) => (x === null ? "" : String(x));
@@ -95,6 +95,8 @@ export function PanneauImportEchange({
       )}
       {rapport.uniteChoisie !== undefined && <p className="inspecteur-aide" data-planche-echange-unite-choisie>{t(rapport.uniteChoisie.motif === "absente" ? "planche.echange.unite-choisie.absente" : "planche.echange.unite-choisie.illisible", { unite: nomUnite(rapport.uniteChoisie.metres) })}</p>}
       <VidesNonPerces liste={rapport.vides ?? []} />
+      <EtagesAmbigus liste={rapport.etagesAmbigus ?? []} />
+      <ObjetsEcartes liste={rapport.ecartes ?? []} />
       {arbre.length > 0 && (
         <>
           <h4>{t("planche.echange.rangement")}</h4>
