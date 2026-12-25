@@ -121,7 +121,7 @@ export function ApercuMajPlanche({ a, prendre = [], inactif = false, surChoix, a
       <div className="studio-maj-choix">{a.desaccords.map((d) => <Desaccord key={d.ids[0]} d={d} prendre={d.ids.some((x) => prendre.includes(x))} inactif={inactif} surChoix={(p) => surChoix(d, p)} />)}</div>
     </Section>}
     {aPart ? <p className="studio-dialogue-aide">La nouvelle variante reprend le dessin, les scènes et les cotes. Les exigences valent pour toute l’étude ; commentaires et feuilles restent dans la variante ouverte.</p>
-      : <p className="studio-dialogue-aide">Exigences, commentaires, scènes, cotes et feuilles de Studio sont conservés. Une nouvelle révision est créée ; « Annuler la dernière fusion » rend l’ancienne.</p>}
+      : <p className="studio-dialogue-aide">{"Exigences, commentaires, scènes, cotes et feuilles de Studio sont conservés. Une nouvelle révision est créée\u00a0; «\u00a0Annuler la dernière fusion\u00a0» rend l’ancienne."}</p>}
   </>;
 }
 

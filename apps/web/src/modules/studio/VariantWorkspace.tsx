@@ -598,7 +598,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
     if (!alive.current) return;
     setContext(c); setBrouillon(creerBrouillon(c.revision.document)); cancelTrace(); enr.setSaved(false); setError("");
     setDialogue(null);
-    setInfo("Variante mise à jour depuis la Planche. « Annuler la dernière fusion » rend la version d’avant.");
+    setInfo("Variante mise à jour depuis la Planche. «\u00a0Annuler la dernière fusion\u00a0» rend la version d’avant.");
   }
   // Une seule fois par ouverture ; l'adresse perd sa demande, « Recharger » ne la rejoue pas.
   const majOuverte = useRef(false);

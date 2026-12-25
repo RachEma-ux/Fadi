@@ -263,6 +263,8 @@ superposition au coin intérieur.
 - Planche inchangée depuis la copie : la même mise à jour est proposée si un angle de la copie y gagne (`studioAnglesPerfectibles`,
   lu sur la copie seule) ; « Déjà dans ce projet » dit « Angles des murs à mieux dessiner ». Rien ne s'écrit sans l'accord, et
   « Annuler la dernière fusion » rend la copie d'avant.
+- Un mur modifié dans Studio garde ses modifications. Si son tracé a changé, il garde aussi ses bouts, même quand le mur voisin
+  reçoit sa coupe ; l'écran le montre avant l'accord.
 - IFC : le jeu `Fadi_StudioWall` porte `CutStart` et `CutEnd` ; un corps à deux faces parallèles est relu en mur, d'un autre
   logiciel aussi. Une coupe déclarée qui n'est pas celle du corps est refusée.
 

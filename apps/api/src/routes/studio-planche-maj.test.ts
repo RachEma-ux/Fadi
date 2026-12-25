@@ -76,6 +76,17 @@ async function importer(lots = 2, envoyes = lots, coches = false) {
   const taille = Math.ceil(l.length / lots);
   for (let i = 0; i < Math.min(l.length, envoyes * taille); i += taille) await envoyer(l.slice(i, i + taille));
 }
+/** Deux murs qui finissent au même point. */
+const angle = (fin: ReturnType<typeof v3>) => oui(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(5, 0, 0)], [v3(5, 0, 0), fin]], { epaisseur: 0.2, hauteur: 3, reference: "axe" })).modele;
+/** Copie faite par l'ancien convertisseur, qui finissait droit les bouts des murs. */
+const copierDroit = async (m: Modele) => {
+  initialiserProjet();
+  compteId = (banc.lignes.get(studioRevisions)![0] as { authorId: string }).authorId;
+  publier(1, m);
+  const { source, commandes } = await lireImport();
+  const params = source.params as unknown as { planche: object };
+  await envoyer([...commandes.map((c) => { const { bouts: _b, ...reste } = c.params as Record<string, unknown>; return { ...c, params: reste }; }), { ...source, params: { ...params, versionFormat: "planche-studio/1", planche: { ...params.planche, convertisseur: "planche-studio/1" } } }] as unknown as StudioCommand[]);
+};
 const portee = (variantId = "v") => ({ projectId: "p", studyId: "s", variantId });
 const aVoir = async (variantId = "v", acteur: Acteur = "proprietaire") => (await appel("get", `${P}/mises-a-jour?${new URLSearchParams(portee(variantId))}`, undefined, acteur));
 const apercu = (prendre: string[] = [], variantId = "v", acteur: Acteur = "proprietaire", aVerifier?: boolean) => appel("post", `${P}/maison/mise-a-jour/apercu`, { ...portee(variantId), prendre, aVerifier }, acteur);
@@ -104,15 +115,6 @@ describe("Mettre à jour une variante depuis sa Planche", () => {
   });
 
   it("Planche inchangée, copie à bouts droits : l'amélioration des angles est proposée, appliquée sur accord seulement, et l'annulation la rend proposable", async () => {
-    const angle = (fin: ReturnType<typeof v3>) => oui(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(5, 0, 0)], [v3(5, 0, 0), fin]], { epaisseur: 0.2, hauteur: 3, reference: "axe" })).modele;
-    const copierDroit = async (m: Modele) => {
-      initialiserProjet();
-      compteId = (banc.lignes.get(studioRevisions)![0] as { authorId: string }).authorId;
-      publier(1, m);
-      const { source, commandes } = await lireImport();
-      const params = source.params as unknown as { planche: object };
-      await envoyer([...commandes.map((c) => { const { bouts: _b, ...reste } = c.params as Record<string, unknown>; return { ...c, params: reste }; }), { ...source, params: { ...params, versionFormat: "planche-studio/1", planche: { ...params.planche, convertisseur: "planche-studio/1" } } }] as unknown as StudioCommand[]);
-    };
     // Murs alignés : rien à améliorer, rien de proposé.
     await copierDroit(angle(v3(9, 0, 0)));
     expect((await aVoir()).body).toEqual({ planches: [] });
@@ -137,6 +139,21 @@ describe("Mettre à jour une variante depuis sa Planche", () => {
     const tete = (await lire()).revision.id, ligne = (convertisseur: string) => ({ independante: false, etude_id: "s", etude: "Étude", initiale: "v", variante_id: "v", variante: "V", revision_id: tete, sources: [{ recuLe: "2026-12-22T06:30:00.000Z", planche: { version: 1, convertisseur } }] });
     planches.copies = [ligne("planche-studio/1"), ligne("planche-studio/2")];
     expect((await appel("get", `${P}/maison/copies?projectId=p`)).body.copies.map((c: { etat: string }) => c.etat)).toEqual(["a-ameliorer", "a-jour"]);
+  });
+
+  it("copie ancienne dont les murs ont été modifiés dans Studio : l'amélioration des angles ne perd aucune modification", async () => {
+    await copierDroit(angle(v3(5, 4, 0)));
+    const [a0, b0] = (await lire()).revision.document.architecture as { id: string; axis: { x: number; y: number }[] }[];
+    // Le premier mur est épaissi et rehaussé ; le second est allongé : son tracé n'est plus celui de la copie.
+    const epaissi = { ...a0!, thickness: 0.3, height: 3.4 }, allonge = { ...b0!, axis: [b0!.axis[0]!, { ...b0!.axis[1]!, y: b0!.axis[1]!.y + 1 }] };
+    await envoyer([epaissi, allonge].map((params) => ({ toolId: "studio.architecture.modifier", params })) as unknown as StudioCommand[]);
+    const murs = async () => Object.fromEntries((await lire()).revision.document.architecture.map((w: { id: string }) => [w.id, w])) as Record<string, object>;
+    const lu = (await apercu()).body;
+    expect(lu.desaccords.every((d: { prendre: boolean }) => !d.prendre)).toBe(true);
+    expect((await appliquer(lu)).status).toBe(200);
+    const apres = await murs();
+    expect(apres[a0!.id]).toMatchObject({ thickness: 0.3, height: 3.4, axis: a0!.axis });
+    expect(apres[b0!.id]).toEqual(allonge);
   });
 
   it("import interrompu : « Terminer » ajoute ce qui manque sans doublon, garde Studio et pose la « Source » ; proposé au propriétaire seul", async () => {
