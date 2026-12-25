@@ -67,7 +67,7 @@ import { erreur, introuvable, requete, transaction, type Executeur } from "../li
 import { resoudreContexteStudio05, zoneEtudePubliee } from "../lib/studio05-contexte.js";
 import { confirmerRecit05, diagrammesCitesLisibles, relireRecit05, resultatsCites05, type CarteIndisponible } from "../lib/studio05-recit-relecture.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
-import { identiteDeProjet, publicationPour } from "../lib/position-projet.js";
+import { identiteDeProjet, identitesDeProjets, NOM_MASQUE, publicationPour, type IdentiteDeProjet } from "../lib/position-projet.js";
 import { lireDecisionTransmission } from "../lib/decision-transmission.js";
 import { sourcesNonTransmissibles } from "../lib/studio06-sources.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
@@ -532,7 +532,7 @@ studio05DecisionsRouter.use(requirePlatformRole("admin"));
 
 const PAGE_DECISIONS = 200;
 type LigneDecisionAdmin = LigneDecision05 & {
-  etude_id: string; revision: number; empreinte: string; archivee: boolean; projet_nom: string | null; etat_avant_retrait: string | null;
+  etude_id: string; revision: number; empreinte: string; archivee: boolean; projet_code: string | null; projet_nom: string | null; etat_avant_retrait: string | null;
 };
 /**
  * `projet_nom` : `null` quand le projet n'existe plus (la décision garde son identifiant, sans clé étrangère).
@@ -540,7 +540,7 @@ type LigneDecisionAdmin = LigneDecision05 & {
  * `null` quand le journal ne le dit pas (métadonnées anonymisées par la rétention).
  */
 const SELECTION_ADMIN = `
-  SELECT d.*, p.etude_id, p.revision, p.empreinte, e.archivee, pr.name AS projet_nom,
+  SELECT d.*, p.etude_id, p.revision, p.empreinte, e.archivee, pr.code AS projet_code, pr.name AS projet_nom,
          CASE WHEN d.etat = 'retiree' THEN (
            SELECT a.metadata->>'avant' FROM admin.audit_log a
             WHERE a.target_type = 'project' AND a.target_id = d.projet_id AND a.action = 'studio05.transmission.decided'
@@ -553,18 +553,23 @@ const SELECTION_ADMIN = `
 
 /**
  * Nom du projet pour l'administrateur (visa du 22.12.2026) : le nom seul, jamais une position. Un nom qui porte des
- * coordonnées ou un lien de carte n'est pas servi.
+ * coordonnées ou un lien de carte n'est pas servi, et le même contrôle que `/projects` relit le code et le nom.
  */
-const projetAdmin = (nom: string | null) => nom === null ? { projetNom: null, projetEtat: "supprime" as const }
-  : texteSitue(nom) ? { projetNom: null, projetEtat: "nom-masque" as const } : { projetNom: nom, projetEtat: "present" as const };
+function projetAdmin({ code, nom }: IdentiteDeProjet) {
+  if (nom === null) return { projetCode: null, projetNom: null, projetEtat: "supprime" as const };
+  return nom.includes(NOM_MASQUE) || texteSitue(nom) ? { projetCode: code, projetNom: null, projetEtat: "nom-masque" as const }
+    : { projetCode: code, projetNom: nom, projetEtat: "present" as const };
+}
 
-const vueAdmin = (d: LigneDecisionAdmin, admin: string) => ({
-  id: String(d.id), decision: decisionK5Id(String(d.id)), etat: d.etat, projet: d.projet_id, etude: String(d.etude_id),
-  publication: String(d.publication_id), revision: d.revision, empreinte: d.empreinte, creeLe: d.cree_le,
-  decideLe: d.decide_le, motif: d.motif, etudeArchivee: d.archivee, propre: d.demandeur_id === admin,
-  ...projetAdmin(d.projet_nom),
-  dejaApprouvee: d.etat_avant_retrait === "approuvee" ? true : d.etat_avant_retrait === "non-validee" ? false : null,
-});
+function vueAdmin(d: LigneDecisionAdmin, admin: string, identite: IdentiteDeProjet) {
+  return {
+    id: String(d.id), decision: decisionK5Id(String(d.id)), etat: d.etat, projet: d.projet_id, etude: String(d.etude_id),
+    publication: String(d.publication_id), revision: d.revision, empreinte: d.empreinte, creeLe: d.cree_le,
+    decideLe: d.decide_le, motif: d.motif, etudeArchivee: d.archivee, propre: d.demandeur_id === admin,
+    ...projetAdmin(identite),
+    dejaApprouvee: d.etat_avant_retrait === "approuvee" ? true : d.etat_avant_retrait === "non-validee" ? false : null,
+  };
+}
 
 studio05DecisionsRouter.get("/", async (req, res) => {
   const etat = req.query["etat"];
@@ -577,7 +582,8 @@ studio05DecisionsRouter.get("/", async (req, res) => {
   [etat ?? null, avant ?? null]);
   const lignes = page.slice(0, PAGE_DECISIONS);
   const suite = page.length > PAGE_DECISIONS ? String(lignes[lignes.length - 1]!.id) : null;
-  res.json({ suite, decisions: lignes.map((d) => vueAdmin(d, req.user!.id)) });
+  const identites = await identitesDeProjets(req.user!.id, lignes.map((d) => ({ id: d.projet_id, code: d.projet_code, nom: d.projet_nom })));
+  res.json({ suite, decisions: lignes.map((d) => vueAdmin(d, req.user!.id, identites.get(d.projet_id)!)) });
 });
 
 studio05DecisionsRouter.get("/:did", async (req, res) => {
@@ -597,7 +603,8 @@ studio05DecisionsRouter.get("/:did", async (req, res) => {
   // GDE-L12c-r1 : l'administrateur voit, avant de trancher, si les références de la publication se relisent encore
   // (sources et diagrammes cités) ; le même contrôle refuse l'approbation.
   const refus = await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication, "transmettre");
-  res.json({ ...vueAdmin(d, req.user!.id), etudes: d.etudes, conclusions, publicationFigee: lisible?.publication ?? null, referencesCourantes: refus ?? "lisibles" });
+  const identite = await identiteDeProjet(req.user!.id, { id: d.projet_id, code: d.projet_code, nom: d.projet_nom });
+  res.json({ ...vueAdmin(d, req.user!.id, identite), etudes: d.etudes, conclusions, publicationFigee: lisible?.publication ?? null, referencesCourantes: refus ?? "lisibles" });
 });
 
 const MESSAGES_DECISION = {

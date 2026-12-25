@@ -31,11 +31,14 @@ const ROUTES: Readonly<Record<string, string | Controle>> = {
   "POST /studio05/api/studies/:id/publications/:pid/transmissions": "étude du compte",
   "GET /studio05/api/studies/:id/publications/:pid/transmissions": "étude du compte",
   "GET /studio05/api/studies/:id/publications/:pid/transmissions/:did/k5": "étude du compte",
+  "GET /studio05/api/studies/:id/publications/:pid/envois": "étude du compte : mesures publiées et études économiques du même compte, sans nom de projet ni position",
+  "POST /studio05/api/studies/:id/publications/:pid/envois": "rend le reçu de l'envoi : numéros, date et empreinte",
   "POST /studio05/api/studies/:id/scenarios": EXPORT,
   "GET /studio05/api/studies/:id/scenarios": EXPORT,
   "GET /studio05/api/scenarios/sources/:producteur": EXPORT,
   "GET /studio05/api/scenarios/sources/:producteur/:id": EXPORT,
-  "GET /studio05/api/decisions/:did": controle("publication conclusions", "publicationPour"),
+  "GET /studio05/api/decisions": controle("projetCode projetNom", "identitesDeProjets"),
+  "GET /studio05/api/decisions/:did": controle("projetCode projetNom publication conclusions", "identiteDeProjet", "publicationPour"),
   "POST /studio05/api/decisions/:did": "rend l'état de la décision",
   "GET /studio06/api/etudes": "études du compte, projet désigné par son identifiant",
   "POST /studio06/api/etudes": "étude du compte",
@@ -43,6 +46,7 @@ const ROUTES: Readonly<Record<string, string | Controle>> = {
   "GET /studio06/api/etudes/:id/versions/:revision": controle("projet", "identiteDeProjet"),
   "PUT /studio06/api/etudes/:id": "étude du compte",
   "POST /studio06/api/etudes/:id/versions/:revision/repartir": "rend le numéro de l'étude et ses révisions",
+  "GET /studio06/api/etudes/:id/mesures-recues": "étude du compte : mesures publiées par ses études de site, sans nom de projet ni position",
   "POST /studio06/api/etudes/:id/archive": "étude du compte",
   "POST /studio06/api/etudes/:id/publications": "étude du compte",
   "GET /studio06/api/etudes/:id/publications": "étude du compte",
@@ -81,7 +85,7 @@ describe("routes hors d'un projet qui touchent à un projet", () => {
     expect(touchent.flatMap((r) => r.identitesNues.map((x) => `« ${r.route} » lit ${x} : à écrire « AS projet_code » ou « AS projet_nom », puis à servir par identiteDeProjet`))).toEqual([]);
     // Témoin : les routes qui nomment un projet sont bien relevées, chacune avec ses deux champs.
     const nomment = Object.values(ROUTES).filter((d): d is Controle => typeof d === "object" && d.par.some((f) => f.startsWith("identite")));
-    expect(nomment).toHaveLength(9);
+    expect(nomment).toHaveLength(11);
     for (const { champs } of nomment) expect(champs.includes("projet") || (champs.some((c) => /code$/i.test(c)) && champs.some((c) => /(?:nom|name)$/i.test(c)))).toBe(true);
   });
 
