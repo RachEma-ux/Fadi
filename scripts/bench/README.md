@@ -54,3 +54,25 @@ node scripts/bench/solveur-bench.mjs --out "$BENCH/out/solveur.json"
 # Scène mixte bâtiment + machine + gaines (variante M) comparée à la scène bâtiment (B)
 BENCH_DIR="$BENCH" node scripts/bench/three-bench.mjs --frames 300 --variants B,M --no-webgpu --out "$BENCH/out/three-mixte.json"
 ```
+
+## Présentation publiée, Fadi et Unreal (X-358)
+
+La même scène et les mêmes caméras pour les deux moteurs. La page mesurée est le fichier hors ligne que Fadi publie
+(lecteur du produit, inchangé) ; seule `presentation-sonde.js` s'y ajoute. Une minute environ.
+
+```sh
+npm run build                                  # le lecteur hors ligne vient de apps/web/dist/hors-ligne
+npx tsx scripts/bench/planche-presentation-bench.mts --planche /hors/depot/planche.json --out /hors/depot/banc
+```
+
+`--planche` lit une Planche (ou `{ modele }`) dont le plan de vol est accepté. Options : `--plans 4` (plans mesurés),
+`--duree 2000` (ms par plan), `--captures 4`. Écrit dans `--out` :
+
+- `mesures.json` : poids, première image, images par seconde par plan, version du lecteur au début et à la fin ;
+- `mesure-telephone.html` : à ouvrir sur un vrai téléphone, le résultat s'affiche au bout d'une dizaine de secondes ;
+- `fadi-plan-NN.png` : images 1920 × 1080 à cadrage fixe, version complète ;
+- `cameras.json` : positions et visées des plans, en mètres et dans le repère d'Unreal (cm, Y opposé), champ compris.
+
+Limites : le navigateur sans écran dessine par logiciel (`carteGraphique` le dit) ; ses images par seconde servent à
+comparer deux versions de Fadi, jamais à juger un appareil. Seul le téléphone réel compte pour le seuil de 30 images par
+seconde. Le résultat contient le dessin du projet : il reste hors du dépôt. Côté Unreal : non évalué.

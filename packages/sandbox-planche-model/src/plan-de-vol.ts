@@ -119,7 +119,7 @@ export function centrePorte(m: Modele, e: EntreeVol, centreDessin: Vec3): { read
   return { pied, normale: n };
 }
 
-function dansPolygone(x: number, y: number, p: readonly Vec3[]): boolean {
+export function dansPolygone(x: number, y: number, p: readonly Vec3[]): boolean {
   let dedans = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
     const a = p[i]!;

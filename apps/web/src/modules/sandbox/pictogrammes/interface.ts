@@ -104,6 +104,10 @@ export const ICONES_INTERFACE = {
   couchePrete: "circle-check",
   coucheDepassement: "alert-triangle",
   coucheNonEvaluee: "circle-dashed",
+  // Visite, lot 7b : points d'intérêt et textes d'étape.
+  visiteSuivant: "arrow-right",
+  visiteLien: "external-link",
+  visiteValider: "check",
 } as const;
 
 export type IconeInterface = keyof typeof ICONES_INTERFACE;
