@@ -103,7 +103,12 @@ export function modifierOccurrence(etat: ModeleAtelier, p: Brut, ctx: ContexteCo
   }
   // LOD-4b : la fonction d'un trou de dalle ne se déclare que par `escalier.tremie`.
   if (existant.classe === "dalle" && "fonctionsTrous" in patch) throw new ErreurCommande("precondition", "params", "fonction des trous : déclarée par la trémie d'escalier seulement");
-  const params = validerParams(etat, existant.classe, { ...(existant.params as unknown as Brut), ...patch });
+  const actuels = existant.params as unknown as Brut;
+  // Réseaux : la section porte son profil de catalogue à côté d'elle. Un changement qui ne la touche pas le garde
+  // (source et DN relus dans le catalogue), sinon renommer un tuyau lui ferait perdre sa source.
+  const reseau = existant.classe === "segment-reseau" || existant.classe === "raccord-reseau" || existant.classe === "vanne";
+  const sectionGardee: Brut = reseau && actuels["profil"] && !("section" in patch) ? { section: { ...(actuels["section"] as Brut), profil: actuels["profil"] } } : {};
+  const params = validerParams(etat, existant.classe, { ...actuels, ...sectionGardee, ...patch });
   const effets0: string[] = [];
   const proprietes = p["proprietes"] === undefined ? existant.proprietes : { ...existant.proprietes, ...lireProprietes(p) };
   const suivant = {

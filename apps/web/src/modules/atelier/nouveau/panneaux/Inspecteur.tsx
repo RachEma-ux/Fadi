@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../../../../lib/api";
-import { aire, chaineFermee, etendueEspace, niveauxTraverses, niveauxOrdonnes, cleTremie, bibliotheques, reconnaitreForme, pointsSpline, proposerPlancher, MOTIFS_HACHURE, MOTIF_HACHURE_DEFAUT, CLASSES, contourFerme, longueurSaisie, nombreSaisi, objetsSemblables, raisonVerrou, commandesNumerotationPieces, syntheseZone, compositionMur, FONCTIONS_COUCHE, type Commande, type CoucheParoi, type OuvrantPorte, type FonctionCouche, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque } from "@parcours/atelier-model";
+import { aire, chaineFermee, CLASSES_RESEAU, etendueEspace, niveauxTraverses, niveauxOrdonnes, cleTremie, bibliotheques, reconnaitreForme, pointsSpline, proposerPlancher, MOTIFS_HACHURE, MOTIF_HACHURE_DEFAUT, CLASSES, contourFerme, longueurSaisie, nombreSaisi, objetsSemblables, raisonVerrou, commandesNumerotationPieces, syntheseZone, compositionMur, FONCTIONS_COUCHE, type Commande, type CoucheParoi, type OuvrantPorte, type FonctionCouche, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque } from "@parcours/atelier-model";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { EditeurProfilVertical } from "./ProfilVertical";
 import { ContrainteVerticale, PosesObjet } from "./Poses";
@@ -18,7 +18,7 @@ import { FicheAssemblage, FicheLiaison, FichePieceMecanique, OutilAssemblage, Ou
 import { FicheTrame, OutilArmature, OutilAssemblageStructurel, OutilCoulage, OutilPlaque, OutilPoutre, OutilSoudure, OutilTrame } from "./Structure";
 import { FicheOssature, OutilAssemblageBois, OutilElementBois, OutilOssature, OutilPanneauClt } from "./Bois";
 import { FicheTole, OutilTole } from "./Tolerie";
-import { FicheReseau, FicheSupportReseau, OutilConnexionReseau, OutilEquipementReseau, OutilRaccordReseau, OutilSegmentReseau, OutilSpecificationReseau, OutilSupportReseau, OutilVanne } from "./Reseaux";
+import { FicheReseau, OutilConnexionReseau, OutilEquipementReseau, OutilRaccordReseau, OutilSegmentReseau, OutilSpecificationReseau, OutilSupportReseau, OutilVanne } from "./Reseaux";
 import { FicheBatimentP2, FicheSurfaceLibre, OutilCoque, OutilEchelle, OutilInstallationChantier, OutilMurRideau, OutilPlafond, OutilRampe, OutilReservation, OutilSurfaceLibre, OutilTerrain } from "./BatimentP2";
 import { FicheAnnotationFabrication, FicheCotationMecanique, FicheEtiquetteIntelligente, FicheNuageDePoints, OutilAnnotationFabrication, OutilNuageDePoints } from "./Documentation";
 import { LOCALE } from "../../../../lib/i18n";
@@ -146,8 +146,10 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele,
   const verrouObjet = raisonVerrou(etat, o);
   const desactive = readOnly || verrouille || !!verrouObjet;
   // Représentation importée (R16) : paramètres en lecture seule ; calque, phase et transformations restent possibles.
-  const FIGES = ["segment-reseau", "raccord-reseau", "vanne", "equipement-reseau", "support-reseau", "terrain", "surface-libre", "annotation-fabrication", "nuage-de-points"];
+  const FIGES = ["terrain", "surface-libre", "annotation-fabrication", "nuage-de-points"];
   const parametresFiges = desactive || o.classe === "objet-importe" || o.classe === "solide-exact" || o.classe === "piece-mecanique" || o.classe === "liaison" || FIGES.includes(o.classe);
+
+  const fiche = modification && <ModifierObjet key={o.id} o={o} etat={etat} modification={modification} desactive={desactive} projet={projectId ?? "consultation"} onCommandes={onCommandes} onRelireModele={onRelireModele} onAller={onAller} />;
 
   return (
     <section className="inspecteur" aria-label={`Inspecteur : ${description.libelle}`}>
@@ -160,7 +162,7 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele,
       </header>
       {verrouille && <p className="inspecteur-alerte" role="note">Calque « {calque!.nom} » verrouillé : déverrouillez-le dans le navigateur pour modifier cet objet.</p>}
       {verrouObjet && <p className="inspecteur-alerte" role="note" data-verrou-objet>{verrouObjet === "objet verrouillé" ? "Objet verrouillé" : `Objet ${verrouObjet}`} : déverrouillez-le pour le modifier, le déplacer ou le supprimer.</p>}
-      {modification && <ModifierObjet key={o.id} o={o} etat={etat} modification={modification} desactive={desactive} projet={projectId ?? "consultation"} onCommandes={onCommandes} onRelireModele={onRelireModele} onAller={onAller} />}
+      {fiche && ((CLASSES_RESEAU as readonly string[]).includes(o.classe) ? <FicheReseau o={o} etat={etat} readOnly={desactive} onCommandes={onCommandes}>{fiche}</FicheReseau> : fiche)}
       <dl className="inspecteur-champs">
         <div className="champ">
           <dt><label htmlFor={`calque-${o.id}`}>Calque</label></dt>
@@ -256,8 +258,6 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele,
       {o.classe === "trame" && <FicheTrame key={`trame-${o.id}`} o={o as Occurrence<"trame">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
       {o.classe === "ossature" && <FicheOssature key={`oss-${o.id}`} o={o as Occurrence<"ossature">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
       {o.classe === "tole" && <FicheTole o={o as Occurrence<"tole">} etat={etat} />}
-      {(o.classe === "segment-reseau" || o.classe === "raccord-reseau" || o.classe === "vanne" || o.classe === "equipement-reseau") && <FicheReseau o={o as Occurrence<"segment-reseau">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
-      {o.classe === "support-reseau" && <FicheSupportReseau o={o as Occurrence<"support-reseau">} etat={etat} />}
       {(o.classe === "plafond" || o.classe === "coque" || o.classe === "rampe" || o.classe === "echelle" || o.classe === "mur-rideau" || o.classe === "terrain" || o.classe === "reservation" || o.classe === "installation-chantier") && <FicheBatimentP2 o={o} etat={etat} />}
       {o.classe === "surface-libre" && <FicheSurfaceLibre key={`sl-${o.id}`} o={o as Occurrence<"surface-libre">} readOnly={desactive} onCommandes={onCommandes} />}
       {o.classe === "annotation-fabrication" && <FicheAnnotationFabrication o={o as Occurrence<"annotation-fabrication">} etat={etat} />}
