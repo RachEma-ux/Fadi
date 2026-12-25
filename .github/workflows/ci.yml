@@ -1290,6 +1290,14 @@ jobs:
           set -o pipefail
           DATABASE_URL=postgresql://fadi:fadi_ci_password@localhost:5432/fadi_e2e node --import tsx apps/api/src/db/geodata-gde-catalogue.ts
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-gde-catalogue.mjs 2>&1 | tee -a e2e.log
+      # GWS-552 : essais du Colorgram (modèle, portée, réponses), puis le vrai moteur de carte sur un Vite local, sans API ni
+      # compte. La maquette d'origine (prototype.playwright.mjs) demande son fichier HTML, absent du dépôt : non jouée ici.
+      - name: Recette native du Colorgram — contours, sol et fond image protégé sur la carte GeoData (apps/web/e2e/colorgram/portee-carte-native.playwright.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test apps/web/e2e/colorgram/modele.test.mjs apps/web/e2e/colorgram/scope.test.mjs apps/web/e2e/colorgram/reponses.playwright.mjs 2>&1 | tee -a e2e.log
+          node apps/web/e2e/colorgram/portee-carte-native.playwright.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-b — gabarits de plan et mise en page, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-gabarits.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |

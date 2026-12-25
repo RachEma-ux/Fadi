@@ -119,6 +119,19 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
   `geodata-terrain`, `geodata-g22-rapport`, `k1-raccord`, `planche-terrain`, `studio05-terrain`, `a10-terrain-scenes`,
   `v02-chaine-site`. **Non joué ici** : suites DB-3 (CI).
 
+- **Recette native du Colorgram en CI (25 décembre 2026)** — GWS-552 : la tranche `geodata` joue les essais du modèle, de la
+  portée et des réponses, puis la carte réelle sur un Vite que la recette lance elle-même. X-132 : elle compte les tuiles
+  du fond image et échoue si aucune n'est servie. **Vérifié localement** : 31 essais, recette verte (4 tuiles), et rouge
+  quand l'adresse des tuiles est fausse. **Non joué** : `prototype.playwright.mjs`, dont la maquette HTML d'origine n'est
+  pas dans le dépôt.
+
+- **Travailleur des acquisitions et fiches de connecteur (25 décembre 2026)** — GWS-516 : commande serveur
+  `terrain acquisitions` (`--continu`, `--arreter`, `--etat`), relance au déploiement, place rendue à l'arrêt.
+  PLA-094 : transport et préparation des fiches de connecteur raccordés au travailleur. **Vérifié localement** : essais des
+  scripts de préproduction 315 et 99 ; essais sans base des acquisitions 40 ; chaîne complète (activation, plan,
+  exécution, version en préparation, reprise) sur une base jetable avec une donnée synthétique. **Non joué ici** : suite
+  DB-3 (CI) et lancement sur le serveur. Aucune fiche livrée ne porte encore de connecteur.
+
 - **T12, retouches du visa et C3 (22 décembre 2026)** — nombres au format de la langue (« 1 000 » / « 1,000 »,
   `traduire.ts`), aucun identifiant brut à l'écran, Retenus empilés, sections pliées. **Vérifié localement** : tsc web et
   modèle 0, vitest web 2 817 ; recettes `planche-contexte-jeu`, 12 recettes Planche C3 / contexte, `studio06-cadrer`,

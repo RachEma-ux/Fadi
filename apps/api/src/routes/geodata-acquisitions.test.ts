@@ -6,6 +6,10 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
@@ -13,7 +17,10 @@ import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { chargerRegistreSources } from "../lib/geodata/registre-sources.js";
 import { resoudreFiche } from "../lib/geodata/acquisitions/fiches.js";
-import { traiterUneExecution, type Adaptateur } from "../lib/geodata/acquisitions/execution.js";
+import { espacePersonnel } from "../lib/geodata/acces.js";
+import { serviceConnecteurs } from "../lib/geodata/acquisitions/connecteur-service.js";
+import { adaptateurFicheQualifiee, traiterUneExecution, type Adaptateur } from "../lib/geodata/acquisitions/execution.js";
+import { activerSource, agirSurPlan, creerPlan } from "../lib/geodata/acquisitions/plans.js";
 
 const app = createApp();
 const API = "/geodata/api";
@@ -129,7 +136,7 @@ describe("SU-5 — acquisition contrôlée", () => {
     const historique = (await g.client.post(`${API}/acquisitions`).send(plan())).body.plan;
     const pilote = (await g.client.post(`${API}/acquisitions`).send(plan())).body.plan;
     // La fixture ne modifie que le rattachement du deuxième plan. Les deux stockages restent communs.
-    const { id: espace } = (await pool.query("SELECT id FROM geodata_espaces WHERE proprietaire_id = $1", [g.id])).rows[0]!;
+    const { id: espace } = await espacePersonnel(g.id);
     await pool.query("UPDATE geodata_acquisitions_plans SET espace_fournisseur_id = $2 WHERE id = $1", [pilote.id, espace]);
     const chemin = `${API}/acquisitions?source=${encodeURIComponent(source)}`;
     expect((await g.client.get(chemin)).body.plans.map((p: { id: string }) => p.id)).toContain(pilote.id);
@@ -160,5 +167,64 @@ describe("SU-5 — acquisition contrôlée", () => {
     expect((await r.client.post(`${API}/acquisitions/${priv.id}/annuler`)).status).toBe(404);
     expect((await g.client.post(`${API}/acquisitions/${priv.id}/annuler`).send({ motif: "Abandon" })).body.plan.etat).toBe("annule");
     expect((await g.client.post(`${API}/acquisitions/${priv.id}/evaluer`)).status).toBe(409);
+  });
+
+  it("fiche de connecteur (G04) : original archivé tel quel, dérivé normalisé à part, version en préparation ; une reprise ne relit rien", async () => {
+    const g = await compte("gest@example.test", "gestionnaire-donnees");
+    const dossier = mkdtempSync(join(tmpdir(), "fiche-g04-"));
+    try {
+      const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+      // Donnée synthétique : axes latitude, longitude et distances en kilomètres, déclarés par la fiche.
+      const original = Buffer.from(JSON.stringify({ type: "FeatureCollection", features: [["a", [10, 20], 1.5], ["b", [11, 21], null]].map(([id, coordinates, distance]) => ({ type: "Feature", properties: { id, distance }, geometry: { type: "Point", coordinates } })) }));
+      const cle = "essai-synthetique-g04";
+      const droits = Object.fromEntries(["consultation", "stockage", "calcul", "tuiles", "commercial", "partage", "telechargement", "export"].map((d) => [d, "autorise"]));
+      writeFileSync(join(dossier, `${cle}.json`), JSON.stringify({
+        cle, titre: "Points d'essai", producteur: "Producteur fictif", theme: "essai", couverture: "Fictive", description: "Donnée synthétique",
+        version: { libelle: "Essai", url: null, periode: null, licence: "Licence fictive", attribution: "Producteur fictif", precision: null, synthetique: true, droits,
+          normalisation: { crs: "EPSG:4326", axes: "yx", unites: { distance: "km" } },
+          connecteur: { protocole: "fichier", dureeMs: 60_000, ressources: [{ url: "https://exemple.test/points", empreinte: sha(original), taille: original.length }] } },
+        couche: { titre: "Points d'essai", description: "Donnée synthétique", niveau: null, champCode: "id", champNom: null, proprietesExposees: ["id", "distance"], styleDefaut: { type: "uni", couleur: "#336699" } },
+      }));
+      let lectures = 0;
+      const service = serviceConnecteurs({ dossier, transport: async () => { lectures++; return { statut: 200, contenu: original }; } });
+      const cible = { type: "fiche-qualifiee", fiche: cle } as const;
+      const { id: espace } = await espacePersonnel(g.id);
+      const passer = async () => {
+        const c = await pool.connect();
+        try {
+          const { plan: p } = await creerPlan(c, { sourceId: source, cible, modalite: "permanent", aLaDemande: false, portee: "commune", usage: "consultation", budget: { octets: 1_000_000, requetes: 3 }, dureeCacheSecondes: null, versionVisee: null }, g.id, espace, service.resoudre);
+          expect(p).toMatchObject({ etat: "brouillon", motifs: [] });
+          await agirSurPlan(c, p.id, "autoriser", g.id, espace, service.resoudre);
+          await agirSurPlan(c, p.id, "lancer", g.id, espace, service.resoudre);
+          const issue = await traiterUneExecution(c, { adaptateurs: [adaptateurFicheQualifiee({ lancer: async () => { throw new Error("chaîne d'import non attendue"); }, service })], resoudre: service.resoudre });
+          const [e] = (await c.query("SELECT etat, erreur, ressource, resultat FROM geodata_acquisitions_executions WHERE plan_id = $1", [p.id])).rows;
+          expect(e, String(e.erreur)).toMatchObject({ etat: "terminee" });
+          expect(issue).toBe("terminee");
+          return e as { ressource: string; resultat: { chemins: string[] } };
+        } finally { c.release(); }
+      };
+      const a = await activerSource(pool, source, { cible, couverturePreuve: "Couverture synthétique", qualitePreuve: "Contrôles synthétiques", motif: "Recette G04" }, g.id, service.resoudre);
+      expect(a.ok).toBe(true);
+      const e = await passer();
+      expect(e.resultat.chemins).toEqual([`acquisitions/${sha(original)}`]);
+      const fichiers = (await pool.query("SELECT chemin, contenu FROM geodata_fichiers WHERE chemin = $1 OR source_cle = $2 ORDER BY chemin", [e.resultat.chemins[0], cle])).rows as { chemin: string; contenu: Buffer }[];
+      expect(fichiers.find((f) => f.chemin === e.resultat.chemins[0])!.contenu.equals(original)).toBe(true);
+      const derive = JSON.parse(fichiers.find((f) => f.chemin.endsWith("/couche.geojson"))!.contenu.toString());
+      expect(derive.features.map((f: { geometry: { coordinates: number[] }; properties: unknown }) => [f.geometry.coordinates, f.properties])).toEqual([[[20, 10], { id: "a", distance: 1500 }], [[21, 11], { id: "b", distance: null }]]);
+      const [v] = (await pool.query("SELECT etat, crs_source, controles FROM geodata_versions WHERE id = $1", [e.ressource])).rows;
+      expect(v).toMatchObject({ etat: "preparation", crs_source: "EPSG:4326" });
+      const objets = (await pool.query("SELECT code, ST_X(geom) AS x, ST_Y(geom) AS y FROM geodata_objets o JOIN geodata_couches c ON c.id = o.couche_id WHERE c.version_id = $1 ORDER BY code", [e.ressource])).rows;
+      expect(objets).toEqual([{ code: "a", x: 20, y: 10 }, { code: "b", x: 21, y: 11 }]);
+      // Second plan sur la même fiche : même original, même version, aucune donnée en double.
+      expect((await passer()).ressource).toBe(e.ressource);
+      expect(lectures).toBe(2);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+      // Rien ne reste dans la base partagée par les autres fichiers d'essai.
+      const deLaFiche = "(SELECT v.id FROM geodata_versions v JOIN geodata_sources s ON s.id = v.source_id WHERE s.cle = 'essai-synthetique-g04')";
+      await pool.query(`DELETE FROM geodata_couches WHERE version_id IN ${deLaFiche}`);
+      await pool.query(`DELETE FROM geodata_versions WHERE id IN ${deLaFiche}`);
+      await pool.query("DELETE FROM geodata_sources WHERE cle = 'essai-synthetique-g04'");
+    }
   });
 });

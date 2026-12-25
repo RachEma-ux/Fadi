@@ -142,6 +142,7 @@ Opérateur (code approuvé seulement) :
                       ou affiche un fichier
   status | logs [db|app] | down   (status affiche aussi l'état du déploiement automatique)
   terrain --etat      versions de terrain et leur état (service terrain-import, lecture seule)
+  terrain acquisitions --etat   travailleur des plans d'acquisition : en marche ou non, sa cadence, ses dernières lignes
   terrain distant --etat   état du service terrain-distant (fond mondial à la demande : cache, budget ; lecture seule)
 Administrateur — terrain haute résolution (service terrain-import, fiches de la liste fermée du commit approuvé) :
   terrain --telecharger <fiche>                 original d'une fiche livrée → depot/ (empreinte contrôlée)
@@ -157,6 +158,10 @@ Administrateur — terrain haute résolution (service terrain-import, fiches de 
           [--cible-classe <classe>]]            rapport qualité ; <nom> = /opt/fadi-preprod/controles/<nom>.csv
   terrain worker --decider <gdtv_…> --decision accepte|quarantaine|retire --motif "…" --par <courriel>
                                                 revue d'une version (rôle responsable-publication, TER-D13)
+  terrain acquisitions --continu <secondes> | --arreter   plans d'acquisition autorisés, exécutés en boucle (5 à 3600 s) dans
+                                                un conteneur détaché unique (fadi-preprod-acquisitions, service
+                                                terrain-import, restart "no") ; `up` le relance à la même cadence sur le
+                                                nouveau commit | son arrêt
   terrain distant --demarrer | --arreter        fond mondial à la demande (TER-09) : conteneur détaché unique
                                                 fadi-preprod-terrain-distant (restart "no", réseaux front + internal)
   terrain distant --vider                       vide le cache distant du volume terrain (service arrêté)
@@ -506,6 +511,27 @@ retablir_migration() {
 }
 trap retablir_migration EXIT
 
+# Travailleur des plans d'acquisition (SU-5, GWS-516) : la commande `--acquisitions` du service terrain-import, seul autorisé
+# à sortir vers les adresses des fiches livrées, en boucle dans un conteneur détaché unique. Lancé et arrêté par
+# l'administrateur ; restart "no" (garde), comme le travailleur terrain (TER-D20).
+ACQUISITIONS=fadi-preprod-acquisitions
+acquisitions_actif() { [ -n "$(docker ps -q --filter "name=^${ACQUISITIONS}\$")" ]; }
+pause_valide() { [[ $1 =~ ^[0-9]{1,4}$ ]] && [ "$1" -ge 5 ] && [ "$1" -le 3600 ]; }
+acquisitions_pause() { docker inspect -f '{{join .Args " "}}' "$ACQUISITIONS" | sed -nE 's/.*--continu-acquisitions ([0-9]{1,4})$/\1/p'; }
+acquisitions_lancer() { dc --profile terrain run -d --rm --no-deps -T --name "$ACQUISITIONS" terrain-import --acquisitions --continu-acquisitions "$1" < /dev/null; }
+acquisitions_arreter() {  # retour quand le nom est libre (--rm efface le conteneur après son arrêt)
+  docker stop "$ACQUISITIONS" > /dev/null
+  local i; for i in $(seq 1 20); do [ -n "$(docker ps -aq --filter "name=^${ACQUISITIONS}\$")" ] || return 0; sleep 1; done
+  return 1
+}
+# Après une mise en service : le travailleur en marche tourne encore sur l'ancien commit. Il est relancé à la même cadence ;
+# s'il était arrêté, il le reste. Un échec est dit sans faire échouer le déploiement : l'application, elle, est saine.
+acquisitions_suivre() {
+  acquisitions_actif || return 0
+  local p; p=$(acquisitions_pause) || p=""
+  if pause_valide "$p" && acquisitions_arreter && acquisitions_lancer "$p"; then log "travailleur des acquisitions relancé sur ce commit (pause $p s)"
+  else log "⚠️ travailleur des acquisitions NON relancé : fadi-preprod terrain acquisitions --etat, puis --continu <secondes>"; fi
+}
 attendre_sante() {  # $1 = service, $2 = délai (s)
   local i=0 id st=absent
   while [ $i -lt "$2" ]; do
@@ -573,9 +599,10 @@ case "$cmd" in
     case "${1:-}" in
       --etat) ;;
       distant) case "${2:-}" in --etat) ;; *) admin_seulement "terrain distant ${2:-}" ;; esac ;;   # lecture | sortie vers l'extérieur, disque
+      acquisitions) case "${2:-}" in --etat) ;; *) admin_seulement "terrain acquisitions ${2:-}" ;; esac ;;   # lecture | sortie vers l'extérieur, écritures
       --telecharger|--importer|--lever) admin_seulement "terrain $1" ;;
       worker) admin_seulement "terrain worker" ;;   # traitements : écritures dans le volume et la base
-      *) usage; die "terrain --etat | --telecharger <fiche> | --importer <fiche> --par <courriel> | --lever <id> --par <courriel> --motif … | worker … | distant --demarrer|--arreter|--etat|--vider" ;;
+      *) usage; die "terrain --etat | --telecharger <fiche> | --importer <fiche> --par <courriel> | --lever <id> --par <courriel> --motif … | worker … | acquisitions --continu <s>|--arreter|--etat | distant --demarrer|--arreter|--etat|--vider" ;;
     esac ;;
   *) usage; die "commande inconnue : $cmd" ;;
 esac
@@ -722,7 +749,8 @@ case "$cmd" in
   up)
     # Jamais de migration ici : l'application démarre seule (--no-deps), en fadi_app.
     verifier_disposition; garde; dc up -d db; attendre_sante db 120
-    dc up -d --no-deps app; attendre_sante app 180 ;;
+    dc up -d --no-deps app; attendre_sante app 180
+    acquisitions_suivre ;;
   smoke)
     verifier_disposition; nouveau_run smoke
     journal smoke.log smoke ;;
@@ -818,6 +846,29 @@ DATABASE_URL_A="$DATABASE_URL" DATABASE_URL_B="$B" RESTORE_PORT=3002 OUT="/out/$
             log "service terrain-distant lancé ($DISTANT) ; état : fadi-preprod terrain distant --etat ; arrêt : --arreter"
           fi ;;
         *) die "terrain distant --demarrer | --arreter | --etat | --vider" ;;
+      esac
+      exit 0
+    fi
+    if [ "$1" = acquisitions ]; then
+      shift
+      case "${1:-}:$#" in
+        --arreter:1)
+          if ! acquisitions_actif; then log "aucun travailleur des acquisitions en marche"
+          elif acquisitions_arreter; then log "travailleur des acquisitions arrêté ($ACQUISITIONS) ; les plans autorisés attendent"
+          else die "$ACQUISITIONS arrêté, mais son nom n'est pas encore libre : réessayer"; fi ;;
+        --etat:1)
+          if acquisitions_actif; then
+            log "travailleur des acquisitions en marche (pause $(acquisitions_pause) s)"; docker logs --tail 20 "$ACQUISITIONS" 2>&1
+          else log "travailleur des acquisitions arrêté : un plan autorisé attend (administrateur : terrain acquisitions --continu <secondes>)"; fi ;;
+        --continu:2)
+          pause_valide "$2" || die "pause invalide : « $2 » (secondes, de 5 à 3600)"
+          nouveau_run terrain; garde
+          acquisitions_actif && die "travailleur des acquisitions déjà en marche : terrain acquisitions --arreter d'abord"
+          dc up -d db; attendre_sante db 120
+          log "terrain-import --acquisitions (rôle $(role), commit $(commit | cut -c1-12))"
+          journal terrain.log acquisitions_lancer "$2"
+          log "travailleur des acquisitions lancé ($ACQUISITIONS, pause $2 s) ; état : fadi-preprod terrain acquisitions --etat ; arrêt : --arreter" ;;
+        *) die "terrain acquisitions --continu <secondes> | --arreter | --etat" ;;
       esac
       exit 0
     fi

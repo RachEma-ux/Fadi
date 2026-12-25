@@ -84,6 +84,13 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   migration 0140. Abandonnés : G11 (Studio 05 calcule déjà course, ombres et durée), migrations 0107 et 0108 (remplacées par 0116). Prochaine action : relecture, puis PR par le fil
   d'intégration. Détail de V02 : [V02-CHAINE-SITE](V02-CHAINE-SITE.md).
 
+- **Colorgram en CI (25 décembre 2026)** : recette native dans la tranche `geodata` (`apps/web/e2e/colorgram/`). Prochaine
+  action : lire son premier passage en CI.
+
+- **Acquisitions (25 décembre 2026)** : travailleur commandé par `fadi-preprod terrain acquisitions` et fiches de connecteur
+  raccordées. Prochaine action : après fusion, installer le script à jour sur le serveur, puis lancer le travailleur
+  (administrateur) ; qualifier une première fiche portant un connecteur. [Guide](../../geodata/README.md)
+
 - **T12 (22 décembre 2026)** : jeux de contexte (Mettre à disposition, gabarits, Studio 05, Planche C3 mode « Jeu de
   contexte ») ; captures visées par le coordinateur (`analyses/t12-voirie/captures-22-12-r1/`), relecture E-27 favorable.
   Recettes : `geodata-jeux-contexte.mjs` (parcours complet) et `planche-contexte-jeu.mjs` (C3, FR 1 280 / EN 390).

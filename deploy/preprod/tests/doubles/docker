@@ -11,7 +11,8 @@ has() { [[ " ${MOCK_FAIL:-} " == *" $1 "* ]]; }
 fail() { echo "double docker : échec simulé ($1)" >&2; exit 3; }
 if [ "${1:-}" != compose ]; then
   case "${1:-}" in
-    inspect) echo "${MOCK_HEALTH:-healthy}" ;;
+    inspect) if [[ " $* " == *" fadi-preprod-acquisitions "* ]]; then echo "${MOCK_ACQ_ARGS:-apps/api/dist/geodata-terrain.js --acquisitions --continu-acquisitions 60}"
+      else echo "${MOCK_HEALTH:-healthy}"; fi ;;
     # Répertoire de Docker (place libre lue par df) ; MOCK_FAIL info : docker info en échec.
     info) has info && fail info; echo "${MOCK_DOCKER_ROOT:-/tmp}" ;;
     # Cache de construction : MOCK_FAIL prune-nouveau refuse --max-used-space (ancien buildx), prune refuse tout.
@@ -20,6 +21,8 @@ if [ "${1:-}" != compose ]; then
       echo "Total: 0B" ;;
     buildx) has build && fail "buildx build"; echo "buildx ok" ;;
     ps) if [[ " $* " == *terrain-continu* ]]; then [ -n "${MOCK_CONTINU:-}" ] && echo cont0001
+        # Travailleur des acquisitions : en marche avec MOCK_ACQ=1 ; `ps -a` après l'arrêt : le nom est libre.
+        elif [[ " $* " == *fadi-preprod-acquisitions* ]]; then [ -n "${MOCK_ACQ:-}" ] && [[ " $* " != *" -aq "* ]] && echo acqu0001
         elif [[ " $* " == *terrain-distant* ]]; then [ -n "${MOCK_DISTANT:-}" ] && echo dist0001
         else echo "prod0001  app-db-1  Up 3 days"; fi ;;
     stop) : ;;
