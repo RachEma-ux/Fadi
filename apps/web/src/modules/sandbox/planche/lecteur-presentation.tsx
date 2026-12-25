@@ -210,7 +210,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   toucheRef.current = touche;
   const croix = useRef<HTMLButtonElement | null>(null);
   /** Début du geste sur une étiquette : au-delà de quelques pixels, il fait défiler ou tourner et n'ouvre rien. */
-  const appui = useRef<{ x: number; y: number } | null>(null);
+  const appui = useRef<{ x: number; y: number; ecart: number } | null>(null);
   const [profilsOuverts, setProfilsOuverts] = useState(false);
   const planDeVol = (scene?.plans.length ?? 0) > 0;
   const profilRef = useRef<ProfilRendu>("technique");
@@ -818,8 +818,9 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     // Le clavier revient à l'étiquette d'où il vient ; disparue, au lecteur.
     (d && d.style.display !== "none" ? d : hote.current)?.focus({ preventScroll: true });
   };
-  const toucher = (rang: number) => (e: { clientX: number; clientY: number; detail: number }) => {
-    if (e.detail > 0 && appui.current && Math.hypot(e.clientX - appui.current.x, e.clientY - appui.current.y) > 8) return;
+  const toucher = (rang: number) => (e: { detail: number }) => {
+    // Un geste qui s'est éloigné puis revient reste un geste.
+    if (e.detail > 0 && appui.current && appui.current.ecart > 8) return;
     if (touche === rang) return fermerFiche();
     setTouche(rang);
     ouvrirListe(false);
@@ -869,13 +870,15 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     const surAppui = (e: PointerEvent) => {
       // Une étiquette se touche, mais laisse passer le geste qui commence sur elle.
       if ((e.target as HTMLElement).closest("button:not(.planche-lecteur-etiquette), [data-planche-profils]")) return;
-      appui.current = { x: e.clientX, y: e.clientY };
+      appui.current = { x: e.clientX, y: e.clientY, ecart: 0 };
       doigt = e.clientY;
       pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     };
     const surGlisse = (e: PointerEvent) => {
       // Relâchement jamais reçu (fenêtre quittée) : une souris sans bouton appuyé ne tient plus rien.
       if (e.pointerType === "mouse" && e.buttons === 0) return surLache(e);
+      const a = appui.current;
+      if (a) a.ecart = Math.max(a.ecart, Math.hypot(e.clientX - a.x, e.clientY - a.y));
       if (exploration.current) return void (exploration.current = explorerDuDoigt(e, exploration.current));
       if (pointeurs.has(e.pointerId)) pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (doigt === null) return;
@@ -1008,7 +1011,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         {!telephone && <span className="planche-lecteur-pastille">{versionTexte}</span>}
         <button type="button" onClick={() => quitter.current()} aria-label={t("planche.lecteur.quitter")} data-planche-lecteur-quitter>
           <IconeSandbox nom="lecteurQuitter" />
-          {!telephone && <> {t("planche.lecteur.quitter")}{!libre && <> <kbd>{t("planche.lecteur.echap")}</kbd></>}</>}
+          {!telephone && <> {t("planche.lecteur.quitter")}{!libre && !fiche && <> <kbd>{t("planche.lecteur.echap")}</kbd></>}</>}
         </button>
       </div>
       {scene && afficherProfils?.({
@@ -1064,7 +1067,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           <button type="button" onClick={reprendre} data-planche-lecteur-reprendre>
             <IconeSandbox nom="lecteurReprendre" />
             {t("planche.lecteur.reprendre")}
-            {!telephone && <kbd>{t("planche.lecteur.echap")}</kbd>}
+            {!telephone && !fiche && <kbd>{t("planche.lecteur.echap")}</kbd>}
           </button>
         </div>
       )}

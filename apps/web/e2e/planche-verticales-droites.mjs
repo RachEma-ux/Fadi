@@ -12,6 +12,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { tsImport } from "tsx/esm/api";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { cameraPosee, images } from "./lib-camera-posee.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const { REGLAGES_DEFAUT, accepterPlanDeVol, ajouterNiveau, ajouterRectangle, ajouterScenePlan, ajouterScenes, creerLocal, modeleVide, modifierAnnotations, pousserTirer } = await tsImport("../../../packages/sandbox-planche-model/src/index.ts", import.meta.url);
@@ -88,7 +89,7 @@ const scenes = async (ouvert) => {
 const rappeler = async (nom) => {
   await scenes(true);
   await panneau.getByText(nom, { exact: true }).first().click();
-  await page.waitForTimeout(400);
+  await cameraPosee(page);
 };
 const ecart = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p.x - b[i].x, p.y - b[i].y)));
 /** Colonne la plus sombre près de `x`, à la hauteur `y` d'une image PNG : la place réelle d'un trait vertical. */
@@ -119,7 +120,8 @@ await scenes(false);
 await page.screenshot({ path: `${OUT}/1-fr-1280-avant.png` });
 await scenes(true);
 await panneau.locator("[data-planche-verticales-droites]").check();
-await page.waitForTimeout(300);
+await page.waitForFunction(() => window.fadiPlanche.camera().verticales === true);
+await cameraPosee(page);
 let b = await canevas.boundingBox();
 const coins = await ecran(COINS);
 check("chaque sommet est où le calcul séparé le place", ecart(coins, COINS.map((p) => attendu(p, b.width, b.height))) < 0.5, `écart ${ecart(coins, COINS.map((p) => attendu(p, b.width, b.height))).toFixed(3)} px`);
@@ -146,7 +148,7 @@ await page.keyboard.press("l");
 const aretes0 = new Set(Object.keys((await modele()).racine.aretes));
 for (const p of [ARETE(9), { x: 0, y: 0, z: 0 }]) {
   const e = await viser(p);
-  await page.waitForTimeout(120);
+  await images(page, 2);
   await page.mouse.click(e.x, e.y);
 }
 await page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.aretes).length > n, aretes0.size);
@@ -158,9 +160,9 @@ await page.keyboard.press("Control+z");
 await page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.aretes).length === n, aretes0.size);
 await page.keyboard.press("Space");
 for (const [nom, p, dans] of [["façade", { x: 3, y: 0, z: 6.5 }, (q) => Math.abs(q.y) < 1e-9], ["pignon", { x: 8, y: 2.5, z: 2 }, (q) => Math.abs(q.x - 8) < 1e-9]]) {
-  const e = attendu(p, b.width, b.height);
+  const e = attendu(p, b.width, b.height), avant = JSON.stringify(await page.evaluate(() => window.fadiPlanche.selection()));
   await page.mouse.click(b.x + e.x, b.y + e.y);
-  await page.waitForTimeout(200);
+  await page.waitForFunction((x) => window.fadiPlanche.selection().length === 1 && JSON.stringify(window.fadiPlanche.selection()) !== x, avant);
   const m = await modele(), [id] = await page.evaluate(() => window.fadiPlanche.selection()), f = m.racine.faces[id];
   check(`clic sur la ${nom} : la bonne face est choisie`, !!f && f.exterieur.every((s) => dans(m.racine.sommets[s].position)), id ?? "rien");
 }
@@ -222,17 +224,17 @@ check("retour à la scène : l'avis disparaît", (await avis.count()) === 0 && (
 
 // --- Raccourci ------------------------------------------------------------------------------------------------------------------
 await scenes(false);
-const raccourci = async () => {
+const raccourci = async (attendue) => {
   await page.locator("[data-planche-vue]").focus();
   await page.keyboard.press("Control+Shift+Space");
   await page.keyboard.press("Shift+S");
   await page.locator("[data-planche-deux-temps-commande='verticales-droites']").waitFor();
   await page.keyboard.press("v");
-  await page.waitForTimeout(300);
+  await page.waitForFunction((v) => (window.fadiPlanche.camera().verticales === true) === v, attendue);
 };
-await raccourci();
+await raccourci(false);
 const sans = (await camera()).verticales;
-await raccourci();
+await raccourci(true);
 check("Ctrl+Maj+Espace, Maj+S, V : retire puis remet les verticales droites", sans === undefined && (await camera()).verticales === true);
 await page.keyboard.press("Escape");
 
@@ -247,7 +249,8 @@ await page.locator("[data-planche-lecteur='pret']").waitFor();
 /** Bord gauche du bloc, à deux hauteurs : la colonne où l'image change le plus. */
 const bord = async (rang) => {
   await lecteur.locator(`[data-planche-lecteur-point='${rang}']`).click();
-  await page.waitForTimeout(1500);
+  await page.locator(`[data-planche-lecteur-plan='${rang}']`).waitFor();
+  await cameraPosee(page);
   const r = await lecteur.boundingBox();
   const png = await page.screenshot({ path: `${OUT}/5-fr-1280-presentation-${rang}.png` });
   const points = [2, 7].map((z) => attendu(GAUCHE(z), r.width, r.height)).map((p) => ({ x: p.x + r.x, y: p.y + r.y }));
@@ -275,7 +278,6 @@ for (const [langue, largeur, hauteur] of [["fr", 390, 844], ["en", 1280, 800], [
   await page.setViewportSize({ width: largeur, height: hauteur });
   await page.reload();
   await page.waitForFunction(() => window.fadiPlanche?.modele().annotations?.planDeVol?.plans.length === 2);
-  await page.waitForTimeout(500);
   await rappeler("Rue droite");
   const choix = panneau.locator("label", { has: page.locator("[data-planche-verticales-droites]") });
   await choix.scrollIntoViewIfNeeded();

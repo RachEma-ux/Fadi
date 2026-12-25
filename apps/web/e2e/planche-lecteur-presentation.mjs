@@ -21,6 +21,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { tsImport } from "tsx/esm/api";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { cameraPosee, images, jusqua } from "./lib-camera-posee.mjs";
 
 const { REGLAGES_DEFAUT, accepterPlanDeVol, ajouterNiveau, ajouterRectangle, creerLocal, modeleVide, modifierAnnotations, poserBaie, poserMurs, proposerPlanDeVol } = await tsImport("../../../packages/sandbox-planche-model/src/index.ts", import.meta.url);
 
@@ -136,8 +137,8 @@ const teintes = () => page.evaluate(() => {
   for (let i = 0; i < d.length; i += 4) s.add(`${d[i] >> 3},${d[i + 1] >> 3},${d[i + 2] >> 3}`);
   return s.size;
 });
-let couleurs = await teintes();
-for (const fin = Date.now() + 20000; couleurs <= 2 && Date.now() < fin; couleurs = await teintes()) await page.waitForTimeout(300);
+await lecteur.and(page.locator("[data-planche-lecteur-camera]")).waitFor();
+const couleurs = await jusqua(page, teintes, (n) => n > 2);
 check("rendu Three.js : le bâtiment est dessiné (image non uniforme)", couleurs > 2, `${couleurs} teintes`);
 await page.screenshot({ path: `${OUT}/1-arrivee.png` });
 
@@ -164,14 +165,8 @@ check("point du plan 1 : retour à l'arrivée", true);
 {
   const cameraLue = () => lecteur.getAttribute("data-planche-lecteur-camera");
   const immobile = async () => {
-    let vue = await cameraLue();
-    for (let i = 0; i < 60; i++) {
-      await page.waitForTimeout(300);
-      const suite = await cameraLue();
-      if (suite === vue) return vue;
-      vue = suite;
-    }
-    throw new Error("La caméra du lecteur ne se pose pas");
+    await cameraPosee(page);
+    return cameraLue();
   };
   const progressionLue = () => lecteur.getAttribute("data-planche-lecteur-progression");
   const oeil = (c) => c.split("|")[0];
@@ -481,6 +476,7 @@ for (const [langue, facade, porte, baie] of [["fr", "FAÇADE SUD", "Porte d'entr
     check(`${langue}, ${largeur} px : Entrée ouvre la fiche du local`, FICHES[langue].local.test(await ficheLue()), await ficheLue());
     check(`${langue}, ${largeur} px : la fiche est annoncée`, /0\.01/.test((await lecteur.locator("[data-planche-lecteur-annonce][role='status']").textContent()) ?? ""));
     check(`${langue}, ${largeur} px : fiche ouverte, aucune étiquette sur un autre texte`, (await contacts()).length === 0, (await contacts()).join(" ; "));
+    check(`${langue}, ${largeur} px : fiche ouverte, Échap n'est annoncé pour aucun autre bouton`, (await lecteur.locator("[data-planche-lecteur-quitter] kbd, [data-planche-lecteur-reprendre] kbd").count()) === 0);
     const croix = await lecteur.locator("[data-planche-lecteur-fiche-fermer]").boundingBox();
     check(`${langue}, ${largeur} px : la croix fait 44 px`, croix.width >= 44 && croix.height >= 44);
     await page.screenshot({ path: `${OUT}/6-fiche-local-${langue}-${largeur}.png` });
@@ -491,6 +487,14 @@ for (const [langue, facade, porte, baie] of [["fr", "FAÇADE SUD", "Porte d'entr
     } else check(`${langue}, ${largeur} px : la baie reste touchable à côté de la fiche`, false);
     await page.keyboard.press("Escape");
     check(`${langue}, ${largeur} px : Échap ferme la fiche, pas la présentation`, (await fiche.count()) === 0 && (await lecteur.count()) === 1);
+    const ici = await local.boundingBox(), [ex, ey] = [ici.x + ici.width / 2, ici.y + ici.height / 2];
+    await page.mouse.move(ex, ey);
+    await page.mouse.down();
+    await page.mouse.move(ex + 40, ey, { steps: 3 });
+    await page.mouse.move(ex, ey, { steps: 3 });
+    await page.mouse.up();
+    await images(page, 2);
+    check(`${langue}, ${largeur} px : un aller-retour parti d'une étiquette n'ouvre pas sa fiche`, (await fiche.count()) === 0);
     await local.click();
     await lecteur.locator("[data-planche-lecteur-fiche-fermer]").click();
     check(`${langue}, ${largeur} px : la croix ferme la fiche et rend la main à l'étiquette`, (await fiche.count()) === 0 && (await local.evaluate((x) => x === document.activeElement)));
@@ -501,7 +505,7 @@ for (const [langue, facade, porte, baie] of [["fr", "FAÇADE SUD", "Porte d'entr
         g.drawImage(l.querySelector("canvas.planche-lecteur-rendu:not([data-planche-lecteur-image])"), 0, 0, 48, 30);
         return [...g.getImageData(0, 0, 48, 30).data];
       });
-      await page.waitForTimeout(800);
+      await cameraPosee(page);
       const avant = await image();
       await lecteur.evaluate(async (l) => {
         const c = l.querySelector("canvas.planche-lecteur-rendu"), x = c.getContext("webgl2").getExtension("WEBGL_lose_context");
@@ -511,9 +515,8 @@ for (const [langue, facade, porte, baie] of [["fr", "FAÇADE SUD", "Porte d'entr
         x.restoreContext();
       });
       await page.waitForFunction(() => document.querySelector("canvas.planche-lecteur-rendu") && !document.querySelector("canvas[data-perdu]"));
-      await page.waitForTimeout(3000);
-      const apres = await image(), pire = Math.max(...avant.map((v, i) => Math.abs(v - apres[i])));
-      check(`${largeur} px : carte graphique reprise puis rendue, même plan et même image, ombres comprises`, pire <= 24 && (await lecteur.getAttribute("data-planche-lecteur-plan")) === "3", `écart le plus grand : ${pire} sur 255`);
+      const pire = await jusqua(page, async () => { const apres = await image(); return Math.max(...avant.map((v, i) => Math.abs(v - apres[i]))); }, (n) => n <= 24);
+      check(`${largeur} px : carte graphique reprise puis rendue, même plan et même image, ombres comprises`, new Set(avant).size > 4 && pire <= 24 && (await lecteur.getAttribute("data-planche-lecteur-plan")) === "3", `écart le plus grand : ${pire} sur 255`);
     }
     await lecteur.locator("[data-planche-lecteur-quitter]").click();
     await lecteur.waitFor({ state: "detached" });
