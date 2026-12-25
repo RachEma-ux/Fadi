@@ -92,6 +92,22 @@ export function refuser<T>(e: EtatSaisie<T>, id: number, actuel: T, consigne: bo
   return { ...e, envois: e.envois.filter((x) => x.id !== id), autre: dejaPrise ? e.autre : { valeur: actuel }, echec: false };
 }
 
+/**
+ * Formulaire à champs indépendants : une valeur changée ailleurs dans un champ que la personne n'a pas touché y est
+ * reprise ; seuls les champs changés des deux côtés restent un écart. Valider n'efface donc pas ce qu'elle n'a pas écrit.
+ * Pendant un envoi, rien ne bouge : sa réponse dira ce que porte le serveur. `lue` : la valeur montrée avant celle-ci.
+ */
+export function fusionnerChamps<T extends object>(e: EtatSaisie<T>, lue: T | null): EtatSaisie<T> {
+  if (!e.autre || e.envois.length > 0) return e;
+  const { valeur } = e.autre;
+  const saisie = { ...e.saisie };
+  for (const k of Object.keys(valeur) as (keyof T)[]) {
+    if (memeContenu(saisie[k], e.base[k]) || (lue && memeContenu(saisie[k], lue[k]))) saisie[k] = valeur[k];
+  }
+  const ecart = (Object.keys(valeur) as (keyof T)[]).some((k) => !memeContenu(valeur[k], e.base[k]) && !memeContenu(valeur[k], saisie[k]));
+  return ecart ? { ...e, saisie } : { ...e, saisie, base: valeur, autre: null };
+}
+
 /** À lever par une fonction d'envoi quand le serveur porte autre chose que la valeur lue. */
 export class EcartServeur<T> extends Error {
   constructor(readonly actuel: T, readonly consigne = false) {
@@ -107,9 +123,11 @@ export function exigerValeurLue<T>(lue: T, actuelle: T, voulue: T, egal: Egal<T>
   if (!egal(lue, actuelle) && !egal(voulue, actuelle)) throw new EcartServeur(actuelle);
 }
 
-/** Ce que l'écran dit quand le serveur porte autre chose que la valeur lue. */
-export const avisEcart = (libelle: string, actuelle: string): string =>
-  `${libelle} : modifié entre-temps, le serveur porte « ${actuelle === "" ? "vide" : actuelle} ». Votre saisie est gardée ; validez de nouveau pour la remplacer.`;
+/** Ce que l'écran dit quand le serveur porte autre chose que la valeur lue ; `saisie` : ce que le champ montre. */
+export const avisEcart = (libelle: string, actuelle: string, saisie: string): string =>
+  saisie.trim() === "" && actuelle !== ""
+    ? `${libelle} : modifié entre-temps, le serveur porte « ${actuelle} ». Vous l’aviez laissé vide ; validez de nouveau pour effacer cette valeur.`
+    : `${libelle} : modifié entre-temps, le serveur porte « ${actuelle === "" ? "vide" : actuelle} ». Votre saisie est gardée ; validez de nouveau pour la remplacer.`;
 
 export interface OptionsEnvoi {
   /**
@@ -132,7 +150,8 @@ export class SaisieGardee<T> {
   private chaine: Promise<void> = Promise.resolve();
   private readonly ecouteurs = new Set<() => void>();
 
-  constructor(valeur: T, private readonly egal: Egal<T> = Object.is) {
+  /** `champs` : formulaire dont chaque champ se reprend séparément (`fusionnerChamps`). */
+  constructor(valeur: T, private readonly egal: Egal<T> = Object.is, private readonly champs = false) {
     this.courant = ouvrirSaisie(valeur);
     this.vue = valeur;
   }
@@ -142,7 +161,8 @@ export class SaisieGardee<T> {
 
   private poser(e: EtatSaisie<T>) {
     if (e === this.courant) return;
-    this.courant = e;
+    const lue = this.courant.autre?.valeur ?? null;
+    this.courant = this.champs && e.autre && e.autre !== this.courant.autre ? fusionnerChamps(e as EtatSaisie<T & object>, lue as (T & object) | null) : e;
     for (const f of [...this.ecouteurs, ...suivis]) f();
   }
 
@@ -216,7 +236,7 @@ export class SaisieGardee<T> {
 
 /** Saisies non enregistrées gardées quand l'écran est quitté puis rouvert (même clé), jusqu'à la déconnexion. */
 const gardees = new Map<string, SaisieGardee<unknown>>();
-export function saisiePour<T>(cle: string, valeur: T, egal?: Egal<T>): SaisieGardee<T> {
+export function saisiePour<T>(cle: string, valeur: T, egal?: Egal<T>, champs = false): SaisieGardee<T> {
   const connue = gardees.get(cle) as SaisieGardee<T> | undefined;
   if (connue) {
     // Rien à garder et plus aucun écran dessus : elle repart de la valeur du serveur. Jamais remplacée par une autre :
@@ -224,7 +244,7 @@ export function saisiePour<T>(cle: string, valeur: T, egal?: Egal<T>): SaisieGar
     if (connue.propre() && !connue.affichee()) connue.reprendre(valeur);
     return connue;
   }
-  const s = new SaisieGardee(valeur, egal);
+  const s = new SaisieGardee(valeur, egal, champs);
   gardees.set(cle, s as SaisieGardee<unknown>);
   return s;
 }

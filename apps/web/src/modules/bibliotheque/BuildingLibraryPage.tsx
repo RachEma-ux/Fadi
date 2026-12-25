@@ -180,7 +180,7 @@ function NombreEspace({ cle, s, champ, onEdit }: { cle: string; s: LibrarySpace;
   const { etat, controle } = useSaisieGardee(texteSaisi(s[champ]), { cle: `${cle}:${s.id}:${champ}` });
   const libelle = `${champ === "quantity" ? "Quantité" : "Surface"} ${s.name}`;
   const { motif, suivre } = useMotifRefus(etat);
-  const avis = etat.autre ? avisEcart(libelle, etat.autre.valeur) : motif;
+  const avis = etat.autre ? avisEcart(libelle, etat.autre.valeur, etat.saisie) : motif;
   const idAvis = useId();
   return (
     <>

@@ -64,7 +64,7 @@ function Field({
   const setDraft = controle.taper.bind(controle);
   const [erreur, setErreur] = useState<string | null>(null);
   const { motif, suivre } = useMotifRefus(etat);
-  const avis = erreur ?? (lectureSeule ? null : etat.autre ? avisEcart(field.label, etat.autre.valeur) : motif);
+  const avis = erreur ?? (lectureSeule ? null : etat.autre ? avisEcart(field.label, etat.autre.valeur, etat.saisie) : motif);
   useSignalerAvis(field.key, avis, signaler);
   const id = `biz-${field.key}`;
   const idErreur = `${id}-erreur`;

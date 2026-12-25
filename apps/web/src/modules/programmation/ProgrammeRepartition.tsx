@@ -51,7 +51,7 @@ function NombreRepartition({ cle, libelle, id, ariaLabel, value, max, limite, un
   const saisi = Number(etat.saisie.replace(",", "."));
   const horsLimite = limite !== undefined && etat.saisie.trim() !== "" && !(saisi >= 0 && saisi <= limite);
   const { motif, suivre } = useMotifRefus(etat);
-  const avis = horsLimite ? avisHorsLimite(limite) : autre !== undefined ? avisEcart(libelle, autre) : motif;
+  const avis = horsLimite ? avisHorsLimite(limite) : autre !== undefined ? avisEcart(libelle, autre, etat.saisie) : motif;
   const idAvis = useId();
   useSignalerAvis(libelle, avis, signaler);
   return (

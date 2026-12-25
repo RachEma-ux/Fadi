@@ -41,7 +41,7 @@ const LIBELLES_OBSERVATIONS: Record<keyof ObservationsSaisies, string> = {
   backContext: "Contexte à l’arrière", source: "Source / date / portée", note: "Observation ou hypothèse de contexte",
 };
 /** Avis de chaque donnée changée par quelqu'un d'autre : ce que le serveur porte maintenant, pour le dire sous sa case. */
-export function ecartsObservations(lues: ObservationsSaisies, actuelles: ObservationsSaisies): Partial<Record<keyof ObservationsSaisies, string>> {
+export function ecartsObservations(lues: ObservationsSaisies, actuelles: ObservationsSaisies, saisies: ObservationsSaisies): Partial<Record<keyof ObservationsSaisies, string>> {
   const lire = (k: keyof ObservationsSaisies) => {
     const v = actuelles[k];
     if (v === "") return "";
@@ -49,7 +49,7 @@ export function ecartsObservations(lues: ObservationsSaisies, actuelles: Observa
     return k === "source" || k === "note" ? v : SITE_OBSERVATION_LABELS[k].find(([x]) => x === v)?.[1] ?? v;
   };
   const changees = (Object.keys(LIBELLES_OBSERVATIONS) as (keyof ObservationsSaisies)[]).filter((k) => lues[k] !== actuelles[k]);
-  return Object.fromEntries(changees.map((k) => [k, avisEcart(LIBELLES_OBSERVATIONS[k], lire(k))]));
+  return Object.fromEntries(changees.map((k) => [k, avisEcart(LIBELLES_OBSERVATIONS[k], lire(k), saisies[k])]));
 }
 const LIBELLES_REPERE: Record<keyof RepereSaisi, string> = { longitude: "Longitude WGS84", latitude: "Latitude WGS84", geoSource: "Source de localisation" };
 
@@ -144,9 +144,9 @@ export function SiteDataFold({
   const { frontageEdge, approachStatus, priority, frontContext, backContext, source, note } = obs.etat.saisie;
   const { longitude, latitude, geoSource } = geo.etat.saisie;
   // Données ou repère changés par quelqu'un d'autre pendant la saisie : dits, jamais remplacés en silence.
-  const ecarts = obs.etat.autre ? ecartsObservations(obs.etat.base, obs.etat.autre.valeur) : {};
+  const ecarts = obs.etat.autre ? ecartsObservations(obs.etat.base, obs.etat.autre.valeur, obs.etat.saisie) : {};
   const geoAutre = geo.etat.autre?.valeur, geoLu = geo.etat.base;
-  const ecartRepere = (k: keyof RepereSaisi) => (geoAutre && geoAutre[k] !== geoLu[k] ? avisEcart(LIBELLES_REPERE[k], geoAutre[k]) : null);
+  const ecartRepere = (k: keyof RepereSaisi) => (geoAutre && geoAutre[k] !== geoLu[k] ? avisEcart(LIBELLES_REPERE[k], geoAutre[k], geo.etat.saisie[k]) : null);
   const idAvis = useId();
   const lien = (k: keyof ObservationsSaisies) => lienAvis(`${idAvis}-${k}`, ecarts[k]);
   const avis = (k: keyof ObservationsSaisies) => <AvisChamp id={`${idAvis}-${k}`} avis={ecarts[k]} />;

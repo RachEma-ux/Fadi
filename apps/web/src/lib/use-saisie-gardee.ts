@@ -5,14 +5,15 @@ import { UnSeulEnvoi, demandePour, memeContenu, saisiePour, type Egal, type Etat
  * Relie un champ à sa saisie gardée (`saisie-gardee.ts`). `valeur` : la valeur du serveur telle que l'écran l'afficherait.
  * `cle` nomme l'objet modifié (projet, étape, champ…), unique et stable : quand l'écran passe d'un objet à l'autre sans
  * être recréé, le champ prend la saisie du nouvel objet et celle du premier reste gardée sous sa clé.
+ * `champs` : formulaire dont les champs se reprennent un à un quand le serveur change (`fusionnerChamps`).
  * L'écran appelle `controle.taper(...)` à la frappe et `controle.soumettre(...)` à la validation, et montre `etat.echec` et `etat.autre`.
  */
-export function useSaisieGardee<T>(valeur: T, { cle, egal }: { cle: string; egal?: Egal<T> }): { etat: EtatSaisie<T>; controle: SaisieGardee<T> } {
-  const [lien, setLien] = useState(() => ({ cle, controle: saisiePour(cle, valeur, egal) }));
+export function useSaisieGardee<T>(valeur: T, { cle, egal, champs }: { cle: string; egal?: Egal<T>; champs?: boolean }): { etat: EtatSaisie<T>; controle: SaisieGardee<T> } {
+  const [lien, setLien] = useState(() => ({ cle, controle: saisiePour(cle, valeur, egal, champs) }));
   let { controle } = lien;
   if (lien.cle !== cle) {
     // Pendant le rendu : aucun affichage ne montre la saisie d'un autre objet.
-    controle = saisiePour(cle, valeur, egal);
+    controle = saisiePour(cle, valeur, egal, champs);
     setLien({ cle, controle });
   }
   // Troisième argument : rendu sans navigateur (`renderToStaticMarkup`, essais et documents), le même état.

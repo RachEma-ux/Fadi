@@ -23,8 +23,8 @@ const check = (nom, ok, detail = "") => {
   if (!ok) echecs++;
 };
 const TEXTES = {
-  fr: { un: "1 saisie à reprendre", plusieurs: (n) => `${n} saisies à reprendre`, rien: "Aucun envoi en attente", ecart: /Responsable : modifié entre-temps, le serveur porte « Autre personne »/ },
-  en: { un: "1 entry to resume", plusieurs: (n) => `${n} entries to resume`, rien: "No uploads pending", ecart: /Responsible: changed in the meantime, the server now holds “Autre personne”/ },
+  fr: { un: "1 saisie à reprendre", plusieurs: (n) => `${n} saisies à reprendre`, rien: "Aucun envoi en attente", ecart: /Adaptation proposée ou motif : modifié entre-temps, le serveur porte « Sa version »\. Votre saisie est gardée/, vide: /le serveur porte « Sa version »\. Vous l’aviez laissé vide/ },
+  en: { un: "1 entry to resume", plusieurs: (n) => `${n} entries to resume`, rien: "No uploads pending", ecart: /changed in the meantime, the server now holds “Sa version”\. Your entry is kept/, vide: /the server now holds “Sa version”\. You had left it empty/ },
 };
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 
@@ -98,21 +98,24 @@ async function passage(largeur, langue) {
       const id = await carte.getAttribute("data-proposal");
       await carte.locator("button[aria-controls]").click();
       await carte.locator(champs.notes).fill("Ma version");
-      const r = await api("POST", `/projects/${pid}/steps/2/harmonie/${encodeURIComponent(id)}`, { status: "retained", notes: "", owner: "Autre personne", link: "", proof: "" });
+      const r = await api("POST", `/projects/${pid}/steps/2/harmonie/${encodeURIComponent(id)}`, { status: "retained", notes: "Sa version", owner: "Autre personne", link: "", proof: "" });
       check(`${nom} · l'autre appareil écrit`, r.status === 200, String(r.status));
       // Un champ de l'étape enregistré ici : la réponse porte aussi l'arbitrage de l'autre appareil.
       await page.locator("#biz-f1").fill("Zone I");
       await page.locator("#biz-f1").press("Enter");
       await carte.locator(".avis-champ").filter({ hasText: t.ecart }).waitFor();
       check(`${nom} · Harmonie : la valeur changée ailleurs est dite, ma saisie reste`, (await saisi()).notes === "Ma version");
-      check(`${nom} · Harmonie : l'avis est juste sous sa case`, await carte.locator(champs.owner).evaluate((e) => { const c = e.getBoundingClientRect(), b = document.getElementById(e.getAttribute("aria-describedby")).getBoundingClientRect(); return b.top >= c.bottom - 1 && b.top - c.bottom < 24 && Math.abs(b.left - c.left) < 4; }));
+      check(`${nom} · Harmonie : un champ que je n'ai pas touché prend la valeur de l'autre appareil, sans avis`, (await saisi()).owner === "Autre personne" && (await carte.locator(".avis-champ").count()) === 1);
+      check(`${nom} · Harmonie : l'avis est juste sous sa case`, await carte.locator(champs.notes).evaluate((e) => { const c = e.getBoundingClientRect(), b = document.getElementById(e.getAttribute("aria-describedby")).getBoundingClientRect(); return b.top >= c.bottom - 1 && b.top - c.bottom < 24 && Math.abs(b.left - c.left) < 4; }));
       await carte.locator(".avis-champ").first().evaluate((e) => e.scrollIntoView({ block: "center" }));
       await page.screenshot({ path: `${OUT}/harmonie-ecart-${largeur}-${langue}.png` });
-      await carte.locator(champs.owner).fill("Bureau A");
+      await carte.locator(champs.notes).fill("");
+      check(`${nom} · Harmonie : un champ vidé est dit vide, pas « gardé »`, await carte.locator(".avis-champ").filter({ hasText: t.vide }).waitFor().then(() => true, () => false));
+      await carte.locator(champs.notes).fill("Ma version");
       const [reponse] = await Promise.all([page.waitForResponse((x) => x.request().method() === "POST" && x.url().includes("/harmonie/")), carte.locator("form button[type=submit]").click()]);
       check(`${nom} · Harmonie : valider de nouveau enregistre ma version`, reponse.status() === 200);
       const servie = (await api("GET", `/projects/${pid}/steps`)).body.find((s) => s.number === 2).proposals.find((p) => p.id === id).decision;
-      check(`${nom} · Harmonie : le serveur a les deux champs`, servie.notes === "Ma version" && servie.owner === "Bureau A", JSON.stringify([servie.notes, servie.owner]));
+      check(`${nom} · Harmonie : le serveur a mon texte et le responsable de l'autre appareil`, servie.notes === "Ma version" && servie.owner === "Autre personne", JSON.stringify([servie.notes, servie.owner]));
       check(`${nom} · accueil : rien n'attend plus`, await annonce(t.rien));
     });
 

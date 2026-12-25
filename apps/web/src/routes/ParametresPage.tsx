@@ -410,7 +410,7 @@ function DisplayNameForm() {
   const value = etat.saisie;
   const saving = etat.envois.length > 0;
   const inchange = value.trim() === valeurAttendue(etat);
-  const avis = etat.autre ? avisEcart("Nom affiché", etat.autre.valeur) : etat.echec ? "Le nom n’a pas pu être enregistré (serveur injoignable ou refus)." : null;
+  const avis = etat.autre ? avisEcart("Nom affiché", etat.autre.valeur, etat.saisie) : etat.echec ? "Le nom n’a pas pu être enregistré (serveur injoignable ou refus)." : null;
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const nom = value.trim();

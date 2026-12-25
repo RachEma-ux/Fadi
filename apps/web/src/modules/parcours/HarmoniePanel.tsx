@@ -81,7 +81,7 @@ function ProposalCard({
   pending: boolean;
   error: string | null;
 }) {
-  const { etat, controle } = useSaisieGardee(arbitrageDe(q.decision), { cle: `harmonie:${projectId}:${stepNumber}:${q.id}`, egal: memeContenu });
+  const { etat, controle } = useSaisieGardee(arbitrageDe(q.decision), { cle: `harmonie:${projectId}:${stepNumber}:${q.id}`, egal: memeContenu, champs: true });
   // Un arbitrage commencé avant de quitter l'écran se retrouve ouvert.
   const [open, setOpen] = useState(() => !controle.propre());
   const { notes, owner, link, proof } = etat.saisie;
@@ -89,7 +89,7 @@ function ProposalCard({
   const editorId = `editor-${q.id}`;
   // Arbitrage changé par quelqu'un d'autre pendant la saisie : dit sous sa case, jamais remplacé en silence.
   const autre = etat.autre?.valeur;
-  const ecart = (k: keyof Arbitrage) => (autre && autre[k] !== etat.base[k] ? avisEcart(LIBELLES_ARBITRAGE[k], autre[k]) : null);
+  const ecart = (k: keyof Arbitrage) => (autre && autre[k] !== etat.base[k] && autre[k] !== etat.saisie[k] ? avisEcart(LIBELLES_ARBITRAGE[k], autre[k], etat.saisie[k]) : null);
   const lien = (k: keyof Arbitrage) => lienAvis(`${editorId}-${k}`, ecart(k));
   const avis = (k: keyof Arbitrage) => <AvisChamp id={`${editorId}-${k}`} avis={ecart(k)} />;
 

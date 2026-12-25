@@ -209,8 +209,8 @@ function HypothesisRow({ projectId, h, onError }: { projectId: string; h: Buildi
     },
   });
   const refusOwner = useMotifRefus(owner.etat), refusProof = useMotifRefus(proof.etat);
-  const avisOwner = owner.etat.autre ? avisEcart(`Responsable ${h.id}`, owner.etat.autre.valeur) : refusOwner.motif;
-  const avisProof = proof.etat.autre ? avisEcart(`Preuve ou motif ${h.id}`, proof.etat.autre.valeur) : refusProof.motif;
+  const avisOwner = owner.etat.autre ? avisEcart(`Responsable ${h.id}`, owner.etat.autre.valeur, owner.etat.saisie) : refusOwner.motif;
+  const avisProof = proof.etat.autre ? avisEcart(`Preuve ou motif ${h.id}`, proof.etat.autre.valeur, proof.etat.saisie) : refusProof.motif;
   const idAvis = useId();
   const envoyer = (champ: "owner" | "proof") => {
     const { etat, controle } = champ === "owner" ? owner : proof;

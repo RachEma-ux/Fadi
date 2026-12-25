@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { EcartServeur, SaisieGardee, UnSeulEnvoi, demandePour, exigerValeurLue, memeContenu, oublierSaisies, prevenirAvantDePerdre, reprendreSiInchange, saisieEnDanger, saisiePour, viderSiInchange } from "./saisie-gardee";
+import { EcartServeur, SaisieGardee, UnSeulEnvoi, avisEcart, demandePour, exigerValeurLue, memeContenu, oublierSaisies, prevenirAvantDePerdre, reprendreSiInchange, saisieEnDanger, saisiePour, viderSiInchange } from "./saisie-gardee";
 
 /** Réponse commandée par l'essai : aucune attente fixe. */
 function reponse<T>() {
@@ -160,6 +160,48 @@ describe("saisie gardée pendant l'enregistrement", () => {
     expect(saisiePour("projet:autre", "a")).not.toBe(s);
     oublierSaisies();
     expect(saisiePour("projet:champ", "a").etat().saisie).toBe("a");
+  });
+});
+
+describe("formulaire à champs indépendants changé ailleurs", () => {
+  const VIDE = { notes: "", owner: "" };
+  const ouvrir = () => new SaisieGardee(VIDE, memeContenu, true);
+
+  it("un champ pas touché prend la valeur de l'autre appareil ; sans autre écart, plus rien n'est signalé", () => {
+    const s = ouvrir();
+    s.taper({ ...VIDE, notes: "ma note" });
+    s.recevoir({ notes: "", owner: "B" });
+    expect(s.etat()).toMatchObject({ saisie: { notes: "ma note", owner: "B" }, base: { notes: "", owner: "B" }, autre: null });
+    s.taper({ notes: "", owner: "B" });
+    expect(s.propre()).toBe(true);
+  });
+  it("un champ changé des deux côtés reste, avec l'écart ; le champ repris suit encore le serveur", async () => {
+    const s = ouvrir();
+    s.taper({ ...VIDE, notes: "ma note" });
+    s.recevoir({ notes: "sa note", owner: "B" });
+    expect(s.etat()).toMatchObject({ saisie: { notes: "ma note", owner: "B" }, base: VIDE, autre: { valeur: { notes: "sa note", owner: "B" } } });
+    s.recevoir({ notes: "sa note", owner: "C" });
+    expect(s.etat().saisie).toEqual({ notes: "ma note", owner: "C" });
+    const lues: unknown[] = [];
+    await s.soumettre(s.etat().saisie, async (lue) => { lues.push(lue); return { notes: "ma note", owner: "C" }; });
+    expect(lues).toEqual([{ notes: "sa note", owner: "C" }]);
+    expect(s.propre()).toBe(true);
+  });
+  it("un champ vidé exprès n'est pas rempli par l'autre valeur", () => {
+    const s = new SaisieGardee({ notes: "avant", owner: "" }, memeContenu, true);
+    s.taper({ notes: "", owner: "" });
+    s.recevoir({ notes: "après", owner: "" });
+    expect(s.etat()).toMatchObject({ saisie: { notes: "" }, autre: { valeur: { notes: "après" } } });
+  });
+  it("sans ce réglage, le formulaire entier reste tel quel (une position ne se mélange pas)", () => {
+    const s = new SaisieGardee({ lon: "1", lat: "1" }, memeContenu);
+    s.taper({ lon: "2", lat: "1" });
+    s.recevoir({ lon: "1", lat: "9" });
+    expect(s.etat().saisie).toEqual({ lon: "2", lat: "1" });
+  });
+  it("l'avis dit vide un champ vide, et gardée une saisie", () => {
+    expect(avisEcart("Responsable", "B", "")).toContain("Vous l’aviez laissé vide");
+    expect(avisEcart("Responsable", "B", "A")).toContain("Votre saisie est gardée");
   });
 });
 
