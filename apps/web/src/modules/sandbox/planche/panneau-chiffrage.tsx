@@ -336,7 +336,7 @@ export function PanneauChiffrage({ source, classe, lecture, telecharger }: { rea
             }
             telecharger(await r.blob(), `chiffrage-${e.id}.csv`);
           }); }}>{mot("export-csv")}</button>
-          {ecrit && e.peutRetirer && (retirer !== e.id
+          {!lecture && e.peutRetirer && (retirer !== e.id
             ? <button type="button" disabled={charge} onClick={() => setRetirer(e.id)}>{mot("retirer")}</button>
             : <div><p>{mot("retirer-note")}</p>
               <button type="button" disabled={charge} onClick={() => setRetirer(null)}>{mot("annuler")}</button>
