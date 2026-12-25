@@ -54,6 +54,7 @@ export function ExportTerrain({ jeu, equidistances, vue, zoneEtude }: {
   const [choisie, setChoisie] = useState<number | null>(null);
   const [exports, setExports] = useState<ExportTerrainRecu[] | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [erreurLecture, setErreurLecture] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
   const refus = refusExport(jeu);
   const courbes = format !== "geotiff";
@@ -63,7 +64,7 @@ export function ExportTerrain({ jeu, equidistances, vue, zoneEtude }: {
   const cible = jeu && !refus ? empriseAExporter(demandee, jeu, format) : null;
 
   const lire = useCallback(async () => {
-    try { setExports((await api.terrainExports()).exports); } catch (e) { setErreur(message(e)); }
+    try { setExports((await api.terrainExports()).exports); setErreurLecture(null); } catch (e) { setErreurLecture(message(e)); }
   }, []);
   useEffect(() => { if (ouvert) void lire(); }, [ouvert, lire]);
   // Relu toutes les cinq secondes tant qu'un export se prépare et que la section est ouverte.
@@ -113,7 +114,7 @@ export function ExportTerrain({ jeu, equidistances, vue, zoneEtude }: {
           <p className="gd-discret">{"Le fichier porte la source, la version, la référence verticale, la licence et l'attribution. Il reste disponible 24 h, pour vous seul."}</p>
         </>
       )}
-      {erreur && <p className="gd-alerte" role="alert" data-gd-export-erreur>{erreur}</p>}
+      {(erreur ?? erreurLecture) && <p className="gd-alerte" role="alert" data-gd-export-erreur>{erreur ?? erreurLecture}</p>}
       {!!exports?.length && (
         <section aria-label="Mes exports de terrain">
           <h3>Mes exports de terrain</h3>

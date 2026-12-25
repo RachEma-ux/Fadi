@@ -22735,7 +22735,7 @@
   "Cette emprise ne touche pas le relief : déplacez la carte ou choisissez une autre zone.": "This extent does not touch the relief: move the map or choose another zone.",
   "Cette emprise ne touche pas le relief : rien à exporter.": "This extent does not touch the relief: nothing to export.",
   "Emprise trop grande : {0} km². Limite pour ce relief : {1} km². Zoomez ou choisissez une zone plus petite.": "Extent too large: {0} km². Limit for this relief: {1} km². Zoom in or choose a smaller zone.",
-  "Emprise trop grande pour un seul export : zoomez ou choisissez une zone plus petite.": "Extent too large for a single export: zoom in or choose a smaller zone.",
+  "Emprise trop grande pour un seul export (25 millions de points au plus) : zoomez ou choisissez une zone plus petite.": "Extent too large for a single export (25 million points at most): zoom in or choose a smaller zone.",
   "Aucune courbe de niveau dans cette emprise : agrandissez-la ou choisissez une équidistance plus petite.": "No contour line in this extent: enlarge it or choose a smaller contour interval.",
   "Ce relief n'est plus publié : affichez la version en cours, puis préparez l'export de nouveau.": "This relief is no longer published: show the current version, then prepare the export again.",
   "Les droits de ce relief ne permettent plus l'export.": "This relief's permissions no longer allow the export.",

@@ -51,6 +51,24 @@ async function empriseNative(ex: Executeur, s: SourceTerrain, e: readonly [numbe
   return [Math.min(...coins.map((p) => p[0])), Math.min(...coins.map((p) => p[1])), Math.max(...coins.map((p) => p[0])), Math.max(...coins.map((p) => p[1]))];
 }
 
+/** Fenêtre native de l'export, tenue dans la grille du relief : le rectangle en degrés, reprojeté, la déborde toujours un peu. */
+export function fenetreExport(natif: readonly [number, number, number, number], bornes: readonly [number, number, number, number]): [number, number, number, number] | null {
+  const f: [number, number, number, number] = [Math.max(natif[0], bornes[0]), Math.max(natif[1], bornes[1]), Math.min(natif[2], bornes[2]), Math.min(natif[3], bornes[3])];
+  return f[2] > f[0] && f[3] > f[1] ? f : null;
+}
+
+/** Découpe l'original ; `nodata` est écrit au fichier, même quand la fiche seule le déclare (une absence n'est jamais 0). */
+export async function decouperGeotiff(o: { source: string; cible: string; fenetre: readonly [number, number, number, number]; nodata: number | null; srs: string | null; metadonnees: Readonly<Record<string, string>> }): Promise<void> {
+  const [x0, y0, x1, y1] = o.fenetre;
+  await executer("gdal_translate", [
+    "-q", "-of", "GTiff", "-co", "COMPRESS=DEFLATE", "-projwin", String(x0), String(y1), String(x1), String(y0),
+    ...(o.nodata === null ? [] : ["-a_nodata", String(o.nodata)]),
+    ...(o.srs ? ["-a_srs", o.srs] : []),
+    ...Object.entries(o.metadonnees).flatMap(([k, v]) => ["-mo", `${k}=${v}`]),
+    o.source, o.cible,
+  ], { maxBuffer: 16 * 1024 * 1024 });
+}
+
 /** Demande d'export : droits, emprise, budget ; renvoie l'identifiant de la tâche (préparée par le travailleur). */
 export async function demanderExport(c: PoolClient, versionId: string, demandeur: string, format: unknown, emprise: unknown, equidistance: unknown): Promise<{ id: string; equidistance: number | null }> {
   if (!FORMATS_EXPORT.includes(format as FormatExport)) throw new ServiceRefuse(400, "invalid_input", `Format attendu : ${FORMATS_EXPORT.join(", ")}.`);
@@ -59,15 +77,17 @@ export async function demanderExport(c: PoolClient, versionId: string, demandeur
   if (s.distant) throw new ServiceRefuse(409, "export_distant", "Export du fond mondial lu à la demande : non disponible dans ce lot (TER-09). Exporter un jeu importé, ou demander l'extrait par une fiche.");
   exigerUsage(s, "export");
   exigerUsage(s, "telechargement");
-  // L'export se limite au relief : une vue plus large que lui ne produit pas de bords vides.
+  // L'export se limite au relief : une vue plus large que lui n'ajoute rien autour.
   const mesure = mesurerExport(emprise, s.emprise, s.pas);
   if (!mesure) throw new ServiceRefuse(422, "hors_relief", "Cette emprise ne touche pas le relief : rien à exporter.");
   let eq: number | null = null;
   if (format === "geotiff") {
-    const [x0, y0, x1, y1] = await empriseNative(c, s, mesure.emprise);
+    const fenetre = fenetreExport(await empriseNative(c, s, mesure.emprise), s.bornes);
+    if (!fenetre) throw new ServiceRefuse(422, "hors_relief", "Cette emprise ne touche pas le relief : rien à exporter.");
+    const [x0, y0, x1, y1] = fenetre;
     const [{ entete }] = (await c.query<{ entete: { pas: [number, number] } }>("SELECT entete FROM geodata_terrain_versions WHERE id = $1", [versionId])).rows as [{ entete: { pas: [number, number] } }];
     const pixels = Math.ceil((x1 - x0) / entete.pas[0]) * Math.ceil((y1 - y0) / entete.pas[1]);
-    if (pixels > LIMITES_SERVICES.pixelsExport) throw new ServiceRefuse(413, "trop_grand", "Emprise trop grande pour un seul export : zoomez ou choisissez une zone plus petite.");
+    if (pixels > LIMITES_SERVICES.pixelsExport) throw new ServiceRefuse(413, "trop_grand", "Emprise trop grande pour un seul export (25 millions de points au plus) : zoomez ou choisissez une zone plus petite.");
   } else {
     eq = await equidistanceAdmise(c, versionId, equidistance === undefined || equidistance === null ? null : Number(equidistance));
   }
@@ -149,7 +169,8 @@ async function fabriquer(c: PoolClient, stockage: StockageTerrain, t: ExportPris
   exigerUsage(s, "export");
   exigerUsage(s, "telechargement");
   if (t.format === "geotiff") {
-    const [x0, y0, x1, y1] = await empriseNative(c, s, t.emprise);
+    const fenetre = fenetreExport(await empriseNative(c, s, t.emprise), s.bornes);
+    if (!fenetre) throw new Error("fenêtre d'export hors de la grille du relief");
     const [{ cle_stockage: original }] = (await c.query<{ cle_stockage: string }>("SELECT cle_stockage FROM geodata_terrain_fichiers WHERE terrain_version_id = $1 AND role = 'original'", [s.id])).rows as [{ cle_stockage: string }];
     const nom = `${s.cle}-${s.produit.toLowerCase()}.tif`;
     const r = s.referenceVerticale;
@@ -159,12 +180,7 @@ async function fabriquer(c: PoolClient, stockage: StockageTerrain, t: ExportPris
       FADI_UNITE_VERTICALE: "m", FADI_PAS: `${s.pasDeclare.valeur} ${s.pasDeclare.unite}`, FADI_QUALITE: s.qualite.n ? `${s.qualite.etat} ; RMSEz ${s.qualite.rmsez} m ; P95 ${s.qualite.p95} m ; n ${s.qualite.n}` : "non évaluée",
       FADI_LICENCE: s.licence.nom, FADI_ATTRIBUTION: s.attribution, FADI_ETIQUETTE: s.etiquette ?? "",
     };
-    await executer("gdal_translate", [
-      "-q", "-of", "GTiff", "-co", "COMPRESS=DEFLATE", "-projwin", String(x0), String(y1), String(x1), String(y0),
-      ...(vertical ? ["-a_srs", `EPSG:${s.srid}+${vertical}`] : []),
-      ...Object.entries(mo).flatMap(([k, v]) => ["-mo", `${k}=${v}`]),
-      stockage.chemin(original), stockage.chemin(`${dossier}/${nom}`),
-    ], { maxBuffer: 16 * 1024 * 1024 });
+    await decouperGeotiff({ source: stockage.chemin(original), cible: stockage.chemin(`${dossier}/${nom}`), fenetre, nodata: s.nodata, srs: vertical ? `EPSG:${s.srid}+${vertical}` : null, metadonnees: mo });
     return nom;
   }
   const eq = t.equidistance!;
