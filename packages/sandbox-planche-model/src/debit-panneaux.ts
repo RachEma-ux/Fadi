@@ -9,7 +9,8 @@
  * format brut et la source de la matière sont saisis par l'utilisateur, sinon « non évalué ».
  */
 import { ajoutDebitBois, signatureAssemblages } from "./assemblages-bois-calcul.js";
-import { type Contexte, type Id, type Matrice4, type Modele, IDENTITE, appliquer, composer } from "./geometrie-libre.js";
+import { centrePiece } from "./cotes.js";
+import { type Contexte, type Id, type Matrice4, type Modele, IDENTITE, composer } from "./geometrie-libre.js";
 import { type CotePanneau, type MetadonneesPanneau, COTES_PANNEAU, coteDebit } from "./panneaux-bois.js";
 import { type Vec3, dot, len, v3 } from "./vecteur.js";
 import { modeleCompte } from "./variantes-vue.js";
@@ -109,8 +110,7 @@ export function panneauxDuModele(m: Modele, o: { readonly portee: "tout" | "sele
       const mat = occ.materiau ?? matiere;
       if (d.panneau) {
         const p = d.panneau;
-        const centre = appliquer(W, appliquer(p.repere ?? IDENTITE, v3(p.longueur / 2, p.largeur / 2, p.epaisseur)));
-        r.push({ occurrence: occ.id, chemin: ch, repere: occ.repere ?? null, designation: (occ.nom ?? "").trim() || d.nom, panneau: p, ajout: ajoutDebitBois(d), usinages: signatureAssemblages(d), materiau: mat, centre, miseAEchelle: !orthonorme(W) });
+        r.push({ occurrence: occ.id, chemin: ch, repere: occ.repere ?? null, designation: (occ.nom ?? "").trim() || d.nom, panneau: p, ajout: ajoutDebitBois(d), usinages: signatureAssemblages(d), materiau: mat, centre: centrePiece(d, W)!, miseAEchelle: !orthonorme(W) });
       } else parcourir(d.contenu, W, ch, mat, profondeur + 1);
     }
   };
@@ -291,10 +291,10 @@ export function reperesPanneauxRenumerotes(lignes: readonly LignePanneau[], pref
 }
 
 /** Étiquettes : une par pièce physique, retrouvée par son chemin complet, posée au centre de la face du dessus. */
-export function etiquettesPanneaux(m: Modele, lignes: readonly LignePanneau[]): { occurrence: Id; position: Vec3; texte: string }[] {
+export function etiquettesPanneaux(m: Modele, lignes: readonly LignePanneau[]): { occurrence: Id; chemin: readonly Id[]; position: Vec3; texte: string }[] {
   const parChemin = new Map(panneauxDuModele(m).map((p) => [p.chemin.join("/"), p] as const));
   return lignes.flatMap((l) => l.chemins).flatMap((c) => {
     const p = parChemin.get(c.join("/"));
-    return p ? [{ occurrence: p.occurrence, position: p.centre, texte: p.repere ?? "?" }] : [];
+    return p ? [{ occurrence: p.occurrence, chemin: p.chemin.slice(0, -1), position: p.centre, texte: p.repere ?? "?" }] : [];
   });
 }

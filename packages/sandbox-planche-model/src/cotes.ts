@@ -16,7 +16,7 @@
  */
 import { altitudeLue, type ZeroProjet } from "./altitude-zero.js";
 import { type Cote, type DirectionCote, type FormatCote, type ReglagesPlanche, REGLAGES_DEFAUT, type TexteAnnotation } from "./annotations.js";
-import { type Contexte, type Id, type Matrice4, type Modele, type Resultat, appliquer, deplacer, inverserMatrice, matriceChemin } from "./geometrie-libre.js";
+import { type Contexte, type Definition, type Id, IDENTITE, type Matrice4, type Modele, type Resultat, appliquer, deplacer, inverserMatrice, matriceChemin } from "./geometrie-libre.js";
 import { type Vec3, AXE_X, AXE_Y, AXE_Z, add, cross, dist, dot, len, normalize, scale, sub, v3 } from "./vecteur.js";
 
 const PRES = 1e-9;
@@ -578,6 +578,59 @@ function referenceEntite(m: Modele, chemin: readonly Id[] | undefined, id: Id): 
   return null;
 }
 
+/** Centre d'une pièce posée par `W`, où se pose son étiquette : milieu de l'axe d'un profilé, centre du dessus d'un panneau. */
+export function centrePiece(d: Definition, W: Matrice4): Vec3 | null {
+  if (d.piece) return appliquer(W, v3(d.piece.longueur / 2, 0, 0));
+  const p = d.panneau;
+  return p ? appliquer(W, appliquer(p.repere ?? IDENTITE, v3(p.longueur / 2, p.largeur / 2, p.epaisseur))) : null;
+}
+
+/** Centre (monde) de la pièce étiquetée ; null si elle n'est plus à ce chemin. */
+function centreEtiquete(m: Modele, chemin: readonly Id[] | undefined, id: Id): Vec3 | null {
+  const o = contexteDuChemin(m, chemin)?.contexte.occurrences[id];
+  const d = o && m.definitions[o.definition];
+  const W = d && matriceChemin(m, [...(chemin ?? []), id]);
+  return W ? centrePiece(d, W) : null;
+}
+
+/** Chemin de la pièce de cette définition restée à `centre` (monde) : grouper, éclater ou rendre unique change son contexte et parfois son identifiant, sans la déplacer. */
+function retrouverPiece(m: Modele, definition: Id, centre: Vec3): readonly Id[] | null {
+  const chercher = (c: Contexte, chemin: readonly Id[]): readonly Id[] | null => {
+    if (chemin.length > 32) return null;
+    for (const o of Object.values(c.occurrences)) {
+      const ici = [...chemin, o.id];
+      if (o.definition === definition) {
+        const p = centreEtiquete(m, chemin, o.id);
+        if (p && dist(p, centre) < 1e-6) return ici;
+      }
+      const d = m.definitions[o.definition];
+      const r = d ? chercher(d.contenu, ici) : null;
+      if (r) return r;
+    }
+    return null;
+  };
+  return chercher(m.racine, []);
+}
+
+/** L'étiquette suit sa pièce : l'ancre et le texte se décalent ensemble, de ce que le centre de la pièce s'est déplacé. */
+function suivrePiece(avant: Modele, apres: Modele, t: Extract<TexteAnnotation, { genre: "repere" }>): TexteAnnotation | null {
+  const entite = t.entite!;
+  const r0 = centreEtiquete(avant, t.chemin, entite);
+  if (!r0) return null;
+  const r1 = centreEtiquete(apres, t.chemin, entite);
+  if (r1) {
+    const d = sub(r1, r0);
+    return len(d) < 1e-9 ? null : { ...t, ancre: add(t.ancre, d), position: add(t.position, d) };
+  }
+  const definition = contexteDuChemin(avant, t.chemin)?.contexte.occurrences[entite]?.definition;
+  const trouve = definition ? retrouverPiece(apres, definition, r0) : null;
+  if (!trouve) return null;
+  const chemin = trouve.slice(0, -1);
+  const { chemin: _ancien, ...reste } = t;
+  void _ancien;
+  return { ...reste, entite: trouve[trouve.length - 1]!, ...(chemin.length ? { chemin } : {}) };
+}
+
 /** Sommet du contexte situé à `p` (monde), à la tolérance de fusion. */
 function sommetA(m: Modele, chemin: readonly Id[] | undefined, p: Vec3): Id | null {
   const cx = contexteDuChemin(m, chemin);
@@ -592,7 +645,7 @@ function sommetA(m: Modele, chemin: readonly Id[] | undefined, p: Vec3): Id | nu
 /**
  * Après une opération : une cote associée garde la dernière position connue de ses sommets ; une cote dont un sommet a
  * disparu est ré-associée au sommet recréé au même endroit (opérations de solide, épaissir), sinon elle devient
- * orpheline ; l'ancre d'un texte à repère suit le déplacement de son entité. Rend `apres` inchangé si rien ne bouge.
+ * orpheline ; l'ancre d'un texte à repère suit le déplacement de son entité, une étiquette de pièce suit la sienne en entier. Rend `apres` inchangé si rien ne bouge.
  */
 export function suivreAnnotations(avant: Modele, apres: Modele): Modele {
   const a = apres.annotations;
@@ -635,10 +688,15 @@ export function suivreAnnotations(avant: Modele, apres: Modele): Modele {
     }
   }
   for (const t of Object.values(a.textes)) {
-    if (t.genre !== "repere" || !t.entite || t.etiquettePiece) continue;
+    if (t.genre !== "repere" || !t.entite) continue;
     // L'opération a déjà déplacé l'ancre (Redimensionner, Déplacer d'un bloc) : rien à ajouter.
     const t0 = avant.annotations?.textes[t.id];
     if (!t0 || t0.genre !== "repere" || dist(t0.ancre, t.ancre) > 1e-9) continue;
+    if (t.etiquettePiece) {
+      const suivie = suivrePiece(avant, apres, t);
+      if (suivie) (textes ??= { ...a.textes })[t.id] = suivie;
+      continue;
+    }
     const r0 = referenceEntite(avant, t.chemin, t.entite);
     const r1 = referenceEntite(apres, t.chemin, t.entite);
     if (!r0 || !r1 || dist(r0, r1) < 1e-9) continue;

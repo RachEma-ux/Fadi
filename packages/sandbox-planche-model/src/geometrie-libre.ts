@@ -7078,12 +7078,12 @@ export function numeroterPieces(m: Modele, affectations: readonly { readonly occ
   });
 }
 
-/** Étiquettes de pièces (lot L14) : un texte à repère par pièce, au milieu de son axe, portant son repère. */
-export function poserEtiquettesPieces(m: Modele, etiquettes: readonly { readonly occurrence: Id; readonly position: Vec3; readonly texte: string }[]): Resultat & { extra: Id[] } {
+/** Étiquettes de pièces (lot L14) : un texte à repère par pièce, au milieu de son axe, portant son repère ; elle suit sa pièce. */
+export function poserEtiquettesPieces(m: Modele, etiquettes: readonly { readonly occurrence: Id; readonly chemin?: readonly Id[]; readonly position: Vec3; readonly texte: string }[]): Resultat & { extra: Id[] } {
   return modifierAnnotations(m, (a, id) =>
     etiquettes.map((e) => {
       const t = id("t");
-      a.textes[t] = { id: t, genre: "repere", ancre: e.position, entite: e.occurrence, position: add(e.position, v3(0, 0, 0.3)), texte: e.texte, etiquettePiece: true };
+      a.textes[t] = { id: t, genre: "repere", ancre: e.position, entite: e.occurrence, ...(e.chemin?.length ? { chemin: e.chemin } : {}), position: add(e.position, v3(0, 0, 0.3)), texte: e.texte, etiquettePiece: true };
       return t;
     }),
   );
