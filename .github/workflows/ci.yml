@@ -408,6 +408,17 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
+      # AIT-048 (25.12.2026) : inventaire des composants tiers de production et de leurs licences, depuis package-lock.json
+      # (npm sbom, CycloneDX, sans réseau) ; licence non déclarée = avertissement, jamais devinée. Gardé 30 jours.
+      - name: Inventaire des composants tiers et de leurs licences (AIT-048)
+        run: node scripts/ci/inventaire-licences.mjs "$RUNNER_TEMP/inventaire-licences" "$GITHUB_STEP_SUMMARY"
+      - name: Inventaire des licences gardé
+        uses: actions/upload-artifact@v4
+        with:
+          name: inventaire-licences
+          path: ${{ runner.temp }}/inventaire-licences/
+          retention-days: 30
+          if-no-files-found: error
       - run: npm run typecheck
         env:
           NODE_OPTIONS: --max-old-space-size=6144

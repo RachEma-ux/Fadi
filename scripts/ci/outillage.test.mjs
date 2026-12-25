@@ -49,3 +49,21 @@ test("G1-020 : chaque job lourd relève sa mémoire, au départ puis en dernièr
   execFileSync("bash", [script, "debut"], { env, encoding: "utf8" });
   assert.match(execFileSync("bash", [script, "fin"], { env, encoding: "utf8" }), /pic utilisé \d+ Mio, minimum disponible \d+ Mio/);
 });
+
+test("AIT-048 : inventaire des composants tiers et de leurs licences, produit en CI", async () => {
+  const { inventaire, tableau } = await import("./inventaire-licences.mjs");
+  const sbom = { components: [
+    { name: "web", version: "0.1.0", purl: "pkg:npm/%40fadi/web@0.1.0" },
+    { name: "b", version: "1.0.0", purl: "pkg:npm/b@1.0.0", licenses: [{ license: { id: "MIT" } }] },
+    { name: "a", group: "@x", version: "2.0.0", purl: "pkg:npm/%40x/a@2.0.0", licenses: [{ expression: "MIT OR Apache-2.0" }] },
+    { name: "c", version: "3.0.0", purl: "pkg:npm/c@3.0.0" },
+  ] };
+  const composants = inventaire(sbom);
+  assert.deepEqual(composants.map((c) => [c.nom, c.licences.join(";")]), [["@x/a", "MIT OR Apache-2.0"], ["b", "MIT"], ["c", ""]]);
+  const md = tableau(composants);
+  assert.match(md, /\| c \| 3\.0\.0 \| \(non déclarée\) \|/);
+  assert.match(md, /\| MIT \| 1 \|/);
+  const ci = lire(".github/workflows/ci.yml");
+  assert.match(ci, /run: node scripts\/ci\/inventaire-licences\.mjs "\$RUNNER_TEMP\/inventaire-licences" "\$GITHUB_STEP_SUMMARY"/);
+  assert.match(ci, /name: inventaire-licences\n\s+path: \$\{\{ runner\.temp \}\}\/inventaire-licences\//);
+});
