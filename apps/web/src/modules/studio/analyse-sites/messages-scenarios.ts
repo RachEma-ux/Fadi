@@ -25,5 +25,16 @@ export const MESSAGES_SCENARIOS = {
   segmentsRattaches: "{0} segments rattachés à la révision {1}",
   source: "Source",
   titre: "Scénarios de site",
+  elementEcarte: "{0} élément non proposé",
+  elementsEcartes: "{0} éléments non proposés",
+  exemples: "Exemples :",
+  motifsEcart: {
+    "source-non-lisible": "La source n’est pas dans un format, une unité ou un repère pris en charge",
+    "autre-geometrie": "Ce n’est pas une ligne droite",
+    "dans-un-groupe": "L’arête est rangée dans un groupe, donc dans un autre repère",
+    "coordonnees-illisibles": "Les coordonnées ne se lisent pas",
+    "extremite-absente": "Une extrémité manque dans la source",
+    "longueur-nulle": "Les deux extrémités sont au même point",
+  },
   auteurIndisponible: "L’auteur de la source n’est plus disponible.",
 } as const;

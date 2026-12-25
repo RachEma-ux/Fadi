@@ -34,7 +34,9 @@ try {
       if (chemin === "00/planche-1") return r.fulfill({ json: { revision: revisionPlanche, incarnation: INCARNATION, segments: [
         { id: "e1", repere: "local-3d", unite: "m" }, { id: "e2", repere: "local-3d", unite: "m" },
       ] } });
-      if (chemin === "01/variante-1") return r.fulfill({ json: { revision: "rev-7", incarnation: null, segments: [] } });
+      if (chemin === "01/variante-1") return r.fulfill({ json: { revision: "rev-7", incarnation: null, segments: [], ecartes: [
+        { motif: "autre-geometrie", nombre: 2, exemples: ["cercle-1", "texte-1"] }, { motif: "longueur-nulle", nombre: 1, exemples: ["ligne-4"] },
+      ] } });
       return r.fulfill({ status: 404, json: { error: "not_found" } });
     });
     const recus = [];
@@ -79,11 +81,23 @@ try {
     await groupe.getByRole("combobox", { name: /^Source/ }).selectOption("variante-1");
     await groupe.getByText("Aucun segment pris en charge dans cette source : non évalué.", { exact: true }).waitFor();
     assert.equal(await groupe.getByRole("button", { name: /^Rattacher le segment/ }).isDisabled(), true);
+    // Le reste de la source est compté et motivé, section pliée à cible de 44 px.
+    const ecartes = groupe.locator("details.as-scenarios-ecartes");
+    const resumeEcartes = ecartes.locator("summary").filter({ hasText: "3 éléments non proposés" });
+    await resumeEcartes.waitFor();
+    assert.equal(await ecartes.getAttribute("open"), null);
+    assert.ok((await resumeEcartes.boundingBox()).height >= 44);
+    await resumeEcartes.click();
+    await ecartes.getByText("Ce n’est pas une ligne droite", { exact: true }).waitFor();
+    await ecartes.getByText("Les deux extrémités sont au même point", { exact: true }).waitFor();
+    await ecartes.getByText("cercle-1, texte-1", { exact: true }).waitFor();
+    await capture("scenarios-ecartes");
 
     // Sandbox : rattachement explicite, puis conflit après évolution de la planche.
     await groupe.getByLabel("Producteur").selectOption("00");
     await groupe.getByRole("combobox", { name: /^Source/ }).selectOption("planche-1");
     await groupe.getByLabel("Segment physique").selectOption("e1");
+    assert.equal(await ecartes.count(), 0);
     assert.equal(recus.length, 0);
     await groupe.getByRole("button", { name: /^Rattacher le segment à la révision 1$/ }).click();
     await groupe.getByText("Segment rattaché à la révision enregistrée.", { exact: true }).waitFor();

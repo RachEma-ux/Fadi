@@ -56,6 +56,45 @@
   grid-column: 1 / -1;
 }
 
+/* Éléments non proposés : section pliée, cible de 44 px. */
+.analyse-sites .as-scenarios-ecartes {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.analyse-sites .as-scenarios-ecartes > summary {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.analyse-sites .as-scenarios-ecartes > summary::-webkit-details-marker {
+  display: none;
+}
+
+.analyse-sites .as-scenarios-ecartes > summary > svg {
+  flex: none;
+  color: var(--acc);
+}
+
+.analyse-sites .as-scenarios-ecartes[open] > summary > svg {
+  transform: rotate(90deg);
+}
+
+.analyse-sites .as-scenarios-ecartes ul {
+  display: grid;
+  gap: .5rem;
+  margin: 0;
+  padding-inline-start: 1.5rem;
+}
+
+.analyse-sites .as-scenarios-ecartes li {
+  overflow-wrap: anywhere;
+}
+
 .analyse-sites .as-scenarios label {
   display: grid;
   gap: .25rem;

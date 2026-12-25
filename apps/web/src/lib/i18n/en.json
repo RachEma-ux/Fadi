@@ -22320,5 +22320,14 @@
 "D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment.",
 "Annuler le plan": "Cancel plan",
 "Reprendre le plan": "Resume plan",
-"Nom de la source non évalué": "Source name not evaluated"
+"Nom de la source non évalué": "Source name not evaluated",
+"{0} élément non proposé": "{0} item not offered",
+"{0} éléments non proposés": "{0} items not offered",
+"Exemples :": "Examples:",
+"La source n’est pas dans un format, une unité ou un repère pris en charge": "The source is not in a supported format, unit or coordinate frame",
+"Ce n’est pas une ligne droite": "It is not a straight line",
+"L’arête est rangée dans un groupe, donc dans un autre repère": "The edge sits inside a group, so in another coordinate frame",
+"Les coordonnées ne se lisent pas": "The coordinates cannot be read",
+"Une extrémité manque dans la source": "An end point is missing from the source",
+"Les deux extrémités sont au même point": "Both end points are at the same place"
 }
