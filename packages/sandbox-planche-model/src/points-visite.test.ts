@@ -122,7 +122,8 @@ describe("points de visite", () => {
     };
     // Valeurs fictives.
     for (const texte of ["Coin nord : 12.345678, -9.876543", "Coin nord : ١٢.٣٤٥٦٧٨, -٩.٨٧٦٥٤٣", "Coin nord : 12.345\ufe0f678, -9.876543"]) retenu(avec({ texte }), texte);
-    for (const lien of ["https://exemple.com/?q=12.345678%2C-9.876543", "https://exemple.com/?q=12.345678%252C-9.876543", "https://www.google.com/maps/place/x", "https://www.bing.com/maps?x=1", "https://waze.com/ul", "https://yandex.com/maps/1"]) retenu(avec({ lien }), lien);
+    for (const lien of ["https://exemple.com/?q=12.345678%2C-9.876543", "https://exemple.com/?q=12.345678%252C-9.876543", "https://www.google.com/maps/place/x", "https://www.bing.com/maps?x=1", "https://waze.com/ul", "https://yandex.com/maps/1", "https://exemple.com/?a=%FF&q=12.345678%2C-9.876543", "https://exemple.com/?q=12.345678%FF%2C-9.876543", "https://earth.google.com/web/x", "https://cartes.gouv.fr/x", "https://mapy.com/x", "https://bit.ly/x"]) retenu(avec({ lien }), lien);
+    for (const lien of ["https://exemple.com/remise?p=10%", "https://chat.com/a", "https://exemple.com/caf%C3%A9"]) expect(pointsPourClient(avec({ lien })), lien).toHaveLength(1);
     const renomme = (f: (a: { locaux: Record<Id, { nom: string }>; niveaux: Record<Id, { nom: string }> }) => void) => modifierAnnotations(modele, (a) => f(a as never)).modele;
     retenu(avec({}, renomme((a) => { a.locaux[local] = { ...a.locaux[local]!, nom: "Bureau 12.345678, -9.876543" }; })), "nom du local");
     retenu(avec({}, renomme((a) => { for (const id of Object.keys(a.niveaux)) a.niveaux[id] = { ...a.niveaux[id]!, nom: "RDC 12.345678, -9.876543" }; })), "nom du niveau");

@@ -1,13 +1,13 @@
 import { parentPort } from "node:worker_threads";
-import { copieDeConsultation, copieSansPosition, FORMAT_PUBLICATION, presentationSansPosition } from "@parcours/sandbox-planche-model";
+import { copieDeConsultation, copieSansPosition, FORMAT_PUBLICATION, presentationSansPosition, type CopieDeConsultation } from "@parcours/sandbox-planche-model";
 import type { ContenuALire, Demande, Reponse } from "./lecture-isolee.js";
 
 const base64 = (o: Uint8Array) => Buffer.from(o.buffer, o.byteOffset, o.byteLength).toString("base64");
 
 function lire(c: ContenuALire, avecCopie: boolean): Reponse {
   if (c.genre !== "presentation") {
-    const copie = c.genre === "planche" ? copieSansPosition(JSON.parse(c.modele), c.nom, { connus: c.connus }) : copieDeConsultation(JSON.parse(c.modele), c.nom, c);
-    return copie.ok ? { ok: true, copie: avecCopie ? JSON.stringify(copie.modele) : "", sonsRetires: [], facesRetirees: copie.facesRetirees, ...("pointsRetenus" in copie ? { pointsRetenus: copie.pointsRetenus } : {}) } : copie;
+    const copie: CopieDeConsultation = c.genre === "planche" ? copieSansPosition(JSON.parse(c.modele), c.nom, { connus: c.connus }) : copieDeConsultation(JSON.parse(c.modele), c.nom, c);
+    return copie.ok ? { ok: true, copie: avecCopie ? JSON.stringify(copie.modele) : "", sonsRetires: [], facesRetirees: copie.facesRetirees, ...(copie.pointsRetenus ? { pointsRetenus: copie.pointsRetenus } : {}) } : copie;
   }
   const copie = presentationSansPosition(c.publication);
   if (!copie.ok) return copie;

@@ -38,6 +38,11 @@
   width: 44px;
   color: var(--visite-choix);
 }
+.visite-auteur-signe {
+  margin-inline-end: 6px;
+  vertical-align: middle;
+  color: var(--visite-choix);
+}
 .visite-auteur-onglets,
 .visite-auteur-duo {
   display: flex;
@@ -70,7 +75,7 @@
   font-size: 16px;
   resize: vertical;
 }
-.visite-auteur.visite-auteur [aria-invalid] {
+.visite-auteur.visite-auteur :is(input:not([type="checkbox"]), textarea)[aria-invalid] {
   border-color: var(--visite-choix);
 }
 .visite-auteur.visite-auteur :is(input, textarea, select):focus-visible {
@@ -98,7 +103,7 @@
   border: 1px solid var(--visite-ici);
   border-radius: 12px;
 }
-.visite-auteur .visite-auteur-erreur {
+.visite-auteur.visite-auteur .visite-auteur-erreur {
   font-weight: 600;
   color: var(--visite-choix);
 }

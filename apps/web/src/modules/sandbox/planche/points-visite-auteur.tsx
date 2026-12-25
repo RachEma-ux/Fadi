@@ -7,7 +7,7 @@
 import {
   NOM_POINT_MAX, TEXTE_POINT_MAX, creerPointVisite, deplacerPointVisite, locauxTries, modifierPointVisite, mursDuModele, objetDuPointPresent,
   pointsPlaces, pointsRefuses, pointsVisiteDe, supprimerPointVisite,
-  type AncrePoint, type ErreurPoint, type Id, type Modele, type PointVisite, type ResultatPoint,
+  type AncrePoint, type ControleLieu, type ErreurPoint, type Id, type Modele, type PointVisite, type ResultatPoint,
 } from "@parcours/sandbox-planche-model";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { t } from "../messages";
@@ -17,16 +17,16 @@ import "./points-visite-auteur.css";
 
 const picto = (nom: string) => <Pictogramme picto={{ nom, source: "tabler", teinte: "camera" }} />;
 
-/** Nom de l'objet d'un point, tel qu'il se lit dans la Planche. */
+/** Nom de l'objet d'un point, tel qu'il se lit dans la Planche ; sans nom, son genre (jamais un identifiant). */
 export function nomDeLAncre(m: Modele, a: AncrePoint): string {
   if (a.genre === "local") {
     const l = m.annotations?.locaux?.[a.id];
-    return l ? `${l.numero} ${l.nom}`.trim() : a.id;
+    return (l && `${l.numero} ${l.nom}`.trim()) || t("planche.visite.points.sans-nom-local");
   }
-  if (a.genre === "baie") return a.id;
+  if (a.genre === "baie") return t("planche.visite.points.sans-nom-baie");
   const occurrence = a.genre === "mur" ? mursDuModele(m).find((w) => w.id === a.id)?.occurrence : a.id;
   const o = occurrence ? m.racine.occurrences[occurrence] : undefined;
-  return o?.nom || (o && m.definitions[o.definition]?.nom) || a.id;
+  return o?.nom || (o && m.definitions[o.definition]?.nom) || t(`planche.visite.points.sans-nom-${a.genre}`);
 }
 
 /** Range un point devant ou derrière son voisin de la même liste (points ou étapes), en un seul pas. */
@@ -66,11 +66,13 @@ interface Fiche {
   readonly montrer: boolean;
 }
 
-export function PanneauPointsVisite({ modele, lecture, localCourant, appliquer, viser, onFermer }: {
+export function PanneauPointsVisite({ modele, lecture, localCourant, ditLeLieu, appliquer, viser, onFermer }: {
   readonly modele: Modele;
   readonly lecture: boolean;
   /** Pièce où se trouve l'auteur : proposée d'abord pour un texte d'étape. */
   readonly localCourant: Id | null;
+  /** Le contrôle qu'applique le lien client : un point retenu là-bas est annoncé ici. */
+  readonly ditLeLieu: ControleLieu;
   readonly appliquer: (modele: Modele, libelle: string) => void;
   /** Attend un objet touché dans la vue ; `null` si le signal l'interrompt. */
   readonly viser: (signal: AbortSignal) => Promise<AncrePoint | null>;
@@ -89,7 +91,7 @@ export function PanneauPointsVisite({ modele, lecture, localCourant, appliquer, 
   const places = pointsPlaces(modele);
   const etapes = places.filter((x) => x.point.ancre.genre === "local");
   const points = places.filter((x) => x.point.ancre.genre !== "local");
-  const refuses = new Set(pointsRefuses(modele).map((p) => p.id));
+  const refuses = new Set(pointsRefuses(modele, ditLeLieu).map((p) => p.id));
   const sansTexte = locauxTries(modele).filter((l) => !etapes.some((x) => x.point.ancre.id === l.id));
 
   const rendre = (r: ResultatPoint, libelle: string): boolean => {
@@ -250,14 +252,15 @@ export function PanneauPointsVisite({ modele, lecture, localCourant, appliquer, 
         <ul>
           {liste.map(({ point: p, place }, rang) => {
             const present = objetDuPointPresent(modele, p);
+            const retenu = !present ? "disparu" : refuses.has(p.id) ? "situe" : p.montrer && !place ? "masque" : null;
             const niveau = place?.niveau ? modele.annotations?.niveaux?.[place.niveau]?.nom : null;
             return (
-              <li key={p.id} data-visite-auteur-point={p.id} data-alerte={present && !refuses.has(p.id) ? undefined : ""}>
+              <li key={p.id} data-visite-auteur-point={p.id} data-alerte={retenu ?? undefined}>
                 {lecture ? null : present ? poignee(p) : <span className="visite-auteur-alerte">{picto("alert-triangle")}</span>}
                 <div>
                   <b translate="no">{p.nom}</b>
                   <small>
-                    {!present ? t("planche.visite.points.disparu") : refuses.has(p.id) ? t("planche.visite.points.situe")
+                    {retenu ? <>{present && <span className="visite-auteur-signe">{picto("alert-triangle")}</span>}{t(`planche.visite.points.${retenu}`)}</>
                       : <>{niveau && <><span translate="no">{niveau}</span> · </>}{t(p.montrer ? "planche.visite.points.visible" : "planche.visite.points.prive")}</>}
                   </small>
                   {!present && !lecture && (
