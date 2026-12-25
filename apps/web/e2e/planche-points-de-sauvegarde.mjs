@@ -14,6 +14,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-points-de-sauvegarde";
@@ -88,7 +89,7 @@ const poserJalon = async (nom, attendus) => {
   await page.locator("[data-planche-mesures-jalon]").waitFor({ timeout: 5000 });
   await page.locator("[data-planche-mesures]").fill(nom);
   await page.locator("[data-planche-mesures]").press("Enter");
-  await page.waitForFunction((n) => document.querySelectorAll("[data-planche-versions-jalon]").length === n, attendus, { timeout: 5000 }).catch(() => undefined);
+  await attendu(page.waitForFunction((n) => document.querySelectorAll("[data-planche-versions-jalon]").length === n, attendus, { timeout: 5000 }), "jalon ajouté à la liste");
 };
 /** Jalons listés : nom et empreinte courte, dans l'ordre du panneau. */
 const jalons = () =>
@@ -125,7 +126,7 @@ await page.screenshot({ path: `${OUT}/r-1-points-de-sauvegarde.png` });
 // --- Variante parallèle dérivée du premier point --------------------------------------------------------------------
 await choisirJalon("Esquisse");
 await racine.locator("[data-planche-versions-deriver]").click();
-await page.waitForFunction((n) => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") !== n, origineNom, { timeout: 10000 }).catch(() => undefined);
+await attendu(page.waitForFunction((n) => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") !== n, origineNom, { timeout: 10000 }), "variante ouverte (nom changé)");
 await page.waitForTimeout(800);
 await versions();
 const origineTexte = (await racine.locator("[data-planche-versions-origine]").textContent().catch(() => "")) ?? "";
@@ -138,7 +139,7 @@ check("un dessin dans la variante", (await definitions()) === 2 && varianteModel
 await page.screenshot({ path: `${OUT}/r-2-variante.png` });
 await versions();
 await racine.locator("[data-planche-versions-ouvrir-origine]").click();
-await page.waitForFunction((n) => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") === n, origineNom, { timeout: 10000 }).catch(() => undefined);
+await attendu(page.waitForFunction((n) => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") === n, origineNom, { timeout: 10000 }), "Planche d'origine rouverte");
 await page.waitForTimeout(800);
 check("variantes parallèles : la Planche d'origine n'a pas bougé", (await occurrences()) === origineModele);
 await versions();
@@ -148,16 +149,16 @@ check("l'origine liste sa variante, dérivée de « Esquisse »", !!varianteId &
 // --- Après rechargement de la page -----------------------------------------------------------------------------------
 await page.reload();
 await ouvrirPlanche();
-await page.waitForFunction((n) => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") === n, origineNom, { timeout: 10000 }).catch(() => undefined);
+await attendu(page.waitForFunction((n) => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") === n, origineNom, { timeout: 10000 }), "Planche d'origine rouverte une seconde fois");
 check("rechargement : la Planche d'origine se rouvre, intacte", (await nomCourant()) === origineNom && (await occurrences()) === origineModele, String(await nomCourant()));
 await versions();
-await racine.locator("[data-planche-versions-jalon]").first().waitFor({ timeout: 10000 }).catch(() => undefined);
+await attendu(racine.locator("[data-planche-versions-jalon]").first().waitFor({ timeout: 10000 }), "jalons listés");
 const apres = await jalons();
 check("rechargement : les deux points de sauvegarde, mêmes noms et mêmes empreintes", JSON.stringify(apres) === JSON.stringify(avant), JSON.stringify(apres));
 check("rechargement : la variante est toujours listée", (await racine.locator(`[data-planche-versions-variante="${varianteId}"]`).count()) === 1);
 await choisirJalon("Esquisse");
 await deuxTemps("g");
-await racine.locator("[data-planche-consultation]").waitFor({ timeout: 5000 }).catch(() => undefined);
+await attendu(racine.locator("[data-planche-consultation]").waitFor({ timeout: 5000 }), "consultation du jalon ouverte");
 await page.waitForTimeout(400);
 const bandeau = (await racine.locator("[data-planche-consultation]").textContent().catch(() => "")) ?? "";
 check("rechargement : consulter « Esquisse » rend son modèle (un seul groupe)", bandeau.includes("« Esquisse »") && (await definitions()) === 1, bandeau);
@@ -165,7 +166,7 @@ await page.screenshot({ path: `${OUT}/r-3-apres-rechargement.png` });
 await deuxTemps("g");
 check("fin de consultation : état courant rendu", (await racine.locator("[data-planche-consultation]").count()) === 0 && (await occurrences()) === origineModele);
 if (varianteId) await ouvrirDepuisMenu(varianteId);
-await page.waitForFunction((n) => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") === n, varianteNom, { timeout: 10000 }).catch(() => undefined);
+await attendu(page.waitForFunction((n) => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") === n, varianteNom, { timeout: 10000 }), "variante rouverte");
 check("rechargement : la variante se rouvre avec son dessin", (await nomCourant()) === varianteNom && (await occurrences()) === varianteModele, `${await nomCourant()} ; ${await definitions()} groupe(s)`);
 await versions();
 check("rechargement : la variante garde son origine", ((await racine.locator("[data-planche-versions-origine]").textContent().catch(() => "")) ?? "").includes("jalon « Esquisse »"));
