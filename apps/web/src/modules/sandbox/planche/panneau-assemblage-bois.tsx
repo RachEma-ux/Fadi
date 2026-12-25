@@ -6,6 +6,7 @@ import {
 import type { ReactNode } from "react";
 import { t, type CleMessage } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
+import { ChampNombre } from "./champ-nombre";
 import { afficherRaccourci } from "./outils-planche";
 import { type SaisieAssemblageBois, ecrireDecimales, lireSaisieAssemblage, texteMm, texteNombre } from "./saisie-assemblage-bois";
 import { IconeAssemblageBois, SchemaAssemblageBois } from "./schema-assemblage-bois";
@@ -64,7 +65,7 @@ export function PanneauAssemblageBois({ saisie, onSaisie, lecture, modele, erreu
     <label key={c.cle} className="planche-assemblage-champ">
       <span>{nomChamp(type, c.cle)}</span>
       <span className="planche-assemblage-saisie">
-        <input value={saisie.valeurs[type]?.[c.cle] ?? ""} inputMode={c.unite === "nombre" ? "numeric" : "decimal"} disabled={fige} data-assemblage-champ={c.cle}
+        <ChampNombre value={saisie.valeurs[type]?.[c.cle] ?? ""} inputMode={c.unite === "nombre" ? "numeric" : "decimal"} disabled={fige} data-assemblage-champ={c.cle}
           onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter" && pret) onConfirmer(); }}
           onChange={(e) => onSaisie({ ...saisie, valeurs: { ...saisie.valeurs, [type]: { ...saisie.valeurs[type], [c.cle]: ecrireDecimales(e.target.value) } } })} />
         <i>{c.unite === "longueur" ? "mm" : c.unite === "angle" ? "°" : ""}</i>
