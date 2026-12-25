@@ -25,6 +25,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { inscrire } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -199,7 +200,7 @@ try {
 
     const lecteur = await open(reader.ctx, `/projets/${pid}?module=collaboration`, "fr", viewport);
     await lecteur.locator("#collab-members").waitFor();
-    await lecteur.waitForLoadState("networkidle").catch(() => undefined);
+    await attendu(lecteur.waitForLoadState("networkidle"), "avant « Collaboration (…) : aucune section « Historique » pour le lecteur »");
     check(`Collaboration (${nom}) : aucune section « Historique » pour le lecteur`, (await lecteur.locator("[data-historique-projet]").count()) === 0);
     await lecteur.close();
 

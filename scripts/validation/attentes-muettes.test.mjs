@@ -11,11 +11,16 @@ import { test } from "node:test";
 const E2E = new URL("../../apps/web/e2e/", import.meta.url);
 const REPRISES = [
   "accueils-design", "atelier-automatisation", "atelier-barre", "atelier-canevas", "atelier-echanges",
-  "atelier-nouveau", "atelier-versions", "calcul-coupure-reseau", "comptes-admin", "extensions-ecarts", "geodata",
-  "interface-anglais", "organisations", "p2-automatisation", "p2-coordination", "p2-reseaux", "parcours-scenario",
-  "planche-points-de-sauvegarde", "planche-versions", "porte-p1-p2", "recette-p118", "revue-externe",
-  "sandbox-module", "studio-accessibilite", "studio-domaines", "studio-g1", "studio-hors-ligne", "studio-navigation",
-  "studio-preuves-b", "studio-preuves-d1", "studio-w3c",
+  "atelier-nouveau", "atelier-versions", "calcul-coupure-reseau", "collaboration-audience", "communication",
+  "comptes-admin", "design-releve", "extensions-ecarts", "extensions-outil", "geodata", "interface-anglais",
+  "journal-activite", "organisations", "organisations-participation-final", "p2-automatisation", "p2-bois-tolerie",
+  "p2-coordination", "p2-documentation", "p2-reseaux", "p2-structure", "parcours-scenario",
+  "planche-points-de-sauvegarde", "planche-versions", "porte-p1-p2", "portees-etroites", "position-membres",
+  "projet-contenus", "recette-p118", "revue-externe", "sandbox-axes", "sandbox-module", "sandbox-origine",
+  "sandbox-reperes", "studio-accessibilite", "studio-corpus-references", "studio-domaines", "studio-dossier",
+  "studio-espace", "studio-exemple-p118", "studio-g1", "studio-hors-ligne", "studio-memoire",
+  "studio-mesures-chargement", "studio-navigation", "studio-preuves-a", "studio-preuves-b", "studio-preuves-d1",
+  "studio-rendu", "studio-w3c",
 ];
 const AVALE = /\.catch\(\(\) ?=> ?(\{\}|undefined|null|false)\)/, ATTENTE = /\bwaitFor\w*\(/;
 

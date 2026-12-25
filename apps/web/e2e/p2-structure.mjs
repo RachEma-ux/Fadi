@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreOuvert, attendreRevisionSuivante } from "./lib-revision.mjs";
+import { attendu } from "./lib-attente.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -111,7 +112,7 @@ mod = (await modele()).modele;
 const poteaux = Object.values(mod.objets).filter((o) => o.classe === "poteau" && o.proprietes?.trame?.valeur === trame.id);
 const poutres = Object.values(mod.objets).filter((o) => o.classe === "poutre" && o.params.trameId === trame.id);
 check("génération : 6 poteaux (classe du socle, 200 × 200, béton déclaré) et 7 poutres (I 100 × 200, axe à 2,9 m) créés en une révision, rattachés à la trame", poteaux.length === 6 && poutres.length === 7 && Math.abs(poutres[0].params.za - 2.9) < 1e-9 && poteaux[0].params.formeId === "rectangle" && mod.objets[trame.id].params.generation?.poutres === 7, JSON.stringify({ poteaux: poteaux.length, poutres: poutres.length, za: poutres[0]?.params.za }));
-await page.waitForFunction(() => document.querySelectorAll(".plan2d .obj-poutre").length >= 7, null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelectorAll(".plan2d .obj-poutre").length >= 7, null, { timeout: 15000 }), "avant « plan : les poutres se dessinent dans le même plan que le bâtiment (bandes de section), … »");
 check("plan : les poutres se dessinent dans le même plan que le bâtiment (bandes de section), les poteaux comme ceux de P.118", (await page.locator(".plan2d .obj-poutre").count()) === 7);
 await page.screenshot({ path: `${OUT}/p2-structure-trame.png` });
 

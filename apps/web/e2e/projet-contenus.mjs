@@ -12,6 +12,7 @@ import { chromium } from "playwright";
 import pg from "pg";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 import { partagerEnBase, retirerPartagesEnBase } from "./lib-partage-sql.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "atelier-captures/projet-contenus";
@@ -268,7 +269,7 @@ async function coupure(nom, i, couper, retablir) {
   await page.screenshot({ path: `${OUT}/membre-planche-390.png` });
   await couper();
   await page.clock.fastForward(25_000);
-  await page.locator("[data-contenu-page='indisponible']").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  await attendu(page.locator("[data-contenu-page='indisponible']").waitFor({ timeout: 15_000 }), "avant « … coupe l'onglet déjà ouvert à la lecture suivante »");
   check(`${nom} coupe l'onglet déjà ouvert à la lecture suivante`, (await page.locator("[data-contenu-page='indisponible']").count()) === 1 && (await page.locator("[data-consultation='pret']").count()) === 0);
   const garde = await page.evaluate(async () => { const bases = await indexedDB.databases(); let x = JSON.stringify({ ...localStorage, ...sessionStorage }); for (const { name } of bases) { const db = await new Promise((r) => { const q = indexedDB.open(name); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); if (!db) continue; for (const s of db.objectStoreNames) x += JSON.stringify(await new Promise((r) => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => r(q.result); q.onerror = () => r([]); })); db.close(); } return x; });
   check(`${nom} : rien du contenu ne reste dans le navigateur du membre`, !garde.includes("contenu-montre") && !garde.includes("projet-contenus"));
