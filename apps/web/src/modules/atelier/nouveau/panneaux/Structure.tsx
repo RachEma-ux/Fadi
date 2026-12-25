@@ -5,21 +5,17 @@
  * du projet (D-180) ; la masse n'existe que si la masse linéique est sourcée (R3).
  */
 import { useState } from "react";
-import { aireSection, designationSection, FORMES_SECTION, LIBELLES_FORME, longueurBarre, longueurPoutre, maillageObjet, nommerAxes, objetsDeTrame, planGeneration, volumeMaillage, type Commande, type FormeSection, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2, accord } from "@parcours/atelier-model";
-import { etatUi, type EtatUi } from "../etat-ui";
+import { FORMES_SECTION, LIBELLES_FORME, nommerAxes, objetsDeTrame, planGeneration, type Commande, type FormeSection, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2, accord } from "@parcours/atelier-model";
+import { type EtatUi } from "../etat-ui";
 import { NOMBRES } from "../../../../lib/i18n";
 import { lireNombre as nombre } from "../../../../lib/non-evalue";
+import { FORMES_ARMATURE, MATERIAUX, ROLES, TYPES_ASSEMBLAGE, TYPES_SOUDURE } from "./modification/structure";
 
 const fmt = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
 const nomDe = (o: OccurrenceQuelconque) => ((o.params as unknown as { nom?: string | null }).nom ?? null) || o.id;
 type OnCommandes = ((commandes: Commande[], label: string) => void) | undefined;
 const P = (x: number, y: number): Point2 => ({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, frame: "local", unit: "m" });
 const mm = (v: string): { value: number; unit: "m" } | null => { const n = Number(v.replace(",", ".")); return Number.isFinite(n) && n > 0 ? { value: n / 1000, unit: "m" } : null; };
-const MATERIAUX = [["acier", "Acier"], ["beton", "Béton"], ["bois", "Bois"], ["autre", "Autre (déclaré)"]] as const;
-const ROLES = [["poutre", "Poutre"], ["longrine", "Longrine"], ["contreventement", "Contreventement"], ["tirant", "Tirant"], ["lisse", "Lisse"], ["panne", "Panne"], ["chevron", "Chevron"], ["diagonale", "Diagonale"]] as const;
-const TYPES_ASSEMBLAGE = [["platine-about", "Platine d'about"], ["platine-pied", "Platine de pied"], ["gousset", "Gousset"], ["cornieres", "Cornières"], ["eclisse", "Éclisse"]] as const;
-const TYPES_SOUDURE = [["angle", "Soudure d'angle"], ["bout-a-bout", "Bout à bout"], ["bouchon", "Bouchon"]] as const;
-const FORMES_ARMATURE = [["droite", "Barre droite"], ["cadre", "Cadre"], ["etrier", "Étrier"], ["epingle", "Épingle"], ["u", "U"]] as const;
 const ELEMENTS = ["poutre", "poteau", "plaque"];
 const BETON = ["poutre", "poteau", "plaque", "dalle"];
 
@@ -186,8 +182,6 @@ export function FicheTrame({ o, etat, readOnly, onCommandes }: { o: Occurrence<"
   return (
     <div className="fiche-structure" data-fiche-trame>
       <dl className="inspecteur-champs">
-        <div className="champ"><dt>Files</dt><dd>{o.params.files.map((f) => `${f.nom} (${fmt(f.position)})`).join(", ")}</dd></div>
-        <div className="champ"><dt>Rangs</dt><dd>{o.params.rangs.map((r) => `${r.nom} (${fmt(r.position)})`).join(", ")}</dd></div>
         <div className="champ"><dt>Déjà généré</dt><dd data-trame-generes>{generes.length ? `${accord(generes.filter((x) => x.classe === "poteau").length, "poteau", "poteaux")}, ${accord(generes.filter((x) => x.classe === "poutre").length, "poutre")}` : "rien"}</dd></div>
       </dl>
       <fieldset className="generation-trame">
@@ -371,100 +365,5 @@ export function OutilCoulage({ etat, ui, readOnly, onCommandes }: { etat: Modele
       <label className="case"><input type="checkbox" checked={prefabrique} onChange={(e) => setPrefabrique(e.target.checked)} /> Lot préfabriqué</label>
       <div className="boutons"><button type="button" data-coulage-creer disabled={readOnly || !onCommandes || !ui.niveauId} onClick={creer}>Créer le coulage</button></div>
     </section>
-  );
-}
-
-const NON_EVALUEE = "non évaluée";
-
-export function FichePoutre({ o, etat }: { o: Occurrence<"poutre">; etat: ModeleAtelier }) {
-  const L = longueurPoutre(o.params);
-  const sec = o.params.section;
-  const coulage = Object.values(etat.objets).find((c): c is Occurrence<"coulage"> => c.classe === "coulage" && c.params.elements.includes(o.id));
-  return (
-    <div className="fiche-structure" data-fiche-poutre>
-      <dl className="inspecteur-champs">
-        <div className="champ"><dt>Rôle</dt><dd>{ROLES.find(([v]) => v === o.params.role)?.[1] ?? o.params.role}</dd></div>
-        <div className="champ"><dt>Section</dt><dd data-poutre-section>{designationSection(sec)}</dd></div>
-        {sec.profil && <div className="champ"><dt>Source du profil</dt><dd data-poutre-source translate="no">{sec.profil.source}</dd></div>}
-        <div className="champ"><dt>Longueur</dt><dd data-poutre-longueur>{fmt(L)} m{Math.abs(o.params.za - o.params.zb) > 1e-9 ? " (incliné)" : ""}</dd></div>
-        <div className="champ"><dt>Volume</dt><dd>{fmt(aireSection(sec) * L)} m³</dd></div>
-        <div className="champ"><dt>Masse</dt><dd data-poutre-masse>{sec.masseLineique === null ? `${NON_EVALUEE} (aucune masse linéique sourcée)` : `${fmt(sec.masseLineique * L, 1)} kg`}</dd></div>
-        <div className="champ"><dt>Matériau</dt><dd>{MATERIAUX.find(([v]) => v === o.params.materiau)?.[1]}{o.params.materiauNom ? ` · ${o.params.materiauNom}` : ""}{o.params.prefabrique ? " · préfabriqué" : ""}</dd></div>
-        {o.params.trameId && <div className="champ"><dt>Trame</dt><dd>{o.params.trameId}</dd></div>}
-        {coulage && <div className="champ"><dt>Coulage</dt><dd>{coulage.params.nom}</dd></div>}
-      </dl>
-    </div>
-  );
-}
-
-export function FichePlaque({ o }: { o: Occurrence<"plaque"> }) {
-  return (
-    <div className="fiche-structure" data-fiche-plaque>
-      <dl className="inspecteur-champs">
-        <div className="champ"><dt>Épaisseur</dt><dd>{Math.round(o.params.epaisseur.value * 1000)} mm · base {fmt(o.params.z)} m</dd></div>
-        <div className="champ"><dt>Matériau</dt><dd>{MATERIAUX.find(([v]) => v === o.params.materiau)?.[1]}{o.params.materiauNom ? ` · ${o.params.materiauNom}` : ""}{o.params.prefabrique ? " · préfabriqué" : ""}</dd></div>
-        <div className="champ"><dt>Masse</dt><dd>{NON_EVALUEE} (aucune densité sourcée)</dd></div>
-      </dl>
-    </div>
-  );
-}
-
-export function FicheAssemblageStructurel({ o, etat }: { o: Occurrence<"assemblage-structurel">; etat: ModeleAtelier }) {
-  const b = o.params.boulons;
-  return (
-    <div className="fiche-structure" data-fiche-assemblage-structurel>
-      <dl className="inspecteur-champs">
-        <div className="champ"><dt>Type</dt><dd>{TYPES_ASSEMBLAGE.find(([v]) => v === o.params.type)?.[1]}</dd></div>
-        <div className="champ"><dt>Éléments reliés</dt><dd data-assemblage-structurel-elements>{o.params.elements.map((id) => (etat.objets[id] ? nomDe(etat.objets[id]!) : `${id} (absent)`)).join(", ")}</dd></div>
-        <div className="champ"><dt>Platine</dt><dd>{Math.round(o.params.platine.largeur.value * 1000)} × {Math.round(o.params.platine.hauteur.value * 1000)} × {Math.round(o.params.platine.epaisseur.value * 1000)} mm</dd></div>
-        <div className="champ"><dt>Boulons</dt><dd data-assemblage-structurel-boulons>{b ? `${b.rangees * b.parRangee} × Ø ${Math.round(b.diametre.value * 1000)} mm, entraxe ${Math.round(b.entraxe.value * 1000)} mm` : "aucun"}</dd></div>
-      </dl>
-      <p className="inspecteur-aide">Géométrie seulement : la résistance de l'assemblage n'est pas évaluée.</p>
-    </div>
-  );
-}
-
-export function FicheSoudure({ o, etat }: { o: Occurrence<"soudure">; etat: ModeleAtelier }) {
-  return (
-    <div className="fiche-structure" data-fiche-soudure>
-      <dl className="inspecteur-champs">
-        <div className="champ"><dt>Type</dt><dd>{TYPES_SOUDURE.find(([v]) => v === o.params.type)?.[1]}{o.params.intermittente ? " · intermittente" : ""}</dd></div>
-        <div className="champ"><dt>Éléments</dt><dd>{[o.params.a, o.params.b].map((id) => (etat.objets[id] ? nomDe(etat.objets[id]!) : `${id} (absent)`)).join(" / ")}</dd></div>
-        <div className="champ"><dt>Gorge</dt><dd>{Math.round(o.params.gorge.value * 1000)} mm</dd></div>
-        <div className="champ"><dt>Longueur de cordon</dt><dd>{fmt(o.params.longueur.value)} m</dd></div>
-      </dl>
-    </div>
-  );
-}
-
-export function FicheArmature({ o, etat }: { o: Occurrence<"armature">; etat: ModeleAtelier }) {
-  const Lu = longueurBarre(o.params);
-  return (
-    <div className="fiche-structure" data-fiche-armature>
-      <dl className="inspecteur-champs">
-        <div className="champ"><dt>Forme</dt><dd>{FORMES_ARMATURE.find(([v]) => v === o.params.forme)?.[1]} · Ø {Math.round(o.params.diametre.value * 1000)} mm</dd></div>
-        <div className="champ"><dt>Hôte</dt><dd>{o.params.hoteId ? (etat.objets[o.params.hoteId] ? nomDe(etat.objets[o.params.hoteId]!) : `${o.params.hoteId} (absent)`) : "aucun"}</dd></div>
-        <div className="champ"><dt>Barres</dt><dd data-armature-longueur>{o.params.nombre} × {fmt(Lu)} m = {fmt(Lu * o.params.nombre)} m{o.params.espacement ? ` · espacement ${Math.round(o.params.espacement.value * 1000)} mm` : ""}</dd></div>
-        <div className="champ"><dt>Nuance</dt><dd>{o.params.nuance ?? NON_EVALUEE}</dd></div>
-        <div className="champ"><dt>Masse</dt><dd>{NON_EVALUEE} (aucune densité sourcée)</dd></div>
-      </dl>
-    </div>
-  );
-}
-
-export function FicheCoulage({ o, etat, readOnly, onCommandes }: { o: Occurrence<"coulage">; etat: ModeleAtelier; readOnly: boolean; onCommandes?: OnCommandes }) {
-  const elements = o.params.elements.map((id) => etat.objets[id]).filter((x): x is OccurrenceQuelconque => !!x);
-  const volume = elements.reduce((s, e) => { const m = maillageObjet(etat, e); return s + (m ? volumeMaillage(m) : 0); }, 0);
-  const ui = etatUi.get();
-  const ajoutables = ui.selection.filter((id) => etat.objets[id] && BETON.includes(etat.objets[id]!.classe) && !o.params.elements.includes(id));
-  return (
-    <div className="fiche-structure" data-fiche-coulage>
-      <dl className="inspecteur-champs">
-        <div className="champ"><dt>Numéro</dt><dd>{o.params.numero ?? "—"}{o.params.prefabrique ? " · lot préfabriqué" : ""}</dd></div>
-        <div className="champ"><dt>Éléments</dt><dd data-coulage-liste>{elements.length ? elements.map(nomDe).join(", ") : "aucun"}</dd></div>
-        <div className="champ"><dt>Volume des éléments</dt><dd data-coulage-volume>{fmt(volume)} m³</dd></div>
-      </dl>
-      <div className="boutons"><button type="button" data-coulage-ajouter disabled={readOnly || !onCommandes || !ajoutables.length} onClick={() => onCommandes?.([{ type: "coulage.affecter", params: { id: o.id, elements: [...o.params.elements, ...ajoutables] } }], `Affecter au coulage ${o.params.nom}`)}>Ajouter la sélection ({ajoutables.length})</button></div>
-    </div>
   );
 }

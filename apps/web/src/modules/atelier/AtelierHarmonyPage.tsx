@@ -11,6 +11,7 @@
  * objet est enregistré ici tant que la page de l'étape 10 est affichée.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { IconeAtelier } from "./icones/Icone";
 
 declare global {
   interface Window {
@@ -103,7 +104,7 @@ export function AtelierHarmonyPage({
           <p>Choix, intentions, programme lié et bilan du bâtiment réunis ici. Le dessin reste accessible dans l’Atelier.</p>
         </div>
         <button type="button" className="button-primary ah84-back" onClick={() => onOpenChange(false)}>
-          ← Retour à l’Atelier
+          <IconeAtelier nom="retour" /> Retour à l’Atelier
         </button>
       </header>
       <nav className="ah84-links" aria-label="Rubriques Harmonie du bâtiment">
@@ -135,7 +136,7 @@ export function AtelierHarmonyPage({
       </details>
       <footer className="ah84-page-footer">
         <button type="button" className="button-secondary" onClick={() => onOpenChange(false)}>
-          ← Retour à l’Atelier
+          <IconeAtelier nom="retour" /> Retour à l’Atelier
         </button>
       </footer>
     </section>

@@ -10,6 +10,7 @@ import { useMemo, useState } from "react";
 import { altimetrieDu, descendantsCalque, CLASSES, ensemblesPartages, LIBELLES_ONTOLOGIE, niveauxOrdonnes, ONTOLOGIES_ACTIVABLES, ontologiesActives, type Classe, type Commande, type ModeleAtelier, type OccurrenceQuelconque, accord } from "@parcours/atelier-model";
 import { etatUi, type EtatUi, type FiltresAffichage } from "../etat-ui";
 import { normaliser } from "../outils";
+import { IconeAtelier } from "../../icones/Icone";
 
 export interface PropsNavigateur {
   etat: ModeleAtelier;
@@ -150,16 +151,16 @@ export function Navigateur({ etat, ui, readOnly, onCommandes, onCentrer }: Props
                 <span className="nav-pastille" style={{ background: c.couleur ?? "transparent" }} aria-hidden="true" />
                 <span className="nav-nom" translate="no">{c.nom}</span>
                 <button type="button" className="nav-bascule" aria-pressed={c.visible} title={c.visible ? "Masquer" : "Afficher"} disabled={readOnly} onClick={() => onCommandes([{ type: "calque.modifier", params: { id: c.id, visible: !c.visible } }], `${c.visible ? "Masquer" : "Afficher"} ${c.nom}`)}>
-                  {c.visible ? "◉" : "○"}
+                  <IconeAtelier nom={c.visible ? "visible" : "masque"} />
                   <span className="sr-only">{c.visible ? `Masquer ${c.nom}` : `Afficher ${c.nom}`}</span>
                 </button>
                 <button type="button" className="nav-bascule" aria-pressed={c.verrouille} title={c.verrouille ? "Déverrouiller" : "Verrouiller"} disabled={readOnly} onClick={() => onCommandes([{ type: "calque.modifier", params: { id: c.id, verrouille: !c.verrouille } }], `${c.verrouille ? "Déverrouiller" : "Verrouiller"} ${c.nom}`)}>
-                  {c.verrouille ? "🔒" : "🔓"}
+                  <IconeAtelier nom={c.verrouille ? "verrouille" : "libre"} />
                   <span className="sr-only">{c.verrouille ? `Déverrouiller ${c.nom}` : `Verrouiller ${c.nom}`}</span>
                 </button>
                 {/* Gel (D-103) : hors de tout l'affichage (plan, 3D, accrochage), des vues et des exports ; objets figés. */}
                 <button type="button" className="nav-bascule" aria-pressed={!!c.gele} data-calque-geler={c.id} title={c.gele ? "Dégeler" : "Geler (masqué partout, objets figés)"} disabled={readOnly} onClick={() => onCommandes([{ type: "calque.modifier", params: { id: c.id, gele: !c.gele } }], `${c.gele ? "Dégeler" : "Geler"} ${c.nom}`)}>
-                  {c.gele ? "❄" : "∗"}
+                  <IconeAtelier nom={c.gele ? "gele" : "degele"} />
                   <span className="sr-only">{c.gele ? `Dégeler ${c.nom}` : `Geler ${c.nom}`}</span>
                 </button>
               </li>
@@ -183,12 +184,12 @@ export function Navigateur({ etat, ui, readOnly, onCommandes, onCentrer }: Props
               résumé (un bouton dans un résumé est un contrôle imbriqué). */}
           <span className="nav-classe-actions">
             <button type="button" className="nav-bascule" aria-pressed={!masquee} data-classe-bascule={classe} title={masquee ? "Afficher cette classe (pour vous)" : "Masquer cette classe (pour vous)"} onClick={() => basculerClasse(classe)}>
-              {masquee ? "○" : "◉"}
+              <IconeAtelier nom={masquee ? "masque" : "visible"} />
               <span className="sr-only">{masquee ? `Afficher ${CLASSES[classe].libelle}` : `Masquer ${CLASSES[classe].libelle}`}</span>
             </button>
             {!masquee && (
               <button type="button" className="nav-bascule" data-classe-selection={classe} title="Sélectionner toute la classe sur ce niveau" onClick={() => etatUi.selectionner(liste.filter((o) => !(o.calqueId && ui.filtres.calquesMasques.includes(o.calqueId))).map((o) => o.id))}>
-                ⊞<span className="sr-only">Sélectionner toute la classe {CLASSES[classe].libelle}</span>
+                <IconeAtelier nom="classe" /><span className="sr-only">Sélectionner toute la classe {CLASSES[classe].libelle}</span>
               </button>
             )}
           </span>
@@ -433,8 +434,8 @@ function GererCalques({ etat, onCommandes }: { etat: ModeleAtelier; onCommandes:
                 {calques.filter((x) => x.id !== c.id && !descendantsCalque(etat, c.id).includes(x.id)).map((x) => <option key={x.id} value={x.id}>sous {x.nom}</option>)}
               </select>
               <input type="color" aria-label={`Couleur de ${c.nom}`} value={/^#[0-9a-f]{6}$/i.test(c.couleur ?? "") ? c.couleur! : "#355e52"} onChange={(e) => onCommandes([{ type: "calque.modifier", params: { id: c.id, couleur: e.target.value } }], `Couleur du calque ${c.nom}`)} />
-              <button type="button" title="Monter" onClick={() => echanger(-1)} disabled={calques[0]?.id === c.id}>↑<span className="sr-only">Monter {c.nom}</span></button>
-              <button type="button" title="Descendre" onClick={() => echanger(1)} disabled={calques[calques.length - 1]?.id === c.id}>↓<span className="sr-only">Descendre {c.nom}</span></button>
+              <button type="button" title="Monter" onClick={() => echanger(-1)} disabled={calques[0]?.id === c.id}><IconeAtelier nom="monter" /><span className="sr-only">Monter {c.nom}</span></button>
+              <button type="button" title="Descendre" onClick={() => echanger(1)} disabled={calques[calques.length - 1]?.id === c.id}><IconeAtelier nom="descendre" /><span className="sr-only">Descendre {c.nom}</span></button>
               <ProprietesCible cible={{ calqueCible: c.id }} proprietes={c.proprietes} readOnly={false} onCommandes={onCommandes} libelle={`calque « ${c.nom} »`} />
               <button type="button" data-calque-supprimer disabled={objets > 0} title={objets ? `${accord(objets, "objet")} sur ce calque : ${objets < 2 ? "le réaffecter" : "les réaffecter"} d'abord` : "Supprimer le calque"} onClick={() => onCommandes([{ type: "calque.supprimer", params: { id: c.id } }], `Supprimer le calque ${c.nom}`)}>
                 Supprimer{objets ? ` (${accord(objets, "objet")})` : ""}

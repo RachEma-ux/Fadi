@@ -63,7 +63,11 @@ export interface EtatUi {
   favoris: string[];
   /** Objet survolé (mise en évidence) */
   survol: string | null;
+  /** Objet et point choisis dans une fiche (référence à réparer, O72), montrés dans le plan ; jamais dans le modèle. */
+  marque: { cle: string; objetId: string; x: number; y: number } | null;
   aide: string;
+  /** Saisie de l'outil Miroir en 3D (X-071) : le plan de symétrie, partagé par le panneau et la vue ; jamais dans le modèle. */
+  miroirPlan: SaisieMiroirPlan;
   /**
    * Filtres d'affichage locaux (DA-05-02, DA-05-03, D-066) : classes et calques masqués pour cet utilisateur
    * seulement ; ils réduisent l'affichage et la sélection, jamais le modèle.
@@ -103,6 +107,15 @@ export interface EtatUi {
   /** Barres d'opérations flottantes de la Planche (D-198) : affichées et positions, mémorisées sur l'appareil. */
   barresOutils: EtatBarresOutils;
 }
+
+/** Plan du miroir en 3D : à une altitude (texte du champ, vide au départ) ou par trois points cliqués, en mètres dans le projet. */
+export interface SaisieMiroirPlan {
+  type: "horizontal" | "points";
+  altitude: string;
+  points: readonly (readonly [number, number, number])[];
+  copie: boolean;
+}
+export const MIROIR_PLAN_VIDE: SaisieMiroirPlan = { type: "horizontal", altitude: "", points: [], copie: true };
 
 /** Disposition de l'Atelier (D-156) : grille à cinq repères (défaut) ou canevas plein écran à panneaux flottants. */
 export type Disposition = "classique" | "canevas";
@@ -162,7 +175,9 @@ let etat: EtatUi = {
   panneauMobile: "travail",
   favoris: prefs.favoris ?? ["mur", "porte", "fenetre", "dalle", "escalier", "piece"],
   survol: null,
+  marque: null,
   aide: "",
+  miroirPlan: MIROIR_PLAN_VIDE,
   filtres: { classesMasquees: prefs.filtres?.classesMasquees ?? [], calquesMasques: prefs.filtres?.calquesMasques ?? [] },
   ensembles: Array.isArray(prefs.ensembles) ? prefs.ensembles : [],
   stylesClasses: prefs.stylesClasses && typeof prefs.stylesClasses === "object" ? prefs.stylesClasses : {},
@@ -200,7 +215,7 @@ export const etatUi = {
   },
   /** Choisir un outil remet le tracé en cours à zéro ; la sélection est conservée (les transformations s'y appliquent). */
   choisirOutil(outil: string, aide = ""): void {
-    etatUi.set((e) => ({ outil, pointsEnCours: [], aide, paletteOuverte: false, ...(e.outil !== outil ? { outilPrecedent: e.outil } : {}) }));
+    etatUi.set((e) => ({ outil, pointsEnCours: [], aide, paletteOuverte: false, miroirPlan: MIROIR_PLAN_VIDE, ...(e.outil !== outil ? { outilPrecedent: e.outil } : {}) }));
   },
   /** Panneau flottant exclusif (D-156) : en ouvrir un ferme l'autre ; le rouvrir le ferme. */
   basculerPanneau(p: PanneauFlottant): void {

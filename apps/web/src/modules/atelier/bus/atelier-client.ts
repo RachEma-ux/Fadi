@@ -19,8 +19,10 @@ import {
   cibleAnnulation,
   cibleRetablissement,
   CONTRAT_COMMANDES,
+  empreinteObjet,
   ErreurCommande,
   modeleVide,
+  nomSaisi,
   rejouerLots,
   type Commande,
   type Effets,
@@ -59,11 +61,11 @@ type Ecouteur = () => void;
 const nouvelId = (): string => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
 function versEntree(projectId: string, lot: LotEnAttente, ordre: number): LotEntry {
-  return { id: `${projectId}|${lot.enveloppe.requestId}`, projectId, requestId: lot.enveloppe.requestId, enveloppe: JSON.stringify(lot.enveloppe), label: lot.enveloppe.label, etat: lot.etat, detail: lot.detail ? JSON.stringify(lot.detail) : null, creeA: lot.creeA, ordre };
+  return { id: `${projectId}|${lot.enveloppe.requestId}`, projectId, requestId: lot.enveloppe.requestId, enveloppe: JSON.stringify(lot.enveloppe), label: lot.enveloppe.label, etat: lot.etat, detail: lot.detail ? JSON.stringify(lot.detail) : null, creeA: lot.creeA, ordre, ...(lot.lus ? { lus: JSON.stringify(lot.lus) } : {}) };
 }
 
 function depuisEntree(e: LotEntry): LotEnAttente {
-  return { enveloppe: JSON.parse(e.enveloppe) as Enveloppe, etat: e.etat, creeA: e.creeA, detail: e.detail ? (JSON.parse(e.detail) as Record<string, unknown>) : null };
+  return { enveloppe: JSON.parse(e.enveloppe) as Enveloppe, etat: e.etat, creeA: e.creeA, detail: e.detail ? (JSON.parse(e.detail) as Record<string, unknown>) : null, ...(e.lus ? { lus: JSON.parse(e.lus) as Record<string, string> } : {}) };
 }
 
 export class AtelierClient {
@@ -77,10 +79,14 @@ export class AtelierClient {
   demarrage: Promise<void> = Promise.resolve();
   private relancer = false;
   /** Lots retirés de la file par « Annuler » avant d'avoir été envoyés : « Rétablir » les rejoue (pile vidée par toute nouvelle action). */
-  private refaireLocal: { commands: Commande[]; label: string }[] = [];
+  private refaireLocal: { commands: Commande[]; label: string; lus?: LotEnAttente["lus"] }[] = [];
   /** Une reprise échouée retrouve son conflit et sa saisie, sans reprise automatique implicite. */
   private readonly conflitsEnReprise = new Map<string, LotEnAttente>();
   private repriseEnCours = false;
+  /** Dernier « Annuler » / « Rétablir » pas encore terminé ; `null` si aucun. */
+  private gesteEnFile: Promise<unknown> | null = null;
+  /** Nombre d'actions nouvelles : un geste encore en file quand l'une arrive ne doit pas la viser. */
+  private actions = 0;
 
   constructor(
     public readonly projectId: string,
@@ -95,6 +101,8 @@ export class AtelierClient {
     return () => this.ecouteurs.delete(fn);
   };
   getSnapshot = (): InstantaneClient => this.instantane;
+  /** Nom saisi d'un objet du modèle ouvert ; null : sans nom, ou absent. */
+  nomObjet(id: string): string | null { const o = this.instantane.etat.objets[id]; return o ? nomSaisi(o) : null; }
   setReadOnly(readOnly: boolean): void { if (this.instantane.readOnly !== readOnly) this.emettre({ readOnly }); }
 
   private emettre(patch: Partial<InstantaneClient>): void {
@@ -161,14 +169,16 @@ export class AtelierClient {
   // --- Commandes ---
   /**
    * Applique un lot localement (aperçu immédiat, identifiants déterministes) puis le met en file. Une erreur du
-   * réducteur est renvoyée telle quelle (objet, cause, action) : rien n'entre dans la file.
+   * réducteur est renvoyée telle quelle (objet, cause, action) : rien n'entre dans la file. `lus` : objets que ce lot ne
+   * modifie que s'ils sont restés tels qu'ils sont ici ; changés ailleurs avant l'envoi, le lot devient un conflit.
    */
-  async executer(commands: Commande[], label: string, options: { conserverRefaire?: boolean } = {}): Promise<{ effets: Effets; requestId: string }> {
+  async executer(commands: Commande[], label: string, options: { conserverRefaire?: boolean; lus?: readonly string[] } = {}): Promise<{ effets: Effets; requestId: string }> {
     if (this.instantane.readOnly) throw new ErreurCommande("precondition", "", "Projet en lecture seule");
     if (!options.conserverRefaire) this.refaireLocal = [];
     const enveloppe: Enveloppe = { requestId: nouvelId(), baseRevision: this.instantane.revision, contract: CONTRAT_COMMANDES, label, commands };
     const r = appliquerLot(this.instantane.etat, enveloppe);
-    const lot: LotEnAttente = { enveloppe, etat: "local", creeA: new Date().toISOString(), detail: null };
+    if (!options.conserverRefaire) this.actions += 1;
+    const lot: LotEnAttente = { enveloppe, etat: "local", creeA: new Date().toISOString(), detail: null, ...(options.lus ? { lus: Object.fromEntries(options.lus.map((id) => [id, empreinteObjet(this.instantane.etat, id)])) } : {}) };
     this.emettre({ etat: r.etat, revision: this.instantane.revision + 1, lots: [...this.instantane.lots, lot], dernierEffets: r.effets });
     try { await localStore.putLot(versEntree(this.projectId, lot, this.ordre++)); }
     catch { /* Le lot et l'aperçu restent en mémoire ; queuePersistenceStore expose l'échec et bloque l'envoi. */ }
@@ -187,15 +197,35 @@ export class AtelierClient {
     }
   }
 
+  /** Un « Annuler » ou un « Rétablir » attend encore sa fin : une touche tenue n'en ajoute pas d'autres. */
+  get annulationEnCours(): boolean {
+    return this.gesteEnFile !== null;
+  }
+
+  /** Annuler et rétablir s'exécutent l'un après l'autre : deux clics proches viseraient sinon la même entrée du journal. */
+  private aLaSuite(geste: () => Promise<boolean>): Promise<boolean> {
+    if (this.instantane.readOnly) return Promise.resolve(false);
+    const actions = this.actions;
+    // Sans attente si rien n'est en cours : un lot local doit quitter la file avant que l'envoi ne le prenne.
+    const resultat = this.gesteEnFile ? this.gesteEnFile.then(() => (this.actions === actions ? geste() : false)) : geste();
+    const fin = resultat.then(() => undefined, () => undefined).then(() => { if (this.gesteEnFile === fin) this.gesteEnFile = null; });
+    this.gesteEnFile = fin;
+    return resultat;
+  }
+
+  annuler(): Promise<boolean> { return this.aLaSuite(() => this.annulerUn()); }
+
+  retablir(): Promise<boolean> { return this.aLaSuite(() => this.retablirUn()); }
+
   /** Annuler : si un lot local n'est pas encore parti, il est retiré de la file ; sinon l'inverse de la dernière entrée du journal est demandé au serveur. */
-  async annuler(): Promise<boolean> {
+  private async annulerUn(): Promise<boolean> {
     if (this.instantane.readOnly) return false;
     const dernierLocal = [...this.instantane.lots].reverse().find((l) => l.etat === "local");
     if (dernierLocal) {
       // Retrait immédiat (sans attente) : l'envoi en cours ne doit plus pouvoir prendre ce lot.
       const id = dernierLocal.enveloppe.requestId;
       this.emettre({ lots: this.instantane.lots.filter((l) => l.enveloppe.requestId !== id) });
-      this.refaireLocal.push({ commands: dernierLocal.enveloppe.commands, label: dernierLocal.enveloppe.label });
+      this.refaireLocal.push({ commands: dernierLocal.enveloppe.commands, label: dernierLocal.enveloppe.label, lus: dernierLocal.lus });
       await this.retirerLotLocal(id);
       const base = await this.etatServeurLocal();
       const rejeu = rejouerLots(base, this.instantane.revisionServeur, this.instantane.lots);
@@ -212,12 +242,13 @@ export class AtelierClient {
     return this.inverser("annuler", cible);
   }
 
-  async retablir(): Promise<boolean> {
+  private async retablirUn(): Promise<boolean> {
     if (this.instantane.readOnly) return false;
     const local = this.refaireLocal.pop();
     if (local) {
       try {
-        await this.executer(local.commands, local.label, { conserverRefaire: true });
+        if (local.lus) await this.remettreLot(local.commands, local.label, local.lus);
+        else await this.executer(local.commands, local.label, { conserverRefaire: true });
         return true;
       } catch {
         this.refaireLocal = [];
@@ -229,6 +260,19 @@ export class AtelierClient {
     const cible = cibleRetablissement(this.instantane.journal);
     if (!cible || !cible.inverse) return false;
     return this.inverser("retablir", cible);
+  }
+
+  /**
+   * Remet dans la file un lot local annulé, avec les objets tels que la personne les avait lus la première fois : changés
+   * ailleurs depuis, le lot revient en conflit au lieu d'écraser.
+   */
+  private async remettreLot(commands: Commande[], label: string, lus: NonNullable<LotEnAttente["lus"]>): Promise<void> {
+    const base = await this.etatServeurLocal();
+    const lot: LotEnAttente = { enveloppe: { requestId: nouvelId(), baseRevision: this.instantane.revision, contract: CONTRAT_COMMANDES, label, commands }, etat: "local", creeA: new Date().toISOString(), detail: null, lus };
+    const rejeu = rejouerLots(base, this.instantane.revisionServeur, [...this.instantane.lots, lot]);
+    this.emettre({ etat: rejeu.etat, revision: this.instantane.revisionServeur + rejeu.rejoues.length, lots: [...rejeu.rejoues, ...rejeu.incompatibles.map((i) => i.lot)] });
+    await this.persisterLots();
+    void this.envoyer();
   }
 
   private async inverser(mode: "annuler" | "retablir", cible: EntreeJournal): Promise<boolean> {
@@ -287,7 +331,7 @@ export class AtelierClient {
       this.etatServeurCache = base;
       this.emettre({ revisionServeur: actuel.revision, nativeId: actuel.nativeId });
       this.conflitsEnReprise.set(requestId, lot);
-      const restants = this.instantane.lots.map((l) => (l.enveloppe.requestId === requestId ? { ...l, etat: "local" as const, detail: null } : l));
+      const restants = this.instantane.lots.map((l) => (l.enveloppe.requestId === requestId ? { ...l, etat: "local" as const, detail: null, ...(l.lus ? { lus: Object.fromEntries(Object.keys(l.lus).map((id) => [id, empreinteObjet(base, id)])) } : {}) } : l)); // décision fondée sur les objets qui viennent d'être relus
       const rejeu = rejouerLots(base, this.instantane.revisionServeur, restants);
       this.emettre({ etat: rejeu.etat, revision: this.instantane.revisionServeur + rejeu.rejoues.length, lots: [...rejeu.rejoues, ...rejeu.incompatibles.map((i) => i.lot)] });
       await this.persisterLots();

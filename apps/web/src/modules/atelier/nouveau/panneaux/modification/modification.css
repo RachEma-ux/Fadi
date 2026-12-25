@@ -1,0 +1,97 @@
+/* Fiche de modification d'un objet posé (O62) : sections pliées, saisie en attente, avertissements, pied d'application. */
+.modifier-objet { margin: 0; font-size: 0.875rem; }
+.modif-section { margin: 6px 0.7rem; border: 1px solid var(--atelier-ligne); border-radius: 5px; background: #fff; }
+.modif-section.est-modifiee { border-color: var(--atelier-accent); }
+.modif-section.est-refusee { border-color: #a33a2b; }
+.modif-section > summary { display: grid; grid-template-columns: 16px 18px minmax(0, 1fr); gap: 0 8px; align-items: center; min-height: 46px; padding: 5px 8px; cursor: pointer; list-style: none; }
+.modif-section > summary::-webkit-details-marker { display: none; }
+.modif-section > summary > svg { grid-row: span 2; }
+.modif-section[open] > summary > svg:first-child { transform: rotate(90deg); }
+.modif-titre { font-weight: 600; }
+.modif-resume { overflow: hidden; color: var(--atelier-doux); font-size: 0.8rem; text-overflow: ellipsis; white-space: nowrap; }
+.modif-corps { padding: 0 10px 10px; }
+.modif-champs, .modif-colonnes { display: grid; gap: 8px; }
+.modif-champ { min-width: 0; }
+.modif-champ > label:not(.modif-coche) { display: block; margin-bottom: 3px; color: var(--atelier-doux); font-size: 0.8rem; }
+.modif-case { display: flex; align-items: stretch; min-height: 44px; border: 1px solid #b7c9c0; border-radius: 4px; background: #fff; overflow: hidden; }
+.modif-case:focus-within { outline: 2px solid var(--atelier-encre); outline-offset: 1px; }
+.atelier-n .modif-case input, .atelier-n .modif-case select { flex: 1; width: 100%; min-width: 0; min-height: 42px; padding: 0 8px; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; outline: 0; }
+.modif-unite { display: flex; align-items: center; padding: 0 9px; border-left: 1px solid var(--atelier-ligne); color: var(--atelier-doux); font-size: 0.8rem; }
+.modif-champ.est-change > .modif-case, .modif-ligne.est-nouvelle .modif-case { box-shadow: inset 0 0 0 1px var(--atelier-accent); border-color: var(--atelier-accent); }
+.modif-champ.est-refuse > .modif-case { box-shadow: inset 0 0 0 1px #a33a2b; border-color: #a33a2b; }
+.modifier-objet p { margin: 3px 0 0; }
+.modif-avant { color: #7a5a1c; font-size: 0.78rem; }
+.modif-aide { color: var(--atelier-doux); font-size: 0.78rem; }
+.modif-refus { display: flex; gap: 5px; align-items: flex-start; color: #a33a2b; font-size: 0.78rem; }
+.modif-refus svg, .modif-alerte-titre svg, .modif-liste svg { flex: none; }
+.modif-coche { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.modif-coche input { flex: none; width: 20px; height: 20px; }
+.modifier-objet button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 12px; border: 1px solid #b7c9c0; border-radius: 6px; background: #fff; color: inherit; font: inherit; cursor: pointer; }
+.modifier-objet button:disabled { opacity: 0.45; cursor: default; }
+.modifier-objet button.est-principal { border-color: var(--atelier-encre); background: var(--atelier-encre); color: #fff; }
+.modifier-objet button.modif-large { width: 100%; margin-top: 8px; }
+.modif-ligne { position: relative; min-width: 0; margin: 0 0 8px; padding: 0 0 8px; border: 0; border-bottom: 1px solid var(--atelier-ligne); }
+.modif-ligne > legend { float: left; width: calc(100% - 7.5rem); min-height: 44px; padding: 0; line-height: 44px; font-weight: 600; }
+.modif-ligne > .modif-retirer { float: right; }
+.modif-ligne > .modif-colonnes { clear: both; padding-top: 4px; }
+.modif-colonnes-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.modif-colonnes-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.modif-colonnes .modif-champ:has(> .modif-case > select), .modif-colonnes .modif-champ:has(input[maxlength]) { grid-column: 1 / -1; }
+.modif-liste { margin: 0; padding: 0; list-style: none; }
+.modif-liste li { display: flex; align-items: center; gap: 8px; min-height: 52px; border-top: 1px solid var(--atelier-ligne); }
+.modif-liste li > span:not(.modif-case) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.modif-liste li > button { flex: none; }
+.modif-noms { margin: 4px 0; padding-left: 1.2rem; }
+.modif-alerte { margin: 8px 0.7rem; padding: 9px 10px; border: 1px solid var(--atelier-accent); border-radius: 5px; background: #fbf2e1; }
+.modifier-objet .modif-alerte-titre { display: flex; gap: 8px; margin: 0; font-weight: 700; }
+.modif-alerte-titre svg { color: #8a5a00; }
+.modif-resultats { margin: 8px 0.7rem; }
+.modif-resultats > div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--atelier-ligne); }
+.modif-resultats dt { color: var(--atelier-doux); }
+.modif-resultats dd { min-width: 0; margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.modif-ancienne { color: var(--atelier-doux); font-weight: 400; }
+.modif-pied { position: sticky; bottom: 0; z-index: 2; padding: 8px 0.7rem; border-top: 1px solid var(--atelier-ligne); background: #fff; }
+.modif-boutons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.modif-boutons > .est-principal { flex: 1; }
+.modif-points { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.modif-points th { width: 3.4rem; color: var(--atelier-doux); font-size: 0.8rem; font-weight: 400; text-align: left; }
+.modif-points thead th:not(:first-child) { width: auto; text-align: right; }
+.modif-points tr > td:last-child { width: 48px; text-align: right; }
+.modif-points tr[data-point] > * { height: 44px; padding: 0; border-top: 1px solid var(--atelier-ligne); }
+.modif-points td.est-change { box-shadow: inset 0 0 0 1px var(--atelier-accent); }
+.modif-points td.est-refuse { box-shadow: inset 0 0 0 1px #a33a2b; }
+.atelier-n .modif-points input { width: 100%; min-height: 44px; padding: 0 6px; border: 0; background: transparent; color: inherit; font: inherit; text-align: right; }
+.modifier-objet .modif-points button { width: 44px; padding: 0; border-color: transparent; }
+.atelier-n .modif-case textarea { width: 100%; min-height: 88px; padding: 8px; border: 0; background: transparent; color: inherit; font: inherit; resize: vertical; }
+.modif-pages { align-items: center; }
+.modif-pages .est-retourne { transform: rotate(180deg); }
+.modif-coche small { display: block; }
+.modif-liste .modif-coche { flex: 1; min-width: 0; min-height: 52px; }
+.graphe-supprimer, .graphe-confirmer button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 12px; border: 1px solid #b7c9c0; border-radius: 6px; background: #fff; color: inherit; font: inherit; cursor: pointer; }
+.graphes .graphe-supprimer { border-color: #a33a2b; color: #a33a2b; }
+.graphe-confirmer { margin: 8px 0; padding: 9px 10px; border: 1px solid var(--atelier-ligne); border-radius: 5px; background: #fff; }
+.graphe-confirmer p { margin: 0 0 4px; }
+/* Références à réparer (O72) : propositions à choisir, choix marqué dans le plan. */
+.modif-alerte.est-reference { background: #fff; }
+.modifier-objet .modif-sous-titre { margin: 8px 0 4px; font-weight: 600; }
+.est-reference .modif-alerte { margin: 8px 0; }
+.modif-proposition { display: flex; align-items: center; gap: 10px; min-height: 52px; margin-top: 6px; padding: 5px 8px; border: 1px solid var(--atelier-ligne); border-radius: 5px; cursor: pointer; }
+.modif-proposition.est-choisie { box-shadow: inset 0 0 0 1px var(--atelier-accent); border-color: var(--atelier-accent); background: #fbf2e1; }
+.modif-proposition input { flex: none; width: 20px; height: 20px; accent-color: var(--atelier-encre); }
+.modif-proposition > svg { flex: none; }
+.modif-proposition > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.modif-proposition small { display: block; }
+.modifier-objet .modif-effet { margin-top: 8px; color: #7a5a1c; }
+.plan-marque { fill: none; stroke: var(--atelier-accent); stroke-width: 2.5; }
+/* Miroir par un plan (X-071). */
+.miroir-plan { padding: 0 0.7rem 10px; }
+.miroir-plan fieldset { margin: 8px 0; padding: 0; border: 0; }
+.miroir-plan legend { padding: 0; font-weight: 600; }
+.miroir-plan .modif-coche small { color: var(--atelier-doux); }
+.miroir-plan .modif-alerte { margin: 8px 0; }
+.miroir-plan .modif-boutons { position: sticky; bottom: 0; z-index: 2; padding: 8px 0; background: #fff; }
+@media (max-width: 760px) {
+  /* La barre d'actions flotte en bas à droite : le panneau défile assez pour que rien ne reste dessous. */
+  .miroir-plan { padding-bottom: 84px; }
+  .miroir-plan .modif-boutons { position: static; }
+}

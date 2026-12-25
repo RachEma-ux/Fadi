@@ -3,7 +3,7 @@
 Modèle typé de l'Atelier Architecture (cahier des charges `docs/atelier-cahier-des-charges.md`, section 5 ; décisions D-001
 à D-013). Paquet **pur** : aucune dépendance à React, au DOM, à three.js, à Express ni à la base — le même code s'exécute dans
 le navigateur (aperçu immédiat) et sur le serveur (validation faisant autorité). Contrats : `modele-atelier/1`,
-`atelier-commands/1` (voir `manifest.json`).
+`atelier-commands/3` (voir `manifest.json`) ; les lots écrits sous `atelier-commands/1` et `/2` restent acceptés.
 
 | Module | Rôle |
 | --- | --- |

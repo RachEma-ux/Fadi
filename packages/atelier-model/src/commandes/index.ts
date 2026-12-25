@@ -15,6 +15,7 @@ import type { Classe } from "../ontologie.js";
 import { estOuverture } from "../ontologie.js";
 import { couperContour, longueurAxeMur, unionContoursAdjacents } from "../geometrie.js";
 import { referencesVers } from "../modele.js";
+import { figerExtremites } from "./extremites.js";
 import { lire } from "./base.js";
 import { validerParams } from "./validation.js";
 import {
@@ -38,6 +39,7 @@ import {
 } from "./base.js";
 import { reducteursBloc } from "./bloc.js";
 import { controlerContraintes, reducteursContrainte } from "./contrainte.js";
+import { controlerBornes } from "../bornes.js";
 import { relireSuivis } from "../suivis.js";
 import { controlerVerrous, verrouillerObjets } from "./verrous.js";
 import { suivreHachures } from "./hachures-associees.js";
@@ -52,6 +54,7 @@ import { definirAltimetrie } from "./altimetrie.js";
 import { convertirEsquisse } from "../esquisse/conversion.js";
 import { arrondirSommets } from "../esquisse/arrondir.js";
 import { affecterZone } from "./zones.js";
+import { miroirPlan } from "./miroir-plan.js";
 import { alignerSelection } from "./transformer.js";
 import { etirerFenetre } from "./etirer-fenetre.js";
 import { reducteursNoyauAscenseur } from "./noyaux-ascenseur.js";
@@ -255,6 +258,7 @@ export const REDUCTEURS: Record<string, Reducteur> = {
   "transformer.copier": reducteursTransformer.copier,
   "transformer.tourner": reducteursTransformer.tourner,
   "transformer.miroir": reducteursTransformer.miroir,
+  "transformer.miroirPlan": miroirPlan,
   "transformer.echelle": reducteursTransformer.echelle,
   "transformer.etirer": reducteursTransformer.etirer,
   "transformer.etirerFenetre": (etat, p, ctx) => etirerFenetre(etat, p, ctx),
@@ -382,7 +386,7 @@ export function appliquerCommande(etat: ModeleAtelier, commande: Commande, ctx: 
   if (!reducteur) throw new ErreurCommande("inconnue", "type", `commande inconnue : ${commande.type}`);
   if (typeof commande.params !== "object" || commande.params === null) throw new ErreurCommande("invalide", "params", "paramètres requis");
   let r = reducteur(etat, commande.params, ctx, commande.cibles ?? []);
-  const cl = controlerLiaisons(etat, r.etat, ctx);
+  const cl = controlerLiaisons(etat, r.etat, ctx, commande.type === "interne.restaurer");
   r = { etat: cl.etat, effets: fusionnerEffets(r.effets, cl.effets) };
   const cs = controlerStructure(etat, r.etat, ctx);
   r = { etat: cs.etat, effets: fusionnerEffets(r.effets, cs.effets) };
@@ -397,7 +401,12 @@ export function appliquerCommande(etat: ModeleAtelier, commande: Commande, ctx: 
   // Contraintes verticales (D-155) : avant le contrôle des verrous, pour qu'un porté verrouillé refuse le lot.
   const c0 = commande.type === "interne.restaurer" ? c00 : suivrePoses(c00.etat, c00.effets);
   controlerVerrous(etat, c0.etat, commande.type);
-  return commande.type === "interne.restaurer" ? c0 : suivreHachures(c0.etat, c0.effets);
+  // Après le contrôle des verrous : une cote verrouillée garde aussi son dernier point quand son objet disparaît.
+  if (commande.type === "interne.restaurer") return c0;
+  const cf = figerExtremites(etat, c0.etat, c0.effets);
+  const fin = suivreHachures(cf.etat, cf.effets);
+  controlerBornes(etat, fin.etat, fin.effets);
+  return fin;
 }
 
 export interface ResultatLot {

@@ -6,7 +6,8 @@
  *   une frontière : on ne remonte pas avant elle, et on le dit ;
  * - `differentielVers` / `commandeRestaurerVers` : la commande qui ramène l'état courant à un état cible (version
  *   nommée, publication) — une nouvelle révision, jamais une réécriture de l'historique ;
- * - `comparerModeles` : objets ajoutés, supprimés, modifiés (avec les champs), niveaux et définitions ;
+ * - `comparerModeles` : tout ce que la restauration changerait. Objets ajoutés, supprimés, modifiés (avec les champs), puis chaque
+ *   autre genre d'élément du modèle ; un genre nouveau du modèle ne compile pas tant qu'il n'est pas nommé ici ;
  * - `comparerDessins` : primitives retirées / ajoutées entre deux dessins d'une même vue ;
  * - `analyserFusion` : objets affectés par une variante et conflits avec le tronc (objet touché des deux côtés) ;
  * - `collisions` : contrôles d'architecture (ouverture hors mur, ouvertures qui se chevauchent, escalier traversé
@@ -17,7 +18,7 @@ import { compositionMur } from "./compositions.js";
 import { interferences } from "./interferences.js";
 import { collisionsOntologies, controlesSpecification } from "./coordination.js";
 import { ecartsDallesEmprise } from "./dalles-emprise.js";
-import { CLASSES } from "./ontologie.js";
+import { CLASSES, LIBELLES_ONTOLOGIE, type Ontologie } from "./ontologie.js";
 import type { Commande, InstantaneDiff } from "./commandes/index.js";
 import { appliquerDifferentiel, ErreurCommande, TYPE_RESTAURER } from "./commandes/index.js";
 import type { Primitive } from "./documents/dessin.js";
@@ -74,7 +75,9 @@ export function etatARevision(etat: ModeleAtelier, revisionCourante: number, ent
 export function differentielVers(courant: ModeleAtelier, cible: ModeleAtelier): InstantaneDiff {
   const diff: InstantaneDiff = { avant: {}, crees: {} };
   for (const cle of CLES) {
-    const a = (cible[cle] ?? {}) as Record<string, unknown>;
+    // Donnée absente d'une version ancienne : inconnue, et non vide. Restaurer n'y touche pas.
+    if (!cible[cle]) continue;
+    const a = cible[cle] as Record<string, unknown>;
     const b = (courant[cle] ?? {}) as Record<string, unknown>;
     const restaurer: Record<string, unknown> = {};
     const retirer: string[] = [];
@@ -85,13 +88,17 @@ export function differentielVers(courant: ModeleAtelier, cible: ModeleAtelier): 
   }
   if (!egal(cible.site, courant.site)) diff.site = cible.site;
   if (!egal(cible.proprietes, courant.proprietes)) diff.proprietes = cible.proprietes;
+  if (!egal(ontologiesEnPlus(cible), ontologiesEnPlus(courant))) diff.ontologies = cible.ontologies ?? null;
   return diff;
 }
+
+/** Ontologies activées en plus du socle, sans tenir compte de leur ordre ; absentes et liste vide se valent. */
+const ontologiesEnPlus = (etat: ModeleAtelier) => [...(etat.ontologies ?? [])].sort();
 
 /** Commande qui ramène l'état courant à la cible ; `null` si les deux états sont identiques. */
 export function commandeRestaurerVers(courant: ModeleAtelier, cible: ModeleAtelier): Commande | null {
   const diff = differentielVers(courant, cible);
-  const vide = !Object.keys(diff.avant).length && !Object.keys(diff.crees).length && !diff.site && !diff.proprietes;
+  const vide = !Object.keys(diff.avant).length && !Object.keys(diff.crees).length && !diff.site && !diff.proprietes && diff.ontologies === undefined;
   return vide ? null : { type: TYPE_RESTAURER, params: { diff } };
 }
 
@@ -99,6 +106,8 @@ export function commandeRestaurerVers(courant: ModeleAtelier, cible: ModeleAteli
 
 export interface ObjetCompare {
   id: string;
+  /** Nom ou repère saisi ; absent quand l'objet n'en a pas. */
+  nom?: string;
   classe: string;
   niveauId: string | null;
 }
@@ -110,10 +119,74 @@ export interface DifferenceModeles {
   niveaux: { ajoutes: string[]; supprimes: string[]; modifies: string[] };
   definitions: { ajoutees: string[]; supprimees: string[]; modifiees: string[] };
   site: boolean;
+  /** Tout ce qui diffère hors des objets, par genre et dans l'ordre d'affichage ; un genre sans différence est absent. */
+  autres: DifferenceGenre[];
+  /** Genres qu'une des deux versions ne contient pas (version ancienne) : « Non évalué », jamais « identique ». */
+  nonEvalues: GenreCompare[];
+  /** Vrai seulement si restaurer l'un ramènerait l'autre sans rien changer. */
   identiques: boolean;
 }
 
-const resume = (o: OccurrenceQuelconque): ObjetCompare => ({ id: o.id, classe: o.classe, niveauId: o.niveauId });
+/** Genres d'éléments du modèle hors objets. */
+export type GenreCompare = Exclude<keyof ModeleAtelier, "version" | "objets">;
+
+export interface DifferenceGenre {
+  genre: GenreCompare;
+  /** Noms lisibles (nom, message, objets reliés) ; pour le site, les parties modifiées. */
+  ajoutes: string[];
+  supprimes: string[];
+  modifies: string[];
+}
+
+const nomDe = (etat: ModeleAtelier, id: string | null): string => {
+  const nom = id ? (etat.objets[id]?.params as { nom?: unknown } | undefined)?.nom : null;
+  return typeof nom === "string" && nom ? nom : (id ?? "");
+};
+const parNom = (_: ModeleAtelier, e: unknown) => (e as { nom: string }).nom;
+
+/**
+ * Nom lisible d'un élément de chaque genre. Le type impose chaque clé du modèle : ajouter un genre à `ModeleAtelier` sans le
+ * nommer ici est une erreur de compilation.
+ */
+const NOMMER: { [G in GenreCompare]: (etat: ModeleAtelier, element: unknown, cle: string) => string } = {
+  niveaux: parNom,
+  calques: parNom,
+  groupes: parNom,
+  definitions: parNom,
+  relations: (etat, e) => { const l = e as ModeleAtelier["relations"][string]; return `${nomDe(etat, l.sourceId)} · ${nomDe(etat, l.targetId)}`; },
+  references: (etat, e) => nomDe(etat, (e as ModeleAtelier["references"][string]).proprietaireId),
+  problemes: (_, e) => (e as ModeleAtelier["problemes"][string]).message,
+  site: (_, __, cle) => cle,
+  proprietes: (_, __, cle) => cle,
+  ontologies: (_, e) => LIBELLES_ONTOLOGIE[e as Ontologie] ?? String(e),
+};
+/** Genres hors objets, dans l'ordre d'affichage. */
+export const GENRES_COMPARES = Object.keys(NOMMER) as GenreCompare[];
+
+const tableDe = (etat: ModeleAtelier, genre: GenreCompare): Record<string, unknown> =>
+  genre === "ontologies" ? Object.fromEntries(ontologiesEnPlus(etat).map((o) => [o, o])) : (etat[genre] as unknown as Record<string, unknown>);
+
+function comparerGenre(a: ModeleAtelier, b: ModeleAtelier, genre: GenreCompare): DifferenceGenre {
+  const x = tableDe(a, genre), y = tableDe(b, genre);
+  const noms = (etat: ModeleAtelier, table: Record<string, unknown>, cles: string[]) => cles.map((k) => NOMMER[genre](etat, table[k], k)).sort((p, q) => p.localeCompare(q, "fr", { numeric: true }));
+  return {
+    genre,
+    ajoutes: noms(b, y, Object.keys(y).filter((k) => !(k in x))),
+    supprimes: noms(a, x, Object.keys(x).filter((k) => !(k in y))),
+    modifies: noms(b, y, Object.keys(y).filter((k) => k in x && !egal(x[k], y[k]))),
+  };
+}
+
+/** Nom sous lequel l'écran montre un objet : son nom, sinon son repère ; null quand il n'en a pas. */
+export function nomSaisi(o: OccurrenceQuelconque): string | null {
+  const p = o.params as unknown as { nom?: unknown; repere?: unknown };
+  return [p.nom, p.repere].map((x) => (typeof x === "string" ? x.trim() : "")).find(Boolean) ?? null;
+}
+
+const resume = (o: OccurrenceQuelconque): ObjetCompare => {
+  const nom = nomSaisi(o);
+  return { id: o.id, ...(nom ? { nom } : {}), classe: o.classe, niveauId: o.niveauId };
+};
 
 /** Différences de `a` (avant) à `b` (après). */
 export function comparerModeles(a: ModeleAtelier, b: ModeleAtelier): DifferenceModeles {
@@ -134,17 +207,22 @@ export function comparerModeles(a: ModeleAtelier, b: ModeleAtelier): DifferenceM
   }
   for (const [id, o] of Object.entries(a.objets)) if (!b.objets[id]) supprimes.push(resume(o));
   const tri = <T extends { id: string }>(l: T[]) => l.sort((x, y) => (x.id < y.id ? -1 : 1));
-  const cles = <T>(x: Record<string, T>, y: Record<string, T>) => ({
+  const cles = <T>(x: Record<string, T> = {}, y: Record<string, T> = {}) => ({
     ajoutes: Object.keys(y).filter((k) => !(k in x)).sort(),
     supprimes: Object.keys(x).filter((k) => !(k in y)).sort(),
     modifies: Object.keys(y).filter((k) => k in x && !egal(x[k], y[k])).sort(),
   });
   const n = cles(a.niveaux, b.niveaux);
   const d = cles(a.definitions, b.definitions);
-  const site = !egal(a.site, b.site);
-  const r: DifferenceModeles = { ajoutes: tri(ajoutes), supprimes: tri(supprimes), modifies: tri(modifies), niveaux: n, definitions: { ajoutees: d.ajoutes, supprimees: d.supprimes, modifiees: d.modifies }, site, identiques: false };
-  r.identiques = !r.ajoutes.length && !r.supprimes.length && !r.modifies.length && !n.ajoutes.length && !n.supprimes.length && !n.modifies.length && !d.ajoutes.length && !d.supprimes.length && !d.modifies.length && !site;
-  return r;
+  // `identiques` se déduit des listes : les genres couvrent tout ce que restaurer changerait (essai), sans tout comparer deux fois.
+  // `ontologies` est facultatif dans le modèle : absent, il veut dire « socle seul ».
+  const nonEvalues = GENRES_COMPARES.filter((g) => g !== "ontologies" && (!a[g] || !b[g]));
+  const autres = GENRES_COMPARES.filter((g) => !nonEvalues.includes(g)).map((g) => comparerGenre(a, b, g)).filter((g) => g.ajoutes.length + g.supprimes.length + g.modifies.length > 0);
+  return {
+    ajoutes: tri(ajoutes), supprimes: tri(supprimes), modifies: tri(modifies),
+    niveaux: n, definitions: { ajoutees: d.ajoutes, supprimees: d.supprimes, modifiees: d.modifies }, site: !egal(a.site, b.site),
+    autres, nonEvalues, identiques: nonEvalues.length === 0 && ajoutes.length + supprimes.length + modifies.length + autres.length === 0,
+  };
 }
 
 export interface DifferenceDessins {

@@ -16,8 +16,11 @@
 import type { Commande } from "./commandes/index.js";
 import { empreinteDe } from "./documents/empreinte.js";
 import { definitionsImbriquees } from "./blocs-places.js";
-import type { Calque, Definition, Groupe, ModeleAtelier, Niveau, OccurrenceQuelconque, Reference, Relation } from "./modele.js";
+import type { Calque, Definition, Groupe, ModeleAtelier, Niveau, Occurrence, OccurrenceQuelconque, Reference, Relation } from "./modele.js";
 import { accord } from "./accord.js";
+import { changerRepere } from "./ontologies/mechanical/geometrie.js";
+import { repereAssemblage } from "./ontologies/mechanical/index.js";
+import { designationConnue, pieceQuiPorte, porter, referencesPortees } from "./ontologies/mechanical/references-pieces.js";
 
 export const FAMILLES_REPRISE = {
   architecture: ["mur", "porte", "fenetre", "ouverture", "dalle", "toiture", "escalier", "poteau", "garde-corps"],
@@ -52,13 +55,13 @@ export interface OptionsReprise {
   bibliotheque?: string | undefined;
 }
 
-/** Points caractéristiques d'un objet en plan (pour la sélection spatiale) ; une ouverture suit son mur. */
+/** Points caractéristiques d'un objet en plan (pour la sélection spatiale) ; une ouverture suit son mur, une liaison ses pièces. */
 function pointsEnPlan(o: OccurrenceQuelconque): { x: number; y: number }[] {
   const p = o.params as unknown as Record<string, unknown>;
   const out: { x: number; y: number }[] = [];
   const estPoint = (v: unknown): v is { x: number; y: number } => !!v && typeof v === "object" && typeof (v as { x?: unknown }).x === "number" && typeof (v as { y?: unknown }).y === "number";
   for (const cle of ["a", "b", "point", "position", "centre"]) if (estPoint(p[cle])) out.push(p[cle]);
-  for (const cle of ["contour", "points", "empreinte"]) if (Array.isArray(p[cle])) for (const q of p[cle] as unknown[]) if (estPoint(q)) out.push(q);
+  for (const cle of ["contour", "points", "empreinte", "emprise"]) if (Array.isArray(p[cle])) for (const q of p[cle] as unknown[]) if (estPoint(q)) out.push(q);
   if (Array.isArray(p["polygones"])) for (const pg of p["polygones"] as { contour?: unknown[] }[]) for (const q of pg.contour ?? []) if (estPoint(q)) out.push(q);
   return out;
 }
@@ -78,7 +81,7 @@ export interface PlanReprise {
   rapport: RapportReprise;
 }
 
-const CLES_REF = new Set(["murHoteId", "objetId", "niveauId", "niveauDepartId", "niveauArriveeId", "niveauHautId", "definitionId", "vueId", "calqueId", "groupeId", "sourceId", "targetId", "proprietaireId", "objetA", "objetB"]);
+const CLES_REF = new Set(["murHoteId", "objetId", "niveauId", "niveauDepartId", "niveauArriveeId", "niveauHautId", "definitionId", "vueId", "calqueId", "groupeId", "sourceId", "targetId", "proprietaireId", "objetA", "objetB", "assemblageId"]);
 
 /** Remplace, dans un JSON, les valeurs des clés de référence présentes dans la table de correspondance. */
 function remapper<T>(v: T, table: Map<string, string>): T {
@@ -128,7 +131,7 @@ export function planifierReprise(source: ModeleAtelier, cible: ModeleAtelier, op
   // Objets retenus : familles cochées, sur les niveaux retenus ; une ouverture suit son mur.
   const z = options.zone;
   const dansZone = (o: OccurrenceQuelconque) => {
-    if (!z || o.classe === "porte" || o.classe === "fenetre" || o.classe === "ouverture") return true;
+    if (!z || o.classe === "porte" || o.classe === "fenetre" || o.classe === "ouverture" || o.classe === "liaison") return true;
     const pts = pointsEnPlan(o);
     return pts.length > 0 && pts.every((q) => q.x >= z.min.x - 1e-9 && q.x <= z.max.x + 1e-9 && q.y >= z.min.y - 1e-9 && q.y <= z.max.y + 1e-9);
   };
@@ -143,6 +146,10 @@ export function planifierReprise(source: ModeleAtelier, cible: ModeleAtelier, op
     }
     if (o.classe === "escalier" && !niveauxRepris.has(o.params.niveauDepartId)) {
       rapport.nonRepris.push({ id: o.id, motif: `niveau de départ ${o.params.niveauDepartId} non repris` });
+      continue;
+    }
+    if (o.classe === "liaison" && !(idsRetenus.has(o.params.a) && idsRetenus.has(o.params.b))) {
+      rapport.nonRepris.push({ id: o.id, motif: "une de ses deux pièces n'est pas reprise" });
       continue;
     }
     objets.push(o);
@@ -162,6 +169,8 @@ export function planifierReprise(source: ModeleAtelier, cible: ModeleAtelier, op
     }
   };
   const definitionsUtilisees = new Set(objets.map((o) => o.definitionId).filter((x): x is string => !!x && x !== "non-type"));
+  // Le catalogue d'où vient une pièce suit la pièce : son origine doit rester vérifiable.
+  for (const o of objets) if (o.classe === "piece-mecanique" && o.params.provenance?.type === "catalogue") definitionsUtilisees.add(o.params.provenance.catalogueId);
   if (avecDocuments) for (const d of Object.values(source.definitions)) if ((d.classe as string) === "vue" || (d.classe as string) === "feuille") definitionsUtilisees.add(d.id);
   if (options.familles.includes("definitions")) {
     const avant = definitionsUtilisees.size;
@@ -246,6 +255,8 @@ export function planifierReprise(source: ModeleAtelier, cible: ModeleAtelier, op
 
   // Objets remappés, provenance posée ; références sans cible retirées et dites.
   const origine = `${options.origine.nom} (projet ${options.origine.projet}, révision ${options.origine.revision}, empreinte ${empreinte})`;
+  // Références du projet cible, puis celles déjà reprises : la source peut elle-même porter un doublon ancien.
+  const portees = referencesPortees(Object.values(cible.objets).filter((o): o is Occurrence<"piece-mecanique"> => o.classe === "piece-mecanique"));
   for (const o of objets) {
     const id = table.get(o.id)!;
     const copie = remapper({ ...o, id }, table) as OccurrenceQuelconque;
@@ -267,6 +278,44 @@ export function planifierReprise(source: ModeleAtelier, cible: ModeleAtelier, op
     if (o.classe === "escalier" && typeof p["niveauArriveeId"] === "string" && !table.has(o.params.niveauArriveeId ?? "")) {
       p["niveauArriveeId"] = null;
       rapport.remarques.push(`Escalier ${o.id} : niveau d'arrivée non repris, lien retiré.`);
+    }
+    if (o.classe === "assemblage" && o.params.parentId) {
+      const parent = table.get(o.params.parentId);
+      if (parent) p["parentId"] = parent;
+      else {
+        delete p["parentId"];
+        delete p["rang"];
+        rapport.remarques.push(`Assemblage ${o.id} : assemblage qui le contient non repris, lien retiré.`);
+      }
+    }
+    if (copie.classe === "liaison" && o.classe === "liaison") {
+      p["a"] = table.get(o.params.a)!;
+      p["b"] = table.get(o.params.b)!;
+    }
+    if (copie.classe === "piece-mecanique" && o.classe === "piece-mecanique") {
+      const { nom, assemblageId, sourceId, reference, provenance } = o.params;
+      // Un identifiant de la source ne désigne rien ici : il pourrait être celui d'un autre objet de la cible.
+      if (sourceId && !table.has(sourceId)) p["sourceId"] = null;
+      if (assemblageId && !table.has(assemblageId)) {
+        p["assemblageId"] = null;
+        p["pose"] = changerRepere(o.params.pose, repereAssemblage(source, assemblageId), repereAssemblage(source, null));
+        rapport.remarques.push(`Pièce « ${nom} » : assemblage non repris, pièce gardée libre au même endroit.`);
+      }
+      const prise = reference ? pieceQuiPorte(portees, copie, reference) : null;
+      if (prise) {
+        p["reference"] = null;
+        rapport.remarques.push(`Pièce « ${nom} » : la référence ${reference} est déjà celle de « ${prise.params.nom} » dans ce projet, elle n'est pas reprise.`);
+      }
+      porter(portees, copie);
+      if (provenance?.type === "catalogue") {
+        const catalogueId = table.get(provenance.catalogueId);
+        const catalogue = catalogueId ? (ajouts.definitions[catalogueId] ?? cible.definitions[catalogueId]) : undefined;
+        if (catalogueId && designationConnue(catalogue, provenance.designation)) p["provenance"] = { ...provenance, catalogueId };
+        else {
+          delete p["provenance"];
+          rapport.remarques.push(`Pièce « ${nom} » : « ${provenance.designation} » est introuvable dans le catalogue, origine non reprise.`);
+        }
+      }
     }
     copie.proprietes = { ...copie.proprietes, "reprise:origine": { valeur: `${origine} · objet ${o.id}`, provenance: "import", statut: "declaree" } };
     ajouts.objets[id] = copie;
