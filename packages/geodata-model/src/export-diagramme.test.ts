@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { diagrammeZone } from "./diagramme-zone.js";
 import {
   COTE_PLAN_MIN_MM, MENTION_ALTITUDE, MENTION_FOND, POINTS_MAX_EXPORT, aciProche, calqueDxf, nomsCalquesDxf, composerPlanDiagramme, couperTexte, dxfDiagramme, encoderExportDiagramme,
-  lireFormatExportDiagramme, pdfDiagramme, projectionDiagramme, svgDiagramme, type CalqueExport, type DemandePlanDiagramme, type FeuilleExport, type PlanDiagramme,
+  lireFormatExportDiagramme, pdfDiagramme, projectionDiagramme, svgDiagramme, type CalqueExport, type DemandePlanDiagramme, type FeuilleExport, type PlanDiagramme, type RepereExport,
 } from "./export-diagramme.js";
 
 // Témoin synthétique étiqueté : aucune donnée réelle.
@@ -340,6 +340,48 @@ describe("Feuille L04 exportée (PLA-514)", () => {
     expect(ecrit).toContain("Arbre");
     expect(ecrit).not.toContain("Borne témoin");
     expect(composerPlanDiagramme(demande({ feuille: feuille({ reperes: [{ ...reperes[0]!, couleur: "rouge" }] }) }))).toEqual({ ok: false, motif: "entree" });
+  });
+
+  it("cent repères : la feuille s'exporte toujours, les flèches restent et les repères non listés sont comptés", () => {
+    for (const orientation of ["portrait", "paysage"] as const) for (const legende of ["droite", "dessous"] as const) for (const texte of ["Repère", "Repère au texte long ".repeat(11).trim()]) {
+      const cent = Array.from({ length: 100 }, (_, i) => ({ ...reperes[0]!, texte: `${texte} ${i + 1}` }));
+      const p = plan({ feuille: feuille({ gabarit: "topographie", orientation, legende, relief, reperes: cent }) });
+      expect(p.groupes.at(-1)!.elements).toHaveLength(100);
+      const { reperesListes: listes } = (p.metadonnees as { feuille: { reperesListes: number } }).feuille;
+      expect(listes).toBeGreaterThan(0);
+      expect(listes).toBeLessThan(100);
+      expect(p.cartouche.filter((l) => l.fleche !== undefined)).toHaveLength(listes);
+      const { y, hauteur } = p.feuille!;
+      expect(Math.max(...p.cartouche.map((l) => l.y))).toBeLessThan(y + hauteur);
+      for (const fichier of [svgDiagramme(p), new TextDecoder("latin1").decode(pdfDiagramme(p))]) expect(fichier).toContain(`${100 - listes} rep`);
+      expect(dxfDiagramme(p)).toContain(`${100 - listes} rep`);
+    }
+  });
+
+  it("une légende de couches qui remplit la page n'est pas refusée à cause d'un repère", () => {
+    let n = 1;
+    const de = (classes: number, r: readonly RepereExport[]) => composerPlanDiagramme(demande({
+      calques: [{ ...parcelles, legende: Array.from({ length: classes }, (_, i) => ({ libelle: `Classe ${i}`, couleur: "#1b9e77" })) }], feuille: feuille({ reperes: r }) }));
+    while (de(n + 1, []).ok) n++;
+    expect(de(n + 1, reperes)).toEqual({ ok: false, motif: "legende" });
+    const plein = de(n, [reperes[0]!]);
+    if (!plein.ok) throw new Error(plein.motif);
+    expect(plein.plan.cartouche.map((l) => l.texte)).toContain("1 repère non listé");
+  });
+
+  it("un repère hors du cadre n'est ni dessiné ni listé : son nombre est écrit", () => {
+    const loin = { ...reperes[0]!, texte: "Loin", position: [6.7, 46.9] as const };
+    const p = plan({ feuille: feuille({ reperes: [reperes[0]!, loin] }) });
+    expect(p.groupes.at(-1)!.elements).toHaveLength(1);
+    const textes = p.cartouche.map((l) => l.texte);
+    expect(textes).toContain("1 repère hors du plan");
+    expect(textes.join(" ")).not.toContain("Loin");
+  });
+
+  it("DXF : la barre d'échelle est dessinée avec sa longueur", () => {
+    const p = plan({ feuille: feuille({ reperes: [] }) });
+    const m = p.barreMetres / 50;
+    expect(dxfDiagramme(p)).toContain(`\n0\nPOLYLINE\n8\nLEGENDE\n62\n7\n66\n1\n70\n0\n0\nVERTEX\n8\nLEGENDE\n10\n${Math.round(10 * m * 1000) / 1000}\n`);
   });
 
   it("DXF : chaque courbe de niveau est à son altitude, le reste au niveau zéro", () => {

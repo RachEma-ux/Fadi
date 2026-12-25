@@ -6,7 +6,8 @@ La base initiale de L05 était `4b94e4c7`. La reprise R4 part de `b0d49d53`, qui
 les révisions avec feuille (Situation, Topographie ou Superposition), pour tout le diagramme ou un calque seul.
 La feuille exportée est une page A4 : orientation, titre, position de la légende, courbes de niveau cotées et crédits
 du terrain sont repris, ainsi que les repères (flèche, texte, statut et valeur prouvée ; un calque seul n’emporte que
-les siens). La teinte d’altitude n’est pas vectorielle et le fichier le dit (« Teinte d’altitude non incluse »).
+les siens). Les repères ne font jamais refuser la feuille : ceux qui ne tiennent pas en légende restent dessinés et leur
+nombre est écrit sous le plan, comme celui des repères hors du cadre, qui ne sont pas dessinés. La teinte d’altitude n’est pas vectorielle et le fichier le dit (« Teinte d’altitude non incluse »).
 La feuille écrit ses unités, la référence des altitudes (« non déclarée par la source » s’il n’y en a pas) et son échelle
 approchée sur A4. La barre d’échelle a une longueur ronde (1, 2 ou 5 suivi de zéros) et s’adapte ; un plan libre garde
 la sienne. Un crédit n’est jamais partagé entre deux colonnes. Dans le DXF, chaque courbe est à son altitude (Z).
