@@ -165,7 +165,7 @@ export function rapportImportStep(
       ligne("triangles", resultat.triangles, resultat.ignores),
       ligne("triangulation", null, null, resultat.objets),
     ],
-    nonLues: step.ignores.map(({ chemin, motif }) => ({ classe: motif, objet: chemin.join(" / ") })),
+    nonLues: step.ignores.map(({ chemin, motif }) => ({ classe: motif, objet: chemin.join(" / ") || "nom absent du fichier" })),
   };
 }
 

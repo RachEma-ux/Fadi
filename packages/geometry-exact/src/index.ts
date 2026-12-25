@@ -15,6 +15,7 @@
  * remplacé par un brep (R15) : une extrusion de son contour sert d'opérande.
  */
 import { JoinType, OcctKernel, type LabelTag, type ShapeHandle } from "occt-wasm";
+import { formesDuStep, solidesPerdus } from "./step-formes.js";
 import { uniteDansStep, type UniteSourceStep } from "./step-unite.js";
 
 export { uniteDansStep, type UniteSourceStep } from "./step-unite.js";
@@ -74,7 +75,7 @@ export interface ObjetSceneStep {
   readonly pose: readonly number[];
 }
 
-export type MotifObjetStepIgnore = "sans-geometrie" | "sans-solide" | "solide-invalide" | "maillage-invalide" | "assemblage-invalide";
+export type MotifObjetStepIgnore = "sans-geometrie" | "sans-solide" | "solide-non-lu" | "solide-invalide" | "maillage-invalide" | "assemblage-invalide";
 
 export interface SceneStepLue {
   /** Unité déclarée à confirmer. Les coordonnées reçues sont déjà normalisées. */
@@ -691,7 +692,7 @@ export class MoteurExact {
     const objets: ObjetSceneStep[] = [];
     const ignores: { chemin: readonly string[]; motif: MotifObjetStepIgnore }[] = [];
     const ancetres = new Set<LabelTag>();
-    let etiquettes = 0, branches = 0, solidesLus = 0, sommetsLus = 0, trianglesLus = 0;
+    let etiquettes = 0, branches = 0, solidesLus = 0, sommetsLus = 0, trianglesLus = 0, piecesSansSolide = 0, formesOuvertes = 0;
 
     const nomsSolides = (tag: LabelTag, solides: readonly ShapeHandle[]): ReadonlyMap<ShapeHandle, string> => {
       const noms = new Map<ShapeHandle, string>();
@@ -740,7 +741,7 @@ export class MoteurExact {
         if (branches > LIMITES_SCENE_STEP.etiquettes) throw new ErreurExacte("limite", "trop de sous-formes STEP");
         for (const enfant of enfants) {
           if (k.isCompound(enfant)) signalerFormesOuvertes(enfant, chemin, profondeur + 1);
-          else if (!k.isSolid(enfant) && !k.isCompSolid(enfant)) ignores.push({ chemin, motif: "sans-solide" });
+          else if (!k.isSolid(enfant) && !k.isCompSolid(enfant)) { ignores.push({ chemin, motif: "sans-solide" }); formesOuvertes++; }
         }
       } finally { for (const enfant of enfants) k.release(enfant); }
     };
@@ -773,7 +774,7 @@ export class MoteurExact {
             ignores.push({ chemin: courant, motif: "sans-geometrie" });
           } else {
             const nombre = k.subShapeCount(info.shapeHandle, "solid");
-            if (!nombre) { ignores.push({ chemin: courant, motif: "sans-solide" }); return; }
+            if (!nombre) { ignores.push({ chemin: courant, motif: "sans-solide" }); piecesSansSolide++; return; }
             solidesLus += nombre;
             if (solidesLus > LIMITES_SCENE_STEP.solides) throw new ErreurExacte("limite", "trop de solides STEP");
             signalerFormesOuvertes(info.shapeHandle, courant);
@@ -797,6 +798,11 @@ export class MoteurExact {
     try {
       for (const racine of doc.getRoots()) parcourir(racine, [], POSE_STEP_IDENTITE);
       if (!objets.length) throw new ErreurExacte("solides", "aucun solide STEP exploitable");
+      // Dans une pièce de plusieurs solides, le noyau tait celui qu'il ne sait pas lire : le texte du fichier le dit.
+      const formes = formesDuStep(texte);
+      // Déjà signalés : la pièce sans aucun solide, et le solide troué que le noyau rend comme une coque ouverte.
+      const dejaDits = Math.max(0, piecesSansSolide - formes.representationsOuvertes) + Math.max(0, formesOuvertes - formes.ouvertesVoisines);
+      for (let n = solidesPerdus(formes, solidesLus) - dejaDits; n > 0; n--) ignores.push({ chemin: [], motif: "solide-non-lu" });
       return { uniteSource, objets, ignores };
     } finally { doc.close(); }
   }
@@ -828,24 +834,32 @@ export class MoteurExact {
   /** Nombre de solides d'un fichier STEP (un `solide-exact` par solide à l'import ; 0 si le fichier n'en contient aucun). */
   compterSolidesStep(step: string): number {
     const op = validerOperation({ type: "import-step", step }) as { step: string };
-    const s = this.k.importStep(fichierStep(op.step).texte);
+    const s = this.formeStep(fichierStep(op.step).texte);
     try { return this.k.getSubShapes(s, "solid").length; } finally { this.k.release(s); }
   }
 
   /**
    * Tous les solides d'un fichier STEP, en mètres, dans l'ordre du fichier, avec une seule lecture et l'unité lue ; aucun
-   * solide : liste vide.
+   * solide : liste vide. `nonReprises` : formes déclarées par le fichier sans solide lu (solide abîmé ou de type inconnu,
+   * surface, coque ou courbe seule).
    */
-  lireSolidesStep(step: string): SolideStepLu[] {
+  lireSolidesStep(step: string): { readonly solides: SolideStepLu[]; readonly nonReprises: number } {
     const op = validerOperation({ type: "import-step", step }) as { step: string };
     const { texte, unite } = fichierStep(op.step);
     const k = this.k, liberer: ShapeHandle[] = [];
     const garder = (s: ShapeHandle) => { liberer.push(s); return s; };
     try {
       // OCCT convertit l'unité déclarée en millimètres ; Fadi compte en mètres.
-      const tout = garder(k.scale(garder(k.importStep(texte)), { x: 0, y: 0, z: 0 }, 0.001));
-      return k.getSubShapes(tout, "solid").map((s) => ({ ...this.solide(garder(s)), unite: unite.libelle }));
+      const tout = garder(k.scale(garder(this.formeStep(texte)), { x: 0, y: 0, z: 0 }, 0.001));
+      const solides = k.getSubShapes(tout, "solid").map((s) => ({ ...this.solide(garder(s)), unite: unite.libelle }));
+      const formes = formesDuStep(texte);
+      return { solides, nonReprises: solidesPerdus(formes, solides.length) + formes.ouvertes };
     } finally { for (const s of liberer) k.release(s); }
+  }
+
+  /** Forme entière d'un STEP ; le refus du noyau, en anglais, est redit pour l'utilisateur. */
+  private formeStep(texte: string): ShapeHandle {
+    try { return this.k.importStep(texte); } catch { throw new ErreurExacte("fichier", "fichier STEP abîmé, ou sans aucune forme lisible"); }
   }
 
   mailler(brepBase64: string): MaillageExact {

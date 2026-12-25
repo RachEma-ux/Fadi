@@ -1857,11 +1857,11 @@ export const api = {
     return { blob: await res.blob(), nom: m ? decodeURIComponent(m[1]!) : "solide.step" };
   },
   /** Import d'un fichier STEP (P2-1) : un solide exact sur le niveau, calculé par le serveur. */
-  importStep: async (projectId: string, niveauId: string, fichier: File): Promise<{ source: string; revision: number }> => {
+  importStep: async (projectId: string, niveauId: string, fichier: File): Promise<{ source: string; revision: number; nonReprises: number }> => {
     const res = await fetch(`/projects/${projectId}/atelier/import-step?niveauId=${encodeURIComponent(niveauId)}`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(fichier.name) }, body: await fichier.arrayBuffer() });
-    const corps = (await res.json().catch(() => null)) as { source?: string; revision?: number; message?: string; details?: { message: string }[]; conflits?: { motif: string }[] } | null;
+    const corps = (await res.json().catch(() => null)) as { source?: string; revision?: number; nonReprises?: number; message?: string; details?: { message: string }[]; conflits?: { motif: string }[] } | null;
     if (!res.ok) throw new ApiError(res.status, `http_${res.status}`, corps?.message ?? corps?.details?.[0]?.message ?? corps?.conflits?.[0]?.motif ?? null, null);
-    return { source: corps?.source ?? fichier.name, revision: corps?.revision ?? 0 };
+    return { source: corps?.source ?? fichier.name, revision: corps?.revision ?? 0, nonReprises: corps?.nonReprises ?? 0 };
   },
   postAtelierCommands: (projectId: string, enveloppe: AtelierEnveloppe) =>
     request<AtelierCommandsResponse>(`/projects/${projectId}/atelier/commands`, { method: "POST", body: JSON.stringify(enveloppe) }),

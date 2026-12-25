@@ -471,20 +471,21 @@ atelierCommandsRouter.post("/import-step", importLu(LIMITE_STEP, async (req, res
     // fichier sans solide est refusé nommément.
     // Lecture par le noyau exact, dans un processus à part : mesurée ici, avec les autres appels du noyau.
     const lire = () => surveillanceStudio.mesurerAsync("exact", "import-step", () => lireAPart<"step">(octets, { genre: "step" }, { signal }), (r) => (r.statut === 200 ? null : r.message));
-    const lu = await tour(lire, (r) => r.statut === 200 && poidsLectureStep(r.lecture, octets.length) > LECTURE_LOURDE_MO);
+    const lu = await tour(lire, (r) => r.statut === 200 && poidsLectureStep(r.lecture.solides, octets.length) > LECTURE_LOURDE_MO);
     if (lu.statut !== 200) return lectureRefusee(res, lu);
     if (!(await toujoursAdmis(req, res, recu))) return;
-    const nombre = lu.lecture.length;
+    const { solides, nonReprises } = lu.lecture;
+    const nombre = solides.length;
     const nom = source.replace(/\.(step|stp)$/i, "");
     const sortie = await sousVerrouProjet(project.id, "import-step", nombre, async (tx) => {
       // Les solides sont déjà calculés : la commande reprend ceux du serveur, sans relire le fichier.
-      const retenu = (i: number) => { const e = { type: "import-step", step, solide: i }; retenirSolideCalcule(e, lu.lecture[i]!); return e; };
-      const commandes = Array.from({ length: nombre }, (_, i) => ({ type: TYPE_CREER_EXACT, params: { niveauId, nom: nombre === 1 ? nom : `${nom} (${i + 1}/${nombre})`, operation: { type: "import-step", unite: lu.lecture[i]!.unite, sources: [], libelle: `Import STEP ${source}${nombre === 1 ? "" : ` — solide ${i + 1}/${nombre}`}`, entrees: retenu(i) } } }));
+      const retenu = (i: number) => { const e = { type: "import-step", step, solide: i }; retenirSolideCalcule(e, solides[i]!); return e; };
+      const commandes = Array.from({ length: nombre }, (_, i) => ({ type: TYPE_CREER_EXACT, params: { niveauId, nom: nombre === 1 ? nom : `${nom} (${i + 1}/${nombre})`, operation: { type: "import-step", unite: solides[i]!.unite, sources: [], libelle: `Import STEP ${source}${nombre === 1 ? "" : ` — solide ${i + 1}/${nombre}`}`, entrees: retenu(i) } } }));
       const r = await appliquerCommandesInternes(tx, project.id, req.user!.id, commandes, `Import STEP ${source}`);
       return { revision: r.revision, reponse: r.reponse };
     }, (e) => e instanceof EchecLot);
     void traiterEvenements(project.id).catch(() => undefined);
-    res.json({ source, solides: nombre, revision: sortie.revision, effets: (sortie.reponse as { effets?: unknown }).effets ?? null });
+    res.json({ source, solides: nombre, nonReprises, revision: sortie.revision, effets: (sortie.reponse as { effets?: unknown }).effets ?? null });
   } catch (err) {
     if (err instanceof EchecLot) {
       res.status(err.resultat.status).json(err.resultat.reponse);

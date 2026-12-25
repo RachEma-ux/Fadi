@@ -7,7 +7,9 @@ export type DemandeAtelier =
   | { readonly genre: "ifc" }
   | { readonly genre: "step" }
   | { readonly genre: "nuage"; readonly nom: string; readonly plafond: number };
-interface Resultats { readonly ifc: LectureIfc; readonly step: readonly SolideStepLu[]; readonly nuage: NuageLu }
+/** Solides lus d'un STEP ; `nonReprises` : formes que le fichier déclare et dont aucun solide n'a été lu. */
+export interface LectureStep { readonly solides: readonly SolideStepLu[]; readonly nonReprises: number }
+interface Resultats { readonly ifc: LectureIfc; readonly step: LectureStep; readonly nuage: NuageLu }
 export type ReponseAtelier<T> = { readonly ok: true; readonly lecture: T } | { readonly ok: false; readonly message: string } | { readonly ok: false; readonly memoire: true };
 
 const TROP_LOURD = "Ce fichier demande trop de temps ou de mémoire pour être lu. Exportez-le en plusieurs parties, ou avec une géométrie simplifiée.";

@@ -159,6 +159,13 @@ await page.locator('[data-entree="step"]').setInputFiles({ name: "sans-unite.ste
 await page.getByText(/unité de longueur du STEP absente/).first().waitFor({ timeout: 30000 });
 check("fichier sans unité : refusé avec son motif, aucun objet créé", (await exacts()).filter((o) => o.params.operation.type === "import-step").length === 1);
 
+// Solide illisible (E71) : les autres solides sont importés, celui qui manque est dit.
+const abime = step.replace(/(ADVANCED_BREP_SHAPE_REPRESENTATION\('[^']*',\()/, "$1#990001,").replace("DATA;", "DATA;\n#990001 = MANIFOLD_SOLID_BREP('perdu',#990002);");
+await page.locator('[data-entree="step"]').setInputFiles({ name: "abime.step", mimeType: "application/step", buffer: Buffer.from(abime) });
+await page.getByText(/1 forme du fichier n'a pas été reprise/).first().waitFor({ timeout: 30000 });
+await page.screenshot({ path: `${OUT}/p2-1-solide-illisible.png` });
+check("STEP dont un solide est illisible : l'autre importé, la perte annoncée", (await exacts()).filter((o) => o.params.operation.type === "import-step").length === 2);
+
 // Téléphone et axe-core.
 await page.setViewportSize({ width: 390, height: 844 });
 await page.waitForTimeout(400);

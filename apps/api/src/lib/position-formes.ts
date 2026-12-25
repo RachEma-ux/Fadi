@@ -602,7 +602,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       inclinaison intermittente inverse inverseOf issues largeur largeurProfil lecture lectureSeule liensIfcNoyaux
       local longueur lots marches masseLineique masseVolumique materiau materiauNom max menuiserie min miroir mode
       moins motifLignes motifs murHoteId murIds nativeId niveauArriveeId niveauDepartId niveauHautId niveauxTouches
-      nombrePoints notes noyauId noyaux nuance objetGlobalIds ontologies origineLocale ossatureId ouvrant pa panneaux
+      nombrePoints nonReprises notes noyauId noyaux nuance objetGlobalIds ontologies origineLocale ossatureId ouvrant pa panneaux
       parCommande parRangee parametre parcelle pas pb pente percage perimeter peripherique phase
       phaseChantier platine pliage plis plus polygones porteId ports pose poteaux pourId poutres prefabrique prefixe
       problemes procede profil profilVertical profondeur profondeurProfil propositions proprietaireId qualifies

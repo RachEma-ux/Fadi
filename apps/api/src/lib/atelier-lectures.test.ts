@@ -45,8 +45,8 @@ describe("lectures de l'Atelier à part", () => {
     const nuage = await lireAPart<"nuage">(octets("1 2 3\n4 5 6\n"), { genre: "nuage", nom: "a.xyz", plafond: 100 });
     expect(nuage.statut === 200 && nuage.lecture.points).toEqual([{ x: 1, y: 2, z: 3 }, { x: 4, y: 5, z: 6 }]);
     const step = await lireAPart<"step">(octets(await deuxCubes()), { genre: "step" });
-    expect(step.statut === 200 && step.lecture.map((s) => Number(s.volume.toFixed(6)))).toEqual([1, 1]);
-    expect(step.statut === 200 && step.lecture.map((s) => s.unite)).toEqual(["mm", "mm"]);
+    expect(step.statut === 200 && step.lecture.solides.map((s) => Number(s.volume.toFixed(6)))).toEqual([1, 1]);
+    expect(step.statut === 200 && step.lecture.solides.map((s) => s.unite)).toEqual(["mm", "mm"]);
   }, 30_000);
 
   it("un fichier illisible se refuse avec sa phrase", async () => {

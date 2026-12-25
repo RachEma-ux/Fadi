@@ -88,6 +88,7 @@ export function MenuImport({ client, projectId, etat, niveauId, desactive, motif
       onAide(mesures
         ? `Solide importé de ${r.source} (révision ${r.revision}). Dimensions lues : ${mesures}${lus.length > 3 ? "…" : ""}. Contrôlez-les : l'unité est celle du fichier.`
         : `Solide exact importé de ${r.source} (révision ${r.revision}) : il apparaît sur le niveau, sélectionnez-le pour lire son volume.`);
+      if (r.nonReprises > 0) onErreur(`${accord(r.nonReprises, "forme du fichier n'a pas été reprise", "formes du fichier n'ont pas été reprises")} : aucun solide lisible.`);
     } catch (err) {
       onErreur(err instanceof Error ? err.message : String(err));
     }
