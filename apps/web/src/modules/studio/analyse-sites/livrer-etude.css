@@ -137,6 +137,9 @@
 }
 .as-recu.refus { border-left-color: #d77d72; }
 .as-refus { color: #d77d72; }
+/* Deux études, deux révisions : la phrase, puis une révision par ligne. */
+.as-alerte > span { display: block; }
+.as-alerte > span:first-child { color: #e4b55c; }
 @media (max-width: 760px) {
   .as-livrer { grid-template-columns: minmax(0, 1fr); }
 }

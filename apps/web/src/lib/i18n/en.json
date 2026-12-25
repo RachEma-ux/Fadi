@@ -23454,6 +23454,8 @@
 "Révision {0} non envoyée": "Revision {0} not sent",
 "Studio 06 : révision {0} non envoyée": "Studio 06: revision {0} not sent",
 "Studio 06 : révision {0} reçue": "Studio 06: revision {0} received",
+"Studio 06 : révisions différentes selon l’étude": "Studio 06: revisions differ between studies",
+"Vos études économiques n’ont pas toutes la même révision de cette étude de site.": "Your economic studies do not all have the same revision of this site study.",
 "Studio 06 : envoi refusé": "Studio 06: sending refused",
 "Studio 06 : aucune étude à choisir": "Studio 06: no study to choose",
 "Studio 06 : aucune mesure à envoyer": "Studio 06: no measurement to send",

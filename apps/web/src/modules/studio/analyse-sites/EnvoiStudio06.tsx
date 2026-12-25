@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { Icon } from "../../../components/Icon";
 import { translateNomSaisi } from "../../../lib/i18n/nom-saisi";
-import { destinationProposee, instantEnvoi, situationEnvoi, valeurMesure, type EnvoiLu, type EnvoisLus } from "./envoi-mesures";
+import { destinationProposee, instantEnvoi, revisionsDifferentes, situationEnvoi, valeurMesure, type EnvoiLu, type EnvoisLus } from "./envoi-mesures";
 import { MESSAGES_ENVOI as E, MESSAGES_LIVRER as M } from "./messages";
 import { remplir } from "./messages-recit";
 
@@ -41,6 +41,7 @@ export function EnvoiStudio06({ envois, revision, enCours, envoyer, recharger }:
     "non-envoyee": ["neutre", E.nonEnvoyee], "sans-etude": ["neutre", E.nonEnvoyee], "sans-mesure": ["neutre", E.aucuneMesure],
     recue: ["ok", E.recue], "nouvelle-revision": ["alerte", remplir(E.revisionNonEnvoyee, String(revision))], refuse: ["refus", E.refuse],
   }[etat] as [string, string];
+  const differentes = revisionsDifferentes(envois);
   const nouvelle = etat === "nouvelle-revision";
   const formulaire = etat !== "sans-mesure" && etat !== "sans-etude" && restantes.length > 0;
   return (
@@ -48,6 +49,12 @@ export function EnvoiStudio06({ envois, revision, enCours, envoyer, recharger }:
       <p><strong>{E.titre}</strong> <span className={"as-badge " + classe}>{badge}</span></p>
       {envois.envois.map((x) => <Recu key={x.id} envoi={x} destinations={envois.destinations} />)}
       {envois.envois.length === 0 && envois.anterieur && <Recu envoi={envois.anterieur} destinations={envois.destinations} />}
+      {differentes.length > 0 && (
+        <p className="as-alerte" role="status" data-livrer-envoi-differentes="">
+          <span>{E.differentes}</span>
+          {differentes.map((d, i) => <span key={i}><span>{remplir(E.recueUne, String(d.revision))}</span>, <strong translate={translateNomSaisi(d.question)}>{d.question}</strong></span>)}
+        </p>
+      )}
       {etat === "recue" && (
         <>
           <p className="as-aide">{E.gestePoste}</p>

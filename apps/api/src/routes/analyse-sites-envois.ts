@@ -1,7 +1,7 @@
 /**
  * QA-29 (Studio 05) : envoyer les mesures d'une publication figée à une étude économique de Studio 06.
  *
- *   GET  /studio05/api/studies/:id/publications/:pid/envois → { envois, anterieur, destinations, contenu, couchePersonnelle }
+ *   GET  /studio05/api/studies/:id/publications/:pid/envois → { envois, anterieur, destinations, revisions, contenu, couchePersonnelle }
  *   POST /studio05/api/studies/:id/publications/:pid/envois { requestId, etude } → 201 reçu ; 200 même reçu si déjà envoyé
  *
  * Le navigateur n'envoie que des références : les valeurs sont relues dans la publication figée. La destination est une
@@ -68,6 +68,11 @@ studio05EnvoisRouter.get("/:id/publications/:pid/envois", async (req, res) => {
       SELECT e.id, v.document->>'question' AS question
         FROM studio06_etudes e JOIN studio06_etudes_versions v ON v.etude_id = e.id AND v.revision = e.revision
        WHERE e.utilisateur_id = $1 AND e.projet_id = $2 AND NOT e.archivee ORDER BY e.id DESC`, [utilisateur, lu.ligne.projet_id], ex);
+    // Révision la plus récente que chaque étude du projet a reçue de cette étude de site : l'écran avertit si elles diffèrent.
+    const revisions = await requete<{ etude: string; revision: number }>(`
+      SELECT DISTINCT ON (n.etude06_id) n.etude06_id AS etude, p.revision
+        FROM studio05_envois n JOIN studio05_publications p ON p.id = n.publication_id
+       WHERE p.etude_id = $1 AND n.etude06_id = ANY($2::bigint[]) ORDER BY n.etude06_id DESC, p.id DESC`, [id, destinations.map((d) => d.id)], ex);
     const motif = await droitsCourantsPublication05(ex, utilisateur, lu.publication);
     const contenu = contenuEnvoye(pid, lu.publication);
     const couches = (lu.publication.rapport.resultats ?? []).flatMap((x) => x.sources.map((s) => s.id));
@@ -77,6 +82,7 @@ studio05EnvoisRouter.get("/:id/publications/:pid/envois", async (req, res) => {
       envois: envois.map((l) => recu(l, pid, lu.publication.etudeRevision)),
       anterieur: anterieur ? recu(anterieur, String(anterieur.publication_id), anterieur.revision) : null,
       destinations: destinations.map((d) => ({ id: String(d.id), question: d.question })),
+      revisions: revisions.map((r) => ({ etude: String(r.etude), revision: r.revision })),
       export: await projetPermis05(lu.ligne.projet_id, utilisateur, "export", ex),
       // Ce que l'envoi transmettrait, exactement ; rien si un droit manque.
       contenu: motif ? null : contenu,

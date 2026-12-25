@@ -159,6 +159,9 @@ describe("QA-29 · mesures de Studio 05 vers Studio 06 (DB-3)", () => {
       const rejeu = await envoyer(a.client, site, pub, etude, demande);
       expect([rejeu.status, rejeu.body]).toEqual([200, recu.body]);
     }
+    // Seule l'étude qui a reçu porte une révision ; l'étude d'un autre projet n'y figure pas.
+    const lu = await a.client.get(`/studio05/api/studies/${site}/publications/${pub}/envois`);
+    expect([lu.status, lu.body.revisions]).toEqual([200, [{ etude, revision: 1 }]]);
     // La même demande ne sert pas une seconde étude.
     expect((await envoyer(a.client, site, pub, await economique(a.client, pa), requestId)).status).toBe(409);
     await expect(pool.query("UPDATE studio05_envois SET mesures = 2 WHERE id = $1", [recu.body.id])).rejects.toThrow();

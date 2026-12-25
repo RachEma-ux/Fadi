@@ -25,6 +25,8 @@ const TEXTES = {
     aReprendre: "1 mesure à reprendre", reprise: "1 mesure reprise", aMettreAJour: "1 poste à mettre à jour", retiree: "Source retirée, 1 poste concerné",
     adopter: (v) => `Adopter ${v}`, revenir: (v) => `Revenir à ${v}`, annuler: "Annuler la reprise", etude: "Coût du site, exemple fictif", proposer: "Proposer au Parcours",
     refus: /^Étude archivée, transmission impossible/, quoiFaire: /Remplacez la quantité dans Analyser/, suspendue: /^Suspendue : étude archivée, .*La demande et ses dates restent/, locale: "fr-FR",
+    autre: "Variante du site, exemple fictif", resumeDifferentes: "Studio 06 : révisions différentes selon l’étude", revision: (r) => `Révision ${r},`,
+    differentes: "Vos études économiques n’ont pas toutes la même révision de cette étude de site.",
     unites: /^Les unités diffèrent : la quantité vient de Studio 05 en m², le prix porte sur m³\. Rien n’est converti\./,
   },
   en: {
@@ -33,6 +35,8 @@ const TEXTES = {
     aReprendre: "1 measurement to take over", reprise: "1 measurement taken over", aMettreAJour: "1 item to update", retiree: "Source withdrawn, 1 item affected",
     adopter: (v) => `Adopt ${v}`, revenir: (v) => `Go back to ${v}`, annuler: "Undo the takeover", etude: "Site cost, fictitious example", proposer: "Propose to the Journey",
     refus: /^Study archived, transmission not possible/, quoiFaire: /Replace the quantity in Analyse/, suspendue: /^Suspended: study archived, .*The request and its dates stay/, locale: "en-US",
+    autre: "Site variant, fictitious example", resumeDifferentes: "Studio 06: revisions differ between studies", revision: (r) => `Revision ${r},`,
+    differentes: "Your economic studies do not all have the same revision of this site study.",
     unites: /^The units differ: the quantity comes from Studio 05 in m², the price is per m³\. Nothing is converted\./,
   },
 };
@@ -186,6 +190,23 @@ async function jouer(langue, largeur) {
   await capture("05-C-nouvelle-revision", destinataires);
   await geste.click();
   await destinataires.locator('[data-livrer-envoi="recue"]').waitFor();
+  assert.equal(await destinataires.locator("[data-livrer-envoi-differentes]").count(), 0, "une seule étude : rien à comparer");
+
+  // --- Une autre étude du projet garde la révision d'avant : la section s'ouvre et nomme les deux ; l'envoi les aligne.
+  const autreEtude = await creerEconomique(api, documentEconomique(site.projet.id, T.autre));
+  await api("POST", `${site.chemin}/publications/${p1.id}/envois`, { requestId: randomUUID(), etude: autreEtude }, 201);
+  await livrer();
+  const differentes = destinataires.locator("[data-livrer-envoi-differentes]");
+  await differentes.waitFor();
+  assert.equal(await destinataires.evaluate((d) => d.open), true, "ouverte : deux révisions différentes");
+  assert.equal(await resume05(), `${T.parcours}. ${T.resumeDifferentes}.`);
+  assert.equal(espaces(await differentes.innerText()), `${T.differentes} ${T.revision(p2.revision)} ${T.etude} ${T.revision(p1.revision)} ${T.autre}`);
+  assert.equal(await envoi.locator("[data-livrer-envoi-etude]").inputValue(), autreEtude, "l'étude en retard est proposée");
+  await sansDebordement("deux révisions");
+  await capture("05-F-deux-revisions", destinataires);
+  await geste.click();
+  await differentes.waitFor({ state: "detached" });
+  assert.equal(await resume05(), `${T.parcours}. ${T.recue(p2.revision)}.`);
 
   // --- Studio 06 s'ouvre sur le poste à mettre à jour : avant, après ; adopter, revenir, adopter.
   await page.goto(`${BASE}/studio/analyse-economique?etude=${etude}`);

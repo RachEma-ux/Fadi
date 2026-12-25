@@ -137,6 +137,8 @@ Comparaison de scénarios portée sur la pile, sections pliées par défaut. Pre
 - Écran (lot 2) : Livrer, section « Destinataires », pliée sauf refus ou révision non envoyée après une première remise. Le
   bouton nomme la révision ; ce qui part et ce qui reste privé se lit au-dessus de lui. Un export refusé rend le bouton
   inactif, avec le motif et quoi faire.
+- Révisions différentes : quand les études économiques actives du projet n'ont pas la même révision reçue, « Destinataires »
+  s'ouvre, nomme chaque étude avec sa révision et propose celle en retard. La lecture des envois porte ce champ, `revisions`.
 - Le droit d'export se vérifie à l'envoi. Un membre qui le perd ensuite relit encore, dans sa propre étude, les mesures qu'il
   a déjà envoyées.
 - Preuves : `studio05-vers-06.mjs` et `studio05-vers-06-ecran.mjs` (vrai serveur, en CI). DB-3 : `analyse-sites-envois.test.ts`, CI seulement.
