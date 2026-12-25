@@ -10,6 +10,7 @@
 @media (max-width: 700px) {
   .geodata-page .gd-source-relief-canevas { height: 260px; }
   .geodata-page .gd-source-relief-barre { gap: 6px 4px; padding-inline: 6px; }
+  .geodata-page .gd-source-relief-reglages > .gd-discret { flex-basis: 100%; }
 }
 .geodata-page .gd-source-relief-reglages label { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .geodata-page .gd-source-relief-reglages input[type="range"] { min-height: 44px; min-width: 0; width: 130px; accent-color: var(--gd-accent); }

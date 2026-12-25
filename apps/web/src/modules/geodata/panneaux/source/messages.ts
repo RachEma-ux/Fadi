@@ -48,7 +48,7 @@ export const modeTroisD = {
   unie: "Unie",
   tropPeu: "Trop peu d’altitudes lues pour former une surface.",
   arrets: {
-    webgl2: "Ce navigateur ne peut pas ouvrir la vue 3D (WebGL2 indisponible). Le relief lu reste décrit ci-dessous et le Profil reste disponible.",
+    webgl2: "La 3D n’est pas disponible sur ce navigateur. Le relief lu reste décrit ci-dessous et le Profil reste disponible.",
     "contexte-perdu": "La carte graphique a fermé la vue 3D. Le relief lu reste décrit ci-dessous.",
     rendu: "La vue 3D n’a pas pu être dessinée. Le relief lu reste décrit ci-dessous.",
   },

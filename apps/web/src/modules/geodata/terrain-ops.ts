@@ -218,15 +218,15 @@ export interface TraceProfil {
  * Tracé SVG d'un profil dans un cadre (marges comprises) : une lacune (altitude absente) coupe le trait, jamais comblée ;
  * un changement d'interpolation commence un nouveau segment.
  */
-export function traceProfil(points: ProfilRecu["points"], cadre: { largeur: number; hauteur: number; marge: number }): TraceProfil {
+export function traceProfil(points: ProfilRecu["points"], cadre: { largeur: number; hauteur: number; marge: number; gauche?: number }): TraceProfil {
   const valeurs = points.filter((p) => p.altitude !== null).map((p) => p.altitude!);
   const longueur = points.length ? points[points.length - 1]!.chainage : 0;
   const min = valeurs.length ? Math.min(...valeurs) : null;
   const max = valeurs.length ? Math.max(...valeurs) : null;
-  const { largeur, hauteur, marge } = cadre;
+  const { largeur, hauteur, marge, gauche = marge } = cadre;
   const etendue = min !== null && max !== null && max > min ? max - min : 1;
   const bas = min !== null && max !== null && max > min ? min : (min ?? 0) - 0.5;
-  const x = (c: number) => marge + (longueur > 0 ? (c / longueur) * (largeur - 2 * marge) : 0);
+  const x = (c: number) => gauche + (longueur > 0 ? (c / longueur) * (largeur - gauche - marge) : 0);
   const y = (a: number) => hauteur - marge - ((a - bas) / etendue) * (hauteur - 2 * marge);
   const segments: { d: string; interpolee: boolean }[] = [];
   let courant: { pts: string[]; interpolee: boolean } | null = null;

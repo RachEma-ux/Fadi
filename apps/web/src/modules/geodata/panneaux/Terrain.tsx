@@ -380,8 +380,16 @@ export function ControleProfil({ recu }: { recu: ProfilRecu }) {
 }
 
 export function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol(p: [number, number] | null): void }) {
-  const cadre = { largeur: 320, hauteur: 160, marge: 26 };
+  // Place des altitudes à gauche de l'axe : « 1 234,5 m » y tient sans le toucher.
+  const cadre = { largeur: 320, hauteur: 160, marge: 26, gauche: 52 };
   const t = traceProfil(recu.points, cadre);
+  // La légende ne nomme que ce que cette coupe montre.
+  const legende = [
+    t.segments.some((s) => !s.interpolee) && "Trait plein : au pas natif du jeu",
+    t.segments.some((s) => s.interpolee) && "Pointillé : points plus serrés que le pas natif, interpolés",
+    recu.lacunes.length > 0 && "Zone grisée : lacune, aucune valeur, jamais comblée",
+    recu.transitions.length > 0 && "Trait vertical : raccord entre deux jeux",
+  ].filter((l) => l !== false);
   const titres = new Map(recu.sources.map((s) => [s.versionId, s.titre]));
   const survoler = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -395,16 +403,16 @@ export function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol
       <svg viewBox={`0 0 ${cadre.largeur} ${cadre.hauteur}`} role="img" aria-label="Profil du terrain : altitude selon la distance le long de la ligne" onPointerMove={survoler} onPointerLeave={() => onSurvol(null)}>
         {recu.lacunes.map((l, i) => <rect key={`l${i}`} x={t.x(l.debut)} y={cadre.marge} width={Math.max(2, t.x(l.fin) - t.x(l.debut))} height={cadre.hauteur - 2 * cadre.marge} className="gd-profil-lacune" data-gd-profil-lacune />)}
         {recu.transitions.map((r, i) => <line key={`t${i}`} x1={t.x(r.chainage)} x2={t.x(r.chainage)} y1={cadre.marge} y2={cadre.hauteur - cadre.marge} className="gd-profil-transition" data-gd-profil-transition />)}
-        <path d={`M${cadre.marge},${cadre.hauteur - cadre.marge}H${cadre.largeur - cadre.marge}M${cadre.marge},${cadre.marge}V${cadre.hauteur - cadre.marge}`} className="gd-profil-axes" />
+        <path d={`M${cadre.gauche},${cadre.hauteur - cadre.marge}H${cadre.largeur - cadre.marge}M${cadre.gauche},${cadre.marge}V${cadre.hauteur - cadre.marge}`} className="gd-profil-axes" />
         {t.segments.map((s, i) => <path key={i} d={s.d} className={s.interpolee ? "gd-profil-trait gd-profil-interpole" : "gd-profil-trait"} data-gd-profil-segment={s.interpolee ? "interpole" : "natif"} />)}
-        <g {...{ translate: "no" }}>
-          {t.max !== null && <text x={2} y={cadre.marge + 4} className="gd-profil-texte">{`${nombreFr(t.max, 1)} m`}</text>}
-          {t.min !== null && <text x={2} y={cadre.hauteur - cadre.marge} className="gd-profil-texte">{`${nombreFr(t.min, 1)} m`}</text>}
+        <g>
+          {t.max !== null && <text x={cadre.gauche - 5} y={cadre.marge + 4} textAnchor="end" className="gd-profil-texte">{`${nombreFr(t.max, 1)} m`}</text>}
+          {t.min !== null && <text x={cadre.gauche - 5} y={cadre.hauteur - cadre.marge} textAnchor="end" className="gd-profil-texte">{`${nombreFr(t.min, 1)} m`}</text>}
           <text x={cadre.largeur - cadre.marge} y={cadre.hauteur - 6} textAnchor="end" className="gd-profil-texte">{distanceFr(t.longueur)}</text>
         </g>
       </svg>
-      <figcaption className="gd-discret">
-        <span>Trait plein : au pas natif du jeu ; pointillé : points plus serrés que le pas natif (interpolés) ; zone grisée : lacune (aucune valeur, jamais comblée) ; trait vertical : raccord entre deux jeux.</span>
+      <figcaption className="gd-discret" data-gd-profil-legende>
+        {legende.map((l, i) => <span key={l}>{i > 0 && " · "}<span>{l}</span></span>)}
       </figcaption>
       {recu.transitions.length > 0 && (
         <ul className="gd-liste" data-gd-profil-raccords>

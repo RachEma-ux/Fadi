@@ -44,7 +44,7 @@ export function ReliefRelie(p: {
         {enVigueur && <button type="button" onClick={() => setGeste("delier")} data-gd-delier><IconeTabler nom="unlink" /> Retirer le lien</button>}
       </div>}
       {geste === null && !p.reliefs.length && <p className="gd-discret">Aucun relief publié ne peut être relié : il faut un fichier d’altitude local et le droit de calcul.</p>}
-      {geste === "relier" && <label>Relief à relier
+      {geste === "relier" && <label className="gd-champ">Relief à relier
         <select value={choix} autoFocus onChange={(e) => setChoix(e.target.value)} data-gd-choix-relief>
           <option value="">Choisir un relief publié</option>
           {p.reliefs.map((r) => <option key={r.id} value={r.id} translate="no">{[r.titre, r.libelle].filter(Boolean).join(", ")}</option>)}

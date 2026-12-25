@@ -63,15 +63,15 @@ const contexte = { format: "geodata.contexte-surface/1", versionId: ouvert.versi
 function profil(b) {
   const points = Array.from({ length: 41 }, (_, i) => ({ chainage: i * 20, lon: b.ligne[0][0] + (b.ligne[1][0] - b.ligne[0][0]) * i / 40, lat: b.ligne[0][1] + (b.ligne[1][1] - b.ligne[0][1]) * i / 40,
     altitude: altitude(i * 4, 50), source: b.versionId, interpolee: false }));
-  return { points, transitions: [], lacunes: [], referencesEcartees: [], chainage: "Distance le long de la ligne.",
+  return { points, transitions: [], lacunes: [], referencesEcartees: [], chainage: "mètres, projection transverse de Mercator locale (WGS 84) centrée sur le premier sommet",
     sources: [{ versionId: b.versionId, titre: TITRE, produit: "MNT", referenceVerticale: verticale }],
     recu: { versionId: b.versionId, empreinte: b.empreinte, droits, echantillons: points.map(({ lon, lat, altitude: z, source }) => ({ lon, lat, altitude: z, source })) } };
 }
 
 const TEXTES = {
-  fr: { retire: "Le lien a été retiré.", ferme: "Lien fermé : le relief a été retiré.", sansGpu: "Ce navigateur ne peut pas ouvrir la vue 3D (WebGL2 indisponible).", perdu: "La carte graphique a fermé la vue 3D.", rouvrir: "Rouvrir la vue 3D",
+  fr: { retire: "Le lien a été retiré.", ferme: "Lien fermé : le relief a été retiré.", sansGpu: "La 3D n’est pas disponible sur ce navigateur.", perdu: "La carte graphique a fermé la vue 3D.", rouvrir: "Rouvrir la vue 3D",
     sansHauteur: "1 volume sans hauteur relevée : non évalué, non élevé.", refus: "Référence verticale absente ou différente.", plus: "Le relief relié n’est plus consultable.", quatre: "Une cellule lue sur 4", bas: "111,0 m", sans: "45 cellules sur 5", vraies: "Proportions réelles", exagerees: "Hauteurs exagérées, distances réelles" },
-  en: { retire: "The link was removed.", ferme: "Link closed: the relief was withdrawn.", sansGpu: "This browser cannot open the 3D view (WebGL2 unavailable).", perdu: "The graphics card closed the 3D view.", rouvrir: "Reopen the 3D view",
+  en: { retire: "The link was removed.", ferme: "Link closed: the relief was withdrawn.", sansGpu: "3D is not available in this browser.", perdu: "The graphics card closed the 3D view.", rouvrir: "Reopen the 3D view",
     sansHauteur: "1 volume without a surveyed height: not assessed, not extruded.", refus: "Vertical reference missing or different.", plus: "The linked relief can no longer be viewed.", quatre: "One cell read out of 4", bas: "111.0 m", sans: "45 cells out of 5", vraies: "True proportions", exagerees: "Exaggerated heights, true distances" },
 };
 const presentation = '[data-gd-source-bloc="presentation"]', mode = (m) => `${presentation} [data-gd-presentation-mode="${m}"]`;
@@ -189,6 +189,14 @@ try {
     await page.locator("[data-gd-source-profil-direction]").selectOption("sud-nord");
     await page.waitForFunction(() => document.querySelector("[data-gd-terrain-profil]"));
     ok(JSON.stringify(s.appels.profil.at(-1).ligne) === "[[0.75,0.5],[0.75,1]]", "La coupe change de direction", s.appels.profil);
+    const graphique = await page.locator("[data-gd-terrain-profil]").evaluate((f) => {
+      const axe = f.querySelector(".gd-profil-axes").getBoundingClientRect().left, textes = [...f.querySelectorAll("text")].slice(0, 2);
+      return { avantAxe: textes.every((e) => e.getBoundingClientRect().right <= axe), dansCadre: textes.every((e) => e.getBoundingClientRect().left >= f.querySelector("svg").getBoundingClientRect().left), altitudes: textes.map((e) => e.textContent), legende: f.querySelector("figcaption").textContent, tout: f.textContent };
+    });
+    ok(graphique.avantAxe && graphique.dansCadre, "Les altitudes tiennent à gauche de l'axe du profil", graphique);
+    ok(graphique.altitudes.every((a) => (langue === "en" ? /\d\.\d/ : /\d,\d/).test(a)), "Les altitudes du profil suivent la langue", graphique.altitudes);
+    ok(!/·/.test(graphique.legende), "La légende du profil ne nomme que ce qui est tracé", graphique.legende);
+    if (langue === "en") ok(!/mètres|Trait/.test(graphique.tout), "Le profil est traduit", graphique.tout);
     await page.locator(presentation).screenshot({ path: join(sortie, `profil-${langue}-${largeur}.png`) });
     assert.deepEqual(s.erreurs, []);
     await s.fermer();
