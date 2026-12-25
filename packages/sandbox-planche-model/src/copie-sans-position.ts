@@ -135,7 +135,7 @@ function copierCote(c: Cote): Cote {
 }
 const CHAMPS_TEXTE = ["id", "genre", "texte", "balise", "position", "ancre", "entite", "chemin", "ecran", "etiquettePiece", ...STYLE_TEXTE] as const;
 const copierTexte = (t: TexteAnnotation): TexteAnnotation => garder(t, CHAMPS_TEXTE as unknown as Champs<TexteAnnotation>);
-const copierScene = (s: Scene): Scene => garder(s, ["id", "nom", "position", "cible", "champDeVision", "projection", "ombres", "etat", "echelle", "ordre"]);
+const copierScene = (s: Scene): Scene => garder(s, ["id", "nom", "position", "cible", "champDeVision", "projection", "verticales", "ombres", "etat", "echelle", "ordre"]);
 
 /** Une texture dont l'image n'est pas dans le dessin est servie à son seul auteur : la matière garde sa couleur. */
 function copierMatiere(m: Materiau, images: Readonly<Record<Id, ImageTexture>>, servies: boolean): Materiau {

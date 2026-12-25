@@ -4,6 +4,8 @@
  * balises affichées ou masquées. Lecture seule : rien n'est écrit, rien n'est chargé du réseau.
  * Contrainte d'écriture : ni accent grave ni « </ » dans ce texte (il vit dans un gabarit et dans une balise <script>).
  */
+import { PENTE_PERSPECTIVE, PENTE_VERTICALES_DROITES } from "./verticales-droites.js";
+
 export const SCRIPT_VISIONNEUSE = String.raw`(function () {
 "use strict";
 var D = JSON.parse(document.getElementById("donnees-visionneuse").textContent);
@@ -45,7 +47,7 @@ var vueActive = -1, outil = "orbite", coupeAltitude = (min[2] + max[2]) / 2, mes
 function poserVue(i) {
   var v = D.vues[i]; if (!v) return;
   var dx = v.position[0] - v.cible[0], dy = v.position[1] - v.cible[1], dz = v.position[2] - v.cible[2], d = Math.hypot(dx, dy, dz) || rayon * 2.6;
-  cam = { cible: v.cible.slice(), distance: d, azimut: Math.atan2(dy, dx), hauteur: Math.asin(Math.max(-1, Math.min(1, dz / d))), champ: v.champ || 35, projection: v.projection };
+  cam = { cible: v.cible.slice(), distance: d, azimut: Math.atan2(dy, dx), hauteur: Math.asin(Math.max(-1, Math.min(1, dz / d))), champ: v.champ || 35, projection: v.projection, verticales: v.projection === "perspective" && !!v.verticales };
   vueActive = i; majVues(); dessiner();
 }
 function oeil() {
@@ -57,9 +59,15 @@ function croix(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b
 function scal(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 function unit(a) { var l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
 function repere() {
-  var e = oeil(), f = unit(sous(cam.cible, e)), haut = Math.abs(f[2]) > 0.999 ? [0, 1, 0] : [0, 0, 1];
+  var e = oeil(), f = unit(sous(cam.cible, e)), t = Math.tan(cam.champ * Math.PI / 360), s = 0, h = Math.hypot(f[0], f[1]);
+  // Verticales droites : regard à l'horizontale et image décalée jusqu'à 60° de pente, perspective ordinaire dès 80°.
+  if (cam.verticales && h > 1e-9) {
+    var a = Math.atan2(f[2], h), k = Math.min(1, Math.max(0, (${PENTE_PERSPECTIVE} - Math.abs(a) * 180 / Math.PI) / ${PENTE_PERSPECTIVE - PENTE_VERTICALES_DROITES})), d = a * k * k * (3 - 2 * k);
+    f = [f[0] / h * Math.cos(a - d), f[1] / h * Math.cos(a - d), Math.sin(a - d)]; t /= Math.cos(d); s = Math.tan(d);
+  }
+  var haut = Math.abs(f[2]) > 0.999 ? [0, 1, 0] : [0, 0, 1];
   var r = unit(croix(f, haut)), u = croix(r, f);
-  return { e: e, f: f, r: r, u: u };
+  return { e: e, f: f, r: r, u: u, t: t, s: s };
 }
 // Matrice colonne (WebGL) : projection × vue.
 function matrice() {
@@ -70,8 +78,8 @@ function matrice() {
     var hh = cam.distance * Math.tan(cam.champ * Math.PI / 360), ww = hh * asp;
     P = [1 / ww, 0, 0, 0, 0, 1 / hh, 0, 0, 0, 0, -2 / (loin - pres), 0, 0, 0, -(loin + pres) / (loin - pres), 1];
   } else {
-    var f = 1 / Math.tan(cam.champ * Math.PI / 360);
-    P = [f / asp, 0, 0, 0, 0, f, 0, 0, 0, 0, (loin + pres) / (pres - loin), -1, 0, 0, 2 * loin * pres / (pres - loin), 0];
+    var f = 1 / R.t;
+    P = [f / asp, 0, 0, 0, 0, f, 0, 0, 0, f * R.s, (loin + pres) / (pres - loin), -1, 0, 0, 2 * loin * pres / (pres - loin), 0];
   }
   var M = new Float32Array(16);
   for (var c = 0; c < 4; c++) for (var l = 0; l < 4; l++) { var s = 0; for (var k = 0; k < 4; k++) s += P[k * 4 + l] * V[c * 4 + k]; M[c * 4 + l] = s; }
@@ -147,11 +155,11 @@ function rendu() {
 // Rayon sous le pointeur, triangle le plus proche (Möller–Trumbore), accroché au sommet le plus proche à moins de 12 px.
 function viser(cx, cy) {
   var r = canvas.getBoundingClientRect(), x = (cx - r.left) / r.width * 2 - 1, y = 1 - (cy - r.top) / r.height * 2;
-  var R = repere(), asp = r.width / r.height, t = Math.tan(cam.champ * Math.PI / 360), o, dir;
+  var R = repere(), asp = r.width / r.height, t = R.t, o, dir;
   if (cam.projection === "parallele") {
     var hh = cam.distance * t;
     o = [R.e[0] + R.r[0] * x * hh * asp + R.u[0] * y * hh, R.e[1] + R.r[1] * x * hh * asp + R.u[1] * y * hh, R.e[2] + R.r[2] * x * hh * asp + R.u[2] * y * hh]; dir = R.f;
-  } else { o = R.e; dir = unit([R.f[0] + R.r[0] * x * t * asp + R.u[0] * y * t, R.f[1] + R.r[1] * x * t * asp + R.u[1] * y * t, R.f[2] + R.r[2] * x * t * asp + R.u[2] * y * t]); }
+  } else { var yy = y * t + R.s; o = R.e; dir = unit([R.f[0] + R.r[0] * x * t * asp + R.u[0] * yy, R.f[1] + R.r[1] * x * t * asp + R.u[1] * yy, R.f[2] + R.r[2] * x * t * asp + R.u[2] * yy]); }
   var meilleur = null, tmin = Infinity;
   objets.forEach(function (ob) {
     if (!vu(ob)) return;

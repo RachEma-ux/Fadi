@@ -64,6 +64,16 @@ describe("détail selon la distance", () => {
     a.liberer();
     expect(racine.children.map(triangles)).toEqual(Array(6).fill(6016));
   });
+  it("un maillage déplacé après coup se juge là où il est", async () => {
+    const racine = scene(6), camera = new THREE.PerspectiveCamera(50, 1.5, 0.05, 2000), a = (await suivreAllegement(racine))!;
+    camera.position.set(0, 0, 1.2);
+    racine.children[5]!.position.z = 0;
+    racine.children[0]!.position.z = -100;
+    racine.updateMatrixWorld(true);
+    for (let i = 0; i < 4; i++) a.ajuster(camera, 900);
+    expect(triangles(racine.children[5]!)).toBe(6016);
+    expect(triangles(racine.children[0]!)).toBeLessThan(700);
+  });
   it("une scène légère, texturée ou transparente ne charge rien", async () => {
     expect(await suivreAllegement(scene(3))).toBeNull();
     const r = scene(6);

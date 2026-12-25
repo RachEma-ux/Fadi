@@ -4736,6 +4736,35 @@
   background: #8f6a1f;
   border-radius: 999px;
 }
+/* Verticales droites (PL1-221) : le regard trop incliné se dit dans la vue, même panneau fermé. */
+.sandbox-planche .planche-avis-regard {
+  position: absolute;
+  top: calc(var(--entete-h, 48px) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  max-width: min(26rem, calc(100% - 24rem));
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--atelier-encre);
+  background: var(--flottant-fond);
+  border-left: 4px solid #b5852d;
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  /* Entre le rail d'outils et la colonne, au-dessus du bouton des agents. */
+  .sandbox-planche .planche-avis-regard {
+    top: auto;
+    bottom: 112px;
+    left: 76px;
+    max-width: calc(100% - 144px);
+    transform: none;
+  }
+}
 .sandbox-planche .planche-avis-extensions {
   position: absolute;
   /* Le cadre du dessin passe sous le rail d'outils (à gauche) et sous la barre d'état (en bas) : l'avis s'en écarte. */
@@ -10104,6 +10133,10 @@
   inset: 0;
   display: block;
 }
+.sandbox-planche .planche-lecteur-image {
+  width: 100%;
+  height: 100%;
+}
 .sandbox-planche .planche-lecteur-etiquettes {
   position: absolute;
   inset: 0;
@@ -10211,11 +10244,15 @@
   border-radius: 20px;
   padding: 8px 14px;
 }
+.sandbox-planche .planche-lecteur-nav button {
+  white-space: nowrap;
+}
 .sandbox-planche .planche-lecteur-nav button:disabled {
   opacity: 0.35;
   cursor: default;
 }
-.sandbox-planche .planche-lecteur-haut kbd {
+.sandbox-planche .planche-lecteur-haut kbd,
+.sandbox-planche .planche-lecteur-nav kbd {
   font-family: ui-monospace, monospace;
   font-size: 10px;
   letter-spacing: 0;
@@ -10246,12 +10283,31 @@
   display: flex;
   gap: 10px;
   align-items: center;
+  /* La page de la Planche donne 44 px à ses boutons : avec dix-sept plans, la liste couvrait « Quitter ». */
+  min-height: 0;
   border: 0;
   padding: 4px 0;
   opacity: 0.45;
   font: inherit;
   letter-spacing: inherit;
   text-transform: inherit;
+}
+.sandbox-planche .planche-lecteur-points .planche-lecteur-replier {
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  margin-right: -11px;
+  opacity: 1;
+}
+/* Repliée : une colonne de points ; seul le nom du plan en cours sort à sa gauche. */
+.sandbox-planche .planche-lecteur-points.est-repliee button { position: relative; }
+.sandbox-planche .planche-lecteur-points.est-repliee button > span:first-child:not(:last-child) {
+  position: absolute;
+  right: calc(100% + 14px);
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.7);
+  white-space: nowrap;
 }
 .sandbox-planche .planche-lecteur-points button.est-courant {
   opacity: 1;
@@ -10270,7 +10326,8 @@
 .sandbox-planche .planche-lecteur-scene {
   position: absolute;
   left: 44px;
-  bottom: 64px;
+  /* Au-dessus des boutons : un titre long ne touche pas « Précédent ». */
+  bottom: 84px;
   max-width: 520px;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
 }
@@ -10818,6 +10875,36 @@
   display: grid;
   min-width: 0;
 }
+.sandbox-planche .planche-calques-animes label { display: block; margin-top: 0.6rem; }
+.sandbox-planche .planche-calques-animes select { display: block; box-sizing: border-box; width: 100%; min-height: 44px; margin-top: 0.25rem; }
+.sandbox-planche .planche-calques-animes table { width: 100%; margin-top: 0.6rem; border-collapse: collapse; table-layout: fixed; text-align: left; }
+.sandbox-planche .planche-calques-animes th,
+.sandbox-planche .planche-calques-animes td { padding: 0.25rem; overflow-wrap: anywhere; }
+.sandbox-planche .planche-calques-animes thead th:nth-child(2) { width: 22%; }
+.sandbox-planche .planche-calques-animes thead th:nth-child(n + 3) { width: 25%; }
+.sandbox-planche .planche-calques-animes tbody { border-top: 1px solid var(--atelier-ligne); }
+.sandbox-planche .planche-calques-animes td input:not([type="checkbox"]) { box-sizing: border-box; width: 100%; min-height: 44px; }
+.sandbox-planche .planche-calque-libelle { display: none; }
+.sandbox-planche .planche-calques-animes td input[type="checkbox"] { width: 24px; height: 24px; }
+.sandbox-planche .planche-calques-animes [role="alert"] { display: block; color: var(--danger, maroon); }
+.sandbox-planche .planche-calque-objets { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.sandbox-planche .planche-calque-objets .est-vide { font-weight: 700; color: #7a4a00; }
+.sandbox-planche .planche-calques-animes button { min-height: 44px; padding: 0 0.75rem; }
+@media (max-width: 600px) {
+  .sandbox-planche .planche-calques-animes table,
+  .sandbox-planche .planche-calques-animes tbody,
+  .sandbox-planche .planche-calques-animes tbody tr:last-child,
+  .sandbox-planche .planche-calques-animes tbody tr:last-child td { display: block; }
+  /* Chaque libellé contre son champ : plus de ligne d'en-têtes à rapprocher des yeux. */
+  .sandbox-planche .planche-calques-animes thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sandbox-planche .planche-calques-animes tbody tr:first-child { display: grid; grid-template-columns: 1fr 1fr; align-items: end; }
+  .sandbox-planche .planche-calques-animes tbody tr:first-child > * { width: auto; }
+  .sandbox-planche .planche-calque-libelle { display: block; margin-bottom: 0.25rem; }
+  .sandbox-planche .planche-calques-animes tbody tr:first-child > :nth-child(-n + 2) { align-self: center; }
+  .sandbox-planche .planche-calques-animes tbody tr:first-child > :nth-child(2) { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; }
+  .sandbox-planche .planche-calques-animes tbody tr:first-child > :nth-child(2) .planche-calque-libelle { margin: 0; }
+}
+.sandbox-planche .planche-calques-boutons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.6rem; }
 .sandbox-planche .planche-ambiance small {
   display: block;
   color: var(--atelier-doux);

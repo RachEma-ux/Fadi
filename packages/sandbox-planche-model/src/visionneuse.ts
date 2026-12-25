@@ -48,6 +48,7 @@ export interface VueVisionneuse {
   readonly cible: readonly [number, number, number];
   readonly champ: number;
   readonly projection: "perspective" | "parallele";
+  readonly verticales?: true;
 }
 
 export interface DonneesVisionneuse {
@@ -187,7 +188,7 @@ export function donneesVisionneuse(m: Modele, o: OptionsVisionneuse): DonneesVis
   for (const id of o.scenes) {
     const s = scenes[id];
     if (!s) continue;
-    vues.push({ nom: s.nom, position: [s.position.x, s.position.y, s.position.z], cible: [s.cible.x, s.cible.y, s.cible.z], champ: s.champDeVision, projection: s.projection });
+    vues.push({ nom: s.nom, position: [s.position.x, s.position.y, s.position.z], cible: [s.cible.x, s.cible.y, s.cible.z], champ: s.champDeVision, projection: s.projection, ...(s.verticales ? { verticales: true as const } : {}) });
   }
   return { nom: o.nom, version: versionVisionneuse(o.maintenant), empreinte: empreintePlanche(m), balises, maillages, vues };
 }

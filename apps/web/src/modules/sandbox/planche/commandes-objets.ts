@@ -1121,6 +1121,7 @@ export type IdCommandeModelisation =
   | "miroir-lisible"
   | "ecreter-enveloppe"
   | "vue-ortho"
+  | "verticales-droites"
   | "eclater-axonometrie"
   | "echelle-graphique"
   | "aire-projetee";
@@ -1138,6 +1139,7 @@ export const COMMANDES_MODELISATION: readonly CommandeLot4<IdCommandeModelisatio
   "miroir-lisible",
   "ecreter-enveloppe",
   "vue-ortho",
+  "verticales-droites",
   "eclater-axonometrie",
   "echelle-graphique",
   "aire-projetee",

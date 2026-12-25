@@ -8,6 +8,8 @@
  *   « Vue d'ensemble » ; Échap rend la Planche sans rien y écrire ;
  * - une maison importée au nord déclaré : « Façade sud, Porte d'entrée » à l'arrivée, la baie du séjour et ses dimensions
  *   dans le séjour, jamais l'une dans le plan de l'autre ; ordinateur et téléphone, français et anglais ;
+ * - « Explorer » (E) : la caméra part d'où elle est, tourne à la souris et au clavier pendant que le récit attend ; Échap puis
+ *   « Reprendre la présentation » ramènent exactement au récit, sans fermer le lecteur (PLA-368) ;
  * - écran de téléphone (390 × 844) : version allégée, boutons et points sans texte ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-lecteur-presentation node apps/web/e2e/planche-lecteur-presentation.mjs
@@ -119,8 +121,8 @@ check("un titre long ne passe pas sur « Défiler pour visiter »", chevauche.se
 const texte = async () => ((await lecteur.textContent()) ?? "").replace(/\s+/g, " ");
 const chiffres = ((await lecteur.locator("[data-planche-lecteur-chiffres]").textContent()) ?? "").replace(/[\u202f\u00a0]/g, " ");
 check("plan 1 : nom et chiffres calculés, « Défiler pour visiter »", (await lecteur.getAttribute("data-planche-lecteur-plan")) === "1" && chiffres === "1 local · 24,0 m² de locaux · calculé depuis la Planche" && (await texte()).includes("Défiler pour visiter"), chiffres);
-await page.waitForTimeout(600);
-const couleurs = await page.evaluate(() => {
+// État observable, pas un délai : le passage à la version allégée recharge la scène et vide un instant la toile.
+const teintes = () => page.evaluate(() => {
   const c = document.querySelector(".planche-lecteur-rendu");
   const t = document.createElement("canvas");
   t.width = 64;
@@ -132,6 +134,8 @@ const couleurs = await page.evaluate(() => {
   for (let i = 0; i < d.length; i += 4) s.add(`${d[i] >> 3},${d[i + 1] >> 3},${d[i + 2] >> 3}`);
   return s.size;
 });
+let couleurs = await teintes();
+for (const fin = Date.now() + 20000; couleurs <= 2 && Date.now() < fin; couleurs = await teintes()) await page.waitForTimeout(300);
 check("rendu Three.js : le bâtiment est dessiné (image non uniforme)", couleurs > 2, `${couleurs} teintes`);
 await page.screenshot({ path: `${OUT}/1-arrivee.png` });
 
@@ -154,6 +158,106 @@ check("Début puis molette : la progression avance", true);
 await lecteur.locator("[data-planche-lecteur-point='1']").click();
 await page.locator("[data-planche-lecteur-plan='1']").waitFor();
 check("point du plan 1 : retour à l'arrivée", true);
+// --- Exploration libre (PLA-368) : au plan 3, puis dans le local. ---
+{
+  const cameraLue = () => lecteur.getAttribute("data-planche-lecteur-camera");
+  const immobile = async () => {
+    let vue = await cameraLue();
+    for (let i = 0; i < 60; i++) {
+      await page.waitForTimeout(300);
+      const suite = await cameraLue();
+      if (suite === vue) return vue;
+      vue = suite;
+    }
+    throw new Error("La caméra du lecteur ne se pose pas");
+  };
+  const progressionLue = () => lecteur.getAttribute("data-planche-lecteur-progression");
+  const oeil = (c) => c.split("|")[0];
+  const glisser = async (bouton) => {
+    await page.mouse.move(fenetre.width / 2, fenetre.height / 2);
+    await page.mouse.down({ button: bouton });
+    await page.mouse.move(fenetre.width / 2 + 160, fenetre.height / 2 + 40, { steps: 5 });
+    await page.mouse.up({ button: bouton });
+  };
+  for (const [plan, surPlace] of [["3", false], ["2", true]]) {
+    await lecteur.locator(`[data-planche-lecteur-point='${plan}']`).click();
+    await page.locator(`[data-planche-lecteur-plan='${plan}']`).waitFor();
+    const recit = await immobile(), attente = await progressionLue();
+    await lecteur.locator("[data-planche-lecteur-explorer]").click();
+    await page.locator(`[data-planche-lecteur-libre='${surPlace ? "surPlace" : "autour"}']`).waitFor();
+    check(`explorer, plan ${plan} : la caméra ne saute pas`, (await immobile()) === recit);
+    await glisser("left");
+    const tournee = await immobile();
+    check(`explorer, plan ${plan} : ${surPlace ? "le regard tourne, l'œil reste en place" : "la caméra tourne autour du bâtiment"}`, tournee !== recit && (oeil(tournee) === oeil(recit)) === surPlace, `${recit} → ${tournee}`);
+    await page.mouse.wheel(0, -240);
+    await page.keyboard.press("ArrowLeft");
+    await glisser("right");
+    check(`explorer, plan ${plan} : molette, flèche et clic droit, le récit attend`, (await immobile()) !== tournee && (await progressionLue()) === attente && (await lecteur.getAttribute("data-planche-lecteur-plan")) === plan);
+    if (surPlace) await lecteur.locator("[data-planche-lecteur-reprendre]").click();
+    else await page.keyboard.press("Escape");
+    await page.locator("[data-planche-lecteur]:not([data-planche-lecteur-libre])").waitFor();
+    check(`explorer, plan ${plan} : retour exact au récit, lecteur ouvert`, (await immobile()) === recit, await cameraLue());
+  }
+  // Demi-tour dans la pièce, puis retour : le regard tourne par étapes, jamais d'un coup ; Ctrl et plus reste au navigateur.
+  const recit = await immobile();
+  await page.keyboard.press("e");
+  await page.locator("[data-planche-lecteur-libre='surPlace']").waitFor();
+  for (let i = 0; i < 24; i++) await page.keyboard.press("ArrowLeft");
+  const retournee = await immobile();
+  const zoomLibre = await page.evaluate(() => {
+    const e = new KeyboardEvent("keydown", { key: "+", ctrlKey: true, bubbles: true, cancelable: true });
+    document.querySelector("[data-planche-lecteur]").dispatchEvent(e);
+    return !e.defaultPrevented;
+  });
+  check("explorer : Ctrl et plus agrandit la page, pas la vue", zoomLibre && (await immobile()) === retournee);
+  await page.evaluate(() => {
+    const n = document.querySelector("[data-planche-lecteur]"), vues = [n.getAttribute("data-planche-lecteur-camera")];
+    new MutationObserver(() => vues.push(n.getAttribute("data-planche-lecteur-camera"))).observe(n, { attributes: true, attributeFilter: ["data-planche-lecteur-camera"] });
+    window.__retourLecteur = vues;
+  });
+  await page.keyboard.press("Escape");
+  const fin = await immobile();
+  const vues = await page.evaluate(() => window.__retourLecteur.map((c) => c.split("|")[1].split(",").map(Number)));
+  const angle = (a, b) => (2 * Math.acos(Math.min(1, Math.abs(a.reduce((s, x, i) => s + x * b[i], 0)))) * 180) / Math.PI;
+  const saut = Math.max(...vues.slice(1).map((v, i) => angle(vues[i], v)));
+  // Une image dure au plus 0,1 s pour le lecteur : 18° à la vitesse la plus grande du retour.
+  check("demi-tour dans la pièce puis Échap : retour exact, sans bascule", fin === recit && angle(vues[0], vues.at(-1)) > 150 && saut < 20, `${saut.toFixed(1)}° au plus en une image, ${vues.length} images`);
+  // E pendant un glisser : la vue part de la place du pointeur ; un appui dont le relâchement s'est perdu ne tient plus la vue.
+  const milieu = [fenetre.width / 2, fenetre.height / 2];
+  await page.mouse.move(milieu[0] - 300, milieu[1]);
+  await page.mouse.down();
+  await page.mouse.move(...milieu, { steps: 4 });
+  await page.keyboard.press("e");
+  await page.locator("[data-planche-lecteur-libre]").waitFor();
+  const depart = await immobile();
+  await page.mouse.move(milieu[0] + 1, milieu[1]);
+  const tourne = angle(...[depart, await immobile()].map((c) => c.split("|")[1].split(",").map(Number)));
+  check("E pendant un glisser : aucun saut au mouvement suivant", tourne < 1, `${tourne.toFixed(2)}°`);
+  await page.mouse.up();
+  await page.evaluate(([x, y]) => document.querySelector(".planche-lecteur-rendu").dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, pointerType: "mouse", clientX: x, clientY: y, buttons: 1, bubbles: true })), milieu);
+  const tenue = await immobile();
+  await page.mouse.move(milieu[0] + 200, milieu[1], { steps: 4 });
+  check("appui sans relâchement : la vue ne suit pas la souris libre", (await immobile()) === tenue);
+  await page.keyboard.press("Escape");
+  await page.locator("[data-planche-lecteur]:not([data-planche-lecteur-libre])").waitFor();
+  await lecteur.locator("[data-planche-lecteur-point='2']").click();
+  await page.locator("[data-planche-lecteur-plan='2']").waitFor();
+  await immobile();
+  // Les flèches tournent pendant l'exploration, puis reprennent leur sens dans le récit ; la seconde touche Échap quitte.
+  await page.keyboard.press("e");
+  await page.locator("[data-planche-lecteur-libre]").waitFor();
+  check("explorer : liste des plans, Précédent et Suivant cachés", (await lecteur.locator("[data-planche-lecteur-point], [data-planche-lecteur-precedent], [data-planche-lecteur-suivant]").count()) === 0);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("e");
+  await page.locator("[data-planche-lecteur]:not([data-planche-lecteur-libre])").waitFor();
+  await immobile();
+  check("E reprend le récit au même plan", (await lecteur.getAttribute("data-planche-lecteur-plan")) === "2");
+  await page.keyboard.press("ArrowRight");
+  await page.locator("[data-planche-lecteur-plan='3']").waitFor();
+  await page.keyboard.press("Home");
+  await page.locator("[data-planche-lecteur-plan='1']").waitFor();
+  check("flèche droite et Début gardent leur sens dans le récit", true);
+}
 // Lecture seule : Annuler et Supprimer n'atteignent pas la Planche sous le lecteur.
 await page.keyboard.press("Control+z");
 await page.keyboard.press("Delete");
@@ -356,6 +460,42 @@ for (const [langue, facade, porte, baie] of [["fr", "FAÇADE SUD", "Porte d'entr
     await lecteur.waitFor({ state: "detached" });
   }
 }
+// --- Appareil lent : passage à la version allégée pendant la lecture. ---
+// Images ralenties, donc sous 30 par seconde ; chaque image affichée est relue, du premier dessin à la fin du passage.
+await page.setViewportSize({ width: 1280, height: 800 });
+await page.evaluate(() => {
+  const image = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (f) => window.setTimeout(() => f(performance.now()), 60);
+  const toile = document.createElement("canvas");
+  toile.width = 24;
+  toile.height = 16;
+  const g = toile.getContext("2d", { willReadFrequently: true });
+  const releve = { vues: 0, vides: 0, gardee: false };
+  window.__toileLecteur = releve;
+  const lire = () => {
+    const l = document.querySelector("[data-planche-lecteur]");
+    if (l) {
+      releve.gardee ||= l.querySelector("[data-planche-lecteur-image]") !== null;
+      const dessinee = [...l.querySelectorAll("canvas.planche-lecteur-rendu")].some((c) => {
+        g.clearRect(0, 0, 24, 16);
+        g.drawImage(c, 0, 0, 24, 16);
+        const d = g.getImageData(0, 0, 24, 16).data, teintes = new Set();
+        for (let i = 0; i < d.length; i += 4) if (d[i + 3]) teintes.add(`${d[i]},${d[i + 1]},${d[i + 2]}`);
+        return teintes.size > 2;
+      });
+      if (dessinee) releve.vues++;
+      else if (releve.vues) releve.vides++;
+    }
+    image(lire);
+  };
+  image(lire);
+});
+await ouvrir();
+await page.locator("[data-planche-lecteur-version='allegee']").waitFor();
+await page.waitForFunction(() => window.__toileLecteur.gardee && !document.querySelector("[data-planche-lecteur-image]"));
+await page.waitForTimeout(500);
+const toile = await page.evaluate(() => window.__toileLecteur);
+check("passage à la version allégée : la dernière image reste, l'écran n'est jamais vide", toile.gardee && toile.vides === 0 && toile.vues > 10, JSON.stringify(toile));
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs > 0) {

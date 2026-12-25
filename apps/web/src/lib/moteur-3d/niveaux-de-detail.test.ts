@@ -106,6 +106,32 @@ describe("objets regroupés par matière", () => {
     expect(noms).toEqual(["étiquette", "", ""]);
     expect(transparents).toHaveLength(30);
   });
+  it("un nœud mobile emmène tous ses objets, eux seuls, au même endroit", () => {
+    const r = new THREE.Group(), matiere = new THREE.MeshStandardMaterial(), mobiles = [new THREE.Group(), new THREE.Group()];
+    const cube = (x: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(), matiere);
+      m.geometry.clearGroups();
+      m.position.set(x, 0, 0);
+      return m;
+    };
+    r.add(...mobiles, cube(0), cube(2));
+    mobiles.forEach((n, i) => n.add(cube(10 * (i + 1)), cube(10 * (i + 1) + 2)).position.set(0, 1, 0));
+    // Un maillage seul, mobile lui-même : il garde son objet.
+    const seul = cube(50);
+    r.add(seul);
+    mobiles.push(seul as unknown as THREE.Group);
+    r.updateMatrixWorld(true);
+    regrouperObjets(r, (o) => mobiles.find((n) => n === o || n === o.parent) ?? null);
+    expect(seul.parent).toBe(r);
+    expect(mobiles.slice(0, 2).map((n) => n.children.length)).toEqual([1, 1]);
+    const boite = (o: THREE.Object3D) => new THREE.Box3().setFromObject(o);
+    expect(boite(mobiles[0]!).min.toArray()).toEqual([9.5, 0.5, -0.5]);
+    mobiles[0]!.position.y += 3;
+    r.updateMatrixWorld(true);
+    expect(boite(mobiles[0]!).min.y).toBe(3.5);
+    expect(boite(mobiles[1]!).min.y).toBe(0.5);
+    expect(boite(r.children.find((o) => !mobiles.includes(o as THREE.Group))!).max.toArray()).toEqual([2.5, 0.5, 0.5]);
+  });
   it("une forme lourde et répétée garde son tampon unique", () => {
     const r = new THREE.Group(), forme = new THREE.SphereGeometry(1, 64, 48), matiere = new THREE.MeshStandardMaterial();
     for (let i = 0; i < 3; i++) r.add(new THREE.Mesh(forme, matiere), new THREE.Mesh(new THREE.BoxGeometry(), matiere));

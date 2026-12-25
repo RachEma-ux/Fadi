@@ -25,13 +25,14 @@ import { IDENTITE, type Id, type Modele } from "./geometrie-libre.js";
 import { exporterGltf, matiereTexturee } from "./echanges-gltf.js";
 import type { TypeImageTexture } from "./textures.js";
 import { MARQUE_SITUES } from "./copie-sans-position.js";
+import { calquesDuModele, lireAnimationCalquesC2, LOCAUX_PAR_CALQUE_MAX, type AnimationCalquesC2 } from "./presentation-calques.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
 import { aireFaceMonde } from "./metres.js";
 import { niveauxTries } from "./niveaux.js";
 import { ecartMaillages, reduireMaillageIndexe } from "./maillage-reduction.js";
 import { type ObjetEtiquete, objetsDeLaScene } from "./etiquettes-objets.js";
 import { type NaturePlanVol, planDeVolDe, plagesDuPlan } from "./plan-de-vol.js";
-import { avancerFacesPeintes, ecarterObjetsSitues, coupesDesEtages, fermerLesBords, retirerSurfacesEnDouble } from "./scene-surfaces.js";
+import { avancerFacesPeintes, ecarterObjetsSitues, coupesDesEtages, fermerLesBords, locauxDesCalques, retirerSurfacesEnDouble } from "./scene-surfaces.js";
 import { type Vec3, cross, dot, len, scale, sub } from "./vecteur.js";
 
 export const FORMAT_SCENE_PRESENTATION = "fadi-scene-presentation/1";
@@ -62,6 +63,8 @@ export interface PlanScene {
   readonly position: Vec3;
   readonly cible: Vec3;
   readonly duree: number;
+  /** (PL1-221) Verticales droites ; absent = perspective ordinaire. */
+  readonly verticales?: true;
   /** Nom du local (« local »), du niveau (« niveau ») ou de la scène (« scene », A16a) ; absent sinon ou s'il a disparu. */
   readonly nom?: string;
   /** « niveau » : altitude (m) au-dessus de laquelle le lecteur retire le bâtiment (toit et étages supérieurs). */
@@ -256,7 +259,7 @@ function matriceCamera(position: Vec3, cible: Vec3): number[] {
   return [r.x, r.y, r.z, 0, u.x, u.y, u.z, 0, -f.x, -f.y, -f.z, 0, position.x, position.y, position.z, 1];
 }
 
-function ajouterCamerasEtEtiquettes(m: Modele, json: Json, tableaux: readonly Tableau[]): { plans: PlanScene[]; etiquettes: number; champDeVision: number | null } {
+function ajouterCamerasEtEtiquettes(m: Modele, json: Json, tableaux: readonly Tableau[]): { plans: PlanScene[]; etiquettes: number; champDeVision: number | null; sols: { id: Id; x: number; y: number; z: number }[] } {
   const noeuds = (json["nodes"] ??= []) as Json[];
   const scene = (json["scenes"] as Json[])[0]!;
   const racine = noeuds[(scene["nodes"] as number[])[0]!]!;
@@ -291,18 +294,21 @@ function ajouterCamerasEtEtiquettes(m: Modele, json: Json, tableaux: readonly Ta
         position: x.position,
         cible: x.cible,
         duree: x.duree,
+        ...(x.verticales ? { verticales: true as const } : {}),
         ...(nom ? { nom } : {}),
         ...(niveau ? { coupe: coupes.get(niveau.id) ?? niveau.altitude + niveau.hauteur } : {}),
       });
     });
   }
   let etiquettes = 0;
+  const sols: { id: Id; x: number; y: number; z: number }[] = [];
   for (const l of locauxTries(m)) {
     const me = mesurerLocal(m, l);
     if (!me.centre) continue;
     const e: EtiquetteScene = { local: l.id, numero: l.numero, nom: l.nom, surface: me.surface, niveau: me.niveau?.nom ?? null };
     noeuds.push({ name: `${l.numero} ${l.nom}`.trim(), translation: [me.centre.x, me.centre.y, me.centre.z], extras: { fadi: { etiquette: e } } });
     enfants.push(noeuds.length - 1);
+    sols.push({ id: l.id, x: me.centre.x, y: me.centre.y, z: me.centre.z });
     etiquettes++;
   }
   // Repère de l'ouverture (x le long du mur, z vers le haut) : le lecteur sait ce qui s'en voit.
@@ -312,7 +318,7 @@ function ajouterCamerasEtEtiquettes(m: Modele, json: Json, tableaux: readonly Ta
   }
   if (cameras.length) json["cameras"] = cameras;
   if (enfants.length) racine["children"] = enfants;
-  return { plans, etiquettes, champDeVision: p ? p.champDeVision : null };
+  return { plans, etiquettes, champDeVision: p ? p.champDeVision : null, sols };
 }
 
 // ————————————————————————————————————————————————————————————— Version allégée
@@ -519,21 +525,36 @@ function materiauNeutre(json: Json): void {
  * Prépare la scène de présentation de la Planche : versions complète et allégée, avec caméras, étiquettes et plan de vol.
  * Rien n'est écrit dans le modèle. Même modèle et mêmes images, mêmes octets. `images` : par matière texturée.
  */
-export function preparerScenePresentation(m: Modele, o: { readonly nom?: string; readonly budget?: number; readonly ecartMax?: number; readonly images?: ReadonlyMap<Id, ImagesMatiere> } = {}): ScenePresentation {
+export function preparerScenePresentation(m: Modele, o: { readonly nom?: string; readonly budget?: number; readonly ecartMax?: number; readonly images?: ReadonlyMap<Id, ImagesMatiere>;
+  readonly calquesC2?: { readonly animation: AnimationCalquesC2; readonly occurrences: ReadonlyMap<Id, string> } } = {}): ScenePresentation {
   const budget = o.budget ?? BUDGET_TRIANGLES_ALLEGEE;
   const ecartMax = o.ecartMax ?? ECART_ALLEGEE;
   const images = o.images ?? new Map<Id, ImagesMatiere>();
   const demandees = matieresTextureesDeLaScene(m);
-  const e = exporterGltf(m, o.nom ?? "Planche", new Set(images.keys()));
+  // Sans option, les calques animés viennent de la Planche ; sans calque déclaré, les octets ne changent pas.
+  const declares = o.calquesC2 ?? calquesDuModele(m);
+  const animation = lireAnimationCalquesC2(declares?.animation);
+  const attaches = declares?.occurrences;
+  const ids = new Set(animation?.calques.map(c=>c.id));
+  // Une déclaration non résolue est ignorée entièrement, sans choisir de groupe par son nom.
+  const pose = animation && attaches &&
+    new Set(attaches.values()).size === ids.size &&
+    [...attaches].every(([id,calque])=>ids.has(calque)&&!!m.racine.occurrences[id]&&!m.racine.occurrences[id]!.masquee)
+    && animation.calques.every(c=>c.locaux.every(l=>!!m.annotations?.locaux?.[l])) ? animation : null;
+  const e = exporterGltf(m, o.nom ?? "Planche", new Set(images.keys()), pose ? attaches : undefined);
   const base = decomposerGlb(e.octets);
   const lus = lireAccesseurs(base);
   ecarterObjetsSitues(base.json, lus);
   const { tableaux: uniques, laissees } = retirerSurfacesEnDouble(base.json, lus);
   const tableaux = fermerLesBords(base.json, avancerFacesPeintes(base.json, uniques).tableaux);
   materiauNeutre(base.json);
-  const { plans, etiquettes, champDeVision } = ajouterCamerasEtEtiquettes(m, base.json, tableaux);
+  const { plans, etiquettes, champDeVision, sols } = ajouterCamerasEtEtiquettes(m, base.json, tableaux);
+  // L'étiquette d'un local suit le calque qui porte son sol, sauf rattachement déjà donné.
+  const portes = pose ? locauxDesCalques(base.json, tableaux, sols) : new Map<Id, string>();
+  const donnes = new Set(pose?.calques.flatMap((c) => c.locaux));
+  const animes = pose && { ...pose, calques: pose.calques.map((c) => ({ ...c, locaux: [...c.locaux, ...[...portes].filter(([l, id]) => id === c.id && !donnes.has(l)).map(([l]) => l)].slice(0, LOCAUX_PAR_CALQUE_MAX) })) };
   // Relue par le serveur : la scène dit jusqu'où ses objets situés ont été reconnus.
-  const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", objetsSitues: MARQUE_SITUES, ...(champDeVision !== null ? { champDeVision } : {}), plans } });
+  const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", objetsSitues: MARQUE_SITUES, ...(champDeVision !== null ? { champDeVision } : {}), plans, ...(animes ? { animationCalquesC2: animes } : {}) } });
   const moyennes = new Map(((base.json["materials"] ?? []) as Json[]).flatMap((x, i) => {
     const c = images.get(x["extras"]?.["fadi"]?.["matiere"] as Id)?.allegee.moyenne;
     return c ? [[i, c] as const] : [];

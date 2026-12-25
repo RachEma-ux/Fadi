@@ -109,27 +109,28 @@ const OCTETS_LOTS_MAX = 96e6;
 
 /**
  * Regroupe sur place les objets opaques de la racine par matière. À appeler une fois les matrices monde à jour et avant le
- * premier rendu. Les objets non regroupables et les nœuds sans maillage (étiquettes, caméras) ne bougent pas.
+ * premier rendu. Les objets non regroupables et les nœuds sans maillage (étiquettes, caméras) ne bougent pas. `noeudMobile` :
+ * nœud que l'hôte déplacera et qui porte l'objet ; ses objets ne se réunissent qu'entre eux, sous lui.
  */
-export function regrouperObjets(racine: THREE.Object3D): void {
-  const lots = new Map<string, THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]>(), usages = new Map<THREE.BufferGeometry, number>();
+export function regrouperObjets(racine: THREE.Object3D, noeudMobile: (o: THREE.Object3D) => THREE.Object3D | null = () => null): void {
+  const lots = new Map<string, { hote: THREE.Object3D; objets: THREE.Mesh<THREE.BufferGeometry, THREE.Material>[] }>(), usages = new Map<THREE.BufferGeometry, number>();
   racine.traverse((o) => {
     const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
     if (g) usages.set(g, (usages.get(g) ?? 0) + 1);
   });
   let octets = 0;
   racine.traverse((o) => {
-    if (!regroupable(o)) return;
+    const hote = noeudMobile(o) ?? racine;
+    if (!regroupable(o) || hote === o) return;
     const sommets = o.geometry.getAttribute("position").count;
     if (sommets > SOMMETS_REPETES_MAX && usages.get(o.geometry)! > 1) return;
     octets += sommets * 4 * Object.keys(o.geometry.attributes).reduce((n, nom) => n + ATTRIBUTS[nom]!, 0);
     if (octets > OCTETS_LOTS_MAX) return;
-    const cle = `${o.material.uuid}|${Object.keys(o.geometry.attributes).sort().join()}|${o.castShadow}|${o.receiveShadow}|${o.renderOrder}`, lot = lots.get(cle);
-    if (lot) lot.push(o);
-    else lots.set(cle, [o]);
+    const cle = `${hote.uuid}|${o.material.uuid}|${Object.keys(o.geometry.attributes).sort().join()}|${o.castShadow}|${o.receiveShadow}|${o.renderOrder}`, lot = lots.get(cle);
+    if (lot) lot.objets.push(o);
+    else lots.set(cle, { hote, objets: [o] });
   });
-  const versRacine = racine.matrixWorld.clone().invert();
-  for (const lot of lots.values()) if (lot.length > 1) racine.add(fusionner(rangerParVoisinage(lot), versRacine));
+  for (const { hote, objets } of lots.values()) if (objets.length > 1) hote.add(fusionner(rangerParVoisinage(objets), hote.matrixWorld.clone().invert()));
   racine.updateMatrixWorld(true);
 }
 

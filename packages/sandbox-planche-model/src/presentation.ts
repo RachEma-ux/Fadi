@@ -36,7 +36,32 @@ export interface ReglagesPresentation {
   /** Interrupteur éteint = `false` ; absent = allumé. */
   readonly ambiance?: Readonly<Partial<Record<InterrupteurAmbiance, boolean>>>;
   readonly sons?: Readonly<Record<string, SonPlan>>;
+  /** Calques animés par plan (même clé que les sons) : affichage du lecteur seulement, ni le dessin ni les altitudes ne changent. */
+  readonly calques?: Readonly<Record<string, readonly CalqueAnime[]>>;
 }
+
+/** Une balise du dessin animée pendant un plan. */
+export interface CalqueAnime {
+  readonly balise: string;
+  /** Cachée pendant ce plan si `false` : ses décalages restent saisis, mais ne servent pas. */
+  readonly montree: boolean;
+  /** Décalage vertical (m) au début du mouvement, puis à son arrivée. */
+  readonly debut: number;
+  readonly fin: number;
+}
+/** Au plus 20 balises par présentation, 10 km de décalage : les bornes que le lecteur relit. */
+export const CALQUES_ANIMES_MAX = 20;
+export const DECALAGE_CALQUE_MAX = 10000;
+const estCalque = (v: unknown): v is CalqueAnime => {
+  if (typeof v !== "object" || v === null) return false;
+  const { balise, montree, debut, fin } = v as Record<string, unknown>;
+  return typeof balise === "string" && balise !== "" && typeof montree === "boolean" && [debut, fin].every((d) => typeof d === "number" && Math.abs(d) <= DECALAGE_CALQUE_MAX);
+};
+/** Une balise n'apparaît qu'une fois par plan. */
+const sontCalques = (v: unknown): v is NonNullable<ReglagesPresentation["calques"]> =>
+  typeof v === "object" && v !== null && !Array.isArray(v) &&
+  Object.values(v).every((l) => Array.isArray(l) && l.length > 0 && l.every(estCalque) && new Set(l.map((c) => c.balise)).size === l.length) &&
+  new Set(Object.values(v as Record<string, CalqueAnime[]>).flat().map((c) => c.balise)).size <= CALQUES_ANIMES_MAX;
 
 /** Clé stable d'un plan : nature et référence (local, niveau). */
 export const cleDuPlan = (p: Pick<PlanVol, "nature" | "ref">): string => (p.ref ? `${p.nature}:${p.ref}` : p.nature);
@@ -50,7 +75,7 @@ export function interrupteurAmbiance(r: ReglagesPresentation, k: InterrupteurAmb
 function ecrire(m: Modele, f: (r: ReglagesPresentation) => ReglagesPresentation): Modele {
   return modifierAnnotations(m, (a) => {
     const r = f(a.presentation ?? {});
-    const vide = (!r.ambiance || Object.keys(r.ambiance).length === 0) && (!r.sons || Object.keys(r.sons).length === 0);
+    const vide = (!r.ambiance || Object.keys(r.ambiance).length === 0) && (!r.sons || Object.keys(r.sons).length === 0) && !r.calques;
     if (vide) delete a.presentation;
     else a.presentation = r;
   }).modele;
@@ -64,6 +89,14 @@ export function reglerAmbiance(m: Modele, k: InterrupteurAmbiance, allume: boole
     else ambiance[k] = false;
     return { ...r, ambiance };
   });
+}
+
+/** Calques animés d'un plan, dans l'ordre ; une liste vide les retire. `null` : balise absente, doublon ou décalage hors bornes. */
+export function reglerCalquesAnimes(m: Modele, clePlan: string, liste: readonly CalqueAnime[]): Modele | null {
+  const { [clePlan]: _avant, ...autres } = reglagesPresentationDe(m).calques ?? {};
+  const calques = liste.length ? { ...autres, [clePlan]: liste } : autres;
+  if (!sontCalques(calques) || !liste.every((c) => Object.hasOwn(m.annotations?.balises ?? {}, c.balise))) return null;
+  return ecrire(m, ({ calques: _anciens, ...r }) => (Object.keys(calques).length ? { ...r, calques } : r));
 }
 
 export type RefusSon = "type" | "taille" | "nom" | "source" | "licence" | "donnees";
@@ -122,5 +155,5 @@ export function estReglagesPresentation(v: unknown): v is ReglagesPresentation {
       if (controlerSon(x as SonPlan) !== null) return false;
     }
   }
-  return true;
+  return o["calques"] === undefined || sontCalques(o["calques"]);
 }

@@ -224,6 +224,7 @@ export function PanneauVuesMesures({ s, poser, exacte, onProjection, eclatee, ec
       <div className="planche-debit-barre planche-gabarit-barre">
         <BoutonL8 id="eclater-axonometrie" d={disponibilite("eclater-axonometrie")} onClick={() => executer("eclater-axonometrie")} principal />
         <BoutonL8 id="echelle-graphique" d={disponibilite("echelle-graphique")} onClick={() => executer("echelle-graphique")} />
+        <BoutonL8 id="verticales-droites" d={disponibilite("verticales-droites")} onClick={() => executer("verticales-droites")} />
       </div>
       {(eclatee || echelle) && <p className="planche-l8-texte">{[eclatee ? t("planche.l8.vue.eclatee-active") : "", echelle ? t("planche.l8.vue.echelle-active") : ""].filter(Boolean).join(" ")}</p>}
       <h4>{t("planche.l8.aire.titre")}</h4>

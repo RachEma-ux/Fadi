@@ -45,6 +45,8 @@ export interface PlanVol {
   readonly duree: number;
   /** Texte libre court de la scène (étape 3 du volet P) ; absent = aucun. */
   readonly texte?: string;
+  /** (PL1-221) Verticales droites, reprises de la scène ; absent = perspective ordinaire. */
+  readonly verticales?: true;
 }
 
 export interface PlanDeVol {
@@ -258,14 +260,14 @@ function catmullRom(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, u: number): Vec3 {
 
 /**
  * Caméra à la progression `t` : la station suit une courbe qui passe par chaque station (Catmull-Rom), adoucie à chaque
- * passage ; la visée glisse d'une visée à l'autre.
+ * passage ; la visée glisse d'une visée à l'autre. `verticales` : part du redressement (0 à 1), absente sans lui.
  */
-export function cameraALaProgression(p: PlanDeVol, t: number): { readonly position: Vec3; readonly cible: Vec3; readonly plan: number } | null {
+export function cameraALaProgression(p: PlanDeVol, t: number): { readonly position: Vec3; readonly cible: Vec3; readonly plan: number; readonly verticales?: number } | null {
   const n = p.plans.length;
   if (n === 0) return null;
   const u = Math.min(1, Math.max(0, t));
   const plan = planALaProgression(p, u);
-  if (n === 1) return { position: p.plans[0]!.position, cible: p.plans[0]!.cible, plan };
+  if (n === 1) return { position: p.plans[0]!.position, cible: p.plans[0]!.cible, plan, ...(p.plans[0]!.verticales ? { verticales: 1 } : {}) };
   const k = instantsDesStations(p);
   let i = 0;
   while (i < n - 2 && u > k[i + 1]!) i++;
@@ -274,7 +276,7 @@ export function cameraALaProgression(p: PlanDeVol, t: number): { readonly positi
   const pos = (j: number) => p.plans[Math.min(n - 1, Math.max(0, j))]!.position;
   const a = p.plans[i]!;
   const b = p.plans[i + 1]!;
-  return { position: catmullRom(pos(i - 1), pos(i), pos(i + 1), pos(i + 2), s), cible: add(a.cible, scale(sub(b.cible, a.cible), s)), plan };
+  return { position: catmullRom(pos(i - 1), pos(i), pos(i + 1), pos(i + 2), s), cible: add(a.cible, scale(sub(b.cible, a.cible), s)), plan, ...(a.verticales || b.verticales ? { verticales: (a.verticales ? 1 - s : 0) + (b.verticales ? s : 0) } : {}) };
 }
 
 /** Points de la trajectoire (pour la tracer dans la vue). */
@@ -358,6 +360,7 @@ export function estPlanDeVol(v: unknown): v is PlanDeVol {
     if (typeof q["duree"] !== "number" || !(q["duree"] > 0) || !Number.isFinite(q["duree"])) return false;
     if (q["ref"] !== undefined && typeof q["ref"] !== "string") return false;
     if (q["texte"] !== undefined && !(typeof q["texte"] === "string" && q["texte"].length <= TEXTE_PLAN_MAX)) return false;
+    if (q["verticales"] !== undefined && q["verticales"] !== true) return false;
     if (q["entree"] !== undefined) {
       const e = q["entree"] as Record<string, unknown> | null;
       if (!e || typeof e["mur"] !== "string" || typeof e["baie"] !== "string") return false;

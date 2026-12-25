@@ -10,6 +10,8 @@ import { poserMurs } from "./murs.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { accepterPlanDeVol, cameraALaProgression, planDeVolDe, proposerPlanDeVol } from "./plan-de-vol.js";
 import { chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf, versionLecteur, eclairageLecteur, eclairageUniforme } from "./lecteur-presentation.js";
+import { preparerCalquesC2 } from "./presentation-calques.js";
+import { cleDuPlan } from "./presentation.js";
 import { preparerScenePresentation } from "./scene-presentation.js";
 import { v3 } from "./vecteur.js";
 
@@ -86,6 +88,36 @@ describe("lecteur de présentation", () => {
     expect(toucheLecteur(s, t3, "a")).toBeNull();
     expect(defilerLecteur(0.99, 100, 0.001)).toBe(1);
     expect(defilerLecteur(0.5, -100, 0.001)).toBeCloseTo(0.4, 12);
+  });
+
+  it("couche C2 : déplacement visuel déterministe et réversible, sans muter la scène", () => {
+    const avant=JSON.stringify(s);
+    const p=s.plans[4]!, etape={calqueId:"terrain",visible:true,decalageDebutM:0,decalageFinM:18};
+    const poses=preparerCalquesC2(s,new Set(["terrain"]),[{clePlan:cleDuPlan(p),calques:[etape]}])!;
+    etape.decalageFinM=99;
+    const t=progressionDuPlan(s,4);
+    // Mouvement achevé à la station, où « Suivant » s'arrête, et tenu jusqu'à la fin du plan ; à mi-chemin avant elle.
+    expect(poses(t,false)[0]?.decalageM).toBeCloseTo(18,10);
+    expect(poses((s.plans[4]!.debut+t)/2,false)[0]?.decalageM).toBeCloseTo(9,10);
+    expect(poses((s.plans[4]!.fin+t)/2,false)[0]?.decalageM).toBeCloseTo(18,10);
+    expect(poses(t,true)).toEqual([{calqueId:"terrain",visible:true,decalageM:18}]);
+    expect(poses(progressionDuPlan(s,5),false)).toEqual([]);
+    expect(poses(t,false)[0]?.decalageM).toBeCloseTo(18,10);
+    expect(poses(NaN,false)).toEqual([]);
+    expect(JSON.stringify(s)).toBe(avant);
+  });
+
+  it("couche C2 : références et poses incohérentes refusées, pas de substitution", () => {
+    const p=s.plans[4]!, cles=new Set(["terrain"]);
+    const etape={calqueId:"terrain",visible:true,decalageDebutM:0,decalageFinM:18};
+    const chapitre={clePlan:cleDuPlan(p),calques:[etape]};
+    expect(preparerCalquesC2(s,cles,[{...chapitre,clePlan:"niveau:absent"}])).toBeNull();
+    expect(preparerCalquesC2(s,new Set(),[chapitre])).toBeNull();
+    expect(preparerCalquesC2(s,cles,[chapitre,chapitre])).toBeNull();
+    expect(preparerCalquesC2(s,cles,[{...chapitre,calques:[etape,etape]}])).toBeNull();
+    expect(preparerCalquesC2(s,cles,[{...chapitre,calques:[{...etape,decalageFinM:Infinity}]}])).toBeNull();
+    // Deux plans de même clé partagent leur chapitre.
+    expect(preparerCalquesC2({...s,plans:[p,p],vol:{...s.vol,plans:[s.vol.plans[4]!,s.vol.plans[4]!]}},cles,[chapitre])).not.toBeNull();
   });
 
   it("chiffres d'arrivée tirés des étiquettes ; une surface absente rend le total non évalué", () => {
