@@ -15,6 +15,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { deplierObjet } from "./lib-architecture.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio";
@@ -84,7 +85,7 @@ try {
   // menu dépliable (comme « Projets › ») : accueil, choix d'une étude et les quatre domaines de REF-01 §02.
   await page.goto(`${BASE}/accueil`);
   const entree = page.locator("#workspace-navigation a[data-nav-studio]");
-  await entree.waitFor({ state: "visible" }).catch(() => {});
+  await attendu(entree.waitFor({ state: "visible" }), "entrée Studio visible");
   check("NAV-001 : entrée Studio dans la navigation principale", await entree.isVisible());
   check("NAV-001 : nom accessible et infobulle « Studio »", (await entree.getAttribute("aria-label")) === "Studio" && (await entree.getAttribute("title")) === "Studio");
   const position = await page.evaluate(() => {
@@ -313,7 +314,7 @@ try {
   await b.page.goto(`${BASE}/studio/projets/${pA.id}/etudes/${studyId}`);
   await b.page.locator("[data-studio-etapes-lecture-seule]").waitFor();
   // Les liens arrivent par une requête : attendre qu'ils soient affichés avant de les compter.
-  await b.page.locator("[data-studio-etapes-liees] input:checked").nth(1).waitFor({ timeout: 15000 }).catch(() => {});
+  await attendu(b.page.locator("[data-studio-etapes-liees] input:checked").nth(1).waitFor({ timeout: 15000 }), "deux étapes liées cochées chez le lecteur");
   check("étapes liées : le lecteur voit les étapes cochées sans pouvoir modifier", (await b.page.locator("[data-studio-etapes-liees] input:checked").count()) === 2 && (await b.page.locator("[data-studio-etapes-liees] input").first().isDisabled()) && (await b.page.locator("[data-studio-enregistrer-etapes]").count()) === 0);
 
   // Étape du Parcours : bloc « Études Studio liées » seulement sur une étape liée ; le lien ouvre l'étude dans Studio.
@@ -348,7 +349,7 @@ try {
   await page.waitForURL(`${base}?commentaires=ouverts&domaine=documentation`);
   await page.locator("#studio-commentaires").waitFor();
   // Les commentaires se chargent après l'ouverture du panneau : on attend leur affichage plutôt que de lire tout de suite.
-  await page.locator("#studio-commentaires").filter({ hasText: "Remarque du lecteur sur la variante" }).waitFor().catch(() => {});
+  await attendu(page.locator("#studio-commentaires").filter({ hasText: "Remarque du lecteur sur la variante" }).waitFor(), "commentaire du lecteur affiché");
   check("notification → variante, panneau des commentaires ouvert", (await page.locator("[data-studio-basculer-commentaires]").getAttribute("aria-pressed")) === "true" && (await page.locator("#studio-commentaires").textContent()).includes("Remarque du lecteur sur la variante"));
 
   // Planche 2D : ligne, cote associative accrochée, déplacement (la cote suit), suppression (cote « à résoudre »),
@@ -922,7 +923,7 @@ try {
       JSON.stringify([c0, c1]));
     await page.mouse.move(cx, cy);
     await page.mouse.wheel(0, -400);
-    await page.waitForFunction((d) => { const c = JSON.parse(document.querySelector("canvas[data-studio-vue3d-canvas]")?.getAttribute("data-studio-camera") ?? "null"); return c && Math.hypot(c.position.x - c.target.x, c.position.y - c.target.y, c.position.z - c.target.z) < d - 1e-6; }, distance(c1), { timeout: 5000 }).catch(() => {});
+    await attendu(page.waitForFunction((d) => { const c = JSON.parse(document.querySelector("canvas[data-studio-vue3d-canvas]")?.getAttribute("data-studio-camera") ?? "null"); return c && Math.hypot(c.position.x - c.target.x, c.position.y - c.target.y, c.position.z - c.target.z) < d - 1e-6; }, distance(c1), { timeout: 5000 }), "caméra rapprochée par la molette");
     const c2 = await camera();
     check("A.3-05 : zoom (molette) — la caméra se rapproche de sa cible, cible inchangée", distance(c2) < distance(c1) && JSON.stringify(c2.target) === JSON.stringify(c1.target), JSON.stringify([c1, c2]));
     await glisser(80, -60, "right");
@@ -1068,7 +1069,7 @@ try {
     await page.keyboard.press("Shift+D");
     await canevasLibre.waitFor();
     await maillagePret();
-    await page.waitForFunction((b) => document.querySelector("canvas[data-studio-vue3d-canvas]")?.getAttribute("data-studio-gpu-geometries") === b, gpuBase, { timeout: 5000 }).catch(() => {});
+    await attendu(page.waitForFunction((b) => document.querySelector("canvas[data-studio-vue3d-canvas]")?.getAttribute("data-studio-gpu-geometries") === b, gpuBase, { timeout: 5000 }), "compteur de géométries revenu à sa base");
   }
   check("tâches : après trois fermetures / réouvertures de la vue 3D, mêmes compteurs GPU et brouillon inchangé",
     (await canevasLibre.getAttribute("data-studio-gpu-geometries")) === gpuBase && (await portee()) === porteeAvantRafale, `${gpuBase} → ${await canevasLibre.getAttribute("data-studio-gpu-geometries")}`);
@@ -1702,7 +1703,7 @@ try {
   // Lot Design L6 : au téléphone (≤ 700 px), la navigation de Fadi est la barre du bas ; « Studio » y est un lien vers
   // l'accueil Studio (`/studio`), qui propose les quatre domaines. Le menu dépliable des domaines reste au rail du bureau.
   const entreeMobile = mobile.locator('[data-fd-barre-bas] [data-fd-entree="studio"]');
-  await entreeMobile.waitFor({ state: "visible" }).catch(() => {});
+  await attendu(entreeMobile.waitFor({ state: "visible" }), "entrée Studio visible au téléphone");
   check("NAV-001 mobile : entrée Studio présente et visible (barre du bas)", await entreeMobile.isVisible() && await entreeMobile.getAttribute("href") === "/studio");
   check("NAV-001 mobile : rail et son menu des domaines masqués au téléphone", !(await mobile.locator("#workspace-navigation a[data-nav-studio]").isVisible()) && (await mobile.locator("[data-studio-menu-lateral-bascule]:visible").count()) === 0);
   await entreeMobile.tap();
@@ -1761,7 +1762,7 @@ try {
   const listePlus = mobile.locator(`#${await plus.getAttribute("aria-controls")}`.replace(/:/g, "\\:"));
   await listePlus.waitFor();
   // Le premier élément reçoit le focus à l'image suivante (requestAnimationFrame) : l'attendre, ne pas le supposer.
-  await mobile.waitForFunction((id) => document.getElementById(id)?.contains(document.activeElement), await plus.getAttribute("aria-controls"), { timeout: 5000 }).catch(() => {});
+  await attendu(mobile.waitForFunction((id) => document.getElementById(id)?.contains(document.activeElement), await plus.getAttribute("aria-controls"), { timeout: 5000 }), "focus dans la liste ouverte");
   const focus1 = await mobile.evaluate(() => document.activeElement?.getAttribute("aria-label"));
   await mobile.keyboard.press("ArrowDown");
   const focus2 = await mobile.evaluate(() => document.activeElement?.getAttribute("aria-label"));

@@ -35,3 +35,26 @@ export async function attendreDansLaPage(page, condition, arg, { timeout = 30_00
   }
   throw new Error(`condition non remplie après ${timeout} ms${derniere ? ` (dernière erreur : ${derniere.message})` : ""}`);
 }
+
+/**
+ * R2-034 : attente dont l'échec se dit et compte.
+ *
+ *   await attendu(page.waitForFunction(…), "ombres actives");
+ *
+ * Avant, `.catch(() => {})` avalait le délai dépassé : la recette restait verte, ou rougissait plus loin sans dire
+ * pourquoi. Ici, l'échec est écrit tout de suite, la recette va à son terme (les autres contrôles restent lisibles) et
+ * son code de sortie est 1, même si elle finit par `process.exit(0)`.
+ *
+ * Une attente qui a le droit de ne pas aboutir garde son `.catch` et porte sa raison : `// facultatif : …`
+ * (contrôlé par `scripts/validation/attentes-muettes.test.mjs`).
+ */
+let manquees = 0;
+export async function attendu(attente, quoi) {
+  try {
+    return await attente;
+  } catch (e) {
+    if (manquees++ === 0) process.once("exit", () => { process.exitCode = 1; });
+    console.log(`✗ attente non remplie : ${quoi} — ${String(e?.message ?? e).split("\n")[0]}`);
+    return undefined;
+  }
+}
