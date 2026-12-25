@@ -23294,5 +23294,7 @@
 "Palette renommée.": "Palette renamed.",
 "Une autre de vos palettes porte déjà ce nom : choisissez-en un autre.": "Another of your palettes already has this name: choose a different one.",
 "Palette introuvable : la liste a été rechargée.": "Palette not found: the list has been reloaded.",
-"Éditer": "Edit"
+"Éditer": "Edit",
+"Un nouveau clic commence une autre mesure.": "A new click starts another measurement.",
+"Effacer la mesure": "Clear the measurement"
 }
