@@ -45,7 +45,12 @@ function Version(p: { v: VersionPreparee; zones: readonly ZoneRecue[]; onPubliee
     api.verdictPublication(v.id).then((r) => (r.etat === "preparation" ? setVerdict({ etat: "lu", blocages: r.blocages }) : p.onDepassee()))
       .catch((e) => setVerdict({ etat: "erreur", message: texteErreur(e) }));
   }, [v.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (confirme) confirmation.current?.focus(); }, [confirme]);
+  // Le focus suit la confirmation, puis revient au bouton quand elle se referme.
+  const etaitConfirme = useRef(false);
+  useEffect(() => {
+    if (confirme) confirmation.current?.focus(); else if (etaitConfirme.current) bouton.current?.focus();
+    etaitConfirme.current = confirme;
+  }, [confirme]);
 
   const lireFichier = async (f: File | undefined) => {
     setErreur(null); setFichier(null);
@@ -54,7 +59,7 @@ function Version(p: { v: VersionPreparee; zones: readonly ZoneRecue[]; onPubliee
     const r = lireEmpriseFichier(await f.text());
     if (r.ok) setFichier({ nom: f.name, contour: r.contour }); else setErreur(r.message);
   };
-  const revenir = () => { setConfirme(false); requestAnimationFrame(() => bouton.current?.focus()); };
+  const revenir = () => setConfirme(false);
   const publier = async () => {
     setEnvoi(true); setErreur(null);
     try {
