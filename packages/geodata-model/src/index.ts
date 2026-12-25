@@ -13,6 +13,7 @@ export * from "./composition.js";
 export * from "./analyses-territoire.js";
 export * from "./analyses-libelles.js";
 export * from "./multicritere.js";
+export * from "./occupation-distante.js";
 export * from "./catalogue-thematique.js";
 export * from "./geojson.js";
 export * from "./droits.js";

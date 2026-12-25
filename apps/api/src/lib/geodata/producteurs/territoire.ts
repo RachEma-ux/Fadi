@@ -2,10 +2,19 @@
  * E17 · Fiche « occupation du sol » : part de chaque classe de l'occupation du sol publiée (WorldCover) dans la zone, comptée
  * sur les centres de cellules qui tombent dans le contour exact. Rien n'est interpolé ; la part couverte est toujours donnée,
  * une zone partielle le dit. La légende des classes est lue en base, jamais écrite ici. Résultat non réglementaire.
+ *
+ * Deux grilles du même produit, comptées de la même façon. Jusqu'à 4 millions de cellules, les tuiles d'origine à 10 m,
+ * lues à la source autour de la zone : l'édition publiée en garde les droits et la légende, et la retirer ferme aussi cette
+ * lecture. Au-delà, la grille publiée de 1,1 km. Une source qui ne répond pas ferme la fiche avec son motif : passer à la
+ * grille publiée changerait le résultat sans le dire.
  */
-import { rubrique, type ResultatAnalyse, type RubriqueAnalyse, type SourceAnalyse } from "@parcours/geodata-model";
+import { MOTIF_SITE_PRIVE_ACTIF, OCCUPATION_DISTANTE, rubrique, type ResultatAnalyse, type RubriqueAnalyse, type SourceAnalyse } from "@parcours/geodata-model";
+import { sortieRefusee } from "../confidentialite.js";
 import { grilleLue } from "../grilles-lues.js";
+import { lireOccupation, occupationLisible, type Emprise } from "../occupation-distante.js";
 import type { GrilleRaster } from "../raster.js";
+import { ErreurDistante } from "../terrain/distant.js";
+import { avecDelai } from "../terrain/fond-mondial.js";
 import { ferme, surLaZone, type Declaration, type Lecture, type Producteur } from "./contrat.js";
 import type { ZoneAnalyse } from "./zone.js";
 
@@ -22,10 +31,15 @@ export const MOTIFS_OCCUPATION = {
   legende: "Classe absente ou ambiguë dans la légende publiée.",
   taille: "La zone est trop grande pour être mesurée à la demande.",
   lecture: "L’occupation du sol publiée n’a pas pu être relue.",
+  muette: "La source de l’occupation du sol à 10 m n’a pas répondu. Rouvrez la fiche dans un instant.",
+  modifiee: "La source de l’occupation du sol à 10 m a changé : ses valeurs sont refusées.",
+  privee: MOTIF_SITE_PRIVE_ACTIF,
 } as const;
 
 const OCCUPATION = { analyse: "occupation du sol", methode: { id: "worldcover-parts-zone", version: "1" }, droits: ["calcul", "stockage"] } as const satisfies Declaration;
-const CLE_OCCUPATION_SOL = "esa-worldcover-mar-occupation-sol";
+const CLE_OCCUPATION_SOL = OCCUPATION_DISTANTE.clePubliee;
+/** Attente d'une lecture à la source ; au-delà, elle continue et remplit le cache pour la demande suivante. */
+const DELAI_SOURCE_MS = 12_000;
 
 export interface ComptageClasses {
   /** Cellules dont le centre est dans la zone, et parmi elles celles qui ont une valeur, par code de classe. */
@@ -110,6 +124,55 @@ async function pasEnMetres({ ex, zone }: Lecture, pasX: number, pasY: number): P
   return typeof r?.m === "number" && Number.isFinite(r.m) ? r.m : null;
 }
 
+/** Comptage d'une zone, avec ce qui le prouve. `part` : part de la zone dans l'emprise de la grille. */
+interface Mesure { readonly compte: ComptageClasses; readonly part: number | null; readonly pasX: number; readonly pasY: number; readonly source: SourceAnalyse;
+  /** Chaque cellule porte la classe majoritaire de la carte d'origine (grille publiée, si sa fiche le déclare). */
+  readonly majoritaire: boolean }
+
+const source = (ed: EditionOccupation): SourceAnalyse => ({ nom: ed.nom ?? "", edition: ed.edition, publieeLe: date(ed.publiee_le), version: ed.version,
+  empreinte: ed.empreinte, periode: ed.periode, licence: ed.licence, attribution: ed.attribution });
+
+/**
+ * Comptages déjà faits à 10 m, par contour : la source est figée (une édition ne change jamais), un comptage ne contient ni
+ * compte ni nom. Les droits et la légende, eux, sont relus en base à chaque demande.
+ */
+const gardes = new Map<string, Pick<Mesure, "compte"> & { readonly tuiles: readonly string[]; readonly empreinte: string }>();
+const COMPTAGES_GARDES = 200;
+export const oublierComptages = () => gardes.clear();
+
+/** La zone à 10 m : `null` si la grille publiée doit servir (service absent, autre millésime, zone trop grande), ou un motif. */
+async function mesurerALaSource({ zone }: Lecture, ed: EditionOccupation): Promise<Mesure | string | null> {
+  const lons = zone.anneaux.flat().map((p) => p[0]), lats = zone.anneaux.flat().map((p) => p[1]);
+  const emprise: Emprise = [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+  if (ed.periode?.trim() !== OCCUPATION_DISTANTE.periode || !occupationLisible(emprise)) return null;
+  let garde = gardes.get(zone.geo);
+  if (!garde) {
+    if (sortieRefusee("terrain-distant")) return MOTIFS_OCCUPATION.privee;
+    try {
+      const { grille, tuiles, empreinte } = await avecDelai(lireOccupation(emprise), DELAI_SOURCE_MS);
+      garde = { compte: compterClasses(grille, zone.anneaux)!, tuiles, empreinte };
+    } catch (e) {
+      return e instanceof ErreurDistante && e.etat === "source-modifiee" ? MOTIFS_OCCUPATION.modifiee : MOTIFS_OCCUPATION.muette;
+    }
+    if (gardes.size >= COMPTAGES_GARDES) gardes.delete(gardes.keys().next().value!);
+    gardes.set(zone.geo, garde);
+  }
+  const { edition, periode, licence, produit, cellulesParDegre } = OCCUPATION_DISTANTE;
+  return { compte: garde.compte, part: 1, pasX: 1 / cellulesParDegre, pasY: 1 / cellulesParDegre, majoritaire: false,
+    source: { ...source(ed), edition, periode, licence, empreinte: garde.empreinte, version: [ed.version, produit, ...garde.tuiles].join(" ") } };
+}
+
+/** La zone sur la grille publiée, ou un motif. */
+async function mesurerPubliee(l: Lecture, ed: EditionOccupation): Promise<Mesure | string> {
+  const lue = await grilleLue(l.ex, ed.couche);
+  if (!lue) return MOTIFS_OCCUPATION.lecture;
+  const compte = compterClasses(lue.grille, l.zone.anneaux);
+  if (!compte) return MOTIFS_OCCUPATION.taille;
+  const [o, s, e, n] = lue.grille.emprise;
+  return { compte, part: await partDansEmprise(l, lue.grille.emprise), pasX: (e - o) / lue.grille.largeur, pasY: (n - s) / lue.grille.hauteur, source: source(ed),
+    majoritaire: majoritaire(ed.precision) };
+}
+
 const date = (d: Date | string | null) => { const t = d === null ? NaN : new Date(d).getTime(); return Number.isFinite(t) ? new Date(t).toISOString() : ""; };
 const pourCent = (part: number) => (part > 1 - 1e-6 ? 100 : part * 100);
 
@@ -133,15 +196,17 @@ export const occupationSol: Producteur = { ...OCCUPATION, lire: async (l): Promi
     if (!candidates.length) return fermee(MOTIFS_OCCUPATION.aucune);
     if (candidates.length > 1) return fermee(MOTIFS_OCCUPATION.plusieurs);
     const ed = candidates[0]!;
-    const lue = await grilleLue(l.ex, ed.couche);
-    if (!lue) return fermee(MOTIFS_OCCUPATION.lecture);
-    const compte = compterClasses(lue.grille, l.zone.anneaux);
-    if (!compte) return fermee(MOTIFS_OCCUPATION.taille);
-    const [o, s, e, n] = lue.grille.emprise;
-    const pasX = (e - o) / lue.grille.largeur, pasY = (n - s) / lue.grille.hauteur;
+    let mesure = await mesurerALaSource(l, ed);
+    if (mesure === null) mesure = await mesurerPubliee(l, ed);
+    else if (mesure === MOTIFS_OCCUPATION.privee) {
+      // Rien ne sort pour un site privé : la grille publiée, lue ici, sert si elle a des cellules dans la zone.
+      const publiee = await mesurerPubliee(l, ed);
+      if (typeof publiee !== "string" && publiee.compte.cellulesZone) mesure = publiee;
+    }
+    if (typeof mesure === "string") return fermee(mesure);
+    const { compte, part: dansEmprise, pasX, pasY } = mesure, sources = [mesure.source];
     // En secondes d'arc : au centième de degré, un pas de 0,01° (≈ 1,1 km) s'écrirait déjà « 0,01° » et un pas plus fin « 0° ».
     const pasSecondes = Math.max(pasX, pasY) * 3600;
-    const dansEmprise = await partDansEmprise(l, lue.grille.emprise);
     if (!compte.cellulesZone) return fermee(dansEmprise ? motifPetite(pasSecondes, await pasEnMetres(l, pasX, pasY)) : MOTIFS_OCCUPATION.hors);
     const valides = [...compte.parClasse.values()].reduce((a, b) => a + b, 0);
     if (!valides) return fermee(MOTIFS_OCCUPATION.vide);
@@ -152,24 +217,23 @@ export const occupationSol: Producteur = { ...OCCUPATION, lire: async (l): Promi
     };
     if ([...compte.parClasse.keys()].some((code) => libelle(code) === null)) return fermee(MOTIFS_OCCUPATION.legende);
     const metres = await pasEnMetres(l, pasX, pasY);
-    const source: SourceAnalyse = { nom: ed.nom ?? "", edition: ed.edition, publieeLe: date(ed.publiee_le), version: ed.version,
-      empreinte: ed.empreinte, periode: ed.periode, licence: ed.licence, attribution: ed.attribution };
     const v = MOTIFS_OCCUPATION.vide;
-    const manques = majoritaire(ed.precision) ? [MANQUE_MAJORITAIRE] : [];
+    // La grille publiée porte la classe majoritaire de chaque cellule (déclaré par sa fiche) ; la carte d'origine à 10 m, non.
+    const manques = mesure.majoritaire ? [MANQUE_MAJORITAIRE] : [];
     // Classes de la plus étendue à la moins étendue ; chacune nommée par la légende publiée (`lieu`). Le dénominateur est le
     // nombre de cellules avec une valeur (les cellules sans valeur sont hors du calcul) ; en dessous du seuil, aucune part.
     const classes: RubriqueAnalyse[] = valides < CELLULES_MIN_PART
       ? [rubrique("part-classe", null, "%", [], motifPeuDeCellules(valides))]
       : [...compte.parClasse].sort((a, b) => b[1] - a[1] || a[0] - b[0])
-        .map(([code, k]) => ({ ...rubrique("part-classe", (k / valides) * 100, "%", [source], v, manques), lieu: libelle(code)! }));
+        .map(([code, k]) => ({ ...rubrique("part-classe", (k / valides) * 100, "%", sources, v, manques), lieu: libelle(code)! }));
     const couverte = (dansEmprise ?? 1) * (valides / compte.cellulesZone);
     return { ...surLaZone(OCCUPATION, l.zone, [
       ...classes,
-      rubrique("cellules-comptees", valides, null, [source], v),
-      rubrique("part-couverte", pourCent(couverte), "%", [source], v),
-      rubrique("pas-de-la-grille", pasSecondes, "″", [source], v),
+      rubrique("cellules-comptees", valides, null, sources, v),
+      rubrique("part-couverte", pourCent(couverte), "%", sources, v),
+      rubrique("pas-de-la-grille", pasSecondes, "″", sources, v),
       // Son équivalent au point de la zone, écrit « environ » à côté du pas.
-      rubrique("pas-de-la-grille-metres", metres, "m", [source], "Le pas n’a pas pu être mesuré au point de la zone."),
+      rubrique("pas-de-la-grille-metres", metres, "m", sources, "Le pas n’a pas pu être mesuré au point de la zone."),
     ]), mention: "non réglementaire" };
   } catch {
     return fermee(MOTIFS_OCCUPATION.lecture);
