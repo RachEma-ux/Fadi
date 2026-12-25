@@ -17,7 +17,7 @@ import { estCatalogueNonCharge, MESSAGE_CATALOGUE_NON_CHARGE } from "../../lib/c
 import { ProgrammeCaseEditor, ProgrammeTransmission, appliedCase } from "./ProgrammeCase";
 import { NOMBRES } from "../../lib/i18n";
 import { AvisChamp, lienAvis, useChampsEnAvis, useMotifRefus, useSignalerAvis, type SignalerChamp } from "../../lib/avis-champ";
-import { avisEcart, exigerValeurLue, valeurAttendue } from "../../lib/saisie-gardee";
+import { avisEcartChamp, exigerValeurLue, valeurAttendue } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 import { NON_EVALUE, SURFACE_REFERENCE_MAX } from "@parcours/domain-model";
 import { ouNonEvalue, texteSaisi, textePartiel } from "../../lib/non-evalue";
@@ -51,7 +51,7 @@ function NombreRepartition({ cle, libelle, id, ariaLabel, value, max, limite, un
   const saisi = Number(etat.saisie.replace(",", "."));
   const horsLimite = limite !== undefined && etat.saisie.trim() !== "" && !(saisi >= 0 && saisi <= limite);
   const { motif, suivre } = useMotifRefus(etat);
-  const avis = horsLimite ? avisHorsLimite(limite) : autre !== undefined ? avisEcart(libelle, autre, etat.saisie) : motif;
+  const avis = horsLimite ? avisHorsLimite(limite) : autre !== undefined ? avisEcartChamp(libelle, autre, etat.saisie) : motif;
   const idAvis = useId();
   useSignalerAvis(libelle, avis, signaler);
   return (

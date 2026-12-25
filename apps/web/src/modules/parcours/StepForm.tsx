@@ -10,7 +10,7 @@ import { DECISION_CHOICES, financeKpis, scoreKpis } from "@parcours/domain-model
 import type { ParcoursFieldValue, ParcoursFormField, ParcoursStep } from "../../lib/api";
 import { NOMBRES } from "../../lib/i18n";
 import { AvisChamp, lienAvis, useChampsEnAvis, useMotifRefus, useSignalerAvis, type SignalerChamp } from "../../lib/avis-champ";
-import { avisEcart } from "../../lib/saisie-gardee";
+import { avisEcartChamp } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 import { SectionPliable } from "../../components/SectionPliable";
 
@@ -64,7 +64,7 @@ function Field({
   const setDraft = controle.taper.bind(controle);
   const [erreur, setErreur] = useState<string | null>(null);
   const { motif, suivre } = useMotifRefus(etat);
-  const avis = erreur ?? (lectureSeule ? null : etat.autre ? avisEcart(field.label, etat.autre.valeur, etat.saisie) : motif);
+  const avis = erreur ?? (lectureSeule ? null : etat.autre ? avisEcartChamp(field.label, etat.autre.valeur, etat.saisie) : motif);
   useSignalerAvis(field.key, avis, signaler);
   const id = `biz-${field.key}`;
   const idErreur = `${id}-erreur`;

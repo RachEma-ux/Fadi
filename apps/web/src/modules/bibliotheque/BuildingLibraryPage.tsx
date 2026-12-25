@@ -41,7 +41,7 @@ import {
 import { api, ApiError, type ApplyProgrammeCaseInput, type BuildingCaseDetail } from "../../lib/api";
 import { estCatalogueNonCharge, MESSAGE_CATALOGUE_NON_CHARGE } from "../../lib/catalogues";
 import { AvisChamp, lienAvis, useMotifRefus } from "../../lib/avis-champ";
-import { avisEcart, valeurAttendue } from "../../lib/saisie-gardee";
+import { avisEcartChamp, valeurAttendue } from "../../lib/saisie-gardee";
 import { ouNonEvalue, texteSaisi, textePartiel } from "../../lib/non-evalue";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 import "./building-library.css";
@@ -180,7 +180,7 @@ function NombreEspace({ cle, s, champ, onEdit }: { cle: string; s: LibrarySpace;
   const { etat, controle } = useSaisieGardee(texteSaisi(s[champ]), { cle: `${cle}:${s.id}:${champ}` });
   const libelle = `${champ === "quantity" ? "Quantité" : "Surface"} ${s.name}`;
   const { motif, suivre } = useMotifRefus(etat);
-  const avis = etat.autre ? avisEcart(libelle, etat.autre.valeur, etat.saisie) : motif;
+  const avis = etat.autre ? avisEcartChamp(libelle, etat.autre.valeur, etat.saisie) : motif;
   const idAvis = useId();
   return (
     <>

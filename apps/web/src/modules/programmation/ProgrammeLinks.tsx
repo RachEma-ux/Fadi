@@ -20,7 +20,7 @@ import { HYPOTHESIS_STATUSES, NON_EVALUE, fmtLib, type BuildingHypothesis } from
 import { api, ApiError, type ProgrammeModelLinksView } from "../../lib/api";
 import { appliedCase } from "./ProgrammeCase";
 import { AvisChamp, lienAvis, useMotifRefus } from "../../lib/avis-champ";
-import { avisEcart, EcartServeur, exigerValeurLue } from "../../lib/saisie-gardee";
+import { avisEcartChamp, EcartServeur, exigerValeurLue } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 import "../bibliotheque/building-library.css";
 
@@ -209,8 +209,8 @@ function HypothesisRow({ projectId, h, onError }: { projectId: string; h: Buildi
     },
   });
   const refusOwner = useMotifRefus(owner.etat), refusProof = useMotifRefus(proof.etat);
-  const avisOwner = owner.etat.autre ? avisEcart(`Responsable ${h.id}`, owner.etat.autre.valeur, owner.etat.saisie) : refusOwner.motif;
-  const avisProof = proof.etat.autre ? avisEcart(`Preuve ou motif ${h.id}`, proof.etat.autre.valeur, proof.etat.saisie) : refusProof.motif;
+  const avisOwner = owner.etat.autre ? avisEcartChamp(`Responsable ${h.id}`, owner.etat.autre.valeur, owner.etat.saisie) : refusOwner.motif;
+  const avisProof = proof.etat.autre ? avisEcartChamp(`Preuve ou motif ${h.id}`, proof.etat.autre.valeur, proof.etat.saisie) : refusProof.motif;
   const idAvis = useId();
   const envoyer = (champ: "owner" | "proof") => {
     const { etat, controle } = champ === "owner" ? owner : proof;

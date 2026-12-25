@@ -129,6 +129,12 @@ export const avisEcart = (libelle: string, actuelle: string, saisie: string): st
     ? `${libelle} : modifié entre-temps. La fiche contient maintenant « ${actuelle} ». Vous l’aviez laissé vide ; enregistrez pour effacer cette valeur.`
     : `${libelle} : modifié entre-temps. La fiche contient maintenant « ${actuelle === "" ? "vide" : actuelle} ». Votre saisie est gardée ; enregistrez pour la remplacer.`;
 
+/** Le même avis pour un champ sans bouton, enregistré quand on le quitte. */
+export const avisEcartChamp = (libelle: string, actuelle: string, saisie: string): string =>
+  saisie.trim() === "" && actuelle !== ""
+    ? `${libelle} : modifié entre-temps. La fiche contient maintenant « ${actuelle} ». Vous l’aviez laissé vide ; pour effacer cette valeur, revenez dans le champ, puis quittez-le.`
+    : `${libelle} : modifié entre-temps. La fiche contient maintenant « ${actuelle === "" ? "vide" : actuelle} ». Votre saisie est gardée ; pour remplacer cette valeur, revenez dans le champ, puis quittez-le.`;
+
 /** Le même avis pour ce qui ne s'écrit pas en une valeur (liste, cases à cocher). */
 export const avisEcartSansValeur = (libelle: string): string => `${libelle} : modifié entre-temps. Votre saisie est gardée ; enregistrez pour la remplacer.`;
 

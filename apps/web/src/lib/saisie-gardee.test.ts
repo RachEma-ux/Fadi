@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { EcartServeur, SaisieGardee, UnSeulEnvoi, avisEcart, demandePour, exigerValeurLue, memeContenu, oublierSaisies, prevenirAvantDePerdre, reprendreSiInchange, saisieEnDanger, saisiePour, viderSiInchange } from "./saisie-gardee";
+import { EcartServeur, SaisieGardee, UnSeulEnvoi, avisEcart, avisEcartChamp, demandePour, exigerValeurLue, memeContenu, oublierSaisies, prevenirAvantDePerdre, reprendreSiInchange, saisieEnDanger, saisiePour, viderSiInchange } from "./saisie-gardee";
 
 /** Réponse commandée par l'essai : aucune attente fixe. */
 function reponse<T>() {
@@ -202,6 +202,8 @@ describe("formulaire à champs indépendants changé ailleurs", () => {
   it("l'avis dit vide un champ vide, et gardée une saisie", () => {
     expect(avisEcart("Responsable", "B", "")).toContain("Vous l’aviez laissé vide");
     expect(avisEcart("Responsable", "B", "A")).toContain("Votre saisie est gardée");
+    // Un champ sans bouton ne dit pas d'enregistrer.
+    for (const saisie of ["", "A"]) expect(avisEcartChamp("Responsable", "B", saisie)).toMatch(/« B »\. .*revenez dans le champ, puis quittez-le\.$/);
   });
 });
 

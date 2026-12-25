@@ -20531,6 +20531,8 @@
 "{0} dalles deviennent des ouvrages": "{0} slabs become work elements",
 "Ouvrage : volume exact, dans la classe déclarée dans la Planche ; sans classe, objet générique": "Work element: exact volume, in the class declared in the Planche; without a class, generic object",
 "Ouvrage : volume exact, en objet générique ; sa classe déclarée reste en propriété": "Work element: exact volume, as a generic object; its declared class stays as a property",
+"{0} : modifié entre-temps. La fiche contient maintenant « {1} ». Vous l’aviez laissé vide ; pour effacer cette valeur, revenez dans le champ, puis quittez-le.": "{0}: changed in the meantime. The record now contains “{1}”. You had left it empty; to erase this value, go back into the field, then leave it.",
+"{0} : modifié entre-temps. La fiche contient maintenant « {1} ». Votre saisie est gardée ; pour remplacer cette valeur, revenez dans le champ, puis quittez-le.": "{0}: changed in the meantime. The record now contains “{1}”. Your entry is kept; to replace this value, go back into the field, then leave it.",
 "{0} : modifié entre-temps. La fiche contient maintenant « {1} ». Vous l’aviez laissé vide ; enregistrez pour effacer cette valeur.": "{0}: changed in the meantime. The record now contains “{1}”. You had left it empty; save to erase this value.",
 "{0} : modifié entre-temps. Votre saisie est gardée ; enregistrez pour la remplacer.": "{0}: changed in the meantime. Your entry is kept; save to replace it.",
 "Cette exigence a été modifiée entre-temps. Votre saisie est gardée ; enregistrez pour la remplacer.": "This requirement has been changed in the meantime. Your entry is kept; save to replace it.",
