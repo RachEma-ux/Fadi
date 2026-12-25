@@ -1,0 +1,21 @@
+nom;gabarit;epaisseur_mm;code_370
+A-B231--E-;conforme;0.13;13
+A-B232--E-;conforme;0.18;18
+A-B233--T-;conforme;0.25;25
+A-B313--E-;conforme;0.35;35
+S-B21---E-;conforme;0.5;50
+S-B22---E-;conforme;0.7;70
+S-B23---D-;conforme;1;100
+M-H56---E-;conforme;0.13;13
+E-H63---E-;conforme;0.18;18
+L-A32---E-;conforme;0.25;25
+Murs;hors gabarit;0.35;35
+cloisons;hors gabarit;0.5;50
+A-B231;hors gabarit;0.7;70
+A-B231--E-XX;hors gabarit;1;100
+a-b231--e-;hors gabarit;0.13;13
+Élévation;hors gabarit;0.18;18
+MOBILIER 1;hors gabarit;0.25;25
+B231--E-;hors gabarit;0.35;35
+A_B231__E_;hors gabarit;0.5;50
+COTES;hors gabarit;0.7;70

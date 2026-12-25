@@ -1,0 +1,10 @@
+valeur_m;decimales;exacte
+2.4;2;oui
+2.405;2;non
+2.405;3;oui
+0.8334;2;non
+0.8334;4;oui
+10.0008;2;non
+10;2;oui
+0.6004;3;non
+0.5996;4;oui
