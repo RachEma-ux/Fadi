@@ -84,6 +84,10 @@ export async function composerPng(p: { carte: HTMLCanvasElement; titre: string; 
       if (e.couleur) {
         g.fillStyle = e.couleur;
         g.fillRect(x0, y - 10 * ratio, 14 * ratio, 12 * ratio);
+        // Filet : une classe presque blanche (premières teintes des palettes) reste visible sur le papier.
+        g.strokeStyle = "#6b7c7c";
+        g.lineWidth = ratio;
+        g.strokeRect(x0, y - 10 * ratio, 14 * ratio, 12 * ratio);
       }
       if (e.classe === "absente") {
         // Valeur absente : hachures en plus de la couleur (la couleur n'est pas le seul signe).

@@ -700,6 +700,20 @@ l’évaluer, de créer un plan propre, puis « Exécute non stop de A à Z sans
      qu’au moins une révision de Bloc satisfait les autres règles de consultation mais a été retirée.
      À défaut, le motif est `blocs_non_definis`.
 
+36. **Classes et couleurs réglables (GWS-009, D-GD-61, visa du coordinateur par délégation, 25 décembre 2026).** La
+     coloration selon l'indicateur (D-GD-55) se règle à nouveau à l'écran : méthode (quantiles, intervalles égaux, seuils
+     naturels de Jenks, seuils manuels), 2 à 10 classes, palette, inversion, seuils et couleur par classe. Une même section
+     « Classes et couleurs », pliée par défaut, sert l'onglet Couches et les propriétés d'un calque d'étude.
+     Sans réglage, rien ne change : 5 quantiles, jaune à rouge. Le réglage d'une couche est rangé dans la composition par
+     une clé facultative (`classement`), absente pour le réglage d'origine : une carte antérieure reste identique et aucune
+     migration n'est nécessaire. Il ne contient aucune valeur ; les classes se recalculent sur les valeurs de la version
+     figée. Des seuils saisis ne valent que pour leur indicateur ; un autre indicateur reprend des quantiles, avec le même
+     nombre de classes et la même palette. Un seuil hors de ses voisins est refusé avec ses bornes. Changer de palette
+     remplace les couleurs choisies à la main ; un seul Annuler les ramène. Une classe sans unité reste affichée, « (0) » ;
+     une valeur absente reste hachurée, jamais zéro. La carte, sa légende, l'image exportée et l'étude lisent les mêmes
+     classes. Palettes : ColorBrewer, Cynthia Brewer, licence Apache 2.0 ; au-delà de neuf classes (cinq pour
+     « Bleu-violet »), les couleurs manquantes sont prises entre deux voisines.
+
 ## Conséquences
 
 - `docs/architecture.md` et `module-registry.ts` déclarent GeoData une fois le code livré.

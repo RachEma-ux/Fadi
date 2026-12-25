@@ -588,7 +588,7 @@ check("coloration selon l'indicateur : l'onglet « Légende » donne les mêmes 
   });
   const surCarte = await lire(legendeIndic);
   const dansOnglet = await lire(page.locator("[data-gd-legende]"));
-  check("P9 · légende lue : période, « Quantiles, n classes · Jaune → rouge », motif de l'absence, source et version (carte)", !!surCarte.periode && /^quantiles:\d+:jaune-rouge$/.test(surCarte.classification ?? "") && surCarte.motifs >= 1 && surCarte.source === 1, JSON.stringify(surCarte));
+  check("P9 · légende lue : période, « Quantiles, n classes · Jaune à rouge », motif de l'absence, source et version (carte)", !!surCarte.periode && /^quantiles:\d+:jaune-rouge$/.test(surCarte.classification ?? "") && surCarte.motifs >= 1 && surCarte.source === 1, JSON.stringify(surCarte));
   check("P9 · onglet « Légende » complet comme la carte (source et version comprises)", JSON.stringify({ ...dansOnglet, hachure: "" }) === JSON.stringify({ ...surCarte, hachure: "" }), JSON.stringify(dansOnglet));
   check("P9 · pastille de la valeur absente hachurée (pas seulement grise)", surCarte.hachure.includes("repeating-linear-gradient"), surCarte.hachure.slice(0, 60));
   await page.addScriptTag({ path: AXE });
@@ -604,6 +604,45 @@ await page.waitForTimeout(300);
 check("P10 · sans coloration, aucune hachure", ((await page.locator("[data-gd-moteur]").getAttribute("data-gd-hachures")) ?? "").trim() === "");
 await caseCouleur.check();
 await page.waitForTimeout(300);
+// GWS-009 (D-GD-61) : section « Classes et couleurs », pliée ; carte, légende et réglage lisent les mêmes classes.
+{
+  const section = carteIndicateur.locator("[data-gd-classes]");
+  const etat = () => section.getAttribute("data-gd-classes-etat");
+  const classement = () => legendeIndic.locator("[data-gd-legende-classification]").getAttribute("data-gd-legende-classification");
+  const pastilles = () => legendeIndic.locator("[data-gd-legende-classe]:not([data-gd-legende-classe='absente']) .gd-pastille").evaluateAll((ps) => ps.map((x) => getComputedStyle(x).backgroundColor));
+  const effectifs = async () => (await section.locator(".gd-seuils .gd-discret").allTextContents()).map((t) => t.trim()).join("");
+  const origine = await etat(), avant = await pastilles();
+  check("classes et couleurs : section pliée par défaut, réglage d'origine", (await section.evaluate((e) => e.open)) === false && /^quantiles:\d+:jaune-rouge$/.test(origine ?? ""), origine);
+  await section.locator("summary").click();
+  await section.locator("[data-gd-methode]").selectOption("seuils-naturels");
+  await section.locator("[data-gd-palette='verts']").check();
+  while (await section.locator("[data-gd-classe-moins]").isEnabled()) await section.locator("[data-gd-classe-moins]").click();
+  check("classes et couleurs : Jenks, 2 classes, verts ; la légende de la carte suit", (await etat()) === "seuils-naturels:2:verts" && (await classement()) === "seuils-naturels:2:verts" && (await pastilles()).length === 2, `${await etat()} ${await classement()}`);
+  check("classes et couleurs : mêmes effectifs que la légende, absence comprise", (await effectifs()) === (await legendeIndic.locator(".gd-entree > .gd-discret").allTextContents()).map((t) => t.trim()).join(""), await effectifs());
+  check("classes et couleurs : carte dite « non enregistrée »", (await page.locator("[data-gd-etat-enregistrement]").first().getAttribute("data-gd-etat-enregistrement")) !== "enregistree");
+  const seuil = section.locator("[data-gd-seuil='0']");
+  const lu = await seuil.inputValue();
+  await seuil.fill("999999999999");
+  await seuil.press("Enter");
+  check("classes et couleurs : un seuil impossible est refusé avec ses bornes, la carte garde ses classes", /entre .+ et .+/.test((await section.locator("[data-gd-seuil-refuse]").textContent().catch(() => "")) ?? "") && (await etat()) === "seuils-naturels:2:verts" && (await seuil.getAttribute("aria-invalid")) === "true");
+  await seuil.fill(lu);
+  await seuil.press("Enter");
+  await section.locator("[data-gd-methode]").selectOption("manuel");
+  check("classes et couleurs : seuils manuels repris sans changer la carte", (await etat()) === "manuel:2:verts" && (await classement()) === "manuel:2:verts");
+  await section.locator("[data-gd-couleur-classe='0']").fill("#123456");
+  const main = await pastilles();
+  await section.locator("[data-gd-palette='bleus']").check();
+  const bleus = await pastilles();
+  await section.locator("[data-gd-classes-annuler]").click();
+  check("classes et couleurs : une palette remplace la couleur choisie à la main, un seul Annuler la ramène", main[0] === "rgb(18, 52, 86)" && bleus[0] !== main[0] && JSON.stringify(await pastilles()) === JSON.stringify(main), JSON.stringify({ main, bleus }));
+  await page.addScriptTag({ path: AXE });
+  const axeClasses = await page.evaluate(async () => (await window.axe.run(document.querySelector("[data-gd-classes]"), { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => `${v.id}:${v.impact}`));
+  check("classes et couleurs : axe-core, aucune violation", axeClasses.length === 0, axeClasses.join(" ; "));
+  await page.screenshot({ path: join(OUT, "gws009-classes.png") });
+  await section.locator("[data-gd-classes-origine]").click();
+  check("classes et couleurs : retour aux réglages d'origine, à l'identique", (await etat()) === origine && JSON.stringify(await pastilles()) === JSON.stringify(avant));
+  await section.locator("summary").click();
+}
 // P13 (UX-6) : « Que sait-on d'ici ? » (Alt+Q) — rubriques lues en base, valeur avec provenance ou « non évaluée » motivée.
 // Le focus est sur une case à cocher du panneau (champ de saisie : raccourcis coupés) : il est rendu au corps de la page.
 await page.evaluate(() => document.activeElement?.blur());

@@ -5,6 +5,7 @@
  * l'enregistrement explicite l'écrit.
  */
 import { estPalette, METHODES_CLASSIFICATION, seuilsValides, type IdPalette, type MethodeClassification } from "./classification.js";
+import { lireReglageClasses, type ReglageClasses } from "./reglage-classes.js";
 
 export const FORMAT_COMPOSITION = "geodata-composition/1";
 export const MAX_COUCHES = 20;
@@ -54,6 +55,8 @@ export interface CoucheComposee {
   readonly etiquettes?: true;
   /** Points regroupés en grappes numérotées jusqu'au zoom 13 (D-GD-40). Absent = chaque point affiché seul. */
   readonly regrouper?: true;
+  /** Classes et couleurs de l'indicateur affiché (D-GD-61). Absent = réglage d'origine. */
+  readonly classement?: ReglageClasses;
 }
 
 export interface Composition {
@@ -148,9 +151,11 @@ export function validerComposition(x: unknown): ValidationComposition {
       const filtre = lireFiltre(k["filtre"], `${chemin}.filtre`, erreurs);
       if (k["etiquettes"] !== undefined && typeof k["etiquettes"] !== "boolean") erreurs.push(`${chemin}.etiquettes : booléen attendu`);
       if (k["regrouper"] !== undefined && typeof k["regrouper"] !== "boolean") erreurs.push(`${chemin}.regrouper : booléen attendu`);
+      const classement = k["classement"] === undefined ? undefined : lireReglageClasses(k["classement"]);
+      if (classement === null) erreurs.push(`${chemin}.classement : méthode, 2 à 10 classes et palette prédéfinie attendues ; seuils croissants d'un indicateur si la méthode est « manuel »`);
       if (style && typeof coucheId === "string" && typeof versionId === "string" && typeof visible === "boolean" && fini(opacite)) {
-        // « Libellés masqués » et « points non regroupés » ne sont pas écrits : une composition antérieure reste identique.
-        couches.push({ coucheId, versionId, visible, opacite, style, filtre, ...(k["etiquettes"] === true ? { etiquettes: true as const } : {}), ...(k["regrouper"] === true ? { regrouper: true as const } : {}) });
+        // « Libellés masqués » et « points non regroupés », ni un réglage d'origine des classes ne sont pas écrits : une composition antérieure reste identique.
+        couches.push({ coucheId, versionId, visible, opacite, style, filtre, ...(k["etiquettes"] === true ? { etiquettes: true as const } : {}), ...(k["regrouper"] === true ? { regrouper: true as const } : {}), ...(classement ? { classement } : {}) });
       }
     });
   }

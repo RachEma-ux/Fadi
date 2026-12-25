@@ -12,6 +12,8 @@ export interface ClassificationLue {
   /** Nombre effectif de classes (moins que demandé quand les valeurs se répètent). */
   readonly classes: number;
   readonly palette: IdPalette;
+  /** Une couleur de classe au moins a été choisie à la main (D-GD-61). */
+  readonly personnalisees?: true;
   readonly decision: string;
 }
 

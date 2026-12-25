@@ -21,7 +21,7 @@ import { FicheValeur, LegendeIndicateur, PanneauCatalogue, PanneauCouches, Panne
 import { LegendeOsm, RubriqueContexteOsm } from "./panneaux/ContexteOsm";
 import { doitLire, ETAT_OSM_INITIAL, polygonesNonEvalues, type EtatCoucheOsm } from "./contexte-osm-ops";
 import { apiOsm } from "./client";
-import { blocAnonymise, COUCHES_OSM, type CoucheOsm } from "@parcours/geodata-model";
+import { type ReglageClasses, blocAnonymise, COUCHES_OSM, type CoucheOsm } from "@parcours/geodata-model";
 import { Etudes, Export, Import, MesCartes } from "./panneaux/travail";
 import { verdictImageValable } from "./etat/qualification-sorties";
 import { reprendreCadrage } from "./etat/vues-enregistrees";
@@ -59,6 +59,7 @@ import { ConsigneAccueil } from "./panneaux/ConsigneAccueil";
 import { commandeDeTouche, type CommandeClavier } from "./raccourcis";
 import { useOutilsZones } from "./etat/useOutilsZones";
 import { useSelectionFiche } from "./etat/useSelectionFiche";
+import { definirClassement, retenirPas, type PasClassement } from "./classement-ops";
 import { decisionPremierClic } from "./etat/selection-ops";
 import { outilQuiEnregistre, outilTerrain, voletDeOutil, zoneARetablir } from "./etat/outils-ops";
 import type { TamponCarte } from "./etat/selection-mesures";
@@ -493,7 +494,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       const i = indicateursParCouche.get(k.coucheId);
       const vs = i ? valeurs.get(i.id) : undefined;
       if (!i || !vs || !k.visible || colorationsCoupees.has(k.coucheId)) continue;
-      const c = colorationIndicateur(vs, i.unite);
+      const c = colorationIndicateur(vs, i.unite, i.id, k.classement);
       if (c) m.set(k.coucheId, { indicateur: i, ...c });
     }
     return m;
@@ -1141,6 +1142,22 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   /** Case « Afficher l'indicateur » d'une couche : décochée, les valeurs sont masquées, l'indicateur reste mémorisé. */
   const afficherIndicateur = (id: string, afficher: boolean) => setIndicateursMasques((m) => { const n = new Set(m); if (afficher) n.delete(id); else n.add(id); return n; });
   /** Case « Colorer selon l'indicateur » d'une couche (D-GD-55). */
+  /** Classes et couleurs d'une couche (D-GD-61) ; chaque réglage se ramène par « Annuler le dernier réglage ». */
+  const [pasClassement, setPasClassement] = useState<ReadonlyMap<string, readonly PasClassement[]>>(new Map());
+  useEffect(() => setPasClassement(new Map()), [carte?.id]);
+  const reglerClasses = (id: string, r: ReglageClasses | undefined, geste?: string) => {
+    const avant = composition.couches.find((k) => k.coucheId === id)?.classement;
+    setPasClassement((m) => new Map(m).set(id, retenirPas(m.get(id) ?? [], avant, geste)));
+    setComposition((c) => definirClassement(c, id, r));
+  };
+  const annulerClasses = (id: string) => {
+    const pas = pasClassement.get(id) ?? [];
+    const dernier = pas.at(-1);
+    if (!dernier) return;
+    setPasClassement((m) => new Map(m).set(id, pas.slice(0, -1)));
+    setComposition((c) => definirClassement(c, id, dernier.avant));
+  };
+  const classements = useMemo(() => new Map([...colorations].map(([id, c]) => [id, [...(valeurs.get(c.indicateur.id)?.values() ?? [])]])), [colorations, valeurs]);
   const colorerIndicateur = (id: string, colorer: boolean) => setColorationsCoupees((m) => { const n = new Set(m); if (colorer) n.delete(id); else n.add(id); return n; });
   // Une couche retirée (ou une nouvelle carte) oublie son masquage : rechargée, elle repart avec la case cochée.
   useEffect(() => {
@@ -1685,6 +1702,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
                 palette={sessionColorgram?.applied.colors ?? []}
                 onPalette={id => { originePalette.current = id; if (!colorgramOuvert) basculerColorgram(); }}
                 onLegende={id => montrerCouche(id, "legende")} rangement={rangementCatalogue} composition={composition} couches={couchesConnues} disponibilite={disponibilite} etats={etatsCouches} refusees={avisCouches} nombres={nombresVus} indicateurs={indicateursParCouche} masques={indicateursMasques} onAfficherIndicateur={afficherIndicateur} colorationsCoupees={colorationsCoupees} onColorerIndicateur={colorerIndicateur}
+                classements={classements} pasClassement={pasClassement} onClassement={reglerClasses} onAnnulerClassement={annulerClasses}
                 onVisibilite={(id) => setComposition((c) => basculerVisibilite(c, id))} onOpacite={(id, o) => setComposition((c) => definirOpacite(c, id, o))}
                 onEtiquettes={(id) => setComposition((c) => basculerEtiquettes(c, id))} onRegrouper={(id) => setComposition((c) => basculerRegroupement(c, id))}
                 onDeplacer={(id, s) => setComposition((c) => deplacerCouche(c, id, s))} onRetirer={(id) => setComposition((c) => retirerCouche(c, id))} onStyle={changerStyle} onTable={setCoucheTable} />}

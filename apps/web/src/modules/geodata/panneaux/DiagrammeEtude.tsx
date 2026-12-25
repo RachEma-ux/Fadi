@@ -125,6 +125,15 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
   // nom lu quand elle était visible ; jamais lue, elle est dite « Couche masquée ».
   const nomsLus = useRef(new Map<string, string>());
   for (const [id, c] of lu?.couches ?? []) if (c.version?.id && c.titre) nomsLus.current.set(id + "@" + c.version.id, c.titre);
+  // Pendant la relecture qui suit un réglage, les réglages lus juste avant restent en place, inactifs : une section
+  // ouverte ne se referme pas et la fenêtre garde sa hauteur, donc sa position. En cas d'erreur, rien n'est gardé.
+  const enRelecture = !lu && !erreur;
+  const luAvant = useRef<typeof lu>(undefined);
+  if (lu || erreur) luAvant.current = lu;
+  const luAffiche = lu ?? (enRelecture ? luAvant.current : undefined);
+  const grille = useRef<HTMLDivElement>(null);
+  const hauteurGrille = useRef(0);
+  useLayoutEffect(() => { if (lu && grille.current) hauteurGrille.current = grille.current.offsetHeight; });
   const nomDe = (k: (typeof lignes)[number]) => {
     const lue = lu?.couches.get(k.coucheId)?.titre;
     if (lue !== undefined || k.visible) return nomCouche(lue, k.coucheId, !!lu);
@@ -321,7 +330,8 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
             afficher("feuille");
           }} />
       </fieldset>}
-      <div className="gd-diagramme-grille" data-vue={vue} style={vue==="catalogue" && !r.conflit ? {display:"none"} : undefined}>
+      <div className="gd-diagramme-grille" data-vue={vue} ref={grille}
+        style={vue==="catalogue" && !r.conflit ? {display:"none"} : enRelecture && hauteurGrille.current ? {minHeight:hauteurGrille.current} : undefined}>
         <section>
           {erreur ? <div role="alert" tabIndex={-1} ref={alerte}><IconeTabler nom="lock" /> <span>{erreur}</span>
             {!r.refus&&<button type="button" onClick={() => { r.requalifier(); relire(t => t + 1); }}><IconeTabler nom="loader-2"/> Réessayer</button>}</div>
@@ -406,25 +416,27 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
             onClick={() => r.modifier("annuler")}><IconeTabler nom="arrow-back-up" /> Annuler</button>
             <button type="button" disabled={!r.h.futur.length} onClick={()=>r.modifier("retablir")}>
               <span className="gd-retablir"><IconeTabler nom="arrow-back-up"/></span> Rétablir</button></header>
-          {lu && traces.map((trace, i) => {
+          {luAffiche && traces.map((trace, i) => {
             const editer = (t: Trace) => ajouter({ carte, traces: traces.map(v => v === trace ? t : v) });
-            return <Reglage key={trace.type} nom={noms[trace.type]} {...trace} indice={i} total={traces.length}
+            return <Reglage key={trace.type} bloque={!lu} nom={noms[trace.type]} {...trace} indice={i} total={traces.length}
               basculer={() => editer({ ...trace, visible: !trace.visible })}
               deplacer={() => ajouter({ carte, traces: [...traces].reverse() })}
               opacifier={opacite => editer({ ...trace, opacite })}>
               <details className="gd-source-version" data-gd-source-version={trace.type}>
-                <summary><IconeTabler nom="file-description" /> <span>Révision de la zone</span> {lu.zone.revision} <IconeTabler nom="chevron-down" /></summary>
-                <span translate="no">{lu.zone.provenanceDetail?.replaceAll("\u2192", "/") || lu.zone.provenance}</span>
+                <summary><IconeTabler nom="file-description" /> <span>Révision de la zone</span> {luAffiche.zone.revision} <IconeTabler nom="chevron-down" /></summary>
+                <span translate="no">{luAffiche.zone.provenanceDetail?.replaceAll("\u2192", "/") || luAffiche.zone.provenance}</span>
               </details>
             </Reglage>;
           })}
           {lignes.map((k, i) => {
             const source = lu?.couches.get(k.coucheId);
+            const sourceAvant = luAffiche?.couches.get(k.coucheId);
+            const proprietes = source ?? (sourceAvant?.version.id === k.versionId ? sourceAvant : undefined);
             return <Reglage key={k.coucheId} bloque={!lu} id={titre + k.coucheId} nom={nomDe(k)} {...k}
               indice={i} total={lignes.length} basculer={() => ajouter({ traces, carte: basculerVisibilite(carte, k.coucheId) })}
               deplacer={sens => ajouter({ traces, carte: deplacerCouche(carte, k.coucheId, sens) })}
               opacifier={valeur => ajouter({ traces, carte: definirOpacite(carte, k.coucheId, valeur) })}>
-              {source&&<ProprietesCalque source={source} k={k} carte={carte} changer={suivante=>{
+              {proprietes&&<ProprietesCalque source={proprietes} k={k} carte={carte} changer={suivante=>{
                 if(etat===courant.current)ajouter({traces,carte:suivante});
               }}/>}
               {source&&lu?.filtres.get(k.coucheId)?.length===0&&<p>Aucun objet pour ce filtre</p>}
