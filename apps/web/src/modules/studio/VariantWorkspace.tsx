@@ -40,7 +40,7 @@
  * (`variante/useEnregistrement.ts`), clavier (`variante/useClavierStudio.ts`), garde de navigation
  * (`variante/useGardeNavigation.ts`), panneaux (`variante/`).
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icon } from "../../components/Icon";
 import { STUDIO_DEFAULT_LAYER_ID, STUDIO_RAPPORTS_ACCELERATION, STUDIO_TOOLS, studioVersionProjection, studioVueNiveau, type StudioCameraScene, type StudioCommand, type StudioDocument, type StudioLayer, type StudioPoint, type StudioRapportAcceleration, type StudioLadder, type StudioWall, accord } from "@parcours/atelier-model";
@@ -389,6 +389,11 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
     // Au téléphone, la page garde la hauteur où étaient les quantités : le plan revient à l'écran, après son affichage.
     requestAnimationFrame(() => requestAnimationFrame(() => shell.current?.querySelector("[data-studio-canevas]")?.scrollIntoView({ block: "nearest" })));
   }
+  // Le métré garde ces deux gestes d'un affichage à l'autre (sinon son tableau se redessinerait à chaque mouvement).
+  const gestesMetre = useRef({ montrerOuvrage, montrerLocal });
+  gestesMetre.current = { montrerOuvrage, montrerLocal };
+  const montrerOuvrageDuMetre = useCallback((id: string) => gestesMetre.current.montrerOuvrage(id), []);
+  const montrerLocalDuMetre = useCallback((id: string) => gestesMetre.current.montrerLocal(id), []);
   /** Commentaires : leur panneau appartient à Documentation, métrés et collaboration ; l'ouvrir y conduit. */
   function basculerCommentaires() {
     if (commentaires && domaineActif === "documentation") { ecrireAdresse({ domaine: "documentation", planche: null, commentaires: false }, true); return; }
@@ -935,10 +940,11 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   useEffect(() => { enr.noterApercu(outilApercu); }, [outilApercu]);
   // Document affiché par la planche et la vue 3D : le document entier, ou sa vue par niveau (dérivée, jamais enregistrée).
   const choixNiveau = choixVueValide(drawing ?? null, vueNiveau);
-  const docVue = (() => {
+  // Gardée tant que le dessin et le choix ne changent pas : la calculer valide tout le document (B7-étendu).
+  const docVue = useMemo(() => {
     if (!drawing || choixNiveau === null) return drawing;
     try { return studioVueNiveau(drawing, choixNiveau, { libres: masquerLibres ? "masquer" : "garder" }); } catch { return drawing; }
-  })();
+  }, [drawing, choixNiveau, masquerLibres]);
   if (!loading && refused(loadError)) return <StudioRefus quoi={historical ? "revision" : "variante"} />;
   const toolEntry = STUDIO_TOOLS.find(t => t.toolId === tool);
   const toResolve = drawing?.dimensions?.filter(d => d.toResolve).length ?? 0;
@@ -982,7 +988,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
         <PanneauObservations projectId={projectId} studyId={studyId} variantId={variantId} revisionId={context.revision.id} revision={context.revision.document} selection={selectionIds}
           vue={vue3d ? "3d" : "plan"} surSelection={ids => { setTool("studio.dessin.selection"); cancelTrace(); select(ids); }} /></div>;
       case "revisions": return <RevisionsPanel projectId={projectId} studyId={studyId} variantId={variantId} headRevisionId={context.variant.headRevisionId} shownRevisionId={context.revision.id} adresse={adresseDomaine} />;
-      case "metre": return <PanneauQuantites projectId={projectId} studyId={studyId} variantId={variantId} revisionId={context.revision.id} doc={drawing} lectureSeule={!writable || historical} nonEnregistre={commands.length > 0} surMontrer={montrerOuvrage} surMontrerLocal={montrerLocal} />;
+      case "metre": return <PanneauQuantites projectId={projectId} studyId={studyId} variantId={variantId} revisionId={context.revision.id} doc={drawing} lectureSeule={!writable || historical} nonEnregistre={commands.length > 0} surMontrer={montrerOuvrageDuMetre} surMontrerLocal={montrerLocalDuMetre} />;
     }
   }
   /** Canevas : Planche 2D, Planche 3D ou les deux (Double vue) ; la vue 3D garde sa place (même moteur d'un domaine à l'autre). */

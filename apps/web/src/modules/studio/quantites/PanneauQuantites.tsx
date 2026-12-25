@@ -8,7 +8,7 @@
  * Le métré est une tâche de fond (`taches/`, D.1-01) : le métré précédent reste affiché pendant le calcul suivant ; la
  * saisie d'un ajustement attend le métré de la révision affichée, enregistrée et de tête.
  */
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   appliquerAjustementsEnregistres, controlerSaisieAjustement, evaluerAjustementsQuantites, GRANDEUR_CUMULABLE, GRANDEURS_QUANTITE, quantitesStudio, studioLocauxMesures, UNITE_GRANDEUR,
@@ -107,7 +107,8 @@ function useLienCsv(contenu: string): string | null {
 
 const EVALUATION_VIDE: EvaluationAjustementsQuantites = { journal: [], objets: [], calques: [], aRevoir: [] };
 
-export function PanneauQuantites({ projectId, studyId, variantId, revisionId, doc, lectureSeule, nonEnregistre, surMontrer, surMontrerLocal }: PanneauQuantitesProps) {
+/** Gardé tant que ses données ne changent pas : un tracé sur la planche ne redessine pas tout le tableau (B7-étendu). */
+export const PanneauQuantites = memo(function PanneauQuantites({ projectId, studyId, variantId, revisionId, doc, lectureSeule, nonEnregistre, surMontrer, surMontrerLocal }: PanneauQuantitesProps) {
   const { user } = useAuth();
   const nommer = useNommeRevision();
   const auteur = user ? (user.displayName?.trim() || user.email) : "";
@@ -119,10 +120,11 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
   const [decimal, setDecimal] = useState<SeparateurDecimal>(",");
   const docCalcul = useDocumentDeCalcul(doc);
   const empreinte = empreinteDe(docCalcul);
-  const metre = useTache<{ document: StudioDocument }, QuantitesStudio>(
+  // Affiché après le plan et les gestes : un grand tableau se prépare sans bloquer la page (valeur, révision et état ensemble).
+  const metre = useDeferredValue(useTache<{ document: StudioDocument }, QuantitesStudio>(
     { cle: "studio.quantites", classe: "fond", nature: "quantites.calculer", charge: { document: docCalcul }, empreinte },
     { initial: () => quantitesStudio(docCalcul) },
-  );
+  ));
   const brut = useMemo<QuantitesStudio>(() => metre.valeur ?? {
     documentId: doc.id, unites: "m", repere: "local-2d", deductions: "non-declarees", calques: [], objets: [], totaux: [], cotesExclues: 0, nonPrisEnCharge: 0,
   }, [metre.valeur, doc.id]);
@@ -317,4 +319,4 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
         </li>)}
       </ol>}
   </section>;
-}
+});

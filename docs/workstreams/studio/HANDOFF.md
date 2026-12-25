@@ -1,5 +1,13 @@
 # Reprise — Studio
 
+## Reprise B7-étendu — 2026-12-22 (heure suisse 22:45)
+
+Tracer, glisser ou zoomer dans une grande étude ne redessine plus le tableau des quantités ni la vue du niveau (posé sur la PR #919). Remplace B7b et B7c (pilote P.118 dans un travailleur), non repris : le calcul du plan ne prend que 3 à 6 ms sur 1 800 éléments, la lenteur venait des redessins.
+
+- `docVue` (`VariantWorkspace.tsx`) et `PanneauQuantites` ne se refont que si le document, le niveau ou les droits changent ; changer de langue recharge la page. Une fonction passée au métré doit rester la même d'un affichage à l'autre (`gestesMetre`), sinon le tableau se redessine à chaque mouvement.
+- Mesure locale, étude fictive de 1 800 éléments, plan sur un niveau, Chromium sans carte graphique : vingt mouvements d'un tracé passent de 7,5 s de blocage à aucune tâche de plus de 50 ms. À l'ouverture, une tâche d'environ 0,4 à 0,5 s reste (premier affichage de la page).
+- Recette `studio-trace-fluide.mjs` : elle compte les redessins, elle échoue sur la version d'avant.
+
 ## Reprise groupe C — 2026-12-22 (heure suisse 20:25)
 
 PR du groupe C (`claude/project-thread-1sgn9b-groupe-c6`), posée sur main `d9a40c72` (#914 fusionnée) : Planche (feuille gardée, zones OpenStreetMap, adresse sur la carte, mur, empreinte, copie qui garde sa fiche, brouillon, Info entité, LOD des toitures P.118, barre au téléphone, en-tête commun, envoi reconnu, adoption, ±0,00 non lu, Caler la texture), recettes.
