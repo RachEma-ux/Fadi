@@ -12,7 +12,7 @@ import { Dialog } from "./Dialog";
 import { dateLabel, denied, useDossierQueries } from "./dossier-data";
 import { ResourceReadings } from "./DossierDashboard";
 import { useDossierSync } from "./use-dossier-sync";
-import { accord } from "@parcours/atelier-model";
+import { accord } from "../../lib/i18n/accord";
 
 export function DossierStatusDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
   const queries = useDossierQueries(projectId);

@@ -25,7 +25,7 @@ import { deciderLot, useFileAtelier } from "../modules/atelier/bus/etat-projet";
 import { useOnline, useReachable, useSyncConflicts } from "./SyncIndicator";
 import { useProjectAccess } from "../lib/access";
 import { LOCALE } from "../lib/i18n";
-import { accord } from "@parcours/atelier-model";
+import { accord } from "../lib/i18n/accord";
 
 const STATUS_LABEL: Record<HarmonieProposalStatus, string> = {
   proposed: "proposée",

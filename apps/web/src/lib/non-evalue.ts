@@ -2,7 +2,7 @@
  * Valeur absente à l'écran : un champ vidé reste vide et ce qui en dépend est « Non évalué », jamais 0. La somme des
  * lignes connues se dit à part, comme partielle ; elle ne remplace pas le total.
  */
-import { accord } from "@parcours/atelier-model";
+import { accord } from "./i18n/accord";
 import { NON_EVALUE } from "@parcours/domain-model";
 
 /** Nombre tel qu'un champ de saisie le porte : vide quand il n'est pas évalué. */

@@ -888,7 +888,7 @@ import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, Dialog
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, memeZero, operationAAnnuler, operationARetablir, retablir, suivreSiteHistorique, type EtatZero, type Historique, type Pas } from "./historique";
-import { chargerBrouillon, chargerSuiviServeur, dejaSurServeurSelonSuivi, ecrireEcritsOnglet, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, lireEcritsOnglet, serialiserBrouillon, suiviApresEnregistre, type SuiviServeur } from "./brouillon";
+import { chargerBrouillon, creerSuiviServeur, dejaSurServeurSelonSuivi, ecrireEcritsOnglet, enregistrerBrouillon, lireBrouillon, lireEcritsOnglet, serialiserBrouillon, suiviApresEnregistre } from "./brouillon";
 import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur, type SortJalon } from "./planches-client";
 import { choixOuverture, PARAMETRE_PLANCHE, reunirPlanches, type ListePlanches } from "./planches-du-compte";
 import { empreinteDessin } from "./empreinte-dessin";
@@ -1316,6 +1316,9 @@ function pieceEmise(m: Modele): { readonly projet: readonly (readonly [string, s
 /** (Cas 4, C4 étape 5) État des travaux affiché, pour le contexte d'outil ; « tout » n'en pose aucun. */
 export const etatTravauxOutil = (e: "tout" | "existant" | "projete" | undefined): { etatTravaux?: "existant" | "projete" } => (e && e !== "tout" ? { etatTravaux: e } : {});
 
+/** Attente de l'envoi en route d'une Planche avant de prendre sa version du serveur ; au-delà, la personne est prévenue. */
+const DELAI_ENVOI_OUVERTURE_MS = 10_000;
+
 function telechargerFichier(blob: Blob, nom: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -1544,6 +1547,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const fermerDepliage = useCallback(()=>{setDepliage(null);setDepartDepliage(null);},[]);
 
   const [message, setMessage] = useState<string | null>(null);
+  /** Refus d'ouvrir une Planche : au téléphone, il se lit en entier à la place de la consigne. */
+  const [refusOuverture, setRefusOuverture] = useState<string | null>(null);
   // Cas 4, étape 7a : import hors du fil principal (progression, Annuler / Échap).
   const [importCours, setImportCours] = useState<(EtatImport & { readonly fichier: string; readonly octets: number }) | null>(null);
   const annulerImportRef = useRef<(() => void) | null>(null);
@@ -1944,6 +1949,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const vueLargeRef = useRef<{ meta: HTMLMetaElement; avant: string; style: string; racine: HTMLElement; maj: () => void } | null>(null);
   const clavierRef = useRef<{ touche: (e: KeyboardEvent) => void; relache: (e: KeyboardEvent) => void; perte: () => void; pointeur: () => void } | null>(null);
   const [brouillonCharge, setBrouillonCharge] = useState(false);
+  /** Dernière Planche relue : change après `indexPlanches.courante`, une fois son dessin affiché (`lu`) ou sa lecture échouée. */
+  const [relue, setRelue] = useState<{ readonly id: string; readonly lu: boolean } | null>(null);
+  /** Planche dont la version choisie est en cours d'écriture : son dessin d'ici, déjà mis de côté, n'est ni réécrit ni renvoyé. */
+  const enResolutionRef = useRef<string | null>(null);
+  /** Choix entre deux versions affiché : le clavier du dessin est arrêté. */
+  const choixOuvertRef = useRef(false);
   const [annonceSauvegarde, setAnnonceSauvegarde] = useState<AnnonceSauvegarde>({ etat: "chargement", modele: null });
   const annonceSauvegardeRef = useRef(annonceSauvegarde);
   const setEtatSauvegarde = useCallback((etat: EtatSauvegarde, modele: Modele | null = null) => {
@@ -2013,7 +2024,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [sauvegarde] = useState(() =>
     creerSauvegardeBrouillon(setEtatSauvegarde, async (modele) => {
       const id = idAffichee();
-      if (id === null) return;
+      if (id === null || enResolutionRef.current === id) return;
       await enregistrerBrouillon(modele, id);
       envoyerServeurRef.current(id, modele);
       void enregistrerJournal(id, journalRef.current).catch(() => undefined);
@@ -2042,14 +2053,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }
   const editionAgentsRef = useRef<EtatServeur>(etatServeur);
   editionAgentsRef.current = etatServeur;
-  const suiviRef = useRef<{ suivi: SuiviServeur | null; ecriture: Promise<void> }>({ suivi: null, ecriture: Promise.resolve() });
-  const lireSuivi = async (): Promise<SuiviServeur> => (suiviRef.current.suivi ??= await chargerSuiviServeur().catch(() => ({ versions: {}, envois: {} })));
-  const ecrireSuivi = async (change: (s: SuiviServeur) => SuiviServeur) => {
-    suiviRef.current.suivi = change(await lireSuivi());
-    const ecrit = suiviRef.current.suivi;
-    suiviRef.current.ecriture = suiviRef.current.ecriture.then(() => enregistrerSuiviServeur(ecrit)).catch(() => undefined);
-    await suiviRef.current.ecriture;
-  };
+  const [{ lire: lireSuivi, ecrire: ecrireSuivi }] = useState(() => creerSuiviServeur());
   /** Opérations d'extension par pas d'historique ; pas déjà acceptés par le serveur, par Planche. */
   const originesPas = useRef(new WeakMap<Pas, readonly OperationDeclaree[]>());
   const pasAcceptes = useRef(new WeakMap<Pas, Set<string>>());
@@ -2120,7 +2124,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Envoie au serveur le dessin `modele` que la Planche `id` vient d'écrire ici, avec les opérations d'extension qu'il contient. */
   const envoyerServeurRef = useRef<(id: string, modele: Modele) => void>(() => undefined);
   envoyerServeurRef.current = (id, modele) => {
-    if (readOnly) return;
+    if (readOnly || enResolutionRef.current === id) return;
     const h = histRef.current;
     const ops: OperationDeclaree[] = [];
     const pas: Pas[] = [];
@@ -4640,6 +4644,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         // Contexte de travail de cette Planche : celui de ce navigateur, sinon l'ancien repère du document (AX-D4).
         poserContextes(historiqueContextes(contexteMemorise(idx.courante) ?? contexteDepuisDocument(histRef.current.present.modele.annotations?.repere)));
         setBrouillonCharge(true);
+        setRelue({ id: idx.courante, lu: true });
+        finirOuverture();
         const { id, brouillonDe } = plancheDe(idx);
         const chargee: PlancheChargee = { id, brouillonDe: brouillonDe ?? null };
         vueGardee.current = gardeLaVue(plancheChargee.current, chargee, videAvant);
@@ -4650,9 +4656,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       } catch {
         if (annule) return;
         setEtatSauvegarde("erreur");
+        setRelue({ id: indexRef.current.courante, lu: false });
+        finirOuverture();
         apresRemplacementRef.current?.();
         apresRemplacementRef.current = null;
-        finirOuverture();
       }
     })();
     return () => {
@@ -4729,8 +4736,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Dialogue de conflit : les trois choix de la maquette validée. La version du serveur est relue avant ; celle qui n'est
   // pas gardée est d'abord rangée en jalon (sauf si elle est vide) ; si ce rangement échoue, rien n'est remplacé.
   const [conflitOccupe, setConflitOccupe] = useState(false);
+  /** Même chose que `conflitOccupe`, lue avant le rendu suivant : deux clics ne font qu'un choix. */
+  const choixEnCoursRef = useRef(false);
   const [conflitEchec, setConflitEchec] = useState<"lecture" | "cote" | null>(null);
   const [contenuServeur, setContenuServeur] = useState<{ readonly cle: string; readonly contenu: VersionConflit["contenu"] } | null>(null);
+  choixOuvertRef.current = etatServeur.genre === "conflit" && etatServeur.serveur !== null && relue?.id === indexPlanches.courante;
   const cleConflit = etatServeur.genre === "conflit" && etatServeur.serveur ? `${indexPlanches.courante}/${etatServeur.serveur.version}` : null;
   useEffect(() => {
     if (!cleConflit) return setContenuServeur(null);
@@ -4751,28 +4761,37 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     return nom;
   };
-  const resoudreConflit = async (choix: "deux" | "mienne" | "serveur") => {
-    const id = indexRef.current.courante;
+  /** `id` : la Planche nommée dans le dialogue. Le choix ne vaut que tant qu'elle est ouverte et que son dessin est affiché. */
+  const resoudreConflit = async (id: string, choix: "deux" | "mienne" | "serveur") => {
+    const ouverte = () => indexRef.current.courante === id;
+    const affichee = () => ouverte() && plancheChargee.current?.id === id;
     const e = etatsServeur[id];
-    if (e?.genre !== "conflit" || !e.serveur) return;
-    // La version d'ici est lue à l'écran : pendant l'ouverture, il tient encore une autre Planche.
-    const attente = avisOuverture();
-    if (attente) return setMessage(attente);
+    if (e?.genre !== "conflit" || !e.serveur || !affichee() || choixEnCoursRef.current) return;
+    choixEnCoursRef.current = true;
     setConflitOccupe(true);
     setConflitEchec(null);
     apresRemplacementRef.current = null;
     let rangement = false;
     try {
       const s = await lirePlancheServeur(id);
+      // Une autre Planche a été ouverte pendant la lecture : le dessin affiché n'est plus le sien, rien n'est fait.
+      if (!affichee()) return;
       if (!s) return void setConflitEchec("lecture");
-      if (indexRef.current.courante !== id || avisOuverture()) return;
       // Enregistrée encore une fois ailleurs depuis l'ouverture du dialogue : il montre la nouvelle version, on choisit de nouveau.
       if (s.version !== e.serveur.version) {
         const { modele: _modele, ...fiche } = s;
         return void setEtatsServeur((x) => ({ ...x, [id]: { ...e, serveur: fiche } }));
       }
       const local = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
+      const journal = journalRef.current;
       let cote: string | null = null;
+      if (choix !== "mienne") {
+        // Dès ici, quitter la Planche ne réécrit ni ne renvoie son dessin d'ici par-dessus la version choisie. Il est d'abord
+        // écrit tel qu'affiché : si la suite échoue, rien n'en manque.
+        enResolutionRef.current = id;
+        sauvegarde.invalider();
+        await enregistrerBrouillon(local, id);
+      }
       if (choix !== "deux") {
         rangement = true;
         cote = choix === "mienne" ? await rangerDeCote(id, s.modele, t("planche.serveur.cote.serveur", { version: String(s.version) })) : await rangerDeCote(id, local, t("planche.serveur.cote.ici"));
@@ -4783,31 +4802,35 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         await synchro.resoudre(id, { genre: "garderLaMienne", version: s.version });
         return;
       }
-      sauvegarde.invalider();
-      let idx = indexRef.current;
+      let copie: InfoPlanche | null = null;
       if (choix === "deux") {
         // La vôtre devient une Planche de ce navigateur (nouvel identifiant, envoyée comme nouvelle) ; celle du serveur s'ouvre.
-        const info = plancheDe(idx, id);
+        const info = plancheDe(indexRef.current, id);
         const maintenant = new Date().toISOString();
-        const copie = { id: nouvelId(idx), nom: nomCopieNavigateur(nomAffiche(info)).slice(0, BORNES_PLANCHE_SERVEUR.nom), altitudeRef: info.altitudeRef, ...(info.altitudeQualite ? { altitudeQualite: info.altitudeQualite } : {}), creeA: maintenant, modifieA: maintenant };
-        idx = avecCourante(avecNouvelle(idx, copie), id);
+        copie = { id: nouvelId(indexRef.current), nom: nomCopieNavigateur(nomAffiche(info)).slice(0, BORNES_PLANCHE_SERVEUR.nom), altitudeRef: info.altitudeRef, ...(info.altitudeQualite ? { altitudeQualite: info.altitudeQualite } : {}), creeA: maintenant, modifieA: maintenant };
+        avecNouvelle(indexRef.current, copie); // Nombre maximal de Planches atteint : refusé avant toute écriture.
         await enregistrerBrouillon(local, copie.id);
-        await enregistrerJournal(copie.id, journalRef.current).catch(() => undefined);
+        await enregistrerJournal(copie.id, journal).catch(() => undefined);
         void synchro.enregistre(copie.id, copie.nom, local);
       }
-      await enregistrerBrouillon(s.modele, id);
+      await ecrireAdoptee(id, s.modele, s.nom);
       const etatAdopte: EtatServeur = { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) };
       await synchro.resoudre(id, { genre: "adopter", version: s.version, repris: { nom: s.nom.slice(0, BORNES_PLANCHE_SERVEUR.nom), modele: s.modele, etat: etatAdopte } });
       // F19, lot 1 : la version adoptée est connue telle quelle (une version plus récente pourra ensuite être prise).
       const empreinte = await empreinteDessin(s.modele, s.nom);
       await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: empreinte } }));
+      let idx = indexRef.current;
+      if (copie) idx = avecCourante(avecNouvelle(idx, copie), idx.courante);
       idx = avecInfo(idx, id, { nom: s.nom, modifieA: new Date().toISOString() });
       indexRef.current = idx;
       setIndexPlanches(idx);
       await enregistrerIndex(idx);
+      // Une autre Planche ouverte entre-temps reste à l'écran, telle quelle.
+      if (!ouverte()) return void setEtatsServeur((x) => ({ ...x, [id]: etatAdopte }));
       // La version du serveur s'ouvre : dessin et historique remplacés (comme un changement de Planche). Le dialogue ne se
       // ferme qu'une fois ce dessin posé : un trait tracé entre-temps serait remplacé sans être mis de côté.
       apresRemplacementRef.current = () => {
+        enResolutionRef.current = null;
         setEtatsServeur((x) => ({ ...x, [id]: etatAdopte }));
         setConflitOccupe(false);
       };
@@ -4815,10 +4838,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setChargeId((n) => n + 1);
     } catch (err) {
       if (err instanceof RangeError) setMessage(t("planche.sb.max", { n: String(BORNES_PLANCHE_SERVEUR.planches) }));
-      else setConflitEchec(rangement ? "cote" : "lecture");
+      else if (affichee()) setConflitEchec(rangement ? "cote" : "lecture");
     } finally {
-      if (!apresRemplacementRef.current) setConflitOccupe(false);
+      choixEnCoursRef.current = false;
+      if (!apresRemplacementRef.current) {
+        enResolutionRef.current = null;
+        setConflitOccupe(false);
+      }
     }
+  };
+  /** Dessin et nom pris du serveur, rangés ici avant sa version (`synchro.adopterSi`). */
+  const ecrireAdoptee = async (id: string, modele: Modele, nom?: string) => {
+    await enregistrerBrouillon(modele, id);
+    await enregistrerIndex(nom === undefined ? indexRef.current : avecInfo(indexRef.current, id, { nom }));
   };
   /** (F19, lot 1) Dernière liste réunie lue pour « Ouvrir une Planche » (versions plus récentes sur le serveur). */
   const listeCompteRef = useRef<ListePlanches | null>(null);
@@ -4840,15 +4872,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (a.ok && b.ok) setArchiveImport(t("planche.echange.archive.ok", { empreinte: empreinteCourte(a.archive.empreinte) }));
       else setArchiveImport(t("planche.echange.archive.refus", { motif: t(`planche.pieces.motif.${(!a.ok ? a : b as { motif: string }).motif}` as "planche.pieces.motif.reseau") }));
     };
-    /** Écrit la Planche courante sans attendre l'enregistrement automatique. */
-    const ecrireCourante = async () => {
+    /** Écrit la Planche courante sans attendre l'enregistrement automatique ; `envoi` : elle part aussi vers le serveur. */
+    const ecrireCourante = async (envoi = true) => {
       sauvegarde.invalider();
       const id = idAffichee();
       // Consultation d'un jalon : c'est l'état courant mis de côté qui est écrit, jamais le jalon affiché.
       const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
       if (id === null) return modele;
-      await enregistrerBrouillon(modele, id);
-      envoyerServeurRef.current(id, modele);
+      if (enResolutionRef.current !== id) await enregistrerBrouillon(modele, id);
+      if (envoi) envoyerServeurRef.current(id, modele);
       await enregistrerJournal(id, journalRef.current).catch(() => undefined);
       await poserIndex(avecInfo(indexRef.current, id, { modifieA: new Date().toISOString() }));
       return modele;
@@ -4871,18 +4903,25 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }
       }
     };
-    /** (F19, lot 1) La version `s` du serveur devient la version connue de `id`, écrite ici avec son empreinte. */
-    const adopterServeur = async (id: string, s: { readonly nom: string; readonly version: number; readonly modifieLe: string; readonly modele: Modele; readonly incarnation?: string }) => {
-      await enregistrerBrouillon(s.modele, id);
-      const etat: EtatServeur = { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) };
-      await synchro.resoudre(id, { genre: "adopter", version: s.version, repris: { nom: s.nom.slice(0, BORNES_PLANCHE_SERVEUR.nom), modele: s.modele, etat } });
+    type VersionServeur = { readonly nom: string; readonly version: number; readonly modifieLe: string; readonly modele: Modele; readonly incarnation?: string };
+    /** Empreinte et état d'une version du serveur prise telle quelle. */
+    const noterAdoptee = async (id: string, s: VersionServeur, etat: EtatServeur) => {
       const e = await empreinteDessin(s.modele, s.nom);
       await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } }));
-      setEtatsServeur((x) => ({ ...x, [id]: { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) } }));
+      setEtatsServeur((x) => ({ ...x, [id]: etat }));
+    };
+    /** (F19, lot 1) La version `s` du serveur devient la version connue de `id`, écrite ici avec son empreinte. */
+    const adopterServeur = async (id: string, s: VersionServeur) => {
+      await ecrireAdoptee(id, s.modele, s.nom);
+      const etat: EtatServeur = { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) };
+      await synchro.resoudre(id, { genre: "adopter", version: s.version, repris: { nom: s.nom.slice(0, BORNES_PLANCHE_SERVEUR.nom), modele: s.modele, etat } });
+      await noterAdoptee(id, s, etat);
     };
     const quand = (iso: string) => dateHeureServeur(iso) ?? { date: "—", heure: "—" };
     return {
       ouvrir: async (id) => {
+        // Dessin d'ici retenu le temps de la comparaison : il part si elle n'aboutit pas.
+        let retenu = false;
         try {
           // F19, lot 1 : le serveur a une version plus récente (enregistrée ailleurs) : prise si rien n'a changé ici,
           // sinon le conflit déjà validé s'ouvre. Rien n'est remplacé en silence. Vaut aussi pour la Planche déjà
@@ -4890,19 +4929,51 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const plusRecente = listeCompteRef.current?.locales.some((p) => p.info.id === id && p.plusRecente !== null) ?? false;
           const dejaOuverte = id === indexRef.current.courante;
           if (dejaOuverte && !plusRecente) return;
-          await ecrireCourante();
+          // Déjà ouverte et plus récente là-bas : son dessin d'ici est comparé avant de partir, jamais envoyé pendant la prise.
+          const comparerDAbord = dejaOuverte && plusRecente;
+          if (plusRecente && !(await synchro.repos(id, DELAI_ENVOI_OUVERTURE_MS))) {
+            const refus = t("planche.sb.ouvrir.envoi-en-cours");
+            setRefusOuverture(refus);
+            return setMessage(refus);
+          }
+          const modeleOuvert = await ecrireCourante(!comparerDAbord);
+          retenu = comparerDAbord;
+          // Un geste fait sur la Planche quittée pendant la lecture du serveur est écrit avant de changer de Planche.
+          const garderDernierGeste = async () => {
+            if (!consultationRef.current && histRef.current.present.modele !== modeleOuvert) await ecrireCourante();
+          };
           if (plusRecente) {
+            await empreinteEnCoursRef.current.get(id);
             const [s, local, suivi, connue] = await Promise.all([lirePlancheServeur(id), chargerBrouillon(id), lireSuivi(), synchro.version(id)]);
             if (s && local) {
               // Le nom compte aussi (revue Codex de #630) : un renommage non envoyé ouvre le conflit, il n'est jamais perdu.
               const nomLocal = nomAffiche(plancheDe(indexRef.current, id)).slice(0, BORNES_PLANCHE_SERVEUR.nom);
               const choix = choixOuverture({ versionConnue: connue, versionServeur: s.version, empreinteLocale: await empreinteDessin(local, nomLocal), empreinteEnvoyee: suivi.empreintes?.[id] ?? null });
+              // Planche déjà à l'écran : sa version est posée d'un seul coup, seulement si aucun geste n'est arrivé pendant la
+              // lecture. Sinon rien n'est remplacé : ce dessin part, le conflit s'ouvre et la personne choisit.
+              const surPlace = choix === "serveur" && comparerDAbord && !consultationRef.current;
+              const nomServeur = s.nom.slice(0, BORNES_PLANCHE_SERVEUR.nom);
+              const etat: EtatServeur = { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) };
+              if (surPlace && !(await synchro.adopterSi(id, s.version, () => {
+                if (indexRef.current.courante !== id || consultationRef.current || histRef.current.present.modele !== modeleOuvert) return false;
+                sauvegarde.invalider();
+                poserHistorique(historiqueInitial(s.modele), { envoyer: false });
+                poserDans(undefined, undefined, { restaurer: true });
+                setSelection([]);
+                indexRef.current = avecInfo(indexRef.current, id, { nom: s.nom });
+                return true;
+              }, () => ecrireAdoptee(id, s.modele), { nom: nomServeur, modele: s.modele, etat }))) return;
+              // Conflit sur la Planche à l'écran : elle n'est pas relue, le dernier geste part avec son dessin.
+              if (choix === "conflit" && comparerDAbord && !consultationRef.current) return;
+              if (choix !== "locale") retenu = false;
+              if (choix !== "locale" && !dejaOuverte) await garderDernierGeste();
               if (choix === "serveur") {
-                await adopterServeur(id, s);
+                if (surPlace) await noterAdoptee(id, s, etat);
+                else await adopterServeur(id, s);
                 journalRef.current = ajouterEntree(await chargerJournal(id).catch(() => []), { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-serveur", { version: String(s.version) }) });
                 await enregistrerJournal(id, journalRef.current).catch(() => undefined);
                 const idx = avecInfo(avecCourante(indexRef.current, id), id, { nom: s.nom, modifieA: new Date().toISOString() });
-                await basculerVers(idx);
+                await (surPlace ? poserIndex(idx) : basculerVers(idx));
                 return setMessage(t("planche.sb.ouverte-serveur", { nom: nomAffiche(plancheDe(idx)), version: String(s.version), ...quand(s.modifieLe) }));
               }
               if (choix === "conflit") {
@@ -4915,11 +4986,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             }
           }
           if (dejaOuverte) return;
+          await garderDernierGeste();
           const idx = avecCourante(indexRef.current, id);
           await basculerVers(idx);
           setMessage(t("planche.sb.ouverte", { nom: nomAffiche(plancheDe(idx)) }));
         } catch (e) {
           echec(e);
+        } finally {
+          if (retenu && indexRef.current.courante === id) envoyerServeurRef.current(id, consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele);
         }
       },
       listerCompte: async () => {
@@ -5248,7 +5322,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return;
       }
       // Le dialogue suspend les raccourcis même si le focus revient à la fenêtre qui a détaché la Planche.
-      if (filtreOuvertRef.current || visiteRef.current) return;
+      if (filtreOuvertRef.current || visiteRef.current || choixOuvertRef.current) return;
       // Lot 9 (EX-CMD-04) : toute touche passe par le suivi des frappes seules, même dans un champ (elle consomme alors).
       const modif = toucheEtat(e.key);
       frappeRef.current = appuiFrappe(frappeRef.current, modif === "Maj" || modif === "Ctrl" || modif === "Alt" ? modif : e.key || "?", e.repeat);
@@ -5480,7 +5554,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       // (`closest` plutôt qu'`instanceof Element` : la fenêtre du plan détaché a ses propres constructeurs.)
       const el = e.target as { closest?: (s: string) => unknown } | null;
       const dansBarre = typeof el?.closest === "function" && el.closest('[role="toolbar"]') !== null;
-      if (r.seule && !filtreOuvertRef.current && !dansBarre && !champSaisie(e.target) && !rechercheRef.current && texteRef.current?.statut !== "frappe") envoyerSeuleRef.current(r.seule);
+      if (r.seule && !filtreOuvertRef.current && !choixOuvertRef.current && !dansBarre && !champSaisie(e.target) && !rechercheRef.current && texteRef.current?.statut !== "frappe") envoyerSeuleRef.current(r.seule);
     };
     // §5.5 (choix Fadi) : à la perte du focus, les touches tenues sont relâchées (un Ctrl « collé » bloquerait tout).
     const surPerte = () => {
@@ -5496,7 +5570,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     clavierRef.current = { touche: surTouche, relache: surRelache, perte: surPerte, pointeur: surPointeur };
     /** Cas 2, lot 6 (n° 112) : un tracé collé depuis une autre application ouvre « Coller un tracé ». */
     const surColler = (e: ClipboardEvent) => {
-      if (filtreOuvertRef.current || visiteRef.current || champSaisie(e.target) || rechercheRef.current) return;
+      if (filtreOuvertRef.current || visiteRef.current || choixOuvertRef.current || champSaisie(e.target) || rechercheRef.current) return;
       const donnees = e.clipboardData;
       const texte = donnees ? donnees.getData("text/plain") || donnees.getData("image/svg+xml") : "";
       const l = texte ? lireTraceColle(texte) : null;
@@ -11419,10 +11493,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const infoCourante = plancheDe(indexPlanches);
   const [registre, setRegistre] = useState<RegistreVersions>(() => registreVide());
   const registreRef = useRef(registre);
-  /** Planche dont `registreRef` tient le registre : à l'ouverture d'une autre, il reste le précédent le temps de la lecture. */
-  const registreDeRef = useRef<string | null>(null);
   /** Où en est le contenu de chaque jalon sur le compte, pour la Planche `planche`. */
   const [sortsJalons, setSortsJalons] = useState<{ readonly planche: string; readonly sorts: ReadonlyMap<string, SortJalon> } | null>(null);
+  /** Planche dont `registreRef` tient le registre : à l'ouverture d'une autre, il reste le précédent le temps de la lecture. */
+  const registreDeRef = useRef<string | null>(null);
   if (!versionsCompteRef.current)
     versionsCompteRef.current = creerSuiviVersionsCompte({
       arret: arretDuCompte,
@@ -11544,7 +11618,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const id = idAffichee();
       if (id === null) return;
       const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
-      await enregistrerBrouillon(modele, id);
+      if (enResolutionRef.current !== id) await enregistrerBrouillon(modele, id);
       envoyerServeurRef.current(id, modele);
       await enregistrerJournal(id, journalRef.current).catch(() => undefined);
       await poserIndex(avecInfo(indexRef.current, id, { modifieA: new Date().toISOString() }));
@@ -17374,10 +17448,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const ouvrirSession = async () => {
     const projet = etatHorsSession.genre === "hors-session" ? etatHorsSession.projets.find((x) => x.id === sesProjet) : undefined;
     if (!projet || sesOccupe) return;
-    // Le ±0,00 part aux invités puis se fige : inconnu, il ne part pas comme « non déclaré ».
-    if (zeroNonLuRef.current()) return setSesErreur(t("planche.zero.non-lu.aide"));
     const attente = avisOuverture();
     if (attente) return setSesErreur(attente);
+    // Le ±0,00 part aux invités puis se fige : inconnu, il ne part pas comme « non déclaré ».
+    if (zeroNonLuRef.current()) return setSesErreur(t("planche.zero.non-lu.aide"));
     setSesOccupe(true);
     setSesErreur(null);
     try {
@@ -17482,7 +17556,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if(!actuelle())return false;
         poserHistorique(enregistrer(histRef.current,dessin,r.libelle,false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
         return true;
-      }))return "perimee";
+      },()=>ecrireAdoptee(id,dessin)))return "perimee";
       const e=await empreinteDessin(dessin,r.nom);
       await ecrireSuivi(x=>({...x,empreintes:{...(x.empreintes??{}),[id]:e}}));
       setEtatsServeur(x=>({...x,[id]:{genre:"enregistre",version:r.version,modifieLe:r.modifieLe,...(r.incarnation ? {incarnation:r.incarnation} : {})}}));
@@ -17515,7 +17589,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if(!intact())return false;
         poserHistorique(enregistrer(histRef.current,dessin,a.libelle,false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
         return true;
-      }))return "conservee";
+      },()=>ecrireAdoptee(id,dessin)))return "conservee";
       const e=await empreinteDessin(dessin,a.nom);
       await ecrireSuivi(x=>({...x,empreintes:{...(x.empreintes??{}),[id]:e}}));
       setEtatsServeur(x=>({...x,[id]:{genre:"enregistre",version:a.version,modifieLe:a.modifieLe,...(a.incarnation ? {incarnation:a.incarnation} : {})}}));
@@ -19200,17 +19274,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           <span>{t("planche.sb.infos-non-lues", { nom: nomCourant })}</span>
         </p>
       )}
-      {etatServeur.genre === "conflit" && etatServeur.serveur && (
+      {/* Le serveur peut répondre avant la relecture du dessin de la Planche ouverte : le choix attend qu'il soit affiché, sinon
+          « votre version » serait le dessin de la Planche quittée. */}
+      {etatServeur.genre === "conflit" && etatServeur.serveur && relue?.id === indexPlanches.courante && (
         <DialogueConflitServeur
           nom={nomCourant}
           conflit={{ ...etatServeur, serveur: etatServeur.serveur }}
-          ici={{ contenu: contenuDessin(consultationRef.current?.retour?.present.modele ?? hist.present.modele), date: plancheDe(indexPlanches).modifieA }}
+          ici={{ contenu: relue.lu ? contenuDessin(consultationRef.current?.retour?.present.modele ?? hist.present.modele) : "illisible", date: plancheDe(indexPlanches).modifieA }}
           serveur={{ contenu: contenuServeur?.cle === cleConflit ? contenuServeur.contenu : null, date: etatServeur.serveur.modifieLe }}
           occupe={conflitOccupe}
           echec={conflitEchec}
-          onDeux={() => void resoudreConflit("deux")}
-          onMienne={() => void resoudreConflit("mienne")}
-          onServeur={() => void resoudreConflit("serveur")}
+          onRelire={() => setEssaiLecture((n) => n + 1)}
+          onDeux={() => void resoudreConflit(indexPlanches.courante, "deux")}
+          onMienne={() => void resoudreConflit(indexPlanches.courante, "mienne")}
+          onServeur={() => void resoudreConflit(indexPlanches.courante, "serveur")}
         />
       )}
       {etatSauvegarde === "erreur" && (
@@ -22155,7 +22232,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           <button type="button" className="planche-fil-commande" title={t("planche.assemblageBois.avis.fermer")} aria-label={t("planche.assemblageBois.avis.fermer")} onClick={() => setAvisAssemblage(null)}><IconeSandbox nom="fermer" /></button>
         </div>
       )}
-      <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (saisieRepondue && etatBarre) ? "" : undefined}>
+      <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (saisieRepondue && etatBarre) || (refusOuverture !== null && etatBarre === refusOuverture) ? "" : undefined}>
         {/* Pied façon SketchUp : aide, langue et périphérique à gauche, puis la consigne, puis Mesures à droite. */}
         {!etroit && <span className="planche-bas-aide">{aideBouton}</span>}
         {!etroit && canevasBas}

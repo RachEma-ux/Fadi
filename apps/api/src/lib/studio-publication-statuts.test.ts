@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   actualiteDe, actualiteParEmpreinte, actualiteVue, baseAutorite, besoinTransition, CacheRegeneration, canonicalJson, cleRegeneration, construireManifeste, controlerApprobation, controlerEnsembleExamine, controlerTransition, diffusionPlusRecente, documentsRegeneres,
-  dimensionsDe, ecartsManifeste, empreinteManifeste, memeContenu, REGLES_TRANSITION, ROLES_CAPACITE, sha256, statutCombine, STUDIO_PUBLICATION_ACTIONS,
+  dimensionsDe, ecartsManifeste, empreinteManifeste, memeContenu, approuveRevision, REGLES_TRANSITION, ROLES_CAPACITE, sha256, statutCombine, STUDIO_PUBLICATION_ACTIONS,
   type EtatPublication, type ManifesteMeta, type ManifesteSource,
 } from "./studio-publication-statuts.js";
 
@@ -222,6 +222,9 @@ describe("Publications Studio — manifeste figé multi-sources (E.4-03 à E.4-0
       { id: "complet-paquet", variantId: "v", diffusedAt: t(3), status: "diffuse" as const, manifest: null, package: { schema: "p" } },
       { id: "dessin-paquet", variantId: "v", diffusedAt: t(4), status: "diffuse" as const, manifest: null, package: { contenu: "dessin-2d" } },
     ];
+    // Auto-contrôle : un dossier n'approuve que ce qu'il montre.
+    const contenus = ["complet", "dessin-2d", "dossier-conception"] as const;
+    expect(contenus.map((a) => contenus.map((c) => approuveRevision(a, c)))).toEqual([[true, true, true], [false, true, false], [false, false, false]]);
     expect(memeContenu("dessin-2d", pubs).map((p) => p.id)).toEqual(["dessin-ancien", "dessin-paquet"]);
     expect(memeContenu("complet", pubs).map((p) => p.id)).toEqual(["complet-ancien", "complet-paquet"]);
     // Remplacement déduit (dossier antérieur au lot E.4) : le complet n'est pas remplacé par un dessin plus récent.

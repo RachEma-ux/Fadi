@@ -508,6 +508,27 @@
     Array.prototype.forEach.call(el("formulaire").elements, function (c) { if (c.name) v[c.name] = c.value; });
     return v;
   };
+  // Valeurs dont le Worker a accusé réception (sa réponse à l'action qui les portait), ou qu'il a lui-même envoyées. Un
+  // champ dont la valeur à l'écran en diffère porte une saisie qu'il ne connaît pas encore : un état plus ancien, arrivé
+  // entre-temps, ne la remplace jamais.
+  var valeursConnues = {};
+  var accuser = function (valeurs) { Object.assign(valeursConnues, valeurs); };
+  /** Avant un nouveau dessin du même formulaire : saisies pas encore reçues par le Worker, champ actif et son curseur. */
+  var releverSaisie = function () {
+    var enAttente = {};
+    var valeurs = lireValeurs();
+    Object.keys(valeurs).forEach(function (id) { if (valeurs[id] !== valeursConnues[id]) enAttente[id] = valeurs[id]; });
+    var actif = document.activeElement;
+    var tenu = actif && actif.name && el("formulaire").contains(actif) && document.hasFocus();
+    return { enAttente: enAttente, actif: tenu ? actif.id : null, debut: tenu && actif.type === "text" ? actif.selectionStart : null, fin: tenu && actif.type === "text" ? actif.selectionEnd : null };
+  };
+  /** Après le dessin : la frappe en cours continue dans le même champ, au même endroit. */
+  var reprendreSaisie = function (saisie) {
+    var champ = saisie.actif && el(saisie.actif);
+    if (!champ) return;
+    champ.focus({ preventScroll: true });
+    if (saisie.debut !== null && champ.type === "text") champ.setSelectionRange(saisie.debut, saisie.fin);
+  };
   var etatPoseDroit = function (texte) {
     textePose = texte;
     var etiquette = el("etat-pose-droit");
@@ -532,7 +553,9 @@
     var refuse = t("Paramètres de pose invalides ou modifiés. Vérifiez la saisie puis réessayez.", "Placement parameters are invalid or changed. Check the fields and try again.");
     try {
       // Recalculer avec la saisie lue au clic, pas avec le schéma précédemment rendu ni le dernier debounce.
-      var courant = await fadi.action("etat", { langue: fadi.langue, onglet: "generer", valeurs: valeurs });
+      // La provenance part avec les valeurs : sans elle, le Worker garderait des saisies marquées comme valeurs d'exemple.
+      var courant = await fadi.action("etat", Object.assign({ langue: fadi.langue, onglet: "generer", valeurs: valeurs }, provenanceRelue ? { exemples: Object.keys(exemplesNonTouches) } : {}));
+      accuser(valeurs);
       var propos = courant && courant.simulation;
       var champs = courant && courant.formulaire;
       var correspond = Array.isArray(champs) && ["type", "hauteur", "nombre", "giron", "largeur"].every(function (cle) {
@@ -565,7 +588,7 @@
     // Seulement une fois la provenance relue (ou l'exemple posé) dans ce document : jamais une liste vide par défaut.
     if (provenanceRelue) d.exemples = Object.keys(exemplesNonTouches);
     var id = ++requete;
-    return fadi.action(nom, d).then(function (e) { if (id === requete && e && e.onglet === onglet) montrer(e); }, function (e) { if (id === requete) erreur(e); });
+    return fadi.action(nom, d).then(function (e) { accuser(d.valeurs); if (id === requete && e && e.onglet === onglet) montrer(e); }, function (e) { if (id === requete) erreur(e); });
   };
   var dessinerOnglets = function () {
     var barre = el("onglets");
@@ -644,12 +667,15 @@
   };
   // Le formulaire n'est redessiné qu'au changement d'onglet ou de champs : la saisie en cours n'est jamais écrasée.
   // Rouvrir : un autre escalier choisi change la clé, et ses paramètres remplacent ceux du précédent.
+  // Le même formulaire redessiné (libellés ou choix d'une autre typologie) garde la saisie pas encore reçue et le curseur.
   var dessinerFormulaire = function (champs, objet) {
     var f = el("formulaire");
-    var cle = onglet + ":" + (objet || "") + ":" + champs.map(function (c) {
+    var base = onglet + ":" + (objet || "") + ":";
+    var cle = base + champs.map(function (c) {
       return c.id + ":" + c.libelle + ":" + (c.choix ? c.choix.map(function (o) { return [o.valeur, o.libelle, o.motif, o.inactif].join("/"); }).join(";") : "");
     }).join(",");
     if (formulaireDe === cle) return;
+    var saisie = formulaireDe !== null && formulaireDe.indexOf(base) === 0 ? releverSaisie() : { enAttente: {}, actif: null };
     formulaireDe = cle;
     f.textContent = "";
     regulateurs = null;
@@ -709,6 +735,12 @@
       i.id = "champ-" + c.id;
       i.name = c.id;
       i.value = c.valeur;
+      accuser({ [c.id]: i.value });
+      if (Object.hasOwn(saisie.enAttente, c.id)) {
+        i.value = saisie.enAttente[c.id];
+        // Un choix que la nouvelle liste n'offre plus revient à la valeur du Worker, jamais à un champ sans choix.
+        if (c.choix && i.selectedIndex < 0) i.value = c.valeur;
+      }
       var cible=carte?partie(c.id==="type"?"type":["gardeCote","gardeHauteur"].indexOf(c.id)>=0?"garde":MATIERE.indexOf(c.id)>=0?"matiere":CONTEXTE.indexOf(c.id)>=0?"contexte":LIMITE.indexOf(c.id)>=0?"limites":"geometrie"):f;
       cible.appendChild(l);
       cible.appendChild(i);
@@ -731,6 +763,7 @@
       }
       ajouterRegulateurs(f);
     }
+    reprendreSaisie(saisie);
   };
   var typesEtude = {
     courbe: t("Courbe", "Curved"),

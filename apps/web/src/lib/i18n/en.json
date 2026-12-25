@@ -10748,6 +10748,8 @@
 "Au plus": "At most",
 "Aucun autre dossier n’a été sélectionné automatiquement.": "No other dossier has been selected automatically.",
 "Aucun conflit à examiner dans ce dossier.": "There are no conflicts to review in this dossier.",
+"Chargement des conflits…": "Loading conflicts…",
+"Synchronisation impossible. Vos modifications restent sur cet appareil : rechargez la page, puis réessayez.": "Synchronisation failed. Your changes stay on this device: reload the page, then try again.",
 "Aucun document produit pour l’instant.": "No documents have been produced yet.",
 "Aucun dossier consulté pour l’instant. Choisissez un projet pour ouvrir son accueil et le retrouver ici.": "No dossier has been visited yet. Choose a project to open its home and find it here later.",
 "Aucun détail supplémentaire enregistré.": "No additional details have been recorded.",
@@ -23288,5 +23290,7 @@
 "Ce contenu n’est plus accessible. Il a été effacé de cet appareil.": "This content is no longer accessible. It has been erased from this device.",
 "Votre session avait expiré. Vous n’avez plus accès au projet ou à l’étude : le travail non envoyé a été effacé de cet appareil.": "Your session had expired. You no longer have access to the project or study: the unsent work has been erased from this device.",
 "Une partie de votre travail n’est pas encore enregistrée dans votre compte. Se déconnecter l’efface de cet appareil. Pour la garder, choisissez « Annuler » et attendez l’enregistrement. Se déconnecter quand même ?": "Some of your work is not saved to your account yet. Signing out erases it from this device. To keep it, choose “Cancel” and wait for it to be saved. Sign out anyway?",
-"Impossible de vérifier que tout votre travail est enregistré dans votre compte. Se déconnecter efface ce qui ne l’est pas. Se déconnecter quand même ?": "Could not check that all your work is saved to your account. Signing out erases anything that is not. Sign out anyway?"
+"Impossible de vérifier que tout votre travail est enregistré dans votre compte. Se déconnecter efface ce qui ne l’est pas. Se déconnecter quand même ?": "Could not check that all your work is saved to your account. Signing out erases anything that is not. Sign out anyway?",
+  "Une copie ou un import de projet est déjà en cours sur votre compte. Attendez sa fin, puis recommencez.": "A project copy or import is already running on your account. Wait for it to finish, then try again.",
+  "D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment."
 }

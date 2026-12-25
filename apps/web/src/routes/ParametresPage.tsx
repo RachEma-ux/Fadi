@@ -28,7 +28,7 @@ import { NOTIFICATION_KIND_DESCRIPTION, NOTIFICATION_KIND_LABEL, NOTIFICATION_KI
 import { NOTIFICATION_PREFERENCES_KEY } from "../components/NotificationBell";
 import { MonCompte } from "./MonCompte";
 import { FournisseursCarte } from "./FournisseursCarte";
-import { accord } from "@parcours/atelier-model";
+import { accord } from "../lib/i18n/accord";
 
 type KeyState = "absente" | "session" | "locale";
 

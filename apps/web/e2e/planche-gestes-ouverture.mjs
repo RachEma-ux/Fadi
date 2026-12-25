@@ -1,8 +1,8 @@
 /**
  * Recette « Gestes pendant une ouverture » de la Planche : l'écran tient encore le dessin de la Planche quittée. Un jalon,
- * une session de dessin et une présentation ne prennent pas ce dessin sous le nom de la Planche qui s'ouvre ; un fichier
- * tiré de l'écran porte le nom de son dessin et se note dans son registre. Une session ouverte ou rejointe pendant un
- * changement de Planche n'écrit rien dans l'autre. Aucune erreur JavaScript. Captures dans OUT.
+ * une présentation, une image, un envoi à Blender, le choix d'un conflit et une session de dessin ne prennent pas ce dessin sous le nom
+ * de la Planche qui s'ouvre. Une session ouverte ou rejointe pendant un changement de Planche n'écrit rien dans l'autre.
+ * Aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-gestes-ouverture node apps/web/e2e/planche-gestes-ouverture.mjs
  */
@@ -166,7 +166,7 @@ try {
   check("jalon pendant une ouverture : rien n'est rangé, la personne est prévenue", !jalons.some((j) => j.nom === "Trop tôt") && ditJalon.includes(ATTENTE), `${jalons.map((j) => j.nom).join(", ")} · ${ditJalon}`);
   const contenu = await jusqua(async () => (await hote.appel("GET", `/sandbox/planches/${voisine}/jalons/${jalons.find((j) => j.nom === "À temps")?.id}`)).body, (c) => !!c?.contenu);
   const nbJalon = contenu?.contenu ? Object.keys((typeof contenu.contenu === "string" ? JSON.parse(contenu.contenu) : contenu.contenu).racine.faces).length : -1;
-  check("jalon posé une fois la Planche ouverte : il fige le dessin de cette Planche", nbJalon === nbB, `${nbJalon} faces pour ${nbB}`);
+  check("jalon posé une fois la Planche ouverte : il fige le dessin de cette Planche", nbJalon === nbB && (await jalonsDe("brouillon")).length === 0, `${nbJalon} faces pour ${nbB}`);
 
   // --- Fichier tiré de l'écran : nom et registre du dessin affiché ---------------------------------------------------------
   await hote.retenir("sandbox-planche-brouillon");
@@ -181,7 +181,101 @@ try {
   await hote.rendre();
   await hote.attendreFaces(nbA);
   const emises = await jusqua(() => emissionsDe(voisine), (l) => l.length > 0);
-  check("image tirée pendant une ouverture : elle porte le nom de son dessin et se note dans son registre", fichier.suggestedFilename() === "Voisine.png" && emises.some((e) => e.fichier === "Voisine.png") && (await emissionsDe("brouillon")).length === 0 && (await jalonsDe("brouillon")).length === 0, `${fichier.suggestedFilename()} · ${JSON.stringify(emises)}`);
+  check("image tirée pendant une ouverture : elle porte le nom de son dessin et se note dans son registre", fichier.suggestedFilename() === "Voisine.png" && emises.some((e) => e.fichier === "Voisine.png") && (await emissionsDe("brouillon")).length === 0, `${fichier.suggestedFilename()} · ${JSON.stringify(emises)}`);
+
+  // --- Présentation publiée -----------------------------------------------------------------------------------------------
+  const publiees = async () => (await hote.appel("GET", "/sandbox/presentations")).body.presentations.length;
+  await hote.ouvrirPlanche("brouillon");
+  await hote.attendreFaces(nbA);
+  await hote.menuFerme();
+  await hote.touches("Shift+M", "f");
+  await hote.page.locator("[data-planche-panneau='plan-de-vol'] [data-planche-commande='accepter-plan-de-vol']:enabled").click();
+  await hote.page.waitForFunction(() => (window.fadiPlanche.modele().annotations?.planDeVol?.plans.length ?? 0) > 0);
+  await hote.enregistree();
+  await hote.retenir(cleB);
+  await hote.ouvrirPlanche(voisine);
+  await hote.retenue();
+  await hote.menuFerme();
+  await hote.touches("Shift+M", "u");
+  const publication = hote.page.locator("[data-planche-panneau='publication']");
+  await publication.locator("[data-planche-commande='envoyer-publication']:enabled").click();
+  await publication.getByText(ATTENTE).or(publication.locator("[data-planche-publication-item]")).first().waitFor();
+  const ditPublication = await publication.innerText();
+  await hote.page.screenshot({ path: `${OUT}/presentation-pendant-ouverture.png` });
+  check("présentation pendant une ouverture : rien n'est publié, la personne est prévenue", (await publiees()) === 0 && ditPublication.includes(ATTENTE), `${await publiees()} publiée(s)`);
+  await hote.rendre();
+  await hote.attendreFaces(nbB);
+  await hote.ouvrirPlanche("brouillon");
+  await hote.attendreFaces(nbA);
+  await hote.menuFerme();
+  if ((await hote.panneau()) !== "publication") await hote.touches("Shift+M", "u");
+  await publication.locator("[data-planche-publication='prete']").waitFor();
+  await publication.locator("[data-planche-commande='envoyer-publication']:enabled").click();
+  await publication.locator("[data-planche-publication-item][data-actif='oui']").first().waitFor();
+  check("présentation une fois la Planche ouverte : elle est publiée", (await publiees()) === 1);
+
+  // --- Blender ------------------------------------------------------------------------------------------------------------
+  const pont = "http://127.0.0.1:41726";
+  const envois = [];
+  await hote.page.context().route(`${pont}/**`, async (route) => {
+    const r = route.request();
+    const headers = { "access-control-allow-origin": new URL(BASE).origin, "access-control-allow-headers": "authorization,content-type", "access-control-allow-methods": "GET,POST,OPTIONS", "cache-control": "no-store" };
+    if (r.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    const chemin = new URL(r.url()).pathname;
+    if (chemin === "/deposer") envois.push(r.postDataBuffer()?.length ?? 0);
+    const corps = JSON.stringify(chemin === "/appairer" ? { token: "N".repeat(43) } : chemin === "/etat" ? { etat: "pret", moteur: "BLENDER_EEVEE", objets: 0, revisionImage: 0, revisionModele: 0, revisionCommande: 0, erreur: null } : { revisionCommande: 1 });
+    return route.fulfill({ status: chemin === "/deposer" ? 202 : 200, headers: { ...headers, "content-length": String(Buffer.byteLength(corps)) }, contentType: "application/json", body: corps });
+  });
+  await hote.retenir(cleB);
+  await hote.ouvrirPlanche(voisine);
+  await hote.retenue();
+  await hote.menuFerme();
+  await hote.touches("Shift+L", "b");
+  const blender = hote.page.locator("[data-planche-blender]");
+  await blender.getByLabel("Code temporaire").fill("1234ABCD");
+  await blender.getByRole("button", { name: "Appairer", exact: true }).click();
+  const envoyer = blender.getByRole("button", { name: "Envoyer la Planche visible", exact: true });
+  await envoyer.click();
+  await blender.getByRole("alert").getByText("La Planche a changé").waitFor({ timeout: 10000 }).catch(() => undefined);
+  check("Blender pendant une ouverture : aucun dessin n'est envoyé", envois.length === 0, `${envois.length} envoi(s)`);
+  await hote.rendre();
+  await hote.attendreFaces(nbB);
+  const depot = hote.page.context().waitForEvent("request", (r) => r.url() === `${pont}/deposer` && r.method() === "POST");
+  await envoyer.click();
+  await depot;
+  check("Blender une fois la Planche ouverte : son dessin est envoyé", true);
+  await hote.touches("Shift+L", "b");
+
+  // --- Conflit : le choix ne porte que sur le dessin de la Planche nommée ---------------------------------------------------
+  await hote.page.locator("[data-planche-blender]").waitFor({ state: "detached" });
+  await hote.enregistree();
+  const lue = (await hote.appel("GET", `/sandbox/planches/${voisine}`)).body;
+  const dansA = (await hote.appel("GET", "/sandbox/planches/brouillon")).body;
+  const ailleurs = await hote.appel("PUT", `/sandbox/planches/${voisine}`, { nom: lue.nom, modele: dansA.modele, versionBase: lue.version, operations: [] });
+  check("un autre appareil enregistre « Voisine »", ailleurs.status === 200, String(ailleurs.status));
+  await hote.rectangle(0.55, 0.3);
+  const nbConflit = await hote.nbFaces();
+  const dialogue = hote.page.locator("[data-planche-serveur-conflit]");
+  await dialogue.waitFor();
+  await hote.ouvrirPlanche("brouillon");
+  await hote.attendreFaces(nbA);
+  await hote.retenir(cleB);
+  await hote.ouvrirPlanche(voisine);
+  await hote.retenue();
+  check("conflit pendant une ouverture : aucun choix proposé sur le dessin d'une autre Planche", (await dialogue.locator("[data-planche-serveur-choix]").count()) === 0 && (await hote.nbFaces()) === nbA);
+  await hote.rendre();
+  await dialogue.locator("[data-planche-serveur-choix='deux']").click();
+  await dialogue.waitFor({ state: "detached" });
+  await hote.attendreFaces(nbA);
+  const partagees = await jusqua(hote.planches, (l) => Object.values(l).some((p) => p.nom !== "Voisine" && p.faces === nbConflit));
+  const copies = Object.entries(partagees).filter(([id]) => id !== voisine && id !== "brouillon");
+  check("conflit, garder les deux : la copie porte le dessin d'ici, la Planche celui du compte", copies.length === 1 && copies[0][1].faces === nbConflit && partagees[voisine].faces === nbA && partagees.brouillon.faces === nbA, JSON.stringify(partagees));
+  const nbVoisine = nbA;
+  await hote.menuFerme();
+  await hote.ouvrirPlanche("brouillon");
+  await hote.rectangle(0.62, 0.7);
+  await hote.enregistree();
+  const nbPremiere = await hote.nbFaces();
 
   // --- Session de projet ------------------------------------------------------------------------------------------------
   const sessions = async () => (await hote.appel("GET", `/projects/${pid}/sessions-dessin`)).body.sessions;
@@ -198,7 +292,7 @@ try {
   await hote.page.screenshot({ path: `${OUT}/session-pendant-ouverture.png` });
   check("session de projet pendant une ouverture : aucune session, la personne est prévenue", (await sessions()).length === 0 && ditSession.includes(ATTENTE), `${(await sessions()).length} session(s)`);
   await hote.rendre();
-  await hote.attendreFaces(nbB);
+  await hote.attendreFaces(nbVoisine);
   // La demande est en route, une autre Planche s'ouvre : la session ne s'ouvre pas sur elle.
   let laisser;
   const retenueReseau = new Promise((f) => (laisser = f));
@@ -211,13 +305,13 @@ try {
   await hote.page.locator("[data-planche-session-ouvrir]").click();
   await demande;
   await hote.ouvrirPlanche("brouillon");
-  await hote.attendreFaces(nbA);
+  await hote.attendreFaces(nbPremiere);
   laisser();
   const restantes = await jusqua(sessions, (l) => l.length === 0 ? false : true).then(() => jusqua(ouvertes, (l) => l.length === 0));
   await hote.page.context().unroute(adresse);
   await hote.enregistree();
   const apres = await hote.planches();
-  check("session demandée puis autre Planche ouverte : aucune session ne reste, chaque Planche garde son dessin", restantes.length === 0 && apres.brouillon.faces === nbA && apres[voisine].faces === nbB && (await hote.nbFaces()) === nbA, `${restantes.length} · ${JSON.stringify(apres)}`);
+  check("session demandée puis autre Planche ouverte : aucune session ne reste, chaque Planche garde son dessin", restantes.length === 0 && apres.brouillon.faces === nbPremiere && apres[voisine].faces === nbVoisine && (await hote.nbFaces()) === nbPremiere, `${restantes.length} · ${JSON.stringify(apres)}`);
 
   // --- Rejoindre une session pendant que sa Planche s'ouvre ----------------------------------------------------------------
   await hote.session();
@@ -228,7 +322,7 @@ try {
   await hote.page.locator("[data-planche-session-membre]").selectOption(idLea);
   await hote.page.locator("[data-planche-session-inviter]").click();
   await hote.page.locator(`[data-planche-session-participant='${idLea}']`).waitFor();
-  for (const [x, y] of [[0.3, 0.3], [0.6, 0.6], [0.45, 0.2]]) await lea.rectangle(x, y);
+  for (const [x, y] of [[0.3, 0.3], [0.6, 0.6], [0.45, 0.2], [0.65, 0.2]]) await lea.rectangle(x, y);
   await lea.enregistree();
   const nbLea = await lea.nbFaces();
   // Sans Planche à part pour la session, Léa n'y entre pas : son écran et son compte gardent son dessin.

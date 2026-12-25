@@ -25,6 +25,7 @@ import {
 } from "@parcours/atelier-model";
 import { api } from "../../../../lib/api";
 import { messageErreur } from "./Versions";
+import { ChampDecimal } from "../../../../lib/saisie-decimale";
 
 const TYPES_PARAMETRE: [TypeParametre, string][] = [
   ["nombre", "nombre"],
@@ -62,7 +63,6 @@ export function EditeurScript({ projectId, etat, scripts, onEnregistre }: { proj
   const majParam = (i: number, patch: Partial<ParametreScript>) => setS({ ...s, parametres: s.parametres.map((p, k) => (k === i ? { ...p, ...patch } : p)) });
   const majBoucle = (i: number, b: BouclePour) => setS({ ...s, pour: s.pour.map((x, k) => (k === i ? b : x)) });
   const majCommande = (i: number, l: LigneScriptGuide) => setS({ ...s, commandes: s.commandes.map((x, k) => (k === i ? l : x)) });
-  const nombreOuVide = (t: string) => (t.trim() === "" ? undefined : Number(t.replace(",", ".")));
   const references = [...s.parametres.map((p) => `$${p.nom}`), ...s.pour.map((b) => `$${b.variable}`)];
 
   const enregistrer = async () => {
@@ -106,11 +106,15 @@ export function EditeurScript({ projectId, etat, scripts, onEnregistre }: { proj
             <select aria-label={`Type du paramètre ${i + 1}`} value={p.type} onChange={(e) => majParam(i, { type: e.target.value as TypeParametre })}>
               {TYPES_PARAMETRE.map(([t, l]) => <option key={t} value={t}>{l}</option>)}
             </select>
-            <input aria-label={`Valeur par défaut du paramètre ${i + 1}`} value={p.defaut === undefined ? "" : String(p.defaut)} placeholder="défaut" onChange={(e) => majParam(i, { defaut: p.type === "chaine" || p.type === "niveau" ? e.target.value || undefined : nombreOuVide(e.target.value) })} />
+            {p.type === "chaine" || p.type === "niveau" ? (
+              <input aria-label={`Valeur par défaut du paramètre ${i + 1}`} value={p.defaut === undefined ? "" : String(p.defaut)} placeholder="défaut" onChange={(e) => majParam(i, { defaut: e.target.value || undefined })} />
+            ) : (
+              <ChampDecimal aria-label={`Valeur par défaut du paramètre ${i + 1}`} valeur={typeof p.defaut === "number" ? p.defaut : null} placeholder="défaut" onValeur={(v) => majParam(i, { defaut: v ?? undefined })} />
+            )}
             {(p.type === "nombre" || p.type === "entier" || p.type === "longueur") && (
               <>
-                <input aria-label={`Minimum du paramètre ${i + 1}`} value={p.min ?? ""} placeholder="min" size={4} onChange={(e) => majParam(i, { min: nombreOuVide(e.target.value) })} />
-                <input aria-label={`Maximum du paramètre ${i + 1}`} value={p.max ?? ""} placeholder="max" size={4} onChange={(e) => majParam(i, { max: nombreOuVide(e.target.value) })} />
+                <ChampDecimal aria-label={`Minimum du paramètre ${i + 1}`} valeur={p.min ?? null} placeholder="min" size={4} onValeur={(v) => majParam(i, { min: v ?? undefined })} />
+                <ChampDecimal aria-label={`Maximum du paramètre ${i + 1}`} valeur={p.max ?? null} placeholder="max" size={4} onValeur={(v) => majParam(i, { max: v ?? undefined })} />
               </>
             )}
             <button type="button" className="bouton-mini" onClick={() => setS({ ...s, parametres: s.parametres.filter((_, k) => k !== i) })}>×<span className="sr-only">Retirer le paramètre {i + 1}</span></button>

@@ -33,6 +33,11 @@ describe("portées étroites — capacités ajoutées dans le périmètre", () =
 
   it("Approbateur / Diffuseur : publications du périmètre seulement ; une publication coordonnée échappe aux portées variante et révision", () => {
     const pub = { studyId: "X", variantIds: ["V"], revisionId: "R3" };
+    // Une pièce d'une autre révision sort de la portée « révision », pas de la portée « variante ».
+    const pieceAncienne = { ...pub, revisionIds: ["R3", "R2"] };
+    expect(capaciteDansPortee([a("approbateur", "revision", "R3")], "approuver", { ...pub, revisionIds: ["R3"] })).not.toBeNull();
+    expect(capaciteDansPortee([a("approbateur", "revision", "R3")], "approuver", pieceAncienne)).toBeNull();
+    expect(capaciteDansPortee([a("approbateur", "variante", "V")], "approuver", pieceAncienne)).not.toBeNull();
     const coordonnee = { studyId: "X", variantIds: ["V", "W"], revisionId: "R3" };
     for (const [role, cap] of [["approbateur", "approuver"], ["diffuseur", "diffuser"]] as const) {
       expect(capaciteDansPortee([a(role, "etude", "X")], cap, coordonnee)).not.toBeNull();

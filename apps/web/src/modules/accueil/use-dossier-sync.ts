@@ -38,10 +38,15 @@ export function useDossierSync(projectId: string): DossierSync {
   const pending = file.enAttente === null ? null : file.enAttente + mutations.length;
   const busy = file.envoiEnCours || file.sauvegardeEnCours || mutations.some((mutation) => !mutation.paused);
 
+  // Les saisies du Parcours partent même si le module de l'Atelier, chargé à la demande, est introuvable (réseau coupé,
+  // nouvelle version déployée) ; l'échec reste rendu à l'appelant.
+  async function envoyer(): Promise<void> {
+    try { await synchroniserAtelier(projectId, true); }
+    finally { await resumeProjectMutations(queryClient, projectId); }
+  }
   async function synchronize(): Promise<boolean> {
     if (!access.known || !access.canWrite || !online || !reachable || localSaveError || file.lecture !== "ready") return false;
-    await synchroniserAtelier(projectId, true);
-    await resumeProjectMutations(queryClient, projectId);
+    await envoyer();
     return true;
   }
   async function retryLocal(): Promise<boolean> {
@@ -56,8 +61,7 @@ export function useDossierSync(projectId: string): DossierSync {
     if (!online) return false;
     const ok = await reachability.probeNow();
     if (ok && access.known && access.canWrite && !localSaveError && conflicts.length === 0 && file.aTraiter.length === 0) {
-      await synchroniserAtelier(projectId, true);
-      await resumeProjectMutations(queryClient, projectId);
+      await envoyer();
     }
     return ok;
   }
