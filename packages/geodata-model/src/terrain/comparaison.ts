@@ -55,8 +55,8 @@ export function couleurHauteur(h: number | null): [number, number, number, numbe
   return [parseInt(teinte.slice(1, 3), 16), parseInt(teinte.slice(3, 5), 16), parseInt(teinte.slice(5, 7), 16), 255];
 }
 
-/** Au plus un million de cellules comparées, et 16 millions lues dans le jeu le plus fin. */
-export const LIMITES_COMPARAISON = Object.freeze({ cellules: 1_000_000, cellulesFines: 16_000_000 });
+/** Au plus 250 000 cellules comparées, et 4 millions lues dans le jeu le plus fin : au-delà, le calcul occuperait le serveur. */
+export const LIMITES_COMPARAISON = Object.freeze({ cellules: 250_000, cellulesFines: 4_000_000 });
 
 /** Grille de comparaison d'une zone, au pas le plus grossier ; `null` si la zone est trop grande : jamais un pas plus grossier en silence. */
 export function grilleComparaison(largeurM: number, hauteurM: number, pasMnt: number, pasMns: number): { readonly pas: number; readonly colonnes: number; readonly lignes: number } | null {
