@@ -126,7 +126,8 @@ describe("paquet d'extension fadi-addon/1", () => {
   });
 
   it("versions : la version courante est acceptée, une plus récente ou une trop ancienne est refusée avec son motif", () => {
-    expect(VERSION_PROTOCOLE).toBe("1.15");
+    expect(VERSION_PROTOCOLE).toBe("1.16");
+    expect(jugerVersionProtocole("1.16")).toBe("acceptee");
     expect(jugerVersionProtocole("1.15")).toBe("acceptee");
     expect(jugerVersionProtocole("1.14")).toBe("acceptee");
     expect(jugerVersionProtocole("1.13")).toBe("acceptee");
@@ -144,7 +145,7 @@ describe("paquet d'extension fadi-addon/1", () => {
     expect(jugerVersionProtocole("1.2")).toBe("acceptee");
     expect(jugerVersionProtocole("1.1")).toBe("acceptee");
     expect(jugerVersionProtocole("1.0")).toBe("acceptee");
-    expect(jugerVersionProtocole("1.16")).toBe("trop_recente");
+    expect(jugerVersionProtocole("1.17")).toBe("trop_recente");
     expect(jugerVersionProtocole("2.0")).toBe("trop_recente");
     expect(jugerVersionProtocole("0.9")).toBe("trop_ancienne");
     expect(jugerVersionProtocole("un")).toBe("mal_formee");
@@ -152,7 +153,7 @@ describe("paquet d'extension fadi-addon/1", () => {
     expect(jugerVersionProtocole("2.3", "3.1")).toBe("acceptee");
     expect(jugerVersionProtocole("3.0", "3.1")).toBe("acceptee");
     expect(jugerVersionProtocole("1.9", "3.1")).toBe("trop_ancienne");
-    expect(refuse(paquet({}, { protocole: "1.16" }))).toMatch(/^version_non_prise_en_charge — fiche : protocole 1\.16/);
+    expect(refuse(paquet({}, { protocole: "1.17" }))).toMatch(/^version_non_prise_en_charge — fiche : protocole 1\.17/);
     expect(refuse(paquet({}, { protocole: "1.15" }))).toBe("accepté");
     expect(refuse(paquet({}, { protocole: "1.12" }))).toBe("accepté");
     expect(refuse(paquet({}, { protocole: "1.11" }))).toBe("accepté");
@@ -204,7 +205,7 @@ describe("espace d'exécution d'une extension", () => {
     expect(x.demarrer()).toBeNull();
     x.recevoir(demandeProtocole(10, "commande.compter"));
     x.recevoir(demandeProtocole(11, "commande.compter"));
-    expect(recus).toEqual([demandeProtocole(1, "journal.afficher", { ligne: "prête essai-socle 1.15" }), reponseProtocole(10, 1), reponseProtocole(11, 2)]);
+    expect(recus).toEqual([demandeProtocole(1, "journal.afficher", { ligne: "prête essai-socle 1.16" }), reponseProtocole(10, 1), reponseProtocole(11, 2)]);
   });
 
   it("demande sans traitement → erreur nommée ; événement sans traitement → simple accusé", () => {
@@ -332,7 +333,7 @@ describe("espace d'exécution — protocole 1.1", () => {
 
   it("(1.3) cotes.creer, textes.creer et objets.verrouiller transmettent leurs arguments", async () => {
     const { x, demandes, attendre } = relier(
-      'planche.sur("commande.trame", async () => { await planche.cotes.creer([0,0,0],[6,0,0],[0,-1,0]); await planche.cotes.creer([0,0,0],[0,4,0],[-1,0,0],"axe-y"); await planche.textes.creer([0,0,0],[0,-2,0],"A"); await planche.textes.creer([0,0,0],[0,-2,0],"B","b1"); await planche.cotes.creer([0,0,0],[1,0,0],[0,-1,0],undefined,"b1"); await planche.objets.verrouiller("g1"); await planche.objets.verrouiller(["g1"], false); return true; });',
+      'planche.sur("commande.trame", async () => { await planche.cotes.creer([0,0,0],[6,0,0],[0,-1,0]); await planche.cotes.creer([0,0,0],[0,4,0],[-1,0,0],"axe-y"); await planche.textes.creer([0,0,0],[0,-2,0],"A"); await planche.textes.creer([0,0,0],[0,-2,0],"B","b1"); await planche.cotes.creer([0,0,0],[1,0,0],[0,-1,0],undefined,"b1"); await planche.cotes.creer([0,0,0],[2,0,0],[0,-1,0],undefined,undefined,"2,00 env."); await planche.objets.verrouiller("g1"); await planche.objets.verrouiller(["g1"], false); return true; });',
       () => null,
     );
     x.recevoir(demandeProtocole(1, "commande.trame"));
@@ -343,6 +344,7 @@ describe("espace d'exécution — protocole 1.1", () => {
       { nom: "textes.creer", donnees: { ancre: [0, 0, 0], position: [0, -2, 0], texte: "A" } },
       { nom: "textes.creer", donnees: { ancre: [0, 0, 0], position: [0, -2, 0], texte: "B", balise: "b1" } },
       { nom: "cotes.creer", donnees: { a: [0, 0, 0], b: [1, 0, 0], position: [0, -1, 0], balise: "b1" } },
+      { nom: "cotes.creer", donnees: { a: [0, 0, 0], b: [2, 0, 0], position: [0, -1, 0], texteForce: "2,00 env." } },
       { nom: "objets.verrouiller", donnees: { ids: ["g1"], verrou: true } },
       { nom: "objets.verrouiller", donnees: { ids: ["g1"], verrou: false } },
     ]);

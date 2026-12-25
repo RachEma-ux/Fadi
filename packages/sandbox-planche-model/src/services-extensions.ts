@@ -863,8 +863,9 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
   };
 
   /**
-   * (1.3) `cotes.creer { a, b, position, direction?, balise? }` : une cote linéaire entre deux points du monde, sa ligne passant
-   * par `position` ; rend son identifiant. La cote n'est pas associée aux sommets : elle garde la valeur mesurée.
+   * (1.3) `cotes.creer { a, b, position, direction?, balise?, texteForce? }` : une cote linéaire entre deux points du monde, sa
+   * ligne passant par `position` ; (1.16) `texteForce` : texte écrit à la place de la valeur mesurée. Rend son
+   * identifiant. La cote n'est pas associée aux sommets : elle garde la valeur mesurée.
    */
   const creerCote = (donnees: unknown): ReponseService => {
     const d = estObjet(donnees) ? donnees : null;
@@ -873,12 +874,14 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
     if (!estPoint(a) || !estPoint(b) || !estPoint(position)) return refus("argument_invalide", "a, b et position : points [x, y, z] attendus");
     if (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) < 1e-9) return refus("argument_invalide", "a et b confondus");
     if (typeof direction !== "string" || !(DIRECTIONS_COTE as readonly string[]).includes(direction)) return refus("argument_invalide", `direction : ${DIRECTIONS_COTE.join(", ")}`);
+    const force = d?.["texteForce"] ?? undefined;
+    if (force !== undefined && (typeof force !== "string" || !force.trim() || force.trim().length > MAX_TEXTE_EXTENSION)) return refus("argument_invalide", `texteForce : 1 à ${MAX_TEXTE_EXTENSION} caractères attendus`);
     const balise = baliseAnnotation(d, vue().modele());
     if (typeof balise === "string") return refus("argument_invalide", balise);
     const op = operation ?? ouvrir(appel ?? "extension", true);
     const r = modifierAnnotations(op.travail.modele(), (an, id) => {
       const k = id("c");
-      const c: Cote = { id: k, genre: "lineaire", a: v3(...a), b: v3(...b), position: v3(...position), ...(direction !== "alignee" ? { direction: direction as DirectionCote } : {}), ...balise };
+      const c: Cote = { id: k, genre: "lineaire", a: v3(...a), b: v3(...b), position: v3(...position), ...(direction !== "alignee" ? { direction: direction as DirectionCote } : {}), ...(typeof force === "string" ? { texteForce: force.trim() } : {}), ...balise };
       an.cotes[k] = c;
       return k;
     });

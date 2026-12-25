@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { MAX_SEGMENTS_APPEL, ajouterCourbeControlee, ajouterRectangle, ajouterSegment, appliquer, composer, contexte, creerExecutantExtension, jugerImportPaquet, modeleVide, modifierAnnotations, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Matrice4, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { MAX_SEGMENTS_APPEL, ajouterCourbeControlee, ajouterRectangle, ajouterSegment, appliquer, composer, contexte, creerExecutantExtension, jugerImportPaquet, modeleVide, modifierAnnotations, valeurCote, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Matrice4, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 
 const DOSSIER = "../../../../extensions/echanges-dxf/";
@@ -123,9 +123,9 @@ describe("extension « Échanges DXF » — paquet", () => {
     expect(PAQUET).toEqual(assembler());
   });
 
-  it("passe l'import de l'administrateur en protocole 1.12 : une icône et un raccourci par commande (règle d'or)", () => {
+  it("passe l'import de l'administrateur en protocole 1.16 : une icône et un raccourci par commande (règle d'or)", () => {
     expect(jugerImportPaquet(PAQUET)).toMatchObject({ ok: true });
-    expect(PAQUET.fiche.protocole).toBe("1.12");
+    expect(PAQUET.fiche.protocole).toBe("1.16");
     const icones = PAQUET.fiche.commandes.map((c) => c.icone);
     expect(icones.every((i) => typeof i === "string" && PAQUET.pages[i!]?.startsWith("<svg"))).toBe(true);
     expect(new Set(icones).size).toBe(icones.length);
@@ -591,6 +591,23 @@ describe("extension « Échanges DXF » 1.1 — textes, cotes et hachures", () =
     expect(textes("TEXT")).toContain(ecrit);
     expect(textes("TEXT").filter((x) => /^4/.test(x as string))).toEqual([ecrit]);
     expect(textes("TEXT").some((x) => /^3/.test(x as string))).toBe(true);
+  });
+
+  it("le texte saisi d'une cote est gardé à la lecture, la mesure aussi ; un nombre qui n'est pas la mesure est dit", async () => {
+    const p = planche(), saisie = (x: number, t: string) => [...cote("COTES", 0, [0, 0], [x, 0], [0, -x / 10]), 1, t];
+    p.fichier(dxf(entete(4), entites(saisie(4000, "4,00 \\U+00E0 v\\U+00E9rifier"), saisie(3000, "<>"), saisie(2500, "<> env."), saisie(2000, "2,00"), saisie(1500, "1500"), saisie(1200, " "), saisie(4300, "4,50"), saisie(1000, "{\\fArial|b0;100}"), saisie(900, "95 cm"))));
+    await p.commande("importer", ANNOT);
+    const lues = Object.values(p.etat.modele.annotations!.cotes).flatMap((c) => (c.genre === "lineaire" ? [[Math.round(c.b.x * 1000), c.texteForce ?? null]] : []));
+    expect(lues).toEqual([[4000, "4,00 à vérifier"], [3000, null], [2500, "2500 env."], [2000, "2,00"], [1500, "1500"], [1200, null], [4300, "4,50"], [1000, "100"], [900, "95 cm"]]);
+    const c = Object.values(p.etat.modele.annotations!.cotes).find((x) => x.texteForce === "4,50")!;
+    expect(valeurCote(p.etat.modele, c)).toBeCloseTo(4.3, 9);
+    expect(p.textes()).toContain("7 cote(s) gardent le texte saisi dans le DXF ; leur longueur mesurée se lit dans Info entité. 2 cote(s) annoncent un autre nombre que leur longueur : « 4,50 » pour 4,300 m, « 95 cm » pour 0,900 m.");
+    // Écrit puis relu : les mêmes textes.
+    await p.commande("exporter", { contenu: "modele", unite: "4", calques: true, arcs: true, annotations: true, hauteur: 0.25, nom: "force.dxf" });
+    const q = planche();
+    q.fichier(p.etat.fichiers.at(-1)!.texte);
+    await q.commande("importer", ANNOT);
+    expect(Object.values(q.etat.modele.annotations!.cotes).map((x) => x.texteForce ?? null).sort()).toEqual(lues.map(([, t]) => t).sort());
   });
 
   it("exporte textes (calque TEXTES) et cotes (calque COTES, bloc de cote) relus à l'import", async () => {

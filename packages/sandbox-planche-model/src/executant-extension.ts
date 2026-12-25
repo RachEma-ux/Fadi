@@ -113,6 +113,9 @@
  * (F12, lot 5a) planche.matieres.lire() rend aussi `texture` : { empreinte, largeur, hauteur (m), licence, auteur } pour
  *                                               une matière texturée ; lecture seule, l'image ne passe pas par l'extension
  *   planche.fichiers.ouvrir([".geojson", ".osm"]) types admis en plus (contexte bâti, servitudes)
+ * Protocole 1.16 (Échanges DXF 1.3) :
+ *   planche.cotes.creer(a, b, position, direction, balise, texteForce)   `texteForce` : texte écrit à la place de la valeur
+ *                                               mesurée, qui reste lue dans Info entité
  * Protocole 1.15 (A14.3, contrat CG-9) :
  *   planche.schemas.lister()                    [{ id, nom, version, groupe, parametres, controles }] : schémas
  *                                               paramétriques enregistrés ; `parametres` : noms des paramètres du projet
@@ -218,8 +221,8 @@ export function creerExecutantExtension(
       afficher: (id: unknown, visible: unknown = true) => demander("balises.afficher", { id, visible }),
     }),
     cotes: Object.freeze({
-      creer: (a: unknown, b: unknown, position: unknown, direction?: unknown, balise?: unknown) =>
-        demander("cotes.creer", { a, b, position, ...(direction === undefined ? {} : { direction }), ...(balise === undefined ? {} : { balise }) }),
+      creer: (a: unknown, b: unknown, position: unknown, direction?: unknown, balise?: unknown, texteForce?: unknown) =>
+        demander("cotes.creer", { a, b, position, ...(direction === undefined ? {} : { direction }), ...(balise === undefined ? {} : { balise }), ...(texteForce === undefined ? {} : { texteForce }) }),
     }),
     textes: Object.freeze({
       creer: (ancre: unknown, position: unknown, texte: unknown, balise?: unknown) => demander("textes.creer", { ancre, position, texte, ...(balise === undefined ? {} : { balise }) }),

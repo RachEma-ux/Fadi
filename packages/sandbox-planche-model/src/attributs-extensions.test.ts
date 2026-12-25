@@ -138,6 +138,12 @@ describe("(1.3) cotes, textes et verrou posés par une extension", () => {
       cotes: [{ id: c, a: [0, 0, 0], b: [6, 0, 0], position: [0, -1, 0], direction: "horizontale" }],
       textes: [{ id: t, ancre: [0, 0, 0], position: [0, -2, 0], texte: "A" }],
     });
+    // (1.16) Un texte forcé posé avec la cote ; vide ou trop long, refusé.
+    s.debutAppel("commande.trame");
+    const f = ok(s.servir("cotes.creer", { a: [0, 0, 0], b: [2, 0, 0], position: [0, -1, 0], texteForce: " 2,00 env. " })) as Id;
+    expect((ok(s.servir("annotations.lire", null)) as { cotes: { id: Id; texteForce?: string }[] }).cotes.find((x) => x.id === f)?.texteForce).toBe("2,00 env.");
+    for (const texteForce of ["  ", "x".repeat(201), 3]) expect(s.servir("cotes.creer", { a: [0, 0, 0], b: [2, 0, 0], position: [0, -1, 0], texteForce })).toMatchObject({ ok: false });
+    s.finAppel(false);
     // Un texte forcé par l'utilisateur se lit avec sa cote.
     etat.modele = modifierAnnotations(etat.modele, (an) => { an.cotes[c] = { ...an.cotes[c]!, texteForce: "6,00 env." }; }).modele;
     expect((ok(s.servir("annotations.lire", null)) as { cotes: { texteForce?: string }[] }).cotes[0]!.texteForce).toBe("6,00 env.");
