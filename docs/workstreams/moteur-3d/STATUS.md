@@ -3,6 +3,10 @@
 Mis à jour : 2026-12-25 (UTC).
 
 
+## E27, panne de réseau et deux serveurs (25.12.2026, groupe des contrôles)
+
+`ce-00/B0f-COUVERTURE-TESTS.md` : couverture CPT-034 (import GeoData coupé, deux serveurs) et CPT-073 (recette `calcul-coupure-reseau.mjs`) inscrite. Essais et recette seulement, aucun code servi changé.
+
 ## Deuxième tête « 3D Engine et Diagrammes » (25.12.2026)
 
 - **Implémenté, en PR #956, non fusionné** : `06a944420` sur #954 (`babb1b256`), sans migration ; cinq lots relus favorables : mur courbe et quantités de l'Atelier (`a85cc4d1c`), feuille composée GeoData (`45de92ee5`), X-191 complément de la feuille (`3ef9ede47`), visite, sols et fenêtres (`0e3a41f6f`), X-221 unité des fichiers STEP (`c4585147e`, écart de réunion relu : `lireSolidesStep` lit l'unité, refuse un fichier sans unité et rend des mètres).

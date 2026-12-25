@@ -1,6 +1,10 @@
 # Gestion des comptes (Users Management) — Reprise de session
 
-Mis à jour : 2026-10-24 (UTC).
+Mis à jour : 2026-12-25 (UTC).
+
+## Reprise restauration GEO-599 — 2026-12-25 (heure suisse 23:05)
+
+Rien à reprendre pour les comptes : seule l'étape 4 du retour arrière du RUNBOOK est mise à jour. Le vrai serveur n'a pas été regardé.
 
 ## Point de reprise
 

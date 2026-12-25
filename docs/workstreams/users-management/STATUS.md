@@ -1,6 +1,10 @@
 # Gestion des comptes (Users Management) — Statut
 
-Mis à jour : 2026-10-24 (UTC).
+Mis à jour : 2026-12-25 (UTC).
+
+## Restauration après GEO-599 · 2026-12-25 (heure suisse 23:05)
+
+`RUNBOOK.md` § 11, étape 4 : le dernier recours passe par `scripts/restore.sh`, qui reprend propriétaires et droits D-7, puis par la migration ; ne plus rejouer `init.sql` brut sur une base migrée (GEO-599). Code et essais dans le groupe des contrôles (restauration, migration 0194).
 
 ## État
 

@@ -3,6 +3,10 @@
 Mis à jour : 2026-12-25 (UTC).
 
 
+## E27 · reprise (25.12.2026)
+
+Prochaine action inchangée ; la couverture B0f compte les deux scénarios de panne d'E27.
+
 ## Deuxième tête 3D · reprise (25.12.2026)
 
 - PR #956 (`06a944420`, posée sur #954) : cinq lots relus, aucune migration ; bundle, corps et avis dans `analyses/livraisons/tete-2-3d/`.
