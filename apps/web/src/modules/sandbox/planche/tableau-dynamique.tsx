@@ -10,7 +10,7 @@ import { type CleMessage, t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import { phraseDynamique } from "./note-dynamique";
 import type { AffichageLongueur } from "./panneau-dynamique";
-import { SectionPliable } from "./section-pliable";
+import { PliableInfo } from "./section-info";
 
 const accord = (cle: "valeurs" | "erreurs", n: number): string => t(`planche.dynamique.tableau.${cle}.${n > 1 ? "n" : n}` as CleMessage, { n: String(n) });
 const enNombre = (v: ValeurDynamique): number => (typeof v === "number" ? v : v.trim() === "" ? Number.NaN : Number(v.replace(",", ".")));
@@ -81,7 +81,7 @@ export function TableauDynamique({ modele, def, dyn, affichage, valeurParametre 
     ];
   };
   return (
-    <SectionPliable nom="dynamique-tableau" titre={t("planche.dynamique.tableau")} resume={resume} alerte={nErreurs > 0}>
+    <PliableInfo nom="dynamique-tableau" titre={t("planche.dynamique.tableau")} resume={resume} alerte={nErreurs > 0}>
       {lignes.length === 0 ? <p className="inspecteur-aide">{t("planche.dynamique.tableau.vide")}</p> : (
         <table className="planche-dynamique-tableau" data-planche-dynamique-tableau>
           <thead><tr><th scope="col">{t("planche.dynamique.tableau.nom")}</th><th scope="col" className="est-saisie"><span>{t("planche.dynamique.tableau.saisie")}</span></th><th scope="col" className="est-resultat">{t("planche.dynamique.tableau.resultat")}</th></tr></thead>
@@ -93,6 +93,6 @@ export function TableauDynamique({ modele, def, dyn, affichage, valeurParametre 
           ))}
         </table>
       )}
-    </SectionPliable>
+    </PliableInfo>
   );
 }

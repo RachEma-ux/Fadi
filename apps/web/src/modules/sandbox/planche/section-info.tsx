@@ -16,6 +16,13 @@ export function SectionsInfo({ genre, children }: { genre: string; children: Rea
 
 type Props = { nom: string; titre: string; resume: ReactNode; resultat?: unknown; alerte?: boolean; icone?: ReactNode; raccourci?: string; children: ReactNode };
 
+/** État retenu d'une section, pour un contenu qui se calcule seulement ouvert ; à passer en `etat` de `SectionPliable`. */
+export function useSectionInfo(nom: string): { ouverte: boolean; poser: (ouverte: boolean) => void } {
+  const s = useContext(Sections);
+  const [seule, setSeule] = useState(false);
+  return s ? { ouverte: s.ouvertes[`${s.genre}:${nom}`] ?? false, poser: (o) => s.poser(`${s.genre}:${nom}`, o) } : { ouverte: seule, poser: setSeule };
+}
+
 /** Section pliable qui retient son état par genre d'objet. */
 export function PliableInfo(props: Props) {
   const s = useContext(Sections);

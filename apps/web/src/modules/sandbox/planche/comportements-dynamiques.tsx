@@ -15,6 +15,7 @@ import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import { phraseDynamique } from "./note-dynamique";
 import { lireLongueurUnite } from "./panneau-accrochage";
 import type { AffichageLongueur } from "./panneau-dynamique";
+import { useSectionInfo } from "./section-info";
 import { SectionPliable } from "./section-pliable";
 
 type Genre = Comportement["type"];
@@ -247,7 +248,7 @@ export function Comportements({ modele, def, dyn, affichage, lecture, objets, on
   modele: Modele; def: Definition; dyn: ComposantDynamique; affichage: AffichageLongueur; lecture: boolean; objets: readonly Occurrence[];
   onDefinir: (dyn: ComposantDynamique) => void;
 }) {
-  const [ouverte, setOuverte] = useState<boolean | undefined>(false);
+  const etat = useSectionInfo("dynamique-comportements"), { ouverte } = etat;
   const [fiche, setFiche] = useState<Ouverte | null>(null);
   const corps = useRef<HTMLDivElement>(null), retour = useRef<string | null>(null);
   const noms = new Map(objets.map((o) => { const d = modele.definitions[o.definition]; return [o.id, o.nom ?? (d ? nomDynamique(d) : o.id)] as const; }));
@@ -269,7 +270,7 @@ export function Comportements({ modele, def, dyn, affichage, lecture, objets, on
   const neutre: EffetComportement = { type: "montrer", visible: null, erreurs: [] };
   const clicTenu = !!dyn.surClic?.trim();
   return (
-    <SectionPliable nom="dynamique-comportements" titre={t("planche.dynamique.comportement")} etat={{ ouverte, poser: setOuverte }}
+    <SectionPliable nom="dynamique-comportements" titre={t("planche.dynamique.comportement")} etat={etat}
       resume={<span className="est-abregeable" translate="no" data-planche-comportement-resume>{resumeComportements(lus, dyn)}</span>}>
       <div ref={corps} className="planche-comportements" data-planche-comportements={lus.length}>
         {active ? (
