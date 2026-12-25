@@ -36,16 +36,19 @@ const MESSAGES = {
 
 interface LigneRemise {
   id: string; publication_id: string; revision: number; producteur: "00" | "01"; destination: string; nom: string; etude_nom: string | null; dessin_id: string | null;
-  envoyee_le: string; retiree_le: string | null;
+  envoyee_le: string; retiree_le: string | null; revisions: number;
 }
 const recu = (l: LigneRemise) => ({
   id: String(l.id), publication: String(l.publication_id), revision: l.revision, producteur: l.producteur,
-  destination: { id: l.destination, nom: l.nom, etude: l.dessin_id, etudeNom: l.etude_nom }, envoyeeLe: l.envoyee_le, retireeLe: l.retiree_le,
+  destination: { id: l.destination, nom: l.nom, etude: l.dessin_id, etudeNom: l.etude_nom }, envoyeeLe: l.envoyee_le, retireeLe: l.retiree_le, revisionsRemises: l.revisions,
 });
-/** Reçus d'une étude, avec le nom courant de leur destinataire ; l'appelant a déjà contrôlé l'étude et le projet. */
+/** Reçus d'une étude, avec le nom courant de leur destinataire et le nombre de révisions qu'il a encore reçues ; l'appelant a déjà contrôlé l'étude et le projet. */
 const REMISES = `
   SELECT r.id, r.publication_id, p.revision, r.producteur, coalesce(r.planche_id, r.variante_id) AS destination,
-         coalesce(b.nom, v.name) AS nom, s.name AS etude_nom, s.id AS dessin_id, r.envoyee_le, r.retiree_le
+         coalesce(b.nom, v.name) AS nom, s.name AS etude_nom, s.id AS dessin_id, r.envoyee_le, r.retiree_le,
+         (SELECT count(DISTINCT q.revision)::int FROM studio05_remises y JOIN studio05_publications q ON q.id = y.publication_id
+           WHERE q.etude_id = p.etude_id AND y.producteur = r.producteur AND y.retiree_le IS NULL
+             AND coalesce(y.planche_id, y.variante_id) = coalesce(r.planche_id, r.variante_id)) AS revisions
     FROM studio05_remises r JOIN studio05_publications p ON p.id = r.publication_id
     LEFT JOIN sandbox_planches b ON b.proprietaire_id = r.proprietaire_id AND b.id = r.planche_id
     LEFT JOIN studio_variants v ON v.id = r.variante_id

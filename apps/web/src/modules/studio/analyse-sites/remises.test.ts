@@ -4,7 +4,7 @@ import { lireRemises, nomDestinataire, situationRemise, type Remise, type Remise
 const planche = { id: "p1", nom: "Planche", etude: null, etudeNom: null };
 const autre = { id: "p2", nom: "Autre", etude: null, etudeNom: null };
 const remise = (id: string, revision: number, destination = planche, retireeLe: string | null = null): Remise =>
-  ({ id, revision, producteur: "00", destination, envoyeeLe: "2026-12-25T10:00:00.000Z", retireeLe });
+  ({ id, revision, producteur: "00", destination, envoyeeLe: "2026-12-25T10:00:00.000Z", retireeLe, revisionsRemises: 1 });
 const lues = (x: Partial<RemisesLues> = {}): RemisesLues =>
   ({ remises: [], anterieures: [], destinations: { "00": [planche], "01": [] }, export: true, motif: null, ...x });
 

@@ -216,6 +216,8 @@ describe("Remises d'une étude de site pour consultation (DB-3)", () => {
     expect((await remettre(d.a.client, d.site, recente, "01", ailleurs.variante)).status).toBe(201);
     expect((await duProjet(lecteur.client, d.projectId, d.dessin.etude)).body.recues.map((r: { nom: string | null }) => r.nom)).toEqual([NOM, NOM]);
 
+    const vues = await d.a.client.get(`/studio05/api/studies/${d.site}/publications/${recente}/remises`);
+    expect(vues.body.remises.map((x: { revisionsRemises: number }) => x.revisionsRemises)).toEqual([1, 1]); // Deux publications d'une seule révision.
     const fait = await d.a.client.post(`/studio05/api/studies/${d.site}/remises/${dernier.body.id}/retrait`).send({});
     expect(fait.status).toBe(200);
     const lu = await duProjet(lecteur.client, d.projectId, d.dessin.etude);

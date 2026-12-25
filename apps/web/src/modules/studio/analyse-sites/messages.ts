@@ -404,6 +404,7 @@ export const MESSAGES_REMISES = {
   retirer: "Retirer la remise",
   retirerTitre: "Retirer cette étude du dessin ?",
   retirerTexte: "Sur ce dessin, les membres du projet ne liront plus son nom ni sa question. Le reçu garde la révision, la date et « Retirée par l’auteur ».",
+  retirerPlusieurs: "Les {0} révisions remises sur ce dessin seront retirées.",
   retiree: "Remise retirée.",
   retireeLe: "Retirée le",
   refus: {

@@ -23463,6 +23463,7 @@
 "Étude envoyée.": "Study sent.",
 "Retirer la remise": "Withdraw the study",
 "Retirer cette étude du dessin ?": "Withdraw this study from the drawing?",
+"Les {0} révisions remises sur ce dessin seront retirées.": "The {0} revisions sent to this drawing will be withdrawn.",
 "Sur ce dessin, les membres du projet ne liront plus son nom ni sa question. Le reçu garde la révision, la date et « Retirée par l’auteur ».": "On this drawing, project members will no longer read its name or question. The receipt keeps the revision, the date and “Withdrawn by the author”.",
 "Remise retirée.": "Study withdrawn.",
 "Rien ne part : une source n’autorise plus la consultation ou l’export.": "Nothing is sent: a source no longer allows viewing or export.",

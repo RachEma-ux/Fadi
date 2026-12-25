@@ -164,7 +164,7 @@ export function InformationsPlancheVue({ info, total, stats, etat, serveur = { g
       action: onHistorique,
     },
     ...(recues === null ? [{
-      cle: "etudes-illisibles", icone: "menuInformations", bouton: t("planche.sb.info.etude.relire"), titre: t("planche.sb.info.etude.illisible.titre"),
+      cle: "etudes-illisibles", icone: "contexteRelireJeu", bouton: t("planche.sb.info.etude.relire"), titre: t("planche.sb.info.etude.illisible.titre"),
       corps: <p role="alert">{t("planche.sb.info.etude.illisible")}</p>, action: onRelireRecues,
     } satisfies Carte] : recues).map((r): Carte => "cle" in r ? r : ({
       cle: `etude-${r.id}`, icone: "menuInformations", bouton: t("planche.sb.info.etude.bouton"), titre: t("planche.sb.info.etude.titre"),

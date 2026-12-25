@@ -88,6 +88,7 @@ export function RemisesConsultation({ etude, publication, projet }: {
     {aRetirer && createPortal(
       <ConfirmDialog title={R.retirerTitre} confirmLabel={R.retirer} annulerDabord onClose={() => setARetirer(null)} onConfirm={() => retirer(aRetirer)}>
         <p><strong translate="no">{nomDestinataire(aRetirer.destination)}</strong></p>
+        {aRetirer.revisionsRemises > 1 && <p>{remplir(R.retirerPlusieurs, String(aRetirer.revisionsRemises))}</p>}
         <p>{R.retirerTexte}</p>
       </ConfirmDialog>, document.body)}
   </>;

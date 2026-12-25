@@ -7,6 +7,8 @@ export interface Destinataire { readonly id: string; readonly nom: string; reado
 export interface Remise {
   readonly id: string; readonly revision: number; readonly producteur: ProducteurRemise; readonly destination: Destinataire;
   readonly envoyeeLe: string; readonly retireeLe: string | null;
+  /** Révisions de l'étude que ce destinataire a encore : un retrait les ferme toutes. */
+  readonly revisionsRemises: number;
 }
 export interface RemisesLues {
   readonly remises: readonly Remise[];
@@ -29,9 +31,10 @@ function lireDestinataire(v: unknown): Destinataire | null {
 
 function lireRemise(v: unknown): Remise | null {
   if (!objet(v) || !texte(v.id) || !Number.isSafeInteger(v.revision) || (v.producteur !== "00" && v.producteur !== "01")
-    || !date(v.envoyeeLe) || !(v.retireeLe === null || date(v.retireeLe))) return null;
+    || !date(v.envoyeeLe) || !(v.retireeLe === null || date(v.retireeLe)) || !Number.isSafeInteger(v.revisionsRemises)) return null;
   const destination = lireDestinataire(v.destination);
-  return destination && { id: v.id, revision: v.revision as number, producteur: v.producteur, destination, envoyeeLe: v.envoyeeLe, retireeLe: v.retireeLe };
+  return destination && { id: v.id, revision: v.revision as number, producteur: v.producteur, destination, envoyeeLe: v.envoyeeLe, retireeLe: v.retireeLe,
+    revisionsRemises: v.revisionsRemises as number };
 }
 
 function tous<T>(v: unknown, lire: (x: unknown) => T | null): readonly T[] | null {

@@ -32,13 +32,13 @@ const TEXTES = {
     ouvrir: "Ouvrir", videPlanche: "Aucune Planche à choisir.", videDessin: "Aucun dessin modifiable dans ce projet.", partent: /^Partent : le nom de l’étude/, lecteurs: /Les membres du projet qui peuvent exporter liront/,
     ordre: ["Parcours", "00 · Sandbox", "01 · Dessin et modélisation", "04 · Documentation, métrés et collaboration", "06 · Analyse économique"],
     ferme: "Une source n’autorise plus la consultation ou l’export", nouvelle: (r) => `La révision ${r} est publiée, pas encore envoyée.`,
-    sansNom: "Une étude de site a été reçue", droit: "Son nom et sa question se lisent avec le droit d’export du projet.", autre: "Seul l’auteur de l’étude peut l’ouvrir.", retiree: "Retirée par l’auteur", retireeLe: /\. Retirée le \d/,
+    sansNom: "Une étude de site a été reçue", droit: "Son nom et sa question se lisent avec le droit d’export du projet.", autre: "Seul l’auteur de l’étude peut l’ouvrir.", deux: "Les 2 révisions remises sur ce dessin seront retirées.", retiree: "Retirée par l’auteur", retireeLe: /\. Retirée le \d/,
   },
   en: {
     ouvrir: "Open", videPlanche: "No Planche to choose.", videDessin: "No editable drawing in this project.", partent: /^Sent: the study’s name/, lecteurs: /Project members who can export will read/,
     ordre: ["Journey", "00 · Sandbox", "01 · Drawing and modelling", "04 · Documentation, quantity take-offs and collaboration", "06 · Economic analysis"],
     ferme: "A source no longer allows viewing or export", nouvelle: (r) => `Revision ${r} is published but not sent.`,
-    sansNom: "A site study has been received", droit: "Its name and question can be read with the project’s export right.", autre: "Only the study’s author can open it.", retiree: "Withdrawn by the author", retireeLe: /\. Withdrawn on \d/,
+    sansNom: "A site study has been received", droit: "Its name and question can be read with the project’s export right.", autre: "Only the study’s author can open it.", deux: "The 2 revisions sent to this drawing will be withdrawn.", retiree: "Withdrawn by the author", retireeLe: /\. Withdrawn on \d/,
   },
 };
 
@@ -199,7 +199,9 @@ async function jouer(langue, largeur) {
   assert.equal(await recues(membre.page).getByText(NOM).count(), 2);
   await livrer();
   await bloc("01").locator("[data-livrer-remise-retirer]").click();
-  await page.locator("dialog[open] [data-confirm]").click();
+  await fenetre.getByText(T.deux, { exact: true }).waitFor();
+  await fenetre.screenshot({ path: `${OUT}/11-retrait-deux-${langue}-${largeur}.png` });
+  await fenetre.locator("[data-confirm]").click();
   await etat("01", "retiree");
   await voir(membre, "11-dessin-deux-retirees", [T.retiree], [NOM, QUESTION]);
   await bloc("01").locator("[data-livrer-remise-envoyer]").click();
