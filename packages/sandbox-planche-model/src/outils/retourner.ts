@@ -71,7 +71,7 @@ interface Repere {
 /** Repère de la sélection : boîte alignée sur le contexte, ou boîte orientée sur les axes de l'objet (lot L18). */
 function repereDe(e: EtatRetourner, ctx: ContexteOutil, cibles?: readonly Id[]): Repere | null {
   const ids = cibles ?? (e.entites.length ? e.entites : selectionValide(ctx));
-  const pts = pointsDe(ctx.modele, ids);
+  const pts = pointsDe(ctx, ids);
   const objet = e.objet ? axesObjet(ctx, ids) : null;
   if (!objet) {
     const b = boiteDe(pts);
@@ -94,7 +94,7 @@ function repereDe(e: EtatRetourner, ctx: ContexteOutil, cibles?: readonly Id[]):
 /** Boîte alignée de la sélection (gardée pour la présence d'une sélection). */
 function boiteCourante(e: EtatRetourner, ctx: ContexteOutil): Boite | null {
   const ids = e.entites.length ? e.entites : selectionValide(ctx);
-  return boiteDe(pointsDe(ctx.modele, ids));
+  return boiteDe(pointsDe(ctx, ids));
 }
 
 function ids(e: EtatRetourner, ctx: ContexteOutil): Id[] {

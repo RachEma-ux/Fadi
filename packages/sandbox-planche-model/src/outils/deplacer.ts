@@ -141,7 +141,7 @@ export function poigneeVisee(b: Boite, r: Rayon): PoigneeRotation | null {
 /** Boîte de la sélection si elle est un seul groupe ou composant (poignées de rotation), sinon `null`. */
 function boiteObjet(ctx: ContexteOutil): Boite | null {
   const sel = selectionValide(ctx);
-  return sel.length === 1 && (sel[0] as Id).startsWith("o") ? boiteDe(pointsDe(ctx.modele, sel)) : null;
+  return sel.length === 1 && (sel[0] as Id).startsWith("o") ? boiteDe(pointsDe(ctx, sel)) : null;
 }
 
 const PAS_ACCROCHE = (15 * Math.PI) / 180;

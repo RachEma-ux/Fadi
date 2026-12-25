@@ -167,7 +167,7 @@ function cadreDe(e: EtatEchelle, ctx: ContexteOutil, ids: readonly Id[] = cibles
 function boiteCourante(e: EtatEchelle, ctx: ContexteOutil): Boite | null {
   if (e.boite) return e.boite;
   const { I } = cadreDe(e, ctx);
-  return boiteDe(pointsDe(ctx.modele, cibles(e, ctx), cheminContexte(ctx)).map((p) => placer(I, p)));
+  return boiteDe(pointsDe(ctx, cibles(e, ctx)).map((p) => placer(I, p)));
 }
 
 /** Poignée la plus proche du rayon, dans une tolérance double de celle d'accrochage. */

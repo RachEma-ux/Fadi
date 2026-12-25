@@ -126,13 +126,14 @@ export interface Boite {
 }
 
 /**
- * Points monde (extrémités d'arêtes, sommets de faces) des entités ou des occurrences sélectionnées. `chemin` : seulement
- * dans ce groupe ouvert, sans quoi les autres copies d'un même composant, aux mêmes identifiants, comptent aussi.
+ * Points monde (extrémités d'arêtes, sommets de faces) des entités ou des occurrences choisies dans le groupe ouvert, lui
+ * seul : les autres copies d'un même composant portent les mêmes identifiants.
  */
-export function pointsDe(m: Modele, ids: readonly Id[], chemin: readonly Id[] = []): Vec3[] {
+export function pointsDe(ctx: Pick<ContexteOutil, "modele" | "dans" | "chemin">, ids: readonly Id[]): Vec3[] {
+  const chemin = cheminContexte(ctx);
   const set = new Set(ids);
   const r: Vec3[] = [];
-  for (const el of scene(m)) {
+  for (const el of scene(ctx.modele)) {
     if (chemin.some((id, k) => el.chemin[k] !== id)) continue;
     if (!set.has(el.id) && !el.chemin.some((x) => set.has(x))) continue;
     if (el.genre === "arete") r.push(el.a, el.b);
