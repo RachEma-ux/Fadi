@@ -193,7 +193,7 @@ await page.locator("[data-gd-aide-raccourcis]").waitFor({ timeout: 3000 }).catch
 const lignesAide = await page.locator("[data-gd-aide-ligne]").count();
 await page.screenshot({ path: join(OUT, "p5-aide-raccourcis-1440.png") });
 await page.keyboard.press("Escape");
-check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (26 lignes, Alt+B « Site de projet », Alt+W « Colorgram », Alt+F « Champs et récits » et Alt+N « Exporter le diagramme » compris) et les 3 touches A, L, F de la carte d'une couche OpenStreetMap (29 lignes), Échap la ferme", lignesAide === 29 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
+check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (27 lignes, Alt+Y « Découper la zone d’étude », Alt+B « Site de projet », Alt+W « Colorgram », Alt+F « Champs et récits » et Alt+N « Exporter le diagramme » compris) et les 3 touches A, L, F de la carte d'une couche OpenStreetMap (30 lignes), Échap la ferme", lignesAide === 30 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
 // SU-6c : « Champs et récits » (Alt+F, bouton de la mini-barre) ; la base de recette ne porte aucun champ chargé : le
 // volet le dit, sans rien inventer, et la carte ne reçoit aucune couche de champ.
 await page.keyboard.press("Alt+f");
