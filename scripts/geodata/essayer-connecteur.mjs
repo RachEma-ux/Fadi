@@ -35,6 +35,7 @@ export async function essayerConnecteur({ sources, id, adresse, requete = fetch,
     return {
       ...essai, resultat: (r.status === 200 || r.status === 206) && octetsLus > 0 ? "joignable" : "refuse", statutHttp: r.status, octetsLus,
       type: r.headers.get("content-type"), modifieLe: r.headers.get("last-modified"), nonEvalue,
+      ...(r.status >= 300 && r.status < 400 && r.headers.get("location") ? { redirection: new URL(r.headers.get("location"), url).href } : {}),
     };
   } catch (e) {
     return { ...essai, resultat: "injoignable", motif: e.cause?.code ?? e.name, nonEvalue };

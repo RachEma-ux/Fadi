@@ -14,7 +14,30 @@ ni la qualité, et ne modifie pas le registre, où chaque source reste « non te
 | --- | --- | --- | --- |
 | GL-COPDEM, Copernicus DEM | `https://copernicus-dem-30m.s3.amazonaws.com/tileList.txt` | 25.12.2026, 20 h 48 | Joignable : HTTP 206, `text/plain`, liste modifiée le 9 mai 2022 |
 
-Les 108 autres sources n'ont pas été essayées.
+Les 108 autres sources n'ont pas été essayées à cette date (voir ci-dessous).
+
+## Essayer tout le registre (GWS-510)
+
+```sh
+node scripts/geodata/essayer-registre.mjs --sortie docs/geodata/sources/registre/essais/essais-connecteurs-AAAA-MM-JJ.json
+```
+
+Même lecture bornée, pour chaque source, sur l'adresse d'accès écrite par le registre, sinon sur sa page documentaire. Au plus trois
+redirections https sans paramètre sont suivies et notées. Quatre essais à la fois. Le rapport (`geodata.essais-connecteurs/1`) donne, pour
+chaque source, l'adresse, son origine (accès ou documentaire), le chemin des redirections, la date et le résultat : « joignable »,
+« refuse », « injoignable » ou « non vérifiée ». Une page documentaire joignable dit que la documentation répond, pas qu'un
+connecteur de données existe.
+
+Restent « non vérifiées » sans appel :
+- `GL-ERA5`, dont l'adresse porte des paramètres ;
+- `PRIVATE-SURVEY`, `PRIVATE-GEOTECH`, `PRIVATE-STUDY` et `DER-COMPUTE`, qui n'ont aucune adresse.
+
+Derrière un proxy (`HTTPS_PROXY`), une adresse injoignable reste aussi « non vérifiée » : le refus peut venir du proxy.
+L'essai est donc à jouer sur un poste au réseau sortant ouvert (runner, serveur). Le registre n'est jamais modifié : chaque source y garde
+« non testée » et aucune autorisation d'exploitation. Le résultat d'un essai est versé à part, daté, dans `sources/registre/essais/`.
+
+État au 25.12.2026, 23 h 15 : script et essais livrés. Le passage complet n'a pas été joué depuis la session cloud, dont le réseau sortant
+est filtré. Les 104 sources qui ont une adresse attendent ce passage.
 
 ## Mesure du croisement (`GET /geodata/api/registre/selection`)
 
