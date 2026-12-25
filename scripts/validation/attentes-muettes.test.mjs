@@ -10,10 +10,12 @@ import { test } from "node:test";
 
 const E2E = new URL("../../apps/web/e2e/", import.meta.url);
 const REPRISES = [
-  "atelier-automatisation", "atelier-barre", "atelier-canevas", "atelier-nouveau", "calcul-coupure-reseau",
-  "comptes-admin", "extensions-ecarts", "geodata", "p2-automatisation", "p2-coordination", "parcours-scenario",
-  "planche-points-de-sauvegarde", "planche-versions", "recette-p118", "revue-externe", "studio-accessibilite",
-  "studio-domaines", "studio-g1", "studio-navigation", "studio-preuves-b", "studio-preuves-d1",
+  "accueils-design", "atelier-automatisation", "atelier-barre", "atelier-canevas", "atelier-echanges",
+  "atelier-nouveau", "atelier-versions", "calcul-coupure-reseau", "comptes-admin", "extensions-ecarts", "geodata",
+  "interface-anglais", "organisations", "p2-automatisation", "p2-coordination", "p2-reseaux", "parcours-scenario",
+  "planche-points-de-sauvegarde", "planche-versions", "porte-p1-p2", "recette-p118", "revue-externe",
+  "sandbox-module", "studio-accessibilite", "studio-domaines", "studio-g1", "studio-hors-ligne", "studio-navigation",
+  "studio-preuves-b", "studio-preuves-d1", "studio-w3c",
 ];
 const AVALE = /\.catch\(\(\) ?=> ?(\{\}|undefined|null|false)\)/, ATTENTE = /\bwaitFor\w*\(/;
 
