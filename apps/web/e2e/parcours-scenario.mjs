@@ -457,9 +457,9 @@ check("en-tête du projet : « Révision du modèle : 1 · empreinte <hash> » (
 await page.goto(`${exampleUrl}?module=parcours`);
 await page.waitForSelector(".parcours-steps-summary");
 await page.waitForSelector(".seed888", { timeout: 10000 });
-const [kmzDl] = await Promise.all([page.waitForEvent("download"), page.locator('.seed888 a:has-text("118_officiel.kmz")').click()]);
+const [kmzDl] = await Promise.all([page.waitForEvent("download"), page.locator('.seed888 a:has-text("118_exemple.kmz")').click()]);
 const kmzBytes = await (await import("node:fs/promises")).readFile(await kmzDl.path());
-check("exemple : « Documents de base intégrés » (118_officiel.kmz, ZONE-I-5.pdf, scénario étudié) → KMZ téléchargé intact (881 142 octets, archive zip)", (await page.locator(".seed888 a").allTextContents()).join(",") === "118_officiel.kmz,ZONE-I-5.pdf" && /Scénario étudié : P\.118/.test(await page.locator(".seed888 p").textContent()) && kmzBytes.length === 881142 && kmzBytes.subarray(0, 2).toString("latin1") === "PK");
+check("exemple : « Documents de base intégrés » (118_exemple.kmz, ZONE-I-5.pdf, scénario étudié) → KMZ téléchargé intact (1 566 octets, archive zip)", (await page.locator(".seed888 a").allTextContents()).join(",") === "118_exemple.kmz,ZONE-I-5.pdf" && /Scénario étudié : P\.118/.test(await page.locator(".seed888 p").textContent()) && kmzBytes.length === 1566 && kmzBytes.subarray(0, 2).toString("latin1") === "PK");
 await measure("ouverture de l'étape 02 de l'exemple (réponses renseignées, panneau Harmonie de l'exemple)", async () => {
   await page.goto(`${exampleUrl}?module=parcours&etape=2`);
   await page.waitForSelector(".reference-answers");
@@ -874,7 +874,7 @@ let h01ref = await parcelleHarmonie();
 await page.waitForTimeout(800);
 const parcelFrame = page.frameLocator(".parcelle-tool iframe");
 check("étape 01 : l'outil Parcelle ouvre le fichier P.118 du projet (« Fichier enregistré », 4 bornes)", (await parcelFrame.locator("#file-status").textContent()) === "Fichier enregistré" && (await parcelFrame.locator("#points-body tr").count()) === 4);
-check("étape 01 : « Mes parcelles » liste 118_officiel.kmz · P.118 · El Mansouria · 1 345,55 m²", (await parcelFrame.locator("#parcel-list-body").textContent()).replace(/[\u202f\u00a0]/g, " ").includes("1 345,55 m²"));
+check("étape 01 : « Mes parcelles » liste 118_exemple.kmz · P.118 · El Mansouria · 1 345,55 m²", (await parcelFrame.locator("#parcel-list-body").textContent()).replace(/[\u202f\u00a0]/g, " ").includes("1 345,55 m²"));
 check("étape 01 : parcelle liée au modèle", (await page.locator(".parcelle-status").textContent()).includes("Parcelle liée au modèle"));
 await h01ref.locator(".h7-panel > summary").click();
 await page.waitForTimeout(500);

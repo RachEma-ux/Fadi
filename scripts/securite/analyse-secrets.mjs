@@ -13,7 +13,9 @@
  *  - URL sensibles : identifiants écrits dans l’URL (utilisateur et mot de passe littéral avant l’hôte, hors hôtes locaux), paramètres de
  *    signature ou de jeton (`X-Amz-Signature`, `sig`, `token`, `access_token`, `api_key`…), webhooks Slack / Discord ;
  *  - géométries privées : fichiers de modèle ou de relevé (IFC, DXF, DWG, DGN, STEP, LAS / LAZ / E57, RVT, SKP, 3DM,
- *    OBJ, PLY) hors des dossiers de corpus et d'exemples déclarés.
+ *    OBJ, PLY) hors des dossiers de corpus et d'exemples déclarés ;
+ *  - pièces jointes à un KMZ : un KMZ suivi ne contient que du tracé et du texte (KML, CSV, TXT), jamais un PDF ni une
+ *    image ; une archive illisible est refusée.
  *
  * Autorisations : `scripts/securite/secrets-autorises.json` — chaque entrée {fichier (glob simple), regle, motif?, raison}
  * ; une entrée sans raison ou qui ne sert plus à rien fait échouer l'analyse (pas d'autorisation dormante).
@@ -48,6 +50,24 @@ export const REGLES = [
 ];
 export const GEOMETRIE = /\.(?:ifc|ifczip|dxf|dwg|dgn|step|stp|las|laz|e57|rvt|rfa|skp|3dm|obj|ply)$/i;
 
+const KMZ = /\.kmz$/i;
+/** Entrées d'un KMZ autres que KML, CSV et TXT, lues dans le répertoire central de l'archive ; illisible = constat. */
+export function piecesKmz(contenu) {
+  const illisible = ['archive illisible'];
+  const fin = contenu.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'));
+  if (fin < 0 || fin + 22 > contenu.length) return illisible;
+  const nombre = contenu.readUInt16LE(fin + 10);
+  let p = contenu.readUInt32LE(fin + 16);
+  const pieces = [];
+  for (let i = 0; i < nombre; i++) {
+    if (p + 46 > contenu.length || contenu.readUInt32LE(p) !== 0x02014b50) return illisible;
+    const nom = contenu.toString('utf8', p + 46, p + 46 + contenu.readUInt16LE(p + 28));
+    if (!/\.(?:kml|csv|txt)$|\/$/i.test(nom)) pieces.push(nom);
+    p += 46 + contenu.readUInt16LE(p + 28) + contenu.readUInt16LE(p + 30) + contenu.readUInt16LE(p + 32);
+  }
+  return nombre ? pieces : illisible;
+}
+
 // Glob simple : « **/ » = zéro ou plusieurs dossiers, « ** » = tout, « * » = tout sauf « / ».
 export function correspond(glob, chemin) {
   const simple = (p) => p.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*');
@@ -74,6 +94,7 @@ export function analyserFichiers(fichiers, lire) {
   for (const f of fichiers) {
     if (GEOMETRIE.test(f)) out.push({ fichier: f, ligne: 0, regle: 'geometrie', extrait: f });
     const b = lire(f);
+    if (b && KMZ.test(f)) for (const piece of piecesKmz(b)) out.push({ fichier: f, ligne: 0, regle: 'piece-kmz', extrait: piece });
     if (!b || b.includes(0)) continue;
     out.push(...analyserTexte(f, b.toString('utf8')));
   }

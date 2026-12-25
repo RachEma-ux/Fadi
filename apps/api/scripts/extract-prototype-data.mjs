@@ -263,11 +263,11 @@ writeJson(
 // --- 6. parcelle P.118 : bornes Lambert + WGS84 fournies par la source ------
 
 const nativeParcel = template.native.domains.nativeParcel;
-// Les coordonnées WGS84 viennent du CSV joint dans 118_officiel.kmz (SEED888_FILES.kmz) — pas d'une conversion faite ici.
+// Les coordonnées WGS84 viennent du CSV joint dans le KMZ du prototype (SEED888_FILES.kmz) — pas d'une conversion faite ici.
 const kmzB64 = literalAfter(host, "const SEED888_FILES=").match(/kmz:'([A-Za-z0-9+/=]+)'/)[1];
 const kmz = Buffer.from(kmzB64, "base64");
 const csv = extractZipEntry(kmz, "donnees/Bornes_Lambert_S01.csv");
-const notice = extractZipEntry(kmz, "donnees/Notice.txt");
+const notice = extractZipEntry(readFileSync(join(DATA, "examples/files/118_exemple.kmz")), "donnees/Notice.txt");
 const bornes = csv
   .replace(/^﻿/, "")
   .trim()
@@ -300,13 +300,14 @@ writeJson("examples/p118-parcel.json", {
 
 // --- 6a. documents de base intégrés (SEED888_FILES) : les deux fichiers de l'exemple, octets conservés -----
 // Le prototype les proposait au téléchargement sur la vue d'ensemble du projet d'exemple
-// (« Documents de base intégrés » : 118_officiel.kmz, ZONE-I-5.pdf). Fadi les rattache aux
+// (« Documents de base intégrés »). Fadi les rattache aux
 // sources des étapes 01 (parcelle) et 02 (réglementation) à l'import de l'exemple.
 const seedFiles = literalAfter(host, "const SEED888_FILES=");
 const pdfB64 = seedFiles.match(/pdf:'([A-Za-z0-9+/=]+)'/)[1];
 const pdf = Buffer.from(pdfB64, "base64");
 mkdirSync(join(DATA, "examples/files"), { recursive: true });
-writeFileSync(join(DATA, "examples/files/118_officiel.kmz"), kmz);
+// La parcelle de l'exemple est une pièce placée à une position fictive, gardée telle quelle dans le dépôt : l'extraction ne l'écrit jamais.
+const kmzExemple = readFileSync(join(DATA, "examples/files/118_exemple.kmz"));
 writeFileSync(join(DATA, "examples/files/ZONE-I-5.pdf"), pdf);
 writeJson("examples/p118-base-documents.json", {
   sourceVersion: SOURCE_VERSION,
@@ -314,7 +315,7 @@ writeJson("examples/p118-base-documents.json", {
   exampleId: exemple.id,
   caption: "Scénario étudié : P.118 — pôle tertiaire, services aux entreprises & formation.",
   files: [
-    { file: "118_officiel.kmz", name: "118_officiel.kmz", type: "application/vnd.google-earth.kmz", size: kmz.length, sha256: createHash("sha256").update(kmz).digest("hex"), stepNumber: 1, note: "Parcelle : doc.kml, bornes Lambert et WGS84 (CSV), tracés intérieurs, notice, document cadastral original (PDF), pages PNG" },
+    { file: "118_exemple.kmz", name: "118_exemple.kmz", type: "application/vnd.google-earth.kmz", size: kmzExemple.length, sha256: createHash("sha256").update(kmzExemple).digest("hex"), stepNumber: 1, note: "Parcelle d’exemple, position fictive : doc.kml, bornes Lambert et WGS84 (CSV), notice" },
     { file: "ZONE-I-5.pdf", name: "ZONE-I-5.pdf", type: "application/pdf", size: pdf.length, sha256: createHash("sha256").update(pdf).digest("hex"), stepNumber: 2, note: "Règlement de la zone I — secteur I5 (source des réponses de l'étape 02)" },
   ],
 });
