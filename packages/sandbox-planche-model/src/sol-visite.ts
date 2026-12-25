@@ -337,7 +337,8 @@ export function solDepuisGrille(g: GrilleSol): SolVisite {
     if (!de || !vers) return null;
     const permis = (c: number): boolean => (partout ? morceauDe[c]! >= 0 : morceauDe[c] === de.morceau);
     const depart = cellule(de.point), but = cellule(vers.point);
-    const cout = new Float32Array(n).fill(Infinity), avant = new Int32Array(n).fill(-1);
+    // En simple précision, un même coût arrondi vers le haut ferait revenir cent fois sur la même cellule.
+    const cout = new Float64Array(n).fill(Infinity), avant = new Int32Array(n).fill(-1), vues = new Uint8Array(n);
     // Tas binaire minimal : [estimation, cellule].
     const tas: [number, number][] = [];
     const ajouter = (x: [number, number]) => {
@@ -367,14 +368,15 @@ export function solDepuisGrille(g: GrilleSol): SolVisite {
     cout[depart] = 0;
     ajouter([reste(depart), depart]);
     while (tas.length) {
-      const [estime, c] = retirer();
+      const c = retirer()[1];
       if (c === but) break;
-      if (estime > cout[c]! + reste(c) + 1e-3) continue;
+      if (vues[c]) continue;
+      vues[c] = 1;
       const i = c % nx;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         if ((!dx && !dy) || i + dx < 0 || i + dx >= nx) continue;
         const v = c + dy * nx + dx;
-        if (v < 0 || v >= n || !permis(v)) continue;
+        if (v < 0 || v >= n || vues[v] || !permis(v)) continue;
         if (dx && dy && (!permis(c + dx) || !permis(c + dy * nx))) continue;
         const total = cout[c]! + (dx && dy ? Math.SQRT2 : 1) * (1 + (CONFORT - ecart[v]!) / CONFORT);
         if (total >= cout[v]!) continue;
