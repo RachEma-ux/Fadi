@@ -4,6 +4,7 @@ name: Répétition DB-3
 # livraisons ». Chaque push lance ici les 3 tranches de validate-api, sur les runners lourds quand CI_RUNNER est posée.
 # Ni PR, ni contrôle requis : rien ne compte dans les trois PR en CI et un rouge ne bloque ni n'accuse personne. Il est
 # rejoué une fois sur la tranche concernée (rerun-failed-jobs), puis isolé lot par lot.
+# Main d'abord : rien ne part si main n'est pas verte (job main-verte).
 # Un seul run à la fois : un nouveau push annule le précédent. Seul secret transmis : la clé DB-3, nommée.
 # Le corps du job est celui de validate-api dans ci.yml, à l'identique (scripts/ci/runners-occupes.test.mjs).
 on:
@@ -17,8 +18,40 @@ permissions:
 env:
   NODE_OPTIONS: --max-old-space-size=6144
 jobs:
+  # Main d'abord (règle de Roch, coordinateur 25.12.2026) : la répétition ne prend les lourds que si main est verte,
+  # c'est-à-dire si chaque workflow `push` de la tête de main a son dernier run en « success ». Run de main en cours :
+  # attente (au plus 45 min) ; un rouge, ou une lecture impossible : arrêt, sans rien lancer, et le dire.
+  main-verte:
+    name: main verte avant la répétition
+    if: ${{ github.repository == 'RachEma-ux/Fadi' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 50
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Lire l'état de main dans l'API GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          for essai in $(seq 1 45); do
+            tete=$(gh api "repos/$REPO/commits/main" --jq .sha) || { echo "::error::Tête de main illisible : répétition non lancée."; exit 1; }
+            etats=$(gh api "repos/$REPO/actions/runs?head_sha=$tete&event=push&per_page=100" \
+              --jq '.workflow_runs | group_by(.name) | map(max_by(.created_at)) | map("\(.name)=\(.status)/\(.conclusion // "-")") | .[]') \
+              || { echo "::error::Runs de main illisibles : répétition non lancée."; exit 1; }
+            echo "main ${tete:0:9} (essai $essai) :"; printf '%s\n' "$etats" | sed 's/^/  /'
+            if [ -z "$etats" ]; then sleep 60; continue; fi
+            if printf '%s\n' "$etats" | grep -qv '=completed/'; then sleep 60; continue; fi
+            if printf '%s\n' "$etats" | grep -Eqv '=completed/(success|skipped)$'; then
+              echo "::error::main ${tete:0:9} n'est pas verte : répétition non lancée (main d'abord)."; exit 1
+            fi
+            echo "main ${tete:0:9} verte : répétition lancée." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
+          done
+          echo "::error::main toujours en cours après 45 min : répétition non lancée."; exit 1
   repetition-api:
     name: Répétition DB-3 — tranche ${{ matrix.tranche }}
+    needs: main-verte
     if: ${{ github.repository == 'RachEma-ux/Fadi' }}
     # Lourd : ≈ ×2,7 la durée GitHub (reste ≈ 40-75 min) ; délai large, la répétition n'est jamais sur le chemin des PR.
     runs-on: ${{ vars.CI_RUNNER && 'fadi-lourd' || 'ubuntu-24.04' }}

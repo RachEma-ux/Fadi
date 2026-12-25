@@ -67,6 +67,11 @@ test("la répétition DB-3 rejoue validate-api à l'identique, sur la seule bran
   const secrets = new Set(repetition.match(/secrets\.[A-Z0-9_]+/g));
   assert.deepEqual([...secrets], ["secrets.FADI_TEST_DB_SIGNING_KEY"]);
   assert.match(job(repetition, "repetition-api"), /runs-on: \$\{\{ vars\.CI_RUNNER && 'fadi-lourd' \|\| 'ubuntu-24\.04' \}\}/);
+  // Main d'abord : les tranches attendent le job main-verte, qui exige chaque workflow push de la tête de main vert.
+  assert.match(job(repetition, "repetition-api"), /\n {4}needs: main-verte\n/);
+  const garde = job(repetition, "main-verte");
+  assert.ok(garde.includes("event=push"), "main-verte doit lire les runs push de main");
+  assert.ok(garde.includes("grep -Eqv '=completed/(success|skipped)$'"), "main-verte doit refuser tout run non vert");
   // Seul déclencheur : le push sur la branche fixe (aucune PR, aucun cron, aucun appel).
   assert.equal(repetition.split("\nconcurrency:")[0].split("\non:\n")[1], "  push:\n    branches: [claude/repetition-file]");
 });
