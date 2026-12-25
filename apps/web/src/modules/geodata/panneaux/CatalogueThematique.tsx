@@ -11,7 +11,7 @@ import { libelleTypeBien } from "./prix-ops";
 import { PlanPleinVide } from "./PlanPleinVide";
 import { SommairePliable } from "./SommairePliable";
 import { Multicritere, type BrouillonSynthese } from "./diagramme/Multicritere";
-import { arrondie, texteCellules, Valeur } from "./diagramme/Valeur";
+import { arrondie, decimalesPart, texteCellules, Valeur } from "./diagramme/Valeur";
 import "./catalogue-thematique.css";
 
 export interface OptionsCatalogue {
@@ -89,7 +89,9 @@ function FicheAnalyse({ ligne, analyse, ouvrir }: { ligne: EntreeCatalogue; anal
   const fermees = [...prix.flat().filter(sansPrix), ...mesures.flat().filter(r => r.etat === "non évalué")];
   const motifs = [...new Set(fermees.map(r => r.motif))];
   // Une rubrique répétée par lieu (territoire, ou classe d'occupation du sol) est nommée par son lieu, sous le nom du groupe.
-  const sujet = (r: RubriqueAnalyse) => r.lieu ? <span translate="no">{r.lieu}</span> : <span>{NOMS_RUBRIQUES[r.id]}</span>;
+  // Une classe d'occupation du sol est un libellé de la légende de la source : il se lit dans la langue de l'interface par
+  // le dictionnaire (classes de la source) ; un nom de territoire reste tel quel.
+  const sujet = (r: RubriqueAnalyse) => r.lieu ? <span translate={r.id === "part-classe" ? undefined : "no"}>{r.lieu}</span> : <span>{NOMS_RUBRIQUES[r.id]}</span>;
   const nomme = (g: readonly RubriqueAnalyse[]) => plusieurs || g.some(r => r.lieu);
   const evaluee = (id: string) => mesures.flat().find(r => r.id === id && r.etat === "évalué" && typeof r.valeur === "number");
   // La part couverte se lit avec l'édition qui couvre (« couvre 93,75 % de la zone ») ; l'équivalent en mètres d'un pas
@@ -97,6 +99,9 @@ function FicheAnalyse({ ligne, analyse, ouvrir }: { ligne: EntreeCatalogue; anal
   // Des parts lues sur des cellules disent combien de cellules et de quelle taille, à côté des parts (dénominateur) ;
   // le pas et le compte n'ont alors plus de ligne à part.
   const cellules = evaluee("cellules-comptees"), pas = evaluee("pas-de-la-grille"), parts = mesures.flat().some(r => r.id === "part-classe" && r.etat === "évalué");
+  const decimales = (r: RubriqueAnalyse) => (r.id === "part-classe" && cellules ? decimalesPart(cellules.valeur as number) : undefined);
+  const exacte = (r: RubriqueAnalyse) => typeof r.valeur === "number" && (decimales(r) !== undefined
+    ? Math.round(r.valeur * 10 ** decimales(r)!) / 10 ** decimales(r)! !== r.valeur : arrondie(r.valeur, r.unite) !== r.valeur);
   const surCellules = parts && cellules && pas ? texteCellules(cellules.valeur as number, pas.valeur as number, evaluee("pas-de-la-grille-metres")?.valeur as number | undefined) : null;
   const aCote = (r: RubriqueAnalyse) => (r.id === "part-couverte" && r.sources.length > 0) || (r.id.endsWith("-metres") && !!evaluee(r.id.slice(0, -7)))
     || (!!surCellules && ["cellules-comptees", "pas-de-la-grille", "pas-de-la-grille-metres"].includes(r.id));
@@ -111,7 +116,7 @@ function FicheAnalyse({ ligne, analyse, ouvrir }: { ligne: EntreeCatalogue; anal
       {mesures.map(g => g.some(r => r.etat === "évalué" && !aCote(r)) && <Fragment key={g[0]!.id}>
         {nomme(g) && <dt className="gd-analyse-groupe">{NOMS_RUBRIQUES[g[0]!.id]}{g[0]!.id === "part-classe" && surCellules && <small data-gd-analyse-cellules>{surCellules}</small>}</dt>}
         {g.map(r => r.etat === "évalué" && !aCote(r) && <Fragment key={r.lieu ?? r.id}>
-          <dt>{sujet(r)}</dt><dd className="gd-analyse-valeur"><Valeur v={r.valeur} unite={r.unite}/>
+          <dt>{sujet(r)}</dt><dd className="gd-analyse-valeur"><Valeur v={r.valeur} unite={r.unite} decimales={decimales(r)}/>
             {equivalent(r) && <small data-gd-analyse-equivalent><span>environ</span> <Valeur v={Math.round((equivalent(r)!.valeur as number) * 10) / 10} unite={equivalent(r)!.unite}/></small>}
             <Barre r={r} groupe={g} /></dd>
         </Fragment>)}
@@ -128,8 +133,8 @@ function FicheAnalyse({ ligne, analyse, ouvrir }: { ligne: EntreeCatalogue; anal
     {manques.map(m => <p key={m}>{m}</p>)}
     {ouvrir && <OuvrirSynthese ouvrir={ouvrir} />}
     <ReferencesAnalyse analyse={analyse} sources={sources} auteur={!!ouvrir}>
-      {mesures.flat().map(r => typeof r.valeur === "number" && arrondie(r.valeur, r.unite) !== r.valeur && <p key={r.id + r.lieu}>
-        {r.lieu ? <span translate="no">{r.lieu}</span> : <span>{NOMS_RUBRIQUES[r.id]}</span>}<br/>
+      {mesures.flat().map(r => exacte(r) && <p key={r.id + r.lieu}>
+        {sujet(r)}<br/>
         <span>Valeur exacte</span> <span translate="no">{String(r.valeur)} {r.unite}</span></p>)}
     </ReferencesAnalyse>
   </aside>;

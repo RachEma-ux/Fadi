@@ -16,7 +16,7 @@ interface Props { analyse: ResultatAnalyse; sources: readonly SourceAnalyse[];
 export function PreuveAnalyse({ analyse, sources, auteur, couverture }: Props) {
   return <>
     <dt>Méthode</dt><dd>{analyse.methode && NOMS_METHODES[analyse.methode.id]}</dd>
-    <dt>Version source</dt><dd>{sources.map(s => <div key={s.version}><span translate={auteur ? undefined : "no"}>{s.nom}</span>{s.edition && <span translate="no">, {s.edition}</span>}<br/>
+    <dt className="gd-analyse-source-titre">Version source</dt><dd className="gd-analyse-source">{sources.map(s => <div key={s.version}><span translate={auteur ? undefined : "no"}>{s.nom}</span>{s.edition && <span translate="no">, {s.edition}</span>}<br/>
       {couverture?.(s.version)}{s.periode && <><span>Période</span> <span translate="no">{s.periode}</span><br/></>}<span>Mise en ligne dans Fadi le</span> <span translate="no">{jourSuisse(s.publieeLe)}</span></div>)}</dd>
   </>;
 }
