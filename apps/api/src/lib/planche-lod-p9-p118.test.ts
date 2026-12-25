@@ -20,7 +20,7 @@ const horodatage = "2026-12-20T00:00:00Z";
 
 function importerP118() {
   const source = readFileSync(new URL("../data/examples/p118-native-model.json", import.meta.url));
-  expect(createHash("sha256").update(source).digest("hex")).toBe("c577f1b3e182b81dee915cb6346699a6e5175c50b0899322d7bfac68a56baa83");
+  expect(createHash("sha256").update(source).digest("hex")).toBe("9f877fafdce9457fef9ff695a438cca48776726297e636d179ac25231d8ddf9f");
   const jeu = JSON.parse(source.toString("utf8")) as Exemple;
   const releve = releverEscaliersP118(jeu);
   const paliers = releverPaliersP118(jeu);

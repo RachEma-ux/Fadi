@@ -63,7 +63,7 @@ describe("moteur Harmony V6 (tables extraites)", () => {
     expect(harmonyRecordStatus({ state: "ok", note: "x", source: "y", quality: "measured" })).toBe("ok");
     expect(harmonyRecordStatus({ state: "ok", note: "x" })).toBe("unproven");
     expect(harmonyRecordStatus({ state: "na" })).toBe("unproven");
-    expect(harmonySector(123.866)).toBe(3);
+    expect(harmonySector(123.701)).toBe(3);
   });
 
   it("compass / natal : la référence directionnelle de l'exemple reste conditionnelle (non confirmée, sans date ni incertitude)", () => {
@@ -71,8 +71,8 @@ describe("moteur Harmony V6 (tables extraites)", () => {
     const c = compassStatus(ENGINE, h.compass);
     expect(c.ready).toBe(false);
     expect(c.missing).toEqual(expect.arrayContaining(["Déclinaison documentée pour la lecture magnétique", "Date de la mesure", "Incertitude de mesure (0 à 45°)", "Validation de la référence spatiale"]));
-    expect(c.facing).toBeCloseTo(123.866, 2);
-    expect(c.sitting).toBeCloseTo(303.866, 2);
+    expect(c.facing).toBeCloseTo(123.701, 2);
+    expect(c.sitting).toBeCloseTo(303.701, 2);
     expect(c.gua).toMatchObject({ n: 6, name: "Qian", direction: "NO" });
     const ok = compassStatus(ENGINE, { facing: 100, basis: "magnetic", source: "Boussole", date: "2026-10-01", facadeReason: "Façade sur rue", uncertainty: 2, confirmed: true });
     expect(ok.ready).toBe(true);
@@ -88,7 +88,7 @@ describe("moteur Harmony V6 (tables extraites)", () => {
 });
 
 describe("bilan du bâtiment conçu (flow-v62 analyse / audit / plan / rapport)", () => {
-  it("lit le modèle P.118 comme le prototype : 6 niveaux, 74 zones (révision 7 du modèle), entrée H-ENTREE à 123,87° géographiques, 7 réserves dans le même ordre", () => {
+  it("lit le modèle P.118 comme le prototype : 6 niveaux, 74 zones (révision 7 du modèle), entrée H-ENTREE à 123,70° géographiques, 7 réserves dans le même ordre", () => {
     const r = designAnalysis(input());
     expect(r.floors).toHaveLength(6);
     expect(r.rooms).toHaveLength(74); // la revue archivée de l'exemple (62 zones) date d'une révision antérieure du modèle
@@ -102,7 +102,7 @@ describe("bilan du bâtiment conçu (flow-v62 analyse / audit / plan / rapport)"
     expect(r.entry).not.toBeNull();
     expect(r.entry!.id).toBe("rdc|EX118-rdc-doors-9");
     expect(r.entry!.width).toBe(1.8);
-    expect(r.entry!.trueBearing).toBeCloseTo(123.86605, 4); // = compass.facing du dossier de l'exemple
+    expect(r.entry!.trueBearing).toBeCloseTo(123.70133, 4); // = compass.facing du dossier de l'exemple
     expect(r.rooms[0]!.sector).toMatch(/\(hyp\.\)$/);
     expect(r.totals!.programme).toBeCloseTo(2932.26, 1);
     expect(r.issues.map((x) => x.title)).toEqual([
@@ -140,8 +140,8 @@ describe("bilan du bâtiment conçu (flow-v62 analyse / audit / plan / rapport)"
     const declared = declareSiteObservation("  Voie en T au nord-est, masse voisine R+3 à l'ouest ; relevé sur place le 12/09/2026.  ", NOW);
     expect(declared).toEqual({ observation: "Voie en T au nord-est, masse voisine R+3 à l'ouest ; relevé sur place le 12/09/2026.", observationStatus: "Déclaration utilisateur, non contrôle indépendant", observedAt: NOW, satelliteObserved: true, elevation: null });
     // Altitude indicative du centre (collectée à la demande) : posée sur le contexte, l'observation conservée ; valeurs incohérentes refusées.
-    const withElevation = withCenterElevation(declared, [-7.3196824, 33.7082212, 42.5], NOW);
-    expect(withElevation).toMatchObject({ observation: declared.observation, satelliteObserved: true, elevation: { value: 42.5, unit: "m", coordinates: [-7.3196824, 33.7082212], source: "MapTiler Elevation API", quality: "service numérique, non relevé topographique" } });
+    const withElevation = withCenterElevation(declared, [-7.6197111, 34.0082288, 42.5], NOW);
+    expect(withElevation).toMatchObject({ observation: declared.observation, satelliteObserved: true, elevation: { value: 42.5, unit: "m", coordinates: [-7.6197111, 34.0082288], source: "MapTiler Elevation API", quality: "service numérique, non relevé topographique" } });
     expect(() => withCenterElevation(null, [-7.3, 33.7, Number.NaN], NOW)).toThrow("Coordonnées ou altitude de réponse incohérentes");
     expect(declareSiteObservation("Observation ultérieure, assez longue pour passer.", NOW, withElevation).elevation).toEqual(withElevation.elevation);
     const before = designAnalysis(input({}));

@@ -5,7 +5,7 @@ import {
 } from "./jeu-contexte.js";
 import { roleCoucheContexte } from "./jeu-contexte.js";
 
-const P118 = { repere: "geographic" as const, longitude: -7.319659, latitude: 33.7082315 };
+const P118 = { repere: "geographic" as const, longitude: -7.619688, latitude: 34.0082391 };
 const gabarit: GabaritContexte = {
   id: "g1", etat: "actif", revision: 1, nom: "Voirie et bâti", description: "", coteDefautM: 1000, coteMaxM: 2000,
   couches: [{ propriete: "highway", geometrie: "ligne", plafond: 5000 }, { propriete: "building", geometrie: "polygone", plafond: 2000 }],

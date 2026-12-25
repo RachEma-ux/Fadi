@@ -20,7 +20,7 @@ try {
  const compte = await inscrireAvecContexte(page.request,base,{email:'diagramme-'+Date.now()+'@example.test',password:'geodata-recette-123'});
  assert.equal(compte.status,201);
  const zone = await page.request.post(base+'/geodata/api/zones',{headers:{origin:base},data:{
-     nature:'zone',nom:'P.118 · El Mansouria',provenance:'import',texte:source.crsHypothesis,provenanceDetail:source.sourceBlock,
+     nature:'zone',nom:'P.118 · Commune d’exemple',provenance:'import',texte:source.crsHypothesis,provenanceDetail:source.sourceBlock,
      geometrie:{type:'Polygon',coordinates:[[...sommets,sommets[0]]]}}});
  assert.equal(zone.ok(),true,await zone.text());
  await page.goto(base+'/geodata');
@@ -28,7 +28,7 @@ try {
  const etudes=page.locator('[data-gd-volet="etudes"]');
  if (!await etudes.isVisible()) await page.locator('[data-gd-menu-cartes]').click();
  await etudes.click();
- const li=page.locator('[data-gd-zone]').filter({hasText:'P.118 · El Mansouria'});
+ const li=page.locator('[data-gd-zone]').filter({hasText:'P.118 · Commune d’exemple'});
  await li.locator('summary').focus();
  await page.keyboard.press('Enter');
  const g=li.locator('svg g[data-zone]');

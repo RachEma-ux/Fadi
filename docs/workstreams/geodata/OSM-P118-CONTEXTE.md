@@ -8,7 +8,7 @@ Le lot fournit le connecteur qui prépare la couche de voirie `osm-p118-voirie` 
 | OpenStreetMap, bâti | Couverture source absente sur l’emprise | La requête `building` a renvoyé une réponse vide sur cette même base. Le contrôle du fournisseur sur une boîte plus large a donné des bâtiments. Cet état n'a pas de fiche de couche. Sur une base où des bâtiments apparaissent dans l'emprise, le connecteur prépare toujours la voirie et déclare le bâti « présent dans la source, hors du périmètre de ce lot », avec leur nombre : aucune couche bâtie n'est préparée. |
 | Overture | Non joué, lecteur Parquet absent | Publication `2026-12-16.0`, schéma `v2.1.0`. Le serveur d'acquisition a constaté l'absence de lecteur autorisé. |
 
-La fenêtre Overpass WGS 84 est `[-7.325328, 33.703494, -7.313990, 33.712969]` dans l'ordre ouest, sud, est, nord. Le dossier fournisseur la rattache à la parcelle du corpus P.118 avec une marge de 500 m, après conversion depuis `EPSG:26191 sous hypothèse`. Le connecteur relit la mention de la parcelle dans le manifeste attesté et exige sa concordance exacte avec l'argument `--hypothese-crs`. La description de la source et la provenance GeoData reprennent cette mention. La publication et le schéma Overture sont repris lorsqu'ils figurent dans la pièce attestée. Les axes conservent l'ordre de leurs nœuds et toute leur longueur, y compris hors fenêtre. L'identifiant `way/<id>` conserve la référence OSM et `highway` le classement déclaré par la source.
+La fenêtre Overpass WGS 84 est `[OUEST, SUD, EST, NORD]`, celle du manifeste reçu, dans l'ordre ouest, sud, est, nord. Le dossier fournisseur la rattache à la parcelle du corpus P.118 avec une marge de 500 m, après conversion depuis `EPSG:26191 sous hypothèse`. Le connecteur relit la mention de la parcelle dans le manifeste attesté et exige sa concordance exacte avec l'argument `--hypothese-crs`. La description de la source et la provenance GeoData reprennent cette mention. La publication et le schéma Overture sont repris lorsqu'ils figurent dans la pièce attestée. Les axes conservent l'ordre de leurs nœuds et toute leur longueur, y compris hors fenêtre. L'identifiant `way/<id>` conserve la référence OSM et `highway` le classement déclaré par la source.
 
 Les données portent l'attribution « © les contributeurs d'OpenStreetMap ». Une base dérivée redistribuée conserve l'ODbL 1.0. Le manifeste conserve le service, l'horodatage de base, la fenêtre, les deux requêtes, les deux réponses et les empreintes. [Licence](https://opendatacommons.org/licenses/odbl/1-0/) · [Attribution](https://www.openstreetmap.org/copyright)
 
@@ -20,7 +20,7 @@ Les données portent l'attribution « © les contributeurs d'OpenStreetMap ». U
    ```sh
    python3 scripts/geodata/preparer_osm_contexte.py \
      --originaux ./extrait-recu --sortie ./lot-osm-p118 \
-     --emprise=-7.325328,33.703494,-7.313990,33.712969 \
+     --emprise=OUEST,SUD,EST,NORD \
      --base-osm 2026-12-21T00:44:36Z \
      --hypothese-crs 'EPSG:26191 sous hypothèse' \
      --empreinte-inventaire 7f3c2486a3856d16c1d7ed52d06e66e4fd4e8da5357548e1ab35ef99033a060b

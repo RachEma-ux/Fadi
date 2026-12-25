@@ -28,7 +28,7 @@ Commit · S11–S12. 2 steps completed out of 2. Statut : Terminé.	accueil-proj
 Pour	atelier-raccourcis,atelier-menu,atelier-3d
 Shortcut for Pour	atelier-raccourcis,atelier-menu,atelier-3d
 Règlement de la zone I — secteur I5 (source des réponses de l'étape 02) · source of step 02	parcours
-Conserver une arrivée dégagée côté B.265–B.266 ; protéger un espace extérieur de pause ; étudier une desserte latérale séparée. Le schéma porte uniquement sur le terrain.	etape-03
+Conserver une arrivée dégagée côté B1–B2 ; protéger un espace extérieur de pause ; étudier une desserte latérale séparée. Le schéma porte uniquement sur le terrain.	etape-03
 Façade computed from the model; source north and declination / magnetic measurement not confirmed. Ba Zhai remains a scenario reading, not a validation of sectors.	analyses
 Épaisseur BET non définie ; 0.25 m conservé uniquement pour la représentation	analyses
 Revue de conception conservée	collaboration

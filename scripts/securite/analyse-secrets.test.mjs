@@ -11,7 +11,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { analyserDepot, analyserTexte, correspond, filtrer, masquer } from './analyse-secrets.mjs';
+import { analyserDepot, analyserFichiers, analyserTexte, correspond, filtrer, masquer, piecesKmz, positionsExemple } from './analyse-secrets.mjs';
 
 const RACINE = fileURLToPath(new URL('../../', import.meta.url));
 const x = (n, c = 'A') => c.repeat(n);
@@ -55,6 +55,67 @@ test('SUIVI-10 — géométries de modèle ou de relevé refusées hors autorisa
   assert.equal(correspond('apps/api/src/**/*.test.ts', 'apps/api/src/app.test.ts'), true);
   assert.equal(correspond('apps/api/src/**/*.test.ts', 'apps/api/src/routes/x.test.ts'), true);
   assert.equal(correspond('apps/web/e2e/*.mjs', 'apps/web/e2e/sous/x.mjs'), false);
+});
+
+/** Archive non compressée ; une entrée est un nom, ou un nom et son contenu. */
+const archive = (...entrees) => {
+  const locales = [], centrales = [];
+  let debut = 0;
+  for (const e of entrees) {
+    const [nom, octets] = (Array.isArray(e) ? e : [e, '']).map((x) => Buffer.from(x));
+    const l = Buffer.alloc(30), c = Buffer.alloc(46);
+    l.writeUInt32LE(0x04034b50, 0); l.writeUInt16LE(nom.length, 26);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt32LE(octets.length, 20); c.writeUInt16LE(nom.length, 28); c.writeUInt32LE(debut, 42);
+    locales.push(l, nom, octets); centrales.push(c, nom);
+    debut += 30 + nom.length + octets.length;
+  }
+  const fin = Buffer.alloc(22);
+  fin.writeUInt32LE(0x06054b50, 0);
+  fin.writeUInt16LE(entrees.length, 10);
+  fin.writeUInt32LE(debut, 16);
+  return Buffer.concat([...locales, ...centrales, fin]);
+};
+
+test('SUIVI-10 — un KMZ suivi ne porte que du texte, jugé sur ses octets, à la position fictive', () => {
+  assert.deepEqual(piecesKmz(archive('doc.kml', 'donnees/', 'donnees/bornes.csv', 'donnees/Notice.txt')), []);
+  assert.deepEqual(piecesKmz(archive('doc.kml', 'source/plan.pdf', 'files/page.PNG')), ['source/plan.pdf', 'files/page.PNG']);
+  for (const octets of ['%PDF-1.7', '\x89PNG\r\n\x1a\n\0', 'GIF89a', Buffer.from([0xff, 0xd8, 0xff, 0xe0])]) {
+    assert.deepEqual(piecesKmz(archive(['page.pdf.txt', octets])), ['page.pdf.txt (contenu autre que du texte)']);
+  }
+  assert.deepEqual(piecesKmz(archive('doc.kml', ['cache/', 'x'])), ['cache/ (dossier non vide)']);
+  const trace = (p) => archive(['doc.kml', `<kml><coordinates>${p}</coordinates></kml>`]);
+  assert.deepEqual(piecesKmz(trace('-7.6199,34.0082,0 -7.6194,34.0082,0')), []);
+  for (const p of ['-6.8,33.9,0', '-7.6199,34.0082,0 0,0,0', '34.0082,-7.6199,0']) assert.equal(piecesKmz(trace(p)).length, 1, p);
+  for (const t of ['P1;300000,00;400000,00', 'longitude -6.812345']) assert.equal(piecesKmz(archive(['bornes.csv', t])).length, 1, t);
+  const bon = archive('doc.kml');
+  for (const b of [Buffer.from('PK'), archive(), bon.subarray(4), Buffer.concat([Buffer.from('%PDF-1.7\n'), bon])]) assert.deepEqual(piecesKmz(b), ['archive illisible']);
+  const constats = analyserFichiers(['exemples/a.kmz', 'exemples/b.KMZ', 'exemples/c.zip'], (f) => (f.endsWith('a.kmz') ? archive('doc.kml') : archive('doc.kml', 'plan.pdf')));
+  assert.deepEqual(constats.map((c) => [c.fichier, c.regle, c.extrait]), [['exemples/b.KMZ', 'piece-kmz', 'plan.pdf']]);
+  // Une autorisation peut ne valoir que pour un contenu exact : le fichier change, elle ne sert plus.
+  const auto = (empreinte) => [{ fichier: 'exemples/b.KMZ', regle: 'piece-kmz', empreinte, raison: 'Document fictif relu, ce contenu seul.' }];
+  assert.equal(filtrer(constats, auto(constats[0].empreinte)).restants.length, 0);
+  const autre = filtrer(constats, auto('0'.repeat(64)));
+  assert.equal(autre.restants.length, 1);
+  assert.equal(autre.erreurs.length, 1);
+});
+
+test("SUIVI-10 — la parcelle de l'exemple reste à sa position fictive, quels que soient le repère, l'ordre et l'écriture", () => {
+  const forme = [[0, 0], [7.29, 31.5], [49.02, 2.37], [31.86, -22.21]];
+  const metres = (x, y, f = String) => forme.map(([a, b]) => `${f((x + a).toFixed(2))};${f((y + b).toFixed(2))}`).join('\n');
+  const degres = (lon, lat, sens) => JSON.stringify(forme.map(([a, b]) => { const p = [lon + a / 92_400, lat + b / 110_900].map((v) => +v.toFixed(9)); return sens ? p : p.reverse(); }));
+  const regles = (t) => [...new Set(positionsExemple('a.json', t).map((c) => c.regle))];
+  for (const f of [String, (v) => v.replace('.', ','), (v) => v.replace('.', ',').replace(/^(\d{3})/, '$1\u00a0')]) {
+    assert.deepEqual(regles(metres(294856.82, 380993.88, f)), []);
+    assert.deepEqual(regles(metres(412345.67, 234567.89, f)), ['position-exemple']);
+  }
+  for (const sens of [true, false]) {
+    assert.deepEqual(regles(degres(-7.619952, 34.008192, sens)), []);
+    assert.deepEqual(regles(degres(-5.123457, 32.654321, sens)), ['position-exemple']);
+  }
+  // Une autre forme n'est pas l'exemple ; le constat ne recopie pas la position.
+  assert.deepEqual(regles('412345.67;234567.89\n412365.67;234567.89\n412365.67;234587.89\n412345.67;234587.89'), []);
+  assert.doesNotMatch(JSON.stringify(positionsExemple('a.json', metres(412345.67, 234567.89))), /412345|234567/);
+  assert.equal(analyserFichiers(['a.json'], () => Buffer.from(metres(412345.67, 234567.89))).some((c) => c.regle === 'position-exemple'), true);
 });
 
 test('SUIVI-10 — autorisations : motivées (raison ≥ 15 caractères) et jamais dormantes', () => {

@@ -1734,8 +1734,10 @@ root.DesignParcel=Object.freeze({SCHEMA,VERSION,cleanInput,build,fromReport,kml,
     return {...input,roads:input.roads.map(road=>({...road,edge:road.edge.map(id=>names.get(id)||id)}))};
   }
   const ROAD_PROFILE={sidewalk:2.5,parking:2,separator:.5,cycle:1.5,carriageway:7};
-  function frontage(input,source){
-    if(input==null)return {version:4,roads:source==='s01'?[{id:'frontage-s01',name:'Voie riveraine du Lot 118',edge:['B.268','B.265'],anchor:null,profile:{...ROAD_PROFILE},regulatory:{axis:10,alignment:null}}]:[],customDistances:[]};
+  function frontage(input,source,bornes=[]){
+    // Voie de l'exemple : entre ses troisième et quatrième bornes, sous leur nom actuel (B4, B1) ou d'origine.
+    const coteS01=bornes.some(p=>p.id==='B4')&&bornes.some(p=>p.id==='B1')?['B4','B1']:['B.268','B.265'];
+    if(input==null)return {version:4,roads:source==='s01'?[{id:'frontage-s01',name:'Voie riveraine du Lot 118',edge:coteS01,anchor:null,profile:{...ROAD_PROFILE},regulatory:{axis:10,alignment:null}}]:[],customDistances:[]};
     if(typeof input!=='object'||!Array.isArray(input.roads)||input.roads.length>20||!Array.isArray(input.customDistances)||input.customDistances.length>50)throw new Error('Tableaux de voirie invalides.');
     if(input.version!=null&&![2,3,4].includes(input.version))throw new Error('Version des tableaux de voirie non prise en charge.');
     const value=(v,signed=false)=>{if(v==null)return null;if(!Number.isFinite(v)||v<(signed?-10000:0)||v>10000)throw new Error('Distance invalide (en mètres).');return v;};
@@ -1864,7 +1866,7 @@ root.DesignParcel=Object.freeze({SCHEMA,VERSION,cleanInput,build,fromReport,kml,
     }
     const p=input.provenance||{};
     const provenance={kind:['file','paste','manual','example','fictif'].includes(p.kind)?p.kind:source==='s01'?'example':source==='google-earth'?'file':'manual',filename:text(p.filename,255),entry:text(p.entry,255),openedFrom:text(p.openedFrom,255),feature:text(p.feature,80),edited:p.edited===true};
-    return {kind:KIND,version:1,name:input.name,parcelNumber:parcelNumber(input),crs:input.crs,points,source,provenance,dossier:dossier(input.dossier),design:globalThis.DesignParcel.cleanInput(input.design),frontage:frontage(linkedFrontage,source),roadWidth:roadWidth(input.roadWidth),roadWidthEntered:enteredRoadWidth(input.roadWidthEntered),earth:importedEarth,display:{version:2,labels,roads:d.roads===true,roadAxis:d.roadAxis!==false,shapes:d.shapes!==false,dimensions:input.earth&&d.version!==2&&d.earthObjects!==false?true:d.dimensions!==false,lambertArea:typeof d.lambertArea==='boolean'?d.lambertArea:points.length<=12&&(!input.earth||d.dimensions!==false),draggable:d.draggable===true,opacity:number(d.opacity,0,100,12)}};
+    return {kind:KIND,version:1,name:input.name,parcelNumber:parcelNumber(input),crs:input.crs,points,source,provenance,dossier:dossier(input.dossier),design:globalThis.DesignParcel.cleanInput(input.design),frontage:frontage(linkedFrontage,source,points),roadWidth:roadWidth(input.roadWidth),roadWidthEntered:enteredRoadWidth(input.roadWidthEntered),earth:importedEarth,display:{version:2,labels,roads:d.roads===true,roadAxis:d.roadAxis!==false,shapes:d.shapes!==false,dimensions:input.earth&&d.version!==2&&d.earthObjects!==false?true:d.dimensions!==false,lambertArea:typeof d.lambertArea==='boolean'?d.lambertArea:points.length<=12&&(!input.earth||d.dimensions!==false),draggable:d.draggable===true,opacity:number(d.opacity,0,100,12)}};
   }
   function blank(name,crs){return clean({name,parcelNumber:'',crs,points:[{id:'P1',x:'',y:''},{id:'P2',x:'',y:''},{id:'P3',x:'',y:''}],source:'manual'});}
   function parse(text){let obj;try{obj=JSON.parse(text);}catch{throw new Error('Le JSON n’est pas valide.');}if(obj?.kind!==KIND||obj.version!==1)throw new Error('Format de fichier de parcelle non pris en charge.');return clean(obj);}

@@ -60,7 +60,7 @@ function transportSynthetique(statut = 200): TransportOsm & { appels: { url: str
 /** Hôte de la fiche livrée ; le transport est simulé (aucun appel réseau). */
 const FOURNISSEUR = { url: "https://overpass.private.coffee/api/interpreter", budgetJour: 50 };
 const T = new Date("2026-12-22T04:00:00Z");
-const BLOC = blocAnonymise([-7.3253, 33.7035, -7.3140, 33.7130]).mailles;
+const BLOC = blocAnonymise([-7.6253, 34.0035, -7.6140, 34.0130]).mailles;
 
 describe("GEO-OSM, fournisseur réglé", () => {
   it("n'a aucune valeur par défaut : sans adresse ou sans budget, aucun fournisseur", () => {
@@ -209,13 +209,13 @@ describe("GEO-OSM, route objets-emprise de la Planche", () => {
   beforeEach(() => reinitialiserOsm());
   it("refuse avec les mailles à lire tant qu'une maille de l'emprise manque, puis rend les objets avec highway", async () => {
     const st = stockageMemoire();
-    const emprise = [-7.325328, 33.703494, -7.313990, 33.712969] as const;
+    const emprise = [-7.62536, 34.003488, -7.614016, 34.01299] as const;
     const avant = reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", emprise, await st.lire("voirie", BLOC), 5000, T, FICHE);
     expect(avant).toMatchObject({ statut: 409, code: "osm-non-evalue" });
     if (avant.statut !== 409) throw new Error();
-    expect(avant.message).toContain("-733_3370");
+    expect(avant.message).toContain("-763_3400");
     await lireMaillesOsm("voirie", BLOC, { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport: transportSynthetique(), maintenant: () => T });
-    const autre = blocAnonymise([-7.335, 33.70, -7.334, 33.701]).mailles;
+    const autre = blocAnonymise([-7.635, 34.00, -7.634, 34.001]).mailles;
     await lireMaillesOsm("voirie", autre, { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport: transportSynthetique(), maintenant: () => T });
     const tout = [...await st.lire("voirie", BLOC), ...await st.lire("voirie", autre)];
     const apres = reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", emprise, tout, 5000, T, FICHE);
@@ -270,7 +270,7 @@ describe("GEO-OSM, fiche de connecteur", () => {
     expect(r.lues).toHaveLength(0);
     expect(r.etats.every((e) => e.etat === "non-evaluee" && /^Fiche de source absente/.test(e.motif ?? ""))).toBe(true);
     expect(entreeCatalogueOsm("voirie", BLOC, absente)).toBeNull();
-    expect(reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", [-7.3253, 33.7035, -7.3140, 33.7130], [], 5000, T, absente).statut).toBe(404);
+    expect(reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", [-7.6253, 34.0035, -7.6140, 34.0130], [], 5000, T, absente).statut).toBe(404);
   });
 
   it("fiche invalide (JSON illisible, hôte en adresse IP, droit manquant, clé différente) : même refus, motif nommé", async () => {
@@ -303,7 +303,7 @@ describe("GEO-OSM, fiche de connecteur", () => {
     const exportIncertain = lireFicheConnecteur(CLE_FICHE_OSM, dossierAvec({ ...f, droits: { ...(f["droits"] as object), export: "inconnu" } }));
     expect(entreeCatalogueOsm("voirie", BLOC, FICHE)).not.toBeNull();
     expect(entreeCatalogueOsm("voirie", BLOC, exportIncertain)).toBeNull();
-    const emprise = [-7.3253, 33.7035, -7.3140, 33.7130] as const;
+    const emprise = [-7.6253, 34.0035, -7.6140, 34.0130] as const;
     expect(reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", emprise, await st.lire("voirie", BLOC), 5000, T, exportIncertain).statut).toBe(404);
   });
 
@@ -320,7 +320,7 @@ describe("GEO-OSM, fiche de connecteur", () => {
     expect(lues.filter((m) => !premiere.includes(m.maille)).every((m) => m.ficheEmpreinte === modifiee.empreinte)).toBe(true);
     expect(st.empreintes).toEqual([...premiere.map(() => FICHE.empreinte), ...BLOC.slice(4).map(() => modifiee.empreinte)]);
     // La réponse à la Planche cite les deux empreintes en vigueur à la lecture des mailles servies.
-    const [o, sud, e, n] = blocAnonymise([-7.3253, 33.7035, -7.3140, 33.7130]).emprise;
+    const [o, sud, e, n] = blocAnonymise([-7.6253, 34.0035, -7.6140, 34.0130]).emprise;
     const r = reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", [o + 1e-4, sud + 1e-4, e - 1e-4, n - 1e-4], lues, 5000, T, modifiee);
     if (r.statut !== 200) throw new Error(String(r.statut));
     expect((r.corps["ficheConnecteur"] as { empreintes: string[] }).empreintes).toEqual([FICHE.empreinte, modifiee.empreinte].sort());
@@ -376,7 +376,7 @@ describe("GEO-OSM, corps de réponse borné en octets", () => {
 
 describe("GEO-OSM, connexions et budget sous appels simultanés", () => {
   beforeEach(() => reinitialiserOsm());
-  const bloc = (lon: number) => blocAnonymise([lon, 33.7035, lon + 0.001, 33.7045]).mailles;
+  const bloc = (lon: number) => blocAnonymise([lon, 34.0035, lon + 0.001, 34.0045]).mailles;
 
   it("jamais plus de deux requêtes en vol, même quand une place se libère pendant qu'une troisième attend", async () => {
     let enVol = 0, max = 0;
@@ -387,7 +387,7 @@ describe("GEO-OSM, connexions et budget sous appels simultanés", () => {
       try { return await base(url, init); } finally { enVol--; }
     }) as TransportOsm;
     const st = stockageMemoire();
-    await Promise.all([-7.33, -7.23, -7.13, -7.03].map((lon) =>
+    await Promise.all([-7.63, -7.23, -7.13, -7.03].map((lon) =>
       lireMaillesOsm("voirie", bloc(lon), { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: { ...FOURNISSEUR, budgetJour: 1000 }, transport: lent, maintenant: () => T })));
     expect(base.appels).toHaveLength(36);
     expect(max).toBe(2);
@@ -420,7 +420,7 @@ describe("GEO-OSM, connexions et budget sous appels simultanés", () => {
     // et partiraient tous les deux.
     st.requetesDepuis = async (d) => { const n = await lire(d); await new Promise((r) => setTimeout(r, 2)); return n; };
     const tr = transportSynthetique();
-    const [a, b] = await Promise.all([-7.33, -7.23].map((lon) =>
+    const [a, b] = await Promise.all([-7.63, -7.23].map((lon) =>
       lireMaillesOsm("voirie", bloc(lon), { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: { ...FOURNISSEUR, budgetJour: 5 }, transport: tr, maintenant: () => T })));
     expect(tr.appels).toHaveLength(5);
     expect(st.requetes).toHaveLength(5);
@@ -441,9 +441,9 @@ describe("GEO-OSM, connexions et budget sous appels simultanés", () => {
     let appels = 0;
     const tr = (async (url: string, init: Parameters<TransportOsm>[1]) => { appels++; if (appels === 1) { yEnVol(); await finY; } return base(url, init); }) as TransportOsm;
     const o = { mode: "vue" as const, sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: { ...FOURNISSEUR, budgetJour: 1 }, transport: tr, maintenant: () => T };
-    const y = lireMaillesOsm("voirie", ["-733_3370"], o);
+    const y = lireMaillesOsm("voirie", ["-763_3400"], o);
     await yPart;
-    const x = lireMaillesOsm("voirie", ["-723_3370"], o);
+    const x = lireMaillesOsm("voirie", ["-753_3400"], o);
     await xLit;
     libererY(); await y;
     libererX();
@@ -458,7 +458,7 @@ describe("GEO-OSM, connexions et budget sous appels simultanés", () => {
       let annule = false;
       const corps = new ReadableStream({ pull(c) { c.enqueue(new TextEncoder().encode("x")); }, cancel() { annule = true; } });
       const tr = (async () => new Response(corps, { status: statut, headers: statut === 302 ? { Location: "https://ailleurs.invalid/" } : {} })) as unknown as TransportOsm;
-      const r = await lireMaillesOsm("voirie", ["-733_3370"], { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: stockageMemoire(), fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
+      const r = await lireMaillesOsm("voirie", ["-763_3400"], { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: stockageMemoire(), fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
       expect(r.etats[0]!.etat).toBe("non-evaluee");
       expect(annule, `statut ${statut}`).toBe(true);
     }

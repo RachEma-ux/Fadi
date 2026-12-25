@@ -38,7 +38,7 @@ Reprendre ; publier un second projet, puis « Références externes » → Ratta
 | Sujet | Résultat | Preuve |
 | --- | --- | --- |
 | Raccords de murs (lot 3b) | Onglets aux angles, arrêt sur la face aux tés, en plan, en 3D, dans les vues et le DXF ; P.118 : 330 extrémités en angle, 54 en té, 15 non traitées (nœuds multiples), 41 libres. | `raccords.test.ts` (4), captures du plan |
-| Coupes remplies en 3D (lot 3b) | Section pleine (couleur assombrie) en coupe N–S / E–O, en plan et en coupe horizontale ; rien sans plan de coupe. | `chapeaux.test.ts` (2), e2e `atelier-complements.mjs`, `10-coupe-remplie.png` |
+| Coupes remplies en 3D (lot 3b) | Section pleine (couleur assombrie) en coupe N–S / E–O, en plan et en coupe horizontale ; rien sans plan de coupe. | `chapeaux.test.ts` (2), e2e `atelier-complements.mjs`, capture retirée |
 | Lasso | Outil « Lasso » et Alt + glisser ; objets entièrement entourés ; Maj ajoute. | `nouveau.test.ts`, e2e |
 | Fusions successives | Une variante se fusionne de nouveau : seuls ses lots nouveaux sont rejoués ; conflits depuis la dernière fusion. | test API « variante créée… » (étendu) |
 | Vues déplaçables sur feuille | Glisser le cadre d'une vue (ou d'une nomenclature), flèches au clavier, ou saisie du centre. | e2e `atelier-documents.mjs` |

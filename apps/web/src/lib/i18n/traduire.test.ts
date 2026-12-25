@@ -50,7 +50,7 @@ describe("traduction de l'interface (D-163)", () => {
   it("milliers : le format suit la langue (« 1 000 » en français, « 1,000 » en anglais), codes jamais regroupés", () => {
     expect(t.traduire("Aucun texte connu 1\u202f000 et 12\u00a0345,5")).toBe("Aucun texte connu 1,000 et 12,345.5");
     expect(t.traduire("Valeur 1\u202f234\u202f567")).toBe("Valeur 1,234,567");
-    expect(t.traduire("Parcelle B265 268")).toBe("Parcelle B265 268");
+    expect(t.traduire("Parcelle B120 268")).toBe("Parcelle B120 268");
     expect(t.traduire("Année 2026 · lot 12")).toBe("Année 2026 · lot 12");
     // Valeur déjà traduite dans un motif composé (résumé du jeu « Mixte ») : jamais repassée, « 1,000 » reste « 1,000 ».
     expect(t.traduire("1 couche prête · 1 refusée · 1 non évaluée · Carré de 1\u202f000 m centré sur la vue")).not.toContain("1.000");

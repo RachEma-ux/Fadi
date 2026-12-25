@@ -37,8 +37,8 @@ describe("résumés des sections de Parcelle", () => {
   });
 
   it("exemple ouvert : son nom est précédé de « Exemple »", () => {
-    const parcelle = { ...vierge, name: "Lot 118 · El Mansouria", points: [{ x: 1, y: 2 }] };
-    expect(resumesParcelle({ parcelle, mesures: null, site: undefined, nombreParcelles: 0, exemple: true })["open-file-panel"]).toBe("Exemple · Lot 118 · El Mansouria");
+    const parcelle = { ...vierge, name: "Lot 118 · Commune d’exemple", points: [{ x: 1, y: 2 }] };
+    expect(resumesParcelle({ parcelle, mesures: null, site: undefined, nombreParcelles: 0, exemple: true })["open-file-panel"]).toBe("Exemple · Lot 118 · Commune d’exemple");
   });
 
   it("parcelle vierge : « Non évalué » partout où la donnée manque, rien n'est inventé", () => {
@@ -57,9 +57,9 @@ describe("résumés des sections de Parcelle", () => {
     parcelle.dossier.parcel.constraints = [{ label: "Servitude", value: "" }];
     parcelle.dossier.parcel.sources[0].reference = "TF 12";
     parcelle.dossier.construction.dimensions[0].value = "0";
-    const r = lisible(resumesParcelle({ parcelle, mesures: { surface: 1345.55, perimetre: 152.04 }, site: { commune: "Mansouria", country: "Maroc" }, nombreParcelles: 2 }));
+    const r = lisible(resumesParcelle({ parcelle, mesures: { surface: 1345.55, perimetre: 152.04 }, site: { commune: "Commune d’exemple", country: "Maroc" }, nombreParcelles: 2 }));
     expect(r).toMatchObject({
-      "fold-my-parcels": "2 parcelles enregistrées", "open-file-panel": "Lot 118", "site-info-panel": "Mansouria, Maroc",
+      "fold-my-parcels": "2 parcelles enregistrées", "open-file-panel": "Lot 118", "site-info-panel": "Commune d’exemple, Maroc",
       "design-source-panel": "Référentiel et source renseignés", "fold-reference": "Lambert-93 · EPSG:2154", "fold-vertices": "3 bornes · contour fermé",
       "fold-frontage": "2 voies riveraines", "fold-regulatory": "2 distances réglementaires renseignées", "fold-draw": "Contour tracé sur la carte",
       "fold-display": "5 couches affichées sur 6", "fold-parcel": "1 345,55 m² calculés", "fold-parcel-dimensions": "1 345,55 m² · périmètre 152,04 m",

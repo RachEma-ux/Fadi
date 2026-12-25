@@ -85,7 +85,7 @@ p118-resolved-app, sections-v82-lifecycle, atelier-harmonie-page-app  ← couche
 | `EMB.designer` | 944 848 → 706 840 | « Design Atelier V14.3 — Schema 2.0 · Atelier vierge » : ancien atelier autonome (Volume/Éclaté/Plan/Coupe/Façade, solaire, DXF/SVG/JSON) | **superseded** — l'étape 10 monte l'atelier natif du document, pas cette iframe (inventaire DOM : 0 iframe à l'étape 10) |
 | `EMB.esquisser` | 6 072 380 → 4 551 832 | « Parcours du projet — V14.3 » : une version antérieure **complète** du Parcours (17 scripts), imbriquée | **superseded** — l'étape 11 affiche « plans, coupes et façades du même modèle que l'Atelier 10 » via l'atelier natif (0 iframe) |
 | `SEED888` | 402 254 | Projet exemple V6 « P.118 — Formation & bureaux » (business, parcel888, circulation, architecture, structure…) | actif (semence initiale, migrée vers l'exemple résolu V8.19 au chargement) |
-| `SEED888_FILES` | 4 203 948 (b64) | `118_officiel.kmz` (881 Ko : `doc.kml`, `donnees/Bornes_Lambert_S01.csv`, `donnees/Traces_interieurs_Lambert.csv`, `donnees/Notice.txt`, `source/Document_cadastral_original.pdf`, pages PNG) et `ZONE-I-5.pdf` (2,27 Mo) | actif — « Documents de base intégrés », téléchargeables |
+| `SEED888_FILES` | 4 203 948 (b64) | un KMZ de parcelle (remplacé dans Fadi par `118_exemple.kmz`, fictif) et `ZONE-I-5.pdf` (2,27 Mo, remplacé dans Fadi par un règlement fictif) | actif — « Documents de base intégrés », téléchargeables |
 | Code hôte | ≈ 310 000 | Voir « Écran d'étape réel » ci-dessous | actif |
 
 ## Écran d'étape réel (`study()` + couches) — ce que l'utilisateur peut faire
@@ -158,7 +158,7 @@ et `done` = `{[étape]: boolean}`. Modèle natif de l'Atelier :
 
 ## Géoréférencement — ce que la source dit elle-même
 
-`118_officiel.kmz/donnees/Notice.txt` : « Conversion de localisation :
+Notice du KMZ du prototype : « Conversion de localisation :
 Merchich / Nord Maroc (EPSG:26191), hypothèse cohérente avec Parcelle ; la
 feuille source indique LAMBERT sans numéro EPSG. Transformation Merchich vers
 WGS84 (1), translations +31 / +146 / +47 m, précision annoncée de 7 m dans la
@@ -170,10 +170,10 @@ comme telle — jamais comme une mesure.
 
 | Borne | X Lambert (m) | Y Lambert (m) | Longitude WGS84 | Latitude WGS84 |
 |---|---:|---:|---:|---:|
-| B.266 | 321 946,82 | 347 183,88 | -7,3199224531640 | 33,7081855041431 |
-| B.267 | 321 954,11 | 347 215,38 | -7,3198500513508 | 33,7084707585474 |
-| B.268 | 321 995,84 | 347 186,25 | -7,3193940264975 | 33,7082150069432 |
-| B.265 | 321 978,68 | 347 161,67 | -7,3195742942528 | 33,7079905153165 |
+| B2 | 294 856,82 | 380 993,88 | -7,6199519023820 | 34,0081924872690 |
+| B3 | 294 864,11 | 381 025,38 | -7,6198802355581 | 34,0084778860213 |
+| B4 | 294 905,84 | 380 996,25 | -7,6194217556936 | 34,0082232565055 |
+| B1 | 294 888,68 | 380 971,67 | -7,6196018700908 | 34,0079983550862 |
 
 Longueurs Lambert 32,33 / 50,89 / 29,98 / 38,84 m ; périmètre 152,04 m ;
 surface Lambert 1 345,54755 m² ; contenance adoptée 1 346 m².
@@ -181,7 +181,7 @@ surface Lambert 1 345,54755 m² ; contenance adoptée 1 346 m².
 ## Captures de référence
 
 `captures/reference/` : `00-home-desktop.png`, `00-overview-{desktop,mobile}.png`,
-`00-overview-tools-open-desktop.png`, `NN-{desktop,mobile}.png` (21 étapes de
+capture retirée, `NN-{desktop,mobile}.png` (21 étapes de
 l'exemple résolu), `02|14|19-desktop-expanded.png` (accordéons ouverts),
 `new-00-overview-{desktop,mobile}.png`, `new-NN-desktop.png` (projet vierge :
 01, 02, 06, 07, 10, 14, 17, 19, 21), `new-02|06|19-desktop-expanded.png`,

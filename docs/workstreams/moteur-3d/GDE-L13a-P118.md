@@ -18,7 +18,7 @@ Le manifeste ne contient que des références et des empreintes. Aucune donnée 
   - `hcp-rgph2024-population-communes` (polygone, catégories) : sert au découpage (L02) et à l'export (L05).
   - Mesure faite sur les fichiers : aucune couche ponctuelle OSM n'est à moins de 1 km de la parcelle. Le cadre du diagramme
     ne contient donc que des polygones englobants et des rasters.
-- **Attendu** : la commune 61110105 (El Mansouria). Elle a été établie par un contrôle point dans polygone sur les contours
+- **Attendu** : la commune 44410111. La parcelle d'exemple étant en mer, la recette la pose un degré plus à l'est. La commune a été établie par un contrôle point dans polygone sur les contours
   HCP de la fiche. La recette la vérifie par l'intersection PostGIS, sans repli.
 - **Style des communes** : catégories, et non thématique comme le plan le prévoyait. Des seuils thématiques choisis par la
   recette seraient des valeurs posées à la main.

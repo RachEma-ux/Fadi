@@ -3,8 +3,10 @@
   "description": "Jeu P.118 du diagramme (GDE-L13a, jalon J6). Références seulement : aucune donnée n'est recopiée ici. Les couches sont importées en base jetable depuis leurs fiches qualifiées (docs/geodata/sources), l'empreinte de chaque fichier est contrôlée avant l'import.",
   "zone": {
     "fichier": "apps/api/src/data/examples/p118-parcel.json",
-    "empreinte": "b6f0d89af499475123c0aa11013bdc32a8cb5e8f16849a12bd2c4d45c7bdcd35",
-    "nom": "P.118 · El Mansouria",
+    "empreinte": "080995cfa2aae68a90e59d33408c8b04d836d5d15e707086d88c1776afa446b9",
+    "nom": "P.118 · Commune d’exemple",
+    "decalageLongitude": 1,
+    "noteDecalage": "La parcelle d'exemple est en mer : la recette la pose un degré plus à l'est, à la même latitude, pour couper une commune.",
     "repere": "geographic",
     "provenance": "import",
     "aireToleranceRelative": 0.005,
@@ -41,8 +43,8 @@
   ],
   "attendus": {
     "communeIntersectee": {
-      "code": "61110105",
-      "provenance": "Contrôle point-dans-polygone du centre de la zone dans les contours HCP de la fiche hcp-rgph2024-population-communes (empreinte e5819f46…) : Commune d'El Mansouria. La recette le vérifie par l'intersection PostGIS, sans repli."
+      "code": "44410111",
+      "provenance": "Contrôle point-dans-polygone du centre de la zone décalée dans les contours HCP de la fiche hcp-rgph2024-population-communes (empreinte e5819f46…) : Commune de Shoul. La recette le vérifie par l'intersection PostGIS, sans repli."
     }
   }
 }

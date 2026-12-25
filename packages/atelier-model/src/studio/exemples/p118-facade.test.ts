@@ -36,9 +36,10 @@ const CHAMPS_BAIE = ["hostWallId", "t", "width", "height", "sill", "role"] as co
 const H01 = "Parcelle S01 inchangée. Emprise 671,908 m² obtenue par décalage parallèle intérieur à 5,15774 m (murs de façade rentrés de 0,010 m, source P118-baies-et-murs.json du 21.12.2026, statut estimé, non vérifié) ; enveloppe de recul 5 m distincte : 689,233 m².";
 /**
  * Empreinte du corpus privé des champs repris (et du texte H01) : la même avant la reprise (corpus 160c8566) et après,
- * donc aucun autre champ, aucun autre objet n'a changé (repères des baies compris).
+ * donc aucun autre champ, aucun autre objet n'a changé (repères des baies compris). Relevée de nouveau le 25.12.2026 : seuls le nom de la
+ * pièce, la commune, les noms de bornes et la position de la parcelle ont changé.
  */
-const EMPREINTE_HORS_REPRISE = "c3159c498a16cfb3";
+const EMPREINTE_HORS_REPRISE = "ae93906e573adb44";
 /** Révision 1 du retenu (22.12.2026) : les cinq baies qu'elle change, dont une nouvelle. */
 const STATUT_REVISION_1 = "révision 1 du 22.12.2026, visa du coordinateur (accès au sous-sol) · estimé, non vérifié";
 const REVISION_1 = ["EX118-rdc-doors-11", "EX118-rdc-doors-12", "EX118-rdc-windows-12", "EX118-rdc-windows-22", "EX118-rdc-windows-6"];

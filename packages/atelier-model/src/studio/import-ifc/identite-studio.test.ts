@@ -90,7 +90,7 @@ it.each(["relation", "host", "global", "occupe", "dimension"] as const)(
 
 it("qualifie les 431 occurrences natives des six niveaux P.118, objet par objet et sur deux cycles", () => {
   const fichier = readFileSync(new URL("../../../../../apps/api/src/data/examples/p118-native-model.json", import.meta.url));
-  expect(createHash("sha256").update(fichier).digest("hex")).toBe("c577f1b3e182b81dee915cb6346699a6e5175c50b0899322d7bfac68a56baa83");
+  expect(createHash("sha256").update(fichier).digest("hex")).toBe("9f877fafdce9457fef9ff695a438cca48776726297e636d179ac25231d8ddf9f");
   const entree = JSON.parse(fichier.toString("utf8")).domains;
   const { niveaux } = convertirExempleP118({ levels: entree.levels, floorDesign: entree.floorDesign });
   const es = 1e-8; // 10 valeurs au nm au plus par reconstruction géométrique locale ; aucun écart global n'est comparé.

@@ -5,22 +5,22 @@
   "caption": "Scénario étudié : P.118 — pôle tertiaire, services aux entreprises & formation.",
   "files": [
     {
-      "file": "118_officiel.kmz",
-      "name": "118_officiel.kmz",
+      "file": "118_exemple.kmz",
+      "name": "118_exemple.kmz",
       "type": "application/vnd.google-earth.kmz",
-      "size": 881142,
-      "sha256": "0d3f9061d1954b6562282b00d2adb0dce21a624aa81f4e06edb486e3dff69a6e",
+      "size": 6468,
+      "sha256": "1e511cadde917f19ab2bcf68075650b294cde565ece1520c38a8dc828dc93bd7",
       "stepNumber": 1,
-      "note": "Parcelle : doc.kml, bornes Lambert et WGS84 (CSV), tracés intérieurs, notice, document cadastral original (PDF), pages PNG"
+      "note": "Parcelle d’exemple, position fictive : doc.kml, bornes Lambert et WGS84 (CSV), notice, calcul de contenances fictif (PDF)"
     },
     {
       "file": "ZONE-I-5.pdf",
       "name": "ZONE-I-5.pdf",
       "type": "application/pdf",
-      "size": 2271817,
-      "sha256": "5abc3e4fd3d304e62fe1ae0a0b1fe8560d5d49e43f39cdd971dbe0f34f60664c",
+      "size": 2474,
+      "sha256": "fbbf4ace39d92fdbddbf08119fadc017e8a10e7b6b5820af1abd5119fbfc7849",
       "stepNumber": 2,
-      "note": "Règlement de la zone I — secteur I5 (source des réponses de l'étape 02)"
+      "note": "Règlement d’exemple (fictif), zone I — secteur I5 (source des réponses de l'étape 02)"
     }
   ]
 }

@@ -40,7 +40,7 @@ const echapper = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /**
  * Nombres français écrits à l'anglaise : virgule décimale en point, puis groupes de milliers (espace fine ou insécable
  * entre groupes de trois chiffres) séparés par une virgule. L'espace ordinaire ne groupe jamais (« Tél. 022 123 456 »,
- * « HEA 200 300 » restent tels quels) ; un nombre collé à une lettre (code « B265 268 ») non plus.
+ * « HEA 200 300 » restent tels quels) ; un nombre collé à une lettre (code « B120 268 ») non plus.
  */
 /**
  * Nombre déjà écrit à l'anglaise, sans doute possible : groupes de milliers puis point décimal (« 1,000.0 »), ou au moins
