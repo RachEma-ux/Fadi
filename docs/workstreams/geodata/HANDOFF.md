@@ -18,6 +18,12 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Écrans GeoData (25 décembre 2026)** : branche `claude/project-thread-mubwy4-ecrans`, posée sur `-defauts`. L'altitude
+  d'un emplacement peut porter sa source et son statut (déclarée ou estimée), deux informations facultatives : un
+  emplacement ancien reste « non précisé », une altitude effacée les emporte (migration 0157). Rechercher des coordonnées
+  cadre la carte au zoom 17 ; les repères de pli sont des icônes ; une couche visible en contours seuls le dit.
+  Prochaine action : relecture, PR après `-defauts`, puis porter source et statut jusqu'à la Planche.
+
 - **Défauts des diagrammes et des listes (25 décembre 2026)** : branche `claude/project-thread-mubwy4-defauts`, posée sur
   `-garde` (96eae096a). Un diagramme d'une autre zone que celle de l'étude est refusé au gel et à la relecture ; au-delà
   de 500 zones, la réponse et les écrans le disent ; un objet à segment de plus de 10° hors de la fenêtre de découpage

@@ -6,6 +6,7 @@
  * du maître d'ouvrage : la bande horizontale était coupée sur mobile) : fermée à l'ouverture de la page, elle se replie par
  * ce bouton, Alt+T, Échap ou un clic en dehors, pour ne jamais masquer durablement la carte.
  */
+import { IconeTabler } from "./IconeTabler";
 import { type ReactNode, useEffect, useRef } from "react";
 import { formatNombre } from "@parcours/geodata-model";
 
@@ -40,7 +41,7 @@ export function PastillesThemes(p: { pastilles: readonly PastilleTheme[]; ouvert
         <button type="button" className={`gd-pastilles-bascule${p.ouverte ? " gd-themes-ouverts" : ""}`} aria-expanded={p.ouverte} aria-controls="gd-themes-liste" aria-keyshortcuts="Alt+T" title={p.ouverte ? "Replier les thèmes (Alt+T)" : "Afficher les thèmes (Alt+T)"} onClick={p.onBasculer} data-gd-pastilles-bascule>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true" focusable="false"><path d={THEMES} /></svg>
           <span>Thèmes</span>
-          <span aria-hidden="true" className="gd-sites-chevron">{p.ouverte ? "▴" : "▾"}</span>
+          <span aria-hidden="true" className={p.ouverte ? "gd-sites-chevron gd-sites-chevron-ouvert" : "gd-sites-chevron"}><IconeTabler nom="chevron-down" /></span>
         </button>
         {p.ouverte && <div id="gd-themes-liste" className="gd-themes-liste" data-gd-themes-liste>
           {p.pastilles.map((t) => (

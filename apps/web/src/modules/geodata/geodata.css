@@ -135,8 +135,7 @@
 .geodata-page .gd-menu-liste{position:absolute;right:0;top:calc(100% + 6px);z-index:30;list-style:none;margin:0;padding:6px;min-width:200px;background:#fff;border:1px solid var(--gd-ligne);border-radius:8px;box-shadow:0 8px 24px rgba(23,59,67,.18);display:flex;flex-direction:column;gap:4px}
 .geodata-page .gd-menu-liste button{width:100%;text-align:left;text-transform:uppercase;letter-spacing:.06em;font-weight:600;border:0}
 .geodata-page .gd-menu-liste{max-height:min(75vh,640px);overflow:auto}
-.geodata-page .gd-menu-groupe button[aria-expanded]::after{content:" ▾";font-size:11px}
-.geodata-page .gd-menu-groupe button[aria-expanded='true']::after{content:" ▴"}
+.geodata-page .gd-menu-groupe button[aria-expanded]{display:flex;align-items:center;gap:6px}
 .geodata-page .gd-sous-menu{padding:2px 0 4px 10px;border-left:2px solid var(--gd-ligne);margin:2px 0 4px 8px}
 .geodata-page .gd-sous-menu-titre{margin:6px 0 2px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#5a7378}
 .geodata-page .gd-sous-menu ul{list-style:none;margin:0;padding:0}
@@ -154,7 +153,7 @@
 .geodata-page .gd-entete-categorie{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border-left:4px solid var(--gd-accent);font-weight:600}
 .geodata-page .gd-categorie .gd-liste{margin:6px 0 4px 8px}
 .geodata-page .gd-nom-categorie{flex:1;overflow-wrap:anywhere}
-.geodata-page .gd-chevron{width:12px}
+.geodata-page .gd-chevron{display:inline-flex;flex:none}
 .geodata-page .gd-compte{font-size:12px;color:#577079;font-weight:500}
 .geodata-page .gd-compte-actif{color:var(--gd-accent);font-weight:700}
 .geodata-page .gd-carte-couche.gd-active{border-color:var(--gd-accent)}
@@ -464,7 +463,9 @@
 /* Bouton « Sites » (27 novembre 2026), à côté de « Thèmes » : même pastille, menu des sites de la base dédiée. */
 .geodata-page .gd-sites{position:relative;flex:none}
 .geodata-page .gd-pastilles .gd-sites-ouvert,.geodata-page .gd-pastilles .gd-sites-ouvert:hover:not(:disabled){background:var(--gd-encre);color:#fff;border-color:var(--gd-encre)}
-.geodata-page .gd-sites-chevron{font-size:.7rem}
+.geodata-page .gd-sites-chevron{display:inline-flex}
+.geodata-page .gd-sites-chevron svg{width:14px;height:14px}
+.geodata-page .gd-sites-chevron-ouvert svg{transform:rotate(180deg)}
 .geodata-page .gd-sites-menu{position:fixed;z-index:20;min-width:250px;margin-top:6px;padding:6px 0;background:#fff;border:1px solid var(--gd-ligne);border-radius:10px;box-shadow:0 6px 20px rgba(23,59,67,.18);color:var(--gd-encre)}
 .geodata-page .gd-sites-menu [role="menuitem"]{padding:9px 16px;cursor:pointer;white-space:nowrap}
 .geodata-page .gd-sites-menu [role="menuitem"]:hover,.geodata-page .gd-sites-menu [role="menuitem"]:focus{background:#edf5f3;outline:none}

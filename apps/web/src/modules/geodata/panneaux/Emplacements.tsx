@@ -6,9 +6,10 @@
  * carte peut remplir latitude et longitude ; rien n'est deviné (altitude absente = non renseignée, jamais zéro).
  * L'adresse de la Planche est écrite en toutes lettres : aucun import du Sandbox (test d'indépendance).
  */
-import { lireSaisieEmplacementGeoData, type ChampEmplacementGeoData, type EmplacementGeoData } from "@parcours/geodata-model";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lireSaisieEmplacementGeoData, SOURCE_ALTITUDE_MAX, type ChampEmplacementGeoData, type EmplacementGeoData } from "@parcours/geodata-model";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ErreurGeoData, type EmplacementRecu } from "../client";
+import { derniereLecture } from "../etat/derniere-lecture";
 import { reprendreSiInchange } from "../../../lib/saisie-gardee";
 import { useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
 
@@ -33,15 +34,25 @@ const ERREURS: Record<ChampEmplacementGeoData, string> = {
   latitude: "Latitude : un nombre de −90 à 90.",
   longitude: "Longitude : un nombre de −180 à 180.",
   altitude: "Altitude : un nombre, ou rien.",
+  altitudeSource: "Source de l'altitude : 300 caractères au plus.",
+  altitudeStatut: "Statut de l'altitude : déclarée, estimée, ou non précisé.",
   nord: "Nord : un angle en degrés, ou rien.",
 };
 
 type Saisie = Record<ChampEmplacementGeoData, string>;
-const VIDE: Saisie = { lieu: "", latitude: "", longitude: "", altitude: "", nord: "" };
+/** Une altitude effacée emporte sa source et son statut : une autre altitude n'en hérite pas. */
+const saisirChamp = (s: Saisie, cle: keyof Saisie, valeur: string): Saisie =>
+  cle === "altitude" && !valeur.trim() ? { ...s, altitude: valeur, altitudeSource: "", altitudeStatut: "" } : { ...s, [cle]: valeur };
+const VIDE: Saisie = { lieu: "", latitude: "", longitude: "", altitude: "", altitudeSource: "", altitudeStatut: "", nord: "" };
 const texte = (n: number | null | undefined, decimales = 6): string => (n === null || n === undefined ? "" : String(Number(n.toFixed(decimales))).replace(".", ","));
-const saisieDe = (e: EmplacementGeoData): Saisie => ({ lieu: e.lieu, latitude: texte(e.latitude), longitude: texte(e.longitude), altitude: texte(e.altitude, 2), nord: texte(e.nord, 2) });
+const saisieDe = (e: EmplacementGeoData): Saisie => ({ lieu: e.lieu, latitude: texte(e.latitude), longitude: texte(e.longitude), altitude: texte(e.altitude, 2),
+  altitudeSource: e.altitudeSource ?? "", altitudeStatut: e.altitudeStatut ?? "", nord: texte(e.nord, 2) });
 const message = (e: unknown) => (e instanceof ErreurGeoData ? e.message : "Opération impossible.");
-const coordonnees = (e: EmplacementGeoData) => `${texte(e.latitude)}° N, ${texte(e.longitude)}° E${e.altitude === null ? "" : ` · ${texte(e.altitude, 2)} m`} · nord ${texte(e.nord, 2)}°`;
+const coordonnees = (e: EmplacementGeoData) => `${texte(e.latitude)}° N, ${texte(e.longitude)}° E${e.altitude === null ? "" : ` · ${texte(e.altitude, 2)} m`}`;
+
+/** Statuts proposés ; « non précisé » reste le choix de départ, rien n'est supposé (F9-012). */
+const STATUTS_ALTITUDE = [["", "Non précisé"], ["declaree", "Déclarée"], ["estimee", "Estimée"]] as const;
+const LIBELLES_STATUT = { declaree: "Altitude déclarée", estimee: "Altitude estimée" } as const;
 
 export function PanneauEmplacements(p: {
   /** Centre actuel de la carte (WGS 84) ; `null` tant que la carte n'est pas prête. */
@@ -59,12 +70,12 @@ export function PanneauEmplacements(p: {
   // Formulaire ouvert : une réponse ne concerne plus l'écran si un autre emplacement a été ouvert entre-temps.
   const formulaire = useRef(0);
 
-  const charger = useCallback(async () => {
-    setErreurListe(null);
-    try { setListe((await api.emplacements()).emplacements); } catch (e) { setErreurListe(message(e)); }
-  }, []);
+  // Enregistrer puis retirer relit la liste deux fois : seule la dernière lecture demandée s'affiche.
+  const relire = useMemo(() => derniereLecture(() => api.emplacements(), (r) => setListe(r.emplacements), (e) => setErreurListe(message(e))), []);
+  const charger = useCallback(() => { setErreurListe(null); return relire(); }, [relire]);
   useEffect(() => { void charger(); }, [charger]);
 
+  const altitudeSaisie = saisie.altitude.trim() !== "";
   const nouveau = () => { formulaire.current += 1; setEdite(null); setSaisie(VIDE); setChampFaux(null); setErreur(null); };
   const remplirCentre = () => {
     const c = p.centre();
@@ -72,7 +83,7 @@ export function PanneauEmplacements(p: {
     setSaisie((s) => ({ ...s, latitude: texte(c.lat), longitude: texte(c.lon) }));
   };
   const enregistrer = async () => {
-    const r = lireSaisieEmplacementGeoData(saisie);
+    const r = lireSaisieEmplacementGeoData(altitudeSaisie ? saisie : { ...saisie, altitudeSource: "", altitudeStatut: "" });
     if (!r.ok) { setChampFaux(r.champ); setErreur(ERREURS[r.champ]); return; }
     setChampFaux(null); setErreur(null);
     const ouvert = formulaire.current;
@@ -86,7 +97,7 @@ export function PanneauEmplacements(p: {
       }
       p.onAnnonce(`Emplacement « ${e.lieu} » enregistré.`);
       await charger();
-    } catch (e) { setErreur(message(e)); } 
+    } catch (e) { setErreur(message(e)); }
   };
   const retirer = async (e: EmplacementRecu) => {
     if (!window.confirm(`Retirer l'emplacement « ${e.lieu} » ? Une Planche qui l'a déjà ouvert garde sa copie.`)) return;
@@ -103,12 +114,24 @@ export function PanneauEmplacements(p: {
     <div className="gd-emplacements" data-gd-emplacements>
       <p className="gd-discret">Saisissez la position d'un emplacement, enregistrez-le, puis ouvrez-le dans la Planche : il y devient son Emplacement (ombres, nord vrai).</p>
       <form className="gd-formulaire" onSubmit={(e) => { e.preventDefault(); void enregistrer(); }} data-gd-emplacement-formulaire={edite ? edite.id : "nouveau"}>
-        {CHAMPS.map((c) => (
-          <label key={c.cle} className="gd-champ">{c.libelle}
+        {CHAMPS.map((c) => (<Fragment key={c.cle}>
+          <label className="gd-champ">{c.libelle}
             <input value={saisie[c.cle]} inputMode={c.decimal ? "decimal" : "text"} maxLength={c.cle === "lieu" ? 120 : 32} aria-invalid={champFaux === c.cle}
-              onChange={(e) => setSaisie({ ...saisie, [c.cle]: e.target.value })} data-gd-emplacement-champ={c.cle} />
+              onChange={(e) => setSaisie(saisirChamp(saisie, c.cle, e.target.value))} data-gd-emplacement-champ={c.cle} />
           </label>
-        ))}
+          {c.cle === "altitude" && altitudeSaisie && <>
+            <label className="gd-champ">Source de l'altitude (facultative)
+              <input value={saisie.altitudeSource} maxLength={SOURCE_ALTITUDE_MAX} aria-invalid={champFaux === "altitudeSource"}
+                onChange={(e) => setSaisie({ ...saisie, altitudeSource: e.target.value })} data-gd-emplacement-champ="altitudeSource" />
+            </label>
+            <label className="gd-champ">Statut de l'altitude
+              <select value={saisie.altitudeStatut} aria-invalid={champFaux === "altitudeStatut"}
+                onChange={(e) => setSaisie({ ...saisie, altitudeStatut: e.target.value })} data-gd-emplacement-champ="altitudeStatut">
+                {STATUTS_ALTITUDE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </label>
+          </>}
+        </Fragment>))}
         <div className="gd-actions">
           <button type="button" onClick={remplirCentre} disabled={!p.centre()} data-gd-emplacement-centre>Centre de la carte</button>
           <button type="submit" disabled={enCours} data-gd-emplacement-enregistrer>Enregistrer l'emplacement</button>
@@ -124,7 +147,11 @@ export function PanneauEmplacements(p: {
         {liste?.map((e) => (
           <li key={e.id} className="gd-carte-couche" aria-current={edite?.id === e.id ? "true" : undefined} data-gd-emplacement={e.id}>
             <strong translate="no">{e.lieu}</strong>
-            <p className="gd-discret" translate="no">{coordonnees(e)}</p>
+            <p className="gd-discret"><span translate="no">{coordonnees(e)}</span> · <span>{`nord ${texte(e.nord, 2)}°`}</span></p>
+            {e.altitude !== null && <p className="gd-discret" data-gd-emplacement-altitude={e.altitudeStatut ?? "non-precise"}>
+              <span>{e.altitudeStatut ? LIBELLES_STATUT[e.altitudeStatut] : "Statut de l'altitude non précisé"}</span>
+              {e.altitudeSource && <>{" · "}<span translate="no">{e.altitudeSource}</span></>}
+            </p>}
             <div className="gd-actions">
               <a className="gd-bouton-lien" href={adressePlanche(e.id)} data-gd-emplacement-planche={e.id}>Ouvrir dans Planche</a>
               <button type="button" onClick={() => p.onCentrer({ lon: e.longitude, lat: e.latitude })}>Centrer</button>

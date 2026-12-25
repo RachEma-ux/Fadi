@@ -5,6 +5,9 @@
  * altitude absente reste absente (jamais zéro), aucune notion de dossier n'y est rattachée.
  */
 
+export type StatutAltitudeGeoData = "declaree" | "estimee";
+export const SOURCE_ALTITUDE_MAX = 300;
+
 export interface EmplacementGeoData {
   /** Nom du lieu, libre (1 à 120 caractères). */
   readonly lieu: string;
@@ -14,6 +17,10 @@ export interface EmplacementGeoData {
   readonly longitude: number;
   /** Altitude déclarée (m) ; absente = non renseignée. */
   readonly altitude: number | null;
+  /** D'où vient l'altitude, texte libre ; `null` = non précisée. Jamais sans altitude. */
+  readonly altitudeSource: string | null;
+  /** Statut choisi par la personne ; `null` = non précisé, jamais supposé. Jamais sans altitude. */
+  readonly altitudeStatut: StatutAltitudeGeoData | null;
   /** Nord vrai : angle en degrés depuis l'axe vert de la Planche, sens horaire (0 à 360 exclu). */
   readonly nord: number;
 }
@@ -36,9 +43,14 @@ export function validerEmplacementGeoData(v: unknown): { readonly ok: true; read
   if (!fini(e["longitude"]) || Math.abs(e["longitude"]) > 180) return { ok: false, champ: "longitude" };
   const altitude = e["altitude"] === undefined || e["altitude"] === null ? null : e["altitude"];
   if (altitude !== null && (!fini(altitude) || Math.abs(altitude) > 10_000)) return { ok: false, champ: "altitude" };
+  const lue = e["altitudeSource"] === undefined || e["altitudeSource"] === null ? "" : e["altitudeSource"];
+  if (typeof lue !== "string" || lue.trim().length > SOURCE_ALTITUDE_MAX || (lue.trim() !== "" && altitude === null)) return { ok: false, champ: "altitudeSource" };
+  const altitudeSource = lue.trim() || null;
+  const statut = e["altitudeStatut"] ?? null;
+  if ((statut !== null && statut !== "declaree" && statut !== "estimee") || (statut !== null && altitude === null)) return { ok: false, champ: "altitudeStatut" };
   const nord = e["nord"] === undefined || e["nord"] === null ? 0 : e["nord"];
   if (!fini(nord)) return { ok: false, champ: "nord" };
-  return { ok: true, emplacement: { lieu, latitude: e["latitude"], longitude: e["longitude"], altitude, nord: normaliserNordGeoData(Number(normaliserNordGeoData(nord).toFixed(6))) } };
+  return { ok: true, emplacement: { lieu, latitude: e["latitude"], longitude: e["longitude"], altitude, altitudeSource, altitudeStatut: statut, nord: normaliserNordGeoData(Number(normaliserNordGeoData(nord).toFixed(6))) } };
 }
 
 const lireNombre = (s: string): number | null => {
@@ -47,7 +59,7 @@ const lireNombre = (s: string): number | null => {
 };
 
 /** Emplacement lu d'une saisie (virgule ou point décimal) ; le premier champ refusé est nommé. */
-export function lireSaisieEmplacementGeoData(s: { readonly lieu: string; readonly latitude: string; readonly longitude: string; readonly altitude: string; readonly nord: string }): { readonly ok: true; readonly emplacement: EmplacementGeoData } | { readonly ok: false; readonly champ: ChampEmplacementGeoData } {
+export function lireSaisieEmplacementGeoData(s: { readonly lieu: string; readonly latitude: string; readonly longitude: string; readonly altitude: string; readonly altitudeSource?: string; readonly altitudeStatut?: string; readonly nord: string }): { readonly ok: true; readonly emplacement: EmplacementGeoData } | { readonly ok: false; readonly champ: ChampEmplacementGeoData } {
   if (s.lieu.trim() === "") return { ok: false, champ: "lieu" };
   const latitude = lireNombre(s.latitude);
   if (latitude === null) return { ok: false, champ: "latitude" };
@@ -57,5 +69,5 @@ export function lireSaisieEmplacementGeoData(s: { readonly lieu: string; readonl
   if (altitude === null && s.altitude.trim() !== "") return { ok: false, champ: "altitude" };
   const nord = s.nord.trim() === "" ? 0 : lireNombre(s.nord);
   if (nord === null) return { ok: false, champ: "nord" };
-  return validerEmplacementGeoData({ lieu: s.lieu, latitude, longitude, altitude, nord });
+  return validerEmplacementGeoData({ lieu: s.lieu, latitude, longitude, altitude, altitudeSource: s.altitudeSource, altitudeStatut: s.altitudeStatut || null, nord });
 }

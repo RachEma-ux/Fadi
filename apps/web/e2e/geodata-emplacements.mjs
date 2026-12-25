@@ -1,5 +1,5 @@
 /**
- * Recette « Emplacements Projets » (27 novembre 2026) : dans GeoData, le bouton du bas de la mini-barre ouvre le volet,
+ * Recette « Emplacements Projets » (27 novembre 2026) : dans GeoData, le bouton de la mini-barre ouvre le volet,
  * un emplacement est saisi et enregistré (base), puis « Ouvrir dans Planche » le pose comme Emplacement de la Planche
  * du Sandbox ; la Planche le retrouve aussi dans sa liste « Emplacements geoData ». Captures dans OUT.
  *
@@ -26,8 +26,8 @@ await page.waitForURL(/\/(projets|accueil)/);
 await page.goto(`${BASE}/geodata`);
 const bouton = page.locator("[data-gd-mini-emplacements]");
 await bouton.waitFor();
-check("bouton « Emplacements Projets » en bas de la mini-barre", await bouton.getAttribute("aria-label") === "Emplacements Projets"
-  && await page.locator("[data-gd-barre-recherche] .gd-outil").last().getAttribute("data-gd-mini-emplacements") !== null);
+check("bouton « Emplacements Projets » dans la mini-barre", await bouton.getAttribute("aria-label") === "Emplacements Projets"
+  && await page.locator("[data-gd-barre-recherche] [data-gd-mini-emplacements]").count() === 1);
 await bouton.click();
 await page.locator("[data-gd-emplacements]").waitFor();
 check("le volet s'ouvre", await page.locator("[data-gd-volet-ouvert='emplacements']").count() === 1);
@@ -35,15 +35,35 @@ const champ = (c) => page.locator(`[data-gd-emplacement-champ='${c}']`);
 await champ("lieu").fill("Parcelle Anfa");
 await champ("latitude").fill("33,5731");
 await champ("longitude").fill("-7,5898");
+check("source et statut de l'altitude : rien à remplir sans altitude", await champ("altitudeSource").count() === 0 && await champ("altitudeStatut").count() === 0);
 await champ("altitude").fill("45");
+check("statut de l'altitude : « Non précisé » au départ, rien n'est supposé", await champ("altitudeStatut").inputValue() === "");
+await champ("altitudeSource").fill("Essai synthétique");
+await champ("altitudeStatut").selectOption("estimee");
+await champ("altitude").fill("");
+check("altitude effacée : sa source et son statut partent avec elle", await champ("altitudeSource").count() === 0);
+await champ("altitude").fill("45");
+check("une autre altitude ne reprend ni la source ni le statut", await champ("altitudeSource").inputValue() === "" && await champ("altitudeStatut").inputValue() === "");
+await champ("altitudeSource").fill("Essai synthétique");
+await champ("altitudeStatut").selectOption("estimee");
 await champ("nord").fill("12");
 await page.locator("[data-gd-emplacement-enregistrer]").click();
 const ligne = page.locator("[data-gd-emplacement]").first();
 await ligne.waitFor();
 check("emplacement enregistré et listé", (await ligne.textContent())?.includes("Parcelle Anfa"));
+const texteLigne = (await ligne.textContent()) ?? "";
+check("la liste dit le statut et la source de l'altitude", texteLigne.includes("Altitude estimée") && texteLigne.includes("Essai synthétique"), texteLigne.slice(0, 160));
 await page.screenshot({ path: `${OUT}/emplacements-projets-geodata.png` });
 const lien = await page.locator("[data-gd-emplacement-planche]").first().getAttribute("href");
 check("lien « Ouvrir dans Planche »", /^\/sandbox\?emplacement-geodata=gdempl_/.test(lien ?? ""), lien ?? "");
+
+// Emplacement enregistré avant ces deux informations : il reste sans statut, jamais « déclaré » d'office.
+const ancien = await page.evaluate(async () => {
+  const r = await fetch("/geodata/api/emplacements", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({ lieu: "Ancien", latitude: 30, longitude: -12, altitude: 12, nord: 0 }) });
+  return { statut: r.status, corps: await r.json() };
+});
+check("emplacement sans source ni statut : accepté, rien n'est ajouté", ancien.statut === 201 && ancien.corps.altitudeSource === null && ancien.corps.altitudeStatut === null, JSON.stringify(ancien).slice(0, 220));
 
 await page.locator("[data-gd-emplacement-planche]").first().click();
 await page.waitForURL(/\/sandbox/);

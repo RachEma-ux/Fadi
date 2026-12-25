@@ -3,6 +3,7 @@
  * fiche d'objet et table des attributs. Les noms et valeurs des sources sont des données : affichés tels quels
  * (`translate="no"`), arabe compris. Une valeur absente est écrite « Valeur absente » avec son motif, jamais « 0 ».
  */
+import { ChevronPli } from "./ChevronPli";
 import { libelleVersion } from "../etat/libelles-couche";
 import { groupesComposition } from "../etat/groupes-composition";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -77,7 +78,7 @@ export function PanneauCatalogue(p: { /** GEO-OSM : rubrique « Contexte OpenStr
           const blocIndicateurs = rubrique ? (
             <li key="indicateurs" className="gd-categorie" data-gd-categorie="indicateurs">
               <button type="button" className="gd-entete-categorie" aria-expanded={ouverteInd} aria-controls="gd-categorie-indicateurs" onClick={() => basculer("indicateurs")} data-gd-entete-categorie="indicateurs">
-                <span aria-hidden="true" className="gd-chevron">{ouverteInd ? "▾" : "▸"}</span>
+                <ChevronPli ouvert={ouverteInd} />
                 <span className="gd-nom-categorie">Indicateurs</span>
                 <span className={`gd-compte${p.indicateurs!.actif ? " gd-compte-actif" : ""}`} title={`${p.indicateurs!.liste.length} indicateur(s)`}>{String(p.indicateurs!.liste.length)}</span>
               </button>
@@ -89,7 +90,7 @@ export function PanneauCatalogue(p: { /** GEO-OSM : rubrique « Contexte OpenStr
           const bloc = (
             <li key={categorie.cle} className="gd-categorie" data-gd-categorie={categorie.cle}>
               <button type="button" className="gd-entete-categorie" aria-expanded={ouverte} aria-controls={`gd-categorie-${categorie.cle}`} onClick={() => basculer(categorie.cle)} data-gd-entete-categorie={categorie.cle}>
-                <span aria-hidden="true" className="gd-chevron">{ouverte ? "▾" : "▸"}</span>
+                <ChevronPli ouvert={ouverte} />
                 <span className="gd-nom-categorie">{categorie.libelle}</span>
                 <span className={`gd-compte${n ? " gd-compte-actif" : ""}`} title={`${n} couche(s) active(s) sur ${couches.length}`}>{n ? `${n}/${couches.length}` : String(couches.length)}</span>
               </button>
@@ -128,7 +129,7 @@ export function PanneauCatalogue(p: { /** GEO-OSM : rubrique « Contexte OpenStr
         {type === "vecteurs" && !f && !categoriePrix && (
           <li key="prix" className="gd-categorie" data-gd-categorie="prix">
             <button type="button" className="gd-entete-categorie" aria-expanded={ouvertePrix} aria-controls="gd-categorie-prix" onClick={() => basculer("prix")} data-gd-entete-categorie="prix">
-              <span aria-hidden="true" className="gd-chevron">{ouvertePrix ? "▾" : "▸"}</span>
+              <ChevronPli ouvert={ouvertePrix} />
               <span className="gd-nom-categorie">Prix immobiliers</span>
             </button>
             {ouvertePrix && <div id="gd-categorie-prix" data-gd-prix-entree="rubrique"><PanneauPrix catalogue={p.couches} /></div>}

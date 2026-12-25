@@ -18,6 +18,7 @@ import { api, ErreurGeoData, type DecoupageRecu, type IndicateurRecu, type Carte
 import { colorationIndicateur, basculerTheme, etatTheme, sansColorationThematique, ajouterCouche, basculerRegroupement, basculerTousRegroupements, regroupementsTousActifs, basculerEtiquettes, basculerToutesEtiquettes, basculerVisibilite, etiquettesToutesAffichees, definirFiltre, definirOpacite, definirStyle, deplacerCouche, etatDepuis, LIBELLES_ENREGISTREMENT, retirerCouche, type Categorie, type EtatEnregistrement } from "./composition-ops";
 import { webglDisponible, type EtatCouche, type MoteurCarte, type ObjetDesigne, type OutilCarte } from "./carte/moteur";
 import { FicheValeur, LegendeIndicateur, PanneauCatalogue, PanneauCouches, PanneauLegende, TableAttributs } from "./panneaux/consultation";
+import { ChevronPli } from "./panneaux/ChevronPli";
 import { LegendeOsm, RubriqueContexteOsm } from "./panneaux/ContexteOsm";
 import { doitLire, ETAT_OSM_INITIAL, polygonesNonEvalues, type EtatCoucheOsm } from "./contexte-osm-ops";
 import { apiOsm } from "./client";
@@ -106,6 +107,9 @@ function empriseGeometrie(g: { type: string; coordinates: unknown }): [number, n
   const xs = pts.map((p) => p[0]!), ys = pts.map((p) => p[1]!);
   return [Math.min(...xs) - 0.001, Math.min(...ys) - 0.001, Math.max(...xs) + 0.001, Math.max(...ys) + 0.001];
 }
+
+/** Recherche par coordonnées : assez près pour voir une parcelle (F9-011) ; une carte déjà plus proche ne recule pas. */
+const ZOOM_POINT = 17;
 
 const ID_COLORGRAM = "gd-colorgram";
 
@@ -1004,7 +1008,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
 
   function choisirResultat(r: ResultatRecherche) {
     setResultats(null);
-    if (r.type === "coordonnees") { moteur.current?.allerA({ lon: r.point.lon, lat: r.point.lat, zoom: 12 }); setAnnonce(`Carte centrée sur ${r.libelle}.`); return; }
+    if (r.type === "coordonnees") { moteur.current?.allerA({ lon: r.point.lon, lat: r.point.lat, zoom: Math.max(composition.camera.zoom, ZOOM_POINT) }); setAnnonce(`Carte centrée sur ${r.libelle}.`); return; }
     const e = empriseDe(r.emprise.coordinates);
     if (e) moteur.current?.allerA({ emprise: e });
     const c = couchesConnues.get(r.coucheId);
@@ -1716,7 +1720,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             <ul ref={listeMenu} id="gd-menu-liste" className="gd-menu-liste" aria-label="Espaces de travail GeoData">
               {(["donnees"] as const).map((v) => <li key={v}><button type="button" aria-pressed={volet === v} onClick={() => { setMenuOuvert(false); ouvrirVolet(v); }} data-gd-volet={v}>{LIBELLES_VOLETS[v]}</button></li>)}
               <li className="gd-menu-groupe">
-                <button type="button" aria-expanded={menuCartes} aria-controls="gd-menu-cartes" onClick={() => setMenuCartes(!menuCartes)} data-gd-menu-cartes>Cartes</button>
+                <button type="button" aria-expanded={menuCartes} aria-controls="gd-menu-cartes" onClick={() => setMenuCartes(!menuCartes)} data-gd-menu-cartes><span>Cartes</span> <ChevronPli ouvert={menuCartes} /></button>
                 {menuCartes && (
                   <div id="gd-menu-cartes" className="gd-sous-menu">
                     {MENU_CARTES.map((g) => (

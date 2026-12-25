@@ -5,6 +5,7 @@
  * privé actif (KML / KMZ importé ou tracé, repris en zone indicative, P.118 bis) et, à l'ouverture
  * d'un site, recentre la carte sur son contour ou sa position. Aucune notion de dossier ni de rôle n'entre ici.
  */
+import { IconeTabler } from "./IconeTabler";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { cibleSiteOuvert, type CibleSiteOuvert } from "../site-prive-ops";
 import { ARTICLES_SITES, ORDRE_ARTICLES, useSitesProjet, zoneDepuisSitePrive, type ArticleSites, type ContourSitePrive } from "../../../lib/sites/menu-sites";
@@ -89,7 +90,7 @@ export function BoutonSites(p: {
       <button type="button" className={`gd-sites-bouton${ouvert ? " gd-sites-ouvert" : ""}`} aria-haspopup="menu" aria-expanded={ouvert} title={sites.siteOuvert ? `Site ouvert : ${sites.siteOuvert.fiche.nom}` : "Sites"} onClick={() => setOuvert((v) => !v)} data-gd-sites>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true" focusable="false"><path d={ICONE} /></svg>
         <span>Sites</span>
-        <span aria-hidden="true" className="gd-sites-chevron">▾</span>
+        <span aria-hidden="true" className={ouvert ? "gd-sites-chevron gd-sites-chevron-ouvert" : "gd-sites-chevron"}><IconeTabler nom="chevron-down" /></span>
       </button>
       {ouvert && (
         <div className="gd-sites-menu" role="menu" aria-label="Sites" data-gd-sites-menu>

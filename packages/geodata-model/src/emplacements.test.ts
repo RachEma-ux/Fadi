@@ -4,11 +4,11 @@ import { lireSaisieEmplacementGeoData, validerEmplacementGeoData } from "./empla
 describe("emplacements GeoData", () => {
   it("valide un emplacement complet et ramène le nord dans [0, 360)", () => {
     const r = validerEmplacementGeoData({ lieu: "  Casablanca  ", latitude: 33.57, longitude: -7.59, altitude: 50, nord: -10 });
-    expect(r).toEqual({ ok: true, emplacement: { lieu: "Casablanca", latitude: 33.57, longitude: -7.59, altitude: 50, nord: 350 } });
+    expect(r).toEqual({ ok: true, emplacement: { lieu: "Casablanca", latitude: 33.57, longitude: -7.59, altitude: 50, altitudeSource: null, altitudeStatut: null, nord: 350 } });
   });
   it("une altitude absente reste absente (jamais zéro) ; un nord absent vaut l'axe vert", () => {
     const r = validerEmplacementGeoData({ lieu: "A", latitude: 0, longitude: 0 });
-    expect(r).toEqual({ ok: true, emplacement: { lieu: "A", latitude: 0, longitude: 0, altitude: null, nord: 0 } });
+    expect(r).toEqual({ ok: true, emplacement: { lieu: "A", latitude: 0, longitude: 0, altitude: null, altitudeSource: null, altitudeStatut: null, nord: 0 } });
   });
   it("un angle arrondi à un tour complet reste dans [0, 360) (contrainte de la base)", () => {
     const r = validerEmplacementGeoData({ lieu: "A", latitude: 0, longitude: 0, nord: -0.0000001 });
@@ -24,7 +24,19 @@ describe("emplacements GeoData", () => {
   });
   it("lit une saisie à virgule décimale", () => {
     const r = lireSaisieEmplacementGeoData({ lieu: "Rabat", latitude: "34,02", longitude: "-6,83", altitude: "", nord: "" });
-    expect(r).toEqual({ ok: true, emplacement: { lieu: "Rabat", latitude: 34.02, longitude: -6.83, altitude: null, nord: 0 } });
+    expect(r).toEqual({ ok: true, emplacement: { lieu: "Rabat", latitude: 34.02, longitude: -6.83, altitude: null, altitudeSource: null, altitudeStatut: null, nord: 0 } });
     expect(lireSaisieEmplacementGeoData({ lieu: "Rabat", latitude: "34", longitude: "-6", altitude: "haut", nord: "" })).toEqual({ ok: false, champ: "altitude" });
+  });
+  it("garde la source et le statut de l'altitude, sans rien supposer (F9-012)", () => {
+    const base = { lieu: "A", latitude: "0", longitude: "0", nord: "" };
+    const lu = lireSaisieEmplacementGeoData({ ...base, altitude: "42,8", altitudeSource: " Plan de l'architecte ", altitudeStatut: "estimee" });
+    expect(lu.ok && lu.emplacement).toMatchObject({ altitude: 42.8, altitudeSource: "Plan de l'architecte", altitudeStatut: "estimee" });
+    const sans = lireSaisieEmplacementGeoData({ ...base, altitude: "42,8", altitudeSource: " ", altitudeStatut: "" });
+    expect(sans.ok && sans.emplacement).toMatchObject({ altitudeSource: null, altitudeStatut: null });
+    // Ni source ni statut sans altitude ; aucun autre statut, « vérifiée » compris.
+    expect(lireSaisieEmplacementGeoData({ ...base, altitude: "", altitudeSource: "Plan", altitudeStatut: "" })).toEqual({ ok: false, champ: "altitudeSource" });
+    expect(lireSaisieEmplacementGeoData({ ...base, altitude: "", altitudeSource: "", altitudeStatut: "estimee" })).toEqual({ ok: false, champ: "altitudeStatut" });
+    expect(lireSaisieEmplacementGeoData({ ...base, altitude: "1", altitudeSource: "", altitudeStatut: "verifiee" })).toEqual({ ok: false, champ: "altitudeStatut" });
+    expect(lireSaisieEmplacementGeoData({ ...base, altitude: "1", altitudeSource: "x".repeat(301), altitudeStatut: "" })).toEqual({ ok: false, champ: "altitudeSource" });
   });
 });
