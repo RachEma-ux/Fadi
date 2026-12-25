@@ -102,6 +102,25 @@ try{
   await pas(2);
   assert.equal(lenX(await modele()),2.5);
   const sauvegardeCurseur=await accuse(repCurseur);
+  // Aide technique : la valeur change sans touche ni pointeur. Elle vaut tout de suite, et quitter le curseur la garde.
+  const [repAide]=await Promise.all([attendreEnvoi(m=>lenX(m)===3),curseur.evaluate(e=>{
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,String(Number(e.value)+1));
+    e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));
+  })]);
+  await pas(3);
+  await accuse(repAide);
+  await vue.focus();
+  assert.equal(lenX(await modele()),3,"Quitter le curseur garde la valeur posée");
+  // Touche enfoncée puis Échap : l'aperçu est abandonné, sans pas d'historique.
+  await curseur.focus();
+  await p.keyboard.down("ArrowLeft");await p.keyboard.press("Escape");await p.keyboard.up("ArrowLeft");
+  await pas(3);
+  assert.equal(lenX(await modele()),3);
+  await vue.focus();
+  const [repRetour]=await Promise.all([attendreEnvoi(m=>lenX(m)===2.5),p.keyboard.press("Control+z")]);
+  await pas(2);
+  await accuse(repRetour);
+  console.log("F18.4 curseur sans touche ni pointeur : valeur validée aussitôt, Échap abandonne, un seul pas à annuler.");
   await vue.focus();
   const attendu=garder(pose);
   const [repAnnulation]=await Promise.all([attendreEnvoi(m=>isDeepStrictEqual(m,attendu)),p.keyboard.press("Control+z")]);

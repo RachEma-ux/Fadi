@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ErreurHote, type HoteWorker } from "./hote-worker";
+import { lireEnveloppe, LONGUEUR_ERREUR_MAX } from "./enveloppe-worker";
+import { ErreurHote, type DemandeWorker, type HoteWorker, type ReponseWorker } from "./hote-worker";
 import { executeurGroupe, versErreurTache } from "./pool";
+import { brancher, type PorteeWorker } from "./protocole-worker";
 
 /** Hôte factice : rend la valeur ou l'erreur prévue, note les options reçues. */
 function hote(rendu: () => Promise<unknown>): { hote: HoteWorker; options: { compterEchec: boolean }[] } {
@@ -24,6 +26,21 @@ describe("cœur neutre du groupe de Workers (lib/calcul, ADR-COMPUTE-01)", () =>
     expect(await ex(demande(1))).toBe("b");
     expect(await ex(demande(3, true))).toBe("b");
     expect(b.options.map((o) => o.compterEchec)).toEqual([true, false]);
+  });
+
+  it("texte d'erreur long, message sans identifiant, nature inconnue : une seule réponse bornée, jamais une panne du Worker", async () => {
+    const reponses: ReponseWorker[] = [];
+    const portee: PorteeWorker = { onmessage: null, postMessage: (m) => { reponses.push(m); } };
+    brancher(portee, { long: { executer: () => { throw new Error("e".repeat(5000)); } }, court: { executer: () => 7 } });
+    const envoyer = (data: unknown) => portee.onmessage!({ data } as MessageEvent<DemandeWorker>);
+    for (const data of [null, undefined, "texte", {}, { id: "1", nature: "court" }, { id: 0, nature: "court" }]) await envoyer(data);
+    expect(reponses).toEqual([]);
+    await envoyer({ id: 1, nature: "long" });
+    await envoyer({ id: 2, nature: "court" });
+    await envoyer({ id: 3, nature: "n".repeat(5000) });
+    await envoyer({ id: 4 });
+    expect(reponses.map(lireEnveloppe).map((r) => r.ok && [r.id, r.type])).toEqual([[1, "erreur"], [2, "valeur"], [3, "erreur"], [4, "erreur"]]);
+    expect((reponses[0] as { erreur: string }).erreur).toHaveLength(LONGUEUR_ERREUR_MAX);
   });
 
   it("traduction des erreurs de l'hôte", () => {

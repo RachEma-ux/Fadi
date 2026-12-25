@@ -46,8 +46,10 @@ export function executeurHotes(hotes: readonly HoteWorker[]): Executeur {
   return executeurGroupe(hotes, (nature) => {
     const fin = ressourcesStudio.utiliser("calcul", `tache:${nature}:${++n}`);
     const mesure = nature === "feuille.composer" ? perfStudio.debut("PERF-08", { nature }) : null;
-    return (issue) => { mesure?.fin({ issue }); fin(); };
-  });
+    // Un abonné de la mesure qui lève ne retient jamais le moteur.
+    return (issue) => { try { mesure?.fin({ issue }); } finally { fin(); } };
+    // Un document de Studio et ses options sont des états immuables, repérés par leur révision : aucune copie de plus.
+  }, { chargeImmuable: true });
 }
 
 let hotes: HoteWorker[] | null = null;

@@ -10,6 +10,12 @@
 /** Taille maximale d'un message d'erreur venu d'un Worker (borne choisie par Fadi, au-delà : refusé). */
 export const LONGUEUR_ERREUR_MAX = 2000;
 
+/** Message d'une erreur, borné à ce que `lireEnveloppe` admet : un texte long ne coûte que sa demande. */
+export function borneErreur(e: unknown): string {
+  const texte = e instanceof Error ? String(e.message) : String(e);
+  return texte.length <= LONGUEUR_ERREUR_MAX ? texte : `${texte.slice(0, LONGUEUR_ERREUR_MAX - 1)}…`;
+}
+
 export type EnveloppeLue =
   | { ok: true; id: number; type: "progression"; progression: { etape: string; fait?: number; total?: number } }
   | { ok: true; id: number; type: "valeur"; valeur: unknown }

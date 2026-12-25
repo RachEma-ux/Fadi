@@ -1,7 +1,7 @@
 import { expect,it } from "vitest";
 import { definirPoseDynamique,mesurerEntreFaces,mesurerFaceAjustement } from "./ajuster-dynamique.js";
 import { ajouterRectangle,copier,grouper,modeleVide,pousserTirer } from "./geometrie-libre.js";
-import { boiteDefinition,definirDynamique,definirParametre,estComposantDynamique,positionOptionDynamique } from "./composants-dynamiques.js";
+import { POSITIONS_PLAGE_MAX,boiteDefinition,definirDynamique,definirParametre,estComposantDynamique,estPlageOptionDynamique,estPlageOptionSaisissable,positionOptionDynamique } from "./composants-dynamiques.js";
 import { lireModelePlanche } from "./delta.js";
 const v=(x:number,y:number,z:number)=>({x,y,z});
 const k=Math.SQRT1_2, M=100_000;
@@ -81,4 +81,14 @@ it("valide minimum, maximum et pas dans le modèle, y compris après enregistrem
   expect(faux.modele).toBe(valide);
   expect(faux.erreurs[0]?.cle).toBe("option-hors-plage");
   expect(estComposantDynamique({...initial,parametres:[{...initial.parametres[0],option:{libelle:"Invalide",plage:{...p,pas:-1}}}]})).toBe(false);
+});
+it("borne à la saisie le nombre de pas d'une plage, sans rendre illisible une plage déjà enregistrée (suivi de #877)",()=>{
+  expect(POSITIONS_PLAGE_MAX).toBe(10_000);
+  expect(estPlageOptionSaisissable({minimum:0,maximum:10_000,pas:1})).toBe(true);
+  expect(estPlageOptionSaisissable({minimum:0,maximum:1,pas:.0001})).toBe(true);
+  expect(estPlageOptionSaisissable({minimum:0,maximum:10_001,pas:1})).toBe(false);
+  expect(estPlageOptionSaisissable({minimum:0,maximum:1e15,pas:1})).toBe(false);
+  expect(estPlageOptionSaisissable({minimum:0,maximum:1,pas:-1})).toBe(false);
+  expect(estPlageOptionDynamique({minimum:0,maximum:1e6,pas:1})).toBe(true);
+  expect(estComposantDynamique({parametres:[{nom:"L",valeur:"0",option:{libelle:"L",plage:{minimum:0,maximum:1e6,pas:1}}}],regles:[]})).toBe(true);
 });

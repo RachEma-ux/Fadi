@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { NOMBRES } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
+import { heureDeReprise } from "./assistant-reprise";
 import { assistantClient as client, ErreurAssistant, type DemandeAssistant, type ProjetAssistant } from "./assistant-client";
 import "./assistant-integre.css";
 
@@ -8,7 +9,8 @@ type CleAssistant = Extract<CleMessage, `planche.agents.assistant.${string}`> ex
 const tr = (nom: CleAssistant, params?: Record<string, string>) => t(`planche.agents.assistant.${nom}`, params);
 const erreursConnues: Partial<Record<string, CleAssistant>> = {
   assistant_apercu_perime: "perime", assistant_projet_interdit: "interdit", assistant_non_configure: "non-configure",
-  assistant_transfert_refuse: "refuse", assistant_service_indisponible: "indisponible", not_found: "refuse",
+  assistant_transfert_refuse: "refuse", assistant_service_indisponible: "indisponible",
+  quota_exceeded: "quota", assistant_quota_non_configure: "quota-absent", not_found: "refuse",
 };
 type Apercu = Awaited<ReturnType<typeof client.apercu>>;
 type Sortie = Awaited<ReturnType<typeof client.generer>>;
@@ -23,6 +25,8 @@ function Chevron({ ouvert }: { ouvert: boolean }) {
 const cout = (centimes: number) => new Intl.NumberFormat(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(centimes / 100);
 const message = (err: unknown) => {
   const code = err instanceof ErreurAssistant ? err.code : "";
+  if (code === "quota_exceeded" && err instanceof ErreurAssistant && err.reessayerDansS !== null)
+    return tr("quota-apres", { heure: heureDeReprise(new Date(), err.reessayerDansS) });
   return tr(Object.hasOwn(erreursConnues, code) ? erreursConnues[code] ?? "erreur" : "erreur");
 };
 
@@ -195,6 +199,7 @@ function Reglages({ onChange, actif }: { onChange: () => void; actif: boolean })
   };
   return <form className="planche-assistant-formulaire" data-planche-assistant-administration onSubmit={e => { e.preventDefault(); void sauver(false); }}>
     <h5>{tr("administration")}</h5><p>{tr("bdd")}</p>
+    {d && !d.quotaConfigure && <p role="alert" data-planche-assistant-quota-absent>{tr("quota-absent")}</p>}
     {d && <fieldset disabled={attente || actif}>
       {!d.services.length && <p>{tr("aucun-service")}</p>}
       <label>{tr("service")}<select required value={service} onChange={e => setService(e.target.value)}>

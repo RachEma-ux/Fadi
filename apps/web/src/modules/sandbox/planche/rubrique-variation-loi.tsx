@@ -112,6 +112,10 @@ export function RubriqueVariationLoi({ modele, ids, dans, contexteAvant, lecture
   const confirmer = async () => {
     if (!candidat?.ok || candidat.apres === modele || charge || lecture) return;
     let apres = candidat.apres;
+    // Suivi de #877 : l'original est rangé au compte pour toujours (/sandbox/fonds n'efface rien), donc on refuse un
+    // aperçu déjà périmé AVANT l'envoi. Un changement de la Planche pendant l'envoi reste possible : l'original est
+    // alors gardé sans loi, ce qui est accepté (il n'est rattaché à rien et ne change pas la Planche).
+    if (courant.current !== candidat) { setMessage("perime"); return; }
     if (genre === "image" && image) {
       setCharge(true);
       try {

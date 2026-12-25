@@ -9,7 +9,8 @@
  * - Annulation par `AbortSignal` : le calcul est synchrone dans le Worker, seul son arrêt le libère. La demande
  *   annulée est rejetée (`annulee`), le Worker est arrêté sans compter d'échec et les autres demandes en cours sont
  *   renvoyées au Worker suivant, avec un délai qui repart de zéro. Les charges sont toujours copiées vers le Worker,
- *   jamais transférées : un renvoi retrouve donc des données intactes.
+ *   jamais transférées, et figées à la soumission : un renvoi retrouve donc les données de la demande, même si
+ *   l'appelant a modifié son objet entre-temps.
  * - Reprise après échec : une erreur fatale, une réponse illisible ou un délai dépassé arrêtent le Worker ; après
  *   `echecsMax` échecs consécutifs sans réponse réussie, le Worker n'est plus relancé pour la session : les demandes
  *   suivantes passent par l'exécution directe (`direct`, mêmes fonctions, sur le fil principal) — `repli` le signale
@@ -26,7 +27,8 @@
  * - Validation applicative (EX-063) : chaque message reçu passe par `lireEnveloppe` (forme de l'enveloppe) puis, pour
  *   une valeur, par le validateur de sa nature (`valider`, injecté ; pour Studio : `validation-messages.ts`). Un message mal formé arrête le
  *   Worker comme une réponse illisible ; une valeur bien formée mais forgée (outil hors registre, indice hors des
- *   sommets…) rejette ses demandes (`invalide`) et arrête le Worker : elle n'est jamais rendue.
+ *   sommets…) rejette ses demandes (`invalide`) et arrête le Worker : elle n'est jamais rendue. L'exécution directe
+ *   passe par le même validateur.
  *
  * - Budget de la page (`budget.ts`) : l'hôte prend une place tant que son Worker calcule, une demande remplacée comprise,
  *   et la rend au repos ou à l'arrêt. Une demande qui attend une place n'est pas envoyée : son délai ne court pas.
@@ -34,7 +36,7 @@
  * Ni React ni DOM : seulement l'API Worker (injectée par `creer`).
  */
 import { budgetNavigateur, type BudgetCalcul } from "./budget";
-import { lireEnveloppe } from "./enveloppe-worker";
+import { borneErreur, lireEnveloppe } from "./enveloppe-worker";
 import { posterAvecTransfert } from "./transferts";
 
 export interface Progression {
@@ -89,7 +91,7 @@ export interface OptionsHote {
   /** Présence de l'API Worker (injectable pour les tests). */
   workerDisponible?: () => boolean;
   /**
-   * Validation applicative de la valeur rendue par le Worker pour une nature (EX-063) : null = acceptée, sinon motif.
+   * Validation applicative de la valeur rendue pour une nature, par le Worker ou en direct (EX-063) : null = acceptée, sinon motif.
    * Absente : seule l'enveloppe est validée.
    */
   valider?: (nature: string, valeur: unknown) => string | null;
@@ -121,6 +123,8 @@ export interface OptionsDemande {
    * Worker est arrêté pour une autre demande, elle est rejetée « interrompu ». Sans Worker, la charge est lue sur place.
    */
   transfert?: readonly ArrayBuffer[];
+  /** Vrai : l'appelant garantit que la charge ne changera plus (modèle immuable) ; elle n'est pas copiée une seconde fois. */
+  chargeImmuable?: boolean;
 }
 
 interface Attente {
@@ -148,6 +152,7 @@ const MESSAGES: Record<Exclude<CodeErreurHote, "calcul">, string> = {
   invalide: "Réponse du calcul refusée par la validation ; il sera relancé à la prochaine demande.",
   indisponible: "Calcul hors du fil principal indisponible : trois échecs consécutifs ; rechargez la page pour réessayer.",
 };
+const NON_TRANSMISSIBLE = "Données du calcul non transmissibles au Worker.";
 const erreur = (code: Exclude<CodeErreurHote, "calcul">) => new ErreurHote(code, MESSAGES[code]);
 
 export class HoteWorker {
@@ -185,6 +190,15 @@ export class HoteWorker {
 
   demander<T>(nature: string, charge: unknown, o: OptionsDemande = {}): Promise<T> {
     if (o.signal?.aborted) return Promise.reject(erreur("annulee"));
+    // Une charge à tampons transférés n'appartient déjà plus à l'appelant ; copiée, elle ne porterait plus ces tampons.
+    if (!o.chargeImmuable && !o.transfert?.length) {
+      try {
+        charge = structuredClone(charge);
+      } catch {
+        // Charge non clonable : erreur de la demande seule, le Worker reste sain.
+        return Promise.reject(new ErreurHote("calcul", NON_TRANSMISSIBLE));
+      }
+    }
     const id = this.suivant++;
     const precedente = o.canal === undefined ? undefined : this.canaux.get(o.canal);
     if (o.canal !== undefined) {
@@ -310,7 +324,7 @@ export class HoteWorker {
       this.envoyees.add(id);
     } catch {
       // Charge non clonable : erreur de la demande seule, le Worker reste sain.
-      this.ecarter(id, new ErreurHote("calcul", "Données du calcul non transmissibles au Worker."));
+      this.ecarter(id, new ErreurHote("calcul", NON_TRANSMISSIBLE));
     }
   }
 
@@ -324,10 +338,12 @@ export class HoteWorker {
     try {
       const v = await direct(nature, charge, (p) => { if (!ecartee()) o.surProgression?.(p); });
       if (ecartee()) throw erreur(o.signal?.aborted ? "annulee" : "remplacee");
+      const motif = this.options.valider?.(nature, v) ?? null;
+      if (motif !== null) { this.refus.push(`${nature} : ${motif}`); throw erreur("invalide"); }
       return v as T;
     } catch (e) {
       if (e instanceof ErreurHote) throw e;
-      throw new ErreurHote("calcul", e instanceof Error ? e.message : String(e));
+      throw new ErreurHote("calcul", borneErreur(e));
     } finally {
       this.liberer(id, o.canal);
     }

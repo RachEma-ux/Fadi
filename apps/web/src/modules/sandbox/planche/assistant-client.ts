@@ -8,9 +8,9 @@ type ReglagesAssistant = { service: string; plafondCentimes: number; devise: str
 /** Projet du compte, réduit à ce que l'assistant lit (choix du projet destinataire). */
 export type ProjetAssistant = { id: string; name: string; role: string };
 
-/** Refus du serveur ou absence de réponse : `code` reprend le champ `error` de la réponse. */
+/** Refus du serveur ou absence de réponse : `code` reprend le champ `error` de la réponse, `reessayerDansS` son délai s'il est donné. */
 export class ErreurAssistant extends Error {
-  constructor(readonly code: string) {
+  constructor(readonly code: string, readonly reessayerDansS: number | null = null) {
     super(code);
   }
 }
@@ -25,7 +25,11 @@ async function appel<T>(adresse: string, init?: RequestInit): Promise<T> {
   }
   if (r.status === 204) return undefined as T;
   const corps = (await r.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!r.ok) throw new ErreurAssistant(typeof corps?.["error"] === "string" ? corps["error"] : `http_${r.status}`);
+  if (!r.ok) {
+    const delai = corps?.["retryAfterSeconds"];
+    throw new ErreurAssistant(typeof corps?.["error"] === "string" ? corps["error"] : `http_${r.status}`,
+      typeof delai === "number" && Number.isFinite(delai) && delai > 0 ? delai : null);
+  }
   return corps as T;
 }
 const envoyer = <T>(route: string, body: unknown, method = "POST", keepalive = false) => appel<T>(racine + route, { method, body: JSON.stringify(body), keepalive });
@@ -35,6 +39,6 @@ export const assistantClient = {
   apercu: (d: DemandeAssistant) => envoyer<EngagementAssistant>("/apercu", d),
   refuser: (apercu: string) => envoyer<void>("/refuser", { apercu }, "POST", true),
   generer: (d: DemandeAssistant, apercu: string) => envoyer<{ texte: string; hypotheses: string[]; propositionEnAttente: boolean }>("/generer", { ...d, apercu, accord: true }),
-  reglages: () => appel<{ reglages: ReglagesAssistant | null; services: {id: string; destinataire: string; retentionMinutes: number; devise: string}[] }>(racine + "/reglages"),
+  reglages: () => appel<{ reglages: ReglagesAssistant | null; services: {id: string; destinataire: string; retentionMinutes: number; devise: string}[]; quotaConfigure: boolean }>(racine + "/reglages"),
   sauvegarder: (reglages: ReglagesAssistant | null) => envoyer<void>("/reglages", { reglages }, "PUT"),
 };

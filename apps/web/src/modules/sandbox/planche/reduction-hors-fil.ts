@@ -13,6 +13,7 @@ import { messageCalcul } from "./message-calcul";
 import { ErreurHote, HoteWorker } from "../../../lib/calcul/hote-worker";
 import { executerDirectement } from "../../../lib/calcul/protocole-worker";
 import { NATURE_REDUCTION, TRAITEMENTS_REDUCTION, type DemandeReduction, type ReponseReduction } from "./reduction-traitements";
+import { validerValeurReduction } from "./validation-reduction";
 import { NATURE_VOLUME, type ReponseVolume } from "./volume-traitements";
 
 /** Durée de calcul au plus (maquette : « au plus 5 s »). */
@@ -65,11 +66,12 @@ export function calculerReduction(contenu: Contexte, nom: string, options: Optio
     creer: () => { if (!t) throw new Error("Worker absent"); return t; },
     delaiMs: DELAI_REDUCTION_MS,
     workerDisponible: () => t !== undefined,
+    valider: validerValeurReduction,
     ...(t ? {} : { direct: executerDirectement(TRAITEMENTS_REDUCTION) }),
   });
   const arret = new AbortController();
   const demande: DemandeReduction = { contenu, nom, options, occurrences, echelle };
-  const issue = hote.demander<ReponseReduction>(NATURE_REDUCTION, demande, { signal: arret.signal })
+  const issue = hote.demander<ReponseReduction>(NATURE_REDUCTION, demande, { signal: arret.signal, chargeImmuable: true })
     .then((r): IssueReduction => ({ genre: "fini", resultat: r.resultat, ms: r.ms }), issueDepuisErreur)
     .finally(() => hote.arreter());
   return { issue, annuler: () => arret.abort() };
@@ -89,9 +91,10 @@ export function recalculerVolumeHorsFil(travail: TravailRecalculVolume): { reado
   const hote = new HoteWorker({
     creer: () => new Worker(new URL("./reduction-maillage.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-volume" }),
     delaiMs: DELAI_REDUCTION_MS,
+    valider: validerValeurReduction,
   });
   const arret = new AbortController();
-  const issue = hote.demander<ReponseVolume>(NATURE_VOLUME, travail, { signal: arret.signal })
+  const issue = hote.demander<ReponseVolume>(NATURE_VOLUME, travail, { signal: arret.signal, chargeImmuable: true })
     .then((r): IssueVolumeHorsFil => ({ genre: "fini", resultat: r.resultat, ms: r.ms }), (e): IssueVolumeHorsFil | null => issueDepuisErreur(e) as IssueVolumeHorsFil | null)
     .finally(() => hote.arreter());
   return { issue, annuler: () => arret.abort() };

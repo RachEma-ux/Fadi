@@ -1,16 +1,18 @@
-import { Router, type Request } from "express";
+import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { type StudioPolitiqueTransfert } from "@parcours/atelier-model/studio-agents";
 import { dansPorteeJeton } from "@parcours/sandbox-planche-model";
 import { requireAuth } from "../middleware/require-auth.js";
 import { adminEnabled, platformRefusal, requirePlatformRole } from "../lib/platform-access.js";
 import { projectOr404 } from "../lib/owned-project.js";
+import { clientIp } from "../lib/audit.js";
 import { politiqueTransfert } from "../lib/studio-illustration-externe.js";
 import { gestionnairesMcpPlanche, resoudreJetonAgentPlanche } from "../lib/sandbox-agents.js";
 import {
   ASSISTANT_AUTORISATION_MS, ASSISTANT_PORTS, assistantAutoriser, assistantDemande, assistantDisponible, assistantEmpreinte,
   assistantReglagesSchema, attendreAssistant, examinerAssistant, lierAssistant, lireSortieAssistant, nouvelApercuAssistant, type PortAssistant,
 } from "../lib/sandbox-assistant.js";
+import { corpsQuotaAssistant, quotaAssistant, type DepassementAssistant, type QuotaDeps } from "../lib/sandbox-assistant-quota.js";
 import { bancAssistant, fixerPolitiqueProjetAssistant, lirePolitiqueProjetAssistant, type BancAssistant } from "../lib/sandbox-assistant-stockage.js";
 
 export const sandboxAssistantProjetRouter = Router({ mergeParams: true });
@@ -23,7 +25,7 @@ sandboxAssistantProjetRouter.put("/", async (req, res) => {
   const p = await projectOr404(req, res, "owner"); if (!p) return;
   const r = z.object({ interdit: z.boolean() }).strict().safeParse(req.body);
   if (!r.success) { res.status(400).json({ error: "invalid_input" }); return; }
-  const refus = await fixerPolitiqueProjetAssistant(p.id, req.user!.id, r.data.interdit);
+  const refus = await fixerPolitiqueProjetAssistant(p.id, req.user!.id, r.data.interdit, clientIp(req));
   if (refus) { res.status(refus.status).json(refus.body); return; }
   res.json(r.data);
 });
@@ -34,7 +36,10 @@ type Deps = {
   politique: () => StudioPolitiqueTransfert;
   // Traverse le validateur et la file existante. N'expose jamais /accepter et ne calcule aucune commande en direct.
   proposer: (compte: string, planche: string, incarnation: string, port: Readonly<PortAssistant>, lot: unknown) => Promise<boolean>;
+  // F23.6-Q : quota par compte des générations (variables d'environnement ; absent : assistant fermé).
+  quota: QuotaDeps;
 };
+const refusQuota = (res: Response, d: DepassementAssistant) => { res.setHeader("Retry-After", String(d.reessayerDansS)); res.status(429).json(corpsQuotaAssistant(d)); };
 const empreinteSession = (req: Request) => req.sessionToken ? assistantEmpreinte(req.sessionToken) : null;
 
 async function proposerParLaFile(compte: string, planche: string, incarnation: string, port: Readonly<PortAssistant>, lot: unknown): Promise<boolean> {
@@ -56,7 +61,9 @@ export function creerSandboxAssistantRouter(d: Deps) {
       const { id, destinataire, retentionMinutes, devise, coutCentimes } = p.autorite;
       const recevable = assistantDisponible({ service: id, revision: "", plafondCentimes: coutCentimes, devise, retentionMinutes }, d.ports, politique);
       return recevable ? [{ id, destinataire, retentionMinutes, devise }] : [];
-    }) });
+    }),
+    // Condition d'ouverture : sans quota réglé sur le serveur, l'assistant reste fermé et l'administrateur le lit ici.
+    quotaConfigure: d.quota.regle() !== null });
   });
   router.put("/reglages", requirePlatformRole("admin"), async (req, res) => {
     const r = z.object({ reglages: assistantReglagesSchema.nullable() }).strict().safeParse(req.body);
@@ -65,7 +72,7 @@ export function creerSandboxAssistantRouter(d: Deps) {
       const service = assistantDisponible({ ...r.data.reglages, revision: "" }, d.ports, d.politique());
       if (!service) { res.status(422).json({ error: "assistant_non_configure" }); return; }
     }
-    await d.banc.sauver(r.data.reglages);
+    await d.banc.sauver(r.data.reglages, { compte: req.user!.id, ip: clientIp(req) });
     res.status(204).end();
   });
 
@@ -73,7 +80,7 @@ export function creerSandboxAssistantRouter(d: Deps) {
   router.get("/etat", async (req, res) => {
     const p = d.politique();
     res.json({
-      configure: assistantDisponible(await d.banc.lire(), d.ports, p) !== null,
+      configure: assistantDisponible(await d.banc.lire(), d.ports, p) !== null && d.quota.regle() !== null,
       administration: platformRefusal(req.user, "admin", adminEnabled()) === null,
     });
   });
@@ -86,6 +93,7 @@ export function creerSandboxAssistantRouter(d: Deps) {
     if (s.projet.interdit) { res.status(422).json({ error: "assistant_projet_interdit" }); return; }
     const service = assistantDisponible(s.reglages, d.ports, p);
     if (!service) { res.status(422).json({ error: "assistant_non_configure" }); return; }
+    if (!d.quota.regle()) { res.status(422).json({ error: "assistant_quota_non_configure" }); return; }
     // On vérifie qu'un accord pourrait être recevable. Il n'est ni supposé ni enregistré lors de l'aperçu.
     if (!examinerAssistant(p, service, s.projet, demande, true)) { res.status(422).json({ error: "assistant_transfert_refuse" }); return; }
     const apercu = nouvelApercuAssistant(), expireLe = new Date(Date.now() + ASSISTANT_AUTORISATION_MS);
@@ -105,35 +113,59 @@ export function creerSandboxAssistantRouter(d: Deps) {
     const r = assistantAutoriser.safeParse(req.body), session = empreinteSession(req);
     if (!r.success || !session) { res.status(400).json({ error: "invalid_input" }); return; }
     const { apercu, accord, ...demande } = r.data, compte = req.user!.id;
+    // Quota (F23.6-Q) : fermé sans règle ; un compte au-delà de sa limite est refusé avant de consommer l'aperçu.
+    const regle = d.quota.regle();
+    if (!regle) { res.status(422).json({ error: "assistant_quota_non_configure" }); return; }
+    const contexte = { compte, projet: demande.projet, planche: demande.planche, ip: clientIp(req) };
+    const avant = await d.quota.controler({ ...contexte, service: null }, regle, false);
+    if (avant) { refusQuota(res, avant); return; }
     const engagement = await d.banc.prendre(assistantEmpreinte(apercu), compte, session);
     if (!engagement) { res.status(409).json({ error: "assistant_apercu_perime" }); return; }
-    const resultat = await d.banc.verifier(compte, demande.projet, demande, async s => {
+    // 1. Décision sous verrou (projet, droits, Planche, réglages, engagement), transaction aussitôt validée. Aucun appel
+    //    externe n'est fait pendant que le verrou du projet et une connexion du pool sont tenus (suivi de #877, P1-1).
+    const decide = await d.banc.verifier(compte, demande.projet, demande, async (s, tx) => {
       const p = d.politique(), service = assistantDisponible(s.reglages, d.ports, p);
       if (!service || !examinerAssistant(p, service, s.projet, demande, accord) || lierAssistant(demande, service, s.projet, p, apercu) !== engagement)
         return { sorte: "refus" } as const;
-      try {
-        const brut = await attendreAssistant(signal => service.port.generer(Object.freeze({
-          texte: demande.texte, plafondCentimes: service.reglages.plafondCentimes,
-          devise: service.reglages.devise, retentionMinutes: service.reglages.retentionMinutes,
-        }), signal), 12_000);
-        const sortie = lireSortieAssistant(brut, service, demande.version);
-        return sortie ? { sorte: "resultat", sortie, port: service.port } as const : { sorte: "echec" } as const;
-      } catch {
-        // Aucune URL, clé, sortie ni erreur du port ne fuit dans le journal ou la réponse. Jamais de nouvelle tentative.
-        return { sorte: "echec" } as const;
-      }
+      // Réservation du quota (F23.6-Q) sous ce verrou, juste avant l'appel : la génération compte dès qu'elle est
+      // décidée. Même transaction : ni seconde connexion, ni réservation gardée si la décision n'est pas validée.
+      const depasse = await d.quota.controler({ ...contexte, service: service.port.autorite.id }, regle, true, tx);
+      if (depasse) return { sorte: "quota", depasse } as const;
+      return { sorte: "decide", service, projet: s.projet } as const;
     });
-    if (!resultat || resultat.sorte === "refus") { res.status(409).json({ error: "assistant_apercu_perime" }); return; }
-    if (resultat.sorte === "echec") { res.status(424).json({ error: "assistant_service_indisponible" }); return; }
-    const { texte, hypotheses, proposition } = resultat.sortie;
+    if (!decide || decide.sorte === "refus") { res.status(409).json({ error: "assistant_apercu_perime" }); return; }
+    if (decide.sorte === "quota") { refusQuota(res, decide.depasse); return; }
+    const { service } = decide;
+    // 2. Appel du port, hors transaction.
+    let sortie: ReturnType<typeof lireSortieAssistant>;
+    try {
+      const brut = await attendreAssistant(signal => service.port.generer(Object.freeze({
+        texte: demande.texte, plafondCentimes: service.reglages.plafondCentimes,
+        devise: service.reglages.devise, retentionMinutes: service.reglages.retentionMinutes,
+      }), signal), 12_000);
+      sortie = lireSortieAssistant(brut, service, demande.version);
+    } catch {
+      // Aucune URL, clé, sortie ni erreur du port ne fuit dans le journal ou la réponse. Jamais de nouvelle tentative.
+      sortie = null;
+    }
+    if (!sortie) { res.status(424).json({ error: "assistant_service_indisponible" }); return; }
+    // 3. Relecture après la génération : même version et incarnation de la Planche, droits encore tenus, projet non
+    //    interdit entre-temps, mêmes réglages et même port. Sinon rien n'est rendu ni proposé (résultat périmé).
+    const apres = await d.banc.preparer(compte, demande.projet, demande);
+    const encore = apres && assistantDisponible(apres.reglages, d.ports, d.politique());
+    if (!apres || !encore || apres.projet.interdit || apres.projet.revision !== decide.projet.revision
+      || encore.port !== service.port || encore.reglages.revision !== service.reglages.revision) {
+      res.status(409).json({ error: "assistant_apercu_perime" }); return;
+    }
+    const { texte, hypotheses, proposition } = sortie;
     // Rien d'externe ici. La file historique relit elle-même l'incarnation consentie et la version.
     const propositionEnAttente = proposition
-      ? await d.proposer(compte, demande.planche, demande.incarnation, resultat.port, proposition).catch(() => false)
+      ? await d.proposer(compte, demande.planche, demande.incarnation, service.port, proposition).catch(() => false)
       : false;
     res.json({ texte, hypotheses, propositionEnAttente, nature: "genere_non_contractuel" });
   });
   return router;
 }
 export const sandboxAssistantRouter = creerSandboxAssistantRouter({
-  banc: bancAssistant, ports: ASSISTANT_PORTS, politique: politiqueTransfert, proposer: proposerParLaFile,
+  banc: bancAssistant, ports: ASSISTANT_PORTS, politique: politiqueTransfert, proposer: proposerParLaFile, quota: quotaAssistant,
 });
