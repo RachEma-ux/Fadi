@@ -42,8 +42,11 @@ export interface FormuleManuelle {
   readonly formule: string;
 }
 
+/** Écart, retraits et seuils : au micron. */
 const ecrireNombre = (n: number): string => String(Number(n.toFixed(6)));
-const ecrireValeur = (v: ValeurDynamique): string => (typeof v === "number" ? ecrireNombre(v) : `"${v.replace(/[\\"]/g, "\\$&")}"`);
+/** Une valeur se compare à celle du paramètre : elle s'écrit en entier, sans exposant (les formules ne le lisent pas). */
+const enEntier = (n: number): string => (/e/i.test(String(n)) ? n.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 20 }) : String(n));
+const ecrireValeur = (v: ValeurDynamique): string => (typeof v === "number" ? enEntier(v) : `"${v.replace(/[\\"]/g, "\\$&")}"`);
 
 const longueurUtile = (c: Pick<ComportementRepeter, "longueur" | "debut" | "fin">): string => {
   const retraits = [c.debut, c.fin].filter((x) => x !== null).map((x) => `-${ecrireNombre(x)}`).join("");
@@ -103,7 +106,9 @@ function lireRepeter(dyn: ComposantDynamique, objet: Id, copies: string): Compor
 function lireMontrer(dyn: ComposantDynamique, objet: Id, formule: string): ComportementMontrer | null {
   const m = CONDITION.exec(normaliser(formule));
   const parametre = m && nomExact(dyn, m[1]!), valeur = m && lireValeur(m[2]!);
-  return parametre && valeur !== null ? { type: "montrer", objet, parametre, valeur } : null;
+  if (!parametre || valeur === null) return null;
+  const c: ComportementMontrer = { type: "montrer", objet, parametre, valeur };
+  return memeFormule(formulesComportement(c).regles[0]!.formule, formule) ? c : null;
 }
 
 function lireClic(dyn: ComposantDynamique, source: string): ComportementClic | null {
@@ -111,7 +116,10 @@ function lireClic(dyn: ComposantDynamique, source: string): ComportementClic | n
     const actions = lireSurClic(source), [a] = actions;
     if (!a || actions.length !== 1 || a.action !== "ALTER" || a.valeurs.length !== 2) return null;
     const parametre = nomExact(dyn, a.parametre), [u, v] = a.valeurs.map(lireValeur);
-    return parametre && u !== null && u !== undefined && v !== null && v !== undefined ? { type: "clic", parametre, valeurs: [u, v] } : null;
+    if (!parametre || u === null || u === undefined || v === null || v === undefined) return null;
+    const c: ComportementClic = { type: "clic", parametre, valeurs: [u, v] };
+    // Le nom du paramètre est entre guillemets : sa casse est celle de la source.
+    return memeFormule(formulesComportement({ ...c, parametre: a.parametre }).surClic!, source) ? c : null;
   } catch {
     return null;
   }
@@ -130,13 +138,19 @@ export function lireComportements(dyn: ComposantDynamique): readonly (Comporteme
 
 const attributsDe = (c: Comportement): readonly string[] => (c.type === "repeter" ? ["Copies", c.direction] : c.type === "montrer" ? ["Hidden"] : []);
 
-/** Le composant sans ce que la fiche avait écrit. */
+/** Le composant sans ce que la fiche avait écrit. Une autre règle du même attribut, venue d'un autre fichier, reste. */
 export function retirerComportement(dyn: ComposantDynamique, c: Comportement): ComposantDynamique {
   if (c.type === "clic") {
     const { surClic: _s, ...sans } = dyn;
     return sans;
   }
-  return { ...dyn, regles: dyn.regles.filter((r) => r.objet !== c.objet || !attributsDe(c).includes(r.attribut)) };
+  const ecrites = c.type === "repeter" ? [...reglesRepeter(c), ...reglesRepeter(c, false)] : formulesComportement(c).regles;
+  const regles = [...dyn.regles];
+  for (const attribut of attributsDe(c)) {
+    const i = regles.findIndex((r) => r.objet === c.objet && r.attribut === attribut && ecrites.some((e) => e.attribut === attribut && memeFormule(e.formule, r.formule)));
+    if (i >= 0) regles.splice(i, 1);
+  }
+  return { ...dyn, regles };
 }
 
 /**
@@ -149,7 +163,7 @@ export function ecrireComportement(dyn: ComposantDynamique, c: Comportement, anc
   const occupes = attributsDe(c).filter((a) => reste.regles.some((r) => r.objet === c.objet && r.attribut === a));
   if (occupes.length) return { ok: false, occupes };
   // Une fiche modifiée garde sa place parmi les règles.
-  const rang = ancien && ancien.type !== "clic" ? dyn.regles.findIndex((r) => r.objet === ancien.objet && attributsDe(ancien).includes(r.attribut)) : -1;
+  const rang = ancien && ancien.type !== "clic" ? dyn.regles.findIndex((r) => !reste.regles.includes(r)) : -1;
   const regles = [...reste.regles];
   regles.splice(rang < 0 ? regles.length : rang, 0, ...formulesComportement(c).regles);
   return { ok: true, dyn: { ...reste, regles } };

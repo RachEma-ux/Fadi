@@ -153,7 +153,8 @@ function ChampValeur({ cle, parametre: p, valeur, lecture, affichage: a, changer
     const s = saisie.trim();
     if (!s) return "";
     const m = estParametreLongueur(p) ? lireLongueurUnite(s, a.unite, a.separateur) ?? lireLongueurUnite(s, a.unite, a.separateur === "." ? "," : ".") : null;
-    return JSON.stringify(m === null ? evaluerSaisie(s.replace(/^=+/, ""), { valeur: () => undefined }) : Number(m.toFixed(6)));
+    // Neuf décimales, comme le moteur lit la valeur du paramètre.
+    return JSON.stringify(m === null ? evaluerSaisie(s.replace(/^=+/, ""), { valeur: () => undefined }) : Number(m.toFixed(9)));
   };
   const texte = courante === null ? "" : direValeur(p, courante, a);
   return (

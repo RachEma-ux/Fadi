@@ -62,6 +62,26 @@ describe("DC-3 : fiche et règles", () => {
     expect(lireComportements({ ...dyn, regles: [formulesComportement(repeter(objet)).regles[0]!, { objet, attribut: "Z", formule: "=Copy*0.3" }] })[0]!.type).toBe("formule");
   });
 
+  it("une valeur précise s'écrit en entier ; une écriture que la fiche changerait reste une formule", () => {
+    const { objet, dyn } = etagere("4.7625 mm");
+    for (const valeur of [0.0047625, 1 / 3, -0.0000001, 1e-9]) {
+      const c: Comportement = { type: "montrer", objet, parametre: "Hauteur", valeur }, clic: Comportement = { type: "clic", parametre: "Hauteur", valeurs: [valeur, 2] };
+      expect(lireComportements(ecrire(ecrire(dyn, c), clic))).toEqual([c, clic]);
+      expect(formulesComportement(c).regles[0]!.formule).not.toMatch(/\de/);
+    }
+    const formule = (f: string) => lireComportements({ ...dyn, regles: [{ objet, attribut: "Hidden", formule: f }], surClic: 'ALTER("Hauteur", 1.50, 2)' }).map((c) => c.type);
+    expect(formule("=IF(Hauteur=0.0047625,0,1)")).toEqual(["montrer", "formule"]);
+    expect(formule("=IF(Hauteur=0.50,0,1)")).toEqual(["formule", "formule"]);
+  });
+
+  it("deux règles du même attribut : la fiche ne retire que la sienne", () => {
+    const { objet, dyn } = etagere();
+    const main = { objet, attribut: "Hidden" as const, formule: "=IF(Hauteur>1,0,1)" }, c: Comportement = { type: "montrer", objet, parametre: "Porte", valeur: "Oui" };
+    const deux = { ...dyn, regles: [main, ...formulesComportement(c).regles] };
+    expect(retirerComportement(deux, c).regles).toEqual([main]);
+    expect(ecrireComportement(deux, { ...c, valeur: "Non" }, c)).toEqual({ ok: false, occupes: ["Hidden"] });
+  });
+
   it("modifier garde la place parmi les règles ; supprimer ne retire que les siennes", () => {
     const { objet, dyn } = etagere();
     const autre = [{ objet, attribut: "LenX" as const, formule: "=1" }, { objet, attribut: "LenY" as const, formule: "=0.3" }];
@@ -109,6 +129,8 @@ describe("DC-3 : l'effet annoncé est celui du dessin", () => {
     const e = etagere();
     expect(effet(e, { type: "montrer", objet: e.objet, parametre: "Porte", valeur: "Oui" })).toMatchObject({ visible: true, erreurs: [] });
     expect(effet(e, { type: "montrer", objet: e.objet, parametre: "Porte", valeur: "Non" })).toMatchObject({ visible: false });
+    const fin = etagere("4.7625 mm");
+    expect(effet(fin, { type: "montrer", objet: fin.objet, parametre: "Hauteur", valeur: 0.0047625 })).toMatchObject({ visible: true, erreurs: [] });
   });
 
   it("au clic : les deux prochaines valeurs, et une longueur garde son unité", () => {
