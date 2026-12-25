@@ -42,6 +42,7 @@ import { AVIS_IMPRESSION_BLOQUEE, FicheObjet, imprimerFiche, refusImpressionFich
 import { GestionDonnees, rangementDepuis } from "./panneaux/donnees";
 import { MiseADisposition, type BrouillonJeu, type LegendeBornage } from "./panneaux/MiseADisposition";
 import { AdministrationRoles } from "./panneaux/AdministrationRoles";
+import { AdministrationCopie } from "./panneaux/AdministrationCopie";
 import { AdministrationSources } from "./panneaux/AdministrationSources";
 import { AdministrationVersions } from "./panneaux/AdministrationVersions";
 import { GabaritsContexte } from "./panneaux/GabaritsContexte";
@@ -145,7 +146,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // T12-3 r1 : légende du bornage du jeu de contexte en préparation (onglet « Mettre à disposition »).
   const [legendeBornage, setLegendeBornage] = useState<LegendeBornage | null>(null);
   // Écran de « Administration GeoData » ouvert depuis ☰, un seul à la fois : gabarits (T12-4), versions (B7-1), rôles (B7-2), sources (B7-3).
-  const [administration, setAdministration] = useState<"gabarits" | "versions" | "roles" | "sources" | null>(null);
+  const [administration, setAdministration] = useState<"gabarits" | "versions" | "roles" | "sources" | "copie" | null>(null);
   const conteneurCarte = useRef<HTMLDivElement>(null);
   const moteur = useRef<MoteurCarte | null>(null);
   // Composition courante lue par le moteur à sa création (chargé de façon asynchrone, après une éventuelle réouverture).
@@ -1470,6 +1471,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       ...(gereRoles ? [{ cle: "roles", libelle: "Rôles GeoData", action: () => setAdministration("roles") }] : []),
       ...(responsablePublication ? [{ cle: "versions", libelle: "Publication des versions", action: () => setAdministration("versions") }] : []),
       ...(activeSources ? [{ cle: "sources", libelle: "Sources d'acquisition", action: () => setAdministration("sources") }] : []),
+      ...(responsablePublication ? [{ cle: "copie", libelle: "Copie du terrain", action: () => setAdministration("copie") }] : []),
     ] }] : []),
   ];
   const coucheDeTable = coucheTable ? couchesConnues.get(coucheTable) : undefined;
@@ -1835,6 +1837,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
         {administration === "gabarits" && administrateurGeoData && <GabaritsContexte onFermer={() => setAdministration(null)} />}
         {administration === "roles" && gereRoles && <AdministrationRoles onFermer={() => setAdministration(null)} />}
         {administration === "sources" && activeSources && <AdministrationSources onFermer={() => setAdministration(null)} />}
+        {administration === "copie" && responsablePublication && <AdministrationCopie onFermer={() => setAdministration(null)} />}
         {administration === "versions" && responsablePublication && <AdministrationVersions zones={zones} onChange={chargerCatalogue}
           onOuvrirZones={() => { setAdministration(null); afficherVolet("etudes"); }} onFermer={() => setAdministration(null)} />}
         {bordVisite && <TableauDeBord onglet={ongletPage === "cartes" || ongletPage === "fiche" || ongletPage === "source" ? "chiffres-cles" : ongletPage} visible={ongletPage !== "cartes" && ongletPage !== "fiche" && ongletPage !== "source"} paysCourant={paysCourant} paysPret={paysListe !== null || erreurTerritoires !== null} zoneCarte={zoneCarte} zoneEtude={zoneActive?.nom ?? null} />}
