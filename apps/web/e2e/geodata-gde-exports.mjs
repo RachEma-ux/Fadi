@@ -144,7 +144,7 @@ try {
     await panneau.waitFor();
     const verdict = panneau.locator("[data-gd-export-verdict]");
     const telecharger = panneau.locator("[data-gd-export-telecharger]");
-    const demandeCalqueBeta = {revision:1, format:"svg", calque:"beta"};
+    const demandeCalqueBeta = {revision:1, format:"svg", calque:"beta", ...(lang === "en" ? {langue:"en"} : {})};
     const estDemandeCalqueBeta = r => {
       if (r.request().method() !== "POST" ||
           new URL(r.url()).pathname !== "/geodata/api/diagrammes/essai/1/exports") return false;
@@ -152,7 +152,7 @@ try {
       return corps.format === demandeCalqueBeta.format && corps.calque === demandeCalqueBeta.calque;
     };
     await panneau.locator('[data-gd-export-verdict="autorise"]').waitFor();
-    assert.deepEqual(demandes.at(-1), {revision:1, format:"svg"});
+    assert.deepEqual(demandes.at(-1), {revision:1, format:"svg", ...(lang === "en" ? {langue:"en"} : {})});
     assert.equal(await d.locator(".gd-edition").count(), 0);
     assert.match(await verdict.innerText(), new RegExp(t("Export autorisé par le serveur","Export authorised by the server")));
     assert.match(await verdict.innerText(), /Cours d'eau \(synthétique\) \/ Licence essai \/ Jeu témoin/);

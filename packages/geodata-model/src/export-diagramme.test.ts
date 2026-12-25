@@ -193,12 +193,12 @@ describe("GDE-L05 · encodeurs", () => {
 describe("Feuille L04 exportée (PLA-514)", () => {
   const relief: NonNullable<FeuilleExport["relief"]> = {
     versionId: "terrain-t", equidistance: 5, titre: "Témoin / T03",
-    credits: ["Terrain synthétique / terrain-t / Fadi, essai / Licence d'essai", "Pas du terrain 0,25 m / Équidistance 5 m", "Lacunes du terrain non évaluées"],
+    credits: ["Terrain synthétique / terrain-t / Fadi, essai / Licence d'essai", "Référence fictive"], pas: 0.25,
     courbes: [500, 505, 510].map((altitude, i) => ({
       altitude, maitresse: altitude === 500, geometrie: { type: "MultiLineString", coordinates: [[[6.6, 46.502 + i * 0.002], [6.605, 46.503 + i * 0.002], [6.61, 46.502 + i * 0.002]]] },
     })),
   };
-  const feuille = (f: Partial<FeuilleExport> = {}): FeuilleExport => ({ gabarit: "situation", orientation: "paysage", legende: "droite", relief: null, annotations: 0, ...f });
+  const feuille = (f: Partial<FeuilleExport> = {}): FeuilleExport => ({ gabarit: "situation", orientation: "paysage", legende: "droite", relief: null, langue: "fr", annotations: 0, ...f });
   const texte = (o: Uint8Array) => Buffer.from(o).toString("latin1");
 
   it("le plan libre ne change pas : mêmes octets avec ou sans le champ", () => {
@@ -215,7 +215,7 @@ describe("Feuille L04 exportée (PLA-514)", () => {
       expect(220 * mm).toBeGreaterThanOrEqual(COTE_PLAN_MIN_MM);
       expect(-f.x * mm).toBeGreaterThanOrEqual(11.9);
       expect((f.x + f.largeur - 220) * mm).toBeGreaterThanOrEqual(11.9);
-      for (const l of p.cartouche) {
+      for (const l of p.cartouche.slice(1)) {
         expect((l.x! - f.x) * mm).toBeGreaterThanOrEqual(11.9);
         expect((f.y + f.hauteur - l.y) * mm).toBeGreaterThanOrEqual(11.5);
         // Titre au-dessus du plan, légende à droite ou dessous, jamais dessus.
@@ -224,7 +224,7 @@ describe("Feuille L04 exportée (PLA-514)", () => {
         else expect(l.y - l.taille).toBeGreaterThan(226);
       }
       // Deux lignes d'une même colonne ne se touchent pas.
-      const lignes = p.cartouche.filter((l) => l.nature !== "titre");
+      const lignes = p.cartouche.slice(1).filter((l) => l.nature !== "titre");
       for (const [i, l] of lignes.entries()) for (const k of lignes.slice(i + 1)) if (k.x === l.x) expect(Math.abs(k.y - l.y)).toBeGreaterThan(l.taille);
       const svg = svgDiagramme(p);
       lireXml(svg);
@@ -242,7 +242,7 @@ describe("Feuille L04 exportée (PLA-514)", () => {
     const svg = svgDiagramme(p), dxf = dxfDiagramme(p);
     expect(svg).toContain(">500 m</text>");
     const ecrit = p.cartouche.map((l) => l.texte).join(" ");
-    for (const t of ["Topographie et courbes", "Courbes maîtresses", "Courbes de niveau", "Lacunes du terrain non évaluées", MENTION_ALTITUDE.fr, MENTION_ALTITUDE.en, "Annotations non incluses : 2", "Révision de la zone 3"]) expect(ecrit).toContain(t);
+    for (const t of ["Topographie et courbes", "Courbes maîtresses", "Courbes de niveau", "Lacunes du terrain non évaluées", MENTION_ALTITUDE.fr, "Pas du terrain 0,25 m / Équidistance 5 m", "Annotations non incluses : 2", "Révision de la zone 3"]) expect(ecrit).toContain(t);
     expect(dxf).toContain("\nTERRAIN_COURBES\n");
     expect(dxf).toContain("\nFEUILLE\n");
     for (const format of ["svg", "pdf", "dxf"] as const) expect(encoderExportDiagramme(p, format).octets).toEqual(encoderExportDiagramme(plan({ feuille: feuille({ gabarit: "topographie", relief, annotations: 2 }) }), format).octets);
@@ -260,5 +260,41 @@ describe("Feuille L04 exportée (PLA-514)", () => {
     for (const legende of ["droite", "dessous"] as const) expect(composerPlanDiagramme(demande({ calques: [longue], feuille: feuille({ legende }) }))).toEqual({ ok: false, motif: "legende" });
     expect(composerPlanDiagramme(demande({ feuille: feuille({ gabarit: "topographie" }) }))).toEqual({ ok: false, motif: "entree" });
     expect(composerPlanDiagramme(demande({ feuille: feuille({ relief }) }))).toEqual({ ok: false, motif: "entree" });
+  });
+
+  it("la longueur est sous la barre ; un trait pour des lignes, un rond pour des points ; police sans empattements", () => {
+    const p = plan({ feuille: feuille() });
+    const barre = p.cartouche[0]!;
+    expect(barre.texte).toMatch(/^≈ [\d,]+ k?m$/);
+    expect(barre.y).toBeGreaterThan(225 + barre.taille);
+    expect(barre.x! + barre.texte.length * barre.taille * 0.265).toBeCloseTo(35, 1);
+    expect(p.cartouche.slice(1).some((l) => l.texte.includes(barre.texte))).toBe(false);
+    expect(p.cartouche.find((l) => l.texte === "Sommets de la zone")!.rond).toBe(true);
+    const eauSeule = plan({ feuille: feuille(), calqueSeul: "eau" }).cartouche.find((l) => l.nature === "legende" && l.pastille)!;
+    expect(eauSeule.trait).toBeGreaterThan(0);
+    const svg = svgDiagramme(p);
+    lireXml(svg);
+    expect(svg).toMatch(/<svg [^>]*font-family="Helvetica, Arial, [^"]*sans-serif"/);
+  });
+
+  it("une seule langue par feuille, les textes de la source inchangés", () => {
+    const de = (langue: "fr" | "en") => plan({ feuille: feuille({ gabarit: "topographie", relief, langue, annotations: 2 }) });
+    const mots = (langue: "fr" | "en") => de(langue).cartouche.map((l) => l.texte).join(" ");
+    expect(mots("fr")).not.toMatch(/Basemap|not included|North/);
+    expect(mots("en")).not.toMatch(/Fond non|non inclus|Nord|Courbes|Sommets|Contour de|Pas du|Révision/);
+    for (const t of ["Basemap not included", "Elevation tint not included", "Terrain resolution 0.25 m / Contour interval 5 m", "Annotations not included: 2", "Licence d'essai"]) expect(mots("en")).toContain(t);
+    expect(svgDiagramme(de("en"))).toContain("Diagram oriented to the north");
+  });
+
+  it("nord : tout méridien est vertical ; échelle : juste au centre, l'écart suit la latitude, d'où « approximative »", () => {
+    for (const [sud, nord] of [[46.5, 46.51], [33, 34], [-34, -33.9]] as const) {
+      const g = { type: "Polygon", coordinates: [[[6.6, sud], [6.62, sud], [6.62, nord], [6.6, nord], [6.6, sud]]] } as const;
+      const q = projectionDiagramme(g)!;
+      expect(q.projeter(6.61, sud)[0]).toBeCloseTo(q.projeter(6.61, nord)[0], 9);
+      expect(q.projeter(6.61, nord)[1]).toBeLessThan(q.projeter(6.61, sud)[1]);
+      const metres = (lat: number) => 50 / (q.projeter(6.61, lat)[0] - q.projeter(6.6, lat)[0]) * 0.01 * Math.PI / 180 * 6_371_008.8 * Math.cos(lat * Math.PI / 180);
+      expect(metres((sud + nord) / 2) / q.barreMetres).toBeCloseTo(1, 3);
+      expect(Math.abs(metres(nord) / q.barreMetres - 1)).toBeLessThan(0.006);
+    }
   });
 });

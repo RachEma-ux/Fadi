@@ -7,6 +7,10 @@ les révisions avec feuille (Situation, Topographie ou Superposition), pour tout
 La feuille exportée est une page A4 : orientation, titre, position de la légende, courbes de niveau cotées et crédits
 du terrain sont repris. Deux éléments de l’écran ne sont pas vectoriels et le fichier le dit : la teinte d’altitude
 (« Teinte d’altitude non incluse ») et, s’il y en a, les annotations (« Annotations non incluses : n »).
+Les mots de Fadi sont écrits dans une seule langue, celle de la personne qui exporte (`langue`, français par défaut) ;
+les noms, crédits et licences des sources ne sont pas traduits. La langue n'est pas rangée : à la remise, l'empreinte
+désigne la version française ou anglaise. Le nord est exact sur toute la feuille (projection de Mercator, méridiens
+verticaux) ; la barre d'échelle est juste à la latitude centrale de la zone, d'où « approximative ».
 
 Refus motivés, enregistrés sans empreinte de fichier : légende qui ne tient pas sur la feuille (rien n’est coupé),
 trop de courbes dans le cadre, droit d’export manquant sur un calque ou sur le terrain. Une preuve de calcul illisible
