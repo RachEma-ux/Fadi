@@ -243,7 +243,8 @@ export function texteSitue(t: string): boolean {
   return COORDONNEES.some((r) => r.test(serre) || (net !== serre && r.test(net)));
 }
 
-const A_VIRGULE = /(?<!\d|\d[.,])\d{1,3}[.,]\d+(?!\d)/g;
+/** Chaque lecture possible : dans « 1,2.5,3 », rien ne dit quelle virgule sépare deux nombres. */
+const A_VIRGULE = /(?<!\d)(?=(\d{1,3}[.,]\d+)(?!\d))/g;
 const PRES = 0.02;
 /**
  * Ce texte porte-t-il, même écrit court, le couple de degrés de l'un de ces points (longitude, latitude), dans un ordre ou
@@ -252,16 +253,23 @@ const PRES = 0.02;
  */
 export function coupleEcritPresDe(t: string, points: readonly (readonly [number, number])[], ecart = 60): boolean {
   if (!points.length) return false;
-  const nombres = [...normaliserNombres(t).matchAll(A_VIRGULE)].map(({ 0: x, index }) => ({
+  const nombres = [...normaliserNombres(t).matchAll(A_VIRGULE)].map(({ 1: x = "", index }) => ({
     n: Number(x.replace(",", ".")), marge: Math.max(PRES, 1.001 * 10 ** -(x.length - 1 - x.search(/[.,]/))), debut: index, fin: index + x.length,
   }));
-  return points.some(([x, y]) => {
-    const pres = (axe: number) => nombres.filter(({ n, marge }) => Math.abs(n - Math.abs(axe)) < marge);
-    const enY = pres(y);
-    return pres(x).some((a) => enY.some((b) => a !== b && Math.max(a.debut, b.debut) - Math.min(a.fin, b.fin) <= ecart));
+  return points.some((point) => {
+    // Fin du dernier nombre proche de chaque axe : une seule lecture, quelle que soit la longueur du texte.
+    const vus = [-Infinity, -Infinity];
+    return nombres.some(({ n, marge, debut, fin }) => {
+      const pres = point.map((axe) => Math.abs(n - Math.abs(axe)) < marge);
+      const couple = pres.some((oui, k) => oui && vus[1 - k]! > -Infinity && debut - vus[1 - k]! <= ecart);
+      pres.forEach((oui, k) => { if (oui) vus[k] = fin; });
+      return couple;
+    });
   });
 }
 
+/** Virgule ou point qui suit un nombre à virgule et en précède un autre : il les sépare. */
+const ENTRE_DEUX = /(?<!\d)(\d{1,3}[.,]\d+)[.,](?=\d{1,3}[.,]\d)/g;
 const DECIMAL = /(?<![\d.,])([-+]?)(\d{1,3}[.,]\d+)(?![\d.,]\d)( ?(?:[cmk]?m[23²³]?|ha|kg|t|h|min|s|%|€|EUR|CHF|DHS?|MAD|°C|k?W|dB)(?![\p{L}\d]))?/giu;
 /** Cotes d'une porte ou d'une petite pièce : « 0,90 x 2,10 ». */
 const COTES = /(?<![\d.,+-])\d[.,]\d+ ?[x×*] ?\d[.,]\d+(?![.,]?\d)/gi;
@@ -270,7 +278,7 @@ const COTES = /(?<![\d.,+-])\d[.,]\d+ ?[x×*] ?\d[.,]\d+(?![.,]?\d)/gi;
  * permet de dire que ce n'en est pas un. Dans le doute, le texte est refusé et son auteur le récrit, avec l'unité.
  */
 export function coupleDouteux(t: string): boolean {
-  const seuls = [...normaliserNombres(t).replace(COTES, " ").matchAll(DECIMAL)].filter((m) => !m[3]).map((m) => Number(m[2]!.replace(",", ".")));
+  const seuls = [...normaliserNombres(t).replace(COTES, " ").replace(ENTRE_DEUX, "$1 ; ").matchAll(DECIMAL)].filter((m) => !m[3]).map((m) => Number(m[2]!.replace(",", ".")));
   return seuls.filter((n) => n <= 180).length > 1;
 }
 
