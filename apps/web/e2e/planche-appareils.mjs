@@ -9,6 +9,8 @@
  * - plus récente sur le serveur et modifiée ici : le dialogue de conflit déjà validé s'ouvre ;
  * - la réponse du serveur arrive avant que le dessin d'ici soit relu (ordre imposé par la recette) : le dialogue attend que
  *   votre dessin soit affiché, et « Prendre celle du serveur » met de côté ce dessin-là, pas celui de la Planche quittée ;
+ * - ce dialogue garde le clavier : Ctrl+Z ne touche pas au dessin derrière, Tab n'en sort pas ; une autre Planche ouverte
+ *   pendant l'écriture du choix ne remplace pas la version choisie ;
  * - ce dessin ne se relit pas : le dialogue le dit et ne propose que de le relire ; une autre Planche s'ouvre pendant qu'un
  *   choix s'exécute : rien d'elle ne part, le choix est abandonné et le dialogue revient avec la Planche concernée ;
  * - serveur injoignable : premier groupe seul et une ligne qui le dit ; confirmation de suppression « … de ce navigateur
@@ -46,6 +48,22 @@ try {
     window.retenirLecture = (cle) => { cleRetenue = cle; };
     window.rendreLecture = () => { cleRetenue = null; const r = rendre; rendre = []; r.forEach((f) => f()); };
     const lire = IDBObjectStore.prototype.get;
+    // `couperApres(condition)` : dès qu'une écriture qui la remplit est faite, plus rien ne s'écrit ni ne part, comme une page coupée.
+    let couperSi = null;
+    let plusRien = false;
+    window.pageCoupee = false;
+    window.couperApres = (genre, id, version, faces) => { couperSi = { genre, id, version, faces }; };
+    const ecrire = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (ligne, ...suite) {
+      if (plusRien) throw new DOMException("page coupée par la recette", "AbortError");
+      const demande = ecrire.call(this, ligne, ...suite);
+      const c = couperSi;
+      if (c && (c.genre === "dessin" ? ligne?.key === `sandbox-planche-brouillon/${c.id}` && Object.keys(JSON.parse(ligne.value).modele.racine.faces).length === c.faces : ligne?.key === "sandbox-planche-brouillon:serveur" && JSON.parse(ligne.value).versions[c.id] === c.version)) {
+        plusRien = true;
+        this.transaction.addEventListener("complete", () => { window.pageCoupee = true; });
+      }
+      return demande;
+    };
     IDBObjectStore.prototype.get = function (cle) {
       if (cle === window.lectureEchoue && --lecturesPermises < 0) throw new DOMException("lecture refusée par la recette", "DataError");
       const demande = lire.call(this, cle);
@@ -197,6 +215,18 @@ try {
   check("le dialogue décrit votre dessin, pas celui de la Planche quittée", nbLocales !== nb2 && new RegExp(`dans ce navigateur\\s*${nbLocales} faces`).test(tdial), `${nbLocales} faces attendues`);
   check("rien n'est remplacé en silence : votre dessin reste affiché", isDeepStrictEqual(await page.evaluate(() => window.fadiPlanche.modele().racine.faces), facesLocales), `${await faces()} faces`);
   await page.screenshot({ path: `${OUT}/5-conflit.png` });
+  // Le clavier reste au dialogue.
+  await page.keyboard.press("Control+z");
+  const parcours = [];
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press("Tab");
+    parcours.push(await page.evaluate(() => document.activeElement?.getAttribute("data-planche-serveur-choix") ?? "dehors"));
+  }
+  await page.keyboard.press("Shift+Tab");
+  parcours.push(await page.evaluate(() => document.activeElement?.getAttribute("data-planche-serveur-choix") ?? "dehors"));
+  check("dialogue ouvert : Tab et Maj+Tab restent dans ses trois choix", parcours.join(" ") === "deux mienne serveur deux mienne deux", parcours.join(" "));
+  await page.keyboard.press("Control+z");
+  check("dialogue ouvert : Ctrl+Z ne touche pas au dessin derrière", isDeepStrictEqual(await page.evaluate(() => window.fadiPlanche.modele().racine.faces), facesLocales), `${await faces()} faces`);
   // Un choix s'exécute (version du serveur en cours de lecture) et une autre Planche s'ouvre : rien d'elle ne part.
   const planchesAvant = JSON.stringify((await serveur()).map((p) => [p.id, p.version]).sort());
   let laisserLire;
@@ -211,11 +241,14 @@ try {
   await lectureVue;
   // Le dialogue couvre la page : le menu est actionné par le code, comme le ferait un raccourci.
   const actionner = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
-  await actionner("[data-planche-menu-ouvrir]");
-  await page.locator("[data-planche-menu-item='ouvrir']").waitFor({ state: "attached" });
-  await actionner("[data-planche-menu-item='ouvrir']");
-  await page.locator("[data-planche-ouvrir='brouillon']").waitFor({ state: "attached" });
-  await actionner("[data-planche-ouvrir='brouillon']");
+  const ouvrirSousDialogue = async (planche) => {
+    await actionner("[data-planche-menu-ouvrir]");
+    await page.locator("[data-planche-menu-item='ouvrir']").waitFor({ state: "attached" });
+    await actionner("[data-planche-menu-item='ouvrir']");
+    await page.locator(`[data-planche-ouvrir='${planche}']`).waitFor({ state: "attached" });
+    await actionner(`[data-planche-ouvrir='${planche}']`);
+  };
+  await ouvrirSousDialogue("brouillon");
   await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, nb2);
   const reponseLue = page.waitForResponse((r) => r.url().endsWith(`/sandbox/planches/${id}`) && r.request().method() === "GET");
   laisserLire();
@@ -236,9 +269,20 @@ try {
   check("relu : les choix reviennent avec votre dessin", isDeepStrictEqual(await page.evaluate(() => window.fadiPlanche.modele().racine.faces), facesLocales), `${await faces()} faces`);
   const planchesApres = JSON.stringify((await serveur()).map((p) => [p.id, p.version]).sort());
   check("choix abandonné : aucune copie ni version envoyée", planchesApres === planchesAvant, `${planchesAvant} → ${planchesApres}`);
+  // « Prendre celle du serveur », et une autre Planche s'ouvre pendant que le dessin d'ici est mis de côté (écriture retenue).
+  await page.evaluate((cle) => window.retenirLecture(cle), `sandbox-planche-versions/${id}`);
   await dialogue.locator("[data-planche-serveur-choix='serveur']").click();
-  await page.locator("[data-planche-serveur-conflit]").waitFor({ state: "detached" });
+  await page.waitForFunction(() => window.lecturesRetenues() > 0);
+  await ouvrirSousDialogue("brouillon");
+  await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, nb2);
+  await page.evaluate(() => window.rendreLecture());
+  await page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({ state: "attached" });
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
   await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, nb1);
+  await page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({ state: "attached" });
+  const gardee = await (await context.request.get(`${BASE}/sandbox/planches/${id}`)).json();
+  check("une autre Planche s'ouvre pendant l'écriture du choix : la version choisie reste au serveur et ici", gardee.version === 3 && isDeepStrictEqual(gardee.modele.racine.faces, m1.racine.faces) && (await dialogue.count()) === 0, `version ${gardee.version}, ${Object.keys(gardee.modele.racine.faces).length} faces, ${await dialogue.count()} dialogue`);
   // Témoin : le dessin d'ici est retrouvé entier dans les versions mises de côté.
   const cotes = await page.evaluate((debut) => new Promise((ok, non) => {
     const o = indexedDB.open("fadi-local");
@@ -262,6 +306,36 @@ try {
   const msg4 = await message("ouverte dans sa version du serveur : version 4");
   check("Planche déjà ouverte : version 4 du serveur prise", msg4.includes("version 4"), msg4);
 
+  // ——— Page coupée pendant la prise d'une version : la version de l'autre appareil n'est jamais remplacée sans choix.
+  let versionPrise = 4;
+  for (const moment of ["version", "dessin"]) {
+    const cible = (await faces()) === nb1 ? m2 : m1;
+    await page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({ state: "attached" });
+    const ailleurs = await ecrireAilleurs(id, "Relevé atelier", cible, versionPrise);
+    versionPrise = ailleurs.corps.version;
+    await ouvrirListe();
+    await page.locator(`[data-planche-ouvrir='${id}'] [data-planche-plus-recente]`).waitFor();
+    // La liste ouverte, plus rien d'autre n'écrit ce dessin que la prise de la version, puis l'enregistrement du navigateur.
+    await context.route("**/sandbox/planches/*", (route) => (route.request().method() === "PUT" ? route.abort() : route.continue()));
+    await page.evaluate(([genre, p, v, n]) => window.couperApres(genre, p, v, n), [moment, id, versionPrise, Object.keys(cible.racine.faces).length]);
+    await page.locator(`[data-planche-ouvrir='${id}']`).click();
+    await page.waitForFunction(() => window.pageCoupee);
+    await page.goto("about:blank");
+    await context.unroute("**/sandbox/planches/*");
+    // Rouverte, la page envoie toujours le dessin qu'elle a gardé : le contrôle attend la réponse à cet envoi.
+    const envoi = page.waitForResponse((r) => r.url().endsWith(`/sandbox/planches/${id}`) && r.request().method() === "PUT");
+    await page.goto(`${BASE}/sandbox`);
+    await (await envoi).finished();
+    await page.waitForFunction(() => /^(enregistre|conflit)$/.test(document.querySelector("[data-planche-brouillon]")?.getAttribute("data-serveur") ?? ""));
+    const apres = await (await context.request.get(`${BASE}/sandbox/planches/${id}`)).json();
+    check(`page coupée juste après l'écriture ${moment === "dessin" ? "du dessin" : "de la version"} : la version de l'autre appareil reste sur le serveur`, apres.version === versionPrise && isDeepStrictEqual(apres.modele.racine.faces, cible.racine.faces), `version ${apres.version} pour ${versionPrise} attendue, ${Object.keys(apres.modele.racine.faces).length} faces pour ${Object.keys(cible.racine.faces).length}`);
+    if (await dialogue.count()) {
+      await dialogue.locator("[data-planche-serveur-choix='serveur']").click();
+      await page.locator("[data-planche-serveur-conflit]").waitFor({ state: "detached" });
+    }
+    await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, Object.keys(cible.racine.faces).length);
+  }
+
   // ——— 4 ter (revue Codex de #630). Renommée ici sans envoi : la version plus récente ne l'écrase pas, conflit.
   await page.route("**/sandbox/planches/*", (route) => (route.request().method() === "PUT" ? route.abort() : route.continue()));
   await page.locator("[data-planche-menu-ouvrir]").click();
@@ -271,8 +345,8 @@ try {
   await page.waitForFunction(() => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") === "Relevé renommé ici", null, { timeout: 10000 });
   await fermerMenu();
   await page.waitForTimeout(1500);
-  const e5 = await ecrireAilleurs(id, "Relevé atelier", m1, 4);
-  check("autre appareil : version 5 pendant un renommage non envoyé", e5.status === 200 && e5.corps.version === 5, JSON.stringify(e5));
+  const e5 = await ecrireAilleurs(id, "Relevé atelier", m1, versionPrise);
+  check("autre appareil : nouvelle version pendant un renommage non envoyé", e5.status === 200 && e5.corps.version === versionPrise + 1, JSON.stringify(e5));
   await page.unroute("**/sandbox/planches/*");
   await ouvrirListe();
   await page.locator(`[data-planche-ouvrir='${id}'] [data-planche-plus-recente]`).waitFor();

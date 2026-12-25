@@ -58,6 +58,22 @@ export function DialogueConflitServeur({ nom, conflit, ici, serveur, occupe, ech
   // Le titre prend le clavier : le dialogue s'ouvre en haut, même quand il défile (téléphone).
   const titre = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => titre.current?.focus(), []);
+  // Tab et Maj+Tab restent dans le dialogue ; un appui à côté a pu rendre le clavier à la page, Tab l'y ramène.
+  useEffect(() => {
+    const boite = titre.current?.closest<HTMLElement>("[role=alertdialog]");
+    const page = boite?.ownerDocument;
+    if (!boite || !page) return;
+    const tabuler = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      const boutons = [...boite.querySelectorAll<HTMLButtonElement>("button:not([disabled])")];
+      const i = boutons.indexOf(page.activeElement as HTMLButtonElement);
+      e.preventDefault();
+      e.stopPropagation();
+      (boutons[i < 0 ? (e.shiftKey ? boutons.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + boutons.length) % boutons.length] ?? titre.current)?.focus();
+    };
+    page.addEventListener("keydown", tabuler, true);
+    return () => page.removeEventListener("keydown", tabuler, true);
+  }, []);
   const illisible = ici.contenu === "illisible";
   // Un dessin vide n'a rien à garder à part : aucune copie vide n'est proposée.
   const copiable = !(typeof ici.contenu === "object" && ici.contenu?.vide);

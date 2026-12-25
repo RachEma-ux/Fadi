@@ -328,16 +328,20 @@ export function creerSynchroServeur(d: DependancesSynchro) {
      * sans attente entre les deux, `poser` (qui contrôle le dessin ouvert et y pose le résultat) puis l'avancement de la
      * version connue. Un geste antérieur (envoi en attente, conflit, refus) ou un `poser` qui refuse : rien n'avance, la
      * version reste l'ancienne et le prochain envoi tombe en conflit au lieu de remplacer le résultat en silence.
+     * `ecrire` range le dessin adopté dans ce navigateur, avant sa version : page coupée entre les deux, il reste le dessin du
+     * serveur sur l'ancienne version (au pire un choix à faire), jamais l'ancien dessin sur la nouvelle version, qui la
+     * remplacerait sans rien demander. Écriture impossible : la version rangée n'avance pas non plus.
      * `dessin` : la version posée telle quelle ; sans geste, son enregistrement local ne la renvoie pas (comme `resoudre`).
      */
-    adopterSi(id: string, version: number, poser: () => boolean, dessin?: { readonly nom: string; readonly modele: Modele; readonly etat: EtatServeur }): Promise<boolean> {
+    adopterSi(id: string, version: number, poser: () => boolean, ecrire: () => Promise<void>, dessin?: { readonly nom: string; readonly modele: Modele; readonly etat: EtatServeur }): Promise<boolean> {
       const issue = file.then(async () => {
         const v = await lesVersions();
         if (enAttente.has(id) || bloquees.has(id) || !poser()) return false;
+        const ecrit = await ecrire().then(() => true, () => false);
         v[id] = version;
         if (dessin) repris.set(id, { texte: texteDe(dessin.nom, dessin.modele), etat: dessin.etat });
         oublierEcrits(id);
-        await d.ecrireVersions({ ...v }).catch(() => undefined);
+        if (ecrit) await d.ecrireVersions({ ...v }).catch(() => undefined);
         return true;
       });
       file = issue.then(() => undefined, () => undefined);

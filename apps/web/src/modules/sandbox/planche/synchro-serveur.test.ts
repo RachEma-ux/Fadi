@@ -101,23 +101,35 @@ describe("Envoi des Planches au serveur (écart 7)", () => {
     await b.s.enregistre("p", "P", m);
     await b.s.enregistre("p", "P", m);
     let poses = 0;
-    expect(await b.s.adopterSi("p", 2, () => { poses += 1; return true; })).toBe(false);
+    expect(await b.s.adopterSi("p", 2, () => { poses += 1; return true; }, async () => undefined)).toBe(false);
     expect(poses).toBe(0);
     expect(b.versions()).toEqual({ p: 1 });
     // Contrôle refusé par la Planche : la version n'avance pas.
     const c = banc([{ genre: "enregistre", version: 1, modifieLe: "t1" }]);
     await c.s.enregistre("p", "P", m);
-    expect(await c.s.adopterSi("p", 2, () => false)).toBe(false);
+    expect(await c.s.adopterSi("p", 2, () => false, async () => undefined)).toBe(false);
     expect(c.versions()).toEqual({ p: 1 });
     // Geste fait pendant l'adoption : il passe après la transition, sur la version adoptée.
     const d = banc([{ genre: "enregistre", version: 1, modifieLe: "t1" }, { genre: "enregistre", version: 3, modifieLe: "t3" }]);
     await d.s.enregistre("p", "P", m);
     let geste: Promise<unknown> | undefined;
-    const adoption = d.s.adopterSi("p", 2, () => { geste = d.s.enregistre("p", "P", m); return true; });
+    const adoption = d.s.adopterSi("p", 2, () => { geste = d.s.enregistre("p", "P", m); return true; }, async () => undefined);
     expect(await adoption).toBe(true);
     await geste;
     expect(d.envois.map((e) => e.base)).toEqual([0, 2]);
     expect(d.versions()).toEqual({ p: 3 });
+  });
+
+  it("adoption : le dessin est rangé avant sa version ; écriture impossible, la version rangée n'avance pas", async () => {
+    const b = banc([{ genre: "enregistre", version: 1, modifieLe: "t1" }]);
+    await b.s.enregistre("p", "P", m);
+    let versionsALEcriture: unknown;
+    expect(await b.s.adopterSi("p", 2, () => true, async () => { versionsALEcriture = b.versions(); })).toBe(true);
+    expect(versionsALEcriture).toEqual({ p: 1 });
+    expect(b.versions()).toEqual({ p: 2 });
+    expect(await b.s.adopterSi("p", 3, () => true, async () => { throw new Error("plein"); })).toBe(true);
+    expect(b.versions()).toEqual({ p: 2 });
+    expect(await b.s.version("p")).toBe(3);
   });
 
   it("dessin trop lourd : taille et limite annoncées, version gardée ; le dessin allégé part sur la même version", async () => {
