@@ -2715,7 +2715,7 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-recit.mjs 2>&1 | tee -a e2e.log
-      - name: Recette Studio 05 « Globe-Map » (ASP-L16, QA-04, 05, 07, 08, 09, 30, 31) — gestes à la souris et au doigt, choix par la recherche et par la carte, globe gardé dans l'étude, contour jamais rempli, écran sans Canvas, vingt ouvertures, FR 1280 et EN 390 tactile (apps/web/e2e/studio05-globe.mjs)
+      - name: Recette Studio 05 « Globe-Map » (ASP-L16, QA-04, 05, 07, 08, 09, 30, 31) — gestes à la souris et au doigt, choix par la recherche et par la carte, globe gardé dans l'étude, contour jamais rempli, écran sans Canvas, vingt ouvertures, vitesse d’ouverture et de rotation (O55), FR 1280 et EN 390 tactile (apps/web/e2e/studio05-globe.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail

@@ -72,7 +72,10 @@ Comparaison de scénarios portée sur la pile, sections pliées par défaut. Pre
 - L16-3 : `apps/web/e2e/studio05-globe.mjs` (QA-04, 05, 07, 08, 09, 30, 31) et `etat-globe.test.ts`. Sans Canvas, un
   message renvoie à la liste des territoires.
 - Limites : territoires et catalogue fictifs dans la recette (le vrai serveur relève de L16-6) ; la recherche ne porte que
-  sur les pays ; aucun budget de temps par appareil n'est décidé.
+  sur les pays.
+- Vitesse (O55, 25.12.2026) : même recette, vingt ouvertures depuis la Console en 2 s au plus, image en 33 ms au plus à
+  1 280 px et 50 ms à 390 px, sur 95 % des mesures, meilleure de trois passes toutes journalisées. Processeur de la machine
+  d'essai, aucun téléphone réel. La première ouverture dépend du réseau et n'est pas mesurée ici.
 
 ## ASP-L16, lot 4 côté écran : accessibilité et planches (22.12.2026)
 

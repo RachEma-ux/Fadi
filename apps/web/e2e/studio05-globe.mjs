@@ -1,5 +1,5 @@
 /**
- * Studio 05 · Globe-Map (ASP-L16, QA-04, 05, 07, 08, 09, 30 et 31) : gestes, choix par la recherche et par la carte,
+ * Studio 05 · Globe-Map (ASP-L16, QA-04, 05, 07, 08, 09, 30 et 31 ; O55) : gestes, choix par la recherche et par la carte,
  * mémoire du globe dans l'étude, contour jamais rempli, écran sans Canvas, vingt ouvertures. Territoires et catalogue
  * fictifs : le vrai serveur est joué ailleurs (L16-6). 1 280 px à la souris en français, 390 px au doigt en anglais.
  */
@@ -362,8 +362,63 @@ async function sources(largeur, langue) {
   console.log(`✓ ${largeur} ${langue} · sources sans catégorie, territoire sans source, serveur sans catalogue`);
 }
 
+/**
+ * O55 : vitesse du globe. Vingt ouvertures depuis la Console, module déjà chargé, puis un glisser continu : sur 95 % des
+ * mesures, le globe et ses commandes sont là en 2 s, et une image tient dans son budget. Trois passes, toutes écrites au
+ * journal ; la machine ne peut qu'ajouter du temps, donc la meilleure fait foi. Joué seul, après les autres essais.
+ */
+const p95 = (valeurs) => valeurs.toSorted((a, b) => a - b)[Math.ceil(valeurs.length * 0.95) - 1];
+async function vitesse(largeur, langue, budgetImage) {
+  const s = await ouvrir({ largeur, langue, tactile: largeur < 600 });
+  const { page, studio, canvas, centre } = s;
+  const console05 = studio.locator('header a[href="/studio/console"]');
+  const carte = page.locator('[data-studio-console-carte="analyse-sites"]');
+  await studio.locator(".as-sphere button").first().waitFor();
+  const passes = [];
+  for (let passe = 0; passe < 3; passe++) {
+    const ouvertures = [];
+    for (let i = 0; i < 20; i++) {
+      await console05.click();
+      await carte.waitFor();
+      const debut = performance.now();
+      await carte.click();
+      await canvas.waitFor();
+      await studio.locator(".as-sphere button").first().waitFor();
+      ouvertures.push(performance.now() - debut);
+    }
+    const c = await centre();
+    await page.mouse.move(c.x, c.y);
+    await page.mouse.down();
+    const avant = await canvas.evaluate((n) => n.toDataURL());
+    await page.evaluate(() => {
+      window.images = [];
+      let precedente;
+      const suivre = (instant) => {
+        if (precedente !== undefined) window.images?.push(instant - precedente);
+        precedente = instant;
+        if (window.images) requestAnimationFrame(suivre);
+      };
+      requestAnimationFrame(suivre);
+    });
+    for (let i = 1; i <= 90; i++) await page.mouse.move(c.x + 50 * Math.sin(i / 9), c.y + 15 * Math.cos(i / 9));
+    const images = await page.evaluate(() => { const lues = window.images; window.images = null; return lues; });
+    assert.notEqual(await canvas.evaluate((n) => n.toDataURL()), avant, "le globe tourne pendant la mesure");
+    await page.mouse.up();
+    assert.ok(images.length >= 30, `mesure trop courte : ${images.length} images`);
+    passes.push({ ouvertureMs: Math.round(p95(ouvertures)), imageMs: Math.round(p95(images) * 10) / 10 });
+  }
+  console.log(`Vitesse ${largeur} ${langue}, 95 % des mesures :`, JSON.stringify(passes));
+  const meilleure = (cle) => Math.min(...passes.map((x) => x[cle]));
+  assert.ok(meilleure("ouvertureMs") <= 2000, `${largeur} : ouverture en ${meilleure("ouvertureMs")} ms, 2 000 au plus`);
+  assert.ok(meilleure("imageMs") <= budgetImage, `${largeur} : ${meilleure("imageMs")} ms par image, ${budgetImage} au plus`);
+  assert.deepEqual(s.erreurs, []);
+  await s.contexte.close();
+}
+
 try {
   await Promise.all([souris(), doigt(), repli(390, "fr"), repli(1280, "en"), sources(1280, "fr"), sources(390, "en")]);
+  await vitesse(1280, "fr", 33);
+  await vitesse(390, "en", 50);
   console.log("Studio 05 L16-2 et L16-3 : globe vérifié.");
 } finally {
   await browser.close();
