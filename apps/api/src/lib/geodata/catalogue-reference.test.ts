@@ -43,7 +43,7 @@ describe("GDE-L09", () => {
     }
   });
   it("branche une analyse prouvée sur sa seule famille et donne le motif des autres", () => {
-    const source = { version:"v", empreinte:"a".repeat(64), periode:null, licence:"test", attribution:"test" };
+    const source = { nom:"Relief", edition:null, publieeLe:"2026-12-01T00:00:00.000Z", version:"v", empreinte:"a".repeat(64), periode:null, licence:"test", attribution:"test" };
     const analyse = (rubriques: ResultatAnalyse["rubriques"], nom: ResultatAnalyse["analyse"] = "topographie"): ResultatAnalyse =>
       ({ forme:FORME_ANALYSE, analyse:nom, mention:null, methode:{ id:"m", version:"1" }, portee:{ genre:"zone", id:"z", revision:1 }, rubriques });
     const lire = (a: ResultatAnalyse) => composerCatalogue(archive,preuve,"Absence",[a]).familles;

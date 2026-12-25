@@ -24,7 +24,7 @@ export const MOTIFS_TERRAIN = {
 } as const;
 
 const source = (s: SourceTerrain, empreinte: string): SourceAnalyse =>
-  ({ version: s.id, empreinte, periode: s.date, licence: s.licence.nom, attribution: s.attribution });
+  ({ nom: s.titre, edition: s.edition, publieeLe: s.publieeLe, version: s.id, empreinte, periode: s.date, licence: s.licence.nom, attribution: s.attribution });
 
 /** Ce que le producteur n'a pas donné : dit sur la fiche, jamais comblé. */
 function manques(s: SourceTerrain): string[] {

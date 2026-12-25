@@ -63,6 +63,8 @@ export interface SourceTerrain {
   readonly precisionMesuree: number | null;
   readonly qualite: { readonly etat: EtatQualite; readonly rmsez: number | null; readonly p95: number | null; readonly n: number };
   readonly date: string | null;
+  /** Numéro ou libellé de version du producteur, tel que déclaré. */
+  readonly edition: string;
   readonly publieeLe: string;
   readonly doi: string | null;
   /** COG d'altitude du volume (null pour une version distante, lue à la demande). */
@@ -107,7 +109,7 @@ function versSource(l: LigneSource): SourceTerrain {
     droits: d.droits, srid: l.srid_natif, geographique: l.entete.geographique, pas: pasM, pasDeclare: d.pasNatif, referenceVerticale: l.reference_verticale,
     precisionDeclaree: d.precisionDeclaree, precisionMesuree: g?.rmsez ?? null,
     qualite: { etat: l.etat_qualite ?? "non-evaluee", rmsez: g?.rmsez ?? null, p95: g?.p95 ?? null, n: g?.n ?? 0 },
-    date: d.version.date, publieeLe: new Date(l.etat_le).toISOString(), doi: d.version.doi, altitude: l.altitude, pente: l.pente, ombrage: l.ombrage, nodata: l.nodata,
+    date: d.version.date, edition: d.version.libelle, publieeLe: new Date(l.etat_le).toISOString(), doi: d.version.doi, altitude: l.altitude, pente: l.pente, ombrage: l.ombrage, nodata: l.nodata,
     emprise: [l.ouest, l.sud, l.est, l.nord], bornes: l.entete.bornes, distant: d.acquisition.methode === "distant" ? d.acquisition : null,
   };
 }
