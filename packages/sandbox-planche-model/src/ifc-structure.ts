@@ -1778,8 +1778,11 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     const sol = solLocalIfc(m,lc);
     const forme = sol ? representationSol(sol.pos) : "$";
     const sp = e(`IFCSPACE('${gid}',${hist},${valeur(name)},$,${lc.usage ? chaineIfc(lc.usage) : "$"},#${pl},${forme},${valeur(nom)},.ELEMENT.,${ifc2x3 ? ".INTERNAL." : ".NOTDEFINED."},$)`);
-    const lier = (jeu: number, cle: string) =>
+    // Compté comme les autres jeux : la relecture d'avant téléchargement les retrouve tous.
+    const lier = (jeu: number, cle: string) => {
       e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(cle+"|relation|"+lc.id)}',${hist},$,$,(#${sp}),#${jeu})`);
+      jeuxProprietes++;
+    };
     // Le numéro courant s'écrit là où l'import le lit ; `Name` garde le texte du fichier reçu.
     if (lc.ifc && lc.numero.trim()) {
       const p = e(`IFCPROPERTYSINGLEVALUE('Reference',$,IFCIDENTIFIER(${chaineIfc(lc.numero)}),$)`);

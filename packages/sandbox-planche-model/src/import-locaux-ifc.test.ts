@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ajouterRectangle, ajouterNiveau, v3, exporterIfcStructure, lireStep, texteDe, type SourceLocalIfc, guidIfc, modeleVide, lireModelePlanche, locauxTries, mesurerLocal, creerLocal, modifierLocal,
+import { ajouterRectangle, ajouterNiveau, v3, exporterIfcStructure, relireIfcStructure, lireStep, texteDe, type SourceLocalIfc, guidIfc, modeleVide, lireModelePlanche, locauxTries, mesurerLocal, creerLocal, modifierLocal,
   appliquer, appliquerDeltaPlanche, composer, deltaPartage, differencePlanche, echelle, effacerEntites, miroir, modelePartage, rendreReserve, rotation, transformer, translation, type Modele,
   importerIfcAvecLocaux, importerIfcLu, apercuLocauxIfc, lireIfcStructure, exporterLocauxIfc, SCHEMAS_IFC, estLocal, lireSaisieLocal } from "./index.js";
 
@@ -581,4 +581,13 @@ it("pose les locaux ensemble : le dessin existant n'est pas reconstruit pour cha
     return lues;
   };
   expect(lectures(12)).toBe(lectures(2));
+});
+
+it.each(SCHEMAS_IFC)("%s : la Planche aux locaux importés s'exporte ; numéro, aires et aire déclarée comptés à la relecture", (schema) => {
+  const modele = importer().modele;
+  const x = exporterIfcStructure(modele, { ...options, schema });
+  const r = relireIfcStructure(x, schema, x.contenu);
+  expect(r.ecarts).toEqual([]);
+  expect(r.identique).toBe(true);
+  expect(r.jeuxProprietes).toBeGreaterThan(0);
 });
