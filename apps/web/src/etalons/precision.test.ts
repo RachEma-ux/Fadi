@@ -189,8 +189,7 @@ describe("ET-A-05, ET-A-06, ET-A-11, ET-A-13 : coupe, contrôle, lignes cachées
     }
   });
 
-  // Écart déclaré : en vue de face ou de dessus, l'arête avant et l'arête arrière sont écrites toutes les deux.
-  it.fails("ET-A-13 (écart) : aucun trait superposé à un autre", () => {
+  it("ET-A-13 : aucun trait superposé à un autre, sous six directions", () => {
     const m = importer("precision/ET-A-13-batiment-en-l.obj");
     const doubles = VUES.flatMap((direction) => {
       const vus = projeterPlan(m, { direction }, { plan: null }).traits.filter((t) => t.classe === "vu");

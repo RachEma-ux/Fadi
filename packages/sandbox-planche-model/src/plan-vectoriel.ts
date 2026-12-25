@@ -278,6 +278,52 @@ function dedans(p: P2, boucles: readonly (readonly P2[])[]): boolean {
 }
 
 /**
+ * Retire des traits d'arêtes les parties déjà tracées par un trait plus long, de même classe, statut, balise et source : en
+ * vue de face ou de dessus, l'arête avant et l'arête arrière se projettent l'une sur l'autre. Un trait sans doublon garde ses
+ * bouts exacts ; deux traits bout à bout ne sont pas réunis ; des traits d'attributs différents restent tous écrits.
+ */
+function sansDoublons(traits: TraitProjete[]): void {
+  const TOL = 1e-6;
+  const o = traits[0]?.a;
+  if (!o) return;
+  const droites = new Map<string, { readonly a: P2; readonly ux: number; readonly uy: number; readonly couverts: [number, number][] }[]>();
+  const restes = new Map<TraitProjete, TraitProjete[]>();
+  const longueur = (t: TraitProjete) => Math.hypot(t.b.x - t.a.x, t.b.y - t.a.y);
+  for (const { t, l } of traits.map((t) => ({ t, l: longueur(t) })).sort((p, q) => q.l - p.l)) {
+    if (l < TOL) continue;
+    let [ux, uy] = [(t.b.x - t.a.x) / l, (t.b.y - t.a.y) / l];
+    if (ux < -TOL || (Math.abs(ux) <= TOL && uy < 0)) [ux, uy] = [-ux, -uy];
+    const ecart = (t.a.x - o.x) * uy - (t.a.y - o.y) * ux;
+    const cle = JSON.stringify([t.classe, t.statut, t.balise, t.sourceDxf, Math.round(ux / TOL), Math.round(uy / TOL), Math.round(ecart / TOL)]);
+    const memes = droites.get(cle) ?? [];
+    if (!memes.length) droites.set(cle, memes);
+    const surDroite = (d: (typeof memes)[number], p: P2) => Math.abs((p.x - d.a.x) * d.uy - (p.y - d.a.y) * d.ux) <= TOL;
+    const droite = memes.find((d) => surDroite(d, t.a) && surDroite(d, t.b));
+    if (!droite) {
+      const s = [t.a, t.b].map((p) => (p.x - t.a.x) * ux + (p.y - t.a.y) * uy);
+      memes.push({ a: t.a, ux, uy, couverts: [[Math.min(...s), Math.max(...s)]] });
+      continue;
+    }
+    const s = (p: P2) => (p.x - droite.a.x) * droite.ux + (p.y - droite.a.y) * droite.uy;
+    const [sa, sb] = [s(t.a), s(t.b)];
+    let libres: [number, number][] = [[Math.min(sa, sb), Math.max(sa, sb)]];
+    for (const [c0, c1] of droite.couverts)
+      libres = libres.flatMap(([x0, x1]): [number, number][] => (c1 <= x0 + TOL || c0 >= x1 - TOL ? [[x0, x1]] : [...(c0 > x0 + TOL ? [[x0, c0] as [number, number]] : []), ...(c1 < x1 - TOL ? [[c1, x1] as [number, number]] : [])]));
+    if (libres.length === 1 && libres[0]![0] === Math.min(sa, sb) && libres[0]![1] === Math.max(sa, sb)) {
+      droite.couverts.push(libres[0]!);
+      continue;
+    }
+    const point = (x: number): P2 => (x === sa ? t.a : x === sb ? t.b : { x: droite.a.x + x * droite.ux, y: droite.a.y + x * droite.uy });
+    restes.set(t, libres.map(([x0, x1]) => ({ ...t, a: point(sa <= sb ? x0 : x1), b: point(sa <= sb ? x1 : x0) })));
+    droite.couverts.push(...libres);
+  }
+  if (!restes.size) return;
+  const gardes = traits.flatMap((t) => restes.get(t) ?? [t]);
+  traits.length = 0;
+  for (const t of gardes) traits.push(t);
+}
+
+/**
  * Projette le modèle selon la vue : traits vus et cachés (les arêtes adoucies ne sont pas tracées), contour et poché de
  * la matière coupée par le plan de coupe actif (la partie coupée disparaît).
  */
@@ -394,6 +440,7 @@ export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?:
     }
     if (classe) traits.push({ a: pr(add(a, scale(sub(b, a), debut / n))), b: pr(b), classe, ...st , ...(ar.balise ? { balise: ar.balise } : {}) });
   }
+  sansDoublons(traits);
   // (Cas 4, lot C1, étape 2 : D4-F5-038) Vue de dessus : battants (vus) et arcs d'ouverture (en tirets, classe « caché »)
   // des baies, au niveau fini, du côté conservé par la coupe ; dérivés des baies, hors de la géométrie des murs.
   if (!T && Math.abs(normalize(vue.direction).z) > 0.99) {

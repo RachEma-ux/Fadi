@@ -121,13 +121,12 @@
   {
    "id": "ET-A-13",
    "titre": "Bâtiment en L, auvent et poutre",
-   "etat": "ecart",
+   "etat": "controle",
    "fichiers": [
     "precision/ET-A-13-batiment-en-l.csv",
     "precision/ET-A-13-batiment-en-l.obj"
    ],
-   "attendu": "Aucune arête cachée tracée comme vue, aucun trait superposé.",
-   "reste": "En vue de face ou de dessus, l'arête avant et l'arête arrière sont écrites l'une sur l'autre."
+   "attendu": "Aucune arête cachée tracée comme vue, aucun trait superposé."
   },
   {
    "id": "ET-A-14",

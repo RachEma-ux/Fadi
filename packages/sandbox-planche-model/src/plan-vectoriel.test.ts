@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { PlanDeCoupe } from "./annotations.js";
 import { lireModelePlanche } from "./delta.js";
-import { type Id, type Modele, ajouterRectangle, modeleVide, modifierAnnotations, peindreFaces, pousserTirer } from "./geometrie-libre.js";
+import { type Id, type Modele, ajouterRectangle, ajouterSegment, baliserEntites, modeleVide, modifierAnnotations, peindreFaces, pousserTirer } from "./geometrie-libre.js";
 import { ajouterMotifs, associerMotif, estMotif, familleSimple, lirePat, matieresParMotif, modifierMotif, planDeCoupeActif, projeterPlan, repereVue, sectionsDeCoupe, supprimerMotif, svgPlan } from "./plan-vectoriel.js";
 import { dot, v3 } from "./vecteur.js";
 
@@ -181,5 +181,26 @@ describe("plan vectoriel : relecture #492", () => {
     expect(m).toEqual({ ok: false, erreur: "limite" });
     const ok = lirePat(["*OK", ...familles.slice(0, 64)].join("\n"));
     expect(ok.ok).toBe(true);
+  });
+});
+
+describe("traits superposés (étalon ET-A-13)", () => {
+  const traits = (m: Modele) => projeterPlan(m, DESSUS, { plan: null }).traits.map((t) => ({ x: [t.a.x, t.b.x], y: t.a.y, classe: t.classe, balise: t.balise }));
+
+  it("la partie déjà tracée par un trait plus long est retirée, le reste garde ses bouts et son sens", () => {
+    let m = ajouterSegment(modeleVide(), v3(3, 0, 0), v3(12, 0, 0)).modele;
+    m = ajouterSegment(m, v3(0, 0, 1), v3(10, 0, 1)).modele;
+    m = ajouterSegment(m, v3(4, 0, 2), v3(6, 0, 2)).modele;
+    m = ajouterSegment(m, v3(4, 1, 2), v3(6, 1, 2)).modele;
+    const r = traits(m);
+    expect(r.map((t) => [t.y, ...t.x])).toEqual([[0, 10, 12], [0, 0, 10], [1, 4, 6]]);
+  });
+
+  it("deux traits superposés de balises différentes restent écrits tous les deux", () => {
+    const bas = ajouterSegment(modeleVide(), v3(0, 0, 0), v3(5, 0, 0)).modele;
+    let k = "" as Id;
+    const avec = modifierAnnotations(bas, (a, id) => { k = id("b"); a.balises[k] = { id: k, nom: "Existant", visible: true } as never; }).modele;
+    const balisee = baliserEntites(avec, Object.keys(avec.racine.aretes) as Id[], k).modele;
+    expect(traits(ajouterSegment(balisee, v3(0, 0, 1), v3(5, 0, 1)).modele)).toHaveLength(2);
   });
 });
