@@ -222,6 +222,8 @@ export * from "./contexte-site.js";
 export * from "./planche-c3-leve.js";
 export * from "./planche-c3-parcelle.js";
 export * from "./planche-c3-surfaces.js";
+export * from "./plan-surfaces.js";
+export * from "./poser-plan-surfaces.js";
 export * from "./planche-c3-consultation.js";
 export * from "./planche-c3-copie-servie.js";
 export * from "./planche-c3-urbanisme.js";

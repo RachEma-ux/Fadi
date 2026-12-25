@@ -517,7 +517,7 @@ function NatureVueFenetre({ w, niveaux, plans, scenes, modele, altitudeEmplaceme
       <div className="planche-feuilles-champ est-large" data-planche-nature={nature}>
         <span>{t("planche.feuilles.nature")}</span>
         <div className="planche-feuilles-pastilles" role="radiogroup" aria-label={t("planche.feuilles.nature")}>
-          {w.nature === "detail" || w.nature === "profil" || w.nature === "facade" ? (
+          {w.nature === "detail" || w.nature === "profil" || w.nature === "facade" || w.nature === "plan-surfaces" ? (
             <label className="est-choisie">
               <input type="radio" name="planche-nature-vue" value={w.nature} checked disabled data-planche-nature-choix={w.nature} />
               {t(`planche.feuilles.nature.${w.nature}`)}
@@ -1166,7 +1166,7 @@ export function PanneauFeuilles({
   const resume = (f: Feuille) => {
     const d = dimensionsFeuille(f);
     const nom = nomFormatFeuille(f);
-    return t("planche.feuilles.resume", { format: nom, sens: t(`planche.feuilles.sens.${f.sens}`), nombre: String(f.fenetres.length), indice: f.indice ? t("planche.feuilles.resume.indice", { indice: f.indice }) : "" }) + (f.rouleau ? "" : ` · ${Math.min(d.largeur, d.hauteur)} × ${Math.max(d.largeur, d.hauteur)}`);
+    return t(f.fenetres.length === 1 ? "planche.feuilles.resume.un" : "planche.feuilles.resume", { format: nom, sens: t(`planche.feuilles.sens.${f.sens}`), nombre: String(f.fenetres.length), indice: f.indice ? t("planche.feuilles.resume.indice", { indice: f.indice }) : "" }) + (f.rouleau ? "" : ` · ${Math.min(d.largeur, d.hauteur)} × ${Math.max(d.largeur, d.hauteur)}`);
   };
   return (
     <div className="planche-controle planche-feuilles" data-planche-feuilles={feuilles.length}>

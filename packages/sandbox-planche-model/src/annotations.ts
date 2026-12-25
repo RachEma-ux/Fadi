@@ -608,6 +608,8 @@ export interface FenetreVue {
   readonly profil?: import("./vues-profils-toiture.js").ProfilVue;
   /** (C2, D3d) Plan de toiture (nature « toiture ») : unité de pente, balise des descentes. */
   readonly toiture?: import("./vues-profils-toiture.js").ToitureVue;
+  /** (Cas 4, C3.4) Plan des surfaces d'un niveau (nature « plan-surfaces »), relu du dessin à chaque composition. */
+  readonly planSurfaces?: import("./plan-surfaces.js").PlanSurfacesVue;
   /** (C2, D4a, D7-F11-154) `false` = cotes du modèle non reprises ; absent = reprises (parallèles au plan de la vue). */
   readonly cotesModele?: false;
   /** (C2, D4a, D7-F11-179) Cotes posées dans la fenêtre (sommets du modèle) ; elles n'existent que sur la feuille. */
