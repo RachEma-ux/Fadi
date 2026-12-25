@@ -82,6 +82,14 @@ export const scenariosBati: Scenario[] = [
     proche(valeur(mo, "plus-grand-ensemble"), 2000 * unite);
     proche(valeur(mo, "emprise-mediane"), 400 * unite);
     assert.deepEqual(pv.rubriques.flatMap((r) => r.manques), []);
+    // Le plan : 200 unités de côté en mètres, six pleins dont deux percés, aucun bâtiment hors de la zone, rien d'inconnu.
+    const plan = pv.dessin!;
+    proche(plan.largeurM, 222.64, 1e-3);
+    proche(plan.hauteurM, 221.15, 1e-3);
+    assert.equal(plan.plein.match(/M/g)?.length, 8);
+    const nombres = plan.plein.match(/-?[\d.]+/g)!.map(Number);
+    assert.ok(Math.min(...nombres) >= 0 && Math.max(...nombres) <= Math.ceil(plan.largeurM));
+    assert.deepEqual([plan.couverture, plan.inconnu, mo.dessin], ["entière", "", undefined]);
     assert.deepEqual([pv.methode, mo.methode], [{ id: "bati-plein-vide", version: "1" }, { id: "bati-morphologie", version: "1" }]);
     for (const r of [...pv.rubriques, ...mo.rubriques]) assert.equal(r.sources[0]?.version, version);
   } },
@@ -103,9 +111,12 @@ export const scenariosBati: Scenario[] = [
     assert.ok((valeur(pv, "emprise-batie") as number) > 0);
     for (const id of ["part-couverte", "part-batie", "surface-vide", "part-vide", "cours", "surface-cours"]) {
       const r = pv.rubriques.find((x) => x.id === id);
-      assert.deepEqual([r?.valeur, r?.motif], [null, id === "part-couverte" ? MOTIFS_BATI.couverture : MOTIFS_BATI.sansCouverture], id);
+      assert.deepEqual([r?.valeur, r?.motif], [null, MOTIFS_BATI.couverture], id);
     }
     assert.equal(pv.rubriques[0]!.manques.length, 1);
+    // Toute la zone est dessinée comme inconnue, jamais comme vide.
+    assert.equal(pv.dessin?.couverture, "non déclarée");
+    assert.equal(pv.dessin?.inconnu, pv.dessin?.zone);
     assert.equal(valeur(mo, "batiments"), 1);
     assert.equal(mo.rubriques[0]!.manques.length, 1);
   } },
@@ -118,6 +129,9 @@ export const scenariosBati: Scenario[] = [
     proche(valeur(pv, "part-batie"), (100 * (1200 + 600)) / 20_000);
     assert.equal(valeur(pv, "cours"), 1);
     assert.match(pv.rubriques[0]!.manques[0]!, /^Couverture partielle/);
+    const [x0, x1] = [Math.min, Math.max].map((f) => f(...[...pv.dessin!.inconnu.matchAll(/([\d.]+) -?[\d.]+/g)].map((n) => Number(n[1]))));
+    proche(x0, pv.dessin!.largeurM / 2, 1e-3);
+    proche(x1, pv.dessin!.largeurM, 1e-3);
     proche(valeur(mo, "part-couverte"), 50);
     assert.match(mo.rubriques[0]!.manques[0]!, /^Couverture partielle/);
   } },

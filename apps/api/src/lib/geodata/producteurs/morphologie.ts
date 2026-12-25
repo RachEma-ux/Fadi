@@ -3,8 +3,8 @@
  * surfaces suivent la mesure de couverture polygonale déjà en service (`ratio-spatial.ts`). Un endroit sans bâtiment n'est
  * dit vide que dans l'emprise que la source déclare couvrir.
  */
-import { definitionMorphologie, definitionPleinVide, mesurerMorphologie, mesurerPleinVide, PARAMETRES_BATI, rubrique, type NomAnalyse,
-  type ResultatAnalyse, type RubriqueAnalyse, type SourceAnalyse } from "@parcours/geodata-model";
+import { definitionMorphologie, definitionPleinVide, mesurerMorphologie, mesurerPleinVide, PARAMETRES_BATI, rubrique, type DessinPleinVide,
+  type NomAnalyse, type ResultatAnalyse, type RubriqueAnalyse, type SourceAnalyse } from "@parcours/geodata-model";
 import { VERSION_CONSULTABLE } from "../version-consultable.js";
 import { polygoneMetrique } from "../ratio-spatial.js";
 import { ferme, surLaZone, type Lecture, type Producteur } from "./contrat.js";
@@ -14,7 +14,6 @@ export const MOTIFS_BATI = {
   volume: "Trop de bâtiments dans la zone pour une mesure à la demande.",
   geometrie: "Des bâtiments de la source ont un contour invalide : rien n’est mesuré.",
   couverture: "La source ne déclare pas la partie qu’elle couvre : l’absence de bâtiment ne prouve pas un vide.",
-  sansCouverture: "Couverture de la source non déclarée.",
   horsCouverture: "La zone est hors de la partie couverte par la source.",
   aucun: "Aucun bâtiment de la source dans cette zone.",
   incoherence: "Les surfaces mesurées se contredisent.",
@@ -23,6 +22,9 @@ const COUVERTURE_NON_DECLAREE = "Couverture de la source non déclarée : il peu
 const COUVERTURE_PARTIELLE = "Couverture partielle : il peut manquer des bâtiments hors de la partie couverte.";
 
 const ZONE = "ST_SetSRID(ST_GeomFromGeoJSON($1), 4326)";
+
+/** Projection équivalente centrée sur la zone : longueurs exactes à son échelle, nord en haut. */
+const PROJECTION = (g: string) => `format('+proj=laea +lat_0=%s +lon_0=%s +datum=WGS84 +units=m +no_defs', ST_Y(ST_Centroid(${g})), ST_X(ST_Centroid(${g})))`;
 
 interface Couche { id: string; source: SourceAnalyse; declaree: boolean }
 
@@ -66,6 +68,8 @@ const producteur = (p: Declaration, mesurer: (l: Lecture, c: Couche) => Promise<
 
 const nombre = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
+const CHEMIN = (g: string) => `ST_AsSVG(ST_Translate(ST_SimplifyPreserveTopology(${g}, greatest(cadre.largeur, cadre.hauteur) / 2000), -cadre.x, -cadre.y), 0, 1)`;
+
 const PLEIN_VIDE = { analyse: "plein/vide" as NomAnalyse, methode: { id: definitionPleinVide.id, version: definitionPleinVide.version }, droits: ["calcul"] } as const satisfies Declaration;
 export const pleinVide = producteur(PLEIN_VIDE, async (l, couche) => {
   const { rows: [r] } = await l.ex.query(`
@@ -75,25 +79,35 @@ export const pleinVide = producteur(PLEIN_VIDE, async (l, couche) => {
     couverte AS MATERIALIZED (SELECT ST_Intersection(ST_Transform(v.emprise_couverte, 6933), z.g) AS g
       FROM geodata_couches c JOIN geodata_versions v ON v.id=c.version_id CROSS JOIN z WHERE c.id=$2),
     -- Trous de l'union : une cour ne compte que si elle est entière dans la zone et dans la partie couverte.
-    trous AS (SELECT ST_BuildArea(ST_ExteriorRing(t.geom)) AS g FROM bati b, LATERAL ST_Dump(b.g) d, LATERAL ST_DumpRings(d.geom) t WHERE t.path[1] > 0)
+    trous AS (SELECT ST_BuildArea(ST_ExteriorRing(t.geom)) AS g FROM bati b, LATERAL ST_Dump(b.g) d, LATERAL ST_DumpRings(d.geom) t WHERE t.path[1] > 0),
+    -- Plan de la fiche : zone, plein et part inconnue, en mètres depuis le coin nord-ouest, simplifiés au deux-millième.
+    plan AS (SELECT ST_Transform(z.g, p.proj) AS zone, ST_Transform(ST_CollectionExtract(ST_Intersection(bati.g, z.g), 3), p.proj) AS plein,
+        ST_Transform(CASE WHEN couverte.g IS NULL THEN z.g ELSE ST_CollectionExtract(ST_Difference(z.g, couverte.g), 3) END, p.proj) AS inconnu
+      FROM z CROSS JOIN bati CROSS JOIN couverte CROSS JOIN (SELECT ${PROJECTION(ZONE)} AS proj) p),
+    cadre AS (SELECT ST_XMin(zone) AS x, ST_YMax(zone) AS y, ST_XMax(zone) - ST_XMin(zone) AS largeur, ST_YMax(zone) - ST_YMin(zone) AS hauteur FROM plan)
     SELECT ST_Area(z.g) AS zone, ST_Area(ST_Intersection(bati.g, z.g)) AS plein, ST_Area(couverte.g) AS couverte,
       CASE WHEN couverte.g IS NOT NULL THEN ST_Area(ST_Intersection(bati.g, couverte.g)) END AS plein_couvert,
       (SELECT coalesce(json_agg(ST_Area(ST_Difference(t.g, bati.g))), '[]') FROM trous t
-        WHERE ST_CoveredBy(t.g, z.g) AND (couverte.g IS NULL OR ST_CoveredBy(t.g, couverte.g))) AS cours
-    FROM z CROSS JOIN bati CROSS JOIN couverte`, [l.zone.geo, couche.id]);
+        WHERE ST_CoveredBy(t.g, z.g) AND (couverte.g IS NULL OR ST_CoveredBy(t.g, couverte.g))) AS cours,
+      cadre.largeur, cadre.hauteur, ${CHEMIN("plan.zone")} AS chemin_zone, ${CHEMIN("plan.plein")} AS chemin_plein, ${CHEMIN("plan.inconnu")} AS chemin_inconnu
+    FROM z CROSS JOIN bati CROSS JOIN couverte CROSS JOIN plan CROSS JOIN cadre`, [l.zone.geo, couche.id]);
   const m = mesurerPleinVide({ zone: Number(r.zone), plein: Number(r.plein), couverte: nombre(r.couverte), pleinCouvert: nombre(r.plein_couvert), cours: (r.cours as unknown[]).map(Number) });
   if (!m) return ferme(PLEIN_VIDE.analyse, MOTIFS_BATI.incoherence);
   if (m.partCouverte === 0) return ferme(PLEIN_VIDE.analyse, MOTIFS_BATI.horsCouverture);
-  const sources = [couche.source], sans = MOTIFS_BATI.sansCouverture;
-  return surLaZone(PLEIN_VIDE, l.zone, [
+  const sources = [couche.source], sans = MOTIFS_BATI.couverture;
+  const entiere = m.partCouverte === 100;
+  const dessin: DessinPleinVide = { forme: "plan-plein-vide/1", largeurM: Number(r.largeur), hauteurM: Number(r.hauteur), zone: r.chemin_zone as string,
+    plein: r.chemin_plein as string, inconnu: entiere ? "" : (r.chemin_inconnu as string),
+    couverture: entiere ? "entière" : m.partCouverte === null ? "non déclarée" : "partielle" };
+  return { dessin, ...surLaZone(PLEIN_VIDE, l.zone, [
     rubrique("emprise-batie", m.pleinM2, "m²", sources, sans, manquesCouverture(m.partCouverte)),
-    rubrique("part-couverte", m.partCouverte, "%", sources, MOTIFS_BATI.couverture),
+    rubrique("part-couverte", m.partCouverte, "%", sources, sans),
     rubrique("part-batie", m.partPleine, "%", sources, sans),
     rubrique("surface-vide", m.videM2, "m²", sources, sans),
     rubrique("part-vide", m.partVide, "%", sources, sans),
     rubrique("cours", m.cours, null, sources, sans),
     rubrique("surface-cours", m.coursM2, "m²", sources, sans),
-  ]);
+  ]) };
 });
 
 const manquesCouverture = (part: number | null): string[] => (part === null ? [COUVERTURE_NON_DECLAREE] : part < 100 ? [COUVERTURE_PARTIELLE] : []);
@@ -102,8 +116,7 @@ const MORPHOLOGIE = { analyse: "morphologie" as NomAnalyse, methode: { id: defin
 export const morphologie = producteur(MORPHOLOGIE, async (l, couche) => {
   const { toleranceContactM: t, contactMinimalM: minimum } = PARAMETRES_BATI;
   const { rows: [r] } = await l.ex.query(`
-    -- Longueurs de contact dans une projection équivalente centrée sur la zone : exactes à son échelle.
-    WITH z AS MATERIALIZED (SELECT g, format('+proj=laea +lat_0=%s +lon_0=%s +datum=WGS84 +units=m +no_defs', ST_Y(ST_Centroid(g)), ST_X(ST_Centroid(g))) AS proj
+    WITH z AS MATERIALIZED (SELECT g, ${PROJECTION("g")} AS proj
       FROM (SELECT ${ZONE} AS g) x),
     bati AS MATERIALIZED (SELECT o.id, o.geom, ST_Area(ST_Transform(o.geom, 6933)) AS aire, ST_Transform(o.geom, z.proj) AS g
       FROM geodata_objets o CROSS JOIN z WHERE o.couche_id=$2 AND o.geom && z.g AND ST_Area(ST_Transform(ST_Intersection(o.geom, z.g), 6933)) > 0.000001),

@@ -3,6 +3,7 @@ import { canonique, NOMS_METHODES, NOMS_RUBRIQUES, type CatalogueThematiqueLu, t
 import { lireCatalogueThematique } from "../client";
 import { IconeTabler } from "./IconeTabler";
 import { libelleTypeBien } from "./prix-ops";
+import { PlanPleinVide } from "./PlanPleinVide";
 import { SommairePliable } from "./SommairePliable";
 import "./catalogue-thematique.css";
 
@@ -80,6 +81,7 @@ function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: Res
   return <aside data-gd-analyse={analyse.analyse}>
     <strong>{ligne.domaine}</strong>
     <h3>{ligne.famille}</h3>
+    {analyse.dessin && <PlanPleinVide dessin={analyse.dessin} />}
     {prix.map((g, i) => <SectionPrix key={g[0]!.id} rubriques={g.filter(r => !sansPrix(r))} plusieurs={plusieurs} ouverte={i === 0} />)}
     <dl>
       {mesures.map(g => g.some(r => r.etat === "évalué") && <Fragment key={g[0]!.id}>
@@ -149,10 +151,11 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
     recevoir(undefined);
     signaler(false);
     attendre(false);
-    void lireCatalogueThematique(definition, selection).then(c => {
+    const arret = new AbortController();
+    void lireCatalogueThematique(definition, selection, arret.signal).then(c => {
       if (generation.current === courant) recevoir(c);
     }).catch(() => { if (generation.current === courant) signaler(true); });
-    return () => { generation.current++; };
+    return () => { generation.current++; arret.abort(); };
   }, [definition, selection]);
   if (!lecture) return erreur ? <p role="alert">Référence du catalogue indisponible.</p> : <p role="status">Chargement du catalogue…</p>;
 

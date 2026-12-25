@@ -54,6 +54,21 @@ export type RubriqueAnalyse = CommunRubrique & (
   | { readonly etat: "non évalué"; readonly valeur: null; readonly motif: string }
 );
 
+/**
+ * Plan mesuré avec les valeurs, nord en haut. Les contours sont des chemins SVG en mètres depuis le coin nord-ouest de la
+ * zone, simplifiés pour l'affichage : aucune valeur n'en est tirée. `inconnu` est la part que la source ne dit pas couvrir ;
+ * elle n'est jamais dessinée comme un vide.
+ */
+export interface DessinPleinVide {
+  readonly forme: "plan-plein-vide/1";
+  readonly largeurM: number;
+  readonly hauteurM: number;
+  readonly zone: string;
+  readonly plein: string;
+  readonly inconnu: string;
+  readonly couverture: "entière" | "partielle" | "non déclarée";
+}
+
 export interface ResultatAnalyse {
   readonly forme: typeof FORME_ANALYSE;
   readonly analyse: NomAnalyse;
@@ -62,6 +77,7 @@ export interface ResultatAnalyse {
   readonly methode: { readonly id: string; readonly version: string } | null;
   readonly portee: PorteeAnalyse | null;
   readonly rubriques: readonly RubriqueAnalyse[];
+  readonly dessin?: DessinPleinVide;
 }
 
 export const nonEvalue = (id: string, motif: string, manques: readonly string[] = [], unite: string | null = null): RubriqueAnalyse =>

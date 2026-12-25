@@ -46,6 +46,12 @@
 .gd-thematique dt.gd-analyse-groupe { grid-column: 1 / -1; font-weight: 600; }
 .gd-thematique dd.gd-analyse-liste { text-transform: lowercase; }
 .gd-thematique dd small { display: block; color: var(--muted); font-weight: 400; }
+.gd-plan-plein-vide { margin: 0 0 12px; padding: 8px; background: #fff; border: 1px solid var(--gd-ligne); border-radius: 7px; }
+.gd-plan-plein-vide svg { display: block; width: 100%; max-height: 380px; }
+.gd-plan-plein-vide figcaption { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; color: #111; font-size: 13px; }
+.gd-plan-plein-vide figcaption span::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 1px solid #111; background: #fff; }
+.gd-plan-plein-vide [data-gd-legende=plein]::before { background: #111; }
+.gd-plan-plein-vide [data-gd-legende=inconnu]::before { background: repeating-linear-gradient(135deg, #6b7a80 0 1.5px, #fff 1.5px 4px); }
 @container (max-width: 680px) {
   .gd-thematique-grille { display: block; }
   .gd-thematique-grille > aside { display: none; }
