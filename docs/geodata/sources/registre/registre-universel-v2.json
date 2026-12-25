@@ -6201,7 +6201,7 @@
         "Hybride",
         "Permanent"
       ],
-      "limites": "Potentiel régional, pas simulation d'ombre du projet",
+      "limites": "Potentiel régional, pas simulation d'ombre du projet ; la page de téléchargement annonce une condition supplémentaire obligatoire (conditions d'utilisation), non lue : ne pas activer la source avant de l'avoir lue",
       "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",

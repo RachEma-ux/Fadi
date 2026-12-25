@@ -126,3 +126,8 @@ Chaque référence porte `millesime` : `affiche` (35, avec la citation), `non_af
 - 7 ne dépendent pas d'une licence de source : A15, A16, V07, X07, X08, X11, K04.
 
 **Aucun verdict de V01 ne change** : une licence lue ne vaut pas une source qualifiée. V01 n'est pas rejoué ici ; il le sera après G11, G14, G18, G21 et G22, comme prévu.
+
+## Suites de la relecture (25.12.2026)
+
+1. **GL-GSA** : la page de téléchargement annonce, en plus de CC BY 4.0, une condition obligatoire décrite dans les conditions d'utilisation. Elle n'a pas été lue. La source ne s'active pas avant cette lecture. À traiter en premier.
+2. **MA-FEEN** : la page des prix porterait une licence CC BY 4.0 dans ses métadonnées. À ouvrir ; si elle se confirme, la citer à la place de la phrase actuelle.
