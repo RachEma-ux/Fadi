@@ -3,8 +3,11 @@
  * serveur ou bibliothèque), réduite pour chaque version, colorée si la matière est un coloris, puis réécrite par le
  * navigateur : JPEG, ou PNG si elle est translucide. Ces deux formats se lisent partout, Blender compris ; les métadonnées
  * du fichier d'origine ne sont pas reprises. Une image introuvable ou illisible est laissée : sa matière garde sa couleur.
+ *
+ * (FAB-176) Rugosité et creux ombrés sont réunis dans une image, au format glTF ; le relief est tourné dans le sens glTF
+ * (OpenGL). Une de ces images introuvable est laissée seule : la couleur et les autres restent.
  */
-import { COTE_IMAGE_SCENE, colorisNeutre, imageDeTexture, matieresTextureesDeLaScene, matricesColoris, type Coloris, type Id, type ImageScene, type ImagesMatiere, type Modele } from "@parcours/sandbox-planche-model";
+import { COTE_IMAGE_SCENE, colorisNeutre, imageDeTexture, matieresTextureesDeLaScene, matricesColoris, type Coloris, type Id, type ImageScene, type ImagesMatiere, type ImagesSurfaceScene, type Modele, type SurfaceMatiere } from "@parcours/sandbox-planche-model";
 import { imageTextureBibliotheque } from "./bibliotheque-matieres-client";
 import { lireOriginal } from "./textures-client";
 
@@ -35,23 +38,40 @@ async function source(m: Modele, id: Id): Promise<ImageBitmap | null> {
   const t = m.annotations?.materiaux[id]?.texture;
   if (!t) return null;
   const image = imageDeTexture(m, t);
-  if (image) return decoder(image);
-  const original = await lireOriginal(t.empreinte);
-  if (original) return createImageBitmap(original);
-  const bibliotheque = await imageTextureBibliotheque(t.empreinte);
+  return image ? decoder(image) : imageServie(t.empreinte);
+}
+
+/** `brute` : valeurs telles quelles, sans le profil de couleur du fichier (rugosité, creux, relief). */
+async function imageServie(empreinte: string, brute = false): Promise<ImageBitmap | null> {
+  const original = await lireOriginal(empreinte);
+  if (original) return createImageBitmap(original, brute ? { colorSpaceConversion: "none" } : {});
+  const bibliotheque = await imageTextureBibliotheque(empreinte);
   return bibliotheque ? decoder(bibliotheque) : null;
 }
 
-async function ecrire(image: ImageBitmap, cote: number, coloris: Coloris | null): Promise<ImageScene> {
-  const k = Math.min(1, cote / Math.max(image.width, image.height));
+/** Toile à la taille voulue, et l'image dessinée dessus. */
+function toile(largeur: number, hauteur: number, image: ImageBitmap): { readonly c: HTMLCanvasElement; readonly g: CanvasRenderingContext2D; readonly d: ImageData } {
   const c = document.createElement("canvas");
-  c.width = Math.max(1, Math.round(image.width * k));
-  c.height = Math.max(1, Math.round(image.height * k));
+  c.width = largeur;
+  c.height = hauteur;
   const g = c.getContext("2d", { willReadFrequently: true });
   if (!g) throw new Error("canvas");
   g.imageSmoothingQuality = "high";
-  g.drawImage(image, 0, 0, c.width, c.height);
-  const d = g.getImageData(0, 0, c.width, c.height);
+  g.drawImage(image, 0, 0, largeur, hauteur);
+  return { c, g, d: g.getImageData(0, 0, largeur, hauteur) };
+}
+const taille = (i: { readonly width: number; readonly height: number }, cote: number): [number, number] => {
+  const k = Math.min(1, cote / Math.max(i.width, i.height));
+  return [Math.max(1, Math.round(i.width * k)), Math.max(1, Math.round(i.height * k))];
+};
+async function octetsDe(c: HTMLCanvasElement, type: ImageScene["type"]): Promise<Uint8Array> {
+  const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, type, QUALITE_JPEG));
+  if (!blob) throw new Error("canvas");
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+async function ecrire(image: ImageBitmap, cote: number, coloris: Coloris | null): Promise<ImageScene> {
+  const { c, g, d } = toile(...taille(image, cote), image);
   if (coloris) {
     colorerPixels(d.data, coloris);
     g.putImageData(d, 0, 0);
@@ -63,15 +83,63 @@ async function ecrire(image: ImageBitmap, cote: number, coloris: Coloris | null)
   let translucide = false;
   for (let i = 3; i < d.data.length && !translucide; i += 4) translucide = d.data[i]! < 255;
   const type = translucide ? "image/png" : "image/jpeg";
-  const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, type, QUALITE_JPEG));
-  if (!blob) throw new Error("canvas");
-  return { octets: new Uint8Array(await blob.arrayBuffer()), type, moyenne: [somme[0]! / nombre, somme[1]! / nombre, somme[2]! / nombre] };
+  return { octets: await octetsDe(c, type), type, moyenne: [somme[0]! / nombre, somme[1]! / nombre, somme[2]! / nombre] };
+}
+
+/** Rouge de l'image de creux (blanc sans elle) et vert de l'image de rugosité (blanc sans elle), dans `sortie`. */
+export function reunirRugositeEtCreux(sortie: Uint8ClampedArray, rugosite: Uint8ClampedArray | null, creux: Uint8ClampedArray | null): void {
+  for (let i = 0; i < sortie.length; i += 4) {
+    sortie[i] = creux ? creux[i]! : 255;
+    sortie[i + 1] = rugosite ? rugosite[i]! : 255;
+    sortie[i + 2] = 0;
+    sortie[i + 3] = 255;
+  }
+}
+/** Carte DirectX vers OpenGL : le vert s'inverse. */
+export function inverserVert(p: Uint8ClampedArray): void {
+  for (let i = 1; i < p.length; i += 4) p[i] = 255 - p[i]!;
+}
+
+/** Image servie, ou `null` si elle manque ou ne se lit pas. */
+const lireSurface = async (x: { readonly empreinte: string } | undefined): Promise<ImageBitmap | null> => (x ? imageServie(x.empreinte, true).catch(() => null) : null);
+
+/** Images de rugosité, de creux et de relief d'une matière, pour chaque version. */
+async function imagesDeSurface(s: SurfaceMatiere | undefined): Promise<{ readonly complete: ImagesSurfaceScene; readonly allegee: ImagesSurfaceScene } | null> {
+  const [rugosite, creux, relief] = await Promise.all([lireSurface(s?.imageRugosite), lireSurface(s?.imageCreux), lireSurface(s?.imageRelief)]);
+  const lues = [rugosite, creux, relief].flatMap((x) => x ?? []);
+  if (!lues.length) return null;
+  const version = async (cote: number): Promise<ImagesSurfaceScene> => {
+    const sortie: { -readonly [K in keyof ImagesSurfaceScene]: ImagesSurfaceScene[K] } = {};
+    const base = rugosite ?? creux;
+    if (base) {
+      const [l, h] = taille(base, cote), t = toile(l, h, base);
+      reunirRugositeEtCreux(t.d.data, rugosite && new Uint8ClampedArray(t.d.data), creux && toile(l, h, creux).d.data);
+      t.g.putImageData(t.d, 0, 0);
+      sortie.rugositeEtCreux = { octets: await octetsDe(t.c, "image/jpeg"), type: "image/jpeg", rugosite: rugosite !== null, creux: creux !== null };
+    }
+    if (relief) {
+      const t = toile(...taille(relief, cote), relief);
+      if (s?.sensRelief === "directx") {
+        inverserVert(t.d.data);
+        t.g.putImageData(t.d, 0, 0);
+      }
+      sortie.relief = { octets: await octetsDe(t.c, "image/jpeg"), type: "image/jpeg" };
+    }
+    return sortie;
+  };
+  try {
+    const complete = await version(COTE_IMAGE_SCENE.complete);
+    return { complete, allegee: lues.some((i) => Math.max(i.width, i.height) > COTE_IMAGE_SCENE.allegee) ? await version(COTE_IMAGE_SCENE.allegee) : complete };
+  } finally {
+    for (const i of lues) i.close();
+  }
 }
 
 /** Images de la scène, par matière ; une image partagée (même empreinte, même coloris) n'est écrite qu'une fois. */
 export async function imagesDeLaScene(m: Modele): Promise<ReadonlyMap<Id, ImagesMatiere>> {
   const images = new Map<Id, ImagesMatiere>();
   const faites = new Map<string, ImagesMatiere | null>();
+  const surfaces = new Map<string, Awaited<ReturnType<typeof imagesDeSurface>>>();
   for (const id of matieresTextureesDeLaScene(m)) {
     const mat = m.annotations!.materiaux[id]!;
     const coloris = mat.coloris && !colorisNeutre(mat.coloris) ? mat.coloris : null;
@@ -95,7 +163,11 @@ export async function imagesDeLaScene(m: Modele): Promise<ReadonlyMap<Id, Images
       }
       faites.set(cle, x);
     }
-    if (x) images.set(id, x);
+    if (!x) continue;
+    const s = mat.surface, cleSurface = [s?.imageRugosite?.empreinte, s?.imageCreux?.empreinte, s?.imageRelief?.empreinte, s?.sensRelief].join();
+    if (!surfaces.has(cleSurface)) surfaces.set(cleSurface, await imagesDeSurface(s).catch(() => null));
+    const surface = surfaces.get(cleSurface);
+    images.set(id, surface ? { complete: { ...x.complete, surface: surface.complete }, allegee: { ...x.allegee, surface: surface.allegee } } : x);
   }
   return images;
 }

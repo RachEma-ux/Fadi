@@ -33,8 +33,8 @@ commande est propre à Fadi, hors catalogue (exclue nommément du contrôle du c
    triangles (test `scene-compression.test.ts`).
 4. **Calcul dans le fil principal.** La préparation tourne à la demande dans la page (pas de Web Worker) ; elle reste
    courte sous le budget, et sera déplacée si les modèles réels le demandent.
-5. **Textures en JPEG ou PNG, pas en KTX2 (FAB-012).** Chaque matière opaque texturée porte son image : 2 048 px de côté
-   au plus dans la version complète, 1 024 px dans l'allégée, réécrite par le navigateur (coloris compris, métadonnées du
+5. **Textures en JPEG ou PNG, pas en KTX2 (FAB-012).** Chaque matière opaque texturée porte son image : 1 024 px de côté
+   au plus dans la version complète, 512 px dans l'allégée (FAB-176 : une matière en porte jusqu'à trois), réécrite par le navigateur (coloris compris, métadonnées du
    fichier d'origine non reprises) en JPEG, ou en PNG si l'image est translucide. Le motif garde sa taille réelle et son
    calage. KTX2 demanderait un encodeur que Fadi n'a pas, et Blender ne le lit pas ; il allégerait la mémoire graphique,
    pas le téléchargement. Une matière translucide reste sans image ; une image introuvable laisse la couleur, et le
@@ -74,5 +74,10 @@ commande est propre à Fadi, hors catalogue (exclue nommément du contrôle du c
   opaque ne sont pas écrits ; une arête longue reçoit les sommets des surfaces voisines du même plan. Dans un logiciel qui
   relit le .glb, un ouvrage isolé de ses voisins peut donc montrer une face ouverte là où il les touchait.
   Un objet importé de plus de 50 000 triangles garde ses faces telles quelles : ses bords et ses contacts ne sont pas repris.
+- **Rugosité et relief** (FAB-176) : une matière texturée de la bibliothèque peut porter une valeur de rugosité et trois
+  images (rugosité, relief, creux ombrés), de même taille réelle, même source et même licence que sa couleur. La scène
+  réunit creux et rugosité dans une image (rouge et vert, format glTF) et tourne un relief DirectX dans le sens glTF.
+  Fadi ne fournit et n'estime aucune valeur : sans donnée, la matière est « non évaluée » et reste mate. La vue de dessin
+  et les plans ne changent pas. Une matière unie ou translucide garde sa seule valeur, sans image.
 - **Arrivée** : le bâtiment se cadre dans la place que laissent le titre et la colonne des plans (largeur utile au
   téléphone) ; le plan de vol et les textes ne bougent pas.

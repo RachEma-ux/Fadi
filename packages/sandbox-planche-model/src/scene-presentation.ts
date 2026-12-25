@@ -81,14 +81,22 @@ export interface ImageScene {
   readonly type: TypeImageTexture;
   /** Couleur moyenne, linéaire : ce que la matière renvoie de lumière (X-357). */
   readonly moyenne?: readonly [number, number, number];
+  readonly surface?: ImagesSurfaceScene;
+}
+/** (FAB-176) Images de rugosité et de relief d'une matière, au format glTF. */
+export interface ImagesSurfaceScene {
+  /** Creux ombrés dans le rouge, rugosité dans le vert ; `rugosite` et `creux` disent ce que l'image porte. */
+  readonly rugositeEtCreux?: { readonly octets: Uint8Array; readonly type: TypeImageTexture; readonly rugosite: boolean; readonly creux: boolean };
+  /** Carte de normales, vert vers le haut (OpenGL). */
+  readonly relief?: { readonly octets: Uint8Array; readonly type: TypeImageTexture };
 }
 /** Images d'une matière texturée : celle de chaque version (la même peut servir aux deux). */
 export interface ImagesMatiere {
   readonly complete: ImageScene;
   readonly allegee: ImageScene;
 }
-/** Plus grand côté des images écrites (px) : version complète et version allégée ; jamais d'agrandissement. */
-export const COTE_IMAGE_SCENE = { complete: 2048, allegee: 1024 } as const;
+/** Plus grand côté des images écrites (px) : version complète et version allégée ; jamais d'agrandissement. Une matière porte jusqu'à trois images. */
+export const COTE_IMAGE_SCENE = { complete: 1024, allegee: 512 } as const;
 
 /** Matières texturées portées par une face visible d'un objet posé : celles dont la scène demande l'image. */
 export function matieresTextureesDeLaScene(m: Modele): Id[] {
@@ -438,11 +446,7 @@ function poserImages(s: GltfDecompose, images: ReadonlyMap<Id, ImageScene>): Glt
   const parImage = new Map<Uint8Array, number>();
   const morceaux: { octets: Uint8Array; debut: number }[] = [];
   let longueur = Math.ceil(s.bin.byteLength / 4) * 4;
-  for (const mat of (s.json["materials"] ?? []) as Json[]) {
-    const id = mat["extras"]?.["fadi"]?.["matiere"] as Id | undefined;
-    if (id === undefined) continue;
-    delete mat["extras"];
-    const image = images.get(id)!;
+  const textureDe = (image: Pick<ImageScene, "octets" | "type">): number => {
     let i = parImage.get(image.octets);
     if (i === undefined) {
       vues.push({ buffer: 0, byteOffset: longueur, byteLength: image.octets.byteLength });
@@ -452,7 +456,21 @@ function poserImages(s: GltfDecompose, images: ReadonlyMap<Id, ImageScene>): Glt
       textures.push({ sampler: 0, source: sources.length - 1 });
       parImage.set(image.octets, (i = textures.length - 1));
     }
-    mat["pbrMetallicRoughness"]["baseColorTexture"] = { index: i };
+    return i;
+  };
+  for (const mat of (s.json["materials"] ?? []) as Json[]) {
+    const id = mat["extras"]?.["fadi"]?.["matiere"] as Id | undefined;
+    if (id === undefined) continue;
+    delete mat["extras"];
+    const image = images.get(id)!, pbr = mat["pbrMetallicRoughness"] as Json, { rugositeEtCreux, relief } = image.surface ?? {};
+    pbr["baseColorTexture"] = { index: textureDe(image) };
+    if (rugositeEtCreux) {
+      const index = textureDe(rugositeEtCreux);
+      // L'image remplace la valeur.
+      if (rugositeEtCreux.rugosite) Object.assign(pbr, { roughnessFactor: 1, metallicRoughnessTexture: { index } });
+      if (rugositeEtCreux.creux) mat["occlusionTexture"] = { index };
+    }
+    if (relief) mat["normalTexture"] = { index: textureDe(relief) };
   }
   if (!sources.length) return s;
   const bin = new Uint8Array(longueur);

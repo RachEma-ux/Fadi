@@ -58,6 +58,7 @@ export * from "./dalles.js";
 export { creerReleveDallesIfc, type AttestationDalleIfc, type DemandeDalleIfc } from "./qualification-dalles-ifc.js";
 export * from "./calepinage.js";
 export * from "./textures.js";
+export * from "./surface-matiere.js";
 export * from "./calage-texture.js";
 export * from "./modification-f02.js";
 export * from "./etirer-f02.js";

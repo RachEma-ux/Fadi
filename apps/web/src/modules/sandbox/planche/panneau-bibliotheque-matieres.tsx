@@ -10,6 +10,7 @@ import { categoriesMatieres, matiereIssueDe, type Modele } from "@parcours/sandb
 import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import { adresseTexture, type MatiereLue } from "./bibliotheque-matieres-client";
+import { contenuSurface, jourLu } from "./section-surface";
 import { tailleTexture } from "./section-texture";
 
 export type EtatBibliothequeMatieres = { readonly genre: "chargement" } | { readonly genre: "erreur" } | { readonly genre: "lu"; readonly matieres: readonly MatiereLue[]; readonly horsLigne: boolean };
@@ -83,13 +84,15 @@ export function PanneauBibliothequeMatieres({ etat, modele, lecture, onAjouter }
                   {fiche.texture.auteur && <> · {t("planche.textures.auteur", { auteur: fiche.texture.auteur })}</>}
                 </p>
               )}
+              {fiche.surface && <p data-planche-matieres-fiche-surface>{contenuSurface(fiche.surface)}</p>}
               <p className="inspecteur-aide" data-planche-matieres-fiche-source>
                 {t("planche.matieres.bibliotheque.source", { source: fiche.source, version: String(fiche.version) })}
+                {fiche.lueLe && <> · {t("planche.surface.lue-le", { date: jourLu(fiche.lueLe) })}</>}
                 {fiche.fichier && <> · {t("planche.matieres.bibliotheque.fichier", { fichier: fiche.fichier.nom, date: date(fiche.fichier.importeLe) })}</>}
               </p>
               {!lecture && (
-                <p>
-                  <button type="button" className="est-principal" onClick={() => onAjouter(fiche, false)} data-planche-matieres-ajouter>{t("planche.matieres.bibliotheque.ajouter")}</button>{" "}
+                <p className="planche-matieres-fiche-actions">
+                  <button type="button" className="est-principal" onClick={() => onAjouter(fiche, false)} data-planche-matieres-ajouter>{t("planche.matieres.bibliotheque.ajouter")}</button>
                   <button type="button" onClick={() => onAjouter(fiche, true)} data-planche-matieres-ajouter-peindre>{t("planche.matieres.bibliotheque.ajouter-peindre")}</button>
                 </p>
               )}

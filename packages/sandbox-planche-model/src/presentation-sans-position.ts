@@ -225,7 +225,8 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
   const employees = new Set(maillages.flatMap((x) => liste(x["primitives"]).map((p) => p["material"])));
   const matieres = matieresSource.map((m, i) => {
     const pbr = objet(m["pbrMetallicRoughness"]);
-    return { ...garder(m, ["doubleSided", "alphaMode"]), pbrMetallicRoughness: { ...matiere(pbr), ...(pbr["baseColorTexture"] !== undefined && employees.has(i) ? { baseColorTexture: texture(pbr["baseColorTexture"]) } : {}) } };
+    const images = (o: Json, cles: readonly string[]): Json => Object.fromEntries(employees.has(i) ? cles.flatMap((k) => (o[k] !== undefined ? [[k, texture(o[k])]] : [])) : []);
+    return { ...garder(m, ["doubleSided", "alphaMode"]), ...images(m, ["normalTexture", "occlusionTexture"]), pbrMetallicRoughness: { ...matiere(pbr), ...images(pbr, ["baseColorTexture", "metallicRoughnessTexture"]) } };
   });
   const lumiere = uniforme && { cle: CLE_CIEL_UNIFORME, image: imageNette(imagesSource[uniforme.image]), largeur: uniforme.largeur, hauteur: uniforme.hauteur, expositions: uniforme.expositions };
   const bin = new Uint8Array(longueur);

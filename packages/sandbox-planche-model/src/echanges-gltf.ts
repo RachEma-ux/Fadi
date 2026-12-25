@@ -197,7 +197,7 @@ export function exporterGltf(m: Modele, nom = "Planche", textures: ReadonlySet<I
     const opacite = mat.opacite !== undefined && mat.opacite < 1 ? mat.opacite : 1;
     matieres.push({
       name: mat.nom,
-      pbrMetallicRoughness: { baseColorFactor: [...(textureDe(id) ? [1, 1, 1] : lineaire(mat.couleur)), opacite], metallicFactor: 0, roughnessFactor: 0.9 },
+      pbrMetallicRoughness: { baseColorFactor: [...(textureDe(id) ? [1, 1, 1] : lineaire(mat.couleur)), opacite], metallicFactor: 0, roughnessFactor: mat.surface?.rugosite ?? 0.9 },
       doubleSided: true,
       ...(opacite < 1 ? { alphaMode: "BLEND" } : {}),
       ...(textureDe(id) ? { extras: { fadi: { matiere: id } } } : {}),

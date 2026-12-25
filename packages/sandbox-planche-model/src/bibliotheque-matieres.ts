@@ -10,7 +10,10 @@
  * Fichier attendu : une ligne d'en-tête, puis une ligne par matière ; séparateur « ; » (virgule décimale admise) ou « , » ;
  * colonnes (ordre libre, accents et casse indifférents) : identifiant, nom, categorie, couleur (#rrggbb), version, source,
  * puis, facultatives, opacite (de 0,05 à 1, ou en %) et epaisseur (m) ; (F12, lot 5a) image, largeur_m, hauteur_m, licence,
- * auteur : texture de la matière, l'image choisie avec le fichier. Une image exige sa taille réelle et sa licence.
+ * auteur : texture de la matière, l'image choisie avec le fichier. Une image exige sa taille réelle et sa licence ;
+ * (FAB-176) rugosite (de 0 à 1), image_rugosite, image_relief, sens_relief (opengl ou directx, exigé avec un relief) et
+ * image_creux : employées par la présentation ; ces images couvrent le même motif que la colonne image, exigée avec elles.
+ * lue_le (AAAA-MM-JJ) : jour de lecture à la source, exigé pour une rugosité ou un relief dont la source est un site.
  *
  * Ajouter une matière au modèle la COPIE avec sa provenance (identifiant, version, source) : une version plus récente
  * dans la bibliothèque ne change jamais une Planche toute seule.
@@ -29,6 +32,7 @@ import { modifierAnnotations, type Modele } from "./geometrie-libre.js";
 import { NOM_MATIERE_MAX, OPACITE_MATIERE_MIN } from "./matieres.js";
 import { lireReferenceNuancier } from "./nuanciers.js";
 import { cleImageTexture, COTE_ORIGINAL_MAX_PX, dimensionsImage, estImageTexture, estTextureMatiere, imageTextureTient, OCTETS_ORIGINAL_MAX, TEXTE_TEXTURE_MAX, textureEmbarquable, type TextureMatiere } from "./textures.js";
+import { estJour, estRugosite, estSensRelief, estSurfaceMatiere, nombreImagesSurface, type CleImageSurface, type ImageSurface, type SensRelief, type SurfaceMatiere } from "./surface-matiere.js";
 import { lireParametres, type ParametresMatiere } from "./matieres-parametriques.js";
 
 /** Bornes de forme (choix Fadi, pas des valeurs de matière) : taille du fichier et des textes. */
@@ -47,9 +51,13 @@ export interface MatiereBibliotheque {
   readonly source: string;
   /** (F12, lot 5a) Texture : image archivée (empreinte), taille réelle, licence ; absente = matière unie. */
   readonly texture?: TextureMatiere;
+  /** (FAB-176) Rugosité et relief ; absents = non évalués. */
+  readonly surface?: SurfaceMatiere;
+  /** (FAB-176) Jour de lecture à la source, AAAA-MM-JJ. */
+  readonly lueLe?: string;
 }
 
-export type MotifRefusMatiere = "identifiant" | "nom" | "categorie" | "couleur" | "version" | "source" | "opacite" | "epaisseur" | "colonnes" | "doublon" | "taille" | "licence" | "auteur" | "image" | "image-format" | "image-bornes";
+export type MotifRefusMatiere = "identifiant" | "nom" | "categorie" | "couleur" | "version" | "source" | "opacite" | "epaisseur" | "colonnes" | "doublon" | "taille" | "licence" | "auteur" | "image" | "image-format" | "image-bornes" | "rugosite" | "sens-relief" | "surface-sans-image" | "lue-le";
 export interface RefusLigneMatiere {
   /** Numéro de la ligne dans le fichier (1 = en-tête). */
   readonly ligne: number;
@@ -69,14 +77,19 @@ export interface DemandeTexture {
   readonly hauteur: number;
   readonly licence: string;
   readonly auteur?: string;
+  /** (FAB-176) Images de surface nommées par la ligne. */
+  readonly surface: Readonly<Partial<Record<CleImageSurface, string>>>;
 }
 
-const COLONNES = ["identifiant", "nom", "categorie", "couleur", "version", "source", "opacite", "epaisseur", "image", "largeur_m", "hauteur_m", "licence", "auteur"] as const;
+const COLONNES = ["identifiant", "nom", "categorie", "couleur", "version", "source", "opacite", "epaisseur", "image", "largeur_m", "hauteur_m", "licence", "auteur", "rugosite", "image_rugosite", "image_relief", "sens_relief", "image_creux", "lue_le"] as const;
 type Colonne = (typeof COLONNES)[number];
 const OBLIGATOIRES: readonly Colonne[] = ["identifiant", "nom", "categorie", "couleur", "version", "source"];
+const COLONNES_IMAGES: Readonly<Record<CleImageSurface, Colonne>> = { imageRugosite: "image_rugosite", imageRelief: "image_relief", imageCreux: "image_creux" };
+/** La source est-elle un site (adresse web) ? */
+const estSite = (source: string): boolean => /https?:\/\/|\bwww\./i.test(source);
 const RE_ID = /^[a-z0-9][a-z0-9._-]*$/;
 const RE_COULEUR = /^#[0-9a-fA-F]{6}$/;
-const CHAMPS = ["id", "version", "nom", "categorie", "couleur", "opacite", "epaisseur", "source", "texture"];
+const CHAMPS = ["id", "version", "nom", "categorie", "couleur", "opacite", "epaisseur", "source", "texture", "surface", "lueLe"];
 
 const estTexte = (v: unknown, max: number): v is string => typeof v === "string" && v.trim().length >= 1 && v.length <= max && !/[\u0000-\u0008\u000b-\u001f]/.test(v);
 const estIdentifiant = (v: unknown): v is string => typeof v === "string" && v.length >= 1 && v.length <= BORNES_MATIERES.identifiant && RE_ID.test(v);
@@ -92,8 +105,10 @@ export function lireMatiereBibliotheque(v: unknown): MatiereBibliotheque | null 
   if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
   if (Object.keys(o).some((k) => !CHAMPS.includes(k))) return null;
-  const { id, version, nom, categorie, couleur, opacite, epaisseur, source, texture } = o;
+  const { id, version, nom, categorie, couleur, opacite, epaisseur, source, texture, surface, lueLe } = o;
   if (texture !== undefined && texture !== null && !estTextureMatiere(texture)) return null;
+  if (surface !== undefined && (!estSurfaceMatiere(surface) || (!texture && nombreImagesSurface(surface) > 0))) return null;
+  if (lueLe !== undefined && !estJour(lueLe)) return null;
   if (!estIdentifiant(id) || !estVersion(version) || !estTexte(nom, BORNES_MATIERES.nom) || !estTexte(categorie, BORNES_MATIERES.categorie) || !estTexte(source, BORNES_MATIERES.source)) return null;
   if (typeof couleur !== "string" || !RE_COULEUR.test(couleur)) return null;
   if (opacite !== undefined && opacite !== null && !estOpacite(opacite)) return null;
@@ -108,6 +123,8 @@ export function lireMatiereBibliotheque(v: unknown): MatiereBibliotheque | null 
     ...(typeof epaisseur === "number" ? { epaisseur } : {}),
     source: source.trim(),
     ...(texture ? { texture: texture as TextureMatiere } : {}),
+    ...(surface ? { surface: surface as SurfaceMatiere } : {}),
+    ...(lueLe ? { lueLe: lueLe as string } : {}),
   };
 }
 
@@ -136,13 +153,22 @@ function lireLigne(valeurs: Readonly<Partial<Record<Colonne, string>>>): { reado
     if (n === null || !estEpaisseur(n)) return "epaisseur";
     epaisseur = n;
   }
+  // (FAB-176) Le sens du relief n'est pas deviné : un mauvais sens inverse creux et bosses.
+  const surface = Object.fromEntries(Object.entries(COLONNES_IMAGES).flatMap(([k, c]) => (v(c) !== "" ? [[k, v(c)]] : []))) as DemandeTexture["surface"];
+  const rugosite = v("rugosite") === "" ? undefined : nombreCsv(v("rugosite"));
+  if (rugosite !== undefined && !estRugosite(rugosite)) return "rugosite";
+  const sens = v("sens_relief").toLowerCase();
+  if (surface.imageRelief ? !estSensRelief(sens) : sens !== "") return "sens-relief";
+  if (Object.keys(surface).length && v("image") === "") return "surface-sans-image";
+  const lueLe = v("lue_le");
+  if (lueLe !== "" ? !estJour(lueLe) : estSite(v("source")) && (rugosite !== undefined || Object.keys(surface).length > 0)) return "lue-le";
   let t: Omit<DemandeTexture, "ligne" | "cle"> | undefined;
   if (v("image") !== "") {
     const l = nombreCsv(v("largeur_m")), h = nombreCsv(v("hauteur_m"));
     if (l === null || h === null || !(l > 0) || !(h > 0)) return "taille";
     if (!estTexte(v("licence"), TEXTE_TEXTURE_MAX)) return "licence";
     if (v("auteur") !== "" && !estTexte(v("auteur"), TEXTE_TEXTURE_MAX)) return "auteur";
-    t = { image: v("image"), largeur: l, hauteur: h, licence: v("licence"), ...(v("auteur") !== "" ? { auteur: v("auteur") } : {}) };
+    t = { image: v("image"), largeur: l, hauteur: h, licence: v("licence"), ...(v("auteur") !== "" ? { auteur: v("auteur") } : {}), surface };
   }
   return {
     x: {
@@ -154,6 +180,9 @@ function lireLigne(valeurs: Readonly<Partial<Record<Colonne, string>>>): { reado
       ...(opacite !== undefined && opacite < 1 ? { opacite } : {}),
       ...(epaisseur !== undefined ? { epaisseur } : {}),
       source: v("source"),
+      // Les images de surface rejoignent la matière avec celle de sa couleur (`associerImages`).
+      ...(rugosite !== undefined || surface.imageRelief ? { surface: { ...(rugosite !== undefined ? { rugosite } : {}), ...(surface.imageRelief ? { sensRelief: sens as SensRelief } : {}) } } : {}),
+      ...(lueLe !== "" ? { lueLe } : {}),
     },
     ...(t ? { t } : {}),
   };
@@ -226,29 +255,38 @@ export function associerImages(lu: Extract<LectureFichierMatieres, { ok: true }>
   const refus: RefusLigneMatiere[] = [...lu.refus];
   const ecartees = new Set<string>();
   const textures = new Map<string, TextureMatiere>();
+  const surfaces = new Map<string, Partial<Record<CleImageSurface, ImageSurface>>>();
   const employees = new Map<string, ImageRecue>();
   for (const d of lu.textures) {
-    const img = parNom.get(d.image.trim().toLowerCase());
-    const motif = ((): MotifRefusMatiere | null => {
+    const lues: ImageRecue[] = [];
+    const lire = (nom: string): ImageSurface | MotifRefusMatiere => {
+      const img = parNom.get(nom.trim().toLowerCase());
       if (!img) return "image";
       if (img.octets.length > OCTETS_ORIGINAL_MAX) return "image-bornes";
       const dim = dimensionsImage(img.octets);
       if (!dim) return "image-format";
       if (dim.largeurPx > COTE_ORIGINAL_MAX_PX || dim.hauteurPx > COTE_ORIGINAL_MAX_PX) return "image-bornes";
-      textures.set(d.cle, { empreinte: img.empreinte, largeur: d.largeur, hauteur: d.hauteur, licence: d.licence, ...(d.auteur ? { auteur: d.auteur } : {}), ...dim });
-      employees.set(img.empreinte, img);
-      return null;
-    })();
-    if (motif) {
+      lues.push(img);
+      return { empreinte: img.empreinte, ...dim };
+    };
+    const couleur = lire(d.image);
+    const surface = Object.entries(d.surface).map(([k, nom]) => [k, lire(nom)] as const);
+    const motif = [couleur, ...surface.map((x) => x[1])].find((x) => typeof x === "string");
+    if (typeof motif === "string") {
       refus.push({ ligne: d.ligne, motif });
       ecartees.add(d.cle);
+      continue;
     }
+    textures.set(d.cle, { ...(couleur as ImageSurface), largeur: d.largeur, hauteur: d.hauteur, licence: d.licence, ...(d.auteur ? { auteur: d.auteur } : {}) });
+    if (surface.length) surfaces.set(d.cle, Object.fromEntries(surface) as Partial<Record<CleImageSurface, ImageSurface>>);
+    for (const img of lues) employees.set(img.empreinte, img);
   }
   const matieres = lu.matieres.flatMap((x) => {
     const cle = `${x.id}@${x.version}`;
     if (ecartees.has(cle)) return [];
     const t = textures.get(cle);
-    return [t ? { ...x, texture: t } : x];
+    const s = surfaces.get(cle);
+    return [{ ...x, ...(t ? { texture: t } : {}), ...(s ? { surface: { ...x.surface, ...s } } : {}) }];
   });
   return { matieres, refus: refus.sort((a, b) => a.ligne - b.ligne), images: [...employees.values()] };
 }
@@ -307,6 +345,8 @@ function versMateriau(id: string, x: MatiereBibliotheque, nom: string): Materiau
     source: x.source,
     bibliotheque: { id: x.id, version: x.version },
     ...(x.texture ? { texture: x.texture } : {}),
+    ...(x.surface ? { surface: x.surface } : {}),
+    ...(x.lueLe ? { lueLe: x.lueLe } : {}),
   };
 }
 
