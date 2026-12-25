@@ -23,6 +23,9 @@ import { lignesPrixDeLaCouche, lireAnnexePrix } from "../lib/geodata/prix/agrega
 import { changerStatutSource } from "../lib/geodata/prix/pipeline.js";
 import { chargerRegistrePrix } from "../lib/geodata/prix/registre.js";
 import { restaurerPrix, sauvegarderPrix } from "../lib/geodata/prix/sauvegarde.js";
+import { densite, population } from "../lib/geodata/producteurs/population.js";
+import { analysesDeLaZone } from "../lib/geodata/producteurs/index.js";
+import { prix } from "../lib/geodata/producteurs/prix.js";
 import { horlogePrix } from "./geodata/prix.js";
 import type { FicheSource } from "../db/geodata-reference.js";
 import { inscrire } from "../test-helpers/inscription.js";
@@ -848,4 +851,77 @@ export async function restaurationBase(ctx: ContexteEssai) {
   // Séquences recalées : de nouvelles lignes s'ajoutent après les identifiants restaurés.
   assert.equal(await compter(ctx, "SELECT count(*) AS n FROM geodata_prix_publications"), avant.historique.length + 1);
   assert.equal((await importer(gestion.client, "synthetique-a", versCsv([ligne("A20", 25, 1_000_000, 100)]))).status, 201);
+}
+
+// ——— Fiches du catalogue thématique : communes entières ———
+
+/** Recensement SYNTHÉTIQUE : trois communes carrées côte à côte, la première porte le code du baromètre, contour déclaré complet ou non. */
+async function recensementSynthetique(ctx: ContexteEssai, complet = true) {
+  const carre = (x: number) => ({ type: "Polygon", coordinates: [[[x, 33], [x + 0.1, 33], [x + 0.1, 33.1], [x, 33.1], [x, 33]]] });
+  const communes = [["6141010", "Commune A", -7, 1000], ["QZ-B", "Commune B", -6.9, 0], ["QZ-C", "Commune C", -6.8, null]] as const;
+  const v = validerGeoJSON({ type: "FeatureCollection", features: communes.map(([code, nom, x, valeur]) => ({ type: "Feature", geometry: carre(x), properties: { code, nom, population: valeur, contour_complet: String(complet) } })) });
+  assert.ok(v.ok);
+  const contenu = Buffer.from(`recensement synthétique (test), contour complet : ${complet}`), empreinte = createHash("sha256").update(contenu).digest("hex");
+  await ctx.pool.query(`INSERT INTO geodata_fichiers (chemin, role, type_media, taille, empreinte, contenu) VALUES ($4, 'donnees', 'text/csv', $1, $2, $3)`, [contenu.length, empreinte, contenu, `donnees/synthetique-communes-${complet}.csv`]);
+  return enTransaction(ctx, async (c) => {
+    const w = await ecrireVersion(c, {
+      source: { cle: "hcp-rgph2024-population-communes", titre: "Recensement synthétique (test)", producteur: "Test", theme: "limites-administratives", couverture: "Test", description: "Test" },
+      espaceId: null,
+      version: { libelle: "Édition d'essai", empreinte, fichierNom: null, fichierTaille: null, urlSource: null, recupereLe: null, periode: "2024", licence: "Licence (test)", attribution: "Auteur (test)",
+        droits: lireDroits({ consultation: "autorise", stockage: "autorise", calcul: "autorise" }), crsSource: "WGS 84 (CRS84)", precision: null, transformations: [],
+        controles: { ok: true, empreinte: { calculee: empreinte } }, synthetique: false },
+      couche: { titre: "Communes (test)", description: "Test", niveau: "commune", champCode: "code", champNom: "nom", proprietesExposees: ["code", "nom"], styleDefaut: { mode: "simple", couleur: "#2b8cbe" } },
+      objets: v.ok ? [...v.objets] : [], superficie: false, preparePar: null,
+      indicateurs: [{ propriete: "population", titre: "Population légale", unite: "personnes", periode: "2024", denominateur: null, description: "Test", motifSiAbsente: "non-publiee",
+        theme: null, famille: "Population légale", modalite: null, milieu: "ensemble", sexe: "ensemble", ordre: 0 }],
+    });
+    await c.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = clock_timestamp() WHERE id = $1", [w.versionId]);
+    return w.versionId;
+  });
+}
+
+export async function fichesDesCommunes(ctx: ContexteEssai) {
+  await chargerRegistre(ctx);
+  const lire = async (ouest: number, est: number) => {
+    const anneaux = [[[ouest, 33.02], [est, 33.02], [est, 33.05], [ouest, 33.05], [ouest, 33.02]]] as [number, number][][];
+    const zone = { id: "z", revision: 1, anneaux, geo: JSON.stringify({ type: "Polygon", coordinates: anneaux }) };
+    const lues = await analysesDeLaZone({ ex: ctx.pool, stockage: null, zone }, [population, densite, prix]);
+    return lues.map((a) => ({ portee: a.portee, methode: a.methode, r: a.rubriques }));
+  };
+  const motifs = async (ouest: number, est: number) => (await lire(ouest, est)).map((a) => (a.portee === null ? a.r[0]!.motif : "ouverte"));
+  const AUCUNE = "Aucune commune du recensement publié ne touche cette zone.";
+  assert.deepEqual(await motifs(-6.98, -6.95), [AUCUNE, AUCUNE, AUCUNE]);
+  const version = await recensementSynthetique(ctx);
+  const SANS_PRIX = "Aucun prix publié et autorisé pour les communes de cette zone.";
+  assert.deepEqual(await motifs(-6.98, -6.95), ["ouverte", "ouverte", SANS_PRIX]);
+  await importerFicheFeenway(ctx);
+
+  // Une zone dans une commune : la valeur entière de la commune nommée, jamais un prorata. Une commune mitoyenne n'est pas touchée.
+  const [p, d, x] = await lire(-6.95, -6.9);
+  assert.deepEqual(p!.portee, { genre: "territoire", niveau: "commune", code: "6141010", nom: "Commune A" });
+  assert.deepEqual(p!.r.map((r) => [r.lieu, r.valeur, r.unite, r.sources[0]!.version, r.sources[0]!.periode]), [["Commune A", 1000, "personnes", version, "2024"]]);
+  const { rows: [aire] } = await ctx.pool.query<{ km2: number }>("SELECT ST_Area(o.geom::geography) / 1e6 AS km2 FROM geodata_objets o JOIN geodata_couches c ON c.id = o.couche_id WHERE c.version_id = $1 AND o.code = '6141010'", [version]);
+  assert.ok(Math.abs((d!.r[0]!.valeur as number) - 1000 / aire!.km2) < 1e-6);
+  assert.equal(d!.r[0]!.unite, "personnes/km²");
+  assert.equal(x!.r.length, 16);
+  assert.deepEqual(x!.r.filter((r) => r.id === "prix-m2-vente" && r.bien === "appartement").map((r) => [r.lieu, r.valeur, r.unite, r.annonces]), [["Commune A", 14000, "DH/m²", 16802]]);
+  assert.ok(x!.r.some((r) => r.etat === "non évalué" && r.motif === "Prix au m² non publié par l’éditeur."));
+
+  // Plusieurs communes : chacune nommée avec sa valeur, zéro compris ; une valeur absente garde son motif ; aucun total.
+  const [p3, d3, x3] = await lire(-6.95, -6.75);
+  assert.equal(p3!.portee!.genre, "territoires");
+  assert.deepEqual(p3!.r.map((r) => [r.lieu, r.valeur, r.motif]), [["Commune A", 1000, null], ["Commune B", 0, null], ["Commune C", null, "Valeur non publiée par le producteur"]]);
+  assert.deepEqual(d3!.r.slice(1).map((r) => [r.lieu, r.valeur]), [["Commune B", 0], ["Commune C", null]]);
+  assert.deepEqual(x3!.r.slice(16).map((r) => [r.lieu, r.motif]), ["Commune B", "Commune C"].map((n) => [n, "Aucun prix publié et autorisé pour cette commune."]));
+
+  // Édition plus récente au contour incomplet : elle remplace l'autre ; la population reste, la densité est non évaluée.
+  const incomplet = await recensementSynthetique(ctx, false);
+  assert.deepEqual(await motifs(-6.95, -6.9), ["ouverte", "ouverte", "ouverte"]);
+  assert.deepEqual((await lire(-6.95, -6.9))[1]!.r.map((r) => r.motif), ["Territoire hors de la couverture de la source"]);
+
+  // Revue des droits échue : plus aucun prix. Recensement retiré : tout se ferme.
+  await ctx.pool.query("UPDATE geodata_prix_sources SET revue_avant = (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date");
+  assert.deepEqual(await motifs(-6.95, -6.9), ["ouverte", "ouverte", SANS_PRIX]);
+  await ctx.pool.query("UPDATE geodata_versions SET etat = 'retiree', retiree_le = clock_timestamp(), motif_retrait = 'Retrait de contrôle' WHERE id = ANY($1)", [[version, incomplet]]);
+  assert.deepEqual(await motifs(-6.95, -6.9), [AUCUNE, AUCUNE, AUCUNE]);
 }

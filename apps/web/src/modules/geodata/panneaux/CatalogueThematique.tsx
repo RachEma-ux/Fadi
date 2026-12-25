@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { canonique, NOMS_METHODES, NOMS_RUBRIQUES, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue, type ResultatAnalyse } from "@parcours/geodata-model";
 import { lireCatalogueThematique } from "../client";
 import { IconeTabler } from "./IconeTabler";
+import { libelleTypeBien } from "./prix-ops";
 import { SommairePliable } from "./SommairePliable";
 import "./catalogue-thematique.css";
 
@@ -23,6 +24,15 @@ function Valeur({ v, unite }: { v: number | string; unite: string | null }) {
   const affichee = unite === "%" && v > 0 && v < 100 ? Math.min(99.99, Math.max(0.01, v)) : v;
   return <span>{nombres.format(affichee) + (unite === "°" ? "°" : unite ? "\u00a0" + unite : "")}</span>;
 }
+function Portee({ portee: p }: { portee: NonNullable<ResultatAnalyse["portee"]> }) {
+  switch (p.genre) {
+    case "zone": return "Contour exact de la zone";
+    case "point": return "Point du relevé attesté";
+    case "territoire": return <><span>Territoire entier</span><br/><span translate="no">{p.nom}</span></>;
+    case "territoires": return <><span>Territoires entiers, sans total</span><br/><span translate="no">{p.territoires.map(t => t.nom).join(", ")}</span></>;
+  }
+}
+
 const jourSuisse = (iso: string) => new Date(iso).toLocaleDateString(document.documentElement.lang === "en" ? "en-GB" : "fr-CH",
   { timeZone: "Europe/Zurich", day: "numeric", month: "long", year: "numeric" });
 
@@ -30,18 +40,28 @@ const jourSuisse = (iso: string) => new Date(iso).toLocaleDateString(document.do
 function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: ResultatAnalyse }) {
   const manques = [...new Set(analyse.rubriques.flatMap(r => r.manques))];
   const sources = [...new Map(analyse.rubriques.flatMap(r => r.sources).map(s => [s.version, s])).values()];
+  const plusieurs = analyse.portee?.genre === "territoires";
+  const groupes = [...new Set(analyse.rubriques.map(r => r.id))].map(id => analyse.rubriques.filter(r => r.id === id));
   return <aside data-gd-analyse={analyse.analyse}>
     <strong>{ligne.domaine}</strong>
     <h3>{ligne.famille}</h3>
     <dl>
-      {analyse.rubriques.map(r => <Fragment key={r.id}>
-        <dt>{NOMS_RUBRIQUES[r.id]}</dt>
-        {r.etat === "évalué" ? <dd className="gd-analyse-valeur"><Valeur v={r.valeur} unite={r.unite}/></dd> : <dd><span>Non évalué</span><br/><small>{r.motif}</small></dd>}
+      {groupes.map(g => <Fragment key={g[0]!.id}>
+        {(plusieurs || g[0]!.bien) && <dt className="gd-analyse-groupe">{NOMS_RUBRIQUES[g[0]!.id]}</dt>}
+        {g.map((r, i) => <Fragment key={[r.lieu, r.bien].join()}>
+          {plusieurs && r.bien && r.lieu !== g[i - 1]?.lieu && <dt className="gd-analyse-groupe" translate="no">{r.lieu}</dt>}
+          {r.bien ? <dt>{libelleTypeBien(r.bien)}</dt> : plusieurs && r.lieu ? <dt translate="no">{r.lieu}</dt> : <dt>{NOMS_RUBRIQUES[r.id]}</dt>}
+          <dd className={r.etat === "évalué" ? "gd-analyse-valeur" : undefined}>
+            {r.etat === "évalué" ? <Valeur v={r.valeur} unite={r.unite}/> : <><span>Non évalué</span><small>{r.motif}</small></>}
+            {r.etat === "évalué" && r.annonces !== undefined && <small>{nombres.format(r.annonces) + " annonces"}</small>}
+            {r.etat === "évalué" && r.approximatif && <small>Montant arrondi par l’éditeur</small>}
+          </dd>
+        </Fragment>)}
       </Fragment>)}
-      <dt>Portée</dt><dd>{analyse.portee?.genre === "zone" ? "Contour exact de la zone" : null}</dd>
+      <dt>Portée</dt><dd>{analyse.portee && <Portee portee={analyse.portee}/>}</dd>
       <dt>Méthode</dt><dd>{analyse.methode && NOMS_METHODES[analyse.methode.id]}</dd>
       <dt>Version source</dt><dd>{sources.map(s => <div key={s.version}><span translate="no">{[s.nom, s.edition].filter(Boolean).join(", ")}</span><br/>
-        <span>Publiée le</span> <span translate="no">{jourSuisse(s.publieeLe)}</span></div>)}</dd>
+        <span>Publiée le</span> <span translate="no">{jourSuisse(s.publieeLe)}</span>{s.periode && <><br/><span>Période</span> <span translate="no">{s.periode}</span></>}</div>)}</dd>
       <dt>Droits</dt><dd>Usages vérifiés</dd>
     </dl>
     {manques.map(m => <p key={m}>{m}</p>)}
@@ -63,6 +83,7 @@ function Fiche({ ligne, choisir, occupe }: { ligne: EntreeCatalogue; choisir: ()
     {!ligne.disponible && <>
       {ligne.etat !== "producteur-raccorde" && <p>{{"producteur-non-raccorde":"Producteur non raccordé","blocage-qualifie":"Blocage qualifié","import-generique":"Import générique","indisponible":"Source indisponible"}[ligne.etat]}</p>}
       <p>{ligne.motif}</p>
+      {ligne.manques?.map(m => <p key={m}><span>Pièce attendue</span><br/><span>{m}</span></p>)}
       {ligne.condition !== ligne.motif && <p>{ligne.condition}</p>}
     </>}
     <dl>
