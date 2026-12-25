@@ -1,3 +1,4 @@
+import { rubriquesProuvees, type ResultatAnalyse } from "./analyses-territoire.js";
 import type { DefinitionDiagramme, ResultatAnalytiqueDiagramme } from "./contrats-diagramme.js";
 
 export const etatsCatalogue = ["producteur-raccorde", "producteur-non-raccorde", "blocage-qualifie", "import-generique", "indisponible"] as const;
@@ -18,7 +19,8 @@ export interface PreuveCatalogue {
 
 export type EntreeCatalogue = FamilleCatalogue & (
   | { disponible: false; motif: string }
-  | { disponible: true; preuve: PreuveCatalogue }
+  | { disponible: true; preuve: PreuveCatalogue; analyse?: undefined }
+  | { disponible: true; analyse: ResultatAnalyse; preuve?: undefined }
 );
 export interface SelectionCatalogue {
   zoneId: string;
@@ -31,11 +33,23 @@ export interface CatalogueThematiqueLu {
   familles: EntreeCatalogue[];
 }
 
+/** Règle commune des fiches : au moins une rubrique prouvée, et aucune valeur affichée sans méthode, portée ou source complète. */
+function motifAnalyse(a: ResultatAnalyse): string | null {
+  const evaluees = a.rubriques.filter(r => r.etat === "évalué");
+  if (!evaluees.length) return a.rubriques.find(r => r.etat === "non évalué")?.motif || "Preuve incomplète.";
+  return rubriquesProuvees(a).length === evaluees.length ? null : "Preuve incomplète.";
+}
+
 /** Une preuve ne vaut que pour la sélection exacte de l'hôte, y compris après réouverture. */
 export function composerCatalogue(archive: { empreinte: string; familles: FamilleCatalogue[] },
-  preuve: PreuveCatalogue | null, motif: string): CatalogueThematiqueLu {
+  preuve: PreuveCatalogue | null, motif: string, analyses: readonly ResultatAnalyse[] = []): CatalogueThematiqueLu {
   return { empreinte: archive.empreinte, familles: archive.familles.map(f => {
     if (f.etat !== "producteur-raccorde") return { ...f, disponible: false, motif: f.condition };
+    const analyse = analyses.find(a => a.analyse === f.famille);
+    if (analyse) {
+      const refus = motifAnalyse(analyse);
+      return refus === null ? { ...f, disponible: true, analyse } : { ...f, disponible: false, motif: refus };
+    }
     if (preuve && f.famille === preuve.gabarit.id && preuve.sources.length > 0 &&
         [preuve.methode.id, preuve.methode.version, preuve.gabarit.version, preuve.unite,
           preuve.resultat.id, preuve.resultat.version, preuve.resultat.empreinte, preuve.resultat.empreinteEntrees,
