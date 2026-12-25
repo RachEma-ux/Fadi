@@ -559,6 +559,22 @@ jobs:
       # fermée : le contrôle historique exige que seule la liste fermée soit refusée, par la garde seule.
       # Terrain TER-03 (TER-D6) : les tests du travailleur exigent GDAL ; installé ici (Ubuntu 24.04 : GDAL 3.8.4), le
       # travailleur de préproduction épingle Debian bookworm 3.6.2 (essai dans le job image).
+      # Relecture de #927 (25.12.2026) : GitHub ne donne pas les secrets du dépôt aux PR de Dependabot. Sans clé, les
+      # suites avec base seraient déclarées non exécutées et le contrôle resterait vert sans qu'elles aient tourné.
+      # La garde sans clé n'est donc admise que pour une PR venue d'un fork ; partout ailleurs, l'absence de clé est rouge.
+      - name: Clé DB-3 exigée hors PR de fork (essais avec base jamais verts sans avoir tourné)
+        env:
+          FADI_TEST_DB_SIGNING_KEY: ${{ secrets.FADI_TEST_DB_SIGNING_KEY }}
+          DEPOT: ${{ github.repository }}
+          DEPOT_TETE: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ -n "$FADI_TEST_DB_SIGNING_KEY" ]; then echo "Clé DB-3 présente."; exit 0; fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ -n "$DEPOT_TETE" ] && [ "$DEPOT_TETE" != "$DEPOT" ]; then
+            echo "PR d'un fork ($DEPOT_TETE) : suites DB-3 déclarées non exécutées, comme prévu."
+            exit 0
+          fi
+          echo "::error::Clé DB-3 absente sur ${GITHUB_EVENT_NAME:-?} du dépôt (PR Dependabot ?) : les essais avec base n'ont pas tourné. Reprendre la montée sur une branche du projet."
+          exit 1
       - name: Tests API de la tranche — sur base jetable attestée (DB-3), sinon suites DB-3 déclarées non exécutées
         env:
           FADI_TEST_DB_SIGNING_KEY: ${{ secrets.FADI_TEST_DB_SIGNING_KEY }}
