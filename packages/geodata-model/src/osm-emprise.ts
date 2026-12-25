@@ -59,7 +59,7 @@ export const COUCHES_OSM_EMPRISE: Readonly<Record<CoucheOsm, {
 }>> = Object.freeze({
   voirie: Object.freeze({
     id: "osm-emprise-voirie", versionId: "osm-emprise-voirie-lecture", titre: "Voirie (OpenStreetMap)", typeGeometrie: "ligne",
-    balise: "highway", zoomMin: 13, proprietesExposees: Object.freeze(["highway", "name", "classe"]),
+    balise: "highway", zoomMin: 13, proprietesExposees: Object.freeze(["highway", "name", "classe", "bridge", "tunnel", "maxheight:physical", "pont"]),
   }),
   bati: Object.freeze({
     id: "osm-emprise-bati", versionId: "osm-emprise-bati-lecture", titre: "Bâti voisin (OpenStreetMap)", typeGeometrie: "polygone",
@@ -233,7 +233,11 @@ function proprietesOsm(couche: CoucheOsm, tags: Record<string, unknown>): Record
     const v = tags[k];
     if (typeof v === "string" && v !== "") p[k] = v;
   }
-  if (couche === "voirie") p["classe"] = classeVoirie(tags["highway"]);
+  if (couche === "voirie") {
+    p["classe"] = classeVoirie(tags["highway"]);
+    // Écrit pour chaque voie : une zone lue avant cette balise ne dit rien de ses ponts, elle n'en annonce pas zéro.
+    p["pont"] = typeof tags["bridge"] === "string" && tags["bridge"] !== "" && tags["bridge"] !== "no" ? "oui" : "non";
+  }
   return p;
 }
 

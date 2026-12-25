@@ -1,5 +1,6 @@
+import { LignesPonts } from "./bati-du-site-vue";
 import { Fragment, useMemo, useRef, useState } from "react";
-import { axesDuContexte, batiDuContexte, contexteSiteDe, coteContexteValide, empriseAutour, fusionnerLeve, poserContexteSite, systemeVerticalPlanche, terrainSiteDe, type ContexteLu, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
+import { axesDuContexte, batiDuContexte, contexteSiteDe, coteContexteValide, empriseAutour, fusionnerLeve, chargerContexteSite, systemeVerticalPlanche, terrainSiteDe, type ContexteLu, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
 import { lireCouchesContexte, lireObjetsEmprise, resumeBati, zonesNonLues, type CoucheContexte, type ZoneNonLue } from "./contexte-geodata";
 import { ErreurTerrainGeoData } from "./terrain-geodata";
 import { ContexteJeu } from "./planche-c3-jeu";
@@ -348,7 +349,7 @@ function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
   }
   function poser() {
     if (!e || !actuel || !lu || lecture) return;
-    const r = poserContexteSite(modele, e, lu, actuel.cote, luBati ? "Contexte GeoData" : "Voirie GeoData", luBati);
+    const r = chargerContexteSite(modele, e, lu, actuel.cote, luBati ? "Contexte GeoData" : "Voirie GeoData", luBati);
     if (!r.ok) return setEtat("vide");
     setEtat(appliquer(modele, r.modele, titre) ? "pose" : "erreur");
   }
@@ -410,6 +411,7 @@ function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
       {axes.ignores > 0 && <div>Objets non linéaires écartés<span>{axes.ignores}</span></div>}
       <div>Emprise<span>{nombre(valeur) + " par " + nombre(valeur) + " m, repère local"}</span></div>
       <div>Largeur des voies<span>Non évaluée</span></div>
+      <LignesPonts ponts={axes.ponts} />
       {bati && bati.ignores > 0 && <div>Objets non surfaciques écartés<span>{bati.ignores}</span></div>}
       {bati && <div>Hauteurs non évaluées<span data-c3-bati-non-evaluees>{bati.batiments.filter((b) => b.hauteur.etat !== "evaluee").length}</span></div>}
       {bati && <p>Hauteur lue de l’attribut height en mètres seulement ; les niveaux ne sont jamais convertis en hauteur.</p>}

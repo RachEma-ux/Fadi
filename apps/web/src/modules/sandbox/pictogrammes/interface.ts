@@ -97,6 +97,8 @@ export const ICONES_INTERFACE = {
   ouvrirHaut: "chevron-up",
   // T12-6 : contexte du site depuis un jeu de contexte GeoData (bascule, lecture, état des couches).
   contexteCoteLibre: "ruler-measure",
+  masquerBati: "eye-off",
+  reafficherBati: "eye",
   contexteJeu: "stack-2",
   contexteLireJeu: "file-import",
   contexteRelireJeu: "refresh",

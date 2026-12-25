@@ -8184,6 +8184,42 @@
   padding: 0.2rem 0.45rem;
   font-size: 0.75rem;
 }
+/* Bâti du site (GEO-007) : section repliable du panneau « Variantes ». */
+.sandbox-planche .planche-bati-site {
+  margin: 0.5rem 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-bati-site summary {
+  min-height: 44px;
+  cursor: pointer;
+}
+.sandbox-planche .planche-bati-site summary span {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-bati-site-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.2rem 0.6rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--atelier-ligne);
+  font-size: 0.82rem;
+}
+.sandbox-planche .planche-bati-site-ligne > :last-child {
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-bati-site > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  min-height: 44px;
+  margin: 0.5rem 0;
+}
 /* Raccord des murs (cas 4, lot C1, étape 7 : D4-F5-027) : marque d'une jonction non résolue, motif au survol. */
 .sandbox-planche .planche-marque-jonction {
   position: absolute;

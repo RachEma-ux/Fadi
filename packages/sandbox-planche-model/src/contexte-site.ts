@@ -4,7 +4,7 @@
  *
  * Les axes de voirie d'une couche GeoData publiée sont lus autour de l'Emplacement (rectangle centré, côté saisi), en
  * WGS 84, puis passent dans le repère du dessin par la conversion **explicite** de `terrain-site` (`versDessin` : plan
- * tangent à l'Emplacement, nord vrai). Ils sont posés au sol (z = 0) comme des arêtes, sans face : un axe n'a aucune
+ * tangent à l'Emplacement, nord vrai). Ils sont posés au sol (z = 0, ponts à part : GEO-034) comme des arêtes, sans face : un axe n'a aucune
  * largeur supposée, une boucle d'axes ne devient pas une surface.
  *
  * Bâti : lu seulement depuis une couche de polygones publiée **et qualifiée** dans GeoData qui expose la balise OSM
@@ -90,6 +90,12 @@ export interface InfoContexteSite {
   readonly axes: number;
   /** Objets lus qui ne sont pas des lignes : comptés, jamais posés. */
   readonly ignores: number;
+  /** Ponts lus parmi les voies, avec leur hauteur libre connue ou non évaluée ; absent d'un contexte posé avant cette lecture. */
+  readonly ponts?: PontsLus;
+  /** Tracés posés (repère du groupe, `x1, y1, z1, x2, y2, z2`) des voies : redessinent une copie sans le bâti masqué. */
+  readonly traces?: readonly (readonly number[])[];
+  /** Copie propre à une variante, sans le bâti qui coupe le site (GEO-007) ; absent : le contexte lu, entier. */
+  readonly masquage?: MasquageBati;
   /** Largeur des voies : jamais supposée. */
   readonly largeur: "non-evaluee";
   /** Bâti : non lu (aucune couche bâtie choisie), ou lu depuis une couche qualifiée. */
@@ -123,7 +129,27 @@ export interface BatimentContexte {
   readonly code: string;
   readonly hauteur: HauteurBati;
   readonly niveaux: NiveauxBati;
+  /** Anneaux au sol dans le repère du groupe (`[x, y]`) ; absents d'un contexte posé avant GEO-007 ou d'une copie. */
+  readonly anneaux?: readonly (readonly (readonly [number, number])[])[];
 }
+
+/** Bâtiments du contexte masqués dans une variante : la copie qui les omet désigne le groupe entier, jamais modifié. */
+export interface MasquageBati {
+  /** Groupe du contexte entier (occurrence de la racine), masqué par la variante. */
+  readonly source: Id;
+  /** Codes des bâtiments omis. */
+  readonly codes: readonly string[];
+}
+
+/** Hauteur libre sous un pont, en mètres, relevée au-dessus de la voie franchie ; sinon non évaluée, avec son motif. */
+export type HauteurPont =
+  | { readonly etat: "evaluee"; readonly metres: number; readonly propriete: "maxheight:physical"; readonly ecrit: string; readonly voie: string }
+  | { readonly etat: "non-evaluee"; readonly motif: "absente" | "illisible" | "ambigue" };
+export interface PontContexte { readonly code: string; readonly hauteur: HauteurPont }
+/** `non-evalue` : aucune voie lue ne dit si elle est un pont (couche qui n'expose pas `bridge`, zone lue avant). */
+export type PontsLus =
+  | { readonly etat: "non-evalue" }
+  | { readonly etat: "evalue"; readonly ponts: readonly PontContexte[]; /** Voies qui ne disent pas si elles sont un pont. */ readonly voiesMuettes: number };
 
 export interface BatiLu {
   readonly etat: "evalue";
@@ -145,13 +171,19 @@ export interface BatiLu {
 
 const ecritDe = (v: unknown): string | null => (typeof v === "string" ? v : typeof v === "number" && Number.isFinite(v) ? String(v) : null);
 
+/** Mètres écrits par la source : nombre décimal à point, unité absente ou « m » ; tout autre écrit : `null`. */
+function metresEcrits(v: unknown): number | null {
+  const m = /^\s*(\d+(?:\.\d+)?)\s*(?:m)?\s*$/.exec(ecritDe(v) ?? "");
+  const metres = m ? Number(m[1]) : Number.NaN;
+  return Number.isFinite(metres) && metres > 0 ? metres : null;
+}
+
 /** Hauteur lue de l'attribut OSM `height` : nombre décimal à point, unité absente ou « m ». Pur, testé. */
 export function hauteurBati(proprietes: ObjetContexteLu["proprietes"]): HauteurBati {
   const ecrit = ecritDe(proprietes?.["height"]);
   if (ecrit === null) return { etat: "non-evaluee", motif: "absente", ecrit: null };
-  const m = /^\s*(\d+(?:\.\d+)?)\s*(?:m)?\s*$/.exec(ecrit);
-  const metres = m ? Number(m[1]) : Number.NaN;
-  return Number.isFinite(metres) && metres > 0 ? { etat: "evaluee", metres, propriete: "height", ecrit } : { etat: "non-evaluee", motif: "illisible", ecrit };
+  const metres = metresEcrits(ecrit);
+  return metres !== null ? { etat: "evaluee", metres, propriete: "height", ecrit } : { etat: "non-evaluee", motif: "illisible", ecrit };
 }
 
 /** Nombre de niveaux lu de l'attribut OSM `building:levels` (entier positif ou nul). Pur, testé. */
@@ -211,14 +243,66 @@ export function estVoie(proprietes: ObjetContexteLu["proprietes"]): boolean {
   return typeof h === "string" && h.trim() !== "";
 }
 
+/** Une voie dit si elle est un pont : balise `bridge`, ou `pont` posé par la lecture à l'emprise ; sinon `null`. */
+export function estPont(proprietes: ObjetContexteLu["proprietes"]): boolean | null {
+  const b = proprietes?.["bridge"];
+  if (typeof b === "string" && b.trim() !== "") return b.trim() !== "no";
+  return proprietes?.["pont"] === "oui" ? true : proprietes?.["pont"] === "non" ? false : null;
+}
+
+const enTunnel = (proprietes: ObjetContexteLu["proprietes"]): boolean => {
+  const v = proprietes?.["tunnel"];
+  return typeof v === "string" && v.trim() !== "" && v.trim() !== "no";
+};
+
+/** Les deux segments se croisent franchement en plan (un bout commun ou un simple contact ne compte pas). */
+function croise([a, b]: readonly [Vec3, Vec3], [c, d]: readonly [Vec3, Vec3]): boolean {
+  const cote = (p: Vec3, q: Vec3, r: Vec3) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  return cote(a, b, c) * cote(a, b, d) < 0 && cote(c, d, a) * cote(c, d, b) < 0;
+}
+
+interface VoieLue { readonly code: string; readonly proprietes: ObjetContexteLu["proprietes"]; readonly segments: readonly (readonly [Vec3, Vec3])[]; readonly pont: boolean | null }
+
 /**
- * Segments au sol (repère du dessin) des axes lus. Chaque sommet passe par `versDessin` ; un objet qui ne se déclare pas
- * voie (`highway`), qui n'est pas une ligne (ou une ligne illisible, ou dégénérée : tous ses sommets confondus) est
- * compté dans `ignores`, jamais converti ni deviné. Un segment de longueur nulle n'est pas posé.
+ * Hauteur d'un pont. OpenStreetMap ne la donne pas sur le pont : `height` y désigne la hauteur de l'ouvrage, `layer` un
+ * ordre de superposition, et `maxheight` une limite de circulation. Seule la hauteur libre relevée sous l'ouvrage,
+ * `maxheight:physical` en mètres, portée par la voie **franchie**, dit où il se tient au-dessus d'elle. Une voie qui passe
+ * sous plusieurs ponts, ou deux relevés différents, ne désignent aucun pont : non évaluée.
  */
-export function axesDuContexte(e: Emplacement, objets: readonly ObjetContexteLu[], role: RoleCouche = "declare"): { readonly segments: readonly (readonly [Vec3, Vec3])[]; readonly axes: number; readonly ignores: number } {
-  const segments: [Vec3, Vec3][] = [];
-  let axes = 0;
+function hauteurPont(pont: VoieLue, voies: readonly VoieLue[]): HauteurPont {
+  const sous = (p: VoieLue, v: VoieLue) => p.segments.some((s) => v.segments.some((t) => croise(s, t)));
+  const releves = voies.filter((v) => v.pont !== true && !enTunnel(v.proprietes) && ecritDe(v.proprietes?.["maxheight:physical"]) !== null && sous(pont, v));
+  if (releves.length === 0) return { etat: "non-evaluee", motif: "absente" };
+  if (releves.some((v) => voies.some((p) => p !== pont && p.pont === true && sous(p, v)))) return { etat: "non-evaluee", motif: "ambigue" };
+  const lus = releves.map((v) => ({ voie: v.code, ecrit: ecritDe(v.proprietes!["maxheight:physical"])!, metres: metresEcrits(v.proprietes!["maxheight:physical"]) }));
+  if (lus.some((l) => l.metres === null)) return { etat: "non-evaluee", motif: "illisible" };
+  if (lus.some((l) => l.metres !== lus[0]!.metres)) return { etat: "non-evaluee", motif: "ambigue" };
+  return { etat: "evaluee", metres: lus[0]!.metres!, propriete: "maxheight:physical", ecrit: lus[0]!.ecrit, voie: lus[0]!.voie };
+}
+
+/** Tirets d'un pont sans hauteur connue, en m : dessin seulement, aucune mesure de l'ouvrage. */
+const TIRET = 1.5;
+const BLANC = 1;
+function tirets([a, b]: readonly [Vec3, Vec3]): [Vec3, Vec3][] {
+  const l = Math.hypot(b.x - a.x, b.y - a.y);
+  const n = Math.max(1, Math.round((l + BLANC) / (TIRET + BLANC)));
+  // Le premier et le dernier tiret touchent les bouts du segment.
+  const plein = l / (n + ((n - 1) * BLANC) / TIRET), pas = n > 1 ? (l - plein) / (n - 1) : 0;
+  const point = (d: number): Vec3 => ({ x: a.x + ((b.x - a.x) * d) / l, y: a.y + ((b.y - a.y) * d) / l, z: a.z });
+  return Array.from({ length: n }, (_, i) => [point(i * pas), i === n - 1 ? b : point(i * pas + plein)]);
+}
+
+/**
+ * Segments (repère du dessin) des axes lus. Chaque sommet passe par `versDessin` ; un objet qui ne se déclare pas voie
+ * (`highway`), qui n'est pas une ligne (ou une ligne illisible, ou dégénérée : tous ses sommets confondus) est compté dans
+ * `ignores`, jamais converti ni deviné. Un segment de longueur nulle n'est pas posé.
+ *
+ * Une voie est posée au sol. Un pont dont la hauteur libre est connue est posé à cette hauteur au-dessus de la voie
+ * franchie, avec un montant à chaque bout ; sans elle, il est tracé en tirets, à plat (GEO-034).
+ */
+export function axesDuContexte(e: Emplacement, objets: readonly ObjetContexteLu[], role: RoleCouche = "declare"):
+  { readonly segments: readonly (readonly [Vec3, Vec3])[]; readonly axes: number; readonly ignores: number; readonly ponts: PontsLus } {
+  const voies: VoieLue[] = [];
   let ignores = 0;
   for (const o of objets) {
     const lignes = role === "choisi" || estVoie(o.proprietes) ? lignesDe(o.geometrie) : null;
@@ -228,10 +312,22 @@ export function axesDuContexte(e: Emplacement, objets: readonly ObjetContexteLu[
       for (let i = 0; i + 1 < p.length; i++) if (distincts(p[i]!, p[i + 1]!)) propres.push([p[i]!, p[i + 1]!]);
     }
     if (propres.length === 0) { ignores++; continue; }
-    axes++;
-    segments.push(...propres);
+    voies.push({ code: o.code, proprietes: o.proprietes, segments: propres, pont: estPont(o.proprietes) });
   }
-  return { segments, axes, ignores };
+  const segments: (readonly [Vec3, Vec3])[] = [];
+  const ponts: PontContexte[] = [];
+  for (const v of voies) {
+    if (v.pont !== true) { segments.push(...v.segments); continue; }
+    const hauteur = hauteurPont(v, voies);
+    ponts.push({ code: v.code, hauteur });
+    if (hauteur.etat !== "evaluee") { segments.push(...v.segments.flatMap(tirets)); continue; }
+    const haut = (p: Vec3): Vec3 => ({ ...p, z: hauteur.metres });
+    const debut = v.segments[0]![0], fin = v.segments[v.segments.length - 1]![1];
+    segments.push(...v.segments.map(([a, b]) => [haut(a), haut(b)] as const), [debut, haut(debut)]);
+    if (distincts(debut, fin)) segments.push([fin, haut(fin)]);
+  }
+  const muettes = voies.filter((v) => v.pont === null).length;
+  return { segments, axes: voies.length, ignores, ponts: voies.length > 0 && muettes < voies.length ? { etat: "evalue", ponts, voiesMuettes: muettes } : { etat: "non-evalue" } };
 }
 
 /** Anneaux d'une géométrie GeoJSON : Polygon et MultiPolygon seulement, anneaux fermés d'au moins trois sommets ; sinon `null`. */
@@ -273,6 +369,19 @@ function anneauPropre(a: readonly Vec3[]): readonly Vec3[] | null {
   return Math.abs(aire) / 2 > CONFONDUS * CONFONDUS ? p : null;
 }
 
+/** Arêtes d'un bâtiment : contour au sol de chaque anneau, et volume filaire si la hauteur est évaluée. */
+export function aretesBatiment(anneaux: readonly (readonly (readonly [number, number])[])[], hauteur: HauteurBati): [Vec3, Vec3][] {
+  const segments: [Vec3, Vec3][] = [];
+  for (const anneau of anneaux) {
+    const bas = anneau.map(([x, y]): Vec3 => ({ x, y, z: 0 }));
+    for (let i = 0; i < bas.length; i++) segments.push([bas[i]!, bas[(i + 1) % bas.length]!]);
+    if (hauteur.etat !== "evaluee") continue;
+    const haut = bas.map((p): Vec3 => ({ ...p, z: hauteur.metres }));
+    for (let i = 0; i < haut.length; i++) segments.push([haut[i]!, haut[(i + 1) % haut.length]!], [bas[i]!, haut[i]!]);
+  }
+  return segments;
+}
+
 /**
  * Arêtes (repère du dessin) du bâti lu : contour au sol de chaque anneau ; si la hauteur est évaluée, contour haut et
  * arêtes verticales. Un objet qui n'est pas un polygone fermé, dont un anneau est dégénéré (moins de trois sommets
@@ -289,24 +398,34 @@ export function batiDuContexte(e: Emplacement, objets: readonly ObjetContexteLu[
     const propres = (anneaux ?? []).map((a) => anneauPropre(a.map(([lon, lat]): Vec3 => ({ ...versDessin(e, lon, lat), z: 0 }))));
     if (!anneaux || propres.some((a) => a === null)) { ignores++; continue; }
     const hauteur = hauteurBati(o.proprietes);
-    batiments.push({ code: o.code, hauteur, niveaux: niveauxBati(o.proprietes) });
-    for (const bas of propres as (readonly Vec3[])[]) {
-      for (let i = 0; i < bas.length; i++) segments.push([bas[i]!, bas[(i + 1) % bas.length]!]);
-      if (hauteur.etat !== "evaluee") continue;
-      const haut = bas.map((p): Vec3 => ({ ...p, z: hauteur.metres }));
-      for (let i = 0; i < haut.length; i++) segments.push([haut[i]!, haut[(i + 1) % haut.length]!], [bas[i]!, haut[i]!]);
-    }
+    const poses = (propres as (readonly Vec3[])[]).map((q) => q.map((p) => [p.x, p.y] as const));
+    batiments.push({ code: o.code, hauteur, niveaux: niveauxBati(o.proprietes), anneaux: poses });
+    segments.push(...aretesBatiment(poses, hauteur));
   }
   return { segments, batiments, ignores };
 }
 
-/** Le groupe du contexte chargé depuis l'emplacement (racine), s'il existe. */
-export function contexteSiteDe(m: Modele): { readonly occurrence: Id; readonly info: InfoContexteSite } | null {
-  for (const o of Object.values(m.racine.occurrences)) {
-    const d = o.donnees?.[CLE_CONTEXTE_SITE] as unknown as InfoContexteSite | undefined;
-    if (d && typeof d === "object" && typeof d.versionId === "string") return { occurrence: o.id, info: d };
-  }
-  return null;
+const infoDe = (o: { readonly donnees?: unknown } | undefined): InfoContexteSite | null => {
+  const d = (o?.donnees as Readonly<Record<string, unknown>> | undefined)?.[CLE_CONTEXTE_SITE] as InfoContexteSite | undefined;
+  return d && typeof d === "object" && typeof d.versionId === "string" ? d : null;
+};
+
+/** Masquage porté par l'occurrence de la racine : elle est la copie du contexte d'une variante, sans le bâti masqué. */
+export const masquageDe = (m: Modele, id: Id): MasquageBati | null => infoDe(m.racine.occurrences[id])?.masquage ?? null;
+
+/**
+ * Le groupe entier du contexte chargé depuis l'emplacement (racine), s'il existe, vu avec la variante donnée (par défaut
+ * l'active) : le sien si elle en a chargé un, sinon celui de la base. Jamais une copie au bâti masqué, ni le contexte
+ * d'une autre variante.
+ */
+export function contexteSiteDe(m: Modele, variante?: Id | null): { readonly occurrence: Id; readonly info: InfoContexteSite } | null {
+  const vs = Object.values(m.annotations?.variantes ?? {});
+  const vue = variante === undefined ? vs.find((v) => v.active) : vs.find((v) => v.id === variante);
+  const trouves = Object.values(m.racine.occurrences).flatMap((o) => {
+    const info = infoDe(o);
+    return info && !info.masquage && !vs.some((v) => v !== vue && v.propres.includes(o.id)) ? [{ occurrence: o.id, info }] : [];
+  });
+  return trouves.find((x) => vue?.propres.includes(x.occurrence)) ?? trouves[0] ?? null;
 }
 
 export type ErreurContexteSite = "vide";
@@ -318,7 +437,7 @@ export type ErreurContexteSite = "vide";
  */
 export function poserContexteSite(m: Modele, e: Emplacement, lu: ContexteLu, cote: number, nom: string, bati: ContexteLu | null = null, origine: OrigineJeuContexte | null = null):
   { readonly ok: true; readonly modele: Modele; readonly occurrence: Id; readonly info: InfoContexteSite; readonly remplace: boolean } | { readonly ok: false; readonly erreur: ErreurContexteSite } {
-  const { segments: voies, axes, ignores } = axesDuContexte(e, lu.objets, origine?.roles.voirie);
+  const { segments: voies, axes, ignores, ponts } = axesDuContexte(e, lu.objets, origine?.roles.voirie);
   const b = bati ? batiDuContexte(e, bati.objets, origine?.roles.bati ?? undefined) : null;
   if (axes === 0 && !b?.batiments.length) return { ok: false, erreur: "vide" };
   const segments = [...voies, ...(b?.segments ?? [])];
@@ -332,7 +451,8 @@ export function poserContexteSite(m: Modele, e: Emplacement, lu: ContexteLu, cot
   modele = ajouterSegments(g.modele, segments, { dans: g.occurrence, sansFaces: true }).modele;
   const info: InfoContexteSite = {
     coucheId: lu.coucheId, versionId: lu.versionId, titre: lu.titre, source: lu.source, libelle: lu.libelle, licence: lu.licence,
-    attribution: lu.attribution, ...(lu.ficheConnecteur ? { ficheConnecteur: lu.ficheConnecteur } : {}), emprise: lu.emprise, cote, axes, ignores, largeur: "non-evaluee",
+    attribution: lu.attribution, ...(lu.ficheConnecteur ? { ficheConnecteur: lu.ficheConnecteur } : {}), emprise: lu.emprise, cote, axes, ignores, ponts, largeur: "non-evaluee",
+    ...(b?.batiments.length ? { traces: voies.map(([p, q]) => [p.x, p.y, p.z, q.x, q.y, q.z]) } : {}),
     bati: bati && b ? {
       etat: "evalue", coucheId: bati.coucheId, versionId: bati.versionId, titre: bati.titre, source: bati.source, libelle: bati.libelle,
       licence: bati.licence, attribution: bati.attribution, ...(bati.ficheConnecteur ? { ficheConnecteur: bati.ficheConnecteur } : {}), emprises: b.batiments.length, ignores: b.ignores,

@@ -80,7 +80,7 @@ describe("variantes", () => {
     const r = ok(recopierDansVariante(a.modele, [dalle]));
     const b = ok(creerVariante(ok(activerVariante(r.modele, null)).modele, "B"));
     const bMasque = operer(b.modele, (x) => effacerEntites(x, [dalle]).modele);
-    expect(apercuRetenir(bMasque, a.id)).toEqual({ ajoutees: 1, effaces: 1 });
+    expect(apercuRetenir(bMasque, a.id)).toEqual({ ajoutees: 1, effaces: 1, batiments: 0 });
     const ret = ok(retenirVariante(bMasque, a.id));
     expect(ret.modele.racine.occurrences[dalle]).toBeUndefined();
     expect(variantesDuModele(ret.modele).map((v) => v.nom)).toEqual(["B"]);

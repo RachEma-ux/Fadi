@@ -60,6 +60,8 @@ export interface ApercuRetenir {
   readonly nom: string;
   readonly ajoutees: number;
   readonly effaces: number;
+  /** Bâtiments du site masqués par la variante : ils reviennent, jamais effacés (GEO-007). */
+  readonly batiments: number;
 }
 
 export function PanneauVariantes({
@@ -75,6 +77,7 @@ export function PanneauVariantes({
   onRenommer,
   onConfirmerRetenir,
   onAnnulerRetenir,
+  batiDuSite,
 }: {
   variantes: readonly Variante[];
   active: Id | null;
@@ -89,6 +92,8 @@ export function PanneauVariantes({
   onRenommer: (id: Id, nom: string) => void;
   onConfirmerRetenir: () => void;
   onAnnulerRetenir: () => void;
+  /** Section « Bâti du site » (GEO-007). */
+  batiDuSite?: ReactNode;
 }) {
   const [edition, setEdition] = useState<{ id: Id; nom: string } | null>(null);
   const courante = variantes.find((v) => v.id === active) ?? null;
@@ -148,11 +153,13 @@ export function PanneauVariantes({
       {apercu && (
         <div className="planche-variantes-apercu" role="alert" data-planche-variantes-apercu={apercu.id}>
           <p>{t("planche.variantes.apercu", { nom: apercu.nom, ajoutees: String(apercu.ajoutees), effaces: String(apercu.effaces) })}</p>
+          {apercu.batiments > 0 && <p data-planche-variantes-bati-revenu={apercu.batiments}>{t(apercu.batiments === 1 ? "planche.bati-site.retenir-1" : "planche.bati-site.retenir-n", { n: String(apercu.batiments) })}</p>}
           <button type="button" onClick={onConfirmerRetenir} data-planche-variantes-confirmer>{t("planche.variantes.confirmer")}</button>
           <button type="button" onClick={onAnnulerRetenir} data-planche-variantes-annuler>{t("planche.variantes.annuler")}</button>
         </div>
       )}
       {erreur && <p className="planche-erreur" role="alert" data-planche-variantes-erreur>{erreur}</p>}
+      {batiDuSite}
       {courante && <p className="planche-variante-active" data-planche-variante-active={courante.id}>{t("planche.variantes.active", { nom: courante.nom })}</p>}
       {variantes.length === 0 && <p className="inspecteur-aide" data-planche-variantes-vide>{t("planche.variantes.aucune")}</p>}
       <p className="inspecteur-aide">{t("planche.variantes.note")}</p>

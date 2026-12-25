@@ -98,8 +98,8 @@ describe("GEO-OSM, requête et réponse du fournisseur", () => {
     expect(r).toMatchObject({ etat: "lue", ecartes: 1, baseOsm: "2026-12-22T03:00:00Z" });
     if (r.etat !== "lue") throw new Error();
     expect(r.objets.map((o) => [o.code, o.proprietes])).toEqual([
-      ["w1", { highway: "primary", name: "Route", classe: "principale" }],
-      ["w2", { highway: "road", classe: "non-evaluee" }],
+      ["w1", { highway: "primary", name: "Route", classe: "principale", pont: "non" }],
+      ["w2", { highway: "road", classe: "non-evaluee", pont: "non" }],
     ]);
   });
 

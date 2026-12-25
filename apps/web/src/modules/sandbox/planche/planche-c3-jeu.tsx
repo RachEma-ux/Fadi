@@ -1,5 +1,6 @@
+import { LignesPonts } from "./bati-du-site-vue";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { axesDuContexte, batiDuContexte, cadreDansDessin, contexteSiteDe, ecartAuCentre, emplacementDansEmprise, poserContexteSite, type ContexteLu, type Emplacement, type Modele } from "@parcours/sandbox-planche-model";
+import { axesDuContexte, batiDuContexte, cadreDansDessin, contexteSiteDe, ecartAuCentre, emplacementDansEmprise, chargerContexteSite, type ContexteLu, type Emplacement, type Modele } from "@parcours/sandbox-planche-model";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import type { IconeInterface } from "../pictogrammes/interface";
 import { couchesParRole, etatJeuPlanche, importerJeuPlanche, ligneCouchePlanche, lireEtatJeuPlanche, listerJeuxPlanche, resumeJeuPlanche, roleRetenu, texteJeuChange, texteRole,
@@ -98,7 +99,7 @@ export function ContexteJeu({ e, modele, lecture, titre, appliquer, depart }: Pr
     const rv = roleRetenu(voirie, choix[voirie.coucheId]);
     const rb = bati ? roleRetenu(bati, choix[bati.coucheId]) : null;
     if (!rv) return;
-    const r = poserContexteSite(modele, e, actuel.voirie, jeu.coteM, actuel.bati ? "Contexte GeoData" : "Voirie GeoData", actuel.bati,
+    const r = chargerContexteSite(modele, e, actuel.voirie, jeu.coteM, actuel.bati ? "Contexte GeoData" : "Voirie GeoData", actuel.bati,
       { type: "jeu", jeuId, revision: actuel.revision, nom: actuel.nom, roles: { voirie: rv.origine, bati: rb?.origine ?? null } });
     if (!r.ok) return setAction("vide");
     setAction(appliquer(modele, r.modele, titre) ? "pose" : "erreur");
@@ -174,6 +175,7 @@ export function ContexteJeu({ e, modele, lecture, titre, appliquer, depart }: Pr
       <div>Axes de voirie lus<span data-c3-axes={axes.axes}>{axes.axes}</span></div>
       {axes.ignores > 0 && <div>Objets non linéaires écartés<span>{axes.ignores}</span></div>}
       <div>Largeur des voies<span>Non évaluée</span></div>
+      <LignesPonts ponts={axes.ponts} />
       {batiLu && <div>Bâti<span data-c3-bati="evalue">{`${batiLu.batiments.length} emprise(s), ${batiLu.batiments.filter((b) => b.hauteur.etat === "evaluee").length} hauteur(s) évaluée(s)`}</span></div>}
       {batiLu && <p>Hauteur lue de l’attribut height en mètres seulement ; les niveaux ne sont jamais convertis en hauteur.</p>}
       {xs.length > 0 && <svg data-c3-apercu viewBox={`${Math.min(...xs)} ${-Math.max(...ys)} ${Math.max(...xs) - Math.min(...xs)} ${Math.max(...ys) - Math.min(...ys)}`} style={{ width: "100%", height: "auto", background: "var(--plan-fond)" }} role="img" aria-label="Aperçu de la voirie">
