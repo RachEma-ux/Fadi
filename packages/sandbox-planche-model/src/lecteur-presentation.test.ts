@@ -121,6 +121,16 @@ describe("recul sur écran étroit (390 px)", () => {
     // Sans saut entre deux plans : le facteur passe continûment de l'arrivée au local.
     const pas = [0.05, 0.1, 0.15, 0.2, 0.25].map((t) => reculEcranLecteur(s, t, telephone));
     for (let i = 1; i < pas.length; i++) expect(pas[i]!).toBeLessThanOrEqual(pas[i - 1]!);
+    // Mouvement réduit : le recul se lit à la station du plan affiché, donc une seule valeur par plan et aucune dans un local.
+    const { planCourantLecteur, progressionDuPlan } = await import("./lecteur-presentation.js");
+    const parPlan = new Map<number, Set<number>>();
+    for (let t = 0; t <= 1.0001; t += 0.02) {
+      const i = planCourantLecteur(s, t);
+      parPlan.set(i, (parPlan.get(i) ?? new Set()).add(reculEcranLecteur(s, progressionDuPlan(s, i), telephone)));
+    }
+    expect([...parPlan.keys()]).toEqual([0, 1, 2]);
+    expect([...parPlan.values()].map((x) => x.size)).toEqual([1, 1, 1]);
+    expect([...parPlan.get(1)!]).toEqual([1]);
     const c = reculerCamera({ position: { x: 0, y: -10, z: 5 }, cible: { x: 0, y: 0, z: 1 } }, 2);
     expect(c.position).toEqual({ x: 0, y: -20, z: 9 });
     expect(c.cible).toEqual({ x: 0, y: 0, z: 1 });

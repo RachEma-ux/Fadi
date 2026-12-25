@@ -10148,6 +10148,10 @@
   letter-spacing: 0.3em;
   opacity: 0.75;
 }
+/* L'invite est au milieu, à la hauteur du titre : à l'arrivée, le titre passe au-dessus d'elle, quelle que soit sa longueur. */
+.sandbox-planche .planche-lecteur-scene:has(+ .planche-lecteur-defiler) {
+  bottom: 124px;
+}
 .sandbox-planche .planche-lecteur-nav {
   position: absolute;
   left: 50%;
@@ -10181,6 +10185,10 @@
   border-radius: 12px;
   padding: 8px 14px;
   text-shadow: none;
+}
+/* Les marges du voile s'ajoutent à la largeur du texte, sinon un titre qui tenait sur une ligne en prend deux. */
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-scene {
+  max-width: 548px;
 }
 .sandbox-planche .planche-lecteur.est-voile .planche-lecteur-etiquette {
   background: rgba(0, 0, 0, 0.7);

@@ -322,7 +322,9 @@ try {
   /** Rouge et bleu du damier au centre du lecteur (l'éclairage les assombrit : on compare les composantes). */
   const damierDansLecteur = async (p) => {
     // Page entière : le lecteur remplace sa toile s'il passe à la version allégée.
-    const png = await p.screenshot();
+    // Bande du milieu : au téléphone, l'arrivée recule pour montrer tout le dessin, qui n'occupe plus tout l'écran.
+    const { width, height } = p.viewportSize();
+    const png = await p.screenshot({ clip: { x: 0, y: height * 0.35, width, height: height * 0.3 } });
     return page.evaluate(async (b64) => {
       const img = new Image();
       img.src = `data:image/png;base64,${b64}`;
@@ -336,7 +338,8 @@ try {
       let r = 0, b = 0;
       for (let i = 0; i < px.length; i += 4) {
         if (px[i] > 1.6 * px[i + 2] && px[i] > 60) r++;
-        if (px[i + 2] > 1.6 * px[i] && px[i + 2] > 60) b++;
+        // Bleu du damier, pas celui du ciel de jour, bien plus clair en vert.
+        if (px[i + 2] > 1.6 * px[i] && px[i + 2] > 1.6 * px[i + 1] && px[i + 2] > 60) b++;
       }
       return { r: r / (px.length / 4), b: b / (px.length / 4) };
     }, png.toString("base64"));

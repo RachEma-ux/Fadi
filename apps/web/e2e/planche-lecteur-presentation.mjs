@@ -107,6 +107,15 @@ const cadre = await lecteur.boundingBox();
 const versionOuverte = await lecteur.getAttribute("data-planche-lecteur-version");
 const passageDit = versionOuverte === "allegee" && (await page.locator("body").textContent()).includes("Fluidité sous 30 images par seconde");
 check("Maj+M, A : lecteur plein écran, version complète sur ordinateur (ou passage à l'allégée dit)", cadre.width === fenetre.width && cadre.height === fenetre.height && (versionOuverte === "complete" || passageDit), JSON.stringify({ cadre, version: versionOuverte }));
+const nomLecteur = lecteur.locator("h2.planche-lecteur-nom");
+const chevauche = await nomLecteur.evaluate((h) => {
+  const avant = h.textContent;
+  h.textContent = "Résidence fictive au nom vraiment très long";
+  const a = h.getBoundingClientRect(), b = document.querySelector(".planche-lecteur-defiler").getBoundingClientRect();
+  h.textContent = avant;
+  return { titre: a.bottom, invite: b.top, separes: a.bottom <= b.top || a.right <= b.left };
+});
+check("un titre long ne passe pas sur « Défiler pour visiter »", chevauche.separes, JSON.stringify(chevauche));
 const texte = async () => ((await lecteur.textContent()) ?? "").replace(/\s+/g, " ");
 const chiffres = ((await lecteur.locator("[data-planche-lecteur-chiffres]").textContent()) ?? "").replace(/[\u202f\u00a0]/g, " ");
 check("plan 1 : nom et chiffres calculés, « Défiler pour visiter »", (await lecteur.getAttribute("data-planche-lecteur-plan")) === "1" && chiffres === "1 local · 24,0 m² de locaux · calculé depuis la Planche" && (await texte()).includes("Défiler pour visiter"), chiffres);
@@ -251,6 +260,28 @@ await page.locator("[data-planche-lecteur-plan='2']").waitFor();
 await page.waitForTimeout(1200);
 check("téléphone : version allégée, boutons et points sans texte", (await lecteur.getAttribute("data-planche-lecteur-version")) === "allegee" && ((await lecteur.locator("[data-planche-lecteur-suivant]").textContent()) ?? "").trim() === "" && ((await lecteur.locator(".planche-lecteur-points").textContent()) ?? "").trim() === "" && (await texte()).includes("allégée"));
 await page.screenshot({ path: `${OUT}/3-telephone.png` });
+// Mouvement réduit au téléphone : l'arrivée recule pour tenir dans l'écran, mais chaque plan garde une seule caméra.
+await page.emulateMedia({ reducedMotion: "reduce" });
+await page.locator("[data-planche-lecteur-mouvement='reduit']").waitFor();
+await page.keyboard.press("Home");
+await page.waitForFunction(() => Number(document.querySelector("[data-planche-lecteur]")?.getAttribute("data-planche-lecteur-progression")) === 0);
+const parPlan = await page.evaluate(async () => {
+  const n = document.querySelector("[data-planche-lecteur]");
+  const vues = {};
+  const image = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  for (let k = 0; k < 400 && Number(n.getAttribute("data-planche-lecteur-progression")) < 1; k++) {
+    // Le plan affiché suit la caméra d'une image : la position se range sous le plan lu une fois l'image rendue.
+    await image();
+    const p = n.getAttribute("data-planche-lecteur-plan");
+    (vues[p] ??= []).push(n.getAttribute("data-planche-lecteur-camera"));
+    n.dispatchEvent(new WheelEvent("wheel", { deltaY: 60, bubbles: true, cancelable: true }));
+    await image();
+  }
+  return Object.fromEntries(Object.entries(vues).map(([p, v]) => [p, { gestes: v.length, cameras: [...new Set(v)] }]));
+});
+check("A6b réduit, 390 px : une seule caméra par plan pendant tout le défilement", ["1", "2"].every((p) => parPlan[p]?.gestes > 2 && parPlan[p].cameras.length === 1), JSON.stringify(parPlan));
+await page.emulateMedia({ reducedMotion: "no-preference" });
+await page.locator("[data-planche-lecteur-mouvement='standard']").waitFor();
 await lecteur.locator("[data-planche-lecteur-quitter]").click();
 await lecteur.waitFor({ state: "detached" });
 check("Quitter : le lecteur se ferme", true);

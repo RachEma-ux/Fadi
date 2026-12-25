@@ -389,7 +389,9 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           courante = reduit || courante < 0 ? visee.current : amortir(courante, visee.current, dt);
           const r = el.getBoundingClientRect();
           // Écran étroit : l'arrivée et la vue d'ensemble reculent pour que tout le volume tienne (plan de vol inchangé).
-          const recul = reculEcranLecteur(s, courante, r.height > 0 ? r.width / r.height : FORMAT_REFERENCE_LECTEUR);
+          // En mouvement réduit, il est celui de la station du plan affiché : la caméra reste fixe et ne sort pas des locaux.
+          const station = reduit ? progressionDuPlan(s, planCourantLecteur(s, courante)) : courante;
+          const recul = reculEcranLecteur(s, station, r.height > 0 ? r.width / r.height : FORMAT_REFERENCE_LECTEUR);
           const brute = reduit ? cameraLecteurSansTransition(s, courante) : cameraLecteur(s, courante);
           const cam = brute && reculerCamera(brute, recul);
           if (scene3.fog instanceof THREE.Fog && ecl.brume) {
