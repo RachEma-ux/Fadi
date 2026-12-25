@@ -11,7 +11,7 @@ import {
 } from "../db/schema.js";
 import { evaluerAutoControle, perimetreRevisions, type ResultatAutoControle, type RevisionAuteur } from "./auto-controle.js";
 import type { Querier } from "./step-rows.js";
-import { perimetreControle } from "./studio-publication-statuts.js";
+import { approuveRevision, contenuDe, perimetreControle } from "./studio-publication-statuts.js";
 
 type PublicationRow = typeof studioPublications.$inferSelect;
 
@@ -31,11 +31,12 @@ export async function autoControleAutorise(q: Querier, userId: string): Promise<
 /**
  * Révisions déjà approuvées de l'étude : révision de chaque évènement `approuver` du journal (approbations passées,
  * même actualisées depuis) et sources des manifestes approuvés en vigueur des AUTRES dossiers (variantes coordonnées).
- * Une feuille approuvée dans un autre dossier n'approuve pas toute sa révision : les pièces ne comptent pas ici.
+ * Un dossier n'approuve que ce qu'il montre (`approuveRevision`) : seul un contenu qui couvre celui de `row` compte.
  */
-async function revisionsApprouvees(q: Querier, row: Pick<PublicationRow, "id" | "studyId">): Promise<Set<string>> {
-  const pubs = await q.select({ id: studioPublications.id, manifest: studioPublications.manifest, manifestHash: studioPublications.manifestHash, approvedManifestHash: studioPublications.approvedManifestHash, approvedRevisionId: studioPublications.approvedRevisionId })
-    .from(studioPublications).where(eq(studioPublications.studyId, row.studyId));
+async function revisionsApprouvees(q: Querier, row: Pick<PublicationRow, "id" | "studyId" | "manifest" | "package">): Promise<Set<string>> {
+  const contenu = contenuDe(row.manifest ?? row.package);
+  const pubs = (await q.select({ id: studioPublications.id, manifest: studioPublications.manifest, paquet: studioPublications.package, manifestHash: studioPublications.manifestHash, approvedManifestHash: studioPublications.approvedManifestHash, approvedRevisionId: studioPublications.approvedRevisionId })
+    .from(studioPublications).where(eq(studioPublications.studyId, row.studyId))).filter((p) => approuveRevision(contenuDe(p.manifest ?? p.paquet), contenu));
   const out = new Set<string>();
   for (const p of pubs) {
     if (p.id === row.id) continue;
