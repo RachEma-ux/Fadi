@@ -187,10 +187,37 @@ check("garde : aucune requête externe, avant comme après l'activation, ne port
 if (idSite && process.env.P118_GARDER !== "1") {
   await page.keyboard.press("Alt+b");
   await page.locator("[data-gd-site-prive]").waitFor();
+  // La liste relue après la désactivation est retenue jusqu'à celle qui suit le retrait : la réponse ancienne arrive en
+  // dernier, et ne doit pas faire réapparaître le site.
+  const estListe = (r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/geodata/api/sites";
+  let liberer;
+  const relue = new Promise((ok) => { liberer = ok; });
+  let listes = 0;
+  const retenir = async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const premiere = ++listes === 1;
+    const reponse = await route.fetch();
+    if (premiere) await relue;
+    await route.fulfill({ response: reponse });
+  };
+  const surListes = (url) => url.pathname === "/geodata/api/sites";
+  await page.route(surListes, retenir);
+  const desactive = page.waitForRequest((r) => r.method() === "GET" && surListes(new URL(r.url())));
   await page.locator(`[data-gd-site-activer='${idSite}']`).click();
+  await desactive;
+  const suppression = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().endsWith(`/geodata/api/sites/${idSite}`));
+  const nouvelle = page.waitForResponse(estListe);
   await page.locator(`[data-gd-site-retirer='${idSite}']`).click();
-  await page.waitForTimeout(800);
-  check("fin : site retiré de l'espace privé", (await page.locator(`[data-gd-site='${idSite}']`).count()) === 0);
+  const statut = (await suppression).status();
+  await nouvelle;
+  const ancienne = page.waitForResponse(estListe);
+  liberer();
+  await (await ancienne).finished();
+  await page.unroute(surListes, retenir);
+  const retiree = await page.locator(`[data-gd-site='${idSite}']`).waitFor({ state: "detached", timeout: 10_000 }).then(() => true, () => false);
+  check("fin : site retiré de l'espace privé", retiree && statut === 204, `réponse ${statut}`);
+  const reste = await page.evaluate(async () => (await (await fetch("/geodata/api/sites", { credentials: "include" })).json()).sites.map((s) => s.id));
+  check("fin : le serveur ne garde plus le site", !reste.includes(idSite));
 }
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.slice(0, 3).join(" | "));
 await navigateur.close();
