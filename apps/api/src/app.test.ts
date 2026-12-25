@@ -480,12 +480,12 @@ describe("examples", () => {
     const listed = await client.get("/projects");
     expect(listed.body.map((p: { id: string }) => p.id)).toContain(imported.body.id);
 
-    // « Documents de base intégrés » (SEED888_FILES) : 118_officiel.kmz en source de l'étape 01, ZONE-I-5.pdf de l'étape 02,
-    // octets conservés (tailles du prototype), téléchargeables en pièce jointe, listés sur le projet.
+    // « Documents de base intégrés » (SEED888_FILES) : 118_exemple.kmz en source de l'étape 01, ZONE-I-5.pdf de l'étape 02,
+    // octets conservés, téléchargeables en pièce jointe, listés sur le projet.
     const detail = (await client.get(`/projects/${imported.body.id}`)).body;
     expect(detail.baseDocuments.caption).toBe("Scénario étudié : P.118 — pôle tertiaire, services aux entreprises & formation.");
     expect(detail.baseDocuments.files.map((f: { name: string; stepNumber: number; size: number }) => [f.name, f.stepNumber, f.size])).toEqual([
-      ["118_officiel.kmz", 1, 881142],
+      ["118_exemple.kmz", 1, 1566],
       ["ZONE-I-5.pdf", 2, 2271817],
     ]);
     const kmz = detail.baseDocuments.files[0];
@@ -495,8 +495,8 @@ describe("examples", () => {
       res.on("end", () => cb(null, Buffer.concat(chunks)));
     });
     expect(download.status).toBe(200);
-    expect(download.headers["content-disposition"]).toMatch(/^attachment; filename="118_officiel.kmz"/);
-    expect((download.body as Buffer).length).toBe(881142);
+    expect(download.headers["content-disposition"]).toMatch(/^attachment; filename="118_exemple.kmz"/);
+    expect((download.body as Buffer).length).toBe(1566);
     expect((download.body as Buffer).subarray(0, 2).toString("latin1")).toBe("PK");
     expect((await client.get(`/projects/${imported.body.id}/steps/2/files`)).body.map((f: { name: string }) => f.name)).toEqual(["ZONE-I-5.pdf"]);
 
@@ -873,9 +873,9 @@ describe("Sources de l'étape — pièces jointes par étape", () => {
     expect((await client.get(`${base}/${id}`)).status).toBe(404);
 
     // Vue d'ensemble du module Projets et sources : toutes les pièces, par étape.
-    await client.post(`/projects/${pid}/steps/1/files`).set("Content-Type", "application/octet-stream").set("X-File-Name", "118_officiel.kmz").set("X-File-Type", "application/vnd.google-earth.kmz").send(Buffer.from("PK"));
+    await client.post(`/projects/${pid}/steps/1/files`).set("Content-Type", "application/octet-stream").set("X-File-Name", "118_exemple.kmz").set("X-File-Type", "application/vnd.google-earth.kmz").send(Buffer.from("PK"));
     const all = await client.get(`/projects/${pid}/files`);
-    expect(all.body.map((f: { stepNumber: number; name: string }) => `${f.stepNumber}:${f.name}`)).toEqual(["1:118_officiel.kmz", "3:notes.json", "3:piege.html"]);
+    expect(all.body.map((f: { stepNumber: number; name: string }) => `${f.stepNumber}:${f.name}`)).toEqual(["1:118_exemple.kmz", "3:notes.json", "3:piege.html"]);
     expect((await other.get(`/projects/${pid}/files`)).status).toBe(404);
   });
 });
@@ -1184,7 +1184,7 @@ describe("Archive de projet — « Sauvegarder projet JSON » / « Importer proj
     expect(archive.natif).toBeNull();
     // Les pièces : les deux documents de base de l'exemple (étapes 01 / 02, octets conservés) et la pièce ajoutée.
     expect(archive.stageAttachments.map((a: { stepNumber: number; name: string; size: number }) => [a.stepNumber, a.name, a.size])).toEqual([
-      [1, "118_officiel.kmz", 881142],
+      [1, "118_exemple.kmz", 1566],
       [2, "ZONE-I-5.pdf", 2271817],
       [3, "ZONE-I-5 règlement.pdf", 21],
     ]);
