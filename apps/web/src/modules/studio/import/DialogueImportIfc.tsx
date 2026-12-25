@@ -150,7 +150,7 @@ export function RapportIfc({ nom, resultat, enCours = false }: { nom: string; re
             </li>
           ))}</ul></>}
       {r.calques.length > 0 && <><p>Calques</p><ul className="studio-import-calques">{r.calques.map((c) => (
-        <li key={c.id ?? "implicite"} data-studio-import-calque={c.cible}>{c.nom === null ? <span>calque implicite</span> : <span translate="no">{c.nom}</span>} → <span>{CIBLES_CALQUE[c.cible]}</span>{` (${accord(c.objets, "objet")})`}</li>
+        <li key={c.id ?? "implicite"} data-studio-import-calque={c.cible}>{c.nom === null ? <span>calque implicite</span> : <span translate="no">{c.nom}</span>} : <span>{CIBLES_CALQUE[c.cible]}</span>{` (${accord(c.objets, "objet")})`}</li>
       ))}</ul></>}
     </section>
   );

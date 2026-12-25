@@ -7,7 +7,7 @@ import { exporterIfcStructure, lireIfcStructure, SCHEMAS_IFC, type SchemaIfc } f
 import { creerLecteurQualificationIfc } from "./lecture-qualification-ifc.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { creerReleveDallesIfc, qualifierDalleIfc, type AttestationDalleIfc, type DemandeDalleIfc } from "./qualification-dalles-ifc.js";
-import { v3 } from "./vecteur.js";
+import { v3, type Vec3 } from "./vecteur.js";
 
 const rect = (x: number, y: number, w: number, h: number) => [v3(x, y, 0), v3(x + w, y, 0), v3(x + w, y + h, 0), v3(x, y + h, 0)];
 const contour = rect(0, 0, 5, 4);
@@ -88,11 +88,34 @@ describe("LOD-P3 · qualification pure d'une dalle IFC Planche", () => {
 
   it("refuse le contour brut non fermé ou dégénéré et conserve tous ses trous non évalués", () => {
     const { lecteur, demande, preuve } = temoin();
-    for (const mauvais of [{ ...preuve.contour, ferme: false }, { ...preuve.contour, points: [contour[0]!, ...contour] }]) {
+    for (const mauvais of [{ ...preuve.contour, ferme: false }, { ...preuve.contour, points: [v3(0.0005, 0, 0), ...contour] }]) {
       const lu = qualifierDalleIfc(lecteur, demande, { ...preuve, contour: mauvais });
       expect(lu).toMatchObject({ motifs: ["hote-invalide"], aireBruteM2: null, aireVidesM2: null, aireNetteM2: null, fonction: null });
       expect(lu.trous).toEqual(preuve.trous.map(t => ({ id: t.id, aireM2: null, fonction: null, motifs: ["hote-invalide"] })));
     }
+  });
+
+  it.each(SCHEMAS_IFC)("%s : un sommet répété à la suite est lu une seule fois ; la dalle et ses trous sont évalués, la mention reste", schema => {
+    const { lecteur, demande, preuve } = temoin(schema);
+    const net = qualifierDalleIfc(lecteur, demande, preuve);
+    expect(net).not.toHaveProperty("sommetsRepetes");
+    for (const [points, n] of [[[contour[0]!, ...contour], 1], [[...contour, contour[0]!], 1], [contour.flatMap(p => [p, p]), 4]] as const) {
+      const attestation = { ...preuve, contour: { ferme: true, points } };
+      expect(qualifierDalleIfc(lecteur, demande, attestation)).toEqual({ ...net, sommetsRepetes: n });
+      expect(attestation.contour.points).toBe(points);
+    }
+  });
+
+  it("un sommet répété n'excuse aucun autre défaut du contour", () => {
+    const { lecteur, demande, preuve } = temoin();
+    const essai = (points: Vec3[], ferme = true) => qualifierDalleIfc(lecteur, demande, { ...preuve, contour: { ferme, points } });
+    const double = contour[0]!, refus = { sommetsRepetes: 1, motifs: ["hote-invalide"], aireBruteM2: null, aireVidesM2: null, aireNetteM2: null };
+    expect(essai([double, ...contour], false)).toMatchObject(refus);
+    expect(essai([double, v3(0, 0, 0), v3(5, 0, 0), v3(5, 0.0005, 0), v3(5, 4, 0), v3(0, 4, 0)])).toMatchObject({ ...refus, motifsHote: ["segment-sous-tolerance", "contact-non-adjacent"] });
+    expect(essai([double, v3(0, 0, 0), v3(5, 0, 0), v3(5, 4, 0), v3(2.5, 0.0005, 0), v3(0, 4, 0)])).toMatchObject({ ...refus, motifsHote: ["contact-non-adjacent"] });
+    expect(essai([double, v3(0, 0, 0), v3(5, 4, 0), v3(5, 0, 0), v3(0, 3, 0)])).toMatchObject({ ...refus, motifsHote: ["auto-croisement"] });
+    // Deux sommets distincts seulement : rien n'est relu, le contour reste dégénéré.
+    expect(essai([double, double, v3(5, 0, 0)])).toMatchObject({ motifs: ["hote-invalide"], aireNetteM2: null });
   });
 
   it("relit l'identité, l'étage et la version avant de qualifier la géométrie", () => {
