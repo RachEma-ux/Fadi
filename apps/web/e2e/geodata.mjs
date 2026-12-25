@@ -24,7 +24,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { verifierRefusSource } from "./geodata-source-refus.mjs";
+import { verifierParcoursPlan, verifierRefusSource } from "./geodata-source-refus.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreEtatCoucheAuZoom, attendreRetraitEtatCouche, empriseDemandeeVue, empriseServieVue, observerRelectureVue } from "./lib-geodata-p3-4.mjs";
 
@@ -1341,6 +1341,23 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     const lireCompte = async () => ((await compte.textContent()) ?? "").match(/(\d+) \/ (\d+)/)?.slice(1).map(Number) ?? [0, 0];
     const [n, total] = await lireCompte();
     check("Source : registre lu en base, toutes les références affichées sans filtre", n > 0 && n === total && (await page.locator("[data-gd-source-id]").count()) === n, `${n} / ${total}`);
+    // Parcours complet d'un plan d'acquisition : deux comptes, un seul rôle GeoData chacun.
+    const comptesPlan = [];
+    try {
+      for (const [nom, role] of [["prepare", "gestionnaire-donnees"], ["autorise", "responsable-publication"]]) {
+        const contextePlan = await navigateur.newContext({ serviceWorkers: "block" });
+        comptesPlan.push(contextePlan);
+        const pagePlan = await contextePlan.newPage();
+        const courriel = `gd-plan-${nom}-${suffixe}@example.test`;
+        await inscrire(pagePlan, courriel);
+        npmApi("geodata:role", ["--email", courriel, "--role", role]);
+      }
+      const [preparation, autorisation] = comptesPlan.map((c) => c.pages()[0]);
+      // La chaîne d'import est lancée à côté du bundle : le travailleur se joue depuis la construction, comme en service.
+      const travailler = () => execFileSync(process.execPath, ["apps/api/dist/geodata-terrain.js", "--acquisitions"], { cwd: RACINE, env: process.env, encoding: "utf8" });
+      await verifierParcoursPlan({ preparation, autorisation, base: BASE, sortie: OUT, travailler });
+      check("Source · plan d'acquisition : refus motivé, activation, autorisation, lancement, exécution, annulation et révocation", true);
+    } finally { for (const c of comptesPlan) await c.close(); }
     const ctxGestionSource = await navigateur.newContext({ serviceWorkers: "block" });
     try {
       const gestion = await ctxGestionSource.newPage();
