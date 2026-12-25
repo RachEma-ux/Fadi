@@ -3,6 +3,7 @@ import { type Id, type Modele, positionsFace, remplacerFaces } from "./geometrie
 import { creerLocal, locauxTries, numeroSuivant } from "./locaux.js";
 import { empreinteMur, geometrieMurIntacte, mursDuModele } from "./murs.js";
 import type { AdaptateurPlans, PointPlan, PolygonePlan } from "./outils/machine.js";
+import { entitesCachees } from "./variantes.js";
 import type { Vec3 } from "./vecteur.js";
 
 const EPS = 1e-4; // Tolérance de raccord des murs, pas une largeur de fermeture.
@@ -55,7 +56,9 @@ export function rechercherLocaux(m: Modele, niveau: Id, plans: Pick<AdaptateurPl
   if (Object.values(m.annotations?.niveaux ?? {}).some((autre) => autre.id !== niveau && Math.abs(autre.altitude - n.altitude) <= EPS_NIVEAU_LOCAL)) return erreur("altitude");
   // L'empreinte native représente le pied du mur, pas une section horizontale à une autre hauteur.
   // Un rattachement d'occurrence ne déplace pas son axe : exiger aussi que son pied soit à la cote recherchée.
-  const ws = mursDuModele(m).filter((w) => m.racine.occurrences[w.occurrence]?.niveau === niveau &&
+  // Un mur ou un local d'une autre variante, ou masqué par la variante vue, n'est pas dans le dessin lu : il ne compte pas.
+  const cachees = entitesCachees(m);
+  const ws = mursDuModele(m).filter((w) => m.racine.occurrences[w.occurrence]?.niveau === niveau && !cachees.has(w.occurrence) &&
     w.axe.length >= 2 && w.axe.every((p) => Math.abs(p.z - n.altitude) <= EPS_NIVEAU_LOCAL));
   if (ws.reduce((s, w) => s + w.axe.length, 0) > LIMITE_SOMMETS) return erreur("limite");
   if (ws.some((w) => !geometrieMurIntacte(m, w))) return erreur("mur");
@@ -94,6 +97,7 @@ export function rechercherLocaux(m: Modele, niveau: Id, plans: Pick<AdaptateurPl
   }
 
   const declares = locauxTries(m).flatMap((l) => {
+    if (cachees.has(l.face)) return [];
     const f = m.racine.faces[l.face];
     if (!f) return [];
     const p = positionsFace(m.racine, f);

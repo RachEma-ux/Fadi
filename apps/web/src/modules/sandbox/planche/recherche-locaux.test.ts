@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { ajouterNiveau, creerLocauxTrouves, lireModelePlanche, mesurerLocal, modeleVide, mursDuModele, poserMurs, rattacherAuNiveau, rattacherOccurrencesNiveau, rechercherLocaux, type AdaptateurPlans, type Modele } from "@parcours/sandbox-planche-model";
+import { activerVariante, ajouterNiveau, creerLocauxTrouves, creerVariante, entitesCachees, lireModelePlanche, mesurerLocal, modeleVide, mursDuModele, poserMurs, rattacherAuNiveau, rattacherOccurrencesNiveau, rechercherLocaux, suivreVariante, type AdaptateurPlans, type Modele } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "./booleens-manifold";
 import { annuler, enregistrer, historiqueInitial } from "./historique";
 
@@ -86,6 +86,59 @@ describe("F11.5 : recherche et création natives dans les locaux", () => {
     expect(etat.candidats).toEqual([]);
     expect(creerLocauxTrouves(croise, etat, new Set(["1"]), String)).toEqual({ ok: false, motif: "selection" });
     expect(JSON.stringify(croise)).toBe(avant);
+  });
+
+  it("ne ferme pas une pièce de la variante vue avec un mur propre à une autre variante", () => {
+    const { modele, id: rdc } = ok(ajouterNiveau(modeleVide(), { nom: "RDC", altitude: 0, hauteur: 3 }));
+    const base = poser(modele, rdc, [trace(0, [0, 0], [5, 0], [5, 4], [0, 4])]);
+    const a = ok(creerVariante(base, "A")).modele;
+    // Le quatrième mur est tracé dans la variante A : il n'existe ni dans la Base, ni dans B.
+    const avecA = suivreVariante(a, poser(a, rdc, [trace(0, [0, 4], [0, 0])]));
+    const vuA = ok(rechercherLocaux(avecA, rdc, plans)).recherche;
+    expect(vuA.candidats).toHaveLength(1);
+    expect(vuA.ouvertures).toEqual([]);
+
+    const vueBase = ok(activerVariante(avecA, null)).modele;
+    const avant = JSON.stringify(vueBase);
+    const r = ok(rechercherLocaux(vueBase, rdc, plans)).recherche;
+    expect(r.candidats).toEqual([]);
+    expect(r.ouvertures).toEqual([[0, 0], [0, 4]]);
+    expect(JSON.stringify(vueBase)).toBe(avant);
+
+    const vueB = ok(creerVariante(vueBase, "B")).modele;
+    expect(ok(rechercherLocaux(vueB, rdc, plans)).recherche.candidats).toEqual([]);
+  });
+
+  it("ne compte pas un mur de la Base masqué par la variante vue", () => {
+    const { m, rdc } = temoin();
+    const cloison = mursDuModele(m).find((w) => w.axe[0]!.x === 4)!;
+    const a = ok(creerVariante(m, "A")).modele;
+    const v = Object.values(a.annotations!.variantes!)[0]!;
+    const masque: Modele = { ...a, annotations: { ...a.annotations!, variantes: { [v.id]: { ...v, masques: [...v.masques, cloison.occurrence] } } } };
+    // Sans la cloison, une seule grande pièce ; dans la Base, toujours deux.
+    const r = ok(rechercherLocaux(masque, rdc, plans)).recherche;
+    expect(r.candidats.map((p) => Math.round(p.surface * 100))).toEqual([3081]);
+    expect(ok(rechercherLocaux(ok(activerVariante(masque, null)).modele, rdc, plans)).recherche.candidats).toHaveLength(2);
+  });
+
+  it("un local d'une autre variante n'empêche pas de trouver la pièce de la variante vue", () => {
+    const { m, rdc } = temoin();
+    const a = ok(creerVariante(m, "A")).modele;
+    const trouve = ok(rechercherLocaux(a, rdc, plans)).recherche;
+    const cree = suivreVariante(a, ok(creerLocauxTrouves(a, trouve, new Set(["1", "2"]), String)).modele);
+    expect(ok(rechercherLocaux(cree, rdc, plans)).recherche.candidats).toEqual([]);
+    const vueBase = ok(activerVariante(cree, null)).modele;
+    const r = ok(rechercherLocaux(vueBase, rdc, plans)).recherche;
+    expect(r.candidats).toHaveLength(2);
+    // Créer la pièce dans la Base : son propre local, celui de la variante A ne change pas.
+    const apres = ok(creerLocauxTrouves(vueBase, r, new Set(["1"]), String));
+    const local = apres.modele.annotations!.locaux![apres.locaux[0]!]!;
+    expect(mesurerLocal(apres.modele, local).surface).toBeCloseTo(15.21, 5);
+    for (const l of Object.values(cree.annotations!.locaux!)) {
+      expect(apres.modele.racine.faces[l.face]).toEqual(cree.racine.faces[l.face]);
+      expect(mesurerLocal(apres.modele, l).surface).toBeCloseTo(15.21, 5);
+    }
+    expect(entitesCachees(apres.modele).has(local.face)).toBe(false);
   });
 
   it("refuse le modèle périmé, l'altitude ambiguë ou une clé non reconnue", () => {
