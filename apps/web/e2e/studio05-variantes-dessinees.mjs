@@ -200,7 +200,14 @@ async function passage(navigateur, langue, largeur) {
   await dessin.getByText(t("Surface du contour : {0} m²", "320"), { exact: true }).waitFor();
   assert.equal(await dessin.getByLabel(t("Nom de la variante"), { exact: true }).inputValue(), "Pavillon situé");
   await photo("3-contour-de-planche", dessin);
+  // Revenir à « Dessin libre » en gardant les points, ou corriger un point puis le remettre, garde la source du contour.
+  const est = await champ(0, "Est (m)").inputValue();
+  await champ(0, "Est (m)").fill("-9");
+  await champ(0, "Est (m)").fill(est);
+  await dessin.getByRole("combobox", { name: t("Partir de"), exact: true }).selectOption("");
   const reprise = await creer();
+  assert.match(reprise.provenanceDetail, /^Studio 05, contour repris de « Pavillon situé », (?!.*modifié).+$/);
+  assert.equal(dessinee.provenanceDetail, "Studio 05, dessin dans le repère de la zone d’étude");
   await page.waitForFunction((ids) => {
     const choisies = [...document.querySelectorAll(".as-variante-ligne select")].map((e) => e.value);
     return choisies.length === ids.length && choisies.every((v, i) => v === ids[i]);
