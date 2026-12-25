@@ -7,10 +7,10 @@
  */
 import { useState } from "react";
 import {
-  LIBELLES_ETATS_PLAN, LIBELLES_MODALITES, LIBELLES_RAISONS_ECHEC, LIBELLES_TYPES_CIBLE, LIBELLES_USAGES, MODALITES_DISPONIBILITE, TYPES_CIBLE, estEtatPlan, estModalite, libelleMotifPlan,
-  type MotifPlan, type RaisonEchecPlan, type TypeCible,
+  LIBELLES_ETATS_PLAN, LIBELLES_MODALITES, LIBELLES_PORTEES, LIBELLES_RAISONS_ECHEC, PORTEES_DONNEE, LIBELLES_TYPES_CIBLE, LIBELLES_USAGES, MODALITES_DISPONIBILITE, TYPES_CIBLE, estEtatPlan, estModalite, libelleMotifPlan,
+  type MotifPlan, type PorteeDonnee, type RaisonEchecPlan, type TypeCible,
 } from "@parcours/geodata-model";
-import { api, ErreurGeoData, type PlanAcquisitionRecu } from "../client";
+import { api, ErreurGeoData, type DemandePlanEnvoyee, type PlanAcquisitionRecu } from "../client";
 import { IconeTabler } from "./IconeTabler";
 
 type Action = "evaluer" | "autoriser" | "lancer" | "reprendre" | "annuler";
@@ -41,12 +41,23 @@ function EchecPlan({ p }: { p: PlanAcquisitionRecu }) {
   </details>;
 }
 
+/**
+ * G1-015 : la demande porte toujours sa portée, choisie dans le formulaire (« Donnée privée » par défaut) ; jamais
+ * laissée au défaut du serveur. Un refus est rendu tel quel : aucun second envoi, jamais en portée commune.
+ */
+export function demandePlan(d: Omit<DemandePlanEnvoyee, "portee"> & { portee: PorteeDonnee }): DemandePlanEnvoyee & { portee: PorteeDonnee } {
+  return { ...d, portee: d.portee };
+}
+/** Un seul envoi : le refus remonte à l'appelant, sans repli. */
+export const envoyerPlan = (creer: (d: DemandePlanEnvoyee) => Promise<{ plan: PlanAcquisitionRecu }>, d: DemandePlanEnvoyee & { portee: PorteeDonnee }) => creer(d);
+
 export function PlansAcquisition({ source, zone }: { source: string; zone?: { pays: string; code: string | null; rang: number | null } | null }) {
   const [etat, setEtat] = useState<Etat>({ etat: "ferme" });
   const [type, setType] = useState<TypeCible>("terrain");
   const [fiche, setFiche] = useState("");
   const [modalite, setModalite] = useState("permanent");
   const [aLaDemande, setALaDemande] = useState(false);
+  const [portee, setPortee] = useState<PorteeDonnee>("privee");
   const [octets, setOctets] = useState(""), [requetes, setRequetes] = useState(""), [duree, setDuree] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
@@ -67,7 +78,7 @@ export function PlansAcquisition({ source, zone }: { source: string; zone?: { pa
     setEnCours(true);
     const territoire = zone ? { pays: zone.pays } : {};
     const unite = zone?.code ? { unite: { code: zone.code, rang: zone.rang } } : {};
-    api.creerPlanAcquisition({ source, ...territoire, ...unite, cible: { type, fiche: fiche.trim() }, modalite, aLaDemande, budget: { octets: o, requetes: r }, ...(modalite === "hybride" ? { dureeCacheSecondes: d } : {}) })
+    envoyerPlan(api.creerPlanAcquisition, demandePlan({ source, ...territoire, ...unite, cible: { type, fiche: fiche.trim() }, modalite, aLaDemande, portee, budget: { octets: o, requetes: r }, ...(modalite === "hybride" ? { dureeCacheSecondes: d } : {}) }))
       .then((x) => remplacer(x.plan))
       .catch((e) => setErreur(message(e)))
       .finally(() => setEnCours(false));
@@ -90,6 +101,7 @@ export function PlansAcquisition({ source, zone }: { source: string; zone?: { pa
         <label>Fiche approuvée<select value={type} onChange={(e) => setType(e.target.value as TypeCible)}>{TYPES_CIBLE.map((t) => <option key={t} value={t}>{LIBELLES_TYPES_CIBLE[t]}</option>)}</select></label>
         <label>Nom de la fiche<input value={fiche} maxLength={80} pattern="[a-z0-9][a-z0-9\-]{2,79}" onChange={(e) => setFiche(e.target.value)} translate="no" data-gd-plan-fiche /></label>
         <label>Modalité<select value={modalite} onChange={(e) => setModalite(e.target.value)} data-gd-plan-modalite>{MODALITES_DISPONIBILITE.map((m) => <option key={m} value={m}>{LIBELLES_MODALITES[m]}</option>)}</select></label>
+        <label>Portée<select value={portee} onChange={(e) => setPortee(e.target.value as PorteeDonnee)} data-gd-plan-portee>{PORTEES_DONNEE.map((x) => <option key={x} value={x}>{LIBELLES_PORTEES[x]}</option>)}</select></label>
         <label><input type="checkbox" checked={aLaDemande} onChange={(e) => setALaDemande(e.target.checked)} /> Acquisition à la demande</label>
         <label>Budget en octets<input inputMode="numeric" value={octets} onChange={(e) => setOctets(e.target.value.replace(/\D/g, ""))} data-gd-plan-octets /></label>
         <label>Budget en requêtes<input inputMode="numeric" value={requetes} onChange={(e) => setRequetes(e.target.value.replace(/\D/g, ""))} data-gd-plan-requetes /></label>
