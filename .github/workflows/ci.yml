@@ -1166,6 +1166,13 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-modes node apps/web/e2e/geodata-source-modes.mjs 2>&1 | tee -a e2e.log
+      # GWS-533 : renommer une palette privée de Colorgram, panneau réel et palettes synthétiques ; double appui sans
+      # suppression, FR/EN à 1 280 et 390 px. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData — Colorgram, renommer une palette (apps/web/e2e/geodata-colorgram-renommer.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-colorgram-renommer node apps/web/e2e/geodata-colorgram-renommer.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData SRC-7 — onglet Source, carte existante et parcours FR/EN (apps/web/e2e/geodata-source.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |

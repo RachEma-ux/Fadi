@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent, Ref } from 'react';
 import { ErreurColorgram } from './colorgram-hote';
+import { IconeTabler } from '../IconeTabler';
 
 export type Hex = `#${string}`;
 export type Role = 'ground' | 'vegetation' | 'roads' | 'buildings' | 'studyBoundary';
@@ -67,6 +68,8 @@ export type ColorgramProps<Mood extends string> = {
   onApply: Operation;
   onSavePalette: (name: string, palette: Palette<Mood>) => void | Promise<void>;
   onDeletePalette: (id: string) => void | Promise<void>;
+  /** GWS-533 : renommer une palette privée (révision attendue relue par l'hôte). */
+  onRenamePalette?: (id: string, name: string) => void | Promise<void>;
   onFavorite: (id: string, favorite: boolean) => void | Promise<void>;
   onClose: () => void;
   translate?: Translate;
@@ -84,7 +87,8 @@ const catalogMessages: Record<Exclude<CatalogState, 'chargees'>, string> = {
   erreur: 'Catalogue indisponible.',
 };
 
-const roles: Record<Role, string> = {
+/** Libellés des rôles (aussi repris par l'image exportée, GWS-557). */
+export const LIBELLES_ROLES_COLORGRAM: Record<Role, string> = {
   ground: 'Sol', vegetation: 'Végétation', roads: 'Voirie',
   buildings: 'Bâtiments', studyBoundary: 'Contour de la zone',
 };
@@ -93,8 +97,8 @@ const reasons = {
   PROTECTED: 'Style protégé',
   UNSUPPORTED: 'Non pris en charge',
 };
-const roleKeys = Object.keys(roles) as Role[];
-const tabs = ['Éditeur', 'Bibliothèque', 'Mes palettes', 'Historique'] as const;
+const roleKeys = Object.keys(LIBELLES_ROLES_COLORGRAM) as Role[];
+const tabs = ['Éditer', 'Bibliothèque', 'Mes palettes', 'Historique'] as const;
 
 function luminance(hex: Hex) {
   return [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => {
@@ -217,6 +221,15 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
   const [filter, setFilter] = useState('');
   const [sort, setSort] = useState('catalog');
   const [name, setName] = useState('');
+  const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
+  // Après « Enregistrer le nom » ou « Annuler », le focus revient sur « Renommer » de la même palette.
+  const [refocus, setRefocus] = useState<string | null>(null);
+  useEffect(() => {
+    if (!refocus) return;
+    document.querySelector<HTMLButtonElement>(`[data-gd-colorgram-renommer-ouvrir="${CSS.escape(refocus)}"]`)?.focus();
+    setRefocus(null);
+  }, [refocus]);
+  const closeRename = (paletteId: string) => { setRenaming(null); setRefocus(paletteId); };
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -344,10 +357,29 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
             <strong translate="no">{title}</strong>
             <small>{libelleAmbiance(palette.mood, t)}</small>
           </button>
-          {privatePalette
-            ? <button type="button" disabled={busy} aria-label={`${t('Supprimer')} · ${title}`}
-                onClick={() => void run(() => props.onDeletePalette(paletteId))}>{t('Supprimer')}</button>
-            : <button type="button" aria-pressed={favorite} disabled={busy}
+          {privatePalette && <div className="gd-colorgram-actions-privees">
+            {/* GWS-533 : « Supprimer » en tête, jamais à la place d'un bouton du renommage (un double appui ne supprime rien). */}
+            <button type="button" disabled={busy || renaming?.id === paletteId} aria-label={`${t('Supprimer')} · ${title}`}
+              onClick={() => void run(() => props.onDeletePalette(paletteId))}>{t('Supprimer')}</button>
+            {renaming?.id === paletteId
+              ? <form className="gd-colorgram-renommer" data-gd-colorgram-renommer={paletteId} onSubmit={async (event) => {
+                  event.preventDefault();
+                  const value = renaming.value.trim();
+                  if (!value || !props.onRenamePalette) return;
+                  if (await run(() => props.onRenamePalette!(paletteId, value), 'Palette renommée.')) closeRename(paletteId);
+                }}>
+                  <input aria-label={`${t('Nouveau nom de la palette')} · ${title}`} value={renaming.value} maxLength={80} autoFocus
+                    onChange={(event) => setRenaming({ id: paletteId, value: event.target.value })}
+                    onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closeRename(paletteId); } }} />
+                  <span className="gd-colorgram-row">
+                    <button disabled={busy || !renaming.value.trim() || renaming.value.trim() === title}>{t('Enregistrer le nom')}</button>
+                    <button type="button" disabled={busy} onClick={() => closeRename(paletteId)}>{t('Annuler')}</button>
+                  </span>
+                </form>
+              : props.onRenamePalette && <button type="button" disabled={busy} aria-label={`${t('Renommer')} · ${title}`} data-gd-colorgram-renommer-ouvrir={paletteId}
+                  onClick={() => setRenaming({ id: paletteId, value: title })}>{t('Renommer')}</button>}
+          </div>}
+          {!privatePalette && <button type="button" aria-pressed={favorite} disabled={busy}
                 aria-label={`${t('Favori')} · ${title}`}
                 onClick={() => void run(() => props.onFavorite(paletteId, !favorite))}>
                 {favorite ? '★' : '☆'}
@@ -365,7 +397,7 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
   return <section id={id} className="gd-colorgram" aria-labelledby={`${id}-title`} onKeyDown={keydown}>
     <header className="gd-colorgram-row gd-colorgram-header">
       <h2 id={`${id}-title`} ref={heading} tabIndex={-1}>Colorgram</h2>
-      <button type="button" aria-label={t('Fermer Colorgram')} onClick={props.onClose}>×</button>
+      <button type="button" aria-label={t('Fermer Colorgram')} onClick={props.onClose}><IconeTabler nom="x" /></button>
     </header>
     <div ref={tablist} className="gd-colorgram-tabs" role="tablist" aria-label="Colorgram" onKeyDown={tabKeys}>
       {tabs.map((label, index) => <button key={label} type="button" role="tab"
@@ -401,7 +433,7 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
           <ol className="gd-colorgram-list">
             {draft.colors.map((color, i) => <ColorRow key={color.id} color={color} index={i} t={t}
               busy={busy} canShuffle={!!parameters} canRemove={draft.colors.length > 2} shades={props.shades}
-              assigned={roleKeys.filter((role) => draft.bindings[role] === color.id).map((role) => t(roles[role])).join(' · ')}
+              assigned={roleKeys.filter((role) => draft.bindings[role] === color.id).map((role) => t(LIBELLES_ROLES_COLORGRAM[role])).join(' · ')}
               onHex={(hex) => edit({ type: 'modifier', id: color.id, hex }, 'Modifier une couleur')}
               onLock={() => void edit({ type: 'verrouiller', id: color.id, locked: !color.locked },
                 color.locked ? 'Déverrouiller' : 'Verrouiller')}
@@ -415,7 +447,7 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
           {roleKeys.map((role) => {
             const reason = unavailable?.[role];
             return <label key={role} className="gd-colorgram-role">
-              <span>{t(roles[role])}{reason && <small>{t(reasons[reason])}</small>}</span>
+              <span>{t(LIBELLES_ROLES_COLORGRAM[role])}{reason && <small>{t(reasons[reason])}</small>}</span>
               <select value={draft.bindings[role] ?? ''} disabled={busy}
                 onChange={(event) => void edit({ type: 'affecter', role, id: event.target.value || null }, 'Modifier une affectation')}>
                 <option value="">{t('Défaut natif')} · {defaults[role]}</option>
@@ -424,7 +456,7 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
             </label>;
           })}
           {lowContrast.length > 0 && <p className="gd-colorgram-contrast">
-            {t('Contraste avec le sol inférieur à 3:1')} · {lowContrast.map((role) => t(roles[role])).join(' · ')}
+            {t('Contraste avec le sol inférieur à 3:1')} · {lowContrast.map((role) => t(LIBELLES_ROLES_COLORGRAM[role])).join(' · ')}
           </p>}
           <div className="gd-colorgram-row gd-colorgram-actions">
             <button type="button" disabled={busy || locked} onClick={() => void edit({ type: 'origine' }, 'Origine')}>{t('Origine')}</button>

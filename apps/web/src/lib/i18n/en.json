@@ -6364,7 +6364,7 @@
 "Point suivant ; Entrée termine, cliquer le premier point ferme.": "Next point; Enter finishes, clicking the first point closes.",
 "Point sur la tangente : aucun arc": "Point on the tangent: no arc",
 "Point sur la tangente : aucun arc ; cliquez hors de la droite.": "Point on the tangent: no arc; click off the line.",
-"Points": "Dots",
+"Points": "Points",
 "Points (s": "Points (s",
 "Points (s ; z)": "Points (s ; z)",
 "Points alignés : aucun cercle ne passe par eux.": "Points aligned: no circle passes through them.",
@@ -23289,5 +23289,10 @@
   "Annuler le dernier réglage": "Undo the last setting",
   "Revenir aux réglages d'origine": "Back to the original settings",
   "Palettes ColorBrewer, Cynthia Brewer, licence Apache 2.0.": "ColorBrewer palettes, Cynthia Brewer, Apache 2.0 licence.",
-  "couleurs choisies à la main": "colours chosen by hand"
+  "couleurs choisies à la main": "colours chosen by hand",
+"Nouveau nom de la palette": "New palette name",
+"Palette renommée.": "Palette renamed.",
+"Une autre de vos palettes porte déjà ce nom : choisissez-en un autre.": "Another of your palettes already has this name: choose a different one.",
+"Palette introuvable : la liste a été rechargée.": "Palette not found: the list has been reloaded.",
+"Éditer": "Edit"
 }

@@ -26,9 +26,10 @@ import { Etudes, Export, Import, MesCartes } from "./panneaux/travail";
 import { verdictImageValable } from "./etat/qualification-sorties";
 import { reprendreCadrage } from "./etat/vues-enregistrees";
 import { legendesEffectives } from "./etat/legende-effective";
-import { ColorgramPanel, type ColorgramProps } from "./panneaux/colorgram/Colorgram";
-import { useColorgram } from "./panneaux/colorgram/useColorgram";
-import type { Mood, PaletteV1 } from "@parcours/geodata-model";
+import { ColorgramPanel, LIBELLES_ROLES_COLORGRAM } from "./panneaux/colorgram/Colorgram";
+import { colorgramExporte } from "./panneaux/colorgram/colorgram-hote";
+import { useColorgram, type HoteColorgram } from "./panneaux/colorgram/useColorgram";
+import type { PaletteV1 } from "@parcours/geodata-model";
 import { renduColorgram2D, rolesIndisponibles2D } from "@parcours/geodata-model";
 import { BarreOutilsCarte } from "./panneaux/BarreOutilsCarte";
 import { BarreRecherche, type ChoixFond } from "./panneaux/BarreRecherche";
@@ -110,7 +111,7 @@ const ID_COLORGRAM = "gd-colorgram";
 
 export function PageGeoData({ colorgram: colorgramInjecte }: {
   /** Hôte injecté (tests) ; sinon le panneau est branché sur la persistance CG-C (`useColorgram`, lot CG-B). */
-  colorgram?: Omit<ColorgramProps<Mood>, "onClose">;
+  colorgram?: HoteColorgram;
 } = {}) {
   const [colorgramOuvert, setColorgramOuvert] = useState(false);
   const roueColorgram = useRef<HTMLButtonElement>(null);
@@ -408,6 +409,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const fond = useMemo(() => fondTrouve ?? espace?.fonds[0] ?? { id: "neutre", libelle: "Fond neutre", type: "neutre" as const, tuiles: null, attribution: "", export: true, zoomMax: null }, [fondTrouve, espace]);
   // Colorgram CG-E : le style appliqué peint les calques natifs de la carte ; les rôles sans rendu sont dits au panneau.
   const fondColorgram = fond.type === "raster" ? "image" : "neutre";
+  /** GWS-557 : palette, fond et zone du dernier rendu, relus par l'export après ses attentes. */
+  const colorgramExportRef = useRef<{ applique: PaletteV1; fond: "neutre" | "image"; zone: boolean } | null>(null);
   const sessionColorgram = colorgram?.session;
   const peinturesColorgram = useMemo(() => (sessionColorgram ? renduColorgram2D(sessionColorgram.applied as PaletteV1, fondColorgram).peintures : []), [sessionColorgram, fondColorgram]);
   const colorgramAffiche = useMemo(() => (colorgram ? { ...colorgram, unavailable: { ...rolesIndisponibles2D(fondColorgram), ...colorgram.unavailable } } : undefined), [colorgram, fondColorgram]);
@@ -1418,6 +1421,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const couchesPolygones = composition.couches.map((k) => couchesConnues.get(k.coucheId)).filter((c): c is CoucheRecue => !!c && c.typeGeometrie === "polygone");
 
   /** Image autorisée de la carte (export et impression : même verdict du serveur, D-GD-07). */
+  colorgramExportRef.current = colorgram ? { applique: colorgram.session.applied as PaletteV1, fond: fondColorgram, zone: !!zoneActive } : null;
   const imageAutorisee = async (analyseIds: string[]) => {
     // Le globe de Source n'est pas la vue enregistrée de la carte : aucune image sous son nom (revue Codex de #790).
     if (globeSourceActif) throw new Error(AVIS_EXPORT_SOURCE);
@@ -1466,7 +1470,11 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       // Ancien style thématique (avant D-GD-32) : plus rendu, la couche est en couleur unie par défaut.
       return { titre, entrees: null, couleur: "#2b8cbe" };
     });
-    const png = await composerPng({ carte: m.canevas(), titre: carte!.nom, date: new Date(), metresParPixel: m.metresParPixel(), legendes, attributions: r.attributions, revision: r.carteRevision, miniCarte: miniCarte ? m.canevasMiniCarte() : null });
+    const listes = colorgram?.listesPourExport ? await colorgram.listesPourExport() : { privees: colorgram?.personal ?? null, demonstrations: colorgram?.catalog ?? null };
+    // Palette, fond et zone relus après l'attente des listes : la légende décrit la carte telle qu'elle est prise.
+    const cg = colorgramExportRef.current;
+    const png = await composerPng({ carte: m.canevas(), titre: carte!.nom, date: new Date(), metresParPixel: m.metresParPixel(), legendes, attributions: r.attributions, revision: r.carteRevision, miniCarte: miniCarte ? m.canevasMiniCarte() : null,
+      colorgram: cg ? colorgramExporte(cg.applique, cg.fond, LIBELLES_ROLES_COLORGRAM, listes.privees, listes.demonstrations, cg.zone) : null });
     return { r, png };
   };
   const exporter = async (analyseIds: string[]) => {
