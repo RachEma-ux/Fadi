@@ -36,6 +36,7 @@ import {
   transformerNormale,
 } from "./geometrie-libre.js";
 import { type Vec3, AXE_X, AXE_Y, AXE_Z, EPS, ORIGINE, TOL, add, cross, dist, dot, len, lerp, normalize, scale, sub } from "./vecteur.js";
+import { type PointDeVue, definitionsFaceCamera, objetTournant, placeAffichee, tourneVersCamera } from "./face-camera.js";
 import { facesSousCalepinage } from "./calepinage.js";
 import type { CalageTexture } from "./calage-texture.js";
 
@@ -1072,6 +1073,8 @@ export interface OptionsGeometrieVisible {
    * sont ni rendus ni accrochés ; ceux du niveau et ceux sans niveau restent.
    */
   readonly etage?: Id | null;
+  /** Caméra de la vue : les composants « Toujours face à la caméra » sont rendus tournés vers elle ; absente = à leur place réelle. */
+  readonly camera?: PointDeVue;
 }
 
 /** L'objet de ce statut est-il montré dans cet état ? */
@@ -1079,7 +1082,7 @@ export const montreDansEtat = (statut: StatutTravaux | undefined, etat: "existan
   !etat || !statut || (etat === "existant" ? statut !== "projete" : statut !== "a-demolir");
 
 /** (Cas 4, C4 étape 5) Options de géométrie d'un outil : l'état affiché du contexte d'outil, s'il y en a un. */
-export const etatOutil = (ctx: { readonly etatTravaux?: "existant" | "projete"; readonly etage?: string }): OptionsGeometrieVisible => ({ ...(ctx.etatTravaux ? { etat: ctx.etatTravaux } : {}), ...(ctx.etage ? { etage: ctx.etage } : {}) });
+export const etatOutil = (ctx: { readonly etatTravaux?: "existant" | "projete"; readonly etage?: string; readonly camera?: PointDeVue }): OptionsGeometrieVisible => ({ ...(ctx.etatTravaux ? { etat: ctx.etatTravaux } : {}), ...(ctx.etage ? { etage: ctx.etage } : {}), ...(ctx.camera ? { camera: ctx.camera } : {}) });
 
 interface RenduObjet {
   readonly cle: string;
@@ -1146,6 +1149,8 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
   const faces: FaceVisible[] = [];
   const centres: CentreVisible[] = [];
   const sousCalepinage = new Set<Id>();
+  /** Définitions qui dépendent de la caméra : leur rendu ne se garde pas d'une fois à l'autre. */
+  const tournants: ReadonlySet<Id> = o.camera ? definitionsFaceCamera(m) : new Set();
   const balises = m.annotations?.balises;
   // Objets O-2 : avec le chemin du contexte ouvert (racine → occurrence), tout ce qui n'est pas dessous est marqué.
   const ouvert = o.chemin ?? [];
@@ -1200,7 +1205,7 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
   /** (F12, lot 4) Occurrence dont les faces sont dessinées : parcourue, dans l'isolement et dans l'état affiché. */
   const occurrenceMontree = (oc: Occurrence, pile: readonly Id[], statut: StatutTravaux | undefined): boolean =>
     occurrenceParcourue(oc, pile) && etatIsolement([...pile, oc.id]) !== "dehors" && montreDansEtat(oc.statut ?? statut, o.etat);
-  const parcourir = (c: Contexte, M: Matrice4, dansObjet: boolean, profondeur: number, materiau: Id | undefined, balise: Id | undefined, pile: readonly Id[] = [], exclu = false, statut?: StatutTravaux, verrouille = false): void => {
+  const parcourir = (c: Contexte, M: Matrice4, dansObjet: boolean, profondeur: number, materiau: Id | undefined, balise: Id | undefined, pile: readonly Id[] = [], exclu = false, statut?: StatutTravaux, verrouille = false, deja = false): void => {
     if (profondeur > 32) return;
     const isolement = etatIsolement(pile);
     if (isolement === "dehors") return;
@@ -1267,8 +1272,11 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
       // (Cas 2, lot 2) Objet ou balise exclu de l'accrochage : affiché, marqué `horsAccrochage`.
       const exclut = exclu || oc.horsAccrochage === true || (!!oc.balise && !!balises?.[oc.balise]?.horsAccrochage);
       if (!d) continue;
-      const suivre = () => parcourir(d.contenu, composer(M, oc.transformation), true, profondeur + 1, oc.materiau ?? materiau, oc.balise ?? balise, [...pile, oc.id], exclut, st, verrouille || verrou(oc.balise));
-      if (profondeur === 0 && cleObjets !== null) objetDeRacine(m, oc, cleObjets, { aretes, faces, centres }, suivre);
+      const suite = [...pile, oc.id];
+      const place = composer(M, oc.transformation);
+      const tourne = o.camera && !deja && tournants.has(d.id) && tourneVersCamera(d, suite, o.camera.ouvert) ? placeAffichee(objetTournant(m, d.id, place), o.camera) : null;
+      const suivre = () => parcourir(d.contenu, tourne ?? place, true, profondeur + 1, oc.materiau ?? materiau, oc.balise ?? balise, suite, exclut, st, verrouille || verrou(oc.balise), deja || tourne !== null);
+      if (profondeur === 0 && cleObjets !== null && !tournants.has(d.id)) objetDeRacine(m, oc, cleObjets, { aretes, faces, centres }, suivre);
       else suivre();
     }
   };

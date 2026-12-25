@@ -36,6 +36,7 @@ import {
   matriceChemin,
   transformerNormale,
 } from "../geometrie-libre.js";
+import { type PointDeVue, angleFaceCamera, definitionsFaceCamera, objetFaceCamera, rotationSurPlace } from "../face-camera.js";
 import { type Inference, etatOutil, geometrieVisible, inferer, montreDansEtat } from "../inference.js";
 import type { ContexteSaisie } from "../saisie-vcb.js";
 import { type Vec3, EPS, TOL, add, dist, dot, normalize, scale, sub } from "../vecteur.js";
@@ -154,6 +155,26 @@ export function scene(m: Modele, etat?: "existant" | "projete"): readonly Elemen
   return r;
 }
 
+/** La scène telle qu'elle est affichée : les composants « Toujours face à la caméra » tournés vers elle. */
+function sceneAffichee(m: Modele, etat: "existant" | "projete" | undefined, camera: PointDeVue | undefined): readonly ElementScene[] {
+  const elements = scene(m, etat);
+  if (!camera || !definitionsFaceCamera(m).size) return elements;
+  // Les éléments d'un même objet partagent leur chemin.
+  const rotations = new Map<readonly Id[], Matrice4 | null>();
+  return elements.map((el) => {
+    let R = rotations.get(el.chemin);
+    if (R === undefined) {
+      const objet = objetFaceCamera(m, el.chemin, camera.ouvert);
+      R = objet && rotationSurPlace(objet.centre, angleFaceCamera(objet, camera));
+      rotations.set(el.chemin, R);
+    }
+    if (!R) return el;
+    const M = R;
+    const p = (q: Vec3): Vec3 => appliquer(M, q);
+    return el.genre === "arete" ? { ...el, a: p(el.a), b: p(el.b) } : { ...el, exterieur: el.exterieur.map(p), trous: el.trous.map((b) => b.map(p)), normale: transformerNormale(M, el.normale) };
+  });
+}
+
 /** Écart entre un rayon et un point. */
 function ecartRayonPointLibre(r: Rayon, P: Vec3): number {
   const V = normalize(r.direction);
@@ -257,7 +278,8 @@ export function rayonFace(r: Rayon, f: Extract<ElementScene, { genre: "face" }>)
 /**
  * Élément visé par le rayon : l'arête la plus proche dans la tolérance, sauf si une face est nettement devant elle ;
  * sinon la face touchée la plus proche. `filtreArete` écarte des arêtes (masquées, adoucies…). (Cas 4, lot C1, étape 1a)
- * Avec un étage isolé, les objets rattachés à un autre niveau, ni rendus ni accrochés, ne sont pas visés non plus.
+ * Avec un étage isolé, les objets rattachés à un autre niveau, ni rendus ni accrochés, ne sont pas visés non plus. Avec la
+ * caméra, un composant qui lui fait toujours face est visé là où il est affiché.
  */
 export function viser(
   m: Modele,
@@ -266,10 +288,11 @@ export function viser(
   filtreArete: (a: Extract<ElementScene, { genre: "arete" }>) => boolean = (a) => !a.masquee && !a.adoucie,
   etat?: "existant" | "projete",
   etage?: Id,
+  camera?: PointDeVue,
 ): ElementScene | null {
   let arete: { el: ElementScene; d: number; t: number } | null = null;
   let face: { el: ElementScene; t: number } | null = null;
-  for (const el of scene(m, etat)) {
+  for (const el of sceneAffichee(m, etat, camera)) {
     if (etage !== undefined && horsEtage(m, el, etage)) continue;
     if (el.genre === "arete") {
       if (!filtreArete(el)) continue;
@@ -530,7 +553,7 @@ function sortieContexte(ctx: ContexteOutil): { dans: Id | null; chemin?: Id[] } 
 /** Clic de sélection (partagé avec le Lasso) : transition de sélection / contexte. */
 export function clicSelection<E>(etat: E, ev: Extract<EvenementOutil, { genre: "clic" }>, ctx: ContexteOutil, mod: Modificateurs): Transition<E> {
   const nombre: 1 | 2 | 3 = ev.triple ? 3 : ev.double ? 2 : 1;
-  const el = viser(ctx.modele, ev.rayon, ev.tolerance, undefined, ctx.etatTravaux, ctx.etage);
+  const el = viser(ctx.modele, ev.rayon, ev.tolerance, undefined, ctx.etatTravaux, ctx.etage, ctx.camera);
   const c = el ? cibleDans(el, ctx.dans, ctx.chemin) : null;
   if (!c) {
     // Annotation (plan de coupe, cote, texte, guide) : sélectionnée comme une entité (Suppr l'efface).

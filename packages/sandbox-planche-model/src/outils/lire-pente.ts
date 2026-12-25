@@ -38,7 +38,7 @@ function pointSurArete(r: Rayon, a: Vec3, b: Vec3): Vec3 {
 
 /** Lecture de l'élément visé par le rayon, ou `null` dans le vide. */
 export function lectureVisee(ctx: ContexteOutil, rayon: Rayon, tolerance: number): LecturePente | null {
-  const el = viser(ctx.modele, rayon, tolerance, undefined, ctx.etatTravaux, ctx.etage);
+  const el = viser(ctx.modele, rayon, tolerance, undefined, ctx.etatTravaux, ctx.etage, ctx.camera);
   if (!el) return null;
   if (el.genre === "arete") return lirePente(ctx.modele, el, pointSurArete(rayon, el.a, el.b));
   const t = rayonFace(rayon, el);

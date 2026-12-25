@@ -313,3 +313,4 @@ export * from "./reliefs-possibles.js";
 export * from "./images-sans-metadonnees.js";
 export * from "./presentation-sans-position.js";
 export * from "./fuseau-solaire-utc.js";
+export * from "./face-camera.js";

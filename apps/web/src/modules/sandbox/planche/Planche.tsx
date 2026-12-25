@@ -2273,6 +2273,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       ...etatTravauxOutil(vueRef.current?.lireOptions().etatTravaux),
       // (Lot C1, étape 1a) Les objets des autres étages ne sont ni visés ni accrochés.
       ...(etageRef.current ? { etage: etageRef.current } : {}),
+      ...(vueRef.current ? { camera: vueRef.current.pointDeVue() } : {}),
       selection: selectionRef.current,
       ...(reservationsRef.current.enSession ? { enSession: true } : {}),
       ...(copieSeuleRef.current ? { copieSeule: true } : {}),
@@ -3610,7 +3611,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const m = histRef.current.present.modele;
       const dans = dansRef.current;
       const annotation = viserAnnotation(m, rayon, tolerance, p);
-      const el = annotation ? null : viser(m, rayon, tolerance);
+      const el = annotation ? null : viser(m, rayon, tolerance, undefined, undefined, undefined, vueRef.current?.pointDeVue());
       const cible = el ? cibleDans(el, dans) : null;
       const vise = annotation ?? cible?.id ?? null;
       if (vise && !selectionRef.current.includes(vise)) {
@@ -13231,7 +13232,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if(ev.genre!=="clic")return ev.genre==="appui"||ev.genre==="relache"||ev.genre==="glisser";
     if(ajustement.faces.length>=(ajustement.mode==="face"?1:2))return true;
     const selectionVisible=contexte();
-    const el=viser(ajustement.modele,ev.rayon,ev.tolerance,()=>false,selectionVisible.etatTravaux,selectionVisible.etage);
+    const el=viser(ajustement.modele,ev.rayon,ev.tolerance,()=>false,selectionVisible.etatTravaux,selectionVisible.etage,selectionVisible.camera);
     const occ=el?cibleDans(el,undefined):null;
     if(!el||el.genre!=="face"||(occ?.genre==="occurrence"&&occ.id===ajustement.source)){
       setAjustement({...ajustement,erreur:"face-invalide"});return true;
@@ -16849,7 +16850,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       // Pipette : un clic sur la face source, puis un clic par face cible (un pas chacun) ; l'appui et le glisser sont tenus.
       if (ev.genre === "appui" || ev.genre === "glisser" || ev.genre === "relache") return true;
       if (ev.genre !== "clic") return false;
-      const el = viser(m, ev.rayon, ev.tolerance);
+      const el = viser(m, ev.rayon, ev.tolerance, undefined, undefined, undefined, vueRef.current?.pointDeVue());
       const cible = el ? cibleDans(el, cal.dans) : null;
       if (!cible || cible.genre !== "face") return true;
       if (cal.pipette === "source") {

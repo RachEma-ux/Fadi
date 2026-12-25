@@ -140,7 +140,7 @@ function pointerPan(e: EtatToiture, ctx: ContexteOutil, r: Rayon): Transition<Et
   // (X-213) Un clic refusé retire aussi le point d'avant : son aperçu ne reste pas, et Entrée ne pose rien à cet endroit.
   const { ancrage: _precedent, ...sansAncrage } = e;
   const refuse: Transition<EtatToiture> = { etat: { ...sansAncrage, erreur: motif("pan") } };
-  const el = viser(ctx.modele, r, 0, () => false, ctx.etatTravaux, ctx.etage);
+  const el = viser(ctx.modele, r, 0, () => false, ctx.etatTravaux, ctx.etage, ctx.camera);
   const toit = el?.chemin[0] ? toitureDeOccurrence(ctx.modele, el.chemin[0]) : null;
   const t = el?.genre === "face" ? rayonFace(r, el) : null;
   if (!toit || t === null) return refuse;

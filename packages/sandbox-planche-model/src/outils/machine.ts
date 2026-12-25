@@ -317,6 +317,8 @@ export interface ContexteOutil {
   readonly etatTravaux?: "existant" | "projete";
   /** (Cas 4, lot C1, étape 1a) Étage isolé par le sélecteur d'étage : les objets des autres niveaux ne sont pas accrochés. */
   readonly etage?: string;
+  /** Caméra de la vue : un composant « Toujours face à la caméra » se vise là où il est affiché. */
+  readonly camera?: import("../face-camera.js").PointDeVue;
   /** (Lot 5) Matière courante du pot de peinture (id dans `annotations.materiaux`) ; absent = matière par défaut. */
   readonly materiauCourant?: string;
   /** F08.3 : cotes explicites et matière qualifiée par la vue native, sans valeur de repli. */

@@ -15,7 +15,7 @@ import type { HoteVisitePlanche } from "./visite-immersive";
 import { coteAffichee, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type ZeroProjet, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, groupeDeLaCote, groupeDuTexte, modeleEtagesEclates, auPole, positionSoleil, dateDuRang, tableauLocauxGarde, texteAltitude, mursDuModele, traceBaieEclatee } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, repereVue, type CadrageFacadeCommune, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
-import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Id,
+import { type ObjetTournant, type PointDeVue, angleFaceCamera, definitionsFaceCamera, objetFaceCamera, rotationSurPlace, COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Id,
   type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
@@ -285,13 +285,21 @@ const OPACITE_VOILE = 0.1;
  * géométrie notent alors les plages de sommets de chaque groupe, pour qu'un étage se déplace sans rien recalculer.
  */
 let groupesSuivis: Map<object, string | null> | null = null;
-interface PlageGroupe { readonly groupe: string | null; readonly debut: number; nombre: number }
+/** Objet « Toujours face à la caméra », et l'angle auquel ce qui le porte a été construit. */
+interface Pivot { readonly objet: ObjetTournant; readonly angle: number }
+/** Même principe pour les objets face à la caméra : chacun tourne avec la vue sans reconstruire sa géométrie. */
+let pivotsSuivis: Map<object, Pivot> | null = null;
+interface PlageGroupe { readonly groupe: string | null; readonly pivot: Pivot | null; readonly debut: number; nombre: number }
 function noterPlage(plages: PlageGroupe[], cle: object, nombre: number): void {
   const groupe = groupesSuivis?.get(cle) ?? null;
+  const pivot = pivotsSuivis?.get(cle) ?? null;
   const d = plages[plages.length - 1];
-  if (d && d.groupe === groupe) d.nombre += nombre;
-  else plages.push({ groupe, debut: d ? d.debut + d.nombre : 0, nombre });
+  if (d && d.groupe === groupe && d.pivot === pivot) d.nombre += nombre;
+  else plages.push({ groupe, pivot, debut: d ? d.debut + d.nombre : 0, nombre });
 }
+/** Écart d'angle (rad) au-delà duquel un objet face à la caméra est reconstruit, la vue au repos. */
+const ECART_FACE_CAMERA = 1e-3;
+const DELAI_FACE_CAMERA_MS = 120;
 
 /** Étiquette d'un local : affichée seulement si son sol est affiché et visible (22 décembre 2026) ; texte court = numéro. */
 interface EtiquetteLocal extends Etiquette {
@@ -360,7 +368,7 @@ function geometrieFaces(faces: readonly FaceVisible[], couleurDe?: (f: FaceVisib
   for (const f of faces) {
     if (couleurDe) c.set(couleurDe(f));
     const tri = trianglesFace(f);
-    if (groupesSuivis) noterPlage(plages, f, tri.length);
+    if (groupesSuivis || pivotsSuivis) noterPlage(plages, f, tri.length);
     for (const p of tri) {
       pos.push(p.x, p.y, p.z);
       nor.push(f.normale.x, f.normale.y, f.normale.z);
@@ -387,7 +395,7 @@ export function geometrieFacesTexturees(faces: readonly FaceVisible[], t: Pick<T
   const plages: PlageGroupe[] = [];
   for (const f of faces) {
     const tri = trianglesFace(f);
-    if (groupesSuivis) noterPlage(plages, f, tri.length);
+    if (groupesSuivis || pivotsSuivis) noterPlage(plages, f, tri.length);
     // (F12, lot 5b) Calage de la face (plan, boîte, cylindre), sinon plaquage par défaut.
     const c = coordonneesCalees(f.exterieur, f.normale, t, f.calage, tri) ?? tri.flatMap(() => [0, 0]);
     for (const p of tri) {
@@ -428,7 +436,7 @@ function geometrieSegments(segments: readonly (readonly [Vec3, Vec3])[]): THREE.
   const pos: number[] = [];
   const plages: PlageGroupe[] = [];
   for (const [a, b] of segments) {
-    if (groupesSuivis) noterPlage(plages, a, 2);
+    if (groupesSuivis || pivotsSuivis) noterPlage(plages, a, 2);
     pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
   }
   const g = new THREE.BufferGeometry();
@@ -453,6 +461,11 @@ function palir(m: THREE.Material): THREE.Material {
   if (c instanceof THREE.MeshLambertMaterial) c.emissive.set("#ffffff"), (c.emissiveIntensity = 0.38);
   else if (c instanceof THREE.LineBasicMaterial) c.color.lerp(new THREE.Color("#ffffff"), 0.55);
   return c;
+}
+
+function boiteEn(b: THREE.Box3): THREE.BoxGeometry {
+  const [t, c] = [b.getSize(new THREE.Vector3()), b.getCenter(new THREE.Vector3())];
+  return new THREE.BoxGeometry(t.x || 1e-3, t.y || 1e-3, t.z || 1e-3).translate(c.x, c.y, c.z);
 }
 
 function vider(groupe: THREE.Group): void {
@@ -640,6 +653,10 @@ export class VuePlanche {
   private eclatSuspendu: { vue: VueEtagesEclates | null } | null = null;
   private readonly groupeTraceEclate = new THREE.Group();
   private geometrieComplete: GeometrieVisible | null = null;
+  /** Objets affichés face à la caméra, dernière surcouche reçue (refaite quand ils se posent) et attente du repos. */
+  private pivots: Pivot[] = [];
+  private surcouche3D: [VueOutil | null, readonly string[]] = [null, []];
+  private minuterieFaceCamera = 0;
   private appuiEclate: Point2 | null = null;
   private ecouteurRendu: (() => void) | null = null;
   private cleSelection = "";
@@ -794,7 +811,7 @@ export class VuePlanche {
       return new Promise((resolve) => this.canvas.toBlob((b) => resolve(b), "image/png"));
     }
     this.camera.updateMatrixWorld();
-    this.moteur.render(this.scene, this.cameraRendue());
+    this.peindre();
     const c = document.createElement("canvas");
     c.width = this.canvas.width;
     c.height = this.canvas.height;
@@ -941,7 +958,7 @@ export class VuePlanche {
       this.moteur.setRenderTarget(cibleRendu);
       this.moteur.setClearColor(0x000000, 0);
       this.moteur.clear();
-      this.moteur.render(this.scene, camera);
+      this.peindre(camera);
       this.moteur.readRenderTargetPixels(cibleRendu, 0, 0, largeur, hauteur, px);
     } catch { return null; }
     finally {
@@ -986,7 +1003,7 @@ export class VuePlanche {
       this.moteur.setRenderTarget(cible);
       this.moteur.setClearColor(0x000000, 0);
       this.moteur.clear();
-      this.moteur.render(this.scene, this.cameraRendue());
+      this.peindre();
       this.moteur.readRenderTargetPixels(cible, 0, 0, largeur, hauteur, px);
     } catch {
       return null;
@@ -1365,6 +1382,7 @@ export class VuePlanche {
     window.clearTimeout(this.minuterieResolution);
     window.clearTimeout(this.minuterieOccultation);
     window.clearTimeout(this.minuterieNiveaux);
+    window.clearTimeout(this.minuterieFaceCamera);
     this.observateur?.disconnect();
     cancelAnimationFrame(this.demande);
     vider(this.groupeModele);
@@ -1542,10 +1560,85 @@ export class VuePlanche {
     return undefined;
   }
 
+  /** Caméra de la vue, telle que la lisent les composants face à la caméra (affichage et visée). */
+  pointDeVue(camera: THREE.Camera = this.projectionParallele ? this.cameraOrtho : this.camera): PointDeVue {
+    // L'orthographique est recalée sur la perspective à chaque rendu : la perspective dit toujours où l'on est.
+    const c = camera === this.cameraOrtho ? this.camera : camera;
+    const base = (x: number, y: number, z: number): Vec3 => versVec3(new THREE.Vector3(x, y, z).applyQuaternion(c.quaternion));
+    const parallele = camera instanceof THREE.OrthographicCamera;
+    const ouvert = this.visiteActive || this.rappels.dans?.() === undefined ? undefined : this.rappels.chemin?.() ?? (this.modele ? cheminOccurrence(this.modele, this.rappels.dans()!) : undefined);
+    return { ...(parallele ? {} : { position: versVec3(c.position) }), direction: base(0, 0, -1), haut: base(0, 1, 0), ...(ouvert?.length ? { ouvert } : {}) };
+  }
+
+  /** Note l'objet face à la caméra de chaque face et de chaque arête, le temps de construire la vue. */
+  private suivrePivots(m: Modele, vue: PointDeVue): void {
+    this.pivots = [];
+    pivotsSuivis = null;
+    if (!definitionsFaceCamera(m).size) return;
+    const suivis = new Map<object, Pivot>();
+    const parChemin = new Map<string, Pivot | null>();
+    const noter = (cle: object, chemin: readonly Id[] | undefined): void => {
+      if (!chemin?.length) return;
+      const k = chemin.join("/");
+      let p = parChemin.get(k);
+      if (p === undefined) {
+        const objet = objetFaceCamera(m, chemin, vue.ouvert);
+        const ko = objet?.chemin.join("/");
+        p = objet ? parChemin.get(`>${ko}`) ?? { objet, angle: angleFaceCamera(objet, vue) } : null;
+        if (p && !parChemin.has(`>${ko}`)) {
+          parChemin.set(`>${ko}`, p);
+          this.pivots.push(p);
+        }
+        parChemin.set(k, p);
+      }
+      if (p) suivis.set(cle, p);
+    };
+    for (const f of this.geometrie.faces) noter(f, f.cheminOccurrence);
+    for (const a of this.geometrie.aretes) noter(a.a, a.cheminOccurrence);
+    if (suivis.size) pivotsSuivis = suivis;
+  }
+
+  /** Tourne vers `camera` ce qui la regarde toujours, autour de la verticale de chaque objet. */
+  private tournerVersCamera(camera: THREE.Camera): void {
+    if (!this.pivots.length) return;
+    const vue = this.pointDeVue(camera);
+    const angles = new Map<ObjetTournant, number>();
+    for (const g of [this.groupeModele, this.groupeSelection])
+      for (const o of g.children) {
+        const p = o.userData["pivot"] as Pivot | null | undefined;
+        if (!p) continue;
+        if (!angles.has(p.objet)) angles.set(p.objet, angleFaceCamera(p.objet, vue));
+        const a = angles.get(p.objet)! - p.angle;
+        const R = rotationSurPlace(p.objet.centre, a);
+        const glisse = this.glisseEclate.get((o.userData["groupe"] as string | null | undefined) ?? "");
+        o.rotation.z = a;
+        o.position.set(R[3]! + (glisse?.x ?? 0), R[7]! + (glisse?.y ?? 0), glisse?.z ?? 0);
+      }
+  }
+
+  private peindre(camera: THREE.Camera = this.cameraRendue()): void {
+    this.tournerVersCamera(camera);
+    this.moteur.render(this.scene, camera);
+  }
+
+  /** La vue au repos, ce qui se vise, s'entoure ou se surligne est refait à l'angle affiché. */
+  private planifierFaceCamera(): void {
+    window.clearTimeout(this.minuterieFaceCamera);
+    if (!this.pivots.length || !this.modeleSource) return;
+    const vue = this.pointDeVue();
+    const ecart = (p: Pivot): number => Math.abs(Math.sin((angleFaceCamera(p.objet, vue) - p.angle) / 2));
+    if (!this.pivots.some((p) => ecart(p) > ECART_FACE_CAMERA / 2)) return;
+    this.minuterieFaceCamera = window.setTimeout(() => {
+      if (this.estManipulee() || this.glisseEclate.size) return this.planifierFaceCamera();
+      if (this.modeleSource) this.majModele(this.modeleSource);
+      this.majSurcouche(...this.surcouche3D);
+    }, DELAI_FACE_CAMERA_MS);
+  }
+
   /** Remplace la géométrie affichée par celle du modèle (aplatie : racine et occurrences). */
   majModele(recu: Modele): void {
     vider(this.groupeModele);
-    groupesSuivis = null;
+    groupesSuivis = pivotsSuivis = null;
     this.modeleSource = recu;
     const eclate = this.visiteActive ? null : this.eclate;
     const analyse = eclate ? this.analyserEclate(recu) : null;
@@ -1559,11 +1652,13 @@ export class VuePlanche {
     const chemin = dans !== undefined ? (this.rappels.chemin?.() ?? cheminOccurrence(modele, dans)) : [];
     const o = this.options;
     const etage = this.visiteActive ? null : this.rappels.etage?.() ?? null;
-    this.geometrie = geometrieVisible(modele, { chemin, avecCheminsOccurrences: true, isole: this.visiteActive ? null : this.rappels.isolement?.() ?? null, masquerReste: !this.visiteActive && o.masquerReste, masquerSemblables: !this.visiteActive && o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
+    const vue = this.pointDeVue();
+    this.geometrie = geometrieVisible(modele, { chemin, avecCheminsOccurrences: true, isole: this.visiteActive ? null : this.rappels.isolement?.() ?? null, masquerReste: !this.visiteActive && o.masquerReste, masquerSemblables: !this.visiteActive && o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}), camera: vue });
     this.geometrieComplete = this.geometrie;
     const voile = eclate?.etat.traversants === "avec" ? analyse?.traversants : undefined;
     const enVoile = (x: { readonly cheminOccurrence?: readonly string[] }): boolean => voile !== undefined && x.cheminOccurrence !== undefined && voile.has(x.cheminOccurrence[0] ?? "");
     if (eclate && analyse) this.grouperEclate(recu, analyse, eclate, enVoile);
+    this.suivrePivots(modele, vue);
     this.inventaireVisible = null;
     this.occultationPerimee = true;
     this.indexAffiche = null;
@@ -1746,8 +1841,8 @@ export class VuePlanche {
       l.userData["voile"] = true;
       this.groupeModele.add(l);
     }
-    if (eclate) this.separerEclate(eclate.pris);
-    groupesSuivis = null;
+    if (eclate || pivotsSuivis) this.separerGroupes(eclate?.pris ?? null);
+    groupesSuivis = pivotsSuivis = null;
     this.tracerEtagePris();
     vider(this.groupeMetreClasse);
     if (this.metreClasse.size) {
@@ -1842,22 +1937,22 @@ export class VuePlanche {
   }
 
   /**
-   * Un maillage par groupe, sur les mêmes tampons de sommets : un groupe se déplace par sa position, sans reconstruire la
-   * géométrie. Quand un étage est pris, les autres pâlissent.
+   * Un maillage par groupe et par objet face à la caméra, sur les mêmes tampons de sommets : il se déplace ou tourne sans
+   * reconstruire la géométrie. Quand un étage est pris, les autres pâlissent.
    */
-  private separerEclate(pris: string | null): void {
+  private separerGroupes(pris: string | null): void {
     for (const o of [...this.groupeModele.children] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
       const plages = o.geometry?.userData["plages"] as PlageGroupe[] | undefined;
       if (!plages) continue;
       this.groupeModele.remove(o);
-      for (const { groupe, debut, nombre } of plages) {
+      for (const { groupe, pivot, debut, nombre } of plages) {
         const g = new THREE.BufferGeometry();
         for (const [nom, attribut] of Object.entries(o.geometry.attributes)) g.setAttribute(nom, attribut);
         g.setDrawRange(debut, nombre);
         const c = o.clone(false);
         c.geometry = g;
         c.frustumCulled = false;
-        c.userData = { ...o.userData, groupe };
+        c.userData = { ...o.userData, groupe, pivot };
         if (pris !== null && groupe !== pris) c.material = palir(o.material);
         this.groupeModele.add(c);
       }
@@ -2821,7 +2916,7 @@ export class VuePlanche {
         const groupe = etages ? groupeDuTexte(reel, etages, eclate!.etat, t) : null;
         suivre(this.groupeAnnotations.children.length - 1, groupe);
         // Texte libre, sans composant : toujours montré.
-        etiquette(t.texte, t.position, `planche-etiquette-texte${sel.has(t.id) ? " est-selectionne" : ""}`, t.entite ? { point: t.ancre, boite: boiteOccurrence(modele, t.entite), trait, choisie: seule && sel.has(t.id) } : undefined, groupe ?? undefined);
+        etiquette(t.texte, t.position, `planche-etiquette-texte${sel.has(t.id) ? " est-selectionne" : ""}`, t.entite ? { point: t.ancre, boite: boiteOccurrence(modele, t.entite, t.chemin?.length ? [...t.chemin, t.entite] : undefined), trait, choisie: seule && sel.has(t.id) } : undefined, groupe ?? undefined);
         styler(t);
       } else {
         const el = document.createElement("div");
@@ -3188,7 +3283,7 @@ export class VuePlanche {
         this.appliquerScene({ ...c, projection: "perspective" });
         this.camera.updateMatrixWorld();
         this.eclairerDepuisCamera();
-        this.moteur.render(this.scene, this.cameraRendue());
+        this.peindre();
         if (!ctx) {
           sortie.push("");
           continue;
@@ -3570,6 +3665,7 @@ export class VuePlanche {
 
   /** Surcouches de l'outil : sélection et survol, aperçu, inférence, cadre de sélection. */
   majSurcouche(vue: VueOutil | null, selection: readonly string[]): void {
+    this.surcouche3D = [vue, selection];
     vider(this.groupeSelection);
     vider(this.groupeApercu);
     for (const e of this.etiquettesApercu) e.el.remove();
@@ -3604,7 +3700,12 @@ export class VuePlanche {
         const b = boiteOccurrence(this.modele, id);
         if (!b) continue;
         const boite = new THREE.Box3(v3(b.min), v3(b.max));
-        const aide = new THREE.Box3Helper(boite, new THREE.Color(occ.verrouille ? "#d0342c" : COULEUR_SELECTION));
+        const couleur = new THREE.Color(occ.verrouille ? "#d0342c" : COULEUR_SELECTION);
+        const ici = this.pivots.length ? this.pointDeVue().ouvert ?? [] : [];
+        const tournant = this.pivots.length ? objetFaceCamera(this.modele, [...ici, id], ici) : null;
+        // Face à la caméra : la boîte réelle de l'objet tourne avec lui, une boîte d'axes fixes grossirait à chaque pas.
+        const aide = tournant ? new THREE.LineSegments(new THREE.EdgesGeometry(boiteEn(boite)), new THREE.LineBasicMaterial({ color: couleur })) : new THREE.Box3Helper(boite, couleur);
+        if (tournant) aide.userData["pivot"] = { objet: tournant, angle: 0 } satisfies Pivot;
         (aide.material as THREE.LineBasicMaterial).depthTest = false;
         this.groupeSelection.add(aide);
       }
@@ -3815,7 +3916,7 @@ export class VuePlanche {
       this.ajusterAxes();
       this.eclairerDepuisCamera();
       this.jugerEtiquettes();
-      this.moteur.render(this.scene, this.cameraRendue());
+      this.peindre();
       this.dessinerLoupe();
       this.placerMarqueur();
       this.placerEtiquettes();
@@ -3826,6 +3927,7 @@ export class VuePlanche {
       this.placerEchelle();
       this.planifierResolution();
       this.planifierOccultation();
+      this.planifierFaceCamera();
     });
   }
 
