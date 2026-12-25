@@ -149,6 +149,7 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
   const [domaine, filtrer] = useState("");
   const [nom, choisir] = useState("");
   const generation = useRef(0);
+  // Libellés tels qu'affichés, traduits : gardés pendant une relecture, sinon une recherche en anglais ne trouverait plus rien.
   const libelles = useRef(new Map<string,HTMLSpanElement>());
   useEffect(() => {
     const courant = ++generation.current;
@@ -221,7 +222,7 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
           <h4>{d}</h4>
           {lecture.familles.filter(f => f.domaine === d).map(f => <div key={f.famille} hidden={!lignes.includes(f)}>
             <button type="button" disabled={occupe} aria-pressed={f === active} onClick={() => choisir(f.famille)}>
-              <span ref={el => { if (el) libelles.current.set(f.famille,el); else libelles.current.delete(f.famille); }}>{f.famille}</span>
+              <span ref={el => { if (el) libelles.current.set(f.famille,el); }}>{f.famille}</span>
               <small>{f.disponible ? "Disponible" : "Indisponible"}</small>
             </button>
             {f === active && <Fiche selection={selection} ligne={f} choisir={utiliserChoix} occupe={occupe || !!lectureSeule} ouvrir={ouvrir} />}
