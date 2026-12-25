@@ -18,6 +18,9 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Crédit du relief et éléments non proposés (25 décembre 2026)** : branche `claude/project-thread-mubwy4-suite-3`, posée
+  sur `claude/project-thread-mubwy4-suite-2` (6324a9118). Prochaine action : relecture de l'écart, puis PR après la suite.
+
 - **« Que sait-on d'ici ? » et suite (22 décembre 2026)** : branche `claude/project-thread-mubwy4-suite-2`, posée sur
   `claude/project-thread-mubwy4-suite` (34461073) : sections pliées, relief absent expliqué, environnement et population du
   lieu, raisons d'échec d'un plan, soleil commun, essais T02 et T08 des diagrammes. Prochaine action : visa des captures,

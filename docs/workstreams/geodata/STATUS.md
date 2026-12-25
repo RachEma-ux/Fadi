@@ -11,6 +11,12 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **Crédit du relief dans les exports, éléments non proposés à Studio 05 (25 décembre 2026)** — le crédit du terrain du
+  site suit le relief éclaté ou regroupé et s'écrit dans l'IFC (`Fadi_CreditsRelief`), le DXF, l'OBJ et le plan SVG ; une
+  Planche chargée avant ce lot garde le crédit court qu'elle avait enregistré. « Scénarios de site » compte, par motif, les
+  éléments de la source qui ne sont pas des segments pris en charge. Recette `studio05-scenarios` jouée en navigateur ;
+  DB-3 laissée à la CI.
+
 - **« Que sait-on d'ici ? », relief absent et environnement du lieu (22 décembre 2026)** — le volet s'ouvre en sections
   pliées ; un relief absent dit pourquoi : hors de l'emprise, sans donnée, ou interdit de calcul (droits de la version) ;
   l'environnement et la population d'un point se lisent sans allumer de grille, et une grille publiée n'est décompressée
