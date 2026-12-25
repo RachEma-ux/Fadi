@@ -20,7 +20,7 @@
  * parcelle (mètres, CRS déclaré) ; rien n'est converti vers le repère
  * géographique ni mélangé au repère local du bâtiment (AGENTS.md).
  */
-import { inwardOffset, polygonArea, type Point2 } from "@parcours/core-geometry";
+import { inwardOffset, isConvexPolygon, polygonArea, type Point2 } from "@parcours/core-geometry";
 import { createHash } from "node:crypto";
 
 export const SUPPORTED_CRS = new Set(["EPSG:26191", "EPSG:2154"]);
@@ -202,11 +202,19 @@ export function acceptParcel(input: AcceptInput): AcceptResult {
     parcoursPresentation: { snapshot },
   };
   const setback = snapshot.design?.setback;
+  let envelopeRefusal: string | null = null;
   if (setback?.mode === "uniform" && Number.isFinite(setback.value) && (setback.value as number) >= 0) {
     const distance = setback.value as number;
     const envelope = inwardOffset(poly, distance);
+    if (!envelope) {
+      envelopeRefusal = isConvexPolygon(poly)
+        ? "Le recul saisi ne laisse aucune surface dans la parcelle ; enveloppe non évaluée. Corrigez le recul de la parcelle."
+        : "La parcelle a un angle rentrant : enveloppe de recul non évaluée.";
+    }
+    // L'enveloppe d'un recul antérieur ne reste jamais à côté d'une nouvelle distance.
+    const { envelope: _envelope, area: _area, ...kept } = (old?.setback ?? {}) as Record<string, unknown>;
     np.setback = {
-      ...(old?.setback ?? {}),
+      ...kept,
       mode: "uniform",
       distance,
       uniformValue: distance,
@@ -230,7 +238,10 @@ export function acceptParcel(input: AcceptInput): AcceptResult {
 
   let status: TransmissionStatus = "linked";
   let reason = "Parcelle liée au modèle ; bornes / contexte transmis, aucune capacité ni autorisation inventée.";
-  if (setback?.mode && setback.mode !== "uniform") {
+  if (envelopeRefusal) {
+    status = "setback-pending";
+    reason = envelopeRefusal;
+  } else if (setback?.mode && setback.mode !== "uniform") {
     status = "setback-pending";
     reason = "Recul non uniforme enregistré comme proposition ; enveloppe native uniforme inchangée, recalcul spécifique requis.";
   }
