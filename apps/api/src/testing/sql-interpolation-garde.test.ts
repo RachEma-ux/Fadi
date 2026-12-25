@@ -58,7 +58,8 @@ const ACCEPTE: Record<string, number> = {
   // T12 : listes fixes COLONNES_GABARIT / COLONNES_JEU et fragments fixes de selectionEmprise (valeurs en $1…$8).
   "routes/geodata/jeux-contexte.ts": 5,
   "routes/geodata/objets-emprise.ts": 1,
-  "routes/geodata/prix.ts": 4,
+  // Condition de service d'une source de prix : fragment constant SOURCE_PRIX_SERVIE, seul l'alias de table (littéral du code) change.
+  "routes/geodata/prix.ts": 8,
   // Source (#687) : contour et sélection utilisent le même fragment fixe T des versions consultables.
   // Le point WGS 84 reste un paramètre lié.
   "routes/geodata/territoires.ts": 10,
