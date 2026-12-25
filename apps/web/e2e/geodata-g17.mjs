@@ -49,7 +49,8 @@ try {
     const controles = d.locator('[data-gd-reglage="carte"]');
     const legende = d.locator("[data-gd-legende-couche]");
     const ordre = async (ids) => {
-      await legende.first().waitFor();
+      // La légende est pliée à l’ouverture (GDE-L13) : son ordre se lit sans la déplier.
+      await legende.first().waitFor({state:"attached"});
       assert.deepEqual(await legende.evaluateAll(ls=>ls.map(l=>l.dataset.gdLegendeCouche)),ids);
     };
     await d.getByText(fr?"Irradiation non évaluée":"Irradiation not assessed",{exact:true}).waitFor();

@@ -429,7 +429,7 @@ const zoomApres = Number(await page.locator("main.gd-carte").getAttribute("data-
 check("carte : le bouton « Zoom avant » agit sur la carte (un cran)", Math.abs(zoomApres - zoomAvant - 1) < 0.05, `${zoomAvant} → ${zoomApres}`);
 await page.locator("[data-gd-barre-outil='zoom-moins']").click();
 await page.locator("[data-gd-menu]").click();
-const entreesMenu = await page.locator("#gd-menu-liste button").allTextContents();
+const entreesMenu = (await page.locator("#gd-menu-liste button").allTextContents()).map((t) => t.trim());
 check("menu hamburger : Données, Cartes (anciennement Mes cartes, D-GD-36), Études, Importer, Exporter", entreesMenu.join("|") === "Données|Cartes|Études|Importer|Exporter", entreesMenu.join("|"));
 await page.locator("[data-gd-menu]").click();
 check("bouton « Données » : le catalogue est ouvert sur la carte", (await page.locator("[data-gd-donnees]").getAttribute("aria-pressed")) === "true" && (await page.locator("[data-gd-catalogue]").count()) === 1);
@@ -984,7 +984,7 @@ await menuCartes(page);
 const structure = await page.locator("#gd-menu-cartes [data-gd-menu-groupe]").evaluateAll((gs) => gs.map((g) => `${g.querySelector("h3").textContent}: ${[...g.querySelectorAll("button")].map((b) => b.textContent.replace(" — bientôt", "")).join(", ")}`));
 check("menu ☰ : rubrique « Cartes » (Mes cartes, Collection, Fournisseurs) avec leurs entrées",
   structure.join(" / ") === "Mes cartes: Nouveau, Ouvrir, Partager, Enregistrer, Enregistrer sous / Collection: Nouveau, Ouvrir, Enregistrer, Enregistrer sous / Fournisseurs: Nouveau (ajouter un fournisseur), Gérer"
-  && (await page.locator("[data-gd-menu-cartes]").textContent()) === "Cartes" && (await page.locator("#gd-menu-liste").getByText("Mes cartes", { exact: true }).count()) === 1, structure.join(" / "));
+  && (await page.locator("[data-gd-menu-cartes]").textContent())?.trim() === "Cartes" && (await page.locator("#gd-menu-liste").getByText("Mes cartes", { exact: true }).count()) === 1, structure.join(" / "));
 const partager = page.locator("[data-gd-menu-entree='mes-cartes:partager']");
 check("menu ☰ : « Partager » sans fonction existante est affiché, désactivé, « bientôt »", (await partager.isDisabled()) && ((await partager.textContent()) ?? "").includes("bientôt"));
 check("menu ☰ : Collection › Enregistrer et Enregistrer sous désactivés sans collection ouverte", (await page.locator("[data-gd-menu-entree='collection:enregistrer']").isDisabled()) && (await page.locator("[data-gd-menu-entree='collection:enregistrer-sous']").isDisabled()));
