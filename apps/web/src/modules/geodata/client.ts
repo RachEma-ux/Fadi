@@ -230,6 +230,9 @@ export interface SourceTerrainRecue {
   doi?: string | null;
   acces?: "local" | "a-la-demande";
 }
+/** Comparaison d'un MNT et d'un MNS (GEO-245) : jamais une hauteur sans les deux altitudes et la même référence verticale. */
+export type HauteurRecue = { lon: number; lat: number } & ({ comparable: false } | { comparable: true; mnt: number | null; mns: number | null; hauteur: number | null });
+export type BilanHauteursRecu = { comparable: false } | { comparable: true; pas: number; motif?: "zone-trop-grande"; bilan: { cellules: number; comparees: number; sousLeSol: number; max: number | null } | null };
 export interface JeuTerrainRecu extends SourceTerrainRecue {
   couverture: { type: string; coordinates: unknown } | null;
   droits: DroitsVersion;
@@ -588,6 +591,9 @@ export const api = {
   },
   documentK1: (parametres: unknown) => envoyer<{ contrat: unknown }>("/terrain/k1", "POST", parametres),
   /** Plage d'altitude de la vue (légende adaptée à la vue, couleur seulement, lue sur un aperçu). */
+  terrainHauteur: (mnt: string, mns: string, lon: number, lat: number) => appeler<HauteurRecue>(`/terrain/comparaison/${encodeURIComponent(mnt)}/${encodeURIComponent(mns)}/point?${new URLSearchParams({ lon: lon.toFixed(7), lat: lat.toFixed(7) })}`),
+  terrainHauteurs: (mnt: string, mns: string, e: readonly [number, number, number, number]) =>
+    appeler<BilanHauteursRecu>(`/terrain/comparaison/${encodeURIComponent(mnt)}/${encodeURIComponent(mns)}?${new URLSearchParams({ ouest: e[0].toFixed(7), sud: e[1].toFixed(7), est: e[2].toFixed(7), nord: e[3].toFixed(7) })}`),
   terrainPlage: (versionId: string, e: readonly [number, number, number, number]) =>
     appeler<{ plage: [number, number] | null; portee: "vue" }>(`/terrain/plage?${new URLSearchParams({ versionId, ouest: e[0].toFixed(6), sud: e[1].toFixed(6), est: e[2].toFixed(6), nord: e[3].toFixed(6) })}`),
   terrainStatistiques: (zone: { type: "Polygon"; coordinates: [number, number][][] }, produit: ProduitTerrain, versionId: string) =>
@@ -612,6 +618,9 @@ export const adresseRaster = (coucheId: string) => `${window.location.origin}${R
 /** Tuiles d'image du terrain ; `plage` = légende adaptative (portée explicite), sinon verrouillée ; `penteMin` = seuil choisi pour l'orientation. */
 export const adresseTuilesTerrain = (versionId: string, style: "altitude" | "pente" | "orientation" | "ombrage", plage: readonly [number, number] | null = null, penteMin: number | null = null) =>
   `${window.location.origin}${RACINE_API}/terrain/tuiles/${encodeURIComponent(versionId)}/${style}/{z}/{x}/{y}${plage ? `?min=${plage[0].toFixed(2)}&max=${plage[1].toFixed(2)}` : style === "orientation" && penteMin !== null ? `?pente-min=${penteMin}` : ""}`;
+
+/** Tuiles de la hauteur au-dessus du sol (GEO-245). */
+export const adresseTuilesHauteur = (mnt: string, mns: string) => `${window.location.origin}${RACINE_API}/terrain/comparaison/${encodeURIComponent(mnt)}/${encodeURIComponent(mns)}/tuiles/{z}/{x}/{y}`;
 
 /** Courbes de niveau en tuiles vectorielles (couche « courbes ») à l'équidistance demandée (jamais sous le seuil, TER-D17). */
 export const adresseCourbes = (versionId: string, equidistance: number) => `${window.location.origin}${RACINE_API}/terrain/courbes/${encodeURIComponent(versionId)}/{z}/{x}/{y}?equidistance=${equidistance}`;

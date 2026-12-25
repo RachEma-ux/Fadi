@@ -18,6 +18,10 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Comparaison MNT et MNS, GEO-245 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-comparaison`, posée sur
+  `-fabrication`. Section pliée du volet Terrain : hauteur au-dessus du sol au point, dans la vue et en couche, au pas le
+  plus grossier des deux jeux. Prochaine action : relecture, PR après `-fabrication`.
+
 - **Orientation du terrain, GEO-242 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-orientation`, posée sur `-ecrans`. Le volet
   Terrain a une couche de plus : direction de la descente en huit secteurs nommés, depuis le nord géographique, calculée
   sur la grille d'altitude à la lecture (une version déjà publiée l'a sans nouveau traitement, fond mondial compris). Une

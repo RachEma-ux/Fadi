@@ -14,6 +14,7 @@ projet). Organisation inspirée de Kharita, identité de Fadi.
 | `panneaux/travail.tsx` | Mes cartes et collections, Études (mesures, zones, annotations, analyses), Import, Export. |
 | `export-png.ts` | Image PNG de l'export (légende, échelle, attributions repliées, jamais tronquées). |
 | `panneaux/Terrain.tsx` | Terrain haute résolution (TER-05) : panneau Terrain (Alt+H), couches altitude / pente / orientation / ombrage, légende verrouillée ou adaptée (portée dite), courbes, Altitude au point (Alt+O), Profil du terrain (Alt+U), « Sources et précision ». |
+| `panneaux/ComparaisonTerrain.tsx` | Comparer le MNT et le MNS (GEO-245) : hauteur au-dessus du sol au point, dans la vue et en couche ; refus si les références verticales diffèrent ou manquent. |
 | `terrain-ops.ts` | Logique pure du terrain : arrondi à la précision de la source, portée de légende, équidistances admises, pas et tracé du profil. |
 | `geodata.css` | Styles sous `.geodata-page` seulement. |
 

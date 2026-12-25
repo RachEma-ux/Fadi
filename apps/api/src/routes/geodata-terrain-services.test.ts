@@ -291,6 +291,39 @@ describe("services numériques du terrain (TER-04)", () => {
     expect((await u.get(`${API}/tuiles/${b}/altitude/${z}/${x}/${y}`)).status).toBe(403);
   });
 
+  it("GEO-245 : MNT et MNS comparés au point, sur une zone et en tuile ; référence différente ou non déclarée → rien de calculé", async () => {
+    const u = await compte("lecteur@example.test");
+    const mnt = await jeu("test-a", A);
+    const mns = await jeu("test-mns", { ...A, valeur: (c) => 500 + 0.5 * c + (c < 20 ? -1 : 8) }, { fiche: { produit: "MNS" } });
+    const [lon, lat] = await lonLat(2662515, 1210492), [lonB, latB] = await lonLat(2662502, 1210492), [lonH, latH] = await lonLat(2662530, 1210492);
+    const c = `${API}/comparaison/${mnt}/${mns}`;
+    const point = async (lo: number, la: number, base = c) => (await u.get(`${base}/point`).query({ lon: lo, lat: la })).body;
+    expect((await point(lon, lat)).hauteur).toBeCloseTo(8, 1);
+    expect((await point(lonB, latB)).hauteur).toBeCloseTo(-1, 1);
+    expect(await point(lonH, latH)).toMatchObject({ comparable: true, mnt: null, mns: null, hauteur: null });
+    const z = { ouest: lonB, est: lon, sud: latB - 0.00002, nord: latB + 0.00002 };
+    const zone = (await u.get(c).query(z)).body;
+    expect(zone).toMatchObject({ comparable: true, pas: 0.25, sources: { mnt: { versionId: mnt }, mns: { versionId: mns } } });
+    expect(zone.bilan.comparees).toBe(zone.bilan.cellules);
+    expect(zone.bilan.max).toBeCloseTo(8, 1);
+    expect(zone.bilan.sousLeSol).toBeGreaterThan(0);
+    // Trop grande : un motif, jamais un pas plus grossier.
+    expect((await u.get(c).query({ ouest: lon - 0.5, est: lon + 0.5, sud: lat - 0.5, nord: lat + 0.5 })).body).toMatchObject({ bilan: null, motif: "zone-trop-grande" });
+    const t = 2 ** 20, x = Math.floor(((lon + 180) / 360) * t), y = Math.floor(((1 - Math.log(Math.tan((lat * Math.PI) / 180) + 1 / Math.cos((lat * Math.PI) / 180)) / Math.PI) / 2) * t);
+    const tuile = await u.get(`${c}/tuiles/20/${x}/${y}.png`).buffer(true);
+    expect(tuile.status).toBe(200);
+    expect(tuile.headers["cache-control"]).toMatch(/^private/);
+    expect(tuile.body.length).toBeGreaterThan(400);
+    // Un MNS n'est jamais lu comme un MNT ; sans session, rien.
+    expect((await u.get(`${API}/comparaison/${mns}/${mnt}/point`).query({ lon, lat })).status).toBe(400);
+    expect((await request(app).get(c).query(z)).status).toBe(401);
+    const autre = await jeu("test-mns-autre", { ...A, valeur: (k) => 508 + 0.5 * k }, { fiche: { produit: "MNS", verticale: { nom: "EGM2008", epsg: null, unite: "m" } } });
+    const refus = `${API}/comparaison/${mnt}/${autre}`;
+    expect(await point(lon, lat, refus)).toMatchObject({ comparable: false, refus: "references-differentes" });
+    expect((await u.get(refus).query(z)).body).toMatchObject({ comparable: false, refus: "references-differentes" });
+    expect((await u.get(`${refus}/tuiles/20/${x}/${y}`)).status).toBe(422);
+  });
+
   it("exports : GeoTIFF de l'original (repère composé, datum, valeurs conservés), courbes GeoJSON et DXF ; autre compte 404 ; droit inconnu 403", async () => {
     const u = await compte("lecteur@example.test");
     const autre = await compte("autre@example.test");

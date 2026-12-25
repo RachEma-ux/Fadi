@@ -24,6 +24,8 @@ export interface AffichageTerrain {
   /** Orientation du terrain (GEO-242) ; `penteMin` = seuil choisi, null = aucun seuil. */
   readonly orientation: { readonly visible: boolean; readonly opacite: number; readonly penteMin: number | null };
   readonly ombrage: { readonly visible: boolean; readonly opacite: number };
+  /** Hauteur au-dessus du sol, MNS moins MNT (GEO-245) ; null tant que deux jeux comparables ne sont pas affichés. */
+  readonly hauteur?: { readonly mnt: string; readonly mns: string; readonly opacite: number; readonly zoomMinimal: number; readonly attribution: string } | null;
   readonly courbes: { readonly visible: boolean; readonly equidistance: number | null; readonly opacite?: number };
   readonly couvertures: { readonly type: "FeatureCollection"; readonly features: readonly unknown[] } | null;
   readonly repere: readonly [number, number] | null;

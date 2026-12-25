@@ -439,7 +439,7 @@
 .geodata-page .gd-terrain-details>summary{cursor:pointer;font-weight:600;padding:4px 0;min-height:32px}
 .geodata-page .gd-terrain-details>summary h3{display:inline;font-size:inherit;margin:0}
 .geodata-page .gd-terrain-bulle .maplibregl-popup-content{padding:4px 10px;font:600 14px/1.3 system-ui,sans-serif;color:#2b1d3d;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,.35)}
-.geodata-page .gd-terrain-couche{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.geodata-page .gd-terrain-couche{display:flex;align-items:center;justify-content:space-between;gap:14px}
 .geodata-page .gd-terrain-couche .gd-case{flex:0 0 auto}
 .geodata-page .gd-terrain-couche .gd-terrain-opacite{flex:0 1 auto;min-width:0}
 .geodata-page .gd-terrain-opacite,.geodata-page .gd-terrain-equidistance{display:flex;align-items:center;gap:6px;font-size:.82rem}
@@ -450,6 +450,17 @@
 .geodata-page .gd-terrain-secteurs{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 8px;margin:6px 0;padding:0;list-style:none;font-size:.82rem}
 .geodata-page .gd-terrain-secteurs li,.geodata-page .gd-terrain-secteur-plat{display:flex;align-items:center;gap:6px;font-size:.82rem;margin:0}
 .geodata-page .gd-terrain-teinte{flex:none;width:14px;height:14px;border:1px solid rgba(0,0,0,.25);border-radius:3px}
+.geodata-page .gd-terrain-classes{display:grid;grid-template-columns:repeat(5,1fr);height:12px;border-radius:3px;border:1px solid var(--gd-ligne);overflow:hidden}
+.geodata-page .gd-terrain-bornes{display:grid;grid-template-columns:repeat(5,1fr)}
+.geodata-page .gd-terrain-hachure{background:repeating-linear-gradient(135deg,#fff 0 3px,currentColor 3px 4px)}
+.geodata-page .gd-terrain-comparaison{width:100%;border-collapse:collapse;font-size:.85rem;margin:8px 0}
+.geodata-page .gd-terrain-comparaison caption{text-align:left;font-weight:600;padding:4px 6px}
+.geodata-page .gd-terrain-comparaison th,.geodata-page .gd-terrain-comparaison td{padding:5px 6px;text-align:left;vertical-align:top;border-bottom:1px solid var(--gd-ligne);overflow-wrap:anywhere}
+.geodata-page .gd-terrain-comparaison tbody th{font-weight:400}
+.geodata-page .gd-terrain-trois{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+.geodata-page .gd-terrain-trois div{border:1px solid var(--gd-ligne);border-radius:6px;padding:4px 6px}
+.geodata-page .gd-terrain-trois dt{font-size:.8rem}
+.geodata-page .gd-terrain-trois dd{margin:0;font-weight:700}
 .geodata-page .gd-terrain-legende .gd-terrain-equidistance{flex-wrap:wrap;margin:6px 0}
 .geodata-page .gd-terrain-legende .gd-terrain-equidistance input{width:72px}
 .geodata-page .gd-terrain-valeur{font-size:1.4rem;font-weight:700;margin:4px 0}

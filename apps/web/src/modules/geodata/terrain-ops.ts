@@ -41,6 +41,20 @@ export function formaterAltitude(v: number | null, s: Pick<SourceTerrainRecue, "
   return `${nombreFr(v, decimalesPour(precisionSupportee(s).valeur))} m`;
 }
 
+/** Hauteur au-dessus du sol, arrondie à la moins précise des deux sources (GEO-245) ; null → « non évaluée ». */
+export function formaterHauteur(h: number | null, mnt: Pick<SourceTerrainRecue, "qualite" | "precisionDeclaree">, mns: Pick<SourceTerrainRecue, "qualite" | "precisionDeclaree">): string {
+  if (h === null || !Number.isFinite(h)) return "non évaluée";
+  return `${nombreFr(h, Math.min(...[mnt, mns].map((s) => decimalesPour(precisionSupportee(s).valeur))))} m`;
+}
+
+/** Part d'une zone en pour cent ; une part non nulle ne se lit jamais « 0 % », ni une part incomplète « 100 % ». */
+export function partFr(n: number, total: number): string {
+  if (!(total > 0)) return "non évaluée";
+  const p = (n / total) * 100;
+  if (n > 0 && p < 0.1) return "moins de 0,1 %";
+  return `${nombreFr(n < total && p > 99.9 ? 99.9 : p, p < 10 || p > 99 ? 1 : 0).replace(/,0$/, "")} %`;
+}
+
 /** Référence verticale lisible ; une référence non déclarée est dite telle quelle (aucune n'est supposée). */
 export function texteReference(r: ReferenceVerticale): string {
   if (r.statut !== "declaree") return "non déclarée";
