@@ -547,3 +547,38 @@ it("le numéro d'un local importé survit à l'export, modifié ou non, et le te
       .toEqual([["R12", "Salle", "A"], ["B-77", "Bureau neuf", "A"]]);
   }
 });
+
+it("pose les locaux ensemble : le dessin existant n'est pas reconstruit pour chacun d'eux", () => {
+  const plusieurs = (n: number) => {
+    const reperes: string[] = [];
+    let espaces = "";
+    for (let i = 0; i < n; i++) {
+      const b = 1000 + 10 * i, x = 5 * i;
+      reperes.push(`#${b}`);
+      espaces += `#${b}=IFCSPACE('${guidIfc(`e${i}`)}',$,'A${i}',$,$,#9,#${b + 1},'Salle ${i}',.ELEMENT.,.SPACE.,$);
+#${b + 1}=IFCPRODUCTDEFINITIONSHAPE($,$,(#${b + 2}));
+#${b + 2}=IFCSHAPEREPRESENTATION(#40,'FootPrint','Curve2D',(#${b + 3}));
+#${b + 3}=IFCPOLYLINE((#${b + 4},#${b + 5},#${b + 6},#${b + 4}));
+#${b + 4}=IFCCARTESIANPOINT((${x}.,0.));
+#${b + 5}=IFCCARTESIANPOINT((${x + 4}.,0.));
+#${b + 6}=IFCCARTESIANPOINT((${x + 4}.,4.));
+`;
+    }
+    return source.replace(/#12=[\s\S]*?(?=#40=)/, `${espaces}#20=IFCRELAGGREGATES('${guidIfc("a")}',$,$,$,#5,(${reperes.join(",")}));\n`);
+  };
+  const lectures = (n: number) => {
+    const base = importer(source.replace(`'${g}'`, `'${guidIfc("ancien")}'`)).modele;
+    let lues = 0;
+    const definitions = Object.fromEntries(Object.entries(base.definitions).map(([id, d]) =>
+      [id, Object.defineProperty({ ...d }, "contenu", { enumerable: true, get: () => { lues++; return d.contenu; } })]));
+    const texte = plusieurs(n);
+    const r = importerIfcLu({ ...base, definitions }, { octets: new TextEncoder().encode(texte), texte, lecture: lireIfcStructure(texte) }, choix, "n.ifc");
+    expect(r.locaux).toMatchObject({ crees: n, refuses: [] });
+    const locaux = locauxTries(r.modele);
+    expect(locaux).toHaveLength(n + 1);
+    expect(new Set(locaux.flatMap((l) => [l.id, l.face, l.ifc!.support?.occurrence, l.ifc!.support?.definition])).size).toBe(4 * (n + 1));
+    expect(locaux.filter((l) => l.nom !== "Salle").every((l) => mesurerLocal(r.modele, l).surface === 8)).toBe(true);
+    return lues;
+  };
+  expect(lectures(12)).toBe(lectures(2));
+});

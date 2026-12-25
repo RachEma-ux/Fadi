@@ -69,8 +69,8 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
   À l'export, un local importé garde son contour et son `Name` d'origine ; son numéro courant s'écrit dans
   `Pset_SpaceCommon.Reference`, là où l'import le lit.
 - Un local importé n'a pas de face dessinée. « Rechercher les locaux » et l'envoi vers Studio le comptent comme les
-  autres. Le laissent encore de côté : sols et plinthes, revêtements, zones thermiques, visite, plan de vol,
-  présentation, appareils électriques.
+  autres. Sols et plinthes, revêtements, zones thermiques, visite, plan de vol, présentation, appareils électriques et
+  étages éclatés lisent son contour au sol.
 - Trame (IfcGrid) : chaque axe devient un guide en ligne et un texte avec son étiquette, posé au début de l'axe.
 - Étage d'un objet : contenance et agrégation comptent ensemble, dans n'importe quel ordre du fichier. Si elles mènent à
   des étages différents, l'objet arrive sans étage et l'écran le nomme avec les étages possibles.

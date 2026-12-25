@@ -1,8 +1,8 @@
 /** Entrée volontairement distincte de l'import historique, sans rapprochement spatial implicite. */
-import type { SourceLocalIfc } from "./annotations.js";
+import { ANNOTATIONS_VIDES, type SourceLocalIfc } from "./annotations.js";
 import { guidIfc } from "./echanges-ifc.js";
 import { sha256Hex } from "./empreinte.js";
-import { creerGroupeDepuisFaces, modifierAnnotations, positionsFace, newell, type Modele } from "./geometrie-libre.js";
+import { creerGroupeDepuisFaces, modeleVide, modifierAnnotations, positionsFace, newell, type Modele } from "./geometrie-libre.js";
 import { dependDeDefinitionRepetee, type FichierStep, enumDe, lireStep, listeDe, nombreDe, refDe, refsDe, texteDe, type ArgStep, type EntiteIfcStep as Entite } from "./ifc-step.js";
 import { exporterIfcStructure, importerIfcStructure, lireIfcStructure, texteIfcDe,
   type ChoixImportIfc, type ExportIfcStructure, type LectureIfcStructure, type ResultatImportIfcStructure, type OptionsExportIfcStructure } from "./ifc-structure.js";
@@ -371,6 +371,12 @@ function importer(m: Modele, donnees: string | Uint8Array, choix: ChoixImportIfc
   const identites = new Map<string,number>();
   for (const l of sources) if (l.globalId) identites.set(l.globalId, (identites.get(l.globalId) ?? 0) + 1);
   const existants = locauxTries(m);
+  // Chaque local a son propre sol : après le premier, posé sur le dessin entier, les suivants se préparent sur un dessin
+  // réduit aux étages, puis se rangent ensemble. Le dessin entier n'est plus reconstruit à chaque local.
+  let atelier: Modele | null = null;
+  const poses = { definitions: {} as Record<string, Modele["definitions"][string]>,
+    occurrences: {} as Record<string, Modele["racine"]["occurrences"][string]>,
+    locaux: {} as Record<string, NonNullable<NonNullable<Modele["annotations"]>["locaux"]>[string]> };
   const lignes = sources.map(l => {
     const { globalId, reference, numero, longName } = l;
     const lien = lireLien(reference);
@@ -398,16 +404,31 @@ function importer(m: Modele, donnees: string | Uint8Array, choix: ChoixImportIfc
         && numeros.get(cle(numero)) === 1 && !existants.some(c => cle(c.numero) === cle(numero))), "numero-pris");
       exiger((numero?.length ?? 0) <= NUMERO_LOCAL_MAX && (longName?.trim().length ?? 0) <= NOM_LOCAL_MAX, "libelle-trop-long");
       const points = lireContour(index, entites.get(reference)!, lien, coteImportee);
-      const r = poser(modele, points, { classe: "IFCSPACE", reference, globalId, etageGlobalId, niveauId, numero,
+      const r = poser(atelier ?? modele, points, { classe: "IFCSPACE", reference, globalId, etageGlobalId, niveauId, numero,
         referenceEtage, referenceRelation, coteSource, coteImportee,
         longName, name: l.name, code: l.code, aireDeclaree: l.aireDeclaree, aireNette: l.aireNette, hauteur: l.hauteur }, source);
-      modele = r.modele;
+      if (atelier) {
+        atelier = { ...atelier, prochainId: r.modele.prochainId };
+        Object.assign(poses.definitions, r.modele.definitions);
+        Object.assign(poses.occurrences, r.modele.racine.occurrences);
+        Object.assign(poses.locaux, r.modele.annotations?.locaux);
+      } else {
+        modele = r.modele;
+        atelier = { ...modeleVide(), prochainId: modele.prochainId,
+          annotations: { ...ANNOTATIONS_VIDES, niveaux: modele.annotations?.niveaux ?? {} } };
+      }
       return { ...ligne, localId: r.localId, surface: r.surface, nettoye: points.nettoye, refus: null };
     } catch (e) {
       if (!(e instanceof Refus)) throw e;
       return { ...ligne, localId: null, surface: null, nettoye: false, refus: e.message, motifs: [...l.motifs, e.message, "surface-non-evaluee"] };
     }
   });
+  // Lu à travers un type explicite : l'affectation a lieu dans le parcours ci-dessus.
+  const fin = atelier as Modele | null;
+  if (fin && modele.annotations) modele = { ...modele, prochainId: fin.prochainId,
+    definitions: { ...modele.definitions, ...poses.definitions },
+    racine: { ...modele.racine, occurrences: { ...modele.racine.occurrences, ...poses.occurrences } },
+    annotations: { ...modele.annotations, locaux: { ...modele.annotations.locaux, ...poses.locaux } } };
   modele = { ...modele, definitions: { ...stock.modele.definitions, ...modele.definitions },
     racine: { ...modele.racine, occurrences: { ...stock.modele.racine.occurrences, ...modele.racine.occurrences } } };
   return { ...stock, modele, lignes, refusDefinitions, source };
