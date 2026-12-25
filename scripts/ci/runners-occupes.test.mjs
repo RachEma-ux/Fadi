@@ -102,6 +102,13 @@ test("la répétition DB-3 rejoue validate-api à l'identique, sur la seule bran
   assert.match(garde, /echo "jouer=non" >> "\$GITHUB_OUTPUT"\n[^\n]*\n[^\n]*Répétition non jouée, main pas encore verte/);
   assert.doesNotMatch(garde.slice(garde.indexOf("jouer=non")), /exit 1/, "la limite atteinte n'est jamais un rouge");
   assert.match(job(repetition, "repetition-api"), /\n {4}if: \$\{\{ needs\.main-verte\.outputs\.jouer == 'oui' \}\}\n/);
+  // Aucune CI de main en cours ni en file au départ ; pendant la répétition, une CI de main qui arrive l'annule.
+  assert.match(garde, /select\(\.name == "CI" and \.status != "completed"\)\] \| length/);
+  const rendre = job(repetition, "rendre-lourds");
+  assert.match(rendre, /runs-on: \$\{\{ vars\.CI_RUNNER && 'fadi-leger' \|\| 'ubuntu-latest' \}\}/);
+  assert.match(rendre, /actions: write/);
+  assert.match(rendre, /gh api -X POST "repos\/\$REPO\/actions\/runs\/\$RUN\/cancel"/);
+  assert.doesNotMatch(job(repetition, "repetition-api"), /actions: write/, "seule la garde peut annuler");
   assert.ok(garde.includes("event=push&branch=main"), "main-verte doit lire les runs push de main, et seulement de main");
   assert.ok(garde.includes("grep -q '^CI='"), "main-verte doit attendre le run CI");
   assert.ok(garde.includes("grep -Eqv '=completed/(success|skipped)$'"), "main-verte doit refuser tout run non vert");
