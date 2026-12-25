@@ -213,6 +213,7 @@ import {
   poserGrilleCotesTerrain,
   poserTerrainSite,
   referenceVerticaleDe,
+  creditTerrainAReprendre,
   terrainSiteDe,
   type ParametresTerrainSite,
   type SourceTerrainLue,
@@ -6443,7 +6444,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return setErreurTerrain(t(`planche.terrain.erreur.${c.erreur}`));
     }
     const nom = t(`planche.terrain.nom.${p.produit}`);
-    const info = { produit: p.produit, largeur: p.largeur, profondeur: p.profondeur, pas: p.pas, zero, systemeVertical: (systemeVerticalTerrain ?? "").trim(), referenceVerticale: lu.sources.map(referenceVerticaleDe).filter((x): x is string => !!x).join(", "), sources: lu.sources, points: c.points, lacunes: c.lacunes, triangles: c.faces.length, charge: new Date().toISOString() };
+    const info = { creditEntier: true as const, produit: p.produit, largeur: p.largeur, profondeur: p.profondeur, pas: p.pas, zero, systemeVertical: (systemeVerticalTerrain ?? "").trim(), referenceVerticale: lu.sources.map(referenceVerticaleDe).filter((x): x is string => !!x).join(", "), sources: lu.sources, points: c.points, lacunes: c.lacunes, triangles: c.faces.length, charge: new Date().toISOString() };
     const message = t("planche.terrain.statut.charge", { nom, triangles: String(c.faces.length), lacunes: t(c.lacunes === 0 ? "planche.terrain.statut.lacunes.0" : c.lacunes === 1 ? "planche.terrain.statut.lacunes.1" : "planche.terrain.statut.lacunes.n", { n: String(c.lacunes) }) });
     operer(nomOperation("planche.terrain.titre"), (m) => {
       const r = poserTerrainSite(m, c.faces, info, nom);
@@ -20224,6 +20225,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 mnsSeul={!terrainCharge && saisieTerrain.produit === "MNT" && mnsSeulCentre}
                 source={terrainCharge?.info.sources[0] ?? sourceTerrainCentre}
                 charge={terrainCharge?.info ?? null}
+                creditAReprendre={!estInvite(sessionUi) && creditTerrainAReprendre(hist.present.modele)}
                 progression={progressionTerrain}
                 erreur={erreurTerrain}
                 note={noteTerrain}

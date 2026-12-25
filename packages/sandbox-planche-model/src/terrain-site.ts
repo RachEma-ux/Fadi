@@ -175,6 +175,8 @@ export interface InfoTerrainSite {
   readonly pasCotes?: number;
   /** Repère de ses crédits (`OrigineSuivie.repereCredit`). */
   readonly repereCredit?: string;
+  /** Crédit gardé tel que GeoData le rend ; absent d'un relief posé avant que ce soit le cas (X-377). */
+  readonly creditEntier?: true;
 }
 
 /**
@@ -234,6 +236,12 @@ export function terrainSiteDe(m: Modele): { readonly occurrence: Id; readonly in
     if (d && typeof d === "object" && typeof d.pas === "number") return { occurrence: o.id, info: d };
   }
   return null;
+}
+
+/** Le relief chargé a été posé avant que son crédit soit gardé en entier : seul un nouveau chargement le met à jour. */
+export function creditTerrainAReprendre(m: Modele): boolean {
+  const t = terrainSiteDe(m);
+  return t !== null && t.info.creditEntier !== true;
 }
 
 /**

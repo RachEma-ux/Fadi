@@ -20,6 +20,7 @@ import {
   altitudeTerrainSite,
   construireTerrainSite,
   controlerReferences,
+  creditTerrainAReprendre,
   depuisDessin,
   planTerrainSite,
   replierMention,
@@ -118,6 +119,10 @@ describe("terrain du site depuis GeoData (cas 4, C3, étape 1)", () => {
     expect(altitudeTerrainSite(r.modele, 10, 0.5)).toBeNull();
     expect(altitudeTerrainSite(r.modele, 300, 0)).toBeNull();
     // Recharger remplace le terrain GeoData (un seul groupe), jamais autre chose.
+    // X-377 : posé avant le crédit entier, à reprendre ; un nouveau chargement suffit ; sans relief, rien à dire.
+    expect(creditTerrainAReprendre(modeleVide())).toBe(false);
+    expect(creditTerrainAReprendre(r.modele)).toBe(true);
+    expect(creditTerrainAReprendre(poserTerrainSite(r.modele, t.faces, { ...info, creditEntier: true }, "Terrain naturel · GeoData").modele)).toBe(false);
     const r2 = poserTerrainSite(r.modele, t.faces, info, "Terrain naturel · GeoData");
     expect(r2.remplace).toBe(true);
     expect(Object.values(r2.modele.racine.occurrences).length).toBe(1);
