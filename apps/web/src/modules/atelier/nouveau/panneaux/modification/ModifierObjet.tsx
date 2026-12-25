@@ -10,7 +10,8 @@ import { memeContenu, saisiePour } from "../../../../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../../../../lib/use-saisie-gardee";
 import { etatUi } from "../../etat-ui";
 import { signalerAttente, useAttentes } from "./attentes";
-import { champsChanges, Ecriture, essayer, libelleLot, nomObjet, superposer, type Avertissement, type Brouillon, type Champ, type ChampSimple, type Erreurs, type Ligne, type Modification, type Morceau, type Option, type Resultat, type Section, type Valeur } from "./modele";
+import { champsChanges, Ecriture, essayer, libelleLot, lirePointsColles, nomObjet, superposer, type Avertissement, type Brouillon, type Champ, type ChampSimple, type Erreurs, type Ligne, type Modification, type Morceau, type Option, type Resultat, type Section, type Valeur } from "./modele";
+import { cleSaisie } from "./reprise";
 import "./modification.css";
 
 /** Ce que devient un lot : appliqué ici, refusé (l'erreur est affichée), ou parti dans la copie de travail d'un exemple protégé. */
@@ -22,7 +23,6 @@ export type RelireModele = () => Promise<ModeleAtelier>;
 
 export const Texte = ({ m }: { m: Morceau }) => (typeof m === "string" ? <span>{m}</span> : <span translate="no">{m.donnee}</span>);
 const Suite = ({ morceaux }: { morceaux: readonly Morceau[] }) => <>{morceaux.map((m, i) => <span key={i}>{i > 0 && <span> · </span>}<Texte m={m} /></span>)}</>;
-const cleSaisie = (projet: string, objetId: string) => `atelier:${projet}:${objetId}`;
 function oublierSaisie(projet: string, objetId: string): void {
   const saisie = saisiePour<Brouillon>(cleSaisie(projet, objetId), {}, memeContenu);
   saisie.reprendre(saisie.etat().base);
@@ -113,6 +113,75 @@ function ListeObjets({ c, valeur, avant, erreurs, desactive, onChange }: PropsCh
   );
 }
 
+const POINTS_PAR_PAGE = 50;
+/** Points « x ; y ; z » : tableau par pages (un relevé en compte des milliers), collage de plusieurs lignes à la fois. */
+function ListePoints({ c, valeur, avant, erreurs, desactive, onChange }: PropsChamp & { c: Extract<Champ, { genre: "liste" }> }) {
+  const lignes = (valeur ?? []) as readonly Ligne[], anciennes = (avant ?? []) as readonly Ligne[];
+  const [page, setPage] = useState(0), [collage, setCollage] = useState<string | null>(null), [refus, setRefus] = useState<number | "trop" | null>(null);
+  const pages = Math.max(1, Math.ceil(lignes.length / POINTS_PAR_PAGE)), p = Math.min(page, pages - 1), debut = p * POINTS_PAR_PAGE;
+  const premierRefus = lignes.findIndex((l) => c.colonnes.some((k) => erreurs[`${c.cle}.${l["_id"]}.${k.cle}`]));
+  const ajouter = (nouvelles: readonly Ligne[]) => {
+    const n = lignes.reduce((m, l) => (l["_id"]!.startsWith("n") ? Math.max(m, Number(l["_id"]!.slice(1))) : m), 0);
+    onChange([...lignes, ...nouvelles.map((l, i) => ({ ...l, _id: `n${n + i + 1}` }))]);
+    setPage(Math.ceil((lignes.length + nouvelles.length) / POINTS_PAR_PAGE) - 1);
+  };
+  const coller = () => {
+    const lu = lirePointsColles(collage ?? "");
+    if ("ligne" in lu) return setRefus(lu.ligne);
+    if (lignes.length + lu.points.length > c.max) return setRefus("trop");
+    if (lu.points.length) ajouter(lu.points);
+    setCollage(null); setRefus(null);
+  };
+  return (
+    <div className="modif-lignes" data-champ={c.cle}>
+      <table className="modif-points">
+        <thead><tr><th scope="col">{c.ligne}</th>{c.colonnes.map((k) => <th key={k.cle} scope="col">{`${k.libelle} (m)`}</th>)}<td /></tr></thead>
+        <tbody>
+          {lignes.slice(debut, debut + POINTS_PAR_PAGE).map((l, j) => {
+            const i = debut + j, ancienne = anciennes[Number(l["_id"])]?.["_id"] === l["_id"] ? anciennes[Number(l["_id"])]! : null;
+            const motif = c.colonnes.map((k) => erreurs[`${c.cle}.${l["_id"]}.${k.cle}`]).find(Boolean);
+            const change = !!ancienne && !memeContenu(l, ancienne);
+            return [
+              <tr key={l["_id"]} data-point={l["_id"]}>
+                <th scope="row">{i + 1}</th>
+                {c.colonnes.map((k) => {
+                  const nom = `${c.cle}.${l["_id"]}.${k.cle}`, v = l[k.cle] ?? "";
+                  return <td key={k.cle} data-champ={nom} className={erreurs[nom] ? "est-refuse" : !ancienne || (ancienne[k.cle] ?? "") !== v ? "est-change" : undefined}><input type="text" inputMode="decimal" autoComplete="off" aria-label={`${c.ligne} ${i + 1} : ${k.libelle}`} aria-invalid={!!erreurs[nom] || undefined} value={v} disabled={desactive} onChange={(e) => onChange(lignes.map((x) => (x === l ? { ...x, [k.cle]: e.target.value } : x)))} /></td>;
+                })}
+                <td><button type="button" disabled={desactive || lignes.length <= c.min} aria-label={`Retirer : ${c.ligne} ${i + 1}`} onClick={() => onChange(lignes.filter((x) => x !== l))}><Icon name="studio-delete" size={16} /></button></td>
+              </tr>,
+              (motif || change) && <tr key={`${l["_id"]}-suite`}><td colSpan={5}>{motif ? <p className="modif-refus"><Icon name="alerte" size={15} /><span>{motif}</span></p> : <p className="modif-avant"><span>Avant :</span> <span translate="no">{c.colonnes.map((k) => ancienne![k.cle]).join(" ; ")}</span></p>}</td></tr>,
+            ];
+          })}
+        </tbody>
+      </table>
+      {pages > 1 && (
+        <div className="modif-boutons modif-pages">
+          <button type="button" disabled={p === 0} aria-label="Points précédents" onClick={() => setPage(p - 1)}><Icon name="arrow-right" size={16} className="est-retourne" /></button>
+          <span>{`${debut + 1} à ${Math.min(lignes.length, debut + POINTS_PAR_PAGE)} sur ${lignes.length}`}</span>
+          <button type="button" disabled={p === pages - 1} aria-label="Points suivants" onClick={() => setPage(p + 1)}><Icon name="arrow-right" size={16} /></button>
+          {premierRefus >= 0 && Math.floor(premierRefus / POINTS_PAR_PAGE) !== p && <button type="button" onClick={() => setPage(Math.floor(premierRefus / POINTS_PAR_PAGE))}>Voir la valeur à corriger</button>}
+        </div>
+      )}
+      {erreurs[c.cle] ? <Refus id={`modif-${c.cle}-refus`} motif={erreurs[c.cle]!} /> : lignes.length !== anciennes.length && <Avant c={c} v={avant} />}
+      <button type="button" className="modif-large" disabled={desactive || lignes.length >= c.max} data-ajouter={c.cle} onClick={() => ajouter([c.nouvelle(lignes)])}><Icon name="plus" size={16} />{c.ajouter}</button>
+      {collage === null
+        ? <button type="button" className="modif-large" disabled={desactive || lignes.length >= c.max} data-coller={c.cle} onClick={() => setCollage("")}><Icon name="studio-exchanges" size={16} />Coller plusieurs points</button>
+        : (
+          <div className="modif-champ">
+            <label htmlFor={`modif-${c.cle}-collage`}>Un point par ligne : x ; y ; z, en mètres</label>
+            <span className="modif-case"><textarea id={`modif-${c.cle}-collage`} rows={4} value={collage} data-collage={c.cle} onChange={(e) => { setCollage(e.target.value); setRefus(null); }} /></span>
+            {refus !== null && <Refus id={`modif-${c.cle}-collage-refus`} motif={refus === "trop" ? `Trop de points : ${c.max} au plus. Rien n'a été ajouté.` : `Ligne ${refus} : trois nombres sont attendus. Rien n'a été ajouté.`} />}
+            <div className="modif-boutons">
+              <button type="button" onClick={() => { setCollage(null); setRefus(null); }}>Fermer</button>
+              <button type="button" className="est-principal" disabled={!collage.trim()} data-ajouter-collage={c.cle} onClick={coller}><Icon name="plus" size={16} />Ajouter ces points</button>
+            </div>
+          </div>
+        )}
+    </div>
+  );
+}
+
 function ListeLignes({ c, valeur, avant, erreurs, desactive, onChange }: PropsChamp & { c: Extract<Champ, { genre: "liste" }> }) {
   const lignes = (valeur ?? []) as readonly Ligne[], anciennes = (avant ?? []) as readonly Ligne[];
   const suivant = () => `n${lignes.reduce((n, l) => Math.max(n, l["_id"]!.startsWith("n") ? Number(l["_id"]!.slice(1)) : 0), 0) + 1}`;
@@ -125,7 +194,7 @@ function ListeLignes({ c, valeur, avant, erreurs, desactive, onChange }: PropsCh
             <legend>{`${c.ligne} ${i + 1}`}</legend>
             <button type="button" className="modif-retirer" disabled={desactive || lignes.length <= c.min} aria-label={`Retirer : ${c.ligne} ${i + 1}`} onClick={() => onChange(lignes.filter((x) => x !== l))}><Icon name="studio-delete" size={16} /><span aria-hidden="true">Retirer</span></button>
             <div className={`modif-colonnes modif-colonnes-${Math.min(3, c.colonnes.filter((k) => k.genre === "nombre").length)}`}>
-              {c.colonnes.map((k) => <ChampSaisi key={k.cle} c={k} nom={`${c.cle}.${l["_id"]}.${k.cle}`} valeur={l[k.cle] ?? ""} avant={ancienne ? (ancienne[k.cle] ?? "") : null} erreur={erreurs[`${c.cle}.${l["_id"]}.${k.cle}`]} desactive={desactive} onChange={(v) => onChange(lignes.map((x) => (x === l ? { ...x, [k.cle]: v } : x)))} />)}
+              {c.colonnes.filter((k) => !k.si || k.si(l)).map((k) => <ChampSaisi key={k.cle} c={k} nom={`${c.cle}.${l["_id"]}.${k.cle}`} valeur={l[k.cle] ?? ""} avant={ancienne ? (ancienne[k.cle] ?? "") : null} erreur={erreurs[`${c.cle}.${l["_id"]}.${k.cle}`]} desactive={desactive} onChange={(v) => onChange(lignes.map((x) => (x === l ? { ...x, [k.cle]: v } : x)))} />)}
             </div>
           </fieldset>
         );
@@ -139,7 +208,7 @@ function ListeLignes({ c, valeur, avant, erreurs, desactive, onChange }: PropsCh
 function ChampDeSection(p: PropsChamp) {
   const { c, valeur, avant, erreurs, desactive, onChange } = p;
   if (c.genre === "objets") return <ListeObjets {...p} c={c} />;
-  if (c.genre === "liste") return <ListeLignes {...p} c={c} />;
+  if (c.genre === "liste") return c.points ? <ListePoints {...p} c={c} /> : <ListeLignes {...p} c={c} />;
   if (c.genre === "case") {
     const change = valeur !== avant;
     return (
@@ -269,7 +338,12 @@ export function ModifierObjet({ o, etat, modification, desactive, projet, onComm
       {saisie.autre && ailleurs.length > 0 && enAttente && (
         <Alerte titre="Cet objet a changé pendant votre saisie" attribut="ailleurs" urgent>
           <p>{conflits.length ? "Rien n'est écrasé. Ces champs ont été modifiés des deux côtés :" : "Rien n'est écrasé. Ces champs, que vous n'avez pas touchés, montrent la nouvelle valeur :"}</p>
-          <ul className="modif-noms">{nommer(sections, conflits.length ? conflits : ailleurs).map((x) => <li key={x}>{x}</li>)}</ul>
+          <ul className="modif-noms">{conflits.length
+            ? conflits.map((k) => {
+              const c = sections.flatMap((s) => s.champs).find((x) => x.cle === k);
+              return <li key={k}><span>{nommer(sections, [k])[0]}</span>{c && c.genre !== "liste" && c.genre !== "objets" && <> : <span>votre saisie</span> <Texte m={valeurLisible(c, affiche[k])} />, <span>projet</span> <Texte m={valeurLisible(c, modele[k])} /></>}</li>;
+            })
+            : nommer(sections, ailleurs).map((x) => <li key={x}>{x}</li>)}</ul>
           <div className="modif-boutons">
             <button type="button" data-prendre-modele onClick={() => controle.reprendre(modele)}>Prendre les valeurs du projet</button>
             <button type="button" data-garder-saisie onClick={garder}>Garder ma saisie</button>

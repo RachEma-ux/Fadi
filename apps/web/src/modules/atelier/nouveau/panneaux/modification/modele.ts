@@ -30,7 +30,7 @@ export type Champ =
   | { cle: string; libelle: string; aide?: string; genre: "case" }
   /** Plusieurs objets du modèle (éléments reliés). */
   | { cle: string; libelle: string; aide?: string; genre: "objets"; options: readonly Option[]; max: number; ajouter: string }
-  | { cle: string; libelle: string; aide?: string; genre: "liste"; colonnes: readonly ChampSimple[]; ligne: string; resumer?: (l: Ligne) => Morceau[]; nouvelle: (lignes: readonly Ligne[]) => Ligne; min: number; max: number; ajouter: string };
+  | { cle: string; libelle: string; aide?: string; genre: "liste"; colonnes: readonly (ChampSimple & { /** Colonne montrée pour cette ligne seulement. */ si?: (l: Ligne) => boolean })[]; ligne: string; /** Points « x ; y ; z » : tableau par pages, collage de plusieurs lignes. */ points?: boolean; resumer?: (l: Ligne) => Morceau[]; nouvelle: (lignes: readonly Ligne[]) => Ligne; min: number; max: number; ajouter: string };
 
 export interface Section { id: string; titre: string; icone: IconName; resume: Morceau[]; champs: Champ[] }
 export interface Lien { icone: IconName; objetId: string }
@@ -124,7 +124,9 @@ export class Ecriture {
   /** Cellule d'une liste : comparée à la même ligne du modèle, retrouvée par `_id`. */
   cellule(liste: string, l: Ligne, col: string, r: Omit<ReglesNombre, "original"> & { original?: (i: number) => number | null | undefined }): number | null {
     const avant = (this.base[liste] as readonly Ligne[] | undefined) ?? [];
-    const i = avant.findIndex((x) => x["_id"] === l["_id"]);
+    // Une ligne du modèle a son rang pour identifiant : un semis de 20 000 points se lit sans recherche.
+    const rang = Number(l["_id"]);
+    const i = avant[rang]?.["_id"] === l["_id"] ? rang : avant.findIndex((x) => x["_id"] === l["_id"]);
     return this.lireNombre(`${liste}.${l["_id"]}.${col}`, l[col] ?? "", i < 0 ? null : (avant[i]![col] ?? ""), { ...r, original: i < 0 ? null : (r.original?.(i) ?? null) });
   }
 
@@ -197,6 +199,20 @@ export function ecrireOrigine(e: Ecriture, prefixe: string, saisies: readonly st
   const origine = e.brut(`${prefixe}.origine`);
   if (saisies.includes(origine)) return null;
   return { catalogueId: origine, designation: e.texte(`${prefixe}.designation`, "Choisissez une désignation du catalogue.") ?? "" };
+}
+
+/** Lignes collées « x ; y ; z » (point-virgule, tabulation ou espaces) : tout est lu, ou la première ligne illisible est nommée. */
+export function lirePointsColles(texte: string): { points: Ligne[] } | { ligne: number } {
+  const points: Ligne[] = [];
+  const lignes = texte.split(/\r?\n/);
+  for (let i = 0; i < lignes.length; i++) {
+    const t = lignes[i]!.trim();
+    if (!t) continue;
+    const c = t.split(/\s*;\s*|\t+|\s+/).filter(Boolean).map((v) => nombreSaisi(v));
+    if (c.length !== 3 || c.some((v) => v === null)) return { ligne: i + 1 };
+    points.push({ x: ecrireNombre(c[0]), y: ecrireNombre(c[1]), z: ecrireNombre(c[2]) });
+  }
+  return { points };
 }
 
 // --- Essai et application -------------------------------------------------------------------------------------------

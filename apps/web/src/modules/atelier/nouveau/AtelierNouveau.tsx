@@ -37,6 +37,7 @@ import { MenuPrincipal, fermerMenus, sousMenuExclusif } from "./panneaux/MenuPri
 import { BoutonPlan } from "./panneaux/BoutonPlan";
 import { Reglages } from "./panneaux/Reglages";
 import { BarreActions, type ActionBarre } from "./panneaux/BarreActions";
+import { reprendreDansFiche } from "./panneaux/modification/reprise";
 import { t as msg } from "./messages";
 import { messageEnregistrement, partagePossible, type EtatEnregistrement } from "./fichier";
 import { AffichagePanneau, InfoModelePanneau, MateriauxPanneau } from "./panneaux/Affichage";
@@ -846,7 +847,16 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
           <Inspecteur etat={etat} ui={ui} readOnly={readOnly} demandeOutilsNoyau={demandeOutilsNoyau ? () => setDemandeOutilsNoyau(false) : undefined} projectId={consultation ? undefined : projectId} onCommandes={(c, l, lus) => executer(c, l, false, lus)} onAller={(id) => { etatUi.selectionner([id]); centrerSur(id); }} onRelireModele={async () => { if (reachability.get() === "reachable") await client.relireServeur(); return client.getSnapshot().etat; }} onRelire={(rev) => client.relireServeur(rev)} />
         </div>
         <div className="droite-modifications">
-          <Modifications projectId={projectId} instantane={inst} readOnly={readOnly} onDecider={(id, d) => void client.decider(id, d)} onReprendre={(id, commandes, label) => void client.decider(id, "abandonner").then(() => executer(commandes, label, false))} onAller={(id) => { etatUi.selectionner([id]); centrerSur(id); }} onConsulterRevision={(revision) => void api.getAtelierModelARevision(projectId, revision).then((r) => { setConsultation({ libelle: `révision ${revision}`, etat: r.modele }); etatUi.set({ selection: [] }); }).catch((err: unknown) => setErreur(err instanceof ApiError ? (err.serverMessage ?? `Révision ${revision} inaccessible`) : String(err)))} />
+          <Modifications projectId={projectId} instantane={inst} readOnly={readOnly} onDecider={(id, d) => void client.decider(id, d)} onReprendre={(id, commandes, label) => void client.decider(id, "abandonner").then(() => executer(commandes, label, false))} onReprendreFiche={(lot) => {
+            const id = reprendreDansFiche(projectId, etat, lot);
+            // Une saisie plus récente attend déjà dans la fiche : elle est montrée, le lot en conflit reste à trancher.
+            const cible = id ?? Object.keys(lot.lus ?? {})[0]!;
+            etatUi.set({ selection: [cible], panneauMobile: "inspecteur" });
+            centrerSur(cible);
+            if (id) void client.decider(lot.enveloppe.requestId, "abandonner");
+            // La fiche est au-dessus de la liste des lots : ses deux valeurs viennent sous les yeux.
+            requestAnimationFrame(() => (document.querySelector('.atelier-n-droite [data-alerte="ailleurs"]') ?? document.querySelector(".atelier-n-droite [data-modifier]"))?.scrollIntoView({ block: "nearest" }));
+          }} onAller={(id) => { etatUi.selectionner([id]); centrerSur(id); }} onConsulterRevision={(revision) => void api.getAtelierModelARevision(projectId, revision).then((r) => { setConsultation({ libelle: `révision ${revision}`, etat: r.modele }); etatUi.set({ selection: [] }); }).catch((err: unknown) => setErreur(err instanceof ApiError ? (err.serverMessage ?? `Révision ${revision} inaccessible`) : String(err)))} />
         </div>
         <div className="droite-versions">
           <Versions projectId={projectId} client={client} etat={inst.etat} revision={inst.revisionServeur} selection={ui.selection} niveauId={ui.niveauId} readOnly={readOnlyProjet || protectedReference} consultation={consultation?.libelle ?? null} onConsulter={(libelle, e) => { setConsultation({ libelle, etat: e }); etatUi.set({ selection: [] }); }} />
