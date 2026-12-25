@@ -490,8 +490,24 @@ export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | n
   return { ...resultat, recu: { versionId: confirmee.id, empreinte: demande.empreinte, droits: confirmee.droits } };
 }
 
+/**
+ * Meilleur relief qui peut prouver un résultat sur cette zone (GeoJSON, WGS 84) : MNT publié, local et réel, avec les droits
+ * demandés. Un fond mondial lu à la demande ou un jeu étiqueté (synthétique, démonstration) ne prouve jamais rien.
+ */
+export async function reliefProbant(ex: Executeur, geo: string, usages: readonly (keyof DroitsVersion)[]): Promise<SourceTerrain | null> {
+  const ids = new Set((await ex.query<{ id: string }>("SELECT terrain_version_id AS id FROM geodata_terrain_couvertures WHERE ST_Intersects(geom, ST_SetSRID(ST_GeomFromGeoJSON($1), 4326))", [geo])).rows.map((r) => r.id));
+  const probantes = (await sourcesPubliees(ex, "MNT")).filter((s) => ids.has(s.id) && !s.distant && s.etiquette === null && usages.every((u) => s.droits[u] === "autorise"));
+  return ordonnerSourcesTerrain(probantes, "MNT")[0] ?? null;
+}
+
+/** Grille lue par les statistiques : l'altitude par défaut, ou la pente calculée au traitement (NoData propre au dérivé). */
+export interface DeriveStatistique { readonly nature: "altitude" | "pente"; readonly budget: number }
+const DERIVE_ALTITUDE: DeriveStatistique = { nature: "altitude", budget: LIMITES_SERVICES.cellulesStatistiques };
+/** NoData écrit par `calculerDerives` dans le dérivé de pente. */
+const NODATA_PENTE = -9999;
+
 /** Statistiques d'altitude dans un polygone WGS 84 (anneaux : extérieur puis trous), sur la version choisie ou la meilleure. */
-export async function statistiquesTerrain(ex: Executeur, stockage: StockageTerrain | null, anneaux: readonly (readonly (readonly [number, number])[])[], produit: ProduitTerrain, versionId: string | null): Promise<{ statistiques: StatistiquesZone; surfaceZoneM2: number; surfaceValideM2: number; couvertureValide: number; source: ReturnType<typeof metadonnees> } | { indisponible: true; motif: string }> {
+export async function statistiquesTerrain(ex: Executeur, stockage: StockageTerrain | null, anneaux: readonly (readonly (readonly [number, number])[])[], produit: ProduitTerrain, versionId: string | null, derive: DeriveStatistique = DERIVE_ALTITUDE): Promise<{ statistiques: StatistiquesZone; surfaceZoneM2: number; surfaceValideM2: number; couvertureValide: number; source: ReturnType<typeof metadonnees> } | { indisponible: true; motif: string }> {
   const geo = JSON.stringify({ type: "Polygon", coordinates: anneaux });
   let s: SourceTerrain | undefined;
   if (versionId) { s = await sourcePubliee(ex, versionId); exigerUsage(s, "calcul"); }
@@ -505,19 +521,21 @@ export async function statistiquesTerrain(ex: Executeur, stockage: StockageTerra
     `SELECT ST_AsGeoJSON(t) AS g, CASE WHEN $3 THEN ST_Area(ST_SetSRID(ST_GeomFromGeoJSON($1), 4326)::geography) ELSE ST_Area(t) END AS aire
        FROM (SELECT ST_Transform(ST_SetSRID(ST_GeomFromGeoJSON($1), 4326), $2::int) AS t) x`, [geo, s.srid, s.geographique])).rows;
   const anneauxNatifs = (JSON.parse(natif!.g) as { coordinates: [number, number][][] }).coordinates;
+  if (s.distant && derive.nature !== "altitude") throw new ServiceRefuse(409, "derive_absent", "Une source lue à la demande n'a pas de dérivé de pente.");
   if (s.distant) {
     // Fond mondial (TER-09) : grille native de chaque dalle, dans le polygone réel, budget de cellules lues à la demande.
     const r = await avecDelai(statistiquesDistantes(ex, s, anneauxNatifs), LIMITES_FOND_MONDIAL.delaiCalculMs).catch(versRefus);
     return { statistiques: r.statistiques, surfaceZoneM2: natif!.aire, surfaceValideM2: r.surfaceValideM2, couvertureValide: natif!.aire > 0 ? Math.min(1, r.surfaceValideM2 / natif!.aire) : 0, source: metadonnees(s) };
   }
-  if (!stockage || !s.altitude) throw new ServiceRefuse(503, "terrain_indisponible", "Aucun volume terrain configuré sur ce serveur.");
-  const t = await ouvrir(stockage.chemin(s.altitude));
+  const cle = s[derive.nature], nodata = derive.nature === "pente" ? NODATA_PENTE : s.nodata;
+  if (!stockage || !cle) throw new ServiceRefuse(503, "terrain_indisponible", "Aucun volume terrain configuré sur ce serveur.");
+  const t = await ouvrir(stockage.chemin(cle));
   const g = await georef(t, 0);
   const pix = anneauxNatifs.map((a) => a.map(([x, y]) => [(x - g.ox) / g.rx, (y - g.oy) / g.ry] as [number, number]));
   const tous = pix.flat();
-  const f = await lireFenetre(t, 0, Math.min(...tous.map((p) => p[0])), Math.min(...tous.map((p) => p[1])), Math.max(...tous.map((p) => p[0])), Math.max(...tous.map((p) => p[1])), LIMITES_SERVICES.cellulesStatistiques);
+  const f = await lireFenetre(t, 0, Math.min(...tous.map((p) => p[0])), Math.min(...tous.map((p) => p[1])), Math.max(...tous.map((p) => p[0])), Math.max(...tous.map((p) => p[1])), derive.budget);
   const vide: StatistiquesZone = { cellulesZone: 0, cellulesValides: 0, min: null, max: null, moyenne: null, ecartType: null };
-  const statistiques = f ? statistiquesZone({ largeur: f.largeur, hauteur: f.hauteur, valeurs: f.valeurs, nodata: s.nodata }, pix.map((a) => a.map(([c, l]) => [c - f.c0, l - f.l0] as [number, number]))) : vide;
+  const statistiques = f ? statistiquesZone({ largeur: f.largeur, hauteur: f.hauteur, valeurs: f.valeurs, nodata }, pix.map((a) => a.map(([c, l]) => [c - f.c0, l - f.l0] as [number, number]))) : vide;
   const latitudes = anneauxNatifs.flat().map((p) => p[1]);
   // Aire d'une cellule à la latitude de la zone, jamais à celle du milieu de la source.
   const aireCellule = s.geographique ? (() => { const e = espacementMetrique((Math.min(...latitudes) + Math.max(...latitudes)) / 2, Math.abs(g.rx), Math.abs(g.ry)); return e.pasX * e.pasY; })() : Math.abs(g.rx * g.ry);

@@ -26,7 +26,7 @@ const valeurLue = (r: RubriqueAnalyse) => {
   const v = r.valeur;
   if (typeof v !== "number") return v;
   const affichee = r.unite === "%" && v > 0 && v < 100 ? Math.min(99.99, Math.max(0.01, v)) : v;
-  return affichee.toLocaleString(document.documentElement.lang || "fr", { maximumFractionDigits: 2 }) + (r.unite ? "\u00a0" + r.unite : "");
+  return affichee.toLocaleString(document.documentElement.lang || "fr", { maximumFractionDigits: 2 }) + (r.unite === "°" ? "°" : r.unite ? "\u00a0" + r.unite : "");
 };
 
 /** Résultat relu d'une analyse : il s'affiche, il ne compose pas de plan. */
