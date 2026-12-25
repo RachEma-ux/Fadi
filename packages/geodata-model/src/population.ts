@@ -87,8 +87,40 @@ export type EstimationPopulation =
   | { readonly etat: "refuse"; readonly motif: MotifRefusPopulation };
 
 export interface JeuxPopulationRecus { readonly jeux: readonly JeuPopulation[]; readonly rapprochement: RapprochementPopulation }
-export interface RecherchePopulationRecue { readonly jeux: readonly JeuPopulation[]; readonly unites: readonly UnitePopulation[]; readonly tronque: boolean }
-export interface PointPopulationRecu { readonly jeux: readonly JeuPopulation[]; readonly unites: readonly UnitePopulation[]; readonly estimation: EstimationPopulation }
+/** Commune du découpage en base absente du jeu publié des communes, faute de contour : sa population n'y est pas. */
+export interface CommuneSansContour { readonly code: string; readonly nom: string; readonly parent: string | null }
+/**
+ * Couverture du recensement par les communes publiées. `sansContour` : nombre de communes sans contour publié, lu dans le
+ * jeu publié des provinces (null si ce jeu n'est pas publié ou ne le dit pas) ; `trouvees` : celles dont le nom correspond
+ * à la recherche, jamais remplacées par une autre commune.
+ */
+export interface CouvertureCommunes { readonly sansContour: number | null; readonly trouvees: readonly CommuneSansContour[] }
+export interface RecherchePopulationRecue {
+  readonly jeux: readonly JeuPopulation[]; readonly unites: readonly UnitePopulation[]; readonly tronque: boolean; readonly couverture: CouvertureCommunes;
+}
+export interface PointPopulationRecu {
+  readonly jeux: readonly JeuPopulation[]; readonly unites: readonly UnitePopulation[]; readonly estimation: EstimationPopulation; readonly couverture: CouvertureCommunes;
+}
+
+/** Phrase de couverture : jamais de nom ici, seulement le nombre lu dans le jeu publié. */
+export function phraseSansContour(n: number): string {
+  return n === 1 ? "1 commune du recensement n'a pas de contour publié : elle ne figure pas dans ces résultats."
+    : `${n} communes du recensement n'ont pas de contour publié : elles ne figurent pas dans ces résultats.`;
+}
+export const CONTOUR_NON_DISPONIBLE = "Contour non disponible : sa population n'est pas dans le jeu publié des communes.";
+
+/** Lecture tolérante de la couverture : une entrée illisible est écartée, un nombre illisible devient null. */
+export function lireCouverture(x: unknown): CouvertureCommunes {
+  const o = typeof x === "object" && x !== null ? x as Record<string, unknown> : {};
+  const n = o["sansContour"];
+  const trouvees = Array.isArray(o["trouvees"]) ? o["trouvees"].flatMap((t): CommuneSansContour[] => {
+    if (typeof t !== "object" || t === null) return [];
+    const { code, nom, parent } = t as Record<string, unknown>;
+    return typeof code === "string" && typeof nom === "string" && nom.trim()
+      ? [{ code, nom, parent: typeof parent === "string" && parent.trim() ? parent : null }] : [];
+  }) : [];
+  return { sansContour: typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : null, trouvees };
+}
 
 /** Nom affiché d'un jeu : son niveau pour le recensement, son rôle pour une estimation. */
 export function nomJeuPopulation(j: Pick<JeuPopulation, "cle" | "niveau">): string {

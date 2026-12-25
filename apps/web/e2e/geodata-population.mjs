@@ -74,13 +74,16 @@ try {
     if (fictive) {
       assert.equal(unites, 1);
       assert.match(await vue.locator("[data-gd-population-unite]").first().textContent(), /Ville témoin/);
+      // Commune sans contour du nom cherché : montrée, et le nombre des communes absentes sous les résultats.
+      await vue.locator("[data-gd-population-sans-contour='01103']").getByText(langue === "fr" ? /Contour non disponible/ : /Boundary not available/).waitFor();
+      await vue.locator("[data-gd-population-couverture='1']").getByText(langue === "fr" ? /1 commune du recensement/ : /1 census commune/).waitFor();
       // L'écart des communes est dit, jamais réparti.
       await vue.getByText(langue === "fr" ? /non réparti/ : /not distributed/).first().waitFor();
     }
     if (langue === "en") {
       await p.waitForTimeout(300);
       const francais = await vue.evaluate(v => [...v.querySelectorAll("p, h4, label, button, dt")].map(e => e.textContent.trim())
-        .filter(t => /\b(Population légale|recensement|Lire la population|refusé|Comparaison des niveaux|Saisissez)\b/.test(t)));
+        .filter(t => /\b(Population légale|recensement|Lire la population|refusé|Comparaison des niveaux|Saisissez|personnes|Contour)\b/.test(t)));
       assert.deepEqual(francais, []);
       // Nombres à l'anglaise (« 871,063 »), jamais l'espace fine française.
       const nombresFr = await vue.evaluate(v => (v.innerText.match(/\d[\u202f\u00a0]\d{3}/g) ?? []));
@@ -103,7 +106,12 @@ try {
     const ecart = await bloc.evaluate(b => b.querySelector("[data-studio-population-chercher]").getBoundingClientRect().top
       - b.querySelector("[data-studio-population-nom]").getBoundingClientRect().bottom);
     assert.ok(ecart >= 8, `écart champ / bouton : ${ecart} px`);
-    if (fictive) assert.equal(reprises, 1);
+    if (fictive) {
+      assert.equal(reprises, 1);
+      await bloc.locator("[data-studio-population-sans-contour='01103']").waitFor();
+      assert.equal(await bloc.locator("[data-studio-population-reprendre='01103']").count(), 0);
+      await bloc.locator("[data-studio-population-couverture='1']").waitFor();
+    }
     await bloc.scrollIntoViewIfNeeded();
     await p.screenshot({ path: join(sortie, `studio-population-${largeur}-${langue}.png`) });
     console.log(`✓ ${langue} · ${largeur} px : cinq vues dans l'écran (${rangees} rangée(s)), ${jeux.length} jeux (${jeux.filter(j => j.etat === "publie").length} publiés), GHSL refusé, « ${nom} » : ${unites} unité(s) ; étude : ${reprises} reprise(s) proposée(s), aucune sans clic`);

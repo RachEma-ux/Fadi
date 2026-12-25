@@ -1,5 +1,5 @@
 /** E55 · Jeux de population FICTIFS pour la recette geodata-population.mjs (base jetable seulement) : recensement à quatre
- * niveaux (royaume, région, province, deux communes) et grille estimée de deux cellules, écrits par l'écriture commune des
+ * niveaux (royaume, région, province, deux communes, une troisième sans contour) et grille estimée de deux cellules, écrits par l'écriture commune des
  * versions (même chemin que l'import). Année fictive 2099 (le rapprochement exige « RGPH <année> »). Noms, contours et effectifs fabriqués, carrés de 1° près de l'origine : aucune
  * donnée réelle, aucune position de projet. Les clés sont celles que lit le serveur de démographie. */
 import { createHash } from "node:crypto";
@@ -15,9 +15,10 @@ const DROITS = { consultation: "autorise", stockage: "autorise", calcul: "autori
 
 function recensement(unites) {
   return {
-    objets: unites.map(({ code, nom, x: [a, b], population, region, province }) => ({
+    objets: unites.map(({ code, nom, x: [a, b], population, region, province, sansContour }) => ({
       geometrie: { type: "Polygon", coordinates: [[[a, 0], [b, 0], [b, 1], [a, 1], [a, 0]]] },
-      proprietes: { code, nom, pop: population, ...(region ? { region } : {}), ...(province ? { province } : {}) },
+      proprietes: { code, nom, pop: population, ...(region ? { region } : {}), ...(province ? { province } : {}),
+        ...(sansContour === undefined ? {} : { entites_sans_contour: sansContour }) },
     })),
     indicateurs: [{ titre: "Population légale", unite: "personnes", periode: "RGPH 2099", denominateur: null, description: "",
       propriete: "pop", milieu: "ensemble", sexe: "ensemble", motifSiAbsente: "non-publiee" }],
@@ -32,6 +33,7 @@ export async function publierPopulationFictive() {
   try {
     const { rows } = await pool.query("SELECT cle FROM geodata_sources WHERE cle = ANY($1)", [Object.values(CLES_POPULATION)]);
     if (rows.length) throw new Error("Base non jetable : sources de population déjà présentes (" + rows.map(r => r.cle).join(", ") + ")");
+    if ((await pool.query("SELECT 1 FROM geodata_pays WHERE code = 'ZZ'")).rows.length) throw new Error("Base non jetable : pays fictif ZZ déjà présent");
     const archiver = async (chemin, cle) => pool.query(
       `INSERT INTO geodata_fichiers (chemin, role, source_cle, type_media, taille, empreinte, contenu) VALUES ($1, 'donnees', $2, 'text/plain', $3, $4, $5)
        ON CONFLICT (chemin) DO NOTHING`, [chemin, cle, Buffer.byteLength(chemin), sha(chemin), Buffer.from(chemin)]);
@@ -56,11 +58,17 @@ export async function publierPopulationFictive() {
     };
     await publier(CLES_POPULATION.royaume, recensement([{ code: "R", nom: "Royaume fictif", x: [0, 4], population: 1000 }]));
     await publier(CLES_POPULATION.regions, recensement([{ code: "01", nom: "Région fictive", x: [0, 4], population: 1000 }]));
-    await publier(CLES_POPULATION.provinces, recensement([{ code: "011", nom: "Province fictive", x: [0, 4], population: 1000, region: "01" }]));
+    await publier(CLES_POPULATION.provinces, recensement([{ code: "011", nom: "Province fictive", x: [0, 4], population: 1000, region: "01", sansContour: 1 }]));
     await publier(CLES_POPULATION.communes, recensement([
       { code: "01101", nom: "Ville témoin", x: [0, 2], population: 900, region: "01", province: "011" },
       { code: "01102", nom: "Autre commune fictive", x: [2, 3], population: 0, region: "01", province: "011" },
     ]));
+    // Découpage fictif (pays « ZZ ») : une commune du recensement sans contour, donc absente du jeu publié des communes.
+    await pool.query("INSERT INTO geodata_pays (code, nom) VALUES ('ZZ', 'Pays fictif')");
+    await pool.query("INSERT INTO geodata_niveaux_administratifs (pays, code, rang, singulier, pluriel) VALUES ('ZZ', 'province', 2, 'Province', 'Provinces'), ('ZZ', 'commune', 3, 'Commune', 'Communes')");
+    await pool.query(`INSERT INTO geodata_entites_administratives (pays, code, niveau, parent_code, nom, source) VALUES
+      ('ZZ', '011', 'province', null, 'Province fictive', 'recette'), ('ZZ', '01101', 'commune', '011', 'Ville témoin', 'recette'),
+      ('ZZ', '01103', 'commune', '011', 'Ville témoin sans contour', 'recette')`);
     const grille = { largeur: 2, hauteur: 1, emprise: [0, 0, 4, 1], nodata: -1, valeurs: Float32Array.of(7.5, -1) };
     await publier(CLES_POPULATION.worldpop, { objets: [], indicateurs: [], raster: { grille, description: {
       unite: "habitants/cellule", grandeur: "Population estimée", palette: "population", min: 0, max: 10, classes: null, largeur: 2, hauteur: 1, emprise: grille.emprise,

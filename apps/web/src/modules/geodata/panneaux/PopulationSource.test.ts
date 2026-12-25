@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { lireDroits, type JeuPopulation, type RapprochementPopulation } from "@parcours/geodata-model";
-import { ComparaisonNiveaux, EstimationPoint, JeuxPopulation, UnitesPopulation } from "./PopulationSource";
+import { ComparaisonNiveaux, CouverturePopulation, EstimationPoint, JeuxPopulation, UnitesPopulation } from "./PopulationSource";
 
 const html = (e: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(e).replace(/[\u202f\u00a0]/g, " ");
 const publie: JeuPopulation = {
@@ -31,12 +31,22 @@ describe("vue Population de l'onglet Source", () => {
   it("distingue zéro, absence et estimation", () => {
     const u = { niveau: "communes" as const, code: "1", nom: "Témoin", ancetres: [], population: 0, motifAbsence: null, periode: "T", unite: "personnes", definition: "Population légale", versionId: "v" };
     const r = html(createElement(UnitesPopulation, { unites: [u, { ...u, code: "2", population: null, motifAbsence: "non-publiee" }], tronque: true }));
-    // Le nombre reste hors de translate="no" pour être converti en anglais ; unité et période sont des données.
-    expect(r).toContain("<span>0</span> <span translate=\"no\">personnes, T</span>");
+    // Nombre et unité hors de translate="no" pour être convertis en anglais ; la période est une donnée.
+    expect(r).toContain("<span>0</span> <span>personnes</span><span translate=\"no\">, T</span>");
     expect(r).toContain("Valeur non publiée par le producteur");
     expect(r).toContain("Liste incomplète");
     const e = { etat: "publie" as const, valeur: null, unite: "habitants/cellule", pasDegres: [], precision: null };
     expect(html(createElement(EstimationPoint, { e }))).toContain("Aucune donnée dans cette cellule");
     expect(html(createElement(EstimationPoint, { e: { ...e, valeur: 3.5 } }))).toContain("ne remplace pas la population légale");
+    // Estimation d'une cellule sans décimale : le modèle n'a pas cette précision.
+    expect(html(createElement(EstimationPoint, { e: { ...e, valeur: 7522.51 } }))).toMatch(/<span>7\s523<\/span>/u);
+  });
+  it("montre la commune sans contour du nom cherché et le nombre des communes absentes, jamais une autre à sa place", () => {
+    const r = html(createElement(CouverturePopulation, { c: { sansContour: 16, trouvees: [{ code: "9", nom: "Commune témoin", parent: "Province témoin" }] } }));
+    expect(r).toContain('data-gd-population-sans-contour="9"');
+    expect(r).toContain("Contour non disponible");
+    expect(r).toContain("16 communes du recensement n&#x27;ont pas de contour publié");
+    expect(html(createElement(CouverturePopulation, { c: { sansContour: 1, trouvees: [] } }))).toContain("1 commune du recensement n&#x27;a pas");
+    expect(html(createElement(CouverturePopulation, { c: { sansContour: null, trouvees: [] } }))).toBe("");
   });
 });
