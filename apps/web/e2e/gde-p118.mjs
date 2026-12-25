@@ -89,7 +89,7 @@ const parcelle = JSON.parse(lire(jeu.zone.fichier));
 const sommets = parcelle.vertexOrder.map((id) => {
   const b = parcelle.bornesWgs84FromSource.find((x) => x.id === id);
   assert.equal(b?.wgs84.frame, jeu.zone.repere);
-  return [b.wgs84.lon, b.wgs84.lat];
+  return [b.wgs84.lon + jeu.zone.decalageLongitude, b.wgs84.lat];
 });
 const fiches = new Map(jeu.calques.map((c) => {
   const fiche = JSON.parse(lire(`docs/geodata/sources/${c.fiche}.json`));

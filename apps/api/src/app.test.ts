@@ -478,8 +478,8 @@ describe("examples", () => {
     const detail = (await client.get(`/projects/${imported.body.id}`)).body;
     expect(detail.baseDocuments.caption).toBe("Scénario étudié : P.118 — pôle tertiaire, services aux entreprises & formation.");
     expect(detail.baseDocuments.files.map((f: { name: string; stepNumber: number; size: number }) => [f.name, f.stepNumber, f.size])).toEqual([
-      ["118_exemple.kmz", 1, 1566],
-      ["ZONE-I-5.pdf", 2, 2271817],
+      ["118_exemple.kmz", 1, 6468],
+      ["ZONE-I-5.pdf", 2, 2474],
     ]);
     const kmz = detail.baseDocuments.files[0];
     const download = await client.get(`/projects/${imported.body.id}/steps/1/files/${kmz.id}`).buffer(true).parse((res, cb) => {
@@ -489,14 +489,14 @@ describe("examples", () => {
     });
     expect(download.status).toBe(200);
     expect(download.headers["content-disposition"]).toMatch(/^attachment; filename="118_exemple.kmz"/);
-    expect((download.body as Buffer).length).toBe(1566);
+    expect((download.body as Buffer).length).toBe(6468);
     expect((download.body as Buffer).subarray(0, 2).toString("latin1")).toBe("PK");
     expect((await client.get(`/projects/${imported.body.id}/steps/2/files`)).body.map((f: { name: string }) => f.name)).toEqual(["ZONE-I-5.pdf"]);
 
     const steps = await client.get(`/projects/${imported.body.id}/steps`);
     expect(steps.body).toHaveLength(21);
     expect(steps.body.every((s: { status: string }) => s.status === "termine")).toBe(true);
-    expect(steps.body[0].content.decision).toContain("B.265");
+    expect(steps.body[0].content.decision).toContain("B1");
 
     // « Réponses renseignées » : les 12 rubriques de l'étape 02, chaque valeur nommant sa nature.
     const step2 = steps.body.find((s: { number: number }) => s.number === 2);
@@ -610,10 +610,10 @@ describe("Atelier — modèle typé de l'exemple", () => {
 
 describe("Parcelle — contrat de l'outil et transmission au modèle", () => {
   const S01 = [
-    { id: "B.266", x: 321946.82, y: 347183.88 },
-    { id: "B.267", x: 321954.11, y: 347215.38 },
-    { id: "B.268", x: 321995.84, y: 347186.25 },
-    { id: "B.265", x: 321978.68, y: 347161.67 },
+    { id: "B2", x: 294856.82, y: 380993.88 },
+    { id: "B3", x: 294864.11, y: 381025.38 },
+    { id: "B4", x: 294905.84, y: 380996.25 },
+    { id: "B1", x: 294888.68, y: 380971.67 },
   ];
 
   it("serves the tool's /api/parcels contract per project: list, create, revision checks, delete", async () => {
@@ -625,9 +625,9 @@ describe("Parcelle — contrat de l'outil et transmission au modèle", () => {
     expect(empty.body).toMatchObject({ files: [], initialized: false });
 
     const id = "11111111-2222-4333-8444-555555555555";
-    const created = await client.put(`${base}/${id}`).send({ data: { name: "Lot 118 · El Mansouria", crs: "EPSG:26191", points: S01, source: "s01" }, revision: 0 });
+    const created = await client.put(`${base}/${id}`).send({ data: { name: "Lot 118 · Commune d’exemple", crs: "EPSG:26191", points: S01, source: "s01" }, revision: 0 });
     expect(created.status).toBe(201);
-    expect(created.body.file).toMatchObject({ id, number: 1, name: "Lot 118 · El Mansouria", crs: "EPSG:26191", revision: 1, boundaryCount: 4 });
+    expect(created.body.file).toMatchObject({ id, number: 1, name: "Lot 118 · Commune d’exemple", crs: "EPSG:26191", revision: 1, boundaryCount: 4 });
     expect(created.body.file.area).toBeCloseTo(1345.5476, 3);
     expect(created.body.file.perimeter).toBeCloseTo(152.0389, 3);
 
@@ -666,7 +666,7 @@ describe("Parcelle — contrat de l'outil et transmission au modèle", () => {
     const pid = project.body.id as string;
     const id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
     await client.put(`/projects/${pid}/parcels/${id}`).send({
-      data: { name: "Lot 118", crs: "EPSG:26191", parcelNumber: "118", points: S01, source: "s01", design: { commune: "El Mansouria", setback: { mode: "uniform", value: 5, rule: "Hypothèse de travail" } }, dossier: { parcel: { officialArea: "1346" } } },
+      data: { name: "Lot 118", crs: "EPSG:26191", parcelNumber: "118", points: S01, source: "s01", design: { commune: "Commune d’exemple", setback: { mode: "uniform", value: 5, rule: "Hypothèse de travail" } }, dossier: { parcel: { officialArea: "1346" } } },
       revision: 0,
     });
     const t1 = await client.post(`/projects/${pid}/parcels/${id}/transmit`);
@@ -683,8 +683,8 @@ describe("Parcelle — contrat de l'outil et transmission au modèle", () => {
     const model = (await client.get(`/projects/${pid}/atelier/model`)).body;
     expect(model.nativeId).toBe(nativeId);
     const parcelle = model.modele.site.parcelle;
-    expect(parcelle.sommets.map((x: { id: string }) => x.id)).toEqual(["B.266", "B.267", "B.268", "B.265"]);
-    expect(parcelle.sommets[0].cadastral).toMatchObject({ x: 321946.82, y: 347183.88, frame: "cadastral", crs: "EPSG:26191" });
+    expect(parcelle.sommets.map((x: { id: string }) => x.id)).toEqual(["B2", "B3", "B4", "B1"]);
+    expect(parcelle.sommets[0].cadastral).toMatchObject({ x: 294856.82, y: 380993.88, frame: "cadastral", crs: "EPSG:26191" });
     expect(parcelle.aire.value).toBeCloseTo(1345.5476, 3);
     expect(parcelle.aireOfficielle).toEqual({ value: 1346, unit: "m2" });
     expect(parcelle.champs.setback.distance).toBe(5);
@@ -704,7 +704,7 @@ describe("Parcelle — contrat de l'outil et transmission au modèle", () => {
     expect(t2.body.transmission.status).toBe("conflict");
     expect(t2.body.transmission.reason).toMatch(/un bâtiment est déjà dessiné/);
     const after = (await client.get(`/projects/${pid}/atelier/model`)).body;
-    expect(after.modele.site.parcelle.sommets[0].cadastral.x).toBeCloseTo(321946.82, 2);
+    expect(after.modele.site.parcelle.sommets[0].cadastral.x).toBeCloseTo(294856.82, 2);
     const listed = await client.get(`/projects/${pid}/parcels`);
     expect(listed.body.transmission.status).toBe("conflict");
     expect(listed.body.files[0].revision).toBe(1);
@@ -722,17 +722,17 @@ describe("Parcelle — contrat de l'outil et transmission au modèle", () => {
     expect(list.body.files[0].area).toBeCloseTo(1345.5476, 3);
     expect(list.body.transmission.status).toBe("linked");
     const file = (await client.get(`/projects/${imported.body.id}/parcels/${list.body.files[0].id}`)).body.file;
-    expect(file.data.points.map((p: { id: string }) => p.id)).toEqual(["B.266", "B.267", "B.268", "B.265"]);
+    expect(file.data.points.map((p: { id: string }) => p.id)).toEqual(["B2", "B3", "B4", "B1"]);
     expect(file.data.dossier.parcel.officialArea).toBe("1346");
   });
 });
 
 describe("Étape 01 — propositions de site Harmonie calculées sur la parcelle", () => {
   const S01 = [
-    { id: "B.266", x: 321946.82, y: 347183.88 },
-    { id: "B.267", x: 321954.11, y: 347215.38 },
-    { id: "B.268", x: 321995.84, y: 347186.25 },
-    { id: "B.265", x: 321978.68, y: 347161.67 },
+    { id: "B2", x: 294856.82, y: 380993.88 },
+    { id: "B3", x: 294864.11, y: 381025.38 },
+    { id: "B4", x: 294905.84, y: 380996.25 },
+    { id: "B1", x: 294888.68, y: 380971.67 },
   ];
 
   it("offers A/B/C without zoning on a project without parcel, then zones the transmitted contour; site data drive the recommendation", async () => {
@@ -753,11 +753,11 @@ describe("Étape 01 — propositions de site Harmonie calculées sur la parcelle
     await client.put(`/projects/${pid}/parcels/${id}`).send({ data: { name: "Lot 118", crs: "EPSG:26191", parcelNumber: "118", points: S01 }, revision: 0 });
     await client.post(`/projects/${pid}/parcels/${id}/transmit`);
     const zoned = (await client.get(`/projects/${pid}/steps/1`)).body;
-    expect(zoned.site.parcel.vertexIds).toEqual(["B.266", "B.267", "B.268", "B.265"]);
+    expect(zoned.site.parcel.vertexIds).toEqual(["B2", "B3", "B4", "B1"]);
     expect(zoned.site.parcel.area).toBeCloseTo(1345.5476, 3);
     expect(zoned.site.geo.center.frame).toBe("geographic");
-    expect(zoned.site.geo.center.lon).toBeCloseTo(-7.31968, 4);
-    expect(zoned.site.geo.center.lat).toBeCloseTo(33.70822, 4);
+    expect(zoned.site.geo.center.lon).toBeCloseTo(-7.61971, 4);
+    expect(zoned.site.geo.center.lat).toBeCloseTo(34.00823, 4);
     expect(zoned.site.geo.source).toMatch(/^Conversion EPSG:26191 → WGS84/);
     const a = zoned.proposals[0];
     expect(a.zoning.edgeAssumed).toBe(true);
@@ -776,7 +776,7 @@ describe("Étape 01 — propositions de site Harmonie calculées sur la parcelle
     expect(saved.body.proposals[0].recommended).toBe(false);
     expect(saved.body.proposals[0].zoning.edge).toBe(3);
     expect(saved.body.proposals[0].zoning.edgeAssumed).toBe(false);
-    expect(saved.body.proposals[0].why).toContain("Approche étudiée depuis B.265 → B.266, déclarée documentée.");
+    expect(saved.body.proposals[0].why).toContain("Approche étudiée depuis B1 → B2, déclarée documentée.");
     expect(saved.body.proposals[0].why).toContain("Contexte arrière déclaré : masse bâtie");
     expect(saved.body.content.harmonie.revision).toBe(1);
     expect(saved.body.status).toBe("en-cours");
@@ -784,10 +784,10 @@ describe("Étape 01 — propositions de site Harmonie calculées sur la parcelle
     // « Collecter centre + sommets » : les altitudes reçues du service (contrôlées par le navigateur) deviennent l'altimétrie du
     // site — modèle de terrain, non relevé —, l'empreinte change et les propositions citent l'amplitude ; forme contrôlée.
     expect((await client.put(`/projects/${pid}/steps/1/site/elevation`).send({ points: [] })).status).toBe(400);
-    expect((await client.put(`/projects/${pid}/steps/1/site/elevation`).send({ points: [[-7.3, 33.7, 10], [200, 33.7, 11]] })).status).toBe(422); // hors plage du service
-    const collected = await client.put(`/projects/${pid}/steps/1/site/elevation`).send({ points: [[-7.3196824, 33.7082212, 42.5], [-7.3198, 33.708, 40.1], [-7.3195, 33.7084, 44.9]] });
+    expect((await client.put(`/projects/${pid}/steps/1/site/elevation`).send({ points: [[-7.6, 34, 10], [200, 34, 11]] })).status).toBe(422); // hors plage du service
+    const collected = await client.put(`/projects/${pid}/steps/1/site/elevation`).send({ points: [[-7.6197111, 34.0082288, 42.5], [-7.6198, 34.008, 40.1], [-7.6195, 34.0084, 44.9]] });
     expect(collected.status).toBe(200);
-    expect(collected.body.site.observations.elevation).toMatchObject({ source: "MapTiler Elevation API", status: "Modèle de terrain · non relevé topographique", points: [[-7.3196824, 33.7082212, 42.5], [-7.3198, 33.708, 40.1], [-7.3195, 33.7084, 44.9]] });
+    expect(collected.body.site.observations.elevation).toMatchObject({ source: "MapTiler Elevation API", status: "Modèle de terrain · non relevé topographique", points: [[-7.6197111, 34.0082288, 42.5], [-7.6198, 34.008, 40.1], [-7.6195, 34.0084, 44.9]] });
     expect(collected.body.site.observations.elevation.range).toBeCloseTo(4.8, 9);
     expect(collected.body.proposals[0].why).toContain("Altimétrie de service : amplitude 4,8 m sur les points reçus");
     expect((await client.get(`/projects/${pid}/steps/1`)).body.site.observations.source).toBe("Relevé photo du 12/03/2026"); // le reste des données du site est conservé
@@ -800,15 +800,15 @@ describe("Étape 01 — propositions de site Harmonie calculées sur la parcelle
     expect(step2.incoming.map((q: { id: string }) => q.id)).toContain("H00-B");
   });
 
-  it("imports the P.118 example with its declared site data: approach edge B.265 → B.266, contexts, working geographic mark, choice A retained", async () => {
+  it("imports the P.118 example with its declared site data: approach edge B1 → B2, contexts, working geographic mark, choice A retained", async () => {
     const client = await registerAndLogin("site-p118@example.com");
     const imported = await client.post("/examples/p118-exemple-complet/import");
     const step1 = (await client.get(`/projects/${imported.body.id}/steps/1`)).body;
     expect(step1.site.observations).toMatchObject({ frontageEdge: 3, approachStatus: "hypothesis", priority: "balanced", frontContext: "open", backContext: "vegetation" });
     expect(step1.site.observations.source).toMatch(/^S01 \/ géoréférencement du dossier/);
     expect(step1.site.frontage).toBe(3);
-    expect(step1.site.geo.center.lon).toBeCloseTo(-7.31968, 4);
-    expect(step1.proposals[0].why).toContain("Approche étudiée depuis B.265 → B.266, hypothétique.");
+    expect(step1.site.geo.center.lon).toBeCloseTo(-7.61971, 4);
+    expect(step1.proposals[0].why).toContain("Approche étudiée depuis B1 → B2, hypothétique.");
     expect(step1.proposals[0].why).toContain("Contexte arrière déclaré : végétation");
     expect(step1.proposals[0].retained).toBe(true);
     expect(step1.retainedCount).toBe(1);
@@ -1017,10 +1017,10 @@ describe("Étapes 10/11 — propositions localisées sur les locaux du modèle",
 
 describe("Péremption des propositions (« À réexaminer ») et rapports Harmonie", () => {
   const S01 = [
-    { id: "B.266", x: 321946.82, y: 347183.88 },
-    { id: "B.267", x: 321954.11, y: 347215.38 },
-    { id: "B.268", x: 321995.84, y: 347186.25 },
-    { id: "B.265", x: 321978.68, y: 347161.67 },
+    { id: "B2", x: 294856.82, y: 380993.88 },
+    { id: "B3", x: 294864.11, y: 381025.38 },
+    { id: "B4", x: 294905.84, y: 380996.25 },
+    { id: "B1", x: 294888.68, y: 380971.67 },
   ];
 
   it("dates each retained choice and generated step with its data fingerprint; a site change flags them, 'Actualiser' clears the step, confirming clears the choice", async () => {
@@ -1091,7 +1091,7 @@ describe("Péremption des propositions (« À réexaminer ») et rapports Harmon
     expect(step1.proposals[0].stale).toBe(true);
     expect(step1.content.harmonie.revision).toBe(2);
     // L'origine devient périmée seulement quand ses données changent après sa génération.
-    const moved = S01.map((q) => (q.id === "B.265" ? { ...q, y: q.y - 1 } : q));
+    const moved = S01.map((q) => (q.id === "B1" ? { ...q, y: q.y - 1 } : q));
     await client.put(`/projects/${pid}/parcels/${id}`).send({ data: { name: "Lot 118", crs: "EPSG:26191", parcelNumber: "118", points: moved }, revision: 1 });
     await client.post(`/projects/${pid}/parcels/${id}/transmit`);
     const after = (await client.get(`/projects/${pid}/steps/2`)).body;
@@ -1177,8 +1177,8 @@ describe("Archive de projet — « Sauvegarder projet JSON » / « Importer proj
     expect(archive.natif).toBeNull();
     // Les pièces : les deux documents de base de l'exemple (étapes 01 / 02, octets conservés) et la pièce ajoutée.
     expect(archive.stageAttachments.map((a: { stepNumber: number; name: string; size: number }) => [a.stepNumber, a.name, a.size])).toEqual([
-      [1, "118_exemple.kmz", 1566],
-      [2, "ZONE-I-5.pdf", 2271817],
+      [1, "118_exemple.kmz", 6468],
+      [2, "ZONE-I-5.pdf", 2474],
       [3, "ZONE-I-5 règlement.pdf", 21],
     ]);
     expect(archive.stageAttachments[2]).toMatchObject({ type: "application/pdf", dataUrl: expect.stringMatching(/^data:application\/pdf;base64,/) });
@@ -1360,8 +1360,8 @@ describe("Bilan Harmonie du bâtiment conçu (flow-v62) et références directio
     expect(v.analysis.rooms[0].points).toBeUndefined(); // les polygones restent côté serveur (plans SVG)
     expect(v.analysis.facts.parcelArea).toBeCloseTo(1345.5476, 3);
     expect(v.analysis.facts.inside).toBe(true);
-    expect(v.analysis.entry.trueBearing).toBeCloseTo(123.866, 2);
-    expect(v.georeference).toMatchObject({ latitude: expect.closeTo(33.70822, 4), longitude: expect.closeTo(-7.31968, 4), projectNorth: expect.closeTo(358.946, 2), hypothesis: true });
+    expect(v.analysis.entry.trueBearing).toBeCloseTo(123.701, 2);
+    expect(v.georeference).toMatchObject({ latitude: expect.closeTo(34.00823, 4), longitude: expect.closeTo(-7.61971, 4), projectNorth: expect.closeTo(358.781, 2), hypothesis: true });
     expect(v.analysis.issues.map((x: { id: string }) => x.id)).toEqual(["HEIGHT", "DENSITY", "MEZZ", "RAMP", "CONTEXT", "COMPASS", "FLYING"]);
     expect(v.analysis.stale).toBe(true); // la revue archivée de l'exemple porte une autre signature
     expect(v.review).toMatchObject({ version: "6.2.0", name: "P.118 — bilan du bâtiment conçu", counts: { levels: 6, rooms: 62, issues: 7 } });
@@ -1373,7 +1373,7 @@ describe("Bilan Harmonie du bâtiment conçu (flow-v62) et références directio
     expect(Object.keys(v.plans)).toEqual(["ss", "rdc", "mezz", "r1", "r2", "r3"]);
     expect(v.plans.rdc).toContain("Entrée H-ENTREE");
     expect(v.compass.status.ready).toBe(false);
-    expect(v.compass.values.facing).toBeCloseTo(123.866, 2);
+    expect(v.compass.values.facing).toBeCloseTo(123.701, 2);
     expect(v.natal.ready).toBe(false);
 
     // « Actualiser la revue de conception » : rattachée aux entrées courantes, l'ancienne archivée.
@@ -1423,10 +1423,10 @@ describe("Bilan Harmonie du bâtiment conçu (flow-v62) et références directio
     expect((await client.get(`/projects/${pid}/documents`)).body.documents.find((d: { kind: string }) => d.kind === "bilan-batiment").freshness).toBe("perime");
     expect((await client.get(`/projects/${pid}/analyses`)).body.checks.find((c: { id: string }) => c.id === "design:CONTEXT")).toMatchObject({ status: "conforme" });
     // « Collecter l'altitude indicative du centre » : posée sur le contexte, l'observation conservée, valeur incohérente refusée.
-    expect((await client.put(`/projects/${pid}/design-review/elevation`).send({ point: [-7.3196824, 33.7082212, "x"] })).status).toBe(400);
-    const centre = await client.put(`/projects/${pid}/design-review/elevation`).send({ point: [-7.3196824, 33.7082212, 42.5] });
+    expect((await client.put(`/projects/${pid}/design-review/elevation`).send({ point: [-7.6197111, 34.0082288, "x"] })).status).toBe(400);
+    const centre = await client.put(`/projects/${pid}/design-review/elevation`).send({ point: [-7.6197111, 34.0082288, 42.5] });
     expect(centre.status).toBe(200);
-    expect(centre.body.siteContext).toMatchObject({ satelliteObserved: true, elevation: { value: 42.5, unit: "m", coordinates: [-7.3196824, 33.7082212], source: "MapTiler Elevation API", quality: "service numérique, non relevé topographique" } });
+    expect(centre.body.siteContext).toMatchObject({ satelliteObserved: true, elevation: { value: 42.5, unit: "m", coordinates: [-7.6197111, 34.0082288], source: "MapTiler Elevation API", quality: "service numérique, non relevé topographique" } });
     expect((centre.body.events as { kind: string; label: string }[])[0]).toMatchObject({ kind: "maptiler", label: "Altitude indicative du centre collectée (service MapTiler)" });
     const archived = (await client.get(`/projects/${pid}/archive`)).body;
     expect(archived.project.siteContext).toMatchObject({ satelliteObserved: true, elevation: { value: 42.5 } });
@@ -1443,12 +1443,12 @@ describe("Bilan Harmonie du bâtiment conçu (flow-v62) et références directio
     expect((await other.put(`/projects/${pid}/design-review/observation`).send({ note: "Observation d'un intrus, assez longue pour passer." })).status).toBe(404);
   }, 30000);
 
-  it("computes a parcel georeference like the prototype's data (EPSG:26191 → WGS84, project north 358.946°)", () => {
-    const g = georeferenceFromParcel({ vertices: [[321946.82, 347183.88], [321954.11, 347215.38], [321995.84, 347186.25], [321978.68, 347161.67]], crs: "EPSG:26191", centroid: [321969.1332212173, 347187.4245213032] });
+  it("computes a parcel georeference like the prototype's data (EPSG:26191 → WGS84, project north 358.781°)", () => {
+    const g = georeferenceFromParcel({ vertices: [[294856.82, 380993.88], [294864.11, 381025.38], [294905.84, 380996.25], [294888.68, 380971.67]], crs: "EPSG:26191", centroid: [294879.1332212173, 380997.4245213032] });
     expect(g).not.toBeNull();
-    expect(g!.latitude).toBeCloseTo(33.708221167915354, 5);
-    expect(g!.longitude).toBeCloseTo(-7.319682410174416, 5);
-    expect(g!.projectNorth).toBeCloseTo(358.94606, 3);
+    expect(g!.latitude).toBeCloseTo(34.008228724024214, 5);
+    expect(g!.longitude).toBeCloseTo(-7.619711154897255, 5);
+    expect(g!.projectNorth).toBeCloseTo(358.78133, 3);
     expect(g!.hypothesis).toBe(true);
     expect(georeferenceFromParcel({ vertices: [[1, 2], [3, 4], [5, 6]], crs: "EPSG:9999" })).toBeNull();
   });

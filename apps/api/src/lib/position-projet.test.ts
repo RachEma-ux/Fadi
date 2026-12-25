@@ -25,7 +25,7 @@ describe("réponse sans la position du terrain", () => {
   ])("publication figée, %s : l'original reste intact et l'empreinte est dite contrôlée", (_cas, referenceSite, attendue) => {
     const publication = {
       empreinte: "e", rapport: {
-        cadre: { nom: "Étude", territoire: "Lieu-Fictif" }, referenceSite, contexteSite: { perimetres: [POINT] }, zoneEtude: { nom: "Zone B265-B268", surfaceM2: 1200, perimetre: [POINT] },
+        cadre: { nom: "Étude", territoire: "Lieu-Fictif" }, referenceSite, contexteSite: { perimetres: [POINT] }, zoneEtude: { nom: "Zone B1-B4", surfaceM2: 1200, perimetre: [POINT] },
         recit: [{ texte: "Vu à 30.7654321, -20.1234567" }], conclusion: "Favorable.",
       },
     };

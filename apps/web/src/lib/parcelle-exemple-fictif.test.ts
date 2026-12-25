@@ -1,5 +1,4 @@
 /** Exemple fictif de l'outil Parcelle : aucune position de la parcelle 118 dans le document, anciens contours toujours reconnus. */
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,19 +9,6 @@ import { adapterExempleFictif, EXEMPLE_FICTIF, REMPLACEMENTS_EXEMPLE_FICTIF } fr
 
 const lire = (chemin: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../..", chemin), "utf8");
 const html = lire("public/parcelle/index.html");
-
-/** Empreintes des bornes à écarter, arrondies au mètre : le témoin ne les recopie pas. */
-const ECARTEES = new Set([
-  "39966edf9d2882f8", "4d8e5e10d51f9d9e", "4cb0343c14b2909d", "39f0552607d7f299",
-  "3fe09672e3f44186",
-]);
-const empreinte = (x: string, y: string) =>
-  createHash("sha256").update(`borne ${Math.round(Number(x))} ${Math.round(Number(y))}`).digest("hex").slice(0, 16);
-/** Couples de nombres de six chiffres qui se suivent, comme dans un tableau, un objet ou un CSV à virgule décimale. */
-function positionsEcartees(texte: string): number {
-  const nombres = [...texte.matchAll(/(?<![\d.])\d{6}(?:[.,]\d{1,6})?(?!\d)/g)].map(([n]) => n.replace(",", "."));
-  return nombres.slice(1).filter((y, i) => ECARTEES.has(empreinte(nombres[i]!, y))).length;
-}
 
 interface Voie { id: string; edge: string[]; regulatory: { axis: number | null } }
 interface Parcelle { source: string; points: unknown[]; provenance: { kind: string }; frontage: { roads: Voie[] } }
@@ -39,18 +25,9 @@ const IMPORTE: [string, number, number][] = [["1", 0, 0], ["2", 16.847693, 23.18
 const importee = { source: "google-earth", provenance: { kind: "file", filename: "parcelle.kmz" } };
 
 describe("exemple fictif de l'outil Parcelle", () => {
-  it("le document et le script d'adaptation ne portent aucune borne de la parcelle 118", () => {
-    expect(positionsEcartees(html)).toBe(0);
-    expect(positionsEcartees(lire("scripts/parcelle-exemple-fictif.mjs"))).toBe(0);
-    // Ni commune écrite pour une parcelle, ni numéro de titre, ni nom d'une pièce d'origine.
+  // La position de chaque fichier suivi, ce document compris, est contrôlée par scripts/securite/analyse-secrets.mjs.
+  it("le document ne porte ni commune, ni numéro de titre, ni nom d'une pièce d'origine", () => {
     expect(/["']?commune["']?:["'](?!design-commune)[^"']|\bT\d{4,6}\b|P\d{3}_Site/.test(html)).toBe(false);
-  });
-
-  it("le témoin sait trouver une borne, au point ou à la virgule", () => {
-    const { x, y } = EXEMPLE_FICTIF.points[1];
-    ECARTEES.add(empreinte(String(x), String(y)));
-    expect(positionsEcartees(`{x:${x}.2,y:${y}.4}`)).toBe(1);
-    expect(positionsEcartees(`E.2;${x},2;${y},4`)).toBe(1);
   });
 
   it("l'exemple annonce la surface de ses bornes", () => {
@@ -80,6 +57,11 @@ describe("exemple fictif de l'outil Parcelle", () => {
         }
       }
     }
+  });
+
+  it("l'exemple P.118 garde sa voie sous ses nouveaux noms de bornes", () => {
+    const points = poser(S01).map((p) => ({ ...p, id: ({ "B.265": "B1", "B.266": "B2", "B.267": "B3", "B.268": "B4" } as Record<string, string>)[p.id]! }));
+    expect(relire({ source: "s01", points }).frontage.roads).toMatchObject([{ id: "frontage-s01", edge: ["B4", "B1"], regulatory: { axis: 10 } }]);
   });
 
   it("n'attribue aucune voie à un autre contour ni à une autre source", () => {

@@ -19,7 +19,7 @@ const horodatage = "2026-12-20T00:00:00Z"; // Même horloge de recette que Q01.
 
 function importerP118() {
   const source = readFileSync(new URL("../data/examples/p118-native-model.json", import.meta.url));
-  expect(createHash("sha256").update(source).digest("hex")).toBe("b16ad98cfa35eb2dcca780972ed52b3aca9d53c9cebb9af0501ce49f3334af82");
+  expect(createHash("sha256").update(source).digest("hex")).toBe("9f877fafdce9457fef9ff695a438cca48776726297e636d179ac25231d8ddf9f");
   const jeu = JSON.parse(source.toString("utf8")) as Exemple;
   // La suite Q01 vérifie l'égalité des modèles qualifié et public sur cette même pièce.
   // Avant l'import public, contrôler les deux listes brutes sans profiter des replis de l'importeur.

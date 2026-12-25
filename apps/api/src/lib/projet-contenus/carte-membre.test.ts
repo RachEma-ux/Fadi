@@ -5,8 +5,8 @@ import type { CouchePublique } from "./depot.js";
 
 const couche = (coucheId: string, versionId: string) => ({ coucheId, versionId, visible: true, opacite: 1, style: { mode: "simple", couleur: "#112233" }, filtre: { propriete: "nom", operateur: "egal", valeur: "Lieu secret" } });
 const maroc: CouchePublique = { id: "communes", version: "v1", titre: "Communes", ouest: -17, sud: 21, est: -1, nord: 36 };
-const voirie: CouchePublique = { id: "voirie", version: "v2", titre: "Voirie autour du site", ouest: -7.33, sud: 33.7, est: -7.31, nord: 33.72 };
-const composition = { ...COMPOSITION_INITIALE, camera: { lon: -7.319682, lat: 33.708221, zoom: 17, cap: 12 }, couches: [couche("communes", "v1"), couche("contour-prive", "v9"), couche("voirie", "v2")] };
+const voirie: CouchePublique = { id: "voirie", version: "v2", titre: "Voirie autour du site", ouest: -7.63, sud: 34.0, est: -7.61, nord: 34.02 };
+const composition = { ...COMPOSITION_INITIALE, camera: { lon: -7.619711, lat: 34.008229, zoom: 17, cap: 12 }, couches: [couche("communes", "v1"), couche("contour-prive", "v9"), couche("voirie", "v2")] };
 
 describe("carte montrée aux membres", () => {
   it("ne garde que les couches publiques, sans cadrage, zone, filtre ni couche privée", () => {

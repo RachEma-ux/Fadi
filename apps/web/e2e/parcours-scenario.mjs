@@ -459,7 +459,7 @@ await page.waitForSelector(".parcours-steps-summary");
 await page.waitForSelector(".seed888", { timeout: 10000 });
 const [kmzDl] = await Promise.all([page.waitForEvent("download"), page.locator('.seed888 a:has-text("118_exemple.kmz")').click()]);
 const kmzBytes = await (await import("node:fs/promises")).readFile(await kmzDl.path());
-check("exemple : « Documents de base intégrés » (118_exemple.kmz, ZONE-I-5.pdf, scénario étudié) → KMZ téléchargé intact (1 566 octets, archive zip)", (await page.locator(".seed888 a").allTextContents()).join(",") === "118_exemple.kmz,ZONE-I-5.pdf" && /Scénario étudié : P\.118/.test(await page.locator(".seed888 p").textContent()) && kmzBytes.length === 1566 && kmzBytes.subarray(0, 2).toString("latin1") === "PK");
+check("exemple : « Documents de base intégrés » (118_exemple.kmz, ZONE-I-5.pdf, scénario étudié) → KMZ téléchargé intact (6 468 octets, archive zip)", (await page.locator(".seed888 a").allTextContents()).join(",") === "118_exemple.kmz,ZONE-I-5.pdf" && /Scénario étudié : P\.118/.test(await page.locator(".seed888 p").textContent()) && kmzBytes.length === 6468 && kmzBytes.subarray(0, 2).toString("latin1") === "PK");
 await measure("ouverture de l'étape 02 de l'exemple (réponses renseignées, panneau Harmonie de l'exemple)", async () => {
   await page.goto(`${exampleUrl}?module=parcours&etape=2`);
   await page.waitForSelector(".reference-answers");
@@ -852,7 +852,7 @@ const bilanHtml = await (await import("node:fs/promises")).readFile(await bilanD
 check("bilan : « Rapport HTML ↓ » → Bilan_Harmonie_Batiment_V7.html (synthèse, plan, 74 zones, transmission)", bilanDl.suggestedFilename() === "Bilan_Harmonie_Batiment_V7.html" && bilanHtml.includes("<title>P.118 — Bilan Harmonie du bâtiment conçu · V7</title>") && bilanHtml.includes("Lecture des 74 zones") && bilanHtml.includes("<svg"));
 await page.locator('.design-review-fold button:has-text("Outils directionnels documentés")').click();
 await page.waitForSelector(".design-compass");
-check("références directionnelles : azimut 123,87° hérité de H-GEO + H-ENTREE, statut non prêt (références manquantes)", /^123\.866/.test(await page.locator('.design-compass input[type="number"]').first().inputValue()) && /"ready": false/.test(await page.locator(".design-compass .h7-json").textContent()));
+check("références directionnelles : azimut 123,70° hérité de H-GEO + H-ENTREE, statut non prêt (références manquantes)", /^123\.701/.test(await page.locator('.design-compass input[type="number"]').first().inputValue()) && /"ready": false/.test(await page.locator(".design-compass .h7-json").textContent()));
 await page.locator('.design-compass input[type="date"]').fill("2026-10-02");
 await page.locator('.design-compass input[type="number"]').nth(1).fill("2");
 await page.locator('.design-compass input[type="number"]').nth(2).fill("1.5");
@@ -874,7 +874,7 @@ let h01ref = await parcelleHarmonie();
 await page.waitForTimeout(800);
 const parcelFrame = page.frameLocator(".parcelle-tool iframe");
 check("étape 01 : l'outil Parcelle ouvre le fichier P.118 du projet (« Fichier enregistré », 4 bornes)", (await parcelFrame.locator("#file-status").textContent()) === "Fichier enregistré" && (await parcelFrame.locator("#points-body tr").count()) === 4);
-check("étape 01 : « Mes parcelles » liste 118_exemple.kmz · P.118 · El Mansouria · 1 345,55 m²", (await parcelFrame.locator("#parcel-list-body").textContent()).replace(/[\u202f\u00a0]/g, " ").includes("1 345,55 m²"));
+check("étape 01 : « Mes parcelles » liste 118_exemple.kmz · P.118 · Commune d’exemple · 1 345,55 m²", (await parcelFrame.locator("#parcel-list-body").textContent()).replace(/[\u202f\u00a0]/g, " ").includes("1 345,55 m²"));
 check("étape 01 : parcelle liée au modèle", (await page.locator(".parcelle-status").textContent()).includes("Parcelle liée au modèle"));
 await h01ref.locator(".h7-panel > summary").click();
 await page.waitForTimeout(500);
@@ -886,7 +886,7 @@ await page.goto(`${variantUrl}?module=parcours&etape=1`);
 h01 = await parcelleHarmonie();
 await page.waitForTimeout(800);
 await h01.locator(".h7-panel").evaluate((d) => { d.open = true; });
-check("variante étape 01 : « Harmonie · Site et paysage · 1 choix retenu(s) », schéma A, « Pourquoi ici » calculé sur la parcelle (approche B.265 → B.266, contexte arrière végétation)", (await h01.locator(".h7-panel > summary").textContent()).includes("Site et paysage · 1 choix retenu(s)") && (await h01.locator(".h7-site-svg svg").count()) === 1 && (await h01.locator(".h7-proposal").nth(0).locator("dd").nth(0).textContent()).includes("Approche étudiée depuis B.265 → B.266, hypothétique."));
+check("variante étape 01 : « Harmonie · Site et paysage · 1 choix retenu(s) », schéma A, « Pourquoi ici » calculé sur la parcelle (approche B1 → B2, contexte arrière végétation)", (await h01.locator(".h7-panel > summary").textContent()).includes("Site et paysage · 1 choix retenu(s)") && (await h01.locator(".h7-site-svg svg").count()) === 1 && (await h01.locator(".h7-proposal").nth(0).locator("dd").nth(0).textContent()).includes("Approche étudiée depuis B1 → B2, hypothétique."));
 // Modifier une borne dans l'outil : l'outil enregistre, Fadi transmet → conflit (bâtiment déjà dessiné), modèle non déplacé
 await page.evaluate(() => document.querySelector(".parcelle-tool iframe").contentWindow.ParcelPanels.reveal("fold-vertices"));
 const borneX = parcelFrame.locator("#points-body tr").nth(0).locator('input[data-field="x"]');
@@ -901,7 +901,7 @@ const npAfterConflict = await page.evaluate(async (pid) => {
   void parcels;
   return m.modele.site.parcelle?.sommets?.[0]?.cadastral?.x;
 }, variantPid);
-check("variante étape 01 : le modèle n'est pas déplacé par le conflit (B.266 inchangée)", Math.abs(npAfterConflict - 321946.82) < 1e-6, String(npAfterConflict));
+check("variante étape 01 : le modèle n'est pas déplacé par le conflit (B2 inchangée)", Math.abs(npAfterConflict - 294856.82) < 1e-6, String(npAfterConflict));
 await borneX.fill(borneBefore);
 await borneX.dispatchEvent("change");
 await page.waitForFunction(() => /Parcelle liée au modèle/.test(document.querySelector(".parcelle-status")?.textContent || ""), null, { timeout: 15000 }).catch(() => {});
@@ -932,7 +932,7 @@ await h01.locator('.h7-dialog-inline button:has-text("Utiliser cette clé")').cl
 await page.waitForFunction(() => /Clé disponible/.test(document.querySelector(".parcelle-tool iframe")?.contentDocument?.querySelector("#h7-map-status")?.textContent || ""), null, { timeout: 5000 });
 await h01.locator('.h7-maptiler button:has-text("Afficher le fond MapTiler")').click();
 await h01.locator("#h7-map-host .h7-map-tiles img").first().waitFor({ timeout: 10000 });
-check("variante étape 01 : « Afficher le fond MapTiler » → mosaïque de tuiles demandée au service (clé de l'utilisateur), contour source B.265… et variante de site C (4 zones, hypothèse) en superposition, crédit MapTiler", (await h01.locator("#h7-map-host .h7-map-tiles img").count()) > 0 && (await h01.locator("#h7-map-host polygon").count()) >= 5 && /B\.26/.test(await h01.locator("#h7-map-host svg").textContent()) && /Hypothèse C · /.test(await h01.locator("#h7-map-host svg").textContent()) && /© MapTiler.*Superposition : variante C hypothétique/.test(await h01.locator(".h7-map-credit").textContent()) && maptilerLog.includes("/maps/satellite/256/tiles.json"), (await h01.locator(".h7-map-credit").textContent()).slice(0, 160));
+check("variante étape 01 : « Afficher le fond MapTiler » → mosaïque de tuiles demandée au service (clé de l'utilisateur), contour source B1… et variante de site C (4 zones, hypothèse) en superposition, crédit MapTiler", (await h01.locator("#h7-map-host .h7-map-tiles img").count()) > 0 && (await h01.locator("#h7-map-host polygon").count()) >= 5 && /B1/.test(await h01.locator("#h7-map-host svg").textContent()) && /Hypothèse C · /.test(await h01.locator("#h7-map-host svg").textContent()) && /© MapTiler.*Superposition : variante C hypothétique/.test(await h01.locator(".h7-map-credit").textContent()) && maptilerLog.includes("/maps/satellite/256/tiles.json"), (await h01.locator(".h7-map-credit").textContent()).slice(0, 160));
 await h01.locator(".h7-maptiler").screenshot({ path: `${OUT}/01-desktop-maptiler.png` });
 await h01.locator('.h7-maptiler button:has-text("Collecter centre + sommets")').click();
 await page.waitForFunction(() => /points reçus · amplitude/.test(document.querySelector(".parcelle-tool iframe")?.contentDocument?.querySelector("#h7-map-status")?.textContent || ""), null, { timeout: 10000 });

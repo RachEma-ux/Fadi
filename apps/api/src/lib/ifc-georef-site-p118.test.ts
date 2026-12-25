@@ -184,10 +184,10 @@ describe("IFC-GEO : point de base tiré du site", () => {
     // Le dessin de P.118 est en Lambert moins centroïde, sans rotation : son axe vert est le nord du quadrillage.
     const site = (nord: number) => pointDeBaseDepuisSite({ latitude, longitude, nord }, true, SYSTEME, projeter(pointsAProjeterSite({ latitude, longitude, nord })))!.point;
     const ecart = (r: number) => Math.min(r, 360 - r);
-    expect(ecart(site(1.054).rotation)).toBeLessThan(0.002);
+    expect(ecart(site(1.2187).rotation)).toBeLessThan(0.002);
     // Témoin contraire : à 0°, la rotation serait la convergence entière ; comptée deux fois, elle vaudrait le double.
-    expect(ecart(site(0).rotation)).toBeCloseTo(1.054, 2);
-    const p = site(1.054);
+    expect(ecart(site(0).rotation)).toBeCloseTo(1.2187, 2);
+    const p = site(1.2187);
     expect(p.e).toBeCloseTo(centroid[0], 2);
     expect(p.n).toBeCloseTo(centroid[1], 2);
   });

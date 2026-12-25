@@ -223,8 +223,8 @@ try {
   // Une parcelle déjà enregistrée ne change pas à l'ouverture, qu'elle vienne de l'exemple ou d'un fichier.
   const bornes = [["B.266", 300000, 400000], ["B.267", 300007.29, 400031.5], ["B.268", 300049.02, 400002.37], ["B.265", 300031.86, 399977.79]].map(([id, x, y]) => ({ id, x, y }));
   for (const [code, data, source] of [
-    ["P.EX", { name: "Lot 118 · El Mansouria", source: "s01", provenance: { kind: "example" } }, "Source : exemple du dossier S01"],
-    ["P.118", { name: "118", source: "google-earth", provenance: { kind: "file", filename: "118_officiel.kmz" } }, "Source : fichier importé « 118_officiel.kmz »"],
+    ["P.EX", { name: "Lot 118 · Commune d’exemple", source: "s01", provenance: { kind: "example" } }, "Source : exemple du dossier S01"],
+    ["P.118", { name: "118", source: "google-earth", provenance: { kind: "file", filename: "118_exemple.kmz" } }, "Source : fichier importé « 118_exemple.kmz »"],
   ]) {
     const existant = await usager.appel("POST", "/projects", { code, name: "Parcelle déjà enregistrée" });
     const parcelle = `/projects/${existant.json.id}/parcels/${randomUUID()}`;

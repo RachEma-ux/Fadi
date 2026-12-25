@@ -1,7 +1,7 @@
 /**
  * Adaptation 6 de l'outil Parcelle, appliquée par `extract-parcelle.mjs` : un projet sans parcelle s'ouvre vide.
  *
- * Le prototype partait de l'exemple « Lot 118 · El Mansouria » (source S01) et l'enregistrait lui-même dans tout projet
+ * Le prototype partait de l'exemple « Lot 118 · Commune d’exemple » (source S01) et l'enregistrait lui-même dans tout projet
  * sans parcelle. Désormais :
  *
  * - l'ouverture n'écrit rien : « Aucune parcelle », avec « Importer » et « Ouvrir l'exemple » ;

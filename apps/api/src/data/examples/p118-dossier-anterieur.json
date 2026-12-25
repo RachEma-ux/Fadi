@@ -21,15 +21,15 @@
       "f12": "Terrain 40 × 50 m. Avec 5 m de retrait sur les quatre côtés à titre conservatoire : rectangle géométrique 30 × 40 = 1 200 m² ; le plafond d’emprise I5 ramène l’emprise maximale à 1 000 m². Scénario retenu : 900 m² d’emprise pour conserver une marge d’aménagement extérieur."
     },
     "3": {
-      "f1": "Benchmark 2026 : Mohammedia / El Mansouria et environnement économique Casablanca-Settat. Données web consultées en septembre 2026.",
+      "f1": "Benchmark 2026 : Mohammedia / commune du terrain et environnement économique Casablanca-Settat. Données web consultées en septembre 2026.",
       "f2": "PME, prestataires B2B, professions de services, équipes projet des filières industrielles/logistiques, organismes de formation et entreprises recherchant salles de réunion/formation.",
       "f3": "La région Casablanca-Settat compte 7,69 M d’habitants (RGPH 2024) et concentre une part majeure de l’activité nationale. Mohammedia est présentée par le CRI comme pôle industriel et logistique entre Casablanca et Rabat. Cela soutient une hypothèse de demande B2B, sans démontrer à lui seul l’absorption du projet.",
       "f4": "Offre à mesurer par enquête terrain. Benchmark web : 177 annonces de bureaux actives à Mohammedia selon esti.ma au 23/08/2026 ; médiane annoncée 104 MAD/m²/mois, fourchette courante 66–129. Ces données sont des annonces, pas des baux signés.",
-      "f5": "Bureaux Mohammedia : médiane 104 MAD/m²/mois (esti.ma, 177 annonces, 23/08/2026). Immobilier locatif général Mansouria : environ 68 MAD/m²/mois sur l’index Kaynly ; non directement comparable à des bureaux.",
+      "f5": "Bureaux Mohammedia : médiane 104 MAD/m²/mois (esti.ma, 177 annonces, 23/08/2026). Immobilier locatif général, commune du terrain : environ 68 MAD/m²/mois sur l’index Kaynly ; non directement comparable à des bureaux.",
       "f6": "Référence : esti.ma bureaux Mohammedia ; compléter par 10–15 comparables géolocalisés et appels d’agences avant décision d’investissement.",
       "f7": "Atout : proximité du bassin économique Mohammedia/Casablanca et des axes nationaux. L’accessibilité exacte de la parcelle 118 doit être validée sur voirie réelle.",
       "f8": "Positionnement : petit campus tertiaire modulable orienté services aux entreprises + formation, plutôt qu’immeuble de bureaux premium. Modules 80–250 m², espaces partagés et salles de formation.",
-      "f9": "Absorption locale, loyers réellement signés, profondeur de demande à El Mansouria, stationnement et visibilité commerciale non démontrés. Enquête primaire obligatoire avant GO ferme."
+      "f9": "Absorption locale, loyers réellement signés, profondeur de demande dans la commune du terrain, stationnement et visibilité commerciale non démontrés. Enquête primaire obligatoire avant GO ferme."
     },
     "4": {
       "f1": "Campus tertiaire modulable + centre de formation / innovation.",
@@ -215,25 +215,25 @@
   "georeference": {
     "parcelVertices": [
       [
-        321946.82,
-        347183.88
+        294856.82,
+        380993.88
       ],
       [
-        321954.11,
-        347215.38
+        294864.11,
+        381025.38
       ],
       [
-        321995.84,
-        347186.25
+        294905.84,
+        380996.25
       ],
       [
-        321978.68,
-        347161.67
+        294888.68,
+        380971.67
       ]
     ],
-    "latitude": 33.708221167915354,
-    "longitude": -7.319682410174416,
-    "projectNorth": 358.94606018541504,
+    "latitude": 34.008228724024214,
+    "longitude": -7.619711154897255,
+    "projectNorth": 358.7813316959399,
     "crs": "EPSG:26191",
     "method": "Conversion PROJ / EPSG:26191 → WGS84 ; azimut géodésique du segment +Y de 100 m au centroïde. Le système source reste une hypothèse, non un relevé de boussole.",
     "status": "hypothese de georeferencement",

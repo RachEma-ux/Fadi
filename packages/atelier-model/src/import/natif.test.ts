@@ -92,8 +92,8 @@ describe("importeur P.118 (section 6, R7 : rien d'omis, aucun arrondi)", () => {
     const parcelle = modele.site.parcelle!;
     expect(parcelle.crs).toBe("EPSG:26191");
     expect(parcelle.sommets).toHaveLength(4);
-    expect(parcelle.sommets[0]).toMatchObject({ id: "B.266", cadastral: { x: 321946.82, y: 347183.88, frame: "cadastral", crs: "EPSG:26191" } });
-    expect(parcelle.sommets[0]!.local.x).toBeCloseTo(321946.82 - parcelle.origineLocale.x, 9);
+    expect(parcelle.sommets[0]).toMatchObject({ id: "B2", cadastral: { x: 294856.82, y: 380993.88, frame: "cadastral", crs: "EPSG:26191" } });
+    expect(parcelle.sommets[0]!.local.x).toBeCloseTo(294856.82 - parcelle.origineLocale.x, 9);
     expect(parcelle.aire?.value).toBe(1345.5475500009647);
     expect(parcelle.aireOfficielle?.value).toBe(1346);
     expect(parcelle.champs["parcelNumber"]).toBe("118");

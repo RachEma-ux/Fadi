@@ -46,7 +46,7 @@
     {
       "id": "H-ACCES",
       "title": "Approche du site",
-      "value": "Côté B.265–B.266 retenu pour la démonstration ; pas de droit d’accès prétendu acquis. Organisation du terrain distincte des locaux.",
+      "value": "Côté B1–B2 retenu pour la démonstration ; pas de droit d’accès prétendu acquis. Organisation du terrain distincte des locaux.",
       "stages": "01–02",
       "status": "Hypothèse / réponse de scénario — pas une preuve de terrain"
     },
@@ -95,7 +95,7 @@
     {
       "id": "H-COMPASS",
       "title": "Lecture directionnelle",
-      "value": "Azimut de façade de travail ≈ 123,866° géographique depuis le modèle, non boussole. Déclinaison non utilisée ; pas de calcul Ba Zhai décisionnel dans ce cas collectif.",
+      "value": "Azimut de façade de travail ≈ 123,701° géographique depuis le modèle, non boussole. Déclinaison non utilisée ; pas de calcul Ba Zhai décisionnel dans ce cas collectif.",
       "stages": "10–11",
       "status": "Hypothèse / réponse de scénario — pas une preuve de terrain"
     },
@@ -145,14 +145,14 @@
       "title": "Parcelle / Site existant",
       "choice": "A",
       "headline": "Accueil extérieur lisible et service latéral",
-      "decision": "Conserver une arrivée dégagée côté B.265–B.266 ; protéger un espace extérieur de pause ; étudier une desserte latérale séparée. Le schéma porte uniquement sur le terrain.",
+      "decision": "Conserver une arrivée dégagée côté B1–B2 ; protéger un espace extérieur de pause ; étudier une desserte latérale séparée. Le schéma porte uniquement sur le terrain.",
       "why": "La forme S01 et les accès pressentis appellent une organisation lisible sans inventer les voisins.",
       "alternatives": "Un jardin prioritaire réduisant excessivement l’implantation ou des accès supplémentaires non acquis ne sont pas retenus.",
       "owner": "Maître d’ouvrage / programmiste — rôles de démonstration",
       "proof": "Fiche de décision EX-P118-01 ; démonstration sur données du modèle et hypothèses, non avis signé.",
       "result": {
-        "donnee": "P.118 — El Mansouria ; B.266 → B.267 → B.268 → B.265 ; contenance 1 346 m² ; aire calculée 1 345,55 m².",
-        "hypothese": "Accès étudié sur B.265–B.266 ; accueil dégagé, espace ouvert protégé et desserte latérale. Organisation du terrain seulement, sans distribution des bureaux. Le fond MapTiler est facultatif pour lire le cas ; scénario de contexte explicitement renseigné.",
+        "donnee": "P.118 — Commune d’exemple ; B2 → B3 → B4 → B1 ; contenance 1 346 m² ; aire calculée 1 345,55 m².",
+        "hypothese": "Accès étudié sur B1–B2 ; accueil dégagé, espace ouvert protégé et desserte latérale. Organisation du terrain seulement, sans distribution des bureaux. Le fond MapTiler est facultatif pour lire le cas ; scénario de contexte explicitement renseigné.",
         "raw": null
       },
       "sourceStatus": "Données du fichier + hypothèses explicites. Aucun relevé terrain, avis officiel ou engagement réel simulé."
@@ -500,7 +500,7 @@
   },
   "business": {
     "1": {
-      "summary": "[DONNÉE / CALCUL DU FICHIER SOURCE] P.118 — El Mansouria ; B.266 → B.267 → B.268 → B.265 ; contenance 1 346 m² ; aire calculée 1 345,55 m².\n[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Accès étudié sur B.265–B.266 ; accueil dégagé, espace ouvert protégé et desserte latérale. Organisation du terrain seulement, sans distribution des bureaux. Le fond MapTiler est facultatif pour lire le cas ; scénario de contexte explicitement renseigné."
+      "summary": "[DONNÉE / CALCUL DU FICHIER SOURCE] P.118 — Commune d’exemple ; B2 → B3 → B4 → B1 ; contenance 1 346 m² ; aire calculée 1 345,55 m².\n[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Accès étudié sur B1–B2 ; accueil dégagé, espace ouvert protégé et desserte latérale. Organisation du terrain seulement, sans distribution des bureaux. Le fond MapTiler est facultatif pour lire le cas ; scénario de contexte explicitement renseigné."
     },
     "2": {
       "f1": "[DONNÉE / CALCUL DU FICHIER SOURCE] Référence I5 incluse au dossier ; son application au site n’est pas une autorisation obtenue.",
@@ -510,20 +510,20 @@
       "f5": "[DONNÉE / CALCUL DU FICHIER SOURCE] Décalage de travail 5 m : enveloppe calculée 689,23 m² ; distances de l’emprise aux limites ≈ 5,148 m. Autorisation de la rampe distincte du contrôle du contour.",
       "f6": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Prévoir une étude de 12 places automobiles, dont 2 emplacements adaptés à vérifier, et 20 vélos ; privilégier accès collectif. Aucun emplacement sur voie publique n’est compté acquis. Ces nombres sont un programme-test, pas un ratio réglementaire.",
       "f7": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Tester l’absence de servitude incompatible pour étudier la variante ; exiger état foncier, plans réseaux et alignement avant engagement des travaux. Repli : déplacer le dispositif dans la zone admissible.",
-      "f8": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Accès public côté B.265–B.266 ; desserte technique latérale hors parvis. Aucun droit d’accès supplémentaire considéré acquis. Géomètre/architecte : vérification au jalon J1.",
+      "f8": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Accès public côté B1–B2 ; desserte technique latérale hors parvis. Aucun droit d’accès supplémentaire considéré acquis. Géomètre/architecte : vérification au jalon J1.",
       "f9": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Sol sans anomalie seulement dans le scénario de calcul ; pas constat. Diagnostics sol, eau, historique et nuisances prescrits ; la réserve financière ne prouve pas la constructibilité.",
       "f10": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Mandater l’architecte pour identifier autorité instructrice, destination recevable et pièces à déposer. Aucun numéro de permis fictif, aucun avis favorable simulé.",
       "f11": "[DONNÉE / CALCUL DU FICHIER SOURCE] Document ZONE-I-5.pdf intégré au fichier de départ ; S01 / 118_exemple.kmz. Références conservées comme pièces sources, portée territoriale et actualité à confirmer par l’équipe de projet.",
       "f12": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Retenir l’implantation de 673 m² comme base des études, non comme droit acquis. Poursuite limitée aux études ; hauteurs et rampe sont deux conditions bloquantes avant chantier."
     },
     "3": {
-      "f1": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Exercice de positionnement P.118, El Mansouria ; scénario arrêté au 28/09/2026, sans enquête réelle.",
+      "f1": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Exercice de positionnement P.118, Commune d’exemple ; scénario arrêté au 28/09/2026, sans enquête réelle.",
       "f2": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Formation continue pour adultes et équipes de PME ; usagers réguliers de bureaux, visiteurs sur rendez-vous, maintenance.",
       "f3": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Cible de 60 apprenants simultanés, 84 postes de travail proposés ; recette stabilisée de scénario 3,60 M MAD/an. Aucune précommercialisation ou solvabilité démontrée.",
       "f4": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Concurrence supposée présente ; modèle stressé par 10 % de vacance et 15 % de réduction des recettes unitaires. Aucune vacance locale mesurée n’est avancée.",
       "f5": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Budget de recettes : formation 1,80 M + bureaux 1,40 M + services 0,40 M MAD/an. Valeurs de démonstration choisies pour tester le calcul, pas relevé de prix ni conseil d’investissement.",
       "f6": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Comparer trois offres-types anonymes : bureau seul, centre de formation seul, ensemble mixte. Retenir le mixte pour la mutualisation et la diversité d’usage ; ce ne sont pas des transactions observées.",
-      "f7": "[DONNÉE / CALCUL DU FICHIER SOURCE] Coordonnées de travail WGS84 ≈ -7,319682 ; 33,708221, dérivées du S01 sous hypothèse EPSG:26191. Temps de trajet et desserte réelle non mesurés ; stratégie retenue : arrivées groupées et horaires décalés.",
+      "f7": "[DONNÉE / CALCUL DU FICHIER SOURCE] Coordonnées de travail WGS84 ≈ -7,619711 ; 34,008229, dérivées du S01 sous hypothèse EPSG:26191. Temps de trajet et desserte réelle non mesurés ; stratégie retenue : arrivées groupées et horaires décalés.",
       "f8": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Un lieu de formation lisible et des bureaux protégés des pointes d’affluence ; partager réunion, accueil et supports compatibles, pas les postes individuels par défaut.",
       "f9": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Choix arrêté pour montrer la démarche. Avant décision de construire : enquête auprès de trois opérateurs de formation et cinq entreprises, puis test des recettes au jalon J1 ; en cas d’insuffisance, réduire l’équipement initial."
     },
@@ -648,7 +648,7 @@
     },
     "16": {
       "f1": "[DONNÉE / CALCUL DU FICHIER SOURCE] Contour S01 disponible ; sa présence permet la géométrie, pas la confirmation du titre. Mandat géomètre/notaire fictif : pièces opposables au jalon J1.",
-      "f2": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Accès par B.265–B.266 retenu comme scénario ; servitudes et raccordement à la voirie à instruire. Sans droit d’accès confirmé, suspendre le scénario plutôt que le déclarer valide.",
+      "f2": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Accès par B1–B2 retenu comme scénario ; servitudes et raccordement à la voirie à instruire. Sans droit d’accès confirmé, suspendre le scénario plutôt que le déclarer valide.",
       "f3": "[DONNÉE / CALCUL DU FICHIER SOURCE] I5 du dossier conservé ; vérifier note site, destinations, hauteur et rampe avant permis. Aucun avis administratif réputé acquis.",
       "f4": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] BET et laboratoire : dossier sol et justification PT ; incohérence de hauteur portée en réserve critique. Aucun sondage ou essai fictivement réussi.",
       "f5": "[HYPOTHÈSE RETENUE POUR L’EXEMPLE] Capacité réseaux et contexte extérieur à relever. Hypothèses MapTiler distinguées des observations, capture ou altimétrie réelle non disponible.",
@@ -727,8 +727,8 @@
     "note": "Scénario A : approche latérale ouverte, arrière protégé par un filtre paysager projeté. Scénario B : voisin hypothétique de 12 m à 10 m pour l’étude des masques. Aucun de ces scénarios ne décrit une observation MapTiler réelle.",
     "observedAt": null,
     "geographic": {
-      "longitude": -7.319682410174416,
-      "latitude": 33.708221167915354,
+      "longitude": -7.619711154897255,
+      "latitude": 34.008228724024214,
       "source": "Conversion de travail EPSG:26191 depuis S01 — non relevé terrain",
       "at": "2026-09-30"
     }

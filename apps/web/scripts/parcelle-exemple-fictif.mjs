@@ -52,6 +52,14 @@ export const REMPLACEMENTS_EXEMPLE_FICTIF = [
     "const indicesDepuis=o=>imported118.map(([x,y])=>points.findIndex(p=>Math.hypot(Number(p.x)-Number(o.x)-x,Number(p.y)-Number(o.y)-y)<.04));\n" +
       "    const originalIndices=points.map(indicesDepuis).find(indices=>indices.every(i=>i>=0))||[-1];"],
 
+  // Bornes de l'exemple P.118 renommées B1 à B4 : sa voie suit leur nom.
+  [/  function frontage\(input,source\)\{\n/,
+    "  function frontage(input,source,bornes=[]){\n    // Voie de l'exemple : entre ses troisième et quatrième bornes, sous leur nom actuel (B4, B1) ou d'origine.\n    const coteS01=bornes.some(p=>p.id==='B4')&&bornes.some(p=>p.id==='B1')?['B4','B1']:['B.268','B.265'];\n"],
+  [/edge:\['B\.268','B\.265'\],anchor:null/,
+    "edge:coteS01,anchor:null"],
+  [/frontage:frontage\(linkedFrontage,source\),/,
+    "frontage:frontage(linkedFrontage,source,points),"],
+
   // Provenance de l'exemple : reconnue à la relecture, affichée, jamais « déclarée ».
   [/\['file','paste','manual','example'\]\.includes\(p\.kind\)/, "['file','paste','manual','example','fictif'].includes(p.kind)"],
   [/provenance\.kind==='example'\?'exemple du dossier S01'/, "provenance.kind==='fictif'?'exemple fictif':provenance.kind==='example'?'exemple du dossier S01'"],

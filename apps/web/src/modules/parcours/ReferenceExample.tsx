@@ -393,7 +393,7 @@ export function ReferenceHarmoniePanel({
                     <details className="ex81-fold">
                       <summary>Données de site déjà renseignées</summary>
                       <SiteAssumptions project={project} />
-                      <p>Géolocalisation de travail : longitude −7,319682 ; latitude 33,708221. Une clé MapTiler n’est pas nécessaire pour consulter le schéma et les choix.</p>
+                      <p>Géolocalisation de travail : longitude −7,619711 ; latitude 34,008229. Une clé MapTiler n’est pas nécessaire pour consulter le schéma et les choix.</p>
                       {/* « Carte MapTiler (connexion facultative) » (`A.showMap()`) : la carte du prototype, avec la clé de l'utilisateur. */}
                       <MapTilerCard projectId={projectId} step={step} active={retained} />
                     </details>

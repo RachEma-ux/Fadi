@@ -12,7 +12,7 @@
  * fichiers déjà présents sont enrichis (clés ajoutées), jamais réordonnés,
  * pour garder les diffs lisibles.
  */
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -302,21 +302,17 @@ writeJson("examples/p118-parcel.json", {
 // Le prototype les proposait au téléchargement sur la vue d'ensemble du projet d'exemple
 // (« Documents de base intégrés »). Fadi les rattache aux
 // sources des étapes 01 (parcelle) et 02 (réglementation) à l'import de l'exemple.
-const seedFiles = literalAfter(host, "const SEED888_FILES=");
-const pdfB64 = seedFiles.match(/pdf:'([A-Za-z0-9+/=]+)'/)[1];
-const pdf = Buffer.from(pdfB64, "base64");
-mkdirSync(join(DATA, "examples/files"), { recursive: true });
-// La parcelle de l'exemple est une pièce placée à une position fictive, gardée telle quelle dans le dépôt : l'extraction ne l'écrit jamais.
+// Les deux documents de l'exemple (parcelle à une position fictive, règlement fictif) sont gardés tels quels dans le dépôt : l'extraction ne les écrit jamais.
 const kmzExemple = readFileSync(join(DATA, "examples/files/118_exemple.kmz"));
-writeFileSync(join(DATA, "examples/files/ZONE-I-5.pdf"), pdf);
+const pdf = readFileSync(join(DATA, "examples/files/ZONE-I-5.pdf"));
 writeJson("examples/p118-base-documents.json", {
   sourceVersion: SOURCE_VERSION,
   sourceBlock: "SEED888_FILES (dlSeed888) — « Documents de base intégrés » de la vue d'ensemble du projet d'exemple",
   exampleId: exemple.id,
   caption: "Scénario étudié : P.118 — pôle tertiaire, services aux entreprises & formation.",
   files: [
-    { file: "118_exemple.kmz", name: "118_exemple.kmz", type: "application/vnd.google-earth.kmz", size: kmzExemple.length, sha256: createHash("sha256").update(kmzExemple).digest("hex"), stepNumber: 1, note: "Parcelle d’exemple, position fictive : doc.kml, bornes Lambert et WGS84 (CSV), notice" },
-    { file: "ZONE-I-5.pdf", name: "ZONE-I-5.pdf", type: "application/pdf", size: pdf.length, sha256: createHash("sha256").update(pdf).digest("hex"), stepNumber: 2, note: "Règlement de la zone I — secteur I5 (source des réponses de l'étape 02)" },
+    { file: "118_exemple.kmz", name: "118_exemple.kmz", type: "application/vnd.google-earth.kmz", size: kmzExemple.length, sha256: createHash("sha256").update(kmzExemple).digest("hex"), stepNumber: 1, note: "Parcelle d’exemple, position fictive : doc.kml, bornes Lambert et WGS84 (CSV), notice, calcul de contenances fictif (PDF)" },
+    { file: "ZONE-I-5.pdf", name: "ZONE-I-5.pdf", type: "application/pdf", size: pdf.length, sha256: createHash("sha256").update(pdf).digest("hex"), stepNumber: 2, note: "Règlement d’exemple (fictif), zone I — secteur I5 (source des réponses de l'étape 02)" },
   ],
 });
 

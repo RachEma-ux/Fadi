@@ -24,7 +24,7 @@ const SEPARATEURS = [" · ", " — ", " : ", " ; ", " – "];
 const echapper = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /**
  * Nombres français écrits à l'anglaise : virgule décimale en point, puis groupes de milliers (espace fine, insécable ou
- * normalisée entre groupes de trois chiffres) séparés par une virgule. Un nombre collé à une lettre (code « B265 268 »)
+ * normalisée entre groupes de trois chiffres) séparés par une virgule. Un nombre collé à une lettre (code « B120 268 »)
  * n'est jamais regroupé.
  */
 const decimales = (s: string) => s.replace(/(\d),(\d)/g, "$1.$2")

@@ -14,8 +14,8 @@ import { modeleVide, poserContexteSite } from "@parcours/sandbox-planche-model";
 import { coucheBati, coucheContexte, lireContexte } from "../../modules/sandbox/planche/contexte-geodata";
 
 /** Fenêtre de P.118 (ouest, sud, est, nord), celle du connecteur GL-OSM. */
-const EMPRISE = [-7.325328, 33.703494, -7.31399, 33.712969] as const;
-const E = { latitude: 33.7082315, longitude: -7.319659, nord: 0 };
+const EMPRISE = [-7.62536, 34.003488, -7.61402, 34.01299] as const;
+const E = { latitude: 34.0082391, longitude: -7.619688, nord: 0 };
 const T = new Date("2026-12-22T04:00:00Z");
 
 /** Fiche de connecteur livrée (relue en PR), lue comme le fait l'API : octets, empreinte SHA-256, schéma. */

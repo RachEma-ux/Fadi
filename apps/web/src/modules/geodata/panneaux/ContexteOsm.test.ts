@@ -13,9 +13,9 @@ import { CarteCoucheOsm, commandeCarteOsm, LegendeOsm, RACCOURCIS_CARTE_OSM, Rub
 const maille = (m: string, x: Partial<MailleOsmRecue> = {}): MailleOsmRecue => ({
   maille: m, etat: "lue", motif: null, cache: false, baseOsm: "2026-12-22T03:00:00Z", lueLe: "2026-12-22T03:12:00Z", nbObjets: 1, ecartes: 0, perimee: false, ...x,
 });
-const MAILLES = ["-732_3369", "-731_3369", "-730_3369", "-732_3370", "-731_3370", "-730_3370", "-732_3371", "-731_3371", "-730_3371"];
+const MAILLES = ["-762_3399", "-761_3399", "-760_3399", "-762_3400", "-761_3400", "-760_3400", "-762_3401", "-761_3401", "-760_3401"];
 const lecture = (mailles: MailleOsmRecue[], x: Partial<LectureOsmRecue> = {}): LectureOsmRecue => ({
-  couche: "voirie", coucheId: "osm-emprise-voirie", bloc: [-7.32, 33.69, -7.29, 33.72], mailles, sitePriveActif: false, fournisseurConfigure: true,
+  couche: "voirie", coucheId: "osm-emprise-voirie", bloc: [-7.62, 33.99, -7.59, 34.02], mailles, sitePriveActif: false, fournisseurConfigure: true,
   budget: { faites: 12, parJour: 50 }, attribution: "© contributeurs OpenStreetMap (ODbL)",
   fiche: { etat: "valide", cle: "osm-contexte-emprise", empreinte: "a".repeat(64), mention: "Contenu OpenStreetMap, non vérifié", motif: null },
   liens: { copyright: "https://www.openstreetmap.org/copyright", correction: "https://www.openstreetmap.org/fixthemap" },
@@ -64,9 +64,9 @@ describe("GEO-OSM, carte d'une couche", () => {
 
   it("zoom insuffisant : le résumé le dit et aucune lecture n'est demandée", () => {
     expect(resumeOsm("bati", etat(), 14)).toBe("Visible à partir du zoom 15.");
-    expect(doitLire("bati", etat(), 14, [-7.32, 33.69, -7.29, 33.72])).toBe(false);
-    expect(doitLire("bati", etat(), 15, [-7.32, 33.69, -7.29, 33.72])).toBe(true);
-    expect(doitLire("voirie", etat({ lecture: lecture([]) }), 14, [-7.32, 33.69, -7.29, 33.72])).toBe(false);
+    expect(doitLire("bati", etat(), 14, [-7.62, 33.99, -7.59, 34.02])).toBe(false);
+    expect(doitLire("bati", etat(), 15, [-7.62, 33.99, -7.59, 34.02])).toBe(true);
+    expect(doitLire("voirie", etat({ lecture: lecture([]) }), 14, [-7.62, 33.99, -7.59, 34.02])).toBe(false);
   });
 
   it("rubrique : deux couches, chacune avec sa propre icône", () => {

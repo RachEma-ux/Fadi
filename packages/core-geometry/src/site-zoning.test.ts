@@ -5,10 +5,10 @@ import type { Point2 } from "./geometry.js";
 
 // Bornes S01 de P.118 (EPSG:26191, mètres) — données du fichier source, pas inventées.
 const S01: Point2[] = [
-  [321946.82, 347183.88],
-  [321954.11, 347215.38],
-  [321995.84, 347186.25],
-  [321978.68, 347161.67],
+  [294856.82, 380993.88],
+  [294864.11, 381025.38],
+  [294905.84, 380996.25],
+  [294888.68, 380971.67],
 ];
 const o = vertexCentroid(S01);
 const local: Point2[] = S01.map((p) => [p[0] - o[0], p[1] - o[1]]);

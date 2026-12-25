@@ -31,7 +31,7 @@ const transport = (async (_url: string, init: { body: string }) => {
 }) as unknown as TransportOsm;
 
 /** Emprise synthétique d'un site privé (aucun site réel). */
-const VUE = [-7.3253, 33.7035, -7.3140, 33.7130] as const;
+const VUE = [-7.6253, 34.0035, -7.6140, 34.0130] as const;
 
 async function temoin(pool: Pool) {
   const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
@@ -71,7 +71,7 @@ async function temoin(pool: Pool) {
     assert.ok((await entreesCatalogueOsm(eb.id)).length > 0, "B a son entrée de catalogue");
 
     // Planche : le refus 409 de A liste les mêmes mailles à lire que celui de C ; B reçoit les objets.
-    const planche = `/couches/osm-emprise-voirie/objets-emprise?version=osm-emprise-voirie-lecture&bbox=${[-7.319, 33.704, -7.315, 33.712].join(",")}`;
+    const planche = `/couches/osm-emprise-voirie/objets-emprise?version=osm-emprise-voirie-lecture&bbox=${[-7.619, 34.004, -7.615, 34.012].join(",")}`;
     const [pa, pb, pc] = [await appel("a", planche), await appel("b", planche), await appel("c", planche)];
     assert.equal(pa.status, 409);
     assert.deepEqual(pa, pc);
@@ -80,7 +80,7 @@ async function temoin(pool: Pool) {
     // T12-2, compte d'une couche pour un jeu de contexte : même règle. Pour A, les mailles lues par B sont « non lues »
     // (non évalué, motif maille-non-lue), comme pour C ; B a son compte.
     const v = { id: "osm-emprise-voirie", version: "osm-emprise-voirie-lecture" };
-    const emprisePlanche = [-7.319, 33.704, -7.315, 33.712] as const;
+    const emprisePlanche = [-7.619, 34.004, -7.615, 34.012] as const;
     const [ca, cb, cc] = [await compterObjets(a, v.id, v.version, emprisePlanche, null), await compterObjets(b, v.id, v.version, emprisePlanche, null),
       await compterObjets(c, v.id, v.version, emprisePlanche, null)];
     assert.deepEqual([(ca as { etat: string }).etat, (ca as { motif?: string }).motif], ["non-evalue", "maille-non-lue"]);
