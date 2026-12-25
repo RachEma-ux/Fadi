@@ -7,7 +7,7 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { facteurEnsemble, type Exploration, type Vec3, approcherExploration, cameraExploration, deplacerExploration, ouvrirExploration, toucheExploration, tournerExploration, CLE_CIEL_UNIFORME, eclairageUniforme, directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { type VueLecteur, dureeRetour, facteurEnsemble, vueDuRetour, type Exploration, approcherExploration, cameraExploration, deplacerExploration, ouvrirExploration, toucheExploration, tournerExploration, CLE_CIEL_UNIFORME, eclairageUniforme, directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { creerCiel, creerReflets, preparerReflet, type Reflets } from "./ciel-reflets";
@@ -164,8 +164,6 @@ interface PropsLecteur {
   readonly profilInitial?: ProfilRendu;
 }
 
-const melanger = (a: Vec3, b: Vec3, k: number): Vec3 => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k });
-
 export function LecteurPresentation({ charger, versionInitiale, telephone, onQuitter, onVersion,
   ambiance = AMBIANCE_NEUTRE, afficherProfils, profilInitial = "technique" }: PropsLecteur) {
   const profilsRendu = afficherProfils !== undefined;
@@ -206,13 +204,12 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   }, [profilsRendu]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [plan, setPlan] = useState(0);
-  // Exploration libre : la progression du récit attend où elle est ; `poids` ramène la caméra au récit sans à-coup.
+  // Exploration libre : la progression du récit attend où elle est ; le retour ramène la vue au récit sans à-coup.
   const [libre, setLibre] = useState<Exploration["mode"] | null>(null);
   const exploration = useRef<Exploration | null>(null);
-  const poids = useRef(0);
-  const montree = useRef<{ position: Vec3; cible: Vec3 } | null>(null);
-  /** Caméra du récit telle que posée à la dernière image, son plan et sa progression. */
-  const recitPose = useRef<{ position: Vec3; cible: Vec3; rang: number; progression: number } | null>(null);
+  const retour = useRef<{ mode: Exploration["mode"]; depart: VueLecteur; k: number } | null>(null);
+  /** Vue montrée à la dernière image, avec le plan et la progression du récit. */
+  const posee = useRef<(VueLecteur & { rang: number; progression: number }) | null>(null);
   const quitter = useRef(onQuitter);
   quitter.current = onQuitter;
   const signaler = useRef(onVersion);
@@ -526,15 +523,16 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           if (cadre.dx || cadre.dy) camera.setViewOffset(r.width, r.height, -cadre.dx, -cadre.dy, r.width, r.height);
           else if (camera.view?.enabled) camera.clearViewOffset();
           const brute = reduit ? cameraLecteurSansTransition(s, courante) : cameraLecteur(s, courante);
-          const recit = brute && reculerCamera(brute, recul);
-          recitPose.current = recit && { ...recit, rang, progression: courante };
-          const libre = exploration.current;
-          if (!libre && poids.current > 0) poids.current = reduit || poids.current < 0.002 ? 0 : amortir(poids.current, 0, dt);
-          const quittee = montree.current;
-          const cam = libre ? cameraExploration(libre) : recit && quittee && poids.current > 0
-            ? { position: melanger(recit.position, quittee.position, poids.current), cible: melanger(recit.cible, quittee.cible, poids.current) }
-            : recit;
-          const champ = libre?.champ ?? s.vol.champDeVision;
+          const recule = brute && reculerCamera(brute, recul);
+          const recit = recule && { position: recule.position, cible: recule.cible, champ: s.vol.champDeVision };
+          const libre = exploration.current, r0 = retour.current;
+          if (r0 && recit) {
+            r0.k += reduit ? 1 : dt / dureeRetour(r0.depart, recit);
+            if (r0.k >= 1) retour.current = null;
+          }
+          const cam = libre ? { ...cameraExploration(libre), champ: libre.champ } : recit && retour.current ? vueDuRetour(retour.current.mode, retour.current.depart, recit, retour.current.k) : recit;
+          posee.current = cam && { ...cam, rang, progression: courante };
+          const champ = cam?.champ ?? s.vol.champDeVision;
           if (camera.fov !== champ) {
             camera.fov = champ;
             camera.updateProjectionMatrix();
@@ -665,20 +663,20 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   }, [charger, version]);
 
   const explorer = () => {
-    const recit = recitPose.current;
-    const p = recit && scene?.plans[recit.rang];
-    if (!scene || !recit || !p) return;
-    visee.current = recit.progression;
-    poids.current = 0;
-    exploration.current = ouvrirExploration(recit, p.nature, scene.vol.champDeVision);
+    const vue = posee.current;
+    const p = vue && scene?.plans[vue.rang];
+    if (!scene || !vue || !p) return;
+    visee.current = vue.progression;
+    retour.current = null;
+    exploration.current = ouvrirExploration(vue, p.nature, scene.vol.champDeVision);
     setLibre(exploration.current.mode);
     hote.current?.focus({ preventScroll: true });
   };
   const reprendre = () => {
-    if (!exploration.current) return;
-    montree.current = cameraExploration(exploration.current);
+    const x = exploration.current;
+    if (!x) return;
+    retour.current = { mode: x.mode, depart: { ...cameraExploration(x), champ: x.champ }, k: 0 };
     exploration.current = null;
-    poids.current = 1;
     setLibre(null);
     hote.current?.focus({ preventScroll: true });
   };
@@ -725,7 +723,10 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     };
     const surGlisse = (e: PointerEvent) => {
+      // Relâchement jamais reçu (fenêtre quittée) : une souris sans bouton appuyé ne tient plus rien.
+      if (e.pointerType === "mouse" && e.buttons === 0) return surLache(e);
       if (exploration.current) return void (exploration.current = explorerDuDoigt(e, exploration.current));
+      if (pointeurs.has(e.pointerId)) pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (doigt === null) return;
       visee.current = defilerLecteur(visee.current, doigt - e.clientY, PAR_PIXEL_DOIGT);
       doigt = e.clientY;
@@ -737,9 +738,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     const surTouche = (e: KeyboardEvent) => {
       if (profilsOuvertsRef.current && e.key === "Escape") return;
       if ((e.target as HTMLElement | null)?.closest?.("[data-planche-profils]")) return;
+      // Avec Ctrl, Cmd ou Alt : au navigateur (agrandir la page), jamais à la Planche dessous.
+      if (e.ctrlKey || e.metaKey || e.altKey) return void e.stopPropagation();
       const x = exploration.current;
       const suite = x && toucheExploration(x, e.key);
-      if (e.key.toLowerCase() === "e" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key.toLowerCase() === "e") {
         if (!e.repeat) gestes.current[x ? "reprendre" : "explorer"]();
       } else if (suite) exploration.current = suite;
       else if (e.key === "Escape") {
