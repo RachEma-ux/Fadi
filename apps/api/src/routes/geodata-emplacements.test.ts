@@ -36,6 +36,11 @@ describe("GeoData — emplacements (Emplacements Projets)", () => {
     const perimee = await a.put(`${API}/${id}`).send({ revisionAttendue: 1, lieu: "X", latitude: 0, longitude: 0 });
     expect(perimee.status).toBe(409);
     expect(perimee.body.revisionCourante).toBe(2);
+    // Nord et altitude vidés : absents, jamais zéro ; la source et le statut de l'altitude partent avec elle.
+    const source = await a.put(`${API}/${id}`).send({ revisionAttendue: 2, lieu: "Casa", latitude: 33.6, longitude: -7.6, altitude: 12.5, altitudeSource: "Plan", altitudeStatut: "estimee", nord: 10 });
+    expect(source.body).toMatchObject({ altitudeSource: "Plan", altitudeStatut: "estimee", revision: 3 });
+    const vide = await a.put(`${API}/${id}`).send({ revisionAttendue: 3, lieu: "Casa", latitude: 33.6, longitude: -7.6 });
+    expect(vide.body).toMatchObject({ altitude: null, altitudeSource: null, altitudeStatut: null, nord: null, revision: 4 });
     expect((await a.delete(`${API}/${id}`)).status).toBe(204);
     expect((await a.get(`${API}/${id}`)).status).toBe(404);
   });

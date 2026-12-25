@@ -60,7 +60,8 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 - **Écrans GeoData (25 décembre 2026)** : branche `claude/project-thread-mubwy4-ecrans`, posée sur `-defauts`. L'altitude
   d'un emplacement peut porter sa source et son statut (déclarée ou estimée), deux informations facultatives : un
-  emplacement ancien reste « non précisé », une altitude effacée les emporte (migration 0157). Rechercher des coordonnées
+  emplacement ancien reste « non précisé », une altitude effacée les emporte, un nord
+  laissé vide est « non précisé » (migration 0157). Rechercher des coordonnées
   cadre la carte au zoom 17 ; les repères de pli sont des icônes ; une couche visible en contours seuls le dit.
   Limite : la Planche qui ouvre un emplacement n'en reçoit pas encore la source ni le statut. DB-3 en CI seulement.
 

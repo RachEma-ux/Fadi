@@ -22,13 +22,16 @@ export class ErreurEmplacementsGeoData extends Error {
   }
 }
 
-/** Réponse de l'API relue au format de la Planche ; `null` si elle n'en est pas un. */
+/**
+ * Réponse de l'API relue au format de la Planche ; `null` si elle n'en est pas un. Un nord non précisé dans
+ * GeoData laisse le dessin sur son axe, sans statut du nord : la Planche le dit « non précisé ».
+ */
 export function lireEmplacementGeoData(v: unknown): EmplacementGeoDataLu | null {
   if (typeof v !== "object" || v === null) return null;
   const r = v as Record<string, unknown>;
   if (typeof r["id"] !== "string") return null;
   const e = {
-    latitude: r["latitude"], longitude: r["longitude"], nord: r["nord"],
+    latitude: r["latitude"], longitude: r["longitude"], nord: r["nord"] ?? 0,
     ...(typeof r["altitude"] === "number" ? { altitude: r["altitude"] } : {}),
     ...(typeof r["lieu"] === "string" && r["lieu"] ? { lieu: r["lieu"] } : {}),
   };

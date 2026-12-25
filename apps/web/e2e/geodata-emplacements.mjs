@@ -60,10 +60,10 @@ check("lien « Ouvrir dans Planche »", /^\/sandbox\?emplacement-geodata=gdempl_
 // Emplacement enregistré avant ces deux informations : il reste sans statut, jamais « déclaré » d'office.
 const ancien = await page.evaluate(async () => {
   const r = await fetch("/geodata/api/emplacements", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-    body: JSON.stringify({ lieu: "Ancien", latitude: 30, longitude: -12, altitude: 12, nord: 0 }) });
+    body: JSON.stringify({ lieu: "Ancien", latitude: 30, longitude: -12, altitude: 12 }) });
   return { statut: r.status, corps: await r.json() };
 });
-check("emplacement sans source ni statut : accepté, rien n'est ajouté", ancien.statut === 201 && ancien.corps.altitudeSource === null && ancien.corps.altitudeStatut === null, JSON.stringify(ancien).slice(0, 220));
+check("emplacement sans source ni statut : accepté, rien n'est ajouté", ancien.statut === 201 && ancien.corps.altitudeSource === null && ancien.corps.altitudeStatut === null && ancien.corps.nord === null, JSON.stringify(ancien).slice(0, 220));
 
 await page.locator("[data-gd-emplacement-planche]").first().click();
 await page.waitForURL(/\/sandbox/);

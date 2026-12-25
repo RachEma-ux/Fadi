@@ -48,7 +48,7 @@ const texte = (n: number | null | undefined, decimales = 6): string => (n === nu
 const saisieDe = (e: EmplacementGeoData): Saisie => ({ lieu: e.lieu, latitude: texte(e.latitude), longitude: texte(e.longitude), altitude: texte(e.altitude, 2),
   altitudeSource: e.altitudeSource ?? "", altitudeStatut: e.altitudeStatut ?? "", nord: texte(e.nord, 2) });
 const message = (e: unknown) => (e instanceof ErreurGeoData ? e.message : "Opération impossible.");
-const coordonnees = (e: EmplacementGeoData) => `${texte(e.latitude)}° N, ${texte(e.longitude)}° E${e.altitude === null ? "" : ` · ${texte(e.altitude, 2)} m`}`;
+const coordonnees = (e: EmplacementGeoData) => `${texte(e.latitude)}° N, ${texte(e.longitude)}° E`;
 
 /** Statuts proposés ; « non précisé » reste le choix de départ, rien n'est supposé (F9-012). */
 const STATUTS_ALTITUDE = [["", "Non précisé"], ["declaree", "Déclarée"], ["estimee", "Estimée"]] as const;
@@ -147,7 +147,7 @@ export function PanneauEmplacements(p: {
         {liste?.map((e) => (
           <li key={e.id} className="gd-carte-couche" aria-current={edite?.id === e.id ? "true" : undefined} data-gd-emplacement={e.id}>
             <strong translate="no">{e.lieu}</strong>
-            <p className="gd-discret"><span translate="no">{coordonnees(e)}</span> · <span>{`nord ${texte(e.nord, 2)}°`}</span></p>
+            <p className="gd-discret"><span>{coordonnees(e)}</span>{e.altitude !== null && <> · <span>{`${texte(e.altitude, 2)} m`}</span></>} · <span>{e.nord === null ? "nord non précisé" : `nord ${texte(e.nord, 2)}°`}</span></p>
             {e.altitude !== null && <p className="gd-discret" data-gd-emplacement-altitude={e.altitudeStatut ?? "non-precise"}>
               <span>{e.altitudeStatut ? LIBELLES_STATUT[e.altitudeStatut] : "Statut de l'altitude non précisé"}</span>
               {e.altitudeSource && <>{" · "}<span translate="no">{e.altitudeSource}</span></>}

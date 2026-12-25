@@ -21,8 +21,8 @@ export interface EmplacementGeoData {
   readonly altitudeSource: string | null;
   /** Statut choisi par la personne ; `null` = non précisé, jamais supposé. Jamais sans altitude. */
   readonly altitudeStatut: StatutAltitudeGeoData | null;
-  /** Nord vrai : angle en degrés depuis l'axe vert de la Planche, sens horaire (0 à 360 exclu). */
-  readonly nord: number;
+  /** Nord vrai : angle en degrés depuis l'axe vert de la Planche, sens horaire (0 à 360 exclu) ; `null` = non précisé, jamais zéro. */
+  readonly nord: number | null;
 }
 
 export type ChampEmplacementGeoData = keyof EmplacementGeoData;
@@ -48,9 +48,9 @@ export function validerEmplacementGeoData(v: unknown): { readonly ok: true; read
   const altitudeSource = lue.trim() || null;
   const statut = e["altitudeStatut"] ?? null;
   if ((statut !== null && statut !== "declaree" && statut !== "estimee") || (statut !== null && altitude === null)) return { ok: false, champ: "altitudeStatut" };
-  const nord = e["nord"] === undefined || e["nord"] === null ? 0 : e["nord"];
-  if (!fini(nord)) return { ok: false, champ: "nord" };
-  return { ok: true, emplacement: { lieu, latitude: e["latitude"], longitude: e["longitude"], altitude, altitudeSource, altitudeStatut: statut, nord: normaliserNordGeoData(Number(normaliserNordGeoData(nord).toFixed(6))) } };
+  const nord = e["nord"] === undefined || e["nord"] === null ? null : e["nord"];
+  if (nord !== null && !fini(nord)) return { ok: false, champ: "nord" };
+  return { ok: true, emplacement: { lieu, latitude: e["latitude"], longitude: e["longitude"], altitude, altitudeSource, altitudeStatut: statut, nord: nord === null ? null : normaliserNordGeoData(Number(normaliserNordGeoData(nord).toFixed(6))) } };
 }
 
 const lireNombre = (s: string): number | null => {
@@ -67,7 +67,7 @@ export function lireSaisieEmplacementGeoData(s: { readonly lieu: string; readonl
   if (longitude === null) return { ok: false, champ: "longitude" };
   const altitude = s.altitude.trim() === "" ? null : lireNombre(s.altitude);
   if (altitude === null && s.altitude.trim() !== "") return { ok: false, champ: "altitude" };
-  const nord = s.nord.trim() === "" ? 0 : lireNombre(s.nord);
-  if (nord === null) return { ok: false, champ: "nord" };
+  const nord = s.nord.trim() === "" ? null : lireNombre(s.nord);
+  if (nord === null && s.nord.trim() !== "") return { ok: false, champ: "nord" };
   return validerEmplacementGeoData({ lieu: s.lieu, latitude, longitude, altitude, altitudeSource: s.altitudeSource, altitudeStatut: s.altitudeStatut || null, nord });
 }

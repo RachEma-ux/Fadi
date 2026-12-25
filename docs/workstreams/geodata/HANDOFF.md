@@ -20,7 +20,8 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 - **Écrans GeoData (25 décembre 2026)** : branche `claude/project-thread-mubwy4-ecrans`, posée sur `-defauts`. L'altitude
   d'un emplacement peut porter sa source et son statut (déclarée ou estimée), deux informations facultatives : un
-  emplacement ancien reste « non précisé », une altitude effacée les emporte (migration 0157). Rechercher des coordonnées
+  emplacement ancien reste « non précisé », une altitude effacée les emporte, un nord
+  laissé vide est « non précisé » (migration 0157). Rechercher des coordonnées
   cadre la carte au zoom 17 ; les repères de pli sont des icônes ; une couche visible en contours seuls le dit.
   Prochaine action : relecture, PR après `-defauts`, puis porter source et statut jusqu'à la Planche.
 
