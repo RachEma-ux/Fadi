@@ -218,6 +218,19 @@ describe("numérotation des assemblages à plusieurs niveaux (DA-10-15)", () => 
     expect(Object.values(e.objets).some((o) => o.classe === "liaison")).toBe(false);
   });
 
+  it("changer d'étage un assemblage emporte ses pièces et ses sous-assemblages, en une seule annulation", () => {
+    const e = lot(arbre(), { type: "niveau.creer", params: { id: "n2", nom: "Étage", elevation: 3, hauteur: 3 } }).etat;
+    const contenu = ["z", "y", "x", "w", "p1", "p2"].map((id) => e.objets[id]!);
+    const r = lot(e, { type: "transformer.deplacer", params: { dx: 0, dy: 0, niveauCible: "n2" }, cibles: ["z"] });
+    for (const o of contenu) {
+      expect([o.id, r.etat.objets[o.id]!.niveauId]).toEqual([o.id, "n2"]);
+      expect(r.etat.objets[o.id]!.params).toEqual(o.params); // mêmes places et mêmes numéros
+      expect(r.effets.modifies).toContain(o.id);
+    }
+    for (const id of ["v", "u", "s1"]) expect(r.etat.objets[id]!.niveauId).toBe("n1");
+    expect(lot(r.etat, r.inverse).etat.objets).toEqual(e.objets);
+  });
+
   it("nomenclature et IFC portent l'arbre, la révision et l'origine", () => {
     const e = lot(arbre(), modifier("p2", { provenance: { type: "conception" } })).etat;
     const t = genererTableau(e, "nomenclature");
