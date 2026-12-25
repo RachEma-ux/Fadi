@@ -1216,6 +1216,8 @@ interface CrochetRecette {
       booleens: () => "absent" | "chargement" | "ok" | "echec";
       emprise: () => { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } } | null;
       camera: () => { position: { x: number; y: number; z: number }; champDeVision: number };
+      /** Trajet entre scènes (FAB-232) : pose montrée, `null` au repos, et nombre d'images de trajet. */
+      transition: () => ReturnType<VuePlanche["etatTransition"]> | null;
       /** Lot 5 (objets) : contexte d'édition, panneau ouvert, options d'affichage, menu contextuel ouvert, presse-papiers. */
       dans: () => string | undefined;
       panneau: () => string | null;
@@ -3739,7 +3741,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     (s: Scene) => {
       const v = vueRef.current;
       if (!v) return;
-      v.appliquerScene(s);
+      v.allerScene(s);
       v.poserEchellePoche(s.projection === "parallele" ? s.echelle : undefined);
       // Cas 2, lot 4 : échelle nominale (n° 43) en projection parallèle, soleil (n° 108), état mémorisé (n° 11).
       if (s.projection === "parallele" && s.echelle) v.poserEchelleNominale(s.echelle);
@@ -4397,6 +4399,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       balise: () => baliseRef.current,
       // Cas 2, lot 4 : échelle nominale rendue et plans de rognage de la vue (recette).
       echelleRendue: () => vueRef.current?.echelleRendue() ?? null,
+      transition: () => vueRef.current?.etatTransition() ?? null,
       plansRognage: () => vueRef.current?.plansRognage() ?? 0,
       coupeEtage: () => (etageRef.current ? (coupeDeLEtage(histRef.current.present.modele, etageRef.current)?.origine.z ?? null) : null),
       hauteurOeil: () => hauteurOeilRef.current,

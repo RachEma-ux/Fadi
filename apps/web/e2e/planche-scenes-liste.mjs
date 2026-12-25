@@ -7,6 +7,8 @@
  *   un dossier se replie ; supprimer le dossier remet ses scènes hors dossier, à sa place ;
  * - Ctrl+Maj+Espace, Maj+M, R renomme la scène active, D la duplique, O crée un dossier ;
  * - supprimer une scène citée par une feuille ouvre l'alerte (Annuler garde la scène, Supprimer l'enlève) ;
+ * - rappeler une scène fait glisser la vue (jamais avec les animations réduites), d'aplomb même après « Dessus » ;
+ * - un pointeur retiré par le navigateur termine le geste ;
  * - au téléphone : menu ⋯ en bas de l'écran avec son titre, sans poignée ;
  * - aucune erreur JavaScript. Captures dans OUT.
  *
@@ -219,6 +221,92 @@ await menu("scene", b, "supprimer");
 await page.locator("[data-planche-scene-supprimer-confirmer]").click();
 await page.waitForFunction((id) => !window.fadiPlanche.modele().annotations.scenes[id], b);
 check("Supprimer depuis l'alerte enlève la scène", true);
+
+// --- Rappel d'une scène : trajet, vue d'aplomb (FAB-232) --------------------------------------------------------------
+const panneauScenes = await ouvrirPanneau("scenes");
+const transition = () => page.evaluate(() => window.fadiPlanche.transition());
+const auRepos = () => page.waitForFunction(() => window.fadiPlanche.transition().affichee === null);
+// Pente de la verticale du dessin à l'écran (0 = d'aplomb) : l'axe Z d'un point à l'autre.
+const penche = () =>
+  page.evaluate(() => {
+    const [o, z] = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }].map((p) => window.fadiPlanche.versEcran(p));
+    return Math.abs(z.x - o.x) / Math.max(1, Math.abs(z.y - o.y));
+  });
+const choisirScene = (id) => page.locator(`[data-planche-scene-choisir='${id}']`).click();
+const vueStandard = (nom) => panneauScenes.locator(`[data-planche-vue-standard='${nom}']`).click();
+await choisirScene(a);
+await auRepos();
+const cameraScene = await page.evaluate(() => window.fadiPlanche.camera());
+await vueStandard("dessus");
+const avantTrajet = (await transition()).images;
+// Première pose montrée, relevée dans la page à l'image qui suit le clic.
+const enRoute = await page.evaluate(
+  (id) =>
+    new Promise((resolve) => {
+      document.querySelector(`[data-planche-scene-choisir='${id}']`).click();
+      const lire = () => {
+        const tr = window.fadiPlanche.transition();
+        if (tr.affichee && tr.images > 1) resolve({ montree: tr.affichee.position, travail: window.fadiPlanche.camera().position });
+        else requestAnimationFrame(lire);
+      };
+      requestAnimationFrame(lire);
+      setTimeout(() => resolve(null), 3000);
+    }),
+  a,
+);
+const ecart = (p, q) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
+check("Rappel d'une scène : la vue glisse, la caméra de travail est déjà celle de la scène", !!enRoute && ecart(enRoute.travail, cameraScene.position) < 1e-6 && ecart(enRoute.montree, cameraScene.position) > 0.01, JSON.stringify(enRoute));
+await auRepos();
+check("Le trajet s'arrête sur la scène", (await transition()).images > avantTrajet && ecart((await page.evaluate(() => window.fadiPlanche.camera())).position, cameraScene.position) < 1e-6);
+check("Une scène rappelée après « Dessus » est d'aplomb", (await penche()) < 0.01, String(await penche()));
+
+const cadreVue = await hote.boundingBox();
+const milieu = { x: cadreVue.x + cadreVue.width * 0.35, y: cadreVue.y + cadreVue.height * 0.6 };
+await vueStandard("dessus");
+await page.mouse.move(milieu.x, milieu.y);
+await page.mouse.down({ button: "middle" });
+await page.mouse.move(milieu.x + 2, milieu.y - 60, { steps: 4 });
+await page.mouse.up({ button: "middle" });
+const est = await page.evaluate(() => {
+  const [o, x] = [{ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }].map((p) => window.fadiPlanche.versEcran(p));
+  return { x: x.x - o.x, y: x.y - o.y };
+});
+check("L'orbite part de la vue « Dessus » sans la faire pivoter ni la pencher", (await penche()) < 0.01 && est.x > 0 && Math.abs(est.y) < est.x * 0.1, JSON.stringify({ penche: await penche(), est }));
+
+// La molette prend la main : plus de trajet.
+await choisirScene(a);
+await page.mouse.move(milieu.x, milieu.y);
+await page.mouse.wheel(0, -120);
+check("La molette interrompt le trajet", (await transition()).affichee === null);
+
+// Animations réduites : la scène est posée d'un coup.
+await page.emulateMedia({ reducedMotion: "reduce" });
+await vueStandard("iso");
+const sansTrajet = (await transition()).images;
+await choisirScene(a);
+await page.waitForTimeout(200);
+check("Animations réduites : aucun trajet", (await transition()).images === sansTrajet && (await transition()).affichee === null);
+await page.emulateMedia({ reducedMotion: null });
+
+// --- Pointeur retiré par le navigateur en plein geste (R2-064) --------------------------------------------------------
+const cameraAvant = await page.evaluate(() => window.fadiPlanche.camera().position);
+const retirer = () => page.evaluate(() => {
+  const c = document.querySelector("[data-planche-vue] canvas");
+  for (let id = 0; id < 50; id++) if (c.hasPointerCapture(id)) c.releasePointerCapture(id);
+});
+await page.mouse.move(milieu.x, milieu.y);
+await page.mouse.down({ button: "middle" });
+await page.mouse.move(milieu.x + 30, milieu.y, { steps: 3 });
+await retirer();
+const cameraRetrait = await page.evaluate(() => window.fadiPlanche.camera().position);
+await page.mouse.move(milieu.x + 120, milieu.y + 40, { steps: 4 });
+const cameraApres = await page.evaluate(() => window.fadiPlanche.camera().position);
+await page.mouse.up({ button: "middle" });
+check("Pointeur retiré : l'orbite s'arrête là, la souris ne tourne plus la vue", ecart(cameraAvant, cameraRetrait) > 0.01 && ecart(cameraRetrait, cameraApres) < 1e-9, JSON.stringify({ cameraRetrait, cameraApres }));
+await page.mouse.down({ button: "middle" });
+await page.mouse.move(milieu.x + 60, milieu.y, { steps: 3 });
+await page.mouse.up({ button: "middle" });
+check("Le geste suivant reprend normalement", ecart(cameraApres, await page.evaluate(() => window.fadiPlanche.camera().position)) > 0.01);
 
 // --- Téléphone : menu en bas de l'écran, avec son titre, sans poignée -------------------------------------------------
 await page.setViewportSize({ width: 390, height: 844 });

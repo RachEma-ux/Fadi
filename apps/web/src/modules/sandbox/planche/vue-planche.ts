@@ -32,6 +32,7 @@ import { type Boite, type Marges, PROCHE_MINIMAL, cadrageSerre, planProche, poin
 import { echellePoche, materiauFamillePoche, motifPoche } from "./poche-coupe";
 import { type PileReperes, type RepereNiveau, type ZoneReperes, REPLI_MIN, choisirPile, placerReperes } from "./reperes-niveaux";
 import { type PreferencesTriade, type SegmentTriade, TAILLE_TRIADE, TRIADE_DEFAUT, placerTriade, placerTriadeAncree, placerTriadeSansColonne, segmentsTriade } from "./triade";
+import { DUREE_TRANSITION_MS, type PoseCamera, memePose, poseIntermediaire, progressionTransition } from "./transition-camera";
 
 /** Réserves de la triade (px) : menu ☰ en haut, rail d'outils à gauche, colonne à droite, pied en bas. */
 const RESERVES_TRIADE = { haut: 56, bas: 104, gauche: 72, droite: 72 };
@@ -667,6 +668,9 @@ export class VuePlanche {
   private texturesMatieres = new Map<string, EntreeTextureMatiere>();
   /** (F12, lot 5c) Réévaluation de la résolution des textures servies après un mouvement de caméra (attente de fin de geste). */
   private minuterieResolution = 0;
+  /** Trajet en cours vers une scène rappelée (`transition-camera.ts`) ; la caméra de travail est déjà à l'arrivée. */
+  private transition: { readonly depart: PoseCamera; affichee: PoseCamera; debut: number | null } | null = null;
+  private imagesTransition = 0;
   private geometrie: GeometrieVisible = { aretes: [], faces: [], centres: [] };
   private largeur = 1;
   private hauteur = 1;
@@ -773,6 +777,7 @@ export class VuePlanche {
     this.canvas.addEventListener("pointermove", this.surMouvement);
     this.canvas.addEventListener("pointerup", this.surRelache);
     this.canvas.addEventListener("pointercancel", this.surAnnulation);
+    this.canvas.addEventListener("lostpointercapture", this.surPerte);
     this.canvas.addEventListener("pointerleave", this.surSortie);
     this.canvas.addEventListener("wheel", this.surMolette, { passive: false });
     this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -854,7 +859,7 @@ export class VuePlanche {
     // Une scène se photographie rassemblée : l'éclatement est un état de la vue courante, jamais d'une scène.
     const avant=this.modeleSource, eclate=this.eclate, glisse=this.glisseEclate;
     this.eclate=null;
-    const reprendreProfil=this.suspendreProfilRendu();
+    const reprendreProfil=this.suspendreProfilRendu(), trajet=this.transition;
     try {
       this.appliquerScene(scene);
       this.poserEchellePoche(scene.projection==="parallele"?scene.echelle:undefined);
@@ -870,6 +875,7 @@ export class VuePlanche {
       this.eclate=eclate;
       reprendreProfil();
       this.appliquerScene(camera);
+      this.transition=trajet;
       this.camera.far=far;
       this.camera.updateProjectionMatrix();
       this.poserEchellePoche(poche);
@@ -3159,12 +3165,14 @@ export class VuePlanche {
         el.removeEventListener("pointermove", deplacer);
         el.removeEventListener("pointerup", lacher);
         el.removeEventListener("pointercancel", lacher);
+        el.removeEventListener("lostpointercapture", lacher);
         if (bouge && ev.type === "pointerup") d.surGlisser(i, genre, entree.point);
         else d.surChoisir(i);
       };
       el.addEventListener("pointermove", deplacer);
       el.addEventListener("pointerup", lacher);
       el.addEventListener("pointercancel", lacher);
+      el.addEventListener("lostpointercapture", lacher);
     });
     return el;
   }
@@ -3175,6 +3183,7 @@ export class VuePlanche {
    */
   vignettes(cameras: readonly { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number }[], largeur = 128, hauteur = 80): string[] {
     const avant = this.etatCamera();
+    const trajet = this.transition;
     const toile = document.createElement("canvas");
     toile.width = largeur;
     toile.height = hauteur;
@@ -3202,6 +3211,7 @@ export class VuePlanche {
     } finally {
       this.groupePlanDeVol.visible = masque;
       this.appliquerScene(avant);
+      this.transition = trajet;
     }
     return sortie;
   }
@@ -3808,25 +3818,27 @@ export class VuePlanche {
 
   rendre(): void {
     if (this.demande) return;
-    this.demande = requestAnimationFrame(() => {
+    this.demande = requestAnimationFrame((maintenant) => {
       this.demande = 0;
-      this.camera.updateMatrixWorld();
-      this.ajusterProche();
-      this.ajusterAxes();
-      this.eclairerDepuisCamera();
-      this.jugerEtiquettes();
-      if (this.lecteurVisite) this.lecteurVisite.rendreImage();
-      else this.moteur.render(this.scene, this.cameraRendue());
-      this.dessinerLoupe();
-      this.placerMarqueur();
-      this.placerEtiquettes();
-      this.signalerEtiquettesJugees();
-      this.placerJeuxVoisins();
-      this.majTriade();
-      this.recalerCotes();
-      this.placerEchelle();
-      this.planifierResolution();
-      this.planifierOccultation();
+      this.dessinerImage(maintenant, () => {
+        this.camera.updateMatrixWorld();
+        this.ajusterProche();
+        this.ajusterAxes();
+        this.eclairerDepuisCamera();
+        this.jugerEtiquettes();
+        if (this.lecteurVisite) this.lecteurVisite.rendreImage();
+        else this.moteur.render(this.scene, this.cameraRendue());
+        this.dessinerLoupe();
+        this.placerMarqueur();
+        this.placerEtiquettes();
+        this.signalerEtiquettesJugees();
+        this.placerJeuxVoisins();
+        this.majTriade();
+        if (!this.transition) this.recalerCotes();
+        this.placerEchelle();
+        this.planifierResolution();
+        this.planifierOccultation();
+      });
     });
   }
 
@@ -4228,14 +4240,28 @@ export class VuePlanche {
     this.rendre();
   }
 
+  /**
+   * Vertical de l'image selon la visée : +Z, ou +Y (le nord en haut) quand la vue est à l'aplomb. Sans lui, la vue
+   * « Dessus » laissait son vertical aux scènes rappelées et à l'orbite ensuite, qui apparaissaient penchées.
+   */
+  private redresser(): void {
+    const v = this.camera.position.clone().sub(this.cible);
+    const aplomb = Math.hypot(v.x, v.y) < 1e-4 * v.length();
+    this.camera.up.set(0, aplomb ? 1 : 0, aplomb ? 0 : 1);
+  }
+
   /** Orbite autour de la cible (axe vertical Z), en pixels d'écran. */
   orbiter(dxPx: number, dyPx: number): void {
     const off = new THREE.Vector3().subVectors(this.camera.position, this.cible);
     const l = off.length();
     if (l < 1e-9) return;
-    const theta = Math.atan2(off.y, off.x) - (2 * Math.PI * dxPx) / this.hauteur;
+    // À l'aplomb, l'azimut se lit sur le haut de l'image : l'orbite part de la vue affichée, sans la faire pivoter.
+    const haut = this.camera.up.clone().multiplyScalar(off.z > 0 ? -1 : 1);
+    const azimut = Math.hypot(off.x, off.y) < 1e-4 * l && Math.hypot(haut.x, haut.y) > 0.5 ? Math.atan2(haut.y, haut.x) : Math.atan2(off.y, off.x);
+    const theta = azimut - (2 * Math.PI * dxPx) / this.hauteur;
     const phi = Math.min(Math.PI - 0.01, Math.max(0.01, Math.acos(Math.max(-1, Math.min(1, off.z / l))) - (2 * Math.PI * dyPx) / this.hauteur));
     this.camera.position.set(this.cible.x + l * Math.sin(phi) * Math.cos(theta), this.cible.y + l * Math.sin(phi) * Math.sin(theta), this.cible.z + l * Math.cos(phi));
+    this.camera.up.set(0, 0, 1);
     this.camera.lookAt(this.cible);
     this.rendre();
   }
@@ -4329,6 +4355,8 @@ export class VuePlanche {
     const lx = Math.max(8, Math.abs(a.x - de.x));
     const ly = Math.max(8, Math.abs(a.y - de.y));
     const p = this.pointVise({ x: cx, y: cy });
+    // En projection parallèle, la vue se déplace sans tourner : un plan ou une façade reste d'aplomb.
+    if (this.projectionParallele) this.camera.position.add(p.clone().sub(this.cible));
     this.cible.copy(p);
     this.camera.lookAt(this.cible);
     this.zoomer(Math.min(this.largeur / lx, this.hauteur / ly));
@@ -4345,6 +4373,7 @@ export class VuePlanche {
     dir.normalize();
     this.camera.position.copy(oeil);
     this.cible.copy(oeil.clone().add(dir.multiplyScalar(10)));
+    this.redresser();
     this.camera.lookAt(this.cible);
     this.rendre();
   }
@@ -4357,6 +4386,7 @@ export class VuePlanche {
     const pitch = Math.max(-1.4, Math.min(1.4, Math.asin(Math.max(-1, Math.min(1, dir.z / l))) + dyPx * 0.004));
     const nd = new THREE.Vector3(Math.cos(pitch) * Math.cos(yaw), Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch)).multiplyScalar(l);
     this.cible.copy(this.camera.position.clone().add(nd));
+    this.redresser();
     this.camera.lookAt(this.cible);
     this.rendre();
   }
@@ -4572,14 +4602,82 @@ export class VuePlanche {
 
   /** Applique une scène enregistrée (position, cible, champ de vision, projection). */
   appliquerScene(s: Pick<Scene, "position" | "cible" | "champDeVision" | "projection">): void {
+    this.transition = null;
     this.projection = "perspective";
     this.cible.set(s.cible.x, s.cible.y, s.cible.z);
     this.camera.position.set(s.position.x, s.position.y, s.position.z);
     this.camera.fov = Math.min(120, Math.max(1, s.champDeVision));
+    this.redresser();
     this.camera.lookAt(this.cible);
     this.camera.updateProjectionMatrix();
     if (s.projection === "parallele") this.projection = "parallele";
     this.rendre();
+  }
+
+  /**
+   * Rappelle une scène en glissant jusqu'à elle (FAB-232). La caméra de travail est posée tout de suite : ce qui
+   * l'enregistre, la vise ou la capture lit déjà la scène. Sans trajet si la personne demande moins d'animations.
+   */
+  allerScene(s: Pick<Scene, "position" | "cible" | "champDeVision" | "projection">): void {
+    const depart = this.transition?.affichee ?? this.poseCamera();
+    this.appliquerScene(s);
+    if (this.lecteurVisite || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    this.transition = { depart, affichee: depart, debut: null };
+  }
+
+  /** L'image rejoint tout de suite la caméra de travail : la personne prend la main. */
+  private finirTransition(): void {
+    if (!this.transition) return;
+    this.transition = null;
+    this.rendre();
+  }
+
+  private poseCamera(): PoseCamera {
+    return { position: this.camera.position.clone(), cible: this.cible.clone(), orientation: this.camera.quaternion.clone(), champ: this.camera.fov, parallele: this.projectionParallele };
+  }
+
+  private poserPose(p: PoseCamera, lointain: number): void {
+    this.camera.position.copy(p.position);
+    this.camera.quaternion.copy(p.orientation);
+    this.cible.copy(p.cible);
+    this.camera.fov = p.champ;
+    this.camera.far = lointain;
+    this.projectionParallele = p.parallele;
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
+  }
+
+  /**
+   * Dessine une image : pendant un trajet, depuis la pose du moment, puis la caméra de travail est rendue telle quelle.
+   * L'arrivée est relue à chaque image (l'échelle nominale d'une scène est posée après sa caméra).
+   */
+  private dessinerImage(maintenant: number, dessiner: () => void): void {
+    const tr = this.transition;
+    if (!tr) return dessiner();
+    const arrivee = this.poseCamera();
+    // Le trajet commence à sa première image, pas pendant que le modèle de la scène se prépare.
+    tr.debut ??= maintenant;
+    const k = (maintenant - tr.debut) / DUREE_TRANSITION_MS;
+    if (k >= 1 || memePose(tr.depart, arrivee)) {
+      this.transition = null;
+      return dessiner();
+    }
+    const lointain = this.camera.far;
+    tr.affichee = poseIntermediaire(tr.depart, arrivee, progressionTransition(k));
+    this.poserPose(tr.affichee, Math.max(lointain, tr.affichee.position.distanceTo(tr.affichee.cible) * 4));
+    this.imagesTransition++;
+    try {
+      dessiner();
+    } finally {
+      this.poserPose(arrivee, lointain);
+    }
+    this.rendre();
+  }
+
+  /** Recette : pose montrée pendant un trajet (`null` au repos) et nombre d'images de trajet dessinées. */
+  etatTransition(): { readonly affichee: { readonly position: Vec3; readonly cible: Vec3 } | null; readonly images: number } {
+    const p = this.transition?.affichee;
+    return { affichee: p ? { position: versVec3(p.position), cible: versVec3(p.cible) } : null, images: this.imagesTransition };
   }
 
   /**
@@ -4619,7 +4717,7 @@ export class VuePlanche {
     const dir: Record<VueStandard, [number, number, number]> = { dessus: [0, 0, 1], dessous: [0, 0, -1], sud: [0, -1, 0], nord: [0, 1, 0], est: [1, 0, 0], ouest: [-1, 0, 0], iso: [1, -1, 0.8] };
     const v = new THREE.Vector3(...dir[nom]).normalize().multiplyScalar(d);
     this.camera.position.copy(this.cible).add(v);
-    this.camera.up.set(0, nom === "dessus" || nom === "dessous" ? 1 : 0, nom === "dessus" || nom === "dessous" ? 0 : 1);
+    this.redresser();
     this.camera.lookAt(this.cible);
     this.camera.updateProjectionMatrix();
     this.rendre();
@@ -4671,6 +4769,7 @@ export class VuePlanche {
   }
 
   private surAppui = (e: PointerEvent): void => {
+    this.finirTransition();
     const p = this.ecran(e);
     this.tactile = e.pointerType === "touch";
     if (e.pointerType === "touch") this.rappels.tactile?.();
@@ -4857,8 +4956,21 @@ export class VuePlanche {
   private surAnnulation = (e: PointerEvent): void => {
     this.pointeurs.delete(e.pointerId);
     if (this.loupeEn) this.majLoupe(null);
-    if (this.geste?.genre === "outil") this.emettre("relache", this.geste.dernier);
-    if (this.pointeurs.size === 0) this.geste = null;
+    const g = this.geste;
+    if (g?.genre === "outil") this.emettre("relache", g.dernier);
+    // Rien n'est appliqué : le cadre du zoom disparaît, la boîte du nuage revient, aucun étage n'est pris.
+    if (g?.genre === "fenetre") this.majCadre(null);
+    if (g?.genre === "poignee") this.dessinerNuage(this.nuage?.boite ?? null);
+    this.appuiEclate = null;
+    if (this.pointeurs.size === 0 || (g && "id" in g && g.id === e.pointerId)) this.geste = null;
+  };
+
+  /**
+   * Le navigateur a retiré le pointeur en plein geste (R2-064). Après un relâcher normal, l'événement arrive aussi, mais
+   * le pointeur n'est plus suivi : rien à terminer.
+   */
+  private surPerte = (e: PointerEvent): void => {
+    if (this.pointeurs.has(e.pointerId)) this.surAnnulation(e);
   };
 
   private surSortie = (): void => {
@@ -4876,6 +4988,7 @@ export class VuePlanche {
 
   private surMolette = (e: WheelEvent): void => {
     e.preventDefault();
+    this.finirTransition();
     this.derniereMolette = performance.now();
     const g = interpreterMolette(e, this.rappels.navigation(), true);
     if (g.type === "zoom") this.zoomer(g.facteur, this.ecran(e));
