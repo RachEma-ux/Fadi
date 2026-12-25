@@ -66,6 +66,10 @@ export function TableauRapport({ lignes, attribut }: { lignes: readonly LigneRap
 
 const altitude = (a: number | null, sep: "." | ",") => (a === null ? t("planche.echange.altitude-non-declaree") : `${a === 0 ? "± " : a > 0 ? "+" : "−"}${Math.abs(a).toFixed(2).replace(".", sep)}`);
 
+/** Jonctions en T relevées dans un fichier importé, au singulier ou au pluriel ; `null` : non évaluées. */
+export const texteJonctions = (n: number | null): string =>
+  n === null ? t("planche.sb.import.jonctions.non-evaluees") : n === 1 ? t("planche.sb.import.jonctions.un") : t("planche.sb.import.jonctions", { n: n.toLocaleString(LOCALE) });
+
 export function PanneauImportEchange({
   rapport,
   arbre,
@@ -94,7 +98,7 @@ export function PanneauImportEchange({
       )}
       {rapport.jonctions !== undefined && rapport.jonctions !== 0 && (
         <p className="planche-echange-avertissement" role="note" data-planche-echange-jonctions>
-          {rapport.jonctions === null ? t("planche.sb.import.jonctions.non-evaluees") : t("planche.sb.import.jonctions", { n: rapport.jonctions.toLocaleString(LOCALE) })}
+          {texteJonctions(rapport.jonctions)}
         </p>
       )}
       {arbre.length > 0 && (

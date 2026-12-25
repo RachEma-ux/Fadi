@@ -1171,7 +1171,7 @@ import { historiqueObjet, type LigneHistorique } from "./historique-objet";
 import { SectionHistoriqueObjet, dateHistorique } from "./section-historique-objet";
 import { creerSuiviVersionsCompte, type SuiviVersionsCompte } from "./versions-compte";
 import { PanneauBalises, PanneauGabarit, SectionPlanCoupe, SectionScenesL4, type GabaritDisponible } from "./panneaux-l4";
-import { PanneauCollerTrace, PanneauExportEchange, PanneauImportEchange, PanneauNatifImage, type EcritExport, type PoserSur } from "./panneaux-l6";
+import { PanneauCollerTrace, PanneauExportEchange, PanneauImportEchange, PanneauNatifImage, texteJonctions, type EcritExport, type PoserSur } from "./panneaux-l6";
 import { barresRendues, basculerBarre, reinitialiserDisposition } from "./barres-outils-disposition";
 import { chargerBooleens } from "./booleens-manifold";
 import { cheminVolumeOuvert, finaliserVolume, MOTIF_RETOUCHE_VOLUME, OUTILS_VOLUME_MODIFIABLE, ouvrirVolume, sourcesAffichees, volumeDe, lireListeOperationsVolume, preparerEditionSourceVolume, preparerRecalculVolume, preparerFermetureVolume, calculerRecalculVolume, poserRecalculVolume, type IssueRecalculVolume, type EditionSourceVolume, type OperationVolume } from "@parcours/sandbox-planche-model";
@@ -4886,7 +4886,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           rafraichir();
           const echelle = issue.echelle;
           const u = echelle === 1 ? "m" : echelle === 0.01 ? "cm" : echelle === 0.001 ? "mm" : `×${echelle}`;
-          setMessage(`${t("planche.sb.import.ok", { format: format.toUpperCase(), objets: String(r.objets), triangles: String(r.triangles), unite: u })}${r.ignores > 0 ? ` ${t("planche.sb.import.ignores", { n: String(r.ignores) })}` : ""}${issue.jonctions === null ? ` ${t("planche.sb.import.jonctions.non-evaluees")}` : issue.jonctions > 0 ? ` ${t("planche.sb.import.jonctions", { n: issue.jonctions.toLocaleString(LOCALE) })}` : ""}`);
+          setMessage(`${t("planche.sb.import.ok", { format: format.toUpperCase(), objets: String(r.objets), triangles: String(r.triangles), unite: u })}${r.ignores > 0 ? ` ${t("planche.sb.import.ignores", { n: String(r.ignores) })}` : ""}${issue.jonctions === 0 ? "" : ` ${texteJonctions(issue.jonctions)}`}`);
           // Cas 2, lot 6 (n° 6) : rapport chiffré de l'import OBJ / STL aussi, archivé avec le fichier tel quel.
           const rapport = rapportImportMaillages(format, fichier.name, { ...r, jonctions: issue.jonctions }, date);
           setRapportImport({ rapport, arbre: [] });
