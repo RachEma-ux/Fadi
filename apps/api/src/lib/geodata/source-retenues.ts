@@ -101,8 +101,8 @@ const sqlCouchesRetenues = () => `SELECT c.id AS couche_id, c.version_id, c.titr
 
 const texte = (x: unknown) => (typeof x === "string" && x.trim() ? x : null);
 
-/** Réévalue chaque référence dans la portée de l'espace : état, motif et informations reçues de la base. */
-export async function resoudreRetenues(espaceId: string, refs: readonly ReferenceRetenue[], ex?: Executeur): Promise<RetenueLue[]> {
+/** Réévalue chaque référence dans la portée de l'espace : état, motif et informations reçues de la base (le relief relié se lit à part). */
+export async function resoudreRetenues(espaceId: string, refs: readonly ReferenceRetenue[], ex?: Executeur): Promise<Omit<RetenueLue, "relief">[]> {
   const idsSources = refs.flatMap((r) => (r.type === "source" ? [r.sourceId] : []));
   const idsCouches = refs.flatMap((r) => (r.type === "couche" ? [r.coucheId] : []));
   const sources = new Map((idsSources.length ? await requete(
@@ -111,10 +111,9 @@ export async function resoudreRetenues(espaceId: string, refs: readonly Referenc
     [idsSources], ex) : []).map((s) => [String(s["id"]), s]));
   const couches = new Map((idsCouches.length ? await requete(sqlCouchesRetenues(), [espaceId, idsCouches], ex) : [])
     .map((c) => [String(c["couche_id"]), c]));
-  const reliefs = await liensReliefs(refs.flatMap((r) => (r.type === "couche" ? [r.versionId] : [])), espaceId, ex);
 
-  const vide = { motifRetrait: null, titre: null, fournisseur: null, version: null, territoire: null, periode: null, droits: null, limites: null, relief: null };
-  return refs.map((reference): RetenueLue => {
+  const vide = { motifRetrait: null, titre: null, fournisseur: null, version: null, territoire: null, periode: null, droits: null, limites: null };
+  return refs.map((reference): Omit<RetenueLue, "relief"> => {
     const cle = cleReference(reference);
     if (reference.type === "source") {
       const s = sources.get(reference.sourceId);
@@ -133,7 +132,6 @@ export async function resoudreRetenues(espaceId: string, refs: readonly Referenc
     const lue = {
       motifRetrait: null, titre: texte(c["titre"]), fournisseur: texte(c["producteur"]), version: texte(c["libelle"]),
       territoire: texte(c["couverture"]), periode: texte(c["periode"]), droits: lireDroits(c["droits"]), limites: null,
-      relief: reliefs.get(reference.versionId) ?? null,
     };
     if (c["etat"] !== "publiee") return { cle, reference, etat: "indisponible", motif: "version_retiree", ...lue, motifRetrait: texte(c["motif_retrait"]) };
     if (!c["consultable"]) return { cle, reference, etat: "revoquee", motif: "consultation_refusee", ...lue };
@@ -142,10 +140,18 @@ export async function resoudreRetenues(espaceId: string, refs: readonly Referenc
   });
 }
 
+/** Retenues de Source avec le relief relié à chaque version de couche ; rien n'est dit d'une référence introuvable. */
+async function resoudreAvecReliefs(espaceId: string, refs: readonly ReferenceRetenue[], ex?: Executeur): Promise<RetenueLue[]> {
+  const lues = await resoudreRetenues(espaceId, refs, ex);
+  const versionLue = (r: (typeof lues)[number]) => (r.reference.type === "couche" && r.motif !== "reference_introuvable" ? r.reference.versionId : null);
+  const reliefs = await liensReliefs(lues.flatMap((r) => versionLue(r) ?? []), espaceId, ex);
+  return lues.map((r) => ({ ...r, relief: reliefs.get(versionLue(r) ?? "") ?? null }));
+}
+
 export async function lireRetenues(utilisateurId: string, ex?: Executeur): Promise<{ revision: number; retenues: RetenueLue[] }> {
   const espace = await espacePersonnel(utilisateurId, ex);
   const stockee = await lireRetenuesSource(utilisateurId, ex);
-  return { revision: stockee.revision, retenues: await resoudreRetenues(espace.id, selectionStockee(stockee.selection), ex) };
+  return { revision: stockee.revision, retenues: await resoudreAvecReliefs(espace.id, selectionStockee(stockee.selection), ex) };
 }
 
 export type ResultatEcriture =
@@ -169,5 +175,5 @@ export async function ecrireRetenues(utilisateurId: string, revision: number, se
   if (refusees.length) return { etat: "refusee", cles: refusees };
   const ecrite = await ecrireRetenuesSource(utilisateurId, revision, selection, ex);
   if (!ecrite) return { etat: "conflit", revision: (await lireRetenuesSource(utilisateurId, ex)).revision };
-  return { etat: "ecrite", revision: ecrite.revision, retenues: await resoudreRetenues(espace.id, selectionStockee(ecrite.selection), ex) };
+  return { etat: "ecrite", revision: ecrite.revision, retenues: await resoudreAvecReliefs(espace.id, selectionStockee(ecrite.selection), ex) };
 }
