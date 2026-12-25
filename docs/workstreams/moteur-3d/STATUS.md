@@ -1,7 +1,11 @@
 # Noyau 3D partagé (moteur-3d) — Statut
 
-Mis à jour : 2026-12-21 (UTC).
+Mis à jour : 2026-12-25 (UTC).
 
+
+## CE-06 · registre des caches (25.12.2026)
+
+- Registre des caches : entrée de `apps/api/src/lib/geodata/terrain/empreinte-derive.ts` (empreinte SHA-256 d'un dérivé de terrain, 32 entrées au plus), ajoutée avec les suites Studio 06 (#940). Aucun changement de produit dans ce chantier.
 
 ## GDE-L04 · gabarits, preuve L02 et témoins DB-3 (21.12.2026)
 

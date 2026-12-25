@@ -1,7 +1,11 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-21 (UTC).
+Mis à jour : 2026-12-25 (UTC).
 
+
+## CE-06 · reprise (25.12.2026)
+
+- REGISTRE-CACHES.md tient la ligne du cache de l'empreinte du dérivé de terrain (suites Studio 06, #940). Rien d'autre à reprendre ici.
 
 ## GDE-L04 · reprise (21.12.2026)
 
