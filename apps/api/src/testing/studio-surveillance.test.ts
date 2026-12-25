@@ -145,7 +145,7 @@ describe("R.5-03 / OPS-08 — consommation des noyaux exact et rendu", () => {
     const avant = surveillanceStudio.observer().noyaux.find((n) => n.noyau === "exact")!;
     demarrer.mockReturnValueOnce(noyauSimule(null));
     const commande = { type: "solideExact.creer", params: { operation: { entrees: { type: "boite" } } } };
-    await expect(revaliderSolidesExacts([structuredClone(commande)] as never)).rejects.toBeInstanceOf(NoyauExactIndisponible);
+    await expect(revaliderSolidesExacts([structuredClone(commande)] as never)).rejects.toThrow(NoyauExactIndisponible);
     const apresEchec = surveillanceStudio.observer();
     expect(apresEchec.noyaux.find((n) => n.noyau === "exact")!.echecsChargement).toBe(avant.echecsChargement + 1);
     expect(etat(apresEchec, "noyau.chargement-echec", "exact").etat).toBe("alerte");
