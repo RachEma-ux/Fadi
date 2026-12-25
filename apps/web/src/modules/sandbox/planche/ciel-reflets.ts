@@ -28,11 +28,18 @@ export function creerCiel(soleil: readonly [number, number, number], moyenne: nu
 /**
  * Le reflet n'ajoute aucune lumière diffuse : celle des pièces est déjà calculée. Sur une matière transparente, il reste
  * visible là où elle laisse passer la vue, comme sur une vitre.
+ *
+ * Un reflet est pris d'un seul point : loin de lui, ou derrière un mur, il montrerait trop de ciel. Là où la lumière calculée
+ * de l'endroit est plus faible que celle vue de ce point, le reflet baisse d'autant. Une surface polie garde son image.
  */
 export function preparerReflet(mat: THREE.MeshStandardMaterial): void {
   mat.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader
-      .replace("#include <lights_fragment_maps>", THREE.ShaderChunk.lights_fragment_maps.replace("iblIrradiance += getIBLIrradiance( geometryNormal );", ""))
+      .replace("#include <lights_fragment_maps>", THREE.ShaderChunk.lights_fragment_maps.replace("iblIrradiance += getIBLIrradiance( geometryNormal );", "") + `
+#if defined( USE_LIGHTMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
+  float ici = luminance( lightMapIrradiance ), autour = luminance( getIBLIrradiance( geometryNormal ) );
+  radiance *= mix( 1.0, min( 1.0, ici / max( autour, 0.0001 ) ), smoothstep( 0.05, 0.3, material.roughness ) );
+#endif`)
       .replace("#include <opaque_fragment>", `#include <opaque_fragment>
 #ifndef OPAQUE
   float reflet = 0.04 + 0.96 * pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 5.0 );
