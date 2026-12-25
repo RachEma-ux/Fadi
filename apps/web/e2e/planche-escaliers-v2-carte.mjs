@@ -145,6 +145,39 @@ try {
     assert.equal(await page.locator("#carte-bim button:disabled").count(), 6);
     await page.locator("[data-vue-simulation='coupe']").click();
     assert.equal(await page.locator("#schema-simulation polyline").count(), 1);
+    // Un état plus ancien que la saisie (mêmes champs, libellés d'une autre typologie) redessine le formulaire : la valeur
+    // que le Worker n'a pas encore reçue reste, et la frappe en cours continue dans le même champ (rouges de #919 et #936).
+    const avantCourse = await page.evaluate(() => ["nombre", "giron"].map((id) => document.getElementById("champ-" + id).value));
+    await page.locator("#champ-giron").focus();
+    await page.locator("#champ-giron").evaluate((c) => c.select());
+    await page.evaluate(() => {
+      const nombre = document.getElementById("champ-nombre");
+      nombre.value = "21";
+      nombre.dispatchEvent(new Event("input", { bubbles: true }));
+      const ancien = window.etatEscaliers("generer");
+      for (const c of ancien.formulaire) if (c.id === "nombre" || c.id === "giron") c.libelle += " *";
+      window.donnees(ancien);
+    });
+    assert.equal(await page.locator("label[for=champ-giron]").textContent(), "Giron *", "le formulaire a bien été redessiné");
+    assert.equal(await page.locator("#champ-nombre").inputValue(), "21", "la saisie pas encore reçue reste");
+    await page.keyboard.insertText("0,33");
+    assert.equal(await page.locator("#champ-giron").inputValue(), "0,33", "la frappe continue dans le champ redessiné");
+    await page.waitForFunction(() => { const v = window.appels.at(-1).donnees.valeurs; return v?.nombre === "21" && v.giron === "0,33"; });
+    // La pose d'un droit envoie aussi la provenance : une saisie n'est jamais gardée comme valeur d'exemple.
+    assert.ok(await page.evaluate(() => {
+      const pose = window.appels.findIndex((a) => a.nom === "poser-droit-natif");
+      return Array.isArray(window.appels.slice(0, pose).findLast((a) => a.nom === "etat").donnees.exemples);
+    }));
+    // Une fois reçue, la valeur du Worker fait foi de nouveau.
+    await page.waitForFunction(() => document.querySelector("label[for=champ-giron]").textContent === "Giron");
+    await page.evaluate(() => {
+      const recu = window.etatEscaliers("generer", { nombre: "20" });
+      recu.formulaire.find((c) => c.id === "nombre").libelle += " *";
+      window.donnees(recu);
+    });
+    assert.equal(await page.locator("#champ-nombre").inputValue(), "20");
+    await page.locator("#champ-nombre").fill(avantCourse[0]);
+    await page.locator("#champ-giron").fill(avantCourse[1]);
     await page.locator("#champ-hauteur").fill("3,1");
     await page.locator("[data-typologie='l']").click();
     await page.waitForFunction(() => window.appels.at(-1).donnees.valeurs.type === "l");
