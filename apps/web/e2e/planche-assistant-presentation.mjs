@@ -79,8 +79,16 @@ async function recette(navigateur, profil) {
       await p.locator("[data-planche-vue]").focus();
       await p.keyboard.press(`Control+${touche}`);
     };
-    /** Enregistrement du dessin dont le plan proposé dure `duree` (un renvoi du dessin précédent ne compte pas). */
-    const enregistre = (duree) => p.waitForResponse((x) => x.url() === `${BASE}/sandbox/planches/${id}` && x.request().method() === "PUT" && Math.abs(x.request().postDataJSON().modele.annotations.planDeVol.plans[rang].duree - duree) < 1e-9);
+    /**
+     * Enregistrement du dessin dont le plan proposé dure `duree` (un renvoi du dessin précédent ne compte pas). Le dessin part en
+     * bloc binaire, que Playwright ne montre pas : la durée est relue sur le serveur après chaque envoi.
+     */
+    const enregistre = (duree) => p.waitForResponse(async (x) => {
+      if (x.url() !== `${BASE}/sandbox/planches/${id}` || x.request().method() !== "PUT") return false;
+      const range = await p.request.get(`${BASE}/sandbox/planches/${id}`);
+      const plan = range.ok() ? (await range.json()).modele.annotations.planDeVol?.plans[rang] : undefined;
+      return plan !== undefined && Math.abs(plan.duree - duree) < 1e-9;
+    });
     const montrer = async (nom) => { await section.evaluate((e) => e.scrollIntoView({ block: "start" })); await p.screenshot({ path: `${OUT}/${profil.nom}-${nom}.png` }); };
 
     // Aucun assistant branché, section pliée.
