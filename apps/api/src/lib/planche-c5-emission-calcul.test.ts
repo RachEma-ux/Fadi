@@ -51,10 +51,21 @@ describe("B8.2b — émission C5 hors de la boucle de l'API", () => {
     const { j } = jalon();
     const e = { jalon: j.jalon, contenu: j.contenu, jeu };
     const premier = preparerEmissionC5HorsFil("a", e);
-    expect(await preparerEmissionC5HorsFil("a", e)).toEqual({ ok: false, motif: "emission_indisponible" });
+    expect(await preparerEmissionC5HorsFil("a", { ...e, jeu: { ...jeu, jeu: "Autre jeu" } })).toEqual({ ok: false, motif: "emission_indisponible" });
     const autre = preparerEmissionC5HorsFil("b", e);
     expect([(await premier).ok, (await autre).ok]).toEqual([true, true]);
     expect((await preparerEmissionC5HorsFil("a", e)).ok).toBe(true);
+  }, 60_000);
+
+  it("le même partage envoyé deux fois à la fois : un seul calcul, le même lot pour les deux ; ensuite, un calcul neuf", async () => {
+    const { j } = jalon();
+    const e = { jalon: j.jalon, contenu: j.contenu, jeu };
+    const [x, y] = await Promise.all([preparerEmissionC5HorsFil("a", e), preparerEmissionC5HorsFil("a", { ...e })]);
+    expect(x.ok).toBe(true);
+    expect(y).toBe(x);
+    const z = await preparerEmissionC5HorsFil("a", e);
+    expect(z).toEqual(x);
+    expect(z).not.toBe(x);
   }, 60_000);
 
   it("sortie validée : forme, taille, empreintes", () => {
