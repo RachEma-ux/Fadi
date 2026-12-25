@@ -31,7 +31,7 @@ function fichiers(dossier) {
 }
 const sources = [...fichiers("apps"), ...fichiers("packages")];
 const lire = (f) => readFileSync(join(racine, f), "utf8");
-const estTest = (f) => /\.test\.[a-z]+$/.test(f) || f.startsWith("apps/web/e2e/");
+const estTest = (f) => /\.test(-utils)?\.[a-z]+$/.test(f) || f.startsWith("apps/web/e2e/");
 
 test("un seul format K1, défini par le modèle GeoData et repris par le contrat", () => {
   assert.match(lire(FORMAT), /export const FORMAT_K1 = "geodata-vers-atelier-planche\/1" as const;/);
@@ -39,6 +39,11 @@ test("un seul format K1, défini par le modèle GeoData et repris par le contrat
   assert.match(lire(CONTRAT), /import \{ FORMAT_K1,[^}]*\} from "@parcours\/geodata-model";/);
   const ailleurs = sources.filter((f) => f !== FORMAT && lire(f).includes("geodata-vers-atelier-planche/"));
   assert.deepEqual(ailleurs, [], "format K1 écrit en dur hors de sa définition");
+});
+
+test("une aide d'essai (.test-utils) n'est importée que par des essais", () => {
+  const importeurs = sources.filter((f) => /from ["'][^"']+\.test-utils(\.js)?["']/.test(lire(f)));
+  assert.deepEqual(importeurs.filter((f) => !estTest(f)), []);
 });
 
 test("K1-M1 : le seul producteur du produit est celui de K1-CLOTURE.md", () => {
