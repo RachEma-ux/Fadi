@@ -15,6 +15,7 @@ import { api, ErreurGeoData, type AltitudeRecue, type JeuTerrainRecu, type Profi
 import type { AffichageTerrain, EtatTuilesTerrain, OutilCarte } from "../carte/moteur";
 import type { TraceSaisi } from "../etat/outils-ops";
 import { ComparaisonTerrain, useComparaisonTerrain } from "./ComparaisonTerrain";
+import { ExportTerrain } from "./ExportTerrain";
 import { Visibilite } from "./Visibilite";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import { LacunesProfil, LIBELLES_ABSENCE, MotifAbsenceRelief } from "./AbsenceRelief";
@@ -266,7 +267,7 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     if (o === "profil" && sommets.length >= 2) void tracerProfil(sommets.map((s) => [s[0], s[1]] as [number, number]));
   };
 
-  const comparaison = useComparaisonTerrain({ produit, jeu, vue: vueSuivie?.vue ?? null, point: pointDemande });
+  const comparaison = useComparaisonTerrain({ produit, jeux, jeu, vue: vueSuivie?.vue ?? null, point: pointDemande });
   const { affichage: hauteur, bulle: bulleHauteur } = comparaison;
   const affichage = useMemo<AffichageTerrain | null>(() => {
     if (!jeux) return null;
@@ -362,7 +363,7 @@ function Legende({ min, max, palette, unite, libelle, zone }: { min: number; max
   );
 }
 
-function ControleProfil({ recu }: { recu: ProfilRecu }) {
+export function ControleProfil({ recu }: { recu: ProfilRecu }) {
   const bilan = bilanControleProfil(recu.points);
   return (
     <section className="gd-discret" aria-label="Contrôle du profil" data-gd-profil-controle>
@@ -379,9 +380,17 @@ function ControleProfil({ recu }: { recu: ProfilRecu }) {
   );
 }
 
-function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol(p: [number, number] | null): void }) {
-  const cadre = { largeur: 320, hauteur: 160, marge: 26 };
+export function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol(p: [number, number] | null): void }) {
+  // Place des altitudes à gauche de l'axe : « 1 234,5 m » y tient sans le toucher.
+  const cadre = { largeur: 320, hauteur: 160, marge: 26, gauche: 52 };
   const t = traceProfil(recu.points, cadre);
+  // La légende ne nomme que ce que cette coupe montre.
+  const legende = [
+    t.segments.some((s) => !s.interpolee) && "Trait plein : au pas natif du jeu",
+    t.segments.some((s) => s.interpolee) && "Pointillé : points plus serrés que le pas natif, interpolés",
+    recu.lacunes.length > 0 && "Zone grisée : lacune, aucune valeur, jamais comblée",
+    recu.transitions.length > 0 && "Trait vertical : raccord entre deux jeux",
+  ].filter((l) => l !== false);
   const titres = new Map(recu.sources.map((s) => [s.versionId, s.titre]));
   const survoler = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -395,16 +404,16 @@ function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol(p: [nu
       <svg viewBox={`0 0 ${cadre.largeur} ${cadre.hauteur}`} role="img" aria-label="Profil du terrain : altitude selon la distance le long de la ligne" onPointerMove={survoler} onPointerLeave={() => onSurvol(null)}>
         {recu.lacunes.map((l, i) => <rect key={`l${i}`} x={t.x(l.debut)} y={cadre.marge} width={Math.max(2, t.x(l.fin) - t.x(l.debut))} height={cadre.hauteur - 2 * cadre.marge} className="gd-profil-lacune" data-gd-profil-lacune />)}
         {recu.transitions.map((r, i) => <line key={`t${i}`} x1={t.x(r.chainage)} x2={t.x(r.chainage)} y1={cadre.marge} y2={cadre.hauteur - cadre.marge} className="gd-profil-transition" data-gd-profil-transition />)}
-        <path d={`M${cadre.marge},${cadre.hauteur - cadre.marge}H${cadre.largeur - cadre.marge}M${cadre.marge},${cadre.marge}V${cadre.hauteur - cadre.marge}`} className="gd-profil-axes" />
+        <path d={`M${cadre.gauche},${cadre.hauteur - cadre.marge}H${cadre.largeur - cadre.marge}M${cadre.gauche},${cadre.marge}V${cadre.hauteur - cadre.marge}`} className="gd-profil-axes" />
         {t.segments.map((s, i) => <path key={i} d={s.d} className={s.interpolee ? "gd-profil-trait gd-profil-interpole" : "gd-profil-trait"} data-gd-profil-segment={s.interpolee ? "interpole" : "natif"} />)}
-        <g {...{ translate: "no" }}>
-          {t.max !== null && <text x={2} y={cadre.marge + 4} className="gd-profil-texte">{`${nombreFr(t.max, 1)} m`}</text>}
-          {t.min !== null && <text x={2} y={cadre.hauteur - cadre.marge} className="gd-profil-texte">{`${nombreFr(t.min, 1)} m`}</text>}
+        <g>
+          {t.max !== null && <text x={cadre.gauche - 5} y={cadre.marge + 4} textAnchor="end" className="gd-profil-texte">{`${nombreFr(t.max, 1)} m`}</text>}
+          {t.min !== null && <text x={cadre.gauche - 5} y={cadre.hauteur - cadre.marge} textAnchor="end" className="gd-profil-texte">{`${nombreFr(t.min, 1)} m`}</text>}
           <text x={cadre.largeur - cadre.marge} y={cadre.hauteur - 6} textAnchor="end" className="gd-profil-texte">{distanceFr(t.longueur)}</text>
         </g>
       </svg>
-      <figcaption className="gd-discret">
-        <span>Trait plein : au pas natif du jeu ; pointillé : points plus serrés que le pas natif (interpolés) ; zone grisée : lacune (aucune valeur, jamais comblée) ; trait vertical : raccord entre deux jeux.</span>
+      <figcaption className="gd-discret" data-gd-profil-legende>
+        {legende.map((l, i) => <span key={l}>{i > 0 && " · "}<span>{l}</span></span>)}
       </figcaption>
       {recu.transitions.length > 0 && (
         <ul className="gd-liste" data-gd-profil-raccords>
@@ -548,9 +557,11 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
             </label>
             <p className="gd-discret" data-gd-terrain-equidistance-min><span>Équidistance minimale admise par la précision de la source :</span> <span translate="no">{`${nombreFr(j.courbes.equidistanceMinimale, j.courbes.equidistanceMinimale < 1 ? 2 : 0, langueNombres())} m`}</span></p>
             {!t.equidistances.length && <p className="gd-alerte">Aucune courbe calculée n'atteint ce seuil : courbes indisponibles pour cette version.</p>}
+            {t.courbes.visible && <p className="gd-discret" data-gd-terrain-courbes-interrompues>{"Une courbe s'arrête là où l'altitude manque ou là où le pas du relief change : rien ne la prolonge ni ne la lisse."}</p>}
             </div>
           </fieldset>
           <ComparaisonTerrain c={t.comparaison} zoom={zoom ?? null} />
+          <ExportTerrain jeu={j} equidistances={t.equidistances} vue={vue} zoneEtude={zoneEtude} />
         </>
       )}
       <fieldset>
@@ -559,7 +570,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
           <button type="button" aria-pressed={outil === "altitude"} onClick={() => onOutil(outil === "altitude" ? "navigation" : "altitude")} aria-keyshortcuts={RACCOURCIS_TERRAIN.altitude} title="Altitude au point (Alt+O)" data-gd-terrain-outil="altitude"><Picto d={ICONES_TERRAIN.altitude} /><span>Altitude au point</span></button>
           <button type="button" aria-pressed={outil === "profil"} onClick={() => onOutil(outil === "profil" ? "navigation" : "profil")} aria-keyshortcuts={RACCOURCIS_TERRAIN.profil} title="Profil du terrain (Alt+U)" data-gd-terrain-outil="profil"><Picto d={ICONES_TERRAIN.profil} /><span>Profil du terrain</span></button>
         </div>
-        {outil === "altitude" && <p className="gd-discret">Cliquez sur la carte : altitude de la meilleure source publiée au point.</p>}
+        {outil === "altitude" && <p className="gd-discret">Touchez la carte : altitude de la meilleure source publiée au point.</p>}
         {outil === "profil" && <p className="gd-discret">Cliquez les sommets de la ligne ; double-clic ou Entrée pour tracer le profil ; Échap annule.</p>}
         {onTraceCoordonnees && (outil === "altitude" || outil === "profil") && <SaisieCoordonnees key={outil} outil={outil} onTrace={onTraceCoordonnees} />}
       </fieldset>

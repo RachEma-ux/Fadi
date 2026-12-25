@@ -339,7 +339,8 @@ consultationRouter.get("/raster/:coucheId/:z/:x/:y", async (req, res) => {
 
 /**
  * Valeur d'une couche raster au point (lon, lat WGS 84) ; hors emprise ou nodata : `null` (« non évaluée »), avec son
- * motif (champ additif) : « hors-emprise » ou « sans-donnee ».
+ * motif (champ additif) : « hors-emprise », « sans-donnee », ou « calcul-interdit » si les droits de la version
+ * n'autorisent pas le calcul (TER-D15, GWS-439) : la couche reste affichée, sa valeur n'est pas lue.
  */
 consultationRouter.get("/raster/:coucheId/valeur", async (req, res) => {
   const lon = nombreDemande(req.query["lon"]);
@@ -349,10 +350,11 @@ consultationRouter.get("/raster/:coucheId/valeur", async (req, res) => {
   if (!couche) return introuvable(res);
   const g = await grilleLue(pool, req.params.coucheId);
   if (!g) return introuvable(res);
-  const v = valeurAuPoint(g.grille, lon, lat);
+  const lisible = verifierUsage(lireDroits(couche["droits"]), "calcul").ok;
+  const v = lisible ? valeurAuPoint(g.grille, lon, lat) : null;
   const classe = v !== null && g.description.classes ? g.description.classes.find((c) => c.valeur === v) ?? null : null;
   // Version lue (P8, champ additif) : la valeur au point se rattache à sa version publiée, comme la fiche.
-  res.json({ lon, lat, valeur: v, motif: motifAuPoint(g.grille, lon, lat), classe: classe?.libelle ?? null, unite: g.description.unite, grandeur: g.description.grandeur, version: lireVersion(couche) });
+  res.json({ lon, lat, valeur: v, motif: lisible ? motifAuPoint(g.grille, lon, lat) : "calcul-interdit", classe: classe?.libelle ?? null, unite: g.description.unite, grandeur: g.description.grandeur, version: lireVersion(couche) });
 });
 
 /** Table paginée des objets d'une couche (sans géométrie), filtre et tri sur liste autorisée. */

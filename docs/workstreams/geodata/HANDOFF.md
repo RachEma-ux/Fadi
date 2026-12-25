@@ -7,7 +7,7 @@ Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
 
 ## Point de reprise
 
-- SRC-4e (20.12.2026) : contrat surfacique du mode 3D de Source en blocage qualifié, voir `source-v4/SRC-4E-BLOCAGE.md`.
+- SRC-4e : contrat surfacique du mode 3D de Source, spécification v1.0 (`source-v4/SRC-4E-SPECIFICATION.md`) ; E1 et E2 levés le 25.12.2026, E3 (témoin réel admis) ouvert, voir `source-v4/SRC-4E-BLOCAGE.md`.
 - Chantier : geodata. Délégation totale (ADR-GEODATA-02).
 - Issue : https://github.com/RachEma-ux/Fadi/issues/299.
 - Code fusionné dans `main` par la PR #301 (`1d92920`) ; aucune branche de réalisation ouverte.
@@ -17,6 +17,23 @@ Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
 GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (`apps/api/src/db/init.sql`), API `apps/api/src/routes/geodata/`, page `apps/web/src/modules/geodata/`, CLI `geodata:import-reference` et `geodata:role`, recette `apps/web/e2e/geodata.mjs` (CI, tranche `complements`). Preuves dans `STATUS.md` et `VERIFICATION.md`.
 
 ## Dernier checkpoint
+
+- **Fond mondial (25 décembre 2026)** : GWS-449, 448, 421, 450 et 517, posés sur le relief relié. Aucune migration. Serveur
+  `terrain/fond-mondial.ts`, `terrain/exports.ts`, `terrain/comparaison.ts`, `terrain/distant.ts` ; écran
+  `panneaux/ComparaisonTerrain.tsx` ; recette `geodata-terrain` ; garde de préproduction étendue à deux variables. Prochaine
+  action : relecture, puis installation du script `fadi-preprod` avant de poser la variable de lecture sans copie.
+
+- **Relief relié à une donnée, 3D et Profil de Source (25 décembre 2026)** : posé sur `-droit-calcul`. Migration 0184. Modèle
+  `terrain/surface.ts` et `terrain/contexte-surface.ts` ; API `versions-reliefs.ts`, `terrain/surface.ts`, `contexte-relief.ts` ;
+  écran `panneaux/ReliefRelie.tsx`, `panneaux/source/` (`ModeTroisD`, `VueRelief3D`, `ModeProfil`, `ContexteTroisD`) ; recette
+  `geodata-source-relief`. Prochaine action : relecture.
+
+- **Droit « calcul » sur la valeur d'une grille, GWS-439 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-droit-calcul`,
+  posée sur `-export-terrain`. Aucune migration. Prochaine action : relecture.
+
+- **Exporter ce terrain, GWS-409 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-export-terrain`, posée sur
+  `-surface-dalles`. Aucune migration. Budget et motifs partagés dans `geodata-model` (`terrain/export.ts`), route
+  `GET /terrain/exports`, section pliée du volet Terrain, recette `geodata-terrain`. Prochaine action : relecture.
 
 - **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-jeu-zone`,
   posée sur `-credit-reunion`. Migration 0164 (contour copié et référence de la zone). Essais du modèle, des routes et des
@@ -448,7 +465,7 @@ recette CG-D (`apps/web/e2e/colorgram/`, commandes dans `colorgram/CG-D/matrice.
 - Exploitation : le travailleur tourne dans le service qui sort vers Internet (`terrain-import`), jamais dans l'API ;
   aucun service ni cadence n'est ajouté au déploiement dans ce lot. Un plan hybride exige
   `GEODATA_TERRAIN_DISTANT_TTL_S` (même valeur pour le service distant et le travailleur).
-- Décisions ouvertes (non bloquantes) : contrôle « quatre yeux » auteur ≠ autorisant ; adaptateur « distant sans copie » ;
+- Décisions ouvertes (non bloquantes) : contrôle « quatre yeux » auteur ≠ autorisant ;
   bornage d'octets de la chaîne d'import pour les fiches qualifiées à adresse.
 
 ## SU-4 — Matrice de disponibilité (5 décembre 2026)

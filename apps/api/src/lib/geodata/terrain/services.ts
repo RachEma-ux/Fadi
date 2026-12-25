@@ -17,7 +17,7 @@ import {
   azimutPositif, couleurContinue, couleurOrientation, dateDeDonnees, LIMITES_FOND_MONDIAL, zoomMinimalTuiles, espacementMetrique, lonLatTuile, ordonnerSources, PALETTE_ALTITUDE, PALETTE_PENTE, pasPixelTuile, pointsLigne,
   orientation, pente, profil, SANS_ORIENTATION, sansValeur, statistiquesZone, valeurBilineaire, valeurCellule,
   type AbsenceRelief, type AcquisitionDistante, type DeclarationTerrain, type DroitsVersion, type EnTeteRaster, type EtatQualite, type ProduitTerrain, type Profil, type RapportQualite,
-  type ReferenceVerticale, type SourceAltitude, type StatistiquesZone,
+  type ReferenceVerticale, type SourceAltitude, type StatistiquesZone, LIMITE_POINTS_EXPORT,
 } from "@parcours/geodata-model";
 import { encoderPng, pngTransparent } from "../raster.js";
 import { stat } from "node:fs/promises";
@@ -30,7 +30,7 @@ import { attributionAvecMentions } from "../mentions-licence.js";
 
 export type Executeur = Pick<PoolClient, "query">;
 export class ServiceRefuse extends Error {
-  constructor(readonly statut: number, readonly code: string, message: string) { super(message); }
+  constructor(readonly statut: number, readonly code: string, message: string, readonly details: Readonly<Record<string, unknown>> = {}) { super(message); }
 }
 
 /** Dérogation TER-D26 (archivage d'une version distante) accordée par le maître d'ouvrage et portée par l'exploitation. */
@@ -40,7 +40,7 @@ export const derogationDistanteAccordee = (env: NodeJS.ProcessEnv = process.env)
 export const terrainActive = (env: NodeJS.ProcessEnv = process.env) => env["GEODATA_TERRAIN_ENABLED"] !== "false";
 
 /** Limites d'exploitation (TER-D14). */
-export const LIMITES_SERVICES = Object.freeze({ cellulesStatistiques: 50_000_000, pointsProfil: 10_000, pixelsExport: 25_000_000, cellulesFenetre: 50_000_000 });
+export const LIMITES_SERVICES = Object.freeze({ cellulesStatistiques: 50_000_000, pointsProfil: 10_000, pixelsExport: LIMITE_POINTS_EXPORT, cellulesFenetre: 50_000_000 });
 
 export interface SourceTerrain {
   readonly id: string;
@@ -425,8 +425,10 @@ export async function verifierVersionProfil(ex: Executeur, demande: VersionProfi
 
 /** Lecture indépendante du cache de chemins. Une substitution du fichier ou
  * une écriture entre le contrôle SHA-256 et la fin des lectures invalide le reçu. */
-export async function lireProfilVerifie(stockage: StockageTerrain | null, s: SourceTerrain, empreinte: string,
-  points: readonly (readonly [number, number])[]) {
+export const lireProfilVerifie = (stockage: StockageTerrain | null, s: SourceTerrain, empreinte: string, points: readonly (readonly [number, number])[]) =>
+  lireDeriveVerifie(stockage, s, empreinte, (tiff) => valeursDansTiff(tiff, s.nodata, points));
+
+export async function lireDeriveVerifie<T>(stockage: StockageTerrain | null, s: SourceTerrain, empreinte: string, lire: (tiff: GeoTIFF) => Promise<T>): Promise<T> {
   if (!stockage || !s.altitude) throw new ServiceRefuse(503, "terrain_indisponible", "Volume terrain indisponible.");
   try {
     const chemin = stockage.chemin(s.altitude);
@@ -437,12 +439,12 @@ export async function lireProfilVerifie(stockage: StockageTerrain | null, s: Sou
     }
     const tiff = await fromFile(chemin);
     try {
-      const valeurs = await valeursDansTiff(tiff, s.nodata, points);
+      const lecture = await lire(tiff);
       const apres = await stat(chemin, { bigint: true });
       if (avant.dev !== apres.dev || avant.ino !== apres.ino || avant.ctimeNs !== apres.ctimeNs) {
         throw new ServiceRefuse(409, "derive_modifie", "Le dérivé a changé pendant la lecture.");
       }
-      return valeurs;
+      return lecture;
     } finally { await tiff.close(); }
   } catch (e) {
     if (e instanceof ServiceRefuse) throw e;
@@ -816,20 +818,24 @@ export interface ReliefAdministre {
   readonly id: string; readonly titre: string; readonly produit: ProduitTerrain; readonly etat: string; readonly etatLe: string;
   /** Un relief du même jeu est publié : publier celui-ci le remplacera. */
   readonly remplacera: boolean;
+  /** Fichier d'altitude local et calcul autorisé : le relief peut être relié à une donnée (SRC-173). */
+  readonly reliable: boolean;
   readonly date: string | null; readonly attribution: string; readonly licence: string; readonly etiquette: string | null; readonly motifRetrait: string | null;
 }
 
 /** Reliefs qui se publient ou se retirent, et ceux déjà retirés, du plus récemment changé au plus ancien. */
 export async function reliefsAdministres(ex: Executeur, limite = 200): Promise<{ total: number; reliefs: ReliefAdministre[] }> {
-  const r = await ex.query<{ id: string; remplacera: boolean; produit: ProduitTerrain; etat: string; etat_le: string; declaration: DeclarationTerrain; etiquette: string | null; motif_retrait: string | null; total: number }>(`
+  const r = await ex.query<{ id: string; remplacera: boolean; reliable: boolean; produit: ProduitTerrain; etat: string; etat_le: string; declaration: DeclarationTerrain; etiquette: string | null; motif_retrait: string | null; total: number }>(`
     SELECT v.id, v.produit, v.etat, v.etat_le, v.declaration, v.etiquette, count(*) OVER ()::int AS total,
            EXISTS (SELECT 1 FROM geodata_terrain_versions p WHERE p.cle = v.cle AND p.etat = 'publie' AND p.id <> v.id) AS remplacera,
+           (v.declaration->'acquisition'->>'methode' <> 'distant' AND v.declaration->'droits'->>'calcul' = 'autorise' AND v.declaration->'droits'->>'consultation' = 'autorise'
+             AND (SELECT count(*) FROM geodata_terrain_fichiers f WHERE f.terrain_version_id = v.id AND f.role = 'derive' AND f.nature = 'altitude') = 1) AS reliable,
            CASE WHEN v.etat = 'retire' THEN (SELECT e.motif FROM geodata_terrain_evenements e WHERE e.terrain_version_id = v.id AND e.vers = 'retire' ORDER BY e.id DESC LIMIT 1) END AS motif_retrait
       FROM geodata_terrain_versions v WHERE v.etat IN ('accepte', 'publie', 'remplace', 'retire') ORDER BY v.etat_le DESC, v.id LIMIT $1`, [limite]);
   return {
     total: r.rows[0]?.total ?? 0,
     reliefs: r.rows.map((l) => ({
-      id: l.id, remplacera: l.remplacera, titre: l.declaration.titre, produit: l.produit, etat: l.etat, etatLe: new Date(l.etat_le).toISOString(), date: l.declaration.version.date,
+      id: l.id, remplacera: l.remplacera, reliable: l.reliable, titre: l.declaration.titre, produit: l.produit, etat: l.etat, etatLe: new Date(l.etat_le).toISOString(), date: l.declaration.version.date,
       attribution: l.declaration.attribution, licence: l.declaration.licence.nom, etiquette: l.etiquette, motifRetrait: l.motif_retrait,
     })),
   };

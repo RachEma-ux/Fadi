@@ -462,7 +462,8 @@ if td:
     if td.get("ports"): err(f"{p} : aucun port publié")
     if td.get("expose"): err(f"{p} : expose interdit (joint par son nom sur internal)")
     permis = {"NODE_ENV", "GEODATA_TERRAIN_DIR", "GEODATA_TERRAIN_QUOTA_GO", "GEODATA_TERRAIN_CACHE_QUOTA_GO", "GEODATA_TERRAIN_DISTANT_PAR_MINUTE",
-              "GEODATA_TERRAIN_DISTANT_GO_PAR_JOUR", "GEODATA_TERRAIN_DISTANT_SIMULTANEES", "GEODATA_TERRAIN_DISTANT_DELAI_MS", "GEODATA_TERRAIN_DISTANT_PORT"}
+              "GEODATA_TERRAIN_DISTANT_GO_PAR_JOUR", "GEODATA_TERRAIN_DISTANT_SIMULTANEES", "GEODATA_TERRAIN_DISTANT_DELAI_MS", "GEODATA_TERRAIN_DISTANT_PORT",
+              "GEODATA_TERRAIN_DISTANT_TTL_S", "GEODATA_TERRAIN_DISTANT_SANS_COPIE"}
     for k in env:
         if k not in permis: err(f"{p} : variable {k} interdite (aucune base, aucun secret ; liste fermée)")
     try:

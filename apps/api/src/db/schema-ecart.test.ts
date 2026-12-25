@@ -117,6 +117,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_source_retenues",
   // GeoData terrain (TER-02, #383).
   "public.geodata_terrain_evenements", "public.geodata_terrain_fichiers", "public.geodata_terrain_traitements", "public.geodata_terrain_versions",
+  // SRC-173 (migration 0184) : lien attesté entre une version de couche et une version de relief.
+  "public.geodata_versions_reliefs",
   // ASP-L02 : études autonomes, historique et liens au registre GeoData.
   "public.studio05_etudes", "public.studio05_etudes_sources", "public.studio05_etudes_versions",
   // ASP-L15a (migration 0119) : résultats figés et leurs représentations.

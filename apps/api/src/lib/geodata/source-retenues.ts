@@ -7,8 +7,9 @@
  * version plus récente reste affichée avec son motif, jamais remplacée par une autre (INV-07). Retenir ou retirer ne
  * publie rien et ne lance aucune acquisition (SU-5 reste un geste distinct).
  */
-import { lireDroits, type DroitsVersion } from "@parcours/geodata-model";
+import { lireDroits, type DroitsVersion, type LienRelief } from "@parcours/geodata-model";
 import { espacePersonnel, requete, VERSION_CONSULTABLE, type Executeur } from "./acces.js";
+import { liensReliefs } from "./versions-reliefs.js";
 import { ecrireRetenuesSource, lireRetenuesSource } from "./source-retenues-stockage.js";
 
 export type ReferenceRetenue =
@@ -40,6 +41,8 @@ export interface RetenueLue {
   readonly periode: string | null;
   readonly droits: DroitsVersion | null;
   readonly limites: string | null;
+  /** Relief relié par un geste de publication (SRC-173), évalué à cette lecture ; `null` : aucun lien, rien n'est déduit. */
+  readonly relief: LienRelief | null;
 }
 
 export const MAX_RETENUES = 50;
@@ -108,8 +111,9 @@ export async function resoudreRetenues(espaceId: string, refs: readonly Referenc
     [idsSources], ex) : []).map((s) => [String(s["id"]), s]));
   const couches = new Map((idsCouches.length ? await requete(sqlCouchesRetenues(), [espaceId, idsCouches], ex) : [])
     .map((c) => [String(c["couche_id"]), c]));
+  const reliefs = await liensReliefs(refs.flatMap((r) => (r.type === "couche" ? [r.versionId] : [])), espaceId, ex);
 
-  const vide = { motifRetrait: null, titre: null, fournisseur: null, version: null, territoire: null, periode: null, droits: null, limites: null };
+  const vide = { motifRetrait: null, titre: null, fournisseur: null, version: null, territoire: null, periode: null, droits: null, limites: null, relief: null };
   return refs.map((reference): RetenueLue => {
     const cle = cleReference(reference);
     if (reference.type === "source") {
@@ -129,6 +133,7 @@ export async function resoudreRetenues(espaceId: string, refs: readonly Referenc
     const lue = {
       motifRetrait: null, titre: texte(c["titre"]), fournisseur: texte(c["producteur"]), version: texte(c["libelle"]),
       territoire: texte(c["couverture"]), periode: texte(c["periode"]), droits: lireDroits(c["droits"]), limites: null,
+      relief: reliefs.get(reference.versionId) ?? null,
     };
     if (c["etat"] !== "publiee") return { cle, reference, etat: "indisponible", motif: "version_retiree", ...lue, motifRetrait: texte(c["motif_retrait"]) };
     if (!c["consultable"]) return { cle, reference, etat: "revoquee", motif: "consultation_refusee", ...lue };

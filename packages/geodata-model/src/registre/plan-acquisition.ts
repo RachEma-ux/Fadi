@@ -106,17 +106,17 @@ export const FICHE_ABSENTE: FicheApprouvee = Object.freeze({ trouvee: false, ver
 /**
  * Modalités qu'un adaptateur de ce lot sait exécuter pour une fiche :
  *  - terrain `telechargement` / `fenetre` → permanent (original archivé, version importée puis publiée par la revue) ;
- *  - terrain `distant` → hybride (service distant : lecture par plages, cache borné, durée de vie, éviction) ;
+ *  - terrain `distant` → hybride (service distant : lecture par plages, cache borné, durée de vie, éviction) ou distant
+ *    (même lecture, aucun bloc écrit : le service doit être réglé pour cette fiche, vérifié à l'exécution) ;
  *  - fiche qualifiée `livree` → permanent (la chaîne d'import prépare la version, publiée par le geste existant) ;
  *  - fiche qualifiée `connecteur` → permanent, catalogue fermé avec empreinte et taille, transport du travailleur requis ;
  *  - fiche qualifiée `adresse` : aucune dans ce lot (la chaîne télécharge sans borne d'octets : budget non tenu) ;
  *  - `depot` : aucune (le fichier est déposé par l'exploitant, rien n'est acquis).
- * L'accès distant sans copie n'a aucun adaptateur dans ce lot (le service distant garde toujours un cache).
  */
 export function modalitesAdaptateur(type: TypeCible, methode: MethodeFiche | null): readonly ModaliteDisponibilite[] {
   if (type === "terrain") {
     if (methode === "telechargement" || methode === "fenetre") return ["permanent"];
-    if (methode === "distant") return ["hybride"];
+    if (methode === "distant") return ["hybride", "distant"];
     return [];
   }
   return methode === "livree" || methode === "connecteur" ? ["permanent"] : [];

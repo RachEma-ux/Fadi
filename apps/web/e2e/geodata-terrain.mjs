@@ -67,6 +67,13 @@ const JEU_L = { ...source("ter-test-local", "Levé local synthétique", 0.25), c
 let modeMondial = false;
 /** Surface synthétique servie avec le MNT, pour les comparer (GEO-245) ; aucune au départ. */
 let jeuxMns = [];
+/** Seconde version du même produit, publiée en même temps (GWS-450) ; absente au départ. */
+let secondeVersion = false;
+let referenceSeconde = null;
+const JEU_V2 = { ...JEU_A, versionId: "ter-test-a2", titre: "Jeu synthétique A, version 2", date: "2026-01-01" };
+/** Exports du compte (GWS-409) ; droits et échec réglés par les contrôles. */
+const exportsTerrain = [];
+let exportEnEchec = false, exportAutorise = false;
 const jeuMns = (verticale = {}) => ({ ...JEU_A, ...source("ter-test-s", "Surface synthétique", 0.25), produit: "MNS", date: null,
   referenceVerticale: { statut: "declaree", code: "EPSG:5728", libelle: "Référence fictive de test", origine: "documentation", source: "fixture de test", ...verticale } });
 let pointsChargement = 0;
@@ -396,9 +403,25 @@ async function intercepter(ctx) {
     if (p === "/jeux" && attenteCatalogueG14) return json({ jeux: await attenteCatalogueG14 });
     if (p === "/jeux" && u.searchParams.get("produit") !== "MNS" && retardMNT) await new Promise((r) => setTimeout(r, retardMNT));
     if (/^\/comparaison\/.*\/tuiles\//.test(p)) return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
+    // Deux jeux du même produit : un écart, jamais une hauteur (GWS-421).
+    if (/^\/comparaison\/ter-test-a\/ter-test-a2\/point$/.test(p)) return json({ comparable: true, mode: "ecart", lon: 7, lat: 47, depart: 512.3, compare: 511.1, ecart: -1.2 });
+    if (p === "/comparaison/ter-test-a/ter-test-a2") return json({ comparable: true, mode: "ecart", pas: 0.5, grille: { pas: 0.5, colonnes: 40, lignes: 25 }, bilan: { cellules: 1000, comparees: 800, moyenne: -0.44, min: -3.21, max: 1.08 } });
     if (/^\/comparaison\/.*\/point$/.test(p)) return json({ comparable: true, lon: 7, lat: 47, mnt: 512.3, mns: 511.7, hauteur: -0.6 });
+    // Exports du relief (GWS-409) : liste du compte, demande, fichier ; le premier passage est « en préparation ».
+    if (p === "/exports" && req.method() === "POST") {
+      const demande = req.postDataJSON();
+      exportsTerrain.unshift({ id: `gdte-${exportsTerrain.length + 1}`, etat: "en_attente", format: demande.format, titre: "Jeu synthétique A", emprise: demande.emprise, equidistance: demande.equidistance ?? null,
+        nomFichier: null, taille: null, motif: null, creeLe: "2026-11-02T09:00:00.000Z", expireLe: "2026-11-03T09:00:00.000Z" });
+      return json({ id: exportsTerrain[0].id }, 202);
+    }
+    if (p === "/exports") {
+      const reponse = json({ exports: exportsTerrain.map((e) => ({ ...e })) });
+      for (const e of exportsTerrain) if (e.etat === "en_attente") Object.assign(e, exportEnEchec ? { etat: "echec", motif: "Aucune courbe de niveau dans cette emprise : agrandissez-la ou choisissez une équidistance plus petite." } : { etat: "pret", nomFichier: "relief.tif", taille: 3_200_000 });
+      return reponse;
+    }
+    if (/^\/exports\/.*\/fichier$/.test(p)) return route.fulfill({ status: 200, contentType: "image/tiff", body: Buffer.from("fichier synthétique") });
     if (p.startsWith("/comparaison/")) return json({ comparable: true, pas: 0.5, bilan: { cellules: 1000, comparees: 450, sousLeSol: 6, max: 16.04 } });
-    if (p === "/jeux") return json({ jeux: u.searchParams.get("produit") === "MNS" ? jeuxMns : modeMondial ? [JEU_M, JEU_L] : [JEU_B, JEU_A] });
+    if (p === "/jeux") return json({ jeux: u.searchParams.get("produit") === "MNS" ? jeuxMns : modeMondial ? [JEU_M, JEU_L] : [JEU_B, ...(secondeVersion ? [{ ...JEU_V2, ...(referenceSeconde && { referenceVerticale: referenceSeconde }) }] : []), exportAutorise ? { ...JEU_A, droits: { ...JEU_A.droits, telechargement: "autorise" } } : JEU_A] });
     if (modeMondial && p === "/point") {
       const lon = Number(u.searchParams.get("lon")), lat = Number(u.searchParams.get("lat"));
       // Première réponse « chargement » (lecture distante plus longue que le délai) : l'interface redemande, jamais une valeur.
@@ -596,7 +619,6 @@ for (const recul of [1, 2]) {
 }
 await cameraImmobile();
 await page.mouse.click(canevas.x + 420, canevas.y + 300);
-await page.waitForTimeout(800);
 const indispo = page.locator("[data-gd-terrain-point] [data-gd-terrain-indisponible]");
 // La réponse du serveur, pas un délai : poste chargé, la lecture peut dépasser la seconde.
 await indispo.or(page.locator("[data-gd-terrain-altitude]")).first().waitFor({ timeout: 15000 }).catch(() => {});
@@ -633,8 +655,76 @@ for (let i = 0; i < 12 && await comparaison.locator("[data-gd-comparaison-zoom-m
 for (let i = 0; i < 30 && !appelsComparaison().some((a) => a.includes("/tuiles/")); i++) await page.waitForTimeout(500);
 check("comparaison : de près, tuiles de hauteur des deux versions demandées", appelsComparaison().some((a) => /\/comparaison\/ter-test-a\/ter-test-s\/tuiles\//.test(a)), appelsComparaison().slice(-3).join(" | "));
 await comparaison.locator("[data-gd-terrain-visible='hauteur']").uncheck();
+// GWS-421, GWS-450 : une seconde version du même produit se choisit dans la même section ; elle donne un écart.
+secondeVersion = true;
+await page.locator("[data-gd-terrain-produit='MNS']").check();
+await page.locator("[data-gd-terrain-produit='MNT']").check();
+const choixComparaison = comparaison.locator("[data-gd-comparaison-choix]");
+await choixComparaison.locator("option[value='ter-test-a2']").waitFor({ state: "attached" });
+check("comparaison : la surface reste proposée d'abord, le jeu affiché n'est jamais proposé", (await choixComparaison.inputValue()) === "ter-test-s" && (await choixComparaison.locator("option[value='ter-test-a']").count()) === 0);
+await choixComparaison.selectOption("ter-test-a2");
+await comparaison.locator("[data-gd-comparaison-bilan='ecart']").waitFor();
+const texteEcart = (await comparaison.innerText()).replace(/\s+/g, " ");
+check("comparaison : écart moyen, du plus bas au plus haut, signes écrits", /Écart moyen −0,4 m/.test(texteEcart) && /−3,2 m \/ \+1,1 m/.test(texteEcart) && /80 %/.test(texteEcart), texteEcart);
+check("comparaison : deux jeux du même produit ne donnent jamais une hauteur", /Jeu affiché Jeu comparé/.test(texteEcart) && !/Hauteur au-dessus|MNS sous le MNT|bâtiment/.test(texteEcart.replace("Hauteur au-dessus du sol, ou écart entre deux jeux", "")));
+await comparaison.locator("[data-gd-terrain-visible='hauteur']").check();
+await comparaison.locator("[data-gd-terrain-legende='ecart']").waitFor();
+for (let i = 0; i < 30 && !appelsComparaison().some((a) => /ter-test-a\/ter-test-a2\/tuiles\//.test(a)); i++) await page.waitForTimeout(500);
+check("comparaison : tuiles d'écart des deux versions, légende dans les deux sens", appelsComparaison().some((a) => /ter-test-a\/ter-test-a2\/tuiles\//.test(a)) && (await comparaison.locator("[data-gd-terrain-legende='ecart'] p").count()) === 7);
+await page.setViewportSize({ width: 1440, height: 1600 });
+await comparaison.screenshot({ path: join(OUT, "08-ecart-deux-jeux.png") });
+await page.setViewportSize({ width: 1440, height: 900 });
+await cameraImmobile();
+await comparaison.locator("[data-gd-terrain-visible='hauteur']").uncheck();
+check("comparaison : les dates des deux jeux restent lisibles", /Date des données 2026-01-15 2026-01-01/.test(texteEcart), texteEcart);
+check("comparaison : la consigne vaut aussi au doigt", /touchez la carte/.test(texteEcart) && !/cliquez/i.test(texteEcart));
+// Référence verticale différente ou inconnue : un motif, jamais un écart chiffré.
+for (const [reference, motif] of [
+  [{ statut: "declaree", code: "EPSG:3855", libelle: "Autre référence fictive", origine: "documentation", source: "fixture de test" }, "references-differentes"],
+  [{ statut: "non-declaree", indice: null }, "reference-non-declaree"],
+]) {
+  referenceSeconde = reference;
+  await page.locator("[data-gd-terrain-produit='MNS']").check();
+  await page.locator("[data-gd-terrain-produit='MNT']").check();
+  await choixComparaison.locator("option[value='ter-test-a2']").waitFor({ state: "attached" });
+  await choixComparaison.selectOption("ter-test-a2");
+  const refusEcart = comparaison.locator(`[data-gd-comparaison-refus='${motif}']`);
+  await refusEcart.waitFor();
+  check(`comparaison : ${motif}, écart refusé avec son motif, aucun chiffre ni couche`, /Écarts non évalués/.test(await refusEcart.innerText())
+    && (await comparaison.locator("[data-gd-comparaison-bilan], [data-gd-terrain-visible='hauteur']").count()) === 0);
+}
+referenceSeconde = null;
 await sommaireComparaison.click();
 jeuxMns = [];
+secondeVersion = false;
+await page.locator("[data-gd-terrain-produit='MNS']").check();
+await page.locator("[data-gd-terrain-produit='MNT']").check();
+
+// ——— GWS-409 : exporter ce terrain, section pliée ———
+const exportTerrain = page.locator("[data-gd-export-terrain]"), sommaireExport = exportTerrain.locator(":scope > summary");
+const appelsExports = () => appels.filter((a) => a.includes("/terrain/exports"));
+check("export : plié, rien n'est lu", (await exportTerrain.getAttribute("open")) === null && !appelsExports().length);
+await sommaireExport.click();
+await exportTerrain.locator("[data-gd-export-refus]").waitFor();
+check("export : droit absent, le motif remplace le formulaire", /droits/.test(await exportTerrain.locator("[data-gd-export-refus]").innerText()) && (await exportTerrain.locator("[data-gd-export-preparer]").count()) === 0);
+exportAutorise = true;
+await page.locator("[data-gd-terrain-produit='MNS']").check();
+await page.locator("[data-gd-terrain-produit='MNT']").check();
+await exportTerrain.locator("[data-gd-export-preparer]").waitFor({ state: "attached" });
+if ((await exportTerrain.getAttribute("open")) === null) await sommaireExport.click();
+await exportTerrain.locator("[data-gd-export-preparer]").click();
+await exportTerrain.locator("[data-gd-export-etat='en_attente']").waitFor();
+await exportTerrain.locator("[data-gd-export-etat='pret']").waitFor({ timeout: 15000 });
+const lignePrete = (await exportTerrain.locator("[data-gd-export-etat='pret']").innerText()).replace(/\s+/g, " ");
+check("export : prêt, avec son rectangle, sa taille et son échéance à l'heure suisse", /Rectangle de \d.* m sur/.test(lignePrete) && /3,2 Mo/.test(lignePrete) && /10:00|10 h 00/.test(lignePrete), lignePrete);
+const [fichierExport] = await Promise.all([page.waitForEvent("download"), exportTerrain.locator("[data-gd-export-telecharger]").first().click()]);
+check("export : le fichier se télécharge sous son nom", fichierExport.suggestedFilename() === "relief.tif", fichierExport.suggestedFilename());
+exportEnEchec = true;
+await exportTerrain.locator("[data-gd-export-format]").selectOption("courbes-dxf");
+await exportTerrain.locator("[data-gd-export-preparer]").click();
+await exportTerrain.locator("[data-gd-export-etat='echec']").waitFor({ timeout: 15000 });
+check("export : un échec dit quoi changer", /équidistance plus petite/.test(await exportTerrain.locator("[data-gd-export-etat='echec']").innerText()) && exportsTerrain[0].equidistance === 0.25);
+await sommaireExport.click();
 
 // ——— MNS : le MNT n'est jamais affiché à sa place ———
 await page.locator("[data-gd-terrain-produit='MNS']").check();
@@ -789,6 +879,29 @@ check("interface anglaise : panneau Terrain, bouton Terrain et barre d'outils sa
 check("G09 : contrôle du profil traduit", /Profile quality check/.test(await en.locator("[data-gd-profil-controle] h4").textContent()));
 check("interface anglaise : titres anglais (Terrain profile, Sources and accuracy)", /Terrain profile/.test(await en.locator("[data-gd-terrain-profil-resultat] h3").textContent()) && /Sources and accuracy/.test(await en.locator("[data-gd-terrain-rubrique-sources] h3").textContent()));
 await en.screenshot({ path: join(OUT, "04-anglais.png") });
+// Écart entre deux versions en anglais (GWS-421), au format ordinateur puis téléphone.
+secondeVersion = true;
+await en.goto(`${BASE}/geodata#v=7,47,18,0`);
+await en.reload();
+await en.locator("[data-gd-terrain-bouton]").click();
+const compareEn = en.locator("[data-gd-comparaison]");
+await compareEn.locator(":scope > summary").click();
+await compareEn.locator("[data-gd-comparaison-choix]").selectOption("ter-test-a2");
+await compareEn.locator("[data-gd-comparaison-bilan='ecart']").waitFor();
+await compareEn.locator("[data-gd-terrain-visible='hauteur']").check();
+await compareEn.locator("[data-gd-terrain-legende='ecart']").waitFor();
+await en.waitForTimeout(800);
+const ecartEn = (await compareEn.evaluate((r) => { const c = r.cloneNode(true); c.querySelectorAll("[translate='no'], option").forEach((e) => e.remove()); return c.textContent; })).replace(/\s+/g, " ");
+check("interface anglaise : le produit de chaque jeu à comparer est traduit", (await compareEn.locator("[data-gd-comparaison-choix] optgroup").evaluateAll((g) => g.map((x) => x.label))).join() === "DTM");
+check("interface anglaise : écart entre deux jeux traduit, nombres compris", /Mean difference/.test(ecartEn) && /−0\.4 m/.test(ecartEn) && /\+1\.1 m/.test(ecartEn) && !FR.test(ecartEn), ecartEn);
+await en.setViewportSize({ width: 1440, height: 1600 });
+await compareEn.screenshot({ path: join(OUT, "09-ecart-anglais.png") });
+await en.setViewportSize({ width: 390, height: 1700 });
+await en.waitForTimeout(500);
+check("écart à 390 px : rien ne déborde", await compareEn.evaluate((r) => r.scrollWidth <= r.clientWidth + 1));
+await compareEn.screenshot({ path: join(OUT, "10-ecart-telephone.png") });
+await en.setViewportSize({ width: 1440, height: 900 });
+secondeVersion = false;
 // Fond mondial en anglais (TER-09) : messages de zoom minimal et d'accès à la demande traduits.
 modeMondial = true;
 await en.goto(`${BASE}/geodata#v=-7.106,33.53,6,0`);

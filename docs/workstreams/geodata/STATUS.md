@@ -11,6 +11,37 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **Relief relié à une donnée : 3D et Profil de Source, SRC-166, 168, 169, 173, 175, C05-222, PLA-110 (25 décembre 2026)** — le
+  responsable de publication relie une couche publiée à un relief publié, avec un motif (migration 0184) ; rien n'est déduit.
+  Le lien est réévalué à chaque lecture et se ferme seul, avec sa raison. Il ouvre la 3D et le Profil de l'onglet Source sur
+  la zone commune. `POST /terrain/surface` rend un reçu de cellules natives (40 000 points au plus, une cellule sans valeur
+  reste absente). Couleur, hauteurs, caméra et thèmes ne relisent ni ne remaillent rien (compteur). `POST /terrain/contexte`
+  relit les relevés archivés et nomme chaque objet non posé ; un volume sans cote ne s'élève pas. Sans WebGL2, un repli écrit
+  garde la description du relief. **Vérifié sur relief synthétique** : aucun témoin réel n'est admis (E3 ouvert).
+  **Non joué ici** : DB-3 (CI).
+
+- **Droit « calcul » sur la valeur d'une grille, GWS-439 (25 décembre 2026)** — la valeur au point d'une couche raster n'est
+  lue que si les droits de sa version autorisent le calcul (option A de TER-D15). La couche reste affichée, et sa valeur est
+  « non évaluée » avec ce motif, jamais confondue avec une cellule vide. Toutes les fiches de grilles livrées déclarent ce
+  droit. La date de revue des droits des prix (X-143) était déjà contrôlée partout par `SOURCE_PRIX_SERVIE`. **Non joué
+  ici** : DB-3 (CI).
+
+- **Fond mondial : export, comparaison, courbes, lecture sans copie (GWS-448, 421, 450, 449, 517 ; 25 décembre 2026)** — une
+  zone du fond mondial s'exporte quand sa fiche le permet, avec l'attribution et la version dans le fichier. Deux jeux du
+  même produit, dont deux versions mondiales, se comparent sur une même grille. Les courbes traversent les dalles d'une seule
+  ligne, et la légende dit où elles s'interrompent. Un plan distant sans copie n'est exécuté que si le service l'applique.
+  **Vérifié localement** : voir HANDOFF. **Non joué ici** : DB-3 (CI). **Reste** : en préproduction, la variable de lecture
+  sans copie attend l'installation du nouveau script `fadi-preprod`.
+
+- **Exporter ce terrain, GWS-409 (25 décembre 2026)** — le relief affiché s'exporte en GeoTIFF ou en courbes de niveau
+  (GeoJSON, DXF), sur la vue ou sur le rectangle de la zone d'étude, ramené à l'emprise du relief. Trop grande, l'emprise
+  rend le bouton inactif et le motif donne la limite de ce relief. Chacun retrouve ses exports des 48 dernières heures,
+  avec leur rectangle, leur taille et leur échéance ; un échec dit quoi changer, jamais un message technique. Les droits
+  sont relus à la demande, à la préparation et au téléchargement. Une référence verticale inconnue s'écrit « non
+  précisée ». Le fond mondial lu à la demande suit la
+  même règle depuis GWS-448. **Vérifié localement** : voir HANDOFF. **Non joué ici** :
+  DB-3 (CI).
+
 - **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** — un jeu mis à disposition peut être borné par une zone
   du compte. Son rectangle est mesuré au serveur ; une zone plus grande que le gabarit est refusée avec sa mesure, jamais
   réduite. Le contour est copié dans le jeu : une zone modifiée ensuite est signalée et ne change le jeu que par le geste
