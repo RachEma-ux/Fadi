@@ -9,7 +9,7 @@
  * recherche d'outil (Maj+S), les extensions ajoutées que le compte n'a pas activées (écart 2, 28 novembre 2026) ; `GET /sandbox/preferences/fichiers` et
  * `GET /sandbox/preferences/fichiers/:id` relisent les gabarits d'agence de la Planche (cas 2, lot 4).
  */
-import { lireArchiveFichier, lireCatalogue, lireFichesPaquetsCompte, lirePaquetsInstalles, lirePreferencesSandbox, type FicheCatalogue, type FichePaquetCompte, type FichierLu, type IssueArchive, type PaquetExtension, type PreferencesSandbox } from "@parcours/sandbox-planche-model";
+import { lireArchiveFichier, lireCatalogue, lireFichesPaquetsCompte, lirePaquetsEcartes, lirePreferencesSandbox, relirePaquetsInstalles, type FicheCatalogue, type FichePaquetCompte, type FichierLu, type IssueArchive, type PaquetEcarte, type PaquetExtension, type PreferencesSandbox } from "@parcours/sandbox-planche-model";
 
 export const ADRESSE_PREFERENCES = "/sandbox/preferences";
 export const ADRESSE_EXTENSIONS = "/sandbox/preferences/extensions";
@@ -52,9 +52,9 @@ export const enregistrerPreferencesServeur = (p: PreferencesSandbox): Promise<Pr
 
 /**
  * Extensions installées sur la plateforme : chaque paquet reçu repasse les règles d'import dans le navigateur
- * (`lirePaquetsInstalles`) ; un paquet qui ne les passe pas est écarté.
+ * (`relirePaquetsInstalles`) ; un paquet qui ne les passe pas, au serveur ou ici, est rendu à part avec son motif.
  */
-export async function lireExtensionsServeur(): Promise<readonly PaquetExtension[]> {
+export async function lireExtensionsServeur(): Promise<{ readonly paquets: readonly PaquetExtension[]; readonly ecartes: readonly PaquetEcarte[] }> {
   let r: Response;
   try {
     r = await fetch(ADRESSE_EXTENSIONS, { credentials: "include", headers: { Accept: "application/json" } });
@@ -62,7 +62,8 @@ export async function lireExtensionsServeur(): Promise<readonly PaquetExtension[
     throw new ErreurPreferences(0);
   }
   if (!r.ok) throw new ErreurPreferences(r.status);
-  return lirePaquetsInstalles(((await r.json()) as { extensions?: unknown }).extensions);
+  const corps = (await r.json()) as { extensions?: unknown; ecartes?: unknown } | null, lu = relirePaquetsInstalles(corps?.extensions);
+  return { paquets: lu.paquets, ecartes: [...lirePaquetsEcartes(corps?.ecartes), ...lu.ecartes] };
 }
 
 /** Preuve éphémère dédiée à l’action hôte Escaliers ; absence ou perte réseau = refus, jamais de cache. */

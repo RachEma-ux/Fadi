@@ -4,7 +4,7 @@
  * (`jugerImportPaquet`) : les mêmes que dans le navigateur. Le serveur range et rend un paquet ; il ne l'exécute jamais.
  * Pur : aucune base (lectures dans `lib/addon-paquets-lecture.ts`, écritures dans `routes/admin/addons.ts`).
  */
-import { lirePaquetsInstalles, paquetInstalle, type ChoixPaquets, type EtatPaquet, type FichePaquetCompte, type OriginePaquet, type PaquetExtension, type PermissionExtension, type TexteBilingue } from "@parcours/sandbox-planche-model";
+import { jugerImportPaquet, lirePaquetsInstalles, paquetEcarte, paquetInstalle, type ChoixPaquets, type EtatPaquet, type FichePaquetCompte, type OriginePaquet, type PaquetEcarte, type PaquetExtension, type PermissionExtension, type TexteBilingue } from "@parcours/sandbox-planche-model";
 import type { addonPackages } from "../db/schema.js";
 
 export type LignePaquet = typeof addonPackages.$inferSelect;
@@ -13,9 +13,18 @@ export type LignePaquet = typeof addonPackages.$inferSelect;
  * Paquets rendus aux comptes, dans l'ordre des identifiants : chaque ligne repasse les règles d'import (une ligne
  * devenue invalide — règles durcies, raccourci pris depuis par la Planche — est écartée, jamais servie telle quelle).
  */
-export function paquetsDeLignes(lignes: readonly Pick<LignePaquet, "addonId" | "package">[]): readonly PaquetExtension[] {
+export const paquetsDeLignes = (lignes: readonly Pick<LignePaquet, "addonId" | "package">[]): readonly PaquetExtension[] => relireLignes(lignes).paquets;
+
+/** Les paquets servis, et ceux qui sont écartés avec leur motif, nommés par l'identifiant de leur ligne. */
+export function relireLignes(lignes: readonly Pick<LignePaquet, "addonId" | "package">[]): { readonly paquets: readonly PaquetExtension[]; readonly ecartes: readonly PaquetEcarte[] } {
   const triees = [...lignes].sort((a, b) => (a.addonId < b.addonId ? -1 : a.addonId > b.addonId ? 1 : 0));
-  return lirePaquetsInstalles(triees.map((l) => l.package)).filter((p) => triees.some((l) => l.addonId === p.fiche.id));
+  const paquets = lirePaquetsInstalles(triees.map((l) => l.package)).filter((p) => triees.some((l) => l.addonId === p.fiche.id));
+  const servis = new Set(paquets.map((p) => p.fiche.id));
+  const ecartes = triees.filter((l) => !servis.has(l.addonId)).map((l) => {
+    const j = jugerImportPaquet(l.package, paquets);
+    return j.ok ? paquetEcarte(l.package, "forme_invalide", `le paquet porte l'identifiant « ${j.paquet.fiche.id} », pas « ${l.addonId} »`, l.addonId) : paquetEcarte(l.package, j.erreur, j.detail, l.addonId);
+  });
+  return { paquets, ecartes };
 }
 
 /** Fiche d'une extension installée, pour l'administration : la fiche du paquet sans son code ni ses pages. */
@@ -41,10 +50,13 @@ export interface FicheAdminPaquet {
 }
 
 /** Paquets rendus à un compte : ceux qu'il a installés (son choix, sinon le réglage d'origine). */
-export function paquetsDuCompte(lignes: readonly LignePaquet[], choix: ChoixPaquets): readonly PaquetExtension[] {
+export const paquetsDuCompte = (lignes: readonly LignePaquet[], choix: ChoixPaquets): readonly PaquetExtension[] => relireCompte(lignes, choix).paquets;
+
+/** Les mêmes, avec les paquets installés par ce compte qui ne peuvent pas lui être rendus, et leur motif. */
+export function relireCompte(lignes: readonly LignePaquet[], choix: ChoixPaquets): ReturnType<typeof relireLignes> {
   const installees = new Set(lignes.filter((l) => paquetInstalle(l.addonId, choix, l.defaultActive)).map((l) => l.addonId));
   // Le jugement des raccourcis se fait entre les paquets que le compte reçoit vraiment.
-  return paquetsDeLignes(lignes.filter((l) => installees.has(l.addonId)));
+  return relireLignes(lignes.filter((l) => installees.has(l.addonId)));
 }
 
 /** Fiches, sans code, des extensions ajoutées que la plateforme propose à un compte (celles qui passent les règles). */

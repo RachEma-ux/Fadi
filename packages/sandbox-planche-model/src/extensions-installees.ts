@@ -14,7 +14,7 @@
  */
 import { normaliserRaccourci } from "./catalogue-outils.js";
 import { extensionSandbox } from "./extensions-sandbox.js";
-import { estRaccourciTroisTemps, raccourcisEntree, validerPaquetExtension, type EntreeDeclaree, type MotifRefusPaquet, type PaquetExtension } from "./protocole-extensions.js";
+import { estRaccourciTroisTemps, raccourcisEntree, validerPaquetExtension, type EntreeDeclaree, type MotifRefusPaquet, type PaquetExtension, type TexteBilingue } from "./protocole-extensions.js";
 import { RACCOURCI_RECHERCHE, RACCOURCIS_NAVIGATEUR, REGISTRE_SANDBOX } from "./registre-sandbox.js";
 
 /** Combinaisons que la Planche traite elle-même, hors de son registre : annuler, rétablir, tout sélectionner, presse-papiers, zoom. */
@@ -66,18 +66,44 @@ export function jugerImportPaquet(v: unknown, installees: readonly PaquetExtensi
   return { ok: true, paquet: p };
 }
 
+/** Paquet installé mais écarté à la relecture : son nom, le motif et ce qui est en cause. */
+export interface PaquetEcarte { readonly id: string; readonly nom: TexteBilingue; readonly motif: MotifRefusImport; readonly detail: string }
+const MOTIFS_REFUS: readonly MotifRefusImport[] = ["forme_invalide", "hors_bornes", "version_non_prise_en_charge", "identifiant_reserve", "raccourci_refuse", "icone_invalide"];
+const bilingue = (v: unknown): TexteBilingue | null => {
+  const { fr, en } = (v ?? {}) as Record<string, unknown>;
+  return typeof fr === "string" && fr.trim() && typeof en === "string" && en.trim() ? { fr: fr.slice(0, 200), en: en.slice(0, 200) } : null;
+};
+/** Fiche d'un paquet écarté, pour le nommer : `id` manquant, l'identifiant lu dans le paquet, s'il en a un. */
+export function paquetEcarte(brut: unknown, motif: MotifRefusImport, detail: string, id?: string): PaquetEcarte {
+  const fiche = ((brut ?? {}) as { fiche?: unknown }).fiche as { id?: unknown; nom?: unknown } | null | undefined;
+  const lu = id ?? (typeof fiche?.id === "string" ? fiche.id.slice(0, 200) : "");
+  return { id: lu, nom: bilingue(fiche?.nom) ?? { fr: lu, en: lu }, motif, detail };
+}
+
 /**
- * Relecture, dans le navigateur, de la liste reçue du serveur : chaque paquet repasse les règles d'import, dans l'ordre
- * reçu ; un paquet qui ne les passe pas (ou plus) est écarté. Une valeur illisible donne une liste vide.
+ * Relecture de la liste reçue, au serveur puis dans le navigateur : chaque paquet repasse les règles d'import, dans
+ * l'ordre reçu ; un paquet qui ne les passe pas (ou plus) est écarté, et rendu avec son motif.
  */
-export function lirePaquetsInstalles(v: unknown): readonly PaquetExtension[] {
-  if (!Array.isArray(v)) return [];
-  const retenus: PaquetExtension[] = [];
-  for (const brut of v) {
-    const j = jugerImportPaquet(brut, retenus);
-    if (j.ok && !retenus.some((x) => x.fiche.id === j.paquet.fiche.id)) retenus.push(j.paquet);
+export function relirePaquetsInstalles(v: unknown): { readonly paquets: readonly PaquetExtension[]; readonly ecartes: readonly PaquetEcarte[] } {
+  const paquets: PaquetExtension[] = [], ecartes: PaquetEcarte[] = [];
+  if (Array.isArray(v)) for (const brut of v) {
+    const j = jugerImportPaquet(brut, paquets);
+    if (!j.ok) ecartes.push(paquetEcarte(brut, j.erreur, j.detail));
+    else if (paquets.some((x) => x.fiche.id === j.paquet.fiche.id)) ecartes.push(paquetEcarte(brut, "identifiant_reserve", `« ${j.paquet.fiche.id} » est déjà l'identifiant d'une autre extension reçue`));
+    else paquets.push(j.paquet);
   }
-  return retenus;
+  return { paquets, ecartes };
+}
+/** Paquets retenus à la relecture. Une valeur illisible donne une liste vide. */
+export const lirePaquetsInstalles = (v: unknown): readonly PaquetExtension[] => relirePaquetsInstalles(v).paquets;
+
+/** Paquets écartés par le serveur, relus dans le navigateur. */
+export function lirePaquetsEcartes(v: unknown): readonly PaquetEcarte[] {
+  return (Array.isArray(v) ? v : []).flatMap((x: unknown): PaquetEcarte[] => {
+    const { id, nom, motif, detail } = (x ?? {}) as Record<string, unknown>;
+    const lu = MOTIFS_REFUS.find((m) => m === motif), n = bilingue(nom);
+    return typeof id === "string" && n && lu && typeof detail === "string" ? [{ id, nom: n, motif: lu, detail }] : [];
+  });
 }
 
 /** Clé d'une commande d'extension dans les listes de la Planche (menu des outils, barre de l'extension). */

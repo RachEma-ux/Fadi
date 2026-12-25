@@ -1,8 +1,8 @@
 /** Extensions installées dans la Planche (lot 3) : file des avis, règle d'or des commandes du paquet d'essai. */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { REGISTRE_SANDBOX, jugerImportPaquet, normaliserRaccourci, type PaquetExtension } from "@parcours/sandbox-planche-model";
-import { LIGNES_APERCU_FICHIER, MAX_AVIS_AFFICHES, ajouterAvis, apercuFichier, clePanneauExtension, retirerFichier, retirerSaisie, tailleFichier, type AvisAffiche, type FichierDemande, type SaisieOuverte } from "./extensions-installees";
+import { REGISTRE_SANDBOX, jugerImportPaquet, normaliserRaccourci, type PaquetEcarte, type PaquetExtension } from "@parcours/sandbox-planche-model";
+import { LIGNES_APERCU_FICHIER, MAX_AVIS_AFFICHES, ajouterAvis, apercuFichier, avisConstat, clePanneauExtension, retirerFichier, retirerSaisie, tailleFichier, type AvisAffiche, type FichierDemande, type SaisieOuverte } from "./extensions-installees";
 import { idBarreCanonique, normaliserBarres } from "./barres-nommees";
 
 describe("avis des extensions", () => {
@@ -11,6 +11,23 @@ describe("avis des extensions", () => {
     for (let cle = 1; cle <= 5; cle++) liste = ajouterAvis(liste, { cle, extension: "Essai", texte: `avis ${cle}`, genre: "info" });
     expect(liste.map((a) => a.cle)).toEqual([3, 4, 5]);
     expect(liste).toHaveLength(MAX_AVIS_AFFICHES);
+  });
+});
+
+describe("lecture des extensions installées (X-116)", () => {
+  const ecarte = (id: string): PaquetEcarte => ({ id, nom: { fr: `Extension ${id}`, en: `Add-on ${id}` }, motif: "raccourci_refuse", detail: `« poser » : Ctrl+${id} est déjà pris par la Planche` });
+  it("rien à dire quand tout est lu, même sans aucune extension, ou sans compte", () => {
+    for (const c of [null, { ecartes: [], panne: null }, { ecartes: [], panne: 401 }]) expect(avisConstat(c)).toBeNull();
+  });
+  it("une panne n'est pas une liste vide : serveur injoignable ou en erreur", () => {
+    expect(avisConstat({ ecartes: [], panne: 0 })!.texte).toContain("serveur injoignable");
+    expect(avisConstat({ ecartes: [], panne: 503 })!.texte).toContain("erreur");
+  });
+  it("un paquet écarté est nommé avec son motif ; plusieurs tiennent dans un seul avis", () => {
+    expect(avisConstat({ ecartes: [ecarte("K")], panne: null })).toEqual({ titre: "Extension K", texte: "Extension installée mais non chargée. Raccourci refusé : « poser » : Ctrl+K est déjà pris par la Planche" });
+    const deux = avisConstat({ ecartes: [ecarte("K"), ecarte("L")], panne: null })!;
+    expect(deux.titre).toBe("Extensions");
+    for (const x of ["2 extensions", "Extension K (Raccourci refusé", "Extension L (Raccourci refusé"]) expect(deux.texte).toContain(x);
   });
 });
 
