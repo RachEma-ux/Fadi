@@ -521,13 +521,13 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   function appliquerTerrain() {
     const t = terrainVoulu;
     const v = t?.versionId ?? null;
-    for (const style of ["altitude", "pente", "ombrage"] as const) {
+    for (const style of ["altitude", "pente", "orientation", "ombrage"] as const) {
       const id = `gd-terrain-${style}`;
       const reglage = t?.[style];
       const plage = style === "altitude" && t ? t.altitude.plage : null;
-      sourceTerrain(id, v && reglage?.visible ? adresseTuilesTerrain(v, style, plage) : null, (adresse) => {
+      sourceTerrain(id, v && reglage?.visible ? adresseTuilesTerrain(v, style, plage, style === "orientation" && t ? t.orientation.penteMin : null) : null, (adresse) => {
         carte.addSource(id, { type: "raster", tiles: [adresse], tileSize: 256, minzoom: t?.zoomMinimal ?? 0, maxzoom: 22, ...(t?.attribution ? { attribution: t.attribution } : {}) });
-        carte.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": reglage!.opacite, "raster-resampling": "linear" } }, sousLesCouches());
+        carte.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": reglage!.opacite, /* Un secteur ne se mélange pas à son voisin. */ "raster-resampling": style === "orientation" ? "nearest" : "linear" } }, sousLesCouches());
       });
       if (carte.getLayer(id) && reglage) carte.setPaintProperty(id, "raster-opacity", reglage.opacite);
     }

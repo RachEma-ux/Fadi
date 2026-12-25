@@ -7,7 +7,7 @@
  * Une valeur absente reste absente (« non évaluée », jamais zéro) ; aucune précision n'est inventée : sans précision
  * mesurée ni déclarée, l'altitude est donnée au mètre.
  */
-import { EQUIDISTANCES, verifierEquidistance, type AbsenceRelief, type ReferenceVerticale } from "@parcours/geodata-model";
+import { EQUIDISTANCES, secteurOrientation, verifierEquidistance, type AbsenceRelief, type ReferenceVerticale } from "@parcours/geodata-model";
 import type { JeuTerrainRecu, ProfilRecu, SourceTerrainRecue } from "./client";
 
 export type NaturePrecision = "mesuree" | "declaree" | "non-evaluee";
@@ -292,4 +292,25 @@ export function jeuPourVue(jeux: readonly Pick<JeuTerrainRecu, "versionId" | "co
   const fin = Math.min(...dans.map((j) => j.pas.metres));
   const meilleurs = dans.filter((j) => j.pas.metres === fin);
   return meilleurs.some((j) => j.versionId === courant) ? courant : meilleurs[0]!.versionId;
+}
+
+/** Noms des huit secteurs d'orientation, du nord au nord-ouest (GEO-242), dans l'ordre de `PALETTE_ORIENTATION`. */
+export const NOMS_SECTEURS = ["Nord", "Nord-est", "Est", "Sud-est", "Sud", "Sud-ouest", "Ouest", "Nord-ouest"] as const;
+
+/** Seuil de pente saisi pour l'orientation : vide = aucun seuil ; refusé hors de 0 à 90°. */
+export function lireSeuilPente(saisie: string): { readonly ok: true; readonly seuil: number | null } | { readonly ok: false } {
+  const s = saisie.trim().replace(",", ".");
+  if (s === "") return { ok: true, seuil: null };
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 && n <= 90 ? { ok: true, seuil: n } : { ok: false };
+}
+
+/** Orientation au point : le secteur ne se dit que si la pente n'est ni nulle ni sous le seuil choisi. */
+export function direOrientation(o: { readonly azimut: number | null; readonly pente: number } | null | undefined, seuil: number | null):
+  { readonly etat: "non-evaluee" | "pente-nulle" | "sous-seuil" } | { readonly etat: "orientee"; readonly secteur: number; readonly azimut: number } {
+  if (!o) return { etat: "non-evaluee" };
+  if (o.azimut === null) return { etat: "pente-nulle" };
+  if (seuil !== null && o.pente < seuil) return { etat: "sous-seuil" };
+  // Arrondi au degré : 359,6° se lit 0°, au nord.
+  return { etat: "orientee", secteur: secteurOrientation(o.azimut), azimut: Math.round(o.azimut) % 360 };
 }

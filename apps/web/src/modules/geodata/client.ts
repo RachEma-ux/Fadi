@@ -240,7 +240,7 @@ export interface JeuTerrainRecu extends SourceTerrainRecue {
   fondMondial?: { zoomMinimal: number; zoomMinimalCourbes: number; couverture: "declaree" } | null;
 }
 export type AltitudeRecue =
-  | { disponible: true; lon: number; lat: number; altitude: number; echantillonnage: string; source: SourceTerrainRecue }
+  | { disponible: true; lon: number; lat: number; altitude: number; echantillonnage: string; /** Versant au point : azimut nul = pente nulle ; absent = non évalué. */ orientation?: { azimut: number | null; pente: number } | null; source: SourceTerrainRecue }
   | { disponible: false; lon: number; lat: number; altitude: null; motif: string; etat?: "hors-couverture" | "indisponible" | "chargement"; absence?: AbsenceRelief };
 export interface ProfilRecu {
   recu?: RecuProfilTerrain;
@@ -609,9 +609,9 @@ export const adresseGlyphes = () => `${window.location.origin}/geodata/glyphes/{
 /** Adresse des tuiles d'image d'une couche raster (D-GD-13). */
 export const adresseRaster = (coucheId: string) => `${window.location.origin}${RACINE_API}/raster/${encodeURIComponent(coucheId)}/{z}/{x}/{y}.png`;
 
-/** Tuiles d'image du terrain (altitude, pente, ombrage) ; `plage` = légende adaptative (portée explicite), sinon verrouillée. */
-export const adresseTuilesTerrain = (versionId: string, style: "altitude" | "pente" | "ombrage", plage: readonly [number, number] | null = null) =>
-  `${window.location.origin}${RACINE_API}/terrain/tuiles/${encodeURIComponent(versionId)}/${style}/{z}/{x}/{y}${plage ? `?min=${plage[0].toFixed(2)}&max=${plage[1].toFixed(2)}` : ""}`;
+/** Tuiles d'image du terrain ; `plage` = légende adaptative (portée explicite), sinon verrouillée ; `penteMin` = seuil choisi pour l'orientation. */
+export const adresseTuilesTerrain = (versionId: string, style: "altitude" | "pente" | "orientation" | "ombrage", plage: readonly [number, number] | null = null, penteMin: number | null = null) =>
+  `${window.location.origin}${RACINE_API}/terrain/tuiles/${encodeURIComponent(versionId)}/${style}/{z}/{x}/{y}${plage ? `?min=${plage[0].toFixed(2)}&max=${plage[1].toFixed(2)}` : style === "orientation" && penteMin !== null ? `?pente-min=${penteMin}` : ""}`;
 
 /** Courbes de niveau en tuiles vectorielles (couche « courbes ») à l'équidistance demandée (jamais sous le seuil, TER-D17). */
 export const adresseCourbes = (versionId: string, equidistance: number) => `${window.location.origin}${RACINE_API}/terrain/courbes/${encodeURIComponent(versionId)}/{z}/{x}/{y}?equidistance=${equidistance}`;

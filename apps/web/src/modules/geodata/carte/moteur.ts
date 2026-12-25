@@ -21,6 +21,8 @@ export interface AffichageTerrain {
   readonly versionId: string | null;
   readonly altitude: { readonly visible: boolean; readonly opacite: number; readonly plage: readonly [number, number] | null };
   readonly pente: { readonly visible: boolean; readonly opacite: number };
+  /** Orientation du terrain (GEO-242) ; `penteMin` = seuil choisi, null = aucun seuil. */
+  readonly orientation: { readonly visible: boolean; readonly opacite: number; readonly penteMin: number | null };
   readonly ombrage: { readonly visible: boolean; readonly opacite: number };
   readonly courbes: { readonly visible: boolean; readonly equidistance: number | null; readonly opacite?: number };
   readonly couvertures: { readonly type: "FeatureCollection"; readonly features: readonly unknown[] } | null;

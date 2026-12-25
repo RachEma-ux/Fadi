@@ -12,7 +12,7 @@
 import { fromCustomClient, type GeoTIFF } from "geotiff";
 import {
   couleurContinue, courbesDeNiveau, dallesEmprise, empriseDalle, EQUIDISTANCES, espacementMetrique, LIMITES_FOND_MONDIAL, latitudeMercator, memeSource, nomDalle, ombrage,
-  PALETTE_ALTITUDE, PALETTE_PENTE, pente, sansValeur, statistiquesZone, verifierEquidistance, zoomMinimalTuiles, type AcquisitionDistante, type EpinglageDistant, type StatistiquesZone,
+  couleurOrientation, orientation, PALETTE_ALTITUDE, PALETTE_PENTE, pente, sansValeur, statistiquesZone, verifierEquidistance, zoomMinimalTuiles, type AcquisitionDistante, type EpinglageDistant, type StatistiquesZone,
 } from "@parcours/geodata-model";
 import { adresseServiceDistant, ClientServiceDistant, ErreurDistante, TAILLE_BLOC } from "./distant.js";
 import { georef, lireFenetreTuilee, ServiceRefuse, valeursDansTiff, type Executeur, type SourceTerrain } from "./services.js";
@@ -224,7 +224,7 @@ async function fenetres(ex: Executeur, s: SourceTerrain, e: readonly [number, nu
  * Tuile 256 × 256 (Web Mercator) d'une version distante, en RGBA : null sous le zoom minimal (rien n'est lu). Les valeurs
  * viennent de la grille numérique (ou de ses aperçus pour l'affichage) ; pente et ombrage calculés sur la fenêtre lue.
  */
-export async function tuileDistante(ex: Executeur, s: SourceTerrain, style: "altitude" | "pente" | "ombrage", z: number, _x: number, y: number, lonLat: (px: number, py: number) => [number, number], plage: [number, number]): Promise<Uint8Array | null> {
+export async function tuileDistante(ex: Executeur, s: SourceTerrain, style: "altitude" | "pente" | "orientation" | "ombrage", z: number, _x: number, y: number, lonLat: (px: number, py: number) => [number, number], plage: [number, number], penteMin: number | null = null): Promise<Uint8Array | null> {
   if (z < zoomMinimalTuiles(acq(s))) return null;
   const [o, n] = lonLat(0, 0);
   const [e, sud] = lonLat(256, 256);
@@ -233,7 +233,7 @@ export async function tuileDistante(ex: Executeur, s: SourceTerrain, style: "alt
   const valeurs = liste.map((f) => {
     if (style === "altitude") return f.valeurs;
     const g = grilleMetrique(f, s.nodata);
-    return style === "pente" ? pente(g) : ombrage(g);
+    return style === "pente" ? pente(g) : style === "orientation" ? orientation(g, penteMin) : ombrage(g);
   });
   const rgba = new Uint8Array(256 * 256 * 4);
   const ty = (py: number) => latitudeMercator((y + (py + 0.5) / 256) / 2 ** z);
@@ -250,6 +250,7 @@ export async function tuileDistante(ex: Executeur, s: SourceTerrain, style: "alt
       if (sansValeur(val, style === "altitude" ? s.nodata : null)) continue;
       const k = (py * 256 + qx) * 4;
       if (style === "ombrage") { const gris = 1 + Math.round(val * 254); rgba[k] = rgba[k + 1] = rgba[k + 2] = gris; rgba[k + 3] = 255; }
+      else if (style === "orientation") rgba.set(couleurOrientation(val), k);
       else rgba.set(couleurContinue(val, plage[0], plage[1], style === "altitude" ? PALETTE_ALTITUDE : PALETTE_PENTE), k);
     }
   }

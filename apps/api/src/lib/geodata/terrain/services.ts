@@ -1,6 +1,6 @@
 /**
  * Services numériques du terrain (plan v1.0, lot TER-04, Issue #381) : sources publiées, valeurs au point, profils,
- * statistiques dans le polygone réel, tuiles d'altitude / pente / ombrage, courbes en tuiles vectorielles, publication et
+ * statistiques dans le polygone réel, tuiles d'altitude / pente / orientation / ombrage, courbes en tuiles vectorielles, publication et
  * retour arrière. Toujours sur les grilles **numériques** (COG d'altitude, sans rééchantillonnage pour l'analyse ;
  * aperçus seulement pour l'affichage), jamais sur des tuiles colorées.
  *
@@ -14,8 +14,8 @@ import type { PoolClient } from "pg";
 import { fromFile, type GeoTIFF } from "geotiff";
 import {
   motifEcrit,
-  couleurContinue, dateDeDonnees, LIMITES_FOND_MONDIAL, zoomMinimalTuiles, espacementMetrique, lonLatTuile, ordonnerSources, PALETTE_ALTITUDE, PALETTE_PENTE, pasPixelTuile, pointsLigne,
-  profil, sansValeur, statistiquesZone, valeurBilineaire, valeurCellule,
+  azimutPositif, couleurContinue, couleurOrientation, dateDeDonnees, LIMITES_FOND_MONDIAL, zoomMinimalTuiles, espacementMetrique, lonLatTuile, ordonnerSources, PALETTE_ALTITUDE, PALETTE_PENTE, pasPixelTuile, pointsLigne,
+  orientation, pente, profil, SANS_ORIENTATION, sansValeur, statistiquesZone, valeurBilineaire, valeurCellule,
   type AbsenceRelief, type AcquisitionDistante, type DeclarationTerrain, type DroitsVersion, type EnTeteRaster, type EtatQualite, type ProduitTerrain, type Profil, type RapportQualite,
   type ReferenceVerticale, type SourceAltitude, type StatistiquesZone,
 } from "@parcours/geodata-model";
@@ -366,7 +366,12 @@ export async function altitudePoint(ex: Executeur, stockage: StockageTerrain | n
       if (e instanceof ServiceRefuse && e.code === "chargement") { distante = { etat: "chargement", motif: `${s.titre} : ${e.message}` }; continue; }
       throw e;
     }
-    if (v) return { disponible: true as const, lon, lat, altitude: v.valeur, echantillonnage: v.methode, source: metadonnees(s) };
+    if (v) {
+      const lire = (pts: readonly (readonly [number, number])[]) => (s.distant ? avecDelai(valeursNatives(stockage, s, pts, ex), LIMITES_FOND_MONDIAL.delaiPointMs) : valeursNatives(stockage, s, pts, ex));
+      // Une orientation illisible n'enlève pas l'altitude : elle reste « non évaluée ».
+      const versant = await orientationPoint(ex, s, lon, lat, p!, lire).catch((e: unknown) => { if (e instanceof ErreurDistante || e instanceof ServiceRefuse) return null; throw e; });
+      return { disponible: true as const, lon, lat, altitude: v.valeur, echantillonnage: v.methode, orientation: versant, source: metadonnees(s) };
+    }
   }
   if (distante) return { disponible: false as const, lon, lat, altitude: null, etat: distante.etat, motif: `Altitude indisponible (jamais estimée) — ${distante.motif}` };
   const [absence] = await absencesRelief(ex, lisibles, [[lon, lat]], publiees.filter((s) => s.droits.calcul !== "autorise"));
@@ -518,7 +523,7 @@ export async function statistiquesTerrain(ex: Executeur, stockage: StockageTerra
 
 // ——— Tuiles ———
 
-export type StyleTuile = "altitude" | "pente" | "ombrage";
+export type StyleTuile = "altitude" | "pente" | "orientation" | "ombrage";
 const plages = new Map<string, [number, number]>();
 const cacheTuiles = new Map<string, Buffer>();
 
@@ -569,8 +574,31 @@ export async function plageEmprise(ex: Executeur, stockage: StockageTerrain | nu
   return Number.isFinite(min) ? [min, max] : null;
 }
 
-/** Tuile PNG 256 × 256 (Web Mercator) d'une version : altitude (palette sans bleu), pente ou ombrage ; transparente hors couverture. */
-export async function tuileTerrain(ex: Executeur, stockage: StockageTerrain | null, s: SourceTerrain, style: StyleTuile, z: number, x: number, y: number, plage: [number, number] | null): Promise<Buffer> {
+/**
+ * Azimut du nord géographique dans la grille, en degrés (convergence des méridiens), entre un point et un autre plus au
+ * nord sur le même méridien, tous deux dans le repère natif. Nul pour une grille en longitude et latitude.
+ */
+const nordDansLaGrille = (sud: readonly [number, number], nord: readonly [number, number]) => (Math.atan2(nord[0] - sud[0], nord[1] - sud[1]) * 180) / Math.PI;
+
+/**
+ * Orientation et pente au point (GEO-242) : Horn sur neuf altitudes prises au pas du jeu autour du point, azimut ramené
+ * au nord géographique. null si une seule des neuf manque : rien n'est complété.
+ */
+async function orientationPoint(ex: Executeur, s: SourceTerrain, lon: number, lat: number, natif: readonly [number, number], lire: (pts: readonly (readonly [number, number])[]) => Promise<({ valeur: number; methode: "bilineaire" | "cellule" } | null)[]>): Promise<{ azimut: number | null; pente: number } | null> {
+  const degre = s.geographique ? espacementMetrique(lat, 1, 1) : { pasX: 1, pasY: 1 };
+  const dx = s.pas / degre.pasX, dy = s.pas / degre.pasY;
+  const voisins = await lire([1, 0, -1].flatMap((j) => [-1, 0, 1].map((i) => [natif[0] + i * dx, natif[1] + j * dy] as const)));
+  if (voisins.some((v) => !v || v.methode !== "bilineaire")) return null;
+  const grille = { largeur: 3, hauteur: 3, valeurs: voisins.map((v) => v!.valeur), nodata: null, pasX: s.pas, pasY: s.pas };
+  const az = orientation(grille)[4]!, p = pente(grille)[4]!;
+  if (az === SANS_ORIENTATION) return { azimut: null, pente: p };
+  if (s.geographique) return { azimut: az, pente: p };
+  const [sud, nord] = await transformer(ex, [[lon, lat - 1e-4], [lon, lat + 1e-4]], 4326, s.srid);
+  return { azimut: azimutPositif(az - nordDansLaGrille(sud!, nord!)), pente: p };
+}
+
+/** Tuile PNG 256 × 256 (Web Mercator) d'une version : altitude (palette sans bleu), pente, orientation ou ombrage ; transparente hors couverture. `penteMin` : seuil demandé sous lequel aucune orientation n'est donnée. */
+export async function tuileTerrain(ex: Executeur, stockage: StockageTerrain | null, s: SourceTerrain, style: StyleTuile, z: number, x: number, y: number, plage: [number, number] | null, penteMin: number | null = null): Promise<Buffer> {
   const [o, n] = lonLatTuile(z, x, y, 0, 0);
   const [e, sud] = lonLatTuile(z, x, y, 256, 256);
   if (e < s.emprise[0] || o > s.emprise[2] || n < s.emprise[1] || sud > s.emprise[3]) return pngTransparent();
@@ -578,18 +606,19 @@ export async function tuileTerrain(ex: Executeur, stockage: StockageTerrain | nu
   const lue = style === "altitude" && !plage ? await plageVersion(stockage, s, ex) : null;
   if (style === "altitude" && !plage && !lue) throw new ServiceRefuse(422, "plage_requise", "Plage d'altitude de la version non évaluée (source mondiale en dalles) : légende adaptée à la vue ou à une zone requise.");
   const plageEff = style === "altitude" ? (plage ?? lue)! : style === "pente" ? ([0, 45] as [number, number]) : ([1, 255] as [number, number]);
-  const cle = `${s.id}|${style}|${plageEff.join(",")}|${z}/${x}/${y}`;
+  const cle = `${s.id}|${style}|${style === "orientation" ? (penteMin ?? "") : plageEff.join(",")}|${z}/${x}/${y}`;
   const deja = cacheTuiles.get(cle);
   if (deja) return deja;
   if (s.distant) {
-    const rgba = await avecDelai(tuileDistante(ex, s, style, z, x, y, (px, py) => lonLatTuile(z, x, y, px, py), plageEff), LIMITES_FOND_MONDIAL.delaiTuileMs).catch(versRefus);
+    const rgba = await avecDelai(tuileDistante(ex, s, style, z, x, y, (px, py) => lonLatTuile(z, x, y, px, py), plageEff, penteMin), LIMITES_FOND_MONDIAL.delaiTuileMs).catch(versRefus);
     const png = rgba ? encoderPng(rgba, 256, 256) : pngTransparent();
     if (cacheTuiles.size >= 512) cacheTuiles.delete(cacheTuiles.keys().next().value!);
     cacheTuiles.set(cle, png);
     return png;
   }
   if (!stockage) throw new ServiceRefuse(503, "terrain_indisponible", "Aucun volume terrain configuré sur ce serveur.");
-  const fichier = style === "altitude" ? s.altitude : style === "pente" ? s.pente : s.ombrage;
+  // L'orientation se calcule sur la grille d'altitude, à la lecture : une version déjà publiée l'a sans nouveau traitement.
+  const fichier = style === "altitude" || style === "orientation" ? s.altitude : style === "pente" ? s.pente : s.ombrage;
   if (!fichier) throw new ServiceRefuse(404, "not_found", "Dérivé absent pour cette version.");
   // Grille de contrôle 9 × 9 transformée par PostGIS, interpolée bilinéairement dans la tuile.
   const N = 9;
@@ -606,6 +635,13 @@ export async function tuileTerrain(ex: Executeur, stockage: StockageTerrain | nu
   const px = natifs.map(([a, b]) => [(a - g.ox) / g.rx, (b - g.oy) / g.ry] as const);
   const f = await lireFenetre(t, niveau, Math.min(...px.map((p) => p[0])) - 1, Math.min(...px.map((p) => p[1])) - 1, Math.max(...px.map((p) => p[0])) + 2, Math.max(...px.map((p) => p[1])) + 2, 16_000_000);
   if (!f) return pngTransparent();
+  const aspects = style === "orientation" ? orientation({
+    largeur: f.largeur, hauteur: f.hauteur, valeurs: f.valeurs, nodata: s.nodata,
+    pasX: s.geographique ? (l) => espacementMetrique(g.oy + (f.l0 + l + 0.5) * g.ry, Math.abs(g.rx), Math.abs(g.ry)).pasX : Math.abs(g.rx),
+    pasY: s.geographique ? espacementMetrique(g.oy + (f.l0 + f.hauteur / 2) * g.ry, Math.abs(g.rx), Math.abs(g.ry)).pasY : Math.abs(g.ry),
+  }, penteMin) : null;
+  // Nord géographique dans la grille, par colonne de contrôle : le bord haut et le bas d'une tuile sont sur le même méridien.
+  const nords = aspects && !s.geographique ? Array.from({ length: N }, (_, i) => nordDansLaGrille(natifs[(N - 1) * N + i]!, natifs[i]!)) : null;
   const nodata = style === "altitude" ? s.nodata : style === "pente" ? -9999 : 0;
   const rgba = new Uint8Array(256 * 256 * 4);
   for (let py = 0; py < 256; py++) {
@@ -619,9 +655,14 @@ export async function tuileTerrain(ex: Executeur, stockage: StockageTerrain | nu
       const l = (1 - tu) * (1 - tv) * p(j0, i0)[1] + tu * (1 - tv) * p(j0, i0 + 1)[1] + (1 - tu) * tv * p(j0 + 1, i0)[1] + tu * tv * p(j0 + 1, i0 + 1)[1];
       const cc = Math.floor(c) - f.c0, ll = Math.floor(l) - f.l0;
       if (cc < 0 || ll < 0 || cc >= f.largeur || ll >= f.hauteur || c < 0 || l < 0 || c >= g.largeur || l >= g.hauteur) continue;
+      const k = (py * 256 + qx) * 4;
+      if (aspects) {
+        const az = aspects[ll * f.largeur + cc]!;
+        if (Number.isFinite(az)) rgba.set(couleurOrientation(az === SANS_ORIENTATION || !nords ? az : azimutPositif(az - ((1 - tu) * nords[i0]! + tu * nords[i0 + 1]!))), k);
+        continue;
+      }
       const val = f.valeurs[ll * f.largeur + cc]!;
       if (sansValeur(val, nodata)) continue;
-      const k = (py * 256 + qx) * 4;
       if (style === "ombrage") { rgba[k] = rgba[k + 1] = rgba[k + 2] = val; rgba[k + 3] = 255; }
       else rgba.set(couleurContinue(val, plageEff[0], plageEff[1], style === "altitude" ? PALETTE_ALTITUDE : PALETTE_PENTE), k);
     }

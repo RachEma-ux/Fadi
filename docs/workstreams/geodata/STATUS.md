@@ -58,6 +58,13 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
   et présentation de la Planche. **Limites** : un relief déjà posé dans une Planche garde son crédit enregistré ; terrain
   éclaté sans crédit ; IFC et DXF de la Planche non couverts.
 
+- **Orientation du terrain, GEO-242 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-orientation`, posée sur `-ecrans`. Le volet
+  Terrain a une couche de plus : direction de la descente en huit secteurs nommés, depuis le nord géographique, calculée
+  sur la grille d'altitude à la lecture (une version déjà publiée l'a sans nouveau traitement, fond mondial compris). Une
+  pente nulle n'a pas d'orientation ; le seuil de pente se saisit, il est vide au départ et l'écran le dit. Au point, le
+  secteur, l'azimut et la pente accompagnent l'altitude ; près d'un bord ou d'un trou, l'orientation est « non évaluée ».
+  **Vérifié localement** : calcul contre des plans connus, service réel sur base jetable. DB-3 en CI seulement.
+
 - **Écrans GeoData (25 décembre 2026)** : branche `claude/project-thread-mubwy4-ecrans`, posée sur `-defauts`. L'altitude
   d'un emplacement peut porter sa source et son statut (déclarée ou estimée), deux informations facultatives : un
   emplacement ancien reste « non précisé », une altitude effacée les emporte, un nord

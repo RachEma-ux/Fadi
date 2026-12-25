@@ -1,6 +1,6 @@
 /**
  * Terrain haute résolution dans GeoData (plan v1.0, lot TER-05, Issue #381) : choix MNT / MNS, jeux publiés et leurs
- * couvertures, couches altitude / pente / ombrage avec opacité et légende (verrouillée sur la version ou adaptée à la vue,
+ * couvertures, couches altitude / pente / orientation / ombrage avec opacité et légende (verrouillée sur la version ou adaptée à la vue,
  * portée toujours dite), courbes de niveau à une équidistance admise (jamais sous le seuil de précision, TER-D17), altitude
  * au point arrondie à la précision de la source, profil du terrain (raccords entre jeux, lacunes, interpolation) et
  * rubrique « Sources et précision ».
@@ -10,7 +10,7 @@
  * suisses de démonstration », « test seulement »…) est toujours affichée avec lui.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { PALETTE_ALTITUDE, PALETTE_PENTE, type ProduitTerrain } from "@parcours/geodata-model";
+import { COULEUR_SANS_ORIENTATION, PALETTE_ALTITUDE, PALETTE_ORIENTATION, PALETTE_PENTE, type ProduitTerrain } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type AltitudeRecue, type JeuTerrainRecu, type ProfilRecu, type SourceTerrainRecue } from "../client";
 import type { AffichageTerrain, EtatTuilesTerrain, OutilCarte } from "../carte/moteur";
 import type { TraceSaisi } from "../etat/outils-ops";
@@ -20,7 +20,7 @@ import { LacunesProfil, LIBELLES_ABSENCE, MotifAbsenceRelief } from "./AbsenceRe
 import { SommairePliable } from "./SommairePliable";
 import {
   bilanControleProfil, degrade, distanceFr, empriseGeometrie, equidistancesProposees, formaterAltitude, graduations, intersectionEmprises, jeuPourVue, lignesSource, longueurApprochee, messageCouverture, nombreFr, resumeSource,
-  pasProfil, porteeLegende, traceProfil, type ModeLegende,
+  direOrientation, lireSeuilPente, NOMS_SECTEURS, pasProfil, porteeLegende, traceProfil, type ModeLegende,
 } from "../terrain-ops";
 
 /**
@@ -67,6 +67,9 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
   const [versionId, setVersionId] = useState<string | null>(null);
   const [altitude, setAltitude] = useState<ReglageCouche>({ visible: true, opacite: 0.75 });
   const [pente, setPente] = useState<ReglageCouche>({ visible: false, opacite: 0.7 });
+  const [orientation, setOrientation] = useState<ReglageCouche>({ visible: false, opacite: 0.75 });
+  /** Seuil de pente choisi pour l'orientation : aucun au départ, Fadi n'en propose pas (GEO-242). */
+  const [penteMin, setPenteMin] = useState<number | null>(null);
   const [ombrage, setOmbrage] = useState<ReglageCouche>({ visible: false, opacite: 0.55 });
   // Légende adaptée à la vue par défaut (TER-09) : une plage de version n'a pas de sens pour un fond mondial.
   const [modeLegende, setModeLegende] = useState<ModeLegende>("adaptee");
@@ -277,11 +280,11 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
       // Sans plage de version (fond mondial en dalles, jamais lu en entier) : l'altitude attend une légende adaptée.
       altitude: { ...altitude, visible: altitude.visible && (plageAlt !== null || jeu?.plageAltitude != null), plage: plageAlt },
       zoomMinimal: jeu?.fondMondial?.zoomMinimal ?? null, zoomMinimalCourbes: jeu?.fondMondial?.zoomMinimalCourbes ?? null, bulle,
-      pente, ombrage, courbes, couvertures: couv, repere, profil: profil?.ligne ?? null,
+      pente, orientation: { ...orientation, penteMin }, ombrage, courbes, couvertures: couv, repere, profil: profil?.ligne ?? null,
       // L'étiquette du jeu accompagne son attribution sur la carte : une démonstration n'est jamais lue comme un site réel.
       attribution: jeu ? (jeu.etiquette ? `${jeu.attribution} — ${jeu.etiquette}` : jeu.attribution) : null,
     };
-  }, [jeux, jeu, altitude, pente, ombrage, courbes, couvertures, survol, point, pointDemande, profil, portee.mode, plageAdaptee]);
+  }, [jeux, jeu, altitude, pente, orientation, penteMin, ombrage, courbes, couvertures, survol, point, pointDemande, profil, portee.mode, plageAdaptee]);
 
   // Légende adaptée à la vue : elle suit la carte (lecture après un court délai, la dernière vue l'emporte), sauf pour une
   // zone d'étude ou sous le zoom minimal du fond mondial (rien n'y est lu).
@@ -303,7 +306,7 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
   return {
     produit, changerProduit, jeux, erreur, jeu, versionId, ouvrir, recharger: () => void charger(produit),
     setVersionId: (v: string) => { choixManuel.current = true; setVersionId(v); }, suivreVue, tuiles, setTuiles,
-    altitude, setAltitude, pente, setPente, ombrage, setOmbrage, modeLegende, setModeLegende, adapter, adaptation, portee,
+    altitude, setAltitude, pente, setPente, orientation, setOrientation, penteMin, setPenteMin, ombrage, setOmbrage, modeLegende, setModeLegende, adapter, adaptation, portee,
     courbes, setCourbes, equidistances, couvertures, setCouvertures, point, calculVisibilite, profil, survol, setSurvol, surTrace, affichage,
     effacerResultats: () => {
       generation.current.profil += 1;
@@ -408,6 +411,45 @@ function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol(p: [nu
   );
 }
 
+/** Légende de l'orientation : chaque teinte porte son nom ; le seuil de pente est saisi, jamais proposé (GEO-242). */
+function LegendeOrientation({ seuil, onSeuil }: { seuil: number | null; onSeuil(s: number | null): void }) {
+  const [saisie, setSaisie] = useState(seuil === null ? "" : String(seuil).replace(".", ","));
+  const [refus, setRefus] = useState(false);
+  const appliquer = () => {
+    const r = lireSeuilPente(saisie);
+    setRefus(!r.ok);
+    if (r.ok) onSeuil(r.seuil);
+  };
+  return (
+    <div className="gd-terrain-legende" data-gd-terrain-legende="orientation">
+      <ul className="gd-terrain-secteurs" aria-label="Orientations">
+        {NOMS_SECTEURS.map((nom, i) => <li key={nom}><span aria-hidden="true" className="gd-terrain-teinte" style={{ background: PALETTE_ORIENTATION[i] }} /><span>{nom}</span></li>)}
+      </ul>
+      <p className="gd-terrain-secteur-plat"><span aria-hidden="true" className="gd-terrain-teinte" style={{ background: COULEUR_SANS_ORIENTATION }} /><span>{seuil === null ? "Pente nulle : sans orientation" : "Pente nulle ou sous le seuil : sans orientation"}</span></p>
+      <label className="gd-terrain-equidistance"><span>Sans orientation sous une pente de</span>
+        <input value={saisie} inputMode="decimal" maxLength={6} aria-invalid={refus} aria-label="Seuil de pente, en degrés" onChange={(e) => setSaisie(e.target.value)} onBlur={appliquer} onKeyDown={(e) => { if (e.key === "Enter") appliquer(); }} data-gd-terrain-seuil-pente />
+        <span aria-hidden="true">°</span>
+      </label>
+      {refus && <p className="gd-alerte" role="alert">Seuil de pente : un nombre de 0 à 90, ou rien.</p>}
+      <p className="gd-discret" role="status" data-gd-terrain-seuil-etat>{seuil === null ? "Aucun seuil n'est appliqué : seules les pentes nulles sont sans orientation." : `Seuil appliqué : ${String(seuil).replace(".", ",")}°.`}</p>
+      <p className="gd-discret">Direction de la descente, depuis le nord géographique. Rien n'est coloré là où l'altitude manque. Sur une pente faible, l'orientation dépend de la précision de la source.</p>
+    </div>
+  );
+}
+
+/** Orientation au point, sous l'altitude : le secteur, l'azimut et la pente, ou la raison de leur absence. */
+function OrientationAuPoint({ recue, seuil }: { recue: { azimut: number | null; pente: number } | null | undefined; seuil: number | null }) {
+  const o = direOrientation(recue, seuil);
+  return (
+    <p data-gd-terrain-orientation={o.etat === "orientee" ? o.azimut : o.etat}>
+      <strong>Orientation du terrain</strong>{" "}
+      {o.etat === "orientee" ? <><span>{NOMS_SECTEURS[o.secteur]}</span>{", "}<span>{`${nombreFr(o.azimut, 0)}°`}</span></>
+        : <span>{o.etat === "pente-nulle" ? "sans objet, la pente est nulle" : o.etat === "sous-seuil" ? "sans objet, la pente est sous le seuil choisi" : "non évaluée"}</span>}
+      {recue && <>{" · "}<span>{`pente ${nombreFr(recue.pente, 1)}°`}</span></>}
+    </p>
+  );
+}
+
 export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, zoom, onTraceCoordonnees }: {
   t: EtatTerrain; outil: OutilCarte; onOutil(o: OutilCarte): void; onCentrer(e: Emprise): void;
   /** Altitude ou profil saisis au clavier (P7) : même chemin que le clic ou le tracé sur la carte. */
@@ -424,7 +466,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
   const [visibiliteOuverte, setVisibiliteOuverte] = useState(false);
   useEffect(() => { ouvrir(); }, [ouvrir]);
   const j = t.jeu;
-  const couche = (cle: "altitude" | "pente" | "ombrage", libelle: string, r: ReglageCouche, set: (r: ReglageCouche) => void) => (
+  const couche = (cle: "altitude" | "pente" | "orientation" | "ombrage", libelle: string, r: ReglageCouche, set: (r: ReglageCouche) => void) => (
     <div className="gd-terrain-couche" data-gd-terrain-couche={cle}>
       <label className="gd-case"><input type="checkbox" checked={r.visible} disabled={!j || j.droits.tuiles !== "autorise"} onChange={() => set({ ...r, visible: !r.visible })} data-gd-terrain-visible={cle} />{libelle}</label>
       <label className="gd-terrain-opacite"><span>Opacité</span>
@@ -476,6 +518,8 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
             )}
             {couche("pente", "Pente", t.pente, t.setPente)}
             {t.pente.visible && <Legende min={0} max={45} palette={PALETTE_PENTE} unite="°" libelle="Pente en degrés, de 0 à 45°" />}
+            {couche("orientation", "Orientation du terrain", t.orientation, t.setOrientation)}
+            {t.orientation.visible && <LegendeOrientation seuil={t.penteMin} onSeuil={t.setPenteMin} />}
             {couche("ombrage", "Ombrage", t.ombrage, t.setOmbrage)}
             {t.ombrage.visible && <p className="gd-discret">Relief éclairé du nord-ouest, pour la lecture seulement.</p>}
             {/* Contours : courbes de niveau, une couche comme les autres (case et opacité), équidistance juste en dessous. */}
@@ -517,6 +561,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
             <>
               <p className="gd-terrain-valeur" data-gd-terrain-altitude={t.point.recu.altitude}><span translate="no">{formaterAltitude(t.point.recu.altitude, t.point.recu.source)}</span></p>
               <p className="gd-discret"><span translate="no">{resumeSource(t.point.recu.source)}</span></p>
+              <OrientationAuPoint recue={t.point.recu.orientation} seuil={t.penteMin} />
               <details className="gd-terrain-details" data-gd-terrain-point-details>
                 <summary>Détail de la valeur</summary>
                 <p className="gd-discret"><span>Arrondie à la précision de la source ;</span> <span>{t.point.recu.echantillonnage === "bilineaire" ? "interpolation bilinéaire entre quatre cellules" : "valeur de la cellule"}</span></p>

@@ -1,6 +1,6 @@
 /**
  * Services du terrain haute résolution (plan v1.0, lot TER-04, Issue #381), sous `/geodata/api/terrain/…` : catalogue par
- * emprise, altitude au point, profil, statistiques dans un polygone, tuiles d'altitude / pente / ombrage, courbes en tuiles
+ * emprise, altitude au point, profil, statistiques dans un polygone, tuiles d'altitude / pente / orientation / ombrage, courbes en tuiles
  * vectorielles, exports (tâche de fond), publication et retour arrière (responsable de publication).
  *
  * Droits par usage de chaque version : consultation (catalogue), calcul (point, profil, statistiques), tuiles (tuiles,
@@ -200,16 +200,18 @@ terrainRouter.post("/terrain/statistiques", service(async (req, res) => {
   res.json(await statistiquesTerrain(pool, stockageSiConfigure(), anneaux as [number, number][][], produitDe(b.produit), typeof b.versionId === "string" ? b.versionId : null));
 }));
 
-const STYLES: readonly StyleTuile[] = ["altitude", "pente", "ombrage"];
+const STYLES: readonly StyleTuile[] = ["altitude", "pente", "orientation", "ombrage"];
 terrainRouter.get("/terrain/tuiles/:versionId/:style/:z/:x/:y", service(async (req, res) => {
   const style = req.params["style"] as StyleTuile;
-  if (!STYLES.includes(style)) throw new ServiceRefuse(400, "invalid_input", "Style altitude, pente ou ombrage attendu.");
+  if (!STYLES.includes(style)) throw new ServiceRefuse(400, "invalid_input", "Style altitude, pente, orientation ou ombrage attendu.");
   const { z, x, y } = tuile(req);
   const s = await sourcePubliee(pool, String(req.params["versionId"]));
   exigerUsage(s, "tuiles");
   // Légende adaptative : plage explicite (portée déclarée par le client) ; sinon légende verrouillée sur la version.
   const plage = req.query["min"] !== undefined && req.query["max"] !== undefined ? [nombre(req.query["min"], "min", -12_000, 10_000), nombre(req.query["max"], "max", -12_000, 10_000)] as [number, number] : null;
-  const png = await tuileTerrain(pool, s.distant ? stockageSiConfigure() : stockage(), s, style, z, x, y, plage).catch((e: unknown) => {
+  // Orientation : seuil de pente choisi par la personne ; absent, seules les pentes nulles sont sans orientation.
+  const penteMin = style === "orientation" && req.query["pente-min"] !== undefined ? nombre(req.query["pente-min"], "pente minimale", 0, 90) : null;
+  const png = await tuileTerrain(pool, s.distant ? stockageSiConfigure() : stockage(), s, style, z, x, y, plage, penteMin).catch((e: unknown) => {
     // Fond mondial : « chargement » (délai dépassé, le cache se remplit) ou « indisponible » : la carte réessaie plus tard.
     if (e instanceof ServiceRefuse && e.statut === 503) { res.setHeader("Retry-After", "3"); res.setHeader("X-Terrain-Etat", e.code === "chargement" ? "chargement" : "indisponible"); res.setHeader("Cache-Control", "private, no-store"); }
     throw e;

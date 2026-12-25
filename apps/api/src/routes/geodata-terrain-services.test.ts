@@ -122,6 +122,15 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(Math.abs(p.altitude - zA(2662507.3))).toBeLessThan(0.005);
     expect(p.echantillonnage).toBe("bilineaire");
     expect(p.source).toMatchObject({ versionId: a, pas: { metres: 0.25 }, attribution: "Fixture de test Fadi" });
+    // GEO-242 : descente vers l'ouest de la grille, azimut donné depuis le nord géographique (contrôle indépendant par PostGIS).
+    const [attendu] = (await pool.query<{ az: number }>(
+      `SELECT degrees(ST_Azimuth(a::geography, b::geography)) AS az FROM (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(2662507.3, 1210492.1), 2056), 4326) AS a, ST_Transform(ST_SetSRID(ST_MakePoint(2662407.3, 1210492.1), 2056), 4326) AS b) t`)).rows;
+    expect(attendu!.az).toBeGreaterThan(270.3);
+    expect(p.orientation.azimut).toBeCloseTo(attendu!.az, 1);
+    expect(p.orientation.pente).toBeCloseTo((Math.atan(2) * 180) / Math.PI, 1);
+    // À moins d'une cellule du bord : l'altitude existe, l'orientation n'est pas complétée.
+    const [lonB, latB] = await lonLat(2662500.2, 1210492);
+    expect((await u.get(`${API}/point`).query({ lon: lonB, lat: latB })).body).toMatchObject({ disponible: true, orientation: null });
     const [lon2, lat2] = await lonLat(2662800, 1210492);
     expect((await u.get(`${API}/point`).query({ lon: lon2, lat: lat2 })).body).toMatchObject({ disponible: false, altitude: null, etat: "hors-couverture", absence: "hors-emprise" });
     expect((await u.get(`${API}/point`).query({ lon, lat, produit: "MNS" })).body.disponible).toBe(false);
@@ -258,13 +267,19 @@ describe("services numériques du terrain (TER-04)", () => {
     const [lon, lat] = await lonLat(2662510, 1210492);
     const z = 20, n = 2 ** z;
     const x = Math.floor(((lon + 180) / 360) * n), y = Math.floor(((1 - Math.log(Math.tan((lat * Math.PI) / 180) + 1 / Math.cos((lat * Math.PI) / 180)) / Math.PI) / 2) * n);
-    for (const style of ["altitude", "pente", "ombrage"]) {
+    for (const style of ["altitude", "pente", "orientation", "ombrage"]) {
       const t = await u.get(`${API}/tuiles/${a}/${style}/${z}/${x}/${y}.png`).buffer(true);
       expect(t.status).toBe(200);
       expect(t.headers["content-type"]).toBe("image/png");
       expect(t.headers["cache-control"]).toMatch(/^private/);
       expect(t.body.length).toBeGreaterThan(400);
     }
+    // Seuil au-dessus de la pente du plan (63,4°) : tout le jeu passe sans orientation ; un seuil illisible est refusé.
+    const o = async (q: string) => u.get(`${API}/tuiles/${a}/orientation/${z}/${x}/${y}.png${q}`).buffer(true);
+    const libre = (await o("")).body as Buffer, seuil = (await o("?pente-min=70")).body as Buffer;
+    expect(libre.equals(seuil)).toBe(false);
+    expect(libre.equals((await o("?pente-min=60")).body as Buffer)).toBe(true);
+    expect((await o("?pente-min=120")).status).toBe(400);
     expect((await u.get(`${API}/tuiles/${a}/eau/${z}/${x}/${y}`)).status).toBe(400);
     const courbes = await u.get(`${API}/courbes/${a}/${z - 4}/${x >> 4}/${y >> 4}.pbf`).buffer(true).parse(binaire);
     expect(courbes.status).toBe(200);

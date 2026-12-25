@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { PALETTE_ORIENTATION } from "@parcours/geodata-model";
 import type { ProfilRecu, SourceTerrainRecue } from "./client";
 import {
   bilanControleProfil, decimalesPour, empriseGeometrie, jeuPourVue, messageCouverture, equidistancesProposees, formaterAltitude, graduations, intersectionEmprises, lignesSource, longueurApprochee, nombreFr,
-  pasProfil, porteeLegende, precisionSupportee, resumeSource, texteReference, traceProfil,
+  direOrientation, lireSeuilPente, NOMS_SECTEURS, pasProfil, porteeLegende, precisionSupportee, resumeSource, texteReference, traceProfil,
 } from "./terrain-ops";
 
 /** Source « test seulement » : aucune donnée réelle. */
@@ -147,5 +148,22 @@ describe("G09 : contrôle du profil reçu", () => {
   it("une série vide est non évaluée ; des points tous sans valeur sont des lacunes observées", () => {
     expect(bilanControleProfil([])).toBeNull();
     expect(bilanControleProfil([point(null)])).toEqual({ natifs: 0, interpoles: 0, sansAltitude: 1 });
+  });
+});
+
+describe("orientation du terrain (GEO-242)", () => {
+  it("un seuil vide n'est pas un seuil à zéro ; hors de 0 à 90 il est refusé", () => {
+    expect(lireSeuilPente(" ")).toEqual({ ok: true, seuil: null });
+    expect(lireSeuilPente("2,5")).toEqual({ ok: true, seuil: 2.5 });
+    expect(lireSeuilPente("0")).toEqual({ ok: true, seuil: 0 });
+    for (const s of ["91", "-1", "plat", "2,5,1"]) expect(lireSeuilPente(s)).toEqual({ ok: false });
+  });
+  it("dit le secteur, ou la raison de son absence", () => {
+    expect(direOrientation({ azimut: 350, pente: 5 }, null)).toEqual({ etat: "orientee", secteur: 0, azimut: 350 });
+    expect(direOrientation({ azimut: 359.7, pente: 5 }, null)).toEqual({ etat: "orientee", secteur: 0, azimut: 0 });
+    expect(direOrientation({ azimut: null, pente: 0 }, null)).toEqual({ etat: "pente-nulle" });
+    expect(direOrientation({ azimut: 90, pente: 1 }, 2)).toEqual({ etat: "sous-seuil" });
+    expect(direOrientation(null, null)).toEqual({ etat: "non-evaluee" });
+    expect(NOMS_SECTEURS).toHaveLength(PALETTE_ORIENTATION.length);
   });
 });

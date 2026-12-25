@@ -13,7 +13,7 @@ projet). Organisation inspirée de Kharita, identité de Fadi.
 | `panneaux/consultation.tsx` | Catalogue, fiche de version, Couches, Légende et seuils, fiche d'objet, table des attributs. |
 | `panneaux/travail.tsx` | Mes cartes et collections, Études (mesures, zones, annotations, analyses), Import, Export. |
 | `export-png.ts` | Image PNG de l'export (légende, échelle, attributions repliées, jamais tronquées). |
-| `panneaux/Terrain.tsx` | Terrain haute résolution (TER-05) : panneau Terrain (Alt+H), couches altitude / pente / ombrage, légende verrouillée ou adaptée (portée dite), courbes, Altitude au point (Alt+O), Profil du terrain (Alt+U), « Sources et précision ». |
+| `panneaux/Terrain.tsx` | Terrain haute résolution (TER-05) : panneau Terrain (Alt+H), couches altitude / pente / orientation / ombrage, légende verrouillée ou adaptée (portée dite), courbes, Altitude au point (Alt+O), Profil du terrain (Alt+U), « Sources et précision ». |
 | `terrain-ops.ts` | Logique pure du terrain : arrondi à la précision de la source, portée de légende, équidistances admises, pas et tracé du profil. |
 | `geodata.css` | Styles sous `.geodata-page` seulement. |
 
