@@ -70,6 +70,8 @@ D-7 : mot de passe appliqué pour fadi_app.
 Migration terminée (MIGRATE_ONLY) : arrêt sans écouter.}"; exit 0
     fi
     [[ $cmdline == *"npm run typecheck"* ]] && has run-check && fail check
+    [[ $cmdline == *"terrain-sauvegarde.sh copier"* ]] && has run-terrain-copie && fail terrain-copie
+    [[ $cmdline == *"terrain-verify-restore"* ]] && has run-terrain-relecture && fail terrain-relecture
     [[ $cmdline == *"backup.sh"* ]] && has run-backup && fail backup
     [[ $cmdline == *"verify-restore"* ]] && has run-restore && fail restore
     [[ $cmdline =~ e2e/([a-z0-9-]+)\.mjs ]] && has "e2e-${BASH_REMATCH[1]}" && fail "e2e ${BASH_REMATCH[1]}"

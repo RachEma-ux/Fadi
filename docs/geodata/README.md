@@ -197,6 +197,17 @@ dans GeoData V1. Ces données sont collaboratives : ni exhaustives ni officielle
 Depuis D-GD-45, les administrations, hôpitaux et cliniques et gares d'OpenStreetMap ne sont plus des couches propres : ils
 sont fusionnés avec le MTNRA dans la base des services publics (voir plus bas), sans aucun objet en double.
 
+**Mise à jour des couches OpenStreetMap (GWS-570).** Cadence proposée : tous les trois mois, la première semaine de janvier,
+avril, juillet et octobre ; plus tôt si une erreur gênante est signalée. Les extraits en place datent du 23 octobre 2026 :
+prochain passage en janvier 2027. Procédure manuelle, jamais un téléchargement par le serveur :
+
+1. télécharger les deux extraits (`morocco.osm.pbf`, `western_sahara.osm.pbf`), noter leur date et leur SHA-256 ;
+2. lancer `extraire_sources.py --pbf … --pbf … --sortie <dossier neuf>`, puis `preparer_services_publics.py --excel <fichier du MTNRA archivé>` ;
+3. comparer au jeu en place : nombre d'objets par couche ; un écart de plus de 20 % ou une couche vide se regarde à la
+   main avant d'aller plus loin ; une couche de plus de 5 000 objets n'est pas écrite ;
+4. remplacer fiches et données dans une demande de fusion ; l'import crée une nouvelle version, l'ancienne reste citée par
+   les cartes et sert au retour arrière.
+
 ## Catégories du catalogue et disposition (D-GD-14)
 
 La carte occupe tout l'espace. En haut à gauche : bouton « Données » (catalogue en surimpression : sections par
@@ -641,6 +652,23 @@ date d'exécution).
 - Les tables `geodata_*` sont dans le schéma `public` : couvertes par les sauvegardes et la restauration existantes de la
   base (`scripts/backup.sh`, `scripts/verify-restore.sh`) ; les fichiers de référence ne sont pas stockés (adresse et
   empreinte conservées : retéléchargement vérifiable). Les fiches d'export (HTML) sont en base, expirées après 30 jours.
+- **Volume de terrain (GWS-425).** `sudo fadi-preprod terrain-backup` : dump de la base, puis copie de `originaux/` et
+  `derives/` dans `fadi-preprod-backups` (`terrain/objets/<sha256>`, `terrain-<horodatage du dump>.sha256`) ; un contenu
+  déjà copié ne l'est pas deux fois. `sudo fadi-preprod terrain-restore-check` restaure ce dump dans une base jetable, les
+  fichiers dans un dossier jetable, et compare chaque fichier connu de la base (taille, SHA-256). Le cache distant, le
+  dépôt et les exports ne sont pas copiés : relus à la source ou expirés après 24 h. La copie est sur le même disque que la
+  préproduction : elle protège d'une erreur, pas de la perte du disque. Aucune rotation : rien n'est effacé tout seul.
+- **Restaurer pour de bon** (administrateur, décision écrite) : arrêter l'application et les services du terrain, restaurer
+  le dump, puis `scripts/terrain-sauvegarde.sh restaurer <sauvegardes> <horodatage> <dossier vide>`, et
+  `comparer-base` avant de remettre les fichiers dans le volume.
+- **Vieux calculs** : `sudo fadi-preprod terrain-vieux` liste les dérivés remplacés, retirés, rejetés ou orphelins et leur
+  taille. Passage à blanc seulement ; une version remplacée sert encore au retour arrière.
+- **Quotas relevés en préproduction le 25.12.2026 (PLA-069, GWS-426)** : volume 30 Go, cache distant 10 Go, 300 lectures par
+  minute, 5 Go par jour, 6 à la fois : ce sont les valeurs reçues par les conteneurs en marche. Occupation : 411 Mo, dont
+  410 de cache (1 638 blocs), un original (0,6 Mo) et trois dérivés (0,8 Mo). Temps de réponse des tuiles : non mesuré.
+- **Service terrain-distant après un redémarrage (GWS-442)** : il ne repart pas seul. Les unités
+  `deploy/preprod/systemd/fadi-preprod-terrain-distant.{service,timer}` le relancent ; elles ne sont pas installées, la fin
+  de la phase d'essai restant à décider par le maître d'ouvrage.
 - Une version publiée est immuable et ne s'efface pas (déclencheurs) ; un retrait (`POST /geodata/api/admin/versions/:id/retirer`,
   motif obligatoire) rend son contenu inaccessible, les cartes gardent la référence et affichent le motif.
 - Retour arrière applicatif : `GEODATA_ENABLED=false` ; les tables additives restent en place (aucune perte de cartes).

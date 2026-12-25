@@ -102,6 +102,7 @@ MUT=(
   "image non autorisée|image: postgis/postgis:16-3.4${NL}    restart|image: postgres:16${NL}    restart"
   "SMTP_PASS donné à la recette (UM-28)|      ARCHIVE_SIGNING_KEY: \${PREPROD_ARCHIVE_SIGNING_KEY}${NL}|      ARCHIVE_SIGNING_KEY: \${PREPROD_ARCHIVE_SIGNING_KEY}${NL}      SMTP_PASS: \${PREPROD_SMTP_PASS:-}${NL}"
   "recette sur une image de base étrangère|APP_IMAGE: fadi-preprod-app:|APP_IMAGE: node:22-"
+  "terrain en écriture pour la recette (GWS-425)|      - fadi-preprod-terrain:/data/terrain:ro${NL}    mem_limit: 3g|      - fadi-preprod-terrain:/data/terrain${NL}    mem_limit: 3g"
   "contexte de build supplémentaire|        APP_IMAGE: fadi-preprod-app:|        APP_IMAGE: fadi-preprod-app:\${FADI_COMMIT}${NL}      additional_contexts:${NL}        hote: /etc${NL}#"
   "volume de production externe|  fadi-preprod-db:${NL}    name: fadi-preprod-db|  fadi-preprod-db:${NL}    name: app_fadi-db${NL}    external: true"
 )
@@ -118,6 +119,7 @@ declare -A MOTIF=(
   ["migrate sans MIGRATE_ONLY"]="MIGRATE_ONLY=1 exigé"
   ["SMTP_PASS donné à la recette (UM-28)"]="SMTP_PASS réservé au service app"
   ["recette sur une image de base étrangère"]="APP_IMAGE"
+  ["terrain en écriture pour la recette (GWS-425)"]="fadi-preprod-terrain en lecture seule exigé"
   ["contexte de build supplémentaire"]="additional_contexts interdit"
 )
 for m in "${MUT[@]}"; do
@@ -413,6 +415,11 @@ attendu 0  "backup réussi" -- fp backup
 attendu nz "backup en échec → code non nul" "échec simulé (backup)" -- fpe MOCK_FAIL=run-backup backup
 attendu 0  "restore-check réussi" -- fp restore-check
 attendu nz "restore-check en échec → code non nul" "échec simulé (restore)" -- fpe MOCK_FAIL=run-restore restore-check
+attendu 0  "terrain-backup réussi" -- fp terrain-backup
+attendu nz "terrain-backup en échec → code non nul" "échec simulé (terrain-copie)" -- fpe MOCK_FAIL=run-terrain-copie terrain-backup
+attendu 0  "terrain-restore-check réussi" -- fp terrain-restore-check
+attendu nz "terrain-restore-check en échec → code non nul" "échec simulé (terrain-relecture)" -- fpe MOCK_FAIL=run-terrain-relecture terrain-restore-check
+attendu 0  "terrain-vieux réussi" -- fp terrain-vieux
 attendu 0  "migrate réussi (service migrate, puis app en fadi_app)" "fadi_app peut créer : false" -- fp migrate
 attendu nz "migrate sans « Migration terminée » → code non nul" "Migration terminée" -- fpe 'MOCK_MIGRATE_LOG=Schema applied (init.sql).' migrate
 attendu nz "migrate sans « Schema applied » → code non nul" "Schema applied" -- fpe 'MOCK_MIGRATE_LOG=Migration terminée (MIGRATE_ONLY) : arrêt sans écouter.' migrate
@@ -881,4 +888,7 @@ echo "Résultat : $ok réussi(s), $ko échec(s)"
 echo
 echo "== fadi-preprod-auto (tests/run-auto.sh)"
 bash "$ICI/run-auto.sh"; auto=$?
-[ "$ko" -eq 0 ] && [ "$auto" -eq 0 ]
+echo
+echo "== terrain-sauvegarde (tests/run-terrain-sauvegarde.sh)"
+bash "$ICI/run-terrain-sauvegarde.sh"; terrain=$?
+[ "$ko" -eq 0 ] && [ "$auto" -eq 0 ] && [ "$terrain" -eq 0 ]

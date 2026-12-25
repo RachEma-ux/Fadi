@@ -141,6 +141,9 @@ Opérateur (code approuvé seulement) :
   check               typecheck, tests unitaires, garde DB, tests des scripts (application démarrée)
   e2e [scénario…]     scénarios Playwright (défaut : liste de la CI)
   backup | restore-check   sauvegarde de la base | restauration vérifiée vers une base de contrôle
+  terrain-backup      sauvegarde de la base, puis copie des originaux et dérivés du terrain (volume des sauvegardes)
+  terrain-restore-check   dernière copie du terrain relue par empreinte avec son dump, sur une base de contrôle jetable
+  terrain-vieux       passage à blanc : calculs de terrain remplacés, retirés ou orphelins (rien n'est effacé)
   show [<run> [fichier]]   liste les exécutions (et l'état du déploiement automatique), les fichiers d'une exécution,
                       ou affiche un fichier
   status | logs [db|app] | down   (status affiche aussi l'état du déploiement automatique)
@@ -370,6 +373,9 @@ for name, s in c.get("services", {}).items():
     # UM-28 : le mot de passe SMTP n'est donné qu'à l'application (jamais à la recette ni à la migration).
     if name != "app" and "SMTP_PASS" in env: err(f"{p} : SMTP_PASS réservé au service app (UM-28)")
 svcs = c.get("services", {})
+# Terrain (GWS-425) : la recette sauvegarde le volume terrain, elle ne le modifie jamais.
+for v in (svcs.get("recette") or {}).get("volumes") or []:
+    if v.get("source") == "fadi-preprod-terrain" and not v.get("read_only"): err("service recette : fadi-preprod-terrain en lecture seule exigé")
 app, mig = svcs.get("app"), svcs.get("migrate")
 if not app: err("service app absent")
 else:
@@ -625,7 +631,7 @@ cmd=${1:-}; [ $# -gt 0 ] && shift
 case "$cmd" in
   ""|-h|--help|help) usage; exit 0 ;;
   sync|init-env|edge) admin_seulement "$cmd" ;;
-  garde|place|build|nettoyer|up-db|migrate|up|smoke|check|e2e|backup|restore-check|show|ps|status|logs|down) ;;
+  garde|place|build|nettoyer|up-db|migrate|up|smoke|check|e2e|backup|restore-check|terrain-backup|terrain-restore-check|terrain-vieux|show|ps|status|logs|down) ;;
   # Terrain : lecture (--etat) ouverte à l'opérateur ; toute écriture (téléchargement depuis l'extérieur, import qui
   # consomme le disque partagé avec la production, levée de quarantaine = décision de publication TER-D13) choisit des
   # données comme sync choisit du code : réservée à l'administrateur.
@@ -837,6 +843,20 @@ DATABASE_URL_A="$DATABASE_URL" DATABASE_URL_B="$B" RESTORE_PORT=3002 OUT="/out/$
     verifier_disposition; nouveau_run restore-check; garde; app_demarree
     RECETTE_CMD='sh scripts/verify-restore.sh db fadi fadi fadi_restore_check'
     journal restore-check.log recette ;;
+  # Terrain (GWS-425) : la recette lit le volume terrain en lecture seule. Sur le même disque que la préproduction : protège
+  # d'un effacement ou d'une erreur, pas de la perte du disque.
+  terrain-backup)
+    verifier_disposition; nouveau_run terrain-backup; garde; app_demarree
+    RECETTE_CMD='sh scripts/backup.sh db fadi fadi /backups; bash scripts/terrain-sauvegarde.sh copier /data/terrain /backups'
+    journal terrain-backup.log recette ;;
+  terrain-restore-check)
+    verifier_disposition; nouveau_run terrain-restore-check; garde; app_demarree
+    RECETTE_CMD='bash scripts/terrain-verify-restore.sh db fadi /backups fadi_terrain_check'
+    journal terrain-restore-check.log recette ;;
+  terrain-vieux)
+    verifier_disposition; nouveau_run terrain-vieux; garde; app_demarree
+    RECETTE_CMD='bash scripts/terrain-sauvegarde.sh vieux db fadi fadi /data/terrain'
+    journal terrain-vieux.log recette ;;
   ps|status)
     verifier_disposition; dc ps
     etat_auto

@@ -205,6 +205,7 @@ services:
       - fadi-preprod-out:/out
       - fadi-preprod-backups:/backups
       - fadi-preprod-courriels:/data/courriels:ro
+      - fadi-preprod-terrain:/data/terrain:ro
     mem_limit: 3g
     cpus: 2
     logging: *logging
