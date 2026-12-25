@@ -1,4 +1,4 @@
-/** Exemple fictif de l'outil Parcelle : aucune position de la parcelle 118 dans le document, anciens contours toujours reconnus. */
+/** Exemple fictif de l'outil Parcelle : aucune position de la parcelle 118 dans le document, aucune voie déduite d'une forme. */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -7,6 +7,8 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error module .mjs du script d'extraction, sans déclaration de types
 import { adapterExempleFictif, EXEMPLE_FICTIF, REMPLACEMENTS_EXEMPLE_FICTIF } from "../../scripts/parcelle-exemple-fictif.mjs";
+// @ts-expect-error module .mjs du script d'extraction, sans déclaration de types
+import { resumesParcelle } from "../../scripts/parcelle-resumes.mjs";
 
 const lire = (chemin: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../..", chemin), "utf8");
 const html = lire("public/parcelle/index.html");
@@ -31,7 +33,7 @@ const outil: { ParcelFileData?: { clean(donnees: unknown): Parcelle }; DesignPar
 runInNewContext(/<script data-source="file-data\.js">([\s\S]*?)<\/script>/.exec(html)![1]!, outil);
 const relire = (donnees: object) => outil.ParcelFileData!.clean({ name: "Parcelle", crs: "EPSG:26191", ...donnees });
 
-/** Les deux anciens contours, posés ailleurs : seule leur forme compte. */
+/** Les deux contours que l'outil reconnaissait à leur forme, posés ailleurs. */
 const poser = (forme: [string, number, number][], bruit = 0) =>
   forme.map(([id, x, y], i) => ({ id, x: 300000 + x + (i % 2 ? bruit : -bruit), y: 400000 + y }));
 const S01: [string, number, number][] = [["B.266", 0, 0], ["B.267", 7.29, 31.5], ["B.268", 49.02, 2.37], ["B.265", 31.86, -22.21]];
@@ -64,27 +66,34 @@ describe("exemple fictif de l'outil Parcelle", () => {
     expect(lue).toMatchObject({ source: "manual", provenance: { kind: "fictif" }, frontage: { roads: [] } });
   });
 
-  it("rend sa voie à un ancien contour, dans tous ses ordres de bornes", () => {
+  it("n'attribue ni voie ni distance réglementaire à une parcelle importée, quelle que soit sa forme", () => {
     for (const bruit of [0, 0.015]) {
-      expect(relire({ ...importee, points: poser(S01, bruit) }).frontage.roads).toMatchObject([
-        { id: "frontage-s01", edge: ["B.268", "B.265"], regulatory: { axis: 10 } },
-      ]);
+      expect(relire({ ...importee, points: poser(S01, bruit) }).frontage).toMatchObject({ roads: [], customDistances: [] });
       const points = poser(IMPORTE, bruit);
       for (let depart = 0; depart < 4; depart++) {
         const tournes = [...points.slice(depart), ...points.slice(0, depart)];
         for (const ordre of [tournes, [...tournes].reverse()]) {
-          const [voie, ...autres] = relire({ ...importee, points: ordre }).frontage.roads;
-          expect(autres).toEqual([]);
-          expect(voie).toMatchObject({ id: "frontage-imported-118", regulatory: { axis: 10 } });
+          for (const frontage of [undefined, { roads: [], customDistances: [] }]) {
+            expect(relire({ ...importee, points: ordre, frontage }).frontage.roads).toEqual([]);
+          }
         }
       }
     }
+    expect(relire({ source: "manual", points: poser(IMPORTE) }).frontage.roads).toEqual([]);
   });
 
-  it("n'attribue aucune voie à un autre contour ni à une autre source", () => {
-    const autre = poser(S01).map((p, i) => i === 2 ? { ...p, x: p.x + 0.1 } : p);
-    expect(relire({ ...importee, points: autre }).frontage.roads).toEqual([]);
-    expect(relire({ source: "manual", points: poser(IMPORTE) }).frontage.roads).toEqual([]);
+  it("la voirie et les distances d'une parcelle importée de même forme s'affichent « Non évalué »", () => {
+    for (const forme of [S01, IMPORTE]) {
+      const resumes = resumesParcelle({ parcelle: relire({ ...importee, points: poser(forme) }), mesures: null, site: undefined, nombreParcelles: 1, exemple: false });
+      expect(resumes).toMatchObject({ "fold-frontage": "Non évalué", "fold-regulatory": "Non évalué" });
+    }
+  });
+
+  it("garde la voie que la personne a saisie sur une parcelle importée", () => {
+    const voie = { id: "voie-saisie", name: "Voie saisie", edge: ["B.268", "B.265"], anchor: null, regulatory: { axis: 7, alignment: null },
+      profile: { sidewalk: 1.5, parking: 0, separator: 0, cycle: 0, carriageway: 6 } };
+    expect(relire({ ...importee, points: poser(S01), frontage: { version: 4, roads: [voie], customDistances: [] } }).frontage.roads)
+      .toMatchObject([{ id: "voie-saisie", regulatory: { axis: 7 } }]);
   });
 
   it("chaque ancre se trouve une seule fois ; le document adapté ne se réadapte pas", () => {

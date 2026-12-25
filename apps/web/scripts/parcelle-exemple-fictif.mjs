@@ -4,7 +4,7 @@
  *
  * - l'exemple est « Parcelle d'exemple (fictive) » : quatre bornes rondes, en mer, sans document source ni voie ;
  * - sa provenance est `fictif` ; la source `s01` reste réservée aux parcelles déjà enregistrées, qui s'ouvrent comme avant ;
- * - les deux anciens contours de la parcelle 118 se reconnaissent à leur forme (écarts entre bornes), plus à leur position.
+ * - aucune voie ni distance réglementaire ne se déduit plus de la forme d'une parcelle importée : elle reste « Non évalué ».
  *
  * Les ancres sont des motifs : ce script ne recopie aucune des valeurs qu'il retire.
  */
@@ -29,28 +29,16 @@ const EXPLICATION =
   "<h3>Référentiel et position</h3><p>Une parcelle importée garde le référentiel que vous choisissez ; vérifiez-le sur le document source. " +
   "Pour <b>Merchich / Nord Maroc (EPSG:26191)</b>, la transformation";
 
-// Écarts en mètres depuis la première borne. Comparer à une borne au lieu d'une position double l'écart admis (2 × 2 cm).
-const FORME_S01 = "[['B.266',0,0],['B.267',7.29,31.5],['B.268',49.02,2.37],['B.265',31.86,-22.21]]";
-const FORME_IMPORTEE = "[[0,0],[16.847693,23.181306],[-24.838223,53.623282],[-32.127246,22.092358]]";
-
-const NOMBRE = String.raw`-?\d+(?:\.\d+)?`;
-const BORNE = String.raw`\['B\.\d+',${NOMBRE},${NOMBRE}\]`;
-const POINT = String.raw`\[${NOMBRE},${NOMBRE}\]`;
-
 export const REMPLACEMENTS_EXEMPLE_FICTIF = [
   [/const EXAMPLE = \{name: 'Lot 118[\s\S]*?\n {2}\]\};/, `const EXAMPLE = ${JSON.stringify(EXEMPLE_FICTIF)};`],
   [/placeholder="Borne;X;Y[^"]*"/, `placeholder="${AIDE}"`],
   [/<h3>Exemple Lot 118<\/h3>[\s\S]*?La transformation/, EXPLICATION],
   [/ Pour P\.118 : 10 m selon votre indication\./, ""],
 
-  // Anciens contours : même voie rendue, sans position.
-  [new RegExp(String.raw`const s01=\[${BORNE}(?:,${BORNE}){3}\];`), `const s01=${FORME_S01},repereS01=points.find(p=>p.id==='B.266');`],
-  [/s01\.every\(\(\[id,x,y\]\)=>points\.some\([^;]*<\.02\)\);/,
-    "repereS01!==undefined&&s01.every(([id,x,y])=>points.some(p=>p.id===id&&Math.hypot(Number(p.x)-Number(repereS01.x)-x,Number(p.y)-Number(repereS01.y)-y)<.04));"],
-  [new RegExp(String.raw`const imported118=\[${POINT}(?:,${POINT}){3}\];`), `const imported118=${FORME_IMPORTEE};`],
-  [/const originalIndices=imported118\.map\([^;]*<\.02\)\);/,
-    "const indicesDepuis=o=>imported118.map(([x,y])=>points.findIndex(p=>Math.hypot(Number(p.x)-Number(o.x)-x,Number(p.y)-Number(o.y)-y)<.04));\n" +
-      "    const originalIndices=points.map(indicesDepuis).find(indices=>indices.every(i=>i>=0))||[-1];"],
+  // Aucune voie ni distance réglementaire déduite de la forme d'une parcelle : sans saisie, elle reste non évaluée.
+  [/ {4}\/\/ Recognize this exact source geometry[\s\S]*? {4}let linkedFrontage=/, "    const linkedFrontage="],
+  [/ {4}if\(source==='google-earth'&&matchesS01[\s\S]*?(?= {4}const p=input\.provenance)/, ""],
+  [/let state=F\.frontage\(null,'s01'\)/, "let state=F.frontage(null,'manual')"],
 
   // Provenance de l'exemple : reconnue à la relecture, affichée, jamais « déclarée ».
   [/\['file','paste','manual','example'\]\.includes\(p\.kind\)/, "['file','paste','manual','example','fictif'].includes(p.kind)"],
