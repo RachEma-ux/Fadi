@@ -82,6 +82,24 @@ try {
     assert.ok((await locaux.locator("tbody th").nth(4).innerText()).includes(piege));
     await photo("ouvert");
 
+    // Un total vidé n'en cache pas un autre : le résumé, seul lu quand tout est plié, le dit en alerte.
+    const juste = { ...fichier, locaux: [{ ...fichier.locaux[0] }, { ...fichier.locaux[2] }], citees: [],
+      parts: [0, 1].map((i) => ({ categorie: `Essai ${i + 1}`, source: "Texte d'essai", local: i, pourcentage: 100 })) };
+    const totaux = (a, b) => ({ ...juste, totaux: [{ categorie: "Essai 1", surface: a }, { categorie: "Essai 2", surface: b }] });
+    for (const [nom, contenu, attendu, alerte] of [
+      ["total-falsifie", totaux(null, 99), dit(/Essai 2 : .84,40 m² d'écart avec le total/, /Essai 2: .84\.40 m² difference with the total/), true],
+      ["total-absent", totaux(null, 14.6), dit(/Essai 1 : total absent du fichier/, /Essai 1: total missing from the file/), true],
+      ["identique", totaux(20, 14.6), dit(/Recalcul identique au fichier/, /Same as the file/), false],
+    ]) {
+      await champ.setInputFiles(depot(`${nom}.json`, contenu));
+      await page.locator(".recalcul-fichier h1").filter({ hasText: nom }).waitFor();
+      assert.match(await categories.locator("summary").innerText(), attendu);
+      assert.equal(await categories.locator("summary .est-alerte").count(), alerte ? 1 : 0, nom);
+      await photo(nom);
+    }
+    await champ.setInputFiles(depot("maison-essai-surfaces.json", fichier));
+    await page.getByText("maison-essai-surfaces.json").waitFor();
+
     const [d] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /CSV/ }).click()]);
     const csv = readFileSync(await d.path(), "utf8");
     assert.doesNotMatch(csv, /(^|;)"[=+@]/m);

@@ -19,3 +19,13 @@ Maquette visée le 25.12.2026 : `cas-4/maquettes-25-12/recalcul/`.
 Le fichier n'est pas signé, la page l'écrit près de son nom. Elle dit si les valeurs suivent les contours, pas qui l'a écrit.
 
 Contrôles : `planche-c3-recalcul.test.ts`, `planche-c3-surfaces.mjs`, `planche-recalcul-surfaces.mjs` (1 280 et 390 px).
+
+## Ce que disent les résumés
+
+Les sections sont pliées à l'arrivée : leur résumé suffit à alerter. Il dit le fait le plus grave, dans cet ordre :
+un écart sur un local, un écart sur un total, un total écrit d'un seul côté (absent du fichier, ou présent alors que le
+recalcul est impossible), une catégorie non évaluée. « Recalcul identique au fichier » demande les deux valeurs de chaque
+catégorie, égales au seuil du calcul près (1e-6 m²). Le panneau de la Planche compte les comparaisons au même seuil, et
+les non évaluées à part. Un local du fichier qui n'entre dans aucune catégorie est compté sous le tableau.
+
+Le fichier de recalcul remplace l'ancien bouton « Exporter le relevé de calcul » (`metre.json`).
