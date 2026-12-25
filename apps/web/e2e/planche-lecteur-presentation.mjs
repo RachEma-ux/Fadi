@@ -8,6 +8,8 @@
  *   « Vue d'ensemble » ; Échap rend la Planche sans rien y écrire ;
  * - une maison importée au nord déclaré : « Façade sud, Porte d'entrée » à l'arrivée, la baie du séjour et ses dimensions
  *   dans le séjour, jamais l'une dans le plan de l'autre ; ordinateur et téléphone, français et anglais ;
+ * - « Explorer » (E) : la caméra part d'où elle est, tourne à la souris et au clavier pendant que le récit attend ; Échap puis
+ *   « Reprendre la présentation » ramènent exactement au récit, sans fermer le lecteur (PLA-368) ;
  * - écran de téléphone (390 × 844) : version allégée, boutons et points sans texte ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-lecteur-presentation node apps/web/e2e/planche-lecteur-presentation.mjs
@@ -154,6 +156,61 @@ check("Début puis molette : la progression avance", true);
 await lecteur.locator("[data-planche-lecteur-point='1']").click();
 await page.locator("[data-planche-lecteur-plan='1']").waitFor();
 check("point du plan 1 : retour à l'arrivée", true);
+// --- Exploration libre (PLA-368) : au plan 3, puis dans le local. ---
+{
+  const cameraLue = () => lecteur.getAttribute("data-planche-lecteur-camera");
+  const immobile = async () => {
+    let vue = await cameraLue();
+    for (let i = 0; i < 60; i++) {
+      await page.waitForTimeout(300);
+      const suite = await cameraLue();
+      if (suite === vue) return vue;
+      vue = suite;
+    }
+    throw new Error("La caméra du lecteur ne se pose pas");
+  };
+  const progressionLue = () => lecteur.getAttribute("data-planche-lecteur-progression");
+  const oeil = (c) => c.split("|")[0];
+  const glisser = async (bouton) => {
+    await page.mouse.move(fenetre.width / 2, fenetre.height / 2);
+    await page.mouse.down({ button: bouton });
+    await page.mouse.move(fenetre.width / 2 + 160, fenetre.height / 2 + 40, { steps: 5 });
+    await page.mouse.up({ button: bouton });
+  };
+  for (const [plan, surPlace] of [["3", false], ["2", true]]) {
+    await lecteur.locator(`[data-planche-lecteur-point='${plan}']`).click();
+    await page.locator(`[data-planche-lecteur-plan='${plan}']`).waitFor();
+    const recit = await immobile(), attente = await progressionLue();
+    await lecteur.locator("[data-planche-lecteur-explorer]").click();
+    await page.locator(`[data-planche-lecteur-libre='${surPlace ? "surPlace" : "autour"}']`).waitFor();
+    check(`explorer, plan ${plan} : la caméra ne saute pas`, (await immobile()) === recit);
+    await glisser("left");
+    const tournee = await immobile();
+    check(`explorer, plan ${plan} : ${surPlace ? "le regard tourne, l'œil reste en place" : "la caméra tourne autour du bâtiment"}`, tournee !== recit && (oeil(tournee) === oeil(recit)) === surPlace, `${recit} → ${tournee}`);
+    await page.mouse.wheel(0, -240);
+    await page.keyboard.press("ArrowLeft");
+    await glisser("right");
+    check(`explorer, plan ${plan} : molette, flèche et clic droit, le récit attend`, (await immobile()) !== tournee && (await progressionLue()) === attente && (await lecteur.getAttribute("data-planche-lecteur-plan")) === plan);
+    if (surPlace) await lecteur.locator("[data-planche-lecteur-reprendre]").click();
+    else await page.keyboard.press("Escape");
+    await page.locator("[data-planche-lecteur]:not([data-planche-lecteur-libre])").waitFor();
+    check(`explorer, plan ${plan} : retour exact au récit, lecteur ouvert`, (await immobile()) === recit, await cameraLue());
+  }
+  // Les flèches tournent pendant l'exploration, puis reprennent leur sens dans le récit ; la seconde touche Échap quitte.
+  await page.keyboard.press("e");
+  await page.locator("[data-planche-lecteur-libre]").waitFor();
+  check("explorer : liste des plans, Précédent et Suivant cachés", (await lecteur.locator("[data-planche-lecteur-point], [data-planche-lecteur-precedent], [data-planche-lecteur-suivant]").count()) === 0);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("e");
+  await page.locator("[data-planche-lecteur]:not([data-planche-lecteur-libre])").waitFor();
+  await immobile();
+  check("E reprend le récit au même plan", (await lecteur.getAttribute("data-planche-lecteur-plan")) === "2");
+  await page.keyboard.press("ArrowRight");
+  await page.locator("[data-planche-lecteur-plan='3']").waitFor();
+  await page.keyboard.press("Home");
+  await page.locator("[data-planche-lecteur-plan='1']").waitFor();
+  check("flèche droite et Début gardent leur sens dans le récit", true);
+}
 // Lecture seule : Annuler et Supprimer n'atteignent pas la Planche sous le lecteur.
 await page.keyboard.press("Control+z");
 await page.keyboard.press("Delete");

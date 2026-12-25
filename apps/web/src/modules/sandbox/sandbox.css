@@ -10211,11 +10211,15 @@
   border-radius: 20px;
   padding: 8px 14px;
 }
+.sandbox-planche .planche-lecteur-nav button {
+  white-space: nowrap;
+}
 .sandbox-planche .planche-lecteur-nav button:disabled {
   opacity: 0.35;
   cursor: default;
 }
-.sandbox-planche .planche-lecteur-haut kbd {
+.sandbox-planche .planche-lecteur-haut kbd,
+.sandbox-planche .planche-lecteur-nav kbd {
   font-family: ui-monospace, monospace;
   font-size: 10px;
   letter-spacing: 0;
@@ -10246,6 +10250,8 @@
   display: flex;
   gap: 10px;
   align-items: center;
+  /* La page de la Planche donne 44 px à ses boutons : avec dix-sept plans, la liste couvrait « Quitter ». */
+  min-height: 0;
   border: 0;
   padding: 4px 0;
   opacity: 0.45;
@@ -10273,6 +10279,10 @@
   bottom: 64px;
   max-width: 520px;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+/* Exploration libre : le texte laisse le bas de l'écran au bouton. */
+.sandbox-planche .planche-lecteur[data-planche-lecteur-libre]:not(.est-telephone) .planche-lecteur-scene {
+  bottom: 84px;
 }
 .sandbox-planche .planche-lecteur-numero {
   letter-spacing: 0.24em;
