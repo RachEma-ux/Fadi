@@ -36,6 +36,7 @@ export const MESSAGES_PERSISTANCE = {
   refusEnregistrement: "Enregistrement refusé. Le brouillon reste non enregistré.",
   erreurLecture: "Lecture impossible.",
   etudeIndisponible: "Étude indisponible.",
+  etudeIndisponibleTexteGarde: "Étude indisponible. Votre texte non enregistré reste gardé sur cet appareil.",
   titreDonnees: "Savoir sur quoi repose l’étude.",
   rechercherSource: "Rechercher une source",
   choisirVersion: "Choisir une version GeoData",

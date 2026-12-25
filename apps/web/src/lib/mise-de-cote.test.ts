@@ -356,7 +356,7 @@ describe("mise de côté après une expiration simple", () => {
   it("Studio 05 : page rechargée puis session expirée avant d'y revenir, la copie de l'appareil est mise de côté, puis part", async () => {
     const vide = { nom: "", question: "", territoire: "", phase: "Opportunité", scenario: "A" };
     localStore.setOwner(A);
-    expect(await new CopieSurAppareil(A, COPIE_CADRAGE).ecrire({ etude: null, formulaire: { ...vide, nom: "Cour rechargée" }, base: vide })).toBe(true);
+    expect(await new CopieSurAppareil(A, COPIE_CADRAGE).ecrire([{ etude: null, formulaire: { ...vide, nom: "Cour rechargée" }, base: vide }])).toBe(true);
     await expirer();
     expect(String(deCote()[0]!["value"])).toContain("Cour rechargée");
     expect([...valeurs().keys()].filter((k) => k.startsWith("saisie-gardee:"))).toEqual([]);

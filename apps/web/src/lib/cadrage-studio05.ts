@@ -22,15 +22,17 @@ export const memeCadrage = (a: FormulaireCadrage, b: FormulaireCadrage): boolean
 let ouvert: { compte: string | undefined; lire: () => CadrageDeCote | null } | null = null;
 const retrouves = new Map<string | null, CadrageDeCote>();
 
-/** Nom de la copie sur l'appareil : le cadrage de l'étude ouverte. */
+/** Nom de la copie sur l'appareil : les cadrages non enregistrés, un par étude, celui de l'étude ouverte en dernier. */
 export const COPIE_CADRAGE = "studio05-cadrage";
-/** La copie de ce compte, si elle est lisible. */
-export async function lireCopieCadrage(compte: string): Promise<{ jeton: string; cadrage: CadrageDeCote } | null> {
+const lisible = (f: unknown): f is FormulaireCadrage => f !== null && typeof f === "object" && CHAMPS.every((x) => typeof (f as Record<string, unknown>)[x] === "string");
+/** La copie de ce compte ; ce qui n'y est pas lisible est ignoré. */
+export async function lireCopieCadrages(compte: string): Promise<{ jeton: string; cadrages: CadrageDeCote[] } | null> {
   const copie = await lireCopie(compte, COPIE_CADRAGE);
-  const c = copie?.valeur as Partial<CadrageDeCote> | null | undefined;
-  const lisible = (f: unknown): f is FormulaireCadrage => f !== null && typeof f === "object" && CHAMPS.every((x) => typeof (f as Record<string, unknown>)[x] === "string");
-  if (!copie || !c || !(c.etude === null || typeof c.etude === "string") || !lisible(c.formulaire) || !lisible(c.base)) return null;
-  return { jeton: copie.jeton, cadrage: { etude: c.etude, formulaire: champs(c.formulaire), base: champs(c.base) } };
+  if (!copie) return null;
+  const cadrages = (Array.isArray(copie.valeur) ? copie.valeur as (Partial<CadrageDeCote> | null)[] : []).flatMap((c) =>
+    c && (c.etude === null || typeof c.etude === "string") && lisible(c.formulaire) && lisible(c.base)
+      ? [{ etude: c.etude, formulaire: champs(c.formulaire), base: champs(c.base) }] : []);
+  return { jeton: copie.jeton, cadrages };
 }
 
 /** L'écran dit de quel compte il est et ce qu'il porte (`null` : rien qui soit de ce compte) ; rend le retrait. */
@@ -48,6 +50,12 @@ export function cadragesNonEnregistres(compte: string): CadrageDeCote[] {
 export function rendreCadrages(l: readonly CadrageDeCote[]): void { for (const c of l) retrouves.set(c.etude, c); }
 /** Ce qui attend pour cette étude ; `cadrageRepris` une fois à l'écran, pour ne le rendre qu'une fois. */
 export const cadrageRetrouve = (etude: string | null): CadrageDeCote | null => retrouves.get(etude) ?? null;
+/** Ce que l'appareil doit garder : les cadrages des études pas encore rouvertes, puis celui de l'écran. `null` : rien. */
+export function cadragesACopier(ouverte: CadrageDeCote | null): CadrageDeCote[] | null {
+  const l = [...retrouves.values()].filter((c) => c.etude !== ouverte?.etude);
+  if (ouverte) l.push(ouverte);
+  return l.length ? l : null;
+}
 export function cadrageRepris(etude: string | null): void { retrouves.delete(etude); }
 export function oublierCadrages(): void { retrouves.clear(); }
 

@@ -131,4 +131,6 @@ Comparaison de scénarios portée sur la pile, sections pliées par défaut. Pre
   « Cadrer » et rouvre l'étude avec ces textes. Le reste (sources, récit, couleurs, critères) n'a pas de copie : le
   navigateur prévient avant de le perdre. Un texte repris d'un fichier et une révision passée n'ont pas de copie non plus.
 - Deux onglets : une copie n'est remplacée que par l'onglet qui l'a lue ou écrite en dernier ; l'autre prévient.
+- Une copie par étude : écrire dans une autre étude, ou en ouvrir une autre, garde le texte de la première jusqu'à sa
+  réouverture. Une étude devenue illisible garde aussi le sien, et l'écran le dit.
 - Recette : `apps/web/e2e/studio05-travail-garde.mjs`.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   avecContextesGeoData,
   selectionDuContexteStudio05,
@@ -33,7 +33,7 @@ import {
 } from "./palette-presentation";
 import { PresenterEtude } from "./PresenterEtude";
 import {
-  cadrageEnregistre, cadrageRepris, cadrageRetrouve, COPIE_CADRAGE, declarerCadrage, lireCopieCadrage, memeCadrage, rendreCadrages, type FormulaireCadrage,
+  cadrageEnregistre, cadrageRepris, cadrageRetrouve, cadragesACopier, COPIE_CADRAGE, declarerCadrage, lireCopieCadrages, memeCadrage, rendreCadrages, type FormulaireCadrage,
 } from "../../../lib/cadrage-studio05";
 import { CopieSurAppareil } from "../../../lib/saisie-sur-appareil";
 import { cadrageGarde, poidsBrouillonHistorique, travailGarde, type ContexteEtude } from "./travail-garde";
@@ -165,36 +165,33 @@ function EtudeRetrouvee({ compte, onglet, retourAnalyseEconomique }: {
   retourAnalyseEconomique?: ReactNode;
 }) {
   const naviguer = useNavigate();
-  const [attendue, setAttendue] = useState<string | null>(null);
+  const { search } = useLocation();
   const [copie, setCopie] = useState<CopieSurAppareil | null>(() => travailGarde(compte).etat().saisie?.copie ?? null);
   const [pret, setPret] = useState(() => compte === undefined || !travailGarde(compte).propre());
   useEffect(() => {
     if (pret || compte === undefined) return;
     let quitte = false;
-    void lireCopieCadrage(compte).then(lue => {
+    void lireCopieCadrages(compte).then(lue => {
       if (quitte) return;
-      if (lue) {
-        rendreCadrages([lue.cadrage]);
-        setAttendue(lue.cadrage.etude);
-        if (lue.cadrage.etude !== null) {
-          naviguer(adresseAnalyse("cadrer") + "&" + new URLSearchParams({ [PARAMETRE_ETUDE]: lue.cadrage.etude }), { replace: true });
-        }
+      if (lue) rendreCadrages(lue.cadrages);
+      // La dernière étude écrite se rouvre, sauf si l'adresse en nomme une ; les autres attendent d'être rouvertes.
+      const derniere = lue?.cadrages.at(-1)?.etude ?? null;
+      if (derniere !== null && !new URLSearchParams(search).has(PARAMETRE_ETUDE)) {
+        naviguer(adresseAnalyse("cadrer") + "&" + new URLSearchParams({ [PARAMETRE_ETUDE]: derniere }), { replace: true });
       }
-      setCopie(new CopieSurAppareil(compte, COPIE_CADRAGE, lue && { jeton: lue.jeton, valeur: lue.cadrage }));
+      setCopie(new CopieSurAppareil(compte, COPIE_CADRAGE, lue && { jeton: lue.jeton, valeur: lue.cadrages }));
       setPret(true);
     });
     return () => { quitte = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- une seule lecture, à l'ouverture de l'écran
   }, []);
   if (!pret) return <section className="analyse-sites" aria-busy="true" />;
-  return <EtudeAutonome compte={compte} copie={copie} attendue={attendue} onglet={onglet} retourAnalyseEconomique={retourAnalyseEconomique} />;
+  return <EtudeAutonome compte={compte} copie={copie} onglet={onglet} retourAnalyseEconomique={retourAnalyseEconomique} />;
 }
 
-function EtudeAutonome({ compte, copie, attendue, onglet, retourAnalyseEconomique }: {
+function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   compte: string | undefined;
   copie: CopieSurAppareil | null;
-  /** Étude enregistrée dont le cadrage lu sur l'appareil attend la réouverture. */
-  attendue: string | null;
   onglet: Onglet;
   retourAnalyseEconomique?: ReactNode;
 }) {
@@ -349,11 +346,9 @@ function EtudeAutonome({ compte, copie, attendue, onglet, retourAnalyseEconomiqu
     } : null;
     garde.taper(travail);
     if (!copie) return;
-    // Un cadrage lu sur l'appareil y reste tant que son étude n'est pas rouverte.
-    const enAttente = attendue !== null && cadrageRetrouve(attendue) !== null;
     const copiable = cadrageModifie && !texteImporte.current && !versionLiee?.historique;
-    if (!copiable && enAttente) return;
-    const valeur = copiable ? { etude: idEtude ?? null, formulaire: form, base: formEnregistre } : null;
+    // Le cadrage d'une autre étude reste sur l'appareil tant qu'elle n'est pas rouverte.
+    const valeur = cadragesACopier(copiable ? { etude: idEtude ?? null, formulaire: form, base: formEnregistre } : null);
     const perdu = autreContenu || (cadrageModifie && !copiable);
     const noter = () => { if (travail && !perdu) garde.noterCopie(travail); };
     if (copie.porte(valeur)) { noter(); return; }
@@ -418,6 +413,10 @@ function EtudeAutonome({ compte, copie, attendue, onglet, retourAnalyseEconomiqu
 
   function lierEtude(version: VersionLiee, formulaire: FormulaireCadrage, ouverture: boolean): string | null {
     if (!ouverture) for (const id of new Set([versionLiee?.id ?? null, version.id])) cadrageEnregistre(id);
+    // Une autre étude (ou une révision passée) s'ouvre : le texte pas encore enregistré de celle-ci l'attendra.
+    else if ((version.historique || version.id !== versionLiee?.id) && !texteImporte.current && !versionLiee?.historique && !memeCadrage(form, formEnregistre)) {
+      rendreCadrages([{ etude: versionLiee?.id ?? null, formulaire: form, base: formEnregistre }]);
+    }
     texteImporte.current = false;
     setVersionLiee(version);
     setFormEnregistre(formulaire);

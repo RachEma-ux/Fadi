@@ -11,6 +11,7 @@ import { Icon } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import type { EnregistrementEtude } from "./CriteresEtPoids";
 import { lireComparaisonRevision, lireComparaisonServeur, type ComparaisonServeur } from "./comparaison-client";
+import { cadrageRetrouve } from "../../../lib/cadrage-studio05";
 import { adresseAnalyse, PARAMETRE_ETUDE } from "./navigation";
 import { MComparaison, MESSAGES_PERSISTANCE as M } from "./messages";
 import { ouvrirEtudes, statutEtudes } from "./etats-sections";
@@ -304,7 +305,8 @@ export function PersistanceEtude({
       }
       reprendre(lecture);
     }, erreur => {
-      setMessage(erreur instanceof ApiError && (erreur.status === 404 || erreur.status === 422) ? M.etudeIndisponible : M.erreurLecture);
+      setMessage(erreur instanceof ApiError && (erreur.status === 404 || erreur.status === 422)
+        ? (cadrageRetrouve(id) ? M.etudeIndisponibleTexteGarde : M.etudeIndisponible) : M.erreurLecture);
     });
   }
 

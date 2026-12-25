@@ -22,7 +22,7 @@ vi.mock("dexie", () => ({
     }
   },
 }));
-import { COPIE_CADRAGE, lireCopieCadrage } from "./cadrage-studio05";
+import { cadrageRepris, cadragesACopier, COPIE_CADRAGE, lireCopieCadrages, oublierCadrages, rendreCadrages } from "./cadrage-studio05";
 import { localStore } from "./local-store";
 import { SaisieGardee } from "./saisie-gardee";
 import { CopieSurAppareil, lireCopie } from "./saisie-sur-appareil";
@@ -71,12 +71,28 @@ describe("copie d'une saisie sur l'appareil", () => {
   it("cadrage de Studio 05 : cinq textes et l'étude, une copie illisible est ignorée", async () => {
     const f = { nom: "Cour", question: "", territoire: "", phase: "Opportunité", scenario: "A" };
     const c = new CopieSurAppareil("a", COPIE_CADRAGE);
-    await c.ecrire({ etude: "12", formulaire: { ...f, site: "1" }, base: f });
-    expect((await lireCopieCadrage("a"))?.cadrage).toEqual({ etude: "12", formulaire: f, base: f });
-    await c.ecrire({ etude: 12, formulaire: f, base: f });
-    expect(await lireCopieCadrage("a")).toBeNull();
-    await c.ecrire({ etude: null, formulaire: { nom: "Cour" }, base: f });
-    expect(await lireCopieCadrage("a")).toBeNull();
+    const lus = async () => (await lireCopieCadrages("a"))?.cadrages;
+    await c.ecrire([{ etude: "12", formulaire: { ...f, site: "1" }, base: f }]);
+    expect(await lus()).toEqual([{ etude: "12", formulaire: f, base: f }]);
+    for (const illisible of [{ etude: 12, formulaire: f, base: f }, { etude: null, formulaire: { nom: "Cour" }, base: f }, null]) {
+      await c.ecrire([illisible, { etude: "13", formulaire: f, base: f }]);
+      expect(await lus()).toEqual([{ etude: "13", formulaire: f, base: f }]);
+    }
+    await c.ecrire("texte");
+    expect(await lus()).toEqual([]);
+  });
+  it("cadrage de Studio 05 : écrire dans une étude garde le texte de l'autre", () => {
+    const f = (nom: string) => ({ nom, question: "", territoire: "", phase: "Opportunité", scenario: "A" });
+    const [x, y] = ["X", "Y"].map((n) => ({ etude: n, formulaire: f(n + " modifiée"), base: f(n) }));
+    oublierCadrages();
+    expect(cadragesACopier(null)).toBeNull();
+    rendreCadrages([y!]);
+    expect(cadragesACopier(null)).toEqual([y]);
+    expect(cadragesACopier(x!)).toEqual([y, x]);
+    const suite = { ...y!, formulaire: f("Y encore") };
+    expect(cadragesACopier(suite)).toEqual([suite]);
+    cadrageRepris("Y");
+    expect(cadragesACopier(null)).toBeNull();
   });
 });
 

@@ -5,6 +5,7 @@
 // 4. Étude enregistrée, texte modifié puis page rechargée : l'étude se rouvre avec ce texte ; enregistrée, il ne reste rien.
 // 5. Deux onglets : le second n'efface pas le texte gardé par le premier.
 // 6. Se déconnecter prévient, puis efface tout ; le compte suivant ne trouve rien.
+// 7. Deux études modifiées : chacune garde son texte, même si l'une ne se lit plus.
 // Passages : FR 1280, EN 390. CAPTURES=<dossier> enregistre les vues. Aucune attente fixe.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -77,7 +78,7 @@ try {
     await champ(page, t.nom).fill("Cour haute");
     await champ(page, t.territoire).fill("Rive nord");
     await champ(page, t.question).fill("Où bâtir ?");
-    await devient(async () => (await copies(page))[0]?.formulaire?.question, "Où bâtir ?", "la copie suit la saisie");
+    await devient(async () => (await copies(page))[0]?.at(-1)?.formulaire?.question, "Où bâtir ?", "la copie suit la saisie");
     await devient(() => sansPerte(page), true, "la copie est confirmée");
     await versAccueil();
     await page.goBack();
@@ -109,14 +110,14 @@ try {
     await onglet2.goto(CADRER);
     await devient(() => valeurs(onglet2), (v) => v[0] === "Cour haute", "le second onglet lit la copie");
     await champ(onglet2, t.nom).fill("Cour basse");
-    await devient(async () => (await copies(onglet2))[0]?.formulaire?.nom, "Cour basse", "le second onglet garde sa saisie");
+    await devient(async () => (await copies(onglet2))[0]?.at(-1)?.formulaire?.nom, "Cour basse", "le second onglet garde sa saisie");
     await champ(page, t.nom).fill("Cour du milieu");
     await devient(async () => (await valeurs())[0], "Cour du milieu", "le premier onglet continue");
     accepter = false;
     await page.reload({ timeout: 2_000 }).catch(() => undefined);
     await devient(async () => questions.length, 1, "le premier onglet, dont la saisie n'est pas copiée, prévient");
     assert.equal((await valeurs())[0], "Cour du milieu");
-    assert.equal((await copies(page))[0].formulaire.nom, "Cour basse", "la copie du second onglet reste");
+    assert.equal((await copies(page))[0].at(-1).formulaire.nom, "Cour basse", "la copie du second onglet reste");
     accepter = true;
     questions.length = 0;
     await onglet2.close();
@@ -161,13 +162,53 @@ try {
     await etudes.getByRole("button", { name: langue === "fr" ? "Ouvrir" : "Open", exact: true }).first().click();
     await devient(async () => (await valeurs())[0], "Cour basse", "l'étude enregistrée s'ouvre");
     await champ(page, t.question).fill("Où ne pas bâtir ?");
-    await devient(async () => (await copies(page))[0]?.formulaire?.question, "Où ne pas bâtir ?", "la copie porte l'étude modifiée");
+    await devient(async () => (await copies(page))[0]?.at(-1)?.formulaire?.question, "Où ne pas bâtir ?", "la copie porte l'étude modifiée");
     await devient(() => sansPerte(page), true, "la copie est confirmée");
     await page.goto(`${BASE}/studio/analyse-sites?onglet=livrer`);
     await devient(valeurs, (v) => v.join("|") === "Cour basse|Rive nord|Où ne pas bâtir ?", "l'étude se rouvre avec le texte pas encore enregistré");
     await devient(() => page.locator("[data-etat-etude]").innerText(), (v) => v.includes(t.modifiee), "l'en-tête dit la modification");
     await vue("3-etude-rouverte");
     assert.deepEqual(questions, []);
+
+    // 7. Une autre étude ouverte et modifiée : chacune garde son texte, par l'adresse comme par « Ouvrir ».
+    const idY = (await copies(page))[0].at(-1).etude;
+    const creee = await page.evaluate(async (y) => {
+      const lue = await (await fetch("/studio05/api/studies/" + y)).json();
+      const configuration = { ...lue.configuration, cadre: { ...lue.configuration.cadre, nom: "Étude X" } };
+      delete configuration.formulaire;
+      const r = await fetch("/studio05/api/studies", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ creationId: crypto.randomUUID(), configuration, sources: [] }) });
+      return { statut: r.status, corps: await r.json() };
+    }, idY);
+    assert.equal(creee.statut, 201, JSON.stringify(creee.corps));
+    const idX = creee.corps.id;
+    const parAdresse = (id) => page.goto(`${CADRER}&etude=${id}`);
+    const textes = async () => Object.fromEntries(((await copies(page))[0] ?? []).map((c) => [c.etude, c.formulaire.question]));
+    await parAdresse(idX);
+    await devient(async () => (await valeurs())[0], "Étude X", "l'adresse ouvre l'étude qu'elle nomme");
+    await champ(page, t.question).fill("Texte de X");
+    await devient(textes, (v) => v[idX] === "Texte de X" && v[idY] === "Où ne pas bâtir ?", "l'appareil garde les deux textes");
+    await devient(() => sansPerte(page), true, "les deux copies sont confirmées");
+    await page.reload();
+    await devient(async () => (await valeurs())[2], "Texte de X", "la dernière étude écrite se rouvre");
+    await deplier();
+    await etudes.getByRole("combobox").first().selectOption(idY);
+    await etudes.getByRole("button", { name: langue === "fr" ? "Ouvrir" : "Open", exact: true }).first().click();
+    await devient(async () => (await valeurs())[2], "Où ne pas bâtir ?", "l'autre étude rend son texte");
+    await devient(textes, (v) => v[idX] === "Texte de X" && v[idY] === "Où ne pas bâtir ?", "« Ouvrir » garde le texte de l'étude quittée");
+    // Étude devenue illisible : son texte attend, et l'écran le dit ; écrire ailleurs ne l'efface pas.
+    const illisible = (u) => u.pathname === "/studio05/api/studies/" + idX;
+    await page.route(illisible, (r) => r.fulfill({ status: 404, json: { error: "not_found" } }));
+    await parAdresse(idX);
+    await etudes.getByRole("status").filter({ hasText: langue === "fr" ? "Votre texte non enregistré reste gardé sur cet appareil." : "Your unsaved text is still kept on this device." }).waitFor();
+    await vue("4-etude-illisible");
+    await champ(page, t.nom).fill("Autre chose");
+    await devient(async () => (await copies(page))[0].length, 3, "trois textes gardés");
+    assert.equal((await textes())[idX], "Texte de X");
+    await page.unroute(illisible);
+    await parAdresse(idX);
+    await devient(async () => (await valeurs())[2], "Texte de X", "relisible, l'étude rend son texte");
+    assert.deepEqual(questions, [], "rien n'était perdu, rien n'est demandé");
 
     // 6. Se déconnecter depuis un autre écran : prévenu, puis tout part.
     await page.goto(`${BASE}/parametres`);
