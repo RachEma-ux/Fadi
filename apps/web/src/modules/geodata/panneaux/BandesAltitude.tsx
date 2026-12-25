@@ -2,7 +2,7 @@
  * Altitude en bandes (GEO-055) : la personne donne les limites et peut changer chaque couleur ; légende et image exportée
  * disent les mêmes bandes. Ces couleurs sont un choix d'affichage, jamais une classe de la source.
  */
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { couleursBandes, limitesEgales, lireLimites, LIMITES_BANDES_MAX, PALETTE_ALTITUDE, type BandesAltitude, type EntreeLegende } from "@parcours/geodata-model";
 import { langueNombres } from "../nombres-affiches";
 import { graduations, nombreFr } from "../terrain-ops";
@@ -20,6 +20,22 @@ export function legendeAltitude(bandes: BandesAltitude | null, plage: readonly [
   if (bandes) return libellesBandes(bandes.limites).map((libelle, classe) => ({ classe, couleur: bandes.couleurs[classe]!, libelle, effectif: 0 }));
   if (!plage) return [];
   return graduations(plage[0], plage[1], PALETTE_ALTITUDE.length).map((x, classe) => ({ classe, couleur: PALETTE_ALTITUDE[classe]!, libelle: metres(Math.round(x * 10) / 10), effectif: 0 }));
+}
+
+/** Couleur d'une bande : la pastille suit le geste, la bande n'est posée qu'à sa fin (chaque couleur relit les tuiles). */
+function CouleurBande({ couleur, indice, onCouleur }: { couleur: string; indice: number; onCouleur(c: string): void }) {
+  const champ = useRef<HTMLInputElement>(null);
+  const [vue, setVue] = useState(couleur);
+  useEffect(() => { setVue(couleur); }, [couleur]);
+  const poser = useRef(onCouleur);
+  useEffect(() => { poser.current = onCouleur; });
+  // `onChange` de React suit chaque mouvement ; l'événement `change` du navigateur ne vient qu'à la fermeture du sélecteur.
+  useEffect(() => {
+    const e = champ.current!, fini = () => poser.current(e.value);
+    e.addEventListener("change", fini);
+    return () => e.removeEventListener("change", fini);
+  }, []);
+  return <input ref={champ} type="color" value={vue} aria-label={`Couleur de la bande ${indice + 1}`} data-gd-bande-couleur={indice} onChange={(e) => setVue(e.target.value)} />;
 }
 
 export function RenduAltitude({ bandes, plage, onBandes }: { bandes: BandesAltitude | null; plage: readonly [number, number] | null; onBandes(b: BandesAltitude | null): void }) {
@@ -64,8 +80,8 @@ export function RenduAltitude({ bandes, plage, onBandes }: { bandes: BandesAltit
         {bandes && <>
           <ul className="gd-bandes" aria-label="Légende de l'altitude" data-gd-terrain-legende="bandes">
             {libellesBandes(bandes.limites).map((libelle, i) => (
-              <li key={i}><input type="color" value={bandes.couleurs[i]} aria-label={`Couleur de la bande ${i + 1}`} data-gd-bande-couleur={i}
-                onChange={(e) => onBandes({ ...bandes, couleurs: bandes.couleurs.map((c, j) => (j === i ? e.target.value : c)) })} /><span translate="no">{libelle}</span></li>
+              <li key={i}><CouleurBande couleur={bandes.couleurs[i]!} indice={i}
+                onCouleur={(v) => { if (v !== bandes.couleurs[i]) onBandes({ ...bandes, couleurs: bandes.couleurs.map((c, j) => (j === i ? v : c)) }); }} /><span translate="no">{libelle}</span></li>
             ))}
           </ul>
           <button type="button" className="gd-action-style" onClick={() => onBandes({ ...bandes, couleurs: couleursBandes(bandes.couleurs.length) })} data-gd-bandes-couleurs><IconeTabler nom="arrow-back-up" />Couleurs de départ</button>

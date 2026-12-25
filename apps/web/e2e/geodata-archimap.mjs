@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { cercleWgs84, COMPOSITION_INITIALE, longueurM, originalColorgramPalette } from "@parcours/geodata-model";
+import { cercleWgs84, COMPOSITION_INITIALE, longueurM } from "@parcours/geodata-model";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3001";

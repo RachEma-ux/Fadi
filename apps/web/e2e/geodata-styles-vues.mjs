@@ -54,10 +54,11 @@ async function onglet(p, o) {
   await p.locator(`[data-gd-onglet='${o}']`).click();
 }
 const deplier = async (section) => { if (!(await section.evaluate((d) => d.open))) await section.locator(":scope > summary").click(); };
-/** Valeur d'un curseur ou d'une couleur, posée comme le ferait la personne (événement `input`). */
+/** Valeur d'un curseur ou d'une couleur, posée comme le ferait la personne : `input` pendant le geste, `change` à sa fin. */
 const regler = (champ, valeur) => champ.evaluate((e, v) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(e, v);
   e.dispatchEvent(new Event("input", { bubbles: true }));
+  e.dispatchEvent(new Event("change", { bubbles: true }));
 }, String(valeur));
 /** Couleurs lues dans l'image affichée, sur un carré de côté `cote` centré au point donné de la carte (0 à 1). */
 async function couleurs(page, fx, fy, cote = 24) {
@@ -174,6 +175,13 @@ try {
   await attendre(() => b.appel("GET", "styles"), (s) => s.miens.length === 1 && s.miens[0].partageLe === null, "copie privée");
   await b.page.goto(`${base}/geodata?style=${prive.id}`);
   await lien.getByRole("alert").filter({ hasText: "does not exist or is no longer shared" }).waitFor();
+  // Une panne n'est pas dite comme un partage arrêté : elle se réessaie.
+  await b.page.route(`**/geodata/api/styles/${humide.id}`, (route) => route.fulfill({ status: 503, json: { error: "indisponible", message: "Service témoin arrêté." } }));
+  await b.page.goto(`${base}/geodata?style=${humide.id}`);
+  await lien.getByRole("alert").filter({ hasText: "Service témoin arrêté." }).waitFor();
+  await b.page.unroute(`**/geodata/api/styles/${humide.id}`);
+  await lien.locator("[data-gd-style-lien-relire]").click();
+  await lien.locator("strong", { hasText: "Zones humides 2" }).waitFor();
   await fiche.locator("[data-gd-style-arreter]").click();
   await fiche.locator("[data-gd-style-partager]").waitFor();
   await b.appel("GET", `styles/${humide.id}`, undefined, 404);
@@ -191,6 +199,29 @@ try {
     await deplier(galerieB);
     await galerieB.locator("[data-gd-style-appliquer]").first().click();
     await photo(b.page, "en-390-galerie");
+    // Retrait par un administrateur : droits joués contre la base par `geodata-styles.test.ts` ; ici, l'écran seul.
+    const temoin = { id: randomUUID(), nom: "Témoin partagé", style: humide.style, revision: 1, modifieLe: "2026-12-25T10:00:00.000Z", mien: false, partageLe: "2026-12-25T10:00:00.000Z" };
+    let partages = [temoin], coupes = true;
+    const retraits = [];
+    await b.page.route(/\/geodata\/api\/styles(\/|\?)/, (route) => {
+      if (route.request().method() !== "DELETE") return route.fulfill({ json: { miens: [{ ...temoin, id: randomUUID(), nom: "Retiré", mien: true, partageLe: null, retireLe: temoin.partageLe }], partages, limite: 200, partagesCoupes: coupes, moderation: true } });
+      retraits.push(new URL(route.request().url()).pathname);
+      partages = []; coupes = false;
+      return route.fulfill({ status: 204 });
+    });
+    await galerieB.locator("[data-gd-style-recherche]").fill("t");
+    await galerieB.locator("[data-gd-style-retire]").filter({ hasText: "can no longer be shared" }).waitFor();
+    assert.equal(await galerieB.locator("[data-gd-style-partager]").count(), 0, "un partage retiré ne se propose plus");
+    await galerieB.locator("[data-gd-styles-partages]").click();
+    assert.equal((await galerieB.locator("[data-gd-styles-partages]").innerText()).trim(), "Shared (more than 200)");
+    await galerieB.locator("[data-gd-style-retirer]").click();
+    await galerieB.getByRole("alert").filter({ hasText: "Withdraw this style from sharing?" }).waitFor();
+    await photo(b.page, "en-390-retrait");
+    assert.equal(retraits.length, 0, "rien ne part avant la confirmation");
+    await galerieB.locator("[data-gd-style-retirer-oui]").click();
+    await galerieB.locator(`[data-gd-style='${temoin.id}']`).waitFor({ state: "detached" });
+    assert.deepEqual(retraits, [`/geodata/api/styles/${temoin.id}/partage`]);
+    await b.page.unroute(/\/geodata\/api\/styles(\/|\?)/);
     await b.page.locator("[data-gd-fermer-panneau]").click();
     await b.page.locator("[data-gd-mini-enregistrer]").click();
     await attendre(() => b.appel("GET", `cartes/${cb.id}`), (c) => c.composition.couches[0].dessin?.hachures === "obliques" && c.composition.couches[0].style.couleur === "#3366cc", "style appliqué puis enregistré");
@@ -283,6 +314,30 @@ try {
     assert.deepEqual(await legende.allInnerTexts(), ["< 450 m", "450 m – < 500 m", "500 m – < 550 m", "≥ 550 m"]);
     assert.match(await page.locator("[data-gd-bandes]").innerText(), fr ? /choix d'affichage/ : /display choice/);
     for (const [i, c] of ["#1b5e20", "#fdd835", "#ef6c00", "#b71c1c"].entries()) await regler(page.locator(`[data-gd-bande-couleur='${i}']`), c);
+    // Trente mouvements dans le sélecteur : la pastille suit, aucune tuile n'est demandée avant la fin du geste.
+    {
+      const demandees = [], noter = (r) => {
+        // Couleurs du geste seulement : les tuiles des limites posées juste avant peuvent encore arriver.
+        if (/\/tuiles\/ter-essai\/altitude\/.*00(6[4-9a-f]|7[0-9a-f]|8[01])00/i.test(r.url())) demandees.push(r.url());
+      };
+      page.on("request", noter);
+      const pastille = page.locator("[data-gd-bande-couleur='0']");
+      await pastille.evaluate(async (e) => {
+        const poser = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+        for (let i = 0; i < 30; i++) {
+          poser.call(e, "#00" + (100 + i).toString(16) + "00");
+          e.dispatchEvent(new Event("input", { bubbles: true }));
+          await new Promise(requestAnimationFrame);
+        }
+      });
+      assert.equal(await pastille.inputValue(), "#008100");
+      assert.deepEqual(demandees, [], "tuiles redemandées pendant le geste");
+      await pastille.evaluate((e) => e.dispatchEvent(new Event("change", { bubbles: true })));
+      await attendre(async () => demandees.length, (n) => n > 0, "tuiles redemandées à la fin du geste");
+      assert.ok(demandees.every((u) => /008100/.test(u)), "seule la dernière couleur part");
+      page.off("request", noter);
+      await regler(pastille, "#1b5e20");
+    }
     if (fr) {
       // Au zoom 13, tuiles de 512 px : 0,012 degré vaut 140 px ; bandes de 0,01 degré autour du centre (500 m).
       const largeur = (await page.locator("canvas.maplibregl-canvas").first().boundingBox()).width, px = (512 * 2 ** 13) / 360;

@@ -26008,5 +26008,16 @@
   "Miniature : image JPEG de 45 Ko au plus attendue.": "Thumbnail: JPEG image of at most 45 KB expected.",
   "Bandes d'altitude : 1 à 9 limites croissantes et une couleur par bande attendues.": "Elevation bands: 1 to 9 increasing limits and one color per band expected.",
   "Une copie privée de la carte conservera le cadrage, l’inclinaison, le fond et les couches.": "A private copy of the map will keep the framing, tilt, basemap and layers.",
-  "Une petite image des couches est gardée avec elle : elle n’est lue que par vous et ne part ni dans un partage, ni dans un lien.": "A small image of the layers is kept with it: only you can read it, and it never goes out with a share or a link."
+  "Une petite image des couches est gardée avec elle : elle n’est lue que par vous et ne part ni dans un partage, ni dans un lien.": "A small image of the layers is kept with it: only you can read it, and it never goes out with a share or a link.",
+  "Partagés (plus de {0})": "Shared (more than {0})",
+  "Seuls {0} styles sont montrés : cherchez les autres par leur nom.": "Only {0} styles are shown: search for the others by name.",
+  "Plafond de {0} styles partagés atteint : arrêtez un partage.": "Limit of {0} shared styles reached: stop sharing one.",
+  "Altitude (m), choix d'affichage, opacité {0} %": "Elevation (m), display choice, opacity {0}%",
+  "Un administrateur a retiré ce partage : ce style ne se partage plus.": "An administrator withdrew this share: this style can no longer be shared.",
+  "Rôle d'administrateur GeoData requis pour retirer un style partagé.": "GeoData administrator role required to withdraw a shared style.",
+  "Retirer du partage…": "Withdraw from sharing…",
+  "Retirer du partage": "Withdraw from sharing",
+  "Laisser partagé": "Keep shared",
+  "Style retiré du partage.": "Style withdrawn from sharing.",
+  "Retirer ce style du partage ? Aucun autre compte ne le verra plus et il ne pourra plus être partagé. Son auteur le garde et lit qu'un administrateur l'a retiré. Les cartes qui l'ont appliqué gardent leurs couleurs.": "Withdraw this style from sharing? No other account will see it and it can no longer be shared. Its author keeps it and reads that an administrator withdrew it. Maps that applied it keep their colours."
 }

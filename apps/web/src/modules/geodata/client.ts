@@ -190,8 +190,8 @@ export interface ResumeCarte { id: string; nom: string; revision: number; etat: 
 /** Miniature d'une vue : la révision dans l'adresse évite de montrer celle d'avant. */
 export const adresseMiniature = (id: string, revision: number) => `${RACINE_API}/cartes/${encodeURIComponent(id)}/miniature?r=${revision}`;
 /** Style gardé (GEO-050) ; `mien` faux : partagé par un autre compte, jamais nommé. */
-export interface StyleRecu { id: string; nom: string; style: StyleEnregistre; revision: number; modifieLe: string; mien: boolean; partageLe: string | null }
-export interface StylesRecus { miens: StyleRecu[]; partages: StyleRecu[]; limite: number }
+export interface StyleRecu { id: string; nom: string; style: StyleEnregistre; revision: number; modifieLe: string; mien: boolean; partageLe: string | null; /** Partage retiré par un administrateur : dit à l'auteur seul. */ retireLe?: string }
+export interface StylesRecus { miens: StyleRecu[]; partages: StyleRecu[]; limite: number; partagesCoupes?: boolean; moderation?: boolean }
 export interface CollectionRecue { id: string; nom: string; description: string; etat: string; modifieLe: string; cartes: number }
 /** Collection ouverte (D-GD-36) : titre (`nom`), description et cartes référencées dans leur ordre. */
 export interface CollectionDetail { id: string; nom: string; description: string; etat: string; revision: number; creeLe: string; modifieLe: string; cartes: CarteDeCollection[] }
@@ -563,6 +563,7 @@ export const api = {
   style: (id: string) => appeler<StyleRecu>(`/styles/${encodeURIComponent(id)}`),
   creerStyle: (nom: string, style: StyleEnregistre) => envoyer<StyleRecu>("/styles", "POST", { nom, style }),
   modifierStyle: (id: string, corps: { revisionAttendue: number; nom?: string; partage?: boolean }) => envoyer<StyleRecu>(`/styles/${encodeURIComponent(id)}`, "PATCH", corps),
+  retirerPartageStyle: (id: string) => envoyer<undefined>(`/styles/${encodeURIComponent(id)}/partage`, "DELETE"),
   supprimerStyle: (id: string) => envoyer<undefined>(`/styles/${encodeURIComponent(id)}`, "DELETE"),
   autoriserImageTerrain: (versionId: string) => envoyer<{ versionId: string; titre: string; attribution: string }>(`/terrain/versions/${encodeURIComponent(versionId)}/image`, "POST", {}),
   dupliquerCarte: (id: string, corps: { nom?: string; composition?: Composition }, cle: string) => creer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/dupliquer`, corps, cle),

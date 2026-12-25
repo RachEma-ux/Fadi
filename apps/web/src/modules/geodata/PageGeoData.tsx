@@ -1670,7 +1670,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     const toile = m.imageTerrain();
     if (!toile) throw new Error("Capture de la carte refusée par le navigateur.");
     const png = await composerPng({ carte: toile, ratio: toile.width / Math.max(1, m.canevas().clientWidth), titre: accord.titre, date: new Date(), metresParPixel: m.metresParPixel(), revision: null, attributions: [accord.attribution],
-      legendes: [{ titre: "Altitude (m), choix d'affichage", entrees: legendeAltitude(courant.bandes, courant.portee.plage), sansEffectif: true }] });
+      legendes: [{ titre: `Altitude (m), choix d'affichage, opacité ${Math.round(courant.altitude.opacite * 100)} %`, entrees: legendeAltitude(courant.bandes, courant.portee.plage), sansEffectif: true }] });
     telecharger(png, "geodata-altitude.png");
     setAnnonce("Image de l'altitude téléchargée.");
   };

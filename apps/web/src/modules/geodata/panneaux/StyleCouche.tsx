@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { EPAISSEUR_TRAIT_MAX, MOTIFS_HACHURES, type CoucheComposee, type DessinCouche, type MotifHachures, type StyleEnregistre } from "@parcours/geodata-model";
-import { api, type StyleRecu, type StylesRecus } from "../client";
+import { api, ErreurGeoData, type StyleRecu, type StylesRecus } from "../client";
 import { styleAGarder } from "../composition-ops";
 import { heureSuisse } from "../contexte-osm-ops";
 import { EchantillonStyle } from "./EchantillonStyle";
@@ -112,21 +112,22 @@ export function GalerieStyles(p: { couche: CoucheComposee; onAppliquer(s: StyleE
       </div>
       <div role="group" aria-label="Styles affichés" className="gd-actions">
         <button type="button" aria-pressed={!partages} onClick={() => setPartages(false)} data-gd-styles-miens>{`Les miens (${liste?.miens.length ?? 0})`}</button>
-        <button type="button" aria-pressed={partages} onClick={() => setPartages(true)} data-gd-styles-partages>{`Partagés (${liste?.partages.length ?? 0})`}</button>
+        <button type="button" aria-pressed={partages} onClick={() => setPartages(true)} data-gd-styles-partages>{liste?.partagesCoupes ? `Partagés (plus de ${liste.limite})` : `Partagés (${liste?.partages.length ?? 0})`}</button>
       </div>
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
       {!liste && !erreur && <p role="status">Lecture des styles…</p>}
       {liste && !montres.length && <p className="gd-etat">{chercher ? "Aucun style ne porte ce nom." : partages ? "Aucun autre compte ne partage de style." : "Aucun style enregistré."}</p>}
+      {partages && liste?.partagesCoupes && <p className="gd-etat">{`Seuls ${liste.limite} styles sont montrés : cherchez les autres par leur nom.`}</p>}
       <ul className="gd-liste">
-        {montres.map((s) => <CarteStyle key={`${s.id}:${s.revision}`} s={s} occupe={occupe} agir={agir} onAppliquer={() => { p.onAppliquer(s.style); p.onAnnonce("Style appliqué à la couche."); }} onAnnonce={p.onAnnonce} />)}
+        {montres.map((s) => <CarteStyle key={`${s.id}:${s.revision}`} s={s} moderation={liste?.moderation === true} occupe={occupe} agir={agir} onAppliquer={() => { p.onAppliquer(s.style); p.onAnnonce("Style appliqué à la couche."); }} onAnnonce={p.onAnnonce} />)}
       </ul>
       <p className="gd-discret">Fadi ne fournit aucun style : ceux-ci viennent des comptes de la plateforme.</p>
     </details>
   );
 }
 
-function CarteStyle({ s, occupe, agir, onAppliquer, onAnnonce }: { s: StyleRecu; occupe: boolean; agir(f: () => Promise<string>): Promise<boolean>; onAppliquer(): void; onAnnonce(m: string): void }) {
-  const [mode, setMode] = useState<"" | "nom" | "partage" | "suppression" | "lien">("");
+function CarteStyle({ s, moderation, occupe, agir, onAppliquer, onAnnonce }: { s: StyleRecu; moderation: boolean; occupe: boolean; agir(f: () => Promise<string>): Promise<boolean>; onAppliquer(): void; onAnnonce(m: string): void }) {
+  const [mode, setMode] = useState<"" | "nom" | "partage" | "suppression" | "retrait" | "lien">("");
   const [nom, setNom] = useState(s.nom);
   const origine = useRef<HTMLDivElement>(null);
   const fermer = () => { setMode(""); requestAnimationFrame(() => origine.current?.querySelector("button")?.focus()); };
@@ -142,6 +143,7 @@ function CarteStyle({ s, occupe, agir, onAppliquer, onAnnonce }: { s: StyleRecu;
           <strong translate="no">{s.nom}</strong>
           <p className="gd-discret">{`Révision ${s.revision} · modifiée le ${heureSuisse(s.modifieLe)}`}</p>
           <p className="gd-discret" data-gd-style-visibilite>{!s.mien ? "Partagé par un autre compte" : s.partageLe ? `Partagé depuis le ${heureSuisse(s.partageLe)}` : "Visible de vous seul"}</p>
+          {s.retireLe && <p className="gd-discret" data-gd-style-retire>Un administrateur a retiré ce partage : ce style ne se partage plus.</p>}
         </div>
       </div>
       {mode === "" && (
@@ -151,10 +153,11 @@ function CarteStyle({ s, occupe, agir, onAppliquer, onAnnonce }: { s: StyleRecu;
             <button type="button" className="gd-action-style" disabled={occupe} onClick={() => setMode("nom")} data-gd-style-renommer><IconeTabler nom="pencil" />Renommer</button>
             {s.partageLe
               ? <button type="button" className="gd-action-style" disabled={occupe} onClick={() => void partager(false)} data-gd-style-arreter><IconeTabler nom="lock" />Ne plus partager</button>
-              : <button type="button" className="gd-action-style" disabled={occupe} onClick={() => setMode("partage")} data-gd-style-partager><IconeTabler nom="world" />Partager…</button>}
+              : !s.retireLe && <button type="button" className="gd-action-style" disabled={occupe} onClick={() => setMode("partage")} data-gd-style-partager><IconeTabler nom="world" />Partager…</button>}
             <button type="button" className="gd-action-style" disabled={occupe} onClick={() => setMode("suppression")} data-gd-style-supprimer><IconeTabler nom="trash" />Supprimer</button>
           </> : <button type="button" className="gd-action-style" disabled={occupe} data-gd-style-copier
             onClick={() => void agir(async () => { await api.creerStyle(s.nom, s.style); return "Style copié dans les vôtres, visible de vous seul."; })}><IconeTabler nom="bookmark-plus" />Copier dans les miens</button>}
+          {!s.mien && moderation && <button type="button" className="gd-action-style" disabled={occupe} onClick={() => setMode("retrait")} data-gd-style-retirer><IconeTabler nom="lock" />Retirer du partage…</button>}
           {s.partageLe && <button type="button" className="gd-action-style" data-gd-style-lien onClick={() => {
             navigator.clipboard?.writeText(adresseStyle(s.id)).then(() => onAnnonce("Lien du style copié."), () => setMode("lien")) ?? setMode("lien");
           }}><IconeTabler nom="link" />Copier le lien</button>}
@@ -183,6 +186,11 @@ function CarteStyle({ s, occupe, agir, onAppliquer, onAnnonce }: { s: StyleRecu;
             <div className="gd-actions"><button type="button" autoFocus onClick={fermer}>Garder le style</button><button type="button" disabled={occupe} data-gd-style-supprimer-oui
               onClick={() => void agir(async () => { await api.supprimerStyle(s.id); return "Style supprimé."; })}>Supprimer le style</button></div>
           </>}
+          {mode === "retrait" && <>
+            <p role="alert">Retirer ce style du partage ? Aucun autre compte ne le verra plus et il ne pourra plus être partagé. Son auteur le garde et lit qu'un administrateur l'a retiré. Les cartes qui l'ont appliqué gardent leurs couleurs.</p>
+            <div className="gd-actions"><button type="button" autoFocus onClick={fermer}>Laisser partagé</button><button type="button" disabled={occupe} data-gd-style-retirer-oui
+              onClick={() => void agir(async () => { await api.retirerPartageStyle(s.id); return "Style retiré du partage."; })}>Retirer du partage</button></div>
+          </>}
           {mode === "lien" && <>
             <label className="gd-champ">Lien du style<input readOnly value={adresseStyle(s.id)} onFocus={(e) => e.target.select()} autoFocus translate="no" /></label>
             <div className="gd-actions"><button type="button" onClick={fermer}>Fermer</button></div>
@@ -197,18 +205,27 @@ function CarteStyle({ s, occupe, agir, onAppliquer, onAnnonce }: { s: StyleRecu;
 export function StyleDuLien(p: { id: string; couches: readonly { id: string; titre: string }[]; onAppliquer(coucheId: string, s: StyleEnregistre): void; onAnnonce(m: string): void; onFermer(): void }) {
   const [style, setStyle] = useState<StyleRecu | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [relisible, setRelisible] = useState(false);
   const [choix, setChoix] = useState("");
   const [copie, setCopie] = useState(false);
+  const [relance, setRelance] = useState(0);
   useEffect(() => {
     let vivant = true;
-    api.style(p.id).then((s) => { if (vivant) setStyle(s); }, () => { if (vivant) setErreur("Ce style n'existe pas ou n'est plus partagé."); });
+    api.style(p.id).then((s) => { if (vivant) setStyle(s); }, (e: unknown) => {
+      if (!vivant) return;
+      const absent = e instanceof ErreurGeoData && e.statut === 404;
+      setErreur(absent ? "Ce style n'existe pas ou n'est plus partagé." : messageDe(e));
+      setRelisible(!absent);
+    });
     return () => { vivant = false; };
-  }, [p.id]);
+  }, [p.id, relance]);
   const cible = p.couches.find((c) => c.id === choix)?.id ?? p.couches[0]?.id;
   return (
     <section className="gd-formulaire" aria-label="Style reçu par un lien" data-gd-style-lien-ouvert>
       <h3>Style reçu par un lien</h3>
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
+      {erreur && !style && relisible && <button type="button" className="gd-action-style" data-gd-style-lien-relire
+        onClick={() => { setErreur(null); setRelance((n) => n + 1); }}><IconeTabler nom="rotate-clockwise" />Réessayer</button>}
       {!style && !erreur && <p role="status">Lecture du style…</p>}
       {style && <>
         <div className="gd-ligne-style"><EchantillonStyle couleur={style.style.couleur} opacite={style.style.opacite} dessin={style.style.dessin} /><div><strong translate="no">{style.nom}</strong>
