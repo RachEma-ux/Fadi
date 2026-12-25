@@ -52,6 +52,7 @@ import { type Maillage, maillageDuSolide, motifNonSolide, translaterMaillage, vo
 import { type Vec3, add, cross, dist, dot, len, normalize, scale, sub, v3 } from "./vecteur.js";
 import type { AdaptateurBooleens } from "./outils/machine.js";
 import { facesDuMaillage } from "./maillage.js";
+import { facesOrigine, materiauxDuResultat } from "./outils/report-matieres.js";
 
 const TOL = 1e-6;
 
@@ -387,11 +388,13 @@ export interface OptionsGarder {
   readonly balise?: Id | null;
 }
 
-function groupeDeMaillage(m: Modele, mesh: Maillage, nom: string, plans: readonly PlanOrigine[]): { modele: Modele; occurrence: Id } | null {
+/** Groupe issu d'un booléen : chaque face garde la matière de la face peinte (`peintes`) dont elle vient, l'objet celle de `objet`. */
+function groupeDeMaillage(m: Modele, mesh: Maillage, nom: string, plans: readonly PlanOrigine[], peintes: ReturnType<typeof facesOrigine>, objet: Id): { modele: Modele; occurrence: Id } | null {
   if (mesh.triangles.length === 0 || Math.abs(volumeDuMaillage(mesh)) < 1e-12) return null;
   const faces = recalerFaces(facesDuMaillage(mesh).faces, plans);
   if (faces.length === 0) return null;
-  const r = creerGroupeDepuisFaces(m, faces, { nom });
+  const materiau = m.racine.occurrences[objet]?.materiau;
+  const r = creerGroupeDepuisFaces(m, faces, { nom, materiauxFaces: materiauxDuResultat(faces, peintes), ...(materiau ? { materiau } : {}) });
   return { modele: r.modele, occurrence: r.occurrence };
 }
 
@@ -415,6 +418,7 @@ function poserBalise(m: Modele, occ: Id, balise: Id | null | undefined): Modele 
 /**
  * Soustrait le volume `outil` du volume `existant` (n° 99). Avec `garder`, la partie retirée (intersection) devient un
  * groupe nommé et balisé (démolition, déblai, réservation) ; le volume outil disparaît. Booléens recentrés et recalés.
+ * Le reste et la partie gardée portent les matières de l'existant ; les faces de coupe restent sans matière propre.
  */
 export function soustraireEnGardant(moteur: AdaptateurBooleens | undefined, m: Modele, outil: Id, existant: Id, o: OptionsGarder): { readonly modele: Modele; readonly reste: Id; readonly garde: Id | null; readonly volumeRetire: number } {
   if (!moteur) throw new ErreurL8("sans-moteur");
@@ -430,7 +434,7 @@ export function soustraireEnGardant(moteur: AdaptateurBooleens | undefined, m: M
   if (volumeRetire < 1e-12) throw new ErreurL8("vide");
   const baliseExistant = m.racine.occurrences[existant]?.balise;
   let modele = m;
-  const r = groupeDeMaillage(modele, reste, nomDe(m, existant), plans);
+  const r = groupeDeMaillage(modele, reste, nomDe(m, existant), plans, facesOrigine(m, [existant]), existant);
   let idReste: Id | null = null;
   if (r) {
     modele = poserBalise(r.modele, r.occurrence, baliseExistant);
@@ -438,7 +442,7 @@ export function soustraireEnGardant(moteur: AdaptateurBooleens | undefined, m: M
   }
   let garde: Id | null = null;
   if (o.garder) {
-    const g = groupeDeMaillage(modele, partie, (o.nom ?? "").trim(), plans);
+    const g = groupeDeMaillage(modele, partie, (o.nom ?? "").trim(), plans, facesOrigine(m, [existant, outil]), existant);
     if (g) {
       modele = poserBalise(g.modele, g.occurrence, o.balise ?? null);
       garde = g.occurrence;
@@ -476,7 +480,7 @@ export function ecreterParEnveloppe(moteur: AdaptateurBooleens | undefined, m: M
     const nom = nomDe(m, v);
     parts.push({ nom, avant, retire: Math.max(0, avant - apres) });
     if (avant - apres <= 1e-9) continue;
-    const g = groupeDeMaillage(modele, dedans, nom, plansOrigine(m, [v, enveloppe]));
+    const g = groupeDeMaillage(modele, dedans, nom, plansOrigine(m, [v, enveloppe]), facesOrigine(m, [v]), v);
     if (g) {
       modele = poserBalise(g.modele, g.occurrence, m.racine.occurrences[v]?.balise);
       crees.push(g.occurrence);

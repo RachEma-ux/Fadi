@@ -351,7 +351,7 @@ const planCle = (n: Vec3, d: number, tol: number): string => {
  * reconstitués ; le contour d'aire la plus grande est l'extérieur, les autres sont des trous.
  * Les groupes par plan sont encore scindés par connexité, pour ne pas fusionner deux faces coplanaires disjointes.
  */
-export function facesDuMaillage(mesh: Maillage, tolerance = 1e-6): { faces: Vec3[][][]; materiaux: (string | undefined)[] } {
+export function facesDuMaillage(mesh: Maillage, tolerance = 1e-6): { faces: Vec3[][][] } {
   const P = (i: number): Vec3 => v3(mesh.positions[3 * i] as number, mesh.positions[3 * i + 1] as number, mesh.positions[3 * i + 2] as number);
   const tris: Tri[] = [];
   for (let i = 0; i + 2 < mesh.triangles.length; i += 3) tris.push([mesh.triangles[i] as number, mesh.triangles[i + 1] as number, mesh.triangles[i + 2] as number]);
@@ -372,7 +372,7 @@ export function facesDuMaillage(mesh: Maillage, tolerance = 1e-6): { faces: Vec3
     else (groupes.set(k, [i]), normales.set(k, n));
   });
   // 2. Connexité par arêtes partagées à l'intérieur d'un groupe.
-  const composantes: { tris: number[]; n: Vec3; cle: string }[] = [];
+  const composantes: { tris: number[]; n: Vec3 }[] = [];
   for (const [k, idx] of groupes) {
     const parArete = new Map<string, number[]>();
     for (const i of idx) {
@@ -403,12 +403,11 @@ export function facesDuMaillage(mesh: Maillage, tolerance = 1e-6): { faces: Vec3
           for (const j of parArete.get(ck) ?? []) if (!vus.has(j)) (vus.add(j), pile.push(j));
         }
       }
-      composantes.push({ tris: comp, n: normales.get(k) as Vec3, cle: k });
+      composantes.push({ tris: comp, n: normales.get(k) as Vec3 });
     }
   }
   // 3. Contours de chaque composante : arêtes orientées utilisées une seule fois.
   const faces: Vec3[][][] = [];
-  const materiaux: (string | undefined)[] = [];
   for (const comp of composantes) {
     const orientees = new Map<string, [number, number]>();
     const compte = new Map<string, number>();
@@ -469,10 +468,8 @@ export function facesDuMaillage(mesh: Maillage, tolerance = 1e-6): { faces: Vec3
     };
     const nettoyees = boucles.map(nettoyer).sort((a, b) => aire(b) - aire(a));
     faces.push(nettoyees);
-    const idFace = comp.cle.startsWith("f") ? Number(comp.cle.slice(1)) : NaN;
-    materiaux.push(Number.isFinite(idFace) ? mesh.materiaux?.[idFace] : undefined);
   }
-  return { faces, materiaux };
+  return { faces };
 }
 
 /** Volume signé d'un maillage fermé (m³), positif si orienté vers l'extérieur. */

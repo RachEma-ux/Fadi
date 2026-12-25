@@ -6858,7 +6858,7 @@ export function demiSectionPiece(m: Modele, piece: Id, o: OptionsContexte = {}):
 }
 
 /** Contenu neuf fait de faces polygonales : sommets confondus à `tol`, arêtes partagées. */
-function contenuDepuisFaces(t: Travail, faces: FacesPolygonales, tol: number): Ctx {
+function contenuDepuisFaces(t: Travail, faces: FacesPolygonales, tol: number, materiaux?: readonly (string | undefined)[]): Ctx {
   const contenu: Ctx = { sommets: new Map(), aretes: new Map(), faces: new Map(), courbes: new Map(), occurrences: new Map() };
   const index = new Map<string, Id>();
   const sommet = (p: Vec3): Id => {
@@ -6872,7 +6872,7 @@ function contenuDepuisFaces(t: Travail, faces: FacesPolygonales, tol: number): C
     return id;
   };
   const aretes = new Set<string>();
-  for (const boucles of faces) {
+  for (const [i, boucles] of faces.entries()) {
     const ids = boucles
       .map((b) => {
         const r: Id[] = [];
@@ -6898,7 +6898,7 @@ function contenuDepuisFaces(t: Travail, faces: FacesPolygonales, tol: number): C
       }
     }
     const id = t.id("f");
-    contenu.faces.set(id, { id, exterieur: ext, trous: ids.slice(1), normale: normalize(newell(ext.map((s) => (contenu.sommets.get(s) as Sommet).position))) });
+    contenu.faces.set(id, { id, exterieur: ext, trous: ids.slice(1), normale: normalize(newell(ext.map((s) => (contenu.sommets.get(s) as Sommet).position))), ...(materiaux?.[i] ? { materiauRecto: materiaux[i] } : {}) });
   }
   return contenu;
 }
@@ -6906,16 +6906,16 @@ function contenuDepuisFaces(t: Travail, faces: FacesPolygonales, tol: number): C
 /**
  * Remplace le contenu d'une pièce par des faces polygonales (repère local) — coupe par profil (lot L13). La définition
  * est rendue unique si elle est partagée ; ses métadonnées sont gardées, `coupesProfil` incrémenté ; le lien à l'arête
- * source est retiré.
+ * source est retiré. `materiauxFaces` : matière recto de chaque face, dans l'ordre de `faces`.
  */
-export function remplacerContenuPiece(m: Modele, piece: Id, faces: FacesPolygonales, o: OptionsContexte & { readonly tolerance?: number } = {}): Resultat {
+export function remplacerContenuPiece(m: Modele, piece: Id, faces: FacesPolygonales, o: OptionsContexte & { readonly tolerance?: number; readonly materiauxFaces?: readonly (string | undefined)[] } = {}): Resultat {
   const tol = o.tolerance ?? 1e-7;
   return operer(m, o.dans, (t, c) => {
     pieceDe(t, c, piece);
     if (t.nombreOccurrences((c.occurrences.get(piece) as Occurrence).definition) > 1) t.rendreUnique(piece);
     const occ = c.occurrences.get(piece) as Occurrence;
     const d = t.definitions.get(occ.definition) as DefTravail;
-    const contenu = contenuDepuisFaces(t, faces, tol);
+    const contenu = contenuDepuisFaces(t, faces, tol, o.materiauxFaces);
     const meta = d.piece as MetadonneesPiece;
     t.definitions.set(occ.definition, { ...d, contenu: t.salir(contenu), piece: { ...meta, coupesProfil: (meta.coupesProfil ?? 0) + 1 } });
     if (t.annotations.pieces[piece]) {

@@ -1,6 +1,6 @@
 /** Lot L13 — coupe par profil avec le vrai moteur manifold-3d (Node, WASM) : volume V − V∩, métadonnées gardées. */
 import { describe, expect, it } from "vitest";
-import { PLACEMENT_DEFAUT, contexte, couperParProfil, estSolide, modeleVide, piecesLiees, poserPiece, volume, type SectionProfil } from "@parcours/sandbox-planche-model";
+import { PLACEMENT_DEFAUT, contexte, couperParProfil, estSolide, modeleVide, peindreFaces, piecesLiees, poserPiece, volume, type SectionProfil } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "./booleens-manifold";
 
 const v3 = (x: number, y: number, z: number) => ({ x, y, z });
@@ -25,6 +25,25 @@ describe("Coupe par profil (L13, manifold-3d)", () => {
     expect(d.piece?.designation).toBe("Carré d'essai");
     expect(d.piece?.coupesProfil).toBe(1);
     expect(Object.keys(piecesLiees(r.modele))).toHaveLength(0);
+  });
+
+  it("X-387 : les faces peintes de la pièce coupée gardent leur matière, percées ou entamées ; les parois de la coupe n'en ont pas", async () => {
+    const booleens = await chargerBooleens();
+    for (const O of [v3(0, 0, 0), v3(2600123.25, 1200456.75, 432.1)]) for (const y of [0, 0.1]) {
+      const poteau = poserPiece(modeleVide(), { a: O, b: v3(O.x, O.y, O.z + 3) }, carre(0.2), PLACEMENT_DEFAUT, OPT);
+      const poutre = poserPiece(poteau.modele, { a: v3(O.x - 1, O.y + y, O.z + 1.5), b: v3(O.x + 1, O.y + y, O.z + 1.5) }, carre(0.1), PLACEMENT_DEFAUT, OPT);
+      const avant = Object.values(contexte(poutre.modele, poteau.occurrence).faces);
+      const peint = avant.reduce((m, f, i) => peindreFaces(m, [f.id], `m${i}`, { dans: poteau.occurrence }).modele, poutre.modele);
+      const r = couperParProfil(peint, poteau.occurrence, poutre.occurrence, booleens);
+      expect(estSolide(r.modele, poteau.occurrence)).toBe(true);
+      const faces = Object.values(contexte(r.modele, poteau.occurrence).faces);
+      const attendue = (n: { x: number; y: number; z: number }) => `m${avant.findIndex((f) => f.normale.x * n.x + f.normale.y * n.y + f.normale.z * n.z > 0.999)}`;
+      const peintes = faces.filter((f) => f.materiauRecto);
+      expect(peintes.map((f) => f.materiauRecto)).toEqual(peintes.map((f) => attendue(f.normale)));
+      expect(new Set(peintes.map((f) => f.materiauRecto)).size).toBe(6);
+      // Traversée au milieu : quatre parois. En rive : trois, et la face de rive est coupée en deux morceaux peints.
+      expect([peintes.length, faces.length - peintes.length]).toEqual(y === 0 ? [6, 4] : [7, 3]);
+    }
   });
 
   it("pièces qui ne se recouvrent pas : refus nommé ; sans moteur : refus nommé", async () => {
