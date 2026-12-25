@@ -190,3 +190,13 @@ une révision nouvelle. L'API l'importe à son démarrage ; un contenu changé s
 - L'auteur peut retirer une remise vers un dessin : le reçu garde alors la révision, les dates et « Retirée par l'auteur » ;
   lui seul relit encore le nom et la question. Il peut la renvoyer : un second reçu s'ajoute.
 - Preuves : `remises.test.ts`, `studio05-remises.mjs` (vrai serveur). DB-3 : `analyse-sites-remises.test.ts`, CI seulement.
+
+## Recherche d'une ville ou d'un lieu sur le globe (25.12.2026)
+
+- `GET /geodata/api/territoires/recherche?q=` cherche par le nom dans ce qui est en base : unités de tous les niveaux et
+  lieux nommés des couches communes publiées. Aucune couche privée, aucun service extérieur, aucun nom dans le code. La
+  saisie commence un mot ; accents, casse et tirets ne comptent pas. Un lieu qui porte le code d'une unité n'est pas répété.
+- Le territoire de chaque résultat distingue les homonymes. Un nom absent est dit, avec la liste des pays chargés.
+- Clavier : flèches entre le champ et les résultats, Entrée prend le premier, Échap referme.
+- Preuves : `apps/web/e2e/studio05-globe.mjs` (fonction `recherche`), `apps/api/src/routes/geodata.test.ts` (suite de base,
+  en CI).

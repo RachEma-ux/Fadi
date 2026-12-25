@@ -1,12 +1,15 @@
+import { ResultatsRecherche } from "./ResultatsRecherche";
 import { SourcesGlobe } from "./SourcesGlobe";
 import { cameraBornee, cameraOrigine, memeCamera, projeter, troncons, type Camera, type EtatGlobe } from "./etat-globe";
-import { useEffect, useRef, useState, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type SetStateAction } from "react";
 import { Icon } from "../../../components/Icon";
 import { MESSAGES_GLOBE as M } from "./messages-globe";
 import { useQuery } from "@tanstack/react-query";
 import type {
   PaysTerritorial,
+  RechercheTerritoriale,
   UniteTerritoriale,
+  UniteTrouvee,
 } from "@parcours/geodata-model";
 
 export async function lireGeo<T>(
@@ -24,6 +27,8 @@ export async function lireGeo<T>(
 
 /** Pause dans le mouvement après laquelle l'étude reçoit la caméra : pas une écriture par image. */
 const PAUSE_CAMERA = 200;
+/** Pause dans la saisie avant de chercher une ville ou un lieu dans la base. */
+const PAUSE_SAISIE = 250;
 const normaliser = (s: string) =>
   s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -41,6 +46,11 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
   const [bouge, setBouge] = useState(false);
   const [sansCanvas, setSansCanvas] = useState(false);
   const [texte, setTexte] = useState("");
+  const [cherche, setCherche] = useState("");
+  useEffect(() => {
+    const attente = setTimeout(() => setCherche(texte.trim()), PAUSE_SAISIE);
+    return () => clearTimeout(attente);
+  }, [texte]);
   function setVue(suite: SetStateAction<Camera>) {
     setCamera(v => cameraBornee(typeof suite === "function" ? suite(v) : suite));
     setBouge(true);
@@ -77,12 +87,15 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
         signal,
       ),
   });
-  const active = zones.data?.unites.find((z) => z.code === marqueur);
+  // Une ville peut être d'un niveau que la liste ne montre pas : l'unité retenue se relit par son code seul.
   const detail = useQuery({
-    queryKey: ["studio05", "contour", code, marqueur, active?.rang],
-    enabled: Boolean(active),
+    queryKey: ["studio05", "contour", code, marqueur],
+    enabled: Boolean(code && marqueur),
     queryFn: ({ signal }) =>
       lireGeo<{
+        nom?: string;
+        emprise?: UniteTerritoriale["emprise"];
+        ancetres?: { nom: string }[];
         attribution: string;
         contour:
           | { type: "Polygon"; coordinates: [number, number][][] }
@@ -91,9 +104,7 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
         "territoires/" +
           encodeURIComponent(code) +
           "/unites/" +
-          encodeURIComponent(marqueur) +
-          "?rang=" +
-          active!.rang,
+          encodeURIComponent(marqueur),
         signal,
       ),
   });
@@ -190,14 +201,52 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
       ctx.fill();
       positions.current.push({ ...p, zone });
     }
+    const loin = detail.data?.emprise;
+    if (loin && !zones.data?.unites.some((z) => z.code === marqueur)) {
+      const p = projeter(vue, w, h, (loin[0] + loin[2]) / 2, (loin[1] + loin[3]) / 2);
+      if (p.visible) {
+        ctx.fillStyle = "#efa15c";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+    }
   }, [vue, size, zones.data, marqueur, detail.data]);
+  const trouves = useQuery({
+    queryKey: ["studio05", "recherche-territoire", cherche],
+    enabled: cherche.length >= 2,
+    queryFn: ({ signal }) =>
+      lireGeo<RechercheTerritoriale>("territoires/recherche?q=" + encodeURIComponent(cherche), signal),
+  });
+  /** Ville ou lieu trouvé : le globe s'y centre, le territoire retenu est l'unité qui le contient. */
+  function aller(unite: UniteTrouvee | null, point?: readonly [number, number]) {
+    if (unite) modifier({ code: unite.pays, marqueur: unite.code });
+    const [w, s, e, n] = unite?.emprise ?? [0, 0, 0, 0];
+    const [lon, lat] = point ?? [(w + e) / 2, (s + n) / 2];
+    setVue({ lon, lat, zoom: point || (unite && unite.ancetres.length > 0) ? 5 : 2.2 });
+  }
+  /** Flèches entre le champ et les résultats, Entrée dans le champ prend le premier, Échap referme la recherche. */
+  function clavierRecherche(e: KeyboardEvent<HTMLDivElement>) {
+    const champ = e.currentTarget.querySelector("input"), choix = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
+    const place = choix.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === "Escape" && texte) {
+      setTexte("");
+      champ?.focus();
+    } else if (e.key === "ArrowDown") choix[Math.min(place + 1, choix.length - 1)]?.focus();
+    else if (e.key === "ArrowUp") (place > 0 ? choix[place - 1] : champ)?.focus();
+    else if (e.key === "Enter" && !e.nativeEvent.isComposing && e.target === champ && texte.trim()) choix[0]?.click();
+    else return;
+    e.preventDefault();
+  }
   function selection(zone: UniteTerritoriale) {
     const [w, s, e, n] = zone.emprise;
     setVue({ lon: (w + e) / 2, lat: (s + n) / 2, zoom: 2.2 });
     modifier({ marqueur: zone.code });
   }
   // Le choix se lit dans l'état du globe : rouvrir l'étude le montre de nouveau, sans rien écrire dans Cadrer.
-  const choisi = zones.data?.unites.find((z) => z.code === marqueur)?.nom
+  const dans = detail.data?.ancetres?.at(-1)?.nom;
+  const nomDetail = detail.data?.nom && (dans ? `${detail.data.nom}, ${dans}` : detail.data.nom);
+  const choisi = zones.data?.unites.find((z) => z.code === marqueur)?.nom ?? (marqueur ? nomDetail : undefined)
     ?? (marqueur ? undefined : pays.data?.pays.find((p) => p.code === code)?.nom);
   const resultats = (pays.data?.pays ?? [])
     .filter((p) => normaliser(p.nom + " " + p.code).includes(normaliser(texte)))
@@ -339,28 +388,35 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
               </button>
             </div>
           )}
-          <label>
-            Rechercher un pays
-            <input value={texte} onChange={(e) => setTexte(e.target.value)} />
-          </label>
-          {pays.isPending ? (
-            <p>Chargement des territoires…</p>
-          ) : pays.isError ? (
-            <button onClick={() => void pays.refetch()}>
-              Réessayer le chargement
-            </button>
-          ) : !resultats.length ? (
-            <p>Aucun territoire disponible.</p>
-          ) : null}
-          {resultats.map((p) => (
-            <button
-              key={p.code}
-              aria-pressed={code === p.code}
-              onClick={() => modifier({ code: p.code, marqueur: "" })}
-            >
-              {p.nom}
-            </button>
-          ))}
+          <div onKeyDown={clavierRecherche}>
+            <label>
+              Rechercher un pays, une ville ou un lieu
+              <input value={texte} onChange={(e) => setTexte(e.target.value)} />
+            </label>
+            {pays.isPending ? (
+              <p>Chargement des territoires…</p>
+            ) : pays.isError ? (
+              <button onClick={() => void pays.refetch()}>
+                Réessayer le chargement
+              </button>
+            ) : !resultats.length ? (
+              cherche.length < 2 && <p>Aucun territoire disponible.</p>
+            ) : null}
+            {resultats.map((p) => (
+              <button
+                key={p.code}
+                aria-pressed={code === p.code}
+                onClick={() => modifier({ code: p.code, marqueur: "" })}
+              >
+                {p.nom}
+              </button>
+            ))}
+            {texte.trim().length >= 2 && (
+              <ResultatsRecherche texte={texte.trim()} lu={cherche === texte.trim() ? trouves.data : undefined} echec={trouves.isError}
+                reessayer={() => void trouves.refetch()} pays={pays.data?.pays ?? []} paysTrouve={resultats.length > 0}
+                marqueur={code + " " + marqueur} aller={aller} />
+            )}
+          </div>
           {code && (
             <>
               <h3>Unités territoriales</h3>

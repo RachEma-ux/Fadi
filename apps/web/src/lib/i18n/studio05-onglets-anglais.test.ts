@@ -52,12 +52,12 @@ describe("L16-4 · Studio 05 en anglais : Globe, Cadrer, Données, Livrer", () =
   it("le globe : outils et reprise du chargement", () => {
     expect(t.traduire("Recentrer")).toBe("Recentre");
     expect(t.traduire("Réessayer le chargement")).toBe("Retry loading");
-    expect(t.traduire("Rechercher un pays")).not.toBe("Rechercher un pays");
+    expect(t.traduire("Rechercher un pays, une ville ou un lieu")).not.toBe("Rechercher un pays, une ville ou un lieu");
     expect(t.traduire("Zoom avant")).not.toBe("Zoom avant");
   });
 
   it("le relevé voit bien les textes (garde contre un relevé vide)", () => {
-    expect(textesEcran(lire("Globe.tsx"))).toEqual(expect.arrayContaining(["Recentrer", "Territoires", "Rechercher un pays"]));
+    expect(textesEcran(lire("Globe.tsx"))).toEqual(expect.arrayContaining(["Recentrer", "Territoires", "Rechercher un pays, une ville ou un lieu"]));
     // Les textes des familles 14 à 16 sont sortis d'AnalyseSites vers leur module : les deux se comptent ensemble.
     expect(textesEcran(lire("AnalyseSites.tsx")).length + chainesModule(lire("messages-renvois.ts")).length).toBeGreaterThan(20);
     expect(chainesModule(lire("messages.ts")).length).toBeGreaterThan(100);

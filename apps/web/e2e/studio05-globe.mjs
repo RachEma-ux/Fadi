@@ -69,6 +69,7 @@ async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false, ac
   await servir("/auth/me", { id: "essai-globe", email: "studio@example.invalid", displayName: "Studio", emailVerified: true });
   await servir("/notifications", { seenAt: null, items: [] });
   await servir("/geodata/api/territoires", { pays });
+  await page.route(u => u.pathname === "/geodata/api/territoires/recherche", r => r.fulfill({ json: trouver(new URL(r.request().url()).searchParams.get("q")) }));
   await servir("/geodata/api/territoires/XX/unites", { unites });
   await servir("/geodata/api/territoires/YY/unites", { unites: [] });
   for (const u of unites) await servir(`/geodata/api/territoires/XX/unites/${u.code}`,
@@ -100,8 +101,65 @@ async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false, ac
   };
   return { contexte, page, studio, t, vers, bouton, canvas, globe, centre, erreurs, ecritures, lectures };
 }
+/** Réponses de la recherche : une ville et son homonyme, un lieu ; rien pour le reste. */
+function trouver(q) {
+  const ville = (code, region, emprise) => ({ pays: "XX", nomPays: "Contrée d’essai", code, nom: "Bourg-Témoin", rang: 3, niveau: "Commune", autreNom: null, ancetres: [region], emprise });
+  if (/^bourg/i.test(q)) return { unites: [ville("V1", "Province du Levant", [10, 20, 12, 22]), ville("V2", "Province du Couchant", [-32, 20, -30, 22])], lieux: [], suite: false };
+  if (/^gare/i.test(q)) return { unites: [], lieux: [{ nom: "Gare témoin", autreNom: null, source: "essai-ports", couche: "Gares d’essai", attribution: "Source d’essai", point: [11.5, 21.5], unite: ville("V1", "Province du Levant", [10, 20, 12, 22]) }], suite: false };
+  return { unites: [], lieux: [], suite: false };
+}
 const presse = async b => (await b.getAttribute("aria-pressed")) === "true";
 const proche = (a, b, ecart, quoi) => assert.ok(Math.abs(a - b) <= ecart, `${quoi} : ${a}, attendu ${b}`);
+
+/** Recherche d'une ville ou d'un lieu, à la souris et au clavier ; un nom absent de la base est dit, jamais deviné. */
+async function recherche(langue, largeur) {
+  const s = await ouvrir({ largeur, langue });
+  const { page, studio, t, globe } = s;
+  const champ = studio.getByLabel(t("Rechercher un pays, une ville ou un lieu"));
+  const resultats = studio.locator('[data-globe-recherche="resultats"]'), vide = studio.locator('[data-globe-recherche="vide"]');
+  const laMain = () => page.evaluate(() => document.activeElement?.textContent ?? "");
+  for (const code of ["V1", "V2"]) await page.route(u => u.pathname === `/geodata/api/territoires/XX/unites/${code}`,
+    r => r.fulfill({ json: { nom: "Bourg-Témoin", emprise: code === "V1" ? [10, 20, 12, 22] : [-32, 20, -30, 22], ancetres: [{ nom: code === "V1" ? "Province du Levant" : "Province du Couchant" }], attribution: "Contour d’essai", contour: null } }));
+  await champ.fill("bourg");
+  await resultats.waitFor();
+  assert.deepEqual(await resultats.getByRole("button").evaluateAll(b => b.map(x => x.textContent.includes("Levant") ? "Levant" : x.textContent.includes("Couchant") ? "Couchant" : "?")), ["Levant", "Couchant"], "homonymes distingués par leur territoire");
+  if (OUT) await page.screenshot({ path: `${OUT}/globe-recherche-${largeur}-${langue}.png` });
+  // Flèches dans les résultats, retour au champ, Entrée sur le second.
+  await champ.press("ArrowDown");
+  assert.match(await laMain(), /Levant/);
+  await page.keyboard.press("ArrowDown");
+  assert.match(await laMain(), /Couchant/);
+  await page.keyboard.press("ArrowDown");
+  assert.match(await laMain(), /Couchant/, "la dernière ligne garde la main");
+  await page.keyboard.press("Enter");
+  await studio.locator("[data-globe-choix]").filter({ hasText: "Bourg-Témoin, Province du Couchant" }).waitFor();
+  let g = await globe();
+  assert.deepEqual([g.code, g.marqueur, g.camera.lon, g.camera.lat], ["XX", "V2", -31, 21]);
+  // Entrée dans le champ prend le premier ; Échap vide la recherche et rend la main au champ.
+  await champ.fill("gare");
+  await resultats.waitFor();
+  assert.match(await resultats.innerText(), /Gare témoin\s+Port · Bourg-Témoin, Province du Levant, Contrée d’essai · Gares d’essai/);
+  await champ.press("Enter");
+  await studio.locator("[data-globe-choix]").filter({ hasText: "Province du Levant" }).waitFor();
+  g = await globe();
+  assert.deepEqual([g.marqueur, g.camera.lon, g.camera.lat], ["V1", 11.5, 21.5], "la vue va au lieu, le territoire est l'unité qui le contient");
+  await champ.fill("bourg");
+  await resultats.waitFor();
+  await champ.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  assert.equal(await champ.inputValue(), "");
+  assert.ok(await champ.evaluate(e => e === document.activeElement), "le champ reprend la main");
+  assert.equal(await resultats.count(), 0);
+  for (const nom of ["Suisse", "Rio de Janeiro", "Australie", "Chicago"]) {
+    await champ.fill(nom);
+    await vide.filter({ hasText: langue === "en" ? `named “${nom}”` : `nommé «\u00a0${nom}\u00a0»` }).waitFor();
+    assert.match(await vide.innerText(), /Contrée d’essai/, "les pays chargés sont nommés");
+  }
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "aucun débordement");
+  assert.deepEqual(s.ecritures, [], "chercher n'écrit rien");
+  assert.deepEqual(s.erreurs, []);
+  await s.contexte.close();
+}
 
 async function souris() {
   const s = await ouvrir({ largeur: 1280, langue: "fr" });
@@ -138,7 +196,7 @@ async function souris() {
   assert.deepEqual((await globe()).camera, { lon: -55, lat: 22, zoom: 1 });
 
   // QA-05 : le pays par la recherche, sans accent ni majuscule ; le lieu par la carte.
-  await studio.getByLabel("Rechercher un pays").fill("contree d");
+  await studio.getByLabel("Rechercher un pays, une ville ou un lieu").fill("contree d");
   assert.equal(await bouton("Autre contrée").count(), 0);
   await bouton("Contrée d’essai").click();
   await bouton("Province centrale").waitFor();
@@ -420,6 +478,7 @@ async function vitesse(largeur, langue, budgetImage) {
 
 try {
   await Promise.all([souris(), doigt(), repli(390, "fr"), repli(1280, "en"), sources(1280, "fr"), sources(390, "en")]);
+  await Promise.all([recherche("fr", 1280), recherche("en", 390)]);
   await vitesse(1280, "fr", 33);
   await vitesse(390, "en", 50);
   console.log("Studio 05 L16-2 et L16-3 : globe vérifié.");

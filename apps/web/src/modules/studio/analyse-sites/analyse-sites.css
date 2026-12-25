@@ -212,6 +212,12 @@
 .as-globe-choix p {
   margin: 0 0 8px;
 }
+.as-globe-situation {
+  display: block;
+  font-size: 12px;
+  color: #aebfb8;
+  overflow-wrap: anywhere;
+}
 .as-renvoi-liens {
   display: flex;
   flex-wrap: wrap;

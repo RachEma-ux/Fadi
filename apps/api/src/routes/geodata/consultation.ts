@@ -41,7 +41,7 @@ export const COLONNES_VERSION = `v.id AS version_id, v.libelle, v.empreinte, v.u
  * Catalogue et recherche présentent, pour chaque source, sa version publiée la plus récente ; les versions précédentes
  * restent servies aux cartes et analyses ainsi qu’à la consultation explicite de leur identifiant (INV-07).
  */
-const DERNIERE_VERSION = (alias: string, parametreEspace: string) =>
+export const DERNIERE_VERSION = (alias: string, parametreEspace: string) =>
   `NOT EXISTS (SELECT 1 FROM geodata_versions vr WHERE vr.source_id = ${alias}.source_id AND ${VERSION_CONSULTABLE("vr", parametreEspace)} AND vr.publiee_le > ${alias}.publiee_le)`;
 
 export function lireVersion(r: Record<string, unknown>) {
