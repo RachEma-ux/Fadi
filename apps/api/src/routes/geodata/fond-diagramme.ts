@@ -29,6 +29,9 @@ export const OBJETS_MAX_FOND = 5000;
 /** Borne des calques d'une demande. */
 export const COUCHES_MAX_FOND = 24;
 
+/** Emprise WGS 84 de la forme de la zone ; `SQL_FORME_ZONE` est un texte fixe, les valeurs sont liées. */
+const sqlEmpriseForme = () => `SELECT ST_XMin(geom) AS ouest, ST_YMin(geom) AS sud, ST_XMax(geom) AS est, ST_YMax(geom) AS nord FROM (${SQL_FORME_ZONE}) AS forme`;
+
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
 const demande = z.strictObject({
   zone: identifiant,
@@ -65,7 +68,7 @@ fondDiagrammeRouter.get("/diagrammes/fond", async (req, res) => {
   }
   const espaceId = (await espacePersonnel(req.user!.id)).id;
   const [z0] = await requete<{ ouest: number; sud: number; est: number; nord: number }>(
-    `SELECT ST_XMin(geom) AS ouest, ST_YMin(geom) AS sud, ST_XMax(geom) AS est, ST_YMax(geom) AS nord FROM (${SQL_FORME_ZONE}) AS forme`,
+    sqlEmpriseForme(),
     [d.data.zone, espaceId, d.data.revision]);
   // La révision peut être celle de l'époque (PLA-517). Zone d'un autre espace, inactive ou forme non conservée : même réponse, l'existence n'est pas révélée.
   if (!z0) return introuvable(res);

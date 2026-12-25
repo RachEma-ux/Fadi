@@ -24,6 +24,8 @@ import { SQL_FORME_ZONE } from "../../lib/geodata/forme-zone.js";
 import { attributionAvecMentions } from "../../lib/geodata/mentions-licence.js";
 
 export const diagrammesRouter = Router();
+/** Contour de la forme de la zone ; `SQL_FORME_ZONE` est un texte fixe, les valeurs sont liées. */
+const sqlContourForme = () => `SELECT ST_AsGeoJSON(geom,7)::json AS geometrie FROM (${SQL_FORME_ZONE}) AS forme`;
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
 const revision = z.int().positive();
 const traces = z.array(z.strictObject({
@@ -520,7 +522,7 @@ diagrammesRouter.get("/diagrammes/:id/:numero/epoque",(req,res)=>traiter(req,res
   await zoneCourante(db,p,r.zoneId);
   await preuves(db,p.espaceId,def.presentation.carte);
   const revisionZone=def.demande.zone.revision;
-  const {rows:[forme]}=await db.query(`SELECT ST_AsGeoJSON(geom,7)::json AS geometrie FROM (${SQL_FORME_ZONE}) AS forme`,[r.zoneId,p.espaceId,revisionZone]);
+  const {rows:[forme]}=await db.query(sqlContourForme(),[r.zoneId,p.espaceId,revisionZone]);
   if(!forme)return {etat:"non_conservee",revisionZone};
   return {etat:"disponible",id,revision:numero,nom:r.nom,creeLe:r.creeLe,carte:def.presentation.carte,traces:lues.data,mode:def.presentation.masque,
     nonRepris:r.feuille || def.presentation.annotations.length>0,
