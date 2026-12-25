@@ -741,3 +741,24 @@ Neuf branches de lot partent de `d532fe7d6`. L0 documente les contrats et les é
 - **SRC-6a · Vérifications documentaires locales.** Le dossier atteste huit empreintes et deux grilles livrées à 0,01°. La revue croisée relève 1 741 marqueurs HCP d'indisponibilité dans le CSV. Le mappage livré les range avec le vide sous `non-publiee`. La correction éventuelle de ce mappage relève d'un lot distinct sur décision du coordinateur. [Dossier de qualification](../../geodata/sources/references/src-6a-qualification.json) · [Revue croisée](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475695481)
 - **Porte Q · Bloqué.** La lecture des clauses GLO-90, PR-S1 et les preuves sur un banc autorisé restent attendues. Le visa M concerne la maquette de lecture. [Visa M](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474088777)
 - **SRC-6b · Cahier préparé.** Les quatre scénarios restent non joués. PR-S5, les fonctions SRC-4 requises et le banc autorisé conditionnent la reprise. P.118 réel exige l'original privé autorisé. [Cahier d'essais](source-v4/ESSAIS.md) · [Arbitrage de continuité](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475881177)
+
+## Cadrage de la Carte · F9-010 et X-263 (25 décembre 2026, Zurich)
+
+- X-263 : un geste de la personne sur la carte (déplacer, zoomer, tourner) avant l'arrivée du site actif garde sa vue ;
+  le cadrage initial sur le site y renonce (`empriseCadrageInitial`, champ `deplaceeParPersonne` ; le moteur MapLibre
+  signale `parPersonne` d'après `originalEvent` de `moveend`).
+- F9-010 : le premier ajout d'une couche ne recadre sur son étendue que si aucun site de projet n'est actif, aucune
+  adresse de vue ne fixe la caméra et la personne n'a pas déplacé la carte (`empriseAjoutCouche`).
+- Preuves : `apps/web/src/modules/geodata/site-prive-ops.test.ts` (cas purs et branchement de la page) ; recette
+  `apps/web/e2e/geodata-cadrage-carte.mjs` (WebGL réel, API simulée) : rouge sans le correctif (vue de la personne
+  reprise par le site ; couche qui quitte le site), verte avec ; inscrite à la tranche `geodata` de la CI.
+  `geodata-source-contexte.mjs` reste verte. Aucun changement visuel, aucune migration.
+
+## Synthèse de la vue · C02-184 (25 décembre 2026, Zurich)
+
+- Correctif 1 du signalement `analyses/suivi/signalement-geodata-vue-chargement.txt` (course de jeton au chargement de la
+  vue, Alt+V) : une couche n'est relue que si sa clé de lecture change (emprise arrondie, version, génération des
+  données) ; un mouvement tardif qui rend la même emprise ne repasse plus les couches en « chargement ». Une réponse
+  n'est retenue que si la couche attend encore cette clé (plus de jeton global qui jetait la dernière réponse utile).
+- Preuves : `apps/web/src/modules/geodata/synthese-vue-ops.test.ts` (4 cas purs) ; recette `apps/web/e2e/geodata.mjs`
+  (état par couche P3-4). Aucun changement visuel, aucune migration.

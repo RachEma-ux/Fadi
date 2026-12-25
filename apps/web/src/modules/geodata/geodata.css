@@ -656,6 +656,8 @@
 .geodata-page .gd-source-panel .gd-source-modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--gd-ligne);border-radius:8px;overflow:hidden}
 .geodata-page .gd-source-modes button{border:0;border-radius:0;min-height:44px}
 .geodata-page .gd-source-panel [data-gd-plans] .gd-source-modes{grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))}
+.geodata-page .gd-source-filtres label.gd-plan-case{display:flex;flex-direction:row;align-items:center;gap:8px;min-height:44px;align-self:end}
+.geodata-page .gd-source-filtres label.gd-plan-case input[type=checkbox]{width:auto;flex:none;margin:0}
 .geodata-page .gd-source-modes button+button{border-inline-start:1px solid var(--gd-ligne)}
 .geodata-page .gd-source-panel .gd-source-filtres[data-gd-filtres-donnees]{grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr))}
 .geodata-page .gd-source-regroupements{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px}

@@ -42,6 +42,10 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerA
   const [ouvert, ouvrir] = useState(!!revisionInitiale);
   // GDE-L12d : une révision d'adresse reçue après le montage ouvre aussi le dialogue (une fois par révision).
   useEffect(() => { if (revisionInitiale) ouvrir(true); }, [revisionInitiale?.id, revisionInitiale?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
+  // R1-064 : la révision de l'adresse ne s'ouvre qu'une fois ; refermé puis rouvert, le dialogue part à neuf.
+  const cleInitiale = revisionInitiale ? `${revisionInitiale.id}~${revisionInitiale.revision}` : null;
+  const consommee = useRef<string | null>(null);
+  const initiale = revisionInitiale && consommee.current !== cleInitiale ? revisionInitiale : undefined;
   const [zoneAnalytique,memoriser]=useState<string>();
   const cleZone=JSON.stringify([zone.id,zone.revision]);
   // L'éditeur est recréé quand la zone ou les sources changent : le récit passe de l'un à l'autre.
@@ -52,8 +56,8 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerA
       <IconeTabler nom="stack-2" /> Diagramme multicouche
     </button>
     {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser} recitGarde={recitGarde}
-      zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie} chargerAxonometrie={chargerAxonometrie} revisionInitiale={revisionInitiale} retour={retour}
-      fermer={() => {memoriser(undefined);recitGarde.current=undefined;ouvrir(false);}} />, document.body)}
+      zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie} chargerAxonometrie={chargerAxonometrie} revisionInitiale={initiale} retour={retour}
+      fermer={() => {consommee.current = cleInitiale;memoriser(undefined);recitGarde.current=undefined;ouvrir(false);}} />, document.body)}
   </>;
 }
 

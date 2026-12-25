@@ -474,3 +474,16 @@ Vérifier les contrôles du SHA courant de la PR et le rapport lié dans STATUS.
 - Pour SRC-6a, ouvrir les pièces primaires GLO-90 et relever l'identité de la version, les droits et la couverture sur un banc autorisé après PR-S1. Soumettre les preuves à la porte Q. Les valeurs HCP « indisponible » se lisent à la source et sont mappées `non-publiee` dans la version livrée. Consigner le constat sans modifier le mappage dans PR-S7.
 - Pour SRC-6b, vérifier PR-S5 et les fonctions SRC-4 du banc, puis jouer les quatre parcours du [cahier](source-v4/ESSAIS.md) avec des sources qualifiées. Laisser chaque scénario non joué tant que son prérequis manque. Réserver le P.118 réel à l'original privé autorisé.
 - Avant l'annonce de remise, rebaser sur `origin/main` en conservant les points de reprise PR-S0 et PR-S7, vérifier la continuité et les tests, puis demander la revue de la tête. Les contrôles DB-3 passent par la CI. Le push de suivi et la création d'une PR passent par #692.
+
+## Cadrage de la Carte · F9-010 et X-263 (25 décembre 2026, Zurich)
+
+Branche `claude/project-thread-y76nij-gd-cadrage` sur `claude/project-thread-mubwy4-garde` 96eae096a. Point de reprise :
+tout cadrage automatique nouveau doit consulter `deplaceeParPersonne` (PageGeoData) pour ne pas reprendre la vue d'une
+personne qui a déjà bougé la carte. Deux rouges de la base, hors de ce lot : `plafonds.test.ts` (586/584 couleurs hex)
+et `scripts/ci/workflows-lisibles.test.mjs` (« : » non cité, ligne « Publication des versions » de ci.yml).
+
+## Synthèse de la vue · C02-184 (25 décembre 2026, Zurich)
+
+Branche `claude/project-thread-y76nij-gd-c02` sur `-gd-r1` c59570c25. Point de reprise : toute relecture de la vue passe
+par `synthese-vue-ops.ts` (clé de lecture par couche) ; ne pas réintroduire un jeton global qui ignore la réponse d'une
+lecture encore attendue.
