@@ -3,6 +3,7 @@
  * versions. Les autorisations ne dépendent que de l'identité vérifiée et des tables `geodata_*` : aucun projet, aucun
  * rôle de projet ni de plateforme n'entre dans une décision (INV-02, INV-03, GEO 04).
  */
+import { SOURCE_PRIX_SERVIE } from "./prix-servie.js";
 import type { Response } from "express";
 import type { PoolClient, QueryResultRow } from "pg";
 import { capacitesDe, estRoleGeoData, type RoleGeoData } from "@parcours/geodata-model";
@@ -90,16 +91,7 @@ export async function journal(acteurId: string | null, action: string, ressource
   await ex.query("INSERT INTO geodata_journal (acteur_id, action, ressource, resultat, details) VALUES ($1, $2, $3, $4, $5)", [acteurId, action, ressource, resultat, JSON.stringify(details)]);
 }
 
-/**
- * Condition SQL « cette source du registre des prix peut être servie » (alias `p`) : statut `active` ou `autorisee`,
- * licence et preuve du registre présentes, date du jour (heure suisse) dans la période de la revue des droits. Passé
- * `revue_avant`, plus rien n'est servi ni exporté tant que la revue n'est pas refaite. Seule définition : carte,
- * catalogue, agrégats, cellules et exports la partagent. Toujours vraie ou fausse, jamais NULL.
- */
-export const SOURCE_PRIX_SERVIE = (alias: string) =>
-  `((${alias}.statut IN ('active', 'autorisee') AND ${alias}.licence IS NOT NULL AND ${alias}.empreinte_registre IS NOT NULL
-     AND (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date >= ${alias}.revue_le
-     AND (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date < ${alias}.revue_avant) IS TRUE)`;
+export { SOURCE_PRIX_SERVIE };
 
 /**
  * Condition SQL « la source de prix liée à cette version n'est pas suspendue » (alias `v`, PRX13) : une fiche GeoData

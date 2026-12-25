@@ -45,8 +45,9 @@ async function versionDeRecette(exportable: boolean): Promise<{ id: string; revi
 async function sourceSuspendue(versionId: string, suspendue: boolean): Promise<void> {
   const cle = versionId.replace(/-v1$/, "");
   await pool.query(
-    `INSERT INTO geodata_prix_sources (cle, titre, couche, produit, statut, editeur, fiche_geodata)
-     VALUES ($1, 'Essai', 'officielle', 'agregat-publie', $2, 'Essai', $1)
+    `INSERT INTO geodata_prix_sources (cle, titre, couche, produit, statut, editeur, fiche_geodata, licence, empreinte_registre, revue_le, revue_avant)
+     VALUES ($1, 'Essai', 'officielle', 'agregat-publie', $2, 'Essai', $1, 'Essai', repeat('d', 64),
+       (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date - 1, (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date + 30)
      ON CONFLICT (cle) DO UPDATE SET statut = EXCLUDED.statut`, [cle, suspendue ? "suspendue" : "active"]);
 }
 

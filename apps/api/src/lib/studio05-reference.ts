@@ -5,7 +5,7 @@
  */
 import { RevisionEtudeSchema, type ConfigurationStudio05, type RevisionEtude } from "@parcours/domain-model";
 import { FORMAT_REFERENCE_SITE_ETUDE, lireDroits, lireReferenceSiteCompatible, verifierUsage, type Usage } from "@parcours/geodata-model";
-import { requete, type Executeur } from "./geodata/acces.js";
+import { requete, SOURCE_PRIX_SERVIE, type Executeur } from "./geodata/acces.js";
 import { sourcesProvisoiresAdmises } from "./geodata/provisoires.js";
 
 /**
@@ -63,7 +63,7 @@ export async function verifierSources(
          SELECT 1 FROM geodata_sources s
            JOIN geodata_prix_sources p ON p.fiche_geodata = s.cle
           WHERE s.id = v.source_id AND s.espace_id IS NULL
-            AND p.statut NOT IN ('active', 'autorisee')
+            AND NOT ${SOURCE_PRIX_SERVIE("p")}
        )
      ORDER BY v.id${verrou}`, [references.map(ref => ref.id), utilisateur, sourcesProvisoiresAdmises()], ex);
   const parId = new Map(versions.map(version => [version.id, version]));

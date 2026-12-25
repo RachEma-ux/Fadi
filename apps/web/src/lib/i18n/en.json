@@ -22373,5 +22373,9 @@
 "Version publiée, emprise couverte déclarée.": "Version published, covered extent declared.",
 "Version publiée, sans emprise couverte.": "Version published, without a covered extent.",
 "Cette version a changé ou n’attend plus de publication. La liste est relue.": "This version has changed or is no longer waiting for publication. The list has been reloaded.",
-"Ce qui la fonde, lisible par tous": "What it is based on, readable by everyone"
+"Ce qui la fonde, lisible par tous": "What it is based on, readable by everyone",
+"Précision et limites déclarées par la source": "Accuracy and limits declared by the source",
+"Non évalué : aucune version publiée à consulter sur ce territoire.": "Not evaluated: no published version to view in this territory.",
+"Non évalué : la source ne déclare ni précision ni limite.": "Not evaluated: the source declares neither accuracy nor limits.",
+"Non évalué : la disponibilité n’a pas été lue.": "Not evaluated: availability has not been read."
 }
