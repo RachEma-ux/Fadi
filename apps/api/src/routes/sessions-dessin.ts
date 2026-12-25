@@ -5,7 +5,8 @@ import { propositionsAgents } from "../lib/sandbox-agents.js";
  * 29 novembre 2026) — routes des sessions de dessin de la Planche, montées sous `/projects/:projectId/sessions-dessin`.
  * Tout ce qui est durable passe ici ; le canal (`lib/dessin-hub.ts`) n'annonce que des faits enregistrés.
  *
- *   GET    /                         sessions ouvertes du projet où l'on participe
+ *   GET    /                         sessions ouvertes du projet où l'on participe ; `closes` : celles que le propriétaire a
+ *                                    closes ; `sansHote` (propriétaire seul) : ouvertes dont l'hôte est parti
  *   POST   /                         { plancheId, nom, modele, requestId, zero? } → ouvrir (hôte) ; idempotent par requestId ;
  *                                    `zero` = ±0,00 de l'hôte (altitude, système vertical, statut), figé pour la session
  *   GET    /:id[?depuis=n]           session, participants, dessin de départ et opérations (après n seulement si `depuis`)
@@ -16,7 +17,8 @@ import { propositionsAgents } from "../lib/sandbox-agents.js";
  *                                    reportée après celles arrivées depuis `baseSeq` (`reporterOperation`) ; conflit → 409
  *                                    avec les entrées en cause, rien n'est écrit ; `annule` = numéro d'une de SES
  *                                    opérations (chacun n'annule que les siennes)
- *   POST   /:id/clore                → clore (hôte)
+ *   POST   /:id/clore                → clore (hôte, ou propriétaire du projet si l'hôte est parti) ; une session déjà close
+ *                                    garde son auteur et son heure
  *   POST   /:id/reservations         { genre, cible } → (F19, lot 4) réserver un groupe, un composant ou une balise ;
  *                                    déjà réservé par un autre → 409 avec sa réservation
  *   DELETE /:id/reservations/:genre/:cible → libérer (son auteur) ou retirer (hôte)
@@ -67,10 +69,12 @@ interface LigneSession {
   seq: number;
   statut: "ouverte" | "close";
   cree_le: Date;
+  close_le: Date | null;
+  close_par: string | null;
   /** Position annoncée à l'hôte à l'ouverture ; `null` = non partagée. */
   position: string | null;
 }
-const COLONNES = "id, projet_id, planche_id, nom, hote_id, seq, statut, cree_le, position";
+const COLONNES = "id, projet_id, planche_id, nom, hote_id, seq, statut, cree_le, close_le, close_par, position";
 
 class Refus extends Error {
   constructor(public readonly status: number, public readonly code: string, message: string, public readonly extra: Record<string, unknown> = {}) { super(message); }
@@ -99,20 +103,38 @@ async function peutEcrire(projectId: string, userId: string): Promise<boolean> {
   return !!a && a.role !== "support" && accessAllows(a, "write");
 }
 
+const introuvable = () => new Refus(404, "not_found", "Session de dessin introuvable.");
 async function sessionDuProjet(q: Pick<PoolClient, "query"> | typeof pool, projectId: string, id: string, verrou = false): Promise<LigneSession> {
   const r = await q.query<LigneSession>(`SELECT ${COLONNES} FROM sandbox_sessions_dessin WHERE id = $1 AND projet_id = $2${verrou ? " FOR UPDATE" : ""}`, [id, projectId]);
-  if (!r.rows[0]) throw new Refus(404, "not_found", "Session de dessin introuvable.");
+  if (!r.rows[0]) throw introuvable();
   return r.rows[0];
 }
 
-async function exigerParticipant(sessionId: string, userId: string): Promise<DroitDessin> {
-  const r = await pool.query<{ droit: DroitDessin }>("SELECT droit FROM sandbox_sessions_dessin_participants WHERE session_id = $1 AND user_id = $2", [sessionId, userId]);
-  // Même réponse qu'une session inexistante : rien ne révèle une session où l'on n'est pas invité.
-  if (!r.rows[0]) throw new Refus(404, "not_found", "Session de dessin introuvable.");
-  return r.rows[0].droit;
+/**
+ * Session où ce compte est invité. Une seule lecture, donc même réponse et même travail pour une session inexistante et pour
+ * une session où il ne l'est pas ; à faire avant tout autre refus, qui dirait qu'elle existe.
+ */
+async function sessionSuivie(projectId: string, id: string, userId: string): Promise<LigneSession> {
+  const r = await pool.query<LigneSession>(
+    `SELECT ${COLONNES} FROM sandbox_sessions_dessin s WHERE id = $1 AND projet_id = $2
+        AND EXISTS (SELECT 1 FROM sandbox_sessions_dessin_participants p WHERE p.session_id = s.id AND p.user_id = $3)`, [id, projectId, userId]);
+  if (!r.rows[0]) throw introuvable();
+  return r.rows[0];
+}
+
+/** Une session close à l'instant n'a plus aucun droit : c'est sa clôture qui se dit, pas une lecture seule. */
+async function refusDeDessiner(projectId: string, sessionId: string): Promise<Refus> {
+  if ((await sessionDuProjet(pool, projectId, sessionId)).statut === "close") return new Refus(409, "session_close", "Cette session est close.");
+  return new Refus(403, "lecture_seule", "Vous suivez cette session en lecture : demandez à l’hôte le droit de dessiner.");
 }
 
 const fiche = (s: LigneSession) => ({ id: s.id, plancheId: s.planche_id, nom: s.nom, hoteId: s.hote_id, seq: s.seq, statut: s.statut, creeLe: s.cree_le.toISOString() });
+
+/** Close par un autre que l'hôte : par qui et quand ; `null` sinon (l'hôte, ou une clôture d'avant `close_par`). */
+async function clotureDe(s: LigneSession): Promise<{ par: string; le: string } | null> {
+  if (!s.close_par || !s.close_le || s.close_par === s.hote_id) return null;
+  return { par: (await nomsDe([s.close_par])).get(s.close_par) ?? "", le: s.close_le.toISOString() };
+}
 
 async function enTransaction<T>(f: (c: PoolClient) => Promise<T>): Promise<T> {
   const c = await pool.connect();
@@ -150,7 +172,19 @@ sessionsDessinRouter.get("/", route(async (_req, res, projectId, userId) => {
   const r = await pool.query<LigneSession>(
     `SELECT ${COLONNES.split(", ").map((c) => `s.${c}`).join(", ")} FROM sandbox_sessions_dessin s JOIN sandbox_sessions_dessin_participants p ON p.session_id = s.id
       WHERE s.projet_id = $1 AND p.user_id = $2 AND s.statut = 'ouverte' ORDER BY s.cree_le DESC LIMIT 50`, [projectId, userId]);
-  res.json({ sessions: r.rows.map(fiche) });
+  const closes = await pool.query<LigneSession>(
+    `SELECT ${COLONNES.split(", ").map((c) => `s.${c}`).join(", ")} FROM sandbox_sessions_dessin s JOIN sandbox_sessions_dessin_participants p ON p.session_id = s.id
+      WHERE s.projet_id = $1 AND p.user_id = $2 AND s.statut = 'close' AND s.close_par <> s.hote_id ORDER BY s.close_le DESC LIMIT 10`, [projectId, userId]);
+  // Le nom d'une session sans hôte, jamais son dessin : le propriétaire peut ne pas y être invité.
+  const sansHote = await pool.query<{ id: string; nom: string; hote_id: string; cree_le: Date }>(
+    `SELECT s.id, s.nom, s.hote_id, s.cree_le FROM sandbox_sessions_dessin s JOIN projects j ON j.id = s.projet_id AND j.owner_id = $2
+      WHERE s.projet_id = $1 AND s.statut = 'ouverte' AND session_dessin_sans_hote(s.projet_id, s.hote_id) ORDER BY s.cree_le DESC LIMIT 50`, [projectId, userId]);
+  const noms = await nomsDe([...closes.rows.map((s) => s.close_par!), ...sansHote.rows.map((s) => s.hote_id)]);
+  res.json({
+    sessions: r.rows.map(fiche),
+    closes: closes.rows.map((s) => ({ id: s.id, nom: s.nom, par: noms.get(s.close_par!) ?? "", le: s.close_le!.toISOString() })),
+    sansHote: sansHote.rows.map((s) => ({ id: s.id, nom: s.nom, hote: noms.get(s.hote_id) ?? "", creeLe: s.cree_le.toISOString() })),
+  });
 }));
 
 sessionsDessinRouter.post("/", route(async (req, res, projectId, userId) => {
@@ -176,8 +210,7 @@ sessionsDessinRouter.post("/", route(async (req, res, projectId, userId) => {
 }));
 
 sessionsDessinRouter.get("/:id", route(async (req, res, projectId, userId) => {
-  const s = await sessionDuProjet(pool, projectId, parametre(req, "id"));
-  await exigerParticipant(s.id, userId);
+  const s = await sessionSuivie(projectId, parametre(req, "id"), userId);
   // Le dessin entier est dans la réponse : un participant qui n'a plus le droit d'export ne le lit plus.
   const acces = await loadProjectAccess(projectId, userId);
   if (!acces || !accessAllows(acces, "export")) throw new Refus(403, "export_requis", "Cette session montre le dessin entier : elle demande le droit d’export sur le projet.");
@@ -189,9 +222,10 @@ sessionsDessinRouter.get("/:id", route(async (req, res, projectId, userId) => {
   // Dessin de départ et ±0,00 (figé, `null` = non transmis) : à l'entrée dans la session seulement.
   const depart = depuis === null ? (await pool.query<{ modele_base: Modele; zero: unknown }>("SELECT modele_base, zero FROM sandbox_sessions_dessin WHERE id = $1", [s.id])).rows[0]! : undefined;
   const connectes = new Set(hubDessin()?.connectes(s.id) ?? []);
+  const cloture = await clotureDe(s);
   const position = lirePositionAnnoncee(s.position);
   res.json({
-    session: fiche(s),
+    session: { ...fiche(s), ...(cloture ? { cloture } : {}) },
     participants: (await participantsDe(s.id)).map((p) => ({ ...p, connecte: connectes.has(p.userId) })),
     droit: await droitDansSession(s.id, userId) ?? "lecture",
     // Son propre compte, connu dès l'entrée : l'invité n'attend pas le canal pour savoir qu'il n'est pas l'hôte.
@@ -206,7 +240,7 @@ sessionsDessinRouter.get("/:id", route(async (req, res, projectId, userId) => {
 sessionsDessinRouter.post("/:id/participants", route(async (req, res, projectId, userId) => {
   const corps = invitation.safeParse(req.body);
   if (!corps.success) throw new Refus(422, "invalid_body", "Personne attendue.");
-  const s = await sessionDuProjet(pool, projectId, parametre(req, "id"));
+  const s = await sessionSuivie(projectId, parametre(req, "id"), userId);
   if (s.hote_id !== userId) throw reserveHote();
   if (s.statut !== "ouverte") throw new Refus(409, "session_close", "Cette session est close.");
   const cible = await loadProjectAccess(projectId, corps.data.userId);
@@ -225,7 +259,7 @@ sessionsDessinRouter.post("/:id/participants", route(async (req, res, projectId,
 sessionsDessinRouter.patch("/:id/participants/:userId", route(async (req, res, projectId, userId) => {
   const corps = changementDroit.safeParse(req.body);
   if (!corps.success) throw new Refus(422, "invalid_body", "Droit attendu : dessine ou lecture.");
-  const s = await sessionDuProjet(pool, projectId, parametre(req, "id"));
+  const s = await sessionSuivie(projectId, parametre(req, "id"), userId);
   if (s.hote_id !== userId) throw reserveHote();
   const cibleId = parametre(req, "userId");
   if (cibleId === s.hote_id) throw new Refus(422, "hote", "L’hôte garde le droit de dessiner.");
@@ -237,7 +271,7 @@ sessionsDessinRouter.patch("/:id/participants/:userId", route(async (req, res, p
 }));
 
 sessionsDessinRouter.delete("/:id/participants/:userId", route(async (req, res, projectId, userId) => {
-  const s = await sessionDuProjet(pool, projectId, parametre(req, "id"));
+  const s = await sessionSuivie(projectId, parametre(req, "id"), userId);
   const cibleId = parametre(req, "userId");
   if (s.hote_id !== userId && cibleId !== userId) throw reserveHote();
   if (cibleId === s.hote_id) throw new Refus(422, "hote", "L’hôte arrête la session au lieu de la quitter.");
@@ -250,21 +284,46 @@ sessionsDessinRouter.delete("/:id/participants/:userId", route(async (req, res, 
 }));
 
 sessionsDessinRouter.post("/:id/clore", route(async (req, res, projectId, userId) => {
-  const s = await sessionDuProjet(pool, projectId, parametre(req, "id"));
-  if (s.hote_id !== userId) throw reserveHote();
-  const r = await pool.query<LigneSession>(`UPDATE sandbox_sessions_dessin SET statut = 'close', close_le = now() WHERE id = $1 RETURNING ${COLONNES}`, [s.id]);
-  await pool.query("DELETE FROM sandbox_sessions_dessin_reservations WHERE session_id = $1", [s.id]);
-  hubDessin()?.close(s.id);
-  res.json({ session: fiche(r.rows[0]!) });
+  // Comme `sessionSuivie`, mais le propriétaire voit aussi, sans y être invité, une session dont l'hôte est parti : une seule lecture, sans verrou.
+  const visible = await pool.query(
+    `SELECT 1 FROM sandbox_sessions_dessin s WHERE s.id = $1 AND s.projet_id = $2
+        AND (EXISTS (SELECT 1 FROM sandbox_sessions_dessin_participants p WHERE p.session_id = s.id AND p.user_id = $3)
+          OR (EXISTS (SELECT 1 FROM projects o WHERE o.id = s.projet_id AND o.owner_id = $3) AND session_dessin_sans_hote(s.projet_id, s.hote_id)))`, [parametre(req, "id"), projectId, userId]);
+  if (visible.rowCount !== 1) throw introuvable();
+  const r = await enTransaction(async (c) => {
+    // Le projet d'abord, comme sa suppression : un transfert ou une suppression en cours est attendu, sans verrou croisé.
+    const proprietaire = (await c.query("SELECT 1 FROM projects WHERE id = $1 AND owner_id = $2 FOR SHARE", [projectId, userId])).rowCount === 1;
+    const s = await sessionDuProjet(c, projectId, parametre(req, "id"), true);
+    const invite = (await c.query("SELECT 1 FROM sandbox_sessions_dessin_participants WHERE session_id = $1 AND user_id = $2", [s.id, userId])).rowCount === 1;
+    if (s.hote_id !== userId) {
+      const sansHote = (await c.query<{ oui: boolean }>("SELECT session_dessin_sans_hote($1, $2) AS oui", [s.projet_id, s.hote_id])).rows[0]!.oui;
+      if (!proprietaire || !sansHote) {
+        // Une session où l'on n'est pas invité reste introuvable, y compris pour le propriétaire tant que l'hôte est là.
+        if (!invite) throw introuvable();
+        if (proprietaire && s.statut === "close") return { ligne: s, faite: false, invite: true };
+        throw proprietaire ? new Refus(403, "hote_present", "L’hôte a toujours accès au projet : lui seul arrête sa session.") : reserveHote();
+      }
+    }
+    // Le propriétaire non invité ne reçoit que ce que sa liste lui montrait, et la clôture.
+    if (s.statut === "close") return { ligne: s, faite: false, invite };
+    const ligne = (await c.query<LigneSession>(`UPDATE sandbox_sessions_dessin SET statut = 'close', close_le = now(), close_par = $2 WHERE id = $1 RETURNING ${COLONNES}`, [s.id, userId])).rows[0]!;
+    await c.query("DELETE FROM sandbox_sessions_dessin_reservations WHERE session_id = $1", [s.id]);
+    return { ligne, faite: true, invite };
+  });
+  const cloture = await clotureDe(r.ligne);
+  if (r.faite) hubDessin()?.close(r.ligne.id, cloture ?? undefined);
+  // Un hôte qui n'a plus l'export arrête quand même sa session ; la réponse, elle, porterait le nom du dessin.
+  const acces = await loadProjectAccess(projectId, userId);
+  if (!acces || !accessAllows(acces, "export")) return void res.status(204).end();
+  res.json({ session: { ...(r.invite ? fiche(r.ligne) : { id: r.ligne.id, nom: r.ligne.nom, statut: r.ligne.statut }), ...(cloture ? { cloture } : {}) } });
 }));
 
 sessionsDessinRouter.post("/:id/reservations", route(async (req, res, projectId, userId) => {
   const corps = reservation.safeParse(req.body);
   if (!corps.success) throw new Refus(422, "invalid_body", "Réservation attendue : genre (objet ou balise) et cible.");
   const sessionId = parametre(req, "id");
-  await sessionDuProjet(pool, projectId, sessionId);
-  await exigerParticipant(sessionId, userId);
-  if ((await droitDansSession(sessionId, userId)) !== "dessine") throw new Refus(403, "lecture_seule", "Vous suivez cette session en lecture : demandez à l’hôte le droit de dessiner.");
+  await sessionSuivie(projectId, sessionId, userId);
+  if ((await droitDansSession(sessionId, userId)) !== "dessine") throw await refusDeDessiner(projectId, sessionId);
   const r = await enTransaction(async (c) => {
     const s = await sessionDuProjet(c, projectId, sessionId, true);
     if (s.statut !== "ouverte") throw new Refus(409, "session_close", "Cette session est close.");
@@ -285,8 +344,7 @@ sessionsDessinRouter.post("/:id/reservations", route(async (req, res, projectId,
 }));
 
 sessionsDessinRouter.delete("/:id/reservations/:genre/:cible", route(async (req, res, projectId, userId) => {
-  const s = await sessionDuProjet(pool, projectId, parametre(req, "id"));
-  await exigerParticipant(s.id, userId);
+  const s = await sessionSuivie(projectId, parametre(req, "id"), userId);
   const l = (await pool.query<{ auteur_id: string }>("SELECT auteur_id FROM sandbox_sessions_dessin_reservations WHERE session_id = $1 AND genre = $2 AND cible = $3", [s.id, parametre(req, "genre"), parametre(req, "cible")])).rows[0];
   if (!l) throw new Refus(404, "not_found", "Réservation introuvable.");
   if (l.auteur_id !== userId && s.hote_id !== userId) throw new Refus(403, "pas_votre_reservation", "Seul son auteur libère une réservation ; l’hôte peut la retirer.");
@@ -301,9 +359,8 @@ sessionsDessinRouter.post("/:id/operations", route(async (req, res, projectId, u
   const delta = corps.data.delta as DeltaPlanche;
   if (Buffer.byteLength(JSON.stringify(delta)) > BORNES_DESSIN.octetsOperation) throw new Refus(413, "trop_grande", "Opération trop grande.");
   const sessionId = parametre(req, "id");
-  await sessionDuProjet(pool, projectId, sessionId);
-  await exigerParticipant(sessionId, userId);
-  if ((await droitDansSession(sessionId, userId)) !== "dessine") throw new Refus(403, "lecture_seule", "Vous suivez cette session en lecture : demandez à l’hôte le droit de dessiner.");
+  await sessionSuivie(projectId, sessionId, userId);
+  if ((await droitDansSession(sessionId, userId)) !== "dessine") throw await refusDeDessiner(projectId, sessionId);
   const ref=corps.data.propositionAgent;
   if(ref&&corps.data.annule!==undefined)throw new Refus(422,"invalid_body","Une proposition ne peut pas annuler une opération.");
   let reservationAgent:ReturnType<typeof propositionsAgents.reserver>=null;
@@ -312,11 +369,15 @@ sessionsDessinRouter.post("/:id/operations", route(async (req, res, projectId, u
     const s = await sessionDuProjet(c, projectId, sessionId, true);
     if (s.statut !== "ouverte") throw new Refus(409, "session_close", "Cette session est close.");
     const position = lirePositionAnnoncee(s.position);
-    const deja = (await c.query<{ seq: number; delta: DeltaPlanche; proposition_agent_id: string | null }>("SELECT seq, delta, proposition_agent_id FROM sandbox_sessions_dessin_operations WHERE session_id = $1 AND auteur_id = $2 AND request_id = $3", [s.id, userId, corps.data.requestId])).rows[0];
+    // L'opération de cette demande, ou celle qui porte déjà cette proposition : un nouvel essai peut avoir un autre identifiant de requête.
+    const deja = (await c.query<{ seq: number; delta: DeltaPlanche; proposition_agent_id: string | null }>(
+      `SELECT seq, delta, proposition_agent_id FROM sandbox_sessions_dessin_operations
+        WHERE session_id = $1 AND auteur_id = $2 AND (request_id = $3 OR proposition_agent_id = $4::uuid) ORDER BY request_id = $3 DESC LIMIT 1`, [s.id, userId, corps.data.requestId, ref?.id ?? null])).rows[0];
     if (deja) {
+      if (ref ? deja.proposition_agent_id !== ref.id || ref.planche !== s.planche_id : deja.proposition_agent_id !== null) throw new Refus(409, "demande_differente", "Cette demande a déjà été enregistrée avec un autre contenu : rien n’est ajouté au dessin.");
       // Nouvel essai d'une proposition déjà enregistrée (accusé de COMMIT perdu au premier essai) : l'opération et son
       // journal sont durables, la proposition est donc appliquée, jamais laissée « en attente » (revue Codex de #798).
-      if (ref && deja.proposition_agent_id) reservationAgent = propositionsAgents.reserver(userId, ref.planche, ref.id, ref.empreinte);
+      if (ref) reservationAgent = propositionsAgents.reserver(userId, ref.planche, ref.id, ref.empreinte);
       return { seq: deja.seq, delta: deltaPartage(deja.delta, position), rejoue: true };
     }
     if (corps.data.baseSeq > s.seq) throw new Refus(422, "base_inconnue", "Numéro de base postérieur à la dernière opération enregistrée.");
@@ -382,7 +443,7 @@ sessionsDessinRouter.post("/:id/operations", route(async (req, res, projectId, u
       // Échec hors refus (accusé de COMMIT perdu, connexion coupée) : l'opération a pu être enregistrée avec son journal.
       // Relire sur une connexion fraîche avant de rouvrir la proposition ; une relecture impossible laisse l'issue
       // indéterminée, réconciliée au prochain essai (revue Codex de #798, comme l'acceptation seule).
-      const ecrite=await pool.query("SELECT 1 FROM sandbox_sessions_dessin_operations WHERE session_id = $1 AND auteur_id = $2 AND request_id = $3",[sessionId,userId,corps.data.requestId])
+      const ecrite=await pool.query("SELECT 1 FROM sandbox_sessions_dessin_operations WHERE session_id = $1 AND auteur_id = $2 AND proposition_agent_id = $3",[sessionId,userId,ref!.id])
         .then((l)=>l.rowCount!==0,()=>undefined);
       agent.fermer(ecrite===undefined?"indeterminee":ecrite?"appliquee":"attente");
       throw e;

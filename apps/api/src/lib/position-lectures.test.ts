@@ -21,6 +21,7 @@ const LECTURES: Readonly<Record<string, string>> = {
   "lib/autorite-portfolio-studio05.ts peutLire": "projet de l'adresse, reçu en paramètre",
   "lib/autorite-portfolio-studio06.ts peutLire": "projet de l'adresse, reçu en paramètre",
   "lib/dessin-sessions.ts droitDansSession": EXPORT,
+  "lib/donnees-compte/export.ts ecrireProjets": "projets du compte seulement, propriétaire relu dans la transaction",
   "lib/planche-c3-c5-emission.ts validite": "projet de l'adresse, droit de l'auteur de la signature",
   "lib/planche-c3-c5-emission.ts traiter": EXPORT,
   "lib/sandbox-assistant-stockage.ts fixerPolitiqueProjetAssistant": "réglage du propriétaire, rend un refus ou rien",

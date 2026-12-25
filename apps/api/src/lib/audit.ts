@@ -32,6 +32,7 @@ export type AuditAction =
   | "account.deletion.requested"
   | "account.deletion.cancelled"
   | "account.anonymized"
+  | "account.work_erased"
   | "admin.user.role_changed"
   | "admin.user.self_control_changed"
   | "admin.user.suspended"

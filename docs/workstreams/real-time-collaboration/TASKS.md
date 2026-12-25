@@ -11,6 +11,13 @@
 - [ ] Hors première version : annulation de l'Atelier par auteur (`cibleAnnulation` prend la dernière commande du
       projet) — décision D4 de l'ancien plan, à trancher avant que l'Atelier entre dans une session.
 
+- [x] Clore une session de dessin sans hôte : une session restait ouverte quand le compte de son hôte est supprimé. Le propriétaire
+      du projet peut la clore (coordinateur, 22.12.2026 ; `docs/planche/reference/ecarts-fadi-a-plusieurs.md`, § 1).
+- [ ] Suites de la relecture (sans effet sur les traits enregistrés) : ligne au journal d'audit quand un tiers clôt (aujourd'hui
+  `close_par` seul) ; `close_par` sans index, clé étrangère validée à la création sur une colonne neuve et vide ; anonymiser le
+  propriétaire à l'instant où il clôt peut faire échouer l'un des deux gestes, à refaire ; compter les annonces du canal quand
+  deux clôtures se croisent ; dire au participant que son trait en cours d'envoi n'est pas gardé.
+
 ## En cours
 
 - Préproduction et mise en service : au maître d'ouvrage (recettes `temps-reel-redemarrage.mjs`,

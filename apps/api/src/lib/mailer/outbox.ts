@@ -7,9 +7,9 @@
  * Un travailleur dans le processus API envoie la file : 3 tentatives, attente croissante, puis la charge (qui peut
  * porter un lien à jeton) est effacée.
  */
-import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
 import { db } from "../../db/client.js";
-import { mailOutbox } from "../../db/schema.js";
+import { mailOutbox, users } from "../../db/schema.js";
 import { audit } from "../audit.js";
 import { newId } from "../ids.js";
 import { capturerPourRecette } from "./capture.js";
@@ -46,7 +46,7 @@ export async function enqueueMail(
   if (refusal === "daily_quota" || refusal === "recipient_limit") {
     await audit(executor, { actorId: null, action: "mail.quota_exceeded", target: { type: "mail", id }, metadata: { reason: refusal, template: message.template } });
   }
-  return { queued: !refusal, reason: refusal };
+  return { queued: !refusal, reason: refusal, id };
 }
 
 /** Durée du bail d'un message réclamé : au-delà (processus arrêté pendant l'envoi), il redevient éligible. */
@@ -103,8 +103,14 @@ export async function processMailOutbox(limit = 100): Promise<number> {
     }),
     envoyer: (row) => mailer.send({ to: row.toAddress, template: row.template as MailTemplate, data: row.payload as Record<string, string>, locale: row.locale }),
     marquerEnvoye: async (row) => {
-      await db.update(mailOutbox).set({ status: "sent", sentAt: new Date(), payload: {}, attempts: row.attempts + 1, lastError: null })
-        .where(and(eq(mailOutbox.id, row.id), eq(mailOutbox.status, "pending")));
+      const envoyeLe = new Date();
+      await db.transaction(async (tx) => {
+        const marques = await tx.update(mailOutbox).set({ status: "sent", sentAt: envoyeLe, payload: {}, attempts: row.attempts + 1, lastError: null })
+          .where(and(eq(mailOutbox.id, row.id), eq(mailOutbox.status, "pending"))).returning({ id: mailOutbox.id });
+        // Suppression programmée par un administrateur : la personne est prévenue à partir de maintenant (migration 0134).
+        if (marques.length && row.template === "deletion_scheduled") await tx.update(users).set({ effacementAnnonceLe: envoyeLe })
+          .where(and(eq(users.effacementAvisId, row.id), isNotNull(users.deletionRequestedAt), ne(users.status, "closed")));
+      });
     },
     marquerEchec: async (row, err) => {
       const attempts = row.attempts + 1;

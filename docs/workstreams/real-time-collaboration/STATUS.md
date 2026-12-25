@@ -44,3 +44,8 @@ Préproduction et mise en service : au maître d'ouvrage.
 
 - RTC-0 : critères de sortie de `TASKS.md`.
 - Chantier : lots RTC-1 à RTC-5 acceptés, tests `PLAN.md` § 6 des lots RTC-1 à RTC-5 verts, préproduction validée par le maître d'ouvrage.
+
+## Checkpoint 2026-12-25 (session sans hôte, non fusionné)
+
+- Branche `claude/project-thread-jhk8tw-compte-session` : clôture d'une session sans hôte par le propriétaire du projet.
+  Recette `planche-a-plusieurs` verte en local (l'invité reçoit le droit d'export, règle de `main`). Suites DB-3 : CI seulement.

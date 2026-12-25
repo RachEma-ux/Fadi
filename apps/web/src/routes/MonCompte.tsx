@@ -3,14 +3,16 @@
  * secours), sessions ouvertes, « Mon historique » (journal filtré, phase 3 bis), vérification de l'adresse, export des données personnelles et suppression du compte
  * (30 jours de grâce, D-5). Chaque action exige le réseau : rien n'est mis en file hors ligne.
  */
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { accountApi, ApiError } from "../lib/api";
+import { accountApi, ApiError, type SuiviExport } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
 import { LOCALE } from "../lib/i18n";
 import { useOnline } from "../components/SyncIndicator";
 import { apiMessage, ConfirmDialog, CopyLink, PasswordField } from "../components/comptes/ComptesUI";
+import { ListeEffacement } from "../components/comptes/ListeEffacement";
 import { PASSWORD_MIN } from "../lib/password-strength";
 import { MonHistorique } from "./MonHistorique";
 import { accord } from "../lib/i18n/accord";
@@ -177,6 +179,50 @@ function SessionsSection() {
   );
 }
 
+const TEXTES_SUIVI: Readonly<Record<SuiviExport, string>> = {
+  connexion: "En attente d’un autre export depuis cette connexion. Votre tour vient ensuite : gardez cette page ouverte.",
+  serveur: "En attente : d’autres exports sont en cours. Gardez cette page ouverte.",
+  preparation: "Préparation en cours. Cela peut durer quelques minutes : gardez cette page ouverte.",
+};
+
+/** Export de toutes les données : le mot de passe donne un billet, le billet donne l'archive. */
+function ExportComplet() {
+  const online = useOnline();
+  const [password, setPassword] = useState("");
+  const [suivi, setSuivi] = useState<SuiviExport>("preparation");
+  const prepare = useMutation({
+    mutationFn: () => {
+      setSuivi("preparation");
+      return accountApi.prepareExport(password, setSuivi);
+    },
+    onSuccess: ({ billet }) => {
+      setPassword("");
+      const lien = document.createElement("a");
+      lien.href = accountApi.exportUrl(billet);
+      lien.download = "";
+      lien.click();
+    },
+  });
+  const err = prepare.error;
+  // L'attente se dit telle quelle ; les autres 429 sont des essais de mot de passe trop nombreux.
+  const refus = err instanceof ApiError && (err.code === "export_busy" || err.code === "export_too_large") && err.serverMessage ? err.serverMessage : apiMessage(err, "L’export n’a pas pu être préparé.");
+  return (
+    <>
+      <form className="account-form" onSubmit={(e: FormEvent) => { e.preventDefault(); prepare.mutate(); }}>
+        <label htmlFor="export-password">Mot de passe, pour exporter</label>
+        <input id="export-password" type="password" autoComplete="current-password" required disabled={prepare.isPending} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <button type="submit" className="button-secondary" disabled={!online || !password || prepare.isPending} data-account-export>Exporter toutes mes données (ZIP)</button>
+      </form>
+      <p><small>Projets, planches, sites, cartes, études, fichiers, messages et journal.</small></p>
+      <div role="status" data-account-export-state={prepare.status}>
+        {prepare.isPending && <p className="h7-muted" data-account-export-suivi={suivi}>{TEXTES_SUIVI[suivi]}</p>}
+        {prepare.isSuccess && <p className="h7-muted">Archive prête : le téléchargement commence.</p>}
+      </div>
+      {prepare.isError && <Status ok={false}>{refus}</Status>}
+    </>
+  );
+}
+
 function EmailAndExport() {
   const { user } = useAuth();
   const online = useOnline();
@@ -193,11 +239,8 @@ function EmailAndExport() {
         Adresse : <span translate="no">{user?.email}</span> — {user?.emailVerified ? "confirmée" : "non confirmée"}{" "}
         {!user?.emailVerified && <button type="button" className="button-secondary" disabled={!online || verify.isPending} onClick={() => verify.mutate()}>Recevoir un lien de confirmation</button>}
       </p>
-      <p>
-        <a className="button-secondary" href={accountApi.exportUrl} download data-account-export>Exporter mes données (JSON)</a>{" "}
-        <small>Profil, projets, appartenances, commentaires rédigés, sessions et journal d’audit vous concernant.</small>
-      </p>
       {msg && <Status ok={msg.ok}>{msg.text}</Status>}
+      <ExportComplet />
     </div>
   );
 }
@@ -212,6 +255,14 @@ function DeleteAccount() {
   const [projects, setProjects] = useState<{ id: string; code: string; name: string }[]>([]);
   /** Lien d'annulation rendu quand aucun courriel n'a pu partir (D-1) : affiché avant la déconnexion. */
   const [cancelLink, setCancelLink] = useState<string | null>(null);
+  /** La connexion sera bloquée ensuite : la boîte se ferme et mène au champ de l'export, sans rien programmer. */
+  const versExport = (e: MouseEvent) => {
+    e.preventDefault();
+    flushSync(() => setOpen(false));
+    const champ = document.getElementById("export-password");
+    champ?.scrollIntoView({ block: "center" });
+    champ?.focus({ preventScroll: true });
+  };
   const leave = async () => { await logout(); navigate("/connexion", { replace: true }); };
   const m = useMutation({
     mutationFn: () => accountApi.deleteAccount(password),
@@ -229,7 +280,7 @@ function DeleteAccount() {
   return (
     <div className="account-subsection" data-account-delete>
       <h3>Supprimer mon compte</h3>
-      <p>La suppression est programmée à 30 jours : la connexion est bloquée aussitôt, un lien d’annulation vous est envoyé. Ensuite, vos données personnelles sont anonymisées de façon irréversible ; vos commentaires et révisions restent attribués à « Compte supprimé ». Exportez vos données avant.</p>
+      <p>La suppression est programmée à 30 jours : la connexion est bloquée et vos liens de partage se ferment aussitôt, un lien d’annulation vous est envoyé. Ensuite, votre travail est effacé de façon irréversible ; la confirmation dit ce qui reste. Exportez vos données avant.</p>
       <form className="account-form" onSubmit={(e: FormEvent) => { e.preventDefault(); setOpen(true); }}>
         <label htmlFor="delete-password">Mot de passe</label>
         <input id="delete-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -248,7 +299,9 @@ function DeleteAccount() {
       )}
       {open && (
         <ConfirmDialog title="Supprimer votre compte ?" confirmLabel="Programmer la suppression" danger busy={m.isPending} onClose={() => setOpen(false)} onConfirm={() => m.mutate()}>
-          <p>Votre compte sera bloqué dès maintenant et anonymisé dans 30 jours, sauf annulation par le lien reçu par courriel.</p>
+          <p>Dès maintenant : votre connexion est bloquée et vos liens de partage se ferment. Dans 30 jours, sauf annulation par le lien reçu par courriel :</p>
+          <ListeEffacement pour="titulaire" />
+          <p><a href="#export-password" data-export-avant onClick={versExport}>Exportez vos données avant.</a></p>
         </ConfirmDialog>
       )}
     </div>

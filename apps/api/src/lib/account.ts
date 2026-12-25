@@ -18,7 +18,8 @@ const HOUR = 3_600_000;
 export const TOKEN_TTL_MS: Record<AccountTokenPurpose, number> = {
   verify_email: 24 * HOUR,
   reset_password: 1 * HOUR,
-  cancel_deletion: 30 * 24 * HOUR,
+  // Un jour de plus que le délai : un avis d'administrateur parti plus tard que la demande reporte d'autant l'effacement.
+  cancel_deletion: 31 * 24 * HOUR,
 };
 export const INVITATION_TTL_MS = 7 * 24 * HOUR;
 export const DELETION_GRACE_MS = 30 * 24 * HOUR;

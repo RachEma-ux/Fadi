@@ -59,7 +59,8 @@ export function estSessionPerdue(err: unknown): err is ApiError {
   return err instanceof ApiError && err.status === 401 && err.code === "authentication_required";
 }
 
-export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+/** `lire` : lecture d'une réponse réussie (JSON par défaut). */
+export async function request<T>(path: string, init?: RequestInit, lire?: (res: Response) => Promise<T>): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
@@ -81,6 +82,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (res.status === 204) {
     return undefined as T;
   }
+  if (res.ok && lire) return lire(res);
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     const code = (body && typeof body === "object" && "error" in body ? String((body as { error: unknown }).error) : null) ?? `http_${res.status}`;
@@ -90,6 +92,30 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw err;
   }
   return body as T;
+}
+/** Où en est l'export demandé : retenu par un export de la même connexion, par ceux des autres, ou en préparation. */
+export type SuiviExport = "connexion" | "serveur" | "preparation";
+
+/** Lit les lignes de suivi de la préparation jusqu'à la dernière, qui porte le billet ou le refus. */
+export async function lireSuiviExport(res: Response, dire: (suivi: SuiviExport) => void): Promise<{ billet: string }> {
+  const lecteur = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let reste = "";
+  let fin: { billet?: string; error?: string; message?: string; status?: number } = {};
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    const lignes = (reste + (value ?? "")).split("\n");
+    reste = done ? "" : lignes.pop()!;
+    for (const l of lignes) {
+      if (!l) continue;
+      const o = JSON.parse(l) as typeof fin & { suivi?: SuiviExport };
+      if (o.suivi) dire(o.suivi);
+      else fin = o;
+    }
+    if (done) break;
+  }
+  if (fin.billet) return { billet: fin.billet };
+  // Aucune dernière ligne : la connexion a été coupée en route.
+  throw new ApiError(fin.status ?? 502, fin.error ?? "export_interrupted", fin.message ?? null, fin);
 }
 /** Même appel, pour les modules d'API voisins (journal d'activité, `lib/journal-activite.ts`). */
 export { request as apiRequest };
@@ -363,10 +389,21 @@ export interface AdminUser {
 export interface AdminUsersPage { users: AdminUser[]; total: number; page: number; pageSize: number }
 /** `hideTest` : comptes de test des recettes (domaines réservés) masqués par le serveur (UM-31). */
 export interface AdminUsersFilters { q?: string; status?: AdminStatus | ""; role?: "user" | "admin" | ""; page?: number; pageSize?: number; hideTest?: boolean }
+/** Ce qui reste en base des comptes fermés : des nombres de lignes, jamais une adresse, un nom ni un contenu. */
+export interface ReleveComptesFermes {
+  comptesFermes: number; suppressionsEnAttente: number; effacementsProgrammes: number;
+  aEffacer: Record<"planches" | "sites" | "geodata" | "etudes" | "liens" | "preferences", number>;
+  garde: Record<"etudes" | "contributions" | "journaux", number>;
+  tablesNonLues: number; releveLe: string;
+}
 /** Corbeille (UM-27) : compte en suppression programmée, restaurable jusqu'à son anonymisation. `status` = statut antérieur. */
 export interface AdminTrashItem {
   id: string; email: string; displayName: string | null; platformRole: "user" | "admin"; status: "active" | "suspended";
   deletionRequestedAt: string; anonymisationAt: string; sharedProjects: number;
+  /** Personne prévenue de l'effacement complet ; sinon le traitement précédent s'applique, sauf avis encore en file. */
+  effacementComplet: boolean; avisEnAttente: boolean;
+  /** Demandé par la personne : « Anonymiser maintenant » garde l'effacement promis, à la date prévue. */
+  effacementMaintenu: boolean;
   requestedBy: { kind: "user" | "admin"; actorId: string | null; actorEmail: string | null } | null;
 }
 export interface AdminAuditEntry { id: number; action: string; actorId: string | null; targetType: string | null; targetId: string | null; metadata: Record<string, unknown>; ip: string | null; createdAt: string }
@@ -512,8 +549,14 @@ export const accountApi = {
   mfaEnable: (password: string, code: string) => request<{ enabled: true; recoveryCodes: string[] }>("/auth/me/mfa/enable", json(withLocale({ password, code }))),
   mfaDisable: (password: string, code: string) => request<{ enabled: false }>("/auth/me/mfa/disable", json(withLocale({ password, code }))),
   mfaRecoveryCodes: (password: string, code: string) => request<{ recoveryCodes: string[] }>("/auth/me/mfa/recovery-codes", json({ password, code })),
-  exportUrl: "/auth/me/export",
-  deleteAccount: (password: string) => request<{ deletionAt: string; mail: { queued: boolean; link?: string } }>("/auth/me", { method: "DELETE", body: JSON.stringify(withLocale({ password, confirm: "SUPPRIMER" })) }),
+  /** Prépare l'archive du compte ; la réponse arrive quand elle est prête. Le billet ne sert qu'une fois. */
+  prepareExport: (password: string, dire: (suivi: SuiviExport) => void) => {
+    const init = json({ password });
+    return request<{ billet: string }>("/auth/me/export/complet", { ...init, headers: { ...init.headers, Accept: "application/x-ndjson, application/json" } },
+      (res) => (res.headers.get("Content-Type")?.includes("x-ndjson") ? lireSuiviExport(res, dire) : res.json() as Promise<{ billet: string }>));
+  },
+  exportUrl: (billet: string) => `/auth/me/export/complet?billet=${encodeURIComponent(billet)}`,
+  deleteAccount: (password: string) => request<{ deletionAt: string; mail: { queued: boolean; link?: string } }>("/auth/me", { method: "DELETE", body: JSON.stringify(withLocale({ password, confirm: "SUPPRIMER", effacement: "complet" })) }),
   // --- Administration (404 pour un non-administrateur, 403 `mfa_required` sans double authentification) ---
   adminUsers: (f: AdminUsersFilters) => request<AdminUsersPage>(`/admin/users${query({ q: f.q, status: f.status, role: f.role, page: f.page, pageSize: f.pageSize, hideTest: f.hideTest ? "true" : "false" })}`),
   adminUser: (id: string) => request<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}`),
@@ -523,8 +566,9 @@ export const accountApi = {
   adminSuspend: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/suspend`, json(withLocale({}))),
   adminReactivate: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/reactivate`, { method: "POST" }),
   adminRevokeSessions: (id: string) => request<{ revoked: number }>(`/admin/users/${encodeURIComponent(id)}/revoke-sessions`, { method: "POST" }),
-  adminDelete: (id: string) => request<{ deletionAt: string; mail?: { queued: boolean; link?: string } }>(`/admin/users/${encodeURIComponent(id)}`, { method: "DELETE", body: JSON.stringify(withLocale({})) }),
-  adminTrash: () => request<{ graceDays: number; items: AdminTrashItem[] }>("/admin/trash"),
+  adminDelete: (id: string) => request<{ deletionAt: string; effacementComplet: boolean; mail?: { queued: boolean; link?: string } }>(`/admin/users/${encodeURIComponent(id)}`, { method: "DELETE", body: JSON.stringify(withLocale({ effacement: "complet" })) }),
+  adminClosedAccounts: () => request<ReleveComptesFermes>("/admin/trash/closed"),
+  adminTrash: () => request<{ graceDays: number; closedAccounts: number; items: AdminTrashItem[] }>("/admin/trash"),
   adminRestore: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/restore`, { method: "POST" }),
   adminAnonymize: (id: string, confirmEmail: string) => request<{ anonymized: true; userId: string }>(`/admin/users/${encodeURIComponent(id)}/anonymize`, json({ confirmEmail })),
   adminInvite: (email: string, locale: Langue = LANGUE) => request<InvitationCreated>("/admin/users/invitations", json({ email, locale })),

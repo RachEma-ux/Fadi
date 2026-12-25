@@ -39,6 +39,7 @@ export const RETIRES = mots(`
  */
 export type Document = "compose" | "image" | "copie" | "export" | "partage" | "refuse";
 export const DOCUMENTS: Readonly<Record<string, Document>> = {
+  "POST /auth/me/export/complet": "copie",
   "GET /projects/:projectId/archive": "export",
   "GET /projects/:projectId/steps/harmonie/rapport": "export",
   "GET /projects/:projectId/steps/:stepNumber/harmonie/rapport": "export",
@@ -977,12 +978,14 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "POST /auth/invitations/decline",
       "POST /auth/activate",
       "GET /auth/me/export",
+      "POST /auth/me/export/complet",
+      "GET /auth/me/export/complet",
       "DELETE /auth/me",
       "POST /auth/cancel-deletion",
     ],
     champs: mots(`
-      absoluteExpiresAt accepted accountExists adminEnabled atelierRevision auditLog cancelled changed comments
-      declined deletedAt deletionAt emailVerified emailVerifiedAt enabled entries exportedAt family ip lastLoginAt
+      absoluteExpiresAt accepted accountExists adminEnabled atelierRevision auditLog billet cancelled changed comments
+      declined deletedAt deletionAt emailVerified emailVerifiedAt enabled entries exportedAt family ip lastLoginAt limiteOctets
       lastSeenAt locale memberships metadata mfaEnabled mfaRequired mfaVerified nextCursor notificationPreferences
       openObservations openTasks organizationJobTitle organizationName organizationRole otpauthUri passwordChangedAt
       payloadHash pendingWork platformRole projectsOwned qrSvg recoveryCodes recoveryCodesRemaining refusal required
@@ -1069,6 +1072,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "DELETE /admin/users/:userId",
       "GET /admin/invitations",
       "GET /admin/trash",
+      "GET /admin/trash/closed",
       "GET /admin/users",
       "GET /admin/users/:userId",
       "PATCH /admin/users/:userId/role",
@@ -1081,10 +1085,11 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "POST /admin/users/invitations",
     ],
     champs: mots(`
-      actorEmail anonymisationAt anonymized audit deletionAt deletionRequestedAt emailVerified graceDays ip
-      items lastLoginAt lastSeenAt metadata mfaEnabled organizationJobTitle organizationName organizationRole
-      page pageSize platformRole projectsCount requestedBy resent reviewPackage revoked revokedAt
-      selfControlAllowed selfSignup sessions sharedProjects supportGrants targetType user userAgent users
+      actorEmail aEffacer anonymisationAt anonymized audit avisEnAttente closedAccounts comptesFermes contributions
+      deletionAt deletionRequestedAt effacementComplet effacementMaintenu effacementsProgrammes emailVerified etudes garde
+      geodata graceDays ip items journaux lastLoginAt lastSeenAt liens metadata mfaEnabled organizationJobTitle organizationName organizationRole
+      page pageSize planches platformRole preferences projectsCount releveLe requestedBy resent reviewPackage revoked revokedAt
+      selfControlAllowed selfSignup sessions sharedProjects sites supportGrants suppressionsEnAttente tablesNonLues targetType user userAgent users
     `),
     libres: mots("metadata"),
   },
@@ -1182,7 +1187,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
 /** Champs des messages des canaux en direct (`MessageServeur`, `MessageServeurDessin`) : identifiants et vues locales. */
 export const CANAUX = mots(`
   affichage at audience auteurId battementMs camera code commentId connecte connexionId connexions de droit espace
-  evenement expireLe fov genre h height hote hoteId id inference message nature nom objectIds outil par participants
+  evenement expireLe fov genre h height hote hoteId id inference le message nature nom objectIds outil par participants parti
   plan point points portee position presentateurId projection publicationId reprise resynchronise revisionId roles
   saisie seq session sessionId statut studyId suit target titre type userId v variantId vue w x y z
 `);

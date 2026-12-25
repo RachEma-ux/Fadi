@@ -169,6 +169,13 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     const rejeu=await h.post(`${url}/operations`).send(donnees);
     expect(rejeu.status).toBe(200);
     expect(rejeu.body).toMatchObject({seq:1,rejoue:true});
+    // Même proposition sous un autre identifiant de requête : la même opération. Identifiant repris pour autre chose : refusé.
+    expect((await h.post(`${url}/operations`).send({...donnees,requestId:"f233-autre-essai"})).body).toMatchObject({seq:1,rejoue:true});
+    const {propositionAgent,...sansProposition}=donnees;
+    for(const autre of [sansProposition,{...donnees,propositionAgent:{...propositionAgent,id:"00000000-0000-4000-8000-000000000001"}}]){
+      const r=await h.post(`${url}/operations`).send(autre);
+      expect([r.status,r.body.error]).toEqual([409,"demande_differente"]);
+    }
     const etat=await request(app).post("/mcp/planche").set("Authorization",`Bearer ${jet.body.jeton}`)
       .send({jsonrpc:"2.0",id:2,method:"tools/call",params:{name:"planche_proposition_etat",arguments:{plancheId:"brouillon",propositionId:id}}});
     expect(etat.body.result.structuredContent.etat).toBe("appliquee");
@@ -211,6 +218,18 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     expect(g.body).toMatchObject({ droit: "dessine", operations: [] });
     expect(Object.keys(g.body.modeleBase.racine.faces)).toHaveLength(1);
     expect((await d.editeur.client.get(url)).body.sessions.map((s: { id: string }) => s.id)).toEqual([d.session]);
+  });
+
+  it("un membre qui n'est pas invité reçoit partout la même réponse que pour une session inexistante", async () => {
+    const d = await decor(), c = d.editeur.client, url = `/projects/${d.projet}/sessions-dessin`;
+    const gestes = (id: string) => [
+      c.get(`${url}/${id}`), c.post(`${url}/${id}/participants`).send({ userId: d.lecteur.id }),
+      c.patch(`${url}/${id}/participants/${d.lecteur.id}`).send({ droit: "lecture" }),
+      c.delete(`${url}/${id}/participants/${d.lecteur.id}`), c.delete(`${url}/${id}/participants/${d.editeur.id}`),
+      c.post(`${url}/${id}/clore`).send({}), c.post(`${url}/${id}/reservations`).send({ genre: "objet", cible: "g1" }),
+      c.delete(`${url}/${id}/reservations/objet/g1`),
+    ];
+    for (const id of [d.session, "sd_inconnue"]) for (const r of await Promise.all(gestes(id))) expect([r.status, r.body]).toEqual([404, { error: "not_found", message: "Session de dessin introuvable." }]);
   });
 
   it("opérations dans l'ordre d'arrivée : la seconde, tracée sur la même base, est reportée ; conflit refusé ; lecture seule refusée", async () => {
@@ -267,7 +286,7 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     expect((await d.editeur.client.post(`${url}/clore`).send({})).status).toBe(403);
     const c = await d.hote.client.post(`${url}/clore`).send({});
     expect(c.body.session.statut).toBe("close");
-    expect((await d.editeur.client.post(`${url}/operations`).send({ baseSeq: 4, delta: a, libelle: "x", requestId: "op-5" })).status).toBe(403);
+    expect((await d.editeur.client.post(`${url}/operations`).send({ baseSeq: 4, delta: a, libelle: "x", requestId: "op-5" })).status).toBe(409);
     expect((await d.editeur.client.get(`/projects/${d.projet}/sessions-dessin`)).body.sessions).toEqual([]);
   });
   it("F19, lot 4 : réserver un objet ; l'opération d'un autre qui le touche est refusée ; l'auteur change librement ; libérer, retirer (hôte), départ", async () => {
@@ -303,5 +322,111 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     expect((await d.editeur.client.post(`${url}/reservations`).send({ genre: "objet", cible: occ })).status).toBe(201);
     expect((await d.editeur.client.delete(`${url}/participants/${d.editeur.id}`)).status).toBe(204);
     expect((await d.hote.client.get(url)).body.reservations).toEqual([]);
+  });
+
+  /** Session ouverte par l'éditeur (Léa) dans le projet de l'hôte du décor, un lecteur invité et un trait enregistré. */
+  async function orpheline() {
+    const d = await decor();
+    const liste = `/projects/${d.projet}/sessions-dessin`;
+    await pool.query("UPDATE users SET display_name = 'Marie Dupont' WHERE id = $1", [d.hote.id]);
+    const o = await d.editeur.client.post(liste).send({ plancheId: "esquisse", nom: "Esquisse nord", modele: d.base, requestId: "req-n" });
+    expect(o.status).toBe(201);
+    const id = o.body.session.id as string;
+    expect((await d.editeur.client.post(`${liste}/${id}/participants`).send({ userId: d.lecteur.id })).status).toBe(201);
+    const delta = differencePlanche(d.base, rectangle(d.base, 2))!;
+    expect((await d.editeur.client.post(`${liste}/${id}/operations`).send({ baseSeq: 0, delta, libelle: "Rectangle", requestId: "op-1" })).status).toBe(201);
+    const traits = async () => (await pool.query("SELECT s.modele_base, o.seq, o.auteur_id, o.libelle, o.delta FROM sandbox_sessions_dessin s JOIN sandbox_sessions_dessin_operations o ON o.session_id = s.id WHERE s.id = $1 ORDER BY o.seq", [id])).rows;
+    return { ...d, liste, id, clore: `${liste}/${id}/clore`, delta, traits };
+  }
+  const finir = (projet: string, compteId: string, statut: "terminee" | "suspendue") => pool.query(
+    "UPDATE project_participations pp SET status = $3, ends_on = CASE WHEN $3 = 'terminee' THEN current_date END FROM people pe WHERE pe.id = pp.person_id AND pp.project_id = $1 AND pe.user_id = $2", [projet, compteId, statut]);
+
+  it("session sans hôte : le propriétaire, non invité, la clôt ; les traits restent ; chaque participant lit par qui et quand", async () => {
+    const d = await orpheline();
+    // L'hôte est là : le propriétaire ne voit ni ne clôt une session où il n'est pas invité.
+    expect((await d.hote.client.get(d.liste)).body.sansHote).toEqual([]);
+    expect((await d.hote.client.post(d.clore).send({})).status).toBe(404);
+    await pool.query("UPDATE users SET status = 'closed', display_name = 'Compte supprimé' WHERE id = $1", [d.editeur.id]);
+    const avantCloture = await d.traits();
+    const l = await d.hote.client.get(d.liste);
+    expect(l.body.sansHote).toHaveLength(1);
+    expect(Object.keys(l.body.sansHote[0]).sort()).toEqual(["creeLe", "hote", "id", "nom"]);
+    expect(l.body.sansHote[0]).toMatchObject({ id: d.id, nom: "Esquisse nord", hote: "Compte supprimé" });
+    expect((await d.hote.client.get(`${d.liste}/${d.id}`)).status).toBe(404);
+    // Un membre ne voit pas la liste du propriétaire et ne clôt pas ; un tiers ne voit rien.
+    const membre = await d.lecteur.client.get(d.liste);
+    expect(membre.body.sansHote).toEqual([]);
+    expect(membre.body.sessions).toHaveLength(1);
+    expect((await d.lecteur.client.get(`${d.liste}/${d.id}`)).body.participants.filter((p: { parti?: boolean }) => p.parti).map((p: { userId: string }) => p.userId)).toEqual([d.editeur.id]);
+    expect((await d.lecteur.client.post(d.clore).send({})).status).toBe(403);
+    expect((await d.tiers.client.post(d.clore).send({})).status).toBe(404);
+    // Deux clôtures en même temps : une seule compte, la seconde rend la même.
+    const [a, b] = await Promise.all([d.hote.client.post(d.clore).send({}), d.hote.client.post(d.clore).send({})]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(a.body.session.cloture.par).toBe("Marie Dupont");
+    expect(b.body.session.cloture).toEqual(a.body.session.cloture);
+    // Non invité : ni Planche, ni hôte, ni nombre d'opérations dans la réponse.
+    expect(Object.keys(a.body.session).sort()).toEqual(["cloture", "id", "nom", "statut"]);
+    // Une clôture de plus ne réécrit pas l'heure, à la microseconde de la base.
+    const heure = async () => (await pool.query("SELECT close_le::text AS le FROM sandbox_sessions_dessin WHERE id = $1", [d.id])).rows[0].le as string;
+    const fixee = await heure();
+    expect((await d.hote.client.post(d.clore).send({})).status).toBe(200);
+    expect(await heure()).toBe(fixee);
+    expect(await d.traits()).toEqual(avantCloture);
+    const apres = await d.lecteur.client.get(d.liste);
+    expect(apres.body.sessions).toEqual([]);
+    expect(apres.body.closes).toEqual([{ id: d.id, nom: "Esquisse nord", ...a.body.session.cloture }]);
+    expect((await d.lecteur.client.get(`${d.liste}/${d.id}`)).body).toMatchObject({ session: { statut: "close", cloture: a.body.session.cloture }, operations: [{ auteurId: d.editeur.id }] });
+    // Le propriétaire n'y participait pas : elle quitte sa liste et rien d'autre ne lui en est montré.
+    expect((await d.hote.client.get(d.liste)).body).toMatchObject({ sansHote: [], closes: [] });
+  });
+
+  it("session sans hôte : hôte retiré du projet, oui ; compte ou participation suspendus, non ; hôte revenu, non", async () => {
+    const d = await orpheline();
+    const sansHote = async () => ((await d.hote.client.get(d.liste)).body.sansHote as unknown[]).length;
+    await pool.query("UPDATE users SET status = 'suspended' WHERE id = $1", [d.editeur.id]);
+    expect(await sansHote()).toBe(0);
+    await pool.query("UPDATE users SET status = 'active' WHERE id = $1", [d.editeur.id]);
+    await finir(d.projet, d.editeur.id, "suspendue");
+    expect(await sansHote()).toBe(0);
+    expect((await d.hote.client.post(d.clore).send({})).status).toBe(404);
+    await finir(d.projet, d.editeur.id, "terminee");
+    expect(await sansHote()).toBe(1);
+    expect((await partager(d.hote.client, d.projet, "dessin-editeur@example.com", "lecteur")).status).toBe(201);
+    expect(await sansHote()).toBe(0);
+    expect((await d.hote.client.post(d.clore).send({})).status).toBe(404);
+    // Revenu en lecture et sans l'export, l'hôte clôt quand même la sienne, sans recevoir le nom du dessin ni mention du propriétaire.
+    const c = await d.editeur.client.post(d.clore).send({});
+    expect([c.status, c.body]).toEqual([204, {}]);
+    await exportAccordeEnBase(d.projet, d.editeur.id, true);
+    const encore = (await d.editeur.client.post(d.clore).send({})).body.session;
+    expect(encore).toMatchObject({ statut: "close" });
+    expect(encore.cloture).toBeUndefined();
+    expect((await d.lecteur.client.get(d.liste)).body.closes).toEqual([]);
+  });
+
+  it("session sans hôte : propriétaire invité, hôte présent = 403 ; une opération envoyée pendant la clôture est enregistrée ou refusée, jamais perdue", async () => {
+    const d = await orpheline();
+    expect((await d.editeur.client.post(`${d.liste}/${d.id}/participants`).send({ userId: d.hote.id })).status).toBe(201);
+    const refus = await d.hote.client.post(d.clore).send({});
+    expect([refus.status, refus.body.error]).toEqual([403, "hote_present"]);
+    await finir(d.projet, d.editeur.id, "terminee");
+    const suite = differencePlanche(d.base, rectangle(d.base, 6))!;
+    const [op, c] = await Promise.all([
+      d.hote.client.post(`${d.liste}/${d.id}/operations`).send({ baseSeq: 0, delta: suite, libelle: "Rectangle", requestId: "op-m" }),
+      d.hote.client.post(d.clore).send({}),
+    ]);
+    expect(c.body.session.cloture.par).toBe("Marie Dupont");
+    expect([201, 409]).toContain(op.status);
+    const tard = await d.hote.client.post(`${d.liste}/${d.id}/operations`).send({ baseSeq: 0, delta: suite, libelle: "Rectangle", requestId: "op-n" });
+    expect([tard.status, tard.body.error]).toEqual([409, "session_close"]);
+    // Invité, le propriétaire garde la fiche entière ; l'hôte revenu, clore encore est sans effet et sans refus.
+    expect(typeof c.body.session.plancheId).toBe("string");
+    expect((await partager(d.hote.client, d.projet, "dessin-editeur@example.com", "editeur")).status).toBe(201);
+    expect((await d.hote.client.post(d.clore).send({})).body.session.cloture).toEqual(c.body.session.cloture);
+    expect(await d.traits()).toHaveLength(op.status === 201 ? 2 : 1);
+    // L'heure et l'auteur ne changent plus ; le nom suit la fiche du compte.
+    await pool.query("UPDATE users SET display_name = 'Compte supprimé' WHERE id = $1", [d.hote.id]);
+    expect((await d.lecteur.client.get(d.liste)).body.closes).toEqual([{ id: d.id, nom: "Esquisse nord", par: "Compte supprimé", le: c.body.session.cloture.le }]);
   });
 });

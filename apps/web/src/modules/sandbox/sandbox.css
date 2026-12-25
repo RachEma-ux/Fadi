@@ -8700,6 +8700,48 @@
   flex-direction: column;
   gap: 0.2rem;
 }
+.sandbox-planche .planche-session-champ select {
+  min-height: 44px;
+}
+/* Le titre et la croix restent en haut quand le panneau défile. */
+.sandbox-planche [data-planche-panneau="session-dessin"] .canevas-panneau-tete {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--flottant-fond);
+}
+/* Listes pliées hors session : titre et résumé toujours visibles. */
+.sandbox-planche .planche-session-liste {
+  border-top: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-session-liste > summary {
+  min-height: 44px;
+  padding: 0.4rem 0;
+  box-sizing: border-box;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.sandbox-planche .planche-session-liste-titre {
+  font-weight: 600;
+}
+.sandbox-planche .planche-session-liste-resume {
+  color: var(--atelier-doux);
+  white-space: nowrap;
+}
+.sandbox-planche .planche-session-etat-dessous {
+  display: none;
+}
+@media (max-width: 540px) {
+  /* Le raccourci clavier prendrait deux lignes au titre et ferait déborder le panneau. */
+  .sandbox-planche [data-planche-panneau="session-dessin"] .planche-panneau-raccourci,
+  .sandbox-planche .planche-session-etat {
+    display: none;
+  }
+  .sandbox-planche .planche-session-etat-dessous {
+    display: block;
+    color: var(--atelier-doux);
+  }
+}
 .sandbox-planche .planche-session-sous-titre {
   margin: 0.6rem 0 0.2rem;
   font-size: 0.85rem;

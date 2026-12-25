@@ -390,3 +390,9 @@ par la session d'exploitation du VPS.
 
 - Critères de l'Issue testés et documentés.
 - Décisions validées, documentation et `HANDOFF.md` mis à jour.
+
+## Checkpoint 2026-12-25 (compte et session, non fusionné)
+
+- Branche `claude/project-thread-jhk8tw-compte-session` sur `main` `3e49da37`. Vérifié en local : types API et web 0 ;
+  essais `donnees-compte`, courriels, garde SQL 114/114 ; essais web 1 382/1 382 ; recettes `comptes-api` et
+  `planche-a-plusieurs` vertes sur base jetable. Non joué ici : suites DB-3 (CI seulement).

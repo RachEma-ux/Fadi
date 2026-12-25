@@ -344,6 +344,14 @@ try {
   // ===== Phase 4 — export et suppression (D-5) =====
   const ex = await A.call('GET', '/auth/me/export');
   check('export JSON des données personnelles', ex.status === 200 && ex.body.profile.email === aEmail && Array.isArray(ex.body.auditLog) && ex.body.projectsOwned.some((p) => p.id === pid), ex.status);
+  const exRefus = await A.call('POST', '/auth/me/export/complet', { password: 'mauvais-mot-de-passe' });
+  check('export complet : mot de passe exigé', exRefus.status === 403 && exRefus.body?.error === 'invalid_password', exRefus);
+  const exDemande = await A.call('POST', '/auth/me/export/complet', { password: aPass3 });
+  const exChemin = `/auth/me/export/complet?billet=${encodeURIComponent(exDemande.body?.billet ?? '')}`;
+  const exComplet = await A.call('GET', exChemin);
+  check('export complet : archive ZIP', exComplet.status === 200 && typeof exComplet.body === 'string' && exComplet.body.startsWith('PK') && exComplet.body.includes('donnees/compte/profil.json') && exComplet.body.includes('LISEZMOI.txt'), exComplet.status);
+  const exRepris = await A.call('GET', exChemin);
+  check('export complet : billet à usage unique', exRepris.status === 410 && exRepris.body?.error === 'export_expired', exRepris.status);
   const own = await A.call('DELETE', '/auth/me', { password: aPass3, confirm: 'SUPPRIMER' });
   check('suppression refusée : projet partagé possédé', own.status === 409 && own.body.error === 'owns_shared_projects' && own.body.projects.some((p) => p.id === pid), own);
   const F = agent(), fe = mail('suppression'), fp = strong();

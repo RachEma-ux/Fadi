@@ -4,6 +4,9 @@ Mis à jour : 2026-10-25 (UTC).
 
 ## Point de reprise
 
+- **Session sans hôte (2026-12-25)** : même branche `claude/project-thread-jhk8tw-compte-session` — le propriétaire du
+  projet clôt une session de dessin dont l'hôte a perdu l'accès (migration 0137 `close_par`) ; l'invité d'une session doit
+  avoir le droit d'export (règle de `main`). PR **non ouverte** ; acceptation non demandée.
 - Chantier : real-time-collaboration
 - Issue : https://github.com/RachEma-ux/Fadi/issues/283
 - Branche / PR actives : `ccr-93a486a1-cbijf8`, aucune PR ouverte du chantier. RTC-1 : PR #288 ; RTC-2 : PR #289 ; RTC-3 à RTC-5 : PR #291 (`84e2be0`).

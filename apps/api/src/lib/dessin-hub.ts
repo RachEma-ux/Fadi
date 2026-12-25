@@ -155,11 +155,11 @@ export class HubDessin {
   }
 
   /** Session close par une route : chacun est prévenu, puis coupé. */
-  close(sessionId: string): void {
+  close(sessionId: string, par?: { readonly par: string; readonly le: string }): void {
     const salle = this.salles.get(sessionId);
     if (!salle) return;
     for (const c of [...salle.connexions]) {
-      this.brut(c, { v: 1, type: "session-close" }, false);
+      this.brut(c, { v: 1, type: "session-close", ...par }, false);
       this.fermer(c, FERMETURE.sessionIndisponible, "session-close");
     }
     this.salles.delete(sessionId);

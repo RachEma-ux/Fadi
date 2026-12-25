@@ -12,6 +12,21 @@ export const anonymisedEmail = (userId: string) => `deleted-${userId}@invalid`;
 /** Date d'anonymisation prévue d'un compte en suppression programmée (fin des 30 jours de grâce). */
 export const anonymisationAt = (deletionRequestedAt: Date) => new Date(deletionRequestedAt.getTime() + DELETION_GRACE_DAYS * 24 * 3_600_000);
 
+/**
+ * Effacement complet : la personne en a été prévenue après la demande en cours, par son écran ou par le courriel. Il attend
+ * alors 30 jours à compter de l'avis ; `null` sans avis, et le traitement précédent s'applique.
+ */
+export function effacementCompletLe(u: { deletionRequestedAt: Date | null; effacementAnnonceLe: Date | null }): Date | null {
+  return u.deletionRequestedAt && u.effacementAnnonceLe && u.effacementAnnonceLe >= u.deletionRequestedAt ? anonymisationAt(u.effacementAnnonceLe) : null;
+}
+
+/**
+ * « Anonymiser maintenant » sur une suppression demandée par la personne, prévenue par son écran : l'effacement promis reste
+ * dû à sa date. Prévenue par courriel, la suppression vient d'un administrateur : le traitement précédent s'applique.
+ */
+export const effacementMaintenu = (u: { deletionRequestedAt: Date | null; effacementAnnonceLe: Date | null; effacementAvisId: string | null }): boolean =>
+  effacementCompletLe(u) !== null && u.effacementAvisId === null;
+
 /** Qui a demandé la suppression, d'après l'entrée du journal qui l'a programmée (UM-27, corbeille). */
 export function deletionRequester(action: string | null | undefined): "user" | "admin" | null {
   if (action === "account.deletion.requested") return "user";

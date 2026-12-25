@@ -24,6 +24,23 @@ export interface FicheSessionDessin {
   readonly hoteId: string;
   readonly seq: number;
   readonly statut: "ouverte" | "close";
+  /** Close par le propriétaire du projet, l'hôte étant parti. */
+  readonly cloture?: ClotureSession;
+}
+
+/** Qui a clos la session, et quand (ISO). */
+export interface ClotureSession { readonly par: string; readonly le: string }
+/** Session ouverte dont l'hôte est parti (vue du propriétaire du projet, qui peut ne pas y être invité). */
+export interface SessionSansHote { readonly id: string; readonly nom: string; readonly hote: string; readonly creeLe: string }
+/** Session où l'on était invité, close par le propriétaire du projet. */
+export interface SessionClose extends ClotureSession { readonly id: string; readonly nom: string }
+
+/** « 22.12.2026 » et « 13:05 », heure suisse ; un horodatage illisible est rendu tel quel. */
+export function dateHeureSuisse(iso: string): { readonly date: string; readonly heure: string } {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return { date: iso, heure: "" };
+  const x = Object.fromEntries(new Intl.DateTimeFormat("fr-CH", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((p) => [p.type, p.value]));
+  return { date: `${x["day"]}.${x["month"]}.${x["year"]}`, heure: `${x["hour"]}:${x["minute"]}` };
 }
 
 export interface ParticipantDessin {
@@ -31,6 +48,8 @@ export interface ParticipantDessin {
   readonly nom: string;
   readonly droit: DroitDessin;
   readonly hote: boolean;
+  /** Hôte parti : compte supprimé, ou plus aucun accès au projet. */
+  readonly parti?: boolean;
   readonly connecte?: boolean;
 }
 
@@ -96,7 +115,7 @@ export interface SessionEnCours {
   readonly zero: ZeroSession | null;
 }
 
-export interface ProjetDessin { readonly id: string; readonly nom: string; readonly ecrit: boolean }
+export interface ProjetDessin { readonly id: string; readonly nom: string; readonly ecrit: boolean; readonly proprietaire: boolean }
 export interface MembreProjet { readonly userId: string; readonly email: string; readonly ecrit: boolean }
 
 // --- Couleurs des participants -------------------------------------------------------------------------------------
@@ -213,7 +232,7 @@ export class ApiSessionsDessin {
       genre: "ok",
       valeur: liste
         .filter((p) => typeof p["id"] === "string" && p["role"] !== "support")
-        .map((p) => ({ id: p["id"] as string, nom: [p["code"], p["name"]].filter((x) => typeof x === "string" && x).join(" · "), ecrit: p["role"] === "proprietaire" || p["role"] === "editeur" })),
+        .map((p) => ({ id: p["id"] as string, nom: [p["code"], p["name"]].filter((x) => typeof x === "string" && x).join(" · "), ecrit: p["role"] === "proprietaire" || p["role"] === "editeur", proprietaire: p["role"] === "proprietaire" })),
     };
   }
 
@@ -226,10 +245,10 @@ export class ApiSessionsDessin {
     return { genre: "ok", valeur: [...proprietaire, ...membres] };
   }
 
-  async sessions(projet: string): Promise<Issue<{ readonly actif: boolean; readonly sessions: readonly FicheSessionDessin[] }>> {
-    const r = await json<{ actif?: boolean; sessions?: FicheSessionDessin[] }>(this.appel, adresseSessions(projet));
+  async sessions(projet: string): Promise<Issue<{ readonly actif: boolean; readonly sessions: readonly FicheSessionDessin[]; readonly closes: readonly SessionClose[]; readonly sansHote: readonly SessionSansHote[] }>> {
+    const r = await json<{ actif?: boolean; sessions?: FicheSessionDessin[]; closes?: SessionClose[]; sansHote?: SessionSansHote[] }>(this.appel, adresseSessions(projet));
     if (r.genre !== "ok") return r;
-    return { genre: "ok", valeur: { actif: r.valeur.actif !== false, sessions: r.valeur.sessions ?? [] } };
+    return { genre: "ok", valeur: { actif: r.valeur.actif !== false, sessions: r.valeur.sessions ?? [], closes: r.valeur.closes ?? [], sansHote: r.valeur.sansHote ?? [] } };
   }
 
   ouvrir(projet: string, c: { plancheId: string; nom: string; modele: Modele; requestId: string; zero: ZeroSession }) {
@@ -256,7 +275,8 @@ export class ApiSessionsDessin {
   }
 
   clore(projet: string, id: string) {
-    return json<{ session: FicheSessionDessin }>(this.appel, `${adresseSession(projet, id)}/clore`, { method: "POST", body: "{}" });
+    // Un propriétaire non invité ne reçoit pas la Planche, l'hôte ni le nombre d'opérations.
+    return json<{ session?: Pick<FicheSessionDessin, "id" | "nom" | "statut" | "cloture"> }>(this.appel, `${adresseSession(projet, id)}/clore`, { method: "POST", body: "{}" });
   }
 
   /** (F19, lot 4) Réserver un groupe, un composant ou une balise. */
@@ -487,7 +507,7 @@ export type MessageCanalDessin =
   | { v: 1; type: "etat"; sessionId: string; seq: number; participants: (ParticipantDessin & { connecte: boolean })[] }
   | { v: 1; type: "participants"; participants: (ParticipantDessin & { connecte: boolean })[] }
   | { v: 1; type: "operation"; seq: number; de: string }
-  | { v: 1; type: "session-close" }
+  | { v: 1; type: "session-close"; par?: string; le?: string }
   | { v: 1; type: "reservations" }
   | ({ v: 1; type: "curseur"; de: string } & CurseurDistant)
   | { v: 1; type: "curseur-masque"; de: string }

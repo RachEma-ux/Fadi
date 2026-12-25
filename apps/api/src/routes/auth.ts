@@ -10,7 +10,9 @@
  *   GET    /auth/me/sessions               sessions ouvertes ; DELETE /auth/me/sessions/:id ; DELETE /auth/me/sessions (les autres)
  *   POST   /auth/me/mfa/setup|enable|disable|recovery-codes   double authentification TOTP (D-6)
  *   GET    /auth/me/history                « Mon historique » (journal d'activité filtré, phase 3 bis), curseur `before`
- *   GET    /auth/me/export                 export JSON des données personnelles (D-5)
+ *   GET    /auth/me/export                 résumé JSON des données personnelles (D-5)
+ *   POST   /auth/me/export/complet         { password } → { billet } : prépare l'archive ZIP de toutes les données du compte
+ *   GET    /auth/me/export/complet?billet= cette archive, une seule fois, dans la même session (D-5, lib/donnees-compte)
  *   DELETE /auth/me                        { password, confirm } → suppression programmée à 30 jours (D-5)
  *   POST   /auth/verify-email/request|confirm
  *   POST   /auth/forgot-password           réponse identique que le compte existe ou non
@@ -24,7 +26,7 @@
  */
 import { representedOrganizationOfMandate } from "../lib/mandate-invitations-db.js";
 import { Router, type Request, type Response } from "express";
-import rateLimit from "express-rate-limit";
+import rateLimit, { MemoryStore } from "express-rate-limit";
 import QRCode from "qrcode";
 import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -45,6 +47,7 @@ import {
   activateInvitation, createOrRenewInvitation, findInvitationByToken, INVITATION_REFUSAL_MESSAGE, invitationRefusal, invitationView, inviterAccountActive, inviterStillAuthorized, projectParticipationRefusal,
 } from "../lib/invitations.js";
 import { pendingWorkFor } from "../lib/project-invitations-db.js";
+import { ATTENTE_S, EnvoiInterrompu, envoyerExport, LIMITES_DISQUE, oublierExport, prendreExport, preparerExport, reseau, type SuiviExport } from "../lib/donnees-compte/preparation.js";
 import { organizationNameOf } from "../lib/organizations.js";
 import { newId } from "../lib/ids.js";
 import { userHistory } from "../lib/journal.js";
@@ -124,7 +127,7 @@ const publicUser = (u: ReturnType<typeof toSessionUser>) => {
  * (revue Codex de la PR #255) : des échecs simultanés ne s'écrasent pas ; la durée du verrouillage se calcule sur la valeur
  * renvoyée par la base, sous le verrou de ligne de cette même transaction. Renvoie la durée du verrouillage posé (0 sinon).
  */
-async function recordLoginFailure(req: Request, user: typeof users.$inferSelect, reason: "bad_password" | "bad_mfa_code", now = new Date()): Promise<number> {
+async function recordLoginFailure(req: Request, user: typeof users.$inferSelect, reason: "bad_password" | "bad_mfa_code" | "bad_export_password", now = new Date()): Promise<number> {
   return db.transaction(async (tx) => {
     const [row] = await tx.update(users).set({ failedLoginCount: sql`${users.failedLoginCount} + 1` }).where(eq(users.id, user.id))
       .returning({ failures: users.failedLoginCount });
@@ -832,6 +835,145 @@ authRouter.get("/me/export", async (req, res) => {
   });
 });
 
+/** Mot de passe redemandé avant l'export : 10 essais par 15 min et par compte, comme à la connexion. */
+const essaisExport = new MemoryStore();
+const cleExport = (req: Request) => `export:${req.user?.id ?? sha256Hex(req.ip ?? "")}`;
+const exportLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: Number(process.env["AUTH_IDENTIFIER_RATE_LIMIT"] ?? 10),
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: essaisExport,
+  keyGenerator: cleExport,
+  message: { error: "too_many_attempts", message: "Trop de tentatives : réessayez dans quelques minutes." },
+});
+const exportSchema = z.object({ password: passwordInput });
+const MESSAGES_ATTENTE = {
+  compte: "Un export de votre compte est déjà en cours. Réessayez dans 1 minute.",
+  serveur: "D’autres exports sont en cours. Réessayez dans 1 minute.",
+  disque: "Le serveur manque de place pour préparer votre archive. Réessayez dans 1 minute.",
+} as const;
+
+/** L'attente peut durer : redite à ce rythme, elle garde aussi la connexion ouverte à travers les relais. */
+const SUIVI_MS = 15_000;
+/**
+ * Réponse de la préparation. L'écran demande des lignes JSON (`application/x-ndjson`) : une par changement d'attente, la
+ * dernière portant le résultat, avec son code d'erreur puisque le statut est déjà parti. Sans cela, une seule réponse JSON.
+ */
+function reponseSuivie(req: Request, res: Response) {
+  const suivie = (req.headers.accept ?? "").includes("application/x-ndjson");
+  let dernier: SuiviExport | undefined;
+  let rappel: NodeJS.Timeout | undefined;
+  const ecrire = (ligne: unknown) => { if (!res.destroyed && !res.writableEnded) res.write(`${JSON.stringify(ligne)}\n`); };
+  return {
+    dire: (suivi: SuiviExport) => {
+      if (!suivie || res.destroyed) return;
+      dernier = suivi;
+      if (!rappel) {
+        res.status(200).setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+        res.setHeader("Cache-Control", "private, no-store, no-transform");
+        rappel = setInterval(() => ecrire({ suivi: dernier }), SUIVI_MS);
+        res.once("close", () => clearInterval(rappel));
+      }
+      ecrire({ suivi });
+    },
+    finir: (status: number, corps: Record<string, unknown>) => {
+      clearInterval(rappel);
+      if (!rappel) res.status(status).json(corps);
+      else {
+        ecrire(status === 200 ? corps : { ...corps, status });
+        res.end();
+      }
+    },
+    commencee: () => rappel !== undefined,
+  };
+}
+
+/** Prépare l'archive de toutes les données du compte, de ses fichiers et de ses projets ; rend un billet pour la télécharger. */
+authRouter.post("/me/export/complet", exportLimiter, async (req, res) => {
+  if (!requireUser(req, res)) return;
+  const parsed = exportSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "invalid_input" });
+    return;
+  }
+  const date = new Date();
+  const [user] = await db.select().from(users).where(eq(users.id, req.user.id)).limit(1);
+  // Un compte verrouillé par des échecs répétés l'est aussi ici ; le bon mot de passe n'y change rien et n'est pas confirmé.
+  if (user && isLocked(user.lockedUntil, date)) {
+    await verifyDummyPassword(parsed.data.password);
+    res.status(429).json({ error: "too_many_attempts", message: "Trop de tentatives : réessayez dans quelques minutes." });
+    return;
+  }
+  if (!user || !(await verifyPassword(user.passwordHash, parsed.data.password))) {
+    if (user) await recordLoginFailure(req, user, "bad_export_password", date);
+    res.status(403).json({ error: "invalid_password", message: "Mot de passe incorrect." });
+    return;
+  }
+  // Le compteur d'échecs repart, sauf sous double authentification : seule la connexion complète l'y remet à zéro.
+  if (user.failedLoginCount && !user.totpEnabledAt) await db.update(users).set({ failedLoginCount: 0, lockedUntil: null }).where(eq(users.id, user.id));
+  const reponse = reponseSuivie(req, res);
+  let fait;
+  try {
+    fait = await preparerExport(user.id, req.user.sessionId, reseau(clientIp(req)), date, () => res.destroyed, undefined, undefined, reponse.dire);
+  } catch (e) {
+    // Le navigateur a fermé la connexion pendant la préparation : il n'y a plus personne à qui répondre.
+    if (res.destroyed) return;
+    if (!reponse.commencee()) throw e;
+    // eslint-disable-next-line no-console
+    console.error(JSON.stringify({ level: "error", message: "Export personnel : préparation en échec.", detail: (e as Error).name }));
+    reponse.finir(500, { error: "internal_error" });
+    return;
+  }
+  if ("refus" in fait) {
+    // Ces refus ne sont pas des essais de mot de passe : ils ne comptent pas, même si le navigateur est parti entre-temps.
+    if (fait.refus !== "compte") await essaisExport.decrement(cleExport(req));
+    if (res.destroyed) return;
+    if (fait.refus === "taille") {
+      reponse.finir(413, { error: "export_too_large", limiteOctets: LIMITES_DISQUE.archive, message: "Vos données dépassent la taille d’une archive (2 Go). Écrivez à l’administrateur de Fadi pour les recevoir." });
+      return;
+    }
+    if (!reponse.commencee()) res.setHeader("Retry-After", String(ATTENTE_S));
+    reponse.finir(429, { error: "export_busy", message: MESSAGES_ATTENTE[fait.refus] });
+    return;
+  }
+  if (res.destroyed) {
+    await oublierExport(user.id);
+    return;
+  }
+  if (!reponse.commencee()) res.setHeader("Cache-Control", "private, no-store");
+  reponse.finir(200, { billet: fait.billet });
+});
+
+authRouter.get("/me/export/complet", async (req, res) => {
+  if (!requireUser(req, res)) return;
+  const uid = req.user.id;
+  const billet = req.query["billet"];
+  // Express sert aussi HEAD par cette route : il ne doit pas user le billet.
+  const archive = req.method === "GET" && typeof billet === "string" ? prendreExport(uid, req.user.sessionId, billet) : null;
+  if (!archive) {
+    res.status(410).json({ error: "export_expired", message: "Cette archive n’est plus disponible : redemandez l’export." });
+    return;
+  }
+  try {
+    await envoyerExport(uid, archive, res, async () => {
+      await audit(db, { actorId: uid, action: "account.export", target: { type: "user", id: uid }, metadata: { format: "complet" }, ip: clientIp(req) });
+      res.setHeader("Content-Type", "application/zip");
+      res.setHeader("Content-Length", String(archive.taille));
+      res.setHeader("Content-Disposition", `attachment; filename="fadi-mes-donnees-${new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(archive.date)}.zip"`);
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+    });
+  } catch (e) {
+    // Envoi commencé, coupé par le navigateur ou par le délai : la réponse est déjà fermée.
+    if (res.destroyed || res.headersSent) return;
+    // Rien n'est parti : l'erreur ne doit pas s'enregistrer comme une archive.
+    for (const nom of ["Content-Type", "Content-Length", "Content-Disposition"]) res.removeHeader(nom);
+    if (!(e instanceof EnvoiInterrompu)) throw e;
+    res.status(410).json({ error: "export_expired", message: "Cette archive n’est plus disponible : redemandez l’export." });
+  }
+});
+
 /** Projets possédés et partagés (au moins un membre) : à transférer avant toute suppression (D-5). */
 export async function sharedOwnedProjects(userId: string, executor: Pick<typeof db, "selectDistinct"> = db): Promise<{ id: string; code: string; name: string }[]> {
   return executor.selectDistinct({ id: projects.id, code: projects.code, name: projects.name }).from(projects)
@@ -854,9 +996,11 @@ export type DeletionRefusal =
  * Programme la suppression : sessions révoquées, connexion bloquée, courriel avec lien d'annulation (30 jours). Une seule
  * transaction, sous le verrou d'éligibilité des administrateurs (`lockAdminEligibility`) : état du compte relu et
  * verrouillé, projets partagés et garde du dernier administrateur vérifiés, puis mutation, révocation et journal. Une
- * demande refusée n'écrit rien.
+ * demande refusée n'écrit rien. `effacementAnnonce` : l'écran a dit ce qui est effacé et ce qui reste, et le courriel le
+ * redit. La personne qui demande est ainsi prévenue ; quand un administrateur demande, elle ne l'est qu'une fois ce courriel
+ * parti. Sans avis, l'échéance garde le traitement précédent et n'efface rien de plus.
  */
-export async function scheduleDeletion(userId: string, actorId: string, req: Request, action: "account.deletion.requested" | "admin.user.deletion_requested"): Promise<DeletionRefusal | { deletionAt: Date; mail: { queued: boolean; reason?: string | null | undefined }; cancelLink: string }> {
+export async function scheduleDeletion(userId: string, actorId: string, req: Request, action: "account.deletion.requested" | "admin.user.deletion_requested", effacementAnnonce: boolean): Promise<DeletionRefusal | { deletionAt: Date; mail: { queued: boolean; reason?: string | null | undefined }; cancelLink: string; effacementComplet: boolean }> {
   const locale = mailLocale(req);
   return db.transaction(async (tx) => {
     const admins = await lockAdminEligibility(tx);
@@ -867,21 +1011,25 @@ export async function scheduleDeletion(userId: string, actorId: string, req: Req
     if (shared.length) return { refusal: "owns_shared_projects" as const, projects: shared };
     if (removesLastAdmin(admins, userId)) return { refusal: "last_admin" as const };
     const now = new Date();
-    await tx.update(users).set({ deletionRequestedAt: now }).where(eq(users.id, userId));
+    await tx.update(users).set({ deletionRequestedAt: now, effacementAnnonceLe: effacementAnnonce && actorId === userId ? now : null, effacementAvisId: null }).where(eq(users.id, userId));
     const n = await revokeUserSessions(userId, null, tx);
     const agentTokens = await revokeUserAgentTokens(userId, tx);
     await audit(tx, { actorId, action, target: { type: "user", id: userId }, metadata: { revokedSessions: n, revokedAgentTokens: agentTokens }, ip: clientIp(req) });
     const token = await issueAccountToken(userId, "cancel_deletion", tx);
     const deletionAt = new Date(now.getTime() + DELETION_GRACE_MS);
     const cancelLink = publicLink(PUBLIC_PATHS.cancel_deletion, token);
-    const mail = await sendAccountMail(user.email, "deletion_scheduled", { link: cancelLink, deletionAt: formatDate(deletionAt, locale) }, locale, tx);
-    return { deletionAt, mail, cancelLink };
+    const mail = await sendAccountMail(user.email, "deletion_scheduled", {
+      link: cancelLink, deletionAt: formatDate(deletionAt, locale), effacement: effacementAnnonce ? "complet" : undefined, demandeur: actorId === userId ? undefined : "administrateur",
+    }, locale, tx);
+    const parCourriel = effacementAnnonce && actorId !== userId;
+    if (parCourriel && mail.queued && mail.id) await tx.update(users).set({ effacementAvisId: mail.id }).where(eq(users.id, userId));
+    return { deletionAt, mail, cancelLink, effacementComplet: effacementAnnonce && (!parCourriel || mail.queued) };
   });
 }
 
 authRouter.delete("/me", async (req, res) => {
   if (!requireUser(req, res)) return;
-  const parsed = z.object({ password: passwordInput, confirm: z.literal("SUPPRIMER") }).safeParse(req.body);
+  const parsed = z.object({ password: passwordInput, confirm: z.literal("SUPPRIMER"), effacement: z.literal("complet").optional() }).safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "invalid_input", message: "Saisissez votre mot de passe et le mot SUPPRIMER pour confirmer." });
     return;
@@ -891,10 +1039,10 @@ authRouter.delete("/me", async (req, res) => {
     res.status(403).json({ error: "invalid_password", message: "Mot de passe incorrect." });
     return;
   }
-  const scheduled = await scheduleDeletion(user.id, user.id, req, "account.deletion.requested");
+  const scheduled = await scheduleDeletion(user.id, user.id, req, "account.deletion.requested", parsed.data.effacement === "complet");
   if ("refusal" in scheduled) {
     if (scheduled.refusal === "owns_shared_projects") {
-      res.status(409).json({ error: "owns_shared_projects", message: "Transférez d'abord la propriété de vos projets partagés à un de leurs membres.", projects: scheduled.projects });
+      res.status(409).json({ error: "owns_shared_projects", message: "Transférez d'abord la propriété de vos projets partagés à un de leurs membres, ou supprimez-les.", projects: scheduled.projects });
     } else if (scheduled.refusal === "last_admin") {
       res.status(409).json({ error: "last_admin", message: "Vous êtes le dernier administrateur actif : désignez-en un autre avant de supprimer votre compte." });
     } else {
@@ -915,7 +1063,7 @@ authRouter.delete("/me", async (req, res) => {
  * Renvoie false si le compte n'est pas (ou plus) en suppression programmée — anonymisé compris.
  */
 export async function cancelScheduledDeletion(tx: Tx, userId: string): Promise<boolean> {
-  const rows = await tx.update(users).set({ deletionRequestedAt: null })
+  const rows = await tx.update(users).set({ deletionRequestedAt: null, effacementAnnonceLe: null, effacementAvisId: null })
     .where(and(eq(users.id, userId), inArray(users.status, ["active", "suspended"]), sql`${users.deletionRequestedAt} IS NOT NULL`)).returning({ id: users.id });
   if (!rows.length) return false;
   await tx.update(accountTokens).set({ usedAt: new Date() })
