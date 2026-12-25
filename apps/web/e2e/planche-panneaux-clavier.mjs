@@ -123,6 +123,37 @@ const icone = (page, id) => page.locator(`[data-planche-panneau-icone=${id}]`);
     check(`${panneau} : le deuxième Échap ferme, sans avertir`, e.panneau === null, JSON.stringify(e));
   }
 
+  // Depuis une recherche vide, une autre saisie laissée en cours dans le panneau est dite ; la recherche des classifications aussi.
+  await page.locator("[data-planche-vue]").focus();
+  await page.keyboard.press("r");
+  const vb = await page.locator("[data-planche-vue] canvas").first().boundingBox();
+  await page.mouse.click(vb.x + 420, vb.y + 330);
+  await page.mouse.move(vb.x + 600, vb.y + 420, { steps: 5 });
+  await page.mouse.click(vb.x + 600, vb.y + 420);
+  await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.faces).length === 1);
+  for (const t of ["Escape", " ", "Control+a", "Control+g"]) await page.keyboard.press(t);
+  await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 1);
+  const ouvrirInfo = async () => {
+    await icone(page, "info-entite").click();
+    await page.locator("[data-planche-panneau=info-entite]").waitFor();
+    await page.locator("[data-planche-panneau=info-entite] details:not([open]) > summary").evaluateAll((l) => l.forEach((x) => x.click()));
+    await chercher.waitFor();
+  };
+  const chercher = page.locator("[data-planche-info-bim-classification-chercher]").first();
+  await ouvrirInfo();
+  await chercher.fill("zz");
+  e = await echap();
+  check("Info entité : Échap vide la recherche, le panneau reste", e.panneau === "info-entite" && (await chercher.inputValue()) === "", JSON.stringify(e));
+  e = await echap();
+  check("Info entité : le deuxième Échap ferme, sans avertir", e.panneau === null, JSON.stringify(e));
+  await ouvrirInfo();
+  await page.locator("[data-planche-info-bim-ajout-nom]").first().fill("Essai en cours");
+  await chercher.click();
+  e = await echap();
+  check("Info entité : saisie en cours, Échap depuis la recherche vide prévient", e.panneau === "info-entite" && /n'est pas appliquée/.test(await page.locator("[data-planche-etat]").innerText()), JSON.stringify(e));
+  e = await echap();
+  check("Info entité : l'Échap suivant ferme", e.panneau === null, JSON.stringify(e));
+
   // --- Le bouton utilisé disparaît ; le menu par familles passe devant ---------------------------------------------------
   await icone(page, "balises").click();
   await page.evaluate(() => {

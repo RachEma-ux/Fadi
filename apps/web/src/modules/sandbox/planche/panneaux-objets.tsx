@@ -802,7 +802,7 @@ function ClassificationBim({ r, occurrence, fige, actions }: { r: RubriqueBim; o
         ))}
         {!fige && (
           <>
-            <input type="search" value={texte} maxLength={100} placeholder={t("planche.bim.classification.chercher")} aria-label={t("planche.bim.classification.chercher")} onChange={(e) => setTexte(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-planche-info-bim-classification-chercher />
+            <input type="search" value={texte} maxLength={100} placeholder={t("planche.bim.classification.chercher")} aria-label={t("planche.bim.classification.chercher")} onChange={(e) => setTexte(e.target.value)} onKeyDown={(e) => { if (e.key !== "Escape") e.stopPropagation(); }} data-planche-info-bim-classification-chercher />
             {trouve === "erreur" && <span className="planche-info-note" role="alert">{t("planche.bim.classification.erreur")}</span>}
             {trouve && trouve !== "erreur" && trouve.tables === 0 && <span className="planche-info-note" data-planche-info-bim-classification-sans-table>{t("planche.bim.classification.sans-table")}</span>}
             {trouve && trouve !== "erreur" && trouve.tables > 0 && texte.trim() !== "" && resultats.length === 0 && <span className="planche-info-note">{t("planche.bim.classification.aucun")}</span>}

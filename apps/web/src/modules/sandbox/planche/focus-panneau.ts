@@ -148,7 +148,8 @@ export function useFocusPanneaux({ racine, panneau, enCours, modele, fermer, pre
       return v !== undefined && c.isConnected && p.contains(c) && !["", v.avant].includes((c as HTMLInputElement).value) && v.modele === lire.current();
     };
     const enSaisie = [...saisis.current.keys()].some(laissee);
-    if (champTexte(cible)) {
+    // Une recherche vide n'a rien à répondre : le panneau prévient ou se ferme aussitôt.
+    if (champTexte(cible) && !recherche(cible)) {
       // Le champ répond d'abord : s'il s'est refermé, a rendu sa valeur ou garde une saisie, le panneau reste ouvert.
       const champ = cible as HTMLInputElement, valeur = champ.value;
       setTimeout(() => {
