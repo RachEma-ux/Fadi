@@ -11,7 +11,7 @@
  */
 import type { Contexte, Face, Id, Matrice4, Modele } from "./geometrie-libre.js";
 import { positionsFace } from "./geometrie-libre.js";
-import { coordonneesCalees } from "./calage-texture.js";
+import { coordonneesCalees, decalerCalage } from "./calage-texture.js";
 import { triangulerFaceControlee } from "./maillage.js";
 import type { TextureMatiere } from "./textures.js";
 import { estObjetSitue } from "./copie-sans-position.js";
@@ -110,11 +110,12 @@ function ajouterFace(c: Contexte, f: Face, p: Primitive, t: TextureMatiere | nul
   }
   if (t) {
     // Le calage est écrit dans le contexte d'origine ; les sommets ont été ramenés près de l'origine.
-    const calage = f.calage && { ...f.calage, origine: { x: f.calage.origine.x - d[0], y: f.calage.origine.y - d[1], z: f.calage.origine.z - d[2] } };
+    const calage = f.calage && decalerCalage(f.calage, { x: d[0], y: d[1], z: d[2] });
     const points = [...exterieur, ...trous.flat()];
     const uv = coordonneesCalees(exterieur, f.normale, t, calage, points) ?? points.flatMap(() => [0, 0]);
     // Motif répété : les tours entiers ne changent rien et coûteraient de la précision. glTF compte v vers le bas.
-    const u0 = Math.floor(minimum(uv, 0)), v0 = Math.floor(minimum(uv, 1));
+    // Un placement lu dans un fichier garde les siens : une autre image de la matière peut s'y répéter à un autre pas.
+    const [u0, v0] = calage?.projection === "fichier" ? [0, 1] : [Math.floor(minimum(uv, 0)), Math.floor(minimum(uv, 1))];
     for (let i = 0; i < uv.length; i += 2) p.uv.push(uv[i]! - u0, v0 - uv[i + 1]!);
   }
   for (const i of tri) p.indices.push(base + i);
@@ -194,13 +195,16 @@ export function exporterGltf(m: Modele, nom = "Planche", textures: ReadonlySet<I
     if (!mat) return undefined;
     const deja = indexMatiere.get(id);
     if (deja !== undefined) return deja;
+    // Ces valeurs de rendu ne sont pas des valeurs déclarées : le fichier le dit, et l'import de Fadi les laisse « non évaluées ».
+    const nonEvalue = (["rugosite", "metal"] as const).filter((k) => mat.surface?.[k] === undefined);
+    const fadi = { ...(textureDe(id) ? { matiere: id } : {}), ...(nonEvalue.length ? { nonEvalue } : {}) };
     const opacite = mat.opacite !== undefined && mat.opacite < 1 ? mat.opacite : 1;
     matieres.push({
       name: mat.nom,
-      pbrMetallicRoughness: { baseColorFactor: [...(textureDe(id) ? [1, 1, 1] : lineaire(mat.couleur)), opacite], metallicFactor: 0, roughnessFactor: mat.surface?.rugosite ?? 0.9 },
+      pbrMetallicRoughness: { baseColorFactor: [...(textureDe(id) ? [1, 1, 1] : lineaire(mat.couleur)), opacite], metallicFactor: mat.surface?.metal ?? 0, roughnessFactor: mat.surface?.rugosite ?? 0.9 },
       doubleSided: true,
       ...(opacite < 1 ? { alphaMode: "BLEND" } : {}),
-      ...(textureDe(id) ? { extras: { fadi: { matiere: id } } } : {}),
+      ...(Object.keys(fadi).length ? { extras: { fadi } } : {}),
     });
     indexMatiere.set(id, matieres.length - 1);
     return matieres.length - 1;

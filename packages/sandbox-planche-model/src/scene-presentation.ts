@@ -20,6 +20,7 @@
  * par Blender) ; une matière dont l'image manque garde sa couleur et est comptée. La compression de la géométrie
  * (meshopt) se fait côté application, sur le résultat de `glbDeScene`.
  */
+import type { PlacementImage } from "./surface-matiere.js";
 import { IDENTITE, type Id, type Modele } from "./geometrie-libre.js";
 import { exporterGltf, matiereTexturee } from "./echanges-gltf.js";
 import type { TypeImageTexture } from "./textures.js";
@@ -85,10 +86,10 @@ export interface ImageScene {
 }
 /** (FAB-176) Images de rugosité et de relief d'une matière, au format glTF. */
 export interface ImagesSurfaceScene {
-  /** Creux ombrés dans le rouge, rugosité dans le vert ; `rugosite` et `creux` disent ce que l'image porte. */
-  readonly rugositeEtCreux?: { readonly octets: Uint8Array; readonly type: TypeImageTexture; readonly rugosite: boolean; readonly creux: boolean };
+  /** Creux ombrés dans le rouge, rugosité dans le vert, métal dans le bleu ; `rugosite`, `creux` et `metal` disent ce que l'image porte. */
+  readonly rugositeEtCreux?: { readonly octets: Uint8Array; readonly type: TypeImageTexture; readonly rugosite: boolean; readonly creux: boolean; readonly metal?: boolean; readonly placement?: PlacementImage };
   /** Carte de normales, vert vers le haut (OpenGL). */
-  readonly relief?: { readonly octets: Uint8Array; readonly type: TypeImageTexture };
+  readonly relief?: { readonly octets: Uint8Array; readonly type: TypeImageTexture; readonly placement?: PlacementImage };
 }
 /** Images d'une matière texturée : celle de chaque version (la même peut servir aux deux). */
 export interface ImagesMatiere {
@@ -438,6 +439,8 @@ function alleger(json: Json, tableaux: Tableau[], budget: number, ecartMax: numb
 
 // ————————————————————————————————————————————————————————————— Textures
 
+export const TRANSFORMATION_TEXTURE = "KHR_texture_transform";
+
 /** Pose les images des matières repérées par l'export ; à appeler sur le résultat de `ecrireAccesseurs`, dont les vues sont celles de la géométrie. */
 function poserImages(s: GltfDecompose, images: ReadonlyMap<Id, ImageScene>): GltfDecompose {
   const vues = (s.json["bufferViews"] ??= []) as Json[];
@@ -458,6 +461,13 @@ function poserImages(s: GltfDecompose, images: ReadonlyMap<Id, ImageScene>): Glt
     }
     return i;
   };
+  let transformees = false;
+  /** (X-398) Une image importée peut se répéter à un autre pas que la couleur. */
+  const placee = (image: Pick<ImageScene, "octets" | "type"> & { readonly placement?: PlacementImage }): Json => {
+    const { placement: p } = image;
+    if (p) transformees = true;
+    return { index: textureDe(image), ...(p ? { extensions: { [TRANSFORMATION_TEXTURE]: { offset: p.decalage, scale: p.echelle } } } : {}) };
+  };
   for (const mat of (s.json["materials"] ?? []) as Json[]) {
     const id = mat["extras"]?.["fadi"]?.["matiere"] as Id | undefined;
     if (id === undefined) continue;
@@ -465,14 +475,15 @@ function poserImages(s: GltfDecompose, images: ReadonlyMap<Id, ImageScene>): Glt
     const image = images.get(id)!, pbr = mat["pbrMetallicRoughness"] as Json, { rugositeEtCreux, relief } = image.surface ?? {};
     pbr["baseColorTexture"] = { index: textureDe(image) };
     if (rugositeEtCreux) {
-      const index = textureDe(rugositeEtCreux);
+      const { rugosite, creux, metal } = rugositeEtCreux, texture = placee(rugositeEtCreux);
       // L'image remplace la valeur.
-      if (rugositeEtCreux.rugosite) Object.assign(pbr, { roughnessFactor: 1, metallicRoughnessTexture: { index } });
-      if (rugositeEtCreux.creux) mat["occlusionTexture"] = { index };
+      if (rugosite || metal) Object.assign(pbr, { ...(rugosite ? { roughnessFactor: 1 } : {}), ...(metal ? { metallicFactor: 1 } : {}), metallicRoughnessTexture: texture });
+      if (creux) mat["occlusionTexture"] = texture;
     }
-    if (relief) mat["normalTexture"] = { index: textureDe(relief) };
+    if (relief) mat["normalTexture"] = placee(relief);
   }
   if (!sources.length) return s;
+  if (transformees) s.json["extensionsUsed"] = [...((s.json["extensionsUsed"] as string[] | undefined) ?? []), TRANSFORMATION_TEXTURE];
   const bin = new Uint8Array(longueur);
   bin.set(s.bin);
   for (const x of morceaux) bin.set(x.octets, x.debut);

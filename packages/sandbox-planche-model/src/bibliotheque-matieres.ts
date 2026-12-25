@@ -32,7 +32,7 @@ import { modifierAnnotations, type Modele } from "./geometrie-libre.js";
 import { NOM_MATIERE_MAX, OPACITE_MATIERE_MIN } from "./matieres.js";
 import { lireReferenceNuancier } from "./nuanciers.js";
 import { cleImageTexture, COTE_ORIGINAL_MAX_PX, dimensionsImage, estImageTexture, estTextureMatiere, imageTextureTient, OCTETS_ORIGINAL_MAX, TEXTE_TEXTURE_MAX, textureEmbarquable, type TextureMatiere } from "./textures.js";
-import { estJour, estRugosite, estSensRelief, estSurfaceMatiere, nombreImagesSurface, type CleImageSurface, type ImageSurface, type SensRelief, type SurfaceMatiere } from "./surface-matiere.js";
+import { estJour, estRugosite, estSensRelief, estSurfaceMatiere, nombreImagesSurface, type CleImageBibliotheque, type ImageSurface, type SensRelief, type SurfaceMatiere } from "./surface-matiere.js";
 import { lireParametres, type ParametresMatiere } from "./matieres-parametriques.js";
 
 /** Bornes de forme (choix Fadi, pas des valeurs de matière) : taille du fichier et des textes. */
@@ -78,13 +78,13 @@ export interface DemandeTexture {
   readonly licence: string;
   readonly auteur?: string;
   /** (FAB-176) Images de surface nommées par la ligne. */
-  readonly surface: Readonly<Partial<Record<CleImageSurface, string>>>;
+  readonly surface: Readonly<Partial<Record<CleImageBibliotheque, string>>>;
 }
 
 const COLONNES = ["identifiant", "nom", "categorie", "couleur", "version", "source", "opacite", "epaisseur", "image", "largeur_m", "hauteur_m", "licence", "auteur", "rugosite", "image_rugosite", "image_relief", "sens_relief", "image_creux", "lue_le"] as const;
 type Colonne = (typeof COLONNES)[number];
 const OBLIGATOIRES: readonly Colonne[] = ["identifiant", "nom", "categorie", "couleur", "version", "source"];
-const COLONNES_IMAGES: Readonly<Record<CleImageSurface, Colonne>> = { imageRugosite: "image_rugosite", imageRelief: "image_relief", imageCreux: "image_creux" };
+const COLONNES_IMAGES: Readonly<Record<CleImageBibliotheque, Colonne>> = { imageRugosite: "image_rugosite", imageRelief: "image_relief", imageCreux: "image_creux" };
 /** La source est-elle un site (adresse web) ? */
 const estSite = (source: string): boolean => /https?:\/\/|\bwww\./i.test(source);
 const RE_ID = /^[a-z0-9][a-z0-9._-]*$/;
@@ -255,7 +255,7 @@ export function associerImages(lu: Extract<LectureFichierMatieres, { ok: true }>
   const refus: RefusLigneMatiere[] = [...lu.refus];
   const ecartees = new Set<string>();
   const textures = new Map<string, TextureMatiere>();
-  const surfaces = new Map<string, Partial<Record<CleImageSurface, ImageSurface>>>();
+  const surfaces = new Map<string, Partial<Record<CleImageBibliotheque, ImageSurface>>>();
   const employees = new Map<string, ImageRecue>();
   for (const d of lu.textures) {
     const lues: ImageRecue[] = [];
@@ -278,7 +278,7 @@ export function associerImages(lu: Extract<LectureFichierMatieres, { ok: true }>
       continue;
     }
     textures.set(d.cle, { ...(couleur as ImageSurface), largeur: d.largeur, hauteur: d.hauteur, licence: d.licence, ...(d.auteur ? { auteur: d.auteur } : {}) });
-    if (surface.length) surfaces.set(d.cle, Object.fromEntries(surface) as Partial<Record<CleImageSurface, ImageSurface>>);
+    if (surface.length) surfaces.set(d.cle, Object.fromEntries(surface) as Partial<Record<CleImageBibliotheque, ImageSurface>>);
     for (const img of lues) employees.set(img.empreinte, img);
   }
   const matieres = lu.matieres.flatMap((x) => {

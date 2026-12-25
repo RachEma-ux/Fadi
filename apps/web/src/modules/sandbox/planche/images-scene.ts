@@ -4,10 +4,10 @@
  * navigateur : JPEG, ou PNG si elle est translucide. Ces deux formats se lisent partout, Blender compris ; les métadonnées
  * du fichier d'origine ne sont pas reprises. Une image introuvable ou illisible est laissée : sa matière garde sa couleur.
  *
- * (FAB-176) Rugosité et creux ombrés sont réunis dans une image, au format glTF ; le relief est tourné dans le sens glTF
+ * (FAB-176) Rugosité, métal et creux ombrés sont réunis dans une image, au format glTF ; le relief est tourné dans le sens glTF
  * (OpenGL). Une de ces images introuvable est laissée seule : la couleur et les autres restent.
  */
-import { COTE_IMAGE_SCENE, colorisNeutre, imageDeTexture, matieresTextureesDeLaScene, matricesColoris, type Coloris, type Id, type ImageScene, type ImagesMatiere, type ImagesSurfaceScene, type Modele, type SurfaceMatiere } from "@parcours/sandbox-planche-model";
+import { COTE_IMAGE_SCENE, colorisNeutre, imageDeTexture, matieresTextureesDeLaScene, matricesColoris, type Coloris, type Id, type ImageScene, type ImagesMatiere, type ImagesSurfaceScene, type ImageSurface, type Modele, type SurfaceMatiere } from "@parcours/sandbox-planche-model";
 import { imageTextureBibliotheque } from "./bibliotheque-matieres-client";
 import { lireOriginal } from "./textures-client";
 
@@ -89,12 +89,15 @@ async function ecrire(image: ImageBitmap, cote: number, coloris: Coloris | null)
   return { octets: await octetsDe(c, type), type, moyenne: [somme[0]! / nombre, somme[1]! / nombre, somme[2]! / nombre] };
 }
 
-/** Rouge de l'image de creux (blanc sans elle) et vert de l'image de rugosité (blanc sans elle), dans `sortie`. */
-export function reunirRugositeEtCreux(sortie: Uint8ClampedArray, rugosite: Uint8ClampedArray | null, creux: Uint8ClampedArray | null): void {
+/**
+ * Rouge de l'image de creux (blanc sans elle), vert de l'image de rugosité (blanc sans elle) et bleu de l'image de métal,
+ * dans `sortie`. Sans image de métal, le bleu est nul, ou plein si la matière déclare un métal par un nombre (`true`).
+ */
+export function reunirRugositeEtCreux(sortie: Uint8ClampedArray, rugosite: Uint8ClampedArray | null, creux: Uint8ClampedArray | null, metal: Uint8ClampedArray | boolean = false): void {
   for (let i = 0; i < sortie.length; i += 4) {
     sortie[i] = creux ? creux[i]! : 255;
     sortie[i + 1] = rugosite ? rugosite[i]! : 255;
-    sortie[i + 2] = 0;
+    sortie[i + 2] = typeof metal === "boolean" ? (metal ? 255 : 0) : metal[i]!;
     sortie[i + 3] = 255;
   }
 }
@@ -106,19 +109,21 @@ export function inverserVert(p: Uint8ClampedArray): void {
 /** Image servie, ou `null` si elle manque ou ne se lit pas. */
 const lireSurface = async (x: { readonly empreinte: string } | undefined): Promise<ImageBitmap | null> => (x ? imageServie(x.empreinte, true).catch(() => null) : null);
 
-/** Images de rugosité, de creux et de relief d'une matière, pour chaque version. */
+const placementDe = (i: ImageSurface | null | undefined): Pick<ImageSurface, "placement"> => (i?.placement ? { placement: i.placement } : {});
+
+/** Images de rugosité, de métal, de creux et de relief d'une matière, pour chaque version. */
 async function imagesDeSurface(s: SurfaceMatiere | undefined): Promise<{ readonly complete: ImagesSurfaceScene; readonly allegee: ImagesSurfaceScene } | null> {
-  const [rugosite, creux, relief] = await Promise.all([lireSurface(s?.imageRugosite), lireSurface(s?.imageCreux), lireSurface(s?.imageRelief)]);
-  const lues = [rugosite, creux, relief].flatMap((x) => x ?? []);
+  const [rugosite, creux, metal, relief] = await Promise.all([lireSurface(s?.imageRugosite), lireSurface(s?.imageCreux), lireSurface(s?.imageMetal), lireSurface(s?.imageRelief)]);
+  const lues = [rugosite, creux, metal, relief].flatMap((x) => x ?? []);
   if (!lues.length) return null;
   const version = async (cote: number): Promise<ImagesSurfaceScene> => {
     const sortie: { -readonly [K in keyof ImagesSurfaceScene]: ImagesSurfaceScene[K] } = {};
-    const base = rugosite ?? creux;
+    const base = rugosite ?? metal ?? creux;
     if (base) {
       const [l, h] = taille(base, cote), t = toile(l, h, base);
-      reunirRugositeEtCreux(t.d.data, rugosite && new Uint8ClampedArray(t.d.data), creux && toile(l, h, creux).d.data);
+      reunirRugositeEtCreux(t.d.data, rugosite && new Uint8ClampedArray(t.d.data), creux && toile(l, h, creux).d.data, metal ? toile(l, h, metal).d.data : (s?.metal ?? 0) > 0);
       t.g.putImageData(t.d, 0, 0);
-      sortie.rugositeEtCreux = { octets: await octetsDe(t.c, "image/jpeg"), type: "image/jpeg", rugosite: rugosite !== null, creux: creux !== null };
+      sortie.rugositeEtCreux = { octets: await octetsDe(t.c, "image/jpeg"), type: "image/jpeg", rugosite: rugosite !== null, creux: creux !== null, metal: metal !== null, ...placementDe((rugosite && s?.imageRugosite) ?? (metal && s?.imageMetal) ?? s?.imageCreux) };
     }
     if (relief) {
       const t = toile(...taille(relief, cote), relief);
@@ -126,7 +131,7 @@ async function imagesDeSurface(s: SurfaceMatiere | undefined): Promise<{ readonl
         inverserVert(t.d.data);
         t.g.putImageData(t.d, 0, 0);
       }
-      sortie.relief = { octets: await octetsDe(t.c, "image/jpeg"), type: "image/jpeg" };
+      sortie.relief = { octets: await octetsDe(t.c, "image/jpeg"), type: "image/jpeg", ...placementDe(s?.imageRelief) };
     }
     return sortie;
   };
@@ -167,7 +172,7 @@ export async function imagesDeLaScene(m: Modele): Promise<ReadonlyMap<Id, Images
       faites.set(cle, x);
     }
     if (!x) continue;
-    const s = mat.surface, cleSurface = [s?.imageRugosite?.empreinte, s?.imageCreux?.empreinte, s?.imageRelief?.empreinte, s?.sensRelief].join();
+    const s = mat.surface, cleSurface = JSON.stringify([s?.imageRugosite, s?.imageMetal ?? s?.metal, s?.imageCreux, s?.imageRelief, s?.sensRelief]);
     if (!surfaces.has(cleSurface)) surfaces.set(cleSurface, await imagesDeSurface(s).catch(() => null));
     const surface = surfaces.get(cleSurface);
     images.set(id, surface ? { complete: { ...x.complete, surface: surface.complete }, allegee: { ...x.allegee, surface: surface.allegee } } : x);

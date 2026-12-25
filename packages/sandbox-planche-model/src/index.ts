@@ -188,6 +188,7 @@ export * from "./etages-eclates.js";
 export * from "./composants-l8.js";
 export * from "./xml-mini.js";
 export * from "./formats-3d.js";
+export * from "./matieres-gltf.js";
 export * from "./kml.js";
 export * from "./nuage-points.js";
 export * from "./soleil-l5.js";

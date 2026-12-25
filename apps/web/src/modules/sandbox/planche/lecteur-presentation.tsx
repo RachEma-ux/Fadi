@@ -313,10 +313,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             // Un sol texturé se voit en rasant : sans ce filtre, son motif devient flou au loin.
             const map = (mat as THREE.MeshStandardMaterial).map;
             if (map) map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-            // Scènes publiées avant le matériau neutre de la présentation : une face sans matière y reçoit le métal par
-            // défaut de glTF, noir hors du soleil. La Planche n'exporte jamais de métal : il redevient mat, comme le recto.
+            // Un métal ne montre que ce qu'il reflète : sans environnement à refléter, il serait noir hors du soleil. Il garde
+            // sa couleur et sa rugosité ; son métal reste écrit dans la scène. Ce cas couvre aussi les scènes publiées avant
+            // le matériau neutre de la présentation, où une face sans matière reçoit le métal par défaut de glTF.
             const std = mat as THREE.MeshStandardMaterial;
-            if (std.isMeshStandardMaterial && std.metalness === 1 && !std.metalnessMap) std.metalness = 0;
+            if (std.isMeshStandardMaterial && !scene3.environment) std.metalness = 0;
           }
         });
         scene3.add(gltf.scene);

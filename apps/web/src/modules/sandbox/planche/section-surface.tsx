@@ -4,7 +4,7 @@
  * valeur ni image, la matière est « non évaluée » et reste mate dans la présentation.
  */
 import { useState } from "react";
-import { estRugosite, IMAGES_SURFACE, nombreImagesSurface, SENS_RELIEF, type CleImageSurface, type Materiau, type SensRelief, type SurfaceMatiere } from "@parcours/sandbox-planche-model";
+import { estRugosite, IMAGES_MATIERE, nombreImagesSurface, SENS_RELIEF, type CleImageSurface, type Materiau, type SensRelief, type SurfaceMatiere } from "@parcours/sandbox-planche-model";
 import { NOMBRES } from "../../../lib/i18n";
 import { t } from "../messages";
 import { lireNombre } from "./BarreReperes";
@@ -23,7 +23,8 @@ export function resumeSurface(s: SurfaceMatiere | undefined): string {
   const n = nombreImagesSurface(s);
   const valeur = s?.rugosite !== undefined && !s.imageRugosite ? t("planche.surface.rugosite-valeur", { v: nombre(s.rugosite) }) : "";
   const images = n ? t(n > 1 ? "planche.surface.images" : "planche.surface.image", { n: String(n) }) : "";
-  return [valeur, images].filter(Boolean).join(" · ") || t("planche.surface.non-evalue");
+  const metal = s?.metal && !s.imageMetal ? t("planche.surface.imageMetal") : "";
+  return [valeur, images, metal].filter(Boolean).join(" · ") || t("planche.surface.non-evalue");
 }
 
 /** Ce qu'une matière de la Bibliothèque déclare, en un mot par donnée (« Rugosité, relief ») ; vide sans rien. */
@@ -32,6 +33,7 @@ export function contenuSurface(s: SurfaceMatiere | undefined): string {
     ...(s?.rugosite !== undefined || s?.imageRugosite ? [t("planche.surface.imageRugosite")] : []),
     ...(s?.imageRelief ? [t("planche.surface.relief")] : []),
     ...(s?.imageCreux ? [t("planche.surface.imageCreux")] : []),
+    ...(s?.metal || s?.imageMetal ? [t("planche.surface.imageMetal")] : []),
   ];
   return mots.map((m, i) => (i ? m.toLowerCase() : m)).join(", ");
 }
@@ -61,21 +63,24 @@ export function SectionSurface({ matiere, saisie }: { matiere: Materiau; saisie:
   const retirer = (k: CleImageSurface) => {
     const { [k]: _, ...reste } = surface;
     const { sensRelief: _s, ...sansSens } = reste;
-    changer(rugosite, k === "imageRelief" ? sansSens : reste);
+    const { metal: _m, ...sansMetal } = reste;
+    changer(rugosite, k === "imageRelief" ? sansSens : k === "imageMetal" ? sansMetal : reste);
   };
   const resume = saisie.lue === "illisible" ? t("planche.matieres.erreur.surface") : resumeSurface(saisie.lue ?? undefined);
   return (
     <SectionPliable nom="matiere-surface" titre={t("planche.surface.titre")} resume={resume} alerte={saisie.lue === "illisible"}>
       <div className="planche-surface" data-planche-surface={matiere.id}>
-        {IMAGES_SURFACE.map((k) => {
+        {IMAGES_MATIERE.map((k) => {
           const image = surface[k];
+          // Le métal ne se saisit pas : il n'est montré que si un fichier importé l'a déclaré.
+          if (k === "imageMetal" && !image && surface.metal === undefined) return null;
           return (
             <div key={k} className="planche-surface-champ" data-planche-surface-champ={k}>
               <div className="planche-surface-tete">
                 {image && <span className="planche-surface-vignette" style={{ backgroundImage: `url("${adresseDerive(image.empreinte, "vignette", "webp")}"), url("${adresseTexture(image.empreinte)}")` }} aria-hidden="true" />}
                 <div>
                   <b>{t(`planche.surface.${k}`)}</b>
-                  {image ? <small>{nombre(image.largeurPx)} × {nombre(image.hauteurPx)} px</small> : !(k === "imageRugosite" && rugosite.trim()) && <small>{t("planche.surface.non-evalue")}</small>}
+                  {image ? <small>{nombre(image.largeurPx)} × {nombre(image.hauteurPx)} px</small> : k === "imageMetal" ? <small>{nombre(surface.metal!)}</small> : !(k === "imageRugosite" && rugosite.trim()) && <small>{t("planche.surface.non-evalue")}</small>}
                 </div>
               </div>
               {k === "imageRugosite" && !image && (
@@ -94,7 +99,7 @@ export function SectionSurface({ matiere, saisie }: { matiere: Materiau; saisie:
                   </select>
                 </label>
               )}
-              {image && <button type="button" onClick={() => retirer(k)} data-planche-surface-retirer={k}>{t("planche.surface.retirer")}</button>}
+              {(image || k === "imageMetal") && <button type="button" onClick={() => retirer(k)} data-planche-surface-retirer={k}>{t("planche.surface.retirer")}</button>}
             </div>
           );
         })}

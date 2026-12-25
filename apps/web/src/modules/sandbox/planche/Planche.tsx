@@ -716,6 +716,7 @@ import {
   type SceneConstruite,
   type AxeHaut,
   type FormatFabricant,
+  LIMITE_ARCHIVE_GLTF,
   type LectureStepFabricant,
   lireKml,
   homographie,
@@ -974,6 +975,7 @@ import { PanneauFeuillesDxf, PanneauStatutTravaux, type ContenuDxf } from "./pan
 import { PanneauIfcStructure, PanneauImportIfc, type FormatFichierIfc } from "./panneau-ifc";
 import type { PieceGltf } from "@parcours/sandbox-planche-model";
 import { PanneauFabricant, type ResumeFabricant } from "./panneau-fabricant";
+import type { MatieresPreparees } from "./images-fabricant";
 import { PanneauKml, type ResumeKml } from "./panneau-kml";
 import { PanneauRedressement, type ResumeResidus, type SaisieRedressement } from "./panneau-redressement";
 import { PanneauVisionneuse } from "./panneau-visionneuse";
@@ -1339,6 +1341,11 @@ type AttenteFabrication =
   | { readonly genre: "ecart"; readonly avant: Modele; readonly apres: Modele; readonly selection: readonly string[]; readonly dans: string | undefined; readonly chemin: readonly string[]; readonly ecart: number }
   | { readonly genre: "profondeur"; readonly definition: string; readonly cle: string; readonly apres: Modele };
 type CibleGabarit = { readonly definition: string; readonly nom: string; readonly occurrence: string; readonly chemin: readonly string[] };
+/** Borne du serveur pour une Planche enregistrée (`LIMITE_PLANCHE`), moins l'enveloppe de la requête. */
+const POIDS_PLANCHE_MAX = 8 * 1024 * 1024 - 64 * 1024;
+/** Poids en Mo, comme les limites du compte. */
+const megaoctets = (octets: number): string => (octets / 1024 / 1024).toLocaleString(NOMBRES, { maximumFractionDigits: 1 });
+
 type Panneau = "chiffrage" | "metres" | "metre-classe" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "blender" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "sol-plinthes" | "reseaux-electriques" | "plan-decoupe";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
@@ -8944,7 +8951,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               etat = { positions: positionsReference(maillagesDeScene(lu.lecture, r.axe ?? "z")).positions };
             } else if (r.format === "gltf" || r.format === "glb") {
               const { lireFabricantGltf } = await import("./lot-fabricant-gltf");
-              const l = await lireFabricantGltf([{ nom: `archive.${octets[0] === 123 ? "gltf" : r.format}`, octets: await deplierSiZip(octets) }]);
+              const deplies = await deplierSiZip(octets);
+              const l = await lireFabricantGltf([{ nom: `archive.${deplies[0] === 0x67 ? "glb" : "gltf"}`, octets: deplies }]);
               etat = { positions: positionsReference(maillagesDeScene(l.lecture, r.axe ?? "z")).positions };
             } else {
               etat = { positions: positionsReference(maillagesReference(r.format === "planche" ? "stl" : (r.format as Exclude<typeof r.format, "las" | "laz" | "xyz" | "pts" | "planche">), await deplierSiZip(octets), r.axe ?? "z").maillages).positions };
@@ -13334,7 +13342,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     : null;
   // Formats des fabricants et relevé au capteur (cas 4, lot C4, étape 7a) : glTF, GLB, 3MF, COLLADA, 3DS, PLY lus sans
   // bibliothèque ; unité et axe vertical confirmés ; pose en objets (hors fil) ou en référence contrôlée.
-  interface FabricantLu { readonly nom: string; readonly format: FormatFabricant; readonly lecture: LectureScene; readonly fichier: File; readonly formatArchive: FormatFabricant; readonly octets: Uint8Array; readonly step?: LectureStepFabricant; readonly gltf?: { readonly compagnons: readonly string[]; readonly images: number; readonly normales: boolean; readonly draco: number; readonly meshopt: number } }
+  interface FabricantLu { readonly nom: string; readonly format: FormatFabricant; readonly lecture: LectureScene; readonly fichier: File; readonly formatArchive: FormatFabricant; readonly octets: Uint8Array; readonly step?: LectureStepFabricant; readonly gltf?: { readonly compagnons: readonly string[]; readonly images: number; readonly normales: boolean; readonly draco: number; readonly meshopt: number; readonly gardees: number; readonly poids: number; readonly lireImage: (rang: number) => Uint8Array | null } }
   const [luFabricant, setLuFabricant] = useState<FabricantLu | null>(null);
   const lectureFabricantId = useRef(0);
   const [uniteFabricant, setUniteFabricant] = useState(1);
@@ -13438,8 +13446,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setChoixFabricant((n) => n + 1);
     try {
       const f = fichiers[0];
-      if (!f || (fichiers.length === 1 && f.size > 64 * 1024 * 1024)) {
-        if (id === lectureFabricantId.current) setErreurFabricant(t("planche.fabricant.lot.limite"));
+      if (!f || (fichiers.length === 1 && f.size > LIMITE_ARCHIVE_GLTF)) {
+        if (id === lectureFabricantId.current) setErreurFabricant(f ? t("planche.fabricant.lot.trop-lourd", { poids: megaoctets(f.size), limite: megaoctets(LIMITE_ARCHIVE_GLTF) }) : t("planche.fabricant.lot.limite"));
         return;
       }
       const seul = fichiers.length === 1;
@@ -13464,14 +13472,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (!courant()) return;
       if (!seul || /\.gl(?:tf|b)$/i.test(f.name)) {
         const { lireFabricantGltf, archivableGltf, lireSelectionGltf } = await import("./lot-fabricant-gltf");
+        const { compterImages } = await import("./images-fabricant");
         const pieces: readonly PieceGltf[] = seul ? [{ nom: f.name, octets: await deplierSiZip(octets) }] :
           await lireSelectionGltf(fichiers);
         const l = await lireFabricantGltf(pieces);
         if (!courant()) return;
         if (!l.lecture.objets.some((o) => o.triangles.length > 0)) return setErreurFabricant(t("planche.fabricant.lot.sans-geometrie"));
         const archive = seul ? f : archivableGltf(pieces, l.fichier.entree);
-        setLuFabricant({ nom: l.fichier.entree, format: l.fichier.format, fichier: archive, formatArchive: seul && /\.glb$/i.test(f.name) ? "glb" : "gltf", octets, lecture: l.lecture,
-          gltf: { compagnons: l.fichier.compagnons, images: l.fichier.images, normales: l.fichier.normales, draco: l.primitivesDraco, meshopt: l.vuesMeshopt } });
+        setLuFabricant({ nom: l.fichier.entree, format: l.fichier.format, fichier: archive, formatArchive: !seul || /\.glb$/i.test(f.name) ? "glb" : "gltf", octets, lecture: l.lecture,
+          gltf: { compagnons: l.fichier.compagnons, images: l.fichier.images, normales: l.fichier.normales, draco: l.primitivesDraco, meshopt: l.vuesMeshopt, gardees: compterImages(l.lecture), poids: archive.size, lireImage: l.fichier.lireImage } });
         setUniteFabricant(l.lecture.uniteFichier ?? 1);
         setAxeFabricant(l.lecture.axeFichier ?? "y");
         confirmerUniteFbx(true);
@@ -13508,6 +13517,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setLuFabricant(null);
       if (e instanceof Error && e.name === "AbortError") setNoteFabricant(t("planche.fabricant.annule"));
       else if (e instanceof ErreurLectureStep) setErreurFabricant(t(`planche.fabricant.step.erreur.${e.code}`));
+      else if (e instanceof Error && e.name === "LotTropLourd") setErreurFabricant(t("planche.fabricant.lot.trop-lourd", { poids: megaoctets(Number(e.message)), limite: megaoctets(LIMITE_ARCHIVE_GLTF) }));
       else setErreurFabricant(t("planche.fabricant.erreur", { motif: e instanceof Error ? e.message : String(e) }));
     } finally {
       if (id === lectureFabricantId.current) {
@@ -13534,7 +13544,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const planche = indexRef.current.courante, id = lectureFabricantId.current;
     const courant = () => indexRef.current.courante === planche && lectureFabricantId.current === id && panneauRef.current === "import-fabricant" && !readOnlyRef.current;
     try {
-      if (!(await archiverFabricant(lu)) || !courant()) return;
       const echelle = uniteFabricant;
       // F15, lot 2 : l'aperçu de l'allègement déjà calculé pour ces réglages est posé tel quel.
       const pret = optionsAllegement && apercuAllegement && apercuAllegement.cle === cleAllegement ? apercuAllegement : null;
@@ -13551,14 +13560,32 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (issue.genre === "erreur") return setErreurFabricant(t("planche.fabricant.erreur", { motif: issue.message }));
       if (issue.genre !== "fini-scene") return;
       const t0 = performance.now();
-      const r = poserScene(histRef.current.present.modele, issue.scene, echelle, { format: lu.format, fichier: lu.nom });
+      const consigne = { format: lu.format, fichier: lu.nom };
+      let r = poserScene(histRef.current.present.modele, issue.scene, echelle, consigne);
       noterPose(performance.now() - t0);
+      // Dit avant la pose et avant tout rangement : le serveur refuserait chaque enregistrement de cette Planche.
+      const poids = new TextEncoder().encode(JSON.stringify(r.modele)).length;
+      if (poids > POIDS_PLANCHE_MAX) return setErreurFabricant(t("planche.fabricant.planche-trop-lourde", { poids: megaoctets(poids), limite: megaoctets(POIDS_PLANCHE_MAX) }));
+      if (!(await archiverFabricant(lu)) || !courant()) return;
+      let images: MatieresPreparees | null = null;
+      if (lu.gltf?.gardees) {
+        const { preparerImagesFabricant } = await import("./images-fabricant");
+        images = await preparerImagesFabricant(issue.scene, lu.lecture, {
+          fichier: lu.nom, licenceAbsente: t("planche.fabricant.licence-absente"), lireImage: lu.gltf.lireImage, annulee: () => !courant(),
+          suivre: (fait, total) => setProgressionFabricant(t("planche.fabricant.progression-images", { fait: String(fait + 1), total: String(total) })),
+        });
+        if (!courant()) return;
+        setProgressionFabricant(null);
+        r = poserScene(histRef.current.present.modele, issue.scene, echelle, consigne, images.matieres);
+      }
       poserHistorique(enregistrer(histRef.current, r.modele, nomOperation("planche.fabricant.import.nom", { format: lu.format.toUpperCase() }), false));
       rafraichir();
       setErreurFabricant(null);
       const b = issue.bilan;
       const note = [
         t("planche.fabricant.note.importe", { objets: String(r.occurrences.length), triangles: r.triangles.toLocaleString(NOMBRES), composants: String(r.composants), matieres: String(r.matieresCreees) }),
+        ...(images?.rangees ? [t("planche.fabricant.note.images", { n: String(images.rangees) })] : []),
+        ...(images?.refusees ? [t("planche.fabricant.note.images-refusees", { n: String(images.refusees) })] : []),
         ...(b ? [t("planche.fabricant.note.allege", { avant: b.trianglesAvant.toLocaleString(NOMBRES), apres: b.trianglesApres.toLocaleString(NOMBRES), ecart: (b.ecart * 1000).toLocaleString(NOMBRES, { maximumFractionDigits: b.ecart < 0.001 ? 3 : 1 }) })] : []),
         ...(b && b.limites > 0 ? [t("planche.fabricant.alleger.limite", { n: String(b.limites) })] : []),
         ...(b && b.gardes > 0 ? [t("planche.fabricant.alleger.gardes", { n: String(b.gardes) })] : []),
@@ -13637,7 +13664,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!luFabricant) return null;
     const r = resumerScene(luFabricant.lecture, uniteFabricant, axeFabricant);
     const n = (x: number) => x.toLocaleString(NOMBRES, { maximumFractionDigits: 3 });
-    return { nom: luFabricant.nom, format: luFabricant.format.toUpperCase(), objets: r.objets, triangles: r.triangles, matieres: r.matieres, repetes: r.repetes, dimensions: luFabricant.format === "fbx" && !fbxPrecise ? "—" : r.dimensions.map(n).join(luFabricant.step ? " x " : " × ") + " m", uniteLue: luFabricant.lecture.uniteFichier !== null, axeLu: luFabricant.lecture.axeFichier !== null, omis: r.omis.map((o) => t(`planche.fabricant.omis.${o}` as CleMessage)), ...(luFabricant.gltf ? { gltf: luFabricant.gltf } : {}) };
+    return { nom: luFabricant.nom, format: luFabricant.format.toUpperCase(), objets: r.objets, triangles: r.triangles, matieres: r.matieres, repetes: r.repetes, dimensions: luFabricant.format === "fbx" && !fbxPrecise ? "—" : r.dimensions.map(n).join(luFabricant.step ? " x " : " × ") + " m", uniteLue: luFabricant.lecture.uniteFichier !== null, axeLu: luFabricant.lecture.axeFichier !== null, omis: r.omis.map((o) => t(`planche.fabricant.omis.${o}` as CleMessage)), ...(luFabricant.gltf ? { gltf: { ...luFabricant.gltf, poids: megaoctets(luFabricant.gltf.poids), limite: megaoctets(LIMITE_ARCHIVE_GLTF) } } : {}) };
   }, [luFabricant, uniteFabricant, axeFabricant, fbxPrecise]);
   // KML / KMZ (cas 4, lot C4, étape 7b) : lu sans bibliothèque, projeté par l'API dans le système du point de base
   // (définition connue de Fadi ou .prj fourni), posé à plat en un seul pas.
@@ -16466,13 +16493,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const saisieDepuisModele = (m: Modele, cal: CalageOuvert): SaisieCalage | null => {
     const p = premiereFaceCalage(m, cal);
     const r = p ? reglagesCalage(p.ext, p.f.normale, p.tex, p.f.calage) : null;
-    return p && r ? saisieDeReglagesCalage(r, p.f.calage?.projection ?? "plane") : null;
+    return p && r ? saisieDeReglagesCalage(r, !p.f.calage || p.f.calage.projection === "fichier" ? "plane" : p.f.calage.projection) : null;
   };
   /** Modèle avec le calage saisi posé sur les faces de la barre ; `null` si rien ne change ou si la saisie est illisible. */
   const appliquerCalage = (m: Modele, cal: CalageOuvert, s: SaisieCalage): Modele | null => {
     const lu = lireSaisieCalage(s);
     const p = premiereFaceCalage(m, cal);
     if (!lu.ok || !p) return null;
+    // Un placement lu dans un fichier reste tant qu'aucun réglage n'est changé ; le premier changement le remplace.
+    if (p.f.calage?.projection === "fichier" && JSON.stringify(s) === JSON.stringify(saisieDepuisModele(m, cal))) return null;
     const r = lu.reglages;
     const o = optionsCalage(cal.dans);
     const taille = { ...(Math.abs(r.largeur - p.tex.largeur) > 1e-9 ? { largeur: r.largeur } : {}), ...(Math.abs(r.hauteur - p.tex.hauteur) > 1e-9 ? { hauteur: r.hauteur } : {}) };
