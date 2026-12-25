@@ -1,7 +1,7 @@
 import {
-  calendrierAnalyse, classeAnalyse, classesAnalyse, decouperInstantsAnalyse, egal, grilleAnalyse, inclinaisonEnsoleillement,
-  MAX_INSTANTS_ANALYSE, PALETTE_ANALYSE, pasPeriodeValides, resumerHeuresEnsoleillement,
-  type ClassesAnalyse, type FaceAnalyse, type ResultatEnsoleillement, type Vec3,
+  calendrierAnalyse, decouperInstantsAnalyse, egal, grilleAnalyse, inclinaisonEnsoleillement,
+  MAX_INSTANTS_ANALYSE, pasPeriodeValides, resumerHeuresEnsoleillement,
+  type FaceAnalyse, type ResultatEnsoleillement, type Vec3,
 } from "@parcours/sandbox-planche-model";
 
 /** Identifiant de révision persistant ou jeton d'entrées déjà utilisé par F17 en mémoire. */
@@ -30,7 +30,6 @@ interface PointSurcoucheF17 {
   readonly position: Vec3;
   readonly aire: number;
   readonly heuresParJour: number;
-  readonly classe: number;
 }
 
 type IdentiteFace = Pick<FaceAnalyse, "cle" | "objet">;
@@ -48,8 +47,6 @@ type FaceSurcoucheF17 = IdentiteFace & (
 export interface SurcoucheF17 {
   readonly provenance: ProvenanceF17;
   readonly unite: "h/j";
-  readonly classes: ClassesAnalyse;
-  readonly palette: readonly string[];
   readonly faces: readonly FaceSurcoucheF17[];
   readonly legale: boolean;
   readonly jours: number;
@@ -85,7 +82,7 @@ function memeFaceCalculee(geometrie: FaceAnalyse, face: ResultatEnsoleillement["
     && geometrie.trous.every((trou, i) => memeContour(trou, repere.trous[i]!));
 }
 
-/** Présente le résultat natif d'une révision déjà calculée. La légende dérive de ses seuls échantillons. */
+/** Vérifie et présente le résultat natif d'une révision déjà calculée ; le service commun des superpositions en fait la carte. */
 export function lireSurcoucheF17(lecture: LectureF17 | null, portee: PorteeF17): LectureSurcoucheF17 {
   if (!portee.lectureAutorisee) return refus("lecture-refusee");
   if (!lecture) return refus("resultat-absent");
@@ -113,7 +110,7 @@ export function lireSurcoucheF17(lecture: LectureF17 | null, portee: PorteeF17):
   const geometries = new Map(lecture.faces.map((face, i) => [face.cle, { face, points: grille.points[i]! }]));
   if (geometries.size !== lecture.faces.length || geometries.size !== resultat.faces.length) return refus("resultat-incompatible");
   const facesLues = new Set<string>();
-  const echantillons: number[] = [];
+  let echantillons = 0;
   for (const [i, face] of resultat.faces.entries()) {
     if (!face?.cle || facesLues.has(face.cle)) return refus("resultat-incompatible");
     const geometrie = geometries.get(face.cle);
@@ -132,23 +129,19 @@ export function lireSurcoucheF17(lecture: LectureF17 | null, portee: PorteeF17):
         || valeur === undefined || !dureeValide(valeur) || valeur > heuresMax + arrondiHeures(heuresMax)) {
         return refus("resultat-incompatible");
       }
-      echantillons.push(valeur / jours);
+      echantillons++;
     }
     const bilan = resumerHeuresEnsoleillement(points, valeurs);
     if (!memesHeures(face.moyenne, bilan.moyenne) || !memesHeures(face.min, bilan.min) || !memesHeures(face.max, bilan.max)) {
       return refus("resultat-incompatible");
     }
   }
-  const classes = classesAnalyse(echantillons);
-  if (!classes) return refus("echantillons-absents");
+  if (echantillons === 0) return refus("echantillons-absents");
 
   const faces = resultat.faces.map((face, i): FaceSurcoucheF17 => {
     const { cle, objet } = face;
     if (face.points === 0) return { cle, objet, etat: "non-evalue", heuresParJour: null };
-    const points = resultat.grille[i]!.map(({ position, aire }, j) => {
-      const heuresParJour = resultat.valeurs[i]![j]! / jours;
-      return { position: { ...position }, aire, heuresParJour, classe: classeAnalyse(heuresParJour, classes.min, classes.pas) };
-    });
+    const points = resultat.grille[i]!.map(({ position, aire }, j) => ({ position: { ...position }, aire, heuresParJour: resultat.valeurs[i]![j]! / jours }));
     return {
       cle, objet, etat: "evalue", normale: { ...face.repere.normale },
       heuresParJour: face.moyenne / jours, points,
@@ -157,7 +150,7 @@ export function lireSurcoucheF17(lecture: LectureF17 | null, portee: PorteeF17):
   return {
     etat: "evalue",
     valeur: {
-      provenance: { ...provenance }, unite: "h/j", classes, palette: PALETTE_ANALYSE, faces,
+      provenance: { ...provenance }, unite: "h/j", faces,
       legale: resultat.legale, jours, joursCalcules, periode: structuredClone(resultat.periode),
       hypotheses: [...resultat.hypotheses], conformite,
     },

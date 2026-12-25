@@ -32,6 +32,10 @@ export interface EntreeSuperposition {
   readonly horsCalcul: readonly string[];
   /** Une couleur par classe, de la plus basse à la plus haute. */
   readonly palette: readonly string[];
+  /** Plage commune à plusieurs cartes (avant et après, par exemple) ; sans elle, celle des points. */
+  readonly plage?: { readonly min: number; readonly max: number };
+  /** Valeur réelle montrée hors des classes, dans les mots de l'hôte (« sans ombre ajoutée »). */
+  readonly aPart?: { readonly valeur: number; readonly texte: string; readonly couleur: string };
   readonly points: readonly PointAnalyse[];
 }
 
@@ -52,8 +56,9 @@ interface PointColore {
 export interface Superposition extends Pick<EntreeSuperposition, "titre" | "unite" | "source" | "horsCalcul"> {
   readonly min: number;
   readonly max: number;
-  /** Classes d'égale étendue, de la plus basse à la plus haute. */
+  /** Classes d'égale étendue, de la plus basse à la plus haute ; aucune si tous les points évalués sont à part. */
   readonly classes: readonly ClasseSuperposition[];
+  readonly aPart: { readonly texte: string; readonly couleur: string } | null;
   readonly pointsSansValeur: number;
   readonly points: readonly PointColore[];
 }
@@ -88,6 +93,8 @@ export function composerSuperposition(entree: EntreeSuperposition | null, revisi
   let min = Number.POSITIVE_INFINITY;
   let max = Number.NEGATIVE_INFINITY;
   let pointsSansValeur = 0;
+  let pointsAPart = 0;
+  const { plage, aPart } = entree;
   for (const { position, normale, aire, valeur } of entree.points) {
     if (!fini(position) || !fini(normale) || !(aire > 0 && Number.isFinite(aire))) return refus("resultat-illisible");
     if (valeur === null) {
@@ -95,22 +102,31 @@ export function composerSuperposition(entree: EntreeSuperposition | null, revisi
       continue;
     }
     if (!Number.isFinite(valeur)) return refus("resultat-illisible");
+    if (valeur === aPart?.valeur) {
+      pointsAPart++;
+      continue;
+    }
+    if (plage && !(valeur >= plage.min && valeur <= plage.max)) return refus("resultat-illisible");
     min = Math.min(min, valeur);
     max = Math.max(max, valeur);
   }
-  if (min > max) return refus("sans-valeur");
+  if (min > max && pointsAPart === 0) return refus("sans-valeur");
+  const classer = min <= max;
+  if (!classer) min = max = aPart!.valeur;
+  else if (plage) ({ min, max } = plage);
 
   // Une seule valeur : des classes d'étendue 1, la valeur au bas de la première.
   const pas = (max - min) / entree.palette.length || 1;
-  const classes = entree.palette.map((couleur, i) => ({ de: min + i * pas, a: min + (i + 1) * pas, couleur }));
+  const classes = classer ? entree.palette.map((couleur, i) => ({ de: min + i * pas, a: min + (i + 1) * pas, couleur })) : [];
   const { titre, unite, source, horsCalcul } = entree;
   return {
     etat: "evalue",
     valeur: {
       titre, unite, source, horsCalcul, min, max, classes, pointsSansValeur,
+      aPart: aPart && pointsAPart > 0 ? { texte: aPart.texte, couleur: aPart.couleur } : null,
       points: entree.points.map(({ position, normale, aire, valeur }) => ({
         position, normale, cote: Math.sqrt(aire),
-        couleur: valeur === null ? COULEUR_SANS_VALEUR : couleurSuperposition({ min, classes }, valeur),
+        couleur: valeur === null ? COULEUR_SANS_VALEUR : valeur === aPart?.valeur ? aPart.couleur : couleurSuperposition({ min, classes }, valeur),
       })),
     },
   };

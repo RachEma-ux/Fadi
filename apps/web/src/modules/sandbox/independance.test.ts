@@ -47,7 +47,7 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         // A11 : lecture F17 des surcouches du moteur partagé, contrat pur (aucun client HTTP).
         if ((f === join(RACINE, "planche", "Planche.tsx") || f === join(RACINE, "planche", "panneaux-f17.tsx") || f === join(RACINE, "planche", "legende-analyse.tsx")) && c === "lib/contrats-projet/superpositions-a11") continue;
         // A11 : service commun des superpositions et sa légende, purs eux aussi.
-        if (["Planche.tsx", "panneaux-f17.tsx", "legende-analyse.tsx"].some((nom) => f === join(RACINE, "planche", nom))
+        if (["Planche.tsx", "panneaux-f17.tsx", "legende-analyse.tsx", "ombre-voisins-ui.test.ts"].some((nom) => f === join(RACINE, "planche", nom))
           && (c === "lib/moteur-3d/superpositions" || c === "components/superpositions/LegendeSuperposition")) continue;
         if (f === join(RACINE, "planche", "vue-planche.ts")
           && (c === "lib/moteur-3d/calque-relief" || c === "lib/moteur-3d/terrain-multiechelle")) continue;

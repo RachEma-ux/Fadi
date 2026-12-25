@@ -27,7 +27,7 @@ export function LegendeSuperposition({ superposition: s, textes }: { readonly su
       <summary>
         <span className="superposition-titre">
           <b>{s.titre}</b>
-          <span data-superposition-plage>{textes.etendue(s.min, s.max)} {s.unite}</span>
+          <span data-superposition-plage>{s.classes.length > 0 ? `${textes.etendue(s.min, s.max)} ${s.unite}` : s.aPart?.texte}</span>
         </span>
         <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"
           aria-hidden="true" focusable="false" data-picto="tabler:chevron-up"><path d="M6 15l6 -6l6 6" /></svg>
@@ -36,9 +36,10 @@ export function LegendeSuperposition({ superposition: s, textes }: { readonly su
       <div className="superposition-corps">
         <ul>
           {[...s.classes].reverse().map((c) => <li key={c.de} data-superposition-classe><Pastille couleur={c.couleur} />{textes.etendue(c.de, c.a)}</li>)}
+          {s.aPart && <li data-superposition-a-part><Pastille couleur={s.aPart.couleur} />{s.aPart.texte}</li>}
           {s.pointsSansValeur > 0 && <li data-superposition-sans-valeur><Pastille />{textes.sansValeur(s.pointsSansValeur)}</li>}
         </ul>
-        <p>{textes.classes}</p>
+        {s.classes.length > 0 && <p>{textes.classes}</p>}
         <dl>
           <div><dt>{textes.source}</dt> <dd translate="no" data-superposition-source>{s.source}</dd></div>
           {s.horsCalcul.length > 0 && <div><dt>{textes.horsCalcul}</dt> <dd data-superposition-hors-calcul>{s.horsCalcul.join(", ")}</dd></div>}

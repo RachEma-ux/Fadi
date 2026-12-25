@@ -18,6 +18,9 @@ L'analyse fournit sa révision, son titre, son unité, sa source, ce qu'elle ne 
 Une valeur `null` reste hors de la plage et des classes, en gris : jamais zéro. Le service ne calcule aucune analyse, ne
 contient aucun texte et ne dit jamais « conforme ».
 
+Deux options : `plage`, commune à deux cartes à comparer (avant et après) ; `aPart`, une valeur réelle montrée hors des
+classes (« Sans ombre ajoutée » vaut zéro, ce n'est pas une valeur absente).
+
 ## Écran
 
 - `LegendeSuperposition` : titre, plage et unité toujours lisibles ; classes, points « Non évalué », source et « Non pris en
@@ -31,8 +34,13 @@ contient aucun texte et ne dit jamais « conforme ».
 affichée, dessiner `valeur.points`, montrer la légende. Le contrat F17 (`lib/contrats-projet/superpositions-a11.ts`) garde la
 vérification propre aux heures d'ensoleillement et alimente ce service.
 
-## Reste
+## Branchées
 
-Ombres cumulées et ombre sur les voisins de la Planche, puis retrait de `LegendeAnalyse`. GeoData garde sa légende, plus
-riche (classification, version, motif d'absence). Déformations, flux, phases et métrés n'ont pas de carte de couleurs : rien
-à brancher tant que ces résultats n'existent pas.
+Heures d'ensoleillement, irradiation, ombres cumulées et ombre sur les voisins. Le contrat F17 ne porte plus ni classes ni
+palette : il vérifie le résultat des heures, le service le colore. Pour l'ombre sur les voisins, un essai compare chaque
+couleur à celle des classes natives de `sandbox-planche-model`.
+
+## Hors de ce lot
+
+GeoData garde sa légende, plus riche (classification, version, motif d'absence). Déformations, flux, phases et métrés n'ont
+pas de carte de couleurs : rien à brancher tant que ces résultats n'existent pas.

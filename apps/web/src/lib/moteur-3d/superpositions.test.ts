@@ -41,6 +41,25 @@ describe("superpositions d'analyse", () => {
     expect(couleurSuperposition(s, 3)).toBe(PALETTE_ANALYSE[0]);
   });
 
+  it("suit la plage commune à deux cartes, et refuse une valeur qui en sort", () => {
+    const plage = { min: 0, max: 10 };
+    const s = evaluee(entree([4, 6], { plage }));
+    expect([s.min, s.max, s.classes.length]).toEqual([0, 10, 5]);
+    expect(s.points.map((p) => p.couleur)).toEqual([PALETTE_ANALYSE[2], PALETTE_ANALYSE[3]]);
+    expect(motif(entree([4, 11], { plage }))).toBe("resultat-illisible");
+  });
+
+  it("montre une valeur à part hors des classes, distincte d'une valeur absente", () => {
+    const aPart = { valeur: 0, texte: "Sans ombre ajoutée", couleur: "#e3e9e4" };
+    const s = evaluee(entree([0, 2, null, 7], { aPart }));
+    expect([s.min, s.max, s.pointsSansValeur, s.aPart?.texte]).toEqual([2, 7, 1, "Sans ombre ajoutée"]);
+    expect(s.points.map((p) => p.couleur)).toEqual(["#e3e9e4", PALETTE_ANALYSE[0], COULEUR_SANS_VALEUR, PALETTE_ANALYSE[4]]);
+    expect(evaluee(entree([2, 7], { aPart })).aPart).toBeNull();
+    const rien = evaluee(entree([0, 0], { aPart }));
+    expect([rien.classes, rien.aPart?.texte]).toEqual([[], "Sans ombre ajoutée"]);
+    expect(motif(entree([null], { aPart }))).toBe("sans-valeur");
+  });
+
   it("refuse avec son motif, sans rien supposer", () => {
     expect(motif(null)).toBe("resultat-absent");
     expect(motif(entree([1]), {})).toBe("revision-perimee");
