@@ -131,6 +131,30 @@ export async function enregistrerSuiviServeur(s: SuiviServeur): Promise<void> {
 }
 
 /**
+ * Suivi du serveur tenu en mémoire par la Planche : lu une seule fois, puis changé et écrit dans l'ordre. Chaque
+ * changement part du suivi tel qu'il est au moment de le changer, jamais d'une copie lue avant une attente : deux
+ * changements demandés dans le même instant (empreinte acceptée, puis version) se suivent, aucun n'efface l'autre.
+ */
+export function creerSuiviServeur(charger: () => Promise<SuiviServeur> = chargerSuiviServeur, enregistrer: (s: SuiviServeur) => Promise<void> = enregistrerSuiviServeur) {
+  let suivi: SuiviServeur = { versions: {}, envois: {} };
+  let lecture: Promise<void> | null = null;
+  let ecriture: Promise<void> = Promise.resolve();
+  const lu = () => (lecture ??= charger().then((s) => void (suivi = s), () => undefined));
+  return {
+    async lire(): Promise<SuiviServeur> {
+      await lu();
+      return suivi;
+    },
+    async ecrire(change: (s: SuiviServeur) => SuiviServeur): Promise<void> {
+      await lu();
+      const ecrit = (suivi = change(suivi));
+      ecriture = ecriture.then(() => enregistrer(ecrit)).catch(() => undefined);
+      await ecriture;
+    },
+  };
+}
+
+/**
  * Empreintes des dessins écrits par CET ONGLET et pas encore acceptés par le serveur, par Planche. Dans la mémoire de
  * l'onglet (`sessionStorage`) : elles survivent à un rechargement, et un autre onglet du même navigateur ne les voit pas
  * (son dessin doit rester un conflit). Absentes ou illisibles : le dialogue de conflit s'ouvre, comme avant.
