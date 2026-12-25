@@ -91,3 +91,18 @@ comme choix Fadi déclarés (statut « fadi » à l'Instructeur), révisables pa
 - Les listes de choix se saisissent en lignes « libellé, valeur » ; une valeur vide vaut son libellé. 50 choix au plus.
 - Un ancien dessin ne change pas à l'ouverture.
 - Recettes : `apps/web/e2e/planche-dynamique-copie.mjs`, tranche `p2`, et `planche-dynamique-session.mjs`.
+
+## 8. Comportements sans formule (DC-3, 25 décembre 2026)
+
+- Trois fiches écrivent les règles d'un composant : « Répéter un objet », « Montrer ou cacher un objet », « Réagir au
+  clic ». Ce sont des règles ordinaires, visibles dans « Formules » : le format du dessin ne change pas.
+- Les champs partent vides. « Valider » reste inactif tant qu'il manque une valeur, et la fiche la nomme. Un retrait vide
+  n'est pas compté.
+- La phrase sous la fiche est l'effet obtenu par le moteur sur une copie du dessin, y compris la longueur au-delà de
+  laquelle un exemplaire s'ajoute.
+- Le nombre d'exemplaires s'écrit `CEILING(ROUND((longueur - retraits) / écart, 6), 1)` : sans l'arrondi, 0,9 / 0,3 donne un
+  exemplaire de trop. Une règle écrite sans l'arrondi se relit aussi, et ne change pas à l'ouverture.
+- Une formule écrite à la main qui n'a pas la forme d'une fiche s'affiche telle quelle, sans crayon. Une fiche ne la
+  remplace jamais.
+- Au clic, une longueur garde son unité (« 2.4 m ») au lieu de devenir un nombre nu.
+- Recette : `apps/web/e2e/planche-dynamique-comportements.mjs`, tranche `p2`.

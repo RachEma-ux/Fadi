@@ -1496,6 +1496,12 @@ export function lireSurClic(source: string): { readonly action: "SET" | "ALTER";
 
 const memeValeur = (a: ValeurDynamique, b: ValeurDynamique): boolean => (typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 1e-9 : texte(a) === texte(b));
 
+/** Saisie que laisse un clic : le choix de la liste qui a cette valeur, une longueur avec son unité, sinon la valeur. */
+function saisieDuClic(p: ParametreDynamique, v: ValeurDynamique): string {
+  const choix = p.option?.choix?.find((c) => !c.valeur.trim().startsWith("=") && memeValeur(evaluerSaisie(c.valeur, { valeur: () => undefined }), v));
+  return choix?.valeur ?? (typeof v === "number" && LONGUEUR_SAISIE.test(p.valeur.trim()) ? `${texte(v)} m` : texte(v));
+}
+
 /**
  * Clic de l'outil Interagir sur un composant dynamique : chaque action fait passer son paramètre à la valeur qui suit
  * la valeur actuelle dans sa liste (la première si l'actuelle n'y est pas ; une seule valeur = la poser), puis le
@@ -1519,7 +1525,7 @@ export function cliquerDynamique(m: Modele, definition: Id): ResultatDynamique {
       const valeurs = a.valeurs.map((v) => evaluerFormule(v, p.env));
       const rang = actuelle === undefined ? -1 : valeurs.findIndex((v) => memeValeur(v, actuelle));
       const v = valeurs[(rang + 1) % valeurs.length] as ValeurDynamique;
-      suite = { ...suite, parametres: suite.parametres.map((x, k) => (k === i ? { ...x, valeur: texte(v) } : x)) };
+      suite = { ...suite, parametres: suite.parametres.map((x, k) => (k === i ? { ...x, valeur: saisieDuClic(x, v) } : x)) };
     }
   } catch (e) {
     return { modele: m, erreurs: [depuis(`${def.nom}.surClic`, e)] };

@@ -2958,6 +2958,12 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-dynamique-copie node apps/web/e2e/planche-dynamique-copie.mjs 2>&1 | tee -a e2e.log
           OUT=atelier-captures/planche-dynamique-copie/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-dynamique-copie.mjs 2>&1 | tee -a e2e.log
+      - name: Recette DC-3, comportements sans formule — « Répéter », « Montrer ou cacher », « Réagir au clic », ancien dessin relu, formule à la main intacte, clavier, téléphone et anglais (apps/web/e2e/planche-dynamique-comportements.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-dynamique-comportements node apps/web/e2e/planche-dynamique-comportements.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-dynamique-comportements/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-dynamique-comportements.mjs 2>&1 | tee -a e2e.log
       - name: Recette X-211, un mur verrouillé ne change jamais — toiture refusée, voisin épaissi, avis qui nomme le mur, téléphone et anglais (apps/web/e2e/planche-murs-verrouilles.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

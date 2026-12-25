@@ -99,8 +99,8 @@ check("tout est plié à l'ouverture", (await panneau.locator("details[open]").c
 check("l'en-tête compte les copies", (await texte(panneau.locator("[data-planche-dynamique-copies]"))) === (EN ? "3 copies in the drawing" : "3 copies dans le dessin"));
 const resumes = await panneau.locator("details .planche-section-resume").evaluateAll((l) => l.filter((e) => e.offsetParent).map((e) => e.innerText.replace(/\s+/g, " ")));
 check("le résumé des options donne leurs valeurs", resumes[0] === (EN ? "Largeur 2.00 m · Repère A · Porte Avec" : "Largeur 2,00 m · Repère A · Porte Avec"), resumes[0]);
-check("le résumé du tableau compte les valeurs et les erreurs", resumes[1] === (EN ? "5 values, no error" : "5 valeurs, aucune erreur"), resumes[1]);
-check("le résumé des formules les compte", resumes[2] === (EN ? "3 parameters · 2 rules · reacts to a click" : "3 paramètres · 2 règles · réagit au clic"), resumes[2]);
+check("le résumé du tableau compte les valeurs et les erreurs", resumes[2] === (EN ? "5 values, no error" : "5 valeurs, aucune erreur"), resumes[2]);
+check("le résumé des formules les compte", resumes[3] === (EN ? "3 parameters · 2 rules · reacts to a click" : "3 paramètres · 2 règles · réagit au clic"), resumes[3]);
 check("un seul dessin de chevron", (await panneau.locator("details").count()) === (await panneau.locator("details.planche-section-pliable").count()));
 const toutes = panneau.locator('[data-planche-dynamique-portee="toutes"]');
 const seule = panneau.locator('[data-planche-dynamique-portee="seule"]');

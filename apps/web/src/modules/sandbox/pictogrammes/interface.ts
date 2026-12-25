@@ -30,6 +30,10 @@ export const ICONES_INTERFACE = {
   verrou: "lock",
   // (F02, lot 2) « avant → après » des dimensions du panneau Étirer.
   vers: "arrow-narrow-right",
+  // (DC-3) Comportements d'un composant dynamique.
+  comportementRepeter: "columns-3",
+  comportementMontrer: "eye",
+  comportementClic: "hand-click",
   // Menu de la Planche (Ouvrir, Enregistrer, Partager, Exporter, Informations…).
   menuOuvrir: "folder-open",
   menuNouvelle: "file-plus",
