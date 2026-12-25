@@ -12,6 +12,7 @@
  *   la fin est le point de ce cercle dans la direction du curseur, et l'arc passe toujours par le 2e point. Refus dit à
  *   l'écran : 2e point aligné sur la tangente, ou fin placée avant le 2e point. Plusieurs arêtes au départ : celle que le
  *   curseur prolonge le mieux. Échap et une nouvelle figure effacent le verrou.
+ *   Le refus reste affiché quand on relâche Alt et quand la souris bouge, jusqu'au geste suivant (clic, touche, saisie).
  */
 import { type Id, type Modele, ajouterArc } from "../geometrie-libre.js";
 import type { Inference } from "../inference.js";
@@ -190,7 +191,10 @@ function creer(etat: EtatArc3Points, ctx: ContexteOutil, p: ParamsArc3, texte: s
 }
 
 function traiter(etat0: EtatArc3Points, ev: EvenementOutil, ctx: ContexteOutil): Transition<EtatArc3Points> {
-  const etat: EtatArc3Points = { ...etat0, erreur: null };
+  // Relâcher une touche n'est pas un geste : un refus dit à l'appui reste lisible.
+  if (ev.genre === "touche" && ev.etat !== "enfoncee") return { etat: etat0 };
+  const garde = ev.genre === "survol" && (etat0.erreur === MSG_SANS_TANGENTE || etat0.erreur === MSG_TANGENCE_CONTRAIRE);
+  const etat: EtatArc3Points = { ...etat0, erreur: garde ? etat0.erreur : null };
   switch (ev.genre) {
     case "survol":
     case "clic": {
@@ -202,7 +206,8 @@ function traiter(etat0: EtatArc3Points, ev: EvenementOutil, ctx: ContexteOutil):
       const debut = etat.debut as Vec3;
       if (etat.etape === 2) {
         const vise: EtatArc3Points = { ...etat, inference, curseur: inference.point, texte: null };
-        const suivant: EtatArc3Points = { ...vise, apercu: apercuDe(vise) };
+        const apercu = apercuDe(vise);
+        const suivant: EtatArc3Points = { ...vise, apercu, ...(apercu ? { erreur: null } : {}) };
         if (ev.genre === "survol" || dist(inference.point, debut) <= TOL) return { etat: suivant };
         if (etat.tangente && !suivant.apercu) return { etat: { ...suivant, erreur: MSG_TANGENCE_CONTRAIRE } };
         return { etat: { ...suivant, etape: 3, second: inference.point, curseur: null, apercu: null } };
@@ -217,7 +222,6 @@ function traiter(etat0: EtatArc3Points, ev: EvenementOutil, ctx: ContexteOutil):
       return creer(suivant, ctx, { arc: apercu, cotes: etat.cotes }, null, null);
     }
     case "touche": {
-      if (ev.etat !== "enfoncee") return { etat };
       if (ev.touche === "CtrlPlus" || ev.touche === "CtrlMoins") {
         const r = ajusterSegments(etat.cotes, ev.touche === "CtrlPlus" ? 1 : -1);
         return { etat: { ...etat, cotes: r.cotes, erreur: r.erreur, texte: null } };

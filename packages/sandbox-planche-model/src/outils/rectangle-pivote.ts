@@ -138,6 +138,8 @@ function creer(etat: EtatRectanglePivote, ctx: ContexteOutil, cote2: Vec3, texte
 }
 
 function traiter(etat0: EtatRectanglePivote, ev: EvenementOutil, ctx: ContexteOutil): Transition<EtatRectanglePivote> {
+  // Relâcher une touche n'est pas un geste : un refus dit à l'appui reste lisible.
+  if (ev.genre === "touche" && ev.etat !== "enfoncee") return { etat: etat0 };
   const etat: EtatRectanglePivote = { ...etat0, erreur: null };
   switch (ev.genre) {
     case "survol":
@@ -171,12 +173,11 @@ function traiter(etat0: EtatRectanglePivote, ev: EvenementOutil, ctx: ContexteOu
       const largeur = len(r);
       const perp = normalize(cross(etat.normale, d1));
       const angle2 = largeur > TOL ? Math.atan2(dot(r, perp), dot(r, etat.normale)) : etat.angle2;
-      const suivant: EtatRectanglePivote = { ...etat, inference, largeur, angle2, texte: null };
+      const suivant: EtatRectanglePivote = { ...etat, inference, largeur, angle2, texte: null, ...(ev.genre === "survol" && angle2 === null ? { erreur: etat0.erreur } : {}) };
       if (ev.genre === "survol" || largeur <= TOL || angle2 === null) return { etat: suivant };
       return creer(suivant, ctx, secondCote(cote1, etat.normale, largeur, angle2), null);
     }
     case "touche": {
-      if (ev.etat !== "enfoncee") return { etat };
       const t = ev.touche;
       if (etat.etape === 1 && estFleche(t)) {
         if (etat.verrouFleche?.touche === t) return { etat: { ...etat, verrouFleche: null } };

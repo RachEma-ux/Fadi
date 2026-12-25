@@ -126,6 +126,14 @@ describe("Rectangle pivoté : Alt (PL1-162)", () => {
     expect(contientPoint(sommets(d.modele), v3(3, 0, 2))).toBe(true);
   });
 
+  it("refus d'Alt : encore lisible après le relâchement, jusqu'à ce que le curseur donne une direction", () => {
+    const p = partie(MACHINE_RECTANGLE_PIVOTE).jouer(clic(0, 0), saisie("3,0"), alt, touche("Alt", "relachee"));
+    expect(p.vue().erreur).toBe(MSG_BASE_ABSENTE);
+    expect(p.jouer(survol(3, 0)).vue().erreur).toBe(MSG_BASE_ABSENTE);
+    expect(p.jouer(survol(3, 1)).vue().erreur).toBeNull();
+    expect(p.jouer(alt).etat.base2).not.toBeNull();
+  });
+
   it("étape 3 sans direction : un message, aucun effet ; Échap et nouvelle figure effacent les verrous", () => {
     const p = partie(MACHINE_RECTANGLE_PIVOTE).jouer(clic(0, 0), saisie("3,0"), alt);
     expect([p.vue().erreur, p.etat.base2]).toEqual([MSG_BASE_ABSENTE, null]);

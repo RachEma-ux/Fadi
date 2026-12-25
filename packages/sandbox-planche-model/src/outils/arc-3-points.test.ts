@@ -167,6 +167,26 @@ describe("Arc 3 points : Alt verrouille la tangence (PL1-161)", () => {
     expect(arc.vue().erreur).toBe(MSG_SANS_TANGENTE);
   });
 
+  it("refus d'Alt : encore lisible après le relâchement et un mouvement de souris, effacé au geste suivant", () => {
+    const relache = touche("Alt", "relachee");
+    // Sans arête au départ.
+    const p = partie(MACHINE_ARC_3_POINTS).jouer(clic(0, 0), survol(1, 0), alt, relache);
+    expect(p.vue().erreur).toBe(MSG_SANS_TANGENTE);
+    expect(p.jouer(survol(1, 1)).vue().erreur).toBe(MSG_SANS_TANGENTE);
+    expect(p.jouer(clic(2, 0)).vue().erreur).toBeNull();
+    // Tangence demandée après un deuxième point aligné avec elle.
+    const { modele } = ajouterSegment(modeleVide(), v3(-1, 0, 0), v3(0, 0, 0));
+    const q = partie(MACHINE_ARC_3_POINTS, modele).jouer(clic(0, 0), clic(2, 0), alt, relache);
+    expect(q.vue().erreur).toBe(MSG_TANGENCE_CONTRAIRE);
+    expect(q.jouer(survol(3, 1)).vue().erreur).toBe(MSG_TANGENCE_CONTRAIRE);
+    expect(q.etat.tangente).toBeNull();
+    // Verrou pris avant : le refus du clic s'efface dès que la place visée convient.
+    const r = partie(MACHINE_ARC_3_POINTS, modele).jouer(clic(0, 0), alt, relache, clic(2, 0));
+    expect(r.vue().erreur).toBe(MSG_TANGENCE_CONTRAIRE);
+    expect(r.jouer(survol(3, 0)).vue().erreur).toBe(MSG_TANGENCE_CONTRAIRE);
+    expect(r.jouer(survol(2, 1)).vue().erreur).toBeNull();
+  });
+
   it("double appui : même arc que sans Alt ; Échap efface le verrou", () => {
     const m = ligne([-2, 0], [0, 0]);
     const sans = partie(MACHINE_ARC_3_POINTS, m).jouer(clic(0, 0), survol(1, 1), clic(1, 1), survol(3, 0.5));
