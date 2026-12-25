@@ -383,6 +383,7 @@ export function ControleProfil({ recu }: { recu: ProfilRecu }) {
 export function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol(p: [number, number] | null): void }) {
   // Place des altitudes à gauche de l'axe : « 1 234,5 m » y tient sans le toucher.
   const cadre = { largeur: 320, hauteur: 160, marge: 26, gauche: 52 };
+  const milieu = (cadre.gauche + cadre.largeur - cadre.marge) / 2;
   const t = traceProfil(recu.points, cadre);
   // La légende ne nomme que ce que cette coupe montre.
   const legende = [
@@ -406,10 +407,16 @@ export function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol
         {recu.transitions.map((r, i) => <line key={`t${i}`} x1={t.x(r.chainage)} x2={t.x(r.chainage)} y1={cadre.marge} y2={cadre.hauteur - cadre.marge} className="gd-profil-transition" data-gd-profil-transition />)}
         <path d={`M${cadre.gauche},${cadre.hauteur - cadre.marge}H${cadre.largeur - cadre.marge}M${cadre.gauche},${cadre.marge}V${cadre.hauteur - cadre.marge}`} className="gd-profil-axes" />
         {t.segments.map((s, i) => <path key={i} d={s.d} className={s.interpolee ? "gd-profil-trait gd-profil-interpole" : "gd-profil-trait"} data-gd-profil-segment={s.interpolee ? "interpole" : "natif"} />)}
+        {/* Nombres et unités seulement : la traduction met leurs décimales au point en anglais. */}
         <g>
-          {t.max !== null && <text x={cadre.gauche - 5} y={cadre.marge + 4} textAnchor="end" className="gd-profil-texte">{`${nombreFr(t.max, 1)} m`}</text>}
-          {t.min !== null && <text x={cadre.gauche - 5} y={cadre.hauteur - cadre.marge} textAnchor="end" className="gd-profil-texte">{`${nombreFr(t.min, 1)} m`}</text>}
-          <text x={cadre.largeur - cadre.marge} y={cadre.hauteur - 6} textAnchor="end" className="gd-profil-texte">{distanceFr(t.longueur)}</text>
+          {t.max !== null && <text x={cadre.gauche - 5} y={cadre.marge + 5} textAnchor="end" className="gd-profil-texte">{`${nombreFr(t.max, 1)} m`}</text>}
+          {t.min !== null && <text x={cadre.gauche - 5} y={cadre.hauteur - cadre.marge + 5} textAnchor="end" className="gd-profil-texte">{`${nombreFr(t.min, 1)} m`}</text>}
+          <text x={cadre.gauche} y={cadre.hauteur - 6} className="gd-profil-texte" data-gd-profil-chainage>0 m</text>
+          {t.longueur > 0 && <>
+            <path d={`M${milieu},${cadre.hauteur - cadre.marge}v5`} className="gd-profil-axes" />
+            <text x={milieu} y={cadre.hauteur - 6} textAnchor="middle" className="gd-profil-texte" data-gd-profil-chainage>{distanceFr(t.longueur / 2)}</text>
+            <text x={cadre.largeur - cadre.marge} y={cadre.hauteur - 6} textAnchor="end" className="gd-profil-texte" data-gd-profil-chainage>{distanceFr(t.longueur)}</text>
+          </>}
         </g>
       </svg>
       <figcaption className="gd-discret" data-gd-profil-legende>

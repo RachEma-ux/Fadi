@@ -479,7 +479,7 @@
 .geodata-page .gd-profil-interpole{stroke-dasharray:4 3}
 .geodata-page .gd-profil-lacune{fill:#9e9e9e;opacity:.25}
 .geodata-page .gd-profil-transition{stroke:#5b3a8c;stroke-width:1.5;stroke-dasharray:2 2}
-.geodata-page .gd-profil-texte{font-size:10px;fill:var(--gd-encre)}
+.geodata-page .gd-profil-texte{font-size:14px;fill:var(--gd-encre)}
 /* Bouton « Sites » (27 novembre 2026), à côté de « Thèmes » : même pastille, menu des sites de la base dédiée. */
 .geodata-page .gd-sites{position:relative;flex:none}
 .geodata-page .gd-pastilles .gd-sites-ouvert,.geodata-page .gd-pastilles .gd-sites-ouvert:hover:not(:disabled){background:var(--gd-encre);color:#fff;border-color:var(--gd-encre)}
