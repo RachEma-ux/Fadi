@@ -1,5 +1,5 @@
 // V01 (voie C, validation parité ArchiMap) : la matrice de clôture reprend les 140 exigences de G01 sans en
-// ajouter ni en retirer. Chaque ligne est « recettée », avec une preuve par test qui existe dans le dépôt, ou en
+// ajouter ni en retirer. Chaque ligne est « recettée », avec une preuve par test du dépôt ou par recette que la CI lance, ou en
 // « blocage qualifié », avec un motif pris dans une liste fermée. Aucun taux de parité n'est publié, et la parité
 // ArchiMap reste non évaluée tant que l'inventaire authentifié n'est pas consulté (INT-10).
 // node --test scripts/validation/v01-matrice.test.mjs
@@ -40,6 +40,14 @@ const PARITE = 'non évaluée — inventaire authentifié non consulté (INT-10)
 const g01 = lireTsv('G01-MATRICE-CONFORMITE.tsv');
 const v01 = lireTsv('V01-MATRICE-CLOTURE.tsv');
 
+// Recettes que la CI lance vraiment : une ligne de commande `node …`, jamais une mention dans un titre ou un commentaire.
+const recettesCi = new Set(
+  readFileSync(join(racine, '.github', 'workflows', 'ci.yml'), 'utf8')
+    .split('\n')
+    .filter((l) => !/^\s*(#|- name:)/.test(l))
+    .flatMap((l) => [...l.matchAll(/\bnode (?:--import tsx )?(apps\/web\/e2e\/[\w-]+\.mjs)/g)].map((m) => m[1])),
+);
+
 // Chemins de preuve cités dans « preuve_V01 » : « chemin (…) ; chemin (…) ».
 const cheminsCites = (preuve) =>
   preuve === 'aucune' ? [] : preuve.split(' ; ').map((p) => p.replace(/ \(.*\)$/, '').trim());
@@ -66,15 +74,17 @@ test('V01 [+] chaque verdict et chaque motif viennent des listes fermées', () =
   }
 });
 
-test('V01 [+] une ligne recettée cite au moins un test qui existe dans le dépôt', () => {
+test('V01 [+] une ligne recettée cite au moins un test du dépôt, ou une recette que la CI lance', () => {
   const recettees = v01.filter((l) => l.verdict_V01 === 'recettée');
   assert.ok(recettees.length > 0);
   for (const l of recettees) {
     const chemins = cheminsCites(l.preuve_V01);
     assert.ok(chemins.length > 0, `${l.identifiant} : aucune preuve`);
     for (const c of chemins) {
-      assert.match(c, /\.test\.(ts|tsx|mjs)$/, `${l.identifiant} : ${c} n'est pas un test`);
       assert.ok(existsSync(join(racine, c)), `${l.identifiant} : ${c} introuvable`);
+      // Une recette e2e vaut preuve seulement si la CI la lance ; sinon il faut un test du dépôt.
+      if (/^apps\/web\/e2e\/[\w-]+\.mjs$/.test(c) && !c.endsWith('.test.mjs')) assert.ok(recettesCi.has(c), `${l.identifiant} : ${c} n'est pas lancée par la CI`);
+      else assert.match(c, /\.test\.(ts|tsx|mjs)$/, `${l.identifiant} : ${c} n'est pas un test`);
     }
   }
 });
