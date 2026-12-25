@@ -6,15 +6,17 @@ import { lireIsole } from "./projet-contenus/lecture-isolee.js";
 import { lignesChiffrablesAPart } from "./quantites-a-part.js";
 
 const modele = JSON.stringify(ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele);
+// Même dessin, suivi de 6 Mo d'espaces (JSON admis) : le faire parvenir au lecteur, même déjà chaud, dure bien plus que 1 ms.
+const lourd = modele + " ".repeat(6_000_000);
 
 it("métrés, contenus et triangulations ensemble : le budget est tenu, tout aboutit, toutes les places sont rendues", async () => {
   let pointe = 0;
   const releve = setInterval(() => { pointe = Math.max(pointe, occupationCalcul().enCours); }, 1);
-  const contenu = (compte: string, delai?: number) => lireIsole(compte, () => Promise.resolve({ genre: "planche", nom: "Villa", modele }), false, delai);
+  const contenu = (compte: string, texte = modele, delai?: number) => lireIsole(compte, () => Promise.resolve({ genre: "planche", nom: "Villa", modele: texte }), false, delai);
   const [metres, contenus, tue, calque] = await Promise.all([
     Promise.all(["m1", "m2", "m3"].map((c) => lignesChiffrablesAPart(c, modele, "debit"))),
     Promise.all(["c1", "c2", "c3"].map((c) => contenu(c))),
-    contenu("c4", 0),
+    contenu("c4", lourd, 1),
     triangulerIsole({ wkb: [], limiteTriangles: 10 }),
   ]);
   clearInterval(releve);
