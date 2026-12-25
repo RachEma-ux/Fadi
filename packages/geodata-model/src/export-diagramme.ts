@@ -28,6 +28,8 @@ const MOTS = {
     maitresses: "Courbes maîtresses", courbes: "Courbes de niveau", revision: (n: number) => `Révision de la zone ${n} · Mercator`,
     pas: (pas: string, equidistance: string) => `Pas du terrain ${pas} m / Équidistance ${equidistance} m`,
     lacunes: "Lacunes du terrain non évaluées", credit: " : ", reperes: "Repères",
+    nonListes: (n: number) => (n > 1 ? `${n} repères non listés` : "1 repère non listé"),
+    horsPlan: (n: number) => (n > 1 ? `${n} repères hors du plan` : "1 repère hors du plan"),
     unites: (altitudes: boolean, papier: string) => `Longueurs ${altitudes ? "et altitudes " : ""}en mètres · environ 1:${papier} sur A4`, reference: (r: string | null) => `Référence des altitudes : ${r ?? "non déclarée par la source"}`,
     statuts: { ...statutsReperes, absent: "Sans preuve / Non évaluée" },
     description: "Diagramme orienté au nord. Échelle locale approximative.",
@@ -38,6 +40,8 @@ const MOTS = {
     maitresses: "Index contours", courbes: "Contour lines", revision: (n: number) => `Area revision ${n} · Mercator`,
     pas: (pas: string, equidistance: string) => `Terrain resolution ${pas} m / Contour interval ${equidistance} m`,
     lacunes: "Terrain gaps not assessed", credit: ": ", reperes: "Markers",
+    nonListes: (n: number) => (n > 1 ? `${n} markers not listed` : "1 marker not listed"),
+    horsPlan: (n: number) => (n > 1 ? `${n} markers off the plan` : "1 marker off the plan"),
     unites: (altitudes: boolean, papier: string) => `Lengths ${altitudes ? "and elevations " : ""}in metres · about 1:${papier} on A4`, reference: (r: string | null) => `Elevation reference: ${r ?? "not declared by the source"}`,
     statuts: { illustratif: "Illustrative", estime: "Estimated", mesure: "Measured", calcule: "Calculated", absent: "No evidence / Not assessed" },
     description: "Diagram oriented to the north. Approximate local scale.",
@@ -416,6 +420,15 @@ function longueurRonde(barreMetres: number): number {
   return ([5, 2, 1].find((n) => n * dix <= max) ?? 1) * dix;
 }
 
+/** Vrai si le point du plan est dans le cadre, bord compris. */
+function dansCadre(f: CadreDiagramme, [x, y]: Point): boolean {
+  if (f.type === "rectangle") return x >= f.x && x <= f.x + f.largeur && y >= f.y && y <= f.y + f.hauteur;
+  if (f.type === "cercle") return Math.hypot(x - f.x, y - f.y) <= f.rayon;
+  // Hexagone convexe : le point est du même côté de toutes les arêtes.
+  const cotes = f.sommets.map(([ax, ay], i) => { const [bx, by] = f.sommets[(i + 1) % f.sommets.length]!; return (bx - ax) * (y - ay) - (by - ay) * (x - ax); });
+  return cotes.every((c) => c >= 0) || cotes.every((c) => c <= 0);
+}
+
 /** Flèche d'un repère, comme à l'écran, autour de (x, y) ; `u` : échelle du symbole. */
 const flecheRepere = (x: number, y: number, angle: number, u: number): Point[] => {
   const a = (angle * Math.PI) / 180;
@@ -443,13 +456,16 @@ export function composerPlanDiagramme(d: DemandePlanDiagramme): ResultatPlanDiag
   if (d.feuille && !gabaritsPlan.some((g) => g.id === d.feuille!.gabarit && (d.calqueSeul !== null || g.relief === (d.feuille!.relief !== null)))) return { ok: false, motif: "entree" };
   if (relief && (!ID.test(relief.versionId) || !(relief.equidistance > 0) || !(relief.pas > 0) || (relief.reference !== null && !texteValide(relief.reference, 300)) || !texteValide(relief.titre, 300) || !relief.courbes.every((c) => Number.isFinite(c.altitude)) ||
     !relief.credits.every((c) => texteValide(c, 700)))) return { ok: false, motif: "entree" };
-  const reperes = (d.feuille?.reperes ?? []).filter((r) => d.calqueSeul === null || r.coucheId === d.calqueSeul);
-  if (!reperes.every((r) => COULEUR.test(r.couleur) && estPosition(r.position) && texteValide(r.texte, 300) && (r.valeur === null || texteValide(r.valeur, 300)) &&
+  const demandes = (d.feuille?.reperes ?? []).filter((r) => d.calqueSeul === null || r.coucheId === d.calqueSeul);
+  if (!demandes.every((r) => COULEUR.test(r.couleur) && estPosition(r.position) && texteValide(r.texte, 300) && (r.valeur === null || texteValide(r.valeur, 300)) &&
     Number.isFinite(r.angle) && r.taille > 0)) return { ok: false, motif: "entree" };
   const calques = d.calqueSeul === null ? d.calques : d.calques.filter((c) => c.coucheId === d.calqueSeul);
   if (d.calqueSeul !== null && calques.length !== 1) return { ok: false, motif: "calque" };
   const projection = projectionDiagramme(d.zone.geometrie);
   if (!projection) return { ok: false, motif: "zone" };
+  // Un repère hors du cadre n'est pas dessiné (le DXF ne découpe rien) : la légende en dit le nombre.
+  const forme = cadreDiagramme(d.cadre);
+  const reperes = demandes.filter((r) => dansCadre(forme, projection.projeter(r.position[0], r.position[1])));
   const compte = { n: 0 };
   const langue = d.feuille?.langue ?? "fr";
   const mots = MOTS[langue];
@@ -499,6 +515,7 @@ export function composerPlanDiagramme(d: DemandePlanDiagramme): ResultatPlanDiag
   entree("echelle", d.feuille ? mots.echelle : `${mots.echelle} ≈ ${libelleDistance(projection.barreMetres)}`);
   // L'échelle du papier n'est connue qu'une fois le plan placé : sa valeur remplace alors ce repère.
   if (d.feuille) entree("echelle", mots.unites(relief !== null, ECHELLE_A_VENIR));
+  const debutReperes = entrees.length;
   for (const r of reperes) entree("legende", `${r.texte} (${mots.statuts[r.statut]}${r.valeur === null ? "" : ` / ${decimales(r.valeur, d.feuille!.langue)}`})`, r.couleur, 0, { fleche: r.angle });
   if (d.feuille && d.calqueSeul === null) for (const t of d.traces) {
     if (!t.visible) continue;
@@ -529,9 +546,16 @@ export function composerPlanDiagramme(d: DemandePlanDiagramme): ResultatPlanDiag
   let cartouche: LigneCartouche[] = [];
   let y = 234;
   let page: PlanDiagramme["feuille"];
-  let barreUnites = 50, papier: number | null = null;
+  let barreUnites = 50, papier: number | null = null, listes = reperes.length;
   if (d.feuille) {
-    const mise = mettreEnPage(d.feuille, d.diagramme.nom, entrees);
+    // Les repères ne font jamais refuser la feuille : ceux qui ne tiennent pas en légende restent sur le plan, comptés.
+    const feuille = d.feuille;
+    const placer = (n: number) => mettreEnPage(feuille, d.diagramme.nom, [...entrees.slice(0, debutReperes + n), ...entrees.slice(debutReperes + reperes.length)]);
+    let mise = placer(reperes.length);
+    if (!mise) for (let bas = 0, haut = reperes.length - 1; bas <= haut;) {
+      const milieu = (bas + haut) >> 1, essai = placer(milieu);
+      if (essai) { mise = essai; listes = milieu; bas = milieu + 1; } else haut = milieu - 1;
+    }
     if (!mise) return { ok: false, motif: "legende" };
     page = { ...mise.page, langue };
     // Échelle du papier, arrondie à deux chiffres : elle n'est juste qu'au centre du plan, la ligne du nord le dit.
@@ -543,7 +567,11 @@ export function composerPlanDiagramme(d: DemandePlanDiagramme): ResultatPlanDiag
     const ronde = longueurRonde(projection.barreMetres);
     barreUnites = r4((50 * ronde) / projection.barreMetres);
     const longueur = ronde >= 1000 ? `${ronde / 1000} km` : `${decimales(String(Number(ronde.toPrecision(1))), langue)} m`;
+    // Dans la bande de l'échelle, toujours libre à droite de la barre : ce compte ne peut pas faire déborder la légende.
+    const horsPlan = demandes.length - reperes.length, nonListes = reperes.length - listes;
+    const comptes = [...(nonListes ? [mots.nonListes(nonListes)] : []), ...(horsPlan ? [mots.horsPlan(horsPlan)] : [])];
     cartouche = [{ nature: "echelle", texte: longueur, x: r4(10 + barreUnites / 2 - longueur.length * 6 * 0.265), y: 232.5, taille: 6, pastille: null, retrait: 0 },
+      ...(comptes.length ? [{ nature: "legende" as const, texte: comptes.join(" · "), x: 88, y: 232.5, taille: 5, pastille: null, retrait: 0 }] : []),
       ...mise.lignes.map((l) => ({ ...l, texte: l.nature !== "echelle" ? l.texte : l.texte.replace(ECHELLE_A_VENIR, nombre) }))];
   } else for (const e of entrees) {
     const taille = e.nature === "echelle" || (e.nature === "legende" && !e.retrait) ? 8 : 7;
@@ -561,7 +589,7 @@ export function composerPlanDiagramme(d: DemandePlanDiagramme): ResultatPlanDiag
     calques: calques.map((c) => ({ coucheId: c.coucheId, versionId: c.versionId, licence: c.licence, attribution: c.attribution })),
     fond: { inclus: false, mention: MENTION_FOND },
     ...(d.feuille ? { feuille: {
-      gabarit: d.feuille.gabarit, orientation: d.feuille.orientation, legende: d.feuille.legende, langue, format: "A4", echelle: papier, reperes: reperes.length,
+      gabarit: d.feuille.gabarit, orientation: d.feuille.orientation, legende: d.feuille.legende, langue, format: "A4", echelle: papier, reperes: reperes.length, reperesListes: listes, reperesHorsPlan: demandes.length - reperes.length,
       terrain: relief && { versionId: relief.versionId, equidistance: relief.equidistance, teinteAltitude: { inclus: false, mention: MENTION_ALTITUDE } },
     } } : {}),
     echelle: { barreUnites, barreMetres: d.feuille ? longueurRonde(projection.barreMetres) : projection.barreMetres, nature: "approximative" },
@@ -818,6 +846,8 @@ export function dxfDiagramme(p: PlanDiagramme): string {
     const { x, y, largeur, hauteur } = p.feuille;
     polyligne("FEUILLE", [[x, y], [x + largeur, y], [x + largeur, y + hauteur], [x, y + hauteur], [x, y]], true, "#000000");
   }
+  // La barre d'échelle elle-même : sa longueur écrite seule se lirait comme une cote.
+  polyligne("LEGENDE", [[10, 220], [10, 225], [10 + p.barreUnites, 225], [10 + p.barreUnites, 220]], false, "#000000");
   p.cartouche.forEach((c) => {
     let x = (c.x ?? 10) + c.retrait;
     // Feuille : les signes de la légende sont dessinés, comme en SVG et en PDF.
