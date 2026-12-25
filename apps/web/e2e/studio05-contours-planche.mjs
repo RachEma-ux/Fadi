@@ -37,8 +37,8 @@ function attendu(e, [lon, lat]) {
 }
 
 const TEXTES = {
-  fr: { groupe: (n) => `${NOM}, révision ${n}, `, pose: /2 contours posés dans/, deja: /est déjà dans le dessin/, motif: /son contour n’a pas été gardé/, loin: /^L’emplacement de cette Planche est à [\d\s]+\sm du centre/, second: "Insérer un second groupe", defaire: /l’annulation \(Ctrl\+Z\) le retire ensuite.*éclatez ce groupe/ },
-  en: { groupe: (n) => `${NOM}, revision ${n}, `, pose: /2 outlines placed in/, deja: /is already in the drawing/, motif: /outline was not kept/, loin: /^This Planche’s location is [\d,]+\sm from/, second: "Insert a second group", defaire: /undo \(Ctrl\+Z\) removes it afterwards.*explode this group/ },
+  fr: { groupe: (n) => `${NOM}, révision ${n}, `, pose: /2 contours posés dans/, deja: /est déjà dans le dessin/, motif: /son contour n’a pas été gardé/, loin: /^L’emplacement de cette Planche est à [\d\s]+\sm du centre/, second: "Insérer un second groupe", defaire: /l’annulation \(Ctrl\+Z\) le retire ensuite/, retour: /éclatez ce groupe/ },
+  en: { groupe: (n) => `${NOM}, revision ${n}, `, pose: /2 outlines placed in/, deja: /is already in the drawing/, motif: /outline was not kept/, loin: /^This Planche’s location is [\d,]+\sm from/, second: "Insert a second group", defaire: /undo \(Ctrl\+Z\) removes it afterwards/, retour: /explode this group/ },
 };
 
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
@@ -138,6 +138,8 @@ async function jouer(langue, largeur) {
   assert.deepEqual(await dialogue.locator("[data-planche-contours-variante]").evaluateAll((l) => l.map((x) => x.getAttribute("data-planche-contours-variante"))), ["lue", "lue", "non_conservee"]);
   assert.match(await dialogue.locator('[data-planche-contours-variante="non_conservee"]').innerText(), T.motif);
   assert.match(await dialogue.innerText(), T.defaire);
+  // Posé au centre, le groupe n'est pas calé : le retour vers l'étude n'est pas proposé.
+  assert.doesNotMatch(await dialogue.innerText(), T.retour);
   await capture("2-centre");
   // Échap ferme l'aperçu seul ; l'écran des informations reste.
   await page.keyboard.press("Escape");
@@ -149,6 +151,7 @@ async function jouer(langue, largeur) {
   await placer(CALE);
   await ouvrir();
   await dialogue.locator('[data-planche-contours-avis="cale"]').waitFor();
+  assert.match(await dialogue.innerText(), T.retour);
   assert.equal(await inserer.getAttribute("data-planche-contours-inserer"), "2");
   await capture("3-cale");
   await inserer.click();

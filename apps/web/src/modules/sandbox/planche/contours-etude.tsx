@@ -150,7 +150,7 @@ export function DialogueContoursEtude({ planche, version, recue, revisionsPosees
               </li>
             ))}
           </ul>
-          {nombre > 0 && <p>{t("planche.contours.effet", { nom })}</p>}
+          {nombre > 0 && <p>{t("planche.contours.effet", { nom })}{lus.placement === "cale" && ` ${t("planche.contours.retour")}`}</p>}
         </>
       )}
       <div className="barre-groupe planche-contours-choix">
