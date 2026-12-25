@@ -1,0 +1,279 @@
+{
+  "date": "2026-12-25T19:41:02.370Z",
+  "machine": "Intel(R) Xeon(R) Processor @ 2.10GHz × 4",
+  "chromium": "158.0.8127.88",
+  "n": 30,
+  "limiteOctets": 262144,
+  "mesures": [
+    {
+      "etude": "ordinaire : 3 scénarios de 33 postes",
+      "processeurRalenti": 1,
+      "octets": 74529,
+      "postes": 33,
+      "scenarios": 3,
+      "calcul": {
+        "valorises": 33,
+        "van": -68867.76916919288,
+        "tri": 0.059874060822812776,
+        "compare": true,
+        "plage": true
+      },
+      "valide": true,
+      "frappe": {
+        "premierMs": 9.41,
+        "p50Ms": 1,
+        "p95Ms": 4.23,
+        "maxMs": 9.41
+      },
+      "enregistrer": {
+        "premierMs": 9.55,
+        "p50Ms": 0.75,
+        "p95Ms": 2.42,
+        "maxMs": 9.55
+      }
+    },
+    {
+      "etude": "limite : 3 scénarios, textes ordinaires",
+      "processeurRalenti": 1,
+      "octets": 261543,
+      "postes": 139,
+      "scenarios": 3,
+      "calcul": {
+        "valorises": 139,
+        "van": null,
+        "tri": null,
+        "compare": true,
+        "plage": true
+      },
+      "valide": true,
+      "frappe": {
+        "premierMs": 4.45,
+        "p50Ms": 1.13,
+        "p95Ms": 4.45,
+        "maxMs": 5.04
+      },
+      "enregistrer": {
+        "premierMs": 3.4,
+        "p50Ms": 1.76,
+        "p95Ms": 3.02,
+        "maxMs": 3.4
+      }
+    },
+    {
+      "etude": "limite : 2 scénarios, le plus de postes",
+      "processeurRalenti": 1,
+      "octets": 261528,
+      "postes": 385,
+      "scenarios": 2,
+      "calcul": {
+        "valorises": 385,
+        "van": null,
+        "tri": null,
+        "compare": true,
+        "plage": true
+      },
+      "valide": true,
+      "frappe": {
+        "premierMs": 3.4,
+        "p50Ms": 2.14,
+        "p95Ms": 2.91,
+        "maxMs": 3.4
+      },
+      "enregistrer": {
+        "premierMs": 3.13,
+        "p50Ms": 2.47,
+        "p95Ms": 3.13,
+        "maxMs": 3.18
+      }
+    },
+    {
+      "etude": "limite : échéanciers longs",
+      "processeurRalenti": 1,
+      "octets": 256457,
+      "postes": 23,
+      "scenarios": 2,
+      "calcul": {
+        "valorises": 23,
+        "van": -23288.88096301263,
+        "tri": 0.061780000400573035,
+        "compare": true,
+        "plage": true
+      },
+      "valide": true,
+      "frappe": {
+        "premierMs": 4.93,
+        "p50Ms": 2.63,
+        "p95Ms": 4.7,
+        "maxMs": 4.93
+      },
+      "enregistrer": {
+        "premierMs": 2.86,
+        "p50Ms": 2.08,
+        "p95Ms": 2.9,
+        "maxMs": 3.02
+      }
+    },
+    {
+      "etude": "pire cas construit : postes inclus en chaîne",
+      "processeurRalenti": 1,
+      "octets": 261552,
+      "postes": 366,
+      "scenarios": 2,
+      "calcul": {
+        "valorises": 1,
+        "van": null,
+        "tri": null,
+        "compare": true,
+        "plage": true
+      },
+      "valide": true,
+      "frappe": {
+        "premierMs": 58.04,
+        "p50Ms": 34.14,
+        "p95Ms": 44.55,
+        "maxMs": 58.04
+      },
+      "enregistrer": {
+        "premierMs": 12.87,
+        "p50Ms": 8.37,
+        "p95Ms": 12.87,
+        "maxMs": 15.73
+      }
+    },
+    {
+      "etude": "ordinaire : 3 scénarios de 33 postes",
+      "processeurRalenti": 4,
+      "octets": 74529,
+      "postes": 33,
+      "scenarios": 3,
+      "calcul": {
+        "valorises": 33,
+        "van": -68867.76916919288,
+        "tri": 0.059874060822812776,
+        "compare": true,
+        "plage": true
+      },
+      "valide": true,
+      "frappe": {
+        "premierMs": 7.6,
+        "p50Ms": 3.52,
+        "p95Ms": 5.03,
+        "maxMs": 7.6
+      },
+      "enregistrer": {
+        "premierMs": 5.98,
+        "p50Ms": 2.67,
+        "p95Ms": 5.48,
+        "maxMs": 5.98
+      }
+    },
+    {
+      "etude": "limite : 3 scénarios, textes ordinaires",
+      "processeurRalenti": 4,
+      "octets": 261543,
+      "postes": 139,
+      "scenarios": 3,
+      "calcul": {
+        "valorises": 139,
+        "van": null,
+        "tri": null,
+        "compare": true,
+        "plage": true
+      },
+      "valide": true,
+      "frappe": {
+        "premierMs": 3.74,
+        "p50Ms": 4.23,
+        "p95Ms": 5.29,
+        "maxMs": 5.38
+      },
+      "enregistrer": {
+        "premierMs": 8.12,
+        "p50Ms": 7.1,
+        "p95Ms": 11.83,
+        "maxMs": 11.85
+      }
+    },
+    {
+      "etude": "limite : 2 scénarios, le plus de postes",
+      "processeurRalenti": 4,
+      "octets": 261528,
+      "postes": 385,
+      "scenarios": 2,
+      "calcul": {
+        "valorises": 385,
+        "van": null,
+        "tri": null,
+        "compare": true,
+        "plage": true
+      },
+      "valide": true,
+      "frappe": {
+        "premierMs": 9.77,
+        "p50Ms": 8.26,
+        "p95Ms": 9.98,
+        "maxMs": 11.34
+      },
+      "enregistrer": {
+        "premierMs": 12.93,
+        "p50Ms": 11.97,
+        "p95Ms": 13.32,
+        "maxMs": 15.52
+      }
+    },
+    {
+      "etude": "limite : échéanciers longs",
+      "processeurRalenti": 4,
+      "octets": 256457,
+      "postes": 23,
+      "scenarios": 2,
+      "calcul": {
+        "valorises": 23,
+        "van": -23288.88096301263,
+        "tri": 0.061780000400573035,
+        "compare": true,
+        "plage": true
+      },
+      "valide": true,
+      "frappe": {
+        "premierMs": 13.49,
+        "p50Ms": 13.36,
+        "p95Ms": 15.13,
+        "maxMs": 17.54
+      },
+      "enregistrer": {
+        "premierMs": 12.06,
+        "p50Ms": 11.09,
+        "p95Ms": 14.16,
+        "maxMs": 14.57
+      }
+    },
+    {
+      "etude": "pire cas construit : postes inclus en chaîne",
+      "processeurRalenti": 4,
+      "octets": 261552,
+      "postes": 366,
+      "scenarios": 2,
+      "calcul": {
+        "valorises": 1,
+        "van": null,
+        "tri": null,
+        "compare": true,
+        "plage": true
+      },
+      "valide": true,
+      "frappe": {
+        "premierMs": 184.55,
+        "p50Ms": 184.55,
+        "p95Ms": 264.47,
+        "maxMs": 287.16
+      },
+      "enregistrer": {
+        "premierMs": 43.69,
+        "p50Ms": 45.46,
+        "p95Ms": 63.89,
+        "maxMs": 72.36
+      }
+    }
+  ]
+}

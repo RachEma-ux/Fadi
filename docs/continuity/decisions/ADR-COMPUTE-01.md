@@ -131,6 +131,28 @@ la géométrie métier : il reçoit des maillages génériques (ADR-MOTEUR3D-01)
 - Aucun gain n'est revendiqué : les mesures (B0d) et la qualification serveur (B0e sur la préprod) restent à faire avant
   B3, B5, B6 et B7.
 
+## Application : calculs économiques de Studio 06 (lot E29, 25 décembre 2026)
+
+**Proposé : ils restent directs, sur le fil principal** (plan « Direct », §4). Aucun Worker, aucune tâche. Seuil du lot : 50 ms.
+
+Mesuré par `scripts/bench/compute-economie.mjs` (Chromium 158, Xeon 2,10 GHz, n = 30, relevé `ce-07/e29-economie.json`) sur des
+études inventées allant jusqu'à la limite d'enregistrement du serveur, 256 Ko. « Saisie » réunit tout ce que l'écran recalcule à
+chaque frappe : valorisation, flux sur 1 200 mois avec VAN et TRI, comparaison de deux scénarios, une plage de sensibilité.
+
+| Étude | Saisie, p50 / p95 | Processeur ralenti 4 fois, p50 / p95 | Contrôle à l'enregistrement, p95 (ralenti) |
+|---|---:|---:|---:|
+| 3 scénarios de 33 postes | 1,0 / 4,2 ms | 3,5 / 5,0 ms | 2,4 ms (5,5) |
+| Limite : 3 scénarios de 139 postes | 1,1 / 4,5 ms | 4,2 / 5,3 ms | 3,0 ms (11,8) |
+| Limite : 2 scénarios de 385 postes | 2,1 / 2,9 ms | 8,3 / 10,0 ms | 3,1 ms (13,3) |
+| Limite : 23 postes étalés sur 120 mois | 2,6 / 4,7 ms | 13,4 / 15,1 ms | 2,9 ms (14,2) |
+| Cas construit : 366 postes inclus l'un dans l'autre | 34 / 45 ms | 185 / 264 ms | 12,9 ms (63,9) |
+
+La dernière ligne n'est pas une étude vraisemblable : elle montre que la recherche d'inclusions circulaires grandit au carré. Si
+un tel cas devient réel, corriger cette recherche suffit ; un Worker ne ferait que cacher le coût.
+
+À revoir si la limite de 256 Ko augmente, ou si un calcul s'ajoute (tirages, optimisation). **Non évalué** : affichage des
+tableaux par React, appareil réel (le ralentissement est simulé), Firefox et Safari.
+
 ## Décision et responsable
 
 Proposée par le fil « Inventorier le Compute Engine (CE-00) ». **Acceptée le 6 décembre 2026 à 22 h 06 (heure suisse) par le
