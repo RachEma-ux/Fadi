@@ -2,9 +2,9 @@
  * Scène de présentation hors du fil principal (CPT-027). Panneau, lecteur et publication partagent un travailleur, créé à
  * la première demande.
  *
- * Résultats gardés : la scène d'un dessin (même modèle, même nom) et la compression d'une version se calculent une fois.
- * Un modèle de la Planche ne change jamais sur place, chaque pas en crée un autre : son identité vaut sa révision. Les
- * clés sont faibles, un dessin abandonné libère sa scène. Un échec n'est jamais gardé.
+ * Résultats gardés : la scène du dernier dessin demandé (même modèle, même nom) et la compression d'une version se
+ * calculent une fois. Un modèle de la Planche ne change jamais sur place, chaque pas en crée un autre : son identité vaut
+ * sa révision. Une seule scène est gardée, sinon l'historique d'annulation les garderait toutes. Un échec n'est jamais gardé.
  */
 import type { GltfDecompose, Modele, ScenePresentation } from "@parcours/sandbox-planche-model";
 import { HoteWorker } from "../../../lib/calcul/hote-worker";
@@ -21,21 +21,20 @@ export interface PreparateurScene {
 }
 
 export function creerPreparateurScene(hote: Pick<HoteWorker, "demander">): PreparateurScene {
-  const scenes = new WeakMap<Modele, { nom: string; scene: Promise<ScenePresentation> }>();
+  let gardee: { m: Modele; nom: string; scene: Promise<ScenePresentation> } | null = null;
   const compressees = new WeakMap<GltfDecompose, Promise<Uint8Array>>();
   return {
     scene(m, nom) {
-      const gardee = scenes.get(m);
-      if (gardee?.nom === nom) return gardee.scene;
+      if (gardee?.m === m && gardee.nom === nom) return gardee.scene;
       const scene = hote.demander<ScenePresentation>(NATURE_SCENE, { modele: m, nom } satisfies DemandeScene);
-      const entree = { nom, scene };
-      scenes.set(m, entree);
-      scene.catch(() => { if (scenes.get(m) === entree) scenes.delete(m); });
+      const entree = { m, nom, scene };
+      gardee = entree;
+      scene.catch(() => { if (gardee === entree) gardee = null; });
       return scene;
     },
     compresser(s) {
-      const gardee = compressees.get(s);
-      if (gardee) return gardee;
+      const faits = compressees.get(s);
+      if (faits) return faits;
       const octets = hote.demander<Uint8Array>(NATURE_COMPRESSION, s);
       compressees.set(s, octets);
       octets.catch(() => { compressees.delete(s); });

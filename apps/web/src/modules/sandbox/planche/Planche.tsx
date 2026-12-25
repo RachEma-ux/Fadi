@@ -14089,15 +14089,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!disponibiliteCommandeLecteur().disponible || ouvertureLecteurRef.current) return;
     let scene: ScenePresentation;
     ouvertureLecteurRef.current = true;
+    // Le navigateur n'accorde le plein écran que peu après la touche ou le clic : il se demande avant la préparation.
+    const plein = document.fullscreenElement ? null : document.documentElement.requestFullscreen?.().then(() => true, () => false);
+    const renoncer = (message: string) => {
+      void plein?.then((obtenu) => { if (obtenu && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); });
+      setMessage(message);
+    };
+    if (!scenePresValide) setMessage(t("planche.lecteur.message.preparation"));
     try {
       scene = scenePresValide?.scene ?? await sceneHorsFil.scene(hist.present.modele, nomCourant || "Planche");
     } catch (e) {
-      return setMessage(t("planche.presentation.message.erreur", { erreur: messageCalcul(e) }));
+      return renoncer(t("planche.presentation.message.erreur", { erreur: messageCalcul(e) }));
     } finally {
       ouvertureLecteurRef.current = false;
     }
     // Dessin changé pendant la préparation : la scène reçue n'est plus la sienne.
-    if (histRef.current.present.modele !== hist.present.modele) return;
+    if (histRef.current.present.modele !== hist.present.modele) return renoncer(t("planche.lecteur.message.dessin-change"));
     const charger = (v: "complete" | "allegee") => sceneHorsFil.compresser(v === "allegee" ? scene.allegee : scene.complete);
     const tactile = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
     const telephone = window.innerWidth < LARGEUR_TELEPHONE;
@@ -14116,7 +14123,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     };
     setLecteurPres({ charger, version, telephone, ambiance });
     setMessage(t("planche.lecteur.message.ouvert", { n: String(scene.rapport.cameras), version: t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee") }));
-    void document.documentElement.requestFullscreen?.().catch(() => undefined);
   };
   // Publier la présentation (étape 5, point 61) : copie figée (scènes compressées, ambiance, sons, soleil), lien réservé
   // aux organisations du propriétaire ou fichier .html hors ligne. Rien n'est écrit dans la Planche.
