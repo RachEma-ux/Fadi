@@ -11,6 +11,7 @@ import { LecteurScene3D, type MesuresLecteur } from "../../../lib/moteur-3d/lect
 import { geometrieDuLot, regrouperEnLots } from "../../../lib/moteur-3d/lots";
 import { tablePicking, type TablePicking } from "../../../lib/moteur-3d/picking";
 import { libererObjet } from "../../../lib/moteur-3d/ressources-gpu";
+import { bordsDesObjets, materiauContour, seConfondAvecLeFond } from "../../../lib/moteur-3d/contour-clair";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { choisirImpactVisible } from "../etat/selection-axonometrie";
 import {
@@ -232,6 +233,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     lecteur.parallele.up.set(0, 0, 1);
     lecteur.scene.add(monde);
     const origine = origineLocale(vue);
+    const { color: encre, backgroundColor: fond } = getComputedStyle(canvas);
     for (const calque of vue.calques) {
       const groupe = new THREE.Group();
       monde.add(groupe);
@@ -253,6 +255,13 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
         const mesh = new THREE.Mesh(geometrie, materiau);
         mesh.renderOrder = calque.rangVisible;
         groupe.add(mesh);
+        if (opacite > 0 && seConfondAvecLeFond(couleur, opacite, fond)) {
+          const contour = new THREE.LineSegments(bordsDesObjets(lot.maillages), materiauContour(encre));
+          // Juste après sa surface, donc avant le calque suivant ; une surface translucide se dessine en second.
+          contour.material.transparent = materiau.transparent;
+          contour.renderOrder = calque.rangVisible + 0.5;
+          groupe.add(contour);
+        }
         tables.set(mesh, tablePicking(vue.referenceVerdict,
           lot.maillages.map(objet => ({ id: objet.objetId, triangles: objet.indices.length / 3 }))));
       }

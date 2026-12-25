@@ -22,7 +22,7 @@ const sansCommentaires = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").repla
 const PROJET = /(?<![\wÀ-ÿ])(projets?|projects?|projectIds?|project_ids?|ProjectShell|useProject\w*)(?![\wÀ-ÿ])/i;
 const HOTE_AXONOMETRIE = "panneaux/DiagrammeAxonometrie.tsx";
 const HOTE_RELIEF = "panneaux/source/VueRelief3D.tsx";
-const NOYAU_AXONOMETRIE = new Set(["lecteur-scene", "lots", "picking", "ressources-gpu", "webgl2"]);
+const NOYAU_AXONOMETRIE = new Set(["contour-clair", "lecteur-scene", "lots", "picking", "ressources-gpu", "webgl2"]);
 /** Chaque hôte du moteur 3D et les seules pièces du noyau qu'il emploie ; `surface-3d` n'a ni moteur ni DOM. */
 const NOYAUX = new Map([
   [HOTE_AXONOMETRIE, NOYAU_AXONOMETRIE],
