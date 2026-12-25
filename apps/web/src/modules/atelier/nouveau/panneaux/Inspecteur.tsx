@@ -23,6 +23,7 @@ import { FicheBatimentP2, FicheSurfaceLibre, OutilCoque, OutilEchelle, OutilInst
 import { FicheAnnotationFabrication, FicheCotationMecanique, FicheEtiquetteIntelligente, FicheNuageDePoints, OutilAnnotationFabrication, OutilNuageDePoints } from "./Documentation";
 import { LOCALE } from "../../../../lib/i18n";
 import { NoyauAscenseur } from "./NoyauAscenseur";
+import { RepereEspaces } from "./RepereEspaces";
 
 export interface PropsInspecteur {
   etat: ModeleAtelier;
@@ -143,6 +144,7 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId }: { o: Occurren
       </header>
       {verrouille && <p className="inspecteur-alerte" role="note">Calque « {calque!.nom} » verrouillé : déverrouillez-le dans le navigateur pour modifier cet objet.</p>}
       {verrouObjet && <p className="inspecteur-alerte" role="note" data-verrou-objet>{verrouObjet === "objet verrouillé" ? "Objet verrouillé" : `Objet ${verrouObjet}`} : déverrouillez-le pour le modifier, le déplacer ou le supprimer.</p>}
+      <RepereEspaces sel={[o]} readOnly={desactive} onCommandes={onCommandes} />
       <dl className="inspecteur-champs">
         <div className="champ">
           <dt><label htmlFor={`calque-${o.id}`}>Calque</label></dt>
@@ -641,6 +643,7 @@ function SelectionMultiple({ sel, etat, readOnly, onCommandes }: { sel: Occurren
         </p>
       )}
       {sel.length === 2 && sel.every((o) => o.classe === "mur") && !readOnly && <OuvertureAngle key={`angle|${sel.map((o) => o.id).join("|")}`} murs={sel as Occurrence<"mur">[]} onCommandes={onCommandes} />}
+      <RepereEspaces sel={sel} readOnly={readOnly} onCommandes={onCommandes} />
       <TableauProprietes key={`props|${sel.map((o) => o.id).join("|")}`} sel={sel} readOnly={readOnly} onCommandes={onCommandes} />
       <Contraintes sel={sel} etat={etat} readOnly={readOnly} onCommandes={onCommandes} />
       <CreerBloc sel={sel} etat={etat} readOnly={readOnly} onCommandes={onCommandes} />

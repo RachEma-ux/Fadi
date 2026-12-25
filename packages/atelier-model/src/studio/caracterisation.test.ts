@@ -525,8 +525,8 @@ describe("Studio : caractérisation du découpage (sorties identiques à la base
    */
   const AJOUTS_PAQUET = [
     "SCHEMA_BOITE:object", "SCHEMA_PRISME:object", "SCHEMA_SOLIDE:object", "STUDIO_FRAME_SOLIDES:string", "STUDIO_LIMITES_SOLIDES:object",
-    "aireProfil:function", "atelierIfcAncragesBcf:function", "atelierIfcProduitsBcf:function", "bcfComposantsAvecRecus:function", "cotesSolide:function", "couperStudio:function", "empriseSolide:function", "etapesEmpreinteDe:function", "etapesImportIfc:function", "etapesLot:function", "profilLocal:function",
-    "studioIfcProduitsBcf:function", "studioMaillageSolide:function", "studioMettreAJourDepuisPlanche:function", "studioQuantitesSolides:function",
+    "aireProfil:function", "atelierIfcAncragesBcf:function", "atelierIfcProduitsBcf:function", "bcfComposantsAvecRecus:function", "cotesSolide:function", "couperStudio:function", "declarerEnPlaceSurLePlan:function", "empriseSolide:function", "etapesEmpreinteDe:function", "etapesImportIfc:function", "etapesLot:function", "profilLocal:function",
+    "repereRelieAuPlan:function", "studioIfcProduitsBcf:function", "studioMaillageSolide:function", "studioMettreAJourDepuisPlanche:function", "studioQuantitesSolides:function",
     "studioResoudreLienBcf:function", "studioSolideVers3d:function", "studioVolumeSolide:function", "surfaceNetteDalle:function", "validerSolide:function",
   ];
   const ADDITIFS: Record<string, (a: unknown, e: unknown) => void> = {

@@ -484,6 +484,9 @@
   background: #fbf2e1;
   border-radius: 3px;
 }
+.inspecteur-repere .inspecteur-alerte p {
+  margin: 0.1rem 0 0.4rem;
+}
 .inspecteur-champs {
   margin: 0;
   padding: 0 0.7rem;
