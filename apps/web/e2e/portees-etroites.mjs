@@ -145,7 +145,7 @@ check("Rémi : dessine dans VX2 (200), pas dans VX (403)", (await draw(remi, X, 
 check("Rémi : ne crée pas de variante dans X (hors périmètre, 403)", (await remi("POST", `${root}/studies/${X}/variants`, { name: "Non" })).status === 403);
 check("Rémi : dossier coordonné VX2 + VX refusé (403)", (await remi("POST", `${vpath(X, VX2)}/publications`, { title: "Coordonné", coordinatedVariantIds: [VX] })).status === 403);
 
-// 3b bis. Étude Z : le périmètre d'un dossier de conception compte toutes ses pièces.
+// 3b bis. Étude Z : droits et auto-contrôle lisent toutes les pièces du dossier, pas sa seule source principale.
 {
   const z = (await owner("POST", `${root}/studies`, { name: "Étude Z" })).body, Z = z.study.id, V = z.variant.id;
   const w = (await owner("POST", `${root}/studies/${Z}/variants`, { name: "Variante de l'éditeur" })).body, W = w.variant.id;
@@ -171,6 +171,23 @@ check("Rémi : dossier coordonné VX2 + VX refusé (403)", (await remi("POST", `
   const avecPiece = await soumettre("Avec une pièce de l'éditeur", [neuve, await feuille(W, "Z-03")]);
   await assign(pRemi, "approbateur", "variante", V);
   check("Approbateur d'une variante : dossier avec une pièce d'une autre variante refusé (403)", (await agir(remi, avecPiece, "approuver", vu(avecPiece))).status === 403 && (await remi("GET", `${P2}/${avecPiece?.id}`)).body?.allowed?.length === 0);
+  const editeur = await idOf(editor);
+  await assign(await partOf(editeur), "approbateur", "etude", Z);
+  const controle = (p) => editor("GET", `${P2}/${p?.id}/controle-approbation`);
+  const lu = (await controle(avecPiece)).body, sans = (await controle(await soumettre("Sans l'éditeur", [neuve]))).body;
+  check("auto-contrôle : l'auteur d'une pièce d'une autre variante est reconnu, pas un autre compte", lu?.autoControle === true && lu?.revisionsAuteur === 1 && sans?.autoControle === false, short([lu, sans]));
+  if (process.env.DATABASE_URL) {
+    const pg = (await import("pg")).default, sql = new pg.Client({ connectionString: process.env.DATABASE_URL });
+    await sql.connect();
+    const option = (v) => sql.query("UPDATE users SET self_control_allowed = $2 WHERE id = $1", [editeur, v]);
+    await option(false);
+    const interdit = await agir(editor, avecPiece, "approuver", vu(avecPiece));
+    await option(true);
+    await sql.end();
+    check("auto-contrôle non autorisé pour ce compte : approbation refusée (422)", interdit.status === 422 && interdit.body?.error === "self_approval_forbidden", short(interdit));
+  }
+  const marque = await agir(editor, avecPiece, "approuver", vu(avecPiece));
+  check("auto-contrôle autorisé : approbation enregistrée", marque.status === 200, short(marque.body));
 }
 
 // 3c. Approbation, diffusion, révision.
