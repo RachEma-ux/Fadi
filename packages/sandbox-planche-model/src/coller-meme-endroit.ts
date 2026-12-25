@@ -4,6 +4,7 @@
  */
 import { contexteDuChemin } from "./cotes.js";
 import { type Id, IDENTITE, type Matrice4, type Modele, collerDepuisInstantane, composer, inverserMatrice, isolerGroupesEdition } from "./geometrie-libre.js";
+import { entitesCachees } from "./variantes-vue.js";
 
 /** Ce que la copie a retenu : le dessin d'alors, les entités et le chemin du groupe ouvert (vide à la racine). */
 export interface CopieGardee {
@@ -62,7 +63,9 @@ export function collerAuMemeEndroit(m: Modele, copie: CopieGardee, chemin: reado
   const definitions = occurrences.map((o) => o.definition);
   if (contientDefinition(copie.source, definitions, ouvertes) || contientDefinition(base, definitions, ouvertes)) return refus("dans-lui-meme");
 
-  const enPlace = Object.values(cible.contexte.occurrences);
+  // Un original caché par la variante active n'est pas « encore là ».
+  const cachees = dans === undefined ? entitesCachees(base) : new Set<Id>();
+  const enPlace = Object.values(cible.contexte.occurrences).filter((x) => !cachees.has(x.id));
   const dessus = occurrences.some((o) => enPlace.some((x) => x.definition === o.definition && memeMatrice(x.transformation, composer(matrice, o.transformation))));
   const r = collerDepuisInstantane(base, copie.source, copie.ids, { x: 0, y: 0, z: 0 }, dans === undefined ? {} : { dans }, { dans: depuis, matrice });
   if (r.selection.length) return { modele: r.modele, selection: r.selection, issue: dessus ? "par-dessus" : "pose" };

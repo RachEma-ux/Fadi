@@ -4,6 +4,8 @@ import { contexteDuChemin } from "./cotes.js";
 import {
   type Id, type Modele, ajouterRectangle, ajouterSegment, appliquer, copier, effacerEntites, grouper, mettreAEchelle, modeleVide, tourner,
 } from "./geometrie-libre.js";
+import { creerVariante } from "./variantes.js";
+import { varianteActive } from "./variantes-vue.js";
 import { type Vec3, dist, v3 } from "./vecteur.js";
 
 const rect = (m: Modele, x: number, y: number, z = 0) => ajouterRectangle(m, v3(x, y, z), v3(2, 0, 0), v3(0, 1, 0)).modele;
@@ -52,6 +54,15 @@ describe("coller au même endroit (PL1-212)", () => {
     expect(r.issue).toBe("pose");
     expect(ecartMax(attendu, points(r.modele, [], r.selection))).toBeLessThan(1e-7);
     expect(Object.keys(r.modele.racine.faces)).toHaveLength(1);
+  });
+
+  it("un original caché par la variante active n'est pas annoncé comme encore là", () => {
+    const s = scene(), cree = creerVariante(s.m, "Option A");
+    if (!cree.ok) throw new Error("variante refusée");
+    const v = cree.modele, active = varianteActive(v)!;
+    const cache: Modele = { ...v, annotations: { ...v.annotations!, variantes: { ...v.annotations!.variantes, [active.id]: { ...active, masques: [s.a] } } } };
+    expect(collerAuMemeEndroit(v, { source: s.m, ids: [s.a], chemin: [] }).issue).toBe("par-dessus");
+    expect(collerAuMemeEndroit(cache, { source: s.m, ids: [s.a], chemin: [] }).issue).toBe("pose");
   });
 
   it("l'original encore là : un objet se pose par-dessus, des traits ne sont pas doublés", () => {

@@ -69,8 +69,8 @@ const clavier = async () => {
 };
 
 const original = await lire([copie]), place = await ecran(milieu(original)), ouvrir = await ecran(milieu(await lire([groupe])));
-// Un point du dessin sans objet ni panneau par-dessus.
-const vide = await page.evaluate(({ x, y, width, height }) => {
+// Un point du dessin sans objet ni panneau par-dessus, cherché à chaque clic : la barre d'actions change de taille.
+const trouverVide = () => page.evaluate(({ x, y, width, height }) => {
   for (let v = 0.05; v < 0.95; v += 0.05) for (const u of [0.5, 0.4, 0.6, 0.3]) { const p = { x: x + width * u, y: y + height * v }; if ([-20, 0, 20].every((d) => document.elementFromPoint(p.x + d, p.y + d)?.tagName === "CANVAS")) return p; }
   return null;
 }, cadre);
@@ -78,7 +78,7 @@ const vide = await page.evaluate(({ x, y, width, height }) => {
 const menuEn = async (p) => { await page.mouse.click(p.x, p.y, { button: "right" }); await page.getByRole("menuitem", { name: NOM, exact: true }).waitFor(); };
 
 await page.keyboard.press("Escape");
-await menuEn(vide);
+await menuEn(await trouverVide());
 check("sans copie, la commande du clic droit est grisée", await page.getByRole("menuitem", { name: NOM, exact: true }).isDisabled());
 await page.keyboard.press("Escape");
 
@@ -91,7 +91,7 @@ const depart = await etat();
 await page.mouse.dblclick(ouvrir.x, ouvrir.y);
 await page.waitForFunction((id) => window.fadiPlanche.dans() === id, groupe);
 if (TELEPHONE) {
-  await menuEn(vide);
+  await menuEn(await trouverVide());
   await page.screenshot({ path: `${OUT}/${SUITE}-1-menu.png` });
   await page.getByRole("menuitem", { name: NOM, exact: true }).click();
 } else {
