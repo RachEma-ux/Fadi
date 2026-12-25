@@ -4,6 +4,7 @@ import { triangulerIsole } from "./geodata/triangulation-isolee.js";
 import { preparerEmissionC5HorsFil } from "./planche-c5-emission-calcul.js";
 import { occupationCalcul, PLACES_CALCUL } from "./places-calcul.js";
 import { lireIsole } from "./projet-contenus/lecture-isolee.js";
+import { lignesChiffrablesAPart } from "./quantites-a-part.js";
 
 const modele = JSON.stringify(ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele);
 // Même dessin, suivi de 6 Mo d'espaces (JSON admis) : le faire parvenir au lecteur, même déjà chaud, dure bien plus que 1 ms.
@@ -18,18 +19,20 @@ function emission() {
   return { jalon: j.jalon, contenu: j.contenu, jeu: { date, sorties: ["pdf"], jeu: "Jeu", destinataire: "", schema: "IFC4", georef: false } } as const;
 }
 
-it("émissions, contenus et triangulations ensemble : le budget est tenu, tout aboutit, toutes les places sont rendues", async () => {
+it("métrés, émissions, contenus et triangulations ensemble : le budget est tenu, tout aboutit, toutes les places sont rendues", async () => {
   let pointe = 0;
   const releve = setInterval(() => { pointe = Math.max(pointe, occupationCalcul().enCours); }, 1);
   const contenu = (compte: string, texte = modele, delai?: number) => lireIsole(compte, () => Promise.resolve({ genre: "planche", nom: "Villa", modele: texte }), false, delai);
   const e = emission();
-  const [emissions, contenus, tue, calque] = await Promise.all([
-    Promise.all(["m1", "m2", "m3"].map((c) => preparerEmissionC5HorsFil(c, e))),
+  const [metres, emissions, contenus, tue, calque] = await Promise.all([
+    Promise.all(["m1", "m2", "m3"].map((c) => lignesChiffrablesAPart(c, modele, "debit"))),
+    Promise.all(["e1", "e2", "e3"].map((c) => preparerEmissionC5HorsFil(c, e))),
     Promise.all(["c1", "c2", "c3"].map((c) => contenu(c))),
     contenu("c4", lourd, 1),
     triangulerIsole({ wkb: [], limiteTriangles: 10 }),
   ]);
   clearInterval(releve);
+  for (const refus of ["chiffrage_occupe", "chiffrage_indisponible"]) expect(metres.map((m) => m.ok || m.motif)).not.toContain(refus);
   expect(emissions.map((x) => x.ok)).toEqual([true, true, true]);
   expect(contenus.map((c) => c?.etat)).toEqual(["lu", "lu", "lu"]);
   expect(tue?.etat).toBe("interrompue");

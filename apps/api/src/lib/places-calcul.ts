@@ -1,5 +1,5 @@
 /**
- * Calculs simultanés de l'API, toutes files réunies : lecture de fichiers et émissions de documents (`lecture-a-part.ts`), contenus de
+ * Calculs simultanés de l'API, toutes files réunies : lecture de fichiers, métrés et émissions de documents (`lecture-a-part.ts`), contenus de
  * projet (`projet-contenus/lecture-isolee.ts`), triangulation des calques (`geodata/triangulation-isolee.ts`), solides exacts
  * (`noyau-exact.ts`). Chaque file garde sa propre borne ; ce compte commun évite que leurs calculs, ensemble, prennent
  * le processeur de l'API.
