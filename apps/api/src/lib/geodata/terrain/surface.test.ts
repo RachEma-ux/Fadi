@@ -52,6 +52,19 @@ describe("surface attestée", () => {
     expect(verifierRecuSurface(JSON.parse(JSON.stringify(r)), d)).toMatchObject({ ok: true });
   });
 
+  it("refuse un fichier rangé du sud au nord au lieu de le retourner", async () => {
+    const cle = "derives/petit-retourne.tif", octets = Buffer.from(ecrireFixture(stockage.chemin(cle), { largeur: 8, hauteur: 6, pas: 1, origine: [0, 6] }));
+    // Même fichier, pas vertical négatif dans ModelPixelScale : la première ligne devient la plus au sud.
+    const motif = Buffer.alloc(16); motif.writeDoubleLE(1, 0); motif.writeDoubleLE(1, 8);
+    const motifBE = Buffer.alloc(16); motifBE.writeDoubleBE(1, 0); motifBE.writeDoubleBE(1, 8);
+    const le = octets.indexOf(motif), be = octets.indexOf(motifBE);
+    if (le >= 0) octets.writeDoubleLE(-1, le + 8); else octets.writeDoubleBE(-1, be + 8);
+    writeFileSync(stockage.chemin(cle), octets);
+    const empreinte = (await empreinteFichier(stockage.chemin(cle))).empreinte, avant = cles.petit, attendue = empreintes.petit;
+    cles.petit = cle; empreintes.petit = empreinte;
+    try { await expect(surfaceTerrain(base("petit"), stockage, demande("petit", { emprise: [0, 6, 8, 12] }))).rejects.toMatchObject({ code: "grille_non_orientee" }); } finally { cles.petit = avant; empreintes.petit = attendue; }
+  });
+
   it("décime sans moyenne et se limite à la fenêtre demandée", async () => {
     const r = await surfaceTerrain(base("petit"), stockage, demande("petit", { emprise: [2, 0, 7, 5], facteur: 2 }));
     expect(r.grille).toEqual({ largeur: 3, hauteur: 3, origine: [2, 5], pas: [1, 1], facteur: 2 });

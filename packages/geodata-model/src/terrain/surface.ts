@@ -145,7 +145,7 @@ export type MotifLienFerme = (typeof MOTIFS_LIEN_FERME)[number];
 /** Relief relié à une donnée retenue, évalué à la lecture. L'absence de lien est `null`, distincte d'un lien fermé. */
 export type LienRelief =
   | { readonly etat: "ouvert"; readonly versionId: string; readonly empreinte: string; readonly produit: "MNT" | "MNS"; readonly titre: string; readonly emprise: EmpriseWgs84 }
-  | { readonly etat: "ferme"; readonly motif: MotifLienFerme; readonly motifRetrait: string | null; readonly titre: string };
+  | { readonly etat: "ferme"; readonly motif: MotifLienFerme; readonly motifRetrait: string | null; /** `null` : le relief ne se consulte plus, son titre non plus. */ readonly titre: string | null };
 
 /** État courant des deux versions d'un lien, tel que la base le rend. */
 export interface EtatLienRelief {

@@ -20,6 +20,8 @@ const POINTS_PAR_COTE = 16;
 /** Fenêtre décimée : la première cellule de chaque pas de `facteur`, sans moyenne. */
 async function lireCellules(t: GeoTIFF, nodata: number | null, rect: readonly [number, number, number, number], facteur: number) {
   const g = await georef(t, 0);
+  // Les dérivés de Fadi sont rangés d'ouest en est et du nord au sud ; un autre ordre retournerait le relief en silence.
+  if (!(g.rx > 0 && g.ry < 0)) throw new ServiceRefuse(422, "grille_non_orientee", "Ce fichier d’altitude n’est pas rangé du nord au sud : relief non évalué.");
   const cols = [(rect[0] - g.ox) / g.rx, (rect[2] - g.ox) / g.rx], ligs = [(rect[1] - g.oy) / g.ry, (rect[3] - g.oy) / g.ry];
   const c0 = Math.max(0, Math.floor(Math.min(...cols))), c1 = Math.min(g.largeur, Math.ceil(Math.max(...cols)));
   const l0 = Math.max(0, Math.floor(Math.min(...ligs))), l1 = Math.min(g.hauteur, Math.ceil(Math.max(...ligs)));

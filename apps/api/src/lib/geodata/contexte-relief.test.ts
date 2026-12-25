@@ -5,6 +5,7 @@ import { contexteRelief, versGeographique } from "./contexte-relief.js";
 
 const placer = vi.hoisted(() => vi.fn());
 const verifier = vi.hoisted(() => vi.fn());
+vi.mock("../../db/client.js", () => ({ pool: {} }));
 vi.mock("./contexte-3d.js", () => ({ placerAvecProfil: placer, SQL_PREUVE: "SELECT 1", parametresPreuve: () => [] }));
 vi.mock("./terrain/services.js", () => ({
   verifierVersionProfil: verifier,
@@ -26,12 +27,16 @@ const releve = (code = "A") => ({ etatTerrain: empreinte, chemin: "references/te
     volumes: [{ id: "mur", contour: [local(0, 0), local(10, 0), local(10, 10)], bas: 0 as number | null, haut: 12 as number | null }],
   },
 });
-const query = vi.fn();
+/** Relevés rendus par l'inventaire ; objets encore publiés et consultables rendus par la relecture des codes. */
+const releves = vi.fn(), consultables = vi.fn();
+const query = vi.fn(async (sql: string, args: unknown[]) => (sql.includes("unnest($1::text[]") ? consultables(args) : releves(sql, args)));
 const ex = { query } as unknown as Executeur;
 beforeEach(() => {
   verifier.mockReset().mockResolvedValue({ id: "mnt", srid: 32630 });
   placer.mockReset().mockResolvedValue({ valeur: { altitude: 101.5 }, motif: "", ligne: { edition_mesure: "mesures" }, objet: { attribution: "Essai", licence: "Essai" } });
-  query.mockReset().mockResolvedValue({ rows: [releve()] });
+  query.mockClear();
+  releves.mockReset().mockResolvedValue({ rows: [releve()] });
+  consultables.mockReset().mockImplementation(([s, v, c]: string[][]) => ({ rows: s!.map((source, i) => ({ source, version_id: v![i], code: c![i] })) }));
 });
 const lire = async () => (await contexteRelief(ex, null, demande)).objets;
 
@@ -46,13 +51,13 @@ describe("PLA-110 — contexte relu par le serveur", () => {
   });
   it("garde une cote non relevée absente, jamais zéro ni une hauteur supposée", async () => {
     const r = releve(); r.visibilite.volumes[0]!.haut = null;
-    query.mockResolvedValue({ rows: [r] });
+    releves.mockResolvedValue({ rows: [r] });
     expect(await lire()).toMatchObject([{ etat: "place", volumes: [{ bas: 100, haut: null }] }]);
   });
   it("nomme chaque objet non posé avec son motif, sans position", async () => {
     placer.mockResolvedValueOnce({ valeur: null, motif: "Référence verticale absente ou différente." });
     const illisible = { ...releve("B"), etatTerrain: null }, ailleurs = releve("C"); ailleurs.visibilite.terrain.empreinte = "2".repeat(64);
-    query.mockResolvedValue({ rows: [releve(), illisible, ailleurs, { visibilite: { objet: { theme: "inconnu" } } }] });
+    releves.mockResolvedValue({ rows: [releve(), illisible, ailleurs, { visibilite: { objet: { theme: "inconnu" } } }] });
     expect(await lire()).toEqual([
       { theme: "bati", code: "A", etat: "non-place", motif: "placement", detail: "Référence verticale absente ou différente." },
       { theme: "bati", code: "B", etat: "non-place", motif: "releve", detail: null },
@@ -61,11 +66,20 @@ describe("PLA-110 — contexte relu par le serveur", () => {
     ]);
     expect(placer).toHaveBeenCalledTimes(1);
   });
+  it("tait le code d'un objet refusé que sa source ne laisse plus consulter, le garde quand seul le placement échoue", async () => {
+    placer.mockResolvedValue({ valeur: null, motif: "Preuves de placement insuffisantes." });
+    releves.mockResolvedValue({ rows: [releve("A"), releve("B")] });
+    consultables.mockImplementation(([s, v]: string[][]) => ({ rows: [{ source: s![0], version_id: v![0], code: "B" }] }));
+    const objets = await lire();
+    expect(objets).toMatchObject([{ theme: "bati", code: null, motif: "placement" }, { code: "B", motif: "placement" }]);
+    expect(consultables).toHaveBeenCalledWith([["bati", "bati"], ["obj", "obj"], ["A", "B"]]);
+    expect(JSON.stringify(objets)).not.toContain('"A"');
+  });
   it("s'arrête au plafond et le dit ; sans relevé, rien n'est supposé", async () => {
-    query.mockResolvedValue({ rows: Array.from({ length: PLAFOND_OBJETS_CONTEXTE + 1 }, () => releve()) });
+    releves.mockResolvedValue({ rows: Array.from({ length: PLAFOND_OBJETS_CONTEXTE + 1 }, () => releve()) });
     const recu = await contexteRelief(ex, null, demande);
     expect([recu.objets.length, recu.tronque]).toEqual([PLAFOND_OBJETS_CONTEXTE, true]);
-    query.mockResolvedValue({ rows: [] });
+    releves.mockResolvedValue({ rows: [] });
     expect(await lire()).toEqual([]);
   });
   it("un relief retiré pendant la lecture annule tout le contexte", async () => {

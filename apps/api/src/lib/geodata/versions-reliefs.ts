@@ -38,10 +38,10 @@ export async function liensReliefs(versions: readonly string[], espaceId: string
         empreinteCourante: typeof l["empreinte_courante"] === "string" && l["ouest"] !== null ? l["empreinte_courante"] : null,
       },
     });
-    const titre = String(l["titre"]);
+    const titre = String(l["titre"]), nommable = lireDroits(l["relief_droits"]).consultation === "autorise";
     const motifs: Partial<Record<string, unknown>> = { "lien-retire": l["motif_retrait"], "couche-retiree": l["couche_motif"], "relief-retire": l["relief_motif"] };
     const lien: LienRelief = motif
-      ? { etat: "ferme", motif, motifRetrait: typeof motifs[motif] === "string" ? (motifs[motif] as string) : null, titre }
+      ? { etat: "ferme", motif, motifRetrait: typeof motifs[motif] === "string" ? (motifs[motif] as string) : null, titre: nommable ? titre : null }
       : { etat: "ouvert", versionId: String(l["terrain_version_id"]), empreinte: String(l["empreinte"]), produit: l["produit"] === "MNS" ? "MNS" : "MNT", titre,
         emprise: [Number(l["ouest"]), Number(l["sud"]), Number(l["est"]), Number(l["nord"])] };
     return [String(l["version_id"]), lien];
