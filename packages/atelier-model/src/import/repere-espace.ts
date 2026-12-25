@@ -1,5 +1,5 @@
 import type { Commande } from "../commandes/index.js";
-import type { Occurrence, Propriete } from "../modele.js";
+import type { ModeleAtelier, Occurrence, OccurrenceQuelconque, Propriete } from "../modele.js";
 
 /**
  * Repère des contours d'un espace déclaré. Le format natif donne ces contours dans un repère distinct de celui du plan,
@@ -17,4 +17,14 @@ export const repereRelieAuPlan = (o: Pick<Occurrence, "proprietes">): boolean | 
 
 /** Déclare en place sur le plan les espaces de repère non relié, ou retire cette déclaration ; les autres objets ne changent pas. */
 export const declarerEnPlaceSurLePlan = (objets: readonly Pick<Occurrence, "id" | "proprietes">[], enPlace: boolean): Commande[] =>
-  objets.filter((o) => repereRelieAuPlan(o) === !enPlace).map((o) => ({ type: "propriete.definir", params: { id: o.id, nom: CLE, valeur: enPlace } }));
+  objets.filter((o) => repereRelieAuPlan(o) === !enPlace).map((o) => ({ type: "propriete.definir", params: { id: o.id, nom: CLE, valeur: enPlace, provenance: enPlace ? "saisie" : "import" } }));
+
+/** Une copie n'a rien déclaré : l'espace créé par une commande repart « non relié », quelle que soit la déclaration de l'original. */
+export function oublierDeclarationsCopiees(etat: ModeleAtelier, crees: readonly string[]): ModeleAtelier {
+  const objets: Record<string, OccurrenceQuelconque> = {};
+  for (const id of crees) {
+    const o = etat.objets[id];
+    if (o && repereRelieAuPlan(o)) objets[id] = { ...o, proprietes: { ...o.proprietes, ...repereNonRelie() } };
+  }
+  return Object.keys(objets).length ? { ...etat, objets: { ...etat.objets, ...objets } } : etat;
+}

@@ -1041,7 +1041,8 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
         s.ajouter(`IFCRELDEFINESBYPROPERTIES(${gid(`rel-qto|${o.id}`)},$,$,$,${liste([id])},${ref(eq)})`);
         const declaree = o.params.aireDeclaree?.value;
         pset(id, "Fadi_Piece", [declaree !== undefined ? `#${prop("AireDeclaree", `IFCAREAMEASURE(${reelStep(declaree)})`)}` : null, o.params.categorie ? `#${prop("Categorie", label(o.params.categorie))}` : null,
-          repereRelieAuPlan(o) !== null ? `#${prop("RepereRelieAuPlan", `IFCBOOLEAN(.${repereRelieAuPlan(o) ? "T" : "F"}.)`)}` : null]);
+          repereRelieAuPlan(o) !== null ? `#${prop("RepereRelieAuPlan", `IFCBOOLEAN(.${repereRelieAuPlan(o) ? "T" : "F"}.)`)}` : null,
+          repereRelieAuPlan(o) ? `#${prop("RepereDeclare", label("déclaré en place par une personne, non vérifié"))}` : null]);
         compter(o.classe, "IfcSpace", hauteur ? "SweptSolid + FootPrint" : "FootPrint", true, `${hauteur ? "" : "hauteur du niveau non renseignée : emprise seule ; "}aire calculée en Qto_SpaceBaseQuantities.NetFloorArea, aire déclarée en Fadi_Piece.AireDeclaree`);
         break;
       }

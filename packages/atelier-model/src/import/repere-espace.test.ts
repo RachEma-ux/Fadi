@@ -24,10 +24,23 @@ it("deux espaces déclarés en place : l'IFC le dit pour eux seuls, leur contour
     expect(m.objets[o.id]!.params).toEqual(o.params);
     expect(m.objets[o.id]!.proprietes["repere:relie-au-plan"]).toEqual({ valeur: true, provenance: "saisie", statut: "declaree" });
   }
+  expect(exporterIfc(m, { projet: { id: "p118", code: "P118", nom: "P118" }, revision: 1, horodatage: "2026-12-25T00:00:00.000Z" }).contenu.match(/'RepereDeclare',/g)).toHaveLength(2);
   // Sélection mêlée : seuls les espaces non évalués sont touchés.
   expect(declarerEnPlaceSurLePlan(objetsDeClasse(m, "espace").slice(0, 5), true)).toHaveLength(3);
   const retire = appliquer(m, declarerEnPlaceSurLePlan(objetsDeClasse(m, "espace"), false));
   expect([compte(retire, "F"), compte(retire, "T")]).toEqual([45, 0]);
+  expect(objetsDeClasse(retire, "espace").map((o) => o.proprietes)).toEqual(espaces.map((o) => o.proprietes));
+});
+
+it("la copie d'un espace déclaré en place, par un niveau dupliqué, n'a rien déclaré ; annuler puis rétablir garde l'original", () => {
+  const o = objetsDeClasse(modele, "espace")[0]!, m = appliquer(modele, declarerEnPlaceSurLePlan([o], true));
+  const lot = appliquerLot(m, { contract: CONTRAT_COMMANDES, requestId: "copie", baseRevision: 2, label: "Copie", commands: [{ type: "niveau.dupliquer", params: { source: o.niveauId, id: "copie", nom: "Copie", elevation: 40 } }] });
+  const copies = objetsDeClasse(lot.etat, "espace").filter((x) => x.niveauId === "copie");
+  expect(copies.length).toBeGreaterThan(0);
+  expect(copies.map(repereRelieAuPlan)).toEqual(copies.map(() => false));
+  expect(repereRelieAuPlan(lot.etat.objets[o.id]!)).toBe(true);
+  const retrait = appliquerLot(m, { contract: CONTRAT_COMMANDES, requestId: "sup", baseRevision: 2, label: "Supprimer", commands: [{ type: "objet.supprimer", params: { id: o.id } }] });
+  expect(repereRelieAuPlan(appliquer(retrait.etat, [retrait.inverse]).objets[o.id]!)).toBe(true);
 });
 
 it("un objet dont la source ne dit rien n'est jamais déclaré par ce geste", () => {

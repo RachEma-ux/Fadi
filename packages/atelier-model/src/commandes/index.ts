@@ -4,6 +4,7 @@
  * est un instantané différentiel (`interne.restaurer`), appliqué par annuler / rétablir comme une nouvelle
  * microversion.
  */
+import { oublierDeclarationsCopiees } from "../import/repere-espace.js";
 import { creerAxesCentre } from "./hachures-associees.js";
 import { creerEscalierBalance } from "./escalier-balance.js";
 import { dissocierReseau, modifierReseau } from "./reseau-associatif.js";
@@ -382,6 +383,7 @@ export function appliquerCommande(etat: ModeleAtelier, commande: Commande, ctx: 
   if (!reducteur) throw new ErreurCommande("inconnue", "type", `commande inconnue : ${commande.type}`);
   if (typeof commande.params !== "object" || commande.params === null) throw new ErreurCommande("invalide", "params", "paramètres requis");
   let r = reducteur(etat, commande.params, ctx, commande.cibles ?? []);
+  if (commande.type !== TYPE_RESTAURER) r = { ...r, etat: oublierDeclarationsCopiees(r.etat, r.effets.crees) };
   const cl = controlerLiaisons(etat, r.etat, ctx);
   r = { etat: cl.etat, effets: fusionnerEffets(r.effets, cl.effets) };
   const cs = controlerStructure(etat, r.etat, ctx);
