@@ -7,7 +7,8 @@ import { LANGUE, LOCALE } from "../../../../lib/i18n";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
 import { compter, resumeDiagnostic } from "./resumes-sections";
 import { useRefus, useSection } from "./sections-etude";
-import { useBrouillon, useModifieeDepuis } from "./brouillons";
+import { useBrouillon } from "./brouillons";
+import { useFormulaireEtude } from "./etude-quittee";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
   agregationDeSaisie, agregationVide, indicateurDeSaisie, indicateurVide, METHODES, motifAgregation, NATURES, ROLES, sansElement,
@@ -92,9 +93,10 @@ export function DiagnosticEtude({ diagnostic, modifier, sources, bloquant = fals
   modifier: (f: (d: DiagnosticTerritorial) => DiagnosticTerritorial) => void;
   sources: readonly SourceEconomique[];
 }) {
-  const [edition, setEdition] = useState<Edition | null>(null);
+  const formulaire = useFormulaireEtude<Edition>("diagnostic", "etude");
+  const { saisie: edition, modifier: setEdition } = formulaire;
   const [motif, setMotif] = useState<string | null>(null);
-  useBrouillon(useModifieeDepuis(edition?.type ?? null, edition), "donnees", `donnees-${edition?.type ?? "territoire"}s`, "[data-studio-diagnostic-formulaire]");
+  useBrouillon(formulaire.commence, "donnees", `donnees-${edition?.type ?? "territoire"}s`, "[data-studio-diagnostic-formulaire]");
   const d = diagnostic;
   const sectionDiagnostic = useSection("donnees-diagnostic");
   const sectionTerritoires = useSection("donnees-territoires");
@@ -111,8 +113,8 @@ export function DiagnosticEtude({ diagnostic, modifier, sources, bloquant = fals
     const i = d.indicateurs.find((x) => x.id === id);
     return i ? `${i.definition}, ${nomTerritoire.get(i.territoire) ?? i.territoire}, ${i.periode}` : id;
   };
-  const ouvrir = (e: Edition) => { setEdition(e); setMotif(null); };
-  const fermer = () => { setEdition(null); setMotif(null); };
+  const ouvrir = (e: Edition) => { formulaire.ouvrir(e); setMotif(null); };
+  const fermer = () => { formulaire.fermer(); setMotif(null); };
   const retirer = (type: "territoire" | "indicateur" | "agregation", id: string, nom: string) => {
     const r = sansElement(d, type, id, nom);
     if (!r.ok) { setMotif(r.motif); return; }

@@ -5,7 +5,8 @@ import {
 } from "@parcours/domain-model";
 import { LANGUE, LOCALE } from "../../../../lib/i18n";
 import { accorder, gabarit } from "./gabarit";
-import { useBrouillon, useModifieeDepuis } from "./brouillons";
+import { useBrouillon } from "./brouillons";
+import { useFormulaireEtude } from "./etude-quittee";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
   avecPoste, avertissementsAffiches, changementPoste, identifiantLibre, totalParts, ligneAffichee, nouveauPoste, nouveauScenario, origineAffichee,
@@ -187,13 +188,12 @@ function Echeancier({ s, modifier }: { s: SaisiePoste; modifier: (s: SaisiePoste
   );
 }
 
-function FormulairePoste({ initiale, nouveau, autres, sources, appliquer, annuler }: {
-  initiale: SaisiePoste; nouveau: boolean; autres: readonly PosteEconomique[]; sources: readonly SourceEconomique[];
+function FormulairePoste({ s, modifier, commence, nouveau, autres, sources, appliquer, annuler }: {
+  s: SaisiePoste; modifier: (s: SaisiePoste) => void; commence: boolean; nouveau: boolean; autres: readonly PosteEconomique[]; sources: readonly SourceEconomique[];
   appliquer: (p: PosteEconomique) => void; annuler: () => void;
 }) {
-  const [s, modifier] = useState(initiale);
   const [motif, setMotif] = useState<string | null>(null);
-  useBrouillon(useModifieeDepuis(s.id, s), "analyser", "analyser-postes", "[data-studio-poste-formulaire]");
+  useBrouillon(commence, "analyser", "analyser-postes", "[data-studio-poste-formulaire]");
   const valider = () => {
     const r = posteDeSaisie(s, sources);
     if (!r.ok) { setMotif(r.motif); return; }
@@ -393,12 +393,12 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
   const [interne, setInterne] = useState<string | null>(null);
   const actif = choisir ? actifPage ?? null : interne;
   const setActif = choisir ?? setInterne;
-  const [edition, setEdition] = useState<{ saisie: SaisiePoste; nouveau: boolean } | null>(null);
   const [origine, setOrigine] = useState<string | null>(null);
   const scenario = scenarios.find((s) => s.id === actif) ?? scenarios[0] ?? null;
   // Un autre scénario affiché ferme le formulaire de poste ouvert sur le précédent.
-  const [vu, setVu] = useState(scenario?.id ?? null);
-  if ((scenario?.id ?? null) !== vu) { setVu(scenario?.id ?? null); setEdition(null); }
+  const edition = useFormulaireEtude<{ poste: SaisiePoste; nouveau: boolean }>("poste", scenario?.id ?? "");
+  // Le poste déjà ouvert garde ce qui y est saisi.
+  const editer = (poste: SaisiePoste, nouveau: boolean) => { if (edition.saisie?.poste.id !== poste.id) edition.ouvrir({ poste, nouveau }); };
   const sectionPostes = useSection("analyser-postes");
   const sectionResultat = useSection("analyser-resultat");
   const TS = TEXTES_SECTIONS_STUDIO06[LANGUE];
@@ -410,7 +410,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
     const s = nouveauScenario(scenarios);
     modifier((c) => [...c, s]);
     setActif(s.id);
-    setEdition(null);
+    edition.fermer();
   };
   if (!scenario) {
     return (
@@ -444,6 +444,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
   const lieMetre = postesLiesMetre([scenario]).length > 0;
   const rPostes = resumePostes(scenario.postes.length, nonEvalues.map((n) => n.libelle), devise !== null, lieMetre, LANGUE);
   const rResultat = resumeResultat(v.couverture.valorises, v.couverture.comptes, nonEvalues.map((n) => n.libelle), devise !== null, LANGUE);
+  const ouvert = edition.saisie;
   const posteOrigine = scenario.postes.find((p) => p.id === origine);
   const ligneOrigine = posteOrigine ? lignes.get(posteOrigine.id) : undefined;
   return (
@@ -451,14 +452,14 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
       <section className="studio-economie-bloc studio-economie-pliable" data-studio-estimation data-etat="scenarios">
         <SectionPliee titre={M.titre} resume={rPostes.texte} ton={rPostes.bloquant ? "erreur" : undefined} resumeHorsTraduction {...sectionPostes}>
         <p>{M.intro}</p>
-        {!choisir && <BarreScenarios scenarios={scenarios} actif={scenario.id} choisir={(id) => { setActif(id); setEdition(null); }} ajouter={ajouterScenario} />}
+        {!choisir && <BarreScenarios scenarios={scenarios} actif={scenario.id} choisir={(id) => { setActif(id); edition.fermer(); }} ajouter={ajouterScenario} />}
         <div className="studio-economie-champs">
           <label>
             <span>{M.nomScenario}</span>
             <input value={scenario.nom} onChange={(e) => changer((s) => ({ ...s, nom: e.target.value }))} data-studio-scenario-nom />
           </label>
           <div className="studio-economie-actions">
-            <button type="button" onClick={() => { modifier((c) => c.filter((s) => s.id !== scenario.id)); setActif(null); setEdition(null); }} data-studio-scenario-retirer>
+            <button type="button" onClick={() => { modifier((c) => c.filter((s) => s.id !== scenario.id)); setActif(null); edition.fermer(); }} data-studio-scenario-retirer>
               <IconeAnalyse nom="trash" taille={18} />{M.retirerScenario}
             </button>
           </div>
@@ -502,10 +503,10 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
                       <td><Etiquette texte={M.colCouverture} />{couvertureAffichee(p, libelles)}</td>
                       <td>
                         <div className="studio-economie-actions">
-                          <button type="button" onClick={() => setEdition({ saisie: saisieDePoste(p), nouveau: false })} data-studio-poste-modifier={p.id}>
+                          <button type="button" onClick={() => editer(saisieDePoste(p), false)} data-studio-poste-modifier={p.id}>
                             <IconeAnalyse nom="pencil" taille={18} />{M.modifier}
                           </button>
-                          <button type="button" onClick={() => { changer((s) => sansPoste(s, p.id)); setEdition(null); }} data-studio-poste-retirer={p.id}>
+                          <button type="button" onClick={() => { changer((s) => sansPoste(s, p.id)); edition.fermer(); }} data-studio-poste-retirer={p.id}>
                             <IconeAnalyse nom="trash" taille={18} />{M.retirer}
                           </button>
                         </div>
@@ -517,7 +518,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
             </table>
           </div>
         )}
-        <button type="button" onClick={() => setEdition({ saisie: nouveauPoste(identifiantLibre(scenario.postes.map((p) => p.id), "p")), nouveau: true })} data-studio-poste-ajouter>
+        <button type="button" onClick={() => editer(nouveauPoste(identifiantLibre(scenario.postes.map((p) => p.id), "p")), true)} data-studio-poste-ajouter>
           <IconeAnalyse nom="plus" taille={18} />{M.ajouterPoste}
         </button>
         </SectionPliee>
@@ -526,10 +527,10 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
         <OrigineMontant p={posteOrigine} montant={ligneOrigine.montant} devise={devise} revision={scenario.revision}
           avant={enregistres.find((s) => s.id === scenario.id)?.postes.find((q) => q.id === posteOrigine.id)} />
       )}
-      {edition && (
-        <FormulairePoste key={`${scenario.id}-${edition.saisie.id}`} initiale={edition.saisie} nouveau={edition.nouveau} sources={sources}
-          autres={scenario.postes.filter((p) => p.id !== edition.saisie.id)}
-          appliquer={(p) => { changer((s) => avecPoste(s, p)); setEdition(null); }} annuler={() => setEdition(null)} />
+      {ouvert && (
+        <FormulairePoste key={`${scenario.id}-${ouvert.poste.id}`} s={ouvert.poste} modifier={(poste) => edition.modifier({ ...ouvert, poste })}
+          commence={edition.commence} nouveau={ouvert.nouveau} sources={sources} autres={scenario.postes.filter((p) => p.id !== ouvert.poste.id)}
+          appliquer={(p) => { changer((s) => avecPoste(s, p)); edition.fermer(); }} annuler={edition.fermer} />
       )}
       <section className="studio-economie-bloc studio-economie-pliable" data-studio-estimation-resultat>
         <SectionPliee titre={<span translate="no">{CHIFFRES.titreResultat.replace("{0}", () => scenario.nom)}</span>} resume={rResultat.texte} resumeHorsTraduction {...sectionResultat}>

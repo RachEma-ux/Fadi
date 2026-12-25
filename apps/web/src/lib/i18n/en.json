@@ -22629,6 +22629,7 @@
 "Enregistrement impossible. Votre saisie est gardée.": "Saving not possible. Your input is kept.",
 "Étude enregistrée, relecture impossible. Votre saisie est gardée.": "Study saved, reading it back not possible. Your input is kept.",
 "Relecture impossible. Votre saisie est gardée.": "Reading back not possible. Your input is kept.",
+"Votre saisie est retrouvée. Elle n’est pas encore enregistrée.": "Your input has been recovered. It is not saved yet.",
 "Relire l’étude": "Read the study again",
 "Consulter la révision {0}": "View revision {0}",
 "Repartir de cette révision": "Start again from this revision",

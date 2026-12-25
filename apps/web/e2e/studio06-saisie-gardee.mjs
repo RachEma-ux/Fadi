@@ -141,6 +141,7 @@ async function intercepter(context, appels, etat) {
     }
     if (pathname === "/studio06/api/etudes/1" && methode === "GET") {
       // Relecture coupée juste après une écriture réussie.
+      if (etat.refuserGet) return json({ error: "not_found" }, 404);
       if (etat.couperGet) { etat.couperGet = false; return route.abort("connectionreset"); }
       return json(lecture(v.length));
     }
@@ -951,6 +952,157 @@ async function quitter(page, appels, etat, langue, largeur) {
   assert.equal(await question.inputValue(), "", "L'étude de l'adresse ne se rouvre pas d'elle-même.");
 }
 
+/** Étude déjà créée : ce qui n'est pas enregistré, et le formulaire commencé, reviennent quand on quitte la page puis qu'on y retourne. */
+async function revenir(page, appels, etat, langue, largeur) {
+  const T = L[langue];
+  const R = langue === "fr"
+    ? { retrouvee: "Votre saisie est retrouvée. Elle n’est pas encore enregistrée.", nonRelue: "Relecture impossible. Votre saisie est gardée.", indisponible: "Étude indisponible.", comparer: "Comparer", publier: "Publier" }
+    : { retrouvee: "Your input has been recovered. It is not saved yet.", nonRelue: "Reading back not possible. Your input is kept.", indisponible: "Study unavailable.", comparer: "Compare", publier: "Publish" };
+  const ecritures = () => appels.filter((a) => a.methode !== "GET");
+  const avis = page.locator("[data-studio-etude-avis]");
+  const dit = (texte) => avis.filter({ hasText: new RegExp(`^${texte.replaceAll(".", "\\.")}$`) }).waitFor();
+  const onglet = (id) => page.locator(`[data-studio-economie-onglet="${id}"]`);
+  const perimetre = page.locator("[data-studio-cadre-perimetre]");
+  const enregistrer = page.locator("[data-studio-etude-enregistrer]");
+  const fenetre = page.locator("[data-studio-quitter-saisie]");
+  const poste = page.locator("[data-studio-poste-formulaire]");
+  const partir = async () => {
+    await page.locator('.studio-shell a[href="/studio/console"]').first().click();
+    await page.locator("[data-studio-analyse-economique]").waitFor({ state: "detached" });
+  };
+  const retourner = async () => { await page.goBack(); await page.locator("[data-studio-analyse-economique]").waitFor(); };
+  const ouvrir = async () => {
+    etat.versions.splice(0, etat.versions.length, { etude: etude("Hors foncier"), le: "2026-12-20T09:00:00Z" });
+    etat.versions[0].etude.scenarios.push({ ...structuredClone(etat.versions[0].etude.scenarios[0]), id: "B", nom: "Variante B" });
+    await page.goto(new URL(url, base).href);
+    await page.getByRole("button", { name: T.ouvrir, exact: true }).click();
+    await page.locator('[data-studio-revision="1"]').waitFor();
+  };
+
+  // Cadre modifié : l'étude revient ouverte, avec la saisie ; l'enregistrement part de la révision lue.
+  await ouvrir();
+  await perimetre.fill("Changé avant de partir");
+  await partir();
+  await retourner();
+  await dit(R.retrouvee);
+  assert.equal(await perimetre.inputValue(), "Changé avant de partir", "La saisie revient.");
+  await capturer(page, `retour-saisie-${langue}-${largeur}`);
+  await enregistrer.click();
+  await dit(T.enregistre);
+  assert.deepEqual([ecritures().at(-1).corps.expectedRevision, ecritures().at(-1).corps.etude.perimetre, etat.versions.length], [1, "Changé avant de partir", 2]);
+  // Rien à enregistrer : la page revient vide, comme avant.
+  await partir();
+  await retourner();
+  assert.equal(await perimetre.inputValue(), "", "Une étude enregistrée ne se rouvre pas d'elle-même.");
+
+  // Poste commencé dans le second scénario : l'onglet, le scénario et le formulaire reviennent ; il s'applique et s'enregistre.
+  await ouvrir();
+  await onglet("analyser").click();
+  await page.locator('[data-studio-scenario-onglet="B"]').click();
+  await page.locator('[data-studio-poste-modifier="p1"]').click();
+  await partir();
+  await retourner();
+  assert.equal(await poste.count(), 0, "Un formulaire ouvert sans rien y changer n'est pas gardé.");
+  await ouvrir();
+  await onglet("analyser").click();
+  await page.locator('[data-studio-scenario-onglet="B"]').click();
+  await page.locator('[data-studio-poste-modifier="p1"]').click();
+  await poste.getByLabel(T.libelle, { exact: true }).fill("Gros œuvre repris");
+  await partir();
+  await retourner();
+  await dit(R.retrouvee);
+  assert.equal(await poste.getByLabel(T.libelle, { exact: true }).inputValue(), "Gros œuvre repris", "Le poste commencé revient.");
+  assert.equal(await poste.isVisible(), true, "L'onglet quitté est affiché.");
+  await capturer(page, `retour-poste-${langue}-${largeur}`);
+  await poste.getByRole("button", { name: T.appliquer, exact: true }).click();
+  await enregistrer.click();
+  await dit(T.enregistre);
+  assert.deepEqual(ecritures().at(-1).corps.etude.scenarios.map((s) => s.postes[0].libelle), ["Gros œuvre", "Gros œuvre repris"], "Le poste du second scénario seulement.");
+
+  // Territoire, taux, plage et conclusion commencés.
+  await ouvrir();
+  await onglet("donnees").click();
+  await page.locator("[data-studio-territoire-ajouter]").click();
+  await page.locator("[data-studio-territoire-nom]").fill("Territoire commencé");
+  await onglet("analyser").click();
+  await page.locator("[data-studio-flux-taux]").fill("4");
+  await onglet("comparer").click();
+  await page.locator("[data-studio-sensibilite-basse]").fill("900");
+  await onglet("publier").click();
+  await page.locator("[data-studio-publier-redaction]").fill("Conclusion commencée");
+  await partir();
+  await retourner();
+  await dit(R.retrouvee);
+  assert.equal(await page.locator("[data-studio-publier-redaction]").inputValue(), "Conclusion commencée");
+  await onglet("comparer").click();
+  assert.equal(await page.locator("[data-studio-sensibilite-basse]").inputValue(), "900");
+  await onglet("analyser").click();
+  assert.equal(await page.locator("[data-studio-flux-taux]").inputValue(), "4");
+  await onglet("donnees").click();
+  assert.equal(await page.locator("[data-studio-territoire-nom]").inputValue(), "Territoire commencé");
+  // Abandon voulu : plus rien ne revient.
+  await page.locator("[data-studio-etude-nouvelle]").click();
+  await fenetre.waitFor();
+  await page.locator("dialog.confirm-dialog [data-alternative]").click();
+  await fenetre.waitFor({ state: "detached" });
+  await partir();
+  await retourner();
+  assert.equal(await page.locator("[data-studio-territoire-nom], [data-studio-etude-avis]").count(), 0, "Un formulaire abandonné ne revient pas.");
+
+  // Enregistrée ailleurs pendant l'absence : le conflit est montré, rien n'est écrasé sans choix.
+  await ouvrir();
+  await perimetre.fill("Ma saisie");
+  await partir();
+  etat.versions.push({ etude: { ...structuredClone(etat.versions[0].etude), perimetre: "Écrit ailleurs" }, le: "2026-12-22T11:45:00Z" });
+  const avant = ecritures().length;
+  await retourner();
+  await page.locator('[data-studio-etude-conflit="2"]').waitFor();
+  assert.equal(await perimetre.inputValue(), "Ma saisie");
+  assert.equal(ecritures().length, avant, "Rien n'est envoyé avant le choix.");
+  await capturer(page, `retour-conflit-${langue}-${largeur}`);
+  await page.locator("[data-studio-conflit-remplacer]").click();
+  await dit(T.enregistre);
+  assert.deepEqual([ecritures().at(-1).corps.expectedRevision, etat.versions.at(-1).etude.perimetre], [2, "Ma saisie"]);
+
+  // Page quittée pendant un enregistrement qui aboutit : au retour, l'étude est dite enregistrée, sans conflit avec elle-même.
+  await ouvrir();
+  await perimetre.fill("Envoyée en partant");
+  etat.retenir = true;
+  await enregistrer.click();
+  await attendreRetenue(etat);
+  await partir();
+  liberer(etat);
+  for (let i = 0; i < 250 && etat.versions.length < 2; i += 1) await new Promise((r) => setTimeout(r, 20));
+  await retourner();
+  await dit(T.enregistre);
+  assert.deepEqual([await perimetre.inputValue(), await page.locator("[data-studio-etude-conflit]").count(), etat.versions.length], ["Envoyée en partant", 0, 2]);
+
+  // Serveur injoignable au retour : la saisie reste, « Relire l'étude » la rattache.
+  await ouvrir();
+  await perimetre.fill("Gardée sans réseau");
+  await partir();
+  etat.couperGet = true;
+  await retourner();
+  await dit(R.nonRelue);
+  assert.equal(await perimetre.inputValue(), "Gardée sans réseau");
+  await page.locator("[data-studio-etude-relire]").click();
+  await dit(T.saisieEnCours);
+  assert.equal(await perimetre.inputValue(), "Gardée sans réseau");
+  // Adresse de cette même étude : elle est déjà ouverte, rien n'est demandé.
+  await partir();
+  await page.evaluate(() => { history.pushState(null, "", "/studio/analyse-economique?etude=1"); dispatchEvent(new PopStateEvent("popstate")); });
+  await dit(R.retrouvee);
+  assert.deepEqual([await perimetre.inputValue(), await fenetre.count()], ["Gardée sans réseau", 0]);
+
+  // Étude devenue inaccessible : l'écran le dit et repart d'une étude vide.
+  await partir();
+  etat.refuserGet = true;
+  await retourner();
+  await dit(R.indisponible);
+  assert.equal(await perimetre.inputValue(), "");
+  etat.refuserGet = false;
+}
+
 for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 1280]]) {
   const locale = langue === "fr" ? "fr-CH" : "en-GB";
   const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
@@ -970,6 +1122,7 @@ for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 
       await intercepter(contexte, appels, etat);
       await verifier(page, appels, etat, langue, largeur);
       await quitter(page, appels, etat, langue, largeur);
+      await revenir(page, appels, etat, langue, largeur);
     } catch (cause) {
       if (incidents.length) console.error("Erreurs de navigateur :", incidents);
       throw cause;
@@ -977,7 +1130,7 @@ for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06 · saisie gardée pendant l'enregistrement : cadre, sources, postes, échec, réponse perdue, reprise, conflits, rattachement choisi pendant l'envoi, double appui sur « Retirer », étude rattachée depuis un autre onglet, relecture coupée, « Relire » face à un autre onglet avec et sans frappe, écriture suivie d'un autre onglet, réponse perdue puis saisie changée, reprise non relue relue en entier, refus 500 puis « Rester autonome », refus persistant, bouton de rattachement, « Nouvelle étude » et « Ouvrir » avec confirmation vérifiés (${langue}, ${largeur} px).`);
+    console.log(`Studio 06 · saisie gardée pendant l'enregistrement : cadre, sources, postes, échec, réponse perdue, reprise, conflits, rattachement choisi pendant l'envoi, double appui sur « Retirer », étude rattachée depuis un autre onglet, relecture coupée, « Relire » face à un autre onglet avec et sans frappe, écriture suivie d'un autre onglet, réponse perdue puis saisie changée, reprise non relue relue en entier, refus 500 puis « Rester autonome », refus persistant, bouton de rattachement, « Nouvelle étude » et « Ouvrir » avec confirmation, page quittée puis retrouvée avec sa saisie et ses formulaires vérifiés (${langue}, ${largeur} px).`);
   } finally {
     await navigateur.close();
   }

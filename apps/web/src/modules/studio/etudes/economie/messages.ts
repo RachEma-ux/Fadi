@@ -96,6 +96,7 @@ export const MESSAGES_CADRE = {
   envoiNonConfirme: "L’enregistrement précédent n’a pas été confirmé. S’il a abouti, l’étude figure dans « Mes études ».",
   creationArchivee: "Cette étude a été archivée entre-temps. Votre saisie est gardée : enregistrez de nouveau pour créer une nouvelle étude.",
   relectureImpossible: "Relecture impossible. Votre saisie est gardée.",
+  saisieRetrouvee: "Votre saisie est retrouvée. Elle n’est pas encore enregistrée.",
   enregistreSaisieEnCours: "Étude enregistrée. Votre saisie a des changements non enregistrés.",
   repriseARelire: "Relisez d’abord l’étude : la reprise créée n’est pas encore relue.",
   relireEtude: "Relire l’étude",

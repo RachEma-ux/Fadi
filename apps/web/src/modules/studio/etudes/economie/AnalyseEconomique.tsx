@@ -20,6 +20,8 @@ import { apresPublication, champRedaction, redactionEnAttente, type RedactionPub
 import { usePublicationsEnCours } from "./publications-en-cours";
 import { PublierEtude } from "./PublierEtude";
 import { FournisseurBrouillons, useBrouillons, type LieuFormulaire } from "./brouillons";
+import { cleFormulaire, EtudeDesFormulaires, formulaireCommence, noterVueQuittee, vueQuittee } from "./etude-quittee";
+import { useBrouillonGarde } from "../../../../lib/use-saisie-gardee";
 import { QuitterSaisie } from "./QuitterSaisie";
 import { RepartirDeRevision, RevisionConsultee } from "./RevisionConsultee";
 import { FournisseurSections, useSection, useSectionsEtude } from "./sections-etude";
@@ -53,10 +55,12 @@ type Onglet = (typeof ONGLETS)[number];
 const validHorizon = (h: number | null) => (h !== null && Number.isSafeInteger(h) && h >= 1 && h <= 1200 ? h : null);
 
 export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeInitiale?: string | null }) {
-  const [onglet, setOnglet] = useState<Onglet>("cadrer");
   const etude = useEtudeEconomique();
+  // Retour sur une saisie non enregistrée : l'onglet et le scénario quittés, pour que le formulaire commencé soit là où il était.
+  const [vue] = useState(() => vueQuittee(etude.cle));
+  const [onglet, setOnglet] = useState<Onglet>(() => ONGLETS.find((o) => o === vue?.onglet) ?? "cadrer");
   // Scénario affiché dans Analyser : la barre au-dessus des sections le choisit pour la demande, les postes et les flux.
-  const [scenarioActif, setScenarioActif] = useState<string | null>(null);
+  const [scenarioActif, setScenarioActif] = useState<string | null>(vue?.scenario ?? null);
   // L'avis, objet neuf à chaque refus, même identique au précédent : la section se rouvre et le champ est repointé.
   const avisRefus = etude.avis?.ton === "erreur" && etude.avis.champ ? etude.avis : null;
   const champRefuse = avisRefus?.champ ?? null;
@@ -85,17 +89,19 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
   useEffect(() => { titre.current?.focus(); }, []);
   // Étude demandée par l'adresse (page du projet) : ouverte à l'arrivée, comme depuis la liste.
   // Une étude commencée et pas encore créée est gardée quand on quitte la page : là aussi, l'écran demande avant de l'effacer.
-  const { ouvrir, aPerdre } = etude;
+  const { ouvrir, aPerdre, cle, ouverte } = etude;
   const demandee = useRef<string | null>(null);
   useEffect(() => {
     // Une seule fois par adresse : « Nouvelle étude » ensuite ne la rouvre pas.
     if (!etudeInitiale || demandee.current === etudeInitiale) return;
     demandee.current = etudeInitiale;
-    if (aPerdre()) setDepart({ vers: "ouvrir", id: etudeInitiale }); else void ouvrir(etudeInitiale);
-  }, [etudeInitiale, ouvrir, aPerdre]);
+    // Déjà rouverte avec sa saisie.
+    if (ouverte?.id === etudeInitiale) return;
+    if (aPerdre() || formulaireCommence(cle)) setDepart({ vers: "ouvrir", id: etudeInitiale }); else void ouvrir(etudeInitiale);
+  }, [etudeInitiale, ouvrir, aPerdre, cle, ouverte]);
   // « Nouvelle étude » et « Ouvrir » : rien de saisi ne disparaît sans un choix (relecture du 22.12.2026, P2).
   const brouillons = useBrouillons();
-  const [redaction, setRedaction] = useState<RedactionPublication | null>(null);
+  const [redaction, setRedaction] = useBrouillonGarde<RedactionPublication | null>(cleFormulaire(cle, "publication"), null, redactionEnAttente);
   /** « Revenir au formulaire » depuis une publication ouverte : l'onglet repart de son formulaire. */
   const [retours, setRetours] = useState(0);
   const envois = usePublicationsEnCours();
@@ -105,6 +111,11 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
     ? brouillons.ajouter({ onglet: "publier", section: "publier-formulaire", bloc: champPublier }) : undefined), [publicationEnAttente, champPublier, brouillons]);
   const [depart, setDepart] = useState<{ vers: "nouvelle" } | { vers: "ouvrir"; id: string } | null>(null);
   const [rappel, setRappel] = useState<object | null>(null);
+  // Au retour, la section d'un formulaire commencé est ouverte : il ne se cache pas dans une section pliée.
+  useEffect(() => { for (const s of brouillons.sections()) basculer(s, true); }, []);
+  const quittee = useRef({ cle, onglet, scenario: scenarioActif });
+  useEffect(() => { quittee.current = { cle, onglet, scenario: scenarioActif }; });
+  useEffect(() => () => { const { cle: c, ...v } = quittee.current; noterVueQuittee(c, v); }, []);
   /** « Revenir au formulaire » : le formulaire commencé reçoit la vue et le focus, onglet et section ouverts. */
   const formulaire = useRef<LieuFormulaire | null>(null);
   const revenir = () => {
@@ -206,6 +217,7 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
         ))}
       </div>
       <FournisseurSections valeur={sections.valeur}>
+      <EtudeDesFormulaires.Provider value={cle}>
       <FournisseurBrouillons valeur={brouillons}>
       <SourcesIndisponibles.Provider value={indisponibles}>
       {/* Reprise d'une révision en cours : tous les champs de l'étude sont bloqués jusqu'à la fin (relecture, P1). */}
@@ -242,6 +254,7 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
       </fieldset>
       </SourcesIndisponibles.Provider>
       </FournisseurBrouillons>
+      </EtudeDesFormulaires.Provider>
       </FournisseurSections>
     </section>
   );

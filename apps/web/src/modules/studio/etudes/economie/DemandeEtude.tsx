@@ -4,7 +4,8 @@ import {
   type SourceEconomique,
 } from "@parcours/domain-model";
 import { LANGUE, LOCALE } from "../../../../lib/i18n";
-import { useBrouillon, useModifieeDepuis } from "./brouillons";
+import { useBrouillon } from "./brouillons";
+import { useFormulaireEtude } from "./etude-quittee";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { basesPossibles, etapeDeSaisie, etapeVide, motifDemande, NATURES_ETAPE, type SaisieEtape } from "./diagnostic";
 import { StatutValeur } from "./DiagnosticEtude";
@@ -38,13 +39,14 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources, actif: 
   const pilote = actifPage !== undefined;
   const [interne, setActif] = useState<string | null>(null);
   const actif = pilote ? actifPage : interne;
-  const [saisie, setSaisie] = useState<SaisieEtape | null>(null);
   const [motif, setMotif] = useState<string | null>(null);
   const scenario = scenarios.find((s) => s.id === actif) ?? scenarios[0] ?? null;
   // Un autre scénario affiché ferme l'étape en cours de saisie sur le précédent.
+  const formulaire = useFormulaireEtude<SaisieEtape>("demande", scenario?.id ?? "");
+  const { saisie, modifier: setSaisie } = formulaire;
   const [vu, setVu] = useState(scenario?.id ?? null);
-  if ((scenario?.id ?? null) !== vu) { setVu(scenario?.id ?? null); setSaisie(null); setMotif(null); }
-  useBrouillon(useModifieeDepuis(saisie ? scenario?.id ?? "" : null, saisie), "analyser", "analyser-demande", "[data-studio-demande-formulaire]");
+  if ((scenario?.id ?? null) !== vu) { setVu(scenario?.id ?? null); setMotif(null); }
+  useBrouillon(formulaire.commence, "analyser", "analyser-demande", "[data-studio-demande-formulaire]");
   const section = useSection("analyser-demande");
   const bases = basesPossibles(diagnostic);
   const demande = scenario ? diagnostic.demandes.find((x) => x.scenario === scenario.id) ?? null : null;
@@ -78,7 +80,7 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources, actif: 
     const r = etapeDeSaisie(saisie, demande.etapes, sources);
     if (!r.ok) { setMotif(r.motif); return; }
     ecrire((d) => (d ? { ...d, etapes: [...d.etapes, r.valeur] } : d));
-    setSaisie(null);
+    formulaire.fermer();
     setMotif(null);
   };
   const e = demande ? evaluerDemande(requalifierDiagnostic(diagnostic, indisponibles), demande) : null;
@@ -92,7 +94,7 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources, actif: 
       <div className="studio-economie-champs">
         {!pilote && scenarios.length > 1 && (
           <label><span>{M.scenario}</span>
-            <select aria-label={M.scenario} value={scenario.id} onChange={(x) => { setActif(x.target.value); setSaisie(null); setMotif(null); }} data-studio-demande-scenario>
+            <select aria-label={M.scenario} value={scenario.id} onChange={(x) => { setActif(x.target.value); formulaire.fermer(); setMotif(null); }} data-studio-demande-scenario>
               {scenarios.map((s) => <option key={s.id} value={s.id} translate="no">{s.nom}</option>)}
             </select>
           </label>
@@ -156,12 +158,12 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources, actif: 
           {motif && <p className="studio-economie-message" data-ton="erreur" role="alert">{motif}</p>}
           <div className="studio-economie-actions">
             <button type="button" className="studio-bouton-principal" onClick={ajouter} data-studio-demande-appliquer>{M.ajouter}</button>
-            <button type="button" onClick={() => { setSaisie(null); setMotif(null); }}>{M.annuler}</button>
+            <button type="button" onClick={() => { formulaire.fermer(); setMotif(null); }}>{M.annuler}</button>
           </div>
         </fieldset>
       ) : (
         <div className="studio-economie-actions">
-          <button type="button" onClick={() => setSaisie(etapeVide())} data-studio-demande-ajouter><IconeAnalyse nom="plus" taille={18} />{M.ajouterEtape}</button>
+          <button type="button" onClick={() => formulaire.ouvrir(etapeVide())} data-studio-demande-ajouter><IconeAnalyse nom="plus" taille={18} />{M.ajouterEtape}</button>
         </div>
       ))}
       {e && (
