@@ -7,6 +7,7 @@ import { FicheReseau } from "./FicheReseau";
 import { FicheSoleil } from "./FicheSoleil";
 import { PreuveAnalyse, ReferencesAnalyse, sourcesAnalyse } from "./PreuveAnalyse";
 import { libelleTypeBien } from "./prix-ops";
+import { PlanPleinVide } from "./PlanPleinVide";
 import { SommairePliable } from "./SommairePliable";
 import { Multicritere, type BrouillonSynthese } from "./diagramme/Multicritere";
 import { arrondie, Valeur } from "./diagramme/Valeur";
@@ -77,6 +78,7 @@ function FicheAnalyse({ ligne, analyse, ouvrir }: { ligne: EntreeCatalogue; anal
   return <aside data-gd-analyse={analyse.analyse}>
     <strong>{ligne.domaine}</strong>
     <h3>{ligne.famille}</h3>
+    {analyse.dessin && <PlanPleinVide dessin={analyse.dessin} />}
     {prix.map((g, i) => <SectionPrix key={g[0]!.id} rubriques={g.filter(r => !sansPrix(r))} plusieurs={plusieurs} ouverte={i === 0} />)}
     <dl>
       {mesures.map(g => g.some(r => r.etat === "évalué") && <Fragment key={g[0]!.id}>
@@ -156,10 +158,11 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
     recevoir(undefined);
     signaler(false);
     attendre(false);
-    void lireCatalogueThematique(definition, selection).then(c => {
+    const arret = new AbortController();
+    void lireCatalogueThematique(definition, selection, arret.signal).then(c => {
       if (generation.current === courant) recevoir(c);
     }).catch(() => { if (generation.current === courant) signaler(true); });
-    return () => { generation.current++; };
+    return () => { generation.current++; arret.abort(); };
   }, [definition, selection, tour]);
   // Au retour, la famille reste choisie et le focus revient à son bouton ; celui de la fiche masquée l'ignore.
   useEffect(() => {

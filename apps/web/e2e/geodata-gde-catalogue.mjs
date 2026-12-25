@@ -343,6 +343,35 @@ try {
     if(process.env.T07_CAPTURES) await page.screenshot({path:process.env.T07_CAPTURES+"/analyse-"+lang+".png"});
   }
   await page.unroute(base+"/geodata/api/catalogue-thematique",poser);
+  // Plein et vide sans couverture déclarée : la part inconnue est hachurée, et une seule ligne dit ce qui manque.
+  const motifCouverture = "La source ne déclare pas la partie qu’elle couvre : l’absence de bâtiment ne prouve pas un vide.";
+  const carre = "M 0 200 L 200 200 200 0 0 0 Z";
+  const plein = {...temoin,analyse:"plein/vide",methode:{id:"bati-plein-vide",version:"1"},
+    dessin:{forme:"plan-plein-vide/1",largeurM:200,hauteurM:200,zone:carre,plein:"M 20 20 L 80 20 80 80 20 80 Z",inconnu:carre,couverture:"non déclarée"},
+    rubriques:[{...temoin.rubriques[0],id:"emprise-batie",valeur:3600.4,unite:"m²",manques:[]},
+      ...["part-couverte","surface-vide","cours"].map(id=>({id,etat:"non évalué",valeur:null,unite:null,motif:motifCouverture,manques:[],sources:[]}))]};
+  const poserPlein = async route => {
+    const response = await route.fetch(), corps = await response.json();
+    corps.familles = corps.familles.map(({motif,...f}) => f.famille === "plein/vide" ? {...f,etat:"producteur-raccorde",disponible:true,analyse:plein} : {...f,...(motif !== undefined && {motif})});
+    await route.fulfill({response,json:corps});
+  };
+  await page.route(base+"/geodata/api/catalogue-thematique",poserPlein);
+  for (const [lang,recherche,textes,absent] of [["fr","plein/vide",["3 600 m²","Bâti","Couverture non déclarée",motifCouverture,"Cours intérieures"],"Sans bâtiment"],
+    ["en","figure",["3,600 m²","Buildings","Coverage not declared","Inner courtyards"],"No building"]]) {
+    await monter(lang);
+    await panneau.getByRole("searchbox").fill(recherche);
+    const fiche = panneau.locator('aside[data-gd-analyse="plein/vide"]:visible');
+    await fiche.waitFor();
+    const lu = (await fiche.innerText()).replace(/[\u00a0\u202f]/g," ");
+    for (const t of textes) assert.ok(lu.includes(t),lang+" : "+t+"\n"+lu);
+    assert.ok(!lu.split("\n").includes(absent),"aucun vide annoncé sans couverture");
+    assert.equal(lu.split(lang === "en" ? "Not evaluated" : "Non évalué").length-1,1,"une seule ligne non évaluée");
+    const parts = await fiche.locator("figure svg").evaluate(s=>["inconnu","plein"].map(p=>getComputedStyle(s.querySelector(`[data-gd-part=${p}]`)).fill));
+    assert.match(parts[0],/^url/); assert.equal(parts[1],"rgb(17, 17, 17)");
+    await fiche.locator("[data-gd-references-techniques] summary").click();
+    await fiche.getByText(/3600\.4\sm²/).waitFor();
+  }
+  await page.unroute(base+"/geodata/api/catalogue-thematique",poserPlein);
   await monter("en");
   await panneau.getByRole("searchbox").fill("overlay");
   const action = panneau.locator("aside:visible button");
