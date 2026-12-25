@@ -171,6 +171,7 @@ export function PanneauTerrain(p: PropsPanneauTerrain) {
         <p className="planche-reduire-note" role="note" data-planche-terrain-credit-ancien>
           {t("planche.terrain.credit-ancien")}
           {p.charge?.cotes?.length ? ` ${t("planche.terrain.credit-ancien.cotes")}` : ""}
+          {p.charge?.leve ? ` ${t("planche.terrain.credit-ancien.leve")}` : ""}
         </p>
       )}
       <div className="planche-types-murs-boutons">

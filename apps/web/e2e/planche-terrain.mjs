@@ -243,6 +243,21 @@ const pasGrille = await pas();
 await page.locator("[data-planche-annuler]").click();
 await page.waitForFunction((k) => window.fadiPlanche.pas() === k - 1, pasGrille);
 check("Annuler rend la grille précédente", ngf(await modele()) === 35);
+
+// --- 6 bis. Planche rouverte : le volet reprend les réglages du relief en place, « Charger » ne le rétrécit pas (X-377) ----------
+await panneau.locator('[data-planche-terrain-saisie="largeur"]').fill("100,00");
+await panneau.locator('[data-planche-terrain-saisie="profondeur"]').fill("60,00");
+await panneau.locator("[data-planche-terrain-charger]").click();
+const largeurPosee = () => page.waitForFunction(() => Object.values(window.fadiPlanche?.modele?.().racine.occurrences ?? {}).some((o) => Object.values(o.donnees ?? {}).some((d) => d?.largeur === 100 && d?.profondeur === 60)), null, { timeout: 30000 });
+await largeurPosee();
+await page.waitForTimeout(1500);
+await page.reload();
+await largeurPosee();
+await accord("g");
+await panneau.waitFor();
+await page.waitForFunction(() => document.querySelector('[data-planche-terrain-saisie="largeur"]')?.value === "100,00", null, { timeout: 10000 }).catch(() => undefined);
+const repris = [await panneau.locator('[data-planche-terrain-saisie="largeur"]').inputValue(), await panneau.locator('[data-planche-terrain-saisie="profondeur"]').inputValue(), await panneau.locator('[data-planche-terrain-saisie="pas"]').inputValue()];
+check("Planche rouverte : le volet part des réglages du relief en place", repris.join() === "100,00,60,00,2,00", repris.join(" "));
 await panneau.locator("[data-planche-terrain-annuler]").click();
 await page.waitForFunction(() => !window.fadiPlanche.empriseTerrain());
 check("Annuler du panneau le ferme, l'emprise disparaît", (await racine.locator("[data-planche-terrain]").count()) === 0 && (await page.evaluate(() => window.fadiPlanche.empriseTerrain())) === null);
