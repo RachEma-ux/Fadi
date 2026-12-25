@@ -217,10 +217,16 @@ function separer(d: DonneesExtensions | undefined, projet: boolean, p: PositionA
   return { ...(Object.keys(partage).length ? { partage } : {}), ...(Object.keys(reserve).length ? { reserve } : {}) };
 }
 const joindreJeux = (a: JeuxLus, b: JeuxLus): JeuxLus => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((j) => [j, { ...a[j], ...b[j] }]));
+/** Origines gardées avec leurs crédits, puis celles que la session a ajoutées ; une origine partie sans son crédit n'est pas répétée. */
+const joindreOrigines = (recues: readonly unknown[], gardees: readonly unknown[]): readonly unknown[] => {
+  const connues = new Set(gardees.flatMap((o) => [JSON.stringify(o), JSON.stringify(sansCredits(o))]));
+  return [...gardees, ...recues.filter((o) => !connues.has(JSON.stringify(o)))];
+};
 const joindre = (partage: DonneesExtensions | undefined, reserve: DonneesExtensions): DonneesExtensions =>
   Object.fromEntries([...new Set([...Object.keys(partage ?? {}), ...Object.keys(reserve)])].map((x) => {
     const p = partage?.[x], q = reserve[x], r: Record<string, unknown> = { ...p, ...q };
     if (x === "ifc") for (const cle of JEUX_LUS) if (estJeuxLus(p?.[cle]) && estJeuxLus(q?.[cle])) r[cle] = joindreJeux(p[cle], q[cle]);
+    if (x === CLE_ORIGINE_OBJETS) for (const cle of Object.keys(q ?? {})) if (Array.isArray(p?.[cle]) && Array.isArray(q![cle])) r[cle] = joindreOrigines(p[cle], q![cle]);
     return [x, r];
   }));
 

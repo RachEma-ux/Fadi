@@ -73,6 +73,9 @@ function creditsDuGroupe(o: Pick<Occurrence, "donnees">): readonly string[] {
   return textesUniques((Array.isArray(sources) ? sources : []).map((s) => objetDe(s)["attribution"]));
 }
 const textesUniques = (l: readonly unknown[]): readonly string[] => [...new Set(l.flatMap((x) => (typeof x === "string" && x.trim() ? [x.trim()] : [])))];
+/** Crédits lus dans un fichier, donc modifiables à la main : textes seuls, vingt au plus, coupés à mille caractères. */
+export const creditsLus = (valeurs: readonly unknown[]): readonly string[] =>
+  textesUniques(valeurs).slice(0, 20).map((c) => (c.length > 1000 ? `${c.slice(0, 999)}…` : c));
 /** Cote lue sur le terrain (grille ou altitude d'un point) : elle porte le zéro du terrain, copiée ou non. */
 export const estCoteDuTerrain = (c: Cote): boolean => c.genre === "niveau" && c.altitudeZero !== undefined;
 

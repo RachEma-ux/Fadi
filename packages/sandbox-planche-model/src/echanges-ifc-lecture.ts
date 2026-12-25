@@ -17,6 +17,7 @@ import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartir
 import { add, cross, dot, len, normalize, scale, sub, v3, type Vec3 } from "./vecteur.js";
 import { ErreurImport } from "./echanges-import.js";
 import { JEU_CREDITS_RELIEF, origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
+import { creditsLus } from "./origine-objets.js";
 
 // ————————————————————————————————————————————————————————————— Lecture STEP (ISO 10303-21)
 
@@ -803,6 +804,7 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
     const s = structureDe(x.id);
     const etage = s?.type === "IFCBUILDINGSTOREY" ? (typeof s.args[2] === "string" ? s.args[2] : `Étage #${s.id}`) : null;
     const { [JEU_CREDITS_RELIEF]: credits, ...jeux } = proprietes.get(x.id) ?? {}, { [JEU_CREDITS_RELIEF]: _types, ...typesJeux } = typesProprietes.get(x.id) ?? {};
+    const creditsRelief = creditsLus(Object.values(credits ?? {}));
     objets.push({
       globalId,
       classe: classeIfc(x.type),
@@ -811,7 +813,7 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
       etage,
       origine: origineDe(x.id),
       triangles: lu.triangles,
-      ...(credits ? { credits: Object.values(credits) } : {}),
+      ...(creditsRelief.length ? { credits: creditsRelief } : {}),
       proprietes: jeux,
       typesProprietes: typesJeux,
       approche: lu.approche,

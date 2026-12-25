@@ -52,7 +52,7 @@ import type { GenreBaie } from "./annotations.js";
 import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, SOMMETS_FACE_IFC, trianglesFaceIfc, VIDE_DEJA_PERCE, type DecoupeNonFaiteIfc, type FormeOuverture, type MotifDecoupeIfc, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
 import { donneesZones, limitesEspacesIfc, paroisDesLocaux } from "./zones-thermiques.js";
 import { qualifierPoteauxIfc, type OptionsQualificationPoteaux, type PoteauIfcAQualifier, type PoteauIfcQualifie } from "./qualification-poteaux-ifc.js";
-import { avecOrigines } from "./origine-objets.js";
+import { avecOrigines, creditsLus } from "./origine-objets.js";
 
 export type { OptionsQualificationPoteaux, PoteauIfcQualifie, SectionPoteauPlancheAttestee } from "./qualification-poteaux-ifc.js";
 
@@ -642,7 +642,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
       nom: texteDe(e.args[2]) ?? classe,
       etage: etageDe.get(e.id) ?? null,
       origine: origineDe(e.id),
-      ...(creditsDe.get(e.id)?.length ? { credits: creditsDe.get(e.id)! } : {}),
+      ...(creditsDe.get(e.id)?.length ? { credits: creditsLus(creditsDe.get(e.id)!) } : {}),
       positions: corps.positions,
       triangles: corps.triangles,
     });

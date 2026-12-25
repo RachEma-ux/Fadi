@@ -203,6 +203,15 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
     expect(recu.definitions[id]!.donnees).toEqual({ "origine-objets": { objet: [{ site: true }] } });
     expect(JSON.stringify(modelePartage(h, "emplacement"))).toContain(credit);
     for (const p of [null, "emplacement"] as const) expect(rendreReserve(modelePartage(h, p), h, p)).toEqual(h);
+    // Origine ajoutée par l'invité : gardée à côté des crédits de l'hôte, même quand l'hôte n'avait que des crédits.
+    const ajout = { site: true, classes: ["IFCSITE"], parents: [] };
+    for (const avant of [[{ site: true, credits: [credit] }], [{ credits: [credit] }]]) {
+      const hote: Modele = { ...m, definitions: { ...m.definitions, [id]: { ...d, donnees: { "origine-objets": { objet: avant } } } } };
+      const chez = modelePartage(hote, null), dc = chez.definitions[id]!;
+      const lues = ((dc.donnees?.["origine-objets"] as { objet?: unknown[] } | undefined)?.objet) ?? [];
+      const rendu: Modele = { ...chez, definitions: { ...chez.definitions, [id]: { ...dc, donnees: { ...dc.donnees, "origine-objets": { objet: [...lues, ajout] } } } } };
+      expect(rendreReserve(rendu, hote, null).definitions[id]!.donnees).toEqual({ "origine-objets": { objet: [...avant, ajout] } });
+    }
   });
 
   it("point de base et Emplacement : comparés sans le lieu ; un invité garde ceux de l'hôte, et le reste de son opération", () => {

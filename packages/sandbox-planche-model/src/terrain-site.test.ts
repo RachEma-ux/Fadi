@@ -9,7 +9,7 @@ import { v3 } from "./vecteur.js";
 import { ecrireVisionneuse } from "./visionneuse.js";
 import { dxfVue } from "./dxf-feuilles.js";
 import { exporterIfcStructure, importerIfcStructure, lireIfcStructure, relireIfcStructure } from "./ifc-structure.js";
-import { mentionsTerrainSite, pireMotif } from "./origine-objets.js";
+import { creditsLus, mentionsTerrainSite, pireMotif } from "./origine-objets.js";
 import { projeterPlan, svgPlan } from "./plan-vectoriel.js";
 import { texteCote, valeurCote } from "./cotes.js";
 import { exporterGltf } from "./echanges-gltf.js";
@@ -287,6 +287,12 @@ describe("crédits du relief hors de la Planche (F7R-004)", () => {
     const piege = ecrireVisionneuse(avecRelief('</p><script>alert("x")</script>'), o).html;
     expect(piege).toContain("&lt;/p&gt;&lt;script&gt;");
     expect(piege).not.toContain('<script>alert("x")');
+  });
+
+  it("un crédit lu dans un fichier est un texte borné", () => {
+    expect(creditsLus([3, true, null, " ", " © A ", "© A"])).toEqual(["© A"]);
+    expect(creditsLus(["x".repeat(200_000)])[0]).toHaveLength(1000);
+    expect(creditsLus(Array.from({ length: 50 }, (_, i) => `© ${i}`))).toHaveLength(20);
   });
 
   it("un IFC réimporté garde le crédit sur le relief seul, l'éclater et le réexporter aussi", () => {
