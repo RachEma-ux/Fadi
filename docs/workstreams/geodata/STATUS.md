@@ -98,10 +98,10 @@ avec transport simulé passent. La recette complète avec base jetable reste à 
   précisée ». Le fond mondial lu à la demande suit la
   même règle depuis GWS-448. **Vérifié localement** : voir HANDOFF. **Non joué ici** :
   DB-3 (CI).
-- **Matrice V01, vingt-cinq lignes essayées (25 décembre 2026)** — un essai par ligne sur le critère écrit. Huit lignes
-  passent « recettée », dix-sept restent partielles avec ce qui manque ([note](V01-CLOTURE.md)). **Vérifié localement** :
+- **Matrice V01, vingt-cinq lignes essayées (25 décembre 2026)** — un essai par ligne sur le critère écrit. Douze lignes
+  passent « recettée », treize restent partielles avec ce qui manque ([note](V01-CLOTURE.md)). **Vérifié localement** :
   essais des modèles et de l'export 3D, recette `geodata-archimap` sur serveur et base réels. **Non joué ici** : DB-3 (CI).
-  Aucune fonction n'est ajoutée ; la parité avec ArchiMap reste non évaluée.
+  Quatre d'entre elles (D03, D04, V02, X06) le doivent à une fonction arrivée le même jour ; la parité avec ArchiMap reste non évaluée.
 
 - **Matrice V01, vingt-cinq lignes essayées (25 décembre 2026)** — un essai par ligne sur le critère écrit. Huit lignes
   passent « recettée », dix-sept restent partielles avec ce qui manque ([note](V01-CLOTURE.md)). **Vérifié localement** :

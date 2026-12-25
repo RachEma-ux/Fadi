@@ -307,7 +307,7 @@ try {
     ligne("D01", "manque", `36 familles recensées, ${pretes.length} prête sans donnée de plus sur cette zone ; les autres disent leur motif`);
   }
 
-  // X06 : une couche de lignes ne sort pas en 3D ; le refus dit pourquoi, rien n'est perdu en silence.
+  // X06 : un fond de surfaces et une voie sortent en 3D, chacun dans son calque ; la voie reste une ligne, à sa longueur.
   {
     const voie = await importer("Voie", [objet("v", { type: "LineString", coordinates: [xy(-40, 0), xy(40, 0)] })]);
     const presentee = composer([fond, voie].map((k) => couche(k, { mode: "categories" })));
@@ -328,9 +328,15 @@ try {
       traces: ["sommets", "contour"].map((type) => ({ type, visible: true, opacite: 1 })),
       feuille: { gabarit: "superposition", version: "1", orientation: "portrait", legende: "dessous", terrain: null }, definition }, 200);
     const verdict = await c.post(`diagrammes/${d.id}/${d.revision}/exports`, { format: "glb", espacementM: 0 });
-    assert.equal(verdict.etat, "refuse", "une couche de lignes sortirait en 3D : relire X06");
-    assert.deepEqual(verdict.refus.map((x) => [x.coucheId, x.motif]), [[voie.coucheId, "Ce calque ne contient pas de surfaces qualifiées pour la vue 3D."]]);
-    ligne("X06", "manque", "l'export 3D d'un fond de surfaces et d'une voie est refusé en entier, avec le calque de la voie et son motif");
+    assert.equal(verdict.etat, "autorise", JSON.stringify(verdict.refus));
+    const glb = await (await c.page.request.get(base + verdict.fichier)).body();
+    const gltf = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString("utf8").trimEnd());
+    const traces = gltf.meshes.flatMap((m) => m.primitives).filter((p) => p.mode === 1);
+    assert.equal(traces.length, 1, "une seule ligne, celle de la voie");
+    const { min, max } = gltf.accessors[traces[0].attributes.POSITION];
+    proche(Math.hypot(...max.map((v, i) => v - min[i])), 80, 0.001, "longueur de la voie en 3D");
+    assert.deepEqual(gltf.nodes.filter((n) => n.extras?.coucheId && n.extras?.rang !== undefined).map((n) => n.extras.coucheId).sort(), [fond.coucheId, voie.coucheId].sort());
+    ligne("X06", "constat", "un fond de surfaces et une voie sortent ensemble en 3D, un calque chacun ; la voie reste une ligne de 80 m");
   }
 
   // X01 : image de la carte téléchargée, taille liée à la fenêtre, attribution jointe, fond non exportable refusé.

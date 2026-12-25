@@ -17,15 +17,15 @@ Le plan (§4, voie C) demande, pour V01, que chaque exigence soit « recettée o
 | `RECETTE_NAVIGATEUR_NON_JOUEE` | Preuve par recette Chromium (`apps/web/e2e/geodata*.mjs`), non jouée pour ce lot | 6 |
 | `RECETTE_BASE_NON_JOUEE` | Preuve par test API sur PostGIS jetable, refusé sans base (`TARGET_REQUIRED`) | 8 |
 | `TEST_PROPRE_ABSENT` | Fonction présente, aucun test n'asserte la recette entière | 3 |
-| `FONCTION_ABSENTE` | Aucune fonction GeoData identifiée, ou une partie manque (« Partiel » dans le constat) | 14 |
-| **Recettées** | A02, A09, A11, A14, B07, B18, B24, C01, C02, C03, C05, C06, D07, K01, T02, T03, T05, X10 | 18 |
+| `FONCTION_ABSENTE` | Aucune fonction GeoData identifiée, ou une partie manque (« Partiel » dans le constat) | 10 |
+| **Recettées** | A02, A09, A11, A14, B07, B18, B24, C01, C02, C03, C05, C06, D03, D04, D07, K01, T02, T03, T05, V02, X06, X10 | 22 |
 | **Total** | | **140** |
 
 Les lignes recettées ne valent pas parité : elles disent seulement que la recette décrite par G01 est assertée par un test vert, à ce SHA ou à celui de la reprise ci-dessous.
 
 ## Reprise du 25 décembre 2026 : vingt-cinq lignes essayées
 
-Vingt-cinq lignes ont reçu un essai chacune, sur le critère écrit pour elles. Huit passent « recettée » (A09, A14, B07, B18, B24, C01, D07, X10). Dix-sept restent en « blocage qualifié », motif `FONCTION_ABSENTE` : leur constat commence par « Partiel », dit ce qui est prouvé et ce qui manque. L'essai d'une ligne partielle affirme l'absence ; il échoue le jour où la fonction arrive, et la ligne est alors à relire.
+Vingt-cinq lignes ont reçu un essai chacune, sur le critère écrit pour elles. Douze passent « recettée » (A09, A14, B07, B18, B24, C01, D07, X10, puis D03, D04, V02 et X06 à l'arrivée de leur fonction). Treize restent en « blocage qualifié », motif `FONCTION_ABSENTE` : leur constat commence par « Partiel », dit ce qui est prouvé et ce qui manque. L'essai d'une ligne partielle affirme l'absence ; il échoue le jour où la fonction arrive, et la ligne est alors à relire.
 
 À la réunion d’E65 et d’E60, les témoins A04 et A05 vérifient le nouveau contrat des formes et de la place des sites. Les deux lignes attendent le résultat sur la base de CI. L01 et L08 suivent aussi les strates et le 3DM d’E65. Le téléchargement reste à vérifier sur la composition, et SKP reste absent. Le bilan du 25 décembre conserve ses résultats historiques.
 
