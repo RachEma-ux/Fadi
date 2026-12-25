@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CADRAGE_NEUTRE, amortirCadrage, cadrerVolume, pointsExtremes, zoneLibre } from "./cadrage-lecteur.js";
+import { CADRAGE_NEUTRE, amortirCadrage, cadrerVolume, facteurEnsemble, pointsExtremes, zoneLibre } from "./cadrage-lecteur.js";
 import type { Vec3 } from "./vecteur.js";
 
 /** Maison de 20 × 12 × 15 m. */
@@ -36,6 +36,18 @@ describe("cadrage de l'arrivée du lecteur", () => {
     const e = emprise(largeur, hauteur, c);
     expect(obstacles.some((o) => touche(e, o))).toBe(false);
     expect((e.x1 - e.x0) / (zoneLibre(largeur, hauteur, obstacles, 1.4).x1 - 0)).toBeGreaterThan(0.9);
+  });
+
+  it("vue d'ensemble : les deux tiers de la largeur d'un téléphone, rien de changé sur un écran large", () => {
+    const { largeur, hauteur } = TELEPHONE;
+    const e = emprise(largeur, hauteur, { ...CADRAGE_NEUTRE, facteur: facteurEnsemble({ ...VUE, largeur, hauteur }, COINS)! });
+    expect((e.x1 - e.x0) / largeur).toBeCloseTo(2 / 3, 3);
+    expect(facteurEnsemble({ ...VUE, ...BUREAU }, COINS)).toBeNull();
+    expect(facteurEnsemble({ ...VUE, largeur, hauteur }, [])).toBeNull();
+    // Une tour : la hauteur commande.
+    const tour = COINS.map((p) => ({ ...p, z: p.z * 12 }));
+    const t = facteurEnsemble({ ...VUE, cible: { ...VUE.cible, z: 90 }, largeur, hauteur }, tour)!;
+    expect(t).toBeGreaterThan(facteurEnsemble({ ...VUE, largeur, hauteur }, COINS)!);
   });
 
   it("trop près, elle recule ; rien à montrer ou écran sans taille, elle ne change rien", () => {

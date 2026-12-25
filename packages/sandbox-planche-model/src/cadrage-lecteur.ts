@@ -115,6 +115,29 @@ export function cadrerVolume(v: VueACadrer, points: readonly Vec3[], obstacles: 
   return { facteur, dx: (zone.x0 + zone.x1 - e.x0 - e.x1) / 2, dy: (zone.y0 + zone.y1 - e.y0 - e.y1) / 2 };
 }
 
+/** Part de la largeur d'un écran en hauteur que le bâtiment occupe dans une vue d'ensemble. */
+const LARGEUR_ENSEMBLE = 2 / 3;
+
+/**
+ * Distance de la vue d'ensemble sur un écran en hauteur (téléphone), en proportion de celle du plan de vol : le bâtiment
+ * occupe les deux tiers de la largeur. Il reste aussi dans les deux tiers de la hauteur, sous la marque et sur le titre.
+ */
+export function facteurEnsemble(v: VueACadrer, points: readonly Vec3[]): number | null {
+  if (!(v.largeur > 0) || !(v.hauteur > v.largeur) || !points.length) return null;
+  const tient = (f: number) => {
+    const e = emprise(v, points, f);
+    return e !== null && e.x1 - e.x0 <= LARGEUR_ENSEMBLE * v.largeur && e.y1 - e.y0 <= LARGEUR_ENSEMBLE * v.hauteur;
+  };
+  let pres = 0.1, loin = 20;
+  if (!tient(loin)) return null;
+  for (let i = 0; i < 30; i++) {
+    const m = Math.sqrt(pres * loin);
+    if (tient(m)) loin = m;
+    else pres = m;
+  }
+  return loin;
+}
+
 /** Rapproche le cadrage montré du cadrage voulu, sans à-coup ; il s'y arrête franchement. */
 export function amortirCadrage(a: CadrageLecteur, b: CadrageLecteur, dt: number): CadrageLecteur {
   const k = 1 - Math.exp(-6 * dt);

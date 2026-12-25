@@ -79,11 +79,15 @@ function entreStations(s: SceneLecteur, t: number, valeur: (plan: number) => num
   return a + (valeur(plan + 1) - a) * adoucirRecul(part);
 }
 
-/** Cadrage à la progression : celui de l'arrivée (`arrivee`) à son plan, ailleurs le seul recul de l'écran étroit. */
-export function cadrageLecteur(s: SceneLecteur, t: number, format: number, arrivee: CadrageLecteur | null): CadrageLecteur {
+/**
+ * Cadrage à la progression : celui de l'arrivée (`arrivee`) à son plan, ailleurs le seul recul de l'écran étroit. `ensemble` :
+ * distance propre à une vue d'ensemble sur un écran en hauteur, sinon `null`.
+ */
+export function cadrageLecteur(s: SceneLecteur, t: number, format: number, arrivee: CadrageLecteur | null, ensemble?: (plan: PlanScene) => number | null): CadrageLecteur {
   if (!s.plans.length) return CADRAGE_NEUTRE;
   const etroit = format > 0 && format < FORMAT_REFERENCE_LECTEUR ? FORMAT_REFERENCE_LECTEUR / format : 1;
-  const de = (j: number): CadrageLecteur => (arrivee && j === 0 && s.plans[0]!.nature === "arrivee" ? arrivee : { ...CADRAGE_NEUTRE, facteur: planExterieur(s.plans[j]) ? etroit : 1 });
+  const recul = (p: PlanScene | undefined): number => (!p || !planExterieur(p) ? 1 : (p.nature === "ensemble" ? ensemble?.(p) : null) ?? etroit);
+  const de = (j: number): CadrageLecteur => (arrivee && j === 0 && s.plans[0]!.nature === "arrivee" ? arrivee : { ...CADRAGE_NEUTRE, facteur: recul(s.plans[j]) });
   return { facteur: entreStations(s, t, (j) => de(j).facteur), dx: entreStations(s, t, (j) => de(j).dx), dy: entreStations(s, t, (j) => de(j).dy) };
 }
 

@@ -7,7 +7,7 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { type Exploration, type Vec3, approcherExploration, cameraExploration, deplacerExploration, ouvrirExploration, toucheExploration, tournerExploration, CLE_CIEL_UNIFORME, eclairageUniforme, directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { facteurEnsemble, type Exploration, type Vec3, approcherExploration, cameraExploration, deplacerExploration, ouvrirExploration, toucheExploration, tournerExploration, CLE_CIEL_UNIFORME, eclairageUniforme, directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { creerCiel, creerReflets, preparerReflet, type Reflets } from "./ciel-reflets";
@@ -479,7 +479,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         // Arrivée : cadrage voulu et cadrage montré ; le bâtiment tient dans la place que laissent les textes.
         const premier = s.plans[0]?.nature === "arrivee" ? cameraLecteur(s, 0) : null;
         const extremes = pointsExtremes((voir) => {
-          if (!premier) return;
+          if (!premier && !s.plans.some((x) => x.nature === "ensemble")) return;
           const v = new THREE.Vector3();
           gltf.scene.traverse((o) => {
             const m = o as THREE.Mesh, p = m.isMesh ? m.geometry.getAttribute("position") : null;
@@ -487,6 +487,13 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             if (p) for (let k = 0; k < p.count; k++) voir(v.fromBufferAttribute(p, k).applyMatrix4(m.matrixWorld).x, -v.z, v.y);
           });
         });
+        // Vue d'ensemble sur un écran en hauteur : distance calculée une fois par plan et par taille d'écran.
+        const ensembles = new Map<string, number | null>();
+        const distanceEnsemble = (r: { width: number; height: number }) => (x: PlanScene): number | null => {
+          const cle = `${s.plans.indexOf(x)}:${r.width}:${r.height}`;
+          if (!ensembles.has(cle)) ensembles.set(cle, facteurEnsemble({ position: x.position, cible: x.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height }, extremes));
+          return ensembles.get(cle)!;
+        };
         let cadreVoulu: CadrageLecteur | null = null;
         let cadreMontre: CadrageLecteur | null = null;
         let images = 0;
@@ -510,11 +517,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             const pose = el.querySelector("[data-planche-lecteur-rang]")?.getAttribute("data-planche-lecteur-rang") === String(rang);
             if (pose) {
               occupesLus = maintenant;
-              if (rang === 0 && premier && !exploration.current) cadreVoulu = cadrerVolume({ position: premier.position, cible: premier.cible, champ: camera.fov, largeur: r.width, hauteur: r.height }, extremes, occupes, r.width / r.height < FORMAT_REFERENCE_LECTEUR);
+              if (rang === 0 && premier && !exploration.current) cadreVoulu = cadrerVolume({ position: premier.position, cible: premier.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height }, extremes, occupes, r.width / r.height < FORMAT_REFERENCE_LECTEUR);
             }
           }
           if (cadreVoulu) cadreMontre = cadreMontre && !reduit ? amortirCadrage(cadreMontre, cadreVoulu, dt) : cadreVoulu;
-          const cadre = cadrageLecteur(s, station, r.height > 0 ? r.width / r.height : FORMAT_REFERENCE_LECTEUR, cadreMontre);
+          const cadre = cadrageLecteur(s, station, r.height > 0 ? r.width / r.height : FORMAT_REFERENCE_LECTEUR, cadreMontre, distanceEnsemble(r));
           const recul = cadre.facteur;
           if (cadre.dx || cadre.dy) camera.setViewOffset(r.width, r.height, -cadre.dx, -cadre.dy, r.width, r.height);
           else if (camera.view?.enabled) camera.clearViewOffset();

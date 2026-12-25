@@ -10276,13 +10276,10 @@
 .sandbox-planche .planche-lecteur-scene {
   position: absolute;
   left: 44px;
-  bottom: 64px;
+  /* Au-dessus des boutons : un titre long ne touche pas « Précédent ». */
+  bottom: 84px;
   max-width: 520px;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
-}
-/* Exploration libre : le texte laisse le bas de l'écran au bouton. */
-.sandbox-planche .planche-lecteur[data-planche-lecteur-libre]:not(.est-telephone) .planche-lecteur-scene {
-  bottom: 84px;
 }
 .sandbox-planche .planche-lecteur-numero {
   letter-spacing: 0.24em;
