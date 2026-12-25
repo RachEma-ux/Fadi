@@ -110,7 +110,15 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
   });
   const [viseur, setViseur] = useState<"" | "cherche" | "vide" | "echec">("");
   const visee = useRef<AbortController | null>(null);
-  useEffect(() => () => visee.current?.abort(), []);
+  function arreterVisee() {
+    visee.current?.abort();
+    setViseur("");
+  }
+  // Une réponse tardive ne vaut plus dès que le centre bouge ou qu'un autre territoire est retenu.
+  useEffect(() => () => {
+    visee.current?.abort();
+    setViseur("");
+  }, [vue.lon, vue.lat, code, marqueur]);
   /**
    * Entrée ou Espace : territoire placé au centre du globe, d'après les contours chargés. Un autre pays se choisit d'abord ;
    * dans le pays choisi, c'est l'unité que montre la liste. La vue ne bouge pas.
@@ -121,13 +129,15 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
     setViseur("cherche");
     try {
       const { lon, lat } = vue;
-      const codes = (pays.data?.pays ?? []).map((p) => p.code).sort((a, b) => Number(b === code) - Number(a === code));
+      const liste = pays.data ?? (await pays.refetch({ throwOnError: true })).data;
+      if (signal.aborted) return;
+      const codes = (liste?.pays ?? []).map((p) => p.code).sort((a, b) => Number(b === code) - Number(a === code));
       for (const lu of codes) {
         const { unites } = await lireGeo<{ unites: { code: string }[] }>(`territoires/${encodeURIComponent(lu)}/point?lon=${lon}&lat=${lat}`, signal);
         if (signal.aborted) return;
         if (!unites.length) continue;
         const montree = lu === code ? zones.data?.unites.find((z) => unites.some((u) => u.code === z.code)) : undefined;
-        modifier({ code: lu, marqueur: montree?.code ?? "" });
+        modifier({ code: lu, marqueur: montree?.code ?? (lu === code && !zones.data ? marqueur : "") });
         return setViseur("");
       }
       setViseur("vide");
@@ -139,8 +149,7 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
   const [remises, setRemises] = useState(0);
   /** Vide le territoire, la source et leurs filtres ; la vue reste où elle est et la recherche reprend la main. */
   function toutesLesSources() {
-    visee.current?.abort();
-    setViseur("");
+    arreterVisee();
     setTexte("");
     setRemises((n) => n + 1);
     modifier({ code: "", marqueur: "", categorie: undefined, pays: "", notice: "", catalogue: null });
@@ -270,6 +279,7 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
   });
   /** Ville ou lieu trouvé : le globe s'y centre, le territoire retenu est l'unité qui le contient. */
   function aller(unite: UniteTrouvee | null, point?: readonly [number, number]) {
+    arreterVisee();
     if (unite) modifier({ code: unite.pays, marqueur: unite.code });
     const [w, s, e, n] = unite?.emprise ?? [0, 0, 0, 0];
     const [lon, lat] = point ?? [(w + e) / 2, (s + n) / 2];
@@ -289,6 +299,7 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
     e.preventDefault();
   }
   function selection(zone: UniteTerritoriale) {
+    arreterVisee();
     const [w, s, e, n] = zone.emprise;
     setVue({ lon: (w + e) / 2, lat: (s + n) / 2, zoom: 2.2 });
     modifier({ marqueur: zone.code });
@@ -331,7 +342,6 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
                 return;
               }
               const step = e.shiftKey ? 15 : 5;
-              setViseur("");
               if (
                 ![
                   "ArrowLeft",
@@ -469,7 +479,10 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
               <button
                 key={p.code}
                 aria-pressed={code === p.code}
-                onClick={() => modifier({ code: p.code, marqueur: "" })}
+                onClick={() => {
+                  arreterVisee();
+                  modifier({ code: p.code, marqueur: "" });
+                }}
               >
                 {p.nom}
               </button>

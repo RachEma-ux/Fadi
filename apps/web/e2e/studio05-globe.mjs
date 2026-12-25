@@ -46,7 +46,7 @@ const catalogueDeclare = {
 };
 const rangement = { categories: [{ id: "r", libelle: "Altitude et relief", themes: ["relief"] }, { id: "t", libelle: "Tourisme et patrimoine", themes: ["tourisme", "patrimoine"] }], affectations: {} };
 
-async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false, actif = { catalogue } }) {
+async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false, actif = { catalogue }, paysEnEchec = false }) {
   const contexte = await browser.newContext({ viewport: { width: largeur, height: 900 }, hasTouch: tactile, serviceWorkers: "block", acceptDownloads: true });
   await contexte.addInitScript(({ langue: l, sansCanvas: sans }) => {
     localStorage.setItem("fadi.langue", l);
@@ -69,7 +69,7 @@ async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false, ac
   const servir = (chemin, json, status = 200) => page.route(u => u.pathname === chemin, r => r.fulfill({ status, json }));
   await servir("/auth/me", { id: "essai-globe", email: "studio@example.invalid", displayName: "Studio", emailVerified: true });
   await servir("/notifications", { seenAt: null, items: [] });
-  await servir("/geodata/api/territoires", { pays });
+  await servir("/geodata/api/territoires", paysEnEchec ? { error: "indisponible" } : { pays }, paysEnEchec ? 503 : 200);
   await page.route(u => u.pathname === "/geodata/api/territoires/recherche", r => r.fulfill({ json: trouver(new URL(r.request().url()).searchParams.get("q")) }));
   // Contours fictifs : le centre du globe est dans l'emprise d'une unité, ou nulle part.
   for (const code of ["XX", "YY"]) await page.route(u => u.pathname === `/geodata/api/territoires/${code}/point`, r => {
@@ -165,6 +165,45 @@ async function recherche(langue, largeur) {
   assert.deepEqual(s.ecritures, [], "chercher n'écrit rien");
   assert.deepEqual(s.erreurs, []);
   await s.contexte.close();
+}
+
+/** Entrée, puis un autre geste avant la réponse : la réponse tardive ne choisit rien. Liste des pays en échec : c'est dit. */
+async function viseeInterrompue() {
+  const s = await ouvrir({ largeur: 1280, langue: "fr", actif: { catalogue: catalogueDeclare, chargement: null } });
+  const { page, studio, canvas, bouton, globe, t } = s;
+  let demande;
+  await page.route(u => u.pathname === "/geodata/api/territoires/XX/point", async r => {
+    await new Promise(relacher => demande.resolve(relacher));
+    await r.fulfill({ json: { unites: [unites[0]] } }).catch(() => {});
+  });
+  /** Entrée ; rend de quoi relâcher la réponse du serveur, retenue jusque-là. */
+  const viser = async () => {
+    demande = Promise.withResolvers();
+    await canvas.focus();
+    await page.keyboard.press("Enter");
+    await studio.getByText(t("Recherche du territoire au centre du globe…"), { exact: true }).waitFor();
+    return demande.promise;
+  };
+  await bouton("Autre contrée", false).waitFor();
+  let relacher = await viser();
+  await bouton("Autre contrée", false).click();
+  assert.equal(await studio.getByText(t("Recherche du territoire au centre du globe…"), { exact: true }).count(), 0, "la recherche s'arrête au choix");
+  relacher();
+  assert.equal((await globe()).code, "YY", "le choix fait entre-temps reste");
+  await bouton("Toutes les sources").click();
+  relacher = await viser();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowUp");
+  relacher();
+  assert.equal((await globe()).code, "", "un territoire qui n'est plus au centre n'est pas choisi");
+  assert.deepEqual(s.erreurs, []);
+  await s.contexte.close();
+
+  const sans = await ouvrir({ largeur: 390, langue: "en", actif: { catalogue: catalogueDeclare, chargement: null }, paysEnEchec: true });
+  await sans.canvas.focus();
+  await sans.page.keyboard.press("Enter");
+  await sans.studio.getByText(sans.t("Le territoire au centre du globe n’a pas pu être lu."), { exact: true }).waitFor();
+  assert.deepEqual(sans.erreurs, []);
+  await sans.contexte.close();
 }
 
 /** Clavier au centre du globe, « Toutes les sources », fiche par volet, import en cours, versions gardées et export. */
@@ -583,6 +622,7 @@ try {
   await Promise.all([souris(), doigt(), repli(390, "fr"), repli(1280, "en"), sources(1280, "fr"), sources(390, "en")]);
   await Promise.all([recherche("fr", 1280), recherche("en", 390)]);
   await Promise.all([choixEtCatalogue("fr", 1280), choixEtCatalogue("en", 390)]);
+  await viseeInterrompue();
   await vitesse(1280, "fr", 33);
   await vitesse(390, "en", 50);
   console.log("Studio 05 L16-2 et L16-3 : globe vérifié.");
