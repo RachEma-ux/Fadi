@@ -154,7 +154,7 @@ function Murs({ l }: { l: readonly StudioObjetMaj[] }) {
   const groupes = new Map<string, { o: StudioObjetMaj; n: number }>();
   for (const o of l) { const k = JSON.stringify([o.nom, o.niveau]), g = groupes.get(k); if (g) g.n++; else groupes.set(k, { o, n: 1 }); }
   const lignes = [...groupes.values()], reste = lignes.length - LIGNES_MAX;
-  return <ul>{lignes.slice(0, LIGNES_MAX).map(({ o, n }) => <li key={o.cle}>{n > 1 && <span translate="no">{`${n.toLocaleString(LOCALE)} × `}</span>}<Objet o={o} /></li>)}{reste > 0 && <li>{`et ${reste.toLocaleString(NOMBRES)} autres`}</li>}</ul>;
+  return <ul>{lignes.slice(0, LIGNES_MAX).map(({ o, n }) => <li key={o.cle}>{n > 1 && <span>{`${n.toLocaleString(NOMBRES)} × `}</span>}<Objet o={o} /></li>)}{reste > 0 && <li>{`et ${reste.toLocaleString(NOMBRES)} autres`}</li>}</ul>;
 }
 
 function Desaccord({ d, prendre, inactif, surChoix }: { d: StudioDesaccordMaj; prendre: boolean; inactif: boolean; surChoix: (planche: boolean) => void }) {
