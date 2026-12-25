@@ -1,6 +1,6 @@
 # Organisations, participation et revue externe — Reprise de session
 
-Mis à jour : 2026-10-25 (UTC).
+Mis à jour : 2026-12-25 (UTC).
 
 ## Point de reprise
 
@@ -11,6 +11,8 @@ Mis à jour : 2026-10-25 (UTC).
 
 ## Dernier état vérifié
 
+- 2026-12-25 : précision du lot OP-AUTOCONTROLE ([lot-autocontrole.md](lot-autocontrole.md) § 1, dossiers qui comptent
+  comme approbation), avec ses essais et la recette `portees-etroites.mjs` ; base `main` = `a2a31d8b0`. CI : celle de sa PR.
 - Toutes les phases du plan implémentées et fusionnées ; CI complète verte sur `866f54d` (PR #290). OP-4 et OP-5
   fusionnées (PR #297, CI verte sur `739d019`). Lot OP-PONT fusionné (`7eed727`, `d23a880`).
 - Lot OP-AUTOCONTROLE (décision OP-6) implémenté sur la branche, vérifié en local ([lot-autocontrole.md](lot-autocontrole.md)

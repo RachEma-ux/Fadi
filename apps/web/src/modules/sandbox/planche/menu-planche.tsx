@@ -29,8 +29,9 @@ export interface ActionsMenuPlanche {
   listerCompte(): Promise<ListePlanches>;
   /** (F19, lot 1) Ouvre une Planche du compte enregistrée depuis un autre appareil : elle est copiée dans ce navigateur. */
   ouvrirDuCompte(id: string): Promise<void>;
-  /** Cas 2, lot 4 : `modele` = Planche créée depuis un gabarit d'agence ; absent, Planche vide. */
-  creer(nom: string, altitude: number | null, modele?: Modele): Promise<void>;
+  /** Cas 2, lot 4 : `modele` = Planche créée depuis un gabarit d'agence ; absent, Planche vide.
+   * Rend l'identifiant de la Planche créée ; `null`, rien n'est créé, l'écran garde la sienne et le message dit pourquoi. */
+  creer(nom: string, altitude: number | null, modele?: Modele): Promise<string | null>;
   enregistrer(): Promise<void>;
   enregistrerSous(nom: string): Promise<void>;
   renommer(nom: string, altitude: number | null): Promise<void>;
@@ -249,7 +250,7 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
     };
   }, [ouvert, volet, infosOuvertes, fenetreExtensions]);
 
-  const executer = async (fn: () => Promise<void>, fermerApres = true) => {
+  const executer = async (fn: () => Promise<unknown>, fermerApres = true) => {
     setOccupe(true);
     try {
       await fn();

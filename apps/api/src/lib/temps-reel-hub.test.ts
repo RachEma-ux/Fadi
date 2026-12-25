@@ -280,4 +280,15 @@ describe("Temps réel — répartiteur", () => {
     for (let i = 0; i <= BORNES_TEMPS_REEL.connexionsParCompte; i++) m.connecter("editeur");
     expect(m.hub.mesures().fermetures["trop-de-connexions"]).toBe(1);
   });
+
+  it("sortie pendant une lecture en échec : une trace, rien de levé", async () => {
+    const m = monde();
+    const traces: string[] = [];
+    m.d.journal = (niveau, message) => { traces.push(`${niveau} ${message}`); };
+    const h = m.connecter("hote"), l = m.connecter("lecteur");
+    for (const p of [h, l]) await p.envoyer({ type: "rejoindre", sessionId: "rtses_1" });
+    m.d.noms = async () => { throw new Error("base indisponible"); };
+    await expect(m.hub.fermee(l.c)).resolves.toBeUndefined();
+    expect(traces).toEqual(["warn temps-reel : sortie incomplète"]);
+  });
 });

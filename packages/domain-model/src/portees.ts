@@ -12,8 +12,8 @@
  *  - `etude:X`     → tout ce qui appartient à l'étude X (variantes, révisions, publications, feuilles, dossiers) ;
  *  - `variante:V`  → ce qui ne porte QUE sur la variante V (une publication coordonnée avec une autre variante, un
  *                    dossier d'étude, une nouvelle variante ne sont pas couverts) ;
- *  - `revision:R`  → ce qui porte sur la seule révision R (publication de R sans variante coordonnée ; observation
- *                    ancrée sur R) ;
+ *  - `revision:R`  → ce qui porte sur la seule révision R (publication de R sans variante coordonnée ni pièce d'une
+ *                    autre révision ; observation ancrée sur R) ;
  *  - `documents:D` → D = une famille du catalogue Documents (`tableaux`, `atelier`, `dessins`, `studio`,
  *                    `studio-dossier`, `harmonie`, `bilan`, `exemple`) ou un document identifié par son `kind`
  *                    (`tableau-surfaces`, `dessin:<id>`, `studio:<publication>`, `studio-dossier:<dossier>`…).
@@ -82,6 +82,8 @@ export interface CiblePortee {
   studyId?: string | null;
   variantIds?: readonly string[];
   revisionId?: string | null;
+  /** Toutes les révisions montrées par le contenu (pièces d'un dossier comprises) ; absent : `revisionId` seule. */
+  revisionIds?: readonly string[];
   document?: { famille: string; kind: string } | null;
 }
 
@@ -93,7 +95,7 @@ export function couvre(a: AttributionPortee, cible: CiblePortee): boolean {
   switch (a.scopeType) {
     case "etude": return !!cible.studyId && cible.studyId === id;
     case "variante": return variants.length > 0 && variants.every((v) => v === id);
-    case "revision": return !!cible.revisionId && cible.revisionId === id && variants.length <= 1;
+    case "revision": return !!cible.revisionId && cible.revisionId === id && variants.length <= 1 && (cible.revisionIds ?? []).every((r) => r === id);
     case "documents": return !!cible.document && (cible.document.famille === id || cible.document.kind === id);
     default: return false;
   }

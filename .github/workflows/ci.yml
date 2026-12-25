@@ -2771,6 +2771,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-serveur node apps/web/e2e/planche-serveur.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de deux ouvertures rapprochées — une seconde Planche demandée avant que la première soit à l'écran, puis « Enregistrer sous », chaque dessin reste sous sa Planche, sur l'appareil et sur le compte (apps/web/e2e/planche-ouvertures-rapprochees.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-ouvertures-rapprochees node apps/web/e2e/planche-ouvertures-rapprochees.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des gestes pendant une ouverture — jalon, présentation, conflit, Blender, session de projet et session rejointe pendant qu'une Planche s'ouvre ne prennent jamais le dessin d'une autre (apps/web/e2e/planche-gestes-ouverture.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-gestes-ouverture node apps/web/e2e/planche-gestes-ouverture.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Mes Planches sur tous mes appareils » (F19, lot 1) — deux groupes dans Ouvrir une Planche, Planche du compte copiée ici, version plus récente du serveur prise si rien n'a changé ici, conflit sinon, serveur injoignable, texte de suppression (apps/web/e2e/planche-appareils.mjs)
         if: ${{ matrix.shard == 'planche-b' }}
         run: |
@@ -3266,6 +3276,8 @@ jobs:
           # Travailleur terrain (TER-03) : image applicative + GDAL épinglé ; essai complet sur une fixture « test seulement ».
           DOCKER_BUILDKIT=1 docker build -f deploy/preprod/terrain-worker.Dockerfile --build-arg APP_IMAGE=fadi:ci -t fadi-terrain:ci .
           docker run --rm --entrypoint gdalinfo fadi-terrain:ci --version | tee /dev/stderr | grep -q "GDAL 3.6.2"
+          # Sonde de vie du service terrain-worker : dans l'image ; un travailleur ponctuel (aucun --continu) est réputé vivant.
+          docker run --rm --entrypoint node fadi-terrain:ci apps/api/dist/terrain-sonde-vie.js | tee /dev/stderr | grep -q "Travailleur ponctuel"
           docker run --rm fadi-terrain:ci --essai-gdal | tee /dev/stderr | grep -q "Essai GDAL réussi"
       - name: Journal du conteneur
         # F7R-003 : aucun conteneur sur une PR de documentation seule.

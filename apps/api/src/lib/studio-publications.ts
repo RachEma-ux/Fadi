@@ -54,7 +54,7 @@ import { activeLock, loadProjectAccess, lockedMessage, projectAccessRefusal, typ
 import type { CiblePortee } from "@parcours/domain-model";
 import { lockProject, type Querier } from "./step-rows.js";
 import { assertAccess, lockedAccess, notFound, StudioRequestError, studioArchivedRefusal, studioFileSegment, studioIdentifierSchema, studyOf } from "./studio-commands.js";
-import { delegationEmployable, delegationsUtilisables, journalDelegation } from "./studio-delegations.js";
+import { ciblePublicationDe, delegationEmployable, delegationsUtilisables, journalDelegation } from "./studio-delegations.js";
 import {
   ACTIONS_BLOQUEES_PAR_OBSERVATION, controlerObservationsBloquantes, perimetreControle, type ManifesteControles, type ManifesteDossier,
   actualiteDe, actualiteParEmpreinte, actualiteVue, baseAutorite, besoinTransition, CacheRegeneration, cleRegeneration, type ContenuPublication, contenuDe, formatsDuContenu, type ControleDocuments, canonicalJson, construireManifeste, controlerApprobation, controlerEnsembleExamine, controlerTransition,
@@ -218,10 +218,10 @@ async function variantStates(q: Querier, ids: string[]): Promise<Map<string, Var
 
 const sourceIds = (row: PublicationRow): string[] => [row.variantId, ...(row.manifest?.sources.map((s) => s.variantId) ?? [])];
 /**
- * Périmètre d'un dossier pour les portées étroites : son étude, TOUTES ses variantes (principale et coordonnées) et sa
- * révision — un dossier coordonné n'est couvert ni par une portée variante ni par une portée révision.
+ * Périmètre d'un dossier pour les portées étroites : son étude, TOUTES ses variantes et révisions
+ * (principale, coordonnées, pièces et métré d'un dossier de conception). Même règle que les délégations.
  */
-const ciblePublication = (row: PublicationRow): CiblePortee => ({ studyId: row.studyId, variantIds: [...new Set(sourceIds(row))], revisionId: row.revisionId });
+const ciblePublication = (row: PublicationRow): CiblePortee => ciblePublicationDe(row);
 
 /**
  * Écarts et actualité d'un dossier d'après l'état courant de ses sources (dossier antérieur : tête de la variante seule) ;
@@ -566,6 +566,8 @@ export async function createStudioPublication(projectId: string, studyId: string
       if (other.archivedAt !== null) return studioArchivedRefusal();
     }
     const dossier = await construireDossier(tx, access, study, variant, revision, coordinated, params);
+    // Un dossier de conception peut réunir les pièces d'autres variantes : il se prépare avec le droit sur toutes.
+    assertAccess(access, actorId, "write", { studyId: study.id, variantIds: [variant.id, ...perimetreControle(dossier.manifest.sources, dossier.manifest.dossier).map((s) => s.variantId)] });
     const now = new Date();
     const dims: Dimensions = { travail: "brouillon", diffusion: "non-diffuse" };
     const row = {
@@ -618,6 +620,8 @@ export async function transitionStudioPublication(projectId: string, studyId: st
       });
     }
     const [stored] = await tx.select().from(studioPublications).where(eq(studioPublications.id, row.id)).limit(1);
+    // Un dossier de conception a pu recevoir depuis la pièce d'une autre variante : le droit vaut aussi pour ce qui vient d'être figé.
+    if (action === "actualiser") assertAccess(access, actorId, besoinTransition(action), ciblePublication(stored!));
     return (await views(tx, access, actorId, [stored!], true))[0]!;
   });
 }
