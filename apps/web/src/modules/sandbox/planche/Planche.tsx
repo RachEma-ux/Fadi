@@ -1103,6 +1103,7 @@ import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { PanneauRelief } from "../../../components/terrain-a10/PanneauRelief";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
+import { signalDuCompte } from "../../../lib/envois-du-compte";
 import { LOCALE, NOMBRES, suivreTraduction, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
 import { afficherOperation, nomOperation, type NomOperation } from "./operations-langue";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
@@ -2049,8 +2050,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!p || p.nom !== "" || touchees || !dessinVierge(modele)) return false;
     return id !== indexRef.current.courante || (!consultationRef.current && histRef.current.passe.length === 0 && histRef.current.futur.length === 0 && dessinVierge(histRef.current.present.modele));
   };
+  // Compte à l'ouverture de la Planche : ses envois s'arrêtent avec lui (`lib/envois-du-compte.ts`).
+  const [arretDuCompte] = useState(signalDuCompte);
   const [synchro] = useState(() => {
     const s = creerSynchroServeur({
+      arret: arretDuCompte,
       envoyer: envoyerPlanche,
       vierge: plancheVierge,
       reprendreVierge: (id) => reprendreViergeRef.current(id),
@@ -4639,14 +4643,24 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Session expirée (BD-7.4) : le dernier trait, pas encore écrit, compte parmi ce qui n'est pas envoyé.
   useEffect(() => {
     if (!brouillonCharge || readOnly) return;
-    return declarerPlancheOuverte(() => {
+    return declarerPlancheOuverte((quitte) => {
       const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
       if (!changementEnAttente(annonceSauvegardeRef.current, modele, true)) return null;
-      sauvegarde.invalider();
+      if (quitte) sauvegarde.invalider();
       const id = indexRef.current.courante;
       return { id, texte: serialiserBrouillon(modele), index: avecInfo(indexRef.current, id, { modifieA: new Date().toISOString() }) };
     });
   }, [brouillonCharge, readOnly, sauvegarde]);
+  // Changer d'écran juste après un trait (l'enregistrement attend 300 ms) : il est écrit et envoyé en quittant. Jamais
+  // quand la Planche se ferme parce que le compte a changé : l'appareil est alors oublié. Changer de dessin a sa propre
+  // écriture : seul le démontage est concerné.
+  const enregistrableRef = useRef(false);
+  enregistrableRef.current = brouillonCharge && !readOnly;
+  useEffect(() => () => {
+    if (!enregistrableRef.current || arretDuCompte.aborted) return;
+    const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
+    if (changementEnAttente(annonceSauvegardeRef.current, modele, true)) void sauvegarde.sauver(modele, sauvegarde.modifier());
+  }, [sauvegarde, arretDuCompte]);
   // Lot 7 : première ouverture après la mise en service, puis chaque ouverture — les Planches de ce navigateur jamais
   // envoyées, ou modifiées ici depuis leur dernier envoi accepté (hors ligne), partent sur le serveur ; la courante part
   // avec son propre enregistrement. Un même dessin renvoyé ne change pas la version du serveur.
@@ -11336,6 +11350,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [sortsJalons, setSortsJalons] = useState<{ readonly planche: string; readonly sorts: ReadonlyMap<string, SortJalon> } | null>(null);
   if (!versionsCompteRef.current)
     versionsCompteRef.current = creerSuiviVersionsCompte({
+      arret: arretDuCompte,
       info: (id) => indexRef.current.planches.find((p) => p.id === id),
       registreChange: (id, r) => {
         if (id !== indexRef.current.courante) return;

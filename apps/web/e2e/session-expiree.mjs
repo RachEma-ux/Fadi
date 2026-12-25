@@ -10,9 +10,12 @@
  *
  * Parcours, Planche et Studio 05 (« Cadrer »).
  *
+ * Un envoi reste au compte qui l'a commencé : envoi retenu sur le réseau pendant qu'un autre compte se connecte, dans le
+ * même onglet puis dans un autre. Se déconnecter avec un travail pas encore envoyé : la personne est prévenue et peut rester.
+ *
  *   BASE_URL=http://localhost:3001 DATABASE_URL=… OUT=atelier-captures/session-expiree node apps/web/e2e/session-expiree.mjs
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import pg from "pg";
 import { chromium } from "playwright";
@@ -69,8 +72,8 @@ const cacheVide = (l) => {
 const deCote = async (page) => ((await appareil(page)).keyValue ?? []).filter((l) => l.key.startsWith(DE_COTE));
 
 const TEXTES = {
-  fr: { sortir: "Se déconnecter", champ: "1 champ du Parcours", dessin: "Dessin de la Planche", autre: /le serveur porte « Écrit ailleurs »/, fermer: "Fermer", cadrage: "Cadrage de Studio 05", etudes: "Études", enregistrer: "Enregistrer", ouvrir: "Ouvrir", ecart: "enregistrée ailleurs entre-temps", jusqua: /Gardé sur cet appareil jusqu’au \d\d\.\d\d\.\d{4}\./, refuse: "n’est plus accessible" },
-  en: { sortir: "Sign out", champ: "1 Journey field", dessin: "Planche drawing", autre: /the server now holds “Écrit ailleurs”/, fermer: "Close", cadrage: "Studio 05 framing", etudes: "Studies", enregistrer: "Save", ouvrir: "Open", ecart: "saved elsewhere in the meantime", jusqua: /Kept on this device until \d\d\/\d\d\/\d{4}\./, refuse: "no longer accessible" },
+  fr: { sortir: "Se déconnecter", champ: "1 champ du Parcours", dessin: "Dessin de la Planche", autre: /le serveur porte « Écrit ailleurs »/, fermer: "Fermer", cadrage: "Cadrage de Studio 05", etudes: "Études", enregistrer: "Enregistrer", ouvrir: "Ouvrir", ecart: "enregistrée ailleurs entre-temps", jusqua: /Gardé sur cet appareil jusqu’au \d\d\.\d\d\.\d{4}\./, refuse: "n’est plus accessible", prevenu: "n’est pas encore enregistrée" },
+  en: { sortir: "Sign out", champ: "1 Journey field", dessin: "Planche drawing", autre: /the server now holds “Écrit ailleurs”/, fermer: "Close", cadrage: "Studio 05 framing", etudes: "Studies", enregistrer: "Save", ouvrir: "Open", ecart: "saved elsewhere in the meantime", jusqua: /Kept on this device until \d\d\/\d\d\/\d{4}\./, refuse: "no longer accessible", prevenu: "not saved to your account yet" },
 };
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const comptes = [];
@@ -89,7 +92,9 @@ async function passage(largeur, langue) {
   page.setDefaultTimeout(20_000);
   const erreurs = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
-  page.on("dialog", (d) => void d.accept());
+  const questions = [];
+  let accepter = true;
+  page.on("dialog", (d) => { questions.push(d.message()); void (accepter ? d.accept() : d.dismiss()); });
   const appel = (c) => async (m, chemin, data) => {
     const r = await c.request.fetch(`${BASE}${chemin}`, { method: m, headers: { origin: BASE }, ...(data === undefined ? {} : { data }) });
     return { status: r.status(), body: await r.json().catch(() => null) };
@@ -112,6 +117,8 @@ async function passage(largeur, langue) {
   const avis = page.locator("[data-mise-de-cote]");
   const rouvrir = async () => { await avis.getByRole("button", { name: t.ouvrir, exact: true }).first().click(); };
   const etape = async (titre, faire) => {
+    if (process.env.ETAPES && !process.env.ETAPES.split("|").some((e) => titre.includes(e))) return;
+    accepter = true;
     try { await faire(); } catch (e) {
       check(`${nom} · ${titre} : étape complète`, false, String(e?.message ?? e).split("\n").slice(0, 3).join(" "));
       await page.screenshot({ path: `${OUT}/arret-${titre.replace(/\W+/g, "-")}-${largeur}-${langue}.png` }).catch(() => undefined);
@@ -274,21 +281,26 @@ async function passage(largeur, langue) {
   });
 
   /** Un rectangle, sur la Planche à l'écran. */
+  const faces = () => page.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length);
+  let traits = 0;
+  /** Un rectangle, plus grand que le précédent : posé au même endroit, un rectangle égal n'ajouterait aucune face. */
   const tracer = async () => {
+    const avant = await faces();
+    traits += 1;
     const cadre = await page.locator("[data-planche-vue] canvas").boundingBox();
     const [x, y] = [cadre.x + cadre.width * 0.4, cadre.y + cadre.height * 0.5];
     await page.locator("[data-planche-vue]").focus();
     await page.keyboard.press("r");
     await page.mouse.click(x, y);
     await page.mouse.move(x + 40, y + 20, { steps: 4 });
-    await page.keyboard.type("2;1");
+    await page.keyboard.type(`${1 + traits};${traits}`);
     await page.keyboard.press("Enter");
+    await page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.faces).length > n, avant);
   };
   await etape("Planche", async () => {
     await page.goto(`${BASE}/sandbox`);
     await page.locator("[data-planche-vue] canvas").waitFor({ timeout: 60_000 });
     await page.waitForFunction(() => !!window.fadiPlanche);
-    const faces = () => page.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length);
     const surServeur = async () => { const r = await api("GET", "/sandbox/planches/brouillon"); return r.status === 200 ? Object.keys(r.body.modele.racine.faces).length : 0; };
     await expirer(a.id);
     await tracer();
@@ -325,7 +337,7 @@ async function passage(largeur, langue) {
     await enConnexion();
     await second.waitForURL(/\/connexion/);
     const restes = async () => ((await appareil(page)).keyValue ?? []).filter((l) => /^(sandbox-|mise-de-cote:)/.test(l.key)).map((l) => l.key);
-    check(`${nom} · deux onglets : après la déconnexion, aucun dessin sur l'appareil`, (await restes()).length === 0, (await restes()).join(", "));
+    check(`${nom} · deux onglets : après la déconnexion, aucun dessin sur l'appareil`, await devient(async () => (await restes()).length, 0));
     const b = await compte(await contexte(), "c");
     await second.locator('input[type="email"]').fill(b.email);
     await second.locator('input[type="password"]').fill(b.password);
@@ -343,13 +355,128 @@ async function passage(largeur, langue) {
     await connecter(a);
   });
 
+  /** Retient les envois de la Planche faits pour ce compte tant que `laisser` n'est pas appelé. */
+  const retenir = async () => {
+    const retenus = [], motif = /\/sandbox\/planches\/[^/]+$/, deA = createHash("sha256").update(a.id).digest("hex");
+    const porte = async (route) => {
+      const entetes = route.request().headers();
+      if (route.request().method() !== "PUT" || entetes["x-fadi-compte"] !== deA) return route.continue();
+      retenus.push({ route, url: route.request().url(), entetes, corps: route.request().postData() });
+    };
+    await ctx.route(motif, porte);
+    return {
+      retenus,
+      laisser: async () => {
+        await ctx.unroute(motif, porte);
+        for (const x of retenus) await x.route.continue().catch(() => undefined);
+      },
+    };
+  };
+  const ouvrirPlanche = async (p) => {
+    await p.goto(`${BASE}/sandbox`);
+    await p.locator("[data-planche-vue] canvas").waitFor({ timeout: 60_000 });
+    await p.waitForFunction(() => !!window.fadiPlanche);
+    // Le dessin du compte est lu avant tout geste : dessiner plus tôt ouvrirait, à raison, le choix entre les deux versions.
+    await p.locator('[data-planche-brouillon][data-sauvegarde="enregistre"][data-serveur="enregistre"]').waitFor({ state: "attached" });
+  };
+  const seDeconnecter = async () => {
+    const bouton = page.locator("button").filter({ hasText: t.sortir }).filter({ visible: true }).first();
+    await bouton.waitFor();
+    await bouton.click();
+  };
+  /** Change d'écran sans recharger la page : l'envoi retenu reste en vol. */
+  const versParametres = () => naviguer(`${BASE}/parametres`);
+  const planchesDe = async (id) => (await sql.query("SELECT count(*)::int AS n FROM sandbox_planches WHERE proprietaire_id = $1 AND modele->'racine'->'faces' <> '{}'::jsonb", [id])).rows[0].n;
+
+  await etape("Trait puis changement d'écran", async () => {
+    // Le dernier trait n'attend pas encore sur l'appareil quand la personne quitte la Planche : il est gardé et envoyé.
+    await ouvrirPlanche(page);
+    const avant = await faces();
+    await tracer();
+    await versParametres();
+    const surLeServeur = async () => (await sql.query("SELECT coalesce(max((SELECT count(*) FROM jsonb_object_keys(modele->'racine'->'faces'))), 0)::int AS n FROM sandbox_planches WHERE proprietaire_id = $1", [a.id])).rows[0].n;
+    check(`${nom} · un trait suivi aussitôt d'un changement d'écran arrive sur le compte`, await devient(surLeServeur, (n) => n > avant));
+  });
+
+  await etape("Envoi retenu, même onglet", async () => {
+    const b = await compte(await contexte(), "d");
+    await ouvrirPlanche(page);
+    const envoi = await retenir();
+    await tracer();
+    await devient(async () => envoi.retenus.length, (n) => n > 0);
+    await versParametres();
+    accepter = false;
+    questions.length = 0;
+    await seDeconnecter();
+    await devient(async () => questions.length, 1);
+    check(`${nom} · déconnexion avec un dessin pas encore envoyé : la personne est prévenue`, questions[0]?.includes(t.prevenu), questions[0]);
+    await page.screenshot({ path: `${OUT}/deconnexion-refusee-${largeur}-${langue}.png` });
+    check(`${nom} · elle choisit de rester : toujours connectée, le dessin attend`, new URL(page.url()).pathname === "/parametres" && (await api("GET", "/auth/me")).status === 200 && ((await appareil(page)).keyValue ?? []).some((l) => l.key.startsWith("sandbox-")));
+    accepter = true;
+    await seDeconnecter();
+    await enConnexion();
+    await connecter(b);
+    await envoi.laisser();
+    await ouvrirPlanche(page);
+    const vues = await faces();
+    check(`${nom} · envoi retenu, puis autre compte dans le même onglet : rien de A chez B`, vues === 0 && await planchesDe(b.id) === 0, `${vues} face, ${await planchesDe(b.id)} dessin`);
+
+    // La même requête, telle que la page de A l'avait préparée, avec la session de B : le serveur seul la refuse.
+    const x = envoi.retenus[0];
+    const rejouer = async (retirer, plus = {}) => {
+      const entetes = Object.fromEntries(Object.entries(x.entetes).filter(([k]) => !k.startsWith(":") && !["cookie", "content-length", "host", ...retirer].includes(k)));
+      const rep = await ctx.request.fetch(x.url, { method: "PUT", headers: { ...entetes, ...plus }, data: x.corps });
+      return { statut: rep.status(), erreur: (await rep.json().catch(() => null))?.error };
+    };
+    const refus = await rejouer([]), ancienne = await rejouer(["x-fadi-compte"], { "sec-fetch-site": "same-origin" });
+    check(`${nom} · serveur : l'envoi de A sous la session de B est refusé, rien n'est écrit`, refus.statut === 409 && refus.erreur === "compte_change" && await planchesDe(b.id) === 0, JSON.stringify(refus));
+    check(`${nom} · serveur : une page ancienne, qui ne dit pas son compte, est refusée et invitée à recharger`, ancienne.statut === 409 && ancienne.erreur === "page_ancienne" && await planchesDe(b.id) === 0, JSON.stringify(ancienne));
+    await versParametres();
+    await seDeconnecter();
+    await enConnexion();
+    await connecter(a);
+  });
+
+  for (const cause of ["deconnexion", "expiration"]) await etape(`Envoi retenu, deux onglets, ${cause}`, async () => {
+    // A dessine ici, son envoi est retenu ; dans un second onglet, A quitte et B se connecte ; l'envoi est alors relâché.
+    const b = await compte(await contexte(), cause === "expiration" ? "f" : "e");
+    await ouvrirPlanche(page);
+    const second = await ctx.newPage();
+    second.setDefaultTimeout(20_000);
+    second.on("dialog", (d) => void d.accept());
+    await second.goto(`${BASE}/parametres`);
+    const sortir = second.locator("button").filter({ hasText: t.sortir }).filter({ visible: true }).first();
+    await sortir.waitFor();
+    const envoi = await retenir();
+    await tracer();
+    await devient(async () => envoi.retenus.length, (n) => n > 0);
+    if (cause === "expiration") { await expirer(a.id); await second.reload(); } else await sortir.click();
+    await second.waitForURL(/\/connexion/);
+    await second.locator('input[type="email"]').fill(b.email);
+    await second.locator('input[type="password"]').fill(b.password);
+    await second.locator('form button[type="submit"]').click();
+    await second.waitForURL((u) => !u.pathname.startsWith("/connexion"));
+    await envoi.laisser();
+    // B travaille dans le second onglet : son dessin arrive, celui de A jamais, et le premier onglet passe à B.
+    await ouvrirPlanche(second);
+    const vues = await second.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length);
+    await page.waitForFunction((id) => window.fadiCompteOnglet === id, b.id);
+    await ouvrirPlanche(page);
+    const ici = await faces();
+    check(`${nom} · deux onglets, envoi retenu (${cause}) : rien de A chez B, ni à l'écran, ni sur son compte, ni de côté`, vues === 0 && ici === 0 && await planchesDe(b.id) === 0 && (await deCote(page)).length === 0, `${vues}/${ici} face, ${await planchesDe(b.id)} dessin`);
+    await second.close();
+    await api("POST", "/auth/logout");
+    await page.goto(`${BASE}/connexion`);
+    await connecter(a);
+  });
+
   await etape("Contenu plus accessible", async () => {
     await ecrireExpire("Projet supprimé entre-temps");
     const tiers = appel(autre);
     await tiers("POST", "/auth/login", { email: a.email, password: a.password });
     await tiers("DELETE", `/projects/${pid}`);
     await connecter(a);
-    await avis.locator('[data-acces="refuse"]').waitFor();
+    await avis.locator("[data-perdu]").waitFor();
     const dit = await avis.innerText();
     check(`${nom} · contenu plus accessible : la ligne le dit, rien n'est montré ni gardé`, dit.includes(t.refuse) && !t.jusqua.test(dit.replace(/\s+/g, " ")) && !/Projet à retrouver|supprimé entre-temps/.test(dit)
       && await avis.getByRole("button", { name: t.ouvrir, exact: true }).count() === 0 && await devient(async () => (await deCote(page)).length, 0));

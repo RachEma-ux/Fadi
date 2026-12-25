@@ -212,7 +212,7 @@ function DeleteAccount() {
   const [projects, setProjects] = useState<{ id: string; code: string; name: string }[]>([]);
   /** Lien d'annulation rendu quand aucun courriel n'a pu partir (D-1) : affiché avant la déconnexion. */
   const [cancelLink, setCancelLink] = useState<string | null>(null);
-  const leave = async () => { await logout(); navigate("/connexion", { replace: true }); };
+  const leave = async () => { await logout(true); navigate("/connexion", { replace: true }); };
   const m = useMutation({
     mutationFn: () => accountApi.deleteAccount(password),
     onSuccess: async (r) => {

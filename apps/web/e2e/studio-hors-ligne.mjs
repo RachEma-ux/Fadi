@@ -420,7 +420,10 @@ try {
   await page.goto(`${BASE}/accueil`);
   await context.setOffline(false);
   await page.getByRole("button", { name: "Compte", exact: true }).click();
+  // Le brouillon n'est pas sur le serveur : la déconnexion prévient avant de l'effacer.
+  const question = page.waitForEvent("dialog").then((d) => d.message()); // accepté par l'écoute posée à l'ouverture
   await page.getByRole("button", { name: "Se déconnecter", exact: true }).click();
+  check("déconnexion : travail pas encore enregistré, la personne est prévenue", (await question).includes("n’est pas encore enregistrée"));
   await page.waitForURL(/\/(connexion|accueil|$)/);
   await page.waitForFunction(() => localStorage.getItem("fadi.lastUser") === null);
   const lignesDeconnexion = await lignesStudio(page);

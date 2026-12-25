@@ -13,7 +13,7 @@
  * Règle écrite : `docs/workstreams/base-donnees/PLAN.md`, BD-7.4.
  */
 import type { QueryClient } from "@tanstack/react-query";
-import { ApiError, type ParcoursFieldValue } from "./api";
+import { ApiError, apiRequest, type ParcoursFieldValue } from "./api";
 import { cadrageRepris, cadragesNonEnregistres, ecouterCadrageEnregistre, rendreCadrages, type CadrageDeCote } from "./cadrage-studio05";
 import { localStore, PREFIXE_MISE_DE_COTE, type KeyValueEntry, type LotEntry } from "./local-store";
 import { MUTATION_KEYS, type StepPatchVars } from "./mutations";
@@ -37,7 +37,7 @@ export interface ContenuDeCote {
   readonly cadrages: readonly CadrageDeCote[];
 }
 const VIDE: ContenuDeCote = { planches: {}, dessins: 0, lots: [], champs: [], cadrages: [] };
-const estVide = (c: ContenuDeCote): boolean => c.dessins === 0 && c.lots.length === 0 && c.champs.length === 0 && c.cadrages.length === 0;
+export const estVide = (c: ContenuDeCote): boolean => c.dessins === 0 && c.lots.length === 0 && c.champs.length === 0 && c.cadrages.length === 0;
 
 /** Le serveur a dit que la session a simplement expiré : empreinte du compte de cette session ; `null` pour toute autre cause. */
 export function compteExpire(err: unknown): string | null {
@@ -53,7 +53,8 @@ export async function empreinteCompte(compte: string): Promise<string | null> {
 
 /** Dessins de la Planche pas encore envoyés ; déclaré par `main.tsx`, la Planche restant indépendante. */
 export interface CollecteurPlanches {
-  collecter(): Promise<{ readonly lignes: Readonly<Record<string, string>>; readonly dessins: number }>;
+  /** `tous` : aussi les dessins d'une session partagée, qu'une expiration ne garde pas. */
+  collecter(tous?: boolean): Promise<{ readonly lignes: Readonly<Record<string, string>>; readonly dessins: number }>;
   /** Réunit les lignes rendues à celles déjà présentes : un dessin rendu l'emporte sur la ligne du même identifiant. */
   reunir(presentes: Readonly<Record<string, string>>, rendues: Readonly<Record<string, string>>): Readonly<Record<string, string>>;
   /** Identifiant et nom affiché de chaque dessin de ces lignes. */
@@ -85,8 +86,8 @@ function projetsPropres(donnees: readonly { cle: readonly unknown[]; data: unkno
 const texte = (v: ParcoursFieldValue | undefined): string => (v === null || v === undefined ? "" : String(v));
 const cleChamp = (projectId: string, etape: number, champ: string): string => `etape:${projectId}:${etape}:${champ}`;
 
-/** À n'appeler qu'une fois la cause connue. N'écrit rien sur l'appareil. Ce que cet onglet tient en mémoire et ce que le disque garde, du seul compte `compte`, pas encore envoyé. */
-export async function collecter(queryClient: QueryClient, compte: string): Promise<ContenuDeCote> {
+/** À n'appeler qu'une fois la cause connue. N'écrit rien sur l'appareil. Ce que cet onglet tient en mémoire et ce que le disque garde, du seul compte `compte`, pas encore envoyé ; `tous` : pour prévenir seulement, sans écarter ce qui ne peut pas être mis de côté. */
+export async function collecter(queryClient: QueryClient, compte: string, tous = false): Promise<ContenuDeCote> {
   const champs = new Map<string, ChampDeCote>();
   // Lu avant toute attente : l'écran peut se fermer pendant la lecture du disque.
   const cadrages = cadragesNonEnregistres(compte);
@@ -99,7 +100,7 @@ export async function collecter(queryClient: QueryClient, compte: string): Promi
   const enMemoire = new Set(donnees.map((d) => JSON.stringify(d.cle)));
   for (const q of cache.clientState?.queries ?? []) if (q.queryKey && !enMemoire.has(JSON.stringify(q.queryKey))) donnees.push({ cle: q.queryKey, data: q.state?.data });
   if (envois.length === 0) envois.push(...(cache.clientState?.mutations ?? []).filter((m) => m.mutationKey?.[0] === MUTATION_KEYS.stepPatch[0]).map((m) => m.state?.variables));
-  const propre = projetsPropres(donnees);
+  const propre = tous ? () => true : projetsPropres(donnees);
   for (const v of envois as StepPatchVars[]) {
     if (!v || !propre(v.projectId)) continue;
     for (const [champ, valeur] of Object.entries(v.body.fields ?? {})) {
@@ -114,15 +115,15 @@ export async function collecter(queryClient: QueryClient, compte: string): Promi
     if (projectId && propre(projectId) && typeof s.saisie === "string" && typeof s.base === "string") champs.set(s.cle, { projectId, cle: s.cle, saisie: s.saisie, base: s.base });
   }
   const lots = (await localStore.lotsNonEnvoyes(compte)).filter((l) => propre(l.projectId));
-  const p = planches ? await (await planches()).collecter() : { lignes: {}, dessins: 0 };
+  const p = planches ? await (await planches()).collecter(tous) : { lignes: {}, dessins: 0 };
   return { planches: p.lignes, dessins: p.dessins, lots, champs: [...champs.values()], cadrages };
 }
 
 /** Collecte bornée : un échec ou un délai dépassé rend `null`, et l'appareil est effacé comme avant. */
-export async function collecterOuRien(queryClient: QueryClient, compte: string): Promise<ContenuDeCote | null> {
+export async function collecterOuRien(queryClient: QueryClient, compte: string, tous = false): Promise<ContenuDeCote | null> {
   let minuterie: ReturnType<typeof setTimeout> | undefined;
   const delai = new Promise<null>((r) => { minuterie = setTimeout(() => r(null), DELAI_COLLECTE_MS); });
-  try { return await Promise.race([collecter(queryClient, compte), delai]); }
+  try { return await Promise.race([collecter(queryClient, compte, tous), delai]); }
   catch { return null; }
   finally { clearTimeout(minuterie); }
 }
@@ -142,6 +143,8 @@ interface Rangee {
   readonly format: string; readonly compte: string; readonly empreinte: string; readonly misA: string; readonly contenu: ContenuDeCote;
   /** Déjà rendue à son compte : lignes de l'avis pas encore ouvertes ni fermées. */
   readonly lignes?: readonly LigneRetour[];
+  /** Lignes dont le serveur n'a pas encore confirmé l'accès, avis fermé ou non : relues à chaque démarrage jusqu'à sa réponse. */
+  readonly aVerifier?: readonly LigneRetour[];
 }
 const enLigne = (r: Rangee): KeyValueEntry => ({ key: PREFIXE_MISE_DE_COTE + r.compte, value: JSON.stringify(r), updatedAt: r.misA });
 function lire(ligne: KeyValueEntry, maintenant: number): Rangee | null {
@@ -199,10 +202,32 @@ function lignesDe(c: ContenuDeCote, dessins: readonly { id: string; nom: string 
   ];
 }
 
-export interface Retour { readonly lignes: readonly LigneRetour[]; /** Date ISO après laquelle plus rien n'attend. */ readonly jusqua: string }
+/** Accès confirmé par le serveur (et nom du projet), refusé, ou inconnu (serveur injoignable). */
+export type Acces = { readonly etat: "ouvert"; readonly nom: string } | { readonly etat: "refuse" } | { readonly etat: "inconnu" };
+
+/** Lecture qui dit si le compte a encore accès au contenu ; `null` : ce contenu n'est qu'à lui, sur cet appareil. */
+const lecture = (l: LigneRetour): string | null =>
+  l.genre === "dessin" || l.id === null ? null : l.genre === "cadrage" ? `/studio05/api/studies/${encodeURIComponent(l.id)}` : `/projects/${encodeURIComponent(l.id)}`;
+
+async function lireAcces(l: LigneRetour): Promise<Acces> {
+  const chemin = lecture(l);
+  if (chemin === null) return { etat: "ouvert", nom: l.nom };
+  try {
+    const r = await apiRequest<{ name?: string; role?: string }>(chemin, { cache: "no-store" });
+    if (l.genre === "cadrage") return { etat: "ouvert", nom: l.nom };
+    // Un projet dont le compte n'est plus propriétaire peut avoir sa position masquée : même règle qu'à la mise de côté.
+    return r.role === "proprietaire" ? { etat: "ouvert", nom: r.name ?? "" } : { etat: "refuse" };
+  } catch (e) {
+    return e instanceof ApiError && [403, 404, 410].includes(e.status) ? { etat: "refuse" } : { etat: "inconnu" };
+  }
+}
+
+export interface Retour { /** Accès de chaque ligne, par clé ; absent : le serveur n'a pas encore répondu. */ readonly acces: Readonly<Record<string, Acces>>; readonly lignes: readonly LigneRetour[]; /** Date ISO après laquelle plus rien n'attend. */ readonly jusqua: string }
 let retour: Retour | null = null;
 /** Compte dont la rangée est tenue à jour ; `null` : aucune, ou appareil oublié. */
 let tenue: string | null = null;
+/** Lignes rendues à ce compte et pas encore confirmées par le serveur. */
+let sansReponse: readonly LigneRetour[] = [];
 let suivis: (() => void)[] = [];
 const ecouteurs = new Set<() => void>();
 const poser = (r: Retour | null): void => { retour = r && r.lignes.length ? r : null; for (const f of [...ecouteurs]) f(); };
@@ -215,7 +240,7 @@ async function modifier(f: (r: Rangee) => Rangee): Promise<void> {
     const r = lire(l, Date.now());
     if (r?.compte !== compte) return r ? [l] : [];
     const n = f(r);
-    return estVide(n.contenu) && !n.lignes?.length ? [] : [enLigne(n)];
+    return estVide(n.contenu) && !n.lignes?.length && !n.aVerifier?.length ? [] : [enLigne(n)];
   }));
 }
 const sansContenu = (r: Rangee, champ: (cle: string) => boolean, cadrage: (etude: string | null) => boolean): Rangee =>
@@ -227,7 +252,7 @@ export const retourMiseDeCote = {
   get: (): Retour | null => retour,
   subscribe: (f: () => void): (() => void) => { ecouteurs.add(f); return () => { ecouteurs.delete(f); }; },
   /** Appareil oublié : plus rien n'est tenu ni dit. */
-  oublier: (): void => { tenue = null; for (const f of suivis) f(); suivis = []; poser(null); },
+  oublier: (): void => { tenue = null; sansReponse = []; for (const f of suivis) f(); suivis = []; poser(null); },
   /** Lignes ouvertes, ou avis fermé (`null` : toutes) : elles ne sont plus dites ; leur contenu attend toujours. */
   dite: async (cle: string | null): Promise<void> => {
     const reste = <L extends { cle: string }>(l: readonly L[]) => (cle === null ? [] : l.filter((x) => x.cle !== cle));
@@ -240,9 +265,27 @@ export const retourMiseDeCote = {
     if (l.genre === "cadrage") cadrageRepris(l.id);
     if (l.genre === "atelier" && l.id) for (const lot of await localStore.lots(l.id)) await localStore.removeLot(l.id, lot.requestId);
     for (const s of saisiesNonEnvoyees()) if (champ(s.cle)) saisiePour(s.cle, s.base).abandonnerTexte();
-    await modifier((r) => ({ ...sansContenu(r, champ, (e) => l.genre === "cadrage" && e === l.id), lignes: (r.lignes ?? []).filter((x) => x.cle !== l.cle) }));
+    await modifier((r) => ({ ...sansContenu(r, champ, (e) => l.genre === "cadrage" && e === l.id), lignes: (r.lignes ?? []).filter((x) => x.cle !== l.cle), aVerifier: (r.aVerifier ?? []).filter((x) => x.cle !== l.cle) }));
   },
 };
+
+/**
+ * Demande au serveur si ce qui a été rendu est encore accessible, une fois le compte affiché. Indépendant de l'écran :
+ * fermer l'avis, ou recharger la page, n'évite pas l'effacement d'un contenu dont l'accès a été retiré.
+ */
+export async function verifierRetours(): Promise<void> {
+  const compte = tenue;
+  if (compte === null) return;
+  const attendues = new Map([...(retour?.lignes ?? []), ...sansReponse].map((l) => [l.cle, l]));
+  await Promise.all([...attendues.values()].map(async (l) => {
+    const acces = await lireAcces(l);
+    if (tenue !== compte) return;
+    if (acces.etat !== "inconnu") sansReponse = sansReponse.filter((x) => x.cle !== l.cle);
+    if (retour?.lignes.some((x) => x.cle === l.cle)) poser({ ...retour, acces: { ...retour.acces, [l.cle]: acces } });
+    if (acces.etat === "refuse") await retourMiseDeCote.effacer(l).catch(() => undefined);
+    else if (acces.etat === "ouvert") await modifier((r) => ({ ...r, aVerifier: (r.aVerifier ?? []).filter((x) => x.cle !== l.cle) }));
+  }));
+}
 
 /**
  * `compte` vient de se connecter, ou revient sur la page : ce qui était de côté pour lui reprend sa place, comme s'il
@@ -252,14 +295,16 @@ export const retourMiseDeCote = {
 export async function rendreMiseDeCote(compte: string, maintenant = Date.now()): Promise<void> {
   const c = await collecteurPlanches();
   retourMiseDeCote.oublier();
-  const rendue = await localStore.miseDeCotePrendre((lignes) => {
-    const r = lignes.map((l) => lire(l, maintenant)).find((x) => x?.compte === compte);
+  const rendue = await localStore.miseDeCotePrendre((rangees) => {
+    const r = rangees.map((l) => lire(l, maintenant)).find((x) => x?.compte === compte);
     if (!r) return null;
-    const suite: Rangee = { ...r, lignes: r.lignes ?? lignesDe(r.contenu, c?.lister(r.contenu.planches) ?? []), contenu: { ...VIDE, champs: r.contenu.champs, cadrages: r.contenu.cadrages } };
+    const lignes = r.lignes ?? lignesDe(r.contenu, c?.lister(r.contenu.planches) ?? []);
+    const suite: Rangee = { ...r, lignes, aVerifier: r.aVerifier ?? lignes.filter((l) => lecture(l) !== null), contenu: { ...VIDE, champs: r.contenu.champs, cadrages: r.contenu.cadrages } };
     return { contenu: suite, reste: enLigne(suite), planches: r.contenu.planches, lots: r.contenu.lots, reunir: c?.reunir ?? null };
   });
   if (!rendue) return;
   tenue = compte;
+  sansReponse = rendue.aVerifier ?? [];
   for (const { cle, base, saisie } of rendue.contenu.champs) {
     const s = saisiePour(cle, base);
     if (s.propre()) s.taper(saisie);
@@ -271,5 +316,5 @@ export async function rendreMiseDeCote(compte: string, maintenant = Date.now()):
     suivis.push(retirer);
   }
   rendreCadrages(rendue.contenu.cadrages);
-  poser({ lignes: rendue.lignes ?? [], jusqua: new Date(Date.parse(rendue.misA) + DUREE_MISE_DE_COTE_MS).toISOString() });
+  poser({ acces: {}, lignes: rendue.lignes ?? [], jusqua: new Date(Date.parse(rendue.misA) + DUREE_MISE_DE_COTE_MS).toISOString() });
 }

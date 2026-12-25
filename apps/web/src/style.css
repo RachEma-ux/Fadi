@@ -2523,10 +2523,6 @@ button.h7-chip.h7-goto:hover {
 .avis-mise-de-cote {
   bottom: calc(18px + var(--fd-barre-bas-reelle, 0px));
 }
-/* Plus rien d'accessible : plus rien n'est gardé. */
-.avis-mise-de-cote:not(:has(li:not([data-acces="refuse"]))) [data-delai] {
-  display: none;
-}
 .avis-mise-de-cote ul {
   max-height: 40vh;
   margin: 8px 0;

@@ -186,7 +186,8 @@ volumes ; taille d'une révision divisée par deux sur un même scénario.
      serveur ne dit plus « expirée » sept jours après le plafond de la session ;
   5. au retour, l'écran dit ce qui a été retrouvé, l'ouvre, et dit jusqu'à quand il est gardé ; un texte pas encore
      enregistré l'est même si l'avis est fermé ou la page rechargée. Accès retiré entre-temps : la ligne le dit, le contenu
-     est effacé sans être montré. L'envoi suit les droits du moment et la gestion de conflit ;
+     est effacé sans être montré ; la vérification ne dépend pas de l'avis, et reprend à chaque ouverture tant que le
+     serveur n'a pas répondu. L'envoi suit les droits du moment et la gestion de conflit ;
   6. jamais un dessin qui a affiché une session partagée, ni un projet dont le compte n'est pas propriétaire (sa position
      peut être masquée) ; un rôle inconnu vaut non-propriétaire.
 
@@ -194,6 +195,15 @@ volumes ; taille d'une révision divisée par deux sur un même scénario.
   Studio 05 (ses cinq textes saisis, jamais son site, ses contextes ni ses références, ni un texte repris d'un fichier). Jalons, brouillons d'essai,
   commentaires, messages et photos s'effacent comme avant. Les lignes ne sont pas chiffrées : comme le reste du stockage du
   navigateur, qui tient la session de l'appareil peut les lire hors de l'application.
+  Envois en cours : une écriture reste au compte qui l'a commencée. La page dit pour quel compte elle écrit
+  (`X-Fadi-Compte`, empreinte ; `apps/web/src/lib/envois-du-compte.ts`) ; le serveur la compare au compte de la session,
+  seule autorité, et répond 409 avant d'écrire si elles diffèrent (`apps/api/src/middleware/compte-des-envois.ts`). Page
+  ouverte avant cette règle : les Planches sont refusées jusqu'au rechargement, le dessin reste sur l'appareil. Quand le
+  compte de l'onglet change, ses envois en vol sont interrompus.
+
+  Déconnexion voulue avec un travail pas encore envoyé (`apps/web/src/lib/travail-non-envoye.ts`) : l'envoi en cours a
+  trois secondes pour finir, puis la personne est prévenue de l'effacement et peut rester. Ce qui n'est écrit que dans la
+  mémoire d'un autre onglet n'est pas vu.
 - BD-7.5 `oublierProjet` supprime le brouillon Planche. (A6)
 - BD-7.6 Préfixes d'API partagés service worker / serveur. (A7)
 - BD-7.7 Gestionnaires Dexie `versionchange` / `blocked`, échecs signalés. (A8)

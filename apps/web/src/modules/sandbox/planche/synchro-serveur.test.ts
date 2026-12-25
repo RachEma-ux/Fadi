@@ -43,6 +43,31 @@ describe("Envoi des Planches au serveur (écart 7)", () => {
     expect(b.annonces.at(-1)?.[1].genre).toBe("enregistre");
   });
 
+  it("le compte de l'onglet change : plus rien ne part, ne se relit ni ne s'annonce, reprises comprises", async () => {
+    const arret = new AbortController();
+    const envois: number[] = [], annonces: string[] = [];
+    let ecrites = 0;
+    let rendre: (i: IssueEnvoi) => void = () => undefined;
+    const s = creerSynchroServeur({
+      arret: arret.signal,
+      envoyer: (_id, _nom, _m, base) => { envois.push(base); return new Promise((ok) => { rendre = ok; }); },
+      lireVersions: async () => ({}),
+      ecrireVersions: async () => { ecrites += 1; },
+      annoncer: (_id, e) => annonces.push(e.genre),
+    });
+    const enVol = s.enregistre("p", "P", m);
+    await expect.poll(() => envois).toEqual([0]);
+    void s.enregistre("p", "P", { ...m, prochainId: 9 });
+    arret.abort();
+    rendre({ genre: "hors-ligne" });
+    await enVol;
+    await s.reprendre();
+    await s.enregistre("q", "Q", m);
+    expect(envois).toEqual([0]);
+    expect(annonces).toEqual(["envoi"]);
+    expect(ecrites).toBe(0);
+  });
+
   it("conflit : plus rien n'est envoyé avant le choix ; garder la mienne repart sur la version du serveur", async () => {
     const serveur = { id: "p", nom: "P", version: 5, modifieLe: "t5" };
     const b = banc([{ genre: "conflit", serveur }, { genre: "enregistre", version: 6, modifieLe: "t6" }]);

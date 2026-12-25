@@ -30,6 +30,8 @@ export function creerSuiviVersionsCompte(o: {
   readonly sorts?: (id: string, sorts: ReadonlyMap<string, SortJalon>) => void;
   /** Informations lues du compte ; `envoyees` : celles qui venaient d'être envoyées. */
   readonly infosLues: (id: string, lues: InfosPlancheCompte | null, envoyees?: InfosPlancheCompte) => void;
+  /** Compte de la Planche changé dans l'onglet : plus rien ne part ni ne se relit. */
+  readonly arret?: AbortSignal;
   readonly delai?: number;
   /** Attentes avant chaque nouvelle lecture après un échec (ms) ; la dernière se répète tant que rien n'est lu. */
   readonly reprises?: readonly number[];
@@ -53,9 +55,10 @@ export function creerSuiviVersionsCompte(o: {
   const pousser = async (id: string) => {
     const registre = await chargerRegistre(id);
     const info = o.info(id);
-    if (!info) return;
+    if (!info || o.arret?.aborted) return;
     const envoyees = infosCompteDe(info);
     const rep = await envoyerVersionsServeur(id, envoyees, info.compte ?? null, registre);
+    if (o.arret?.aborted) return;
     if (!rep) {
       dire(id, new Map(registre.jalons.map((j) => [j.id, sortsDe.get(id)?.get(j.id) ?? "attente"])));
       return;
@@ -66,6 +69,7 @@ export function creerSuiviVersionsCompte(o: {
     const sorts = new Map<string, SortJalon>();
     for (const j of reuni.jalons) {
       const contenu = ranges.has(j.id) ? null : await contenuJalonIci(id, j.id);
+      if (o.arret?.aborted) return;
       sorts.set(j.id, ranges.has(j.id) ? "range" : contenu ? await envoyerJalonServeur(id, j.id, contenu) : "ailleurs");
     }
     dire(id, sorts);
@@ -74,7 +78,7 @@ export function creerSuiviVersionsCompte(o: {
   const enReprise = new Set<string>();
   const tirer = async (id: string) => {
     const s = await lireVersionsServeur(id).catch(() => null);
-    if (!s) return null;
+    if (!s || o.arret?.aborted) return null;
     o.infosLues(id, s.infos);
     const registre = await reunirIci(id, s.registre);
     // Un jalon posé ici et jamais arrivé sur le compte repart dès l'ouverture, sans attendre un changement du dessin.
@@ -87,7 +91,7 @@ export function creerSuiviVersionsCompte(o: {
     const delai = reprises[Math.min(essai, reprises.length - 1)] ?? 30000;
     enReprise.add(id);
     setTimeout(() => {
-      if (!o.info(id)?.nonLues) return void enReprise.delete(id);
+      if (o.arret?.aborted || !o.info(id)?.nonLues) return void enReprise.delete(id);
       void tirer(id).then((r) => (r ? enReprise.delete(id) : reprendre(id, essai + 1)), () => reprendre(id, essai + 1));
     }, delai);
   };

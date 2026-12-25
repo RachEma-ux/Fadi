@@ -6,6 +6,7 @@ import helmet from "helmet";
 import { estCatalogueNonCharge } from "./lib/catalogues.js";
 import { politiqueContenuStatique } from "./lib/sandbox-scripts-csp.js";
 import rateLimit from "express-rate-limit";
+import { refuserEnvoiAutreCompte } from "./middleware/compte-des-envois.js";
 import { attachUser } from "./middleware/require-auth.js";
 import { pool } from "./db/client.js";
 import { authRouter } from "./routes/auth.js";
@@ -105,6 +106,8 @@ export function createApp() {
   // CSRF (gestion des comptes, phase 2) : toute requête qui modifie avec un cookie doit venir de l'application.
   app.use(csrfGuard(webOrigin.split(",")));
   app.use(attachUser);
+  // Une écriture commencée sous un compte n'est jamais faite sous un autre (cookie commun aux onglets).
+  app.use(refuserEnvoiAutreCompte);
   // Hors d'un projet aussi, un compte sans droit d'export ne lit pas la position d'un terrain (nom, fichier, libellé).
   app.use(["/auth", "/admin", "/notifications", "/reviews", "/com", "/organizations", "/projects/history"], positionReserveeAilleurs);
 

@@ -9,11 +9,15 @@ import { registerMutationDefaults } from "./lib/mutations";
 import { persistOptions } from "./lib/query-persister";
 import { installProjectCacheGuard } from "./lib/project-cache-guard";
 import { demarrerLangue } from "./lib/i18n/demarrer";
+import { installerEnvoisDuCompte } from "./lib/envois-du-compte";
 import { reachability } from "./lib/reachability";
 import { prevenirAvantDePerdre } from "./lib/saisie-gardee";
 import { declarerCollecteurPlanches } from "./lib/mise-de-cote";
 import "./style.css";
 import "./modules/accueil/accueil.css";
+
+// Avant toute requête : un envoi commencé sous un compte ne part jamais sous un autre.
+installerEnvoisDuCompte();
 
 const queryClient = new QueryClient({
   defaultOptions: {

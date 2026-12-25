@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 
 type Ligne = Record<string, unknown>;
-const base = vi.hoisted(() => ({ tables: {} as Record<string, Map<string, Record<string, unknown>>> }));
+const base = vi.hoisted(() => ({ tables: {} as Record<string, Map<string, Record<string, unknown>>>, suite: Promise.resolve() as Promise<unknown> }));
 vi.mock("dexie", () => ({
   default: class {
     version() {
@@ -30,7 +30,12 @@ vi.mock("dexie", () => ({
       } };
     }
     on() { /* cycle de vie de la connexion : sans objet ici */ }
-    transaction(_mode: string, ...reste: unknown[]) { return (reste.at(-1) as () => Promise<unknown>)(); }
+    // Une transaction d'écriture attend la précédente, comme dans la base du navigateur.
+    transaction(_mode: string, ...reste: unknown[]) {
+      const t = base.suite.then(reste.at(-1) as () => Promise<unknown>);
+      base.suite = t.catch(() => undefined);
+      return t;
+    }
   },
 }));
 
@@ -38,7 +43,7 @@ import { ApiError } from "./api";
 import { cadrageEnregistre, cadrageRepris, cadrageRetrouve, cadragesNonEnregistres, declarerCadrage } from "./cadrage-studio05";
 import { creerGardeSession, forgetDevice, oublierOnglet } from "./auth-context";
 import { localStore, type LotEntry } from "./local-store";
-import { compteExpire, declarerCollecteurPlanches, DUREE_MISE_DE_COTE_MS, encoreValables, empreinteCompte, rendreMiseDeCote, retourMiseDeCote } from "./mise-de-cote";
+import { compteExpire, declarerCollecteurPlanches, DUREE_MISE_DE_COTE_MS, encoreValables, empreinteCompte, rendreMiseDeCote, retourMiseDeCote, verifierRetours } from "./mise-de-cote";
 import { oublierSaisies, saisiePour } from "./saisie-gardee";
 import { cleDe, enregistrerBrouillon, enregistrerSuiviServeur, serialiserBrouillon } from "../modules/sandbox/planche/brouillon";
 import { empreinteDessin } from "../modules/sandbox/planche/empreinte-dessin";
@@ -216,6 +221,8 @@ describe("mise de côté après une expiration simple", () => {
     const s = saisiePour("etape:p-propre:3:surface", "120");
     expect(s.etat().saisie).toBe("135");
     expect(rangee()).toMatchObject({ misA, contenu: { planches: {}, lots: [] }, lignes: [] });
+    serveur(() => ({ statut: 200, corps: { name: "Villa", role: "proprietaire" } }));
+    await verifierRetours();
     await s.soumettre("135", async () => "135");
     await vi.waitFor(() => expect(deCote()).toHaveLength(0));
     await recharger();
@@ -232,6 +239,65 @@ describe("mise de côté après une expiration simple", () => {
     expect(saisiePour("etape:p-propre:3:surface", "120").propre()).toBe(true);
     expect(base.tables["lots"]!.size).toBe(0);
     expect(rangee()).toMatchObject({ contenu: { champs: [] }, lignes: [{ cle: "dessin:modifie" }, { cle: "dessin:neuf" }] });
+  });
+
+  /** Réponses du serveur aux lectures d'accès. */
+  const serveur = (repondre: (chemin: string) => { statut: number; corps?: unknown } | null) => {
+    const lues: string[] = [];
+    vi.stubGlobal("fetch", async (u: string) => {
+      const chemin = new URL(u, "http://x").pathname;
+      lues.push(chemin);
+      const r = repondre(chemin);
+      if (!r) throw new TypeError("Failed to fetch");
+      return new Response(JSON.stringify(r.corps ?? {}), { status: r.statut, headers: { "Content-Type": "application/json" } });
+    });
+    return lues;
+  };
+
+  it.each([[403], [404], [410]])("5 quater. accès retiré (%i) : effacé même si l'avis a été fermé avant la réponse du serveur", async (statut) => {
+    await expirer();
+    connecter(A);
+    await rendreMiseDeCote(A);
+    localStore.setOwner(A);
+    await retourMiseDeCote.dite(null);
+    serveur(() => ({ statut }));
+    await verifierRetours();
+    expect(saisiePour("etape:p-propre:3:surface", "120").propre()).toBe(true);
+    expect(base.tables["lots"]!.size).toBe(0);
+    expect(deCote()).toHaveLength(0);
+  });
+
+  it("5 quinquies. serveur injoignable, avis fermé, page rechargée : l'accès est encore à vérifier, puis le contenu est effacé", async () => {
+    await expirer();
+    connecter(A);
+    await rendreMiseDeCote(A);
+    localStore.setOwner(A);
+    await retourMiseDeCote.dite(null);
+    serveur(() => null);
+    await verifierRetours();
+    expect(base.tables["lots"]!.size).toBe(1);
+    await recharger();
+    const lues = serveur((c) => (c.endsWith("/projects/p-propre") ? { statut: 200, corps: { name: "Villa", role: "editeur" } } : { statut: 500 }));
+    await verifierRetours();
+    expect(lues.length).toBeGreaterThan(0);
+    expect(base.tables["lots"]!.size).toBe(0);
+    expect(deCote()).toHaveLength(0);
+  });
+
+  it("5 sexies. accès confirmé : le nom vient du serveur, et la question n'est plus posée au rechargement", async () => {
+    await expirer();
+    connecter(A);
+    await rendreMiseDeCote(A);
+    localStore.setOwner(A);
+    serveur(() => ({ statut: 200, corps: { name: "Villa", role: "proprietaire" } }));
+    await verifierRetours();
+    expect(retourMiseDeCote.get()!.acces["atelier:p-propre"]).toEqual({ etat: "ouvert", nom: "Villa" });
+    expect(base.tables["lots"]!.size).toBe(1);
+    await retourMiseDeCote.dite(null);
+    await recharger();
+    const lues = serveur(() => ({ statut: 404 }));
+    await verifierRetours();
+    expect(lues).toEqual([]);
   });
 
   it("6. jamais un dessin de session partagée ni un projet dont on n'est pas propriétaire, rôle inconnu compris", async () => {

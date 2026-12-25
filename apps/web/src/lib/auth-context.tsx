@@ -10,8 +10,9 @@ import { oublierBrouillons } from "./com-brouillons";
 import { oublierSaisies } from "./saisie-gardee";
 import { EVENEMENT_IDENTITE_CHANGEE, oublierStockageCompte, oublierStockageOnglet, rendreCleMaptiler } from "./purge-stockage-compte";
 import { ecouterCompteAutreOnglet } from "./session-onglets";
+import { deconnexionAcceptee } from "./travail-non-envoye";
 import { AvisMiseDeCote } from "./avis-mise-de-cote";
-import { collecterOuRien, compteExpire, empreinteCompte, encoreValables, ranger, rendreMiseDeCote, retourMiseDeCote, reunirPlanches, type ContenuDeCote } from "./mise-de-cote";
+import { collecterOuRien, compteExpire, empreinteCompte, encoreValables, ranger, rendreMiseDeCote, retourMiseDeCote, reunirPlanches, verifierRetours, type ContenuDeCote } from "./mise-de-cote";
 
 interface AuthState {
   user: CurrentUser | null;
@@ -24,7 +25,8 @@ interface AuthState {
   adoptSession(u: CurrentUser): Promise<void>;
   /** Demande d'inscription : aucun compte ni session ici, le lien de création part par courriel. */
   register(email: string): Promise<void>;
-  logout(): Promise<void>;
+  /** `false` : du travail n'était pas encore envoyé et la personne reste. `sansDemander` : le compte se ferme. */
+  logout(sansDemander?: boolean): Promise<boolean>;
   /** Nom affiché (Paramètres → Compte) ; null pour l'effacer. */
   updateProfile(displayName: string | null): Promise<void>;
 }
@@ -139,6 +141,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userRef = useRef<CurrentUser | null>(null);
   userRef.current = user;
   definirCompteOnglet(user?.id ?? null);
+  // Le compte est affiché : ce qui l'attendait de côté est-il encore à lui ?
+  const compteAffiche = user?.id;
+  useEffect(() => {
+    if (!compteAffiche) return;
+    const verifier = () => void verifierRetours().catch(() => undefined);
+    verifier();
+    window.addEventListener("online", verifier);
+    return () => window.removeEventListener("online", verifier);
+  }, [compteAffiche]);
   // Une lecture de `/auth/me` partie avant un changement de compte n'est jamais adoptée après lui.
   const lecture = useRef(0);
 
@@ -283,11 +294,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(u);
       writeLastUser(u);
     },
-    async logout() {
+    async logout(sansDemander = false) {
+      if (!sansDemander && user && !(await deconnexionAcceptee(queryClient, user.id))) return false;
       // La purge locale a lieu même si le serveur est injoignable : l'appareil ne garde rien du compte.
       await api.logout().catch(() => undefined);
       setUser(null);
       await forgetDevice(queryClient);
+      return true;
     },
   };
 

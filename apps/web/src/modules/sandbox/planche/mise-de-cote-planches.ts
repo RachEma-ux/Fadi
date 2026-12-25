@@ -14,11 +14,12 @@ type Lignes = Readonly<Record<string, string>>;
 
 /**
  * Dessin à l'écran quand son dernier trait n'est pas encore sur le disque, sinon `null` ; posé par la Planche ouverte. Rendu
- * en mémoire, jamais écrit ici : une écriture pendant l'oubli de l'appareil survivrait à son compte.
+ * en mémoire, jamais écrit ici : une écriture pendant l'oubli de l'appareil survivrait à son compte. `quitte` : l'appareil
+ * va être oublié, l'enregistrement en attente est abandonné ; sinon la lecture ne change rien.
  */
 export interface DessinOuvert { readonly id: string; readonly texte: string; readonly index: IndexPlanches }
-let lireOuverte: (() => DessinOuvert | null) | null = null;
-export function declarerPlancheOuverte(lire: () => DessinOuvert | null): () => void {
+let lireOuverte: ((quitte: boolean) => DessinOuvert | null) | null = null;
+export function declarerPlancheOuverte(lire: (quitte: boolean) => DessinOuvert | null): () => void {
   lireOuverte = lire;
   return () => { if (lireOuverte === lire) lireOuverte = null; };
 }
@@ -28,15 +29,15 @@ const suiviDe = (s: SuiviServeur, ids: readonly string[]): SuiviServeur => {
   return { versions: garder(s.versions), envois: garder(s.envois), empreintes: garder(s.empreintes), acceptes: garder(s.acceptes) };
 };
 
-export async function collecter(): Promise<{ lignes: Lignes; dessins: number }> {
-  const ouverte = lireOuverte?.() ?? null;
+export async function collecter(tous = false): Promise<{ lignes: Lignes; dessins: number }> {
+  const ouverte = lireOuverte?.(!tous) ?? null;
   const index = ouverte?.index ?? lireIndex(await localStore.getValueChecked(CLE_INDEX));
   if (!index) return { lignes: {}, dessins: 0 };
   const suivi = lireSuiviServeur(await localStore.getValueChecked(CLE_SERVEUR));
   const lignes: Record<string, string> = {};
   const gardees: InfoPlanche[] = [];
   for (const p of index.planches) {
-    if (p.session || p.brouillonDe) continue;
+    if ((p.session && !tous) || p.brouillonDe) continue;
     const texte = p.id === ouverte?.id ? ouverte.texte : await localStore.getValueChecked(cleDe(p.id));
     const modele = lireBrouillon(texte);
     if (texte === null || modele === null) continue;
