@@ -27,7 +27,7 @@ describe("Exporter ce terrain (GWS-409)", () => {
     expect(empriseAExporter(null, jeu(), "geotiff")).toEqual({ motif: expect.stringMatching(/inconnue/) });
   });
   it("deux exports du même relief se distinguent par leur rectangle", () => {
-    expect(tailleEmprise([7, 47, 7.01, 47.01])).toBe("758\u00a0m sur 1\u202f112\u00a0m");
+    expect(tailleEmprise([7, 47, 7.01, 47.01])).toBe("Rectangle de 758\u00a0m sur 1\u202f112\u00a0m");
     expect(tailleEmprise([7, 47, 7.02, 47.01])).not.toBe(tailleEmprise([7, 47, 7.01, 47.01]));
     expect([tailleFichier(420), tailleFichier(42_000), tailleFichier(3_200_000)]).toEqual(["Taille : 1\u00a0ko", "Taille : 42\u00a0ko", "Taille : 3,2\u00a0Mo"]);
   });
@@ -35,7 +35,7 @@ describe("Exporter ce terrain (GWS-409)", () => {
     const textes = [...Object.values(MOTIFS_ECHEC_EXPORT), ...Object.values(FORMATS_EXPORT_TERRAIN), refusExport(null)!, refusExport(jeu({ acces: "a-la-demande" }))!, refusExport(jeu({ droits: {} }))!,
       ...[[6, 46, 8, 48], [1, 1, 2, 2], null].map((e) => (empriseAExporter(e as never, jeu(), "geotiff") as { motif: string }).motif),
       ...[[], ["pret"], ["pret", "pret"], ["en_attente"], ["pret", "en_attente"], ["pret", "pret", "en_attente"]].map((l) => resumeExports(l.map(recu))),
-      tailleEmprise([7, 47, 7.01, 47.01]), tailleFichier(3_200_000), tailleFichier(42_000)];
+      tailleEmprise([7, 47, 7.01, 47.01]), tailleEmprise([7, 47, 7.02, 47.02]), tailleFichier(3_200_000), tailleFichier(42_000)];
     expect(textes.filter((s) => { const r = enAnglais(s); return r === s || /[éèàùô]|\b(de|le|la|les|du|des|une?|sur)\b/.test(r); })).toEqual([]);
     expect(enAnglais(textes.find((s) => s.startsWith("Emprise trop"))!)).toMatch(/Limit for this relief: 25\u00a0km²/);
     expect(enAnglais(texteEquidistance(0.5)).replace(/\s/, " ")).toBe("0.50 m");

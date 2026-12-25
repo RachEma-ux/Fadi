@@ -169,7 +169,7 @@ describe("GEO-479 · bornage par une zone", () => {
     if (!("emprise" in b)) throw new Error("zone refusée");
     expect(b.anneaux).toHaveLength(1);
     expect(b.coin).toEqual([6.63, 46.516]);
-    expect(resumeZone(b.mesure)).toBe("766\u00a0m sur 668\u00a0m");
+    expect(resumeZone(b.mesure)).toBe("Rectangle de 766\u00a0m sur 668\u00a0m");
     expect(texteMesureZone(b.mesure)).toBe("Rectangle autour de la zone : 766\u00a0m sur 668\u00a0m. Limite : 1\u202f530\u00a0m sur 2\u202f223\u00a0m.");
   });
   it("refus avec mesure quand la zone est trop grande, sans mesure quand elle manque", () => {
