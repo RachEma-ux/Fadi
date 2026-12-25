@@ -700,6 +700,23 @@ try {
   await page.locator("[data-studio-maj-planche]").waitFor({ state: "detached" });
   const tenu = (await api("get", contre.U)).body.revision.document.architecture;
   check("14i bis. la baie reste, son bout reste droit, les autres coupes entrent", tenu.some((x) => x.id === "contre-angle") && tenu.find((x) => x.id === contre.mur).bouts?.debut === undefined && tenu.filter((x) => x.bouts).length >= 4);
+  // 15. Dessin posé à ses altitudes réelles : l'import le dit avant le bouton, et reste possible.
+  const HAUT = { ...ANGLES, annotations: undefined, racine: { ...ANGLES.racine, occurrences: Object.fromEntries(Object.entries(ANGLES.racine.occurrences).map(([k, o]) => [k, { ...o, transformation: o.transformation.map((v, i) => (i === 11 ? 412.5 : v)) }])) } };
+  await api("put", "/sandbox/planches/haut", { nom: "Dessin en altitude", modele: HAUT, versionBase: 0, operations: [] });
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 860 });
+    await page.goto(`${BASE}/studio`);
+    await page.locator("[data-studio-importer-planche]").click();
+    await boite.locator('[data-studio-planche="angles"]').check();
+    await boite.locator('[data-studio-bilan="repris"]').waitFor();
+    const calme = !/loin de son/.test(await boite.innerText());
+    await boite.locator('[data-studio-planche="haut"]').check();
+    const avis = boite.getByText("Dessin loin de son ±0,00.");
+    await avis.waitFor();
+    check(`15. altitude dite, import possible ; rien pour un dessin au sol (${width} px)`, calme && /à 412,50 m/.test(await boite.innerText()) && await boite.locator("[data-studio-import-planche-ajouter]").isEnabled());
+    await avis.scrollIntoViewIfNeeded();
+    await photo(page, `altitude-${width}`);
+  }
   // L'anglais, au téléphone : la liste, puis le choix de la variante.
   await page.setViewportSize({ width: 390, height: 860 });
   await page.addInitScript(() => localStorage.setItem("fadi.langue", "en"));

@@ -159,13 +159,31 @@ async function copieInterrompue(q: Querier, studyId: string, tete: string, planc
 
 /** Premier convertisseur : il finissait droit les bouts des murs. */
 const CONVERTISSEUR_BOUTS_DROITS = "planche-studio/1";
-/** Copie à jour de sa Planche, que la conversion d'aujourd'hui dessinerait mieux : seuls ses angles de murs l'ont fait changer. */
-const aAmeliorer = (doc: StudioDocument, plancheId: string, convertisseur: string): boolean => {
+/**
+ * Copie à jour de sa Planche, que la conversion d'aujourd'hui dessinerait mieux : seuls ses angles de murs l'ont fait
+ * changer. Un import interrompu n'a pas de ligne « Source » qui dise son convertisseur : ses angles seuls le disent.
+ */
+const aAmeliorer = (doc: StudioDocument, plancheId: string, convertisseur = CONVERTISSEUR_BOUTS_DROITS): boolean => {
   const fin = `-${marquePlanche(plancheId)}`;
   return convertisseur === CONVERTISSEUR_BOUTS_DROITS && studioAnglesPerfectibles(doc, (id) => id.endsWith(fin));
 };
 
 export interface PlancheAMettreAJour { id: string; nom: string; version: number; enregistreeLe: string; interrompu?: true }
+/**
+ * L'histoire d'une révision ne change jamais : ce qu'elle dit de la copie d'une Planche se garde, au lieu d'être relu à
+ * chaque retour dans l'onglet. Oui ou non seulement, borné, propre à ce serveur ; droits et versions sont relus chaque fois.
+ */
+const COPIES_LUES_MAX = 2_000;
+const copiesLues = new Map<string, boolean>();
+async function copieLisible(revisionId: string, plancheId: string, chercher: () => Promise<boolean>): Promise<boolean> {
+  const cle = `${revisionId} ${plancheId}`, connue = copiesLues.get(cle);
+  if (connue !== undefined) return connue;
+  const lue = await chercher();
+  if (copiesLues.size >= COPIES_LUES_MAX) copiesLues.delete(copiesLues.keys().next().value!);
+  copiesLues.set(cle, lue);
+  return lue;
+}
+
 /** Planches du compte plus récentes que leur copie dans la variante, que Fadi convertit mieux depuis, ou dont l'import a été interrompu. Un autre membre du projet reçoit une liste vide. */
 export async function planchesAMettreAJour(compte: string, requete: unknown): Promise<PlancheAMettreAJour[]> {
   const scope = lire(porteeSchema, requete), lu = await readStudioContext(db, scope, compte);
@@ -176,9 +194,9 @@ export async function planchesAMettreAJour(compte: string, requete: unknown): Pr
   const out: PlancheAMettreAJour[] = [];
   for (const l of rows) {
     const s = sourcesDe(doc, l.id), fiche = { id: l.id, nom: l.nom, version: l.version, enregistreeLe: l.modifie_le.toISOString() };
-    if (!s.length) { if (marques.has(marquePlanche(l.id)) && (await copieInterrompue(db, lu.study.id, lu.revision.id, l.id)).length) out.push({ ...fiche, interrompu: true as const }); continue; }
+    if (!s.length) { if (marques.has(marquePlanche(l.id)) && await copieLisible(lu.revision.id, l.id, async () => (await copieInterrompue(db, lu.study.id, lu.revision.id, l.id)).length > 0)) out.push({ ...fiche, interrompu: true as const }); continue; }
     // Inscrite deux fois : proposée même sans version plus récente, car la mise à jour n'en garde qu'une.
-    if ((s.length > 1 || l.version > s[0]!.planche!.version || aAmeliorer(doc, l.id, s[0]!.planche!.convertisseur)) && await copieDOrigine(db, lu.study.id, lu.revision.id, s)) out.push(fiche);
+    if ((s.length > 1 || l.version > s[0]!.planche!.version || aAmeliorer(doc, l.id, s[0]!.planche!.convertisseur)) && await copieLisible(lu.revision.id, l.id, async () => await copieDOrigine(db, lu.study.id, lu.revision.id, s) !== null)) out.push(fiche);
   }
   return out;
 }
@@ -252,7 +270,7 @@ export async function apercuMajPlanche(plancheId: string, compte: string, corps:
   const { source, sources, fusion: { nonCopies, manquants, maj } } = await comparer(planche, compte, lu.study.id, lu.revision.id, lu.revision.document, choix, tous, { ecrire: false, signal });
   return {
     planche: { id: planche.id, nom: planche.nom, version: planche.version, enregistreeLe: planche.modifie_le.toISOString() }, copieLe: source?.recuLe ?? null,
-    baseRevisionId: lu.revision.id, canWrite: lu.canWrite, memeVersion: !!source && planche.version <= source.planche!.version, convertisseurChange: !!source && source.planche!.convertisseur !== CONVERTISSEUR_PLANCHE, sourceEnDouble: sources.length > 1, nonCopies,
+    baseRevisionId: lu.revision.id, canWrite: lu.canWrite, memeVersion: !!source && planche.version <= source.planche!.version, convertisseurChange: source ? source.planche!.convertisseur !== CONVERTISSEUR_PLANCHE : aAmeliorer(lu.revision.document, planche.id), sourceEnDouble: sources.length > 1, nonCopies,
     ...(!source && manquants.nombre ? { aVerifier: manquants } : {}), ...maj,
   };
 }

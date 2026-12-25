@@ -227,6 +227,9 @@ describe("convertirPlanche", () => {
     expect(convertirPlanche(modeleVide(), "pl-a")).toEqual({ statut: "refuse", motif: "vide" });
     const loin = oui(poserMurs(modeleVide(), [[v3(312_450, 336_120, 0), v3(312_458, 336_120, 0)]], MUR)).modele;
     expect(convertirPlanche(loin, "pl-a")).toEqual({ statut: "refuse", motif: "position" });
+    // Altitudes réelles : l'import passe, et rend l'altitude à dire. Dessin proche de zéro, enterré, ou niveau à zéro : rien.
+    const pose = (z: number, m = modeleVide()) => pret(convertirPlanche(oui(poserMurs(m, [[v3(0, 0, z), v3(5, 0, z)]], MUR)).modele, "pl-a")).altitude;
+    expect([pose(412.5), pose(-60), pose(0), pose(18), pose(-15), pose(24, oui(ajouterNiveau(modeleVide(), { nom: "Rez", altitude: 0, hauteur: 3 })).modele)]).toEqual([412.5, -57, undefined, undefined, undefined, undefined]);
   });
 
   it("compte toute famille qu’il ne connaît pas, et ne recopie jamais l’Emplacement", () => {

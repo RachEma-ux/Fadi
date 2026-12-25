@@ -51,7 +51,7 @@ export const CONTRAT_PLANCHE_IMPORT = contratRoute({
   reponse: z.discriminatedUnion("statut", [
     z.strictObject({ ...enteteReponse, statut: z.literal("refuse"), motif: z.enum(["illisible", "vide", "position", "limites"]) }),
     z.strictObject({ ...enteteReponse, statut: z.literal("pret"), empreinteSha256: z.string().regex(/^[0-9a-f]{64}$/), commandes, objets: z.number().int(),
-      bilan,
+      altitude: z.number().optional(), bilan,
       aVerifier: z.strictObject({ nombre: z.number().int().positive(), volumes: z.number().int(), objets: z.number().int(), noms: z.array(z.string()), commandes, bilan }).optional() }),
   ]),
 });

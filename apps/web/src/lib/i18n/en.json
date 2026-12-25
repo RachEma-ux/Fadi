@@ -22008,5 +22008,7 @@
   "La Planche n’a pas changé depuis cette copie : c’est Fadi qui la convertit mieux.": "The Planche has not changed since this copy: Fadi now converts it better.",
   "Angles gardés comme dans Studio": "Corners kept as in Studio",
   "la coupe de la Planche n’y tient pas": "the cut from the Planche does not fit there",
-  "Une baie posée dans Studio touche l’angle, ou le mur y est devenu plus épais. Le bout du mur ne change pas.": "An opening placed in Studio touches the corner, or the wall became thicker there. The end of the wall does not change."
+  "Une baie posée dans Studio touche l’angle, ou le mur y est devenu plus épais. Le bout du mur ne change pas.": "An opening placed in Studio touches the corner, or the wall became thicker there. The end of the wall does not change.",
+  "Dessin loin de son ±0,00.": "Drawing far from its ±0.00.",
+  "Son point le plus proche est à {0} m. Si c’est une altitude réelle, les membres du projet la liront dans Studio.": "Its nearest point is at {0} m. If this is a real elevation, project members will read it in Studio."
 }

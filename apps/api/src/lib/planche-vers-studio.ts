@@ -36,6 +36,8 @@ import { degrouperImportsIfc } from "./planche-groupes-ifc.js";
 export const CONVERTISSEUR_PLANCHE = "planche-studio/2" as const;
 /** Au-delà, le dessin est posé en coordonnées géographiques (borne technique, pas une valeur métier) : import refusé. */
 export const COORDONNEE_LOCALE_MAX = 10_000;
+/** Au-delà, le dessin est loin de son ±0,00 (borne technique) : ses altitudes sont peut-être réelles, et l'import le dit sans refuser. */
+export const ALTITUDE_LOCALE_MAX = 20;
 /** Écarts admis pour dire « repris » : 0,1 mm d'encombrement et un dix-millième du volume. */
 const TOL_LONGUEUR = 1e-4, TOL_VOLUME = 1e-4;
 
@@ -50,7 +52,7 @@ export interface BilanPlanche { repris: LigneBilanPlanche[]; converti: LigneBila
 export interface ElementsAVerifier { nombre: number; volumes: number; objets: number; noms: string[]; commandes: StudioCommand[]; bilan: BilanPlanche; elements: { commandes: StudioCommand[]; compte: boolean; nom?: string }[] }
 export type RefusPlanche = "vide" | "position" | "limites";
 export type ConversionPlanche =
-  | { statut: "pret"; noms: Record<string, string>; commandes: StudioCommand[]; objets: number; bilan: BilanPlanche; aVerifier?: ElementsAVerifier }
+  | { statut: "pret"; noms: Record<string, string>; commandes: StudioCommand[]; objets: number; bilan: BilanPlanche; aVerifier?: ElementsAVerifier; /** Altitude la plus proche de zéro d'un dessin entier posé loin de son ±0,00. */ altitude?: number }
   | { statut: "refuse"; motif: RefusPlanche };
 
 type Triplet = [number, number, number];
@@ -360,6 +362,8 @@ function convertir(lue: Modele, marque: string, ouvrirGroupes: boolean): Convers
   if (maillages.some((g) => g.positions.some((_, i) => i % 3 === 0 && loin(g.positions[i]!, g.positions[i + 1]!)))
     || Object.values(an?.scenes ?? {}).some((s) => loin(s.position.x, s.position.y) || loin(s.cible.x, s.cible.y))) return { statut: "refuse", motif: "position" };
 
+  const altitude = altitudeEloignee(maillages, niveauxTries(m).map((n) => n.altitude)), loinDuZero = altitude === null ? {} : { altitude };
+
   const repris = new Compte(), converti = new Compte(), absent = new Compte();
   const id = (x: string) => `${x}-${marque}`;
   const elements: Element[] = [], contenants: StudioCommand[] = [];
@@ -569,17 +573,27 @@ function convertir(lue: Modele, marque: string, ouvrirGroupes: boolean): Convers
   repris.ajouter("couleurs", matieres(office).size);
   converti.ajouter("couleurs-principales", principales);
   const compris = aVerifier.filter((e) => e.nom !== undefined);
-  if (!compris.length) return { statut: "pret", noms, commandes: toutes, objets: compterObjets(toutes), bilan: listes(comptes) };
+  if (!compris.length) return { statut: "pret", ...loinDuZero, noms, commandes: toutes, objets: compterObjets(toutes), bilan: listes(comptes) };
   const enPlus = { repris: new Compte(), converti: new Compte(), absent: new Compte() };
   compter(aVerifier, enPlus);
   const avecTout = superposes(elements);
   enPlus.repris.ajouter("ouvrages-superposes", avecTout.superpositions.length - enOffice.superpositions.length);
   enPlus.repris.ajouter("superpositions-non-evaluees", avecTout.nonEvaluees - enOffice.nonEvaluees);
   enPlus.repris.ajouter("couleurs", matieres(elements).size - matieres(office).size);
-  return { statut: "pret", noms, commandes: toutes, objets: compterObjets(toutes), bilan: listes(comptes), aVerifier: {
+  return { statut: "pret", ...loinDuZero, noms, commandes: toutes, objets: compterObjets(toutes), bilan: listes(comptes), aVerifier: {
     nombre: compris.length, volumes: compris.filter((e) => e.commandes.some((c) => c.toolId === "studio.subdivision.creer")).length, objets: compterObjets(reste),
     noms: compris.flatMap((e) => (e.nom ? [e.nom] : [])), commandes: reste, bilan: listes(enPlus), elements: aVerifier.map((e) => ({ commandes: e.commandes, compte: e.nom !== undefined, ...(e.nom ? { nom: e.nom } : {}) })),
   } };
+}
+
+/** Altitude la plus proche de zéro, si ni le dessin ni un niveau n'approche du ±0,00 et si tout est du même côté ; sinon null. */
+function altitudeEloignee(maillages: readonly MaillagePlanche[], niveaux: readonly number[]): number | null {
+  let bas = Infinity, haut = -Infinity;
+  const lire = (z: number) => { if (z < bas) bas = z; if (z > haut) haut = z; };
+  niveaux.forEach(lire);
+  for (const g of maillages) for (let i = 2; i < g.positions.length; i += 3) lire(g.positions[i]!);
+  const proche = bas > 0 ? bas : haut < 0 ? haut : 0;
+  return Math.abs(proche) > ALTITUDE_LOCALE_MAX && Number.isFinite(proche) ? net(proche) : null;
 }
 
 /** Studio accepte-t-il une couleur posée sur une forme (surface de subdivision) ? Lu dans le modèle, jamais supposé. */

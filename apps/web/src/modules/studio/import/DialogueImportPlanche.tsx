@@ -11,7 +11,7 @@ import { Icon, type IconName } from "../../../components/Icon";
 import { NOMBRES } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import {
-  avecElementsCoches, dateCourte, importInterrompu, libelleLigne, lireImportPlanche, lirePlanches, messageLectureImpossible, MESSAGES_REFUS_PLANCHE, NOM_PLANCHE_VIDE, PLANCHE_ABSENTE, resumes, sourcePlanche, sourcesPlanche,
+  avecElementsCoches, dateCourte, importInterrompu, libelleLigne, lireImportPlanche, lirePlanches, messageLectureImpossible, MESSAGES_REFUS_PLANCHE, NOM_PLANCHE_VIDE, PLANCHE_ABSENTE, phraseAltitude, resumes, sourcePlanche, sourcesPlanche,
   type BilanImport, type ImportPret, type LigneBilan, type PlancheDuCompte,
 } from "./planche-client";
 import { ElementsSansClasse } from "./ElementsSansClasse";
@@ -83,6 +83,7 @@ export function DialogueImportPlanche({ doc, modifiable, planche: demandee, aide
         {deja && !maj && <Message alerte="deja"><b>Déjà dans cette variante.</b> <span>{`Copie du ${dateCourte(deja.recuLe)}.`}</span> <span>L’importer de nouveau mettrait ses ouvrages en double.</span></Message>}
         {interrompu && !maj && <Message alerte="interrompu"><b>Import interrompu.</b> <span>Une partie de cette Planche est déjà dans la variante. Créez une étude pour l’importer en entier.</span></Message>}
         {r?.statut === "pret" && !deja && !interrompu && <><h3 className="studio-import-titre">Ce qui entrera dans Studio</h3><BilanPlanche bilan={retenu!.bilan} />
+          {r.altitude !== undefined && <Message><b>Dessin loin de son ±0,00.</b> <span>{phraseAltitude(r.altitude)}</span></Message>}
           {r.aVerifier && <label className="studio-import-verifier" data-studio-import-planche-verifier={r.aVerifier.nombre}>
             <input type="checkbox" checked={coche === choisie?.id} disabled={enCours || !modifiable} onChange={(e) => setCoche(e.target.checked ? choisie!.id : null)} />
             <ElementsSansClasse v={r.aVerifier} />

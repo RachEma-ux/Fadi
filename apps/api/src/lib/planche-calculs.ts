@@ -14,7 +14,7 @@ export type DemandePlanche =
   | { readonly genre: "convertir"; readonly modele: string; readonly marque: string }
   | { readonly genre: "fusionner"; readonly modele: string; readonly marque: string; readonly copie: readonly StudioCommand[]; readonly cible: StudioDocument; readonly prendre: readonly string[]; readonly tous: boolean; readonly ecrire: boolean };
 export interface RefusConversion { statut: "refuse"; motif: RefusPlanche | "illisible" }
-export interface ImportConverti { statut: "pret"; empreinteSha256: string; commandes: StudioCommand[]; objets: number; bilan: BilanPlanche; aVerifier?: Omit<ElementsAVerifier, "elements"> }
+export interface ImportConverti { statut: "pret"; empreinteSha256: string; commandes: StudioCommand[]; objets: number; bilan: BilanPlanche; aVerifier?: Omit<ElementsAVerifier, "elements">; altitude?: number }
 export interface FusionPlanche {
   statut: "pret"; empreinteSource: string; objets: number; maj: Omit<StudioMiseAJour, "document">;
   nonCopies: { nombre: number; volumes: number }; manquants: { nombre: number; volumes: number; noms: string[] };
@@ -63,7 +63,7 @@ export function calculer(d: DemandePlanche): ResultatsPlanche[DemandePlanche["ge
   if (r.statut === "refuse") return r;
   if (d.genre === "convertir") {
     const { elements: _elements, ...aVerifier } = r.aVerifier ?? {};
-    return { statut: "pret", empreinteSha256: r.empreinte, commandes: r.commandes, objets: r.objets, bilan: r.bilan, ...(r.aVerifier ? { aVerifier: aVerifier as Omit<ElementsAVerifier, "elements"> } : {}) };
+    return { statut: "pret", empreinteSha256: r.empreinte, commandes: r.commandes, objets: r.objets, bilan: r.bilan, ...(r.altitude !== undefined ? { altitude: r.altitude } : {}), ...(r.aVerifier ? { aVerifier: aVerifier as Omit<ElementsAVerifier, "elements"> } : {}) };
   }
   try {
     const { commandes, objets, nonCopies, manquants } = suivie({ commandes: r.commandes, aVerifier: r.aVerifier?.elements ?? [], ordre: r.aVerifier?.commandes ?? [] }, d.copie, d.tous);

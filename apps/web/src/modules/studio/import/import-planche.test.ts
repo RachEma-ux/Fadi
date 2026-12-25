@@ -6,7 +6,7 @@ import { applyStudioCommands, newStudioDocument, type StudioCommand } from "@par
 import { actifDansUnChamp, cibleRaccourci, COMMANDES_EDITEUR, combinaison, libelleRaccourci } from "../planche2d/raccourcis";
 import { dansPaletteDuDomaine, DOMAINES_STUDIO } from "../domaines/domaines";
 import { BilanPlanche, SourcePlanche } from "./DialogueImportPlanche";
-import { avecElementsCoches, libelleCopierAussi, libelleLigne, niveauDAccueil, nomsAVerifier, resumes, sourcePlanche, type ImportPret } from "./planche-client";
+import { avecElementsCoches, libelleCopierAussi, libelleLigne, niveauDAccueil, nomsAVerifier, phraseAltitude, resumes, sourcePlanche, type ImportPret } from "./planche-client";
 
 const RESULTAT: ImportPret = {
   planche: { id: "p1", nom: "Maison", version: 3, enregistreeLe: "2026-12-22T05:00:00.000Z" }, convertisseur: "planche-studio/1", statut: "pret", empreinteSha256: "a".repeat(64),
@@ -57,6 +57,7 @@ describe("Importer depuis la Planche", () => {
   });
 
   it("provenance : copie datée acceptée par le modèle, affichée dans la ligne « Source », sans position", () => {
+    expect(phraseAltitude(412.5)).toBe("Son point le plus proche est à 412,50 m. Si c’est une altitude réelle, les membres du projet la liront dans Studio.");
     const s = sourcePlanche(RESULTAT, "s1", "2026-12-22T06:20:00.000Z");
     const doc = applyStudioCommands(newStudioDocument("d"), [{ toolId: "studio.source.declarer", params: s }]);
     expect(doc.sources?.[0]).toMatchObject({ format: "planche", nomFichier: "Maison", planche: { id: "p1", version: 3 } });

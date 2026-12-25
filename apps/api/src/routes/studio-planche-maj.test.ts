@@ -21,6 +21,7 @@ import express from "express";
 import request from "supertest";
 import { STUDIO_CONTRACT, type StudioCommand } from "@parcours/atelier-model";
 import { ajouterNiveau, ajouterScenes, creerGroupeDepuisFaces, marquerSiteImporte, modeleVide, poserBaie, poserMurs, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { db } from "../db/client.js";
 import { studioRevisions, studioVariants } from "../db/schema.js";
 import { banc, initialiserProjet, type Acteur } from "../testing/studio-base-simulee.js";
 import { STUDIO_CONTRAT_ENTETE } from "../lib/studio-contrats.js";
@@ -182,6 +183,29 @@ describe("Mettre à jour une variante depuis sa Planche", () => {
     await copierDroit(angle(v3(0, 1.8, 0)));
     expect((await aVoir()).body).toEqual({ planches: [] });
     expect((await lire()).revision.document.architecture.map((w: { type: string }) => w.type)).toEqual(["wall", "wall"]);
+  });
+
+  it("histoire de la variante : relue une fois par révision, droits et versions chaque fois", async () => {
+    await importer(4);
+    publier(2, elargir(maison(0.9), 1.1));
+    const lectures = vi.spyOn(db, "select"), compter = async () => { lectures.mockClear(); const { planches: l } = (await aVoir()).body; return [l.length, lectures.mock.calls.length]; };
+    const [n1, premiere] = await compter(), [n2, seconde] = await compter();
+    expect([n1, n2]).toEqual([1, 1]);
+    expect(seconde!).toBeLessThan(premiere!);
+    expect((await aVoir("v", "editeur")).body).toEqual({ planches: [] });
+    publier(1, maison(0.9));
+    expect((await compter())[0]).toBe(0);
+    lectures.mockRestore();
+  });
+
+  it("import interrompu fait par l'ancien convertisseur : l'aperçu dit que Fadi convertit mieux", async () => {
+    initialiserProjet();
+    compteId = (banc.lignes.get(studioRevisions)![0] as { authorId: string }).authorId;
+    publier(1, angle(v3(5, 4, 0)));
+    const { commandes } = await lireImport();
+    await envoyer(commandes.map((c) => { const { bouts: _b, ...params } = c.params as Record<string, unknown>; return { ...c, params }; }) as unknown as StudioCommand[]);
+    expect((await aVoir()).body.planches).toMatchObject([{ interrompu: true }]);
+    expect((await apercu()).body).toMatchObject({ copieLe: null, convertisseurChange: true });
   });
 
   it("import interrompu : « Terminer » ajoute ce qui manque sans doublon, garde Studio et pose la « Source » ; proposé au propriétaire seul", async () => {

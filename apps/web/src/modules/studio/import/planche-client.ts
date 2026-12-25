@@ -14,7 +14,7 @@ export interface BilanImport { repris: LigneBilan[]; converti: LigneBilan[]; abs
 export interface ElementsAVerifier { nombre: number; volumes: number; objets: number; noms: string[]; commandes: StudioCommand[]; bilan: BilanImport }
 interface Entete { planche: Pick<PlancheDuCompte, "id" | "nom" | "version" | "enregistreeLe">; convertisseur: string }
 export type MotifRefusPlanche = "vide" | "position" | "limites" | "illisible";
-export type ImportPret = Entete & { statut: "pret"; empreinteSha256: string; commandes: StudioCommand[]; objets: number; bilan: BilanImport; aVerifier?: ElementsAVerifier };
+export type ImportPret = Entete & { statut: "pret"; empreinteSha256: string; commandes: StudioCommand[]; objets: number; bilan: BilanImport; aVerifier?: ElementsAVerifier; /** Altitude la plus proche de zéro d’un dessin posé loin de son ±0,00. */ altitude?: number };
 export type ImportPlanche = ImportPret | (Entete & { statut: "refuse"; motif: MotifRefusPlanche });
 
 const RACINE = "/studio/api/planches";
@@ -70,6 +70,9 @@ export const sourcePlanche = (r: ImportPret, id: string, recuLe: string): Studio
   auteur: null, uniteLue: "m", uniteRetenue: "m", facteur: 1, repereSource: null, transformation: "identite", restrictions: null, objets: r.objets,
   planche: { id: r.planche.id, version: r.planche.version, enregistreeLe: r.planche.enregistreeLe, convertisseur: r.convertisseur },
 });
+/** Altitude du dessin, telle qu'elle est écrite dans la Planche : l'écran prévient, il ne la corrige pas. */
+export const phraseAltitude = (altitude: number): string =>
+  `Son point le plus proche est à ${altitude.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m. Si c’est une altitude réelle, les membres du projet la liront dans Studio.`;
 export const sourcesPlanche = (doc: Pick<StudioDocument, "sources">): StudioSourceExterne[] => (doc.sources ?? []).filter((s) => s.format === "planche");
 
 const identifiants = (doc: object): string[] => Object.values(doc).flatMap((v: unknown) => (Array.isArray(v) ? v.flatMap((x: { id?: unknown } | null) => (typeof x?.id === "string" ? [x.id] : [])) : []));

@@ -245,6 +245,11 @@ Quand une étude du projet contient déjà la Planche envoyée, l'écran le dit 
 
 `studio-planche-maj.test.ts` (API), `maj-planche.test.ts`, `routes-studio.test.ts`, étapes 13a à 13m de la recette.
 
+## Altitudes réelles
+
+Un dessin dont ni les objets ni un niveau n'approchent du ±0,00 à moins de 20 m (borne technique, `ALTITUDE_LOCALE_MAX`) est peut-être
+posé à ses altitudes réelles, que les membres du projet liraient dans Studio. L'import le dit avant le bouton, sans refuser ni corriger.
+
 ## Angles des murs — bouts coupés en biais
 
 La Planche coupe en biais deux murs qui se rejoignent ; Studio les finissait droit, avec un creux au coin extérieur et une
