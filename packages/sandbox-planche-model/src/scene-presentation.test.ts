@@ -307,6 +307,38 @@ describe("scène de présentation", () => {
       expect(aires(preparerScenePresentation(m).complete)).toBeCloseTo(8 * 4, 4);
     });
 
+    it("un dessin chargé se prépare sans attente : le travail suit les surfaces qui se touchent, pas leur nombre au carré", () => {
+      /** Faces libres carrées de 0,5 m posées en grille de n × n, en un seul contexte. */
+      const carreaux = (n: number, pas: number): Modele => {
+        const m = modeleVide(), sommets: Record<string, { id: string; position: ReturnType<typeof v3> }> = {}, faces: Record<string, (typeof m.racine.faces)[string]> = {};
+        const base = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele.racine, f = Object.values(base.faces)[0]!;
+        for (let i = 0; i < n * n; i++) {
+          const x = (i % n) * pas, y = Math.floor(i / n) * pas;
+          const ids = f.exterieur.map((s, k) => {
+            const q = base.sommets[s]!.position, id = `s${i}-${k}`;
+            sommets[id] = { id, position: v3(x + q.x / 2, y + q.y / 2, 0) };
+            return id;
+          });
+          faces[`f${i}`] = { ...f, id: `f${i}`, exterieur: ids };
+        }
+        return { ...m, racine: { ...m.racine, sommets, faces } };
+      };
+      const mesurer = (m: Modele) => {
+        const t = performance.now(), s = preparerScenePresentation(m, { budget: 1e6 });
+        return { ms: performance.now() - t, aire: aires(s.complete), laissees: s.rapport.doublesLaissees };
+      };
+      // 1 600 faces libres dans un même plan, qui se recouvrent de moitié avec leurs voisines : union de 40 × 40 pas de 0,25 m.
+      const a = mesurer(carreaux(40, 0.25));
+      expect(a.aire).toBeCloseTo((40 * 0.25 + 0.25) ** 2, 2);
+      // 4 000 socles posés sur une même face de 40 × 40 m.
+      const sol = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(40, 0, 0), v3(0, 40, 0)).modele;
+      const b = mesurer(dalles(sol, Array.from({ length: 4000 }, (_, i) => [0.1 + (i % 64) * 0.6, 0.4 + (i % 64) * 0.6, 0.1 + Math.floor(i / 64) * 0.6, 0.4 + Math.floor(i / 64) * 0.6, 0, 0.5] as const)));
+      expect(b.aire).toBeCloseTo(1600 - 4000 * 0.09, 1);
+      expect([a.laissees, b.laissees]).toEqual([0, 0]);
+      // Avant la grille : 5 s et 9 s sur le même poste, moins d'une seconde depuis ; la marge couvre une machine chargée.
+      expect(Math.max(a.ms, b.ms)).toBeLessThan(4000);
+    }, 20000);
+
     it("une face libre qui porte une matière n'est jamais retirée, même recouverte", () => {
       let m = maison();
       m = modifierAnnotations(m, (a) => void (a.materiaux["bois"] = { id: "bois", nom: "Bois", couleur: "#805030" })).modele;
@@ -335,6 +367,14 @@ describe("scène de présentation", () => {
       const c = coupes(etages([SOL, [0, 6, 0, 4, 2.7, 3]]));
       expect(c["R+1"]).toBeCloseTo(2.69, 6);
       expect(c["R+2"]).toBe(6);
+    });
+
+    it("un grand terrain au niveau de l'étage n'est pas pris pour son plancher, avec ou sans local", () => {
+      const terrain = (m: Modele) => ajouterRectangle(m, v3(-10, -10, 0), v3(30, 0, 0), v3(0, 30, 0)).modele;
+      const m = etages([SOL, [0, 6, 0, 4, 2.7, 3], [0, 0.2, 0, 4, 0, 3], [5.8, 6, 0, 4, 0, 3]]);
+      expect(coupes(terrain(m))["R+1"]).toBeCloseTo(2.69, 6);
+      const sansLocaux = modifierAnnotations(terrain(m), (a) => void (a.locaux = {})).modele;
+      expect(coupes(sansLocaux)["R+1"]).toBeCloseTo(2.69, 6);
     });
 
     it("dalles de hauteurs différentes : la plus basse qui couvre l'étage, jamais un palier isolé", () => {

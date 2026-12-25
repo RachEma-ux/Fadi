@@ -125,97 +125,233 @@ const cases = (n: P, d: number): readonly [number, number, number, number] => {
   return [Math.round(n[0] * s * 50), Math.round(n[1] * s * 50), Math.round(n[2] * s * 50), Math.round((d * s) / (2 * ECART_PLAN))];
 };
 
+/** Boîte à deux axes : x bas, y bas, x haut, y haut. */
+type Boite = readonly [number, number, number, number];
+const boiteDe = (p: readonly P2[]): Boite => {
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const [x, y] of p) {
+    if (x < a) a = x;
+    if (y < b) b = y;
+    if (x > c) c = x;
+    if (y > d) d = y;
+  }
+  return [a, b, c, d];
+};
+/** Un contact de moins d'un dixième de millimètre n'est pas un recouvrement. */
+const seTouchent = (a: Boite, b: Boite): boolean => a[0] < b[2] - 1e-4 && b[0] < a[2] - 1e-4 && a[1] < b[3] - 1e-4 && b[1] < a[3] - 1e-4;
+
+interface Couvrante {
+  readonly t: Triangle;
+  /** Rang d'une face nue parmi les faces nues, −1 pour les autres surfaces. */
+  readonly rang: number;
+  readonly boite: Boite;
+}
+interface Plan {
+  readonly axes: readonly [number, number];
+  readonly entrees: Couvrante[];
+  /** Grille posée à la première recherche : surfaces par case, et surfaces trop grandes pour y entrer. */
+  grille?: { readonly pas: number; readonly cases: Map<string, Couvrante[]>; readonly grandes: Couvrante[] };
+}
+
+/** Surfaces rangées par plan puis par emprise : une recherche ne lit que celles qui touchent la surface donnée. */
+class SurfacesParPlan {
+  private readonly plans = new Map<string, Plan>();
+  private readonly voisins = new Map<string, Plan[]>();
+
+  ajouter(t: Triangle, rang: number): void {
+    const cle = cases(t.n, scalaire(t.n, t.s[0])).join();
+    let p = this.plans.get(cle);
+    if (!p) {
+      const [x, y, z] = t.n.map(Math.abs) as [number, number, number];
+      this.plans.set(cle, (p = { axes: z >= x && z >= y ? [0, 1] : y >= x ? [0, 2] : [1, 2], entrees: [] }));
+    }
+    p.entrees.push({ t, rang, boite: boiteDe(t.s.map((q) => [q[p.axes[0]]!, q[p.axes[1]]!] as const)) });
+  }
+
+  /** Surfaces du plan de `t` dont l'emprise touche la sienne, des plus grandes aux plus petites. */
+  chercher(t: Triangle, rang: number): Triangle[] {
+    const [a, b, c, d] = cases(t.n, scalaire(t.n, t.s[0]));
+    const cle = [a, b, c, d].join();
+    let plans = this.voisins.get(cle);
+    if (!plans) {
+      plans = [];
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (let h = -1; h <= 1; h++) {
+        const p = this.plans.get([a + i, b + j, c + k, d + h].join());
+        if (p) plans.push(p);
+      }
+      this.voisins.set(cle, plans);
+    }
+    const vues = new Set<Couvrante>();
+    for (const p of plans) {
+      const boite = boiteDe(t.s.map((q) => [q[p.axes[0]]!, q[p.axes[1]]!] as const));
+      const { pas, cases: g, grandes } = (p.grille ??= grilleDe(p.entrees));
+      const voir = (l: readonly Couvrante[]) => {
+        for (const x of l) if (x.rang < rang && seTouchent(x.boite, boite)) vues.add(x);
+      };
+      voir(grandes);
+      const [x0, y0, x1, y1] = boite.map((v) => Math.floor(v / pas)) as [number, number, number, number];
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) > g.size) for (const l of g.values()) voir(l);
+      else for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) voir(g.get(`${x},${y}`) ?? []);
+    }
+    return [...vues]
+      .map((x) => x.t)
+      .filter((x) => Math.abs(scalaire(x.n, t.n)) >= COS_PARALLELE && x.s.every((q) => Math.abs(scalaire(moins(q, t.s[0]), t.n)) <= ECART_PLAN))
+      .sort((x, y) => y.aire - x.aire);
+  }
+}
+
+/** Une surface qui prendrait plus de cases que cela se range à part. */
+const CASES_MAX = 64;
+function grilleDe(entrees: readonly Couvrante[]): NonNullable<Plan["grille"]> {
+  const pas = Math.max(0.05, Math.sqrt(entrees.reduce((s, x) => s + (x.boite[2] - x.boite[0]) * (x.boite[3] - x.boite[1]), 0) / Math.max(1, entrees.length)));
+  const parCase = new Map<string, Couvrante[]>(), grandes: Couvrante[] = [];
+  for (const e of entrees) {
+    const [x0, y0, x1, y1] = e.boite.map((v) => Math.floor(v / pas)) as [number, number, number, number];
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > CASES_MAX) grandes.push(e);
+    else
+      for (let x = x0; x <= x1; x++)
+        for (let y = y0; y <= y1; y++) {
+          const l = parCase.get(`${x},${y}`);
+          if (l) l.push(e);
+          else parCase.set(`${x},${y}`, [e]);
+        }
+  }
+  return { pas, cases: parCase, grandes };
+}
+
+interface Masque {
+  readonly t: readonly P2[];
+  readonly boite: Boite;
+}
+/** Au-delà, la surface se découpe d'abord en deux : chaque moitié ne voit que les masques qui la touchent. */
+const MASQUES_MAX = 48;
+/** Au-delà, le reste d'une surface est trop morcelé : elle est laissée entière et comptée. */
+const MORCEAUX_MAX = 2000;
+
+/** Parts de `p` hors de tous les masques ; `null` si rien ne la recouvre ; `"morcelee"` au-delà de la limite. */
+function horsDesMasques(p: readonly P2[], masques: readonly Masque[]): P2[][] | null | "morcelee" {
+  if (masques.length > MASQUES_MAX) {
+    const [x0, y0, x1, y1] = boiteDe(p);
+    const [a, b]: [P2, P2] = x1 - x0 > y1 - y0 ? [[(x0 + x1) / 2, y0], [(x0 + x1) / 2, y1]] : [[x0, (y0 + y1) / 2], [x1, (y0 + y1) / 2]];
+    const moities = couper(p, a, b).filter(compte).map((m) => ({ m, l: masques.filter((x) => seTouchent(x.boite, boiteDe(m))) }));
+    if (moities.length === 2 && moities.every((x) => x.l.length < 0.8 * masques.length)) {
+      const sortie: P2[][] = [];
+      let touche = false;
+      for (const { m, l } of moities) {
+        const r = horsDesMasques(m, l);
+        if (r === "morcelee") return r;
+        if (r) touche = true;
+        sortie.push(...(r ?? [[...m]]));
+      }
+      return touche ? sortie : null;
+    }
+  }
+  let morceaux: { readonly p: P2[]; readonly boite: Boite }[] = [{ p: [...p], boite: boiteDe(p) }];
+  let touche = false;
+  for (const x of masques) {
+    morceaux = morceaux.flatMap((m) => {
+      const r = seTouchent(m.boite, x.boite) ? retrancher(m.p, x.t) : null;
+      if (!r) return [m];
+      touche = true;
+      return r.map((q) => ({ p: q, boite: boiteDe(q) }));
+    });
+    if (!morceaux.length) break;
+    if (morceaux.length > MORCEAUX_MAX) return "morcelee";
+  }
+  return touche ? morceaux.map((m) => m.p) : null;
+}
+
+export interface SurfacesSansDouble {
+  readonly tableaux: Tableau[];
+  /** Surface retirée (m²). */
+  readonly retiree: number;
+  /** Triangles laissés entiers : trop morcelés pour être découpés. */
+  readonly laissees: number;
+}
+
 /**
  * Retire des faces libres sans matière la part recouverte par une autre surface du même plan (la face d'un local sur le
  * dessus de sa dalle). Les deux surfaces s'afficheraient l'une à travers l'autre, par taches. La part non recouverte reste.
- * Rend les tableaux à écrire et la surface retirée (m²).
  */
-export function retirerSurfacesEnDouble(json: Json, tableaux: readonly Tableau[]): { readonly tableaux: Tableau[]; readonly retiree: number } {
+export function retirerSurfacesEnDouble(json: Json, tableaux: readonly Tableau[]): SurfacesSansDouble {
   const sortie = tableaux.slice();
   const poses = [...posesDe(json)];
   const libre = poses.find((p) => p.noeud["name"] === NOM_GEOMETRIE_LIBRE && !p.noeud["extras"]);
   const mesh = libre && (json["meshes"] as Json[])[libre.noeud["mesh"] as number]!;
   const nues = ((mesh?.["primitives"] ?? []) as Json[]).filter((p) => p["material"] === undefined);
-  if (!libre || !nues.length) return { tableaux: sortie, retiree: 0 };
-  const parPlan = new Map<string, Triangle[]>();
-  const couvrir = (t: Triangle) => {
-    const c = cases(t.n, scalaire(t.n, t.s[0])).join();
-    const l = parPlan.get(c);
-    if (l) l.push(t);
-    else parPlan.set(c, [t]);
-  };
+  if (!libre || !nues.length) return { tableaux: sortie, retiree: 0, laissees: 0 };
   // Couvrent une face libre nue : les objets, les faces libres qui portent une matière, puis chaque face nue déjà traitée.
-  for (const p of poses) for (const t of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice, p === libre ? (x) => x["material"] !== undefined : undefined)) couvrir(t);
-  const [ox, oy, oz] = [libre.matrice[12]!, libre.matrice[13]!, libre.matrice[14]!];
-  let retiree = 0;
-  for (const pr of nues) {
+  const surfaces = new SurfacesParPlan();
+  for (const p of poses) for (const t of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice, p === libre ? (x) => x["material"] !== undefined : undefined)) surfaces.ajouter(t, -1);
+  let rang = 0;
+  const aTraiter = nues.map((pr) => {
+    const idx = tableaux[pr["indices"] as number]!, p = tableaux[(pr["attributes"] as Json)["POSITION"] as number]!;
+    const l: { readonly ids: readonly [number, number, number]; readonly t: Triangle | null; readonly rang: number }[] = [];
+    for (let i = 0; i + 2 < idx.length; i += 3) {
+      const ids = [idx[i]!, idx[i + 1]!, idx[i + 2]!] as const;
+      const s = ids.map((k) => appliquer(libre.matrice, p[3 * k]!, p[3 * k + 1]!, p[3 * k + 2]!)) as unknown as [P, P, P];
+      const n = produit(moins(s[1], s[0]), moins(s[2], s[0])), a = Math.hypot(...n);
+      const t: Triangle | null = a > 1e-10 ? { s, n: [n[0] / a, n[1] / a, n[2] / a], aire: a / 2 } : null;
+      if (t) surfaces.ajouter(t, rang);
+      l.push({ ids, t, rang: rang++ });
+    }
+    return { pr, l };
+  });
+  let retiree = 0, laissees = 0;
+  for (const { pr, l } of aTraiter) {
     const ip = (pr["attributes"] as Json)["POSITION"] as number, inn = (pr["attributes"] as Json)["NORMAL"] as number, ii = pr["indices"] as number;
-    const p = tableaux[ip]!, nm = tableaux[inn]!, idx = tableaux[ii]!;
+    const p = tableaux[ip]!, nm = tableaux[inn]!;
     const np: number[] = Array.from(p), nn: number[] = Array.from(nm), ni: number[] = [];
     let change = false;
-    for (let t = 0; t + 2 < idx.length; t += 3) {
-      const ids = [idx[t]!, idx[t + 1]!, idx[t + 2]!];
-      const s = ids.map((i) => [p[3 * i]! + ox, p[3 * i + 1]! + oy, p[3 * i + 2]! + oz] as P);
-      const e = moins(s[1]!, s[0]!), n0 = produit(e, moins(s[2]!, s[0]!)), l = Math.hypot(...n0);
-      if (!(l > 1e-10)) {
+    for (const { ids, t, rang: r } of l) {
+      const autres = t ? surfaces.chercher(t, r) : [];
+      if (!t || !autres.length) {
         ni.push(...ids);
         continue;
       }
-      const n: P = [n0[0] / l, n0[1] / l, n0[2] / l], le = Math.hypot(...e);
-      const u: P = [e[0] / le, e[1] / le, e[2] / le], v = produit(n, u);
+      const e = moins(t.s[1], t.s[0]), le = Math.hypot(...e);
+      const u: P = [e[0] / le, e[1] / le, e[2] / le], v = produit(t.n, u);
       const plan = (q: P): P2 => {
-        const r = moins(q, s[0]!);
-        return [scalaire(r, u), scalaire(r, v)];
+        const w = moins(q, t.s[0]);
+        return [scalaire(w, u), scalaire(w, v)];
       };
-      let morceaux: P2[][] = [s.map(plan)];
-      const avant = l / 2;
-      const [a, b, c, d] = cases(n, scalaire(n, s[0]!));
-      const vus = new Set<Triangle>();
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (let h = -1; h <= 1; h++)
-        for (const x of parPlan.get([a + i, b + j, c + k, d + h].join()) ?? []) vus.add(x);
-      let touche = false;
-      for (const x of vus) {
-        if (Math.abs(scalaire(x.n, n)) < COS_PARALLELE || x.s.some((q) => Math.abs(scalaire(moins(q, s[0]!), n)) > ECART_PLAN)) continue;
+      const masques = autres.map((x) => {
         const q = x.s.map(plan);
         if (aire2(q) < 0) q.reverse();
-        morceaux = morceaux.flatMap((m) => {
-          const r = retrancher(m, q);
-          if (r) touche = true;
-          return r ?? [m];
-        });
-        if (!morceaux.length) break;
-      }
-      couvrir({ s: s as [P, P, P], n, aire: l / 2 });
-      const apres = morceaux.reduce((z, m) => z + Math.abs(aire2(m)), 0);
-      if (!touche || avant - apres < AIRE_MIN) {
+        return { t: q, boite: boiteDe(q) };
+      });
+      const morceaux = horsDesMasques(t.s.map(plan), masques);
+      if (morceaux === "morcelee") laissees++;
+      const apres = Array.isArray(morceaux) ? morceaux.reduce((z, m) => z + Math.abs(aire2(m)), 0) : t.aire;
+      if (!Array.isArray(morceaux) || t.aire - apres < AIRE_MIN) {
         ni.push(...ids);
         continue;
       }
       change = true;
-      retiree += avant - apres;
+      retiree += t.aire - apres;
       for (const m of morceaux) {
         const base = np.length / 3;
-        for (const [x, y] of m) {
-          np.push(...[0, 1, 2].map((k) => p[3 * ids[0]! + k]! + x * u[k]! + y * v[k]!));
-          nn.push(...[0, 1, 2].map((k) => nm[3 * ids[0]! + k]!));
+        for (const [x, y] of m) for (let k = 0; k < 3; k++) {
+          np.push(p[3 * ids[0] + k]! + x * u[k]! + y * v[k]!);
+          nn.push(nm[3 * ids[0] + k]!);
         }
         for (let k = 1; k + 1 < m.length; k++) ni.push(base, base + k, base + k + 1);
       }
     }
     if (!change) continue;
     // Sommets encore employés seulement.
-    const rang = new Map<number, number>();
-    const idx2 = ni.map((i) => rang.get(i) ?? (rang.set(i, rang.size), rang.size - 1));
-    const garder = (l: readonly number[]) => Float32Array.from([...rang.keys()].flatMap((i) => [l[3 * i]!, l[3 * i + 1]!, l[3 * i + 2]!]));
+    const rangs = new Map<number, number>();
+    const idx2 = ni.map((i) => rangs.get(i) ?? (rangs.set(i, rangs.size), rangs.size - 1));
+    const garder = (q: readonly number[]) => Float32Array.from([...rangs.keys()].flatMap((i) => [q[3 * i]!, q[3 * i + 1]!, q[3 * i + 2]!]));
     sortie[ip] = garder(np);
     sortie[inn] = garder(nn);
     sortie[ii] = Uint32Array.from(idx2);
   }
   // Une primitive vidée ne s'écrit pas en glTF ; un nœud sans maillage, si.
-  const restent = ((mesh!["primitives"] as Json[]).filter((x) => sortie[x["indices"] as number]!.length > 0));
+  const restent = (mesh!["primitives"] as Json[]).filter((x) => sortie[x["indices"] as number]!.length > 0);
   if (restent.length) mesh!["primitives"] = restent;
   else delete libre.noeud["mesh"];
-  return { tableaux: sortie, retiree };
+  return { tableaux: sortie, retiree, laissees };
 }
 
 /** Part du plancher de l'étage qu'une sous-face doit couvrir pour le fermer ; en dessous, c'est un palier, une poutre ou un linteau. */
@@ -227,15 +363,24 @@ const JEU_COUPE = 0.01;
  * Hauteur où couper la vue d'un étage : juste sous la plus basse des dalles qui le ferment, lue dans la géométrie. Une dalle
  * est un objet qui a un dessous horizontal dans la moitié haute de l'étage et un dessus au plus haut de l'étage ou plus haut ;
  * une sous-face qui couvre moins du quart du plancher (palier, poutre, linteau) ne compte pas. `null` : aucune dalle au-dessus.
+ * `surface` : surface des locaux de l'étage (m²) ; sans local, le plancher se lit dans la géométrie, borné à l'emprise des
+ * ouvrages debout dans l'étage : un terrain au même niveau n'est pas un plancher.
  */
-export function coupesDesEtages(json: Json, tableaux: readonly Tableau[], etages: readonly { readonly altitude: number; readonly hauteur: number }[]): (number | null)[] {
+export function coupesDesEtages(json: Json, tableaux: readonly Tableau[], etages: readonly { readonly altitude: number; readonly hauteur: number; readonly surface?: number }[]): (number | null)[] {
   if (!etages.length) return [];
   const dessus = new Map<number, number>();
   const objets: { readonly bas: Map<number, number>; readonly haut: number }[] = [];
+  const debout: { readonly z0: number; readonly z1: number; readonly boite: Boite }[] = [];
   for (const p of posesDe(json)) {
     const bas = new Map<number, number>();
-    let haut = -Infinity;
+    let haut = -Infinity, z0 = Infinity, z1 = -Infinity;
+    const coins: P2[] = [];
     for (const t of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice)) {
+      for (const [x, y, z] of t.s) {
+        coins.push([x, y]);
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
+      }
       if (Math.abs(t.n[2]) < 0.999) continue;
       const z = Math.round(t.s[0][2] * 1000);
       if (t.n[2] > 0) {
@@ -243,17 +388,20 @@ export function coupesDesEtages(json: Json, tableaux: readonly Tableau[], etages
         dessus.set(z, (dessus.get(z) ?? 0) + t.aire);
       } else bas.set(z, (bas.get(z) ?? 0) + t.aire);
     }
+    debout.push({ z0, z1, boite: boiteDe(coins) });
     if (bas.size && haut > -Infinity) objets.push({ bas, haut });
   }
-  return etages.map(({ altitude, hauteur }) => {
+  return etages.map(({ altitude, hauteur, surface }) => {
     const sommet = altitude + hauteur;
     const dessous = new Map<number, number>();
     for (const o of objets) {
       if (o.haut < sommet - 0.1) continue;
       for (const [z, a] of o.bas) if (z / 1000 > altitude + hauteur / 2 && z / 1000 < sommet - ECART_PLAN) dessous.set(z, (dessous.get(z) ?? 0) + a);
     }
-    // Plancher de l'étage : la plus grande surface horizontale à son altitude ; sans plancher, la plus grande sous-face.
-    const plancher = Math.max(0, ...[...dessus].filter(([z]) => Math.abs(z / 1000 - altitude) <= 0.1).map(([, a]) => a)) || Math.max(0, ...dessous.values());
+    const milieu = altitude + hauteur / 2;
+    const boites = debout.filter((o) => o.z0 < milieu && o.z1 > milieu).map((o) => o.boite);
+    const emprise = boites.length ? (([x0, y0, x1, y1]: Boite) => (x1 - x0) * (y1 - y0))(boiteDe(boites.flatMap(([x0, y0, x1, y1]): P2[] => [[x0, y0], [x1, y1]]))) : Infinity;
+    const plancher = surface || Math.min(emprise, Math.max(0, ...[...dessus].filter(([z]) => Math.abs(z / 1000 - altitude) <= 0.1).map(([, a]) => a))) || Math.max(0, ...dessous.values());
     const dalles = [...dessous].filter(([, a]) => a >= PART_DALLE * plancher).map(([z]) => z);
     return dalles.length ? Math.min(...dalles) / 1000 - JEU_COUPE : null;
   });
