@@ -16,7 +16,7 @@ import { copierAuTour, uneCopieParCompte } from "../lib/copies-projet.js";
 import { FORMES } from "../lib/position-formes.js";
 import { positionReservee, sansPosition } from "../lib/position-projet.js";
 import { APPLICATION_VERSION, ArchiveModeleError, SOURCE_VERSION, exportProjectArchive, importProjectArchive, preparerArchiveProjet } from "../lib/project-archive.js";
-import { ecrireArchive } from "../lib/archive-flux.js";
+import { composerArchive } from "../lib/archive-flux.js";
 import { StudioArchiveError } from "../lib/studio-archive.js";
 import { seesTeam } from "../lib/audience.js";
 import { parcoursStepsRouter } from "./parcours-steps.js";
@@ -215,13 +215,18 @@ projectsRouter.get("/:projectId/archive", async (req, res) => {
   if (!project) return;
   const now = new Date();
   const { archive, pieces } = await preparerArchiveProjet(db, project, now.toISOString(), { teamThreads: seesTeam(project.role) });
-  await recordProducedDocument(db, project.id, { kind: "archive-projet", label: "Sauvegarde du projet (JSON)", fileName: archiveFileName(project.name), modelRevision: project.modelRevision, inputHash: archiveHash(project, await loadStepContext(db, project)), stepNumber: null }, now);
+  const { taille, ecrire } = composerArchive(archive, pieces);
+  const empreinte = archiveHash(project, await loadStepContext(db, project));
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="${archiveFileName(project.name)}"`);
   res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Length", taille);
+  if (req.method === "HEAD") return void res.end();
+  // Inscrite au registre des documents seulement si toutes ses pièces sont écrites.
+  const inscrire = async () => { await recordProducedDocument(db, project.id, { kind: "archive-projet", label: "Sauvegarde du projet (JSON)", fileName: archiveFileName(project.name), modelRevision: project.modelRevision, inputHash: empreinte, stepNumber: null }, now); };
   // En-têtes partis, un code d'erreur n'est plus possible : une pièce illisible coupe le téléchargement, que le navigateur
   // dit échoué, au lieu de rendre une archive incomplète.
-  await pipeline(Readable.from(ecrireArchive(archive, pieces)), res).catch((e: unknown) => {
+  await pipeline(Readable.from(ecrire(inscrire)), res).catch((e: unknown) => {
     // Lecteur parti avant la fin : rien à signaler.
     if ((e as { code?: string }).code === "ERR_STREAM_PREMATURE_CLOSE") return;
     // eslint-disable-next-line no-console

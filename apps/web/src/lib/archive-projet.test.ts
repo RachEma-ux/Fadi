@@ -23,4 +23,20 @@ describe("sauvegarde d'un projet reçue par l'écran", () => {
     repondre('{"error":"x","message":"Projet fermé."}', { status: 403 });
     await expect(api.getProjectArchive("p")).rejects.toMatchObject({ status: 403, serverMessage: "Projet fermé." });
   });
+
+  it("annonce l'avancement quand la longueur est connue, et rien sinon", async () => {
+    const corps = '{\n  "kind": "fadi-project-archive"\n}', suivi: (number | null)[] = [];
+    repondre(corps, { headers: { "content-length": String(corps.length) } });
+    await api.getProjectArchive("p", (n) => suivi.push(n));
+    expect(suivi.at(-1)).toBe(100);
+    repondre(corps, { headers: { "content-length": "12", "content-encoding": "gzip" } });
+    await api.getProjectArchive("p", (n) => suivi.push(n));
+    expect(suivi.at(-1)).toBeNull();
+  });
+
+  it("dit que l'appareil manque de mémoire quand le navigateur ne peut pas garder l'archive", async () => {
+    repondre('{\n  "kind": "fadi-project-archive"\n}');
+    vi.stubGlobal("Blob", class { constructor() { throw new RangeError("Array buffer allocation failed"); } });
+    await expect(api.getProjectArchive("p")).rejects.toMatchObject({ code: "archive_appareil" });
+  });
 });

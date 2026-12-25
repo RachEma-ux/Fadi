@@ -17,13 +17,15 @@ function enregistrer(blob: Blob, nom: string): void {
 
 export function SaveProjectButton({ projectId }: { projectId: string }) {
   const [busy, setBusy] = useState(false);
+  const [pourcent, setPourcent] = useState<number | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
   async function sauvegarder() {
     setBusy(true);
+    setPourcent(null);
     setErreur(null);
     try {
-      const { blob, nom } = await api.getProjectArchive(projectId);
+      const { blob, nom } = await api.getProjectArchive(projectId, setPourcent);
       enregistrer(blob, nom);
     } catch (err) {
       setErreur((err instanceof ApiError ? err.serverMessage : null) ?? "La sauvegarde n’a pas pu être préparée : aucun fichier n’a été enregistré. Relancez-la.");
@@ -35,7 +37,7 @@ export function SaveProjectButton({ projectId }: { projectId: string }) {
   return (
     <>
       <button type="button" className="button-secondary" disabled={busy} onClick={() => void sauvegarder()}>
-        {busy ? "Sauvegarde en préparation…" : "Sauvegarder projet JSON"}
+        {busy ? (pourcent === null ? "Préparation de l’archive…" : `Archive reçue à ${pourcent} %`) : "Sauvegarder projet JSON"}
       </button>
       {erreur && <p role="alert" className="h7-error" style={{ order: 1, flexBasis: "100%", margin: 0 }}>{erreur}</p>}
     </>

@@ -23294,5 +23294,8 @@
  "Sauvegarde en préparation…": "Preparing the backup…",
  "L’archive est arrivée incomplète : aucun fichier n’a été enregistré. Relancez la sauvegarde.": "The archive arrived incomplete: no file was saved. Start the backup again.",
  "La sauvegarde n’a pas pu être préparée : aucun fichier n’a été enregistré. Relancez-la.": "The backup could not be prepared: no file was saved. Start it again.",
- "Cette archive de projet est incomplète ou abîmée : rien n'a été importé. Sauvegardez de nouveau le projet d'origine, puis importez le nouveau fichier.": "This project archive is incomplete or damaged: nothing was imported. Save the original project again, then import the new file."
+ "Cette archive de projet est incomplète ou abîmée : rien n'a été importé. Sauvegardez de nouveau le projet d'origine, puis importez le nouveau fichier.": "This project archive is incomplete or damaged: nothing was imported. Save the original project again, then import the new file.",
+ "Préparation de l’archive…": "Preparing the archive…",
+ "Archive reçue à {0} %": "Archive received: {0}%",
+ "Cet appareil n’a pas assez de mémoire libre pour garder l’archive : aucun fichier n’a été enregistré. Fermez d’autres pages, ou lancez la sauvegarde depuis un ordinateur.": "This device does not have enough free memory to hold the archive: no file was saved. Close other pages, or start the backup from a computer."
 }
