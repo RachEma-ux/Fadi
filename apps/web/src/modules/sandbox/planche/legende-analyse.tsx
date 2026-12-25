@@ -2,14 +2,24 @@
  * Superpositions d'analyse dans la vue de la Planche (A11) : lecture des résultats F17 par le service commun du moteur 3D,
  * légende posée au-dessus de ce qui flotte en bas de la vue.
  */
-import { PALETTE_ANALYSE, type FaceAnalyse, type ResultatIrradiation } from "@parcours/sandbox-planche-model";
+import { PALETTE_ANALYSE, type FaceAnalyse, type PeriodeOmbreVoisins, type ResultatIrradiation, type ResultatOmbresCumulees, type ResultatOmbreVoisins } from "@parcours/sandbox-planche-model";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { LegendeSuperposition, type TextesLegende } from "../../../components/superpositions/LegendeSuperposition";
 import type { SurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import type { EntreeSuperposition, Superposition } from "../../../lib/moteur-3d/superpositions";
 import { t } from "../messages";
+import { type CarteVoisins, COULEUR_SANS_OMBRE, valeursCarteVoisins } from "./ombre-voisins-ui";
 import { nombreF17 } from "./panneaux-f17";
 import "./legende-analyse.css";
+
+/** Limites communes aux calculs natifs du soleil. */
+const horsCalculSoleil = () => [t("planche.superposition.hors.relief"), t("planche.superposition.hors.batiments"), t("planche.superposition.hors.conformite")];
+
+type Normales = readonly Pick<FaceAnalyse, "normale">[];
+type Grille = readonly (readonly { readonly position: FaceAnalyse["normale"]; readonly aire: number }[])[];
+
+const pointsDe = (grille: Grille, faces: Normales, valeurs: readonly (readonly number[])[]): EntreeSuperposition["points"] =>
+  grille.flatMap((points, i) => points.map((p, k) => ({ position: p.position, normale: faces[i]!.normale, aire: p.aire, valeur: valeurs[i]![k]! })));
 
 export function entreeHeures(s: SurcoucheF17): EntreeSuperposition {
   return {
@@ -17,13 +27,13 @@ export function entreeHeures(s: SurcoucheF17): EntreeSuperposition {
     titre: t("planche.f17.heures.section"),
     unite: t("planche.superposition.unite.heures"),
     source: s.provenance.reference,
-    horsCalcul: [t("planche.superposition.hors.relief"), t("planche.superposition.hors.batiments"), t("planche.superposition.hors.conformite")],
-    palette: s.palette,
+    horsCalcul: horsCalculSoleil(),
+    palette: PALETTE_ANALYSE,
     points: s.faces.flatMap((f) => f.etat === "evalue" ? f.points.map((p) => ({ position: p.position, normale: f.normale, aire: p.aire, valeur: p.heuresParJour })) : []),
   };
 }
 
-export function entreeIrradiation(r: ResultatIrradiation, faces: readonly Pick<FaceAnalyse, "normale">[], revision: object): EntreeSuperposition {
+export function entreeIrradiation(r: ResultatIrradiation, faces: Normales, revision: object): EntreeSuperposition {
   return {
     revision,
     titre: t("planche.f17.irradiation.section"),
@@ -31,7 +41,35 @@ export function entreeIrradiation(r: ResultatIrradiation, faces: readonly Pick<F
     source: r.meteo.source,
     horsCalcul: [...(r.reflechiEvalue ? [] : [t("planche.superposition.hors.reflechi")]), t("planche.superposition.hors.conformite")],
     palette: PALETTE_ANALYSE,
-    points: r.grille.flatMap((points, i) => points.map((p, k) => ({ position: p.position, normale: faces[i]!.normale, aire: p.aire, valeur: r.valeurs[i]![k]! }))),
+    points: pointsDe(r.grille, faces, r.valeurs),
+  };
+}
+
+/** Part du temps de soleil levé passée à l'ombre, en %. */
+export function entreeCumul(r: ResultatOmbresCumulees, faces: Normales, revision: object): EntreeSuperposition {
+  return {
+    revision,
+    titre: t("planche.f17.cumul.legende"),
+    unite: "%",
+    source: t("planche.f17.heures.provenance-native"),
+    horsCalcul: horsCalculSoleil(),
+    palette: PALETTE_ANALYSE,
+    points: pointsDe(r.ensoleillement.grille, faces, r.parts.map((parts) => parts.map((part) => part * 100))),
+  };
+}
+
+/** Carte d'une date de l'ombre sur les voisins : un point sans ombre ajoutée vaut zéro et reste hors des classes. */
+export function entreeVoisins(grille: ResultatOmbreVoisins["grille"], periode: PeriodeOmbreVoisins, carte: CarteVoisins, faces: Normales, revision: object): EntreeSuperposition {
+  const { valeurs, plage } = valeursCarteVoisins(periode, carte);
+  return {
+    revision,
+    titre: t(carte === "ajoutee" ? "planche.f17.voisins.carte.ajoutee" : "planche.f17.heures.section"),
+    unite: t("planche.superposition.unite.heures"),
+    source: t("planche.f17.heures.provenance-native"),
+    horsCalcul: horsCalculSoleil(),
+    palette: PALETTE_ANALYSE,
+    ...(plage ? { plage } : { aPart: { valeur: 0, texte: t("planche.f17.voisins.sans-ombre"), couleur: COULEUR_SANS_OMBRE } }),
+    points: pointsDe(grille, faces, valeurs),
   };
 }
 

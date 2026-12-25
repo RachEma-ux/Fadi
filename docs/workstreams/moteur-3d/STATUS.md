@@ -15,8 +15,8 @@ Mis à jour : 2026-12-22 (UTC).
 
 - **Écrit, non fusionné.** `lib/moteur-3d/superpositions.ts` reçoit le résultat d'une analyse (révision, unité, source, points)
   et rend la plage, les classes, les points sans valeur et les couleurs, ou le motif d'un refus. Légende commune dans
-  `components/superpositions/`. Branchés : irradiation et heures d'ensoleillement de la Planche. [Fiche](A11-SUPERPOSITIONS.md)
-- Reste : ombres cumulées et ombre sur les voisins, puis retrait de `LegendeAnalyse` et des calculs de couleurs en double.
+  `components/superpositions/`. Branchées : les quatre cartes solaires de la Planche (heures, irradiation, ombres cumulées,
+  ombre sur les voisins) ; `LegendeAnalyse` et les calculs de couleurs en double sont retirés. [Fiche](A11-SUPERPOSITIONS.md)
 
 ## Stock A7, A8, A13, A16a et A17 (22.12.2026)
 

@@ -185,8 +185,8 @@ check("Lot 5 : façade nord, aucune ombre ajoutée", (await ajoutee("0°")) === 
 check("Lot 5 : onglet de la date calculée", (await section.locator('[data-planche-voisins-onglet="12-21"]').getAttribute("aria-pressed")) === "true");
 check("Lot 5 : hypothèses écrites (dont l'état avant)", (await section.locator("[data-planche-voisins-hypotheses]").innerText()).includes("sans les objets du projet"));
 check("Lot 5 : conformité non évaluée", (await section.locator("[data-planche-voisins-conformite] b").innerText()).trim() === "non évaluée");
-const legende = page.locator("[data-planche-legende-analyse]");
-check("Lot 5 : légende de l'ombre ajoutée, cinq classes et « sans ombre ajoutée »", (await legende.locator("[data-planche-legende-classe]").count()) === 5 && (await legende.locator("[data-planche-legende-zero]").count()) === 1 && (await legende.innerText()).includes("Ombre ajoutée"));
+const legende = page.locator("[data-superposition]");
+check("Lot 5 : légende de l'ombre ajoutée, cinq classes et « sans ombre ajoutée »", (await legende.locator("[data-superposition-classe]").count()) === 5 && (await legende.locator("[data-superposition-a-part]").count()) === 1 && (await legende.innerText()).includes("Ombre ajoutée"));
 check("Lot 5 : affichage seul, le modèle n'est pas modifié", JSON.stringify(await modele()) === avantModele);
 await page.screenshot({ path: `${OUT}/3-carte-difference.png` });
 
@@ -194,7 +194,7 @@ await page.screenshot({ path: `${OUT}/3-carte-difference.png` });
 await section.locator('[data-planche-voisins-carte="avant"]').click();
 await page.waitForTimeout(200);
 const legendeAvant = await legende.innerText();
-check("Lot 5 : carte avant, légende des heures d'ensoleillement", legendeAvant.includes("Heures d'ensoleillement") && (await legende.locator("[data-planche-legende-zero]").count()) === 0, legendeAvant);
+check("Lot 5 : carte avant, légende des heures d'ensoleillement", legendeAvant.includes("Heures d'ensoleillement") && (await legende.locator("[data-superposition-a-part]").count()) === 0, legendeAvant);
 await section.locator('[data-planche-voisins-carte="apres"]').click();
 await page.waitForTimeout(200);
 check("Lot 5 : carte après, même légende que l'avant", (await legende.innerText()) === legendeAvant);
@@ -209,6 +209,16 @@ check("Lot 5 : comparaison au seuil saisi, jamais « conforme »", comparaison.i
 await section.screenshot({ path: `${OUT}/5-section-resultat.png` });
 
 // 7. Effacer la carte, puis projet vidé : « Calculer » refusé avec son motif.
+// Dessin modifié (annuler, rétablir) : la carte quitte la vue, qui dit pourquoi ; « Recalculer » la refait.
+await vue.focus();
+await page.keyboard.press("Control+z");
+const retiree = page.locator("[data-superposition-retiree]");
+await retiree.waitFor();
+await page.keyboard.press("Control+y");
+check("Lot 5 : carte périmée retirée, avec son motif", (await legende.count()) === 0 && (await retiree.innerText()).includes("Ombre sur les voisins") && (await retiree.locator('[role="status"]').innerText()).length > 10, await retiree.innerText());
+await retiree.locator("[data-planche-superposition-recalculer]").click();
+await legende.waitFor({ timeout: 60000 });
+check("Lot 5 : carte recalculée", (await retiree.count()) === 0 && (await legende.locator("[data-superposition-classe]").count()) === 5);
 await section.locator("[data-planche-voisins-effacer]").click();
 check("Lot 5 : carte effacée, légende retirée", (await legende.count()) === 0);
 await section.locator("[data-planche-voisins-vider-projet]").click();

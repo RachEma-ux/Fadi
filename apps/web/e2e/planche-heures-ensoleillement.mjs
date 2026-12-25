@@ -226,7 +226,7 @@ check("Lot 3 : conformité non évaluée", (await section.locator("[data-planche
 const legende = page.locator("[data-superposition]");
 check("Lot 3 : légende commune à cinq classes dans la vue", (await legende.locator("[data-superposition-classe]").count()) === 5);
 check("A11 : légende, plage avec unité, source et limites du calcul", /^\d+,\d à \d+,\d h\/j$/.test(await legende.locator("[data-superposition-plage]").innerText())
-  && (await legende.locator("[data-superposition-source]").innerText()) === "Calcul natif F17"
+  && (await legende.locator("[data-superposition-source]").innerText()) === "Calcul de la Planche"
   && (await legende.locator("[data-superposition-hors-calcul]").innerText()) === "relief lointain, bâtiments non modélisés, conformité");
 check("Lot 3 : affichage seul, le modèle n'est pas modifié", JSON.stringify(await modele()) === avantModele);
 await page.screenshot({ path: `${OUT}/3-carte-heures.png` });
@@ -295,7 +295,7 @@ await choixFace.selectOption(dessous);
 const zero = section.locator('[data-planche-heures-valeur-lue="evalue"]');
 check("A11 : sous-face évaluée à zéro", (await zero.innerText()) === "0,0 h/j");
 check("A11 : provenance du résultat calculé",
-  (await section.locator("[data-planche-heures-provenance]").innerText()).includes("Calcul natif F17"));
+  (await section.locator("[data-planche-heures-provenance]").innerText()).includes("Calcul de la Planche"));
 check("A11 : la lecture de la sous-face conserve cinq classes dans la vue",
   (await legende.locator("[data-superposition-classe]").count()) === 5);
 await page.screenshot({ path: `${OUT}/5-surcouche-a11-zero.png` });

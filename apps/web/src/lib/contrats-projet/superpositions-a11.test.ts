@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classesAnalyse, ensoleillement, instantsPeriode, MAX_POINTS_ANALYSE, PALETTE_ANALYSE, type DemandeEnsoleillement, type FaceAnalyse, type PeriodeAnalyse } from "@parcours/sandbox-planche-model";
+import { ensoleillement, instantsPeriode, MAX_POINTS_ANALYSE, type DemandeEnsoleillement, type FaceAnalyse, type PeriodeAnalyse } from "@parcours/sandbox-planche-model";
 import { lireSurcoucheF17 } from "./superpositions-a11";
 
 function temoin(horaires: Pick<PeriodeAnalyse, "de" | "a"> = { de: 0, a: 24 }) {
@@ -31,7 +31,7 @@ function calculTemoin(faces: readonly FaceAnalyse[], horaires: Pick<PeriodeAnaly
 }
 
 describe("A11 · lecture d'un résultat F17", () => {
-  it("conserve la provenance, les cinq classes natives et les coordonnées de la révision courante", () => {
+  it("conserve la provenance, les valeurs natives et les coordonnées de la révision courante", () => {
     const { lecture, portee } = temoin();
     const copie = structuredClone(lecture.resultat);
     const r = lireSurcoucheF17({ ...lecture, faces: [...lecture.faces].reverse() }, portee);
@@ -40,15 +40,12 @@ describe("A11 · lecture d'un résultat F17", () => {
     expect(r.valeur.provenance).toEqual(lecture.provenance);
     expect(r.valeur.provenance.revision).toBe(portee.revision);
     expect(r.valeur.conformite).toBe("non-evaluee");
-    expect(r.valeur.classes).toEqual(classesAnalyse(lecture.resultat.valeurs.flat().map((v) => v / lecture.resultat.jours)));
-    expect(r.valeur.palette).toEqual(PALETTE_ANALYSE);
 
     const toit = r.valeur.faces.find((face) => face.cle === "f-toiture");
     if (toit?.etat !== "evalue") throw new Error("toiture non évaluée");
     expect(toit.heuresParJour).toBeGreaterThan(0);
     expect(toit.normale).toEqual(lecture.faces[0]!.normale);
     expect(toit.points.map((p) => p.position)).toEqual(lecture.resultat.grille[0]!.map((p) => p.position));
-    expect(toit.points.every((p) => p.classe === 4)).toBe(true);
     expect(lecture.resultat).toEqual(copie);
   });
 
@@ -59,14 +56,14 @@ describe("A11 · lecture d'un résultat F17", () => {
     const dessous = complet.valeur.faces[1];
     if (dessous?.etat !== "evalue") throw new Error("sous-face non évaluée");
     expect(dessous.heuresParJour).toBe(0);
-    expect(dessous.points.every((p) => p.heuresParJour === 0 && p.classe === 0)).toBe(true);
+    expect(dessous.points.every((p) => p.heuresParJour === 0)).toBe(true);
 
     const faceSansGrille = { ...lecture.faces[1]!, exterieur: [], aire: 0 };
     const temoinSansGrille = calculTemoin([lecture.faces[0]!, faceSansGrille], { de: 0, a: 24 });
     const lacune = lireSurcoucheF17(temoinSansGrille.lecture, temoinSansGrille.portee);
     if (lacune.etat !== "evalue") throw new Error(lacune.motif);
     expect(lacune.valeur.faces[1]).toEqual({ cle: "f-dessous", objet: "Sous-face témoin", etat: "non-evalue", heuresParJour: null });
-    expect(lacune.valeur.classes.min).toBeGreaterThan(0);
+    expect(lacune.valeur.faces.every((f) => f.etat === "non-evalue" || f.points.every((p) => p.heuresParJour > 0))).toBe(true);
     expect(lacune.valeur.conformite).toBe("non-evaluee");
   });
 
