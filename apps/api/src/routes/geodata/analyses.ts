@@ -8,10 +8,11 @@ import { Router } from "express";
 import { z } from "zod";
 import {
   FORME_ANALYSE, nonEvalue, rubrique, type NomAnalyse, type PorteeAnalyse, type ResultatAnalyse, type RubriqueAnalyse,
-  type SourceAnalyse, type BilanVentG12,
+  type SourceAnalyse, type BilanVentG12, type BilanEnvironnement,
 } from "@parcours/geodata-model";
 import { espacePersonnel, introuvable, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { blocagesClimat, CLE_PLUIE } from "../../lib/geodata/climat.js";
+import { bilanEnvironnement } from "../../lib/geodata/environnement.js";
 import { blocagesMobilite } from "../../lib/geodata/mobilite.js";
 import { bilanVentG12 } from "../../lib/geodata/vent.js";
 import { statistiqueTerritoriale, type DemandeTerritoriale } from "../../lib/geodata/statistiques-territoriales.js";
@@ -167,4 +168,34 @@ export function resultatMobilite(blocages: readonly BlocageMobilite[]): Resultat
 
 analysesRouter.get("/analyses/mobilite", async (_req, res) => {
   res.json(await transaction(async (c) => resultatMobilite(await blocagesMobilite(c)), "lecture-coherente"));
+});
+
+// ——— G16 environnement (mention « non réglementaire », PLA-121) ———
+
+const CLE_OCCUPATION_SOL = "esa-worldcover-mar-occupation-sol";
+// Nombre décimal écrit en toutes lettres : un paramètre vide ou absent n'est jamais lu comme zéro.
+const decimal = (borne: number) => z.string().regex(/^-?\d+(\.\d+)?$/).transform(Number).pipe(z.number().min(-borne).max(borne));
+const point = z.strictObject({ lon: decimal(180), lat: decimal(90) });
+
+/** G16 : bruit, risques et couverture végétale « non évalué » ; l'occupation du sol est la classe au point, lue dans
+ * la seule édition WorldCover qualifiée. La mention « non réglementaire » accompagne toujours le résultat. */
+export function resultatEnvironnement(b: BilanEnvironnement): ResultatAnalyse {
+  const sol = b.occupationSol;
+  const occupation: RubriqueAnalyse = sol.etat === "classe dominante"
+    ? rubrique("occupation-sol", sol.valeur.libelle, null, [{ version: sol.source.version, empreinte: sol.source.empreinte,
+      periode: sol.source.periode, licence: sol.source.licence, attribution: sol.source.attribution }], "Classe absente ou ambiguë.")
+    : nonEvalue("occupation-sol", sol.motif);
+  return resultat("environnement", sol.etat === "classe dominante" ? { id: "g16.classe-au-point", version: "1" } : null,
+    { genre: "point", lon: b.longitude, lat: b.latitude }, [
+      nonEvalue("bruit", b.bruit.motif), nonEvalue("risques", b.risques.motif),
+      nonEvalue("couverture-vegetale", b.couvertureVegetale.motif), occupation,
+    ]);
+}
+
+analysesRouter.get("/analyses/environnement", async (req, res) => {
+  const saisie = point.safeParse(req.query);
+  if (!saisie.success) { res.status(400).json({ motif: "parametres-invalides" }); return; }
+  const { lon, lat } = saisie.data;
+  res.json(await transaction(async (c) => resultatEnvironnement(
+    await bilanEnvironnement(c, (await editionUnique(c, CLE_OCCUPATION_SOL)) ?? "", lon, lat)), "lecture-coherente"));
 });

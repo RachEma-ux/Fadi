@@ -8,6 +8,7 @@ vi.mock("../../lib/geodata/acces.js", async (original) => ({
   ...await original<object>(), espacePersonnel: async () => ({ id: "espace-test" }),
   transaction: async (f: (c: unknown) => unknown) => f({ query: db.query }),
 }));
+import { compresser } from "../../lib/geodata/raster.js";
 import { analysesRouter } from "./analyses.js";
 const app = express();
 app.use(express.json(), (req, _res, next) => { req.user = { id: "test" } as NonNullable<typeof req.user>; next(); }, analysesRouter);
@@ -87,4 +88,31 @@ it("G15 : mobilité « non évalué » (réseau, horaires), chaque source candid
   expect(r.rubriques[0].manques).toEqual(["MA-ROAD : Fiche active et archive vérifiable manquantes",
     "GL-OSM : Version de mobilité et droits par usage à qualifier"]);
   expect(r.rubriques[1].manques).toHaveLength(3);
+});
+
+const raster = { version: "wc", empreinte: sha, periode: "2021", attribution: "Attribution lue", licence: "Licence lue", precision: "10 m",
+  largeur: 2, hauteur: 1, ouest: 0, sud: 0, est: 2, nord: 1, nodata: -1, valeurs: compresser(Float32Array.of(1, -1)),
+  classes: [{ valeur: 1, libelle: "Classe lue en base" }] };
+
+it("G16 : environnement toujours « non réglementaire », classe au point lue dans la seule édition qualifiée", async () => {
+  db.query.mockResolvedValueOnce({ rows: [{ id: "wc" }] }).mockResolvedValueOnce({ rows: [raster] });
+  const r = (await request(app).get("/analyses/environnement?lon=0.5&lat=0.5").expect(200)).body;
+  expect(r).toMatchObject({ analyse: "environnement", mention: "non réglementaire", methode: { id: "g16.classe-au-point", version: "1" },
+    portee: { genre: "point", lon: 0.5, lat: 0.5 } });
+  expect(r.rubriques.map((x: { id: string }) => x.id)).toEqual(["bruit", "risques", "couverture-vegetale", "occupation-sol"]);
+  expect(r.rubriques[3]).toEqual({ id: "occupation-sol", etat: "évalué", valeur: "Classe lue en base", unite: null, motif: null, manques: [],
+    sources: [{ version: "wc", empreinte: sha, periode: "2021", licence: "Licence lue", attribution: "Attribution lue" }] });
+  for (const x of r.rubriques.slice(0, 3)) expect(x).toMatchObject({ etat: "non évalué", valeur: null });
+  expect(db.query.mock.calls[1]?.[1]).toEqual(["wc"]);
+});
+
+it("G16 : sans édition unique, tout est « non évalué » et la mention reste ; un point invalide répond 400", async () => {
+  db.query.mockResolvedValue({ rows: [] });
+  const r = (await request(app).get("/analyses/environnement?lon=1&lat=1").expect(200)).body;
+  expect(r).toMatchObject({ mention: "non réglementaire", methode: null });
+  expect(r.rubriques.every((x: { etat: string }) => x.etat === "non évalué")).toBe(true);
+  await request(app).get("/analyses/environnement?lon=1&lat=95").expect(400);
+  await request(app).get("/analyses/environnement?lon=x&lat=1").expect(400);
+  await request(app).get("/analyses/environnement?lon=&lat=1").expect(400);
+  await request(app).get("/analyses/environnement?lat=1").expect(400);
 });
