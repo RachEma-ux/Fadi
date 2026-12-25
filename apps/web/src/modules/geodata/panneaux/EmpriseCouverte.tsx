@@ -6,13 +6,12 @@
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, type VersionAdministree, type ZoneRecue } from "../client";
-import { LOCALE } from "../../../lib/i18n";
 import { cleBrouillonGarde } from "../../../lib/saisie-gardee";
 import { useBrouillonGarde } from "../../../lib/use-saisie-gardee";
 import { IconeTabler } from "./IconeTabler";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const jour = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(LOCALE, { timeZone: "Europe/Zurich", day: "numeric", month: "short", year: "numeric" }) : "");
+const jour = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(document.documentElement.lang === "en" ? "en-GB" : "fr-FR", { timeZone: "Europe/Zurich", day: "numeric", month: "short", year: "numeric" }) : "");
 const km2 = (m2: number | null) => (m2 === null ? "aire non évaluée" : `${(m2 / 1e6).toLocaleString("fr-FR", { maximumSignificantDigits: 3 })} km²`);
 const surface = (z: ZoneRecue) => z.nature === "zone" && (z.geometrie.type === "Polygon" || z.geometrie.type === "MultiPolygon");
 

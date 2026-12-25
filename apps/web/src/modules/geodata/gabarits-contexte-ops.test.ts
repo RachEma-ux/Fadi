@@ -62,7 +62,10 @@ describe("T12-4 · écran réservé et icônes", () => {
     expect(ecran).toMatch(/if \(!lu\) return null;/);
     const page = readFileSync(join(ici, "PageGeoData.tsx"), "utf8");
     expect(page).toContain('const administrateurGeoData = espace?.capacites.includes("gerer-gabarits-contexte") ?? false;');
-    expect(page).toMatch(/\.\.\.\(administrateurGeoData \? \[\{ cle: "administration"/);
+    expect(page).toMatch(/\.\.\.\(administrateurGeoData \? \[\{ cle: "gabarits"/);
+    // LIV-004 : même titre de menu, chaque entrée garde sa propre capacité.
+    expect(page).toMatch(/\.\.\.\(responsablePublication \? \[\{ cle: "emprise"/);
+    expect(page).toContain("{empriseOuverte && responsablePublication && <EmpriseCouverte");
     expect(page).toContain("{gabaritsOuverts && administrateurGeoData && <GabaritsContexte");
   });
   it("chaque commande a sa propre icône Tabler", () => {
