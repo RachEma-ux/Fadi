@@ -51,7 +51,7 @@ import { BoutonSites, siteDeLAdresse } from "./panneaux/BoutonSites";
 import { BarreBas } from "./panneaux/BarreBas";
 import { LIBELLE_EMPLACEMENTS, PanneauEmplacements } from "./panneaux/Emplacements";
 import { LIBELLE_SITE_PRIVE, PanneauSitePrive, type AffichageSitePrive } from "./panneaux/SitePrive";
-import { cadrageInitialRenonce, empriseCadrageInitial, ZOOM_CADRAGE_SITE, type VueInitiale } from "./site-prive-ops";
+import { cadrageInitialRenonce, empriseCadrageInitial, hauteurMasquee, ZOOM_CADRAGE_SITE, type VueInitiale } from "./site-prive-ops";
 import { LIBELLE_CHAMPS, PanneauChamps } from "./panneaux/Champs";
 import type { AffichageChamp } from "./champs-ops";
 import { BoutonTerrain, PanneauTerrain, useTerrain } from "./panneaux/Terrain";
@@ -1615,7 +1615,11 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   useEffect(() => {
     const choisi = volet === "site-prive" && apercuPrive ? affichageSitePrive : siteCadre === siteSource ? siteSource : null;
     const a = ongletPage === "source" ? (neutreApplique ? choisi : null) : affichageSitePrive;
-    moteur.current?.afficherSitePrive(a ? { contour: geojsonSite(a.geometrie), perimetres: contoursPerimetres(a).map((c) => ({ echelle: c.echelle, anneau: c.anneau })) } : null);
+    const contour = a?.geometrie ?? null, visee = a && "visee" in a ? a.visee : undefined;
+    moteur.current?.afficherSitePrive(a && (contour || visee) ? {
+      contour: contour && geojsonSite(contour), visee: visee && geojsonSite(visee),
+      perimetres: contour ? contoursPerimetres({ geometrie: contour, perimetres: a.perimetres }).map((c) => ({ echelle: c.echelle, anneau: c.anneau })) : [],
+    } : null);
   }, [affichageSitePrive, generation, ongletPage, neutreApplique, siteSource, siteCadre, volet, apercuPrive]);
   useEffect(() => {
     // Recette geodata-source-contexte : un site activé depuis Source ne recadre pas la Carte au retour.
@@ -1885,7 +1889,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
                   setApercuPrive(true);
                   setRotationSource(false);
                 }
-                moteur.current?.allerA({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE });
+                moteur.current?.allerA({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE,
+                  masqueBas: hauteurMasquee(conteneurCarte.current?.getBoundingClientRect(), document.querySelector("[data-gd-volet-ouvert]")?.getBoundingClientRect()) });
               }}
               onAffichage={surAffichageSite} onGarde={surGardeSite} onAnnonce={setAnnonce} />}
             {volet === "champs" && <PanneauChamps onAfficher={surAffichageChamp} onVue={surVueRecit} />}

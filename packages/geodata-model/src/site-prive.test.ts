@@ -152,6 +152,13 @@ describe("lecture KML / KMZ de site (SU-3, fixture synthétique)", () => {
     expect(validerSitePrive({ nom: "S", origine: "kml", geometrie: g }).ok).toBe(true);
   });
 
+  it("plusieurs surfaces sous un même nom : chacune porte son rang ; une surface seule n'en porte pas", () => {
+    const surface = (x: number) => `<Polygon><outerBoundaryIs><LinearRing><coordinates>${x},0 ${x + 0.001},0 ${x + 0.001},0.001</coordinates></LinearRing></outerBoundaryIs></Polygon>`;
+    const l = lireKmlSite(`<kml><Document><Placemark><name>Seule</name>${surface(0)}</Placemark><Placemark><name>Trois</name><MultiGeometry>${surface(0.01)}${surface(0.02)}${surface(0.03)}</MultiGeometry></Placemark></Document></kml>`);
+    expect(l.polygones.map((p) => [p.nom, p.partie])).toEqual([["Seule", undefined], ["Trois", { rang: 1, total: 3 }], ["Trois", { rang: 2, total: 3 }], ["Trois", { rang: 3, total: 3 }]]);
+    expect(geometrieDepuisKml(l, [2])).toMatchObject({ type: "Polygon", coordinates: [[[0.02, 0], [0.021, 0], [0.021, 0.001], [0.02, 0]]] });
+  });
+
   it("refuse un fichier qui n'est pas un KML, une coordonnée illisible, un XML tronqué", () => {
     expect(() => lireKmlSite("<gpx></gpx>")).toThrow(ErreurKmlSite);
     expect(() => lireKmlSite('<kml><Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>a,b 0,0 1,1</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></kml>')).toThrow(/illisible/);

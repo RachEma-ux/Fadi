@@ -20,6 +20,8 @@ export const LIMITES_KML = Object.freeze({ octets: 20 * 1024 * 1024, deplie: 64 
 export interface PolygoneKml {
   /** Nom du repère (chemin des dossiers compris), ou « Polygone n ». */
   readonly nom: string;
+  /** Rang dans son repère quand celui-ci porte plusieurs surfaces (MultiGeometry) ; absent sinon. */
+  readonly partie?: { readonly rang: number; readonly total: number };
   /** Contour puis trous, anneaux fermés. */
   readonly anneaux: readonly Anneau[];
 }
@@ -135,7 +137,11 @@ export function lireKmlSite(texte: string): LectureKmlSite {
       if (e.nom === "Folder" || e.nom === "Document") parcourir(e, e.nom === "Folder" && nomDe(e) ? (chemin ? `${chemin} / ${nomDe(e)}` : nomDe(e)) : chemin);
       else if (e.nom === "Placemark") {
         const nom = nomDe(e);
+        const debut = polygones.length;
         for (const g of e.enfants) geometrie(g, nom ? (chemin ? `${chemin} / ${nom}` : nom) : "");
+        // Plusieurs surfaces sous un même nom : chacune porte son rang, sinon la liste ne permet pas de choisir.
+        const total = polygones.length - debut;
+        if (total > 1) for (let i = 0; i < total; i++) polygones[debut + i] = { ...polygones[debut + i]!, partie: { rang: i + 1, total } };
       }
     }
   };

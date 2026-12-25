@@ -27,7 +27,12 @@ export const RACCOURCI_SITE_PRIVE = "Alt+B";
 export const ICONE_SITE_PRIVE = "M7 9l5-3 5 3-1 6H8L7 9ZM7 9h.01M12 6h.01M17 9h.01M16 15h.01M8 15h.01M3.5 12a8.5 8.5 0 1 0 17 0 8.5 8.5 0 0 0-17 0";
 
 /** Ce que la carte montre du site (contour et périmètres définis). */
-export interface AffichageSitePrive { readonly geometrie: GeometrieSite; readonly perimetres: readonly PerimetreAnalyse[] }
+export interface AffichageSitePrive {
+  /** `null` : aucun contour retenu, seule la partie visée est montrée. */
+  readonly geometrie: GeometrieSite | null; readonly perimetres: readonly PerimetreAnalyse[];
+  /** Partie du fichier visée dans la liste (focus ou pointeur) : trait appuyé, rien d'enregistré. */
+  readonly visee?: GeometrieSite;
+}
 
 interface Edition {
   readonly id: string | null;
@@ -63,6 +68,7 @@ export function PanneauSitePrive(p: {
   const [erreurListe, setErreurListe] = useState<string | null>(null);
   const [edition, setEdition] = useState<Edition>(NOUVELLE);
   const [lecture, setLecture] = useState<{ nom: string; l: LectureKmlSite; choisis: ReadonlySet<number> } | null>(null);
+  const [vise, setVise] = useState<number | null>(null);
   const [emplacements, setEmplacements] = useState<EmplacementRecu[] | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
@@ -86,20 +92,23 @@ export function PanneauSitePrive(p: {
   const perimetresLus = perimetresDeSaisie(edition.saisies);
   // Carte : l'édition en cours si elle a une géométrie, sinon le site actif.
   useEffect(() => {
-    if (edition.geometrie) onAffichage({ geometrie: edition.geometrie, perimetres: perimetresLus.ok ? perimetresLus.perimetres : PERIMETRES_NON_DEFINIS });
+    const visee = lecture && vise !== null ? geometrieDepuisKml(lecture.l, [vise]) ?? undefined : undefined;
+    if (edition.geometrie || visee) onAffichage({ geometrie: edition.geometrie, perimetres: perimetresLus.ok ? perimetresLus.perimetres : PERIMETRES_NON_DEFINIS, visee });
     else onAffichage(actif ? { geometrie: actif.geometrie, perimetres: actif.perimetres } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edition.geometrie, JSON.stringify(edition.saisies), actif?.id, actif?.revision, onAffichage]);
+  }, [edition.geometrie, JSON.stringify(edition.saisies), actif?.id, actif?.revision, onAffichage, lecture?.l, vise]);
 
   const lireFichier = async (f: File) => {
     setErreur(null);
+    setVise(null);
     try {
       const l = await lireFichierKmlSite(new Uint8Array(await f.arrayBuffer()));
       const geometrie = l.polygones.length === 1 ? geometrieDepuisKml(l, [0]) : null;
       setLecture({ nom: f.name, l, choisis: new Set(l.polygones.length === 1 ? [0] : []) });
       setEdition((e) => ({ ...e, nom: e.nom || l.nom, origine: "kml", geometrie }));
       // La carte se cadre sur le contour lu (comme à l'ouverture d'un site) : sinon une parcelle reste hors de vue.
-      const emprise = empriseACadrer(geometrie);
+      // Plusieurs contours : tous sont dans la vue, chacun se repère ensuite depuis la liste.
+      const emprise = empriseACadrer(geometrie ?? geometrieDepuisKml(l, l.polygones.map((_, i) => i)));
       if (emprise) p.onCentrer(emprise);
       if (!l.polygones.length) setErreur("Aucun polygone dans ce fichier : rien ne peut former le site.");
     } catch (e) { setLecture(null); setErreur(message(e)); }
@@ -209,8 +218,9 @@ export function PanneauSitePrive(p: {
           {lecture.l.polygones.length > 1 && <p className="gd-discret">Cochez les polygones qui forment le site.</p>}
           <ul className="gd-liste-simple">
             {lecture.l.polygones.map((q, i) => (
-              <li key={i}><label><input type="checkbox" checked={lecture.choisis.has(i)} onChange={(e) => choisirPolygone(i, e.target.checked)} data-gd-site-polygone={i} />{" "}
-                <span translate="no">{q.nom}</span>{q.anneaux.length > 1 && <span> (avec trous)</span>}</label></li>
+              <li key={i} data-gd-site-partie={q.partie?.rang} data-vise={vise === i || undefined}
+                onFocus={() => setVise(i)} onBlur={() => setVise(null)} onMouseEnter={() => setVise(i)} onMouseLeave={() => setVise(null)}><label><input type="checkbox" checked={lecture.choisis.has(i)} onChange={(e) => choisirPolygone(i, e.target.checked)} data-gd-site-polygone={i} />{" "}
+                <span translate="no">{q.nom}</span>{q.partie && <> · <span>{`partie ${q.partie.rang} sur ${q.partie.total}`}</span></>}{q.anneaux.length > 1 && <span> (avec trous)</span>}</label></li>
             ))}
           </ul>
         </div>

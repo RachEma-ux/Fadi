@@ -108,8 +108,9 @@ export interface EvenementsMoteur {
 
 export interface MoteurCarte {
   appliquer(composition: Composition, fond: Fond, donnees: DonneesAffichage): void;
-  /** Centre (et, pour une carte rouverte, zoom et orientation enregistrés) ou emprise (zoom au plus 13, sauf `zoomMax`). */
-  allerA(cible: { emprise: readonly [number, number, number, number]; zoomMax?: number } | { lon: number; lat: number; zoom?: number; cap?: number }): void;
+  /** Centre (et, pour une carte rouverte, zoom et orientation enregistrés) ou emprise (zoom au plus 13, sauf `zoomMax`).
+   *  `masqueBas` : hauteur de carte couverte par un volet, en pixels ; l'emprise se place au-dessus. */
+  allerA(cible: { emprise: readonly [number, number, number, number]; zoomMax?: number; masqueBas?: number } | { lon: number; lat: number; zoom?: number; cap?: number }): void;
   /** Zoom d'un cran (barre d'outils verticale). */
   zoomer(delta: 1 | -1): void;
   /** Nord en haut, vue de dessus. */
@@ -159,7 +160,7 @@ export interface MoteurCarte {
    * Site de projet privé (SU-3) : contour (GeoJSON WGS 84, repère geographic) et cercles des périmètres définis ; calque
    * hors composition (jamais enregistré), masqué à l'export et à l'impression ; null : retiré.
    */
-  afficherSitePrive(site: { contour: unknown; perimetres: readonly { echelle: string; anneau: readonly (readonly [number, number])[] }[] } | null): void;
+  afficherSitePrive(site: { contour: unknown; visee?: unknown; perimetres: readonly { echelle: string; anneau: readonly (readonly [number, number])[] }[] } | null): void;
   /**
    * Champ environnemental (SU-6c) : coins NO, NE, SE, SO en WGS 84 (repère geographic, jamais converti ici) et image RGBA
    * des valeurs, ou image null (niveau E0 : emprise seule, schéma) ; calque hors composition, masqué à l'export ; null :
