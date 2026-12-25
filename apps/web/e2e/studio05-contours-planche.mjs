@@ -37,8 +37,8 @@ function attendu(e, [lon, lat]) {
 }
 
 const TEXTES = {
-  fr: { groupe: (n) => `${NOM}, révision ${n}, `, pose: /2 contours posés dans/, deja: /est déjà dans le dessin/, motif: /son contour n’a pas été gardé/, loin: /^L’emplacement de cette Planche est à [\d\s]+\sm du centre/, second: "Insérer un second groupe", defaire: /l’annulation \(Ctrl\+Z\) le retire ensuite/ },
-  en: { groupe: (n) => `${NOM}, revision ${n}, `, pose: /2 outlines placed in/, deja: /is already in the drawing/, motif: /outline was not kept/, loin: /^This Planche’s location is [\d,]+\sm from/, second: "Insert a second group", defaire: /undo \(Ctrl\+Z\) removes it afterwards/ },
+  fr: { groupe: (n) => `${NOM}, révision ${n}, `, pose: /2 contours posés dans/, deja: /est déjà dans le dessin/, motif: /son contour n’a pas été gardé/, loin: /^L’emplacement de cette Planche est à [\d\s]+\sm du centre/, second: "Insérer un second groupe", defaire: /l’annulation \(Ctrl\+Z\) le retire ensuite.*éclatez ce groupe/ },
+  en: { groupe: (n) => `${NOM}, revision ${n}, `, pose: /2 outlines placed in/, deja: /is already in the drawing/, motif: /outline was not kept/, loin: /^This Planche’s location is [\d,]+\sm from/, second: "Insert a second group", defaire: /undo \(Ctrl\+Z\) removes it afterwards.*explode this group/ },
 };
 
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
