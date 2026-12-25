@@ -2472,7 +2472,7 @@ export function NavigateurPlanche({
         </div>
       )}
       <div className="planche-champ-effacable">
-        <input role="searchbox" value={filtres.texte} onChange={(e) => filtrer("texte", e.target.value)} placeholder={t("planche.navigateur.rechercher")} aria-label={t("planche.navigateur.rechercher")} autoComplete="off" />
+        <input data-planche-recherche value={filtres.texte} onChange={(e) => filtrer("texte", e.target.value)} placeholder={t("planche.navigateur.rechercher")} aria-label={t("planche.navigateur.rechercher")} autoComplete="off" />
         <button type="button" aria-expanded={filtresOuverts} onClick={() => setFiltresOuverts(!filtresOuverts)} data-planche-navigateur-filtres>{t("planche.navigateur.filtres")}{nombreFiltres > 0 && ` (${nombreFiltres})`}</button>
       </div>
       {filtresOuverts && (

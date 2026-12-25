@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type RefObject 
 const CHAMP_TEXTE = "input:not([type]), input[type=text], input[type=number], input[type=search], input[type=email], input[type=url], input[type=password], textarea, [contenteditable=true]";
 const champTexte = (e: Element | null): boolean => e?.matches(CHAMP_TEXTE) === true;
 /** Une recherche filtre une liste : elle n'est jamais une saisie à appliquer. */
-const recherche = (e: Element | null): boolean => e?.matches("input[type=search], input[role=searchbox]") === true;
+const recherche = (e: Element | null): boolean => e?.matches("input[type=search], input[data-planche-recherche]") === true;
 /** Surfaces qui ont leur propre Échap dans un panneau. */
 const IMBRIQUE = "[role=dialog], [role=menu], [role=listbox]";
 

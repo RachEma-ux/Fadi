@@ -115,7 +115,7 @@ const icone = (page, id) => page.locator(`[data-planche-panneau-icone=${id}]`);
   // --- Recherche : jamais une saisie à appliquer --------------------------------------------------------------------------
   for (const [panneau, texte] of [["materiaux", "be"], ["navigateur", "mur"]]) {
     await icone(page, panneau).click();
-    const recherche = page.locator(`[data-planche-panneau=${panneau}]`).locator("input[type=search], input[role=searchbox]").first();
+    const recherche = page.locator(`[data-planche-panneau=${panneau}]`).locator("input[type=search], input[data-planche-recherche]").first();
     await recherche.fill(texte);
     e = await echap();
     check(`${panneau} : Échap vide la recherche, le panneau reste`, e.panneau === panneau && (await recherche.inputValue()) === "", JSON.stringify(e));
