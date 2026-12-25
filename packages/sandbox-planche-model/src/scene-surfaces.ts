@@ -530,6 +530,11 @@ const dansTriangle = (q: P2, [a, b, c]: readonly P2[]): boolean => {
   return (x >= -1e-9 && y >= -1e-9 && z >= -1e-9) || (x <= 1e-9 && y <= 1e-9 && z <= 1e-9);
 };
 
+/** Au-delà de ce nombre de triangles, un maillage importé garde ses faces telles quelles : le chercher partout figerait la page. */
+export const TRIANGLES_MAX = 50_000;
+const estDense = (json: Json, tableaux: readonly Tableau[], mesh: number): boolean =>
+  ((json["meshes"] as Json[])[mesh]!["primitives"] as Json[]).reduce((s, pr) => s + tableaux[pr["indices"] as number]!.length / 3, 0) > TRIANGLES_MAX;
+
 const estOpaque = (json: Json) => (pr: Json): boolean => ((json["materials"] as Json[] | undefined)?.[pr["material"] as number]?.["alphaMode"] ?? "OPAQUE") === "OPAQUE";
 
 /**
@@ -624,7 +629,7 @@ export function retirerContacts(json: Json, tableaux: readonly Tableau[]): { rea
   const opaque = estOpaque(json);
   const toutes = [...posesDe(json)], emplois = new Map<number, number>();
   for (const p of toutes) emplois.set(p.noeud["mesh"] as number, (emplois.get(p.noeud["mesh"] as number) ?? 0) + 1);
-  const poses = toutes.filter((p) => !(p.noeud["name"] === NOM_GEOMETRIE_LIBRE && !p.noeud["extras"]) && !p.situe);
+  const poses = toutes.filter((p) => !(p.noeud["name"] === NOM_GEOMETRIE_LIBRE && !p.noeud["extras"]) && !p.situe && !estDense(json, tableaux, p.noeud["mesh"] as number));
   const surfaces = new SurfacesParPlan();
   const poseDe = new Map<Triangle, number>();
   poses.forEach((p, i) => {
@@ -682,25 +687,79 @@ export function retirerContacts(json: Json, tableaux: readonly Tableau[]): { rea
 const SUR_ARETE = 2e-4;
 /** Deux arêtes de même direction (sinus de l'angle). */
 const SIN_ALIGNEE = 1e-3;
+/** Cases où chercher les sommets proches d'une arête : 50 cm de côté, divisées tant qu'elles en portent trop, jusqu'à 1 mm. */
+const CASE = 0.5;
+const CASE_MIN = 0.001;
+const SOMMETS_PAR_CASE = 32;
 
 /**
  * Une arête longue contre plusieurs courtes laisse passer des points entre les surfaces : l'écran arrondit chaque arête à
  * part. Chaque arête reçoit ici les sommets des surfaces du même plan qui la longent ; formes, normales et motifs ne
- * changent pas.
+ * changent pas. Un objet situé reçoit des sommets et n'en donne pas : ses voisins restent les mêmes avec et sans lui.
  */
 export function joindreAretes(json: Json, tableaux: readonly Tableau[]): { readonly tableaux: Tableau[]; readonly ajoutes: number } {
   const sortie = tableaux.slice();
-  const poses = [...posesDe(json)];
+  const poses = [...posesDe(json)].filter((p) => !estDense(json, tableaux, p.noeud["mesh"] as number));
   interface Sommet {
     readonly p: P;
     /** Arêtes qui en partent : direction, et normale de leur surface. */
     readonly aretes: { readonly u: P; readonly n: P }[];
   }
-  const CASE = 0.5;
   const sommets = new Map<string, Sommet>();
-  const grille = new Map<number, Sommet[]>();
-  // Deux cases éloignées de 65 km peuvent partager une clé : la distance à l'arête les départage.
+  const grille = new Map<number, Case>();
+  /** Sommets d'une case ; trop nombreux, ils se rangent dans des cases huit fois plus petites. */
+  interface Case {
+    readonly sommets: Sommet[];
+    fines?: Map<number, Case>;
+  }
+  // Deux cases éloignées de 65 536 côtés peuvent partager une clé : la distance à l'arête les départage.
   const cleCase = (x: number, y: number, z: number) => ((x & 0x1ffff) * 0x20000 + (y & 0x1ffff)) * 0x20000 + (z & 0x1ffff);
+  const ranger = (g: Map<number, Case>, cote: number, s: Sommet): void => {
+    const cle = cleCase(Math.floor(s.p[0] / cote), Math.floor(s.p[1] / cote), Math.floor(s.p[2] / cote));
+    const c = g.get(cle);
+    if (!c) return void g.set(cle, { sommets: [s] });
+    if (c.fines) return ranger(c.fines, cote / 8, s);
+    c.sommets.push(s);
+    if (c.sommets.length <= SOMMETS_PAR_CASE || cote < CASE_MIN) return;
+    c.fines = new Map();
+    for (const x of c.sommets.splice(0)) ranger(c.fines, cote / 8, x);
+  };
+  /** Lit les sommets des cases proches du segment a → b. */
+  const lireAutour = (g: Map<number, Case>, cote: number, a: P, b: P, voir: (s: Sommet) => void): void => {
+    const v = moins(b, a), l = Math.hypot(v[0], v[1], v[2]), pas = Math.max(1, Math.ceil(l / cote));
+    // Un sommet posé sur l'arête est à moins d'un demi-pas d'un de ces points, mesuré le long de l'arête.
+    const demi = v.map((x) => Math.abs(x) / (2 * pas) + SUR_ARETE) as unknown as P;
+    const vues = new Set<number>();
+    for (let i = 0; i < pas; i++) {
+      const f = (i + 0.5) / pas, q: P = [a[0] + v[0] * f, a[1] + v[1] * f, a[2] + v[2] * f];
+      for (let x = Math.floor((q[0] - demi[0]) / cote); x <= Math.floor((q[0] + demi[0]) / cote); x++)
+        for (let y = Math.floor((q[1] - demi[1]) / cote); y <= Math.floor((q[1] + demi[1]) / cote); y++)
+          for (let z = Math.floor((q[2] - demi[2]) / cote); z <= Math.floor((q[2] + demi[2]) / cote); z++) {
+            const cle = cleCase(x, y, z);
+            if (vues.has(cle)) continue;
+            vues.add(cle);
+            const c = g.get(cle);
+            if (!c) continue;
+            if (!c.fines) {
+              c.sommets.forEach(voir);
+              continue;
+            }
+            // Part du segment qui traverse la case.
+            let t0 = 0, t1 = 1;
+            [x, y, z].forEach((k, e) => {
+              const bas = k * cote - SUR_ARETE - a[e]!, haut = (k + 1) * cote + SUR_ARETE - a[e]!;
+              if (Math.abs(v[e]!) < 1e-12) {
+                if (bas > 0 || haut < 0) t1 = -1;
+              } else {
+                t0 = Math.max(t0, Math.min(bas / v[e]!, haut / v[e]!));
+                t1 = Math.min(t1, Math.max(bas / v[e]!, haut / v[e]!));
+              }
+            });
+            const en = (t: number): P => [a[0] + v[0] * t, a[1] + v[1] * t, a[2] + v[2] * t];
+            if (t0 <= t1) lireAutour(c.fines, cote / 8, en(t0), en(t1), voir);
+          }
+    }
+  };
   const cleSommet = (p: P) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)},${Math.round(p[2] * 1e4)}`;
   const noter = (p: P, vers: P, n: P) => {
     const l = Math.hypot(...vers);
@@ -709,15 +768,12 @@ export function joindreAretes(json: Json, tableaux: readonly Tableau[]): { reado
     let s = sommets.get(cle);
     if (!s) {
       sommets.set(cle, (s = { p, aretes: [] }));
-      const g = cleCase(Math.floor(p[0] / CASE), Math.floor(p[1] / CASE), Math.floor(p[2] / CASE));
-      const c = grille.get(g);
-      if (c) c.push(s);
-      else grille.set(g, [s]);
+      ranger(grille, CASE, s);
     }
     const u: P = [vers[0] / l, vers[1] / l, vers[2] / l];
     if (!s.aretes.some((d) => Math.abs(scalaire(d.u, u)) > 1 - 1e-7 && Math.abs(scalaire(d.n, n)) >= COS_PARALLELE)) s.aretes.push({ u, n });
   };
-  for (const p of poses)
+  for (const p of poses.filter((x) => !x.situe))
     for (const { s, n } of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice))
       for (let k = 0; k < 3; k++) {
         const a = s[k]!, b = s[(k + 1) % 3]!;
@@ -736,22 +792,11 @@ export function joindreAretes(json: Json, tableaux: readonly Tableau[]): { reado
     const v = moins(b, a), l = Math.hypot(v[0], v[1], v[2]), u: P = [v[0] / l, v[1] / l, v[2] / l];
     const r: Pose[] = [];
     if (l > 10 * SUR_ARETE) {
-      const vues = new Set<number>();
-      const pas = Math.ceil(l / CASE);
-      // Un sommet posé sur l'arête est à moins d'un demi-pas d'un de ces points, mesuré le long de l'arête.
-      const demi = u.map((x) => (Math.abs(x) * l) / (2 * pas) + SUR_ARETE) as unknown as P;
-      for (let i = 0; i < pas; i++) {
-        const f = (i + 0.5) / pas, x = a[0] + v[0] * f, y = a[1] + v[1] * f, z = a[2] + v[2] * f;
-        for (let cx = Math.floor((x - demi[0]) / CASE); cx <= Math.floor((x + demi[0]) / CASE); cx++)
-          for (let cy = Math.floor((y - demi[1]) / CASE); cy <= Math.floor((y + demi[1]) / CASE); cy++)
-            for (let cz = Math.floor((z - demi[2]) / CASE); cz <= Math.floor((z + demi[2]) / CASE); cz++) vues.add(cleCase(cx, cy, cz));
-      }
-      for (const c of vues)
-        for (const s of grille.get(c) ?? []) {
-          const x = s.p[0] - a[0], y = s.p[1] - a[1], z = s.p[2] - a[2], t = x * u[0] + y * u[1] + z * u[2];
-          if (t < 5 * SUR_ARETE || t > l - 5 * SUR_ARETE || Math.hypot(x - t * u[0], y - t * u[1], z - t * u[2]) > SUR_ARETE) continue;
-          if (s.aretes.some((d) => Math.hypot(...produit(d.u, u)) < SIN_ALIGNEE)) r.push({ t: t / l, s });
-        }
+      lireAutour(grille, CASE, a, b, (s) => {
+        const x = s.p[0] - a[0], y = s.p[1] - a[1], z = s.p[2] - a[2], t = x * u[0] + y * u[1] + z * u[2];
+        if (t < 5 * SUR_ARETE || t > l - 5 * SUR_ARETE || Math.hypot(x - t * u[0], y - t * u[1], z - t * u[2]) > SUR_ARETE) return;
+        if (s.aretes.some((d) => Math.hypot(...produit(d.u, u)) < SIN_ALIGNEE)) r.push({ t: t / l, s });
+      });
       r.sort((x, y) => x.t - y.t);
     }
     memoire.set(cle, r);

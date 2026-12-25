@@ -5,6 +5,14 @@ import { lireAccesseurs, preparerScenePresentation } from "./scene-presentation.
 import { type Vec3, v3 } from "./vecteur.js";
 
 const quad = (a: Vec3, b: Vec3, c: Vec3, d: Vec3) => [[a, b, c], [a, c, d]] as (readonly [Vec3, Vec3, Vec3])[];
+const pave = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => [
+  ...quad(v3(x0, y0, z0), v3(x0, y1, z0), v3(x1, y1, z0), v3(x1, y0, z0)),
+  ...quad(v3(x0, y0, z1), v3(x1, y0, z1), v3(x1, y1, z1), v3(x0, y1, z1)),
+  ...quad(v3(x0, y0, z0), v3(x1, y0, z0), v3(x1, y0, z1), v3(x0, y0, z1)),
+  ...quad(v3(x0, y1, z0), v3(x0, y1, z1), v3(x1, y1, z1), v3(x1, y1, z0)),
+  ...quad(v3(x0, y0, z0), v3(x0, y0, z1), v3(x0, y1, z1), v3(x0, y1, z0)),
+  ...quad(v3(x1, y0, z0), v3(x1, y1, z0), v3(x1, y1, z1), v3(x1, y0, z1)),
+];
 const poser = (m: Modele, nom: string, triangles: (readonly [Vec3, Vec3, Vec3])[], situe = false): Modele => {
   const r = poserObjetsImportes(m, [{ genre: "groupe" as const, matiere: "x", poses: [IDENTITE], contenu: construireMaillageImporte(nom, triangles) }], { x: { nom: "Béton", couleur: "#909090" } }).modele;
   if (!situe) return r;
@@ -44,5 +52,12 @@ describe("objets situés", () => {
     const avant = restes(peint), apres = restes(poser(peint, "Parcelle", parcelle(0), true));
     expect(apres.autres).toEqual(avant.autres);
     expect(apres.situes[0]!.matrix![14]).toBeCloseTo(-0.003, 6);
+  });
+
+  it("une dalle garde ses sommets quand un objet situé longe son bord ; hors contact, l'objet ne bouge pas", () => {
+    const dalle = poser(modeleVide(), "Dalle", pave(0, 10, 0, 8, -0.25, 0));
+    const avant = restes(dalle), apres = restes(poser(dalle, "Parcelle", parcelle(0), true));
+    expect(apres.autres).toEqual(avant.autres);
+    expect(apres.situes[0]!.matrix).toBeUndefined();
   });
 });

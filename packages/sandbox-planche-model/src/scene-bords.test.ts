@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { IDENTITE, type Modele, ajouterRectangle, construireMaillageImporte, modeleVide, modifierAnnotations, peindreFacesCote, poserObjetsImportes } from "./geometrie-libre.js";
 import { decomposerGlb, lireAccesseurs, matieresTextureesDeLaScene, preparerScenePresentation } from "./scene-presentation.js";
 import { exporterGltf } from "./echanges-gltf.js";
-import { joindreAretes } from "./scene-surfaces.js";
+import { TRIANGLES_MAX, joindreAretes, retirerContacts } from "./scene-surfaces.js";
 import { type Vec3, v3 } from "./vecteur.js";
 
 type Pave = readonly [number, number, number, number, number, number];
@@ -132,5 +132,36 @@ describe("bords entre surfaces voisines", () => {
     expect(l.length).toBeGreaterThan(2);
     // Le motif reste une même fonction affine de la place : un mètre fait toujours une demi-image.
     for (const { s, uv } of l) for (const [a, b] of [[0, 1], [1, 2]] as const) expect(Math.hypot(uv[a]![0]! - uv[b]![0]!, uv[a]![1]! - uv[b]![1]!)).toBeCloseTo(Math.hypot(s[a]![0]! - s[b]![0]!, s[a]![1]! - s[b]![1]!) / 2, 4);
+  });
+
+  describe("objet importé très dense", () => {
+    /** Boule de 60 cm, d'environ `n` triangles. */
+    const boule = (n: number) => {
+      const k = Math.round(Math.sqrt(n / 2)), p: number[] = [], idx: number[] = [];
+      for (let i = 0; i <= k; i++) for (let j = 0; j <= k; j++) {
+        const a = (Math.PI * i) / k, b = (2 * Math.PI * j) / k;
+        p.push(1 + 0.3 * Math.sin(a) * Math.cos(b), 1 + 0.3 * Math.sin(a) * Math.sin(b), 1 + 0.3 * Math.cos(a));
+        if (i < k && j < k) for (const q of [0, k + 1, 1, 1, k + 1, k + 2]) idx.push(i * (k + 1) + j + q);
+      }
+      const json = { scenes: [{ nodes: [0] }], nodes: [{ children: [1] }, { mesh: 0, extras: { genre: "groupe" } }], meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }] };
+      return { json, tableaux: [Float32Array.from(p), Uint32Array.from(idx)] };
+    };
+
+    it("45 000 triangles se joignent sans figer la page", () => {
+      const { json, tableaux } = boule(45_000);
+      expect(tableaux[1]!.length / 3).toBeLessThan(TRIANGLES_MAX);
+      const debut = performance.now();
+      joindreAretes(json, tableaux);
+      // Environ 0,6 s sur un poste ordinaire ; 4 s avec des cases de taille fixe.
+      expect(performance.now() - debut).toBeLessThan(2500);
+    });
+
+    it("au-delà de la limite, ses faces restent telles quelles", () => {
+      const { json, tableaux } = boule(2 * TRIANGLES_MAX);
+      const debut = performance.now();
+      const r = joindreAretes(json, retirerContacts(json, tableaux).tableaux).tableaux;
+      expect(performance.now() - debut).toBeLessThan(1000);
+      r.forEach((x, i) => expect(x).toBe(tableaux[i]));
+    });
   });
 });

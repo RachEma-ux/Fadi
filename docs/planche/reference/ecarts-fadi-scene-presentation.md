@@ -73,5 +73,6 @@ commande est propre à Fadi, hors catalogue (exclue nommément du contrôle du c
   dans l'épaisseur de la dalle (une plaque encastrée reste visible) ; les triangles entièrement collés à un autre ouvrage
   opaque ne sont pas écrits ; une arête longue reçoit les sommets des surfaces voisines du même plan. Dans un logiciel qui
   relit le .glb, un ouvrage isolé de ses voisins peut donc montrer une face ouverte là où il les touchait.
+  Un objet importé de plus de 50 000 triangles garde ses faces telles quelles : ses bords et ses contacts ne sont pas repris.
 - **Arrivée** : le bâtiment se cadre dans la place que laissent le titre et la colonne des plans (largeur utile au
   téléphone) ; le plan de vol et les textes ne bougent pas.
