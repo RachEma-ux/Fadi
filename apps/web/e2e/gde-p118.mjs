@@ -11,7 +11,7 @@
  * et `non-integre` ne sont jamais comptés comme vérifiés. Les colonnes « accepté » et « déployé » appartiennent au maître
  * d'ouvrage et à la Release : elles restent vides. Les mesures de performance (L13) restent à `null`.
  *
- *   FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 BASE_URL=http://localhost:3001 DATABASE_URL=… OUT=atelier-captures/gde-p118 \
+ *   FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 BASE_URL=http://localhost:3001 DATABASE_URL=… DATABASE_MIGRATION_URL=… OUT=atelier-captures/gde-p118 \
  *     node apps/web/e2e/gde-p118.mjs
  */
 import assert from "node:assert/strict";
@@ -23,7 +23,10 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { chromium } from "playwright";
 import { createServer } from "vite";
+import { chaineJusquAuPortfolio } from "./lib-gde-chaine.mjs";
+import { brouillonAnalytique, lireRecit, refusGlb, reglerEclate, sansWebGl2, toucherRecit } from "./lib-gde-ecrans.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { visiterP118 } from "./lib-p118-planche.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/gde-p118";
@@ -117,6 +120,17 @@ const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_
 try {
   const page = await navigateur.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
   page.setDefaultTimeout(30000);
+  const pagePrincipale = page;
+  /** Même compte dans un autre contexte (téléphone, navigateur sans WebGL2), fermé après usage. */
+  const ailleurs = async (moteur, options, geste) => {
+    const contexte = await moteur.newContext({ ...options, storageState: await page.context().storageState() });
+    try {
+      const autre = await contexte.newPage();
+      autre.setDefaultTimeout(30000);
+      autre.on("pageerror", (e) => erreurs.push(e.message));
+      return await geste(autre);
+    } finally { await contexte.close(); }
+  };
   const erreurs = [], sorties = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
   // Le rapport part dans les artefacts d'une CI publique : seule l'origine d'une sortie est notée (une adresse de tuile
@@ -214,7 +228,7 @@ try {
   // ── L03 : diagramme P.118 dans Études (interface réelle), brouillon, réouverture, publication figée ──
   const carteDiagramme = await ok("POST", "cartes", { nom: "GDE P.118 · diagramme", composition: carteDe(true) });
   let diagramme;
-  const ouvrirDiagramme = async (carte = carteDiagramme) => {
+  const ouvrirDiagramme = async (carte = carteDiagramme, page = pagePrincipale) => {
     await page.goto(`${BASE}/geodata#carte=${carte.id}&z=${zone.id}`);
     await page.locator("[data-gd-menu]").click();
     const etudes = page.locator('[data-gd-volet="etudes"]');
@@ -276,6 +290,15 @@ try {
     // Référence de la zone seulement (identifiant et révision) : aucune géométrie ni cadrage dans le rapport public.
     return { format: definition.format, sources: definition.sources.length, zone: { zoneId: definition.demande.zone.zoneId, revision: definition.demande.zone.revision } };
   });
+
+  // ── T11 (E66) : le même diagramme publié, de Studio 05 au Portfolio, avant toute autre révision de la zone ──
+  await lot("T11 chaîne GeoData, Studio, Portfolio", async () => {
+    assert.ok(diagramme, "diagramme publié requis (L03)");
+    return chaineJusquAuPortfolio({ page, navigateur, base: BASE, db, zone, parcelle, diagramme, capturer: (p, nom) => capturer(p, join(OUT, nom)) });
+  });
+
+  // ── J5 (E66) : visite de P.118 dans la Planche, de l'accueil à la direction, dessiné depuis l'exemple du dépôt ──
+  await lot("J5 visite de P.118", () => visiterP118({ page, base: BASE, capturer: (p, nom) => capturer(p, join(OUT, nom)) }));
 
   // ── L05 : exports sous verdict serveur. Raster visible : refus motivé ; raster masqué : SVG, PDF, DXF, calque seul ──
   await lot("L05 exports", async () => {
@@ -441,10 +464,10 @@ try {
   // relue, le serveur ne sert ni lecture 3D ni GLB. Préparée une fois, à la demande du premier lot qui la vise.
   const carteAnalytique = { ...COMPOSITION_INITIALE, couches: composition(false).couches.filter((k) => vectoriels.includes(k.coucheId)) };
   const NOM_ANALYTIQUE = "P.118 · L13b";
-  let analytique;
+  let analytique, carteDecoupee;
   const revisionAnalytique = () => (analytique ??= (async () => {
     assert.ok(decoupage, "découpage L02 requis");
-    const carte = await ok("POST", "cartes", { nom: "GDE P.118 · L13b", composition: carteAnalytique });
+    const carte = carteDecoupee = await ok("POST", "cartes", { nom: "GDE P.118 · L13b", composition: carteAnalytique });
     const fiche = (coucheId) => [...couches.values()].find((k) => k.coucheId === coucheId);
     const d = {
       format: "geospatial-diagram/1", id: "p118-l13b", revision: 1, gabarit: { id: "superposition", version: "1" },
@@ -539,11 +562,17 @@ try {
     }
     assert.deepEqual(calculs, [], "aucun calcul ni export pendant l'aperçu 3D");
     await capturer(page, join(OUT, "gde-p118-fr1280-axonometrie.png"));
-    return { objets: objets3D.length, calques: a.calques.length, selectionStable, repli: "perte du contexte WebGL2",
-      nonEvalue: [
-        "brouillon analytique créé depuis l'interface : l'interface n'applique pas le découpage L02, la révision analytique est créée par l'API puis rouverte",
-        "navigateur sans WebGL2 dès l'ouverture (recette geodata-gde-sans-webgl, témoin synthétique)",
-      ] };
+    // E66 : le même diagramme, créé cette fois à l'écran depuis le catalogue thématique, puis sans WebGL2 dès l'ouverture.
+    const avant = new Set((await ok("GET", "diagrammes?zoneId=" + encodeURIComponent(zone.id))).revisions.map((v) => v.id));
+    const { famille } = await brouillonAnalytique(page, await ouvrirDiagramme(carteDecoupee));
+    const [cree] = (await ok("GET", "diagrammes?zoneId=" + encodeURIComponent(zone.id))).revisions.filter((v) => !avant.has(v.id));
+    assert.deepEqual(objetsDe(await vue3D(cree)).length, objets3D.length, "créé à l'écran : mêmes surfaces en 3D");
+    const sansWebGl = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--disable-gpu", "--disable-software-rasterizer", "--disable-3d-apis"] });
+    try {
+      await ailleurs(sansWebGl, { viewport: { width: 1280, height: 900 } }, async (autre) =>
+        sansWebGl2(await ouvrirDiagramme(carteDiagramme, autre), NOM_ANALYTIQUE));
+    } finally { await sansWebGl.close(); }
+    return { objets: objets3D.length, calques: a.calques.length, selectionStable, creeAEcran: famille, repli: "perte du contexte WebGL2 ; WebGL2 absent dès l'ouverture" };
   });
 
   // L07 : éclaté 0 → espacement → 0, par le modèle pur et par l'export GLB du serveur (géométrie inchangée).
@@ -568,10 +597,12 @@ try {
     assert.ok(calques(lz).every((n) => (n.translation?.[2] ?? 0) === 0), "espacement 0 : aucun décalage vertical");
     assert.ok(calques(le).every((n) => n.translation?.[2] === n.extras.rang * ESPACEMENT), "décalage vertical = rang × espacement");
     assert.equal(le.json.nodes[0].extras.espacementM, ESPACEMENT, "espacement relu dans le GLB");
-    return { espacementM: ESPACEMENT, calques: calques(le).length, empreinteGeometrie: sha(Buffer.from(lz.bin)),
-      nonEvalue: ["espacement « maximal » : aucune borne haute n'est déclarée par le contrat, valeur de recette 100 m",
-        "réglage d'éclatement de l'interface : non manipulé, seuls le modèle pur et l'export du serveur sont comparés",
-        "translations horizontales des nœuds GLB : non comparées (seul l'axe vertical l'est)"] };
+    const horizontales = (lu) => sha(JSON.stringify(lu.json.nodes.map((n) => [n.name, n.translation?.[0] ?? 0, n.translation?.[1] ?? 0])));
+    assert.equal(horizontales(le), horizontales(lz), "aucun nœud ne bouge à l'horizontale");
+    // E66 : le réglage de l'écran, sa borne haute (capacité de rendu de l'aperçu) et le GLB demandé depuis l'écran.
+    const telecharge = readFileSync(await reglerEclate(page, await ouvrirDiagramme(), NOM_ANALYTIQUE, ESPACEMENT));
+    assert.equal(sha(telecharge), sha(ecarte), "GLB de l'écran : le fichier du serveur au même espacement");
+    return { espacementM: ESPACEMENT, calques: calques(le).length, empreinteGeometrie: sha(Buffer.from(lz.bin)), borneHaute: "capacité de rendu, dite à l'écran" };
   });
 
   // L08 : repère illustratif conservé à la réouverture ; une valeur mesurée sans indicateur déclaré est refusée.
@@ -608,13 +639,15 @@ try {
   await lot("L09 catalogue", async () => {
     assert.ok(compoL02, "composition du découpage L02 requise");
     execFileSync("node", ["--import", "tsx", "apps/api/src/db/geodata-gde-catalogue.ts"], { cwd: RACINE, env: process.env, encoding: "utf8" });
-    const lu = await ok("POST", "catalogue-thematique", { definition: null, selection: { zoneId: zone.id, revision: zone.revision, carte: compoL02 } });
+    // Une couche seule ne se superpose à rien : aucune famille. Les deux calques découpés ensemble en ouvrent.
+    const seule = await ok("POST", "catalogue-thematique", { definition: null, selection: { zoneId: zone.id, revision: zone.revision, carte: compoL02 } });
+    assert.equal(seule.familles.filter((f) => f.disponible).length, 0, "une seule couche : aucune famille disponible");
+    await revisionAnalytique();
+    const lu = await ok("POST", "catalogue-thematique", { definition: null, selection: { zoneId: zone.id, revision: zone.revision, carte: carteAnalytique } });
     assert.equal(lu.familles.length, 36);
     const versions = new Map([...couches.values()].map((k) => [k.coucheId, k]));
     const disponibles = lu.familles.filter((f) => f.disponible);
-    // Sans famille disponible, rien n'est prouvé sur P.118 : le lot est nommé non évalué, jamais vérifié.
-    if (!disponibles.length) return { familles: lu.familles.length, disponibles: [], empreinteArchive: lu.empreinte,
-      nonEvalue: ["catalogue thématique sur P.118 : aucune famille disponible sur la sélection L02"] };
+    assert.ok(disponibles.length > 0, "au moins une famille disponible sur les deux calques découpés");
     for (const f of lu.familles) {
       if (f.etat !== "producteur-raccorde") {
         assert.equal(f.disponible, false, `${f.famille} : sans producteur raccordé, indisponible`);
@@ -656,10 +689,22 @@ try {
     assert.equal(t.chapitreVoisin(tl, 0.5, "suivant"), null, "rien après le dernier chapitre");
     assert.equal(t.chapitreVoisin(tl, 0.5, "precedent"), 0, "chapitre précédent au clavier");
     assert.equal(t.chapitreVoisin(tl, 0, "precedent"), null, "rien avant le premier");
-    return { note: "modèle pur : pas, mouvement réduit et accès aux chapitres ; P.118 sans timeline : aucun lecteur affiché (L06)",
-      nonEvalue: ["caméra, clavier et toucher dans le lecteur sur une timeline P.118 enregistrée : aucune révision P.118 n'en porte",
-        "animation jouée : aucune ; éclatement pendant l'animation et absence de requête de calcul pendant l'animation non observés",
-        "chapitres au clavier dans l'interface : seule la fonction pure chapitreVoisin est contrôlée"] };
+    // E66 : récit de démonstration déclaré par la recette (présentation seulement), enregistré puis lu à l'écran.
+    const rev = await revisionAnalytique();
+    const def = structuredClone(rev.definition);
+    def.presentation.timeline = [
+      { id: "province", instantMs: 0, couches: [prov], espacementM: 0, camera: { azimutDeg: 0, elevationDeg: 60, zoom: 1 } },
+      { id: "commune", instantMs: 1000, couches: [prov, comm], espacementM: 100, camera: { azimutDeg: 40, elevationDeg: 30, zoom: 1 } }];
+    const { feuille } = rev;
+    const NOM_RECIT = "P.118 · récit";
+    const enregistre = await ok("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom: NOM_RECIT, mode: "rectangle",
+      carte: carteAnalytique, traces, feuille, definition: def });
+    assert.deepEqual((await ok("GET", `diagrammes/${enregistre.id}/${enregistre.revision}`)).definition.presentation.timeline, def.presentation.timeline, "récit relu tel qu'enregistré");
+    await lireRecit(page, await ouvrirDiagramme(), NOM_RECIT, ["province", "commune"]);
+    await capturer(page, join(OUT, "gde-p118-fr1280-recit.png"));
+    await ailleurs(navigateur, { viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: "reduce" }, async (autre) =>
+      toucherRecit(autre, await ouvrirDiagramme(carteDiagramme, autre), NOM_RECIT));
+    return { chapitres: 2, note: "modèle pur, puis récit enregistré et lu à l'écran : clavier, pause, terme, toucher et mouvement réduit, sans calcul au serveur" };
   });
 
   // L11 : export GLB relu (identifiants et calques égaux à la lecture 3D) ; raster visible refusé avec son motif.
@@ -686,9 +731,33 @@ try {
     const refus = await ok("POST", `diagrammes/${avecRaster.id}/${avecRaster.revision}/exports`, { format: "glb", espacementM: 0 });
     assert.equal(refus.etat, "refuse");
     assert.deepEqual(refus.refus.map((x) => x.coucheId), [id("copernicus-dem-mar-altitude")], "seul le raster bloque, avec son motif");
+    // E66 : aucune fiche du jeu n'interdit l'export. Le droit est donc retiré à une version de la base jetable, le temps du
+    // refus, puis rendu. La version publiée est immuable, même pour l'API : seul le rôle des migrations passe outre.
+    if (!process.env.DATABASE_MIGRATION_URL) throw new Error("DATABASE_MIGRATION_URL requis (droit d'export retiré puis rendu)");
+    const communes = couches.get("hcp-rgph2024-population-communes");
+    const droits = new pg.Client({ connectionString: process.env.DATABASE_MIGRATION_URL });
+    await droits.connect();
+    const regler = async (valeur) => {
+      await droits.query("BEGIN");
+      await droits.query("SET LOCAL session_replication_role = replica");
+      const { rowCount } = await droits.query("UPDATE geodata_versions SET droits = jsonb_set(droits, '{export}', to_jsonb($2::text)) WHERE id = $1", [communes.versionId, valeur]);
+      await droits.query("COMMIT");
+      assert.equal(rowCount, 1);
+    };
+    let motifSansDroit;
+    try {
+      await regler("refuse");
+      const sansDroit = await ok("POST", `diagrammes/${rev.id}/${rev.revision}/exports`, { format: "glb", espacementM: 0 });
+      assert.deepEqual([sansDroit.etat, sansDroit.fichier, sansDroit.refus.map((x) => x.coucheId)], ["refuse", null, [communes.coucheId]], "seul le calque sans droit bloque");
+      motifSansDroit = sansDroit.refus[0].motif;
+      assert.equal((await appel("GET", r.fichier.replace("/geodata/api/", ""))).octets, undefined, "un GLB déjà autorisé n'est plus remis");
+      await refusGlb(page, await ouvrirDiagramme(), NOM_ANALYTIQUE, communes.coucheId);
+    } finally {
+      await regler("autorise").finally(() => droits.end());
+    }
+    assert.equal((await ok("POST", `diagrammes/${rev.id}/${rev.revision}/exports`, { format: "glb", espacementM: 0 })).etat, "autorise", "droit rendu : export de nouveau autorisé");
     return { objets: ids.length, calques: calques.length, octets: lu.bin?.length ?? 0, refusRaster: refus.refus[0].motif,
-      nonEvalue: ["refus sur droit d'export négatif : aucune fiche réelle du jeu P.118 ne le porte",
-        "réglage d'éclatement de l'interface avant export : non manipulé ; translations des nœuds non comparées"] };
+      refusSansDroit: motifSansDroit };
   });
 
   // ── EN 390 : diagramme P.118 et refus d'export en anglais, sans débordement ──

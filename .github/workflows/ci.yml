@@ -1278,10 +1278,13 @@ jobs:
       # GDE-L13a et L13b (jalon J6) : recette transversale du diagramme sur P.118, lots L01 à L11 ; ce qui ne peut être
       # prouvé sur ce jeu est nommé « non évalué » (lot partiel). Fiches qualifiées importées en base jetable : hors
       # préproduction (E2E_HORS). L09 archive la référence du catalogue (geodata-gde-catalogue.ts, sans effet si présente).
+      # E66 : la même recette porte la chaîne GeoData, Studio 05, Portfolio (T11) et la visite de P.118 dans la Planche (J5).
+      # Le rôle des migrations sert au seul refus d'un GLB sans droit d'export (droit retiré puis rendu).
       - name: Recette GDE-L13 — démonstrateur P.118 du diagramme géospatial (apps/web/e2e/gde-p118.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail
+          DATABASE_MIGRATION_URL=postgresql://fadi:fadi_ci_password@localhost:5432/fadi_e2e \
           FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 OUT=atelier-captures/gde-p118 node apps/web/e2e/gde-p118.mjs 2>&1 | tee -a e2e.log
       # Sites de projet (27 novembre 2026) : base dédiée `sites_*` servie à GeoData (bouton « Sites »), à la Planche (menu
       # « Sites » du bandeau) et à l'étape 01 (« Enregistrer comme site de projet »), import / export du fichier d'échange.
