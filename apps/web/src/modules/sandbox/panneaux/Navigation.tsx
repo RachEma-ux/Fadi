@@ -40,7 +40,7 @@ export function ReglagesNavigationPanneau({ ui, toucherDabord = false }: { ui: E
   const souris = n.peripherique === "souris";
   const deuxDoigts = (
     <fieldset data-nav-bloc-deux-doigts>
-      <legend>Deux doigts en 3D</legend>
+      <legend>{toucherDabord ? "Deux doigts en 3D" : "Écran tactile, deux doigts en 3D"}</legend>
       <label><input type="radio" name="nav-deux-doigts" checked={n.deuxDoigts === "pan"} onChange={() => maj(ui, { deuxDoigts: "pan" })} data-nav-deux-doigts="pan" /> Pincer et déplacer (panoramique)</label>
       <label><input type="radio" name="nav-deux-doigts" checked={n.deuxDoigts === "orbite"} onChange={() => maj(ui, { deuxDoigts: "orbite" })} data-nav-deux-doigts="orbite" /> Pincer et tourner (orbite)</label>
     </fieldset>
