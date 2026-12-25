@@ -66,6 +66,12 @@ export function saisieDe(c: Comportement | null, genre: Genre, a: AffichageLongu
   return { ...vide, parametre: c.parametre, valeurs: [JSON.stringify(c.valeurs[0]), JSON.stringify(c.valeurs[1])] };
 }
 
+/** « 0,4 » quitté devient « 0,4 m » : l'unité du projet s'ajoute au nombre tel qu'il est tapé, sans l'arrondir. */
+export const avecUnite = (saisie: string, a: AffichageLongueur): string => {
+  const unite = a.unite ?? "m";
+  return unite !== "pieds-pouces" && /^\d+(?:[.,]\d+)?$/.test(saisie.trim()) ? `${saisie.trim()} ${unite}` : saisie;
+};
+
 /** Le comportement que la fiche décrit, ou ce qui l'empêche : les champs vides sont nommés, une saisie fausse aussi. */
 export function lireFiche(s: SaisieComportement, ancien: Comportement | null, a: AffichageLongueur): { readonly c: Comportement } | { readonly motif: string } {
   const champs: [string, boolean][] = s.genre === "repeter" ? [["objet", !s.objet], ["direction", !s.direction], ["longueur", !s.parametre], ["ecart", !s.ecart.trim()]]
@@ -189,7 +195,7 @@ function Fiche({ modele, def, contexte, objets, genre, ancien, lecture, valider,
   );
   const longueur = (cle: "ecart" | "debut" | "fin") => (
     <Champ libelle={T(`champ.${cle}`)}>
-      <input value={s[cle]} disabled={lecture} maxLength={40} inputMode="decimal" translate="no" placeholder={cle === "ecart" ? undefined : T("sans-retrait")} onChange={(e) => poser({ [cle]: e.target.value })} data-planche-comportement-champ={cle} />
+      <input value={s[cle]} disabled={lecture} maxLength={40} inputMode="decimal" translate="no" placeholder={cle === "ecart" ? undefined : T("sans-retrait")} onChange={(e) => poser({ [cle]: e.target.value })} onBlur={() => poser({ [cle]: avecUnite(s[cle], a) })} data-planche-comportement-champ={cle} />
     </Champ>
   );
   const valeur = (cle: string, k: 0 | 1) => <ChampValeur key={`${cle}:${s.parametre}`} cle={cle} parametre={p} valeur={s.valeurs[k]} lecture={lecture} affichage={a} changer={(v) => setS((x) => ({ ...x, valeurs: k === 0 ? [v, x.valeurs[1]] : [x.valeurs[0], v] }))} />;

@@ -106,6 +106,7 @@ egal("la fiche rouverte rend ses valeurs", [await champ("objet").inputValue(), a
 egal("un retrait vide se lit « Aucun »", await champ("debut").getAttribute("placeholder"), EN ? "None" : "Aucun");
 await champ("ecart").fill("0,4");
 await champ("fin").fill("20 cm");
+egal("un nombre nu prend l'unité du projet en quittant le champ", await champ("ecart").inputValue(), "0,4 m");
 egal("la phrase est l'effet du moteur", await effet(), EN ? "6 instances, every 0.36 m. Beyond 2.20 m, there would be 7." : "6 exemplaires, tous les 0,36 m. Au-delà de 2,20 m, il y en aurait 7.");
 check("rien n'est écrit avant de valider", (await pas()) === 0 && (await objets()) === 6);
 await fiche.locator("summary").click();

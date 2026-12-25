@@ -1,6 +1,6 @@
 import type { Comportement, ComposantDynamique } from "@parcours/sandbox-planche-model";
 import { describe, expect, it } from "vitest";
-import { type SaisieComportement, direValeur, lireFiche, phraseCarte, phraseEffet, resumeComportements, saisieDe } from "./comportements-dynamiques";
+import { type SaisieComportement, avecUnite, direValeur, lireFiche, phraseCarte, phraseEffet, resumeComportements, saisieDe } from "./comportements-dynamiques";
 
 const a = { unite: "m" as const, separateur: "," as const };
 const dyn: ComposantDynamique = { parametres: [
@@ -25,6 +25,14 @@ describe("DC-3 : fiches des comportements", () => {
     expect(fiche({ ...base, ecart: "0" })).toEqual({ motif: "Écart maximal : plus grand que zéro." });
     expect(fiche({ ...base, ecart: "0,4", debut: "-0,1" })).toEqual({ motif: "Retrait au début : jamais négatif." });
     expect(fiche({ genre: "clic", parametre: "Porte", valeurs: ['"oui"', '"oui"'] })).toEqual({ motif: "Les deux valeurs sont les mêmes." });
+  });
+  it("un nombre nu prend l'unité du projet en quittant le champ, et se lit pareil", () => {
+    expect(["0,4", " 0.3556 ", "20 cm", "", "abc"].map((x) => avecUnite(x, a))).toEqual(["0,4 m", "0.3556 m", "20 cm", "", "abc"]);
+    expect(avecUnite("40", { ...a, unite: "cm" })).toBe("40 cm");
+    const base = { objet: "o1", direction: "Z" as const, parametre: "Hauteur", fin: "0,02" };
+    for (const [x, b] of [["0,4", a], ["40", { ...a, unite: "cm" as const }]] as const) {
+      expect(lireFiche({ ...saisieDe(null, "repeter", b), ...base, fin: "2 cm", ecart: avecUnite(x, b) }, null, b)).toEqual({ c: repeter });
+    }
   });
   it("rouvrir puis valider sans rien changer garde les longueurs exactes", () => {
     const fin: Comportement = { ...repeter, ecart: 0.3556, fin: 0.0184 };
