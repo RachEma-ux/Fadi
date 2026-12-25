@@ -12,16 +12,19 @@ export interface Lecture { readonly ex: Executeur; readonly stockage: StockageTe
 
 export interface Producteur {
   readonly analyse: NomAnalyse;
-  readonly methode: { readonly id: string; readonly version: string };
+  /** `null` : aucun calcul qualifié n'existe encore ; le producteur ne rend alors que des motifs. */
+  readonly methode: { readonly id: string; readonly version: string } | null;
   /** Droits exigés de chaque source, en plus de la consultation. Une liste vide est refusée. */
   readonly droits: readonly (keyof DroitsVersion)[];
   readonly lire: (lecture: Lecture) => Promise<ResultatAnalyse>;
 }
 
+export type Declaration = Pick<Producteur, "analyse" | "droits"> & { readonly methode: NonNullable<Producteur["methode"]> };
+
 /** Fiche fermée : un seul motif, aucune méthode ni portée annoncée. */
-export const ferme = (analyse: NomAnalyse, motif: string): ResultatAnalyse =>
-  ({ forme: FORME_ANALYSE, analyse, mention: null, methode: null, portee: null, rubriques: [nonEvalue(analyse, motif)] });
+export const ferme = (analyse: NomAnalyse, motif: string, manques: readonly string[] = []): ResultatAnalyse =>
+  ({ forme: FORME_ANALYSE, analyse, mention: null, methode: null, portee: null, rubriques: [nonEvalue(analyse, motif, manques)] });
 
 /** Résultat mesuré sur le contour exact de la zone. */
-export const surLaZone = (p: Pick<Producteur, "analyse" | "methode">, zone: ZoneAnalyse, rubriques: readonly RubriqueAnalyse[]): ResultatAnalyse =>
+export const surLaZone = (p: Pick<Declaration, "analyse" | "methode">, zone: ZoneAnalyse, rubriques: readonly RubriqueAnalyse[]): ResultatAnalyse =>
   ({ forme: FORME_ANALYSE, analyse: p.analyse, mention: null, methode: p.methode, portee: { genre: "zone", id: zone.id, revision: zone.revision }, rubriques });

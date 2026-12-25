@@ -9,7 +9,7 @@ import { empreinteDerive } from "../terrain/empreinte-derive.js";
 import { reliefProbant, ServiceRefuse, statistiquesTerrain, type Executeur, type SourceTerrain } from "../terrain/services.js";
 import { empreinteFichier } from "../terrain/stockage.js";
 import { equidistanceExigeeVersion } from "../terrain/traitement.js";
-import { ferme, surLaZone, type Lecture, type Producteur } from "./contrat.js";
+import { ferme, surLaZone, type Declaration, type Lecture, type Producteur } from "./contrat.js";
 
 /** Cellules lues au plus pour une fiche : au-delà, la zone est trop grande pour un calcul à la demande. */
 export const CELLULES_FICHE = 10_000_000;
@@ -53,13 +53,20 @@ async function mesurer({ ex, stockage, zone }: Lecture, s: SourceTerrain, nature
   const r = await statistiquesTerrain(ex, stockage, zone.anneaux, "MNT", s.id, { nature, budget: CELLULES_FICHE });
   if (!await conforme()) throw new ServiceRefuse(409, "derive_modifie", "Dérivé changé pendant la lecture.");
   if ("indisponible" in r) throw new ServiceRefuse(409, "indisponible", r.motif);
-  return { ...r, sources: [source(s, enregistree)] };
+  return { ...r, couverte: await partCouverte(ex, s, zone.geo) ?? r.couvertureValide, sources: [source(s, enregistree)] };
 }
 
-/** Part couverte en pour cent ; l'arrondi des surfaces (au millionième) ne fait pas passer une zone entière pour partielle. */
-const partCouverte = (part: number) => part > 1 - 1e-6 ? 100 : part * 100;
-
-type Declaration = Omit<Producteur, "lire">;
+/**
+ * Part de la zone dans le contour mesuré du relief : compter des centres de cellules rendrait partielle une petite zone
+ * entièrement couverte par un relief à grand pas. `null` quand le contour est seulement déclaré (relief distant).
+ */
+async function partCouverte(ex: Executeur, s: SourceTerrain, geo: string): Promise<number | null> {
+  const { rows: [r] } = await ex.query<{ part: number | null }>(`SELECT ST_Area(ST_Intersection(c.geom, z.g)::geography) / nullif(ST_Area(z.g::geography), 0) AS part
+    FROM geodata_terrain_couvertures c, (SELECT ST_SetSRID(ST_GeomFromGeoJSON($2), 4326) AS g) z WHERE c.terrain_version_id = $1 AND c.nature = 'mesuree'`, [s.id, geo]);
+  return r?.part ?? null;
+}
+/** En pour cent ; l'arrondi des surfaces (au millionième) ne fait pas passer une zone entière pour partielle. */
+const pourCent = (part: number) => part > 1 - 1e-6 ? 100 : part * 100;
 
 /** Un refus attendu ferme la fiche avec un motif fixe ; le détail technique ne sort jamais du serveur. */
 async function avecMotif(p: Declaration, lire: () => Promise<ResultatAnalyse>): Promise<ResultatAnalyse> {
@@ -72,14 +79,14 @@ const TOPOGRAPHIE = { analyse: "topographie", methode: { id: "terrain-altitude-z
 const lireTopographie = (l: Lecture) => avecMotif(TOPOGRAPHIE, async () => {
   const s = await reliefProbant(l.ex, l.zone.geo, TOPOGRAPHIE.droits);
   if (!s) return ferme(TOPOGRAPHIE.analyse, MOTIFS_TERRAIN.relief);
-  const { statistiques: x, couvertureValide, sources } = await mesurer(l, s, "altitude");
+  const { statistiques: x, couverte, sources } = await mesurer(l, s, "altitude");
   if (!x.cellulesValides) return ferme(TOPOGRAPHIE.analyse, MOTIFS_TERRAIN.valeur);
   const lacunes = manques(s), v = MOTIFS_TERRAIN.valeur;
   return surLaZone(TOPOGRAPHIE, l.zone, [
     rubrique("altitude-minimale", x.min, "m", sources, v, lacunes),
     rubrique("altitude-maximale", x.max, "m", sources, v),
     rubrique("altitude-moyenne", x.moyenne, "m", sources, v),
-    rubrique("part-couverte", partCouverte(couvertureValide), "%", sources, v),
+    rubrique("part-couverte", pourCent(couverte), "%", sources, v),
     ...(s.referenceVerticale.statut === "declaree" ? [rubrique("reference-verticale", s.referenceVerticale.libelle, null, sources, v)] : []),
   ]);
 });
@@ -90,13 +97,13 @@ const lirePentes = (l: Lecture) => avecMotif(PENTES, async () => {
   const s = await reliefProbant(l.ex, l.zone.geo, PENTES.droits);
   if (!s) return ferme(PENTES.analyse, MOTIFS_TERRAIN.relief);
   if (!s.pente) return ferme(PENTES.analyse, MOTIFS_TERRAIN.pente);
-  const { statistiques: x, couvertureValide, sources } = await mesurer(l, s, "pente");
+  const { statistiques: x, couverte, sources } = await mesurer(l, s, "pente");
   if (!x.cellulesValides) return ferme(PENTES.analyse, MOTIFS_TERRAIN.valeur);
   const v = MOTIFS_TERRAIN.valeur;
   return surLaZone(PENTES, l.zone, [
     rubrique("pente-moyenne", x.moyenne, "°", sources, v, manques(s).filter((m) => !m.startsWith("Référence"))),
     rubrique("pente-maximale", x.max, "°", sources, v),
-    rubrique("part-couverte", partCouverte(couvertureValide), "%", sources, v),
+    rubrique("part-couverte", pourCent(couverte), "%", sources, v),
     rubrique("pas-du-relief", s.pas, "m", sources, v),
   ]);
 });

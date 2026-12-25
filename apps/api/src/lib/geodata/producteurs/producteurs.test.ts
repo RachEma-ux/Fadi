@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NOMS_METHODES, rubrique, type ResultatAnalyse } from "@parcours/geodata-model";
 import { ferme, surLaZone, type Lecture, type Producteur } from "./contrat.js";
 import { analysesDeLaZone, MOTIF_LECTURE, MOTIF_PREUVE, PRODUCTEURS } from "./index.js";
+
+vi.mock("../../../db/client.js", () => ({ pool: {} }));
 
 const zone = { id: "z", revision: 3, anneaux: [], geo: "" };
 const lecture = { ex: {}, stockage: null, zone } as unknown as Lecture;
@@ -27,6 +29,7 @@ describe("porte commune des producteurs", () => {
     ]) expect(await lire(r)).toEqual(refuse);
     expect(await lire({ ...bon, methode: { id: "sans-nom", version: "1" } }, { methode: { id: "sans-nom", version: "1" } })).toEqual(refuse);
     expect(await lire(bon, { droits: [] })).toEqual(refuse);
+    expect(await lire(bon, { methode: null })).toEqual(refuse);
   });
 
   it("un producteur qui échoue ne ferme que sa fiche", async () => {
@@ -36,6 +39,6 @@ describe("porte commune des producteurs", () => {
 
   it("chaque producteur branché a une famille à lui, une méthode nommée et versionnée et ses droits", () => {
     expect(new Set(PRODUCTEURS.map((p) => p.analyse)).size).toBe(PRODUCTEURS.length);
-    for (const p of PRODUCTEURS) expect(p.droits.length > 0 && Object.hasOwn(NOMS_METHODES, p.methode.id) && !!p.methode.version, p.analyse).toBe(true);
+    for (const p of PRODUCTEURS) expect(p.droits.length > 0 && (p.methode === null || (Object.hasOwn(NOMS_METHODES, p.methode.id) && !!p.methode.version)), p.analyse).toBe(true);
   });
 });

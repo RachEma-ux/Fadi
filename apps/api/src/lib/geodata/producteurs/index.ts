@@ -14,7 +14,7 @@ export const MOTIF_PREUVE = "Preuve incomplète.";
 function conforme(p: Producteur, r: ResultatAnalyse, { zone }: Lecture): boolean {
   const evaluees = r.rubriques.filter((x) => x.etat === "évalué");
   if (!evaluees.length) return true;
-  return p.droits.length > 0 && Object.hasOwn(NOMS_METHODES, p.methode.id) && r.rubriques.every((x) => Object.hasOwn(NOMS_RUBRIQUES, x.id))
+  return p.methode !== null && p.droits.length > 0 && Object.hasOwn(NOMS_METHODES, p.methode.id) && r.rubriques.every((x) => Object.hasOwn(NOMS_RUBRIQUES, x.id))
     && r.analyse === p.analyse && r.methode?.id === p.methode.id && r.methode.version === p.methode.version
     && (r.portee?.genre !== "zone" || (r.portee.id === zone.id && r.portee.revision === zone.revision))
     && rubriquesProuvees(r).length === evaluees.length;
