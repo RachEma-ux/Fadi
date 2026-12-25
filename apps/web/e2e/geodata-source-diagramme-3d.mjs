@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { deplierSection } from "./lib-gde-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 if (!["localhost", "127.0.0.1"].includes(new URL(BASE).hostname) || process.env.FADI_RECETTE_JETABLE !== "oui") {
@@ -100,6 +101,7 @@ try {
     await entree.click();
     const d = page.getByRole("dialog");
     await d.getByRole("button", { name: "Révisions", exact: true }).click();
+    await deplierSection(d, "revisions");
     await d.getByRole("button", { name: "Rouvrir", exact: true }).click();
     await d.locator(".gd-choix-revision").filter({ hasText: NOM }).first().click();
     await d.getByText("Révision ouverte", { exact: true }).waitFor();
