@@ -196,6 +196,21 @@ check("Rémi : dossier coordonné VX2 + VX refusé (403)", (await remi("POST", `
   }
   const marque = await agir(editor, avecPiece, "approuver", vu(avecPiece));
   check("auto-contrôle autorisé : approbation enregistrée", marque.status === 200, short(marque.body));
+
+  // Un dossier n'approuve que ce qu'il montre : ni un dossier de conception ni un dessin 2D n'approuvent toute la révision.
+  const nouvelle = (await owner("POST", `${root}/studies/${Z}/variants`, { name: "Approbations" })).body, N = nouvelle.variant.id;
+  heads[N] = nouvelle.revision.id;
+  const dessinee = await draw(editor, Z, N, 5);
+  const publier = async (title, extra = {}) => { const p = await owner("POST", `${vpath(Z, N)}/publications`, { title, ...extra }); return (await agir(owner, p.body, "soumettre")).body; };
+  const complet = await publier("Complet"), reconnu = async (p = complet) => { const c = (await controle(p)).body; return c?.autoControle === true && c?.revisionsAuteur === 1; };
+  check("auto-contrôle : l'auteur de la révision est reconnu dans le dossier complet", dessinee.status === 200 && (await reconnu()));
+  const ailleurs = await dossierDe("Feuille d'une autre variante", [neuve]);
+  const montreV = await publier("Rattaché, montre une autre variante", { contenu: "dossier-conception", dossierId: ailleurs });
+  check("dossier de conception approuvé : il n'approuve pas sa révision de rattachement", (await agir(owner, montreV, "approuver", vu(montreV))).status === 200 && (await reconnu()));
+  const plan = await publier("Dessin 2D", { contenu: "dessin-2d" }), plan2 = await publier("Dessin 2D, suite", { contenu: "dessin-2d" });
+  check("dessin 2D approuvé : il vaut pour un autre dessin 2D, pas pour le dossier complet", (await reconnu(plan2)) && (await agir(owner, plan, "approuver", vu(plan))).status === 200 && (await reconnu()) && !(await reconnu(plan2)));
+  const entier = await publier("Complet approuvé");
+  check("dossier complet approuvé : sa révision ne compte plus", (await agir(owner, entier, "approuver", vu(entier))).status === 200 && !(await reconnu()));
 }
 
 // 3c. Approbation, diffusion, révision.

@@ -243,6 +243,13 @@ export interface ManifestePublication {
 export const contenuDe = (m: { contenu?: string } | null | undefined): ContenuPublication =>
   (m?.contenu === "dessin-2d" ? "dessin-2d" : m?.contenu === "dossier-conception" ? "dossier-conception" : "complet");
 /**
+ * L'approbation d'un contenu vaut-elle pour la révision d'un autre dossier (auto-contrôle) ? Un paquet complet montre toute
+ * la révision ; un dessin 2D n'approuve que pour un autre dessin 2D ; un dossier de conception, jamais : il n'approuve que
+ * ses pièces, et rien de la révision à laquelle il est rattaché.
+ */
+export const approuveRevision = (approuve: ContenuPublication, controle: ContenuPublication): boolean =>
+  approuve === "complet" || (approuve === "dessin-2d" && controle === "dessin-2d");
+/**
  * Diffusions qu'une nouvelle diffusion remplace (E.4-06) : celles de MÊME contenu seulement. Un dessin 2D indépendant ne
  * remplace pas un paquet complet de la même variante, et inversement : chacun reste en vigueur pour son contenu.
  * Le contenu d'une ligne est lu sur son manifeste, à défaut sur son paquet (absent des deux : complet).
