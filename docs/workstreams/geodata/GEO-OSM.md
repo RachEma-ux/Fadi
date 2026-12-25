@@ -92,3 +92,7 @@ ils sont retirés de l'image exportée (export PNG, impression), qui ne contient
 - Couleurs : carte (`renduColorgram2D`), volumes (`renduColorgram3D`) et légende (`couleursPeintes2D`) lisent le même
   style appliqué. Volumes : hauteur `height` de la source seulement ; sans elle, bâtiment à plat et compté.
 - L'image exportée et l'impression restent un plan à plat, sans ce contexte.
+- Lecture en échec : trois reprises automatiques (2, 6 puis 18 s), puis arrêt ; « Réessayer » (R sur la carte de la couche)
+  repart de zéro, un autre bloc de la vue est lu une fois. Le geste explicite d'un site privé n'est jamais rejoué seul.
+- Relation dont une ligne membre n'a pas de rôle : écartée et comptée, contour ou trou n'étant pas attesté.
+- En 3D, l'éclairage de la carte nuance la couleur des volumes ; la légende donne la couleur du rôle.

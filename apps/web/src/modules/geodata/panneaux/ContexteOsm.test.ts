@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MOTIFS_OSM } from "@parcours/geodata-model";
 import type { LectureOsmRecue, MailleOsmRecue } from "../client";
-import { batiEnVolume, constatOsm, doitLire, ROLES_OSM, rolesOsmPresents, droiteLegendeOsm, ETAT_OSM_INITIAL, nonEvaluees, polygonesNonEvalues, resumeCourtOsm, resumeOsm, resumeRubriqueOsm, TEXTE_CONFIDENTIALITE_OSM, type EtatCoucheOsm } from "../contexte-osm-ops";
+import { apresEchecOsm, batiEnVolume, constatOsm, delaiReprise, doitLire, ESSAIS_OSM_MAX, ROLES_OSM, rolesOsmPresents, droiteLegendeOsm, ETAT_OSM_INITIAL, nonEvaluees, polygonesNonEvalues, resumeCourtOsm, resumeOsm, resumeRubriqueOsm, TEXTE_CONFIDENTIALITE_OSM, type EtatCoucheOsm } from "../contexte-osm-ops";
 import { CarteCoucheOsm, commandeCarteOsm, LegendeOsm, RACCOURCIS_CARTE_OSM, RubriqueContexteOsm } from "./ContexteOsm";
 
 const maille = (m: string, x: Partial<MailleOsmRecue> = {}): MailleOsmRecue => ({
@@ -68,6 +68,33 @@ describe("GEO-OSM, carte d'une couche", () => {
     expect(doitLire("bati", etat(), 14, [-7.32, 33.69, -7.29, 33.72])).toBe(false);
     expect(doitLire("bati", etat(), 15, [-7.32, 33.69, -7.29, 33.72])).toBe(true);
     expect(doitLire("voirie", etat({ lecture: lecture([]) }), 14, [-7.32, 33.69, -7.29, 33.72])).toBe(false);
+  });
+
+  it("lecture en échec : trois reprises à délai croissant, puis arrêt ; jamais relue seule sur le même bloc", () => {
+    const bloc = [-7.32, 33.69, -7.29, 33.72], ailleurs = [-7.29, 33.69, -7.26, 33.72];
+    const delais: (number | null)[] = [];
+    let e = etat();
+    for (let i = 0; i < 6; i++) {
+      e = apresEchecOsm(e, "503", bloc, "vue");
+      delais.push(delaiReprise("bati", e, 15));
+      expect(doitLire("bati", e, 15, bloc)).toBe(false);
+    }
+    expect(delais).toEqual([2000, 6000, 18000, null, null, null]);
+    expect(e.echec?.essais).toBe(ESSAIS_OSM_MAX);
+    // Un autre bloc de la vue est lu une fois ; couche masquée ou vue trop éloignée : aucune reprise.
+    expect(doitLire("bati", e, 15, ailleurs)).toBe(true);
+    const premier = apresEchecOsm(etat(), "503", bloc, "vue");
+    expect(delaiReprise("bati", { ...premier, active: false }, 15)).toBeNull();
+    expect(delaiReprise("bati", premier, 14)).toBeNull();
+    // Le geste explicite d'un site privé n'est jamais rejoué sans la personne.
+    expect(delaiReprise("bati", apresEchecOsm(etat(), "503", bloc, "bloc"), 15)).toBeNull();
+    const carte = { couche: "bati" as const, zoom: 15, sitePriveActif: false, onBasculer: rien, onLireBloc: rien, onReessayer: rien };
+    expect(rendre({ ...carte, etat: premier })).toContain("Nouvel essai automatique dans quelques secondes.");
+    const arretee = rendre({ ...carte, etat: e });
+    expect(arretee).toContain("Aucun nouvel essai automatique ici.");
+    expect(arretee).toMatch(/aria-keyshortcuts="R" data-gd-osm-reessayer="bati"><svg[^]*Réessayer/);
+    expect(rendre({ ...carte, sitePriveActif: true, etat: e })).not.toContain("data-gd-osm-reessayer");
+    expect(rendre({ ...carte, etat: etat() })).not.toContain("data-gd-osm-echec");
   });
 
   it("rubrique : quatre couches, chacune avec sa propre icône", () => {
@@ -146,7 +173,7 @@ describe("GEO-OSM, réglage du fournisseur refusé (revue E-27, P2-3)", () => {
 describe("GEO-OSM, règle d'or de la carte d'une couche (revue E-27, P2-5)", () => {
   const touche = (key: string, x: Partial<Parameters<typeof commandeCarteOsm>[0]> = {}) => commandeCarteOsm({ key, altKey: false, ctrlKey: false, metaKey: false, saisie: false, ...x });
   it("chaque commande a son icône et son raccourci déclaré (aria-keyshortcuts), lettres distinctes, sans Alt", () => {
-    expect(Object.values(RACCOURCIS_CARTE_OSM)).toEqual(["A", "L", "F"]);
+    expect(Object.values(RACCOURCIS_CARTE_OSM)).toEqual(["A", "L", "F", "R"]);
     const html = rendre({ couche: "voirie", etat: etat({ active: false }), zoom: 14, sitePriveActif: false, onBasculer: rien, onLireBloc: rien });
     expect(html).toMatch(/aria-keyshortcuts="A" data-gd-osm-basculer="voirie"><svg[^]*Ajouter à la carte/);
     expect(html).toMatch(/aria-keyshortcuts="F" data-gd-osm-detail="voirie"><svg[^]*Fiche de la couche/);
@@ -154,7 +181,7 @@ describe("GEO-OSM, règle d'or de la carte d'une couche (revue E-27, P2-5)", () 
     expect(actif).toMatch(/aria-keyshortcuts="A" data-gd-osm-basculer="voirie"><svg[^]*Retirer de la carte/);
     const prive = rendre({ couche: "voirie", etat: etat({ lecture: null }), zoom: 14, sitePriveActif: true, onBasculer: rien, onLireBloc: rien });
     expect(prive).toMatch(/aria-keyshortcuts="L" data-gd-osm-lire-bloc="voirie"><svg[^]*Lire par emprise anonymisée/);
-    expect(prive).toContain('aria-keyshortcuts="A L F"');
+    expect(prive).toContain('aria-keyshortcuts="A L F R"');
   });
   it("la touche répond sur la carte qui a le focus, jamais avec Alt, Ctrl, Cmd ni dans un champ", () => {
     expect(touche("a")).toBe("basculer");
@@ -178,7 +205,7 @@ describe("GEO-OSM, visa des captures du 22.12.2026 (repli, textes, titres, lége
     expect(html).toContain("Sur la carte, 54 objets.");
     expect(html).not.toContain("Retirer de la carte");
     expect(html).not.toContain("data-gd-osm-deplie");
-    expect(html).toContain('aria-keyshortcuts="A L F"');
+    expect(html).toContain('aria-keyshortcuts="A L F R"');
   });
 
   it("rubrique pliée par défaut, avec un résumé d'une ligne par couche affichée", () => {

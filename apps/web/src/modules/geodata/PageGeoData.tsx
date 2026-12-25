@@ -20,7 +20,7 @@ import { webglDisponible, type AffichageTerrain, type EtatCouche, type MoteurCar
 import { FicheValeur, LegendeIndicateur, PanneauCatalogue, PanneauCouches, PanneauLegende, TableAttributs } from "./panneaux/consultation";
 import { ChevronPli } from "./panneaux/ChevronPli";
 import { LegendeOsm, RubriqueContexteOsm } from "./panneaux/ContexteOsm";
-import { batiEnVolume, constatOsm, doitLire, ROLES_OSM, rolesOsmPresents, signesOsm, ETAT_OSM_INITIAL, polygonesNonEvalues, type EtatCoucheOsm } from "./contexte-osm-ops";
+import { apresEchecOsm, batiEnVolume, constatOsm, delaiReprise, doitLire, ROLES_OSM, rolesOsmPresents, signesOsm, ETAT_OSM_INITIAL, polygonesNonEvalues, type EtatCoucheOsm } from "./contexte-osm-ops";
 import { apiOsm } from "./client";
 import { type ReglageClasses, blocAnonymise, COUCHES_OSM, type CoucheOsm } from "@parcours/geodata-model";
 import { Etudes, Export, Import, MesCartes, mesureDuTrace, mesureTerminee } from "./panneaux/travail";
@@ -673,10 +673,11 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const lireOsm = useCallback((couche: CoucheOsm, mode: "vue" | "bloc") => {
     const vue = vueOsm();
     if (!vue) return;
+    const bloc = blocAnonymise(vue).emprise;
     setOsm((o) => ({ ...o, [couche]: { ...o[couche], chargement: true, erreur: null } }));
     apiOsm.mailles(couche, vue, mode)
-      .then((lecture) => setOsm((o) => ({ ...o, [couche]: { ...o[couche], lecture, chargement: false, erreur: null } })))
-      .catch((e: unknown) => setOsm((o) => ({ ...o, [couche]: { ...o[couche], chargement: false, erreur: e instanceof Error ? e.message : String(e) } })));
+      .then((lecture) => setOsm((o) => ({ ...o, [couche]: { ...o[couche], lecture, chargement: false, erreur: null, echec: null } })))
+      .catch((e: unknown) => setOsm((o) => ({ ...o, [couche]: apresEchecOsm(o[couche], e instanceof Error ? e.message : String(e), bloc, mode) })));
   }, [vueOsm]);
   useEffect(() => {
     const vue = vueOsm();
@@ -684,6 +685,21 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     const bloc = blocAnonymise(vue).emprise;
     for (const c of COUCHES_OSM) if (doitLire(c, osm[c], composition.camera.zoom, bloc)) lireOsm(c, "vue");
   }, [composition.camera, versionEmprise, osm, lireOsm, vueOsm, sitePriveActif]);
+  // Lecture en échec : reprise à délai croissant, puis arrêt ; « Réessayer » repart de zéro.
+  const lireOsmRef = useRef(lireOsm);
+  useEffect(() => { lireOsmRef.current = lireOsm; }, [lireOsm]);
+  useEffect(() => {
+    const reprises = COUCHES_OSM.flatMap((c) => {
+      const delai = delaiReprise(c, osm[c], composition.camera.zoom);
+      return delai === null ? [] : [setTimeout(() => lireOsmRef.current(c, "vue"), delai)];
+    });
+    return () => reprises.forEach(clearTimeout);
+  }, [osm, composition.camera.zoom]);
+  const reessayerOsm = (c: CoucheOsm) => {
+    const mode = osm[c].echec?.mode ?? "vue";
+    setOsm((o) => ({ ...o, [c]: { ...o[c], echec: null } }));
+    lireOsm(c, mode);
+  };
   useEffect(() => {
     const actives = COUCHES_OSM.filter((c) => osm[c].active && osm[c].lecture);
     moteur.current?.afficherContexteOsm(actives.length === 0 ? null : {
@@ -1892,7 +1908,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             <button type="button" className="gd-replier" onClick={() => setPanneauOuvert(false)} data-gd-fermer-panneau>Fermer</button>
           </div>
           <div id="gd-panneau-contenu" role="tabpanel" aria-labelledby={`gd-onglet-${onglet}`} className="gd-contenu">
-              {onglet === "catalogue" && <PanneauCatalogue contexteOsm={<RubriqueContexteOsm etats={osm} zoom={composition.camera.zoom} sitePriveActif={sitePriveActif} onBasculer={basculerOsm} onLireBloc={(c) => lireOsm(c, "bloc")} />} rangement={rangementCatalogue} couches={catalogue} erreur={erreurCatalogue} composition={composition} onRecharger={chargerCatalogue} indicateurs={{ liste: indicateursCatalogue, actif: indicateurActif, onChoix: choisirIndicateur }} niveaux={decoupage.niveaux} onAjouter={(c) => { setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut)); setAnnonce(`Couche « ${c.titre} » ajoutée.`); const e = empriseAjoutCouche({ emprise: empriseDe(c.emprise?.coordinates), premiereCouche: !composition.couches.length, siteActif: sitePriveActif, vueTenue: deplaceeParPersonne.current || vueInitiale === "adresse" }); if (e) moteur.current?.allerA({ emprise: e }); }} />}
+              {onglet === "catalogue" && <PanneauCatalogue contexteOsm={<RubriqueContexteOsm etats={osm} zoom={composition.camera.zoom} sitePriveActif={sitePriveActif} onBasculer={basculerOsm} onLireBloc={(c) => lireOsm(c, "bloc")} onReessayer={reessayerOsm} />} rangement={rangementCatalogue} couches={catalogue} erreur={erreurCatalogue} composition={composition} onRecharger={chargerCatalogue} indicateurs={{ liste: indicateursCatalogue, actif: indicateurActif, onChoix: choisirIndicateur }} niveaux={decoupage.niveaux} onAjouter={(c) => { setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut)); setAnnonce(`Couche « ${c.titre} » ajoutée.`); const e = empriseAjoutCouche({ emprise: empriseDe(c.emprise?.coordinates), premiereCouche: !composition.couches.length, siteActif: sitePriveActif, vueTenue: deplaceeParPersonne.current || vueInitiale === "adresse" }); if (e) moteur.current?.allerA({ emprise: e }); }} />}
               {onglet === "couches" && <PanneauCouches
                 palette={sessionColorgram?.applied.colors ?? []}
                 onPalette={id => { originePalette.current = id; if (!colorgramOuvert) basculerColorgram(); }}

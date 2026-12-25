@@ -11,7 +11,11 @@ export interface EtatCoucheOsm {
   readonly lecture: LectureOsmRecue | null;
   readonly chargement: boolean;
   readonly erreur: string | null;
+  /** Lecture en échec : essais déjà faits, bloc visé, geste d'origine. Remis à zéro par une lecture réussie. */
+  readonly echec?: EchecOsm | null;
 }
+export type ModeLectureOsm = "vue" | "bloc";
+export interface EchecOsm { readonly essais: number; readonly bloc: string; readonly mode: ModeLectureOsm }
 export const ETAT_OSM_INITIAL: EtatCoucheOsm = Object.freeze({ active: false, lecture: null, chargement: false, erreur: null });
 
 /** Ce qui sort vers le fournisseur quand un site privé est actif (texte arrêté avec la maquette). */
@@ -184,10 +188,35 @@ export function polygonesNonEvalues(l: LectureOsmRecue | null): { type: "Polygon
   });
 }
 
-/** Faut-il relire ? Couche active, zoom suffisant, et bloc de la vue différent du bloc lu. */
+/** Essais d'une lecture qui échoue : le premier, puis trois reprises à délai croissant ; ensuite, un geste ou un autre bloc. */
+export const ESSAIS_OSM_MAX = 4;
+const DELAIS_OSM_MS = [2_000, 6_000, 18_000] as const;
+
+/** Couche après un échec. Le geste explicite (« Lire par emprise anonymisée ») n'est jamais rejoué sans la personne. */
+export function apresEchecOsm(e: EtatCoucheOsm, erreur: string, bloc: readonly number[], mode: ModeLectureOsm): EtatCoucheOsm {
+  const essais = mode === "bloc" ? ESSAIS_OSM_MAX : Math.min((e.echec?.essais ?? 0) + 1, ESSAIS_OSM_MAX);
+  return { ...e, chargement: false, erreur, echec: { essais, bloc: bloc.join(","), mode } };
+}
+
+/** Délai avant la reprise automatique (ms) ; `null` : aucune reprise (pas d'échec, couche masquée, essais épuisés). */
+export function delaiReprise(couche: CoucheOsm, e: EtatCoucheOsm, zoom: number): number | null {
+  if (!e.active || e.chargement || !e.erreur || !e.echec || !zoomSuffisant(couche, zoom)) return null;
+  return DELAIS_OSM_MS[e.echec.essais - 1] ?? null;
+}
+
+/** Suite donnée à un échec, dite à l'écran ; `null` : pas d'échec. */
+export function suiteEchecOsm(e: EtatCoucheOsm): string | null {
+  if (!e.erreur || !e.echec || e.chargement) return null;
+  if (e.echec.essais < ESSAIS_OSM_MAX) return "Nouvel essai automatique dans quelques secondes.";
+  return "Aucun nouvel essai automatique ici.";
+}
+
+/** Faut-il lire ? Couche active, zoom suffisant, bloc de la vue différent du bloc lu et du bloc en échec. */
 export function doitLire(couche: CoucheOsm, e: EtatCoucheOsm, zoom: number, blocVue: readonly number[]): boolean {
   if (!e.active || e.chargement || !zoomSuffisant(couche, zoom)) return false;
-  return !e.lecture || e.lecture.bloc.join(",") !== blocVue.join(",");
+  const bloc = blocVue.join(",");
+  if (e.erreur && e.echec?.bloc === bloc) return false;
+  return !e.lecture || e.lecture.bloc.join(",") !== bloc;
 }
 
 /**

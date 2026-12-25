@@ -327,9 +327,13 @@ const dansAnneau = (p: Point, a: readonly Point[]): boolean => {
   return dedans;
 };
 
+/** Ligne membre d'une relation sans rôle : contour ou trou, rien ne le dit ; la relation est écartée. */
+const sansRole = (m: Record<string, unknown>): boolean => m["geometry"] !== undefined && !m["role"];
+
 /** Surface d'une relation : contours assemblés, chaque trou rattaché au seul contour qui le contient en entier ; sinon `null`. */
 function surfaceRelation(membres: readonly Record<string, unknown>[]): Point[][][] | null {
   const voies = (role: string) => membres.filter((m) => m["role"] === role).map((m) => ligne(m["geometry"]));
+  if (membres.some(sansRole)) return null;
   const ext = voies("outer"), int = voies("inner");
   if (ext.length === 0 || [...ext, ...int].some((v) => v === null)) return null;
   const contours = anneauxAssembles(ext as Point[][]), trous = anneauxAssembles(int as Point[][]);
@@ -420,7 +424,7 @@ export function lireReponseOverpass(couche: CoucheOsm, texte: string): LectureMa
       const membres = el["members"] as Record<string, unknown>[];
       const exterieurs = membres.filter((m) => m["role"] === "outer").map((m) => ligne(m["geometry"]));
       const interieurs = membres.filter((m) => m["role"] === "inner").map((m) => ligne(m["geometry"]));
-      if (exterieurs.length === 0 || [...exterieurs, ...interieurs].some((a) => !a || !fermee(a))) { ecartes++; continue; }
+      if (membres.some(sansRole) || exterieurs.length === 0 || [...exterieurs, ...interieurs].some((a) => !a || !fermee(a))) { ecartes++; continue; }
       // Les trous sont rattachés à l'extérieur unique ; avec plusieurs extérieurs et des trous, l'appartenance n'est pas
       // attestée : écarté plutôt que deviné.
       if (exterieurs.length > 1 && interieurs.length > 0) { ecartes++; continue; }

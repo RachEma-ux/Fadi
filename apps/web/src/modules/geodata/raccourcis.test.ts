@@ -43,9 +43,8 @@ describe("table unique des raccourcis (P3)", () => {
     expect(commandeDeTouche(alt("o"), sans)).toBe("altitude");
   });
 
-  it("colonne à plat : Alt+N (hors diagramme ouvert) et Alt+A ne répondent plus ; « ? » ouvre l'aide hors saisie, sans Alt", () => {
+  it("colonne à plat : Alt+N (hors diagramme ouvert) ne répond plus ; « ? » ouvre l'aide hors saisie, sans Alt", () => {
     expect(commandeDeTouche(alt("n"), libre)).toBeNull();
-    expect(commandeDeTouche(alt("a"), libre)).toBeNull();
     expect(commandeDeTouche({ altKey: false, key: "?", code: "Slash" }, libre)).toBe("aide-raccourcis");
     expect(commandeDeTouche({ altKey: false, key: "?", code: "Slash" }, { ...libre, saisie: true })).toBeNull();
     expect(RACCOURCIS.every((x) => x.libelle.length > 0)).toBe(true);
@@ -76,6 +75,8 @@ describe("table unique des raccourcis (P3)", () => {
     expect(commandeDeTouche(alt("a"), libre)).toBe("vue-3d");
     expect(commandeDeTouche(alt("a"), { ...libre, carteDisponible: false })).toBeNull();
     expect(commandeDeTouche(alt("a"), { ...libre, saisie: true })).toBeNull();
+    // Alt+Y est réservé au découpage de la zone (STU-012).
+    expect(RACCOURCIS.filter((x) => x.commande === "vue-3d").map((x) => x.touche)).toEqual(["Alt+A"]);
   });
 
   it("Alt+B ouvre le site de l'étude (SU-3), hors saisie, même sans carte", () => {

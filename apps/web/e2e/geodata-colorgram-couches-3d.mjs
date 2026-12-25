@@ -2,7 +2,7 @@
 // végétation et eau peints, légende aux mêmes couleurs, vue 3D au même style. Les réponses de lecture OpenStreetMap sont
 // SYNTHÉTIQUES (autour du point 0°, 0°) ; le reste vient de l'API. Contrôlé à 1 280 px (français) et 390 px (anglais) :
 //  - le brouillon ne change ni la carte, ni la légende, ni les volumes ; « Appliquer » change les trois ensemble ;
-//  - la couleur d'un rôle est la même à plat, en légende et sur le toit des volumes ;
+//  - la couleur d'un rôle est la même à plat et en légende ; les volumes la reçoivent, puis l'éclairage de la carte la nuance ;
 //  - une couche affichée sans lecture est « non lue », jamais absente ; un bâtiment sans hauteur reste à plat et compté.
 //   BASE_URL=http://localhost:3001 API_LOG=api.log node apps/web/e2e/geodata-colorgram-couches-3d.mjs
 import assert from "node:assert/strict";
@@ -49,7 +49,10 @@ try {
     page.on("pageerror", (e) => erreurs.push(e.message));
     if (process.env.DEBUG) page.on("console", (m) => console.log(m.text()));
     let eauLue = false;
+    let enPanne = true;
+    const demandes = [];
     await page.route("**/geodata/api/osm/*/mailles*", (r) => {
+      if (enPanne) { demandes.push(Date.now()); return r.fulfill({ status: 503, json: { error: "indisponible" } }); }
       const couche = new URL(r.request().url()).pathname.split("/").at(-2);
       return r.fulfill({ json: lecture(couche, couche !== "eau" || eauLue) });
     });
@@ -73,6 +76,23 @@ try {
     const fermerPanneau = async () => { if (await volet.count()) await volet.getByRole("button", { name: en ? "Close" : "Fermer", exact: true }).click(); await volet.waitFor({ state: "detached" }); };
     await ouvrirCatalogue();
     await page.locator("[data-gd-entete-categorie='contexte-osm']").click();
+    // Lecture en panne : reprises à délai croissant, puis arrêt ; « Réessayer » rend la main (parcours long : une largeur).
+    const voirie = page.locator("[data-gd-osm='voirie']");
+    if (!en) {
+      await voirie.press("a");
+      const reessayer = page.locator("[data-gd-osm-reessayer='voirie']");
+      await page.getByText("Aucun nouvel essai automatique ici.").waitFor({ timeout: 40_000 });
+      await page.waitForTimeout(3000);
+      assert.equal(demandes.length, 4, "un essai et trois reprises, puis arrêt");
+      const ecarts = demandes.slice(1).map((t, i) => t - demandes[i]);
+      assert.ok(ecarts[0] >= 1900 && ecarts[1] >= 5900 && ecarts[2] >= 17_900, `délais croissants : ${ecarts}`);
+      await page.screenshot({ path: `${OUT}/${langue}-${largeur}-0-lecture-en-echec.png` });
+      enPanne = false;
+      await reessayer.click();
+      await reessayer.waitFor({ state: "detached" });
+      await voirie.press("a");
+    }
+    enPanne = false;
     for (const c of ["voirie", "bati", "vegetation", "eau"]) await page.locator(`[data-gd-osm='${c}']`).press("a");
     await fermerPanneau();
     const legende = page.locator("[data-gd-legende-osm]");
@@ -108,6 +128,14 @@ try {
     }
     assert.equal(await carte.getAttribute("data-gd-colorgram"), avant, "brouillon : carte inchangée");
     assert.match(await panneau.locator(".gd-colorgram-role", { hasText: en ? "Water" : "Eau" }).innerText(), en ? /Not read/ : /Non lu/);
+    assert.equal(await panneau.locator(".gd-colorgram-cadenas svg[data-tabler='lock-open']").count(), await panneau.locator(".gd-colorgram-color").count(), "cadenas dessinés");
+    // Aucun bouton flottant de la carte par-dessus l'en-tête et les onglets du panneau.
+    const couverts = await panneau.evaluate((p) => {
+      const r = p.getBoundingClientRect(), dehors = [];
+      for (let x = r.x + 4; x < r.right - 4; x += 12) for (let y = r.y + 4; y < r.y + 100; y += 12) if (!p.contains(document.elementFromPoint(x, y))) dehors.push([x, y]);
+      return dehors;
+    });
+    assert.deepEqual(couverts, [], "panneau au-dessus des boutons de la carte");
     await panneau.screenshot({ path: `${OUT}/${langue}-${largeur}-1-panneau.png` });
     await panneau.getByRole("button", { name: en ? "Apply" : "Appliquer", exact: true }).click();
     await page.waitForFunction((h) => document.querySelector("[data-gd-colorgram]")?.getAttribute("data-gd-colorgram")?.includes(`gd-osm-bati:fill-color=${h}`), COULEURS.buildings);
@@ -140,7 +168,7 @@ try {
     await page.screenshot({ path: `${OUT}/${langue}-${largeur}-2-a-plat.png` });
 
     // Vue 3D au raccourci : mêmes couleurs, bâtiment sans hauteur à plat et compté.
-    await page.keyboard.press("Alt+KeyY");
+    await page.keyboard.press("Alt+KeyA");
     await page.locator("[data-gd-vue-3d='oui']").waitFor({ state: "attached" });
     await page.waitForFunction((h) => document.querySelector("[data-gd-colorgram]")?.getAttribute("data-gd-colorgram")?.includes(`gd-osm-bati-3d:fill-extrusion-color=${h}`), COULEURS.buildings);
     assert.match(await page.locator("[data-gd-legende-3d]").innerText(), en ? /1 flat building: height not evaluated/ : /1 bâtiment à plat : hauteur non évaluée/);

@@ -74,6 +74,7 @@ try {
     await page.waitForTimeout(300);
     assert.deepEqual(await noms(), ["Quartier ocre, variante", "Front de mer"], "double appui sur Enregistrer : la palette reste");
     assert.deepEqual(await page.evaluate(() => window.suppressions), []);
+    assert.equal(await ouvrir.count(), 1, "double appui sur Enregistrer : aucune palette chargée, « Mes palettes » reste ouvert");
     await panneau.screenshot({ path: `${OUT}/GWS-533-${l}-${w}-3-renommee.png` });
     // « Annuler » rend le focus à « Renommer » ; un double appui sur « Annuler » ne supprime rien.
     await page.locator("[data-gd-colorgram-renommer-ouvrir='p1']").click();
@@ -86,6 +87,7 @@ try {
     assert.equal(await form.count(), 0);
     assert.deepEqual(await noms(), ["Quartier ocre, variante", "Front de mer"], "double appui sur Annuler : la palette reste");
     assert.deepEqual(await page.evaluate(() => window.suppressions), []);
+    await page.waitForTimeout(500); // la garde contre le double appui (0,5 s) est passée
     // GWS-534 : l'étoile d'une palette privée la met en favori et en tête de « Mes palettes ».
     const etoile = page.locator("[data-gd-colorgram-favori='p2']");
     const boite = await etoile.boundingBox();
@@ -95,6 +97,9 @@ try {
     await page.locator("[data-gd-colorgram-favori='p2'][aria-pressed=true]").waitFor();
     assert.deepEqual(await page.evaluate(() => window.favoris), [["p2", true, true]]);
     assert.deepEqual(await noms(), ["Front de mer", "Quartier ocre, variante"], "favori en tête");
+    const rangee = await page.locator(".gd-colorgram-actions-privees").first().locator(":scope > button").evaluateAll((bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return r.y + r.height / 2; }));
+    assert.equal(rangee.length, 3);
+    assert.ok(Math.max(...rangee) - Math.min(...rangee) < 1, "Supprimer, étoile et Renommer sur une seule ligne");
     await panneau.screenshot({ path: `${OUT}/GWS-534-${l}-${w}-favori.png` });
     await etoile.click();
     assert.deepEqual(await page.evaluate(() => window.favoris.at(-1)), ["p2", false, true]);
