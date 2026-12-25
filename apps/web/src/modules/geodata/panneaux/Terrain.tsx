@@ -556,6 +556,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
             </label>
             <p className="gd-discret" data-gd-terrain-equidistance-min><span>Équidistance minimale admise par la précision de la source :</span> <span translate="no">{`${nombreFr(j.courbes.equidistanceMinimale, j.courbes.equidistanceMinimale < 1 ? 2 : 0)} m`}</span></p>
             {!t.equidistances.length && <p className="gd-alerte">Aucune courbe calculée n'atteint ce seuil : courbes indisponibles pour cette version.</p>}
+            {t.courbes.visible && <p className="gd-discret" data-gd-terrain-courbes-interrompues>{"Une courbe s'arrête là où l'altitude manque ou là où le pas du relief change : rien ne la prolonge ni ne la lisse."}</p>}
             </div>
           </fieldset>
           <ComparaisonTerrain c={t.comparaison} zoom={zoom ?? null} />

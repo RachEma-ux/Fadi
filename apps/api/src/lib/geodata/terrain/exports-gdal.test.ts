@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { fromFile } from "geotiff";
-import { decouperGeotiff, fenetreExport } from "./exports.js";
+import { decouperGeotiff, ecrireGrille, fenetreExport } from "./exports.js";
 import { ecrireFixture } from "./fixtures-synthetiques.js";
 
 const gdal = (() => { try { execFileSync("gdalinfo", ["--version"]); return true; } catch { return false; } })();
@@ -49,5 +49,23 @@ describe.skipIf(!gdal)("découpe d'un original dont seule la fiche déclare la v
     expect(d.largeur).toBe(o.largeur + 3);
     expect(d.valeurs).not.toContain(0);
     expect(d.valeurs.filter((v) => v === -9999)).toHaveLength(4 * o.hauteur);
+  });
+});
+
+describe.skipIf(!gdal)("grille du fond mondial lue à la demande (GWS-448)", () => {
+  it.each([[-9999, -9999], [NaN, NaN]])("place, pas, valeurs, repère et attribution gardés ; « sans donnée » écrit (%s)", async (nodata, attendu) => {
+    const provisoire = join(dossier, `grille${nodata}.tif`), cible = join(dossier, `zone${nodata}.tif`), pas = 1 / 3600;
+    const valeurs = Float32Array.from({ length: 12 }, (_, i) => (i === 5 ? nodata : 100 + i));
+    await ecrireGrille(provisoire, { ouest: 8, nord: 47, pasX: pas, pasY: pas, largeur: 4, hauteur: 3, valeurs, nodata });
+    await decouperGeotiff({ source: provisoire, cible, fenetre: [8, 47 - 3 * pas, 8 + 4 * pas, 47], nodata, srs: null, metadonnees: { FADI_VERSION: "gdtv_essai", FADI_ATTRIBUTION: "Attribution d'essai" } });
+    const l = await lire(cible);
+    expect([l.largeur, l.hauteur, l.nodata]).toEqual([4, 3, attendu]);
+    expect(l.valeurs).toEqual(Array.from(valeurs));
+    expect(l.bornes[0]).toBeCloseTo(8, 9);
+    expect(l.bornes[3]).toBeCloseTo(47, 9);
+    const infos = execFileSync("gdalinfo", [cible]).toString();
+    expect(infos).toMatch(/WGS 84/);
+    expect(infos).toContain("FADI_VERSION=gdtv_essai");
+    expect(infos).toContain("FADI_ATTRIBUTION=Attribution d'essai");
   });
 });

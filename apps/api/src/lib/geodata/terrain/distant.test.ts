@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CompteurBudget, type DeclarationTerrain } from "@parcours/geodata-model";
 import { BUDGET_DISTANT_DEFAUT, ErreurDistante, lirePlageOrigine, ServiceDistant, sourcesDistantes, TAILLE_BLOC } from "./distant.js";
-import { courbesDistantes, grilleMetrique, oublierDistants, statistiquesDistantes, valeursDistantes } from "./fond-mondial.js";
+import { courbesDistantes, grilleExportDistante, grilleMetrique, oublierDistants, statistiquesDistantes, valeursDistantes } from "./fond-mondial.js";
 import { espacementMetrique, pente } from "@parcours/geodata-model";
 import { invaliderCaches, tuileTerrain, type Executeur, type SourceTerrain } from "./services.js";
 import { ACQ_TEST, ficheDistanteTest, HOTE_TEST, MODELE_TEST, origineTest, PAS_TEST, urlTest } from "./fixtures-distantes.js";
@@ -163,6 +163,25 @@ describe("courbes raccordées entre dalles (GWS-449)", () => {
       expect(lignes.some((l) => l.every((p) => p[0] > 9))).toBe(true);
       expect(lignes.every((l) => l.every((p) => p[0] < 9) || l.every((p) => p[0] > 9))).toBe(true);
     });
+  });
+});
+
+describe("export d'une zone du fond mondial (GWS-448)", () => {
+  it("réunit les cellules natives de deux dalles ; une dalle absente reste sans donnée, jamais zéro", async () => {
+    await demarrer();
+    const g = (await grilleExportDistante(executeur(), source(), [8.951, 47.451, 9.049, 47.549]))!;
+    expect([g.largeur, g.hauteur]).toEqual([12, 12]);
+    expect([g.ouest, g.nord]).toEqual([expect.closeTo(8.95, 9), expect.closeTo(47.55, 9)]);
+    // Cellule (colonne 114, ligne 54) de la première dalle, puis la seconde.
+    expect(g.valeurs[0]).toBe(400 + 114 + 2 * 54);
+    expect(g.valeurs[6]).toBe(900);
+    const bord = (await grilleExportDistante(executeur(), source(), [8.95, 47.95, 9.05, 48.05]))!;
+    expect(bord.valeurs.every((v) => v === 900 || v >= 400)).toBe(true);
+    expect(await grilleExportDistante(executeur(), source(), [-30.6, 33.4, -30.5, 33.5])).toBeNull();
+  });
+  it("deux pas dans la même emprise : refusé, rien n'est rééchantillonné", async () => {
+    await demarrer();
+    await expect(grilleExportDistante(executeur(), source(), [8.2, 46.95, 8.3, 47.05])).rejects.toMatchObject({ code: "pas_differents" });
   });
 });
 

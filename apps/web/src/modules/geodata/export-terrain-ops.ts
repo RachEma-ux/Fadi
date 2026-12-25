@@ -1,5 +1,5 @@
 /** Export du relief (GWS-409) : choix, limites et textes de la section « Exporter ce terrain ». Logique pure. */
-import { exportTropGrand, mesurerExport, type EmpriseExport } from "@parcours/geodata-model";
+import { exportTropGrand, LIMITE_POINTS_EXPORT_DISTANT, mesurerExport, type EmpriseExport } from "@parcours/geodata-model";
 import type { ExportTerrainRecu, FormatExportTerrain, JeuTerrainRecu } from "./client";
 import { empriseGeometrie, longueurApprochee, nombreFr } from "./terrain-ops";
 
@@ -10,7 +10,6 @@ export const FORMATS_EXPORT_TERRAIN: Readonly<Record<FormatExportTerrain, string
 /** Pourquoi ce relief ne s'exporte pas, ou `null`. */
 export function refusExport(j: JeuTerrainRecu | null): string | null {
   if (!j) return "Aucun relief affiché : rien à exporter.";
-  if (j.acces === "a-la-demande") return "Le fond mondial est lu à la demande : il ne s'exporte pas. Affichez un relief importé pour l'exporter.";
   if (j.droits.export !== "autorise" || j.droits.telechargement !== "autorise") return "Les droits de ce relief n'autorisent pas son export.";
   return null;
 }
@@ -18,11 +17,13 @@ export function refusExport(j: JeuTerrainRecu | null): string | null {
 const km2 = (v: number): string => `${nombreFr(v, v < 10 ? 2 : 0)}\u00a0km²`;
 /** Emprise prête à exporter, ou la raison qui rend le bouton inactif. */
 export function empriseAExporter(demandee: EmpriseExport | null, j: JeuTerrainRecu, format: FormatExportTerrain): { readonly emprise: EmpriseExport } | { readonly motif: string } {
+  // Lu à la demande, le relief entier ne se copie jamais : ses courbes aussi se calculent sur les cellules de l'emprise.
+  const aLaDemande = j.acces === "a-la-demande";
   const relief = empriseGeometrie(j.couverture);
   if (!demandee || !relief) return { motif: "Emprise inconnue : rien à exporter." };
-  const m = mesurerExport(demandee, relief, j.pas.metres);
+  const m = mesurerExport(demandee, relief, j.pas.metres, aLaDemande ? LIMITE_POINTS_EXPORT_DISTANT : undefined);
   if (!m) return { motif: "Cette emprise ne touche pas le relief : déplacez la carte ou choisissez une autre zone." };
-  if (format === "geotiff" && exportTropGrand(m)) return { motif: `Emprise trop grande : ${km2((m.largeurM * m.hauteurM) / 1e6)}. Limite pour ce relief : ${km2(m.limiteKm2)}. Zoomez ou choisissez une zone plus petite.` };
+  if ((format === "geotiff" || aLaDemande) && exportTropGrand(m)) return { motif: `Emprise trop grande : ${km2((m.largeurM * m.hauteurM) / 1e6)}. Limite pour ce relief : ${km2(m.limiteKm2)}. Zoomez ou choisissez une zone plus petite.` };
   return { emprise: m.emprise };
 }
 

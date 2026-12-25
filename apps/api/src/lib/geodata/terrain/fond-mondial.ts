@@ -315,14 +315,17 @@ export function reunirFenetres(liste: readonly Grille[]): Grille[] {
  * Elle s'interrompt toujours aux NoData, à une dalle absente et entre deux dalles de pas différents.
  */
 export async function courbesDistantes(ex: Executeur, s: SourceTerrain, z: number, emprise: readonly [number, number, number, number], equidistance: number): Promise<{ altitude: number; maitresse: boolean; lignes: [number, number][][] }[]> {
-  if (z < LIMITES_FOND_MONDIAL.zoomMinCourbes) return [];
+  return z < LIMITES_FOND_MONDIAL.zoomMinCourbes ? [] : courbesEmprise(ex, s, emprise, equidistance, LIMITES_FOND_MONDIAL.dallesParRequete);
+}
+
+async function courbesEmprise(ex: Executeur, s: SourceTerrain, emprise: readonly [number, number, number, number], equidistance: number, max: number): Promise<{ altitude: number; maitresse: boolean; lignes: [number, number][][] }[]> {
   const sortie: { altitude: number; maitresse: boolean; lignes: [number, number][][] }[] = [];
   // Deux cellules de plus autour de la vue : une limite de dalle juste au bord appelle aussi la dalle voisine.
   const { valeur, unite } = s.pasDeclare, a = acq(s).emprise;
   const marge = 2 * (unite === "arcsec" ? valeur / 3600 : unite === "deg" ? valeur : valeur / 111_000);
   const large = [Math.max(a.ouest, emprise[0] - marge), Math.max(a.sud, emprise[1] - marge), Math.min(a.est, emprise[2] + marge), Math.min(a.nord, emprise[3] + marge)] as const;
   if (!(large[2] > large[0] && large[3] > large[1])) return [];
-  for (const f of reunirFenetres(await fenetres(ex, s, large, null, 2, LIMITES_FOND_MONDIAL.dallesParRequete))) {
+  for (const f of reunirFenetres(await fenetres(ex, s, large, null, 2, max))) {
     for (const k of courbesDeNiveau({ largeur: f.largeur, hauteur: f.hauteur, valeurs: f.valeurs, nodata: s.nodata, pasX: 1, pasY: 1 }, equidistance, 5)) {
       sortie.push({ altitude: k.altitude, maitresse: k.maitresse, lignes: k.lignes.map((l) => l.map(([c, li]) => [f.ox + (f.c0 + c) * f.rx, f.oy + (f.l0 + li) * f.ry] as [number, number])) });
     }
@@ -341,4 +344,51 @@ export async function plageDistanteEmprise(ex: Executeur, s: SourceTerrain, e: r
     for (let i = 0; i < f.valeurs.length; i++) { const v = f.valeurs[i]!; if (sansValeur(v, s.nodata)) continue; if (v < min) min = v; if (v > max) max = v; }
   }
   return Number.isFinite(min) ? [min, max] : null;
+}
+
+// ——— Export d'une zone (GWS-448) ———
+
+/** Dalles lues par un export, au plus : autant que pour une tuile de carte. */
+const DALLES_EXPORT = 9;
+
+/** Refuse dès la demande une emprise qui toucherait trop de dalles. */
+export function verifierDallesExport(s: SourceTerrain, emprise: readonly [number, number, number, number]): void {
+  dalles(s, emprise, DALLES_EXPORT);
+}
+
+export interface GrilleExport { readonly ouest: number; readonly nord: number; readonly pasX: number; readonly pasY: number; readonly largeur: number; readonly hauteur: number; readonly valeurs: Float32Array; readonly nodata: number }
+
+/**
+ * Cellules natives d'une emprise, réunies en une seule grille. Une cellule que la source ne donne pas porte le NoData de la
+ * fiche, ou `NaN` si elle n'en déclare aucun : jamais zéro. `null` si aucune cellule n'a de valeur.
+ */
+export async function grilleExportDistante(ex: Executeur, s: SourceTerrain, emprise: readonly [number, number, number, number]): Promise<GrilleExport | null> {
+  const grilles = reunirFenetres(await fenetres(ex, s, emprise, null, 0, DALLES_EXPORT)).filter((g) => {
+    for (let i = 0; i < g.valeurs.length; i++) if (!sansValeur(g.valeurs[i]!, s.nodata)) return true;
+    return false;
+  });
+  const [g] = grilles;
+  if (!g) return null;
+  if (grilles.length > 1) throw new ServiceRefuse(422, "pas_differents", "Dalles de pas différents : une seule grille est impossible sans rééchantillonner.");
+  const nodata = s.nodata ?? NaN;
+  return {
+    ouest: g.ox + g.c0 * g.rx, nord: g.oy + g.l0 * g.ry, pasX: g.rx, pasY: -g.ry, largeur: g.largeur, hauteur: g.hauteur, nodata,
+    valeurs: Float32Array.from(g.valeurs, (v) => (sansValeur(v, s.nodata) ? nodata : v)),
+  };
+}
+
+/** Courbes d'une emprise, coupées à elle par PostGIS et données dans `srid` ; l'équidistance est déjà contrôlée. */
+export async function courbesExportDistantes(ex: Executeur, s: SourceTerrain, emprise: readonly [number, number, number, number], equidistance: number, srid: number): Promise<{ altitude: number; maitresse: boolean; lignes: [number, number][][] }[]> {
+  const courbes = await courbesEmprise(ex, s, emprise, equidistance, DALLES_EXPORT);
+  if (!courbes.length) return [];
+  const { rows } = await ex.query<{ altitude: number; maitresse: boolean; geom: string }>(
+    `SELECT altitude, maitresse, ST_AsGeoJSON(ST_Transform(g, $6::int), 9) AS geom FROM (
+       SELECT (f->>'a')::float8 AS altitude, (f->>'m')::boolean AS maitresse,
+              ST_CollectionExtract(ST_Intersection(ST_SetSRID(ST_GeomFromGeoJSON(f->>'g'), 4326), ST_MakeEnvelope($2, $3, $4, $5, 4326)), 2) AS g
+         FROM jsonb_array_elements($1::jsonb) f) x WHERE NOT ST_IsEmpty(g) ORDER BY altitude`,
+    [JSON.stringify(courbes.map((k) => ({ a: k.altitude, m: k.maitresse, g: { type: "MultiLineString", coordinates: k.lignes } }))), ...emprise, srid]);
+  return rows.map((l) => {
+    const g = JSON.parse(l.geom) as { type: string; coordinates: unknown };
+    return { altitude: l.altitude, maitresse: l.maitresse, lignes: (g.type === "LineString" ? [g.coordinates] : g.coordinates) as [number, number][][] };
+  });
 }

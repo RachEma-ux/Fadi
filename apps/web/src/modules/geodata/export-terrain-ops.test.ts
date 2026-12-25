@@ -12,9 +12,10 @@ const traducteur = new Traducteur(en as Record<string, string>);
 const enAnglais = (s: string) => traducteur.traduire(s);
 
 describe("Exporter ce terrain (GWS-409)", () => {
-  it("fond mondial, droit manquant ou relief absent : un motif, sans formulaire", () => {
+  it("droit manquant ou relief absent : un motif, sans formulaire", () => {
     expect(refusExport(null)).toMatch(/Aucun relief/);
-    expect(refusExport(jeu({ acces: "a-la-demande" }))).toMatch(/fond mondial/);
+    expect(refusExport(jeu({ acces: "a-la-demande" }))).toBeNull();
+    expect(refusExport(jeu({ acces: "a-la-demande", droits: { export: "refuse", telechargement: "autorise" } }))).toMatch(/droits/);
     for (const d of [{ export: "autorise" }, { export: "inconnu", telechargement: "autorise" }, { export: "refuse", telechargement: "autorise" }]) expect(refusExport(jeu({ droits: d }))).toMatch(/droits/);
     expect(refusExport(jeu())).toBeNull();
   });
@@ -26,13 +27,18 @@ describe("Exporter ce terrain (GWS-409)", () => {
     expect(empriseAExporter([1, 1, 2, 2], jeu(), "geotiff")).toEqual({ motif: expect.stringMatching(/ne touche pas/) });
     expect(empriseAExporter(null, jeu(), "geotiff")).toEqual({ motif: expect.stringMatching(/inconnue/) });
   });
+  it("fond mondial lu à la demande : quatre millions de points au plus, courbes comprises (GWS-448)", () => {
+    const mondial = jeu({ acces: "a-la-demande", pas: { metres: 30 } });
+    for (const f of ["geotiff", "courbes-dxf"] as const) expect(empriseAExporter([6, 46, 9, 48], jeu({ acces: "a-la-demande" }), f)).toEqual({ motif: expect.stringMatching(/Limite pour ce relief : 4,00\skm²/) });
+    expect(empriseAExporter([7, 47, 7.1, 47.1], mondial, "geotiff")).toEqual({ emprise: [7, 47, 7.1, 47.1] });
+  });
   it("deux exports du même relief se distinguent par leur rectangle", () => {
     expect(tailleEmprise([7, 47, 7.01, 47.01])).toBe("Rectangle de 758\u00a0m sur 1\u202f112\u00a0m");
     expect(tailleEmprise([7, 47, 7.02, 47.01])).not.toBe(tailleEmprise([7, 47, 7.01, 47.01]));
     expect([tailleFichier(420), tailleFichier(42_000), tailleFichier(3_200_000)]).toEqual(["Taille : 1\u00a0ko", "Taille : 42\u00a0ko", "Taille : 3,2\u00a0Mo"]);
   });
   it("aucun texte ne reste en français", () => {
-    const textes = [...Object.values(MOTIFS_ECHEC_EXPORT), ...Object.values(FORMATS_EXPORT_TERRAIN), refusExport(null)!, refusExport(jeu({ acces: "a-la-demande" }))!, refusExport(jeu({ droits: {} }))!,
+    const textes = [...Object.values(MOTIFS_ECHEC_EXPORT), ...Object.values(FORMATS_EXPORT_TERRAIN), refusExport(null)!, refusExport(jeu({ droits: {} }))!,
       ...[[6, 46, 8, 48], [1, 1, 2, 2], null].map((e) => (empriseAExporter(e as never, jeu(), "geotiff") as { motif: string }).motif),
       ...[[], ["pret"], ["pret", "pret"], ["en_attente"], ["pret", "en_attente"], ["pret", "pret", "en_attente"]].map((l) => resumeExports(l.map(recu))),
       tailleEmprise([7, 47, 7.01, 47.01]), tailleEmprise([7, 47, 7.02, 47.02]), tailleFichier(3_200_000), tailleFichier(42_000)];

@@ -8,17 +8,22 @@
  *    en métadonnées avec la source, la version, la qualité, la licence et l'attribution ;
  *  - `courbes-geojson` (WGS 84) et `courbes-dxf` (repère natif, R12, TER-D18) : courbes à l'équidistance demandée, jamais
  *    plus fine que la précision ne le permet (TER-D17), métadonnées complètes.
+ *
+ * Fond mondial (GWS-448) : mêmes droits, mêmes formats ; les cellules natives viennent du service terrain-distant (jamais
+ * une copie entière), 4 millions au plus. Sans ce service, l'export échoue avec sa raison.
  * Ce module n'ouvre aucun pool.
  */
 import { execFile } from "node:child_process";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
+import { writeArrayBuffer } from "geotiff";
 import type { Pool, PoolClient } from "pg";
-import { type EmpriseExport, dxfCourbes, geojsonCourbes, mesurerExport, MOTIFS_ECHEC_EXPORT, motifEchecExport, verifierEquidistance, type MetadonneesCourbes } from "@parcours/geodata-model";
+import { type EmpriseExport, dxfCourbes, exportTropGrand, geojsonCourbes, LIMITE_POINTS_EXPORT_DISTANT, mesurerExport, MOTIFS_ECHEC_EXPORT, motifEchecExport, verifierEquidistance, type MetadonneesCourbes } from "@parcours/geodata-model";
 import { connexionPerdue } from "../../../db/pool-options.js";
 import { newId } from "../../ids.js";
 import { empreinteFichier, type StockageTerrain } from "./stockage.js";
+import { courbesExportDistantes, equidistanceDistante, ErreurDistante, grilleExportDistante, verifierDallesExport, type GrilleExport } from "./fond-mondial.js";
 import { equidistanceExigeeVersion } from "./traitement.js";
 import { exigerUsage, LIMITES_SERVICES, ServiceRefuse, sourcePubliee, transformer, type Executeur, type SourceTerrain } from "./services.js";
 
@@ -74,14 +79,17 @@ export async function demanderExport(c: PoolClient, versionId: string, demandeur
   if (!FORMATS_EXPORT.includes(format as FormatExport)) throw new ServiceRefuse(400, "invalid_input", `Format attendu : ${FORMATS_EXPORT.join(", ")}.`);
   if (!empriseValide(emprise)) throw new ServiceRefuse(400, "invalid_input", "Emprise [ouest, sud, est, nord] en degrés WGS 84 attendue.");
   const s = await sourcePubliee(c, versionId);
-  if (s.distant) throw new ServiceRefuse(409, "export_distant", "Export du fond mondial lu à la demande : non disponible dans ce lot (TER-09). Exporter un jeu importé, ou demander l'extrait par une fiche.");
   exigerUsage(s, "export");
   exigerUsage(s, "telechargement");
   // L'export se limite au relief : une vue plus large que lui n'ajoute rien autour.
-  const mesure = mesurerExport(emprise, s.emprise, s.pas);
+  const mesure = mesurerExport(emprise, s.emprise, s.pas, s.distant ? LIMITE_POINTS_EXPORT_DISTANT : undefined);
   if (!mesure) throw new ServiceRefuse(422, "hors_relief", "Cette emprise ne touche pas le relief : rien à exporter.");
   let eq: number | null = null;
-  if (format === "geotiff") {
+  if (s.distant) {
+    if (exportTropGrand(mesure)) throw new ServiceRefuse(413, "trop_grand", "Emprise trop grande pour un export du fond mondial (4 millions de points au plus) : zoomez ou choisissez une zone plus petite.");
+    verifierDallesExport(s, mesure.emprise);
+    if (format !== "geotiff") eq = await equidistanceDistante(c, s, equidistance === undefined || equidistance === null ? null : Number(equidistance));
+  } else if (format === "geotiff") {
     const fenetre = fenetreExport(await empriseNative(c, s, mesure.emprise), s.bornes);
     if (!fenetre) throw new ServiceRefuse(422, "hors_relief", "Cette emprise ne touche pas le relief : rien à exporter.");
     const [x0, y0, x1, y1] = fenetre;
@@ -157,9 +165,30 @@ function motifGarde(e: unknown): string {
   if (e instanceof ServiceRefuse) {
     if (e.code === "aucune_courbe") return MOTIFS_ECHEC_EXPORT["aucune-courbe"];
     if (e.code === "not_found") return MOTIFS_ECHEC_EXPORT["relief-retire"];
+    if (e.code === "pas_differents") return MOTIFS_ECHEC_EXPORT["pas-differents"];
+    if (e.code === "sans_valeur") return MOTIFS_ECHEC_EXPORT["sans-valeur"];
     if (e.code === "usage_refuse") return MOTIFS_ECHEC_EXPORT["droit-retire"];
   }
+  if (e instanceof ErreurDistante) return MOTIFS_ECHEC_EXPORT["source-indisponible"];
   return (e as Error).message || String(e);
+}
+
+/**
+ * Nom du fichier remis : son contenu seulement. Le nom ou la clé du jeu peut situer un terrain ; il reste dans les
+ * métadonnées du fichier, avec la source, la version et l'attribution, jamais dans son nom.
+ */
+export function nomFichierExport(format: FormatExport, produit: string, equidistance: number | null): string {
+  if (format === "geotiff") return `relief-${produit.toLowerCase()}-altitude.tif`;
+  return `relief-${produit.toLowerCase()}-courbes-${equidistance}m.${format === "courbes-geojson" ? "geojson" : "dxf"}`;
+}
+
+/** Écrit une grille lue à la demande dans un GeoTIFF WGS 84 provisoire, que GDAL complète ensuite comme un original. */
+export async function ecrireGrille(chemin: string, g: GrilleExport): Promise<void> {
+  const meta = {
+    width: g.largeur, height: g.hauteur, ModelPixelScale: [g.pasX, g.pasY, 0], ModelTiepoint: [0, 0, 0, g.ouest, g.nord, 0],
+    GTModelTypeGeoKey: 2, GTRasterTypeGeoKey: 1, GeographicTypeGeoKey: 4326, GeogAngularUnitsGeoKey: 9102,
+  };
+  await writeFile(chemin, Buffer.from(writeArrayBuffer(g.valeurs, meta as Parameters<typeof writeArrayBuffer>[1])));
 }
 
 /** Fabrique le fichier d'un export pris, hors transaction, dans `dossier` ; renvoie son nom. */
@@ -168,11 +197,16 @@ async function fabriquer(c: PoolClient, stockage: StockageTerrain, t: ExportPris
   // Droits relus à la préparation, comme à la demande et au téléchargement.
   exigerUsage(s, "export");
   exigerUsage(s, "telechargement");
+  const nom = nomFichierExport(t.format, s.produit, t.equidistance);
   if (t.format === "geotiff") {
-    const fenetre = fenetreExport(await empriseNative(c, s, t.emprise), s.bornes);
+    const provisoire = `${dossier}/grille.tif`;
+    const grille = s.distant ? await grilleExportDistante(c, s, t.emprise) : null;
+    if (s.distant && !grille) throw new ServiceRefuse(422, "sans_valeur", MOTIFS_ECHEC_EXPORT["sans-valeur"]);
+    if (grille) await ecrireGrille(stockage.chemin(provisoire), grille);
+    const fenetre = grille ? [grille.ouest, grille.nord - grille.hauteur * grille.pasY, grille.ouest + grille.largeur * grille.pasX, grille.nord] as const : fenetreExport(await empriseNative(c, s, t.emprise), s.bornes);
     if (!fenetre) throw new Error("fenêtre d'export hors de la grille du relief");
-    const [{ cle_stockage: original }] = (await c.query<{ cle_stockage: string }>("SELECT cle_stockage FROM geodata_terrain_fichiers WHERE terrain_version_id = $1 AND role = 'original'", [s.id])).rows as [{ cle_stockage: string }];
-    const nom = `${s.cle}-${s.produit.toLowerCase()}.tif`;
+    const original = grille ? provisoire
+      : (await c.query<{ cle_stockage: string }>("SELECT cle_stockage FROM geodata_terrain_fichiers WHERE terrain_version_id = $1 AND role = 'original'", [s.id])).rows[0]!.cle_stockage;
     const r = s.referenceVerticale;
     const vertical = r.statut === "declaree" && r.code ? Number(r.code.replace(/^EPSG:/, "")) : null;
     const mo = {
@@ -180,18 +214,18 @@ async function fabriquer(c: PoolClient, stockage: StockageTerrain, t: ExportPris
       FADI_UNITE_VERTICALE: "m", FADI_PAS: `${s.pasDeclare.valeur} ${s.pasDeclare.unite}`, FADI_QUALITE: s.qualite.n ? `${s.qualite.etat} ; RMSEz ${s.qualite.rmsez} m ; P95 ${s.qualite.p95} m ; n ${s.qualite.n}` : "non évaluée",
       FADI_LICENCE: s.licence.nom, FADI_ATTRIBUTION: s.attribution, FADI_ETIQUETTE: s.etiquette ?? "",
     };
-    await decouperGeotiff({ source: stockage.chemin(original), cible: stockage.chemin(`${dossier}/${nom}`), fenetre, nodata: s.nodata, srs: vertical ? `EPSG:${s.srid}+${vertical}` : null, metadonnees: mo });
+    await decouperGeotiff({ source: stockage.chemin(original), cible: stockage.chemin(`${dossier}/${nom}`), fenetre, nodata: grille ? grille.nodata : s.nodata, srs: vertical ? `EPSG:${s.srid}+${vertical}` : null, metadonnees: mo });
+    if (grille) await rm(stockage.chemin(provisoire), { force: true });
     return nom;
   }
   const eq = t.equidistance!;
-  const courbes = await courbesExport(c, s, t.emprise, eq, t.format === "courbes-geojson" ? 4326 : s.srid);
+  const srid = t.format === "courbes-geojson" ? 4326 : s.srid;
+  const courbes = s.distant ? await courbesExportDistantes(c, s, t.emprise, eq, srid) : await courbesExport(c, s, t.emprise, eq, srid);
   if (!courbes.length) throw new ServiceRefuse(422, "aucune_courbe", MOTIFS_ECHEC_EXPORT["aucune-courbe"]);
   if (t.format === "courbes-geojson") {
-    const nom = `${s.cle}-courbes-${eq}m.geojson`;
     await writeFile(stockage.chemin(`${dossier}/${nom}`), geojsonCourbes(courbes, metaCourbes(s, eq, "EPSG:4326 (WGS 84, longitude puis latitude)")));
     return nom;
   }
-  const nom = `${s.cle}-courbes-${eq}m.dxf`;
   await writeFile(stockage.chemin(`${dossier}/${nom}`), dxfCourbes(courbes, metaCourbes(s, eq, `EPSG:${s.srid}`)));
   return nom;
 }

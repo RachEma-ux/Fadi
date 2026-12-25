@@ -3,7 +3,7 @@
  * une version **distante** suit le cycle de toute version (import de l'en-tête à la source, traitement, revue, publication)
  * puis sert point, profil, statistiques, tuiles et courbes **hors Benslimane** (dalle synthétique des environs de Lucerne),
  * avec les mêmes métadonnées ; un levé local garde la priorité sur son emprise exacte (TER-D16) ; MNT et MNS jamais
- * mélangés ; source distante indisponible → « indisponible » ; dalle absente → hors couverture ; export refusé.
+ * mélangés ; source distante indisponible → « indisponible » ; dalle absente → hors couverture ; export d'une zone demandé dans son budget.
  * L'origine est simulée (transport de test, dalles « test seulement ») ; le service terrain-distant tourne en vrai (HTTP).
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -176,7 +176,9 @@ describe("TER-09 : fond mondial à la demande", () => {
     expect(pl.body.plage[1]).toBeLessThanOrEqual(400 + 119 + 2 * 119);
     expect((await a.get(`${API}/plage?versionId=${id}&ouest=-31&sud=33&est=-30&nord=34`)).body.plage).toBeNull();
     // Export du fond mondial : refusé dans ce lot.
-    expect((await a.post(`${API}/exports`).send({ versionId: id, format: "geotiff", emprise: [8.2, 47.2, 8.3, 47.3] })).status).toBe(409);
+    // GWS-448 : une zone s'exporte si la fiche l'autorise ; au-delà de 4 millions de points, refus dès la demande.
+    expect((await a.post(`${API}/exports`).send({ versionId: id, format: "geotiff", emprise: [8.2, 47.2, 8.3, 47.3] })).status).toBe(202);
+    expect((await a.post(`${API}/exports`).send({ versionId: id, format: "geotiff", emprise: [-60, -40, 60, 60] })).status).toBe(413);
   });
 
   it("dalle absente : hors couverture (jamais 0) ; source distante indisponible : « indisponible », jamais une valeur", async () => {
