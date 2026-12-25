@@ -313,7 +313,7 @@ describe("scène de présentation", () => {
       attendre(aires(preparerScenePresentation(m).complete), 8 * 4, 4 * 4);
     });
 
-    it("un dessin chargé se prépare sans attente : le travail suit les surfaces qui se touchent, pas leur nombre au carré", () => {
+    it("un dessin chargé se prépare sans attente : le travail suit les surfaces qui se touchent, pas leur nombre au carré", { timeout: 20000, retry: 2 }, () => {
       /** Faces libres carrées de 0,5 m posées en grille de n × n, en un seul contexte. */
       const carreaux = (n: number, pas: number): Modele => {
         const m = modeleVide(), sommets: Record<string, { id: string; position: ReturnType<typeof v3> }> = {}, faces: Record<string, (typeof m.racine.faces)[string]> = {};
@@ -341,9 +341,10 @@ describe("scène de présentation", () => {
       const b = mesurer(dalles(sol, Array.from({ length: 4000 }, (_, i) => [0.1 + (i % 64) * 0.6, 0.4 + (i % 64) * 0.6, 0.1 + Math.floor(i / 64) * 0.6, 0.4 + Math.floor(i / 64) * 0.6, 0, 0.5] as const)));
       attendre(b.aire, 1600 - 4000 * 0.09, 4000 * 8);
       expect([a.laissees, b.laissees]).toEqual([0, 0]);
-      // Avant la grille : 5 s et 9 s sur le même poste, moins d'une seconde depuis ; la marge couvre une machine chargée.
+      // Avant la grille : 5 s et 9 s sur le même poste, moins d'une seconde depuis ; environ deux avec les bords fermés. Sur une machine
+      // chargée, une mesure au-delà est reprise ; un travail au carré dépasse à chaque fois.
       expect(Math.max(a.ms, b.ms)).toBeLessThan(4000);
-    }, 20000);
+    });
 
     it("une face peinte passe 3 mm devant l'ouvrage du même plan, dans la scène seulement", () => {
       let m = maison();
