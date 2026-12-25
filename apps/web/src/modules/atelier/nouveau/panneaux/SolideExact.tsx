@@ -11,6 +11,7 @@ import { apercuExact, chargerNoyauExact, etatNoyauExact, surNoyauExact } from ".
 import { construireOperation, OPERATIONS_EXACTES, type TypeOperationExacte } from "../exact/operations";
 import { api } from "../../../../lib/api";
 import { NOMBRES } from "../../../../lib/i18n";
+import { dimensionsSolide, fmtGrandeur, importSansUnite } from "./solide-exact-lecture";
 
 const fmt = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
 
@@ -93,8 +94,8 @@ export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: Mo
       </div>
       {apercuValide && (
         <dl className="inspecteur-champs" data-exact-resultat>
-          <div className="champ"><dt>Volume</dt><dd>{fmt(apercuValide.volume)} m³</dd></div>
-          <div className="champ"><dt>Aire</dt><dd>{fmt(apercuValide.aire)} m²</dd></div>
+          <div className="champ"><dt>Volume</dt><dd>{fmtGrandeur(apercuValide.volume)} m³</dd></div>
+          <div className="champ"><dt>Aire</dt><dd>{fmtGrandeur(apercuValide.aire)} m²</dd></div>
           <div className="champ"><dt>Faces / solides</dt><dd>{apercuValide.faces} / {apercuValide.solides}</dd></div>
           <div className="champ"><dt>Empreinte du brep</dt><dd><code>{apercuValide.empreinte}</code></dd></div>
         </dl>
@@ -104,7 +105,7 @@ export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: Mo
   );
 }
 
-export function FicheSolideExact({ o, projectId }: { o: Occurrence<"solide-exact">; projectId: string }) {
+export function FicheSolideExact({ o, etat, projectId }: { o: Occurrence<"solide-exact">; etat: ModeleAtelier; projectId: string }) {
   const [erreur, setErreur] = useState<string | null>(null);
   const telecharger = async () => {
     try {
@@ -115,18 +116,22 @@ export function FicheSolideExact({ o, projectId }: { o: Occurrence<"solide-exact
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
   };
+  const dimensions = dimensionsSolide(o.params.maillage.positions);
   return (
     <div className="fiche-solide-exact" data-fiche-solide-exact>
       <dl className="inspecteur-champs">
-        <div className="champ"><dt>Volume</dt><dd data-exact-volume>{fmt(o.params.volume)} m³</dd></div>
-        <div className="champ"><dt>Aire</dt><dd>{fmt(o.params.aire)} m²</dd></div>
+        {dimensions && <div className="champ"><dt>Dimensions</dt><dd data-exact-dimensions translate="no">{dimensions}</dd></div>}
+        <div className="champ"><dt>Volume</dt><dd data-exact-volume>{fmtGrandeur(o.params.volume)} m³</dd></div>
+        <div className="champ"><dt>Aire</dt><dd>{fmtGrandeur(o.params.aire)} m²</dd></div>
         <div className="champ"><dt>Faces</dt><dd>{o.params.faces}</dd></div>
         <div className="champ"><dt>Opération</dt><dd>{o.params.operation.libelle || o.params.operation.type}</dd></div>
+        {o.params.operation.unite && <div className="champ"><dt>Unité lue dans le fichier</dt><dd data-exact-unite translate="no">{o.params.operation.unite}</dd></div>}
         <div className="champ"><dt>Moteur</dt><dd>{o.params.moteur} {o.params.versionMoteur} · empreinte <code>{o.params.empreinteBrep}</code></dd></div>
         <div className="champ"><dt>Pose</dt><dd>({fmt(o.params.position.x, 3)} ; {fmt(o.params.position.y, 3)}) m · {fmt(o.params.angle.value, 2)}°</dd></div>
       </dl>
+      {importSansUnite(etat, o) && <p className="inspecteur-alerte" role="note" data-exact-sans-unite>Issu d'un fichier STEP importé avant que Fadi lise son unité : contrôlez les dimensions. Si elles sont fausses, importez de nouveau le fichier. Si le fichier venait de l'Atelier, exportez d'abord de nouveau l'objet d'origine.</p>}
       <p className="inspecteur-aide">Géométrie B-rep exacte : elle se modifie par une nouvelle opération exacte (trou, coque, booléen), jamais par un paramètre.</p>
-      <button type="button" data-exact-step onClick={() => void telecharger()}>Télécharger en STEP (AP242)</button>
+      <button type="button" data-exact-step onClick={() => void telecharger()}>Télécharger en STEP (AP214)</button>
       {erreur && <p className="inspecteur-alerte" role="alert">{erreur}</p>}
     </div>
   );
