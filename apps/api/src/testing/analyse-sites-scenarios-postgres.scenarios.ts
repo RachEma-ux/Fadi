@@ -78,7 +78,7 @@ export const scenariosRecus: Scenario[] = [
       const id = await etude(pool, a), source = await variante(pool, a);
       const envoi = { revisionEtude: 1, producteur: "01", sourceId: source.id, incarnationSource: null, revisionSource: source.revision, objetId: "l1" };
       const lue = await a.client.get(`/studio05/api/scenarios/sources/01/${source.id}`);
-      assert.deepEqual(lue.body, { revision: source.revision, incarnation: null, segments: ["l1", "l2"].map(l => ({ id: l, repere: "local-2d", unite: "m" })) });
+      assert.deepEqual(lue.body, { revision: source.revision, incarnation: null, segments: ["l1", "l2"].map(l => ({ id: l, repere: "local-2d", unite: "m" })), ecartes: [] });
       const r = await a.client.post(`/studio05/api/studies/${id}/scenarios`).send(envoi);
       assert.equal(r.status, 201);
       assert.deepEqual(r.body.segment, { id: "l1", repere: "local-2d", unite: "m", debut: { x: 0, y: 0 }, fin: { x: 5, y: 0 } });

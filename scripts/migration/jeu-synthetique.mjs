@@ -75,6 +75,17 @@ export const nomBaseSynthetiqueAdmis = (nom) => typeof nom === 'string' && SUFFI
  */
 export const TABLES_DE_MIGRATION = Object.freeze(['schema_migrations', 'catalogues', 'catalogue_versions']);
 
+/**
+ * Table des familles du catalogue thématique GeoData, livrée avec l'application et archivée par chaque `db:migrate`
+ * (`apps/api/src/lib/geodata/catalogue-reference.ts`). Seule cette ligne, à cette empreinte et à ce rôle, est admise dans
+ * `geodata_fichiers` d'une base neuve ; toute autre ligne, ou la même avec un autre contenu, fait refuser le jeu.
+ */
+export const EMPREINTE_CATALOGUE_LIVRE = 'afd92abf189c38eb7b3a3757dc4e481a13d4dc187954d0a78237fe9f441e84c3';
+const HORS_LIVRAISON = Object.freeze({
+  geodata_fichiers: ` WHERE (chemin = 'acquisitions/gde/${EMPREINTE_CATALOGUE_LIVRE}.tsv' AND role = 'reference' AND retire_le IS NULL
+    AND encode(sha256(contenu), 'hex') = '${EMPREINTE_CATALOGUE_LIVRE}') IS NOT TRUE`,
+});
+
 /** Tables du schéma public hors extensions, verrouillées en exclusif puis recomptées (dans la transaction ouverte). */
 async function verrouillerEtExigerVide(q) {
   const tables = (await q(`SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -86,7 +97,7 @@ async function verrouillerEtExigerVide(q) {
   await q(`LOCK TABLE ${noms.join(', ')} IN ACCESS EXCLUSIVE MODE`);
   const pleines = [];
   for (const [i, t] of tables.entries()) {
-    const n = (await q(`SELECT count(*)::int AS n FROM ${noms[i]}`)).rows[0].n;
+    const n = (await q(`SELECT count(*)::int AS n FROM ${noms[i]}${HORS_LIVRAISON[t] ?? ''}`)).rows[0].n;
     if (n && !TABLES_DE_MIGRATION.includes(t)) pleines.push(`${t} (${n})`);
   }
   if (pleines.length) throw new Error(`Base non neuve : ${pleines.length} table(s) non vide(s) — ${pleines.join(', ')} : refus d'écrire.`);
