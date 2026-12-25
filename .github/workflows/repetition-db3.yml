@@ -20,22 +20,29 @@ env:
 jobs:
   # Main d'abord (règle de Roch, coordinateur 25.12.2026) : la répétition ne prend les lourds que si main est verte,
   # c'est-à-dire si chaque workflow `push` de la tête de main a son dernier run en « success ». Run de main en cours :
-  # attente (au plus 45 min) ; un rouge, ou une lecture impossible : arrêt, sans rien lancer, et le dire.
+  # attente (au plus 20 min, coordinateur 25.12), puis fin « non jouée, main pas encore verte », sans rouge ni tranche
+  # lancée ; un rouge, ou une lecture impossible : arrêt, sans rien lancer, et le dire. Une seule attente à la fois : le
+  # groupe de concurrence du workflow annule l'attente précédente à chaque push.
   main-verte:
     name: main verte avant la répétition
     if: ${{ github.repository == 'RachEma-ux/Fadi' }}
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 50
+    # Runner LÉGER : sur « fadi-vps », l'attente prenait un lourd (étiquette commune), compté occupé par l'aiguillage et
+    # retiré à main (second run du 25.12, lourd-2 tenu 26 min par cette attente).
+    runs-on: ${{ vars.CI_RUNNER && 'fadi-leger' || 'ubuntu-latest' }}
+    timeout-minutes: 25
     permissions:
       actions: read
       contents: read
+    outputs:
+      jouer: ${{ steps.etat.outputs.jouer }}
     steps:
       - name: Lire l'état de main dans l'API GitHub
+        id: etat
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          for essai in $(seq 1 45); do
+          for essai in $(seq 1 20); do
             tete=$(gh api "repos/$REPO/commits/main" --jq .sha) || { echo "::error::Tête de main illisible : répétition non lancée."; exit 1; }
             etats=$(gh api "repos/$REPO/actions/runs?head_sha=$tete&event=push&branch=main&per_page=100" \
               --jq '.workflow_runs | group_by(.name) | map(max_by(.created_at)) | map("\(.name)=\(.status)/\(.conclusion // "-")") | .[]') \
@@ -48,13 +55,17 @@ jobs:
             # Tant que le run « CI » n'existe pas, main n'est pas dite verte (relecture P2).
             if ! printf '%s\n' "$etats" | grep -q '^CI='; then sleep 60; continue; fi
             if printf '%s\n' "$etats" | grep -qv '=completed/'; then sleep 60; continue; fi
+            echo "jouer=oui" >> "$GITHUB_OUTPUT"
             echo "main ${tete:0:9} verte : répétition lancée." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
           done
-          echo "::error::main toujours en cours après 45 min : répétition non lancée."; exit 1
+          # Limite de 20 min : le runner léger est rendu, sans rouge ; la répétition se relance par un nouveau push.
+          echo "jouer=non" >> "$GITHUB_OUTPUT"
+          echo "::notice::Répétition non jouée, main pas encore verte après 20 min."
+          echo "Répétition non jouée, main pas encore verte après 20 min." >> "$GITHUB_STEP_SUMMARY"
   repetition-api:
     name: Répétition DB-3 — tranche ${{ matrix.tranche }}
     needs: main-verte
-    if: ${{ github.repository == 'RachEma-ux/Fadi' }}
+    if: ${{ needs.main-verte.outputs.jouer == 'oui' }}
     # Lourd : ≈ ×2,7 la durée GitHub (reste ≈ 40-75 min) ; délai large, la répétition n'est jamais sur le chemin des PR.
     runs-on: ${{ vars.CI_RUNNER && 'fadi-lourd' || 'ubuntu-24.04' }}
     timeout-minutes: 150

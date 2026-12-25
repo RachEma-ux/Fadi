@@ -95,6 +95,13 @@ test("la répétition DB-3 rejoue validate-api à l'identique, sur la seule bran
   // Main d'abord : les tranches attendent le job main-verte, qui exige chaque workflow push de la tête de main vert.
   assert.match(job(repetition, "repetition-api"), /\n {4}needs: main-verte\n/);
   const garde = job(repetition, "main-verte");
+  assert.match(garde, /runs-on: \$\{\{ vars\.CI_RUNNER && 'fadi-leger' \|\| 'ubuntu-latest' \}\}/, "l'attente de main ne prend jamais un lourd");
+  // Attente bornée à 20 min, fin sans rouge et sans tranche lancée (coordinateur, 25.12).
+  assert.match(garde, /for essai in \$\(seq 1 20\); do/);
+  assert.match(garde, /timeout-minutes: 25\n/);
+  assert.match(garde, /echo "jouer=non" >> "\$GITHUB_OUTPUT"\n[^\n]*\n[^\n]*Répétition non jouée, main pas encore verte/);
+  assert.doesNotMatch(garde.slice(garde.indexOf("jouer=non")), /exit 1/, "la limite atteinte n'est jamais un rouge");
+  assert.match(job(repetition, "repetition-api"), /\n {4}if: \$\{\{ needs\.main-verte\.outputs\.jouer == 'oui' \}\}\n/);
   assert.ok(garde.includes("event=push&branch=main"), "main-verte doit lire les runs push de main, et seulement de main");
   assert.ok(garde.includes("grep -q '^CI='"), "main-verte doit attendre le run CI");
   assert.ok(garde.includes("grep -Eqv '=completed/(success|skipped)$'"), "main-verte doit refuser tout run non vert");
