@@ -69,7 +69,7 @@ autre compte (404). Une carte expose `collections` (celles, actives, qui la réf
 
 Section pliée « Exporter ou imprimer » du panneau Collection (`panneaux/DossierCollection.tsx`, préparation pure dans
 `etat/dossier-collection.ts`). « Préparer » relit chaque carte dans l'ordre enregistré et passe chacune par
-`POST /cartes/:id/exporter` : ce sont les droits du serveur qui décident, jamais l'écran.
+`POST /exports` : ce sont les droits du serveur qui décident, jamais l'écran.
 
 - Une carte permise apporte ses couches, versions, périodes, licences et attributions. Une carte refusée, archivée ou non
   lue reste dans le dossier avec son motif, sans ses sources.

@@ -998,7 +998,7 @@
 /* Légende au téléphone : repliée, une ligne la déplie (GWS-472). Au bureau, elle reste entière. */
 .geodata-page .gd-legende-bascule,.geodata-page .gd-legende-resume{display:none}
 @media (max-width:700px){
-  .geodata-page .gd-legende-bascule{display:flex;align-items:center;gap:6px;width:100%;padding:0;border:0;background:none;color:var(--gd-encre);font-weight:600;text-align:left}
+  .geodata-page .gd-legende-bascule{display:flex;align-items:center;gap:6px;width:100%;min-height:44px;padding:0;border:0;background:none;color:var(--gd-encre);font-weight:600;text-align:left}
   .geodata-page .gd-legende-bascule .gd-discret{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
   .geodata-page .gd-legende-resume{display:block;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .geodata-page .gd-legende-mot{flex:none}

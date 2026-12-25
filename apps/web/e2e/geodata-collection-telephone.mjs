@@ -195,6 +195,8 @@ try {
       assert.ok(bords[0] <= bords[1], `légende sous la mini-barre : ${bords}`);
       const credits = await page.locator(".maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib").boundingBox(), cadre = await legende.boundingBox();
       assert.ok(credits.height > 0 && cadre.y + cadre.height <= credits.y + 1, `légende sur les crédits de la carte : ${JSON.stringify({ credits, cadre })}`);
+      const bascule = await legende.locator("[data-gd-legende-bascule]").boundingBox();
+      assert.ok(bascule.height >= 44, `légende repliée : ${bascule.height} px à toucher`);
       await photo("legende-pliee");
       await legende.locator("[data-gd-legende-plier]").click();
       assert.equal(await legende.locator("[data-gd-legende-voirie='principale']").isVisible(), true);
