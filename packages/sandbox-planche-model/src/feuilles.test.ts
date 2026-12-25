@@ -5,8 +5,10 @@
 import { describe, expect, it } from "vitest";
 import type { PlanDeCoupe } from "./annotations.js";
 import { lireModelePlanche } from "./delta.js";
-import { type CompositionFeuille, FENETRES_MAX, ajouterFenetre, composerFeuille, hachuresTropDenses, creerFeuille, dimensionsFeuille, estFeuille, formatA, modifierFenetre, modifierFeuille, nomFichierFeuille, numeroFeuilleSuivant, pdfFeuilles, relirePdf, supprimerFenetre, supprimerFeuille, svgFeuille } from "./feuilles.js";
-import { type Id, type Modele, ajouterRectangle, modeleVide, modifierAnnotations, pousserTirer } from "./geometrie-libre.js";
+import { COULEURS_STATUT_TRAVAUX, type CompositionFeuille, FENETRES_MAX, ajouterFenetre, composerFeuille, hachuresTropDenses, creerFeuille, dimensionsFeuille, estFeuille, formatA, modifierFenetre, modifierFeuille, nomFichierFeuille, numeroFeuilleSuivant, pdfFeuilles, relirePdf, supprimerFenetre, supprimerFeuille, svgFeuille } from "./feuilles.js";
+import { type Id, type Modele, type StatutTravaux, ajouterRectangle, creerGroupeDepuisFaces, modeleVide, modifierAnnotations, pousserTirer } from "./geometrie-libre.js";
+import { dxfFeuille } from "./dxf-feuilles.js";
+import { DEMI_TEINTE, reglerTablePlumes } from "./sorties.js";
 import { v3 } from "./vecteur.js";
 import { creerJeuDeVues, installerTrioDeVues } from "./feuille-trio.js";
 
@@ -269,5 +271,98 @@ describe("(C2, D1b) Mire et PDF mesurable", () => {
     const vide = new TextDecoder("latin1").decode(pdfFeuilles([composerFeuille(m, { ...f, fenetres: [] }, L)], "x"));
     expect(vide).not.toContain("/VP");
     expect(vide).toContain("/PrintScaling /None");
+  });
+});
+
+describe("Couleur du statut des travaux (C01-189)", () => {
+  type Sortie = NonNullable<Parameters<typeof modifierFeuille>[2]["sortie"]>;
+  const STATUTS = ["existant", "a-demolir", "projete", undefined] as const;
+  /** Quatre blocs coupés à 1 m, hachurés : un par statut, le dernier sans statut ; balise verte commune. */
+  function chantier(o: { statuts?: boolean; hachure?: boolean; demi?: boolean } = {}): { m: Modele; id: Id } {
+    let m = modifierAnnotations(modeleVide(), (a) => {
+      a.plansDeCoupe["c1"] = coupe;
+      a.balises["b1"] = { id: "b1", nom: "Murs", couleur: "#1c8a3b", visible: true };
+      a.motifs["h1"] = { id: "h1", nom: "Lignes", source: { genre: "saisie" }, familles: [{ angle: 45, x0: 0, y0: 0, dx: 0, dy: 2, tirets: [] }] };
+      a.materiaux["mat"] = { id: "mat", nom: "Brique", couleur: "#aa5533", opacite: 1, ...(o.hachure === false ? {} : { motif: "h1" }) } as never;
+    }).modele;
+    STATUTS.forEach((statut, i) => {
+      const q = (x: number, y: number, z: number) => v3(i * 1.5 - 2.5 + x, y, z * 2);
+      const r = creerGroupeDepuisFaces(m, [
+        [[q(0, 0, 0), q(0, 1, 0), q(1, 1, 0), q(1, 0, 0)]], [[q(0, 0, 1), q(1, 0, 1), q(1, 1, 1), q(0, 1, 1)]],
+        [[q(0, 0, 0), q(1, 0, 0), q(1, 0, 1), q(0, 0, 1)]], [[q(1, 0, 0), q(1, 1, 0), q(1, 1, 1), q(1, 0, 1)]],
+        [[q(1, 1, 0), q(0, 1, 0), q(0, 1, 1), q(1, 1, 1)]], [[q(0, 1, 0), q(0, 0, 0), q(0, 0, 1), q(0, 1, 1)]],
+      ], { materiau: "mat" });
+      const occ = r.modele.racine.occurrences[r.occurrence]!;
+      m = { ...r.modele, racine: { ...r.modele.racine, occurrences: { ...r.modele.racine.occurrences, [occ.id]: { ...occ, balise: "b1", ...(statut && o.statuts !== false ? { statut } : {}) } } } };
+    });
+    const f = creerFeuille(m, { numero: "A101", nom: "Plan" });
+    if (!f.ok) throw new Error("feuille");
+    const w = ajouterFenetre(f.modele, f.id, { scene: null, echelle: 50, coupe: null, x: 40, y: 30 });
+    if (!w.ok) throw new Error("fenêtre");
+    const d = o.demi ? modifierFenetre(w.modele, f.id, "v1", { demiTeinte: ["b1"] }) : w;
+    if (!d.ok) throw new Error("demi-teinte");
+    return { m: d.modele, id: f.id };
+  }
+  const composer = ({ m, id }: { m: Modele; id: Id }, couleurs?: Sortie["couleurs"]) => composerFeuille(m, { ...m.annotations!.feuilles![id]!, ...(couleurs ? { sortie: { couleurs } } : {}) }, L);
+  const pdf = (c: CompositionFeuille) => new TextDecoder("latin1").decode(pdfFeuilles([c], "t"));
+  const RGB: Record<StatutTravaux, readonly [string, string]> = { existant: ["rgb(31,31,31)", "0.1216 0.1216 0.1216 RG"], "a-demolir": ["rgb(224,168,0)", "0.8784 0.6588 0 RG"], projete: ["rgb(211,47,47)", "0.8275 0.1843 0.1843 RG"] };
+  const par = (c: CompositionFeuille, genre: "trait" | "poche", statut: StatutTravaux | undefined) => c.primitives.filter((p) => p.genre === genre && p.calque === "balise:b1" && (p as { statut?: string }).statut === statut) as { couleur?: readonly number[]; epaisseur?: number }[];
+
+  it("mode couleur : traits et motifs des trois statuts, en SVG et en PDF ; sans statut, couleur de la balise", () => {
+    expect(COULEURS_STATUT_TRAVAUX).toEqual({ existant: "#1f1f1f", "a-demolir": "#e0a800", projete: "#d32f2f" });
+    const c = composer(chantier(), "couleur"), svg = svgFeuille(c), texte = pdf(c);
+    for (const s of ["existant", "a-demolir", "projete"] as const) {
+      expect(par(c, "trait", s).length).toBeGreaterThan(0);
+      expect(par(c, "poche", s)).toHaveLength(1);
+      expect(svg).toContain(`stroke="${RGB[s][0]}" stroke-width="0.5"`);
+      // Un motif SVG par couleur ; en PDF, la couleur est posée à l'intérieur du découpage de la poche.
+      expect(svg).toMatch(new RegExp(`<pattern id="h1-[0-9_]+-0"[^>]*>(?:(?!</pattern>).)*stroke="${RGB[s][0].replace(/[()]/g, "\\$&")}"`));
+      expect(texte).toContain(`W* n\n${RGB[s][1]}\n0.13 w`);
+      expect(texte).toContain(`${RGB[s][1]} 0.5 w`);
+    }
+    expect(par(c, "trait", undefined).every((t) => t.couleur!.map((v) => Math.round(v * 255)).join() === "28,138,59")).toBe(true);
+    expect(par(c, "poche", undefined)[0]!.couleur).toBeUndefined();
+    expect(svg).toContain('<pattern id="h1-0"');
+    // Cadre, cartouche et textes : inchangés.
+    const habillage = (x: CompositionFeuille) => x.primitives.filter((p) => p.calque === "habillage" || p.genre === "texte");
+    expect(habillage(c)).toEqual(habillage(composer(chantier({ statuts: false }), "couleur")));
+  });
+
+  it("gris, noir et blanc et réglage absent : aucune couleur de statut", () => {
+    for (const mode of ["gris", "noir-blanc", undefined] as const) {
+      const c = composer(chantier(), mode), svg = svgFeuille(c), texte = pdf(c);
+      for (const s of ["existant", "a-demolir", "projete"] as const) {
+        expect(svg).not.toContain(RGB[s][0]);
+        expect(texte).not.toContain(RGB[s][1]);
+        expect(par(c, "poche", s)[0]!.couleur).toBeUndefined();
+        expect(par(c, "trait", s).map((t) => t.couleur)).toEqual(par(c, "trait", s).map(() => par(c, "trait", undefined)[0]!.couleur));
+      }
+      expect(svg.match(/<pattern /g)).toHaveLength(1);
+    }
+    expect(pdf(composer(chantier(), "noir-blanc"))).toBe(pdf(composer(chantier())));
+  });
+
+  it("aplat sans motif : inchangé", () => {
+    const c = composer(chantier({ hachure: false }), "couleur");
+    expect(par(c, "poche", "projete")[0]!.couleur).toBeUndefined();
+    expect(svgFeuille(c)).toContain('fill="rgb(217,217,217)"');
+  });
+
+  it("la demi-teinte l'emporte sur le statut, pour les traits comme pour les motifs", () => {
+    const c = composer(chantier({ demi: true }), "couleur");
+    expect(par(c, "trait", "projete").every((t) => t.couleur!.join() === "0.6,0.6,0.6" && t.epaisseur === DEMI_TEINTE.epaisseur)).toBe(true);
+    expect(par(c, "poche", "projete")[0]!.couleur).toBeUndefined();
+  });
+
+  it("balise colorée et statut : couleur du statut, plume de la balise", () => {
+    const { m, id } = chantier(), t = reglerTablePlumes(m, [{ couleur: "#1c8a3b", plume: 0.9, gris: 50 }]);
+    if (!t.ok) throw new Error("plumes");
+    const traits = par(composer({ m: t.modele, id }, "couleur"), "trait", "a-demolir");
+    expect(traits.every((x) => x.epaisseur === 0.9 && x.couleur!.map((v) => Math.round(v * 255)).join() === "224,168,0")).toBe(true);
+  });
+
+  it("DXF : le même fichier quel que soit le réglage de couleur", () => {
+    const x = chantier();
+    expect(dxfFeuille(composer(x, "couleur"))).toBe(dxfFeuille(composer(x)));
   });
 });

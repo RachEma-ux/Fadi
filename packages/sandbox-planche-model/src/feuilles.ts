@@ -41,7 +41,7 @@ import { type HabillageVue, type LigneProfil, estProfilVue, estToitureVue, proje
 import { type PoliceTrueType, sousEnsembleTrueType } from "./police-pdf.js";
 import { estListeHabillagesFeuille, type HabillageFeuille } from "./habillage-feuille.js";
 import { donneesFicheObjet, estVueFicheObjet, projeterVueFicheObjet, sourceVueFicheObjetDisponible, type GenreVueFicheObjet } from "./fiche-objet-geometrie.js";
-import { DEMI_TEINTE, PERMIS_DEFAUT, calqueDeLaBalise, type Rvb, estDemiTeinte, estRemplacementsFenetre, estSortieFeuille, grisDeNoir, ligneDeLaCouleur, rendreBalise, tracerCroquis } from "./sorties.js";
+import { DEMI_TEINTE, PERMIS_DEFAUT, calqueDeLaBalise, type Rvb, estDemiTeinte, estRemplacementsFenetre, estSortieFeuille, grisDeNoir, ligneDeLaCouleur, rendreBalise, rvbDe, tracerCroquis } from "./sorties.js";
 
 /** Épaisseurs des traits (mm papier) : convention graphique du dessin, pas une donnée de projet. */
 export const EPAISSEURS_TRAITS: Readonly<Record<ClasseTrait, number>> = { coupe: 0.5, vu: 0.18, cache: 0.13 };
@@ -602,7 +602,7 @@ export type PrimitiveFeuille = ChampsCalque &
   (
     | { readonly genre: "trait"; readonly a: P2; readonly b: P2; readonly epaisseur: number; readonly tirets?: readonly number[]; readonly classe?: ClasseTrait | "cote"; readonly statut?: StatutTravaux; readonly couleur?: Rvb; readonly trace?: readonly P2[]; readonly sourceDxf?: import("./plan-vectoriel.js").SourceTraitDxf & { readonly vue: string } }
     | { readonly genre: "cadre"; readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number; readonly epaisseur: number }
-    | { readonly genre: "poche"; readonly boucles: readonly (readonly P2[])[]; readonly motif: MotifHachure | null; readonly statut?: StatutTravaux; readonly noir?: true }
+    | { readonly genre: "poche"; readonly boucles: readonly (readonly P2[])[]; readonly motif: MotifHachure | null; readonly statut?: StatutTravaux; readonly noir?: true; /** Couleur du tracé du motif ; absente = noir. */ readonly couleur?: Rvb }
     | { readonly genre: "texte"; readonly x: number; readonly y: number; readonly taille: number; readonly texte: string; readonly gras?: boolean; readonly gris?: boolean; readonly ancre?: "debut" | "fin" | "milieu"; readonly cote?: boolean; /** (C2, D4b) Police de l'application ; absente = sans empattement. */ readonly police?: import("./annotations.js").PoliceTexte }
   );
 /** (C2, D2a) Calque de sortie : une balise, le dessin sans balise, les cotes sans balise, l'habillage (cadre, cartouche, titres). */
@@ -1444,7 +1444,13 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
   return { largeur, hauteur, primitives: avecCalque, fenetres, echelles, ...(enPapier.length?{reperesChantier:enPapier}:{}), mire, calques, ...(instantane ? { revision: instantane } : {}), ...(zones ? { zones } : {}), ...(ouvertes.length ? { ouvertes } : {}), ...(zonesCoupe.length ? { zonesCoupe } : {}) };
 }
 
-/** Applique couleurs, plumes de l'agence, demi-teinte (par fenêtre) et tremblé du croquis aux traits composés. */
+/** Couleurs par défaut des statuts des travaux, à l'écran et dans une feuille réglée sur « couleur ». */
+export const COULEURS_STATUT_TRAVAUX: Readonly<Record<StatutTravaux, string>> = { existant: "#1f1f1f", "a-demolir": "#e0a800", projete: "#d32f2f" };
+
+/**
+ * Applique couleurs, plumes de l'agence, demi-teinte (par fenêtre) et tremblé du croquis aux traits composés. En mode
+ * « couleur », le statut des travaux donne la couleur (la plume de la balise reste) ; la demi-teinte l'emporte sur lui.
+ */
 function rendreSortie(m: Modele, prims: PrimitiveFeuille[], mode: "couleur" | "gris" | "noir-blanc", croquis: boolean, plages: readonly { readonly debut: number; readonly fin: number; readonly demi: ReadonlySet<string>; readonly plumes?: ReadonlyMap<string, number> }[]): void {
   const balises = m.annotations?.balises ?? {};
   const gris = grisDeNoir(DEMI_TEINTE.gris);
@@ -1457,8 +1463,10 @@ function rendreSortie(m: Modele, prims: PrimitiveFeuille[], mode: "couleur" | "g
       if (p.genre === "trait" && p.balise && pl.demi.has(p.balise)) demi.add(i);
       if (p.genre === "trait" && p.balise && p.classe !== "cote" && pl.plumes?.has(p.balise)) plumeFenetre.set(i, pl.plumes.get(p.balise)!);
     }
+  const demiPoche = (balise: Id | undefined, i: number): boolean => balise !== undefined && plages.some((pl) => i >= pl.debut && i < pl.fin && pl.demi.has(balise));
   for (let i = 0; i < prims.length; i++) {
     const p = prims[i]!;
+    if (p.genre === "poche" && p.motif && p.statut && mode === "couleur" && !demiPoche(p.balise, i)) prims[i] = { ...p, couleur: rvbDe(COULEURS_STATUT_TRAVAUX[p.statut])! };
     if (p.genre !== "trait") continue;
     let q = p;
     const b = q.balise ? balises[q.balise] : undefined;
@@ -1468,6 +1476,7 @@ function rendreSortie(m: Modele, prims: PrimitiveFeuille[], mode: "couleur" | "g
       const r = rendreBalise(b.couleur, mode, ligneDeLaCouleur(m, b.couleur));
       q = { ...q, ...(r.couleur ? { couleur: r.couleur } : {}), ...(r.plume !== null && q.classe !== "cote" ? { epaisseur: r.plume } : {}) };
     }
+    if (!demi.has(i) && q.statut && q.classe !== "cote" && mode === "couleur") q = { ...q, couleur: rvbDe(COULEURS_STATUT_TRAVAUX[q.statut])! };
     if (!demi.has(i) && plumeFenetre.has(i)) q = { ...q, epaisseur: plumeFenetre.get(i)! };
     // Croquis : traits du dessin tremblés (vu, coupé, caché) ; cotes et symboles restent droits, la mesure reste exacte.
     if (croquis && (q.classe === "vu" || q.classe === "coupe" || q.classe === "cache")) q = { ...q, trace: tracerCroquis(q.a, q.b) };
@@ -1588,17 +1597,19 @@ export function svgFeuille(c: CompositionFeuille, o: { readonly surligne?: strin
       const d = p.boucles.map((b) => `M${b.map((q) => `${n3(q.x)} ${n3(q.y)}`).join(" L")} Z`).join(" ");
       corps.push(`<path d="${d}" fill="${p.motif ? "rgb(255,255,255)" : p.noir ? "rgb(0,0,0)" : APLAT}" fill-rule="evenodd"/>`);
       if (p.motif) {
-        if (!vus.has(p.motif.id)) {
-          vus.add(p.motif.id);
+        const encre = p.couleur ? rgbSvg(p.couleur) : "rgb(0,0,0)";
+        const motif = p.couleur ? `${p.motif.id}-${encre.replace(/[^0-9]+/g, "_").slice(1, -1)}` : p.motif.id;
+        if (!vus.has(motif)) {
+          vus.add(motif);
           p.motif.familles.forEach((f, i) => {
             // Comme svgPlan : tuile d'une période de tirets, décalage dx d'une ligne à la suivante rendu par un cisaillement.
             const traits = f.tirets.map((t) => Math.max(Math.abs(t), 0.05));
             const periode = traits.length ? traits.reduce((a, b) => a + b, 0) * (traits.length % 2 ? 2 : 1) : 1000;
             const cisaillement = f.dx !== 0 ? ` skewX(${n3((Math.atan2(f.dx, f.dy) * 180) / Math.PI)})` : "";
-            defs.push(`<pattern id="${p.motif!.id}-${i}" patternUnits="userSpaceOnUse" width="${n3(periode)}" height="${n3(Math.abs(f.dy))}" patternTransform="rotate(${n3(-f.angle)}) translate(${n3(f.x0)} ${n3(f.y0)})${cisaillement}"><line x1="0" y1="0" x2="${n3(periode)}" y2="0" stroke="rgb(0,0,0)" stroke-width="0.13"${traits.length ? ` stroke-dasharray="${traits.map(n3).join(" ")}"` : ""}/></pattern>`);
+            defs.push(`<pattern id="${motif}-${i}" patternUnits="userSpaceOnUse" width="${n3(periode)}" height="${n3(Math.abs(f.dy))}" patternTransform="rotate(${n3(-f.angle)}) translate(${n3(f.x0)} ${n3(f.y0)})${cisaillement}"><line x1="0" y1="0" x2="${n3(periode)}" y2="0" stroke="${encre}" stroke-width="0.13"${traits.length ? ` stroke-dasharray="${traits.map(n3).join(" ")}"` : ""}/></pattern>`);
           });
         }
-        p.motif.familles.forEach((_f, i) => corps.push(`<path d="${d}" fill="url(#${p.motif!.id}-${i})" fill-rule="evenodd"/>`));
+        p.motif.familles.forEach((_f, i) => corps.push(`<path d="${d}" fill="url(#${motif}-${i})" fill-rule="evenodd"/>`));
       }
     }
   }
@@ -1809,7 +1820,7 @@ function contenuPage(c: CompositionFeuille, ctx: ContextePdf): string {
       const chemin = p.boucles.map((b) => `${b.map((q, i) => `${n4(q.x)} ${n4(q.y)} ${i ? "l" : "m"}`).join(" ")} h`).join(" ");
       s += p.motif ? `1 g ${chemin} f* 0 g\n` : p.noir ? `0 g ${chemin} f*\n` : `0.851 g ${chemin} f* 0 g\n`;
       if (p.motif) {
-        s += `q ${chemin} W* n\n`;
+        s += `q ${chemin} W* n\n${p.couleur ? `${p.couleur.map(n4).join(" ")} RG\n` : ""}`;
         for (const f of p.motif.familles) s += hachures(p.boucles, f);
         s += "Q\n";
       }

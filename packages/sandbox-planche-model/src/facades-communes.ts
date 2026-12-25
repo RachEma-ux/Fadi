@@ -24,8 +24,8 @@ export interface FacadesCommunes {
 }
 type Resultat = { readonly ok: true; readonly facades: FacadesCommunes } | { readonly ok: false; erreur: "echelle" | "vide" | "format" };
 
-export function facadesEchelleCommune(m: Modele, echelle: number): Resultat {
-  if (!Number.isFinite(echelle) || echelle < 1 || echelle > 10000) return { ok: false, erreur: "echelle" };
+/** Repère des façades et leurs quatre axes de vue, dans l'ordre nord, est, sud, ouest ; `nom` : nom de fichier sans extension. */
+export function axesFacades(m: Modele): { readonly repere: ProvenanceRepere; readonly axes: readonly { readonly id: FacadeId; readonly axeVue: Vec3; readonly nom: string }[] } {
   const e = m.annotations?.reglages?.emplacement;
   const repere: ProvenanceRepere = estEmplacement(e) ? "nord-declare" : "axes-du-dessin";
   const n = directionNord(repere === "nord-declare" && e ? e.nord : 0);
@@ -34,8 +34,14 @@ export function facadesEchelleCommune(m: Modele, echelle: number): Resultat {
     ["nord", v3(-n.x, -n.y, 0), "+Y"], ["est", v3(-est.x, -est.y, 0), "+X"],
     ["sud", v3(n.x, n.y, 0), "-Y"], ["ouest", v3(est.x, est.y, 0), "-X"],
   ];
-  const vues = positions.map(([id, axeVue, axe]) => ({
-    id, axeVue, axe, plan: projeterPlan(m, { direction: axeVue, haut: v3(0, 0, 1) }, { plan: null }),
+  return { repere, axes: positions.map(([id, axeVue, axe]) => ({ id, axeVue, nom: repere === "nord-declare" ? id : "axe-" + axe })) };
+}
+
+export function facadesEchelleCommune(m: Modele, echelle: number): Resultat {
+  if (!Number.isFinite(echelle) || echelle < 1 || echelle > 10000) return { ok: false, erreur: "echelle" };
+  const { repere, axes } = axesFacades(m);
+  const vues = axes.map(({ id, axeVue, nom }) => ({
+    id, axeVue, nom, plan: projeterPlan(m, { direction: axeVue, haut: v3(0, 0, 1) }, { plan: null }),
   }));
   const cadres = vues.flatMap(({ plan }) => plan.cadre ? [plan.cadre] : []);
   if (cadres.length !== 4 || vues.every((v) => !v.plan.traits.some((t) => t.classe === "vu"))) return { ok: false, erreur: "vide" };
@@ -51,7 +57,7 @@ export function facadesEchelleCommune(m: Modele, echelle: number): Resultat {
     const c = cadresCommuns[i]!;
     const centre = (c.min.x + c.max.x) / 2;
     const plan: PlanProjete = { ...v.plan, cadre: c };
-    return { id: v.id, axeVue: v.axeVue, cadre: { centreX: centre, centreY: (y0 + y1) / 2, largeur: largeur + 0.02 * echelle, hauteur: y1 - y0 + 0.02 * echelle }, fichier: `${repere === "nord-declare" ? v.id : "axe-" + v.axe}.svg`,
+    return { id: v.id, axeVue: v.axeVue, cadre: { centreX: centre, centreY: (y0 + y1) / 2, largeur: largeur + 0.02 * echelle, hauteur: y1 - y0 + 0.02 * echelle }, fichier: `${v.nom}.svg`,
       svg: svgPlan(plan, m, { echelle, cachees: "masquees", traits: { vu: 0.18, coupe: 0.5, cache: 0.13 } }) };
   };
   return { ok: true, facades: { repere, echelle, largeurMm, hauteurMm, vues: vues.map(facade) } };
