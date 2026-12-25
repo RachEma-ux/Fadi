@@ -29,6 +29,18 @@ export interface DialogueImportIfcProps {
   surFermer: () => void;
 }
 
+/** Objets natifs annoncés à l'aperçu : seulement les types présents dans le fichier. */
+export function decompteNatifs(e: StudioIfcResultat["rapport"]["entites"]): string {
+  if (!e.total) return "Aucun objet natif à ajouter.";
+  const remplies = [e.portes ? accord(e.portes, "porte") : "", e.fenetres ? accord(e.fenetres, "fenêtre") : ""].filter(Boolean).join(" et ");
+  const types = [
+    e.murs ? accord(e.murs, "mur") : "", e.ouvertures ? accord(e.ouvertures, "ouverture") + (remplies ? ` dont ${remplies}` : "") : "",
+    e.dalles ? accord(e.dalles, "dalle") : "", e.poteaux ? accord(e.poteaux, "poteau", "poteaux") : "", e.poutres ? accord(e.poutres, "poutre") : "",
+    e.prismes ? accord(e.prismes, "prisme libre", "prismes libres") : "",
+  ].filter(Boolean).join(", ");
+  return `${accord(e.total, "objet natif", "objets natifs")} à ajouter : ${types}.`;
+}
+
 export function DialogueImportIfc({ doc, modifiable, surAjouter, surFermer }: DialogueImportIfcProps) {
   const [fichier, setFichier] = useState<{ nom: string; source: Blob } | null>(null);
   const [erreurFichier, setErreurFichier] = useState("");
@@ -127,7 +139,7 @@ export function RapportIfc({ nom, resultat, enCours = false }: { nom: string; re
       {r.unite.origine === "fichier"
         ? <p data-studio-import-ifc-unite>{`Unité du fichier : ${r.unite.nom} · 1 unité = ${metres(r.unite.facteur ?? 0, NOMBRES)} m`}</p>
         : <p role="status" data-studio-import-ifc-unite-inconnue>Unité de longueur non évaluée : le fichier n’en déclare pas (IfcUnitAssignment). Rien n’est importé ; elle n’est jamais supposée.</p>}
-      <p data-studio-import-ifc-decompte>{`${accord(r.entites.total, "objet natif", "objets natifs")} à ajouter : ${accord(r.entites.murs, "mur")}, ${accord(r.entites.ouvertures, "ouverture")} dont ${accord(r.entites.portes, "porte")} et ${accord(r.entites.fenetres, "fenêtre")}, ${accord(r.entites.dalles, "dalle")}, ${accord(r.entites.poteaux, "poteau", "poteaux")}, ${accord(r.entites.poutres, "poutre")}, ${accord(r.entites.prismes, "prisme libre", "prismes libres")}.`}</p>
+      <p data-studio-import-ifc-decompte>{decompteNatifs(r.entites)}</p>
       <p>{accord(r.niveaux, "niveau lu.", "niveaux lus.")}</p>
       {r.transformation && <p data-studio-import-ifc-transformation>{`Transformation déclarée appliquée : translation (${metres(r.transformation.dx, NOMBRES)} ; ${metres(r.transformation.dy, NOMBRES)} ; ${metres(r.transformation.dz, NOMBRES)}) m, rotation ${metres((r.transformation.rotation * 180) / Math.PI, NOMBRES)}°.`}</p>}
       {r.bornes && <p>{`Étendue : X de ${metres(r.bornes.min.x, NOMBRES)} à ${metres(r.bornes.max.x, NOMBRES)} m, Y de ${metres(r.bornes.min.y, NOMBRES)} à ${metres(r.bornes.max.y, NOMBRES)} m (repère local).`}</p>}
