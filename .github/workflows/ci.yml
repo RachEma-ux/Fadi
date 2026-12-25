@@ -115,11 +115,51 @@ jobs:
   # Toute preuve manquante ou illisible = « non » = tout est joué. `image` est toujours construite ; la recette de nuit
   # rejoue les tranches e2e seulement. Un échec de ce job ne saute rien (les jobs lourds testent `!cancelled()` et
   # « != 'oui' »).
+  # Main d'abord (Roch, 25.12.2026 13 h 32 ; relevé de 19 h 55 : validate de main 7 min en file chez GitHub derrière
+  # trois jobs d'une PR arrivés après lui, GitHub ne servant pas les jobs dans l'ordre). Pour une PR seulement, sur un
+  # runner léger (aucune place GitHub prise) : tant qu'un job d'une CI de main attend une machine GitHub depuis plus de
+  # 20 s, les jobs lourds de la PR (qui attendent tous `reprise`) ne partent pas, au plus 10 min. Jamais bloquant : état
+  # illisible, main rouge (la PR peut la réparer) ou attente écoulée, la PR part ; le job ne peut pas échouer.
+  main-d-abord:
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.CI_RUNNER != '' }}
+    runs-on: ${{ vars.CI_RUNNER }}
+    continue-on-error: true
+    timeout-minutes: 12
+    permissions:
+      actions: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ATTENTE_MAX: 600
+        run: |
+          # Main rouge : la dernière CI de main finie a échoué → aucune attente (la PR peut réparer main).
+          conclusion=$(gh api "repos/$REPO/actions/runs?branch=main&event=push&status=completed&per_page=20" \
+            --jq '[.workflow_runs[] | select(.name == "CI")][0].conclusion // ""') || { echo "état illisible : la PR part"; exit 0; }
+          if [ "$conclusion" = failure ]; then echo "main rouge : aucune attente"; exit 0; fi
+          debut=$(date +%s)
+          while :; do
+            attente=0
+            for statut in queued in_progress; do
+              runs=$(gh api "repos/$REPO/actions/runs?branch=main&event=push&status=$statut&per_page=50" --jq '.workflow_runs[].id') || { echo "état illisible : la PR part"; exit 0; }
+              for run in $runs; do
+                n=$(gh api "repos/$REPO/actions/runs/$run/jobs?filter=latest&per_page=100" \
+                  --jq '[.jobs[] | select(.status == "queued" and any(.labels[]; startswith("ubuntu-")) and (.created_at | fromdateiso8601) < (now - 20))] | length') || { echo "état illisible : la PR part"; exit 0; }
+                attente=$((attente + n))
+              done
+            done
+            if [ "$attente" -eq 0 ]; then echo "aucun job de main en attente : la PR part"; exit 0; fi
+            if [ $(( $(date +%s) - debut )) -ge "$ATTENTE_MAX" ]; then echo "attente écoulée : la PR part"; exit 0; fi
+            echo "$attente job(s) de main en attente chez GitHub : la PR attend."
+            sleep 20
+          done
   reprise:
     name: reprise du résultat de la PR (main seulement)
+    needs: main-d-abord
     # Sauté hors d'un push sur main : aucune attente de runner pour les PR ni la nuit (les jobs qui en dépendent testent
-    # `!cancelled()` ou `always()`, un besoin sauté ne les saute pas).
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    # `!cancelled()` ou `always()`, un besoin sauté ne les saute pas). !cancelled() : main-d-abord, sauté sur main, ne
+    # saute jamais la reprise.
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

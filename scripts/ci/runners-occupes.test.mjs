@@ -345,3 +345,49 @@ test("pré-vérification : jamais par un fork ni sans écriture, aucun secret li
   assert.ok(job(w, "lourds").includes("if: ${{ needs.aiguillage.outputs.runner == 'fadi-lourd' }}"));
   assert.match(w, /\nconcurrency:\n {2}group: pre-verification\n {2}cancel-in-progress: false\n/);
 });
+
+/** Barrière « main d'abord », jouée avec un faux gh (runs de main choisis) et un faux sleep. */
+function barriere({ derniere = "success", runs = [], jobs = {}, panne = false, attenteMax = 600 }) {
+  const dossier = mkdtempSync(join(tmpdir(), "barriere-"));
+  const bloc = job(lire(".github/workflows/ci.yml"), "main-d-abord");
+  const run = bloc.slice(bloc.indexOf("        run: |\n") + "        run: |\n".length).split("\n").map((l) => l.slice(10)).join("\n");
+  writeFileSync(join(dossier, "etat.json"), JSON.stringify({ derniere, runs, jobs }));
+  writeFileSync(join(dossier, "gh"), `#!/usr/bin/env bash
+${panne ? "exit 1" : ""}
+url="$2"; expr="$4"
+if [[ "$url" == */jobs* ]]; then id=$(sed -E 's|.*/runs/([0-9]+)/jobs.*|\\1|' <<< "$url"); jq -r --arg id "$id" '.jobs[$id] // {jobs: []}' "${dossier}/etat.json" | jq -r "$expr"
+elif [[ "$url" == *status=completed* ]]; then jq -r '{workflow_runs: [{name: "CI", conclusion: .derniere}]}' "${dossier}/etat.json" | jq -r "$expr"
+else statut=$(sed -E 's|.*status=([a-z_]+).*|\\1|' <<< "$url"); jq -r --arg s "$statut" '{workflow_runs: [.runs[] | select(.status == $s)]}' "${dossier}/etat.json" | jq -r "$expr"; fi
+`, { mode: 0o755 });
+  writeFileSync(join(dossier, "sleep"), "#!/usr/bin/env bash\necho dort >> \"$(dirname \"$0\")/sommes\"\n", { mode: 0o755 });
+  const sortie = execFileSync("bash", ["-e", "-c", run.replace('debut=$(date +%s)', `debut=$(date +%s); ATTENTE_MAX=${attenteMax}`)], {
+    env: { PATH: `${dossier}:${process.env.PATH}`, REPO: "o/d" }, encoding: "utf8", timeout: 20_000,
+  });
+  return sortie.trim().split("\n").at(-1);
+}
+
+test("main d'abord : une PR attend tant qu'un job de main attend GitHub, jamais bloquante", () => {
+  const main = (status, jobs) => ({ runs: [{ id: 7, status }], jobs: { 7: { jobs } } });
+  assert.equal(barriere({}), "aucun job de main en attente : la PR part");
+  assert.equal(barriere(main("in_progress", [github("in_progress")])), "aucun job de main en attente : la PR part");
+  // Job de main en file chez GitHub depuis 2 min : la PR attend, jusqu'à la borne.
+  assert.equal(barriere({ ...main("in_progress", [github("queued", 2)]), attenteMax: 0 }), "attente écoulée : la PR part");
+  // En file depuis 5 s seulement (ouverture du run) : pas d'attente.
+  assert.equal(barriere(main("queued", [github("queued", 0.08)])), "aucun job de main en attente : la PR part");
+  // Main rouge : la PR peut la réparer, aucune attente même avec un job de main en file.
+  assert.equal(barriere({ derniere: "failure", ...main("in_progress", [github("queued", 2)]) }), "main rouge : aucune attente");
+  // État illisible : la PR part.
+  assert.equal(barriere({ panne: true }), "état illisible : la PR part");
+  const ci = lire(".github/workflows/ci.yml");
+  const b = job(ci, "main-d-abord");
+  assert.match(b, /\n {4}continue-on-error: true\n/, "la barrière ne peut pas rougir la PR");
+  assert.match(b, /\n {4}if: \$\{\{ github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.repo\.full_name == github\.repository && vars\.CI_RUNNER != '' \}\}\n/);
+  assert.match(b, /\n {4}runs-on: \$\{\{ vars\.CI_RUNNER \}\}\n/, "sur un léger, aucune place GitHub prise");
+  assert.ok(!b.includes("checkout") && !b.includes("actions: write"));
+  const r = job(ci, "reprise");
+  assert.match(r, /\n {4}needs: main-d-abord\n/);
+  assert.match(r, /\n {4}if: \$\{\{ !cancelled\(\) && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' \}\}\n/,
+    "sautée sur main, la barrière ne saute jamais la reprise");
+  // Tous les jobs lourds de la PR attendent la reprise, donc la barrière.
+  for (const nom of ["validate-noyau", "validate-api", "e2e-shard", "studio-v1-validation"]) assert.match(job(ci, nom), /needs: (reprise|\[.*reprise.*\])\n/, nom);
+});
