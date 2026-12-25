@@ -1,15 +1,12 @@
 /** F11.5 : recherche transitoire de vides bornés entre murs natifs, sans créer de fermeture. */
+import { type AnneauPlan as Anneau, EPS_RACCORD_MURS as EPS, LIMITE_SOMMETS_MURS as LIMITE_SOMMETS, airePlan as aire, aireSigneePlan as aireSignee, empriseMur, pointSurSegment as surSegment, versPlan as xy, videsEntreMurs } from "./contour-murs.js";
 import { type Id, type Modele, positionsFace, remplacerFaces } from "./geometrie-libre.js";
 import { creerLocal, locauxTries, numeroSuivant } from "./locaux.js";
-import { empreinteMur, geometrieMurIntacte, mursDuModele } from "./murs.js";
+import { geometrieMurIntacte, mursDuModele } from "./murs.js";
 import type { AdaptateurPlans, PointPlan, PolygonePlan } from "./outils/machine.js";
-import type { Vec3 } from "./vecteur.js";
 
-const EPS = 1e-4; // Tolérance de raccord des murs, pas une largeur de fermeture.
 const AIRE_MIN = EPS * EPS;
 const EPS_NIVEAU_LOCAL = 1e-3; // Même seuil que mesurerLocal.
-const LIMITE_SOMMETS = 4096;
-type Anneau = readonly PointPlan[];
 export type RefusRechercheLocaux = "niveau" | "altitude" | "mur" | "limite" | "perime" | "selection";
 
 export interface CandidatLocal extends PolygonePlan {
@@ -25,27 +22,6 @@ export interface RechercheLocaux {
   readonly candidats: readonly CandidatLocal[];
 }
 
-const aireSignee = (c: Anneau): number => {
-  const origine = c[0];
-  if (!origine) return 0;
-  return c.reduce((s, a, i) => {
-    const b = c[(i + 1) % c.length]!;
-    return s + (a[0] - origine[0]) * (b[1] - origine[1]) - (a[1] - origine[1]) * (b[0] - origine[0]);
-  }, 0) / 2;
-};
-const aire = (p: PolygonePlan): number => Math.abs(aireSignee(p.exterieur)) - p.trous.reduce((s, t) => s + Math.abs(aireSignee(t)), 0);
-const xy = ({ x, y }: Vec3): PointPlan => [x, y];
-function contient(c: Anneau, p: PointPlan): boolean {
-  return c.reduce((dedans, a, i) => {
-    const b = c[(i + 1) % c.length]!;
-    return (a[1] > p[1]) !== (b[1] > p[1]) && p[0] < a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) ? !dedans : dedans;
-  }, false);
-}
-function surSegment(p: PointPlan, a: PointPlan, b: PointPlan): boolean {
-  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
-  const u = l2 === 0 ? 0 : Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
-  return Math.hypot(p[0] - (a[0] + u * dx), p[1] - (a[1] + u * dy)) <= EPS;
-}
 const erreur = (motif: RefusRechercheLocaux) => ({ ok: false as const, motif });
 
 export function rechercherLocaux(m: Modele, niveau: Id, plans: Pick<AdaptateurPlans, "union">): { ok: true; recherche: RechercheLocaux } | ReturnType<typeof erreur> {
@@ -61,14 +37,9 @@ export function rechercherLocaux(m: Modele, niveau: Id, plans: Pick<AdaptateurPl
   const ouvertures: PointPlan[] = [];
   const empreintes: PolygonePlan[] = [];
   for (const [i, w] of ws.entries()) {
-    const e = empreinteMur(w, ws);
-    if (e.erreur || e.jonctions.includes("noeud")) return erreur("mur");
-    const b = e.boucles.map((c) => c.map(xy));
-    if (e.anneau) {
-      if (b.length !== 2) return erreur("mur");
-      const [ext, int] = b.sort((a, b) => Math.abs(aireSignee(b)) - Math.abs(aireSignee(a)));
-      empreintes.push({ exterieur: ext!, trous: [int!] });
-    } else empreintes.push(...b.map((exterieur) => ({ exterieur, trous: [] })));
+    const e = empriseMur(w, ws);
+    if (!e.resolue) return erreur("mur");
+    empreintes.push(...e.polygones);
     if (w.ferme) continue;
     const a = points[i]!;
     // Aucune projection de raccord ni recherche de « fermeture la plus proche ». Un bout libre est localisé tel quel.
@@ -82,13 +53,7 @@ export function rechercherLocaux(m: Modele, niveau: Id, plans: Pick<AdaptateurPl
   }
 
   const murs = empreintes.length ? plans.union(empreintes) : [];
-  const vides = murs.flatMap((p) => p.trous.map((c) => ({ exterieur: c, trous: [] as Anneau[] })));
-  // Une composante de mur séparée à l'intérieur d'une pièce reste un îlot occupé.
-  for (const p of murs) {
-    const conteneur = vides.filter((v) => p.exterieur[0] && contient(v.exterieur, p.exterieur[0]))
-      .sort((a, b) => aire(a) - aire(b))[0];
-    if (conteneur) conteneur.trous.push(p.exterieur);
-  }
+  const vides = videsEntreMurs(murs);
 
   const declares = locauxTries(m).flatMap((l) => {
     const f = m.racine.faces[l.face];
