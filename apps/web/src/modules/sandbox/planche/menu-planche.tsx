@@ -100,7 +100,7 @@ export const nomAffiche = (p: InfoPlanche): string => (p.nom !== "" ? p.nom : t(
  * `deplacable` : au téléphone, carte flottante qu'un appui de 2 s rend déplaçable (comme avant) ; à l'ordinateur, le
  * pictogramme occupe le carré gauche du bandeau d'en-tête de la Planche et ne se déplace pas (le menu s'ouvre dessous).
  */
-export function MenuPlanche({ planches, courante, etat, serveur, actions, extensions, formatsDxf = null, deplacable = true }: { planches: readonly InfoPlanche[]; courante: InfoPlanche; etat: EtatSauvegarde; serveur?: EtatServeur; actions: ActionsMenuPlanche; extensions?: ExtensionsMenu; formatsDxf?: FormatsExtension | null; deplacable?: boolean }) {
+export function MenuPlanche({ planches, courante, etat, serveur, actions, extensions, formatsDxf = null, deplacable = true, navigation }: { planches: readonly InfoPlanche[]; courante: InfoPlanche; etat: EtatSauvegarde; serveur?: EtatServeur; actions: ActionsMenuPlanche; extensions?: ExtensionsMenu; formatsDxf?: FormatsExtension | null; deplacable?: boolean; /** Au téléphone seulement (le menu Caméra n'y est pas) : ouvre le panneau « Navigation » (D-157). */ navigation?: () => void }) {
   const [ouvert, setOuvert] = useState(false);
   const [section, setSection] = useState<Section>(null);
   const [volet, setVolet] = useState<Volet>(null);
@@ -508,6 +508,7 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
 
             <li role="none" className="avec-separateur" aria-hidden="true" />
             {item("informations", "menuInformations", t("planche.sb.informations"), ouvrirInformations)}
+            {navigation && item("navigation", "peripherique", `${t("panneau.navigation")}…`, () => { fermer(); navigation(); })}
             {item("png", "menuImage", t("planche.telecharger-png"), () => void executer(() => actions.telechargerPng()))}
 
             <li role="none" className="avec-separateur" aria-hidden="true" />

@@ -988,6 +988,8 @@ const panneaux: EntreeSandbox[] = [
   p("plan-decoupe", "chart-treemap", "outils", true),
   p("session-dessin", "users", "outils", true),
   p("terrain-site", "mountain", "outils", true),
+  // Réglages de navigation (D-157) repris de l'Atelier : ouverts par le menu Caméra, sans raccourci.
+  p("navigation", "mouse", "outils", true),
   p("agents", "robot", "outils", true),
   p("propositions", "fadi:propositions", "outils", true),
   p("reduire-maillage", "cube-3d-sphere", "outils", true),
