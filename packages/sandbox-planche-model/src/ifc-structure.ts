@@ -52,6 +52,7 @@ import type { GenreBaie } from "./annotations.js";
 import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, SOMMETS_FACE_IFC, trianglesFaceIfc, VIDE_DEJA_PERCE, type DecoupeNonFaiteIfc, type FormeOuverture, type MotifDecoupeIfc, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
 import { donneesZones, limitesEspacesIfc, paroisDesLocaux } from "./zones-thermiques.js";
 import { qualifierPoteauxIfc, type OptionsQualificationPoteaux, type PoteauIfcAQualifier, type PoteauIfcQualifie } from "./qualification-poteaux-ifc.js";
+import { descriptionVariante, modeleCompte, varianteComptee } from "./variantes-vue.js";
 
 export type { OptionsQualificationPoteaux, PoteauIfcQualifie, SectionPoteauPlancheAttestee } from "./qualification-poteaux-ifc.js";
 
@@ -1311,7 +1312,9 @@ const reel = (x: number, decimales = 6): string => {
 }
 
 export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): ExportIfcStructure {
-  return ecrireStructure(m,o,[...decompositionsGenerales(m).values()]);
+  const variante = varianteComptee(m);
+  m = modeleCompte(m);
+  return ecrireStructure(m,o,[...decompositionsGenerales(m).values()],variante);
 }
 
 /** Export isolé. Le parent, sans corps, n'est pas recompté dans les objets géométriques. */
@@ -1354,7 +1357,7 @@ export function exporterEscalierIfcDecompose(m: Modele, occurrence: Id,
   }
 }
 
-function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: readonly DecompositionEscalier[] = []): ExportIfcStructure {
+function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: readonly DecompositionEscalier[] = [], variante?: ReturnType<typeof varianteComptee>): ExportIfcStructure {
   const ifc2x3 = o.schema === "IFC2X3";
   const l: string[] = [];
   let n = 0;
@@ -1404,7 +1407,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   const volume = e("IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)");
   const angle = e("IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)");
   const unites = e(`IFCUNITASSIGNMENT((#${longueur},#${surface},#${volume},#${angle}))`);
-  const projet = e(`IFCPROJECT('${guidIfc("projet")}',${hist},${chaineIfc(o.nom)},$,$,$,$,(#${contexte}),#${unites})`);
+  const projet = e(`IFCPROJECT('${guidIfc("projet")}',${hist},${chaineIfc(o.nom)},${variante === undefined ? "$" : chaineIfc(descriptionVariante(variante))},$,$,$,(#${contexte}),#${unites})`);
 
   // Géoréférencement.
   // IFC-GEO : le point de base déclaré dans la Planche d'abord ; à défaut, celui tiré du site du projet.
@@ -1947,6 +1950,7 @@ export type EmpechementSiteIfc = "georef-calcul" | "nord-non-evalue" | "projecti
 
 /** Contrôle avant émission : constats sur le modèle et les options ; seul un modèle vide bloque l'export. */
 export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: SchemaIfc; readonly georef: boolean; readonly reference: number | null; readonly empechementSite?: EmpechementSiteIfc } & Pick<OptionsExportIfcStructure, "qualiteReference" | "pointDeBaseSite">): ConstatIfc[] {
+  m = modeleCompte(m);
   const r: ConstatIfc[] = [];
   const maillages = maillagesPlanche(m).filter((x) => x.triangles.length > 0);
   if (maillages.length === 0) return [{ cle: "vide", niveau: "bloquant" }];
@@ -2044,6 +2048,7 @@ export function classesAExporter(m: Modele): {
   /** Volées écrites par ces escaliers. */
   readonly voleesDecomposees: number;
 } {
+  m = modeleCompte(m);
   const classeDe = classeurIfc(m);
   const classes: Record<string, number> = {};
   const choisies: Record<string, number> = {};

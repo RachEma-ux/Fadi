@@ -19,6 +19,9 @@ import type { Annotations, Local } from "./annotations.js";
 import { type Id, type Modele, copier, ecrireRacineEtAnnotations, effacerEntites, modifierAnnotations, positionsFace, remplacerFaces } from "./geometrie-libre.js";
 import { locauxTries, numeroSuivant, tableauLocaux } from "./locaux.js";
 import { longueurAxe, mursDuModele } from "./murs.js";
+import { modeleDeVariante, varianteActive, variantesDuModele } from "./variantes-vue.js";
+
+export * from "./variantes-vue.js";
 
 export interface Variante {
   readonly id: Id;
@@ -41,40 +44,9 @@ export type ResultatVariante = { readonly ok: true; readonly modele: Modele; rea
 
 const refus = (erreur: ErreurVariante): ResultatVariante => ({ ok: false, erreur });
 
-/** Variantes dans leur ordre de création (identifiant croissant). */
-export function variantesDuModele(m: Modele): Variante[] {
-  const num = (id: Id) => Number(id.replace(/\D/g, "")) || 0;
-  return Object.values(m.annotations?.variantes ?? {}).sort((a, b) => num(a.id) - num(b.id));
-}
-
-/** Variante active, ou `null` (la base). */
-export function varianteActive(m: Modele): Variante | null {
-  return variantesDuModele(m).find((v) => v.active) ?? null;
-}
-
 /** Variante dont l'entité de la racine est propre, ou `null` (entité de la base). */
 export function varianteDe(m: Modele, id: Id): Variante | null {
   return variantesDuModele(m).find((v) => v.propres.includes(id)) ?? null;
-}
-
-/**
- * Entités de la racine qui ne sont pas vues avec la variante donnée (`null` = la base seule) : propres aux autres variantes,
- * et objets de la base qu'elle masque.
- */
-export function entitesHorsVariante(m: Modele, variante: Id | null): Set<Id> {
-  const hors = new Set<Id>();
-  for (const v of variantesDuModele(m)) {
-    if (v.id === variante) for (const id of v.masques) hors.add(id);
-    else for (const id of v.propres) hors.add(id);
-  }
-  return hors;
-}
-
-/** Entités de la racine cachées par la variante active (lu par le rendu, l'accrochage et la sélection). */
-export function entitesCachees(m: Modele): Set<Id> {
-  const vs = variantesDuModele(m);
-  if (vs.length === 0) return new Set();
-  return entitesHorsVariante(m, vs.find((v) => v.active)?.id ?? null);
 }
 
 const nomValide = (nom: string): boolean => nom.trim() !== "" && nom.length <= NOM_VARIANTE_MAX;
@@ -391,14 +363,6 @@ function suivreListes(avant: Modele, apres: Modele): Modele {
       a.variantes[v.id] = { ...v, propres, masques };
     }
   }).modele;
-}
-
-/** Modèle vu avec une variante (`null` = la base seule) : les entités qui n'y sont pas vues sont retirées. Lecture seule. */
-export function modeleDeVariante(m: Modele, variante: Id | null): Modele {
-  const hors = [...entitesHorsVariante(m, variante)].filter((x) => m.racine.occurrences[x] || m.racine.faces[x] || m.racine.aretes[x]);
-  const vu = hors.length > 0 ? effacerEntites(m, hors).modele : m;
-  // Les variantes sont retirées de la vue : sans quoi la variante active cacherait encore ce qui reste (tableaux, scène).
-  return variantesDuModele(vu).length > 0 ? modifierAnnotations(vu, (a) => { for (const id of Object.keys(a.variantes)) delete a.variantes[id]; }).modele : vu;
 }
 
 export interface ColonneComparatif {

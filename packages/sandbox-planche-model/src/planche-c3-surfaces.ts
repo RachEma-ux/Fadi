@@ -3,6 +3,7 @@
 import { changerDonneesExtension, estCleDonnee, lireDonneesExtension, lireValeurDonnee } from "./donnees-extensions.js";
 import { positionsFace, type Modele } from "./geometrie-libre.js";
 import { tableauLocaux } from "./locaux.js";
+import { localNonCompte, modeleCompte } from "./variantes-vue.js";
 
 export interface PartMetre {
   readonly genre: "part";
@@ -69,8 +70,11 @@ export function saisirSurface(m: Modele, cle: string, valeur: EntreeSurface | nu
 /** Relevé de recalcul. Les coordonnées restent dans le repère local en mètres.
  * Une face manquante laisse la catégorie entière non évaluée, sans somme partielle. */
 export function releverSurfaces(m: Modele) {
-  const entrees = lireSurfaces(m);
-  if (!entrees) return null;
+  const lues = lireSurfaces(m);
+  if (!lues) return null;
+  const source = m;
+  const entrees = lues.filter(({ valeur: v }) => v.genre !== "part" || !localNonCompte(source, v.local));
+  m = modeleCompte(m);
   const locaux = new Map(tableauLocaux(m).lignes.map(l => [l.local.id, l]));
   const parts = entrees.flatMap(({cle, valeur}) => {
     if (valeur.genre !== "part") return [];

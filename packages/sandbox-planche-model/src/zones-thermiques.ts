@@ -33,6 +33,7 @@ import { couchesDuMur, murConformeAuType } from "./types-murs.js";
 import { altitudeTerrainSite } from "./terrain-site.js";
 import { niveauxTries } from "./niveaux.js";
 import type { Vec3 } from "./vecteur.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 // ———————————————————————————————————————————————————————————— Données
 
@@ -205,16 +206,19 @@ const somme = (vs: readonly (number | null)[]): number | null => (vs.some((v) =>
 
 /** Mesures de chaque zone, reprises des locaux (aucun recalcul de surface). */
 export function mesurerZones(m: Modele, d: DonneesZonesThermiques, habitables?: SurfacesReglementaires): MesureZoneThermique[] {
-  const ordreNiveaux = niveauxTries(m).map((n) => n.id);
+  const vu = modeleCompte(m);
+  const ordreNiveaux = niveauxTries(vu).map((n) => n.id);
   return zonesTriees(d).map((zone) => {
-    const locaux = zone.locaux.map((id) => m.annotations?.locaux?.[id]).filter((l): l is Local => !!l).map((l) => mesurerLocal(m, l));
+    // Un local d'une autre variante ne manque pas à la zone : il n'y compte pas.
+    const membres = zone.locaux.filter((id) => !(m.annotations?.locaux?.[id] && !vu.annotations?.locaux?.[id]));
+    const locaux = membres.map((id) => vu.annotations?.locaux?.[id]).filter((l): l is Local => !!l).map((l) => mesurerLocal(vu, l));
     const niveaux = [...new Map(locaux.filter((l) => l.niveau).map((l) => [l.niveau!.id, l.niveau!])).values()].sort((a, b) => ordreNiveaux.indexOf(a.id) - ordreNiveaux.indexOf(b.id)).map((n) => n.nom);
     return {
       zone,
       locaux,
-      surface: locaux.length === zone.locaux.length ? somme(locaux.map((l) => l.surface)) : null,
-      habitable: habitables && locaux.length === zone.locaux.length ? somme(locaux.map((l) => habitables.get(l.local.id) ?? null)) : null,
-      volume: locaux.length === zone.locaux.length ? somme(locaux.map((l) => l.volume)) : null,
+      surface: locaux.length === membres.length ? somme(locaux.map((l) => l.surface)) : null,
+      habitable: habitables && locaux.length === membres.length ? somme(locaux.map((l) => habitables.get(l.local.id) ?? null)) : null,
+      volume: locaux.length === membres.length ? somme(locaux.map((l) => l.volume)) : null,
       niveaux,
       nonEvalues: locaux.filter((l) => l.surface === null || l.volume === null).map((l) => l.local.id),
     };
@@ -346,6 +350,7 @@ interface LocalGeo {
 }
 
 function geometrieLocaux(m: Modele): LocalGeo[] {
+  m = modeleCompte(m);
   const r: LocalGeo[] = [];
   for (const l of locauxTries(m)) {
     const mesure = mesurerLocal(m, l);
@@ -399,6 +404,7 @@ export interface OptionsParois {
 
 /** Parois de tous les locaux fermés : proposées d'après la géométrie, avec la confirmation enregistrée s'il y en a une. */
 export function paroisDesLocaux(m: Modele, d: DonneesZonesThermiques, o: OptionsParois = {}): Paroi[] {
+  m = modeleCompte(m);
   const nord = o.nord !== undefined ? o.nord : (m.annotations?.reglages?.emplacement?.nord ?? null);
   const geos = geometrieLocaux(m);
   const zoneDe = (id: Id): Id | null => zoneDuLocal(d, id)?.id ?? null;
@@ -748,6 +754,7 @@ export function apercuGbxml(m: Modele, d: DonneesZonesThermiques, o: OptionsGbxm
 }
 
 function ecrire(m: Modele, d: DonneesZonesThermiques, o: OptionsGbxml, apercu: boolean): ResultatGbxml {
+  m = modeleCompte(m);
   const geos = locauxExportes(m, o).filter((g) => !apercu || (g.trous.length === 0 && g.mesure.hauteur !== null));
   const ids = new Set(geos.map((g) => g.local.id));
   const parois = paroisDesLocaux(m, d, o.nord !== undefined ? { nord: o.nord } : {}).filter((p) => ids.has(p.local) && p.contour !== null);
