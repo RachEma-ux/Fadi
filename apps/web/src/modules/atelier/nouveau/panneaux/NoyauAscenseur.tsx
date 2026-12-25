@@ -10,7 +10,10 @@ import {
   type Commande,
   type ModeleAtelier,
   type Occurrence, accord } from "@parcours/atelier-model";
+import { LANGUE } from "../../../../lib/i18n";
 import { t } from "../messages";
+import { IconeAtelier } from "../../icones/Icone";
+import { niveauSansTremie } from "./noyau-tremies";
 
 interface Props {
   etat: ModeleAtelier;
@@ -102,6 +105,11 @@ export function NoyauAscenseur({ etat, selection, readOnly, demandeOutils, onCom
     ...d, trous: d.trous.filter((t) => qualifies.has(cle({ dalleId: d.dalleId, empreinteContour: t.empreinteContour }))),
   }));
   const cleTremies = new Set(tremiesPossibles.flatMap((d) => d.trous.map((t) => cle({ dalleId: d.dalleId, empreinteContour: t.empreinteContour }))));
+  const reliees = new Set(protections.flatMap((n) => n.params.tremies.map(cle)));
+  const parNiveau = [...traverses].map((niveauId) => {
+    const dalles = tremiesPossibles.filter((d) => d.niveauId === niveauId && d.trous.length);
+    return { niveauId, dalles, sans: dalles.length ? null : niveauSansTremie(etat, niveauId, details, reliees) };
+  });
   const manquants = liens.tremies.filter((l) => !cleTremies.has(cle(l)));
   const mursManquants = liens.murIds.filter((m) => !mursPossibles.some((x) => x.id === m));
   const brouillon: Noyau = {
@@ -234,7 +242,16 @@ export function NoyauAscenseur({ etat, selection, readOnly, demandeOutils, onCom
               </fieldset>
               <fieldset>
                 <legend>Trémies existantes par niveau</legend>
-                {tremiesPossibles.filter((d) => d.trous.length).map((d) => (
+                {parNiveau.map(({ niveauId, dalles, sans }) => sans ? (
+                  <div className="noyau-sans-tremie" key={niveauId} data-noyau-sans-tremie={niveauId}>
+                    <p className="noyau-sans-tremie-titre"><IconeAtelier nom="alerte" /><span><span translate="no">{sans.niveauNom}</span>{LANGUE === "en" ? ": " : "\u00a0: "}<span>aucune trémie lisible</span></span></p>
+                    <p>{sans.raison}</p>
+                    {sans.correction && <>
+                      <button type="button" disabled={sans.correction.verrou} onClick={() => { setMessage(""); onCommandes([sans.correction!.commande], "Retirer le sommet répété de la dalle"); }}>Retirer le sommet répété</button>
+                      <p className="noyau-sans-tremie-note">{sans.correction.verrou ? "La dalle est verrouillée : la déverrouiller d'abord." : "La forme et la surface de la dalle ne changent pas. Annuler rétablit le contour d'un seul geste."}</p>
+                    </>}
+                  </div>
+                ) : dalles.map((d) => (
                   <div key={d.dalleId}>
                     <p translate="no">{d.niveauNom} · {d.dalleNom}</p>
                     {d.trous.map((t) => {
@@ -247,7 +264,7 @@ export function NoyauAscenseur({ etat, selection, readOnly, demandeOutils, onCom
                       </label>;
                     })}
                   </div>
-                ))}
+                )))}
                 {manquants.map((t) => (
                   <label className="noyau-case" key={cle(t)}><input type="checkbox" checked onChange={() => setLiens({ ...liens, tremies: liens.tremies.filter((x) => cle(x) !== cle(t)) })} /><span>Trémie non évaluée</span><small translate="no">{t.dalleId}</small></label>
                 ))}

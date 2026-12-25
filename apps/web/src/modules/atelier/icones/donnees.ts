@@ -41,6 +41,7 @@ export const ICONES: Readonly<Record<string, readonly NoeudIcone[]>> = {
   "fadi:toiture": [["path",{"d":"M2 16l10-11l10 11l-2.5 2l-7.5-8.3l-7.5 8.3z"}]],
   "fadi:tole": [["path",{"d":"M4 6h9a3 3 0 0 1 3 3v9h4"}],["path",{"d":"M4 6v3h8a1 1 0 0 1 1 1v11h7v-3"}]],
   "fadi:vanne": [["path",{"d":"M4 7l8 5l-8 5z"}],["path",{"d":"M20 7l-8 5l8 5z"}],["path",{"d":"M12 12v-7"}],["path",{"d":"M9 5h6"}]],
+  "tabler:alert-triangle": [["path",{"d":"M12 9v4"}],["path",{"d":"M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0"}],["path",{"d":"M12 16h.01"}]],
   "tabler:arrow-back": [["path",{"d":"M9 11l-4 4l4 4m-4 -4h11a4 4 0 0 0 0 -8h-1"}]],
   "tabler:arrow-bar-to-right": [["path",{"d":"M14 12l-10 0"}],["path",{"d":"M14 12l-4 4"}],["path",{"d":"M14 12l-4 -4"}],["path",{"d":"M20 4l0 16"}]],
   "tabler:arrow-down": [["path",{"d":"M12 5l0 14"}],["path",{"d":"M18 13l-6 6"}],["path",{"d":"M6 13l6 6"}]],

@@ -3329,6 +3329,34 @@
   max-width: 100%;
   white-space: normal;
 }
+.inspecteur-noyau-ascenseur .noyau-sans-tremie {
+  margin: 8px 0;
+  padding: 9px 10px;
+  border: 1px solid var(--atelier-accent);
+  border-radius: 5px;
+  background: #fbf2e1;
+}
+.inspecteur-noyau-ascenseur .noyau-sans-tremie p {
+  margin: 4px 0;
+}
+.inspecteur-noyau-ascenseur .noyau-sans-tremie .noyau-sans-tremie-titre {
+  display: flex;
+  gap: 8px;
+  margin-top: 0;
+  font-weight: 700;
+}
+.inspecteur-noyau-ascenseur .noyau-sans-tremie-titre svg {
+  flex: none;
+  color: #8a5a00;
+}
+.inspecteur-noyau-ascenseur .noyau-sans-tremie button {
+  width: 100%;
+  margin: 4px 0;
+}
+.inspecteur-noyau-ascenseur .noyau-sans-tremie-note {
+  font-size: 0.85rem;
+  color: var(--atelier-doux);
+}
 .inspecteur-noyau-ascenseur .noyau-bilan > div {
   display: flex;
   justify-content: space-between;

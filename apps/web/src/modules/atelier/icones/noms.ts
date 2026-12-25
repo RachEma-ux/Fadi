@@ -164,6 +164,7 @@ export const ICONES_INTERFACE = {
   favori: "tabler:star",
   scenes: "tabler:movie",
   styles: "tabler:palette",
+  alerte: "tabler:alert-triangle",
 } as const satisfies Readonly<Record<string, CleIcone>>;
 
 export type IconeInterface = keyof typeof ICONES_INTERFACE;
