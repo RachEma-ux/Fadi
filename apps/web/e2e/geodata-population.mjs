@@ -8,7 +8,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
-import { publierPopulationFictive } from "./lib-population-fictive.mjs";
+import { publierPopulationFictive, retirerPopulationFictive } from "./lib-population-fictive.mjs";
 
 const base = process.env.BASE_URL ?? "http://localhost:3001";
 const sortie = process.env.OUT ?? "test-results";
@@ -20,10 +20,13 @@ assert(["localhost", "127.0.0.1"].includes(new URL(base).hostname));
 const id = Date.now().toString(36);
 if (fictive) {
   assert(["localhost", "127.0.0.1"].includes(new URL(process.env.DATABASE_URL).hostname));
-  await publierPopulationFictive();
+  // L'import automatique publierait les vraies éditions par-dessus les jeux fictifs : la recette exige qu'il soit éteint.
+  const { geodata } = await (await fetch(base + "/version/donnees")).json();
+  assert.equal(geodata?.etat, "desactive", "Lancer l'API avec GEODATA_IMPORT_AUTO=non : import automatique « " + geodata?.etat + " »");
 }
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 try {
+  if (fictive) await publierPopulationFictive();
   for (const langue of ["fr", "en"]) for (const largeur of [390, 1280]) {
     const p = await navigateur.newPage({ viewport: { width: largeur, height: largeur === 390 ? 844 : 900 }, deviceScaleFactor: 2 });
     // Le premier dessin de la carte (WebGL logiciel, 1 280 px en densité 2) occupe la page 20 s et plus : aucune attente ne
@@ -84,9 +87,11 @@ try {
       await vue.getByText(langue === "fr" ? /non réparti/ : /not distributed/).first().waitFor();
     }
     if (langue === "en") {
-      await p.waitForTimeout(300);
-      const francais = await vue.evaluate(v => [...v.querySelectorAll("p, h4, label, button, dt")].map(e => e.textContent.trim())
+      // L'anglais se pose après le rendu : attendre qu'il ne reste aucun texte français, sinon nommer ceux qui restent.
+      const releve = () => vue.evaluate(v => [...v.querySelectorAll("p, h4, label, button, dt")].map(e => e.textContent.trim())
         .filter(t => /\b(Population légale|recensement|Lire la population|refusé|Comparaison des niveaux|Saisissez|personnes|Contour)\b/.test(t)));
+      let francais = await releve();
+      for (const limite = Date.now() + 5_000; francais.length && Date.now() < limite;) { await p.evaluate(() => new Promise(requestAnimationFrame)); francais = await releve(); }
       assert.deepEqual(francais, []);
       // Nombres à l'anglaise (« 871,063 »), jamais l'espace fine française.
       const nombresFr = await vue.evaluate(v => (v.innerText.match(/\d[\u202f\u00a0]\d{3}/g) ?? []));
@@ -122,4 +127,5 @@ try {
   }
 } finally {
   await navigateur.close();
+  if (fictive) await retirerPopulationFictive();
 }

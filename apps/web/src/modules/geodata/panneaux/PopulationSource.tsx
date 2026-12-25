@@ -46,7 +46,7 @@ export function ComparaisonNiveaux({ r }: { r: RapprochementPopulation }) {
     <p>{r.concordance === null ? "Concordance non évaluée." : r.concordance
       ? "Le Royaume, les régions et les provinces donnent le même effectif."
       : "Les effectifs du Royaume, des régions et des provinces diffèrent."}</p>
-    {r.ecartCommunes !== null && r.ecartCommunes !== 0 && <p>
+    {r.ecartCommunes === null ? <p data-gd-population-ecart="non-evalue">Écart entre le Royaume et la somme des communes : non évalué.</p> : r.ecartCommunes !== 0 && <p>
       <span>{`Écart entre le Royaume et la somme des communes, non réparti : ${NOMBRE.format(r.ecartCommunes)}`}</span>
     </p>}
   </div>;

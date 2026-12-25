@@ -26,6 +26,7 @@ describe("vue Population de l'onglet Source", () => {
     const manque = html(createElement(ComparaisonNiveaux, { r: { ...rapprochement, concordance: null, ecartCommunes: null, niveaux: { ...rapprochement.niveaux, regions: effectif(null) } } }));
     expect(manque).toContain("Somme non évaluée");
     expect(manque).toContain("Concordance non évaluée.");
+    expect(manque).toContain("Écart entre le Royaume et la somme des communes : non évalué.");
     expect(html(createElement(ComparaisonNiveaux, { r: { etat: "refuse", motif: "niveau-manquant" } }))).toContain("quatre niveaux");
   });
   it("distingue zéro, absence et estimation", () => {
