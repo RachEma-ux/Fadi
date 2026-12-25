@@ -356,6 +356,14 @@ describe("annuler et rétablir, l'un après l'autre (R1-054)", () => {
     expect(await Promise.all([c.annuler(), c.retablir()])).toEqual([true, true]);
     expect([visees(s.annuler), visees(s.retablir)]).toEqual([["j3"], ["j4"]]);
   });
+  it("un nouveau dessin posé pendant deux annulations n'est jamais annulé par la seconde", async () => {
+    const s = serveur();
+    const c = await client(project());
+    const deux = [c.annuler(), c.annuler()];
+    await c.executer([{ type: "niveau.creer", params: { id: "neuf", nom: "Neuf", elevation: 0, hauteur: 3 } }], "Neuf");
+    expect((await Promise.all(deux))[1]).toBe(false);
+    expect(visees(s.annuler)).toEqual(["j3"]);
+  });
   it("un échec du serveur n'arrête pas le clic suivant ; en lecture seule rien ne part", async () => {
     const s = serveur();
     s.annuler.mockRejectedValueOnce(new Error("réseau"));

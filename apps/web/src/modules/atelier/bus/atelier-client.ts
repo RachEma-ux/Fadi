@@ -84,6 +84,8 @@ export class AtelierClient {
   private repriseEnCours = false;
   /** Dernier « Annuler » / « Rétablir » pas encore terminé ; `null` si aucun. */
   private gesteEnFile: Promise<unknown> | null = null;
+  /** Nombre d'actions nouvelles : un geste encore en file quand l'une arrive ne doit pas la viser. */
+  private actions = 0;
 
   constructor(
     public readonly projectId: string,
@@ -172,6 +174,7 @@ export class AtelierClient {
     if (!options.conserverRefaire) this.refaireLocal = [];
     const enveloppe: Enveloppe = { requestId: nouvelId(), baseRevision: this.instantane.revision, contract: CONTRAT_COMMANDES, label, commands };
     const r = appliquerLot(this.instantane.etat, enveloppe);
+    if (!options.conserverRefaire) this.actions += 1;
     const lot: LotEnAttente = { enveloppe, etat: "local", creeA: new Date().toISOString(), detail: null, ...(options.lus ? { lus: Object.fromEntries(options.lus.map((id) => [id, empreinteObjet(this.instantane.etat, id)])) } : {}) };
     this.emettre({ etat: r.etat, revision: this.instantane.revision + 1, lots: [...this.instantane.lots, lot], dernierEffets: r.effets });
     try { await localStore.putLot(versEntree(this.projectId, lot, this.ordre++)); }
@@ -199,8 +202,9 @@ export class AtelierClient {
   /** Annuler et rétablir s'exécutent l'un après l'autre : deux clics proches viseraient sinon la même entrée du journal. */
   private aLaSuite(geste: () => Promise<boolean>): Promise<boolean> {
     if (this.instantane.readOnly) return Promise.resolve(false);
+    const actions = this.actions;
     // Sans attente si rien n'est en cours : un lot local doit quitter la file avant que l'envoi ne le prenne.
-    const resultat = this.gesteEnFile ? this.gesteEnFile.then(geste) : geste();
+    const resultat = this.gesteEnFile ? this.gesteEnFile.then(() => (this.actions === actions ? geste() : false)) : geste();
     const fin = resultat.then(() => undefined, () => undefined).then(() => { if (this.gesteEnFile === fin) this.gesteEnFile = null; });
     this.gesteEnFile = fin;
     return resultat;
