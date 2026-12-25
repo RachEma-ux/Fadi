@@ -173,7 +173,7 @@ try {
   await B.ouvrir(varianteId, true);
   await pageB.waitForFunction((n) => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") === n, varianteNom, { timeout: 10000 });
   // Le nom s'affiche avant que le dessin soit posé : le dessin est attendu, puis jugé.
-  for (let i = 0; i < 100 && JSON.stringify((await B.modele()).racine.occurrences) !== modeleVariante; i++) await pageB.waitForTimeout(100);
+  await pageB.waitForFunction((voulu) => JSON.stringify(window.fadiPlanche.modele().racine.occurrences) === voulu, modeleVariante, { timeout: 10000 }).catch(() => {});
   check("B : la variante s'ouvre depuis le compte, avec son dessin", JSON.stringify((await B.modele()).racine.occurrences) === modeleVariante);
   await B.versions();
   await B.racine.locator("[data-planche-versions-jalon]").first().waitFor({ timeout: 10000 });
