@@ -846,6 +846,7 @@
 "L’unité du fichier STEP est absente, ambiguë ou non prise en charge.": "The STEP file unit is missing, ambiguous or unsupported.",
 "Le STEP dépasse la limite de lecture. Utilisez un fichier plus léger.": "The STEP file exceeds the reading limit. Use a smaller file.",
 "Le STEP ne contient aucun solide exploitable.": "The STEP file contains no usable solid.",
+"Le fichier STEP ne contient aucun solide.": "The STEP file contains no solid.",
 "Le serveur lit déjà un STEP. Réessayez dans un instant.": "The server is already reading a STEP file. Try again shortly.",
 "La lecture STEP est temporairement indisponible.": "STEP reading is temporarily unavailable.",
 "Connectez-vous pour lire un STEP.": "Sign in to read a STEP file.",

@@ -828,7 +828,7 @@ function toituresSupprimees(avant: Modele, apres: Modele): Id[] {
 /** (G1-007) Le mur suit une toiture qui n'est plus dans le dessin. */
 const toitureDuMurAbsente = (m: Modele, w: Mur): boolean => {
   const t = w.profilToiture && m.annotations?.toitures?.[w.profilToiture.toiture];
-  return !!t && !m.racine.occurrences[t.occurrence];
+  return !!t && !m.racine.occurrences[t.occurrence] && !Object.values(m.definitions).some((d) => d.contenu.occurrences[t.occurrence]);
 };
 
 /**

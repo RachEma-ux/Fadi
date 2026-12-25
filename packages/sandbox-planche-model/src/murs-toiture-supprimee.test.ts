@@ -51,6 +51,14 @@ describe("G1-007 : murs d'une toiture supprimée", () => {
       expect(mursLiesToiture(apres, toit)).toEqual([mur]);
     }
   });
+  it("sous une toiture mise dans un groupe, le mur ne se scinde ni ne se joint", () => {
+    const { m, mur, toit, groupe } = sousToit();
+    const groupee = grouper(m, [groupe], { genre: "groupe" }).modele;
+    expect(scinderMur(groupee, mur, 3)).toEqual({ ok: false, erreur: "modifie" });
+    const suite = ok(poserMurs(groupee, [[v3(0.3, 7, 0), v3(0.3, 9, 0)]], { reference: "axe", epaisseur: 0.2, hauteur: 4 }));
+    expect(joindreMurs(suite.modele, mur, suite.ids[0]!).ok).toBe(false);
+    expect(mursLiesToiture(suite.modele, toit)).toEqual([mur]);
+  });
   it("un mur verrouillé reste tel quel, il est nommé, et se scinde une fois déverrouillé", () => {
     const { m, mur, groupe } = sousToit();
     const o = m.annotations!.murs![mur]!.occurrence;
