@@ -1,0 +1,34 @@
+/* D20 : écart entre la parcelle et le bâtiment (section du panneau Emplacement). */
+.sandbox-planche .planche-controle-position h5 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
+.sandbox-planche .planche-controle-position .inspecteur-aide { margin: 0.4rem 0; padding: 0; }
+.sandbox-planche .planche-controle-position .est-large { grid-column: 1 / -1; }
+.sandbox-planche .planche-controle-position .est-absent { font-style: italic; font-weight: 400; }
+.sandbox-planche .planche-controle-position button { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; }
+.sandbox-planche .planche-controle-position .planche-debit-barre { margin: 0.4rem 0 0; padding: 0; }
+.sandbox-planche .planche-controle-position .planche-debit-barre button { border: 1px solid rgba(27, 77, 66, 0.35); border-radius: 6px; }
+.sandbox-planche .planche-controle-position-bilan {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 0.1rem 0.6rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid rgba(27, 77, 66, 0.35);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-controle-position-bilan b { font-size: 1.05rem; }
+.sandbox-planche .planche-controle-position-bilan small { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.sandbox-planche .planche-controle-position-points { display: grid; gap: 0.5rem; margin: 0.6rem 0 0; padding: 0; list-style: none; }
+.sandbox-planche .planche-controle-position-points li { padding-top: 0.4rem; border-top: 1px solid rgba(27, 77, 66, 0.18); font-size: 0.8rem; }
+.sandbox-planche .planche-controle-position-points dl { margin: 0; }
+.sandbox-planche .planche-controle-position-points dl > div { display: flex; justify-content: space-between; gap: 0.6rem; }
+.sandbox-planche .planche-controle-position-points dt { flex: none; }
+.sandbox-planche .planche-controle-position-points dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.sandbox-planche .planche-controle-position-tete { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 0.5rem; font-size: 0.9rem; }
+.sandbox-planche .planche-controle-position-tete strong { overflow-wrap: anywhere; }
+/* Zone de toucher de 44 px partout : retirer un point ne se rate pas. */
+.sandbox-planche .planche-controle-position-tete button { min-width: 44px; min-height: 44px; border: 0; background: none; }
+@media (pointer: coarse) {
+  .sandbox-planche .planche-controle-position button,
+  .sandbox-planche .planche-controle-position input,
+  .sandbox-planche .planche-controle-position select { min-height: 44px; }
+}

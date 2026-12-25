@@ -297,6 +297,7 @@ import {
   CHOIX_NETTOYAGE_DEFAUT,
   type Emplacement,
   type PointDeBase,
+  type PointControlePosition,
   nordDepuisArete,
   annotationsDe,
   REGLAGES_DEFAUT,
@@ -962,6 +963,7 @@ import { type SchemaParametrique } from "@parcours/sandbox-planche-model";
 import { lignesApercuSchema } from "./schema-parametrique-apercu";
 import { differe } from "./chargement-differe";
 import { SectionPointDeBase } from "./panneau-point-de-base";
+import { SectionControlePosition } from "./panneau-controle-position";
 import { PanneauLocaux } from "./panneau-locaux";
 import { RechercheLocauxPanneau, REFUS_RECHERCHE_LOCAUX } from "./recherche-locaux";
 import { rechercherLocaux, creerLocauxTrouves, type RechercheLocaux } from "@parcours/sandbox-planche-model";
@@ -4091,7 +4093,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       /* stockage indisponible : la préférence ne survit pas à la session */
     }
   }, []);
-  const poserReglages = useCallback((r: ReglagesPlanche) => operer(nomOperation("planche.infomodele.enregistre"), (m) => ({ modele: modifierAnnotations(m, (a) => void (a.reglages = { ...r, ...(a.reglages?.emplacement && !r.emplacement ? { emplacement: a.reglages.emplacement } : {}), ...(a.reglages?.pointDeBase && !r.pointDeBase ? { pointDeBase: a.reglages.pointDeBase } : {}) })).modele, message: t("planche.infomodele.enregistre") })), [operer]);
+  const poserReglages = useCallback((r: ReglagesPlanche) => operer(nomOperation("planche.infomodele.enregistre"), (m) => ({ modele: modifierAnnotations(m, (a) => void (a.reglages = { ...r, ...(a.reglages?.emplacement && !r.emplacement ? { emplacement: a.reglages.emplacement } : {}), ...(a.reglages?.pointDeBase && !r.pointDeBase ? { pointDeBase: a.reglages.pointDeBase } : {}), ...(a.reglages?.pointsControle && !r.pointsControle ? { pointsControle: a.reglages.pointsControle } : {}) })).modele, message: t("planche.infomodele.enregistre") })), [operer]);
   /** Cas 2, lot 1 : applique un style nommé à toutes les cotes du modèle (absent = chaque cote suit le style par défaut). */
   const appliquerStyleCotes = useCallback(
     (style: string | null) =>
@@ -7972,6 +7974,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       };
     });
   };
+  /** D20 : points de contrôle entre la parcelle et le bâtiment, un pas d'historique par ajout ou retrait. */
+  const pointsControle = annotationsDe(hist.present.modele.annotations).reglages?.pointsControle ?? [];
+  const poserPointsControle = (points: readonly PointControlePosition[]) => {
+    if (positionFigee) return;
+    const message = t(points.length > pointsControle.length ? "planche.controle-position.note.ajoute" : "planche.controle-position.note.retire");
+    operer(nomOperation("planche.controle-position.titre"), (m) => ({
+      modele: modifierAnnotations(m, (a) => {
+        const { pointsControle: _anciens, ...reste } = a.reglages ?? REGLAGES_DEFAUT;
+        a.reglages = points.length ? { ...reste, pointsControle: points } : reste;
+      }).modele,
+      message,
+    }));
+  };
   /** Système vertical et statut du ±0,00 : le point de base garde la même valeur, il n'en a pas une à lui. */
   const poserQualiteZero = (q: QualiteAltitude) => {
     if (readOnly) return;
@@ -8127,7 +8142,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setPanneau("emplacement");
   }, [ouvrirEmplacementGeoData, prefsSandbox, masquees]);
   /** Arête sélectionnée seule et non verticale : l'angle du nord qu'elle donnerait, sinon `null`. */
-  const nordDeLaSelection = (): number | null => {
+  /** Extrémités de l'arête choisie seule, dans le repère du dessin. */
+  const extremitesDeLaSelection = (): readonly [Vec3, Vec3] | null => {
     const sel = vue.selection ?? selectionRef.current;
     if (sel.length !== 1) return null;
     const c = contexteDe(hist.present.modele, dans);
@@ -8136,7 +8152,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const q = a ? c.sommets[a.b]?.position : undefined;
     if (!p || !q) return null;
     const M = dans !== undefined ? matriceMonde(hist.present.modele, dans) : null;
-    return nordDepuisArete(M ? appliquerMatrice(M, p) : p, M ? appliquerMatrice(M, q) : q, emplacement?.nord ?? 0);
+    return M ? [appliquerMatrice(M, p), appliquerMatrice(M, q)] : [p, q];
+  };
+  const nordDeLaSelection = (): number | null => {
+    const e = extremitesDeLaSelection();
+    return e && nordDepuisArete(e[0], e[1], emplacement?.nord ?? 0);
   };
   /** En session, le point de base et l'Emplacement d'un invité sont ceux de l'hôte (le serveur le vérifie aussi). */
   const positionFigee = readOnly || estInvite(sessionUi);
@@ -20880,6 +20900,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 systemes={<SectionSystemes point={pointDeBase} vertical={systemeVerticalZero ?? ""} systemes={systemesConnus} lecture={positionFigee} onSysteme={poserSysteme} />} />
             )}
             {panneau === "emplacement" && <SectionPointDeBase point={pointDeBase} systemeVertical={systemeVerticalZero ?? ""} desaccord={desaccordVerticalZero} reference={referenceNiveaux} lecture={positionFigee} onEnregistrer={poserPointDeBase} note={notePointDeBase} />}
+            {panneau === "emplacement" && <SectionControlePosition points={pointsControle} reperes={{ pointDeBase, emplacement, nordEvalue: nordEstEvalue(emplacement, siteRattache?.observations.nord) }} extremites={extremitesDeLaSelection()} lecture={positionFigee} onPoints={poserPointsControle} />}
             {panneau === "niveaux" && (
               <PanneauNiveaux
                 niveaux={niveaux}

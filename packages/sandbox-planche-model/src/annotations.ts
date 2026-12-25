@@ -33,6 +33,7 @@ import type { PlanDeVol } from "./plan-de-vol.js";
 import type { ReglagesPresentation } from "./presentation.js";
 import type { Emplacement } from "./emplacement.js";
 import type { PointDeBase } from "./point-de-base.js";
+import type { PointControlePosition } from "./controle-position.js";
 import type { RepereEnregistre } from "./reperes.js";
 import type { Id } from "./geometrie-libre.js";
 import type { Vec3 } from "./vecteur.js";
@@ -324,6 +325,8 @@ export interface ReglagesPlanche {
   readonly donneesExtensions?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   /** (Cas 4, étape 2) Point de base du projet : coordonnées projetées déclarées de l'origine ; absent = non déclaré. */
   readonly pointDeBase?: PointDeBase;
+  /** (D20) Points de contrôle entre la parcelle et le bâtiment, saisis ; absent = écart non évalué. */
+  readonly pointsControle?: readonly PointControlePosition[];
   /** (Cas 2, lot 2) Unité d'affichage et de saisie des longueurs ; absent = mètres. Les valeurs stockées restent en mètres. */
   readonly uniteSaisie?: UniteSaisie;
   /** (Cas 2, lot 2) Paramètres nommés du projet (valeurs saisies par l'utilisateur, en mètres). */

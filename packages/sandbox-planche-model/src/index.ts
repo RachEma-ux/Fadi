@@ -42,6 +42,7 @@ export * from "./niveaux.js";
 export * from "./etages-repetes.js";
 export * from "./altitude-variable.js";
 export * from "./point-de-base.js";
+export * from "./controle-position.js";
 export * from "./georef-site.js";
 export * from "./altitude-zero.js";
 export * from "./partage-session.js";

@@ -15,6 +15,7 @@ import { estTableCalques, estTablePlumes } from "./sorties.js";
 import { estEmplacement } from "./emplacement.js";
 import { estControleCourbe } from "./courbes-libres.js";
 import { estPointDeBase } from "./point-de-base.js";
+import { sontPointsControle } from "./controle-position.js";
 import { estComposantDynamique } from "./composants-dynamiques.js";
 import { type RepereEnregistre, repereEnregistreValide } from "./reperes.js";
 import { estNiveau } from "./niveaux.js";
@@ -500,7 +501,7 @@ export function lireModelePlanche(brut: unknown): Modele | null {
     if (an["schemasParametriques"] !== undefined && !estSchemasParametriques(an["schemasParametriques"])) return null;
     if (an["classementMetre"] !== undefined && !estClassementMetre(an["classementMetre"])) return null;
     if (an["zonesThermiques"] !== undefined && !estDonneesZones(an["zonesThermiques"])) return null;
-    if (an["reglages"] !== undefined && !(estObjet(an["reglages"]) && sansCleReservee(an["reglages"]["donneesExtensions"]) && (an["reglages"]["emplacement"] === undefined || estEmplacement(an["reglages"]["emplacement"])) && (an["reglages"]["pointDeBase"] === undefined || estPointDeBase(an["reglages"]["pointDeBase"])) && (an["reglages"]["echellesAgence"] === undefined || estTableEchelles(an["reglages"]["echellesAgence"])) && (an["reglages"]["plumesAgence"] === undefined || estTablePlumes(an["reglages"]["plumesAgence"])) && (an["reglages"]["calquesAgence"] === undefined || estTableCalques(an["reglages"]["calquesAgence"])))) return null;
+    if (an["reglages"] !== undefined && !(estObjet(an["reglages"]) && sansCleReservee(an["reglages"]["donneesExtensions"]) && (an["reglages"]["emplacement"] === undefined || estEmplacement(an["reglages"]["emplacement"])) && (an["reglages"]["pointDeBase"] === undefined || estPointDeBase(an["reglages"]["pointDeBase"])) && (an["reglages"]["pointsControle"] === undefined || sontPointsControle(an["reglages"]["pointsControle"])) && (an["reglages"]["echellesAgence"] === undefined || estTableEchelles(an["reglages"]["echellesAgence"])) && (an["reglages"]["plumesAgence"] === undefined || estTablePlumes(an["reglages"]["plumesAgence"])) && (an["reglages"]["calquesAgence"] === undefined || estTableCalques(an["reglages"]["calquesAgence"])))) return null;
   }
   return brut as unknown as Modele;
 }

@@ -1917,6 +1917,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-point-de-base node apps/web/e2e/planche-point-de-base.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'écart entre la parcelle et le bâtiment (D20, PLA-016) — points saisis, non évalué sans point, Annuler (apps/web/e2e/planche-controle-position.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-controle-position node apps/web/e2e/planche-controle-position.mjs 2>&1 | tee -a e2e.log
       - name: Recette des locaux (cas 4, étape 3) — local sur face de sol, surface qui suit la paroi, contour ouvert (apps/web/e2e/planche-locaux.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
