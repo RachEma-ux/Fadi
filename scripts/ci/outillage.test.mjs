@@ -24,3 +24,28 @@ test("X-068 : chaque pip install de la CI lit un fichier figé, empreintes exig�
   for (const exige of ["ifcopenshell", "pytest"]) assert.ok(noms.includes(exige), `${exige} absent`);
   assert.equal(new Set(noms).size, noms.length, "paquet en double");
 });
+
+test("G1-020 : chaque job lourd relève sa mémoire, au départ puis en dernière étape, sans jamais rougir", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const ci = lire(".github/workflows/ci.yml").split("\n");
+  for (const nom of ["validate-noyau", "validate-api", "e2e-shard", "image", "studio-v1-validation"]) {
+    const debut = ci.indexOf(`  ${nom}:`);
+    assert.ok(debut >= 0, nom);
+    const fin = ci.findIndex((l, i) => i > debut && /^ {2}[A-Za-z0-9_-]+:$/.test(l));
+    const etapes = ci.slice(debut, fin < 0 ? undefined : fin).filter((l) => /^ {6}- (name|uses|run):/.test(l));
+    assert.match(etapes[0], /actions\/checkout@v4/, `${nom} : le checkout d'abord`);
+    assert.equal(etapes[1], "      - name: Mémoire du runner au départ", `${nom} : relevé au départ`);
+    assert.equal(etapes.at(-1), "      - name: Mémoire du job (pic et minimum disponible)", `${nom} : relevé en dernier`);
+  }
+  assert.equal(ci.filter((l) => l === "        run: bash scripts/ci/memoire.sh fin || true").length, 5);
+  // Le script ne rougit jamais, même appelé sans départ ni dossier.
+  const tmp = mkdtempSync(join(tmpdir(), "memoire-"));
+  const env = { ...process.env, RUNNER_TEMP: tmp, GITHUB_STEP_SUMMARY: join(tmp, "resume.md") };
+  const script = new URL("./memoire.sh", import.meta.url).pathname;
+  assert.match(execFileSync("bash", [script, "fin"], { env, encoding: "utf8" }), /Mémoire du job/);
+  execFileSync("bash", [script, "debut"], { env, encoding: "utf8" });
+  assert.match(execFileSync("bash", [script, "fin"], { env, encoding: "utf8" }), /pic utilisé \d+ Mio, minimum disponible \d+ Mio/);
+});

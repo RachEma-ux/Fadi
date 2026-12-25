@@ -87,6 +87,9 @@ jobs:
       API_RATE_LIMIT: "5000"
     steps:
       - uses: actions/checkout@v4
+      # G1-020 : mémoire disponible au départ, pic et minimum disponible relevés jusqu'à la fin du job (jamais rouge).
+      - name: Mémoire du runner au départ
+        run: bash scripts/ci/memoire.sh debut || true
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -175,6 +178,9 @@ jobs:
           path: ${{ runner.temp }}/api-tranche-${{ matrix.tranche }}/
           retention-days: 7
           if-no-files-found: ignore
+      - name: Mémoire du job (pic et minimum disponible)
+        if: ${{ always() }}
+        run: bash scripts/ci/memoire.sh fin || true
       # Propre à la répétition (après le corps identique à validate-api) : essais rouges au journal et au résumé, pour
       # analyses/suivi/outils/rapport-repetition.mjs (les artefacts ne sont pas joignables depuis les fils).
       - name: Essais rouges de la tranche (journal et résumé)
