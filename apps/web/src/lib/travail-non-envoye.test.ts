@@ -50,6 +50,13 @@ describe("se déconnecter avec un travail que le serveur n'a pas", () => {
     saisiePour("studio06:etude:poste", "1").taper("2");
     expect(await travailNonEnvoye(qc, "a")).toBe("present");
     oublierSaisies();
+    // Message commencé dans une conversation : gardé sur l'appareil, que la déconnexion efface ; celui d'un autre compte ne compte pas.
+    const garde = new Map([["fadi.com.brouillon.b.p1.c1", "autre"]]);
+    vi.stubGlobal("localStorage", { get length() { return garde.size; }, key: (i: number) => [...garde.keys()][i] ?? null, getItem: (k: string) => garde.get(k) ?? null });
+    expect(await travailNonEnvoye(qc, "a")).toBe("aucun");
+    garde.set("fadi.com.brouillon.a.p1.c1", "Bonjour");
+    expect(await travailNonEnvoye(qc, "a")).toBe("present");
+    garde.clear();
     etat.contenu = null;
     expect(await jouer(deconnexionAcceptee(qc, "a", demander(false)))).toBe(false);
     expect(questions[0]).toContain("Impossible de vérifier");

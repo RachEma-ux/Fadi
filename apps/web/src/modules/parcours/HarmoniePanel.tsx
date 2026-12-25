@@ -17,6 +17,9 @@ import { SiteDataFold, SiteHero, type EnregistrerSite } from "./SiteHarmonie";
 import { LOCALE, NOMBRES } from "../../lib/i18n";
 import { ouNonEvalue } from "../../lib/non-evalue";
 import { SectionPliable } from "../../components/SectionPliable";
+import { AvisChamp, lienAvis } from "../../lib/avis-champ";
+import { avisEcart, memeContenu, valeurAttendue } from "../../lib/saisie-gardee";
+import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 
 /** « 1 proposition », « 3 propositions » : nombre et nom accordés (0 et 1 au singulier). */
 const accorder = (n: number, un: string, plusieurs: string) => `${n.toLocaleString(NOMBRES)} ${n > 1 ? plusieurs : un}`;
@@ -53,8 +56,15 @@ export type HarmonieTab = "proposals" | "compare" | "transfer";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
+/** Envoie un arbitrage et rend l'étape enregistrée ; refusé : le refus est déjà dit (carte ou bandeau de conflit). */
+type Arbitrer = (proposalId: string, input: HarmonieDecisionInput & { expectedVersion?: number }) => Promise<ParcoursStep>;
+const LIBELLES_ARBITRAGE = { notes: "Adaptation proposée ou motif", owner: "Responsable", link: "Référence d’objet / fiche", proof: "Preuve / référence de revue" } as const;
+type Arbitrage = Record<keyof typeof LIBELLES_ARBITRAGE, string>;
+const arbitrageDe = ({ notes, owner, link, proof }: HarmonieProposal["decision"]): Arbitrage => ({ notes, owner, link, proof });
+
 /** `why` réunit plusieurs phrases composées à part (profil, approche, contexte, relief) : une à une, chacune se traduit. */
 function ProposalCard({
+  projectId,
   q,
   stepNumber,
   onDecide,
@@ -62,24 +72,37 @@ function ProposalCard({
   pending,
   error,
 }: {
+  projectId: string;
   q: HarmonieProposal;
   stepNumber: number;
-  onDecide: (proposalId: string, input: HarmonieDecisionInput & { expectedVersion?: number }) => void;
+  onDecide: Arbitrer;
   /** Étape 01 : afficher le schéma de cette proposition (`view-site`). */
   onView: ((proposalId: string) => void) | null;
   pending: boolean;
   error: string | null;
 }) {
-  const [open, setOpen] = useState(false);
-  const [notes, setNotes] = useState(q.decision.notes);
-  const [owner, setOwner] = useState(q.decision.owner);
-  const [link, setLink] = useState(q.decision.link);
-  const [proof, setProof] = useState(q.decision.proof);
+  const { etat, controle } = useSaisieGardee(arbitrageDe(q.decision), { cle: `harmonie:${projectId}:${stepNumber}:${q.id}`, egal: memeContenu });
+  // Un arbitrage commencé avant de quitter l'écran se retrouve ouvert.
+  const [open, setOpen] = useState(() => !controle.propre());
+  const { notes, owner, link, proof } = etat.saisie;
+  const taper = (champ: keyof Arbitrage, valeur: string) => controle.taper({ ...controle.etat().saisie, [champ]: valeur });
   const editorId = `editor-${q.id}`;
+  // Arbitrage changé par quelqu'un d'autre pendant la saisie : dit sous sa case, jamais remplacé en silence.
+  const autre = etat.autre?.valeur;
+  const ecart = (k: keyof Arbitrage) => (autre && autre[k] !== etat.base[k] ? avisEcart(LIBELLES_ARBITRAGE[k], autre[k]) : null);
+  const lien = (k: keyof Arbitrage) => lienAvis(`${editorId}-${k}`, ecart(k));
+  const avis = (k: keyof Arbitrage) => <AvisChamp id={`${editorId}-${k}`} avis={ecart(k)} />;
 
   function submit(status: HarmonieDecisionInput["status"]) {
     // La version lue accompagne l'arbitrage : le serveur refuse d'écraser un arbitrage plus récent (409).
-    onDecide(q.id, { status, notes, owner, link, proof, expectedVersion: q.decision.decisionVersion });
+    const e = controle.etat();
+    const envoyer = async () => {
+      const recue = (await onDecide(q.id, { status, ...e.saisie, expectedVersion: q.decision.decisionVersion })).proposals.find((x) => x.id === q.id);
+      return recue ? arbitrageDe(recue.decision) : e.saisie;
+    };
+    // Mêmes textes que le serveur : seul l'état de la proposition change, l'arbitrage part quand même.
+    if (!e.echec && memeContenu(e.saisie, valeurAttendue(e))) envoyer().catch(() => undefined);
+    else void controle.soumettre(e.saisie, envoyer, { file: true });
   }
 
   return (
@@ -128,20 +151,24 @@ function ProposalCard({
         >
           <label className="wide">
             Adaptation proposée ou motif
-            <textarea value={notes} maxLength={6000} rows={3} onChange={(e) => setNotes(e.target.value)} />
+            <textarea value={notes} maxLength={6000} rows={3} {...lien("notes")} onChange={(e) => taper("notes", e.target.value)} />
           </label>
+          {avis("notes")}
           <label>
             Responsable
-            <input value={owner} maxLength={250} onChange={(e) => setOwner(e.target.value)} />
+            <input value={owner} maxLength={250} {...lien("owner")} onChange={(e) => taper("owner", e.target.value)} />
           </label>
+          {avis("owner")}
           <label>
             Référence d’objet / fiche
-            <input value={link} maxLength={500} onChange={(e) => setLink(e.target.value)} />
+            <input value={link} maxLength={500} {...lien("link")} onChange={(e) => taper("link", e.target.value)} />
           </label>
+          {avis("link")}
           <label className="wide">
             Preuve / référence de revue
-            <textarea value={proof} maxLength={3000} rows={2} onChange={(e) => setProof(e.target.value)} />
+            <textarea value={proof} maxLength={3000} rows={2} {...lien("proof")} onChange={(e) => taper("proof", e.target.value)} />
           </label>
+          {avis("proof")}
           <div className="h7-actions">
             <button type="submit" className="button-primary" disabled={pending}>
               Retenir l’adaptation
@@ -242,7 +269,7 @@ export function HarmoniePanel({
   projectId: string;
   step: ParcoursStep;
   allSteps: ParcoursStep[];
-  onDecide: (proposalId: string, input: HarmonieDecisionInput & { expectedVersion?: number }) => void;
+  onDecide: Arbitrer;
   /** « Actualiser les propositions » (`generate`). */
   onGenerate: () => void;
   /** « Voir l’origine » : ouvrir l'étape d'origine d'une intention reçue (`goto`). */
@@ -385,7 +412,7 @@ export function HarmoniePanel({
             </p>
             <div className="h7-grid">
               {partis.map((q) => (
-                <ProposalCard key={q.id} q={q} stepNumber={step.number} onDecide={onDecide} onView={site ? viewSite : null} pending={pending} error={errors[q.id] ?? null} />
+                <ProposalCard key={q.id} projectId={projectId} q={q} stepNumber={step.number} onDecide={onDecide} onView={site ? viewSite : null} pending={pending} error={errors[q.id] ?? null} />
               ))}
             </div>
             {locals.length > 0 && (
@@ -393,7 +420,7 @@ export function HarmoniePanel({
                 resume={accorder(locals.length, "proposition", "propositions")}>
                 <div className="h7-grid">
                   {locals.map((q) => (
-                    <ProposalCard key={q.id} q={q} stepNumber={step.number} onDecide={onDecide} onView={null} pending={pending} error={errors[q.id] ?? null} />
+                    <ProposalCard key={q.id} projectId={projectId} q={q} stepNumber={step.number} onDecide={onDecide} onView={null} pending={pending} error={errors[q.id] ?? null} />
                   ))}
                 </div>
               </Pli>

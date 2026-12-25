@@ -1,5 +1,5 @@
-import { useLayoutEffect, useState, useSyncExternalStore } from "react";
-import { UnSeulEnvoi, demandePour, saisiePour, type Egal, type EtatSaisie, type SaisieGardee } from "./saisie-gardee";
+import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { UnSeulEnvoi, demandePour, memeContenu, saisiePour, type Egal, type EtatSaisie, type SaisieGardee } from "./saisie-gardee";
 
 /**
  * Relie un champ à sa saisie gardée (`saisie-gardee.ts`). `valeur` : la valeur du serveur telle que l'écran l'afficherait.
@@ -20,6 +20,17 @@ export function useSaisieGardee<T>(valeur: T, { cle, egal }: { cle: string; egal
   // Avant l'affichage : la valeur relue ne clignote pas. `recevoir` est sans effet quand rien n'a changé.
   useLayoutEffect(() => { controle.recevoir(valeur); }, [controle, valeur]);
   return { etat, controle };
+}
+
+/**
+ * `useState` d'un texte que le serveur ne connaît pas encore : même usage, mais gardé sous `cle` (`cleBrouillonGarde`) quand
+ * l'écran est quitté. `vide` : le formulaire à l'ouverture. `utile` : ce qui mérite d'être gardé, sinon tout écart avec `vide`
+ * (une case cochée sans aucun texte n'est pas une saisie à reprendre).
+ */
+export function useBrouillonGarde<T>(cle: string, vide: T, utile?: (valeur: T) => boolean): [T, (suite: T | ((courant: T) => T)) => void] {
+  const { etat, controle } = useSaisieGardee<T>(vide, { cle, egal: (a, b) => memeContenu(a, b) || (!!utile && !utile(a) && !utile(b)) });
+  const changer = useCallback((suite: T | ((courant: T) => T)) => controle.taper(typeof suite === "function" ? (suite as (courant: T) => T)(controle.etat().saisie) : suite), [controle]);
+  return [etat.saisie, changer];
 }
 
 /**

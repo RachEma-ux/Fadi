@@ -128,6 +128,7 @@ export class SaisieGardee<T> {
   private epoque = 0;
   /** Envois confiés à une file qui survit au rechargement. */
   private readonly durables = new Set<number>();
+  private confiee: { saisie: T } | null = null;
   private chaine: Promise<void> = Promise.resolve();
   private readonly ecouteurs = new Set<() => void>();
 
@@ -142,7 +143,7 @@ export class SaisieGardee<T> {
   private poser(e: EtatSaisie<T>) {
     if (e === this.courant) return;
     this.courant = e;
-    for (const f of [...this.ecouteurs]) f();
+    for (const f of [...this.ecouteurs, ...suivis]) f();
   }
 
   /** Rien à garder : ni envoi, ni texte différent du serveur. */
@@ -152,9 +153,13 @@ export class SaisieGardee<T> {
 
   /** Recharger ou fermer la page perdrait quelque chose : texte pas encore envoyé, ou envoi que rien ne reprendrait. */
   enDanger(): boolean {
+    if (this.confiee && this.egal(this.courant.saisie, this.confiee.saisie)) return false;
     const dernier = this.courant.envois.at(-1);
     return !this.egal(this.courant.saisie, dernier ? dernier.saisie : this.courant.base) || this.courant.envois.some((x) => !this.durables.has(x.id));
   }
+
+  /** Le texte tel qu'il est maintenant est dans une file qui survit au rechargement ; `false` : elle l'a rendu. */
+  confier(oui: boolean) { this.confiee = oui ? { saisie: this.courant.saisie } : null; }
 
   affichee(): boolean { return this.ecouteurs.size > 0; }
   /** Repart de la valeur donnée, sans rien garder. */
@@ -244,6 +249,39 @@ export function prevenirAvantDePerdre(fenetre: Pick<Window, "addEventListener">)
 export const saisiesNonEnvoyees = (): { cle: string; saisie: unknown; base: unknown }[] =>
   [...gardees].filter(([, s]) => !s.propre()).map(([cle, s]) => ({ cle, saisie: s.etat().saisie, base: s.etat().base }));
 
+/**
+ * Brouillon d'un texte que le serveur ne connaît pas encore (commentaire, réponse, message, invitation, revue) : gardé
+ * sous sa clé quand l'écran est quitté puis rouvert, comme toute saisie, et effacé une fois envoyé. Le premier élément
+ * de la clé est toujours l'objet dont l'accès commande le brouillon (projet, paquet de revue).
+ */
+export const cleBrouillonGarde = (objet: string, ...suite: readonly (string | number | null)[]): string => ["brouillon", objet, ...suite.map((x) => x ?? "")].join(":");
+/** Un texte commencé attend sous cette clé : l'écran rouvre le formulaire où il a été écrit. */
+export const brouillonGarde = (cle: string): boolean => { const s = gardees.get(cle); return !!s && !s.propre(); };
+/**
+ * Après un envoi accepté, l'écran affiché ou non : le brouillon est effacé s'il est encore ce qui a été envoyé. Rend
+ * `false` s'il a changé depuis (le texte suivant reste).
+ */
+export function viderBrouillonGarde<T>(cle: string, envoye: (courant: T) => boolean): boolean {
+  const s = gardees.get(cle) as SaisieGardee<T> | undefined;
+  if (!s || s.propre()) return true;
+  if (!envoye(s.etat().saisie)) return false;
+  s.abandonnerTexte();
+  return true;
+}
+/** Brouillon confié à la file des envois (il reste à l'écran jusqu'à l'accord du serveur), ou rendu par elle. */
+export const confierBrouillonGarde = (cle: string, oui: boolean): void => gardees.get(cle)?.confier(oui);
+
+/** La clé nomme cet objet (projet) : `etape:<projet>:<étape>:<champ>`, `brouillon:<projet>:…`. */
+export const cleDe = (cle: string, objet: string): boolean => cle.split(":").includes(objet);
+/** Projet devenu inaccessible : ses saisies ne peuvent plus partir. */
+export function oublierSaisiesDe(objet: string): void {
+  for (const [cle, s] of [...gardees]) if (cleDe(cle, objet)) { s.fermer(); s.abandonnerTexte(); gardees.delete(cle); }
+}
+
+/** Prévenu quand une saisie gardée change (compte des saisies à reprendre). */
+const suivis = new Set<() => void>();
+export const suivreSaisies = (f: () => void): (() => void) => { suivis.add(f); return () => { suivis.delete(f); }; };
+
 /** Demande de création restée sans réponse : son contenu et sa clé. */
 export interface MemoireDemande { demande: { contenu: string; cle: string } | null }
 /** Par bouton : un panneau fermé puis rouvert après un échec renvoie la même demande, sans créer un second objet. */
@@ -252,6 +290,15 @@ export function demandePour(bouton: string): MemoireDemande {
   let m = demandes.get(bouton);
   if (!m) demandes.set(bouton, m = { demande: null });
   return m;
+}
+/**
+ * Clé à joindre à une demande de création : la même tant que le même contenu n'a pas été accepté, écran quitté ou non, pour
+ * que le serveur la reconnaisse. À oublier une fois la demande acceptée (`demandePour(bouton).demande = null`).
+ */
+export function cleDeDemande(bouton: string, contenu: unknown, nouvelleCle: () => string = () => crypto.randomUUID()): string {
+  const m = demandePour(bouton), texte = empreinte(contenu);
+  if (m.demande?.contenu !== texte) m.demande = { contenu: texte, cle: nouvelleCle() };
+  return m.demande.cle;
 }
 /** À la déconnexion et au changement de compte. */
 export function oublierSaisies() {

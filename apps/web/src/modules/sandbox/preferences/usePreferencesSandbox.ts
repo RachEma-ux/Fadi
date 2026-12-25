@@ -5,6 +5,7 @@
  * enregistrement manqué est renvoyé au retour du réseau, et seulement au compte à qui il appartient. Seules ces préférences passent par le serveur : le brouillon de dessin reste local.
  */
 import { annoncerChangementExtensions, ecouterChangementExtensions } from "./annonce-extensions";
+import { signalDuCompte } from "../../../lib/envois-du-compte";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CATALOGUE_LIVRE, PREFERENCES_SANDBOX_DEFAUT, ajouterRecente, basculerExtension, lireCatalogue, lirePreferencesSandbox, type FicheCatalogue, type PreferencesSandbox } from "@parcours/sandbox-planche-model";
 import { enregistrerPreferencesServeur, lirePreferencesServeur } from "./client";
@@ -97,6 +98,8 @@ export interface PreferencesSandboxEtat {
 
 export function usePreferencesSandbox(): PreferencesSandboxEtat {
   const depart = useRef(lireCopie());
+  // Compte à l'ouverture de l'écran : quand il change, plus rien ne part ni ne s'écrit d'ici, relance comprise.
+  const [arret] = useState(signalDuCompte);
   const [preferences, setPreferences] = useState<PreferencesSandbox>(depart.current?.preferences ?? PREFERENCES_SANDBOX_DEFAUT);
   const [compteVerifie, setCompteVerifie] = useState<string | null>(null);
   const [etat, setEtat] = useState<EtatPreferences>("chargement");
@@ -117,18 +120,18 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
   const enVol = useRef(false);
   const monte = useRef(false);
   const replie = () => setEtat(recue.current ? "copie" : "defaut");
-  const copie = (p: PreferencesSandbox) => ecrireCopie({ preferences: p, enAttente: enAttente.current, recue: recue.current, compte: compte.current, catalogue: catalogueRef.current });
+  const copie = (p: PreferencesSandbox) => { if (!arret.aborted) ecrireCopie({ preferences: p, enAttente: enAttente.current, recue: recue.current, compte: compte.current, catalogue: catalogueRef.current }); };
 
   /**
    * Un seul enregistrement à la fois : quand il revient, la dernière version demandée repart si elle a changé entre-temps.
    * Le dernier geste est donc toujours la dernière écriture sur le serveur.
    */
   const envoyer = useCallback(async () => {
-    if (enVol.current) return;
+    if (enVol.current || arret.aborted) return;
     enVol.current = true;
     setEtat("enregistrement");
     try {
-      for (;;) {
+      while (!arret.aborted) {
         const p = courante.current;
         try {
           const r = await enregistrerPreferencesServeur(p);
@@ -142,6 +145,7 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
           // Les autres onglets (page Extensions, autre Planche) relisent le choix du compte (écart 4).
           annoncerChangementExtensions();
         } catch {
+          if (arret.aborted) return;
           if (courante.current !== p) continue;
           enAttente.current = true;
           copie(p);
@@ -152,13 +156,13 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
     } finally {
       enVol.current = false;
     }
-  }, []);
+  }, [arret]);
 
   /** Lit le compte connecté ; envoie le changement en attente s'il est à ce compte, sinon prend la version du compte. */
   const synchroniser = useCallback(async (vivant: () => boolean) => {
     try {
       const r = await lirePreferencesServeur();
-      if (!vivant()) return;
+      if (!vivant() || arret.aborted) return;
       compteConfirme.current = true;
       setCompteVerifie(r.compte);
       recevoirCatalogue(r.catalogue);
@@ -176,7 +180,7 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
     } catch {
       if (vivant()) replie();
     }
-  }, [envoyer]);
+  }, [envoyer, arret]);
 
   useEffect(() => {
     let vivant = true;

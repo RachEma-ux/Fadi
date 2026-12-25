@@ -8,8 +8,8 @@ import { ProjectAssistantPolicy } from "./ProjectAssistantPolicy";
  * n'est simulé : ce qui n'existe pas (verrou d'édition, résolution assistée
  * des conflits) est annoncé tel quel.
  */
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState, type FormEvent } from "react";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { accountApi, api, ApiError, canComment, ROLE_LABEL, type CommentAudience, type InvitationCreated, type MemberRole, type ProjectComment, type ProjectMember } from "../../lib/api";
 import { useProjectAccess } from "../../lib/access";
@@ -18,7 +18,8 @@ import { apiMessage, ConfirmDialog, CopyLink } from "../../components/comptes/Co
 import { MUTATION_KEYS, adoptComment, type CommentVars } from "../../lib/mutations";
 import { LOCALE, NOMBRES } from "../../lib/i18n";
 import { SectionPliable } from "../../components/SectionPliable";
-import { viderSiInchange } from "../../lib/saisie-gardee";
+import { brouillonGarde, cleBrouillonGarde, confierBrouillonGarde, viderBrouillonGarde } from "../../lib/saisie-gardee";
+import { useBrouillonGarde } from "../../lib/use-saisie-gardee";
 import { cheminVarianteStudio } from "../studio/routes-studio";
 import { declenche, propsRaccourci, type CommandeCollaboration } from "./commandes-collaboration";
 import { IconeCollaboration, RaccourciCollaboration } from "./IconeCollaboration";
@@ -51,6 +52,11 @@ const PAR_QUEL_DROIT = { concepteur: "éditeur", export: "export accordé", docu
 /** Dit au propriétaire ce que le retrait efface chez le membre, et ce qu'il ne peut pas reprendre. */
 const COPIES = "Les copies gardées par son navigateur s’effacent à sa prochaine ouverture du projet, dans la minute s’il est ouvert ; un fichier déjà téléchargé ne peut pas être repris.";
 
+const NOUVEAU_COMMENTAIRE = { texte: "", lecteurs: false };
+const cleCommentaire = (projectId: string, stepNumber: number | null) => cleBrouillonGarde(projectId, "commentaire", stepNumber);
+const cleReponse = (projectId: string, parentId: string | null) => cleBrouillonGarde(projectId, "reponse", parentId);
+const cleDuCommentaire = (v: CommentVars) => (v.parentId ? cleReponse(v.projectId, v.parentId) : cleCommentaire(v.projectId, v.stepNumber));
+
 /**
  * Fil de commentaires (projet entier ou une étape) : liste en fils (réponses rattachées à leur commentaire d'origine), ajout, réponse, suppression par l'auteur.
  * Audience (écart E1) : un nouveau commentaire est réservé à l'équipe (propriétaire et éditeurs) sauf « Visible par les lecteurs » ;
@@ -60,11 +66,12 @@ export function CommentThread({ projectId, stepNumber, comments, compact = false
   /** Dernier refus (publication, audience, suppression), ou `null` : la section repliée le dit dans son résumé. */
   onErreur?: (message: string | null) => void }) {
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState("");
-  const [replyTo, setReplyTo] = useState<string | null>(null);
-  const [replyDraft, setReplyDraft] = useState("");
+  const [{ texte: draft, lecteurs: visibleToReaders }, setNouveau] = useBrouillonGarde(cleCommentaire(projectId, stepNumber), NOUVEAU_COMMENTAIRE, (v) => v.texte.trim() !== "");
+  // Une réponse commencée avant de quitter l'écran se retrouve ouverte, sous son commentaire.
+  const [choisi, setReplyTo] = useState<string | null | undefined>(undefined);
+  const replyTo = choisi === undefined ? comments.find((c) => brouillonGarde(cleReponse(projectId, c.id)))?.id ?? null : choisi;
+  const [replyDraft, setReplyDraft] = useBrouillonGarde(cleReponse(projectId, replyTo), "");
   const [error, setError] = useState<string | null>(null);
-  const [visibleToReaders, setVisibleToReaders] = useState(false);
   useEffect(() => { onErreur?.(error); }, [error, onErreur]);
   // Accès support (D-2) : lecture seule, sans commentaire — ni formulaire, ni bouton « Répondre ».
   const access = useProjectAccess(projectId);
@@ -75,30 +82,30 @@ export function CommentThread({ projectId, stepNumber, comments, compact = false
     void queryClient.invalidateQueries({ queryKey: ["collaboration", projectId] });
     void queryClient.invalidateQueries({ queryKey: ["comments", projectId] });
   };
-  // Ce que l'écran porte au moment où la réponse arrive : seul le texte envoyé est retiré, jamais le message suivant.
-  const brouillons = useRef({ nouveau: draft, reponse: replyDraft, fil: replyTo });
-  brouillons.current = { nouveau: draft, reponse: replyDraft, fil: replyTo };
   const add = useMutation({
     mutationKey: MUTATION_KEYS.comment,
     mutationFn: (v: CommentVars) => api.addComment(v.projectId, v.body, v.stepNumber, v.parentId ?? null, null, v.audience),
     onSuccess: (created, v) => {
       // Afficher uniquement le commentaire réellement accepté par l'API, puis relire les fils après l'écriture
       // (une lecture partie avant la publication est annulée, `adoptComment`).
-      if (v.parentId) {
-        // Une réponse commencée pendant l'envoi reste à l'écran, dans son fil.
-        if (viderSiInchange(v.body)(brouillons.current.reponse) === "" && brouillons.current.fil === v.parentId) {
-          setReplyDraft("");
-          setReplyTo(null);
-        }
-      } else if (viderSiInchange(v.body)(brouillons.current.nouveau) === "") {
-        setDraft("");
-        setVisibleToReaders(false);
-      }
+      // Seul le texte envoyé est retiré, l'écran affiché ou non ; un message commencé pendant l'envoi reste, dans son fil.
+      const { parentId } = v;
+      if (parentId) {
+        if (viderBrouillonGarde<string>(cleReponse(v.projectId, parentId), (t) => t.trim() === v.body)) setReplyTo((r) => (r === undefined || r === parentId ? null : r));
+      } else viderBrouillonGarde<typeof NOUVEAU_COMMENTAIRE>(cleCommentaire(v.projectId, v.stepNumber), (n) => n.texte.trim() === v.body);
       setError(null);
       void adoptComment(queryClient, created, v);
     },
-    onError: (err) => setError(err instanceof ApiError && err.serverMessage ? err.serverMessage : "Le commentaire n’a pas pu être enregistré."),
+    onMutate: (v) => confierBrouillonGarde(cleDuCommentaire(v), true),
+    onError: (err, v) => {
+      confierBrouillonGarde(cleDuCommentaire(v), false);
+      setError(err instanceof ApiError && err.serverMessage ? err.serverMessage : "Le commentaire n’a pas pu être enregistré.");
+    },
   });
+  // Publication déjà partie, ou en attente du réseau, avant que l'écran ne soit quitté : le même texte ne repart pas.
+  const partis = useMutationState({ filters: { mutationKey: MUTATION_KEYS.comment, status: "pending" }, select: (m) => ({ v: m.state.variables as CommentVars | undefined, attend: m.state.isPaused }) });
+  const parti = (body: string, parentId: string | null) => partis.find(({ v }) => v?.projectId === projectId && v.body === body.trim() && (v.parentId ?? null) === parentId && (parentId !== null || v.stepNumber === stepNumber));
+  const nouveauParti = parti(draft, null);
   const audience = useMutation({
     mutationFn: ({ id, next }: { id: string; next: CommentAudience }) => api.setCommentAudience(projectId, id, next),
     onSuccess: () => {
@@ -206,10 +213,10 @@ export function CommentThread({ projectId, stepNumber, comments, compact = false
                     <textarea value={replyDraft} maxLength={4000} rows={2} autoFocus onChange={(e) => setReplyDraft(e.target.value)} />
                   </label>
                   <div className="h7-actions">
-                    <button type="submit" className="button-primary" disabled={(add.isPending && !add.isPaused) || !replyDraft.trim()}>
+                    <button type="submit" className="button-primary" disabled={(add.isPending && !add.isPaused) || !replyDraft.trim() || !!parti(replyDraft, c.id)}>
                       Publier la réponse
                     </button>
-                    <button type="button" className="button-secondary" onClick={() => setReplyTo(null)}>
+                    <button type="button" className="button-secondary" onClick={() => { setReplyDraft(""); setReplyTo(null); }}>
                       Annuler
                     </button>
                   </div>
@@ -231,7 +238,7 @@ export function CommentThread({ projectId, stepNumber, comments, compact = false
           // Règle d'or : Alt+Maj+1 coche ou décoche « Visible par les lecteurs » depuis le formulaire.
           if (inTeam && declenche(e, "visible-lecteurs")) {
             e.preventDefault();
-            setVisibleToReaders((v) => !v);
+            setNouveau((n) => ({ ...n, lecteurs: !n.lecteurs }));
           }
         }}
         onSubmit={(e: FormEvent) => {
@@ -241,11 +248,11 @@ export function CommentThread({ projectId, stepNumber, comments, compact = false
       >
         <label>
           {stepNumber !== null ? `Commentaire sur l'étape ${pad2(stepNumber)}` : "Nouveau commentaire"}
-          <textarea value={draft} maxLength={4000} rows={compact ? 2 : 3} placeholder="Question, remarque, décision à tracer…" onChange={(e) => setDraft(e.target.value)} />
+          <textarea value={draft} maxLength={4000} rows={compact ? 2 : 3} placeholder="Question, remarque, décision à tracer…" onChange={(e) => setNouveau((n) => ({ ...n, texte: e.target.value }))} />
         </label>
         {inTeam ? (
           <label className="comment-audience-choice">
-            <input type="checkbox" checked={visibleToReaders} onChange={(e) => setVisibleToReaders(e.target.checked)} data-comment-audience {...propsRaccourci("visible-lecteurs")} />
+            <input type="checkbox" checked={visibleToReaders} onChange={(e) => setNouveau((n) => ({ ...n, lecteurs: e.target.checked }))} data-comment-audience {...propsRaccourci("visible-lecteurs")} />
             <IconeCollaboration commande="visible-lecteurs" />
             Visible par les lecteurs
             <RaccourciCollaboration commande="visible-lecteurs" />
@@ -255,10 +262,10 @@ export function CommentThread({ projectId, stepNumber, comments, compact = false
           <p className="h7-muted">Votre commentaire sera lisible par tous les membres du projet.</p>
         )}
         <div className="h7-actions">
-          <button type="submit" className="button-primary" disabled={(add.isPending && !add.isPaused) || !draft.trim()}>
+          <button type="submit" className="button-primary" disabled={(add.isPending && !add.isPaused) || !draft.trim() || !!nouveauParti}>
             Publier le commentaire
           </button>
-          {add.isPaused && <span className="h7-muted">Commentaire en attente du réseau : il sera publié au retour de la connexion.</span>}
+          {(add.isPaused || nouveauParti?.attend) && <span className="h7-muted">Commentaire en attente du réseau : il sera publié au retour de la connexion.</span>}
         </div>
       </form> : <p className="h7-muted">Accès support en lecture seule : les commentaires ne sont pas ouverts.</p>}
       {error && (
@@ -550,6 +557,7 @@ export function MembersPanel({ projectId }: { projectId: string }) {
   );
 }
 
+const DEMANDE_SUPPORT = { adminId: "", hours: 24, purpose: "" };
 /**
  * Accès support (D-2) : le propriétaire accorde à un administrateur nommé un accès en lecture seule (sans commentaire
  * ni export), pour une durée de 72 h au plus, avec un motif ; révocable à tout moment, chaque lecture journalisée.
@@ -558,15 +566,13 @@ export function SupportAccessPanel({ projectId }: { projectId: string }) {
   const online = useOnline();
   const queryClient = useQueryClient();
   const q = useQuery({ queryKey: ["support-grants", projectId], queryFn: () => accountApi.supportGrants(projectId), retry: false });
-  const [adminId, setAdminId] = useState("");
-  const [hours, setHours] = useState(24);
-  const [purpose, setPurpose] = useState("");
+  const [{ adminId, hours, purpose }, setDemande] = useBrouillonGarde(cleBrouillonGarde(projectId, "acces-support"), DEMANDE_SUPPORT, (d) => d.purpose.trim() !== "");
   const [confirm, setConfirm] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["support-grants", projectId] });
   const grant = useMutation({
     mutationFn: () => accountApi.grantSupport(projectId, { adminId, hours, purpose: purpose.trim() }),
-    onSuccess: () => { setConfirm(false); setPurpose(""); setMsg({ ok: true, text: "Accès support accordé." }); refresh(); },
+    onSuccess: () => { setConfirm(false); setDemande((d) => ({ ...d, purpose: "" })); setMsg({ ok: true, text: "Accès support accordé." }); refresh(); },
     onError: (err) => { setConfirm(false); setMsg({ ok: false, text: apiMessage(err, "L’accès n’a pas pu être accordé.") }); },
   });
   const revoke = useMutation({
@@ -584,16 +590,16 @@ export function SupportAccessPanel({ projectId }: { projectId: string }) {
       {v.admins.length === 0 ? <p className="h7-muted">Aucun administrateur actif sur la plateforme.</p> : (
         <form className="account-form" onSubmit={(e: FormEvent) => { e.preventDefault(); if (adminId && purpose.trim().length >= 3) setConfirm(true); }}>
           <label>Administrateur
-            <select value={adminId} onChange={(e) => setAdminId(e.target.value)} required>
+            <select value={adminId} onChange={(e) => setDemande((d) => ({ ...d, adminId: e.target.value }))} required>
               <option value="">— choisir —</option>
               {v.admins.map((a) => <option key={a.id} value={a.id}>{a.displayName ? `${a.displayName} (${a.email})` : a.email}</option>)}
             </select>
           </label>
           <label>{`Durée (heures, ${v.maxHours} au plus)`}
-            <input type="number" min={1} max={v.maxHours} value={hours} onChange={(e) => setHours(Math.max(1, Math.min(v.maxHours, Number(e.target.value) || 1)))} />
+            <input type="number" min={1} max={v.maxHours} value={hours} onChange={(e) => setDemande((d) => ({ ...d, hours: Math.max(1, Math.min(v.maxHours, Number(e.target.value) || 1)) }))} />
           </label>
           <label>Motif
-            <textarea rows={2} maxLength={500} required value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="Diagnostic demandé, numéro de ticket…" />
+            <textarea rows={2} maxLength={500} required value={purpose} onChange={(e) => setDemande((d) => ({ ...d, purpose: e.target.value }))} placeholder="Diagnostic demandé, numéro de ticket…" />
           </label>
           <button type="submit" className="button-primary" disabled={!online || !adminId || purpose.trim().length < 3}>Accorder l’accès support</button>
         </form>

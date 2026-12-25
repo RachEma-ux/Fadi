@@ -287,7 +287,7 @@ function StepDetail({
             allSteps={allSteps}
             pending={pending}
             errors={harmonieErrors}
-            onDecide={(proposalId, input) => decide.mutate({ projectId, stepNumber: step.number, proposalId, input })}
+            onDecide={(proposalId, input) => decide.mutateAsync({ projectId, stepNumber: step.number, proposalId, input })}
             onGenerate={() => generate.mutate()}
             onGoto={onOpen}
             onSaveSite={step.number === 1 ? (input, lues, voulues) => saveSite.mutateAsync({ input, lues, voulues }) : null}

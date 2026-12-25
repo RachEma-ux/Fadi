@@ -17,6 +17,8 @@ import { MUTATION_KEYS, type ComMessageVars } from "../../../lib/mutations";
 import { useProjectAccess } from "../../../lib/access";
 import { useAuth } from "../../../lib/auth-context";
 import { cleBrouillon, ecrireBrouillon, lireBrouillon } from "../../../lib/com-brouillons";
+import { brouillonGarde, cleBrouillonGarde, viderBrouillonGarde } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde } from "../../../lib/use-saisie-gardee";
 import { LOCALE } from "../../../lib/i18n";
 import { SectionPliable } from "../../../components/SectionPliable";
 import { ConfirmDialog } from "../../../components/comptes/ComptesUI";
@@ -70,7 +72,7 @@ export function CommunicationPanel({ projectId, contexte }: { projectId: string;
   const q = useQuery({ queryKey: ["com", projectId, "conversations", cle ?? "tout"], queryFn: () => comApi.conversations(projectId, cle) });
   const access = useProjectAccess(projectId);
   const [choisie, setChoisie] = useState<string | null>(null);
-  const [creation, setCreation] = useState(false);
+  const [creation, setCreation] = useState(() => brouillonGarde(cleConversation(projectId, cle)));
   const mayWrite = access.known && access.role !== "support";
   if (q.isLoading) return <p role="status">Lecture des conversations…</p>;
   if (!q.data) return <p role="alert">Impossible de lire les conversations du projet.</p>;
@@ -109,21 +111,24 @@ export function CommunicationPanel({ projectId, contexte }: { projectId: string;
   );
 }
 
+interface ConversationSaisie { mode: ComMode; title: string; audience: ComAudience; ctxType: string; etape: string; ctxRef: string; participants: string[] }
+const cleConversation = (projectId: string, contexte: string | undefined) => cleBrouillonGarde(projectId, "conversation", contexte ?? null);
+
 function NouvelleConversation({ projectId, membres, contexte, role, onCreee, onAnnuler }: { projectId: string; membres: ComMembre[]; contexte?: ContexteCom; role: string; onCreee: (id: string) => void; onAnnuler: () => void }) {
   const lecteur = role === "lecteur";
-  const [mode, setMode] = useState<ComMode>("contexte");
-  const [title, setTitle] = useState("");
-  const [audience, setAudience] = useState<ComAudience>(lecteur ? "projet" : "equipe");
-  const [ctxType, setCtxType] = useState<string>(contexte ? contexte.type : "projet");
-  const [etape, setEtape] = useState(contexte?.type === "etape" && contexte.ref ? contexte.ref : "1");
-  const [ctxRef, setCtxRef] = useState(contexte && contexte.type !== "etape" ? contexte.ref ?? contexte.choix?.[0]?.ref ?? "" : "");
-  const [participants, setParticipants] = useState<string[]>([]);
+  const cle = cleConversation(projectId, contexte && (contexte.ref ? `${contexte.type}:${contexte.ref}` : contexte.type));
+  const [{ mode, title, audience, ctxType, etape, ctxRef, participants }, setSaisie] = useBrouillonGarde<ConversationSaisie>(cle, {
+    mode: "contexte", title: "", audience: lecteur ? "projet" : "equipe", ctxType: contexte ? contexte.type : "projet",
+    etape: contexte?.type === "etape" && contexte.ref ? contexte.ref : "1", ctxRef: contexte && contexte.type !== "etape" ? contexte.ref ?? contexte.choix?.[0]?.ref ?? "" : "", participants: [],
+  }, (v) => v.title.trim() !== "" || v.participants.length > 0);
+  const poser = (suite: Partial<ConversationSaisie>) => setSaisie((s) => ({ ...s, ...suite }));
+  const oublier = () => viderBrouillonGarde(cle, () => true);
   const [error, setError] = useState<string | null>(null);
   const creer = useMutation({
     mutationFn: () => comApi.creer(projectId, mode === "contexte"
       ? { mode, title: title.trim(), audience, context: ctxType === "etape" ? { type: "etape", ref: etape } : ctxType === "projet" ? { type: "projet" } : { type: ctxType, ref: ctxRef } }
       : { mode, ...(title.trim() ? { title: title.trim() } : {}), participantIds: participants }),
-    onSuccess: (c) => onCreee(c.id),
+    onSuccess: (c) => { oublier(); onCreee(c.id); },
     onError: (err) => setError(erreur(err, "La conversation n’a pas pu être créée.")),
   });
   const choisis = membres.filter((m) => participants.includes(m.id)).map((m) => m.email);
@@ -133,19 +138,19 @@ function NouvelleConversation({ projectId, membres, contexte, role, onCreee, onA
   return (
     <form className="comment-form com-creation" data-com-creation onSubmit={(e: FormEvent) => { e.preventDefault(); creer.mutate(); }}>
       <label>Mode
-        <select value={mode} onChange={(e) => { setMode(e.target.value as ComMode); setParticipants([]); }}>
+        <select value={mode} onChange={(e) => poser({ mode: e.target.value as ComMode, participants: [] })}>
           <option value="contexte">Fil contextuel — sur un élément du projet</option>
           <option value="groupe">Groupe — personnes nommées</option>
           <option value="direct">Direct — une autre personne</option>
         </select>
       </label>
       <label>Titre{mode === "direct" ? " (facultatif)" : ""}
-        <input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} required={mode !== "direct"} />
+        <input value={title} maxLength={200} onChange={(e) => poser({ title: e.target.value })} required={mode !== "direct"} />
       </label>
       {mode === "contexte" ? (
         <>
           <label>Contexte
-            <select value={ctxType} onChange={(e) => setCtxType(e.target.value)} disabled={!!contexte}>
+            <select value={ctxType} onChange={(e) => poser({ ctxType: e.target.value })} disabled={!!contexte}>
               <option value="projet">Projet</option>
               <option value="etape">Étape du Parcours</option>
               {contexte?.type === "document" && <option value="document">Document</option>}
@@ -154,20 +159,20 @@ function NouvelleConversation({ projectId, membres, contexte, role, onCreee, onA
           </label>
           {contexte?.type === "document" && (
             <label>Document
-              <select value={ctxRef} onChange={(e) => setCtxRef(e.target.value)} disabled={!!contexte.ref}>
+              <select value={ctxRef} onChange={(e) => poser({ ctxRef: e.target.value })} disabled={!!contexte.ref}>
                 {(contexte.choix ?? []).map((c) => <option key={c.ref} value={c.ref}>{c.label}</option>)}
               </select>
             </label>
           )}
           {ctxType === "etape" && (
             <label>Étape
-              <select value={etape} onChange={(e) => setEtape(e.target.value)} disabled={!!contexte}>
+              <select value={etape} onChange={(e) => poser({ etape: e.target.value })} disabled={!!contexte}>
                 {Array.from({ length: 21 }, (_, i) => String(i + 1)).map((n) => <option key={n} value={n}>{`Étape ${pad2(Number(n))}`}</option>)}
               </select>
             </label>
           )}
           <label>Audience
-            <select value={audience} onChange={(e) => setAudience(e.target.value as ComAudience)}>
+            <select value={audience} onChange={(e) => poser({ audience: e.target.value as ComAudience })}>
               {!lecteur && <option value="equipe">Équipe — propriétaire et éditeurs</option>}
               <option value="projet">Tout le projet — lecteurs compris</option>
             </select>
@@ -179,7 +184,7 @@ function NouvelleConversation({ projectId, membres, contexte, role, onCreee, onA
           {membres.map((m) => (
             <label key={m.id}>
               <input type={mode === "direct" ? "radio" : "checkbox"} name="com-participant" checked={participants.includes(m.id)}
-                onChange={(e) => setParticipants(mode === "direct" ? [m.id] : e.target.checked ? [...participants, m.id] : participants.filter((x) => x !== m.id))} />
+                onChange={(e) => poser({ participants: mode === "direct" ? [m.id] : e.target.checked ? [...participants, m.id] : participants.filter((x) => x !== m.id) })} />
               <span translate="no">{m.email}</span>
             </label>
           ))}
@@ -188,7 +193,7 @@ function NouvelleConversation({ projectId, membres, contexte, role, onCreee, onA
       <p className="com-audience-apercu" data-com-audience-apercu><b>{apercu}</b></p>
       <div className="h7-actions">
         <button type="submit" className="button-primary" disabled={creer.isPending}>Créer la conversation</button>
-        <button type="button" className="button-secondary" onClick={onAnnuler}>Annuler</button>
+        <button type="button" className="button-secondary" onClick={() => { oublier(); onAnnuler(); }}>Annuler</button>
       </div>
       {error && <p className="h7-error" role="alert">{error}</p>}
     </form>
@@ -206,8 +211,10 @@ function ConversationVue({ projectId, conversationId, membres, conversations }: 
   const [selection, setSelection] = useState<string[]>([]);
   const [partage, setPartage] = useState(false);
   const [actionSur, setActionSur] = useState<ComMessage | null>(null);
-  const [edition, setEdition] = useState<{ id: string; body: string } | null>(null);
+  // Une seule correction à la fois par conversation ; `lu` : le texte de départ, qui seul n'est pas une saisie.
+  const [edition, setEdition] = useBrouillonGarde<{ id: string; body: string; lu: string } | null>(cleBrouillonGarde(projectId, "message-modifie", conversationId), null, (v) => v !== null && v.body !== v.lu);
   const [retrait, setRetrait] = useState<ComMessage | null>(null);
+  const modifier = (m: ComMessage) => setEdition((e) => (e?.id === m.id ? e : { id: m.id, body: m.body ?? "", lu: m.body ?? "" }));
   const relire = () => { void queryClient.invalidateQueries({ queryKey: ["com", projectId] }); void queryClient.invalidateQueries({ queryKey: ["com-boite"] }); };
   const data = q.data;
   // Lecture enregistrée (et ouverture des messages des autres) à chaque nouveau message reçu.
@@ -219,7 +226,7 @@ function ConversationVue({ projectId, conversationId, membres, conversations }: 
       void queryClient.invalidateQueries({ queryKey: ["com-boite"] });
     }).catch(() => undefined);
   }, [projectId, conversationId, nbMessages, data?.id, queryClient]);
-  const muter = <T,>(fn: () => Promise<T>, ok: string, ko: string) => fn().then(() => { setError(null); setNotice(ok); relire(); }).catch((err: unknown) => setError(erreur(err, ko)));
+  const muter = <T,>(fn: () => Promise<T>, ok: string, ko: string) => fn().then(() => { setError(null); setNotice(ok); relire(); return true; }).catch((err: unknown) => { setError(erreur(err, ko)); return false; });
   const accuser = useMutation({ mutationFn: (id: string) => comApi.accuser(projectId, id), onSuccess: () => { setNotice("Accusé de réception enregistré."); relire(); }, onError: (err) => setError(erreur(err, "L’accusé n’a pas pu être enregistré.")) });
   if (q.isLoading) return <p role="status">Lecture de la conversation…</p>;
   if (!data) return <p role="alert">Conversation introuvable ou plus accessible.</p>;
@@ -232,7 +239,7 @@ function ConversationVue({ projectId, conversationId, membres, conversations }: 
     if (c.peut.ecrire && declenche(e, "partager-extrait")) fait(() => { setSelection((s) => (s.includes(m.id) ? s : [...s, m.id])); setPartage(true); });
     else if (c.peut.ecrire && declenche(e, "action-liee")) fait(() => setActionSur(m));
     else if (m.ackRequired && !m.mine && !m.moi.acknowledgedAt && c.peut.ecrire && declenche(e, "accuser-reception")) fait(() => accuser.mutate(m.id));
-    else if (m.mine && m.nature === "message" && declenche(e, "modifier-message")) fait(() => setEdition({ id: m.id, body: m.body ?? "" }));
+    else if (m.mine && m.nature === "message" && declenche(e, "modifier-message")) fait(() => modifier(m));
     else if (m.mine && m.nature === "message" && declenche(e, "retirer-message")) fait(() => setRetrait(m));
   };
   return (
@@ -315,13 +322,13 @@ function ConversationVue({ projectId, conversationId, membres, conversations }: 
                   : <BoutonCommande commande="accuser-reception" libelle="Accuser réception" disabled={accuser.isPending} onClick={() => accuser.mutate(m.id)} />)}
                 {c.peut.ecrire && <BoutonCommande commande="partager-extrait" libelle="Partager l’extrait" onClick={() => { setSelection((s) => (s.includes(m.id) ? s : [...s, m.id])); setPartage(true); }} />}
                 {c.peut.ecrire && <BoutonCommande commande="action-liee" libelle="Créer une action liée" onClick={() => setActionSur(m)} />}
-                {m.mine && m.nature === "message" && <BoutonCommande commande="modifier-message" libelle="Modifier" onClick={() => setEdition({ id: m.id, body: m.body ?? "" })} />}
+                {m.mine && m.nature === "message" && <BoutonCommande commande="modifier-message" libelle="Modifier" onClick={() => modifier(m)} />}
                 {m.mine && m.nature === "message" && <BoutonCommande commande="retirer-message" libelle="Retirer le message" onClick={() => setRetrait(m)} />}
               </div>
             )}
             {edition?.id === m.id && (
-              <form className="comment-form" onSubmit={(e: FormEvent) => { e.preventDefault(); void muter(() => comApi.modifier(projectId, m.id, edition.body.trim()), "Message modifié : la version précédente est conservée.", "La modification a échoué.").then(() => setEdition(null)); }}>
-                <label>Modifier le message<textarea value={edition.body} rows={3} maxLength={8000} onChange={(e) => setEdition({ id: m.id, body: e.target.value })} /></label>
+              <form className="comment-form" onSubmit={(e: FormEvent) => { e.preventDefault(); void muter(() => comApi.modifier(projectId, m.id, edition.body.trim()), "Message modifié : la version précédente est conservée.", "La modification a échoué.").then((fait) => { if (fait) setEdition((e) => (e?.id === edition.id && e.body === edition.body ? null : e)); }); }}>
+                <label>Modifier le message<textarea value={edition.body} rows={3} maxLength={8000} onChange={(e) => setEdition({ ...edition, body: e.target.value })} /></label>
                 <div className="h7-actions"><button type="submit" className="button-primary" disabled={!edition.body.trim()}>Enregistrer la modification</button><button type="button" className="button-secondary" onClick={() => setEdition(null)}>Annuler</button></div>
               </form>
             )}
@@ -354,16 +361,18 @@ function ConversationVue({ projectId, conversationId, membres, conversations }: 
   );
 }
 
+const OPTIONS_MESSAGE = { mentions: [] as string[], etape: "", ackRequired: false, urgent: false };
+const cleOptionsMessage = (projectId: string, conversationId: string) => cleBrouillonGarde(projectId, "message", conversationId);
+
 function Redaction({ projectId, conversation: c, membres }: { projectId: string; conversation: ComConversationDetail; membres: ComMembre[] }) {
   const queryClient = useQueryClient();
   // Brouillon propre au compte, au projet et à la conversation (`lib/com-brouillons.ts`), oublié à la déconnexion.
   const { user } = useAuth();
   const cle = user ? cleBrouillon(user.id, projectId, c.id) : null;
   const [texte, setTexte] = useState(() => lireBrouillon(cle));
-  const [mentions, setMentions] = useState<string[]>([]);
-  const [etape, setEtape] = useState("");
-  const [ackRequired, setAck] = useState(false);
-  const [urgent, setUrgent] = useState(false);
+  // Options du message, gardées avec lui quand l'écran est quitté.
+  const [{ mentions, etape, ackRequired, urgent }, setOptions] = useBrouillonGarde(cleOptionsMessage(projectId, c.id), OPTIONS_MESSAGE);
+  const poser = (suite: Partial<typeof OPTIONS_MESSAGE>) => setOptions((o) => ({ ...o, ...suite }));
   // Photos (lot COM-13) : compressées sur l'appareil puis gardées dans IndexedDB jusqu'à l'acceptation du message.
   const [photos, setPhotos] = useState<{ id: string; url: string; width: number; height: number }[]>([]);
   const [photoErreur, setPhotoErreur] = useState<string | null>(null);
@@ -443,7 +452,7 @@ function Redaction({ projectId, conversation: c, membres }: { projectId: string;
       },
     });
     lecturePosition.current += 1;
-    setTexte(""); setMentions([]); setEtape(""); setAck(false); setUrgent(false); setPhotos([]); setEpingle(null); setPosition(null); setPositionEtat("non");
+    setTexte(""); setOptions(OPTIONS_MESSAGE); setPhotos([]); setEpingle(null); setPosition(null); setPositionEtat("non");
   };
   return (
     <form
@@ -464,17 +473,17 @@ function Redaction({ projectId, conversation: c, membres }: { projectId: string;
         <details>
           <summary>{`Mentionner (${mentions.length})`}</summary>
           {membres.map((m) => (
-            <label key={m.id}><input type="checkbox" checked={mentions.includes(m.id)} onChange={(e) => setMentions(e.target.checked ? [...mentions, m.id] : mentions.filter((x) => x !== m.id))} /> <span translate="no">{m.email}</span></label>
+            <label key={m.id}><input type="checkbox" checked={mentions.includes(m.id)} onChange={(e) => poser({ mentions: e.target.checked ? [...mentions, m.id] : mentions.filter((x) => x !== m.id) })} /> <span translate="no">{m.email}</span></label>
           ))}
         </details>
         <label>Citer une étape
-          <select value={etape} onChange={(e) => setEtape(e.target.value)}>
+          <select value={etape} onChange={(e) => poser({ etape: e.target.value })}>
             <option value="">—</option>
             {Array.from({ length: 21 }, (_, i) => String(i + 1)).map((n) => <option key={n} value={n}>{`Étape ${pad2(Number(n))}`}</option>)}
           </select>
         </label>
-        <label><input type="checkbox" checked={ackRequired} onChange={(e) => setAck(e.target.checked)} /> Accusé de réception demandé</label>
-        <label><input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /> Urgent</label>
+        <label><input type="checkbox" checked={ackRequired} onChange={(e) => poser({ ackRequired: e.target.checked })} /> Accusé de réception demandé</label>
+        <label><input type="checkbox" checked={urgent} onChange={(e) => poser({ urgent: e.target.checked })} /> Urgent</label>
         <label><input type="checkbox" checked={positionEtat === "oui" || positionEtat === "lecture"} onChange={(e) => basculerPosition(e.target.checked)} data-com-position /> Joindre ma position</label>
       </div>
       <div className="h7-actions com-joints">

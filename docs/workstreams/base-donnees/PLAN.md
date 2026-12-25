@@ -193,7 +193,9 @@ volumes ; taille d'une révision divisée par deux sur un même scénario.
 
   Portée : dessins de la Planche, modifications de l'Atelier en attente, champs du Parcours, cadrage d'une étude de
   Studio 05 (ses cinq textes saisis, jamais son site, ses contextes ni ses références, ni un texte repris d'un fichier). Jalons, brouillons d'essai,
-  commentaires, messages et photos s'effacent comme avant. Les lignes ne sont pas chiffrées : comme le reste du stockage du
+  arbitrages Harmonie, commentaires, demandes, invitations, messages et photos s'effacent comme avant ; tant que la session
+  dure, ils sont gardés d'un écran à l'autre (`lib/saisie-gardee.ts`), comptés dans la tuile Synchronisation de l'accueil
+  du projet, et la déconnexion voulue prévient avant de les effacer. Les lignes ne sont pas chiffrées : comme le reste du stockage du
   navigateur, qui tient la session de l'appareil peut les lire hors de l'application.
   Envois en cours : une écriture reste au compte qui l'a commencée. La page dit pour quel compte elle écrit
   (`X-Fadi-Compte`, empreinte ; `apps/web/src/lib/envois-du-compte.ts`) ; le serveur la compare au compte de la session,

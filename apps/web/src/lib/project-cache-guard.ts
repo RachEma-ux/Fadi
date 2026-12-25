@@ -21,6 +21,7 @@
 import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { localStore } from "./local-store";
+import { oublierSaisiesDe } from "./saisie-gardee";
 import { oublierBrouillons } from "./com-brouillons";
 
 export const TEAM_ROLES: readonly string[] = ["proprietaire", "editeur"];
@@ -39,6 +40,7 @@ export async function forgetProject(queryClient: QueryClient, projectId: string)
   queryClient.removeQueries({ predicate: (q) => touchesProject(q.queryKey, projectId) && !(head(q.queryKey) === "project" && q.state.status === "error") });
   await localStore.oublierProjet(projectId).catch(() => undefined);
   oublierBrouillons(projectId);
+  oublierSaisiesDe(projectId);
   void queryClient.invalidateQueries({ queryKey: ["notifications"] });
   void queryClient.invalidateQueries({ queryKey: ["com-boite"] });
 }

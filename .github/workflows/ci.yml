@@ -1209,6 +1209,12 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/session-expiree node apps/web/e2e/session-expiree.mjs 2>&1 | tee -a e2e.log
+      # Un écran quitté puis rouvert rend ce qui n'est pas encore envoyé ; aucune attente fixe. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette des saisies gardées d'un écran à l'autre — arbitrage, commentaire, réponse, invitation, conversation, demande et message, tuile Synchronisation, FR à 1 280 px et EN à 390 px (apps/web/e2e/saisies-gardees-ecrans.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/saisies-gardees-ecrans node apps/web/e2e/saisies-gardees-ecrans.mjs 2>&1 | tee -a e2e.log
       # Une valeur retirée est non évaluée partout, jamais 0 ; elle supprime ses projets. E2E_DEFAUT reprend automatiquement cet appel.
       - name: Recette du champ vidé — Répartition, programme, export, position de l'étape 01 et panneau en anglais, FR/EN à 1 280 et 390 px (apps/web/e2e/champ-vide.mjs)
         if: ${{ matrix.shard == 'complements' }}

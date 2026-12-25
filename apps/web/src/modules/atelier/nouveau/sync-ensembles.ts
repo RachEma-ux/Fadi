@@ -9,6 +9,7 @@
  * appareil a enregistré entre-temps) relance la lecture. Hors ligne : rien n'est perdu, l'envoi attend le réseau.
  */
 import { api, ApiError, type EnsemblesPersonnels } from "../../../lib/api";
+import { signalDuCompte } from "../../../lib/envois-du-compte";
 import { etatUi, type EnsembleLocal } from "./etat-ui";
 
 type Liste = EnsemblesPersonnels["ensembles"];
@@ -52,18 +53,22 @@ function ecrireBase(b: Base): void {
 }
 
 let enCours: Promise<void> | null = null;
-let relancer = false;
+/** Une passe redemandée pendant la passe en cours, et le compte qui la demande. */
+let relancer: AbortSignal | null = null;
 
 /** Une passe de synchronisation (une seule à la fois ; une demande pendant une passe en relance une après). */
 export function synchroniserEnsembles(): Promise<void> {
   if (enCours) {
-    relancer = true;
+    relancer = signalDuCompte();
     return enCours;
   }
+  // Relevé au départ : un changement de compte arrête la passe, essais suivants compris.
+  const arret = signalDuCompte();
   enCours = (async () => {
     try {
       for (let essai = 0; essai < 3; essai++) {
         const serveur = await api.lireEnsemblesPersonnels();
+        if (arret.aborted) return;
         const base = lireBase();
         const local = normaliser(etatUi.get().ensembles);
         const changeIci = !memes(local, base.ensembles);
@@ -76,10 +81,11 @@ export function synchroniserEnsembles(): Promise<void> {
         }
         try {
           const r = await api.enregistrerEnsemblesPersonnels(cible, serveur.version);
+          if (arret.aborted) return;
           ecrireBase({ version: r.version, ensembles: r.ensembles });
           return;
         } catch (e) {
-          if (e instanceof ApiError && e.status === 409) continue; // un autre appareil vient d'enregistrer : relire
+          if (e instanceof ApiError && e.status === 409 && !arret.aborted) continue; // un autre appareil vient d'enregistrer : relire
           throw e;
         }
       }
@@ -87,10 +93,9 @@ export function synchroniserEnsembles(): Promise<void> {
       /* hors ligne, session expirée : la liste locale reste, l'envoi reprendra */
     } finally {
       enCours = null;
-      if (relancer) {
-        relancer = false;
-        void synchroniserEnsembles();
-      }
+      const suite = relancer;
+      relancer = null;
+      if (suite && !suite.aborted) void synchroniserEnsembles();
     }
   })();
   return enCours;

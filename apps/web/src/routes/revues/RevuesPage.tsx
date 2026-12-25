@@ -11,7 +11,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LOCALE } from "../../lib/i18n";
-import { viderSiInchange } from "../../lib/saisie-gardee";
+import { brouillonGarde, cleBrouillonGarde, viderBrouillonGarde } from "../../lib/saisie-gardee";
+import { useBrouillonGarde } from "../../lib/use-saisie-gardee";
 import { useOnline } from "../../components/SyncIndicator";
 import { apiMessage } from "../../components/comptes/ComptesUI";
 import {
@@ -83,10 +84,11 @@ const peut = (r: MyReview, a: ReviewAction) => r.me.actions.includes(a);
 
 function Constat({ id, f, review, onDone }: { id: string; f: ReviewFinding; review: MyReview; onDone: (m: Msg) => void }) {
   const online = useOnline();
-  const [reply, setReply] = useState("");
+  const cle = cleBrouillonGarde(id, "revue-reponse", f.id);
+  const [reply, setReply] = useBrouillonGarde(cle, "");
   const qc = useQueryClient();
   const refresh = () => void qc.invalidateQueries({ queryKey: ["revue", id] });
-  const send = useMutation({ mutationFn: (texte: string) => revuesApi.reply(id, f.id, texte), onSuccess: (_r, texte) => { setReply(viderSiInchange(texte)); refresh(); onDone({ ok: true, text: "Réponse ajoutée au fil." }); }, onError: (e) => onDone({ ok: false, text: apiMessage(e, "La réponse n’a pas pu être enregistrée.") }) });
+  const send = useMutation({ mutationFn: (texte: string) => revuesApi.reply(id, f.id, texte), onSuccess: (_r, texte) => { viderBrouillonGarde<string>(cle, (t) => t.trim() === texte); refresh(); onDone({ ok: true, text: "Réponse ajoutée au fil." }); }, onError: (e) => onDone({ ok: false, text: apiMessage(e, "La réponse n’a pas pu être enregistrée.") }) });
   const recheck = useMutation({ mutationFn: (outcome: "levee" | "maintenue") => revuesApi.recheck(id, f.id, outcome), onSuccess: (r) => { refresh(); onDone({ ok: true, text: `Constat ${STATUT_CONSTAT[r.statut]?.toLowerCase() ?? r.statut}.` }); }, onError: (e) => onDone({ ok: false, text: apiMessage(e, "Le recontrôle n’a pas pu être enregistré.") }) });
   return (
     <li data-constat={f.id} className="revue-constat">
@@ -118,6 +120,7 @@ function Constat({ id, f, review, onDone }: { id: string; f: ReviewFinding; revi
 }
 
 type ConstatSaisi = { body: string; doc: DocumentFormat | ""; location: string; files: File[] };
+const SANS_CONSTAT: Omit<ConstatSaisi, "files"> = { body: "", doc: "", location: "" };
 const memeConstat = (a: ConstatSaisi, b: ConstatSaisi) => a.body === b.body && a.doc === b.doc && a.location === b.location && a.files === b.files;
 
 export function RevuePage() {
@@ -126,19 +129,22 @@ export function RevuePage() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["revue", packageId], queryFn: () => revuesApi.get(packageId), retry: false });
   const [msg, setMsg] = useState<Msg>(null);
-  const [form, setForm] = useState(false);
-  const [body, setBody] = useState("");
-  const [doc, setDoc] = useState<DocumentFormat | "">("");
-  const [location, setLocation] = useState("");
+  const cleConstat = cleBrouillonGarde(packageId, "revue-constat");
+  // Ce qui a été commencé avant de quitter l'écran se retrouve ouvert.
+  const [form, setForm] = useState(() => brouillonGarde(cleConstat));
+  const [texteConstat, setConstat] = useBrouillonGarde(cleConstat, SANS_CONSTAT);
+  const { body, doc, location } = texteConstat;
+  const poser = (suite: Partial<typeof SANS_CONSTAT>) => setConstat((c) => ({ ...c, ...suite }));
+  // Les pièces se choisissent de nouveau : la case du navigateur ne montrerait pas celles d'avant.
   const [files, setFiles] = useState<File[]>([]);
-  const [reponse, setReponse] = useState(false);
-  const [decision, setDecision] = useState(false);
-  const [note, setNote] = useState("");
-  const area = useRef<HTMLTextAreaElement>(null);
-  // Un constat commencé pendant l'envoi du précédent reste dans le formulaire.
-  const constat: ConstatSaisi = { body, doc, location, files };
+  const constat: ConstatSaisi = { ...texteConstat, files };
   const constatCourant = useRef(constat);
   constatCourant.current = constat;
+  const [reponse, setReponse] = useState(false);
+  const [decision, setDecision] = useState(false);
+  const cleNote = cleBrouillonGarde(packageId, "revue-note");
+  const [note, setNote] = useBrouillonGarde(cleNote, "");
+  const area = useRef<HTMLTextAreaElement>(null);
   const review = q.data;
   const refresh = () => { void qc.invalidateQueries({ queryKey: ["revue", packageId] }); void qc.invalidateQueries({ queryKey: ["revues"] }); };
 
@@ -153,14 +159,15 @@ export function RevuePage() {
       return revuesApi.addFinding(packageId, { body: body.trim(), ...(doc ? { document: doc } : {}), ...(location.trim() ? { location: location.trim() } : {}), ...(attachments.length ? { attachments } : {}) });
     },
     onSuccess: (_r, envoye) => {
-      if (memeConstat(constatCourant.current, envoye)) { setBody(""); setDoc(""); setLocation(""); setFiles([]); setForm(false); }
+      // Un constat commencé pendant l'envoi du précédent reste dans le formulaire.
+      if (viderBrouillonGarde<typeof SANS_CONSTAT>(cleConstat, (c) => memeConstat({ ...c, files: constatCourant.current.files }, envoye))) { setFiles([]); setForm(false); }
       refresh(); setMsg({ ok: true, text: "Constat enregistré : il est rattaché à la révision de ce paquet." });
     },
     onError: (e) => setMsg({ ok: false, text: apiMessage(e, "Le constat n’a pas pu être enregistré.") }),
   });
   const respond = useMutation({
     mutationFn: ({ result, note }: { result: "constats" | "satisfaisante"; note: string }) => revuesApi.respond(packageId, result, note || undefined),
-    onSuccess: (r, envoye) => { setReponse(false); setNote(viderSiInchange(envoye.note)); refresh(); setMsg({ ok: true, text: r.result === "satisfaisante" ? "Réponse enregistrée : revue satisfaisante pour la portée. Elle ne vaut pas approbation." : "Réponse enregistrée : constats rendus." }); },
+    onSuccess: (r, envoye) => { setReponse(false); viderBrouillonGarde<string>(cleNote, (t) => t.trim() === envoye.note); refresh(); setMsg({ ok: true, text: r.result === "satisfaisante" ? "Réponse enregistrée : revue satisfaisante pour la portée. Elle ne vaut pas approbation." : "Réponse enregistrée : constats rendus." }); },
     onError: (e) => setMsg({ ok: false, text: apiMessage(e, "La réponse n’a pas pu être enregistrée.") }),
   });
   // OP-6 : auto-contrôle de l'approbateur nommé, relu du serveur quand la décision lui est ouverte.
@@ -173,7 +180,7 @@ export function RevuePage() {
   const confirmationManquante = !!controle?.autoControle && controle.autorise && !confirmeAuto;
   const decide = useMutation({
     mutationFn: ({ d, note }: { d: "approuver" | "refuser"; note: string }) => (d === "approuver" ? revuesApi.approve(packageId, review!.package.manifestHash, note || undefined) : revuesApi.refuse(packageId, note)),
-    onSuccess: (r, envoye) => { setDecision(false); setNote(viderSiInchange(envoye.note)); setConfirmeAuto(false); refresh(); setMsg({ ok: true, text: r.decision === "approuver" ? "Approbation enregistrée par Studio, pour le manifeste de ce paquet. La diffusion reste une opération distincte." : "Refus enregistré par Studio." }); },
+    onSuccess: (r, envoye) => { setDecision(false); viderBrouillonGarde<string>(cleNote, (t) => t.trim() === envoye.note); setConfirmeAuto(false); refresh(); setMsg({ ok: true, text: r.decision === "approuver" ? "Approbation enregistrée par Studio, pour le manifeste de ce paquet. La diffusion reste une opération distincte." : "Refus enregistré par Studio." }); },
     onError: (e) => {
       const refus = e instanceof ApiError ? refusServeur(e.status, e.body) : null;
       if (refus) setControleRefus(refus);
@@ -294,14 +301,14 @@ export function RevuePage() {
         {form && (
           <form className="revue-form" data-constat-form onSubmit={(e: FormEvent) => { e.preventDefault(); if (body.trim() && !addFinding.isPending) addFinding.mutate(constat); }}>
             <label htmlFor="constat-texte">Constat</label>
-            <textarea id="constat-texte" ref={area} rows={4} maxLength={4000} required value={body} onChange={(e) => setBody(e.target.value)} />
+            <textarea id="constat-texte" ref={area} rows={4} maxLength={4000} required value={body} onChange={(e) => poser({ body: e.target.value })} />
             <label htmlFor="constat-document">Document concerné</label>
-            <select id="constat-document" name="document" value={doc} onChange={(e) => setDoc(e.target.value as DocumentFormat | "")}>
+            <select id="constat-document" name="document" value={doc} onChange={(e) => poser({ doc: e.target.value as DocumentFormat | "" })}>
               <option value="">Paquet entier</option>
               {p.files.map((f) => <option key={f.format} value={f.format}>{f.format.toUpperCase()}</option>)}
             </select>
             <label htmlFor="constat-repere">Repère dans le document (facultatif)</label>
-            <input id="constat-repere" type="text" maxLength={256} value={location} onChange={(e) => setLocation(e.target.value)} />
+            <input id="constat-repere" type="text" maxLength={256} value={location} onChange={(e) => poser({ location: e.target.value })} />
             {peut(review, "joindre") && <>
               <label htmlFor="constat-pieces">Pièces jointes (PDF, PNG, JPEG ; 2 Mo au plus)</label>
               <input id="constat-pieces" type="file" multiple accept="application/pdf,image/png,image/jpeg" onChange={(e) => setFiles([...(e.target.files ?? [])].slice(0, 5))} />
