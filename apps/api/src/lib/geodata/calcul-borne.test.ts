@@ -4,10 +4,9 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const etat = vi.hoisted(() => ({ gestes: [] as string[], delais: [] as number[], libre: true, annuler: () => {} }));
 vi.mock("../../db/client.js", () => {
-  const query = async (sql: string) => {
+  const query = async (sql: string, valeurs: unknown[] = []) => {
     etat.gestes.push(sql.split(/[\s(]/).slice(0, 2).join(" "));
-    const delai = /statement_timeout = (\d+)/.exec(sql);
-    if (delai) etat.delais.push(Number(delai[1]));
+    if (sql.includes("set_config('statement_timeout', $1, true)")) etat.delais.push(Number(valeurs[0]));
     if (sql.includes("pg_try_advisory")) return { rows: [{ libre: etat.libre, pid: 7 }] };
     return { rows: [] };
   };

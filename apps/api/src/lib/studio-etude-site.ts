@@ -9,13 +9,13 @@
  * et ses sources passer le contrôle des sources de l'enregistrement studio05 (`verifierSources`, usage « stockage » :
  * 422 `source_reference_unavailable`).
  */
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { lireReferenceSiteCompatible } from "@parcours/geodata-model";
 import { db } from "../db/client.js";
 import { studioEtudesSites, studioStudies, users } from "../db/schema.js";
 import { lockAccessRows } from "./access-locks.js";
-import type { Executeur } from "./geodata/acces.js";
+import { executeurDeTransaction } from "./executeur-transaction.js";
 import { loadProjectAccess, projectAccessRefusal, type ProjectNeed } from "./owned-project.js";
 import { StudioRequestError, studioArchivedRefusal } from "./studio-commands.js";
 import { couplesDeReference, etudeStudio05Reprenable, etudesStudio05Reprenables, verifierSources } from "./studio05-reference.js";
@@ -53,22 +53,6 @@ const conflict = (): never => {
   throw new StudioRequestError(409, { error: "site_revision_conflict", message: "Le site de l'étude a changé entre-temps : relisez-le avant de réessayer." });
 };
 
-/**
- * Exécuteur `pg` porté par la transaction Drizzle : les contrôles GeoData (`$1`, `$2`…) s'exécutent dans la même
- * transaction que l'écriture Studio, sous les mêmes verrous.
- */
-export function executeurDe(q: Querier): Executeur {
-  const query = async (texte: string, valeurs: unknown[] = []) => {
-    const morceaux = texte.split(/\$(\d+)/);
-    const instruction: SQL = sql.empty();
-    morceaux.forEach((morceau, i) => {
-      instruction.append(i % 2 === 0 ? sql.raw(morceau) : sql`${valeurs[Number(morceau) - 1]}`);
-    });
-    return q.execute(instruction);
-  };
-  return { query } as unknown as Executeur;
-}
-
 async function access(q: Querier, projectId: string, actorId: string, need: ProjectNeed) {
   const loaded = await loadProjectAccess(projectId, actorId, q);
   const refusal = projectAccessRefusal(loaded, actorId, need);
@@ -92,7 +76,7 @@ async function vue(q: Querier, projectId: string, studyId: string, actorId: stri
   const [row] = await q.select({ site: studioEtudesSites, nom: users.displayName }).from(studioEtudesSites)
     .leftJoin(users, eq(users.id, studioEtudesSites.reprisePar)).where(eq(studioEtudesSites.studyId, studyId)).limit(1);
   const choices = canWrite
-    ? (await etudesStudio05Reprenables(executeurDe(q), actorId, projectId)).map(({ id, nom, revision: r }) => ({ id, nom, revision: r }))
+    ? (await etudesStudio05Reprenables(executeurDeTransaction(q), actorId, projectId)).map(({ id, nom, revision: r }) => ({ id, nom, revision: r }))
     : [];
   return {
     revision: row?.site.revision ?? 0,
@@ -131,7 +115,7 @@ export async function reprendreStudioEtudeSite(
 ): Promise<StudioEtudeSiteVue> {
   return db.transaction(async (tx) => {
     const { study, row } = await preparerEcriture(tx, projectId, studyId, actorId, demande.expectedRevision);
-    const ex = executeurDe(tx);
+    const ex = executeurDeTransaction(tx);
     const etude = await etudeStudio05Reprenable(ex, actorId, projectId, demande.etudeAnalyseId);
     if (!etude) throw new StudioRequestError(404, { error: "analysis_study_not_found", message: "Étude d'analyse introuvable, archivée ou non rattachée à ce projet." });
     if (etude.revision !== demande.revisionAnalyse) {

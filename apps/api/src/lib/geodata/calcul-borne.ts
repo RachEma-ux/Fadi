@@ -35,15 +35,19 @@ export async function calculBorne<T>(compte: string, reponse: Pick<EventEmitter,
   }
 }
 
+const GESTES_PARTIE = { "": "SAVEPOINT partie", RELEASE: "RELEASE SAVEPOINT partie", "ROLLBACK TO": "ROLLBACK TO SAVEPOINT partie" } as const;
+/** Délai de la requête qui suit, pour la transaction en cours : `SET LOCAL` avec la valeur en paramètre lié. */
+const POSER_DELAI = "SELECT set_config('statement_timeout', $1, true)";
+
 async function calculer<T>(compte: string, reponse: Parameters<typeof calculBorne>[1], f: (client: ClientCalcul) => Promise<T>): Promise<IssueCalcul<T>> {
   const client = await pool.connect();
   const fin = Date.now() + DELAI_CALCUL_MS;
   const borne: ClientCalcul = {
     query: async (sql, valeurs) => {
-      await client.query(`SET LOCAL statement_timeout = ${Math.max(DELAI_REQUETE_MIN_MS, fin - Date.now())}`);
+      await client.query(POSER_DELAI, [String(Math.max(DELAI_REQUETE_MIN_MS, fin - Date.now()))]);
       return client.query(sql, valeurs);
     },
-    partie: (geste) => client.query(`${geste} SAVEPOINT partie`),
+    partie: (geste) => client.query(GESTES_PARTIE[geste]),
   };
   let parti = reponse.destroyed;
   let annulation: Promise<unknown> | undefined;
@@ -56,7 +60,7 @@ async function calculer<T>(compte: string, reponse: Parameters<typeof calculBorn
   reponse.once("close", annuler);
   try {
     await client.query("BEGIN");
-    await client.query(`SET LOCAL statement_timeout = ${DELAI_CALCUL_MS}`);
+    await client.query(POSER_DELAI, [String(DELAI_CALCUL_MS)]);
     const [verrou] = (await client.query<{ libre: boolean; pid: number }>(
       "SELECT pg_try_advisory_xact_lock(hashtextextended('geodata-calcul:' || $1, 0)) AS libre, pg_backend_pid() AS pid", [compte])).rows;
     if (!verrou?.libre) {
