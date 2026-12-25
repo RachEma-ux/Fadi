@@ -33,6 +33,26 @@ const etatBrut = {
 };
 const etat = ops.lireEtatJeu(etatBrut)!;
 
+describe("GEO-479 · jeu borné par une zone", () => {
+  const zone = { ...jeu, origineCentre: "zone" as const, coteM: 1112 };
+  it("liste, résumé et référence disent « zone », sans nom ni contour ; un carré ne porte rien de plus", () => {
+    expect(ops.lireJeux({ jeux: [zone] })).toEqual([zone]);
+    expect(ops.sommaireJeu(zone, null)).toBe("4 couches · Zone de 1\u00a0112 m au plus");
+    const corps = (j: object) => ({ jeu: { id: "01941f2a-7c00-7abc-8def-0123456789aa", revision: 1, nom: "J", ...j }, lueLe: "2026-12-25T14:00:00.000Z", couches: [] });
+    const r = ops.referenceDeImport(ops.lireImport(corps({ borneParZone: true }))!);
+    expect(r).toMatchObject({ bornage: "zone" });
+    expect(ops.texteBornageRetenu(r)).toBe("Ce jeu est borné par une zone de son auteur.");
+    const carre = ops.referenceDeImport(ops.lireImport(corps({ borneParZone: false }))!);
+    expect(carre).not.toHaveProperty("bornage");
+    expect(ops.texteBornageRetenu(carre)).toBeNull();
+  });
+  it("lecteur sans accès au jeu : le bornage est dit, jamais le nom du jeu", () => {
+    const { nom: _n, ...anonyme } = ops.referenceDeImport({ jeu: { id: "01941f2a-7c00-7abc-8def-0123456789aa", revision: 1, nom: "Nom privé", borneParZone: true }, lueLe: "2026-12-25T14:00:00.000Z", couches: [] });
+    expect(ops.titreRetenu(anonyme, ops.etatRetenu(anonyme, null))).toBe("Jeu de contexte non accessible");
+    expect(ops.texteBornageRetenu(anonyme)).toBe("Ce jeu est borné par une zone de son auteur.");
+  });
+});
+
 describe("T12-5 · lecture des réponses de GeoData", () => {
   it("liste : jeux mal formés écartés, jeux sans couche non montrés", () => {
     expect(ops.lireJeux({ jeux: [jeu, { ...jeu, id: "j2", couches: 0 }, { ...jeu, id: "j3", origineCentre: "autre" }, { id: 1 }] })).toEqual([jeu]);

@@ -24,7 +24,7 @@ import { Router, type NextFunction, type Request, type Response } from "express"
 import { z } from "zod";
 import {
   COUCHES_OSM_EMPRISE, JEUX_CONTEXTE_MAX_PAR_ESPACE, LIMITES_LECTURE_EMPRISE, centreSite, MAILLES_MAX_EMPRISE_OSM, bornageCarre, centreRendu, coucheOsmDeId, etatCoucheJeu, lireFiltreClasse, roleCoucheContexte, type RoleCoucheContexte, maillesDeEmprise,
-  couchesImportables, reponseObjetsEmpriseOsm, resumeJeu, selectionObjetsOsm, validerGabarit, validerJeu,
+  bornageZone, couchesImportables, empriseDeZone, ORIGINES_CENTRE, reponseObjetsEmpriseOsm, resumeJeu, selectionObjetsOsm, validerGabarit, validerJeu,
   type CompteObjets, type CoucheJeu, type EtatCoucheJeu, type EmpriseContexte, type FiltreClasse, type GabaritContexte, type GeometrieSite, type JeuContexte, type LectureFicheConnecteur,
 } from "@parcours/geodata-model";
 import { capacites, erreur, espacePersonnel, introuvable, journal, requete, transaction, type Executeur } from "../../lib/geodata/acces.js";
@@ -41,6 +41,37 @@ const revisionAttendue = z.number().int().min(1);
 /** Gabarits et jeux : UUIDv7 ; tout autre identifiant est refusé avant la requête (404 ou motif de saisie). */
 const identifiantJeu = z.string().regex(RE_UUID);
 
+// ——— Zone qui borne un jeu (GEO-479) ———
+
+/** Contour copié d'une zone : géométrie WGS 84 en GeoJSON, son emprise, et sa zone d'origine. */
+interface ContourZone { readonly geojson: string; readonly emprise: EmpriseContexte; readonly zoneId: string | null }
+
+const versContour = (geojson: string | null, zoneId: string | null): ContourZone | null => {
+  const emprise = geojson ? empriseDeZone(JSON.parse(geojson) as { type: string; coordinates: unknown }) : null;
+  return geojson && emprise ? { geojson, emprise, zoneId } : null;
+};
+
+/** Zone d'étude active de l'espace, surfacique ; `null` sinon (même réponse pour une zone absente ou d'un tiers). */
+async function zoneActive(espaceId: string, zoneId: string, ex?: Executeur, verrou = false): Promise<ContourZone | null> {
+  const parametres = [zoneId, espaceId];
+  const [z] = verrou
+    ? await requete<{ g: string }>(`SELECT ST_AsGeoJSON(geom, 15) AS g FROM geodata_zones
+        WHERE id = $1 AND espace_id = $2 AND nature = 'zone' AND etat = 'active' FOR SHARE`, parametres, ex)
+    : await requete<{ g: string }>(`SELECT ST_AsGeoJSON(geom, 15) AS g FROM geodata_zones
+        WHERE id = $1 AND espace_id = $2 AND nature = 'zone' AND etat = 'active'`, parametres, ex);
+  return z ? versContour(z.g, zoneId) : null;
+}
+
+/** Codes des objets qui touchent le contour : même règle spatiale que les couches publiées (`selectionEmprise`). */
+async function codesDansContour(objets: readonly { readonly code: string; readonly geometrie: unknown }[], contour: string): Promise<Set<string>> {
+  if (!objets.length) return new Set();
+  const lignes = await requete<{ code: string }>(
+    `SELECT o.code FROM unnest($1::text[], $2::text[]) AS o(code, g)
+      WHERE ST_Intersects(ST_SetSRID(ST_GeomFromGeoJSON(o.g), 4326), ST_SetSRID(ST_GeomFromGeoJSON($3), 4326))`,
+    [objets.map((o) => o.code), objets.map((o) => JSON.stringify(o.geometrie)), contour]);
+  return new Set(lignes.map((l) => l.code));
+}
+
 // ——— Comptes ———
 
 type Filtre = FiltreClasse | null;
@@ -54,7 +85,7 @@ type Filtre = FiltreClasse | null;
  * exactement comme une maille jamais lue. Fiche de source non valide : couche non lisible (`null`).
  */
 export async function compterObjets(userId: string, coucheId: string, version: string, emprise: EmpriseContexte, filtre: Filtre,
-  stockage?: StockageOsm, maintenant = new Date(), fiche: LectureFicheConnecteur = ficheOsm()): Promise<CompteObjets | null | "filtre-refuse"> {
+  stockage?: StockageOsm, maintenant = new Date(), fiche: LectureFicheConnecteur = ficheOsm(), contour: string | null = null): Promise<CompteObjets | null | "filtre-refuse"> {
   const max = LIMITES_LECTURE_EMPRISE.objetsMax;
   const osm = coucheOsmDeId(coucheId);
   if (osm) {
@@ -62,7 +93,7 @@ export async function compterObjets(userId: string, coucheId: string, version: s
     // Filtre sur une propriété que la couche n'expose pas : refusé avant toute lecture du cache.
     if (!filtreExpose(filtre, COUCHES_OSM_EMPRISE[osm].proprietesExposees)) return "filtre-refuse";
     const st = stockage ?? stockagePg((await espacePersonnel(userId)).id);
-    const r = selectionObjetsOsm(osm, version, emprise, await st.lire(osm, mailles), max, maintenant, fiche, filtre);
+    const r = selectionObjetsOsm(osm, version, emprise, await st.lire(osm, mailles), contour ? Number.MAX_SAFE_INTEGER : max, maintenant, fiche, filtre);
     if (r.statut === 404) return null;
     if (r.statut === 409) {
       // Emprises des mailles à lire (grille publique de 0,03°, dans le bornage que l'écran connaît déjà) : l'écran dit
@@ -72,27 +103,47 @@ export async function compterObjets(userId: string, coucheId: string, version: s
     }
     if (r.statut === 400) return r.extra["champs"] && (r.extra["champs"] as string[]).includes("propriete") ? "filtre-refuse" : { etat: "non-evalue", motif: "emprise-refusee" };
     if (r.statut !== 200) return { etat: "non-evalue", motif: "emprise-refusee" };
+    if (contour) {
+      const n = (await codesDansContour(r.objets, contour)).size;
+      return { etat: "compte", nombre: Math.min(n, max), auDela: n > max };
+    }
     return r.auDela ? { etat: "compte", nombre: max, auDela: true } : { etat: "compte", nombre: r.objets.length, auDela: false };
   }
   const c = await coucheLisibleEmprise(userId, coucheId, version);
   if (!c) return null;
   if (c["raster"] !== null && c["raster"] !== undefined) return { etat: "non-evalue", motif: "couche-matricielle" };
   if (!filtreExpose(filtre, c["proprietes_exposees"])) return "filtre-refuse";
-  const sel = selectionEmprise(coucheId, emprise, filtre, max);
+  const sel = selectionEmprise(coucheId, emprise, filtre, max, contour);
   const [r] = await requete<{ n: string }>(`SELECT count(*) AS n FROM (SELECT 1 ${sel.depuis} ${sel.limite}) AS t`, sel.valeurs);
   const n = Number(r?.n ?? 0);
   return { etat: "compte", nombre: Math.min(n, max), auDela: n > max };
 }
 
+/**
+ * Compte dans une zone (GEO-479) : `zone` désigne une zone active du compte, `jeu` un jeu enregistré dont on garde le
+ * contour copié. Seul l'identifiant voyage, jamais le contour ; l'emprise lue est alors celle du contour.
+ */
+const demandeCompte = demandeEmprise.extend({ zone: identifiant.optional(), jeu: identifiantJeu.optional() });
+
 jeuxContexteRouter.get("/couches/:id/objets-emprise/compte", async (req, res) => {
   const coucheId = identifiant.safeParse(req.params["id"]);
-  const d = demandeEmprise.safeParse(req.query);
-  const emprise = d.success ? lireEmprise(d.data.bbox) : null;
+  const d = demandeCompte.safeParse(req.query);
+  let emprise = d.success ? lireEmprise(d.data.bbox) : null;
   const filtre = d.success ? lireFiltreClasse(d.data.propriete, d.data.valeurs) : undefined;
   if (!coucheId.success || !d.success || !emprise || filtre === undefined) {
     return erreur(res, 400, "invalid_input", "Version, emprise (ouest,sud,est,nord en WGS 84, bornée) et filtre éventuel attendus.", { champs: ["version", "bbox", "propriete", "valeurs"] });
   }
-  const r = await compterObjets(req.user!.id, coucheId.data, d.data.version, emprise, filtre);
+  let contour: string | null = null;
+  if (d.data.zone !== undefined || d.data.jeu !== undefined) {
+    const espaceId = (await espacePersonnel(req.user!.id)).id;
+    const zone = d.data.jeu !== undefined ? (await lireJeu(espaceId, d.data.jeu, req.user!.id))?.contour ?? null : await zoneActive(espaceId, d.data.zone!);
+    if (!zone) return introuvable(res);
+    const b = bornageZone(zone.emprise);
+    if (!b.ok) return erreur(res, 400, "invalid_input", "Zone au-delà de la limite d'une lecture.", { motifs: [b.motif] });
+    contour = zone.geojson;
+    emprise = zone.emprise;
+  }
+  const r = await compterObjets(req.user!.id, coucheId.data, d.data.version, emprise, filtre, undefined, undefined, undefined, contour);
   if (r === null) return introuvable(res);
   if (r === "filtre-refuse") return erreur(res, 400, "invalid_input", "Propriété de filtre non exposée par la couche.", { champs: ["propriete"] });
   res.setHeader("Cache-Control", "private, no-store");
@@ -172,26 +223,50 @@ jeuxContexteRouter.put("/contexte/gabarits/:id", exiger, async (req, res) => {
 // ——— Jeux ———
 
 type LigneJeu = { id: string; nom: string; gabarit_id: string | null; lon: number | null; lat: number | null; motif_centre: string | null;
-  origine_centre: string; cote_m: number; site_prive: boolean; revision: number; proprietaire_id: string; modifie_le: string };
-const COLONNES_JEU = "id, nom, gabarit_id, ST_X(centre) AS lon, ST_Y(centre) AS lat, motif_centre, origine_centre, cote_m, site_prive, revision, proprietaire_id, modifie_le";
+  origine_centre: string; cote_m: number; site_prive: boolean; revision: number; proprietaire_id: string; modifie_le: string;
+  contour: string | null; zone_id: string | null; zone_nom: string | null; zone_etat: string | null; zone_meme_contour: boolean | null };
+const COLONNES_JEU = `j.id, j.nom, j.gabarit_id, ST_X(j.centre) AS lon, ST_Y(j.centre) AS lat, j.motif_centre, j.origine_centre, j.cote_m, j.site_prive, j.revision,
+  j.proprietaire_id, j.modifie_le, ST_AsGeoJSON(j.contour, 15) AS contour, j.zone_id, z.nom AS zone_nom, z.etat AS zone_etat,
+  ST_HausdorffDistance(z.geom, j.contour) < 1e-9 AS zone_meme_contour`;
 
 /** Jeu lu : son centre est absent (`null`, avec `motifCentre`) si le site dont il venait a été supprimé. */
 type JeuLu = Omit<JeuContexte, "centre"> & { centre: JeuContexte["centre"] | null };
 
+/**
+ * Zone d'un jeu, comparée au contour copié : à jour, changée depuis, ou plus disponible (archivée ou supprimée). La
+ * comparaison porte sur la géométrie (à 1e-9° près) : renommer la zone ne la dit pas changée.
+ */
+export function etatZone(zoneId: string | null, etat: string | null, memeContour: boolean | null): "a-jour" | "changee" | "absente" {
+  if (zoneId === null || etat !== "active") return "absente";
+  return memeContour ? "a-jour" : "changee";
+}
+
+/** Emprise d'un jeu lu : contour de sa zone, sinon carré centré ; ou le motif qui l'empêche. */
+function empriseDuJeu(j: { readonly jeu: JeuLu; readonly motifCentre: string | null; readonly contour: ContourZone | null }):
+  { ok: true; emprise: EmpriseContexte } | { ok: false; motif: string } {
+  if (j.jeu.origineCentre === "zone") return bornageZone(j.contour?.emprise ?? null);
+  return j.jeu.centre ? bornageCarre(j.jeu.centre, j.jeu.coteM) : { ok: false, motif: j.motifCentre ?? "centre-invalide" };
+}
+
 async function lireJeu(espaceId: string, id: string, userId: string, ex?: Executeur) {
-  const [l] = await requete<LigneJeu>(`SELECT ${COLONNES_JEU} FROM geodata_jeux_contexte WHERE id = $1 AND espace_id = $2`, [id, espaceId], ex);
+  const [l] = await requete<LigneJeu>(`SELECT ${COLONNES_JEU} FROM geodata_jeux_contexte j
+    LEFT JOIN geodata_zones z ON z.id = j.zone_id AND z.espace_id = j.espace_id WHERE j.id = $1 AND j.espace_id = $2`, [id, espaceId], ex);
   if (!l) return null;
   const couches = await requete<{ couche_id: string; version_id: string; plafond: number; filtre: unknown; titre_enregistre: string | null }>(
     "SELECT couche_id, version_id, plafond, filtre, titre_enregistre FROM geodata_jeux_contexte_couches WHERE jeu_id = $1 ORDER BY rang", [id], ex);
+  const origineCentre = ORIGINES_CENTRE.find((o) => o === l.origine_centre) ?? "vue";
+  // Le contour ne compte que pour un jeu borné par une zone.
+  const contour = origineCentre === "zone" ? versContour(l.contour, l.zone_id) : null;
   const jeu: JeuLu = {
-    nom: l.nom, gabaritId: l.gabarit_id, origineCentre: l.origine_centre === "site" ? "site" : "vue", coteM: Number(l.cote_m),
+    nom: l.nom, gabaritId: l.gabarit_id, origineCentre, coteM: Number(l.cote_m), zoneId: contour ? l.zone_id : null,
     centre: l.lon === null || l.lat === null ? null : { repere: "geographic", longitude: Number(l.lon), latitude: Number(l.lat) },
     couches: couches.map((c) => ({ coucheId: c.couche_id, versionId: c.version_id, plafond: Number(c.plafond), filtre: (c.filtre ?? null) as CoucheJeu["filtre"] })),
   };
   // T12-7 : nom de chaque couche à l'enregistrement, interne ; rendu seulement pour une couche vraiment retirée.
   const titresEnregistres = new Map(couches.flatMap((c) => c.titre_enregistre ? [[cleCouche(c.couche_id, c.version_id), c.titre_enregistre] as const] : []));
   return { id: l.id, revision: Number(l.revision), sitePrive: l.site_prive, modifieLe: l.modifie_le, jeu, motifCentre: l.motif_centre,
-    centre: jeu.centre ? centreRendu({ centre: jeu.centre }, l.site_prive, l.proprietaire_id === userId) : null, titresEnregistres };
+    centre: jeu.centre ? centreRendu({ centre: jeu.centre }, l.site_prive, l.proprietaire_id === userId) : null, titresEnregistres,
+    contour, zone: contour ? { nom: l.zone_nom, etat: etatZone(l.zone_id, l.zone_etat, l.zone_meme_contour) } : null };
 }
 
 const cleCouche = (coucheId: string, versionId: string) => `${coucheId}@${versionId}`;
@@ -226,6 +301,8 @@ export async function couchesRetirees(couches: readonly { coucheId: string; vers
 const rendu = async (j: NonNullable<Awaited<ReturnType<typeof lireJeu>>>) => ({
   id: j.id, revision: j.revision, sitePrive: j.sitePrive, modifieLe: j.modifieLe,
   ...j.jeu, centre: j.centre, motifCentre: j.motifCentre,
+  // GEO-479 : contour copié, nom et état de la zone ; un jeu n'est lu que dans l'espace de son auteur.
+  zone: j.contour && j.zone ? { ...j.zone, contour: JSON.parse(j.contour.geojson) as unknown } : null,
   couchesRetirees: [...(await couchesRetirees(j.jeu.couches, j.titresEnregistres))].map(([coucheId, titreEnregistre]) => ({ coucheId, titreEnregistre })),
 });
 
@@ -234,15 +311,16 @@ const rendu = async (j: NonNullable<Awaited<ReturnType<typeof lireJeu>>>) => ({
  * version (même 404 qu'objets-emprise), et filtre sur une propriété exposée. `nouveau` : un gabarit archivé ne prépare
  * plus de nouveau jeu, mais un jeu existant qui le désigne déjà reste enregistrable.
  */
-async function controlerJeu(userId: string, corps: unknown, gabaritAvant: string | null | undefined):
+async function controlerJeu(userId: string, corps: unknown, gabaritAvant: string | null | undefined, zone: ContourZone | null):
   Promise<{ ok: true; jeu: JeuContexte; titres: Map<string, string> } | { ok: false; statut: 400 | 404; motifs?: readonly string[] }> {
   const brut = (corps ?? {}) as Record<string, unknown>;
   const gid = typeof brut["gabaritId"] === "string" ? brut["gabaritId"] : null;
   const gabarit = gid && RE_UUID.test(gid) ? await lireGabarit(gid) : null;
-  const v = validerJeu(corps, gabarit, gabaritAvant === undefined || gabaritAvant !== gid);
+  const v = validerJeu(corps, gabarit, gabaritAvant === undefined || gabaritAvant !== gid, zone?.emprise ?? null);
   if (!v.ok) return { ok: false, statut: 400, motifs: v.motifs };
+  const contour = v.jeu.origineCentre === "zone" ? zone!.geojson : null;
   for (const c of v.jeu.couches) {
-    const r = await compterObjets(userId, c.coucheId, c.versionId, v.emprise, c.filtre);
+    const r = await compterObjets(userId, c.coucheId, c.versionId, v.emprise, c.filtre, undefined, undefined, undefined, contour);
     if (r === null) return { ok: false, statut: 404 };
     if (r === "filtre-refuse") return { ok: false, statut: 400, motifs: ["filtre-refuse"] };
   }
@@ -257,11 +335,23 @@ async function controlerJeu(userId: string, corps: unknown, gabaritAvant: string
 
 /**
  * Corps d'un PUT : l'écran renvoie le jeu lu ; ses champs de lecture (`id`, `revision`, `sitePrive`, `modifieLe`,
- * `motifCentre`, `couchesRetirees`) sont ignorés. Un nom de couche n'est jamais pris de l'écran (T12-7).
+ * `motifCentre`, `couchesRetirees`, `zone`) sont ignorés : le contour d'une zone n'est jamais pris de l'écran. Un nom de couche n'est jamais pris de l'écran (T12-7).
  */
 export function saisieDeCorps(corps: Record<string, unknown>, idAdresse: string): { ok: true; saisie: Record<string, unknown> } | { ok: false } {
-  const { id, revision: _r, sitePrive: _s, modifieLe: _m, motifCentre: _c, couchesRetirees: _t, ...saisie } = corps;
+  const { id, revision: _r, sitePrive: _s, modifieLe: _m, motifCentre: _c, couchesRetirees: _t, zone: _z, ...saisie } = corps;
   return id !== undefined && id !== idAdresse ? { ok: false } : { ok: true, saisie };
+}
+
+/**
+ * Contour écrit pour un jeu borné par une zone : celui déjà copié tant que le jeu garde la même zone (ou une zone
+ * supprimée) et que l'écran ne demande pas de le reprendre ; sinon celui de la zone, relue dans l'espace du compte.
+ * `null` : autre origine, ou zone introuvable (le modèle refuse alors le jeu, motif `zone-absente`).
+ */
+async function contourDuJeu(espaceId: string, saisie: Record<string, unknown>, avant: ContourZone | null, reprendre: boolean, ex?: Executeur): Promise<ContourZone | null> {
+  if (saisie["origineCentre"] !== "zone") return null;
+  const zoneId = typeof saisie["zoneId"] === "string" ? saisie["zoneId"] : null;
+  if (avant && avant.zoneId === zoneId && !reprendre) return avant;
+  return zoneId ? zoneActive(espaceId, zoneId, ex, ex !== undefined) : null;
 }
 
 type Point = { readonly longitude: number; readonly latitude: number };
@@ -280,11 +370,12 @@ export interface LienSite { readonly siteId: string | null; readonly centreSite:
  *    un site ne déplace jamais un jeu, seul un recentrage explicite (nouveau centre du site envoyé) le fait.
  * 2. Sinon, origine « site » : le centre est celui du site actif, calculé par le serveur ; un centre envoyé différent est
  *    refusé (`site-change`), sans site actif (`site-introuvable`).
- * 3. Sinon (origine « vue », vrai déplacement) : centre envoyé, aucun lien.
+ * 3. Sinon (origine « vue », vrai déplacement) : centre envoyé, aucun lien. Origine « zone » : centre du rectangle qui
+ *    entoure la zone, calculé par le serveur, aucun lien au site.
  */
 export function centreDuJeu(jeu: JeuContexte, avant: LienSite | null, siteActif: { id: string; centre: Point } | null):
   { ok: true; centre: Point; lien: LienSite } | { ok: false; motif: "site-introuvable" | "site-change" } {
-  if (avant?.siteId && avant.centreSite && proche(jeu.centre, avant.centreSite)) return { ok: true, centre: avant.centreSite, lien: avant };
+  if (jeu.origineCentre !== "zone" && avant?.siteId && avant.centreSite && proche(jeu.centre, avant.centreSite)) return { ok: true, centre: avant.centreSite, lien: avant };
   if (jeu.origineCentre === "site") {
     if (!siteActif) return { ok: false, motif: "site-introuvable" };
     if (!proche(jeu.centre, siteActif.centre)) return { ok: false, motif: "site-change" };
@@ -306,6 +397,17 @@ async function siteActifDe(ex: Executeur, espaceId: string): Promise<{ id: strin
   return { id: s.id, centre: { longitude: c.lon, latitude: c.lat } };
 }
 
+/**
+ * Jeu tel qu'il s'écrit : centre et côté mesurés par le serveur sur la zone quand elle borne le jeu (jamais ceux de
+ * l'écran, côté arrondi au mètre supérieur) ; une zone disparue ou agrandie au-delà de la limite entre le contrôle et l'écriture est refusée.
+ */
+function bornageEcrit(jeu: JeuContexte, zone: ContourZone | null): JeuContexte {
+  if (jeu.origineCentre !== "zone") return jeu;
+  const b = bornageZone(zone?.emprise ?? null);
+  if (!b.ok) throw new RefusJeu(400, [b.motif]);
+  return { ...jeu, centre: b.mesure.centre, coteM: Math.ceil(b.mesure.coteM) };
+}
+
 export class RefusJeu extends Error {
   constructor(readonly statut: 400 | 404 | 409, readonly motifs: readonly string[] = []) { super("refus"); }
 }
@@ -315,11 +417,11 @@ export class RefusJeu extends Error {
  * révision attend), puis le jeu est revalidé contre lui. Un gabarit archivé ne peut plus être rattaché, sauf au jeu qui
  * le désignait déjà (`gabaritAvant`, relu sous verrou) ; un côté maximal abaissé entre-temps est vu.
  */
-export async function verifierGabarit(ex: Executeur, jeu: JeuContexte, gabaritAvant: string | null | undefined): Promise<void> {
+export async function verifierGabarit(ex: Executeur, jeu: JeuContexte, gabaritAvant: string | null | undefined, empriseZone: EmpriseContexte | null = null): Promise<void> {
   if (jeu.gabaritId === null) return;
   const [l] = await requete<LigneGabarit>(`SELECT ${COLONNES_GABARIT} FROM geodata_gabarits_contexte WHERE id = $1 FOR SHARE`, [jeu.gabaritId], ex);
   if (!l) throw new RefusJeu(400, ["gabarit-introuvable"]);
-  const v = validerJeu(jeu, versGabarit(l), gabaritAvant !== jeu.gabaritId);
+  const v = validerJeu(jeu, versGabarit(l), gabaritAvant !== jeu.gabaritId, empriseZone);
   if (!v.ok) throw new RefusJeu(400, v.motifs);
 }
 
@@ -385,11 +487,11 @@ function attributionFicheOsm(): { attribution: string; liens: { copyright: strin
 }
 
 async function etatsDuJeu(userId: string, j: NonNullable<Awaited<ReturnType<typeof lireJeu>>>) {
-  const b = j.jeu.centre ? bornageCarre(j.jeu.centre, j.jeu.coteM) : { ok: false as const, motif: j.motifCentre ?? "centre-invalide" };
+  const b = empriseDuJeu(j);
   const couches: { coucheId: string; versionId: string; titre: string | null; titreEnregistre: string | null; role: RoleCoucheContexte | null; etat: EtatCoucheJeu }[] = [];
   const retirees = await couchesRetirees(j.jeu.couches, j.titresEnregistres);
   for (const c of j.jeu.couches) {
-    const r = b.ok ? await compterObjets(userId, c.coucheId, c.versionId, b.emprise, c.filtre) : null;
+    const r = b.ok ? await compterObjets(userId, c.coucheId, c.versionId, b.emprise, c.filtre, undefined, undefined, undefined, j.contour?.geojson ?? null) : null;
     const compte: CompteObjets = r === null ? { etat: "non-evalue", motif: b.ok ? "couche-non-lisible" : b.motif }
       : r === "filtre-refuse" ? { etat: "non-evalue", motif: "filtre-refuse" } : r;
     const l = await coucheLisible(userId, c.coucheId, c.versionId);
@@ -400,7 +502,7 @@ async function etatsDuJeu(userId: string, j: NonNullable<Awaited<ReturnType<type
   // Attribution OpenStreetMap : celle de la fiche de source, dès qu'une couche OSM figure au jeu (un nombre tiré d'OSM
   // est montré, comptage compris) ; aucune valeur de repli dans le code (GEO-OSM P3-1).
   const attributionOsm = j.jeu.couches.some((c) => coucheOsmDeId(c.coucheId)) ? attributionFicheOsm() : null;
-  return { emprise: j.centre && b.ok ? b.emprise : null, couches, resume: resumeJeu(couches.map((c) => c.etat)), attributionOsm };
+  return { emprise: j.centre && b.ok ? b.emprise : null, borneParZone: j.contour !== null, couches, resume: resumeJeu(couches.map((c) => c.etat)), attributionOsm };
 }
 
 /** État de chaque couche, recompté maintenant ; une couche devenue illisible est « non évaluée », jamais révélée. */
@@ -477,31 +579,42 @@ jeuxContexteRouter.post("/contexte/jeux/:id/import", async (req, res) => {
   if (!etat.emprise) return conflit(decision.couches.map((c) => c.coucheId));
   const lues: Record<string, unknown>[] = [];
   let objets = 0;
+  const contour = j.contour?.geojson ?? null;
   // Cache OSM de l'espace du demandeur seulement (GEO-OSM) ; attribution et licence de la fiche de source.
   const stockage = decision.couches.some((c) => coucheOsmDeId(c.coucheId)) ? stockagePg((await espacePersonnel(userId)).id) : null;
   for (const c of decision.couches) {
     const osm = coucheOsmDeId(c.coucheId);
     if (osm) {
       const mailles = maillesDeEmprise(etat.emprise, MAILLES_MAX_EMPRISE_OSM) ?? [];
-      const r = reponseObjetsEmpriseOsm(osm, c.versionId, etat.emprise, await stockage!.lire(osm, mailles), c.plafond, new Date(), ficheOsm(), c.filtre);
+      const r = reponseObjetsEmpriseOsm(osm, c.versionId, etat.emprise, await stockage!.lire(osm, mailles), contour ? Number.MAX_SAFE_INTEGER : c.plafond, new Date(), ficheOsm(), c.filtre);
       if (r.statut !== 200) return conflit([c.coucheId]);
-      objets += Array.isArray(r.corps["objets"]) ? r.corps["objets"].length : 0;
-      lues.push({ ...r.corps, plafond: c.plafond, filtre: c.filtre });
+      let retenus = (Array.isArray(r.corps["objets"]) ? r.corps["objets"] : []) as { code: string; geometrie: unknown }[];
+      if (contour) {
+        const codes = await codesDansContour(retenus, contour);
+        retenus = retenus.filter((o) => codes.has(o.code));
+        if (retenus.length > c.plafond) return conflit([c.coucheId]);
+      }
+      objets += retenus.length;
+      lues.push({ ...r.corps, objets: retenus, plafond: c.plafond, filtre: c.filtre });
       continue;
     }
     const lisible = await coucheLisibleEmprise(userId, c.coucheId, c.versionId);
-    const corps = lisible ? await objetsPublies(lisible, c.coucheId, c.versionId, etat.emprise, c.filtre, c.plafond) : "au-dela";
+    const corps = lisible ? await objetsPublies(lisible, c.coucheId, c.versionId, etat.emprise, c.filtre, c.plafond, contour) : "au-dela";
     if (corps === "au-dela") return conflit([c.coucheId]);
     objets += corps.objets.length;
     lues.push({ ...corps, plafond: c.plafond, filtre: c.filtre });
   }
   await journal(userId, "contexte.jeu.importe", id.data, "succes", { couches: lues.length, objets });
   res.setHeader("Cache-Control", "private, no-store");
-  res.json({ jeu: { id: j.id, revision: j.revision, nom: j.jeu.nom }, lueLe: new Date().toISOString(), couches: lues });
+  // L'appelant sait que le jeu est borné par une zone, jamais laquelle : ni son nom ni son contour ne partent.
+  res.json({ jeu: { id: j.id, revision: j.revision, nom: j.jeu.nom, borneParZone: j.contour !== null }, lueLe: new Date().toISOString(), couches: lues });
 });
 
 jeuxContexteRouter.post("/contexte/jeux", async (req, res) => {
-  const v = await controlerJeu(req.user!.id, req.body, undefined);
+  const saisie = (req.body ?? {}) as Record<string, unknown>;
+  // Seul un jeu borné par une zone lit la base avant le contrôle de la saisie.
+  const zoneLue = saisie["origineCentre"] === "zone" ? await contourDuJeu((await espacePersonnel(req.user!.id)).id, saisie, null, false) : null;
+  const v = await controlerJeu(req.user!.id, saisie, undefined, zoneLue);
   if (!v.ok) return refus(res, v);
   const espaceId = (await espacePersonnel(req.user!.id)).id;
   const id = newUuidV7();
@@ -516,13 +629,18 @@ jeuxContexteRouter.post("/contexte/jeux", async (req, res) => {
       const [n] = await requete<{ n: string }>("SELECT count(*) AS n FROM geodata_jeux_contexte WHERE espace_id = $1", [espaceId], client);
       if (Number(n?.n ?? 0) >= JEUX_CONTEXTE_MAX_PAR_ESPACE) throw new RefusJeu(409, ["plafond-de-jeux"]);
       const site = j.origineCentre === "site" ? await siteActifDe(client, espaceId) : null;
-      await verifierGabarit(client, j, undefined);
-      const c = centreDuJeu(j, null, site);
+      // Zone relue et verrouillée : le contour copié est celui de la zone à cet instant.
+      const zone = await contourDuJeu(espaceId, saisie, null, false, client);
+      await verifierGabarit(client, j, undefined, zone?.emprise ?? null);
+      const b = bornageEcrit(j, zone);
+      const c = centreDuJeu(b, null, site);
       if (!c.ok) throw new RefusJeu(400, [c.motif]);
-      await client.query(`INSERT INTO geodata_jeux_contexte (id, espace_id, proprietaire_id, nom, gabarit_id, centre, origine_centre, cote_m, site_prive, site_id, centre_site)
+      await client.query(`INSERT INTO geodata_jeux_contexte (id, espace_id, proprietaire_id, nom, gabarit_id, centre, origine_centre, cote_m, site_prive, site_id, centre_site, contour, zone_id)
         VALUES ($1, $2, $3, $4, $5, ST_SetSRID(ST_MakePoint($6, $7), 4326), $8, $9, $10, $11,
-          CASE WHEN $11::uuid IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint($6, $7), 4326) END)`,
-        [id, espaceId, req.user!.id, j.nom.trim(), j.gabaritId, c.centre.longitude, c.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant(), c.lien.siteId]);
+          CASE WHEN $11::uuid IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint($6, $7), 4326) END,
+          ST_SetSRID(ST_GeomFromGeoJSON($12), 4326), $13)`,
+        [id, espaceId, req.user!.id, j.nom.trim(), j.gabaritId, c.centre.longitude, c.centre.latitude, j.origineCentre, b.coteM, sitePriveActifCourant(), c.lien.siteId,
+          zone?.geojson ?? null, zone?.zoneId ?? null]);
       await ecrireCouches(client, id, espaceId, j.couches, v.titres);
     });
   } catch (e) {
@@ -537,16 +655,18 @@ jeuxContexteRouter.post("/contexte/jeux", async (req, res) => {
 
 jeuxContexteRouter.put("/contexte/jeux/:id", async (req, res) => {
   const id = identifiantJeu.safeParse(req.params["id"]);
-  const { revisionAttendue: rev, ...brut } = (req.body ?? {}) as Record<string, unknown>;
+  const { revisionAttendue: rev, reprendreContour, ...brut } = (req.body ?? {}) as Record<string, unknown>;
   const r = revisionAttendue.safeParse(rev);
   if (!id.success) return introuvable(res);
   if (!r.success) return erreur(res, 400, "invalid_input", "Révision attendue obligatoire.", { champs: ["revisionAttendue"] });
+  // GEO-479 : geste explicite « Reprendre le contour de la zone » ; sans lui, le contour enregistré reste.
+  if (reprendreContour !== undefined && typeof reprendreContour !== "boolean") return erreur(res, 400, "invalid_input", "Reprise du contour : vrai ou faux.", { champs: ["reprendreContour"] });
   const corps = saisieDeCorps(brut, id.data);
   if (!corps.ok) return erreur(res, 400, "invalid_input", "Identifiant du corps différent de celui de l'adresse.", { champs: ["id"] });
   const espaceId = (await espacePersonnel(req.user!.id)).id;
   const avant = await lireJeu(espaceId, id.data, req.user!.id);
   if (!avant) return introuvable(res);
-  const v = await controlerJeu(req.user!.id, corps.saisie, avant.jeu.gabaritId);
+  const v = await controlerJeu(req.user!.id, corps.saisie, avant.jeu.gabaritId, await contourDuJeu(espaceId, corps.saisie, avant.contour, reprendreContour === true));
   if (!v.ok) return refus(res, v);
   const j = v.jeu;
   let ecrit: boolean;
@@ -559,8 +679,11 @@ jeuxContexteRouter.put("/contexte/jeux/:id", async (req, res) => {
         `SELECT gabarit_id, revision, site_id, ST_X(centre_site) AS sx, ST_Y(centre_site) AS sy
            FROM geodata_jeux_contexte WHERE id = $1 AND espace_id = $2 FOR UPDATE`, [id.data, espaceId], client);
       if (!ligne || Number(ligne.revision) !== r.data) return false;
-      await verifierGabarit(client, j, ligne.gabarit_id);
-      const c = centreDuJeu(j, {
+      // La révision tient : le contour déjà copié est toujours celui lu avant.
+      const zone = await contourDuJeu(espaceId, corps.saisie, avant.contour, reprendreContour === true, client);
+      await verifierGabarit(client, j, ligne.gabarit_id, zone?.emprise ?? null);
+      const b = bornageEcrit(j, zone);
+      const c = centreDuJeu(b, {
         siteId: ligne.site_id,
         centreSite: ligne.sx === null || ligne.sy === null ? null : { longitude: Number(ligne.sx), latitude: Number(ligne.sy) },
       }, site);
@@ -570,9 +693,11 @@ jeuxContexteRouter.put("/contexte/jeux/:id", async (req, res) => {
       await client.query(`UPDATE geodata_jeux_contexte SET nom = $4, gabarit_id = $5, motif_centre = NULL,
           centre = ST_SetSRID(ST_MakePoint($6, $7), 4326),
           centre_site = CASE WHEN $11::uuid IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint($6, $7), 4326) END,
-          origine_centre = $8, cote_m = $9, site_prive = site_prive OR $10, site_id = $11, revision = revision + 1, modifie_le = now()
+          origine_centre = $8, cote_m = $9, site_prive = site_prive OR $10, site_id = $11,
+          contour = ST_SetSRID(ST_GeomFromGeoJSON($12), 4326), zone_id = $13, revision = revision + 1, modifie_le = now()
         WHERE id = $1 AND espace_id = $2 AND revision = $3`,
-        [id.data, espaceId, r.data, j.nom.trim(), j.gabaritId, c.centre.longitude, c.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant(), c.lien.siteId]);
+        [id.data, espaceId, r.data, j.nom.trim(), j.gabaritId, c.centre.longitude, c.centre.latitude, j.origineCentre, b.coteM, sitePriveActifCourant(), c.lien.siteId,
+          zone?.geojson ?? null, zone?.zoneId ?? null]);
       await ecrireCouches(client, id.data, espaceId, j.couches, v.titres);
       return true;
     });

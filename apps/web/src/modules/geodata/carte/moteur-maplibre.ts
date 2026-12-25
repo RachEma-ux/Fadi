@@ -732,11 +732,11 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
         const zones = anneau ? habillage?.zonesNonLues ?? [] : [];
         (carte.getSource(CALQUE_BORNAGE) as GeoJSONSource).setData({ type: "FeatureCollection", features: anneau ? [
           ...zones.map(([o, s, e, n]) => ({ type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: [[[o, s], [e, s], [e, n], [o, n], [o, s]]] } })),
-          { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: anneau.map(([lon, lat]) => [lon, lat]) } },
+          ...[anneau, ...(habillage?.anneaux ?? [])].map((a) => ({ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: a.map(([lon, lat]) => [lon, lat]) } })),
         ] : [] });
         etiquetteBornage?.remove();
         etiquetteBornage = null;
-        const coin = anneau?.[3];
+        const coin = anneau ? habillage?.coin ?? anneau[3] : undefined;
         if (coin && habillage?.etiquette) {
           const el = document.createElement("div");
           el.className = "gd-bornage-etiquette";

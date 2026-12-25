@@ -37,7 +37,7 @@ import { PanneauCollection, useCollection, type ModeCollection } from "./panneau
 import { BarreTerritoriale } from "./panneaux/BarreTerritoriale";
 import { AVIS_IMPRESSION_BLOQUEE, FicheObjet, imprimerFiche, refusImpressionFiche } from "./panneaux/FicheTerritoriale";
 import { GestionDonnees, rangementDepuis } from "./panneaux/donnees";
-import { MiseADisposition, type LegendeBornage } from "./panneaux/MiseADisposition";
+import { MiseADisposition, type BrouillonJeu, type LegendeBornage } from "./panneaux/MiseADisposition";
 import { AdministrationRoles } from "./panneaux/AdministrationRoles";
 import { AdministrationSources } from "./panneaux/AdministrationSources";
 import { AdministrationVersions } from "./panneaux/AdministrationVersions";
@@ -182,6 +182,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // Outils, tracé et zones d'étude (P6 : domaine D6 extrait, `etat/useOutilsZones.ts`).
   const { outil, setOutil, trace, setTrace, tracePret, setTracePret, zones, zonesLues, zonesLimite, zoneFiltre, setZoneFiltre, derniereZone,
     codesZone, setCodesZone, analysesIds, chargerZones, zoneActive } = useOutilsZones();
+  // GEO-479 : jeu de contexte en préparation pendant le dessin de sa zone ; au téléphone, le panneau se rouvre à la zone enregistrée.
+  const brouillonJeu = useRef<BrouillonJeu | null>(null);
   // Terrain haute résolution (TER-05) : état gardé par la page, les couches restent affichées panneau fermé.
   const terrain = useTerrain(() => moteur.current?.emprise() ?? null);
   const terrainRef = useRef(terrain);
@@ -1275,6 +1277,12 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   finirTraceRef.current = finirTrace;
   /** Tracé saisi au clavier : le tracé en cours sur la carte est abandonné, puis le tracé saisi suit le chemin commun. */
   const tracerParCoordonnees = (t: TraceSaisi) => { moteur.current?.annulerTrace(); finirTrace(t.outil, t.sommets, "coordonnees"); };
+  useEffect(() => {
+    const b = brouillonJeu.current;
+    if (!b || !zones.some((z) => z.nature === "zone" && !b.zonesConnues.includes(z.id))) return;
+    setOnglet("disposition"); setPanneauOuvert(true);
+    if (estTelephone()) setVolet(null);
+  }, [zones]);
   const choisirOutil = (o: OutilCarte) => { setOutil(o); const v = voletDeOutil(o); if (v) { setConsigneEcartee(true); setVolet(v); if (estTelephone()) setPanneauOuvert(false); } };
   /** Panneau Terrain (TER-05, Alt+H) ; altitude au point (Alt+O) et profil (Alt+U) : outils de la carte, panneau ouvert. */
   const basculerTerrain = () => { if (volet === "terrain") { setVolet(null); if (outilTerrain(outil)) setOutil("navigation"); } else afficherVolet("terrain"); };
@@ -1785,7 +1793,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
                 onDeplacer={(id, s) => setComposition((c) => deplacerCouche(c, id, s))} onRetirer={(id) => setComposition((c) => retirerCouche(c, id))} onStyle={changerStyle} onTable={setCoucheTable} />}
               {onglet === "legende" && <PanneauLegende legendes={legendesCarte} couches={couchesConnues} onRetour={id => montrerCouche(id, "couches")} />}
               {onglet === "disposition" && <MiseADisposition site={siteSource?.geometrie ?? null} vue={{ lon: composition.camera.lon, lat: composition.camera.lat }}
-                sitePriveActif={sitePriveActif} onBornage={(anneau, habillage, legende) => { moteur.current?.afficherBornage?.(anneau, habillage); setLegendeBornage(anneau ? legende ?? null : null); }} />}
+                sitePriveActif={sitePriveActif} zones={zones} brouillon={brouillonJeu} onDessinerZone={() => choisirOutil("zone")} onBornage={(anneau, habillage, legende) => { moteur.current?.afficherBornage?.(anneau, habillage); setLegendeBornage(anneau ? legende ?? null : null); }} />}
           </div>
         </aside>}
         <main className="gd-carte" aria-label="Carte" data-gd-zoom={zoomCarte.toFixed(2)}>

@@ -212,4 +212,8 @@ export interface HabillageBornage {
   readonly etiquette: string;
   /** Emprises [ouest, sud, est, nord] des mailles OpenStreetMap non lues du bornage. */
   readonly zonesNonLues: readonly (readonly [number, number, number, number])[];
+  /** GEO-479 : autres anneaux du contour d'une zone (trous, parties), tracés comme le premier. */
+  readonly anneaux?: readonly (readonly (readonly [number, number])[])[];
+  /** Angle de l'étiquette ; sans lui, le quatrième sommet de l'anneau (angle nord-ouest d'un carré). */
+  readonly coin?: readonly [number, number];
 }

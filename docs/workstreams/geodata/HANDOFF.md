@@ -18,6 +18,13 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-jeu-zone`,
+  posée sur `-credit-reunion`. Migration 0164 (contour copié et référence de la zone). Essais du modèle, des routes et des
+  écrans, recette `geodata-jeux-contexte`. Prochaine action : relecture, PR après `-credit-reunion`.
+
+- **Crédit entier d'un relief ancien, X-377 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-credit-reunion`, qui
+  réunit `-comparaison` et `-suite-3`. Un relief posé avant son crédit entier invite à le recharger.
+
 - **Comparaison MNT et MNS, GEO-245 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-comparaison`, posée sur
   `-fabrication`. Section pliée du volet Terrain : hauteur au-dessus du sol au point, dans la vue et en couche, au pas le
   plus grossier des deux jeux. Prochaine action : relecture, PR après `-fabrication`.

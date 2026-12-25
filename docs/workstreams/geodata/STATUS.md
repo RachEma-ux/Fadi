@@ -11,6 +11,13 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** — un jeu mis à disposition peut être borné par une zone
+  du compte. Son rectangle est mesuré au serveur ; une zone plus grande que le gabarit est refusée avec sa mesure, jamais
+  réduite. Le contour est copié dans le jeu : une zone modifiée ensuite est signalée et ne change le jeu que par le geste
+  « Reprendre le contour de la zone ». Studio 05 lit seulement que le jeu est borné par une zone, ni son nom ni son
+  contour. **Vérifié localement** : voir HANDOFF. **Non joué ici** : DB-3 (CI). **Limite** : une étude Studio 05 qui porte
+  cette mention n'est pas relue par une version antérieure du code.
+
 - **Comparaison MNT et MNS, GEO-245 (25 décembre 2026)** — la hauteur au-dessus du sol est l'écart entre deux versions
   publiées, calculé à la lecture. Deux références verticales différentes ou non déclarées ne donnent aucune hauteur : rien
   n'est converti. Une altitude absente rend la hauteur « non évaluée » ; un MNS sous le MNT est gardé, compté et montré à

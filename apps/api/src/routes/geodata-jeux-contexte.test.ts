@@ -323,7 +323,7 @@ describe("GeoData — jeux de contexte (T12-2)", () => {
     const demande = { revisionAttendue: 1, couches: [{ coucheId: voirie.coucheId, versionId: voirie.versionId }] };
     const i = await a.post(`${JEUX}/${c.body.id}/import`).send(demande);
     expect(i.status).toBe(200);
-    expect(i.body.jeu).toEqual({ id: c.body.id, revision: 1, nom: "Voirie autour du site" });
+    expect(i.body.jeu).toEqual({ id: c.body.id, revision: 1, nom: "Voirie autour du site", borneParZone: false });
     expect(i.body.couches).toHaveLength(1);
     expect(i.body.couches[0]).toMatchObject({ coucheId: voirie.coucheId, versionId: voirie.versionId, plafond: 2, licence: expect.stringContaining("ODbL") });
     expect(i.body.couches[0].attribution).toBeTruthy();
@@ -396,5 +396,111 @@ describe("GeoData — jeux de contexte (T12-2)", () => {
       await resetTestDatabase(pool, ["projects", "sessions", "users"]);
       await pool.query("DELETE FROM geodata_sources WHERE id = $1", [source]);
     }
+  });
+
+  it("GEO-479 · jeu borné par une zone : contour copié, objets qui la touchent retenus entiers, trou exclu ; privé à son auteur", async () => {
+    const a = await compte("zone-a@example.com");
+    const b = await compte("zone-b@example.com");
+    const ZONES = "/geodata/api/zones", NOM = "Zone témoin GEO-479";
+    const [x, y] = [6.632, 46.519];
+    const anneau = (g: number, d: number) => [[x + g, y + g], [x + d, y + g], [x + d, y + d], [x + g, y + d], [x + g, y + g]];
+    // Zone de 0,01° avec un trou de 0,002° à 0,006°.
+    const z = await a.post(ZONES).send({ nature: "zone", nom: NOM, geometrie: { type: "Polygon", coordinates: [anneau(0, 0.01), anneau(0.002, 0.006).reverse()] } });
+    expect(z.status).toBe(201);
+    const source = "geo-479-" + randomUUID(), versionId = source + "-v1", coucheId = randomUUID();
+    await pool.query("INSERT INTO geodata_sources(id, cle, titre, producteur, theme, couverture) VALUES ($1, $1, 'Essai', 'Essai', 'Essai', 'Essai')", [source]);
+    await pool.query(`INSERT INTO geodata_versions(id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, etat, qualification)
+      VALUES ($1, $2, 'Essai', $3, 'Essai', 'Essai', $4, 'CRS84', 'preparation', 'qualifiee')`, [versionId, source, "e".repeat(64), DROITS_IMPORT_PERSONNEL]);
+    await pool.query("INSERT INTO geodata_couches(id, version_id, titre, type_geometrie, nombre_objets) VALUES ($1, $2, 'Lignes', 'ligne', 4)", [coucheId, versionId]);
+    const ligne = (g: number, d: number) => JSON.stringify({ type: "LineString", coordinates: [[x + g, y + g], [x + d, y + g]] });
+    // dedans ; à cheval sur le bord ; tout entière dans le trou ; hors de la zone (mais dans la même maille de lecture).
+    for (const [code, g] of [["dedans", ligne(0.001, 0.0015)], ["bord", ligne(0.009, 0.012)], ["trou", ligne(0.003, 0.005)], ["dehors", ligne(0.0101, 0.012)]]) {
+      await pool.query("INSERT INTO geodata_objets(couche_id, code, geom, proprietes) VALUES ($1, $2, ST_SetSRID(ST_GeomFromGeoJSON($3), 4326), '{}')", [coucheId, code, g]);
+    }
+    await pool.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = now() WHERE id = $1", [versionId]);
+    try {
+      const saisie = { ...jeu("vue"), nom: "Jeu borné", origineCentre: "zone", zoneId: z.body.id, couches: [{ coucheId, versionId, plafond: 10, filtre: null }] };
+      // La zone d'un autre compte, une zone absente : même refus, rien n'est écrit.
+      for (const [client, zoneId] of [[b, z.body.id], [a, "zone-inconnue"], [a, null]] as const) {
+        const r = await client.post(JEUX).send({ ...saisie, zoneId });
+        expect(r.status).toBe(400);
+        expect(r.body.motifs).toEqual(["zone-absente"]);
+      }
+      const j = await a.post(JEUX).send(saisie);
+      expect(j.status).toBe(201);
+      // Centre et côté mesurés par le serveur, jamais ceux de l'écran.
+      expect(j.body).toMatchObject({ origineCentre: "zone", zoneId: z.body.id, zone: { nom: NOM, etat: "a-jour" } });
+      expect(j.body.centre.longitude).toBeCloseTo(x + 0.005, 9);
+      expect(j.body.coteM).toBe(1112);
+      const url = `${JEUX}/${j.body.id}`;
+      expect((await a.get(`${url}/etat`)).body).toMatchObject({ borneParZone: true, couches: [{ etat: { etat: "prete", disponibles: 2 } }] });
+      const compter = (client: typeof a, q: Record<string, string>) => client.get(`/geodata/api/couches/${coucheId}/objets-emprise/compte`).query({ version: versionId, bbox: `${x},${y},${x + 0.01},${y + 0.01}`, ...q });
+      expect((await compter(a, {})).body.nombre).toBe(3);
+      expect((await compter(a, { zone: z.body.id })).body.nombre).toBe(2);
+      expect((await compter(a, { jeu: j.body.id })).body.nombre).toBe(2);
+      expect((await compter(b, { zone: z.body.id })).status).toBe(404);
+      expect((await compter(b, { jeu: j.body.id })).status).toBe(404);
+      // Import : les objets retenus, entiers ; ni le nom ni le contour de la zone.
+      const demande = { revisionAttendue: 1, couches: [{ coucheId, versionId }] };
+      const i = await a.post(`${url}/import`).send(demande);
+      expect(i.status).toBe(200);
+      expect(i.body.jeu).toEqual({ id: j.body.id, revision: 1, nom: "Jeu borné", borneParZone: true });
+      expect(i.body.couches[0].objets.map((o: { code: string }) => o.code)).toEqual(["bord", "dedans"]);
+      expect(i.body.couches[0].objets[0].geometrie.coordinates[1][0]).toBeCloseTo(x + 0.012, 7);
+      expect(JSON.stringify(i.body)).not.toMatch(/Polygon|témoin|zoneId/);
+      // Second compte : aucun accès au jeu, donc ni nom ni contour.
+      for (const u of [url, `${url}/etat`]) expect((await b.get(u)).status).toBe(404);
+      expect((await b.post(`${url}/import`).send(demande)).status).toBe(404);
+      expect((await b.get(JEUX)).body.jeux).toEqual([]);
+      // Zone renommée : rien n'a changé pour le jeu. Zone redessinée : le contour enregistré reste, l'écran le sait.
+      expect((await a.put(`${ZONES}/${z.body.id}`).send({ revisionAttendue: 1, nom: "Renommée" })).status).toBe(200);
+      expect((await a.get(url)).body.zone).toMatchObject({ nom: "Renommée", etat: "a-jour" });
+      expect((await a.put(`${ZONES}/${z.body.id}`).send({ revisionAttendue: 2, geometrie: { type: "Polygon", coordinates: [anneau(0, 0.01)] } })).status).toBe(200);
+      const lu = (await a.get(url)).body;
+      expect(lu.zone.etat).toBe("changee");
+      expect(lu.zone.contour.coordinates).toHaveLength(2);
+      const garde = await a.put(url).send({ ...lu, revisionAttendue: 1 });
+      expect(garde.body.zone.contour.coordinates).toHaveLength(2);
+      const repris = await a.put(url).send({ ...lu, revisionAttendue: 2, reprendreContour: true });
+      expect(repris.body.zone).toMatchObject({ etat: "a-jour" });
+      expect(repris.body.zone.contour.coordinates).toHaveLength(1);
+      expect((await a.get(`${url}/etat`)).body.couches[0].etat.disponibles).toBe(3);
+      // Zone archivée, puis supprimée : le jeu garde son contour et reste enregistrable.
+      expect((await a.post(`${ZONES}/${z.body.id}/archiver`)).status).toBe(200);
+      expect((await a.get(url)).body.zone.etat).toBe("absente");
+      await pool.query("DELETE FROM geodata_zones WHERE id = $1", [z.body.id]);
+      const sans = (await a.get(url)).body;
+      expect(sans).toMatchObject({ zoneId: null, zone: { nom: null, etat: "absente" } });
+      expect((await a.put(url).send({ ...sans, nom: "Toujours borné", revisionAttendue: 3 })).status).toBe(200);
+      // Retour au carré : le contour ne reste pas en base.
+      const carreSeul = await a.put(url).send({ ...jeu("vue"), couches: saisie.couches, revisionAttendue: 4 });
+      expect(carreSeul.body).toMatchObject({ origineCentre: "vue", zoneId: null, zone: null });
+      expect((await pool.query("SELECT contour, zone_id FROM geodata_jeux_contexte WHERE id = $1", [j.body.id])).rows).toEqual([{ contour: null, zone_id: null }]);
+      // Zone trop grande : refusée, jamais réduite.
+      const grande = await a.post(ZONES).send({ nature: "zone", nom: "Grande", geometrie: { type: "Polygon", coordinates: [anneau(0, 0.03)] } });
+      expect((await a.post(JEUX).send({ ...saisie, zoneId: grande.body.id })).body.motifs).toEqual(["zone-au-dela-de-la-limite"]);
+      const journaux = (await pool.query("SELECT coalesce(details::text, '') AS d FROM geodata_journal WHERE action LIKE 'contexte.%'")).rows;
+      expect(JSON.stringify(journaux)).not.toMatch(/témoin|6\.63|46\.51/);
+    } finally {
+      await resetTestDatabase(pool, ["projects", "sessions", "users"]);
+      await pool.query("DELETE FROM geodata_sources WHERE id = $1", [source]);
+    }
+  });
+
+  it("GEO-479 · couche OpenStreetMap dans une zone : le cache est trié par le contour avant le plafond", async () => {
+    const a = await compte("zone-osm@example.com");
+    const [x, y] = [6.632, 46.519];
+    const z = await a.post("/geodata/api/zones").send({ nature: "zone", nom: "Triangle", geometrie: { type: "Polygon", coordinates: [[[x, y], [x + 0.008, y], [x, y + 0.008], [x, y]]] } });
+    const c = await a.post(JEUX).send({ ...jeu("vue"), origineCentre: "zone", zoneId: z.body.id, couches: [{ ...voirie, plafond: 1 }] });
+    expect(c.status).toBe(201);
+    const route = (code: string, d: number): ObjetOsm => ({ code, geometrie: { type: "LineString", coordinates: [[x + d, y + d], [x + d + 0.0003, y + d]] }, proprietes: { highway: "residential" } });
+    const [u] = (await pool.query<{ id: string }>("SELECT id FROM users WHERE email = $1", ["zone-osm@example.com"])).rows;
+    const stockage = stockagePg((await espacePersonnel(u!.id)).id);
+    // w2 est dans le rectangle de la zone, hors du triangle.
+    for (const m of maillesDeEmprise([x, y, x + 0.008, y + 0.008], MAILLES_MAX_EMPRISE_OSM)!) await stockage.ecrireLue("voirie", m, { etat: "lue", objets: [route("w1", 0.001), route("w2", 0.007)], ecartes: 0, baseOsm: "2026-12-20T00:00:00.000Z" }, new Date(), "a".repeat(64));
+    expect((await a.get(`${JEUX}/${c.body.id}/etat`)).body.couches[0].etat).toMatchObject({ etat: "prete", disponibles: 1 });
+    const i = await a.post(`${JEUX}/${c.body.id}/import`).send({ revisionAttendue: 1, couches: [{ coucheId: voirie.coucheId, versionId: voirie.versionId }] });
+    expect(i.status).toBe(200);
+    expect(i.body.couches[0].objets.map((o: { code: string }) => o.code)).toEqual(["w1"]);
   });
 });

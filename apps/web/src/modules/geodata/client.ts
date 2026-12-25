@@ -788,7 +788,12 @@ export type JeuContexteRecu = Omit<import("@parcours/geodata-model").JeuContexte
   motifCentre: string | null;
   /** T12-7 : nom gardé à l'enregistrement, pour les seules couches vraiment retirées du catalogue (champ de lecture). */
   couchesRetirees?: { coucheId: string; titreEnregistre: string }[];
+  /** GEO-479 : contour copié de la zone qui borne le jeu, son nom et son état (champ de lecture) ; `null` pour un carré. */
+  zone?: ZoneJeuRecue | null;
 };
+export interface ZoneJeuRecue { readonly nom: string | null; readonly etat: "a-jour" | "changee" | "absente"; readonly contour: { readonly type: string; readonly coordinates: unknown } }
+/** Zone d'un compte : une zone active, ou le contour gardé par un jeu enregistré ; seul l'identifiant part. */
+export type ZoneCompte = { readonly zone: string } | { readonly jeu: string } | null;
 export interface ResumeJeuContexteRecu { id: string; nom: string; gabaritId: string | null; origineCentre: string; coteM: number; revision: number; modifieLe: string; couches: number }
 /** Attribution et liens de la fiche de source OSM rendus avec un nombre tiré d'OSM (null sans fiche valide). */
 export interface AttributionFicheRecue { readonly attribution: string; readonly liens: { copyright: string; correction: string } }
@@ -817,8 +822,8 @@ export const apiContexte = {
   },
   /** Compte des objets d'une couche dans l'emprise, arrêté à la limite plus un ; jamais d'objet rendu. */
   compte: (coucheId: string, versionId: string, emprise: readonly [number, number, number, number],
-    filtre: { propriete: string; valeurs: readonly string[] } | null, signal?: AbortSignal) => {
-    const q = new URLSearchParams({ version: versionId, bbox: emprise.map((v) => v.toFixed(7)).join(",") });
+    filtre: { propriete: string; valeurs: readonly string[] } | null, signal?: AbortSignal, zone: ZoneCompte = null) => {
+    const q = new URLSearchParams({ version: versionId, bbox: emprise.map((v) => v.toFixed(7)).join(","), ...(zone ?? {}) });
     // Une valeur par paramètre `valeurs` répété : une valeur réelle peut contenir une virgule.
     if (filtre) { q.set("propriete", filtre.propriete); for (const v of filtre.valeurs) q.append("valeurs", v); }
     return appeler<import("@parcours/geodata-model").CompteObjets & { attributionOsm?: AttributionFicheRecue | null }>(`/couches/${encodeURIComponent(coucheId)}/objets-emprise/compte?${q}`, signal ? { signal } : {});
@@ -834,7 +839,7 @@ export const apiContexte = {
   jeu: (id: string) => appeler<JeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}`),
   etatJeu: (id: string) => appeler<EtatJeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}/etat`),
   creerJeu: (corps: CorpsJeuContexte) => envoyer<JeuContexteRecu>("/contexte/jeux", "POST", corps),
-  enregistrerJeu: (id: string, corps: CorpsJeuContexte & { revisionAttendue: number }) =>
+  enregistrerJeu: (id: string, corps: CorpsJeuContexte & { revisionAttendue: number; reprendreContour?: boolean }) =>
     envoyer<JeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}`, "PUT", corps),
   supprimerJeu: (id: string) => envoyer<undefined>(`/contexte/jeux/${encodeURIComponent(id)}`, "DELETE"),
 };
