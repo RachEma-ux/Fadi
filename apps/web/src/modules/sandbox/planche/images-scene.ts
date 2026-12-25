@@ -56,12 +56,16 @@ async function ecrire(image: ImageBitmap, cote: number, coloris: Coloris | null)
     colorerPixels(d.data, coloris);
     g.putImageData(d, 0, 0);
   }
+  // Moyenne linéaire des pixels, un sur seize : ce que la matière renvoie de lumière (X-357).
+  const somme = [0, 0, 0];
+  let nombre = 0;
+  for (let i = 0; i < d.data.length; i += 64, nombre++) for (let k = 0; k < 3; k++) somme[k]! += (d.data[i + k]! / 255) ** 2.2;
   let translucide = false;
   for (let i = 3; i < d.data.length && !translucide; i += 4) translucide = d.data[i]! < 255;
   const type = translucide ? "image/png" : "image/jpeg";
   const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, type, QUALITE_JPEG));
   if (!blob) throw new Error("canvas");
-  return { octets: new Uint8Array(await blob.arrayBuffer()), type };
+  return { octets: new Uint8Array(await blob.arrayBuffer()), type, moyenne: [somme[0]! / nombre, somme[1]! / nombre, somme[2]! / nombre] };
 }
 
 /** Images de la scène, par matière ; une image partagée (même empreinte, même coloris) n'est écrite qu'une fois. */

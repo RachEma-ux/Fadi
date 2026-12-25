@@ -17,6 +17,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium, devices } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { libererLumiere, retenirLumiere } from "./lib-lumiere.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -30,6 +31,7 @@ const check = (nom, ok, detail = "") => {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true }));
+await retenirLumiere(context);
 const page = await context.newPage();
 page.setDefaultTimeout(60000);
 const erreurs = [];
@@ -93,6 +95,13 @@ await panneau.locator("[data-planche-publication-seul]").waitFor();
 check("sortie « lien » par défaut ; sans organisation, le lien ne s'ouvrira que pour soi", (await panneau.locator("[data-planche-publication-sortie='lien']").getAttribute("aria-checked")) === "true");
 const pasAvant = await page.evaluate(() => window.fadiPlanche.pas());
 
+// --- Lumière des pièces (X-357) : annuler pendant le calcul ne publie rien ------------------------------------------------
+await panneau.locator("[data-planche-commande='envoyer-publication']").click();
+await panneau.locator("[data-planche-lumiere-annuler]").click();
+await panneau.locator("[data-planche-publication='prete']").waitFor();
+check("annulée pendant le calcul de la lumière : rien n'est publié, et c'est dit", (await panneau.locator("[data-planche-publication-item]").count()) === 0 && ((await page.locator("body").textContent()) ?? "").includes("Publication annulée : rien n'a été publié."));
+await libererLumiere(page);
+
 // --- Publier (lien) -----------------------------------------------------------------------------------------------------
 await panneau.locator("[data-planche-commande='envoyer-publication']").click();
 const item = panneau.locator("[data-planche-publication-item][data-actif='oui']").first();
@@ -107,6 +116,13 @@ proprio.on("pageerror", (e) => erreurs.push(e.message));
 await proprio.goto(`${BASE}/presentation/${jeton}`);
 await proprio.locator("[data-presentation-page='pret'] [data-planche-lecteur='pret']").waitFor({ timeout: 120000 });
 check("le propriétaire ouvre la présentation dans le lecteur", true);
+// Lumière des pièces (X-357) : calculée à la publication, lue par le lecteur sans rien recalculer.
+check("la présentation publiée porte la lumière des pièces", ((await proprio.locator("[data-planche-lecteur]").getAttribute("data-planche-lecteur-effets")) ?? "").split(" ").includes("lumiere"), (await proprio.locator("[data-planche-lecteur]").getAttribute("data-planche-lecteur-effets")) ?? "");
+const place = await proprio.evaluate(() => {
+  const r = (q) => document.querySelector(q).getBoundingClientRect();
+  return { titre: r(".planche-lecteur-scene").right, points: r(".planche-lecteur-points").left };
+});
+check("à l'arrivée, le titre et la colonne des plans ne se touchent pas", place.titre < place.points);
 
 // --- Sans compte, puis un autre compte hors des organisations --------------------------------------------------------
 const tel = devices["iPhone 13"];

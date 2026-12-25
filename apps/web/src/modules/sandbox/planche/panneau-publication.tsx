@@ -16,6 +16,7 @@ import { COMMANDES_PUBLICATION, type Disponibilite, type IdCommandePublication }
 import { afficherRaccourci } from "./outils-planche";
 import { tailleLisible } from "./panneau-scene-presentation";
 import { ConfirmationPanneau } from "./confirmation-panneau";
+import { AvanceeLumiere } from "./lumiere-pieces";
 import { SectionPliable } from "./section-pliable";
 import type { AudiencePublication } from "@parcours/sandbox-planche-model";
 import type { PresentationPubliee } from "./presentations-client";
@@ -76,6 +77,10 @@ export function PanneauPublication({
   choisie,
   revocation,
   onChoisir,
+  lumiere,
+  avancee,
+  onAnnulerLumiere,
+  issueLumiere,
   calcul,
   erreur,
   apercu,
@@ -105,6 +110,12 @@ export function PanneauPublication({
   /** Révocation demandée, en attente de confirmation. */
   revocation: { readonly nom: string; readonly onConfirmer: () => void; readonly onAnnuler: () => void } | null;
   onChoisir: (jeton: string) => void;
+  /** Lumière des pièces : ce que la publication en fera. */
+  lumiere: "oui" | "prete" | "non" | "nuit";
+  avancee: number | null;
+  onAnnulerLumiere: () => void;
+  /** Lumière demandée et non publiée : la raison. */
+  issueLumiere: string | null;
   calcul: boolean;
   erreur: string | null;
   apercu: { readonly picto: (typeof COMMANDES_PUBLICATION)[number]["picto"]; readonly motif: string | null; readonly raccourci: string; readonly onLire: () => void };
@@ -164,6 +175,7 @@ export function PanneauPublication({
           raccourci={afficherRaccourci("Maj+M, G")}
         />
         <Ligne attr="scene" titre={t("planche.publication.scene")} valeur={scene ? t("planche.publication.scene.valeur", { complete: n(scene.complete), allegee: n(scene.allegee), taille: tailleLisible(scene.octets) }) : t("planche.publication.scene.attente")} />
+        <Ligne attr="lumiere" titre={t("planche.publication.lumiere")} valeur={t(`planche.publication.lumiere.${lumiere}`)} raccourci={afficherRaccourci("Maj+M, G")} />
       </SectionPliable>
       <SectionPliable nom="publication-sortie" titre={t("planche.publication.sortie")} resume={resumeSortie}>
         <div role="radiogroup" aria-label={t("planche.publication.sortie")}>
@@ -273,6 +285,12 @@ export function PanneauPublication({
       <p className="inspecteur-aide" role="status" data-planche-publication-note>
         {erreur ?? t(calcul ? "planche.publication.calcul" : "planche.publication.note")}
       </p>
+      {issueLumiere && !calcul && (
+        <p className="inspecteur-aide" role="status" data-planche-lumiere-issue>
+          {issueLumiere}
+        </p>
+      )}
+      <AvanceeLumiere avancee={calcul ? avancee : null} onAnnuler={onAnnulerLumiere} />
       <div className="planche-debit-barre planche-scene-p-barre" role="toolbar" aria-label={t("planche.publication.barre")}>
         <button type="button" disabled={apercu.motif !== null} title={apercu.motif ?? `${t("planche.publication.apercu")} (${afficherRaccourci(apercu.raccourci)})`} onClick={apercu.onLire} data-planche-commande="lire-presentation">
           <Pictogramme picto={apercu.picto} /> {t("planche.publication.apercu")}

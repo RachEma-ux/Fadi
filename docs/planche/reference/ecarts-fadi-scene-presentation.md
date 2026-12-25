@@ -40,3 +40,26 @@ commande est propre à Fadi, hors catalogue (exclue nommément du contrôle du c
    pas le téléchargement. Une matière translucide reste sans image ; une image introuvable laisse la couleur, et le
    panneau la compte. Une surface texturée n'est pas réduite dans la version allégée : elle est comptée avec les
    maillages gardés.
+
+## § 3 — Lumière des pièces (X-357)
+
+- **Case « Calculer la lumière des pièces »**, cochée d'office : à la préparation et à la publication, l'appareil de la
+  personne calcule la lumière du ciel et du soleil et ses rebonds (quatre au plus) sur les murs, sols et plafonds, dans des
+  fils séparés, avec progression et Annuler. Aucun serveur, aucune carte graphique. Le résultat est une image et des
+  coordonnées de plus dans le .glb (`scenes[0].extras.fadi.lumiere`, `TEXCOORD_1`), lues par le lecteur sans calcul.
+- **Le soleil est celui de la vue** (date, heure, emplacement et nord du projet). Sans emplacement, le panneau écrit que sa
+  direction est indicative. C'est un rendu, **jamais une étude d'éclairage** : le panneau le dit toujours.
+- **Le soleil direct n'est pas dans l'image** : le lecteur le dessine en ombre nette, une fois par coupe d'étage. L'image ne
+  porte que la lumière indirecte, qui varie lentement ; ses cases font de 0,25 m à ce que permet une carte de 2 048 px.
+- **Une lumière ne survit pas à ce qu'elle décrit.** Elle est liée au dessin et à une clé d'éclairage (moment, ciel, soleil).
+  Le dessin ou le soleil change : elle est recalculée. Le lecteur ignore une carte dont la clé n'est pas la sienne.
+- **Le calcul n'empêche jamais de publier** : projet trop grand, échec, soleil bas ou couché, la présentation garde
+  l'éclairage ordinaire et le panneau dit pourquoi. Annuler pendant une publication ne publie rien.
+- **Couleur renvoyée réduite à 35 %** et **exposition par plan** : choix de rendu, pour qu'un mur coloré ne teinte pas la
+  pièce et que la matière choisie reste reconnaissable. La clarté de deux plans ne se compare donc pas.
+- **Sans carte** : le .glb téléchargé, la lecture ouverte avant tout calcul, et la copie montrée sans la position du terrain,
+  qui ne reprend ni l'image ni sa clé, car elles suivent la direction du soleil.
+- **Face peinte avancée de 3 mm** devant l'ouvrage du même plan, dans la scène seulement : sans cela, les deux se
+  mêlaient à l'écran. Le dessin ne change pas.
+- **Arrivée** : le bâtiment se cadre dans la place que laissent le titre et la colonne des plans (largeur utile au
+  téléphone) ; le plan de vol et les textes ne bougent pas.

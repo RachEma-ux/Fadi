@@ -9,7 +9,7 @@ import { ajouterNiveau } from "./niveaux.js";
 import { accepterPlanDeVol, proposerPlanDeVol } from "./plan-de-vol.js";
 import { coordonneesCalees } from "./calage-texture.js";
 import { exporterGltf } from "./echanges-gltf.js";
-import { FORMAT_SCENE_PRESENTATION, type ImagesMatiere, decomposerGlb, echellesMaillages, glbDeScene, matieresTextureesDeLaScene, preparerScenePresentation } from "./scene-presentation.js";
+import { FORMAT_SCENE_PRESENTATION, type ImagesMatiere, decomposerGlb, echellesMaillages, glbDeScene, matieresTextureesDeLaScene, lireAccesseurs, preparerScenePresentation } from "./scene-presentation.js";
 import { type Vec3, v3 } from "./vecteur.js";
 
 const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
@@ -286,10 +286,16 @@ describe("scène de présentation", () => {
       expect(preparerScenePresentation(m).rapport.etiquettes).toBe(1);
     });
 
-    it("recouverte en partie : seule la part hors de la dalle reste, au contour exact", () => {
+    /** Surface écrite : celle qui reste, plus au plus 2 mm de débord sous l'ouvrage le long de chaque découpe (`bords`, en m). */
+    const attendre = (lue: number, reste: number, bords: number) => {
+      expect(lue).toBeGreaterThan(reste - 1e-4);
+      expect(lue).toBeLessThan(reste + 0.002 * bords + 1e-4);
+    };
+
+    it("recouverte en partie : seule la part hors de la dalle reste, à 2 mm de débord", () => {
       // Deux dalles couvrent 6 × 4 m sauf une bande de 1,5 m de large.
       const s = preparerScenePresentation(dalles(maison(), [[-1, 3, -1, 5, -0.25, 0], [4.5, 7, -1, 5, -0.25, 0]])).complete;
-      expect(aires(s)).toBeCloseTo(1.5 * 4, 4);
+      attendre(aires(s), 1.5 * 4, 4 * 4);
     });
 
     it("une dalle 1 cm plus bas, ou à côté, ne retire rien", () => {
@@ -304,7 +310,7 @@ describe("scène de présentation", () => {
       m = { ...m, racine: { ...m.racine,
         sommets: { ...m.racine.sommets, ...prefixe(objet.sommets, (x) => x) },
         faces: { ...m.racine.faces, ...prefixe(objet.faces, (x) => ({ ...x, exterieur: x.exterieur.map((i) => `z${i}`) })) } } };
-      expect(aires(preparerScenePresentation(m).complete)).toBeCloseTo(8 * 4, 4);
+      attendre(aires(preparerScenePresentation(m).complete), 8 * 4, 4 * 4);
     });
 
     it("un dessin chargé se prépare sans attente : le travail suit les surfaces qui se touchent, pas leur nombre au carré", () => {
@@ -329,15 +335,30 @@ describe("scène de présentation", () => {
       };
       // 1 600 faces libres dans un même plan, qui se recouvrent de moitié avec leurs voisines : union de 40 × 40 pas de 0,25 m.
       const a = mesurer(carreaux(40, 0.25));
-      expect(a.aire).toBeCloseTo((40 * 0.25 + 0.25) ** 2, 2);
+      attendre(a.aire, (40 * 0.25 + 0.25) ** 2, 1600 * 4);
       // 4 000 socles posés sur une même face de 40 × 40 m.
       const sol = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(40, 0, 0), v3(0, 40, 0)).modele;
       const b = mesurer(dalles(sol, Array.from({ length: 4000 }, (_, i) => [0.1 + (i % 64) * 0.6, 0.4 + (i % 64) * 0.6, 0.1 + Math.floor(i / 64) * 0.6, 0.4 + Math.floor(i / 64) * 0.6, 0, 0.5] as const)));
-      expect(b.aire).toBeCloseTo(1600 - 4000 * 0.09, 1);
+      attendre(b.aire, 1600 - 4000 * 0.09, 4000 * 8);
       expect([a.laissees, b.laissees]).toEqual([0, 0]);
       // Avant la grille : 5 s et 9 s sur le même poste, moins d'une seconde depuis ; la marge couvre une machine chargée.
       expect(Math.max(a.ms, b.ms)).toBeLessThan(4000);
     }, 20000);
+
+    it("une face peinte passe 3 mm devant l'ouvrage du même plan, dans la scène seulement", () => {
+      let m = maison();
+      m = modifierAnnotations(m, (a) => void (a.materiaux["bois"] = { id: "bois", nom: "Bois", couleur: "#805030" })).modele;
+      m = peindreFacesCote(m, Object.keys(m.racine.faces), "recto", "bois").modele;
+      const hauteurs = (x: Modele) => {
+        const s = preparerScenePresentation(x).complete, n = s.json["nodes"].find((k: { name: string; extras?: unknown }) => k.name === "Géométrie libre" && !k.extras);
+        const p = lireAccesseurs(s)[s.json["meshes"][n.mesh].primitives[0].attributes.POSITION]!;
+        return new Set(Array.from(p).filter((_, i) => i % 3 === 2).map((z) => Math.round(z * 1e4) / 1e4));
+      };
+      // Dessus d'une dalle : au-dessus. Dessous d'un plafond : en dessous. Rien dans ce plan : la face ne bouge pas.
+      expect([...hauteurs(dalles(m, [[-1, 7, -1, 5, -0.25, 0]]))]).toEqual([0.003]);
+      expect([...hauteurs(dalles(m, [[-1, 7, -1, 5, 0, 0.25]]))]).toEqual([-0.003]);
+      expect([...hauteurs(dalles(m, [[-1, 7, -1, 5, -0.25, -0.01]]))]).toEqual([0]);
+    });
 
     it("une face libre qui porte une matière n'est jamais retirée, même recouverte", () => {
       let m = maison();

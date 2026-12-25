@@ -219,6 +219,19 @@ function grilleDe(entrees: readonly Couvrante[]): NonNullable<Plan["grille"]> {
   return { pas, cases: parCase, grandes };
 }
 
+/** Un reste déborde de 2 mm sous l'ouvrage qui l'a découpé : bord à bord, l'écran montrerait par points le chant de l'ouvrage. */
+const DEBORD = 0.002;
+function deborder(p: readonly P2[], triangle: readonly P2[]): P2[] {
+  const [cx, cy] = p.reduce<P2>(([x, y], q) => [x + q[0] / p.length, y + q[1] / p.length], [0, 0]);
+  let r: P2[] = p.map(([x, y]) => {
+    const l = Math.hypot(x - cx, y - cy) || 1;
+    return [x + ((x - cx) / l) * DEBORD, y + ((y - cy) / l) * DEBORD];
+  });
+  // Jamais hors de la face d'origine.
+  for (let i = 0; i < 3; i++) r = couper(r, triangle[i]!, triangle[(i + 1) % 3]!)[0];
+  return compte(r) ? r : [...p];
+}
+
 interface Masque {
   readonly t: readonly P2[];
   readonly boite: Boite;
@@ -329,7 +342,7 @@ export function retirerSurfacesEnDouble(json: Json, tableaux: readonly Tableau[]
       }
       change = true;
       retiree += t.aire - apres;
-      for (const m of morceaux) {
+      for (const m of morceaux.map((x) => deborder(x, t.s.map(plan)))) {
         const base = np.length / 3;
         for (const [x, y] of m) for (let k = 0; k < 3; k++) {
           np.push(p[3 * ids[0] + k]! + x * u[k]! + y * v[k]!);
@@ -352,6 +365,53 @@ export function retirerSurfacesEnDouble(json: Json, tableaux: readonly Tableau[]
   if (restent.length) mesh!["primitives"] = restent;
   else delete libre.noeud["mesh"];
   return { tableaux: sortie, retiree, laissees };
+}
+
+/** Une face peinte posée sur un ouvrage passe 3 mm devant lui : assez pour que l'écran choisisse, trop peu pour se voir. */
+const DEVANT = 0.003;
+
+/**
+ * Avance les faces libres qui portent une matière (le revêtement d'un local) devant l'ouvrage du même plan, dont la face
+ * se montrerait par taches à travers elles. La personne a peint cette face : c'est elle qui se voit. Rend la surface avancée (m²).
+ */
+export function avancerFacesPeintes(json: Json, tableaux: readonly Tableau[]): { readonly tableaux: Tableau[]; readonly avancee: number } {
+  const sortie = tableaux.slice();
+  const poses = [...posesDe(json)];
+  const libre = poses.find((p) => p.noeud["name"] === NOM_GEOMETRIE_LIBRE && !p.noeud["extras"]);
+  const peintes = libre ? ((json["meshes"] as Json[])[libre.noeud["mesh"] as number]!["primitives"] as Json[]).filter((p) => p["material"] !== undefined) : [];
+  if (!libre || !peintes.length) return { tableaux: sortie, avancee: 0 };
+  const surfaces = new SurfacesParPlan();
+  for (const p of poses) if (p !== libre) for (const t of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice)) surfaces.ajouter(t, -1);
+  let avancee = 0;
+  for (const pr of peintes) {
+    const ip = (pr["attributes"] as Json)["POSITION"] as number, idx = tableaux[pr["indices"] as number]!, p = tableaux[ip]!;
+    /** Par plan de la face : sommets et sens où avancer. Une face avance d'un seul tenant. */
+    const plans = new Map<string, { readonly n: P; readonly sommets: Set<number>; sens: number; aire: number }>();
+    for (let i = 0; i + 2 < idx.length; i += 3) {
+      const ids = [idx[i]!, idx[i + 1]!, idx[i + 2]!];
+      const s = ids.map((k) => appliquer(libre.matrice, p[3 * k]!, p[3 * k + 1]!, p[3 * k + 2]!)) as unknown as [P, P, P];
+      const n0 = produit(moins(s[1], s[0]), moins(s[2], s[0])), l = Math.hypot(...n0);
+      if (!(l > 1e-10)) continue;
+      const n: P = [n0[0] / l, n0[1] / l, n0[2] / l];
+      const cle = cases(n, scalaire(n, s[0])).join();
+      let q = plans.get(cle);
+      if (!q) plans.set(cle, (q = { n, sommets: new Set(), sens: 0, aire: 0 }));
+      ids.forEach((k) => q.sommets.add(k));
+      q.aire += l / 2;
+      // Devant = du côté où l'ouvrage montre sa face ; le plus grand décide.
+      const dessous = q.sens ? undefined : surfaces.chercher({ s, n, aire: l / 2 }, 0)[0];
+      if (dessous) q.sens = scalaire(dessous.n, q.n) > 0 ? 1 : -1;
+    }
+    const avancees = [...plans.values()].filter((q) => q.sens);
+    if (!avancees.length) continue;
+    const r = Float32Array.from(p);
+    for (const q of avancees) {
+      avancee += q.aire;
+      for (const k of q.sommets) for (let e = 0; e < 3; e++) r[3 * k + e] = p[3 * k + e]! + DEVANT * q.sens * q.n[e]!;
+    }
+    sortie[ip] = r;
+  }
+  return { tableaux: sortie, avancee };
 }
 
 /** Part du plancher de l'étage qu'une sous-face doit couvrir pour le fermer ; en dessous, c'est un palier, une poutre ou un linteau. */

@@ -979,6 +979,7 @@ import { PanneauRedressement, type ResumeResidus, type SaisieRedressement } from
 import { PanneauVisionneuse } from "./panneau-visionneuse";
 import { BandeauLecturePlanDeVol, FrisePlanDeVol, PanneauPlanDeVol, plageEnPourcent } from "./panneau-plan-de-vol";
 import { PanneauScenePresentation } from "./panneau-scene-presentation";
+import { ReglageLumiere, useLumierePieces, type IssueLumiere } from "./lumiere-pieces";
 import { type AmbianceLecteur, LecteurPresentation } from "./lecteur-presentation";
 import { VisiteImmersive, type HoteVisitePlanche } from "./visite-immersive";
 import { COMMANDE_PROFILS_RENDU, SelecteurProfilsRendu } from "./selecteur-profils-rendu";
@@ -990,7 +991,7 @@ import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
 import { imagesDeLaScene } from "./images-scene";
-import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
+import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, eclairageDePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
 import { AVERTISSEMENT_SCENES, type PlanDeVol, type PropositionPlanDeVol, accepterPlanDeVol, ajouterScenePlan, amortir, champSceneDifferent, deplacerPlan, lignesAjoutScenes, plansConcus, retirerPlan, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
 import { EmissionJalonC5 } from "./planche-c3-c5-emission";
 import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
@@ -14218,20 +14219,41 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [calculScene, setCalculScene] = useState(false);
   const [erreurScene, setErreurScene] = useState<string | null>(null);
   const jetonSceneRef = useRef(0);
+  /** Dernière scène composée : une publication reprise ne la recompose pas, ni sa lumière. */
+  const derniereSceneRef = useRef<{ modele: Modele; scene: ScenePresentation } | null>(null);
   const scenePresValide = scenePres && scenePres.modele === hist.present.modele ? scenePres : null;
   const disponibiliteCommandeScenePres = (id: IdCommandeScenePresentation) => disponibiliteScenePresentation(id, { vide: dessinVide, preparee: scenePresValide !== null && !calculScene });
   /** Scène de la Planche, images des matières comprises ; celle déjà préparée si rien n'a changé. */
-  const scenePresentationDe = async (m: Modele) => (scenePresValide?.modele === m ? scenePresValide.scene : preparerScenePresentation(m, { nom: nomCourant || "Planche", images: await imagesDeLaScene(m) }));
-  const preparerScene = async (compresser: boolean) => {
+  const scenePresentationDe = async (m: Modele) => {
+    if (scenePresValide?.modele === m) return scenePresValide.scene;
+    if (derniereSceneRef.current?.modele === m) return derniereSceneRef.current.scene;
+    const scene = preparerScenePresentation(m, { nom: nomCourant || "Planche", images: await imagesDeLaScene(m) });
+    derniereSceneRef.current = { modele: m, scene };
+    return scene;
+  };
+  // Lumière des pièces (X-357) : calculée sur cet appareil à la préparation ou à la publication, pour un dessin et un soleil
+  // précis ; l'un des deux change, elle est recalculée, jamais gardée. Le .glb téléchargé et la lecture ne l'attendent pas.
+  const lumierePieces = useLumierePieces();
+  const [issueLumiere, setIssueLumiere] = useState<IssueLumiere | null>(null);
+  const [issueLumierePub, setIssueLumierePub] = useState<IssueLumiere | null>(null);
+  const eclairageDeLaVue = (m: Modele) => {
+    const environnement = interrupteurAmbiance(reglagesPresentationDe(m), "environnement");
+    return eclairageDePresentation(environnement, environnement ? soleilDeLaVue() : null);
+  };
+  const preparerScene = async (compresser: boolean, lumiere = lumierePieces.voulue) => {
     const m = hist.present.modele;
     const jeton = ++jetonSceneRef.current;
+    lumierePieces.annuler("scene");
     setCalculScene(true);
     setErreurScene(null);
     try {
       const scene = await scenePresentationDe(m);
-      const taille = async (s: ScenePresentation["complete"]) => (compresser ? (await compresserSceneMeshopt(s)).byteLength : glbDeScene(s).byteLength);
-      const tailles = { complete: await taille(scene.complete), allegee: await taille(scene.allegee) };
+      const { versions, issue } = lumiere ? await lumierePieces.eclairer("scene", scene, eclairageDeLaVue(m)) : { versions: scene, issue: null };
       if (jeton !== jetonSceneRef.current) return;
+      const taille = async (s: ScenePresentation["complete"]) => (compresser ? (await compresserSceneMeshopt(s)).byteLength : glbDeScene(s).byteLength);
+      const tailles = { complete: await taille(versions.complete), allegee: await taille(versions.allegee) };
+      if (jeton !== jetonSceneRef.current) return;
+      setIssueLumiere(issue);
       setScenePres({ scene, tailles, modele: m });
       const r = scene.rapport;
       setMessage(t("planche.presentation.message.prete", { complete: r.trianglesComplete.toLocaleString(NOMBRES), allegee: r.trianglesAllegee.toLocaleString(NOMBRES) }));
@@ -14270,7 +14292,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     let scene: Promise<ScenePresentation> | null = null;
     const charger = async (v: "complete" | "allegee") => {
       const s = await (scene ??= scenePresentationDe(m));
-      return compresserSceneMeshopt(v === "allegee" ? s.allegee : s.complete);
+      // Déjà calculée pour ce soleil : lue avec sa lumière. Sinon la lecture s'ouvre sans l'attendre.
+      const lues = (lumierePieces.voulue && lumierePieces.pretes(s, eclairageDePresentation(ambiance.environnement, ambiance.soleil))) || s;
+      return compresserSceneMeshopt(v === "allegee" ? lues.allegee : lues.complete);
     };
     const tactile = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
     const telephone = window.innerWidth < LARGEUR_TELEPHONE;
@@ -14351,13 +14375,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (organisationsPub === 0) setAudiencePub("moi");
   }, [organisationsPub]);
   /** Publication figée : les deux scènes compressées (meshopt), l'ambiance, les sons (si l'interrupteur Son est allumé), le soleil. */
-  const construirePublication = async (): Promise<PublicationPresentation> => {
+  const construirePublication = async (): Promise<PublicationPresentation | null> => {
     const m = hist.present.modele;
     const scene = await scenePresentationDe(m);
-    const [complete, allegee] = await Promise.all([compresserSceneMeshopt(scene.complete), compresserSceneMeshopt(scene.allegee)]);
     const r = reglagesPresentationDe(m);
     const ambiance = ambiancePubliee(r.ambiance);
-    return { format: FORMAT_PUBLICATION, nom: (nomPub ?? nomCourant).trim() || "Planche", scenes: { complete: versBase64(complete), allegee: versBase64(allegee) }, ambiance, sons: ambiance.son ? (r.sons ?? {}) : {}, soleil: ambiance.environnement ? soleilDeLaVue() : null };
+    // Le soleil publié et celui du calcul sont lus en même temps : la lumière va avec la présentation.
+    const soleil = ambiance.environnement ? soleilDeLaVue() : null;
+    const { versions, issue } = lumierePieces.voulue ? await lumierePieces.eclairer("publication", scene, eclairageDePresentation(ambiance.environnement, soleil)) : { versions: scene, issue: null };
+    // Annuler pendant le calcul arrête la publication : rien ne part.
+    if (issue === "annulee") return null;
+    setIssueLumierePub(issue);
+    const [complete, allegee] = await Promise.all([compresserSceneMeshopt(versions.complete), compresserSceneMeshopt(versions.allegee)]);
+    return { format: FORMAT_PUBLICATION, nom: (nomPub ?? nomCourant).trim() || "Planche", scenes: { complete: versBase64(complete), allegee: versBase64(allegee) }, ambiance, sons: ambiance.son ? (r.sons ?? {}) : {}, soleil };
   };
   const copierLienPub = (jeton: string) => {
     const adresse = adressePresentation(jeton, window.location.origin);
@@ -14411,11 +14441,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     if (id === "revoquer-presentation" && cible) return setRevocationPub(cible);
     if (id !== "envoyer-publication") return;
+    setIssueLumierePub(null);
     setCalculPub(true);
     setErreurPub(null);
     void (async () => {
       try {
         const p = await construirePublication();
+        if (!p) return setMessage(t("planche.publication.annulee"));
         if (sortiePub === "fichier") {
           const l = await chargerLecteurHorsLigne().catch(() => null);
           if (!l) return setErreurPub(t("planche.publication.erreur.lecteur"));
@@ -20524,6 +20556,21 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   setCompresserScene(v);
                   if (scenePresValide) void preparerScene(v);
                 }}
+                lumiere={
+                  <ReglageLumiere
+                    voulue={lumierePieces.voulue}
+                    onRegler={(v) => {
+                      lumierePieces.regler(v);
+                      if (calculScene || scenePresValide) void preparerScene(compresserScene, v);
+                    }}
+                    environnement={interrupteurAmbiance(reglagesPresentationDe(hist.present.modele), "environnement")}
+                    lieu={emplacementActif !== null}
+                    nuit={eclairageDeLaVue(hist.present.modele) === null}
+                  />
+                }
+                avancee={lumierePieces.avancee.scene}
+                onAnnulerLumiere={() => lumierePieces.annuler("scene")}
+                issueLumiere={scenePresValide && issueLumiere ? t(`planche.presentation.lumiere.issue.${issueLumiere}`) : null}
                 calcul={calculScene}
                 erreur={erreurScene}
                 executer={executerScenePres}
@@ -20560,6 +20607,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 choisie={choisiePub}
                 onChoisir={setChoisiePub}
                 revocation={revocationPub === null ? null : { nom: publiees.find((p) => p.jeton === revocationPub)?.nom ?? "", onConfirmer: () => revoquerPub(revocationPub), onAnnuler: () => setRevocationPub(null) }}
+                lumiere={!lumierePieces.voulue ? "non" : (() => {
+                  const e = eclairageDeLaVue(hist.present.modele);
+                  return e === null ? "nuit" : lumierePieces.pretes(scenePresValide?.scene ?? null, e) ? "prete" : "oui";
+                })()}
+                avancee={lumierePieces.avancee.publication}
+                onAnnulerLumiere={() => lumierePieces.annuler("publication")}
+                issueLumiere={issueLumierePub && issueLumierePub !== "faite" ? t(`planche.presentation.lumiere.issue.${issueLumierePub}`) : null}
                 calcul={calculPub}
                 erreur={erreurPub}
                 apercu={{ picto: COMMANDES_LECTEUR[0]!.picto, raccourci: COMMANDES_LECTEUR[0]!.raccourci, motif: disponibiliteCommandeLecteur().disponible ? null : t(disponibiliteCommandeLecteur().motif ?? "planche.lecteur.motif.vide"), onLire: executerLecteur }}

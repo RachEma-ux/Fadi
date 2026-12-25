@@ -9,6 +9,7 @@ import { destinationC2 } from "./navigation-c2.js";
 import { FORMAT_SCENE_PRESENTATION, type EtiquetteScene, type PlanScene } from "./scene-presentation.js";
 import type { ObjetEtiquete } from "./etiquettes-objets.js";
 import { type PlanDeVol, cameraALaProgression, instantsDesStations, planALaProgression, progressionVoisine } from "./plan-de-vol.js";
+import { CADRAGE_NEUTRE, type CadrageLecteur } from "./cadrage-lecteur.js";
 import type { Vec3 } from "./vecteur.js";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -59,6 +60,7 @@ export function cameraLecteur(s: SceneLecteur, t: number): { readonly position: 
 /** Format d'écran pour lequel les plans vus de l'extérieur sont cadrés (bureau, 16 × 10). */
 export const FORMAT_REFERENCE_LECTEUR = 16 / 10;
 const PLANS_EXTERIEURS: ReadonlySet<string> = new Set(["arrivee", "ensemble"]);
+const planExterieur = (p: PlanScene | undefined): boolean => p !== undefined && PLANS_EXTERIEURS.has(p.nature);
 const adoucirRecul = (u: number): number => u * u * (3 - 2 * u);
 
 /**
@@ -67,18 +69,22 @@ const adoucirRecul = (u: number): number => u * u * (3 - 2 * u);
  * reculent jamais (la caméra sortirait des murs). Le facteur suit la progression, sans saut entre deux plans ; le plan de
  * vol enregistré n'est pas changé.
  */
-export function reculEcranLecteur(s: SceneLecteur, t: number, format: number): number {
-  const n = s.plans.length;
-  if (n === 0 || !(format > 0) || format >= FORMAT_REFERENCE_LECTEUR) return 1;
-  const f = (j: number) => (PLANS_EXTERIEURS.has(s.plans[Math.min(n - 1, Math.max(0, j))]!.nature) ? FORMAT_REFERENCE_LECTEUR / format : 1);
-  if (n === 1) return f(0);
-  const k = instantsDesStations(s.vol);
-  const u = Math.min(1, Math.max(0, t));
-  let i = 0;
-  while (i < n - 2 && u > k[i + 1]!) i++;
-  const larg = k[i + 1]! - k[i]!;
-  const a = adoucirRecul(larg > 1e-12 ? Math.min(1, Math.max(0, (u - k[i]!) / larg)) : 1);
-  return f(i) + (f(i + 1) - f(i)) * a;
+export const reculEcranLecteur = (s: SceneLecteur, t: number, format: number): number => cadrageLecteur(s, t, format, null).facteur;
+
+/** Valeur donnée par plan, menée sans saut d'une station à la suivante. */
+function entreStations(s: SceneLecteur, t: number, valeur: (plan: number) => number): number {
+  if (s.plans.length === 1) return valeur(0);
+  const { plan, part } = etapeLecteur(s, t);
+  const a = valeur(plan);
+  return a + (valeur(plan + 1) - a) * adoucirRecul(part);
+}
+
+/** Cadrage à la progression : celui de l'arrivée (`arrivee`) à son plan, ailleurs le seul recul de l'écran étroit. */
+export function cadrageLecteur(s: SceneLecteur, t: number, format: number, arrivee: CadrageLecteur | null): CadrageLecteur {
+  if (!s.plans.length) return CADRAGE_NEUTRE;
+  const etroit = format > 0 && format < FORMAT_REFERENCE_LECTEUR ? FORMAT_REFERENCE_LECTEUR / format : 1;
+  const de = (j: number): CadrageLecteur => (arrivee && j === 0 && s.plans[0]!.nature === "arrivee" ? arrivee : { ...CADRAGE_NEUTRE, facteur: planExterieur(s.plans[j]) ? etroit : 1 });
+  return { facteur: entreStations(s, t, (j) => de(j).facteur), dx: entreStations(s, t, (j) => de(j).dx), dy: entreStations(s, t, (j) => de(j).dy) };
 }
 
 /** Caméra éloignée de sa visée du facteur donné (même direction, même visée). */
@@ -142,6 +148,15 @@ export function versionLecteur(o: { readonly largeur: number; readonly tactile: 
   return "complete";
 }
 
+/** Station en cours et part du chemin jusqu'à la suivante (0 à 1). */
+export function etapeLecteur(s: SceneLecteur, t: number): { readonly plan: number; readonly part: number } {
+  const k = instantsDesStations(s.vol), n = s.plans.length, u = Math.min(1, Math.max(0, t));
+  let i = 0;
+  while (i < n - 2 && u > k[i + 1]!) i++;
+  const larg = n > 1 ? k[i + 1]! - k[i]! : 0;
+  return { plan: i, part: larg > 1e-12 ? Math.min(1, Math.max(0, (u - k[i]!) / larg)) : 0 };
+}
+
 /** Repère de la Planche (Z vers le haut) → repère glTF de la scène (Y vers le haut), comme le nœud racine de l'export. */
 export function versRepereGltf(v: Vec3): readonly [number, number, number] {
   return [v.x, v.z, -v.y];
@@ -163,6 +178,11 @@ export interface EclairageLecteur {
   readonly exposition: number;
   /** Lumières chaudes posées dans les locaux (au plus `max`, intensité de chacune). */
   readonly lampes: { readonly max: number; readonly intensite: number };
+}
+
+/** Direction vers le soleil du lecteur, dans le repère de la scène ; sans soleil de la vue, une direction fixe du dehors. */
+export function directionSoleilLecteur(environnement: boolean, soleil: Vec3 | null): readonly [number, number, number] {
+  return environnement && soleil && soleil.z > 0 ? versRepereGltf(soleil) : [-20, 30, 26];
 }
 
 /**

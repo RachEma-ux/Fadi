@@ -9915,6 +9915,15 @@
   text-align: left;
   cursor: pointer;
 }
+.sandbox-planche .planche-lumiere-avancee label {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+.sandbox-planche .planche-lumiere-avancee progress {
+  display: block;
+  width: 100%;
+}
 .sandbox-planche .planche-scene-p-barre {
   flex-wrap: wrap;
 }

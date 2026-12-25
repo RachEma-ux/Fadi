@@ -11,6 +11,7 @@ import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_SCENE_PRESENTATION, type CommandeScenePresentation, type Disponibilite, type IdCommandeScenePresentation } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import { NOMBRES } from "../../../lib/i18n";
+import { AvanceeLumiere } from "./lumiere-pieces";
 
 type PictogrammeCommande = CommandeScenePresentation["picto"];
 
@@ -62,6 +63,10 @@ export function PanneauScenePresentation({
   ecart,
   compresser,
   onCompresser,
+  lumiere,
+  avancee,
+  onAnnulerLumiere,
+  issueLumiere,
   calcul,
   erreur,
   executer,
@@ -77,6 +82,13 @@ export function PanneauScenePresentation({
   ecart: number;
   compresser: boolean;
   onCompresser: (v: boolean) => void;
+  /** Case « Calculer la lumière des pièces ». */
+  lumiere?: ReactNode;
+  /** Part faite du calcul de la lumière ; `null` hors calcul. */
+  avancee: number | null;
+  onAnnulerLumiere: () => void;
+  /** Issue du dernier calcul de la lumière, dite sous la note ; `null` = non demandée. */
+  issueLumiere: string | null;
   calcul: boolean;
   erreur: string | null;
   executer: (id: IdCommandeScenePresentation) => void;
@@ -130,10 +142,17 @@ export function PanneauScenePresentation({
         </span>
         <small>{t("planche.presentation.compresser.detail")}</small>
       </button>
+      {lumiere}
       {children}
       <p className="inspecteur-aide" role="status" data-planche-scene-note>
         {erreur ?? t(calcul ? "planche.presentation.calcul" : r ? "planche.presentation.note" : "planche.presentation.note.attente")}
       </p>
+      {issueLumiere && !calcul && (
+        <p className="inspecteur-aide" role="status" data-planche-lumiere-issue>
+          {issueLumiere}
+        </p>
+      )}
+      <AvanceeLumiere avancee={calcul ? avancee : null} onAnnuler={onAnnulerLumiere} />
       <div className="planche-debit-barre planche-scene-p-barre" role="toolbar" aria-label={t("panneau.scene-presentation")}>
         {lecture && (
           <button type="button" disabled={lecture.motif !== null} title={lecture.motif ?? lecture.libelle} onClick={lecture.onLire} data-planche-commande="lire-presentation">

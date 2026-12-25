@@ -29,7 +29,7 @@ import { niveauxTries } from "./niveaux.js";
 import { ecartMaillages, reduireMaillageIndexe } from "./maillage-reduction.js";
 import { type ObjetEtiquete, objetsDeLaScene } from "./etiquettes-objets.js";
 import { type NaturePlanVol, planDeVolDe, plagesDuPlan } from "./plan-de-vol.js";
-import { coupesDesEtages, retirerSurfacesEnDouble } from "./scene-surfaces.js";
+import { avancerFacesPeintes, coupesDesEtages, retirerSurfacesEnDouble } from "./scene-surfaces.js";
 import { type Vec3, cross, dot, len, scale, sub } from "./vecteur.js";
 
 export const FORMAT_SCENE_PRESENTATION = "fadi-scene-presentation/1";
@@ -79,6 +79,8 @@ export interface EtiquetteScene {
 export interface ImageScene {
   readonly octets: Uint8Array;
   readonly type: TypeImageTexture;
+  /** Couleur moyenne, linéaire : ce que la matière renvoie de lumière (X-357). */
+  readonly moyenne?: readonly [number, number, number];
 }
 /** Images d'une matière texturée : celle de chaque version (la même peut servir aux deux). */
 export interface ImagesMatiere {
@@ -125,6 +127,8 @@ export interface ScenePresentation {
   readonly complete: GltfDecompose;
   readonly allegee: GltfDecompose;
   readonly rapport: RapportScene;
+  /** Couleur moyenne de chaque matière texturée, par rang de matériau dans la scène (`ImageScene.moyenne`). */
+  readonly moyennes: ReadonlyMap<number, readonly [number, number, number]>;
 }
 
 // ————————————————————————————————————————————————————————————— GLB
@@ -170,10 +174,10 @@ export function glbDeScene(s: GltfDecompose): Uint8Array {
 
 // ————————————————————————————————————————————————————————————— Accesseurs
 
-type Tableau = Float32Array | Uint32Array;
+export type Tableau = Float32Array | Uint32Array;
 
 /** Contenu de chaque accesseur (flottants ou entiers 32 bits, non entrelacés : la forme écrite par `exporterGltf`). */
-function lireAccesseurs(s: GltfDecompose): Tableau[] {
+export function lireAccesseurs(s: GltfDecompose): Tableau[] {
   const acc = (s.json["accessors"] ?? []) as Json[];
   const vues = (s.json["bufferViews"] ?? []) as Json[];
   return acc.map((a) => {
@@ -492,10 +496,15 @@ export function preparerScenePresentation(m: Modele, o: { readonly nom?: string;
   const demandees = matieresTextureesDeLaScene(m);
   const e = exporterGltf(m, o.nom ?? "Planche", new Set(images.keys()));
   const base = decomposerGlb(e.octets);
-  const { tableaux, laissees } = retirerSurfacesEnDouble(base.json, lireAccesseurs(base));
+  const { tableaux: uniques, laissees } = retirerSurfacesEnDouble(base.json, lireAccesseurs(base));
+  const { tableaux } = avancerFacesPeintes(base.json, uniques);
   materiauNeutre(base.json);
   const { plans, etiquettes, champDeVision } = ajouterCamerasEtEtiquettes(m, base.json, tableaux);
   const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", objetsSitues: true, ...(champDeVision !== null ? { champDeVision } : {}), plans } });
+  const moyennes = new Map(((base.json["materials"] ?? []) as Json[]).flatMap((x, i) => {
+    const c = images.get(x["extras"]?.["fadi"]?.["matiere"] as Id)?.allegee.moyenne;
+    return c ? [[i, c] as const] : [];
+  }));
   const jsonComplet = structuredClone(base.json);
   (jsonComplet["scenes"] as Json[])[0]!["extras"] = extras("complete");
   const complete = poserImages(ecrireAccesseurs(jsonComplet, tableaux), new Map([...images].map(([id, x]) => [id, x.complete])));
@@ -507,6 +516,7 @@ export function preparerScenePresentation(m: Modele, o: { readonly nom?: string;
   return {
     complete,
     allegee,
+    moyennes,
     rapport: {
       objets: e.objets,
       cameras: plans.length,

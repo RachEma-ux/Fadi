@@ -23,7 +23,7 @@ export async function compresserScene(s: GltfDecompose): Promise<Uint8Array> {
     const v = vues[a.bufferView]!;
     const source = s.bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength);
     const indices = v.target === 34963;
-    const taille = indices ? 4 : (a.type === "VEC3" ? 3 : a.type === "VEC2" ? 2 : a.type === "VEC4" ? 4 : 1) * 4;
+    const taille = indices ? 4 : (a.type === "VEC3" ? 3 : a.type === "VEC2" ? 2 : a.type === "VEC4" ? 4 : 1) * (a.componentType === 5123 ? 2 : 4);
     const mode = indices ? (a.count % 3 === 0 ? "TRIANGLES" : "INDICES") : "ATTRIBUTES";
     const code = MeshoptEncoder.encodeGltfBuffer(new Uint8Array(source), a.count, taille, mode);
     v.buffer = 1;

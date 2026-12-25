@@ -7,7 +7,7 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, reculEcranLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { NOMBRES, nombreEcran } from "../../../lib/i18n";
@@ -26,9 +26,9 @@ const PAR_PIXEL_DOIGT = 0.002;
 /** Écart entre le point d'une étiquette et son texte (px ; le point est posé par `.planche-lecteur-etiquette::before`). */
 const ECART_POINT = 14;
 /** Air gardé entre deux étiquettes, et autour des textes et boutons de l'écran (px). */
-const AIR = 6;
+const AIR = 8;
 /** Textes et boutons que les étiquettes ne recouvrent pas. */
-const OCCUPES = ".planche-lecteur-marque, .planche-lecteur-haut > *, .planche-lecteur-points button, .planche-lecteur-scene > *, .planche-lecteur-defiler, .planche-lecteur-nav button";
+const OCCUPES = ".planche-lecteur-marque, .planche-lecteur-haut > *, .planche-lecteur-points, .planche-lecteur-scene, .planche-lecteur-defiler, .planche-lecteur-nav button";
 
 const deux = (x: number) => x.toLocaleString(NOMBRES, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
@@ -59,6 +59,39 @@ function trianglesPlaces(m: THREE.Mesh): Float32Array {
   const v = new THREE.Vector3();
   for (let i = 0; i < n; i++) v.fromBufferAttribute(p, ordre ? ordre.getX(i) : i).applyMatrix4(m.matrixWorld).toArray(r, i * 3);
   return r;
+}
+
+/** Ombre du soleil sur tout le bâtiment. */
+function ombrer(soleil: THREE.DirectionalLight): void {
+  soleil.castShadow = true;
+  soleil.shadow.bias = -0.0005;
+  soleil.shadow.normalBias = 0.03;
+  soleil.shadow.mapSize.set(2048, 2048);
+  Object.assign(soleil.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 200 });
+}
+
+/** Carte de lumière de la scène, prête pour les matériaux (seconde série de coordonnées). */
+async function carteDeLumiere(p: NonNullable<ReturnType<typeof lumiereDeLaScene>>): Promise<THREE.DataTexture> {
+  const { largeur, hauteur } = p.lumiere;
+  // Les pixels sont des nombres, pas une couleur : aucune conversion.
+  const image = await createImageBitmap(new Blob([p.image as Uint8Array<ArrayBuffer>], { type: p.type }), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  const c = document.createElement("canvas");
+  c.width = largeur;
+  c.height = hauteur;
+  const g = c.getContext("2d", { willReadFrequently: true })!;
+  g.drawImage(image, 0, 0);
+  image.close();
+  const pixels = g.getImageData(0, 0, largeur, hauteur).data, d = new Uint16Array(pixels.length);
+  for (let i = 0; i < pixels.length; i += 4) {
+    eclairementDuPixel(pixels, i).forEach((v, k) => void (d[i + k] = THREE.DataUtils.toHalfFloat(v)));
+    d[i + 3] = 0x3c00;
+  }
+  const t = new THREE.DataTexture(d, largeur, hauteur, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.channel = 1;
+  t.repeat.set(...echelleDeLumiere(p.lumiere));
+  t.needsUpdate = true;
+  return t;
 }
 
 /** Étiquettes montrées au plan courant : le local visité, les locaux de l'étage traversé, tous pour la vue d'ensemble. */
@@ -187,6 +220,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         const mat = m.material as THREE.Material | THREE.Material[] | undefined;
         (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => {
           (x as THREE.MeshStandardMaterial).map?.dispose();
+          (x as THREE.MeshStandardMaterial).lightMap?.dispose();
           x.dispose();
         });
       });
@@ -213,7 +247,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         scene3.background = new THREE.Color(0x2c2c2c);
         const a = amb.current;
         const avecEffets = version === "complete";
-        const soleilDir = a.environnement && a.soleil && a.soleil.z > 0 ? versRepereGltf(a.soleil) : null;
+        const soleilVu = a.environnement && a.soleil !== null && a.soleil.z > 0;
         // P.118 bis : ciel, brume, lumière d'ambiance et soleil suivent la hauteur du soleil de la vue (jour, crépuscule,
         // nuit) ; le ciel du soir des maquettes p3a à p3c ne vaut plus que pour un soleil bas ou absent.
         const ecl = eclairageLecteur(a.environnement, a.soleil);
@@ -233,29 +267,25 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           }
         }
         if (ecl.brume) scene3.fog = new THREE.Fog(ecl.brume.couleur, ecl.brume.proche, ecl.brume.lointain);
-        scene3.add(new THREE.HemisphereLight(ecl.hemisphere.ciel, ecl.hemisphere.sol, ecl.hemisphere.intensite));
+        const ambiante = new THREE.HemisphereLight(ecl.hemisphere.ciel, ecl.hemisphere.sol, ecl.hemisphere.intensite);
+        scene3.add(ambiante);
         renderer.toneMappingExposure = ecl.exposition;
         if (a.environnement && !telephone) {
           renderer.shadowMap.enabled = true;
           renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         }
         const soleil = new THREE.DirectionalLight(ecl.soleil.couleur, ecl.soleil.intensite);
-        if (soleilDir) soleil.position.set(soleilDir[0] * 60, soleilDir[1] * 60, soleilDir[2] * 60);
-        else soleil.position.set(-20, 30, 26);
-        if (renderer.shadowMap.enabled && soleilDir) {
-          soleil.castShadow = true;
-          soleil.shadow.bias = -0.0005;
-          soleil.shadow.normalBias = 0.03;
-          soleil.shadow.mapSize.set(2048, 2048);
-          Object.assign(soleil.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 200 });
-        }
+        const vers = directionSoleilLecteur(a.environnement, a.soleil);
+        soleil.position.set(...vers).multiplyScalar(soleilVu ? 60 : 1);
+        if (renderer.shadowMap.enabled && soleilVu) ombrer(soleil);
         scene3.add(soleil);
         taille();
         window.addEventListener("resize", taille);
         const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("three/addons/loaders/GLTFLoader.js"), import("three/addons/libs/meshopt_decoder.module.js")]);
         const octets = await charger(version);
         if (fini) return;
-        const s = lireSceneLecteur(decomposerGlb(octets).json);
+        const decompose = decomposerGlb(octets);
+        const s = lireSceneLecteur(decompose.json);
         if (!s) throw new Error("format");
         const loader = new GLTFLoader();
         loader.setMeshoptDecoder(MeshoptDecoder);
@@ -283,13 +313,39 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         });
         scene3.add(gltf.scene);
         gltf.scene.updateMatrixWorld(true);
+        // Lumière des pièces (X-357), calculée à la préparation pour cet éclairage-ci : elle remplace la lumière d'ambiance.
+        // Un autre ciel ou un autre soleil que ceux du calcul : la scène garde l'éclairage ordinaire.
+        const portee = lumiereDeLaScene(decompose);
+        const lumiere = portee && portee.lumiere.cle === eclairageDuCalcul(ecl, vers)?.cle ? portee.lumiere : null;
+        if (lumiere) {
+          const carte = await carteDeLumiere(portee!);
+          if (fini) {
+            carte.dispose();
+            libererMaillages(gltf.scene);
+            return;
+          }
+          scene3.remove(ambiante);
+          gltf.scene.traverse((o) => {
+            const m = o as THREE.Mesh;
+            if (!m.isMesh) return;
+            for (const mat of Array.isArray(m.material) ? m.material : [m.material]) (mat as THREE.MeshStandardMaterial).lightMap = carte;
+          });
+          // Le soleil direct n'est pas dans la carte. La scène et le soleil ne bougent pas : l'ombre ne se redessine que si la
+          // coupe d'étage change, ce qu'un téléphone peut suivre.
+          renderer.shadowMap.enabled = true;
+          renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+          renderer.shadowMap.autoUpdate = false;
+          renderer.shadowMap.needsUpdate = true;
+          ombrer(soleil);
+        }
         // Ambiance : les baies gardent leurs réglages GLB pour le profil Architectural.
         const emissions = new Map<THREE.MeshStandardMaterial, { couleur: THREE.Color; intensite: number }>();
         gltf.scene.traverse((o) => {
           const m = o as THREE.Mesh;
           if (!m.isMesh) return;
           if (renderer.shadowMap.enabled) {
-            m.castShadow = true;
+            // Avec la lumière des pièces, le soleil traverse les vitres, comme dans le calcul.
+            m.castShadow = !lumiere || (Array.isArray(m.material) ? m.material : [m.material]).some((x) => !x.transparent || matiereCache(x.opacity));
             m.receiveShadow = true;
           }
           if (a.halo && avecEffets)
@@ -367,7 +423,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         camera.fov = s.vol.champDeVision;
         camera.updateProjectionMatrix();
         const noterEffets = (postTraitement: boolean) => {
-          setEffets([a.environnement && "ciel", a.environnement && ecl.moment, soleil.castShadow && "ombres", postTraitement && composer && a.halo && "halo", postTraitement && composer && a.etalonnage && "grain"].filter(Boolean).join(" "));
+          setEffets([a.environnement && "ciel", a.environnement && ecl.moment, soleil.castShadow && "ombres", lumiere && "lumiere", postTraitement && composer && a.halo && "halo", postTraitement && composer && a.etalonnage && "grain"].filter(Boolean).join(" "));
         };
         let postTraitement = true;
         noterEffets(postTraitement);
@@ -378,6 +434,19 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         let planAffiche = -1;
         let temoinCamera = "";
         let derniereProgression = "";
+        // Arrivée : cadrage voulu et cadrage montré ; le bâtiment tient dans la place que laissent les textes.
+        const premier = s.plans[0]?.nature === "arrivee" ? cameraLecteur(s, 0) : null;
+        const extremes = pointsExtremes((voir) => {
+          if (!premier) return;
+          const v = new THREE.Vector3();
+          gltf.scene.traverse((o) => {
+            const m = o as THREE.Mesh, p = m.isMesh ? m.geometry.getAttribute("position") : null;
+            // Repère de la Planche, comme la caméra du plan de vol.
+            if (p) for (let k = 0; k < p.count; k++) voir(v.fromBufferAttribute(p, k).applyMatrix4(m.matrixWorld).x, -v.z, v.y);
+          });
+        });
+        let cadreVoulu: CadrageLecteur | null = null;
+        let cadreMontre: CadrageLecteur | null = null;
         let images = 0;
         let debut = performance.now();
         let mesure = version === "complete";
@@ -388,10 +457,25 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           const reduit = mediaMouvement.current;
           courante = reduit || courante < 0 ? visee.current : amortir(courante, visee.current, dt);
           const r = el.getBoundingClientRect();
-          // Écran étroit : l'arrivée et la vue d'ensemble reculent pour que tout le volume tienne (plan de vol inchangé).
+          // L'arrivée se cadre dans la place laissée par les textes ; sur un écran étroit, la vue d'ensemble recule (plan de vol inchangé).
           // En mouvement réduit, il est celui de la station du plan affiché : la caméra reste fixe et ne sort pas des locaux.
           const station = reduit ? progressionDuPlan(s, planCourantLecteur(s, courante)) : courante;
-          const recul = reculEcranLecteur(s, station, r.height > 0 ? r.width / r.height : FORMAT_REFERENCE_LECTEUR);
+          const rang = planCourantLecteur(s, courante);
+          // Textes et boutons de l'écran : relus quatre fois par seconde, ils ne bougent qu'au changement de plan ou de taille.
+          if (maintenant - occupesLus > 250) {
+            occupes = [...el.querySelectorAll(OCCUPES)].map((x) => x.getBoundingClientRect()).map((b) => ({ x0: b.left - r.left - AIR, y0: b.top - r.top - AIR, x1: b.right - r.left + AIR, y1: b.bottom - r.top + AIR }));
+            // Le cadrage attend que le titre de ce plan-ci soit à l'écran.
+            const pose = el.querySelector("[data-planche-lecteur-rang]")?.getAttribute("data-planche-lecteur-rang") === String(rang);
+            if (pose) {
+              occupesLus = maintenant;
+              if (rang === 0 && premier) cadreVoulu = cadrerVolume({ position: premier.position, cible: premier.cible, champ: camera.fov, largeur: r.width, hauteur: r.height }, extremes, occupes, r.width / r.height < FORMAT_REFERENCE_LECTEUR);
+            }
+          }
+          if (cadreVoulu) cadreMontre = cadreMontre && !reduit ? amortirCadrage(cadreMontre, cadreVoulu, dt) : cadreVoulu;
+          const cadre = cadrageLecteur(s, station, r.height > 0 ? r.width / r.height : FORMAT_REFERENCE_LECTEUR, cadreMontre);
+          const recul = cadre.facteur;
+          if (cadre.dx || cadre.dy) camera.setViewOffset(r.width, r.height, -cadre.dx, -cadre.dy, r.width, r.height);
+          else if (camera.view?.enabled) camera.clearViewOffset();
           const brute = reduit ? cameraLecteurSansTransition(s, courante) : cameraLecteur(s, courante);
           const cam = brute && reculerCamera(brute, recul);
           if (scene3.fog instanceof THREE.Fog && ecl.brume) {
@@ -401,6 +485,12 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           if (cam) {
             camera.position.set(...versRepereGltf(cam.position));
             camera.lookAt(...versRepereGltf(cam.cible));
+            // De loin, la profondeur ne distingue plus deux surfaces à quelques millimètres : le plan proche avance avec la visée.
+            const proche = Math.max(0.05, 0.005 * Math.hypot(cam.cible.x - cam.position.x, cam.cible.y - cam.position.y, cam.cible.z - cam.position.z));
+            if (Math.abs(proche - camera.near) > 0.02 * camera.near) {
+              camera.near = proche;
+              camera.updateProjectionMatrix();
+            }
           }
           // Témoin observable (A6b) : position ET orientation de la caméra réellement posées (après lookAt), et progression,
           // écrits seulement au changement. L'orientation (quaternion) fait voir une visée qui bouge à position fixe
@@ -417,6 +507,13 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             el.setAttribute("data-planche-lecteur-progression", temoinProgression);
           }
           const c = coupeLecteur(s, courante);
+          if (lumiere) {
+            if (coupe.constant !== (c ?? 1e9)) renderer.shadowMap.needsUpdate = true;
+            const e = etapeLecteur(s, courante);
+            renderer.toneMappingExposure = ecl.exposition * expositionEntre(lumiere.expositions, e.plan, e.part);
+            // Le ciel garde sa couleur : seules les pièces changent d'exposition. Sans effets, Three.js le fait déjà.
+            scene3.backgroundIntensity = postTraitement && composer ? ecl.exposition / renderer.toneMappingExposure : 1;
+          }
           coupe.constant = c ?? 1e9;
           if (passeGrain) passeGrain.uniforms.t.value = reduit ? 0 : (maintenant / 1000) % 100;
           const effetsVoulus = effetsAmbianceC2(profilRef.current);
@@ -442,11 +539,6 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           const div = couche.current?.children;
           if (div) {
             const garde = (q: { y: number }) => c === null || q.y < c;
-            // Textes et boutons de l'écran : relus quatre fois par seconde, ils ne bougent qu'au changement de plan ou de taille.
-            if (maintenant - occupesLus > 250) {
-              occupesLus = maintenant;
-              occupes = [...el.querySelectorAll(OCCUPES)].map((x) => x.getBoundingClientRect()).map((b) => ({ x0: b.left - r.left - AIR, y0: b.top - r.top - AIR, x1: b.right - r.left + AIR, y1: b.bottom - r.top + AIR }));
-            }
             const vues = poses.flatMap((x, k) => {
               const d = div[k] as HTMLElement | undefined;
               if (!d) return [];
@@ -638,7 +730,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         </nav>
       )}
       {scene && p && (
-        <div className="planche-lecteur-scene" data-planche-lecteur-scene={p.nature}>
+        <div className="planche-lecteur-scene" data-planche-lecteur-scene={p.nature} data-planche-lecteur-rang={plan}>
           {plan === 0 && p.nature === "arrivee" ? (
             <>
               <h2 className="planche-lecteur-nom" translate="no">{scene.nom}</h2>
