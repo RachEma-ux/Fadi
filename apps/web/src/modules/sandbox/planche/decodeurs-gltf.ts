@@ -27,7 +27,7 @@ export async function chargerDraco(): Promise<DecodeurDraco> {
   const decoderGltf = (chargeur as typeof chargeur & { decodeDracoFile?: DecodeGltf }).decodeDracoFile;
   if (typeof decoderGltf !== "function") throw new Error("Adaptateur Draco indisponible.");
   return {
-    decoder(octets, idPosition) {
+    decoder(octets, idPosition, idUv) {
       return new Promise<PrimitiveDraco>((tenir, refuser) => {
         const horloge = setTimeout(() => refuser(new Error("Temps de décodage Draco dépassé.")), 10_000);
         const echec = (e: unknown) => { clearTimeout(horloge); refuser(e); };
@@ -41,12 +41,14 @@ export async function chargerDraco(): Promise<DecodeurDraco> {
               if (!p || p.itemSize !== 3 || !i || p.count * 12 + i.count * 4 > 64 * 1024 * 1024) return echec(new Error("Sortie du décodeur Draco invalide."));
               const positions: number[] = [];
               const indices: number[] = [];
+              const uv: number[] = [], t = idUv === undefined ? undefined : g.getAttribute("uv");
+              for (let k = 0; t && k < t.count; k++) uv.push(t.getX(k), t.getY(k));
               for (let k = 0; k < p.count; k++) positions.push(p.getX(k), p.getY(k), p.getZ(k));
               for (let k = 0; k < i.count; k++) indices.push(i.getX(k));
-              tenir({ positions, indices });
+              tenir({ positions, indices, ...(t ? { uv } : {}) });
             } catch (e) { echec(e); }
             finally { g.dispose(); }
-          }, { position: idPosition }, { position: "Float32Array" }, LinearSRGBColorSpace, echec);
+          }, idUv === undefined ? { position: idPosition } : { position: idPosition, uv: idUv }, { position: "Float32Array", uv: "Float32Array" }, LinearSRGBColorSpace, echec);
         } catch (e) { echec(e); }
       });
     },

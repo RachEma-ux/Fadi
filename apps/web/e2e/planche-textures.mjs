@@ -7,6 +7,7 @@
  *   l'accord ; l'ajout archive l'image employée par son empreinte ;
  * - Planche : l'onglet Bibliothèque montre la vignette texturée ; « Ajouter et peindre » pose la matière texturée et son
  *   image en un pas ; la face peinte montre la texture (lecture des pixels de la vue : le damier à sa taille réelle) ;
+ * - Scène de présentation (FAB-012) : la texture est dans le .glb téléchargé, dans le lien publié et dans le fichier hors ligne ;
  * - Modifier : section Texture (taille réelle, licence) ; « Retirer la texture » en un pas ; Annuler ;
  * - Sans texture : une fois tout annulé, la vue rend exactement les mêmes pixels qu'avant (capture comparée) ;
  * - Réouverture : la Planche rouverte garde la matière texturée et son image ;
@@ -16,7 +17,9 @@
  *   BASE_URL=http://localhost:3001 DATABASE_URL=… OUT=atelier-captures/planche-textures node apps/web/e2e/planche-textures.mjs
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { deflateSync } from "node:zlib";
 import { chromium } from "playwright";
 import pg from "pg";
@@ -290,6 +293,99 @@ try {
   );
   check("échelle : le motif de 0,5 m se répète à sa taille réelle (4 cases de damier par mètre)", changements >= 3 && changements <= 5, String(changements));
   await page.screenshot({ path: `${OUT}/f12-5a-vue-texturee.png` });
+
+  // ——— 3 bis. Scène de présentation (FAB-012) : la texture dans le .glb, le lecteur, le lien publié et le fichier hors ligne.
+  const commande = async (touche, nom) => {
+    await vue.focus();
+    await page.keyboard.press("Control+Shift+Space");
+    await page.keyboard.press("Shift+M");
+    await page.locator(`[data-planche-deux-temps-commande='${nom}']`).waitFor();
+    await page.keyboard.press(touche);
+  };
+  await commande("f", "plan-de-vol");
+  await page.locator("[data-planche-commande='accepter-plan-de-vol']").click();
+  await page.waitForFunction(() => (window.fadiPlanche.modele().annotations?.planDeVol?.plans.length ?? 0) > 0);
+  await commande("g", "scene-presentation");
+  await page.locator("[data-planche-scene-presentation='prete']").waitFor();
+  const ligneTx = (await page.locator("[data-planche-scene-ligne='textures']").textContent()) ?? "";
+  check("scène de présentation : une texture comptée, aucune absente", /1/.test(ligneTx) && !/aucune|introuvable/.test(ligneTx), ligneTx);
+  await page.locator("[data-planche-scene-ligne='textures']").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/fab012-panneau.png` });
+  const attente = page.waitForEvent("download");
+  await page.locator("[data-planche-commande='telecharger-scene']").click();
+  const chemin = `${OUT}/textures-presentation.glb`;
+  await (await attente).saveAs(chemin);
+  const glb = readFileSync(chemin);
+  const json = JSON.parse(glb.toString("utf8", 20, 20 + glb.readUInt32LE(12)));
+  const matiere = json.materials.find((m) => m.pbrMetallicRoughness.baseColorTexture);
+  check(".glb téléchargé : la matière porte son image, les faces leurs coordonnées", json.images?.length === 1 && !!matiere && json.meshes.some((m) => m.primitives.some((p) => p.attributes.TEXCOORD_0 !== undefined)), JSON.stringify(json.images));
+  /** Rouge et bleu du damier au centre du lecteur (l'éclairage les assombrit : on compare les composantes). */
+  const damierDansLecteur = async (p) => {
+    // Page entière : le lecteur remplace sa toile s'il passe à la version allégée.
+    // Entre la barre du haut et le titre : à l'arrivée, le dessin se cadre dans la place que laissent les textes.
+    const { width, height } = p.viewportSize();
+    const png = await p.screenshot({ clip: { x: 0, y: height * 0.1, width, height: height * 0.6 } });
+    return page.evaluate(async (b64) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const k = document.createElement("canvas");
+      k.width = img.width;
+      k.height = img.height;
+      const g = k.getContext("2d");
+      g.drawImage(img, 0, 0);
+      const px = g.getImageData(0, 0, k.width, k.height).data;
+      let r = 0, b = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i] > 1.6 * px[i + 2] && px[i] > 60) r++;
+        // Bleu du damier, pas celui du ciel de jour, bien plus clair en vert.
+        if (px[i + 2] > 1.6 * px[i] && px[i + 2] > 1.6 * px[i + 1] && px[i + 2] > 60) b++;
+      }
+      return { r: r / (px.length / 4), b: b / (px.length / 4) };
+    }, png.toString("base64"));
+  };
+  const voit = (c) => c.r > 0.01 && c.b > 0.01;
+  /** Le lecteur reste « pret » pendant qu'il remplace sa toile (passage à la version allégée) : on relit jusqu'à voir le damier. */
+  const attendreDamier = async (p) => {
+    const fin = Date.now() + 15000;
+    let c = await damierDansLecteur(p);
+    while (!voit(c) && Date.now() < fin) {
+      await p.waitForTimeout(250);
+      c = await damierDansLecteur(p);
+    }
+    return c;
+  };
+  await commande("u", "publier-presentation");
+  const pub = page.locator("[data-planche-panneau='publication']");
+  await pub.locator("[data-planche-publication='prete']").waitFor();
+  await pub.locator("[data-planche-commande='envoyer-publication']").click();
+  const item = pub.locator("[data-planche-publication-item][data-actif='oui']").first();
+  await item.waitFor({ timeout: 120000 });
+  const jeton = await item.getAttribute("data-planche-publication-item");
+  const lien = await context.newPage();
+  lien.on("pageerror", (e) => erreurs.push(e.message));
+  for (const [nom, taille] of [["1280", { width: 1280, height: 800 }], ["390", { width: 390, height: 844 }]]) {
+    await lien.setViewportSize(taille);
+    await lien.goto(`${BASE}/presentation/${jeton}`);
+    await lien.locator("[data-planche-lecteur='pret']").waitFor({ timeout: 120000 });
+    const c = await attendreDamier(lien);
+    check(`présentation publiée, ${nom} px : le damier se voit`, voit(c), JSON.stringify(c));
+    await lien.screenshot({ path: `${OUT}/fab012-lien-${nom}.png` });
+  }
+  await lien.close();
+  await pub.locator("[data-planche-publication-sortie='fichier']").click();
+  const [html] = await Promise.all([page.waitForEvent("download", { timeout: 120000 }), pub.locator("[data-planche-commande='envoyer-publication']").click()]);
+  await html.saveAs(`${OUT}/textures-hors-ligne.html`);
+  const horsLigne = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "fr-CH" });
+  await horsLigne.setOffline(true);
+  const ph = await horsLigne.newPage();
+  ph.on("pageerror", (e) => erreurs.push(e.message));
+  await ph.goto(pathToFileURL(resolve(`${OUT}/textures-hors-ligne.html`)).href);
+  await ph.locator("[data-planche-lecteur='pret']").waitFor({ timeout: 120000 });
+  const cHors = await attendreDamier(ph);
+  check("fichier hors ligne : le damier se voit sans réseau", voit(cHors), JSON.stringify(cHors));
+  await horsLigne.close();
+  await page.bringToFront();
 
   // ——— 4. Modifier : section Texture ; Retirer la texture en un pas ; Annuler.
   await porte("m");

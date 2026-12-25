@@ -4,12 +4,17 @@
  * donne une scène : des objets (maillage triangulé dans l'unité et les axes du fichier, pose dans la hiérarchie,
  * matière lue : nom et couleur), l'unité et l'axe vertical quand le fichier les porte. L'utilisateur confirme l'unité et
  * l'axe vertical (Y ou Z) avant la pose. Un maillage posé plusieurs fois par des poses rigides devient un composant
- * (une définition, plusieurs occurrences) ; sinon chaque pose est un groupe. Les textures, normales, couleurs par
+ * (une définition, plusieurs occurrences) ; sinon chaque pose est un groupe. Les images d'un glTF sont lues
+ * (`matieres-gltf.ts`), pas celles des autres formats ; les normales, couleurs par
  * sommet, animations et caméras ne sont pas lues (déclaré). FBX est lu dans le travailleur d’import grâce à ufbx. 3DM et USD sont refusés avec leur motif : leur lecture
  * demande une bibliothèque (ajout prévu plus tard, sur accord du maître d'ouvrage du 27 novembre 2026).
  * Pur : ni DOM, ni React.
  */
-import { construireMaillageImporte, modifierAnnotations, poserObjetsImportes, type ContenuImporte, type Id, type Matrice4, type Modele, type ObjetImportePose } from "./geometrie-libre.js";
+import { construireMaillageImporte, modifierAnnotations, poserObjetsImportes, type ContenuImporte, type Id, type MatiereImportee, type Matrice4, type Modele, type ObjetImportePose } from "./geometrie-libre.js";
+import { calageDesSommets, tailleDuPlacement, type CalageFichier } from "./calage-texture.js";
+import { appliquerUv, attributUv, lireMatiereGltf, type ImagesMatiereLue, type OmisImage } from "./matieres-gltf.js";
+import { TEXTE_TEXTURE_MAX } from "./textures.js";
+import { cross, len, sub } from "./vecteur.js";
 import { ErreurImport, lireMaillages, trianglesDuMaillage, type MaillageLu } from "./echanges-import.js";
 import { lireZip } from "./zip.js";
 import { chemin, descendants, enfant, enfants, lireXml, nombresXml, type NoeudXml } from "./xml-mini.js";
@@ -21,12 +26,16 @@ export type FormatRefuse = "3dm" | "usd" | "iges";
 export type AxeHaut = "z" | "y";
 
 /** Ce qu'un lecteur a laissé de côté (dit à l'utilisateur, jamais silencieux). */
-export type OmisScene = "textures" | "animations" | "primitives-non-triangulees" | "couleurs-sommet" | "matieres-triangle" | "composants-externes" | "geometries-non-maillees" | "polygones-trous" | "maillages-animes" | "transformations-ignorees";
+export type OmisScene = "textures" | "animations" | "primitives-non-triangulees" | "couleurs-sommet" | "matieres-triangle" | "composants-externes" | "geometries-non-maillees" | "polygones-trous" | "maillages-animes" | "transformations-ignorees" | OmisImage;
 
 export interface MatiereLue {
   readonly nom: string;
   /** `#rrggbb` (sRGB). */
   readonly couleur: string;
+  /** (X-398, glTF) Images du fichier et valeurs déclarées ; absentes = non évaluées. */
+  readonly images?: ImagesMatiereLue;
+  readonly rugosite?: number;
+  readonly metal?: number;
 }
 
 export interface ObjetScene {
@@ -34,6 +43,8 @@ export interface ObjetScene {
   /** Coordonnées locales du maillage, unité du fichier, 3 par sommet. */
   readonly positions: readonly number[];
   readonly triangles: readonly number[];
+  /** (X-398) Place des images, 2 par sommet, v vers le bas ; absente = matière sans image. */
+  readonly uv?: readonly number[];
   /** Pose dans la scène (lignes, unité et axes du fichier). */
   readonly pose: Matrice4;
   /** Clé de `LectureScene.matieres`. */
@@ -52,6 +63,8 @@ export interface LectureScene {
   readonly axeFichier: AxeHaut | null;
   /** Ce qui a été laissé de côté, dit à l'utilisateur (codes traduits par l'interface). */
   readonly omis: readonly OmisScene[];
+  /** (X-398) Licence écrite dans le fichier ; absente = non déclarée. */
+  readonly licence?: string;
 }
 
 /** Les coordonnées STEP sont normalisées par le serveur. L'unité déclarée sert à la confirmation de la lecture. */
@@ -188,7 +201,7 @@ export function lireGltf(texte: string): LectureScene {
 }
 
 /** Lit les primitives au moyen du lecteur natif, avec les octets du lot déjà résolus et éventuellement décodés. */
-export function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "glb", preparer?: { readonly tampons: readonly Uint8Array[]; readonly primitives?: ReadonlyMap<string, { readonly positions: readonly number[]; readonly indices: readonly number[] }> }): LectureScene {
+export function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "glb", preparer?: { readonly tampons: readonly Uint8Array[]; readonly primitives?: ReadonlyMap<string, { readonly positions: readonly number[]; readonly indices: readonly number[]; readonly uv?: readonly number[] }> }): LectureScene {
   const version = estObj(g["asset"]) ? String(g["asset"]["version"] ?? "") : "";
   if (!version.startsWith("2")) throw new ErreurImport("illisible", `glTF version « ${version || "absente"} » : seule la version 2.0 est lue.`);
   for (const e of tableau(g["extensionsRequired"])) {
@@ -207,7 +220,7 @@ export function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "
   });
   const vues = tableau(g["bufferViews"]);
   const accesseurs = tableau(g["accessors"]);
-  const lireAccesseur = (index: unknown, attendu: "VEC3" | "SCALAR"): number[] => {
+  const lireAccesseur = (index: unknown, attendu: "VEC3" | "VEC2" | "SCALAR"): number[] => {
     const a = accesseurs[nombre(index, -1)];
     if (!estObj(a)) throw new ErreurImport("illisible", "Accesseur glTF absent.");
     if (a["sparse"] !== undefined) throw new ErreurImport("illisible", "Accesseur glTF clairsemé : non lu.");
@@ -215,7 +228,7 @@ export function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "
     const n = nombre(a["count"], 0);
     if (!Number.isSafeInteger(n) || n < 0 || n > 4_000_000) throw new ErreurImport("illisible", "Nombre de valeurs glTF hors limite.");
     if (n === 0) return [];
-    const comp = attendu === "VEC3" ? 3 : 1;
+    const comp = attendu === "VEC3" ? 3 : attendu === "VEC2" ? 2 : 1;
     const ct = nombre(a["componentType"], 0);
     const taille = ct === 5126 || ct === 5125 ? 4 : ct === 5123 || ct === 5122 ? 2 : ct === 5121 || ct === 5120 ? 1 : 0;
     if (taille === 0) throw new ErreurImport("illisible", `Type de composante glTF ${ct} inconnu.`);
@@ -236,17 +249,21 @@ export function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "
         const o = debut + k * pas + c * taille;
         r[k * comp + c] = ct === 5126 ? dv.getFloat32(o, true) : ct === 5125 ? dv.getUint32(o, true) : ct === 5123 ? dv.getUint16(o, true) : ct === 5122 ? dv.getInt16(o, true) : ct === 5121 ? dv.getUint8(o) : dv.getInt8(o);
       }
-    return r;
+    // Valeurs entières normées : de 0 à 1.
+    const max = attendu === "VEC2" && a["normalized"] === true ? (ct === 5121 ? 255 : ct === 5123 ? 65535 : 1) : 1;
+    return max === 1 ? r : r.map((x) => x / max);
   };
+  const omis = new Set<OmisScene>();
+  const lues = tableau(g["materials"]).map((m) => (estObj(m) ? lireMatiereGltf(g, m) : null));
   const matieres: Record<string, MatiereLue> = {};
   tableau(g["materials"]).forEach((m, i) => {
     if (!estObj(m)) return;
+    const lue = lues[i]!;
     const pbr = estObj(m["pbrMetallicRoughness"]) ? m["pbrMetallicRoughness"] : {};
     const f = tableau(pbr["baseColorFactor"]).map((x) => nombre(x, 1));
-    matieres[`g${i}`] = { nom: typeof m["name"] === "string" && m["name"].trim() !== "" ? m["name"].trim() : `Matière ${i + 1}`, couleur: versHex(srgb(f[0] ?? 1), srgb(f[1] ?? 1), srgb(f[2] ?? 1)) };
+    matieres[`g${i}`] = { nom: typeof m["name"] === "string" && m["name"].trim() !== "" ? m["name"].trim() : `Matière ${i + 1}`, couleur: versHex(srgb(f[0] ?? 1), srgb(f[1] ?? 1), srgb(f[2] ?? 1)),
+      ...(Object.keys(lue.images).length ? { images: lue.images } : {}), ...(lue.rugosite !== undefined ? { rugosite: lue.rugosite } : {}), ...(lue.metal !== undefined ? { metal: lue.metal } : {}) };
   });
-  const omis = new Set<OmisScene>();
-  if (tableau(g["textures"]).length > 0) omis.add("textures");
   if (tableau(g["animations"]).length > 0) omis.add("animations");
   const noeuds = tableau(g["nodes"]);
   const maillages = tableau(g["meshes"]);
@@ -289,9 +306,23 @@ export function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "
         else for (let k = 1; k + 1 < brut.length; k++) triangles.push(brut[0] as number, brut[k] as number, brut[k + 1] as number);
         if (triangles.some((x) => x < 0 || x >= nb)) throw new ErreurImport("illisible", "Indices glTF hors des sommets.");
         const mat = typeof p["material"] === "number" && matieres[`g${p["material"]}`] ? `g${p["material"]}` : undefined;
+        // Ce qui est laissé de côté n'est dit que pour les matières employées.
+        const lue = mat ? lues[p["material"] as number]! : null;
+        for (const x of lue?.omis ?? []) omis.add(x);
+        const place = lue?.uv, nomUv = attributUv(g, p);
+        let uv: number[] | undefined;
+        if (place && nomUv) {
+          const lu = decodee ? decodee.uv : lireAccesseur(attr[nomUv], "VEC2");
+          if (lu?.length === nb * 2 && lu.every(Number.isFinite)) {
+            uv = [];
+            for (let k = 0; k < lu.length; k += 2) uv.push(...appliquerUv(place.affine, lu[k] as number, lu[k + 1] as number));
+            if (lue?.sansRepetition && uv.some((x) => x < -1e-3 || x > 1.001)) omis.add("images-repetition");
+          }
+        }
+        if (place && !uv) omis.add("images-placement");
         const base = (typeof n["name"] === "string" && n["name"].trim()) || (typeof mesh["name"] === "string" && mesh["name"].trim()) || `Objet ${objets.length + 1}`;
         const nom = prims.length > 1 ? `${base} / ${mat ? (matieres[mat] as MatiereLue).nom : ip + 1}` : base;
-        objets.push({ nom, positions, triangles, pose, cle: `m${im}p${ip}`, ...(mat ? { matiere: mat } : {}) });
+        objets.push({ nom, positions, triangles, ...(uv ? { uv } : {}), pose, cle: `m${im}p${ip}`, ...(mat ? { matiere: mat } : {}) });
       });
     }
     for (const c of tableau(n["children"])) if (typeof c === "number") parcourir(c, pose, profondeur + 1);
@@ -306,7 +337,10 @@ export function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "
     racines = noeuds.map((_, i) => i).filter((i) => !enfantsDe.has(i));
   }
   for (const r of racines) parcourir(r, IDENT, 0);
-  return { format, objets, matieres, uniteFichier: 1, axeFichier: "y", omis: [...omis] };
+  // Des images que rien n'emploie, ou que les matières employées ne peuvent pas porter.
+  if (tableau(g["textures"]).length > 0 && ![...omis].some((x) => x.startsWith("images-")) && !objets.some((o) => o.matiere && matieres[o.matiere]!.images)) omis.add("textures");
+  const licence = estObj(g["asset"]) && typeof g["asset"]["copyright"] === "string" ? g["asset"]["copyright"].replace(/\s+/g, " ").trim().slice(0, TEXTE_TEXTURE_MAX) : "";
+  return { format, objets, matieres, uniteFichier: 1, axeFichier: "y", omis: [...omis], ...(licence ? { licence } : {}) };
 }
 
 // ---------------------------------------------------------------- PLY
@@ -840,6 +874,8 @@ export interface SceneConstruite {
   readonly matieres: Readonly<Record<string, MatiereLue>>;
   readonly ignores: number;
   readonly composants: number;
+  /** (X-398) Taille réelle moyenne d'une répétition des images de chaque matière, tirée de leur place sur les objets. */
+  readonly motifs?: Readonly<Record<string, { readonly largeur: number; readonly hauteur: number }>>;
 }
 
 /**
@@ -860,14 +896,28 @@ export function construireScene(l: LectureScene, echelle: number, axe: AxeHaut, 
   }
   const sortie: ObjetImportePose[] = [];
   let composants = 0;
+  const placees = new Map<string, { calage: CalageFichier; aire: number }[]>();
   const contenuDe = (o: ObjetScene, pose: Matrice4): ContenuImporte | null => {
     const positions: number[] = [];
     for (let k = 0; k < o.positions.length; k += 3) positions.push(...appliquerPoint(pose, o.positions[k] as number, o.positions[k + 1] as number, o.positions[k + 2] as number));
-    const lu = trianglesDuMaillage({ nom: o.nom, positions, triangles: trianglesPoses(o.triangles, pose) }, 1);
+    const ordre = trianglesPoses(o.triangles, pose);
+    const lu = trianglesDuMaillage({ nom: o.nom, positions, triangles: ordre }, 1);
     ignores += lu.ignores;
+    const uv = o.uv;
+    const placements = uv && lu.rangs.map((rang, i) => calageDesSommets(lu.triangles[i]!, [0, 1, 2].map((c) => {
+      const s = ordre[rang * 3 + c] as number;
+      return [uv[2 * s] as number, 1 - (uv[2 * s + 1] as number)] as const;
+    })));
+    if (placements && o.matiere) {
+      const l = placees.get(o.matiere) ?? placees.set(o.matiere, []).get(o.matiere)!;
+      placements.forEach((calage, i) => {
+        const [a, b, c] = lu.triangles[i]!;
+        if (calage) l.push({ calage, aire: len(cross(sub(b, a), sub(c, a))) / 2 });
+      });
+    }
     const n = o.triangles.length / 3;
     const avant = fait;
-    const c = lu.triangles.length > 0 ? construireMaillageImporte(o.nom, lu.triangles, progression ? (f) => progression(avant + f, total) : undefined) : null;
+    const c = lu.triangles.length > 0 ? construireMaillageImporte(o.nom, lu.triangles, progression ? (f) => progression(avant + f, total) : undefined, placements) : null;
     fait += n;
     progression?.(fait, total);
     return c;
@@ -893,7 +943,8 @@ export function construireScene(l: LectureScene, echelle: number, axe: AxeHaut, 
       if (ci) sortie.push({ contenu: ci, genre: "groupe", poses: [IDENT], ...(o.matiere ? { matiere: o.matiere } : {}) });
     }
   }
-  return { objets: sortie, matieres: l.matieres, ignores, composants };
+  const motifs = Object.fromEntries([...placees].flatMap(([k, l]) => { const t = tailleDuPlacement(l); return t ? [[k, t]] : []; }));
+  return { objets: sortie, matieres: l.matieres, ignores, composants, ...(Object.keys(motifs).length ? { motifs } : {}) };
 }
 
 export interface ResultatScene {
@@ -906,9 +957,9 @@ export interface ResultatScene {
   readonly ignores: number;
 }
 
-/** Pose en un pas, unité consignée (correspondance de l'import, comme OBJ et STL). */
-export function poserScene(m: Modele, s: SceneConstruite, echelle: number, consigner?: { readonly format: Exclude<FormatFabricant, "step">; readonly fichier: string }): ResultatScene {
-  const r = poserObjetsImportes(m, s.objets, s.matieres);
+/** Pose en un pas, unité consignée (correspondance de l'import, comme OBJ et STL). `matieres` : celles du fichier, images rangées. */
+export function poserScene(m: Modele, s: SceneConstruite, echelle: number, consigner?: { readonly format: Exclude<FormatFabricant, "step">; readonly fichier: string }, matieres?: Readonly<Record<string, MatiereImportee>>): ResultatScene {
+  const r = poserObjetsImportes(m, s.objets, matieres ?? Object.fromEntries(Object.entries(s.matieres).map(([k, x]) => [k, { nom: x.nom, couleur: x.couleur }])));
   let modele = r.modele;
   if (consigner && r.occurrences.length > 0)
     modele = modifierAnnotations(modele, (a, id) => {
