@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createServer } from "vite";
+import { deplierSection } from "./lib-gde-sections.mjs";
 
 const anneau = r => [[-r, -r], [r, -r], [r, r], [-r, r], [-r, -r]];
 const zone = {
@@ -150,6 +151,7 @@ try {
     // Éclaté : le repère du haut s'écarte avec son calque, celui du bas (rang 0) garde l'écart nul par rapport au sien.
     const avantEclat = [await place(bas), await place(haut)];
     const demandesAvant = demandes.length;
+    await deplierSection(d, "presentation");
     const champ = d.getByLabel(t("Espacement de présentation (m)", "Presentation spacing (m)"), { exact: true });
     await champ.fill("500");
     await champ.press("Enter");
