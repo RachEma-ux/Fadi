@@ -8950,8 +8950,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (format === "ifc" && lu.echelleFichier === null) return demander("absente", lu);
     } catch (e) {
       // L'unité déclarée ne se lit pas : la géométrie est relue telle quelle, pour en donner la taille.
-      if (e instanceof ErreurImport && e.code === "unite") return demander("illisible", lireMaillages("ifc", octets!, 1));
-      return setErreurReference(t("planche.references.erreur.lecture"));
+      let brut: ReturnType<typeof lireMaillages> | null = null;
+      if (e instanceof ErreurImport && e.code === "unite") try { brut = lireMaillages("ifc", octets!, 1); } catch { /* aucune géométrie lisible : dit ci-dessous */ }
+      return brut ? demander("illisible", brut) : setErreurReference(t("planche.references.erreur.lecture"));
     }
     const { positions, triangles } = positionsReference(lu.maillages);
     if (triangles === 0) return setErreurReference(t("planche.references.erreur.lecture"));

@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeAll, expect, it } from "vitest";
 import { exporterIfc, guidIfc, importerModeleNatif, type JeuNatif } from "@parcours/atelier-model";
-import { exporterIfcStructure, importerIfcLu, lireIfcStructure, locauxTries, mesurerLocal, modeleVide, SCHEMAS_IFC, type ObjetIfc } from "@parcours/sandbox-planche-model";
-import { chargerBooleens } from "./booleens-manifold";
+import { exporterIfcStructure, importerIfcLu, lireIfcStructure, locauxTries, mesurerLocal, modeleVide, SCHEMAS_IFC, type ObjetIfcStructure } from "@parcours/sandbox-planche-model";
+import { chargerBooleens } from "../modules/sandbox/planche/booleens-manifold";
 
 /**
  * Matrice P.118, portes et espaces dans la Planche : chaque valeur attendue vient du jeu natif, jamais d'un export. Une
@@ -15,7 +15,7 @@ interface Porte { id: string; hostWallId: string; t: number; width: number; heig
 interface Espace { code: string; name: string; area: number }
 interface Niveau { id: string; name: string; elevation: number; walls: Mur[]; doors: Porte[]; rooms: Espace[] }
 
-const jeu = JSON.parse(readFileSync(resolve(__dirname, "../../../../../api/src/data/examples/p118-native-model.json"), "utf8")) as JeuNatif
+const jeu = JSON.parse(readFileSync(resolve(__dirname, "../../../api/src/data/examples/p118-native-model.json"), "utf8")) as JeuNatif
   & { domains: { floorDesign: { levels: Record<string, Niveau> } } };
 const horodatage = "2026-12-20T00:00:00.000Z";
 const projet = { id: "temoin-p118", code: "P118", nom: "P118" };
@@ -32,7 +32,7 @@ beforeAll(async () => {
 }, 120_000);
 
 /** Nombre de triangles du corps traversés par la droite horizontale (x, y, z) + s·(nx, ny). */
-function traversees(o: ObjetIfc, [x, y, z]: readonly [number, number, number], [nx, ny]: Paire): number {
+function traversees(o: ObjetIfcStructure, [x, y, z]: readonly [number, number, number], [nx, ny]: Paire): number {
   const p = o.positions;
   // Coordonnées dans le plan perpendiculaire à la droite : le long du mur, et la hauteur.
   const uv = (i: number): Paire => [(p[3 * i]! - x) * -ny + (p[3 * i + 1]! - y) * nx, p[3 * i + 2]! - z];

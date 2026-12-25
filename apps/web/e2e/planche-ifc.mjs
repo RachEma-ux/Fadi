@@ -424,6 +424,11 @@ await page.locator('[data-planche-panneau="import-ifc"]').screenshot({ path: `${
 await page.locator("[data-planche-reference-fichier]").setInputFiles(`${OUT}/sans-unite.ifc`);
 await page.waitForFunction(() => window.fadiPlanche.panneau() === "references" && document.querySelector("[data-planche-ifc-unite]"));
 check("référence : même demande, aucune référence chargée avant le choix", Object.keys((await modele()).annotations?.references ?? {}).length === 0 && (await choixUnite.inputValue()) === "");
+// Unité illisible et aucune géométrie : l'échec se dit, comme pour un fichier à l'unité lisible.
+writeFileSync(`${OUT}/sans-forme.ifc`, IFC.replace(".MILLI.", ".MICRO.").replace(/IFCTRIANGULATEDFACESET/g, "IFCAUTRE"));
+await page.locator("[data-planche-reference-fichier]").setInputFiles(`${OUT}/sans-forme.ifc`);
+await page.waitForFunction(() => /illisible ou sans triangle/.test(document.querySelector('[data-planche-panneau="references"]')?.textContent ?? ""));
+check("référence : unité illisible et aucune géométrie, l'échec est dit", (await demande.count()) === 0 && Object.keys((await modele()).annotations?.references ?? {}).length === 0);
 await page.locator("[data-planche-menu-ouvrir]").click();
 await page.locator('[data-planche-menu-item="importer"]').click();
 const [choixGeneral] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-planche-importer="ifc"]').click()]);

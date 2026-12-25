@@ -48,6 +48,15 @@ describe("Import IFC : ce qui est lu se comprend", () => {
     expect(html({})).not.toContain("data-planche-import-ifc-locaux");
   });
 
+  it("une longue liste d'objets écartés s'arrête à cent lignes : le total reste au titre, le reste est compté", () => {
+    const ecartes = Array.from({ length: 3000 }, (_, i) => ({ globalId: `g${i}`, classe: "IfcDoor", nom: `Porte ${i}`, motif: "sans-forme" as const }));
+    const h = html({ ecartes }), x = texte(h);
+    expect(x).toContain("Objets écartés, non importés (3000)");
+    expect(h.match(/Porte \d+/g)).toHaveLength(100);
+    expect(x.replace(/[\u00a0\u202f]/g, " ")).toContain("et 2 900 de plus, non affichés");
+    expect(html({ ecartes: ecartes.slice(0, 100) })).not.toContain("en-plus");
+  });
+
   it("un étage sans altitude est « non évalué », avec sa raison et ses objets", () => {
     const x = texte(html({ etagesNonEvalues: [{ globalId: "g", nom: "Toiture", altitude: null, motif: "placement-illisible", objets: 6 }] }));
     expect(x).toContain("Étages sans altitude : non évalués (1)");

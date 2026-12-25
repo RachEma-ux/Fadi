@@ -93,6 +93,11 @@ describe("Objets IFC écartés", () => {
     const vide = `#52=IFCDOOR('${guid(52)}',$,'Porte',$,$,#5,$,$,$,$,$,$,$);`;
     expect(lireIfcComplet(fichier(vide, volee, escalier, agrege(42, 32, 31))).ecartes).toEqual([{ globalId: guid(52), classe: "IfcDoor", nom: "Porte", motif: "sans-forme" }]);
   });
+  it("import général : un raccord de réseau, un repère, un pont ou un appui de calcul n'ont pas de forme propre ; un conduit, si", () => {
+    const sans = ["IFCDISTRIBUTIONPORT", "IFCREFERENT", "IFCFACILITY", "IFCBRIDGE", "IFCSTRUCTURALPOINTCONNECTION"].map((c, i) => `#${70 + i}=${c}('${guid(70 + i)}',$,'x',$,$,#5,$,$,$);`);
+    expect(lireIfcComplet(fichier(...sans)).ecartes).toBeUndefined();
+    expect(lireIfcComplet(fichier(...sans, `#80=IFCDUCTSEGMENT('${guid(80)}',$,'Gaine',$,$,#5,$,$,$);`)).ecartes).toEqual([expect.objectContaining({ nom: "Gaine", motif: "sans-forme" })]);
+  });
   it("import structuré : un objet dont le corps ne donne aucun triangle est compté non lu", () => {
     const texte = fichier("#60=IFCSHAPEREPRESENTATION($,'Axis','Curve3D',(#21));", "#61=IFCPRODUCTDEFINITIONSHAPE($,$,(#60));", `#62=IFCBEAM('${guid(62)}',$,'Axe seul',$,$,#5,#61,$,$);`);
     expect(lireIfcStructure(texte).nonLus).toEqual({ IfcBeam: 1 });

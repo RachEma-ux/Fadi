@@ -31,7 +31,7 @@ import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_ECHANGE, type Disponibilite, type IdCommandeEchange } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
-import { EtagesAmbigus, nomClasseIfc, nomUnite, ObjetsEcartes, VidesNonPerces } from "./panneau-ifc";
+import { ChevronRepli, EtagesAmbigus, nomClasseIfc, nomUnite, ObjetsEcartes, VidesNonPerces } from "./panneau-ifc";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const v = (x: number | null) => (x === null ? "" : String(x));
@@ -102,7 +102,7 @@ export function PanneauImportEchange({
           <h4>{t("planche.echange.rangement")}</h4>
           <ul className="planche-echange-arbre" data-planche-echange-arbre>
             <li>
-              <button type="button" aria-expanded={fichierOuvert} onClick={() => basculer("§fichier")}>{rapport.fichier}</button>
+              <button type="button" aria-expanded={fichierOuvert} onClick={() => basculer("§fichier")}><ChevronRepli />{rapport.fichier}</button>
               {fichierOuvert && (
                 <ul>
                   {arbre.map((b) => {
@@ -110,6 +110,7 @@ export function PanneauImportEchange({
                     return (
                       <li key={k} data-planche-echange-etage={b.nom ?? ""}>
                         <button type="button" aria-expanded={ouverts.has(k)} onClick={() => basculer(k)}>
+                          <ChevronRepli />
                           {b.nom ?? t("planche.echange.sans-etage")} <small>{b.nom !== null ? `${altitude(b.altitude, separateur)} · ` : ""}{t(b.objets === 1 ? "planche.echange.objets.un" : "planche.echange.objets", { n: String(b.objets) })}</small>
                         </button>
                         {ouverts.has(k) && (

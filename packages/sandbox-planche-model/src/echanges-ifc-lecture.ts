@@ -218,8 +218,14 @@ const CLASSES = [
   "IfcFaceBasedSurfaceModel", "IfcSurfaceCurveSweptAreaSolid", "IfcFixedReferenceSweptAreaSolid", "IfcCsgSolid", "IfcBlock",
 ];
 const CLASSE_PAR_MAJ = new Map(CLASSES.map((c) => [c.toUpperCase(), c]));
-/** Structure spatiale, ouvertures et repères : sans forme, ils ne manquent pas au dessin. */
-const SANS_FORME_PROPRE: ReadonlySet<string> = new Set(["IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY", "IFCSPACE", "IFCSPATIALZONE", "IFCOPENINGELEMENT", "IFCOPENINGSTANDARDCASE", "IFCGRID", "IFCANNOTATION", "IFCVIRTUALELEMENT"]);
+/**
+ * Structure spatiale, ouvertures, repères, raccords de réseau et modèle de calcul (`IfcStructural…`) : sans forme, ils ne
+ * manquent pas au dessin. Un ouvrage (mur, conduit, équipement) n'y est jamais.
+ */
+const SANS_FORME_PROPRE: ReadonlySet<string> = new Set(["IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY", "IFCSPACE", "IFCSPATIALZONE", "IFCOPENINGELEMENT", "IFCOPENINGSTANDARDCASE", "IFCGRID", "IFCANNOTATION", "IFCVIRTUALELEMENT",
+  "IFCEXTERNALSPATIALELEMENT", "IFCFACILITY", "IFCFACILITYPART", "IFCFACILITYPARTCOMMON", "IFCBRIDGE", "IFCBRIDGEPART", "IFCROAD", "IFCROADPART", "IFCRAILWAY", "IFCRAILWAYPART", "IFCMARINEFACILITY", "IFCMARINEPART",
+  "IFCREFERENT", "IFCDISTRIBUTIONPORT"]);
+const sansFormePropre = (type: string) => SANS_FORME_PROPRE.has(type) || type.startsWith("IFCSTRUCTURAL");
 export const classeIfc = (type: string): string => CLASSE_PAR_MAJ.get(type) ?? (type.startsWith("IFC") ? `Ifc${type.slice(3, 4)}${type.slice(4).toLowerCase()}` : type);
 
 const FACTEURS_SI: Readonly<Record<string, number>> = { "": 1, MILLI: 0.001, CENTI: 0.01, DECI: 0.1, KILO: 1000 };
@@ -815,7 +821,7 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
     if (!placement || placement.type !== "IFCLOCALPLACEMENT") continue;
     if (!forme || forme.type !== "IFCPRODUCTDEFINITIONSHAPE") {
       // Un site, un étage ou un assemblage dont les parties sont lues n'ont pas de forme propre ; un autre objet manque.
-      if (!SANS_FORME_PROPRE.has(x.type) && !partiesDe.has(x.id)) ecartes.push(ecarteDe(x, "sans-forme"));
+      if (!sansFormePropre(x.type) && !partiesDe.has(x.id)) ecartes.push(ecarteDe(x, "sans-forme"));
       continue;
     }
     if (x.type === "IFCOPENINGELEMENT") {

@@ -7071,6 +7071,29 @@
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
+/* Téléphone : le nom de la ligne passe au-dessus de ses quatre nombres, qui tiennent alors dans le panneau. */
+@media (max-width: 640px) {
+  .sandbox-planche .planche-rapport-echange tr {
+    display: grid;
+    grid-template-columns: 3fr 3fr 5fr 3fr;
+    border-bottom: 1px solid var(--atelier-ligne, #dce5df);
+  }
+  .sandbox-planche .planche-rapport-echange th,
+  .sandbox-planche .planche-rapport-echange td {
+    min-width: 0;
+    border-bottom: 0;
+  }
+  .sandbox-planche .planche-rapport-echange thead th {
+    font-size: 0.6875rem;
+  }
+  .sandbox-planche .planche-rapport-echange tbody th {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+  .sandbox-planche .planche-rapport-echange thead th:first-child {
+    display: none;
+  }
+}
 .sandbox-planche .planche-echange-avertissement {
   margin: 6px 0;
   padding: 6px 8px;
@@ -7099,16 +7122,12 @@
   text-align: left;
   cursor: pointer;
 }
-.sandbox-planche .planche-echange-arbre button::before {
-  content: "";
-  display: inline-block;
-  margin-right: 6px;
-  border: 4px solid transparent;
-  border-left: 6px solid currentColor;
-  vertical-align: 1px;
+.sandbox-planche .planche-echange-arbre button > svg {
+  margin-right: 4px;
+  vertical-align: -3px;
 }
-.sandbox-planche .planche-echange-arbre button[aria-expanded="true"]::before {
-  transform: rotate(90deg) translateX(2px);
+.sandbox-planche .planche-echange-arbre button[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
 }
 .sandbox-planche .planche-echange-arbre small,
 .sandbox-planche .planche-echange-pset summary {

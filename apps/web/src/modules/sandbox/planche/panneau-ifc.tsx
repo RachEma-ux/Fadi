@@ -202,12 +202,24 @@ export interface ResumeImportIfc {
 const total = (c: Readonly<Record<string, number>>) => Object.values(c).reduce((a, b) => a + b, 0);
 const noms = (c: Readonly<Record<string, number>>) => Object.keys(c).map((k) => nomClasseIfc(k).toLocaleLowerCase(LOCALE)).join(", ");
 
+/** Chevron d'un détail plié ; la feuille de style le tourne quand il est ouvert. */
+export const ChevronRepli = () => (
+  <svg aria-hidden="true" data-tabler="chevron-right" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6l-6 6" /></svg>
+);
+
+/** Lignes affichées au plus dans une liste d'avertissements : au-delà, le reste est compté. Le titre donne le total. */
+export const LIGNES_AVERTISSEMENT_MAX = 100;
+function EnPlus({ total: n }: { total: number }) {
+  if (n <= LIGNES_AVERTISSEMENT_MAX) return null;
+  return <li data-planche-import-ifc-en-plus={n - LIGNES_AVERTISSEMENT_MAX}><small>{t("planche.ifc.import.en-plus", { nombre: (n - LIGNES_AVERTISSEMENT_MAX).toLocaleString(FRANCAIS) })}</small></li>;
+}
+
 /** Détail plié sous une ligne d'avertissement ; le titre replié reste aligné après ses icônes. */
 function Repli({ titre, alerte = true, children }: { titre: string; alerte?: boolean; children: ReactNode }) {
   return (
     <details className="planche-ifc-vides">
       <summary>
-        <svg aria-hidden="true" data-tabler="chevron-right" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6l-6 6" /></svg>
+        <ChevronRepli />
         {alerte && <IconeSandbox nom="constatAttention" />}
         <span>{titre}</span>
       </summary>
@@ -224,12 +236,13 @@ export function VidesNonPerces({ liste }: { liste: readonly DecoupeNonFaiteIfc[]
   return (
     <div data-planche-import-ifc-vides={objets.size}>
       <Repli titre={t("planche.ifc.import.vides", { nombre: String(objets.size) })}>
-        {[...objets].map(([cle, vides]) => (
+        {[...objets].slice(0, LIGNES_AVERTISSEMENT_MAX).map(([cle, vides]) => (
           <li key={cle}>
             <b translate="no">{vides[0]!.nom}</b> <span title={vides[0]!.classe}>{nomClasseIfc(vides[0]!.classe)}</span>
             <small>{vides.map((x) => compteIfc("vides", x.nombre, { motif: t(`planche.ifc.import.vides.${x.motif}`) })).join(" ; ")}</small>
           </li>
         ))}
+        <EnPlus total={objets.size} />
       </Repli>
     </div>
   );
@@ -241,12 +254,13 @@ export function EtagesAmbigus({ liste }: { liste: readonly EtageAmbiguIfc[] }) {
   return (
     <div data-planche-import-ifc-etages-ambigus={liste.length}>
       <Repli titre={t("planche.ifc.import.etages-ambigus", { nombre: String(liste.length) })}>
-        {liste.map((o, i) => (
+        {liste.slice(0, LIGNES_AVERTISSEMENT_MAX).map((o, i) => (
           <li key={i}>
             <b translate="no">{o.nom}</b> <span title={o.classe}>{nomClasseIfc(o.classe)}</span>
             <small translate="no">{o.etages.join(" ; ")}</small>
           </li>
         ))}
+        <EnPlus total={liste.length} />
       </Repli>
     </div>
   );
@@ -258,12 +272,13 @@ export function ObjetsEcartes({ liste }: { liste: readonly ObjetEcarteIfc[] }) {
   return (
     <div data-planche-import-ifc-ecartes={liste.length}>
       <Repli titre={t("planche.ifc.import.ecartes", { nombre: String(liste.length) })}>
-        {liste.map((o, i) => (
+        {liste.slice(0, LIGNES_AVERTISSEMENT_MAX).map((o, i) => (
           <li key={i}>
             <b translate="no">{o.nom}</b> <span title={o.classe}>{nomClasseIfc(o.classe)}</span>
             <small>{t(`planche.ifc.import.ecartes.${o.motif}`)}</small>
           </li>
         ))}
+        <EnPlus total={liste.length} />
       </Repli>
     </div>
   );
