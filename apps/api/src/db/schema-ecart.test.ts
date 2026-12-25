@@ -94,6 +94,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.projets_contenus",
   // Trace des projets d'une Planche (migration 0145), écrite par déclencheur et lue en SQL brut.
   "public.planches_projets_traces",
+  // Partage d’un contenu avec des membres choisis (migration 0185), en SQL brut.
+  "public.projets_contenus_acces",
   "public.sites_observations",
   "public.sites_parcelles",
   "public.sites_projet",

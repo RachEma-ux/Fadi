@@ -64,6 +64,9 @@ describe("T12-4 · écran réservé et icônes", () => {
     expect(page).toContain('const administrateurGeoData = espace?.capacites.includes("gerer-gabarits-contexte") ?? false;');
     expect(page).toMatch(/\.\.\.\(administrateurGeoData \? \[\{ cle: "gabarits"/);
     expect(page).toContain('{administration === "gabarits" && administrateurGeoData && <GabaritsContexte');
+    // LIV-004 : même titre de menu, chaque entrée garde sa propre capacité.
+    expect(page).toMatch(/\.\.\.\(responsablePublication \? \[\{ cle: "emprise"/);
+    expect(page).toContain('{administration === "emprise" && responsablePublication && <EmpriseCouverte');
   });
   it("chaque commande a sa propre icône Tabler", () => {
     const icones = [...ecran.matchAll(/data-gabarit-(enregistrer|archiver|reactiver|nouveau|annuler|fermer|ajouter-couche|retirer-couche)[^>]*>\s*<IconeTabler nom="([a-z-]+)"/g)].map((m) => m[2]);

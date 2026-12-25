@@ -24,6 +24,15 @@ présentation et l'étude économique rattachés au projet, et en montrer une pa
 - **Un auteur dont l'accès a été retiré** ne montre plus rien. Invité de nouveau, il retrouve ses contenus privés.
 - **Une couche publique peut révéler un lieu.** Celle dont l'emprise fait moins de 25 km est nommée à l'auteur avant qu'il
   accepte ; Fadi ne la retire pas de lui-même.
+- **Partager une carte avec des membres choisis du projet**, en lecture seule : menu ☰ de GeoData, « Partager », ou la ligne de la
+  carte dans le projet. L'auteur voit la liste des accès et retire chacun. Table `projets_contenus_acces` (migration 0185).
+  GeoData reçoit ce volet de l'application et ne connaît toujours aucun projet. Recette : `apps/web/e2e/partager-carte.mjs`.
+- **Partager un jeu de contexte ou une collection de cartes** suit la même règle (GEO-480, GEO-619, migration 0179) : par
+  personne, en lecture seule, jamais pour tous les membres. Du jeu, la personne lit le nom, le côté du carré, les couches
+  publiques, leurs plafonds et leurs filtres ; ni centre, ni couche privée, et une valeur de filtre seulement si c'est une
+  balise d'OpenStreetMap. De la collection, elle lit le titre et les cartes qui lui sont déjà ouvertes dans ce projet, chacune par
+  son propre accès ; les autres sont comptées. Une carte s'ajoute ou se retire de la collection sans changer aucun accès.
+  Recette : `apps/web/e2e/partager-jeu-collection.mjs`.
 - **« Ne plus montrer » et « Détacher »** valent dès la lecture suivante au serveur : une Planche ou une présentation
   ouverte vérifie toutes les 20 s et au retour dans l'onglet. Rien n'est gardé dans le navigateur du membre.
 
@@ -42,7 +51,9 @@ rattachée ; GeoData n'en sait rien. Recette : `apps/web/e2e/projet-contenus.mjs
 - La marque des objets situés et les bornes de chaque maillage sont écrites par le navigateur de l'auteur à la publication ;
   le serveur ne décode pas la géométrie compressée pour les recalculer. Seul l'auteur peut donc les fausser, sur son contenu.
 - Un dessin tracé en degrés n'est reconnu que s'il tient dans un dixième de degré, sans autre objet près de l'origine.
-- Un membre suspendu puis réactivé retrouve ce qu'il montrait. Retiré puis invité de nouveau, il doit le montrer encore.
+- Un membre suspendu puis réactivé retrouve ce qu'il montrait. Retiré puis invité de nouveau, il doit le montrer encore,
+  même s'il devient ensuite propriétaire du projet. Un accès au projet expiré puis prolongé suit la règle de la suspension.
+  Un partage nommé suit la même règle, pour l'auteur comme pour la personne choisie.
 
 ## À faire
 

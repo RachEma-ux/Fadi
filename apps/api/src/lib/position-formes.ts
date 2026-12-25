@@ -864,16 +864,21 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "GET /projects/:projectId/contenus/candidats",
       "POST /projects/:projectId/contenus",
       "DELETE /projects/:projectId/contenus/:id",
+      "GET /projects/:projectId/contenus/partage",
+      "PUT /projects/:projectId/contenus/partage/:compte",
+      "DELETE /projects/:projectId/contenus/partage/:compte",
       "GET /projects/:projectId/contenus/:id/apercu",
       "PUT /projects/:projectId/contenus/:id/montre",
       "GET /projects/:projectId/contenus/:id/etat",
       "GET /projects/:projectId/contenus/:id/planche",
       "GET /projects/:projectId/contenus/:id/carte",
+      "GET /projects/:projectId/contenus/:id/jeu",
+      "GET /projects/:projectId/contenus/:id/collection",
       "GET /projects/:projectId/contenus/:id/presentation",
     ],
     champs: mots(`
-      autres candidats carte contenus detacheLe empechement facesRetirees fragment genre km membres mien montre planche present
-      presentation privees prives refus situees sonsRetires
+      accordeLe ailleurs autres candidats carte cartes collection compte contenus coteM couches detacheLe empechement facesRetirees filtre fragment genre jeu km membres mien
+      montre nombre partages personnes plafond planche present presentation privees prives projet propriete refus situees sonsRetires tous valeurs
     `),
   },
   "participants.ts": {

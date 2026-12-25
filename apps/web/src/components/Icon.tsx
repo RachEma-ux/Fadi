@@ -10,6 +10,7 @@ export type IconName =
   | "map"
   | "review"
   | "folder"
+  | "layers"
   | "route"
   | "atelier"
   | "file"
@@ -195,6 +196,8 @@ const PATHS: Record<IconName, string> = {
   puzzle: "M4 7h3a1 1 0 0 0 1-1V5a2 2 0 0 1 4 0v1a1 1 0 0 0 1 1h3a1 1 0 0 1 1 1v3a1 1 0 0 0 1 1h1a2 2 0 0 1 0 4h-1a1 1 0 0 0-1 1v3a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-1a2 2 0 0 0-4 0v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a2 2 0 0 0 0-4H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1",
   // Revue externe (phase 4) : feuille et loupe.
   review: "M6 3h8l4 4v6M6 3v18h7M14 3v4h4M15.5 19.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 18l3 3",
+  // Jeu de contexte : couches empilées (Tabler « stack-2 », MIT).
+  layers: "M12 4l-8 4l8 4l8 -4l-8 -4M4 12l8 4l8 -4M4 16l8 4l8 -4",
   folder: "M3 7a1.5 1.5 0 0 1 1.5-1.5H9l2 2h8.5A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V7Z",
   route: "M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm12-10a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM8 17h6.5a3.5 3.5 0 0 0 0-7H10a3 3 0 0 1 0-6h5",
   atelier: "M12 3 3 20h18L12 3Zm0 6v7m-3 1h6",
