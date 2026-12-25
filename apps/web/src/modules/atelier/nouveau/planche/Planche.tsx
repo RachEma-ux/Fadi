@@ -109,6 +109,7 @@ import { api } from "../../../../lib/api";
 import { MenuPlanche } from "./menu-planche";
 import { ChoixPeripherique } from "../panneaux/Navigation";
 import { CATALOGUE, type CleMessage, t } from "../messages";
+import { nombreEcran } from "../../../../lib/i18n";
 import { ChoixLangue } from "../../../../components/ChoixLangue";
 import { annuler, enregistrer, historiqueInitial, operationAAnnuler, operationARetablir, retablir, type Historique } from "./historique";
 import { chargerBrouillon, enregistrerBrouillon, stockageDisponible } from "./brouillon";
@@ -2135,7 +2136,7 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
   const sections = useMemo(() => sectionsGrille(), []);
   const raisonDe = (o: Outil) => disponibilite(o, { lecture: readOnly });
   const etatBarre = OUTILS_BOOLEENS.has(outilId) && booleens === "chargement" ? t("planche.solides.chargement") : vue.erreur ?? message;
-  const valeurMesures = texte?.texte ?? vue.mesures?.valeur ?? "";
+  const valeurMesures = texte?.texte ?? nombreEcran(vue.mesures?.valeur ?? "");
 
   const boutonOutil = (o: Outil, dansGrille = false) => {
     const raison = raisonDe(o);

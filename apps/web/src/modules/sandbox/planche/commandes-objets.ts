@@ -23,7 +23,7 @@ export function occurrenceSeuleSelectionnee(m: Modele, selection: readonly strin
   return contexte(m, dans).occurrences[id] ? id : null;
 }
 
-export type IdCommandeObjet = "groupe" | "composant" | "eclater" | "rendre-unique" | "diviser-courbe" | "filtrer-selection" | "boucle-faces" | "jeu-voisins" | "reinitialiser-echelle" | "reinitialiser-inclinaison";
+export type IdCommandeObjet = "groupe" | "composant" | "eclater" | "rendre-unique" | "diviser-courbe" | "filtrer-selection" | "boucle-faces" | "jeu-voisins" | "reinitialiser-echelle" | "reinitialiser-inclinaison" | "coller-meme-endroit";
 
 export interface CommandeObjet {
   readonly id: IdCommandeObjet;
@@ -55,6 +55,8 @@ export const COMMANDES_OBJETS: readonly CommandeObjet[] = [
   { id: "jeu-voisins", ...depuisRegistre("jeu-voisins"), libelle: "planche.jeux-voisins.titre", court: "planche.jeux-voisins.court", contextuelle: true },
   { id: "reinitialiser-echelle", ...depuisRegistre("reinitialiser-echelle"), libelle: "planche.menu.reinitialiser-echelle", court: "planche.f05.4.echelle", contextuelle: true },
   { id: "reinitialiser-inclinaison", ...depuisRegistre("reinitialiser-inclinaison"), libelle: "planche.menu.reinitialiser-inclinaison", court: "planche.f05.4.inclinaison", contextuelle: true },
+  // PL1-212 : dans la barre d'actions seulement quand une copie est gardée.
+  { id: "coller-meme-endroit", ...depuisRegistre("coller-meme-endroit"), libelle: "planche.menu.coller-meme-endroit", court: "planche.objets.court.coller-meme-endroit", contextuelle: true },
 ];
 
 export const commandeObjet = (id: IdCommandeObjet): CommandeObjet => COMMANDES_OBJETS.find((c) => c.id === id) as CommandeObjet;
@@ -79,6 +81,8 @@ export interface EtatSelectionObjets {
   readonly faces?: number;
   readonly reinitialiserEchelle?: boolean;
   readonly reinitialiserInclinaison?: boolean;
+  /** (PL1-212) Une copie est gardée dans le presse-papiers de la Planche. */
+  readonly copie?: boolean;
 }
 
 /** Disponibilité et motif (clé du catalogue de messages) quand la commande est grisée. */
@@ -95,6 +99,7 @@ export function disponibiliteObjet(id: IdCommandeObjet, s: EtatSelectionObjets):
   if (id === "boucle-faces") return s.faces === 1 && (s.aretes ?? 0) <= 1 && s.entites === 1 + (s.aretes ?? 0)
     ? { disponible: true, motif: null } : { disponible: false, motif: "planche.boucle-faces.motif.depart" };
   if (s.lecture) return { disponible: false, motif: "planche.objets.motif.lecture" };
+  if (id === "coller-meme-endroit") return s.copie ? { disponible: true, motif: null } : { disponible: false, motif: "planche.presse-papiers.vide" };
   if (id === "reinitialiser-echelle" || id === "reinitialiser-inclinaison") {
     return (id === "reinitialiser-echelle" ? s.reinitialiserEchelle : s.reinitialiserInclinaison)
       ? { disponible:true, motif:null } : { disponible:false, motif:"planche.f05.4.indisponible" };

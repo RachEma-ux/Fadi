@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lireLongueurUnite } from "./panneau-accrochage";
+import { lireLongueurUnite, lirePointGarde } from "./panneau-accrochage";
 import { convertirLongueursAffichees } from "./Planche";
 
 describe("longueur saisie dans l'unité du projet (retour de revue #493)", () => {
@@ -15,5 +15,16 @@ describe("longueur saisie dans l'unité du projet (retour de revue #493)", () =>
     expect(convertirLongueursAffichees("2.40 m", "m", ",")).toBe("2.40 m");
     expect(convertirLongueursAffichees("2,40 m", "cm", ",")).toBe("240,0 cm");
     expect(convertirLongueursAffichees("Aire · 10,8 m²", "cm", ",")).toBe("Aire · 10,8 m²");
+  });
+});
+
+describe("point saisi d'un sommet (C01-145)", () => {
+  const exact = { x: 12.196152, y: -1.267949, z: 1 };
+  it("une coordonnée laissée telle qu'affichée garde sa valeur exacte", () => {
+    expect(lirePointGarde("12,5 ; -1,268 ; 1,000", exact, "12,196 ; -1,268 ; 1,000")).toEqual({ x: 12.5, y: exact.y, z: 1 });
+    expect(lirePointGarde("12.196 ; -1.3 ; 1", exact, "12.196 ; -1.268 ; 1.000")).toEqual({ x: exact.x, y: -1.3, z: 1 });
+  });
+  it("refuse un point incomplet", () => {
+    expect(lirePointGarde("12,5 ; 3", exact, "12,196 ; -1,268 ; 1,000")).toBeNull();
   });
 });

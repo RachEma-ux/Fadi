@@ -682,6 +682,10 @@
     line-height: 1.25;
     white-space: normal;
   }
+  /* Un avis à lire en entier prend les lignes qu'il lui faut. */
+  .sandbox-planche .planche-bas[data-planche-avis] .planche-etat {
+    -webkit-line-clamp: none;
+  }
 }
 .sandbox-planche .planche-message {
   color: #8a3a00;
@@ -2139,6 +2143,7 @@
     left: calc(var(--colonne-l) + 1.25rem);
     right: 0.5rem;
     bottom: calc(var(--volet-h, 10rem) + 0.5rem);
+    margin-bottom: var(--avis-h, 0px);
     z-index: 7;
     max-height: 40vh;
     overflow-y: auto;

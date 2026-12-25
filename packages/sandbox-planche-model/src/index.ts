@@ -11,6 +11,8 @@ export { CLE_FACES_COUPE } from "./reference-faces-coupe.js";
 export * from "./courbes-libres.js";
 export * from "./annotations.js";
 export * from "./cotes.js";
+export * from "./coller-meme-endroit.js";
+export * from "./controle-deplacement.js";
 export * from "./numerotation.js";
 export * from "./saisie-projet.js";
 export * from "./profiles.js";
