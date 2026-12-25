@@ -1,6 +1,6 @@
 # GeoData — Statut
 
-Mis à jour : 2026-12-22 (UTC).
+Mis à jour : 2026-12-25 (UTC).
 État relevé après la fusion de la PR #301.
 Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
@@ -9,6 +9,13 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 **Vérifié et fusionné dans `main`** : GeoData V1 (ADR-GEODATA-02, Issue #299), PR #301 fusionnée le 25 octobre 2026 (`1d92920`), CI entièrement verte sur `1d7798e`. **Non accepté** en production : la mise en production reste la Release du maître d'ouvrage.
 
 ## Faits vérifiés
+
+- **Travailleur des acquisitions et fiches de connecteur (25 décembre 2026)** — GWS-516 : commande serveur
+  `terrain acquisitions` (`--continu`, `--arreter`, `--etat`), relance au déploiement, place rendue à l'arrêt.
+  PLA-094 : transport et préparation des fiches de connecteur raccordés au travailleur. **Vérifié localement** : essais des
+  scripts de préproduction 315 et 99 ; essais sans base des acquisitions 40 ; chaîne complète (activation, plan,
+  exécution, version en préparation, reprise) sur une base jetable avec une donnée synthétique. **Non joué ici** : suite
+  DB-3 (CI) et lancement sur le serveur. Aucune fiche livrée ne porte encore de connecteur.
 
 - **T12, retouches du visa et C3 (22 décembre 2026)** — nombres au format de la langue (« 1 000 » / « 1,000 »,
   `traduire.ts`), aucun identifiant brut à l'écran, Retenus empilés, sections pliées. **Vérifié localement** : tsc web et

@@ -46,6 +46,7 @@ import { adresseServiceDistant, BUDGET_DISTANT_DEFAUT, QUOTA_CACHE_DEFAUT, Servi
 import { rm } from "node:fs/promises";
 import { acquerir } from "../lib/geodata/terrain/acquisition.js";
 import { dejaImporteDepuisFiche } from "../lib/geodata/terrain/import.js";
+import { serviceConnecteurs } from "../lib/geodata/acquisitions/connecteur-service.js";
 import { resoudreFiche } from "../lib/geodata/acquisitions/fiches.js";
 import { adaptateurFicheQualifiee, adaptateurTerrain, lancerChaineImport, rendreBail, traiterUneExecution, type PriseEnCours } from "../lib/geodata/acquisitions/execution.js";
 import { controlerQualite, deciderRevue, traiterVersion, versionsATraiter } from "../lib/geodata/terrain/traitement.js";
@@ -168,7 +169,7 @@ async function principal(): Promise<void> {
       const pause = Number(argument("continu-acquisitions") ?? 0);
       const st = StockageTerrain.depuisEnvironnement();
       const adaptateurs = [
-        adaptateurFicheQualifiee({ lancer: lancerChaineImport() }),
+        adaptateurFicheQualifiee({ lancer: lancerChaineImport(), service: serviceConnecteurs() }),
         ...(st ? [adaptateurTerrain({
           stockage: st, quotaOctets: quotaOctets(), ttlServiceSecondes: ttlCacheDistant(),
           acquerir: (s, d, o) => acquerir(s, d, o),
