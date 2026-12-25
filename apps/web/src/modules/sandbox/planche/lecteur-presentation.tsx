@@ -185,7 +185,10 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         const m = o as THREE.Mesh;
         m.geometry?.dispose();
         const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-        (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose());
+        (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => {
+          (x as THREE.MeshStandardMaterial).map?.dispose();
+          x.dispose();
+        });
       });
     };
     const nettoyer = () => {
@@ -268,6 +271,9 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
             mat.clippingPlanes = [coupe];
             mat.side = THREE.DoubleSide;
+            // Un sol texturé se voit en rasant : sans ce filtre, son motif devient flou au loin.
+            const map = (mat as THREE.MeshStandardMaterial).map;
+            if (map) map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
           }
         });
         scene3.add(gltf.scene);

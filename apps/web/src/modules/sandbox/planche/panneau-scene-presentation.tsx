@@ -103,7 +103,7 @@ export function PanneauScenePresentation({
         detail={t(r && r.cameras === 0 ? "planche.presentation.plan.detail.aucun" : "planche.presentation.plan.detail")}
       />
       <Ligne attr="etiquettes" titre={t("planche.presentation.etiquettes")} valeur={r ? nombre(r.etiquettes) : tiret} detail={t("planche.presentation.etiquettes.detail")} />
-      <Ligne attr="textures" titre={t("planche.presentation.textures")} valeur={t("planche.presentation.textures.valeur")} detail={t("planche.presentation.textures.detail")} />
+      <Ligne attr="textures" titre={t("planche.presentation.textures")} valeur={r ? (r.textures > 0 ? nombre(r.textures) : t("planche.presentation.textures.valeur")) : tiret} detail={t(r && r.texturesAbsentes > 0 ? "planche.presentation.textures.absentes" : "planche.presentation.textures.detail", { n: nombre(r?.texturesAbsentes ?? 0) })} />
       <h3 className="planche-scene-p-section">{t("planche.presentation.versions")}</h3>
       <Ligne attr="complete" titre={t("planche.presentation.complete")} valeur={version(r?.trianglesComplete, tailles?.complete)} detail="" octets={tailles?.complete} />
       <Ligne

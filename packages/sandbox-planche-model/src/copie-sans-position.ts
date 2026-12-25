@@ -179,6 +179,8 @@ function pngSansMetadonnees(o: Uint8Array): Uint8Array | null {
   return null;
 }
 
+/** Octets d'une image PNG ou JPEG sans ses métadonnées ; `null` si elle ne se lit pas de bout en bout. */
+export const octetsImageSansMetadonnees = (type: string, o: Uint8Array): Uint8Array | null => (type === "image/jpeg" ? jpegSansMetadonnees(o) : type === "image/png" ? pngSansMetadonnees(o) : null);
 function imageSansMetadonnees(image: string): string | null {
   const virgule = image.indexOf(",");
   const entete = image.slice(0, virgule + 1);
