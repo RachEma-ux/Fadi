@@ -21,3 +21,6 @@ hcp.douars.colonne,dist_ecole,Distance moyenne des logements aux équipements,,�
 hcp.douars.colonne,dist_college,Distance moyenne des logements aux équipements,,Collège,km,20,choix de Fadi
 hcp.douars.colonne,dist_lycee,Distance moyenne des logements aux équipements,,Lycée,km,21,choix de Fadi
 hcp.douars.colonne,dist_sante,Distance moyenne des logements aux équipements,,Centre de santé / hôpital,km,22,choix de Fadi
+hcp.douars.type,groupé,,,Douar groupé,,1,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.type,éclaté,,,Douar éclaté,,2,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.type,dispersé,,,Douar dispersé,,3,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
