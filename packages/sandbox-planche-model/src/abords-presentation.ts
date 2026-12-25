@@ -14,7 +14,7 @@
  */
 import type { Modele } from "./geometrie-libre.js";
 import { ajouterSegments, definirDonneesOccurrence, effacerEntites, grouperVide, verrouillerOccurrences } from "./geometrie-libre.js";
-import { contexteSiteDe, type BatimentContexte } from "./contexte-site.js";
+import { contexteVuDe, type BatimentContexte } from "./contexte-site.js";
 import { terrainSiteDe } from "./terrain-site.js";
 import type { Vec3 } from "./vecteur.js";
 
@@ -44,14 +44,14 @@ const MARQUE_VOLUMES = "site";
 const texte = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
 
 function batimentsLus(m: Modele): readonly BatimentContexte[] {
-  const c = contexteSiteDe(m);
+  const c = contexteVuDe(m);
   return c && c.info.bati.etat === "evalue" ? c.info.bati.batiments : [];
 }
 
 /** Ce que la Planche porte comme abords, et leurs crédits. Pur, testé. */
 export function etatAbords(m: Modele): EtatAbords {
   const t = terrainSiteDe(m);
-  const c = contexteSiteDe(m);
+  const c = contexteVuDe(m);
   const credits: CreditAbord[] = [];
   if (t) {
     const vus = new Set<string>();
