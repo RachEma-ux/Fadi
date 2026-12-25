@@ -19,6 +19,7 @@ import { longueurSegment } from "../ontologies/mep/geometrie.js";
 import { connexionDuPort, portsDe } from "../ontologies/mep/connectivite.js";
 import type { ModeleAtelier, Occurrence } from "../modele.js";
 import { niveauxOrdonnes, objetsDeClasse, ouverturesDuMur } from "../modele.js";
+import { libelleProvenance, numerosAssemblages } from "../ontologies/mechanical/references-pieces.js";
 import { CLASSES } from "../ontologie.js";
 import { lireNoyauAscenseur } from "../noyaux-ascenseur.js";
 import { detailsTrousDalles, quantites, type AnomalieTrouDalle } from "../quantites.js";
@@ -154,17 +155,19 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
     case "nomenclature": {
       // Nomenclature (P2-2, DA-10-14 / 15 / 16) : une ligne par pièce d'assemblage, dans l'ordre des numéros ; masse
       // « non évaluée » tant qu'aucune densité sourcée n'est fournie (R3).
-      colonnes = ["Assemblage", "N°", "Référence", "Pièce", "Matériau", "Volume", "Quantité", "Niveau", "Liaisons"];
-      unites = [null, null, null, null, null, "m³", "u", null, null];
-      const asms = objetsDeClasse(etat, "assemblage").sort(parId);
+      colonnes = ["Assemblage", "N°", "Référence", "Pièce", "Matériau", "Volume", "Quantité", "Niveau", "Liaisons", "N° d'assemblage", "Révision", "Origine"];
+      unites = [null, null, null, null, null, "m³", "u", null, null, null, null, null];
+      // Ordre de l'arbre : 1, 1.1, 1.1.1, 1.2, 2 (DA-10-15).
+      const numeros = numerosAssemblages(etat);
+      const asms = [...numeros.keys()].map((id) => etat.objets[id] as Occurrence<"assemblage">);
       for (const a of asms) {
         const pieces = objetsDeClasse(etat, "piece-mecanique").filter((o) => o.params.assemblageId === a.id).sort((x, y) => (x.params.numero ?? 1e9) - (y.params.numero ?? 1e9) || (x.id < y.id ? -1 : 1));
         for (const pc of pieces) {
           const liaisons = objetsDeClasse(etat, "liaison").filter((l) => l.params.a === pc.id || l.params.b === pc.id).length;
-          lignes.push([a.params.nom, pc.params.numero, pc.params.reference, pc.params.nom, pc.params.materiau, pc.params.volume === null ? null : r3(pc.params.volume), 1, pc.niveauId ? (etat.niveaux[pc.niveauId]?.nom ?? pc.niveauId) : "—", liaisons]);
+          lignes.push([a.params.nom, pc.params.numero, pc.params.reference, pc.params.nom, pc.params.materiau, pc.params.volume === null ? null : r3(pc.params.volume), 1, pc.niveauId ? (etat.niveaux[pc.niveauId]?.nom ?? pc.niveauId) : "—", liaisons, numeros.get(a.id)!, pc.params.revision ?? null, libelleProvenance(etat, pc.params.provenance)]);
         }
       }
-      total = ["Total", null, null, `${lignes.length} pièce(s)`, null, r3(lignes.reduce((s, l) => s + (typeof l[5] === "number" ? l[5] : 0), 0)), lignes.length, null, null];
+      total = ["Total", null, null, `${lignes.length} pièce(s)`, null, r3(lignes.reduce((s, l) => s + (typeof l[5] === "number" ? l[5] : 0), 0)), lignes.length, null, null, null, null, null];
       break;
     }
     case "structure": {

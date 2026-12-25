@@ -3,8 +3,8 @@
  * outils (sélection → paramètres → validation), les fiches des objets mécaniques dans la fiche d'objet ; aucun écran,
  * aucun ruban. Le solveur tourne dans le réducteur (navigateur et serveur) : la fiche montre son diagnostic.
  */
-import { useState } from "react";
-import { DDL_LIAISON, inertieAssemblage, inertiePiece, LIBELLES_LIAISON, liaisonsDe, PILOTAGE, piecesDe, premierObstacle, trajectoire, TYPES_LIAISON, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type TypeLiaison, accord } from "@parcours/atelier-model";
+import { useEffect, useRef, useState } from "react";
+import { DDL_LIAISON, inertieAssemblage, inertiePiece, LIBELLES_LIAISON, liaisonsDe, numerosAssemblages, PILOTAGE, piecesDe, piecesDeReference, premierObstacle, referencePrise, sousAssemblagesDe, trajectoire, TYPES_LIAISON, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type TypeLiaison, accord } from "@parcours/atelier-model";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { NOMBRES } from "../../../../lib/i18n";
 import { lireNombre } from "../../../../lib/non-evalue";
@@ -143,6 +143,67 @@ export function OutilLiaison({ etat, ui, readOnly, onCommandes }: { etat: Modele
   );
 }
 
+/**
+ * Référence de la pièce (DA-10-13) : unique dans le projet, révision et origine déclarées ; les pièces identiques qui
+ * portent la même référence changent ensemble.
+ */
+function ReferencePiece({ o, etat, readOnly, onCommandes }: { o: Occurrence<"piece-mecanique">; etat: ModeleAtelier; readOnly: boolean; onCommandes?: OnCommandes }) {
+  const catalogues = Object.values(etat.definitions).filter((d) => d.classe === "catalogue").sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  const provenance = o.params.provenance;
+  const [reference, setReference] = useState(o.params.reference ?? "");
+  const [revision, setRevision] = useState(o.params.revision ?? "");
+  const [origine, setOrigine] = useState<"" | "conception" | "catalogue">(provenance?.type ?? "");
+  const [catalogueId, setCatalogueId] = useState(provenance?.type === "catalogue" ? provenance.catalogueId : (catalogues[0]?.id ?? ""));
+  const [designation, setDesignation] = useState(provenance?.type === "catalogue" ? provenance.designation : "");
+  const ref = reference.trim();
+  const prise = ref ? referencePrise(etat, o, ref) : null;
+  const asm = prise?.params.assemblageId ? etat.objets[prise.params.assemblageId] : undefined;
+  const identiques = piecesDeReference(etat, o).length;
+  const fige = readOnly || !onCommandes;
+  const complete = !!ref && !prise && (origine !== "catalogue" || (!!catalogueId && !!designation.trim()));
+  const enregistrer = () => {
+    if (fige || !complete) return;
+    onCommandes?.([{ type: "pieceMecanique.modifier", params: { id: o.id, params: {
+      reference: ref, revision: revision.trim() || null,
+      provenance: origine === "catalogue" ? { type: "catalogue", catalogueId, designation: designation.trim() } : origine === "conception" ? { type: "conception" } : null,
+    } } }], `${o.params.nom} : référence ${ref}`);
+  };
+  const id = `ref-${o.id}`;
+  // La raison du refus vient à l'écran avec le champ, dès la saisie : le panneau défile, pas la personne.
+  const raison = useRef<HTMLParagraphElement>(null);
+  const refusSaisi = prise && ref !== (o.params.reference ?? "") ? prise.id : null;
+  useEffect(() => {
+    if (refusSaisi) raison.current?.scrollIntoView({ block: "nearest" });
+  }, [refusSaisi]);
+  return (
+    <fieldset className="editeur-section reference-piece" data-reference-piece>
+      <legend>Référence de la pièce</legend>
+      <div className="champ"><label htmlFor={id}>Référence</label><input id={id} value={reference} maxLength={80} placeholder="non numérotée" disabled={fige} aria-invalid={!!prise} aria-describedby={prise ? `${id}-refus` : undefined} onChange={(e) => setReference(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") enregistrer(); }} data-piece-reference-saisie /></div>
+      {prise && (
+        <p ref={raison} className="inspecteur-alerte" role="alert" id={`${id}-refus`} data-piece-reference-refus>
+          <span translate="no">{prise.params.reference}</span> <span>est déjà la référence de</span> <span translate="no">« {prise.params.nom} »{asm?.classe === "assemblage" ? ` (${asm.params.nom})` : ""}</span>. <span>Choisissez une autre référence.</span>
+        </p>
+      )}
+      <div className="champ"><label htmlFor={`${id}-rev`}>Révision</label><input id={`${id}-rev`} value={revision} maxLength={40} placeholder="non renseignée" disabled={fige} onChange={(e) => setRevision(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") enregistrer(); }} data-piece-revision /></div>
+      <div className="champ"><label htmlFor={`${id}-ori`}>Origine</label>
+        <select id={`${id}-ori`} value={origine} disabled={fige} onChange={(e) => setOrigine(e.target.value as typeof origine)} data-piece-origine>
+          <option value="">Non renseignée</option>
+          <option value="conception">Conception</option>
+          <option value="catalogue" disabled={!catalogues.length && origine !== "catalogue"}>{catalogues.length ? "Catalogue du projet" : "Catalogue du projet (aucun importé)"}</option>
+        </select>
+      </div>
+      {origine === "catalogue" && (
+        <>
+          <div className="champ"><label htmlFor={`${id}-cat`}>Catalogue</label><select id={`${id}-cat`} value={catalogueId} disabled={fige} onChange={(e) => setCatalogueId(e.target.value)} data-piece-catalogue>{catalogues.map((c) => <option key={c.id} value={c.id} translate="no">{c.nom}</option>)}</select></div>
+          <div className="champ"><label htmlFor={`${id}-des`}>Désignation</label><input id={`${id}-des`} value={designation} placeholder="telle qu'écrite dans le catalogue" disabled={fige} onChange={(e) => setDesignation(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") enregistrer(); }} data-piece-designation /></div>
+        </>
+      )}
+      <div className="boutons"><button type="button" disabled={fige || !complete} onClick={enregistrer} data-piece-reference-enregistrer>Enregistrer</button></div>
+      <p className="inspecteur-aide" data-piece-identiques><span>Une référence désigne une seule pièce dans le projet.</span>{identiques > 1 && <> <span>{`${accord(identiques, "pièce identique porte", "pièces identiques portent")} celle-ci : elles changent ensemble.`}</span></>}</p>
+    </fieldset>
+  );
+}
+
 export function FichePieceMecanique({ o, etat, readOnly = true, onCommandes }: { o: Occurrence<"piece-mecanique">; etat: ModeleAtelier; readOnly?: boolean; onCommandes?: OnCommandes }) {
   const asm = o.params.assemblageId ? etat.objets[o.params.assemblageId] : undefined;
   const [mv, setMv] = useState(o.params.masseVolumique ? String(o.params.masseVolumique.valeur) : "");
@@ -160,9 +221,10 @@ export function FichePieceMecanique({ o, etat, readOnly = true, onCommandes }: {
   const angle = (Math.hypot(p.rx, p.ry, p.rz) * 180) / Math.PI;
   return (
     <div className="fiche-mecanique" data-fiche-piece>
+      <ReferencePiece key={JSON.stringify([o.params.reference, o.params.revision, o.params.provenance])} o={o} etat={etat} readOnly={readOnly} onCommandes={onCommandes} />
       <dl className="inspecteur-champs">
-        <div className="champ"><dt>Référence</dt><dd data-piece-reference>{o.params.reference ?? "non numérotée"}{o.params.numero !== null ? ` (n° ${o.params.numero})` : ""}</dd></div>
-        <div className="champ"><dt>Assemblage</dt><dd>{asm && asm.classe === "assemblage" ? asm.params.nom : "aucun (pièce libre)"}{o.params.fixe ? " · fixe" : ""}</dd></div>
+        <div className="champ"><dt>Numéro</dt><dd data-piece-numero>{o.params.numero === null ? "non numérotée" : `${asm ? `${numerosAssemblages(etat).get(asm.id)}.` : ""}${o.params.numero}`}</dd></div>
+        <div className="champ"><dt>Assemblage</dt><dd>{asm && asm.classe === "assemblage" ? <span translate="no">{asm.params.nom}</span> : "aucun (pièce libre)"}{o.params.fixe ? " · fixe" : ""}</dd></div>
         <div className="champ"><dt>Matériau</dt><dd>{o.params.materiau ?? "non évalué"}</dd></div>
         <div className="champ"><dt>Volume</dt><dd data-piece-volume>{o.params.volume === null ? "non évalué" : `${fmt(o.params.volume)} m³`}</dd></div>
         <div className="champ"><dt>Masse</dt><dd data-piece-masse>{inertie.masse === null ? "non évaluée (aucune masse volumique sourcée)" : `${fmt(inertie.masse, 2)} kg (${o.params.masseVolumique!.valeur} kg/m³, ${o.params.masseVolumique!.source})`}</dd></div>
@@ -187,10 +249,24 @@ export function FichePieceMecanique({ o, etat, readOnly = true, onCommandes }: {
 export function FicheAssemblage({ o, etat, readOnly, onCommandes }: { o: Occurrence<"assemblage">; etat: ModeleAtelier; readOnly: boolean; onCommandes?: Envoyer }) {
   const pieces = piecesDe(etat, o.id);
   const liaisons = liaisonsDe(etat, o.id);
+  const numeros = numerosAssemblages(etat);
+  const numero = numeros.get(o.id)!;
+  // Ni lui-même ni ce qu'il contient : un assemblage ne se contient pas.
+  const contenants = [...numeros].filter(([id, n]) => id !== o.id && !n.startsWith(`${numero}.`));
+  const nomAssemblage = (id: string) => (etat.objets[id] as Occurrence<"assemblage">).params.nom;
+  const sous = sousAssemblagesDe(etat, o.id);
   return (
     <div className="fiche-mecanique" data-fiche-assemblage>
       <dl className="inspecteur-champs">
-        <div className="champ"><dt>Pièces</dt><dd data-assemblage-pieces>{pieces.length}{pieces.length ? ` : ${pieces.map((p) => `${p.params.numero !== null ? `${p.params.numero}. ` : ""}${p.params.nom}`).join(", ")}` : ""}</dd></div>
+        <div className="champ"><dt>Numéro</dt><dd data-assemblage-numero><strong>{numero}</strong></dd></div>
+        <div className="champ"><dt><label htmlFor={`dans-${o.id}`}>Contenu dans</label></dt><dd>
+          <select id={`dans-${o.id}`} value={o.params.parentId ?? ""} disabled={readOnly || !onCommandes} data-assemblage-parent
+            onChange={(e) => onCommandes?.([{ type: "assemblage.modifier", params: { id: o.id, params: { parentId: e.target.value || null } } }], e.target.value ? `Ranger ${o.params.nom} dans ${nomAssemblage(e.target.value)}` : `Sortir ${o.params.nom} de son assemblage`)}>
+            <option value="">Aucun</option>
+            {contenants.map(([id, n]) => <option key={id} value={id} translate="no">{n} · {nomAssemblage(id)}</option>)}
+          </select></dd></div>
+        <div className="champ"><dt>Pièces contenues</dt><dd data-assemblage-pieces>{pieces.length}{pieces.length ? ` : ${pieces.map((p) => `${p.params.numero !== null ? `${p.params.numero}. ` : ""}${p.params.nom}`).join(", ")}` : ""}</dd></div>
+        {sous.length > 0 && <div className="champ"><dt>Sous-assemblages</dt><dd translate="no" data-assemblage-sous>{sous.map((a) => `${numeros.get(a.id)} · ${a.params.nom}`).join(", ")}</dd></div>}
         <div className="champ"><dt>Liaisons</dt><dd>{liaisons.length}</dd></div>
         <div className="champ"><dt>Diagnostic du solveur</dt><dd data-assemblage-diagnostic>{o.params.diagnostic ?? "aucune liaison"}</dd></div>
         <div className="champ"><dt>Repère</dt><dd>({fmt(o.params.position.x)} ; {fmt(o.params.position.y)}) m · {fmt(o.params.angle.value, 2)}° · z {fmt(o.params.z)} m</dd></div>

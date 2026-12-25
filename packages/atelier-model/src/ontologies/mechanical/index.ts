@@ -15,6 +15,7 @@ import { developperLiaison, DDL_LIAISON, RANG_LIAISON, TYPES_LIAISON } from "./l
 import { changerRepere, empriseMaillage, poseVersRigide, positionsPosees3, rigideVersPose, type RepereAssemblage } from "./geometrie.js";
 import { positionsPosees } from "../../solide-exact.js";
 import { resoudre, type ContrainteSolveur, type PieceSolveur } from "./solveur.js";
+import { cleReference, controlerReferences, suiteDe, suivreArbre, suivreNumeros } from "./references-pieces.js";
 import { controlerRegle, estNomParametre, evaluerFamille, type ParamsFamille, type ParamsRegle } from "./familles.js";
 import { accord } from "../../accord.js";
 
@@ -204,7 +205,7 @@ export const reducteursMecanique: Record<string, Reducteur> = {
     if (!Array.isArray(pieces) || !pieces.every((x) => typeof x === "string") || !pieces.length) throw new ErreurCommande("invalide", "pieces", "« pieces » : liste d'identifiants de pièces");
     return rattacherPieces(etat, id, pieces as string[], ctx);
   },
-  /** Numérotation (DA-10-14 / 15) : numéros 1..n par identifiant, référence « préfixe-numéro » là où elle manque. */
+  /** Numérotation (DA-10-14 / 15) : pièces 1..n puis sous-assemblages, dans l'ordre déjà connu ; référence « préfixe-numéro » là où elle manque. */
   "assemblage.numeroter": (etat, p) => {
     const id = lire.objet(etat, p, "id");
     const asm = etat.objets[id];
@@ -212,12 +213,29 @@ export const reducteursMecanique: Record<string, Reducteur> = {
     const prefixe = (lire.chaineOuNull(p, "prefixe") ?? asm.params.numero ?? asm.params.nom).trim();
     const objets = { ...etat.objets };
     const effets = effetsVides();
-    piecesDe(etat, id).forEach((pc, i) => {
+    // Une référence générée ne reprend jamais celle d'une autre pièce du projet : le premier rang libre est pris.
+    const prises = new Set(objetsSuivis(etat.objets).pieces.flatMap((x) => (x.params.reference === null ? [] : [cleReference(x.params.reference)])));
+    const libre = (rang: number): string => {
+      for (let k = rang; ; k++) {
+        const r = `${prefixe}-${String(k).padStart(2, "0")}`;
+        if (prises.has(cleReference(r))) continue;
+        prises.add(cleReference(r));
+        return r;
+      }
+    };
+    const suite = suiteDe(etat, id);
+    suite.pieces.forEach((pc, i) => {
       const numero = i + 1;
-      const reference = pc.params.reference ?? `${prefixe}-${String(numero).padStart(2, "0")}`;
+      const reference = pc.params.reference ?? libre(numero);
       if (pc.params.numero === numero && pc.params.reference === reference) return;
       objets[pc.id] = { ...pc, params: { ...pc.params, numero, reference } };
       effets.modifies.push(pc.id);
+    });
+    suite.assemblages.forEach((a, i) => {
+      const rang = suite.pieces.length + i + 1;
+      if (a.params.rang === rang) return;
+      objets[a.id] = { ...a, params: { ...a.params, rang } };
+      effets.modifies.push(a.id);
     });
     return { etat: { ...etat, objets }, effets };
   },
@@ -370,10 +388,14 @@ function rattacherPieces(etat: ModeleAtelier, assemblageId: string, pieces: read
 
 /**
  * Contrôle après commande : un assemblage dont le repère a changé (déplacé, tourné par une transformation générique)
- * repose ses pièces ; les liaisons dont une pièce a disparu ou changé d'assemblage sont signalées comme problèmes.
+ * emporte ses sous-assemblages et repose ses pièces ; une référence de pièce reste unique ; les liaisons dont une pièce a disparu ou changé d'assemblage sont signalées comme problèmes.
  */
 export function controlerLiaisons(avant: ModeleAtelier, etat: ModeleAtelier, ctx: ContexteCommande): ResultatCommande {
-  let effets = effetsVides();
+  const references = controlerReferences(avant, etat);
+  const arbre = suivreArbre(avant, references.etat);
+  const numeros = suivreNumeros(avant, arbre.etat);
+  let effets = fusionnerEffets(fusionnerEffets(references.effets, arbre.effets), numeros.effets);
+  etat = numeros.etat;
   for (const a of objetsSuivis(etat.objets).assemblages) {
     const prec = avant.objets[a.id];
     if (!prec || !estAssemblage(prec)) continue;

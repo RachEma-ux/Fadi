@@ -527,6 +527,8 @@ export function copier(etat: ModeleAtelier, selection: OccurrenceQuelconque[], t
       const suivies = fonctionsTrous.flatMap((f) => (nouveauxIds.has(f.escalierId) ? [{ ...f, escalierId: nouveauxIds.get(f.escalierId)! }] : []));
       copie = { ...copie, params: suivies.length ? { ...reste, fonctionsTrous: suivies } : reste };
     }
+    // Un sous-assemblage copié avec l'assemblage qui le contient reste dans la copie de celui-ci.
+    if (copie.classe === "assemblage" && copie.params.parentId && nouveauxIds.has(copie.params.parentId)) copie = { ...copie, params: { ...copie.params, parentId: nouveauxIds.get(copie.params.parentId)! } };
     copie = { ...copie, groupeId: null } as OccurrenceQuelconque;
     objets[id] = copie;
     effets.crees.push(id);

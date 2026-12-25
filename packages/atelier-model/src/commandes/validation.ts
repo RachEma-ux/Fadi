@@ -27,7 +27,7 @@ import { estBetonDeclare } from "../ontologies/structure/beton.js";
 import type { LigneCatalogue } from "../catalogues/csv-source.js";
 import type { Percage, SectionBois, SectionStructure, Vecteur3 } from "../modele.js";
 import { sectionBoisDepuisCatalogue } from "../ontologies/timber/sections.js";
-import type { PortReseau, ProfilReseau, SectionReseau, SystemeReseau } from "../modele.js";
+import type { PortReseau, ProvenancePiece, ProfilReseau, SectionReseau, SystemeReseau } from "../modele.js";
 import { PORTS_PAR_RACCORD } from "../modele.js";
 import { sectionReseauDepuisCatalogue } from "../ontologies/mep/sections.js";
 
@@ -475,10 +475,16 @@ export const VALIDATEURS: { [C in Classe]: (etat: ModeleAtelier, params: Brut) =
       pose,
       // Emprise toujours recalculée : enveloppe convexe du maillage posé dans le repère du niveau.
       emprise: empriseMaillage(positionsPosees3(maillage, pose, repere)).emprise,
+      ...((): { revision?: string } => { const revision = lire.chaineOuNull(p, "revision")?.trim(); return revision ? { revision } : {}; })(),
+      ...lireProvenancePiece(p),
     };
   },
-  assemblage(_etat, p) {
+  assemblage(etat, p) {
+    const parentId = lire.chaineOuNull(p, "parentId");
+    if (parentId !== null && etat.objets[parentId]?.classe !== "assemblage") throw new ErreurCommande("precondition", "parentId", `assemblage inconnu : ${parentId}`);
     return {
+      ...(parentId !== null ? { parentId } : {}),
+      ...((): { rang?: number } => { const rang = lire.nombre(p, "rang", { optionnel: true, entier: true, min: 1 }); return rang === null ? {} : { rang }; })(),
       nom: lire.chaine(p, "nom").trim() || "Assemblage",
       numero: lire.chaineOuNull(p, "numero"),
       position: lire.point(p, "position", { optionnel: true }) ?? { x: 0, y: 0, frame: "local", unit: "m" },
@@ -1267,6 +1273,18 @@ function lireVecteur3(p: Brut, cle: string, defaut: { x: number; y: number; z: n
 }
 
 /** Pose rigide 3D (P2-2) : { x, y, z, rx, ry, rz }, nulle par défaut ; rotation vectorielle en radians. */
+/** Origine d'une pièce (DA-10-13) : conception, ou désignation d'un catalogue du projet (contrôlée après la commande). */
+function lireProvenancePiece(p: Brut): { provenance?: ProvenancePiece } {
+  const v = p["provenance"];
+  if (v === undefined || v === null) return {};
+  if (typeof v !== "object" || Array.isArray(v)) throw new ErreurCommande("invalide", "provenance", "origine de la pièce : conception ou désignation d'un catalogue attendue");
+  const type = lire.enumeration(v as Brut, "type", ["conception", "catalogue"] as const);
+  if (type === "conception") return { provenance: { type } };
+  const designation = lire.chaine(v as Brut, "designation").trim();
+  if (!designation) throw new ErreurCommande("invalide", "provenance.designation", "désignation du catalogue requise");
+  return { provenance: { type, catalogueId: lire.chaine(v as Brut, "catalogueId"), designation } };
+}
+
 function lirePose3(p: Brut): { x: number; y: number; z: number; rx: number; ry: number; rz: number } {
   const v = p["pose"];
   if (v === undefined || v === null) return { ...POSE_NULLE };

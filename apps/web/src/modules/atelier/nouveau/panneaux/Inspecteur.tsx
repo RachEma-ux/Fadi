@@ -190,6 +190,8 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele,
           if (cle === "degrade" || cle === "motifLignes") return null; // dégradé (D-120), lignes de motif importé (D-121)
           if (o.classe === "poteau" && (cle === "formeId" || cle === "epaisseurProfil")) return null; // section : contrôle dédié (D-139)
           if (o.classe === "dalle" && cle === "pente") return null; // pente : contrôle dédié (D-140)
+          if (o.classe === "piece-mecanique" && ["reference", "revision", "provenance", "assemblageId"].includes(cle)) return null; // bloc « Référence de la pièce » et ligne « Assemblage »
+          if (o.classe === "assemblage" && ["parentId", "rang"].includes(cle)) return null; // « Contenu dans » et numéro
           if (cle === "axeDe") {
             const ax = valeur as { sourceId: string; angle: number } | null;
             return ax ? (

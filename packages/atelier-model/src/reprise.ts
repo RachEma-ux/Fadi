@@ -268,6 +268,15 @@ export function planifierReprise(source: ModeleAtelier, cible: ModeleAtelier, op
       p["niveauArriveeId"] = null;
       rapport.remarques.push(`Escalier ${o.id} : niveau d'arrivée non repris, lien retiré.`);
     }
+    if (o.classe === "assemblage" && o.params.parentId) {
+      const parent = table.get(o.params.parentId);
+      if (parent) p["parentId"] = parent;
+      else {
+        delete p["parentId"];
+        delete p["rang"];
+        rapport.remarques.push(`Assemblage ${o.id} : assemblage qui le contient non repris, lien retiré.`);
+      }
+    }
     copie.proprietes = { ...copie.proprietes, "reprise:origine": { valeur: `${origine} · objet ${o.id}`, provenance: "import", statut: "declaree" } };
     ajouts.objets[id] = copie;
     const c = comptes.get(o.classe);

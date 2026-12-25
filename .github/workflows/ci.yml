@@ -2977,6 +2977,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures node apps/web/e2e/porte-p1-p2.mjs 2>&1 | tee -a e2e.log
+      - name: "Références des pièces et arbre des assemblages (B12) — référence unique refusée nommément, révision et origine, pièces identiques ensemble, numéros 1.2.4, déplacement d'ensemble en une annulation (apps/web/e2e/atelier-references-pieces.mjs)"
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/references-pieces node apps/web/e2e/atelier-references-pieces.mjs 2>&1 | tee -a e2e.log
       - name: "Lot P2-3 structure — trame générée après aperçu, catalogue sourcé, assemblages, armatures, coulage, nomenclatures, IFC réimporté (apps/web/e2e/p2-structure.mjs)"
         if: ${{ matrix.shard == 'p2' }}
         run: |
