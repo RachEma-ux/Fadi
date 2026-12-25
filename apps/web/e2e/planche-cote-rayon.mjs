@@ -3,6 +3,7 @@
  * - outil Cotation : un clic sur un arc de 1,20 m prépare une cote de rayon ; la barre montre Linéaire, Rayon et
  *   Diamètre ; Alt passe de l'un à l'autre au clavier, les boutons suffisent au doigt ;
  * - au téléphone, le clic attiré par un sommet de l'arc propose quand même Rayon et Diamètre ;
+ * - un trait qui croise l'arc coté ne change pas la cote ;
  * - la cote posée dit « R 1,20 » ; Info entité la passe en diamètre et la remet en rayon ;
  * - l'arc effacé : la cote est orpheline et dit « non évalué » ; annuler la rend ; elle est gardée au rechargement ;
  * - export DXF du modèle par « Échanges DXF » : une vraie cote de rayon, avec le même texte.
@@ -171,8 +172,28 @@ for (const T of CAS) {
   await ditEtiquette("puis la remet en rayon", T.rayon);
   dit("toujours une seule cote", (await cotes()).length === 1);
 
-  // --- Arc effacé, puis rendu ----------------------------------------------------------------------------------------------
+  // --- Un trait croise l'arc --------------------------------------------------------------------------------------------------
   await page.locator("[data-planche-panneau='info-entite'] .canevas-fermer").evaluate((b) => b.click());
+  // Au téléphone, chaque clic s'accroche à un sommet de ce petit arc : le croisement se joue à l'ordinateur.
+  if (!etroit) {
+    const segments = () => page.evaluate(() => Object.values(window.fadiPlanche.modele().racine.courbes)[0].aretes.length);
+    const avantTrait = await segments();
+    const vers = (f) => ({ x: arc.centre.x + (arc.vise.x - arc.centre.x) * f, y: arc.centre.y + (arc.vise.y - arc.centre.y) * f, z: 0 });
+    await page.locator("[data-planche-vue]").focus();
+    await page.keyboard.press("l");
+    await page.waitForFunction(() => window.fadiPlanche.outil() === "ligne");
+    await cliquer(vers(0.8));
+    await etape(2);
+    await viser(vers(1.12));
+    await saisir(nombre("0,6"));
+    await page.waitForFunction((n) => Object.values(window.fadiPlanche.modele().racine.courbes)[0].aretes.length === n + 1, avantTrait);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Space");
+    await ditEtiquette("un trait croise l'arc : la cote garde son rayon", T.rayon);
+    await page.screenshot({ path: `${OUT}/croise-${T.langue}-${T.largeur}.png` });
+  }
+
+  // --- Arc effacé, puis rendu ----------------------------------------------------------------------------------------------
   await page.evaluate(() => window.fadiPlanche.choisir([Object.values(window.fadiPlanche.modele().racine.courbes)[0].aretes[0]]));
   await page.locator("[data-planche-vue]").focus();
   await page.keyboard.press("Delete");

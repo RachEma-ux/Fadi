@@ -47,12 +47,32 @@ export function positionSommet(m: Modele, chemin: readonly Id[] | undefined, som
 }
 
 type CoteCourbe = Extract<Cote, { genre: "diametre" }>;
-/** Cercle lu sur une courbe, en repère monde ; `points` = ses sommets, dans l'ordre de ses arêtes. */
+/** Cercle lu sur une courbe, en repère monde ; `aretes` = ses cordes entières, d'un vrai sommet de l'arc au suivant. */
 export interface CercleLu {
   readonly centre: Vec3;
   readonly rayon: number;
   readonly normale: Vec3;
   readonly aretes: readonly (readonly [Vec3, Vec3])[];
+}
+
+/**
+ * Cordes d'une courbe : un trait qui la croise ajoute un sommet au milieu d'une corde. Ce sommet relie deux arêtes alignées
+ * de la même courbe ; il n'est pas un sommet de l'arc, et les deux moitiés comptent pour une seule corde.
+ */
+function cordesEntieres(aretes: readonly { readonly a: Id; readonly b: Id }[], pos: (s: Id) => Vec3): [Vec3, Vec3][] {
+  const cordes = aretes.map(({ a, b }): [Id, Id] => [a, b]);
+  for (const s of new Set(cordes.flat())) {
+    const deux = cordes.filter((x) => x.includes(s));
+    const [x, y] = deux;
+    if (deux.length !== 2 || !x || !y) continue;
+    const u = x[0] === s ? x[1] : x[0];
+    const w = y[0] === s ? y[1] : y[0];
+    const [d, e] = [normalize(sub(pos(s), pos(u))), normalize(sub(pos(w), pos(s)))];
+    if (u === w || dot(d, e) <= 0 || len(cross(d, e)) > 1e-6) continue;
+    cordes[cordes.indexOf(x)] = [u, w];
+    cordes.splice(cordes.indexOf(y), 1);
+  }
+  return cordes.map(([a, b]) => [pos(a), pos(b)]);
 }
 
 /**
@@ -64,13 +84,9 @@ export function cercleDeLaCourbe(m: Modele, chemin: readonly Id[] | undefined, c
   const k = cx?.contexte.courbes[courbe];
   if (!cx || !k) return null;
   const monde = (p: Vec3): Vec3 => (cx.M ? appliquer(cx.M, p) : p);
-  const aretes: [Vec3, Vec3][] = [];
-  for (const id of k.aretes) {
-    const a = cx.contexte.aretes[id];
-    const A = a && cx.contexte.sommets[a.a];
-    const B = a && cx.contexte.sommets[a.b];
-    if (A && B) aretes.push([monde(A.position), monde(B.position)]);
-  }
+  const { sommets } = cx.contexte;
+  const presentes = k.aretes.map((id) => cx.contexte.aretes[id]).filter((a) => a !== undefined && !!sommets[a.a] && !!sommets[a.b]) as { a: Id; b: Id }[];
+  const aretes = cordesEntieres(presentes, (s) => monde(sommets[s]!.position));
   if (aretes.length === 0) return null;
   if (k.genre === "libre") return "deformee";
   const centre = monde(k.centre);
@@ -749,15 +765,18 @@ function sommetA(m: Modele, chemin: readonly Id[] | undefined, p: Vec3): Id | nu
 
 /**
  * (PL1-192) Cote de rayon ou de diamètre après une opération : centre, rayon et normale relus, texte déplacé avec le
- * centre si l'opération ne l'a pas déjà fait ; courbe recréée au même endroit (solides, épaissir), cote ré-associée.
+ * centre si l'opération ne l'a pas déjà fait ; courbe recréée au même endroit (solides, épaissir), cote ré-associée : même
+ * cercle et un sommet commun avec l'ancienne, jamais un autre arc du même cercle.
  */
 function suivreCourbe(avant: Modele, apres: Modele, c: CoteCourbe): CoteCourbe | null {
   let courbe = c.courbe;
   let k = cercleDeLaCourbe(apres, c.chemin, courbe);
   if (!k) {
+    const ancien = cercleDeLaCourbe(avant, c.chemin, courbe);
+    const sommets = ancien && ancien !== "deformee" ? ancien.aretes.flat() : [];
     for (const id of Object.keys(contexteDuChemin(apres, c.chemin)?.contexte.courbes ?? {})) {
       const x = cercleDeLaCourbe(apres, c.chemin, id);
-      if (x && x !== "deformee" && dist(x.centre, c.centre) < 1e-6 && Math.abs(x.rayon - c.rayon) < 1e-6 && len(cross(x.normale, normalize(c.normale))) < 1e-6) {
+      if (x && x !== "deformee" && dist(x.centre, c.centre) < 1e-6 && Math.abs(x.rayon - c.rayon) < 1e-6 && len(cross(x.normale, normalize(c.normale))) < 1e-6 && x.aretes.flat().some((p) => sommets.some((q) => dist(p, q) < 1e-6))) {
         [courbe, k] = [id, x];
         break;
       }

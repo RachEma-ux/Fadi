@@ -4,7 +4,7 @@ import type { Cote } from "./annotations.js";
 import { controlerCotes, dessinerCote, pointsCote, texteCote, valeurCote } from "./cotes.js";
 import { dxfVue } from "./dxf-feuilles.js";
 import { ajouterFenetre, creerFeuille, projectionFenetre } from "./feuilles.js";
-import { type Modele, ajouterArc, ajouterPolygone, deplacer, deplacerSommets, effacerEntites, grouper, modeleVide, modifierAnnotations, transformer } from "./geometrie-libre.js";
+import { type Id, type Modele, ajouterArc, ajouterPolygone, ajouterSegment, deplacer, deplacerSommets, effacerEntites, grouper, modeleVide, modifierAnnotations, transformer } from "./geometrie-libre.js";
 import { machineCotation } from "./outils/cotation.js";
 import { clicVers, partie, survolVers } from "./outils/essais-modification.js";
 import type { ContexteOutil, Transition } from "./outils/machine.js";
@@ -156,5 +156,38 @@ describe("PL1-192 · feuille et DXF de la feuille", () => {
     expect(projectionFenetre(r.modele, feuille.fenetres[0]!).cotes.map((c) => c.texte)).toEqual(["R 1,20"]);
     expect(projectionFenetre(r.modele, feuille.fenetres[0]!, { separateur: "." }).cotes.map((c) => c.texte)).toEqual(["R 1.20"]);
     expect(dxfVue(r.modele, feuille, feuille.fenetres[0]!.id)).toContain("R 1,20");
+  });
+});
+
+describe("PL1-192 · un trait croise la courbe", () => {
+  const cercle = () => ajouterPolygone(modeleVide(), v3(0, 0, 0), v3(0, 0, 1), 0.6, 24, { genre: "cercle" }).modele;
+  it("cote déjà posée : elle garde son rayon et sa pointe, un ou deux traits au milieu d'une même corde", () => {
+    const m = poser(arc()).modele;
+    const avant = dessinerCote(m, laCote(m), 0.01, 2, ",");
+    const n = ajouterSegment(m, v3(0, 0, 0), v3(2, 1.31, 0)).modele;
+    expect(Object.keys(n.racine.sommets).length).toBeGreaterThan(Object.keys(m.racine.sommets).length);
+    expect(texte(n)).toBe("R 1,20");
+    expect(pointsCote(n, laCote(n)).association).toBe("associee");
+    expect(dessinerCote(n, laCote(n), 0.01, 2, ",")).toEqual(avant);
+    const deux = ajouterSegment(n, v3(0, 0, 0), v3(2, 1.33, 0)).modele;
+    expect(texte(deux)).toBe("R 1,20");
+  });
+  it("cercle déjà croisé : il se cote toujours en diamètre", () => {
+    const m = ajouterSegment(cercle(), v3(-1, 0.05, 0), v3(1, 0.05, 0)).modele;
+    const c = partie(machineCotation, m).jouer(clicVers(v3(0.05, 0.597, 0)), clicVers(v3(1, 1, 0)));
+    expect(laCote(c.modele)).toMatchObject({ mesure: "diametre" });
+    expect(texte(c.modele)).toBe("⌀ 1,20");
+  });
+  it("un vrai sommet de l'arc tiré hors du cercle reste « non évalué », trait ou non", () => {
+    const m = ajouterSegment(poser(arc()).modele, v3(0, 0, 0), v3(2, 1.31, 0)).modele;
+    const s = Object.values(m.racine.sommets).find((x) => dist(x.position, surArc(60)) < 1e-9)!.id;
+    expect(valeurCote(deplacerSommets(m, new Map([[s, surArc(60, 1.4)]])).modele, laCote(m))).toBeNull();
+  });
+  it("arc effacé : un autre arc du même cercle ne reprend pas la cote", () => {
+    const m0 = poser(arc()).modele;
+    const m = ajouterArc(m0, Array.from({ length: 13 }, (_, i) => surArc(180 + i * 7.5)), { centre: v3(0, 0, 0), rayon: R, normale: v3(0, 0, 1) }).modele;
+    const n = effacerEntites(m, m.racine.courbes[laCote(m).courbe]!.aretes as Id[]).modele;
+    expect(Object.keys(n.racine.courbes)).toHaveLength(1);
+    expect(pointsCote(n, laCote(n)).association).toBe("orpheline");
   });
 });
