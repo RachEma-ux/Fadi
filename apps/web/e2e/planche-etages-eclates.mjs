@@ -395,7 +395,9 @@ async function doigt(largeur) {
   const ctrl = page.locator("[data-planche-mod=Ctrl]");
   const [fond, voisin] = await Promise.all([ctrl, page.locator("[data-planche-mod=Alt]")].map((e) => e.evaluate((x) => getComputedStyle(x).backgroundColor)));
   await ctrl.tap();
-  check(`${l} : une touche brève ne paraît pas rester enfoncée`, fond === voisin && (await ctrl.evaluate((x) => { const c = getComputedStyle(x); return `${c.backgroundColor} ${c.webkitTapHighlightColor}`; })) === `${fond} rgba(0, 0, 0, 0)`);
+  // Chromium garde la teinte de l'appui environ 150 ms après un toucher bref : son retour est attendu, une touche qui reste teintée échoue.
+  const relachee = await page.waitForFunction((repos) => { const c = getComputedStyle(document.querySelector("[data-planche-mod=Ctrl]")); return `${c.backgroundColor} ${c.webkitTapHighlightColor}` === repos; }, `${fond} rgba(0, 0, 0, 0)`, { timeout: 3000 }).then(() => true, () => false);
+  check(`${l} : une touche brève ne paraît pas rester enfoncée`, fond === voisin && relachee);
   const avant = await lire(page);
   const [vues, etages] = [page.locator("[data-planche-vues]"), page.locator("[data-planche-etages]")];
   await etages.scrollIntoViewIfNeeded();
