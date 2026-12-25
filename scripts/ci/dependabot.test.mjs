@@ -40,7 +40,7 @@ test("#927 : chaque version épinglée du dépôt est hors du groupe (dont les s
 
 test("#927 : une seule PR ouverte par écosystème, aucune étiquette inexistante, paquets internes jamais tirés du registre", () => {
   const limites = [...config.matchAll(/open-pull-requests-limit: (\d+)/g)].map((m) => Number(m[1]));
-  assert.deepEqual(limites, [1, 1]);
+  assert.deepEqual(limites, [1, 1, 1]);
   assert.doesNotMatch(config, /labels:/);
   assert.match(config, /dependency-name: "@parcours\/\*"/);
 });
@@ -68,4 +68,21 @@ test("#927 : sans clé DB-3, rouge sur une PR du dépôt (Dependabot) et sur pus
   assert.equal(jouer(script, { FADI_TEST_DB_SIGNING_KEY: "", GITHUB_EVENT_NAME: "push", DEPOT: depot, DEPOT_TETE: "" }), 1);
   assert.equal(jouer(script, { FADI_TEST_DB_SIGNING_KEY: "", GITHUB_EVENT_NAME: "pull_request", DEPOT: depot, DEPOT_TETE: "" }), 1);
   assert.equal(jouer(script, { FADI_TEST_DB_SIGNING_KEY: "", GITHUB_EVENT_NAME: "pull_request", DEPOT: depot, DEPOT_TETE: "quelquun/Fadi" }), 0);
+});
+
+test("Dockerfile suivis : application et préprod ; node sans majeure, image Playwright liée au paquet épinglé, ops/ exclu", () => {
+  const bloc = config.slice(config.indexOf("package-ecosystem: docker"));
+  assert.ok(bloc.length > 0);
+  const dossiers = JSON.parse(bloc.match(/directories: (\[[^\]]+\])/)[1]);
+  const fichiers = execFileSync("git", ["-C", new URL(".", racine).pathname, "ls-files"], { encoding: "utf8" }).split("\n")
+    .filter((f) => /(^|\/)([^/]*\.)?Dockerfile$/.test(f) && !f.startsWith("ops/"));
+  for (const f of fichiers) {
+    const dossier = f.includes("/") ? `/${f.slice(0, f.lastIndexOf("/"))}` : "/";
+    assert.ok(dossiers.includes(dossier), `${f} : dossier ${dossier} non suivi`);
+  }
+  assert.match(bloc, /dependency-name: "node"\n\s+update-types: \["version-update:semver-major"\]/);
+  assert.match(bloc, /dependency-name: "mcr\.microsoft\.com\/playwright"/);
+  // L'image Playwright de la recette suit le paquet npm épinglé : même version, montées ensemble.
+  const npm = JSON.parse(lire("apps/web/package.json")).devDependencies?.playwright ?? JSON.parse(lire("apps/web/package.json")).dependencies?.playwright;
+  assert.match(lire("deploy/preprod/recette.Dockerfile"), new RegExp(`mcr\\.microsoft\\.com/playwright:v${npm.replace(/\./g, "\\.")}-`));
 });

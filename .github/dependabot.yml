@@ -1,7 +1,7 @@
 # Suivi automatique des dépendances (audit du 24.12.2026, repris le 25.12 après relecture de #927).
 #
 # Règles :
-# - Une seule PR Dependabot ouverte à la fois par écosystème (au plus trois PR en CI pour tout le dépôt).
+# - Une seule PR Dependabot ouverte à la fois par écosystème (npm, Actions, Docker) (au plus trois PR en CI pour tout le dépôt).
 # - Les dépendances épinglées à une version exacte dans un package.json (web-ifc, occt-wasm, manifold-3d, three,
 #   maplibre-gl, playwright, vitest…) ne montent jamais dans le groupe : chacune a sa propre PR, pour qu'une régression
 #   n'en bloque pas d'autres. L'essai scripts/ci/dependabot.test.mjs exige que toute version exacte soit listée ici.
@@ -52,3 +52,18 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  # Images de base des Dockerfile (Dockerfile de l'application ; recette et travailleur terrain de la préprod). Ajouté le
+  # 25.12.2026 : aucun Dockerfile n'était suivi. Les étiquettes ne sont pas épinglées par empreinte : Dependabot propose
+  # donc des changements d'étiquette, jamais une montée silencieuse. Exclus : la majeure de node (choix du projet, Node 22),
+  # l'image Playwright (même version que le paquet npm playwright épinglé, montés ensemble à la main) et ops/ (versions
+  # de PostgreSQL choisies pour les montées et la reprise, jamais automatiques).
+  - package-ecosystem: docker
+    directories: ["/", "/deploy/preprod"]
+    schedule:
+      interval: monthly
+      timezone: Europe/Zurich
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "mcr.microsoft.com/playwright"
