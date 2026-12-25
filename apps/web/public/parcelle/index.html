@@ -3069,7 +3069,7 @@ root.AtelierExport={build,filename,roads};
     }
   }
   function initMap(){
-    map=L.map('map',{zoomControl:false,attributionControl:true,minZoom:2,maxZoom:23,preferCanvas:false,worldCopyJump:false}).setView([33.71,-7.32],18);
+    map=L.map('map',{zoomControl:false,attributionControl:true,minZoom:2,maxZoom:23,preferCanvas:false,worldCopyJump:false}).setView([31.8,-7.1],5);
     map.attributionControl.setPrefix('<a href="https://leafletjs.com/" target="_blank" rel="noopener noreferrer">Leaflet</a>');
     map.createPane('roadAxisPane').style.zIndex='398';roadAxisLayer=L.layerGroup().addTo(map);
     parcelLayer=L.layerGroup().addTo(map);L.control.scale({position:'bottomright',imperial:false,maxWidth:90}).addTo(map);

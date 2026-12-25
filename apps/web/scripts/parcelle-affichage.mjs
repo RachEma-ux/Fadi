@@ -1,10 +1,11 @@
 /**
- * Adaptation 5 de l'outil Parcelle, appliquée par `extract-parcelle.mjs` : trois corrections d'affichage.
+ * Adaptation 5 de l'outil Parcelle, appliquée par `extract-parcelle.mjs` : quatre corrections d'affichage.
  *
  * - quand le cadre de la carte change de taille (téléphone tourné, fenêtre réduite, colonne dépliée), la vue garde son
  *   centre au lieu de son coin haut gauche : la parcelle ne sort plus de l'écran ;
  * - « Informations du site » : chaque champ est sous son libellé, « Pays » compris ;
- * - le logo MapTiler, l'avis « Images MapTiler · position indicative » et l'attribution ne se recouvrent plus.
+ * - le logo MapTiler, l'avis « Images MapTiler · position indicative » et l'attribution ne se recouvrent plus ;
+ * - avant toute parcelle, la carte s'ouvre sur le pays entier.
  */
 export const REMPLACEMENTS_AFFICHAGE = [
   [
@@ -29,8 +30,13 @@ export const REMPLACEMENTS_AFFICHAGE = [
   ],
 ];
 
+/** Vue d'ouverture de la carte, avant toute parcelle. */
+export const VUE_OUVERTURE = "worldCopyJump:false}).setView([31.8,-7.1],5)";
+const VUE_D_ORIGINE = /worldCopyJump:false\}\)\.setView\(\[[^\]]*\],\d+\)/;
+
 export function adapterAffichage(doc) {
-  let out = doc;
+  if (!VUE_D_ORIGINE.test(doc)) throw new Error("affichage : point d'ancrage absent (vue d'ouverture)");
+  let out = doc.replace(VUE_D_ORIGINE, () => VUE_OUVERTURE);
   for (const [ancre, remplacement] of REMPLACEMENTS_AFFICHAGE) {
     if (out.split(ancre).length !== 2) throw new Error(`affichage : point d'ancrage absent ou multiple (${ancre.slice(0, 50)}…)`);
     out = out.replace(ancre, () => remplacement);
