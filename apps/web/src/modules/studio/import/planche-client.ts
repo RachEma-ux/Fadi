@@ -20,6 +20,13 @@ export type ImportPlanche = ImportPret | (Entete & { statut: "refuse"; motif: Mo
 const RACINE = "/studio/api/planches";
 export const lirePlanches = (): Promise<{ planches: PlancheDuCompte[] }> => apiRequest(RACINE);
 export const lireImportPlanche = (id: string, signal?: AbortSignal): Promise<ImportPlanche> => apiRequest(`${RACINE}/${encodeURIComponent(id)}/import`, signal ? { signal } : {});
+/** Variante d'un projet qui porte déjà la Planche (IP-3b) ; `copieLe` nul : import interrompu. */
+export interface CopieDePlanche { etude: { id: string; nom: string; varianteInitialeId: string }; variante: { id: string; nom: string }; copieLe: string | null; etat: "a-jour" | "ancienne" | "interrompue" }
+export const lireCopies = (id: string, projectId: string): Promise<{ copies: CopieDePlanche[] }> => apiRequest(`${RACINE}/${encodeURIComponent(id)}/copies?${new URLSearchParams({ projectId })}`);
+const COPIES_MONTREES = 5;
+/** Les cinq plus récentes, dans l'ordre du serveur ; le reste sur demande. */
+export const copiesMontrees = (copies: readonly CopieDePlanche[], toutes: boolean): { visibles: readonly CopieDePlanche[]; reste: number } =>
+  toutes ? { visibles: copies, reste: 0 } : { visibles: copies.slice(0, COPIES_MONTREES), reste: Math.max(0, copies.length - COPIES_MONTREES) };
 /** Une grande Planche attend son tour parmi les fichiers lus par le serveur ; trop d'attente : la demande est à refaire. */
 export const PLANCHE_OCCUPEE = "Le serveur lit déjà d’autres fichiers. Réessayez dans un instant.";
 /** Le quota de Studio répond lui aussi 429, avec sa propre phrase. */

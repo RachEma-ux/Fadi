@@ -4,9 +4,9 @@
  * identifiant. Les libellés sont rendus par morceaux courts, que chaque langue traduit seuls. Pur hors des appels réseau.
  */
 import type { StudioChangementMaj, StudioDesaccordMaj, StudioObjetMaj, StudioProprieteMaj } from "@parcours/atelier-model";
-import { PLANCHE_OCCUPEE, plancheOccupee } from "./planche-client";
+import { dateCourte, PLANCHE_OCCUPEE, plancheOccupee } from "./planche-client";
 import { ApiError, apiRequest } from "../../../lib/api";
-import { LOCALE, NOMBRES } from "../../../lib/i18n";
+import { LANGUE, LOCALE, NOMBRES } from "../../../lib/i18n";
 import { entreGuillemets } from "../ouvrages/ouvrages-ui";
 
 export interface PorteeVariante { projectId: string; studyId: string; variantId: string }
@@ -30,8 +30,15 @@ const poster = <T,>(chemin: string, corps: unknown, signal?: AbortSignal): Promi
 export const lirePlanchesAMettreAJour = (p: PorteeVariante): Promise<{ planches: PlancheAMettreAJour[] }> => apiRequest(`${RACINE}/mises-a-jour?${new URLSearchParams({ ...portee(p) })}`);
 export const lireApercuMaj = (p: PorteeVariante, id: string, prendre: readonly string[], aVerifier = false, signal?: AbortSignal): Promise<ApercuMaj> =>
   poster(`${encodeURIComponent(id)}/mise-a-jour/apercu`, { ...portee(p), prendre, aVerifier }, signal);
-export const appliquerMaj = (p: PorteeVariante, a: ApercuMaj, prendre: readonly string[], requestId: string, aVerifier = false): Promise<unknown> =>
-  poster(`${encodeURIComponent(a.planche.id)}/mise-a-jour`, { ...portee(p), prendre, aVerifier, requestId, baseRevisionId: a.baseRevisionId, empreinte: a.empreinte });
+/** `nouvelleVariante` : nom de la variante dérivée qui reçoit la mise à jour ; absent, la variante comparée la reçoit. */
+export const appliquerMaj = (p: PorteeVariante, a: ApercuMaj, prendre: readonly string[], requestId: string, aVerifier = false, nouvelleVariante?: string): Promise<{ variant: { id: string } }> =>
+  poster(`${encodeURIComponent(a.planche.id)}/mise-a-jour`, { ...portee(p), prendre, aVerifier, requestId, baseRevisionId: a.baseRevisionId, empreinte: a.empreinte, ...(nouvelleVariante ? { nouvelleVariante } : {}) });
+
+/** Nom proposé d'une variante mise à jour à part, borné comme tout nom de variante. */
+export const nomVarianteMaj = (variante: string, enregistreeLe: string): string => {
+  const fin = `, Planche ${LANGUE === "en" ? "of" : "du"} ${dateCourte(enregistreeLe)}`;
+  return `${variante.slice(0, 160 - fin.length)}${fin}`;
+};
 
 export const dateEtHeure = (iso: string): string => {
   const d = new Date(iso), jour = d.toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });

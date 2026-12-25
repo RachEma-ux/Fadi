@@ -21977,5 +21977,20 @@
   "Choisissez le projet qui la recevra. La Planche n’est jamais modifiée.": "Choose the project that will receive it. The Planche is never changed.",
   "Cette Planche n’est pas sur votre compte.": "This Planche is not on your account.",
   "Importer cette Planche": "Import this Planche",
-  "Envoyer vers Studio": "Send to Studio"
+  "Envoyer vers Studio": "Send to Studio",
+  "Déjà dans ce projet": "Already in this project",
+  "La Planche a changé depuis": "The Planche has changed since",
+  "Recherche des études qui contiennent déjà cette Planche…": "Looking for studies that already contain this Planche…",
+  "Les études qui contiennent déjà cette Planche n’ont pas pu être lues.": "The studies that already contain this Planche could not be read.",
+  "Voir les autres ({0})": "Show the others ({0})",
+  "Enregistrer dans": "Save to",
+  "Cette variante": "This variant",
+  "Une nouvelle version ; les précédentes restent.": "A new version; earlier ones are kept.",
+  "Une nouvelle variante": "A new variant",
+  "La variante ouverte ne change pas.": "The open variant does not change.",
+  "Nom de la nouvelle variante": "Name of the new variant",
+  "La nouvelle variante reprend le dessin, les scènes et les cotes. Les exigences valent pour toute l’étude ; commentaires et feuilles restent dans la variante ouverte.": "The new variant takes over the drawing, scenes and dimensions. Requirements apply to the whole study; comments and sheets stay in the open variant.",
+  "Les mises à jour depuis la Planche n’ont pas pu être lues. Rechargez la page.": "Updates from the Planche could not be read. Reload the page.",
+  "Aucune mise à jour à faire depuis cette Planche.": "Nothing to update from this Planche.",
+  "Import interrompu": "Import interrupted"
 }

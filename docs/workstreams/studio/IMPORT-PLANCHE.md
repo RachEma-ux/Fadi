@@ -208,9 +208,38 @@ Deux entrées, deux liens d'adresse ; ni la Planche ni « Contenus du projet » 
 
 ### Limites
 
-- Les deux entrées créent une étude. Pour une variante existante : Inser dans la variante, ou « Mettre à jour ».
+- Pour une variante existante, voir IP-3b.
 - L'entrée du menu n'a pas de raccourci, comme les autres entrées de Fichier.
 
 ### Preuves
 
 `routes-studio.test.ts`, `projet-contenus/textes.test.ts`, `synchro-serveur.test.ts`, étapes 12a à 12h de la recette.
+
+## IP-3b — La Planche est déjà dans le projet
+
+Quand une étude du projet contient déjà la Planche envoyée, l'écran le dit avant de proposer une nouvelle étude.
+
+- « Déjà dans ce projet » : les cinq copies les plus récentes, puis « Voir les autres ». Chacune est « À jour » (Ouvrir),
+  « La Planche a changé depuis » (Mettre à jour) ou « Import interrompu » (Terminer l'import). La boîte d'import ne s'ouvre
+  d'elle-même que si le serveur vient de répondre qu'il n'y a aucune copie.
+- « Mettre à jour » ouvre la variante sur la comparaison d'IP-2 (`?maj=<planche>`, retiré de l'adresse une fois lu).
+- « Enregistrer dans » : cette variante (par défaut) ou une nouvelle variante, dont le nom proposé se change.
+
+### Règles
+
+- `GET /studio/api/planches/:id/copies?projectId=` : la base extrait le seul champ des sources ; aucun document n'est relu. La
+  réponse porte des noms et des dates, aucune géométrie ni position. Seules les variantes modifiables par le compte y sont.
+- Nouvelle variante : la comparaison est refaite sur la révision montrée ; si la Planche ou la variante a changé, rien n'est
+  écrit et l'écart est refait. La tête de l'origine est revérifiée sous verrou (`siTete`). Une demande rejouée ne crée pas de
+  doublon ; une coupure entre la dérivation et l'écriture se termine à la même demande.
+- La nouvelle variante reprend le dessin, les scènes et les cotes. Les exigences valent pour l'étude ; commentaires et feuilles
+  restent dans la variante d'origine.
+
+### Limites
+
+- Une copie retirée de la liste « Source » n'est plus reconnue. Les études archivées ne sont pas proposées.
+- Mesure locale : 11 ms pour 20 variantes de 4 680 objets (budget : 300 ms).
+
+### Preuves
+
+`studio-planche-maj.test.ts` (API), `maj-planche.test.ts`, `routes-studio.test.ts`, étapes 13a à 13k de la recette.

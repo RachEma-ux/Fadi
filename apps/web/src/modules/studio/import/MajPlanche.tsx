@@ -10,7 +10,7 @@ import { Icon, type IconName } from "../../../components/Icon";
 import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import {
-  accorder, appliquerMaj, dateEtHeure, etatDe, libelleNonCopies, lireApercuMaj, messageRefusMaj, nommer, nomPropriete, resumeMaj, sansCouleursSuivies, valeurDe, type ApercuMaj, type PorteeVariante,
+  accorder, appliquerMaj, dateEtHeure, etatDe, libelleNonCopies, lireApercuMaj, messageRefusMaj, nommer, nomVarianteMaj, nomPropriete, resumeMaj, sansCouleursSuivies, valeurDe, type ApercuMaj, type PorteeVariante,
 } from "./maj-planche-client";
 import { entreGuillemets, libelleClasse } from "../ouvrages/ouvrages-ui";
 import { ElementsSansClasse } from "./ElementsSansClasse";
@@ -18,31 +18,41 @@ import "./import-dxf.css";
 import "./import-planche.css";
 import { plancheOccupee } from "./planche-client";
 
-export interface MajPlancheProps { portee: PorteeVariante; plancheId: string; brouillonNonEnregistre: boolean; surEcrite: () => void | Promise<void>; surOccupe?: (o: boolean) => void }
+export interface MajPlancheProps {
+  portee: PorteeVariante; plancheId: string; brouillonNonEnregistre: boolean;
+  /** Nom de la variante comparée, base du nom proposé pour une nouvelle variante (IP-3b). */
+  variante: string;
+  /** Reçoit la variante qui a été écrite : celle qui est ouverte, ou la nouvelle. */
+  surEcrite: (variantId: string) => void | Promise<void>; surOccupe?: (o: boolean) => void;
+}
 
 export function DialogueMajPlanche({ surFermer, interrompu = false, ...p }: MajPlancheProps & { surFermer: () => void; interrompu?: boolean }) {
   const [occupe, setOccupe] = useState(false);
   return <Dialogue titre={interrompu ? "Terminer l’import de la Planche" : "Mettre à jour depuis la Planche"} id="studio-maj-planche-titre" classe="studio-import-dxf studio-import-planche" surFermer={() => { if (!occupe) surFermer(); }}><MajPlanche {...p} surOccupe={setOccupe} /></Dialogue>;
 }
 
-export function MajPlanche({ portee, plancheId, brouillonNonEnregistre, surEcrite, surOccupe }: MajPlancheProps) {
+export function MajPlanche({ portee, plancheId, brouillonNonEnregistre, variante, surEcrite, surOccupe }: MajPlancheProps) {
   const [prendre, setPrendre] = useState<readonly string[]>([]);
   const [aVerifier, setAVerifier] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const [refus, setRefus] = useState("");
+  const [aPart, setAPart] = useState(false);
+  const [nom, setNom] = useState<string | null>(null);
   const demande = useRef({ cle: "", id: "" });
   const lecture = useQuery({
     queryKey: ["studio-planche-maj", portee.variantId, plancheId, aVerifier, ...prendre], queryFn: ({ signal }) => lireApercuMaj(portee, plancheId, prendre, aVerifier, signal), staleTime: Infinity, gcTime: 0, retry: false, refetchOnWindowFocus: false, placeholderData: keepPreviousData,
   });
   const a = lecture.data;
-  const pret = !!a && a.canWrite && !brouillonNonEnregistre && !lecture.isFetching && !lecture.isError && !enCours;
+  // Un import interrompu se termine où il a commencé : aucun choix de variante.
+  const nouvelle = aPart && !!a && a.copieLe !== null ? (nom ?? nomVarianteMaj(variante, a.planche.enregistreeLe)).trim() : undefined;
+  const pret = !!a && nouvelle !== "" && a.canWrite && !brouillonNonEnregistre && !lecture.isFetching && !lecture.isError && !enCours;
   async function appliquer() {
     if (!a || !pret) return;
     setEnCours(true); surOccupe?.(true); setRefus("");
     // Même accord, même demande : une réponse perdue se rejoue sans seconde révision.
-    const cle = [a.baseRevisionId, a.empreinte, String(aVerifier), ...prendre].join("\u0000");
+    const cle = [a.baseRevisionId, a.empreinte, String(aVerifier), nouvelle ?? "", ...prendre].join("\u0000");
     if (demande.current.cle !== cle) demande.current = { cle, id: crypto.randomUUID() };
-    try { await appliquerMaj(portee, a, prendre, demande.current.id, aVerifier); await surEcrite(); }
+    try { const r = await appliquerMaj(portee, a, prendre, demande.current.id, aVerifier, nouvelle); await surEcrite(r.variant.id); }
     catch (e) { setRefus(messageRefusMaj(e)); if (!plancheOccupee(e)) { setPrendre([]); void lecture.refetch(); } }
     finally { setEnCours(false); surOccupe?.(false); }
   }
@@ -51,12 +61,18 @@ export function MajPlanche({ portee, plancheId, brouillonNonEnregistre, surEcrit
     <div data-studio-maj-planche={plancheId} aria-busy={lecture.isFetching || enCours || undefined}>
       {lecture.isPending && <div className="studio-import-en-cours" role="status"><progress aria-label="Comparaison en cours" /><span>Comparaison de la Planche et de la variante…</span></div>}
       {lecture.isError && <p role="alert"><span>{messageRefusMaj(lecture.error)}</span> <button type="button" onClick={() => void lecture.refetch()}>Réessayer</button></p>}
-      {a && <ApercuMajPlanche a={a} prendre={prendre} inactif={enCours} surChoix={choisir} aVerifier={aVerifier} surAVerifier={(oui) => { setRefus(""); setAVerifier(oui); }} />}
+      {a && <ApercuMajPlanche a={a} prendre={prendre} inactif={enCours} surChoix={choisir} aVerifier={aVerifier} surAVerifier={(oui) => { setRefus(""); setAVerifier(oui); }} aPart={nouvelle !== undefined} />}
+      {a && a.copieLe !== null && a.canWrite && <fieldset className="studio-maj-cible" disabled={enCours} data-studio-maj-cible={aPart ? "nouvelle" : "variante"}>
+        <legend>Enregistrer dans</legend>
+        <label><input type="radio" name="studio-maj-cible" checked={!aPart} onChange={() => setAPart(false)} data-studio-maj-cible-variante /><span><span>Cette variante</span><small>Une nouvelle version ; les précédentes restent.</small></span></label>
+        <label><input type="radio" name="studio-maj-cible" checked={aPart} onChange={() => setAPart(true)} data-studio-maj-cible-nouvelle /><span><span>Une nouvelle variante</span><small>La variante ouverte ne change pas.</small></span></label>
+        {aPart && <label className="studio-maj-nom"><span>Nom de la nouvelle variante</span><input value={nom ?? nomVarianteMaj(variante, a.planche.enregistreeLe)} maxLength={160} onChange={(e) => setNom(e.target.value)} data-studio-maj-nom /></label>}
+      </fieldset>}
       {brouillonNonEnregistre && <p role="status" className="studio-import-message" data-studio-maj-brouillon><Icon name="info" size={20} /><span>Enregistrez d’abord votre brouillon : la mise à jour part de la version enregistrée.</span></p>}
       {a && !a.canWrite && <p role="status">Lecture seule : la mise à jour est indisponible.</p>}
       {refus && <p role="alert" className="studio-import-message" data-studio-maj-refus><Icon name="info" size={20} /><span>{refus}</span></p>}
       <div className="studio-import-actions studio-maj-actions">
-        <button type="button" className="studio-bouton-principal" disabled={!pret} onClick={() => void appliquer()} data-studio-maj-appliquer><Icon name="studio-planche-maj" size={18} />{enCours ? "Mise à jour en cours…" : a?.copieLe === null ? "Terminer l’import" : "Mettre à jour la variante"}</button>
+        <button type="button" className="studio-bouton-principal" disabled={!pret} onClick={() => void appliquer()} data-studio-maj-appliquer><Icon name="studio-planche-maj" size={18} />{enCours ? "Mise à jour en cours…" : a?.copieLe === null ? "Terminer l’import" : aPart ? "Créer la variante" : "Mettre à jour la variante"}</button>
       </div>
     </div>
   );
@@ -68,7 +84,7 @@ const Declaration = ({ p, v }: { p: string; v: Parameters<typeof valeurDe>[1] })
   : typeof v === "string" ? <span translate="no">{entreGuillemets(v)}</span> : <span>non déclaré</span>;
 const Valeur = ({ p, v }: { p: string; v: Parameters<typeof valeurDe>[1] }) => { const t = valeurDe(p, v); return t === null ? null : <span translate="no">{` ${t}`}</span>; };
 
-export function ApercuMajPlanche({ a, prendre = [], inactif = false, surChoix, aVerifier = false, surAVerifier }: { a: ApercuMaj; prendre?: readonly string[]; inactif?: boolean; surChoix: (d: StudioDesaccordMaj, planche: boolean) => void; aVerifier?: boolean; surAVerifier?: (oui: boolean) => void }) {
+export function ApercuMajPlanche({ a, prendre = [], inactif = false, surChoix, aVerifier = false, surAVerifier, aPart = false }: { a: ApercuMaj; prendre?: readonly string[]; inactif?: boolean; surChoix: (d: StudioDesaccordMaj, planche: boolean) => void; aVerifier?: boolean; surAVerifier?: (oui: boolean) => void; aPart?: boolean }) {
   const suivra = sansCouleursSuivies(a.suivra), reste = sansCouleursSuivies(a.reste), n = a.desaccords.length;
   return <>
     <p className="studio-dialogue-aide"><span translate="no">{a.planche.nom}</span>{" : "}{a.copieLe !== null && <><span>copie du</span> <span translate="no">{dateEtHeure(a.copieLe)}</span>, </>}<span>{`Planche enregistrée le ${dateEtHeure(a.planche.enregistreeLe)}`}</span>. <span>La Planche n’est jamais modifiée.</span></p>
@@ -86,7 +102,8 @@ export function ApercuMajPlanche({ a, prendre = [], inactif = false, surChoix, a
     {n > 0 && <Section cle="trancher" icone="scale" titre="À trancher" resume={<><span>{`${n} ${n > 1 ? "désaccords" : "désaccord"}`}</span>{" : "}<span>Studio est gardé si vous ne changez rien</span></>}>
       <div className="studio-maj-choix">{a.desaccords.map((d) => <Desaccord key={d.ids[0]} d={d} prendre={d.ids.some((x) => prendre.includes(x))} inactif={inactif} surChoix={(p) => surChoix(d, p)} />)}</div>
     </Section>}
-    <p className="studio-dialogue-aide">Exigences, commentaires, scènes, cotes et feuilles de Studio sont conservés. Une nouvelle révision est créée ; « Annuler la dernière fusion » rend l’ancienne.</p>
+    {aPart ? <p className="studio-dialogue-aide">La nouvelle variante reprend le dessin, les scènes et les cotes. Les exigences valent pour toute l’étude ; commentaires et feuilles restent dans la variante ouverte.</p>
+      : <p className="studio-dialogue-aide">Exigences, commentaires, scènes, cotes et feuilles de Studio sont conservés. Une nouvelle révision est créée ; « Annuler la dernière fusion » rend l’ancienne.</p>}
   </>;
 }
 

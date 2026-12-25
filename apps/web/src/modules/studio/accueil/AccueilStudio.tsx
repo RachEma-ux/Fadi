@@ -24,6 +24,7 @@ import { cheminAccueilStudio, cheminProjetStudio, cheminVarianteStudio } from ".
 import { type DomaineStudio } from "../domaines/definitions";
 import { contextesDuCompte, oublierContexte, type ContexteStudio } from "./dernier-contexte";
 import { lirePlanches, NOM_PLANCHE_VIDE, PLANCHE_ABSENTE } from "../import/planche-client";
+import { CopiesPlanche, useCopiesPlanche } from "../import/CopiesPlanche";
 import { nomVariante } from "../variante/nom-variante";
 import { useRefusFormulaire } from "../RaisonsRefus";
 
@@ -77,7 +78,7 @@ function PlancheAImporter({ id }: { id: string }) {
         <small>Choisissez le projet qui la recevra. La Planche n’est jamais modifiée.</small>
       </p>
       {/* Dit ici : le dictionnaire rend « Annuler » par « Undo », juste pour un geste, faux pour un renoncement. */}
-      <Link to={cheminAccueilStudio()} translate="no" data-studio-planche-renoncer>{LANGUE === "en" ? "Cancel" : "Annuler"}</Link>
+      <Link to={cheminAccueilStudio()} className="studio-bouton-lien" translate="no" data-studio-planche-renoncer>{LANGUE === "en" ? "Cancel" : "Annuler"}</Link>
     </div>
   );
 }
@@ -160,14 +161,21 @@ const nomPropose = () => `Étude ${new Date().toLocaleDateString(LOCALE)}`;
  * Nouvelle étude (projet fixé par l'accueil ou la page du projet) : nom prérempli, puis « Ouvrir ». Ouvre la variante
  * initiale dans Dessin et modélisation (ou le domaine demandé), sans planche imposée : elle se choisit dans le domaine 01.
  * Création rejouable sans doublon ; le serveur reste seul juge du droit. `planche` : l'étude naît de cette Planche, l'import est
- * la seule action ; `importOuvert` : la boîte s'ouvre d'office, le projet étant déjà connu.
+ * la seule action, après les copies déjà faites ; `importOuvert` : la boîte s'ouvre d'office, le projet étant déjà connu.
  */
 export function NouvelleEtude({ projectId, domaine = null, planche, importOuvert = false, surAnnuler }: { projectId: string; domaine?: DomaineStudio | null; planche?: string; importOuvert?: boolean; surAnnuler?: () => void }) {
   const [nom, setNom] = useState(nomPropose);
   const [enCours, setEnCours] = useState(false);
   const [echec, setEchec] = useState("");
   const raisons = useRefusFormulaire();
-  const [importer, setImporter] = useState(importOuvert);
+  const [importer, setImporter] = useState(false);
+  const lecture = useCopiesPlanche(projectId, planche), copies = lecture.data?.copies.length;
+  // Projet déjà connu : la boîte s'ouvre d'elle-même, sauf si une étude contient déjà cette Planche. Seule une réponse reçue
+  // depuis l'ouverture de l'écran en décide : le cache gardé sur l'appareil peut dater d'avant la copie.
+  const [ouvertA] = useState(Date.now);
+  const fraiche = copies !== undefined && lecture.dataUpdatedAt >= ouvertA;
+  const ouvert = useRef(false);
+  useEffect(() => { if (importOuvert && fraiche && !ouvert.current) { ouvert.current = true; if (!copies) setImporter(true); } }, [importOuvert, fraiche, copies]);
   const verrou = useRef(false);
   const demande = useRef<{ nom: string; id: string } | null>(null);
   const navigate = useNavigate();
@@ -190,6 +198,7 @@ export function NouvelleEtude({ projectId, domaine = null, planche, importOuvert
     }
   }
   return (<>
+    {planche && <CopiesPlanche projectId={projectId} planche={planche} />}
     <form className="studio-nouvelle-etude" onSubmit={(e) => void ouvrir(e)} aria-labelledby="studio-nouvelle-etude-titre" data-studio-creer-etude>
       <h2 id="studio-nouvelle-etude-titre">Nouvelle étude</h2>
       <label htmlFor="studio-etude-nom">Nom de l’étude</label>
@@ -198,7 +207,7 @@ export function NouvelleEtude({ projectId, domaine = null, planche, importOuvert
       {echec && <p role="alert">{echec}</p>}
       {raisons.reste()}
       <div className="studio-nouvelle-etude-actions">
-        {planche ? <button className="studio-bouton-principal" disabled={!nom.trim()} data-studio-importer-planche><Icon name="studio-import-planche" size={18} /> Importer cette Planche</button> : <>
+        {planche ? <button className={copies ? undefined : "studio-bouton-principal"} disabled={!nom.trim()} data-studio-importer-planche><Icon name="studio-import-planche" size={18} /> Importer cette Planche</button> : <>
         <button className="studio-bouton-principal" disabled={enCours || !nom.trim()} data-studio-ouvrir-etude>{enCours ? "Ouverture…" : "Ouvrir"}</button>
         <button type="button" disabled={enCours || !nom.trim()} onClick={() => setImporter(true)} data-studio-importer-planche><Icon name="studio-import-planche" size={18} /> Importer depuis la Planche</button></>}
         {surAnnuler && <button type="button" onClick={surAnnuler} data-studio-annuler-creation>Annuler</button>}

@@ -17,27 +17,32 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { gunzipSync } from "node:zlib";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { applyStudioCommands, validateStudioDocument, type StudioCommand, type StudioDocument, type StudioSourceExterne } from "@parcours/atelier-model";
 import { IDENTIFIANT_PLANCHE } from "@parcours/sandbox-planche-model";
 import { db, pool } from "../db/client.js";
-import { studioRevisions } from "../db/schema.js";
+import { studioRevisions, studioVariants } from "../db/schema.js";
 import { calculerPlanche } from "./planche-a-part.js";
 import type { FusionPlanche } from "./planche-calculs.js";
 import { CONVERTISSEUR_PLANCHE, GENRES_COMMANDES } from "./planche-vers-studio.js";
 import type { Querier } from "./step-rows.js";
-import { ecrireRevisionFusionStudio, notFound, readStudioContext, studioIdentifierSchema, StudioRequestError, type StudioFusionEcrite } from "./studio-commands.js";
+import { loadProjectAccess, projectAccessRefusal } from "./owned-project.js";
+import { assertAccess, createStudioVariant, ecrireRevisionFusionStudio, notFound, readStudioContext, studioIdentifierSchema, StudioRequestError, type StudioEcritureFusion, type StudioFusionEcrite } from "./studio-commands.js";
 import { empreinteCorps, grapheEtude } from "./studio-fusion.js";
 import { refusSaisie } from "./refus-saisie.js";
 
 const portee = { projectId: studioIdentifierSchema, studyId: studioIdentifierSchema, variantId: studioIdentifierSchema };
 const prendre = z.array(z.string().min(1).max(600)).max(2000).default([]);
 const porteeSchema = z.object(portee).strict();
+type PorteeMaj = z.infer<typeof porteeSchema>;
+const copiesSchema = z.object({ projectId: studioIdentifierSchema }).strict();
 /** Import interrompu : copier aussi les éléments à vérifier, case jamais cochée d'office. */
 const aVerifier = z.boolean().default(false);
 const apercuSchema = z.object({ ...portee, prendre, aVerifier }).strict();
-const appliquerSchema = z.object({ ...portee, prendre, aVerifier, requestId: studioIdentifierSchema, baseRevisionId: studioIdentifierSchema, empreinte: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
+/** Nom de la variante qui reçoit la mise à jour ; absent, la variante comparée la reçoit. */
+const nouvelleVariante = z.string().trim().min(1).max(160).optional();
+const appliquerSchema = z.object({ ...portee, nouvelleVariante, prendre, aVerifier, requestId: studioIdentifierSchema, baseRevisionId: studioIdentifierSchema, empreinte: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
 function lire<T>(schema: z.ZodType<T>, corps: unknown): T {
   const r = schema.safeParse(corps);
   if (!r.success) throw new StudioRequestError(400, refusSaisie(r.error));
@@ -170,6 +175,37 @@ export async function planchesAMettreAJour(compte: string, requete: unknown): Pr
   return out;
 }
 
+export interface CopieDePlanche { etude: { id: string; nom: string; varianteInitialeId: string }; variante: { id: string; nom: string }; copieLe: string | null; etat: "a-jour" | "ancienne" | "interrompue" }
+interface LigneCopie { etude_id: string; etude: string; initiale: string; variante_id: string; variante: string; sources: { recuLe: string; planche: { version: number } }[] }
+/**
+ * Variantes d'un projet qui portent déjà cette Planche, la plus récemment modifiée d'abord (IP-3b). La base n'extrait que
+ * les lignes « Source » de la Planche, jamais le document ; un import interrompu n'en a pas et se reconnaît à la marque de
+ * ses calques ou de ses niveaux, posés en premier. Seules les variantes que le compte peut modifier sont rendues, même
+ * pendant qu'un autre compte tient le projet : l'écriture le dira.
+ */
+export async function copiesDePlanche(plancheId: string, compte: string, requete: unknown): Promise<CopieDePlanche[]> {
+  const { projectId } = lire(copiesSchema, requete);
+  if (!IDENTIFIANT_PLANCHE.test(plancheId)) return notFound();
+  const planche = (await pool.query<{ version: number }>("SELECT version FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [compte, plancheId])).rows[0];
+  if (!planche) return notFound();
+  const acces = assertAccess(await loadProjectAccess(projectId, compte), compte, "read");
+  const { rows } = await pool.query<LigneCopie>(
+    `SELECT e.id AS etude_id, e.name AS etude, e.initial_variant_id AS initiale, v.id AS variante_id, v.name AS variante, c.sources
+       FROM studio_studies e JOIN studio_variants v ON v.study_id = e.id JOIN studio_revisions r ON r.id = v.head_revision_id
+       CROSS JOIN LATERAL (SELECT jsonb_path_query_array(r.document, '$.sources[*] ? (@.format == "planche" && @.planche.id == $id)', jsonb_build_object('id', $2::text)) AS sources) c
+      WHERE e.project_id = $1 AND e.archived_at IS NULL AND v.archived_at IS NULL
+        AND (jsonb_array_length(c.sources) > 0 OR jsonb_path_exists(r.document, $3::jsonpath) OR jsonb_path_exists(r.document, $4::jsonpath))
+      ORDER BY r.created_at DESC, v.id`,
+    [projectId, plancheId, ...["niveaux", "layers"].map((l) => `$.${l}[*].id ? (@ like_regex "-${marquePlanche(plancheId)}$")`)]);
+  return rows.filter((l) => [null, 423].includes(projectAccessRefusal(acces, compte, "modify", { studyId: l.etude_id, variantIds: [l.variante_id] })?.status ?? null)).map((l) => {
+    const s = l.sources[0];
+    return {
+      etude: { id: l.etude_id, nom: l.etude, varianteInitialeId: l.initiale }, variante: { id: l.variante_id, nom: l.variante }, copieLe: s?.recuLe ?? null,
+      etat: !s ? "interrompue" : l.sources.length === 1 && s.planche.version >= planche.version ? "a-jour" : "ancienne",
+    };
+  });
+}
+
 type Etape = { source: StudioSourceExterne | null; sources: StudioSourceExterne[]; fusion: FusionPlanche };
 /** Compare la Planche d'aujourd'hui à la variante, hors du serveur principal quand elle est grande. */
 async function comparer(planche: PlancheLue, compte: string, studyId: string, tete: string, cible: StudioDocument, prendre: readonly string[], tous: boolean, o: { ecrire: boolean; signal?: AbortSignal | undefined }): Promise<Etape> {
@@ -198,7 +234,8 @@ export async function apercuMajPlanche(plancheId: string, compte: string, corps:
 
 /** Application de l'aperçu accepté : une révision ; refus si la variante ou la Planche a changé depuis (409). */
 export async function appliquerMajPlanche(plancheId: string, compte: string, corps: unknown): Promise<StudioFusionEcrite> {
-  const { prendre: choix, aVerifier: tous, requestId, baseRevisionId, empreinte, ...scope } = lire(appliquerSchema, corps);
+  const { prendre: choix, aVerifier: tous, requestId, baseRevisionId, empreinte, nouvelleVariante: nom, ...scope } = lire(appliquerSchema, corps);
+  if (nom !== undefined) return appliquerDansNouvelleVariante(plancheId, compte, { ...scope, prendre: choix, aVerifier: tous, requestId, baseRevisionId, empreinte, nom });
   // Comparée avant la transaction, sur la révision acceptée : le verrou du projet n'attend pas ce calcul. Une révision
   // déjà remplacée ne se compare pas ; un envoi répété retrouve sa réponse, tout autre est refusé sous le verrou.
   const planche = await lirePlanche(plancheId, compte), lu = await readStudioContext(db, scope, compte);
@@ -206,18 +243,43 @@ export async function appliquerMajPlanche(plancheId: string, compte: string, cor
   const payloadHash = empreinteCorps({ operation: "planche", plancheId, ...scope, prendre: choix, aVerifier: tous, requestId, baseRevisionId, empreinte });
   return ecrireRevisionFusionStudio(scope, compte, requestId, payloadHash, async (_t, tete) => {
     if (baseRevisionId !== tete.revisionId || !etape) throw new StudioRequestError(409, { error: "stale_revision", headRevisionId: tete.revisionId, baseRevisionId });
-    const { source, sources, fusion: { maj, objets, empreinteSource, ecriture } } = etape;
-    if (maj.empreinte !== empreinte) throw new StudioRequestError(409, { error: "apercu_perime" });
-    const nouvelle: StudioSourceExterne = {
-      ...(source ?? { id: randomUUID(), type: "source", format: "planche", auteur: null, uniteLue: "m", uniteRetenue: "m", facteur: 1, repereSource: null, transformation: "identite", restrictions: null }),
-      nomFichier: planche.nom.trim() || source?.nomFichier || "Planche sans titre", versionFormat: CONVERTISSEUR_PLANCHE, empreinteSha256: empreinteSource, recuLe: new Date().toISOString(), objets,
-      planche: { id: planche.id, version: planche.version, enregistreeLe: planche.modifie_le.toISOString(), convertisseur: CONVERTISSEUR_PLANCHE },
-    };
-    // Une Planche inscrite deux fois ne garde que la ligne redatée.
-    const { document, copie } = ecriture!, enTrop = new Set(sources.filter((s) => s.id !== source?.id).map((s) => s.id)), gardees = (document.sources ?? []).filter((s) => !enTrop.has(s.id));
-    return {
-      document: validateStudioDocument({ ...document, sources: source ? gardees.map((s) => (s.id === source.id ? nouvelle : s)) : [...gardees, nouvelle] }), source: "variant-merge",
-      fusion: { type: "planche", plancheId: planche.id, version: planche.version, empreinteSource, convertisseur: CONVERTISSEUR_PLANCHE, prendre: choix, desaccords: maj.desaccords.length, empreinte: maj.empreinte, copie },
-    };
+    return ecritureMaj(planche, etape, empreinte, choix);
   });
+}
+
+/**
+ * Même mise à jour, reçue par une variante dérivée : celle d'origine ne change pas. La comparaison acceptée est refaite sur
+ * sa révision et contrôlée avant toute écriture ; la dérivation refuse, sous le verrou, une origine modifiée depuis. Coupée
+ * entre les deux écritures, la même demande retrouve la variante déjà créée et la termine.
+ */
+async function appliquerDansNouvelleVariante(plancheId: string, compte: string, o: PorteeMaj & { prendre: string[]; aVerifier: boolean; requestId: string; baseRevisionId: string; empreinte: string; nom: string }): Promise<StudioFusionEcrite> {
+  const { projectId, studyId, variantId, prendre: choix, baseRevisionId, empreinte, requestId, nom } = o;
+  const planche = await lirePlanche(plancheId, compte), lu = await readStudioContext(db, { projectId, studyId, variantId }, compte, baseRevisionId);
+  if (lu.archived) throw new StudioRequestError(409, { error: "archived" });
+  const etape = await comparer(planche, compte, studyId, baseRevisionId, lu.revision.document, choix, o.aVerifier, { ecrire: true });
+  const demande = `${sha256(requestId).slice(0, 32)}-variante`;
+  // Demande déjà servie, puis Planche changée : l'écriture ci-dessous rend sa réponse au lieu d'un refus.
+  const servie = (await db.select({ id: studioVariants.id }).from(studioVariants).where(and(eq(studioVariants.studyId, studyId), eq(studioVariants.creationRequestId, demande))).limit(1)).length > 0;
+  if (etape.fusion.maj.empreinte !== empreinte && !servie) throw new StudioRequestError(409, { error: "apercu_perime" });
+  const derivee = await createStudioVariant(projectId, studyId, compte, nom, demande, { variantId, revisionId: baseRevisionId, siTete: true });
+  return ecrireRevisionFusionStudio({ projectId, studyId, variantId: derivee.variant.id }, compte, requestId, empreinteCorps({ operation: "planche-variante", plancheId, ...o }), async (_t, tete) => {
+    if (tete.revisionId !== derivee.revision.id) throw new StudioRequestError(409, { error: "stale_revision", headRevisionId: tete.revisionId, baseRevisionId: derivee.revision.id });
+    return ecritureMaj(planche, etape, empreinte, choix);
+  });
+}
+
+/** Révision qu'écrit une mise à jour acceptée : document fusionné, ligne « Source » redatée, copie de référence suivante. */
+function ecritureMaj(planche: PlancheLue, { source, sources, fusion: { maj, objets, empreinteSource, ecriture } }: Etape, empreinte: string, choix: string[]): StudioEcritureFusion {
+  if (maj.empreinte !== empreinte) throw new StudioRequestError(409, { error: "apercu_perime" });
+  const nouvelle: StudioSourceExterne = {
+    ...(source ?? { id: randomUUID(), type: "source", format: "planche", auteur: null, uniteLue: "m", uniteRetenue: "m", facteur: 1, repereSource: null, transformation: "identite", restrictions: null }),
+    nomFichier: planche.nom.trim() || source?.nomFichier || "Planche sans titre", versionFormat: CONVERTISSEUR_PLANCHE, empreinteSha256: empreinteSource, recuLe: new Date().toISOString(), objets,
+    planche: { id: planche.id, version: planche.version, enregistreeLe: planche.modifie_le.toISOString(), convertisseur: CONVERTISSEUR_PLANCHE },
+  };
+  // Une Planche inscrite deux fois ne garde que la ligne redatée.
+  const { document, copie } = ecriture!, enTrop = new Set(sources.filter((s) => s.id !== source?.id).map((s) => s.id)), gardees = (document.sources ?? []).filter((s) => !enTrop.has(s.id));
+  return {
+    document: validateStudioDocument({ ...document, sources: source ? gardees.map((s) => (s.id === source.id ? nouvelle : s)) : [...gardees, nouvelle] }), source: "variant-merge",
+    fusion: { type: "planche", plancheId: planche.id, version: planche.version, empreinteSource, convertisseur: CONVERTISSEUR_PLANCHE, prendre: choix, desaccords: maj.desaccords.length, empreinte: maj.empreinte, copie },
+  };
 }

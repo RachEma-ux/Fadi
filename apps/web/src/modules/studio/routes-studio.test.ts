@@ -138,6 +138,15 @@ describe("adresses de Studio", () => {
     expect(lireRouteStudio("/studio/projets/p_1/etudes/s_2/comparer", "?archives=1").vue).toBe("inconnue");
   });
 
+  it("Planche à mettre à jour : une variante, sa version actuelle seulement", () => {
+    const base = "/studio/projets/pr/etudes/s/variantes/v";
+    expect(lire(cheminVarianteStudio("pr", "s", "v", null, { maj: "p_1" }))).toMatchObject({ vue: "variante", variantId: "v", revisionId: null, maj: "p_1" });
+    expect(lireRouteStudio(base, "?maj=p_1&domaine=bim")).toMatchObject({ domaine: "bim", maj: "p_1" });
+    expect(lireRouteStudio(base)).not.toHaveProperty("maj");
+    for (const q of ["?maj=", "?maj=a/b", "?maj=a&maj=b", "?maj=a&revision=r"]) expect(lireRouteStudio(base, q).vue, q).toBe("inconnue");
+    expect(lireRouteStudio("/studio/projets/pr", "?maj=a").vue).toBe("inconnue");
+  });
+
   it("Planche à importer : seule, une fois, sur l'accueil ou un projet", () => {
     expect(lireRouteStudio("/studio", "?importer=p_1")).toEqual({ vue: "accueil", domaine: null, importer: "p_1" });
     expect(lireRouteStudio("/studio/projets/pr", "?importer=p_1")).toEqual({ vue: "projet", projectId: "pr", archives: false, importer: "p_1" });

@@ -150,6 +150,8 @@ function versionPlan(doc: StudioDocument): string {
  */
 export interface VariantWorkspaceProps {
   projectId: string; studyId: string; variantId: string; revisionId: string | null; commentairesOuverts?: boolean;
+  /** Planche à mettre à jour d'office (« Envoyer vers Studio », IP-3b) : la comparaison s'ouvre à l'arrivée. */
+  majDemandee?: string;
   domaine?: DomaineStudio | null; planche?: ModePlanche | null;
   /** Console : outil ouvert sans projet (les identifiants ci-dessus sont alors vides et jamais lus). */
   autonome?: boolean;
@@ -202,7 +204,7 @@ const PANNEAUX_D_ETUDE: ReadonlySet<FonctionStudio> = new Set<FonctionStudio>(["
 /** Commandes qui passent par le serveur (exports de la révision enregistrée, feuilles du dossier) : indisponibles dans la Console. */
 const COMMANDES_D_ETUDE: ReadonlySet<IdCommandeEditeur> = new Set<IdCommandeEditeur>(["exporter-svg", "exporter-dxf", "exporter-ifc", "exporter-obj", "exporter-stl", "exporter-step", "exporter-gltf", "exporter-blender", "dossier", "modeles-externes", "illustration", "agents", "approuver", "fusionner-variantes", "annuler-fusion"]);
 
-export function VariantWorkspace({ projectId, studyId, variantId, revisionId, commentairesOuverts = false, domaine = null, planche = null, autonome = false, surEnregistreVersProjet, surAdresse }: VariantWorkspaceProps) {
+export function VariantWorkspace({ projectId, studyId, variantId, revisionId, commentairesOuverts = false, majDemandee, domaine = null, planche = null, autonome = false, surEnregistreVersProjet, surAdresse }: VariantWorkspaceProps) {
   const [context, setContext] = useState<StudioContext | null>(() => (autonome ? contexteConsole() : null));
   const [brouillon, setBrouillon] = useState<Brouillon | null>(() => (autonome ? creerBrouillon(contexteConsole().revision.document) : null));
   const [tool, setTool] = useState<StudioToolId>("studio.dessin.selection");
@@ -590,13 +592,24 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   const plusRecentes = copiesDePlanche ? misesAJour.data?.planches ?? [] : [];
   const [plancheMaj, setPlancheMaj] = useState<string | null>(null);
   /** Après la mise à jour : la nouvelle tête est relue sur place. */
-  async function relireApresMaj() {
+  async function relireApresMaj(ecrite: string) {
+    if (ecrite !== variantId) return navigate(cheminVarianteStudio(projectId, studyId, ecrite, null, adresseDomaine));
     const c = await api.studioContext(projectId, studyId, variantId);
     if (!alive.current) return;
     setContext(c); setBrouillon(creerBrouillon(c.revision.document)); cancelTrace(); enr.setSaved(false); setError("");
     setDialogue(null);
     setInfo("Variante mise à jour depuis la Planche. « Annuler la dernière fusion » rend la version d’avant.");
   }
+  // Une seule fois par ouverture ; l'adresse perd sa demande, « Recharger » ne la rejoue pas.
+  const majOuverte = useRef(false);
+  useEffect(() => {
+    if (!majDemandee || majOuverte.current || loading || !context || (copiesDePlanche && !misesAJour.isFetchedAfterMount)) return;
+    majOuverte.current = true;
+    navigate(cheminVarianteStudio(projectId, studyId, variantId, null, adresseDomaine), { replace: true });
+    if (plusRecentes.some((p) => p.id === majDemandee)) { setPlancheMaj(majDemandee); setDialogue("maj-planche"); }
+    else if (misesAJour.isError) setError("Les mises à jour depuis la Planche n’ont pas pu être lues. Rechargez la page.");
+    else setInfo("Aucune mise à jour à faire depuis cette Planche.");
+  }, [majDemandee, loading, !!context, copiesDePlanche, misesAJour.isFetchedAfterMount]);
   // Même vue à l'ouverture d'une variante qui porte une copie de Planche, une fois par ouverture.
   const plancheMontree = useRef(false);
   useEffect(() => {
@@ -1115,7 +1128,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       surImporter={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); setInfo(`Import DXF ajouté au brouillon : ${r.rapport.entites.total} objet(s). Enregistrez pour l’envoyer au serveur.`); return true; }}
       surImporterIfc={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); setInfo(`Import IFC ajouté au brouillon : ${r.rapport.entites.total} objet(s) natif(s), ${r.rapport.nonNatifsTotal} élément(s) non natif(s). Enregistrez pour l’envoyer au serveur.`); return true; }}
       surImporterPlanche={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); montrerImportPlanche(cs, r.planche.nom); return true; }}
-      majPlanche={{ planches: plusRecentes, id: plancheMaj, surEcrite: relireApresMaj }}
+      majPlanche={{ planches: plusRecentes, id: plancheMaj, variante: nommerVariante(variantId, context.variant.name), surEcrite: relireApresMaj }}
       ecritureServeur={!historical && context.canWrite}
       etageDuPlan={choixNiveau} revision={context.revision.document} brouillonNonEnregistre={commands.length > 0}
       cartouche={() => cartoucheInitial({ projet: projet.data, etude: context.study, variante: context.variant, revision: { id: context.revision.id, rang: rangRevision(revisionsFeuille.data?.revisions ?? [], context.revision.id), ...revisionAffichee }, utilisateur: user })}

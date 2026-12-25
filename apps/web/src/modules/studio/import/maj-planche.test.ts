@@ -7,8 +7,8 @@ import { applyStudioCommands, newStudioDocument } from "@parcours/atelier-model"
 import { ApiError } from "../../../lib/api";
 import { SourcePlanche } from "./DialogueImportPlanche";
 import { ApercuMajPlanche } from "./MajPlanche";
-import { messageRefusMaj, nommer, resumeMaj, sansCouleursSuivies, valeurDe, type ApercuMaj } from "./maj-planche-client";
-import { messageLectureImpossible, PLANCHE_OCCUPEE } from "./planche-client";
+import { messageRefusMaj, nommer, nomVarianteMaj, resumeMaj, sansCouleursSuivies, valeurDe, type ApercuMaj } from "./maj-planche-client";
+import { copiesMontrees, messageLectureImpossible, PLANCHE_OCCUPEE, type CopieDePlanche } from "./planche-client";
 import { importInterrompu, portePlanche, sourcePlanche, type ImportPret } from "./planche-client";
 
 const objet = (cle: string, type: string, over: Partial<StudioObjetMaj> = {}): StudioObjetMaj => ({ cle, type, nom: null, hote: null, niveau: null, ...over });
@@ -109,5 +109,14 @@ describe("Mettre à jour depuis la Planche", () => {
     const ligne = (id: string) => renderToStaticMarkup(createElement(SourcePlanche, { doc, misesAJour: [{ id, nom: "Maison", version: 2, enregistreeLe: "" }], surMettreAJour: () => undefined }));
     expect(ligne("p1")).toContain("data-studio-source-maj");
     expect(ligne("autre")).not.toContain("data-studio-source-maj");
+  });
+
+  it("copies d'un projet : cinq montrées, le reste sur demande ; nom proposé dans la limite d'un nom de variante", () => {
+    const copies = Array.from({ length: 7 }, (_, i): CopieDePlanche => ({ etude: { id: "e", nom: "É", varianteInitialeId: "v0" }, variante: { id: `v${i}`, nom: `V${i}` }, copieLe: null, etat: "ancienne" }));
+    expect(copiesMontrees(copies, false)).toEqual({ visibles: copies.slice(0, 5), reste: 2 });
+    expect(copiesMontrees(copies.slice(0, 5), false).reste).toBe(0);
+    expect(copiesMontrees(copies, true)).toEqual({ visibles: copies, reste: 0 });
+    expect(nomVarianteMaj("Initiale", "2026-12-22T08:05:00.000Z")).toBe("Initiale, Planche du 22 déc. 2026");
+    expect(nomVarianteMaj("x".repeat(200), "2026-12-22T08:05:00.000Z")).toHaveLength(160);
   });
 });

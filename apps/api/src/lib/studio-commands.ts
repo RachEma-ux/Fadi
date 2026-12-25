@@ -428,7 +428,11 @@ export async function createStudioStudy(projectId: string, actorId: string, name
  * Source d'une dérivation : variante de la même étude, révision donnée (sinon sa tête au moment de la création) ; `mode`
  * `version` (défaut : identifiants conservés) ou `copie` (copie indépendante, nouvelles identités — TR-EX-013).
  */
-export interface StudioDerivationSource { variantId: string; revisionId?: string; mode?: StudioModeDerivation }
+export interface StudioDerivationSource {
+  variantId: string; revisionId?: string; mode?: StudioModeDerivation;
+  /** Refuse (409 `stale_revision`) si `revisionId` n'est plus la tête de la source, jugé sous le verrou de l'étude. */
+  siTete?: true;
+}
 
 /**
  * Nouvelle variante d'une étude active : une seule révision initiale, sans parent. Document vide, ou — dérivation —
@@ -465,6 +469,7 @@ export async function createStudioVariant(projectId: string, studyId: string, ac
       const [source] = await tx.select({ id: studioVariants.id, headRevisionId: studioVariants.headRevisionId }).from(studioVariants)
         .where(and(eq(studioVariants.id, from.variantId), eq(studioVariants.studyId, study.id))).limit(1);
       if (!source) return notFound();
+      if (from.siTete && from.revisionId !== source.headRevisionId) throw new StudioRequestError(409, { error: "stale_revision", headRevisionId: source.headRevisionId, baseRevisionId: from.revisionId });
       const [revision] = await tx.select({ id: studioRevisions.id, document: studioRevisions.document }).from(studioRevisions)
         .where(and(eq(studioRevisions.id, from.revisionId ?? source.headRevisionId), eq(studioRevisions.variantId, source.id))).limit(1);
       if (!revision) return notFound();

@@ -49,7 +49,7 @@ export interface PropsDialoguesStudio {
   /** Copie d'une Planche (IP-1b) ajoutée au brouillon ; faux si le lot est refusé. */
   surImporterPlanche?: (cs: StudioCommand[], r: ImportPret) => boolean;
   /** Mise à jour depuis la Planche (IP-2) : Planches plus récentes que leur copie, celle à ouvrir, relecture après écriture. */
-  majPlanche?: { planches: readonly PlancheAMettreAJour[]; id: string | null; surEcrite: () => void | Promise<void> };
+  majPlanche?: { planches: readonly PlancheAMettreAJour[]; id: string | null; variante: string; surEcrite: (variantId: string) => void | Promise<void> };
   /** Droit d'écriture du serveur sur la variante affichée (modèles externes) ; faux sur une révision historique. */
   ecritureServeur?: boolean;
   /** Révision affichée (la feuille la compose, jamais le brouillon). */
@@ -82,9 +82,9 @@ export function DialoguesStudio({ dialogue, surFermer, disponible, raison, surEx
     {dialogue === "import-dxf" && <DialogueImportDxf doc={drawing} modifiable={modifiable} surFermer={surFermer} surAjouter={surImporter} />}
     {dialogue === "import-ifc" && <DialogueImportIfc doc={drawing} modifiable={modifiable} surFermer={surFermer} surAjouter={surImporterIfc ?? (() => false)} />}
     {dialogue === "import-planche" && <DialogueImportPlanche doc={drawing} modifiable={modifiable} surFermer={surFermer} action="Ajouter à la variante" aide={AIDE_IMPORT_VARIANTE}
-      {...(majPlanche ? { misesAJour: majPlanche.planches, miseAJour: (id: string) => <MajPlanche key={id} portee={portee} plancheId={id} brouillonNonEnregistre={brouillonNonEnregistre} surEcrite={majPlanche.surEcrite} /> } : {})}
+      {...(majPlanche ? { misesAJour: majPlanche.planches, miseAJour: (id: string) => <MajPlanche key={id} variante={majPlanche.variante} portee={portee} plancheId={id} brouillonNonEnregistre={brouillonNonEnregistre} surEcrite={majPlanche.surEcrite} /> } : {})}
       surAjouter={(cs, r) => (surImporterPlanche?.(cs, r) ? null : "Ajout refusé par le modèle : le brouillon est inchangé.")} />}
-    {dialogue === "maj-planche" && majPlanche?.id && <DialogueMajPlanche portee={portee} plancheId={majPlanche.id} interrompu={majPlanche.planches.some((p) => p.id === majPlanche.id && p.interrompu)} brouillonNonEnregistre={brouillonNonEnregistre} surEcrite={majPlanche.surEcrite} surFermer={surFermer} />}
+    {dialogue === "maj-planche" && majPlanche?.id && <DialogueMajPlanche variante={majPlanche.variante} portee={portee} plancheId={majPlanche.id} interrompu={majPlanche.planches.some((p) => p.id === majPlanche.id && p.interrompu)} brouillonNonEnregistre={brouillonNonEnregistre} surEcrite={majPlanche.surEcrite} surFermer={surFermer} />}
     {dialogue === "modeles-externes" && <PanneauModelesExternes {...portee} brouillon={drawing} modifiable={modifiable} ecriture={ecritureServeur} brouillonNonEnregistre={brouillonNonEnregistre}
       surFermer={surFermer} surAjouter={surImporterIfc ?? (() => false)} />}
     {dialogue === "feuille" && <PanneauFeuille doc={revision} etageDuPlan={etageDuPlan} revisionId={portee.revisionId} brouillonNonEnregistre={brouillonNonEnregistre} surFermer={surFermer} cartouche={cartouche()} />}

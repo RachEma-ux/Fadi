@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * « Mettre à jour » depuis la Planche (IP-2), routes réelles, base simulée en mémoire : import par lots, Planche modifiée,
  * aperçu, application, désaccord qui ne revient pas, annulation, variante dérivée, refus et confidentialité.
  */
-const planches = vi.hoisted(() => ({ lignes: [] as Record<string, unknown>[] }));
+const planches = vi.hoisted(() => ({ lignes: [] as Record<string, unknown>[], copies: [] as Record<string, unknown>[] }));
 vi.mock("../db/client.js", async () => ({
   db: (await import("../testing/studio-base-simulee.js")).baseSimulee(),
-  pool: { query: vi.fn(async (_sql: string, [compte, id]: [string, string?]) => ({ rows: planches.lignes.filter((l) => l["proprietaire_id"] === compte && (id === undefined || l["id"] === id)).map((l) => ({ ...l, modele: JSON.stringify(l["modele"]) })) })) },
+  // La requête des copies joint des tables Studio : son SQL se prouve sur PostgreSQL (recette), ici ses lignes sont données.
+  pool: { query: vi.fn(async (sql: string, [compte, id]: [string, string?]) => ({ rows: sql.includes("studio_variants") ? planches.copies : planches.lignes.filter((l) => l["proprietaire_id"] === compte && (id === undefined || l["id"] === id)).map((l) => ({ ...l, modele: JSON.stringify(l["modele"]) })) })) },
 }));
 vi.mock("../middleware/require-auth.js", async () => (await import("../testing/studio-base-simulee.js")).authSimulee());
 vi.mock("../lib/owned-project.js", async (original) => (await import("../testing/studio-base-simulee.js")).accesSimule(await original<typeof import("../lib/owned-project.js")>()));
@@ -20,7 +21,7 @@ import express from "express";
 import request from "supertest";
 import { STUDIO_CONTRACT, type StudioCommand } from "@parcours/atelier-model";
 import { ajouterNiveau, ajouterScenes, creerGroupeDepuisFaces, marquerSiteImporte, modeleVide, poserBaie, poserMurs, v3, type Modele } from "@parcours/sandbox-planche-model";
-import { studioRevisions } from "../db/schema.js";
+import { studioRevisions, studioVariants } from "../db/schema.js";
 import { banc, initialiserProjet, type Acteur } from "../testing/studio-base-simulee.js";
 import { STUDIO_CONTRAT_ENTETE } from "../lib/studio-contrats.js";
 import * as CONTRATS_PLANCHES from "./planches-studio.js";
@@ -359,5 +360,53 @@ describe("Mettre à jour une variante depuis sa Planche", () => {
       expect((await apercu()).body).not.toHaveProperty("aVerifier");
       expect((await apercu()).body.nonCopies.nombre).toBe(coche ? 0 : 1);
     }
+  });
+
+  it("nouvelle variante : elle reçoit la mise à jour, l'origine ne change pas ; un envoi répété ne crée rien de plus", async () => {
+    await importer();
+    publier(2, elargir(maison(0.9), 1.1));
+    const avant = (await lire()).revision, a = (await apercu()).body, nombre = () => banc.lignes.get(studioVariants)!.length, n0 = nombre();
+    const envoi = (plus: object = {}) => appel("post", `${P}/maison/mise-a-jour`, { ...portee(), prendre: [], requestId: "maj-variante", baseRevisionId: a.baseRevisionId, empreinte: a.empreinte, nouvelleVariante: "Porte large", ...plus });
+    // Accord périmé : rien n'est créé.
+    expect((await envoi({ empreinte: "0".repeat(64), requestId: "autre" })).body).toEqual({ error: "apercu_perime" });
+    expect(nombre()).toBe(n0);
+    const r = await envoi();
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.variant).toMatchObject({ name: "Porte large" });
+    expect(porteDe((await lire(r.body.variant.id)).revision.document).width).toBe(1.1);
+    expect((await lire()).revision).toEqual(avant);
+    expect(nombre()).toBe(n0 + 1);
+    publier(3, elargir(maison(0.9), 1.3));
+    const rejeu = await envoi();
+    expect(rejeu.status, JSON.stringify(rejeu.body)).toBe(200);
+    expect(rejeu.body).toMatchObject({ replayed: true, variant: { id: r.body.variant.id }, revision: { id: r.body.revision.id } });
+    expect(nombre()).toBe(n0 + 1);
+    // La variante dérivée garde l'histoire de l'import : la suite se compare chez elle.
+    expect((await apercu([], r.body.variant.id)).body.suivra).toMatchObject([{ proprietes: [{ nom: "width", studio: 1.1, planche: 1.3 }] }]);
+  });
+
+  it("nouvelle variante : origine changée depuis l'écart montré, ou autre compte : rien n'est écrit", async () => {
+    await importer();
+    publier(2, elargir(maison(0.9), 1.1));
+    const a = (await apercu()).body, nombre = banc.lignes.get(studioVariants)!.length;
+    const envoi = (acteur: Acteur) => appel("post", `${P}/maison/mise-a-jour`, { ...portee(), prendre: [], requestId: `maj-${++n}`, baseRevisionId: a.baseRevisionId, empreinte: a.empreinte, nouvelleVariante: "Copie" }, acteur);
+    for (const acteur of ["editeur", "lecteur"] as Acteur[]) expect((await envoi(acteur)).status).toBe(404);
+    await retrecir(0.8);
+    const r = await envoi("proprietaire");
+    expect(r.status).toBe(409);
+    expect(r.body).toMatchObject({ error: "stale_revision", baseRevisionId: a.baseRevisionId });
+    expect(banc.lignes.get(studioVariants)).toHaveLength(nombre);
+  });
+
+  it("copies d'un projet : à jour, ancienne, inscrite deux fois ou interrompue ; Planche d'un autre compte ou projet mal formé refusés", async () => {
+    publier(2, maison(0.9));
+    const s = (version: number) => ({ recuLe: "2026-12-22T06:30:00.000Z", planche: { version } });
+    planches.copies = [[s(2)], [s(1)], [s(2), s(2)], []].map((sources, i) => ({ etude_id: "s", etude: "Étude", initiale: "v", variante_id: `v${i}`, variante: `Variante ${i}`, sources }));
+    const copies = (acteur: Acteur = "proprietaire", q = "projectId=p", id = "maison") => appel("get", `${P}/${id}/copies?${q}`, undefined, acteur);
+    const r = await copies();
+    expect(r.body.copies.map((c: { etat: string; copieLe: string | null }) => [c.etat, c.copieLe !== null])).toEqual([["a-jour", true], ["ancienne", true], ["ancienne", true], ["interrompue", false]]);
+    expect(r.body.copies[0]).toMatchObject({ etude: { id: "s", nom: "Étude", varianteInitialeId: "v" }, variante: { id: "v0", nom: "Variante 0" } });
+    for (const [acteur, q, id] of [["editeur"], ["proprietaire", "projectId=p", "absente"], ["proprietaire", "projectId=p", "a b"]] as [Acteur, string?, string?][]) expect((await copies(acteur, q, id)).status).toBe(404);
+    expect((await copies("proprietaire", "projectId=p&x=1")).status).toBe(400);
   });
 });

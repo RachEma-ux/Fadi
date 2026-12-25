@@ -36,6 +36,13 @@
 .studio-maj-choix legend{float:left;width:100%;font-weight:600;font-size:14px;padding:0;margin-bottom:4px;overflow-wrap:anywhere}
 .studio-import-dxf .studio-maj-choix label{clear:both;display:flex;flex-direction:row;align-items:center;gap:10px;min-height:44px;font-size:14px;margin:0;cursor:pointer}
 .studio-maj-choix input{width:20px;height:20px;margin:0;flex:none}
+.studio-maj-cible{border:0;border-top:1px solid var(--line);margin:8px 0 0;padding:10px 0 0;min-width:0}
+.studio-maj-cible legend{float:left;width:100%;padding:0;margin-bottom:2px;font-weight:700;font-size:14px}
+.studio-import-dxf .studio-maj-cible label{clear:both;display:flex;flex-direction:row;align-items:center;gap:10px;min-height:44px;margin:0;font-size:14px;cursor:pointer}
+.studio-maj-cible input[type=radio]{width:20px;height:20px;margin:0;flex:none}
+.studio-maj-cible small{display:block;color:var(--muted);font-size:12.5px;line-height:1.4;font-weight:400}
+.studio-import-dxf .studio-maj-cible .studio-maj-nom{flex-direction:column;align-items:stretch;gap:4px;margin:4px 0 4px 30px}
+.studio-maj-nom input{font:inherit;min-height:44px;padding:8px 10px;box-sizing:border-box;width:100%;border:1px solid var(--line);border-radius:8px}
 .studio-maj-actions{position:sticky;bottom:-18px;margin:10px -20px -18px;padding:10px 20px 18px;background:var(--surface)}
 @media(max-width:700px){
   .studio-source-planche button{min-height:44px}

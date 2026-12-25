@@ -151,7 +151,7 @@ export function StudioShell() {
         )}
         {route.vue === "etude" && <StudioEtude projectId={route.projectId} studyId={route.studyId} archives={route.archives} />}
         {/* Domaine et planche (I.4-03) hors de la clé : les changer ne recharge ni ne décharge la variante (brouillon, geste, sauvegarde gardés). Changer de domaine ajoute une entrée d'historique ; changer de planche la remplace. */}
-        {route.vue === "variante" && <PlancheDifferee key={`${route.projectId}/${route.studyId}/${route.variantId}/${route.revisionId ?? ""}`} projectId={route.projectId} studyId={route.studyId} variantId={route.variantId} revisionId={route.revisionId} commentairesOuverts={route.commentaires}
+        {route.vue === "variante" && <PlancheDifferee key={`${route.projectId}/${route.studyId}/${route.variantId}/${route.revisionId ?? ""}`} projectId={route.projectId} studyId={route.studyId} variantId={route.variantId} revisionId={route.revisionId} commentairesOuverts={route.commentaires} majDemandee={route.maj}
           domaine={route.domaine} planche={route.planche}
           surAdresse={({ domaine, planche, commentaires }, { remplacer }) => navigate(cheminVarianteStudio(route.projectId, route.studyId, route.variantId, route.revisionId, { commentaires, domaine, planche }), { replace: remplacer })} />}
         {route.vue === "console" && <ConsoleStudio />}

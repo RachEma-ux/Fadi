@@ -14,6 +14,8 @@
  * leurs contrats versionnés sont déclarés ici et vérifiés par `planches-studio.test.ts`.
  *   GET /mises-a-jour?projectId&studyId&variantId → { planches: [{ id, version, enregistreeLe }] } : Planches **du compte** plus
  *                      récentes que leur copie dans cette variante, et dont la copie d'origine se retrouve (IP-2) ;
+ *   GET /:id/copies?projectId → { copies: [{ etude, variante, copieLe, etat }] } : variantes modifiables du projet qui portent déjà
+ *                      cette Planche, la plus récemment modifiée d'abord (IP-3b) ;
  *   POST /:id/mise-a-jour/apercu, POST /:id/mise-a-jour → aperçu, puis application (`lib/studio-planche-maj.ts`).
  *
  * Le propriétaire seul importe sa Planche. La réponse ne porte ni Emplacement, ni point de base, ni parcelle
@@ -29,7 +31,7 @@ import { CONVERTISSEUR_PLANCHE } from "../lib/planche-vers-studio.js";
 import { signalDepart } from "../lib/reception-fichier.js";
 import { avecContrat, contratRoute } from "../lib/studio-contrats.js";
 import { StudioRequestError } from "../lib/studio-commands.js";
-import { apercuMajPlanche, appliquerMajPlanche, marquePlanche, planchesAMettreAJour } from "../lib/studio-planche-maj.js";
+import { apercuMajPlanche, appliquerMajPlanche, copiesDePlanche, marquePlanche, planchesAMettreAJour } from "../lib/studio-planche-maj.js";
 
 interface Ligne { id: string; nom: string; version: number; modifie_le: Date }
 const fiche = (l: Ligne) => ({ id: l.id, nom: l.nom, version: l.version, enregistreeLe: l.modifie_le.toISOString() });
@@ -59,14 +61,22 @@ export const CONTRAT_PLANCHES_MISES_A_JOUR = contratRoute({
   id: "studio-api-planches-mises-a-jour/1", routes: ["GET /studio/api/planches/mises-a-jour"], objet: "Planches du compte plus récentes que leur copie dans une variante, ou dont l'import est resté interrompu.",
   entree: `Requête : ${portee}.`, statuts: [200], corps: "json", reponse: z.strictObject({ planches: z.array(z.strictObject({ ...ficheReponse, interrompu: z.literal(true).optional() })) }),
 });
+export const CONTRAT_PLANCHE_COPIES = contratRoute({
+  id: "studio-api-planche-copies/1", routes: ["GET /studio/api/planches/:id/copies"], objet: "Variantes modifiables d'un projet qui portent déjà une copie de la Planche, avec sa date.",
+  entree: "`id` : identifiant de la Planche. Requête : `projectId`.", statuts: [200], corps: "json",
+  reponse: z.strictObject({ copies: z.array(z.strictObject({
+    etude: z.strictObject({ id: z.string(), nom: z.string(), varianteInitialeId: z.string() }), variante: z.strictObject({ id: z.string(), nom: z.string() }),
+    copieLe: z.string().nullable(), etat: z.enum(["a-jour", "ancienne", "interrompue"]),
+  })) }),
+});
 export const CONTRAT_PLANCHE_MAJ_APERCU = contratRoute({
   id: "studio-api-planche-mise-a-jour-apercu/1", routes: ["POST /studio/api/planches/:id/mise-a-jour/apercu"], objet: "Ce que la mise à jour changerait dans la variante ; rien n'est écrit.",
   entree: `Corps : ${portee}, \`prendre\` (désaccords tranchés pour la Planche), \`aVerifier\` (import interrompu : copier aussi les éléments à vérifier).`, statuts: [200], corps: "json",
   reponse: z.looseObject({ planche: z.strictObject(ficheReponse), copieLe: z.string().nullable(), baseRevisionId: z.string(), canWrite: z.boolean(), convertisseurChange: z.boolean(), sourceEnDouble: z.boolean(), empreinte: z.string() }),
 });
 export const CONTRAT_PLANCHE_MAJ = contratRoute({
-  id: "studio-api-planche-mise-a-jour/1", routes: ["POST /studio/api/planches/:id/mise-a-jour"], objet: "Mise à jour acceptée de la variante : une révision, sous les droits d'écriture du projet.",
-  entree: `Corps : ${portee}, \`prendre\`, \`aVerifier\`, \`requestId\`, \`baseRevisionId\`, \`empreinte\` de l'aperçu accepté.`, statuts: [200], corps: "json", reponse: z.looseObject({ revision: z.looseObject({ id: z.string() }) }),
+  id: "studio-api-planche-mise-a-jour/1", routes: ["POST /studio/api/planches/:id/mise-a-jour"], objet: "Mise à jour acceptée, dans la variante ou dans une variante qui en dérive : une révision, sous les droits d'écriture du projet.",
+  entree: `Corps : ${portee}, \`prendre\`, \`aVerifier\`, \`requestId\`, \`baseRevisionId\`, \`empreinte\` de l'aperçu accepté, \`nouvelleVariante\` (nom ; absent : la variante comparée).`, statuts: [200], corps: "json", reponse: z.looseObject({ revision: z.looseObject({ id: z.string() }) }),
 });
 
 export const planchesStudioRouter = Router();
@@ -102,5 +112,6 @@ const studio = (rendre: (req: Request, res: Response) => Promise<unknown>) => as
   catch (e) { if (e instanceof StudioRequestError) res.status(e.status).json(e.body); else next(e); }
 };
 planchesStudioRouter.get("/mises-a-jour", avecContrat(CONTRAT_PLANCHES_MISES_A_JOUR), studio(async (req) => ({ planches: await planchesAMettreAJour(req.user!.id, req.query) })));
+planchesStudioRouter.get("/:id/copies", avecContrat(CONTRAT_PLANCHE_COPIES), studio(async (req) => ({ copies: await copiesDePlanche(String(req.params["id"]), req.user!.id, req.query) })));
 planchesStudioRouter.post("/:id/mise-a-jour/apercu", avecContrat(CONTRAT_PLANCHE_MAJ_APERCU), studio((req, res) => apercuMajPlanche(String(req.params["id"]), req.user!.id, req.body, signalDepart(res))));
 planchesStudioRouter.post("/:id/mise-a-jour", avecContrat(CONTRAT_PLANCHE_MAJ), studio((req) => appliquerMajPlanche(String(req.params["id"]), req.user!.id, req.body)));

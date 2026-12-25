@@ -47,7 +47,7 @@ export type RouteStudio =
   | { vue: "projet"; projectId: string; archives: boolean; importer?: string }
   | { vue: "etude"; projectId: string; studyId: string; archives: boolean }
   | { vue: "comparer"; projectId: string; studyId: string; de: CoteComparaisonStudio | null; a: CoteComparaisonStudio | null }
-  | { vue: "variante"; projectId: string; studyId: string; variantId: string; revisionId: string | null; commentaires: boolean; domaine: DomaineStudio | null; planche: ModePlanche | null }
+  | { vue: "variante"; projectId: string; studyId: string; variantId: string; revisionId: string | null; commentaires: boolean; domaine: DomaineStudio | null; planche: ModePlanche | null; maj?: string }
   | { vue: "analyse-sites"; onglet: Onglet }
   | { vue: "analyse-economique"; etude: string | null }
   | { vue: "console" }
@@ -143,7 +143,10 @@ export function lireRouteStudio(pathname: string, search = ""): RouteStudio {
     return { vue: "comparer", projectId, studyId, de, a };
   }
   if (ids.length !== 6 || variantes !== "variantes" || !ID.test(variantId)) return inconnue;
-  if (cles.some((k) => k !== "revision" && k !== "commentaires" && k !== "domaine" && k !== "planche")) return inconnue;
+  if (cles.some((k) => k !== "revision" && k !== "commentaires" && k !== "domaine" && k !== "planche" && k !== "maj")) return inconnue;
+  // Mise à jour demandée depuis « Envoyer vers Studio » (IP-3b) : sur la variante actuelle, jamais sur une révision.
+  const majs = params.getAll("maj"), maj = majs[0];
+  if (majs.length > 1 || (maj !== undefined && (!ID.test(maj) || params.has("revision")))) return inconnue;
   const revisions = params.getAll("revision");
   if (revisions.length > 1) return inconnue;
   const revisionId = revisions[0] ?? null;
@@ -155,7 +158,7 @@ export function lireRouteStudio(pathname: string, search = ""): RouteStudio {
   const domaine = domaines[0] ?? null, planche = planches[0] ?? null;
   if (domaine !== null && !estDomaineStudio(domaine)) return inconnue;
   if (planche !== null && (!estModePlanche(planche) || domaine !== "dessin")) return inconnue;
-  return { vue: "variante", projectId, studyId, variantId, revisionId, commentaires: commentaires.length === 1, domaine, planche };
+  return { vue: "variante", projectId, studyId, variantId, revisionId, commentaires: commentaires.length === 1, domaine, planche, ...(maj === undefined ? {} : { maj }) };
 }
 
 /** Ancien segment de la Console de la Planche de Sandbox : l'adresse redirige vers `/sandbox` (lot 1). */
@@ -237,13 +240,14 @@ export const cheminEtudeStudio = (projectId: string, studyId: string, options: {
 export interface OptionsDomaineVariante { domaine?: DomaineStudio | null; planche?: ModePlanche | null }
 
 /** `planche` n'est écrite qu'avec `domaine: "dessin"` (sinon ignorée : une planche n'existe que dans ce domaine). */
-export function cheminVarianteStudio(projectId: string, studyId: string, variantId: string, revisionId: string | null = null, options: { commentaires?: boolean } & OptionsDomaineVariante = {}): string {
+export function cheminVarianteStudio(projectId: string, studyId: string, variantId: string, revisionId: string | null = null, options: { commentaires?: boolean; maj?: string } & OptionsDomaineVariante = {}): string {
   const base = `${cheminEtudeStudio(projectId, studyId)}/variantes/${encodeURIComponent(variantId)}`;
   const q = new URLSearchParams();
   if (revisionId !== null) q.set("revision", revisionId);
   if (options.commentaires) q.set("commentaires", COMMENTAIRES_OUVERTS);
   if (options.domaine) q.set("domaine", options.domaine);
   if (options.domaine === "dessin" && options.planche) q.set("planche", options.planche);
+  if (options.maj) q.set("maj", options.maj);
   const s = q.toString();
   return s ? `${base}?${s}` : base;
 }
