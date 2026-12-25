@@ -651,8 +651,9 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     expect((await autre.client.post(relecture).send({ cartes: [carte] }).expect(200)).body.lectures)
       .toEqual([{ etat: "indisponible", motif: "absent" }]);
     await auteur.client.put(API + "/zones/" + zone.body.id).send({ revisionAttendue: zone.body.revision, nom: "Renommé" }).expect(200);
-    expect((await auteur.client.post(relecture).send({ cartes: [carte] }).expect(200)).body.lectures)
-      .toEqual([{ etat: "indisponible", motif: "zone_divergente" }]);
+    for (const mode of ["legere", "forte"]) {
+      expect((await auteur.client.post(relecture).send({ cartes: [carte], mode }).expect(200)).body.lectures[0].etat).toBe("disponible");
+    }
 
     // Double envoi concurrent de la même requête : un seul résultat, jamais d'erreur 500 (revue L15, P2-1).
     const seconde = await auteur.client.post("/studio05/api/studies").send({
@@ -709,6 +710,12 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     expect(cree.body.resultat.geometries).toEqual([
       { geometrie: { id: zone.body.id, revision: String(zone.body.revision) }, repere: { type: "geographic", crs: "OGC:CRS84" } },
     ]);
+    // Contour redessiné : la mesure ne vaut plus.
+    await auteur.client.put(API + "/zones/" + zone.body.id).send({
+      revisionAttendue: zone.body.revision + 1, geometrie: await projectionRatio("POLYGON((0 0,8 0,8 8,0 8,0 0))"),
+    }).expect(200);
+    expect((await auteur.client.post(relecture).send({ cartes: [carte] }).expect(200)).body.lectures)
+      .toEqual([{ etat: "indisponible", motif: "zone_divergente" }]);
   });
 
   it("ASP-L14b3 : la publication Studio 05 cite un résultat relu en mode fort, et le refuse quand sa zone a changé", async () => {
@@ -800,9 +807,13 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     expect(await refusValeurs(4))
       .toEqual(["recit_reference_unavailable", [{ carte: "c-resultat", genre: "resultat", motif: "zone_etude_remplacee", couche }]]);
 
-    // La zone change : le résultat ne se relit plus à sa révision, la publication est refusée avec ce motif,
-    // et la publication figée reste lisible telle quelle.
+    // Zone seulement renommée : la révision qui la retient se publie encore. Contour redessiné : le résultat ne se relit
+    // plus, la publication est refusée avec ce motif, et la publication figée reste lisible telle quelle.
     await auteur.client.put(API + "/zones/" + zone.body.id).send({ revisionAttendue: zone.body.revision, nom: "Renommé" }).expect(200);
+    await auteur.client.post(publications).send(demande()).expect(201);
+    await auteur.client.put(API + "/zones/" + zone.body.id).send({
+      revisionAttendue: zone.body.revision + 1, geometrie: await projectionRatio("POLYGON((0 0,8 0,8 8,0 8,0 0))"),
+    }).expect(200);
     const perimee = await auteur.client.post(publications).send(demande()).expect(422);
     expect([perimee.body.error, perimee.body.cartes])
       .toEqual(["recit_reference_unavailable", [{ carte: "c-resultat", genre: "resultat", motif: "zone_divergente" }]]);

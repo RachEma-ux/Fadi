@@ -31,7 +31,7 @@ function lireGeometrie(nature: NatureZone, geometrie: unknown) {
   return { ok: true as const, geometrie: v.objets[0]!.geometrie };
 }
 
-const COLONNES_ZONE = `id, nature, nom, texte, provenance, provenance_detail, crs, revision, etat, geometrie_reparee, cree_le, modifie_le, ST_AsGeoJSON(geom, 7) AS geometrie,
+const COLONNES_ZONE = `id, nature, nom, texte, provenance, provenance_detail, crs, revision, revision_contour, etat, geometrie_reparee, cree_le, modifie_le, ST_AsGeoJSON(geom, 7) AS geometrie,
   CASE WHEN ST_Dimension(geom) = 2 THEN ST_Area(geom::geography) END AS aire_m2`;
 /** GEO 13 : création idempotente d'une zone ; conflit sans cible (clé primaire et UNIQUE (id, espace_id) arbitrent). */
 export const SQL_CREER_ZONE = `WITH g AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($8), 4326) AS g)
@@ -39,7 +39,7 @@ export const SQL_CREER_ZONE = `WITH g AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($
      SELECT $1, $2, $3, $4, $5, $6, $7, $9, CASE WHEN ST_IsValid(g) THEN g ELSE ST_MakeValid(g) END, NOT ST_IsValid(g) FROM g ON CONFLICT DO NOTHING RETURNING ${COLONNES_ZONE}`;
 const vueZone = (z: Record<string, unknown>) => ({
   id: z["id"], nature: z["nature"], nom: z["nom"], texte: z["texte"], provenance: z["provenance"], provenanceDetail: z["provenance_detail"], crs: z["crs"],
-  revision: z["revision"], etat: z["etat"], geometrieReparee: z["geometrie_reparee"], creeLe: z["cree_le"], modifieLe: z["modifie_le"],
+  revision: z["revision"], revisionContour: z["revision_contour"] ?? z["revision"], etat: z["etat"], geometrieReparee: z["geometrie_reparee"], creeLe: z["cree_le"], modifieLe: z["modifie_le"],
   geometrie: JSON.parse(z["geometrie"] as string), aireM2: z["aire_m2"] ?? null,
   avertissement: "Zone indicative dessinée ou importée dans GeoData : elle n'a aucune valeur cadastrale ni réglementaire.",
 });

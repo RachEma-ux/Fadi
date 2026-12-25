@@ -226,11 +226,11 @@ describe("POST /:id/resultats/relecture", () => {
   const provenance = { zone: { id: "z1", revision: 2 }, couche: { id: "c1", version: "v1", empreinte }, sourceId: "s1" };
   const droits = { consultation: "autorise", calcul: "autorise" };
 
-  function monde({ lignes = [ligne] as unknown[], zone = 2 as number | null, espace = true } = {}) {
+  function monde({ lignes = [ligne] as unknown[], zone = 2 as number | null, contour = null as number | null, espace = true } = {}) {
     pilote.query.mockImplementation(async (sql: string) => ({
       rows: sql.includes("FROM studio05_resultats r") ? lignes
         : sql.includes("geodata_espaces") ? (espace ? [{ id: "esp" }] : [])
-        : sql.includes("geodata_zones") ? (zone === null ? [] : [{ revision: zone }]) : [],
+        : sql.includes("geodata_zones") ? (zone === null ? [] : [{ revision: zone, revision_contour: contour }]) : [],
     }));
   }
   const relire = (cartes: unknown[], mode?: string) =>
@@ -286,6 +286,20 @@ describe("POST /:id/resultats/relecture", () => {
     expect((await relire([carte], "forte").expect(200)).body.lectures[0].motif).toBe("preuve_alteree");
     pilote.calcul.mockResolvedValueOnce({ statut: 403, motif: "m" });
     expect((await relire([carte], "forte").expect(200)).body.lectures[0].motif).toBe("indisponible");
+  });
+
+  it("une zone seulement renommée garde sa carte, recalculée à la révision courante ; redessinée, elle la périme", async () => {
+    monde({ zone: 4, contour: 2 });
+    const { body } = await relire([carte]).expect(200);
+    expect(body.lectures).toEqual([{ etat: "disponible", resultat, representation, enregistreLe: "2026-12-21T15:00:00.000Z", provenance }]);
+    pilote.calcul.mockResolvedValueOnce({ statut: 200, valeur: { resultat: mesure } });
+    expect((await relire([carte], "forte").expect(200)).body.lectures[0].etat).toBe("disponible");
+    expect(pilote.calcul).toHaveBeenLastCalledWith(expect.anything(), "a",
+      { zoneId: "z1", revisionZone: 4, coucheId: "c1", versionId: "v1", empreinte });
+    for (const contour of [3, 4]) {
+      monde({ zone: 4, contour });
+      expect((await relire([carte]).expect(200)).body.lectures).toEqual([{ etat: "indisponible", motif: "zone_divergente" }]);
+    }
   });
 
   it("borne la demande et ne lit que l'étude du compte", async () => {
