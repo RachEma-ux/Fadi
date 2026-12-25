@@ -160,10 +160,16 @@ describe("GDE-L12b-r2 · le diagramme suit la zone retenue", () => {
   });
 
   it("après un changement de zone, redevient indisponible avec son motif, sans rendu D6 ni provenance", () => {
-    for (const zone of [{ id: "z-9", revision: 1 }, { id: "z-1", revision: 3 }, null]) {
+    const M = MOTIFS_VUES_PROPRES;
+    for (const [zone, motif, versCadrer] of [
+      [{ id: "z-9", revision: 1 }, M.autreZone, true], [{ id: "z-1", revision: 3 }, M.zone, false], [null, M.aucuneZone, true],
+    ] as const) {
       const html = rendre(zone);
       expect(html).toContain('data-presenter-diagramme="indisponible"');
-      expect(html).toContain(MOTIFS_VUES_PROPRES.zone);
+      // X-278 : le motif dit ce qui a changé, et lui seul ; sans zone ou avec une autre zone, le lien mène à Cadrer.
+      expect([M.zone, M.autreZone, M.aucuneZone].filter((texte) => html.includes(texte))).toEqual([motif]);
+      expect(/data-presenter-cadrer/.test(html)).toBe(versCadrer);
+      if (versCadrer) expect(html).toMatch(/<a [^>]*href="\/studio\/analyse-sites\?onglet=cadrer"[^>]*>Aller à Cadrer<\/a>/);
       expect(html).not.toContain("data-gd-diagramme-public");
       expect(html).not.toContain("Vérification du diagramme");
       expect(html).not.toContain("Lecture seule");

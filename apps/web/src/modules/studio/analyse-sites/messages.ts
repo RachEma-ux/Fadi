@@ -147,6 +147,9 @@ export const MESSAGES_VUES = {
 
 /** Motifs d'un diagramme choisi et indisponible ; seuls la zone et la source changent de texte par rapport au Récit. */
 export const MOTIFS_VUES_PROPRES = {
+  // X-278 : la zone retenue dans Cadrer n'est plus celle du diagramme, ou il n'y en a plus. Le diagramme, lui, n'a pas changé.
+  autreZone: "Une autre zone est retenue dans Cadrer. Choisissez un diagramme de cette zone, ou retenez de nouveau celle du diagramme.",
+  aucuneZone: "Aucune zone n’est retenue dans Cadrer. Retenez la zone du diagramme pour l’afficher.",
   zone: "La zone a changé depuis la publication. Publiez une nouvelle révision dans GeoData, puis choisissez-la ici.",
   source: "Une source du diagramme n’est plus autorisée.",
 } as const;
