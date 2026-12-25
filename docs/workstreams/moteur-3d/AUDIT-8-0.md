@@ -29,13 +29,13 @@ Relevé sur `main@fc211bfcc`. La matrice du haut reste celle du premier lot, à 
 | GDE-02 identité, droits, unités | `contrats-diagramme.ts`, `crs-diagramme.ts` | `geodata-diagrammes.test.ts` (10, avec base) ; P.118 L01 vérifié | **Prouvé** |
 | GDE-03 calques et styles | `composition.ts`, `presentation-diagramme.ts` | `geodata-gde-calques`, FR et EN, 1 280 et 390 px ; P.118 L03 vérifié | **Prouvé** |
 | GDE-04 plans 2D | `gabarits-plan.ts`, `cadre-diagramme.ts` | `geodata-gde-gabarits` ; P.118 L04 vérifié | **Prouvé** à l'écran ; export de la feuille composée : voir GDE-11 |
-| GDE-05 axonométrie | `axonometrie-diagramme.ts`, `DiagrammeAxonometrie.tsx` | `gde-axonometrie` ; retour au plan contrôlé sur P.118 | **En partie** : sur P.118, brouillon analytique non créé depuis l'écran, ouverture sans WebGL2 non jouée. Lot à créer « Recettes P.118 » |
-| GDE-06 éclaté et empilement | `presentation-diagramme.ts` | `gde-eclate` ; sur P.118, retour à 0 : même fichier | **En partie** : sur P.118, réglage de l'écran et borne haute non joués. Lot à créer « Recettes P.118 » |
+| GDE-05 axonométrie | `axonometrie-diagramme.ts`, `DiagrammeAxonometrie.tsx` | `gde-axonometrie` ; retour au plan contrôlé sur P.118 | **En partie** : sur P.118, brouillon analytique non créé depuis l'écran, ouverture sans WebGL2 non jouée. Lot E66 « Recettes P.118 » |
+| GDE-06 éclaté et empilement | `presentation-diagramme.ts` | `gde-eclate` ; sur P.118, retour à 0 : même fichier | **En partie** : sur P.118, réglage de l'écran et borne haute non joués. Lot E66 « Recettes P.118 » |
 | GDE-07 catalogue | `catalogue-thematique.ts` | `geodata-gde-catalogue` : 36 familles, motifs d'indisponibilité, refus 422 | **En partie** : aucune famille disponible sur la sélection P.118. Lots E14 à E21 |
 | GDE-08 symboles et repères | `annotations-plan.ts` | `gde-annotations`, FR et EN | **En partie** : statuts estimé, mesuré et calculé non joués sur P.118. Lot E23 |
-| GDE-09 récit | `timeline-diagramme.ts` | `gde-timeline` : lectures identiques, aucune requête, mouvement réduit | **En partie** : aucun récit enregistré sur P.118. Lot à créer « Recettes P.118 ». Calques animés de la présentation : troisième tête 3D |
+| GDE-09 récit | `timeline-diagramme.ts` | `gde-timeline` : lectures identiques, aucune requête, mouvement réduit | **En partie** : aucun récit enregistré sur P.118. Lot E66 « Recettes P.118 ». Calques animés de la présentation : troisième tête 3D |
 | GDE-10 révisions | `routes/geodata/diagrammes.ts` | `geodata-diagrammes-stockage.test.ts` et `geodata-diagrammes-reference.test.ts` ; `geodata-gde-gabarits` : 409 puis nouvelle preuve | **Prouvé** |
-| GDE-11 exports | `export-diagramme.ts`, `gltf-ecriture.ts`, `routes/geodata/exports.ts` | `geodata-gde-exports`, `geodata-gde11` (huit verdicts), `gde-glb` ; P.118 L05 et L11 vérifiés | **En partie** : feuille composée en SVG, PDF et DXF, PR #956 (lot E22) ; refus de droit d'un GLB non joué sur P.118, lot à créer « Recettes P.118 » |
+| GDE-11 exports | `export-diagramme.ts`, `gltf-ecriture.ts`, `routes/geodata/exports.ts` | `geodata-gde-exports`, `geodata-gde11` (huit verdicts), `gde-glb` ; P.118 L05 et L11 vérifiés | **En partie** : feuille composée en SVG, PDF et DXF, PR #956 (lot E22) ; refus de droit d'un GLB non joué sur P.118, lot E66 « Recettes P.118 » |
 | GDE-12 GeoData et Studio | `DiagrammeEtude`, Studio 05 | `studio-gde`, `geodata-gde-sans-webgl`, FR et EN ; P.118 en anglais à 390 px vérifié | **Prouvé** |
 | GDE-13 P.118 | `gde-p118.mjs`, `donnees/gde-p118.json` | Recette ci-dessus ; ce qui manque est nommé par la recette | **En partie** : six lots partiels, répartis dans les lignes ci-dessus |
 | GDE-14 réemploi et mesures | Files, caches et stockage existants ([ADR-COMPUTE-01](../../continuity/decisions/ADR-COMPUTE-01.md)) | `registre-caches.test.ts`, `exports-diagramme-debit.test.ts` | **En partie** : aucune comparaison avant et après du diagramme. Lots E03 et E26 |
@@ -45,5 +45,5 @@ Six exigences prouvées, huit en partie, aucune sans code.
 Essais de la spécification : T01 à T04, T06, T07, T09 et T12 ont une recette ou un essai vert. T05 l'a sur jeu d'essai, en partie
 sur P.118. T08 : annulation, résultat périmé et panne sont prouvés dans le navigateur ; la suite serveur arrive avec la PR #955.
 T10 (comparaison avant et après) et T11 (chaîne GeoData, diagramme, Studio, Portfolio jouée d'un bout à l'autre) restent à prouver :
-E03 et E26 pour T10 ; E11 et E59 préparent T11, dont la recette revient au lot à créer « Recettes P.118 »
+E03 et E26 pour T10 ; E11 et E59 préparent T11, dont la recette revient au lot E66 « Recettes P.118 »
 ([contenu](CRITERES-ACCEPTATION.md)).
