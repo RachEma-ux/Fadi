@@ -717,6 +717,7 @@ import {
   type AxeHaut,
   type FormatFabricant,
   LIMITE_ARCHIVE_GLTF,
+  partIncompressible,
   type LectureStepFabricant,
   lireKml,
   homographie,
@@ -13564,8 +13565,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       let r = poserScene(histRef.current.present.modele, issue.scene, echelle, consigne);
       noterPose(performance.now() - t0);
       // Dit avant la pose et avant tout rangement : le serveur refuserait chaque enregistrement de cette Planche.
-      const poids = new TextEncoder().encode(JSON.stringify(r.modele)).length;
-      if (poids > POIDS_PLANCHE_MAX) return setErreurFabricant(t("planche.fabricant.planche-trop-lourde", { poids: megaoctets(poids), limite: megaoctets(POIDS_PLANCHE_MAX) }));
+      const poidsDe = (m: Modele) => new TextEncoder().encode(JSON.stringify(m)).length;
+      const poids = poidsDe(r.modele);
+      if (poids > POIDS_PLANCHE_MAX) {
+        // L'allègement n'est proposé que s'il peut suffire.
+        const dessin = poidsDe(histRef.current.present.modele);
+        const auMieux = dessin + (poids - dessin) * partIncompressible(issue.scene, ANGLE_VIF_ALLEGEMENT);
+        const suite = auMieux > POIDS_PLANCHE_MAX ? "reference" : issue.bilan ? "davantage" : "alleger";
+        return setErreurFabricant(t("planche.fabricant.planche-trop-lourde", { poids: megaoctets(poids), limite: megaoctets(POIDS_PLANCHE_MAX), suite: t(`planche.fabricant.planche-trop-lourde.${suite}`) }));
+      }
       if (!(await archiverFabricant(lu)) || !courant()) return;
       let images: MatieresPreparees | null = null;
       if (lu.gltf?.gardees) {

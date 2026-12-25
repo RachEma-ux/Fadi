@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allegerScene, ANGLE_VIF_ALLEGEMENT } from "./alleger-import.js";
+import { allegerScene, partIncompressible, ANGLE_VIF_ALLEGEMENT } from "./alleger-import.js";
 import { construireScene, poserScene, type LectureScene } from "./formats-3d.js";
 import { modeleVide } from "./geometrie-libre.js";
 
@@ -73,5 +73,20 @@ describe("F15 lot 2 — alléger à l'import", () => {
     expect(scene.objets[0]!.poses).toHaveLength(2);
     expect(bilan.trianglesAvant).toBe(2 * s.objets[0]!.contenu.triangles);
     expect(bilan.trianglesApres).toBe(2 * scene.objets[0]!.contenu.triangles);
+  });
+
+  it("part gardée quoi qu'on règle : nulle pour une sphère lisse, jamais au-dessus de ce que donne l'allègement", () => {
+    expect(partIncompressible(construireScene(lecture([IDENT]), 1, "z"), ANGLE_VIF_ALLEGEMENT)).toBe(0);
+    // Flanc ouvert et vrillé : ses bords ne bougent pas.
+    const n = 24, positions: number[] = [], triangles: number[] = [];
+    for (let j = 0; j <= 4; j++) for (let i = 0; i <= n; i++) positions.push(i / n, j / 8, 0.1 * Math.sin((3 * i) / n) * Math.cos(j / 3));
+    for (let j = 0; j < 4; j++) for (let i = 0; i < n; i++) {
+      const a = j * (n + 1) + i;
+      triangles.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1);
+    }
+    const s = construireScene({ ...lecture([IDENT]), objets: [{ nom: "Voile", positions, triangles, pose: IDENT, cle: "v" }] }, 1, "z");
+    const part = partIncompressible(s, ANGLE_VIF_ALLEGEMENT), { bilan } = allegerScene(s, { part: 0.01, ecartMax: 1, angleVif: ANGLE_VIF_ALLEGEMENT });
+    expect(part).toBeGreaterThan(0.2);
+    expect(bilan.trianglesApres / bilan.trianglesAvant).toBeGreaterThanOrEqual(part - 0.02);
   });
 });

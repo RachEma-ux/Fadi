@@ -10,7 +10,7 @@
  * (point 46) : pour garder l'original, importer sans alléger puis réduire l'objet posé (Maj+I, R).
  */
 import type { SceneConstruite } from "./formats-3d.js";
-import { apercuReductionContenu, type ResultatApercuReduction } from "./maillage-reduction.js";
+import { apercuReductionContenu, sommetsGardes, type ResultatApercuReduction } from "./maillage-reduction.js";
 
 export interface OptionsAllegement {
   /** Part des faces (triangles) visée, entre 0 et 1 (exclu 0). */
@@ -98,4 +98,19 @@ export function allegerScene(s: SceneConstruite, o: OptionsAllegement, progressi
   progression?.(s.objets.length, s.objets.length);
   const scene: SceneConstruite = { ...s, objets };
   return { scene, bilan: { trianglesAvant: trianglesDe(s), trianglesApres: trianglesDe(scene), ecart, alleges, limites, gardes, aretesVives: vives, aretesVivesGardees: vivesGardees } };
+}
+
+/**
+ * Part des triangles que l'allègement garde quoi qu'on règle : une surface a au moins autant de triangles que de sommets
+ * gardés. Borne basse : au-dessus, alléger ne peut pas suffire ; au-dessous, cela peut suffire.
+ */
+export function partIncompressible(s: SceneConstruite, angleVif: number): number {
+  let triangles = 0;
+  let gardes = 0;
+  for (const x of s.objets) {
+    const r = sommetsGardes(x.contenu.contenu, angleVif);
+    triangles += r.triangles;
+    gardes += Math.min(r.gardes, r.triangles);
+  }
+  return triangles > 0 ? gardes / triangles : 1;
 }

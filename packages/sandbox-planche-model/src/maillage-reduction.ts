@@ -166,6 +166,13 @@ function aretesVivesDe(m: MaillageIndexe, angleVif: number): { vives: Set<string
   return { vives, bloquees, frontieres };
 }
 
+/** Triangles d'un contenu, et ses sommets qu'aucune réduction ne retire (arête vive, bord, coupure d'image). */
+export function sommetsGardes(c: Contexte, angleVif: number): { readonly triangles: number; readonly gardes: number } {
+  const { placements, ...m } = trianglesDuContenu(c);
+  const { vives, bloquees } = aretesVivesDe(placements ? separerPlacements(m, placements).maillage : m, angleVif);
+  return { triangles: m.triangles.length, gardes: new Set([...vives, ...bloquees].flatMap((k) => k.split("|"))).size };
+}
+
 // ————————————————————————————————————————————————————————————— Contraction de demi-arêtes (quadriques)
 
 type Quadrique = Float64Array; // 10 coefficients (matrice symétrique 4×4)
