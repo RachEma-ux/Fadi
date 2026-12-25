@@ -23,9 +23,10 @@ vi.mock("./grilles-lues.js", () => ({ grilleLue: grilles.lue }));
 const N = OCCUPATION_DISTANTE.cellulesParDegre;
 const adresse = (dalle: string) => adresseDistante(OCCUPATION_DISTANTE.acquisition, dalle)!;
 const tuile = tuileOccupationSynthetique(-9, 36);
-const origine = { requetes: 0, panne: false, fichiers: new Map<string, Buffer>() };
+const origine = { requetes: 0, panne: false, refus: false, fichiers: new Map<string, Buffer>() };
 const transport: Transport = async (url, init) => {
   origine.requetes++;
+  if (origine.refus) return new Response("AccessDenied", { status: 403 });
   if (origine.panne) return new Response("erreur", { status: 500 });
   const f = origine.fichiers.get(url);
   if (!f) return new Response("NoSuchKey", { status: 404 });
@@ -37,7 +38,7 @@ const transport: Transport = async (url, init) => {
 let racine: string, serveur: Server;
 beforeEach(async () => {
   racine = mkdtempSync(join(tmpdir(), "fadi-occupation-"));
-  Object.assign(origine, { requetes: 0, panne: false, fichiers: new Map([[adresse("N33W009"), tuile]]) });
+  Object.assign(origine, { requetes: 0, panne: false, refus: false, fichiers: new Map([[adresse("N33W009"), tuile]]) });
   oublierTuilesDecodees();
   oublierComptages();
   const service = new ServiceDistant({ racine, sources: [OCCUPATION_DISTANTE], quotaCache: 1e8, quotaVolume: 1e9, budget: BUDGET_DISTANT_DEFAUT, transport });
@@ -109,6 +110,17 @@ describe("fiche « occupation du sol » à 10 m (E17)", () => {
     expect(r.rubriques[0]!.sources[0]).toMatchObject({ edition: OCCUPATION_DISTANTE.edition, periode: "2021", licence: OCCUPATION_DISTANTE.licence, version: "gdv_1 ESA_WorldCover_10m_2021_v200 N33W009",
       publieeLe: "2026-12-01T00:00:00.000Z" });
     expect(r.rubriques[0]!.sources[0]!.empreinte).toMatch(/^(?!a{64})[0-9a-f]{64}$/);
+    expect(grilles.lue).not.toHaveBeenCalled();
+  });
+
+  it("refus passager de la source (403) : « n'a pas répondu », jamais retenu ; la zone se relit dès que la source répond", async () => {
+    const z = emprise(12_000, 12_000, 7, 4);
+    origine.refus = true;
+    const pendant = await lire(lecture(z));
+    expect(pendant).toMatchObject({ rubriques: [{ etat: "non évalué", valeur: null, motif: MOTIFS_OCCUPATION.muette }] });
+    origine.refus = false;
+    const apres = await lire(lecture(z));
+    expect(valeur(apres, "cellules-comptees")).toBe(28);
     expect(grilles.lue).not.toHaveBeenCalled();
   });
 

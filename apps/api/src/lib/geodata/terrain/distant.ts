@@ -71,14 +71,16 @@ async function corpsBorne(r: Response, max: number): Promise<Buffer> {
 
 /**
  * Lit la plage [debut, fin] d'une adresse de la liste fermée, à l'origine. Refus : adresse hors liste, redirection, statut
- * inattendu, plage ignorée, corps trop long, délai dépassé, budget. 404 / 403 de l'origine = hors couverture (dalle
- * absente : océan…).
+ * inattendu, plage ignorée, corps trop long, délai dépassé, budget. Statuts d'absence de la fiche (404 / 403 par défaut) =
+ * hors couverture (dalle absente : océan…) ; un autre 403 est un refus passager (« indisponible »).
  */
 export async function lirePlageOrigine(
   sources: readonly SourceDistanteLivree[], url: string, debut: number, fin: number,
   o: { readonly budget: CompteurBudget; readonly transport?: Transport | undefined; readonly maintenant?: (() => number) | undefined },
 ): Promise<{ octets: Buffer; total: number; epinglage: EpinglageDistant }> {
-  if (!adresseAutorisee(sources, url)) throw new ErreurDistante("refuse", "Adresse distante hors de la liste fermée des fiches livrées : refusée.");
+  const autorisee = adresseAutorisee(sources, url);
+  if (!autorisee) throw new ErreurDistante("refuse", "Adresse distante hors de la liste fermée des fiches livrées : refusée.");
+  const absence = sources.find((f) => f.cle === autorisee.cle)?.acquisition.absenceHttp ?? [404, 403];
   const longueur = fin - debut + 1;
   const motif = o.budget.reserver(longueur, (o.maintenant ?? Date.now)());
   if (motif) throw new ErreurDistante("budget", motif);
@@ -90,7 +92,8 @@ export async function lirePlageOrigine(
       throw new ErreurDistante("indisponible", `Source distante injoignable (${(e as Error).name === "TimeoutError" ? `délai de ${o.budget.budget.delaiMs} ms dépassé` : (e as Error).message}).`);
     }
     if (redirectionRefusee(r.status)) throw new ErreurDistante("refuse", `Redirection distante (HTTP ${r.status}) refusée : aucune redirection n'est suivie.`);
-    if (r.status === 404 || r.status === 403) { await r.body?.cancel().catch(() => undefined); throw new ErreurDistante("hors-couverture", `Aucune donnée à cette adresse (HTTP ${r.status}).`); }
+    if (absence.includes(r.status)) { await r.body?.cancel().catch(() => undefined); throw new ErreurDistante("hors-couverture", `Aucune donnée à cette adresse (HTTP ${r.status}).`); }
+    if (r.status === 403) { await r.body?.cancel().catch(() => undefined); throw new ErreurDistante("indisponible", "Source distante : accès refusé pour l'instant (HTTP 403)."); }
     if (r.status === 206) {
       const cr = lireContentRange(r.headers.get("content-range"), { debut, fin });
       if (!cr) { await r.body?.cancel().catch(() => undefined); throw new ErreurDistante("indisponible", "Content-Range distant incohérent avec la plage demandée."); }

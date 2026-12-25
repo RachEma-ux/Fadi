@@ -11,7 +11,7 @@ import { libelleTypeBien } from "./prix-ops";
 import { PlanPleinVide } from "./PlanPleinVide";
 import { SommairePliable } from "./SommairePliable";
 import { Multicritere, type BrouillonSynthese } from "./diagramme/Multicritere";
-import { arrondie, decimalesPart, texteCellules, Valeur } from "./diagramme/Valeur";
+import { arrondie, decimalesPart, MARQUE_CLASSE, texteCellules, Valeur } from "./diagramme/Valeur";
 import "./catalogue-thematique.css";
 
 export interface OptionsCatalogue {
@@ -89,9 +89,11 @@ function FicheAnalyse({ ligne, analyse, ouvrir }: { ligne: EntreeCatalogue; anal
   const fermees = [...prix.flat().filter(sansPrix), ...mesures.flat().filter(r => r.etat === "non évalué")];
   const motifs = [...new Set(fermees.map(r => r.motif))];
   // Une rubrique répétée par lieu (territoire, ou classe d'occupation du sol) est nommée par son lieu, sous le nom du groupe.
-  // Une classe d'occupation du sol est un libellé de la légende de la source : il se lit dans la langue de l'interface par
-  // le dictionnaire (classes de la source) ; un nom de territoire reste tel quel.
-  const sujet = (r: RubriqueAnalyse) => r.lieu ? <span translate={r.id === "part-classe" ? undefined : "no"}>{r.lieu}</span> : <span>{NOMS_RUBRIQUES[r.id]}</span>;
+  // Une classe d'occupation du sol est un libellé de la légende de la source : en anglais, elle prend le nom de la classe
+  // dans la source, par une entrée du dictionnaire réservée à cette fiche (« Bâti » ailleurs reste une couche de
+  // bâtiments) ; sans entrée, le libellé publié reste tel quel. Un nom de territoire reste tel quel.
+  const sujet = (r: RubriqueAnalyse) => r.lieu ? r.id === "part-classe" ? <span>{r.lieu + MARQUE_CLASSE}</span> : <span translate="no">{r.lieu}</span>
+    : <span>{NOMS_RUBRIQUES[r.id]}</span>;
   const nomme = (g: readonly RubriqueAnalyse[]) => plusieurs || g.some(r => r.lieu);
   const evaluee = (id: string) => mesures.flat().find(r => r.id === id && r.etat === "évalué" && typeof r.valeur === "number");
   // La part couverte se lit avec l'édition qui couvre (« couvre 93,75 % de la zone ») ; l'équivalent en mètres d'un pas
