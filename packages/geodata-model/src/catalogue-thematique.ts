@@ -18,7 +18,8 @@ export interface PreuveCatalogue {
 }
 
 export type EntreeCatalogue = FamilleCatalogue & (
-  | { disponible: false; motif: string }
+  /** `manques` : pièces attendues pour ouvrir la fiche. */
+  | { disponible: false; motif: string; manques?: readonly string[] }
   | { disponible: true; preuve: PreuveCatalogue; analyse?: undefined }
   | { disponible: true; analyse: ResultatAnalyse; preuve?: undefined }
 );
@@ -44,12 +45,15 @@ function motifAnalyse(a: ResultatAnalyse): string | null {
 export function composerCatalogue(archive: { empreinte: string; familles: FamilleCatalogue[] },
   preuve: PreuveCatalogue | null, motif: string, analyses: readonly ResultatAnalyse[] = []): CatalogueThematiqueLu {
   return { empreinte: archive.empreinte, familles: archive.familles.map(f => {
-    if (f.etat !== "producteur-raccorde") return { ...f, disponible: false, motif: f.condition };
     const analyse = analyses.find(a => a.analyse === f.famille);
-    if (analyse) {
-      const refus = motifAnalyse(analyse);
-      return refus === null ? { ...f, disponible: true, analyse } : { ...f, disponible: false, motif: refus };
+    const refus = analyse ? motifAnalyse(analyse) : null;
+    // Un motif lu sur la zone remplace la condition générale de la table ; il n'ouvre jamais une famille qu'elle ferme.
+    if (analyse && refus !== null) {
+      const manques = [...new Set(analyse.rubriques.flatMap(r => r.manques))];
+      return { ...f, condition: refus, disponible: false, motif: refus, ...(manques.length && { manques }) };
     }
+    if (f.etat !== "producteur-raccorde") return { ...f, disponible: false, motif: f.condition };
+    if (analyse) return { ...f, disponible: true, analyse };
     if (preuve && f.famille === preuve.gabarit.id && preuve.sources.length > 0 &&
         [preuve.methode.id, preuve.methode.version, preuve.gabarit.version, preuve.unite,
           preuve.resultat.id, preuve.resultat.version, preuve.resultat.empreinte, preuve.resultat.empreinteEntrees,

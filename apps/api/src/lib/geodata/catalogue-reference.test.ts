@@ -18,7 +18,7 @@ describe("GDE-L09", () => {
     const { familles } = composerCatalogue(archive,null,"Absence");
     expect(new Set(familles.map(f => f.famille)).size).toBe(36);
     expect(familles.every(f => !f.disponible && f.condition && f.motif)).toBe(true);
-    expect(familles.filter(f => f.etat === "producteur-raccorde")).toHaveLength(11);
+    expect(familles.filter(f => f.etat === "producteur-raccorde")).toHaveLength(13);
   });
   it("vérifie le contenu avant toute insertion et à la lecture", async () => {
     const query = vi.fn();
@@ -64,6 +64,9 @@ describe("GDE-L09", () => {
       [analyse([]), "Preuve incomplète."],
     ] as const) expect(lire(a).find(f => f.famille === "topographie")).toMatchObject({ disponible:false, motif });
     // L'état de la table archivée prime : une famille non raccordée reste fermée.
-    expect(lire(analyse(pleine.rubriques,"densité")).find(f => f.famille === "densité")?.disponible).toBe(false);
+    expect(lire(analyse(pleine.rubriques,"isochrones")).find(f => f.famille === "isochrones")?.disponible).toBe(false);
+    // Un motif lu sur la zone remplace la condition générale, avec les pièces attendues.
+    expect(lire(analyse([nonEvalue("isochrones","Aucun réseau.",["Réseau qualifié"])],"isochrones")).find(f => f.famille === "isochrones"))
+      .toMatchObject({ disponible:false, motif:"Aucun réseau.", condition:"Aucun réseau.", manques:["Réseau qualifié"] });
   });
 });

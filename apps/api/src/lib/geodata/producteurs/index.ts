@@ -7,8 +7,10 @@ import { ferme, type Lecture, type Producteur } from "./contrat.js";
 import { densite, population } from "./population.js";
 import { prix } from "./prix.js";
 import { courbes, pentes, topographie } from "./relief.js";
+import { isochrones, ombres, transports } from "./sans-resultat.js";
+import { visibilite } from "./visibilite.js";
 
-export const PRODUCTEURS: readonly Producteur[] = [topographie, courbes, pentes, population, densite, prix];
+export const PRODUCTEURS: readonly Producteur[] = [topographie, courbes, pentes, visibilite, population, densite, prix, ombres, transports, isochrones];
 export const MOTIF_LECTURE = "Le résultat de cette analyse n’a pas pu être relu.";
 export const MOTIF_PREUVE = "Preuve incomplète.";
 
