@@ -6,6 +6,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { brouillonsCommences } from "./com-brouillons";
 import { localStore } from "./local-store";
 import { collecterOuRien, estVide } from "./mise-de-cote";
+import { envoisEnAttente } from "./mutations";
 import { saisiesNonEnvoyees } from "./saisie-gardee";
 
 export type TravailNonEnvoye = "aucun" | "present" | "inconnu";
@@ -13,7 +14,8 @@ export type TravailNonEnvoye = "aucun" | "present" | "inconnu";
 const ATTENTE_ENVOI_MS = 3_000, PAS_MS = 200;
 
 export async function travailNonEnvoye(queryClient: QueryClient, compte: string): Promise<TravailNonEnvoye> {
-  if (saisiesNonEnvoyees().length > 0 || brouillonsCommences(compte).length > 0) return "present";
+  // Message, commentaire ou arbitrage en file : la déconnexion efface cette file.
+  if (envoisEnAttente(queryClient) > 0 || saisiesNonEnvoyees().length > 0 || brouillonsCommences(compte).length > 0) return "present";
   // Tous les contenus, y compris ceux qu'une expiration ne garderait pas (projet partagé, session de dessin).
   const [contenu, brouillons] = await Promise.all([collecterOuRien(queryClient, compte, true), localStore.studioCompterBrouillons(compte)]);
   if ((contenu && !estVide(contenu)) || brouillons) return "present";

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { QueryClient } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import type { ContenuDeCote } from "./mise-de-cote";
 
 const VIDE: ContenuDeCote = { planches: {}, dessins: 0, lots: [], champs: [], cadrages: [] };
@@ -12,11 +12,11 @@ vi.mock("./mise-de-cote", () => ({
 import { oublierSaisies, saisiePour } from "./saisie-gardee";
 import { deconnexionAcceptee, travailNonEnvoye } from "./travail-non-envoye";
 
-const qc = {} as QueryClient;
+let qc: QueryClient;
 const UN_DESSIN = { ...VIDE, dessins: 1 };
 let questions: string[];
 const demander = (reponse: boolean) => (q: string) => { questions.push(q); return reponse; };
-beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal("navigator", { onLine: true }); questions = []; etat.contenu = VIDE; etat.brouillons = 0; etat.tous = []; oublierSaisies(); });
+beforeEach(() => { qc = new QueryClient(); vi.useFakeTimers(); vi.stubGlobal("navigator", { onLine: true }); questions = []; etat.contenu = VIDE; etat.brouillons = 0; etat.tous = []; oublierSaisies(); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 const jouer = async <T>(p: Promise<T>): Promise<T> => { await vi.advanceTimersByTimeAsync(5_000); return p; };
 
@@ -42,6 +42,16 @@ describe("se déconnecter avec un travail que le serveur n'a pas", () => {
     vi.stubGlobal("navigator", { onLine: false });
     etat.contenu = UN_DESSIN;
     expect(await deconnexionAcceptee(qc, "a", demander(false))).toBe(false);
+  });
+  it.each(["com-message", "comment-add", "harmonie-decide"])("%s en file : présent, puis plus rien une fois envoyé", async (cle) => {
+    let accepter = () => {};
+    const envoi = qc.getMutationCache().build(qc, { mutationKey: [cle], networkMode: "always", mutationFn: () => new Promise<void>((r) => { accepter = r; }) });
+    const fini = envoi.execute(undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await travailNonEnvoye(qc, "a")).toBe("present");
+    accepter();
+    await fini;
+    expect(await travailNonEnvoye(qc, "a")).toBe("aucun");
   });
   it("saisie à l'écran ou brouillon de Studio : présent ; lecture impossible : la question le dit", async () => {
     etat.brouillons = 2;

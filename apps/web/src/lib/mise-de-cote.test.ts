@@ -315,6 +315,14 @@ describe("mise de côté après une expiration simple", () => {
     expect(texte).toContain("Esquisse");
   });
 
+  it("6 bis. lot de l'Atelier d'un projet que cet onglet n'a jamais lu : gardé si l'onglet qui l'a fait était propriétaire", async () => {
+    for (const p of ["p-ailleurs", "p-partage"]) await localStore.putLot({ ...lot(p, "local"), proprietaire: true });
+    await localStore.putLot(lot("p-inconnu", "local"));
+    await expirer();
+    const lots = (JSON.parse(String(deCote()[0]!["value"])) as { contenu: { lots: { projectId: string }[] } }).contenu.lots.map((l) => l.projectId);
+    expect(lots.sort()).toEqual(["p-ailleurs", "p-propre"]);
+  });
+
   it("Studio 05 : seuls les textes du cadrage pas encore enregistré, rendus une fois à la même étude", async () => {
     const vide = { nom: "", question: "", territoire: "", phase: "Opportunité", scenario: "A" };
     const ecrit = { ...vide, nom: "Cour partagée", referenceSite: { longitude: 6.14 } };

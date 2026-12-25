@@ -67,6 +67,10 @@ export function isProjectPendingMutation(mutation: ScopedMutation, projectId: st
   return mutation.state.status === "pending" && !!variables && typeof variables === "object" && "projectId" in variables && variables.projectId === projectId && (mutation.state.isPaused || REPLAYABLE_KEYS.has(String(mutation.options.mutationKey?.[0])));
 }
 
+/** Écritures de cet onglet que le serveur n'a pas encore confirmées, tous projets réunis : en pause, ou de la file rejouable. */
+export const envoisEnAttente = (queryClient: QueryClient): number =>
+  queryClient.getMutationCache().getAll().filter((m) => m.state.status === "pending" && (m.state.isPaused || REPLAYABLE_KEYS.has(String(m.options.mutationKey?.[0])))).length;
+
 export async function resumeProjectMutations(queryClient: QueryClient, projectId: string): Promise<void> {
   if (reachability.get() !== "reachable" || (typeof navigator !== "undefined" && !navigator.onLine)) return;
   const pending = queryClient.getMutationCache().getAll().filter((mutation) => isProjectPendingMutation(mutation, projectId) && mutation.state.isPaused);

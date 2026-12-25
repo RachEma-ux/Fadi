@@ -54,6 +54,8 @@ const Planche = lazy(() => import("./planche/Planche").then((m) => ({ default: m
 export interface PropsAtelierNouveau {
   projectId: string;
   readOnly: boolean;
+  /** Le compte est propriétaire du projet. */
+  proprietaire: boolean;
   /** Terrain qualifié pour le site et la révision affichés par cet hôte. */
   terrainA10?: TerrainSceneA10;
   /** Référence protégée de l'exemple : la première modification validée ouvre une copie de travail et s'y enregistre. */
@@ -82,14 +84,14 @@ function champSaisie(t: EventTarget | null): boolean {
 
 const CLE_PRESSE_PAPIERS = "fadi-atelier-presse-papiers";
 
-export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedReference = false, code = "", nomProjet = "", harmonie = false, terrainA10 }: PropsAtelierNouveau) {
+export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, proprietaire, protectedReference = false, code = "", nomProjet = "", harmonie = false, terrainA10 }: PropsAtelierNouveau) {
   const online = useOnline();
   const reachable = useReachable();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
   const copieEnCours = useRef<Promise<void> | null>(null);
-  const client = useMemo(() => atelierClient(projectId, { readOnly: readOnlyProjet }), [projectId, readOnlyProjet]);
+  const client = useMemo(() => atelierClient(projectId, { readOnly: readOnlyProjet, proprietaire }), [projectId, readOnlyProjet, proprietaire]);
   const inst = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   const ui = useEtatUi();
   // Consultation d'un état passé (révision ou version, lot 7 / compléments) : affiché en lecture seule, aucune commande.

@@ -34,7 +34,7 @@ async function envoyer(methode: string, chemin: string, entetes: Record<string, 
 }
 
 describe("Une écriture commencée sous un compte n'est jamais faite sous un autre", () => {
-  it.each(["/sandbox/planches/p", "/projects/p/atelier/commandes", "/studio05/api/studies", "/geodata/api/zones", "/com/messages"])("%s : autre compte ou « aucun », refusé avant d'écrire", async (chemin) => {
+  it.each(["/sandbox/planches/p", "/projects/p/atelier/commandes", "/studio05/api/studies", "/geodata/api/zones", "/com/messages", "/auth/me", "/auth/me/sessions", "/AUTH/me/password"])("%s : autre compte ou « aucun », refusé avant d'écrire", async (chemin) => {
     session = "b";
     for (const dit of [sha256Hex("a"), "aucun", ""])
       for (const m of ["POST", "PUT", "PATCH", "DELETE"])

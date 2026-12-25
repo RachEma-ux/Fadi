@@ -483,6 +483,67 @@ async function passage(largeur, langue) {
     await page.screenshot({ path: `${OUT}/inaccessible-${largeur}-${langue}.png` });
   });
 
+  await etape("Autre Planche", async () => {
+    // Une autre Planche s'ouvre, un trait est encore fait, la session expire avant que le nouveau dessin soit à l'écran.
+    await page.goto(`${BASE}/sandbox`);
+    await page.locator("[data-planche-vue] canvas").waitFor({ timeout: 60_000 });
+    await page.locator('[data-planche-brouillon][data-sauvegarde="enregistre"]').waitFor({ state: "attached" });
+    await tracer();
+    await page.locator('[data-planche-brouillon][data-sauvegarde="enregistre"][data-serveur="enregistre"]').waitFor({ state: "attached" });
+    const actionner = (sel) => page.evaluate((x) => document.querySelector(x).click(), sel);
+    const ouvrir = async (sel) => {
+      await actionner("[data-planche-menu-ouvrir]");
+      await page.locator("[data-planche-menu-item='ouvrir']").waitFor({ state: "attached" });
+      await actionner("[data-planche-menu-item='ouvrir']");
+      await page.locator(sel).waitFor({ state: "attached" });
+      await actionner(sel);
+    };
+    await actionner("[data-planche-menu-ouvrir]");
+    await page.locator("[data-planche-menu-item='nouvelle']").waitFor({ state: "attached" });
+    await actionner("[data-planche-menu-item='nouvelle']");
+    await page.locator("[data-planche-volet-nom]").fill("Voisine");
+    await actionner("[data-planche-volet-valider]");
+    await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.faces).length === 0);
+    await page.locator("[data-planche-menu-item='ouvrir']").waitFor({ state: "detached" });
+    const index = async () => JSON.parse(((await appareil(page)).keyValue ?? []).find((l) => l.key === "sandbox-planches-index").value);
+    const voisine = (await index()).courante;
+    await ouvrir("[data-planche-ouvrir='brouillon']");
+    await page.locator("[data-planche-menu-item='ouvrir']").waitFor({ state: "detached" });
+    await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.faces).length > 0);
+    await page.locator('[data-planche-brouillon][data-sauvegarde="enregistre"][data-serveur="enregistre"]').waitFor({ state: "attached" });
+    // Ordre imposé : l'enregistrement automatique (300 ms) n'a pas encore eu lieu, et l'index de la nouvelle Planche s'écrit encore.
+    await page.evaluate((id) => {
+      const plusTard = window.setTimeout.bind(window);
+      window.setTimeout = (f, ms, ...r) => plusTard(f, ms === 300 ? 600_000 : ms, ...r);
+      const ecrire = IDBObjectStore.prototype.put;
+      window.indexRetenu = false;
+      IDBObjectStore.prototype.put = function (ligne, ...suite) {
+        const demande = ecrire.call(this, ligne, ...suite);
+        if (ligne?.key === "sandbox-planches-index" && JSON.parse(ligne.value).courante === id) {
+          window.indexRetenu = true;
+          Object.defineProperty(demande, "onsuccess", { set() { /* jamais annoncée : l'écriture dure */ } });
+        }
+        return demande;
+      };
+    }, voisine);
+    await ouvrir(`[data-planche-ouvrir='${voisine}']`);
+    await page.waitForFunction(() => window.indexRetenu);
+    // Le menu reste ouvert tant que l'ouverture dure ; en largeur de téléphone, il couvre la vue.
+    await actionner("[data-planche-menu-ouvrir]");
+    await page.locator("[data-planche-menu-item='ouvrir']").waitFor({ state: "detached" });
+    await tracer();
+    const dessine = await faces();
+    await expirer(a.id);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+    await enConnexion();
+    await devient(async () => (await deCote(page)).length, 1);
+    const lignes = JSON.parse((await deCote(page))[0]?.value ?? "{}").contenu?.planches ?? {};
+    const nombre = (cle) => (lignes[cle] ? Object.keys(JSON.parse(lignes[cle]).modele.racine.faces).length : null);
+    const [garde, autreDessin] = [nombre("sandbox-planche-brouillon"), nombre(`sandbox-planche-brouillon/${voisine}`)];
+    check(`${nom} · autre Planche en cours d'ouverture : le dernier trait est gardé sous son nom, jamais sous celui de la voisine`, garde === dessine && !autreDessin, `${garde} faces pour ${dessine}, voisine ${autreDessin}`);
+    await connecter(a);
+  });
+
   check(`${nom} · aucune erreur JavaScript`, erreurs.length === 0, erreurs.join(" | "));
   await api("DELETE", `/projects/${pid}`);
   await ctx.close();

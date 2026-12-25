@@ -85,6 +85,8 @@ export interface LotEntry {
   detail: string | null;
   creeA: string;
   ordre: number;
+  /** Le compte était propriétaire du projet, selon le serveur, au moment de la commande : lu quand un autre onglet ne le sait pas. */
+  proprietaire?: boolean;
 }
 
 /** Studio : brouillon hors ligne d'une variante (JSON validé par `modules/studio/hors-ligne/persistance.ts`). */

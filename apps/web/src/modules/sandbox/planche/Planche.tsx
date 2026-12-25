@@ -1989,7 +1989,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const vueGardee = useRef(false);
   const [sauvegarde] = useState(() =>
     creerSauvegardeBrouillon(setEtatSauvegarde, async (modele) => {
-      const id = indexRef.current.courante;
+      // Le dessin à l'écran, sous son nom : pendant l'ouverture d'une autre Planche, l'index désigne déjà celle-ci.
+      const id = plancheChargee.current?.id ?? indexRef.current.courante;
+      if (!indexRef.current.planches.some((p) => p.id === id)) return;
       await enregistrerBrouillon(modele, id);
       envoyerServeurRef.current(id, modele);
       void enregistrerJournal(id, journalRef.current).catch(() => undefined);
@@ -4644,10 +4646,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   useEffect(() => {
     if (!brouillonCharge || readOnly) return;
     return declarerPlancheOuverte((quitte) => {
+      // Une autre Planche s'ouvre : l'écran tient encore celle qu'on quitte. Le dessin est rendu sous son nom, jamais sous celui de l'autre.
+      const id = plancheChargee.current?.id;
+      if (!id || !indexRef.current.planches.some((p) => p.id === id)) return null;
       const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
       if (!changementEnAttente(annonceSauvegardeRef.current, modele, true)) return null;
       if (quitte) sauvegarde.invalider();
-      const id = indexRef.current.courante;
       return { id, texte: serialiserBrouillon(modele), index: avecInfo(indexRef.current, id, { modifieA: new Date().toISOString() }) };
     });
   }, [brouillonCharge, readOnly, sauvegarde]);
