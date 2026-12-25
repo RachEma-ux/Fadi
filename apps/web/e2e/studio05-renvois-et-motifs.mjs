@@ -22,6 +22,11 @@ const sceau = { format: "studio.comparison-seal/1", intention, preuves, evaluati
 const src = [{ id: "v-a", revision: "a".repeat(64) }];
 const E = { "79": { id: "79", revision: 1, sources: src, configuration: cfg("Étude des variantes", true), comparaison: sceau },
   "80": { id: "80", revision: 1, sources: src, configuration: cfg("Étude à relire"), contexteIndisponible: true, motifContexte: "zone_modifiee", comparaison: { etat: "non_evaluee", motif: "droit_indisponible" } } };
+// Étude enregistrée avant le maximum, avec vingt-deux critères.
+const longue = { ...intention, criteres: Array.from({ length: 22 }, (_, i) => ({ id: "c" + (i + 1), intitule: "Critère d’exemple " + (i + 1), definition })) };
+const preuvesLongues = preuves.map(v => ({ ...v, criteres: longue.criteres.map(c => ({ critereId: c.id, definition, etat: "non_evaluee", motif: "couverture_insuffisante" })) }));
+E["82"] = { id: "82", revision: 1, sources: src, configuration: cfg("Étude à vingt-deux critères", true), comparaison: { ...sceau, intention: longue, preuves: preuvesLongues, evaluation: evaluerComparaison(longue, preuvesLongues) } };
+const criteres82 = p => p.getByTestId("studio05-criteres");
 /** Révision 1 de l'étude 79 : prise quand la zone d'étude était à sa version 1. */
 const ancienne = cfg("Étude des variantes", true);
 ancienne.contexteSite.perimetres[0].geometrie.revision = "1";
@@ -218,14 +223,27 @@ try { for (const l of ["fr", "en"]) for (const w of [1280, 390]) {
   const criteres = p.getByTestId("studio05-criteres");
   await criteres.locator("xpath=ancestor::details[1]").locator(":scope > summary").click();
   const ajouter = criteres.getByRole("button", { name: T("Ajouter un critère", "Add a criterion"), exact: true });
+  // Le maximum se lit avant d'être atteint.
+  await voir(criteres, T("20 critères au plus.", "20 criteria at most."));
+  await cap(p, criteres, "11a-maximum-annonce");
   for (let n = 1; n < 20; n++) await ajouter.click();
   await voir(criteres, T("20 critères au plus. Retirez-en un pour en ajouter un autre.", "20 criteria at most. Remove one to add another."));
   assert.equal(await ajouter.isDisabled(), true);
   if (OUT) await criteres.evaluate(e => e.querySelectorAll("details[open]").forEach(d => { d.open = false; }));
-  await cap(p, criteres, "11-maximum");
+  await cap(p, criteres, "11b-maximum-atteint");
   await criteres.locator("details").first().evaluate(e => { e.open = true; });
   await criteres.locator("details").first().getByRole("button", { name: T("Retirer ce critère", "Remove this criterion"), exact: true }).click();
   assert.equal(await ajouter.isDisabled(), false);
+  await p.close();
+
+  // Étude plus ancienne, au-delà du maximum : lisible en entier ; la phrase dit combien retirer pour enregistrer.
+  p = await nouveau("cadrer");
+  await ouvrir(p, "82");
+  await aller(p, "comparer");
+  await criteres82(p).locator("xpath=ancestor::details[1]").locator(":scope > summary").click();
+  assert.equal(await criteres82(p).locator("details").count(), 22);
+  await voir(criteres82(p), T("22 critères, pour 20 au plus. Tous restent lisibles. Pour enregistrer une modification, retirez-en 2.", "22 criteria, for 20 at most. All stay readable. To save a change, remove 2."));
+  await cap(p, criteres82(p), "11c-etude-ancienne");
   await p.close();
 
   // Catalogue du globe refusé, absent, ou à redemander plus tard : le motif, et le délai du serveur respecté.

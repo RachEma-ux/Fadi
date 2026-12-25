@@ -201,6 +201,7 @@ try {
     await page.route(illisible, (r) => r.fulfill({ status: 404, json: { error: "not_found" } }));
     await parAdresse(idX);
     await etudes.getByRole("status").filter({ hasText: langue === "fr" ? "Votre texte non enregistré reste gardé sur cet appareil." : "Your unsaved text is still kept on this device." }).waitFor();
+    await etudes.scrollIntoViewIfNeeded();
     await vue("4-etude-illisible");
     await champ(page, t.nom).fill("Autre chose");
     await devient(async () => (await copies(page))[0].length, 3, "trois textes gardés");
