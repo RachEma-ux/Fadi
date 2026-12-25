@@ -1531,22 +1531,24 @@ describe("Couches raster (D-GD-13)", () => {
     const { lireGeoTiff } = await import("../lib/geodata/raster.js");
     const alice = await compte("gd-r@example.com");
     const r = await lireGeoTiff(readFileSync(new URL("../../test-corpus/geodata/synthetique-raster.tif", import.meta.url)));
-    const client = await pool.connect();
-    let coucheId = "";
-    try {
-      await client.query("BEGIN");
-      const e = await ecrireVersion(client, {
-        source: { cle: "test-raster", titre: "Raster de test", producteur: "Test", theme: "test", couverture: "Fictive", description: "Jeu synthétique" },
-        espaceId: null,
-        version: { libelle: "v1", empreinte: "b".repeat(64), fichierNom: "t.tif", fichierTaille: 1, urlSource: null, recupereLe: null, periode: null, licence: "Test", attribution: "Attribution raster", droits: TOUT, crsSource: r.crs, precision: null, transformations: [], controles: { ok: true }, synthetique: true },
-        couche: { titre: "Grille", description: "", niveau: null, champCode: null, champNom: null, proprietesExposees: [], styleDefaut: { mode: "raster" } },
-        objets: [], indicateurs: [], superficie: false, preparePar: null,
-        raster: { grille: r.grille, description: { unite: "u", grandeur: "Valeur", palette: "viridis", min: 0, max: 420, classes: null, largeur: r.grille.largeur, hauteur: r.grille.hauteur, emprise: r.grille.emprise } },
-      });
-      await client.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = clock_timestamp() WHERE id = $1", [e.versionId]);
-      await client.query("COMMIT");
-      coucheId = e.coucheId;
-    } finally { client.release(); }
+    const publierGrille = async (libelle: string, empreinte: string, droits: typeof TOUT) => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const e = await ecrireVersion(client, {
+          source: { cle: "test-raster", titre: "Raster de test", producteur: "Test", theme: "test", couverture: "Fictive", description: "Jeu synthétique" },
+          espaceId: null,
+          version: { libelle, empreinte: empreinte.repeat(64), fichierNom: "t.tif", fichierTaille: 1, urlSource: null, recupereLe: null, periode: null, licence: "Test", attribution: "Attribution raster", droits, crsSource: r.crs, precision: null, transformations: [], controles: { ok: true }, synthetique: true },
+          couche: { titre: "Grille", description: "", niveau: null, champCode: null, champNom: null, proprietesExposees: [], styleDefaut: { mode: "raster" } },
+          objets: [], indicateurs: [], superficie: false, preparePar: null,
+          raster: { grille: r.grille, description: { unite: "u", grandeur: "Valeur", palette: "viridis", min: 0, max: 420, classes: null, largeur: r.grille.largeur, hauteur: r.grille.hauteur, emprise: r.grille.emprise } },
+        });
+        await client.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = clock_timestamp() WHERE id = $1", [e.versionId]);
+        await client.query("COMMIT");
+        return e.coucheId;
+      } finally { client.release(); }
+    };
+    const coucheId = await publierGrille("v1", "b", TOUT);
     const c = await alice.client.get(`${API}/couches/${coucheId}`);
     expect(c.body.typeGeometrie).toBe("raster");
     expect(c.body.raster).toMatchObject({ grandeur: "Valeur", unite: "u", largeur: 40, hauteur: 30 });
@@ -1561,6 +1563,10 @@ describe("Couches raster (D-GD-13)", () => {
     expect((await alice.client.get(`${API}/raster/${coucheId}/valeur?lon=10&lat=10`)).body).toMatchObject({ valeur: null, motif: "hors-emprise" });
     expect((await alice.client.get(`${API}/raster/${coucheId}/valeur?lon=-8.79&lat=30.15`)).body.motif).toBeNull();
     expect((await alice.client.get(`${API}/raster/gdcou_inconnue/0/0/0.png`)).status).toBe(404);
+    // Droit « calcul » non qualifié (GWS-439) : la couche reste affichée, sa valeur au point n'est pas lue.
+    const sansCalcul = await publierGrille("v2", "c", { ...TOUT, calcul: "inconnu" });
+    expect((await alice.client.get(`${API}/raster/${sansCalcul}/9/243/210.png`)).status).toBe(200);
+    expect((await alice.client.get(`${API}/raster/${sansCalcul}/valeur?lon=-8.79&lat=30.15`)).body).toMatchObject({ valeur: null, classe: null, motif: "calcul-interdit" });
     // Contenu figé : la grille d'une version publiée ne se modifie pas.
     await expect(pool.query("UPDATE geodata_rasters SET nodata = 1 WHERE couche_id = $1", [coucheId])).rejects.toThrow();
   });

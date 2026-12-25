@@ -22743,5 +22743,6 @@
   "La préparation a été interrompue plusieurs fois : préparez l'export de nouveau.": "Preparation was interrupted several times: prepare the export again.",
   "La préparation a échoué. Rien n'a été produit : préparez l'export de nouveau ou réduisez l'emprise.": "Preparation failed. Nothing was produced: prepare the export again or reduce the extent.",
   "Taille : {0} Mo": "Size: {0} MB",
-  "Taille : {0} ko": "Size: {0} KB"
+  "Taille : {0} ko": "Size: {0} KB",
+  "Non évaluée : les droits de cette couche n'autorisent pas la lecture d'une valeur au point": "Not evaluated: this layer's permissions do not allow reading a value at a point"
 }

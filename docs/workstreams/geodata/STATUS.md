@@ -11,6 +11,12 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **Droit « calcul » sur la valeur d'une grille, GWS-439 (25 décembre 2026)** — la valeur au point d'une couche raster n'est
+  lue que si les droits de sa version autorisent le calcul (option A de TER-D15). La couche reste affichée, et sa valeur est
+  « non évaluée » avec ce motif, jamais confondue avec une cellule vide. Toutes les fiches de grilles livrées déclarent ce
+  droit. La date de revue des droits des prix (X-143) était déjà contrôlée partout par `SOURCE_PRIX_SERVIE`. **Non joué
+  ici** : DB-3 (CI).
+
 - **Exporter ce terrain, GWS-409 (25 décembre 2026)** — le relief affiché s'exporte en GeoTIFF ou en courbes de niveau
   (GeoJSON, DXF), sur la vue ou sur le rectangle de la zone d'étude, ramené à l'emprise du relief. Trop grande, l'emprise
   rend le bouton inactif et le motif donne la limite de ce relief. Chacun retrouve ses exports des 48 dernières heures,

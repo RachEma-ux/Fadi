@@ -18,6 +18,9 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Droit « calcul » sur la valeur d'une grille, GWS-439 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-droit-calcul`,
+  posée sur `-export-terrain`. Aucune migration. Prochaine action : relecture.
+
 - **Exporter ce terrain, GWS-409 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-export-terrain`, posée sur
   `-surface-dalles`. Aucune migration. Budget et motifs partagés dans `geodata-model` (`terrain/export.ts`), route
   `GET /terrain/exports`, section pliée du volet Terrain, recette `geodata-terrain`. Prochaine action : relecture.
