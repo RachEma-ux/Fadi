@@ -70,7 +70,7 @@ try {
   await imp.waitFor();
   await page.locator("[data-planche-import-ifc-entree]").setInputFiles(`${OUT}/p118-atelier.ifc`);
   await page.waitForFunction(() => Number(document.querySelector("[data-planche-import-ifc]")?.getAttribute("data-planche-import-ifc")) > 0, null, { timeout: 120000 });
-  assert(((await imp.textContent()) ?? "").includes("6 étage(s)"), "dialogue : six étages lus");
+  assert(((await imp.textContent()) ?? "").includes("6 étages en niveaux"), "dialogue : six étages lus");
   await deuxTemps("Shift+O");
   await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.niveaux ?? {}).length === 6, null, { timeout: 120000 });
   const importe = await page.evaluate(() => window.fadiPlanche.modele());

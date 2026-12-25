@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeAll, expect, it } from "vitest";
 import { exporterIfc, guidIfc, importerModeleNatif, type JeuNatif } from "@parcours/atelier-model";
-import { exporterIfcStructure, importerIfcLu, lireIfcStructure, locauxTries, mesurerLocal, modeleVide, SCHEMAS_IFC, type ObjetIfcStructure } from "@parcours/sandbox-planche-model";
+import { exporterIfcStructure, importerIfcLu, lireIfcStructure, locauxTries, mesurerLocal, modeleVide, relireIfcStructure, SCHEMAS_IFC, type ObjetIfcStructure } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "../modules/sandbox/planche/booleens-manifold";
 
 /**
@@ -47,6 +47,8 @@ function traversees(o: ObjetIfcStructure, [x, y, z]: readonly [number, number, n
 
 it.each(SCHEMAS_IFC)("P.118 %s : les portes gardent étage, ouverture, cotes et place, et leur mur reste percé", (schema) => {
   const ecrit = exporterIfcStructure(importe.modele, { schema, nom: "P118", maintenant: new Date(horodatage), georef: false, reference: null });
+  // Le contrôle qui précède tout téléchargement accepte le fichier : l'export n'est pas refusé.
+  expect(relireIfcStructure(ecrit, schema, ecrit.contenu).ecarts).toEqual([]);
   const objets = new Map(lireIfcStructure(ecrit.contenu).objets.map((o) => [o.globalId, o]));
   let acceptees = 0, sansAlignement = 0;
   for (const n of niveaux) for (const d of n.doors) {
