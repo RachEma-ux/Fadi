@@ -26,8 +26,9 @@ export interface ConfigRetention {
 /** D-BD-11 : durée de conservation par défaut, en jours. */
 export const DUREE_RETENTION_JOURS = 30;
 
-/** PostgreSQL : le paramètre `days` de `make_interval` est un entier signé 32 bits. */
-const JOURS_MAX_MAKE_INTERVAL = 2 ** 31 - 1;
+/** Au-delà d'environ 2,4 millions de jours, la date obtenue sort des dates de PostgreSQL et chaque purge échoue. */
+export const JOURS_MAX = 1_000_000;
+const refuserTropLong = (nom: string, n: number) => { if (n > JOURS_MAX) throw new Error(`${nom} dépasse ${JOURS_MAX} jours ; pour ne rien purger, écrire « desactive ».`); };
 
 function jours(env: NodeJS.ProcessEnv, nom: string, minimum: number): number | null {
   const brut = env[nom];
@@ -35,6 +36,7 @@ function jours(env: NodeJS.ProcessEnv, nom: string, minimum: number): number | n
   if (brut.trim() === "desactive") return null;
   const n = Number(brut);
   if (!Number.isInteger(n) || n < minimum) throw new Error(`${nom} doit être un nombre entier de jours, au moins ${minimum} (reçu : ${brut}).`);
+  refuserTropLong(nom, n);
   return n;
 }
 
@@ -45,9 +47,7 @@ function joursStudioJobs(env: NodeJS.ProcessEnv): number | null {
   if (!Number.isInteger(duree) || duree < 0) {
     throw new Error("FADI_RETENTION_STUDIO_JOBS_JOURS doit exprimer une durée en jours entiers ou « desactive ».");
   }
-  if (duree > JOURS_MAX_MAKE_INTERVAL) {
-    throw new Error(`FADI_RETENTION_STUDIO_JOBS_JOURS dépasse la limite du type integer de PostgreSQL (${JOURS_MAX_MAKE_INTERVAL} jours).`);
-  }
+  refuserTropLong("FADI_RETENTION_STUDIO_JOBS_JOURS", duree);
   return duree;
 }
 
