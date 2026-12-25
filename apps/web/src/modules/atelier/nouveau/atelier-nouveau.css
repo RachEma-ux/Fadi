@@ -970,7 +970,7 @@
 .vue3d-commandes button,
 .vue3d-case,
 .vue3d-curseur {
-  min-height: 32px;
+  min-height: 44px;
   padding: 0.15rem 0.5rem;
   border: 1px solid var(--atelier-ligne);
   border-radius: 4px;
@@ -981,6 +981,10 @@
   gap: 0.35rem;
   font-size: 0.85em;
 }
+.vue3d-commandes button {
+  min-width: 44px;
+  justify-content: center;
+}
 .vue3d-curseur input {
   width: 8rem;
 }
@@ -989,7 +993,7 @@
   position: relative;
 }
 .vue3d-enregistrees > summary {
-  min-height: 32px;
+  min-height: 44px;
   padding: 0.15rem 0.5rem;
   border: 1px solid var(--atelier-ligne);
   border-radius: 4px;
@@ -1014,7 +1018,7 @@
   align-items: center;
 }
 .vue3d-ligne input {
-  min-height: 32px;
+  min-height: 44px;
   min-width: 0;
   width: 11rem;
   padding: 0.15rem 0.4rem;
@@ -1041,12 +1045,6 @@
   }
   .vue3d-commandes > * {
     flex: none;
-  }
-  .vue3d-commandes select,
-  .vue3d-commandes button,
-  .vue3d-case,
-  .vue3d-curseur {
-    min-height: 40px;
   }
 }
 
@@ -2461,6 +2459,10 @@
   border: 1px solid var(--atelier-ligne);
   border-radius: 6px;
 }
+.vue3d-annotation-saisie input,
+.vue3d-annotation-saisie button {
+  min-height: 44px;
+}
 
 /* Poignées de tangente des courbes (D-093) */
 .plan-tangentes line {
@@ -2491,7 +2493,7 @@
   position: relative;
 }
 .vue3d-styles > summary {
-  min-height: 32px;
+  min-height: 44px;
   padding: 0.15rem 0.5rem;
   border: 1px solid var(--atelier-ligne);
   border-radius: 4px;
@@ -2533,8 +2535,8 @@
   gap: 0.4rem;
 }
 .vue3d-styles input[type="color"] {
-  width: 2rem;
-  height: 1.5rem;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 1px solid var(--atelier-ligne);
 }
