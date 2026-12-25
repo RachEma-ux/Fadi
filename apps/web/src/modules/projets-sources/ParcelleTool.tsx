@@ -13,7 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type ParcelTransmission } from "../../lib/api";
 import { atelierClientExistant } from "../atelier/bus/clients-ouverts";
 import { POSITION_MASQUEE, useProjectAccess } from "../../lib/access";
-import { LOCALE, NOMBRES, traduirePanneau } from "../../lib/i18n";
+import { LOCALE, NOMBRES, traduirePanneau, traduireParcelle } from "../../lib/i18n";
 import { OutilParcelleContexte, type GesteAvis, type OutilParcelle } from "./outil-parcelle-contexte";
 import { Icon } from "../../components/Icon";
 
@@ -53,6 +53,7 @@ async function placeHarmonieSlot(doc: Document): Promise<HTMLElement | null> {
     slot = doc.createElement("section");
     slot.id = SLOT_ID;
     slot.className = "h7-site-section";
+    slot.setAttribute("data-traduit-a-part", "");
     slot.setAttribute("aria-label", "Harmonie de l’étape");
     construction.after(slot);
   }
@@ -150,6 +151,18 @@ export function ParcelleTool({ projectId, harmonie = null }: { projectId: string
       arreter();
     };
   }, [ready, harmonie !== null]);
+  // En anglais, l'outil lui-même (document à part) est traduit dès qu'il est prêt, avant la pose du panneau Harmonie.
+  useEffect(() => {
+    const doc = frame.current?.contentDocument;
+    if (!ready || !doc) return;
+    let annule = false;
+    let arreter = () => {};
+    void traduireParcelle(doc).then((stop) => (annule ? stop() : (arreter = stop)));
+    return () => {
+      annule = true;
+      arreter();
+    };
+  }, [ready]);
   const [frameError, setFrameError] = useState<string | null>(null);
   const [transmitting, setTransmitting] = useState(false);
   // Refus nommé du serveur (référence protégée, D-194) : affiché, et la signature n'est plus retentée.

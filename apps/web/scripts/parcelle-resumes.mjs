@@ -62,10 +62,10 @@ export function resumesParcelle({ parcelle, mesures, site, nombreParcelles, exem
 /** Pose les lignes de résumé et les tient à jour ; exécutée dans la portée de l'outil (`captureFile`, `result`…). */
 const POSE = `    // Résumé d'une ligne sous le titre de chaque section pliable (parcelle-resumes.mjs) : état réel, sinon « Non évalué ».
     const resumesParcelle=${resumesParcelle.toString().replace(/\n/g, "\n    ")};
-    const lignesResume=new Map();
+    const lignesResume=new Map(),ecrits=new Map(); // ecrits : dernier texte posé, que l'affichage soit traduit ou non
     for(const pli of $('coordinates').querySelectorAll('details[data-panel-fold]')){const entete=pli.querySelector(':scope > summary'),titre=document.createElement('span'),ligne=document.createElement('span');titre.className='fold-titre';ligne.className='fold-resume';titre.append(entete.firstElementChild,ligne);entete.prepend(titre);lignesResume.set(pli.id,ligne);}
     let resumeEnAttente=0;
-    function ecrireResumes(){resumeEnAttente=0;let textes;try{textes=resumesParcelle({parcelle:captureFile(),mesures:result?{surface:result.area,perimetre:result.perimeter}:null,site:window.__parcelSiteInfo,nombreParcelles:fileManager?.count()??0,exemple:!!fileManager?.exempleOuvert?.()});}catch{textes={};}for(const [id,ligne] of lignesResume){const texte=textes[id]??'Non évalué';if(ligne.textContent!==texte){ligne.textContent=texte;ligne.title=texte;}}}
+    function ecrireResumes(){resumeEnAttente=0;let textes;try{textes=resumesParcelle({parcelle:captureFile(),mesures:result?{surface:result.area,perimetre:result.perimeter}:null,site:window.__parcelSiteInfo,nombreParcelles:fileManager?.count()??0,exemple:!!fileManager?.exempleOuvert?.()});}catch{textes={};}for(const [id,ligne] of lignesResume){const texte=textes[id]??'Non évalué';if(ecrits.get(id)!==texte){ecrits.set(id,texte);ligne.translate=!['open-file-panel','site-info-panel'].includes(id)||texte==='Non évalué'||texte.startsWith('Exemple · ');ligne.textContent=texte;ligne.title=texte;}}}
     const planifierResumes=()=>{if(!resumeEnAttente)resumeEnAttente=setTimeout(ecrireResumes,60);};
     for(const type of ['input','change','click'])$('coordinates').addEventListener(type,planifierResumes);
     new MutationObserver(planifierResumes).observe($('coordinates'),{childList:true,characterData:true,subtree:true});

@@ -29,5 +29,8 @@ Adaptation 7 (`scripts/parcelle-exemple-fictif.mjs`) : l'exemple est « Parcelle
 mer. Le document ne porte plus la position de la parcelle 118 ; ses anciens contours se reconnaissent à leur forme. Les
 parcelles déjà enregistrées avec la source `s01` s'ouvrent comme avant.
 
+Adaptation 8 (`scripts/parcelle-anglais.mjs`) : en anglais, l'affichage est traduit par la page hôte (dictionnaire
+`src/lib/i18n/parcelle-en.json`) ; les noms saisis ne le sont jamais ; les fichiers exportés suivent la même langue.
+
 Contrat serveur attendu par `project-files.js`, servi par `apps/api/src/routes/parcels.ts` :
 `GET /projects/:id/parcels`, `GET|PUT|DELETE /projects/:id/parcels/:parcelId` (révision par fichier, 409 en cas d'écriture périmée).

@@ -13,6 +13,8 @@ const ATTRIBUTS = ["title", "aria-label", "placeholder", "alt", "label", "aria-v
 /** Contenus jamais parcourus ; le texte d'une zone de saisie est une donnée (ses attributs se traduisent). */
 const EXCLUS = new Set(["SCRIPT", "STYLE", "CODE", "PRE", "NOSCRIPT"]);
 const TEXTE_EXCLU = new Set(["TEXTAREA"]);
+/** Panneau traduit pour lui-même (Harmonie dans l'outil Parcelle) : la traduction du document qui le contient n'y entre pas. */
+export const TRADUIT_A_PART = "data-traduit-a-part";
 
 export function demarrerTraductionDom(t: Traducteur, racine: Node = document.body, page = true): () => void {
   /** Dernière valeur écrite par la traduction : une mutation qui la redonne vient de nous. */
@@ -25,6 +27,7 @@ export function demarrerTraductionDom(t: Traducteur, racine: Node = document.bod
       const el = e as Element;
       if (EXCLUS.has(el.tagName) || (el as HTMLElement).isContentEditable) return true;
       if (el.getAttribute("translate") === "no") return true;
+      if (el !== racine && el.hasAttribute(TRADUIT_A_PART) && !el.contains(racine)) return true;
     }
     return false;
   };
@@ -64,7 +67,7 @@ export function demarrerTraductionDom(t: Traducteur, racine: Node = document.bod
     // Boutons « input » : leur libellé est leur valeur.
     if (el.tagName === "INPUT" && ["button", "submit", "reset"].includes((el as HTMLInputElement).type)) attribut(el, "value");
     const w = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
-      acceptNode: (x) => (x.nodeType === 1 && (EXCLUS.has((x as Element).tagName) || (x as Element).getAttribute("translate") === "no") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+      acceptNode: (x) => (x.nodeType === 1 && (EXCLUS.has((x as Element).tagName) || (x as Element).getAttribute("translate") === "no" || (x as Element).hasAttribute(TRADUIT_A_PART)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
     });
     for (let x = w.nextNode(); x; x = w.nextNode()) {
       if (x.nodeType === 3) texte(x as Text);
@@ -97,7 +100,8 @@ export function demarrerTraductionDom(t: Traducteur, racine: Node = document.bod
   // un même observateur ne reçoit chaque changement qu'une fois, même s'il suit le nœud et son ancêtre.
   // Un panneau traduit à part (`traduirePanneau`) ne prend ni ne retire ce suivi, qui est celui de la page.
   if (page) definirSuiviTraduction(suivre);
-  // Titre de l'onglet.
+  // Titre de l'onglet : celui de la page, jamais celui d'un panneau.
+  if (!page) return () => obs.disconnect();
   const titre = () => {
     const tr = t.traduire(document.title);
     if (tr !== document.title) document.title = tr;
@@ -107,7 +111,7 @@ export function demarrerTraductionDom(t: Traducteur, racine: Node = document.bod
   const elTitre = document.querySelector("title");
   if (elTitre) obsTitre.observe(elTitre, { childList: true, characterData: true, subtree: true });
   return () => {
-    if (page) definirSuiviTraduction(null);
+    definirSuiviTraduction(null);
     obs.disconnect();
     obsTitre.disconnect();
   };

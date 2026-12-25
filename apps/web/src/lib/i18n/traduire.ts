@@ -3,7 +3,8 @@
  *
  * - Correspondance exacte (espaces normalisés, espaces de bord conservés).
  * - Motifs : une clé contenant `{0}`, `{1}`… (gabarit du code) devient une expression ; les valeurs capturées sont
- *   traduites à leur tour quand elles sont elles-mêmes au dictionnaire, et leurs décimales passent au point.
+ *   traduites à leur tour quand elles sont elles-mêmes au dictionnaire, et leurs décimales passent au point. Écrite
+ *   `{0!}` dans la traduction, une valeur est un nom saisi : elle est recopiée telle quelle.
  * - Nombres écrits en français (`NOMBRES`, `index.ts`) : virgule décimale en point ; séparateur de milliers français
  *   (espace fine ou insécable entre chiffres, jamais l'espace ordinaire) en virgule : « 1 000 » devient « 1,000 ». Un
  *   nombre à forme anglaise certaine (« 1,000.0 », « 1,234,567 ») n'est jamais touché ; « 1,234 » ne se devine pas et
@@ -126,9 +127,12 @@ export class Traducteur {
       // Un motif court ne doit pas « traduire » une donnée : sa partie littérale couvre au moins la moitié du texte,
       // ou elle compte au moins 10 lettres.
       const valeurs = Object.values(g).reduce((n, v) => n + (v?.length ?? 0), 0);
-      if (m.lettres < 10 && t.length - valeurs < t.length * 0.5) continue;
-      return m.en.replace(/\{(\d+)\}/g, (_x, i: string) => {
+      // Une valeur déclarée nom saisi (`{0!}`) ne se traduit pas : sa longueur ne compte pas.
+      if (m.lettres < 10 && !/\{\d+!\}/.test(m.en) && t.length - valeurs < t.length * 0.5) continue;
+      return m.en.replace(/\{(\d+)(!?)\}/g, (_x, i: string, brut: string) => {
         const v = g[`v${i}`] ?? "";
+        // `{0!}` : nom saisi, recopié tel quel.
+        if (brut) return v;
         const vt = v.trim();
         if (!vt) return v;
         // Un nom entre guillemets reste tel quel, décimales comprises.

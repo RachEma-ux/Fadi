@@ -27,6 +27,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { adapterCleFournie } from "./parcelle-cle-fournie.mjs";
 import { adapterDepartVide } from "./parcelle-depart-vide.mjs";
+import { adapterAnglais } from "./parcelle-anglais.mjs";
 import { adapterExempleFictif } from "./parcelle-exemple-fictif.mjs";
 import { adapterAffichage } from "./parcelle-affichage.mjs";
 import { adapterResumes } from "./parcelle-resumes.mjs";
@@ -83,6 +84,9 @@ doc = adapterDepartVide(doc);
 // 7. exemple fictif ; le document ne porte plus la position de la parcelle 118
 doc = adapterExempleFictif(doc);
 
+// 8. noms saisis protégés de la traduction ; fichiers exportés dans la langue de Fadi
+doc = adapterAnglais(doc);
+
 const outDir = join(here, "..", "public", "parcelle");
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, "index.html"), doc);
@@ -118,6 +122,9 @@ l'exemple s'affiche à la demande, marqué, et n'entre dans le projet que par «
 Adaptation 7 (\`scripts/parcelle-exemple-fictif.mjs\`) : l'exemple est « Parcelle d’exemple (fictive) », quatre bornes rondes en
 mer. Le document ne porte plus la position de la parcelle 118 ; ses anciens contours se reconnaissent à leur forme. Les
 parcelles déjà enregistrées avec la source \`s01\` s'ouvrent comme avant.
+
+Adaptation 8 (\`scripts/parcelle-anglais.mjs\`) : en anglais, l'affichage est traduit par la page hôte (dictionnaire
+\`src/lib/i18n/parcelle-en.json\`) ; les noms saisis ne le sont jamais ; les fichiers exportés suivent la même langue.
 
 Contrat serveur attendu par \`project-files.js\`, servi par \`apps/api/src/routes/parcels.ts\` :
 \`GET /projects/:id/parcels\`, \`GET|PUT|DELETE /projects/:id/parcels/:parcelId\` (révision par fichier, 409 en cas d'écriture périmée).
