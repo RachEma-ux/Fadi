@@ -20,6 +20,7 @@ import { AnnulerSuppressionPage, InvitationPage, MotDePasseOubliePage, Reinitial
 const PageConsultation = lazy(() => import("./modules/sandbox/consultation/PageConsultation").then((m) => ({ default: m.PageConsultation })));
 // Contenu d'un projet montré par un autre membre : lecteurs de la Planche, chargés à la demande.
 const PageContenu = lazy(() => import("./modules/projet-contenus/PageContenu").then((m) => ({ default: m.PageContenu })));
+const PageRecalcul = lazy(() => import("./modules/sandbox/recalcul/PageRecalcul").then((m) => ({ default: m.PageRecalcul })));
 const PagePresentation = lazy(() => import("./modules/sandbox/presentation/PagePresentation").then((m) => ({ default: m.PagePresentation })));
 const PageEditionFeuille = lazy(() => import("./modules/sandbox/planche/page-edition-feuille").then((m) => ({ default: m.PageEditionFeuille })));
 const PageSandbox = lazy(() => import("./modules/sandbox/PageSandbox").then((m) => ({ default: m.PageSandbox })));
@@ -99,6 +100,15 @@ export function App() {
           element={
             <Suspense fallback={<Loading />}>
               <PageConsultation />
+            </Suspense>
+          }
+        />
+        {/* Recalcul des surfaces par un tiers (cas 4, C3.4e) : sans compte ; le fichier est lu dans le navigateur, rien d'un projet n'est lu. */}
+        <Route
+          path="/recalcul-surfaces"
+          element={
+            <Suspense fallback={<Loading />}>
+              <PageRecalcul />
             </Suspense>
           }
         />

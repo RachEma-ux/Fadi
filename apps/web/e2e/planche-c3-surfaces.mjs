@@ -89,10 +89,18 @@ try {
     await onglet(3);
     await champ(0).fill("Essai <script>");
     await champ(1).fill("2026-01-01");
-    assert.ok((await telecharger(0)).includes("Essai &lt;script&gt;"));
-    const bilan = JSON.parse(await telecharger(1));
-    assert.equal(bilan.parts[0].contour.exterieur.length,4);
-    assert.equal(bilan.comparaisons[0].ecart,-1);
+    assert.ok((await telecharger(1)).includes("Essai &lt;script&gt;"));
+    // Fichier de recalcul : le nom ne dit rien de la Planche, la page publique sait le relire.
+    const recalcul = section.locator('[data-section-pliable="recalcul-tiers"]');
+    assert.equal(await recalcul.locator("a").isVisible(),false);
+    await recalcul.locator("summary").click();
+    assert.equal(await recalcul.locator("a").getAttribute("href"),"/recalcul-surfaces");
+    const [fichier] = await Promise.all([page.waitForEvent("download"),recalcul.locator("button").click()]);
+    assert.match(fichier.suggestedFilename(),/^surfaces-\d{4}-\d\d-\d\d\.json$/);
+    const contenu = JSON.parse(readFileSync(await fichier.path(),"utf8"));
+    assert.equal(contenu.format,"fadi-recalcul-surfaces/1");
+    assert.equal(contenu.locaux[0].contour.exterieur.length,4);
+    assert.deepEqual(contenu.citees[0],{categorie:"SU",document:"notice",source:"Notice p. 1",surface:16});
     assert.deepEqual(erreurs,[]);
     console.log(width,langue,"OK");
     await page.close();

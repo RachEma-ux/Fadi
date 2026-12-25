@@ -7,3 +7,4 @@
 .c3-urbanisme summary { padding:12px 0; font-weight:bold; }
 .c3-urbanisme fieldset { margin:12px 0; min-width:0; border:1px solid var(--atelier-ligne); }
 .c3-urbanisme form { display:grid; gap:8px; margin:14px 0; min-width:0; }
+.planche-c3 a.c3-recalcul-page { display:flex; align-items:center; justify-content:center; min-height:44px; margin-top:8px; border:1px solid currentColor; border-radius:6px; color:inherit; font-weight:600; text-align:center; text-decoration:none; }

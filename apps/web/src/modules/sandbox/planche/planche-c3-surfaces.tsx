@@ -1,10 +1,11 @@
 import { UrbanismeC3 } from "./planche-c3-urbanisme";
 import { COMMANDES_LOCAUX } from "./commandes-objets";
 import { useMemo, useState } from "react";
-import { MOTIFS_SURFACE, lireNombreSaisi, releverSurfaces, saisirSurface, tableauLocaux, type Modele } from "@parcours/sandbox-planche-model";
+import { MOTIFS_SURFACE, composerRecalcul, lireNombreSaisi, lireRecalcul, releverSurfaces, saisirSurface, tableauLocaux, type Modele } from "@parcours/sandbox-planche-model";
 import { NOMBRES } from "../../../lib/i18n";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { t } from "../messages";
+import { t, tn } from "../messages";
+import { SectionPliable } from "./section-pliable";
 import "./planche-c3-surfaces.css";
 
 type Bilan = NonNullable<ReturnType<typeof releverSurfaces>>;
@@ -65,25 +66,50 @@ function PlanSurfaces({parts,niveaux}:{parts:Bilan["parts"]; niveaux:Map<string,
   </>;
 }
 
-function Attestation({bilan}:{bilan:Bilan}) {
+/** Fichier ouvert qu'un tiers recalcule sans compte (C3.4e). Il est relu avant d'être remis : jamais un fichier que la page refuserait. */
+function Recalcul({modele,bilan}:{modele:Modele;bilan:Bilan}) {
+  const [refus,refuser] = useState(false);
+  const locaux = new Set(bilan.parts.map(p=>p.local)).size;
+  const categories = new Set(bilan.parts.map(p=>p.categorie)).size;
+  function ecrire() {
+    const texte = JSON.stringify(composerRecalcul(modele,new Date().toISOString()));
+    const lisible = lireRecalcul(texte).ok;
+    refuser(!lisible);
+    // Le nom ne reprend pas celui de la Planche : le fichier part chez un tiers.
+    const jour = new Date(), deux = (n:number)=>String(n).padStart(2,"0");
+    if (lisible) exporter("surfaces-"+[jour.getFullYear(),deux(jour.getMonth()+1),deux(jour.getDate())].join("-")+".json",texte,"application/json");
+  }
+  return <SectionPliable nom="recalcul-tiers" titre={t("recalcul.panneau.titre")}
+    resume={locaux ? [tn("recalcul.panneau.locaux",locaux),tn("recalcul.panneau.categories",categories),tn("recalcul.panneau.citees",bilan.comparaisons.length)].join(", ") : t("recalcul.panneau.vide")}>
+    <p>{t("recalcul.panneau.aide")}</p>
+    {refus && <p role="alert">{t("recalcul.panneau.refus")}</p>}
+    <button disabled={!locaux} onClick={ecrire}>{t("recalcul.panneau.exporter")}</button>
+    <a className="c3-recalcul-page" href="/recalcul-surfaces" target="_blank" rel="noopener">{t("recalcul.panneau.ouvrir")}</a>
+  </SectionPliable>;
+}
+
+function Attestation({bilan,modele}:{bilan:Bilan;modele:Modele}) {
   const [nom,signer] = useState("");
   const [date,dater] = useState("");
   const {parts,categories,comparaisons} = bilan;
+  const sources = [...new Set(parts.map(p=>p.source))];
   const lignes = [...parts.map(detail),
     ...new Set(parts.flatMap(p=>p.texte ? ["Texte cité · "+p.source+" · « "+p.texte+" »"] : [])),...categories.map(c=>c.categorie+" · "+afficher(c.total)+" m²"),
     ...comparaisons.map(c=>[c.document,c.source,c.categorie,"Cité "+afficher(c.surface)+" m²","Maquette "+afficher(c.maquette)+" m²","Écart "+afficher(c.ecart)+" m²"].join(" · "))];
   return <>
-    <h3>Source du métré</h3>
-    <p translate="no">{[...new Set(parts.map(p=>p.source))].join(" · ") || "—"}</p>
-    <h3>Comparaisons</h3>
+    <SectionPliable nom="surfaces-sources" titre={t("recalcul.panneau.source-metre")} resume={tn("recalcul.panneau.sources",sources.length)}>
+      <p translate="no">{sources.join(" · ") || "—"}</p>
+    </SectionPliable>
+    <SectionPliable nom="surfaces-comparaisons" titre={t("recalcul.panneau.comparaisons")} resume={comparaisons.length ? tn("recalcul.panneau.ecarts",comparaisons.filter(c=>c.ecart).length) : "Non évaluées"}>
     {comparaisons.map(c=><p key={c.cle}><span translate="no">{c.categorie} · {c.source}</span> · {afficher(c.ecart)} m²</p>)}
     {!comparaisons.length && <p>Non évaluées</p>}
+    </SectionPliable>
+    <Recalcul modele={modele} bilan={bilan}/>
     <label>Nom et qualité du signataire<input value={nom} onChange={e=>signer(e.target.value)}/></label>
     <label>Date<input type="date" value={date} onChange={e=>dater(e.target.value)}/></label>
     <p>Le document laisse un espace pour la signature.</p>
     <button disabled={!nom.trim() || !date || !parts.length || categories.some(c=>c.total===null)}
       onClick={()=>exporter("attestation.html",documentSurfaces("Attestation des surfaces",[...lignes,nom,date],"<h2>Signature</h2>"))}>Préparer l’attestation à signer</button>
-    <button disabled={!lignes.length} onClick={()=>exporter("metre.json",JSON.stringify({uniteLongueur:"m",uniteSurface:"m²",...bilan},null,2),"application/json")}>Exporter le relevé de calcul</button>
   </>;
 }
 
@@ -148,7 +174,7 @@ export function SurfacesC3({modele,lecture,appliquer,onglet,ouvrir,plancheId}:{p
       {bilan.parts.map(p=><article key={p.cle}><span translate="no">{detail(p)}</span>{retirer(p.cle)}</article>)}
     </>}
     {onglet===2 && <PlanSurfaces parts={bilan.parts} niveaux={niveaux}/>}
-    {onglet===3 && <Attestation bilan={bilan}/>}
+    {onglet===3 && <Attestation bilan={bilan} modele={modele}/>}
     </section>
     {plancheId && onglet===1 && <UrbanismeC3 key={plancheId} plancheId={plancheId} modele={modele} lecture={lecture} appliquer={appliquer}/>}
   </div>;
