@@ -68,5 +68,10 @@ commande est propre à Fadi, hors catalogue (exclue nommément du contrôle du c
 - **Sans carte** : le .glb téléchargé et la lecture ouverte avant tout calcul. Le fichier hors ligne porte celle de l'auteur.
 - **Face peinte avancée de 3 mm** devant l'ouvrage du même plan, dans la scène seulement : sans cela, les deux se
   mêlaient à l'écran. Le dessin ne change pas.
+- **Bords fermés** (X-389), dans la scène seulement : sans cela, des lignes pointillées sombres suivaient les murs sous les
+  dalles et les bords des façades. Trois gestes : un ouvrage opaque au ras d'une dalle qu'il dépasse s'arrête 5 cm plus bas,
+  dans l'épaisseur de la dalle (une plaque encastrée reste visible) ; les triangles entièrement collés à un autre ouvrage
+  opaque ne sont pas écrits ; une arête longue reçoit les sommets des surfaces voisines du même plan. Dans un logiciel qui
+  relit le .glb, un ouvrage isolé de ses voisins peut donc montrer une face ouverte là où il les touchait.
 - **Arrivée** : le bâtiment se cadre dans la place que laissent le titre et la colonne des plans (largeur utile au
   téléphone) ; le plan de vol et les textes ne bougent pas.

@@ -43,18 +43,18 @@ function composer(a: readonly number[], n: Json): number[] {
 
 const appliquer = (m: readonly number[], x: number, y: number, z: number): P => [m[0]! * x + m[4]! * y + m[8]! * z + m[12]!, m[1]! * x + m[5]! * y + m[9]! * z + m[13]!, m[2]! * x + m[6]! * y + m[10]! * z + m[14]!];
 
-/** Chaque maillage posé, avec sa matrice dans le repère de la Planche. */
-function* posesDe(json: Json): Generator<{ readonly noeud: Json; readonly matrice: readonly number[] }> {
+/** Chaque maillage posé, avec sa matrice dans le repère de la Planche. `situe` : lu d'une source géographique, ou posé dessous. */
+function* posesDe(json: Json): Generator<{ readonly noeud: Json; readonly matrice: readonly number[]; readonly situe: boolean }> {
   const noeuds = (json["nodes"] ?? []) as Json[];
-  function* parcourir(i: number, m: readonly number[], profondeur: number): Generator<{ noeud: Json; matrice: readonly number[] }> {
+  function* parcourir(i: number, m: readonly number[], profondeur: number, dessus: boolean): Generator<{ noeud: Json; matrice: readonly number[]; situe: boolean }> {
     const n = noeuds[i];
     if (!n || profondeur > 40) return;
-    const w = composer(m, n);
-    if (typeof n["mesh"] === "number") yield { noeud: n, matrice: w };
-    for (const c of (n["children"] ?? []) as number[]) yield* parcourir(c, w, profondeur + 1);
+    const w = composer(m, n), situe = dessus || n["extras"]?.["situe"] === true;
+    if (typeof n["mesh"] === "number") yield { noeud: n, matrice: w, situe };
+    for (const c of (n["children"] ?? []) as number[]) yield* parcourir(c, w, profondeur + 1, situe);
   }
   for (const s of (json["scenes"] ?? []) as Json[])
-    for (const r of (s["nodes"] ?? []) as number[]) for (const c of (noeuds[r]?.["children"] ?? []) as number[]) yield* parcourir(c, IDENTITE, 1);
+    for (const r of (s["nodes"] ?? []) as number[]) for (const c of (noeuds[r]?.["children"] ?? []) as number[]) yield* parcourir(c, IDENTITE, 1, false);
 }
 
 function* trianglesDe(json: Json, tableaux: readonly Tableau[], mesh: number, m: readonly number[], garder?: (primitive: Json) => boolean): Generator<Triangle> {
@@ -465,4 +465,332 @@ export function coupesDesEtages(json: Json, tableaux: readonly Tableau[], etages
     const dalles = [...dessous].filter(([, a]) => a >= PART_DALLE * plancher).map(([z]) => z);
     return dalles.length ? Math.min(...dalles) / 1000 - JEU_COUPE : null;
   });
+}
+
+/** Un ouvrage qui affleure s'arrête 5 cm sous la surface qu'il traverse, ou à la moitié de l'épaisseur traversée si elle est plus fine. */
+const RETRAIT = 0.05;
+/** Un ouvrage dépasse un autre s'il sort de sa hauteur d'au moins 1 cm, vers le haut ou vers le bas. */
+const DEPASSE = 0.01;
+/** Un sommet recule si l'autre surface le dépasse de 5 mm tout autour ; au bord, il tient la jonction avec ses voisins. */
+const AUTOUR = [0, 1, 2, 3, 4, 5, 6, 7].map((k): P2 => [0.005 * Math.cos((k * Math.PI) / 4), 0.005 * Math.sin((k * Math.PI) / 4)]);
+
+const dansTriangle = (q: P2, [a, b, c]: readonly P2[]): boolean => {
+  const cote = (u: P2, v: P2) => (v[0] - u[0]) * (q[1] - u[1]) - (v[1] - u[1]) * (q[0] - u[0]);
+  const x = cote(a!, b!), y = cote(b!, c!), z = cote(c!, a!);
+  return (x >= -1e-9 && y >= -1e-9 && z >= -1e-9) || (x <= 1e-9 && y <= 1e-9 && z <= 1e-9);
+};
+
+const estOpaque = (json: Json) => (pr: Json): boolean => ((json["materials"] as Json[] | undefined)?.[pr["material"] as number]?.["alphaMode"] ?? "OPAQUE") === "OPAQUE";
+
+/**
+ * Un ouvrage qui en dépasse un autre et s'arrête à sa surface (un mur du sous-sol au ras du dessus de la dalle) montre son
+ * chant par points tout autour. Si sa face horizontale est entièrement recouverte, elle s'arrête plus bas, dans l'épaisseur
+ * traversée : seule la dalle se voit. Un ouvrage contenu dans l'épaisseur de l'autre (une plaque encastrée) n'est jamais
+ * caché ; un vitrage ou un objet situé ne cache rien. Rend le nombre de faces reculées.
+ */
+export function reculerFacesTraversantes(json: Json, tableaux: readonly Tableau[]): { readonly tableaux: Tableau[]; readonly reculees: number } {
+  const sortie = tableaux.slice();
+  const poses = [...posesDe(json)];
+  const emplois = new Map<number, number>();
+  for (const p of poses) emplois.set(p.noeud["mesh"] as number, (emplois.get(p.noeud["mesh"] as number) ?? 0) + 1);
+  const surfaces = new SurfacesParPlan();
+  const poseDe = new Map<Triangle, number>();
+  const hauteurs: { bas: number; haut: number }[] = [];
+  const faces: { readonly pose: number; readonly z: number; readonly sens: number; readonly triangles: Triangle[] }[] = [];
+  poses.forEach((p, i) => {
+    const h = { bas: Infinity, haut: -Infinity };
+    hauteurs.push(h);
+    if ((p.noeud["name"] === NOM_GEOMETRIE_LIBRE && !p.noeud["extras"]) || p.situe) return;
+    // Une face recule dans le repère de son maillage : un maillage posé plusieurs fois ou tourné reste tel quel.
+    const mobile = emplois.get(p.noeud["mesh"] as number) === 1 && IDENTITE.every((v, k) => p.matrice[k] === v);
+    const plans = new Map<string, (typeof faces)[number]>();
+    for (const t of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice))
+      for (const q of t.s) {
+        if (q[2] < h.bas) h.bas = q[2];
+        if (q[2] > h.haut) h.haut = q[2];
+      }
+    for (const t of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice, estOpaque(json))) {
+      if (Math.abs(t.n[2]) < COS_PARALLELE) continue;
+      poseDe.set(t, i);
+      surfaces.ajouter(t, -1);
+      if (!mobile) continue;
+      const sens = Math.sign(t.n[2]), cle = `${sens},${Math.round(t.s[0][2] * 1000)}`;
+      const f = plans.get(cle);
+      if (f) f.triangles.push(t);
+      else plans.set(cle, { pose: i, z: t.s[0][2], sens, triangles: [t] });
+    }
+    faces.push(...plans.values());
+  });
+  const epaisseurDerriere = (pose: number, z: number, sens: number): number => (sens > 0 ? z - hauteurs[pose]!.bas : hauteurs[pose]!.haut - z);
+  const depasse = (a: number, b: number): boolean => hauteurs[a]!.bas < hauteurs[b]!.bas - DEPASSE || hauteurs[a]!.haut > hauteurs[b]!.haut + DEPASSE;
+  const reculees = new Set<Triangle>();
+  const reculs = new Map<number, { readonly recul: number; readonly sommets: Set<string> }[]>();
+  const cleDe = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  let nombre = 0;
+  // Les plus petites d'abord : de deux faces qui se recouvrent, la plus grande reste.
+  const triees = faces.map((f) => ({ f, aire: f.triangles.reduce((s, t) => s + t.aire, 0) })).sort((a, b) => a.aire - b.aire);
+  for (const { f } of triees) {
+    const sommets = new Set<string>();
+    let retrait = RETRAIT;
+    const couverte = f.triangles.every((t) => {
+      const dessus = surfaces.chercher(t, 0).filter((x) => poseDe.get(x) !== f.pose && !reculees.has(x) && x.n[2] * f.sens > 0 && depasse(f.pose, poseDe.get(x)!));
+      for (const x of dessus) retrait = Math.min(retrait, epaisseurDerriere(poseDe.get(x)!, f.z, f.sens) / 2);
+      const masques = dessus.map((x) => {
+        const q = x.s.map(([a, b]): P2 => [a, b]);
+        if (aire2(q) < 0) q.reverse();
+        return { t: q, boite: boiteDe(q) };
+      });
+      if (!masques.length) return false;
+      const p = t.s.map(([a, b]): P2 => [a, b]);
+      const reste = horsDesMasques(aire2(p) < 0 ? p.reverse() : p, masques);
+      if (!Array.isArray(reste) || reste.length) return false;
+      for (const [x, y, z] of t.s) if (AUTOUR.every(([a, b]) => masques.some((m) => dansTriangle([x + a, y + b], m.t)))) sommets.add(cleDe(x, y, z));
+      return true;
+    });
+    if (!couverte) continue;
+    for (const t of f.triangles) reculees.add(t);
+    if (!sommets.size) continue;
+    const mesh = poses[f.pose]!.noeud["mesh"] as number;
+    reculs.set(mesh, [...(reculs.get(mesh) ?? []), { recul: retrait * f.sens, sommets }]);
+    nombre++;
+  }
+  for (const [mesh, l] of reculs)
+    for (const pr of (json["meshes"] as Json[])[mesh]!["primitives"] as Json[]) {
+      const ip = (pr["attributes"] as Json)["POSITION"] as number, p = tableaux[ip]!, r = Float32Array.from(p);
+      for (let k = 0; k < p.length; k += 3) for (const { recul, sommets } of l) if (sommets.has(cleDe(p[k]!, p[k + 1]!, p[k + 2]!))) r[k + 2]! -= recul;
+      sortie[ip] = r;
+    }
+  return { tableaux: sortie, reculees: nombre };
+}
+
+/**
+ * Retire d'un ouvrage opaque les triangles entièrement collés à d'autres ouvrages opaques (le chant d'une dalle contre la
+ * façade) : personne ne les voit, mais leur bord perce par points entre les surfaces voisines. Un vitrage ne cache rien, une
+ * face libre n'est pas un ouvrage, un objet situé manque dans la copie sans position : leurs contacts restent. Rend le
+ * nombre de triangles retirés.
+ */
+export function retirerContacts(json: Json, tableaux: readonly Tableau[]): { readonly tableaux: Tableau[]; readonly retires: number } {
+  const sortie = tableaux.slice();
+  const opaque = estOpaque(json);
+  const toutes = [...posesDe(json)], emplois = new Map<number, number>();
+  for (const p of toutes) emplois.set(p.noeud["mesh"] as number, (emplois.get(p.noeud["mesh"] as number) ?? 0) + 1);
+  const poses = toutes.filter((p) => !(p.noeud["name"] === NOM_GEOMETRIE_LIBRE && !p.noeud["extras"]) && !p.situe);
+  const surfaces = new SurfacesParPlan();
+  const poseDe = new Map<Triangle, number>();
+  poses.forEach((p, i) => {
+    for (const t of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice, opaque)) {
+      poseDe.set(t, i);
+      surfaces.ajouter(t, -1);
+    }
+  });
+  const cache = (t: Triangle, pose: number): boolean => {
+    const contre = surfaces.chercher(t, 0).filter((x) => poseDe.get(x) !== pose && scalaire(x.n, t.n) < 0);
+    if (!contre.length) return false;
+    const e = moins(t.s[1], t.s[0]), l = Math.hypot(...e), u: P = [e[0] / l, e[1] / l, e[2] / l], v = produit(t.n, u);
+    const plan = (q: P): P2 => [scalaire(moins(q, t.s[0]), u), scalaire(moins(q, t.s[0]), v)];
+    const reste = horsDesMasques(t.s.map(plan), contre.map((x) => {
+      const q = x.s.map(plan);
+      if (aire2(q) < 0) q.reverse();
+      return { t: q, boite: boiteDe(q) };
+    }));
+    return Array.isArray(reste) && !reste.length;
+  };
+  let retires = 0;
+  poses.forEach((pose, i) => {
+    // Un maillage posé plusieurs fois ne se touche pas partout : il reste entier.
+    if (emplois.get(pose.noeud["mesh"] as number) !== 1) return;
+    const mesh = (json["meshes"] as Json[])[pose.noeud["mesh"] as number]!;
+    for (const pr of mesh["primitives"] as Json[]) {
+      if (!opaque(pr)) continue;
+      const p = tableaux[(pr["attributes"] as Json)["POSITION"] as number]!, idx = tableaux[pr["indices"] as number]!;
+      const garder: number[] = [];
+      for (let k = 0; k + 2 < idx.length; k += 3) {
+        const ids = [idx[k]!, idx[k + 1]!, idx[k + 2]!];
+        const s = ids.map((q) => appliquer(pose.matrice, p[3 * q]!, p[3 * q + 1]!, p[3 * q + 2]!)) as unknown as [P, P, P];
+        const n = produit(moins(s[1], s[0]), moins(s[2], s[0])), l = Math.hypot(...n);
+        if (l > 1e-10 && cache({ s, n: [n[0] / l, n[1] / l, n[2] / l], aire: l / 2 }, i)) retires++;
+        else garder.push(...ids);
+      }
+      if (garder.length === idx.length) continue;
+      // Sommets encore employés seulement.
+      const rangs = new Map<number, number>();
+      sortie[pr["indices"] as number] = Uint32Array.from(garder, (x) => rangs.get(x) ?? (rangs.set(x, rangs.size), rangs.size - 1));
+      for (const a of Object.values(pr["attributes"] as Record<string, number>)) {
+        const v = tableaux[a]!, g = (3 * v.length) / p.length;
+        sortie[a] = Float32Array.from([...rangs.keys()].flatMap((x) => [...v.subarray(g * x, g * (x + 1))]));
+      }
+    }
+    // Une primitive vidée ne s'écrit pas en glTF ; un nœud sans maillage, si.
+    const restent = (mesh["primitives"] as Json[]).filter((x) => sortie[x["indices"] as number]!.length > 0);
+    if (restent.length) mesh["primitives"] = restent;
+    else delete pose.noeud["mesh"];
+  });
+  return { tableaux: sortie, retires };
+}
+
+/** Un sommet à moins de deux dixièmes de millimètre d'une arête est sur elle. */
+const SUR_ARETE = 2e-4;
+/** Deux arêtes de même direction (sinus de l'angle). */
+const SIN_ALIGNEE = 1e-3;
+
+/**
+ * Une arête longue contre plusieurs courtes laisse passer des points entre les surfaces : l'écran arrondit chaque arête à
+ * part. Chaque arête reçoit ici les sommets des surfaces du même plan qui la longent ; formes, normales et motifs ne
+ * changent pas.
+ */
+export function joindreAretes(json: Json, tableaux: readonly Tableau[]): { readonly tableaux: Tableau[]; readonly ajoutes: number } {
+  const sortie = tableaux.slice();
+  const poses = [...posesDe(json)];
+  interface Sommet {
+    readonly p: P;
+    /** Arêtes qui en partent : direction, et normale de leur surface. */
+    readonly aretes: { readonly u: P; readonly n: P }[];
+  }
+  const CASE = 0.5;
+  const sommets = new Map<string, Sommet>();
+  const grille = new Map<number, Sommet[]>();
+  // Deux cases éloignées de 65 km peuvent partager une clé : la distance à l'arête les départage.
+  const cleCase = (x: number, y: number, z: number) => ((x & 0x1ffff) * 0x20000 + (y & 0x1ffff)) * 0x20000 + (z & 0x1ffff);
+  const cleSommet = (p: P) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)},${Math.round(p[2] * 1e4)}`;
+  const noter = (p: P, vers: P, n: P) => {
+    const l = Math.hypot(...vers);
+    if (l < 1e-6) return;
+    const cle = cleSommet(p);
+    let s = sommets.get(cle);
+    if (!s) {
+      sommets.set(cle, (s = { p, aretes: [] }));
+      const g = cleCase(Math.floor(p[0] / CASE), Math.floor(p[1] / CASE), Math.floor(p[2] / CASE));
+      const c = grille.get(g);
+      if (c) c.push(s);
+      else grille.set(g, [s]);
+    }
+    const u: P = [vers[0] / l, vers[1] / l, vers[2] / l];
+    if (!s.aretes.some((d) => Math.abs(scalaire(d.u, u)) > 1 - 1e-7 && Math.abs(scalaire(d.n, n)) >= COS_PARALLELE)) s.aretes.push({ u, n });
+  };
+  for (const p of poses)
+    for (const { s, n } of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice))
+      for (let k = 0; k < 3; k++) {
+        const a = s[k]!, b = s[(k + 1) % 3]!;
+        noter(a, moins(b, a), n);
+        noter(b, moins(a, b), n);
+      }
+  interface Pose {
+    readonly t: number;
+    readonly s: Sommet;
+  }
+  const memoire = new Map<string, readonly Pose[]>();
+  /** Sommets posés sur l'arête a → b au départ d'une arête qui la longe, dans l'ordre, chacun avec sa place de 0 à 1. */
+  const longent = (a: P, b: P, cle: string): readonly Pose[] => {
+    const connu = memoire.get(cle);
+    if (connu) return connu;
+    const v = moins(b, a), l = Math.hypot(v[0], v[1], v[2]), u: P = [v[0] / l, v[1] / l, v[2] / l];
+    const r: Pose[] = [];
+    if (l > 10 * SUR_ARETE) {
+      const vues = new Set<number>();
+      const pas = Math.ceil(l / CASE);
+      // Un sommet posé sur l'arête est à moins d'un demi-pas d'un de ces points, mesuré le long de l'arête.
+      const demi = u.map((x) => (Math.abs(x) * l) / (2 * pas) + SUR_ARETE) as unknown as P;
+      for (let i = 0; i < pas; i++) {
+        const f = (i + 0.5) / pas, x = a[0] + v[0] * f, y = a[1] + v[1] * f, z = a[2] + v[2] * f;
+        for (let cx = Math.floor((x - demi[0]) / CASE); cx <= Math.floor((x + demi[0]) / CASE); cx++)
+          for (let cy = Math.floor((y - demi[1]) / CASE); cy <= Math.floor((y + demi[1]) / CASE); cy++)
+            for (let cz = Math.floor((z - demi[2]) / CASE); cz <= Math.floor((z + demi[2]) / CASE); cz++) vues.add(cleCase(cx, cy, cz));
+      }
+      for (const c of vues)
+        for (const s of grille.get(c) ?? []) {
+          const x = s.p[0] - a[0], y = s.p[1] - a[1], z = s.p[2] - a[2], t = x * u[0] + y * u[1] + z * u[2];
+          if (t < 5 * SUR_ARETE || t > l - 5 * SUR_ARETE || Math.hypot(x - t * u[0], y - t * u[1], z - t * u[2]) > SUR_ARETE) continue;
+          if (s.aretes.some((d) => Math.hypot(...produit(d.u, u)) < SIN_ALIGNEE)) r.push({ t: t / l, s });
+        }
+      r.sort((x, y) => x.t - y.t);
+    }
+    memoire.set(cle, r);
+    return r;
+  };
+  /** Ceux qui bordent une surface du plan de normale `n`. */
+  const surArete = (a: P, b: P, n: P): { readonly t: number; readonly p: P }[] => {
+    const ka = cleSommet(a), kb = cleSommet(b), l = moins(b, a), long = Math.hypot(...l);
+    const inverse = ka > kb, trouves = inverse ? longent(b, a, `${kb}/${ka}`) : longent(a, b, `${ka}/${kb}`);
+    if (!trouves.length) return [];
+    const u: P = [l[0] / long, l[1] / long, l[2] / long];
+    const r = trouves.filter(({ s }) => s.aretes.some((d) => Math.abs(scalaire(d.n, n)) >= COS_PARALLELE && Math.hypot(...produit(d.u, u)) < SIN_ALIGNEE)).map(({ t, s }) => ({ t: inverse ? 1 - t : t, p: s.p }));
+    return inverse ? r.reverse() : r;
+  };
+  let ajoutes = 0;
+  const posesParMesh = new Map<number, (readonly number[])[]>();
+  for (const p of poses) posesParMesh.set(p.noeud["mesh"] as number, [...(posesParMesh.get(p.noeud["mesh"] as number) ?? []), p.matrice]);
+  for (const [mesh, matrices] of posesParMesh)
+    for (const pr of (json["meshes"] as Json[])[mesh]!["primitives"] as Json[]) {
+      const attributs = Object.values(pr["attributes"] as Record<string, number>);
+      const ip = (pr["attributes"] as Json)["POSITION"] as number, ii = pr["indices"] as number;
+      const p = tableaux[ip]!, idx = tableaux[ii]!, nSommets = p.length / 3;
+      const largeurs = attributs.map((a) => tableaux[a]!.length / nSommets);
+      const neufs: number[][] = attributs.map(() => []);
+      const ni: number[] = [];
+      let total = nSommets;
+      const local = (k: number): P => [p[3 * k]!, p[3 * k + 1]!, p[3 * k + 2]!];
+      const fixe = matrices.length === 1 && IDENTITE.every((v, k) => matrices[0]![k] === v);
+      /** Sommets à ajouter sur l'arête i → j du triangle i, j, k, réunis pour toutes les poses du maillage. */
+      const inserer = (i: number, j: number, k: number): number[] => {
+        const places = matrices.flatMap((m) => {
+          const [a, b, c] = [i, j, k].map((q) => appliquer(m, ...local(q))) as [P, P, P];
+          const v = produit(moins(b, a), moins(c, a)), l = Math.hypot(...v);
+          return surArete(a, b, [v[0] / l, v[1] / l, v[2] / l]);
+        }).sort((x, y) => x.t - y.t);
+        const l = Math.hypot(...moins(local(j), local(i)));
+        const rangs: number[] = [];
+        let avant = -1;
+        for (const { t, p: q } of places) {
+          if ((t - avant) * l < SUR_ARETE) continue;
+          avant = t;
+          attributs.forEach((a, k) => {
+            const v = tableaux[a]!, w = largeurs[k]!;
+            for (let e = 0; e < w; e++) neufs[k]!.push(a === ip && fixe ? q[e]! : v[w * i + e]! + t * (v[w * j + e]! - v[w * i + e]!));
+          });
+          rangs.push(total++);
+        }
+        return rangs;
+      };
+      for (let t = 0; t + 2 < idx.length; t += 3) {
+        let ids = [idx[t]!, idx[t + 1]!, idx[t + 2]!];
+        const [a, b, c] = ids.map(local) as [P, P, P];
+        // Un triangle sans surface ne montre rien : il reste tel quel.
+        if (Math.hypot(...produit(moins(b, a), moins(c, a))) < 1e-9) {
+          ni.push(...ids);
+          continue;
+        }
+        let sur = [0, 1, 2].map((k) => inserer(ids[k]!, ids[(k + 1) % 3]!, ids[(k + 2) % 3]!));
+        // Le premier côté garni ouvre l'éventail depuis le sommet opposé ; les deux autres se partagent ses triangles du bord.
+        const k = sur.findIndex((x) => x.length > 0);
+        if (k < 0) {
+          ni.push(...ids);
+          continue;
+        }
+        ids = [ids[k]!, ids[(k + 1) % 3]!, ids[(k + 2) % 3]!];
+        sur = [sur[k]!, sur[(k + 1) % 3]!, sur[(k + 2) % 3]!];
+        const [A, B, C] = ids as [number, number, number];
+        const base = sur[0]!, premier = base[0]!, dernier = base[base.length - 1]!;
+        const eventail = (sommet: number, bord: readonly number[]) => {
+          for (let e = 0; e + 1 < bord.length; e++) ni.push(sommet, bord[e]!, bord[e + 1]!);
+        };
+        eventail(premier, [C, ...sur[2]!, A]);
+        eventail(C, base);
+        eventail(dernier, [B, ...sur[1]!, C]);
+      }
+      if (total === nSommets) continue;
+      ajoutes += total - nSommets;
+      attributs.forEach((a, k) => {
+        const r = new Float32Array(tableaux[a]!.length + neufs[k]!.length);
+        r.set(tableaux[a]!);
+        r.set(neufs[k]!, tableaux[a]!.length);
+        sortie[a] = r;
+      });
+      sortie[ii] = Uint32Array.from(ni);
+    }
+  return { tableaux: sortie, ajoutes };
+}
+
+/** Ferme les bords entre surfaces voisines : plus de chant ni de fond vus par points. */
+export function fermerLesBords(json: Json, tableaux: readonly Tableau[]): Tableau[] {
+  return joindreAretes(json, retirerContacts(json, reculerFacesTraversantes(json, tableaux).tableaux).tableaux).tableaux;
 }
