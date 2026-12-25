@@ -147,6 +147,54 @@ liste = (await api("/sites")).sites;
 const duProjet = await api(`/sites/${liste[0].id}`);
 check("étape 01 : parcelle cadastrale, données du site et lien au projet ; position tirée du contour converti", duProjet.parcelle?.crs === "EPSG:26191" && duProjet.parcelle.vertices.length >= 3 && duProjet.position?.hypothese === false && duProjet.liens.some((l) => l.genre === "projet"), `${duProjet.parcelle?.crs} ${JSON.stringify(duProjet.position)}`);
 
+// --- Étape 01 : « Ouvrir un site… », puis revenir à l'état d'avant (F1-012) ------------------------------------------
+const poster = async (chemin, corps) => (await page.request.post(`${BASE}${chemin}`, { data: corps })).json();
+const contour = (x, y) => [[x, y], [x + 30, y], [x + 34, y + 22], [x, y + 25]];
+const projet = await poster("/projects", { code: "P.SITE", name: "Projet du site" });
+const etape01 = async () => (await (await page.request.get(`${BASE}/projects/${projet.id}/steps/1`)).json()).site;
+const fichiers = async () => (await (await page.request.get(`${BASE}/projects/${projet.id}/parcels`)).json()).files;
+const siteA = await poster("/sites/api/sites", { fiche: { nom: "Terrain des Oliviers", lieu: "Lieu fictif" }, parcelle: { crs: "EPSG:2154", units: "m", vertices: contour(100100, 6000100) }, observations: { note: "Saisie à garder", frontContext: "open" } });
+const siteB = await poster("/sites/api/sites", { fiche: { nom: "Colline nord", lieu: "Lieu fictif" }, parcelle: { crs: "EPSG:2154", units: "m", vertices: contour(100600, 6000900) } });
+await page.goto(`${BASE}/projets/${projet.id}?module=parcours&etape=1`);
+const blocSite = async () => {
+  await page.waitForFunction(() => !!document.querySelector(".parcelle-tool iframe")?.contentDocument?.querySelector("[data-site-projet-ouvrir]"), null, { timeout: 60000 });
+  const cadre = page.frameLocator(".parcelle-tool iframe");
+  await cadre.locator("details:has([data-site-projet])").evaluateAll((ds) => ds.forEach((d) => { if (!d.open) d.querySelector(":scope > summary")?.click(); }));
+  return cadre.locator("[data-site-projet]");
+};
+const choisir = async (id) => {
+  await (await blocSite()).locator("[data-site-projet-ouvrir]").click();
+  await page.locator(`[data-ouvrir-site="${id}"] input`).check();
+  await page.locator("[data-ouvrir-site-bilan], [data-ouvrir-site-deja]").waitFor();
+};
+const validerOuverture = async (nom) => {
+  await page.locator("[data-ouvrir-site-valider]").click();
+  await page.locator("[data-site-ouvert]", { hasText: nom }).waitFor({ timeout: 20000 });
+};
+await choisir(siteA.id);
+await validerOuverture("Terrain des Oliviers");
+let s01 = await etape01();
+check("étape 01 : le site ouvert remplit la parcelle et les données", s01.parcel.vertexCount === 4 && s01.parcel.crs === "EPSG:2154" && s01.observations.note === "Saisie à garder", JSON.stringify(s01.observations));
+await choisir(siteA.id);
+check("étape 01 : site déjà suivi, sans rien de nouveau : bouton inactif, raison écrite", (await page.locator("[data-ouvrir-site-valider]").isDisabled()) && (await page.locator("[data-ouvrir-site-deja]").isVisible()));
+await page.locator(`[data-ouvrir-site="${siteB.id}"] input`).check();
+await page.locator("[data-ouvrir-site-videes]").waitFor();
+const videes = await page.locator("[data-ouvrir-site-videes] ul").innerText();
+check("étape 01 : la fenêtre nomme les saisies qui deviendraient vides", videes.includes("Observation ou hypothèse de contexte") && videes.includes("Contexte côté approche"), videes.replace(/\n/g, " | "));
+await page.screenshot({ path: `${OUT}/etape01-ouvrir-site.png` });
+await validerOuverture("Colline nord");
+s01 = await etape01();
+check("étape 01 : un autre site remplace la parcelle et vide ce qu'il ne porte pas ; l'ancienne parcelle reste", s01.observations.note === "" && (await fichiers()).length === 2);
+// Rechargée, la page offre encore le retour : l'état d'avant est gardé par le serveur.
+await page.reload();
+await (await blocSite()).locator("[data-site-projet-revenir]").click();
+await page.locator("[data-site-ouvert]", { hasText: "État d'avant remis" }).waitFor({ timeout: 20000 });
+s01 = await etape01();
+check("étape 01 : revenir remet la saisie, la parcelle et le site suivi", s01.observations.note === "Saisie à garder" && s01.observations.frontContext === "open" && (await fichiers()).length === 1 && (await api(`/sites?genre=projet&cible=${projet.id}`)).sites[0]?.id === siteA.id);
+check("étape 01 : aucun site ajouté par ces ouvertures", (await api("/sites")).sites.length === liste.length + 2);
+await blocSite();
+await page.waitForFunction(() => !document.querySelector(".parcelle-tool iframe")?.contentDocument?.querySelector("[data-site-projet-revenir]"), null, { timeout: 15000 });
+
 check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 console.log(echecs ? `${echecs} échec(s)` : "Recette Sites de projet : tout est vert.");

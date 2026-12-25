@@ -1337,6 +1337,24 @@ export const studioEtudesSites = pgTable("studio_etudes_sites", {
   index("studio_etudes_sites_reprise_par_idx").on(t.reprisePar),
 ]);
 
+/** État de l'étape 01 avant « Ouvrir un site… » : une ligne au plus par projet ; contient la position, jamais servie. */
+export const projetsSiteAvant = pgTable("projets_site_avant", {
+  projectId: text("project_id").primaryKey().references(() => projects.id, { onDelete: "cascade" }),
+  observations: jsonb("observations").$type<Record<string, unknown> | null>(),
+  parcelle: jsonb("parcelle").$type<unknown>(),
+  emprise: jsonb("emprise").$type<unknown>(),
+  transmission: jsonb("transmission").$type<Record<string, unknown> | null>(),
+  parcelleChangee: boolean("parcelle_changee").notNull(),
+  /** Fichier de « Mes parcelles » créé par l'ouverture ; `null` s'il existait déjà. */
+  fichierAjoute: text("fichier_ajoute"),
+  /** Site suivi avant, pour le compte `ouvertPar` seulement (un site appartient à un compte). */
+  siteSuivi: text("site_suivi"),
+  ouvertPar: text("ouvert_par").references(() => users.id, { onDelete: "set null" }),
+  ouvertLe: timestamp("ouvert_le", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("projets_site_avant_ouvert_par_idx").on(t.ouvertPar),
+]);
+
 /** Statuts d'une publication Studio : travail → soumis → approuve | refuse → diffuse ; retire (jamais supprimée). */
 export type StudioPublicationStatus = "travail" | "soumis" | "approuve" | "refuse" | "diffuse" | "retire";
 export type StudioPublicationAction = "creer" | "soumettre" | "approuver" | "refuser" | "diffuser" | "retirer" | "actualiser" | "remplacer";

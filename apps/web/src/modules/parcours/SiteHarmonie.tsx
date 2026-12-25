@@ -11,16 +11,21 @@
  * Le schéma est calculé par `@parcours/domain-model` sur le contour local
  * servi par l'API ; rien n'est dessiné à partir d'une parcelle inventée.
  */
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useContext, useId, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SITE_OBSERVATION_LABELS, SITE_SVG_EMPTY, fmtFr, siteLegend, siteSvg } from "@parcours/domain-model";
-import { ApiError, api, type HarmonieProposal, type ParcoursStep, type SiteObservationsInput, type SiteProjetResume, type SiteView } from "../../lib/api";
+import { ApiError, api, type HarmonieProposal, type OuvertureSite, type ParcoursStep, type SiteObservationsInput, type SiteProjetResume, type SiteView } from "../../lib/api";
 import { estMotifUniteParcelle, MOTIFS_UNITE_PARCELLE } from "../../lib/sites/messages";
 import { AvisChamp, lienAvis } from "../../lib/avis-champ";
 import { avisEcart, EcartServeur, memeContenu } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
-import { POSITION_MASQUEE } from "../../lib/access";
+import { POSITION_MASQUEE, useProjectAccess } from "../../lib/access";
+import { Icon } from "../../components/Icon";
+import { atelierClientExistant } from "../atelier/bus/atelier-client";
+import { OutilParcelleContexte } from "../projets-sources/outil-parcelle-contexte";
 import { MapTilerCard } from "./MapTilerCard";
+import { OuvrirSite, texteErreur } from "./OuvrirSite";
+import { LIBELLES_DONNEES } from "./ouverture-site";
 
 /** Les données du site telles que le formulaire les saisit (côté d'approche en texte, vide = non documenté). */
 export type ObservationsSaisies = Pick<SiteView["observations"], "approachStatus" | "priority" | "frontContext" | "backContext" | "source" | "note"> & { frontageEdge: string };
@@ -37,10 +42,6 @@ function repereDe(site: SiteView): RepereSaisi {
   return { longitude: g ? String(g.longitude) : "", latitude: g ? String(g.latitude) : "", geoSource: g?.source ?? "" };
 }
 
-const LIBELLES_OBSERVATIONS: Record<keyof ObservationsSaisies, string> = {
-  frontageEdge: "Côté d’approche étudié", approachStatus: "Nature de l’approche", priority: "Priorité du scénario", frontContext: "Contexte côté approche",
-  backContext: "Contexte à l’arrière", source: "Source / date / portée", note: "Observation ou hypothèse de contexte",
-};
 /** Avis de chaque donnée changée par quelqu'un d'autre : ce que le serveur porte maintenant, pour le dire sous sa case. */
 export function ecartsObservations(lues: ObservationsSaisies, actuelles: ObservationsSaisies): Partial<Record<keyof ObservationsSaisies, string>> {
   const lire = (k: keyof ObservationsSaisies) => {
@@ -49,8 +50,8 @@ export function ecartsObservations(lues: ObservationsSaisies, actuelles: Observa
     if (k === "frontageEdge") return `n° ${Number(v) + 1}`;
     return k === "source" || k === "note" ? v : SITE_OBSERVATION_LABELS[k].find(([x]) => x === v)?.[1] ?? v;
   };
-  const changees = (Object.keys(LIBELLES_OBSERVATIONS) as (keyof ObservationsSaisies)[]).filter((k) => lues[k] !== actuelles[k]);
-  return Object.fromEntries(changees.map((k) => [k, avisEcart(LIBELLES_OBSERVATIONS[k], lire(k))]));
+  const changees = (Object.keys(lues) as (keyof ObservationsSaisies)[]).filter((k) => lues[k] !== actuelles[k]);
+  return Object.fromEntries(changees.map((k) => [k, avisEcart(LIBELLES_DONNEES[k], lire(k))]));
 }
 const LIBELLES_REPERE: Record<keyof RepereSaisi, string> = { longitude: "Longitude WGS84", latitude: "Latitude WGS84", geoSource: "Source de localisation" };
 
@@ -348,7 +349,7 @@ export function SiteDataFold({
             <p className="h7-muted">Un point de centre ne géoréférence pas à lui seul le contour. La conversion du CRS source reste prioritaire.</p>
           </div>
         </details>
-        <SiteProjetBloc projectId={projectId} />
+        <SiteProjetBloc projectId={projectId} vue={site} />
         </>)}
       </div>
     </details>
@@ -357,15 +358,20 @@ export function SiteDataFold({
 
 /**
  * Site de projet (base dédiée, 27 novembre 2026) : l'étape 01 range sa parcelle, ses données du site et son altimétrie
- * dans un site du compte, que la Planche (menu « Sites ») et GeoData (bouton « Sites ») ouvrent ensuite.
+ * dans un site du compte, que la Planche (menu « Sites ») et GeoData (bouton « Sites ») ouvrent ensuite ; elle ouvre
+ * aussi un site créé là-bas (« Ouvrir un site… »), qui devient celui du projet.
  */
-function SiteProjetBloc({ projectId }: { projectId: string }) {
+function SiteProjetBloc({ projectId, vue }: { projectId: string; vue: SiteView }) {
+  const acces = useProjectAccess(projectId);
+  const outil = useContext(OutilParcelleContexte);
+  const [choix, setChoix] = useState(false);
   // Lecture partagée par TanStack Query : un seul appel même si le pli est remonté (recette appels-doublons).
   const cle = ["site-projet", projectId] as const;
   const client = useQueryClient();
-  const lecture = useQuery({ queryKey: cle, queryFn: () => api.getSiteProjet(projectId).then((r) => r.site), retry: false });
-  const site: SiteProjetResume | null | undefined = lecture.isPending ? undefined : lecture.isError ? null : lecture.data;
-  const setSite = (s: SiteProjetResume | null) => client.setQueryData(cle, s);
+  const lecture = useQuery({ queryKey: cle, queryFn: () => api.getSiteProjet(projectId), retry: false });
+  const site: SiteProjetResume | null | undefined = lecture.isPending ? undefined : lecture.isError ? null : lecture.data?.site;
+  const retourPossible = !!lecture.data?.retourPossible;
+  const relire = () => void client.invalidateQueries({ predicate: (q) => q.queryKey.includes(projectId) });
   const [etat, setEtat] = useState<{ texte: string; erreur: boolean } | null>(null);
   const [occupe, setOccupe] = useState(false);
   const enregistrer = () => {
@@ -374,7 +380,7 @@ function SiteProjetBloc({ projectId }: { projectId: string }) {
     api
       .enregistrerSiteProjet(projectId)
       .then((r) => {
-        setSite(r.site);
+        relire();
         setEtat({ texte: r.cree ? "Site de projet créé : la Planche et GeoData peuvent l'ouvrir (menu « Sites »)." : "Site de projet mis à jour depuis l'étape 01.", erreur: false });
       }, (e: unknown) => {
         const corps = e instanceof ApiError && e.body && typeof e.body === "object" ? e.body : null;
@@ -386,6 +392,38 @@ function SiteProjetBloc({ projectId }: { projectId: string }) {
       })
       .finally(() => setOccupe(false));
   };
+  const demander = () => {
+    setEtat(null);
+    // La parcelle en cours de saisie est rangée avant que celle du site ne prenne sa place.
+    void (outil?.enregistrerSaisie() ?? Promise.resolve()).then(() => setChoix(true), () => setEtat({ texte: "La parcelle en cours n'a pas pu être enregistrée : réessayez avant d'ouvrir un site.", erreur: true }));
+  };
+  const ouvert = (r: OuvertureSite) => {
+    setChoix(false);
+    const texte = r.parcelle === "ajoutee" ? `Site « ${r.site.nom} » ouvert : sa parcelle et ses données remplissent l'étape 01.`
+      : r.parcelle === "identique" ? `Site « ${r.site.nom} » ouvert : même parcelle, données du site reprises.`
+        : `Site « ${r.site.nom} » ouvert : il n'a pas de parcelle, celle du projet est gardée.`;
+    relire();
+    void atelierClientExistant(projectId)?.relireServeur();
+    if (r.parcelId && outil) outil.montrer(r.parcelId, texte, { libelle: "Revenir à l'état d'avant", faire: revenir });
+    else setEtat({ texte, erreur: false });
+  };
+  const revenir = () => {
+    setOccupe(true);
+    setEtat(null);
+    // Une saisie de parcelle en cours est rangée dans son fichier : le retour ne la perd pas.
+    void (outil?.enregistrerSaisie() ?? Promise.resolve()).then(() => api.revenirAvantSite(projectId)).then((r) => {
+      const texte = "État d'avant remis : parcelle, données du site, altimétrie et site suivi.";
+      relire();
+      void atelierClientExistant(projectId)?.relireServeur();
+      if (r.parcelleChangee && outil) outil.montrer(r.parcelId, texte);
+      else setEtat({ texte, erreur: false });
+    }, (e: unknown) => {
+      relire();
+      // L'avis au-dessus de l'outil reste visible quand le panneau a été remonté.
+      if (outil) outil.dire(texteErreur(e));
+      else setEtat({ texte: texteErreur(e), erreur: true });
+    }).finally(() => setOccupe(false));
+  };
   return (
     <div className="h7-site-projet" data-site-projet>
       <h4>Site de projet</h4>
@@ -394,10 +432,19 @@ function SiteProjetBloc({ projectId }: { projectId: string }) {
       </p>
       <div className="h7-actions">
         <button type="button" className="button-secondary" disabled={occupe || site === undefined} onClick={enregistrer} data-site-projet-enregistrer>
-          {site ? "Mettre à jour le site de projet" : "Enregistrer comme site de projet"}
+          <Icon name="studio-save" size={18} /> <span>{site ? "Mettre à jour le site de projet" : "Enregistrer comme site de projet"}</span>
         </button>
+        <button type="button" className="button-secondary" disabled={occupe || site === undefined || !acces.canWrite} onClick={demander} data-site-projet-ouvrir>
+          <Icon name="folder" size={18} /> <span>Ouvrir un site…</span>
+        </button>
+        {retourPossible && (
+          <button type="button" className="button-secondary" disabled={occupe || !acces.canWrite} onClick={revenir} data-site-projet-revenir>
+            <Icon name="studio-undo" size={18} /> <span>Revenir à l'état d'avant</span>
+          </button>
+        )}
       </div>
       {etat && <p className={etat.erreur ? "h7-error" : "h7-muted"} role={etat.erreur ? "alert" : "status"}>{etat.texte}</p>}
+      {choix && <OuvrirSite projectId={projectId} actuelle={vue} suivi={site?.id ?? null} onOuvert={ouvert} onClose={() => setChoix(false)} />}
     </div>
   );
 }

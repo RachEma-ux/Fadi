@@ -1718,9 +1718,15 @@ export const api = {
   copyProject: (projectId: string, name?: string) =>
     request<{ id: string; code: string; name: string; warnings: string[] }>(`/projects/${projectId}/copies`, { method: "POST", body: JSON.stringify(name ? { name } : {}) }),
   /** Site de projet (base dédiée `sites_*`) rattaché au projet pour le compte connecté, ou `null`. */
-  getSiteProjet: (projectId: string) => request<{ site: SiteProjetResume | null }>(`/projects/${projectId}/steps/1/site/site-projet`),
+  getSiteProjet: (projectId: string) => request<{ site: SiteProjetResume | null; retourPossible?: string | null }>(`/projects/${projectId}/steps/1/site/site-projet`),
   /** « Enregistrer comme site de projet » : parcelle, données du site et altimétrie de l'étape 01 rangées dans la base des sites. */
   enregistrerSiteProjet: (projectId: string) => request<{ site: SiteProjetResume | null; cree: boolean }>(`/projects/${projectId}/steps/1/site/site-projet`, { method: "POST", body: "{}" }),
+  /** « Ouvrir un site… » : la parcelle, les données et l'altimétrie d'un site du compte remplissent l'étape 01. */
+  ouvrirSiteProjet: (projectId: string, demande: { siteId: string; revisionAttendue: number }) =>
+    request<OuvertureSite>(`/projects/${projectId}/steps/1/site/site-projet/ouvrir`, { method: "POST", body: JSON.stringify(demande) }),
+  /** « Revenir à l'état d'avant » : défait la dernière ouverture d'un site. */
+  revenirAvantSite: (projectId: string) =>
+    request<{ site: SiteProjetResume | null; parcelId: string | null; parcelleChangee: boolean }>(`/projects/${projectId}/steps/1/site/site-projet/revenir`, { method: "POST", body: "{}" }),
   putSiteObservations: (projectId: string, input: SiteObservationsInput) =>
     request<ParcoursStep>(`/projects/${projectId}/steps/1/site`, { method: "PUT", body: JSON.stringify(input) }),
   /** « Collecter centre + sommets » : les altitudes reçues du service (contrôlées par le navigateur) deviennent l'altimétrie du site. */
@@ -2248,6 +2254,12 @@ export const comApi = {
 };
 
 /** Résumé d'un site de projet (base dédiée `sites_*`, 27 novembre 2026). */
+export interface OuvertureSite {
+  site: SiteProjetResume;
+  parcelle: "ajoutee" | "identique" | "absente";
+  /** Fichier de « Mes parcelles » à montrer ; `null` quand la parcelle du projet n'a pas changé. */
+  parcelId: string | null;
+}
 export interface SiteProjetResume {
   id: string;
   nom: string;
