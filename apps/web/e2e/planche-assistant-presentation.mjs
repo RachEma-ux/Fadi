@@ -142,6 +142,7 @@ async function recette(navigateur, profil) {
     assert(boutons.every((h) => h >= 44), `Cibles d'au moins 44 px : ${boutons}`);
     assert.match(await section.locator(`[data-planche-assistant-vol-changement="plan:${entree}:visee"]`).textContent(), profil.visee);
     assert((await section.locator(`[data-planche-assistant-vol-changement="plan:${rang}:texte"]`).textContent()).includes("45\u00a0m²"), "La valeur et son unité restent ensemble");
+    assert(await resume.evaluate((e) => [e, ...e.children].every((x) => x.scrollWidth <= x.clientWidth + 1)), "Le résumé, numéro d'essai compris, se lit en entier");
     await montrer("4-proposition");
     // Les trois décisions restent à l'écran, où que la liste soit défilée.
     const visibles = () => section.locator(".planche-assistant-vol-barre button").evaluateAll((l) => l.every((b) => { const r = b.getBoundingClientRect(), x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height - 4); return r.bottom <= innerHeight && !!x && b.contains(x); }));

@@ -9032,6 +9032,13 @@
   display: grid;
   gap: 0.6rem;
 }
+/* Le numéro d'essai ferme le résumé : il passe à la ligne plutôt que d'être coupé. */
+.sandbox-planche .planche-assistant-vol .planche-section-resume > .est-abregeable {
+  flex: 1 1 0;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .sandbox-planche .planche-assistant-vol p {
   margin: 0;
   overflow-wrap: anywhere;
