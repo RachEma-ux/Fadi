@@ -279,6 +279,23 @@ await page.mouse.move(milieu.x, milieu.y);
 await page.mouse.wheel(0, -120);
 check("La molette interrompt le trajet", (await transition()).affichee === null);
 
+// Un clic d'outil pendant le trajet le termine sans rien poser ; le suivant pose son point.
+await vueStandard("dessus");
+await hote.focus();
+await page.keyboard.press("l");
+const etape = () => page.evaluate(() => JSON.stringify(window.fadiPlanche.etatOutil()?.etape ?? null));
+const etapeRepos = await etape();
+await page.mouse.move(milieu.x, milieu.y);
+await page.evaluate((id) => document.querySelector(`[data-planche-scene-choisir='${id}']`).click(), a);
+await page.waitForFunction(() => window.fadiPlanche.transition().affichee !== null);
+await page.mouse.down();
+await page.mouse.up();
+check("Clic d'outil pendant le trajet : la vue arrive, aucun point posé", (await transition()).affichee === null && (await etape()) === etapeRepos, await etape());
+await page.mouse.click(milieu.x, milieu.y);
+check("Clic suivant : le point est posé", (await etape()) !== etapeRepos, await etape());
+await page.keyboard.press("Escape");
+await page.keyboard.press("Space");
+
 // Animations réduites : la scène est posée d'un coup.
 await page.emulateMedia({ reducedMotion: "reduce" });
 await vueStandard("iso");

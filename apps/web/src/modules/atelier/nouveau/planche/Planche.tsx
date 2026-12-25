@@ -456,6 +456,21 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
     }
   }, []);
 
+  /** Outil, état, dessin et sélection au dernier appui : ce qu'un geste abandonné retrouve. */
+  const avantAppuiRef = useRef<{ readonly outil: string; readonly etat: unknown; readonly modele: Modele; readonly selection: readonly string[] } | null>(null);
+  /**
+   * Geste abandonné (pointeur retiré, second doigt) : l'outil reprend l'état d'avant l'appui, rien n'est créé ni effacé, et
+   * le clic suivant n'est pas ignoré. `false` si l'outil, le dessin ou la sélection ont changé entre-temps.
+   */
+  const reprendreAvantAppui = useCallback((): boolean => {
+    const a = avantAppuiRef.current;
+    avantAppuiRef.current = null;
+    if (!a || a.outil !== outilRef.current || a.modele !== histRef.current.present.modele) return false;
+    etatMachineRef.current = a.etat;
+    if (a.selection !== selectionRef.current) setSelection(a.selection);
+    rafraichir();
+    return true;
+  }, [rafraichir, setSelection]);
   /** Envoie un événement à la machine de l'outil actif ; renvoie `true` si l'état, le modèle ou la sélection a changé. */
   const envoyer = useCallback(
     (ev: EvenementOutil): boolean => {
@@ -1501,6 +1516,7 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
     try {
       v = new VuePlanche(hote, {
         evenement: (ev) => {
+          if (ev.genre === "appui") avantAppuiRef.current = null;
           if (ev.genre === "survol" && texteRef.current?.statut === "valide") setTexte(null);
           // Saisie de texte ouverte (§4.31) : un clic dans le dessin valide le texte tapé et ferme la zone ; ce clic ne va pas
           // à l'outil (il « termine », il ne commence pas une autre annotation).
@@ -1508,7 +1524,11 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
             if (ev.genre === "clic") validerEditionRef.current();
             return;
           }
+          if (ev.genre === "appui") avantAppuiRef.current = { outil: outilRef.current, etat: etatMachineRef.current, modele: histRef.current.present.modele, selection: selectionRef.current };
           envoyer(ev);
+        },
+        abandon: (ev) => {
+          if (!reprendreAvantAppui()) envoyer(ev);
         },
         outilCamera: () => (estOutilCamera(outilRef.current) ? (outilRef.current as OutilCamera) : null),
         navigation: () => navigationRef.current,

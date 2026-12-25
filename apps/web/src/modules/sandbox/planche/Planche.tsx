@@ -2453,6 +2453,23 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
   }, [setSelection]);
 
+  /** Outil, état, dessin et sélection au dernier appui : ce qu'un geste abandonné retrouve. */
+  const avantAppuiRef = useRef<{ readonly outil: string; readonly etat: unknown; readonly modele: Modele; readonly selection: readonly string[] } | null>(null);
+  /**
+   * Geste abandonné (pointeur retiré, second doigt) : l'outil reprend l'état d'avant l'appui, rien n'est créé ni effacé, et
+   * le clic suivant n'est pas ignoré. `false` si l'outil, le dessin ou la sélection ont changé entre-temps.
+   */
+  const reprendreAvantAppui = useCallback((): boolean => {
+    const a = avantAppuiRef.current;
+    avantAppuiRef.current = null;
+    if (!a || a.outil !== outilRef.current || a.modele !== histRef.current.present.modele
+      // L'outil d'une extension garde son propre état : elle reçoit la fin du geste.
+      || lireCleOutilExtension(a.outil)) return false;
+    etatMachineRef.current = a.etat;
+    if (a.selection !== selectionRef.current) setSelection(a.selection);
+    rafraichir();
+    return true;
+  }, [rafraichir, setSelection]);
   /** Envoie un événement à la machine de l'outil actif ; renvoie `true` si l'état, le modèle ou la sélection a changé. */
   const envoyer = useCallback(
     (ev: EvenementOutil): boolean => {
@@ -4304,42 +4321,49 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   envoyerVueRef.current = envoyer;
   const rafraichirVueRef = useRef(rafraichir);
   rafraichirVueRef.current = rafraichir;
+  const reprendreAvantAppuiRef = useRef(reprendreAvantAppui);
+  reprendreAvantAppuiRef.current = reprendreAvantAppui;
   useEffect(() => {
     const hote = hoteRef.current;
     if (!hote) return;
     let v: VuePlanche;
+    const evenement = (ev: EvenementOutil, abandon = false): void => {
+      if (ev.genre === "appui") avantAppuiRef.current = null;
+      if (visiteRef.current) return;
+      // Vue éclatée : aucun point ne se lit sur la géométrie écartée.
+      if (etagesEclatesRef.current || eclatementRef.current) return;
+      const capture = captureEscalierRef.current;
+      if (capture) {
+        if (!capture.courant()) capture.finir(null);
+        else {
+          const avance = avancerCaptureEscalier(capture.etat, ev, capture.z);
+          capture.etat = avance.etat;
+          if (avance.points) capture.finir(avance.points);
+        }
+        return; // Aucun appui, survol, relâchement ni clic de capture n'atteint l'outil actif.
+      }
+      if (ev.genre === "survol" && texteRef.current?.statut === "valide") setTexte(null);
+      // Saisie de texte ouverte (§4.31) : un clic dans le dessin valide le texte tapé et ferme la zone ; ce clic ne va pas
+      // à l'outil (il « termine », il ne commence pas une autre annotation).
+      if (editionRef.current && (ev.genre === "clic" || ev.genre === "appui")) {
+        if (ev.genre === "clic") validerEditionRef.current();
+        return;
+      }
+      if (pointerAjustementRef.current(ev)) return;
+      if (pointerLoiRef.current(ev)) return;
+      if (choisirDepartCalepinageRef.current(ev)) return;
+      if (evenementCalageRef.current(ev)) return;
+      if (choisirPointNuageRef.current(ev)) return;
+      if (pointerDepliageRef.current(ev)) return;
+      if (choisirCoupeRef.current(ev)) return;
+      if (abandon && reprendreAvantAppuiRef.current()) return;
+      if (ev.genre === "appui") avantAppuiRef.current = { outil: outilRef.current, etat: etatMachineRef.current, modele: histRef.current.present.modele, selection: selectionRef.current };
+      envoyerVueRef.current(ev);
+    };
     try {
       v = new VuePlanche(hote, {
-        evenement: (ev) => {
-          if (visiteRef.current) return;
-          // Vue éclatée : aucun point ne se lit sur la géométrie écartée.
-          if (etagesEclatesRef.current || eclatementRef.current) return;
-          const capture = captureEscalierRef.current;
-          if (capture) {
-            if (!capture.courant()) capture.finir(null);
-            else {
-              const avance = avancerCaptureEscalier(capture.etat, ev, capture.z);
-              capture.etat = avance.etat;
-              if (avance.points) capture.finir(avance.points);
-            }
-            return; // Aucun appui, survol, relâchement ni clic de capture n'atteint l'outil actif.
-          }
-          if (ev.genre === "survol" && texteRef.current?.statut === "valide") setTexte(null);
-          // Saisie de texte ouverte (§4.31) : un clic dans le dessin valide le texte tapé et ferme la zone ; ce clic ne va pas
-          // à l'outil (il « termine », il ne commence pas une autre annotation).
-          if (editionRef.current && (ev.genre === "clic" || ev.genre === "appui")) {
-            if (ev.genre === "clic") validerEditionRef.current();
-            return;
-          }
-          if (pointerAjustementRef.current(ev)) return;
-          if (pointerLoiRef.current(ev)) return;
-          if (choisirDepartCalepinageRef.current(ev)) return;
-          if (evenementCalageRef.current(ev)) return;
-          if (choisirPointNuageRef.current(ev)) return;
-          if (pointerDepliageRef.current(ev)) return;
-          if (choisirCoupeRef.current(ev)) return;
-          envoyerVueRef.current(ev);
-        },
+        evenement,
+        abandon: (ev) => evenement(ev, true),
         // La capture a son propre clic de dessin ; elle ne change pas l'identité de l'outil choisi.
         outilCamera: () => (!captureEscalierRef.current && !captureAjustementRef.current && estOutilCamera(outilRef.current) ? (outilRef.current as OutilCamera) : etagesEclatesRef.current || eclatementRef.current ? "orbite" : null),
         prendreEtage: (pris) => setEtagesEclates((v) => v && { ...v, pris, avis: null }),

@@ -143,6 +143,8 @@ const INFERENCES_LINEAIRES = new Set(["axe-x", "axe-y", "axe-z", "parallele", "p
 export interface RappelsVuePlanche {
   /** Événement pointeur destiné à l'outil actif. */
   evenement(ev: EvenementOutil): void;
+  /** Geste d'outil interrompu (pointeur retiré, second doigt) : rien n'est appliqué, l'outil revient d'avant l'appui. */
+  abandon(ev: EvenementOutil & { readonly genre: "relache" }): void;
   /** Outil de caméra actif : le glisser gauche oriente la caméra au lieu d'aller à l'outil. */
   outilCamera(): OutilCamera | null;
   /** Réglages de navigation courants (D-157). */
@@ -4768,7 +4770,14 @@ export class VuePlanche {
     else this.rappels.evenement({ genre, rayon, tolerance, ecran });
   }
 
+  /** Le geste d'outil en cours est abandonné là où il était. */
+  private abandonner(p: Point2): void {
+    this.rappels.abandon({ genre: "relache", rayon: this.rayon(p), tolerance: this.tolerance(p), ecran: { x: p.x, y: p.y } });
+  }
+
   private surAppui = (e: PointerEvent): void => {
+    // Pendant un trajet, la personne ne voyait pas encore ce qu'elle viserait : l'appui termine le trajet, sans rien poser.
+    const trajet = this.transition !== null;
     this.finirTransition();
     const p = this.ecran(e);
     this.tactile = e.pointerType === "touch";
@@ -4778,8 +4787,8 @@ export class VuePlanche {
     this.canvas.setPointerCapture?.(e.pointerId);
     this.pointeurs.set(e.pointerId, p);
     if (this.pointeurs.size === 2) {
-      // Deux doigts : navigation ; l'appui d'outil en cours est relâché là où il était, sans clic.
-      if (this.geste?.genre === "outil") this.emettre("relache", this.geste.dernier);
+      // Deux doigts : navigation ; l'appui d'outil en cours est abandonné.
+      if (this.geste?.genre === "outil") this.abandonner(this.geste.dernier);
       const [a, b] = [...this.pointeurs.values()] as [Point2, Point2];
       this.geste = { genre: "deux", distance: Math.hypot(b.x - a.x, b.y - a.y), centre: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
       return;
@@ -4792,10 +4801,13 @@ export class VuePlanche {
     }
     if (e.button === 2) {
       e.preventDefault();
+      if (trajet) return;
       this.rappels.menuContextuel?.(p, this.rayon(p), this.tolerance(p));
       return;
     }
     if (e.button !== 0) return;
+    const camera = this.rappels.outilCamera();
+    if (trajet && (!camera || camera === "zoom-fenetre" || camera === "positionner-camera")) return;
     // (Cas 4, lot C4, étape 7f) Poignée de la boîte du nuage sous le pointeur : elle se glisse, l'outil ne reçoit rien.
     const coins = this.poigneesNuageEcran();
     if (coins && this.nuage) {
@@ -4808,7 +4820,6 @@ export class VuePlanche {
         return;
       }
     }
-    const camera = this.rappels.outilCamera();
     if (camera) {
       this.appuiEclate = this.eclate && !this.visiteActive && camera === "orbite" ? p : null;
       if (camera === "zoom-fenetre") this.geste = { genre: "fenetre", id: e.pointerId, depart: p, dernier: p };
@@ -4957,7 +4968,7 @@ export class VuePlanche {
     this.pointeurs.delete(e.pointerId);
     if (this.loupeEn) this.majLoupe(null);
     const g = this.geste;
-    if (g?.genre === "outil") this.emettre("relache", g.dernier);
+    if (g?.genre === "outil") this.abandonner(g.dernier);
     // Rien n'est appliqué : le cadre du zoom disparaît, la boîte du nuage revient, aucun étage n'est pris.
     if (g?.genre === "fenetre") this.majCadre(null);
     if (g?.genre === "poignee") this.dessinerNuage(this.nuage?.boite ?? null);
