@@ -4,6 +4,10 @@ Mis à jour : 2026-10-24 (UTC).
 
 ## Point de reprise
 
+- **Compte et session (2026-12-25)** : branche `claude/project-thread-jhk8tw-compte-session`, pile
+  `claude/project-thread-1sgn9b-compte-session` (`b406134d`, relue favorable) posée avec son registre complété puis reportée
+  sur `main` (`3e49da37`) : export complet du compte, effacement du travail à la date annoncée (migration 0134), aucune
+  suppression pour un compte déjà fermé sans annonce. PR **non ouverte** (après D2) ; acceptation non demandée. Suites DB-3 : CI seulement.
 - Chantier : users-management
 - Issue : [#253](https://github.com/RachEma-ux/Fadi/issues/253) (close le 2026-10-23, UM-26)
 - Branche / PR : [PR #255](https://github.com/RachEma-ux/Fadi/pull/255) **fusionnée** dans `main` le 2026-10-23 (commit `516e2f7`,
