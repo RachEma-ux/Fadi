@@ -2,8 +2,9 @@
  * Aucun accès aux annonces individuelles, aucune déduction de valeur fiscale. */
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { lireDroits, type Usage } from "@parcours/geodata-model";
+import { lireDroits, type CorrespondancesFeenway, type Usage } from "@parcours/geodata-model";
 import type { Executeur } from "../archive-fichiers.js";
+import { lireCorrespondancesFeenway } from "../correspondances.js";
 import { empreinteAttendue } from "../empreinte-fiche.js";
 import { lirePrixPublies, rattacherAgregats, type LignePrixPublie, type ObjetVille } from "./agregats.js";
 import { qualifierPrix, refusPrix, type PreuvePrix } from "./qualification.js";
@@ -22,7 +23,7 @@ const bloquer = (motif: string) => ({ etat: "bloque" as const, motif, valeur: nu
 
 /** Les droits de la version ET du registre sont nécessaires à chaque usage.
  * Le CSV archivé fait foi pour les chiffres et leur précision d'affichage. */
-export function verifierBarometre(e: Edition, usage: Usage) {
+export function verifierBarometre(e: Edition, usage: Usage, correspondances: CorrespondancesFeenway | null) {
   if (e.cle !== cleBarometre || e.statut !== "active") return bloquer("source");
   const q = qualifierPrix(e, "agregat-publie");
   if (!q.ok) return bloquer(q.motif);
@@ -35,7 +36,9 @@ export function verifierBarometre(e: Edition, usage: Usage) {
     const sha = createHash("sha256").update(e.annexe).digest("hex");
     if (!v.tableau || v.annexes?.prixPublies?.empreinte !== sha || empreinteAttendue(fiche) !== e.empreinte)
       return bloquer("edition");
-    const lecture = lirePrixPublies(e.annexe.toString("utf8"), v.libelle);
+    // Correspondances FeenWay lues en base (CPT-329) : absentes, rien n'est deviné.
+    if (!correspondances) return bloquer("correspondances");
+    const lecture = lirePrixPublies(e.annexe.toString("utf8"), v.libelle, correspondances);
     if (lecture.erreurs.length || !lecture.agregats.length) return bloquer("annexe");
     const lignes = rattacherAgregats(lecture.agregats, e.objets);
     if (!isDeepStrictEqual(lignes, e.lignes)) return bloquer("ecart-archive");
@@ -84,7 +87,7 @@ export async function lireBarometre(ex: Executeur, version: string, usage: Usage
       AND (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date >= p.revue_le
       AND (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date < p.revue_avant`,
     [cleBarometre, version]);
-  return rows.length === 1 ? verifierBarometre(rows[0]!, usage) : bloquer("version-indisponible");
+  return rows.length === 1 ? verifierBarometre(rows[0]!, usage, await lireCorrespondancesFeenway(ex)) : bloquer("version-indisponible");
 }
 
 /** Les sources fiscales, les indices et les flux amont gardent leur statut propre.

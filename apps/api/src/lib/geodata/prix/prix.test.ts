@@ -12,6 +12,7 @@ import { lirePrixPublies, rattacherAgregats } from "./agregats.js";
 import { capacitesPrixDe } from "./droits.js";
 import { cleIdempotence, ErreurPrix, liensBiensObservations, lireFichierObservations, normaliserLigne, rattacher, VERSION_ANALYSEUR_PRIX } from "./pipeline.js";
 import { celluleCsv, csv as versCsv } from "./csv.js";
+import { correspondancesFeenwayDuDossier } from "../correspondances.js";
 import { ligneBilanRegistre, lireRegistrePrix } from "./registre.js";
 
 const DOSSIER = fileURLToPath(new URL("../../../../../../docs/geodata/sources/", import.meta.url));
@@ -21,7 +22,7 @@ const geojson = JSON.parse(readFileSync(`${DOSSIER}${fiche.version.fichier}`, "u
 const objets = geojson.features.map((f: { properties: Record<string, unknown> }) => ({ code: String(f.properties["code"]), villeSource: f.properties["ville_source"] as string }));
 
 describe("agrégats publiés FeenWay (annexe prixPublies, fichier réel)", () => {
-  const lecture = lirePrixPublies(csv, fiche.version.libelle);
+  const lecture = lirePrixPublies(csv, fiche.version.libelle, correspondancesFeenwayDuDossier(DOSSIER)!);
   const lignes = rattacherAgregats(lecture.agregats, objets);
 
   it("66 lignes lues et retenues, aucune erreur ; CSV à guillemets (« 3,3M DH ») et BOM lus", () => {

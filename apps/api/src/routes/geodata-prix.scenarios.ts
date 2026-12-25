@@ -18,6 +18,7 @@ import request from "supertest";
 import { COMPOSITION_INITIALE, lireDroits, USAGES, validerGeoJSON } from "@parcours/geodata-model";
 import { codesDesObjets, ecrireVersion } from "../lib/geodata/versions.js";
 import { empreinteAttendue } from "../lib/geodata/empreinte-fiche.js";
+import { chargerFichierDans, FICHIERS_CORRESPONDANCES, lireCorrespondancesFeenway } from "../lib/geodata/correspondances.js";
 import { lignesPrixDeLaCouche, lireAnnexePrix } from "../lib/geodata/prix/agregats.js";
 import { changerStatutSource } from "../lib/geodata/prix/pipeline.js";
 import { chargerRegistrePrix } from "../lib/geodata/prix/registre.js";
@@ -70,10 +71,36 @@ async function enTransaction<T>(ctx: ContexteEssai, f: (c: import("pg").PoolClie
 
 export const chargerRegistre = (ctx: ContexteEssai) => enTransaction(ctx, (c) => chargerRegistrePrix(c, DOSSIER_SOURCES));
 
+/** Archive un fichier tel quel dans `geodata_fichiers`, comme `archiverFichiers` de la chaîne d'import. */
+async function archiverEssai(c: import("pg").PoolClient, chemin: string, octets: Buffer) {
+  await c.query(
+    `INSERT INTO geodata_fichiers (chemin, role, source_cle, type_media, taille, empreinte, contenu, archive_le, retire_le)
+     VALUES ($1, 'correspondance', NULL, 'text/csv', $2, $3, $4, now(), NULL)
+     ON CONFLICT (chemin) DO UPDATE SET taille = EXCLUDED.taille, empreinte = EXCLUDED.empreinte, contenu = EXCLUDED.contenu, archive_le = now(), retire_le = NULL`,
+    [chemin, octets.length, createHash("sha256").update(octets).digest("hex"), octets]);
+}
+
+/** Tables de correspondance réelles (CPT-328/329) : archivées puis chargées comme par `geodata-reference --archiver`. */
+export async function chargerTablesCorrespondances(ctx: ContexteEssai) {
+  return enTransaction(ctx, async (c) => {
+    const bilans = [];
+    for (const chemin of FICHIERS_CORRESPONDANCES) {
+      const octets = readFileSync(join(DOSSIER_SOURCES, chemin));
+      await archiverEssai(c, chemin, octets);
+      bilans.push(await chargerFichierDans(c, chemin, octets));
+    }
+    return bilans;
+  });
+}
+
 /** Version de la fiche FeenWay réelle, écrite comme la chaîne d'import (`geodata-reference.ts`) puis publiée. */
 export async function importerFicheFeenway(ctx: ContexteEssai) {
   const fiche = JSON.parse(readFileSync(join(DOSSIER_SOURCES, "feenway-barometre-casablanca.json"), "utf8")) as FicheSource;
-  const prix = lireAnnexePrix(fiche.version.annexes!.prixPublies!, DOSSIER_SOURCES, fiche.version.libelle);
+  // Correspondances lues en base, comme la chaîne d'import (CPT-329) : chargées d'abord.
+  await chargerTablesCorrespondances(ctx);
+  const correspondances = await lireCorrespondancesFeenway(ctx.pool);
+  assert.ok(correspondances, "correspondances FeenWay en base");
+  const prix = lireAnnexePrix(fiche.version.annexes!.prixPublies!, DOSSIER_SOURCES, fiche.version.libelle, correspondances);
   assert.equal(prix.ok, true, "empreinte de l'annexe conforme à la fiche");
   assert.deepEqual(prix.lecture.erreurs, []);
   const v = validerGeoJSON(JSON.parse(readFileSync(join(DOSSIER_SOURCES, fiche.version.fichier!), "utf8")));
@@ -806,4 +833,61 @@ export async function restaurationBase(ctx: ContexteEssai) {
   // Séquences recalées : de nouvelles lignes s'ajoutent après les identifiants restaurés.
   assert.equal(await compter(ctx, "SELECT count(*) AS n FROM geodata_prix_publications"), avant.historique.length + 1);
   assert.equal((await importer(gestion.client, "synthetique-a", versCsv([ligne("A20", 25, 1_000_000, 100)]))).status, 201);
+}
+
+/**
+ * CPT-328 / CPT-329 : tables de correspondance en base. Chargement des fichiers réels, rechargement sans effet, nouveau
+ * fichier qui remplace ses domaines en une transaction, fichier refusé qui ne touche à rien, fichier non archivé refusé ;
+ * lecture réservée à une personne connectée, domaine de la liste fermée, réponse bornée, source de chaque ligne.
+ */
+export async function correspondancesEnBase(ctx: ContexteEssai) {
+  // Base vide : rien en base, la lecture rend une liste vide (« non évaluée » à l'écran), le baromètre est bloqué.
+  assert.equal(await lireCorrespondancesFeenway(ctx.pool), null);
+  const premier = await chargerTablesCorrespondances(ctx);
+  assert.deepEqual(premier.map((b) => [b.chemin, b.etat, b.lignes]), [
+    ["correspondances/feenway-barometre-correspondances.csv", "charge", 26],
+    ["correspondances/hcp-rgph2024-douars-colonnes.csv", "charge", 22],
+  ]);
+  const charge = (await ctx.pool.query("SELECT max(charge_le) AS t FROM geodata_correspondances")).rows[0].t;
+  // Même fichier : inchangé, aucune ligne réécrite.
+  assert.deepEqual((await chargerTablesCorrespondances(ctx)).map((b) => b.etat), ["inchange", "inchange"]);
+  assert.equal(await compter(ctx, "SELECT count(*) AS n FROM geodata_correspondances"), 48);
+  assert.deepEqual((await ctx.pool.query("SELECT max(charge_le) AS t FROM geodata_correspondances")).rows[0].t, charge);
+  // Sources : celle du fichier d'origine ; une correspondance arrêtée par Fadi est « choix de Fadi ».
+  assert.equal(await compter(ctx, "SELECT count(*) AS n FROM geodata_correspondances WHERE domaine LIKE 'feenway.%' AND source <> 'choix de Fadi'"), 0);
+  assert.equal(await compter(ctx, "SELECT count(*) AS n FROM geodata_correspondances WHERE domaine = 'hcp.douars.colonne' AND source LIKE 'HCP%'"), 15);
+
+  // Nouveau fichier (synthétique) pour les douars : le domaine est remplacé en entier, les autres domaines restent.
+  const chemin = "correspondances/hcp-rgph2024-douars-colonnes.csv";
+  const nouveau = Buffer.from("domaine,cle,tableau,valeur,libelle,unite,ordre,source\nhcp.douars.colonne,colonne_essai,Tableau d'essai,,Libellé d'essai,nombre,1,choix de Fadi\n");
+  await enTransaction(ctx, async (c) => { await archiverEssai(c, chemin, nouveau); return chargerFichierDans(c, chemin, nouveau); });
+  assert.deepEqual((await ctx.pool.query("SELECT cle, tableau, libelle FROM geodata_correspondances WHERE domaine = 'hcp.douars.colonne'")).rows,
+    [{ cle: "colonne_essai", tableau: "Tableau d'essai", libelle: "Libellé d'essai" }]);
+  assert.equal(await compter(ctx, "SELECT count(*) AS n FROM geodata_correspondances WHERE domaine LIKE 'feenway.%'"), 26);
+
+  // Fichier refusé (une ligne fautive) : rien n'est écrit, la table d'avant reste entière.
+  const fautif = Buffer.from("domaine,cle,tableau,valeur,libelle,unite,ordre,source\nhcp.douars.colonne,a,T,,A,nombre,1,choix de Fadi\nhcp.douars.colonne,b,,,B,metres,2,choix de Fadi\n");
+  await assert.rejects(enTransaction(ctx, async (c) => { await archiverEssai(c, chemin, fautif); return chargerFichierDans(c, chemin, fautif); }), /fichier refusé/);
+  assert.equal(await compter(ctx, "SELECT count(*) AS n FROM geodata_correspondances WHERE domaine = 'hcp.douars.colonne' AND cle = 'colonne_essai'"), 1);
+  // Fichier absent de l'archive (ou sous une autre empreinte) : refusé.
+  const autre = Buffer.from("domaine,cle,tableau,valeur,libelle,unite,ordre,source\nhcp.douars.colonne,z,T,,Z,km,1,choix de Fadi\n");
+  await assert.rejects(enTransaction(ctx, (c) => chargerFichierDans(c, chemin, autre)), /archive/);
+  // Retour au fichier réel.
+  assert.deepEqual((await chargerTablesCorrespondances(ctx)).map((b) => b.etat), ["inchange", "charge"]);
+  assert.equal(await compter(ctx, "SELECT count(*) AS n FROM geodata_correspondances"), 48);
+
+  // Lecture : personne connectée seulement ; domaine de la liste fermée ; lignes rangées, bornées, avec leur source.
+  assert.equal((await request(ctx.app).get(`${API}/correspondances?domaine=hcp.douars.colonne`)).status, 401);
+  const { client } = await compte(ctx, "correspondances@example.com");
+  for (const d of ["", "inconnu", "feenway.type_bien;drop", "geodata_fichiers"]) {
+    assert.equal((await client.get(`${API}/correspondances?domaine=${encodeURIComponent(d)}`)).status, 400, d);
+  }
+  const r = await client.get(`${API}/correspondances?domaine=hcp.douars.colonne`);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.domaine, "hcp.douars.colonne");
+  assert.equal(r.body.lignes.length, 22);
+  assert.deepEqual(r.body.lignes[0], { domaine: "hcp.douars.colonne", cle: "marocaine", tableau: "Nationalité, état civil et état matrimonial", valeur: "", libelle: "Marocaine", unite: "pourcent", ordre: 1, source: "HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)" });
+  const f = await client.get(`${API}/correspondances?domaine=feenway.unite`);
+  assert.deepEqual(f.body.lignes.map((l: { cle: string; tableau: string; valeur: string }) => [l.cle, l.tableau, l.valeur]),
+    [["vente", "unite", "MAD"], ["vente", "unite-m2", "MAD/m2"], ["location", "unite", "MAD/mois"], ["location", "unite-m2", "MAD/m2/mois"]]);
 }

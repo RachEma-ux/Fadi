@@ -1,24 +1,27 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { fileURLToPath } from "node:url";
+import { correspondancesFeenwayDuDossier } from "../correspondances.js";
 import { empreinteAttendue } from "../empreinte-fiche.js";
 import { lirePrixPublies, rattacherAgregats } from "./agregats.js";
 import { verifierBarometre, vueVerificationBarometre } from "./barometre.js";
 
 const lire = (f: string) => readFileSync(new URL("../../../../../../docs/geodata/sources/" + f, import.meta.url));
+const C = correspondancesFeenwayDuDossier(fileURLToPath(new URL("../../../../../../docs/geodata/sources/", import.meta.url)));
 const registre = lire("prix/prix-sources.json");
 const fiche = lire("feenway-barometre-casablanca.json");
 const f = JSON.parse(fiche.toString());
 const annexe = lire(f.version.annexes.prixPublies.fichier);
 const objets = JSON.parse(lire(f.version.fichier).toString()).features.map(
   ({ properties: p }: { properties: { code: string; ville_source: string } }) => ({ code: p.code, villeSource: p.ville_source }));
-const lignes = rattacherAgregats(lirePrixPublies(annexe.toString(), f.version.libelle).agregats, objets);
+const lignes = rattacherAgregats(lirePrixPublies(annexe.toString(), f.version.libelle, C!).agregats, objets);
 const edition = {
   cle: "feenway-barometre", statut: "active", produit: "agregat-publie", fiche_geodata: f.cle,
   registre, fiche, annexe, jour: "2026-12-20", empreinte_registre: createHash("sha256").update(registre).digest("hex"),
   version: "temoin-g24", empreinte: empreinteAttendue(f), droits: f.version.droits, objets, lignes,
 };
-const verifier = (delta: Partial<typeof edition>) => verifierBarometre({ ...edition, ...delta }, "export");
+const verifier = (delta: Partial<typeof edition>) => verifierBarometre({ ...edition, ...delta }, "export", C);
 
 it("G24 conserve les prix affichés, la précision et les quartiers sans polygone", () => {
   const r = verifier({});
@@ -57,4 +60,8 @@ it("B5 sert le verdict et ses preuves sans aucun montant", () => {
   expect(vue.attribution).toBeTruthy();
   expect(JSON.stringify(vue)).not.toMatch(/prixMedian|prixM2/);
   expect(vueVerificationBarometre(verifier({ annexe: Buffer.from("x") }), null)).toEqual({ etat: "bloque", motif: "edition", edition: null });
+});
+
+it("CPT-329 : sans tables de correspondance en base, le baromètre est bloqué, rien n'est deviné", () => {
+  expect(verifierBarometre(edition, "export", null)).toMatchObject({ etat: "bloque", motif: "correspondances", valeur: null });
 });

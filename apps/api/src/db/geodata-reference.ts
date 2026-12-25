@@ -64,7 +64,7 @@ import { lireArchivesDeclarees, motifArchivesPublication, verifierAncrageManifes
 import { importerDecoupage, ligneBilanDecoupage } from "../lib/geodata/decoupage.js";
 import { lignesPrixDeLaCouche, lireAnnexePrix, type LignePrixPublie } from "../lib/geodata/prix/agregats.js";
 import { chargerRegistrePrix, ligneBilanRegistre } from "../lib/geodata/prix/registre.js";
-import { chargerCorrespondances, ligneBilanCorrespondances } from "../lib/geodata/correspondances.js";
+import { chargerCorrespondances, ligneBilanCorrespondances, lireCorrespondancesFeenway } from "../lib/geodata/correspondances.js";
 import { chargerCatalogueColorgram, ligneBilanCatalogueColorgram } from "../lib/geodata/colorgram.js";
 import { chargerChamps, ligneBilanChamps } from "../lib/geodata/champs.js";
 import { chargerRegroupements, ligneBilanRegroupements } from "../lib/geodata/registre-regroupements.js";
@@ -366,6 +366,21 @@ async function tablesCorrespondances(pool: Pool) {
   }
 }
 
+/**
+ * Correspondances FeenWay lues en base (CPT-329) pour lire une annexe de prix publiés. Absentes : l'import est refusé,
+ * rien n'est deviné.
+ */
+async function correspondancesPrixEnBase() {
+  const pool = new Pool({ connectionString: process.env["DATABASE_URL"] });
+  try {
+    const c = await lireCorrespondancesFeenway(pool);
+    if (!c) throw new Error("Correspondances FeenWay absentes de la base (geodata_correspondances) : charger d'abord les tables (geodata-reference --archiver). Rien n'est importé.");
+    return c;
+  } finally {
+    await pool.end();
+  }
+}
+
 /** Catalogue Colorgram chargé après l'archive ; une erreur est signalée sans arrêter la chaîne d'import des fiches. */
 async function catalogueColorgram(pool: Pool) {
   try {
@@ -586,7 +601,7 @@ async function importer(chemin: string, preparateur: string | null) {
   const tableauBord = lireAnnexeJson(fiche.version.annexes?.tableau, chemin, "du tableau de bord");
   // Agrégats de prix publiés (annexe `prixPublies`) : chemin contrôlé, empreinte calculée, lecture et validation
   // (`lireAgregatsFeenway` : une ligne en erreur n'est jamais retenue, ses erreurs sont rapportées dans les contrôles).
-  const prix = fiche.version.annexes?.prixPublies ? lireAnnexePrix(fiche.version.annexes.prixPublies, dirname(chemin), fiche.version.libelle) : null;
+  const prix = fiche.version.annexes?.prixPublies ? lireAnnexePrix(fiche.version.annexes.prixPublies, dirname(chemin), fiche.version.libelle, await correspondancesPrixEnBase()) : null;
   const listeConcepts = concepts ? lireConcepts(concepts.contenu) : null;
   let definitionBord: DefinitionTableauDeBord | null = null;
   if (tableauBord) {

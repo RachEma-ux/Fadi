@@ -11,6 +11,7 @@ import { parserMontant, uniteCanonique, versCentimes } from "./montants.js";
 import { estDateIso } from "./validation.js";
 import type { ValeurMarche } from "./comparaison.js";
 import { comparerTexte, type TransactionPrix, type TypeBien } from "./types.js";
+import { cleTypeBienPublie, type CorrespondancesFeenway } from "../correspondances.js";
 
 /** Nature d'un agrégat publié : produit distinct de la couche des annonces, issu d'une source unique dérivée. */
 export const NATURE_AGREGAT_PUBLIE = "agregat-publie" as const;
@@ -63,28 +64,6 @@ export const ENTETES_FEENWAY = [
 
 /** Colonnes dont la valeur est obligatoire sur chaque ligne. */
 const OBLIGATOIRES = ["city", "geographic_level", "zone", "property_type", "transaction", "listing_count", "price_unit", "area_price_unit", "source", "data_period"] as const;
-
-/** Correspondance des types de biens FeenWay (clé normalisée en minuscules) vers les types Fadi. */
-export const CORRESPONDANCE_TYPES_FEENWAY: Readonly<Record<string, TypeBien>> = {
-  appartement: "appartement", appartements: "appartement",
-  villa: "villa", villas: "villa",
-  "local commercial": "local-commercial", "locaux commerciaux": "local-commercial",
-  terrain: "terrain", terrains: "terrain",
-  bureau: "bureau", bureaux: "bureau",
-  maison: "maison", maisons: "maison",
-  studio: "studio", studios: "studio",
-  immeuble: "immeuble", immeubles: "immeuble",
-  ferme: "ferme", fermes: "ferme",
-};
-
-export const CORRESPONDANCE_TRANSACTIONS_FEENWAY: Readonly<Record<string, TransactionPrix>> = { SALE: "vente", RENT: "location" };
-export const CORRESPONDANCE_NIVEAUX_FEENWAY: Readonly<Record<string, NiveauGeoAgregat>> = { city: "ville", neighborhood: "quartier-commercial" };
-
-/** Unités attendues selon la transaction : (prix médian, prix médian au m²). */
-export const UNITES_ATTENDUES: Readonly<Record<TransactionPrix, { readonly unite: string; readonly uniteM2: string }>> = {
-  vente: { unite: "MAD", uniteM2: "MAD/m2" },
-  location: { unite: "MAD/mois", uniteM2: "MAD/m2/mois" },
-};
 
 export const CODES_ERREUR_AGREGAT = [
   "colonne-manquante",
@@ -161,10 +140,17 @@ function lireMontantPublie(
 /**
  * Lit et valide les lignes d'un baromètre FeenWay (en-tête `ENTETES_FEENWAY`) : colonnes requises, valeurs
  * obligatoires, correspondances de niveau, type et transaction, effectifs entiers non négatifs, montants non négatifs,
- * unités cohérentes avec la transaction (vente : MAD et MAD/m2 ; location : MAD/mois et MAD/m2/mois), période
+ * unités cohérentes avec la transaction, période
  * AAAA-MM-JJ/AAAA-MM-JJ, lignes en double. Une ligne en erreur n'est pas retenue ; ses erreurs sont rapportées.
+ * Les correspondances (types, transactions, niveaux, unités attendues) sont lues en base (`geodata_correspondances`,
+ * CPT-329) et reçues en paramètre : aucune n'est codée ici (D-GD-29).
  */
-export function lireAgregatsFeenway(lignes: readonly Readonly<Record<string, string>>[], meta: { readonly edition: string; readonly editeur?: string }): ResultatLectureAgregats {
+export function lireAgregatsFeenway(
+  lignes: readonly Readonly<Record<string, string>>[],
+  meta: { readonly edition: string; readonly editeur?: string },
+  correspondances: CorrespondancesFeenway,
+): ResultatLectureAgregats {
+  const { typesBien, transactions, niveaux, unites } = correspondances;
   const erreurs: ErreurAgregat[] = [];
   const presentes = new Set(lignes.flatMap((l) => Object.keys(l)));
   const manquantes = lignes.length ? ENTETES_FEENWAY.filter((c) => !presentes.has(c)) : [];
@@ -179,11 +165,11 @@ export function lireAgregatsFeenway(lignes: readonly Readonly<Record<string, str
     const v = (c: (typeof ENTETES_FEENWAY)[number]) => (l[c] ?? "").trim();
     for (const c of OBLIGATOIRES) if (!v(c)) e.push({ ligne, colonne: c, code: "valeur-obligatoire-absente" });
 
-    const niveauGeo = CORRESPONDANCE_NIVEAUX_FEENWAY[v("geographic_level")];
+    const niveauGeo = niveaux[v("geographic_level")];
     if (v("geographic_level") && !niveauGeo) e.push({ ligne, colonne: "geographic_level", code: "niveau-inconnu" });
-    const typeBien = CORRESPONDANCE_TYPES_FEENWAY[v("property_type").toLowerCase().replace(/\s+/g, " ")];
+    const typeBien = typesBien[cleTypeBienPublie(v("property_type"))];
     if (v("property_type") && !typeBien) e.push({ ligne, colonne: "property_type", code: "type-bien-inconnu" });
-    const transaction = CORRESPONDANCE_TRANSACTIONS_FEENWAY[v("transaction").toUpperCase()];
+    const transaction = transactions[v("transaction").toUpperCase()];
     if (v("transaction") && !transaction) e.push({ ligne, colonne: "transaction", code: "transaction-inconnue" });
 
     let nombreAnnonces = NaN;
@@ -201,8 +187,8 @@ export function lireAgregatsFeenway(lignes: readonly Readonly<Record<string, str
     const uniteM2 = v("area_price_unit") ? uniteCanonique(v("area_price_unit")) : null;
     if (v("price_unit") && !unite) e.push({ ligne, colonne: "price_unit", code: "unite-inconnue" });
     if (v("area_price_unit") && !uniteM2) e.push({ ligne, colonne: "area_price_unit", code: "unite-inconnue" });
-    if (transaction && unite && unite !== UNITES_ATTENDUES[transaction].unite) e.push({ ligne, colonne: "price_unit", code: "unite-incoherente" });
-    if (transaction && uniteM2 && uniteM2 !== UNITES_ATTENDUES[transaction].uniteM2) e.push({ ligne, colonne: "area_price_unit", code: "unite-incoherente" });
+    if (transaction && unite && unite !== unites[transaction].unite) e.push({ ligne, colonne: "price_unit", code: "unite-incoherente" });
+    if (transaction && uniteM2 && uniteM2 !== unites[transaction].uniteM2) e.push({ ligne, colonne: "area_price_unit", code: "unite-incoherente" });
 
     let tendance90j: number | null = null;
     if (v("trend_90d_pct")) {

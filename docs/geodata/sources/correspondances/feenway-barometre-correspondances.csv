@@ -1,0 +1,27 @@
+domaine,cle,tableau,valeur,libelle,unite,ordre,source
+feenway.type_bien,appartement,,appartement,,,1,choix de Fadi
+feenway.type_bien,appartements,,appartement,,,2,choix de Fadi
+feenway.type_bien,villa,,villa,,,3,choix de Fadi
+feenway.type_bien,villas,,villa,,,4,choix de Fadi
+feenway.type_bien,local commercial,,local-commercial,,,5,choix de Fadi
+feenway.type_bien,locaux commerciaux,,local-commercial,,,6,choix de Fadi
+feenway.type_bien,terrain,,terrain,,,7,choix de Fadi
+feenway.type_bien,terrains,,terrain,,,8,choix de Fadi
+feenway.type_bien,bureau,,bureau,,,9,choix de Fadi
+feenway.type_bien,bureaux,,bureau,,,10,choix de Fadi
+feenway.type_bien,maison,,maison,,,11,choix de Fadi
+feenway.type_bien,maisons,,maison,,,12,choix de Fadi
+feenway.type_bien,studio,,studio,,,13,choix de Fadi
+feenway.type_bien,studios,,studio,,,14,choix de Fadi
+feenway.type_bien,immeuble,,immeuble,,,15,choix de Fadi
+feenway.type_bien,immeubles,,immeuble,,,16,choix de Fadi
+feenway.type_bien,ferme,,ferme,,,17,choix de Fadi
+feenway.type_bien,fermes,,ferme,,,18,choix de Fadi
+feenway.transaction,SALE,,vente,,,19,choix de Fadi
+feenway.transaction,RENT,,location,,,20,choix de Fadi
+feenway.niveau,city,,ville,,,21,choix de Fadi
+feenway.niveau,neighborhood,,quartier-commercial,,,22,choix de Fadi
+feenway.unite,vente,unite,MAD,,,23,choix de Fadi
+feenway.unite,vente,unite-m2,MAD/m2,,,24,choix de Fadi
+feenway.unite,location,unite,MAD/mois,,,25,choix de Fadi
+feenway.unite,location,unite-m2,MAD/m2/mois,,,26,choix de Fadi

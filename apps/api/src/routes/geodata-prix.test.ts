@@ -8,7 +8,7 @@ import { afterAll, beforeEach, describe, it } from "vitest";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
-import { chaineObservations, feenwayReel, prx01BaseVide, referenceOfficielle, registreReel, restaurationBase, type ContexteEssai } from "./geodata-prix.scenarios.js";
+import { chaineObservations, correspondancesEnBase, feenwayReel, prx01BaseVide, referenceOfficielle, registreReel, restaurationBase, type ContexteEssai } from "./geodata-prix.scenarios.js";
 
 const ctx: ContexteEssai = { app: createApp(), pool, reinitialiser: () => resetTestDatabase(pool, ["projects", "sessions", "users"]) };
 // `users` en CASCADE vide aussi toutes les tables geodata_* et geodata_prix_* (sources du registre comprises).
@@ -25,6 +25,10 @@ describe("Prix immobiliers — registre des sources réel", () => {
 
 describe("Prix immobiliers — baromètre FeenWay réel (agrégat publié)", () => {
   it("66 lignes, 16 rattachées à 6141010, 50 quartiers non rattachés ; réimport sans nouvelle version ; fiche d'objet ; catégorie ; fail closed ; revue des quartiers ; suspension de la couche générique et des agrégats (PRX13) ; export attribué", () => feenwayReel(ctx), 60_000);
+});
+
+describe("Tables de correspondance en base (CPT-328 / CPT-329)", () => {
+  it("chargement des fichiers réels, rechargement inchangé, remplacement d'un domaine en une transaction, refus sans écriture, lecture connectée bornée à la liste fermée", () => correspondancesEnBase(ctx), 60_000);
 });
 
 describe("Prix immobiliers — chaîne des observations (jeux synthétiques)", () => {

@@ -493,6 +493,7 @@ export const MOTIFS_BAROMETRE: Record<string, string> = {
   annexe: "L'annexe archivée est illisible ou vide.",
   "ecart-archive": "Les lignes en base diffèrent du fichier d'origine relu.",
   "archive-invalide": "Le fichier archivé ne se relit pas.",
+  correspondances: "Les tables de correspondance du baromètre ne sont pas chargées en base.",
   statut: "La source du registre n'est pas active.",
   registre: "Le registre des sources a changé depuis sa revue.",
   revue: "La revue de la source est échue ou pas encore valable.",
