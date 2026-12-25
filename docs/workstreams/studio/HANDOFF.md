@@ -7,6 +7,9 @@ Tracer, glisser ou zoomer dans une grande étude ne redessine plus le tableau de
 - `docVue` (`VariantWorkspace.tsx`) et `PanneauQuantites` ne se refont que si le document, le niveau ou les droits changent ; changer de langue recharge la page. Une fonction passée au métré doit rester la même d'un affichage à l'autre (`gestesMetre`), sinon le tableau se redessine à chaque mouvement.
 - Mesure locale, étude fictive de 1 800 éléments, plan sur un niveau, Chromium sans carte graphique : vingt mouvements d'un tracé passent de 7,5 s de blocage à aucune tâche de plus de 50 ms. À l'ouverture, une tâche d'environ 0,4 à 0,5 s reste (premier affichage de la page).
 - Recette `studio-trace-fluide.mjs` : elle compte les redessins, elle échoue sur la version d'avant.
+## Reprise troisième tête 3D — 2026-12-25 (heure suisse 22:40)
+
+Rien à reprendre pour Studio : seule la limite connue de `IMPORT-PLANCHE.md` sur l'onglet d'une version antérieure est précisée.
 
 ## Reprise groupe C — 2026-12-22 (heure suisse 20:25)
 

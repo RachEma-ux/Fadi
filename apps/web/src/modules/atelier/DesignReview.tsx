@@ -23,6 +23,7 @@ import { TextConflictsTable } from "../programmation/TextConflicts";
 import { POSITION_MASQUEE, useProjectAccess } from "../../lib/access";
 import { LOCALE, NOMBRES } from "../../lib/i18n";
 import { accord } from "@parcours/atelier-model";
+import { IconeAtelier } from "./icones/Icone";
 
 type Tab = "synthesis" | "levels" | "rooms" | "assumptions" | "flow";
 const TABS: [Tab, string][] = [
@@ -326,13 +327,13 @@ function InlineReport({
             Replier le bilan
           </button>
           <button type="button" className="button-secondary" onClick={() => onGoto(10)}>
-            Atelier 10 ↗
+            Atelier 10 <IconeAtelier nom="ouvrir" />
           </button>
           <button type="button" className="button-secondary" disabled={refreshing} onClick={onRefresh}>
             Actualiser la revue de conception
           </button>
           <a className="button-secondary" href={api.designReportUrl(projectId)} download>
-            Rapport HTML ↓
+            Rapport HTML <IconeAtelier nom="telecharger" />
           </a>
         </div>
         <header className="v62-head">
@@ -363,7 +364,7 @@ function InlineReport({
                       <h3>{x.title}</h3>
                       <p>{x.body}</p>
                       <button type="button" className="button-secondary" onClick={() => onGoto(x.step)}>
-                        Étape {String(x.step).padStart(2, "0")} ↗
+                        Étape {String(x.step).padStart(2, "0")} <IconeAtelier nom="ouvrir" />
                       </button>
                     </article>
                   ))}
@@ -393,11 +394,11 @@ function InlineReport({
               <div className="v62-actions">
                 {plan ? (
                   <a className="button-secondary" href={api.planUrl(projectId, level)} download>
-                    Plan de lecture SVG ↓
+                    Plan de lecture SVG <IconeAtelier nom="telecharger" />
                   </a>
                 ) : (
                   <button type="button" className="button-secondary" disabled>
-                    Plan de lecture SVG ↓
+                    Plan de lecture SVG <IconeAtelier nom="telecharger" />
                   </button>
                 )}
                 <button type="button" className="button-secondary" onClick={() => onGoto(10)}>

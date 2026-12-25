@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { FAMILLES, OUTILS } from "../outils";
 import { affecterTouche, libelleTouche, raccourciDe } from "../raccourcis";
+import { IconeOutil } from "../../icones/Icone";
 
 export function RaccourcisPanneau({ ui }: { ui: EtatUi }) {
   const [filtre, setFiltre] = useState("");
@@ -38,7 +39,7 @@ export function RaccourcisPanneau({ ui }: { ui: EtatUi }) {
             const t = raccourciDe(o, ui.raccourcis);
             return (
               <tr key={o.id}>
-                <th scope="row"><span aria-hidden="true">{o.picto}</span> {o.libelle} <span className="palette-famille">{FAMILLES[o.famille]}</span></th>
+                <th scope="row"><IconeOutil id={o.id} /> {o.libelle} <span className="palette-famille">{FAMILLES[o.famille]}</span></th>
                 <td>
                   <input
                     className="raccourci-touche"

@@ -5,8 +5,8 @@
  * - Position du soleil par l'algorithme de référence de la NOAA (Solar Calculator, d'après J. Meeus, « Astronomical
  *   Algorithms », 1991) : déclinaison, équation du temps, angle horaire, hauteur et azimut ; précision de l'ordre du
  *   centième de degré entre 1901 et 2099 (sans réfraction atmosphérique : la hauteur est géométrique).
- * - Heure légale (n° 105) : le décalage du fuseau par rapport à UTC est **fourni** par l'interface (lu dans la base des
- *   fuseaux du navigateur) ; sans décalage, l'heure donnée est l'heure solaire vraie du lieu, comme avant le lot 5.
+ * - Heure légale (n° 105) : le décalage du fuseau par rapport à UTC est **fourni** par l'interface (table du serveur pour
+ *   la Planche, base des fuseaux du navigateur pour Studio 05) ; sans décalage, l'heure donnée est l'heure solaire vraie du lieu, comme avant le lot 5.
  * - Course solaire et masques depuis un point (n° 110) : trois courses (équinoxe de mars, solstices de juin et de
  *   décembre), heure par heure à pas fin, et silhouette des masques formée par les objets de la Planche seulement — le
  *   relief et les bâtiments non modélisés ne sont pas fournis (non évalués).
@@ -82,9 +82,12 @@ export interface DemandeSoleil {
 export interface PositionSoleil {
   /** Hauteur géométrique au-dessus de l'horizon (degrés). */
   readonly hauteur: number;
-  /** Azimut depuis le nord vrai, vers l'est (0 à 360). */
-  readonly azimut: number;
-  /** Direction **vers** le soleil dans le repère du dessin (unitaire). */
+  /** Azimut depuis le nord vrai, vers l'est (0 à 360) ; `null` = non évalué : à un pôle, ou soleil au zénith, il n'existe pas. */
+  readonly azimut: number | null;
+  /**
+   * Direction **vers** le soleil dans le repère du dessin (unitaire), toujours calculée. À un pôle, le nord du dessin est
+   * compté depuis le méridien du lieu : à midi solaire, le soleil est au sud au pôle Nord, au nord au pôle Sud.
+   */
   readonly direction: Vec3;
   /** Heure solaire vraie du lieu (décimale). */
   readonly heureSolaire: number;
@@ -99,6 +102,19 @@ export interface PositionSoleil {
 /** Heure solaire vraie (décimale) d'une heure légale, d'après le fuseau, la longitude et l'équation du temps. */
 export const heureSolaireVraie = (heureLegale: number, decalageMinutes: number, longitude: number, equationTemps: number): number =>
   modulo(heureLegale * 60 + equationTemps + 4 * longitude - decalageMinutes, 1440) / 60;
+
+/** Latitude d'un pôle : toutes les directions y sont le sud (ou le nord), l'azimut du soleil n'y est pas défini. */
+export const auPole = (latitude: number): boolean => Math.abs(latitude) >= 90 - 1e-9;
+
+/** Azimut (0 à 360, depuis le nord vrai) d'une direction du dessin, pour lire une silhouette ; sans valeur à la verticale. */
+export const azimutDeDirection = (direction: Vec3, nord = 0): number => modulo(deg(Math.atan2(direction.x, direction.y)) - nord, 360);
+
+/**
+ * Fuseau d'un lieu (nom IANA « Région/Ville », ou « UTC »). Refusés : les abréviations, qui désignent plusieurs heures
+ * (« CST » : Chicago, Shanghai ou La Havane ; « IST » : Inde, Irlande ou Israël), et les décalages signés (« +05:30 »,
+ * « Etc/GMT+5 », dont le signe est inversé), qui ignorent les changements d'heure.
+ */
+export const estFuseauLieu = (zone: string): boolean => zone === "UTC" || (/^[A-Za-z][A-Za-z_-]*(?:\/[A-Za-z][A-Za-z0-9_-]*)+$/.test(zone) && !/^etc\//i.test(zone));
 
 /** Position du soleil (n° 77, 105). L'heure légale n'est employée que si le décalage **et** la longitude sont connus. */
 export function positionSoleil(d: DemandeSoleil): PositionSoleil {
@@ -115,19 +131,19 @@ export function positionSoleil(d: DemandeSoleil): PositionSoleil {
   const cosZ = Math.max(-1, Math.min(1, Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(angleHoraire * RAD)));
   const zenith = Math.acos(cosZ);
   const denominateur = Math.cos(lat) * Math.sin(zenith);
-  let azimut: number;
-  // Aux pôles, limite le long du méridien de référence : à midi le soleil
-  // est au sud au pôle Nord et au nord au pôle Sud.
-  if (Math.abs(d.latitude) === 90) azimut = modulo(d.latitude > 0 ? 180 + angleHoraire : -angleHoraire, 360);
-  else if (Math.abs(denominateur) < 1e-12) azimut = d.latitude >= 0 ? 180 : 0;
+  let azimut: number | null;
+  if (auPole(d.latitude) || Math.abs(denominateur) < 1e-12) azimut = null;
   else {
     const a = deg(Math.acos(Math.max(-1, Math.min(1, (Math.sin(lat) * Math.cos(zenith) - Math.sin(dec)) / denominateur))));
     azimut = angleHoraire > 0 ? modulo(a + 180, 360) : modulo(540 - a, 360);
   }
   const hauteur = 90 - deg(zenith);
-  const az = (azimut + (d.nord ?? 0)) * RAD;
-  const h = hauteur * RAD;
-  return { hauteur, azimut, direction: { x: Math.sin(az) * Math.cos(h), y: Math.cos(az) * Math.cos(h), z: Math.sin(h) }, heureSolaire, equationTemps, declinaison, legale };
+  // Est, nord et haut d'après l'angle horaire : la direction existe toujours, même quand l'azimut n'existe pas.
+  const est = -Math.cos(dec) * Math.sin(angleHoraire * RAD);
+  const versNord = Math.sin(dec) * Math.cos(lat) - Math.cos(dec) * Math.cos(angleHoraire * RAD) * Math.sin(lat);
+  const n = (d.nord ?? 0) * RAD;
+  const direction = { x: est * Math.cos(n) + versNord * Math.sin(n), y: versNord * Math.cos(n) - est * Math.sin(n), z: cosZ };
+  return { hauteur, azimut, direction, heureSolaire, equationTemps, declinaison, legale };
 }
 
 // ——————————————————————————————————————————————————————————————— Course solaire et masques (n° 110)
@@ -333,6 +349,17 @@ export function estMasque(s: SilhouetteMasques, azimut: number, hauteur: number)
   return liste.some(([lo, hi]) => hauteur >= lo && hauteur < hi);
 }
 
+/**
+ * Heure civile touchée par un changement d'heure : « sautee » (elle n'existe pas, aucun instant) ou « repetee » (elle
+ * existe deux fois, deux instants). Le calcul le signale toujours avec son motif, jamais en silence.
+ */
+export type MotifHeureCivile = "sautee" | "repetee";
+export interface ChangementHeureCivile { readonly mois: number; readonly jour: number; readonly heure: number; readonly motif: MotifHeureCivile }
+
+/** Motif d'une heure civile d'après ses instants : `null` pour une heure ordinaire (un seul instant). */
+export const motifHeureCivile = (instants: readonly unknown[]): MotifHeureCivile | null =>
+  instants.length === 0 ? "sautee" : instants.length > 1 ? "repetee" : null;
+
 export interface PointCourse {
   /** Heure (décimale) : légale si la course l'est, sinon solaire. */
   readonly heure: number;
@@ -357,6 +384,8 @@ export interface ResultatCourseSolaire {
   readonly legale: boolean;
   readonly silhouette: SilhouetteMasques;
   readonly courses: readonly CourseDuJour[];
+  /** (F17) Heures civiles sautées (exclues) ou répétées (premier instant tracé), toujours signalées. */
+  readonly changementsHeure?: readonly ChangementHeureCivile[];
 }
 
 /** Dates des trois courses (choix Fadi : le 21 de mars, juin et décembre, dates usuelles des diagrammes solaires). */
@@ -379,20 +408,34 @@ export function courseSolaire(o: {
   readonly longitude?: number | null;
   readonly nord?: number;
   readonly decalage?: ((mois: number, jour: number, heure: number) => number | null) | null;
+  /** (F17) Décalages de chaque instant d'une heure civile (table du serveur) ; prend le pas sur `decalage`. */
+  readonly decalages?: ((mois: number, jour: number, heure: number) => readonly number[] | null) | null;
   /** (F17, lot 2) Journée choisie au calendrier, ajoutée en quatrième course si elle diffère des trois dates fixes. */
   readonly journee?: { readonly mois: number; readonly jour: number } | null;
 }): ResultatCourseSolaire {
   const silhouette = silhouetteMasques(o.point, o.maillages, o.nord ?? 0);
   let legale = false;
+  const changementsHeure: ChangementHeureCivile[] = [];
   const j = o.journee && !DATES_COURSES.some((d) => d.mois === o.journee!.mois && d.jour === o.journee!.jour) ? { ...o.journee, choisie: true } : null;
   const courses = [...DATES_COURSES.map((d) => ({ ...d, choisie: false })), ...(j ? [j] : [])].map(({ mois, jour, choisie }) => {
     const points: PointCourse[] = [];
     for (let minute = 0; minute <= 1440; minute += PAS_COURSE_MINUTES) {
       const heure = minute / 60;
-      const dec = o.decalage?.(mois, jour, heure) ?? null;
+      // (F17) Heure sautée : point exclu ; heure répétée : premier instant tracé (les points sont rangés par heure civile).
+      // Les deux cas sont signalés avec leur motif.
+      let dec: number | null;
+      if (o.decalages) {
+        const ds = o.decalages(mois, jour, heure);
+        if (!ds) continue;
+        const motif = motifHeureCivile(ds);
+        if (motif) changementsHeure.push({ mois, jour, heure, motif });
+        if (ds.length === 0) continue;
+        dec = Math.max(...ds);
+      } else dec = o.decalage?.(mois, jour, heure) ?? null;
       const s = positionSoleil({ annee: o.annee, mois, jour, heure, decalageMinutes: dec, latitude: o.latitude, longitude: o.longitude ?? null });
       legale = legale || s.legale;
       if (s.hauteur <= 0) continue;
+      if (s.azimut === null) continue;
       points.push({ heure, azimut: s.azimut, hauteur: s.hauteur, masque: estMasque(silhouette, s.azimut, s.hauteur) });
     }
     const masquees: { de: number; a: number }[] = [];
@@ -404,7 +447,7 @@ export function courseSolaire(o: {
     }
     return { mois, jour, points, masquees, ...(choisie ? { choisie: true } : {}) };
   });
-  return { point: o.point, legale, silhouette, courses };
+  return { point: o.point, legale, silhouette, courses, ...(o.decalages ? { changementsHeure } : {}) };
 }
 
 /** Heure décimale écrite « 10 h 40 ». */

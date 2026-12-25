@@ -36,7 +36,7 @@ import {
   translation,
 } from "./geometrie-libre.js";
 import { sommetsDeLaSelection } from "./modification-f02.js";
-import { murDeOccurrence, murIntact, mursDuModele, reconstruireMur, regenererVoisins } from "./murs.js";
+import { murDeOccurrence, murIntact, mursDuModele, reconstruireMur, regenererVoisins, texteMurVerrouille } from "./murs.js";
 import { type Vec3, add, dist, dot, len, scale, sub, v3 } from "./vecteur.js";
 
 const TOL = 1e-9;
@@ -241,6 +241,8 @@ export function etirer(m0: Modele, selection: readonly Id[], r: RegleEtirement, 
     // Mur intact posé dans le modèle : son axe s'étire et il se régénère.
     if (parent === undefined) {
       const w = murDeOccurrence(m, occ);
+      const verrou = w && texteMurVerrouille(m, w.id);
+      if (verrou && pointsOccurrence(m, occ, IDENTITE).some((p) => dist(r.appliquer(p), p) >= TOL)) throw new ErreurEtirer(verrou);
       if (w && murIntact(m, w)) {
         const pts = pointsOccurrence(m, occ, IDENTITE);
         const depl = pts.map((p) => sub(r.appliquer(p), p));

@@ -7,6 +7,7 @@
 import type { ReactNode } from "react";
 import { etatUi, type EtatUi, type NiveauAffichage } from "../etat-ui";
 import { t } from "../messages";
+import { IconeAtelier } from "../../icones/Icone";
 
 const ACCROCHAGES = ["extremite", "milieu", "centre", "perpendiculaire", "intersection", "proche", "parallele", "orthogonal", "grille"] as const;
 
@@ -35,7 +36,7 @@ export function Reglages({ ui, dessin, documents, supplement }: PropsReglages) {
   return (
     <details className="barre-reglages" data-reglages>
       <summary aria-label={t("reglages.titre")} title={t("reglages.titre")}>
-        <span aria-hidden="true">⚙</span>
+        <IconeAtelier nom="reglages" />
       </summary>
       <div className="exports-liste reglages-liste">
         {dessin && (

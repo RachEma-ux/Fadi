@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { creerFeuille, poserRevision, preparerEmissionC5, ajouterRectangle, contenuJalon, modeleVide, poserJalon, registreCompte, registreVide, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { aContenuSite, marquerSiteImporte, creerFeuille, poserRevision, preparerEmissionC5, ajouterRectangle, contenuJalon, modeleVide, poserJalon, registreCompte, registreVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -123,6 +123,17 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     expect(l.body.planches).toHaveLength(1);
     expect(l.body.planches[0]).toMatchObject({ id: "brouillon", nom: "Maison", version: 2 });
     expect(l.body.planches[0].modele).toBeUndefined();
+  });
+
+  it("STW-1069 : un onglet d'une ancienne version efface le terrain sans le dire, la Planche s'en souvient", async () => {
+    const a = await compte("planches-site@example.com");
+    const envoyer = (modele: unknown, versionBase: number) => a.put("/sandbox/planches/brouillon").send({ nom: "Maison", modele, versionBase, operations: [] }).expect(200);
+    const avec = JSON.parse(JSON.stringify(marquerSiteImporte(ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele)));
+    await envoyer(avec, 0);
+    expect((await envoyer(dessin(5), 1)).body.version).toBe(2);
+    expect(aContenuSite((await a.get("/sandbox/planches/brouillon")).body.modele as Modele)).toBe(true);
+    // Le même vieil onglet renvoie le même dessin : rien n'a changé, la version reste.
+    expect((await envoyer(dessin(5), 2)).body.version).toBe(2);
   });
 
   it("refuse un dessin illisible, un identifiant invalide et une opération d'extension non installée, sans rien écrire", async () => {

@@ -13,17 +13,17 @@
 import type { BaieMur, Mur } from "./annotations.js";
 import { controlerCotes } from "./cotes.js";
 import { type Definition, type Id, type Modele, type Occurrence, effacerEntites, modifierAnnotations, rattacherOccurrencesNiveau } from "./geometrie-libre.js";
-import { longueurAxe, murIntact, mursDuModele, reconstruireMur, regenererVoisins, reprendreAttributs, signatureGroupe } from "./murs.js";
+import { longueurAxe, murIntact, mursDuModele, reconstruireMur, refusMurVerrouille, regenererVoisins, reprendreAttributs, sansToitureDisparue, signatureGroupe, verrouMur } from "./murs.js";
 import type { Vec3 } from "./vecteur.js";
 
 /** Distance la plus courte entre la coupe et un bout du mur (m) : une moitié plus courte n'est pas un mur. */
 export const MARGE_SCINDER = 0.01;
 
-export type ErreurScinder = "absent" | "modifie" | "ferme" | "distance" | "baie" | "reconstruction";
-export type ErreurJoindre = "absent" | "meme" | "modifie" | "ferme" | "altitude" | "paralleles" | "differents" | "chevauchement" | "hors-axe" | "baie" | "longueur" | "deja" | "reconstruction";
+export type ErreurScinder = "absent" | "mur-verrouille" | "modifie" | "ferme" | "distance" | "baie" | "reconstruction";
+export type ErreurJoindre = "absent" | "mur-verrouille" | "meme" | "modifie" | "ferme" | "altitude" | "paralleles" | "differents" | "chevauchement" | "hors-axe" | "baie" | "longueur" | "deja" | "reconstruction";
 
-export type ResultatScinder = { readonly ok: true; readonly modele: Modele; readonly murs: readonly [Id, Id]; readonly cotes: readonly Id[] } | { readonly ok: false; readonly erreur: ErreurScinder; readonly baie?: Id };
-export type ResultatJoindre = { readonly ok: true; readonly modele: Modele; readonly genre: "fusion" | "prolonge" | "raccourci"; readonly mur: Id; readonly cotes: readonly Id[] } | { readonly ok: false; readonly erreur: ErreurJoindre; readonly baie?: Id };
+export type ResultatScinder = { readonly ok: true; readonly modele: Modele; readonly murs: readonly [Id, Id]; readonly cotes: readonly Id[] } | { readonly ok: false; readonly erreur: ErreurScinder; readonly baie?: Id; readonly mur?: Id };
+export type ResultatJoindre = { readonly ok: true; readonly modele: Modele; readonly genre: "fusion" | "prolonge" | "raccourci"; readonly mur: Id; readonly cotes: readonly Id[] } | { readonly ok: false; readonly erreur: ErreurJoindre; readonly baie?: Id; readonly mur?: Id };
 
 type P = { readonly x: number; readonly y: number };
 const sous = (a: P, b: P): P => ({ x: a.x - b.x, y: a.y - b.y });
@@ -85,13 +85,15 @@ function construireAvec(m: Modele, id: Id, ancienne: Occurrence | undefined, anc
 const avecBaies = <T extends Omit<Mur, "baies">>(w: T, baies: readonly BaieMur[]): T & { baies?: readonly BaieMur[] } => (baies.length ? { ...w, baies } : w);
 
 /**
- * Scinde un mur ouvert à `distance` (m) du début de son axe. Refusé : mur absent, modifié à la main ou verrouillé (sa
+ * Scinde un mur ouvert à `distance` (m) du début de son axe. Refusé : mur absent, verrouillé ou modifié à la main (sa
  * reconstruction perdrait la modification), mur fermé, coupe à moins de `MARGE_SCINDER` d'un bout, coupe dans une baie ou à moins de `MARGE_SCINDER` de son bord.
  */
-export function scinderMur(m: Modele, id: Id, distance: number): ResultatScinder {
+export function scinderMur(dessin: Modele, id: Id, distance: number): ResultatScinder {
+  const m = sansToitureDisparue(dessin, [id]);
   const w = m.annotations?.murs?.[id];
   const ancienne = w ? m.racine.occurrences[w.occurrence] : undefined;
   if (!w || !ancienne) return { ok: false, erreur: "absent" };
+  if (verrouMur(m, w)) return refusMurVerrouille(id);
   // Une coupe changerait l’identité du pignon associé à une toiture. Ne pas détacher la seconde moitié en silence.
   if (w.profilToiture || !murIntact(m, w)) return { ok: false, erreur: "modifie" };
   if (w.ferme) return { ok: false, erreur: "ferme" };
@@ -141,11 +143,13 @@ const parametres = (w: Mur): string => JSON.stringify([w.epaisseur, w.hauteur, w
  * paramètres (épaisseur, couches, type, hauteur, référence) sont égaux, l'écart éventuel étant comblé ; sinon l'extrémité de
  * `a` la plus proche est amenée sur l'axe de `b`, à l'intérieur d'un de ses segments (L à son bout, T ailleurs).
  */
-export function joindreMurs(m: Modele, aId: Id, bId: Id): ResultatJoindre {
+export function joindreMurs(dessin: Modele, aId: Id, bId: Id): ResultatJoindre {
   if (aId === bId) return { ok: false, erreur: "meme" };
+  const m = sansToitureDisparue(dessin, [aId, bId]);
   const a = m.annotations?.murs?.[aId];
   const b = m.annotations?.murs?.[bId];
   if (!a || !b || !m.racine.occurrences[a.occurrence] || !m.racine.occurrences[b.occurrence]) return { ok: false, erreur: "absent" };
+  if (verrouMur(m, a)) return refusMurVerrouille(aId);
   if (a.ferme || b.ferme) return { ok: false, erreur: "ferme" };
   if (Math.abs((a.axe[0]?.z ?? 0) - (b.axe[0]?.z ?? 0)) > 1e-4) return { ok: false, erreur: "altitude" };
   // Refus motivé : ni suppression d’un lien avec la toiture ni création implicite d’une autre retombée.
@@ -165,6 +169,8 @@ export function joindreMurs(m: Modele, aId: Id, bId: Id): ResultatJoindre {
   for (const bt of bouts0) {
     const bm = b as Mur;
     // b doit être au-delà du bout, sans recouvrir a.
+    // La fusion efface b : un mur verrouillé ne disparaît pas dans un autre.
+    if (verrouMur(m, bm)) return refusMurVerrouille(bId);
     if (!murIntact(m, bm)) return { ok: false, erreur: "modifie" };
     // a orienté pour finir au point de jonction, b pour en partir.
     const aa = bt.quel === "fin" ? a : retourner(a);

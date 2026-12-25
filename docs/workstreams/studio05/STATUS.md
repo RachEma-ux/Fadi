@@ -1,6 +1,10 @@
 # Studio 05 — STATUS
 
-Mis à jour : 2026-12-22 (UTC).
+Mis à jour : 2026-12-25 (UTC).
+
+## Troisième tête « 3D Engine » · 2026-12-25 (heure suisse 22:40)
+
+`TASKS.md` : ajout en « À venir » de la lecture du fuseau des trajectoires solaires dans les tables du serveur (`fuseau-solaire/1`, décision F17 du 22.12.2026). Rien n'est encore codé pour Studio 05 dans cette tête.
 
 ## État
 

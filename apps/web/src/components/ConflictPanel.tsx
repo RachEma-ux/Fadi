@@ -21,10 +21,12 @@ import { Link } from "react-router-dom";
 import { api, type HarmonieProposalStatus, type ParcoursFieldValue } from "../lib/api";
 import { adoptStep, canReplayFieldConflict, clearConflict, MUTATION_KEYS, recordConflictRetryFailure, type DecideVars, type StepPatchVars, type SyncConflict } from "../lib/mutations";
 import type { LotEnAttente } from "@parcours/atelier-model";
+import { atelierClientExistant } from "../modules/atelier/bus/clients-ouverts";
 import { deciderLot, useFileAtelier } from "../modules/atelier/bus/etat-projet";
 import { useOnline, useReachable, useSyncConflicts } from "./SyncIndicator";
 import { useProjectAccess } from "../lib/access";
 import { LOCALE } from "../lib/i18n";
+import { MotifRefus } from "./NomObjet";
 import { accord } from "../lib/i18n/accord";
 
 const STATUS_LABEL: Record<HarmonieProposalStatus, string> = {
@@ -168,7 +170,7 @@ function ModelConflictItem({ projectId, c, access, canWrite, saved }: { projectI
   return (
     <li data-conflict={c.enveloppe.requestId} data-kind="modele">
       <b>Atelier · {c.enveloppe.label || "lot de commandes"}</b> · {new Date(c.creeA).toLocaleString(LOCALE)} — {c.etat === "conflit" ? "ne s’applique plus sur la version du serveur" : "refusé par le serveur"}
-      {motif ? ` (${motif})` : ""}. {saved ? "Le lot est conservé sur cet appareil." : "Le lot reste en mémoire ; sa sauvegarde locale n’est pas confirmée."}
+      {motif ? <> (<MotifRefus nomDe={(id) => atelierClientExistant(projectId)?.nomObjet(id) ?? null} message={motif} />)</> : ""}. {saved ? "Le lot est conservé sur cet appareil." : "Le lot reste en mémoire ; sa sauvegarde locale n’est pas confirmée."}
       <span className="conflict-actions">
         <button type="button" className="button-secondary" disabled={busy} onClick={() => void decide("abandonner")}>
           Garder le serveur

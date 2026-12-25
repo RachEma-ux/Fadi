@@ -2,6 +2,8 @@
  * B9 — façade pure. Le noyau de soleil-l5 et les candidats UTC de F17 sont
  * fournis par l'hôte. Aucun accès à l'horloge, au réseau ou au fuseau local.
  */
+import { auPole, azimutDeDirection } from "@parcours/core-geometry";
+
 export type NoyauSoleil = Pick<typeof import("@parcours/core-geometry"),
   "positionSoleil" | "silhouetteMasques" | "estMasque" | "courseSolaire">;
 
@@ -27,7 +29,7 @@ export type JourSoleil = {
 export type InstantsSolaires = (fuseau: string, annee: number, mois: number, jour: number, heure: number) =>
   readonly { readonly utc: number; readonly minutes: number }[] | null | undefined;
 export type MotifSoleil = "date-invalide" | "heure-invalide" | "repere-invalide" | "zone-inconnue"
-  | "heure-sautee" | "heure-repetee" | "decalage-indisponible" | "masques-absents" | "masques-invalides";
+  | "heure-sautee" | "heure-repetee" | "decalage-indisponible" | "masques-absents" | "masques-invalides" | "azimut-indefini";
 type InstantCivil = { readonly annee: number; readonly mois: number; readonly jour: number; readonly heure: number };
 type Absence = { readonly etat: "non-evaluee"; readonly motif: MotifSoleil; readonly instant?: InstantCivil };
 export type DiagnosticCourse = Absence & { readonly instant: InstantCivil };
@@ -103,13 +105,16 @@ export function creerCalculSoleil(noyau: NoyauSoleil, instants: InstantsSolaires
     const erreur = verifierMasques(m);
     const visibilite = soleil.hauteur <= 0 ? mesure("nuit" as const)
       : erreur ?? mesure(noyau.estMasque(noyau.silhouetteMasques(m!.point, m!.maillages, nord),
-        soleil.azimut, soleil.hauteur) ? "masque" as const : "visible" as const);
+        // Au pôle et au zénith, l'azimut n'est pas évalué : la silhouette se lit dans la direction du soleil.
+        soleil.azimut ?? azimutDeDirection(soleil.direction, nord), soleil.hauteur) ? "masque" as const : "visible" as const);
     return mesure({ soleil, visibilite, mode: d.horloge.mode, decalageMinutes: dec.valeur });
   }
 
   function course(d: JourSoleil): EvaluationSoleil<Course> & { readonly indisponibles?: readonly DiagnosticCourse[] } {
     const invalide = verifierJour(d) ?? verifierMasques(d.masques);
     if (invalide) return invalide;
+    // Une course se trace par azimut : à un pôle, il n'existe pas. Le dire, plutôt que rendre une course vide.
+    if (auPole(d.latitude)) return absence("azimut-indefini");
     const { annee, mois, jour, latitude, longitude, nord } = d;
     // L5 parcourt toutes les dates en un appel. Une courbe dont un seul pas
     // est irrésolu est entièrement exclue, y compris ses périodes masquées.

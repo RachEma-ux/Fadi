@@ -13,8 +13,9 @@ import { murIntact, mursDuModele } from "./murs.js";
 import { rayonFace, type ElementScene } from "./outils/selection.js";
 import { HAUTEUR_YEUX } from "./plan-de-vol.js";
 import { lireRampe, rampeIntacte, rampesDuModele } from "./rampes.js";
-import { construireSolVisite, type FaceObstacle, type SolVisite } from "./sol-visite.js";
+import { construireSolVisite, tracerGrilleSol, type FaceObstacle, type GrilleSol, type SolVisite } from "./sol-visite.js";
 import { lireVoleesClassees, monteesClassees } from "./volees-classees.js";
+import { modeleCompte } from "./variantes-vue.js";
 import { EPS, TOL, add, len, scale, sub, type Vec3 } from "./vecteur.js";
 
 type Triangle = readonly [Vec3, Vec3, Vec3];
@@ -71,6 +72,13 @@ export interface GrapheVisite {
   segmentPraticable(appuis: readonly string[], depart: Vec3, arrivee: Vec3): boolean;
   trajetLocal(id: Id, depart: Vec3, arrivee: Vec3): readonly Vec3[] | null;
   obstacle(depart: Vec3, arrivee: Vec3): Id | null;
+  /** Sol entier de chaque étage, passages des baies compris : ce qu'une copie emporte pour marcher sans le modèle. */
+  grilles(): readonly GrilleEtage[];
+}
+
+export interface GrilleEtage {
+  readonly niveau: Id;
+  readonly grille: GrilleSol;
 }
 
 const memeAltitude = (a: number, b: number): boolean => Math.abs(a - b) <= TOL;
@@ -239,6 +247,7 @@ interface SolNiveau {
   /** Dalle qui porte les dégagements ; absente, seuls les locaux font le sol. */
   readonly dalle: Id | null;
   readonly sol: SolVisite;
+  readonly entiere: () => GrilleSol | null;
 }
 
 /** Sol libre de chaque niveau qui porte un local : ses locaux et les dalles natives intactes à son altitude. */
@@ -254,14 +263,17 @@ function solsDesNiveaux(m: Modele, locaux: readonly LocalVisite[], liaisons: rea
     deja.push(z);
     const brute = m.annotations?.niveaux?.[niveau]?.altitude;
     const siennes = dalles.filter((d) => memeAltitude(d.contour[0]!.z, z) || (brute !== undefined && memeAltitude(d.contour[0]!.z, brute)));
-    const sol = construireSolVisite(z, hauteurOeil, [
+    const surfaces = [
       ...siennes.map((d) => ({ local: null, boucles: [d.contour, ...d.tremies] })),
       ...locaux.filter((l) => memeAltitude(l.triangles[0]![0].z, z)).map((l) => {
         const { exterieur, trous } = positionsFace(m.racine, m.racine.faces[l.face]!);
         return { local: l.id, boucles: [exterieur, ...trous] };
       }),
-    ], obstacles, liaisons.filter((l) => l.genre === "baie" && memeAltitude(l.chemin[0]!.z, z)).flatMap((l) => l.triangles));
-    return sol ? [{ niveau, dalle: siennes[0]?.id ?? null, sol }] : [];
+    ];
+    const baies = liaisons.filter((l) => l.genre === "baie" && memeAltitude(l.chemin[0]!.z, z)).flatMap((l) => l.triangles);
+    const sol = construireSolVisite(z, hauteurOeil, surfaces, obstacles, baies);
+    const entiere = () => tracerGrilleSol(z, hauteurOeil, [...surfaces, ...baies.map((b) => ({ local: null, boucles: [b] }))], obstacles);
+    return sol ? [{ niveau, dalle: siennes[0]?.id ?? null, sol, entiere }] : [];
   }));
 }
 
@@ -298,8 +310,9 @@ function traverseLibre(s: SolVisite, { entree, sortie }: Traverse): boolean {
   return s.morceau(avant) !== null && s.morceau(apres) !== null && s.segmentLibre(avant, apres);
 }
 
-/** Dérive les locaux, les traversées et les motifs de refus sans modifier le modèle. */
+/** Dérive les locaux, les traversées et les motifs de refus (base et variante active) sans modifier le modèle. */
 export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisible & { readonly hauteurOeil?: number }): GrapheVisite {
+  m = modeleCompte(m);
   const geo = geometrieVisible(m, { ...options, avecCheminsOccurrences: true });
   const hauteurOeil = options?.hauteurOeil ?? HAUTEUR_YEUX;
   const facesRacine = new Set(geo.faces.filter((f) => !f.dansObjet).map((f) => f.id));
@@ -566,5 +579,6 @@ export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisi
       return direct;
     },
     obstacle,
+    grilles: () => sols.flatMap((s) => { const grille = s.entiere(); return grille ? [{ niveau: s.niveau, grille }] : []; }),
   };
 }

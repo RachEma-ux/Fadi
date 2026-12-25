@@ -28,7 +28,7 @@ export type DemandeEnsoleillementTravailleur =
 const lieuRecu = (lieu: LieuTransmis): LieuAnalyse | null => {
   if (!lieu) return null;
   const table = lieu.decalages;
-  return { annee: lieu.annee, latitude: lieu.latitude, longitude: lieu.longitude ?? null, nord: lieu.nord ?? 0, decalage: table ? (m, j) => table[`${m}-${j}`] ?? null : null };
+  return { annee: lieu.annee, latitude: lieu.latitude, longitude: lieu.longitude ?? null, nord: lieu.nord ?? 0, ...(lieu.fuseauSolaire === undefined ? {} : { fuseauSolaire: lieu.fuseauSolaire }), decalage: table ? (m, j) => table[`${m}-${j}`] ?? null : null };
 };
 
 export type IssueTravailleur =

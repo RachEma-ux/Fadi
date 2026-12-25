@@ -5,7 +5,7 @@
  * (`sur-mesure/*.svg`), puis écrivent ou comparent `donnees.ts`.
  */
 import { REGISTRE_SANDBOX, clePictogramme } from "@parcours/sandbox-planche-model";
-import { ICONES_INTERFACE } from "./interface";
+import { ICONES_INTERFACE, ICONES_SUR_MESURE, cleIconeInterface, type IconeInterface } from "./interface";
 
 /** Un élément SVG : balise et attributs déjà nommés comme en React (`strokeDasharray`). */
 export type Noeud = readonly [string, Readonly<Record<string, string>>];
@@ -20,7 +20,7 @@ export type NoeudsTabler = Readonly<Record<string, readonly (readonly [string, R
 /** Clés de tous les pictogrammes utilisés : registre du Sandbox puis icônes de l'interface, sans doublon, triées. */
 export function clesUtilisees(): string[] {
   const cles = new Set<string>(REGISTRE_SANDBOX.map((e) => clePictogramme(e.pictogramme)));
-  for (const nom of Object.values(ICONES_INTERFACE)) cles.add(clePictogramme({ source: "tabler", nom }));
+  for (const nom of [...Object.keys(ICONES_INTERFACE), ...Object.keys(ICONES_SUR_MESURE)]) cles.add(cleIconeInterface(nom as IconeInterface));
   return [...cles].sort();
 }
 

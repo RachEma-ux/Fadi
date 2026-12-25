@@ -58,6 +58,8 @@ export async function anonymiseAccountIn(tx: Tx, userId: string, by: AnonymisedB
   await purgerEtudesStudio06(tx, deletedProjects.map((p) => p.id));
   // ASP-L11 : identifiant de l'auteur effacé des reçus de scénarios, qui restent lisibles (migration 0125).
   await effacerAuteurScenarios(tx, userId);
+  // Projets et lieux des Planches du compte (migration 0145).
+  await tx.execute(sql`DELETE FROM planches_projets_traces WHERE proprietaire_id = ${userId}`);
   // Partages du compte retirés (participations terminées) — lot OP-PONT, `project_members` n'est plus qu'une vue.
   await revokeSharesOfUser(tx, userId);
   // Fiche de personne liée au compte (Issue #262) : fonction et coordonnées professionnelles effacées avec le compte.

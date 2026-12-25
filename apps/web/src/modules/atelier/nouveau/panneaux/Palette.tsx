@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { FAMILLES, rechercherOutils, type Outil } from "../outils";
 import { libelleTouche, raccourciDe } from "../raccourcis";
+import { IconeAtelier, IconeOutil } from "../../icones/Icone";
 
 export interface PropsPalette {
   ui: EtatUi;
@@ -35,7 +36,7 @@ export function Palette({ ui, disponibilite, onChoisir }: PropsPalette) {
 
   return (
     <div className="palette-fond" onPointerDown={(e) => e.target === e.currentTarget && fermer()}>
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Palette de commandes">
+      <div className="palette" role="dialog" aria-modal="true" aria-label="Palette de commandes" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); fermer(); } }}>
         <input
           ref={champ}
           className="palette-champ"
@@ -67,7 +68,7 @@ export function Palette({ ui, disponibilite, onChoisir }: PropsPalette) {
             const raison = disponibilite(o);
             return (
               <li key={o.id} id={`palette-${o.id}`} role="option" aria-selected={i === index} aria-disabled={!!raison} className={`${i === index ? "est-actif" : ""}${raison ? " est-indisponible" : ""}`} onPointerEnter={() => setIndex(i)} onClick={() => choisir(o)}>
-                <span className="palette-picto" aria-hidden="true">{o.picto}</span>
+                <span className="palette-picto" aria-hidden="true"><IconeOutil id={o.id} taille={22} /></span>
                 <span className="palette-texte">
                   <strong>{o.libelle}</strong> <span className="palette-famille">{FAMILLES[o.famille]}</span>
                   <span className="palette-aide">{raison ?? o.aide}</span>
@@ -83,7 +84,7 @@ export function Palette({ ui, disponibilite, onChoisir }: PropsPalette) {
                     etatUi.basculerFavori(o.id);
                   }}
                 >
-                  {ui.favoris.includes(o.id) ? "★" : "☆"}
+                  <IconeAtelier nom="favori" className={ui.favoris.includes(o.id) ? "est-plein" : undefined} />
                   <span className="sr-only">{ui.favoris.includes(o.id) ? `Retirer ${o.libelle} des favoris` : `Épingler ${o.libelle}`}</span>
                 </button>
               </li>

@@ -126,6 +126,24 @@ function tronconLocal(m: MondeImmersif, local: LocalImmersif, depart: PointImmer
   return controlerTrajet(m, points, hauteur) ?? accepter({ source: local.face, appui: local.id, points });
 }
 
+/** Direction du plus long sol dégagé autour du visiteur : arrivé dans une pièce, il n'est pas face à un mur. */
+export function directionDegagee({ monde: m, appui, sol, hauteurOeil }: EtatImmersif): PointImmersif {
+  let direction: PointImmersif = { x: 1, y: 0, z: 0 }, loin = 0;
+  for (let k = 0; k < 24; k++) {
+    const d = { x: Math.cos((k * Math.PI) / 12), y: Math.sin((k * Math.PI) / 12), z: 0 };
+    let l = 0;
+    for (; l < 15; l += 0.5) {
+      const but = { x: sol.x + d.x * (l + 0.5), y: sol.y + d.y * (l + 0.5), z: sol.z };
+      if (!m.contient(appui, but) || !m.segmentPraticable([appui], sol, but) || m.obstacle(oeil(sol, hauteurOeil), oeil(but, hauteurOeil)) !== null) break;
+    }
+    if (l > loin) {
+      loin = l;
+      direction = d;
+    }
+  }
+  return direction;
+}
+
 /** Franchit une liaison dans le sens du local courant, avec appuis et trajectoire contrôlés. */
 export function franchirVisite(m: MondeImmersif, etat: EtatImmersif, id: string): ResultatImmersif<TrajetImmersif> {
   if (etat.monde !== m) return refuser("revision-modifiee");

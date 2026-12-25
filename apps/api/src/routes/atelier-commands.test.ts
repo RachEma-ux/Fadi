@@ -91,6 +91,21 @@ describe("POST /projects/:id/atelier/commands", () => {
     expect((await client.get(`/projects/${pid}/atelier/model`)).status).toBe(404);
   });
 
+  it("deux modifications du même objet au même instant : une seule passe, l'autre est refusée en 409 sans rien écraser (O62)", async () => {
+    const owner = await registerAndLogin("owner-simult@example.com");
+    const editor = await registerAndLogin("editor-simult@example.com");
+    const pid = await projetVide(owner);
+    expect((await partager(owner, pid, "editor-simult@example.com", "editeur")).status).toBe(201);
+    expect((await owner.post(`/projects/${pid}/atelier/commands`).send(enveloppe("s0", 0, [niveau, mur("m1")]))).status).toBe(200);
+    const envoi = (client: typeof owner, id: string, hauteur: number) => client.post(`/projects/${pid}/atelier/commands`).send(enveloppe(id, 1, [{ type: "mur.modifier", params: { id: "m1", params: { hauteur: m(hauteur) } } }]));
+    const reponses = await Promise.all([envoi(owner, "s1", 2.5), envoi(editor, "s2", 2.8)]);
+    expect(reponses.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(reponses.find((r) => r.status === 409)!.body).toMatchObject({ motif: "revision", baseRevision: 1, revisionCourante: 2, conflits: [{ objetId: "m1" }] });
+    const lu = (await owner.get(`/projects/${pid}/atelier/model`)).body;
+    expect(lu.revision).toBe(2);
+    expect(lu.modele.objets.m1.params.hauteur).toEqual(m(reponses[0].status === 200 ? 2.5 : 2.8));
+  });
+
   it("répond 409 détaillé sur une révision de base dépassée, avec les objets touchés entre-temps (T08)", async () => {
     const owner = await registerAndLogin("owner-conf@example.com");
     const editor = await registerAndLogin("editor-conf@example.com");
@@ -906,7 +921,14 @@ describe("compléments : historique d'un objet, réutilisation de modèle", () =
     const svgMembre = await brut(etrangerB.get(`/projects/${a}/documents/atelier/vues/va.svg`));
     expect(svgMembre.status).toBe(200);
     expect((String(svgMembre.body).match(/<line/g) ?? []).length).toBeLessThan((String(svg.body).match(/<line/g) ?? []).length);
-    // Publication écrite sous un autre contrat : « non lisible », conservée, jamais redessinée ; rattachement refusé.
+    // Publication écrite sous un contrat antérieur encore accepté : lue comme les autres.
+    for (const ancien of ["atelier-commands/1", "atelier-commands/2"]) {
+      await pool.query("UPDATE atelier_publications SET catalogues = catalogues || jsonb_build_object('contratCommandes', $2::text) WHERE id = $1", [pub2.id, ancien]);
+      const lue = (await client.get(`/projects/${a}/atelier/references-externes`)).body.references[0];
+      expect(lue.etat).toBe("a-jour");
+      expect(lue.representation).not.toBeNull();
+    }
+    // Publication écrite sous un contrat plus récent : « non lisible », conservée, jamais redessinée ; rattachement refusé.
     await pool.query("UPDATE atelier_publications SET catalogues = catalogues || '{\"contratCommandes\":\"atelier-commands/9\"}'::jsonb WHERE id = $1", [pub2.id]);
     const nl = (await client.get(`/projects/${a}/atelier/references-externes`)).body.references[0];
     expect(nl).toMatchObject({ etat: "non-lisible", representation: null });

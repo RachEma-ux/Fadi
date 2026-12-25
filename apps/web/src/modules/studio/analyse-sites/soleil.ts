@@ -1,4 +1,4 @@
-import { estMasque, positionSoleil, type PositionSoleil, type SilhouetteMasques } from "@parcours/core-geometry";
+import { auPole, estFuseauLieu, estMasque, positionSoleil, type PositionSoleil, type SilhouetteMasques } from "@parcours/core-geometry";
 
 /**
  * Site de calcul : coordonnées WGS 84 ; nord du modèle seulement s'il est renseigné (sans lui, l'orientation dans le
@@ -22,8 +22,9 @@ export interface MasqueRecepteur {
 export interface EchantillonSolaire {
   readonly utc: number;
   readonly hauteur: number;
-  readonly azimut: number;
-  /** `null` : aucune silhouette référencée, la visibilité n'est pas évaluée. */
+  /** `null` : à un pôle, l'azimut n'est pas défini. */
+  readonly azimut: number | null;
+  /** `null` : aucune silhouette référencée ou azimut non défini, la visibilité n'est pas évaluée. */
   readonly visible: boolean | null;
 }
 
@@ -31,7 +32,7 @@ export interface CourseSite {
   readonly methode: typeof METHODE_SOLAIRE;
   readonly position: PositionSoleil;
   readonly points: readonly EchantillonSolaire[];
-  /** `null` : durée non évaluée faute de silhouette référencée. */
+  /** `null` : durée non évaluée faute de silhouette référencée, ou à un pôle. */
   readonly minutesExposees: number | null;
   readonly provenance: {
     readonly site: SiteSolaire;
@@ -49,12 +50,14 @@ const MINUTE = 60_000;
 
 /**
  * Instants UTC représentés par une minute civile dans un fuseau IANA. Une heure sautée au passage à l'heure d'été
- * ne rend aucun instant ; une heure répétée au retour en rend deux. Une saisie invalide ne rend rien.
+ * ne rend aucun instant ; une heure répétée au retour en rend deux. Une saisie invalide ne rend rien, ni une
+ * abréviation (CST, IST) ou un décalage signé, qui ne désignent pas l'heure légale d'un seul lieu.
  */
 export function instantsCivils(civil: string, fuseau: string): number[] {
   if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(civil)) return [];
   const date = Date.parse(civil + ":00Z");
   if (!Number.isFinite(date) || new Date(date).toISOString().slice(0, 16) !== civil) return [];
+  if (!estFuseauLieu(fuseau)) return [];
   const annee = new Date(date).getUTCFullYear();
   if (annee < 1800 || annee > 2200) return [];
   let format: Intl.DateTimeFormat;
@@ -107,11 +110,12 @@ export function courseSite(site: SiteSolaire, debut: number, fin: number, pasMin
   };
   const points: EchantillonSolaire[] = [];
   let minutesExposees = 0;
+  const visibilite = masque && !auPole(site.latitude) ? masque.silhouette : null;
   for (let t = debut; t < fin; t += pasMinutes * MINUTE) {
     const duree = Math.min(pasMinutes * MINUTE, fin - t);
     const milieu = t + duree / 2;
     const p = position(milieu);
-    const visible = masque ? p.hauteur > 0 && !estMasque(masque.silhouette, p.azimut, p.hauteur) : null;
+    const visible = visibilite ? p.hauteur > 0 && !estMasque(visibilite, p.azimut ?? 0, p.hauteur) : null;
     points.push({ utc: milieu, hauteur: p.hauteur, azimut: p.azimut, visible });
     if (visible) minutesExposees += duree / MINUTE;
   }
@@ -119,7 +123,7 @@ export function courseSite(site: SiteSolaire, debut: number, fin: number, pasMin
     methode: METHODE_SOLAIRE,
     position: position(debut),
     points,
-    minutesExposees: masque ? minutesExposees : null,
+    minutesExposees: visibilite ? minutesExposees : null,
     provenance: {
       site: { ...site }, debut, fin, pasMinutes,
       ...(masque ? { revisionObstacles: masque.revisionObstacles, revisionRecepteur: masque.revisionRecepteur, repereVertical: masque.repereVertical } : {}),

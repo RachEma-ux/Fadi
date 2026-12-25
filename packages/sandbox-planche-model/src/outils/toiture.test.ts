@@ -98,6 +98,25 @@ describe("outil Toiture", () => {
     expect(machineToiture.configurer!(p.etat, "valider", "", { ...p.ctx(), lecture: true }).modele).toBeUndefined();
   });
 
+  it("(X-213) un clic refusé retire l'aperçu d'avant : Entrée ne pose rien", () => {
+    const t = poserToiture(modeleVide(), [v3(0, 0, 0), v3(10, 0, 0), v3(10, 8, 0), v3(0, 8, 0)], DEUX, null, 0);
+    if (!t.ok) throw new Error("toiture");
+    const p = avec(DEUX, t.modele);
+    const ctx = p.ctx;
+    p.ctx = () => ({ ...ctx(), parametresLucarne: { type: "jacobine", centre: null, centreInvalide: false, largeur: 1, profondeur: 1.2, hauteur: 0.8, pan: null } });
+    p.etat = machineToiture.configurer!(p.etat, "mode", "lucarne", p.ctx()).etat;
+    p.jouer(clic(5, 2));
+    expect(machineToiture.vue(p.etat, p.ctx()).toiture).toMatchObject({ pret: true, panPointe: 0 });
+    p.jouer(clic(50, 50));
+    const vue = machineToiture.vue(p.etat, p.ctx());
+    expect(vue.toiture).toMatchObject({ pret: false, refus: "pan", panPointe: null });
+    expect(vue.apercu.faces).toEqual([]);
+    p.jouer(touche("Entree"));
+    expect(p.operations).toEqual([]);
+    p.jouer(clic(5, 2), touche("Entree"));
+    expect(p.operations).toEqual(["Lucarne"]);
+  });
+
   it("source Murs : deux boucles superposées sont ambiguës tant qu’un mur n’est pas désigné", () => {
     const boucle = (z: number) => [v3(0, 0, z), v3(5, 0, z), v3(5, 4, z), v3(0, 4, z), v3(0, 0, z)];
     const murs = poserMurs(modeleVide(), [boucle(0), boucle(3)], { epaisseur: 0.20, hauteur: 2.50, reference: "axe" });

@@ -5,7 +5,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createHash } from "node:crypto";
-import { ajouterReference, referencesDe, pieceVisaC5, consignerRetourC5, retoursC5, ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterNiveau, creerLocal, saisirSurface, figerDossierConsultation, creerPointVisite, type RubriqueConsultation, ajouterReference, referencesDe, pieceVisaC5, consignerRetourC5, retoursC5, ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, grouper, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { LIENS_ACTIFS_MAX } from "./sandbox-consultations.js";
 import { pool } from "../db/client.js";
@@ -76,6 +76,133 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     expect(q.body.error).toBe("indisponible");
   });
 
+  it("n'envoie que les rubriques cochées, liens antérieurs compris ; la position suit la case et le droit d'export", async () => {
+    // Valeurs fictives : aucun lieu réel.
+    const lieu = { latitude: 1.234567, longitude: 2.345678, altitude: 77.125, nord: 1.054, adresse: "TEMOIN-LIEU" };
+    const base = dessin() as Modele & { annotations?: { reglages?: object } };
+    const local = creerLocal(base, Object.keys(base.racine.faces)[0]!, { numero: "1", nom: "LOCAL-TEMOIN" });
+    if (!local.ok) throw Error(local.erreur);
+    const complet = saisirSurface(local.modele, "p", { genre: "part", local: local.id, categorie: "SU", source: "SOURCE-TEMOIN", pourcentage: 75 })!;
+    const situe = { ...complet, annotations: { ...complet.annotations!, reglages: { ...complet.annotations!.reglages!, emplacement: lieu } } } as Modele;
+    const fige = (rubriques: RubriqueConsultation[], position = false) => figerDossierConsultation(situe, { revision: "r1", rubriques, ...(position ? { position: true as const, planche: "p1" } : {}) })!;
+    const temoins = ["TEMOIN-LIEU", "LOCAL-TEMOIN", "SOURCE-TEMOIN"];
+    const lire = async (jeton: string) => { const r = await request(app).get(`/consultation/api/${jeton}`).expect(200); return temoins.filter((x) => JSON.stringify(r.body).includes(x)); };
+    const a = await compte("consult-rubriques@example.com"), b = await compte("consult-proprietaire@example.com");
+    const creer = (modele: Modele) => a.post("/sandbox/consultations").send({ nom: "Maison", modele, mesure: true, echeance: null });
+    const sans = (await creer(fige([])).expect(201)).body.lien.jeton as string, avec = (await creer(fige(["surfaces"])).expect(201)).body.lien.jeton as string;
+    expect(await lire(sans)).toEqual([]);
+    expect(await lire(avec)).toEqual(["LOCAL-TEMOIN", "SOURCE-TEMOIN"]);
+    // Un lien antérieur gardait la copie complète : la lecture ne la sert plus.
+    await pool.query("UPDATE sandbox_consultations SET modele = $1 WHERE jeton = $2", [JSON.stringify(situe), sans]);
+    expect(await lire(sans)).toEqual([]);
+    await pool.query("UPDATE sandbox_consultations SET modele = $1 WHERE jeton = $2", [JSON.stringify(fige([], true)), sans]);
+    await request(app).get(`/consultation/api/${sans}`).expect(404);
+    // Position : une Planche du compte, enregistrée avec ce même emplacement et rattachée à un projet qu'il peut exporter.
+    const refus = async (modele: Modele) => { const r = await creer(modele); return { statut: r.status, motif: r.body.motif as string }; };
+    expect(await refus(fige([], true))).toEqual({ statut: 403, motif: "planche" });
+    await a.put("/sandbox/planches/p1").send({ nom: "Plan", modele: situe, versionBase: 0, operations: [] });
+    await a.put("/sandbox/planches/p2").send({ nom: "Autre", modele: dessin(), versionBase: 0, operations: [] });
+    expect(await refus(fige([], true))).toEqual({ statut: 403, motif: "projet" });
+    const autre = figerDossierConsultation(situe, { revision: "r1", rubriques: [], position: true, planche: "p2" })!;
+    expect(await refus(autre)).toEqual({ statut: 403, motif: "planche" });
+    const id = async (email: string) => (await pool.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [email])).rows[0]!.id;
+    const moi = await id("consult-rubriques@example.com"), lui = await id("consult-proprietaire@example.com");
+    const sien = (await a.post("/projects").send({ code: "P.901", name: "Sien" })).body.id as string, projet = (await b.post("/projects").send({ code: "P.902", name: "Fictif" })).body.id as string;
+    const rattacher = (cle: string, p: string) => pool.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ($1, $2, $3, 'planche', 'p1')", [cle, p, moi]);
+    await rattacher("pc-sien", sien);
+    // Rattachée à un projet qui ne dit pas son site : rien ne prouve que ce lieu est le sien.
+    expect(await refus(fige([], true))).toEqual({ statut: 403, motif: "site" });
+    await pool.query("UPDATE projects SET site_observations = $1 WHERE id = $2", [JSON.stringify({ geographic: { latitude: lieu.latitude, longitude: lieu.longitude } }), sien]);
+    const jeton = (await creer(fige([], true)).expect(201)).body.lien.jeton as string;
+    expect(await lire(jeton)).toEqual(["TEMOIN-LIEU"]);
+    // Rattachée aussi au projet d'un autre, sans export : ni création, ni lecture, même une fois détachée par lui.
+    await rattacher("pc-consult", projet);
+    expect(await refus(fige([], true))).toEqual({ statut: 403, motif: "export" });
+    expect(await lire(jeton)).toEqual([]);
+    await pool.query("UPDATE projets_contenus SET detache_le = now() WHERE id = 'pc-consult'");
+    expect(await lire(jeton)).toEqual([]);
+    // Droit rendu, lien créé, puis droit retiré et Planche détachée par son auteur : le lien ne montre plus la position.
+    const proprietaire = (u: string) => pool.query("UPDATE projects SET owner_id = $1 WHERE id = $2", [u, projet]);
+    await proprietaire(moi);
+    const second = (await creer(fige([], true)).expect(201)).body.lien.jeton as string;
+    expect(await lire(second)).toEqual(["TEMOIN-LIEU"]);
+    await proprietaire(lui);
+    await pool.query("DELETE FROM projets_contenus WHERE id = 'pc-consult'");
+    expect([await lire(second), await lire(jeton)]).toEqual([[], []]);
+    // Le projet reste en cause pour cette Planche et pour une copie du même lieu, même supprimé par son propriétaire.
+    expect(await refus(fige([], true))).toEqual({ statut: 403, motif: "export" });
+    await a.put("/sandbox/planches/p3").send({ nom: "Copie", modele: situe, versionBase: 0, operations: [] });
+    await pool.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ('pc-copie', $1, $2, 'planche', 'p3')", [sien, moi]);
+    const copie = figerDossierConsultation(situe, { revision: "r1", rubriques: [], position: true, planche: "p3" })!;
+    expect(await refus(copie)).toEqual({ statut: 403, motif: "export" });
+    await pool.query("DELETE FROM projects WHERE id = $1", [projet]);
+    expect(await refus(copie)).toEqual({ statut: 403, motif: "export" });
+    // Son propre projet, supprimé, ne lui retient rien ; la trace part avec le compte et n'a pas le nom du lieu.
+    await pool.query("DELETE FROM planches_projets_traces WHERE projet_id = $1", [projet]);
+    const passe = (await a.post("/projects").send({ code: "P.903", name: "Passé" })).body.id as string;
+    await rattacher("pc-passe", passe);
+    await pool.query("DELETE FROM projects WHERE id = $1", [passe]);
+    const dernier = (await creer(copie).expect(201)).body.lien.jeton as string;
+    expect(await lire(dernier)).toEqual(["TEMOIN-LIEU"]);
+    const traces = (await pool.query<{ propre_supprime: boolean; lieu: object }>("SELECT propre_supprime, lieu FROM planches_projets_traces WHERE projet_id = $1", [passe])).rows;
+    expect(traces).toEqual([{ propre_supprime: true, lieu: { longitude: 2.345678, latitude: 1.234567 } }]);
+    // Planche située sur le site d'un projet, jamais rattachée : le projet est gardé dès l'enregistrement.
+    const site = { ...situe, annotations: { ...situe.annotations!, reglages: { ...situe.annotations!.reglages!, emplacement: { ...lieu, latitude: 11.5, longitude: 12.5 } } } } as Modele;
+    const auSite = figerDossierConsultation(site, { revision: "r1", rubriques: [], position: true, planche: "p4" })!;
+    const prete = (await a.post("/projects").send({ code: "P.904", name: "Prêté" })).body.id as string;
+    await pool.query("UPDATE projects SET site_observations = $1 WHERE id = $2", [JSON.stringify({ geographic: { latitude: 11.5, longitude: 12.5 } }), prete]);
+    await a.put("/sandbox/planches/p4").send({ nom: "Au site", modele: site, versionBase: 0, operations: [] });
+    expect((await pool.query("SELECT 1 FROM planches_projets_traces WHERE planche_id = 'p4' AND projet_id = $1", [prete])).rowCount).toBe(1);
+    await pool.query("UPDATE projects SET owner_id = $1 WHERE id = $2", [lui, prete]);
+    await pool.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ('pc-site', $1, $2, 'planche', 'p4')", [sien, moi]);
+    expect(await refus(auSite)).toEqual({ statut: 403, motif: "export" });
+    // Coordonnées écrites : refus à l'auteur, avec l'objet en cause et sans ses nombres.
+    const ecrit = await a.post("/sandbox/consultations").send({ nom: "X = 111111,11 Y = 222222,22", modele: dessin(), mesure: true, echeance: null });
+    expect({ statut: ecrit.status, corps: ecrit.body }).toMatchObject({ statut: 422, corps: { error: "position", motif: "texte-coordonnees", objets: [{ genre: "planche" }] } });
+    expect(JSON.stringify(ecrit.body)).not.toContain("111111");
+  });
+
+  it("droit d'export retiré : le lien déjà créé sert aussitôt la copie rangée sans la position, visite comprise", async () => {
+    // Valeurs fictives : aucun lieu réel.
+    const lieu = { latitude: 1.234567, longitude: 2.345678, altitude: 77.125, nord: 1.054, adresse: "TEMOIN-LIEU" };
+    const n = ajouterNiveau(dessin(), { nom: "REZ-TEMOIN", altitude: 0, hauteur: 3 });
+    if (!n.ok) throw Error(n.erreur);
+    const l = creerLocal(n.modele, Object.keys(n.modele.racine.faces)[0]!, { numero: "1", nom: "SALLE-TEMOIN", hauteur: 3 });
+    if (!l.ok) throw Error(l.erreur);
+    const base = l.modele, plus = ajouterRectangle(base, v3(20, 0, 0), v3(5, 0, 0), v3(0, 5, 0)).modele;
+    const neuf = (k: "faces" | "aretes") => Object.keys(plus.racine[k]).filter((i) => !base.racine[k][i]);
+    const g = grouper(plus, [...neuf("faces"), ...neuf("aretes")]);
+    const objet = { ...g.modele.racine.occurrences[g.occurrence]!, donnees: { terrain: "fictif" } };
+    const modele = { ...g.modele, racine: { ...g.modele.racine, occurrences: { [g.occurrence]: objet } },
+      annotations: { ...g.modele.annotations, reglages: { ...g.modele.annotations?.reglages, emplacement: lieu } } } as unknown as Modele;
+    const a = await compte("consult-retrait@example.com");
+    await compte("consult-retrait-autre@example.com");
+    const id = async (email: string) => (await pool.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [email])).rows[0]!.id;
+    const moi = await id("consult-retrait@example.com"), lui = await id("consult-retrait-autre@example.com");
+    const projet = (await a.post("/projects").send({ code: "P.911", name: "Fictif" })).body.id as string;
+    await pool.query("UPDATE projects SET site_observations = $1 WHERE id = $2", [JSON.stringify({ geographic: { latitude: lieu.latitude, longitude: lieu.longitude } }), projet]);
+    await a.put("/sandbox/planches/p1").send({ nom: "Plan", modele, versionBase: 0, operations: [] }).expect(200);
+    await pool.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ('pc-retrait', $1, $2, 'planche', 'p1')", [projet, moi]);
+    const fige = figerDossierConsultation(modele, { revision: "r1", rubriques: ["visite"], position: true, planche: "p1" })!;
+    const echeance = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date(Date.now() + 30 * 86_400_000));
+    const jeton = (await a.post("/sandbox/consultations").send({ nom: "Maison", modele: fige, mesure: true, echeance }).expect(201)).body.lien.jeton as string;
+    const lire = async () => {
+      const r = await request(app).get(`/consultation/api/${jeton}`).expect(200), m = r.body.modele as Modele;
+      return { objets: Object.keys(m.racine.occurrences).length, definitions: Object.keys(m.definitions).length, faces: Object.keys(m.racine.faces).length, lieu: r.text.includes("TEMOIN-LIEU") || r.text.includes("1.234567"), visite: m.annotations?.visiteClient?.locaux };
+    };
+    const proprietaire = (u: string) => pool.query("UPDATE projects SET owner_id = $1 WHERE id = $2", [u, projet]);
+    const visite = [{ nom: "SALLE-TEMOIN" }];
+    expect(await lire()).toEqual({ objets: 1, definitions: 1, faces: 1, lieu: true, visite });
+    await proprietaire(lui);
+    expect(await lire()).toEqual({ objets: 0, definitions: 0, faces: 1, lieu: false, visite });
+    await proprietaire(moi);
+    expect(await lire()).toEqual({ objets: 1, definitions: 1, faces: 1, lieu: true, visite });
+    // Un lien qui n'a pas cette seconde copie ne sert rien une fois le droit retiré.
+    await pool.query("UPDATE sandbox_consultations SET modele_sans_position = NULL WHERE jeton = $1", [jeton]);
+    await proprietaire(lui);
+    await request(app).get(`/consultation/api/${jeton}`).expect(404);
+  });
+
   it("échéance passée : indisponible ; échéance future : lisible ; champ fautif nommé", async () => {
     const a = await compte("consult-b@example.com");
     expect((await a.post("/sandbox/consultations").send({ nom: "", modele: dessin(), mesure: true })).body.champs).toEqual(["nom"]);
@@ -89,6 +216,68 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     expect(lu.status).toBe(200);
     expect(lu.body.mesure).toBe(false);
     expect((await request(app).get("/consultation/api/inconnu")).status).toBe(404);
+  });
+
+  it("visite virtuelle : échéance obligatoire, 90 jours au plus ; données absentes si la case n'est pas cochée ; même refus pour un lien fermé", async () => {
+    const a = await compte("visite@example.com");
+    const n = ajouterNiveau(dessin(), { nom: "REZ-TEMOIN", altitude: 0, hauteur: 3 });
+    if (!n.ok) throw Error(n.erreur);
+    const l = creerLocal(n.modele, Object.keys(n.modele.racine.faces)[0]!, { numero: "1", nom: "SALLE-TEMOIN", hauteur: 3 });
+    if (!l.ok) throw Error(l.erreur);
+    const avec = figerDossierConsultation(l.modele, { revision: "r", rubriques: ["visite"] })!;
+    const creer = (modele: Modele, echeance: string | null) => a.post("/sandbox/consultations").send({ nom: "Maison", modele, mesure: false, echeance });
+    const jour = (d: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date(Date.now() + d * 86_400_000));
+    for (const e of [null, jour(-2), jour(92)]) expect((await creer(avec, e).expect(400)).body.champs).toEqual(["echeance"]);
+    await creer(figerDossierConsultation(dessin(), { revision: "r", rubriques: ["visite"] })!, jour(30)).expect(422, { error: "visite", message: "Aucun local de ce dessin ne peut être visité." });
+
+    const lien = (await creer(avec, jour(30)).expect(201)).body.lien;
+    const lu = await request(app).get(`/consultation/api/${lien.jeton}`).expect(200);
+    expect(lu.headers["cache-control"]).toContain("no-store");
+    expect(Number(lu.headers["x-taille-copie"])).toBe(Buffer.byteLength(lu.text));
+    expect(lu.body.modele.annotations.visiteClient.locaux).toEqual([{ nom: "SALLE-TEMOIN" }]);
+
+    const range = (await pool.query("SELECT modele FROM sandbox_consultations WHERE jeton = $1", [lien.jeton])).rows[0].modele as Modele;
+    const sansCase = figerDossierConsultation({ ...l.modele, annotations: { ...l.modele.annotations!, visiteClient: range.annotations!.visiteClient! } }, { revision: "r", rubriques: [] })!;
+    const sans = (await creer(sansCase, null).expect(201)).body.lien;
+    const rangeSans = JSON.stringify((await pool.query("SELECT modele FROM sandbox_consultations WHERE jeton = $1", [sans.jeton])).rows[0].modele);
+    const luSans = (await request(app).get(`/consultation/api/${sans.jeton}`).expect(200)).text;
+    for (const t of [rangeSans, luSans]) for (const x of ["visiteClient", "SALLE-TEMOIN", "REZ-TEMOIN"]) expect(t).not.toContain(x);
+
+    await pool.query("UPDATE sandbox_consultations SET echeance = '2020-01-01' WHERE jeton = $1", [lien.jeton]);
+    const fini = await request(app).get(`/consultation/api/${lien.jeton}`).expect(404);
+    const inconnu = await request(app).get(`/consultation/api/${"A".repeat(32)}`).expect(404);
+    expect(fini.body).toEqual(inconnu.body);
+    expect(fini.headers["x-taille-copie"]).toBeUndefined();
+  });
+
+  it("points de visite : la réponse sans compte et la ligne rangée ne disent rien d'un point que l'auteur ne montre pas", async () => {
+    const a = await compte("points@example.com");
+    const n = ajouterNiveau(dessin(), { nom: "REZ-TEMOIN", altitude: 0, hauteur: 3 });
+    if (!n.ok) throw Error(n.erreur);
+    const l = creerLocal(n.modele, Object.keys(n.modele.racine.faces)[0]!, { numero: "1", nom: "SALLE-TEMOIN", hauteur: 3 });
+    if (!l.ok) throw Error(l.erreur);
+    const place = { genre: "local", id: Object.keys(l.modele.annotations!.locaux!)[0]! } as const;
+    const prive = creerPointVisite(l.modele, place, { nom: "ETAPE-PRIVEE", texte: "TEXTE-PRIVE", lien: "" });
+    if (!prive.ok) throw Error(prive.erreur);
+    const montre = creerPointVisite(l.modele, place, { nom: "ETAPE-MONTREE", texte: "TEXTE-MONTRE", lien: "", montrer: true });
+    if (!montre.ok) throw Error(montre.erreur);
+    const echeance = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date(Date.now() + 30 * 86_400_000));
+    const reponse = async (m: Modele, rubriques: RubriqueConsultation[]) => {
+      const { jeton } = (await a.post("/sandbox/consultations").send({ nom: "Maison", modele: figerDossierConsultation(m, { revision: "r", rubriques })!, mesure: false, echeance }).expect(201)).body.lien;
+      const range = JSON.stringify((await pool.query("SELECT modele FROM sandbox_consultations WHERE jeton = $1", [jeton])).rows[0].modele);
+      return { range, lu: (await request(app).get(`/consultation/api/${jeton}`).expect(200)).text };
+    };
+    const cache = await reponse(prive.modele, ["visite"]);
+    for (const t of [cache.range, cache.lu]) for (const x of ["ETAPE-PRIVEE", "TEXTE-PRIVE", "pointsVisite", "pointsClient", prive.id]) expect(t).not.toContain(x);
+    const vu = await reponse(montre.modele, ["visite"]);
+    expect(JSON.parse(vu.lu).modele.annotations.pointsClient).toMatchObject([{ nature: "etape", nom: "ETAPE-MONTREE", texte: "TEXTE-MONTRE", local: "SALLE-TEMOIN" }]);
+    const situe = creerPointVisite(montre.modele, place, { nom: "ETAPE-SITUEE", texte: "X = 111111,11 Y = 222222,22", lien: "", montrer: true });
+    if (!situe.ok) throw Error(situe.erreur);
+    const retenue = await a.post("/sandbox/consultations").send({ nom: "Maison", modele: figerDossierConsultation(situe.modele, { revision: "r", rubriques: ["visite"] })!, mesure: false, echeance }).expect(201);
+    expect(retenue.body.pointsRetenus).toEqual(["ETAPE-SITUEE"]);
+    expect((await request(app).get(`/consultation/api/${retenue.body.lien.jeton}`).expect(200)).text).not.toMatch(/ETAPE-SITUEE|pointsRetenus/);
+    const decochee = await reponse(montre.modele, []);
+    for (const t of [decochee.range, decochee.lu]) expect(t).not.toContain("MONTRE");
   });
 
   it("le lien suit l'état du compte : actif lisible, sinon même réponse qu'un lien inconnu", async () => {
@@ -160,19 +349,16 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
   it("(F12, lot 5c) texture servie par le serveur : lisible par le lien sans compte, seulement si le dessin l'emploie", async () => {
     await pool.query("DELETE FROM sandbox_textures_derives");
     await pool.query("DELETE FROM sandbox_textures");
-    const png = (largeur: number, hauteur: number, graine: number) => {
-      const b = Buffer.alloc(64);
-      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0);
-      b.writeUInt32BE(13, 8);
-      b.write("IHDR", 12, "latin1");
-      b.writeUInt32BE(largeur, 16);
-      b.writeUInt32BE(hauteur, 20);
-      b.writeUInt32BE(graine, 33);
-      return b;
+    const bloc = (nom: string, donnees: Buffer) => { const b = Buffer.alloc(12 + donnees.length); b.writeUInt32BE(donnees.length, 0); b.write(nom, 4, "latin1"); donnees.copy(b, 8); return b; };
+    const png = (largeur: number, hauteur: number, graine: number, note = "") => {
+      const ihdr = Buffer.alloc(13);
+      ihdr.writeUInt32BE(largeur, 0);
+      ihdr.writeUInt32BE(hauteur, 4);
+      return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), bloc("IHDR", ihdr), ...(note ? [bloc("tEXt", Buffer.from(note))] : []), bloc("IDAT", Buffer.from([graine])), bloc("IEND", Buffer.alloc(0))]);
     };
     const a = await compte("consult-tex@example.com");
     const deposer = (octets: Buffer) => a.post("/sandbox/textures").set("Content-Type", "application/octet-stream").set("X-Fadi-Nom", "brique.png").send(octets);
-    const employee = png(8000, 4000, 1);
+    const employee = png(8000, 4000, 1, "NOTE-PRIVEE");
     const autre = png(16, 16, 2);
     expect((await deposer(employee)).status).toBe(201);
     expect((await deposer(autre)).status).toBe(201);
@@ -183,13 +369,16 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
       texture: { empreinte: e, largeur: 2, hauteur: 1, licence: "CC0", largeurPx: 8000, hauteurPx: 4000, type: "image/png" },
     });
     if (ajout.deja) throw new Error("matière déjà là");
-    const c = await a.post("/sandbox/consultations").send({ nom: "Textures", modele: JSON.parse(JSON.stringify(ajout.modele)), echeance: null, mesure: false });
+    // Seules les matières que porte le dessin voyagent avec sa copie.
+    const pose = JSON.parse(JSON.stringify(ajout.modele)) as { racine: { faces: Record<string, { materiauRecto?: string }> }; annotations: { materiaux: Record<string, unknown> } };
+    Object.values(pose.racine.faces)[0]!.materiauRecto = Object.keys(pose.annotations.materiaux)[0]!;
+    const c = await a.post("/sandbox/consultations").send({ nom: "Textures", modele: pose, echeance: null, mesure: false });
     expect(c.status).toBe(201);
     const jeton = c.body.lien.jeton as string;
     const sansCompte = request(app);
     const etat = await sansCompte.get(`/consultation/api/${jeton}/textures/${e}`);
     expect(etat.status).toBe(200);
-    expect(etat.body.texture).toMatchObject({ empreinte: e, pixels: { largeur: 8000, hauteur: 4000 } });
+    expect(etat.body.texture).toMatchObject({ empreinte: e, nom: "Texture", pixels: { largeur: 8000, hauteur: 4000 } });
     // Les trois adresses de texture suivent aussi l'état du compte.
     const adresses = ["", "/original", "/derives/1k.webp"].map((f) => `/consultation/api/${jeton}/textures/${e}${f}`);
     await pool.query("UPDATE users SET deletion_requested_at = now() WHERE email = $1", ["consult-tex@example.com"]);
@@ -204,7 +393,7 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
       res.on("end", () => cb(null, Buffer.concat(morceaux)));
     });
     expect(original.status).toBe(200);
-    expect(Buffer.compare(original.body as Buffer, employee)).toBe(0);
+    expect(Buffer.compare(original.body as Buffer, png(8000, 4000, 1))).toBe(0);
     // Dérivé pas encore produit : 404 comme par le compte.
     expect((await request(app).get(`/consultation/api/${jeton}/textures/${e}/derives/1k.webp`)).status).toBe(404);
     // Une image rangée que le dessin n'emploie pas : le jeton ne l'ouvre pas.

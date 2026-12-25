@@ -26,6 +26,7 @@ import {
 import { api } from "../../../../lib/api";
 import { messageErreur } from "./Versions";
 import { ChampDecimal } from "../../../../lib/saisie-decimale";
+import { IconeAtelier } from "../../icones/Icone";
 
 const TYPES_PARAMETRE: [TypeParametre, string][] = [
   ["nombre", "nombre"],
@@ -117,7 +118,7 @@ export function EditeurScript({ projectId, etat, scripts, onEnregistre }: { proj
                 <ChampDecimal aria-label={`Maximum du paramètre ${i + 1}`} valeur={p.max ?? null} placeholder="max" size={4} onValeur={(v) => majParam(i, { max: v ?? undefined })} />
               </>
             )}
-            <button type="button" className="bouton-mini" onClick={() => setS({ ...s, parametres: s.parametres.filter((_, k) => k !== i) })}>×<span className="sr-only">Retirer le paramètre {i + 1}</span></button>
+            <button type="button" className="bouton-mini" onClick={() => setS({ ...s, parametres: s.parametres.filter((_, k) => k !== i) })}><IconeAtelier nom="fermer" taille={16} /><span className="sr-only">Retirer le paramètre {i + 1}</span></button>
           </div>
         ))}
         <button type="button" onClick={() => setS({ ...s, parametres: [...s.parametres, { nom: `p${s.parametres.length + 1}`, libelle: "", type: "nombre" }] })} data-editeur="ajouter-parametre">Ajouter un paramètre</button>
@@ -138,7 +139,7 @@ export function EditeurScript({ projectId, etat, scripts, onEnregistre }: { proj
                 <input aria-label={`Fin de la boucle ${i + 1}`} value={String(b.a)} size={8} onChange={(e) => majBoucle(i, { ...b, a: /^-?\d+$/.test(e.target.value.trim()) ? Number(e.target.value) : e.target.value })} />
               </>
             )}
-            <button type="button" className="bouton-mini" onClick={() => setS({ ...s, pour: s.pour.filter((_, k) => k !== i) })}>×<span className="sr-only">Retirer la boucle {i + 1}</span></button>
+            <button type="button" className="bouton-mini" onClick={() => setS({ ...s, pour: s.pour.filter((_, k) => k !== i) })}><IconeAtelier nom="fermer" taille={16} /><span className="sr-only">Retirer la boucle {i + 1}</span></button>
           </div>
         ))}
         {s.pour.length < 3 && <button type="button" onClick={() => setS({ ...s, pour: [...s.pour, { variable: ["i", "j", "k"][s.pour.length]!, de: 0, a: 1 }] })} data-editeur="ajouter-boucle">Ajouter une boucle</button>}
@@ -160,7 +161,7 @@ export function EditeurScript({ projectId, etat, scripts, onEnregistre }: { proj
                   {GABARITS_GUIDES.map((x) => <option key={x.type} value={x.type}>{x.libelle}</option>)}
                   <option value="libre">Commande libre (JSON)</option>
                 </select>
-                <button type="button" className="bouton-mini" disabled={s.commandes.length <= 1} onClick={() => setS({ ...s, commandes: s.commandes.filter((_, k) => k !== i) })}>×<span className="sr-only">Retirer la commande {i + 1}</span></button>
+                <button type="button" className="bouton-mini" disabled={s.commandes.length <= 1} onClick={() => setS({ ...s, commandes: s.commandes.filter((_, k) => k !== i) })}><IconeAtelier nom="fermer" taille={16} /><span className="sr-only">Retirer la commande {i + 1}</span></button>
               </span>
               {g && "type" in l && (
                 <div className="editeur-champs">

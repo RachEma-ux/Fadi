@@ -1,5 +1,5 @@
 /**
- * Socle des commandes (contrat `atelier-commands/1`) : enveloppe, erreurs, identifiants déterministes,
+ * Socle des commandes (contrat `atelier-commands`) : enveloppe, erreurs, identifiants déterministes,
  * lecture validée des paramètres, effets, inverse par instantané différentiel.
  */
 import type { ModeleAtelier, Probleme } from "../modele.js";

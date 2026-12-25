@@ -1,6 +1,6 @@
 import { t } from "../messages";
 import { useMemo, useState } from "react";
-import { lireNombreSaisi, lireExigences, saisirExigence, tableauLocaux, verifierProgramme,
+import { lireNombreSaisi, lireExigences, localNonCompte, saisirExigence, tableauLocaux, verifierProgramme,
   type Modele, type LigneProgramme, type CritereLocal, type EtatControleLocal } from "@parcours/sandbox-planche-model";
 import { NOMBRES } from "../../../lib/i18n";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -46,7 +46,7 @@ function Fiche({modele,lecture,commande,appliquer}:Props) {
   const [erreur,alerter] = useState(false);
   const locaux = useMemo(()=>tableauLocaux(modele).lignes,[modele]);
   const ligne = locaux.find(l=>l.local.id===local);
-  const entrees = useMemo(()=>lireExigences(modele)?.filter(e=>e.fiche===fiche),[modele,fiche]);
+  const entrees = useMemo(()=>lireExigences(modele)?.filter(e=>e.fiche===fiche && !localNonCompte(modele,e.local)),[modele,fiche]);
   const valeur = lireNombreSaisi(texte);
   const nom = hauteurs?libelles[grandeur]:libelle.trim();
   const exigence:LigneProgramme|null = ligne && nom && sens && valeur!==null && source.trim()

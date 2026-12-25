@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { IconeAtelier } from "../../icones/Icone";
 import { fermerMenus, sousMenuExclusif } from "./MenuPrincipal";
 import { commandesImportDxf, commandesProprietesCsv, modeleDepuisBibliotheque, planifierReprise, exporterIfc, ErreurCommande, type ModeleAtelier, type RapportEchange, type RapportImportDxf, type UniteDxf, accord } from "@parcours/atelier-model";
 import { api, ApiError } from "../../../../lib/api";
@@ -139,7 +140,7 @@ export function MenuImport({ client, projectId, etat, niveauId, desactive, motif
   return (
     <>
       <details className="barre-imports" data-sous-menu onToggle={sousMenuExclusif}>
-        <summary data-menu="importer">Importer</summary>
+        <summary data-menu="importer">Importer<IconeAtelier nom="sousMenu" /></summary>
         <div className="exports-liste">
           <button type="button" data-import="ifc" disabled={desactive} title={motif} onClick={(e) => { fermerMenu(e); entreeIfc.current?.click(); }}>
             Maquette IFC…

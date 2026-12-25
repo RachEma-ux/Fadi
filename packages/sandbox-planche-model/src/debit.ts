@@ -9,9 +9,11 @@
  * masse linéique sourcée, ou si l'utilisateur déclare une masse volumique **avec sa source** ; sinon « non évaluée ».
  */
 import { ajoutDebitBois, signatureAssemblages } from "./assemblages-bois-calcul.js";
-import { type Contexte, type Id, type Matrice4, type MetadonneesPiece, type Modele, IDENTITE, appliquer, composer } from "./geometrie-libre.js";
+import { centrePiece } from "./cotes.js";
+import { type Contexte, type Id, type Matrice4, type MetadonneesPiece, type Modele, IDENTITE, composer } from "./geometrie-libre.js";
 import { type SourceSection, aireSection } from "./profiles.js";
 import { type Vec3, dot, len, v3 } from "./vecteur.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 export const NON_EVALUEE = "non évaluée";
 
@@ -93,6 +95,7 @@ function orthonorme(W: Matrice4): boolean {
 
 /** Pièces du modèle (imbrications comprises) ; portée « sélection » : sous les occurrences de la racine données. */
 export function piecesDuModele(m: Modele, o: Pick<OptionsDebit, "portee" | "selection"> = { portee: "tout" }): PieceDebit[] {
+  m = modeleCompte(m);
   const r: PieceDebit[] = [];
   const retenues = o.portee === "selection" ? new Set(o.selection ?? []) : null;
   const parcourir = (c: Contexte, M: Matrice4, chemin: readonly Id[], profondeur: number): void => {
@@ -108,7 +111,7 @@ export function piecesDuModele(m: Modele, o: Pick<OptionsDebit, "portee" | "sele
         const a = [meta.coupeDebut?.angle ?? 0, meta.coupeFin?.angle ?? 0].sort((x, y) => y - x) as [number, number];
         const echelle = !orthonorme(W);
         const longueur = (longueurPiece(meta) + ajoutDebitBois(d).longueur) * (echelle ? len(colonne(W, 0)) : 1);
-        r.push({ occurrence: occ.id, chemin: ch, repere: occ.repere ?? null, meta, usinages: signatureAssemblages(d), longueur, angles: a, milieu: appliquer(W, v3(meta.longueur / 2, 0, 0)), miseAEchelle: echelle });
+        r.push({ occurrence: occ.id, chemin: ch, repere: occ.repere ?? null, meta, usinages: signatureAssemblages(d), longueur, angles: a, milieu: centrePiece(d, W)!, miseAEchelle: echelle });
       } else parcourir(d.contenu, W, ch, profondeur + 1);
     }
   };
@@ -234,10 +237,10 @@ export function reperesRenumerotes(lignes: readonly LigneDebit[], prefixe: strin
  * Étiquettes des lignes (revue de #128) : une par pièce physique, retrouvée par son **chemin** complet — deux instances
  * d'un même composant portent le même identifiant d'occurrence imbriquée, chacune reçoit pourtant son étiquette.
  */
-export function etiquettesDebit(m: Modele, lignes: readonly LigneDebit[]): { occurrence: Id; position: Vec3; texte: string }[] {
+export function etiquettesDebit(m: Modele, lignes: readonly LigneDebit[]): { occurrence: Id; chemin: readonly Id[]; position: Vec3; texte: string }[] {
   const parChemin = new Map(piecesDuModele(m).map((p) => [p.chemin.join("/"), p] as const));
   return lignes.flatMap((l) => l.chemins).flatMap((c) => {
     const p = parChemin.get(c.join("/"));
-    return p ? [{ occurrence: p.occurrence, position: p.milieu, texte: p.repere ?? "?" }] : [];
+    return p ? [{ occurrence: p.occurrence, chemin: p.chemin.slice(0, -1), position: p.milieu, texte: p.repere ?? "?" }] : [];
   });
 }

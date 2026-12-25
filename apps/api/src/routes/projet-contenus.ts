@@ -27,7 +27,8 @@
  */
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
-import { masquer, texteSitue, type CopieRefusee, type MotifPosition, type ObjetSitue } from "@parcours/sandbox-planche-model";
+import { masquer, texteSitue, type CopieRefusee, type LieuConnu, type MotifPosition, type ObjetSitue } from "@parcours/sandbox-planche-model";
+import { degresDuLieuMontre } from "../lib/position-projet.js";
 import { projectOr404, type AccessibleProject } from "../lib/owned-project.js";
 import { composerCarteMembre, couchesCitees } from "../lib/projet-contenus/carte-membre.js";
 import {
@@ -55,7 +56,9 @@ const MESSAGES_POSITION: Record<Motif, string> = {
   illisible: "Ce contenu ne peut pas être relu.",
   "a-republier": "Cette présentation a été publiée avant que Fadi sache en retirer le terrain et la parcelle. Publiez-la de nouveau pour la montrer.",
   "geometrie-projetee": "Le dessin est tracé en coordonnées géographiques ou projetées : sa position ne peut pas être retirée.",
-  "texte-coordonnees": "Un nom ou un texte contient des coordonnées ou un système de repérage.",
+  "texte-coordonnees": "Un nom ou un texte contient des coordonnées, un système de repérage, ou deux nombres à virgule sans unité qui pourraient situer le terrain.",
+  "visite-indisponible": "Aucun local de ce dessin ne peut être visité.",
+  "visite-trop-grande": "Ce bâtiment est trop grand pour la visite virtuelle.",
   "image-illisible": "Une image du dessin ne peut pas être débarrassée de ses métadonnées.",
 };
 const refusPosition = (motif: Motif) => ({ motif, message: MESSAGES_POSITION[motif] });
@@ -103,7 +106,9 @@ const BUDGET_LISTE_MS = 3_000;
 /** Temps donné à l'auteur ou au lecteur d'un seul contenu : une lecture entière, et son tour d'attente. */
 const BUDGET_CONTENU_MS = 20_000;
 
-const cleDe = (l: LienContenu, f: Pick<FicheContenu, "date" | "nom">) => [l.genre, l.auteur, l.cible, f.date, f.nom].join("|");
+/** Une Planche est relue avec le lieu du projet où elle est montrée : le verdict suit l'un et l'autre. */
+const lieuDe = (l: LienContenu): Promise<LieuConnu> => (l.genre === "planche" ? degresDuLieuMontre(l.auteur, l.projet, l.cible) : Promise.resolve(null));
+const cleDe = (l: LienContenu, f: Pick<FicheContenu, "date" | "nom">, connus: LieuConnu) => [l.genre, l.auteur, l.cible, f.date, f.nom, JSON.stringify(connus)].join("|");
 function retenir(cle: string, issue: Issue | null): Verdict {
   if (!issue) return MONTRABLE;
   if (issue.etat === "indisponible") return EN_COURS;
@@ -119,10 +124,10 @@ function verdictConnu(cle: string): Verdict | null {
   verdicts.delete(cle);
   return null;
 }
-async function contenuDe(l: LienContenu): Promise<ContenuALire | null> {
+async function contenuDe(l: LienContenu, connus: LieuConnu): Promise<ContenuALire | null> {
   if (l.genre === "planche") {
     const p = await lirePlanche(l.auteur, l.cible);
-    return p && { genre: "planche", nom: p.nom, modele: p.modele };
+    return p && { genre: "planche", nom: p.nom, modele: p.modele, connus };
   }
   const publication = await lirePublicationActive(l.auteur, l.cible);
   return publication && { genre: "presentation", publication };
@@ -141,13 +146,13 @@ async function auPlus<T>(p: Promise<T>, ms: number, defaut: T): Promise<T> {
 /** Ce qui empêche de servir un contenu aux membres, ou ce qui en est laissé de côté, relu sur sa version actuelle. */
 async function verdictDe(compte: string, l: LienContenu, f: FicheContenu, budget: number): Promise<Verdict> {
   if (l.genre === "carte") return texteSitue(f.nom) ? { ...MONTRABLE, refus: { ok: false, motif: "texte-coordonnees", objets: [{ genre: "carte", texte: masquer(f.nom) }] } } : MONTRABLE;
-  const cle = cleDe(l, f), connu = verdictConnu(cle);
+  const connus = await lieuDe(l), cle = cleDe(l, f, connus), connu = verdictConnu(cle);
   if (connu) return connu;
   // Une lecture par compte : l'attente d'un membre ne dépend jamais de celle d'un autre.
   const demande = `${compte}|${cle}`;
   let lecture = enCours.get(demande);
   if (!lecture) {
-    lecture = lireIsole(compte, () => contenuDe(l), false).then((i) => retenir(cle, i)).finally(() => enCours.delete(demande));
+    lecture = lireIsole(compte, () => contenuDe(l, connus), false).then((i) => retenir(cle, i)).finally(() => enCours.delete(demande));
     enCours.set(demande, lecture);
   }
   return auPlus(lecture, budget, EN_COURS);
@@ -159,13 +164,14 @@ const ouvertures = new Map<string, Promise<Ouverture>>();
 function ouvrir(compte: string, l: LienContenu): Promise<Ouverture> {
   const cle = `${compte}|${l.id}`, deja = ouvertures.get(cle);
   if (deja) return deja;
-  let fiche: Omit<Ouverture, "issue"> = { nom: "", date: "" };
+  let fiche: Omit<Ouverture, "issue"> = { nom: "", date: "" }, connus: LieuConnu = null;
   const charger = async (): Promise<ContenuALire | null> => {
     if (l.genre === "planche") {
       const p = await lirePlanche(l.auteur, l.cible);
       if (!p) return null;
       fiche = { nom: p.nom, date: p.modifieLe.toISOString(), version: p.version };
-      return { genre: "planche", nom: p.nom, modele: p.modele };
+      connus = await lieuDe(l);
+      return { genre: "planche", nom: p.nom, modele: p.modele, connus };
     }
     const publication = await lirePublicationActive(l.auteur, l.cible);
     if (!publication) return null;
@@ -173,7 +179,7 @@ function ouvrir(compte: string, l: LienContenu): Promise<Ouverture> {
     return { genre: "presentation", publication };
   };
   const lecture = lireIsole(compte, charger, true).then((issue) => {
-    if (fiche.date) retenir(cleDe(l, fiche), issue);
+    if (fiche.date) retenir(cleDe(l, fiche, connus), issue);
     return { issue, ...fiche };
   }).finally(() => ouvertures.delete(cle));
   ouvertures.set(cle, lecture);
@@ -183,7 +189,7 @@ function ouvrir(compte: string, l: LienContenu): Promise<Ouverture> {
 async function servirCopie(req: Request, res: Response, l: LienContenu, champ: string, entete: (o: Ouverture) => Record<string, unknown>): Promise<void> {
   const [f] = await lireFiches(l.genre, l.auteur, [l.cible]);
   if (!f?.present) return introuvable(res);
-  const connu = verdictConnu(cleDe(l, f))?.refus;
+  const connu = verdictConnu(cleDe(l, f, await lieuDe(l)))?.refus;
   if (connu) return refuser(res, connu.motif);
   const o = await auPlus(ouvrir(req.user!.id, l), BUDGET_CONTENU_MS, { issue: { etat: "indisponible" }, nom: "", date: "" });
   if (!o.issue) return introuvable(res);

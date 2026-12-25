@@ -205,6 +205,10 @@
 .sandbox-planche .planche-assemblage-avis {
   align-items: center;
 }
+/* L'avis passe devant un panneau ouvert, qui prend presque toute la largeur au téléphone. */
+.sandbox-planche .planche-pied:has(> .planche-assemblage-avis) {
+  z-index: 9;
+}
 .sandbox-planche .planche-assemblage-avis span {
   white-space: normal;
 }

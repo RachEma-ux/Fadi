@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { courseSolaire, estMasque, positionSoleil, silhouetteMasques } from "./soleil";
+import { azimutDeDirection, courseSolaire, estMasque, positionSoleil, silhouetteMasques } from "./soleil";
 
 const point = { x: 0, y: 0, z: 0 };
 
@@ -169,5 +169,33 @@ describe("B9-h · demi-espace de la face porteuse", () => {
     expect(est[0]![0]).toBeCloseTo(45, 1);
     expect(est[0]![1]).toBe(90);
     expect(s.intervalles[135]).toEqual([[0, 90]]);
+  });
+});
+
+describe("direction du soleil sans passer par l'azimut", () => {
+  const JUIN = { annee: 2026, mois: 6, jour: 21 };
+  it("suit la hauteur et l'azimut partout où il existe, le nord du dessin compris", () => {
+    for (const latitude of [-89.99, -45, 0, 33.5, 46, 89.99]) for (const heure of [3, 8.25, 12.5, 17, 22]) for (const nord of [0, 37, 200]) {
+      const p = positionSoleil({ ...JUIN, heure, latitude, nord });
+      const a = (p.azimut! + nord) * Math.PI / 180, h = p.hauteur * Math.PI / 180;
+      expect([p.direction.x, p.direction.y, p.direction.z]).toEqual([Math.sin(a) * Math.cos(h), Math.cos(a) * Math.cos(h), Math.sin(h)].map((v) => expect.closeTo(v, 7)));
+      const ecart = Math.abs(azimutDeDirection(p.direction, nord) - p.azimut!);
+      expect(Math.min(ecart, 360 - ecart)).toBeLessThan(1e-5);
+    }
+  });
+  it("aux pôles, azimut non évalué mais direction unitaire, limite le long du méridien", () => {
+    for (const [latitude, midi] of [[90, 180], [-90, 0]] as const) {
+      const p = positionSoleil({ ...JUIN, heure: 12, latitude });
+      expect(p.azimut).toBeNull();
+      expect(Math.hypot(p.direction.x, p.direction.y, p.direction.z)).toBeCloseTo(1, 12);
+      const ecart = Math.abs(azimutDeDirection(p.direction) - midi);
+      expect(Math.min(ecart, 360 - ecart)).toBeLessThan(1e-9);
+    }
+  });
+  it("au zénith, azimut non évalué et direction verticale", () => {
+    const { declinaison } = positionSoleil({ ...JUIN, heure: 12, latitude: 0 });
+    const p = positionSoleil({ ...JUIN, heure: 12, latitude: declinaison });
+    expect([p.azimut, p.hauteur]).toEqual([null, 90]);
+    expect([p.direction.x, p.direction.y, p.direction.z]).toEqual([0, 0, 1].map((v) => expect.closeTo(v, 9)));
   });
 });

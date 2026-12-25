@@ -18,6 +18,8 @@ export interface PoseCamera {
   /** Champ de vision vertical (degrés). */
   readonly champ: number;
   readonly parallele: boolean;
+  /** Part des verticales droites (0 à 1). */
+  readonly verticales: number;
 }
 
 /** Départ et arrivée doux, vitesse nulle aux deux bouts ; `k` borné à [0, 1]. */
@@ -30,7 +32,7 @@ const ouverture = (champ: number) => Math.tan((champ * Math.PI) / 360);
 const geometrique = (a: number, b: number, k: number) => a * Math.pow(b / a, k);
 
 export function memePose(a: PoseCamera, b: PoseCamera): boolean {
-  return a.parallele === b.parallele && Math.abs(a.champ - b.champ) < 1e-6 && a.position.distanceTo(b.position) < 1e-6 && a.cible.distanceTo(b.cible) < 1e-6 && a.orientation.angleTo(b.orientation) < 1e-6;
+  return a.parallele === b.parallele && Math.abs(a.verticales - b.verticales) < 1e-6 && Math.abs(a.champ - b.champ) < 1e-6 && a.position.distanceTo(b.position) < 1e-6 && a.cible.distanceTo(b.cible) < 1e-6 && a.orientation.angleTo(b.orientation) < 1e-6;
 }
 
 /** Pose à la progression `k` (0 = départ, 1 = arrivée) ; aux deux bouts, les poses reçues telles quelles. */
@@ -49,5 +51,6 @@ export function poseIntermediaire(a: PoseCamera, b: PoseCamera, k: number): Pose
     orientation,
     champ: (Math.atan(o) * 360) / Math.PI,
     parallele: a.parallele && b.parallele,
+    verticales: a.verticales + (b.verticales - a.verticales) * k,
   };
 }

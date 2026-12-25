@@ -2,6 +2,8 @@
  * Icônes de l'interface du Sandbox qui ne sont pas des entrées du registre (lot 3 : plus aucun caractère Unicode comme
  * icône) : boutons de la barre, bascules, poignées, fermetures, chevrons. Noms Tabler (`@tabler/icons`).
  */
+import { clePictogramme } from "@parcours/sandbox-planche-model";
+
 export const ICONES_INTERFACE = {
   rechercher: "search",
   plusOutils: "dots",
@@ -30,6 +32,10 @@ export const ICONES_INTERFACE = {
   verrou: "lock",
   // (F02, lot 2) « avant → après » des dimensions du panneau Étirer.
   vers: "arrow-narrow-right",
+  // (DC-3) Comportements d'un composant dynamique.
+  comportementRepeter: "columns-3",
+  comportementMontrer: "eye",
+  comportementClic: "hand-click",
   // Menu de la Planche (Ouvrir, Enregistrer, Partager, Exporter, Informations…).
   menuOuvrir: "folder-open",
   menuNouvelle: "file-plus",
@@ -55,6 +61,9 @@ export const ICONES_INTERFACE = {
   // Ordre des entrées d'une barre personnelle (panneau « Personnaliser les outils »).
   monter: "arrow-up",
   descendre: "arrow-down",
+  // Visite du client, depuis un lien de consultation.
+  etageMonter: "stairs-up",
+  etageDescendre: "stairs-down",
   // F14, lot 1 : liste « Mes scènes » (nouveau dossier, dupliquer, menu ⋯ d'une ligne).
   dossierNouveau: "folder-plus",
   dupliquer: "copy",
@@ -81,6 +90,8 @@ export const ICONES_INTERFACE = {
   lecteurSuivant: "chevron-right",
   lecteurSon: "volume",
   lecteurMuet: "volume-off",
+  lecteurExplorer: "rotate-3d",
+  lecteurReprendre: "player-play",
   // F03, lot 1 : bouton « ↶ Point » du tracé des courbes libres au téléphone (retire le dernier point).
   retirerPoint: "arrow-back-up",
   // F12, lot 7a : ajouter une couleur à la palette d'une matière paramétrique.
@@ -108,6 +119,19 @@ export const ICONES_INTERFACE = {
   toucheHaut: "arrow-up",
   toucheDroite: "arrow-right",
   toucheBas: "arrow-down",
+  // Visite, lot 7b : points d'intérêt et textes d'étape.
+  visiteSuivant: "arrow-right",
+  visiteLien: "external-link",
+  visiteValider: "check",
 } as const;
 
-export type IconeInterface = keyof typeof ICONES_INTERFACE;
+/** (PL1-192) Icônes d'interface dessinées sur mesure (`sur-mesure/*.svg`) : ce qu'une cote mesure sur une courbe. */
+export const ICONES_SUR_MESURE = { rayon: "cote-rayon", diametre: "cote-diametre" } as const satisfies Record<string, string>;
+
+export type IconeInterface = keyof typeof ICONES_INTERFACE | keyof typeof ICONES_SUR_MESURE;
+
+/** Clé du pictogramme d'une icône d'interface. */
+export const cleIconeInterface = (nom: IconeInterface): string =>
+  nom in ICONES_SUR_MESURE
+    ? clePictogramme({ source: "fadi", nom: ICONES_SUR_MESURE[nom as keyof typeof ICONES_SUR_MESURE] })
+    : clePictogramme({ source: "tabler", nom: ICONES_INTERFACE[nom as keyof typeof ICONES_INTERFACE] });

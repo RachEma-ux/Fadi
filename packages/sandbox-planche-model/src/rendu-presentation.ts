@@ -8,7 +8,7 @@
  * les premières images. Un rendu revient avec sa provenance, toujours non contractuelle.
  */
 import { type Modele } from "./geometrie-libre.js";
-import { type PlanDeVol, cameraALaProgression, plagesDuPlan, planDeVolDe } from "./plan-de-vol.js";
+import { type PlanDeVol, cameraALaProgression, plagesDuPlan, planDeVolPresente } from "./plan-de-vol.js";
 import { INTERRUPTEURS_AMBIANCE, type InterrupteurAmbiance, cleDuPlan, interrupteurAmbiance, reglagesPresentationDe } from "./presentation.js";
 import { type SoleilPublie } from "./publication-presentation.js";
 import { type Vec3 } from "./vecteur.js";
@@ -54,7 +54,7 @@ const cadreValide = (c: unknown) => typeof c === "object" && c !== null && coteV
 /** Contrôle des réglages contre le modèle (plan de vol accepté requis) ; vide = rendu possible. */
 export function controlerReglagesRendu(m: Modele, r: ReglagesRendu): MotifRendu[] {
   const motifs: MotifRendu[] = [];
-  if ((planDeVolDe(m)?.plans.length ?? 0) === 0) motifs.push("plan-absent");
+  if ((planDeVolPresente(m)?.plans.length ?? 0) === 0) motifs.push("plan-absent");
   if (!r.images && !r.video) motifs.push("sortie");
   if (!MOTEURS_RENDU.includes(r.moteur)) motifs.push("moteur");
   if (!Number.isInteger(r.echantillons) || r.echantillons < 1 || r.echantillons > ECHANTILLONS_MAX) motifs.push("echantillons");
@@ -104,7 +104,7 @@ export const imagesDeLaVideo = (dureeVideo: number): number => Math.max(2, Math.
  */
 export function commandeRendu(m: Modele, r: ReglagesRendu, soleil: SoleilPublie | null): CommandeRendu | null {
   if (controlerReglagesRendu(m, r).length > 0) return null;
-  const pv = planDeVolDe(m) as PlanDeVol;
+  const pv = planDeVolPresente(m) as PlanDeVol;
   const reglages = reglagesPresentationDe(m);
   const ambiance = Object.fromEntries(INTERRUPTEURS_AMBIANCE.map((k) => [k, interrupteurAmbiance(reglages, k)])) as Record<InterrupteurAmbiance, boolean>;
   const cameras = pv.plans.map((p, i): CameraRendu => ({ plan: i, cle: cleDuPlan(p), position: p.position, cible: p.cible }));

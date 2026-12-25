@@ -145,6 +145,8 @@ export interface VueOutil {
     readonly centrePointe: { readonly x: number; readonly y: number } | null;
     readonly pret: boolean;
     readonly refus: import("../toitures.js").ErreurToiture | "parametres" | "mur-ambigu" | null;
+    /** Mur verrouillé qui refuse la toiture (refus « mur-verrouille »). */
+    readonly murRefuse?: string;
   };
   /** Ids sélectionnés / survolés, à surligner. */
   readonly selection: readonly string[];
@@ -276,6 +278,10 @@ export interface VueOutil {
 
 /** Contexte partagé fourni par le rendu à chaque événement. */
 export interface ContexteOutil {
+  /** (DC-0) Dessin partagé en session : une copie étirée ne change pas la définition qu'un autre peut retrouver en annulant. */
+  readonly enSession?: boolean;
+  /** (DC-1) « Celle-ci seulement » : un clic de l'outil Interagir ne change que la copie visée. */
+  readonly copieSeule?: boolean;
   /** (Cas 2, lot 5) Altitude NGF du ±0,00 du projet ; `null` ou absent = non déclarée (altitudes NGF non évaluées). */
   readonly referenceNGF?: number | null;
   /** (Cas 2, lot 8, n° 100) Altitudes saisies au panneau « Soustraire et garder » : bornes z d'une boîte tracée à plat. */
@@ -311,6 +317,8 @@ export interface ContexteOutil {
   readonly etatTravaux?: "existant" | "projete";
   /** (Cas 4, lot C1, étape 1a) Étage isolé par le sélecteur d'étage : les objets des autres niveaux ne sont pas accrochés. */
   readonly etage?: string;
+  /** Caméra de la vue : un composant « Toujours face à la caméra » se vise là où il est affiché. */
+  readonly camera?: import("../face-camera.js").PointDeVue;
   /** (Lot 5) Matière courante du pot de peinture (id dans `annotations.materiaux`) ; absent = matière par défaut. */
   readonly materiauCourant?: string;
   /** F08.3 : cotes explicites et matière qualifiée par la vue native, sans valeur de repli. */

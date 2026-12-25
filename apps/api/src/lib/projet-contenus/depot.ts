@@ -20,6 +20,7 @@ export type GenreContenu = GenreRattachable | "site" | "etude";
 
 export interface LienContenu {
   readonly id: string;
+  readonly projet: string;
   readonly auteur: string;
   readonly auteurNom: string;
   readonly genre: GenreRattachable;
@@ -67,7 +68,7 @@ export async function lireFiches(genre: GenreRattachable, auteur: string, cibles
  * retrouve ses liens privés : ce qu'il montrait avant (`montre_le` antérieur à sa participation en cours) reste caché
  * jusqu'à ce qu'il le montre encore.
  */
-const LIEN = `SELECT c.id, c.auteur_id AS auteur, coalesce(u.display_name, '') AS "auteurNom", c.genre, c.cible, c.detache_le AS "detacheLe",
+const LIEN = `SELECT c.id, c.projet_id AS projet, c.auteur_id AS auteur, coalesce(u.display_name, '') AS "auteurNom", c.genre, c.cible, c.detache_le AS "detacheLe",
          c.detache_le IS NULL AND c.montre_le IS NOT NULL AND (a.role = 'proprietaire' OR EXISTS (
            SELECT 1 FROM project_participations pp JOIN people pe ON pe.id = pp.person_id
             WHERE pp.project_id = c.projet_id AND pe.user_id = c.auteur_id AND pp.status = 'active' AND pp.created_at <= c.montre_le)) AS montre

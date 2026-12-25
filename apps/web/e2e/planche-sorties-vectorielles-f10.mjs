@@ -37,7 +37,7 @@ try {
   // Activer le mode réellement utilisé par la caméra du canevas.
   await page.locator("[data-planche-panneau-icone='scenes']").click();
   const scenes=page.locator("[data-planche-panneau='scenes']");
-  await scenes.locator("input[name='planche-projection']:not([data-planche-projection-parallele])").check();
+  await scenes.locator("[data-planche-projection-perspective]").check();
   await page.waitForFunction(()=>window.fadiPlanche.projectionRendue()==="PerspectiveCamera");
   await vue.focus();await page.keyboard.press("Control+F7");
   const cible=page.locator("[data-planche-plan]");

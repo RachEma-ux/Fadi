@@ -6,6 +6,7 @@
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { t } from "../messages";
+import { IconeAtelier } from "../../icones/Icone";
 
 export interface NiveauChoix {
   id: string;
@@ -97,7 +98,7 @@ export function BoutonPlan({ actif, niveaux, niveauId, fmt, onMode, onNiveau }: 
         }}
       >
         Plan
-        <span aria-hidden="true" className="barre-plan-chevron">▾</span>
+        <IconeAtelier nom="deplier" taille={16} className="barre-plan-chevron" />
       </button>
       {ouvert && (
         <ul id={idListe} className="barre-plan-liste" role="menu" aria-label={t("plan.niveaux")} ref={liste} data-plan-niveaux onKeyDown={surClavierListe}>

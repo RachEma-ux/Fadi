@@ -6,7 +6,7 @@
  * affichée sans être confrontée à une règle.
  */
 import { useState } from "react";
-import { altitudeTerrain, facesSubdivisees, longueurRampe, nombreProfilsMurRideau, penteRampe, trianglesTerrain, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2, accord } from "@parcours/atelier-model";
+import { facesSubdivisees, longueurRampe, nombreProfilsMurRideau, penteRampe, trianglesTerrain, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2, accord } from "@parcours/atelier-model";
 import { type EtatUi } from "../etat-ui";
 import { contourEsquisse } from "../actions";
 import { NOMBRES } from "../../../../lib/i18n";
@@ -298,7 +298,6 @@ export function FicheBatimentP2({ o, etat }: { o: OccurrenceQuelconque; etat: Mo
     case "rampe": { const pente = penteRampe(o.params); lignes.push(["Longueur en plan", `${fmt(longueurRampe(o.params), 2)} m`], ["Hauteur à franchir", `${fmt(o.params.hauteurAFranchir.value)} m`], ["Pente dérivée", pente === null ? "non évaluée" : `${fmt(pente, 1)} % (jamais comparée à une règle)`], ["Largeur", `${fmt(o.params.largeur.value)} m`]); break; }
     case "echelle": lignes.push(["Hauteur", `${fmt(o.params.hauteur.value)} m`], ["Largeur", `${fmt(o.params.largeur.value)} m`], ["Entraxe des barreaux", `${fmt(o.params.entraxeBarreaux.value)} m`], ["Crinoline", o.params.crinolineDepuis ? `à partir de ${fmt(o.params.crinolineDepuis.value)} m` : "aucune"]); break;
     case "mur-rideau": { const c = nombreProfilsMurRideau(o.params); lignes.push(["Hauteur", `${fmt(o.params.hauteur.value)} m`], ["Trame", `montants ${fmt(o.params.entraxeMontants.value)} m · traverses ${fmt(o.params.entraxeTraverses.value)} m`], ["Profils", `${c.montants} montants · ${c.traverses} traverses · ${c.panneaux} panneaux`], ["Remplissage", `${o.params.remplissage === "vitre" ? "vitré" : "opaque"} · ${fmt(o.params.epaisseurVitrage.value * 1000, 0)} mm`]); break; }
-    case "terrain": { const z = altitudeTerrain(o.params, { x: o.params.points.reduce((s, p) => s + p.x, 0) / o.params.points.length, y: o.params.points.reduce((s, p) => s + p.y, 0) / o.params.points.length }); lignes.push(["Semis", `${o.params.points.length} points · ${trianglesTerrain(o.params).length} triangles`], ["Altitude au centre du semis", z === null ? "non évaluée (hors du semis)" : `${fmt(z, 2)} m`], ["Source du relevé", o.params.source ?? "non déclarée"]); break; }
     case "reservation": { const h = o.params.hoteId ? etat.objets[o.params.hoteId] : undefined; const p = o.params.pourId ? etat.objets[o.params.pourId] : undefined; lignes.push(["Statut", o.params.statut === "accordee" ? "accordée" : o.params.statut === "refusee" ? "refusée" : "demandée"], ["Hôte", h ? `${nomDe(h)} (${h.classe})` : "aucun"], ["Pour", p ? nomDe(p) : "—"], ["Altitude", `${fmt(o.params.z)} m → ${fmt(o.params.z + o.params.hauteur.value)} m`]); break; }
     case "installation-chantier": lignes.push(["Type", o.params.type], ["Hauteur", o.params.hauteur ? `${fmt(o.params.hauteur.value)} m` : "non évaluée"], ["Période", o.params.debut || o.params.fin ? `${o.params.debut ?? "…"} → ${o.params.fin ?? "…"}` : "non déclarée"], ["Phase de chantier", o.params.phaseChantier ?? "—"]); break;
     default: return null;

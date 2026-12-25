@@ -614,7 +614,7 @@ export function disponibiliteNiveau(id: IdCommandeNiveau, s: { readonly choisi: 
  * Locaux (cas 4 du catalogue, étape 3) : ouvrir le panneau, créer un local sur la face de sol choisie (règle d'or :
  * icône, barre, raccourci).
  */
-export type IdCommandeLocal = "unite-de-vie" | "cheminement-accessible" | "hauteurs-libres" | "fiche-programme" | "confronter-surfaces" | "plan-surfaces" | "attestation-surfaces" | "surfaces-regles" | "locaux" | "creer-local" | "supprimer-local" | "zones-thermiques" | "exporter-energie";
+export type IdCommandeLocal = "unite-de-vie" | "cheminement-accessible" | "hauteurs-libres" | "fiche-programme" | "confronter-surfaces" | "plan-surfaces" | "attestation-surfaces" | "surfaces-regles" | "locaux" | "trouver-pieces" | "creer-local" | "supprimer-local" | "zones-thermiques" | "exporter-energie";
 export interface CommandeLocal {
   readonly id: IdCommandeLocal;
   readonly picto: Pictogramme;
@@ -624,6 +624,7 @@ export interface CommandeLocal {
 }
 export const COMMANDES_LOCAUX: readonly CommandeLocal[] = [
   { id: "locaux", ...depuisRegistre("locaux"), libelle: "planche.locaux.ouvrir", court: "planche.locaux.court.ouvrir" },
+  { id: "trouver-pieces", ...depuisRegistre("trouver-pieces"), libelle: "planche.locaux.trouver-pieces", court: "planche.locaux.court.trouver-pieces" },
   { id: "creer-local", ...depuisRegistre("creer-local"), libelle: "planche.locaux.creer", court: "planche.locaux.court.creer" },
   { id: "supprimer-local", ...depuisRegistre("supprimer-local"), libelle: "planche.locaux.supprimer.libelle", court: "planche.locaux.supprimer" },
   // F17, lot 7 : former une zone thermique (section « Zones thermiques » du panneau), exporter vers la simulation énergétique.
@@ -639,7 +640,7 @@ export const COMMANDES_LOCAUX: readonly CommandeLocal[] = [
   { id: "attestation-surfaces", ...depuisRegistre("attestation-surfaces"), libelle: "planche.locaux.attestation-surfaces", court: "planche.locaux.attestation-surfaces" },
 ];
 /** Commandes de la barre du tableau des locaux (les deux du lot 7 ont leur place dans la section Zones et la porte Échanges). */
-export const COMMANDES_BARRE_LOCAUX: readonly IdCommandeLocal[] = ["creer-local", "supprimer-local"];
+export const COMMANDES_BARRE_LOCAUX: readonly IdCommandeLocal[] = ["trouver-pieces", "creer-local", "supprimer-local"];
 
 /** Disponibilité : le panneau toujours ; créer hors lecture, à la racine, avec une face de sol (horizontale) sans local choisie seule. */
 export function disponibiliteLocal(id: IdCommandeLocal, s: { readonly face: "aucune" | "horizontale" | "inclinee" | "prise"; readonly dansObjet: boolean; readonly lecture: boolean; readonly choisi?: boolean; readonly locauxChoisis?: number; readonly zones?: number }): Disponibilite {
@@ -655,6 +656,7 @@ export function disponibiliteLocal(id: IdCommandeLocal, s: { readonly face: "auc
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "supprimer-local") return s.choisi ? { disponible: true, motif: null } : { disponible: false, motif: "planche.locaux.motif.choisi" };
   if (s.dansObjet) return { disponible: false, motif: "planche.locaux.motif.racine" };
+  if (id === "trouver-pieces") return { disponible: true, motif: null };
   if (s.face === "aucune") return { disponible: false, motif: "planche.locaux.motif.face" };
   if (s.face === "inclinee") return { disponible: false, motif: "planche.locaux.motif.inclinee" };
   if (s.face === "prise") return { disponible: false, motif: "planche.locaux.motif.prise" };
@@ -826,10 +828,10 @@ export interface CommandeConsultation {
 export const COMMANDES_CONSULTATION: readonly CommandeConsultation[] = (["partager-lien", "creer-lien", "copier-lien", "revoquer-lien"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.consultation.${id}` as CleMessage, court: `planche.consultation.court.${id}` as CleMessage }));
 
 /** Disponibilité : ouvrir toujours ; créer hors lecture et hors envoi ; copier et révoquer un lien choisi encore actif. */
-export function disponibiliteConsultation(id: IdCommandeConsultation, s: { readonly lien: boolean; readonly actif: boolean; readonly occupe: boolean }): Disponibilite {
+export function disponibiliteConsultation(id: IdCommandeConsultation, s: { readonly lien: boolean; readonly actif: boolean; readonly occupe: boolean; readonly echeance?: boolean }): Disponibilite {
   if (id === "partager-lien") return { disponible: true, motif: null };
   if (s.occupe) return { disponible: false, motif: "planche.consultation.motif.occupe" };
-  if (id === "creer-lien") return { disponible: true, motif: null };
+  if (id === "creer-lien") return s.echeance === false ? { disponible: false, motif: "planche.consultation.motif.echeance" } : { disponible: true, motif: null };
   if (!s.lien) return { disponible: false, motif: "planche.consultation.motif.lien" };
   if (!s.actif) return { disponible: false, motif: "planche.consultation.motif.inactif" };
   return { disponible: true, motif: null };
@@ -1121,6 +1123,7 @@ export type IdCommandeModelisation =
   | "miroir-lisible"
   | "ecreter-enveloppe"
   | "vue-ortho"
+  | "verticales-droites"
   | "eclater-axonometrie"
   | "echelle-graphique"
   | "aire-projetee";
@@ -1138,6 +1141,7 @@ export const COMMANDES_MODELISATION: readonly CommandeLot4<IdCommandeModelisatio
   "miroir-lisible",
   "ecreter-enveloppe",
   "vue-ortho",
+  "verticales-droites",
   "eclater-axonometrie",
   "echelle-graphique",
   "aire-projetee",

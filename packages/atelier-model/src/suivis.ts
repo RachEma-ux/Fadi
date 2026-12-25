@@ -18,6 +18,7 @@ export interface ObjetsSuivis {
   readonly cotes: readonly De<"cotation">[];
   readonly assemblages: readonly De<"assemblage">[];
   readonly liaisons: readonly De<"liaison">[];
+  readonly pieces: readonly De<"piece-mecanique">[];
   readonly supports: readonly De<"support-reseau">[];
   readonly structure: readonly OccurrenceQuelconque[];
   readonly bois: readonly De<"assemblage-bois">[];
@@ -26,7 +27,7 @@ export interface ObjetsSuivis {
 }
 type Cle = keyof ObjetsSuivis;
 
-const VIDE: ObjetsSuivis = { hachures: [], solides: [], axes: [], cotes: [], assemblages: [], liaisons: [], supports: [], structure: [], bois: [], verrouilles: [], zones: [] };
+const VIDE: ObjetsSuivis = { hachures: [], solides: [], axes: [], cotes: [], assemblages: [], liaisons: [], pieces: [], supports: [], structure: [], bois: [], verrouilles: [], zones: [] };
 
 /** Contrôles qui relisent cet objet après chaque commande. */
 function clesDe(o: OccurrenceQuelconque): Cle[] {
@@ -40,6 +41,7 @@ function clesDe(o: OccurrenceQuelconque): Cle[] {
     case "cotation": if (o.params.externe) cles.push("cotes"); break;
     case "assemblage": cles.push("assemblages"); break;
     case "liaison": cles.push("liaisons"); break;
+    case "piece-mecanique": cles.push("pieces"); break;
     case "support-reseau": cles.push("supports"); break;
     case "soudure": case "assemblage-structurel": case "armature": case "coulage": cles.push("structure"); break;
     case "assemblage-bois": cles.push("bois"); break;
@@ -55,7 +57,7 @@ const connus = new WeakMap<Objets, ObjetsSuivis>();
 export function objetsSuivis(objets: Objets): ObjetsSuivis {
   const deja = connus.get(objets);
   if (deja) return deja;
-  const r: Record<Cle, OccurrenceQuelconque[]> = { hachures: [], solides: [], axes: [], cotes: [], assemblages: [], liaisons: [], supports: [], structure: [], bois: [], verrouilles: [], zones: [] };
+  const r: Record<Cle, OccurrenceQuelconque[]> = { hachures: [], solides: [], axes: [], cotes: [], assemblages: [], liaisons: [], pieces: [], supports: [], structure: [], bois: [], verrouilles: [], zones: [] };
   let vide = true;
   for (const o of Object.values(objets)) for (const k of clesDe(o)) { r[k].push(o); vide = false; }
   const suivis = vide ? VIDE : (r as unknown as ObjetsSuivis);

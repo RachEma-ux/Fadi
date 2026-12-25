@@ -18,6 +18,7 @@
  * pour que l'extension Coordination et structure les contrôle comme les autres familles.
  */
 import { type Id, type Modele, modifierAnnotations } from "./geometrie-libre.js";
+import { modeleCompte } from "./variantes-vue.js";
 import { type Vec3, len, sub } from "./vecteur.js";
 
 export const NOM_CIRCUIT_MAX = 60;
@@ -219,8 +220,9 @@ export interface LigneCircuit {
   readonly longueur: number | null;
 }
 
-/** Une ligne par circuit, pour le panneau : nombre d'appareils et longueur des câbles tracés. */
+/** Une ligne par circuit, pour le panneau : nombre d'appareils et longueur des câbles tracés (base et variante active). */
 export function bilanCircuits(m: Modele): readonly LigneCircuit[] {
+  m = modeleCompte(m);
   const app = Object.values(m.annotations?.appareils ?? {});
   const cab = Object.values(m.annotations?.cables ?? {});
   return circuits(m).map((c) => {

@@ -1,6 +1,6 @@
 import { t } from "../messages";
 import { CapacitesC3 } from "./planche-c3-urbanisme";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   controlerEnveloppe, exporterAvisSurfaces, lireAvisSurfaces, lireDossierConsultation, lireModelePlanche,
   NOM_BALISE_OMBRES, rattacherAvisSurfaces, releverSurfaces, verifierAvisSurfaces,
@@ -10,7 +10,7 @@ import { NOMBRES } from "../../../lib/i18n";
 import { lireConsultation, type LienConsultation } from "./consultations-client";
 import "./planche-c3-consultation.css";
 
-const titres = {surfaces:"Surfaces et sources du métré",capacite:"Gabarit et capacité",ombres:"Étude d’ombres"};
+const titres = {visite:"Visite virtuelle",surfaces:"Surfaces et sources du métré",capacite:"Gabarit et capacité",ombres:"Étude d’ombres"};
 const avertissement = "Décision déclarative, sans garantie d'identité numérique.";
 const mesure = (n:number|null,unite:string)=>n===null?"Non évaluée":n.toLocaleString(NOMBRES,{maximumSignificantDigits:15})+" "+unite;
 const libelle = (v:"valider"|"corriger")=>v==="valider"?"Valider":"Demander une correction";
@@ -18,7 +18,10 @@ const libelle = (v:"valider"|"corriger")=>v==="valider"?"Valider":"Demander une 
 export interface ChoixDossier {
   nom:string;
   rubriques:RubriqueConsultation[];
+  /** Inclure la position du site ; décochée au départ, accordée par le serveur. */
+  position:boolean;
 }
+export const DOSSIER_VIDE:ChoixDossier = {nom:"",rubriques:[],position:false};
 export interface PartageDossier {
   choix:ChoixDossier;
   changer:(choix:ChoixDossier)=>void;
@@ -30,11 +33,14 @@ export interface PartageDossier {
 export function ChoisirDossier({choix,changer}:PartageDossier) {
   return <section className="c3-dossier" onKeyDown={e=>e.stopPropagation()}>
     <h3>Dossier de consultation</h3>
-    <p>Le lien donne accès à une copie complète du dessin. Ce choix détermine les rubriques présentées.</p>
-    {(Object.keys(titres) as RubriqueConsultation[]).map(r=><label key={r}>
-      <input type="checkbox" checked={choix.rubriques.includes(r)} onChange={e=>changer({...choix,
-        rubriques:e.target.checked?[...choix.rubriques,r]:choix.rubriques.filter(x=>x!==r)})}/>{titres[r]}
-    </label>)}
+    <p>Le lien montre le dessin, ses matières et leurs noms, ses cotes, ses textes et ses scènes. Il n’envoie que les rubriques cochées, et jamais la position du site sans la case dédiée.</p>
+    {(Object.keys(titres) as RubriqueConsultation[]).map(r=><Fragment key={r}><label className="c3-case">
+      <input type="checkbox" checked={choix.rubriques.includes(r) && (r!=="ombres" || choix.position)} disabled={r==="ombres" && !choix.position} data-planche-consultation-rubrique={r} onChange={e=>changer({...choix,
+        rubriques:e.target.checked?[...choix.rubriques,r]:choix.rubriques.filter(x=>x!==r)})}/><span>{titres[r]}</span>
+    </label>{r==="visite" && <p data-planche-consultation-visite>Ajoute les sols, les passages et les noms des niveaux et des locaux. Le client verra ces noms, et les matières du dessin.</p>}</Fragment>)}
+    <label className="c3-case"><input type="checkbox" checked={choix.position} data-planche-consultation-position onChange={e=>changer({...choix,position:e.target.checked,
+      rubriques:e.target.checked?choix.rubriques:choix.rubriques.filter(r=>r!=="ombres")})}/><span>Inclure la position du site</span></label>
+    <p>Montre à toute personne qui a le lien l’emplacement et le nord du projet, le terrain, la parcelle et les coordonnées écrites. L’étude d’ombres en dépend. Demande le droit d’export sur chaque projet où la Planche a été rattachée ; ce droit est relu à chaque ouverture du lien.</p>
     <label>Nom de la copie<input value={choix.nom} onChange={e=>changer({...choix,nom:e.target.value})}/></label>
   </section>;
 }
@@ -107,12 +113,15 @@ function Decision({modele,creeLe}:{modele:Modele;creeLe:string}) {
 export function DossierPublic({modele,creeLe}:{modele:Modele;creeLe:string}) {
   const d = lireDossierConsultation(modele);
   const [ouvert,ouvrir] = useState(false);
-  if (!d) return null;
+  const lues = d?.rubriques.filter(r=>r!=="visite") ?? [];
+  // La visite a son bouton sur la vue : seule, elle n'a rien à lire ici.
+  if (!d || (!lues.length && !d.position && d.rubriques.length)) return null;
   return <details className="c3-dossier c3-public" onToggle={e=>ouvrir(e.currentTarget.open)}>
     <summary>Dossier de consultation</summary>
     {ouvert && <>
       <p>{t("planche.c3.copie")} · <span translate="no">{d.revision}</span></p>
-      {d.rubriques.map(r=><section key={r}><h3>{titres[r]}</h3>
+      {d.position && <p>La position du site est incluse.</p>}
+      {lues.map(r=><section key={r}><h3>{titres[r]}</h3>
         {r==="surfaces"?<SurfacesLues modele={modele}/>:r==="capacite"?<GabaritLu modele={modele}/>:<OmbresLues modele={modele}/>}
       </section>)}
       {d.rubriques.includes("surfaces") && <Decision modele={modele} creeLe={creeLe}/>}

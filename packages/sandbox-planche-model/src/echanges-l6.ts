@@ -24,6 +24,7 @@ import type { OrigineIfc } from "./origine-ifc.js";
 import { scellerImportIfc } from "./preuve-ouvrage.js";
 import type { LectureStepFabricant } from "./formats-3d.js";
 import { add, cross, len, scale, sub, v3, type Vec3 } from "./vecteur.js";
+import { entitesCachees } from "./variantes-vue.js";
 
 // ————————————————————————————————————————————————————————————— Rapport d'échange (n° 6)
 
@@ -333,7 +334,8 @@ export function objetsNonAffiches(m: Modele): ObjetsNonAffiches {
   const balises = m.annotations?.balises ?? {};
   const masques: { id: Id; nom: string }[] = [];
   const parBalise = new Map<string, number>();
-  for (const o of Object.values(m.racine.occurrences).sort((a, b) => (a.id < b.id ? -1 : 1))) {
+  const cachees = entitesCachees(m);
+  for (const o of Object.values(m.racine.occurrences).filter((x) => !cachees.has(x.id)).sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const b = o.balise ? balises[o.balise] : undefined;
     if (b && b.visible === false) parBalise.set(b.id, (parBalise.get(b.id) ?? 0) + 1);
     else if (o.masquee) masques.push({ id: o.id, nom: nomOcc(m, o) });
@@ -352,12 +354,13 @@ export function preparerExport(m: Modele, choix: ChoixExport): { readonly modele
   const balises = m.annotations?.balises ?? {};
   const inclus = new Set(choix.balises);
   let omis = 0;
+  const cachees = entitesCachees(m);
   const occurrences: Record<Id, Occurrence> = {};
   for (const [k, o] of Object.entries(m.racine.occurrences)) {
     const b = o.balise ? balises[o.balise] : undefined;
     const eteinte = !!b && b.visible === false;
     const garder = eteinte ? inclus.has(b!.id) : o.masquee ? choix.masques : true;
-    if (!garder) omis++;
+    if (!garder && !cachees.has(k)) omis++;
     occurrences[k] = garder === !o.masquee ? o : { ...o, masquee: !garder };
   }
   return { modele: { ...m, racine: { ...m.racine, occurrences } }, omis };

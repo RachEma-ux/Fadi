@@ -40,4 +40,11 @@ describe("champs rendus, avec et sans la position", () => {
     const corps = JSON.parse(JSON.stringify({ entries: [entree], nextCursor: null, projects: { p: { code: "ESSAI", name: "Projet d'essai" } }, families: ["support"], export: { available: false, reason: "Non disponible" } })) as object;
     for (const ouverts of [new Set(["p"]), new Set<string>()]) expect(sansPositionDesProjets(corps, ouverts, routeDeclaree("GET", "/admin/audit")?.forme)).toEqual(corps);
   });
+
+  it("fiche d'un compte : un événement dont la cible est un projet suit le droit sur ce projet", () => {
+    const corps = { audit: [{ id: 1, action: "a", targetType: "project", targetId: "p", metadata: { note: "Site 30.7612, -20.1212" } }] };
+    const forme = routeDeclaree("GET", "/admin/users/u")?.forme;
+    expect(JSON.stringify(sansPositionDesProjets(corps, new Set(["p"]), forme))).toContain("30.7612");
+    expect(JSON.stringify(sansPositionDesProjets(corps, new Set(), forme))).not.toContain("30.7612");
+  });
 });
