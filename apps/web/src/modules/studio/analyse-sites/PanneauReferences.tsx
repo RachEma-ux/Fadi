@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { RevisionEtude } from "@parcours/domain-model";
+import { ROLES_REFERENCE_STUDIO05, type RevisionEtude, type RoleReferenceStudio05 } from "@parcours/domain-model";
 import { apiRequest } from "../../../lib/api";
 import {
   apresRecherche,
+  avecRole,
   couplesSite,
   declarationQualifiee,
   filtrerRegistre,
@@ -13,6 +14,7 @@ import {
   type ReferencesEtude,
   type ReferenceSiteEtude,
 } from "./references-etude";
+import { ROLES } from "./roles-donnees";
 import { MESSAGES_PERSISTANCE as M } from "./messages";
 import { QualificationFiche, QualificationReference, QualificationVersion, type FicheDocumentaire } from "./TableauQualification";
 
@@ -23,10 +25,12 @@ interface PageVersions {
 
 type Lecture<T> = { etat: "chargement" | "erreur" } | { etat: "prete"; valeur: T };
 
-export function PanneauReferences({ etat, referenceSite, modifier }: {
+export function PanneauReferences({ etat, referenceSite, modifier, role }: {
   etat: ReferencesEtude;
   referenceSite: ReferenceSiteEtude | undefined;
   modifier: (etat: ReferencesEtude) => void;
+  /** Rôle choisi au-dessus : la prochaine référence retenue le prend. */
+  role: RoleReferenceStudio05 | null;
 }) {
   const [registre, setRegistre] = useState<Lecture<FicheDocumentaire[]>>({ etat: "chargement" });
   const [versions, setVersions] = useState<Lecture<PageVersions>>({ etat: "chargement" });
@@ -129,9 +133,10 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
       const couche = await apiRequest<CoucheSource>("/geodata/api/couches/" + encodeURIComponent(choix.id), {
         signal, cache: "no-store",
       });
-      return qualifierReference({
+      const qualifiee = qualifierReference({
         coucheId: choix.id, source: { id: choix.version.id, revision: choix.version.empreinte },
       }, couche);
+      return qualifiee && role ? { ...qualifiee, declaration: avecRole(qualifiee.declaration, role) } : qualifiee;
     }, ancienne || undefined);
   }
 
@@ -147,8 +152,7 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
 
   return (
     <>
-      <h1>{M.titreDonnees}</h1>
-      <fieldset disabled={occupe}>
+      <fieldset className="as-references" disabled={occupe}>
         <label>
           {M.rechercherSource}
           <input type="search" value={recherche} onChange={event => {
@@ -218,6 +222,14 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
                         {ref.qualification?.etat === "provisoire" && <span>{M.sourceProvisoire}</span>}
                       </>
                     : <span>{M.aQualifier}</span>}{" "}
+                  <label className="as-role-reference">Rôle
+                    <select value={ref.role ?? ""} onChange={event => modifier({
+                      ...etat, references: etat.references.map(item => item === ref ? avecRole(item, (event.target.value || undefined) as RoleReferenceStudio05 | undefined) : item),
+                    })}>
+                      <option value="">À préciser</option>
+                      {ROLES_REFERENCE_STUDIO05.map(cle => <option key={cle} value={cle}>{ROLES[cle].nom}</option>)}
+                    </select>
+                  </label>{" "}
                   {ref.empreinte && (
                     <button type="button" onClick={() => verifier(
                       { id: ref.id, revision: ref.empreinte },

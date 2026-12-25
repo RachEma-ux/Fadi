@@ -40,10 +40,18 @@ export function avecContextesGeoData<T extends { contextesGeoData?: ContexteGeoD
 export const ContextesGeoDataStudio05Schema = z.array(ContexteGeoDataStudio05Schema).max(CONTEXTES_GEODATA_MAX_STUDIO05)
   .refine((l) => new Set(l.map((x) => x.jeuId)).size === l.length);
 
+/** E44 (STU-151) : rôle qu'une référence tient dans l'étude, donné par la personne ; absent tant qu'elle ne l'a pas dit. */
+export const ROLES_REFERENCE_STUDIO05 = ["geodata", "terrain", "bim", "climat", "mobilite", "reglements"] as const;
+export type RoleReferenceStudio05 = (typeof ROLES_REFERENCE_STUDIO05)[number];
+/** E44 (STU-163) : sections que l'auteur peut retirer du dossier ; les limites n'en font pas partie. */
+export const SECTIONS_DOSSIER_STUDIO05 = ["contexte", "sources", "recit"] as const;
+export type SectionDossierStudio05 = (typeof SECTIONS_DOSSIER_STUDIO05)[number];
+
 interface ReferenceBrouillonStudio05 {
   id: string;
   titre: string;
   empreinte: string;
+  role?: RoleReferenceStudio05;
 }
 
 interface CadreBrouillonStudio05 {
@@ -92,6 +100,8 @@ export interface ConfigurationStudio05 {
   contextesGeoData?: ContexteGeoDataStudio05[];
   /** X-229 : limite d'emprise au sol déclarée, écrite par le serveur seulement (nom et empreinte du document). */
   limiteEmprise?: LimiteEmprise;
+  /** E44 : sections retirées du dossier ; absent quand il est complet, pour que l'empreinte d'une étude ne change pas. */
+  sectionsRetirees?: SectionDossierStudio05[];
 }
 
 const objet = (v: unknown): v is Record<string, unknown> =>
@@ -160,7 +170,8 @@ export function lireConfigurationStudio05(raw: unknown): ConfigurationStudio05 {
   if (
     !Array.isArray(raw.references) ||
     raw.references.length > 10000 ||
-    !raw.references.every((r) => objet(r) && texte(r.id, 120) && r.id && texte(r.titre, 2000) && texte(r.empreinte, 256)) ||
+    !raw.references.every((r) => objet(r) && texte(r.id, 120) && r.id && texte(r.titre, 2000) && texte(r.empreinte, 256) &&
+      (r.role === undefined || contient(ROLES_REFERENCE_STUDIO05, r.role))) ||
     new Set(raw.references.map((r) => r.id)).size !== raw.references.length
   ) {
     throw new Error("Références invalides.");
@@ -213,6 +224,11 @@ export function lireConfigurationStudio05(raw: unknown): ConfigurationStudio05 {
   }
   if (raw.limiteEmprise !== undefined && !LimiteEmpriseSchema.safeParse(raw.limiteEmprise).success) {
     throw new Error("Limite d'emprise invalide.");
+  }
+  const retirees = raw.sectionsRetirees;
+  if (retirees !== undefined && (!Array.isArray(retirees) || new Set(retirees).size !== retirees.length
+      || !retirees.every((s) => contient(SECTIONS_DOSSIER_STUDIO05, s)))) {
+    throw new Error("Sections du dossier invalides.");
   }
   return raw as unknown as ConfigurationStudio05;
 }

@@ -330,7 +330,8 @@ try {
     if (width <= 390) {
       for (const target of [
         module.locator("h1"),
-        module.locator('.as-analysis > section > :is(article, section[aria-label="Situation"])'),
+        // E44 : la scène de la famille est son schéma ; l'analyse suit dans la page.
+        module.locator(".as-scene svg[viewBox]").first(),
       ]) {
         const box = await target.boundingBox();
         assert.ok(

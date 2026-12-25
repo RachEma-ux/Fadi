@@ -4,7 +4,7 @@
  * si autre chose serait perdu. Tout part avec le compte.
  */
 import type {
-  ContexteGeoDataStudio05, ContexteSiteStudio05, EntreeRecit, ReferenceDiagrammeEtude, RevisionEtude, SelectionContexteStudio05,
+  ContexteGeoDataStudio05, ContexteSiteStudio05, EntreeRecit, ReferenceDiagrammeEtude, SectionDossierStudio05, RevisionEtude, SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import type { CadrageDeCote, FormulaireCadrage } from "../../../lib/cadrage-studio05";
 import { saisiePour, saisiesNonEnvoyees, type SaisieGardee } from "../../../lib/saisie-gardee";
@@ -41,6 +41,7 @@ export interface TravailEtude {
   contexte: ContexteEtude;
   recit: EntreeRecit[];
   diagramme: ReferenceDiagrammeEtude | undefined;
+  sectionsRetirees: SectionDossierStudio05[];
   couleurs: CouleursPresentation;
   palette: PaletteEtude;
   versionLiee: VersionLiee | null;
