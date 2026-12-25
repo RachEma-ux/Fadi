@@ -2549,7 +2549,7 @@ check("Guide Source anglais sur téléphone : retour du focus", await boutonGuid
 {
   for (const fiche of ["chirps-mar-precipitations-mensuelles-2025", "gwa-mar-vent-100m"]) npmApi("geodata:import-reference", ["--fiche", fiche, "--livraison"]);
   const bilan = npmApi("geodata:import-reference", ["--archiver"]).split("\n").find((l) => l.startsWith("Champs (SU-6b)")) ?? "";
-  check("E57 · la chaîne charge les champs dont la source a une version publiée", /couches 2 chargée\(s\)|2 inchangée\(s\)|3 inchangée\(s\)/.test(bilan), bilan);
+  check("E57 · la chaîne charge les champs dont la source a une version publiée", /couches 2 chargées|\b[23] inchangées/.test(bilan), bilan);
   const p = await en.context().newPage();
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.setViewportSize({ width: 390, height: 844 });
