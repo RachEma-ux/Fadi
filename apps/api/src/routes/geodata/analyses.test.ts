@@ -22,11 +22,13 @@ beforeEach(() => {
 
 it("G08 : rend la surface dans la forme commune, avec sa source et la portée de l'unité entière", async () => {
   db.statistique.mockResolvedValue({ operation: "surface-m2", entrees: [entree], mesure: { valeur: 1234.5, motifAbsence: null }, unite: "m²" });
+  db.query.mockResolvedValueOnce({ rows: [{ rang: 0, version: "v1", licence: "Licence lue", attribution: "Attribution lue", nom: "Commune", niveau: "commune" }] })
+    .mockResolvedValueOnce({ rows: [{ version: "v1", nom: "Titre lu", edition: "Édition lue", publiee_le: new Date("2026-12-01T00:00:00Z") }] });
   const r = (await request(app).post("/analyses-territoire/statistiques").send({ operation: "surface-m2", zone }).expect(200)).body;
   expect(r).toMatchObject({ forme: "geodata.analyse/1", analyse: "statistiques", mention: null, methode: { id: "g08.surface-m2", version: "1" },
     portee: { genre: "territoire", code: "01", nom: "Commune", niveau: "commune" } });
   expect(r.rubriques).toEqual([{ id: "surface-m2", etat: "évalué", valeur: 1234.5, unite: "m²", motif: null, manques: [],
-    sources: [{ version: "v1", empreinte: sha, periode: "RGPH 2024", licence: "Licence lue", attribution: "Attribution lue" }] }]);
+    sources: [{ nom: "Titre lu", edition: "Édition lue", publieeLe: "2026-12-01T00:00:00.000Z", version: "v1", empreinte: sha, periode: "RGPH 2024", licence: "Licence lue", attribution: "Attribution lue" }] }]);
   expect(db.statistique.mock.calls[0]?.[1]).toBe("espace-test");
 });
 
@@ -51,12 +53,13 @@ it("G13 : climat entièrement « non évalué », pièces rattachées à leur so
     .mockResolvedValueOnce({ rows: [] }) // registre
     .mockResolvedValueOnce({ rows: [{ cle: "chirps", version: "pluie", edition: "2024", periode: "2024", resolution: "0,05°",
       couverture: "Maroc", licence: "Licence lue", attribution: "Attribution lue", droits, empreinte: sha }] })
-    .mockResolvedValueOnce({ rows: [{ id: "MA-DGM", nom: "Observations lues au registre" }] }); // noms en clair
+    .mockResolvedValueOnce({ rows: [{ id: "MA-DGM", nom: "Observations lues au registre" }] }) // noms en clair
+    .mockResolvedValueOnce({ rows: [{ version: "pluie", nom: "Pluie lue", edition: "2024", publiee_le: null }] }); // citation
   const r = (await request(app).get("/analyses-territoire/climat").expect(200)).body;
   expect(r).toMatchObject({ forme: "geodata.analyse/1", analyse: "climat", mention: null, methode: null, portee: null });
   expect(r.rubriques.map((x: { id: string }) => x.id)).toEqual(["profils", "utci", "ilots"]);
   for (const x of r.rubriques) expect(x).toMatchObject({ etat: "non évalué", valeur: null });
-  expect(r.rubriques[0].sources).toEqual([{ version: "pluie", empreinte: sha, periode: "2024", licence: "Licence lue", attribution: "Attribution lue" }]);
+  expect(r.rubriques[0].sources).toEqual([{ nom: "Pluie lue", edition: "2024", publieeLe: "", version: "pluie", empreinte: sha, periode: "2024", licence: "Licence lue", attribution: "Attribution lue" }]);
   expect(r.rubriques[0].manques).toContain("GL-CHIRPS : Fiche active et archive du registre vérifiée");
   expect(r.rubriques[0].manques).toContain("Observations lues au registre : Fiche active et archive du registre vérifiée");
   expect(r.rubriques[0].manques.join()).not.toMatch(/MA-DGM/);
@@ -99,13 +102,14 @@ const raster = { version: "wc", empreinte: sha, periode: "2021", attribution: "A
   classes: [{ valeur: 1, libelle: "Classe lue en base" }] };
 
 it("G16 : environnement toujours « non réglementaire », classe au point lue dans la seule édition qualifiée", async () => {
-  db.query.mockResolvedValueOnce({ rows: [{ version: "wc", libelle: "WorldCover", periode: "2021" }] }).mockResolvedValueOnce({ rows: [raster] });
+  db.query.mockResolvedValueOnce({ rows: [{ version: "wc", libelle: "WorldCover", periode: "2021" }] }).mockResolvedValueOnce({ rows: [raster] })
+    .mockResolvedValueOnce({ rows: [{ version: "wc", nom: "Titre lu", edition: "Édition lue", publiee_le: new Date("2026-12-01T00:00:00Z") }] });
   const r = (await request(app).get("/analyses-territoire/environnement?lon=0.5&lat=0.5").expect(200)).body;
   expect(r).toMatchObject({ analyse: "environnement", mention: "non réglementaire", methode: { id: "g16.classe-au-point", version: "1" },
     portee: { genre: "point", lon: 0.5, lat: 0.5 } });
   expect(r.rubriques.map((x: { id: string }) => x.id)).toEqual(["bruit", "risques", "couverture-vegetale", "occupation-sol"]);
   expect(r.rubriques[3]).toEqual({ id: "occupation-sol", etat: "évalué", valeur: "Classe lue en base", unite: null, motif: null, manques: [],
-    sources: [{ version: "wc", empreinte: sha, periode: "2021", licence: "Licence lue", attribution: "Attribution lue" }] });
+    sources: [{ nom: "Titre lu", edition: "Édition lue", publieeLe: "2026-12-01T00:00:00.000Z", version: "wc", empreinte: sha, periode: "2021", licence: "Licence lue", attribution: "Attribution lue" }] });
   for (const x of r.rubriques.slice(0, 3)) expect(x).toMatchObject({ etat: "non évalué", valeur: null });
   expect(db.query.mock.calls[1]?.[1]).toEqual(["wc"]);
 });
@@ -142,7 +146,7 @@ it("G24 : une édition qualifiée est citée avec licence et attribution lues, s
   const r = resultatBarometre(b, []);
   expect(r.methode).toEqual({ id: "g24.lecture-barometre", version: "1" });
   expect(r.rubriques).toEqual([{ id: "barometre", etat: "évalué", valeur: 2, unite: "lignes publiées", motif: null, manques: [],
-    sources: [{ version: "vb", empreinte: sha, periode: null, licence: "Licence lue", attribution: "Attribution lue" }] }]);
+    sources: [{ nom: "", edition: null, publieeLe: "", version: "vb", empreinte: sha, periode: null, licence: "Licence lue", attribution: "Attribution lue" }] }]);
 });
 
 it("éditions au choix : liste avec période ; une édition choisie hors liste n'est jamais lue", async () => {

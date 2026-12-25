@@ -24,6 +24,26 @@ const resultat = (analyse: NomAnalyse, methode: ResultatAnalyse["methode"], port
   rubriques: readonly RubriqueAnalyse[]): ResultatAnalyse =>
   ({ forme: FORME_ANALYSE, analyse, mention: analyse === "environnement" ? "non réglementaire" : null, methode, portee, rubriques });
 
+/** Source citée par un calcul ; nom, édition et date de publication sont complétés par `citerSources`, depuis la base. */
+const src = (version: string, empreinte: string, periode: string | null, licence: string, attribution: string): SourceAnalyse =>
+  ({ nom: "", edition: null, publieeLe: "", version, empreinte, periode, licence, attribution });
+
+/** Complète chaque source par le titre de sa source, le libellé et la date de publication de sa version, lus en base.
+ * Une version sans date de publication garde une date vide : la source n'est alors pas une preuve complète. */
+export async function citerSources(ex: Executeur, r: ResultatAnalyse): Promise<ResultatAnalyse> {
+  const ids = [...new Set(r.rubriques.flatMap(x => x.sources.map(s => s.version)).filter(Boolean))];
+  if (!ids.length) return r;
+  const { rows } = await ex.query<{ version: string; nom: string; edition: string | null; publiee_le: Date | string | null }>(`
+    SELECT v.id AS version, s.titre AS nom, nullif(btrim(v.libelle), '') AS edition, v.publiee_le
+    FROM geodata_versions v JOIN geodata_sources s ON s.id = v.source_id WHERE v.id = ANY($1::text[])`, [ids]);
+  const lues = new Map(rows.map(l => [l.version, l]));
+  const date = (d: Date | string | null) => { const t = d === null ? NaN : new Date(d).getTime(); return Number.isFinite(t) ? new Date(t).toISOString() : ""; };
+  return { ...r, rubriques: r.rubriques.map(x => ({ ...x, sources: x.sources.map(s => {
+    const l = lues.get(s.version);
+    return l ? { ...s, nom: l.nom ?? "", edition: l.edition, publieeLe: date(l.publiee_le) } : s;
+  }) })) };
+}
+
 // ——— G08 statistiques territoriales ———
 
 const id = z.string().trim().min(1).max(200);
@@ -50,7 +70,7 @@ export type Statistique = NonNullable<Awaited<ReturnType<typeof statistiqueTerri
 export function resultatStatistique(s: Statistique, citations: readonly Citation[]): ResultatAnalyse {
   const sources: SourceAnalyse[] = s.entrees.map((e, rang) => {
     const c = citations.find(x => x.rang === rang);
-    return { version: e.version, empreinte: e.empreinte, periode: e.periode, licence: c?.licence ?? "", attribution: c?.attribution ?? "" };
+    return src(e.version, e.empreinte, e.periode, c?.licence ?? "", c?.attribution ?? "");
   });
   const zone = s.entrees[0]!;
   const c0 = citations.find(x => x.rang === 0);
@@ -78,7 +98,7 @@ analysesRouter.post("/analyses-territoire/statistiques", async (req, res) => {
   const espace = (await espacePersonnel(req.user!.id)).id;
   const lu = await transaction(async (c) => {
     const s = await statistiqueTerritoriale(c, espace, saisie.data as DemandeTerritoriale);
-    return s ? resultatStatistique(s, await citations(c, s)) : null;
+    return s ? citerSources(c, resultatStatistique(s, await citations(c, s))) : null;
   }, "lecture-coherente");
   // L'absence ne distingue pas une référence inexistante d'une référence interdite (G08).
   if (!lu) return introuvable(res);
@@ -144,10 +164,8 @@ function manquesProduits(sortie: SortieClimat): string[] {
 
 /** G13 : aucune sortie n'est calculée ; la pluie archivée, si elle est lue, reste un contexte documentaire cité. */
 export function resultatClimat(c: Climat): ResultatAnalyse {
-  const pluie: SourceAnalyse[] = c.contextePluie ? [{
-    version: c.contextePluie.version, empreinte: c.contextePluie.empreinte, periode: c.contextePluie.periode,
-    licence: c.contextePluie.licence, attribution: c.contextePluie.attribution,
-  }] : [];
+  const pluie: SourceAnalyse[] = c.contextePluie ? [src(c.contextePluie.version, c.contextePluie.empreinte,
+    c.contextePluie.periode, c.contextePluie.licence, c.contextePluie.attribution)] : [];
   const bloquee = (id: string, s: SortieClimat, sources: SourceAnalyse[] = []): RubriqueAnalyse =>
     ({ ...nonEvalue(id, s.motif, manquesProduits(s)), sources });
   return resultat("climat", null, null,
@@ -155,8 +173,8 @@ export function resultatClimat(c: Climat): ResultatAnalyse {
 }
 
 analysesRouter.get("/analyses-territoire/climat", async (req, res) => {
-  res.json(await transaction(async (c) => nommerSources(c,
-    resultatClimat(await blocagesClimat(c, await editionRetenue(c, CLE_PLUIE, req.query.version)))), "lecture-coherente"));
+  res.json(await transaction(async (c) => citerSources(c, await nommerSources(c,
+    resultatClimat(await blocagesClimat(c, await editionRetenue(c, CLE_PLUIE, req.query.version))))), "lecture-coherente"));
 });
 
 // ——— G12 vent ———
@@ -165,8 +183,8 @@ analysesRouter.get("/analyses-territoire/climat", async (req, res) => {
  * prouvée, est citée en contexte de la rose (sans attribution en base : la source reste incomplète, donc non probante). */
 export function resultatVent(v: BilanVentG12): ResultatAnalyse {
   const scalaire = v.roseDesVents.preuves.vitesseMoyenne;
-  const rose: SourceAnalyse[] = scalaire ? [{ version: scalaire.versionId, empreinte: scalaire.empreinte,
-    periode: scalaire.periode, licence: scalaire.licenceDeclaree, attribution: "" }] : [];
+  const rose: SourceAnalyse[] = scalaire
+    ? [src(scalaire.versionId, scalaire.empreinte, scalaire.periode, scalaire.licenceDeclaree, "")] : [];
   return resultat("vent", null, null, [
     { ...nonEvalue("rose-des-vents", v.roseDesVents.motif, v.roseDesVents.piecesManquantes.map(p => manque(null, p))), sources: rose },
     nonEvalue("zones-exposees", v.zonesExposees.motif, [
@@ -178,7 +196,7 @@ export function resultatVent(v: BilanVentG12): ResultatAnalyse {
 }
 
 analysesRouter.get("/analyses-territoire/vent", async (_req, res) => {
-  res.json(await transaction(async (c) => nommerSources(c, resultatVent(await bilanVentG12(c))), "lecture-coherente"));
+  res.json(await transaction(async (c) => citerSources(c, await nommerSources(c, resultatVent(await bilanVentG12(c)))), "lecture-coherente"));
 });
 
 // ——— G15 mobilité ———
@@ -212,8 +230,8 @@ const point = z.strictObject({ lon: decimal(180), lat: decimal(90), version: z.s
 export function resultatEnvironnement(b: BilanEnvironnement): ResultatAnalyse {
   const sol = b.occupationSol;
   const occupation: RubriqueAnalyse = sol.etat === "classe dominante"
-    ? rubrique("occupation-sol", sol.valeur.libelle, null, [{ version: sol.source.version, empreinte: sol.source.empreinte,
-      periode: sol.source.periode, licence: sol.source.licence, attribution: sol.source.attribution }], "Classe absente ou ambiguë.")
+    ? rubrique("occupation-sol", sol.valeur.libelle, null, [src(sol.source.version, sol.source.empreinte,
+      sol.source.periode, sol.source.licence, sol.source.attribution)], "Classe absente ou ambiguë.")
     : nonEvalue("occupation-sol", sol.motif);
   return resultat("environnement", sol.etat === "classe dominante" ? { id: "g16.classe-au-point", version: "1" } : null,
     { genre: "point", lon: b.longitude, lat: b.latitude }, [
@@ -226,8 +244,8 @@ analysesRouter.get("/analyses-territoire/environnement", async (req, res) => {
   const saisie = point.safeParse(req.query);
   if (!saisie.success) { res.status(400).json({ motif: "parametres-invalides" }); return; }
   const { lon, lat, version } = saisie.data;
-  res.json(await transaction(async (c) => resultatEnvironnement(
-    await bilanEnvironnement(c, (await editionRetenue(c, CLE_OCCUPATION_SOL, version)) ?? "", lon, lat)), "lecture-coherente"));
+  res.json(await transaction(async (c) => citerSources(c, resultatEnvironnement(
+    await bilanEnvironnement(c, (await editionRetenue(c, CLE_OCCUPATION_SOL, version)) ?? "", lon, lat))), "lecture-coherente"));
 });
 
 // ——— G24 baromètre des prix affichés et blocages économiques ———
@@ -251,8 +269,7 @@ type BlocageEconomique = Awaited<ReturnType<typeof blocagesEconomiques>>[number]
  * autres sources économiques gardent leur statut et leur prochaine action, telles qu'au registre. */
 export function resultatBarometre(b: Barometre, autres: readonly BlocageEconomique[]): ResultatAnalyse {
   const lu = b.etat === "qualifie"
-    ? rubrique("barometre", b.lignes.length, "lignes publiées", [{ version: b.version, empreinte: b.empreinte, periode: null,
-      licence: b.licence, attribution: b.attribution }], MOTIF_BAROMETRE["annexe"]!)
+    ? rubrique("barometre", b.lignes.length, "lignes publiées", [src(b.version, b.empreinte, null, b.licence, b.attribution)], MOTIF_BAROMETRE["annexe"]!)
     : nonEvalue("barometre", MOTIF_BAROMETRE[b.motif] ?? b.motif);
   return resultat("barometre", b.etat === "qualifie" ? { id: "g24.lecture-barometre", version: "1" } : null, null, [
     lu, ...autres.map(a => nonEvalue(`source:${a.cle}`, a.motif ?? `Statut du registre : ${a.statut}`,
@@ -263,7 +280,7 @@ export function resultatBarometre(b: Barometre, autres: readonly BlocageEconomiq
 analysesRouter.get("/analyses-territoire/barometre", async (req, res) => {
   res.json(await transaction(async (c) => {
     const version = (await editionRetenue(c, CLE_BAROMETRE, req.query.version, true)) ?? "";
-    return resultatBarometre(await lireBarometre(c, version, "consultation"), await blocagesEconomiques(c));
+    return citerSources(c, resultatBarometre(await lireBarometre(c, version, "consultation"), await blocagesEconomiques(c)));
   }, "lecture-coherente"));
 });
 
