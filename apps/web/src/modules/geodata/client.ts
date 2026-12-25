@@ -650,7 +650,10 @@ export type DemandeStatistiqueEnvoyee =
 export const apiAnalyses = {
   statistique: (d: DemandeStatistiqueEnvoyee, signal?: AbortSignal) =>
     appeler<ResultatAnalyse>("/analyses-territoire/statistiques", { method: "POST", body: JSON.stringify(d), ...(signal ? { signal } : {}) }),
-  lire: (analyse: "climat" | "vent" | "mobilite" | "environnement" | "barometre", params: Record<string, string>, signal?: AbortSignal) => {
+  /** L'objet est désigné par son code ; le serveur lit son point intérieur. */
+  environnement: (d: { zone: { versionId: string; coucheId: string; code: string }; version?: string }, signal?: AbortSignal) =>
+    appeler<ResultatAnalyse>("/analyses-territoire/environnement", { method: "POST", body: JSON.stringify(d), ...(signal ? { signal } : {}) }),
+  lire: (analyse: "climat" | "vent" | "mobilite" | "barometre", params: Record<string, string>, signal?: AbortSignal) => {
     const q = new URLSearchParams(params).toString();
     return appeler<ResultatAnalyse>(`/analyses-territoire/${analyse}${q ? `?${q}` : ""}`, signal ? { signal } : {});
   },

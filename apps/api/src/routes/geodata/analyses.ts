@@ -11,6 +11,7 @@ import {
   type SourceAnalyse, type BilanVentG12, type BilanEnvironnement,
 } from "@parcours/geodata-model";
 import { espacePersonnel, introuvable, transaction, type Executeur } from "../../lib/geodata/acces.js";
+import { coucheConsultable } from "./consultation.js";
 import { blocagesClimat, CLE_PLUIE } from "../../lib/geodata/climat.js";
 import { blocagesEconomiques, lireBarometre } from "../../lib/geodata/prix/barometre.js";
 import { bilanEnvironnement } from "../../lib/geodata/environnement.js";
@@ -125,12 +126,26 @@ export async function editionsCandidates(ex: Executeur, cle: string, prix = fals
 }
 
 /** Édition retenue : celle que l'utilisateur a choisie parmi les candidates, sinon la seule candidate. Plusieurs
- * éditions ne sont jamais départagées ici (aucune « dernière » choisie à sa place) : l'écran les propose au choix. */
-export async function editionRetenue(ex: Executeur, cle: string, choisie: unknown, prix = false): Promise<string | null> {
+ * éditions ne sont jamais départagées ici (aucune « dernière » choisie à sa place) : l'écran les propose au choix.
+ * Chaque cas sans édition lue a son propre motif : aucune, plusieurs à choisir, ou une édition demandée hors liste. */
+export type ChoixEdition = { etat: "retenue"; version: string } | { etat: "aucune" | "plusieurs" | "hors-liste" };
+export const MOTIF_EDITION: Record<Exclude<ChoixEdition["etat"], "retenue">, string> = {
+  "aucune": "Aucune édition publiée et qualifiée.",
+  "plusieurs": "Plusieurs éditions publiées : choisissez-en une.",
+  "hors-liste": "Édition demandée absente des éditions publiées et qualifiées.",
+};
+export async function editionRetenue(ex: Executeur, cle: string, choisie: unknown, prix = false): Promise<ChoixEdition> {
   const candidates = await editionsCandidates(ex, cle, prix);
-  if (typeof choisie === "string" && choisie) return candidates.some(c => c.version === choisie) ? choisie : null;
-  return candidates.length === 1 ? candidates[0]!.version : null;
+  if (typeof choisie === "string" && choisie) {
+    return candidates.some(c => c.version === choisie) ? { etat: "retenue", version: choisie } : { etat: "hors-liste" };
+  }
+  if (candidates.length === 1) return { etat: "retenue", version: candidates[0]!.version };
+  return { etat: candidates.length ? "plusieurs" : "aucune" };
 }
+const versionDe = (e: ChoixEdition) => (e.etat === "retenue" ? e.version : null);
+/** Rubrique lue dans une édition datée : sans édition retenue, son motif devient celui du choix d'édition. */
+const motifEdition = (r: ResultatAnalyse, e: ChoixEdition, id: string): ResultatAnalyse => e.etat === "retenue" ? r
+  : { ...r, rubriques: r.rubriques.map(x => (x.id === id && x.etat === "non évalué" ? { ...x, motif: MOTIF_EDITION[e.etat] } : x)) };
 
 /** Remplace l'identifiant de registre en tête d'une pièce (« GL-CHIRPS : … ») par le nom du jeu tel qu'au registre
  * (`jeu_ou_service`, lu en base) ; un identifiant sans fiche active reste tel quel. */
@@ -174,7 +189,7 @@ export function resultatClimat(c: Climat): ResultatAnalyse {
 
 analysesRouter.get("/analyses-territoire/climat", async (req, res) => {
   res.json(await transaction(async (c) => citerSources(c, await nommerSources(c,
-    resultatClimat(await blocagesClimat(c, await editionRetenue(c, CLE_PLUIE, req.query.version))))), "lecture-coherente"));
+    resultatClimat(await blocagesClimat(c, versionDe(await editionRetenue(c, CLE_PLUIE, req.query.version)))))), "lecture-coherente"));
 });
 
 // ——— G12 vent ———
@@ -221,9 +236,9 @@ analysesRouter.get("/analyses-territoire/mobilite", async (_req, res) => {
 // ——— G16 environnement (mention « non réglementaire », PLA-121) ———
 
 const CLE_OCCUPATION_SOL = "esa-worldcover-mar-occupation-sol";
-// Nombre décimal écrit en toutes lettres : un paramètre vide ou absent n'est jamais lu comme zéro.
-const decimal = (borne: number) => z.string().regex(/^-?\d+(\.\d+)?$/).transform(Number).pipe(z.number().min(-borne).max(borne));
-const point = z.strictObject({ lon: decimal(180), lat: decimal(90), version: z.string().trim().min(1).max(200).optional() });
+/** L'objet est désigné par sa version, sa couche et son code : le serveur lit son point intérieur avec les droits de
+ * l'espace. */
+const demandeEnvironnement = z.strictObject({ zone: unite, version: z.string().trim().min(1).max(200).optional() });
 
 /** G16 : bruit, risques et couverture végétale « non évalué » ; l'occupation du sol est la classe au point, lue dans
  * la seule édition WorldCover qualifiée. La mention « non réglementaire » accompagne toujours le résultat. */
@@ -240,12 +255,25 @@ export function resultatEnvironnement(b: BilanEnvironnement): ResultatAnalyse {
     ]);
 }
 
-analysesRouter.get("/analyses-territoire/environnement", async (req, res) => {
-  const saisie = point.safeParse(req.query);
+analysesRouter.post("/analyses-territoire/environnement", async (req, res) => {
+  const saisie = demandeEnvironnement.safeParse(req.body);
   if (!saisie.success) { res.status(400).json({ motif: "parametres-invalides" }); return; }
-  const { lon, lat, version } = saisie.data;
-  res.json(await transaction(async (c) => citerSources(c, resultatEnvironnement(
-    await bilanEnvironnement(c, (await editionRetenue(c, CLE_OCCUPATION_SOL, version)) ?? "", lon, lat))), "lecture-coherente"));
+  const { zone, version } = saisie.data;
+  const espace = (await espacePersonnel(req.user!.id)).id;
+  const lu = await transaction(async (c) => {
+    const couche = await coucheConsultable(espace, zone.coucheId, c);
+    if (!couche || couche["version_id"] !== zone.versionId) return null;
+    const { rows: [o] } = await c.query<{ lon: number; lat: number }>(`
+      SELECT ST_X(p) AS lon, ST_Y(p) AS lat FROM (SELECT ST_PointOnSurface(geom) AS p FROM geodata_objets
+      WHERE couche_id = $1 AND code = $2) q WHERE p IS NOT NULL`, [zone.coucheId, zone.code]);
+    if (!o) return null;
+    const e = await editionRetenue(c, CLE_OCCUPATION_SOL, version);
+    return citerSources(c, motifEdition(resultatEnvironnement(
+      await bilanEnvironnement(c, versionDe(e) ?? "", Number(o.lon), Number(o.lat))), e, "occupation-sol"));
+  }, "lecture-coherente");
+  // Objet absent, couche privée d'un tiers ou retirée : même réponse.
+  if (!lu) return introuvable(res);
+  res.json(lu);
 });
 
 // ——— G24 baromètre des prix affichés et blocages économiques ———
@@ -279,8 +307,9 @@ export function resultatBarometre(b: Barometre, autres: readonly BlocageEconomiq
 
 analysesRouter.get("/analyses-territoire/barometre", async (req, res) => {
   res.json(await transaction(async (c) => {
-    const version = (await editionRetenue(c, CLE_BAROMETRE, req.query.version, true)) ?? "";
-    return citerSources(c, resultatBarometre(await lireBarometre(c, version, "consultation"), await blocagesEconomiques(c)));
+    const e = await editionRetenue(c, CLE_BAROMETRE, req.query.version, true);
+    return citerSources(c, motifEdition(resultatBarometre(await lireBarometre(c, versionDe(e) ?? "", "consultation"),
+      await blocagesEconomiques(c)), e, "barometre"));
   }, "lecture-coherente"));
 });
 

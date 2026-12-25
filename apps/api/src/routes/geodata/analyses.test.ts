@@ -101,28 +101,53 @@ const raster = { version: "wc", empreinte: sha, periode: "2021", attribution: "A
   largeur: 2, hauteur: 1, ouest: 0, sud: 0, est: 2, nord: 1, nodata: -1, valeurs: compresser(Float32Array.of(1, -1)),
   classes: [{ valeur: 1, libelle: "Classe lue en base" }] };
 
-it("G16 : environnement toujours « non réglementaire », classe au point lue dans la seule édition qualifiée", async () => {
+const objet = () => db.query.mockResolvedValueOnce({ rows: [{ version_id: "v1" }] }).mockResolvedValueOnce({ rows: [{ lon: 0.5, lat: 0.5 }] });
+const env = (corps: object) => request(app).post("/analyses-territoire/environnement").send(corps);
+
+it("G16 : environnement toujours « non réglementaire », classe au point intérieur de l'objet désigné, lue dans la seule édition qualifiée", async () => {
+  objet();
   db.query.mockResolvedValueOnce({ rows: [{ version: "wc", libelle: "WorldCover", periode: "2021" }] }).mockResolvedValueOnce({ rows: [raster] })
     .mockResolvedValueOnce({ rows: [{ version: "wc", nom: "Titre lu", edition: "Édition lue", publiee_le: new Date("2026-12-01T00:00:00Z") }] });
-  const r = (await request(app).get("/analyses-territoire/environnement?lon=0.5&lat=0.5").expect(200)).body;
+  const r = (await env({ zone }).expect(200)).body;
   expect(r).toMatchObject({ analyse: "environnement", mention: "non réglementaire", methode: { id: "g16.classe-au-point", version: "1" },
     portee: { genre: "point", lon: 0.5, lat: 0.5 } });
   expect(r.rubriques.map((x: { id: string }) => x.id)).toEqual(["bruit", "risques", "couverture-vegetale", "occupation-sol"]);
   expect(r.rubriques[3]).toEqual({ id: "occupation-sol", etat: "évalué", valeur: "Classe lue en base", unite: null, motif: null, manques: [],
     sources: [{ nom: "Titre lu", edition: "Édition lue", publieeLe: "2026-12-01T00:00:00.000Z", version: "wc", empreinte: sha, periode: "2021", licence: "Licence lue", attribution: "Attribution lue" }] });
   for (const x of r.rubriques.slice(0, 3)) expect(x).toMatchObject({ etat: "non évalué", valeur: null });
-  expect(db.query.mock.calls[1]?.[1]).toEqual(["wc"]);
+  expect(db.query.mock.calls[0]?.[1]).toEqual(["espace-test", "c1"]);
+  expect(db.query.mock.calls[1]?.[1]).toEqual(["c1", "01"]);
+  expect(db.query.mock.calls[3]?.[1]).toEqual(["wc"]);
 });
 
-it("G16 : sans édition unique, tout est « non évalué » et la mention reste ; un point invalide répond 400", async () => {
-  db.query.mockResolvedValue({ rows: [] });
-  const r = (await request(app).get("/analyses-territoire/environnement?lon=1&lat=1").expect(200)).body;
+it("G16 : sans édition, plusieurs éditions ou une édition hors liste, chaque cas a son motif et la mention reste", async () => {
+  objet(); db.query.mockResolvedValue({ rows: [] });
+  let r = (await env({ zone }).expect(200)).body;
   expect(r).toMatchObject({ mention: "non réglementaire", methode: null });
   expect(r.rubriques.every((x: { etat: string }) => x.etat === "non évalué")).toBe(true);
-  await request(app).get("/analyses-territoire/environnement?lon=1&lat=95").expect(400);
-  await request(app).get("/analyses-territoire/environnement?lon=x&lat=1").expect(400);
-  await request(app).get("/analyses-territoire/environnement?lon=&lat=1").expect(400);
-  await request(app).get("/analyses-territoire/environnement?lat=1").expect(400);
+  expect(r.rubriques[3].motif).toBe("Aucune édition publiée et qualifiée.");
+  vi.resetAllMocks(); objet();
+  db.query.mockResolvedValueOnce({ rows: [{ version: "a", libelle: "A", periode: "2020" }, { version: "b", libelle: "B", periode: "2021" }] }).mockResolvedValue({ rows: [] });
+  r = (await env({ zone }).expect(200)).body;
+  expect(r.rubriques[3].motif).toBe("Plusieurs éditions publiées : choisissez-en une.");
+  vi.resetAllMocks(); objet();
+  db.query.mockResolvedValueOnce({ rows: [{ version: "a", libelle: "A", periode: "2020" }] }).mockResolvedValue({ rows: [] });
+  r = (await env({ zone, version: "z" }).expect(200)).body;
+  expect(r.rubriques[3].motif).toBe("Édition demandée absente des éditions publiées et qualifiées.");
+});
+
+it("G16 : l'objet est désigné par son code ; objet absent ou couche non consultable : 404 ; demande mal formée : 400", async () => {
+  await env({ zone: { ...zone, lon: 1, lat: 1 } }).expect(400);
+  await env({ lon: 1, lat: 1 }).expect(400);
+  await env({ zone, espaceId: "autre" }).expect(400);
+  expect(db.query).not.toHaveBeenCalled();
+  db.query.mockResolvedValueOnce({ rows: [] });
+  await env({ zone }).expect(404);
+  db.query.mockResolvedValueOnce({ rows: [{ version_id: "autre" }] });
+  await env({ zone }).expect(404);
+  db.query.mockResolvedValueOnce({ rows: [{ version_id: "v1" }] }).mockResolvedValueOnce({ rows: [] });
+  await env({ zone }).expect(404);
+  await request(app).get("/analyses-territoire/environnement?lon=1&lat=1").expect(404);
 });
 
 it("G24 : sans édition qualifiée, le baromètre est « non évalué » ; les autres sources gardent statut et prochaine action", async () => {
@@ -133,10 +158,18 @@ it("G24 : sans édition qualifiée, le baromètre est « non évalué » ; les a
   const r = (await request(app).get("/analyses-territoire/barometre").expect(200)).body;
   expect(r).toMatchObject({ analyse: "barometre", mention: null, methode: null, portee: null });
   expect(r.rubriques).toEqual([
-    { id: "barometre", etat: "non évalué", valeur: null, unite: null, motif: "Aucune édition publiée, qualifiée et en cours de revue.", manques: [], sources: [] },
+    { id: "barometre", etat: "non évalué", valeur: null, unite: null, motif: "Aucune édition publiée et qualifiée.", manques: [], sources: [] },
     { id: "source:dgi-referentiel", etat: "non évalué", valeur: null, unite: null, motif: "Droits non établis", manques: ["Demander la licence"], sources: [] },
     { id: "source:indice", etat: "non évalué", valeur: null, unite: null, motif: "Statut du registre : candidate", manques: [], sources: [] },
   ]);
+  expect(db.query.mock.calls[1]?.[1]).toEqual(["feenway-barometre", ""]);
+});
+
+it("G24 : deux éditions publiées ne sont jamais départagées, le motif demande d'en choisir une", async () => {
+  db.query.mockResolvedValueOnce({ rows: [{ version: "a", libelle: "A", periode: "2025" }, { version: "b", libelle: "B", periode: "2026" }] })
+    .mockResolvedValue({ rows: [] });
+  const r = (await request(app).get("/analyses-territoire/barometre").expect(200)).body;
+  expect(r.rubriques[0]).toMatchObject({ id: "barometre", etat: "non évalué", valeur: null, motif: "Plusieurs éditions publiées : choisissez-en une." });
   expect(db.query.mock.calls[1]?.[1]).toEqual(["feenway-barometre", ""]);
 });
 

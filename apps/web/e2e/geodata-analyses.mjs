@@ -31,6 +31,9 @@ const objets = lire("apps/api/test-corpus/geodata/synthetique-unites.geojson");
 f.cle = "x228-" + id;
 f.couche.titre = f.cle;
 objets.features[0].properties.nom = "Témoin " + id;
+// Second indicateur fabriqué (valeurs du jeu synthétique), pour le scénario de la densité abandonnée.
+objets.features.forEach((x, i) => { x.properties.temoin_b = i + 1; });
+f.indicateurs.push({ ...f.indicateurs[0], propriete: "temoin_b", titre: "Témoin B", motifSiAbsente: null });
 const geo = JSON.stringify(objets);
 f.version.empreinte = sha(geo);
 f.version.fichier = "unites.geojson";
@@ -41,6 +44,7 @@ async function fichier(nom, contenu, role, edition) {
     [f.cle + "/" + edition + "/" + nom, role, f.cle, nom.endsWith(".csv") ? "text/csv" : "application/json",
       Buffer.byteLength(contenu), sha(contenu), Buffer.from(contenu)]);
 }
+let temoinB = "";
 const ANALYSES = ["statistiques", "climat", "vent", "mobilite", "environnement", "barometre"];
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 try {
@@ -52,6 +56,9 @@ try {
   await fichier("unites.geojson", geo, "donnees", "commun");
   await fichier("fiche.json", JSON.stringify(f), "fiche", "1");
   cli("geodata:import-reference", "--fiche", join(dossier, "fiche.json"), "--preparateur", compte, "--publier-par", compte);
+  const { rows: [ind] } = await db.query(`SELECT i.id FROM geodata_indicateurs i JOIN geodata_couches c ON c.id = i.couche_id
+    JOIN geodata_versions v ON v.id = c.version_id JOIN geodata_sources s ON s.id = v.source_id WHERE s.cle = $1 AND i.titre = 'Témoin B'`, [f.cle]);
+  temoinB = ind.id;
   // Routes : forme commune, jamais de valeur sans donnée qualifiée.
   for (const a of ["climat", "vent", "mobilite", "barometre"]) {
     const reponse = await page.request.get(base + "/geodata/api/analyses-territoire/" + a);
@@ -60,9 +67,10 @@ try {
     assert.equal(r.forme, "geodata.analyse/1", a);
     for (const x of r.rubriques) if (x.etat === "non évalué") assert.equal(x.valeur, null, a + " " + x.id);
   }
-  const env = await (await page.request.get(base + "/geodata/api/analyses-territoire/environnement?lon=1&lat=1")).json();
-  assert.equal(env.mention, "non réglementaire");
-  console.log("✓ Routes : forme commune geodata.analyse/1, « non évalué » sans valeur, mention de l'environnement");
+  // Environnement : l'objet est désigné par son code, dans le corps de la demande.
+  assert.equal((await page.request.get(base + "/geodata/api/analyses-territoire/environnement?lon=1&lat=1")).status(), 404);
+  assert.equal((await page.request.post(base + "/geodata/api/analyses-territoire/environnement", { data: { lon: 1, lat: 1 } })).status(), 400);
+  console.log("✓ Routes : forme commune geodata.analyse/1, « non évalué » sans valeur, environnement désigné par l'objet");
 
   for (const [langue, ne, nr, manque] of [["fr", "non évalué", "non réglementaire", "Ce qui manque"], ["en", "not evaluated", "non-regulatory", "What is missing"]]) {
     for (const largeur of [390, 1280]) {
@@ -72,6 +80,18 @@ try {
       await p.waitForFunction(l => document.documentElement.lang === l, langue);
       await inscrireDansLaPage(p, largeur + langue + compte, "geodata-recette-123", base, { dejaSurLaPage: true });
       await p.waitForURL(/\/(accueil|projets)/);
+      // Requêtes des analyses relevées : environnement lu seulement à l'ouverture de sa section, par l'objet.
+      const adresses = [];
+      p.on("request", r => { if (r.url().includes("/analyses-territoire/")) adresses.push(r.method() + " " + r.url()); });
+      // Liste des éditions du climat en échec une fois : alerte et nouvelle tentative.
+      let echecs = 0;
+      await p.route("**/analyses-territoire/climat/editions", route => (echecs++ === 0 ? route.fulfill({ status: 500, body: "{}" }) : route.continue()));
+      // Densité : la réponse du premier indicateur arrive en retard.
+      await p.route("**/analyses-territoire/statistiques", async route => {
+        const corps = route.request().postDataJSON();
+        if (corps.operation === "densite-km2" && corps.zone.indicateurId !== temoinB) await new Promise(r => setTimeout(r, 1500));
+        await route.continue();
+      });
       await p.goto(base + "/geodata");
       await p.locator("[data-gd-loupe]").click();
       const recherche = p.locator("[data-gd-recherche]");
@@ -96,6 +116,8 @@ try {
       const resume = Object.fromEntries(etats.map(e => [e.cle, e.resume]));
       assert.equal(resume.climat, langue === "fr" ? "3 rubriques non évaluées" : "3 items not assessed");
       assert.equal(resume.vent, langue === "fr" ? "3 rubriques non évaluées" : "3 items not assessed");
+      assert.equal(resume.environnement, langue === "fr" ? "Lu à l'ouverture, au centre de l'objet" : "Read on opening, at the centre of the object");
+      assert.deepEqual(adresses.filter(a => a.includes("/environnement")), []); // éditions comprises
       // Climat ouvert : trois rubriques « non évalué », motif et pièces manquantes repliées derrière une flèche.
       await section.locator("[data-gd-analyse='climat'] > summary").click();
       const climat = section.locator("[data-gd-analyse='climat']");
@@ -103,6 +125,10 @@ try {
       assert.equal(await climat.locator("[data-gd-analyse-valeur]").count(), 0);
       await climat.locator(".gd-badge-neutre", { hasText: ne }).nth(2).waitFor();
       assert.equal(await climat.locator(".gd-badge-neutre", { hasText: ne }).count(), 3);
+      await climat.locator("[data-gd-analyse-editions-erreur]").waitFor();
+      await climat.locator("[data-gd-analyse-editions-reessayer]").click();
+      await climat.locator("[data-gd-analyse-editions-erreur]").waitFor({ state: "detached" });
+      assert.equal(echecs, 2);
       const manques = climat.locator("[data-gd-analyse-manques]").first();
       assert.ok((await manques.locator("summary").textContent()).startsWith(manque));
       await manques.locator("summary").click();
@@ -114,12 +140,30 @@ try {
       await section.locator("[data-gd-analyse='environnement'] > summary").click();
       const envi = section.locator("[data-gd-analyse='environnement']");
       await envi.locator("summary .gd-badge-neutre", { hasText: nr }).waitFor();
+      const lecturesEnv = adresses.filter(a => /\/environnement(\?|$)/.test(a));
+      assert.ok(lecturesEnv.length >= 1 && lecturesEnv.every(a => a.startsWith("POST ")), lecturesEnv.join());
+      assert.deepEqual(adresses.filter(a => /[?&](lon|lat)=/.test(a)), []);
       assert.equal(await envi.locator("[data-gd-analyse-mention]").count(), await envi.locator("[data-gd-analyse-rubrique]").count());
       if (langue === "en") {
         const francais = await section.evaluate(s => [...s.querySelectorAll("summary, strong, .gd-badge, p")].map(e => e.textContent)
           .filter(t => /\b(évalué|rubrique|Climat|Mobilité|manque)\b/.test(t)));
         assert.deepEqual(francais, []);
       }
+      // Densité : changer d'indicateur avant la réponse abandonne le calcul ; le résultat nomme son indicateur.
+      const stats = section.locator("[data-gd-analyse='statistiques']");
+      await stats.locator("> summary").click();
+      const choix = stats.locator("[data-gd-analyse-indicateur]");
+      const options = await choix.locator("option").evaluateAll(os => os.map(o => ({ v: o.value, t: o.textContent })).filter(o => o.v));
+      const a = options.find(o => o.v !== temoinB), b = options.find(o => o.v === temoinB);
+      await choix.selectOption(a.v);
+      await stats.locator("[data-gd-analyse-calculer]").click();
+      await choix.selectOption(b.v);
+      await p.waitForTimeout(2000);
+      assert.equal(await stats.locator("[data-gd-analyse-densite]").count(), 0, "réponse tardive affichée");
+      await stats.locator("[data-gd-analyse-calculer]").click();
+      await stats.locator(`[data-gd-analyse-densite='${b.v}'] [data-gd-analyse-rubrique]`).waitFor();
+      assert.equal(await stats.locator("[data-gd-analyse-densite-titre]").textContent(), b.t);
+      assert.equal(await stats.locator("[data-gd-analyse-densite]").count(), 1);
       // Image de l'écran réel : section Climat en haut de la fiche, pièces manquantes ouvertes.
       await climat.evaluate(e => e.scrollIntoView({ block: "start" }));
       await p.screenshot({ path: join(sortie, `geodata-analyses-${largeur}-${langue}.png`) });
