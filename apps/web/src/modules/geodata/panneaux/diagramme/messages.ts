@@ -18,6 +18,7 @@ export const MESSAGES_EPOQUE = {
   titre: "Composition d’époque",
   revision: "Révision",
   zone: "Révision de la zone",
+  enregistree: "enregistrée le",
   lecture: "Vérification des sources",
   lectureSeule: "Lecture seule : la zone est dessinée telle qu’elle était à l’enregistrement.",
   nonRepris: "Les repères et la mise en page de cette révision ne sont pas montrés.",

@@ -15,7 +15,7 @@ describe("PLA-517 composition d'époque", () => {
   });
   it("dessine la zone de l'époque, pas la zone courante", async () => {
     const zone = { id: "z", nature: "zone" as const, nom: "Zone", revision: 1, geometrie: carre(1) };
-    const epoque = { etat: "disponible" as const, ...reference, nom: "D", carte: COMPOSITION_INITIALE, traces: [], mode: "rectangle" as const, nonRepris: false, zone };
+    const epoque = { etat: "disponible" as const, ...reference, nom: "D", creeLe: "2026-01-01T00:00:00Z", carte: COMPOSITION_INITIALE, traces: [], mode: "rectangle" as const, nonRepris: false, zone };
     const absent = () => { throw new Error("aucune couche à lire"); };
     const lu = await lireDiagramme(zone, epoque.carte, { zones: zonesDe(epoque), couche: absent, categories: absent, codesFiltres: absent });
     expect(lu.erreur).toBeUndefined();

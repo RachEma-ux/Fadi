@@ -173,7 +173,7 @@ try {
       for (const autre of Object.keys(avis)) {
         if (autre!==cause) assert.equal(await d.getByText(avis[autre],{exact:true}).count(),0);
       }
-      if (cause==="zone") await alerte.filter({hasText:libelleRevision+" "+revisionZone}).waitFor();
+      if (cause==="zone") await alerte.filter({hasText:libelleRevision+" : "+revisionZone+"."}).waitFor();
       else {
         assert.equal((await alerte.innerText()).trim(),avis[cause]);
         assert.equal(await d.getByText(libelleRevision,{exact:true}).count(),0);

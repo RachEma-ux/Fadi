@@ -63,9 +63,9 @@ export function AvisActualisationDiagramme({ actualisation, dansEditeur }: {
     </p>;
   }
   return <p role="alert" className={classe} data-gd-zone-perimee>
-    <strong>La zone a changé depuis la saisie.</strong>{" "}
-    <span>Révision courante de la zone</span> {actualisation.revisionZone}
-    {dansEditeur && <>{" "}<span>Rouvrez la zone avant d’enregistrer. Les modifications locales sont conservées.</span></>}
+    <span><strong>La zone a changé depuis la saisie.</strong>{" "}
+      <span>Révision courante de la zone</span>{" : "}{actualisation.revisionZone}.
+      {dansEditeur && <>{" "}<span>Rouvrez la zone avant d’enregistrer. Les modifications locales sont conservées.</span></>}</span>
   </p>;
 }
 

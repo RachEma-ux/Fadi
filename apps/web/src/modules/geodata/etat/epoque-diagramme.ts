@@ -4,7 +4,7 @@ import type { ActualisationRequise, Trace } from "./revisions-diagramme";
 
 /** Réponse de GET /diagrammes/:id/:revision/epoque (PLA-517). */
 export type LectureEpoque = { etat: "non_conservee"; revisionZone: number } | {
-  etat: "disponible"; id: string; revision: number; nom: string; carte: Composition; traces: Trace[]; mode: ModeCadreDiagramme;
+  etat: "disponible"; id: string; revision: number; nom: string; creeLe: string; carte: Composition; traces: Trace[]; mode: ModeCadreDiagramme;
   /** La révision porte des repères ou une feuille, qui ne sont pas montrés. */
   nonRepris: boolean;
   zone: Pick<ZoneRecue, "id" | "nature" | "nom" | "revision" | "geometrie">;

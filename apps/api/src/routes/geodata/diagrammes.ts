@@ -504,13 +504,13 @@ diagrammesRouter.get("/diagrammes/:id/:numero",(req,res)=>traiter(req,res,(db,p)
  * repère ni aucune feuille n'est relu : ils sont seulement signalés comme non repris.
  */
 export type LectureEpoque = { etat: "non_conservee"; revisionZone: number } | {
-  etat: "disponible"; id: string; revision: number; nom: string; carte: Composition; traces: z.infer<typeof traces>;
+  etat: "disponible"; id: string; revision: number; nom: string; creeLe: unknown; carte: Composition; traces: z.infer<typeof traces>;
   mode: DefinitionDiagramme["presentation"]["masque"]; nonRepris: boolean;
   zone: { id: string; nature: "zone"; nom: string; revision: number; geometrie: unknown };
 };
 diagrammesRouter.get("/diagrammes/:id/:numero/epoque",(req,res)=>traiter(req,res,async(db,p):Promise<LectureEpoque>=>{
   const id=identifiant.parse(req.params.id), numero=revision.parse(Number(req.params.numero));
-  const {rows:[r]}=await db.query(`SELECT d.revision,d.nom,d.definition,d.traces,d.feuille IS NOT NULL AS feuille,
+  const {rows:[r]}=await db.query(`SELECT d.revision,d.nom,d.cree_le AS "creeLe",d.definition,d.traces,d.feuille IS NOT NULL AS feuille,
       d.zone_id AS "zoneId",z.nom AS "nomZone"
     FROM geodata_diagrammes d JOIN geodata_zones z ON z.id=d.zone_id AND z.espace_id=d.espace_id
     WHERE d.espace_id=$1 AND d.auteur_id=$2 AND d.id=$3 AND d.revision=$4`,[p.espaceId,p.auteur,id,numero]);
@@ -522,7 +522,7 @@ diagrammesRouter.get("/diagrammes/:id/:numero/epoque",(req,res)=>traiter(req,res
   const revisionZone=def.demande.zone.revision;
   const {rows:[forme]}=await db.query(`SELECT ST_AsGeoJSON(geom,7)::json AS geometrie FROM (${SQL_FORME_ZONE}) AS forme`,[r.zoneId,p.espaceId,revisionZone]);
   if(!forme)return {etat:"non_conservee",revisionZone};
-  return {etat:"disponible",id,revision:numero,nom:r.nom,carte:def.presentation.carte,traces:lues.data,mode:def.presentation.masque,
+  return {etat:"disponible",id,revision:numero,nom:r.nom,creeLe:r.creeLe,carte:def.presentation.carte,traces:lues.data,mode:def.presentation.masque,
     nonRepris:r.feuille || def.presentation.annotations.length>0,
     zone:{id:r.zoneId,nature:"zone",nom:r.nomZone,revision:revisionZone,geometrie:forme.geometrie}};
 }));
