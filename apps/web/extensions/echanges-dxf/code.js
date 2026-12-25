@@ -5,6 +5,7 @@
 // matière à motif) repris à la lecture d'un plan ; textes et cotes du modèle écrits à l'export.
 // Version 1.2 (protocole 1.12, F03 lot 3) : courbes libres écrites en SPLINE exacte de degré 3 (case « Arcs, cercles et
 // courbes libres en vraies courbes ») ; SPLINE de degré 3 au plus lue en courbe libre, les autres refusées avec leur motif.
+// Version 1.3 (protocole 1.16) : le texte saisi d'une cote est gardé à la lecture ; sa longueur mesurée reste dans Info entité.
 // Rien n'est perdu en silence : chaque entité non reprise est comptée et signalée.
 
 const FR = (d) => !(d && d.langue === "en");
@@ -274,6 +275,27 @@ function coteDe(e) {
   return { a, b, pos: [nbr(e, 10), nbr(e, 20)], direction };
 }
 
+/** Longueur que dit un texte de cote, en mètres selon chaque unité possible ; liste vide : il ne dit pas qu'un nombre. */
+function longueursDites(texte, k) {
+  const n = /^(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?$/.exec(texte);
+  if (!n) return [];
+  const pas = 0.5 * 10 ** -((n[1].split(/[.,]/)[1] || "").length);
+  return (n[2] ? [{ mm: 0.001, cm: 0.01, m: 1 }[n[2]]] : [k, 1, 0.01, 0.001]).map((u) => ({ v: Number(n[1].replace(",", ".")) * u, tolerance: pas * u * 1.000001 + 1e-9 }));
+}
+
+/**
+ * Texte saisi d'une DIMENSION (code 1), ou `null` si la cote montre sa mesure : absent, vide, ou « <> » seul. Un « <> » au
+ * milieu d'un texte y tient la place de la mesure, écrite dans l'unité du dessin. `mesure` : longueur en mètres, `k` : mètres
+ * par unité. `autre` : le texte est un nombre, et ce n'est pas la mesure.
+ */
+function texteDeCote(e, mesure, k) {
+  const brut = texteLisible((code(e, 1) || "").replace(/\\X/g, " "));
+  if (!brut || brut === "<>") return null;
+  const texte = brut.replace(/<>/g, () => String(Number((mesure / k).toFixed(3))).replace(".", ","));
+  const dites = brut.includes("<>") ? [] : longueursDites(texte, k);
+  return { texte, autre: dites.length > 0 && !dites.some((d) => Math.abs(d.v - mesure) <= d.tolerance) };
+}
+
 /** Points d'un arc de centre c, de rayon r, de a0 à a1 (radians, sens trigonométrique), 24 par tour au moins. */
 function pointsAngles(c, r, a0, a1, rx = null) {
   const k = Math.max(2, Math.ceil((Math.abs(a1 - a0) / (2 * Math.PI)) * 24));
@@ -518,7 +540,7 @@ planche.sur("commande.importer", async (d) => {
   const refuserSpline = (motif) => void (splinesRefusees[motif] = (splinesRefusees[motif] || 0) + 1);
   const omis = {};
   // (1.1) Bilan des annotations : reprises, et non reprises avec leur motif.
-  const bilan = { textes: 0, coupes: 0, vides: 0, cotes: 0, cotesGenre: 0, cotesAngle: 0, hachures: 0, hachuresIllisibles: 0, sansMotif: 0 };
+  const bilan = { textes: 0, coupes: 0, vides: 0, cotes: 0, cotesGenre: 0, cotesAngle: 0, cotesTexte: 0, cotesCoupees: 0, cotesAutres: [], hachures: 0, hachuresIllisibles: 0, sansMotif: 0 };
   // Tracés différés, par calque : chaque calque est tracé puis groupé aussitôt, pour qu'il ne se fonde pas aux autres.
   let parCalque = {};
   const du = (c) => (parCalque[c] ||= { segs: [], courbes: [], objets: [], textes: [], cotes: [], hachures: [] });
@@ -605,13 +627,23 @@ planche.sur("commande.importer", async (d) => {
       if (!cd.a) return void (cd.motif === "genre" ? bilan.cotesGenre++ : bilan.cotesAngle++);
       const [a, b, pos] = [q(cd.a), q(cd.b), q(cd.pos)];
       let direction = "alignee";
+      let mesure = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
       if (cd.direction !== "alignee") {
         const o = q([0, 0]);
         const u = q(cd.direction === "horizontale" ? [1, 0] : [0, 1]);
         direction = axeMonde([u[0] - o[0], u[1] - o[1], u[2] - o[2]]);
         if (!direction) return void bilan.cotesAngle++;
+        const i = ["axe-x", "axe-y", "axe-z"].indexOf(direction);
+        mesure = Math.abs(b[i] - a[i]);
       }
-      x.cotes.push({ a, b, pos, direction });
+      const saisi = texteDeCote(e, mesure, k);
+      const force = saisi ? saisi.texte.slice(0, MAX_TEXTE) : undefined;
+      if (saisi) {
+        bilan.cotesTexte++;
+        if (saisi.texte.length > MAX_TEXTE) bilan.cotesCoupees++;
+        if (saisi.autre) bilan.cotesAutres.push([force, mesure]);
+      }
+      x.cotes.push({ a, b, pos, direction, force });
       return;
     }
     if (e.type === "HATCH") {
@@ -765,7 +797,7 @@ planche.sur("commande.importer", async (d) => {
     }
     // Textes et cotes : annotations de la Planche, cachées avec la balise de leur calque.
     for (const tx of x.textes) await planche.textes.creer(tx.p, tx.p, tx.texte, ids[c]);
-    for (const cd of x.cotes) await planche.cotes.creer(cd.a, cd.b, cd.pos, cd.direction, ids[c]);
+    for (const cd of x.cotes) await planche.cotes.creer(cd.a, cd.b, cd.pos, cd.direction, ids[c], cd.force);
     bilan.textes += x.textes.length;
     bilan.cotes += x.cotes.length;
   }
@@ -784,6 +816,17 @@ planche.sur("commande.importer", async (d) => {
   if (bilan.textes + bilan.cotes + bilan.hachures)
     await planche.message.afficher(t(fr, "Annotations reprises : ", "Annotations imported: ") + bilan.textes + t(fr, " textes, ", " texts, ") + bilan.cotes + t(fr, " cotes, ", " dimensions, ") + bilan.hachures + t(fr, " hachures (faces avec matière).", " hatches (faces with a material)."));
   if (bilan.textes) await planche.message.afficher(t(fr, "Textes posés sans leur hauteur ni leur rotation (la Planche ne les porte pas).", "Texts placed without their height or rotation (the Planche does not carry them).") + (bilan.coupes ? t(fr, " " + bilan.coupes + " texte(s) coupé(s) à 200 caractères.", " " + bilan.coupes + " text(s) cut at 200 characters.") : ""), "alerte");
+  if (bilan.cotesTexte) {
+    const metres = (v) => (fr ? v.toFixed(3).replace(".", ",") : v.toFixed(3)) + " m";
+    const autres = bilan.cotesAutres;
+    const exemples = autres.slice(0, 3).map(([texte, v]) => (fr ? "« " + texte + " » pour " : '"' + texte + '" for ') + metres(v)).join(", ") + (autres.length > 3 ? "…" : "");
+    await planche.message.afficher(
+      bilan.cotesTexte + t(fr, " cote(s) gardent le texte saisi dans le DXF ; leur longueur mesurée se lit dans Info entité.", " dimension(s) keep the text typed in the DXF; their measured length is in Entity info.") +
+        (autres.length ? " " + autres.length + t(fr, " cote(s) annoncent un autre nombre que leur longueur : ", " dimension(s) state a number other than their length: ") + exemples + "." : "") +
+        (bilan.cotesCoupees ? t(fr, " " + bilan.cotesCoupees + " texte(s) de cote coupé(s) à 200 caractères.", " " + bilan.cotesCoupees + " dimension text(s) cut at 200 characters.") : ""),
+      autres.length || bilan.cotesCoupees ? "alerte" : undefined,
+    );
+  }
   const nonCotes = bilan.cotesGenre + bilan.cotesAngle;
   if (nonCotes) await planche.message.afficher(nonCotes + t(fr, " cote(s) non reprise(s) : ", " dimension(s) not imported: ") + [bilan.cotesGenre ? bilan.cotesGenre + t(fr, " angulaire(s), de rayon, de diamètre ou d'ordonnée", " angular, radius, diameter or ordinate") : "", bilan.cotesAngle ? bilan.cotesAngle + t(fr, " tournée(s) hors des axes", " rotated off the axes") : ""].filter(Boolean).join(", ") + ".", "alerte");
   if (bilan.hachuresIllisibles) await planche.message.afficher(bilan.hachuresIllisibles + t(fr, " hachure(s) non reprise(s) : contour en spline ou illisible.", " hatch(es) not imported: spline or unreadable boundary."), "alerte");

@@ -483,6 +483,11 @@ pose sa position comme Emplacement (un pas d'historique) et active l'extension a
     sans rien écrire. Refus nommé `schema_refuse` (motif : forme, référence, cycle, type, limite, unité, panne, délai,
     arrêt, exécution, périmé, pose, paramètre), ou `objet_introuvable`. Rien ne change pour une extension de protocole
     plus ancien.
+  - *Protocole 1.16 — texte d'une cote*. `planche.cotes.creer` accepte un sixième argument `texteForce` (1 à 200 caractères),
+    écrit à la place de la valeur mesurée ; la mesure reste lue dans Info entité. Rien ne change sans cet argument.
+  - *Extension « Échanges DXF » 1.3* (protocole 1.16) : à l'import, le texte saisi d'une cote (code 1) est gardé ; vide ou
+    « <> », la cote montre sa mesure ; « <> » au milieu d'un texte est remplacé par la mesure dans l'unité du dessin. Un avis
+    compte les cotes au texte saisi et nomme celles dont le nombre n'est pas la longueur mesurée ; rien n'est corrigé.
   - *Extension « Échanges DXF » 1.2* (protocole 1.12, F03 lot 3) : à l'export, la case « Arcs, cercles et courbes libres
     en vraies courbes » écrit chaque courbe libre entière en SPLINE exacte de degré 3 (marqueurs de sous-classe écrits) ;
     une courbe figée, ou dont une partie seulement est exportée, s'écrit en traits. À l'import, une SPLINE non rationnelle
