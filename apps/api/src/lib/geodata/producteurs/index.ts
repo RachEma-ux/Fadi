@@ -15,10 +15,11 @@ import { accessibilite, isochrones } from "./reseau.js";
 import { ombres, transports } from "./sans-resultat.js";
 import { ensoleillement } from "./soleil.js";
 import { demande, opportunites, synthese } from "./synthese.js";
+import { occupationSol } from "./territoire.js";
 import { visibilite } from "./visibilite.js";
 import { hierarchie, usages, voirie } from "./voies-batiments.js";
 
-export const PRODUCTEURS: readonly Producteur[] = [topographie, courbes, pentes, visibilite, population, densite, prix, ensoleillement, ombres, transports,
+export const PRODUCTEURS: readonly Producteur[] = [topographie, courbes, pentes, visibilite, population, densite, occupationSol, prix, ensoleillement, ombres, transports,
   voirie, hierarchie, usages, equipements, hydrographie, activites, contraintes, isochrones, accessibilite,
   // La synthèse reprend les résultats des précédents ; les deux calculs du bâti, les plus longs, ferment la marche.
   synthese, opportunites, demande, pleinVide, morphologie];

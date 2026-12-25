@@ -6,5 +6,5 @@ export const arrondie = (v: number, unite: string | null) => unite !== null && /
 export function Valeur({ v, unite }: { v: number | string; unite: string | null }) {
   if (typeof v === "string") return <span translate="no">{v}</span>;
   const affichee = unite === "%" && v > 0 && v < 100 ? Math.min(99.99, Math.max(0.01, v)) : v;
-  return <span>{nombres.format(arrondie(affichee, unite)) + (unite === "°" ? "°" : unite ? "\u00a0" + unite : "")}</span>;
+  return <span>{nombres.format(arrondie(affichee, unite)) + (unite === "°" || unite === "″" ? unite : unite ? "\u00a0" + unite : "")}</span>;
 }

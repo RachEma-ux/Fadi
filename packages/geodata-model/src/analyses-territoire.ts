@@ -11,7 +11,7 @@ export const ANALYSES = [
   "statistiques", "climat", "vent", "mobilite", "environnement", "barometre",
   "topographie", "courbes de niveau", "pentes", "population", "densité", "prix immobiliers", "visibilité",
   "plein/vide", "morphologie",
-  "ensoleillement", "ombres", "transports", "isochrones",
+  "ensoleillement", "ombres", "transports", "isochrones", "occupation du sol",
   "voirie", "hiérarchie routière", "usages des bâtiments", "équipements", "hydrographie", "activités", "contraintes", "accessibilité",
   "opportunités", "synthèse multicritère", "demande immobilière",
 ] as const;
