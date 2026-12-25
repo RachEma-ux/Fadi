@@ -6,7 +6,7 @@
  * transaction : rien n'est créé si une partie du fichier est refusée.
  */
 import { randomUUID } from "node:crypto";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, getTableColumns } from "drizzle-orm";
 import {
   ARCHIVE_ATTACHMENTS_LIMIT,
   BUSINESS_CHECKS_VERSION,
@@ -32,6 +32,7 @@ import { contenuFichier, rangerFichier } from "./stockage-objet/index.js";
 import { atelierCommands, parcels, programmeCases, programmeRepartitions, projects, projectSteps, projectPlans, projectPlanBaselines, stepFiles } from "../db/schema.js";
 import { CONTRAT_COMMANDES, SCHEMA_IFC, TYPE_RESTAURER, empreinteDe, importerModeleNatif, verifierModele, type ModeleAtelier, type RapportImport } from "@parcours/atelier-model";
 import { chargerModele, remplacerModele } from "../lib/atelier-modele.js";
+import { dataUrlDe, type ArchiveSansContenus, type PieceArchive } from "./archive-flux.js";
 import { EMPTY_STEP_CONTENT, PARCOURS_STEPS } from "../data/parcours.js";
 import { newId } from "./ids.js";
 import { ensureOwnerParticipation } from "./project-access-db.js";
@@ -86,8 +87,19 @@ export function manifestePaquet(project: ProjectRow, etat: ModeleAtelier | null)
   };
 }
 
+/** Pièce jointe : tout sauf son contenu. */
+const { content: _contenu, ...COLONNES_PIECE } = getTableColumns(stepFiles);
+
 /** `backup()` : le projet, ses étapes, son programme, ses parcelles, son modèle typé, ses pièces jointes (20 Mo cumulés) et sa section Studio (études, révisions, commentaires, observations, liens d'étapes, publications et paquets, droits, préférences d'outils) en un seul JSON. */
 export async function exportProjectArchive(q: Querier, project: ProjectRow, now: string, options: { teamThreads?: boolean } = {}): Promise<ProjectArchive> {
+  const { archive, pieces } = await preparerArchiveProjet(q, project, now, options);
+  const stageAttachments: ArchiveAttachment[] = [];
+  for (const { lire, ...p } of pieces) stageAttachments.push({ ...p, dataUrl: dataUrlDe(p.type, await lire()) });
+  return { ...archive, stageAttachments };
+}
+
+/** La même archive, chaque pièce jointe lue seulement quand elle est écrite (`archive-flux.ts`). */
+export async function preparerArchiveProjet(q: Querier, project: ProjectRow, now: string, options: { teamThreads?: boolean } = {}): Promise<{ archive: ArchiveSansContenus; pieces: PieceArchive[] }> {
   const rows = await loadStepRows(q, project.id);
   const [rep] = await q.select().from(programmeRepartitions).where(eq(programmeRepartitions.projectId, project.id)).limit(1);
   const cases = await q.select().from(programmeCases).where(eq(programmeCases.projectId, project.id)).orderBy(asc(programmeCases.revision));
@@ -95,12 +107,12 @@ export async function exportProjectArchive(q: Querier, project: ProjectRow, now:
   const planningBaselines = planning ? await q.select().from(projectPlanBaselines).where(eq(projectPlanBaselines.projectId, project.id)).orderBy(asc(projectPlanBaselines.version)) : [];
   const parcelRows = await q.select().from(parcels).where(eq(parcels.projectId, project.id)).orderBy(asc(parcels.number));
   const charge = await chargerModele(q, project.id);
-  const files = await q.select().from(stepFiles).where(eq(stepFiles.projectId, project.id)).orderBy(asc(stepFiles.addedAt));
+  const files = await q.select(COLONNES_PIECE).from(stepFiles).where(eq(stepFiles.projectId, project.id)).orderBy(asc(stepFiles.addedAt));
   // Studio, droits et fichiers figés des paquets (R.1-02) : lignes telles quelles et manifeste ; absent sans donnée Studio.
   // Audience (E1) : `teamThreads: false` (exportateur hors de l'équipe) retire les fils réservés à l'équipe.
   const studio = await exportStudioArchive(q, project, options);
   const warnings: string[] = [];
-  const stageAttachments: ArchiveAttachment[] = [];
+  const pieces: PieceArchive[] = [];
   let bytes = 0;
   for (const f of files) {
     if (bytes + f.size > ARCHIVE_ATTACHMENTS_LIMIT) {
@@ -108,11 +120,17 @@ export async function exportProjectArchive(q: Querier, project: ProjectRow, now:
       continue;
     }
     bytes += f.size;
-    // BD-9.1 : contenu lu là où il est (base ou stockage objet), vérifié contre la taille et l'empreinte connues.
-    const content = await contenuFichier(f, { sha256: f.empreinte, taille: f.size });
-    stageAttachments.push({ stepNumber: f.stepNumber, name: f.name, type: f.type, size: f.size, addedAt: f.addedAt.toISOString(), dataUrl: `data:${f.type};base64,${content.toString("base64")}` });
+    pieces.push({
+      stepNumber: f.stepNumber, name: f.name, type: f.type, size: f.size, addedAt: f.addedAt.toISOString(),
+      // BD-9.1 : contenu lu là où il est (base ou stockage objet), vérifié contre la taille et l'empreinte connues.
+      lire: async () => {
+        const [l] = await q.select({ content: stepFiles.content, objetCle: stepFiles.objetCle }).from(stepFiles).where(eq(stepFiles.id, f.id)).limit(1);
+        if (!l) throw new Error("Pièce jointe retirée pendant l'écriture de l'archive.");
+        return contenuFichier(l, { sha256: f.empreinte, taille: f.size });
+      },
+    });
   }
-  return {
+  const archive: ArchiveSansContenus = {
     kind: PROJECT_ARCHIVE_KIND,
     version: PROJECT_ARCHIVE_VERSION,
     applicationVersion: APPLICATION_VERSION,
@@ -143,11 +161,12 @@ export async function exportProjectArchive(q: Querier, project: ProjectRow, now:
     modele: charge ? { nativeId: charge.nativeId, etat: charge.etat as unknown as Record<string, unknown> } : null,
     natif: null,
     manifeste: manifestePaquet(project, (charge?.etat as ModeleAtelier | undefined) ?? null),
-    stageAttachments,
+    stageAttachments: null,
     planning: planning ? { revision: planning.revision, baselineVersion: planning.baselineVersion, steps: planning.steps, baselines: planningBaselines.map((b) => ({ version: b.version, steps: b.steps, sourceRevision: b.sourceRevision, createdAt: b.createdAt.toISOString(), createdBy: b.createdBy })) } : null,
     ...(studio ? { studio: studio as unknown as Record<string, unknown> } : {}),
     warnings,
   };
+  return { archive, pieces };
 }
 
 /**

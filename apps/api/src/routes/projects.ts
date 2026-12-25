@@ -1,3 +1,5 @@
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import express, { Router, type ErrorRequestHandler, type Request, type Response } from "express";
 import { supportGrantsRouter, supportReadOnlyGuard } from "./support-grants.js";
 import { and, asc, eq, gt, isNull, ne } from "drizzle-orm";
@@ -13,7 +15,8 @@ import { activeLock, projectOr404 } from "../lib/owned-project.js";
 import { copierAuTour, uneCopieParCompte } from "../lib/copies-projet.js";
 import { FORMES } from "../lib/position-formes.js";
 import { positionReservee, sansPosition } from "../lib/position-projet.js";
-import { APPLICATION_VERSION, ArchiveModeleError, SOURCE_VERSION, exportProjectArchive, importProjectArchive } from "../lib/project-archive.js";
+import { APPLICATION_VERSION, ArchiveModeleError, SOURCE_VERSION, exportProjectArchive, importProjectArchive, preparerArchiveProjet } from "../lib/project-archive.js";
+import { ecrireArchive } from "../lib/archive-flux.js";
 import { StudioArchiveError } from "../lib/studio-archive.js";
 import { seesTeam } from "../lib/audience.js";
 import { parcoursStepsRouter } from "./parcours-steps.js";
@@ -211,12 +214,19 @@ projectsRouter.get("/:projectId/archive", async (req, res) => {
   const project = await projectOr404(req, res, "export");
   if (!project) return;
   const now = new Date();
-  const archive = await exportProjectArchive(db, project, now.toISOString(), { teamThreads: seesTeam(project.role) });
+  const { archive, pieces } = await preparerArchiveProjet(db, project, now.toISOString(), { teamThreads: seesTeam(project.role) });
   await recordProducedDocument(db, project.id, { kind: "archive-projet", label: "Sauvegarde du projet (JSON)", fileName: archiveFileName(project.name), modelRevision: project.modelRevision, inputHash: archiveHash(project, await loadStepContext(db, project)), stepNumber: null }, now);
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="${archiveFileName(project.name)}"`);
   res.setHeader("X-Content-Type-Options", "nosniff");
-  res.send(JSON.stringify(archive, null, 2));
+  // En-têtes partis, un code d'erreur n'est plus possible : une pièce illisible coupe le téléchargement, que le navigateur
+  // dit échoué, au lieu de rendre une archive incomplète.
+  await pipeline(Readable.from(ecrireArchive(archive, pieces)), res).catch((e: unknown) => {
+    // Lecteur parti avant la fin : rien à signaler.
+    if ((e as { code?: string }).code === "ERR_STREAM_PREMATURE_CLOSE") return;
+    // eslint-disable-next-line no-console
+    console.error(JSON.stringify({ level: "error", code: "archive_projet_interrompue", message: (e as Error).message }));
+  });
 });
 
 const copySchema = z.object({ name: z.string().trim().min(1).max(200).optional() });
