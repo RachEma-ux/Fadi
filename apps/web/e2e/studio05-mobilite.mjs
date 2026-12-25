@@ -34,10 +34,12 @@ try {
     });
     const sources = [{ source: "Offre scolaire", producteur: "Producteur de recette", version: "v-equip-1", periode: "2025", empreinte: "abc123" }];
     const offre = { nom: "École de recette", categorie: "école", portee: "primaire", horaires: null, accessibilite: "Rampe d’accès" };
+    const vides = { ...offre, horaires: "", accessibilite: "   " };
     let params;
     await page.route("**/geodata/api/studio05/mobilite", r => {
       params = r.request().postDataJSON();
       if (params.code === "refuse") return r.fulfill({ status: 403, json: { motif: "usage-refuse" } });
+      if (params.code === "vides") return r.fulfill({ json: { methode: "offre", versionMethode: 1, offre: vides, sources } });
       if (params.methode === "offre") return r.fulfill({ json: { methode: "offre", versionMethode: 1, offre, sources } });
       if (params.methode === "directe") return r.fulfill({ json: { methode: "directe", versionMethode: 1, offre, sources, valeur: 155.4, unite: "m" } });
       if (params.depart === "B") return r.fulfill({ json: { methode: params.methode, versionMethode: 1, offre, sources, mode: params.mode, motif: "depart-non-autorise" } });
@@ -86,6 +88,7 @@ try {
     assert.equal(await resume(trajet, "Isochrones").textContent(), "Non évalué");
     await capture("mobilite-pliee");
     await deplier(trajet, "Paramètres du calcul");
+    assert.equal(await trajet.getByRole("button", { name: "Calculer le trajet", exact: true }).locator('svg[data-tabler-icon="route"]').count(), 1);
     await deplier(trajet, "Résultat");
     await deplier(trajet, "Isochrones");
     const couches = trajet.getByLabel("Couche d’équipements");
@@ -174,6 +177,12 @@ try {
     assert.deepEqual(params, { equipements: "equip", code: "001", methode: "offre" });
     assert.equal(await resume(offreArticle, "Résultat").textContent(), "École de recette");
     await capture("mobilite-offre");
+    assert.equal(await offreArticle.getByRole("button", { name: "Consulter l’offre", exact: true }).locator('svg[data-tabler-icon="list-details"]').count(), 1);
+    // Champs vides ou faits d'espaces : « Non documenté », jamais une case blanche.
+    await offreArticle.getByLabel("Code de l’équipement").fill("vides");
+    await offreArticle.getByRole("button", { name: "Consulter l’offre" }).click();
+    await resultat(offreArticle, "Accessibilité déclarée").filter({ hasText: /^Non documenté$/ }).waitFor();
+    assert.equal(await resultat(offreArticle, "Horaires").textContent(), "Non documenté");
     await offreArticle.getByLabel("Code de l’équipement").fill("refuse");
     await offreArticle.getByRole("button", { name: "Consulter l’offre" }).click();
     await offreArticle.getByText("Les droits de calcul de la source sont insuffisants.", { exact: true }).waitFor();

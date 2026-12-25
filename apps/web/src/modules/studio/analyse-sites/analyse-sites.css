@@ -426,6 +426,7 @@
 .as-dossier-recit li p { margin: 4px 0 0; }
 .as-dossier-recit .as-dossier-fait { font-size: 0.9em; }
 /* T12-5 · Contextes GeoData (onglet Données) : jeux pliés, une ligne par couche, icônes Tabler alignées. */
+.as-mobilite button svg,
 .as-contextes-geodata h2 svg,
 .as-contextes-geodata button svg {
   vertical-align: -3px;

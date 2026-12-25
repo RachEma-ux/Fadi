@@ -3,6 +3,7 @@ import type { SelectionContexteStudio05 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { NOMBRES } from "../../../lib/i18n";
 import { lireSite, type SiteOuvert } from "../../../lib/sites/client";
+import { IconeAnalyse } from "../etudes/IconeAnalyse";
 import { CalculAnnule, CalculEnCours } from "./EtatCalcul";
 import { DemandeCourante } from "./demande-courante";
 import { MESSAGES_PERSISTANCE as P } from "./messages";
@@ -217,7 +218,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
               <label>{M.latitude}<input name="lat" required type="number" min="-90" max="90" step="any" /></label>
             </fieldset>
           )}
-          <button disabled={attente || (reseau && !reseaux.length) || departSiteIndisponible || reseauSansSite}>{offreSeule ? M.consulter : M.calculer}</button>
+          <button disabled={attente || (reseau && !reseaux.length) || departSiteIndisponible || reseauSansSite}><IconeAnalyse nom={offreSeule ? "list-details" : "route"} taille={18} />{offreSeule ? M.consulter : M.calculer}</button>
         </form>
       )}
       </SectionPliee>
@@ -236,7 +237,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
               {offreSeule && resultat.motif && <div><dt>{M.offre}</dt><dd>{M.nonEvalue} : <span>{MOTIFS_MOBILITE[resultat.motif] ?? MOTIFS_MOBILITE["indisponible"]}</span></dd></div>}
               {resultat.offre && ([[M.equipement, resultat.offre.nom], [M.categorie, resultat.offre.categorie], [M.portee, resultat.offre.portee],
                 [M.horaires, resultat.offre.horaires], [M.accessibilite, resultat.offre.accessibilite]] as const).map(([k, v]) => (
-                <div key={k}><dt>{k}</dt><dd>{v === null ? M.nonDocumente : <span translate="no">{v}</span>}</dd></div>
+                <div key={k}><dt>{k}</dt><dd>{v?.trim() ? <span translate="no">{v}</span> : M.nonDocumente}</dd></div>
               ))}
               {resultat.offre && <div><dt>{M.capacite}</dt><dd>{M.capaciteNonEvaluee}</dd></div>}
             </dl>
