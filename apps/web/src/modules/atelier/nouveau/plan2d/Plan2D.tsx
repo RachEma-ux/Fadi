@@ -616,10 +616,10 @@ export function Plan2D({ etat, ui, readOnly, onResultat, onTerminer, onCommandes
           <Fragment key={o.id}>
             {o.phase ? (
               <g data-phase={o.phase}>
-                <Objet2D o={o} etat={etat} pr={pr} selectionne={selection.has(o.id)} survole={ui.survol === o.id} />
+                <Objet2D o={o} etat={etat} pr={pr} selectionne={selection.has(o.id)} survole={ui.survol === o.id || ui.marque?.objetId === o.id} />
               </g>
             ) : (
-              <Objet2D o={o} etat={etat} pr={pr} selectionne={selection.has(o.id)} survole={ui.survol === o.id} />
+              <Objet2D o={o} etat={etat} pr={pr} selectionne={selection.has(o.id)} survole={ui.survol === o.id || ui.marque?.objetId === o.id} />
             )}
             {/* Croisements de murs (D-034) : peints juste après le dernier mur, sous les poteaux et les ouvertures. */}
             {i === dernierMur && <Croisements2D etat={etat} niveauId={ui.niveauId} visibles={idsVisibles} pr={pr} />}
@@ -635,6 +635,10 @@ export function Plan2D({ etat, ui, readOnly, onResultat, onTerminer, onCommandes
       )}
       {boiteManip && !decalage && <Manipulateur2D boite={boiteManip} pr={pr} manip={manip} saisie={saisie} angle={ui.repere?.angle ?? 0} />}
       {courbeTangentes && !decalage && !manip && <PoigneesTangente courbe={courbeTangentes} apercu={tangenteApercu} pr={pr} />}
+      {ui.marque && etat.objets[ui.marque.objetId]?.niveauId === ui.niveauId && (() => {
+        const p = pr.vers(ui.marque);
+        return <g className="plan-marque" pointerEvents="none" data-marque={ui.marque.objetId}><circle cx={p.x} cy={p.y} r={11} /><circle cx={p.x} cy={p.y} r={5} /></g>;
+      })()}
       {ui.repere && <RepereSaisie repere={ui.repere} pr={pr} />}
       {decalage && (
         <g className="plan-deplacement" transform={`translate(${decalage.dx * pr.echelle} ${-decalage.dy * pr.echelle})`} pointerEvents="none">

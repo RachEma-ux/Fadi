@@ -150,6 +150,7 @@ export { AVEC_AILE, AVEC_EPAISSEUR, aireSection, contourSection, designationSect
 export { longueurBarre, longueurPoutre, maillageArmature, maillageAssemblageStructurel, maillagePoutre, repereElement, volumeMaillage } from "./ontologies/structure/geometrie.js";
 export { intersectionsTrame, nommerAxes, planGeneration, pointTrame, repereTrame, segmentsTrame, type PlanGeneration } from "./ontologies/structure/trame.js";
 export { assemblagesSoudes, type AssemblageSoude } from "./ontologies/structure/soudures.js";
+export { estBetonDeclare } from "./ontologies/structure/beton.js";
 export { controlerStructure, ELEMENTS_BETON, ELEMENTS_STRUCTURE, objetsDeTrame } from "./ontologies/structure/index.js";
 // Géométrie 3D partagée et ontologies bois / tôlerie (P2-4).
 export { balayer as balayerSection, cylindre, fusionner as fusionnerMaillages, type MaillageBrut } from "./geometrie-3d.js";

@@ -15,6 +15,7 @@ import type { Classe } from "../ontologie.js";
 import { estOuverture } from "../ontologie.js";
 import { couperContour, longueurAxeMur, unionContoursAdjacents } from "../geometrie.js";
 import { referencesVers } from "../modele.js";
+import { figerExtremites } from "./extremites.js";
 import { lire } from "./base.js";
 import { validerParams } from "./validation.js";
 import {
@@ -397,7 +398,10 @@ export function appliquerCommande(etat: ModeleAtelier, commande: Commande, ctx: 
   // Contraintes verticales (D-155) : avant le contrôle des verrous, pour qu'un porté verrouillé refuse le lot.
   const c0 = commande.type === "interne.restaurer" ? c00 : suivrePoses(c00.etat, c00.effets);
   controlerVerrous(etat, c0.etat, commande.type);
-  return commande.type === "interne.restaurer" ? c0 : suivreHachures(c0.etat, c0.effets);
+  // Après le contrôle des verrous : une cote verrouillée garde aussi son dernier point quand son objet disparaît.
+  if (commande.type === "interne.restaurer") return c0;
+  const cf = figerExtremites(etat, c0.etat, c0.effets);
+  return suivreHachures(cf.etat, cf.effets);
 }
 
 export interface ResultatLot {

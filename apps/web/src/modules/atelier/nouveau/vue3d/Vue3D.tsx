@@ -12,6 +12,7 @@ import type { TuileTerrainMaillee } from "../../../../lib/moteur-3d/terrain-mult
 import { traduireTexteInterface } from "../../../../lib/i18n";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { type MaillagePlanche3D, Scene3D, type OptionsScene, type Presentation, type VueTechnique } from "./scene3d";
+import { IconeAtelier } from "../../icones/Icone";
 
 export interface PropsVue3D {
   etat: ModeleAtelier;
@@ -677,10 +678,10 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
           </span>
         ) : (
           <span className="vue3d-ligne" data-visite-active={visite.toFixed(2)}>
-            <button type="button" title="Avancer (↑ ou Z)" onClick={() => bouger(0.5, 0)}>↑<span className="sr-only">Avancer</span></button>
-            <button type="button" title="Reculer (↓ ou S)" onClick={() => bouger(-0.5, 0)}>↓<span className="sr-only">Reculer</span></button>
-            <button type="button" title="Tourner à gauche (← ou Q)" onClick={() => bouger(0, 15)}>↺<span className="sr-only">Tourner à gauche</span></button>
-            <button type="button" title="Tourner à droite (→ ou D)" onClick={() => bouger(0, -15)}>↻<span className="sr-only">Tourner à droite</span></button>
+            <button type="button" title="Avancer (↑ ou Z)" onClick={() => bouger(0.5, 0)}><IconeAtelier nom="monter" /><span className="sr-only">Avancer</span></button>
+            <button type="button" title="Reculer (↓ ou S)" onClick={() => bouger(-0.5, 0)}><IconeAtelier nom="descendre" /><span className="sr-only">Reculer</span></button>
+            <button type="button" title="Tourner à gauche (← ou Q)" onClick={() => bouger(0, 15)}><IconeAtelier nom="tournerGauche" /><span className="sr-only">Tourner à gauche</span></button>
+            <button type="button" title="Tourner à droite (→ ou D)" onClick={() => bouger(0, -15)}><IconeAtelier nom="tournerDroite" /><span className="sr-only">Tourner à droite</span></button>
             <button type="button" data-visite="quitter" onClick={() => { sceneRef.current?.quitterVisite(); setVisite(null); }}>Quitter la visite</button>
           </span>
         ))}

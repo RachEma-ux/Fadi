@@ -6,7 +6,7 @@
  */
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { champsEnConflit, interferences, reprendreChamps, type Commande, type Enveloppe, type Interference, type ModeleAtelier, type TypeProbleme, accord } from "@parcours/atelier-model";
+import { champsEnConflit, interferences, reprendreChamps, type Commande, type Enveloppe, type Interference, type LotEnAttente, type ModeleAtelier, type TypeProbleme, accord } from "@parcours/atelier-model";
 import { api, type ProjectComment } from "../../../../lib/api";
 import { useProjectAccess } from "../../../../lib/access";
 import { declenche, propsRaccourci } from "../../../collaboration/commandes-collaboration";
@@ -14,6 +14,7 @@ import { IconeCollaboration, RaccourciCollaboration } from "../../../collaborati
 import type { InstantaneClient } from "../../bus/atelier-client";
 import { LOCALE } from "../../../../lib/i18n";
 import { viderSiInchange } from "../../../../lib/saisie-gardee";
+import { repriseDuLot } from "./modification/reprise";
 
 export interface PropsModifications {
   projectId: string;
@@ -25,6 +26,8 @@ export interface PropsModifications {
   onConsulterRevision?: (revision: number) => void;
   /** Reprise champ par champ d'un lot en conflit (D-128) : le lot est abandonné, les champs choisis repartent. */
   onReprendre?: (requestId: string, commandes: Commande[], label: string) => void;
+  /** Saisie d'une fiche remise dans cette fiche : elle y montre les valeurs des deux côtés, puis le lot est abandonné. */
+  onReprendreFiche?: (lot: LotEnAttente) => void;
 }
 
 const ETATS_LOT: Record<string, string> = { local: "En attente d'envoi", synchronisation: "Envoi…", synchronise: "Enregistré", conflit: "Conflit", refuse: "Refusé" };
@@ -42,7 +45,7 @@ const TYPES: Record<TypeProbleme, string> = {
   reseau: "Connexion de réseau incompatible",
 };
 
-export function Modifications({ projectId, instantane, readOnly, onDecider, onAller, onConsulterRevision, onReprendre }: PropsModifications) {
+export function Modifications({ projectId, instantane, readOnly, onDecider, onAller, onConsulterRevision, onReprendre, onReprendreFiche }: PropsModifications) {
   const etat: ModeleAtelier = instantane.etat;
   const bilan = useQuery({ queryKey: ["atelier-problemes", projectId, instantane.revisionServeur], queryFn: () => api.getAtelierProblemes(projectId), retry: false, enabled: instantane.chargement === "pret" });
   const lots = [...instantane.lots].reverse();
@@ -74,10 +77,11 @@ export function Modifications({ projectId, instantane, readOnly, onDecider, onAl
                 <>
                   {l.detail && typeof l.detail["message"] === "string" && <span className="lot-detail">{l.detail["message"] as string}</span>}
                   <span className="lot-actions">
-                    {l.etat === "conflit" && <button type="button" disabled={readOnly} onClick={() => onDecider(l.enveloppe.requestId, "rejouer")}>Rejouer sur la version actuelle</button>}
+                    {l.etat === "conflit" && !(onReprendreFiche && repriseDuLot(etat, l)) && <button type="button" disabled={readOnly} onClick={() => onDecider(l.enveloppe.requestId, "rejouer")}>Rejouer sur la version actuelle</button>}
                     <button type="button" disabled={readOnly} onClick={() => onDecider(l.enveloppe.requestId, "abandonner")}>Abandonner</button>
                   </span>
-                  {l.etat === "conflit" && onReprendre && !readOnly && <ResolutionChamps etat={etat} enveloppe={l.enveloppe} onReprendre={onReprendre} />}
+                  {l.etat === "conflit" && onReprendreFiche && !readOnly && repriseDuLot(etat, l) && <button type="button" data-reprendre-fiche onClick={() => onReprendreFiche(l)}>Reprendre dans la fiche</button>}
+                  {l.etat === "conflit" && onReprendre && !readOnly && !repriseDuLot(etat, l) && <ResolutionChamps etat={etat} enveloppe={l.enveloppe} onReprendre={onReprendre} />}
                 </>
               )}
             </li>

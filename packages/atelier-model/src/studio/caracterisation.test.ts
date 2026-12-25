@@ -338,6 +338,8 @@ const AJOUTS = {
   exports: new Set([
     // Accord des noms comptés dans les textes d'interface (`accord.test.ts`), sans effet sur le modèle.
     "accord",
+    // Modifier un objet posé (O62) : béton déclaré, objet tel que lu avant l'envoi.
+    "empreinteObjet", "estBetonDeclare",
     // Dérivation en copie indépendante (TR-EX-013 / TR-INV-003) et tolérance contractuelle des gestes (TR-IF-002), P-12.
     "STUDIO_MODES_DERIVATION", "studioCopieIndependante", "studioIdentitesDocument", "studioIdentitesReutilisees",
     "STUDIO_TOLERANCES_GESTES", "studioDansToleranceGeste",

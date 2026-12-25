@@ -2972,6 +2972,26 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures node apps/web/e2e/p2-bois-tolerie.mjs 2>&1 | tee -a e2e.log
+      - name: "O62 — modifier un objet posé : sections pliées, saisie gardée, objets liés nommés, un seul pas d'annulation, objet changé ailleurs, verrou, 390 / 1280, FR / EN (apps/web/e2e/atelier-modifier-objet.mjs)"
+        if: ${{ matrix.shard == 'p2-b' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures node apps/web/e2e/atelier-modifier-objet.mjs 2>&1 | tee -a e2e.log
+      - name: "O62 — modifier un réseau et un terrain, ajouter des pièces à un assemblage, supprimer un graphe : source de catalogue gardée, points collés, barre d'annulation au-dessus des onglets, 390 / 1280, FR / EN (apps/web/e2e/atelier-modifier-reseaux.mjs)"
+        if: ${{ matrix.shard == 'p2-b' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures node apps/web/e2e/atelier-modifier-reseaux.mjs 2>&1 | tee -a e2e.log
+      - name: "O72 — cote qui a perdu son objet : dernier point gardé, propositions proches, choix marqué dans le plan, objet déplacé ou supprimé ailleurs, une alerte par extrémité, 390 / 1280, FR / EN (apps/web/e2e/atelier-reparer-references.mjs)"
+        if: ${{ matrix.shard == 'p2-b' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures node apps/web/e2e/atelier-reparer-references.mjs 2>&1 | tee -a e2e.log
+      - name: "Icônes de l'Atelier — barre, navigateur, menus, palette et Canevas sans symbole de texte, une icône par outil, l'œil et la sélection sur la ligne de leur catégorie, chevrons, dernière ligne au-dessus de la barre flottante, 390 / 1280, FR / EN (apps/web/e2e/atelier-icones.mjs)"
+        if: ${{ matrix.shard == 'p2-b' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures node apps/web/e2e/atelier-icones.mjs 2>&1 | tee -a e2e.log
       - name: "Lot P2-5 réseaux — ontologie activée, catalogue de tubes sourcé et spécification, réseau routé depuis l'inspecteur (deux tronçons + coude connectés), pompe, connectivité vérifiée (refus, rupture signalée, réparation), nomenclature, P&ID, IFC MEP réimporté (apps/web/e2e/p2-reseaux.mjs)"
         if: ${{ matrix.shard == 'p2-b' }}
         run: |

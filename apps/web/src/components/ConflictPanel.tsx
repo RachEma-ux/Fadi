@@ -168,7 +168,7 @@ function ModelConflictItem({ projectId, c, access, canWrite, saved }: { projectI
   return (
     <li data-conflict={c.enveloppe.requestId} data-kind="modele">
       <b>Atelier · {c.enveloppe.label || "lot de commandes"}</b> · {new Date(c.creeA).toLocaleString(LOCALE)} — {c.etat === "conflit" ? "ne s’applique plus sur la version du serveur" : "refusé par le serveur"}
-      {motif ? ` (${motif})` : ""}. {saved ? "Le lot est conservé sur cet appareil." : "Le lot reste en mémoire ; sa sauvegarde locale n’est pas confirmée."}
+      {motif ? <> (<span>{motif}</span>)</> : ""}. {saved ? "Le lot est conservé sur cet appareil." : "Le lot reste en mémoire ; sa sauvegarde locale n’est pas confirmée."}
       <span className="conflict-actions">
         <button type="button" className="button-secondary" disabled={busy} onClick={() => void decide("abandonner")}>
           Garder le serveur

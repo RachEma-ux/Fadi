@@ -142,7 +142,15 @@
   border-bottom: 1px solid var(--atelier-ligne);
   background: #f8faf8;
 }
+/* Icônes (icones/Icone.tsx) : alignées sur le texte voisin, jamais comprimées. */
+.icone-atelier {
+  flex: none;
+  vertical-align: -0.25em;
+}
 .atelier-n .outil {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   min-height: 34px;
   padding: 0.15rem 0.55rem;
   border: 1px solid transparent;
@@ -164,6 +172,27 @@
 .atelier-n .outil.est-indisponible {
   opacity: 0.5;
 }
+/* Listes repliées : le chevron de Fadi (icône, tracé de `chevron-right`), à la place du triangle du navigateur. */
+.atelier-n :is(.atelier-n-gauche, .atelier-n-droite, .atelier-n-travail) details:not(.modif-section, .vue3d *, .planche *) > summary {
+  list-style: none;
+}
+.atelier-n :is(.atelier-n-gauche, .atelier-n-droite, .atelier-n-travail) details:not(.modif-section, .vue3d *, .planche *) > summary::-webkit-details-marker {
+  display: none;
+}
+.atelier-n :is(.atelier-n-gauche, .atelier-n-droite, .atelier-n-travail) details:not(.modif-section, .vue3d *, .planche *) > summary::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-right: 0.25rem;
+  vertical-align: -0.2em;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6l-6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.atelier-n :is(.atelier-n-gauche, .atelier-n-droite, .atelier-n-travail) details[open]:not(.modif-section, .vue3d *, .planche *) > summary::before {
+  transform: rotate(90deg);
+}
 .outils-famille {
   position: relative;
 }
@@ -177,8 +206,8 @@
   border-radius: 4px;
   color: var(--atelier-doux);
 }
-.outils-famille > summary::after {
-  content: " ▾";
+.outils-famille > summary .icone-atelier {
+  margin-left: 2px;
 }
 .outils-famille[open] > summary {
   background: #fff;
@@ -292,6 +321,8 @@
   border: 1px solid var(--atelier-ligne);
 }
 .nav-bascule {
+  display: inline-flex;
+  align-items: center;
   width: 30px !important;
   min-height: 28px;
   justify-content: center !important;
@@ -532,7 +563,6 @@
   font-size: 0.85em;
 }
 .inspecteur-proprietes,
-.inspecteur-references,
 .inspecteur-problemes,
 .inspecteur-compte {
   margin: 0.4rem 0.7rem;
@@ -546,12 +576,6 @@
 }
 .statut-a-verifier {
   color: #a3631f;
-}
-.reference-a-reparer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-  margin-bottom: 0.4rem;
 }
 .inspecteur-problemes {
   padding-left: 1.1rem;
@@ -719,6 +743,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.palette-favori .est-plein {
+  fill: currentColor;
 }
 .palette-favori {
   border: 0;
@@ -2168,14 +2195,43 @@
   opacity: 0.6;
 }
 .nav-classe {
+  --nav-ligne: 30px;
+  --nav-cible: 30px;
   position: relative;
 }
+@media (max-width: 760px), (pointer: coarse) {
+  .nav-classe {
+    --nav-ligne: 44px;
+    --nav-cible: 44px;
+  }
+  .nav-calques .nav-bascule {
+    width: 44px !important;
+    min-height: 44px;
+  }
+}
+/* L'œil et la sélection tiennent dans la ligne de leur catégorie : même hauteur que le résumé (30 px, 44 px au toucher). */
 .nav-classe-actions {
   position: absolute;
+  /* Au-dessus du résumé estompé d'une classe masquée, qui recouvrait l'œil : la classe ne pouvait plus être rendue visible. */
+  z-index: 1;
   top: 0;
   right: 0;
   display: flex;
   gap: 0.2rem;
+}
+.nav-classe-actions .nav-bascule {
+  width: var(--nav-cible) !important;
+  min-height: 0;
+  height: var(--nav-ligne);
+  padding: 0;
+}
+.atelier-n .nav-objets .nav-classe > details > summary {
+  box-sizing: border-box;
+  min-height: var(--nav-ligne);
+  margin: 0;
+  line-height: 1.35em;
+  padding-block: calc((var(--nav-ligne) - 1.35em) / 2);
+  padding-right: calc(2 * var(--nav-cible) + 0.4rem);
 }
 .nav-formulaire-ensemble,
 .nav-formulaire-altimetrie {
@@ -2786,15 +2842,14 @@
 }
 
 /* Barre de l'Atelier (D-195) : Fichier · Plan · 3D · Documents · Planche · ⚙ · état. Le bouton Plan porte la liste
-   des niveaux ; Exporter / Importer sont des sous-menus de Fichier ; affichage, accrochages et Canevas sont sous ⚙. */
+   des niveaux ; Exporter / Importer sont des sous-menus de Fichier ; affichage, accrochages et Canevas sont sous la roue dentée. */
 .barre-plan {
   position: relative;
   display: inline-flex;
 }
 /* Chevron décoratif (span aria-hidden dans le bouton : un contenu généré en CSS entrerait dans le nom accessible). */
 .barre-plan-chevron {
-  margin-left: 0.35em;
-  font-size: 0.8em;
+  margin-left: 0.2em;
   opacity: 0.8;
 }
 .barre-plan-liste {
@@ -2909,14 +2964,11 @@
   min-height: 2.25rem;
   background: #fff;
 }
-.menu-principal-liste .barre-exports > summary::after,
-.menu-principal-liste .barre-imports > summary::after {
-  content: "▸";
+.menu-principal-liste details[data-sous-menu] > summary .icone-atelier {
   opacity: 0.7;
 }
-.menu-principal-liste .barre-exports[open] > summary::after,
-.menu-principal-liste .barre-imports[open] > summary::after {
-  content: "▾";
+.menu-principal-liste details[data-sous-menu][open] > summary .icone-atelier {
+  transform: rotate(90deg);
 }
 .menu-principal-liste .barre-exports > .exports-liste,
 .menu-principal-liste .barre-imports > .exports-liste {
@@ -2934,6 +2986,9 @@
 /* Menu principal (D-160). */
 .barre-menu {
   position: relative;
+}
+.barre-menu > summary .icone-atelier {
+  margin-right: 0.4rem;
 }
 .barre-menu > summary {
   list-style: none;
@@ -3131,6 +3186,15 @@
   }
   .barre-actions-poignee {
     min-width: 44px !important;
+  }
+  /* Un panneau couvre le dessin : rien à cadrer, et la fin du panneau défile jusqu'au-dessus de la barre. */
+  .atelier-n:not(.panneau-travail) .barre-actions [data-action="cadrer"] {
+    display: none;
+  }
+  .atelier-n:not(.panneau-travail) :is(.atelier-n-gauche, .atelier-n-droite)::after {
+    content: "";
+    display: block;
+    height: 60px;
   }
 }
 

@@ -4,6 +4,7 @@
  * passe par le bus de commandes (`atelierClient`) ; tout ce qui ne change que l'affichage reste dans `etatUi`
  * (R10). Clavier : Échap, Entrée, Suppr, Ctrl/⌘ Z / Maj Z / Y, Ctrl/⌘ K, raccourcis d'outil, saisie de précision.
  */
+import { reachability } from "../../../lib/reachability";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CLASSES, commandesColler, copierSelection, ensemblesPartages, lirePressePapiers, ErreurCommande, exporterBibliotheque, niveauxOrdonnes, type Commande, type ModeleAtelier, type OccurrenceQuelconque, LIBELLES_ONTOLOGIE, ontologiesActives, accord } from "@parcours/atelier-model";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -36,13 +37,16 @@ import { MenuPrincipal, fermerMenus, sousMenuExclusif } from "./panneaux/MenuPri
 import { BoutonPlan } from "./panneaux/BoutonPlan";
 import { Reglages } from "./panneaux/Reglages";
 import { BarreActions, type ActionBarre } from "./panneaux/BarreActions";
+import { reprendreDansFiche } from "./panneaux/modification/reprise";
 import { t as msg } from "./messages";
 import { messageEnregistrement, partagePossible, type EtatEnregistrement } from "./fichier";
 import { AffichagePanneau, InfoModelePanneau, MateriauxPanneau } from "./panneaux/Affichage";
 import { libelleTouche, outilDeTouche, raccourciDe } from "./raccourcis";
 import { cadrerNiveau, Plan2D } from "./plan2d/Plan2D";
+import type { IssueCommandes } from "./panneaux/modification/ModifierObjet";
 import "./atelier-nouveau.css";
 import { ChoixLangue } from "../../../components/ChoixLangue";
+import { IconeAtelier, IconeOutil } from "../icones/Icone";
 
 // three.js n'est chargé qu'à la première ouverture de la vue 3D.
 const Vue3D = lazy(() => import("./vue3d/Vue3D").then((m) => ({ default: m.Vue3D })));
@@ -188,13 +192,14 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
   }, []);
   const presseLocal = useRef<string | null>(null);
   const executer = useCallback(
-    async (commandes: Commande[], label: string, selectionnerCrees = true) => {
-      if (commandes.length === 0) return;
+    async (commandes: Commande[], label: string, selectionnerCrees = true, lus?: readonly string[]): Promise<IssueCommandes> => {
+      if (commandes.length === 0) return "applique";
       setErreur(null);
       if (protectedReference) {
         // Exemple protégé (prototype `copy(…, { stayInAtelier: true, automatic: true })`) : la copie de travail est créée à la
         // première modification, le lot y est appliqué, puis l'écran bascule sur elle (même module, même étape) ; la référence reste intacte.
-        if (copieEnCours.current) return;
+        if (copieEnCours.current) return "refuse";
+        let issue: IssueCommandes = "refuse";
         etatUi.set({ aide: "Exemple protégé : création de la copie de travail…" });
         copieEnCours.current = (async () => {
           try {
@@ -202,6 +207,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
             const c = atelierClient(copie.id);
             await c.demarrage;
             await c.executer(commandes, label);
+            issue = "copie";
             await c.envoyer();
             void queryClient.invalidateQueries({ queryKey: ["projects"] });
             etatUi.set({ aide: "" });
@@ -212,16 +218,19 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
             copieEnCours.current = null;
           }
         })();
-        return;
+        await copieEnCours.current;
+        return issue;
       }
       try {
-        const { effets } = await client.executer(commandes, label);
+        const { effets } = await client.executer(commandes, label, { lus });
         const crees = effets.crees.filter((id) => client.getSnapshot().etat.objets[id]);
         if (selectionnerCrees && crees.length) etatUi.selectionner(crees);
         if (effets.referencesAReparer.length) etatUi.set({ aide: `${accord(effets.referencesAReparer.length, "référence à réparer", "références à réparer")} : voir le panneau des modifications.` });
+        return "applique";
       } catch (err) {
         const message = err instanceof ErreurCommande ? `${label} refusé : ${err.message}` : err instanceof Error ? err.message : String(err);
         setErreur(message);
+        return "refuse";
       }
     },
     [client, protectedReference, projectId, navigate, location.search, queryClient],
@@ -542,7 +551,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
     : [
         {
           id: "cadrer",
-          picto: "⛶",
+          picto: <IconeAtelier nom="cadrer" />,
           libelle: ui.mode === "3d" ? msg("actions.cadrer.vue") : msg("actions.cadrer.niveau"),
           texte: msg("actions.cadrer"),
           onClick: () => {
@@ -591,7 +600,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
   // Sous-menus Exporter / Importer du menu Fichier (D-195) : rendus une seule fois, hors de la rangée.
   const menuExports = (
       <details className="barre-exports" data-sous-menu onToggle={sousMenuExclusif}>
-            <summary data-menu="exporter">Exporter</summary>
+            <summary data-menu="exporter">Exporter<IconeAtelier nom="sousMenu" /></summary>
             <div className="exports-liste">
               {([
                 ["dxf", "Plan du niveau · DXF"],
@@ -743,15 +752,15 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
       <div className="atelier-n-outils" role="toolbar" aria-label="Outils" aria-orientation={ui.disposition === "canevas" ? "vertical" : "horizontal"}>
         {ui.disposition === "canevas" && (
             <button type="button" className="outil outil-replier" aria-expanded={!ui.outilsReplies} data-replier-outils onClick={() => etatUi.set((u) => ({ outilsReplies: !u.outilsReplies }))} title={ui.outilsReplies ? "Déplier la barre d'outils" : "Replier la barre d'outils"}>
-              <span aria-hidden="true">{ui.outilsReplies ? "»" : "«"}</span> <span className="outil-libelle">{ui.outilsReplies ? "Outils" : "Replier"}</span>
+              <IconeAtelier nom={ui.outilsReplies ? "deplierOutils" : "replierOutils"} /> <span className="outil-libelle">{ui.outilsReplies ? "Outils" : "Replier"}</span>
             </button>
         )}
         {/* Palette (Ctrl K) : depuis le rail dans les deux dispositions (D-195 : le bouton de la rangée du haut a disparu). */}
         <button type="button" className="outil outil-palette" data-palette-bouton onClick={() => etatUi.set({ paletteOuverte: true })} title="Rechercher un outil (Ctrl K)">
-          <span aria-hidden="true">⌕</span> <span className="outil-libelle">Rechercher</span>
+          <IconeAtelier nom="rechercher" /> <span className="outil-libelle">Rechercher</span>
         </button>
         <button type="button" className={`outil${ui.outil === "selection" ? " est-actif" : ""}`} aria-pressed={ui.outil === "selection"} onClick={() => etatUi.choisirOutil("selection")} title="Sélection (V)">
-          <span aria-hidden="true">↖</span> <span className="outil-libelle">Sélection</span>
+          <IconeOutil id="selection" /> <span className="outil-libelle">Sélection</span>
         </button>
         {outilsBarre.favoris.filter((o) => o.id !== "selection").map((o) => (
           <BoutonOutil key={o.id} o={o} touche={libelleTouche(raccourciDe(o, ui.raccourcis))} actif={ui.outil === o.id} raison={disponibilite(o)} onChoisir={choisir} />
@@ -759,7 +768,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
         {ui.disposition !== "canevas" &&
           outilsBarre.parFamille.map(([f, liste]) => (
             <details key={f} className="outils-famille">
-              <summary>{FAMILLES[f]}</summary>
+              <summary>{FAMILLES[f]}<IconeAtelier nom="deplier" taille={16} /></summary>
               <div className="outils-famille-liste">
                 {liste.map((o) => <BoutonOutil key={o.id} o={o} touche={libelleTouche(raccourciDe(o, ui.raccourcis))} actif={ui.outil === o.id} raison={disponibilite(o)} onChoisir={choisir} />)}
                 {f === "creer" && <EntreeOutilsNoyauAscenseur readOnly={readOnly} onOuvrir={ouvrirNoyauDepuisOutils} />}
@@ -793,11 +802,11 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
       <main className="atelier-n-travail" ref={zone}>
         {planche ? (
           <Suspense fallback={<p role="status" className="vue3d-etat">{msg("planche.chargement")}</p>}>
-            <Planche projectId={projectId} readOnly={readOnly} etat={etat} plancheId={ui.plancheId} onCommandes={consultation ? undefined : (c, l) => executer(c, l, false)} />
+            <Planche projectId={projectId} readOnly={readOnly} etat={etat} plancheId={ui.plancheId} onCommandes={consultation ? undefined : async (c, l) => { await executer(c, l, false); }} />
           </Suspense>
         ) : ui.mode === "documents" ? (
           <Suspense fallback={<p role="status" className="vue3d-etat">Chargement des documents…</p>}>
-            <Documents projectId={projectId} code={code} nomProjet={nomProjet} etat={etat} revision={inst.revisionServeur} readOnly={readOnly} niveauId={ui.niveauId} onNiveau={(id) => etatUi.set({ niveauId: id, selection: [], pointsEnCours: [] })} onCommandes={(c, l) => executer(c, l, false)} externes={documentsExternes} />
+            <Documents projectId={projectId} code={code} nomProjet={nomProjet} etat={etat} revision={inst.revisionServeur} readOnly={readOnly} niveauId={ui.niveauId} onNiveau={(id) => etatUi.set({ niveauId: id, selection: [], pointsEnCours: [] })} onCommandes={async (c, l) => { await executer(c, l, false); }} externes={documentsExternes} />
           </Suspense>
         ) : ui.mode === "3d" ? (
           <Suspense fallback={<p role="status" className="vue3d-etat">Chargement de la vue 3D…</p>}>
@@ -836,10 +845,19 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
 
       <aside className="atelier-n-droite" aria-label="Inspecteur et modifications">
         <div className="droite-inspecteur">
-          <Inspecteur etat={etat} ui={ui} readOnly={readOnly} demandeOutilsNoyau={demandeOutilsNoyau ? () => setDemandeOutilsNoyau(false) : undefined} projectId={consultation ? undefined : projectId} onCommandes={(c, l) => void executer(c, l, false)} onRelire={(rev) => client.relireServeur(rev)} />
+          <Inspecteur etat={etat} ui={ui} readOnly={readOnly} demandeOutilsNoyau={demandeOutilsNoyau ? () => setDemandeOutilsNoyau(false) : undefined} projectId={consultation ? undefined : projectId} onCommandes={(c, l, lus) => executer(c, l, false, lus)} onAller={(id) => { etatUi.selectionner([id]); centrerSur(id); }} onRelireModele={async () => { if (reachability.get() === "reachable") await client.relireServeur(); return client.getSnapshot().etat; }} onRelire={(rev) => client.relireServeur(rev)} />
         </div>
         <div className="droite-modifications">
-          <Modifications projectId={projectId} instantane={inst} readOnly={readOnly} onDecider={(id, d) => void client.decider(id, d)} onReprendre={(id, commandes, label) => void client.decider(id, "abandonner").then(() => executer(commandes, label, false))} onAller={(id) => { etatUi.selectionner([id]); centrerSur(id); }} onConsulterRevision={(revision) => void api.getAtelierModelARevision(projectId, revision).then((r) => { setConsultation({ libelle: `révision ${revision}`, etat: r.modele }); etatUi.set({ selection: [] }); }).catch((err: unknown) => setErreur(err instanceof ApiError ? (err.serverMessage ?? `Révision ${revision} inaccessible`) : String(err)))} />
+          <Modifications projectId={projectId} instantane={inst} readOnly={readOnly} onDecider={(id, d) => void client.decider(id, d)} onReprendre={(id, commandes, label) => void client.decider(id, "abandonner").then(() => executer(commandes, label, false))} onReprendreFiche={(lot) => {
+            const id = reprendreDansFiche(projectId, etat, lot);
+            // Une saisie plus récente attend déjà dans la fiche : elle est montrée, le lot en conflit reste à trancher.
+            const cible = id ?? Object.keys(lot.lus ?? {})[0]!;
+            etatUi.set({ selection: [cible], panneauMobile: "inspecteur" });
+            centrerSur(cible);
+            if (id) void client.decider(lot.enveloppe.requestId, "abandonner");
+            // La fiche est au-dessus de la liste des lots : ses deux valeurs viennent sous les yeux.
+            requestAnimationFrame(() => (document.querySelector('.atelier-n-droite [data-alerte="ailleurs"]') ?? document.querySelector(".atelier-n-droite [data-modifier]"))?.scrollIntoView({ block: "nearest" }));
+          }} onAller={(id) => { etatUi.selectionner([id]); centrerSur(id); }} onConsulterRevision={(revision) => void api.getAtelierModelARevision(projectId, revision).then((r) => { setConsultation({ libelle: `révision ${revision}`, etat: r.modele }); etatUi.set({ selection: [] }); }).catch((err: unknown) => setErreur(err instanceof ApiError ? (err.serverMessage ?? `Révision ${revision} inaccessible`) : String(err)))} />
         </div>
         <div className="droite-versions">
           <Versions projectId={projectId} client={client} etat={inst.etat} revision={inst.revisionServeur} selection={ui.selection} niveauId={ui.niveauId} readOnly={readOnlyProjet || protectedReference} consultation={consultation?.libelle ?? null} onConsulter={(libelle, e) => { setConsultation({ libelle, etat: e }); etatUi.set({ selection: [] }); }} />
@@ -887,7 +905,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
       <footer className="atelier-n-etat" aria-live="polite">
         {ui.disposition === "canevas" && (
           <span className="canevas-bas">
-            {!documents && <button type="button" className="lien" data-aide-instructeur onClick={() => etatUi.basculerPanneau("instructeur")} title={msg("bas.aide")} aria-label={msg("bas.aide")}>?</button>}
+            {!documents && <button type="button" className="lien" data-aide-instructeur onClick={() => etatUi.basculerPanneau("instructeur")} title={msg("bas.aide")} aria-label={msg("bas.aide")}><IconeAtelier nom="instructeur" /></button>}
             <ChoixLangue className="canevas-langue" />
             {!documents && <ChoixPeripherique ui={ui} />}
           </span>
@@ -916,8 +934,8 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
       {ui.paletteOuverte && !horsDessin && <Palette ui={ui} disponibilite={disponibilite} onChoisir={choisir} />}
       {!planche && (
         <BarreActions
-          annuler={{ id: "annuler", picto: "↶", libelle: "Annuler", titre: "Annuler (Ctrl/⌘ Z)", onClick: () => void client.annuler(), disabled: readOnly }}
-          retablir={{ id: "retablir", picto: "↷", libelle: "Rétablir", titre: "Rétablir (Ctrl/⌘ Maj Z)", onClick: () => void client.retablir(), disabled: readOnly }}
+          annuler={{ id: "annuler", picto: <IconeAtelier nom="annuler" />, libelle: "Annuler", titre: "Annuler (Ctrl/⌘ Z)", onClick: () => void client.annuler(), disabled: readOnly }}
+          retablir={{ id: "retablir", picto: <IconeAtelier nom="retablir" />, libelle: "Rétablir", titre: "Rétablir (Ctrl/⌘ Maj Z)", onClick: () => void client.retablir(), disabled: readOnly }}
           autres={actionsBarre}
           reference={zone}
         />
@@ -937,7 +955,7 @@ function BoutonOutil({ o, touche, actif, raison, onChoisir }: { o: Outil; touche
       data-raccourci={touche ?? undefined}
       onClick={() => onChoisir(o)}
     >
-      <span aria-hidden="true">{o.picto}</span> <span className="outil-libelle">{o.libelle}</span>
+      <IconeOutil id={o.id} /> <span className="outil-libelle">{o.libelle}</span>
     </button>
   );
 }
