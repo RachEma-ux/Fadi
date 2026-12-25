@@ -10,8 +10,7 @@ on:
       - "Studio/Fadi_Studio_Checklist_Interactive_V1_1.html"
       - "Studio/Fadi_Studio_Daily_Status.json"
       - ".github/workflows/studio-checklist-daily.yml"
-  schedule:
-    - cron: "17 5 * * *"
+  # Lancement programmé retiré le 22.12 (51 lancements programmés, aucun succès ; issue #167) : à la main seulement.
   workflow_dispatch:
 
 concurrency:
