@@ -22,6 +22,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { inviterEtAccepter } from "./lib-invitations.mjs";
 import { inscrire } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -324,7 +325,7 @@ try {
   await roles.locator('[data-champ="element-portee"]').selectOption(X);
   await axe(page, "Portées étroites — formulaire des rôles (bureau)");
   await roles.locator("button[type=submit]").click();
-  await page.waitForFunction(() => document.querySelectorAll('[data-formulaire-roles] [data-role="concepteur:etude"]').length === 1, null, { timeout: 15000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => document.querySelectorAll('[data-formulaire-roles] [data-role="concepteur:etude"]').length === 1, null, { timeout: 15000 }), "avant « interface : rôle attribué depuis le sélecteur, libellé « Étude X » »");
   check("interface : rôle attribué depuis le sélecteur, libellé « Étude X »", (await page.locator('[data-formulaire-roles] [data-role="concepteur:etude"] [data-element-portee]').textContent())?.trim() === "Étude X");
   check("interface : la capacité est réelle (Lea redessine dans VX)", (await draw(lea, X, VX)).status === 200);
   // Révision : variante puis révision.
