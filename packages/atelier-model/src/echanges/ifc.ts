@@ -354,6 +354,12 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
   const objets = (Object.values(etat.objets) as OccurrenceQuelconque[]).sort((a, b) => (a.id < b.id ? -1 : 1));
   const produits = new Map<string, number>();
   const { escaliers, motifs: motifsEscaliers } = escaliersDeclares(etat);
+  /** Foulée déclarée d'un escalier, dans les propriétés communes du standard ; ce qui n'est pas renseigné n'est pas écrit. */
+  const foulee = ({ contremarches, marches, hauteurAFranchir }: Occurrence<"escalier">["params"]): (string | null)[] => [
+    contremarches ? `#${prop("NumberOfRiser", `IFCCOUNTMEASURE(${contremarches})`)}` : null,
+    marches ? `#${prop("NumberOfTreads", `IFCCOUNTMEASURE(${marches})`)}` : null,
+    contremarches ? `#${prop("RiserHeight", `IFCPOSITIVELENGTHMEASURE(${reelStep(hauteurAFranchir.value / contremarches)})`)}` : null,
+  ];
   const voleesReunies = new Set(escaliers.flatMap((e) => e.volees.map((v) => v.id)));
   const ouverturesParMur = new Map<string, Occurrence<"porte" | "fenetre" | "ouverture">[]>();
   for (const o of objets) if (o.classe === "porte" || o.classe === "fenetre" || o.classe === "ouverture") ouverturesParMur.set(o.params.murHoteId, [...(ouverturesParMur.get(o.params.murHoteId) ?? []), o]);
@@ -563,6 +569,8 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
           const id = s.ajouter(`IFCSTAIRFLIGHT(${gid(o.id)},$,${opt(nom ?? o.id)},$,$,${ref(placementDe(o.niveauId))},${rep ? ref(forme([rep])) : "$"},$,${contremarches || "$"},${marches || "$"},${contremarches ? reelStep(hauteurAFranchir.value / contremarches) : "$"},$,.STRAIGHT.)`);
           produits.set(o.id, id);
           identite(id, o);
+          // Mêmes propriétés que pour une volée seule : le retour dans l'Atelier lit les jeux, pas les attributs de l'entité.
+          pset(id, "Pset_StairFlightCommon", foulee(o.params));
           compter("escalier", "IfcStair + IfcStairFlight", rep ? "Tessellation" : "—", true, "volées d'un même escalier (départ, groupe et arrivée déclarés) réunies sous un IfcStair");
           break;
         }
@@ -573,11 +581,7 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
         contenir(o.niveauId, id);
         identite(id, o);
         if (o.classe === "escalier")
-          pset(id, "Pset_StairCommon", [
-            o.params.contremarches ? `#${prop("NumberOfRiser", `IFCCOUNTMEASURE(${o.params.contremarches})`)}` : null,
-            o.params.marches ? `#${prop("NumberOfTreads", `IFCCOUNTMEASURE(${o.params.marches})`)}` : null,
-            o.params.contremarches ? `#${prop("RiserHeight", `IFCPOSITIVELENGTHMEASURE(${reelStep(o.params.hauteurAFranchir.value / o.params.contremarches)})`)}` : null,
-          ]);
+          pset(id, "Pset_StairCommon", foulee(o.params));
         if (o.classe === "solide") pset(id, "Fadi_Solide", [`#${prop("Role", label(o.params.role))}`]);
         if (o.classe === "garde-corps") pset(id, "Fadi_GardeCorps", [`#${prop("Hauteur", `IFCPOSITIVELENGTHMEASURE(${reelStep(o.params.hauteur.value)})`)}`, `#${prop("Remplissage", label(o.params.remplissage))}`]);
         if (def) {

@@ -39,6 +39,11 @@ describe("volées d'un même escalier réunies dans l'IFC de l'Atelier", () => {
       expect(v.reste).toMatch(/,9,8,0\.166\d+,\$,\.STRAIGHT\.$/);
     }
     expect(contenu).toMatch(/'NumberOfRiser',\$,IFCCOUNTMEASURE\(18\)/);
+    // Chaque volée garde aussi sa foulée en propriétés : c'est ce que relit l'import de l'Atelier.
+    const valeurs = new Map(type(contenu.replace(/^(#\d+=IFCPROPERTYSINGLEVALUE\()/gm, "$1'p',"), "IFCPROPERTYSINGLEVALUE").map((x) => [x.id, x.reste]));
+    const jeux = type(contenu, "IFCPROPERTYSET").filter((x) => x.reste.includes("'Pset_StairFlightCommon'")).map((x) => [...x.reste.matchAll(/#\d+/g)].map(([id]) => valeurs.get(id)));
+    const foulee = ["'NumberOfRiser',$,IFCCOUNTMEASURE(9),$", "'NumberOfTreads',$,IFCCOUNTMEASURE(8),$", expect.stringMatching(/^'RiserHeight',\$,IFCPOSITIVELENGTHMEASURE\(0\.16{3,}7?\),\$$/)];
+    expect(jeux).toEqual([foulee, foulee]);
     expect(rapport.classes.find((l) => l.classe === "escalier")).toMatchObject({ ifc: "IfcStair + IfcStairFlight", source: 2, cible: 2 });
   });
 
