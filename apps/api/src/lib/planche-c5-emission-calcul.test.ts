@@ -48,7 +48,7 @@ describe("B8.2b — émission C5 hors de la boucle de l'API", () => {
     expect(await preparerEmissionC5HorsFil("compte", { jalon: j.jalon, contenu: j.contenu, jeu }, { cible: panne })).toEqual({ ok: false, motif: "emission_indisponible" });
   });
 
-  it("file commune des lectures : un autre partage du même compte passe après, un autre compte attend son tour ; au-delà de la borne, refus ; la place se libère", async () => {
+  it("file des émissions : un autre partage du même compte passe après, un autre compte attend son tour ; au-delà de la borne, refus ; la place se libère", async () => {
     const { j } = jalon();
     const e = { jalon: j.jalon, contenu: j.contenu, jeu };
     const nomme = (n: number) => preparerEmissionC5HorsFil("a", { ...e, jeu: { ...jeu, jeu: `Jeu ${n}` } });
@@ -80,6 +80,15 @@ describe("B8.2b — émission C5 hors de la boucle de l'API", () => {
     const partage = preparerEmissionC5HorsFil("a", { jalon: j.jalon, contenu: j.contenu, jeu });
     setTimeout(() => finir(), 300);
     expect([await lecture, (await partage).ok]).toEqual(["lue", true]);
+  }, 60_000);
+
+  it("une émission en cours ne retient pas une lecture de fichier", async () => {
+    const { j } = jalon();
+    let emise = false;
+    const emission = preparerEmissionC5HorsFil("a", { jalon: j.jalon, contenu: j.contenu, jeu }).finally(() => { emise = true; });
+    const avant = await avecPlaceDeLecture("b", (tour) => tour(() => Promise.resolve(emise)));
+    expect(avant).toBe(false);
+    expect((await emission).ok).toBe(true);
   }, 60_000);
 
   it("sortie validée : forme, taille, empreintes", () => {
