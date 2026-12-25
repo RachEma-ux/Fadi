@@ -72,11 +72,11 @@ function lireEtudeRecue(v: unknown): EtudeRecue | null {
 }
 
 /** Études de site reçues par une Planche ; vide si aucune, ou si la lecture a échoué (rien n'est affiché à tort). */
-export async function lireEtudesRecues(id: string): Promise<readonly EtudeRecue[]> {
+export async function lireEtudesRecues(id: string): Promise<readonly EtudeRecue[] | null> {
   const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}/etudes-recues`, { cache: "no-store" });
-  if (!r?.ok) return [];
+  if (!r?.ok) return null;
   const corps: unknown = await r.json().catch(() => null);
-  return estObjet(corps) && Array.isArray(corps["recues"]) ? corps["recues"].map(lireEtudeRecue).filter((x): x is EtudeRecue => x !== null) : [];
+  return estObjet(corps) && Array.isArray(corps["recues"]) ? corps["recues"].map(lireEtudeRecue).filter((x): x is EtudeRecue => x !== null) : null;
 }
 
 /** Dessin d'une Planche du serveur, relu comme une Planche locale ; `null` si absent ou illisible. */

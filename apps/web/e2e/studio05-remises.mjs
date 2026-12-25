@@ -126,10 +126,13 @@ async function jouer(langue, largeur) {
   // --- Dans la Planche : la carte paraît, et ouvre l'étude.
   await bloc("00").locator(`a[href="/sandbox?planche=${planche.id}"]`).click();
   const carte = page.locator('[data-planche-info-carte^="etude-"]');
-  const ouvrirCarte = async () => {
+  const ouvrirMenu = async () => {
     await page.locator('[data-planche-brouillon][data-serveur="enregistre"]').waitFor({ state: "attached" });
     await page.locator("[data-planche-menu-ouvrir]").click();
     await page.locator("[data-planche-menu-item='informations']").click();
+  };
+  const ouvrirCarte = async () => {
+    await ouvrirMenu();
     await carte.first().waitFor();
   };
   await ouvrirCarte();
@@ -142,9 +145,11 @@ async function jouer(langue, largeur) {
   // --- Sur la page du dessin : l'auteur, un membre qui peut exporter, un membre qui ne le peut pas.
   const recues = (p) => p.locator("[data-studio-etudes-recues]");
   const voir = async (qui, nom, attendus, absents) => {
-    const reponse = qui.page.waitForResponse((r) => new URL(r.url()).pathname === `/projects/${site.projet.id}/etudes-recues/${study.id}`);
-    await qui.page.goto(pageDessin);
-    const brut = await (await reponse).text();
+    const [reponse] = await Promise.all([
+      qui.page.waitForResponse((r) => new URL(r.url()).pathname === `/projects/${site.projet.id}/etudes-recues/${study.id}`),
+      qui.page.goto(pageDessin),
+    ]);
+    const brut = await reponse.text();
     await recues(qui.page).waitFor();
     const lu = await recues(qui.page).innerText();
     for (const a of attendus) assert.ok(lu.includes(a), `${nom} : « ${a} » attendu dans ${lu}`);
@@ -187,8 +192,32 @@ async function jouer(langue, largeur) {
   await etat("00", "nouvelle-revision");
   await bloc("00").locator("[data-livrer-remise-envoyer]").click();
   await etat("00", "recue");
+  // Le dessin a deux révisions reçues : un seul retrait ferme les deux, puis l'auteur renvoie la dernière.
+  await bloc("01").locator("[data-livrer-remise-envoyer]").click();
+  await etat("01", "recue");
+  await voir(membre, "11-dessin-deux-revisions", [NOM, QUESTION], []);
+  assert.equal(await recues(membre.page).getByText(NOM).count(), 2);
+  await livrer();
+  await bloc("01").locator("[data-livrer-remise-retirer]").click();
+  await page.locator("dialog[open] [data-confirm]").click();
+  await etat("01", "retiree");
+  await voir(membre, "11-dessin-deux-retirees", [T.retiree], [NOM, QUESTION]);
+  await bloc("01").locator("[data-livrer-remise-envoyer]").click();
+  await etat("01", "recue");
   const recuesPlanche = (await auteur.api("GET", `/sandbox/planches/${planche.id}/etudes-recues`)).recues;
   assert.deepEqual(recuesPlanche.map((r) => [r.revision, r.revisionPubliee]), [[p2.revision, null], [p1.revision, null]]);
+
+  // --- Lecture en échec dans la Planche : dite, avec un geste pour réessayer.
+  await page.route("**/etudes-recues", (r) => r.abort());
+  await page.goto(BASE + "/sandbox");
+  await ouvrirMenu();
+  const illisible = page.locator('[data-planche-info-carte="etudes-illisibles"]');
+  await illisible.waitFor();
+  await capture(page, "11-planche-illisible", illisible);
+  await page.unroute("**/etudes-recues");
+  await illisible.locator("button").click();
+  await carte.first().waitFor();
+  assert.equal(await illisible.count(), 0);
 
   // --- L'étude avance sans ses couches, puis elles sont retirées de la consultation : la publication remise les cite
   // toujours. Le reçu reste, le lien se ferme partout.

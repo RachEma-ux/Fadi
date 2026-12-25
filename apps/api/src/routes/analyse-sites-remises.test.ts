@@ -205,6 +205,27 @@ describe("Remises d'une étude de site pour consultation (DB-3)", () => {
     expect((await duProjet(editeur.client, d.projectId, d.dessin.etude)).body.recues.map((r: { nom: string | null }) => r.nom)).toEqual([NOM, null]);
   });
 
+  it("retire d'un geste toutes les remises de l'étude vers ce dessin, sans toucher les autres dessins", async () => {
+    const d = await depart("remises-retrait-tout", "P.306");
+    const lecteur = await compte("remises-lecteur");
+    await partagerEnBase(d.projectId, lecteur.id, "lecteur", { canExport: true });
+    const recente = await publication(d.site, d.projectId, d.source);
+    const ancien = await remettre(d.a.client, d.site, d.pub, "01", d.dessin.variante);
+    const dernier = await remettre(d.a.client, d.site, recente, "01", d.dessin.variante);
+    const ailleurs = await dessin(d.a.client, d.projectId);
+    expect((await remettre(d.a.client, d.site, recente, "01", ailleurs.variante)).status).toBe(201);
+    expect((await duProjet(lecteur.client, d.projectId, d.dessin.etude)).body.recues.map((r: { nom: string | null }) => r.nom)).toEqual([NOM, NOM]);
+
+    const fait = await d.a.client.post(`/studio05/api/studies/${d.site}/remises/${dernier.body.id}/retrait`).send({});
+    expect(fait.status).toBe(200);
+    const lu = await duProjet(lecteur.client, d.projectId, d.dessin.etude);
+    expect(lu.body.recues.map((r: { retireeLe: string }) => r.retireeLe)).toEqual([fait.body.retireeLe, fait.body.retireeLe]);
+    for (const reserve of [NOM, QUESTION]) expect(lu.text).not.toContain(reserve);
+    expect((await duProjet(lecteur.client, d.projectId, ailleurs.etude)).body.recues[0].nom).toBe(NOM);
+    const { rows } = await pool.query("SELECT metadata->>'remise' AS remise FROM admin.audit_log WHERE action = 'studio05.study.withdrawn' AND metadata->>'etude' = $1 ORDER BY 1", [d.site]);
+    expect(rows.map((r) => r.remise)).toEqual([ancien.body.id, dernier.body.id].sort());
+  });
+
   it("suspend le lien quand une source se ferme, et ne nomme plus l'étude à qui n'a plus accès au projet", async () => {
     const d = await depart("remises-suspendue", "P.305");
     const auteur = await compte("remises-parti");

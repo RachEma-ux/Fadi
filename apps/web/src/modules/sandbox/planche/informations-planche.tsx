@@ -108,14 +108,15 @@ function CorpsEtudeRecue({ recue: r }: { recue: EtudeRecue }) {
   );
 }
 
-export function InformationsPlancheVue({ info, total, stats, etat, serveur = { genre: "inconnu" }, recues = [], nomAffiche, onFermer, onRenommer, onInspecter, onHistorique, onEnregistrer, onPartager, onSupprimer }: {
+export function InformationsPlancheVue({ info, total, stats, etat, serveur = { genre: "inconnu" }, recues = [], onRelireRecues, nomAffiche, onFermer, onRenommer, onInspecter, onHistorique, onEnregistrer, onPartager, onSupprimer }: {
   info: InfoPlanche;
   total: number;
   stats: InformationsPlanche;
   etat: EtatSauvegarde;
   serveur?: EtatServeur;
-  /** Études de site reçues pour consultation ; vide : aucune carte. */
-  recues?: readonly EtudeRecue[];
+  /** Études de site reçues pour consultation ; vide : aucune carte ; `null` : lecture en échec, dite par une carte. */
+  recues?: readonly EtudeRecue[] | null;
+  onRelireRecues?(): void;
   nomAffiche: string;
   onFermer(): void;
   onRenommer(): void;
@@ -162,7 +163,10 @@ export function InformationsPlancheVue({ info, total, stats, etat, serveur = { g
         ),
       action: onHistorique,
     },
-    ...recues.map((r): Carte => ({
+    ...(recues === null ? [{
+      cle: "etudes-illisibles", icone: "menuInformations", bouton: t("planche.sb.info.etude.relire"), titre: t("planche.sb.info.etude.illisible.titre"),
+      corps: <p role="alert">{t("planche.sb.info.etude.illisible")}</p>, action: onRelireRecues,
+    } satisfies Carte] : recues).map((r): Carte => "cle" in r ? r : ({
       cle: `etude-${r.id}`, icone: "menuInformations", bouton: t("planche.sb.info.etude.bouton"), titre: t("planche.sb.info.etude.titre"),
       corps: <CorpsEtudeRecue recue={r} />, action: r.etude === null ? undefined : () => window.location.assign(adresseEtude(r.etude!)),
     })),

@@ -5,7 +5,8 @@
  *
  *   GET  /studio05/api/studies/:id/publications/:pid/remises → { remises, anterieures, destinations, export, motif }
  *   POST /studio05/api/studies/:id/publications/:pid/remises { requestId, producteur, destination } → 201 ; 200 si déjà remise
- *   POST /studio05/api/studies/:id/remises/:rid/retrait      → 200 { id, retireeLe } ; dessin du projet seulement
+ *   POST /studio05/api/studies/:id/remises/:rid/retrait      → 200 { id, retireeLe } ; dessin du projet seulement : ferme
+ *        toutes les remises de l'étude vers ce dessin, quelle que soit leur révision
  *
  * Remettre demande le droit d'export sur le projet et, pour un dessin, de pouvoir le modifier ; tout est relu dans la
  * transaction. Le retrait ne demande que d'être l'auteur de l'étude : il ne fait que fermer ce qu'il avait montré.
@@ -131,17 +132,23 @@ studio05RemisesRouter.post("/:id/remises/:rid/retrait", async (req, res) => {
   if (!idValide(id) || !idValide(rid)) return introuvable(res);
   const utilisateur = req.user!.id;
   const r = await transaction(async (ex) => {
-    const [l] = await requete<{ projet_id: string; publication_id: string; retiree_le: string | null }>(`
-      SELECT p.projet_id, r.publication_id, r.retiree_le FROM studio05_remises r
+    // L'étude sous verrou : aucune autre remise ne part vers ce dessin pendant le retrait.
+    const [l] = await requete<{ projet_id: string; variante_id: string }>(`
+      SELECT p.projet_id, r.variante_id FROM studio05_remises r
         JOIN studio05_publications p ON p.id = r.publication_id JOIN studio05_etudes e ON e.id = p.etude_id
-       WHERE r.id = $1 AND e.id = $2 AND e.utilisateur_id = $3 AND r.producteur = '01' FOR UPDATE OF r`, [rid, id, utilisateur], ex);
+       WHERE r.id = $1 AND e.id = $2 AND e.utilisateur_id = $3 AND r.producteur = '01' FOR UPDATE OF e`, [rid, id, utilisateur], ex);
     if (!l) return null;
-    if (l.retiree_le) return l.retiree_le;
-    const [n] = await requete<{ retiree_le: string }>("UPDATE studio05_remises SET retiree_le = now() WHERE id = $1 RETURNING retiree_le", [rid], ex);
-    await tracer05(ex, {
-      actorId: utilisateur, action: "studio05.study.withdrawn", target: { type: "project", id: l.projet_id },
-      metadata: { etude: id, publication: String(l.publication_id), remise: rid }, ip: clientIp(req),
-    });
+    const fermees = await requete<{ id: string; publication_id: string }>(`
+      UPDATE studio05_remises r SET retiree_le = now() FROM studio05_publications p
+       WHERE p.id = r.publication_id AND p.etude_id = $1 AND r.variante_id = $2 AND r.retiree_le IS NULL
+      RETURNING r.id, r.publication_id`, [id, l.variante_id], ex);
+    for (const f of fermees) {
+      await tracer05(ex, {
+        actorId: utilisateur, action: "studio05.study.withdrawn", target: { type: "project", id: l.projet_id },
+        metadata: { etude: id, publication: String(f.publication_id), remise: String(f.id) }, ip: clientIp(req),
+      });
+    }
+    const [n] = await requete<{ retiree_le: string }>("SELECT retiree_le FROM studio05_remises WHERE id = $1", [rid], ex);
     return n!.retiree_le;
   });
   if (!r) return introuvable(res);

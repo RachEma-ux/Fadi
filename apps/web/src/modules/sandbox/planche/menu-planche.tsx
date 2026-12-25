@@ -119,7 +119,7 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
   const [unite, setUnite] = useState<UniteFichier>("m");
   const [occupe, setOccupe] = useState(false);
   const [infos, setInfos] = useState<InformationsPlanche | null>(null);
-  const [recues, setRecues] = useState<{ readonly id: string; readonly etudes: readonly EtudeRecue[] } | null>(null);
+  const [recues, setRecues] = useState<{ readonly id: string; readonly etudes: readonly EtudeRecue[] | null } | null>(null);
   const [fenetreExtensions, setFenetreExtensions] = useState(false);
   /** (F19, lot 1) Liste réunie, relue à chaque ouverture de « Ouvrir une Planche » ; `null` pendant la lecture. */
   const [listeCompte, setListeCompte] = useState<ListePlanches | null>(null);
@@ -295,13 +295,16 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
     setSection(null);
     setFenetreExtensions(true);
   };
+  const relireRecues = () => {
+    // Seule une Planche connue du serveur a pu recevoir une étude de site.
+    setRecues({ id: courante.id, etudes: [] });
+    if (serveur?.genre === "enregistre") void lireEtudesRecues(courante.id).then((etudes) => setRecues({ id: courante.id, etudes }));
+  };
   const ouvrirInformations = () => {
     setVolet(null);
     setSection(null);
     setInfos(actions.informations());
-    // Seule une Planche connue du serveur a pu recevoir une étude de site.
-    setRecues({ id: courante.id, etudes: [] });
-    if (serveur?.genre === "enregistre") void lireEtudesRecues(courante.id).then((etudes) => setRecues({ id: courante.id, etudes }));
+    relireRecues();
   };
   const validerVolet = (e: React.FormEvent) => {
     e.preventDefault();
@@ -571,6 +574,7 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
           etat={etat}
           {...(serveur ? { serveur } : {})}
           recues={recues?.id === courante.id ? recues.etudes : []}
+          onRelireRecues={relireRecues}
           nomAffiche={titre}
           onFermer={() => setInfos(null)}
           onRenommer={() => { setInfos(null); ouvrirVolet("renommer"); }}
