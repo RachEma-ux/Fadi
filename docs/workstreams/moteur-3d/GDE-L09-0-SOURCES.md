@@ -19,7 +19,7 @@ Préparation du lot GDE-L09 (catalogue thématique, spécification 8.7, exigence
 ## Constats
 
 - Aucune famille n'est « livrée » au sens du plan. Même un producteur raccordé attend sa porte Q : la version, les droits par usage et l'unité sont vérifiés à l'exécution, sur la version choisie.
-- Les modules de la voie G1 (#841 : G08, G12, G13, G15, G16, G23, G24) sont tous testés, mais aucune route ni aucun écran ne les appelle sur main. Pour la population et les prix, la consultation des valeurs HCP et les routes Prix restent raccordées. G23 (`demographie.ts`) et G24 (`prix/barometre.ts`) les complètent sans être appelés.
+- Les modules de la voie G1 (#841 : G08, G12, G13, G15, G16, G24) sont tous testés, mais aucune route ni aucun écran ne les appelle sur main. Pour la population et les prix, la consultation des valeurs HCP et les routes Prix restent raccordées. G23 (`demographie.ts`) est appelé par `/geodata/api/demographie`, l'onglet Source et l'étude économique. G24 (`prix/barometre.ts`) complète les prix sans être appelé.
 - L'ensoleillement, les ombres et l'implantation sont calculés dans la Planche (F17, A11, C3) et ne sont pas des résultats GeoData versionnés. L09 devra les référencer par la révision de la Planche, ou attendre un résultat publié.
 - Les suites de la population, des prix, des emplacements et du terrain par l'API réelle sont des suites DB-3 (PostGIS attesté). Les intitulés cités prouvent l'existence du test, pas son exécution ici.
 - Ordre recommandé pour L09, d'après la qualification de Dot : situation, topographie, ensoleillement et ombres, superposition. Ce sont les familles déjà raccordées.

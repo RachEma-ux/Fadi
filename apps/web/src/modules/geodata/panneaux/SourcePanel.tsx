@@ -18,6 +18,7 @@ import { FournisseursSource } from "./FournisseursSource";
 import { GuideSource } from "./GuideSource";
 import { PlansAcquisition } from "./PlansAcquisition";
 import { Disponibilite, useDisponibilite, type ZoneDisponibilite } from "./Disponibilite";
+import { PopulationSource } from "./PopulationSource";
 import { QualificationSource } from "./source/QualificationSource";
 import { BlocSource, type ChoixAxe } from "./source/BlocSource";
 import { FILTRES_AXES_VIDES, rangNatureSelectionnee, type FiltresAxesSource } from "./source/filtres-source";
@@ -214,7 +215,7 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
   const [registre, setRegistre] = useState<RegistreSourcesRecu | null>(null);
   const [etat, setEtat] = useState<"chargement" | "pret" | "erreur">("chargement");
   const [reessai, setReessai] = useState(0);
-  const [mode, setMode] = useState<"registre" | "disponibilite" | "publie" | "fournisseurs">("disponibilite");
+  const [mode, setMode] = useState<"registre" | "disponibilite" | "publie" | "fournisseurs" | "population">("disponibilite");
   const [guideOuvert, setGuideOuvert] = useState(false);
   const boutonGuide = useRef<HTMLButtonElement>(null);
   const fermetureGuide = useRef<HTMLButtonElement>(null);
@@ -478,11 +479,13 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
       <button type="button" aria-pressed={mode === "registre"} onClick={() => setMode("registre")} data-gd-source-mode="registre">Sources (registre)</button>
       <button type="button" aria-pressed={mode === "publie"} onClick={() => setMode("publie")} data-gd-source-mode="publie">Couches publiées</button>
       <button type="button" aria-pressed={mode === "fournisseurs"} onClick={() => setMode("fournisseurs")} data-gd-source-mode="fournisseurs">Fournisseurs</button>
+      <button type="button" aria-pressed={mode === "population"} onClick={() => setMode("population")} data-gd-source-mode="population">Population</button>
     </div>
     {guideOuvert && <div className="gd-source-guide-support"><GuideSource key={mode}
       contexte={mode} fermeture={fermetureGuide} onFermer={fermerGuide} /></div>}
     {mode === "fournisseurs" && <FournisseursSource key={JSON.stringify(zone)} pays={zone?.pays ?? null} code={zone?.code ?? null} rang={zone?.rang ?? null} />}
-    {mode !== "fournisseurs" && <div className="gd-source-filtres" data-gd-filtres-donnees={mode === "disponibilite" ? "" : undefined}>
+    {mode === "population" && <PopulationSource />}
+    {mode !== "fournisseurs" && mode !== "population" && <div className="gd-source-filtres" data-gd-filtres-donnees={mode === "disponibilite" ? "" : undefined}>
       <label>{mode === "disponibilite" ? "Que cherchez-vous ?" : "Rechercher une source"}<input type="search" value={mode === "publie" ? qPublie : q} maxLength={120} onChange={(e) => mode === "publie" ? setQPublie(e.target.value) : setQ(e.target.value)} data-gd-source-recherche /></label>
       {mode === "disponibilite" && <div className="gd-source-regroupements" role="group" aria-label="Regrouper par">
         <span>Regrouper par</span>
