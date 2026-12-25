@@ -11,6 +11,7 @@ import { LANGUE } from "../../lib/i18n";
 import { dateDuJour as dateDuJourLangue } from "../../modules/studio/etudes/economie/publication";
 import { AdminNav } from "./AdminNav";
 import { MfaRequired, MfaSessionRequired } from "./AdminUsersPage";
+import { useRetourClavier } from "./retour-clavier";
 import { corpsDecision } from "./transmissions-studio05";
 import "../../components/comptes/comptes.css";
 import "./admin-transmissions-studio06.css";
@@ -92,10 +93,11 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
   const [avis, setAvis] = useState<{ ton: "info" | "erreur"; texte: string } | null>(null);
   const [generation, setGeneration] = useState(0);
   const champ = useRef<HTMLTextAreaElement>(null);
+  const annonce = useRetourClavier(avis);
 
+  // Une relecture garde le détail affiché : l'avis et le focus restent en place.
   useEffect(() => {
     const c = new AbortController();
-    setLecture({ etat: "attente" });
     void apiRequest<Detail>(`${API}/${encodeURIComponent(id)}`, { cache: "no-store", signal: c.signal })
       .then((d) => { if (!c.signal.aborted) setLecture({ etat: "charge", donnees: d }); }, (e) => { if (!c.signal.aborted) setLecture(echec(e)); });
     return () => c.abort();
@@ -175,7 +177,7 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
           </div>
         </>
       )}
-      {avis && <p role={avis.ton === "erreur" ? "alert" : "status"} data-admin-t06-avis>{avis.texte}</p>}
+      {avis && <p ref={annonce} tabIndex={-1} role={avis.ton === "erreur" ? "alert" : "status"} data-admin-t06-avis>{avis.texte}</p>}
     </section>
   );
 }

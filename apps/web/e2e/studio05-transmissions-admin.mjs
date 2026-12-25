@@ -127,6 +127,9 @@ async function verifier(page, appels, etat, langue) {
   const revenir = async () => { const b = admin.locator("[data-admin-t05-retour]"); if (etroit && await b.count()) await b.click(); };
   const ouvrir = async (n) => { await revenir(); await admin.locator(`[data-admin-t05-ouvrir="${n}"]`).click(); await detail(n).waitFor(); };
 
+  // Après une décision, le clavier reste sur le résultat annoncé, jamais en haut de la page.
+  const clavierSurAvis = () => page.waitForFunction(() => document.activeElement?.hasAttribute("data-admin-t05-avis"));
+
   // Suite de la liste, par le curseur du serveur.
   assert.equal(await admin.locator("[data-admin-t05-ligne]").count(), 3);
   await admin.getByRole("button", { name: T.suite, exact: true }).click();
@@ -180,6 +183,8 @@ async function verifier(page, appels, etat, langue) {
   await admin.locator('[data-admin-t05-detail="5"][data-etat="retiree"]').waitFor();
   await detail(5).getByText(T.enregistree, { exact: true }).waitFor();
   await detail(5).getByText(MOTIF, { exact: true }).waitFor();
+  await admin.locator('[data-admin-t05-ligne="5"]').waitFor({ state: "detached" });
+  await clavierSurAvis();
   await detail(5).getByText(T.refusee, { exact: true }).waitFor();
   assert.deepEqual(decisions().at(-1).corps, { etat: "retiree", motif: MOTIF });
   assert.equal(await section(5, "decision").count(), 0, "Une demande refusée ne se rejoue pas.");
@@ -193,6 +198,7 @@ async function verifier(page, appels, etat, langue) {
   await detail(4).getByRole("button", { name: T.approuver, exact: true }).click();
   await admin.locator('[data-admin-t05-detail="4"][data-etat="approuvee"]').waitFor();
   assert.deepEqual(decisions().at(-1).corps, { etat: "approuvee", motif: null });
+  await clavierSurAvis();
   assert.notEqual(await section(4, "rapport").getAttribute("open"), null, "Une section ouverte le reste après la décision.");
 
   // Demande proposée par ce compte : ni approuver, ni refuser, la raison est visible sans rien déplier.
@@ -218,6 +224,7 @@ async function verifier(page, appels, etat, langue) {
   await admin.locator('[data-admin-t05-detail="2"][data-etat="retiree"]').waitFor();
   // Le journal ne dit rien de cette décision : l'écran garde les deux mots.
   await detail(2).getByText(T.incertaine, { exact: true }).waitFor();
+  await clavierSurAvis();
   etat.concurrente = false;
 
   // Retrait d'une transmission approuvée, avec motif.

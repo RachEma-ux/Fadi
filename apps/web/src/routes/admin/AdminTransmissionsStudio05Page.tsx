@@ -14,6 +14,7 @@ import { titreAffiche, type RapportLu } from "../../modules/studio/analyse-sites
 import { dateDuJour as dateDuJourLangue } from "../../modules/studio/etudes/economie/publication";
 import { AdminNav } from "./AdminNav";
 import { MfaRequired, MfaSessionRequired } from "./AdminUsersPage";
+import { useRetourClavier } from "./retour-clavier";
 import { blocageApprobation, corpsDecision, etatAffiche, lireDecision, lireDecisions, type DetailDecision, type EtatAffiche, type EtatDecision, type EtatProjet, type LigneDecision } from "./transmissions-studio05";
 import "../../components/comptes/comptes.css";
 import "./admin-transmissions-studio06.css";
@@ -187,6 +188,7 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
   const [avis, setAvis] = useState<{ ton: "info" | "erreur"; texte: string } | null>(null);
   const [generation, setGeneration] = useState(0);
   const champ = useRef<HTMLTextAreaElement>(null);
+  const annonce = useRetourClavier(avis);
 
   // Une relecture garde le détail affiché : les sections ouvertes et le motif saisi restent en place.
   useEffect(() => {
@@ -242,7 +244,7 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
         {d.decideLe && <small translate="no">{gabarit(T.decidee, dateDuJour(d.decideLe))}</small>}</p>
       {d.motif && <p className="admin-t05-motif-lu"><span>{M.motifEnregistre}</span>{" "}<span translate="no">{d.motif}</span></p>}
       {blocage && <p role="alert" id="admin-t05-blocage" className="admin-t05-alerte" data-admin-t05-blocage={blocage}>{M.refus[blocage]}</p>}
-      {avis && <p role={avis.ton === "erreur" ? "alert" : "status"} className={avis.ton === "erreur" ? "admin-t05-alerte" : undefined} data-admin-t05-avis>{avis.texte}</p>}
+      {avis && <p ref={annonce} tabIndex={-1} role={avis.ton === "erreur" ? "alert" : "status"} className={avis.ton === "erreur" ? "admin-t05-alerte" : undefined} data-admin-t05-avis>{avis.texte}</p>}
 
       <Section nom="references" titre={M.references} resume={<span translate="no">{reference}</span>}>
         <dl className="admin-t06-definitions">

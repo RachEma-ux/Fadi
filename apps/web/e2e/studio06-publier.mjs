@@ -475,6 +475,7 @@ async function verifier(page, appels, etat, langue) {
   await detail.getByText(T.refusSource, { exact: true }).waitFor();
   await detail.locator("[data-admin-t06-approuver][disabled]").waitFor();
   await detail.locator("[data-admin-t06-source-indisponible]").waitFor();
+  await page.waitForFunction(() => document.activeElement?.hasAttribute("data-admin-t06-avis"));
   etat.refusSource = false; etat.sourceIndisponible = false;
   await page.reload();
   await admin.locator('[data-admin-t06-ouvrir="1"]').click();
@@ -483,6 +484,8 @@ async function verifier(page, appels, etat, langue) {
   await detail.getByRole("button", { name: T.approuver, exact: true }).click();
   await page.locator('[data-admin-t06-detail="1"][data-etat="approuvee"]').waitFor();
   await page.getByText(T.enregistreeDecision, { exact: true }).waitFor();
+  // Le clavier reste sur le résultat annoncé, jamais en haut de la page.
+  await page.waitForFunction(() => document.activeElement?.hasAttribute("data-admin-t06-avis"));
   const decide = appels.filter((a) => a.methode === "POST" && a.pathname === "/studio06/api/decisions/1");
   assert.deepEqual(decide.map((a) => a.corps), [{ etat: "approuvee", motif: null }, { etat: "approuvee", motif: "Références conformes" }]);
   // La liste « En attente » est relue et vide ; « Toutes » montre la décision approuvée, que l'on peut retirer.
@@ -530,7 +533,7 @@ for (const [langue, width] of [["fr", 1280], ["en", 390], ["fr", 390]]) {
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06, onglet Publier, transmission, approbation et présence du retrait (geste éprouvé en DB-3) vérifiés (${langue}, ${width} px).`);
+    console.log(`Studio 06, onglet Publier, transmission, approbation, motif exigé et retrait vérifiés (${langue}, ${width} px).`);
   } finally {
     await navigateur.close();
   }
