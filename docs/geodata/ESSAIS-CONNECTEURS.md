@@ -32,6 +32,11 @@ Restent « non vérifiées » sans appel :
 - `GL-ERA5`, dont l'adresse porte des paramètres ;
 - `PRIVATE-SURVEY`, `PRIVATE-GEOTECH`, `PRIVATE-STUDY` et `DER-COMPUTE`, qui n'ont aucune adresse.
 
+Une redirection non suivie (adresse à paramètres ou en http, plus de trois sauts) laisse la source « non vérifiée » avec son motif :
+la source n'a rien refusé. Le rapport n'en écrit que l'hôte et le chemin, jamais les paramètres (un jeton peut y figurer). Aucune
+adresse du réseau local n'est lue, au départ comme à chaque saut, nom résolu compris. `--seulement` avec un identifiant absent du
+registre s'arrête en erreur.
+
 Derrière un proxy (`HTTPS_PROXY`), une adresse injoignable reste aussi « non vérifiée » : le refus peut venir du proxy.
 L'essai est donc à jouer sur un poste au réseau sortant ouvert (runner, serveur). Le registre n'est jamais modifié : chaque source y garde
 « non testée » et aucune autorisation d'exploitation. Le résultat d'un essai est versé à part, daté, dans `sources/registre/essais/`.
