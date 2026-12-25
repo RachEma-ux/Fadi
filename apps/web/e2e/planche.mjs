@@ -348,8 +348,57 @@ const carreTel = await etat(tel);
 check("mobile : carré fermé → 4 arêtes et UNE face de 16 m²", carreTel.aretes === 4 && carreTel.faces === 1 && Math.abs((carreTel.aires[0] ?? 0) - 16) < 1e-6, JSON.stringify(carreTel));
 await tel.screenshot({ path: `${OUT}/planche-mobile.png` });
 await axe("mode Planche (mobile)", tel);
-enPlanche = false;
 await mobile.close();
+
+// 9. Copier, tout annuler, dessiner autre chose, coller : l'objet copié revient avec ses propres mesures (X-424).
+{
+  const pidCopie = (await api("post", `/projects/${reference}/copies`, { name: "P.118 · copie annulée" })).body.id;
+  const ctxCopie = await browser.newContext({ viewport: { width: 1280, height: 900 }, storageState: await ctx.storageState() });
+  const copie = await ctxCopie.newPage();
+  await ecarterBarreActions(copie);
+  ecouter(copie);
+  await ouvrir(pidCopie, copie);
+  await ouvrirPlanche(copie);
+  const vue = copie.locator("[data-planche-vue]").first();
+  const occurrences = (n) => copie.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === k, n);
+  const composant = async (cote) => {
+    await copie.keyboard.press("Escape");
+    await vue.focus();
+    await copie.keyboard.press("l");
+    const p = await ecran({ x: 1, y: 1, z: 0 }, copie);
+    await copie.mouse.move(p.x, p.y);
+    const mesures = copie.locator("[data-planche-mesures]").first();
+    for (const [i, [x, y]] of [[0, 0], [cote, 0], [cote, cote], [0, cote], [0, 0]].entries()) {
+      await mesures.fill(`[${x};${y};0]`);
+      await mesures.press("Enter");
+      if (i) await copie.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.aretes).length === k, i);
+    }
+    await copie.keyboard.press("Escape");
+    await vue.focus();
+    await copie.keyboard.press("Control+a");
+    await copie.keyboard.press("g");
+    await copie.locator("[data-planche-composant-creer]").click();
+    await occurrences(1);
+  };
+  await composant(1);
+  await vue.focus();
+  await copie.keyboard.press("Control+c");
+  for (let reste = await copie.evaluate(() => window.fadiPlanche.pas()); reste > 0; reste -= 1) {
+    await vue.focus();
+    await copie.keyboard.press("Control+z");
+    await copie.waitForFunction((k) => window.fadiPlanche.pas() === k, reste - 1);
+  }
+  check("copie : tout est annulé", (await etat(copie)).aretes === 0);
+  await composant(3);
+  await vue.focus();
+  await copie.keyboard.press("Control+v");
+  await occurrences(2);
+  const largeurs = await copie.evaluate(() => { const m = window.fadiPlanche.modele(); return Object.values(m.racine.occurrences).map((o) => { const xs = Object.values(m.definitions[o.definition].contenu.sommets).map((s) => s.position.x); return (Math.max(...xs) - Math.min(...xs)).toFixed(2); }).join(" et "); });
+  check("copié puis annulé : coller rend l'objet copié, 1 m, à côté de celui de 3 m", largeurs === "3.00 et 1.00", largeurs);
+  await copie.screenshot({ path: `${OUT}/planche-copie-annulee.png` });
+  await ctxCopie.close();
+}
+enPlanche = false;
 
 check("aucune requête POST vers /commands pendant la Planche (brouillon local)", commandesEmises.length === 0, commandesEmises.slice(0, 3).join(" | "));
 check("aucune erreur JavaScript dans la page", erreursPage.length === 0, erreursPage.slice(0, 3).join(" | "));

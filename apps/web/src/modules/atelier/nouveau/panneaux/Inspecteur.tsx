@@ -282,7 +282,7 @@ function ChoixType({ o, etat, desactive, onCommandes }: { o: OccurrenceQuelconqu
     onCommandes([{ type: "type.definir", params: { id, classe: o.classe, nom, params: copie } }, { type: "objet.modifier", params: { id: o.id, definitionId: id } }], `Nouveau type « ${nom} »`);
   };
   return (
-    <div className="champ">
+    <div className="champ champ-type">
       <dt><label htmlFor={`type-${o.id}`}>Type</label></dt>
       <dd>
         <select id={`type-${o.id}`} value={o.definitionId ?? ""} disabled={desactive} onChange={(e) => onCommandes([{ type: "objet.modifier", params: { id: o.id, definitionId: e.target.value || null } }], "Changer de type")}>

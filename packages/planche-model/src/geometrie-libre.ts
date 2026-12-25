@@ -2549,37 +2549,37 @@ function transformerSurPlace(t: Travail, c: Ctx, entites: readonly Id[], M: Matr
   fusionnerSommets(c, S);
 }
 
-function copierTransforme(t: Travail, c: Ctx, entites: readonly Id[], matrices: readonly Matrice4[]): void {
-  refuserVerrouilles(c, entites);
-  const faces = entites.map((id) => c.faces.get(id)).filter((f): f is Face => f !== undefined);
+function copierTransforme(t: Travail, c: Ctx, entites: readonly Id[], matrices: readonly Matrice4[], source = c): void {
+  refuserVerrouilles(source, entites);
+  const faces = entites.map((id) => source.faces.get(id)).filter((f): f is Face => f !== undefined);
   const aretes = new Map<Id, Arete>();
   for (const id of entites) {
-    const a = c.aretes.get(id);
+    const a = source.aretes.get(id);
     if (a) aretes.set(a.id, a);
-    const k = c.courbes.get(id);
+    const k = source.courbes.get(id);
     if (k) for (const e of k.aretes) {
-      const ar = c.aretes.get(e);
+      const ar = source.aretes.get(e);
       if (ar) aretes.set(ar.id, ar);
     }
   }
   for (const f of faces) {
     for (const b of [f.exterieur, ...f.trous]) {
       for (let i = 0; i < b.length; i++) {
-        const a = areteEntre(c, b[i] as Id, b[(i + 1) % b.length] as Id);
+        const a = areteEntre(source, b[i] as Id, b[(i + 1) % b.length] as Id);
         if (a) aretes.set(a.id, a);
       }
     }
   }
-  const occs = entites.map((id) => c.occurrences.get(id)).filter((x): x is Occurrence => x !== undefined);
+  const occs = entites.map((id) => source.occurrences.get(id)).filter((x): x is Occurrence => x !== undefined);
   const lesAretes = [...aretes.values()];
-  const lesFaces = faces.map((f) => ({ f, ...positionsFaceCtx(c, f) }));
+  const lesFaces = faces.map((f) => ({ f, ...positionsFaceCtx(source, f) }));
   matrices.forEach((M, k) => {
     const echelleL = Math.cbrt(Math.abs(determinant3(M)));
     const segments: SegmentSource[] = lesAretes.map((a) => {
-      const kc = a.courbe ? c.courbes.get(a.courbe) : undefined;
+      const kc = a.courbe ? source.courbes.get(a.courbe) : undefined;
       return {
-        a: appliquer(M, pos(c, a.a)),
-        b: appliquer(M, pos(c, a.b)),
+        a: appliquer(M, pos(source, a.a)),
+        b: appliquer(M, pos(source, a.b)),
         adoucie: a.adoucie,
         masquee: a.masquee,
         ...(kc
@@ -2637,6 +2637,43 @@ export function copier(
   if ("copies" in reseau) for (let k = 1; k <= reseau.copies; k++) ms.push(translation(scale(vecteur, k)));
   else for (let k = 1; k <= reseau.divisions; k++) ms.push(translation(scale(vecteur, k / reseau.divisions)));
   return operer(m, o.dans, (t, c) => copierTransforme(t, c, entites, ms));
+}
+
+/**
+ * Coller des entités copiées dans un dessin d'avant (`instantane`) : elles en gardent la géométrie, les créations sont
+ * posées sur le dessin courant avec des numéros neufs, comme le ferait `copier`. `autreDessin` : l'instantané vient d'un
+ * dessin ouvert avant celui-ci ; un même numéro n'y désigne plus le même composant, seul le contenu compte.
+ */
+export function collerDepuisInstantane(m: Modele, instantane: Modele, entites: readonly Id[], vecteur: Vec3, o: OptionsContexte = {}, autreDessin = false): Resultat {
+  const t = new Travail(m);
+  t.prochain = Math.max(m.prochainId, instantane.prochainId);
+  const c = t.ouvrir(o.dans), posees = new Map<Id, Id>();
+  /** Définition de l'instantané dans le dessin courant : la même si elle y est, sinon ajoutée avec celles qu'elle contient. */
+  const poserDefinition = (id: Id): Id => {
+    const deja = posees.get(id);
+    if (deja) return deja;
+    const d = instantane.definitions[id];
+    if (!d) throw new Error("Définition du presse-papiers introuvable.");
+    const enfants = [...new Set(Object.values(d.contenu.occurrences).map((x) => x.definition))];
+    const suivies = new Map(enfants.map((e) => [e, poserDefinition(e)]));
+    const ici = m.definitions[id];
+    const meme = ici && (!autreDessin || (ici.genre === d.genre && ici.nom === d.nom && JSON.stringify(ici.contenu) === JSON.stringify(d.contenu) && enfants.every((e) => suivies.get(e) === e)));
+    const vers = meme || !ici ? id : t.id("d");
+    posees.set(id, vers);
+    if (meme) return vers;
+    const contenu = versCtx(d.contenu);
+    for (const [k, x] of contenu.occurrences) contenu.occurrences.set(k, { ...x, definition: suivies.get(x.definition)! });
+    t.definitions.set(vers, { id: vers, nom: d.nom, genre: d.genre, contenu, ...metaDe(d) });
+    return vers;
+  };
+  const source = versCtx(contexte(instantane, o.dans));
+  for (const id of entites) {
+    const x = source.occurrences.get(id);
+    if (x) source.occurrences.set(id, { ...x, definition: poserDefinition(x.definition) });
+  }
+  copierTransforme(t, c, entites, [translation(vecteur)], source);
+  const modele = t.fermer();
+  return { modele, rapport: differences(m, modele) };
 }
 
 export interface OptionsRotation extends OptionsContexte {
