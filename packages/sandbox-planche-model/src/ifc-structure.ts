@@ -1080,9 +1080,9 @@ export function classeModifiable(m: Modele, occurrence: Id): boolean {
 export function classerObjetIfc(m: Modele, occurrence: Id, classe: string, type: string, longueurMax = 64): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: "fixe" | "classe" | "type" } {
   if (!classeModifiable(m, occurrence)) return { ok: false, erreur: "fixe" };
   if (!estClasseChoisie(classe)) return { ok: false, erreur: "classe" };
-  const t = type.trim();
-  if (t.length > longueurMax) return { ok: false, erreur: "type" };
-  const id = m.racine.occurrences[occurrence]!.definition;
+  const t = type.trim(), id = m.racine.occurrences[occurrence]!.definition;
+  // Un type plus long que la saisie, recopié d'un fichier par le pinceau, se garde quand on le renvoie tel quel.
+  if (t.length > longueurMax && t !== m.definitions[id]!.classeIfc?.type?.trim()) return { ok: false, erreur: "type" };
   return { ok: true, modele: { ...m, definitions: { ...m.definitions, [id]: definitionClassee(m.definitions[id]!, classe, t) } } };
 }
 
@@ -1207,7 +1207,7 @@ const relationParties = (escalier: string): string => guidIfc("parties|" + escal
 /** Nom de type gardé à l'import, relu sans confiance : une donnée d'une autre forme n'est pas un type. */
 function typeObjetGarde(d: Pick<Modele["definitions"][Id], "donnees"> | undefined): TypeObjetIfc | null {
   const v = d?.donnees?.[CLE_DONNEES_IFC]?.["typeObjet"] as Partial<TypeObjetIfc> | null | undefined;
-  return v && typeof v === "object" && typeof v.nom === "string" && v.nom ? { nom: v.nom, utilisateur: v.utilisateur === true } : null;
+  return v && typeof v === "object" && typeof v.nom === "string" && v.nom.trim() ? { nom: v.nom, utilisateur: v.utilisateur === true } : null;
 }
 
 export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
@@ -1429,19 +1429,19 @@ const FINS: Readonly<Record<string, { readonly ifc2x3: string; readonly ifc4: st
   IfcFurnishingElement: { ifc2x3: "", ifc4: "" },
 };
 /** Attributs propres d'une pièce d'escalier importée encore intacte : tels que lus, absents s'ils l'étaient. */
-function finPieceEscalier(classe: string, ifc2x3: boolean, p: PieceEscalierPosee): string | null {
+function finPieceEscalier(classe: string, ifc2x3: boolean, p: PieceEscalierPosee, utilisateur: boolean): string | null {
   if (classe === "IfcSlab") return p.type === "LANDING" ? ",.LANDING." : null;
-  return classe === "IfcStairFlight" ? finVolee(ifc2x3, p.foulee, p.type) : null;
+  return classe === "IfcStairFlight" ? finVolee(ifc2x3, p.foulee, p.type, utilisateur) : null;
 }
 
 /**
  * Attributs propres d'IfcStairFlight, dans l'ordre du schéma : NumberOfRiser (IFC2X3) ou NumberOfRisers, NumberOfTreads,
  * RiserHeight, TreadLength, puis PredefinedType depuis IFC4. Longueurs en mètres, l'unité du projet écrit.
  */
-function finVolee(ifc2x3: boolean, f: FouleeLueIfc | null, type: string | null): string {
+function finVolee(ifc2x3: boolean, f: FouleeLueIfc | null, type: string | null, utilisateur = false): string {
   const compte = (x: number | null | undefined) => (Number.isSafeInteger(x) ? String(x) : "$");
   const longueur = (x: number | null | undefined) => (typeof x === "number" && x >= 0.000001 && x < 1e21 ? reel(x) : "$");
-  return `,${compte(f?.contremarches)},${compte(f?.marches)},${longueur(f?.hauteur)},${longueur(f?.giron)}${ifc2x3 ? "" : `,${typeVoleeIfc(type)}`}`;
+  return `,${compte(f?.contremarches)},${compte(f?.marches)},${longueur(f?.hauteur)},${longueur(f?.giron)}${ifc2x3 ? "" : `,${typeVoleeIfc(type, utilisateur)}`}`;
 }
 
 /** (F16, lot 5) Classes que l'écrivain sait écrire (objets et baies) : seules admises dans un fichier d'exigences. */
@@ -1704,14 +1704,15 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     // Géométrie en coordonnées monde : placement absolu (identité), contenance par l'étage.
     const pl = e(`IFCLOCALPLACEMENT($,#${axes})`);
     // (F16, lot 1) Type choisi ou reçu : ObjectType, et PredefinedType USERDEFINED s'il est d'utilisateur.
-    let fin = cl.predefini ? `,.${cl.predefini}.` : finAvecType(classe, ifc2x3, cl.type !== undefined && !cl.typeSansUtilisateur);
+    const utilisateur = cl.type !== undefined && !cl.typeSansUtilisateur;
+    let fin = cl.predefini ? `,.${cl.predefini}.` : finAvecType(classe, ifc2x3, utilisateur);
     const importee = importees.get(mesh.id);
     if (importee?.cotes) {
       const cote = (x: number | null) => typeof x === "number" && Number.isFinite(x) && x >= 0.000001 && x < 1e21 ? reel(x) : "$";
       fin = ["", cote(importee.baie.hauteur), cote(importee.baie.largeur), ...fin.split(",").slice(3)].join(",");
     }
     const marche = escaliersImportes.intactes.get(mesh.id);
-    if (marche) fin = finPieceEscalier(classe, ifc2x3, marche) ?? fin;
+    if (marche) fin = finPieceEscalier(classe, ifc2x3, marche, utilisateur) ?? fin;
     const ligne = (guid: string) => {
       const roof = classe === "IfcSlab" && toitures.typesRoof.has(mesh.id) && guid === occ?.ifc?.globalId;
       return `${classe.toUpperCase()}('${guid}',${hist},${chaineIfc(mesh.nom)},$,${cl.type ? chaineIfc(cl.type) : "$"},#${pl},#${forme},$${roof ? ",.ROOF." : fin})`;

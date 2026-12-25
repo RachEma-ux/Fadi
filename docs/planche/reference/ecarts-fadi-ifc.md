@@ -15,7 +15,8 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
   IfcDoor, IfcWindow, IfcRoof, IfcStair, IfcStairFlight, IfcRailing, IfcCovering, IfcPlate, IfcMember, IfcFooting,
   IfcFurnishingElement, IfcBuildingElementProxy), sinon IfcBuildingElementProxy (signalé par le contrôle) ; IfcBuildingElementProxy pour tout
   autre objet. Aucun type prédéfini, jeu de propriétés ni quantité n'est inventé (`NOTDEFINED`). Le nom de type d'un objet importé (ObjectType) est gardé et
-  réécrit, avec USERDEFINED seulement si le fichier le portait ; il reste chez l'hôte d'une session partagée. Une copie d'un objet
+  réécrit, avec USERDEFINED seulement si le fichier le portait ; il reste chez l'hôte d'une session partagée. Passé au
+  pinceau sur un autre objet, il devient un type saisi, qui part avec le dessin partagé. Une copie d'un objet
   importé reçoit un nouveau GlobalId.
 - Pièces d'escalier et de rampe déclarées à la main (IP-4c, 22 décembre 2026) : IfcStairFlight, IfcSlab de type `LANDING`
   (palier), IfcRamp (rampe entière) et IfcRampFlight (une partie d'une rampe). L'objet reste un volume : ni IfcStair ni

@@ -338,6 +338,9 @@ describe("IP-4c : volée, palier et rampe déclarés à la main", () => {
       expect(rubriqueBim(lu, objet.id)).toMatchObject({ classe: choix.split(".")[0], origine: "importee", modifiable: false, ...(predefini ? { predefini } : {}) });
       const encore = exporter(lu, schema);
       expect(relireObjet(encore.contenu)).toBe(guid);
+      // Le type prédéfini écrit la première fois se retrouve au second export, type d'utilisateur compris.
+      const fin = (contenu: string) => [...lireStep(contenu).entites.values()].find((e) => e.type === entite && texteDe(e.args[0]) === guid)!.args.slice(8);
+      expect(fin(encore.contenu)).toEqual(fin(x.contenu));
       expect([encore.ramenees, encore.pertesEscaliers]).toEqual([0, undefined]);
     }
   });
