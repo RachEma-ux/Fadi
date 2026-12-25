@@ -226,6 +226,22 @@ class Tampon {
   quad(a: number, b: number, c: number, d: number): void {
     this.indices.push(a, b, c, a, c, d);
   }
+  /**
+   * Côtés d'un corps extrudé, un quadrilatère par arête. `trianguler` remet le contour en sens direct et les trous en
+   * sens indirect ; les côtés suivent la même règle, sinon ils regardent vers l'intérieur et le corps n'est pas fermé.
+   */
+  private cotes(anneaux: readonly (readonly Vec[])[], bas: readonly number[], haut: readonly number[]): void {
+    let decal = 0;
+    anneaux.forEach((r, n) => {
+      const retourner = aireSignee(r) > 0 !== (n === 0);
+      for (let k = 0; k < r.length; k++) {
+        const [i, j] = [decal + k, decal + ((k + 1) % r.length)];
+        const [a, b] = retourner ? [j, i] : [i, j];
+        this.quad(bas[a]!, bas[b]!, haut[b]!, haut[a]!);
+      }
+      decal += r.length;
+    });
+  }
   /** Prisme droit d'un contour (avec trous) entre z0 et z1. */
   prisme(contour: readonly Vec[], trous: readonly (readonly Vec[])[], z0: number, z1: number, dz?: (p: Vec) => number): void {
     if (contour.length < 3 || !(z1 > z0)) return;
@@ -239,15 +255,7 @@ class Tampon {
       this.indices.push(haut[tri[k]!]!, haut[tri[k + 1]!]!, haut[tri[k + 2]!]!);
       this.indices.push(bas[tri[k]!]!, bas[tri[k + 2]!]!, bas[tri[k + 1]!]!);
     }
-    let decal = 0;
-    for (const r of anneaux) {
-      for (let k = 0; k < r.length; k++) {
-        const i = decal + k;
-        const j = decal + ((k + 1) % r.length);
-        this.quad(bas[i]!, bas[j]!, haut[j]!, haut[i]!);
-      }
-      decal += r.length;
-    }
+    this.cotes(anneaux, bas, haut);
   }
   /**
    * Volume réglé entre deux faces horizontales de même topologie (D-148 : dépouille, extrusion oblique) : face
@@ -263,15 +271,7 @@ class Tampon {
     const ih = anneauxH.flat().map((p) => this.sommet(p.x, p.y, z1));
     for (let k = 0; k < triH.length; k += 3) this.indices.push(ih[triH[k]!]!, ih[triH[k + 1]!]!, ih[triH[k + 2]!]!);
     for (let k = 0; k < triB.length; k += 3) this.indices.push(ib[triB[k]!]!, ib[triB[k + 2]!]!, ib[triB[k + 1]!]!);
-    let decal = 0;
-    for (const r of anneauxB) {
-      for (let k = 0; k < r.length; k++) {
-        const i = decal + k;
-        const j = decal + ((k + 1) % r.length);
-        this.quad(ib[i]!, ib[j]!, ih[j]!, ih[i]!);
-      }
-      decal += r.length;
-    }
+    this.cotes(anneauxB, ib, ih);
   }
   /** Surface plane horizontale (pièce, espace). */
   surface(contour: readonly Vec[], trous: readonly (readonly Vec[])[], z: number): void {
