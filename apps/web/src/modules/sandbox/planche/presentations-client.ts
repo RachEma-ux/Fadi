@@ -22,8 +22,11 @@ export interface PresentationPubliee {
   readonly audienceReprise: boolean;
   /** Montrée aux membres d'un projet (« Contenus du projet »), quelle que soit l'audience du lien. */
   readonly dansProjet: boolean;
-  /** X-360 : abords rangés (terrain, voisins) et accord du propriétaire pour les montrer sur le lien ; absent sans abords. */
-  readonly abords?: { readonly accord: boolean } | null;
+  /**
+   * X-360 : abords rangés (terrain, voisins) et accord de l'auteur ; absent sans abords. `montre` : le serveur montre le
+   * site aux autres comptes (absent = non) ; un accord seul ne dit pas que le site est montré.
+   */
+  readonly abords?: { readonly accord: boolean; readonly montre?: boolean } | null;
 }
 
 export interface LecturePresentation {

@@ -29,12 +29,22 @@ export function texteCredit(c: CreditAbord): string {
   });
 }
 
-/** Ligne de crédits du lecteur (titre et licence, absent = « non déclarée »). */
+/** Ligne de crédits du lecteur : titre, licence et attribution, comme au panneau (absent = « non déclarée »). */
 export function texteCreditsLecteur(credits: readonly CreditAbord[]): string | null {
   if (credits.length === 0) return null;
-  const un = (c: CreditAbord) => t(c.role === "terrain" ? "planche.publication.abords.lecteur.terrain" : "planche.publication.abords.lecteur.bati", { titre: ou(c.titre, "planche.publication.abords.sans-titre"), licence: ou(c.licence, "planche.publication.abords.non-declaree") });
+  const un = (c: CreditAbord) => t(c.role === "terrain" ? "planche.publication.abords.lecteur.terrain" : "planche.publication.abords.lecteur.bati", { titre: ou(c.titre, "planche.publication.abords.sans-titre"), licence: ou(c.licence, "planche.publication.abords.non-declaree"), attribution: ou(c.attribution, "planche.publication.abords.non-declaree") });
   return t("planche.publication.abords.lecteur", { credits: credits.map(un).join(" · ") });
 }
+
+const MOTIFS_ABORDS = ["illisible", "texte-coordonnees", "geometrie-projetee", "a-republier"] as const;
+/** Motif d'un refus de la version sans abords, en phrase ; un message déjà rédigé passe tel quel. */
+export function texteMotifAbords(motif: string): string {
+  return (MOTIFS_ABORDS as readonly string[]).includes(motif) ? t(`planche.publication.abords.motif.${motif as (typeof MOTIFS_ABORDS)[number]}`) : motif;
+}
+
+/** Libellé d'une publication listée : montré seulement quand le serveur le dit, accord gardé sinon. */
+export const cleLigneAbords = (a: { readonly accord: boolean; readonly montre?: boolean }) =>
+  a.montre ? "planche.publication.abords.ligne.montre" as const : a.accord ? "planche.publication.abords.ligne.accord" as const : "planche.publication.abords.ligne.cache" as const;
 
 /** Résumé d'une ligne de la section pliée. */
 export function resumeAbords(e: EtatAbords, accord: boolean): string {
@@ -107,7 +117,7 @@ export function SectionAbords({ etat, choix, onChoix, accord, onAccord, credits,
               <small data-planche-abords-allegee-ligne="sans">{t("planche.publication.abords.allegee.sans", { n: n(mesure.sans.triangles), taille: tailleLisible(mesure.sans.octets) })}</small>
             </>
           ) : (
-            <small>{mesure.etat === "mesure" ? t("planche.publication.abords.allegee.mesure") : t("planche.publication.abords.allegee.erreur", { erreur: mesure.erreur })}</small>
+            <small>{mesure.etat === "mesure" ? t("planche.publication.abords.allegee.mesure") : t("planche.publication.abords.allegee.erreur", { erreur: texteMotifAbords(mesure.erreur) })}</small>
           )}
         </p>
         {mesure.etat === "pret" && mesure.horsAllegee && (

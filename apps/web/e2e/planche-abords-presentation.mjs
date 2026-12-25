@@ -196,8 +196,10 @@ try {
     if (!(await publiees.evaluate((d) => d.open))) await publiees.locator("summary").click();
     await pub.locator("[data-planche-publication-abords-ligne='cache']").waitFor();
     await pub.locator("[data-planche-publication-abords-accord='montrer']").click();
-    await pub.locator("[data-planche-publication-abords-ligne='montre']").waitFor();
+    // Accord gardé : la ligne ne dit « site montré » que si le serveur le montre (champ « montre »), jamais sur l'accord seul.
+    await pub.locator("[data-planche-publication-abords-ligne='accord']").waitFor();
     assert.equal(accordDemande, true);
+    assert.equal(await pub.locator("[data-planche-publication-abords-ligne='montre']").count(), 0, "accord seul : jamais « site montré »");
     await pub.locator("[data-planche-publication-abords-accord='retirer']").click();
     await pub.locator("[data-planche-publication-abords-ligne='cache']").waitFor();
     assert.equal(accordDemande, false);
@@ -208,7 +210,7 @@ try {
     await page.goto(`http://localhost/presentation/${JETON}`);
     const credits = page.locator("[data-planche-lecteur-credits]");
     await credits.waitFor({ timeout: 60000 });
-    assert.equal((await credits.innerText()).trim(), fr ? "Crédits : Bâti : Bâti d'essai (ODbL 1.0)" : "Credits: Buildings: Bâti d'essai (ODbL 1.0)");
+    assert.equal((await credits.innerText()).trim(), fr ? "Crédits : Bâti : Bâti d'essai (ODbL 1.0 ; non déclarée)" : "Credits: Buildings: Bâti d'essai (ODbL 1.0; not declared)");
     const b = await credits.boundingBox();
     assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= width && b.y + b.height <= 844, `crédits dans l'écran : ${JSON.stringify(b)}`);
     const nav = await page.locator(".planche-lecteur-nav").boundingBox().catch(() => null);

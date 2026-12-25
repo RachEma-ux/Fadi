@@ -990,7 +990,7 @@ import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
 import { imagesDeLaScene } from "./images-scene";
-import { SectionAbords, type MesureAbords } from "./panneau-publication-abords";
+import { SectionAbords, texteMotifAbords, type MesureAbords } from "./panneau-publication-abords";
 import { type ChoixAbords, type ScenesAbords, etatAbords, preparerScenesAbords } from "@parcours/sandbox-planche-model";
 import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
 import { AVERTISSEMENT_SCENES, type PlanDeVol, type PropositionPlanDeVol, accepterPlanDeVol, ajouterScenePlan, amortir, champSceneDifferent, deplacerPlan, lignesAjoutScenes, plansConcus, retirerPlan, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
@@ -14400,8 +14400,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setCalculPub(true);
     setErreurPub(null);
     void changerAccordAbords(jeton, accord)
-      .then(() => {
-        setMessage(t(accord ? "planche.publication.abords.message.montre" : "planche.publication.abords.message.retire"));
+      .then((p) => {
+        setMessage(t(!accord ? "planche.publication.abords.message.retire" : p.abords?.montre ? "planche.publication.abords.message.montre" : "planche.publication.abords.message.accord"));
         return rafraichirPubliees();
       })
       .catch((e: unknown) => setErreurPub(t("planche.publication.erreur.autre", { code: e instanceof ErreurPresentation ? e.code : "?" })))
@@ -14484,14 +14484,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setCalculPub(true);
     setErreurPub(null);
     void (async () => {
+      let abordsEnvoyes = false;
       try {
         const p = await construirePublication(sortiePub);
+        abordsEnvoyes = !!p.abords && !p.abords.aucunSitue;
         if (sortiePub === "fichier") {
           const l = await chargerLecteurHorsLigne().catch(() => null);
           if (!l) return setErreurPub(t("planche.publication.erreur.lecteur"));
           // Même contrôle que le lecteur à l'ouverture : un fichier qu'il refuserait n'est pas livré.
           const motif = controlerPublication(p);
-          if (motif) return setErreurPub(motif === "taille" ? t("planche.publication.erreur.trop_grand") : t("planche.publication.erreur.autre", { code: motif }));
+          if (motif) return setErreurPub(motif === "taille" ? t(abordsEnvoyes ? "planche.publication.abords.trop-grand" : "planche.publication.erreur.trop_grand") : t("planche.publication.erreur.autre", { code: motif }));
           const fichier = `${nomFichierPlanche()}-presentation.html`;
           telechargerFichier(new Blob([htmlPresentationHorsLigne({ publication: p, script: l.script, feuille: l.feuille, langue: LANGUE_INTERFACE })], { type: "text/html" }), fichier);
           return setMessage(t("planche.publication.message.fichier", { fichier }));
@@ -14502,8 +14504,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         setMessage(t(publiee.audience === "organisations" ? "planche.publication.message.publiee" : "planche.publication.message.publiee.moi"));
         await rafraichirPubliees();
       } catch (e) {
-        if (e instanceof ErreurAbords) return setErreurPub(t("planche.publication.abords.refus", { motif: e.message }));
+        if (e instanceof ErreurAbords) return setErreurPub(t("planche.publication.abords.refus", { motif: texteMotifAbords(e.message) }));
         const code = e instanceof ErreurPresentation ? e.code : "autre";
+        if (code === "trop_grand" && abordsEnvoyes) return setErreurPub(t("planche.publication.abords.trop-grand"));
         setErreurPub(code === "connexion" || e instanceof ErreurPresentation && e.statut === 401 ? t("planche.publication.erreur.connexion") : code === "limite" || code === "trop_grand" || code === "reseau" || code === "sans_organisation" || code === "non_montrable" || code === "occupe" ? t(`planche.publication.erreur.${code}`) : t("planche.publication.erreur.autre", { code }));
       } finally {
         setCalculPub(false);

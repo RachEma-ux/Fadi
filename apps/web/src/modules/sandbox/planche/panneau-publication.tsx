@@ -20,6 +20,7 @@ import { SectionPliable } from "./section-pliable";
 import type { AudiencePublication } from "@parcours/sandbox-planche-model";
 import type { PresentationPubliee } from "./presentations-client";
 import { NOMBRES } from "../../../lib/i18n";
+import { cleLigneAbords } from "./panneau-publication-abords";
 
 export type SortiePublication = "lien" | "fichier";
 
@@ -249,7 +250,7 @@ export function PanneauPublication({
                 <small>{etat(p)}</small>
                 {active(p) && p.dansProjet && p.audience === "organisations" && <small data-planche-publication-projet>{t("planche.publication.audience.projet")}</small>}
                 {p.abords && (
-                  <small data-planche-publication-abords-ligne={p.abords.accord ? "montre" : "cache"}>{t(p.abords.accord ? "planche.publication.abords.ligne.montre" : "planche.publication.abords.ligne.cache")}</small>
+                  <small data-planche-publication-abords-ligne={p.abords.montre ? "montre" : p.abords.accord ? "accord" : "cache"}>{t(cleLigneAbords(p.abords))}</small>
                 )}
                 {p.audienceReprise && (
                   <small data-planche-publication-reprise>
