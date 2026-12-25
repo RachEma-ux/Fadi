@@ -1,0 +1,263 @@
+/**
+ * Recette « Gestes pendant une ouverture » de la Planche : l'écran tient encore le dessin de la Planche quittée. Un jalon,
+ * une session de dessin et une présentation ne prennent pas ce dessin sous le nom de la Planche qui s'ouvre ; un fichier
+ * tiré de l'écran porte le nom de son dessin et se note dans son registre. Une session ouverte ou rejointe pendant un
+ * changement de Planche n'écrit rien dans l'autre. Aucune erreur JavaScript. Captures dans OUT.
+ *
+ *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-gestes-ouverture node apps/web/e2e/planche-gestes-ouverture.mjs
+ */
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
+
+const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+const OUT = process.env.OUT ?? "atelier-captures/planche-gestes-ouverture";
+mkdirSync(OUT, { recursive: true });
+let echecs = 0;
+const check = (nom, ok, detail = "") => {
+  console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) echecs++;
+};
+const ATTENTE = "s'ouvre encore. Recommencez dans un instant.";
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const erreurs = [];
+/** Une personne connectée, avec les gestes de la Planche dont la recette a besoin. */
+const ouvrir = async (nom) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(30000);
+  page.on("pageerror", (e) => erreurs.push(`${nom} : ${e.message}`));
+  const email = `gestes-${nom}-${Date.now()}@example.com`;
+  await inscrireDansLaPage(page, email, `gestes-ouverture-${nom}-ci-123`, BASE);
+  await page.waitForURL(/\/(accueil|projets)$/);
+  const appel = appelPlaywright(context.request, BASE);
+  const actionner = (sel) => page.evaluate((x) => document.querySelector(x).click(), sel);
+  const nbFaces = () => page.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length);
+  const menuFerme = () => page.locator("[data-planche-menu-item='ouvrir']").waitFor({ state: "detached" });
+  const menu = async (item) => {
+    await actionner("[data-planche-menu-ouvrir]");
+    await page.locator(`[data-planche-menu-item='${item}']`).waitFor({ state: "attached" });
+    await actionner(`[data-planche-menu-item='${item}']`);
+  };
+  const touches = async (...t) => {
+    await page.locator("[data-planche-vue]").focus();
+    for (const k of ["Control+Shift+Space", ...t]) await page.keyboard.press(k);
+  };
+  const q = {
+    page, email, appel, actionner, nbFaces, menuFerme, touches,
+    attendreFaces: (k) => page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.faces).length === n, k),
+    enregistree: () => page.locator('[data-planche-brouillon][data-sauvegarde="enregistre"][data-serveur="enregistre"]').waitFor({ state: "attached" }),
+    annonce: async () => (await page.locator("[data-planche-message]").first().textContent()) ?? "",
+    async rectangle(fx, fy) {
+      const n = await nbFaces();
+      await page.locator("[data-planche-vue]").focus();
+      await page.keyboard.press("r");
+      const c = await page.locator("[data-planche-vue] canvas").boundingBox();
+      await page.mouse.move(c.x + c.width * fx, c.y + c.height * fy, { steps: 4 });
+      await page.mouse.click(c.x + c.width * fx, c.y + c.height * fy);
+      await page.mouse.move(c.x + c.width * fx + 40, c.y + c.height * fy + 20, { steps: 4 });
+      await page.keyboard.type("2;1");
+      await page.keyboard.press("Enter");
+      await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length > k, n);
+      await page.keyboard.press("Space");
+      await page.keyboard.press("Escape");
+    },
+    async nouvelle(nom) {
+      await menu("nouvelle");
+      await page.locator("[data-planche-volet-nom]").fill(nom);
+      await actionner("[data-planche-volet-valider]");
+      await menuFerme();
+      await q.attendreFaces(0);
+    },
+    async ouvrirPlanche(id) {
+      await menuFerme();
+      await menu("ouvrir");
+      await page.locator(`[data-planche-ouvrir='${id}']`).waitFor({ state: "attached" });
+      await actionner(`[data-planche-ouvrir='${id}']`);
+    },
+    panneau: () => page.evaluate(() => window.fadiPlanche.panneau()),
+    async session() {
+      if ((await q.panneau()) !== "session-dessin") await touches("Shift+B", "m");
+      await page.locator("[data-planche-session]").waitFor();
+    },
+    async planches() {
+      const parId = {};
+      for (const p of (await appel("GET", "/sandbox/planches")).body.planches) parId[p.id] = { nom: p.nom, faces: Object.keys((await appel("GET", `/sandbox/planches/${p.id}`)).body.modele.racine.faces).length };
+      return parId;
+    },
+    /** La prochaine lecture d'un dessin dont la clé contient `partie` attend `rendre` : la Planche reste « en ouverture ». */
+    retenir: (partie) => page.evaluate((k) => {
+      const lire = IDBObjectStore.prototype.get;
+      window.lectureRetenue = null;
+      IDBObjectStore.prototype.get = function (demandee, ...suite) {
+        const demande = lire.call(this, demandee, ...suite);
+        const cle = String(demandee);
+        if (!window.lectureRetenue && (k === null ? cle.startsWith("sandbox-planche-brouillon/") : cle === k)) {
+          IDBObjectStore.prototype.get = lire;
+          Object.defineProperty(demande, "onsuccess", { set(f) { window.lectureRetenue = () => f?.call(demande, { type: "success", target: demande, stopPropagation() {}, preventDefault() {} }); } });
+        }
+        return demande;
+      };
+    }, partie),
+    retenue: () => page.waitForFunction(() => !!window.lectureRetenue),
+    rendre: () => page.evaluate(() => window.lectureRetenue()),
+  };
+  return q;
+};
+
+try {
+  const hote = await ouvrir("hote");
+  const lea = await ouvrir("lea");
+  const projet = await hote.appel("POST", "/projects", { code: `GO-${Date.now().toString(36).slice(-5)}`, name: "Maison Morel" });
+  const pid = projet.body?.id;
+  check("projet créé, Léa éditrice", projet.status === 201 && (await inviterEtAccepter(hote.appel, lea.appel, pid, lea.email, "editeur")).ok);
+  for (const q of [hote, lea]) {
+    await q.page.goto(`${BASE}/sandbox`);
+    await q.page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+    await q.page.waitForFunction(() => !!window.fadiPlanche);
+    await q.enregistree();
+  }
+  // Deux Planches chez l'hôte : la première a un rectangle, « Voisine » en a deux.
+  await hote.rectangle(0.35, 0.55);
+  await hote.enregistree();
+  const nbA = await hote.nbFaces();
+  await hote.nouvelle("Voisine");
+  await hote.rectangle(0.3, 0.3);
+  await hote.rectangle(0.6, 0.6);
+  await hote.enregistree();
+  const nbB = await hote.nbFaces();
+  const voisine = Object.entries(await hote.planches()).find(([, p]) => p.nom === "Voisine")[0];
+  const cleB = `sandbox-planche-brouillon/${voisine}`;
+  await hote.ouvrirPlanche("brouillon");
+  await hote.attendreFaces(nbA);
+  await hote.enregistree();
+  const nomA = (await hote.planches()).brouillon.nom;
+  const jalonsDe = async (id) => (await hote.appel("GET", `/sandbox/planches/${id}/versions`)).body?.registre?.jalons ?? [];
+  const emissionsDe = async (id) => (await hote.appel("GET", `/sandbox/planches/${id}/versions`)).body?.registre?.emissions ?? [];
+  const jusqua = async (lire, bon) => {
+    let v = await lire();
+    for (const fin = Date.now() + 20000; Date.now() < fin && !bon(v); await hote.page.waitForTimeout(250)) v = await lire();
+    return v;
+  };
+
+  // --- Jalon ----------------------------------------------------------------------------------------------------------
+  const poserJalon = async (nom) => {
+    if ((await hote.panneau()) !== "versions-jalons") await hote.touches("v");
+    await hote.page.locator("[data-planche-versions-poser]").waitFor();
+    await hote.actionner("[data-planche-versions-poser]");
+    await hote.page.locator("[data-planche-mesures-jalon]").waitFor();
+    await hote.page.locator("[data-planche-mesures]").fill(nom);
+    await hote.page.locator("[data-planche-mesures]").press("Enter");
+  };
+  await hote.retenir(cleB);
+  await hote.ouvrirPlanche(voisine);
+  await hote.retenue();
+  await hote.menuFerme();
+  await poserJalon("Trop tôt");
+  const ditJalon = await hote.annonce();
+  await hote.page.screenshot({ path: `${OUT}/jalon-pendant-ouverture.png` });
+  await hote.rendre();
+  await hote.attendreFaces(nbB);
+  await poserJalon("À temps");
+  await hote.page.locator("[data-planche-versions-jalon]").first().waitFor();
+  const jalons = await jusqua(() => jalonsDe(voisine), (l) => l.some((j) => j.nom === "À temps"));
+  check("jalon pendant une ouverture : rien n'est rangé, la personne est prévenue", !jalons.some((j) => j.nom === "Trop tôt") && ditJalon.includes(ATTENTE), `${jalons.map((j) => j.nom).join(", ")} · ${ditJalon}`);
+  const contenu = await jusqua(async () => (await hote.appel("GET", `/sandbox/planches/${voisine}/jalons/${jalons.find((j) => j.nom === "À temps")?.id}`)).body, (c) => !!c?.contenu);
+  const nbJalon = contenu?.contenu ? Object.keys((typeof contenu.contenu === "string" ? JSON.parse(contenu.contenu) : contenu.contenu).racine.faces).length : -1;
+  check("jalon posé une fois la Planche ouverte : il fige le dessin de cette Planche", nbJalon === nbB, `${nbJalon} faces pour ${nbB}`);
+
+  // --- Fichier tiré de l'écran : nom et registre du dessin affiché ---------------------------------------------------------
+  await hote.retenir("sandbox-planche-brouillon");
+  await hote.ouvrirPlanche("brouillon");
+  await hote.retenue();
+  await hote.menuFerme();
+  const [fichier] = await Promise.all([hote.page.waitForEvent("download"), (async () => {
+    await hote.actionner("[data-planche-menu-ouvrir]");
+    await hote.page.locator("[data-planche-menu-item='png']").waitFor({ state: "attached" });
+    await hote.actionner("[data-planche-menu-item='png']");
+  })()]);
+  await hote.rendre();
+  await hote.attendreFaces(nbA);
+  const emises = await jusqua(() => emissionsDe(voisine), (l) => l.length > 0);
+  check("image tirée pendant une ouverture : elle porte le nom de son dessin et se note dans son registre", fichier.suggestedFilename() === "Voisine.png" && emises.some((e) => e.fichier === "Voisine.png") && (await emissionsDe("brouillon")).length === 0 && (await jalonsDe("brouillon")).length === 0, `${fichier.suggestedFilename()} · ${JSON.stringify(emises)}`);
+
+  // --- Session de projet ------------------------------------------------------------------------------------------------
+  const sessions = async () => (await hote.appel("GET", `/projects/${pid}/sessions-dessin`)).body.sessions;
+  const ouvertes = async () => (await sessions()).filter((s) => !s.closeLe && s.statut !== "close");
+  await hote.retenir(cleB);
+  await hote.ouvrirPlanche(voisine);
+  await hote.retenue();
+  await hote.menuFerme();
+  await hote.session();
+  await hote.page.locator("[data-planche-session-projet]").selectOption(pid);
+  await hote.page.locator("[data-planche-session-ouvrir]").click();
+  await hote.page.locator(".planche-session-erreur, [data-planche-session-bandeau]").first().waitFor();
+  const ditSession = await hote.page.locator("[data-planche-session]").innerText();
+  await hote.page.screenshot({ path: `${OUT}/session-pendant-ouverture.png` });
+  check("session de projet pendant une ouverture : aucune session, la personne est prévenue", (await sessions()).length === 0 && ditSession.includes(ATTENTE), `${(await sessions()).length} session(s)`);
+  await hote.rendre();
+  await hote.attendreFaces(nbB);
+  // La demande est en route, une autre Planche s'ouvre : la session ne s'ouvre pas sur elle.
+  let laisser;
+  const retenueReseau = new Promise((f) => (laisser = f));
+  const adresse = `**/projects/${pid}/sessions-dessin`;
+  await hote.page.context().route(adresse, async (r) => {
+    if (r.request().method() === "POST") await retenueReseau;
+    await r.continue();
+  });
+  const demande = hote.page.context().waitForEvent("request", (r) => r.method() === "POST" && r.url().endsWith("/sessions-dessin"));
+  await hote.page.locator("[data-planche-session-ouvrir]").click();
+  await demande;
+  await hote.ouvrirPlanche("brouillon");
+  await hote.attendreFaces(nbA);
+  laisser();
+  const restantes = await jusqua(sessions, (l) => l.length === 0 ? false : true).then(() => jusqua(ouvertes, (l) => l.length === 0));
+  await hote.page.context().unroute(adresse);
+  await hote.enregistree();
+  const apres = await hote.planches();
+  check("session demandée puis autre Planche ouverte : aucune session ne reste, chaque Planche garde son dessin", restantes.length === 0 && apres.brouillon.faces === nbA && apres[voisine].faces === nbB && (await hote.nbFaces()) === nbA, `${restantes.length} · ${JSON.stringify(apres)}`);
+
+  // --- Rejoindre une session pendant que sa Planche s'ouvre ----------------------------------------------------------------
+  await hote.session();
+  await hote.page.locator("[data-planche-session-projet]").selectOption(pid);
+  await hote.page.locator("[data-planche-session-ouvrir]").click();
+  await hote.page.locator("[data-planche-session-bandeau='connecte']").waitFor();
+  const idLea = await hote.page.locator("[data-planche-session-membre] option", { hasText: lea.email }).getAttribute("value");
+  await hote.page.locator("[data-planche-session-membre]").selectOption(idLea);
+  await hote.page.locator("[data-planche-session-inviter]").click();
+  await hote.page.locator(`[data-planche-session-participant='${idLea}']`).waitFor();
+  for (const [x, y] of [[0.3, 0.3], [0.6, 0.6], [0.45, 0.2]]) await lea.rectangle(x, y);
+  await lea.enregistree();
+  const nbLea = await lea.nbFaces();
+  await lea.session();
+  await lea.page.locator("[data-planche-session-rejoindre]").first().waitFor();
+  await lea.retenir(null);
+  await lea.page.locator("[data-planche-session-rejoindre]").first().click();
+  await lea.retenue();
+  // L'écran de Léa tient encore son propre dessin : l'hôte dessine, puis Léa dessine.
+  await hote.rectangle(0.55, 0.3);
+  await hote.enregistree();
+  const nbSession = await hote.nbFaces();
+  await lea.rectangle(0.2, 0.75);
+  const avantRendre = await lea.nbFaces();
+  await lea.rendre();
+  await lea.page.locator("[data-planche-session-bandeau='connecte']").waitFor();
+  await lea.attendreFaces(nbSession).catch(() => undefined);
+  await lea.enregistree();
+  const chezLea = await jusqua(lea.planches, (l) => l.brouillon.faces === avantRendre);
+  check("rejoindre une session pendant que sa Planche s'ouvre : le dessin de Léa garde son dernier trait et ne reçoit rien de la session", avantRendre === nbLea + 1 && chezLea.brouillon.faces === avantRendre, `${nbLea} puis ${avantRendre} · ${JSON.stringify(chezLea)}`);
+  check("rejoindre une session pendant que sa Planche s'ouvre : la session ne reçoit rien du dessin de Léa", (await lea.nbFaces()) === nbSession && (await hote.nbFaces()) === nbSession, `hôte ${await hote.nbFaces()}, Léa ${await lea.nbFaces()}, attendu ${nbSession}`);
+  check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
+} catch (e) {
+  echecs++;
+  console.error(e);
+} finally {
+  await browser.close();
+}
+if (echecs) {
+  console.error(`${echecs} contrôle(s) en échec`);
+  process.exit(1);
+}
+console.log("recette planche-gestes-ouverture : tout est vert");

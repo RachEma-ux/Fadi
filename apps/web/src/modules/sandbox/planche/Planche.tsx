@@ -1479,7 +1479,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const poserContextes = useCallback((h: HistoriqueContextes) => {
     histContexteRef.current = h;
     setHistContexte(h);
-    memoriserContexte(indexRef.current.courante, h.courant);
+    memoriserContexte(plancheChargee.current?.id ?? indexRef.current.courante, h.courant);
   }, []);
   const changerContexte = useCallback((c: ContexteTravail) => poserContextes(pousserContexte(histContexteRef.current, c)), [poserContextes]);
   useEffect(() => vueRef.current?.poserRepereTravail(histContexte.courant.repere), [histContexte]);
@@ -1963,6 +1963,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // dans le bandeau. Sans fil d'Ariane fourni par la page, le nom reste dans le bandeau.
   const signalerNomFil = useContext(FilArianePlanche);
   const nomCourant = nomAffiche(plancheDe(indexPlanches));
+  /** Nom de la Planche dont le dessin est à l'écran : pendant une ouverture, ce n'est pas encore celle du fil. */
+  const nomDuDessin = () => nomAffiche(plancheDe(indexRef.current, idDuDessin()));
   const nomDansFil = signalerNomFil !== null && detache === "non";
   useEffect(() => {
     signalerNomFil?.(nomDansFil ? nomCourant : null);
@@ -1973,8 +1975,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const remplacerRef = useRef(false);
   /** Conflit résolu en faveur d'une version du serveur : le dialogue reste « occupé » jusqu'à ce que ce dessin soit posé. */
   const apresRemplacementRef = useRef<(() => void) | null>(null);
-  /** Cas 2, lot 7 : modèle du brouillon à appliquer à l'original dès qu'il est rechargé. */
-  const appliquerApresRef = useRef<Modele | null>(null);
+  /** Cas 2, lot 7 : modèle du brouillon à appliquer à l'original (`id`) dès qu'il est rechargé. */
+  const appliquerApresRef = useRef<{ readonly id: string; readonly modele: Modele } | null>(null);
   /** Cas 2, lot 7 (n° 62) : note chaque fichier émis ou partagé au registre de la Planche (posé plus bas). */
   const noterEmissionRef = useRef<(format: string, fichier: string, genre: "emission" | "partage") => void>(() => undefined);
   /** Journal des modifications de la Planche courante (page Informations) ; écrit avec le dessin. */
@@ -1986,12 +1988,32 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const cameraAvantOuverture = useRef<ReturnType<VuePlanche["etatCamera"]> | null>(null);
   /** Planche affichée ; `vueGardee` : le dernier chargement a relu la même Planche, la vue ne bouge pas. */
   const plancheChargee = useRef<PlancheChargee | null>(null);
+  /** Changements de Planche : le dernier demandé, le dernier dont l'index est écrit. Entre les deux, aucun dessin n'est posé. */
+  const bascules = useRef({ demandee: 0, ecrite: 0 });
+  /**
+   * Planche sous laquelle s'écrit le dessin à l'écran. Pendant l'ouverture d'une autre, l'index désigne déjà celle-ci alors
+   * que l'écran tient encore la précédente. `null`, rien à écrire : la Planche affichée vient d'être
+   * supprimée, ou la feuille est encore vide parce qu'aucun dessin n'a été lu.
+   */
+  const idAffichee = (): string | null => {
+    if (!plancheChargee.current && histRef.current.passe.length === 0) return null;
+    const id = plancheChargee.current?.id ?? indexRef.current.courante;
+    return indexRef.current.planches.some((p) => p.id === id) ? id : null;
+  };
+  /** Une autre Planche s'ouvre, son dessin n'est pas encore à l'écran : la phrase à montrer à qui veut copier ou publier celui-ci. */
+  const avisOuverture = (): string | null =>
+    idAffichee() === indexRef.current.courante ? null : t("planche.sb.en-ouverture", { nom: nomAffiche(plancheDe(indexRef.current)) });
+  /** Planche dont le dessin est à l'écran : c'est elle que nomment un fichier tiré du dessin et la note de son émission. */
+  const idDuDessin = (): string => idAffichee() ?? indexRef.current.courante;
+  /** Suites qui attendent que la Planche demandée soit à l'écran ; rendues aussi quand sa lecture échoue. */
+  const ouverturesAttendues = useRef<(() => void)[]>([]);
+  const finirOuverture = () => { for (const f of ouverturesAttendues.current.splice(0)) f(); };
+  const ouvertureFinie = (): Promise<void> => (avisOuverture() === null ? Promise.resolve() : new Promise((f) => ouverturesAttendues.current.push(f)));
   const vueGardee = useRef(false);
   const [sauvegarde] = useState(() =>
     creerSauvegardeBrouillon(setEtatSauvegarde, async (modele) => {
-      // Le dessin à l'écran, sous son nom : pendant l'ouverture d'une autre Planche, l'index désigne déjà celle-ci.
-      const id = plancheChargee.current?.id ?? indexRef.current.courante;
-      if (!indexRef.current.planches.some((p) => p.id === id)) return;
+      const id = idAffichee();
+      if (id === null) return;
       await enregistrerBrouillon(modele, id);
       envoyerServeurRef.current(id, modele);
       void enregistrerJournal(id, journalRef.current).catch(() => undefined);
@@ -4578,16 +4600,26 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     void (async () => {
       try {
         const idx = await chargerIndex();
-        if (annule) return;
+        if (annule || bascules.current.ecrite !== bascules.current.demandee) return;
         indexRef.current = idx;
         setIndexPlanches(idx);
         const m = await chargerBrouillon(idx.courante);
         const journal = await chargerJournal(idx.courante);
-        if (annule) return;
+        if (annule || bascules.current.ecrite !== bascules.current.demandee) return;
+        const journalQuitte = journalRef.current;
         journalRef.current = journal;
         if (remplacerRef.current) {
           // Changement de Planche : le dessin, l'historique, la sélection et l'objet ouvert sont ceux de la nouvelle Planche.
           remplacerRef.current = false;
+          // Un trait posé sur la Planche quittée pendant la lecture n'est pas encore écrit : il l'est sous son nom.
+          const quittee = idAffichee();
+          const laisse = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
+          if (quittee !== null && quittee !== idx.courante && !readOnlyRef.current && changementEnAttente(annonceSauvegardeRef.current, laisse, true)) {
+            indexRef.current = avecInfo(indexRef.current, quittee, { modifieA: new Date().toISOString() });
+            setIndexPlanches(indexRef.current);
+            envoyerServeurRef.current(quittee, laisse);
+            void Promise.all([enregistrerBrouillon(laisse, quittee), enregistrerJournal(quittee, journalQuitte), enregistrerIndex(indexRef.current)]).catch(() => setEtatSauvegarde("erreur"));
+          }
           poserDans(undefined, undefined, { restaurer: true });
           setSelection([]);
           consultationRef.current = null;
@@ -4597,7 +4629,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           // Cas 2, lot 7 (n° 73) : brouillon appliqué à l'original, en un seul pas d'historique (annulable).
           const applique = appliquerApresRef.current;
           appliquerApresRef.current = null;
-          if (applique) poserHistorique(enregistrer(histRef.current, applique, nomOperation("planche.brouillon.operation"), false));
+          if (applique?.id === idx.courante) poserHistorique(enregistrer(histRef.current, applique.modele, nomOperation("planche.brouillon.operation"), false));
+          else if (applique) void enregistrerBrouillon(applique.modele, applique.id).catch(() => setEtatSauvegarde("erreur")); // Une autre Planche a été ouverte entre-temps.
           apresRemplacementRef.current?.();
           apresRemplacementRef.current = null;
         } else if (m && !consultationRef.current && histRef.current.passe.length === 0 && histRef.current.futur.length === 0) {
@@ -4613,11 +4646,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         plancheChargee.current = chargee;
         setDessinCharge((n) => n + 1);
         rafraichir();
+        finirOuverture();
       } catch {
         if (annule) return;
         setEtatSauvegarde("erreur");
         apresRemplacementRef.current?.();
         apresRemplacementRef.current = null;
+        finirOuverture();
       }
     })();
     return () => {
@@ -4647,8 +4682,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!brouillonCharge || readOnly) return;
     return declarerPlancheOuverte((quitte) => {
       // Une autre Planche s'ouvre : l'écran tient encore celle qu'on quitte. Le dessin est rendu sous son nom, jamais sous celui de l'autre.
-      const id = plancheChargee.current?.id;
-      if (!id || !indexRef.current.planches.some((p) => p.id === id)) return null;
+      const id = idAffichee();
+      if (id === null) return null;
       const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
       if (!changementEnAttente(annonceSauvegardeRef.current, modele, true)) return null;
       if (quitte) sauvegarde.invalider();
@@ -4720,6 +4755,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const id = indexRef.current.courante;
     const e = etatsServeur[id];
     if (e?.genre !== "conflit" || !e.serveur) return;
+    // La version d'ici est lue à l'écran : pendant l'ouverture, il tient encore une autre Planche.
+    const attente = avisOuverture();
+    if (attente) return setMessage(attente);
     setConflitOccupe(true);
     setConflitEchec(null);
     apresRemplacementRef.current = null;
@@ -4727,6 +4765,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     try {
       const s = await lirePlancheServeur(id);
       if (!s) return void setConflitEchec("lecture");
+      if (indexRef.current.courante !== id || avisOuverture()) return;
       // Enregistrée encore une fois ailleurs depuis l'ouverture du dialogue : il montre la nouvelle version, on choisit de nouveau.
       if (s.version !== e.serveur.version) {
         const { modele: _modele, ...fiche } = s;
@@ -4792,7 +4831,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     };
     const motif = (e: unknown) => (e instanceof Error ? e.message : String(e));
     const echec = (e: unknown) => setMessage(t("planche.sb.echec", { motif: motif(e) }));
-    const nomFichier = () => (nomAffiche(courante()).replace(/[^\p{L}\p{N}_.-]+/gu, "_").replace(/^_+|_+$/g, "") || "planche");
+    const nomFichier = () => (nomDuDessin().replace(/[^\p{L}\p{N}_.-]+/gu, "_").replace(/^_+|_+$/g, "") || "planche");
     /** Cas 2, lot 6 : le fichier importé et son rapport sont archivés tels quels en base (D-GD-29). */
     /** Fichier importé rangé tel quel en base (octets d'origine pour un STL, binaire ou ASCII), puis son rapport. */
     const archiverEchange = async (nom: string, contenu: string | Uint8Array, rapport: RapportEchange) => {
@@ -4804,9 +4843,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     /** Écrit la Planche courante sans attendre l'enregistrement automatique. */
     const ecrireCourante = async () => {
       sauvegarde.invalider();
-      const id = indexRef.current.courante;
+      const id = idAffichee();
       // Consultation d'un jalon : c'est l'état courant mis de côté qui est écrit, jamais le jalon affiché.
       const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
+      if (id === null) return modele;
       await enregistrerBrouillon(modele, id);
       envoyerServeurRef.current(id, modele);
       await enregistrerJournal(id, journalRef.current).catch(() => undefined);
@@ -4820,8 +4860,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const basculerVers = async (idx: IndexPlanches) => {
       sauvegarde.invalider();
       remplacerRef.current = true;
-      await poserIndex(idx);
-      setChargeId((n) => n + 1);
+      const bascule = ++bascules.current.demandee;
+      try {
+        await poserIndex(idx);
+      } finally {
+        // Une autre ouverture demandée entre-temps se charge à la place de celle-ci.
+        if (bascule === bascules.current.demandee) {
+          bascules.current.ecrite = bascule;
+          setChargeId((n) => n + 1);
+        }
+      }
     };
     /** (F19, lot 1) La version `s` du serveur devient la version connue de `id`, écrite ici avec son empreinte. */
     const adopterServeur = async (id: string, s: { readonly nom: string; readonly version: number; readonly modifieLe: string; readonly modele: Modele; readonly incarnation?: string }) => {
@@ -4925,11 +4973,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }
       },
       enregistrerSous: async (nom) => {
+        const attente = avisOuverture();
+        if (attente) return setMessage(attente);
+        const copie = histRef.current.present.modele;
         try {
           await ecrireCourante();
           const maintenant = new Date().toISOString();
           const idx = avecNouvelle(indexRef.current, { id: nouvelId(indexRef.current), nom, altitudeRef: courante().altitudeRef, ...(courante().altitudeQualite ? { altitudeQualite: courante().altitudeQualite } : {}), creeA: maintenant, modifieA: maintenant });
-          await enregistrerBrouillon(histRef.current.present.modele, idx.courante);
+          await enregistrerBrouillon(copie, idx.courante);
           // Chantier Axes (revue Codex de #298) : la copie garde le contexte de travail affiché — il est personnel et
           // hors du document, donc mémorisé sous l'identifiant de la nouvelle Planche.
           memoriserContexte(idx.courante, histContexteRef.current.courant);
@@ -4937,6 +4988,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           journalRef.current = ajouterEntree(journalRef.current, { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.copiee", { nom }) });
           await enregistrerJournal(idx.courante, journalRef.current).catch(() => undefined);
           // Copie : le dessin et son historique restent à l'écran, l'enregistrement suit désormais la nouvelle Planche.
+          plancheChargee.current = { id: idx.courante, brouillonDe: null };
           await poserIndex(idx);
           // Lot 7 (revue Codex de #568) : la copie part aussi sur le serveur, comme une nouvelle Planche.
           envoyerServeurRef.current(idx.courante, histRef.current.present.modele);
@@ -4947,6 +4999,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }
       },
       renommer: async (nom, altitude) => {
+        const attente = avisOuverture();
+        if (attente) return setMessage(attente);
         try {
           noter(t("planche.sb.journal.renommee", { nom }));
           await enregistrerJournal(indexRef.current.courante, journalRef.current).catch(() => undefined);
@@ -4956,7 +5010,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if (autreZero && !zeroFige) changerZero({ altitudeRef: altitude });
           versionsCompteRef.current?.signaler(indexRef.current.courante);
           // Le nouveau nom part aussi sur le serveur.
-          envoyerServeurRef.current(indexRef.current.courante, consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele);
+          if (idAffichee() === indexRef.current.courante) envoyerServeurRef.current(indexRef.current.courante, consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele);
           setMessage(`${t("planche.sb.renommee", { nom })}${zeroFige}`);
         } catch (e) {
           echec(e);
@@ -4983,11 +5037,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       partager: async () => {
         try {
           const nom = nomFichier();
-          const r = exporterIfc(histRef.current.present.modele, nomAffiche(courante()));
+          const r = exporterIfc(histRef.current.present.modele, nomDuDessin());
           const fichier = new File([r.contenu], `${nom}.ifc`, { type: "application/x-step" });
           if (typeof navigator.canShare === "function" && navigator.canShare({ files: [fichier] })) {
             try {
-              await navigator.share({ files: [fichier], title: nomAffiche(courante()) });
+              await navigator.share({ files: [fichier], title: nomDuDessin() });
               noterEmissionRef.current("IFC", fichier.name, "partage");
               setMessage(t("planche.sb.partage.ok"));
             } catch (e) {
@@ -5083,11 +5137,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }
       },
       telechargerPng: async () => {
+        const fichier = `${nomFichier()}.png`;
         const blob = await vueRef.current?.capture();
         if (blob) {
-          telechargerFichier(blob, `${nomFichier()}.png`);
+          telechargerFichier(blob, fichier);
           setEtagesEclates((v) => v && { ...v, avis: "image" });
-          noterEmissionRef.current("PNG", `${nomFichier()}.png`, "emission");
+          noterEmissionRef.current("PNG", fichier, "emission");
         }
       },
       informations: () => {
@@ -5877,7 +5932,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       chute: t("planche.decoupe.col.chute"),
       filDuFormat: t("planche.decoupe.fil-du-format"),
       suiteCoupes: texteSuiteCoupes,
-      projet: nomCourant,
+      projet: nomDuDessin(),
       pied: t("planche.decoupe.pdf.pied"),
       separateur: LANGUE_INTERFACE === "en" ? "." : ",",
     });
@@ -7900,6 +7955,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (sessionUiRef.current) return setMessage(t(cleZeroSession(sessionUiRef.current.zero, estInvite(sessionUiRef.current))));
     // Inconnu : ni changé, ni repris par Annuler comme s'il était vide.
     if (zeroNonLuRef.current()) return setMessage(t("planche.zero.non-lu.aide"));
+    const attente = avisOuverture();
+    if (attente) return setMessage(attente);
     const avant = zeroCourant();
     ecrireZeroRef.current(changes);
     const apres = zeroCourant();
@@ -7920,11 +7977,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const { altitudeQualite, ...reste } = changes;
     // Qualité retirée = écrite vide ; absente des changements, elle suit la règle de l'index (statut d'une autre valeur).
     const qualite = altitudeQualite === undefined ? {} : { altitudeQualite: altitudeQualite ?? { systemeVertical: "", statut: null } };
-    const idx = avecInfo(indexRef.current, indexRef.current.courante, { ...reste, ...qualite, modifieA: new Date().toISOString() });
+    // Annuler et Rétablir rendent le ±0,00 à la Planche dont l'historique est à l'écran.
+    const id = idDuDessin();
+    const idx = avecInfo(indexRef.current, id, { ...reste, ...qualite, modifieA: new Date().toISOString() });
     indexRef.current = idx;
     setIndexPlanches(idx);
     void enregistrerIndex(idx).catch(() => undefined);
-    versionsCompteRef.current?.signaler(idx.courante);
+    versionsCompteRef.current?.signaler(id);
     setNoteNiveau(t("planche.niveaux.note.reference"));
   };
   // Cas 2, lot 5 (n° 5) : le ±0,00 NGF unique se modifie en place dans l'Emplacement ; c'est la référence des Niveaux.
@@ -8194,7 +8253,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const coches = niveauxExport.filter((n) => !niveauxDecoches.has(n.id)).map((n) => n.id);
     return {
       ...(niveauxDecoches.size > 0 ? { niveaux: coches } : {}),
-      nom: nomCourant || "planche",
+      nom: nomDuDessin() || "planche",
       date: new Date().toISOString().slice(0, 10),
     };
   };
@@ -8228,7 +8287,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const exporterEnergie = () => {
     const r = ecrireGbxml(hist.present.modele, donneesZT, optionsGbxml());
     if (!r.ok) return;
-    telechargerFichier(new Blob([r.contenu], { type: "application/xml" }), `${(nomCourant || "planche").replace(/[\\/:*?"<>|]+/g, "-")}.xml`);
+    telechargerFichier(new Blob([r.contenu], { type: "application/xml" }), `${(nomDuDessin() || "planche").replace(/[\\/:*?"<>|]+/g, "-")}.xml`);
     setExportEnergie(false);
     setNoteLocal(t("planche.zones.export.fait", { espaces: String(r.espaces), surfaces: String(r.surfaces), ouvertures: String(r.ouvertures) }));
   };
@@ -8480,7 +8539,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return;
       }
       setErreurPlan(null);
-      const fichier = `${nomCourant.replace(/[^\p{L}\p{N}_.-]+/gu, "_").replace(/^_+|_+$/g, "") || "planche"}${optionsPlan.source === "perspective" ? "-perspective" : `-1-${optionsPlan.echelle}`}.svg`;
+      const fichier = `${nomDuDessin().replace(/[^\p{L}\p{N}_.-]+/gu, "_").replace(/^_+|_+$/g, "") || "planche"}${optionsPlan.source === "perspective" ? "-perspective" : `-1-${optionsPlan.echelle}`}.svg`;
       telechargerFichier(new Blob([a.svg], { type: "image/svg+xml;charset=utf-8" }), fichier);
       noterEmissionRef.current("SVG", fichier, "emission");
       setNotePlan(t("planche.plan.note.exporte", { fichier }));
@@ -9339,7 +9398,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!ids.length || readOnly) return;
     extractionRef.current = ids;
     setAttenteNomExtrait(true);
-    setTexte({ texte: t("planche.references.planche.extraire.propose", { nom: nomCourant }), statut: "frappe" });
+    setTexte({ texte: t("planche.references.planche.extraire.propose", { nom: nomDuDessin() }), statut: "frappe" });
     setMessage(t("planche.references.planche.extraire.taper-nom"));
     requestAnimationFrame(() => champMesures.current?.select());
   };
@@ -9702,11 +9761,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!disponibiliteCommandeConsultation(id).disponible) return;
     setPanneau("consultations");
     if (id === "creer-lien") {
+      const attente = avisOuverture();
+      if (attente) return setErreurLien(attente);
       const copie = figerDossierConsultation(hist.present.modele, { revision: crypto.randomUUID(), rubriques: dossierC3.rubriques });
       if (!copie) return setErreurLien(t("planche.consultation.erreur.serveur"));
       setEnvoiLien(true);
       setErreurLien(null);
-      void creerLien({ nom: dossierC3.nom.trim() || nomCourant, modele: copie, echeance: echeanceLien || null, mesure: mesureLien })
+      void creerLien({ nom: dossierC3.nom.trim() || nomDuDessin(), modele: copie, echeance: echeanceLien || null, mesure: mesureLien })
         .then((l) => {
           if (!actuel()) return;
           setLiensConsultation((x) => [l, ...x]);
@@ -11066,7 +11127,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     });
   };
   // ——— Cas 2, lot 6 : échanges (export préparé, fichier natif et image, collage d'un tracé).
-  const nomFichierPlanche = () => nomCourant.replace(/[^\p{L}\p{N}_.-]+/gu, "_").replace(/^_+|_+$/g, "") || "planche";
+  const nomFichierPlanche = () => nomDuDessin().replace(/[^\p{L}\p{N}_.-]+/gu, "_").replace(/^_+|_+$/g, "") || "planche";
   const exportPrepare = useMemo(() => {
     if (panneau !== "echange-export") return null;
     const m = hist.present.modele;
@@ -11088,7 +11149,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             : t("planche.export.coordonnees.modele");
     // F15, lot 4b : glTF binaire (octets) ; les autres formats sont du texte.
     const g = formatExport === "glb" ? exporterGltf(p.modele, nom) : null;
-    const r = g ?? (formatExport === "ifc" ? exporterIfc(p.modele, nomCourant) : formatExport === "obj" ? exporterObj(p.modele, nom, choix === "modele" ? undefined : `unités : ${c.unite}, ${coordonnees}`) : exporterStl(p.modele, nom));
+    const r = g ?? (formatExport === "ifc" ? exporterIfc(p.modele, nomDuDessin()) : formatExport === "obj" ? exporterObj(p.modele, nom, choix === "modele" ? undefined : `unités : ${c.unite}, ${coordonnees}`) : exporterStl(p.modele, nom));
     const contenu: string | Uint8Array = g ? g.octets : (r as { contenu: string }).contenu;
     const fabricant = COMMANDES_FABRICANT.find((x) => x.id === "import-fabricant");
     const commandeGltf = COMMANDES_ECHANGE.find((x) => x.id === "exporter-gltf");
@@ -11119,7 +11180,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setMessage(t("planche.echange.export.ok", { format: formatExport.toUpperCase(), objets: String(l.ecrits ?? 0), omis: String(l.omis ?? 0), unite: x.ecrit.unite, repere: x.ecrit.origine ? `${x.ecrit.repere} (${x.ecrit.origine})` : x.ecrit.repere, fichier: `${base}.rapport.txt` }) + verso + nonMesurables);
   };
   const exporterNatif = () => {
-    const e = enveloppeNatif(serialiserBrouillon(histRef.current.present.modele), nomCourant, new Date());
+    const e = enveloppeNatif(serialiserBrouillon(histRef.current.present.modele), nomDuDessin(), new Date());
     const fichier = `${nomFichierPlanche()}${EXTENSION_NATIF}`;
     telechargerFichier(new Blob([e.contenu], { type: "application/json;charset=utf-8" }), fichier);
     noterEmissionRef.current(EXTENSION_NATIF, fichier, "emission");
@@ -11262,11 +11323,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const cadreSc=panneau==="scenes"&&imagesScenesOuvertes;
   const dimensionsCadre=cadreSc?dimensionsScenes:tailleImage;
   const cadreImage = panneau === "natif-image" || cadreSc ? (vueRef.current?.cadreImage(dimensionsCadre.largeur,dimensionsCadre.hauteur)??null) : null;
-  const planImagesScenes=planifierImagesScenes(hist.present.modele,nomCourant,reglagesImagesScenes);
+  const planImagesScenes=planifierImagesScenes(hist.present.modele,nomDuDessin(),reglagesImagesScenes);
   const capturerImagesScenes=async (m:Modele, config:ReglagesImagesScenes, signal:AbortSignal) => {
     const v=vueRef.current;
     if(!v)throw Error(t("planche.f14.3.capture"));
-    const plan=planifierImagesScenes(m,nomCourant,config);
+    const plan=planifierImagesScenes(m,nomDuDessin(),config);
     if(!plan.ok)throw Error(t(`planche.f14.3.refus.${plan.motif}`));
     const d=DEFINITIONS_IMAGES_SCENES[config.definition];
     const feuille=config.filigrane&&config.feuille?m.annotations?.feuilles?.[config.feuille]:null;
@@ -11308,7 +11369,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if(controleImagesScenes.current)return;
     try{
       const fichiers=await produireImagesScenes(histRef.current.present.modele,reglagesImagesScenes);
-      const nom=`${segmentFichier(nomCourant)}-scenes.zip`;
+      const nom=`${segmentFichier(nomDuDessin())}-scenes.zip`;
       telechargerFichier(new Blob([ecrireZip(fichiers,new Date()) as BlobPart],{type:"application/zip"}),nom);
       setMessage(t("planche.f14.3.termine"));
     }catch(e){setErreurImagesScenes(e instanceof Error?e.message:t("planche.f14.3.capture"));}
@@ -11350,6 +11411,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const infoCourante = plancheDe(indexPlanches);
   const [registre, setRegistre] = useState<RegistreVersions>(() => registreVide());
   const registreRef = useRef(registre);
+  /** Planche dont `registreRef` tient le registre : à l'ouverture d'une autre, il reste le précédent le temps de la lecture. */
+  const registreDeRef = useRef<string | null>(null);
   /** Où en est le contenu de chaque jalon sur le compte, pour la Planche `planche`. */
   const [sortsJalons, setSortsJalons] = useState<{ readonly planche: string; readonly sorts: ReadonlyMap<string, SortJalon> } | null>(null);
   if (!versionsCompteRef.current)
@@ -11358,6 +11421,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       info: (id) => indexRef.current.planches.find((p) => p.id === id),
       registreChange: (id, r) => {
         if (id !== indexRef.current.courante) return;
+        registreDeRef.current = id;
         registreRef.current = r;
         setRegistre(r);
       },
@@ -11375,7 +11439,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         // ±0,00 venu du compte sur la Planche ouverte : noté dans son journal, jamais changé sans trace.
         if (id !== idx.courante || a.altitudeRef === b.altitudeRef) return;
         const valeur = (x: number | null) => (x === null ? t("planche.sb.info.niveau.aucun") : `${String(x).replace(".", SEPARATEUR_DECIMAL)} m`);
-        journalRef.current = ajouterEntree(journalRef.current, { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.zero-compte", { avant: valeur(a.altitudeRef), apres: valeur(b.altitudeRef) }) });
+        const entree = { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.zero-compte", { avant: valeur(a.altitudeRef), apres: valeur(b.altitudeRef) }) };
+        // Pendant l'ouverture, le journal en mémoire est celui d'une autre Planche : celui-ci s'écrit à part.
+        if (idAffichee() !== id) return void chargerJournal(id).then((j) => enregistrerJournal(id, ajouterEntree(j, entree))).catch(() => undefined);
+        journalRef.current = ajouterEntree(journalRef.current, entree);
         void enregistrerJournal(id, journalRef.current).catch(() => undefined);
       },
     });
@@ -11404,6 +11471,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     poserLectureZero(plancheCourante);
     const lu = (r: RegistreVersions) => {
       if (annule) return;
+      registreDeRef.current = plancheCourante;
       registreRef.current = r;
       setRegistre(r);
       setJalonChoisi(null);
@@ -11417,15 +11485,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       annule = true;
     };
   }, [plancheCourante]);
-  /** Registre de la Planche courante : à l'écran et dans ce navigateur. */
+  const rangerRegistre = (id: string, r: RegistreVersions) => enregistrerRegistre(id, r).then(
+    () => versionsCompteRef.current?.signaler(id),
+    (e: unknown) => setMessage(t("planche.sb.echec", { motif: e instanceof Error ? e.message : String(e) })),
+  );
+  /** Registre tenu en mémoire : à l'écran et dans ce navigateur, sous la Planche à laquelle il appartient. */
   const poserRegistre = (r: RegistreVersions) => {
     registreRef.current = r;
     setRegistre(r);
-    const id = indexRef.current.courante;
-    enregistrerRegistre(id, r).then(
-      () => versionsCompteRef.current?.signaler(id),
-      (e: unknown) => setMessage(t("planche.sb.echec", { motif: e instanceof Error ? e.message : String(e) })),
-    );
+    void rangerRegistre(registreDeRef.current ?? indexRef.current.courante, r);
+  };
+  /** Change le registre de la Planche `id`, qu'il soit celui en mémoire ou, pendant une ouverture, encore sur le disque. */
+  const changerRegistre = (id: string, f: (r: RegistreVersions) => RegistreVersions) => {
+    if (registreDeRef.current === id) return poserRegistre(f(registreRef.current));
+    void chargerRegistre(id).catch(() => registreVide()).then((r) => (registreDeRef.current === id ? poserRegistre(f(registreRef.current)) : rangerRegistre(id, f(r))));
   };
   const idVersion = (prefixe: string) => `${prefixe}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   // n° 62 : chaque fichier émis ou partagé est noté ; la pièce est le jalon dont l'empreinte est celle du modèle émis,
@@ -11433,9 +11506,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   noterEmissionRef.current = (format, fichier, genre) => {
     const m = histRef.current.present.modele;
     const empreinte = empreinteModele(m);
-    const r = registreRef.current;
-    const jalon = r.jalons.find((j) => j.empreinte === empreinte) ?? null;
-    poserRegistre(noterEmission(r, { id: idVersion("e"), date: new Date().toISOString(), jalon: jalon?.nom ?? null, indice: revisionDe(m)?.indice ?? "", format, fichier, genre }));
+    const emission = { id: idVersion("e"), date: new Date().toISOString(), indice: revisionDe(m)?.indice ?? "", format, fichier, genre };
+    changerRegistre(idDuDessin(), (r) => noterEmission(r, { ...emission, jalon: r.jalons.find((j) => j.empreinte === empreinte)?.nom ?? null }));
   };
 
   /** Changements de Planche propres au lot 7 (variante, brouillon) : mêmes écritures que le menu Fichier. */
@@ -11448,12 +11520,21 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const basculerVers = async (idx: IndexPlanches) => {
       sauvegarde.invalider();
       remplacerRef.current = true;
-      await poserIndex(idx);
-      setChargeId((n) => n + 1);
+      const bascule = ++bascules.current.demandee;
+      try {
+        await poserIndex(idx);
+      } finally {
+        // Une autre ouverture demandée entre-temps se charge à la place de celle-ci.
+        if (bascule === bascules.current.demandee) {
+          bascules.current.ecrite = bascule;
+          setChargeId((n) => n + 1);
+        }
+      }
     };
     const ecrire = async () => {
       sauvegarde.invalider();
-      const id = indexRef.current.courante;
+      const id = idAffichee();
+      if (id === null) return;
       const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
       await enregistrerBrouillon(modele, id);
       envoyerServeurRef.current(id, modele);
@@ -11497,6 +11578,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }
       },
       essayer: async () => {
+        const attente = avisOuverture();
+        if (attente) return setMessage(attente);
         try {
           const info = plancheDe(indexRef.current);
           const nomPlanche = nomAffiche(info);
@@ -11507,11 +11590,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }
       },
       appliquer: async () => {
+        const attente = avisOuverture();
+        if (attente) return setMessage(attente);
         const o = brouillonOuvert();
         if (!o) return;
         try {
           sauvegarde.invalider();
-          appliquerApresRef.current = histRef.current.present.modele;
+          appliquerApresRef.current = { id: o.orig, modele: histRef.current.present.modele };
           await retirer(o.b.id);
           await basculerVers(avecCourante(sansPlanche(indexRef.current, o.b.id), o.orig));
           setMessage(t("planche.brouillon.applique", { nom: o.nom }));
@@ -11607,6 +11692,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (readOnly) return setMessage(t("planche.lecture.message"));
     if (!nom.trim()) return setMessage(t("planche.version.jalon-nom-requis"));
     const planche = indexRef.current.courante;
+    // Le jalon fige le dessin à l'écran dans le registre de la Planche ouverte : les deux doivent être les siens.
+    const attente = avisOuverture() ?? (registreDeRef.current === planche ? null : t("planche.sb.en-ouverture", { nom: nomCourant }));
+    if (attente) return setMessage(attente);
     try {
       const r = poserJalon(registreRef.current, histRef.current.present.modele, { nom, date: new Date().toISOString(), id: idVersion("j") });
       enregistrerContenuJalon(planche, r.jalon.id, r.contenu).then(
@@ -12542,7 +12630,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       editionAgentsRef.current.version===d.version&&indexRef.current.courante===planche&&histRef.current.present.modele===m&&
       vueRef.current===vue&&panneauRef.current==="agents"&&Date.now()<d.expiration&&
       nomAffiche(plancheDe(indexRef.current,planche)).slice(0,BORNES_PLANCHE_SERVEUR.nom)===nom;
-    if(readOnly||sessionUi!==null||!vue||!actuelle())return refuse;
+    if(avisOuverture()||readOnly||sessionUi!==null||!vue||!actuelle())return refuse;
     const suivi=await lireSuivi();
     if(suivi.versions[planche]!==d.version||suivi.empreintes?.[planche]!==await empreinteDessin(m,nom)||!actuelle())return refuse;
     if(d.type==="selection"){
@@ -14347,7 +14435,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setCalculScene(true);
     setErreurScene(null);
     try {
-      const scene = preparerScenePresentation(m, { nom: nomCourant || "Planche" });
+      const scene = preparerScenePresentation(m, { nom: nomDuDessin() || "Planche" });
       const taille = async (s: ScenePresentation["complete"]) => (compresser ? (await compresserSceneMeshopt(s)).byteLength : glbDeScene(s).byteLength);
       const tailles = { complete: await taille(scene.complete), allegee: await taille(scene.allegee) };
       if (jeton !== jetonSceneRef.current) return;
@@ -14385,7 +14473,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const executerLecteur = () => {
     if (!disponibiliteCommandeLecteur().disponible) return;
-    const scene = scenePresValide?.scene ?? preparerScenePresentation(hist.present.modele, { nom: nomCourant || "Planche" });
+    const scene = scenePresValide?.scene ?? preparerScenePresentation(hist.present.modele, { nom: nomDuDessin() || "Planche" });
     const charger = (v: "complete" | "allegee") => compresserSceneMeshopt(v === "allegee" ? scene.allegee : scene.complete);
     const tactile = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
     const telephone = window.innerWidth < LARGEUR_TELEPHONE;
@@ -14456,11 +14544,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Publication figée : les deux scènes compressées (meshopt), l'ambiance, les sons (si l'interrupteur Son est allumé), le soleil. */
   const construirePublication = async (): Promise<PublicationPresentation> => {
     const m = hist.present.modele;
-    const scene = scenePresValide?.scene ?? preparerScenePresentation(m, { nom: nomCourant || "Planche" });
+    const scene = scenePresValide?.scene ?? preparerScenePresentation(m, { nom: nomDuDessin() || "Planche" });
     const [complete, allegee] = await Promise.all([compresserSceneMeshopt(scene.complete), compresserSceneMeshopt(scene.allegee)]);
     const r = reglagesPresentationDe(m);
     const ambiance = ambiancePubliee(r.ambiance);
-    return { format: FORMAT_PUBLICATION, nom: (nomPub ?? nomCourant).trim() || "Planche", scenes: { complete: versBase64(complete), allegee: versBase64(allegee) }, ambiance, sons: ambiance.son ? (r.sons ?? {}) : {}, soleil: ambiance.environnement ? soleilDeLaVue() : null };
+    return { format: FORMAT_PUBLICATION, nom: (nomPub ?? nomDuDessin()).trim() || "Planche", scenes: { complete: versBase64(complete), allegee: versBase64(allegee) }, ambiance, sons: ambiance.son ? (r.sons ?? {}) : {}, soleil: ambiance.environnement ? soleilDeLaVue() : null };
   };
   const copierLienPub = (jeton: string) => {
     const adresse = adressePresentation(jeton, window.location.origin);
@@ -14489,6 +14577,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return;
     }
     if (id !== "envoyer-publication") return;
+    const attente = avisOuverture();
+    if (attente) return setErreurPub(attente);
     setCalculPub(true);
     setErreurPub(null);
     void (async () => {
@@ -14584,7 +14674,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [scenesExcluesVis, setScenesExcluesVis] = useState<ReadonlySet<string>>(() => new Set());
   const [noteVis, setNoteVis] = useState<string | null>(null);
   const scenesVis = useMemo(() => Object.values(hist.present.modele.annotations?.scenes ?? {}).map((s) => ({ id: s.id, nom: s.nom })), [hist.present.modele]);
-  const optionsVis = (maintenant: Date) => ({ nom: nomCourant, balises: balisesVis, scenes: scenesVis.filter((s) => !scenesExcluesVis.has(s.id)).map((s) => s.id), maintenant });
+  const optionsVis = (maintenant: Date) => ({ nom: nomDuDessin(), balises: balisesVis, scenes: scenesVis.filter((s) => !scenesExcluesVis.has(s.id)).map((s) => s.id), maintenant });
   const trianglesVis = useMemo(() => (panneau === "visionneuse" ? trianglesVisionneuse(hist.present.modele) : 0), [panneau, hist.present.modele]);
   const resumeVis = useMemo(() => {
     if (panneau !== "visionneuse") return null;
@@ -14617,7 +14707,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const tactile = (racineRef.current?.ownerDocument.defaultView ?? window).matchMedia("(pointer: coarse)").matches;
         if (tactile && typeof navigator.canShare === "function" && navigator.canShare({ files: [fichier] })) {
           try {
-            await navigator.share({ files: [fichier], title: nomCourant });
+            await navigator.share({ files: [fichier], title: nomDuDessin() });
             noterEmissionRef.current("HTML", fichier.name, "partage");
             setNoteVis(t("planche.visionneuse.note.partage", valeurs));
           } catch (e) {
@@ -14661,16 +14751,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const nomsSortiesLot = (): { sortie: SortieLot; nom: string; feuille?: Feuille }[] =>
     ordreSorties.filter((x) => sortiesLot.has(x)).flatMap((x): { sortie: SortieLot; nom: string; feuille?: Feuille }[] => {
       const jeu = nomJeuLot || t("planche.lot.jeu");
-      if (x === "ifc") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "modele.ifc") }];
-      if (x === "dxf") return feuillesListe.map((f) => ({ sortie: x, nom: nomSortie(nomCourant, jeu, suffixeFeuille(f)), feuille: f }));
-      if (x === "pdf") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "feuilles.pdf") }];
-      if (x === "csv") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "debit.csv") }];
-      if(x==="images-scenes")return planImagesScenes.ok?planImagesScenes.lignes.map(l=>({sortie:x,nom:nomSortie(nomCourant,jeu,`scenes-${l.nom}`)})):[];
+      if (x === "ifc") return [{ sortie: x, nom: nomSortie(nomDuDessin(), jeu, "modele.ifc") }];
+      if (x === "dxf") return feuillesListe.map((f) => ({ sortie: x, nom: nomSortie(nomDuDessin(), jeu, suffixeFeuille(f)), feuille: f }));
+      if (x === "pdf") return [{ sortie: x, nom: nomSortie(nomDuDessin(), jeu, "feuilles.pdf") }];
+      if (x === "csv") return [{ sortie: x, nom: nomSortie(nomDuDessin(), jeu, "debit.csv") }];
+      if(x==="images-scenes")return planImagesScenes.ok?planImagesScenes.lignes.map(l=>({sortie:x,nom:nomSortie(nomDuDessin(),jeu,`scenes-${l.nom}`)})):[];
 
-      return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "vue.png") }];
+      return [{ sortie: x, nom: nomSortie(nomDuDessin(), jeu, "vue.png") }];
     });
-  const optionsLot = (date: Date) => ({ jeu: nomJeuLot, planche: nomCourant, empreinteModele: empreinteModele(hist.present.modele), destinataire: destinataireLot, date });
-  const apercuLot = useMemo(() => (panneau === "lot-echange" ? { texte: apercuManifeste(nomsSortiesLot().map((x) => ({ nom: x.nom, empreinte: null })), optionsLot(new Date())), archive: nomArchive(nomCourant, nomJeuLot || t("planche.lot.jeu"), new Date()) } : null),
+  const optionsLot = (date: Date) => ({ jeu: nomJeuLot, planche: nomDuDessin(), empreinteModele: empreinteModele(hist.present.modele), destinataire: destinataireLot, date });
+  const apercuLot = useMemo(() => (panneau === "lot-echange" ? { texte: apercuManifeste(nomsSortiesLot().map((x) => ({ nom: x.nom, empreinte: null })), optionsLot(new Date())), archive: nomArchive(nomDuDessin(), nomJeuLot || t("planche.lot.jeu"), new Date()) } : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [panneau, hist.present.modele, nomJeuLot, sortiesLot, destinataireLot, nomCourant, feuillesListe.length, reglagesImagesScenes]);
   const detailsLot: Partial<Record<SortieLot, string>> = {
@@ -14684,6 +14774,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return { id: l.id, date: `${d.jour} ${d.heure}`, jeu: l.jeu, destinataire: l.destinataire ?? t("planche.lot.registre.non-renseigne"), manifeste: empreinteLot(l.manifeste) };
   });
   const emettreLot = async () => {
+    const planche = idDuDessin();
     const m = histRef.current.present.modele;
     const date = new Date();
     const fichiers: FichierLot[] = [];
@@ -14699,7 +14790,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (x.sortie === "ifc") {
         const bloquant = controlerIfc().find((c) => c.niveau === "bloquant");
         if (bloquant) return refuser(t("planche.lot.erreur.ifc", { motif: t(`planche.ifc.controle.${bloquant.cle}` as CleMessage, { nombre: String(bloquant.nombre ?? 0), noms: bloquant.noms ?? "" }) }));
-        const ifc = exporterIfcStructure(m, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomCourant || "planche", maintenant: date, reference: referenceIfc, qualiteReference: altitudeIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
+        const ifc = exporterIfcStructure(m, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomDuDessin() || "planche", maintenant: date, reference: referenceIfc, qualiteReference: altitudeIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
         if (!relireIfcStructure(ifc, schemaIfc, ifc.contenu).identique) return refuser(t("planche.lot.erreur.ifc-relecture"));
         fichiers.push({ sortie: "ifc", nom: x.nom, donnees: texte(ifc.contenu), details: `${schemaIfc}, ${ifc.georef ? "géoréférencé" : "non géoréférencé"}, ${ifc.objets} objets` });
       } else if (x.sortie === "dxf") {
@@ -14729,17 +14820,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     if(sortiesLot.has("images-scenes")){
       const images=await produireImagesScenes(m,reglagesImagesScenes);
-      for(const image of images)fichiers.push({sortie:"images-scenes",nom:nomSortie(nomCourant,nomJeuLot,`scenes-${image.nom}`),donnees:image.donnees,details:t("planche.lot.sortie.images-scenes")});
+      for(const image of images)fichiers.push({sortie:"images-scenes",nom:nomSortie(nomDuDessin(),nomJeuLot,`scenes-${image.nom}`),donnees:image.donnees,details:t("planche.lot.sortie.images-scenes")});
     }
     const r = ecrireLot(fichiers, optionsLot(date));
     if (!r.ok) return refuser(t(`planche.lot.erreur.${r.erreur}`));
     telechargerFichier(new Blob([r.lot.octets as BlobPart], { type: "application/zip" }), r.lot.archive);
     const idJeu = jeuLot || idVersion("j");
-    let reg = enregistrerJeu(registreRef.current, { id: idJeu, nom: nomJeuLot, sorties: [...sortiesLot] });
-    reg = noterLot(reg, { id: idVersion("l"), date: date.toISOString(), jeu: nomJeuLot, destinataire: destinataireLot || null, archive: r.lot.archive, manifeste: r.lot.empreinteManifeste, fichiers: r.lot.fichiers });
-    poserRegistre(reg);
+    const noterCeLot = (x: RegistreVersions) => noterLot(enregistrerJeu(x, { id: idJeu, nom: nomJeuLot, sorties: [...sortiesLot] }), { id: idVersion("l"), date: date.toISOString(), jeu: nomJeuLot, destinataire: destinataireLot || null, archive: r.lot.archive, manifeste: r.lot.empreinteManifeste, fichiers: r.lot.fichiers });
+    changerRegistre(planche, noterCeLot);
     noterEmissionRef.current("ZIP", r.lot.archive, "emission");
-    setJeuLot(reg.jeux?.find((j) => j.nom === nomJeuLot.replace(/\s+/g, " ").trim())?.id ?? idJeu);
+    setJeuLot(registreRef.current.jeux?.find((j) => j.nom === nomJeuLot.replace(/\s+/g, " ").trim())?.id ?? idJeu);
     setErreurLot(null);
     setNoteLot(t("planche.lot.note", { jeu: nomJeuLot.trim(), archive: r.lot.archive, fichiers: String(r.lot.fichiers), manifeste: empreinteLot(r.lot.empreinteManifeste) }));
   };
@@ -16950,8 +17040,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setIndexPlanches(idx);
     await enregistrerIndex(idx);
   };
-  /** Entre dans une session : dessin enregistré relu, canal ouvert. `nouvellePlanche` : le dessin s'ouvre dans une Planche à part. */
-  const entrerSession = async (projet: ProjetDessin, sessionId: string, nouvellePlanche: boolean) => {
+  /** Entre dans une session : dessin enregistré relu, canal ouvert. `planche` : celle de l'hôte ; `null`, le dessin s'ouvre dans une Planche à part. */
+  const entrerSession = async (projet: ProjetDessin, sessionId: string, planche: string | null) => {
     const r = await apiSession.lire(projet.id, sessionId);
     if (r.genre !== "ok") return setSesErreur(motifRefus(r));
     const base = lireDessinDeDepart(r.valeur.modeleBase);
@@ -16991,9 +17081,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }, lirePositionAnnoncee(r.valeur.position));
     // ±0,00 de l'hôte, le même pour tous : inscrit sur la copie de l'invité, puis figé pendant la session.
     const zero = lireZeroSession(r.valeur.zero);
-    if (nouvellePlanche) await actionsMenu.creer(t("planche.session.planche", { nom: r.valeur.session.nom }), zero?.altitude ?? null, suivi.dessin, zero ?? undefined, true);
+    if (planche !== null && indexRef.current.courante !== planche) return false;
+    if (planche === null) await actionsMenu.creer(t("planche.session.planche", { nom: r.valeur.session.nom }), zero?.altitude ?? null, suivi.dessin, zero ?? undefined, true);
     else if (zero && !memeZero(zeroCourant(), etatDuZero(zero))) ecrireZeroRef.current(etatDuZero(zero));
     await marquerSession();
+    // La session écrit dans le dessin à l'écran et l'envoie : elle ne commence qu'une fois sa Planche affichée.
+    const plancheDeSession = planche ?? indexRef.current.courante;
+    await ouvertureFinie();
+    if (indexRef.current.courante !== plancheDeSession || avisOuverture()) {
+      setSesErreur(indexRef.current.courante !== plancheDeSession ? t("planche.session.planche-changee") : avisOuverture());
+      return false;
+    }
     suiviSessionRef.current?.arreter();
     suiviSessionRef.current = suivi;
     const plancheLocale = indexRef.current.courante;
@@ -17009,7 +17107,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     canalSessionRef.current = canal;
     canal.rejoindre(sessionId);
     if (r.valeur.session.hoteId !== undefined) void chargerMembresSession(projet.id);
-    if (!nouvellePlanche) poserDessinSession(suivi.dessin, []);
+    if (planche !== null) poserDessinSession(suivi.dessin, []);
     return true;
   };
   const chargerMembresSession = async (projet: string) => {
@@ -17266,17 +17364,24 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!projet || sesOccupe) return;
     // Le ±0,00 part aux invités puis se fige : inconnu, il ne part pas comme « non déclaré ».
     if (zeroNonLuRef.current()) return setSesErreur(t("planche.zero.non-lu.aide"));
+    const attente = avisOuverture();
+    if (attente) return setSesErreur(attente);
     setSesOccupe(true);
     setSesErreur(null);
     try {
+      const planche = indexRef.current.courante;
       const nom = nomAffiche(plancheDe(indexRef.current));
       const zero = zeroCourant();
-      const r = await apiSession.ouvrir(projet.id, { plancheId: indexRef.current.courante, nom: nom.slice(0, 120), modele: histRef.current.present.modele, requestId: nouvelIdRequete("ouvrir"), zero: zeroAEnvoyer(zero.altitudeRef, zero.altitudeQualite) });
+      const r = await apiSession.ouvrir(projet.id, { plancheId: planche, nom: nom.slice(0, 120), modele: histRef.current.present.modele, requestId: nouvelIdRequete("ouvrir"), zero: zeroAEnvoyer(zero.altitudeRef, zero.altitudeQualite) });
       if (r.genre !== "ok") return setSesErreur(motifRefus(r));
-      if (await entrerSession(projet, r.valeur.session.id, false)) {
+      if (indexRef.current.courante === planche && await entrerSession(projet, r.valeur.session.id, planche)) {
         const note = t("planche.session.ouverte", { nom: r.valeur.session.nom });
         setSesNote(note);
         setMessage(note);
+      } else if (indexRef.current.courante !== planche) {
+        // Une autre Planche a été ouverte pendant la demande : la session ne s'ouvre pas sur elle, et ne reste pas ouverte.
+        await apiSession.clore(projet.id, r.valeur.session.id);
+        setSesErreur((x) => x ?? t("planche.session.planche-changee"));
       }
     } finally {
       setSesOccupe(false);
@@ -17287,7 +17392,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setSesOccupe(true);
     setSesErreur(null);
     try {
-      if (await entrerSession(x.projet, x.session.id, true)) {
+      if (await entrerSession(x.projet, x.session.id, null)) {
         const note = t("planche.session.rejointe", { nom: x.session.nom, planche: t("planche.session.planche", { nom: x.session.nom }) });
         setSesNote(note);
         setMessage(note);
@@ -17331,7 +17436,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
   };
   const verifierPropositionAgent=(p:PropositionAgentLue):"perimee"|"indisponible"|null=>{
-    if(readOnly||dansRef.current||Date.now()>=p.expiration||(sessionUi&&(sessionUi.droit!=="dessine"||sessionUi.moi!==sessionUi.session.hoteId||sessionUi.session.plancheId!==indexRef.current.courante)))return "indisponible";
+    if(avisOuverture()||readOnly||dansRef.current||Date.now()>=p.expiration||(sessionUi&&(sessionUi.droit!=="dessine"||sessionUi.moi!==sessionUi.session.hoteId||sessionUi.session.plancheId!==indexRef.current.courante)))return "indisponible";
     const m=histRef.current.present.modele;
     if(p.perimee||p.base!==empreintePropositionPlanche(m))return "perimee";
     return null;
@@ -18884,7 +18989,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         {courseSolaireCalc && <DiagrammeCourseSolaire resultat={courseSolaireCalc} reference={referenceNiveaux} systemeVertical={systemeVerticalZero} onFermer={() => setCourseSolaireCalc(null)} />}
         {consultation ? (
           <div className="planche-bandeau-version planche-bandeau-consultation" role="status" data-planche-consultation={consultation.jalon?.id ?? "courante"}>
-            {t("planche.lecture.bandeau", { quoi: consultation.jalon ? t("planche.lecture.jalon", { nom: consultation.jalon.nom, indice: consultation.jalon.indice ? ` (${consultation.jalon.indice})` : "" }) : `« ${nomCourant} »` })} · {afficherRaccourci(raccourciConsultation)}
+            {t("planche.lecture.bandeau", { quoi: consultation.jalon ? t("planche.lecture.jalon", { nom: consultation.jalon.nom, indice: consultation.jalon.indice ? ` (${consultation.jalon.indice})` : "" }) : `« ${nomDuDessin()} »` })} · {afficherRaccourci(raccourciConsultation)}
           </div>
         ) : (
           originalBrouillon && (
@@ -19172,6 +19277,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           lecture={readOnly || sessionUi !== null || dans !== undefined}
           exporter={() => {
             if (readOnlyRef.current || sessionUiRef.current || dansRef.current || panneauRef.current !== "blender") return null;
+            if (avisOuverture()) throw new ErreurBlender("portee");
             const scene = preparerExport(histRef.current.present.modele, {masques:false, balises:[]});
             const g = exporterGltf(scene.modele, "Planche Fadi");
             return g.triangles > 0 ? g.octets : null;
@@ -20557,7 +20663,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 tailleFichier={tailleFichierPub}
                 sortie={sortiePub}
                 onSortie={setSortiePub}
-                nom={nomPub ?? nomCourant}
+                nom={nomPub ?? nomDuDessin()}
                 onNom={setNomPub}
                 echeance={echeancePub}
                 onEcheance={setEcheancePub}
@@ -21241,7 +21347,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                     ? { original: nomAffiche(originalBrouillon), commence: infoCourante.creeA, ajoutes: changementsBrouillon?.ajoutes.length ?? 0, modifies: changementsBrouillon?.modifies.length ?? 0, supprimes: changementsBrouillon?.supprimes.length ?? 0 }
                     : null
                 }
-                nomPlanche={nomCourant}
+                nomPlanche={nomDuDessin()}
                 lecture={readOnly}
                 onEssayer={() => void actionsVersions.essayer()}
                 onAppliquer={() => void actionsVersions.appliquer()}
