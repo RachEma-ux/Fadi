@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { construireSolVisite, type FaceObstacle } from "./sol-visite.js";
+import { contoursCellules, construireSolVisite, type FaceObstacle } from "./sol-visite.js";
 import { v3, type Vec3 } from "./vecteur.js";
 
 const rect = (x: number, y: number, l: number, p: number, z = 0): Vec3[] => [v3(x, y, z), v3(x + l, y, z), v3(x + l, y + p, z), v3(x, y + p, z)];
@@ -64,5 +64,22 @@ describe("sol praticable d'un étage", () => {
 
   it("rend null sans surface", () => {
     expect(construireSolVisite(0, oeil, [], [])).toBeNull();
+  });
+});
+
+describe("contours de cellules", () => {
+  const g = { x0: 1, y0: 2, nx: 4, ny: 4 };
+  const aire = (b: readonly { readonly x: number; readonly y: number }[]) => b.reduce((s, p, i) => s + p.x * b[(i + 1) % b.length]!.y - b[(i + 1) % b.length]!.x * p.y, 0) / 2;
+
+  it("rend l'extérieur et le trou, sans point au milieu d'un côté", () => {
+    const boucles = contoursCellules(g, (i) => i !== 5);
+    expect(boucles.map((b) => b.length)).toEqual([4, 4]);
+    expect(boucles.map(aire).sort((a, b) => a - b).map((a) => Math.round(a * 100))).toEqual([-1, 16]);
+  });
+
+  it("garde l'aire de deux cellules qui se touchent par un coin", () => {
+    const boucles = contoursCellules(g, (i) => i === 0 || i === 5);
+    expect(Math.round(boucles.reduce((s, b) => s + aire(b), 0) * 100)).toBe(2);
+    expect(contoursCellules(g, () => false)).toEqual([]);
   });
 });

@@ -4356,6 +4356,7 @@ export class VuePlanche {
       },
       regarder: (dx, dy) => this.regarder(dx, dy),
       direction: () => this.cible.clone().sub(this.camera.position),
+      versEcran: (p) => this.versEcran(p),
       deplacement: (pixels) => this.directionMarche().multiplyScalar(pixels * METRES_PAR_PIXEL_MARCHE),
       restaurer: () => {
         if (!this.visiteActive) return;

@@ -203,6 +203,32 @@ export function tracerGrilleSol(altitude: number, hauteurOeil: number, surfaces:
   return { altitude, x0, y0, nx, ny, sol, ecart, locaux };
 }
 
+/** Contours des cellules retenues, en boucles fermées (extérieurs et trous), sans point au milieu d'un côté droit. */
+export function contoursCellules(g: Pick<GrilleSol, "x0" | "y0" | "nx" | "ny">, dedans: (i: number) => boolean): readonly (readonly Point[])[] {
+  const { x0, y0, nx, ny } = g, large = nx + 1;
+  const est = (i: number, j: number) => i >= 0 && j >= 0 && i < nx && j < ny && dedans(j * nx + i);
+  // Côtés orientés, l'intérieur à gauche : chaque nœud a autant de départs que d'arrivées.
+  const suites = new Map<number, number[]>();
+  const poser = (a: number, b: number) => { const l = suites.get(a); if (l) l.push(b); else suites.set(a, [b]); };
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    if (!est(i, j)) continue;
+    const bas = j * large + i, haut = bas + large;
+    if (!est(i, j - 1)) poser(bas, bas + 1);
+    if (!est(i + 1, j)) poser(bas + 1, haut + 1);
+    if (!est(i, j + 1)) poser(haut + 1, haut);
+    if (!est(i - 1, j)) poser(haut, bas);
+  }
+  const boucles: Point[][] = [];
+  for (const [debut, departs] of suites) while (departs.length) {
+    const noeuds = [debut];
+    let ici = departs.pop()!;
+    while (ici !== debut) { noeuds.push(ici); ici = suites.get(ici)!.pop()!; }
+    const coins = noeuds.filter((c, k) => c - noeuds.at(k - 1)! !== noeuds[(k + 1) % noeuds.length]! - c);
+    boucles.push(coins.map((c) => ({ x: x0 + (c % large) * PAS, y: y0 + Math.floor(c / large) * PAS })));
+  }
+  return boucles;
+}
+
 /** Une cellule où le visiteur peut se tenir. */
 export const celluleLibre = (g: GrilleSol, i: number): boolean => g.sol[i] !== 0 && g.ecart[i]! >= DEGAGEMENT;
 
