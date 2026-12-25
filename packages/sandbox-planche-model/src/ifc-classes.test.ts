@@ -128,6 +128,7 @@ describe("F16 lot 0 : classe IFC de chaque objet", () => {
       typesMurs: 0,
       choisies: {},
       proprietes: { jeux: 0, objets: 0, proprietes: 0, nonEvaluees: 0 },
+      quantites: { objets: 3, nonEvalues: 0, recus: 0 },
       classifications: { tables: 0, objets: 0 },
       escaliersSansVolees: 0,
       escaliersDecomposables: 0,

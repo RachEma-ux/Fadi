@@ -15,7 +15,7 @@
  * - Contrôle avant émission : constats, jamais de correction.
  */
 import { lireEscaliers, preparerEscaliersImportes, scellerEscaliers, typeEscalierIfc, typeVoleeIfc, type FouleeLueIfc, type MotifEscalierModifie, type PerteEscalierIfc, type PieceEscalierLue, type PieceEscalierPosee } from "./ifc-escalier-importe.js";
-import { estIfcRoot } from "./ifc-root.js";
+import { estIfcRoot, METHODE_METRE_FADI } from "./ifc-root.js";
 import { CLE_DONNEES_IFC } from "./echanges-l6.js";
 import { origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
 import { empreinteFaces, scellerImportIfc } from "./preuve-ouvrage.js";
@@ -43,6 +43,7 @@ import { murConformeAuType } from "./types-murs.js";
 import { classificationsDe, cleTable } from "./classification.js";
 import { verifierExigences } from "./exigences-bim.js";
 import { donneesExtensions, estJeuQuantites, jeuxProprietesDe, quantiteStep, releveProprietesIfc, valeurDonneeStep, valeurStep, type ValeurDonnee } from "./proprietes-ifc.js";
+import { quantitesMetreIfc, type QuantitesMetreIfc } from "./quantites-ifc.js";
 import type { ClassificationObjet, JeuProprietesIfc } from "./geometrie-libre.js";
 import { releverBaiesIfc, baiesAReemettre, scellerBaies, type BaieLueIfc, type PerteBaieIfc } from "./qualification-baies-ifc.js";
 import { traceBaie } from "./baies.js";
@@ -1041,6 +1042,9 @@ export interface FouleeIncompleteIfc {
   readonly motifs: readonly MotifFouleeIfc[];
 }
 
+/** Quantités du métré dans l'export, en nombres d'objets. */
+export interface BilanQuantitesIfc { readonly objets: number; readonly nonEvalues: number; readonly recus: number }
+
 export interface ExportIfcStructure {
   readonly pertesToitures?: readonly PerteToitureIfc[];
   /** (LOD-P8) Liens d'ouverture ou dimensions lus à l'import, mais plus attestés : non réécrits, avec leur motif. */
@@ -1075,6 +1079,8 @@ export interface ExportIfcStructure {
   readonly typesMurs: number;
   /** (F16, lot 2) Jeux de propriétés écrits (IfcPropertySet, IfcElementQuantity), données d'extension comprises. */
   readonly jeuxProprietes: number;
+  /** (FAA-512) Quantités du métré : objets mesurés, objets sans volume évalué (rien écrit), objets gardant leur jeu reçu. */
+  readonly quantites: BilanQuantitesIfc;
   /** (F16, lot 4) Codes de classification écrits (paires objet, IfcClassificationReference). */
   readonly classifications: number;
   /** (F17, lot 7) Limites des espaces écrites (IfcRelSpaceBoundary), seulement si la Planche a des zones thermiques. */
@@ -1693,6 +1699,8 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   const { baies: importees, pertes: pertesBaies } = baiesAReemettre(m, classeDe);
   const produits = new Map<Id, number>();
   const identitesProduits = new Map<Id, string>();
+  /** Classe écrite de chaque occurrence qui a son propre corps. */
+  const classesProduits = new Map<Id, string>();
   const poteaux: PoteauIfcAQualifier[] = [];
   function corpsDe(mesh: Maillage): number {
     const nbPts = mesh.positions.length / 3;
@@ -1776,7 +1784,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     const produit = e(ligne(gid), toitures.pansLus.has(mesh.id));
     if (toitures.pansLus.has(mesh.id)) pansEmis.set(produit, { id: mesh.id, index: globalIds.length - 1, ligne });
     classes[classe] = (classes[classe] ?? 0) + 1;
-    if (occ) { produits.set(mesh.id, produit); identitesProduits.set(mesh.id, gid); }
+    if (occ) { classesProduits.set(mesh.id, classe); produits.set(mesh.id, produit); identitesProduits.set(mesh.id, gid); }
     const dalle = classe === "IfcSlab" ? dalleDeOccurrence(m,mesh.id) : null;
     if (dalle && dalle.tremies.length && dalleIntacte(m,dalle) && topologieIntacte(m,dalle)) {
       // Le maillage de la dalle est déjà percé. L’extrusion décrit le vide,
@@ -1869,6 +1877,14 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
       e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(`definit-extension|${id}|${x.extension}`)}',${hist},$,$,(#${p}),#${jeu})`);
       jeuxProprietes++;
     }
+  }
+  // Quantités du métré (FAA-512) : un jeu par objet, jamais partagé, puisque deux occurrences peuvent différer d'échelle.
+  const metre = quantitesMetreIfc(m, classesProduits, ifc2x3);
+  for (const [id, j] of metre.jeux) {
+    const qs = j.quantites.map((q) => e(`${q.type}('${q.nom}',$,$,${reel(q.valeur, 9)}${ifc2x3 ? "" : ",$"})`));
+    const jeu = e(`IFCELEMENTQUANTITY('${guidIfc(`metre|${id}`)}',${hist},'${j.nom}',$,${chaineIfc(METHODE_METRE_FADI)},(${qs.map((x) => `#${x}`).join(",")}))`);
+    e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(`definit-metre|${id}`)}',${hist},$,$,(#${produits.get(id)}),#${jeu})`);
+    jeuxProprietes++;
   }
   // Classification (F16, lot 4) : une IfcClassification par table (nom + édition), une IfcClassificationReference par
   // code et par définition, rattachée à ses occurrences ; tout vient de la Planche (aucun appel au serveur).
@@ -2102,6 +2118,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     contenu, nomFichier, etages: etage.size, objets: escaliers.reduce((n, x) => n + x.parties.length, 0) + maillages.length, locaux: espaces.size,
     triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length,
     generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications,
+    quantites: bilanQuantites(metre),
     ...(limitesEspaces ? { limitesEspaces } : {}), ...(poteauxQualifies ? { poteauxQualifies } : {}),
   };
 }
@@ -2278,7 +2295,7 @@ export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: Schem
 const nomsCourts = (noms: readonly string[]): string => (noms.length > 3 ? `${noms.slice(0, 3).join(", ")}, …` : noms.join(", "));
 
 /** Compte des classes qu'écrirait l'export (aperçu du panneau) : objets, baies (F16, lot 0) et objets génériques. */
-export function classesAExporter(m: Modele): {
+export interface ClassesAExporter {
   readonly classes: Readonly<Record<string, number>>;
   readonly importes: number;
   readonly etages: number;
@@ -2293,6 +2310,8 @@ export function classesAExporter(m: Modele): {
   readonly choisies: Readonly<Record<string, number>>;
   /** (F16, lot 2) Jeux de propriétés écrits : jeux, objets porteurs, propriétés, non évaluées. */
   readonly proprietes: { readonly jeux: number; readonly objets: number; readonly proprietes: number; readonly nonEvaluees: number };
+  /** (FAA-512) Quantités du métré qui seront écrites. */
+  readonly quantites: BilanQuantitesIfc;
   /** (F16, lot 4) Tables de classification écrites et objets codés. */
   readonly classifications: { readonly tables: number; readonly objets: number };
   /** Escaliers natifs V2 écrits en IfcStair d'un seul tenant, sans volées ni paliers (aucune décomposition vérifiée). */
@@ -2305,19 +2324,31 @@ export function classesAExporter(m: Modele): {
   readonly escaliersDecomposes: number;
   /** Volées écrites par ces escaliers. */
   readonly voleesDecomposees: number;
-} {
+}
+/** Le panneau relit ce relevé à chaque dessin de la Planche : un modèle, immuable, n'est relevé qu'une fois. */
+const releves = new WeakMap<Modele, ClassesAExporter>();
+export function classesAExporter(m: Modele): ClassesAExporter {
+  const deja = releves.get(m);
+  if (deja) return deja;
+  const releve = releverClasses(m);
+  releves.set(m, releve);
+  return releve;
+}
+function releverClasses(m: Modele): ClassesAExporter {
   const classeDe = classeurIfc(m);
   const classes: Record<string, number> = {};
   const choisies: Record<string, number> = {};
   let importes = 0;
   const ecrits = new Set<Id>();
   const porteurs: { id: Id; nom: string }[] = [];
+  const classesEcrites = new Map<Id, string>();
   for (const mesh of maillagesIfc(m)) {
     if (mesh.triangles.length === 0) continue;
     ecrits.add(mesh.id);
     if (mesh.id !== "racine") porteurs.push({ id: mesh.id, nom: mesh.nom });
     const c = classeDe(mesh.id);
     if (c.origine === "importee") importes++;
+    classesEcrites.set(mesh.id, c.classe);
     if (c.origine === "choisie") choisies[c.classe] = (choisies[c.classe] ?? 0) + 1;
     classes[c.classe] = (classes[c.classe] ?? 0) + 1;
   }
@@ -2333,10 +2364,13 @@ export function classesAExporter(m: Modele): {
   if (reemis > 0) classes.IfcStair = (classes.IfcStair ?? 0) + reemis;
   const total = Object.values(classes).reduce((a, b) => a + b, 0);
   const rp = releveProprietesIfc(m, porteurs);
+  const metre = quantitesMetreIfc(m, classesEcrites, false);
   const types = new Set([...typesDesMurs(m)].filter(([occ]) => ecrits.has(occ)).map(([, t]) => t));
-  return { classes, importes, etages: Object.keys(m.annotations?.niveaux ?? {}).length, locaux: locauxTries(m).length, total, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: types.size, choisies, proprietes: { jeux: rp.jeux, objets: rp.objets, proprietes: rp.proprietes, nonEvaluees: rp.nonEvaluees.length }, classifications: releveClassifications(m, porteurs.map((p) => p.id)),
+  return { classes, importes, etages: Object.keys(m.annotations?.niveaux ?? {}).length, locaux: locauxTries(m).length, total, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: types.size, choisies, proprietes: { jeux: rp.jeux, objets: rp.objets, proprietes: rp.proprietes, nonEvaluees: rp.nonEvaluees.length }, quantites: bilanQuantites(metre), classifications: releveClassifications(m, porteurs.map((p) => p.id)),
     ...escaliersV2SansVolees(m, ecrits) };
 }
+
+const bilanQuantites = (q: QuantitesMetreIfc): BilanQuantitesIfc => ({ objets: q.jeux.size, nonEvalues: q.nonEvalues.length, recus: q.recus });
 
 /** (F16, lot 4) Tables écrites et objets portant au moins un code, parmi les objets écrits. */
 function releveClassifications(m: Modele, objets: readonly Id[]): { readonly tables: number; readonly objets: number } {

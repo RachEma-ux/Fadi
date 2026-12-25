@@ -29,7 +29,7 @@ const PROFONDEUR_MAX = 32;
  * importé (1 420 objets, 9,4 Mo) en demande 190 000, soit 0,14 s ; la garde s'arrête à environ 0,25 s de calcul.
  */
 export const BUDGET_METRE_AGENT = 300_000;
-type MotifMetreBorne = "budget_metres_depasse" | "profondeur_metres_depassee";
+export type MotifMetreBorne = "budget_metres_depasse" | "profondeur_metres_depassee";
 type BudgetMetre = { unites: number };
 const EPUISE = Symbol("budget des métrés");
 const PROFOND = Symbol("profondeur des métrés");

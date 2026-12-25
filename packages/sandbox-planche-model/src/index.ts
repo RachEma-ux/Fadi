@@ -48,6 +48,7 @@ export * from "./metres.js";
 export * from "./metre-classe.js";
 export * from "./metres-nomenclatures.js";
 export * from "./metres-parois.js";
+export * from "./quantites-ifc.js";
 export * from "./murs.js";
 export * from "./types-murs.js";
 export * from "./murs-scinder.js";

@@ -14,6 +14,7 @@
 import { appliquer, composer, inverserMatrice, type Matrice4 } from "./geometrie-libre.js";
 import { triangulerFace } from "./maillage.js";
 import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, trianglesFaceIfc, VIDE_DEJA_PERCE, volumeSigne, type CorpsIfc, type DecoupeNonFaiteIfc, type FormeOuverture, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
+import { METHODE_METRE_FADI } from "./ifc-root.js";
 import { add, cross, dot, len, normalize, scale, sub, v3, type Vec3 } from "./vecteur.js";
 import { ErreurImport, type UniteNonLueIfc } from "./echanges-import.js";
 import { ajouterParentIfc, etagesAtteintsIfc, type EtageAmbiguIfc } from "./etages-objets-ifc.js";
@@ -775,6 +776,8 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
         }
       }
     } else if (jeu.type === "IFCELEMENTQUANTITY") {
+      // Mesurées par notre export : l'objet se mesure de nouveau au suivant, une valeur reprise ici pourrait se périmer.
+      if (jeu.args[4] === METHODE_METRE_FADI) continue;
       for (const r of Array.isArray(jeu.args[5]) ? (jeu.args[5] as ValeurStep[]) : []) {
         const q = L.get(r);
         if (q && q.type.startsWith("IFCQUANTITY") && typeof q.args[3] === "number" && typeof q.args[0] === "string") {

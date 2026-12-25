@@ -13599,8 +13599,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     telechargerFichier(new Blob([typeof donnees === "string" ? donnees : new Uint8Array(donnees)], { type: formatIfc === "ifczip" ? "application/zip" : "application/x-step" }), nom);
     // (F16, lot 0) Les baies comptent parmi les objets relus ; la part d'objets génériques est dite.
     const ecrits = x.objets + x.baies;
+    // Les quantités du métré se comptent à part des jeux de propriétés (la relecture compte les deux ensemble).
+    const jeux = r.jeuxProprietes - x.quantites.objets;
     const generiques = x.generiques > 0 ? ` ${t("planche.ifc.relu.generiques", { nombre: String(x.generiques), pourcent: String(Math.round((100 * x.generiques) / ecrits)) })}` : "";
-    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(NOMBRES), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "", proprietes: r.jeuxProprietes > 0 ? t("planche.ifc.relu.proprietes", { nombre: String(r.jeuxProprietes) }) : "", classifications: r.classifications > 0 ? t("planche.ifc.relu.classifications", { nombre: String(r.classifications) }) : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}${x.georef ? "" : ` ${georefIfcTexte.possible ? t("planche.ifc.note.sans-position") : georefIfcTexte.texte}`}`);
+    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(NOMBRES), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "", proprietes: (jeux > 0 ? t("planche.ifc.relu.proprietes", { nombre: String(jeux) }) : "") + (x.quantites.objets > 0 ? t("planche.ifc.relu.quantites", { nombre: String(x.quantites.objets) }) : ""), classifications: r.classifications > 0 ? t("planche.ifc.relu.classifications", { nombre: String(r.classifications) }) : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}${x.georef ? "" : ` ${georefIfcTexte.possible ? t("planche.ifc.note.sans-position") : georefIfcTexte.texte}`}`);
   };
   const annoncerLocauxIfc = (lu: Omit<FichierIfcLu, "octets">, choix: ChoixImportIfc) => {
     setRepriseImportIfc(null);
