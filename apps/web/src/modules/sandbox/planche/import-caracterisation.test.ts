@@ -49,7 +49,8 @@ function canon(v: unknown): unknown {
   if (v && typeof v === "object") return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon((v as Record<string, unknown>)[k])]));
   return v;
 }
-const empreinte = (i: Issue): string => createHash("sha256").update(JSON.stringify(canon(i))).digest("hex");
+/** `jonctions` (B14) s'est ajouté après le relevé et ne change rien au reste : jugé à part, hors de l'empreinte. */
+const empreinte = ({ lu, fin: { jonctions: _, ...fin } }: Issue): string => createHash("sha256").update(JSON.stringify(canon({ lu, fin }))).digest("hex");
 
 const OBJ = "o cube\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0 0 1\nv 1 0 1\nv 1 1 1\nv 0 1 1\nf 1 2 3 4\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n";
 const STL = "solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 2 0 0\nvertex 0 3 0\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 2 0 0\nvertex 2 3 0\nvertex 0 3 0\nendloop\nendfacet\nendsolid t\n";
@@ -86,6 +87,7 @@ describe("B8.3 — caractérisation de l'import de la Planche (avant et après l
       const issue = await executer(demande());
       if (process.env.B83_RELEVER) console.log(`  ${JSON.stringify(nom)}: "${empreinte(issue)}", // ${issue.fin.genre}`);
       expect(empreinte(issue)).toBe(ATTENDU[nom]);
+      expect(issue.fin.jonctions).toBe(issue.fin.genre === "fini" ? 0 : undefined);
     });
   }
 });

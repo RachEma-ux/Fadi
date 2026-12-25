@@ -27,7 +27,7 @@ import {
   type RapportEchange,
   type UniteColle,
 } from "@parcours/sandbox-planche-model";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_ECHANGE, type Disponibilite, type IdCommandeEchange } from "./commandes-objets";
@@ -69,7 +69,7 @@ const altitude = (a: number | null, sep: "." | ",") => (a === null ? t("planche.
 
 /** Jonctions en T relevées dans un fichier importé, au singulier ou au pluriel ; `null` : non évaluées. */
 export const texteJonctions = (n: number | null): string =>
-  n === null ? t("planche.sb.import.jonctions.non-evaluees") : n === 1 ? t("planche.sb.import.jonctions.un") : t("planche.sb.import.jonctions", { n: n.toLocaleString(LOCALE) });
+  n === null ? t("planche.sb.import.jonctions.non-evaluees") : n === 1 ? t("planche.sb.import.jonctions.un") : t("planche.sb.import.jonctions", { n: n.toLocaleString(NOMBRES) });
 
 export function PanneauImportEchange({
   rapport,

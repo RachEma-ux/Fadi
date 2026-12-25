@@ -21,7 +21,7 @@ describe("registre des fichiers étalons", () => {
 
   it("un étalon joué a son essai et son fichier, un étalon incomplet dit ce qui manque", () => {
     const titres = readdirSync(ICI).filter((f) => f.endsWith(".test.ts") && f !== "manifeste.test.ts").flatMap((f) => [...readFileSync(ICI + f, "utf8").matchAll(/^\s*it(?:\.fails)?(?:\.each\(.*\))?\((?:"|`)(.*)$|^\s*it\.each\((.*)$/gm)].map((m) => m[0]));
-    const nomme = (id: string, ecart = false) => titres.some((t) => t.includes(id) && (!ecart || t.includes("it.fails")));
+    const nomme = (id: string, ecart = false) => titres.some((t) => t.includes(id) && (!ecart || /^\s*it\.fails\b/.test(t)));
     for (const e of MANIFESTE.etalons) {
       if (e.etat === "a-faire") expect(e.fichiers, e.id).toHaveLength(0);
       else expect(e.fichiers.length, e.id).toBeGreaterThan(0);

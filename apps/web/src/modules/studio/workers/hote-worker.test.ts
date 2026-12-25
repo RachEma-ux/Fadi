@@ -22,7 +22,7 @@ class FauxWorker {
 
 function hote(o: Partial<ConstructorParameters<typeof HoteWorker>[0]> = {}) {
   FauxWorker.instances = [];
-  return new HoteWorker({ creer: () => new FauxWorker() as unknown as Worker, delaiMs: 1000, workerDisponible: () => true, ...o });
+  return new HoteWorker({ creer: () => new FauxWorker() as unknown as Worker, delaiMs: 1000, workerDisponible: () => true, budget: null, ...o });
 }
 const dernier = () => FauxWorker.instances[FauxWorker.instances.length - 1]!;
 
