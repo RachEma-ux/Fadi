@@ -34,3 +34,9 @@ it("laisse passer soixante ouvertures par minute, refuse la suivante avec son mo
   expect(await r.json()).toEqual({ error: "trop_de_demandes", message: "Trop d'ouvertures de la vue 3D : réessayez dans une minute." });
   expect((await ouvrir("b")).status).not.toBe(429);
 });
+
+it("garde soixante quand le réglage est vide, nul ou illisible : la limite ne disparaît jamais", async () => {
+  const { limiteReglee } = await import("../../lib/geodata/debit-compte.js");
+  for (const valeur of [undefined, "", "  ", "0", "-3", "2.5", "soixante", "Infinity"]) expect(limiteReglee(valeur, 60), String(valeur)).toBe(60);
+  expect(limiteReglee("90", 60)).toBe(90);
+});

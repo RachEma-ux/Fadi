@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type RefObject } from "react";
 import { canonique, estFamilleSynthese, MOTIF_DEMANDE_RESEAU, NOMS_RUBRIQUES, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue, type ResultatAnalyse, type RubriqueAnalyse } from "@parcours/geodata-model";
+import { traduireAffichage } from "../../../lib/i18n";
 import { lireCatalogueThematique } from "../client";
 import { IconeTabler } from "./IconeTabler";
 import { FicheContexte } from "./FicheContexte";
@@ -180,8 +181,6 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
   const [domaine, filtrer] = useState("");
   const [nom, choisir] = useState("");
   const generation = useRef(0);
-  // Libellés tels qu'affichés, traduits : gardés pendant une relecture, sinon une recherche en anglais ne trouverait plus rien.
-  const libelles = useRef(new Map<string,HTMLSpanElement>());
   useEffect(() => {
     const courant = ++generation.current;
     recevoir(undefined);
@@ -205,7 +204,7 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
 
   const domaines = [...new Set(lecture.familles.map(f => f.domaine))];
   const lignes = lecture.familles.filter(f => (!domaine || f.domaine === domaine) &&
-    normaliser(libelles.current.get(f.famille)?.textContent || f.famille).includes(normaliser(recherche)));
+    normaliser(traduireAffichage(f.famille)).includes(normaliser(recherche)));
   const active = lignes.find(f => f.famille === nom) ?? lignes[0];
   const ouvrir = active && selection && estFamilleSynthese(active.famille) ? () => { choisir(active.famille); ouvrirSynthese(true); } : undefined;
   const utiliserChoix = async () => {
@@ -254,7 +253,7 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
           <h4>{d}</h4>
           {lecture.familles.filter(f => f.domaine === d).map(f => <div key={f.famille} hidden={!lignes.includes(f)}>
             <button type="button" disabled={occupe} aria-pressed={f === active} onClick={() => choisir(f.famille)}>
-              <span ref={el => { if (el) libelles.current.set(f.famille,el); }}>{f.famille}</span>
+              <span>{f.famille}</span>
               <small>{f.disponible ? "Disponible" : "Indisponible"}</small>
             </button>
             {f === active && <Fiche selection={selection} ligne={f} choisir={utiliserChoix} occupe={occupe || !!lectureSeule} ouvrir={ouvrir} />}
