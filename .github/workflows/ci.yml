@@ -1346,6 +1346,13 @@ jobs:
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 OUT=atelier-captures/gde-p118 node apps/web/e2e/gde-p118.mjs 2>&1 | tee -a e2e.log
+      # GWS-303 : plan de situation de P.118 depuis la source versionnée (bornes, révision 1, ouverture au clavier, 390 px, sans
+      # WebGL). Crée un compte et une zone : hors préproduction (E2E_HORS).
+      - name: Recette GeoData — plan de situation P.118, source et révision figées (apps/web/e2e/geodata-diagramme-p118.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui OUT=atelier-captures/geodata-diagramme-p118 node apps/web/e2e/geodata-diagramme-p118.mjs 2>&1 | tee -a e2e.log
       # Sites de projet (27 novembre 2026) : base dédiée `sites_*` servie à GeoData (bouton « Sites »), à la Planche (menu
       # « Sites » du bandeau) et à l'étape 01 (« Enregistrer comme site de projet »), import / export du fichier d'échange.
       - name: Recette Sites de projet — GeoData, Planche, étape 01 (apps/web/e2e/sites-projet.mjs)

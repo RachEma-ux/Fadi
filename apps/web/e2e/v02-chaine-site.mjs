@@ -12,14 +12,18 @@
  *     du projet reprend sa référence depuis le bloc « Site de l'étude » (plié par défaut) : même référence, même
  *     empreinte, origine et révision ; une révision périmée est refusée ; le retrait rend le bloc vide.
  *   Segment 3 · Étude Studio ↔ étape du Parcours : l'étude est liée à une étape, dont le lien rouvre l'étude.
+ *   Segment 4 · Validation : l'étape n'est terminée que par un geste dans le Parcours ; le site repris reste figé.
  *
  * Le masquage de la position sans droit d'export est contrôlé par `position-projet.test.ts` et `position-membres.mjs`.
  * Rapport JSON et captures (1280 et 390 px, français et anglais) dans OUT.
  *
+ * Passage réel d'un site privé (GWS-303) : `V02_POINT=lon,lat`, hors CI, avec OUT hors du dépôt (refusé sinon). Le rapport
+ * et les captures portent alors la position : ils ne sont jamais versionnés.
+ *
  *   FADI_RECETTE_JETABLE=oui BASE_URL=http://localhost:3001 OUT=atelier-captures/v02-chaine-site node apps/web/e2e/v02-chaine-site.mjs
  */
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
@@ -30,6 +34,12 @@ if (!["localhost", "127.0.0.1"].includes(new URL(BASE).hostname) || process.env.
   throw new Error("Une API locale de recette jetable est requise (FADI_RECETTE_JETABLE=oui).");
 }
 const OUT = process.env.OUT ?? "atelier-captures/v02-chaine-site";
+const reel = process.env.V02_POINT?.split(",").map(Number);
+if (reel) {
+  if (reel.length !== 2 || !reel.every(Number.isFinite)) throw new Error("V02_POINT attend « longitude,latitude ».");
+  const chemin = relative(resolve(new URL("../../..", import.meta.url).pathname), resolve(OUT));
+  if (!chemin.startsWith("..") && !isAbsolute(chemin)) throw new Error("OUT doit être hors du dépôt : un site privé n'est jamais versionné.");
+}
 mkdirSync(OUT, { recursive: true });
 const erreurs = [];
 let echecs = 0;
@@ -41,8 +51,12 @@ const check = (nom, ok, detail = "") => {
 const rapport = { recette: "V02", base: BASE, segments: [] };
 const segment = (id, titre, statut, preuves) => rapport.segments.push({ id, titre, statut, ...preuves });
 
-// Point FICTIF, en mer : aucune position de projet réel dans une recette ni dans ses captures.
-const point = { lon: -12, lat: 30 };
+// Point FICTIF, en mer, sauf passage réel demandé : aucune position de projet réel dans la recette versionnée ni la CI.
+const point = reel ? { lon: reel[0], lat: reel[1] } : { lon: -12, lat: 30 };
+const lieuAttendu = (langue) => {
+  const n = (v) => v.toLocaleString(langue === "en" ? "en-US" : "fr-FR", { minimumFractionDigits: 6, maximumFractionDigits: 6 });
+  return `Latitude ${n(point.lat)}°, longitude ${n(point.lon)}°`;
+};
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
@@ -86,7 +100,7 @@ try {
   await page.locator("[data-gd-site-lat]").fill(String(point.lat));
   await page.locator("[data-gd-site-coordonnees] button[type='submit']").click();
   await page.waitForFunction(({ lat }) => document.querySelector("[data-gd-site]")?.getAttribute("data-gd-site") === "ok"
-    && document.querySelector("[data-gd-site-lieu]")?.textContent?.includes(lat.toFixed(5)), point, { timeout: 30_000 });
+    && document.querySelector("[data-gd-site-lieu]")?.textContent?.includes(lat.toFixed(6)), point, { timeout: 30_000 });
   const rubriques = await page.locator("[data-gd-site-rubrique]").evaluateAll((rs) => rs.map((r) => `${r.getAttribute("data-gd-site-rubrique")}:${r.getAttribute("data-gd-site-etat")}`));
   check("GeoData : site lu au point fictif, chaque rubrique évaluée ou non évaluée (jamais une valeur inventée)", rubriques.length > 0 && rubriques.every((r) => /:(evaluee|non-evaluee)$/.test(r)), rubriques.join(" "));
   await page.screenshot({ path: join(OUT, "1-geodata-site.png") });
@@ -163,7 +177,7 @@ try {
     && siteLu?.empreinteGeoData === empreinteReference && canonique(siteLu?.referenceGeoData) === canonique(reference),
   `${repriseStatut} ${lu.status} r${lu.body?.revision} ${siteLu?.origine?.etudeId}/${siteLu?.origine?.revision}`);
   const lieu = (await blocSite.locator("[data-studio-site-ligne='repere']").innerText()) ?? "";
-  check("lieu lu dans la référence reprise", lieu.includes("Latitude 30,000000°, longitude -12,000000°"), lieu);
+  check("lieu lu dans la référence reprise", lieu.includes(lieuAttendu("fr")), lieu);
   const visible = await blocSite.innerText();
   check("identifiants et empreinte seulement sous « Références techniques », plié", !visible.includes(empreinteReference) && !visible.includes("EPSG"));
   const perime = await api("put", cheminSite, { etudeAnalyseId: String(etudeSite), revisionAnalyse: relueApres.body?.revision, expectedRevision: 0 });
@@ -178,7 +192,7 @@ try {
     await page.waitForFunction((l) => document.documentElement.lang === l, langue);
     const texte = await blocSite.innerText();
     check(`bloc ${langue} ${largeur} px : ${langue === "en" ? "traduit, nombres anglais" : "français"}, sans débordement`, (langue === "en"
-      ? /Study site/.test(texte) && /Latitude 30\.000000°, longitude -12\.000000°/.test(texte) && !/[éèàç]/.test(texte.replaceAll(NOM, "")) : /Site de l’étude/.test(texte))
+      ? /Study site/.test(texte) && texte.includes(lieuAttendu("en")) && !/[éèàç]/.test(texte.replaceAll(NOM, "")) : /Site de l’étude/.test(texte))
       && await blocSite.evaluate((d) => d.scrollWidth <= d.clientWidth + 1), texte.slice(0, 300));
     await blocSite.scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(OUT, `2b-studio-site-${largeur}-${langue}.png`) });
@@ -222,6 +236,20 @@ try {
   check("étape du Parcours → étude Studio : la page de l'étude se rouvre", true);
   segment(3, "Étude Studio ↔ étape du Parcours", "prouve", { projet: pid, etude: sid, etape: etape.number, titreEtape: etape.title });
 
+  // ── Segment 4 · la validation se fait dans le Parcours, et seulement là ───────────────────────────────────────────
+  const reprise2 = await api("put", cheminSite, { etudeAnalyseId: String(etudeSite), revisionAnalyse: relueApres.body?.revision, expectedRevision: 0 });
+  const statut = async () => (await api("get", `/projects/${pid}/steps/${etape.number}`)).body?.status;
+  const avantValidation = await statut();
+  check("reprendre le site et lier l'étude ne valident pas l'étape", reprise2.status === 200 && avantValidation !== "termine", `${reprise2.status} ${avantValidation}`);
+  await page.goto(`${BASE}/projets/${pid}?module=parcours&etape=${etape.number}`);
+  await page.getByRole("button", { name: "Marquer terminée" }).click();
+  await page.getByRole("button", { name: "Terminée ✓" }).waitFor();
+  check("étape terminée, relue sur le serveur", (await statut()) === "termine");
+  const fige = (await api("get", cheminSite)).body;
+  const segment4 = check("après la validation, le site repris garde sa révision, son origine et son empreinte", fige?.revision === 1
+    && fige.site?.origine?.revision === relueApres.body?.revision && fige.site?.empreinteGeoData === empreinteReference);
+  segment(4, "Validation dans le Parcours, site figé dans l'étude", segment4 ? "prouve" : "echec", { etape: etape.number });
+
   check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
 } finally {
   await browser.close();
@@ -232,4 +260,4 @@ if (echecs) {
   console.error(`${echecs} contrôle(s) en échec`);
   process.exit(1);
 }
-console.log("V02 · chaîne du site fictif : segments 1, 2 et 3 prouvés.");
+console.log(`V02 · chaîne du site ${reel ? "privé" : "fictif"} : segments 1 à 4 prouvés.`);

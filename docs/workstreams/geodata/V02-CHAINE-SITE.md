@@ -9,6 +9,7 @@ aucune position de projet réel dans la recette ni dans ses captures.
 | 1 | GeoData → Studio « Analyse de sites » | Référence du site constituée dans GeoData, reprise et enregistrée par l'étude d'analyse, relue par l'API : même contenu, même empreinte. |
 | 2 | Analyse de sites → projet → étude Studio | Étude d'analyse rattachée au projet (`PUT /studio05/api/studies/:id/rattachement`), puis référence reprise par l'étude Studio depuis le bloc « Site de l'étude » (`GET`, `PUT`, `DELETE /projects/:p/studio/studies/:s/site`) : même référence, origine, révision ; révision périmée refusée (409) ; retrait. |
 | 3 | Étude Studio ↔ étape du Parcours | Étape liée depuis la page de l'étude ; l'étape montre l'étude et son lien la rouvre. |
+| 4 | Validation dans le Parcours | L'étape n'est terminée que par « Marquer terminée » ; le site repris garde sa révision, son origine et son empreinte. |
 
 ## Règles
 
@@ -26,3 +27,12 @@ aucune position de projet réel dans la recette ni dans ses captures.
 ## Limites
 
 - Les liens étude ↔ étape sont des liens de lecture : aucune donnée d'étape n'est écrite.
+
+## Passages réels, hors CI
+
+Le 25 décembre 2026, sur une base locale jetable, avec le contour fourni par le maître d'ouvrage (fichier, rapports et images
+hors du dépôt) :
+
+- chaîne V02, segments 1 à 4 (`V02_POINT`, `OUT` hors du dépôt) ;
+- recette SU-7 (`recette-p118.mjs`, `P118_KMZ`) : import lu dans le navigateur, un seul envoi, aucun hôte externe, retrait du
+  site. Cette base ne contenait ni source ni champ : le registre et les champs y sont annoncés absents, ils ne sont pas éprouvés.
