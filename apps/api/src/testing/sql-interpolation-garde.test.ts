@@ -28,6 +28,9 @@ const ACCEPTE: Record<string, number> = {
   "db/valider-contraintes.ts": 1,
   "lib/fin-participation.ts": 1,
   "lib/geodata/prix/sauvegarde.ts": 1,
+  // PLA-477, PLA-478 : fragments fixes du module (ZONE, PROJECTION, CHEMIN, polygoneMetrique, VERSION_CONSULTABLE, sur des alias
+  // écrits dans le code) et nombres constants de PARAMETRES_BATI ; zone, couche et compte en paramètres liés.
+  "lib/geodata/producteurs/morphologie.ts": 4,
   // TER-02 (#383) : fragments fixes (colonnes et numéros de paramètres), aucune valeur interpolée.
   "lib/geodata/terrain/import.ts": 1,
   "lib/organizations.ts": 1,
