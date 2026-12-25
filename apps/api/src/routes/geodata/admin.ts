@@ -43,14 +43,15 @@ adminRouter.get("/admin/versions/:id/verdict", exiger("preparer-version", "publi
 adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async (req, res) => {
   const demande = lireDemandePublication(req.body);
   if (!demande.ok) return erreur(res, 400, "invalid_input", demande.message, { champs: demande.champs });
-  const { emprise } = demande;
+  const { emprise, empreinte } = demande;
   const id = String(req.params["id"]);
   const acteur = req.user!.id;
   const resultat = await transaction(async (c) => {
-    const [v] = await requete(`SELECT etat, droits, controles, qualification, qualification_motif, qualification_decision
+    const [v] = await requete(`SELECT etat, empreinte, droits, controles, qualification, qualification_motif, qualification_decision
       FROM geodata_versions WHERE id = $1 AND espace_id IS NULL FOR UPDATE`, [id], c);
     if (!v) return { genre: "absente" } as const;
     if (v["etat"] !== "preparation") return { genre: "hors_preparation", etat: v["etat"] } as const;
+    if (empreinte !== undefined && v["empreinte"] !== empreinte) return { genre: "modifiee" } as const;
 
     const motifs = [...new Set((await blocagesPublication(c, v)).map((x) => x.message))];
     if (motifs.length) {
@@ -70,6 +71,7 @@ adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async
   });
   if (resultat.genre === "absente") return introuvable(res);
   if (resultat.genre === "hors_preparation") return erreur(res, 409, "deja_publiee", "Seule une version en préparation se publie.", { etat: resultat.etat });
+  if (resultat.genre === "modifiee") return erreur(res, 409, "version_modifiee", "La version a changé depuis son affichage.");
   if (resultat.genre === "refusee") return erreur(res, 409, "publication_bloquee", "Publication bloquée.", { motifs: resultat.motifs });
   if (resultat.genre === "emprise_invalide") return erreur(res, 400, "invalid_input", resultat.motif, { champs: ["empriseCouverte.geometrie"] });
   res.json({ id, etat: "publiee" });

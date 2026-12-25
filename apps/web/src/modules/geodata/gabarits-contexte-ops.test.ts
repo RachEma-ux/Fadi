@@ -62,7 +62,7 @@ describe("T12-4 · écran réservé et icônes", () => {
     expect(ecran).toMatch(/if \(!lu\) return null;/);
     const page = readFileSync(join(ici, "PageGeoData.tsx"), "utf8");
     expect(page).toContain('const administrateurGeoData = espace?.capacites.includes("gerer-gabarits-contexte") ?? false;');
-    expect(page).toMatch(/\.\.\.\(administrateurGeoData \? \[\{ cle: "administration"/);
+    expect(page).toMatch(/\.\.\.\(administrateurGeoData \? \[\{ cle: "gabarits"/);
     expect(page).toContain("{gabaritsOuverts && administrateurGeoData && <GabaritsContexte");
   });
   it("chaque commande a sa propre icône Tabler", () => {

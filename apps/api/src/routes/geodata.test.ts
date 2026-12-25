@@ -1306,6 +1306,8 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
     expect((await verdict(prete.versionId)).body).toEqual({ etat: "preparation", blocages: [] });
     const aPublier = async () => (await alice.client.get(`${API}/admin/versions?etat=preparation`)).body.versions.map((v: { id: string }) => v.id);
     expect(await aPublier()).toEqual(expect.arrayContaining([prep.versionId, prete.versionId]));
+    const change = await alice.client.post(`${API}/admin/versions/${prete.versionId}/publier`).send({ empreinte: "0".repeat(64) });
+    expect([change.status, change.body.error]).toEqual([409, "version_modifiee"]);
     expect((await alice.client.post(`${API}/admin/versions/${prete.versionId}/publier`)).status).toBe(200);
     expect(await aPublier()).not.toContain(prete.versionId);
     expect((await verdict("inconnue")).status).toBe(404);

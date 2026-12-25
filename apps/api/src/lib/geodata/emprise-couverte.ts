@@ -8,6 +8,8 @@ import type { Executeur } from "./acces.js";
  * l'étendue des objets ne la remplace pas, car un vide peut être une absence réelle ou une donnée manquante.
  */
 const demandePublication = z.strictObject({
+  /** Empreinte de la version montrée à l'écran : la publication est refusée si elle a changé depuis. */
+  empreinte: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   empriseCouverte: z.strictObject({
     geometrie: z.unknown(),
     base: z.string().trim().min(3).max(500),
@@ -18,7 +20,7 @@ const LIMITES = { octets: 200_000, objets: 1, sommets: 10_000, proprietes: 0, lo
 
 export interface EmpriseCouverte { geojson: string; base: string }
 export type LectureEmprise =
-  | { ok: true; emprise: EmpriseCouverte | null }
+  | { ok: true; emprise: EmpriseCouverte | null; empreinte?: string }
   | { ok: false; champs: string[]; message: string };
 
 const refus = (message: string, champ = "empriseCouverte.geometrie"): LectureEmprise => ({ ok: false, champs: [champ], message });
@@ -31,12 +33,13 @@ export function lireDemandePublication(corps: unknown): LectureEmprise {
     return { ok: false, champs, message: "Emprise couverte : géométrie et base de la déclaration (3 à 500 caractères) obligatoires, sans autre champ." };
   }
   const declaree = lue.data.empriseCouverte;
-  if (!declaree) return { ok: true, emprise: null };
+  const attendue = lue.data.empreinte === undefined ? {} : { empreinte: lue.data.empreinte };
+  if (!declaree) return { ok: true, emprise: null, ...attendue };
   const v = validerGeoJSON({ type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: declaree.geometrie }] }, LIMITES);
   if (!v.ok) return refus(v.rapport.diagnostics.find(d => d.niveau === "erreur")?.message ?? "Emprise couverte illisible.");
   const { geometrie } = v.objets[0]!;
   if (geometrie.type !== "Polygon" && geometrie.type !== "MultiPolygon") return refus("L’emprise couverte est un polygone.");
-  return { ok: true, emprise: { geojson: JSON.stringify(geometrie), base: declaree.base } };
+  return { ok: true, emprise: { geojson: JSON.stringify(geometrie), base: declaree.base }, ...attendue };
 }
 
 /** Motif de refus topologique, ou null. Rien n'est réparé : l'administrateur corrige ce qu'il déclare. */

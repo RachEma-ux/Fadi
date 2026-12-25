@@ -825,7 +825,9 @@
 .geodata-page .gd-publication-confirmer{display:grid;gap:8px;border:1px solid var(--gd-accent);border-radius:6px;padding:10px 12px}
 .geodata-page .gd-publication-actions{display:flex;flex-wrap:wrap;gap:8px}
 .geodata-page .gd-publication dl{display:grid;gap:2px;margin:0;overflow-wrap:anywhere}
-.geodata-page .gd-publication dt{color:var(--gd-discret,inherit);font-size:.85rem}
+.geodata-page .gd-publication dt{font-weight:600}
+.geodata-page .gd-publication-base{white-space:pre-line}
+.geodata-page .gd-publication textarea:disabled{background:#eef2f1;color:#51696f;resize:none}
 .geodata-page .gd-publication dd{margin:0 0 4px}
 .geodata-page .gd-publication-avis{border-left:3px solid var(--gd-accent);padding:8px 10px}
 

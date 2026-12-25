@@ -58,11 +58,11 @@ function Version(p: { v: VersionPreparee; zones: readonly ZoneRecue[]; onPubliee
   const publier = async () => {
     setEnvoi(true); setErreur(null);
     try {
-      await api.publierVersion(v.id, contour ? { geometrie: contour, base: base.trim() } : null);
+      await api.publierVersion(v.id, v.empreinte, contour ? { geometrie: contour, base: base.trim() } : null);
       p.onPubliee(!!contour);
     } catch (e) {
       setConfirme(false);
-      if (e instanceof ErreurGeoData && e.code === "deja_publiee") return p.onDepassee();
+      if (e instanceof ErreurGeoData && (e.code === "deja_publiee" || e.code === "version_modifiee")) return p.onDepassee();
       if (e instanceof ErreurGeoData && e.code === "publication_bloquee") return lireVerdict();
       setErreur(e instanceof ErreurGeoData && e.statut === 400 && contour
         ? "Le contour n’est pas utilisable : il se croise ou ne se ferme pas. Corrigez-le, puis réessayez." : texteErreur(e));
@@ -115,6 +115,7 @@ function Version(p: { v: VersionPreparee; zones: readonly ZoneRecue[]; onPubliee
               <dl>
                 <dt>Version</dt><dd translate="no">{v.source.titre}, {v.libelle}</dd>
                 <dt>Emprise couverte</dt><dd>{choix === "zone" ? <span translate="no">{zone?.nom}</span> : choix === "fichier" ? <span translate="no">{fichier?.nom}</span> : "Non déclarée"}</dd>
+                {choix !== "aucune" && <><dt>Ce qui la fonde, lisible par tous</dt><dd translate="no" className="gd-publication-base">{base.trim()}</dd></>}
               </dl>
               <p className="gd-discret">Ensuite, ni la version ni son emprise ne se corrigent : il faudra une nouvelle version.</p>
               <div className="gd-publication-actions">
@@ -136,14 +137,14 @@ function Version(p: { v: VersionPreparee; zones: readonly ZoneRecue[]; onPubliee
 export function VersionsAPublier(p: { zones: readonly ZoneRecue[]; onPubliee: () => void; onOuvrirZones: () => void; onFermer: () => void }) {
   const [versions, setVersions] = useState<readonly VersionPreparee[] | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [avis, setAvis] = useState<string | null>(null);
+  const [avis, setAvis] = useState<{ version: string; texte: string } | null>(null);
   const titre = useRef<HTMLHeadingElement>(null);
   const charger = useCallback(() => {
     setErreur(null);
     api.versionsAPublier().then((r) => setVersions(r.versions)).catch((e) => setErreur(texteErreur(e)));
   }, []);
   useEffect(() => { titre.current?.focus(); charger(); }, [charger]);
-  const finir = (texte: string) => { setAvis(texte); titre.current?.focus(); charger(); };
+  const finir = (v: VersionPreparee, texte: string) => { setAvis({ version: `${v.source.titre}, ${v.libelle}`, texte }); titre.current?.focus(); charger(); };
 
   return (
     <section className="gd-ecran-gabarits" role="dialog" aria-modal="false" aria-labelledby="gd-versions-titre" data-gd-versions-a-publier>
@@ -152,13 +153,13 @@ export function VersionsAPublier(p: { zones: readonly ZoneRecue[]; onPubliee: ()
         <button type="button" onClick={p.onFermer} data-gd-versions-fermer><IconeTabler nom="arrow-left" /> Retour à la carte</button>
       </div>
       <p className="gd-discret">Visible du responsable de publication seulement.</p>
-      {avis && <p role="status" className="gd-publication-avis">{avis}</p>}
+      {avis && <p role="status" className="gd-publication-avis"><strong translate="no">{avis.version}</strong><br /><span>{avis.texte}</span></p>}
       {erreur && <div role="alert" className="gd-alerte"><p>{erreur}</p><button type="button" onClick={charger}>Réessayer</button></div>}
       {!versions && !erreur && <p role="status">Lecture des versions…</p>}
       {versions?.length === 0 && <p>Aucune version en préparation.</p>}
       {!!versions?.length && <ul className="gd-liste">{versions.map((v) => <Version key={v.id} v={v} zones={p.zones} onOuvrirZones={p.onOuvrirZones}
-        onPubliee={(declaree) => { finir(declaree ? "Version publiée, emprise couverte déclarée." : "Version publiée, sans emprise couverte."); p.onPubliee(); }}
-        onDepassee={() => finir("Cette version n’attend plus de publication. La liste est relue.")} />)}</ul>}
+        onPubliee={(declaree) => { finir(v, declaree ? "Version publiée, emprise couverte déclarée." : "Version publiée, sans emprise couverte."); p.onPubliee(); }}
+        onDepassee={() => finir(v, "Cette version a changé ou n’attend plus de publication. La liste est relue.")} />)}</ul>}
     </section>
   );
 }

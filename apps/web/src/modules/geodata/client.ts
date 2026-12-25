@@ -544,8 +544,8 @@ export const api = {
   supprimerSite: (id: string) => envoyer<void>(`/sites/${encodeURIComponent(id)}`, "DELETE"),
   versionsAPublier: () => appeler<{ versions: VersionPreparee[] }>("/admin/versions?etat=preparation"),
   verdictPublication: (id: string) => appeler<{ etat: string; blocages: { code: string; message: string }[] }>(`/admin/versions/${encodeURIComponent(id)}/verdict`),
-  publierVersion: (id: string, empriseCouverte: { geometrie: unknown; base: string } | null) =>
-    envoyer<{ id: string; etat: string }>(`/admin/versions/${encodeURIComponent(id)}/publier`, "POST", empriseCouverte ? { empriseCouverte } : {}),
+  publierVersion: (id: string, empreinte: string, empriseCouverte: { geometrie: unknown; base: string } | null) =>
+    envoyer<{ id: string; etat: string }>(`/admin/versions/${encodeURIComponent(id)}/publier`, "POST", { empreinte, ...(empriseCouverte ? { empriseCouverte } : {}) }),
   zones: () => appeler<{ zones: ZoneRecue[] }>("/zones"),
   /** GDE-L04b : objets des calques visibles, découpés à la fenêtre du plan, pour le repli SVG sans WebGL. */
   /** Le filtre de chaque calque est appliqué par le serveur avant sa borne d'objets (comme l'export). */

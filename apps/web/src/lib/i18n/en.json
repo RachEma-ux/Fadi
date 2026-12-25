@@ -22372,5 +22372,6 @@
 "Aucune version en préparation.": "No version in preparation.",
 "Version publiée, emprise couverte déclarée.": "Version published, covered extent declared.",
 "Version publiée, sans emprise couverte.": "Version published, without a covered extent.",
-"Cette version n’attend plus de publication. La liste est relue.": "This version is no longer waiting for publication. The list has been reloaded."
+"Cette version a changé ou n’attend plus de publication. La liste est relue.": "This version has changed or is no longer waiting for publication. The list has been reloaded.",
+"Ce qui la fonde, lisible par tous": "What it is based on, readable by everyone"
 }

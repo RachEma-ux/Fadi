@@ -132,6 +132,8 @@ try {
     assert.ok(await confirmation.evaluate((e) => e === document.activeElement), "Focus porté sur la confirmation");
     const texte = await confirmation.innerText();
     assert.ok(texte.includes(A.titre) && texte.includes("Zone d'exemple"), texte);
+    assert.ok(texte.includes("Territoire annoncé par la fiche"), "La phrase devenue publique est répétée");
+    assert.ok(await version(A).locator("[data-gd-emprise-base]").isDisabled(), "Phrase figée pendant la confirmation");
     await capture("4-confirmation");
     await page.keyboard.press("Escape");
     await confirmation.waitFor({ state: "detached" });
@@ -144,9 +146,14 @@ try {
   const etat = async (v) => (await (await page.request.get(`${BASE}/geodata/api/admin/versions`)).json()).versions.find((x) => x.source.titre === v.titre);
   assert.equal((await etat(A)).etat, "preparation", "Rien n'est publié avant la confirmation");
   await version(A).locator("[data-gd-publier]").click();
-  await version(A).locator("[data-gd-publier-confirmer]").click();
+  // Double clic : une seule demande part.
+  let demandes = 0;
+  page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/publier")) demandes++; });
+  await version(A).locator("[data-gd-publier-confirmer]").dblclick();
   await ecran.getByText(EN["Version publiée, emprise couverte déclarée."], { exact: true }).waitFor();
   await version(A).waitFor({ state: "detached" });
+  assert.equal(demandes, 1, "Un double clic ne publie qu'une fois");
+  assert.ok((await ecran.locator(".gd-publication-avis").innerText()).startsWith(`${A.titre}, Édition d'exemple`), "Le message nomme la version publiée");
   const publiee = await etat(A);
   assert.deepEqual([publiee.etat, publiee.empriseCouverte], ["publiee", { base: "Territoire annoncé par la fiche de la source d'exemple." }]);
   assert.ok(!JSON.stringify(publiee).includes("30.45"), "Le contour déclaré n'est pas servi");
