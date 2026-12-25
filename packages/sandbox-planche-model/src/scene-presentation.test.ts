@@ -10,6 +10,7 @@ import { accepterPlanDeVol, proposerPlanDeVol } from "./plan-de-vol.js";
 import { coordonneesCalees } from "./calage-texture.js";
 import { exporterGltf } from "./echanges-gltf.js";
 import { FORMAT_SCENE_PRESENTATION, type ImagesMatiere, decomposerGlb, echellesMaillages, glbDeScene, matieresTextureesDeLaScene, lireAccesseurs, preparerScenePresentation } from "./scene-presentation.js";
+import { travailSurfaces } from "./scene-surfaces.js";
 import { type Vec3, v3 } from "./vecteur.js";
 
 const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
@@ -313,7 +314,7 @@ describe("scène de présentation", () => {
       attendre(aires(preparerScenePresentation(m).complete), 8 * 4, 4 * 4);
     });
 
-    it("un dessin chargé se prépare sans attente : le travail suit les surfaces qui se touchent, pas leur nombre au carré", { timeout: 20000, retry: 2 }, () => {
+    it("un dessin chargé se prépare sans attente : le travail suit les surfaces qui se touchent, pas leur nombre au carré", { timeout: 60_000 }, () => {
       /** Faces libres carrées de 0,5 m posées en grille de n × n, en un seul contexte. */
       const carreaux = (n: number, pas: number): Modele => {
         const m = modeleVide(), sommets: Record<string, { id: string; position: ReturnType<typeof v3> }> = {}, faces: Record<string, (typeof m.racine.faces)[string]> = {};
@@ -330,8 +331,8 @@ describe("scène de présentation", () => {
         return { ...m, racine: { ...m.racine, sommets, faces } };
       };
       const mesurer = (m: Modele) => {
-        const t = performance.now(), s = preparerScenePresentation(m, { budget: 1e6 });
-        return { ms: performance.now() - t, aire: aires(s.complete), laissees: s.rapport.doublesLaissees };
+        const avant = travailSurfaces.lectures, s = preparerScenePresentation(m, { budget: 1e6 });
+        return { travail: travailSurfaces.lectures - avant, aire: aires(s.complete), laissees: s.rapport.doublesLaissees };
       };
       // 1 600 faces libres dans un même plan, qui se recouvrent de moitié avec leurs voisines : union de 40 × 40 pas de 0,25 m.
       const a = mesurer(carreaux(40, 0.25));
@@ -341,9 +342,9 @@ describe("scène de présentation", () => {
       const b = mesurer(dalles(sol, Array.from({ length: 4000 }, (_, i) => [0.1 + (i % 64) * 0.6, 0.4 + (i % 64) * 0.6, 0.1 + Math.floor(i / 64) * 0.6, 0.4 + Math.floor(i / 64) * 0.6, 0, 0.5] as const)));
       attendre(b.aire, 1600 - 4000 * 0.09, 4000 * 8);
       expect([a.laissees, b.laissees]).toEqual([0, 0]);
-      // Avant la grille : 5 s et 9 s sur le même poste, moins d'une seconde depuis ; environ deux avec les bords fermés. Sur une machine
-      // chargée, une mesure au-delà est reprise ; un travail au carré dépasse à chaque fois.
-      expect(Math.max(a.ms, b.ms)).toBeLessThan(4000);
+      // Le travail est compté, pas chronométré : 640 et 1 120 lectures par face ou socle ; 6 800 et 50 000 sans la grille.
+      expect(a.travail / 1600).toBeLessThan(2500);
+      expect(b.travail / 4000).toBeLessThan(2500);
     });
 
     it("une face peinte passe 3 mm devant l'ouvrage du même plan, dans la scène seulement", () => {
