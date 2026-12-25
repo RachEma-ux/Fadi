@@ -825,7 +825,7 @@
 .geodata-page .gd-publication dl{display:grid;gap:2px;margin:0;overflow-wrap:anywhere}
 .geodata-page .gd-publication dt{font-weight:600}
 .geodata-page .gd-publication-base{white-space:pre-line}
-.geodata-page .gd-publication textarea:disabled{background:#eef2f1;color:#51696f;resize:none}
+.geodata-page .gd-publication textarea:disabled{background:#eef2f0;color:#4f666d;resize:none}
 .geodata-page .gd-publication dd{margin:0 0 4px}
 .geodata-page .gd-publication-avis{border-left:3px solid var(--gd-accent);padding:8px 10px}
 /* B7 · écrans d'administration : mêmes blocs que les gabarits, cibles de 44 px, couleurs existantes. */
