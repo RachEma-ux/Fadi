@@ -148,6 +148,8 @@ try {
   const enregistrer = async () => (await atteindre(page.getByRole("toolbar", { name: "Actions de l’espace" }), ':is(button)[aria-label="Enregistrer"], :is(button)[aria-label="Réessayer la sauvegarde"]')).click();
   // Un changement d'état peut suivre une relance différée (retour du réseau, renvoi d'enveloppe) : 40 s au plus.
   const attendreEtat = (code) => page.locator(`[data-studio-hors-ligne="${code}"]`).waitFor({ timeout: 40000 });
+  /** En ligne et plus rien de conservé : état posé par l'application après le retrait du brouillon de l'IndexedDB. */
+  const retireeDeLAppareil = () => page.locator('[data-studio-hors-ligne="en-ligne"][data-studio-conserve="non"]').waitFor({ timeout: 40000 });
   /**
    * Retour du réseau quand une enveloppe en attente doit être refusée (`stale_revision`) : l'attente de la réponse 409
    * du renvoi est posée AVANT de rétablir le réseau, puis on attend cet état observable avant l'interface de conflit
@@ -319,7 +321,47 @@ try {
   await context.setOffline(false);
   const statutRenvoi = await renvoi;
   check("retour du réseau pendant la fin d'un envoi échoué : l'enveloppe repart d'elle-même", statutRenvoi === 200, String(statutRenvoi));
-  if (statutRenvoi === 200) await attendreEtat("en-ligne");
+  if (statutRenvoi === 200) {
+    // La page ne se quitte qu'une fois l'enveloppe confirmée retirée de l'appareil (« conservé : non », posé après le
+    // retrait de l'IndexedDB) : sinon la suite la rejouerait.
+    await retireeDeLAppareil();
+    check("retour du réseau pendant la fin d'un envoi échoué : plus rien de conservé sur l'appareil", (await brouillonLocal(page, cle)) === null);
+  }
+
+  // 3 bis. Enveloppe confirmée, puis réseau perdu pendant la relecture de la tête : l'écran se rétablit seul au retour
+  // du réseau (tête relue, appareil vidé), sans révision en double.
+  {
+    const avant = (await revisions()).length;
+    await context.setOffline(true);
+    await attendreEtat("hors-ligne");
+    const nb = await rectangles.count();
+    await rectangle(14, 2);
+    await page.waitForFunction((k) => document.querySelectorAll('svg [role="button"][aria-label^="Rectangle "]').length === k, nb + 1);
+    await enregistrer();
+    await page.locator('[data-studio-hors-ligne="en-attente"]').waitFor();
+    // Le réseau tombe au moment même où la tête est relue, après l'accusé de l'enveloppe (rien d'autre n'est coupé).
+    let accusee = false;
+    const surAccuse = (r) => { if (r.request().method() === "POST" && new URL(r.url()).pathname === `${variantePath}/commands` && r.ok()) accusee = true; };
+    page.on("response", surAccuse);
+    const couperTete = async (route) => {
+      if (!accusee || route.request().method() !== "GET") return route.fallback();
+      await context.setOffline(true);
+      return route.abort("internetdisconnected");
+    };
+    const tete = (u) => u.pathname === variantePath;
+    await page.route(tete, couperTete);
+    await context.setOffline(false);
+    await page.getByText("Sauvegarde reçue, mais version courante indisponible.").first().waitFor();
+    await page.unroute(tete, couperTete);
+    page.off("response", surAccuse);
+    await attendreEtat("hors-ligne");
+    await context.setOffline(false);
+    await retireeDeLAppareil();
+    const apres = (await revisions()).length;
+    check("tête non relue après une enveloppe confirmée : au retour du réseau, l'écran se rétablit seul, rien de conservé, aucune révision en double",
+      (await brouillonLocal(page, cle)) === null && apres === avant + 1 && !(await page.getByText("version courante indisponible").count()),
+      `${avant} → ${apres} révision(s), état ${await etat.getAttribute("data-studio-hors-ligne")}`);
+  }
 
   // 4. Variante jamais lue sur cet appareil : hors ligne, rien n'est affiché ni modifiable.
   const neuve = await api("post", `/projects/${projet.id}/studio/studies/${studyId}/variants`, { name: "Jamais ouverte" });
