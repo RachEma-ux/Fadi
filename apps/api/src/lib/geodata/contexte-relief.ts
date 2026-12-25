@@ -59,6 +59,11 @@ async function lireObjet(ex: Executeur, stockage: StockageTerrain | null, brut: 
   return { ...qui, etat: "place", position: [natifs[0]![0], natifs[0]![1]], altitude: p.valeur.altitude, volumes, attribution: p.objet.attribution, licence: p.objet.licence };
 }
 
+const sqlConsultables = () => `
+  SELECT d.source, d.version_id, d.code FROM unnest($1::text[], $2::text[], $3::text[]) AS d(source, version_id, code)
+   WHERE EXISTS (SELECT 1 FROM geodata_versions v JOIN geodata_sources s ON s.id = v.source_id JOIN geodata_couches c ON c.version_id = v.id JOIN geodata_objets g ON g.couche_id = c.id
+     WHERE v.id = d.version_id AND s.cle = d.source AND g.code = d.code AND v.espace_id IS NULL AND v.retiree_le IS NULL AND ${VERSION_CONSULTABLE("v", "NULL")})`;
+
 const cleObjet = (o: { source: unknown; versionId: unknown; code: unknown }) => JSON.stringify([o.source, o.versionId, o.code]);
 
 /**
@@ -71,10 +76,7 @@ async function tairePerdus(ex: Executeur, objets: readonly ObjetContexte[], brut
     return { source: o?.["source"], versionId: o?.["versionId"], code: o?.["code"] };
   };
   const demandes = objets.flatMap((x, i) => (x.etat === "non-place" && x.code !== null ? [origine(i)] : [])).filter((o) => Object.values(o).every((v) => typeof v === "string"));
-  const lisibles = new Set(!demandes.length ? [] : (await requete(`SELECT d.source, d.version_id, d.code
-      FROM unnest($1::text[], $2::text[], $3::text[]) AS d(source, version_id, code)
-     WHERE EXISTS (SELECT 1 FROM geodata_versions v JOIN geodata_sources s ON s.id = v.source_id JOIN geodata_couches c ON c.version_id = v.id JOIN geodata_objets g ON g.couche_id = c.id
-       WHERE v.id = d.version_id AND s.cle = d.source AND g.code = d.code AND v.espace_id IS NULL AND v.retiree_le IS NULL AND ${VERSION_CONSULTABLE("v", "NULL")})`,
+  const lisibles = new Set(!demandes.length ? [] : (await requete(sqlConsultables(),
     [demandes.map((o) => o.source), demandes.map((o) => o.versionId), demandes.map((o) => o.code)], ex)).map((r) => cleObjet({ source: r["source"], versionId: r["version_id"], code: r["code"] })));
   return objets.map((x, i) => (x.etat === "non-place" && x.code !== null && !lisibles.has(cleObjet(origine(i))) ? { ...x, code: null } : x));
 }
