@@ -11,10 +11,12 @@ export const CADRE_APERCU = { largeur: 400, hauteur: 210, marge: 12, varianteMin
 export const COUCHES_APERCU_MAX = 3;
 /** Sommets dessinés au plus, par couche. Au-delà, la couche n'est pas dessinée du tout. */
 export const SOMMETS_APERCU_MAX = 5000;
+/** Tracés au plus dans une liste, quel que soit leur nombre de sommets. */
+export const TRACES_APERCU_MAX = 5000;
 
 const metres = z.number().min(-1e6).max(1e6);
 /** Lignes ou contours fermés ; un trou est un contour de plus. */
-const traces = z.array(z.array(z.tuple([metres, metres])).min(2)).max(SOMMETS_APERCU_MAX);
+const traces = z.array(z.array(z.tuple([metres, metres])).min(2)).max(TRACES_APERCU_MAX);
 /** Les contours des zones sont saisis à la main ; ceux d'une couche viennent d'une source, d'où leur plafond de sommets. */
 const tracesCouche = traces.refine(lignes => lignes.reduce((somme, ligne) => somme + ligne.length, 0) <= SOMMETS_APERCU_MAX);
 const nom = z.string().max(500);
