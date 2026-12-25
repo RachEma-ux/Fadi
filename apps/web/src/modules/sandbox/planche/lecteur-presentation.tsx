@@ -7,7 +7,7 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { NOMBRES, nombreEcran } from "../../../lib/i18n";
@@ -23,8 +23,16 @@ type Version = "complete" | "allegee";
 /** Molette : progression par pixel ; doigt : un peu plus vif (le geste est court). */
 const PAR_PIXEL_MOLETTE = 0.0006;
 const PAR_PIXEL_DOIGT = 0.002;
+/** Écart entre le point d'une étiquette et son texte (px ; le point est posé par `.planche-lecteur-etiquette::before`). */
+const ECART_POINT = 14;
+/** Air gardé entre deux étiquettes, et autour des textes et boutons de l'écran (px). */
+const AIR = 6;
+/** Textes et boutons que les étiquettes ne recouvrent pas. */
+const OCCUPES = ".planche-lecteur-marque, .planche-lecteur-haut > *, .planche-lecteur-points button, .planche-lecteur-scene > *, .planche-lecteur-defiler, .planche-lecteur-nav button";
 
 const deux = (x: number) => x.toLocaleString(NOMBRES, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+const metres = (x: number) => x.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 
 export function titrePlanLecteur(p: PlanScene): string {
   if (p.nature === "local") return p.nom ?? t("planche.lecteur.titre.local-absent");
@@ -306,12 +314,27 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           composer = c;
         }
         // Étiquettes : nœuds de la scène, posés au centre des locaux (repère glTF après la racine).
-        const poses: { e: EtiquetteScene; p: THREE.Vector3 }[] = [];
+        // Celles des objets (porte d'entrée, baies) suivent, dans l'ordre de `lireSceneLecteur` : celui des nœuds.
+        const poses: { montree: (p: PlanScene | undefined) => boolean; priorite: number; p: THREE.Vector3; ouverture?: { coins: THREE.Vector3[]; dedans: (q: { x: number; y: number; z: number }) => boolean } }[] = [];
+        const objets: typeof poses = [];
         gltf.scene.traverse((o) => {
-          const e = (o.userData as { fadi?: { etiquette?: EtiquetteScene } }).fadi?.etiquette;
+          const { etiquette: e, objet } = (o.userData as { fadi?: { etiquette?: EtiquetteScene; objet?: ObjetEtiquete } }).fadi ?? {};
           // Posée à hauteur des yeux (1,2 m au-dessus du sol du local), sous la coupe de l'étage.
-          if (e) poses.push({ e, p: o.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.2, 0)) });
+          if (e) poses.push({ montree: (p) => etiquettesDuPlan(p, e), priorite: e.surface ?? 0, p: o.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.2, 0)) });
+          // Un objet cède sa place à un local.
+          if (objet) {
+            const l = objet.largeur / 2, h = objet.hauteur / 2, inverse = o.matrixWorld.clone().invert();
+            objets.push({
+              montree: (p) => objetDuPlan(p, objet), priorite: -1 / (objet.largeur * objet.hauteur), p: o.getWorldPosition(new THREE.Vector3()),
+              ouverture: {
+                coins: [[-l, -h], [l, -h], [l, h], [-l, h]].map(([x, z]) => new THREE.Vector3(x, 0, z).applyMatrix4(o.matrixWorld)),
+                dedans: (q) => dansOuverture(objet, new THREE.Vector3(q.x, q.y, q.z).applyMatrix4(inverse)),
+              },
+            });
+          }
         });
+        const lampes = poses.slice(0, 12);
+        poses.push(...objets);
         // Une étiquette ne s'affiche que si son local se voit depuis la caméra (22 décembre 2026) : ni toiture ni mur devant.
         const caches: Float32Array[] = [];
         if (a.etiquettes && poses.length)
@@ -322,8 +345,10 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           });
         const occultation = creerOccultation(caches);
         const tailles: { l: number; h: number }[] = [];
+        let occupes: RectangleEcran[] = [];
+        let occupesLus = -Infinity;
         if (a.environnement)
-          poses.slice(0, 12).forEach((x) => {
+          lampes.forEach((x) => {
             const l = new THREE.PointLight(0xffc07a, 4, 9, 1.6);
             l.position.copy(x.p).add(new THREE.Vector3(0, 0.8, 0));
             scene3.add(l);
@@ -397,17 +422,37 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           const div = couche.current?.children;
           if (div) {
             const garde = (q: { y: number }) => c === null || q.y < c;
+            // Textes et boutons de l'écran : relus quatre fois par seconde, ils ne bougent qu'au changement de plan ou de taille.
+            if (maintenant - occupesLus > 250) {
+              occupesLus = maintenant;
+              occupes = [...el.querySelectorAll(OCCUPES)].map((x) => x.getBoundingClientRect()).map((b) => ({ x0: b.left - r.left - AIR, y0: b.top - r.top - AIR, x1: b.right - r.left + AIR, y1: b.bottom - r.top + AIR }));
+            }
             const vues = poses.flatMap((x, k) => {
               const d = div[k] as HTMLElement | undefined;
               if (!d) return [];
               const v = x.p.clone().project(camera);
-              const visible = a.etiquettes && etiquettesDuPlan(s.plans[i], x.e) && garde(x.p) && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && !occultation.masque(camera.position, x.p, garde);
+              const visible = a.etiquettes && x.montree(s.plans[i]) && garde(x.p) && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1
+                // Une ouverture coupée par le bord de l'écran, ou vue de trop près pour y tenir, n'est pas étiquetée.
+                && (x.ouverture?.coins ?? []).every((q) => { const w = q.clone().project(camera); return w.z < 1 && Math.abs(w.x) <= 1 && Math.abs(w.y) <= 1; })
+                && !occultation.masque(camera.position, x.p, (q) => garde(q) && !x.ouverture?.dedans(q));
               d.style.display = visible ? "" : "none";
               if (!visible) return [];
               const t = (tailles[k] ??= { l: d.offsetWidth, h: d.offsetHeight });
-              return [{ d, t, surface: x.e.surface ?? 0, gauche: ((v.x + 1) / 2) * r.width, y: ((1 - v.y) / 2) * r.height }];
+              const point = ((v.x + 1) / 2) * r.width;
+              const y = ((1 - v.y) / 2) * r.height;
+              // À droite de son point ; à gauche si le bord ou un texte de l'écran l'en empêche ; sinon elle s'efface.
+              const libre = (x0: number) => x0 >= 0 && x0 + t.l <= r.width && !occupes.some((o) => seTouchent(o, { x0, x1: x0 + t.l, y0: y - t.h / 2, y1: y + t.h / 2 }));
+              const droite = point + ECART_POINT, gauche = point - ECART_POINT - t.l;
+              const aGauche = !libre(droite) && libre(gauche);
+              d.classList.toggle("est-a-gauche", aGauche);
+              if (!aGauche && !libre(droite)) {
+                d.style.display = "none";
+                return [];
+              }
+              return [{ d, t, priorite: x.priorite, gauche: aGauche ? gauche : droite, y }];
             });
-            const formes = rangerEtiquettes(vues.map((x) => ({ x: x.gauche + x.t.l / 2, y: x.y, priorite: x.surface, entier: x.t, court: x.t })));
+            const large = (q: { l: number; h: number }) => ({ l: q.l + AIR, h: q.h + AIR });
+            const formes = rangerEtiquettes(vues.map((x) => ({ x: x.gauche + x.t.l / 2, y: x.y, priorite: x.priorite, entier: large(x.t), court: large(x.t) })));
             for (const [k, x] of vues.entries()) {
               if (formes[k] === "aucune") x.d.style.display = "none";
               else x.d.style.transform = `translate(${x.gauche}px, ${x.y}px) translate(0, -50%)`;
@@ -533,6 +578,15 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             {e.surface === null ? t("planche.lecteur.etiquette.non-evaluee", { nom: e.nom }) : t("planche.lecteur.etiquette.surface", { nom: e.nom, surface: nombreEcran(deux(e.surface)) })}
           </div>
         ))}
+        {scene?.objets.map((o, i) => {
+          const tete = o.nature === "baie" ? t("planche.lecteur.etiquette.baie") : o.facade ? t(`planche.lecteur.etiquette.facade.${o.facade}`) : o.niveau;
+          return (
+            <div key={`${o.nature}-${o.repere}-${i}`} className="planche-lecteur-etiquette" style={{ display: "none" }} translate="no" data-planche-lecteur-objet={`${o.nature}:${o.repere}`}>
+              {tete && <b>{tete}</b>}
+              {o.nature === "entree" ? t("planche.lecteur.etiquette.entree") : t("planche.lecteur.etiquette.dimensions", { largeur: nombreEcran(metres(o.largeur)), hauteur: nombreEcran(metres(o.hauteur)) })}
+            </div>
+          );
+        })}
       </div>
       <div className="planche-lecteur-marque" translate="no">{scene?.nom}</div>
       <div className="planche-lecteur-haut">

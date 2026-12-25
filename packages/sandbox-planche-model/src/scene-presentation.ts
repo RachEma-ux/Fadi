@@ -8,6 +8,7 @@
  * - une **caméra** par plan du plan de vol accepté (nœuds enfants de la racine, donc dans le repère de la Planche) ;
  * - une **étiquette** par local mesuré (nœud sans maillage au centre du local : numéro, nom, surface calculée ou `null`
  *   = non évaluée, niveau) ;
+ * - une étiquette d'**objet** pour la porte d'entrée du plan de vol et les baies vitrées des locaux (`etiquettes-objets.ts`) ;
  * - dans `scenes[0].extras.fadi` : le format, la version (complète ou allégée), le nom, le champ de vision, les plans
  *   (nature, référence, caméra, plage de progression, texte, station, visée, durée, nom du local ou du niveau, coupe) ; aucun texte d'interface (le lecteur compose les titres).
  * Les objets lus d'une source géographique sont marqués (`extras.situe`) et la scène le dit (`extras.fadi.objetsSitues`) :
@@ -23,6 +24,7 @@ import { exporterGltf } from "./echanges-gltf.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
 import { niveauxTries } from "./niveaux.js";
 import { ecartMaillages, reduireMaillageIndexe } from "./maillage-reduction.js";
+import { type ObjetEtiquete, objetsDeLaScene } from "./etiquettes-objets.js";
 import { type NaturePlanVol, planDeVolDe, plagesDuPlan } from "./plan-de-vol.js";
 import { type Vec3, cross, dot, len, scale, sub } from "./vecteur.js";
 
@@ -252,6 +254,11 @@ function ajouterCamerasEtEtiquettes(m: Modele, json: Json): { plans: PlanScene[]
     noeuds.push({ name: `${l.numero} ${l.nom}`.trim(), translation: [me.centre.x, me.centre.y, me.centre.z], extras: { fadi: { etiquette: e } } });
     enfants.push(noeuds.length - 1);
     etiquettes++;
+  }
+  // Repère de l'ouverture (x le long du mur, z vers le haut) : le lecteur sait ce qui s'en voit.
+  for (const { objet, point, axe } of objetsDeLaScene(m)) {
+    noeuds.push({ name: objet.repere, matrix: [axe.x, axe.y, 0, 0, -axe.y, axe.x, 0, 0, 0, 0, 1, 0, point.x, point.y, point.z, 1], extras: { fadi: { objet: objet satisfies ObjetEtiquete } } });
+    enfants.push(noeuds.length - 1);
   }
   if (cameras.length) json["cameras"] = cameras;
   if (enfants.length) racine["children"] = enfants;

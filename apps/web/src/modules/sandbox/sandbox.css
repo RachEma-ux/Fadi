@@ -9955,25 +9955,45 @@
   inset: 0;
   pointer-events: none;
 }
+/* Fond sombre : le texte clair garde un contraste de 4,5 pour 1 même devant un mur blanc. */
 .sandbox-planche .planche-lecteur-etiquette {
   position: absolute;
-  left: 14px;
+  left: 0;
   top: 0;
+  padding: 5px 9px 6px;
+  border-radius: 6px;
+  background: rgba(24, 20, 16, 0.72);
   font-size: 13px;
   letter-spacing: 0.06em;
   white-space: nowrap;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
 }
 .sandbox-planche .planche-lecteur-etiquette::before {
   content: "";
   position: absolute;
-  left: -14px;
+  box-sizing: border-box;
+  left: -19px;
   top: 50%;
-  width: 7px;
-  height: 7px;
-  margin-top: -4px;
-  border: 1px solid currentColor;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border: 2px solid currentColor;
   border-radius: 50%;
+  background: rgba(24, 20, 16, 0.72);
+  box-shadow: 0 0 0 1px rgba(24, 20, 16, 0.72);
+}
+.sandbox-planche .planche-lecteur-etiquette.est-a-gauche {
+  text-align: right;
+}
+.sandbox-planche .planche-lecteur-etiquette.est-a-gauche::before {
+  left: auto;
+  right: -19px;
+}
+.sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-etiquette {
+  font-size: 15px;
+}
+.sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-etiquette b {
+  font-size: 12px;
+  letter-spacing: 0.12em;
 }
 .sandbox-planche .planche-lecteur-etiquette b,
 .sandbox-planche .planche-lecteur-numero,
@@ -9990,7 +10010,6 @@
 }
 .sandbox-planche .planche-lecteur-etiquette b {
   display: block;
-  opacity: 0.75;
   margin-bottom: 3px;
 }
 .sandbox-planche .planche-lecteur-marque {

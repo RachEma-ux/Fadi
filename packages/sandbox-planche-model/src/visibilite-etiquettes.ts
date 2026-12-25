@@ -157,18 +157,25 @@ export interface EtiquetteARanger {
   readonly entier: { readonly l: number; readonly h: number };
   readonly court: { readonly l: number; readonly h: number };
 }
+export interface RectangleEcran {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+}
+export const seTouchent = (a: RectangleEcran, b: RectangleEcran): boolean => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 export type FormeEtiquette = "entier" | "court" | "aucune";
 
 /**
  * Chevauchements : chaque étiquette, par priorité, prend sa place en entier ; sinon en texte court ; sinon elle s'efface
- * jusqu'à ce qu'un rapprochement lui rende de la place.
+ * jusqu'à ce qu'un rapprochement lui rende de la place. `obstacles` : textes et boutons de l'écran, jamais recouverts.
  */
-export function rangerEtiquettes(liste: readonly EtiquetteARanger[]): FormeEtiquette[] {
+export function rangerEtiquettes(liste: readonly EtiquetteARanger[], obstacles: readonly RectangleEcran[] = []): FormeEtiquette[] {
   const formes: FormeEtiquette[] = liste.map(() => "aucune");
-  const prises: { x0: number; y0: number; x1: number; y1: number }[] = [];
+  const prises: RectangleEcran[] = [...obstacles];
   const poser = (e: EtiquetteARanger, t: { l: number; h: number }): boolean => {
     const r = { x0: e.x - t.l / 2, y0: e.y - t.h / 2, x1: e.x + t.l / 2, y1: e.y + t.h / 2 };
-    if (prises.some((p) => r.x0 < p.x1 && r.x1 > p.x0 && r.y0 < p.y1 && r.y1 > p.y0)) return false;
+    if (prises.some((p) => seTouchent(p, r))) return false;
     prises.push(r);
     return true;
   };

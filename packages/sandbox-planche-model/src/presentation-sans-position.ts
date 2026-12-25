@@ -161,12 +161,14 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
     const f = objet(extras["fadi"]);
     const etiquette = f["etiquette"] === undefined ? null : garder(objet(f["etiquette"]), ["local", "numero", "nom", "surface", "niveau"]);
     if (etiquette) for (const k of ["numero", "nom", "niveau"]) texte("local", etiquette[k]);
+    const objetEtiquete = f["objet"] === undefined ? null : garder(objet(f["objet"]), ["nature", "repere", "genre", "largeur", "hauteur", "niveau", "facade", "local"]);
+    if (objetEtiquete) for (const k of ["repere", "niveau"]) texte("local", objetEtiquete[k]);
     if (typeof n["mesh"] === "number") mesurer(n["mesh"], monde);
     const sortie: Json = {
       ...garder(n, ["camera"]),
       ...(nombres(n["matrix"]).length === 16 ? { matrix: nombres(n["matrix"]) } : n["translation"] ? { translation: nombres(n["translation"]) } : {}),
       ...(typeof n["mesh"] === "number" ? { mesh: maillage(n["mesh"]) } : {}),
-      ...(etiquette ? { extras: { fadi: { etiquette } } } : typeof f["plan"] === "number" ? { extras: { fadi: { plan: f["plan"] } } } : {}),
+      ...(etiquette ? { extras: { fadi: { etiquette } } } : objetEtiquete ? { extras: { fadi: { objet: objetEtiquete } } } : typeof f["plan"] === "number" ? { extras: { fadi: { plan: f["plan"] } } } : {}),
     };
     noeuds.push(sortie);
     const index = noeuds.length - 1;

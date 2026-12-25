@@ -221,6 +221,7 @@ export * from "./cotes-feuille.js";
 export * from "./annotations-vues.js";
 export * from "./reperage-feuille.js";
 export * from "./scene-presentation.js";
+export * from "./etiquettes-objets.js";
 export * from "./lecteur-presentation.js";
 export * from "./navigation-c2.js";
 export * from "./presentation.js";

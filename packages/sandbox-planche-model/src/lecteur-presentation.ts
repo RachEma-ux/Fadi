@@ -7,6 +7,7 @@
  */
 import { destinationC2 } from "./navigation-c2.js";
 import { FORMAT_SCENE_PRESENTATION, type EtiquetteScene, type PlanScene } from "./scene-presentation.js";
+import type { ObjetEtiquete } from "./etiquettes-objets.js";
 import { type PlanDeVol, cameraALaProgression, instantsDesStations, planALaProgression, progressionVoisine } from "./plan-de-vol.js";
 import type { Vec3 } from "./vecteur.js";
 
@@ -23,6 +24,8 @@ export interface SceneLecteur {
   /** Plan de vol reconstitué (stations, visées, durées) pour `cameraALaProgression`. */
   readonly vol: PlanDeVol;
   readonly etiquettes: readonly EtiquetteScene[];
+  /** Porte d'entrée et baies vitrées étiquetées ; vide pour une scène préparée avant elles. */
+  readonly objets: readonly ObjetEtiquete[];
 }
 
 /** Lit la scène préparée ; `null` si ce n'est pas une scène de présentation. */
@@ -31,13 +34,21 @@ export function lireSceneLecteur(json: Json): SceneLecteur | null {
   if (!f || f["format"] !== FORMAT_SCENE_PRESENTATION) return null;
   const plans = (f["plans"] ?? []) as PlanScene[];
   const etiquettes = ((json["nodes"] ?? []) as Json[]).map((n) => n["extras"]?.["fadi"]?.["etiquette"] as EtiquetteScene | undefined).filter((e): e is EtiquetteScene => !!e);
+  const objets = ((json["nodes"] ?? []) as Json[]).map((n) => n["extras"]?.["fadi"]?.["objet"] as ObjetEtiquete | undefined).filter((o): o is ObjetEtiquete => !!o);
   return {
     nom: typeof f["nom"] === "string" ? f["nom"] : "",
     version: f["version"] === "allegee" ? "allegee" : "complete",
     plans,
     vol: { champDeVision: typeof f["champDeVision"] === "number" ? f["champDeVision"] : CHAMP_DEFAUT, plans: plans.map((p) => ({ nature: p.nature, position: p.position, cible: p.cible, duree: p.duree, ...(p.texte ? { texte: p.texte } : {}) })) },
     etiquettes,
+    objets,
   };
+}
+
+/** Objet étiqueté au plan courant : la porte d'entrée à l'arrivée et à son approche, les baies du local visité. */
+export function objetDuPlan(p: PlanScene | undefined, o: ObjetEtiquete): boolean {
+  if (!p) return false;
+  return o.nature === "entree" ? p.nature === "arrivee" || p.nature === "entree" : p.nature === "local" && o.local === p.ref;
 }
 
 /** Caméra et plan courant à la progression `t` ; `null` sans plan. */
