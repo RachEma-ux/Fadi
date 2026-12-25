@@ -16,8 +16,8 @@ import { dejaReprise, lireRecherche, sourceDeUnite } from "./population";
 const NOMBRE = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 0 });
 
 /** Résultat d'une recherche : unités à reprendre, puis jeux refusés avec leur motif. */
-export function ResultatPopulation({ r, diagnostic, reprendre, occupe }: {
-  r: RecherchePopulationRecue; diagnostic: DiagnosticTerritorial; reprendre: (u: UnitePopulation, s: SourceVue) => void; occupe: boolean;
+export function ResultatPopulation({ r, diagnostic, reprendre }: {
+  r: RecherchePopulationRecue; diagnostic: DiagnosticTerritorial; reprendre: (u: UnitePopulation, s: SourceVue) => void;
 }) {
   const refuses = r.jeux.filter((j) => j.etat === "refuse");
   const estimation = r.jeux.some((j: JeuPopulation) => j.etat === "publie" && j.nature === "estimation");
@@ -36,7 +36,7 @@ export function ResultatPopulation({ r, diagnostic, reprendre, occupe }: {
                   <small>{u.population === null ? <span>{libelleAbsence(u.motifAbsence ?? "non-evaluee")}</span>
                     : <><span>{NOMBRE.format(u.population)}</span>{" "}<span>{u.unite}</span><span translate="no">{`, ${u.periode}`}</span></>}</small>
                 </div>
-                <button type="button" disabled={occupe || deja || u.population === null || source === null}
+                <button type="button" disabled={deja || u.population === null || source === null}
                   onClick={() => source && reprendre(u, source)} data-studio-population-reprendre={u.code}>
                   <IconeAnalyse nom="plus" taille={18} />{deja ? M.dejaReprise : M.reprendre}
                 </button>
@@ -81,8 +81,8 @@ export function ResultatPopulation({ r, diagnostic, reprendre, occupe }: {
 }
 
 /** PLA-151 : population légale d'une unité, lue à la demande et reprise sur un geste. Rien n'est lu à l'ouverture. */
-export function PopulationEtude({ diagnostic, reprendre, occupe }: {
-  diagnostic: DiagnosticTerritorial; reprendre: (u: UnitePopulation, s: SourceVue) => void; occupe: boolean;
+export function PopulationEtude({ diagnostic, reprendre }: {
+  diagnostic: DiagnosticTerritorial; reprendre: (u: UnitePopulation, s: SourceVue) => void;
 }) {
   const [nom, setNom] = useState("");
   const [lecture, setLecture] = useState<"chargement" | "erreur" | "court" | RecherchePopulationRecue | null>(null);
@@ -113,7 +113,7 @@ export function PopulationEtude({ diagnostic, reprendre, occupe }: {
       {lecture === "court" && <p role="alert">{M.court}</p>}
       {lecture === "chargement" && <p role="status">{M.chargement}</p>}
       {lecture === "erreur" && <p role="alert">{M.erreur}</p>}
-      {lecture !== null && typeof lecture === "object" && <ResultatPopulation r={lecture} diagnostic={diagnostic} reprendre={reprendre} occupe={occupe} />}
+      {lecture !== null && typeof lecture === "object" && <ResultatPopulation r={lecture} diagnostic={diagnostic} reprendre={reprendre} />}
     </section>
   );
 }

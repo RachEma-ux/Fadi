@@ -195,7 +195,7 @@ export function DonneesEtude({ version, sources, modifier, actif, diagnostic, mo
           </a>
           </SectionPliee>
         </section>
-        <PopulationEtude diagnostic={diagnostic} occupe={occupe} reprendre={(u, source) => {
+        <PopulationEtude diagnostic={diagnostic} reprendre={(u, source) => {
           modifier((c) => (c.some((s) => s.id === source.id) ? c : [...c, source]));
           modifierDiagnostic((d) => reprendrePopulation(d, u, source));
         }} />
