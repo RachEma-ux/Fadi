@@ -309,7 +309,7 @@ export function VisiteClient({ donnees, points, vue, zone, aide, onAide, onQuitt
       <div className="consultation-visite-haut">
         <button type="button" onClick={onQuitter} aria-keyshortcuts="Escape" title={`${t("consultation.visite.quitter")} (${t("consultation.visite.touche.quitter")})`} data-consultation-visite-quitter>{picto("x")}{t("consultation.visite.quitter")}</button>
         <button type="button" className="est-rond" onClick={() => onAide(!aide)} aria-expanded={aide} aria-keyshortcuts="h" aria-label={t("consultation.visite.aide")} title={`${t("consultation.visite.aide")} (H)`} data-consultation-visite-aide>{picto("help")}</button>
-        {etapes.length > 0 && <button type="button" className="est-rond" onClick={() => (etape === null ? ouvrirEtape(0) : terminerEtapes())} aria-pressed={etape !== null} aria-keyshortcuts="g" aria-label={t("planche.visite.points.guidee")} title={t("planche.visite.points.guidee")} data-consultation-visite-etapes>{picto("route")}</button>}
+        {etapes.length > 0 && <button type="button" onClick={() => (etape === null ? ouvrirEtape(0) : terminerEtapes())} aria-pressed={etape !== null} aria-keyshortcuts="g" title={t("planche.visite.points.guidee")} data-consultation-visite-etapes>{picto("route")}{t("consultation.visite.guidee")}</button>}
       </div>
       {!aide && !enMontee && etape === null && hote.current && (
         <PointsDansLaVue points={pointsIci} oeil={{ ...etat.place.point, z: etat.place.point.z + donnees.hauteurOeil }} regard={hote.current} zone={{ largeur: zone.clientWidth, hauteur: zone.clientHeight }} telephone={telephone} ton="clair" ouvert={ouvert} onOuvrir={setOuvert} onRegarder={regarderVers} />

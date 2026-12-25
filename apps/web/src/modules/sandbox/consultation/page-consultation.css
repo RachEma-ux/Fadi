@@ -261,7 +261,7 @@
   touch-action: manipulation;
   box-shadow: none;
 }
-.consultation-visite button.est-rond[aria-pressed="true"] {
+.consultation-visite-haut button[aria-pressed="true"] {
   background: #1b4d42;
   color: #ffffff;
 }
