@@ -7,6 +7,8 @@ import { useState } from "react";
 import { DDL_LIAISON, inertieAssemblage, inertiePiece, LIBELLES_LIAISON, liaisonsDe, PILOTAGE, piecesDe, premierObstacle, trajectoire, TYPES_LIAISON, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type TypeLiaison } from "@parcours/atelier-model";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { LOCALE } from "../../../../lib/i18n";
+import { AjouterPieces } from "./modification/AjouterPieces";
+import type { Envoyer } from "./modification/ModifierObjet";
 
 const fmt = (v: number, d = 3) => v.toLocaleString(LOCALE, { maximumFractionDigits: d });
 const SOURCES = ["solide-exact", "solide", "poteau", "bloc-occurrence", "piece-mecanique"];
@@ -176,7 +178,7 @@ export function FichePieceMecanique({ o, etat, readOnly = true, onCommandes }: {
   );
 }
 
-export function FicheAssemblage({ o, etat, readOnly, onCommandes }: { o: Occurrence<"assemblage">; etat: ModeleAtelier; readOnly: boolean; onCommandes?: OnCommandes }) {
+export function FicheAssemblage({ o, etat, readOnly, onCommandes }: { o: Occurrence<"assemblage">; etat: ModeleAtelier; readOnly: boolean; onCommandes?: Envoyer }) {
   const pieces = piecesDe(etat, o.id);
   const liaisons = liaisonsDe(etat, o.id);
   return (
@@ -188,7 +190,8 @@ export function FicheAssemblage({ o, etat, readOnly, onCommandes }: { o: Occurre
         <div className="champ"><dt>Repère</dt><dd>({fmt(o.params.position.x)} ; {fmt(o.params.position.y)}) m · {fmt(o.params.angle.value, 2)}° · z {fmt(o.params.z)} m</dd></div>
         <InertieAssemblageLigne etat={etat} id={o.id} />
       </dl>
-      {liaisons.map((l) => <PilotageLiaison key={l.id} l={l} etat={etat} readOnly={readOnly} onCommandes={onCommandes} />)}
+      {onCommandes && <AjouterPieces key={`pieces-${o.id}`} o={o} etat={etat} desactive={readOnly} onCommandes={onCommandes} />}
+      {liaisons.length > 0 && <dl className="inspecteur-champs">{liaisons.map((l) => <PilotageLiaison key={l.id} l={l} etat={etat} readOnly={readOnly} onCommandes={onCommandes} />)}</dl>}
       <AnimationAssemblage key={`anim-${o.id}`} liaisons={liaisons} etat={etat} />
       <div className="boutons">
         <button type="button" data-assemblage-numeroter disabled={readOnly || !onCommandes || !pieces.length} onClick={() => onCommandes?.([{ type: "assemblage.numeroter", params: { id: o.id } }], `Numéroter ${o.params.nom}`)}>Numéroter les pièces</button>
