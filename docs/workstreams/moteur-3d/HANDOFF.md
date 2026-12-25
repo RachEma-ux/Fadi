@@ -1,6 +1,6 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-22 (UTC).
+Mis à jour : 2026-12-25 (UTC).
 
 
 ## GDE-L04 · reprise (21.12.2026)
@@ -16,6 +16,13 @@ Mis à jour : 2026-12-22 (UTC).
 - Issue : https://github.com/RachEma-ux/Fadi/issues/558
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
+
+## Lot E08 · critères relevés un à un (25.12.2026)
+
+- Commencer par le [relevé](CRITERES-ACCEPTATION.md) (11 critères prouvés, 7 incomplets sur `main@fc211bfcc`), puis la matrice de
+  convergence de [STATUS](STATUS.md) et la matrice GDE de l'[audit](AUDIT-8-0.md).
+- Prochaine action : après la fusion des PR #955 et #956 puis de la troisième tête 3D, rejouer les lignes qu'elles touchent et ne
+  cocher qu'avec la recette verte.
 
 ## Checkpoint stock A7, A8, A13, A16a et A17 (22.12.2026)
 
