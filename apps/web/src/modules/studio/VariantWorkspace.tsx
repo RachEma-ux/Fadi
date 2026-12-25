@@ -592,8 +592,8 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   const plusRecentes = copiesDePlanche ? misesAJour.data?.planches ?? [] : [];
   const [plancheMaj, setPlancheMaj] = useState<string | null>(null);
   /** Après la mise à jour : la nouvelle tête est relue sur place. */
-  async function relireApresMaj(ecrite: string) {
-    if (ecrite !== variantId) return navigate(cheminVarianteStudio(projectId, studyId, ecrite, null, adresseDomaine));
+  async function relireApresMaj(ecrite: string, aComparer?: string) {
+    if (ecrite !== variantId) return navigate(cheminVarianteStudio(projectId, studyId, ecrite, null, { ...adresseDomaine, ...(aComparer ? { maj: aComparer } : {}) }));
     const c = await api.studioContext(projectId, studyId, variantId);
     if (!alive.current) return;
     setContext(c); setBrouillon(creerBrouillon(c.revision.document)); cancelTrace(); enr.setSaved(false); setError("");

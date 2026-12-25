@@ -273,6 +273,8 @@ async function appliquerDansNouvelleVariante(plancheId: string, compte: string, 
   const derivee = await createStudioVariant(projectId, studyId, compte, nom, demande, { variantId, revisionId: baseRevisionId, siTete: true });
   return ecrireRevisionFusionStudio({ projectId, studyId, variantId: derivee.variant.id }, compte, requestId, empreinteCorps({ operation: "planche-variante", plancheId, ...o }), async (_t, tete) => {
     if (tete.revisionId !== derivee.revision.id) throw new StudioRequestError(409, { error: "stale_revision", headRevisionId: tete.revisionId, baseRevisionId: derivee.revision.id });
+    // Coupée après la dérivation, puis Planche changée : la variante existe, l'écran y ouvre la comparaison du jour.
+    if (etape.fusion.maj.empreinte !== empreinte) throw new StudioRequestError(409, { error: "variante_sans_maj", variantId: derivee.variant.id });
     return ecritureMaj(planche, etape, empreinte, choix);
   });
 }

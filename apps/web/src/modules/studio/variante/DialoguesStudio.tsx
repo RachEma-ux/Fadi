@@ -49,7 +49,7 @@ export interface PropsDialoguesStudio {
   /** Copie d'une Planche (IP-1b) ajoutée au brouillon ; faux si le lot est refusé. */
   surImporterPlanche?: (cs: StudioCommand[], r: ImportPret) => boolean;
   /** Mise à jour depuis la Planche (IP-2) : Planches plus récentes que leur copie, celle à ouvrir, relecture après écriture. */
-  majPlanche?: { planches: readonly PlancheAMettreAJour[]; id: string | null; variante: string; surEcrite: (variantId: string) => void | Promise<void> };
+  majPlanche?: { planches: readonly PlancheAMettreAJour[]; id: string | null; variante: string; surEcrite: (variantId: string, aComparer?: string) => void | Promise<void> };
   /** Droit d'écriture du serveur sur la variante affichée (modèles externes) ; faux sur une révision historique. */
   ecritureServeur?: boolean;
   /** Révision affichée (la feuille la compose, jamais le brouillon). */

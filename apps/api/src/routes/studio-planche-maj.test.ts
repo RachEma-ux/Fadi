@@ -385,6 +385,22 @@ describe("Mettre à jour une variante depuis sa Planche", () => {
     expect((await apercu([], r.body.variant.id)).body.suivra).toMatchObject([{ proprietes: [{ nom: "width", studio: 1.1, planche: 1.3 }] }]);
   });
 
+  it("nouvelle variante coupée avant sa mise à jour, puis Planche changée : le refus nomme la variante déjà créée, sans en créer d'autre", async () => {
+    await importer();
+    publier(2, elargir(maison(0.9), 1.1));
+    const a = (await apercu()).body;
+    const envoi = () => appel("post", `${P}/maison/mise-a-jour`, { ...portee(), prendre: [], requestId: "coupee", baseRevisionId: a.baseRevisionId, empreinte: a.empreinte, nouvelleVariante: "Porte large" });
+    const { variant, revision } = (await envoi()).body, nombre = banc.lignes.get(studioVariants)!.length;
+    // Comme si le serveur s'était arrêté entre la dérivation et l'écriture.
+    banc.lignes.set(studioRevisions, banc.lignes.get(studioRevisions)!.filter((r) => r.id !== revision.id));
+    banc.lignes.get(studioVariants)!.find((v) => v.id === variant.id)!.headRevisionId = revision.parentRevisionId;
+    publier(3, elargir(maison(0.9), 1.3));
+    const r = await envoi();
+    expect([r.status, r.body]).toEqual([409, { error: "variante_sans_maj", variantId: variant.id }]);
+    expect(banc.lignes.get(studioVariants)).toHaveLength(nombre);
+    expect((await apercu([], variant.id)).body.suivra).toMatchObject([{ proprietes: [{ nom: "width", planche: 1.3 }] }]);
+  });
+
   it("nouvelle variante : origine changée depuis l'écart montré, ou autre compte : rien n'est écrit", async () => {
     await importer();
     publier(2, elargir(maison(0.9), 1.1));

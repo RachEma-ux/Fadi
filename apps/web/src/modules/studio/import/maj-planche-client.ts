@@ -103,8 +103,16 @@ export function valeurDe(p: string, v: StudioProprieteMaj["studio"]): string | n
   return typeof v === "string" && ["color", "content", "name", "nom", "local-numero", "local-nom", "local-usage"].includes(p) ? v : null;
 }
 
+/** Réponse perdue, ou panne du serveur : l'écriture est peut-être faite. */
+export const nonConfirmee = (e: unknown): boolean => !(e instanceof ApiError) || e.status >= 500;
+/** Variante créée sans sa mise à jour, parce que la Planche a changé entre les deux ; null : autre refus. */
+export function varianteSansMaj(e: unknown): string | null {
+  const b = e instanceof ApiError ? (e.body as { error?: unknown; variantId?: unknown } | null) : null;
+  return b?.error === "variante_sans_maj" && typeof b.variantId === "string" ? b.variantId : null;
+}
+
 export function messageRefusMaj(e: unknown): string {
-  if (!(e instanceof ApiError)) return "Mise à jour non confirmée. Réessayez : rien n’est fait en double.";
+  if (!(e instanceof ApiError) || nonConfirmee(e)) return "Mise à jour non confirmée. Réessayez : rien n’est fait en double.";
   if (e.status === 403) return "Vous ne pouvez pas modifier cette variante.";
   if (e.status === 404) return "Cette Planche n’est plus sur votre compte.";
   if (plancheOccupee(e)) return PLANCHE_OCCUPEE;

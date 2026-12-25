@@ -7,7 +7,7 @@ import { applyStudioCommands, newStudioDocument } from "@parcours/atelier-model"
 import { ApiError } from "../../../lib/api";
 import { SourcePlanche } from "./DialogueImportPlanche";
 import { ApercuMajPlanche } from "./MajPlanche";
-import { messageRefusMaj, nommer, nomVarianteMaj, resumeMaj, sansCouleursSuivies, valeurDe, type ApercuMaj } from "./maj-planche-client";
+import { messageRefusMaj, nommer, nomVarianteMaj, nonConfirmee, varianteSansMaj, resumeMaj, sansCouleursSuivies, valeurDe, type ApercuMaj } from "./maj-planche-client";
 import { copiesMontrees, messageLectureImpossible, PLANCHE_OCCUPEE, type CopieDePlanche } from "./planche-client";
 import { importInterrompu, portePlanche, sourcePlanche, type ImportPret } from "./planche-client";
 
@@ -118,5 +118,13 @@ describe("Mettre à jour depuis la Planche", () => {
     expect(copiesMontrees(copies, true)).toEqual({ visibles: copies, reste: 0 });
     expect(nomVarianteMaj("Initiale", "2026-12-22T08:05:00.000Z")).toBe("Initiale, Planche du 22 déc. 2026");
     expect(nomVarianteMaj("x".repeat(200), "2026-12-22T08:05:00.000Z")).toHaveLength(160);
+  });
+
+  it("réponse perdue ou panne : non confirmée ; variante créée sans sa mise à jour : retrouvée", () => {
+    const refus = (statut: number, corps: Record<string, unknown>) => new ApiError(statut, String(corps.error), null, corps);
+    for (const e of [new TypeError("réseau"), refus(500, { error: "interne" }), refus(502, {})]) expect([nonConfirmee(e), messageRefusMaj(e)]).toEqual([true, "Mise à jour non confirmée. Réessayez : rien n’est fait en double."]);
+    expect(nonConfirmee(refus(409, { error: "stale_revision" }))).toBe(false);
+    expect(varianteSansMaj(refus(409, { error: "variante_sans_maj", variantId: "v2" }))).toBe("v2");
+    for (const e of [new TypeError("réseau"), refus(409, { error: "stale_revision", variantId: "v2" }), refus(409, { error: "variante_sans_maj" })]) expect(varianteSansMaj(e)).toBeNull();
   });
 });

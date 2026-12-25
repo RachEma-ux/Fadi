@@ -10,7 +10,7 @@ import { Icon, type IconName } from "../../../components/Icon";
 import { LANGUE, LOCALE, NOMBRES } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import {
-  accorder, appliquerMaj, dateEtHeure, etatDe, libelleNonCopies, lireApercuMaj, messageRefusMaj, nommer, nomVarianteMaj, nomPropriete, resumeMaj, sansCouleursSuivies, valeurDe, type ApercuMaj, type PorteeVariante,
+  accorder, appliquerMaj, dateEtHeure, etatDe, libelleNonCopies, lireApercuMaj, messageRefusMaj, nommer, nomVarianteMaj, nonConfirmee, varianteSansMaj, nomPropriete, resumeMaj, sansCouleursSuivies, valeurDe, type ApercuMaj, type PorteeVariante,
 } from "./maj-planche-client";
 import { entreGuillemets, libelleClasse } from "../ouvrages/ouvrages-ui";
 import { ElementsSansClasse } from "./ElementsSansClasse";
@@ -25,8 +25,8 @@ export interface MajPlancheProps {
   portee: PorteeVariante; plancheId: string; brouillonNonEnregistre: boolean;
   /** Nom de la variante comparée, base du nom proposé pour une nouvelle variante (IP-3b). */
   variante: string;
-  /** Reçoit la variante qui a été écrite : celle qui est ouverte, ou la nouvelle. */
-  surEcrite: (variantId: string) => void | Promise<void>; surOccupe?: (o: boolean) => void;
+  /** Reçoit la variante qui a été écrite : celle qui est ouverte, ou la nouvelle ; `aComparer` : Planche à y comparer encore. */
+  surEcrite: (variantId: string, aComparer?: string) => void | Promise<void>; surOccupe?: (o: boolean) => void;
 }
 
 export function DialogueMajPlanche({ surFermer, interrompu = false, ...p }: MajPlancheProps & { surFermer: () => void; interrompu?: boolean }) {
@@ -42,6 +42,8 @@ export function MajPlanche({ portee, plancheId, brouillonNonEnregistre, variante
   const [aPart, setAPart] = useState(false);
   const [nom, setNom] = useState<string | null>(null);
   const demande = useRef({ cle: "", id: "" });
+  /** Réponse perdue : l'écriture est peut-être faite. Rien ne change jusqu'à la réponse, pour que le nouvel essai soit la même demande. */
+  const [incertain, setIncertain] = useState(false);
   const lecture = useQuery({
     queryKey: ["studio-planche-maj", portee.variantId, plancheId, aVerifier, ...prendre], queryFn: ({ signal }) => lireApercuMaj(portee, plancheId, prendre, aVerifier, signal), staleTime: Infinity, gcTime: 0, retry: false, refetchOnWindowFocus: false, placeholderData: keepPreviousData,
   });
@@ -55,8 +57,15 @@ export function MajPlanche({ portee, plancheId, brouillonNonEnregistre, variante
     // Même accord, même demande : une réponse perdue se rejoue sans seconde révision.
     const cle = [a.baseRevisionId, a.empreinte, String(aVerifier), nouvelle ?? "", ...prendre].join("\u0000");
     if (demande.current.cle !== cle) demande.current = { cle, id: crypto.randomUUID() };
-    try { const r = await appliquerMaj(portee, a, prendre, demande.current.id, aVerifier, nouvelle); await surEcrite(r.variant.id); }
-    catch (e) { setRefus(messageRefusMaj(e)); if (!plancheOccupee(e)) { setPrendre([]); void lecture.refetch(); } }
+    try { const r = await appliquerMaj(portee, a, prendre, demande.current.id, aVerifier, nouvelle); setIncertain(false); await surEcrite(r.variant.id); }
+    catch (e) {
+      const creee = varianteSansMaj(e), perdue = nonConfirmee(e);
+      setIncertain(perdue);
+      // La Planche a changé après la création de la variante : la comparaison du jour s'ouvre dans cette variante.
+      if (creee) return void await surEcrite(creee, plancheId);
+      setRefus(messageRefusMaj(e));
+      if (!perdue && !plancheOccupee(e)) { setPrendre([]); void lecture.refetch(); }
+    }
     finally { setEnCours(false); surOccupe?.(false); }
   }
   const choisir = (d: StudioDesaccordMaj, planche: boolean) => { setRefus(""); setPrendre((l) => [...l.filter((x) => !d.ids.includes(x)), ...(planche ? d.ids : [])].sort()); };
@@ -64,8 +73,8 @@ export function MajPlanche({ portee, plancheId, brouillonNonEnregistre, variante
     <div data-studio-maj-planche={plancheId} aria-busy={lecture.isFetching || enCours || undefined}>
       {lecture.isPending && <div className="studio-import-en-cours" role="status"><progress aria-label="Comparaison en cours" /><span>Comparaison de la Planche et de la variante…</span></div>}
       {lecture.isError && <p role="alert"><span>{messageRefusMaj(lecture.error)}</span> <button type="button" onClick={() => void lecture.refetch()}>Réessayer</button></p>}
-      {a && <ApercuMajPlanche a={a} prendre={prendre} inactif={enCours} surChoix={choisir} aVerifier={aVerifier} surAVerifier={(oui) => { setRefus(""); setAVerifier(oui); }} aPart={nouvelle !== undefined} />}
-      {a && a.copieLe !== null && a.canWrite && <fieldset className="studio-maj-cible" disabled={enCours} data-studio-maj-cible={aPart ? "nouvelle" : "variante"}>
+      {a && <ApercuMajPlanche a={a} prendre={prendre} inactif={enCours || incertain} surChoix={choisir} aVerifier={aVerifier} surAVerifier={(oui) => { setRefus(""); setAVerifier(oui); }} aPart={nouvelle !== undefined} />}
+      {a && a.copieLe !== null && a.canWrite && <fieldset className="studio-maj-cible" disabled={enCours || incertain} data-studio-maj-cible={aPart ? "nouvelle" : "variante"}>
         <legend>Enregistrer dans</legend>
         <label><input type="radio" name="studio-maj-cible" checked={!aPart} onChange={() => setAPart(false)} data-studio-maj-cible-variante /><span><span>Cette variante</span><small>Une nouvelle version ; les précédentes restent.</small></span></label>
         <label><input type="radio" name="studio-maj-cible" checked={aPart} onChange={() => setAPart(true)} data-studio-maj-cible-nouvelle /><span><span>Une nouvelle variante</span><small>La variante ouverte ne change pas.</small></span></label>

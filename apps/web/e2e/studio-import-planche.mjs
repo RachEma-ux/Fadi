@@ -593,10 +593,16 @@ try {
   check("13g. variante changée entre-temps : rien n'est écrit, l'écart est refait", (await copies()).length === 7 && (await lireX()).id === x1.id && /rien n’a été écrit/.test(await maj.locator("[data-studio-maj-refus]").innerText()));
   await photo(page, "maj-refaite-390");
   await nomme.fill("Porte élargie");
+  // Réponse perdue après l'écriture : rien ne se change avant le nouvel essai, qui retrouve la même variante.
+  await page.route("**/planches/entree/mise-a-jour", async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
+  await page.locator("[data-studio-maj-appliquer]:not([disabled])").click();
+  await maj.locator("[data-studio-maj-refus]").filter({ hasText: "non confirmée" }).waitFor();
+  check("13g bis. réponse perdue : nom et choix gardés tels quels jusqu'au nouvel essai", (await nomme.isDisabled()) && (await nomme.inputValue()) === "Porte élargie" && (await maj.locator("[data-studio-maj-cible-variante]").isDisabled()) && (await copies()).length === 8);
   await page.locator("[data-studio-maj-appliquer]:not([disabled])").click();
   await page.waitForURL((u) => /variantes/.test(u.pathname) && !u.pathname.endsWith(Q.variantId));
   await page.locator('[data-studio-source-planche="entree"]').waitFor();
   const neuve = (await api("get", `/projects/${projet.id}/studio/studies/${Q.studyId}/variants/${new URL(page.url()).pathname.split("/").pop()}`)).body;
+  check("13h bis. une seule variante créée", (await copies()).length === 8);
   check("13h. la nouvelle variante s'ouvre, à jour, avec le mur de Studio ; l'origine ne change pas", neuve.variant.name === "Porte élargie" && neuve.revision.document.sources[0].planche.version === 2
     && neuve.revision.document.architecture.some((x) => x.id === "mur-x") && (await lireX()).id === x1.id && (await copies()).find((c) => c.variante.id === neuve.variant.id)?.etat === "a-jour");
   await page.setViewportSize({ width: 1280, height: 900 });
