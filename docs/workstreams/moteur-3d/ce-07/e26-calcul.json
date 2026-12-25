@@ -1,0 +1,48 @@
+{
+ "mesure": "CPT-057",
+ "corpus": "p118-exemple-complet",
+ "machine": {
+  "processeur": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "coeurs": 4,
+  "node": "v22.23.5"
+ },
+ "chauffe": 5,
+ "calculs": [
+  {
+   "nom": "Import du modèle natif dans l'Atelier (objets)",
+   "n": 30,
+   "elements": 1754,
+   "premierMs": 67.59,
+   "p50Ms": 46.33,
+   "p95Ms": 50.89,
+   "maxMs": 52.83
+  },
+  {
+   "nom": "Raccords des murs, tous niveaux (murs)",
+   "n": 30,
+   "elements": 220,
+   "premierMs": 8.74,
+   "p50Ms": 6.59,
+   "p95Ms": 11.32,
+   "maxMs": 14.28
+  },
+  {
+   "nom": "Maillages 3D, tous niveaux, raccords compris (maillages)",
+   "n": 30,
+   "elements": 1540,
+   "premierMs": 109.83,
+   "p50Ms": 82.19,
+   "p95Ms": 92.77,
+   "maxMs": 95.62
+  },
+  {
+   "nom": "Conversion vers Studio (commandes)",
+   "n": 30,
+   "elements": 2604,
+   "premierMs": 40.58,
+   "p50Ms": 16.88,
+   "p95Ms": 22.45,
+   "maxMs": 36.79
+  }
+ ]
+}

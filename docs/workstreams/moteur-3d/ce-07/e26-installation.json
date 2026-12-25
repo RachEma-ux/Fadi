@@ -1,0 +1,61 @@
+{
+ "corpus": "p118-exemple-complet",
+ "sha": "39c61dd75353b1b77ce59cf7ed7f3d4488c6fc6f",
+ "date": "2026-12-25T19:11:59.331Z",
+ "n": 30,
+ "fenetre": {
+  "width": 1280,
+  "height": 900
+ },
+ "machine": {
+  "processeur": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "coeurs": 4,
+  "memoireGo": 15.7,
+  "node": "v22.23.5"
+ },
+ "navigateur": "Chromium 158.0.8127.88, sans écran",
+ "parties": {
+  "installation": {
+   "reponseInstallationMs": {
+    "n": 30,
+    "p50": 781.1,
+    "p95": 835.2,
+    "max": 855.3
+   },
+   "processusALaFin": {
+    "browser": {
+     "processus": 1,
+     "residentMo": 265.3,
+     "creteMo": 265.3
+    },
+    "renderer": {
+     "processus": 3,
+     "residentMo": 410.8,
+     "creteMo": 179.1
+    },
+    "GPU": {
+     "processus": 1,
+     "residentMo": 93,
+     "creteMo": 93.3
+    },
+    "network.mojom.NetworkService": {
+     "processus": 1,
+     "residentMo": 145.6,
+     "creteMo": 147.5
+    },
+    "storage.mojom.StorageService": {
+     "processus": 1,
+     "residentMo": 52.3,
+     "creteMo": 52.3
+    }
+   },
+   "erreursDePage": [],
+   "dureeS": 61
+  }
+ },
+ "nonEvalue": {
+  "carteGraphique": "aucune carte sur ce banc, rendu logiciel : mémoire graphique et temps d'image réels à relever sur un appareil",
+  "telephone": "aucun appareil",
+  "cacheDeCalcul": "le code ne compte ni lectures ni recalculs de ses caches de calcul (E25)"
+ }
+}
