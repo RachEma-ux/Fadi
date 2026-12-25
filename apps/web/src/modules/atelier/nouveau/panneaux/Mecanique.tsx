@@ -4,7 +4,7 @@
  * aucun ruban. Le solveur tourne dans le réducteur (navigateur et serveur) : la fiche montre son diagnostic.
  */
 import { useEffect, useRef, useState } from "react";
-import { DDL_LIAISON, inertieAssemblage, inertiePiece, LIBELLES_LIAISON, liaisonsDe, numerosAssemblages, PILOTAGE, piecesDe, piecesDeReference, premierObstacle, referencePrise, sousAssemblagesDe, trajectoire, TYPES_LIAISON, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type TypeLiaison, accord } from "@parcours/atelier-model";
+import { DDL_LIAISON, doublonDeReference, inertieAssemblage, inertiePiece, LIBELLES_LIAISON, liaisonsDe, numerosAssemblages, PILOTAGE, piecesDe, piecesDeReference, premierObstacle, referencePrise, sousAssemblagesDe, trajectoire, TYPES_LIAISON, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type TypeLiaison, accord } from "@parcours/atelier-model";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { NOMBRES } from "../../../../lib/i18n";
 import { lireNombre } from "../../../../lib/non-evalue";
@@ -157,7 +157,9 @@ function ReferencePiece({ o, etat, readOnly, onCommandes }: { o: Occurrence<"pie
   const [designation, setDesignation] = useState(provenance?.type === "catalogue" ? provenance.designation : "");
   const ref = reference.trim();
   const prise = ref ? referencePrise(etat, o, ref) : null;
-  const asm = prise?.params.assemblageId ? etat.objets[prise.params.assemblageId] : undefined;
+  const rangement = (x: Occurrence<"piece-mecanique">) => { const a = x.params.assemblageId ? etat.objets[x.params.assemblageId] : undefined; return `« ${x.params.nom} »${a?.classe === "assemblage" ? ` (${a.params.nom})` : ""}`; };
+  // Doublon d'un ancien projet : signalé tant que la référence reste celle-là, sans empêcher le reste.
+  const doublon = ref === (o.params.reference ?? "") ? doublonDeReference(etat, o) : null;
   const identiques = piecesDeReference(etat, o).length;
   const fige = readOnly || !onCommandes;
   const complete = !!ref && !prise && (origine !== "catalogue" || (!!catalogueId && !!designation.trim()));
@@ -181,9 +183,10 @@ function ReferencePiece({ o, etat, readOnly, onCommandes }: { o: Occurrence<"pie
       <div className="champ"><label htmlFor={id}>Référence</label><input id={id} value={reference} maxLength={80} placeholder="non numérotée" disabled={fige} aria-invalid={!!prise} aria-describedby={prise ? `${id}-refus` : undefined} onChange={(e) => setReference(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") enregistrer(); }} data-piece-reference-saisie /></div>
       {prise && (
         <p ref={raison} className="inspecteur-alerte" role="alert" id={`${id}-refus`} data-piece-reference-refus>
-          <span translate="no">{prise.params.reference}</span> <span>est déjà la référence de</span> <span translate="no">« {prise.params.nom} »{asm?.classe === "assemblage" ? ` (${asm.params.nom})` : ""}</span>. <span>Choisissez une autre référence.</span>
+          <span translate="no">{prise.params.reference}</span> <span>est déjà la référence de</span> <span translate="no">{rangement(prise)}</span>. <span>Choisissez une autre référence.</span>
         </p>
       )}
+      {doublon && <p className="inspecteur-aide" data-piece-reference-doublon><span>Une pièce différente porte aussi cette référence :</span> <span translate="no">{rangement(doublon)}</span>.</p>}
       <div className="champ"><label htmlFor={`${id}-rev`}>Révision</label><input id={`${id}-rev`} value={revision} maxLength={40} placeholder="non renseignée" disabled={fige} onChange={(e) => setRevision(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") enregistrer(); }} data-piece-revision /></div>
       <div className="champ"><label htmlFor={`${id}-ori`}>Origine</label>
         <select id={`${id}-ori`} value={origine} disabled={fige} onChange={(e) => setOrigine(e.target.value as typeof origine)} data-piece-origine>

@@ -32,12 +32,41 @@ const pieceDe = (etat: ModeleAtelier, id: string): Piece | undefined => {
 export function piecesDeReference(etat: ModeleAtelier, piece: Piece): Piece[] {
   if (piece.params.reference === null) return [piece];
   const cle = cleReference(piece.params.reference);
-  return objetsSuivis(etat.objets).pieces.filter((o) => o.id === piece.id || (o.params.reference !== null && cleReference(o.params.reference) === cle && memeGeometrie(o, piece)));
+  return objetsSuivis(etat.objets).pieces.filter((o) => o.id === piece.id || (o.params.reference !== null && cleReference(o.params.reference) === cle && memeDefinition(o, piece)));
 }
 
-/** Pièce différente qui porte déjà cette référence, ou null. */
+/** Pièces rangées par référence. */
+export type ReferencesPortees = Map<string, Piece[]>;
+export function referencesPortees(pieces: readonly Piece[]): ReferencesPortees {
+  const portees: ReferencesPortees = new Map();
+  for (const o of pieces) porter(portees, o);
+  return portees;
+}
+export function porter(portees: ReferencesPortees, o: Piece): void {
+  if (o.params.reference === null) return;
+  const cle = cleReference(o.params.reference);
+  const liste = portees.get(cle);
+  if (liste) liste.push(o);
+  else portees.set(cle, [o]);
+}
+
+/** Pièce différente qui empêche celle-ci de prendre cette référence ; aucune quand une pièce identique la porte déjà. */
+export function pieceQuiPorte(portees: ReferencesPortees, piece: Piece, reference: string): Piece | null {
+  const autres = (portees.get(cleReference(reference)) ?? []).filter((o) => o.id !== piece.id);
+  return autres.some((o) => memeDefinition(o, piece)) ? null : (autres[0] ?? null);
+}
+
+/** Pièce différente qui empêche de donner cette référence à la pièce, ou null ; garder la sienne n'est jamais refusé. */
 export function referencePrise(etat: ModeleAtelier, piece: Piece, reference: string): Piece | null {
-  const cle = cleReference(reference);
+  const actuelle = pieceDe(etat, piece.id)?.params.reference;
+  if (actuelle && cleReference(actuelle) === cleReference(reference)) return null;
+  return pieceQuiPorte(referencesPortees(objetsSuivis(etat.objets).pieces), piece, reference);
+}
+
+/** Doublon d'un ancien projet : pièce différente qui porte la même référence que celle-ci. Signalé, jamais bloquant. */
+export function doublonDeReference(etat: ModeleAtelier, piece: Piece): Piece | null {
+  if (piece.params.reference === null) return null;
+  const cle = cleReference(piece.params.reference);
   return objetsSuivis(etat.objets).pieces.find((o) => o.id !== piece.id && o.params.reference !== null && cleReference(o.params.reference) === cle && !memeDefinition(o, piece)) ?? null;
 }
 
@@ -64,8 +93,9 @@ function controlerProvenance(etat: ModeleAtelier, provenance: ProvenancePiece | 
 }
 
 /**
- * Après commande : une pièce créée ou dont la définition a changé ne prend pas la référence d'une pièce différente, et
- * ses occurrences la suivent. Un doublon d'un ancien projet reste lisible : seul un changement est contrôlé.
+ * Après commande : une pièce créée ou dont la référence a changé ne prend pas la référence d'une pièce différente, et
+ * ses occurrences la suivent. L'unicité ne se contrôle que quand la référence change : le doublon d'un ancien projet ne
+ * bloque ni son matériau, ni sa révision, ni son origine.
  */
 export function controlerReferences(avant: ModeleAtelier, etat: ModeleAtelier): ResultatCommande {
   const effets = effetsVides();
@@ -77,42 +107,49 @@ export function controlerReferences(avant: ModeleAtelier, etat: ModeleAtelier): 
     return q.params.reference !== o.params.reference || q.params.revision !== o.params.revision || q.params.materiau !== o.params.materiau || !memeProvenance(q.params.provenance, o.params.provenance);
   });
   if (!changees.length) return { etat, effets };
-  const parCle = new Map<string, string[]>();
-  for (const o of objetsSuivis(etat.objets).pieces) if (o.params.reference !== null) {
-    const cle = cleReference(o.params.reference);
-    const ids = parCle.get(cle);
-    if (ids) ids.push(o.id); else parCle.set(cle, [o.id]);
-  }
+  const portees = referencesPortees(objetsSuivis(etat.objets).pieces);
   const directes = new Set(changees.map((o) => o.id));
   const origines = objetsSuivis(avant.objets).pieces.flatMap((o) => o.params.provenance ?? []);
-  let suivant = etat;
+  // Une seule copie de la table, écrite au fil des pièces.
+  const objets = { ...etat.objets };
+  const suivant: ModeleAtelier = { ...etat, objets };
+  const alignees = new Set<string>();
   for (const { id } of changees) {
     let o = pieceDe(suivant, id)!;
     const q = pieceDe(avant, id);
     if (o.params.reference !== null && !cleReference(o.params.reference)) throw new ErreurCommande("invalide", "reference", "référence vide : indiquer une référence");
     // Une copie garde l'origine de son modèle, même si le catalogue a changé depuis.
     if (o.params.provenance && !origines.some((x) => memeProvenance(x, o.params.provenance))) controlerProvenance(suivant, o.params.provenance);
-    const anciennes = q && q.params.reference !== null ? (parCle.get(cleReference(q.params.reference)) ?? []).map((x) => pieceDe(suivant, x)!).filter((x) => x.id !== id && !directes.has(x.id) && memeGeometrie(x, o)) : [];
-    const nouvelles = o.params.reference === null ? [] : (parCle.get(cleReference(o.params.reference)) ?? []).map((x) => pieceDe(suivant, x)!).filter((x) => x.id !== id && !anciennes.some((y) => y.id === x.id));
-    const autre = nouvelles.find((x) => !memeDefinition(x, o));
-    if (autre) {
-      const asm = autre.params.assemblageId ? suivant.objets[autre.params.assemblageId] : undefined;
-      throw new ErreurCommande("precondition", "reference", `${o.params.reference} est déjà la référence de « ${autre.params.nom} »${asm?.classe === "assemblage" ? ` (${asm.params.nom})` : ""} : choisir une autre référence`);
+    const ancienne = q && q.params.reference !== null ? cleReference(q.params.reference) : null;
+    const nouvelle = o.params.reference === null ? null : cleReference(o.params.reference);
+    if (ancienne === nouvelle && alignees.has(id)) continue;
+    // Les pièces identiques suivent ; une pièce différente qui porte la même référence dans un ancien projet n'est pas touchée.
+    const suiveuses = new Map<string, Piece>();
+    if (q && ancienne !== null) for (const x of portees.get(ancienne) ?? []) if (x.id !== id && !directes.has(x.id) && memeDefinition(x, q)) suiveuses.set(x.id, x);
+    if (nouvelle !== null && nouvelle !== ancienne) {
+      const autre = pieceQuiPorte(portees, o, nouvelle);
+      if (autre) {
+        const asm = autre.params.assemblageId ? suivant.objets[autre.params.assemblageId] : undefined;
+        throw new ErreurCommande("precondition", "reference", `${o.params.reference} est déjà la référence de « ${autre.params.nom} »${asm?.classe === "assemblage" ? ` (${asm.params.nom})` : ""} : choisir une autre référence`);
+      }
+      const identiques = portees.get(nouvelle)!.map((x) => pieceDe(suivant, x.id)!).filter((x) => x.id !== id && !suiveuses.has(x.id) && memeDefinition(x, o));
+      // Une pièce qui rejoint une référence reprend ce qu'elle ne dit pas elle-même.
+      const modele = identiques[0];
+      if (modele) o = { ...o, params: { ...o.params, ...(o.params.revision || !modele.params.revision ? {} : { revision: modele.params.revision }), ...(o.params.provenance || !modele.params.provenance ? {} : { provenance: modele.params.provenance }) } };
+      for (const x of identiques) suiveuses.set(x.id, x);
     }
-    // Une pièce qui rejoint une référence reprend ce qu'elle ne dit pas elle-même.
-    const modele = nouvelles[0];
-    if (modele) o = { ...o, params: { ...o.params, ...(o.params.revision || !modele.params.revision ? {} : { revision: modele.params.revision }), ...(o.params.provenance || !modele.params.provenance ? {} : { provenance: modele.params.provenance }) } };
     const { reference, materiau, revision, provenance } = o.params;
-    for (const x of [o, ...anciennes, ...nouvelles]) {
-      const y = pieceDe(suivant, x.id)!;
+    for (const x of [id, ...suiveuses.keys()]) {
+      alignees.add(x);
+      const y = pieceDe(suivant, x)!;
       if (y.params.reference === reference && y.params.materiau === materiau && y.params.revision === revision && memeProvenance(y.params.provenance, provenance)) continue;
       const { revision: _r, provenance: _p, ...reste } = y.params;
       void _r; void _p;
-      suivant = { ...suivant, objets: { ...suivant.objets, [y.id]: { ...y, params: { ...reste, reference, materiau, ...(revision ? { revision } : {}), ...(provenance ? { provenance } : {}) } } } };
-      effets.modifies.push(y.id);
+      objets[x] = { ...y, params: { ...reste, reference, materiau, ...(revision ? { revision } : {}), ...(provenance ? { provenance } : {}) } };
+      effets.modifies.push(x);
     }
   }
-  return { etat: suivant, effets };
+  return effets.modifies.length ? { etat: suivant, effets } : { etat, effets };
 }
 
 // ---------------------------------------------------------------------------
@@ -245,6 +282,7 @@ export function suivreArbre(avant: ModeleAtelier, etat: ModeleAtelier): Resultat
   for (const a of objetsSuivis(etat.objets).assemblages) {
     const vus = new Set([a.id]);
     for (let p = a.params.parentId; p; ) {
+      if (vus.has(p) && a === avant.objets[a.id]) break; // le refus vise l'assemblage changé, pas les autres
       if (vus.has(p)) throw new ErreurCommande("precondition", "parentId", `« ${a.params.nom} » ne peut pas être contenu dans lui-même ou dans l'un de ses sous-assemblages`);
       vus.add(p);
       const o = etat.objets[p];

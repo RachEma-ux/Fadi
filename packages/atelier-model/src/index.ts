@@ -144,7 +144,7 @@ export { resoudre as resoudreContraintes, type ContrainteSolveur, type Diagnosti
 export { developperLiaison, DDL_LIAISON, LIBELLES_LIAISON, PILOTAGE, TYPES_LIAISON } from "./ontologies/mechanical/liaisons.js";
 export { empriseMaillage, pointPose, positionsPosees3, POSE_NULLE, type RepereAssemblage } from "./ontologies/mechanical/geometrie.js";
 export { controlerRegle, evaluerFamille, type ParamsFamille, type ParamsRegle } from "./ontologies/mechanical/familles.js";
-export { cleReference, libelleProvenance, numerosAssemblages, piecesDeReference, referencePrise, sousAssemblagesDe } from "./ontologies/mechanical/references-pieces.js";
+export { cleReference, doublonDeReference, libelleProvenance, numerosAssemblages, piecesDeReference, referencePrise, sousAssemblagesDe } from "./ontologies/mechanical/references-pieces.js";
 export { liaisonsDe, piecesDe, repereAssemblage, resoudreAssemblage } from "./ontologies/mechanical/index.js";
 
 // Ontologie structure (P2-3).

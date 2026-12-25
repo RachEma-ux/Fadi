@@ -337,7 +337,7 @@ const AJOUTS = {
   types: new Set(["angular-dimension", "text", "wall", "opening", "scene", "appearance", "non-native", "spline", "hachure", "symbole", "source", "ladder", "face-dimension", "column", "beam", "slab", "occurrence"]),
   exports: new Set([
     // Références de pièces et arbre des assemblages (B12, extension additive consignée).
-    "cleReference", "libelleProvenance", "numerosAssemblages", "piecesDeReference", "referencePrise", "sousAssemblagesDe",
+    "cleReference", "doublonDeReference", "libelleProvenance", "numerosAssemblages", "piecesDeReference", "referencePrise", "sousAssemblagesDe",
     // Accord des noms comptés dans les textes d'interface (`accord.test.ts`), sans effet sur le modèle.
     "accord",
     // Miroir par un plan (X-071) et contour de dalle qui cache une trémie (PL2-013).

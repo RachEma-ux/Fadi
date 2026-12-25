@@ -23781,5 +23781,6 @@
   "Pièce « {0} » : assemblage non repris, pièce gardée libre au même endroit.": "Part “{0}”: assembly not taken over, part kept free in the same place.",
   "Pièce « {0} » : la référence {1} est déjà celle de « {2} » dans ce projet, elle n'est pas reprise.": "Part “{0}”: reference {1} already belongs to “{2}” in this project, it is not taken over.",
   "Pièce « {0} » : « {1} » est introuvable dans le catalogue, origine non reprise.": "Part “{0}”: “{1}” cannot be found in the catalogue, origin not taken over.",
-  "une de ses deux pièces n'est pas reprise": "one of its two parts is not taken over"
+  "une de ses deux pièces n'est pas reprise": "one of its two parts is not taken over",
+  "Une pièce différente porte aussi cette référence :": "A different part also has this reference:"
 }

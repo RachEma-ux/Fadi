@@ -16,11 +16,11 @@
 import type { Commande } from "./commandes/index.js";
 import { empreinteDe } from "./documents/empreinte.js";
 import { definitionsImbriquees } from "./blocs-places.js";
-import type { Calque, Definition, Groupe, ModeleAtelier, Niveau, OccurrenceQuelconque, Reference, Relation } from "./modele.js";
+import type { Calque, Definition, Groupe, ModeleAtelier, Niveau, Occurrence, OccurrenceQuelconque, Reference, Relation } from "./modele.js";
 import { accord } from "./accord.js";
 import { changerRepere } from "./ontologies/mechanical/geometrie.js";
 import { repereAssemblage } from "./ontologies/mechanical/index.js";
-import { designationConnue, referencePrise } from "./ontologies/mechanical/references-pieces.js";
+import { designationConnue, pieceQuiPorte, porter, referencesPortees } from "./ontologies/mechanical/references-pieces.js";
 
 export const FAMILLES_REPRISE = {
   architecture: ["mur", "porte", "fenetre", "ouverture", "dalle", "toiture", "escalier", "poteau", "garde-corps"],
@@ -255,6 +255,8 @@ export function planifierReprise(source: ModeleAtelier, cible: ModeleAtelier, op
 
   // Objets remappés, provenance posée ; références sans cible retirées et dites.
   const origine = `${options.origine.nom} (projet ${options.origine.projet}, révision ${options.origine.revision}, empreinte ${empreinte})`;
+  // Références du projet cible, puis celles déjà reprises : la source peut elle-même porter un doublon ancien.
+  const portees = referencesPortees(Object.values(cible.objets).filter((o): o is Occurrence<"piece-mecanique"> => o.classe === "piece-mecanique"));
   for (const o of objets) {
     const id = table.get(o.id)!;
     const copie = remapper({ ...o, id }, table) as OccurrenceQuelconque;
@@ -299,11 +301,12 @@ export function planifierReprise(source: ModeleAtelier, cible: ModeleAtelier, op
         p["pose"] = changerRepere(o.params.pose, repereAssemblage(source, assemblageId), repereAssemblage(source, null));
         rapport.remarques.push(`Pièce « ${nom} » : assemblage non repris, pièce gardée libre au même endroit.`);
       }
-      const prise = reference ? referencePrise(cible, copie, reference) : null;
+      const prise = reference ? pieceQuiPorte(portees, copie, reference) : null;
       if (prise) {
         p["reference"] = null;
         rapport.remarques.push(`Pièce « ${nom} » : la référence ${reference} est déjà celle de « ${prise.params.nom} » dans ce projet, elle n'est pas reprise.`);
       }
+      porter(portees, copie);
       if (provenance?.type === "catalogue") {
         const catalogueId = table.get(provenance.catalogueId);
         const catalogue = catalogueId ? (ajouts.definitions[catalogueId] ?? cible.definitions[catalogueId]) : undefined;

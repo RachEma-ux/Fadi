@@ -5,7 +5,7 @@ import { genererTableau } from "../../documents/tableaux.js";
 import { exporterIfc } from "../../echanges/ifc.js";
 import { modeleVide, type ModeleAtelier, type Occurrence } from "../../modele.js";
 import { planifierReprise } from "../../reprise.js";
-import { numerosAssemblages, piecesDeReference, referencePrise } from "./references-pieces.js";
+import { doublonDeReference, numerosAssemblages, piecesDeReference, referencePrise } from "./references-pieces.js";
 
 const P = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1];
 const I = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
@@ -68,6 +68,55 @@ describe("référence unique d'une pièce (DA-10-13)", () => {
     const e1 = lot(ancien, modifier("p2", { nom: "Boulon court" })).etat;
     expect(P1(e1, "p2").nom).toBe("Boulon court");
     expect(P1(e1, "p1").revision).toBeUndefined();
+  });
+
+  describe("doublon déjà présent dans un ancien projet", () => {
+    const ancien = () => {
+      const e = base(piece("p1", "s1", { reference: "A-01", nom: "Socle" }), piece("p2", "s2", { reference: "A-02", nom: "Vis" }));
+      return { ...e, objets: { ...e.objets, p2: { ...e.objets["p2"]!, params: { ...P1(e, "p2"), reference: "A-01" } } } } as ModeleAtelier;
+    };
+    it("supprimer l'une des pièces, annuler puis rétablir : jamais refusé, l'état revient à l'identique", () => {
+      const e = ancien();
+      const r = lot(e, { type: "pieceMecanique.supprimer", params: { id: "p2" } });
+      const annule = lot(r.etat, r.inverse);
+      expect(annule.etat.objets).toEqual(e.objets);
+      expect(lot(annule.etat, annule.inverse).etat.objets).toEqual(r.etat.objets);
+    });
+    it("matériau, révision et origine se changent, sans toucher l'autre pièce", () => {
+      const e = ancien();
+      const r = lot(e, modifier("p2", { materiau: "acier" }), modifier("p2", { reference: "a-01", revision: "B", provenance: { type: "conception" } }));
+      expect(P1(r.etat, "p2")).toMatchObject({ materiau: "acier", revision: "B", provenance: { type: "conception" } });
+      expect(P1(r.etat, "p1")).toEqual(P1(e, "p1"));
+      expect(lot(r.etat, r.inverse).etat.objets).toEqual(e.objets);
+    });
+    it("même forme et matériaux différents : changer l'une ne change pas l'autre", () => {
+      const e = base(piece("p1", "s2", { reference: "A-01", materiau: "acier" }), piece("p2", "s2", { reference: "A-02", materiau: "inox" }));
+      const double = { ...e, objets: { ...e.objets, p2: { ...e.objets["p2"]!, params: { ...P1(e, "p2"), reference: "A-01" } } } } as ModeleAtelier;
+      const r = lot(double, modifier("p1", { revision: "C" })).etat;
+      expect(P1(r, "p2")).toEqual(P1(double, "p2"));
+    });
+    it("le doublon est signalé, la copie admise, et une autre pièce ne peut toujours pas prendre la référence", () => {
+      const e = ancien();
+      expect(doublonDeReference(e, e.objets["p1"] as never)?.id).toBe("p2");
+      expect(referencePrise(e, e.objets["p1"] as never, "A-01")).toBeNull();
+      expect(P1(lot(e, { type: "transformer.copier", params: { dx: 5, dy: 0 }, cibles: ["p2"] }).etat, "p1").reference).toBe("A-01");
+      expect(() => lot(e, solide("s3", "Pale", 5, "00000000000000a3"), piece("p3", "s3", { reference: "A-01" }))).toThrow(/déjà la référence/);
+    });
+    it("repris dans un autre projet, le doublon ne se recopie pas", () => {
+      const plan = planifierReprise(ancien(), base(), { familles: ["mecanique"], origine: { projet: "p", nom: "Source", revision: 1 } });
+      const pieces = Object.values(lot(base(), plan.commande!).etat.objets).filter((o) => o.classe === "piece-mecanique");
+      expect(pieces.map((o) => o.params.reference).sort()).toEqual(["A-01", null]);
+    });
+  });
+
+  it("4 000 pièces identiques changent ensemble sans recopier le projet à chacune", () => {
+    const e = base(piece("p", "s2", { reference: "B-1" }));
+    const modele = e.objets["p"]!;
+    const objets = { ...e.objets, ...Object.fromEntries(Array.from({ length: 4000 }, (_, i) => [`q${i}`, { ...modele, id: `q${i}` }])) };
+    const debut = performance.now();
+    const r = lot({ ...e, objets }, modifier("p", { materiau: "acier" }));
+    expect(Object.values(r.etat.objets).filter((o) => o.classe === "piece-mecanique" && o.params.materiau === "acier")).toHaveLength(4001);
+    expect(performance.now() - debut).toBeLessThan(2000);
   });
 
   it("l'origine est une conception ou une désignation présente dans un catalogue du projet", () => {

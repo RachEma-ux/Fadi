@@ -390,12 +390,16 @@ function rattacherPieces(etat: ModeleAtelier, assemblageId: string, pieces: read
  * Contrôle après commande : un assemblage dont le repère a changé (déplacé, tourné par une transformation générique)
  * emporte ses sous-assemblages et repose ses pièces ; une référence de pièce reste unique ; les liaisons dont une pièce a disparu ou changé d'assemblage sont signalées comme problèmes.
  */
-export function controlerLiaisons(avant: ModeleAtelier, etat: ModeleAtelier, ctx: ContexteCommande): ResultatCommande {
-  const references = controlerReferences(avant, etat);
-  const arbre = suivreArbre(avant, references.etat);
-  const numeros = suivreNumeros(avant, arbre.etat);
-  let effets = fusionnerEffets(fusionnerEffets(references.effets, arbre.effets), numeros.effets);
-  etat = numeros.etat;
+export function controlerLiaisons(avant: ModeleAtelier, etat: ModeleAtelier, ctx: ContexteCommande, restauration = false): ResultatCommande {
+  let effets = effetsVides();
+  // Annuler ou rétablir rend un état déjà admis, suites comprises : ni refus, ni nouveau numéro.
+  if (!restauration) {
+    const references = controlerReferences(avant, etat);
+    const arbre = suivreArbre(avant, references.etat);
+    const numeros = suivreNumeros(avant, arbre.etat);
+    effets = fusionnerEffets(fusionnerEffets(references.effets, arbre.effets), numeros.effets);
+    etat = numeros.etat;
+  }
   for (const a of objetsSuivis(etat.objets).assemblages) {
     const prec = avant.objets[a.id];
     if (!prec || !estAssemblage(prec)) continue;
