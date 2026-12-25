@@ -428,7 +428,7 @@ export const VALIDATEURS: { [C in Classe]: (etat: ModeleAtelier, params: Brut) =
       angle,
       // Emprise toujours recalculée (jamais prise du client) : enveloppe convexe du maillage posé.
       emprise: enveloppeConvexe(emprisePosee(maillage, position, angle.value)).map((q) => ({ x: q.x, y: q.y, frame: "local" as const, unit: "m" as const })),
-      operation: { type: typeof op["type"] === "string" ? (op["type"] as string) : "inconnue", sources, libelle: typeof op["libelle"] === "string" ? (op["libelle"] as string) : "", ...(entrees ? { entrees } : {}), ...(percage ? { percage } : {}) },
+      operation: { type: typeof op["type"] === "string" ? (op["type"] as string) : "inconnue", sources, libelle: typeof op["libelle"] === "string" ? (op["libelle"] as string) : "", ...(entrees ? { entrees } : {}), ...(percage ? { percage } : {}), ...(typeof op["unite"] === "string" && op["unite"] ? { unite: (op["unite"] as string).slice(0, 120) } : {}) },
     };
   },
   "piece-mecanique"(etat, p) {

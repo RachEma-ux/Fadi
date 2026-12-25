@@ -122,11 +122,13 @@ export function FicheSolideExact({ o, projectId }: { o: Occurrence<"solide-exact
         <div className="champ"><dt>Aire</dt><dd>{fmt(o.params.aire)} m²</dd></div>
         <div className="champ"><dt>Faces</dt><dd>{o.params.faces}</dd></div>
         <div className="champ"><dt>Opération</dt><dd>{o.params.operation.libelle || o.params.operation.type}</dd></div>
+        {o.params.operation.unite && <div className="champ"><dt>Unité lue dans le fichier</dt><dd data-exact-unite translate="no">{o.params.operation.unite}</dd></div>}
         <div className="champ"><dt>Moteur</dt><dd>{o.params.moteur} {o.params.versionMoteur} · empreinte <code>{o.params.empreinteBrep}</code></dd></div>
         <div className="champ"><dt>Pose</dt><dd>({fmt(o.params.position.x, 3)} ; {fmt(o.params.position.y, 3)}) m · {fmt(o.params.angle.value, 2)}°</dd></div>
       </dl>
+      {o.params.operation.type === "import-step" && !o.params.operation.unite && <p className="inspecteur-alerte" role="note" data-exact-sans-unite>Importé avant que Fadi lise l'unité du fichier : ses dimensions peuvent être fausses. Contrôlez-les, puis réimportez le fichier si besoin.</p>}
       <p className="inspecteur-aide">Géométrie B-rep exacte : elle se modifie par une nouvelle opération exacte (trou, coque, booléen), jamais par un paramètre.</p>
-      <button type="button" data-exact-step onClick={() => void telecharger()}>Télécharger en STEP (AP242)</button>
+      <button type="button" data-exact-step onClick={() => void telecharger()}>Télécharger en STEP (AP214)</button>
       {erreur && <p className="inspecteur-alerte" role="alert">{erreur}</p>}
     </div>
   );

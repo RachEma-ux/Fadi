@@ -144,7 +144,7 @@ export function MenuImport({ client, projectId, etat, niveauId, desactive, motif
           <button type="button" data-import="proprietes" disabled={desactive} title={motif ?? "CSV : id ; propriete ; valeur ; unite"} onClick={(e) => { fermerMenu(e); entreeCsv.current?.click(); }}>
             Propriétés (CSV)…
           </button>
-          <button type="button" data-import="step" disabled={desactive || !niveauId} title={motif ?? (!niveauId ? "Créez d'abord un niveau" : "Solide exact (STEP AP242) calculé par le serveur")} onClick={(e) => { fermerMenu(e); entreeStep.current?.click(); }}>
+          <button type="button" data-import="step" disabled={desactive || !niveauId} title={motif ?? (!niveauId ? "Créez d'abord un niveau" : "Solide exact (STEP) calculé par le serveur, à l'unité lue dans le fichier")} onClick={(e) => { fermerMenu(e); entreeStep.current?.click(); }}>
             Solide exact (STEP)…
           </button>
           <button type="button" data-import="bibliotheque" disabled={desactive} title={motif ?? "Fichier .fadi-bibliotheque.json exporté d'un autre projet"} onClick={(e) => { fermerMenu(e); entreeBib.current?.click(); }}>

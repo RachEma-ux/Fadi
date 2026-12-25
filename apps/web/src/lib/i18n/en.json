@@ -7347,7 +7347,7 @@
 "Solide": "Solid",
 "Solide associé à l'esquisse": "Solid associated with the sketch",
 "Solide exact": "Exact solid",
-"Solide exact (STEP AP242) calculé par le serveur": "Exact solid (STEP AP242) computed by the server",
+"Solide exact (STEP) calculé par le serveur, à l'unité lue dans le fichier": "Exact solid (STEP) computed by the server, in the unit read from the file",
 "Solide exact (STEP)…": "Exact solid (STEP)…",
 "Solide exact importé de {0} (révision {1}) : il apparaît sur le niveau, sélectionnez-le pour lire son volume.": "Exact solid imported from {0} (revision {1}): it appears on the level, select it to read its volume.",
 "Solide exact introuvable": "Exact solid not found",
@@ -7609,7 +7609,7 @@
 "Sélectionnez un mur ou une toiture en pente : l'ossature se décrit (entraxe, sections) puis se génère depuis sa fiche après aperçu.": "Select a wall or a pitched roof: the frame is described (spacing, sections) then generated from its sheet after a preview.",
 "Sélectionnez un mur, un escalier ou une ligne.": "Select a wall, a staircase or a line.",
 "Sélectionnez un ou plusieurs solides (exacts, extrudés, poteaux) : chacun devient une pièce dont la géométrie est copiée de sa source (la source reste un objet du dessin).": "Select one or more solids (exact, extruded, columns): each becomes a part whose geometry is copied from its source (the source remains a drawing object).",
-"Sélectionnez un solide exact : STEP AP242 produit par le noyau exact du serveur": "Select an exact solid: STEP AP242 produced by the server's exact kernel",
+"Sélectionnez un solide exact : STEP AP214 produit par le noyau exact du serveur": "Select an exact solid: STEP AP214 produced by the server's exact kernel",
 "Sélectionnez un solide exact ; diamètre, profondeur (0 = traversant) et centre dans les paramètres (par défaut : centre de l'emprise).": "Select an exact solid; diameter, depth (0 = through) and centre in the parameters (default: centre of the footprint).",
 "Sélectionnez un solide exact ; épaisseur de paroi dans les paramètres, dessus ouvert ou non.": "Select an exact solid; wall thickness in the parameters, top open or not.",
 "Sélectionnez un à quatre éléments (poutres, poteaux, plaques) : la platine et les boulons sont dessinés à l'extrémité de la poutre la plus proche de l'autre élément. Géométrie seulement : aucune vérification de résistance.": "Select one to four members (beams, columns, plates): the plate and bolts are drawn at the beam end closest to the other member. Geometry only: no strength check.",
@@ -7918,7 +7918,7 @@
 "Types de bâtiment": "Building types",
 "Typologie": "Typology",
 "Télécharger": "Download",
-"Télécharger en STEP (AP242)": "Download as STEP (AP242)",
+"Télécharger en STEP (AP214)": "Download as STEP (AP214)",
 "Télécharger la vue (PNG)": "Download the view (PNG)",
 "Télécharger ↓": "Download ↓",
 "Téléchargez votre saisie avant de rouvrir le fichier": "Download your entry before reopening the file",
@@ -20930,5 +20930,7 @@
 "Zone d’étude renseignée par la source": "Study area covered by the source",
 "Projection à surfaces égales": "Equal-area projection",
 "Contraintes dures : aucune saisie": "Hard constraints: none entered",
-"Couches qui ne sont plus disponibles : {0}": "Layers that are no longer available: {0}"
+"Couches qui ne sont plus disponibles : {0}": "Layers that are no longer available: {0}",
+"Unité lue dans le fichier": "Unit read from the file",
+"Importé avant que Fadi lise l'unité du fichier : ses dimensions peuvent être fausses. Contrôlez-les, puis réimportez le fichier si besoin.": "Imported before Fadi read the file's unit: its dimensions may be wrong. Check them, then import the file again if needed."
 }

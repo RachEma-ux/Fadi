@@ -40,6 +40,7 @@ import { sousVerrouProjet } from "../lib/atelier-mesures.js";
 import { EchecLot, appliquerCommandesInternes, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
 import { lireIfc } from "../lib/atelier-ifc.js";
 import { ErreurNuage, lireNuage, MAX_POINTS_ECHANTILLON } from "@parcours/atelier-model";
+import { ErreurExacte, uniteDansStep } from "@parcours/geometry-exact";
 import { moteurExact, revaliderSolidesExacts, TYPE_CREER_EXACT } from "../lib/atelier-exact.js";
 import { surveillanceStudio } from "../lib/studio-surveillance.js";
 import { journalDepuis } from "../lib/atelier-versions.js";
@@ -392,7 +393,7 @@ atelierCommandsRouter.post("/import-ifc", raw({ type: () => true, limit: LIMITE_
 });
 
 // ---------------------------------------------------------------------------
-// Solides exacts (P2-1, D-177) : STEP AP242 par le noyau exact du serveur
+// Solides exacts (P2-1, D-177) : STEP (AP214) par le noyau exact du serveur
 // ---------------------------------------------------------------------------
 
 /** STEP d'un solide exact, posé (position, angle) comme dans le modèle. */
@@ -447,9 +448,10 @@ atelierCommandsRouter.post("/import-step", raw({ type: () => true, limit: LIMITE
       invalide(res, "Le fichier STEP ne contient aucun solide.", "fichier");
       return;
     }
+    const unite = uniteDansStep(step)!.libelle; // déjà exigée par la lecture ci-dessus
     const nom = source.replace(/\.(step|stp)$/i, "");
     const sortie = await sousVerrouProjet(project.id, "import-step", nombre, async (tx) => {
-      const commandes = Array.from({ length: nombre }, (_, i) => ({ type: TYPE_CREER_EXACT, params: { niveauId, nom: nombre === 1 ? nom : `${nom} (${i + 1}/${nombre})`, operation: { type: "import-step", sources: [], libelle: `Import STEP ${source}${nombre === 1 ? "" : ` — solide ${i + 1}/${nombre}`}`, entrees: { type: "import-step", step, solide: i } } } }));
+      const commandes = Array.from({ length: nombre }, (_, i) => ({ type: TYPE_CREER_EXACT, params: { niveauId, nom: nombre === 1 ? nom : `${nom} (${i + 1}/${nombre})`, operation: { type: "import-step", unite, sources: [], libelle: `Import STEP ${source}${nombre === 1 ? "" : ` — solide ${i + 1}/${nombre}`}`, entrees: { type: "import-step", step, solide: i } } } }));
       const r = await appliquerCommandesInternes(tx, project.id, req.user!.id, commandes, `Import STEP ${source}`);
       return { revision: r.revision, reponse: r.reponse };
     }, (e) => e instanceof EchecLot);
@@ -458,6 +460,10 @@ atelierCommandsRouter.post("/import-step", raw({ type: () => true, limit: LIMITE
   } catch (err) {
     if (err instanceof EchecLot) {
       res.status(err.resultat.status).json(err.resultat.reponse);
+      return;
+    }
+    if (err instanceof ErreurExacte) {
+      invalide(res, `Import STEP refusé : ${err.message}.`, "fichier");
       return;
     }
     throw err;

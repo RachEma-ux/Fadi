@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { MoteurExact, ErreurExacte, validerOperation, versBase64, depuisBase64, empreinteOctets, type SolideExact } from "./index.js";
+import { MoteurExact, ErreurExacte, validerOperation, versBase64, depuisBase64, empreinteOctets, uniteDansStep, type SolideExact } from "./index.js";
 
 const carre = (c: number, x0 = 0, y0 = 0) => [{ x: x0, y: y0 }, { x: x0 + c, y: y0 }, { x: x0 + c, y: y0 + c }, { x: x0, y: y0 + c }];
 let M: MoteurExact;
@@ -131,6 +131,50 @@ describe("noyau exact (P2-1, D-177) — opérations", () => {
     const r = M.executer({ type: "import-step", step });
     expect(r.volume).toBeCloseTo(2, 6);
     expect(r.faces).toBe(6);
+  });
+
+  describe("STEP : unité écrite et lue (X-221)", () => {
+    // Boîte de 3 × 2 × 1 m, posée loin de l'origine : 6 m³. Volume calculé à la main, indépendant du fichier.
+    const boite = () => M.executer({ type: "extrusion", extrusion: { profil: [{ x: 5, y: 7 }, { x: 8, y: 7 }, { x: 8, y: 9 }, { x: 5, y: 9 }], z0: 0, hauteur: 1 } }).brep;
+    const bornes = (r: SolideExact) => [0, 1, 2].map((a) => { const v = r.maillage.positions.filter((_, i) => i % 3 === a); return [Math.min(...v), Math.max(...v)]; });
+    const MM = "( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) )";
+    /** Même pièce, coordonnées du fichier exprimées dans une autre unité (`parMm` : nombre d'unités dans un millimètre). */
+    const reecrire = (step: string, parMm: number, unite: string) => {
+      expect(step).toContain(MM);
+      return step
+        .replace(/CARTESIAN_POINT\('([^']*)',\(([^)]*)\)\)/g, (_t, nom: string, c: string) => `CARTESIAN_POINT('${nom}',(${c.split(",").map((v) => { const n = String(Number(v) * parMm); return /[.e]/.test(n) ? n.replace(/^(-?\d+)e/, "$1.E") : `${n}.`; }).join(",")}))`)
+        .replace(MM, unite)
+        .replace("ENDSEC;\nEND-ISO", "#90001 = LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#90002);\n#90002 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n#90003 = DIMENSIONAL_EXPONENTS(1.,0.,0.,0.,0.,0.,0.);\nENDSEC;\nEND-ISO");
+    };
+
+    it("export : millimètres déclarés, sommets écrits en millimètres (relus dans le texte, sans le noyau)", () => {
+      const step = M.exporterStep(boite());
+      expect(uniteDansStep(step)).toEqual({ libelle: "mm", metresParUnite: 0.001 });
+      const sommets = [...step.matchAll(/VERTEX_POINT\('[^']*',(#\d+)\)/g)].map((m) => new RegExp(`${m[1]} = CARTESIAN_POINT\\('[^']*',\\(([^)]*)\\)\\)`).exec(step)![1]!.split(",").map(Number));
+      expect(sommets).toHaveLength(8);
+      expect([0, 1, 2].map((a) => [Math.min(...sommets.map((p) => p[a]!)), Math.max(...sommets.map((p) => p[a]!))])).toEqual([[5000, 8000], [7000, 9000], [0, 1000]]);
+      expect(step).toMatch(/FILE_SCHEMA\(\('AUTOMOTIVE_DESIGN \{ 1 0 10303 214/);
+    });
+
+    it.each([
+      ["millimètres", 1, MM, "mm"],
+      ["mètres", 0.001, "( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($,.METRE.) )", "m"],
+      ["pouces", 1 / 25.4, "( CONVERSION_BASED_UNIT('INCH',#90001) LENGTH_UNIT() NAMED_UNIT(#90003) )", "INCH"],
+    ] as const)("import d'un fichier en %s : même volume et même place, en mètres", (_nom, parMm, unite, libelle) => {
+      const step = reecrire(M.exporterStep(boite()), parMm, unite);
+      expect(uniteDansStep(step)!.libelle).toBe(libelle);
+      const r = M.executer({ type: "import-step", step });
+      expect(r.volume).toBeCloseTo(6, 6);
+      bornes(r).flat().forEach((v, i) => expect(v).toBeCloseTo([5, 8, 7, 9, 0, 1][i]!, 6));
+    });
+
+    it("unité absente ou inconnue : refus avec son motif, à l'import comme au comptage", () => {
+      const step = M.exporterStep(boite());
+      for (const faux of [step.replace("GLOBAL_UNIT_ASSIGNED_CONTEXT", "GLOBAL_UNIT_RETIRE"), step.replace(MM, "( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.INCONNUE.,.METRE.) )")]) {
+        expect(() => M.executer({ type: "import-step", step: faux })).toThrow(/unité de longueur du STEP absente, ambiguë ou non reconnue/);
+        expect(() => M.compterSolidesStep(faux)).toThrow(/unité de longueur/);
+      }
+    });
   });
 
   it("STEP à plusieurs solides : comptés, importés un par un par leur rang, refusés en bloc", () => {

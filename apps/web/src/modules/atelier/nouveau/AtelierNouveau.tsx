@@ -639,7 +639,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
                 type="button"
                 data-export="step"
                 disabled={!ui.selection.some((id) => etat.objets[id]?.classe === "solide-exact")}
-                title="Sélectionnez un solide exact : STEP AP242 produit par le noyau exact du serveur"
+                title="Sélectionnez un solide exact : STEP AP214 produit par le noyau exact du serveur"
                 onClick={(e) => {
                   fermerMenus(e.currentTarget);
                   const id = ui.selection.find((x) => etat.objets[x]?.classe === "solide-exact");

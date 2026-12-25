@@ -17,7 +17,7 @@
 import { JoinType, OcctKernel, type LabelTag, type ShapeHandle } from "occt-wasm";
 import { uniteDansStep, type UniteSourceStep } from "./step-unite.js";
 
-export type { UniteSourceStep } from "./step-unite.js";
+export { uniteDansStep, type UniteSourceStep } from "./step-unite.js";
 
 export const MOTEUR_EXACT = "occt-wasm" as const;
 export const VERSION_MOTEUR_EXACT = "5.6.1";
@@ -462,6 +462,20 @@ async function avecReleveMemoire<T>(f: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Fichier STEP prêt pour OCCT et son unité de longueur : absente, ambiguë ou inconnue, le fichier est refusé, rien n'est supposé. */
+function fichierStep(step: unknown): { texte: string; unite: UniteSourceStep } {
+  if (typeof step !== "string" || !/^\s*ISO-10303-21;/.test(step)) throw new ErreurExacte("fichier", "fichier STEP (ISO 10303-21) incomplet ou mal formé");
+  if (step.length > 64 * 1024 * 1024) throw new ErreurExacte("limite", "fichier STEP trop volumineux");
+  // Même fin acceptée que l'archive (sandbox-references stepTermine) : espaces avant « ; », commentaires finaux.
+  const fin = /END-ISO-10303-21\s*;(?:\s|\/\*[\s\S]*?\*\/)*$/.exec(step.slice(-4096));
+  if (!fin) throw new ErreurExacte("fichier", "fin du fichier STEP absente ou mal formée");
+  // OCCT n'accepte que la fin canonique : la fin équivalente (espaces, commentaires) est réécrite avant lecture.
+  const texte = `${step.slice(0, step.length - fin[0].length)}END-ISO-10303-21;\n`;
+  const unite = uniteDansStep(texte);
+  if (!unite) throw new ErreurExacte("unite", "unité de longueur du STEP absente, ambiguë ou non reconnue");
+  return { texte, unite };
+}
+
 export class MoteurExact {
   private constructor(private readonly k: OcctKernel, private readonly tess: { lineaire: number; angulaire: number }) {}
 
@@ -586,7 +600,8 @@ export class MoteurExact {
           break;
         }
         case "import-step": {
-          const tout = garder(k.importStep(op.step));
+          // OCCT convertit l'unité déclarée en millimètres ; Fadi compte en mètres.
+          const tout = garder(k.scale(garder(k.importStep(fichierStep(op.step).texte)), { x: 0, y: 0, z: 0 }, 0.001));
           const sols = k.getSubShapes(tout, "solid");
           if (op.solide !== undefined) {
             if (op.solide >= sols.length) throw new ErreurExacte("solide", `rang ${op.solide} hors du fichier (${sols.length} solide(s))`);
@@ -602,7 +617,10 @@ export class MoteurExact {
     }
   }
 
-  /** Fichier STEP AP242 (texte) d'un brep, posé si une pose est donnée. */
+  /**
+   * Fichier STEP (texte, schéma AP214 écrit par OCCT) d'un brep en mètres, posé si une pose est donnée. OCCT déclare des
+   * millimètres : la géométrie est mise à l'échelle × 1 000 avant l'écriture, l'unité lue par un autre logiciel est exacte.
+   */
   exporterStep(brepBase64: string, poseBrut?: unknown): string {
     const liberer: ShapeHandle[] = [];
     const garder = (s: ShapeHandle) => { liberer.push(s); return s; };
@@ -610,7 +628,7 @@ export class MoteurExact {
       const ps = pose(poseBrut, "pose");
       const b = brep(brepBase64, "brep");
       const s = this.operande(ps ? { brep: b, pose: ps } : { brep: b }, garder);
-      return this.k.exportStep(s);
+      return this.k.exportStep(garder(this.k.scale(s, { x: 0, y: 0, z: 0 }, 1000)));
     } finally { for (const s of liberer) { try { this.k.release(s); } catch { /* déjà libéré */ } } }
   }
 
@@ -657,22 +675,12 @@ export class MoteurExact {
 
   /** Lecture STEP des fabricants. XCAF exprime ses géométries et ses poses en mm, quelle que soit l'unité source. */
   lireSceneStep(step: string): SceneStepLue {
-    if (typeof step !== "string" || !/^\s*ISO-10303-21;/.test(step)) {
-      throw new ErreurExacte("fichier", "fichier STEP (ISO 10303-21) incomplet ou mal formé");
-    }
-    if (step.length > 64 * 1024 * 1024) throw new ErreurExacte("limite", "fichier STEP trop volumineux");
-    // Même fin acceptée que l'archive (sandbox-references stepTermine) : espaces avant « ; », commentaires finaux.
-    const fin = /END-ISO-10303-21\s*;(?:\s|\/\*[\s\S]*?\*\/)*$/.exec(step.slice(-4096));
-    if (!fin) throw new ErreurExacte("fichier", "fin du fichier STEP absente ou mal formée");
-    // OCCT n'accepte que la fin canonique : la fin équivalente (espaces, commentaires) est réécrite avant lecture.
-    step = `${step.slice(0, step.length - fin[0].length)}END-ISO-10303-21;\n`;
-    const uniteSource = uniteDansStep(step);
-    if (!uniteSource) throw new ErreurExacte("unite", "unité de longueur du STEP absente, ambiguë ou non reconnue");
+    const { texte, unite: uniteSource } = fichierStep(step);
 
     const k = this.k;
     let doc: ReturnType<OcctKernel["importXCAFFromSTEP"]>;
     try {
-      doc = k.importXCAFFromSTEP(step);
+      doc = k.importXCAFFromSTEP(texte);
     } catch {
       throw new ErreurExacte("fichier", "lecture de l'assemblage STEP impossible");
     }
@@ -817,7 +825,7 @@ export class MoteurExact {
   /** Nombre de solides d'un fichier STEP (un `solide-exact` par solide à l'import ; 0 si le fichier n'en contient aucun). */
   compterSolidesStep(step: string): number {
     const op = validerOperation({ type: "import-step", step }) as { step: string };
-    const s = this.k.importStep(op.step);
+    const s = this.k.importStep(fichierStep(op.step).texte);
     try { return this.k.getSubShapes(s, "solid").length; } finally { this.k.release(s); }
   }
 
