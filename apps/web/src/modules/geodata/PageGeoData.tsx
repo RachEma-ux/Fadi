@@ -22,7 +22,7 @@ import { LegendeOsm, RubriqueContexteOsm } from "./panneaux/ContexteOsm";
 import { doitLire, ETAT_OSM_INITIAL, polygonesNonEvalues, type EtatCoucheOsm } from "./contexte-osm-ops";
 import { apiOsm } from "./client";
 import { blocAnonymise, COUCHES_OSM, type CoucheOsm } from "@parcours/geodata-model";
-import { Etudes, Export, Import, MesCartes } from "./panneaux/travail";
+import { Etudes, Export, Import, MesCartes, mesureDuTrace, mesureTerminee } from "./panneaux/travail";
 import { verdictImageValable } from "./etat/qualification-sorties";
 import { reprendreCadrage } from "./etat/vues-enregistrees";
 import { legendesEffectives } from "./etat/legende-effective";
@@ -1189,11 +1189,11 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     if (outilTerrain(o)) { setTrace(null); terrainRef.current.surTrace(o, s); return; }
     // Contour du site (SU-3) : il va au volet « Site de projet », jamais aux zones d'étude.
     if (dessinSiteRef.current && o === "zone") { setTrace(null); setTraceSite([...s]); setDessinSite(false); setOutil("navigation"); return; }
-    setTrace({ outil: o, sommets: [...s], provenance }); if (outilQuiEnregistre(o)) setTracePret({ outil: o, sommets: [...s], provenance });
+    setTrace({ outil: o, sommets: [...s], provenance, termine: true }); if (outilQuiEnregistre(o)) setTracePret({ outil: o, sommets: [...s], provenance });
   };
   finirTraceRef.current = finirTrace;
   /** Tracé saisi au clavier : le tracé en cours sur la carte est abandonné, puis le tracé saisi suit le chemin commun. */
-  const tracerParCoordonnees = (t: TraceSaisi) => { moteur.current?.annulerTrace(); finirTrace(t.outil, t.sommets, "coordonnees"); };
+  const tracerParCoordonnees = (t: TraceSaisi) => { moteur.current?.annulerTrace(); finirTrace(t.outil, t.sommets, "coordonnees"); moteur.current?.montrerMesure?.(t.outil, t.sommets); };
   const choisirOutil = (o: OutilCarte) => { setOutil(o); const v = voletDeOutil(o); if (v) { setConsigneEcartee(true); setVolet(v); if (estTelephone()) setPanneauOuvert(false); } };
   /** Panneau Terrain (TER-05, Alt+H) ; altitude au point (Alt+O) et profil (Alt+U) : outils de la carte, panneau ouvert. */
   const basculerTerrain = () => { if (volet === "terrain") { setVolet(null); if (outilTerrain(outil)) setOutil("navigation"); } else afficherVolet("terrain"); };
@@ -1766,7 +1766,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           </div>}
           {avisFond && <div role="status" className="gd-sur-carte gd-alerte" data-gd-avis-fond><p>{avisFond}</p><div className="gd-actions"><button type="button" onClick={() => setComposition((c) => ({ ...c, fond: "neutre" }))}>Fond neutre</button><button type="button" onClick={() => setAvisFond(null)}>Fermer</button></div></div>}
           {erreurCarte && <div role="alert" className="gd-sur-carte gd-alerte" data-gd-erreur-carte><p>{erreurCarte}</p></div>}
-          {trace && outil !== "navigation" && <p className="gd-sur-carte gd-mesure-carte" role="status">{trace.sommets.length < 2 ? "Cliquez sur la carte pour commencer." : (outil === "distance" || outil === "surface" || outil === "zone") ? "Tracé en cours — détails dans Études." : outil === "profil" ? "Double-clic ou Entrée pour tracer le profil." : ""}</p>}
+          {trace && outil !== "navigation" && <p className="gd-sur-carte gd-mesure-carte" role="status" data-gd-bulle-mesure>{mesureTerminee(trace) ? <><span>{mesureDuTrace(trace)}</span>. <span>Un nouveau clic commence une autre mesure.</span></> : trace.sommets.length < 2 ? "Cliquez sur la carte pour commencer." : (outil === "distance" || outil === "surface" || outil === "zone") ? "Tracé en cours — détails dans Études." : outil === "profil" ? "Double-clic ou Entrée pour tracer le profil." : ""}</p>}
         </main>
         {colorgram && colorgramOuvert && !erreurCarte && <ColorgramPanel {...colorgramAffiche!} id={ID_COLORGRAM} onClose={fermerColorgram} />}
         {/* Onglet Source (SU-1) : carte conservée à gauche, registre lu en base à droite. */}
