@@ -598,6 +598,8 @@ await cameraImmobile();
 await page.mouse.click(canevas.x + 420, canevas.y + 300);
 await page.waitForTimeout(800);
 const indispo = page.locator("[data-gd-terrain-point] [data-gd-terrain-indisponible]");
+// La réponse du serveur, pas un délai : poste chargé, la lecture peut dépasser la seconde.
+await indispo.or(page.locator("[data-gd-terrain-altitude]")).first().waitFor({ timeout: 15000 }).catch(() => {});
 if (await indispo.count()) check("point hors couverture : « indisponible », aucune valeur", /indisponible/.test(await indispo.textContent()) && (await page.locator("[data-gd-terrain-altitude]").count()) === 0);
 else check("point hors couverture : « indisponible », aucune valeur", false, appels.filter((a) => a.includes("/point")).join(" | "));
 
