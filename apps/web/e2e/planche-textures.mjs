@@ -342,6 +342,16 @@ try {
     }, png.toString("base64"));
   };
   const voit = (c) => c.r > 0.01 && c.b > 0.01;
+  /** Le lecteur reste « pret » pendant qu'il remplace sa toile (passage à la version allégée) : on relit jusqu'à voir le damier. */
+  const attendreDamier = async (p) => {
+    const fin = Date.now() + 15000;
+    let c = await damierDansLecteur(p);
+    while (!voit(c) && Date.now() < fin) {
+      await p.waitForTimeout(250);
+      c = await damierDansLecteur(p);
+    }
+    return c;
+  };
   await commande("u", "publier-presentation");
   const pub = page.locator("[data-planche-panneau='publication']");
   await pub.locator("[data-planche-publication='prete']").waitFor();
@@ -355,8 +365,7 @@ try {
     await lien.setViewportSize(taille);
     await lien.goto(`${BASE}/presentation/${jeton}`);
     await lien.locator("[data-planche-lecteur='pret']").waitFor({ timeout: 120000 });
-    await lien.waitForTimeout(1500);
-    const c = await damierDansLecteur(lien);
+    const c = await attendreDamier(lien);
     check(`présentation publiée, ${nom} px : le damier se voit`, voit(c), JSON.stringify(c));
     await lien.screenshot({ path: `${OUT}/fab012-lien-${nom}.png` });
   }
@@ -370,8 +379,7 @@ try {
   ph.on("pageerror", (e) => erreurs.push(e.message));
   await ph.goto(pathToFileURL(resolve(`${OUT}/textures-hors-ligne.html`)).href);
   await ph.locator("[data-planche-lecteur='pret']").waitFor({ timeout: 120000 });
-  await ph.waitForTimeout(1500);
-  const cHors = await damierDansLecteur(ph);
+  const cHors = await attendreDamier(ph);
   check("fichier hors ligne : le damier se voit sans réseau", voit(cHors), JSON.stringify(cHors));
   await horsLigne.close();
   await page.bringToFront();
