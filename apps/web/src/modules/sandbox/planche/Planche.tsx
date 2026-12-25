@@ -3004,6 +3004,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setOptionsEtat((prev) => ({ ...prev, ...o }));
   }, []);
 
+  /** (X-430) Un fichier importé garde ses propres coordonnées : il va à la racine du dessin, et l'écran le dit si un groupe est ouvert. */
+  const noteHorsGroupe = (): string => (dansRef.current === undefined ? "" : ` ${t("planche.sb.import.hors-groupe")}`);
+
   /** Opération sur les objets hors machine (menu contextuel, panneaux) : un pas d'historique, machine réinitialisée. */
   const operer = useCallback(
     (nom: string | NomOperation, fn: OperationObjets) => {
@@ -5260,7 +5263,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             setRapportImport({ rapport: r.rapport, arbre: r.arbre });
             setArchiveImport(null);
             setPanneau("echange-import");
-            setMessage(t("planche.echange.import.ok", { format: "IFC", objets: String((total.ecrits ?? 0) + (total.approches ?? 0)) }));
+            setMessage(`${t("planche.echange.import.ok", { format: "IFC", objets: String((total.ecrits ?? 0) + (total.approches ?? 0)) })}${noteHorsGroupe()}`);
             void archiverEchange(fichier.name, texte, r.rapport);
             return;
           }
@@ -5290,7 +5293,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           rafraichir();
           const echelle = issue.echelle;
           const u = echelle === 1 ? "m" : echelle === 0.01 ? "cm" : echelle === 0.001 ? "mm" : `×${echelle}`;
-          setMessage(`${t("planche.sb.import.ok", { format: format.toUpperCase(), objets: String(r.objets), triangles: String(r.triangles), unite: u })}${r.ignores > 0 ? ` ${t("planche.sb.import.ignores", { n: String(r.ignores) })}` : ""}`);
+          setMessage(`${t("planche.sb.import.ok", { format: format.toUpperCase(), objets: String(r.objets), triangles: String(r.triangles), unite: u })}${r.ignores > 0 ? ` ${t("planche.sb.import.ignores", { n: String(r.ignores) })}` : ""}${noteHorsGroupe()}`);
           // Cas 2, lot 6 (n° 6) : rapport chiffré de l'import OBJ / STL aussi, archivé avec le fichier tel quel.
           const rapport = rapportImportMaillages(format, fichier.name, r, date);
           setRapportImport({ rapport, arbre: [] });
@@ -13943,6 +13946,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (reprise.zero || reprise.ecarte) note += ` ${t(reprise.zero ? "planche.ifc.import.zero-repris" : "planche.ifc.import.zero-garde", { h })}`;
         else if (l.georef.hSansUnite !== undefined) note += ` ${t("planche.ifc.import.zero-a-declarer", { h })}`;
       }
+      note += noteHorsGroupe();
       return { modele: resultat.modele, message: note };
     });
     const pose = reprise as ReturnType<typeof reprendreZeroIfc> | null;
@@ -14220,7 +14224,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         ...(b ? [t("planche.fabricant.note.allege", { avant: b.trianglesAvant.toLocaleString(NOMBRES), apres: b.trianglesApres.toLocaleString(NOMBRES), ecart: (b.ecart * 1000).toLocaleString(NOMBRES, { maximumFractionDigits: b.ecart < 0.001 ? 3 : 1 }) })] : []),
         ...(b && b.limites > 0 ? [t("planche.fabricant.alleger.limite", { n: String(b.limites) })] : []),
         ...(b && b.gardes > 0 ? [t("planche.fabricant.alleger.gardes", { n: String(b.gardes) })] : []),
-      ].join(" ");
+      ].join(" ") + noteHorsGroupe();
       setNoteFabricant(note);
       setMessage(note);
     } finally {
@@ -14364,8 +14368,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return setErreurKml(t("planche.kml.erreur", { motif: e instanceof Error ? e.message : String(e) }));
     }
     const fait = r;
-    const note = t("planche.kml.note.importe", { polygones: String(fait.polygones), lignes: String(fait.lignes), points: String(fait.points), source: t(`planche.kml.source.${projetes.source}`), ignores: fait.ignores > 0 ? t("planche.kml.note.ignores", { nombre: String(fait.ignores) }) : "" });
-    operer(nomOperation("planche.kml.nom"), () => ({ modele: fait.modele, selection: fait.groupes, message: note }));
+    const note = t("planche.kml.note.importe", { polygones: String(fait.polygones), lignes: String(fait.lignes), points: String(fait.points), source: t(`planche.kml.source.${projetes.source}`), ignores: fait.ignores > 0 ? t("planche.kml.note.ignores", { nombre: String(fait.ignores) }) : "" }) + noteHorsGroupe();
+    operer(nomOperation("planche.kml.nom"), (_m, d) => ({ modele: fait.modele, selection: d === undefined ? fait.groupes : [], message: note }));
     setErreurKml(null);
     setNoteKml(note);
   };

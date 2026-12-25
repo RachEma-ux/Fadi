@@ -21596,6 +21596,7 @@
 "Cliquez d'abord pour placer le premier coin.": "First click to place the first corner.",
 "La longueur doit être non nulle.": "The length must not be zero.",
 "Les deux dimensions du rectangle doivent être non nulles.": "Both dimensions of the rectangle must not be zero.",
+"Le groupe ouvert n'a pas de repère utilisable (échelle nulle) : fermez-le avant de dessiner.": "The open group has no usable axes (zero scale): close it before drawing.",
 "Retourner et copier": "Flip and copy",
 "Choisissez d'abord un plan de symétrie (clic ou glisser).": "First choose a mirror plane (click or drag).",
 "Le décalage du plan ne s'applique qu'en mode copie (Ctrl).": "The plane offset only applies in copy mode (Ctrl).",

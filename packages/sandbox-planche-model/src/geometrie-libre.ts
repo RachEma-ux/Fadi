@@ -2054,10 +2054,10 @@ export function ajouterSegments(m: Modele, segments: readonly (readonly [Vec3, V
 }
 
 /** Rectangle (outil Rectangle) de coins coin, coin+cote1, coin+cote1+cote2, coin+cote2. */
-export function ajouterRectangle(m: Modele, coin: Vec3, cote1: Vec3, cote2: Vec3, o: OptionsContexte = {}): Resultat {
+export function ajouterRectangle(m: Modele, coin: Vec3, cote1: Vec3, cote2: Vec3, o: OptionsTrace = {}): Resultat {
   const p = [coin, add(coin, cote1), add(add(coin, cote1), cote2), add(coin, cote2)];
   return operer(m, o.dans, (t, c) => {
-    insererGeometrie(t, c, p.map((a, i) => ({ a, b: p[(i + 1) % 4] as Vec3 })), [], true);
+    insererGeometrie(t, c, segmentsDuTrace(p.map((a, i) => ({ a, b: p[(i + 1) % 4] as Vec3 })), o.vers), [], true);
   });
 }
 
@@ -2498,7 +2498,29 @@ export function remplacerContenuDefinition(m: Modele, occurrence: Id, contenu: C
   });
 }
 
-export interface OptionsPolygone extends OptionsContexte {
+/**
+ * (X-430) Tracé d'une forme donnée en coordonnées du monde dans un groupe ouvert : `vers` ramène les points dans le
+ * repère du contexte `dans`. Les points restent exacts dans le monde, quelle que soit la pose du groupe ; le rayon de
+ * la courbe suit la même règle que « Éclater » (échelle moyenne). Absent : les points sont déjà dans ce repère.
+ */
+export interface OptionsTrace extends OptionsContexte {
+  readonly vers?: Matrice4;
+}
+
+function segmentsDuTrace(segments: readonly SegmentSource[], M: Matrice4 | undefined): readonly SegmentSource[] {
+  if (!M) return segments;
+  const facteur = Math.cbrt(Math.abs(determinant3(M)));
+  return segments.map((s) => ({
+    ...s,
+    a: appliquer(M, s.a),
+    b: appliquer(M, s.b),
+    ...(s.courbe
+      ? { courbe: { ...s.courbe, centre: appliquer(M, s.courbe.centre), rayon: s.courbe.rayon * facteur, normale: transformerNormale(M, s.courbe.normale) } }
+      : {}),
+  }));
+}
+
+export interface OptionsPolygone extends OptionsTrace {
   /** 'cercle' (outil Cercle) ou 'polygone' (outil Polygone) ; dans les deux cas une seule courbe. */
   readonly genre?: "cercle" | "polygone";
   /** Direction du premier sommet (relevé : le 1er sommet est placé vers le curseur). */
@@ -2528,7 +2550,7 @@ export function ajouterPolygone(
   }
   const courbe = { cle: "k", genre: o.genre ?? "cercle", centre, rayon, normale: n } as const;
   return operer(m, o.dans, (t, c) => {
-    insererGeometrie(t, c, pts.map((a, i) => ({ a, b: pts[(i + 1) % cotes] as Vec3, courbe })), [], true);
+    insererGeometrie(t, c, segmentsDuTrace(pts.map((a, i) => ({ a, b: pts[(i + 1) % cotes] as Vec3, courbe })), o.vers), [], true);
   });
 }
 
@@ -4611,7 +4633,7 @@ export interface InfosArc {
  * comme UNE courbe de genre « arc » (la gomme l'efface d'un coup). L'arc ne crée pas de face par lui-même ;
  * s'il ferme une boucle coplanaire avec la géométrie existante, la face automatique est créée (§5.4).
  */
-export function ajouterArc(m: Modele, points: readonly Vec3[], infos: InfosArc, o: OptionsContexte = {}): Resultat {
+export function ajouterArc(m: Modele, points: readonly Vec3[], infos: InfosArc, o: OptionsTrace = {}): Resultat {
   if (points.length < 2) throw new RangeError("Un arc demande au moins deux points.");
   if (points.length - 1 > 999) {
     throw new RangeError("Curve segments must be in the range from 3 to 999 (segments de courbe : de 3 à 999)");
@@ -4620,7 +4642,7 @@ export function ajouterArc(m: Modele, points: readonly Vec3[], infos: InfosArc, 
   return operer(m, o.dans, (t, c) => {
     const segs: SegmentSource[] = [];
     for (let i = 0; i + 1 < points.length; i++) segs.push({ a: points[i] as Vec3, b: points[i + 1] as Vec3, courbe });
-    insererGeometrie(t, c, segs, [], true);
+    insererGeometrie(t, c, segmentsDuTrace(segs, o.vers), [], true);
   });
 }
 
@@ -4633,7 +4655,7 @@ export function ajouterSecteur(
   centre: Vec3,
   points: readonly Vec3[],
   infos: InfosArc,
-  o: OptionsContexte = {},
+  o: OptionsTrace = {},
 ): Resultat {
   if (points.length < 2) throw new RangeError("Un secteur demande au moins deux points d'arc.");
   if (points.length - 1 > 999) {
@@ -4644,7 +4666,7 @@ export function ajouterSecteur(
     const segs: SegmentSource[] = [{ a: centre, b: points[0] as Vec3 }];
     for (let i = 0; i + 1 < points.length; i++) segs.push({ a: points[i] as Vec3, b: points[i + 1] as Vec3, courbe });
     segs.push({ a: points[points.length - 1] as Vec3, b: centre });
-    insererGeometrie(t, c, segs, [], true);
+    insererGeometrie(t, c, segmentsDuTrace(segs, o.vers), [], true);
   });
 }
 
@@ -4974,17 +4996,17 @@ export function redimensionner(m: Modele, facteur: number): Resultat {
 export type FacesPolygonales = readonly (readonly (readonly Vec3[])[])[];
 
 /**
- * Crée un groupe (ou composant) à la racine à partir de faces planes polygonales déjà cohérentes (arêtes partagées
+ * Crée un groupe (ou composant) à la racine — ou dans le groupe ouvert, avec `dans` et `vers` — à partir de faces planes polygonales déjà cohérentes (arêtes partagées
  * par deux faces, aucun croisement) : construction directe, sans la logique de collage. Les sommets à moins de
  * `tolerance` sont confondus.
  */
 export function creerGroupeDepuisFaces(
   m: Modele,
   faces: FacesPolygonales,
-  o: { readonly nom?: string; readonly genre?: GenreDefinition; readonly tolerance?: number; readonly materiau?: string; readonly materiauxFaces?: readonly (string | undefined)[] } = {},
+  o: { readonly nom?: string; readonly genre?: GenreDefinition; readonly tolerance?: number; readonly materiau?: string; readonly materiauxFaces?: readonly (string | undefined)[] } & OptionsTrace = {},
 ): ResultatGroupe {
   const tol = o.tolerance ?? 1e-7;
-  const r = operer(m, undefined, (t, c) => {
+  const r = operer(m, o.dans, (t, c) => {
     const contenu: Ctx = { sommets: new Map(), aretes: new Map(), faces: new Map(), courbes: new Map(), occurrences: new Map() };
     const cellule = (p: Vec3): string => `${Math.round(p.x / tol)}|${Math.round(p.y / tol)}|${Math.round(p.z / tol)}`;
     const index = new Map<string, Id>();
@@ -5027,7 +5049,7 @@ export function creerGroupeDepuisFaces(
     const def = t.id("d");
     const occ = t.id("o");
     t.definitions.set(def, { id: def, nom: o.nom ?? "Groupe", genre: o.genre ?? "groupe", contenu: t.salir(contenu) });
-    c.occurrences.set(occ, { id: occ, definition: def, transformation: IDENTITE, ...(o.materiau ? { materiau: o.materiau } : {}) });
+    c.occurrences.set(occ, { id: occ, definition: def, transformation: o.vers ?? IDENTITE, ...(o.materiau ? { materiau: o.materiau } : {}) });
     return { occurrence: occ, definition: def };
   });
   return { modele: r.modele, rapport: r.rapport, occurrence: r.extra.occurrence, definition: r.extra.definition };
