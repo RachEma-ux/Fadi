@@ -195,6 +195,9 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     return () => media.removeEventListener("change", actualiser);
   }, []);
   const [version, setVersion] = useState<Version>(versionInitiale);
+  // Le système reprend parfois la carte graphique, page en arrière-plan sur un téléphone. Au retour, la scène se refait au
+  // même endroit : les ombres et les cartes dessinées une seule fois étaient perdues.
+  const [reprise, reprendreScene] = useState(0);
   const [scene, setScene] = useState<SceneLecteur | null>(null);
   const [profil, setProfil] = useState<ProfilRendu>(profilInitial);
   // Repliée, la liste ne montre que les points et le nom du plan en cours : le bâtiment reste visible.
@@ -298,6 +301,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         const renderer = creerMoteurWebGl2(canvas, { antialias: true, preserveDrawingBuffer: true });
         lecteur.installerMoteur(renderer, "webgl2");
         el.prepend(canvas);
+        canvas.addEventListener("webglcontextlost", () => { dessinee = false; });
+        canvas.addEventListener("webglcontextrestored", () => { if (!fini) reprendreScene((n) => n + 1); });
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.localClippingEnabled = true;
@@ -398,7 +403,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             if (!m.isMesh) return;
             for (const mat of Array.isArray(m.material) ? m.material : [m.material]) (mat as THREE.MeshStandardMaterial).lightMap = carte;
           });
-          if (s.animationCalquesC2) decouvert = preparerDecouvert(renderer, gltf.scene, s.animationCalquesC2.calques.map((c) => c.id), calqueDe, ecl);
+          if (s.animationCalquesC2) decouvert = preparerDecouvert(renderer, gltf.scene, s.animationCalquesC2.calques.map((c) => c.id), calqueDe, ecl, avecEffets ? 15 : 8);
           // Le soleil direct n'est pas dans la carte. La scène et le soleil ne bougent pas : l'ombre ne se redessine que si la
           // coupe d'étage change, ce qu'un téléphone peut suivre. Un ciel uniforme n'a ni soleil ni ombre portée.
           if (!uniforme) {
@@ -554,7 +559,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         const ensembles = new Map<string, number | null>();
         const distanceEnsemble = (r: { width: number; height: number }) => (x: PlanScene): number | null => {
           const cle = `${s.plans.indexOf(x)}:${r.width}:${r.height}`;
-          if (!ensembles.has(cle)) ensembles.set(cle, facteurEnsemble({ position: x.position, cible: x.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height }, extremesLeves(x) ?? extremes));
+          if (!ensembles.has(cle)) ensembles.set(cle, facteurEnsemble({ position: x.position, cible: x.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height, verticales: x.verticales === true }, extremesLeves(x) ?? extremes));
           return ensembles.get(cle)!;
         };
         // Un écran large garde dans l'image ce qui se lève et ce qui reste ; le téléphone recule déjà la vue d'ensemble.
@@ -563,7 +568,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           const points = extremesLeves(x);
           if (!points || (r.height > r.width && x.nature === "ensemble")) return null;
           const cle = `${s.plans.indexOf(x)}:${r.width}:${r.height}`;
-          if (!cadresLeves.has(cle)) cadresLeves.set(cle, cadrerLeve({ position: x.position, cible: x.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height }, points));
+          if (!cadresLeves.has(cle)) cadresLeves.set(cle, cadrerLeve({ position: x.position, cible: x.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height, verticales: x.verticales === true }, points));
           return cadresLeves.get(cle)!;
         };
         let cadreVoulu: CadrageLecteur | null = null;
@@ -595,7 +600,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             const pose = el.querySelector("[data-planche-lecteur-rang]")?.getAttribute("data-planche-lecteur-rang") === String(rang);
             if (pose) {
               occupesLus = maintenant;
-              if (rang === 0 && premier && !exploration.current) cadreVoulu = cadrerVolume({ position: premier.position, cible: premier.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height }, extremesLeves(s.plans[0]!) ?? extremes, occupes, r.width / r.height < FORMAT_REFERENCE_LECTEUR);
+              if (rang === 0 && premier && !exploration.current) cadreVoulu = cadrerVolume({ position: premier.position, cible: premier.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height, verticales: !!premier.verticales }, extremesLeves(s.plans[0]!) ?? extremes, occupes, r.width / r.height < FORMAT_REFERENCE_LECTEUR);
             }
           }
           if (cadreVoulu) cadreMontre = cadreMontre && !reduit ? amortirCadrage(cadreMontre, cadreVoulu, dt) : cadreVoulu;
@@ -771,7 +776,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       }
     })();
     return nettoyer;
-  }, [charger, version]);
+  }, [charger, version, reprise]);
 
   const explorer = () => {
     const vue = posee.current;

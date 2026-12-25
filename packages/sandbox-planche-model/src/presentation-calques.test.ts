@@ -46,6 +46,10 @@ describe("calques animés de la présentation", () => {
     expect(planDeVolDe(r)).toEqual(planDeVolDe(m));
     expect(r.racine).toEqual(m.racine);
     expect(reglerCalquesAnimes(m, entree, [calque("absente")])).toBeNull();
+    // Purgée après son réglage : les autres se changent encore, mais elle ne s'ajoute pas à un autre plan.
+    const purge = { ...r, annotations: { ...r.annotations!, balises: Object.fromEntries(Object.entries(r.annotations!.balises!).filter(([id]) => id !== toiture)) } };
+    expect(reglerCalquesAnimes(purge, entree, [calque(etage, 3), calque(toiture, 0, false)])).not.toBeNull();
+    expect(reglerCalquesAnimes(purge, "ensemble", [calque(toiture)])).toBeNull();
     expect(reglerCalquesAnimes(m, entree, [calque(etage), calque(etage)])).toBeNull();
     expect(reglerCalquesAnimes(m, entree, [calque(etage, 10001)])).toBeNull();
     expect(reglerCalquesAnimes(m, entree, [calque(etage, NaN)])).toBeNull();

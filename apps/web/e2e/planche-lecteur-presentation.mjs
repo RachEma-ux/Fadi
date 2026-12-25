@@ -494,6 +494,27 @@ for (const [langue, facade, porte, baie] of [["fr", "FAÇADE SUD", "Porte d'entr
     await local.click();
     await lecteur.locator("[data-planche-lecteur-fiche-fermer]").click();
     check(`${langue}, ${largeur} px : la croix ferme la fiche et rend la main à l'étiquette`, (await fiche.count()) === 0 && (await local.evaluate((x) => x === document.activeElement)));
+    if (langue === "fr") {
+      // Retour d'une page mise en arrière-plan : le système avait repris la carte graphique.
+      const image = () => lecteur.evaluate((l) => {
+        const petite = Object.assign(document.createElement("canvas"), { width: 48, height: 30 }), g = petite.getContext("2d");
+        g.drawImage(l.querySelector("canvas.planche-lecteur-rendu:not([data-planche-lecteur-image])"), 0, 0, 48, 30);
+        return [...g.getImageData(0, 0, 48, 30).data];
+      });
+      await page.waitForTimeout(800);
+      const avant = await image();
+      await lecteur.evaluate(async (l) => {
+        const c = l.querySelector("canvas.planche-lecteur-rendu"), x = c.getContext("webgl2").getExtension("WEBGL_lose_context");
+        x.loseContext();
+        await new Promise((ok) => setTimeout(ok, 300));
+        c.dataset.perdu = "";
+        x.restoreContext();
+      });
+      await page.waitForFunction(() => document.querySelector("canvas.planche-lecteur-rendu") && !document.querySelector("canvas[data-perdu]"));
+      await page.waitForTimeout(3000);
+      const apres = await image(), pire = Math.max(...avant.map((v, i) => Math.abs(v - apres[i])));
+      check(`${largeur} px : carte graphique reprise puis rendue, même plan et même image, ombres comprises`, pire <= 24 && (await lecteur.getAttribute("data-planche-lecteur-plan")) === "3", `écart le plus grand : ${pire} sur 255`);
+    }
     await lecteur.locator("[data-planche-lecteur-quitter]").click();
     await lecteur.waitFor({ state: "detached" });
   }

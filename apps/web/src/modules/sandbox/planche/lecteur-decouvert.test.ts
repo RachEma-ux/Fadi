@@ -30,7 +30,7 @@ const calqueDe = (o: THREE.Object3D) => o.parent?.userData["calque"] as string |
 describe("pièces découvertes par un calque animé", () => {
   it("une carte par calque et une pour le reste ; chaque objet suit la sienne, la coupe d'étage reste partagée", () => {
     const { racine, sol, dalle, mat, coupe } = maison(), { r, rendus, couches } = dessine();
-    expect(preparerDecouvert(r, racine, ["c1"], calqueDe, ecl)).not.toBeNull();
+    expect(preparerDecouvert(r, racine, ["c1"], calqueDe, ecl, 15)).not.toBeNull();
     expect(couches).toEqual([0, 1]);
     expect(rendus).toHaveBeenCalledTimes(2);
     expect(sol.material).not.toBe(mat);
@@ -40,7 +40,7 @@ describe("pièces découvertes par un calque animé", () => {
 
   it("la lumière corrigée entre dans le calcul de Three.js, avec le raccord des reflets", () => {
     const { racine, sol, dalle } = maison(), { r } = dessine();
-    const d = preparerDecouvert(r, racine, ["c1"], calqueDe, ecl)!;
+    const d = preparerDecouvert(r, racine, ["c1"], calqueDe, ecl, 15)!;
     const compiler = (m: THREE.Mesh) => {
       const s = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
       (m.material as THREE.Material).onBeforeCompile(s as never, r);
@@ -57,9 +57,9 @@ describe("pièces découvertes par un calque animé", () => {
 
   it("sans calque, avec trop de calques ou sur un appareil qui ne sait pas dessiner ces cartes : rien ne change", () => {
     const { racine, sol, mat } = maison();
-    expect(preparerDecouvert(dessine().r, racine, [], calqueDe, ecl)).toBeNull();
-    expect(preparerDecouvert(dessine().r, racine, Array.from({ length: 16 }, (_x, i) => `c${i}`), calqueDe, ecl)).toBeNull();
-    expect(preparerDecouvert(dessine(false).r, racine, ["c1"], calqueDe, ecl)).toBeNull();
+    expect(preparerDecouvert(dessine().r, racine, [], calqueDe, ecl, 15)).toBeNull();
+    expect(preparerDecouvert(dessine().r, racine, Array.from({ length: 16 }, (_x, i) => `c${i}`), calqueDe, ecl, 15)).toBeNull();
+    expect(preparerDecouvert(dessine(false).r, racine, ["c1"], calqueDe, ecl, 15)).toBeNull();
     expect(sol.material).toBe(mat);
   });
 });

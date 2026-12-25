@@ -9,8 +9,6 @@ import type { EclairageLecteur } from "@parcours/sandbox-planche-model";
  * fois. Un point est découvert s'il était sous l'une d'elles et qu'aucune de celles qui le couvraient n'est restée avec lui.
  */
 const COTE = 1024;
-/** Au-delà, chaque point lirait trop de cartes : la lumière calculée est gardée partout. */
-const CALQUES_MAX = 15;
 /** Écart vertical (m) sous lequel une face touche ce qui la couvre. */
 const CONTACT = 0.15;
 /** Écart (m) entre deux calques au bout duquel l'éclairage ordinaire est entier. */
@@ -25,9 +23,12 @@ const HAUTEUR = {
 
 const opaque = (m: THREE.Mesh) => (Array.isArray(m.material) ? m.material : [m.material]).some((x) => !x.transparent);
 
-/** À appeler une fois la carte de lumière posée, avant tout mouvement ; `null` si l'appareil ne sait pas dessiner ces cartes. */
-export function preparerDecouvert(renderer: THREE.WebGLRenderer, racine: THREE.Object3D, calques: readonly string[], calqueDe: (o: THREE.Object3D) => string | undefined, ecl: EclairageLecteur) {
-  if (!calques.length || calques.length > CALQUES_MAX || !renderer.extensions.has("EXT_color_buffer_float")) return null;
+/**
+ * À appeler une fois la carte de lumière posée, avant tout mouvement ; `null` si l'appareil ne sait pas dessiner ces cartes, ou au-delà
+ * de `max` calques : chaque point en lirait trop, la lumière calculée est alors gardée partout.
+ */
+export function preparerDecouvert(renderer: THREE.WebGLRenderer, racine: THREE.Object3D, calques: readonly string[], calqueDe: (o: THREE.Object3D) => string | undefined, ecl: EclairageLecteur, max: number) {
+  if (!calques.length || calques.length > max || !["EXT_color_buffer_float", "EXT_color_buffer_half_float"].some((x) => renderer.extensions.has(x))) return null;
   const maillages: { m: THREE.Mesh; rang: number }[] = [], boite = new THREE.Box3();
   racine.updateMatrixWorld(true);
   racine.traverse((o) => {
