@@ -32,7 +32,7 @@ import { db } from "../db/client.js";
 import { atelierCommands, users, type JournalKind } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { traiterEvenements } from "../lib/atelier-events.js";
-import { chargerModele, creerModeleVide } from "../lib/atelier-modele.js";
+import { chargerModele, chargerModeleEtRevision, creerModeleVide } from "../lib/atelier-modele.js";
 import { loadDesignContext } from "../lib/design-context.js";
 import { documentCatalogue } from "../lib/documents.js";
 import { projectOr404, type AccessibleProject } from "../lib/owned-project.js";
@@ -108,32 +108,34 @@ async function repondre(res: Response, projectId: string, r: ResultatValidation)
 atelierCommandsRouter.get("/model", async (req, res) => {
   const project = await projectOr404(req, res, "read");
   if (!project) return;
-  const charge = await chargerModele(db, project.id);
+  const charge = await chargerModeleEtRevision(db, project.id);
   if (!charge) {
     res.status(404).json({ erreur: "aucun-modele", revision: project.modelRevision, message: "Ce projet n'a pas encore de modèle typé." });
     return;
   }
   // `?revision=n` (lot 7) : l'état exact à une révision passée, reconstitué par les inverses du journal (lecture seule).
   const demandee = req.query["revision"];
-  if (demandee !== undefined && Number(demandee) !== project.modelRevision) {
+  if (demandee !== undefined && Number(demandee) !== charge.revision) {
     const n = Number(demandee);
     if (!Number.isInteger(n) || n < 0) {
       invalide(res, "révision entière positive attendue", "revision");
       return;
     }
     try {
-      const etat = etatARevision(charge.etat, project.modelRevision, await journalDepuis(db, project.id, n), n);
-      res.json({ revision: n, revisionCourante: project.modelRevision, lectureSeule: true, nativeId: charge.nativeId, modele: etat });
+      // Un lot enregistré après la lecture du modèle n'a rien à y défaire.
+      const journal = (await journalDepuis(db, project.id, n)).filter((e) => e.resultRevision <= charge.revision);
+      const etat = etatARevision(charge.etat, charge.revision, journal, n);
+      res.json({ revision: n, revisionCourante: charge.revision, lectureSeule: true, nativeId: charge.nativeId, modele: etat });
     } catch (err) {
       if (err instanceof ErreurCommande) {
-        res.status(404).json({ erreur: "revision-inaccessible", message: err.message, revisionCourante: project.modelRevision });
+        res.status(404).json({ erreur: "revision-inaccessible", message: err.message, revisionCourante: charge.revision });
         return;
       }
       throw err;
     }
     return;
   }
-  res.json({ revision: project.modelRevision, nativeId: charge.nativeId, modele: charge.etat });
+  res.json({ revision: charge.revision, nativeId: charge.nativeId, modele: charge.etat });
 });
 
 /** IFC d'une seule Planche (cahier-planche lot 7) : le modèle réduit à cette Planche (niveaux et site gardés, objets omis). */
