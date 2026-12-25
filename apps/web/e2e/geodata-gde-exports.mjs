@@ -21,7 +21,7 @@ const couches = ["alpha","beta"].map((coucheId,i) => ({ coucheId, versionId: cou
   opacite: 1, visible: true, filtre: null, style:{mode:"simple", couleur: i ? "#666699" : "#cc7711"} }));
 const titres = { alpha: "Cours d'eau (synthétique)", beta: "Chemins (synthétique)" };
 const serveur = await createServer({ root:fileURLToPath(new URL("../",import.meta.url)), configFile:false,
-  esbuild:{jsx:"automatic"}, server:{host:"127.0.0.1",port:0,hmr:false}, optimizeDeps:{entries:["e2e/geodata-gde-exports-hote.tsx"]} });
+  esbuild:{jsx:"automatic"}, server:{host:"127.0.0.1",port:0,hmr:false}, optimizeDeps:{force:true,entries:["e2e/geodata-gde-exports-hote.tsx"]} });
 await serveur.listen();
 const origine = serveur.resolvedUrls.local[0];
 const { composerPlanDiagramme, encoderExportDiagramme, MENTION_FOND } =

@@ -14,7 +14,7 @@ const options=["illustratif","estime","mesure","calcule"].map((statut,i)=>({couc
   preuve:!i?{statut,source}:{statut,source,methode:"T08",versionMethode:"v1",titre:"T08",indicateurId:"i"+i,
     code:"t08",unite:"m",valeur:i===2?0:i,position:ancre}}));
 const serveur=await createServer({root:fileURLToPath(new URL("../",import.meta.url)),configFile:false,
-  esbuild:{jsx:"automatic"},server:{host:"127.0.0.1",port:0,hmr:false},optimizeDeps:{entries:["e2e/geodata-g17-hote.tsx"]}});
+  esbuild:{jsx:"automatic"},server:{host:"127.0.0.1",port:0,hmr:false},optimizeDeps:{force:true,entries:["e2e/geodata-g17-hote.tsx"]}});
 await serveur.listen();
 const origine=serveur.resolvedUrls.local[0];
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--enable-unsafe-swiftshader"]});

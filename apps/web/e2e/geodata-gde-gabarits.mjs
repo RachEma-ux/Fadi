@@ -34,7 +34,7 @@ const couches = ["alpha","beta"].map((coucheId,i) => ({ coucheId, versionId: cou
 const objets = new GeoJSONVT({type:"Feature",properties:{code:"T07"},
   geometry:{type:"Point",coordinates:section(cote)[1]}},{maxZoom:16});
 const serveur = await createServer({ root:fileURLToPath(new URL("../",import.meta.url)), configFile:false,
-  esbuild:{jsx:"automatic"}, server:{host:"127.0.0.1",port:0,hmr:false}, optimizeDeps:{entries:["e2e/geodata-g17-hote.tsx"]} });
+  esbuild:{jsx:"automatic"}, server:{host:"127.0.0.1",port:0,hmr:false}, optimizeDeps:{force:true,entries:["e2e/geodata-g17-hote.tsx"]} });
 await serveur.listen();
 const origine = serveur.resolvedUrls.local[0];
 const navigateur = await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--enable-unsafe-swiftshader"]});
