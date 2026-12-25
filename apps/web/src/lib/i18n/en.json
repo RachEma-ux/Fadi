@@ -22287,6 +22287,7 @@
 "Classe dominante de la cellule.": "Dominant class of the cell.",
 "Estimation d'un modèle, pas un recensement.": "Estimate from a model, not a census.",
 "Cellule sans donnée à cet endroit.": "Cell without data at this place.",
+"La lecture de cette rubrique a échoué. Les autres rubriques restent affichées.": "This section could not be read. The other sections remain displayed.",
 "Lieu hors de l’emprise de la source.": "Place outside the extent of the source.",
 "Version WorldCover unique, publiée, qualifiée, archivée et autorisée requise.": "A single WorldCover version, published, qualified, archived and authorised, is required.",
 "Version WorldPop unique, publiée, qualifiée, archivée et autorisée requise.": "A single WorldPop version, published, qualified, archived and authorised, is required.",
