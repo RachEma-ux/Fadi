@@ -400,6 +400,8 @@ try {
     }, CLE_SESSION, { timeout: 15_000 }).then(() => true, () => false);
     controler(`${nom} : écran du compte précédent démonté et clé vidée`, faite);
   };
+  const envois = [];
+  const attendreEnvois = async n => { for (const fin = Date.now() + 10_000; envois.length < n && Date.now() < fin;) await ongletA.waitForTimeout(50); assert.ok(envois.length >= n, "Aucun enregistrement de la parcelle."); };
   const cleRestante = () => ongletA.evaluate(k => sessionStorage.getItem(k), CLE_SESSION);
 
   // Témoin : sous le compte A, la collecte part bien avec sa clé et s'enregistre.
@@ -446,6 +448,40 @@ try {
   await attendreBascule("Parcelle, sans signal");
   controler(`Parcelle, sans signal, aucune requête (${requetes})`, requetes.length === 0);
   controler("Parcelle, sans signal, la clé est vidée", (await cleRestante()) === null);
+
+  // 5 d. Une saisie de A enregistrée par l'outil dit son compte ; la même, une fois la session passée à B, est refusée avant
+  //      d'être écrite, et l'écran de A se ferme. Un autre refus s'affiche avec la phrase du serveur, pas avec son code.
+  deux.on("response", r => { const q = r.request(); if (q.method() === "PUT" && /\/parcels\/[^/]+$/.test(new URL(q.url()).pathname)) envois.push({ statut: r.status(), compte: q.headers()["x-fadi-compte"] ?? null }); });
+  const nomEnregistre = async () => (await usager.appel("GET", `/projects/${projet.json.id}/parcels`)).json.files.map(f => f.parcelNumber).join(" | ");
+  const nommer = nom => outilA.locator("#design-number").evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); }, nom);
+  await ouvrirAvecCleA();
+  // L'application transmet la saisie au modèle dans son propre envoi : il est fini avant la bascule.
+  const transmise = ongletA.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/transmit"));
+  await nommer("Saisie de A");
+  await attendreEnvois(1);
+  await transmise;
+  controler(`l'enregistrement de A passe et dit son compte (${JSON.stringify(envois)})`, envois[0].statut === 200 && /^[0-9a-f]{64}$/.test(envois[0].compte ?? ""));
+  controler("la saisie de A est enregistrée", (await nomEnregistre()).includes("Saisie de A"));
+  const refuser = route => route.request().method() === "PUT" ? route.fulfill({ status: 409, json: { error: "page_ancienne", message: "Cette page est ancienne. Rechargez la page pour enregistrer." } }) : route.fallback();
+  await deux.route("**/parcels/*", refuser);
+  await nommer("Saisie refusée");
+  const phrase = await outilA.locator("#file-status").filter({ hasText: "Cette page est ancienne" }).waitFor({ state: "attached", timeout: 5_000 }).then(() => true, () => false);
+  controler(`un refus s'affiche avec sa phrase (${await outilA.locator("#file-status").textContent()})`, phrase);
+  await deux.unroute("**/parcels/*", refuser);
+  const reprise = ongletA.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/transmit"));
+  envois.length = 0;
+  await nommer("Suite de A");
+  await attendreEnvois(1);
+  await reprise;
+  await marquer();
+  await connecter(autreCompte);
+  await nommer("Saisie de A sous B");
+  await attendreEnvois(2);
+  controler(`la saisie de A est refusée sous la session de B (${JSON.stringify(envois)})`, envois[1].statut === 409);
+  controler("rien de A n'est écrit par B", !(await nomEnregistre()).includes("sous B"));
+  await attendreBascule("Parcelle, saisie en route");
+  await attendreEtape1();
+  controler("l'outil rouvert pour B montre ce qui est enregistré", (await outilA.locator("#design-number").inputValue()) === "Suite de A");
   await deux.close();
   assert.deepEqual(echecs, [], "Deux onglets : la clé du compte A ne sert jamais sous la session du compte B.");
   console.log("T11 deux onglets : clé, cache et utilisateur vidés ; collecte refusée tant que l'identité ne correspond pas.");

@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type ParcelTransmission } from "../../lib/api";
 import { atelierClientExistant } from "../atelier/bus/atelier-client";
 import { POSITION_MASQUEE, useProjectAccess } from "../../lib/access";
+import { signalDuCompte } from "../../lib/envois-du-compte";
 import { LOCALE, NOMBRES, traduirePanneau } from "../../lib/i18n";
 
 const SLOT_ID = "fadi-harmonie-slot";
@@ -174,13 +175,14 @@ export function ParcelleTool({ projectId, harmonie = null }: { projectId: string
     let last = captureOf()?.signature ?? null;
     let busy = false;
     let disposed = false;
+    const compte = signalDuCompte();
     const transmit = async () => {
       const captured = captureOf();
-      if (!captured || captured.signature === last || busy) return;
+      if (!captured || captured.signature === last || busy || compte.aborted) return;
       busy = true;
       try {
         const id = captured.id || (await flushedId());
-        if (id) {
+        if (id && !compte.aborted) {
           if (!disposed) setTransmitting(true);
           await api.transmitParcel(projectId, id, captured.snapshot);
           last = captured.signature;
