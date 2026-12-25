@@ -51,6 +51,9 @@ export function preparerReflet(mat: THREE.MeshStandardMaterial): void {
   mat.customProgramCacheKey = () => "fadi-reflet";
 }
 
+/** Pièces dont le reflet reste en mémoire : les dernières vues. */
+const REFLETS_GARDES = 8;
+
 export interface Reflets {
   /** Pose les reflets du plan montré ; `piece` : point de vue dans la pièce, `null` = le ciel. */
   montrer(plan: number, piece: THREE.Vector3 | null): void;
@@ -70,7 +73,16 @@ export function creerReflets(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
         scene.backgroundIntensity = 1;
         r = generateur.fromScene(scene, 0, 0.05, 500, { size: taille, position: piece! });
         scene.backgroundIntensity = intensite;
+      }
+      if (piece) {
+        // La plus récente en dernier : au-delà de la limite, la plus ancienne part.
+        pieces.delete(plan);
         pieces.set(plan, r);
+        const [ancien] = pieces.keys();
+        if (pieces.size > REFLETS_GARDES) {
+          pieces.get(ancien!)!.dispose();
+          pieces.delete(ancien!);
+        }
       }
       scene.environment = r.texture;
     },

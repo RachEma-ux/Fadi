@@ -134,6 +134,18 @@ const ciel = await proprio.waitForFunction(() => {
   return effets.includes("ciel-calcule") && effets.includes("reflets") === (version === "complete") ? `${version} : ${effets.join(", ")}` : false;
 }, null, { timeout: 30000 }).then((h) => h.jsonValue(), () => "");
 check("ciel calculé d'après le soleil de la scène ; reflets en version complète seulement", ciel !== "", ciel);
+// Copie sans la position du terrain : le serveur en retire le soleil, qui dirait le nord et la date. Le lecteur n'en montre donc rien.
+const copie = await context.newPage();
+copie.on("pageerror", (e) => erreurs.push(e.message));
+await copie.route(`**/presentation/api/${jeton}*`, async (route) => {
+  const reponse = await route.fetch(), corpsLu = await reponse.json();
+  await route.fulfill({ response: reponse, json: { ...corpsLu, publication: { ...corpsLu.publication, soleil: null } } });
+});
+await copie.goto(`${BASE}/presentation/${jeton}`);
+await copie.locator("[data-planche-lecteur='pret'][data-planche-lecteur-effets]").waitFor({ timeout: 120000 });
+const effetsCopie = ((await copie.locator("[data-planche-lecteur]").getAttribute("data-planche-lecteur-effets")) ?? "").split(" ");
+check("copie sans soleil : ni ciel calculé, ni reflets", effetsCopie.includes("ciel") && !effetsCopie.includes("ciel-calcule") && !effetsCopie.includes("reflets"), effetsCopie.join(", "));
+await copie.close();
 const place = await proprio.evaluate(() => {
   const r = (q) => document.querySelector(q).getBoundingClientRect();
   return { titre: r(".planche-lecteur-scene").right, points: r(".planche-lecteur-points").left };
