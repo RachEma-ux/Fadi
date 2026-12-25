@@ -442,3 +442,9 @@ Branche `claude/project-thread-y76nij-gd-cadrage` sur `claude/project-thread-mub
 tout cadrage automatique nouveau doit consulter `deplaceeParPersonne` (PageGeoData) pour ne pas reprendre la vue d'une
 personne qui a déjà bougé la carte. Deux rouges de la base, hors de ce lot : `plafonds.test.ts` (586/584 couleurs hex)
 et `scripts/ci/workflows-lisibles.test.mjs` (« : » non cité, ligne « Publication des versions » de ci.yml).
+
+## Synthèse de la vue · C02-184 (25 décembre 2026, Zurich)
+
+Branche `claude/project-thread-y76nij-gd-c02` sur `-gd-r1` c59570c25. Point de reprise : toute relecture de la vue passe
+par `synthese-vue-ops.ts` (clé de lecture par couche) ; ne pas réintroduire un jeton global qui ignore la réponse d'une
+lecture encore attendue.

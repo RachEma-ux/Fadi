@@ -25,6 +25,7 @@ import { blocAnonymise, COUCHES_OSM, type CoucheOsm } from "@parcours/geodata-mo
 import { Etudes, Export, Import, MesCartes } from "./panneaux/travail";
 import { verdictImageValable } from "./etat/qualification-sorties";
 import { reprendreCadrage } from "./etat/vues-enregistrees";
+import { type VueCouche, cleLectureVue, couchesARelire, vuesAvecReponse, vuesEnLecture } from "./synthese-vue-ops";
 import { legendesEffectives } from "./etat/legende-effective";
 import { ColorgramPanel, type ColorgramProps } from "./panneaux/colorgram/Colorgram";
 import { useColorgram } from "./panneaux/colorgram/useColorgram";
@@ -285,7 +286,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const [etatsCouches, setEtatsCouches] = useState<ReadonlyMap<string, EtatCouche>>(new Map());
   const [nombresVus, setNombresVus] = useState<ReadonlyMap<string, number>>(new Map());
   // Pastilles de thème (D-GD-48) : bande repliable, état mémorisé dans ce navigateur (simple confort).
-  const [vues, setVues] = useState<Map<string, { cle: string; etat: "chargement" | "ok" | "erreur"; codes: string[]; total: number; tronque: boolean; erreur?: string }>>(new Map());
+  const [vues, setVues] = useState<Map<string, VueCouche>>(new Map());
   const conteneurMini = useRef<HTMLDivElement>(null);
 
   // Plein écran de toute la page GeoData (carte, barre, panneaux) ; le canevas suit la nouvelle taille.
@@ -581,20 +582,23 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // Synthèse de la vue (D-GD-40) : couches d'objets visibles ; à chaque arrêt de la carte, objets de la vue lus en base
   // (une requête par couche, la réponse d'une vue dépassée est ignorée). Rien n'est demandé quand la synthèse est fermée.
   const couchesSynthese = useMemo(() => compositionAffichee.couches.filter((k) => k.visible && vectorielles.has(k.coucheId)), [compositionAffichee, vectorielles]);
-  const jetonVue = useRef(0);
   const cleCouchesSynthese = couchesSynthese.map((k) => `${k.coucheId}@${k.versionId}`).join(",");
+  const vuesRef = useRef(vues);
+  vuesRef.current = vues;
   useEffect(() => {
     if (!syntheseOuverte || etatMoteur.cas !== "pret") return;
-    const jeton = ++jetonVue.current;
     const minuterie = window.setTimeout(() => {
       const emprise = moteur.current?.emprise();
       if (!emprise) return;
-      const cle = emprise.map((v) => v.toFixed(5)).join(",");
-      setVues((m) => new Map(couchesSynthese.map((k) => [k.coucheId, { ...(m.get(k.coucheId) ?? { codes: [], total: 0, tronque: false }), cle, etat: "chargement" as const }])));
-      for (const k of couchesSynthese) {
+      // C02-184 : seule une couche dont la clé de lecture a changé est relue ; les autres gardent leur état « ok ».
+      const cle = (k: { versionId: string }) => cleLectureVue(emprise, k.versionId, generation);
+      const relire = couchesARelire(vuesRef.current, couchesSynthese, cle);
+      setVues((m) => vuesEnLecture(m, couchesSynthese, new Map(relire.map((k) => [k.coucheId, cle(k)]))));
+      for (const k of relire) {
+        const c = cle(k);
         api.vue(k.coucheId, emprise)
-          .then((r) => { if (jeton === jetonVue.current) setVues((m) => new Map(m).set(k.coucheId, { cle, etat: "ok", codes: r.codes, total: r.total, tronque: r.tronque })); })
-          .catch((e: unknown) => { if (jeton === jetonVue.current) setVues((m) => new Map(m).set(k.coucheId, { cle, etat: "erreur", codes: [], total: 0, tronque: false, erreur: message(e) })); });
+          .then((r) => setVues((m) => vuesAvecReponse(m, k.coucheId, { cle: c, etat: "ok", codes: r.codes, total: r.total, tronque: r.tronque }) as Map<string, VueCouche>))
+          .catch((e: unknown) => setVues((m) => vuesAvecReponse(m, k.coucheId, { cle: c, etat: "erreur", codes: [], total: 0, tronque: false, erreur: message(e) }) as Map<string, VueCouche>));
       }
     }, 250);
     return () => window.clearTimeout(minuterie);

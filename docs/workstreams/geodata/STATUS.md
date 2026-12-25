@@ -703,3 +703,12 @@ Neuf branches de lot partent de `d532fe7d6`. L0 documente les contrats et les é
   `apps/web/e2e/geodata-cadrage-carte.mjs` (WebGL réel, API simulée) : rouge sans le correctif (vue de la personne
   reprise par le site ; couche qui quitte le site), verte avec ; inscrite à la tranche `geodata` de la CI.
   `geodata-source-contexte.mjs` reste verte. Aucun changement visuel, aucune migration.
+
+## Synthèse de la vue · C02-184 (25 décembre 2026, Zurich)
+
+- Correctif 1 du signalement `analyses/suivi/signalement-geodata-vue-chargement.txt` (course de jeton au chargement de la
+  vue, Alt+V) : une couche n'est relue que si sa clé de lecture change (emprise arrondie, version, génération des
+  données) ; un mouvement tardif qui rend la même emprise ne repasse plus les couches en « chargement ». Une réponse
+  n'est retenue que si la couche attend encore cette clé (plus de jeton global qui jetait la dernière réponse utile).
+- Preuves : `apps/web/src/modules/geodata/synthese-vue-ops.test.ts` (4 cas purs) ; recette `apps/web/e2e/geodata.mjs`
+  (état par couche P3-4). Aucun changement visuel, aucune migration.
