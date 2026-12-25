@@ -190,7 +190,7 @@ for (passage of PASSAGES) {
   check("sans garder l'original : l'objet se déplace, un sommet du plan reste en place", Object.keys(bouge.objets).length === 3 && Math.abs(bouge.objets.verriere.params.sommets[0].z - 1) < 1e-3 && Math.abs(bouge.objets.verriere.params.sommets[4].z - 2.4) > 0.01, JSON.stringify(bouge.objets.verriere.params.sommets));
 
   await choisir();
-  await panneau.getByRole("button", { name: T("Annuler", "Cancel") }).click();
+  await panneau.locator('button[data-contexte="formulaire"]').click(); // « Annuler » se lit « Cancel » avec la PR anglaise
   check("Annuler referme sans rien écrire", (await panneau.count()) === 0);
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
   await ctx.close();
