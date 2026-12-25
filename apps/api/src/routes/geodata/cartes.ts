@@ -20,12 +20,27 @@ import { controlerStyleCarte, lireStyleCarte, type StyleCarteColorgram } from ".
  * de la table (clé primaire et UNIQUE (id, espace_id)) arbitre, si bien qu'une demande renvoyée pendant que la première
  * s'écrit attend sa fin puis ne fait rien, au lieu de lever 23505 sur l'index qui n'arbitrait pas.
  */
-export const SQL_COPIE_CARTE = "INSERT INTO geodata_cartes (id, espace_id, proprietaire_id, nom, composition, colorgram) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING id";
+export const SQL_COPIE_CARTE = "INSERT INTO geodata_cartes (id, espace_id, proprietaire_id, nom, composition, colorgram, miniature) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id";
 export const SQL_CREER_COLLECTION = "INSERT INTO geodata_collections (id, espace_id, proprietaire_id, nom, description) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id";
 
 export const cartesRouter = Router();
 
 const espaceDe = async (req: Request) => (await espacePersonnel(req.user!.id)).id;
+
+/**
+ * Miniature d'une vue (GEO-128) : image JPEG dessinée par le navigateur, 45 Ko au plus. Elle n'est rendue qu'au propriétaire
+ * de la carte, par sa propre route ; aucune autre réponse ne la porte. `undefined` : absente du corps ; `null` : refusée.
+ */
+export const MINIATURE_OCTETS_MAX = 45_000;
+export function lireMiniature(x: unknown): Buffer | undefined | null {
+  if (x === undefined || x === null) return undefined;
+  const m = typeof x === "string" && x.length <= 62_000 ? /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(x) : null;
+  if (!m) return null;
+  const o = Buffer.from(m[1]!, "base64");
+  return o.length >= 100 && o.length <= MINIATURE_OCTETS_MAX && o[0] === 0xff && o[1] === 0xd8 && o[2] === 0xff ? o : null;
+}
+const miniatureRefusee = (res: Response) => erreur(res, 400, "miniature_invalide", "Miniature : image JPEG de 45 Ko au plus attendue.", { champs: ["miniature"] });
+
 const nomValide = (x: unknown): x is string => typeof x === "string" && x.trim().length >= 1 && x.trim().length <= 120;
 
 /**
@@ -92,7 +107,7 @@ async function referencesRefusees(espaceId: string, composition: Composition, an
 
 async function lireCarte(espaceId: string, id: string) {
   const [c] = await requete(
-    `SELECT id, nom, revision, etat, composition, colorgram, cree_le, modifie_le FROM geodata_cartes WHERE id = $1 AND espace_id = $2`, [id, espaceId]);
+    `SELECT id, nom, revision, etat, composition, colorgram, miniature, cree_le, modifie_le FROM geodata_cartes WHERE id = $1 AND espace_id = $2`, [id, espaceId]);
   return c ?? null;
 }
 
@@ -148,17 +163,28 @@ cartesRouter.get("/cartes", async (req, res) => {
   const espaceId = await espaceDe(req);
   const etat = req.query["etat"] === "archivee" ? "archivee" : "active";
   const lignes = await requete(
-    `SELECT id, nom, revision, etat, cree_le, modifie_le, jsonb_array_length(composition -> 'couches') AS couches
+    `SELECT id, nom, revision, etat, cree_le, modifie_le, jsonb_array_length(composition -> 'couches') AS couches, miniature IS NOT NULL AS miniature
        FROM geodata_cartes WHERE espace_id = $1 AND etat = $2 ORDER BY modifie_le DESC LIMIT 500`, [espaceId, etat]);
-  res.json({ cartes: lignes.map((l) => ({ id: l["id"], nom: l["nom"], revision: l["revision"], etat: l["etat"], creeLe: l["cree_le"], modifieLe: l["modifie_le"], couches: l["couches"] })) });
+  res.json({ cartes: lignes.map((l) => ({ id: l["id"], nom: l["nom"], revision: l["revision"], etat: l["etat"], creeLe: l["cree_le"], modifieLe: l["modifie_le"], couches: l["couches"], miniature: l["miniature"] })) });
+});
+
+cartesRouter.get("/cartes/:id/miniature", async (req, res) => {
+  const [l] = await requete<{ miniature: Buffer }>("SELECT miniature FROM geodata_cartes WHERE id = $1 AND espace_id = $2 AND miniature IS NOT NULL", [req.params.id, await espaceDe(req)]);
+  if (!l) return introuvable(res);
+  res.setHeader("Content-Type", "image/jpeg");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", "private, no-store");
+  res.send(l.miniature);
 });
 
 cartesRouter.post("/cartes", async (req, res) => {
   const espaceId = await espaceDe(req);
-  const { nom, composition, collectionId, colorgram } = (req.body ?? {}) as Record<string, unknown>;
+  const { nom, composition, collectionId, colorgram, miniature } = (req.body ?? {}) as Record<string, unknown>;
   if (!nomValide(nom)) return erreur(res, 400, "invalid_input", "Nom de carte de 1 à 120 caractères.", { champs: ["nom"] });
   const style = styleRecu(colorgram);
   if (!style.ok) return erreur(res, 400, "colorgram_invalide", "Style Colorgram invalide.", { champs: [style.champ], details: style.detail });
+  const image = lireMiniature(miniature);
+  if (image === null) return miniatureRefusee(res);
   const v = validerComposition(composition ?? COMPOSITION_INITIALE);
   if (!v.ok) return erreur(res, 400, "composition_invalide", "Composition invalide.", { champs: ["composition"], details: v.erreurs });
   if (!(await collectionDeLEspace(espaceId, collectionId))) return erreur(res, 400, "invalid_input", "Collection inconnue dans cet espace.", { champs: ["collectionId"] });
@@ -167,8 +193,8 @@ cartesRouter.post("/cartes", async (req, res) => {
   const id = newId("gdcarte");
   // BD-3 : carte, ajout à la collection et journal dans une seule transaction (tout ou rien).
   await transaction(async (c) => {
-    await requete(`INSERT INTO geodata_cartes (id, espace_id, proprietaire_id, nom, composition, colorgram) VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, espaceId, req.user!.id, nom.trim(), JSON.stringify(v.composition), style.present && style.valeur ? JSON.stringify(style.valeur) : null], c);
+    await requete(`INSERT INTO geodata_cartes (id, espace_id, proprietaire_id, nom, composition, colorgram, miniature) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, espaceId, req.user!.id, nom.trim(), JSON.stringify(v.composition), style.present && style.valeur ? JSON.stringify(style.valeur) : null, image ?? null], c);
     // Collection choisie à l'enregistrement : la carte y est ajoutée en dernière position.
     if (typeof collectionId === "string") await ajouterEnFin(espaceId, collectionId, id, c);
     await journal(req.user!.id, "carte.creee", id, "succes", {}, c);
@@ -201,7 +227,7 @@ const carteFigee = (res: Response) => erreur(res, 409, "carte_figee", "Carte fig
 /** Révision : `revisionAttendue` obligatoire ; nom et composition facultatifs (au moins un). Les collections se gèrent par `/collections`. */
 cartesRouter.put("/cartes/:id", async (req, res) => {
   const espaceId = await espaceDe(req);
-  const { revisionAttendue, nom, composition, collectionId, colorgram } = (req.body ?? {}) as Record<string, unknown>;
+  const { revisionAttendue, nom, composition, collectionId, colorgram, miniature } = (req.body ?? {}) as Record<string, unknown>;
   if (collectionId !== undefined) return erreur(res, 400, "invalid_input", "Une carte se range dans une collection par la collection (PUT /collections/:id).", { champs: ["collectionId"] });
   if (!Number.isInteger(revisionAttendue)) return erreur(res, 400, "invalid_input", "Révision attendue obligatoire.", { champs: ["revisionAttendue"] });
   if (nom !== undefined && !nomValide(nom)) return erreur(res, 400, "invalid_input", "Nom de carte de 1 à 120 caractères.", { champs: ["nom"] });
@@ -213,6 +239,8 @@ cartesRouter.put("/cartes/:id", async (req, res) => {
   }
   const style = styleRecu(colorgram);
   if (!style.ok) return erreur(res, 400, "colorgram_invalide", "Style Colorgram invalide.", { champs: [style.champ], details: style.detail });
+  const image = lireMiniature(miniature);
+  if (image === null) return miniatureRefusee(res);
   if (nom === undefined && comp === undefined && !style.present) return erreur(res, 400, "invalid_input", "Aucune modification demandée.");
   if (comp) {
     const actuelle = await lireCarte(espaceId, req.params.id);
@@ -222,10 +250,13 @@ cartesRouter.put("/cartes/:id", async (req, res) => {
   }
   const lignes = await modifierCarteLibre(espaceId, req.params.id, (ex) => requete(
     `UPDATE geodata_cartes SET nom = coalesce($4, nom), composition = coalesce($5::jsonb, composition),
-        colorgram = CASE WHEN $6::boolean THEN $7::jsonb ELSE colorgram END, revision = revision + 1, modifie_le = now()
+        colorgram = CASE WHEN $6::boolean THEN $7::jsonb ELSE colorgram END,
+        miniature = CASE WHEN $5::jsonb IS NULL THEN miniature ELSE $8::bytea END, revision = revision + 1, modifie_le = now()
       WHERE id = $1 AND espace_id = $2 AND revision = $3 AND etat = 'active' RETURNING id`,
     [req.params.id, espaceId, revisionAttendue, nom === undefined ? null : (nom as string).trim(), comp ? JSON.stringify(comp) : null,
-      style.present, style.present && style.valeur ? JSON.stringify(style.valeur) : null], ex,
+      style.present, style.present && style.valeur ? JSON.stringify(style.valeur) : null,
+      // Une composition remplacée sans image n'en garde pas une ancienne, qui montrerait une autre carte.
+      image ?? null], ex,
   ));
   if (!lignes) return carteFigee(res);
   if (!lignes.length) {
@@ -263,7 +294,8 @@ cartesRouter.post("/cartes/:id/dupliquer", async (req, res) => {
   // GEO 13 : conflit sans cible. La table porte aussi UNIQUE (id, espace_id) ; avec la seule cible (id), deux copies
   // simultanées de la même demande pouvaient lever 23505 sur cet index (rendu 500) au lieu de rendre la copie déjà faite.
   const copies = await requete(SQL_COPIE_CARTE,
-    [id, espaceId, req.user!.id, nouveauNom, JSON.stringify(v.composition), styleCopie ? JSON.stringify(styleCopie) : null]);
+    [id, espaceId, req.user!.id, nouveauNom, JSON.stringify(v.composition), styleCopie ? JSON.stringify(styleCopie) : null,
+      composition === undefined ? c["miniature"] : null]);
   if (!copies.length) return void res.json(await vueCarte(espaceId, (await lireCarte(espaceId, id))!));
   await journal(req.user!.id, "carte.dupliquee", id, "succes", { depuis: req.params.id });
   res.status(201).json(await vueCarte(espaceId, (await lireCarte(espaceId, id))!));

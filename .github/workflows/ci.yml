@@ -1370,11 +1370,18 @@ jobs:
           set -o pipefail
           node apps/web/e2e/gde-annotations.mjs 2>&1 | tee -a e2e.log
       # Matrice V01 : un essai par ligne restante, sur serveur et base réels. Crée des comptes : exclue de la préproduction.
-      - name: Recette GeoData matrice — treize lignes essayées sur serveur et navigateur (apps/web/e2e/geodata-archimap.mjs)
+      - name: Recette GeoData matrice — onze lignes essayées sur serveur et navigateur (apps/web/e2e/geodata-archimap.mjs)
         if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-archimap.mjs 2>&1 | tee -a e2e.log
+      # Styles et vues : trait et hachures, galerie, partage entre deux comptes, bandes d'altitude, pose et miniature.
+      # Crée des comptes : exclue de la préproduction.
+      - name: Recette GeoData styles et vues — deux comptes, FR 1 280 et EN 390 px (apps/web/e2e/geodata-styles-vues.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx OUT=atelier-captures/geodata-styles-vues node apps/web/e2e/geodata-styles-vues.mjs 2>&1 | tee -a e2e.log
       # GDE-L09 : archive du catalogue L09.0 (TSV, geodata_fichiers, idempotente) puis T07, catalogue thématique monté dans
       # DiagrammeEtude, relecture de preuve, verrou commun avec l'enregistrement. Crée des comptes : exclue de la préproduction.
       - name: Recette GeoData GDE-L09 — catalogue thématique des 36 familles, activation sur preuve, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-catalogue.mjs)

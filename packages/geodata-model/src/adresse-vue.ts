@@ -5,13 +5,13 @@
  * contient ni donnée, ni adresse, ni clé : seulement des identifiants que le serveur contrôle à la lecture (une couche
  * privée d'un autre espace reste refusée). Logique pure.
  *
- * Forme : `v=lon,lat,zoom,cap` ; `carte=<id>` (carte enregistrée ouverte) ; `c=<couche>~<version>[~m][~g],…` (couches,
+ * Forme : `v=lon,lat,zoom,cap[,inclinaison[,globe]]` ; `carte=<id>` (carte enregistrée ouverte) ; `c=<couche>~<version>[~m][~g],…` (couches,
  * de bas en haut ; `m` masquée, `g` points regroupés) ; `i=<clé de l'indicateur actif en JSON>` ; `z=<zone d'étude qui
  * filtre>` (D-GD-41 ; une zone est propre à son espace : ailleurs, elle est refusée par le serveur et ignorée) ;
  * `d=<diagramme>~<révision>~<révision de zone>` et `retour=etude|portfolio` (GDE-L12d : diagramme publié de la zone `z`
  * à ouvrir, relu avec les droits du lecteur, et page d'où il a été ouvert). Jamais une position avec un diagramme.
  */
-import type { Camera } from "./composition.js";
+import { INCLINAISON_MAX, type Camera } from "./composition.js";
 import { MILIEUX, SEXES, type Milieu, type Sexe } from "./dimensions.js";
 import type { CleIndicateur } from "./indicateur-actif.js";
 
@@ -99,7 +99,7 @@ const ID_DIAGRAMME = /^[A-Za-z0-9_.-]{1,64}$/;
 const NUMERO = /^[1-9][0-9]{0,8}$/;
 const MAX_COUCHES_ADRESSE = 20;
 const arrondi = (x: number, n: number) => Number(x.toFixed(n));
-const ecrireCamera = (c: Camera) => [arrondi(c.lon, 5), arrondi(c.lat, 5), arrondi(c.zoom, 2), arrondi(c.cap, 1)].join(",");
+const ecrireCamera = (c: Camera) => [arrondi(c.lon, 5), arrondi(c.lat, 5), arrondi(c.zoom, 2), arrondi(c.cap, 1), ...(c.inclinaison || c.projection ? [arrondi(c.inclinaison ?? 0, 1)] : []), ...(c.projection ? [c.projection] : [])].join(",");
 
 export function ecrireAdresseVue(e: EtatAdresse): string {
   const p = new URLSearchParams();
@@ -131,11 +131,14 @@ function lireDiagramme(p: URLSearchParams, zoneId: string | null, camera: Camera
 
 function lireCamera(v: string | null): Camera | null {
   if (!v) return null;
-  const n = v.split(",").map(Number);
-  if (n.length !== 4 || !n.every(Number.isFinite)) return null;
-  const [lon, lat, zoom, cap] = n as [number, number, number, number];
-  if (lon < -180 || lon > 180 || lat < -85.05 || lat > 85.05 || zoom < 0 || zoom > 18) return null;
-  return { lon, lat, zoom, cap: ((cap % 360) + 360) % 360 };
+  const morceaux = v.split(",");
+  const globe = morceaux.length === 6;
+  if (globe && morceaux.pop() !== "globe") return null;
+  const n = morceaux.map(Number);
+  if ((n.length !== 4 && n.length !== 5) || !n.every(Number.isFinite)) return null;
+  const [lon, lat, zoom, cap, inclinaison = 0] = n as [number, number, number, number, number?];
+  if (lon < -180 || lon > 180 || lat < -85.05 || lat > 85.05 || zoom < 0 || zoom > 18 || inclinaison < 0 || inclinaison > INCLINAISON_MAX) return null;
+  return { lon, lat, zoom, cap: ((cap % 360) + 360) % 360, ...(inclinaison ? { inclinaison } : {}), ...(globe ? { projection: "globe" as const } : {}) };
 }
 
 function lireCouches(c: string | null): CoucheAdresse[] {

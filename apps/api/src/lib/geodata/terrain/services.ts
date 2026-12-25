@@ -14,7 +14,7 @@ import type { PoolClient } from "pg";
 import { fromFile, type GeoTIFF } from "geotiff";
 import {
   motifEcrit,
-  azimutPositif, couleurContinue, couleurOrientation, dateDeDonnees, LIMITES_FOND_MONDIAL, zoomMinimalTuiles, espacementMetrique, lonLatTuile, ordonnerSources, PALETTE_ALTITUDE, PALETTE_PENTE, pasPixelTuile, pointsLigne,
+  azimutPositif, couleurBande, couleurContinue, couleurOrientation, ecrireBandes, type BandesAltitude, dateDeDonnees, LIMITES_FOND_MONDIAL, zoomMinimalTuiles, espacementMetrique, lonLatTuile, ordonnerSources, PALETTE_ALTITUDE, PALETTE_PENTE, pasPixelTuile, pointsLigne,
   orientation, pente, profil, SANS_ORIENTATION, sansValeur, statistiquesZone, valeurBilineaire, valeurCellule,
   type AbsenceRelief, type AcquisitionDistante, type DeclarationTerrain, type DroitsVersion, type EnTeteRaster, type EtatQualite, type ProduitTerrain, type Profil, type RapportQualite,
   type ReferenceVerticale, type SourceAltitude, type StatistiquesZone, LIMITE_POINTS_EXPORT,
@@ -648,20 +648,20 @@ async function orientationPoint(ex: Executeur, s: SourceTerrain, lon: number, la
   return { azimut: azimutPositif(az - nordDansLaGrille(sud!, nord!)), pente: p };
 }
 
-/** Tuile PNG 256 × 256 (Web Mercator) d'une version : altitude (palette sans bleu), pente, orientation ou ombrage ; transparente hors couverture. `penteMin` : seuil demandé sous lequel aucune orientation n'est donnée. */
-export async function tuileTerrain(ex: Executeur, stockage: StockageTerrain | null, s: SourceTerrain, style: StyleTuile, z: number, x: number, y: number, plage: [number, number] | null, penteMin: number | null = null): Promise<Buffer> {
+/** Tuile PNG 256 × 256 (Web Mercator) d'une version : altitude (palette sans bleu), pente, orientation ou ombrage ; transparente hors couverture. `penteMin` : seuil demandé sous lequel aucune orientation n'est donnée ; `bandes` : altitude en bandes choisies, sans plage à lire. */
+export async function tuileTerrain(ex: Executeur, stockage: StockageTerrain | null, s: SourceTerrain, style: StyleTuile, z: number, x: number, y: number, plage: [number, number] | null, penteMin: number | null = null, bandes: BandesAltitude | null = null): Promise<Buffer> {
   const [o, n] = lonLatTuile(z, x, y, 0, 0);
   const [e, sud] = lonLatTuile(z, x, y, 256, 256);
   if (e < s.emprise[0] || o > s.emprise[2] || n < s.emprise[1] || sud > s.emprise[3]) return pngTransparent();
   if (s.distant && z < zoomMinimalTuiles(s.distant)) return pngTransparent();
-  const lue = style === "altitude" && !plage ? await plageVersion(stockage, s, ex) : null;
-  if (style === "altitude" && !plage && !lue) throw new ServiceRefuse(422, "plage_requise", "Plage d'altitude de la version non évaluée (source mondiale en dalles) : légende adaptée à la vue ou à une zone requise.");
-  const plageEff = style === "altitude" ? (plage ?? lue)! : style === "pente" ? ([0, 45] as [number, number]) : ([1, 255] as [number, number]);
-  const cle = `${s.id}|${style}|${style === "orientation" ? (penteMin ?? "") : plageEff.join(",")}|${z}/${x}/${y}`;
+  const lue = style === "altitude" && !plage && !bandes ? await plageVersion(stockage, s, ex) : null;
+  if (style === "altitude" && !plage && !bandes && !lue) throw new ServiceRefuse(422, "plage_requise", "Plage d'altitude de la version non évaluée (source mondiale en dalles) : légende adaptée à la vue ou à une zone requise.");
+  const plageEff = style === "altitude" ? (plage ?? lue ?? [0, 1]) : style === "pente" ? ([0, 45] as [number, number]) : ([1, 255] as [number, number]);
+  const cle = `${s.id}|${style}|${style === "orientation" ? (penteMin ?? "") : bandes ? ecrireBandes(bandes) : plageEff.join(",")}|${z}/${x}/${y}`;
   const deja = cacheTuiles.get(cle);
   if (deja) return deja;
   if (s.distant) {
-    const rgba = await avecDelai(tuileDistante(ex, s, style, z, x, y, (px, py) => lonLatTuile(z, x, y, px, py), plageEff, penteMin), LIMITES_FOND_MONDIAL.delaiTuileMs).catch(versRefus);
+    const rgba = await avecDelai(tuileDistante(ex, s, style, z, x, y, (px, py) => lonLatTuile(z, x, y, px, py), plageEff, penteMin, bandes), LIMITES_FOND_MONDIAL.delaiTuileMs).catch(versRefus);
     const png = rgba ? encoderPng(rgba, 256, 256) : pngTransparent();
     if (cacheTuiles.size >= 512) cacheTuiles.delete(cacheTuiles.keys().next().value!);
     cacheTuiles.set(cle, png);
@@ -715,7 +715,7 @@ export async function tuileTerrain(ex: Executeur, stockage: StockageTerrain | nu
       const val = f.valeurs[ll * f.largeur + cc]!;
       if (sansValeur(val, nodata)) continue;
       if (style === "ombrage") { rgba[k] = rgba[k + 1] = rgba[k + 2] = val; rgba[k + 3] = 255; }
-      else rgba.set(couleurContinue(val, plageEff[0], plageEff[1], style === "altitude" ? PALETTE_ALTITUDE : PALETTE_PENTE), k);
+      else rgba.set(bandes ? couleurBande(val, bandes) : couleurContinue(val, plageEff[0], plageEff[1], style === "altitude" ? PALETTE_ALTITUDE : PALETTE_PENTE), k);
     }
   }
   const png = encoderPng(rgba, 256, 256);

@@ -2,7 +2,7 @@
  * Client minimal de GeoData : le SEUL fichier du module qui appelle le serveur, et seulement sous `/geodata/api` (test
  * d'indépendance). Le client d'API général de Fadi n'est jamais importé : aucune notion de projet, aucun contexte de projet.
  */
-import { verifierRecuProfil, versionDuProfil, type RecuProfilTerrain } from "@parcours/geodata-model";
+import { verifierRecuProfil, versionDuProfil, type RecuProfilTerrain, ecrireBandes, type BandesAltitude, type StyleEnregistre } from "@parcours/geodata-model";
 import type { DemandeContexte, DemandeSurface, RecuContexte, LienRelief, AbsenceRelief, ReponseVisibilite, CarteDeCollection, CoucheOsm, ContextePoint, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, FormeZone, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
@@ -186,7 +186,12 @@ export type Disponibilite = { etat: "disponible"; versionPlusRecente: string | n
 /** Collection qui référence une carte (une carte peut être dans plusieurs collections, D-GD-36). */
 export interface CollectionDeCarte { id: string; nom: string }
 export interface CarteRecue { id: string; nom: string; revision: number; etat: "active" | "archivee"; collections: CollectionDeCarte[]; creeLe: string; modifieLe: string; composition: Composition; disponibilite: Record<string, Disponibilite> }
-export interface ResumeCarte { id: string; nom: string; revision: number; etat: string; modifieLe: string; couches: number }
+export interface ResumeCarte { id: string; nom: string; revision: number; etat: string; modifieLe: string; couches: number; /** Une miniature est gardée avec la vue. */ miniature?: boolean }
+/** Miniature d'une vue : la révision dans l'adresse évite de montrer celle d'avant. */
+export const adresseMiniature = (id: string, revision: number) => `${RACINE_API}/cartes/${encodeURIComponent(id)}/miniature?r=${revision}`;
+/** Style gardé (GEO-050) ; `mien` faux : partagé par un autre compte, jamais nommé. */
+export interface StyleRecu { id: string; nom: string; style: StyleEnregistre; revision: number; modifieLe: string; mien: boolean; partageLe: string | null }
+export interface StylesRecus { miens: StyleRecu[]; partages: StyleRecu[]; limite: number }
 export interface CollectionRecue { id: string; nom: string; description: string; etat: string; modifieLe: string; cartes: number }
 /** Collection ouverte (D-GD-36) : titre (`nom`), description et cartes référencées dans leur ordre. */
 export interface CollectionDetail { id: string; nom: string; description: string; etat: string; revision: number; creeLe: string; modifieLe: string; cartes: CarteDeCollection[] }
@@ -551,9 +556,15 @@ export const api = {
   valeurs: (indicateurId: string) => appeler<{ valeurs: ({ code: string } & ValeurRecue)[] }>(`/indicateurs/${encodeURIComponent(indicateurId)}/valeurs`),
   cartes: (etat: "active" | "archivee" = "active") => appeler<{ cartes: ResumeCarte[] }>(`/cartes?etat=${etat}`),
   carte: (id: string) => appeler<CarteRecue>(`/cartes/${encodeURIComponent(id)}`),
-  creerCarte: (nom: string, composition: Composition, collectionId: string | null, palette?: PaletteV1) =>
-    envoyer<CarteRecue>("/cartes", "POST", { nom, composition, collectionId, ...(palette ? { colorgram: { palette } } : {}) }),
-  reviserCarte: (id: string, corps: { revisionAttendue: number; nom?: string; composition?: Composition }) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}`, "PUT", corps),
+  creerCarte: (nom: string, composition: Composition, collectionId: string | null, palette?: PaletteV1, miniature?: string | null) =>
+    envoyer<CarteRecue>("/cartes", "POST", { nom, composition, collectionId, ...(miniature ? { miniature } : {}), ...(palette ? { colorgram: { palette } } : {}) }),
+  reviserCarte: (id: string, corps: { revisionAttendue: number; nom?: string; composition?: Composition; miniature?: string }) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}`, "PUT", corps),
+  styles: (q: string, tri: "recents" | "nom") => appeler<StylesRecus>(`/styles?${new URLSearchParams({ q, tri })}`),
+  style: (id: string) => appeler<StyleRecu>(`/styles/${encodeURIComponent(id)}`),
+  creerStyle: (nom: string, style: StyleEnregistre) => envoyer<StyleRecu>("/styles", "POST", { nom, style }),
+  modifierStyle: (id: string, corps: { revisionAttendue: number; nom?: string; partage?: boolean }) => envoyer<StyleRecu>(`/styles/${encodeURIComponent(id)}`, "PATCH", corps),
+  supprimerStyle: (id: string) => envoyer<undefined>(`/styles/${encodeURIComponent(id)}`, "DELETE"),
+  autoriserImageTerrain: (versionId: string) => envoyer<{ versionId: string; titre: string; attribution: string }>(`/terrain/versions/${encodeURIComponent(versionId)}/image`, "POST", {}),
   dupliquerCarte: (id: string, corps: { nom?: string; composition?: Composition }, cle: string) => creer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/dupliquer`, corps, cle),
   archiverCarte: (id: string, restaurer = false) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/${restaurer ? "restaurer" : "archiver"}`, "POST", {}),
   collections: () => appeler<{ collections: CollectionRecue[] }>("/collections"),
@@ -666,8 +677,8 @@ export const adresseGlyphes = () => `${window.location.origin}/geodata/glyphes/{
 export const adresseRaster = (coucheId: string) => `${window.location.origin}${RACINE_API}/raster/${encodeURIComponent(coucheId)}/{z}/{x}/{y}.png`;
 
 /** Tuiles d'image du terrain ; `plage` = légende adaptative (portée explicite), sinon verrouillée ; `penteMin` = seuil choisi pour l'orientation. */
-export const adresseTuilesTerrain = (versionId: string, style: "altitude" | "pente" | "orientation" | "ombrage", plage: readonly [number, number] | null = null, penteMin: number | null = null) =>
-  `${window.location.origin}${RACINE_API}/terrain/tuiles/${encodeURIComponent(versionId)}/${style}/{z}/{x}/{y}${plage ? `?min=${plage[0].toFixed(2)}&max=${plage[1].toFixed(2)}` : style === "orientation" && penteMin !== null ? `?pente-min=${penteMin}` : ""}`;
+export const adresseTuilesTerrain = (versionId: string, style: "altitude" | "pente" | "orientation" | "ombrage", plage: readonly [number, number] | null = null, penteMin: number | null = null, bandes: BandesAltitude | null = null) =>
+  `${window.location.origin}${RACINE_API}/terrain/tuiles/${encodeURIComponent(versionId)}/${style}/{z}/{x}/{y}${bandes ? `?bandes=${ecrireBandes(bandes)}` : plage ? `?min=${plage[0].toFixed(2)}&max=${plage[1].toFixed(2)}` : style === "orientation" && penteMin !== null ? `?pente-min=${penteMin}` : ""}`;
 
 /** Tuiles de la hauteur au-dessus du sol (GEO-245). */
 export const adresseTuilesHauteur = (mnt: string, mns: string) => `${window.location.origin}${RACINE_API}/terrain/comparaison/${encodeURIComponent(mnt)}/${encodeURIComponent(mns)}/tuiles/{z}/{x}/{y}`;

@@ -3,7 +3,7 @@
  * connaissent que ce contrat ; l'implantation MapLibre (`moteur-maplibre.ts`) est chargée à la demande. La carte n'est
  * jamais le seul accès à l'information : recherche, table et fiches fonctionnent sans elle (repli sans WebGL, GEO 11).
  */
-import type { Composition, PeintureCalque, RangAdministratif, ValeurIndicateur } from "@parcours/geodata-model";
+import type { BandesAltitude, Composition, PeintureCalque, RangAdministratif, ValeurIndicateur } from "@parcours/geodata-model";
 import type { Fond } from "../client";
 
 /** État d'affichage d'une couche dans la vue (P3-4). */
@@ -19,7 +19,7 @@ export type OutilCarte = "navigation" | "distance" | "surface" | "zone" | "annot
  */
 export interface AffichageTerrain {
   readonly versionId: string | null;
-  readonly altitude: { readonly visible: boolean; readonly opacite: number; readonly plage: readonly [number, number] | null };
+  readonly altitude: { readonly visible: boolean; readonly opacite: number; readonly plage: readonly [number, number] | null; /** Bandes choisies (GEO-055) ; elles remplacent le dégradé et sa plage. */ readonly bandes?: BandesAltitude | null };
   readonly pente: { readonly visible: boolean; readonly opacite: number };
   /** Orientation du terrain (GEO-242) ; `penteMin` = seuil choisi, null = aucun seuil. */
   readonly orientation: { readonly visible: boolean; readonly opacite: number; readonly penteMin: number | null };
@@ -117,9 +117,18 @@ export interface EvenementsMoteur {
 export interface MoteurCarte {
   appliquer(composition: Composition, fond: Fond, donnees: DonneesAffichage): void;
   /** Centre (et, pour une carte rouverte, zoom et orientation enregistrés) ou emprise (zoom au plus 13, sauf `zoomMax`). */
-  allerA(cible: { emprise: readonly [number, number, number, number]; zoomMax?: number } | { lon: number; lat: number; zoom?: number; cap?: number }): void;
+  allerA(cible: { emprise: readonly [number, number, number, number]; zoomMax?: number } | { lon: number; lat: number; zoom?: number; cap?: number; inclinaison?: number; projection?: "globe" }): void;
   /** Zoom d'un cran (barre d'outils verticale). */
   zoomer(delta: 1 | -1): void;
+  /** Inclinaison en degrés et carte sur le globe (GEO-128) : le centre, le zoom et le cap ne bougent pas. */
+  poser(pose: { inclinaison?: number; globe?: boolean }): void;
+  /**
+   * Petite image JPEG des couches de la composition (GEO-128), sans fond de fournisseur, terrain, site privé ni signe de
+   * travail ; `null` si le rendu n'est pas prêt.
+   */
+  miniature(): string | null;
+  /** Copie de la toile avec le seul relief en altitude (GEO-055), après l'accord d'export du serveur. */
+  imageTerrain(): HTMLCanvasElement | null;
   /** Nord en haut, vue de dessus. */
   orienterNord(): void;
   /** Recalcule la taille du canevas (plein écran, panneau replié). */

@@ -40,7 +40,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * renommer, dupliquer, archiver, ouvrir. Les collections qui référencent la carte sont affichées ; on les compose dans
  * le panneau Collection (D-GD-36), jamais ici.
  */
-export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; proteger: boolean; onReprendre(camera: Camera): void; enregistrerSous?: boolean; onOuvrir(id: string): void; onNouvelle(): void; onEnregistrerSous(nom: string, collectionId: string | null, vue: boolean): Promise<void>; onCarteModifiee(c: CarteRecue): void; onFinEnregistrerSous?(): void }) {
+export function MesCartes(p: { /** Pose de la carte (GEO-128). */ pose?: ReactNode; carte: CarteRecue | null; nouvelle: boolean; proteger: boolean; onReprendre(camera: Camera): void; enregistrerSous?: boolean; onOuvrir(id: string): void; onNouvelle(): void; onEnregistrerSous(nom: string, collectionId: string | null, vue: boolean): Promise<void>; onCarteModifiee(c: CarteRecue): void; onFinEnregistrerSous?(): void }) {
   const [cartes, setCartes] = useState<ResumeCarte[] | null>(null);
   const [archives, setArchives] = useState(false);
   const [collections, setCollections] = useState<CollectionRecue[]>([]);
@@ -105,6 +105,7 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
           </button>
         </div>
       )}
+      {!archives && !p.enregistrerSous && p.pose}
       {formulaire && (
         <form className="gd-formulaire" onSubmit={e => { e.preventDefault(); void soumettre(); }}
           onKeyDown={e => {
@@ -114,8 +115,9 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
             }
           }} data-gd-formulaire-enregistrer={vue ? "vue" : p.carte ? "sous" : "nouvelle"}>
           <h3>{vue ? "Enregistrer une vue" : p.carte ? "Enregistrer sous" : "Enregistrer cette carte"}</h3>
-          {vue ? <p className="gd-discret">Une copie privée de la carte conservera le cadrage, le fond et les couches.</p>
+          {vue ? <p className="gd-discret">Une copie privée de la carte conservera le cadrage, l’inclinaison, le fond et les couches.</p>
             : p.carte && <p className="gd-discret">La carte affichée est enregistrée comme une nouvelle carte, sous ce nom ; l'originale ne change pas.</p>}
+          <p className="gd-discret">Une petite image des couches est gardée avec elle : elle n’est lue que par vous et ne part ni dans un partage, ni dans un lien.</p>
           <label className="gd-champ">{vue ? "Nom de la vue" : "Nom de la carte"}<input ref={champNom} value={nom} disabled={enCours} onChange={e => setNom(e.target.value)} maxLength={120} required data-gd-nom-carte /></label>
           {!vue && <label className="gd-champ">Ajouter à la collection<select value={collection} onChange={(e) => setCollection(e.target.value)}><option value="">Aucune</option>{collections.map((c) => <option key={c.id} value={c.id} translate="no">{c.nom}</option>)}</select></label>}
           <div className="gd-actions">

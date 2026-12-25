@@ -997,3 +997,19 @@
 /* E65 : place d'un site, icône d'information. */
 .geodata-page .gd-site-place{display:flex;align-items:flex-start;gap:6px}
 .geodata-page .gd-site-place svg{flex:none;margin-top:1px}
+
+/* Styles et vues de la carte (GEO-048, 050, 051, 055, 128). */
+.geodata-page .gd-section-style{margin:8px 0;border-top:1px solid var(--gd-ligne);padding-top:6px}
+.geodata-page .gd-ligne-style{display:flex;gap:10px;align-items:flex-start}
+.geodata-page .gd-ligne-style>div{min-width:0;flex:1;overflow-wrap:anywhere}
+.geodata-page .gd-ligne-style p{margin:2px 0}
+.geodata-page .gd-echantillon{flex:none}
+.geodata-page .gd-miniature{flex:none;width:104px;height:72px;object-fit:cover;border:1px solid var(--gd-ligne);border-radius:6px;display:grid;place-items:center;text-align:center;font-size:12px}
+.geodata-page .gd-motifs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;border:0;padding:0;margin:8px 0}
+.geodata-page .gd-motifs label{display:grid;justify-items:center;gap:4px;min-height:44px;padding:6px 2px;border:1px solid var(--gd-ligne);border-radius:6px;font-size:12px;cursor:pointer}
+.geodata-page .gd-motifs label:has(input:checked){outline:2px solid currentColor}
+.geodata-page .gd-motifs input{margin:0}
+.geodata-page .gd-bandes{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}
+.geodata-page .gd-bandes li{display:flex;align-items:center;gap:10px;min-height:44px}
+.geodata-page .gd-bandes input[type=color]{width:44px;height:44px;padding:4px}
+.geodata-page .gd-pose{border:1px solid var(--gd-ligne);border-radius:6px;margin:8px 0;padding:8px 10px}

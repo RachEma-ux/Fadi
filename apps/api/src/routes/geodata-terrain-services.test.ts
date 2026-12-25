@@ -287,6 +287,15 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(libre.equals((await o("?pente-min=60")).body as Buffer)).toBe(true);
     expect((await o("?pente-min=120")).status).toBe(400);
     expect((await u.get(`${API}/tuiles/${a}/eau/${z}/${x}/${y}`)).status).toBe(400);
+    // GEO-055 : bandes choisies par la personne ; une seule bande peint tout le plan de sa couleur ; adresse mal formée refusée.
+    const alt = async (q: string) => u.get(`${API}/tuiles/${a}/altitude/${z}/${x}/${y}.png${q}`).buffer(true);
+    const degrade = (await alt("")).body as Buffer, bandes = (await alt("?bandes=510,520~1b5e20,fdd835,b71c1c")).body as Buffer;
+    expect(degrade.equals(bandes)).toBe(false);
+    expect(bandes.equals((await alt("?bandes=510,520~1b5e20,fdd835,0000ff")).body as Buffer)).toBe(false);
+    expect((await alt("?bandes=520,510~1b5e20,fdd835,b71c1c")).status).toBe(400);
+    expect((await alt("?bandes=510~1b5e20")).status).toBe(400);
+    // Image du relief : jugée sur le droit d'export de la version, jamais sur la carte.
+    expect((await u.post(`${API}/versions/${a}/image`)).body).toMatchObject({ versionId: a, attribution: "Fixture de test Fadi — Données synthétiques — test seulement" });
     const courbes = await u.get(`${API}/courbes/${a}/${z - 4}/${x >> 4}/${y >> 4}.pbf`).buffer(true).parse(binaire);
     expect(courbes.status).toBe(200);
     expect(courbes.body.length).toBeGreaterThan(0);
@@ -295,6 +304,10 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(refuse.body.message).toMatch(/ne permet pas moins de 10 m/);
     const b = await jeu("test-sans-tuiles", { ...A, origine: [2663000, 1210500] }, { fiche: { droits: { ...ficheSynthetique()["droits"] as object, tuiles: "refuse" } } });
     expect((await u.get(`${API}/tuiles/${b}/altitude/${z}/${x}/${y}`)).status).toBe(403);
+    expect((await u.post(`${API}/versions/${b}/image`)).status).toBe(403);
+    const e = await jeu("test-sans-export", { ...A, origine: [2664000, 1210500] }, { fiche: { droits: { ...ficheSynthetique()["droits"] as object, export: "refuse" } } });
+    expect((await u.post(`${API}/versions/${e}/image`)).status).toBe(403);
+    expect((await u.post(`${API}/versions/inconnue/image`)).status).toBe(404);
   });
 
   it("GEO-245 : MNT et MNS comparés au point, sur une zone et en tuile ; référence différente ou non déclarée → rien de calculé", async () => {

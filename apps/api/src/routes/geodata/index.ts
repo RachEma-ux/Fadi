@@ -19,6 +19,7 @@ import { synthesesRouter } from "./syntheses.js";
 import { champsRouter } from "./champs.js";
 import { contraintesSiteRouter } from "./contraintes-site.js";
 import { colorgramRouter } from "./colorgram.js";
+import { stylesRouter } from "./styles.js";
 import { consultationRouter } from "./consultation.js";
 import { contextePointRouter } from "./contexte-point.js";
 import { disponibiliteRouter } from "./disponibilite.js";
@@ -112,6 +113,8 @@ geodataRouter.use(synthesesRouter());
 geodataRouter.use(cartesRouter);
 // Colorgram (CG-C) : brouillon par compte × carte, palettes et favoris privés, catalogue lu en base.
 geodataRouter.use(colorgramRouter);
+// Styles de couche gardés par compte (GEO-050, GEO-051).
+geodataRouter.use(stylesRouter);
 geodataRouter.use(etudesRouter);
 geodataRouter.use(decoupageGdeRouter);
 // GDE-L05 : exports de diagramme avant les routes génériques `/diagrammes/:id/:numero`.

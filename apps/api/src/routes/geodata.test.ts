@@ -931,7 +931,7 @@ describe("GEO 13 — modifications concurrentes", () => {
     const espace = (await pool.query<{ espace_id: string }>("SELECT espace_id FROM geodata_cartes WHERE id = $1", [carte.id])).rows[0]!.espace_id;
     const zone = JSON.stringify({ type: "Polygon", coordinates: carre(-8.9, 30.05, 0.3) });
     const ecritures: [string, (id: string) => [string, unknown[]]][] = [
-      ["copie", (id) => [SQL_COPIE_CARTE, [id, espace, alice.id, "Copie", JSON.stringify(carte.composition), null]]],
+      ["copie", (id) => [SQL_COPIE_CARTE, [id, espace, alice.id, "Copie", JSON.stringify(carte.composition), null, null]]],
       ["collection", (id) => [SQL_CREER_COLLECTION, [id, espace, alice.id, "Collection", ""]]],
       ["zone", (id) => [SQL_CREER_ZONE, [id, espace, alice.id, "zone", "Zone", "", "dessin", zone, null, null]]],
     ];

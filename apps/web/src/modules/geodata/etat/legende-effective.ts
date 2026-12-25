@@ -11,8 +11,8 @@ export function legendesEffectives<T extends { readonly entrees: readonly Entree
   couches: ReadonlyMap<string, { readonly version: { readonly id: string }; readonly raster: DescriptionRaster | null }>,
 ) {
   return composition.couches.filter(couche => couche.visible).reverse().map(couche => {
-    const { coucheId, versionId, opacite, style } = couche;
-    const base = { coucheId, versionId, opacite };
+    const { coucheId, versionId, opacite, style, dessin } = couche;
+    const base = { coucheId, versionId, opacite, ...(dessin ? { dessin } : {}) };
     // MapLibre dessine les pixels avec la palette de la version figée.
     // Une coloration vectorielle encore en mémoire ne doit pas la remplacer.
     const source = couches.get(coucheId);

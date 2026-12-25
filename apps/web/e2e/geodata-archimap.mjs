@@ -1,6 +1,6 @@
 /**
- * Essais serveur et navigateur des lignes restantes de la matrice GeoData (A04, A05, A09, A14, B07, B18, B24, C01, C05,
- * C06, D01, X01, X06), un par ligne, sur le critère de V01-MATRICE-CLOTURE.tsv. Un essai qui montre l'absence d'une fonction
+ * Essais serveur et navigateur des lignes restantes de la matrice GeoData (A04, A05, A09, A14, B07, B18, B24, C01, D01,
+ * X01, X06), un par ligne, sur le critère de V01-MATRICE-CLOTURE.tsv. Un essai qui montre l'absence d'une fonction
  * l'écrit « manque » : il échoue le jour où la fonction arrive, et la ligne est alors à relire.
  *
  * Tout est réel (serveur, base, navigateur), sauf l'écran de C01, où une couleur est retirée de la réponse pour montrer
@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { COMPOSITION_INITIALE, longueurM, originalColorgramPalette } from "@parcours/geodata-model";
+import { cercleWgs84, COMPOSITION_INITIALE, longueurM, originalColorgramPalette } from "@parcours/geodata-model";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3001";
@@ -275,32 +275,7 @@ try {
     ligne("C01", "constat", "couleur par défaut, catégories distinctes, catégorie non reconnue à la couleur par défaut");
   }
 
-  // C05 : deux palettes gardées, renommées avec leur version ; aucune recherche ni aucun tri à la lecture.
   const tiers = await ouvrirCompte("archimap-tiers");
-  {
-    const palette = originalColorgramPalette();
-    const [b1, a1] = [await c.post("colorgram/palettes", { nom: "B terre", palette }), await c.post("colorgram/palettes", { nom: "A mer", palette })];
-    const suite = await c.patch(`colorgram/palettes/${b1.id}`, { revisionAttendue: b1.revision, nom: "B terre claire" });
-    assert.equal(suite.revision, b1.revision + 1);
-    const noms = async (q) => (await c.lire(`colorgram/palettes${q}`)).palettes.map((p) => p.nom);
-    assert.deepEqual(await noms(""), ["B terre claire", "A mer"], "la plus récente d'abord");
-    assert.deepEqual(await noms("?q=mer&tri=nom"), ["B terre claire", "A mer"], "une recherche ou un tri existerait : relire C05");
-    // C06 : le même lien et les mêmes styles depuis deux comptes.
-    const privee = await importer("Couche privée", [objet("p", boite(-10, -10, 10, 10))]);
-    const carte = await c.post("cartes", { nom: "Carte privée", composition: composer([couche(privee)]) });
-    assert.equal((await c.lire(`cartes/${carte.id}`)).composition.couches.length, 1);
-    await tiers.lire(`cartes/${carte.id}`, 404);
-    await tiers.lire(`couches/${privee.coucheId}`, 404);
-    assert.deepEqual((await tiers.lire("colorgram/palettes")).palettes, []);
-    await tiers.patch(`colorgram/palettes/${a1.id}`, { revisionAttendue: a1.revision, nom: "Prise" }, 404);
-    await tiers.page.goto(`${base}/geodata#carte=${carte.id}`);
-    await tiers.page.locator("canvas.maplibregl-canvas").first().waitFor();
-    await tiers.page.waitForLoadState("networkidle");
-    assert.ok(!(await tiers.page.locator("body").innerText()).includes("Carte privée"), "rien de la carte privée à l'écran du second compte");
-    ligne("C05", "manque", "palettes gardées avec leur version ; ni recherche ni tri d'une galerie de styles");
-    ligne("C06", "manque", "le second compte ne voit ni la carte, ni la couche, ni les styles ; aucune galerie publique");
-  }
-
   // A14 : plus de cent couches au catalogue, la limite par composition inchangée.
   {
     const objets = [objet("u", boite(-5, -5, 5, 5))], posees = [];
@@ -394,8 +369,8 @@ try {
     ligne("X01", "manque", `images de ${grand.taille.join(" × ")} et ${petit.taille.join(" × ")} pixels selon la fenêtre ; attribution jointe, fond non exportable refusé`);
   }
 
-  assert.deepEqual([...constats].sort(), ["A04", "A05", "A09", "A14", "B07", "B18", "B24", "C01", "C05", "C06", "D01", "X01", "X06"]);
-  console.log("Matrice GeoData : treize lignes essayées.");
+  assert.deepEqual([...constats].sort(), ["A04", "A05", "A09", "A14", "B07", "B18", "B24", "C01", "D01", "X01", "X06"]);
+  console.log("Matrice GeoData : onze lignes essayées.");
 } finally {
   await browser.close();
 }

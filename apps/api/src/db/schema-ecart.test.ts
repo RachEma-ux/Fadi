@@ -97,6 +97,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.sites_observations",
   "public.sites_parcelles",
   "public.sites_projet",
+  // GeoData : styles de couche gardés par compte (migration 0192).
+  "public.geodata_styles",
   // GeoData Colorgram, CG-C (migration 0028) : brouillons, palettes privées, favoris, catalogue chargé par l'import.
   "public.geodata_colorgram_ambiances", "public.geodata_colorgram_brouillons", "public.geodata_colorgram_favoris",
   "public.geodata_colorgram_palettes", "public.geodata_colorgram_palettes_demo",

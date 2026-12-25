@@ -8,7 +8,7 @@ import { ChevronPli } from "./ChevronPli";
 import { libelleVersion } from "../etat/libelles-couche";
 import { groupesComposition } from "../etat/groupes-composition";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { type EntreeLegende, type ReglageClasses, arbreIndicateurs, categorieDe, declinaisonParDefaut, declinaisonProche, grouperIndicateurs, indicateurPourCle, type CleIndicateur, indicateursPrincipaux, LIBELLES_MILIEU, LIBELLES_SEXE, type FamilleIndicateurs, type Milieu, type Sexe, compterParType, type RangementCatalogue, degradeCss, regrouperCatalogue, type TypeCatalogue, typeCatalogue, formatNombre, libelleAbsence, LIBELLES_METHODES, PALETTES_CLASSES, type LegendeLue, LIBELLES_USAGES, USAGES, type Composition, type StyleCouche, type ValeurIndicateur, accord, libelleNonEvalue } from "@parcours/geodata-model";
+import { type EntreeLegende, type ReglageClasses, arbreIndicateurs, categorieDe, declinaisonParDefaut, declinaisonProche, grouperIndicateurs, indicateurPourCle, type CleIndicateur, indicateursPrincipaux, LIBELLES_MILIEU, LIBELLES_SEXE, type FamilleIndicateurs, type Milieu, type Sexe, compterParType, type RangementCatalogue, degradeCss, regrouperCatalogue, type TypeCatalogue, typeCatalogue, formatNombre, libelleAbsence, LIBELLES_METHODES, PALETTES_CLASSES, type LegendeLue, LIBELLES_USAGES, USAGES, type Composition, type StyleCouche, type ValeurIndicateur, accord, libelleNonEvalue, type DessinCouche, type StyleEnregistre } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type IndicateurRecu, type ValeurRasterRecue, type CoucheRecue, type Disponibilite, type LigneTable, type ValeurRecue, type VersionRecue } from "../client";
 import { nombreEntrees, type legendesEffectives } from "../etat/legende-effective";
 import type { PasClassement } from "../classement-ops";
@@ -18,6 +18,8 @@ import { IconeTabler } from "./IconeTabler";
 import { PaletteCouche } from "./PaletteCouche";
 import { PanneauPrix } from "./PrixImmobiliers";
 import { SommairePliable } from "./SommairePliable";
+import { EchantillonStyle } from "./EchantillonStyle";
+import { GalerieStyles, StyleDuLien, TraitHachures } from "./StyleCouche";
 import { THEME_PRIX } from "./prix-ops";
 
 /** Valeur de l'option « une couleur par entité » de la liste « Coloration ». */
@@ -302,15 +304,21 @@ export function PanneauCouches(p: {
   /** Classes et couleurs (D-GD-62) : valeurs lues des couches colorées, réglages à ramener. */
   classements?: ReadonlyMap<string, readonly ValeurIndicateur[]>; pasClassement?: ReadonlyMap<string, readonly PasClassement[]>;
   onClassement?(id: string, r: ReglageClasses | undefined, geste?: string): void; onAnnulerClassement?(id: string): void;
+  /** Trait, hachures et styles gardés (GEO-048, GEO-050) ; style ouvert par un lien (GEO-051). */
+  onDessin(id: string, d: DessinCouche | undefined): void; onStyleGarde(id: string, s: StyleEnregistre): void; onAnnonce(m: string): void;
+  styleLien?: string | null; onFermerLien?(): void;
 }) {
   const [groupeActif, choisirGroupe] = useState("");
-  if (!p.composition.couches.length) return <p className="gd-etat">Aucune couche active : ajoutez-en depuis le Catalogue.</p>;
+  const lien = p.styleLien ? <StyleDuLien key={p.styleLien} id={p.styleLien} onAppliquer={p.onStyleGarde} onAnnonce={p.onAnnonce} onFermer={() => p.onFermerLien?.()}
+    couches={[...p.composition.couches].reverse().filter((k) => p.couches.get(k.coucheId) && !p.couches.get(k.coucheId)!.raster).map((k) => ({ id: k.coucheId, titre: p.couches.get(k.coucheId)!.titre }))} /> : null;
+  if (!p.composition.couches.length) return <>{lien}<p className="gd-etat">Aucune couche active : ajoutez-en depuis le Catalogue.</p></>;
   const ordre = [...p.composition.couches].reverse();
   const groupes = groupesComposition(p.composition, p.couches, p.rangement);
   const courant = groupes.find((g) => g.id === groupeActif);
   const selection = courant ? new Set(courant.coucheIds) : null;
   return (
     <>
+    {lien}
     {p.rangement ? (
       <label className="gd-champ">Filtrer par groupe
         <select value={courant ? `cat:${courant.id}` : ""} data-gd-groupe-composition onChange={(e) => choisirGroupe(e.target.value.slice(4))}>
@@ -352,6 +360,10 @@ export function PanneauCouches(p: {
             {!indispo && c && <PaletteCouche couleurs={p.palette} onOuvrir={() => p.onPalette(k.coucheId)}
               {...(k.style.mode === "simple" ? { onAppliquer: (couleur: string) => p.onStyle(k.coucheId, { mode: "simple", couleur }) } : {})} />}
             <label className="gd-champ">{`Opacité : ${Math.round(k.opacite * 100)} %`}<input type="range" min={0} max={100} value={Math.round(k.opacite * 100)} onChange={(e) => p.onOpacite(k.coucheId, Number(e.target.value) / 100)} /></label>
+            {c && !c.raster && !indispo && <>
+              <TraitHachures couche={k} geometrie={c.typeGeometrie} coloree={!!p.indicateurs?.get(k.coucheId) && !p.colorationsCoupees?.has(k.coucheId)} onDessin={(d) => p.onDessin(k.coucheId, d)} />
+              <GalerieStyles couche={k} onAppliquer={(s) => p.onStyleGarde(k.coucheId, s)} onAnnonce={p.onAnnonce} />
+            </>}
             <button type="button" className="gd-action-style" data-gd-voir-legende={k.coucheId}
               disabled={!!indispo || !k.visible} onClick={() => p.onLegende(k.coucheId)}>
               <IconeTabler nom="list-details" />Voir la légende
@@ -427,7 +439,7 @@ export function PanneauLegende(p: {
               : k.mode === "indicateur"
                 ? <EntreesIndicateur indicateur={k.coloration.indicateur} entrees={k.entrees} lue={k.coloration.lue ?? null} couche={c ?? null} />
                 : k.mode === "simple" || k.mode === "ancien"
-                  ? <p className="gd-entree"><Pastille couleur={k.mode === "simple" ? k.couleur : "#2b8cbe"} />Objets de la couche</p>
+                  ? <p className="gd-entree">{k.dessin ? <EchantillonStyle couleur={k.mode === "simple" ? k.couleur : "#2b8cbe"} opacite={k.opacite} dessin={k.dessin} largeur={40} hauteur={28} /> : <Pastille couleur={k.mode === "simple" ? k.couleur : "#2b8cbe"} />}Objets de la couche</p>
                   : null}
             {r && <>
               <p translate="no">{`${r.grandeur}${r.unite ? ` (${r.unite})` : ""}`}</p>

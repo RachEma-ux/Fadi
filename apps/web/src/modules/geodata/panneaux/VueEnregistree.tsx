@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { Camera } from "@parcours/geodata-model";
-import { api, type ResumeCarte } from "../client";
+import { adresseMiniature, api, type ResumeCarte } from "../client";
 import { heureSuisse } from "../contexte-osm-ops";
 import { cadrageValide } from "../etat/vues-enregistrees";
 import { IconeTabler } from "./IconeTabler";
@@ -51,17 +51,22 @@ export function VueEnregistree(p: {
   }
   return (
     <li className="gd-carte-couche" data-gd-carte={c.id} aria-busy={lecture}>
-      <div className="gd-ligne-titre">
+      <div className="gd-ligne-style">
+      {c.miniature
+        ? <img className="gd-miniature" src={adresseMiniature(c.id, c.revision)} alt="" width={104} height={72} loading="lazy" data-gd-miniature />
+        : <span className="gd-miniature gd-discret">Pas encore d'image</span>}
+      <div>
         <button type="button" translate="no" disabled={lecture || p.bloquee} onClick={() => void consulter(false)} data-gd-detail-vue>{c.nom}</button>
+        <p className="gd-discret">{`${accord(c.couches, "couche")} · révision ${c.revision}`}</p>
         <time className="gd-discret" dateTime={c.modifieLe}>{heureSuisse(c.modifieLe)}</time>
       </div>
-      <p className="gd-discret">{`${accord(c.couches, "couche")} · révision ${c.revision}`}</p>
+      </div>
       {lecture && <p role="status">Lecture du cadrage…</p>}
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
       {camera === null && <p role="status">Cadrage non évalué</p>}
       {camera && <p data-gd-cadrage className="gd-discret">
         <span>Centre WGS 84</span>{" "}<span translate="no">{`lon ${camera.lon}, lat ${camera.lat}`}</span>{" "}
-        <span>Zoom</span>{" "}{camera.zoom}{" "}<span>Cap en degrés</span>{" "}{camera.cap}
+        <span>Zoom</span>{" "}{camera.zoom}{" "}<span>Cap en degrés</span>{" "}{camera.cap}{" "}<span>Inclinaison en degrés</span>{" "}{camera.inclinaison ?? 0}{camera.projection === "globe" && <>{" "}<span>sur le globe</span></>}
       </p>}
       <div className="gd-actions gd-vues-actions">
         <button type="button" data-gd-reprendre disabled={lecture || p.bloquee || camera === null} onClick={() => void consulter(true)}>

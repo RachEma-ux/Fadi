@@ -17,8 +17,8 @@ Le plan (§4, voie C) demande, pour V01, que chaque exigence soit « recettée o
 | `RECETTE_NAVIGATEUR_NON_JOUEE` | Preuve par recette Chromium (`apps/web/e2e/geodata*.mjs`), non jouée pour ce lot | 6 |
 | `RECETTE_BASE_NON_JOUEE` | Preuve par test API sur PostGIS jetable, refusé sans base (`TARGET_REQUIRED`) | 8 |
 | `TEST_PROPRE_ABSENT` | Fonction présente, aucun test n'asserte la recette entière | 3 |
-| `FONCTION_ABSENTE` | Aucune fonction GeoData identifiée, ou une partie manque (« Partiel » dans le constat) | 19 |
-| **Recettées** | A02, A09, A11, A14, B07, B18, B24, C01, C02, D07, T02, T05, X10 | 13 |
+| `FONCTION_ABSENTE` | Aucune fonction GeoData identifiée, ou une partie manque (« Partiel » dans le constat) | 14 |
+| **Recettées** | A02, A09, A11, A14, B07, B18, B24, C01, C02, C03, C05, C06, D07, K01, T02, T03, T05, X10 | 18 |
 | **Total** | | **140** |
 
 Les lignes recettées ne valent pas parité : elles disent seulement que la recette décrite par G01 est assertée par un test vert, à ce SHA ou à celui de la reprise ci-dessous.
@@ -30,6 +30,8 @@ Vingt-cinq lignes ont reçu un essai chacune, sur le critère écrit pour elles.
 À la réunion d’E65 et d’E60, les témoins A04 et A05 vérifient le nouveau contrat des formes et de la place des sites. Les deux lignes attendent le résultat sur la base de CI. L01 et L08 suivent aussi les strates et le 3DM d’E65. Le téléchargement reste à vérifier sur la composition, et SKP reste absent. Le bilan du 25 décembre conserve ses résultats historiques.
 
 Essais : `packages/geodata-model/src/archimap.test.ts`, `packages/sandbox-planche-model/src/archimap-fabrication.test.ts`, `apps/api/src/lib/geodata/archimap-glb.test.ts` et la recette `apps/web/e2e/geodata-archimap.mjs`, jouée en local sur un vrai serveur et une base jetable, puis en CI. Une recette ne vaut preuve que si la CI la lance. Les décomptes du tableau des motifs tiennent compte de cette reprise ; le reste de la note décrit toujours `cc22d74c`.
+
+Le même jour, cinq de ces dix-sept lignes passent « recettée » avec le lot « styles et vues de la carte » : C03, C05, C06, K01 et T03. Leur essai d'absence est remplacé par l'essai du critère, et la recette `apps/web/e2e/geodata-styles-vues.mjs` les constate, avec deux comptes, à 1280 et 390 pixels. Douze lignes restent partielles.
 
 ## Portes transversales rejouées à `cc22d74c`
 

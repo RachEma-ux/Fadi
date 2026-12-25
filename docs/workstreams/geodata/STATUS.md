@@ -878,3 +878,15 @@ zone ». Critères, poids, bornes, seuils et hypothèses sont saisis par la pers
   n'est retenue que si la couche attend encore cette clé (plus de jeton global qui jetait la dernière réponse utile).
 - Preuves : `apps/web/src/modules/geodata/synthese-vue-ops.test.ts` (4 cas purs) ; recette `apps/web/e2e/geodata.mjs`
   (état par couche P3-4). Aucun changement visuel, aucune migration.
+
+## Styles et vues de la carte · GEO-048, GEO-050, GEO-051, GEO-055, GEO-128 (25 décembre 2026, Zurich)
+
+- Trait, épaisseur et hachures d'une couche, réglés à part du remplissage (`dessin` dans la composition) ; un indicateur
+  actif garde les hachures pour les valeurs absentes.
+- Styles gardés par compte (migration 0192, `geodata_styles`) : privés à la création, partagés seulement par leur auteur
+  après lecture de ce qui part, sans jamais l'indiquer ; lien `?style=<identifiant>`. Fadi ne fournit aucun style.
+- Altitude en bandes : limites et couleurs choisies par la personne, dites « choix d'affichage » ; image de l'altitude
+  téléchargée après contrôle du droit d'export de la version affichée.
+- Vue enregistrée : inclinaison (60 degrés au plus), globe, et miniature lue par le propriétaire seul.
+- Preuves : `packages/geodata-model/src/styles-vues.test.ts`, `archimap.test.ts` ; `apps/api/src/routes/geodata-styles.test.ts`
+  (DB-3) ; recette `apps/web/e2e/geodata-styles-vues.mjs` (deux comptes, FR 1 280 et EN 390 px), tranche `geodata`.
