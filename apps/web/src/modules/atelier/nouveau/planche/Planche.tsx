@@ -16,7 +16,7 @@ import {
   adoucirAretes,
   adoucirLisser,
   afficherTout,
-  appliquerDeltaPlanche,
+  collerDepuisInstantane,
   aire,
   analyserSaisie,
   appliquer as appliquerMatrice,
@@ -290,7 +290,8 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
   // Objets O-5 : isolement de la vue (contexte et entités isolés) ; jamais écrit dans le modèle, levé par la même commande.
   const [isolement, setIsolementEtat] = useState<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
   const isolementRef = useRef<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
-  const pressePapiers = useRef<{ ids: readonly string[]; dans: string | undefined; source: Modele } | null>(null);
+  /** `autreDessin` : un autre dessin a été ouvert depuis la copie ; un même numéro n'y désigne plus le même objet. */
+  const pressePapiers = useRef<{ ids: readonly string[]; dans: string | undefined; source: Modele; autreDessin?: true } | null>(null);
   const derniersMasques = useRef<{ ids: readonly string[]; dans: string | undefined } | null>(null);
   const [precision, setPrecision] = useState(() => lirePrecision());
   const [camera, setCamera] = useState<{ projection: "perspective" | "parallele"; champDeVision: number }>({ projection: "perspective", champDeVision: 35 });
@@ -441,6 +442,8 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
   const poserHistorique = useCallback((h: Historique, options: { libelle?: string; envoyer?: boolean } = {}) => {
     const avant = histRef.current.present.modele;
     const changeModele = h.present.modele !== avant;
+    // Un dessin ouvert (sans opération, ni passé ni suite) n'est pas celui de la copie en attente.
+    if (h.present.operation === null && !h.passe.length && !h.futur.length && pressePapiers.current) pressePapiers.current = { ...pressePapiers.current, autreDessin: true };
     histRef.current = h;
     setHist(h);
     if (changeModele) vueRef.current?.majModele(h.present.modele);
@@ -1133,24 +1136,11 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
         const pp = pressePapiers.current;
         if (!pp || pp.dans !== dans) return { modele: m, message: t("planche.presse-papiers.vide") };
         const c = contexteDe(m, dans);
-        const presentes = pp.ids.every((id) => c.sommets[id] || c.aretes[id] || c.faces[id] || c.courbes[id] || c.occurrences[id]);
-        if (presentes) {
-          const r = copier(m, pp.ids, { x: 1, y: 0, z: 0 }, { copies: 1 }, o());
-          return { modele: r.modele, selection: r.rapport.crees, message: t("planche.presse-papiers.colle") };
-        }
-        // Entités coupées (ou effacées depuis) : copiées dans l'instantané d'origine avec des identifiants frais pour les
-        // deux modèles, puis la différence (les seules créations) est reportée dans le modèle courant.
-        const source: Modele = { ...pp.source, prochainId: Math.max(pp.source.prochainId, m.prochainId) };
-        const r = copier(source, pp.ids, { x: 1, y: 0, z: 0 }, { copies: 1 }, o());
-        const delta = differencePlanche(source, r.modele);
-        if (!delta) return { modele: m, message: t("planche.presse-papiers.vide") };
-        const defs: Record<string, (typeof m.definitions)[string]> = {};
-        for (const id of r.rapport.crees) {
-          const occ = contexteDe(r.modele, dans).occurrences[id];
-          if (occ && !m.definitions[occ.definition] && r.modele.definitions[occ.definition]) defs[occ.definition] = r.modele.definitions[occ.definition]!;
-        }
-        const colle = appliquerDeltaPlanche(m, { ...delta, definitions: { ...(delta.definitions ?? {}), ...defs } });
-        return { modele: colle, selection: r.rapport.crees, message: t("planche.presse-papiers.colle") };
+        const presentes = !pp.autreDessin && pp.ids.every((id) => c.sommets[id] || c.aretes[id] || c.faces[id] || c.courbes[id] || c.occurrences[id]);
+        // Entités coupées, effacées ou annulées depuis : lues dans le dessin d'avant.
+        const r = presentes ? copier(m, pp.ids, { x: 1, y: 0, z: 0 }, { copies: 1 }, o()) : collerDepuisInstantane(m, pp.source, pp.ids, { x: 1, y: 0, z: 0 }, o(), pp.autreDessin);
+        const apres = contexteDe(r.modele, dans);
+        return { modele: r.modele, selection: r.rapport.crees.filter((id) => apres.sommets[id] || apres.aretes[id] || apres.faces[id] || apres.courbes[id] || apres.occurrences[id]), message: t("planche.presse-papiers.colle") };
       }),
     [operer, o],
   );

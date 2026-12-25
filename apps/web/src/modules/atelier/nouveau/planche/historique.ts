@@ -42,10 +42,17 @@ export const peutRetablir = (h: Historique): boolean => h.futur.length > 0;
 export const operationAAnnuler = (h: Historique): string | null => (peutAnnuler(h) ? h.present.operation : null);
 export const operationARetablir = (h: Historique): string | null => h.futur[0]?.operation ?? null;
 
+/**
+ * (X-424) Un numéro déjà servi ne ressert jamais : l'état rendu, et ceux qui restent à rétablir, gardent le compteur atteint.
+ * Sans cela l'objet suivant reprendrait le numéro d'un objet annulé, et coller ce dernier poserait l'autre.
+ */
+const garderCompteur = (rendu: Pas, quitte: Pas): Pas =>
+  rendu.modele.prochainId >= quitte.modele.prochainId ? rendu : { ...rendu, modele: { ...rendu.modele, prochainId: quitte.modele.prochainId } };
+
 export function annuler(h: Historique): Historique | null {
   const precedent = h.passe[h.passe.length - 1];
   if (!precedent) return null;
-  return { passe: h.passe.slice(0, -1), present: precedent, futur: [h.present, ...h.futur] };
+  return { passe: h.passe.slice(0, -1), present: garderCompteur(precedent, h.present), futur: [h.present, ...h.futur.map((p) => garderCompteur(p, h.present))] };
 }
 
 export function retablir(h: Historique): Historique | null {
