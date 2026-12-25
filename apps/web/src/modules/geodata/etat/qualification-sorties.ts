@@ -1,4 +1,4 @@
-import { lireDroits, memeComposition, type Composition } from "@parcours/geodata-model";
+import { lireDroits, memeComposition, verifierUsage, type Composition } from "@parcours/geodata-model";
 import type { CarteRecue, CoucheRecue, ExportRecu, VersionRecue } from "../client";
 
 type Source = Pick<CoucheRecue, "titre" | "typeGeometrie"> & {
@@ -32,6 +32,39 @@ export function qualifierSources(
       composition: droits.export,
       telechargement: droits.telechargement,
     };
+  });
+}
+
+type CoucheEchange = Pick<CoucheRecue, "titre" | "typeGeometrie" | "proprietesExposees" | "raster"> & {
+  readonly version: Pick<VersionRecue, "id" | "libelle" | "droits" | "qualification">;
+};
+
+export type Reprise = "voirie" | "bati" | null;
+export interface EchangeCouche {
+  readonly coucheId: string;
+  readonly titre: string | null;
+  readonly version: string | null;
+  /** `null` : les objets peuvent être repris. */
+  readonly motif: string | null;
+  /** Ce que la Planche en reprend : seulement une couche qualifiée qui se déclare voirie ou bâti. */
+  readonly planche: Reprise;
+}
+
+/**
+ * Couches visibles dont les objets peuvent être repris ailleurs dans Fadi (X-200), avec le motif des autres. Les règles
+ * sont celles du serveur (`objets-emprise.ts`) : consultation et export autorisés, couche d'objets, version affichée.
+ * Information seulement : le serveur relit les droits à chaque lecture.
+ */
+export function qualifierEchange(composition: Pick<Composition, "couches">, couches: ReadonlyMap<string, CoucheEchange>): EchangeCouche[] {
+  return composition.couches.filter((c) => c.visible).reverse().map(({ coucheId, versionId }) => {
+    const c = couches.get(coucheId);
+    if (!c || c.version.id !== versionId) return { coucheId, titre: null, version: null, motif: "Version non disponible.", planche: null };
+    const droits = lireDroits(c.version.droits);
+    const usage = [verifierUsage(droits, "consultation"), verifierUsage(droits, "export")].find((u) => !u.ok);
+    const motif = c.raster || c.typeGeometrie === "raster" ? "Couche matricielle : aucun objet à reprendre." : usage && !usage.ok ? usage.motif : null;
+    const expose = (balise: string) => c.version.qualification?.etat === "qualifiee" && c.proprietesExposees.includes(balise);
+    const planche = motif ? null : c.typeGeometrie === "ligne" && expose("highway") ? "voirie" : c.typeGeometrie === "polygone" && expose("building") ? "bati" : null;
+    return { coucheId, titre: texteLu(c.titre), version: texteLu(c.version.libelle), motif, planche };
   });
 }
 

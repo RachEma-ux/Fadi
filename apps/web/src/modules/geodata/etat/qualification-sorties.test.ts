@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COMPOSITION_INITIALE, lireDroits } from "@parcours/geodata-model";
 import { ajouterCouche } from "../composition-ops";
-import { qualifierSources, verdictImageValable } from "./qualification-sorties";
+import { qualifierEchange, qualifierSources, verdictImageValable } from "./qualification-sorties";
 
 const composition = ajouterCouche(COMPOSITION_INITIALE, "a", "v1", { mode: "categories" });
 const carte = {
@@ -33,6 +33,28 @@ describe("Qualification des sorties GeoData", () => {
     const sources = new Map([["a", source]]);
     expect(qualifierSources(indisponible, sources)).toMatchObject([{ titre: null, motif: "Refus de test", composition: "inconnu" }]);
     expect(qualifierSources({ ...carte, composition: { ...composition, couches: composition.couches.map(c => ({ ...c, visible: false })) } }, sources)).toEqual([]);
+  });
+  it("échange vectoriel : mêmes règles que le serveur, motif donné, Planche seulement pour voirie et bâti qualifiés", () => {
+    const droits = lireDroits({ consultation: "autorise", export: "autorise" });
+    const couche = (c: object = {}, v: object = {}) => ({
+      titre: "Test", typeGeometrie: "ligne", proprietesExposees: ["highway"], raster: null, ...c,
+      version: { id: "v1", libelle: "2026", droits, qualification: { etat: "qualifiee" }, ...v },
+    }) as never;
+    const de = (c: never) => qualifierEchange(composition, new Map([["a", c]]))[0]!;
+    expect(de(couche())).toMatchObject({ motif: null, planche: "voirie" });
+    expect(de(couche({ typeGeometrie: "polygone", proprietesExposees: ["building"] }))).toMatchObject({ motif: null, planche: "bati" });
+    // Transmissible à Studio 05, mais jamais supposée voirie ou bâti.
+    expect(de(couche({ proprietesExposees: ["waterway"] }))).toMatchObject({ motif: null, planche: null });
+    expect(de(couche({}, { qualification: { etat: "provisoire" } }))).toMatchObject({ motif: null, planche: null });
+    for (const d of [{ consultation: "autorise" }, { consultation: "autorise", export: "refuse" }, { export: "autorise" }, {}]) {
+      const r = de(couche({}, { droits: lireDroits(d) }));
+      expect(r.motif).toBeTruthy();
+      expect(r.planche).toBeNull();
+    }
+    expect(de(couche({ typeGeometrie: "raster" })).motif).toMatch(/matricielle/);
+    expect(de(couche({}, { id: "v2" }))).toMatchObject({ titre: null, motif: "Version non disponible.", planche: null });
+    expect(qualifierEchange(composition, new Map())).toMatchObject([{ coucheId: "a", titre: null, motif: "Version non disponible." }]);
+    expect(qualifierEchange({ couches: composition.couches.map((c) => ({ ...c, visible: false })) }, new Map())).toEqual([]);
   });
   it("écarte une autorisation expirée, refusée ou liée à une autre carte, révision ou vue", () => {
     const verdict = { carteId: carte.id, etat: "autorise", carteRevision: 1, expireLe: new Date(100).toISOString() } as const;
