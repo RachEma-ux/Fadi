@@ -31,9 +31,12 @@ export type EnvoiNoyau =
 /** Bornes de sûreté choisies par Fadi, pas des mesures. */
 export const DELAI_CHARGEMENT_MS = 30_000;
 export const DELAI_CALCUL_MS = 15_000;
-/** Attente derrière d'autres calculs du noyau, et leur nombre : au-delà, la demande est à refaire. */
+/**
+ * Attente derrière d'autres calculs du noyau, et leur nombre : au-delà, la demande est à refaire. Un enregistrement garde
+ * une des dix connexions à la base pendant son attente : quatre au plus attendent, les autres demandes gardent les leurs.
+ */
 export const ATTENTE_NOYAU_MS = 30_000;
-export const FILE_NOYAU_MAX = 20;
+export const FILE_NOYAU_MAX = 4;
 const REPOS_MS = 60_000;
 
 /** Le noyau n'a pas pu calculer (absent, arrêté, trop de demandes) : rien n'est dit du solide, la demande est à refaire. */
@@ -42,6 +45,10 @@ export class NoyauExactIndisponible extends Error {
     super(message);
     this.name = "NoyauExactIndisponible";
   }
+}
+/** Le calcul lui-même dépasse ce que le serveur accorde. Un export le rend tel quel (422, `app.ts`). */
+export class CalculTropLourd extends Error {
+  constructor() { super(TROP_LOURD); this.name = "CalculTropLourd"; }
 }
 /** Ce calcul dépasse le délai ou la mémoire accordés : le refaire tel quel n'aboutirait pas. */
 export const TROP_LOURD = "ce solide demande trop de calcul au serveur ; simplifiez-le ou faites l'opération en plusieurs fois";
@@ -73,8 +80,9 @@ function ecouter<T>(p: ChildProcess, delai: number, lire: (m: EnvoiNoyau) => T |
     };
     const recu = (m: unknown) => { const v = lire(m as EnvoiNoyau); if (v !== undefined) finir({ etat: "fait", valeur: v }); };
     const panne = () => finir({ etat: "arret" });
-    // À la limite de ses objets, Node s'arrête par un signal ; le système peut aussi arrêter un processus trop lourd.
-    const sortie = (_code: number | null, signal: string | null) => finir({ etat: signal === null ? "arret" : "limite" });
+    // À la limite de ses objets, Node s'arrête lui-même par un signal. SIGKILL ou SIGTERM viennent du dehors (système à
+    // court de mémoire, redémarrage) : ils ne disent rien du solide.
+    const sortie = (_code: number | null, signal: string | null) => finir({ etat: signal === null || signal === "SIGKILL" || signal === "SIGTERM" ? "arret" : "limite" });
     const minuterie = setTimeout(() => finir({ etat: "limite" }), delai);
     // Arrêté parce que tous les lecteurs ensemble occupent trop : ce n'est pas ce solide qui est trop lourd.
     const cesser = surveillerMemoire(p, MEMOIRE_LECTURE_MO.processus, () => finir({ etat: (memoireDe(p.pid!) ?? Infinity) > MEMOIRE_LECTURE_MO.processus ? "limite" : "arret" }));
@@ -112,11 +120,11 @@ async function calculer(d: DemandeNoyau, delai: number): Promise<unknown> {
   if (f.etat !== "fait") {
     await arreter(p);
     if (f.etat === "arret") throw new NoyauExactIndisponible();
-    throw new Error(TROP_LOURD);
+    throw new CalculTropLourd();
   }
   const issue = await parEtapes(etapesDeballer(f.valeur)) as IssueNoyau;
   if (issue.ok) { retenir(p, false); return issue.resultat; }
-  if (issue.genre === "limite") { await arreter(p); throw new Error(TROP_LOURD); }
+  if (issue.genre === "limite") { await arreter(p); throw new CalculTropLourd(); }
   retenir(p, false);
   throw issue.genre === "entree" ? new ErreurExacte(issue.chemin, issue.message) : new Error(issue.message);
 }
@@ -150,7 +158,7 @@ async function aSonTour<T>(faire: () => Promise<T>): Promise<T> {
 
 /**
  * `enEcriture` : le calcul se fait pendant un enregistrement, le projet est verrouillé. Il n'attend alors aucune place de
- * calcul, mais les autres l'attendent ; un export, lui, attend la sienne.
+ * calcul, mais les autres l'attendent ; un export ou un essai, eux, attendent la leur.
  */
 async function demander<T>(d: DemandeNoyau, enEcriture: boolean, delai = DELAI_CALCUL_MS): Promise<T> {
   const faire = async () => ({ resultat: await calculer(d, delai) as T });
@@ -160,12 +168,13 @@ async function demander<T>(d: DemandeNoyau, enEcriture: boolean, delai = DELAI_C
 }
 
 export interface NoyauExact {
-  executer(entrees: unknown, delai?: number): Promise<SolideExact>;
+  /** `enEcriture` : vrai par défaut ; faux pour un calcul demandé sans rien enregistrer. */
+  executer(entrees: unknown, o?: { readonly delai?: number; readonly enEcriture?: boolean }): Promise<SolideExact>;
   exporterStep(brep: string, pose?: unknown): Promise<string>;
   exporterStepPieces(pieces: unknown, options: OptionsStep): Promise<string>;
 }
 export const noyauExact: NoyauExact = {
-  executer: (entrees, delai) => demander({ tache: "executer", entrees }, true, delai),
+  executer: (entrees, o) => demander({ tache: "executer", entrees }, o?.enEcriture ?? true, o?.delai),
   exporterStep: (brep, pose) => demander({ tache: "step", brep, pose }, false),
   exporterStepPieces: (pieces, options) => demander({ tache: "step-pieces", pieces, options }, false),
 };

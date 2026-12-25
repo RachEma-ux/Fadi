@@ -39,9 +39,9 @@ function entreesDe(c: Commande): unknown {
 /**
  * Recalcule les commandes `solideExact.creer` d'un lot et remplace leurs résultats par ceux du serveur. Retourne un
  * refus à renvoyer tel quel, ou null quand tout est cohérent. Les commandes sans `operation.entrees` sont refusées :
- * un brep ne s'écrit jamais sans être recalculé ici.
+ * un brep ne s'écrit jamais sans être recalculé ici. `enEcriture` : faux pour un essai, qui n'enregistre rien.
  */
-export async function revaliderSolidesExacts(commandes: Commande[]): Promise<RefusExact | null> {
+export async function revaliderSolidesExacts(commandes: Commande[], enEcriture = true): Promise<RefusExact | null> {
   const cibles = commandes.map((c, i) => [c, i] as const).filter(([c]) => c.type === TYPE_CREER_EXACT);
   if (!cibles.length) return null;
   const calcule = (e: unknown) => typeof e === "object" && e !== null && calcules.has(e);
@@ -53,7 +53,7 @@ export async function revaliderSolidesExacts(commandes: Commande[]): Promise<Ref
     if (!entrees) return { status: 400, reponse: { erreur: "invalide", details: [{ chemin: `commands[${i}].params.operation.entrees`, message: "opération exacte absente : le serveur recalcule toute géométrie exacte" }] } };
     let r: SolideExact;
     try {
-      r = calcules.get(entrees) ?? await surveillanceStudio.mesurerAsync("exact", TYPE_CREER_EXACT, () => M!.executer(entrees));
+      r = calcules.get(entrees) ?? await surveillanceStudio.mesurerAsync("exact", TYPE_CREER_EXACT, () => M!.executer(entrees, { enEcriture }));
     } catch (err) {
       // Le noyau n'a pas pu calculer : rien n'est refusé, l'enregistrement est à refaire.
       if (err instanceof NoyauExactIndisponible) throw err;
