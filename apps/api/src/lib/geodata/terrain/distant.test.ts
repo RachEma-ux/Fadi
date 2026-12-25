@@ -454,6 +454,8 @@ describe("garde de confidentialité des sites privés (SU-3)", () => {
     const [v] = await dansContexteConfidentiel(false, () => valeursDistantes(ex, source(), [point]));
     expect(v?.valeur).toBeCloseTo(550, 6);
     expect(origine.requetes).toBeGreaterThan(0);
+    // Même refus quand la valeur est déjà en mémoire.
+    await expect(dansContexteConfidentiel(true, () => valeursDistantes(ex, source(), [point]))).rejects.toMatchObject({ etat: "refuse" });
   });
   /** Base simulée d'un export mondial : la version publiée, l'état du site du demandeur, puis l'issue écrite. */
   const base = (siteActif: boolean) => {

@@ -9,6 +9,7 @@
  * latitude WGS 84 ; aucune reprojection à la demande. Hors couverture → null (« indisponible ») ; service ou origine
  * injoignable, budget atteint, source modifiée → `ErreurDistante` ; délai dépassé → `ServiceRefuse` 503 « chargement ».
  */
+import { sortieRefusee } from "../confidentialite.js";
 import { fromCustomClient, type GeoTIFF } from "geotiff";
 import {
   couleurContinue, courbesDeNiveau, dallesEmprise, empriseDalle, EQUIDISTANCES, espacementMetrique, LIMITES_FOND_MONDIAL, latitudeMercator, memeSource, nomDalle, ombrage,
@@ -92,6 +93,9 @@ async function ouvrir(ex: Executeur, s: SourceTerrain, dalle: string | null): Pr
 
 /** Exécute une lecture geotiff sur un COG distant ; null hors couverture ; l'état réel du refus est relu sur le client. */
 async function surDalle<T>(ex: Executeur, s: SourceTerrain, dalle: string | null, f: (t: GeoTIFF) => Promise<T>): Promise<T | null> {
+  // Garde SU-3, contrôlée avant toute lecture.
+  const refus = sortieRefusee("terrain-distant");
+  if (refus) throw new ErreurDistante("refuse", refus);
   const o = await ouvrir(ex, s, dalle);
   if (!o.tiff || !o.client) return null;
   o.client.derniereErreur = null;
