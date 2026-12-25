@@ -133,12 +133,15 @@ it.each(SCHEMAS_IFC)("LOD-P4 P.118 %s : six cotes locales et six GlobalId d'éta
   expect(new Set(rapport.lignes.map(l => l.globalIdReexport)).size).toBe(6);
   for (const { sourceId, niveauId, altitude } of exemple.preuves) {
     const ligne = rapport.lignes.find(l => l.sourceId === sourceId);
+    // La conservation LOD-P4 exige aussi le même identifiant interne. Chaque import le compte à neuf : il ne coïncide que si
+    // les deux lectures ont créé autant d'éléments avant cet étage.
+    const memeId = modele.annotations?.niveaux?.[niveauId]?.altitude === altitude;
     expect(ligne).toMatchObject({ niveauId, altitudeLocaleMetres: altitude, datumVertical: null, globalId: guidAtelier(`${exemple.piece}|niveau|${sourceId}`),
-      identite: true, zLocal: true, zLocalReexport: true, unite: true, elevation: true, placement: true, datum: false, conserve: false });
+      identite: true, zLocal: true, zLocalReexport: true, unite: true, elevation: true, placement: true, datum: false, conserve: memeId });
     expect(relus).toContain(ligne?.globalIdReexport);
     expect(ligne?.globalIdReexport).toBe(ligne?.globalId);
-    // La conservation LOD-P4 exige aussi le même identifiant interne, que chaque import attribue à neuf.
-    expect(ligne?.motifs).toEqual(expect.arrayContaining(["datum-absent", "identite-non-conservee"]));
+    expect(ligne?.motifs).toEqual(expect.arrayContaining(["datum-absent", ...(memeId ? [] : ["identite-non-conservee"])]));
+    expect(ligne?.motifs.includes("identite-non-conservee" as never)).toBe(!memeId);
   }
 
   const pan = guidAtelier(`${exemple.piece}|pan|EX118-roof`);

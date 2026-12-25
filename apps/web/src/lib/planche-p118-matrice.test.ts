@@ -13,7 +13,7 @@ import { chargerBooleens } from "../modules/sandbox/planche/booleens-manifold";
 type Paire = readonly [number, number];
 interface Mur { id: string; a: Paire; b: Paire; height: number; thickness: number; lineRef?: string; type?: string }
 interface Baie { id: string; hostWallId: string; t: number; width: number; height: number; sill: number }
-interface Trace { id: string; name: string; role?: string; points: Paire[]; holes?: { poly: Paire[] }[]; height: number; baseOffset: number }
+interface Trace { id: string; name: string; role?: string; points: Paire[]; holes?: { poly: Paire[] }[]; height: number; baseOffset: number; vertexOffsets?: readonly number[] }
 interface Volee { id: string; a: Paire; b: Paire; width: number; height: number; baseOffset: number; stairGroup?: string; planReferenceOnly?: boolean; incomingDisplay?: boolean }
 interface Espace { code: string; name: string; area: number }
 interface Niveau { id: string; name: string; elevation: number; walls: Mur[]; doors: Baie[]; windows: Baie[]; rooms: Espace[]; paths: Trace[]; stairs: Volee[] }
@@ -141,6 +141,7 @@ it("P.118 : le contrôle des murs voit les baies non percées, et le rapport d'i
 }, 120_000);
 
 const aireDe = (p: readonly Paire[]) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]!; return s + a[0] * b[1] - a[1] * b[0]; }, 0)) / 2;
+const rampe = niveaux.flatMap((n) => n.paths.filter((p) => p.role === "basement-ramp"));
 const hauteurs = (o: ObjetIfcStructure) => { const z = o.positions.filter((_, i) => i % 3 === 2); return [Math.min(...z), Math.max(...z)] as const; };
 
 it.each(SCHEMAS_IFC)("P.118 %s : dalles, toiture et acrotère gardent leur étage, leurs cotes et leur volume, trous déduits", (schema) => {
@@ -160,7 +161,24 @@ it.each(SCHEMAS_IFC)("P.118 %s : dalles, toiture et acrotère gardent leur étag
     expect(Math.abs(volume(o) - (aireDe(p.points) - (p.holes ?? []).reduce((s, h) => s + aireDe(h.poly), 0)) * p.height), p.id).toBeLessThan(1e-3);
     trous += p.holes?.length ?? 0;
   }
-  expect({ dalles: dalles.length, attendues: attendues.length, trous }).toEqual({ dalles: 8, attendues: 8, trous: 21 });
+  // Les autres IfcSlab sont les trois paliers de la rampe, vérifiés plus bas.
+  const paliers = new Set(rampe.map((p) => gid(p.id)));
+  expect({ dalles: dalles.filter((o) => !paliers.has(o.globalId)).length, attendues: attendues.length, trous }).toEqual({ dalles: 8, attendues: 8, trous: 21 });
+}, 120_000);
+
+it.each(SCHEMAS_IFC)("P.118 %s : la rampe du sous-sol garde ses trois volées, ses trois paliers, leur étage, leur pente et leur volume", (schema) => {
+  const ecrit = exporterIfcStructure(importe.modele, { schema, nom: "P118", maintenant: new Date(horodatage), georef: false, reference: null });
+  const objets = new Map(lireIfcStructure(ecrit.contenu).objets.map((o) => [o.globalId, o]));
+  const ss = niveaux.find((n) => n.id === "ss")!;
+  const classes = rampe.map((p) => {
+    const o = objets.get(gid(p.id))!, v = p.vertexOffsets!, [z0, z1] = hauteurs(o);
+    expect(o.etage, p.id).toBe(gid("niveau|ss"));
+    expect(z0, p.id).toBeCloseTo(ss.elevation + Math.min(...v), 5);
+    expect(z1, p.id).toBeCloseTo(ss.elevation + Math.max(...v) + p.height, 5);
+    expect(volume(o), p.id).toBeCloseTo(aireDe(p.points) * p.height, 3);
+    return o.classe;
+  });
+  expect(classes).toEqual(["IfcSlab", "IfcRampFlight", "IfcRampFlight", "IfcRampFlight", "IfcSlab", "IfcSlab"]);
 }, 120_000);
 
 it.each(SCHEMAS_IFC)("P.118 %s : les 27 volées gardent leur place, leur largeur et leur hauteur ; les 5 renvois de plan n'ont pas de corps", (schema) => {

@@ -79,6 +79,7 @@ export * from "./quantites.js";
 export { lireNoyauAscenseur, murBordeGaine } from "./noyaux-ascenseur.js";
 export * from "./commandes/index.js";
 export * from "./import/natif.js";
+export { altitudesSommets } from "./altitudes-sommets.js";
 export { declarerEnPlaceSurLePlan, repereRelieAuPlan } from "./import/repere-espace.js";
 export * from "./projection/analyse.js";
 export * from "./sync.js";

@@ -41,7 +41,7 @@ describe("Q07-b · copie de P.118, BCF de la révision avec relecture STEP indé
     expect(q02.geometries.has(ne)).toBe(false);
     const avant = JSON.stringify(modele);
     contenuIfc = exporterIfc(modele, options).contenu;
-    expect(empreinte(contenuIfc)).toBe("f9fd6da8650447ecba26173cb7c4f543f424d1bae768ba363c358cecf65f15bf");
+    expect(empreinte(contenuIfc)).toBe("08c45c0237c6a040bba00e0615d0419dfd30719c13670dd42b4a1c846d1c0219");
     preuve = { source, ...atelierIfcAncragesBcf(modele, options) };
     const lettres = preuve.refus?.find(r => r.motif === "proxy");
     expect(lettres).toBeDefined();

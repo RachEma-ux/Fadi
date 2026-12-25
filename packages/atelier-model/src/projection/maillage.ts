@@ -8,6 +8,7 @@
  * solide montent de `decalageBase` sur leur épaisseur / hauteur. Une hauteur absente (« non évaluée ») ne
  * produit aucun volume : l'objet reste en plan, rien n'est inventé.
  */
+import { altitudesSommets } from "../altitudes-sommets.js";
 import { architectureBloc, contenuPlace, contoursArchitecture } from "../blocs-places.js";
 import { etendueEspace } from "../espaces-volume.js";
 import { anneauRetombee, etendueDalle } from "../dalles.js";
@@ -256,6 +257,18 @@ class Tampon {
       this.indices.push(bas[tri[k]!]!, bas[tri[k + 2]!]!, bas[tri[k + 1]!]!);
     }
     this.cotes(anneaux, bas, haut);
+  }
+  /** Corps à côtés verticaux dont chaque sommet a ses propres altitudes basse et haute (rampe, main courante en pente). */
+  corpsParSommet(contour: readonly Vec[], bas: readonly number[], haut: readonly number[]): void {
+    if (contour.length < 3) return;
+    const tri = trianguler(contour, []);
+    const ib = contour.map((p, i) => this.sommet(p.x, p.y, bas[i]!));
+    const ih = contour.map((p, i) => this.sommet(p.x, p.y, haut[i]!));
+    for (let k = 0; k < tri.length; k += 3) {
+      this.indices.push(ih[tri[k]!]!, ih[tri[k + 1]!]!, ih[tri[k + 2]!]!);
+      this.indices.push(ib[tri[k]!]!, ib[tri[k + 2]!]!, ib[tri[k + 1]!]!);
+    }
+    this.cotes([contour], ib, ih);
   }
   /**
    * Volume réglé entre deux faces horizontales de même topologie (D-148 : dépouille, extrusion oblique) : face
@@ -669,6 +682,9 @@ function blocMaillage(etat: ModeleAtelier, o: Occurrence<"bloc-occurrence">, z: 
   }
 }
 
+/** Rôles de la source qui nomment un ouvrage construit de rampe : dessinés pleins, au contraire d'une zone ou d'un dégagement. */
+const OUVRAGES_RAMPE: ReadonlySet<string> = new Set(["basement-ramp", "ramp-retaining-wall", "ramp-guard", "ramp-drain"]);
+
 /** Maillage d'une occurrence, ou null si elle n'a pas de volume (annotations, hauteur non évaluée…). */
 export function maillageObjet(etat: ModeleAtelier, o: OccurrenceQuelconque): Maillage | null {
   const t = new Tampon();
@@ -809,9 +825,13 @@ export function maillageObjet(etat: ModeleAtelier, o: OccurrenceQuelconque): Mai
     }
     case "solide": {
       const h = o.params.hauteur?.value;
-      if (!h) break;
+      const sommets = altitudesSommets(o);
+      if (!h && !sommets) break;
+      if (sommets === "non-evaluees") break; // Altitudes déclarées mais illisibles : aucun corps à plat à leur place.
       const z0 = z + o.params.decalageBase.value;
-      if (o.params.profilVertical) {
+      if (sommets) t.corpsParSommet(o.params.contour, sommets.bas.map((v) => z + v), sommets.haut.map((v) => z + v));
+      else if (!h) break;
+      else if (o.params.profilVertical) {
         // Profil vertical extrudé horizontalement (D-154) : le profil, épaissi de la profondeur du côté choisi.
         const pv = o.params.profilVertical;
         const { u, n, o0, o1 } = reperesProfil(pv);
@@ -834,7 +854,7 @@ export function maillageObjet(etat: ModeleAtelier, o: OccurrenceQuelconque): Mai
         }
       }
       if (o.params.couleur) couleur = o.params.couleur;
-      if (o.params.role !== "solid" && o.params.role !== "") opacite = 0.45;
+      if (o.params.role !== "solid" && o.params.role !== "" && !OUVRAGES_RAMPE.has(o.params.role)) opacite = 0.45;
       break;
     }
     case "poteau": {

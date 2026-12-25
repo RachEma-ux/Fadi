@@ -8,6 +8,7 @@
  * Contrôle à la demande (bouton « Contrôler les interférences ») : des corps génériques se recouvrent souvent à dessein
  * (rampes en gradins, garde-corps posés), ce ne sont donc pas des collisions d'architecture permanentes.
  */
+import { altitudesSommets } from "./altitudes-sommets.js";
 import { anneauRetombee, etendueDalle } from "./dalles.js";
 import { aireSignee, cross, normalise, perp, polygoneMur, polygoneMurCourbe, sub, type Vec } from "./geometrie.js";
 import type { ModeleAtelier, OccurrenceQuelconque } from "./modele.js";
@@ -48,6 +49,7 @@ export function corpsDe(etat: ModeleAtelier, o: OccurrenceQuelconque): Corps[] {
     case "solide": {
       const h = o.params.hauteur?.value;
       if (!h) return [];
+      if (altitudesSommets(o)) return []; // Faces inclinées : non évaluées ici.
       if (o.params.ferme && (o.params.depouille || o.params.inclinaison || o.params.profilVertical)) return []; // D-148 : faces non verticales, non évaluées ici
       const z0 = z + o.params.decalageBase.value;
       if (o.params.ferme) return [c(o.params.contour, o.params.trous, z0, z0 + h)];

@@ -6,6 +6,7 @@
  */
 import {
   composerFeuille,
+  altitudesSommets,
   empreinte,
   exporterIfc,
   csvTableau,
@@ -116,7 +117,8 @@ export function atelierDocumentDescriptors(project: OwnedProject, etat: ModeleAt
     href: `${base}/modele.ifc`,
     stepNumber: 10,
     // Le fichier dépend du modèle entier : toute commande avance la révision, qui suffit à le dater (avec l'identité du projet).
-    current: { modelRevision: rev, inputHash: empreinte(`ifc|${project.id}|${project.code}|${project.name}|${rev}`) },
+    // Un fichier produit quand les solides en pente s'écrivaient à plat n'est plus à jour, à révision égale (PL2-014).
+    current: { modelRevision: rev, inputHash: empreinte(`ifc|${project.id}|${project.code}|${project.name}|${rev}${Object.values(etat.objets).some((o) => o.classe === "solide" && altitudesSommets(o)) ? "|altitudes-des-sommets" : ""}`) },
   });
   out.push({
     kind: "atelier-quantites",
