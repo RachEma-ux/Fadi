@@ -65,6 +65,17 @@ export function createApp() {
   const trustProxy = Number(process.env["TRUST_PROXY"] ?? 0);
   if (trustProxy > 0) app.set("trust proxy", trustProxy);
   app.use(helmet({ contentSecurityPolicy: false }));
+  // Audit du 24.12.2026 : politique de contenu globale publiée d'abord en « rapport seulement » (aucun blocage) ; les
+  // violations apparaissent dans la console du navigateur. Passage en mode bloquant après une recette sans violation.
+  // `CSP_REPORT_ONLY=off` la retire. Les politiques strictes déjà posées par route (SVG, rapports) restent inchangées.
+  if ((process.env["CSP_REPORT_ONLY"] ?? "on") !== "off") {
+    const cspRapport = [
+      "default-src 'self'", "script-src 'self' 'wasm-unsafe-eval'", "worker-src 'self' blob:",
+      "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob: https:", "font-src 'self' data:",
+      "connect-src 'self' https: wss:", "frame-src 'self'", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'self'",
+    ].join("; ");
+    app.use((_req, res, next) => { res.setHeader("Content-Security-Policy-Report-Only", cspRapport); next(); });
+  }
 
   const webOrigin = process.env["WEB_ORIGIN"] ?? "http://localhost:5173";
   app.use(
