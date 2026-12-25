@@ -19,6 +19,7 @@ export const MOTIFS_TERRAIN = {
   traversee: "Aucune courbe de niveau ne traverse la zone.",
   pente: "Le relief de cette zone n’a pas de pente calculée.",
   valeur: "Le relief n’a aucune valeur dans cette zone.",
+  petite: "La zone est plus petite que le pas du relief : aucune cellule n’a son centre dans la zone.",
   taille: "La zone est trop grande pour être mesurée à la demande.",
   lecture: "Le relief publié n’a pas pu être relu.",
 } as const;
@@ -80,7 +81,7 @@ const lireTopographie = (l: Lecture) => avecMotif(TOPOGRAPHIE, async () => {
   const s = await reliefProbant(l.ex, l.zone.geo, TOPOGRAPHIE.droits);
   if (!s) return ferme(TOPOGRAPHIE.analyse, MOTIFS_TERRAIN.relief);
   const { statistiques: x, couverte, sources } = await mesurer(l, s, "altitude");
-  if (!x.cellulesValides) return ferme(TOPOGRAPHIE.analyse, MOTIFS_TERRAIN.valeur);
+  if (!x.cellulesValides) return ferme(TOPOGRAPHIE.analyse, x.cellulesZone ? MOTIFS_TERRAIN.valeur : MOTIFS_TERRAIN.petite);
   const lacunes = manques(s), v = MOTIFS_TERRAIN.valeur;
   return surLaZone(TOPOGRAPHIE, l.zone, [
     rubrique("altitude-minimale", x.min, "m", sources, v, lacunes),
@@ -98,7 +99,7 @@ const lirePentes = (l: Lecture) => avecMotif(PENTES, async () => {
   if (!s) return ferme(PENTES.analyse, MOTIFS_TERRAIN.relief);
   if (!s.pente) return ferme(PENTES.analyse, MOTIFS_TERRAIN.pente);
   const { statistiques: x, couverte, sources } = await mesurer(l, s, "pente");
-  if (!x.cellulesValides) return ferme(PENTES.analyse, MOTIFS_TERRAIN.valeur);
+  if (!x.cellulesValides) return ferme(PENTES.analyse, x.cellulesZone ? MOTIFS_TERRAIN.valeur : MOTIFS_TERRAIN.petite);
   const v = MOTIFS_TERRAIN.valeur;
   return surLaZone(PENTES, l.zone, [
     rubrique("pente-moyenne", x.moyenne, "°", sources, v, manques(s).filter((m) => !m.startsWith("Référence"))),
