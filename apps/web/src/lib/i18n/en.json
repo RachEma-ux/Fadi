@@ -23392,5 +23392,6 @@
  "Cette archive de projet est incomplète ou abîmée : rien n'a été importé. Sauvegardez de nouveau le projet d'origine, puis importez le nouveau fichier.": "This project archive is incomplete or damaged: nothing was imported. Save the original project again, then import the new file.",
  "Préparation de l’archive…": "Preparing the archive…",
  "Archive reçue à {0} %": "Archive received: {0}%",
- "Cet appareil n’a pas assez de mémoire libre pour garder l’archive : aucun fichier n’a été enregistré. Fermez d’autres pages, ou lancez la sauvegarde depuis un ordinateur.": "This device does not have enough free memory to hold the archive: no file was saved. Close other pages, or start the backup from a computer."
+ "Cet appareil n’a pas assez de mémoire libre pour garder l’archive : aucun fichier n’a été enregistré. Fermez d’autres pages, ou lancez la sauvegarde depuis un ordinateur.": "This device does not have enough free memory to hold the archive: no file was saved. Close other pages, or start the backup from a computer.",
+ "noyau exact : ce solide demande trop de calcul au serveur ; simplifiez-le ou faites l'opération en plusieurs fois": "exact kernel: this solid needs too much computation on the server; simplify it or do the operation in several steps"
 }

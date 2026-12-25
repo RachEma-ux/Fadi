@@ -1,7 +1,8 @@
 /**
  * Calculs simultanés de l'API, toutes files réunies : lecture de fichiers et métrés (`lecture-a-part.ts`), contenus de
- * projet (`projet-contenus/lecture-isolee.ts`), triangulation des calques (`geodata/triangulation-isolee.ts`). Chaque
- * file garde sa propre borne ; ce compte commun évite que leurs calculs, ensemble, prennent le processeur de l'API.
+ * projet (`projet-contenus/lecture-isolee.ts`), triangulation des calques (`geodata/triangulation-isolee.ts`), solides exacts
+ * (`noyau-exact.ts`). Chaque file garde sa propre borne ; ce compte commun évite que leurs calculs, ensemble, prennent
+ * le processeur de l'API.
  */
 
 /** Borne de sûreté choisie par Fadi, pas une mesure. Une seule lecture de fichier ou un seul métré à la fois : il leur reste toujours une place à côté. */

@@ -38,7 +38,7 @@ const lecteurs = new Set<ChildProcess>();
 process.once("exit", () => { for (const l of lecteurs) l.kill("SIGKILL"); });
 
 /** Mémoire résidente d'un processus (Mo) ; `null` hors de Linux. */
-function memoireDe(pid: number): number | null {
+export function memoireDe(pid: number): number | null {
   try {
     return Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "latin1"))?.[1] ?? 0) / 1024;
   } catch {
