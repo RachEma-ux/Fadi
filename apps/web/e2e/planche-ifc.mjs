@@ -403,6 +403,29 @@ await page.waitForFunction(() => document.querySelector("[data-planche-import-if
 await imp.locator("[data-planche-commande='importer-ifc']").click();
 await page.waitForFunction(() => (document.querySelector("[data-planche-import-ifc-note]")?.textContent ?? "").includes("déjà importés"));
 check("le même fichier importé deux fois ne double aucun local", (await compteLocaux()) === 2);
+// Aller-retour par l'écran : exporter la Planche aux locaux importés, retirer les locaux, réimporter le fichier exporté.
+const locauxLus = async () => Object.values((await modele()).annotations?.locaux ?? {}).filter((l) => l.ifc).map((l) => [l.ifc.globalId, l.numero, l.nom, l.ifc.aireDeclaree, l.ifc.aireNette]).sort();
+const avantRetour = await locauxLus();
+await deuxTemps("u");
+await exp.locator("[data-planche-ifc-format='ifc']").check();
+await deuxTemps("Shift+U");
+const [retour] = await attendre(1);
+const noteRetour = (await exp.locator("[data-planche-ifc-note]").textContent({ timeout: 5000 }).catch(() => null)) ?? (await exp.textContent()) ?? "";
+check("une Planche aux locaux importés s'exporte : fichier relu à l'identique, puis téléchargé", !!retour && noteRetour.includes("Relu à l'identique"), noteRetour.slice(-300));
+if (retour) {
+  writeFileSync(`${OUT}/retour-locaux.ifc`, retour.octets);
+  await vue.focus();
+  for (let i = 0; i < 6 && (await compteLocaux()) > 0; i++) { await page.keyboard.press("Control+z"); await page.waitForTimeout(150); }
+  check("locaux retirés par Annuler avant la relecture", (await compteLocaux()) === 0);
+  await deuxTemps("o");
+  await imp.waitFor();
+  await page.locator("[data-planche-import-ifc-entree]").setInputFiles(`${OUT}/retour-locaux.ifc`);
+  await page.waitForFunction(() => document.querySelector("[data-planche-import-ifc-locaux]")?.getAttribute("data-planche-import-ifc-locaux") === "2/0/0/0");
+  await imp.locator("[data-planche-commande='importer-ifc']").click();
+  await page.waitForFunction(() => (document.querySelector("[data-planche-import-ifc-note]")?.textContent ?? "").includes("créés"));
+  const apresRetour = await locauxLus();
+  check("aller-retour : mêmes locaux, identité, numéro, nom et aires", avantRetour.length === 2 && JSON.stringify(apresRetour) === JSON.stringify(avantRetour), JSON.stringify([avantRetour, apresRetour]));
+}
 
 // --- Fichier sans unité de longueur : demandée dans les trois imports, rien n'est supposé -----------------------------------
 const SANS_UNITE = IFC.replace("#1=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);", "#1=IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.);");
