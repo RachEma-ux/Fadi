@@ -362,7 +362,7 @@ function Legende({ min, max, palette, unite, libelle, zone }: { min: number; max
   );
 }
 
-function ControleProfil({ recu }: { recu: ProfilRecu }) {
+export function ControleProfil({ recu }: { recu: ProfilRecu }) {
   const bilan = bilanControleProfil(recu.points);
   return (
     <section className="gd-discret" aria-label="Contrôle du profil" data-gd-profil-controle>
@@ -379,7 +379,7 @@ function ControleProfil({ recu }: { recu: ProfilRecu }) {
   );
 }
 
-function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol(p: [number, number] | null): void }) {
+export function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol(p: [number, number] | null): void }) {
   const cadre = { largeur: 320, hauteur: 160, marge: 26 };
   const t = traceProfil(recu.points, cadre);
   const titres = new Map(recu.sources.map((s) => [s.versionId, s.titre]));

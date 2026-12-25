@@ -3,7 +3,7 @@
  * d'indépendance). Le client d'API général de Fadi n'est jamais importé : aucune notion de projet, aucun contexte de projet.
  */
 import { verifierRecuProfil, versionDuProfil, type RecuProfilTerrain } from "@parcours/geodata-model";
-import type { AbsenceRelief, ReponseVisibilite, CarteDeCollection, ContextePoint, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
+import type { DemandeContexte, DemandeSurface, RecuContexte, LienRelief, AbsenceRelief, ReponseVisibilite, CarteDeCollection, ContextePoint, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
@@ -412,6 +412,8 @@ export interface RetenueSourceRecue {
   cle: string; reference: ReferenceRetenueSource; etat: EtatRetenueSource; motif: MotifRetenueSource | null; motifRetrait: string | null;
   titre: string | null; fournisseur: string | null; version: string | null; territoire: string | null; periode: string | null;
   droits: DroitsVersion | null; limites: string | null;
+  /** Relief relié (SRC-173), évalué par le serveur ; absent ou `null` : aucun lien. */
+  relief?: LienRelief | null;
 }
 export interface RetenuesSourceRecues { revision: number; retenues: RetenueSourceRecue[] }
 
@@ -587,6 +589,18 @@ export const api = {
   terrainPoint: (lon: number, lat: number, produit: ProduitTerrain) => appeler<AltitudeRecue>(`/terrain/point?${new URLSearchParams({ lon: lon.toFixed(7), lat: lat.toFixed(7), produit })}`),
   terrainVisibilite: (reference: { lon: number; lat: number; versionId: string }, signal: AbortSignal) =>
     appeler<ReponseVisibilite>("/terrain/visibilite", { method: "POST", signal, body: JSON.stringify(reference) }),
+  /** Profil d'une version imposée avec son empreinte : le reçu doit les confirmer. */
+  terrainProfilVersion: async (ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrain, version: { versionId: string; empreinte: string }, signal: AbortSignal) => {
+    const lecture = await appeler<ProfilRecu>("/terrain/profil", { method: "POST", signal, cache: "no-store", body: JSON.stringify({ ligne, pas, produit, ...version }) });
+    verifierRecuProfil(lecture, version, produit);
+    return lecture;
+  },
+  /** Contexte posé sur un MNT (PLA-110) : le serveur relit lui-même les relevés archivés. */
+  terrainContexte: (demande: DemandeContexte, signal: AbortSignal) =>
+    appeler<RecuContexte>("/terrain/contexte", { method: "POST", signal, cache: "no-store", body: JSON.stringify(demande) }),
+  /** Surface du relief relié (SRC-4e) : une version, une empreinte, un produit, une emprise et un facteur imposés. */
+  terrainSurface: (demande: DemandeSurface, signal: AbortSignal) =>
+    appeler<unknown>("/terrain/surface", { method: "POST", signal, cache: "no-store", body: JSON.stringify(demande) }),
   terrainProfil: async (ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrain, jeu: JeuTerrainRecu | null, signal: AbortSignal) => {
     // La consultation exploratoire distante ou multi-source reste distincte du reçu local.
     const version = jeu && (jeu.empreinte || jeu.acces === "local") ? versionDuProfil(jeu) : null;
@@ -859,6 +873,10 @@ export const apiAdministration = {
   reliefs: () => appeler<{ total: number; reliefs: import("./administration-versions-ops").ReliefRecu[] }>("/terrain/administration/versions"),
   agirVersion: (famille: "couche" | "relief", id: string, geste: "publier" | "retirer", motif: string) =>
     envoyer<unknown>(`${famille === "couche" ? "/admin" : "/terrain"}/versions/${encodeURIComponent(id)}/${geste}`, "POST", { motif }),
+  /** SRC-173 : relier une couche publiée à un relief publié, ou retirer ce lien. */
+  relierRelief: (id: string, terrainVersionId: string, motif: string) =>
+    envoyer<{ remplace: string | null }>(`/admin/versions/${encodeURIComponent(id)}/relief`, "PUT", { terrainVersionId, motif }),
+  delierRelief: (id: string, motif: string) => envoyer<unknown>(`/admin/versions/${encodeURIComponent(id)}/relief`, "DELETE", { motif }),
   roles: () => appeler<{ roles: import("./administration-roles-ops").AttributionRecue[] }>("/admin/roles"),
   /** Compte désigné par son adresse exacte ; aucune recherche de compte n'existe. */
   donnerRole: (email: string, role: string, motif: string) => envoyer<{ resultat: "donne" | "deja" }>("/admin/roles", "POST", { email, role, motif }),

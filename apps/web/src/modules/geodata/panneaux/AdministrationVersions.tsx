@@ -5,14 +5,15 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  effetDuGeste, gestesPossibles, motifValable, phraseEtat, phrasesUtilisation, resumeSection, SECTIONS, versionPerimee, versionsDeCouches, versionsDeReliefs,
-  type FamilleVersion, type GesteVersion, type VersionAdministree,
+  effetDuGeste, gestesPossibles, motifValable, phraseEtat, phrasesUtilisation, reliefsReliables, resumeSection, SECTIONS, versionPerimee, versionsDeCouches, versionsDeReliefs,
+  type FamilleVersion, type GesteVersion, type ReliefReliable, type VersionAdministree,
 } from "../administration-versions-ops";
 import { apiAdministration, ErreurGeoData, type ZoneRecue } from "../client";
 import { nombreFr } from "../jeu-contexte-ops";
 import { ConfirmationGeste, type ProprietesConfirmation } from "./ConfirmationGeste";
 import { IconeTabler } from "./IconeTabler";
 import { PublicationCouche } from "./PublicationCouche";
+import { ReliefRelie } from "./ReliefRelie";
 
 /** Une famille lue, ou la raison pour laquelle elle ne l'est pas : l'échec de l'une ne cache pas l'autre. */
 export interface LectureVersions { readonly versions: readonly VersionAdministree[]; readonly total: number; readonly erreur: string | null }
@@ -28,7 +29,7 @@ export function ConfirmationVersion(p: Omit<ProprietesConfirmation, "titre" | "e
   return <ConfirmationGeste {...reste} titre={geste === "retirer" ? "Confirmer ce retrait" : "Confirmer la publication"} danger={geste === "retirer"} effets={effetDuGeste(version, geste)} />;
 }
 
-function LigneVersion(p: { readonly version: VersionAdministree; readonly onFait: (avis: string) => void; readonly onPerimee: () => void }) {
+function LigneVersion(p: { readonly version: VersionAdministree; readonly reliefs: readonly ReliefReliable[]; readonly onFait: (avis: string) => void; readonly onPerimee: () => void }) {
   const v = p.version;
   const [geste, setGeste] = useState<GesteVersion | null>(null);
   const [motif, setMotif] = useState("");
@@ -74,6 +75,8 @@ function LigneVersion(p: { readonly version: VersionAdministree; readonly onFait
       )}
       {geste && <ConfirmationVersion version={v} geste={geste} motif={motif} envoi={envoi} refus={refus} onMotif={setMotif}
         onConfirmer={() => void confirmer()} onAbandon={() => ouvrir(null)} />}
+      {v.famille === "couche" && v.etat === "publiee" && geste === null &&
+        <ReliefRelie version={v.id} lien={v.lien ?? null} reliefs={p.reliefs} onFait={p.onFait} onPerimee={p.onPerimee} />}
     </li>
   );
 }
@@ -89,6 +92,7 @@ export function VueVersions(p: {
   // Le focus va au titre à l'ouverture, puis après chaque geste : la version traitée a quitté sa place.
   const titre = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titre.current?.focus(); }, [p.avis]);
+  const reliefs = reliefsReliables(p.lectures.relief?.versions ?? []);
   return (
     <section className="gd-ecran-gabarits gd-administration" role="dialog" aria-modal="false" aria-labelledby="gd-versions-titre" data-gd-administration-versions>
       <div className="gd-gabarits-entete">
@@ -113,7 +117,7 @@ export function VueVersions(p: {
                   </summary>
                   <ul className="gd-liste">{versions.map((v) => {
                     const suite = { version: v, onFait: (texte: string) => p.onFait(v, texte), onPerimee: () => p.onPerimee(v) };
-                    return v.preparation ? <PublicationCouche key={v.id} {...suite} preparation={v.preparation} zones={p.zones} onOuvrirZones={p.onOuvrirZones} /> : <LigneVersion key={v.id} {...suite} />;
+                    return v.preparation ? <PublicationCouche key={v.id} {...suite} preparation={v.preparation} zones={p.zones} onOuvrirZones={p.onOuvrirZones} /> : <LigneVersion key={v.id} {...suite} reliefs={reliefs} />;
                   })}</ul>
                 </details>
               );

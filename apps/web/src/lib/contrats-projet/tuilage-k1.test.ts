@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { assemblerLectureSite, constituerEnveloppeSite, constituerReferenceSite } from "@parcours/geodata-model";
+import { PLAFOND_POINTS_SURFACE } from "@parcours/geodata-model";
 import { depuisDessin, PLAFOND_POINTS_TERRAIN_SITE } from "@parcours/sandbox-planche-model";
 import type { DemandeWorker, ReponseWorker } from "../calcul/hote-worker";
 import { brancher, type PorteeWorker } from "../calcul/protocole-worker";
@@ -253,4 +254,8 @@ describe("A10 · entrée de relief commune", () => {
       hote.arreter();
     }
   });
+});
+
+it("SRC-4e : la surface lue par Source tient le même plafond de points que le relief de la Planche (SD-7)", () => {
+  expect(PLAFOND_POINTS_SURFACE).toBe(PLAFOND_POINTS_TERRAIN_SITE);
 });
