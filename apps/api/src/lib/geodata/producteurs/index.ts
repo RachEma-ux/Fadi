@@ -1,8 +1,10 @@
 /**
  * Analyses du catalogue thématique branchées sur un résultat qualifié. Chaque producteur échoue seul : une source illisible
- * ne ferme que sa fiche. Rien n'est stocké, tout est relu avec les droits du moment.
+ * ne ferme que sa fiche. Rien n'est stocké, tout est relu avec les droits du moment. Le délai vaut pour l'ensemble : les
+ * mesures les plus lourdes (bâti) passent en dernier, et ce qui n'a pas pu être calculé à temps le dit.
  */
 import { NOMS_METHODES, NOMS_RUBRIQUES, rubriquesProuvees, type ResultatAnalyse } from "@parcours/geodata-model";
+import type { ClientCalcul } from "../calcul-borne.js";
 import { ferme, type Lecture, type Producteur } from "./contrat.js";
 import { activites, contraintes, equipements, hydrographie } from "./objets-sources.js";
 import { morphologie, pleinVide } from "./morphologie.js";
@@ -16,12 +18,14 @@ import { demande, opportunites, synthese } from "./synthese.js";
 import { visibilite } from "./visibilite.js";
 import { hierarchie, usages, voirie } from "./voies-batiments.js";
 
-export const PRODUCTEURS: readonly Producteur[] = [topographie, courbes, pentes, pleinVide, morphologie, visibilite, population, densite, prix, ensoleillement, ombres, transports,
+export const PRODUCTEURS: readonly Producteur[] = [topographie, courbes, pentes, visibilite, population, densite, prix, ensoleillement, ombres, transports,
   voirie, hierarchie, usages, equipements, hydrographie, activites, contraintes, isochrones, accessibilite,
-  // Toujours en dernier : la synthèse reprend les résultats des autres.
-  synthese, opportunites, demande];
+  // La synthèse reprend les résultats des précédents ; les deux calculs du bâti, les plus longs, ferment la marche.
+  synthese, opportunites, demande, pleinVide, morphologie];
 export const MOTIF_LECTURE = "Le résultat de cette analyse n’a pas pu être relu.";
 export const MOTIF_PREUVE = "Preuve incomplète.";
+export const MOTIF_DELAI = "Le calcul a pris trop de temps.";
+export const MOTIF_OCCUPE = "Trop de calculs en cours. Rouvrez le catalogue dans un instant.";
 
 /** Le résultat est-il nommé en clair, et vaut-il ce que le producteur a déclaré, pour la zone demandée ? */
 function conforme(p: Producteur, r: ResultatAnalyse, { zone }: Lecture): boolean {
@@ -33,9 +37,21 @@ function conforme(p: Producteur, r: ResultatAnalyse, { zone }: Lecture): boolean
     && rubriquesProuvees(r).length === evaluees.length;
 }
 
-export async function analysesDeLaZone(lecture: Lecture, producteurs: readonly Producteur[] = PRODUCTEURS): Promise<ResultatAnalyse[]> {
+/** `calcul` : transaction bornée (`calculBorne`) dans laquelle chaque producteur a son point de reprise. */
+export async function analysesDeLaZone(lecture: Lecture, producteurs: readonly Producteur[] = PRODUCTEURS,
+  calcul?: Pick<ClientCalcul, "partie" | "fini">): Promise<ResultatAnalyse[]> {
   const resultats: ResultatAnalyse[] = [];
-  for (const p of producteurs) resultats.push(await analyser({ ...lecture, deja: resultats }, p));
+  for (const p of producteurs) {
+    if (calcul?.fini()) {
+      resultats.push(ferme(p.analyse, MOTIF_DELAI));
+      continue;
+    }
+    await calcul?.partie("");
+    const r = await p.lire({ ...lecture, deja: resultats }).catch((e: unknown) => ferme(p.analyse, (e as { code?: unknown } | null)?.code === "57014" ? MOTIF_DELAI : MOTIF_LECTURE));
+    // Une requête refusée, même traitée par le producteur, laisse la transaction en échec : on revient au point de reprise.
+    await calcul?.partie("RELEASE").catch(() => calcul.partie("ROLLBACK TO"));
+    resultats.push(conforme(p, r, lecture) ? r : ferme(p.analyse, MOTIF_PREUVE));
+  }
   return resultats;
 }
 

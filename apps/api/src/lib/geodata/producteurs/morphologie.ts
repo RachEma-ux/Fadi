@@ -12,6 +12,7 @@ import { ferme, surLaZone, type Lecture, type Producteur } from "./contrat.js";
 export const MOTIFS_BATI = {
   source: "Aucune couche de bâtiments publiée, qualifiée et autorisée ne renseigne cette zone.",
   volume: "Trop de bâtiments dans la zone pour une mesure à la demande.",
+  voisins: "Trop de bâtiments superposés ou voisins pour une mesure à la demande.",
   geometrie: "Des bâtiments de la source ont un contour invalide : rien n’est mesuré.",
   couverture: "La source ne déclare pas la partie qu’elle couvre : l’absence de bâtiment ne prouve pas un vide.",
   horsCouverture: "La zone est hors de la partie couverte par la source.",
@@ -19,6 +20,7 @@ export const MOTIFS_BATI = {
   incoherence: "Les surfaces mesurées se contredisent.",
 } as const;
 const COUVERTURE_NON_DECLAREE = "Couverture de la source non déclarée : il peut manquer des bâtiments.";
+const PLAN_TROP_DETAILLE = "Plan trop détaillé pour être dessiné.";
 const COUVERTURE_PARTIELLE = "Couverture partielle : il peut manquer des bâtiments hors de la partie couverte.";
 
 const ZONE = "ST_SetSRID(ST_GeomFromGeoJSON($1), 4326)";
@@ -43,7 +45,8 @@ async function choisirCouche({ ex, zone }: Lecture): Promise<Couche | null> {
     WHERE ${consultable} AND v.qualification='qualifiee' AND NOT v.synthetique AND c.type_geometrie='polygone'
       AND c.proprietes_exposees @> '["building"]'::jsonb AND v.droits->>'consultation'='autorise' AND v.droits->>'calcul'='autorise'
       AND NOT EXISTS (SELECT 1 FROM geodata_versions r WHERE r.source_id=v.source_id AND r.publiee_le>v.publiee_le AND ${VERSION_CONSULTABLE("r", "e.id")})
-      AND CASE WHEN v.emprise_couverte IS NOT NULL THEN ST_Intersects(v.emprise_couverte, z.g)
+      -- Une surface commune est exigée : une couverture qui ne touche la zone que par un bord ne la renseigne pas.
+      AND CASE WHEN v.emprise_couverte IS NOT NULL THEN ST_Relate(v.emprise_couverte, z.g, '2********')
         ELSE EXISTS (SELECT 1 FROM geodata_objets o WHERE o.couche_id=c.id AND o.geom && z.g AND ST_Intersects(o.geom, z.g)) END
     ORDER BY coalesce(ST_Area(ST_Transform(ST_Intersection(v.emprise_couverte, z.g), 6933)), 0) DESC, v.publiee_le DESC, c.id LIMIT 1`, [zone.geo, zone.id]);
   return c ? { id: c.id as string, declaree: c.declaree === true, source: { nom: c.nom as string, edition: (c.libelle as string | null) ?? null,
@@ -99,8 +102,10 @@ export const pleinVide = producteur(PLEIN_VIDE, async (l, couche) => {
   const dessin: DessinPleinVide = { forme: "plan-plein-vide/1", largeurM: Number(r.largeur), hauteurM: Number(r.hauteur), zone: r.chemin_zone as string,
     plein: r.chemin_plein as string, inconnu: entiere ? "" : (r.chemin_inconnu as string),
     couverture: entiere ? "entière" : m.partCouverte === null ? "non déclarée" : "partielle" };
-  return { dessin, ...surLaZone(PLEIN_VIDE, l.zone, [
-    rubrique("emprise-batie", m.pleinM2, "m²", sources, sans, manquesCouverture(m.partCouverte)),
+  // Un plan trop lourd n'est ni envoyé ni dégradé : les valeurs restent, et la fiche le dit.
+  const lisible = dessin.zone.length + dessin.plein.length + dessin.inconnu.length <= PARAMETRES_BATI.planMax;
+  return { ...(lisible && { dessin }), ...surLaZone(PLEIN_VIDE, l.zone, [
+    rubrique("emprise-batie", m.pleinM2, "m²", sources, sans, [...manquesCouverture(m.partCouverte), ...(lisible ? [] : [PLAN_TROP_DETAILLE])]),
     rubrique("part-couverte", m.partCouverte, "%", sources, sans),
     rubrique("part-batie", m.partPleine, "%", sources, sans),
     rubrique("surface-vide", m.videM2, "m²", sources, sans),
@@ -118,18 +123,21 @@ export const morphologie = producteur(MORPHOLOGIE, async (l, couche) => {
   const { rows: [r] } = await l.ex.query(`
     WITH z AS MATERIALIZED (SELECT g, ${PROJECTION("g")} AS proj
       FROM (SELECT ${ZONE} AS g) x),
-    bati AS MATERIALIZED (SELECT o.id, o.geom, ST_Area(ST_Transform(o.geom, 6933)) AS aire, ST_Transform(o.geom, z.proj) AS g
+    projetes AS MATERIALIZED (SELECT o.id, o.geom, ST_Area(ST_Transform(o.geom, 6933)) AS aire, ST_Transform(o.geom, z.proj) AS g
       FROM geodata_objets o CROSS JOIN z WHERE o.couche_id=$2 AND o.geom && z.g AND ST_Area(ST_Transform(ST_Intersection(o.geom, z.g), 6933)) > 0.000001),
+    bati AS MATERIALIZED (SELECT *, ST_Boundary(g) AS bord, ST_Buffer(g, ${t}) AS large FROM projetes),
     -- Voisins possibles par l'index spatial des objets (0,00001°, plus large que la tolérance), puis contact mesuré. La
     -- comparaison de couche est écrite pour ne pas offrir l'index par couche, qui relirait toute la couche par bâtiment.
-    voisins AS MATERIALIZED (SELECT a.id AS x, k.id AS y, a.g, ST_Transform(k.geom, z.proj) AS h FROM bati a CROSS JOIN z
-      JOIN geodata_objets k ON k.geom && ST_Expand(a.geom, 0.00001) AND k.couche_id || ''=$2 AND a.id < k.id),
-    contacts AS (SELECT x, y FROM voisins WHERE ST_DWithin(g, h, ${t})
-      AND (ST_Area(ST_Intersection(g, h)) > ${t * t} OR ST_Length(ST_Intersection(ST_Boundary(g), ST_Buffer(h, ${t}))) >= ${minimum})),
+    voisins AS MATERIALIZED (SELECT a.id AS x, k.id AS y FROM bati a
+      JOIN geodata_objets k ON k.geom && ST_Expand(a.geom, 0.00001) AND k.couche_id || ''=$2 AND a.id < k.id LIMIT ${PARAMETRES_BATI.voisinsMax + 1}),
+    trop AS (SELECT count(*) > ${PARAMETRES_BATI.voisinsMax} AS oui FROM voisins),
+    contacts AS (SELECT x, y FROM voisins JOIN bati a ON a.id=x JOIN bati b ON b.id=y WHERE NOT (SELECT oui FROM trop) AND ST_DWithin(a.g, b.g, ${t})
+      AND (ST_Length(ST_Intersection(a.bord, b.large)) >= ${minimum} OR ST_Area(ST_Intersection(a.g, b.g)) > ${t * t})),
     couverte AS (SELECT ST_Area(ST_Transform(ST_Intersection(v.emprise_couverte, z.g), 6933)) / ST_Area(ST_Transform(z.g, 6933)) AS part
       FROM geodata_couches c JOIN geodata_versions v ON v.id=c.version_id CROSS JOIN z WHERE c.id=$2)
     SELECT (SELECT coalesce(json_agg(json_build_array(id, aire)), '[]') FROM bati) AS batiments, (SELECT coalesce(json_agg(json_build_array(x, y)), '[]') FROM contacts) AS contacts,
-      (SELECT part FROM couverte) AS part`, [l.zone.geo, couche.id]);
+      (SELECT part FROM couverte) AS part, (SELECT oui FROM trop) AS trop`, [l.zone.geo, couche.id]);
+  if (r.trop) return ferme(MORPHOLOGIE.analyse, MOTIFS_BATI.voisins);
   const batiments = r.batiments as [string, number][], rang = new Map(batiments.map(([id], i) => [id, i]));
   // Un voisin entièrement hors de la zone n'a pas de rang : son contact n'est pas compté.
   const contacts = (r.contacts as [string, string][]).flatMap(([x, y]) => {

@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import type { Pool } from "pg";
 import { DROITS_IMPORT_PERSONNEL, type ResultatAnalyse } from "@parcours/geodata-model";
 import { analysesDeLaZone } from "../lib/geodata/producteurs/index.js";
@@ -167,5 +168,38 @@ export const scenariosBati: Scenario[] = [
     await couche([p([60, 20, 80, 40]), croise], { couverture: [0, 0, 200, 200] });
     const { pv, mo } = await mesurer();
     assert.deepEqual([motifs(pv), motifs(mo)], [[MOTIFS_BATI.geometrie], [MOTIFS_BATI.geometrie]]);
+  } },
+
+  { nom: "une couverture qui ne touche la zone que par un bord ne passe pas devant une couche qui y a des bâtiments", executer: async (pool) => {
+    const { couche, mesurer, polygone: p } = await terrain(pool, 8);
+    const { version } = await couche([p([20, 20, 40, 40])]);
+    await couche([p([210, 20, 230, 40])], { couverture: [200, 0, 400, 200] });
+    const { pv, mo } = await mesurer();
+    assert.equal(pv.rubriques[0]!.sources[0]?.version, version);
+    assert.equal(valeur(mo, "batiments"), 1);
+  } },
+
+  { nom: "trop de bâtiments superposés : la morphologie le dit au lieu de comparer chaque paire", executer: async (pool) => {
+    const { couche, mesurer, polygone: p } = await terrain(pool, 9);
+    await couche(Array.from({ length: 348 }, (_, i) => p([20 + i / 10, 20, 120 + i / 10, 120])), { couverture: [0, 0, 200, 200] });
+    const { pv, mo } = await mesurer();
+    assert.deepEqual(motifs(mo), [MOTIFS_BATI.voisins]);
+    assert.equal(valeur(pv, "part-couverte"), 100);
+  } },
+
+  { nom: "dans le calcul borné, les fiches lues sont les mêmes ; navigateur parti, rien n'est rendu", executer: async (pool) => {
+    const { couche, mesurer, polygone: p } = await terrain(pool, 10);
+    await couche([p([20, 20, 40, 40])], { couverture: [0, 0, 200, 200] });
+    const { pv, mo, zone } = await mesurer();
+    const { calculBorne } = await import("../lib/geodata/calcul-borne.js");
+    const reponse = Object.assign(new EventEmitter(), { destroyed: false });
+    const enPanne = { ...pleinVide, lire: async (l: Parameters<typeof pleinVide.lire>[0]) => { await l.ex.query("SELECT 1/0"); throw new Error("inattendu"); } };
+    const lire = () => calculBorne(randomUUID(), reponse, (client) =>
+      analysesDeLaZone({ ex: client as unknown as Pool, stockage: null, zone }, [enPanne, pleinVide, morphologie], client));
+    const issue = await lire();
+    assert.equal(issue.etat, "fait");
+    assert.deepEqual(issue.etat === "fait" && issue.valeur.slice(1), [pv, mo]);
+    reponse.destroyed = true;
+    assert.deepEqual(await lire(), { etat: "abandonne" });
   } },
 ];

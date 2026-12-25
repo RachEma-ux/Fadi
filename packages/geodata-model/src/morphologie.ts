@@ -4,8 +4,9 @@
  * Règle commune : un endroit sans bâtiment n'est « vide » que si la source déclare l'avoir couvert.
  */
 
-/** Tolérance de contact et longueur commune minimale (m), plus petite cour retenue (m²), objets lus au plus. */
-export const PARAMETRES_BATI = { toleranceContactM: 0.05, contactMinimalM: 0.5, courMinimaleM2: 1, objetsMax: 10_000 } as const;
+/** Tolérance de contact et longueur commune minimale (m), plus petite cour retenue (m²), objets et paires
+ * de voisins lus au plus, taille du plan rendu (caractères). */
+export const PARAMETRES_BATI = { toleranceContactM: 0.05, contactMinimalM: 0.5, courMinimaleM2: 1, objetsMax: 10_000, voisinsMax: 60_000, planMax: 300_000 } as const;
 
 export const definitionPleinVide = {
   id: "bati-plein-vide", version: "1",

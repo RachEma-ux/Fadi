@@ -841,8 +841,8 @@ export async function lireAxonometrieDiagramme(id: string, revision: number, sig
   } };
 }
 export function lireCatalogueThematique(definition: import("@parcours/geodata-model").DefinitionDiagramme | null,
-  selection?: import("@parcours/geodata-model").SelectionCatalogue) {
-  return envoyer<import("@parcours/geodata-model").CatalogueThematiqueLu>("/catalogue-thematique", "POST", { definition, selection });
+  selection?: import("@parcours/geodata-model").SelectionCatalogue, signal?: AbortSignal) {
+  return appeler<import("@parcours/geodata-model").CatalogueThematiqueLu>("/catalogue-thematique", { method: "POST", body: JSON.stringify({ definition, selection }), ...(signal && { signal }) });
 }
 
 /** Version figée de la synthèse d'une zone, telle que l'API la rend. */

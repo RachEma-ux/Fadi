@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { composerCatalogue, diagrammeZone, lireDefinitionDiagramme, composerPlan, validerComposition, FORMAT_DIAGRAMME,
   type DefinitionDiagramme, type PreuveCatalogue } from "@parcours/geodata-model";
 import { stockagePg } from "../../lib/geodata/osm-emprise-pg.js";
@@ -6,7 +6,8 @@ import { erreur, espacePersonnel, transaction, type Executeur } from "../../lib/
 import { ArchiveCatalogueInvalide, lireArchiveCatalogue } from "../../lib/geodata/catalogue-reference.js";
 import { decouperGDE } from "../../lib/geodata/decoupage-gde.js";
 import { RefusDecoupage } from "../../lib/geodata/perimetre-gde.js";
-import { analyser as analyserUne, analysesDeLaZone } from "../../lib/geodata/producteurs/index.js";
+import { analysesBornees } from "../../lib/geodata/producteurs/bornees.js";
+import { analyser as analyserUne } from "../../lib/geodata/producteurs/index.js";
 import { accessibilite, calculerReseau, isochrones, reseauxDeLaZone } from "../../lib/geodata/producteurs/reseau.js";
 import { lireZoneAnalyse } from "../../lib/geodata/producteurs/zone.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
@@ -94,11 +95,11 @@ async function superposition(db: Executeur, espaceId: string, auteur: string, d:
   return { gabarit: d.gabarit, methode: d.demande.methode, resultat: reference, unite: resultat.uniteAire, sources };
 }
 
-/** Analyses de la zone affichée par l'hôte, lues hors de la transaction du découpage : chacune échoue seule. */
-async function analyser(espaceId: string, valeur: unknown) {
+/** Analyses de la zone affichée par l'hôte, lues hors de la transaction du découpage. */
+async function analyser(espaceId: string, auteur: string, valeur: unknown, res: Response) {
   const saisie = selection.safeParse(valeur);
   const zone = saisie.success ? await lireZoneAnalyse(pool, espaceId, saisie.data.zoneId, saisie.data.revision) : null;
-  return zone ? analysesDeLaZone({ ex: pool, stockage: StockageTerrain.depuisEnvironnement(), zone, osm: stockagePg(espaceId) }) : [];
+  return zone ? analysesBornees(auteur, res, { stockage: StockageTerrain.depuisEnvironnement(), zone, osm: stockagePg(espaceId) }) : [];
 }
 
 const zoneDemandee = selection.omit({ carte: true });
@@ -141,7 +142,8 @@ export function catalogueThematiqueRouter() {
     if (req.body?.definition !== null && !d) return erreur(res,422,"definition","Définition de diagramme invalide.");
     res.setHeader("Cache-Control","private, no-store");
     try {
-      const analyses = await analyser(id, req.body?.selection);
+      const analyses = await analyser(id, auteur, req.body?.selection, res);
+      if (res.destroyed) return;
       const catalogue = await transaction(async db => {
         await db.query("SET LOCAL statement_timeout = '10s'");
         const archive = await lireArchiveCatalogue(db);
