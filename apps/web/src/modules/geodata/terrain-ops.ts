@@ -233,15 +233,19 @@ export interface TraceProfil {
   y(altitude: number): number;
 }
 
+/** Altitudes la plus basse et la plus haute d'une coupe ; vide quand aucune n'est mesurée. */
+export function bornesAltitude(points: ProfilRecu["points"]): number[] {
+  const valeurs = points.filter((p) => p.altitude !== null).map((p) => p.altitude!);
+  return valeurs.length ? [Math.min(...valeurs), Math.max(...valeurs)] : [];
+}
+
 /**
  * Tracé SVG d'un profil dans un cadre (marges comprises) : une lacune (altitude absente) coupe le trait, jamais comblée ;
  * un changement d'interpolation commence un nouveau segment.
  */
 export function traceProfil(points: ProfilRecu["points"], cadre: { largeur: number; hauteur: number; marge: number; gauche?: number }): TraceProfil {
-  const valeurs = points.filter((p) => p.altitude !== null).map((p) => p.altitude!);
+  const [min = null, max = null] = bornesAltitude(points);
   const longueur = points.length ? points[points.length - 1]!.chainage : 0;
-  const min = valeurs.length ? Math.min(...valeurs) : null;
-  const max = valeurs.length ? Math.max(...valeurs) : null;
   const { largeur, hauteur, marge, gauche = marge } = cadre;
   const etendue = min !== null && max !== null && max > min ? max - min : 1;
   const bas = min !== null && max !== null && max > min ? min : (min ?? 0) - 0.5;

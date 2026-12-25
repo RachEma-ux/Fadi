@@ -51,12 +51,16 @@ try {
   await page.evaluate((id) => localStorage.setItem("geodata.derniere-carte", id), carte.id);
   await page.reload();
   const ouvrirEtudes = async () => {
-    if (await page.locator("[data-gd-etudes]").count()) return;
-    if (!(await page.locator("#gd-menu-liste").count())) await page.locator("[data-gd-menu]").click();
-    const entree = page.locator("[data-gd-volet='etudes']");
-    if (!(await entree.isVisible())) await page.locator("[data-gd-menu-cartes]").click();
-    await entree.click();
-    await page.locator("[data-gd-etudes]").waitFor();
+    if (!(await page.locator("[data-gd-etudes]").count())) {
+      if (!(await page.locator("#gd-menu-liste").count())) await page.locator("[data-gd-menu]").click();
+      const entree = page.locator("[data-gd-volet='etudes']");
+      if (!(await entree.isVisible())) await page.locator("[data-gd-menu-cartes]").click();
+      await entree.click();
+      await page.locator("[data-gd-etudes]").waitFor();
+    }
+    // Les sections sont pliées à l'ouverture : les zones se lisent section ouverte.
+    const zones = page.locator('[data-gd-section-etudes="zones"]');
+    if (await zones.count() && !(await zones.evaluate((e) => e.open))) await zones.locator("summary").first().click();
   };
   await ouvrirEtudes();
   const saisie = page.locator("[data-gd-zone-par-coordonnees]");

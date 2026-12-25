@@ -21,6 +21,7 @@ import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import { LacunesProfil, LIBELLES_ABSENCE, MotifAbsenceRelief } from "./AbsenceRelief";
 import { SommairePliable } from "./SommairePliable";
 import {
+  bornesAltitude,
   bilanControleProfil, degrade, distanceFr, empriseGeometrie, equidistancesProposees, formaterAltitude, graduations, intersectionEmprises, jeuPourVue, lignesSource, longueurApprochee, messageCouverture, nombreFr, partiesResumeSource,
   direOrientation, lireSeuilPente, NOMS_SECTEURS, pasProfil, porteeLegende, traceProfil, type ModeLegende,
 } from "../terrain-ops";
@@ -381,8 +382,9 @@ export function ControleProfil({ recu }: { recu: ProfilRecu }) {
 }
 
 export function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol(p: [number, number] | null): void }) {
-  // Place des altitudes à gauche de l'axe : « 1 234,5 m » y tient sans le toucher.
-  const cadre = { largeur: 320, hauteur: 160, marge: 26, gauche: 52 };
+  // Place des altitudes à gauche de l'axe, selon la plus longue à écrire : « 1 234,5 m » y tient sans le toucher.
+  const signes = Math.max(0, ...bornesAltitude(recu.points).map((v) => `${nombreFr(v, 1)} m`.length));
+  const cadre = { largeur: 320, hauteur: 160, marge: 26, gauche: Math.max(52, 5 + 8 * signes) };
   const milieu = (cadre.gauche + cadre.largeur - cadre.marge) / 2;
   const t = traceProfil(recu.points, cadre);
   // La légende ne nomme que ce que cette coupe montre.
