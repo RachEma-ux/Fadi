@@ -166,6 +166,8 @@ export async function verifierParcoursPlan({ preparation, autorisation, base, so
     await plans.locator("[data-gd-plan-formulaire] label").filter({ hasText: /^Fiche approuvée/ }).locator("select").selectOption("fiche-qualifiee");
     await plans.locator("[data-gd-plan-fiche]").fill(fiche);
     await plans.locator("[data-gd-plan-modalite]").selectOption("permanent");
+    // « Donnée privée » est proposée d'abord (G1-015) : ces données vont au stockage commun, la portée se choisit.
+    await plans.locator("[data-gd-plan-portee]").selectOption("commune");
     await plans.locator("[data-gd-plan-octets]").fill(String(PARCOURS.octets));
     await plans.locator("[data-gd-plan-requetes]").fill(String(PARCOURS.requetes));
     const [reponse] = await Promise.all([
