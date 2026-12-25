@@ -67,6 +67,9 @@ const JEU_L = { ...source("ter-test-local", "Levé local synthétique", 0.25), c
 let modeMondial = false;
 /** Surface synthétique servie avec le MNT, pour les comparer (GEO-245) ; aucune au départ. */
 let jeuxMns = [];
+/** Exports du compte (GWS-409) ; droits et échec réglés par les contrôles. */
+const exportsTerrain = [];
+let exportEnEchec = false, exportAutorise = false;
 const jeuMns = (verticale = {}) => ({ ...JEU_A, ...source("ter-test-s", "Surface synthétique", 0.25), produit: "MNS", date: null,
   referenceVerticale: { statut: "declaree", code: "EPSG:5728", libelle: "Référence fictive de test", origine: "documentation", source: "fixture de test", ...verticale } });
 let pointsChargement = 0;
@@ -397,8 +400,21 @@ async function intercepter(ctx) {
     if (p === "/jeux" && u.searchParams.get("produit") !== "MNS" && retardMNT) await new Promise((r) => setTimeout(r, retardMNT));
     if (/^\/comparaison\/.*\/tuiles\//.test(p)) return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
     if (/^\/comparaison\/.*\/point$/.test(p)) return json({ comparable: true, lon: 7, lat: 47, mnt: 512.3, mns: 511.7, hauteur: -0.6 });
+    // Exports du relief (GWS-409) : liste du compte, demande, fichier ; le premier passage est « en préparation ».
+    if (p === "/exports" && req.method() === "POST") {
+      const demande = req.postDataJSON();
+      exportsTerrain.unshift({ id: `gdte-${exportsTerrain.length + 1}`, etat: "en_attente", format: demande.format, titre: "Jeu synthétique A", emprise: demande.emprise, equidistance: demande.equidistance ?? null,
+        nomFichier: null, taille: null, motif: null, creeLe: "2026-11-02T09:00:00.000Z", expireLe: "2026-11-03T09:00:00.000Z" });
+      return json({ id: exportsTerrain[0].id }, 202);
+    }
+    if (p === "/exports") {
+      const reponse = json({ exports: exportsTerrain.map((e) => ({ ...e })) });
+      for (const e of exportsTerrain) if (e.etat === "en_attente") Object.assign(e, exportEnEchec ? { etat: "echec", motif: "Aucune courbe de niveau dans cette emprise : agrandissez-la ou choisissez une équidistance plus petite." } : { etat: "pret", nomFichier: "relief.tif", taille: 3_200_000 });
+      return reponse;
+    }
+    if (/^\/exports\/.*\/fichier$/.test(p)) return route.fulfill({ status: 200, contentType: "image/tiff", body: Buffer.from("fichier synthétique") });
     if (p.startsWith("/comparaison/")) return json({ comparable: true, pas: 0.5, bilan: { cellules: 1000, comparees: 450, sousLeSol: 6, max: 16.04 } });
-    if (p === "/jeux") return json({ jeux: u.searchParams.get("produit") === "MNS" ? jeuxMns : modeMondial ? [JEU_M, JEU_L] : [JEU_B, JEU_A] });
+    if (p === "/jeux") return json({ jeux: u.searchParams.get("produit") === "MNS" ? jeuxMns : modeMondial ? [JEU_M, JEU_L] : [JEU_B, exportAutorise ? { ...JEU_A, droits: { ...JEU_A.droits, telechargement: "autorise" } } : JEU_A] });
     if (modeMondial && p === "/point") {
       const lon = Number(u.searchParams.get("lon")), lat = Number(u.searchParams.get("lat"));
       // Première réponse « chargement » (lecture distante plus longue que le délai) : l'interface redemande, jamais une valeur.
@@ -633,6 +649,32 @@ check("comparaison : de près, tuiles de hauteur des deux versions demandées", 
 await comparaison.locator("[data-gd-terrain-visible='hauteur']").uncheck();
 await sommaireComparaison.click();
 jeuxMns = [];
+
+// ——— GWS-409 : exporter ce terrain, section pliée ———
+const exportTerrain = page.locator("[data-gd-export-terrain]"), sommaireExport = exportTerrain.locator(":scope > summary");
+const appelsExports = () => appels.filter((a) => a.includes("/terrain/exports"));
+check("export : plié, rien n'est lu", (await exportTerrain.getAttribute("open")) === null && !appelsExports().length);
+await sommaireExport.click();
+await exportTerrain.locator("[data-gd-export-refus]").waitFor();
+check("export : droit absent, le motif remplace le formulaire", /droits/.test(await exportTerrain.locator("[data-gd-export-refus]").innerText()) && (await exportTerrain.locator("[data-gd-export-preparer]").count()) === 0);
+exportAutorise = true;
+await page.locator("[data-gd-terrain-produit='MNS']").check();
+await page.locator("[data-gd-terrain-produit='MNT']").check();
+await exportTerrain.locator("[data-gd-export-preparer]").waitFor({ state: "attached" });
+if ((await exportTerrain.getAttribute("open")) === null) await sommaireExport.click();
+await exportTerrain.locator("[data-gd-export-preparer]").click();
+await exportTerrain.locator("[data-gd-export-etat='en_attente']").waitFor();
+await exportTerrain.locator("[data-gd-export-etat='pret']").waitFor({ timeout: 15000 });
+const lignePrete = (await exportTerrain.locator("[data-gd-export-etat='pret']").innerText()).replace(/\s+/g, " ");
+check("export : prêt, avec son rectangle, sa taille et son échéance à l'heure suisse", /\d m sur/.test(lignePrete) && /3,2 Mo/.test(lignePrete) && /10:00|10 h 00/.test(lignePrete), lignePrete);
+const [fichierExport] = await Promise.all([page.waitForEvent("download"), exportTerrain.locator("[data-gd-export-telecharger]").first().click()]);
+check("export : le fichier se télécharge sous son nom", fichierExport.suggestedFilename() === "relief.tif", fichierExport.suggestedFilename());
+exportEnEchec = true;
+await exportTerrain.locator("[data-gd-export-format]").selectOption("courbes-dxf");
+await exportTerrain.locator("[data-gd-export-preparer]").click();
+await exportTerrain.locator("[data-gd-export-etat='echec']").waitFor({ timeout: 15000 });
+check("export : un échec dit quoi changer", /équidistance plus petite/.test(await exportTerrain.locator("[data-gd-export-etat='echec']").innerText()) && exportsTerrain[0].equidistance === 0.25);
+await sommaireExport.click();
 
 // ——— MNS : le MNT n'est jamais affiché à sa place ———
 await page.locator("[data-gd-terrain-produit='MNS']").check();

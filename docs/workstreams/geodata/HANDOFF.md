@@ -18,6 +18,10 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Exporter ce terrain, GWS-409 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-export-terrain`, posée sur
+  `-surface-dalles`. Aucune migration. Budget et motifs partagés dans `geodata-model` (`terrain/export.ts`), route
+  `GET /terrain/exports`, section pliée du volet Terrain, recette `geodata-terrain`. Prochaine action : relecture.
+
 - **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-jeu-zone`,
   posée sur `-credit-reunion`. Migration 0164 (contour copié et référence de la zone). Essais du modèle, des routes et des
   écrans, recette `geodata-jeux-contexte`. Prochaine action : relecture, PR après `-credit-reunion`.

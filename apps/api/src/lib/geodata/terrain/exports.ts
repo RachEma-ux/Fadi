@@ -15,7 +15,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
 import type { Pool, PoolClient } from "pg";
-import { dxfCourbes, geojsonCourbes, verifierEquidistance, type MetadonneesCourbes } from "@parcours/geodata-model";
+import { type EmpriseExport, dxfCourbes, geojsonCourbes, mesurerExport, MOTIFS_ECHEC_EXPORT, motifEchecExport, verifierEquidistance, type MetadonneesCourbes } from "@parcours/geodata-model";
 import { connexionPerdue } from "../../../db/pool-options.js";
 import { newId } from "../../ids.js";
 import { empreinteFichier, type StockageTerrain } from "./stockage.js";
@@ -59,18 +59,21 @@ export async function demanderExport(c: PoolClient, versionId: string, demandeur
   if (s.distant) throw new ServiceRefuse(409, "export_distant", "Export du fond mondial lu à la demande : non disponible dans ce lot (TER-09). Exporter un jeu importé, ou demander l'extrait par une fiche.");
   exigerUsage(s, "export");
   exigerUsage(s, "telechargement");
+  // L'export se limite au relief : une vue plus large que lui ne produit pas de bords vides.
+  const mesure = mesurerExport(emprise, s.emprise, s.pas);
+  if (!mesure) throw new ServiceRefuse(422, "hors_relief", "Cette emprise ne touche pas le relief : rien à exporter.");
   let eq: number | null = null;
   if (format === "geotiff") {
-    const [x0, y0, x1, y1] = await empriseNative(c, s, emprise);
+    const [x0, y0, x1, y1] = await empriseNative(c, s, mesure.emprise);
     const [{ entete }] = (await c.query<{ entete: { pas: [number, number] } }>("SELECT entete FROM geodata_terrain_versions WHERE id = $1", [versionId])).rows as [{ entete: { pas: [number, number] } }];
     const pixels = Math.ceil((x1 - x0) / entete.pas[0]) * Math.ceil((y1 - y0) / entete.pas[1]);
-    if (pixels > LIMITES_SERVICES.pixelsExport) throw new ServiceRefuse(413, "trop_grand", `Export de ${pixels} pixels : au-delà du budget de ${LIMITES_SERVICES.pixelsExport}.`);
+    if (pixels > LIMITES_SERVICES.pixelsExport) throw new ServiceRefuse(413, "trop_grand", "Emprise trop grande pour un seul export : zoomez ou choisissez une zone plus petite.");
   } else {
     eq = await equidistanceAdmise(c, versionId, equidistance === undefined || equidistance === null ? null : Number(equidistance));
   }
   const id = newId("gdte");
   await c.query("INSERT INTO geodata_terrain_exports (id, demandeur_id, terrain_version_id, format, emprise, equidistance) VALUES ($1, $2, $3, $4, $5, $6)",
-    [id, demandeur, versionId, format, JSON.stringify(emprise), eq]);
+    [id, demandeur, versionId, format, JSON.stringify(mesure.emprise), eq]);
   await c.query("INSERT INTO geodata_journal (acteur_id, action, ressource, resultat, details) VALUES ($1, 'terrain.export.demande', $2, 'succes', $3)", [demandeur, id, JSON.stringify({ versionId, format })]);
   return { id, equidistance: eq };
 }
@@ -79,7 +82,7 @@ function metaCourbes(s: SourceTerrain, eq: number, crs: string): MetadonneesCour
   const r = s.referenceVerticale;
   return {
     source: s.titre, version: s.id, produit: s.produit, equidistance: eq, crs,
-    referenceVerticale: r.statut === "declaree" ? `${r.libelle}${r.code ? ` (${r.code})` : ""} — ${r.origine}` : "non déclarée",
+    referenceVerticale: r.statut === "declaree" ? `${r.libelle}${r.code ? ` (${r.code})` : ""} — ${r.origine}` : "non précisée",
     licence: s.licence.nom, attribution: s.attribution, etiquette: s.etiquette,
     qualite: s.qualite.n ? `${s.qualite.etat}, RMSEz ${s.qualite.rmsez} m, P95 ${s.qualite.p95} m (n ${s.qualite.n})` : "non évaluée",
   };
@@ -129,9 +132,22 @@ async function enTransaction<T>(c: PoolClient, f: () => Promise<T>): Promise<T> 
   }
 }
 
+/** Motif écrit en base : une phrase pour la personne quand la cause est connue, sinon le message technique, jamais servi. */
+function motifGarde(e: unknown): string {
+  if (e instanceof ServiceRefuse) {
+    if (e.code === "aucune_courbe") return MOTIFS_ECHEC_EXPORT["aucune-courbe"];
+    if (e.code === "not_found") return MOTIFS_ECHEC_EXPORT["relief-retire"];
+    if (e.code === "usage_refuse") return MOTIFS_ECHEC_EXPORT["droit-retire"];
+  }
+  return (e as Error).message || String(e);
+}
+
 /** Fabrique le fichier d'un export pris, hors transaction, dans `dossier` ; renvoie son nom. */
 async function fabriquer(c: PoolClient, stockage: StockageTerrain, t: ExportPris, dossier: string): Promise<string> {
   const s = await sourcePubliee(c, t.terrain_version_id);
+  // Droits relus à la préparation, comme à la demande et au téléchargement.
+  exigerUsage(s, "export");
+  exigerUsage(s, "telechargement");
   if (t.format === "geotiff") {
     const [x0, y0, x1, y1] = await empriseNative(c, s, t.emprise);
     const [{ cle_stockage: original }] = (await c.query<{ cle_stockage: string }>("SELECT cle_stockage FROM geodata_terrain_fichiers WHERE terrain_version_id = $1 AND role = 'original'", [s.id])).rows as [{ cle_stockage: string }];
@@ -139,7 +155,7 @@ async function fabriquer(c: PoolClient, stockage: StockageTerrain, t: ExportPris
     const r = s.referenceVerticale;
     const vertical = r.statut === "declaree" && r.code ? Number(r.code.replace(/^EPSG:/, "")) : null;
     const mo = {
-      FADI_SOURCE: s.titre, FADI_VERSION: s.id, FADI_PRODUIT: s.produit, FADI_REFERENCE_VERTICALE: r.statut === "declaree" ? `${r.libelle}${r.code ? ` (${r.code})` : ""} ; origine ${r.origine} ; source ${r.source}` : "non déclarée",
+      FADI_SOURCE: s.titre, FADI_VERSION: s.id, FADI_PRODUIT: s.produit, FADI_REFERENCE_VERTICALE: r.statut === "declaree" ? `${r.libelle}${r.code ? ` (${r.code})` : ""} ; origine ${r.origine} ; source ${r.source}` : "non précisée",
       FADI_UNITE_VERTICALE: "m", FADI_PAS: `${s.pasDeclare.valeur} ${s.pasDeclare.unite}`, FADI_QUALITE: s.qualite.n ? `${s.qualite.etat} ; RMSEz ${s.qualite.rmsez} m ; P95 ${s.qualite.p95} m ; n ${s.qualite.n}` : "non évaluée",
       FADI_LICENCE: s.licence.nom, FADI_ATTRIBUTION: s.attribution, FADI_ETIQUETTE: s.etiquette ?? "",
     };
@@ -152,13 +168,15 @@ async function fabriquer(c: PoolClient, stockage: StockageTerrain, t: ExportPris
     return nom;
   }
   const eq = t.equidistance!;
+  const courbes = await courbesExport(c, s, t.emprise, eq, t.format === "courbes-geojson" ? 4326 : s.srid);
+  if (!courbes.length) throw new ServiceRefuse(422, "aucune_courbe", MOTIFS_ECHEC_EXPORT["aucune-courbe"]);
   if (t.format === "courbes-geojson") {
     const nom = `${s.cle}-courbes-${eq}m.geojson`;
-    await writeFile(stockage.chemin(`${dossier}/${nom}`), geojsonCourbes(await courbesExport(c, s, t.emprise, eq, 4326), metaCourbes(s, eq, "EPSG:4326 (WGS 84, longitude puis latitude)")));
+    await writeFile(stockage.chemin(`${dossier}/${nom}`), geojsonCourbes(courbes, metaCourbes(s, eq, "EPSG:4326 (WGS 84, longitude puis latitude)")));
     return nom;
   }
   const nom = `${s.cle}-courbes-${eq}m.dxf`;
-  await writeFile(stockage.chemin(`${dossier}/${nom}`), dxfCourbes(await courbesExport(c, s, t.emprise, eq, s.srid), metaCourbes(s, eq, `EPSG:${s.srid}`)));
+  await writeFile(stockage.chemin(`${dossier}/${nom}`), dxfCourbes(courbes, metaCourbes(s, eq, `EPSG:${s.srid}`)));
   return nom;
 }
 
@@ -218,7 +236,7 @@ export async function traiterUnExport(c: PoolClient, stockage: StockageTerrain, 
     // est une seule instruction hors transaction : une erreur qui n'est pas une perte de connexion ne l'a pas appliquée.
     await rm(stockage.chemin(dossier), { recursive: true, force: true }).catch(() => undefined);
     await c.query("UPDATE geodata_terrain_exports SET etat = 'echec', bail_expire_le = NULL, bail_jeton = NULL, motif_echec = $3 WHERE id = $1 AND etat = 'en_attente' AND bail_jeton = $2",
-      [t.id, jeton, ((e as Error).message || String(e)).slice(0, 2000)]);
+      [t.id, jeton, motifGarde(e).slice(0, 2000)]);
   } finally {
     if (minuterie) clearInterval(minuterie);
   }
@@ -306,4 +324,15 @@ export async function exportDuDemandeur(ex: Executeur, id: string, demandeur: st
   if (!e) throw new ServiceRefuse(404, "not_found", "Export introuvable.");
   if (e.etat === "pret" && new Date(e.expire_le).getTime() < Date.now()) return { ...e, etat: "expire" };
   return e;
+}
+
+/** Exports du demandeur, du plus récent au plus ancien : ceux des deux derniers jours, pour les retrouver après un rechargement. */
+export async function exportsDuDemandeur(ex: Executeur, demandeur: string) {
+  const r = await ex.query<{ id: string; etat: string; format: FormatExport; titre: string; emprise: EmpriseExport; equidistance: number | null; nom_fichier: string | null; taille: number | null; motif_echec: string | null; cree_le: string; expire_le: string }>(
+    `SELECT e.id, CASE WHEN e.etat = 'pret' AND e.expire_le < now() THEN 'expire' ELSE e.etat END AS etat, e.format, v.declaration->>'titre' AS titre, e.emprise,
+            e.equidistance, e.nom_fichier, e.taille::float8 AS taille, e.motif_echec, e.cree_le, e.expire_le
+       FROM geodata_terrain_exports e JOIN geodata_terrain_versions v ON v.id = e.terrain_version_id
+      WHERE e.demandeur_id = $1 AND e.cree_le > now() - interval '48 hours' ORDER BY e.cree_le DESC, e.id LIMIT 20`, [demandeur]);
+  return r.rows.map((e) => ({ id: e.id, etat: e.etat, format: e.format, titre: e.titre, emprise: e.emprise, equidistance: e.equidistance, nomFichier: e.nom_fichier, taille: e.taille,
+    motif: motifEchecExport(e.motif_echec), creeLe: e.cree_le, expireLe: e.expire_le }));
 }

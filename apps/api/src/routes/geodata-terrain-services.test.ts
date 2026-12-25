@@ -13,7 +13,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fromFile } from "geotiff";
-import { assemblerLectureSite, constituerEnveloppeSite, constituerReferenceSite, lireDroits, validerDeclarationTerrain, validerGeoJSON } from "@parcours/geodata-model";
+import { assemblerLectureSite, constituerEnveloppeSite, constituerReferenceSite, lireDroits, MOTIFS_ECHEC_EXPORT, validerDeclarationTerrain, validerGeoJSON } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -366,6 +366,12 @@ describe("services numériques du terrain (TER-04)", () => {
     const d = ((await u.get(`${API}/exports/${dxf.body.id}/fichier`).buffer(true).parse(binaire)).body as Buffer).toString("utf8");
     expect(d).toMatch(/Repere horizontal : EPSG:2056/);
     expect(d).toMatch(/Equidistance : 10 m/);
+    // Liste des siens, avec l'emprise ramenée au relief ; rien d'un autre compte.
+    const liste = await u.get(`${API}/exports`);
+    expect(liste.body.exports.map((e: { id: string }) => e.id).sort()).toEqual([demande.body.id, geojson.body.id, dxf.body.id].sort());
+    expect(liste.body.exports[0]).toMatchObject({ etat: "pret", motif: null, emprise: expect.any(Array), titre: expect.any(String) });
+    expect((await autre.get(`${API}/exports`)).body.exports).toEqual([]);
+    expect((await u.post(`${API}/exports`).send({ versionId: a, format: "geotiff", emprise: [0, 0, 1, 1] })).body.error).toBe("hors_relief");
     const b = await jeu("test-export-inconnu", { ...A, origine: [2663000, 1210500] }, { fiche: { droits: { ...ficheSynthetique()["droits"] as object, export: "inconnu" } } });
     expect((await u.post(`${API}/exports`).send({ versionId: b, format: "geotiff", emprise })).status).toBe(403);
   });
@@ -383,6 +389,8 @@ describe("services numériques du terrain (TER-04)", () => {
     try { while (await traiterUnExport(c, stockage)); } finally { c.release(); }
     const fichier = `${API}/exports/${demande.body.id}/fichier`;
     expect((await u.get(fichier)).status).toBe(200);
+    const enAttente = await u.post(`${API}/exports`).send({ versionId: a, format: "courbes-geojson", emprise });
+    expect(enAttente.status).toBe(202);
     // Version remplacée par une publication plus récente : version immuable, mêmes droits, toujours restituable.
     await pool.query("UPDATE geodata_terrain_versions SET etat = 'remplace' WHERE id = $1", [a]);
     expect((await u.get(fichier)).status).toBe(200);
@@ -390,6 +398,10 @@ describe("services numériques du terrain (TER-04)", () => {
     await pool.query("UPDATE geodata_terrain_versions SET etat = 'retire' WHERE id = $1", [a]);
     const retiree = await u.get(fichier);
     expect([retiree.status, retiree.body.error]).toEqual([403, "source_indisponible"]);
+    // Demandé avant le retrait, pris après : rien n'est fabriqué, et le motif dit quoi faire (GWS-409).
+    const c2 = await pool.connect();
+    try { while (await traiterUnExport(c2, stockage)); } finally { c2.release(); }
+    expect((await u.get(`${API}/exports/${enAttente.body.id}`)).body).toMatchObject({ etat: "echec", motif: MOTIFS_ECHEC_EXPORT["relief-retire"] });
     const { rows } = await pool.query<{ resultat: string; motif: string | null }>(
       "SELECT resultat, details->>'motif' AS motif FROM geodata_journal WHERE action = 'terrain.export.telechargement' AND ressource = $1 ORDER BY id", [demande.body.id]);
     expect(rows.map((r) => [r.resultat, r.motif ?? null])).toEqual([["succes", null], ["succes", null], ["refus", "source_indisponible"]]);

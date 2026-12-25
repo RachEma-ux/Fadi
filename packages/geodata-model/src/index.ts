@@ -36,6 +36,7 @@ export * from "./qualification.js";
 export * from "./terrain/catalogue.js";
 export * from "./terrain/analyse.js";
 export * from "./terrain/comparaison.js";
+export * from "./terrain/export.js";
 export * from "./terrain/qualite.js";
 export * from "./terrain/priorite.js";
 export * from "./contexte-point.js";

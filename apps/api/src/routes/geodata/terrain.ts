@@ -10,7 +10,7 @@
  */
 import { Router, type NextFunction, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
-import { LIMITES_FOND_MONDIAL, PRODUITS_TERRAIN, zoomMinimalTuiles, type EnveloppeSiteGeoData, type ProduitTerrain } from "@parcours/geodata-model";
+import { LIMITES_FOND_MONDIAL, motifEchecExport, PRODUITS_TERRAIN, zoomMinimalTuiles, type EnveloppeSiteGeoData, type ProduitTerrain } from "@parcours/geodata-model";
 import { lireVisibilite } from "../../lib/geodata/visibilite.js";
 import { pool } from "../../db/client.js";
 import { capacites, erreur, espacePersonnel, journal, porteEncore, rolesDe } from "../../lib/geodata/acces.js";
@@ -28,7 +28,7 @@ import {
   type Autorisation,
 } from "../../lib/geodata/terrain/services.js";
 import { equidistanceDistante, equidistancesDistantes } from "../../lib/geodata/terrain/fond-mondial.js";
-import { demanderExport, equidistanceAdmise, baseCourbes, exportDuDemandeur } from "../../lib/geodata/terrain/exports.js";
+import { demanderExport, equidistanceAdmise, baseCourbes, exportDuDemandeur, exportsDuDemandeur } from "../../lib/geodata/terrain/exports.js";
 import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.js";
 
 export const terrainRouter = Router();
@@ -318,9 +318,14 @@ terrainRouter.post("/terrain/exports", service(async (req, res) => {
   }
 }));
 
+terrainRouter.get("/terrain/exports", service(async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ exports: await exportsDuDemandeur(pool, req.user!.id) });
+}));
+
 terrainRouter.get("/terrain/exports/:id", service(async (req, res) => {
   const e = await exportDuDemandeur(pool, String(req.params["id"]), req.user!.id);
-  res.json({ id: e.id, etat: e.etat, format: e.format, nomFichier: e.nom_fichier, taille: e.taille, empreinte: e.empreinte, motif: e.motif_echec, expireLe: e.expire_le, versionId: e.terrain_version_id });
+  res.json({ id: e.id, etat: e.etat, format: e.format, nomFichier: e.nom_fichier, taille: e.taille, empreinte: e.empreinte, motif: motifEchecExport(e.motif_echec), expireLe: e.expire_le, versionId: e.terrain_version_id });
 }));
 
 terrainRouter.get("/terrain/exports/:id/fichier", service(async (req, res) => {

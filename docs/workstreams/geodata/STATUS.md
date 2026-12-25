@@ -11,6 +11,14 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **Exporter ce terrain, GWS-409 (25 décembre 2026)** — le relief affiché s'exporte en GeoTIFF ou en courbes de niveau
+  (GeoJSON, DXF), sur la vue ou sur le rectangle de la zone d'étude, ramené à l'emprise du relief. Trop grande, l'emprise
+  rend le bouton inactif et le motif donne la limite de ce relief. Chacun retrouve ses exports des 48 dernières heures,
+  avec leur rectangle, leur taille et leur échéance ; un échec dit quoi changer, jamais un message technique. Les droits
+  sont relus à la demande, à la préparation et au téléchargement. Une référence verticale inconnue s'écrit « non
+  précisée ». Le fond mondial lu à la demande ne s'exporte pas. **Vérifié localement** : voir HANDOFF. **Non joué ici** :
+  DB-3 (CI).
+
 - **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** — un jeu mis à disposition peut être borné par une zone
   du compte. Son rectangle est mesuré au serveur ; une zone plus grande que le gabarit est refusée avec sa mesure, jamais
   réduite. Le contour est copié dans le jeu : une zone modifiée ensuite est signalée et ne change le jeu que par le geste

@@ -17,7 +17,7 @@ import {
   azimutPositif, couleurContinue, couleurOrientation, dateDeDonnees, LIMITES_FOND_MONDIAL, zoomMinimalTuiles, espacementMetrique, lonLatTuile, ordonnerSources, PALETTE_ALTITUDE, PALETTE_PENTE, pasPixelTuile, pointsLigne,
   orientation, pente, profil, SANS_ORIENTATION, sansValeur, statistiquesZone, valeurBilineaire, valeurCellule,
   type AbsenceRelief, type AcquisitionDistante, type DeclarationTerrain, type DroitsVersion, type EnTeteRaster, type EtatQualite, type ProduitTerrain, type Profil, type RapportQualite,
-  type ReferenceVerticale, type SourceAltitude, type StatistiquesZone,
+  type ReferenceVerticale, type SourceAltitude, type StatistiquesZone, LIMITE_POINTS_EXPORT,
 } from "@parcours/geodata-model";
 import { encoderPng, pngTransparent } from "../raster.js";
 import { stat } from "node:fs/promises";
@@ -40,7 +40,7 @@ export const derogationDistanteAccordee = (env: NodeJS.ProcessEnv = process.env)
 export const terrainActive = (env: NodeJS.ProcessEnv = process.env) => env["GEODATA_TERRAIN_ENABLED"] !== "false";
 
 /** Limites d'exploitation (TER-D14). */
-export const LIMITES_SERVICES = Object.freeze({ cellulesStatistiques: 50_000_000, pointsProfil: 10_000, pixelsExport: 25_000_000, cellulesFenetre: 50_000_000 });
+export const LIMITES_SERVICES = Object.freeze({ cellulesStatistiques: 50_000_000, pointsProfil: 10_000, pixelsExport: LIMITE_POINTS_EXPORT, cellulesFenetre: 50_000_000 });
 
 export interface SourceTerrain {
   readonly id: string;

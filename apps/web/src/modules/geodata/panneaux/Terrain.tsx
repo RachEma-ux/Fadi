@@ -15,6 +15,7 @@ import { api, ErreurGeoData, type AltitudeRecue, type JeuTerrainRecu, type Profi
 import type { AffichageTerrain, EtatTuilesTerrain, OutilCarte } from "../carte/moteur";
 import type { TraceSaisi } from "../etat/outils-ops";
 import { ComparaisonTerrain, useComparaisonTerrain } from "./ComparaisonTerrain";
+import { ExportTerrain } from "./ExportTerrain";
 import { Visibilite } from "./Visibilite";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import { LacunesProfil, LIBELLES_ABSENCE, MotifAbsenceRelief } from "./AbsenceRelief";
@@ -550,6 +551,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
             </div>
           </fieldset>
           <ComparaisonTerrain c={t.comparaison} zoom={zoom ?? null} />
+          <ExportTerrain jeu={j} equidistances={t.equidistances} vue={vue} zoneEtude={zoneEtude} />
         </>
       )}
       <fieldset>
