@@ -51,27 +51,57 @@ export function lireProfilTerrain(v: unknown): { readonly points: readonly Point
   return { points, sources };
 }
 
-/** Un profil de GeoData entre deux points WGS 84, au pas demandé. */
-export async function lireProfil(ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrainSite): Promise<ReturnType<typeof lireProfilTerrain>> {
-  return lireProfilTerrain(await appel(`${ADRESSE_TERRAIN_GEODATA}/profil`, { method: "POST", body: JSON.stringify({ ligne, pas, produit }) }));
+interface VersionProfilTerrain { versionId: string; empreinte: string }
+interface ControleProfil {
+  versionDuProfil(jeu: { versionId: string; empreinte?: string | null }): VersionProfilTerrain;
+  verifierRecuProfil(reponse: unknown, version: VersionProfilTerrain, produit: string): void;
 }
 
-/** Tous les rangs d'une grille, quatre requêtes à la fois ; `progression` reçoit le nombre de rangs lus. */
-export async function lireRangs(lignes: readonly (readonly (readonly [number, number])[])[], pas: number, produit: ProduitTerrainSite, progression?: (n: number) => void): Promise<{ readonly rangs: (readonly PointTerrainLu[])[]; readonly sources: readonly SourceTerrainLue[] }> {
+export function relireTerrainK1(demande: unknown, signal: AbortSignal) {
+  return appel(`${ADRESSE_TERRAIN_GEODATA}/k1`, { method: "POST", signal, cache: "no-store", body: JSON.stringify(demande) });
+}
+
+/** Un profil de GeoData entre deux points WGS 84, au pas demandé. */
+export async function lireProfil(controleProfil: ControleProfil, ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrainSite, version: VersionProfilTerrain | null, signal: AbortSignal): Promise<ReturnType<typeof lireProfilTerrain>> {
+  const lecture = await appel(`${ADRESSE_TERRAIN_GEODATA}/profil`, { method: "POST", signal, cache: "no-store", body: JSON.stringify({ ligne, pas, produit, ...version }) });
+  if (version) controleProfil.verifierRecuProfil(lecture, version, produit);
+  return lireProfilTerrain(lecture);
+}
+
+/**
+ * Tous les rangs d'une grille, quatre requêtes à la fois ; `progression` reçoit le nombre de rangs lus. Une version locale
+ * empreinte est imposée à chaque rang et son reçu vérifié ; sans elle (fond mondial lu à la demande), la lecture reste celle
+ * de GeoData, avec ses sources, sans reçu.
+ */
+export async function lireRangs(controleProfil: ControleProfil, lignes: readonly (readonly (readonly [number, number])[])[], pas: number, produit: ProduitTerrainSite, progression?: (n: number) => void, versionAffichee?: string): Promise<{ readonly rangs: (readonly PointTerrainLu[])[]; readonly sources: readonly SourceTerrainLue[] }> {
+  const coins = lignes.flat();
+  const x = coins.map(p => p[0]), y = coins.map(p => p[1]);
+  const zone = new URLSearchParams({ produit, ouest: String(Math.min(...x)), est: String(Math.max(...x)),
+    sud: String(Math.min(...y)), nord: String(Math.max(...y)) });
+  const { jeux } = await appel(`${ADRESSE_TERRAIN_GEODATA}/jeux?${zone}`, { cache: "no-store" }) as {
+    jeux: { versionId: string; empreinte?: string | null; pas: { metres: number } }[] };
+  const jeu = jeux.filter(j => j.empreinte && (!versionAffichee || j.versionId === versionAffichee)).sort((a,b) => a.pas.metres-b.pas.metres || a.versionId.localeCompare(b.versionId))[0];
+  const version = jeu ? controleProfil.versionDuProfil(jeu) : null;
   const rangs: (readonly PointTerrainLu[])[] = new Array(lignes.length);
   const sources = new Map<string, SourceTerrainLue>();
+  const controle = new AbortController();
   let suivant = 0;
   let lus = 0;
   const ouvrier = async () => {
-    while (suivant < lignes.length) {
+    while (!controle.signal.aborted && suivant < lignes.length) {
       const i = suivant++;
-      const p = await lireProfil(lignes[i]!, pas, produit);
+      const p = await lireProfil(controleProfil, lignes[i]!, pas, produit, version, controle.signal);
       rangs[i] = p.points;
       for (const s of p.sources) sources.set(s.versionId, s);
       progression?.(++lus);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(4, lignes.length) }, ouvrier));
+  try {
+    await Promise.all(Array.from({ length: Math.min(4, lignes.length) }, ouvrier));
+  } catch (erreur) {
+    controle.abort();
+    throw erreur;
+  }
   return { rangs, sources: [...sources.values()] };
 }
 

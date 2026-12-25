@@ -1,6 +1,6 @@
-/** Extension « Emplacement » : saisie validée, nord vrai, soleil. */
+/** Extension « Emplacement » : saisie validée, nord vrai. */
 import { describe, expect, it } from "vitest";
-import { directionNord, estEmplacement, lireEmplacement, nordDepuisArete, normaliserNord, soleil } from "./emplacement.js";
+import { directionNord, estEmplacement, lireEmplacement, nordDepuisArete, normaliserNord } from "./emplacement.js";
 import { v3 } from "./vecteur.js";
 
 const SAISIE = { latitude: "46,2", longitude: "6.15", altitude: "", nord: "", lieu: " Atelier " };
@@ -33,17 +33,5 @@ describe("Emplacement", () => {
     expect(nordDepuisArete(v3(1, 1, 0), v3(0, 0, 3))).toBeCloseTo(45, 6);
     expect(nordDepuisArete(v3(0, 0, 0), v3(1, 1, 0), 200)).toBeCloseTo(225, 6);
     expect(nordDepuisArete(v3(0, 0, 0), v3(0, 0, 2))).toBeNull();
-  });
-
-  it("soleil : plein sud à midi solaire à l'équinoxe, hauteur 90° − latitude ; le nord vrai tourne les ombres", () => {
-    const midi = soleil({ jour: 81, heure: 12, latitude: 46 });
-    expect(midi.hauteur).toBeCloseTo(44, 6);
-    expect(midi.azimut).toBeCloseTo(180, 6);
-    expect([midi.direction.x, midi.direction.y].map((x) => Number(x.toFixed(6)))).toEqual([0, Number((-Math.cos((44 * Math.PI) / 180)).toFixed(6))]);
-    const tourne = soleil({ jour: 81, heure: 12, latitude: 46, nord: 90 });
-    expect(tourne.direction.x).toBeCloseTo(-Math.cos((44 * Math.PI) / 180), 6);
-    expect(tourne.direction.y).toBeCloseTo(0, 6);
-    expect(soleil({ jour: 81, heure: 9, latitude: 46 }).direction.x).toBeGreaterThan(0);
-    expect(soleil({ jour: 81, heure: 0, latitude: 46 }).hauteur).toBeLessThan(0);
   });
 });

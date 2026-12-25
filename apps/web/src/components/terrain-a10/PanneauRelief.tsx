@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import type { CommandeK1 } from "../../lib/contrats-projet/useTerrainK1";
 import { NOMBRES } from "../../lib/i18n";
 import type { TerrainSceneA10 } from "../../lib/contrats-projet/terrain-scene-a10";
 import { IconeTerrain } from "./IconeTerrain";
@@ -8,10 +10,26 @@ const nombreSource = new Intl.NumberFormat(NOMBRES, { maximumSignificantDigits: 
 const metres = (valeur: number | null | undefined): string | null =>
   valeur != null && Number.isFinite(valeur) && valeur >= 0 ? `${nombreSource.format(valeur)} m` : null;
 
-export function PanneauRelief({ terrain }: { readonly terrain: TerrainSceneA10 }) {
+// Interface : écrit en français, converti par le traducteur.
+const interfaceFr = (v: number, decimales: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: decimales }).format(v);
+const UNITES_ECART = { emplacement: " m", nord: "°", zero: " m" } as const;
+
+/** « lus / demandés » du serveur, avec la part manquante dite ; toute autre forme est rendue telle quelle. */
+function Couverture({ valeur }: { valeur: string }) {
+  const m = /^(\d+) \/ (\d+)$/.exec(valeur);
+  if (!m) return <span translate="no">{valeur}</span>;
+  const lus = Number(m[1]), total = Number(m[2]);
+  return <span data-terrain-a10-couverture={valeur}>
+    <span>{`${interfaceFr(lus, 0)} points sur ${interfaceFr(total, 0)}`}</span>
+    {lus < total && <>, <span>{interfaceFr(total - lus, 0)}</span> <span>{texte.horsCouverture}</span></>}
+  </span>;
+}
+
+export function PanneauRelief({ terrain, commande }: { readonly terrain: TerrainSceneA10; readonly commande?: CommandeK1 | null }) {
+  const fichier = useRef<HTMLInputElement>(null);
   const qualification = terrain.etat === "evalue" ? terrain.qualification : null;
   const statut = texte.statuts[terrain.etat];
-  const detail = terrain.etat === "relief-indisponible" && terrain.motif !== "terrain-absent" ? null : statut.detail;
+  const detail = terrain.etat === "relief-indisponible" && terrain.motif !== "terrain-absent" ? texte.echec : statut.detail;
   const proprietes = [
     [texte.source, qualification?.source, texte.sourceNonAttestee],
     [texte.couverture, qualification?.couverture, texte.couvertureNonEtablie],
@@ -20,7 +38,7 @@ export function PanneauRelief({ terrain }: { readonly terrain: TerrainSceneA10 }
   ] as const;
 
   return (
-    <details className="terrain-a10" data-terrain-a10={terrain.etat}>
+    <details aria-busy={commande?.charge ?? false} className="terrain-a10" data-terrain-a10={terrain.etat}>
       <summary>
         <IconeTerrain nom="chevron-right" />
         <span className="terrain-a10-titre">
@@ -31,23 +49,43 @@ export function PanneauRelief({ terrain }: { readonly terrain: TerrainSceneA10 }
       </summary>
       <div className="terrain-a10-contenu">
         <div role="status" className="terrain-a10-statut">
-          <strong>{statut.titre}</strong>
-          {detail && <p>{detail}</p>}
+          <strong>{commande?.charge ? texte.verification : terrain.etat === "site-non-compare" ? texte.manques[terrain.manques[0]!] : statut.titre}</strong>
+          {!commande?.charge && detail && <p>{detail}</p>}
         </div>
+        {terrain.etat === "site-non-compare" && terrain.manques.slice(1).map(m => <p key={m}>{texte.manques[m]}</p>)}
+        {terrain.etat === "site-different" && (
+          <dl data-terrain-a10-ecarts>
+            {terrain.ecarts.map(e => <div key={e.nature}><dt>{texte.ecarts[e.nature]}</dt>
+              <dd>{e.nature === "systeme-vertical" ? texte.verticalDifferent : `${interfaceFr(e.ecart, e.nature === "emplacement" && e.ecart >= 10 ? 0 : 2)}${UNITES_ECART[e.nature]}`}</dd></div>)}
+          </dl>
+        )}
         {(terrain.etat === "evalue" || terrain.etat === "version-numerique-non-attestee") && (
           <dl>
             {proprietes.map(([libelle, valeur, absence]) => (
-              <div key={libelle}><dt>{libelle}</dt><dd translate={valeur ? "no" : undefined}>{valeur || absence}</dd></div>
+              <div key={libelle}><dt>{libelle}</dt><dd translate={valeur && libelle !== texte.couverture ? "no" : undefined}>{valeur && libelle === texte.couverture ? <Couverture valeur={valeur} /> : valeur || absence}</dd></div>
             ))}
             {qualification?.attribution && <div><dt>{texte.attribution}</dt><dd translate="no">{qualification.attribution}</dd></div>}
           </dl>
         )}
-        {terrain.etat !== "site-non-renseigne" && (
+        {terrain.etat !== "site-non-renseigne" && terrain.etat !== "site-non-compare" && terrain.etat !== "site-different" && (
           <p data-terrain-a10-positionnement={terrain.positionnement?.etat ?? "non-evalue"}>
             {terrain.positionnement?.etat === "evalue" ? texte.positionnementEvalue : texte.positionnementNonEvalue}
           </p>
         )}
+        {commande && <>
+          <input hidden ref={fichier} type="file" accept=".json,application/json" onChange={e => {
+            const choix = e.currentTarget.files?.[0];
+            e.currentTarget.value = "";
+            if (choix) commande.ouvrir(choix);
+          }} />
+          <button className="terrain-a10-ouvrir" type="button" title={texte.ouvrirAide} onClick={() => fichier.current?.click()}>
+            <IconeTerrain nom="file-upload" /><span>{texte.ouvrir}</span>
+          </button>
+          <p>{texte.aide}</p>
+        </>}
       </div>
     </details>
   );
 }
+
+export { useTerrainK1 } from "../../lib/contrats-projet/useTerrainK1";

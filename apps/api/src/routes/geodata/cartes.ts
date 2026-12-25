@@ -9,7 +9,7 @@
  * serveur, ou `null` = défauts natifs) dans la colonne additive `colorgram`, sous la même révision attendue ; la
  * composition n'est pas modifiée (D-GD-32, D-GD-55). Une ancienne carte (colonne NULL) est lue avec `colorgram: null`.
  */
-import { Router, type Request } from "express";
+import { Router, type Request, type Response } from "express";
 import { COMPOSITION_INITIALE, validerComposition, type Composition } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, journal, requete, transaction, VERSION_CONSULTABLE, type Executeur } from "../../lib/geodata/acces.js";
 import { idDeDemande, newId } from "../../lib/ids.js";
@@ -183,6 +183,21 @@ cartesRouter.get("/cartes/:id", async (req, res) => {
   res.json(await vueCarte(espaceId, c));
 });
 
+/**
+ * Une carte désignée par un diagramme publié porte sa preuve : la publication exige sa révision exacte. Elle ne se modifie,
+ * ne se renomme ni ne s'archive plus, quel que soit l'écran qui le demande (`null` : refus). La carte est verrouillée AVANT
+ * la question : une publication en cours la tient en partage, elle est donc vue ici ou refusée là-bas.
+ */
+async function modifierCarteLibre(espaceId: string, id: string, action: (ex: Executeur) => Promise<Record<string, unknown>[]>) {
+  return transaction(async (c) => {
+    await requete("SELECT id FROM geodata_cartes WHERE id = $1 AND espace_id = $2 FOR UPDATE", [id, espaceId], c);
+    const [figee] = await requete(`SELECT 1 AS oui FROM geodata_diagrammes
+      WHERE espace_id = $1 AND etat = 'publie' AND definition#>>'{demande,composition,carteId}' = $2 LIMIT 1`, [espaceId, id], c);
+    return figee ? null : action(c);
+  });
+}
+const carteFigee = (res: Response) => erreur(res, 409, "carte_figee", "Carte figée par un diagramme publié : enregistrez une copie pour la modifier.");
+
 /** Révision : `revisionAttendue` obligatoire ; nom et composition facultatifs (au moins un). Les collections se gèrent par `/collections`. */
 cartesRouter.put("/cartes/:id", async (req, res) => {
   const espaceId = await espaceDe(req);
@@ -205,13 +220,14 @@ cartesRouter.put("/cartes/:id", async (req, res) => {
     const refusees = await referencesRefusees(espaceId, comp, actuelle["composition"] as Composition);
     if (refusees.length) return erreur(res, 400, "couche_inaccessible", "Couche inconnue ou non consultable par ce compte.", { couches: refusees });
   }
-  const lignes = await requete(
+  const lignes = await modifierCarteLibre(espaceId, req.params.id, (ex) => requete(
     `UPDATE geodata_cartes SET nom = coalesce($4, nom), composition = coalesce($5::jsonb, composition),
         colorgram = CASE WHEN $6::boolean THEN $7::jsonb ELSE colorgram END, revision = revision + 1, modifie_le = now()
       WHERE id = $1 AND espace_id = $2 AND revision = $3 AND etat = 'active' RETURNING id`,
     [req.params.id, espaceId, revisionAttendue, nom === undefined ? null : (nom as string).trim(), comp ? JSON.stringify(comp) : null,
-      style.present, style.present && style.valeur ? JSON.stringify(style.valeur) : null],
-  );
+      style.present, style.present && style.valeur ? JSON.stringify(style.valeur) : null], ex,
+  ));
+  if (!lignes) return carteFigee(res);
   if (!lignes.length) {
     const actuelle = await lireCarte(espaceId, req.params.id);
     if (!actuelle) return introuvable(res);
@@ -256,7 +272,9 @@ cartesRouter.post("/cartes/:id/dupliquer", async (req, res) => {
 for (const [chemin, etat, action] of [["archiver", "archivee", "carte.archivee"], ["restaurer", "active", "carte.restauree"]] as const) {
   cartesRouter.post(`/cartes/:id/${chemin}`, async (req, res) => {
     const espaceId = await espaceDe(req);
-    const lignes = await requete(`UPDATE geodata_cartes SET etat = $3, revision = revision + 1, modifie_le = now() WHERE id = $1 AND espace_id = $2 RETURNING id`, [req.params.id, espaceId, etat]);
+    const lignes = await modifierCarteLibre(espaceId, req.params.id, (ex) =>
+      requete(`UPDATE geodata_cartes SET etat = $3, revision = revision + 1, modifie_le = now() WHERE id = $1 AND espace_id = $2 RETURNING id`, [req.params.id, espaceId, etat], ex));
+    if (!lignes) return carteFigee(res);
     if (!lignes.length) return introuvable(res);
     await journal(req.user!.id, action, req.params.id, "succes");
     res.json(await vueCarte(espaceId, (await lireCarte(espaceId, req.params.id))!));

@@ -1,5 +1,5 @@
 import { poseNarrative, type Instant } from "../etat/pose-narrative";
-import { RecitDiagramme, SansRecit } from "./diagramme/RecitDiagramme";
+import { RecitDiagramme, SansRecit, type NomDeCouche } from "./diagramme/RecitDiagramme";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import rotationGauche from "@tabler/icons/outline/rotate.svg";
 import rotationDroite from "@tabler/icons/outline/rotate-clockwise.svg";
@@ -7,7 +7,7 @@ import zoomAvant from "@tabler/icons/outline/zoom-in.svg";
 import zoomArriere from "@tabler/icons/outline/zoom-out.svg";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
+import { LecteurScene3D, type MesuresLecteur } from "../../../lib/moteur-3d/lecteur-scene";
 import { geometrieDuLot, regrouperEnLots } from "../../../lib/moteur-3d/lots";
 import { tablePicking, type TablePicking } from "../../../lib/moteur-3d/picking";
 import { libererObjet } from "../../../lib/moteur-3d/ressources-gpu";
@@ -20,9 +20,17 @@ import type { ObjetAxonometrie, VueAxonometrie } from "../etat/adaptateur-axonom
 import { animerEclatement, decalagesEclates } from "../etat/eclatement-diagramme";
 import { MESSAGES_AXONOMETRIE as texte } from "./diagramme/messages";
 import { PresentationEclatee, type PresentationCalquesEclates } from "./diagramme/PresentationEclatee";
+import type { SectionsOuvertes } from "./diagramme/SectionPliable";
 import { IconeTabler } from "./IconeTabler";
 
 type Scene = Extract<VueAxonometrie, { etat: "disponible" }>;
+declare global {
+  interface Window {
+    /** Mesures de l'aperçu ouvert (appels de dessin, triangles, temps de rendu), lues par la recette GDE-L13. */
+    fadiMesuresDiagramme?: MesuresLecteur;
+  }
+}
+
 type MotifRendu = "webgl2" | "contexte-perdu" | "rendu";
 
 type Props = {
@@ -30,6 +38,8 @@ type Props = {
   selection: string | null;
   selectionner(id: string | null): void;
   replier(motif: MotifRendu): void;
+  nomDe: NomDeCouche;
+  sections: SectionsOuvertes;
 } & (
   | { presentation?: undefined; modifierPresentation?: undefined }
   | { presentation: PresentationCalquesEclates; modifierPresentation(presentation: PresentationCalquesEclates): void }
@@ -159,6 +169,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     lecteur.scene.remove(monde);
     libererObjet(monde);
     lecteur.liberer();
+    if (window.fadiMesuresDiagramme === lecteur.mesures) delete window.fadiMesuresDiagramme;
   }
 
   canvas.addEventListener("webglcontextlost", perdreContexte);
@@ -171,6 +182,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
   }
   try {
     lecteur.installerMoteur(moteur, "webgl2");
+    window.fadiMesuresDiagramme = lecteur.mesures;
     lecteur.camera = lecteur.parallele;
     lecteur.parallele.up.set(0, 0, 1);
     lecteur.scene.add(monde);
@@ -355,7 +367,7 @@ export function DiagrammeAxonometrie(props: Props) {
   return <VueAvecEclatement key={JSON.stringify([props.vue.diagrammeId, props.vue.revision])} {...props} />;
 }
 
-function VueAvecEclatement({ vue, selection, selectionner, replier, presentation, modifierPresentation }: Props) {
+function VueAvecEclatement({ vue, nomDe, sections, selection, selectionner, replier, presentation, modifierPresentation }: Props) {
   const canevas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<ReturnType<typeof monterScene>>(null);
   const nouvelleScene = useRef(true);
@@ -424,9 +436,9 @@ function VueAvecEclatement({ vue, selection, selectionner, replier, presentation
       <canvas ref={canevas} className="gd-diagramme-canevas" role="img" aria-label={texte.projection} />
       {vue.calques.some(c => c.elevation.mode === "planimetrique" && c.objets.length > 0) && <p>{texte.altitude}</p>}
     </div>
-    {vue.narration ? <RecitDiagramme key={revisionManuelle} auDebut={revisionManuelle === 0} narration={vue.narration} calques={vue.calques}
-      reduit={mouvementReduit} appliquer={raconter} /> : <SansRecit calques={vue.calques} />}
+    {vue.narration ? <RecitDiagramme key={revisionManuelle} auDebut={revisionManuelle === 0} narration={vue.narration} calques={vue.calques} nomDe={nomDe} sections={sections}
+      reduit={mouvementReduit} appliquer={raconter} /> : <SansRecit calques={vue.calques} nomDe={nomDe} sections={sections} />}
     <PresentationEclatee presentation={reglage} modifier={regler}
-      horsCapacite={horsCapacite} />
+      horsCapacite={horsCapacite} sections={sections} />
   </div>;
 }

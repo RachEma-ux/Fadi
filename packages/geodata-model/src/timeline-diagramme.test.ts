@@ -10,7 +10,7 @@ import {
 } from "./timeline-diagramme.js";
 
 const hash = "a".repeat(64);
-type Etape = { id: string; instantMs: number; couches: string[] };
+type Etape = { id: string; titre?: string; instantMs: number; couches: string[] };
 const TROIS: Etape[] = [
   { id: "debut", instantMs: 0, couches: ["sol"] },
   { id: "crue", instantMs: 1000, couches: ["sol", "eau"] },
@@ -59,6 +59,18 @@ const RENDU: EtatRenduDiagramme = Object.freeze({
 });
 
 afterEach(() => { vi.unstubAllGlobals(); });
+
+describe("titre du chapitre (GDE-L13)", () => {
+  it("rend le titre écrit par l'auteur et n'en invente aucun", () => {
+    const lue = lireTimeline(definition([{ ...TROIS[0]!, titre: "Démonstration 1" }, TROIS[1]!]));
+    expect(lue.etat === "presente" && lue.etapes.map(e => e.titre)).toEqual(["Démonstration 1", undefined]);
+    expect(lue.etat === "presente" && "titre" in lue.etapes[1]!).toBe(false);
+  });
+  it("refuse un titre vide ou de plus de 120 caractères", () => {
+    expect(() => definition([{ ...TROIS[0]!, titre: "x".repeat(121) }])).toThrow("fixture invalide");
+    expect(() => definition([{ ...TROIS[0]!, titre: " " }])).toThrow("fixture invalide");
+  });
+});
 
 describe("GDE-L10a · lecture de la timeline", () => {
   it("timeline absente ou vide : état « absente », jamais zéro étape jouée", () => {

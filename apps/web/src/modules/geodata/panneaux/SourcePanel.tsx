@@ -532,7 +532,7 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
       </div>}
       {etat === "pret" && registre && <>
         {!source && attenteAxes && <p role="status">Chargement de la sélection…</p>}
-        {!source && !attenteAxes && <p role="status" data-gd-source-compte><strong>{sourcesRegistre.length} / {registre.total}</strong> <span>Références</span></p>}
+        {!source && !attenteAxes && <p role="status" data-gd-source-compte><strong>{sourcesRegistre.length} / {registre.total}</strong> <span>{registre.total === 1 ? "Référence" : "Références"}</span></p>}
         {!source && !attenteAxes && !sourcesRegistre.length && <p>{filtresActifs ? "Aucune source ne correspond aux filtres." : "Aucune source dans le registre."}</p>}
         {(source ? referenceCible?.source ? [referenceCible.source] : [] : attenteAxes ? [] : sourcesRegistre).map((s) => {
           const diag = diagnostics[cleDiagnostic(s.id)];

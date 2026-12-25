@@ -38,23 +38,28 @@ const ACCEPTE: Record<string, number> = {
   // ASP-L14b3 : clause fixe « FOR SHARE » ajoutée selon un booléen, aucune valeur interpolée.
   // GDE-L12c : clause fixe « FOR SHARE » ajoutée selon un booléen, aucune valeur interpolée.
   "lib/studio05-recit-relecture.ts": 2,
+  // Site d'une étude Studio (V02) : clause fixe « FOR SHARE » selon un booléen (venue de routes/analyse-sites-etudes.ts) et
+  // texte constant ETUDES_REPRENABLES suivi d'un tri ou d'une condition écrits dans le code ; valeurs en $1…$3.
+  "lib/studio05-reference.ts": 3,
   "lib/volumes-gc.ts": 1,
-  // Pile Studio 05 (#896) : fragments fixes du module — verrou « FOR SHARE OF v » seulement hors READ ONLY (etudes),
-  // SELECTION_ADMIN et taille de page constante PAGE_DECISIONS (publications), SELECT_RESULTAT et verrou fixe
+  // Pile Studio 05 (#896) : fragments fixes du module — SELECTION_ADMIN et taille de page constante PAGE_DECISIONS
+  // (publications), SELECT_RESULTAT et verrou fixe
   // « FOR SHARE OF r » (resultats) ; identifiants et valeurs en paramètres liés.
-  "routes/analyse-sites-etudes.ts": 1,
   "routes/analyse-sites-publications.ts": 2,
   "routes/analyse-sites-resultats.ts": 4,
   "routes/geodata/admin.ts": 1,
   "routes/geodata/cartes.ts": 2,
   "routes/geodata/consultation.ts": 7,
   // Saisie gardée (7279f3d2) : relecture de la zone après ON CONFLICT DO NOTHING, liste fixe COLONNES_ZONE, aucune valeur interpolée.
-  "routes/geodata/etudes.ts": 4,
+  // Aire d'une zone et de ses recouvrements : fragments constants de superficie-zone.ts (SQL_AIRE_ZONE, SQL_AIRE_INTERSECTION,
+  // SQL_AIRE_UNITE) et plafond constant UNITES_RENDUES_MAX, aucune valeur saisie.
+  "routes/geodata/etudes.ts": 6,
   "routes/geodata/exports.ts": 1,
   // T12 : listes fixes COLONNES_GABARIT / COLONNES_JEU et fragments fixes de selectionEmprise (valeurs en $1…$8).
   "routes/geodata/jeux-contexte.ts": 5,
   "routes/geodata/objets-emprise.ts": 1,
-  "routes/geodata/prix.ts": 4,
+  // Condition de service d'une source de prix : fragment constant SOURCE_PRIX_SERVIE, seul l'alias de table (littéral du code) change.
+  "routes/geodata/prix.ts": 8,
   // Source (#687) : contour et sélection utilisent le même fragment fixe T des versions consultables.
   // Le point WGS 84 reste un paramètre lié.
   "routes/geodata/territoires.ts": 10,

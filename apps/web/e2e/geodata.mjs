@@ -44,6 +44,12 @@ const suffixe = Date.now().toString(36);
 const AVEC_WEBGL = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 const lancer = (args) => chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args });
 
+// « Lire un autre lieu » est une section pliée du volet « Que sait-on d'ici ? » : ouverte avant la saisie.
+async function ouvrirLireLieu(p) {
+  const b = p.locator('[data-gd-pli-bouton="lieu"]');
+  await b.waitFor({ timeout: 5000 }).catch(() => undefined);
+  if ((await b.getAttribute("aria-expanded").catch(() => null)) === "false") await b.click();
+}
 async function inscrire(page, email) {
   await inscrireDansLaPage(page, email, MDP, BASE);
   await page.waitForURL(/\/(accueil|projets)/);
@@ -124,6 +130,10 @@ check("chaîne administrative : grille raster synthétique (GeoTIFF) préparée 
 // d'indicateurs et son annexe `prixPublies` : 66 lignes publiées, 16 rattachées à la commune, 50 quartiers commerciaux).
 const sortieRegistre = npmApi("geodata:import-reference", ["--prix-sources"]);
 check("chaîne administrative : registre des sources de prix chargé (9 sources), ou inchangé", /Registre des sources de prix : (inchangé \(9 sources\)|9 sources, )/.test(sortieRegistre), sortieRegistre.split("\n").filter((l) => /Registre/.test(l)).join(" | "));
+// Les contrôles qui suivent se jouent sur le registre d'essai : même registre, échéance de revue repoussée, pour qu'ils ne
+// dépendent pas du jour de l'exécution. Il est rechargé après chaque archive des fichiers livrés.
+const registrePrixEssai = () => execFileSync(join(RACINE, "node_modules/.bin/tsx"), [join(RACINE, "apps/api/src/testing/registre-prix-essai.cli.ts")], { cwd: RACINE, env: process.env, encoding: "utf8" });
+registrePrixEssai();
 const sortieFeenway = npmApi("geodata:import-reference", ["--fiche", join(RACINE, "docs/geodata/sources/feenway-barometre-casablanca.json"), "--preparateur", gestionnaire, "--publier-par", gestionnaire]);
 const feenwayNeuf = /Version préparée : \S+ \(couche \S+, 1 objets/.test(sortieFeenway) && /Version \S+ publiée par /.test(sortieFeenway) && /Agrégats de prix publiés : 66 lignes, 16 rattachées, 50 non rattachées\./.test(sortieFeenway);
 const feenwayDeja = /Version déjà présente \(même source, empreinte identique\) : \S+ \(publiee\)/.test(sortieFeenway);
@@ -196,6 +206,31 @@ check("SU-6c · sans champ en base : « Aucun champ chargé en base », aucun ch
 await page.screenshot({ path: join(OUT, "su6c-champs-recits-1440.png") });
 await boutonChamps.click();
 check("SU-6c · le bouton referme le volet ; aucune couche de champ sur la carte", (await page.locator("[data-gd-volet-ouvert='champs']").count()) === 0 && !(await page.locator("[data-gd-moteur]").getAttribute("data-gd-champ-carte").catch(() => "")));
+// CG-D : Alt+W et Alt+B au clavier seul ; un seul volet ouvert à la fois, et le focus revient à la roue à la fermeture.
+{
+  const roue = page.locator('[data-gd-barre-outil="colorgram"]');
+  const ouverts = async () => ({ palette: await page.locator("#gd-colorgram").count(), site: await page.locator("[data-gd-volet-ouvert='site-prive']").count() });
+  const attendre = (selecteur, state) => page.locator(selecteur).waitFor({ state, timeout: 10_000 }).catch(() => undefined);
+  const surRoue = () => roue.evaluate((b) => b === document.activeElement);
+  await page.keyboard.press("Alt+w");
+  await attendre("#gd-colorgram", "visible");
+  const dansPalette = await page.locator("#gd-colorgram").evaluate((p) => p.contains(document.activeElement)).catch(() => false);
+  check("CG-D · Alt+W ouvre le Colorgram seul et y porte le focus", JSON.stringify(await ouverts()) === '{"palette":1,"site":0}' && dansPalette && (await roue.getAttribute("aria-expanded")) === "true");
+  await page.keyboard.press("Alt+b");
+  await attendre("[data-gd-volet-ouvert='site-prive']", "visible");
+  check("CG-D · Alt+B depuis le Colorgram ouvre le site et ferme la palette", JSON.stringify(await ouverts()) === '{"palette":0,"site":1}', JSON.stringify(await ouverts()));
+  await page.keyboard.press("Alt+w");
+  await attendre("#gd-colorgram", "visible");
+  check("CG-D · Alt+W depuis le site rouvre la palette et ferme le site", JSON.stringify(await ouverts()) === '{"palette":1,"site":0}', JSON.stringify(await ouverts()));
+  await page.keyboard.press("Alt+w");
+  await attendre("#gd-colorgram", "detached");
+  check("CG-D · Alt+W referme la palette et rend le focus à la roue", JSON.stringify(await ouverts()) === '{"palette":0,"site":0}' && (await surRoue()) && (await roue.getAttribute("aria-expanded")) === "false");
+  await page.keyboard.press("Alt+w");
+  await attendre("#gd-colorgram", "visible");
+  await page.keyboard.press("Escape");
+  await attendre("#gd-colorgram", "detached");
+  check("CG-D · Échap referme la palette et rend le focus à la roue", await surRoue());
+}
 await barreOutils.screenshot({ path: join(OUT, "colonne-a-plat-1440.png") });
 check("carte : barre d'outils verticale (Colorgram, zoom, nord, position, plein écran, mesures, zone, annotation, libellés, mini-carte, légende, impression, synthèse de la vue, regroupement, adresse de la vue, site), chaque bouton nommé", outils.length === 18 && outils.every(Boolean), outils.join(" | "));
 const boiteBarre = await barreOutils.boundingBox();
@@ -673,6 +708,7 @@ await page.locator("[data-gd-site='ok']").waitFor({ timeout: 20_000 }).catch(() 
   check("P13 · axe-core sur le volet « Site » : aucune violation, même « moderate » (D2)", axeSite.length === 0, axeSite.join(" ; "));
   // Lieu saisi dans le territoire synthétique : les unités qui le contiennent sont lues en base, avec leurs indicateurs.
   // Province synthétique 1001 (de -8 à -7,8 ; de 31,2 à 31,6), dans la région 1.
+  await ouvrirLireLieu(page);
   await page.locator("[data-gd-site-lon]").fill("-7.9");
   await page.locator("[data-gd-site-lat]").fill("31.4");
   await page.locator("[data-gd-site-coordonnees] button[type='submit']").click();
@@ -1149,7 +1185,7 @@ check("raster : légende en dégradé avec grandeur et unité", (await legendeRa
 const idRaster = (await legendeRaster.getAttribute("data-gd-legende-couche")) ?? "";
 const valeurRaster = await (await page.request.get(`${BASE}/geodata/api/raster/${idRaster}/valeur?lon=-8.79&lat=30.15`)).json();
 const horsRaster = await (await page.request.get(`${BASE}/geodata/api/raster/${idRaster}/valeur?lon=-8.995&lat=30.295`)).json();
-check("raster : valeur au point exacte ; cellule sans donnée « non évaluée » (null, jamais 0)", valeurRaster.valeur === 225 && horsRaster.valeur === null, `${valeurRaster.valeur} / ${horsRaster.valeur}`);
+check("raster : valeur au point exacte ; cellule sans donnée « non évaluée » (null, jamais 0), avec son motif", valeurRaster.valeur === 225 && valeurRaster.motif === null && horsRaster.valeur === null && horsRaster.motif === "sans-donnee", `${valeurRaster.valeur} / ${horsRaster.valeur} ${horsRaster.motif}`);
 // P8 (champs additifs de l'API) : version de la valeur au point ; version et couverture « non évaluée » de la proximité.
 check("P8 · valeur au point : version publiée jointe (empreinte SHA-256)", /^[0-9a-f]{64}$/.test(valeurRaster.version?.empreinte ?? ""), JSON.stringify(valeurRaster.version?.empreinte));
 {
@@ -1163,6 +1199,7 @@ check("P8 · valeur au point : version publiée jointe (empreinte SHA-256)", /^[
 // « non évaluée », jamais 0.
 {
   const lireSiteA = async (lon, lat) => {
+    await ouvrirLireLieu(page);
     await page.locator("[data-gd-site-lon]").fill(String(lon));
     await page.locator("[data-gd-site-lat]").fill(String(lat));
     await page.locator("[data-gd-site-coordonnees] button[type='submit']").click();
@@ -1170,14 +1207,14 @@ check("P8 · valeur au point : version publiée jointe (empreinte SHA-256)", /^[
   };
   await page.evaluate(() => document.activeElement?.blur());
   await page.locator("body").press("Alt+q");
-  await page.locator("[data-gd-site-lon]").waitFor({ timeout: 5000 }).catch(() => undefined);
+  await page.locator("[data-gd-site-lon]").waitFor({ state: "attached", timeout: 5000 }).catch(() => undefined);
   await lireSiteA(-8.79, 30.15);
   const grille = page.locator("[data-gd-site-rubrique='grilles']");
   const texteGrille = ((await grille.textContent()) ?? "").replace(/\s+/g, " ");
   check("site · grille affichée : valeur de la cellule lue (225) avec sa source", (await grille.getAttribute("data-gd-site-etat")) === "evaluee" && texteGrille.includes("225") && (await grille.locator("[data-gd-site-provenance]").count()) === 1, texteGrille.slice(0, 200));
   await page.screenshot({ path: join(OUT, "site-grille.png") });
   await lireSiteA(-8.995, 30.295);
-  check("site · cellule sans donnée : grille « non évaluée » (hors emprise), jamais 0", (await grille.getAttribute("data-gd-site-etat")) === "non-evaluee" && (await grille.locator("[data-gd-site-motif='hors-emprise']").count()) === 1, ((await grille.textContent()) ?? "").slice(0, 200));
+  check("site · cellule sans donnée : grille « non évaluée » (cellule sans donnée, pas « hors emprise »), jamais 0", (await grille.getAttribute("data-gd-site-etat")) === "non-evaluee" && (await grille.locator("[data-gd-site-motif='sans-donnee']").count()) === 1, ((await grille.textContent()) ?? "").slice(0, 200));
   await page.evaluate(() => document.activeElement?.blur());
   await page.locator("body").press("Alt+q");
 }
@@ -1372,6 +1409,7 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     const carte = await page.locator(".gd-carte").boundingBox(), boite = await panneau.boundingBox();
     check("Source : carte existante conservée à gauche, catalogue à droite", !!carte && !!boite && (await page.locator("[data-gd-moteur]").isVisible()) && boite.x >= carte.x + carte.width - 2, JSON.stringify({ carte, boite }));
     const sortieSources = npmApi("geodata:import-reference", ["--registre-sources"]);
+    registrePrixEssai();
     check("chaîne administrative : registre universel des sources chargé en base, ou inchangé", /Registre universel des sources : (chargé|inchangé)/.test(sortieSources), sortieSources.split("\n").filter((l) => /Registre universel/.test(l)).join(" | "));
     await ongletPage("cartes", /\/geodata(#.*)?$/);
     await ongletPage("source", /\/geodata\/source$/);
@@ -2053,7 +2091,8 @@ await p2.screenshot({ path: join(OUT, "p7-sans-webgl-altitude.png") });
 // P13 sans WebGL : l'analyse de site se fait par la fiche ou par coordonnées saisies.
 await p2.evaluate(() => document.activeElement?.blur());
 await p2.locator("body").press("Alt+q");
-await p2.locator("[data-gd-site-lon]").waitFor({ timeout: 5000 }).catch(() => undefined);
+await p2.locator("[data-gd-site-lon]").waitFor({ state: "attached", timeout: 5000 }).catch(() => undefined);
+await ouvrirLireLieu(p2);
 await p2.locator("[data-gd-site-lon]").fill("-8.9");
 await p2.locator("[data-gd-site-lat]").fill("30.1");
 await p2.locator("[data-gd-site-coordonnees] button[type='submit']").click();

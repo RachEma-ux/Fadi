@@ -37,3 +37,21 @@ export function legendesEffectives<T extends { readonly entrees: readonly Entree
     }
   });
 }
+
+/** Nombre d'entrées montrées pour un calque ; un dégradé compte pour une, une légende inconnue rend `null`. */
+export function nombreEntrees(legende: ReturnType<typeof legendesEffectives>[number]): number | null {
+  switch (legende.mode) {
+    case "version-indisponible": return null;
+    case "simple":
+    case "ancien": return 1;
+    case "raster": return legende.raster ? legende.raster.classes?.length ?? 1 : null;
+    case "indicateur":
+    case "categories": return legende.entrees?.length ?? null;
+  }
+}
+
+/** Total des entrées ; `null` dès qu'une légende est inconnue, jamais un total partiel présenté comme complet. */
+export function totalEntrees(legendes: ReturnType<typeof legendesEffectives>): number | null {
+  const nombres = legendes.map(nombreEntrees);
+  return nombres.includes(null) ? null : nombres.reduce<number>((n, x) => n + x!, 0);
+}

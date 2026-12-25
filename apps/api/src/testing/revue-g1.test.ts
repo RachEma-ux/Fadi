@@ -8,14 +8,14 @@ import { describe, expect, it } from "vitest";
  * - Inventaire complet : 1 fonction par outil du registre, par route déclarée (recoupée avec la matrice des droits
  *   X.2-02), par entrée livrée de la matrice d'échanges ; les formats non livrés sont nommés hors revue.
  * - Chaque libellé de test retenu est écrit dans son fichier (règle de `registre-libelles.ts`) ; chaque champ cité est
- *   un champ du document `studio-document/1` ; chaque table citée est créée par `db/init.sql`.
+ *   un champ du document `studio-document/1` ; chaque table citée est créée par `db/init.sql` ou une migration.
  * - Écarts : les manques calculés sont **exactement** la liste `ECARTS` ci-dessous (aucun écart fantôme, aucun caché) ;
  *   une fonction livrée sans source, sans contrat ou sans test qui n'y figure pas fait échouer la revue.
  * - Rapport `docs/workstreams/studio/REVUE-G1-03.md` : généré par ce test (`STUDIO_REVUE_G1_ECRIRE=1` le réécrit),
  *   comparé à l'octet près sinon.
  * Pur : lecture de fichiers du dépôt, sans base ni réseau.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { STUDIO_MATRICE_ECHANGES, STUDIO_TOOLS } from "@parcours/atelier-model";
 import { RevueG1, CHAMPS_DOCUMENT, type Fonction, type Manque } from "./revue-g1.js";
@@ -68,8 +68,10 @@ describe("G1-03 — revue fonction par fonction : preuves relues", () => {
     const verifies = verifierLibelles([{ id: "G1-03", preuves: avecTest.map((f) => ({ type: "test_automatise", fichier: f.test!.fichier, controle: f.test!.libelle })) }], RACINE);
     expect(verifies.filter((v) => v.resultat === "introuvable" || v.resultat === "fichier-absent").map((v) => `${v.fichier} : ${v.libelle}`)).toEqual([]);
   });
-  it("chaque champ cité est un champ du document studio-document/1 ; chaque table citée est créée par db/init.sql", () => {
-    const init = readFileSync(`${RACINE}apps/api/src/db/init.sql`, "utf8").toLowerCase();
+  it("chaque champ cité est un champ du document studio-document/1 ; chaque table citée est créée par db/init.sql ou une migration", () => {
+    // Le départ (init.sql) est gelé : une table venue ensuite est créée par une migration numérotée.
+    const db = `${RACINE}apps/api/src/db/`, migrations = readdirSync(`${db}migrations`).filter((f) => /^\d{4}_.*\.sql$/.test(f)).map((f) => `migrations/${f}`);
+    const init = ["init.sql", ...migrations].map((f) => readFileSync(`${db}${f}`, "utf8")).join("\n").toLowerCase();
     const pbs: string[] = [];
     for (const f of fonctions) {
       for (const s of f.source) {

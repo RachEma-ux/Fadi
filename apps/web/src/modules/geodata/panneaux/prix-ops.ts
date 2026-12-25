@@ -56,6 +56,7 @@ export const LIBELLES_STATUT_SOURCE: Readonly<Record<string, string>> = {
   suspendue: "Suspendue",
   retiree: "Retirée",
   bloquee: "Bloquée",
+  "droits-a-revoir": "Droits à revoir",
 };
 export const libelleStatutSource = (s: string): string => LIBELLES_STATUT_SOURCE[s] ?? "Statut non reconnu";
 export const statutSourceUtilisable = (s: string): boolean => s === "active" || s === "autorisee";
@@ -86,6 +87,7 @@ export const LIBELLES_MOTIF_PRIX: Readonly<Record<MotifCouchePrix, string>> = {
   "source-suspendue": "Source suspendue",
   "source-retiree": "Source retirée",
   "source-bloquee": "Source bloquée : aucune voie de réutilisation permise",
+  "source-droits-a-revoir": "Droits de la source à revoir : revue échue ou incomplète",
   "aucune-edition": "Aucune édition importée",
   "aucune-donnee": "Aucune valeur publiable dans l'édition",
   "import-echoue": "Le dernier import a échoué",

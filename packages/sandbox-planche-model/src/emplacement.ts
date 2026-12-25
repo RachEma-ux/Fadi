@@ -5,7 +5,7 @@
  *
  * Aucune donnée n'est fournie ni devinée : pas de carte, pas de terrain, pas de géocodage (ils demandent une source
  * qualifiée et le serveur). La longitude est conservée mais ne déplace pas le soleil : l'heure des ombres est l'heure
- * solaire du lieu (formule de déclinaison simplifiée, déjà celle de la Planche).
+ * solaire du lieu (calcul commun de `core-geometry/soleil.ts`).
  */
 import { estStatutValeur, type StatutValeur } from "./altitude-zero.js";
 import type { Vec3 } from "./vecteur.js";
@@ -79,21 +79,4 @@ export function nordDepuisArete(a: Vec3, b: Vec3, actuel = 0): number | null {
   const angle = normaliserNord(Math.atan2(dx, dy) / RAD);
   const ecart = Math.abs(((angle - actuel + 540) % 360) - 180);
   return Number(normaliserNord(ecart <= 90 ? angle : angle + 180).toFixed(6));
-}
-
-/**
- * Soleil vu du lieu : hauteur (degrés) et direction **vers** le soleil dans le repère du dessin, pour un jour de l'année
- * (1–365), une heure solaire (0–24), une latitude et un nord vrai. Formule de déclinaison simplifiée.
- */
-export function soleil(o: { readonly jour: number; readonly heure: number; readonly latitude: number; readonly nord?: number }): { readonly hauteur: number; readonly azimut: number; readonly direction: Vec3 } {
-  const decl = 23.44 * RAD * Math.sin(((2 * Math.PI) / 365) * (o.jour - 81));
-  const lat = o.latitude * RAD;
-  const h = (o.heure - 12) * 15 * RAD;
-  const alt = Math.asin(Math.max(-1, Math.min(1, Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(h))));
-  const cosAz = (Math.sin(decl) - Math.sin(alt) * Math.sin(lat)) / (Math.cos(alt) * Math.cos(lat) || 1e-9);
-  let az = Math.acos(Math.max(-1, Math.min(1, cosAz)));
-  if (h > 0) az = 2 * Math.PI - az;
-  // Azimut compté depuis le nord vrai vers l'est ; le nord vrai est tourné de `nord` par rapport à l'axe vert.
-  const a = az + (o.nord ?? 0) * RAD;
-  return { hauteur: alt / RAD, azimut: az / RAD, direction: { x: Math.sin(a) * Math.cos(alt), y: Math.cos(a) * Math.cos(alt), z: Math.sin(alt) } };
 }

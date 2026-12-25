@@ -90,6 +90,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   amb.current = ambiance;
   const [sonActif, setSonActif] = useState(false);
   const [effets, setEffets] = useState<string>("");
+  const [mentions, setMentions] = useState<string | null>(null);
   const hote = useRef<HTMLDivElement>(null);
   const couche = useRef<HTMLDivElement>(null);
   const barre = useRef<HTMLElement>(null);
@@ -207,8 +208,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("three/addons/loaders/GLTFLoader.js"), import("three/addons/libs/meshopt_decoder.module.js")]);
         const octets = await charger(version);
         if (fini) return;
-        const s = lireSceneLecteur(decomposerGlb(octets).json);
+        const json = decomposerGlb(octets).json;
+        const s = lireSceneLecteur(json);
         if (!s) throw new Error("format");
+        const credit = (json as { asset?: { copyright?: unknown } }).asset?.copyright;
+        setMentions(typeof credit === "string" ? credit : null);
         const loader = new GLTFLoader();
         loader.setMeshoptDecoder(MeshoptDecoder);
         const gltf = await loader.parseAsync(octets.buffer.slice(octets.byteOffset, octets.byteOffset + octets.byteLength) as ArrayBuffer, "");
@@ -531,6 +535,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           </button>
         </div>
       )}
+      {scene && mentions && <p className="planche-lecteur-mentions" translate="no" data-planche-lecteur-mentions>{mentions}</p>}
       <div className="planche-lecteur-progression" aria-hidden="true">
         <i ref={barre} />
       </div>

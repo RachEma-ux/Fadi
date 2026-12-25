@@ -13,7 +13,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fromFile } from "geotiff";
-import { lireDroits, validerDeclarationTerrain, validerGeoJSON } from "@parcours/geodata-model";
+import { assemblerLectureSite, constituerEnveloppeSite, constituerReferenceSite, lireDroits, validerDeclarationTerrain, validerGeoJSON } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -123,7 +123,7 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(p.echantillonnage).toBe("bilineaire");
     expect(p.source).toMatchObject({ versionId: a, pas: { metres: 0.25 }, attribution: "Fixture de test Fadi" });
     const [lon2, lat2] = await lonLat(2662800, 1210492);
-    expect((await u.get(`${API}/point`).query({ lon: lon2, lat: lat2 })).body).toMatchObject({ disponible: false, altitude: null });
+    expect((await u.get(`${API}/point`).query({ lon: lon2, lat: lat2 })).body).toMatchObject({ disponible: false, altitude: null, etat: "hors-couverture", absence: "hors-emprise" });
     expect((await u.get(`${API}/point`).query({ lon, lat, produit: "MNS" })).body.disponible).toBe(false);
     expect((await u.get(`${API}/point`).query({ lon: 500, lat })).status).toBe(400);
   });
@@ -142,6 +142,21 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(p.source.referenceVerticale.code).toBe("EPSG:3855");
     const [lon2, lat2] = await lonLat(2662515.1, 1210492.1);
     expect((await u.get(`${API}/point`).query({ lon: lon2, lat: lat2 })).body.source.versionId).toBe(fine);
+  });
+
+  it("O50 : une cellule vide dans la grille est « sans donnée », un point au-delà est « hors de l'emprise », au point et au profil", async () => {
+    const u = await compte("lecteur@example.test");
+    // Colonnes 0 à 39 vides : la couverture valide commence à x = 2 662 510, la grille à x = 2 662 500.
+    const id = await jeu("test-trouee", { ...A, valeur: (c) => (c < 40 ? -9999 : 500 + 0.5 * c) });
+    const lire = async (x: number) => { const [lon, lat] = await lonLat(x, 1210492.1); return (await u.get(`${API}/point`).query({ lon, lat })).body; };
+    expect(await lire(2662503)).toMatchObject({ disponible: false, altitude: null, absence: "sans-donnee" });
+    expect(await lire(2662495)).toMatchObject({ disponible: false, altitude: null, absence: "hors-emprise" });
+    const { body } = await u.post(`${API}/profil`).send({ ligne: await Promise.all([lonLat(2662495, 1210492.1), lonLat(2662518, 1210492.1)]), pas: 1 }).expect(200);
+    const a = (d: number) => body.points.find((p: { chainage: number }) => p.chainage === d);
+    expect(a(2)).toMatchObject({ altitude: null, absence: "hors-emprise" });
+    expect(a(8)).toMatchObject({ altitude: null, absence: "sans-donnee" });
+    expect(a(20)).toMatchObject({ source: id });
+    expect(a(20)).not.toHaveProperty("absence");
   });
 
   it("profil : couture entre deux jeux marquée, le plus fin d'abord, lacune hors couverture, points interpolés signalés", async () => {
@@ -164,6 +179,31 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(pa.altitude).toBeCloseTo(zA(2662507), 2);
     expect(p.sources.map((s: { versionId: string }) => s.versionId)).toEqual([a, b]);
     expect((await u.post(`${API}/profil`).send({ ligne: [debut, fin], pas: 0.0001 })).status).toBe(400);
+  });
+
+  it("K1 : empreinte locale, grille relue hors cache, refus après retrait", async () => {
+    const u = await compte("terrain-k1@example.test");
+    const versionId = await jeu("test-k1", A);
+    const [lon,lat] = await lonLat(2662510,1210492);
+    const maintenant = new Date();
+    const lecture = assemblerLectureSite({ entree: { nature: "point", repere: "geographic", crs: "EPSG:4326",
+      point: { lon,lat }, rayonM: 4 }, maintenant, unites: null, fiche: null, services: null, terrain: null, prix: null });
+    const resultat = constituerEnveloppeSite(constituerReferenceSite(lecture,[],maintenant));
+    if (!resultat.ok) throw new Error(resultat.erreur);
+    const catalogue = (await u.get(API + "/jeux?produit=MNT")).body.jeux;
+    const source = catalogue.find((s: {versionId: string}) => s.versionId === versionId);
+    expect(source.empreinte).toMatch(/^[0-9a-f]{64}$/);
+    expect(source).not.toHaveProperty("cle_stockage");
+    const terrain = { versionId, empreinte: source.empreinte, produit: "MNT", systemeVertical: "EPSG:5728" };
+    const donnees = { site: resultat.enveloppe, nord: 0, zero: 0, terrain };
+    const lire = () => u.post(API + "/k1").send(donnees);
+    const r = await lire();
+    expect(r.status).toBe(200);
+    expect(r.body.contrat.terrain.profils[0][0]).not.toHaveProperty("altitude");
+    expect(r.body.recu.profils[0][0].altitude).toEqual(expect.any(Number));
+    expect(r.body.recu.empreinteSite).toBe(resultat.enveloppe.empreinte);
+    await pool.query("UPDATE geodata_terrain_versions SET etat = 'retire' WHERE id = $1", [versionId]);
+    expect((await lire()).status).toBe(404);
   });
 
   it("profil imposé : le reçu ne cite que les lectures du dérivé demandé, y compris zéro", async () => {
@@ -576,6 +616,28 @@ describe("services numériques du terrain (TER-04)", () => {
     const etats = (await pool.query("SELECT id, etat FROM geodata_terrain_versions WHERE cle = 'test-a' ORDER BY depose_le")).rows;
     expect(etats).toEqual([{ id: v1, etat: "publie" }, { id: v2, etat: "remplace" }]);
     expect((await pool.query("SELECT count(*)::int AS n FROM geodata_terrain_fichiers WHERE role = 'original'")).rows[0].n).toBe(2);
+  });
+  it("B7-1 : liste d'administration, puis retrait définitif et motivé ; rien n'est effacé, rien n'est publié à la place", async () => {
+    const u = await compte("lecteur-b7@example.test");
+    const resp = await compte("resp-b7@example.test", "responsable-publication");
+    const v1 = await jeu("test-b7", A);
+    const v2 = await jeu("test-b7", { ...A, valeur: (c) => 700 + 0.5 * c }, { publier: false });
+    expect((await u.get(`${API}/administration/versions`)).status).toBe(403);
+    expect((await u.post(`${API}/versions/${v1}/retirer`).send({ motif: "Tentative sans le rôle requis" })).status).toBe(403);
+    const lire = async () => new Map(((await resp.get(`${API}/administration/versions`)).body.reliefs as { id: string; etat: string; remplacera: boolean; motifRetrait: string | null; utilisation: unknown }[]).map((r) => [r.id, r]));
+    const avant = await lire();
+    expect(avant.get(v1)).toMatchObject({ etat: "publie", remplacera: false, utilisation: { cartes: null, diagrammes: 0 } });
+    expect(avant.get(v2)).toMatchObject({ etat: "accepte", remplacera: true });
+    expect((await resp.post(`${API}/versions/${v2}/retirer`).send({ motif: "Version jamais publiée" })).status).toBe(409);
+    expect((await resp.post(`${API}/versions/${v1}/retirer`).send({ motif: "court" })).status).toBe(400);
+    expect((await resp.post(`${API}/versions/${v1}/retirer`).send({ motif: "Droits retirés par le producteur" })).status).toBe(200);
+    const apres = await lire();
+    expect(apres.get(v1)).toMatchObject({ etat: "retire", motifRetrait: "Droits retirés par le producteur" });
+    expect(apres.get(v2)).toMatchObject({ etat: "accepte", remplacera: false });
+    expect((await resp.post(`${API}/versions/${v1}/publier`).send({ motif: "Tentative de republication" })).status).toBe(409);
+    expect(JSON.stringify((await u.get(`${API}/jeux`)).body)).not.toContain(v1);
+    expect((await pool.query("SELECT count(*)::int AS n FROM geodata_terrain_fichiers WHERE terrain_version_id = $1", [v1])).rows[0].n).toBeGreaterThan(0);
+    expect((await pool.query("SELECT details->>'motif' AS motif FROM geodata_journal WHERE action = 'terrain.retrait' AND ressource = $1", [v1])).rows).toEqual([{ motif: "Droits retirés par le producteur" }]);
   });
 });
 

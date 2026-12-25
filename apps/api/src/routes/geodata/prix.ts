@@ -13,10 +13,10 @@
 import express, { Router, type NextFunction, type Request, type Response } from "express";
 import {
   comparerAuReferentiel, deriverEtatCouche, LIBELLE_ECART_REFERENCE, lireDroits, parserMontant, valeurMarcheDepuisAgregat, verifierUsage,
-  type AgregatPublie, type EtatCouche, type EtatDonneePrix, type MotifComparaisonPrix, type ReferenceOfficielle, type StatutSourcePrix, type ValeurMarche,
+  type AgregatPublie, type EtatCouche, type EtatDonneePrix, type MotifComparaisonPrix, type ReferenceOfficielle, type StatutEffectifSourcePrix, type ValeurMarche,
 } from "@parcours/geodata-model";
 import { pool } from "../../db/client.js";
-import { erreur, journal, requete, rolesDe, transaction } from "../../lib/geodata/acces.js";
+import { erreur, journal, requete, rolesDe, SOURCE_PRIX_SERVIE, transaction } from "../../lib/geodata/acces.js";
 import { capacitesPrixDe, type CapacitePrix } from "../../lib/geodata/prix/droits.js";
 import {
   analyserImport, changerStatutSource, construireInstantane, deciderDoublon, ErreurPrix, exigerSource, importerObservations, LIMITES_IMPORT_PRIX,
@@ -77,24 +77,30 @@ interface LigneSource extends Record<string, unknown> {
   responsable: string | null; dossier: string | null; version_registre: string | null; charge_le: unknown;
 }
 
-const lireSources = () => requete<LigneSource>(`SELECT * FROM geodata_prix_sources ORDER BY couche DESC, produit, cle`);
+/**
+ * Sources du registre avec leur statut **effectif** : une source active dont la revue des droits est échue (ou dont la
+ * licence ou la preuve manque) est « droits-a-revoir », donc non autorisée comme toute source bloquée.
+ */
+const lireSources = async (): Promise<LigneSource[]> =>
+  (await requete<LigneSource & { servie: boolean }>(`SELECT p.*, ${SOURCE_PRIX_SERVIE("p")} AS servie FROM geodata_prix_sources p ORDER BY p.couche DESC, p.produit, p.cle`))
+    .map(({ servie, ...s }) => sourceAutorisee(s["statut"] as string) && !servie ? { ...s, statut: "droits-a-revoir", motif: s["motif"] ?? "revue des droits échue ou incomplète" } as LigneSource : s as LigneSource);
 
 /**
  * Agrégats publiés consultables, **fail closed** : version commune publiée, consultation autorisée, et fiche déclarée
- * par une source du registre des prix au produit `agregat-publie`, active ou autorisée ; aucune source du registre liée
- * à cette fiche n'est suspendue. Une version dont la fiche n'est pas au registre n'est jamais servie comme agrégat.
+ * par une source du registre des prix au produit `agregat-publie` qui peut être servie (`SOURCE_PRIX_SERVIE` : statut,
+ * licence, preuve et revue des droits) ; aucune source du registre liée à cette fiche n'est suspendue ni à revoir. Une version dont la fiche n'est pas au registre n'est jamais servie comme agrégat.
  */
 const AGREGATS_CONSULTABLES = `
   FROM geodata_prix_agregats_publies a
   JOIN geodata_versions v ON v.id = a.version_id
   JOIN geodata_sources s ON s.id = v.source_id
-  JOIN geodata_prix_sources ps ON ps.fiche_geodata = s.cle AND ps.produit = 'agregat-publie' AND ps.statut IN ('active', 'autorisee')
+  JOIN geodata_prix_sources ps ON ps.fiche_geodata = s.cle AND ps.produit = 'agregat-publie' AND ${SOURCE_PRIX_SERVIE("ps")}
  WHERE v.etat = 'publiee' AND v.espace_id IS NULL AND s.espace_id IS NULL AND v.droits->>'consultation' = 'autorise'
-   AND NOT EXISTS (SELECT 1 FROM geodata_prix_sources px WHERE px.fiche_geodata = s.cle AND px.statut NOT IN ('active', 'autorisee'))`;
+   AND NOT EXISTS (SELECT 1 FROM geodata_prix_sources px WHERE px.fiche_geodata = s.cle AND NOT ${SOURCE_PRIX_SERVIE("px")})`;
 
 /** État dérivé (deriverEtatCouche) d'une source et de ce qu'elle a en base ; un statut « bloquee » reste non autorisé. */
 async function etatSource(s: LigneSource, dateReference: string): Promise<EtatCouche> {
-  const source = { statut: s.statut as StatutSourcePrix, motifBlocage: s.motif };
+  const source = { statut: s.statut as StatutEffectifSourcePrix, motifBlocage: s.motif };
   let edition: { validite: "verifiee" | "non-verifiee" | "historique" | null; dateDonnees: string | null } | null = null;
   let nombreValeurs = 0;
   if (s.produit === "agregat-publie" && s.fiche_geodata) {
@@ -161,8 +167,10 @@ async function etatProduit(produit: "valeurs-officielles" | "agregat-publie" | "
     return { produit, etat: e.etat, motif: e.motif, detail: e.detail, versionIds: versions };
   }
   if (produit === "observations") {
-    const p = await publicationActive(pool, "annonces", "observations");
-    if (!p) return { produit, etat: "indisponible", motif: "aucune-publication", detail: null, instantaneId: null };
+    const pub = await instantanePublie();
+    if (!pub) return { produit, etat: "indisponible", motif: "aucune-publication", detail: null, instantaneId: null };
+    if (!pub.servi) return { produit, etat: "non-autorise", motif: "source-droits-a-revoir", detail: motifsBlocage(du).join(" ; ") || null, instantaneId: null };
+    const p = pub.publication;
     const [i] = await requete(`SELECT parametres->>'dateReference' AS date, (SELECT count(*) FROM geodata_prix_cellules c WHERE c.instantane_id = i.id AND c.etat = 'disponible') AS n
       FROM geodata_prix_instantanes i WHERE i.id = $1`, [p.instantaneId]);
     const e = deriverEtatCouche({ couche: "annonces", source: { statut: "active" }, edition: { validite: null, dateDonnees: (i?.["date"] as string) ?? null }, nombreValeurs: Number(i?.["n"] ?? 0), dateReference: date });
@@ -269,11 +277,15 @@ export async function prixPubliesDeLObjet(versionId: string, code: string) {
 
 // ——— Cellules de l'instantané publié ———
 
+/** Instantané publié ; `servi` : chacune de ses sources peut être servie. Sinon aucune cellule n'est lue ni exportée. */
 async function instantanePublie() {
   const p = await publicationActive(pool, "annonces", "observations");
   if (!p) return null;
-  const [i] = await requete(`SELECT id, empreinte, methode_version, parametres, sources, decoupage FROM geodata_prix_instantanes WHERE id = $1`, [p.instantaneId]);
-  return i ? { publication: p, instantane: i } : null;
+  const [i] = await requete(`SELECT id, empreinte, methode_version, parametres, sources, decoupage,
+      NOT EXISTS (SELECT 1 FROM unnest(i.sources) AS cite(cle) LEFT JOIN geodata_prix_sources s ON s.cle = cite.cle
+        WHERE s.cle IS NULL OR NOT ${SOURCE_PRIX_SERVIE("s")}) AS servi
+    FROM geodata_prix_instantanes i WHERE id = $1`, [p.instantaneId]);
+  return i ? { publication: p, instantane: i, servi: i["servi"] === true } : null;
 }
 
 const lireCellule = (c: Record<string, unknown>) => ({
@@ -304,7 +316,7 @@ async function cellulesFiltrees(instantaneId: string, req: Request) {
 prixRouter.get("/prix/cellules", async (req, res) => {
   const date = aujourdhui();
   const pub = await instantanePublie();
-  if (!pub) {
+  if (!pub?.servi) {
     const p = await etatProduit("observations", await lireSources(), date);
     return void res.json({ instantane: null, etat: p.etat, motif: p.motif, detail: p.detail ?? null, cellules: [] });
   }
@@ -329,17 +341,17 @@ prixRouter.get("/prix/comparaison", async (req, res) => {
   const date = aujourdhui();
   // Référence officielle : zone de ce code, ou zone dont l'attribution à ce territoire a été revue et validée.
   const [r] = await requete(
-    `SELECT vo.*, z.zone_code, z.territoire_code, z.revue AS revue_zone, e.libelle AS edition_libelle, s.statut AS statut_source
+    `SELECT vo.*, z.zone_code, z.territoire_code, z.revue AS revue_zone, e.libelle AS edition_libelle
        FROM geodata_prix_valeurs_officielles vo JOIN geodata_prix_zones z ON z.id = vo.zone_id JOIN geodata_prix_editions e ON e.id = vo.edition_id
        JOIN geodata_prix_sources s ON s.cle = e.source_cle
-      WHERE (z.zone_code = $1 OR (z.territoire_code = $1 AND z.revue = 'validee')) AND vo.type_bien = $2 AND vo.transaction = $3 AND e.etat = 'active'
+      WHERE (z.zone_code = $1 OR (z.territoire_code = $1 AND z.revue = 'validee')) AND vo.type_bien = $2 AND vo.transaction = $3 AND e.etat = 'active' AND ${SOURCE_PRIX_SERVIE("s")}
       ORDER BY (vo.validite = 'verifiee') DESC, vo.date_debut DESC, vo.id LIMIT 1`,
     [code, type, transaction],
   );
   let marche: ValeurMarche | null = null;
   let descriptionMarche: Record<string, unknown> | null = null;
   const pub = await instantanePublie();
-  if (pub) {
+  if (pub?.servi) {
     const parametres = pub.instantane["parametres"] as { dateReference: string };
     const [c] = await requete(
       `SELECT ${COLONNES_CELLULE} FROM geodata_prix_cellules WHERE instantane_id = $1 AND territoire_code = $2 AND type_bien = $3 AND transaction = $4 AND base_surface = $5
@@ -381,7 +393,7 @@ prixRouter.get("/prix/comparaison", async (req, res) => {
       : r["forme"] === "fourchette" ? { forme: "fourchette", min: Number(r["valeur_min"]), max: Number(r["valeur_max"]), texteOriginal: String(r["texte_original"]) }
         : r["forme"] === "terrain-construction" ? { forme: "terrain-construction", terrain: Number(r["valeur_terrain"]), construction: Number(r["valeur_construction"]), texteOriginal: String(r["texte_original"]) }
           : { forme: "conditionnelle", condition: String(r["condition"]), valeur: Number(r["valeur"]), texteOriginal: String(r["texte_original"]) },
-    dateDebut: dateIso(r["date_debut"])!, dateFin: dateIso(r["date_fin"]), validite: r["validite"] as ReferenceOfficielle["validite"], autorisee: sourceAutorisee(String(r["statut_source"])),
+    dateDebut: dateIso(r["date_debut"])!, dateFin: dateIso(r["date_fin"]), validite: r["validite"] as ReferenceOfficielle["validite"], autorisee: true,
   } : null;
   const descriptionReference = reference ? { ...reference, editionId: r!["edition_id"], territoire: r!["territoire_code"] ?? null } : null;
   if (!reference || !marche) {
@@ -552,11 +564,11 @@ prixRouter.get("/prix/officielles/zones/:id", gerer(async (req, res) => {
     `SELECT z.id, z.zone_code, z.libelle, z.description_textuelle, z.crs_origine, z.territoire_code, z.territoire_propose, z.revue,
             CASE WHEN z.geom IS NULL THEN NULL ELSE ST_AsGeoJSON(z.geom)::jsonb END AS geometrie,
             e.id AS edition_id, e.libelle AS edition, e.validite, e.date_debut, e.date_fin, e.url_origine, e.etat AS etat_edition,
-            s.cle AS source, s.titre AS source_titre, s.editeur, s.licence, s.statut, s.motif AS motif_source
+            s.cle AS source, s.titre AS source_titre, s.editeur, s.licence, s.statut, s.motif AS motif_source, ${SOURCE_PRIX_SERVIE("s")} AS servie
        FROM geodata_prix_zones z JOIN geodata_prix_editions e ON e.id = z.edition_id JOIN geodata_prix_sources s ON s.cle = e.source_cle WHERE z.id = $1`, [id],
   );
   if (!z) return void erreur(res, 404, "not_found", "Zone officielle inconnue.");
-  if (!sourceAutorisee(String(z["statut"])) || z["etat_edition"] !== "active") {
+  if (!z["servie"] || z["etat_edition"] !== "active") {
     return void erreur(res, 409, "source_non_autorisee", "Source ou édition officielle non autorisée : aucune valeur servie.", { statut: z["statut"], edition: z["etat_edition"], motif: z["motif_source"] ?? null });
   }
   const valeurs = await requete(
@@ -728,7 +740,7 @@ prixRouter.get("/prix/export", exiger("prix-exporter"), async (req, res) => {
   const pub = await instantanePublie();
   if (!pub) return erreur(res, 404, "not_found", "Aucun instantané publié.");
   const sources = (await requete<LigneSource>(`SELECT * FROM geodata_prix_sources WHERE cle = ANY($1)`, [pub.instantane["sources"]]));
-  if (sources.length !== (pub.instantane["sources"] as string[]).length || sources.some((s) => !sourceAutorisee(s.statut))) {
+  if (!pub.servi) {
     await journal(req.user!.id, "prix.export.refuse", String(pub.instantane["id"]), "refus", { motif: "source-non-autorisee" });
     return erreur(res, 403, "usage_refuse", "Une source de l'instantané n'est pas autorisée : export refusé.", { usage: "export" });
   }

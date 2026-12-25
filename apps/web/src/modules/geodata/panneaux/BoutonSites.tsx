@@ -86,7 +86,7 @@ export function BoutonSites(p: {
 
   return (
     <div className="gd-sites" ref={racine} onKeyDown={touche}>
-      <button type="button" className={`gd-sites-bouton${ouvert ? " gd-sites-ouvert" : ""}`} aria-haspopup="menu" aria-expanded={ouvert} title={sites.site ? `Site ouvert : ${sites.site.fiche.nom}` : "Sites"} onClick={() => setOuvert((v) => !v)} data-gd-sites>
+      <button type="button" className={`gd-sites-bouton${ouvert ? " gd-sites-ouvert" : ""}`} aria-haspopup="menu" aria-expanded={ouvert} title={sites.siteOuvert ? `Site ouvert : ${sites.siteOuvert.fiche.nom}` : "Sites"} onClick={() => setOuvert((v) => !v)} data-gd-sites>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true" focusable="false"><path d={ICONE} /></svg>
         <span>Sites</span>
         <span aria-hidden="true" className="gd-sites-chevron">▾</span>

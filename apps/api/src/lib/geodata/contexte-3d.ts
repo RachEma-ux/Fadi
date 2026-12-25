@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { espacementMetrique, lireDroits, validerQualification, type DroitsVersion, type PointGeographique } from "@parcours/geodata-model";
 import { empreinteAttendue, type EmpreintesFiche } from "./empreinte-fiche.js";
 import { profilTerrain, ServiceRefuse, type Executeur } from "./terrain/services.js";
@@ -80,7 +81,7 @@ function controler({ objet, terrain, repere: r }: DemandePlacement) {
     ecartMax = Math.max(ecartMax, Math.hypot(p.x - c.cible.x, p.y - c.cible.y));
   }
   if (references.size !== r.controles.length || distincts.size < 2 || cibles.size < 2 || !(ecartMax <= r.toleranceM)) return null;
-  return { repere: "local" as const, ...projeter(objet.ancre), ecartMax };
+  return { repere: "local" as const, ...projeter(objet.ancre), ecartMax, projeter };
 }
 
 type FicheArchivee = EmpreintesFiche & { version: { qualification?: unknown; droits?: unknown } };
@@ -90,16 +91,14 @@ function ficheQualifiee(fiche: FicheArchivee, empreinte: string) {
   return q.ok && q.qualification.etat === "qualifiee" && empreinteAttendue(fiche) === empreinte;
 }
 
-/** Relire les deux fiches : la qualification peut changer sans modifier les données publiées. */
-async function preuveObjet(ex: Executeur, o: DemandePlacement["objet"], r: DemandePlacement["repere"], terrainId: string) {
-  // Le rôle « reference » décrit un dossier. Seule une édition qualifiée du même
-  // contenu rattache ces mesures à un producteur distinct de l’objet et du MNT.
-  const { rows } = await ex.query<{
-    pieces: FicheArchivee; fiche_mesure: FicheArchivee; empreinte_mesure: string;
-    fichier: string; archive: string; licence: string; attribution: string; droits: DroitsVersion;
-    droits_releve: unknown; droits_mesure: unknown;
-  }>(`
-    SELECT fiche AS pieces, d.chemin AS fichier, d.empreinte AS archive, v.licence, v.attribution, v.droits,
+type LignePreuve = {
+  edition_mesure: string; pieces: FicheArchivee; fiche_mesure: FicheArchivee; empreinte_mesure: string;
+  fichier: string; archive: string; licence: string; attribution: string; droits: DroitsVersion;
+  droits_releve: unknown; droits_mesure: unknown;
+};
+
+export const SQL_PREUVE = `
+    SELECT fiche AS pieces, mesure.id AS edition_mesure, d.chemin AS fichier, d.empreinte AS archive, v.licence, v.attribution, v.droits,
       fiche_mesure, mesure.empreinte AS empreinte_mesure, releve->'droits' AS droits_releve, mesure.droits AS droits_mesure
     FROM geodata_sources s JOIN geodata_versions v ON v.source_id = s.id
     JOIN geodata_couches c ON c.version_id = v.id JOIN geodata_objets g ON g.couche_id = c.id
@@ -154,20 +153,31 @@ async function preuveObjet(ex: Executeur, o: DemandePlacement["objet"], r: Deman
       AND fiche->'version'->>'licence' = v.licence
       AND fiche->'version'->>'attribution' = v.attribution AND fiche->'version'->>'libelle' = v.libelle
       AND EXISTS (SELECT 1 FROM ST_DumpPoints(g.geom) p WHERE ST_X(p.geom) = $7 AND ST_Y(p.geom) = $8)
-    LIMIT 2`, [o.source, o.versionId, o.empreinte, o.fiche, o.theme, o.code, ...paire(o.ancre),
+    LIMIT 2`;
+
+export function parametresPreuve(o: DemandePlacement["objet"], r: DemandePlacement["repere"], terrainId: string) {
+  return [o.source, o.versionId, o.empreinte, o.fiche, o.theme, o.code, ...paire(o.ancre),
       r.releve.chemin, r.releve.empreinte, JSON.stringify(r.controles), terrainId,
-      r.releve.fiche.chemin, r.releve.fiche.empreinte]);
+      r.releve.fiche.chemin, r.releve.fiche.empreinte];
+}
+
+/** Relire les deux fiches : la qualification peut changer sans modifier les données publiées. */
+async function preuveObjet(ex: Executeur, o: DemandePlacement["objet"], r: DemandePlacement["repere"], terrainId: string) {
+  // Le rôle « reference » décrit un dossier. Seule une édition qualifiée du même
+  // contenu rattache ces mesures à un producteur distinct de l’objet et du MNT.
+  const params = parametresPreuve(o, r, terrainId);
+  const { rows } = await ex.query<LignePreuve>(SQL_PREUVE, params);
   if (rows.length !== 1 || !rows[0]) return null;
-  const { pieces, fiche_mesure, empreinte_mesure, droits_releve, droits_mesure, ...preuve } = rows[0];
+  const { edition_mesure: _edition, pieces, fiche_mesure, empreinte_mesure, droits_releve, droits_mesure, ...preuve } = rows[0];
   if (!ficheQualifiee(fiche_mesure, empreinte_mesure)) {
     return bloquer("Placement non évalué : fiche officielle du relevé non qualifiée ou édition divergente.");
   }
   return ficheQualifiee(pieces, o.empreinte) && texte(preuve.licence) && texte(preuve.attribution)
-    && permis(pieces.version.droits, preuve.droits, droits_releve, droits_mesure, fiche_mesure.version.droits) ? preuve : null;
+    && permis(pieces.version.droits, preuve.droits, droits_releve, droits_mesure, fiche_mesure.version.droits) ? { preuve, ligne: rows[0] } : null;
 }
 
 /** Placement d'une ancre, sans extrusion, translation verticale corrective ni repli sur un autre terrain. */
-export async function placerContexte(ex: Executeur, stockage: StockageTerrain | null, entree?: DemandePlacement | null) {
+export async function placerAvecProfil(ex: Executeur, stockage: StockageTerrain | null, entree?: DemandePlacement | null) {
   if (!entree) return bloquer("Demande de placement absente.");
   let demande: DemandePlacement;
   try { demande = figer(structuredClone(entree)); }
@@ -182,9 +192,10 @@ export async function placerContexte(ex: Executeur, stockage: StockageTerrain | 
   if (!fiche || !texte(fiche.chemin) || fiche.chemin.includes("/") || !sha(fiche.empreinte)) {
     return bloquer("Placement non évalué : chemin ou empreinte de la fiche officielle du relevé absent ou invalide.");
   }
-  const position = controler(demande);
-  if (!position || repere.zero === null) return bloquer("Repère, emprise ou relevé de contrôle non validés.");
+  const controle = controler(demande);
+  if (!controle || repere.zero === null) return bloquer("Repère, emprise ou relevé de contrôle non validés.");
   try {
+    const { projeter, ...position } = controle;
     const preuve = await preuveObjet(ex, objet, repere, terrain.versionId);
     if (!preuve) return bloquer("Placement non évalué : fiche officielle du relevé absente, ambiguë ou divergente, ou preuves de placement insuffisantes.");
     if ("motif" in preuve) return preuve;
@@ -207,9 +218,22 @@ export async function placerContexte(ex: Executeur, stockage: StockageTerrain | 
     const confirmation = await preuveObjet(ex, objet, repere, terrain.versionId);
     if (!confirmation) return bloquer("Placement non évalué : preuve de l’objet ou du relevé perdue pendant la lecture.");
     if ("motif" in confirmation) return confirmation;
-    return { etat: "évalué", valeur: { ...position, z: p.altitude - repere.zero, altitude: p.altitude, interpolee: p.interpolee },
-      objet: { ...objet, ...preuve }, terrain: { ...recu, source }, repere } as const;
+    if (!isDeepStrictEqual(preuve.ligne, confirmation.ligne)) return bloquer("Preuves modifiées pendant la lecture.");
+    const points = lecture.profil.points.map(({ altitude, chainage }, i) => {
+      const coord = lecture.lonLat?.[i];
+      return { altitude, chainage, position: coord && projeter({ repere: "geographic", lon: coord[0], lat: coord[1] }) };
+    });
+    return { points, ligne: preuve.ligne, etat: "évalué", valeur: { ...position, z: p.altitude - repere.zero, altitude: p.altitude, interpolee: p.interpolee },
+      objet: { ...objet, ...preuve.preuve }, terrain: { ...recu, source }, repere } as const;
   } catch (e) {
     return bloquer(e instanceof ServiceRefuse ? e.message : "Impossible de vérifier les archives ou le terrain.");
   }
+}
+
+/** La restitution G10 exclut le profil et les pièces internes de vérification. */
+export async function placerContexte(ex: Executeur, stockage: StockageTerrain | null, entree?: DemandePlacement | null) {
+  const resultat = await placerAvecProfil(ex, stockage, entree);
+  if (!resultat.valeur) return resultat;
+  const { etat, valeur, objet, terrain, repere } = resultat;
+  return { etat, valeur, objet, terrain, repere };
 }

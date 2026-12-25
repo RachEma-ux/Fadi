@@ -9,7 +9,8 @@
  * Rapport par lot (`OUT/gde-p118-rapport.json` et `.md`) : `verifie`, `partiel` (vérifié en partie, le reste nommé
  * « non évalué »), `non-integre` (module absent de la base) ou `echec`. Seul `echec` fait échouer la recette ; `partiel`
  * et `non-integre` ne sont jamais comptés comme vérifiés. Les colonnes « accepté » et « déployé » appartiennent au maître
- * d'ouvrage et à la Release : elles restent vides. Les mesures de performance (L13) restent à `null`.
+ * d'ouvrage et à la Release : elles restent vides. Les mesures de l'axonométrie (L13) sont écrites sans seuil : elles servent de
+ * référence au passage suivant, sur le même banc (dessin logiciel, jamais une vraie carte graphique).
  *
  *   FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 BASE_URL=http://localhost:3001 DATABASE_URL=… OUT=atelier-captures/gde-p118 \
  *     node apps/web/e2e/gde-p118.mjs
@@ -17,13 +18,15 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { deplierSection } from "./lib-gde-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/gde-p118";
@@ -47,7 +50,8 @@ const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: RACINE, encoding:
 // ── Rapport ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 const rapport = {
   format: "fadi-gde-p118-rapport/1", base, debut: new Date().toISOString(), lots: [],
-  mesures: { appelsDessin: null, fadiMesures3D: null, memoire: null, tempsTrame: null, note: "non mesurées (L13)" },
+  // `null` tant que l'axonométrie n'a pas été mesurée : jamais un zéro à la place d'une mesure absente.
+  mesures: { banc: null, rassemble: null, ecarte: null, animation: null, note: "non mesurées (L13)" },
 };
 const consigner = (lot, etat, preuves = {}) => {
   rapport.lots.push({ lot, etat, preuves, accepte: null, deploye: null });
@@ -63,6 +67,15 @@ async function lot(nom, fn) {
   // GDE-L13b : ce qui n'a pas pu être prouvé sur ce jeu est nommé ; le lot est « partiel », jamais compté vérifié.
   consigner(nom, preuves?.nonEvalue?.length ? "partiel" : "verifie", preuves);
 }
+/** Tableau des mesures ; « non évalué » pour ce que le navigateur n'a pas donné. */
+function lignesMesures(m) {
+  if (!m.rassemble || !m.ecarte) return [];
+  const v = (n) => n === null || n === undefined ? "non évalué" : String(n);
+  return [`| Axonométrie | Appels de dessin | Triangles | Rendu médian (ms) | Mémoire JavaScript (Mo) |`, `|---|---|---|---|---|`,
+    ...[["Calques rassemblés", m.rassemble], ["Calques écartés", m.ecarte]].map(([nom, e]) =>
+      `| ${nom} | ${v(e.appelsDessin)} | ${v(e.triangles)} | ${v(e.renduMedianMs)} | ${v(e.memoireMo)} |`), ``,
+    `Animation : ${v(m.animation?.images)} images, trame médiane ${v(m.animation?.trameMedianeMs)} ms, la plus longue ${v(m.animation?.trameMaxMs)} ms.`, ``];
+}
 function ecrireRapport() {
   rapport.fin = new Date().toISOString();
   writeFileSync(join(OUT, "gde-p118-rapport.json"), JSON.stringify(rapport, null, 2) + "\n");
@@ -71,16 +84,24 @@ function ecrireRapport() {
   writeFileSync(join(OUT, "gde-p118-rapport.md"), [
     `# Recette GDE P.118 (GDE-L13a, L13b)`, ``, `Base \`${base}\`, du ${rapport.debut} au ${rapport.fin} (UTC).`, ``,
     `| Lot | État | Preuves | Accepté | Déployé |`, `|---|---|---|---|---|`, ...lignes, ``,
-    `Mesures (L13) : ${rapport.mesures.note}.`, ``,
+    `Mesures (L13) : ${rapport.mesures.note}.`, ``, ...lignesMesures(rapport.mesures),
   ].join("\n"));
 }
 
 /**
  * Capture pour les artefacts publics de la CI : le dessin du diagramme (plan SVG, aperçu 3D, carte) est masqué par un
- * aplat, seuls les panneaux, verdicts et textes restent lisibles. Aucune coordonnée ni cadrage du site n'est publié.
+ * aplat posé en style, car le masque de Playwright passe sous une boîte de dialogue modale ; seuls les panneaux, verdicts et textes restent lisibles. Aucune coordonnée ni cadrage du site n'est publié.
  */
-const MASQUE_CAPTURE = ".gd-feuille svg, .gd-feuille canvas, canvas, .maplibregl-map, [data-gd-apercu-3d]";
-const capturer = (page, path) => page.screenshot({ path, mask: [page.locator(MASQUE_CAPTURE)] });
+const MASQUE_CAPTURE = "svg[role=img], .gd-feuille svg:not(button svg, summary svg), .gd-diagramme-grille > section > h3 > [translate=no], .gd-choix-revision > [translate=no], .gd-diagramme footer input, canvas, .maplibregl-map, [data-gd-apercu-3d]";
+const capturer = async (page, path) => {
+  const style = await page.addStyleTag({ content: `:is(${MASQUE_CAPTURE}){filter:brightness(0) invert(.6)!important;background:#000!important}
+    :is(${MASQUE_CAPTURE}) *{visibility:hidden!important}` });
+  try {
+    await page.screenshot({ path });
+  } finally {
+    await style.evaluate((el) => el.remove());
+  }
+};
 
 // ── Jeu P.118 : références et empreintes ─────────────────────────────────────────────────────────────────────────────
 const jeu = JSON.parse(lire("apps/web/e2e/donnees/gde-p118.json"));
@@ -116,6 +137,7 @@ const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   const page = await navigateur.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const pagePrincipale = page;
   page.setDefaultTimeout(30000);
   const erreurs = [], sorties = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
@@ -214,7 +236,9 @@ try {
   // ── L03 : diagramme P.118 dans Études (interface réelle), brouillon, réouverture, publication figée ──
   const carteDiagramme = await ok("POST", "cartes", { nom: "GDE P.118 · diagramme", composition: carteDe(true) });
   let diagramme;
-  const ouvrirDiagramme = async (carte = carteDiagramme) => {
+  /** Carte du diagramme préparé depuis l'écran (GDE-L06), rouverte en anglais. */
+  let carteEcran;
+  const ouvrirDiagramme = async (carte = carteDiagramme, page = pagePrincipale) => {
     await page.goto(`${BASE}/geodata#carte=${carte.id}&z=${zone.id}`);
     await page.locator("[data-gd-menu]").click();
     const etudes = page.locator('[data-gd-volet="etudes"]');
@@ -288,6 +312,7 @@ try {
     // Même refus dans l'interface (Alt+N sur la révision publiée).
     const d = await ouvrirDiagramme();
     await d.getByRole("button", { name: "Révisions", exact: true }).click();
+    await deplierSection(d, "revisions");
     await d.getByRole("button", { name: "Rouvrir", exact: true }).click();
     await d.locator(".gd-choix-revision").filter({ hasText: "Publication figée" }).first().click();
     await d.getByText("Révision ouverte", { exact: true }).waitFor();
@@ -439,10 +464,12 @@ try {
   const vectoriels = jeu.calques.filter((c) => c.style.mode !== "raster").map((c) => id(c.fiche));
   // Révision analytique adossée au découpage L02 (gabarit Superposition, calques vectoriels du jeu) : sans `definition`
   // relue, le serveur ne sert ni lecture 3D ni GLB. Préparée une fois, à la demande du premier lot qui la vise.
-  const carteAnalytique = { ...COMPOSITION_INITIALE, couches: composition(false).couches.filter((k) => vectoriels.includes(k.coucheId)) };
+  const carteVectorielle = { ...COMPOSITION_INITIALE, couches: composition(false).couches.filter((k) => vectoriels.includes(k.coucheId)) };
   const NOM_ANALYTIQUE = "P.118 · L13b";
   let analytique;
-  const revisionAnalytique = () => (analytique ??= (async () => {
+  const revisionAnalytique = () => (analytique ??= enregistrerAnalytique(NOM_ANALYTIQUE));
+  /** Révision analytique, avec le récit du manifeste si `timeline` est donnée. */
+  async function enregistrerAnalytique(nom, timeline, carteAnalytique = carteVectorielle) {
     assert.ok(decoupage, "découpage L02 requis");
     const carte = await ok("POST", "cartes", { nom: "GDE P.118 · L13b", composition: carteAnalytique });
     const fiche = (coucheId) => [...couches.values()].find((k) => k.coucheId === coucheId);
@@ -461,13 +488,37 @@ try {
       // Le serveur exige des objets de chaque calque dans le résultat ; message fixe, aucune géométrie dans le rapport.
       assert.ok(calcul.resultat.objets.some((o) => o.coucheId === k.coucheId), "calque vectoriel sans objet dans le découpage de la zone");
     }
-    const r = await ok("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom: NOM_ANALYTIQUE, mode: "rectangle",
+    const r = await ok("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom, mode: "rectangle",
       carte: carteAnalytique, traces, feuille: { gabarit: "superposition", version: "1", orientation: "paysage", legende: "droite", terrain: null },
-      definition: { ...d, resultats: [calcul.reference] } });
+      definition: { ...d, resultats: [calcul.reference], presentation: { ...d.presentation, ...(timeline ? { timeline } : {}) } } });
     const relue = lireDefinitionDiagramme(r.definition);
     assert.ok(relue && relue.resultats.length === 1 && relue.sources.every((s) => s.analytique), "révision analytique enregistrée");
     return r;
-  })());
+  }
+  /** Couche de recette au droit d'export refusé : mêmes contours que la fiche des communes, publiée en base jetable. */
+  async function importerSansExport() {
+    const nom = "hcp-rgph2024-population-communes", origine = fiches.get(nom), dossier = mkdtempSync(join(tmpdir(), "gde-p118-"));
+    const { tableau: _t, annexes: _a, ...version } = origine.version;
+    const titre = "Recette GDE : export refusé";
+    try {
+      const chemin = join(dossier, "recette-gde-export-refuse.json");
+      writeFileSync(chemin, JSON.stringify({ cle: "recette-gde-export-refuse", titre, description: "Fiche de recette, base jetable seulement.",
+        producteur: origine.producteur, theme: origine.theme, couverture: origine.couverture,
+        version: { ...version, droits: { ...version.droits, export: "refuse" } },
+        couche: { titre, description: "Fiche de recette.", niveau: origine.couche.niveau, champCode: origine.couche.champCode, champNom: origine.couche.champNom,
+          proprietesExposees: [origine.couche.champCode, origine.couche.champNom], styleDefaut: origine.couche.styleDefaut }, indicateurs: [] }));
+      npmApi("geodata:import-reference", ["--fiche", chemin, "--fichier", join(RACINE, "docs/geodata/sources", version.fichier),
+        "--preparateur", courriel, "--publier-par", courriel]);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+    const { couches: trouvees } = await ok("GET", "catalogue?q=" + encodeURIComponent(titre));
+    const k = trouvees.find((x) => x.titre === titre);
+    assert.ok(k, "couche de recette publiée");
+    const lue = { coucheId: k.id, versionId: k.version.id, empreinte: k.version.empreinte, titre };
+    couches.set("recette-gde-export-refuse", lue);
+    return lue;
+  }
   /** Lecture 3D d'une révision, préparée comme le client (lireAxonometrieDiagramme puis preparerAxonometrie). */
   const vue3D = async (rev) => {
     const lu = await ok("GET", `diagrammes/${rev.id}/${rev.revision}/axonometrie`);
@@ -478,6 +529,16 @@ try {
     const vue = axo.preparerAxonometrie(def, { ...lu.contexte, empreinteEntrees: (v) => v === entree ? lu.empreinteEntrees : "" }, lu.geometries);
     assert.equal(vue.etat, "disponible", `vue 3D refusée : ${vue.motif}`);
     return vue;
+  };
+  /** Rouvre une révision par son nom dans l'interface (Révisions, Rouvrir). */
+  const rouvrir = async (nom, dans = page, carte = carteDiagramme) => {
+    const d = await ouvrirDiagramme(carte, dans);
+    await d.getByRole("button", { name: "Révisions", exact: true }).click();
+    await deplierSection(d, "revisions");
+    await d.getByRole("button", { name: "Rouvrir", exact: true }).click();
+    await d.locator(".gd-choix-revision").filter({ hasText: nom }).first().click();
+    await d.getByText("Révision ouverte", { exact: true }).waitFor();
+    return d;
   };
   const objetsDe = (vue) => vue.calques.flatMap((c) => c.objets.map((o) => o.objetId));
   let objets3D = [];
@@ -493,11 +554,7 @@ try {
     assert.equal(new Set(objets3D).size, objets3D.length, "identités uniques");
     for (const c of a.calques) assert.ok(vectoriels.includes(c.coucheId), "calque 3D hors du jeu");
     // Interface réelle : la révision analytique est rouverte, puis Axonométrie.
-    const d = await ouvrirDiagramme();
-    await d.getByRole("button", { name: "Révisions", exact: true }).click();
-    await d.getByRole("button", { name: "Rouvrir", exact: true }).click();
-    await d.locator(".gd-choix-revision").filter({ hasText: NOM_ANALYTIQUE }).first().click();
-    await d.getByText("Révision ouverte", { exact: true }).waitFor();
+    const d = await rouvrir(NOM_ANALYTIQUE);
     const calculs = [];
     const relever = (r) => { if (r.method() !== "GET" && /\/geodata\/api\/(decoupages|catalogue-thematique|diagrammes\/[^/]+\/\d+\/exports)/.test(r.url())) calculs.push(r.url()); };
     page.on("request", relever);
@@ -539,17 +596,395 @@ try {
     }
     assert.deepEqual(calculs, [], "aucun calcul ni export pendant l'aperçu 3D");
     await capturer(page, join(OUT, "gde-p118-fr1280-axonometrie.png"));
-    return { objets: objets3D.length, calques: a.calques.length, selectionStable, repli: "perte du contexte WebGL2",
-      nonEvalue: [
-        "brouillon analytique créé depuis l'interface : l'interface n'applique pas le découpage L02, la révision analytique est créée par l'API puis rouverte",
-        "navigateur sans WebGL2 dès l'ouverture (recette geodata-gde-sans-webgl, témoin synthétique)",
-      ] };
+    // Navigateur sans WebGL2 dès l'ouverture : la même révision, dans une page où la 3D n'obtient jamais de contexte.
+    const contexteSans = await navigateur.newContext({ viewport: { width: 1280, height: 900 }, storageState: await page.context().storageState() });
+    const sansWebgl = await contexteSans.newPage();
+    try {
+      const erreursSans = [];
+      sansWebgl.on("pageerror", (e) => erreursSans.push(e.message));
+      await sansWebgl.addInitScript(() => {
+        const original = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (type, ...options) {
+          return /^webgl/.test(type) ? null : original.call(this, type, ...options);
+        };
+      });
+      const ds = await rouvrir(NOM_ANALYTIQUE, sansWebgl);
+      await ds.locator("svg[role=img]").first().waitFor();
+      await ds.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonométrie", exact: true }).click();
+      await ds.getByRole("status").filter({ hasText: "WebGL2 est indisponible. Le plan reste affiché." }).waitFor();
+      assert.ok(await ds.locator("svg[role=img]").first().isVisible(), "sans WebGL2 : le plan reste affiché");
+      assert.equal(await ds.locator("canvas.gd-diagramme-canevas").count(), 0, "sans WebGL2 : aucun canevas 3D");
+      assert.deepEqual(erreursSans, [], "sans WebGL2 : aucune erreur de page");
+    } finally {
+      await contexteSans.close();
+    }
+    // GDE-L06 (écran) : un diagramme neuf prépare sa vue 3D sans passer par l'API de la recette.
+    const NOM_ECRAN = "Abords du terrain témoin", NOM_CARTE = `${NOM_ECRAN}, vue 3D`;
+    const sesCartes = async () => (await ok("GET", "cartes?etat=active")).cartes.filter((c) => c.nom.startsWith(NOM_CARTE));
+    carteEcran = await ok("POST", "cartes", { nom: "GDE P.118 · écran", composition: carteDe(true) });
+    const e = await ouvrirDiagramme(carteEcran);
+    await e.getByLabel("Nom du diagramme").fill(NOM_ECRAN);
+    const modesEcran = e.locator("[data-gd-modes-apercu]");
+    await modesEcran.getByRole("button", { name: "Axonométrie", exact: true }).click();
+    const encadre = e.locator("[data-gd-preparer-3d]"), geste = encadre.locator(".gd-preparer-3d-geste");
+    await encadre.waitFor();
+    const nRaster = jeu.calques.length - vectoriels.length;
+    // Un raster bloque : il est nommé dans une section pliée, le geste est fermé, « Ouvrir Calques » mène au retrait.
+    assert.equal(await encadre.getAttribute("data-gd-preparer-3d"), "bloque");
+    assert.ok(await geste.isDisabled(), "geste fermé tant qu'un calque bloque");
+    const aDecouper = encadre.locator('[data-gd-section="calques-a-decouper"]');
+    assert.equal(await aDecouper.evaluate((el) => el.open), false, "calques à découper pliés par défaut");
+    assert.match(await aDecouper.innerText(), new RegExp(`${vectoriels.length} prêts? sur ${jeu.calques.length}`));
+    await deplierSection(encadre, "calques-a-decouper");
+    assert.equal(await aDecouper.getByText("Image ou relief : non découpé").count(), nRaster);
+    await encadre.scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-fr1280-preparer-bloque.png"));
+    await e.getByRole("button", { name: "Révisions", exact: true }).click();
+    await encadre.getByRole("button", { name: "Ouvrir Calques" }).click();
+    for (const c of jeu.calques.filter((x) => x.style.mode === "raster")) {
+      await e.locator('[data-gd-reglage="carte"]').filter({ hasText: couches.get(c.fiche).titre }).first().getByRole("button", { name: "Retirer la couche" }).click();
+    }
+    await e.locator('[data-gd-preparer-3d="pret"]').waitFor();
+    assert.ok((await encadre.innerText()).includes(NOM_CARTE), "carte annoncée avant le geste");
+    await capturer(page, join(OUT, "gde-p118-fr1280-preparer.png"));
+    // Panne du calcul après la carte : dite telle quelle, diagramme inchangé, carte reprise à l'essai suivant.
+    const diagrammesAvant = (await ok("GET", `diagrammes?zoneId=${encodeURIComponent(zone.id)}`)).revisions.length;
+    // Réponse perdue à la création de la carte : dite incertaine, puis la carte est reprise, jamais doublée.
+    const perdue = async (r) => { if (r.request().method() !== "POST") return r.fallback(); await r.fetch(); return r.abort(); };
+    await page.route("**/geodata/api/cartes", perdue);
+    await geste.click();
+    await encadre.getByRole("alert").filter({ hasText: "Aucune réponse du serveur" }).waitFor();
+    assert.equal((await sesCartes()).length, 1, "la carte existe malgré la réponse perdue");
+    await page.unroute("**/geodata/api/cartes", perdue);
+    await page.route("**/geodata/api/decoupages", (r) => r.fulfill({ status: 503, contentType: "application/json",
+      body: JSON.stringify({ error: "delai", message: "Délai de calcul dépassé." }) }), { times: 1 });
+    await geste.click();
+    const alerte = encadre.getByRole("alert");
+    await alerte.filter({ hasText: "Délai de calcul dépassé." }).waitFor();
+    assert.ok((await alerte.innerText()).includes(NOM_CARTE), "carte gardée, dite à l'écran");
+    assert.equal((await ok("GET", `diagrammes?zoneId=${encodeURIComponent(zone.id)}`)).revisions.length, diagrammesAvant, "aucun diagramme enregistré après l'échec");
+    const [gardee, ...autres] = await sesCartes();
+    assert.ok(gardee && !autres.length, "une seule carte de vue 3D après l'échec");
+    await alerte.scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-fr1280-preparer-echec.png"));
+    const taille = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await e.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "préparation : aucun débordement à 390 px");
+    await encadre.scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-fr390-preparer-echec.png"));
+    await page.setViewportSize(taille);
+    // Un réglage changé entre deux essais : la même carte prend une nouvelle révision, aucune seconde carte.
+    await e.locator('[data-gd-reglage="carte"]').first().getByRole("slider").first().fill("60");
+    await geste.filter({ hasText: "Réessayer" }).click();
+    // L'axonométrie s'ouvre d'elle-même ; objet choisi en 3D, retrouvé en Plan.
+    const canevasEcran = e.locator("canvas.gd-diagramme-canevas");
+    await canevasEcran.waitFor({ timeout: 60000 });
+    assert.deepEqual((await sesCartes()).map((c) => [c.id, c.revision]), [[gardee.id, gardee.revision + 1]], "même carte révisée, sans doublon");
+    const centre = e.getByRole("button", { name: "Sélectionner au centre" });
+    await centre.focus();
+    await page.keyboard.press("Enter");
+    const choixEcran = e.locator("[data-gd-objet-selectionne]");
+    await choixEcran.waitFor();
+    const objetEcran = (await choixEcran.locator("[translate=no]").innerText()).trim();
+    assert.ok(a.calques.some((c) => c.objets.some((o) => o.sourceObjetId === objetEcran)), "objet du même découpage que l'API");
+    await modesEcran.getByRole("button", { name: "Plan", exact: true }).click();
+    await canevasEcran.waitFor({ state: "detached" });
+    assert.ok(await choixEcran.filter({ hasText: objetEcran }).isVisible(), "objet choisi en 3D, retrouvé en Plan");
+    // Un seul calque ne suffit pas à la mise en page Superposition : dit avant le geste, puis le retrait s'annule.
+    await e.getByRole("button", { name: "Calques", exact: true }).click();
+    await e.locator('[data-gd-reglage="carte"]').first().getByRole("button", { name: "Retirer la couche" }).click();
+    await modesEcran.getByRole("button", { name: "Axonométrie", exact: true }).click();
+    await encadre.getByText("La vue 3D demande au moins deux calques.").waitFor();
+    assert.ok(await geste.isDisabled(), "geste fermé sous deux calques");
+    await e.getByRole("button", { name: "Annuler", exact: true }).click();
+    await modesEcran.getByRole("button", { name: "Axonométrie", exact: true }).click();
+    await canevasEcran.waitFor({ timeout: 60000 });
+    return { objets: objets3D.length, calques: a.calques.length, selectionStable, repli: "perte du contexte WebGL2 ; navigateur sans WebGL2",
+      ecran: "vue 3D préparée à l'écran : calque bloquant, délai dépassé, carte reprise, objet choisi en 3D et en Plan" };
+  });
+
+  // GDE-L06 (écran, relecture E-27) : une division officielle de plus, pour retirer une couche sans passer sous deux calques.
+  const troisCalques = async () => {
+    const couchesTemoin = composition(true).couches.filter((k) => vectoriels.includes(k.coucheId));
+    const cle = "hcp-rgph2024-population-regions";
+    npmApi("geodata:import-reference", ["--fiche", cle, "--preparateur", courriel, "--publier-par", courriel]);
+    const fiche = JSON.parse(lire(`docs/geodata/sources/${cle}.json`));
+    const { couches: trouvees } = await ok("GET", "catalogue?q=" + encodeURIComponent((fiche.couche?.titre ?? fiche.titre).slice(0, 60)));
+    const k = trouvees.find((x) => x.version.empreinte === empreinteVersion(fiche));
+    assert.ok(k, `${cle} : couche publiée`);
+    couchesTemoin.push({ coucheId: k.id, versionId: k.version.id, opacite: 1, filtre: null, visible: true, style: couchesTemoin.find((x) => x.style.mode === "simple").style });
+    return ok("POST", "cartes", { nom: "GDE P.118 · trois calques", composition: { ...COMPOSITION_INITIALE, couches: couchesTemoin } });
+  };
+  const revisionsDe = async (nom) => (await ok("GET", `diagrammes?zoneId=${encodeURIComponent(zone.id)}`)).revisions.filter((r) => r.nom === nom);
+  const preparer3D = async (dialogue) => {
+    if (!await dialogue.locator("[data-gd-preparer-3d]").count())
+      await dialogue.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonométrie", exact: true }).click();
+    await dialogue.locator(".gd-preparer-3d-geste").click();
+  };
+  const vuePrete = (dialogue) => dialogue.locator("canvas.gd-diagramme-canevas").waitFor({ timeout: 60000 });
+  const retirerUneCouche = async (dialogue) => {
+    const retrait = dialogue.locator('[data-gd-reglage="carte"]').first().getByRole("button", { name: "Retirer la couche" });
+    if (!await retrait.isVisible()) await dialogue.getByRole("button", { name: "Calques", exact: true }).click();
+    await retrait.click();
+  };
+
+  // Une publication reste lisible quand un autre brouillon prépare sa propre vue 3D ; sa carte refuse toute modification.
+  await lot("L06 publication figée", async () => {
+    const d = await ouvrirDiagramme(await troisCalques());
+    const lire3D = async (r) => [(await appel("GET", `diagrammes/${r.id}/${r.revision}`)).statut, (await appel("GET", `diagrammes/${r.id}/${r.revision}/axonometrie`)).statut];
+    const carteDuCalcul = async (r) => (await ok("GET", `diagrammes/${r.id}/${r.revision}`)).definition.demande.composition;
+    await d.getByLabel("Nom du diagramme").fill("Témoin publié");
+    await preparer3D(d);
+    await vuePrete(d);
+    await d.getByRole("button", { name: "Publier", exact: true }).click();
+    await d.getByRole("button", { name: "Confirmer la publication", exact: true }).click();
+    await d.getByText("Publication figée", { exact: true }).first().waitFor();
+    const publiee = (await revisionsDe("Témoin publié")).find((r) => r.etat === "publie");
+    assert.deepEqual(await lire3D(publiee), [200, 200], "publication lisible, en plan comme en 3D");
+    const figee = await carteDuCalcul(publiee);
+    await d.getByRole("button", { name: "Révisions", exact: true }).click();
+    await deplierSection(d, "revisions");
+    await d.getByRole("button", { name: "Nouveau brouillon", exact: true }).click();
+    await d.getByLabel("Nom du diagramme").fill("Témoin suivant");
+    await d.getByRole("button", { name: "Enregistrer le brouillon", exact: true }).click();
+    await d.getByText("Brouillon enregistré", { exact: true }).waitFor();
+    await retirerUneCouche(d);
+    await preparer3D(d);
+    await vuePrete(d);
+    assert.deepEqual(await lire3D(publiee), [200, 200], "publication toujours lisible après la vue 3D d'un autre brouillon");
+    assert.notEqual((await carteDuCalcul((await revisionsDe("Témoin suivant"))[0])).carteId, figee.carteId, "carte neuve pour le second brouillon");
+    // Même règle pour tout écran qui le demanderait : modifier, renommer, archiver.
+    const { composition: contenu } = await ok("GET", `cartes/${figee.carteId}`);
+    for (const [methode, suite, corps] of [["PUT", "", { revisionAttendue: figee.revision, composition: contenu }],
+      ["PUT", "", { revisionAttendue: figee.revision, nom: "Autre nom" }], ["POST", "/archiver", {}]]) {
+      const r = await appel(methode, `cartes/${figee.carteId}${suite}`, corps);
+      assert.deepEqual([r.statut, r.corps.error], [409, "carte_figee"], "carte d'une publication : jamais modifiée");
+    }
+    assert.deepEqual(await lire3D(publiee), [200, 200], "publication intacte après les refus");
+    return { publication: "lisible en plan et en 3D après la préparation d'un autre brouillon", carteFigee: "modification, nom et archivage refusés" };
+  });
+
+  // Réponse perdue à l'enregistrement : dite inconnue, puis retrouvée à l'essai suivant, sans doublon ni conflit avec soi.
+  await lot("L06 réponse perdue", async () => {
+    const perdue = async (r) => { if (r.request().method() !== "POST") return r.fallback(); await r.fetch(); return r.abort(); };
+    const d = await ouvrirDiagramme(await troisCalques());
+    const nom = "Témoin sans réponse";
+    await d.getByLabel("Nom du diagramme").fill(nom);
+    try {
+      for (const attendues of [1, 2]) {
+        await page.route("**/geodata/api/diagrammes", perdue);
+        await preparer3D(d);
+        await d.locator("[data-gd-preparer-3d]").getByRole("alert").waitFor({ timeout: 60000 });
+        assert.match(await d.locator("[data-gd-preparer-3d]").getByRole("alert").innerText(), /Résultat inconnu/, "l'écran ne prétend pas que rien n'a changé");
+        assert.equal((await revisionsDe(nom)).length, attendues, "révision enregistrée malgré la réponse perdue");
+        if (attendues === 1) for (const [largeur, hauteur] of [[390, 844], [1280, 900]]) {
+          await page.setViewportSize({ width: largeur, height: hauteur });
+          await d.locator("[data-gd-preparer-3d]").getByRole("alert").scrollIntoViewIfNeeded();
+          await capturer(page, join(OUT, `gde-p118-fr${largeur}-preparer-inconnu.png`));
+        }
+        await page.unroute("**/geodata/api/diagrammes", perdue);
+        await preparer3D(d);
+        await vuePrete(d);
+        const revisions = await revisionsDe(nom);
+        assert.deepEqual([revisions.length, new Set(revisions.map((r) => r.id)).size], [attendues, 1], "même diagramme, même révision, aucun doublon");
+        if (attendues === 1) await retirerUneCouche(d);
+      }
+      // Publication sans réponse : l'essai suivant rend la publication déjà figée.
+      await page.route("**/geodata/api/diagrammes/*/publier", perdue);
+      await d.getByRole("button", { name: "Publier", exact: true }).click();
+      await d.getByRole("button", { name: "Confirmer la publication", exact: true }).click();
+      await d.getByRole("status").filter({ hasText: "Résultat inconnu" }).waitFor();
+      await page.unroute("**/geodata/api/diagrammes/*/publier", perdue);
+      await d.getByRole("button", { name: "Publier", exact: true }).click();
+      await d.getByRole("button", { name: "Confirmer la publication", exact: true }).click();
+      await d.getByText("Publication figée", { exact: true }).first().waitFor();
+      assert.deepEqual((await revisionsDe(nom)).map((r) => r.etat).sort(), ["brouillon", "brouillon", "publie"], "une seule publication");
+    } finally {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
+    return { reprise: "création, révision et publication retrouvées après une réponse perdue" };
+  });
+
+  // Une réponse perdue ne sert qu'au diagramme qu'elle visait : ni un autre diagramme ouvert ensuite, ni une copie.
+  await lot("L06 réponse perdue, autre diagramme", async () => {
+    const perdue = async (r) => { if (r.request().method() !== "POST") return r.fallback(); await r.fetch(); return r.abort(); };
+    const carte = await troisCalques();
+    let d;
+    const nommer = (nom) => d.getByLabel("Nom du diagramme").fill(nom);
+    const enregistrer = () => d.getByRole("button", { name: "Enregistrer le brouillon", exact: true }).click();
+    const enregistre = async () => { await enregistrer(); await d.getByText("Brouillon enregistré", { exact: true }).waitFor(); };
+    const perdre = async () => {
+      await page.route("**/geodata/api/diagrammes", perdue);
+      await enregistrer();
+      await d.getByRole("status").filter({ hasText: "Résultat inconnu" }).waitFor();
+      await page.unroute("**/geodata/api/diagrammes", perdue);
+    };
+    const revisions = async () => {
+      const bouton = d.getByRole("button", { name: "Révisions", exact: true });
+      if (await bouton.getAttribute("aria-pressed") !== "true") await bouton.click();
+      await deplierSection(d, "revisions");
+    };
+    const rouvrir = async (nom) => {
+      await revisions();
+      await d.getByRole("button", { name: "Rouvrir", exact: true }).click();
+      await d.locator(".gd-choix-revision").filter({ hasText: nom }).first().click();
+      const confirmer = d.getByRole("button", { name: "Confirmer le rechargement", exact: true });
+      const ouverte = d.getByText("Révision ouverte", { exact: true });
+      await confirmer.or(ouverte).first().waitFor();
+      if (await confirmer.isVisible()) await confirmer.click();
+      await ouverte.waitFor();
+      assert.equal(await d.getByLabel("Nom du diagramme").inputValue(), nom);
+    };
+    try {
+      for (const nom of ["Témoin Alpha", "Témoin Beta"]) {
+        await page.goto("about:blank");
+        d = await ouvrirDiagramme(carte);
+        await nommer(nom);
+        await enregistre();
+      }
+      const lire = async (nom) => (await revisionsDe(nom)).map((r) => [r.id, r.revision]);
+      const [[alpha]] = await lire("Témoin Alpha"), [[beta]] = await lire("Témoin Beta");
+      assert.notEqual(alpha, beta, "deux diagrammes distincts");
+      await rouvrir("Témoin Alpha");
+      await nommer("Témoin Alpha modifié");
+      await perdre();
+      await rouvrir("Témoin Beta");
+      await nommer("Témoin Beta modifié");
+      await enregistre();
+      assert.deepEqual(await lire("Témoin Beta modifié"), [[beta, 2]], "la révision suivante de Beta, pas d'Alpha");
+      await nommer("Témoin Beta encore");
+      await perdre();
+      await revisions();
+      await d.getByRole("button", { name: "Nouveau brouillon", exact: true }).click();
+      await nommer("Témoin copie");
+      await enregistre();
+      const [[copie, premiere], ...autres] = await lire("Témoin copie");
+      assert.deepEqual([premiere, autres.length, [alpha, beta].includes(copie)], [1, 0, false], "une copie reste une copie");
+      assert.deepEqual([await lire("Témoin Alpha modifié"), await lire("Témoin Beta encore")], [[[alpha, 2]], [[beta, 3]]], "révisions sans réponse gardées chez leur diagramme");
+    } finally {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
+    return { autreDiagramme: "révision suivante chez le bon diagramme", copie: "nouveau diagramme, révision 1" };
+  });
+
+  // GDE-L13 (D1) : mesures de l'axonométrie avant et après éclatement, réglé dans l'écran. Aucun seuil : une mesure absente
+  //                reste `null`, seules des égalités vraies par construction (géométrie inchangée) sont exigées.
+  await lot("L13 mesures", async () => {
+    await revisionAnalytique();
+    const d = await rouvrir(NOM_ANALYTIQUE);
+    await d.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonométrie", exact: true }).click();
+    await d.locator("canvas.gd-diagramme-canevas").waitFor();
+    await page.waitForFunction(() => window.fadiMesuresDiagramme?.rendus.length > 0);
+    const cdp = await page.context().newCDPSession(page);
+    const arrondi = (n) => Math.round(n * 100) / 100;
+    const mediane = (l) => l.length ? arrondi([...l].sort((a, b) => a - b)[Math.floor(l.length / 2)]) : null;
+    /** Trente images demandées par la navigation (aller et retour de rotation), puis les compteurs de la dernière. */
+    const mesurer = async () => {
+      // Les deux états sont cadrés : un calque écarté hors de la vue ne serait pas dessiné et fausserait la comparaison.
+      await d.getByRole("button", { name: "Cadrer", exact: true }).click();
+      const m = await page.evaluate(async () => {
+        const image = () => new Promise((ok) => requestAnimationFrame(() => ok()));
+        const m = window.fadiMesuresDiagramme;
+        m.rendus.length = 0;
+        const boutons = [...document.querySelectorAll("[data-gd-axonometrie] .gd-axonometrie-scene button")].slice(0, 2);
+        for (let i = 0; i < 30; i++) { boutons[i % 2].click(); await image(); await image(); }
+        return { appelsDessin: m.appels, triangles: m.triangles, rendus: [...m.rendus] };
+      });
+      assert.ok(m.rendus.length > 0 && m.appelsDessin > 0 && m.triangles > 0, "l'axonométrie dessine");
+      await cdp.send("HeapProfiler.collectGarbage");
+      const { usedSize } = await cdp.send("Runtime.getHeapUsage");
+      return { appelsDessin: m.appelsDessin, triangles: m.triangles, rendus: m.rendus.length, renduMedianMs: mediane(m.rendus), memoireMo: arrondi(usedSize / 1e6) };
+    };
+    const eclatement = d.locator("[data-gd-eclatement]");
+    await deplierSection(d, "presentation");
+    const rassemble = await mesurer();
+    await eclatement.getByLabel("Espacement de présentation (m)").fill("10");
+    // Trames pendant l'animation : intervalles entre deux images du navigateur, du clic à dix images sans nouveau rendu.
+    const trames = page.evaluate(() => new Promise((ok) => {
+      const m = window.fadiMesuresDiagramme, bouton = document.querySelector("[data-gd-eclatement] button");
+      m.rendus.length = 0;
+      const intervalles = [];
+      let avant = null, vus = 0, calmes = 0;
+      const suivre = (t) => {
+        if (avant !== null && m.rendus.length > vus) intervalles.push(t - avant);
+        avant = t;
+        calmes = m.rendus.length > vus || vus === 0 ? 0 : calmes + 1;
+        vus = m.rendus.length;
+        if (calmes < 10) requestAnimationFrame(suivre); else ok(intervalles);
+      };
+      bouton.click();
+      requestAnimationFrame(suivre);
+    }));
+    const intervalles = await trames;
+    await eclatement.getByRole("status").filter({ hasText: "Calques écartés" }).waitFor();
+    assert.ok(intervalles.length > 1, "éclatement animé");
+    const ecarte = await mesurer();
+    assert.equal(ecarte.triangles, rassemble.triangles, "éclater ne change pas la géométrie");
+    assert.equal(ecarte.appelsDessin, rassemble.appelsDessin, "éclater ne change pas le nombre d'appels de dessin");
+    await d.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Plan", exact: true }).click();
+    await page.waitForFunction(() => window.fadiMesuresDiagramme === undefined);
+    await cdp.detach();
+    rapport.mesures = { banc: "Chromium, dessin logiciel (SwiftShader), 1280 × 900", rassemble, ecarte,
+      animation: { images: intervalles.length, trameMedianeMs: mediane(intervalles), trameMaxMs: arrondi(Math.max(...intervalles)) },
+      note: "mesurées par dessin logiciel, sans seuil ; vraie carte graphique non évaluée" };
+    return { note: "mesures écrites dans le rapport" };
+  });
+
+  // GDE-L13 (D2) : lecture annulée, résultat périmé, panne dite puis reprise, retour en 3D sans nouvel appel.
+  await lot("L13 robustesse", async () => {
+    const rev = await revisionAnalytique();
+    const d = await rouvrir(NOM_ANALYTIQUE);
+    const mode = (nom) => d.locator("[data-gd-modes-apercu]").getByRole("button", { name: nom, exact: true });
+    const canvas = d.locator("canvas.gd-diagramme-canevas"), plan = d.locator("svg[role=img]").first();
+    await plan.waitFor();
+    const adresse = new RegExp(`/geodata/api/diagrammes/${rev.id}/${rev.revision}/axonometrie$`);
+    let demandes = 0, traiter;
+    const prochaine = () => { let recue; const attente = new Promise((r) => { recue = r; }); traiter = (route) => recue(route); return attente; };
+    await page.route(adresse, (route) => { demandes++; return traiter ? traiter(route) : route.continue(); });
+    try {
+      // Lecture annulée : retour au Plan pendant la lecture, la demande est abandonnée par le navigateur.
+      const premiere = prochaine();
+      await mode("Axonométrie").click();
+      const retenue = await premiere;
+      const abandon = page.waitForEvent("requestfailed", (q) => adresse.test(q.url()));
+      await mode("Plan").click();
+      await abandon;
+      assert.equal(await canvas.count(), 0, "lecture annulée : aucune vue 3D");
+      assert.ok(await plan.isVisible(), "lecture annulée : le plan reste affiché");
+      // Résultat périmé : la réponse retenue arrive après une nouvelle demande ; elle n'est jamais montrée.
+      const seconde = prochaine();
+      await mode("Axonométrie").click();
+      const courante = await seconde;
+      await retenue.fulfill({ status: 500, json: { error: "perime", message: "Réponse périmée" } }).catch(() => {});
+      assert.equal(await d.locator("[data-gd-echec-3d]").count(), 0, "réponse périmée jamais affichée");
+      await d.getByRole("status").filter({ hasText: "Ouverture de la vue 3D" }).waitFor();
+      // Panne du calcul : dite, avec une reprise ; aucun ancien dessin 3D.
+      await courante.fulfill({ status: 500, json: { error: "internal_error", message: "Erreur interne" } });
+      const panne = d.locator("[data-gd-echec-3d]");
+      await panne.waitFor();
+      assert.equal(await canvas.count(), 0, "panne : aucune vue 3D");
+      assert.ok(await plan.isVisible(), "panne : le plan reste affiché");
+      traiter = undefined;
+      await panne.getByRole("button", { name: "Réessayer", exact: true }).click();
+      await canvas.waitFor();
+      // Même révision : Plan puis Axonométrie reprennent la lecture reçue.
+      const avant = demandes;
+      await mode("Plan").click();
+      await canvas.waitFor({ state: "detached" });
+      await mode("Axonométrie").click();
+      await canvas.waitFor();
+      await page.waitForFunction(() => window.fadiMesuresDiagramme?.rendus.length > 0);
+      assert.equal(demandes, avant, "même révision : aucun nouvel appel");
+      return { demandes, note: "annulation, réponse périmée, panne puis reprise, retour en 3D sans nouvel appel" };
+    } finally {
+      await page.unroute(adresse);
+    }
   });
 
   // L07 : éclaté 0 → espacement → 0, par le modèle pur et par l'export GLB du serveur (géométrie inchangée).
   await lot("L07 éclaté", async () => {
     const rev = await revisionAnalytique();
-    const rangs = carteAnalytique.couches.map((_, i) => i);
+    const rangs = carteVectorielle.couches.map((_, i) => i);
     const ESPACEMENT = 100;
     assert.deepEqual(decalagesEclates(rangs, 0), rangs.map(() => 0));
     assert.deepEqual(decalagesEclates(rangs, ESPACEMENT), rangs.map((r) => r * ESPACEMENT));
@@ -564,14 +999,30 @@ try {
     const [lz, le] = [lireConteneurGlb(zero), lireConteneurGlb(ecarte)];
     assert.equal(sha(Buffer.from(le.bin)), sha(Buffer.from(lz.bin)), "géométrie et mesures identiques (tampon binaire)");
     const calques = (lu) => lu.json.nodes.filter((n) => n.extras?.coucheId && !n.extras?.objetId);
-    // Seul le décalage vertical des calques est comparé, sans écrire de valeur de position dans le rapport.
+    // Décalages comparés, sans écrire de valeur de position dans le rapport : les horizontaux par égalité, message fixe.
+    const horizontal = (lu) => calques(lu).map((n) => [n.extras.coucheId, n.translation?.[0] ?? 0, n.translation?.[1] ?? 0]);
+    assert.ok(JSON.stringify(horizontal(lz)) === JSON.stringify(horizontal(le)), "éclater ne déplace aucun calque à l'horizontale");
     assert.ok(calques(lz).every((n) => (n.translation?.[2] ?? 0) === 0), "espacement 0 : aucun décalage vertical");
     assert.ok(calques(le).every((n) => n.translation?.[2] === n.extras.rang * ESPACEMENT), "décalage vertical = rang × espacement");
     assert.equal(le.json.nodes[0].extras.espacementM, ESPACEMENT, "espacement relu dans le GLB");
-    return { espacementM: ESPACEMENT, calques: calques(le).length, empreinteGeometrie: sha(Buffer.from(lz.bin)),
-      nonEvalue: ["espacement « maximal » : aucune borne haute n'est déclarée par le contrat, valeur de recette 100 m",
-        "réglage d'éclatement de l'interface : non manipulé, seuls le modèle pur et l'export du serveur sont comparés",
-        "translations horizontales des nœuds GLB : non comparées (seul l'axe vertical l'est)"] };
+    // Borne haute : le contrat n'en déclare pas, la seule limite est celle du dessin (nombres à simple précision). Au-delà,
+    // l'écran refuse, le dit même section pliée, garde la vue, puis reprend avec un espacement admis.
+    const d = await rouvrir(NOM_ANALYTIQUE);
+    await d.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonométrie", exact: true }).click();
+    await d.locator("canvas.gd-diagramme-canevas").waitFor();
+    await deplierSection(d, "presentation");
+    const reglage = d.locator("[data-gd-eclatement]"), avis = "Cet espacement dépasse la capacité de rendu de l’aperçu.";
+    await reglage.getByRole("spinbutton").fill("1e39");
+    await reglage.getByRole("button", { name: "Éclater", exact: true }).click();
+    await reglage.getByRole("status").filter({ hasText: avis }).waitFor();
+    const section = d.locator('[data-gd-section="presentation"] > summary');
+    await section.click();
+    assert.ok((await section.innerText()).includes(avis), "refus visible dans le résumé, section pliée");
+    assert.ok(await d.locator("canvas.gd-diagramme-canevas").isVisible(), "espacement refusé : la vue reste affichée");
+    await section.click();
+    await reglage.getByRole("spinbutton").fill(String(ESPACEMENT));
+    await reglage.getByRole("status").filter({ hasText: "Calques écartés" }).waitFor();
+    return { espacementM: ESPACEMENT, calques: calques(le).length, empreinteGeometrie: sha(Buffer.from(lz.bin)), refusAuDela: "capacité de rendu" };
   });
 
   // L08 : repère illustratif conservé à la réouverture ; une valeur mesurée sans indicateur déclaré est refusée.
@@ -656,10 +1107,139 @@ try {
     assert.equal(t.chapitreVoisin(tl, 0.5, "suivant"), null, "rien après le dernier chapitre");
     assert.equal(t.chapitreVoisin(tl, 0.5, "precedent"), 0, "chapitre précédent au clavier");
     assert.equal(t.chapitreVoisin(tl, 0, "precedent"), null, "rien avant le premier");
-    return { note: "modèle pur : pas, mouvement réduit et accès aux chapitres ; P.118 sans timeline : aucun lecteur affiché (L06)",
-      nonEvalue: ["caméra, clavier et toucher dans le lecteur sur une timeline P.118 enregistrée : aucune révision P.118 n'en porte",
-        "animation jouée : aucune ; éclatement pendant l'animation et absence de requête de calcul pendant l'animation non observés",
-        "chapitres au clavier dans l'interface : seule la fonction pure chapitreVoisin est contrôlée"] };
+
+    // Récit de démonstration du manifeste, enregistré avec le diagramme puis lu dans l'écran.
+    const timeline = jeu.recit.chapitres.map(({ fiches: f, ...c }) => ({ ...c, couches: f.map(id) }));
+    assert.ok(timeline.every((c) => c.titre.startsWith("Démonstration")), "récit marqué « Démonstration »");
+    const rev = await enregistrerAnalytique(jeu.recit.nom, timeline);
+    assert.deepEqual((await ok("GET", `diagrammes/${rev.id}/${rev.revision}`)).definition.presentation.timeline, timeline, "récit relu tel qu'enregistré");
+    const d = await rouvrir(jeu.recit.nom);
+    await d.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonométrie", exact: true }).click();
+    const recit = d.locator("[data-gd-recit]");
+    await recit.waitFor();
+    // Sections pliées par défaut, avec leur résumé ; les boutons de lecture restent visibles.
+    assert.equal(await d.locator("[data-gd-axonometrie] details[data-gd-section][open]").count(), 0, "sections du récit pliées par défaut");
+    // Légende pliée, avec son compte ; les attributions des données restent visibles ; un long calque reste replié dedans.
+    const legende = d.locator('[data-gd-section="legende"]');
+    assert.match(await legende.locator(":scope > summary").innerText(), /\d calques · [\d\s]+ entrées/, "légende résumée");
+    assert.ok(await d.locator("[data-gd-attributions]").isVisible(), "attributions visibles, légende pliée");
+    await deplierSection(d, "legende");
+    assert.ok(await legende.locator("[data-gd-legende-pliee]").count() > 0, "un calque de plus de six entrées est replié");
+    assert.equal(await legende.locator("[data-gd-legende-pliee][open]").count(), 0, "calques longs pliés par défaut");
+    await legende.scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-fr1280-legende.png"));
+    await legende.locator(":scope > summary").click();
+    assert.ok(await recit.locator("[data-gd-lecture]").isVisible(), "lecture visible, sections pliées");
+    await capturer(page, join(OUT, "gde-p118-fr1280-recit-plie.png"));
+    await deplierSection(d, "progression", "chapitres", "calques-visibles");
+    const appels = [];
+    const relever = (q) => { if (/\/geodata\/api\/(decoupages|diagrammes)/.test(q.url())) appels.push(q.method()); };
+    page.on("request", relever);
+    try {
+      assert.deepEqual(await recit.locator(".gd-chapitres button span").allTextContents(), timeline.map((c) => c.titre));
+      assert.equal(await recit.getByText(/gdcou_|gdver_/).count(), 0, "aucun identifiant technique dans le récit");
+      const progression = () => recit.locator("input[type=range]").inputValue().then(Number);
+      const compteur = (n) => recit.locator("[data-gd-compteur]").filter({ hasText: `Chapitre ${n} sur ${timeline.length}` }).waitFor();
+      const noms = recit.locator("[data-gd-calque-visible]");
+      await compteur(1);
+      assert.deepEqual(await noms.allTextContents(), [couches.get(jeu.recit.chapitres[0].fiches[0]).titre], "calque du premier chapitre, par son nom");
+      // Chapitres au clavier.
+      const actionner = async (cible) => { await cible.focus(); await page.keyboard.press("Enter"); };
+      await actionner(recit.getByRole("button", { name: "Suivant", exact: true }));
+      await compteur(2);
+      assert.equal(await noms.count(), 2);
+      await actionner(recit.getByRole("button", { name: "Précédent", exact: true }));
+      await compteur(1);
+      await actionner(recit.locator(".gd-chapitres button").nth(1));
+      await compteur(2);
+      await actionner(recit.getByRole("button", { name: "Début", exact: true }));
+      assert.equal(await progression(), 0);
+      // Lecture, pause, puis mouvement réduit.
+      const lecture = recit.locator("[data-gd-lecture]");
+      await page.evaluate(() => { window.fadiMesuresDiagramme.rendus.length = 0; });
+      await lecture.click();
+      await page.waitForFunction(() => Number(document.querySelector("[data-gd-recit] input[type=range]").value) > 0.05);
+      await lecture.filter({ hasText: "Mettre en pause" }).click();
+      await lecture.filter({ hasText: "Lire" }).waitFor();
+      const arret = await progression();
+      assert.ok(arret > 0 && arret < 1, "pause en cours de lecture");
+      assert.ok(await page.evaluate(() => window.fadiMesuresDiagramme.rendus.length) > 1, "la lecture dessine des images");
+      await page.evaluate(() => new Promise((fini) => { let n = 0; const image = () => ++n < 10 ? requestAnimationFrame(image) : fini(); requestAnimationFrame(image); }));
+      assert.equal(await progression(), arret, "en pause, plus aucun mouvement");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await recit.getByText("Mouvement réduit. Accès direct sans transition.", { exact: true }).waitFor();
+      await lecture.click();
+      await compteur(timeline.length);
+      assert.equal(await progression(), 1, "mouvement réduit : accès direct à la fin");
+      await capturer(page, join(OUT, "gde-p118-fr1280-recit.png"));
+      await recit.getByRole("button", { name: "Vue initiale", exact: true }).click();
+      await recit.locator("[data-gd-compteur]").waitFor({ state: "detached" });
+    } finally {
+      page.off("request", relever);
+      await page.emulateMedia({ reducedMotion: null });
+    }
+    assert.deepEqual(appels, [], "aucun calcul ni lecture pendant le récit");
+    // Même récit au toucher, sur un écran tactile de téléphone.
+    const contexteTactile = await navigateur.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true,
+      storageState: await page.context().storageState() });
+    try {
+      const mobile = await contexteTactile.newPage();
+      mobile.setDefaultTimeout(30000);
+      const t = await rouvrir(jeu.recit.nom, mobile);
+      await t.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonométrie", exact: true }).tap();
+      const lecteur = t.locator("[data-gd-recit]");
+      const chapitre = (n) => lecteur.locator("[data-gd-compteur]").filter({ hasText: `Chapitre ${n} sur ${timeline.length}` }).waitFor();
+      await chapitre(1);
+      await lecteur.scrollIntoViewIfNeeded();
+      await capturer(mobile, join(OUT, "gde-p118-fr390-recit-plie.png"));
+      await lecteur.locator('[data-gd-section="chapitres"] > summary').tap();
+      await lecteur.locator(".gd-chapitres button").nth(1).tap();
+      await chapitre(2);
+      await lecteur.getByRole("button", { name: "Début", exact: true }).tap();
+      await chapitre(1);
+      await lecteur.locator('[data-gd-section="progression"] > summary').tap();
+      const curseur = lecteur.getByRole("slider");
+      await curseur.tap();
+      const milieu = Number(await curseur.inputValue());
+      assert.ok(milieu > 0.4 && milieu < 0.6, "curseur au toucher : milieu de la progression");
+      await lecteur.locator("[data-gd-lecture]").tap();
+      await mobile.waitForFunction((avant) => Number(document.querySelector("[data-gd-recit] input[type=range]").value) > avant, milieu);
+      await lecteur.locator("[data-gd-lecture]").filter({ hasText: "Mettre en pause" }).tap();
+      await lecteur.locator("[data-gd-lecture]").filter({ hasText: "Lire" }).waitFor();
+      assert.equal(await t.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "récit au toucher : aucun débordement à 390 px");
+      await capturer(mobile, join(OUT, "gde-p118-fr390-recit.png"));
+    } finally {
+      await contexteTactile.close();
+    }
+    // Actualiser les sources avec une composition sans les provinces : les chapitres touchés sont nommés avant le geste, qui
+    // s'annule ; confirmé, il garde le reste du récit. Avec tous ses calques, le récit reste entier et rien n'est annoncé.
+    const complete = await rouvrir(jeu.recit.nom);
+    await complete.getByRole("button", { name: "Actualiser les sources" }).click();
+    await complete.getByRole("button", { name: "Confirmer l’actualisation" }).waitFor();
+    assert.equal(await complete.locator("[data-gd-perte-recit]").count(), 0, "aucune perte annoncée quand les calques restent");
+    const reduite = await ok("POST", "cartes", { nom: "GDE P.118 · sans provinces", composition: { ...carteVectorielle, couches: carteVectorielle.couches.filter((k) => k.coucheId !== prov) } });
+    await page.goto("about:blank");
+    const partielle = await rouvrir(jeu.recit.nom, page, reduite);
+    await partielle.getByRole("button", { name: "Actualiser les sources" }).click();
+    const perte = partielle.locator("[data-gd-perte-recit]");
+    await perte.waitFor();
+    assert.deepEqual(await perte.locator("li").allTextContents(), timeline.map((c) => c.titre), "chapitres touchés, nommés avant le geste");
+    // Couches nommées même quand la révision n'est pas lue par l'aperçu ; identifiants seulement sous « Références techniques ».
+    const listes = partielle.locator('[data-gd-section="revisions"]');
+    await page.waitForFunction(() => !document.querySelector('[data-gd-section="revisions"]')?.innerText.includes("Lecture de la couche"));
+    const lisible = await listes.innerText();
+    for (const k of carteVectorielle.couches) assert.ok(lisible.includes([...couches.values()].find((c) => c.coucheId === k.coucheId).titre), "couche nommée");
+    assert.doesNotMatch(lisible, /gdcou_|gdver_/, "aucun identifiant technique hors de la section pliée");
+    await perte.scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-fr1280-recit-perte.png"));
+    await partielle.getByRole("button", { name: "Ne pas actualiser" }).click();
+    await perte.waitFor({ state: "detached" });
+    assert.ok(await partielle.getByText("Révision ouverte", { exact: true }).isVisible(), "geste annulé : la révision reste ouverte");
+    await partielle.getByRole("button", { name: "Actualiser les sources" }).click();
+    await partielle.getByRole("button", { name: "Confirmer l’actualisation" }).click();
+    await partielle.locator("[data-gd-recit-garde]").waitFor();
+    return { note: "récit de démonstration enregistré et relu ; lecture, pause, chapitres au clavier et au toucher, mouvement réduit dans l'écran ; chapitres touchés dits avant l'actualisation",
+      chapitres: timeline.length };
   });
 
   // L11 : export GLB relu (identifiants et calques égaux à la lecture 3D) ; raster visible refusé avec son motif.
@@ -686,9 +1266,28 @@ try {
     const refus = await ok("POST", `diagrammes/${avecRaster.id}/${avecRaster.revision}/exports`, { format: "glb", espacementM: 0 });
     assert.equal(refus.etat, "refuse");
     assert.deepEqual(refus.refus.map((x) => x.coucheId), [id("copernicus-dem-mar-altitude")], "seul le raster bloque, avec son motif");
-    return { objets: ids.length, calques: calques.length, octets: lu.bin?.length ?? 0, refusRaster: refus.refus[0].motif,
-      nonEvalue: ["refus sur droit d'export négatif : aucune fiche réelle du jeu P.118 ne le porte",
-        "réglage d'éclatement de l'interface avant export : non manipulé ; translations des nœuds non comparées"] };
+    // Éclatement réglé dans l'écran, puis export : l'espacement demandé au serveur est celui de l'écran.
+    const d = await rouvrir(NOM_ANALYTIQUE);
+    await d.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonométrie", exact: true }).click();
+    await d.locator("canvas.gd-diagramme-canevas").waitFor();
+    await deplierSection(d, "presentation");
+    await d.getByLabel("Espacement de présentation (m)").fill("100");
+    await d.locator("[data-gd-eclatement]").getByRole("button", { name: "Éclater", exact: true }).click();
+    const demandeGlb = page.waitForRequest((q) => q.method() === "POST" && /\/diagrammes\/[^/]+\/\d+\/exports$/.test(q.url()));
+    await d.locator("[data-gd-commande-glb]:not([disabled])").click();
+    await d.locator('[data-gd-export-verdict="autorise"]').waitFor();
+    assert.equal((await demandeGlb).postDataJSON().espacementM, 100, "espacement de l'écran transmis à l'export");
+    // Droit d'export refusé : aucune fiche réelle du jeu ne le porte. Une fiche de recette reprend les contours des communes,
+    // avec ce seul droit refusé ; elle n'est importée que dans la base jetable, par la même chaîne administrative.
+    const refusee = await importerSansExport();
+    const revSansExport = await enregistrerAnalytique("P.118 · droit d'export refusé", undefined,
+      { ...carteVectorielle, couches: [...carteVectorielle.couches, { coucheId: refusee.coucheId, versionId: refusee.versionId, style: { mode: "categories" },
+        opacite: 1, filtre: null, visible: true }] });
+    const refusDroit = await ok("POST", `diagrammes/${revSansExport.id}/${revSansExport.revision}/exports`, { format: "glb", espacementM: 0 });
+    assert.equal(refusDroit.etat, "refuse", "droit d'export refusé : aucun fichier");
+    assert.equal(refusDroit.fichier, null);
+    assert.deepEqual(refusDroit.refus.map((x) => x.coucheId), [refusee.coucheId], "seul le calque au droit refusé bloque");
+    return { objets: ids.length, calques: calques.length, octets: lu.bin?.length ?? 0, refusRaster: refus.refus[0].motif, refusDroit: refusDroit.refus[0].motif, espacementEcranM: 100 };
   });
 
   // ── EN 390 : diagramme P.118 et refus d'export en anglais, sans débordement ──
@@ -704,15 +1303,71 @@ try {
     await d.locator("aside").first().scrollIntoViewIfNeeded();
     await capturer(page, join(OUT, "gde-p118-en390-calques.png"));
     await d.getByRole("button", { name: "Revisions", exact: true }).click();
+    await deplierSection(d, "revisions");
     await d.getByRole("button", { name: "Reopen", exact: true }).click();
-    await d.locator(".gd-choix-revision").filter({ hasText: "Frozen publication" }).first().click();
+    await d.locator(".gd-choix-revision").filter({ hasText: "Frozen publication", hasNotText: /Témoin/ }).first().click();
     await d.getByText("Revision opened", { exact: true }).waitFor();
     await d.locator("[data-gd-exporter-diagramme]").click();
     await d.locator('[data-gd-export-verdict="refuse"]').waitFor();
     assert.match(await d.locator("[data-gd-export-verdict]").innerText(), /Export refused\.[\s\S]*Raster layer/);
     assert.equal(await d.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "aucun débordement à 390 px");
     await capturer(page, join(OUT, "gde-p118-en390-export-refus.png"));
-    return { note: "textes traduits, aucun débordement" };
+    // Vue 3D à préparer, calque bloquant : textes anglais, sans débordement, à 390 et 1280.
+    await page.goto("about:blank"); // seule l'ancre change : l'application ne rouvrirait pas la carte
+    const bloque = await ouvrirDiagramme(carteEcran);
+    await bloque.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonometric", exact: true }).click();
+    const aPreparer = bloque.locator('[data-gd-preparer-3d="bloque"]');
+    await aPreparer.getByRole("button", { name: "Open Layers" }).waitFor();
+    await deplierSection(aPreparer, "calques-a-decouper");
+    assert.match(await aPreparer.innerText(), /Layers to clip[\s\S]*ready of[\s\S]*Image or terrain: not clipped/);
+    for (const [largeur, hauteur] of [[1280, 900], [390, 844]]) {
+      await page.setViewportSize({ width: largeur, height: hauteur });
+      assert.equal(await bloque.evaluate((el) => el.scrollWidth <= el.clientWidth), true, `préparation : aucun débordement à ${largeur} px`);
+      await aPreparer.scrollIntoViewIfNeeded();
+      await capturer(page, join(OUT, `gde-p118-en${largeur}-preparer-bloque.png`));
+    }
+    // Enregistrement sans réponse : même message en anglais, à 1280 et 390.
+    const temoin = await troisCalques();
+    await page.goto("about:blank");
+    const muet = await ouvrirDiagramme(temoin);
+    await muet.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonometric", exact: true }).click();
+    const sansReponse = async (r) => (r.request().method() === "POST" ? r.abort() : r.fallback());
+    await page.route("**/geodata/api/diagrammes", sansReponse);
+    await muet.locator(".gd-preparer-3d-geste").click();
+    const inconnu = muet.locator("[data-gd-preparer-3d]").getByRole("alert");
+    await inconnu.waitFor({ timeout: 60000 });
+    assert.match(await inconnu.innerText(), /^Unknown result: /);
+    for (const [largeur, hauteur] of [[1280, 900], [390, 844]]) {
+      await page.setViewportSize({ width: largeur, height: hauteur });
+      assert.equal(await muet.evaluate((el) => el.scrollWidth <= el.clientWidth), true, `résultat inconnu : aucun débordement à ${largeur} px`);
+      await inconnu.scrollIntoViewIfNeeded();
+      await capturer(page, join(OUT, `gde-p118-en${largeur}-preparer-inconnu.png`));
+    }
+    await page.unroute("**/geodata/api/diagrammes", sansReponse);
+    await page.goto("about:blank");
+    await ouvrirDiagramme();
+    if (!timelinePresente) return { note: "textes traduits, aucun débordement" };
+    // Récit de démonstration en anglais : commandes traduites, chapitres (donnée) tels qu'écrits, sans débordement.
+    await d.getByRole("button", { name: "Revisions", exact: true }).click();
+    await deplierSection(d, "revisions");
+    await d.getByRole("button", { name: "Reopen", exact: true }).click();
+    await d.locator(".gd-choix-revision").filter({ hasText: jeu.recit.nom }).first().click();
+    await d.getByText("Revision opened", { exact: true }).waitFor();
+    await d.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonometric", exact: true }).click();
+    const recit = d.locator("[data-gd-recit]");
+    await recit.getByRole("button", { name: "Play", exact: true }).waitFor();
+    assert.deepEqual(await recit.locator(".gd-chapitres button span").allTextContents(), jeu.recit.chapitres.map((c) => c.titre));
+    assert.equal(await d.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "récit : aucun débordement à 390 px");
+    await recit.scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-en390-recit-plie.png"));
+    await deplierSection(d, "legende");
+    await d.locator('[data-gd-section="legende"]').scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-en390-legende.png"));
+    await deplierSection(d, "progression", "chapitres", "calques-visibles", "presentation");
+    assert.equal(await d.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "récit déplié : aucun débordement à 390 px");
+    await recit.scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-en390-recit.png"));
+    return { note: "textes traduits, aucun débordement, récit compris" };
   });
 
   rapport.erreursPage = erreurs;

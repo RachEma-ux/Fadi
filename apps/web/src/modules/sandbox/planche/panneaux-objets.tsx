@@ -2175,8 +2175,8 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
         {t("planche.infomodele.accrochage-angle")}
         <ChampDecimal disabled={lecture} valeur={brouillon.accrochageAngle ?? null} onValeur={(v) => setBrouillon({ ...brouillon, accrochageAngle: v })} data-planche-accrochage-angle />
       </label>
-      {refusAccrochage && <p className="planche-info-note" role="alert" data-planche-accrochage-refus>{refusAccrochage}</p>}
       </>)}
+      {refusAccrochage && <p className="planche-info-note" role="alert" data-planche-accrochage-refus>{refusAccrochage}</p>}
       {parametres}
       {/* Cas 2, lot 2 (n° 83) : ressaut maximal saisi avec sa source ; aucun seuil fourni par Fadi. */}
       <SectionPliable nom="ressaut" titre={t("planche.ressaut.titre")} alerte={ressautSansSource}

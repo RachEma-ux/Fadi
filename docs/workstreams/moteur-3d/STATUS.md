@@ -11,6 +11,14 @@ Mis à jour : 2026-12-21 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
+## GDE-L06, vue 3D préparée depuis l'écran (22.12.2026)
+
+- **Codé, non fusionné** : encadré de préparation, carte de référence unique et reprise, calques bloquants nommés, échec dit tel quel. Recette `gde-p118.mjs` sur base jetable locale : 15 vérifiés, 2 partiels (L08, L09), 0 échec ; la CI fait foi. [Fiche](GDE-L06-VUE-3D-ECRAN.md)
+
+## GDE-L13, fin du démonstrateur P.118 (22.12.2026)
+
+- **Codé, non fusionné** : mesures de l'axonométrie, robustesse, récit de démonstration, partiels levés, sections du récit et légende pliées par défaut (visa), récit gardé quand la preuve est à refaire. Recette `gde-p118.mjs` sur base jetable locale : 14 vérifiés, 3 partiels (L06, L08, L09), 0 échec ; la CI fait foi. Vraie carte graphique non évaluée. [Fiche](GDE-L13-FIN-P118.md)
+
 ## GDE-L13b, lots L06 à L11 sur P.118 (22.12.2026)
 
 - Recette `gde-p118.mjs` : emplacements « à compléter » remplacés par des contrôles écrits, joués sur base locale le 22.12 : 9 vérifiés, 6 partiels, 0 échec (axonométrie, éclaté, repères, catalogue, lecteur de timeline, GLB) ; état `partiel` pour ce qui ne peut être prouvé sur ce jeu, nommé. L08 lit la preuve du serveur ; sélection gardée en Plan (défaut d'écran corrigé). [Fiche](GDE-L13b-P118.md)
@@ -28,6 +36,7 @@ Mis à jour : 2026-12-21 (UTC).
 
 ## K1, contrat GeoData → Atelier / Planche : fiche de clôture (20.12.2026)
 
+- **Codé, non fusionné (22.12.2026, K1-R)** : comparaison emplacement / nord / ±0,00 / système vertical (`comparaison-k1.ts`), relief partiel (`raccord-k1.ts`), garde `k1-cloture.test.mjs` 4/4 resserrée au producteur et au lecteur nommés ; recette `k1-raccord.mjs`. Section « Terrain du site » retirée de l'Atelier (aucune position déclarée), gardée dans la Planche ; recette `a10-terrain-scenes.mjs` adaptée.
 - **Intégré, non fusionné** : [fiche K1](K1-CLOTURE.md) et garde `k1-cloture.test.mjs` (4/4). Aucun changement de produit.
 
 ## GDE-L09.0, sources qualifiables des 36 familles (20.12.2026)

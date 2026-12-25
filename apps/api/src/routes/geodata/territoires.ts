@@ -15,6 +15,7 @@
  */
 import { Router } from "express";
 import { erreur, requete, VERSION_SOURCE_PRIX_AUTORISEE } from "../../lib/geodata/acces.js";
+import { nombreDemande } from "../../lib/geodata/nombre-demande.js";
 
 export const territoiresRouter = Router();
 
@@ -55,8 +56,8 @@ territoiresRouter.get("/territoires/contours-pays", async (_req, res) => {
 });
 
 territoiresRouter.get("/territoires/point", async (req, res) => {
-  const lon = typeof req.query["lon"] === "string" ? Number(req.query["lon"]) : NaN;
-  const lat = typeof req.query["lat"] === "string" ? Number(req.query["lat"]) : NaN;
+  const lon = nombreDemande(req.query["lon"]);
+  const lat = nombreDemande(req.query["lat"]);
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) {
     return erreur(res, 400, "invalid_input", "Coordonnées lon / lat attendues (WGS 84).");
   }
@@ -74,7 +75,7 @@ const emprise = "json_build_array(ST_XMin(e), ST_YMin(e), ST_XMax(e), ST_YMax(e)
  */
 territoiresRouter.get("/territoires/:pays/point", async (req, res) => {
   const pays = req.params.pays;
-  const lon = Number(req.query["lon"]), lat = Number(req.query["lat"]);
+  const lon = nombreDemande(req.query["lon"]), lat = nombreDemande(req.query["lat"]);
   if (!PAYS.test(pays)) return erreur(res, 400, "invalid_input", "Pays invalide.");
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) return erreur(res, 400, "invalid_input", "Coordonnées lon / lat attendues (WGS 84).");
   const unites = await requete<{ pays: string; code: string; nom: string; rang: number; versionId: string; coucheId: string }>(

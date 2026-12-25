@@ -4,6 +4,7 @@ import type { ProjectionsSourceRecues, RegistreSourcesRecu, SourceRegistreRecue 
 import { BoutonRetenir } from "./BoutonRetenir";
 import { NaturesReference } from "./NaturesReference";
 import { PastilleEtat } from "./PastilleEtat";
+import { SommairePliable } from "../SommairePliable";
 import { messagesDonnee as m } from "./donnee/messages";
 import "./fiche-donnee.css";
 
@@ -121,13 +122,22 @@ export function FicheDonnee({
         {!qualification && !fiche.action && <p>{m.nonEvalue}</p>}
       </div>
     </div>
+    {/* Rien à déplier sans version à consulter : la raison se lit directement. */}
+    {!publications.length ? <div className="gd-fd-qualite" data-gd-qualite>
+      <h4>{m.qualite}</h4><p>{matrice ? m.qualiteSansVersion : m.qualiteNonLue}</p>
+    </div> : <details className="gd-fd-qualite" data-gd-qualite>
+      <SommairePliable titre={m.qualite} resume={publications.some((version) => version.precision) ? m.qualiteDeclaree : m.qualiteNonDeclaree} />
+      {publications.map((version) => <div key={version.versionId}>
+        <strong translate="no">{version.titre}</strong>
+        {version.precision ? <p translate="no">{version.precision}</p> : <p>{m.qualiteNonDeclaree}</p>}
+      </div>)}
+    </details>}
     <footer>
       <p>{m.priorite} {prioriteContextuelle || m.nonEvalue}</p>
       {onOuvrirPublication && publications.length ? publications.map((version) =>
         <button type="button" key={version.versionId} onClick={() => onOuvrirPublication(version.versionId)}>
           {m.apercu} <span translate="no">{version.titre}</span>
         </button>) : <p>{m.apercu} {m.nonEvalue}</p>}
-      <p>{m.qualite} {m.nonEvalue}</p>
     </footer>
   </section>;
 }

@@ -3,7 +3,8 @@
  * `geodata-prix.test.ts` contre la base de test attestée (garde DB-3). Ils ne dépendent que de l'application Express et
  * d'un exécuteur SQL : aucune base n'est choisie ici.
  *
- * Données : la fiche FeenWay et le registre des sources RÉELS du dépôt ; tout le reste est SYNTHÉTIQUE et n'existe que
+ * Données : la fiche FeenWay RÉELLE et le registre des sources du dépôt, dont seule l'échéance de revue est repoussée
+ * (`registre-prix-essai.ts` : l'essai ne dépend pas du jour où il est joué) ; tout le reste est SYNTHÉTIQUE et n'existe que
  * dans la base de test — sources « synthetique-* » marquées actives ici seulement, pays « QZ », territoires
  * « Commune synthétique ». Ces jeux ne sont jamais livrés comme des prix.
  */
@@ -25,6 +26,7 @@ import { restaurerPrix, sauvegarderPrix } from "../lib/geodata/prix/sauvegarde.j
 import { horlogePrix } from "./geodata/prix.js";
 import type { FicheSource } from "../db/geodata-reference.js";
 import { inscrire } from "../test-helpers/inscription.js";
+import { dossierPrixEssai, ECHEANCE_ESSAI } from "../testing/registre-prix-essai.js";
 
 /**
  * Contexte d'essai. `reinitialiser` vide la base par le seul moyen admis par la garde DB-3 (`resetTestDatabase` sur
@@ -68,7 +70,8 @@ async function enTransaction<T>(ctx: ContexteEssai, f: (c: import("pg").PoolClie
   } finally { c.release(); }
 }
 
-export const chargerRegistre = (ctx: ContexteEssai) => enTransaction(ctx, (c) => chargerRegistrePrix(c, DOSSIER_SOURCES));
+const REGISTRE_ESSAI = dossierPrixEssai();
+export const chargerRegistre = (ctx: ContexteEssai) => enTransaction(ctx, (c) => chargerRegistrePrix(c, REGISTRE_ESSAI));
 
 /** Version de la fiche FeenWay réelle, écrite comme la chaîne d'import (`geodata-reference.ts`) puis publiée. */
 export async function importerFicheFeenway(ctx: ContexteEssai) {
@@ -231,7 +234,7 @@ export async function registreReel(ctx: ContexteEssai) {
   assert.equal(s.sources.length, 9);
   assert.equal(s.dossier, "docs/workstreams/geodata/PRIX-SOURCES.md");
   const feenway = s.sources.find((x: { cle: string }) => x.cle === "feenway-barometre");
-  assert.deepEqual([feenway.statut, feenway.couche, feenway.produit, feenway.ficheGeodata, feenway.revueLe, feenway.revueAvant], ["active", "annonces", "agregat-publie", "feenway-barometre-casablanca", "2026-10-31", "2027-01-31"]);
+  assert.deepEqual([feenway.statut, feenway.couche, feenway.produit, feenway.ficheGeodata, feenway.revueLe, feenway.revueAvant], ["active", "annonces", "agregat-publie", "feenway-barometre-casablanca", "2026-10-31", ECHEANCE_ESSAI]);
   const c = (await client.get(`${API}/prix/couches`)).body;
   const officielle = c.couches.find((x: { couche: string }) => x.couche === "officielle");
   assert.equal(officielle.etat, "non-autorise");
@@ -393,6 +396,16 @@ export async function feenwayReel(ctx: ContexteEssai) {
   assert.ok((await lecteur.get(`${API}/catalogue`)).body.couches.some((k: { id: string }) => k.id === v.coucheId));
   assert.equal(await compter(ctx, "SELECT count(*) AS n FROM geodata_journal WHERE action = 'prix.fiche.retablissement' AND ressource = 'feenway-barometre'"), 1);
   assert.equal((await admin.post(`${API}/exports`).send({ carteId: carteAdmin.body.id, revisionAttendue: 1 })).body.etat, "autorise");
+
+  // Revue des droits échue : agrégats, export et carte se ferment ensemble, puis se rouvrent.
+  const [{ avant: revueAvant }] = (await ctx.pool.query("SELECT revue_avant::text AS avant FROM geodata_prix_sources WHERE cle = 'feenway-barometre'")).rows;
+  await ctx.pool.query("UPDATE geodata_prix_sources SET revue_avant = (now() AT TIME ZONE 'Europe/Zurich')::date WHERE cle = 'feenway-barometre'");
+  assert.deepEqual((await lecteur.get(`${API}/prix/agregats-publies?code=6141010`)).body, { editions: [], lignes: [] });
+  assert.equal((await admin.get(`${API}/prix/export?format=csv&versionId=${v.versionId}`)).status, 404);
+  assert.equal((await lecteur.get(`${API}/couches/${v.coucheId}`)).status, 404);
+  assert.equal((await lecteur.get(`${API}/prix/sources`)).body.sources.find((s: { cle: string }) => s.cle === "feenway-barometre").statut, "droits-a-revoir");
+  await ctx.pool.query("UPDATE geodata_prix_sources SET revue_avant = $1 WHERE cle = 'feenway-barometre'", [revueAvant]);
+  assert.equal((await lecteur.get(`${API}/prix/agregats-publies?code=6141010`)).body.lignes.length, 66);
 
   // Export : réservé aux rôles ; attribution CC BY et identifiant d'édition dans chaque ligne ; aucune cellule n'est
   // une formule de tableur.
@@ -562,6 +575,17 @@ export async function chaineObservations(ctx: ContexteEssai) {
   assert.equal(ex.status, 200);
   assert.ok(ex.text.includes(s1.body.id) && ex.text.includes(s1.body.empreinte));
   assert.equal(ex.text.includes("A1"), false);
+
+  // Revue des droits échue (limite exclusive, heure suisse) sur UNE source de l'instantané : plus aucune cellule servie ni
+  // exportée, motif dit ; la revue refaite la rétablit sans nouvelle publication.
+  const echeance = (jours: number) => ctx.pool.query(
+    "UPDATE geodata_prix_sources SET revue_avant = (now() AT TIME ZONE 'Europe/Zurich')::date + $1::int WHERE cle = 'synthetique-b'", [jours]);
+  await echeance(0);
+  const echue = (await lecteur.client.get(`${API}/prix/cellules`)).body;
+  assert.deepEqual([echue.instantane, echue.etat, echue.motif, echue.cellules], [null, "non-autorise", "source-droits-a-revoir", []]);
+  assert.equal((await gestion.client.get(`${API}/prix/export?format=csv&produit=cellules`)).status, 403);
+  await echeance(1);
+  assert.equal((await lecteur.client.get(`${API}/prix/cellules`)).body.instantane.id, s1.body.id);
 
   // PRX13 et concurrence : une suspension (transaction tenue ouverte) et une publication simultanée. La publication
   // attend le verrou unique des sources, puis voit la source suspendue : refusée ; la suspension retire S1.

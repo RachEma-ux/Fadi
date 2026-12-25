@@ -111,6 +111,8 @@ describe("SU-6b — API de lecture", () => {
     expect(c.body.couche.pas[0].grille.values).toEqual([10, 20, 30, 40]);
     expect(c.body.couche.resultat.methodologyRef).toBe("m1");
     const e = (q: string) => a.get(`${API}/champs/temp/echantillon?${q}`);
+    // Coordonnée absente, vide ou faite d'espaces : refusée, jamais lue comme zéro.
+    for (const q of ["x=0", "x=&y=0", "x=0&y=", "x=%20&y=0"]) expect((await e(`${q}&instant=2026-07-01T12:00:00Z`)).status, q).toBe(400);
     expect((await e("x=0.5&y=0&instant=2026-07-01T12:00:00Z")).body).toMatchObject({ valeur: 15, niveau: "E2" });
     expect((await e("x=0&y=0&instant=2026-07-01T12:30:00Z")).body.valeur).toBe(15);
     expect((await e("x=1&y=1&instant=2026-07-01T13:00:00Z")).body).toMatchObject({ valeur: null, motif: "non-evaluee" });

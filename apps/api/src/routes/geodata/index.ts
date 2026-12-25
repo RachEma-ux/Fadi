@@ -18,6 +18,7 @@ import { champsRouter } from "./champs.js";
 import { contraintesSiteRouter } from "./contraintes-site.js";
 import { colorgramRouter } from "./colorgram.js";
 import { consultationRouter } from "./consultation.js";
+import { contextePointRouter } from "./contexte-point.js";
 import { disponibiliteRouter } from "./disponibilite.js";
 import { emplacementsRouter } from "./emplacements.js";
 import { etudesRouter } from "./etudes.js";
@@ -128,6 +129,7 @@ geodataRouter.use(exportsRouter);
 geodataRouter.use(prixRouter);
 // Terrain haute résolution (plan v1.0, TER-04) : /terrain/… — catalogue, point, profil, statistiques, tuiles, courbes, exports.
 geodataRouter.use(terrainRouter);
+geodataRouter.use(contextePointRouter);
 // Studio 05, ASP-L08 : offre d’un équipement, distance directe ou trajet sur réseau orienté qualifié — /studio05/mobilite.
 geodataRouter.use(mobiliteRouter);
 geodataRouter.use(adminRouter);

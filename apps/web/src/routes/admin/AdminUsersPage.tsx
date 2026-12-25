@@ -14,6 +14,7 @@ import { useAuth } from "../../lib/auth-context";
 import { LANGUE, LANGUES, LOCALE, type Langue } from "../../lib/i18n";
 import { useOnline } from "../../components/SyncIndicator";
 import { apiMessage, ConfirmDialog, CopyLink } from "../../components/comptes/ComptesUI";
+import { AvertissementDernierAdministrateur } from "../../components/comptes/AvertissementDernierAdministrateur";
 import { IconeAdmin } from "../../components/comptes/IconeAdmin";
 import { commandeAdminDuClavier, RACCOURCIS_ADMIN } from "../../components/comptes/raccourcis-admin";
 import { AdminNav } from "./AdminNav";
@@ -26,7 +27,7 @@ const INVITATION_STATUS: Record<string, string> = { pending: "en attente", accep
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" }) : "—");
 const OFFLINE = "Hors connexion : les actions d’administration exigent le réseau (jamais mises en attente).";
 
-type Action = { kind: "suspend" | "reactivate" | "revoke" | "delete" | "role" | "self-control"; user: AdminUser };
+type Action = { kind: "suspend" | "reactivate" | "revoke" | "delete" | "role" | "self-control"; user: AdminUser; geodataLastAdmin?: boolean | undefined };
 const ACTION_TEXT: Record<Action["kind"], { title: string; confirm: string; danger: boolean; consequence: (u: AdminUser) => string }> = {
   suspend: { title: "Suspendre le compte", confirm: "Suspendre", danger: true, consequence: (u) => `${u.email} sera déconnecté de toutes ses sessions et ne pourra plus se connecter ; ses réservations d’édition seront libérées. Un courriel le prévient.` },
   reactivate: { title: "Réactiver le compte", confirm: "Réactiver le compte", danger: false, consequence: (u) => `${u.email} pourra de nouveau se connecter (un verrouillage éventuel est levé).` },
@@ -280,11 +281,11 @@ function UserDetail({ id, onAction, onClose }: { id: string; onAction: (a: Actio
       <p>{u.displayName ? <span translate="no">{u.displayName} · </span> : null}{ROLE_PLATFORM[u.platformRole]} · <span className="admin-status" data-status={u.status}>{STATUS_LABEL[u.status]}</span> {` · double authentification ${u.mfaEnabled ? "active" : "inactive"} · adresse ${u.emailVerified ? "confirmée" : "non confirmée"}`}</p>
       {self ? <p className="h7-muted">Votre propre compte : rôle, suspension et suppression se gèrent dans Mon compte.</p> : (
         <div className="admin-actions">
-          {u.status === "active" || u.status === "locked" || u.status === "deletion_pending" ? <button type="button" className="button-secondary" disabled={!online} onClick={() => onAction({ kind: "suspend", user: u })}>Suspendre</button> : null}
+          {u.status === "active" || u.status === "locked" || u.status === "deletion_pending" ? <button type="button" className="button-secondary" disabled={!online} onClick={() => onAction({ kind: "suspend", user: u, geodataLastAdmin: q.data.geodataLastAdmin })}>Suspendre</button> : null}
           {u.status === "suspended" || u.status === "locked" ? <button type="button" className="button-secondary" disabled={!online} onClick={() => onAction({ kind: "reactivate", user: u })}>Réactiver</button> : null}
           {u.status !== "closed" && <button type="button" className="button-secondary" disabled={!online} onClick={() => onAction({ kind: "role", user: u })}>{u.platformRole === "admin" ? "Retirer le rôle administrateur" : "Nommer administrateur"}</button>}
           <button type="button" className="button-secondary" disabled={!online} onClick={() => onAction({ kind: "revoke", user: u })}>Révoquer les sessions</button>
-          {u.status !== "closed" && !u.deletionRequestedAt && <button type="button" className="danger-button" disabled={!online} onClick={() => onAction({ kind: "delete", user: u })}>Supprimer…</button>}
+          {u.status !== "closed" && !u.deletionRequestedAt && <button type="button" className="danger-button" disabled={!online} onClick={() => onAction({ kind: "delete", user: u, geodataLastAdmin: q.data.geodataLastAdmin })}>Supprimer…</button>}
         </div>
       )}
       <div className="admin-self-control" role="group" aria-labelledby="admin-autorisations" data-admin-autorisations>
@@ -343,10 +344,10 @@ export function AdminUsersPage() {
   const act = useMutation({
     mutationFn: async (a: Action) => {
       switch (a.kind) {
-        case "suspend": return accountApi.adminSuspend(a.user.id).then(() => "Compte suspendu.");
+        case "suspend": return accountApi.adminSuspend(a.user.id, a.geodataLastAdmin === true).then(() => "Compte suspendu.");
         case "reactivate": return accountApi.adminReactivate(a.user.id).then(() => "Compte réactivé.");
         case "revoke": return accountApi.adminRevokeSessions(a.user.id).then((r) => accord(r.revoked, "session révoquée.", "sessions révoquées."));
-        case "delete": return accountApi.adminDelete(a.user.id).then((r) => {
+        case "delete": return accountApi.adminDelete(a.user.id, a.geodataLastAdmin === true).then((r) => {
           setCancelLink(r.mail?.link ?? null);
           return r.mail?.link ? "Suppression programmée (30 jours) ; aucun courriel n’a pu partir : transmettez au titulaire le lien d’annulation ci-dessous." : "Suppression programmée (30 jours).";
         });
@@ -355,7 +356,12 @@ export function AdminUsersPage() {
       }
     },
     onSuccess: (text) => { setAction(null); setMsg({ ok: true, text }); void queryClient.invalidateQueries({ queryKey: ["admin"] }); },
-    onError: (err) => { setAction(null); setMsg({ ok: false, text: apiMessage(err, "Action refusée.") }); },
+    onError: (err, a) => {
+      // Devenu dernier administrateur GeoData depuis l'ouverture : la boîte reste ouverte, l'avertissement s'y montre.
+      if (err instanceof ApiError && err.code === "geodata_last_admin") { setAction({ ...a, geodataLastAdmin: true }); return; }
+      setAction(null);
+      setMsg({ ok: false, text: apiMessage(err, "Action refusée.") });
+    },
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -444,6 +450,7 @@ export function AdminUsersPage() {
         <ConfirmDialog title={ACTION_TEXT[action.kind].title} confirmLabel={ACTION_TEXT[action.kind].confirm} danger={ACTION_TEXT[action.kind].danger} busy={act.isPending}
           onClose={() => setAction(null)} onConfirm={() => { if (online) act.mutate(action); else setMsg({ ok: false, text: OFFLINE }); }}>
           <p>{ACTION_TEXT[action.kind].consequence(action.user)}</p>
+          {(action.kind === "suspend" || action.kind === "delete") && <AvertissementDernierAdministrateur etat={action.geodataLastAdmin ?? null} soi={false} />}
         </ConfirmDialog>
       )}
     </main>

@@ -41,7 +41,7 @@ const source = (id = "gdtv_test"): SourceTerrain => ({
   id, cle: FICHE.cle, titre: FICHE.titre, produit: "MNT", niveau: "mondial", etat: "publie", etiquette: FICHE.etiquette, attribution: FICHE.attribution, licence: FICHE.licence,
   droits: FICHE.droits, srid: 4326, geographique: true, pas: 600, pasDeclare: FICHE.pasNatif, referenceVerticale: FICHE.referenceVerticale, precisionDeclaree: null, precisionMesuree: null,
   qualite: { etat: "non-evaluee", rmsez: null, p95: null, n: 0 }, date: null, publieeLe: new Date(0).toISOString(), doi: null, altitude: null, pente: null, ombrage: null, nodata: -9999,
-  emprise: [-180, -90, 180, 90], distant: ACQ,
+  emprise: [-180, -90, 180, 90], bornes: [-180, -90, 180, 90], distant: ACQ,
 });
 
 let racine: string;

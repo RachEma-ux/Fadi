@@ -1,6 +1,6 @@
 # GeoData — Statut
 
-Mis à jour : 2026-12-22 (UTC).
+Mis à jour : 2026-12-25 (UTC).
 Groupe C (22.12, heure suisse 20:25) : zones OpenStreetMap lues par la Planche et adresse sur la carte, sur main `d9a40c72` ; CI de la PR du groupe C seule preuve, DB-3 en CI.
 État relevé après la fusion de la PR #301.
 Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
@@ -10,6 +10,64 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 **Vérifié et fusionné dans `main`** : GeoData V1 (ADR-GEODATA-02, Issue #299), PR #301 fusionnée le 25 octobre 2026 (`1d92920`), CI entièrement verte sur `1d7798e`. **Non accepté** en production : la mise en production reste la Release du maître d'ouvrage.
 
 ## Faits vérifiés
+
+- **« Publication des versions », rôles, sources, qualité déclarée et registre d'essai (25 décembre 2026)** — un seul écran
+  publie et retire couches et reliefs, en sections pliées : contrôles manquants d'une couche, emprise déclarée, avis quand
+  elle ne touche pas la couche, puis effet, motif écrit et confirmation ; la version est relue avant d'être publiée
+  (`409 version_modifiee` : la confirmation se ferme et les contrôles sont relus) et le rôle est relu dans la transaction de chaque geste. Deux autres écrans donnent les rôles et
+  activent les sources d'acquisition ; perdre le dernier administrateur demande une confirmation. Le contour déclaré n'est servi à personne,
+  sa phrase l'est à tous. La fiche de donnée montre la précision que la source déclare, sinon « Non évalué » avec sa raison ;
+  aucune qualité n'est calculée. Les essais de prix utilisent un registre d'essai sans échéance ; un contrôle avertit
+  21 jours avant l'échéance réelle, sans bloquer (`scripts/geodata/echeances-revue.mjs`). Colorgram et volet ne sont
+  jamais ouverts ensemble. **Vérifié localement** : essais GeoData de l'API et du web, recettes `geodata`,
+  `geodata-versions` et `geodata-source-qualification` sur base jetable. **Non joué ici** : suites DB-3 (CI).
+
+- **« Que sait-on d'ici ? », relief absent et environnement du lieu (22 décembre 2026)** — le volet s'ouvre en sections
+  pliées ; un relief absent dit pourquoi : hors de l'emprise, sans donnée, ou interdit de calcul (droits de la version) ;
+  l'environnement et la population d'un point se lisent sans allumer de grille, et une grille publiée n'est décompressée
+  qu'une fois (12 au plus en mémoire, partagées avec les tuiles) ; une lecture qui échoue ne retire que sa rubrique, avec
+  cette raison. L'échec d'un plan d'acquisition donne une raison
+  choisie dans une liste fermée (quota, durée, fournisseur, stockage, base, réponse invalide) ; un doute reste « non
+  précisé ». Un seul calcul du soleil, celui de `core-geometry`. **Vérifié localement** : tests unitaires touchés, tsc API
+  et web, recettes du navigateur sur base jetable. **Non joué ici** : suites DB-3 (CI).
+
+- **GDE-L06, vue 3D préparée depuis l'écran (22 décembre 2026)** — chaque préparation enregistre une carte neuve ; la
+  carte d'un diagramme publié refuse toute modification (`409 carte_figee` : contenu, nom, archivage), quel que soit
+  l'écran. Réponse perdue : « Résultat inconnu », liste relue, puis même demande renvoyée avec la même clé
+  (`Idempotency-Key`, sans migration) ; ni doublon, ni conflit avec soi ; ouvrir un
+  autre diagramme ou un nouveau brouillon oublie la demande perdue, qui ne sert jamais à un autre diagramme. **Vérifié localement** : `gde-p118` sur base
+  jetable, essais « L06 publication figée » et « L06 réponse perdue » rouges sur eaaae595 et verts ensuite ; scénarios
+  des diagrammes sur PostgreSQL ; recettes des diagrammes. **Non joué ici** : suites DB-3 (CI). Limite : si le nom change
+  entre deux essais, la carte du premier essai reste dans la liste des cartes.
+
+- **Unités du site de projet (22 décembre 2026)** — une parcelle sans unité, ou en pieds, n'est plus lue en mètres
+  (série de Codex E, #825) ; refus nommé à l'import, « non évaluée » à la lecture de l'historique. **Vérifié
+  localement** : tsc web et API 0 ; recettes `sites-projet-unites`, `sites-projet`. **Non joué ici** : suites DB-3 (CI) ;
+  nombre de sites historiques concernés en préproduction, « non évalué ».
+
+- **Couverture d'une analyse (22 décembre 2026)** — méthode `geodata-analyse-superficie` version 2, en une passe : le vide
+  sur sa propre géométrie, la superposition par la somme des unités moins leur union (`superficie-zone.ts`) ; un pavage
+  exact donne 0 et 0. Dix secondes au plus pour l'ensemble, un calcul à la fois par compte et trois en tout, arrêté au départ du navigateur
+  (`calcul-borne.ts`) ; au-delà, « non évaluée » avec son motif. Un résultat de version 1 reste tel quel, dit « Méthode 1 »
+  et à recalculer. **Vérifié localement** : 19 cas identiques au calcul exact précédent (écart relatif au plus 5e-6, sur
+  100 km), recette `geodata-couverture-analyse`. **Non joué ici** : suites DB-3 (CI).
+
+- **Mentions des licences du relief (22 décembre 2026)** — textes 6(b) et 6(c) de Copernicus DEM GLO-90 et GLO-30, crédit
+  CC BY 4.0 de GEDTM30 avec « données modifiées » : fiches `docs/geodata/sources/licences/`, appliquées à la lecture
+  (`mentions-licence.ts`), versions publiées inchangées ; carte, exports, terrain, Studio 05 et 06, images, feuilles, GLB
+  et présentation de la Planche. **Limites** : un relief déjà posé dans une Planche garde son crédit enregistré ; terrain
+  éclaté sans crédit ; IFC et DXF de la Planche non couverts.
+
+- **Garde des sources (22 décembre 2026)** : branche `claude/project-thread-mubwy4-garde`, posée sur la suite GeoData. Une
+  coordonnée vide est refusée en 400 ; la revue des droits d'une source de prix (`SOURCE_PRIX_SERVIE`, `acces.ts`) vaut
+  pour la carte, le catalogue, les agrégats, les cellules, la comparaison et les exports. Échéance actuelle du registre :
+  31 janvier 2027 ; elle ne se repousse qu'après relecture des conditions publiées. Suites DB-3 en CI seulement.
+- **Reprise du stock G14, V03, G22, K1-R, V02 (22 décembre 2026)** — visibilité au point ; Atelier ouvert sans le modèle
+  de la Planche (contrôle au build) ; rapport territorial privé ; site et relief raccordés à la Planche et à l'Atelier ;
+  site d'une étude Studio (migration 0140, table `studio_etudes_sites`). **Vérifié localement** : tsc web et API 0 ; tests
+  web GeoData, i18n et liens Studio ; tests API de position, contrats et droits Studio 215/215 ; recettes
+  `geodata-terrain`, `geodata-g22-rapport`, `k1-raccord`, `planche-terrain`, `studio05-terrain`, `a10-terrain-scenes`,
+  `v02-chaine-site`. **Non joué ici** : suites DB-3 (CI).
 
 - **T12, retouches du visa et C3 (22 décembre 2026)** — nombres au format de la langue (« 1 000 » / « 1,000 »,
   `traduire.ts`), aucun identifiant brut à l'écran, Retenus empilés, sections pliées. **Vérifié localement** : tsc web et

@@ -7,8 +7,13 @@ import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const FORMAT = "packages/geodata-model/src/contrats.ts";
 const CONTRAT = "apps/web/src/lib/contrats-projet/contrat-geodata-k1.ts";
 const DOSSIER = "apps/web/src/lib/contrats-projet/";
+const FICHE = "docs/workstreams/moteur-3d/K1-CLOTURE.md";
+/** Un seul producteur et un seul hôte raccordés : en ajouter un demande de le décrire dans la fiche. */
+const PRODUCTEURS = ["apps/api/src/lib/geodata/terrain/raccord-k1.ts"];
+const HOTES = [`${DOSSIER}lecture-k1.ts`];
 const TEMOIN = "apps/web/e2e/a10-terrain-rendu-temoin.ts";
 
 function fichiers(dossier) {
@@ -28,15 +33,18 @@ const sources = [...fichiers("apps"), ...fichiers("packages")];
 const lire = (f) => readFileSync(join(racine, f), "utf8");
 const estTest = (f) => /\.test\.[a-z]+$/.test(f) || f.startsWith("apps/web/e2e/");
 
-test("un seul format K1, défini par le contrat", () => {
-  assert.match(lire(CONTRAT), /export const FORMAT_K1 = "geodata-vers-atelier-planche\/1" as const;/);
-  const ailleurs = sources.filter((f) => f !== CONTRAT && lire(f).includes("geodata-vers-atelier-planche/"));
-  assert.deepEqual(ailleurs, [], "format K1 écrit en dur hors du contrat");
+test("un seul format K1, défini par le modèle GeoData et repris par le contrat", () => {
+  assert.match(lire(FORMAT), /export const FORMAT_K1 = "geodata-vers-atelier-planche\/1" as const;/);
+  assert.match(lire(CONTRAT), /export \{ FORMAT_K1 \};/);
+  assert.match(lire(CONTRAT), /import \{ FORMAT_K1,[^}]*\} from "@parcours\/geodata-model";/);
+  const ailleurs = sources.filter((f) => f !== FORMAT && lire(f).includes("geodata-vers-atelier-planche/"));
+  assert.deepEqual(ailleurs, [], "format K1 écrit en dur hors de sa définition");
 });
 
-test("K1-M1 : aucun producteur dans le produit (sinon mettre à jour K1-CLOTURE.md)", () => {
+test("K1-M1 : le seul producteur du produit est celui de K1-CLOTURE.md", () => {
   const producteurs = sources.filter((f) => !estTest(f) && f !== CONTRAT && /format:\s*FORMAT_K1/.test(lire(f)));
-  assert.deepEqual(producteurs, []);
+  assert.deepEqual(producteurs, PRODUCTEURS);
+  for (const f of PRODUCTEURS) assert.ok(lire(FICHE).includes(f), `${f} absent de la fiche`);
 });
 
 test("contrat importé seulement dans lib/contrats-projet, les tests et le témoin", () => {
@@ -45,8 +53,13 @@ test("contrat importé seulement dans lib/contrats-projet, les tests et le témo
   assert.deepEqual(hors, [], "un hôte lit K1 sans passer par terrain-scene-a10");
 });
 
-test("K1-M2 : aucun hôte n'appelle preparerTerrainSceneA10 (sinon mettre à jour K1-CLOTURE.md)", () => {
+test("K1-M2 : le seul appelant de preparerTerrainSceneA10 est celui de K1-CLOTURE.md, et il compare le site avant de poser", () => {
   const appelants = sources.filter((f) => f !== `${DOSSIER}terrain-scene-a10.ts` && f !== TEMOIN && !estTest(f)
     && /preparerTerrainSceneA10\s*\(/.test(lire(f)));
-  assert.deepEqual(appelants, []);
+  assert.deepEqual(appelants, HOTES);
+  for (const f of HOTES) {
+    assert.ok(lire(FICHE).includes(f), `${f} absent de la fiche`);
+    const s = lire(f);
+    assert.ok(s.indexOf("if (autreSite) return autreSite;") > 0 && s.indexOf("if (autreSite) return autreSite;") < s.indexOf("preparerTerrainSceneA10(hote"), "relief posé sans comparer le site");
+  }
 });

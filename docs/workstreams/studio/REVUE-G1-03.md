@@ -6,7 +6,7 @@ du code du dépôt par lecture statique (analyseur de TypeScript, `apps/api/src/
 valeur n'est saisie à la main, hormis la liste des écarts connus, que le test compare au calcul dans les deux sens.
 
 Périmètre : lot du pilote (A, B, C, D, E, I, R, X, F hors DEC-15 ; P-05), fonctions **réellement livrées** :
-64 outils du registre `STUDIO_TOOLS`, 124 routes déclarées par `apps/api/src/routes/studio*.ts` (sous
+64 outils du registre `STUDIO_TOOLS`, 127 routes déclarées par `apps/api/src/routes/studio*.ts` (sous
 `/projects/:projectId/studio`), 36 formats livrés de la matrice d'échanges (`studio-matrice-echanges/1`, révision
 20). 14 formats non livrés de la matrice sont hors revue : `dwg-import`, `dwg-export`, `dgn-import`, `dgn-export`, `step-import`, `obj-import`, `stl-import`, `gltf-import`, `ifc-autres-versions-export`, `dxf-autres-versions-export`, `dxf-binaire-import`, `svg-lecture-import`, `pdf-lecture-import`, `nuage-points-import`.
 
@@ -34,7 +34,7 @@ Méthode, par colonne :
 | Catégorie | Fonctions revues | Source établie | Contrat vérifiable | Contrat versionné | Test qui l'exerce | Fonctions avec écart |
 |---|---|---|---|---|---|---|
 | Outils du registre Studio | 64 | 64 | 64 | 64 | 64 | 0 |
-| Routes de l'API Studio | 124 | 122 | 124 | 124 | 124 | 2 |
+| Routes de l'API Studio | 127 | 125 | 127 | 127 | 127 | 2 |
 | Formats d'échange livrés | 36 | 35 | 36 | 36 | 36 | 1 |
 
 ## Écarts connus
@@ -129,7 +129,7 @@ Sans table, justifié (lot F, décision P-12) : les extensions ne sont pas des d
 | `studio.composant.placer` | batiment | StudioDocument.occurrences (écrit) | studio-commands/1 ; schéma de paramètres (6 propriétés) ; sortie studio-document/1 ; refus studio-invalid ; studio-tool-manifest/1 (droit ecriture) | `packages/atelier-model/src/studio/batiment/batiment.test.ts` — « X.1-04 — niveaux comme objets : nom et cote saisis, objets rattachés, déplacement répercuté, vue par niveau > niveau nommé avec sa cote ; murs, échelle, poteau, poutre, dalle et occurrences rattachés ; l'ouverture suit son mur » | — |
 | `studio.structure.element` | batiment | StudioDocument.architecture (écrit) | studio-commands/1 ; schéma de paramètres (3 variantes) ; sortie studio-document/1 ; refus studio-invalid ; studio-tool-manifest/1 (droit ecriture) | `packages/atelier-model/src/studio/batiment/batiment.test.ts` — « X.1-04 — niveaux comme objets : nom et cote saisis, objets rattachés, déplacement répercuté, vue par niveau > niveau nommé avec sa cote ; murs, échelle, poteau, poutre, dalle et occurrences rattachés ; l'ouverture suit son mur » | — |
 
-## Routes de l'API Studio (124)
+## Routes de l'API Studio (127)
 
 | Fonction | Groupe | Source de vérité | Contrat | Test (fichier — libellé) | Écart |
 |---|---|---|---|---|---|
@@ -256,6 +256,9 @@ Sans table, justifié (lot F, décision P-12) : les extensions ne sont pas des d
 | `POST /studies/:studyId/variants/:variantId/comments/:commentId/observation/transitions` | studio | studio_observation_decisions (écrite) ; studio_observation_events (écrite) ; studio_observations (écrite) | droit « acteur » (matrice X.2-02) ; entrée : noteSchema, studioObservationTransitionSchema ; versions : studio-api-commentaire-observation-transition/1 | `apps/api/src/app.test.ts` — « règles communes — E1 audience, E2 export du lecteur, E3 journal des accès > E1 : fils Studio — commentaires, observations, passages, notifications et archive exportée suivent l'audience » | — |
 | `GET /studies/:studyId/steps` | studio | studio_studies (lue) ; studio_study_steps (lue) | droit « lecture » (matrice X.2-02) ; entrée : aucun schéma zod nommé atteint ; versions : studio-api-etapes-lire/1 | `apps/web/e2e/studio-navigation.mjs` — « étapes liées : 02 et 05 enregistrées côté serveur » | — |
 | `PUT /studies/:studyId/steps` | studio | studio_study_steps (écrite) | droit « modification » (matrice X.2-02) ; entrée : studioStudyStepsSchema ; versions : studio-api-etapes-remplacer/1 | `apps/api/src/routes/studio-contrats.test.ts` — « put » | — |
+| `GET /studies/:studyId/site` | studio | studio_etudes_sites (lue) ; studio_studies (lue) | droit « lecture » (matrice X.2-02) ; entrée : aucun schéma zod nommé atteint ; versions : studio-api-site-lire/1 | `apps/api/src/routes/studio-contrats.test.ts` — « site de l'étude (V02) : lecture, reprise, remplacement refusé à une révision périmée, retrait > le site repris se relit avec son origine, puis se retire ; l'étude redevient sans site » | — |
+| `PUT /studies/:studyId/site` | studio | studio_etudes_sites (écrite) | droit « modification » (matrice X.2-02) ; entrée : ReferenceSiteV2Schema, RevisionEtudeSchema, studioEtudeSiteRepriseSchema ; versions : studio-api-site-reprendre/1 | `apps/api/src/routes/studio-contrats.test.ts` — « site de l'étude (V02) : lecture, reprise, remplacement refusé à une révision périmée, retrait > le site repris se relit avec son origine, puis se retire ; l'étude redevient sans site » | — |
+| `DELETE /studies/:studyId/site` | studio | studio_etudes_sites (écrite) | droit « modification » (matrice X.2-02) ; entrée : studioEtudeSiteRetraitSchema ; versions : studio-api-site-retirer/1 | `apps/api/src/routes/studio-contrats.test.ts` — « site de l'étude (V02) : lecture, reprise, remplacement refusé à une révision périmée, retrait > le site repris se relit avec son origine, puis se retire ; l'étude redevient sans site » | — |
 | `GET /steps/:stepNumber/studies` | studio | studio_studies (lue) ; studio_study_steps (lue) | droit « lecture » (matrice X.2-02) ; entrée : aucun schéma zod nommé atteint ; versions : studio-api-etape-etudes/1 | `apps/web/e2e/studio-navigation.mjs` — « étape 03 non liée : aucun bloc « Études Studio liées » » | — |
 
 ## Formats d'échange livrés (36)
