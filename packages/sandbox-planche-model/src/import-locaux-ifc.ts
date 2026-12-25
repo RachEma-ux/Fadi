@@ -1,6 +1,6 @@
 /** Entrée volontairement distincte de l'import historique, sans rapprochement spatial implicite. */
 import { ANNOTATIONS_VIDES, type SourceLocalIfc } from "./annotations.js";
-import { guidIfc } from "./echanges-ifc.js";
+import { globalIdsNiveaux } from "./echanges-ifc.js";
 import { sha256Hex } from "./empreinte.js";
 import { creerGroupeDepuisFaces, modeleVide, modifierAnnotations, positionsFace, newell, type Modele } from "./geometrie-libre.js";
 import { dependDeDefinitionRepetee, type FichierStep, enumDe, lireStep, listeDe, nombreDe, refDe, refsDe, texteDe, type ArgStep, type EntiteIfcStep as Entite } from "./ifc-step.js";
@@ -481,6 +481,7 @@ export function exporterLocauxIfc(modele: Modele, resultat: ReturnType<typeof im
   exiger(empreinteModele(modele) === empreinte, "modele-perime");
   exiger(sha256Hex(texteCanonique({ empreinte, source, lignes: resultat.lignes, ...(refusDefinitions.length ? { refusDefinitions } : {}) })) === releve, "releve-perime");
   const correspondances = new Map<string,string>();
+  const etages = globalIdsNiveaux(Object.values(modele.annotations?.niveaux ?? {}));
   const fichier = exporterIfcStructure(modele, options, correspondances);
   exiger(!ancien || ancien.contenu === fichier.contenu, "step-perime");
   const lireLien = agregations(fichier.contenu);
@@ -506,7 +507,7 @@ export function exporterLocauxIfc(modele: Modele, resultat: ReturnType<typeof im
             retour.push("contour-illisible-" + erreur.message);
           }
         }
-        if (lien.etage.globalId !== guidIfc("niveau|" + l.niveauId)) retour.push("etage-perdu");
+        if (lien.etage.globalId !== etages.get(l.niveauId ?? "")) retour.push("etage-perdu");
         coteReemise = lien.elevation;
         if (!lien.metreDeclare) retour.push("metre-non-reemis");
         if (!lien.placement.ok || lien.placement.origineEtage[2] !== coteReemise ||
