@@ -709,7 +709,9 @@ l’évaluer, de créer un plan propre, puis « Exécute non stop de A à Z sans
      migration n'est nécessaire. Il ne contient aucune valeur ; les classes se recalculent sur les valeurs de la version
      figée. Des seuils saisis ne valent que pour leur indicateur ; un autre indicateur reprend des quantiles, avec le même
      nombre de classes et la même palette. Un seuil hors de ses voisins est refusé avec ses bornes. Changer de palette
-     remplace les couleurs choisies à la main ; un seul Annuler les ramène. Une classe sans unité reste affichée, « (0) » ;
+     remplace les couleurs choisies à la main ; un seul Annuler les ramène. Avec une méthode calculée, ces couleurs suivent
+     le rang de la classe : elles restent si un autre indicateur donne le même nombre de classes, sinon la palette revient.
+     Une classe sans unité reste affichée, « (0) » ;
      une valeur absente reste hachurée, jamais zéro. La carte, sa légende, l'image exportée et l'étude lisent les mêmes
      classes. Palettes : ColorBrewer, Cynthia Brewer, licence Apache 2.0 ; au-delà de neuf classes (cinq pour
      « Bleu-violet »), les couleurs manquantes sont prises entre deux voisines.

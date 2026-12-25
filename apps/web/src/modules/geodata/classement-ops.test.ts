@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ajouterCouche, colorationIndicateur } from "./composition-ops";
 import { changerCouleur, choisirMethode, choisirPalette, COMPOSITION_INITIALE, couleursPalette, formatNombre, lireValeur, passerEnManuel, REGLAGE_ORIGINE, type ReglageClasses } from "@parcours/geodata-model";
-import { decimalesSeuils, definirClassement, reglageDuStyle, retenirPas, styleDuReglage } from "./classement-ops";
+import { decimalesRefus, decimalesSeuils, definirClassement, pasDesPresentes, reglageDuStyle, retenirPas, styleDuReglage } from "./classement-ops";
 import { styleIndicateurDiagramme } from "./etat/diagramme";
 
 const nombres = [1, 1, 1, 1, 1, 2, 2, 9, 14, 20.5, 33, 60];
@@ -47,5 +47,15 @@ describe("classes et couleurs d'une couche et d'un calque (D-GD-61)", () => {
     expect(formatNombre(15.2, decimalesSeuils([15.2, 31.2], [12, 51]))).toBe("15,20");
     expect(decimalesSeuils([1200, 3400], [100, 9000])).toBe(0);
     expect(decimalesSeuils([0.0012, 0.0014], [0.001, 0.002])).toBe(4);
+  });
+  it("bornes d'un refus : assez de décimales pour que le nombre refusé se lise hors d'elles", () => {
+    expect(decimalesRefus([1.2049, 10], 1.203, 2)).toBe(3);
+    expect(decimalesRefus([3.2, 10], 99999, 2)).toBe(2);
+    expect(decimalesRefus([1.2049, 10], 1.2049, 2)).toBe(3);
+  });
+  it("une couche retirée perd son historique, les autres gardent le leur", () => {
+    const m = new Map([["a", retenirPas([], undefined, undefined)], ["b", retenirPas([], undefined, undefined)]]);
+    expect(pasDesPresentes(m, new Set(["a", "b", "c"]))).toBe(m);
+    expect([...pasDesPresentes(m, new Set(["b"])).keys()]).toEqual(["b"]);
   });
 });

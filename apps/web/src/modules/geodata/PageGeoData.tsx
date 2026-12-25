@@ -59,7 +59,7 @@ import { ConsigneAccueil } from "./panneaux/ConsigneAccueil";
 import { commandeDeTouche, type CommandeClavier } from "./raccourcis";
 import { useOutilsZones } from "./etat/useOutilsZones";
 import { useSelectionFiche } from "./etat/useSelectionFiche";
-import { definirClassement, retenirPas, type PasClassement } from "./classement-ops";
+import { definirClassement, pasDesPresentes, retenirPas, type PasClassement } from "./classement-ops";
 import { decisionPremierClic } from "./etat/selection-ops";
 import { outilQuiEnregistre, outilTerrain, voletDeOutil, zoneARetablir } from "./etat/outils-ops";
 import type { TamponCarte } from "./etat/selection-mesures";
@@ -1164,6 +1164,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   useEffect(() => {
     const presentes = new Set(composition.couches.map((k) => k.coucheId));
     if ([...indicateursMasques].some((id) => !presentes.has(id))) setIndicateursMasques(new Set([...indicateursMasques].filter((id) => presentes.has(id))));
+    setPasClassement((m) => pasDesPresentes(m, presentes));
   }, [composition, indicateursMasques]);
   /** Applique une transition pure des panneaux (P4, `etat/panneaux-ops.ts`). */
   const panneaux = (f: (e: EtatPanneaux) => EtatPanneaux) => { const e = f({ onglet, panneauOuvert, volet }); setOnglet(e.onglet); setPanneauOuvert(e.panneauOuvert); setVolet(e.volet); };

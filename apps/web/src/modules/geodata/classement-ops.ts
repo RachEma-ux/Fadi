@@ -15,6 +15,18 @@ export function decimalesSeuils(seuils: readonly number[], presentes: readonly n
   return d;
 }
 
+/** Décimales des bornes d'un refus : assez pour que le nombre refusé se lise bien hors des bornes écrites. */
+export function decimalesRefus([bas, haut]: readonly [number, number], valeur: number, decimales: number): number {
+  let d = decimales;
+  while (d < 8 && valeur > Number(bas.toFixed(d)) && valeur < Number(haut.toFixed(d))) d++;
+  return d;
+}
+
+/** Oublie les pas des couches retirées : une couche ajoutée de nouveau repart sans historique. */
+export function pasDesPresentes(m: ReadonlyMap<string, readonly PasClassement[]>, presentes: ReadonlySet<string>): ReadonlyMap<string, readonly PasClassement[]> {
+  return [...m.keys()].every((id) => presentes.has(id)) ? m : new Map([...m].filter(([id]) => presentes.has(id)));
+}
+
 /** Réglage d'une couche ; le réglage d'origine n'est pas écrit, la carte redevient identique à ce qu'elle était. */
 export function definirClassement(c: Composition, coucheId: string, r: ReglageClasses | undefined): Composition {
   const ecrit = r && canonique(r) !== canonique(REGLAGE_ORIGINE) ? r : undefined;
