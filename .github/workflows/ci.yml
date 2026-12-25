@@ -2519,6 +2519,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-etages-eclates node apps/web/e2e/planche-etages-eclates.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du panneau Navigation de la Planche — réglage commun Atelier / Planche, menu Caméra (1280), menu ☰ au téléphone (390), gestes décrits essayés un par un (apps/web/e2e/planche-reglages-navigation.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-reglages-navigation.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'emplacement, des altitudes et du soleil (cas 2, lot 5) — ±0,00 unique, systèmes connus, altitudes dans Info entité et Mesures, heure légale, course solaire (apps/web/e2e/planche-emplacement-soleil.mjs)
         if: ${{ matrix.shard == 'planche-b' }}
         run: |

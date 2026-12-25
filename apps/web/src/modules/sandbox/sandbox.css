@@ -12302,3 +12302,11 @@
     max-height: calc(100% - var(--volet-h, 10rem) - 2 * 54px - 1.5rem - 39px - 8.5rem);
   }
 }
+
+/* Réglages de navigation (D-157) dans un panneau de la Planche, repris de l'Atelier : cibles de 44 px. */
+.sandbox-planche .planche-panneau .nav-reglages label { flex-direction: row; padding: 0; margin: 0; height: auto; align-items: center; justify-content: flex-start; gap: 0.6rem; min-height: 44px; text-align: start; }
+.sandbox-planche .planche-panneau .nav-reglages label input[type="radio"], .sandbox-planche .planche-panneau .nav-reglages label input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex: none; }
+.sandbox-planche .planche-panneau .nav-reglages .nav-sensibilite { display: grid; grid-template-columns: 1fr auto; align-items: center; min-height: 0; gap: 0 0.6rem; }
+.sandbox-planche .planche-panneau .nav-reglages .nav-sensibilite input { grid-column: 1 / -1; width: 100%; min-height: 44px; }
+.sandbox-planche .planche-panneau .nav-reglages .nav-gestes { margin: 0 0 0.6rem; padding-inline-start: 1.2rem; }
+.sandbox-planche .planche-panneau .nav-reglages [data-nav-reinitialiser] { min-height: 44px; }
