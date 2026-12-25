@@ -41,7 +41,7 @@ export interface ZoneDemandee { id: string; revision: number }
  * de chaque zone du compte ; `zoneId` désigne la zone en cause. Commune aux mesures sur périmètre et sur variante.
  */
 export async function ouvrirMesure(
-  ex: Executeur, utilisateur: string, demandee: CoucheDemandee, zones: readonly ZoneDemandee[],
+  ex: Executeur, utilisateur: string, demandee: CoucheDemandee, zones: readonly (ZoneDemandee & { autreRevision?: boolean })[],
 ): Promise<{ statut: 200; espaceId: string; couche: Record<string, unknown> } | (EchecMesure & { zoneId?: string })> {
   await ex.query("SET LOCAL statement_timeout = '30s'");
   const [espace] = await requete<{ id: string }>(
@@ -69,7 +69,7 @@ export async function ouvrirMesure(
       [demande.id, espace.id], ex,
     );
     if (!zone) return { statut: 404, zoneId: demande.id };
-    if (zone.revision !== demande.revision) return { statut: 409, motif: "Le périmètre a changé depuis sa sélection.", zoneId: demande.id };
+    if (!demande.autreRevision && zone.revision !== demande.revision) return { statut: 409, motif: "Le périmètre a changé depuis sa sélection.", zoneId: demande.id };
   }
   return { statut: 200, espaceId: espace.id, couche };
 }

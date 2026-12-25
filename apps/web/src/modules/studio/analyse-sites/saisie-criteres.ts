@@ -1,5 +1,6 @@
 import {
-  coucheDuCritere, METHODE_RATIO_VARIANTE, METHODE_SEUIL_VARIANTE, type IntentionComparaison, type RevisionEtude,
+  coucheDuCritere, definitionDeCritere, nomMethodeRatio, nomMethodeSeuil, revisionDeMesure, REVISION_VARIANTE_CONSERVEE,
+  type IntentionComparaison, type RevisionEtude, type RevisionMesureVariante,
 } from "@parcours/domain-model";
 
 type Critere = IntentionComparaison["criteres"][number];
@@ -9,9 +10,9 @@ type Profil = IntentionComparaison["profils"][number];
 export type VarianteChoisie = IntentionComparaison["variantes"][number];
 
 /** Seule méthode de mesure que l'écran sait relier à un critère ; le serveur dit si elle est admise. */
-export const METHODE_PART_COUVERTE = `${METHODE_RATIO_VARIANTE.id}/${METHODE_RATIO_VARIANTE.revision}`;
+export const METHODE_PART_COUVERTE = nomMethodeRatio("1");
 /** Contrôle d'une contrainte dure par un seuil sur cette mesure, admis à part. */
-export const CONTROLE_SEUIL = `${METHODE_SEUIL_VARIANTE.id}/${METHODE_SEUIL_VARIANTE.revision}`;
+export const CONTROLE_SEUIL = nomMethodeSeuil("1");
 export const VARIANTES_MAX = 3;
 
 /** Un critère tel qu'il est saisi : du texte, vide tant que rien n'est déclaré. */
@@ -93,6 +94,27 @@ export function ouvrirSaisie(base: IntentionComparaison | null, separateur = ","
       retire: false,
     })),
   };
+}
+
+const definitionsMesurees = ({ lignes, contraintes }: SaisieCriteres) =>
+  [...lignes, ...contraintes].flatMap(({ definition, retire }) => definition && !retire && coucheDuCritere(definition) ? [definition] : []);
+
+/** Révision de la mesure employée par la saisie : tous les critères d'une comparaison mesurent de la même façon. */
+export const revisionDesMesures = (saisie: SaisieCriteres): RevisionMesureVariante =>
+  definitionsMesurees(saisie).some(definition => revisionDeMesure(definition) === REVISION_VARIANTE_CONSERVEE)
+    ? REVISION_VARIANTE_CONSERVEE : "1";
+
+/** Révision que la saisie devrait employer pour mesurer une variante gardée à une révision passée, ou `null` si rien ne la mesure. */
+export function mesurerConservees(saisie: SaisieCriteres, methodes: readonly string[]): SaisieCriteres | null {
+  const revision = REVISION_VARIANTE_CONSERVEE;
+  const seuils = saisie.contraintes.some(({ definition, retire }) => definition && !retire && coucheDuCritere(definition));
+  if (!definitionsMesurees(saisie).length || !methodes.includes(nomMethodeRatio(revision))
+    || (seuils && !methodes.includes(nomMethodeSeuil(revision)))) return null;
+  const passer = <T extends { definition?: RevisionEtude; retire: boolean }>(ligne: T): T => {
+    const couche = ligne.definition && coucheDuCritere(ligne.definition);
+    return couche ? { ...ligne, definition: definitionDeCritere(couche, revision) } : ligne;
+  };
+  return { ...saisie, lignes: saisie.lignes.map(passer), contraintes: saisie.contraintes.map(passer) };
 }
 
 export function ligneVide(id: string): LigneCritere {

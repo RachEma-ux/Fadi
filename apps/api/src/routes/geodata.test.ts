@@ -19,6 +19,7 @@ import { ecrireVersion } from "../lib/geodata/versions.js";
 import { chargerTerritoires } from "../lib/geodata/territoires.js";
 import { importerDecoupage } from "../lib/geodata/decoupage.js";
 import { archiverFichiers } from "../lib/geodata/archive-fichiers.js";
+import { conserverContours } from "../lib/studio05-contours.js";
 import { sqlBordVariante } from "../lib/geodata/contrainte-variante.js";
 import { calculerRatioVariante } from "./geodata/ratio-variante.js";
 import { SQL_COPIE_CARTE, SQL_CREER_COLLECTION } from "./geodata/cartes.js";
@@ -359,6 +360,39 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     expect(await relire(auteur.id)).toEqual(sceau);
     const autre = await compte("gd-comparer-autre@example.com");
     expect(await relire(autre.id)).toEqual({ etat: "non_evaluee", motif: "droit_indisponible" });
+  });
+
+  it("Comparer, révision passée : mesurée sur le contour gardé avec l'étude, à côté du résultat déjà écrit", async () => {
+    const auteur = await compte("gd-conservee@example.com");
+    const perimetre = await poser(auteur.client, "Zone d'étude", "POLYGON((0 0,20 0,20 10,0 10,0 0))");
+    const ancienne = await poser(auteur.client, "Variante", "POLYGON((0 0,10 0,10 10,0 10,0 0))");
+    const v = await publierReference({ cle: "conservee", polygones: [(await projectionRatio("POLYGON((0 0,2.5 0,2.5 10,0 10,0 0))")).coordinates], publier: false });
+    await publierAvecEmprise(v.versionId, "POLYGON((-1 -1,21 -1,21 11,-1 11,-1 -1))");
+    const { body: fiche } = await auteur.client.get(API + "/couches/" + v.coucheId).expect(200);
+    const couche = { id: v.coucheId, version: v.versionId, empreinte: fiche.version.empreinte as string };
+    const id = await etudeVide(auteur.client);
+    await retenirZones(id, 2, [perimetre]);
+    const mesurer = (methode: "1" | "2") => auteur.client.post("/studio05/api/studies/" + id + "/versions/2/mesures-variantes")
+      .send({ requeteId: randomUUID(), entrees: { perimetre, variante: ancienne, couche }, methode });
+    const premiere = (await mesurer("1").expect(201)).body.resultat;
+    await transaction(ex => conserverContours(ex, auteur.id, id, [ancienne]));
+
+    // La zone double de largeur : la révision 1 ne la lit plus, la 2 retrouve la mesure du contour gardé.
+    const geometrie = await projectionRatio("POLYGON((0 0,20 0,20 10,0 10,0 0))");
+    await auteur.client.put(API + "/zones/" + ancienne.id).send({ revisionAttendue: ancienne.revision, geometrie }).expect(200);
+    expect((await mesurer("1").expect(409)).body.error).toBe("revision_conflict");
+    const seconde = (await mesurer("2").expect(201)).body.resultat;
+    expect(seconde.valeurs).toEqual(premiere.valeurs);
+    expect(seconde.limites.at(-1)).toBe(`contour de la variante : révision ${ancienne.revision}, copie gardée avec l'étude`);
+    const { rows } = await pool.query("SELECT methode, resultat FROM studio05_resultats WHERE etude_id = $1 ORDER BY methode", [id]);
+    expect(rows).toEqual([{ methode: "emprise-couche-sur-variante/1", resultat: premiere }, { methode: "emprise-couche-sur-variante/2", resultat: seconde }]);
+
+    // Une autre étude n'a pas ce contour, même au même compte.
+    const autre = await etudeVide(auteur.client);
+    await retenirZones(autre, 2, [perimetre]);
+    const refus = await auteur.client.post("/studio05/api/studies/" + autre + "/versions/2/mesures-variantes")
+      .send({ requeteId: randomUUID(), entrees: { perimetre, variante: ancienne, couche }, methode: "2" });
+    expect([refus.status, refus.body.error]).toEqual([409, "contour_non_conserve"]);
   });
 
   it("Comparer, étape 6 : une contrainte tranche 0 % et 100 % par la distance, jamais au contact", async () => {

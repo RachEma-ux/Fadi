@@ -1,12 +1,12 @@
 import {
-  choixDeVariante, coucheDuCritere, definitionDeCritere, type EntreesRatioVariante, type IntentionComparaison,
-  type RevisionEtude, type SelectionContexteStudio05,
+  choixDeVariante, coucheDuCritere, definitionDeCritere, nomMethodeRatio, nomMethodeSeuil, revisionDeMesure, type EntreesRatioVariante, type IntentionComparaison,
+  type RevisionEtude, type RevisionMesureVariante, type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, apiRequest } from "../../../lib/api";
 import type { ZoneGeoData } from "./contexte-terrain";
 import { MComparaison as M } from "./messages";
-import { CONTROLE_SEUIL, type SaisieCriteres, type VarianteChoisie } from "./saisie-criteres";
+import { type SaisieCriteres, type VarianteChoisie } from "./saisie-criteres";
 
 /** Couche surfacique publiée et qualifiée, à une version exacte. */
 export interface CoucheMesurable {
@@ -22,7 +22,7 @@ export interface CoucheMesurable {
   licence: string | null;
 }
 
-export type ZoneChoisissable = Pick<ZoneGeoData, "id" | "revision" | "nom">;
+export type ZoneChoisissable = Pick<ZoneGeoData, "id" | "revision" | "nom"> & Partial<Pick<ZoneGeoData, "geometrie">>;
 
 export interface SourcesVariantes {
   zones: readonly ZoneChoisissable[];
@@ -112,7 +112,7 @@ export function zoneEtudeDe(selection: SelectionContexteStudio05 | null): ZoneEt
 }
 
 /** Une mesure à lancer, et le critère ou la contrainte qu'elle renseigne. */
-export type MesureDemandee = { entrees: EntreesRatioVariante }
+export type MesureDemandee = { entrees: EntreesRatioVariante; methode: RevisionMesureVariante }
   & ({ critereId: string; contrainteId?: never } | { contrainteId: string; critereId?: never });
 
 /** `code` : `null` quand le serveur n'a pas répondu de motif. */
@@ -127,15 +127,17 @@ export function mesuresDe(
   if (!intention || !perimetre || !sources) return [];
   const demandeurs = [
     ...intention.criteres.map(({ id, definition }) => ({ demandeur: { critereId: id }, definition })),
-    ...intention.contraintes.filter(({ controle }) => controle.type === "seuil" && sources.methodes.includes(CONTROLE_SEUIL))
+    ...intention.contraintes.filter(({ controle }) => controle.type === "seuil")
       .map(({ id, definition }) => ({ demandeur: { contrainteId: id }, definition })),
   ];
   return demandeurs.flatMap(({ demandeur, definition }) => {
     const cible = definition && coucheDuCritere(definition);
     const couche = cible && sources.couches.find(c => c.id === cible.id && c.empreinte === cible.empreinte);
-    if (!couche || !definition || !sources.methodes.some(methode => definition.id.startsWith(methode + ":"))) return [];
+    const methode = definition && revisionDeMesure(definition);
+    if (!couche || !methode || !sources.methodes.includes(nomMethodeRatio(methode))
+      || ("contrainteId" in demandeur && !sources.methodes.includes(nomMethodeSeuil(methode)))) return [];
     return intention.variantes.map(({ scenario }) => ({
-      ...demandeur,
+      ...demandeur, methode,
       entrees: {
         perimetre: { id: perimetre.id, revision: perimetre.revision },
         variante: { id: scenario.id, revision: Number(scenario.revision) },
@@ -155,7 +157,7 @@ export async function lancerMesures(
   const refus: MesureRefusee[] = [];
   const parEntrees = new Map<string, Pick<MesureRefusee, "code" | "motif"> | null>();
   for (const mesure of mesures) {
-    const cle = JSON.stringify(mesure.entrees);
+    const cle = JSON.stringify([mesure.methode, mesure.entrees]);
     const connu = parEntrees.get(cle);
     if (connu !== undefined) {
       if (connu) refus.push({ ...mesure, ...connu });
@@ -166,7 +168,7 @@ export async function lancerMesures(
       await apiRequest<unknown>(
         "/studio05/api/studies/" + encodeURIComponent(etude.id) + "/versions/" + etude.revision + "/mesures-variantes", {
           method: "POST", cache: "no-store", signal,
-          body: JSON.stringify({ requeteId: globalThis.crypto.randomUUID(), entrees: mesure.entrees }),
+          body: JSON.stringify({ requeteId: globalThis.crypto.randomUUID(), entrees: mesure.entrees, ...(mesure.methode === "1" ? {} : { methode: mesure.methode }) }),
         });
     } catch (erreur) {
       signal.throwIfAborted();
@@ -180,13 +182,17 @@ export async function lancerMesures(
 }
 
 export type ErreurVariante =
-  | { motif: "vide" | "doublon" | "absente" | "dehors" }
+  | { motif: "vide" | "doublon" | "absente" | "dehors" | "nonConservee" }
   | { motif: "revisee"; courante: number };
 
-/** Une variante désigne une zone à sa révision exacte : une révision plus récente se signale, sans être prise d'office. */
+/**
+ * Une variante désigne une zone à sa révision exacte : une révision plus récente se signale, sans être prise d'office.
+ * `conservees` : la saisie mesure les révisions passées sur le contour gardé avec l'étude ; elles ne sont plus à corriger.
+ */
 export function controlerVariantes(
   variantes: SaisieCriteres["variantes"], zones: readonly ZoneChoisissable[] | null,
   refus: readonly MesureRefusee[] = [], perimetre: ZoneEtude | null = null,
+  conservees = false,
 ): (ErreurVariante | null)[] {
   return variantes.map((variante, index) => {
     if (!variante) return { motif: "vide" };
@@ -194,15 +200,22 @@ export function controlerVariantes(
     if (variantes.slice(0, index).some(autre => autre?.scenario.id === scenario.id)) return { motif: "doublon" };
     const zone = zones?.find(({ id }) => id === scenario.id);
     if (zones && !zone) return { motif: "absente" };
-    if (zone && String(zone.revision) !== scenario.revision) return { motif: "revisee", courante: zone.revision };
-    const dehors = refus.some(({ code, entrees }) => code === "variant_outside_study"
+    if (!conservees && zone && String(zone.revision) !== scenario.revision) return { motif: "revisee", courante: zone.revision };
+    const refusee = (motif: string) => refus.some(({ code, entrees }) => code === motif
       && memeReference(choixDeVariante(entrees.variante).scenario, scenario)
       && entrees.perimetre.id === perimetre?.id && entrees.perimetre.revision === perimetre.revision);
-    return dehors ? { motif: "dehors" } : null;
+    if (refusee("contour_non_conserve")) return { motif: "nonConservee" };
+    return refusee("variant_outside_study") ? { motif: "dehors" } : null;
   });
 }
 
 export const varianteDeZone = ({ id, revision }: ZoneChoisissable): VarianteChoisie => choixDeVariante({ id, revision });
+
+/** Place une variante sur la première ligne encore vide, sinon après les autres. */
+export function placerVariante(variantes: SaisieCriteres["variantes"], choix: VarianteChoisie): SaisieCriteres["variantes"] {
+  const vide = variantes.indexOf(null);
+  return vide < 0 ? [...variantes, choix] : variantes.map((variante, i) => i === vide ? choix : variante);
+}
 
 /** Variantes reprises à la révision courante de leur zone, ou `null` si rien n'est à reprendre ou si autre chose est à corriger. */
 export function variantesActuelles(
@@ -218,6 +231,7 @@ export function variantesActuelles(
     }),
   };
 }
+
 export const definitionDeCouche = ({ id, empreinte }: CoucheMesurable): RevisionEtude => definitionDeCritere({ id, empreinte });
 export const coucheDe = (definition: RevisionEtude | undefined, couches: readonly CoucheMesurable[]) => {
   const cible = definition && coucheDuCritere(definition);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mesureDuResultat, resultatDepuisRatio } from "./studio05-resultat.js";
 import {
-  choixDeVariante, coucheDuCritere, definitionDeCritere, EntreesRatioVarianteSchema, entreesVarianteCanoniques, mesureDeVariante, METHODE_RATIO_VARIANTE, resultatDepuisRatioVariante,
+  choixDeVariante, coucheDuCritere, definitionDeCritere, EntreesRatioVarianteSchema, entreesVarianteCanoniques, mesureDeVariante, METHODE_RATIO_VARIANTE, resultatDepuisRatioVariante, revisionDeMesure,
 } from "./studio05-resultat-variante.js";
 
 const empreinte = "a".repeat(64);
@@ -17,7 +17,7 @@ describe("résultat mesuré sur une variante", () => {
     const formes = [
       entrees, { ...entrees, variante: { id: "vb", revision: 3 } }, { ...entrees, variante: { id: "va", revision: 4 } },
       { ...entrees, perimetre: { id: "p", revision: 3 } }, { ...entrees, perimetre: entrees.variante, variante: entrees.perimetre },
-    ].map(entreesVarianteCanoniques);
+    ].map(e => entreesVarianteCanoniques(e));
     expect(new Set(formes).size).toBe(formes.length);
     expect(entreesVarianteCanoniques({ couche: entrees.couche, variante: entrees.variante, perimetre: entrees.perimetre })).toBe(formes[0]);
   });
@@ -58,4 +58,14 @@ describe("résultat mesuré sur une variante", () => {
     expect(mesureDeVariante(surPerimetre)).toBeNull();
     expect(mesureDuResultat(resultatDepuisRatioVariante(demande))).toBeNull();
   });
+});
+
+it("distingue la révision 2 de la mesure, sans changer ce que la 1 a écrit", () => {
+  expect(entreesVarianteCanoniques(entrees, "1")).toBe(entreesVarianteCanoniques(entrees));
+  expect(entreesVarianteCanoniques(entrees, "2")).not.toBe(entreesVarianteCanoniques(entrees));
+  const definition = definitionDeCritere(entrees.couche, "2");
+  expect(definition.id).toBe("emprise-couche-sur-variante/2:c1");
+  expect(coucheDuCritere(definition)).toEqual({ id: "c1", empreinte });
+  expect([definition, definitionDeCritere(entrees.couche), { ...definition, id: "emprise-couche-sur-variante/3:c1" }].map(revisionDeMesure))
+    .toEqual(["2", "1", null]);
 });

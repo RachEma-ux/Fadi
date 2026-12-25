@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from "react";
 import {
-  METHODE_RATIO_VARIANTE, type ApercuVariantes, type ComparaisonEvaluee, type IntentionComparaison, type RevisionEtude,
+  METHODE_RATIO_VARIANTE, REVISIONS_MESURE_VARIANTE, type ApercuVariantes, type ComparaisonEvaluee, type IntentionComparaison, type RevisionEtude,
 } from "@parcours/domain-model";
 import { Icon } from "../../../components/Icon";
 import { LOCALE, NOMBRES } from "../../../lib/i18n";
@@ -9,7 +9,10 @@ import type { EtatLectureComparaison } from "./comparaison-client";
 import { CriteresEtPoids, pourcentage, type EnregistrementEtude, type LectureCritere } from "./CriteresEtPoids";
 import { MComparaison as M, MESSAGES_PERSISTANCE } from "./messages";
 import { ContraintesDures, type LectureContrainte } from "./ContraintesDures";
-import { contrainteDe, contraintesValides, criteresValides, ouvrirSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
+import {
+  contrainteDe, contraintesValides, criteresValides, mesurerConservees, ouvrirSaisie, revisionDesMesures, saisieModifiee, saisieValide,
+  type SaisieCriteres,
+} from "./saisie-criteres";
 import { controlerVariantes, coucheDe, type CoucheMesurable, type LectureSources, type MesureRefusee, type ZoneChoisissable, type ZoneEtude, variantesActuelles } from "./variantes-client";
 import { PiedEnregistrement, VariantesEtude } from "./VariantesEtude";
 import { SectionPliee } from "./SectionPliee";
@@ -160,7 +163,7 @@ function BaseCommune({ colonnes, criteres, zones, couches }: {
       {elements.map(({ colonne, mesure: { definition, base }, index }) => {
         const couche = coucheDe(definition, couches);
         // Seule cette méthode a un nom, un système de surface et une période que l'écran sait lire.
-        const connue = memesReferences(base.methode, METHODE_RATIO_VARIANTE);
+        const connue = base.methode.id === METHODE_RATIO_VARIANTE.id && REVISIONS_MESURE_VARIANTE.some(r => r === base.methode.revision);
         const periode = connue && base.periode?.revision !== "non-declaree" ? base.periode?.revision : undefined;
         const lignes: [libelle: string, valeur: ReactNode][] = [
           [M.preuves.base.zoneEtude, <>
@@ -443,7 +446,13 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
   const criteresModifies = saisieModifiee({ ...courante, contraintes: ouvrirSaisie(courante.base, SEPARATEUR).contraintes });
   const zones = sources.etat === "prete" ? sources.sources.zones : null;
   const couches = sources.etat === "prete" ? sources.sources.couches : [];
-  const erreursVariantes = controlerVariantes(courante.variantes, zones, refus, zoneEtude);
+  // Une saisie qui mesure les contours gardés le fait pour tous ses critères, y compris ceux qu'on ajoute ensuite.
+  const conservees = revisionDesMesures(courante) !== "1";
+  const methodes = sources.etat === "prete" ? sources.sources.methodes : [];
+  const modifierSaisie = (suivante: SaisieCriteres | null) =>
+    modifierCriteres(suivante && conservees ? mesurerConservees(suivante, methodes) ?? suivante : suivante);
+  const avecConservees = conservees ? null : mesurerConservees(courante, methodes);
+  const erreursVariantes = controlerVariantes(courante.variantes, zones, refus, zoneEtude, conservees);
   const variantesValides = erreursVariantes.every(erreur => erreur === null);
   const choisies = courante.variantes.filter(variante => variante !== null);
   const variantesModifiees = JSON.stringify(choisies) !== JSON.stringify(courante.base?.variantes ?? []);
@@ -504,11 +513,12 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
         <div className="as-sections-pliees">
           <VariantesEtude variantes={courante.variantes} erreurs={erreursVariantes} zoneEtude={zoneEtude}
             lecture={sources} relire={relireSources} lectureSeule={historique} ouverte={enregistre === "variantes"}
-            adresseCadrer={adresseCadrer} modifier={variantes => modifierCriteres({ ...courante, variantes })}
+            adresseCadrer={adresseCadrer} modifier={variantes => modifierSaisie({ ...courante, variantes })}
+            mesurerConservees={avecConservees && (() => modifierCriteres(avecConservees))}
             pied={(modifiee || courante.variantes.length > 0) && pied("variantes")} />
           <CriteresEtPoids saisie={courante} modifiee={criteresModifies}
             lectures={lireCriteres(colonnes, criteres, refus)} lectureSeule={historique}
-            sources={sources} relire={relireSources} modifier={modifierCriteres}
+            sources={sources} relire={relireSources} modifier={modifierSaisie}
             ouverte={enregistre === "criteres"} pied={pied("criteres")} />
           <section id="preuves-comparaison" tabIndex={-1} className="as-sections-pliees" aria-label={M.preuves.titre}>
             <SectionPliee titre={M.preuves.titre} resume={resultats ? resumePreuves(colonnes, criteres) : M.preuves.resumeBaseAbsente}>
@@ -518,7 +528,7 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
             </SectionPliee>
             <BaseCommune colonnes={colonnes} criteres={criteres} zones={zones} couches={couches} />
             <ContraintesDures saisie={courante} lectures={lireContraintes(colonnes, inchangees, refus)} lectureSeule={historique}
-              sources={sources} relire={relireSources} modifier={modifierCriteres} ouverte={enregistre === "contraintes"}
+              sources={sources} relire={relireSources} modifier={modifierSaisie} ouverte={enregistre === "contraintes"}
               pied={(modifiee || courante.contraintes.length > 0) && pied("contraintes")} />
           </section>
           <div id="sensibilite-comparaison" tabIndex={-1}>

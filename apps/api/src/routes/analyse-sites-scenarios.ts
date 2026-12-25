@@ -4,6 +4,7 @@
  *
  *   GET  /studio05/api/scenarios/sources/:producteur      → sources accessibles au compte et leur révision de tête
  *   GET  /studio05/api/scenarios/sources/:producteur/:id  → révision de tête et identifiants des segments pris en charge
+ *   GET  /studio05/api/scenarios/sources/:producteur/:id/contours → contours fermés placés dans le repère du site
  *   POST /studio05/api/studies/:id/scenarios              → reçu figé (201), rejeu (200), conflit de révision (409)
  *   GET  /studio05/api/studies/:id/scenarios              → reçus dont la source reste accessible au compte
  *
@@ -15,6 +16,7 @@ import type { PoolClient } from "pg";
 import { z } from "zod";
 import { erreur, introuvable, requete, transaction } from "../lib/geodata/acces.js";
 import { auteurInscriptible } from "../lib/studio05-scenarios-auteur.js";
+import { contoursScenario } from "../lib/studio05-contours-scenarios.js";
 import { producteurScenario, segmentsScenario, type ProducteurScenario } from "../lib/studio05-scenarios.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
@@ -73,6 +75,16 @@ sourcesScenariosStudio05.get("/sources/:producteur/:id", async (req, res) => {
   if (!source) return introuvable(res);
   const segments = segmentsScenario(p.data, source.document);
   res.json({ revision: source.revision, incarnation: source.incarnation, segments: segments.map(s => ({ id: s.id, repere: s.repere, unite: s.unite })) });
+});
+
+/** Contours prêts à devenir une variante. Sans position ni nord déclarés dans la source, aucun n'est placé. */
+sourcesScenariosStudio05.get("/sources/:producteur/:id/contours", async (req, res) => {
+  const p = producteurScenario.safeParse(req.params.producteur);
+  const id = ident.safeParse(req.params.id);
+  if (!p.success || !id.success) return introuvable(res);
+  const source = await ouvrirSource(p.data, req.user!.id, id.data);
+  if (!source) return introuvable(res);
+  res.json({ revision: source.revision, ...contoursScenario(p.data, source.document) });
 });
 
 /** Reçus d'une étude, montés dans le routeur des études (`/studio05/api/studies`, session et cache privé hérités). */

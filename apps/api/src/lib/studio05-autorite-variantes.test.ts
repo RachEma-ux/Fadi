@@ -13,6 +13,7 @@ const pilote = vi.hoisted(() => ({ calcul: vi.fn(), couche: vi.fn() }));
 vi.mock("../db/client.js", () => ({ pool: { query: vi.fn() } }));
 vi.mock("../routes/geodata/ratio-variante.js", () => ({ calculerRatioVariante: pilote.calcul }));
 vi.mock("../routes/geodata/consultation.js", () => ({ coucheConsultable: pilote.couche }));
+import { SQL_CONTOUR_CONSERVE, sqlBordVarianteConservee, sqlRatioVarianteConservee } from "./studio05-variante-conservee.js";
 import { autoriteVariantesStudio05, METHODES_ADMISES } from "./studio05-autorite-variantes.js";
 
 const admise = autoriteVariantesStudio05(new Set(["emprise-couche-sur-variante/1"]));
@@ -35,7 +36,8 @@ const mesureDe = (pourcentage: number, couverture: number | null = 1) => ({
 });
 const VALEURS: Record<string, number> = { va: 20, vb: 60 };
 const uuid: Record<string, string> = { va: "0b8f6a0e-6d0c-4c1e-9b7a-2f3c1d4e5a6b", vb: "1c9f7b1f-7e1d-4d2f-8c8b-3a4d2e5f6b7c" };
-const resultat = (id: string, couverture: number | null = 1) => resultatDepuisRatioVariante({
+const resultat = (id: string, couverture: number | null = 1, revisionMethode: "1" | "2" = "1") => resultatDepuisRatioVariante({
+  revisionMethode,
   resultatId: uuid[id]!, etude: { id: "7", revision: "2" }, executionId: uuid[id]!, empreinteEntrees: "b".repeat(64), limites: [],
   entrees: { perimetre: { id: "p", revision: 2 }, variante: { id, revision: 1 }, couche }, mesure: mesureDe(VALEURS[id]!, couverture),
 });
@@ -43,16 +45,17 @@ const resultat = (id: string, couverture: number | null = 1) => resultatDepuisRa
 const BORDS: Record<string, BordVariante> = {};
 const query = vi.fn();
 const ex = { query } as unknown as Executeur;
-function base({ zones = { va: 1, vb: 1 } as Record<string, number>, sans = "", couverture = 1 as number | null } = {}) {
+function base({ zones = { va: 1, vb: 1 } as Record<string, number>, sans = "", couverture = 1 as number | null, conserves = [] as string[] } = {}) {
   query.mockImplementation(async (sql: string, args: unknown[] = []) => {
     if (sql.includes("distanceBord")) return { rows: [BORDS[String(args[1])] ?? { refuses: 0, distance: 0, contenue: false, distanceBord: 0 }] };
+    if (sql === SQL_CONTOUR_CONSERVE) return { rows: conserves.includes(`${String(args[1])}/${String(args[2])}`) ? [{}] : [] };
     if (sql.includes("geodata_espaces")) return { rows: [{ id: "esp" }] };
     if (sql.includes("geodata_zones")) {
       const id = String(args[0]);
       return { rows: zones[id] ? [{ id, revision: zones[id], nom: `Variante ${id}` }] : [] };
     }
     const id = String(args[5]);
-    return { rows: id === sans ? [] : [{ id: uuid[id], version_id: "v1", empreinte, resultat: resultat(id, couverture), emprise: "e".repeat(64) }] };
+    return { rows: id === sans ? [] : [{ id: uuid[id], version_id: "v1", empreinte, resultat: resultat(id, couverture, String(args[2]).endsWith("/2") ? "2" : "1"), emprise: "e".repeat(64) }] };
   });
 }
 const sceller = (autorite = admise, saisie: IntentionComparaison = intention) => scellerComparaisonStudio05(ex, "a", contexte, saisie, autorite);
@@ -118,6 +121,42 @@ describe("autorité native des variantes", () => {
     const { evaluation } = await sceller();
     expect(evaluation.variantes.map(v => "motif" in v && v.motif)).toEqual(["definition_introuvable", "revision_incompatible"]);
     expect(pilote.calcul).not.toHaveBeenCalled();
+  });
+
+  describe("révision passée, contour gardé avec l'étude", () => {
+    const admises = autoriteVariantesStudio05(new Set(["emprise-couche-sur-variante/1", "emprise-couche-sur-variante/2", "seuil-emprise-couche-sur-variante/2"]));
+    const definition = definitionDeCritere(couche, "2");
+    const passee: IntentionComparaison = { ...intention, criteres: [{ ...critere, definition }] };
+
+    it("la mesure et la compare à la révision citée, avec la révision 2 pour toutes les variantes", async () => {
+      base({ zones: { va: 4, vb: 1 }, conserves: ["va/1"] });
+      const { preuves, evaluation } = await sceller(admises, passee);
+      expect(evaluation.variantes.map(v => [v.scenario.revision, v.criteres[0]])).toEqual([
+        ["1", expect.objectContaining({ etat: "evaluee", valeur: 20 })], ["1", expect.objectContaining({ etat: "evaluee", valeur: 60 })]]);
+      expect(evaluation.profils[0]!.classement.map(c => c.scenarios.map(s => s.id))).toEqual([["vb"], ["va"]]);
+      expect(preuves[0]).toMatchObject({ criteres: [{ base: { methode: { revision: "2" }, repere: { revision: "emprise-couche-sur-variante/2" } } }] });
+      expect(pilote.calcul.mock.calls.map(c => c[3])).toEqual(Array(2).fill({ sql: sqlRatioVarianteConservee, valeurs: ["7"] }));
+      expect(pilote.calcul.mock.calls[0]![2].variante).toMatchObject({ id: "va", revision: 1 });
+    });
+
+    it("reste « révision incompatible » sans contour gardé, avec la révision 1, ou avant l'admission", async () => {
+      base({ zones: { va: 4, vb: 1 } });
+      expect((await motifs(admises, passee))[0]).toBe("revision_incompatible");
+      base({ zones: { va: 4, vb: 1 }, conserves: ["va/1"] });
+      expect((await motifs(admises))[0]).toBe("revision_incompatible");
+      expect((await motifs(admise, passee))).toEqual(["revision_incompatible", "methode_indisponible"]);
+    });
+
+    it("contrôle un seuil au bord sur le même contour", async () => {
+      base({ zones: { va: 4, vb: 1 }, conserves: ["va/1"] });
+      pilote.calcul.mockImplementation(async () => ({ statut: 200, mesure: mesureDe(0), couche: ligneCouche }));
+      VALEURS["va"] = 0;
+      try {
+        await sceller(admises, { ...passee, variantes: [passee.variantes[0]!], contraintes: [
+          { id: "k", definition, controle: { type: "seuil", comparateur: "<=", seuil: 0, unite: "%" } }] });
+      } finally { VALEURS["va"] = 20; }
+      expect(query).toHaveBeenCalledWith(sqlBordVarianteConservee, ["esp", "va", 1, "c1", "7"]);
+    });
   });
 
   it.each([

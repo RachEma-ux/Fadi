@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import {
-  EntreesRatioVarianteSchema, entreesVarianteCanoniques, resultatDepuisRatioVariante, type ResultatEtude,
+  EntreesRatioVarianteSchema, entreesVarianteCanoniques, resultatDepuisRatioVariante, REVISIONS_MESURE_VARIANTE, type ResultatEtude,
 } from "@parcours/domain-model";
 import { erreur, introuvable, requete, transaction } from "../lib/geodata/acces.js";
-import { definitionRatioVariante } from "../lib/geodata/ratio-variante.js";
 import { METHODES_ADMISES } from "../lib/studio05-autorite-variantes.js";
+import { lecturesVariante, provenanceContour } from "../lib/studio05-variante-conservee.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import {
   avecNouvelEssai, empreinteEntrees, etudeDuCompte, idValide, perimetresRetenus, revisionChemin,
@@ -33,11 +33,11 @@ studio05MethodesComparaisonRouter.get("/", (_req, res) => {
   res.json({ methodes: [...METHODES_ADMISES] });
 });
 
-const demandeMesure = z.strictObject({ requeteId: z.uuid(), entrees: EntreesRatioVarianteSchema });
-const LIMITES = [
-  definitionRatioVariante.usage, definitionRatioVariante.exclusions,
-  definitionRatioVariante.territoire, definitionRatioVariante.periode, ...definitionRatioVariante.limites,
-];
+const demandeMesure = z.strictObject({
+  requeteId: z.uuid(), entrees: EntreesRatioVarianteSchema,
+  /** Révision de la méthode ; sans elle, la première. La 2 sait lire le contour gardé avec l'étude. */
+  methode: z.enum(REVISIONS_MESURE_VARIANTE).default("1"),
+});
 
 const MOTIFS_INDISPONIBLES: Record<string, string> = {
   geometries: "La couche contient une géométrie invalide sur cette variante.",
@@ -55,10 +55,12 @@ studio05MesuresVariantesRouter.post("/:id/versions/:revision/mesures-variantes",
   if (!idValide(id) || !revision.success) return introuvable(res);
   const entree = demandeMesure.safeParse(req.body);
   if (!entree.success) return erreur(res, 400, "invalid_input", "Périmètre, variante, couche et révisions obligatoires.");
-  const { requeteId, entrees } = entree.data;
+  const { requeteId, entrees, methode: revisionMethode } = entree.data;
   const { perimetre, variante, couche } = entrees;
   const utilisateur = req.user!.id;
-  const empreinte = empreinteEntrees(entreesVarianteCanoniques(entrees));
+  const empreinte = empreinteEntrees(entreesVarianteCanoniques(entrees, revisionMethode));
+  const { methode, definition, mesure: lecture } = lecturesVariante(revisionMethode, id);
+  const limites = [definition.usage, definition.exclusions, definition.territoire, definition.periode, ...definition.limites];
 
   const enregistrer = () => transaction<Sortie>(async ex => {
     const etude = await etudeDuCompte(ex, id, utilisateur, revision.data);
@@ -81,11 +83,12 @@ studio05MesuresVariantesRouter.post("/:id/versions/:revision/mesures-variantes",
 
     const calcul = await calculerRatioVariante(ex, utilisateur, {
       perimetre, variante, couche: { id: couche.id, versionId: couche.version, empreinte: couche.empreinte },
-    });
+    }, lecture);
     // Zone supprimée, archivée ou d'un autre compte : même réponse, pour ne rien révéler.
     const surVariante = "zoneId" in calcul && calcul.zoneId === variante.id;
     if (calcul.statut === 404) return surVariante ? { statut: 404, motif: "Cette variante n’est plus disponible." } : { statut: 404 };
     if (calcul.statut === 403) return { statut: 403, code: "usage_refuse", motif: calcul.motif };
+    if (calcul.statut === 409 && "nonConservee" in calcul) return { statut: 409, code: "contour_non_conserve", motif: calcul.motif };
     if (calcul.statut === 409) return { statut: 409, code: "revision_conflict", motif: surVariante ? "La variante a changé depuis sa sélection." : calcul.motif };
     if (calcul.statut === 422) return { statut: 422, code: "source_incompatible", motif: calcul.motif };
     const { mesure } = calcul;
@@ -98,14 +101,15 @@ studio05MesuresVariantesRouter.post("/:id/versions/:revision/mesures-variantes",
 
     const resultat = resultatDepuisRatioVariante({
       resultatId: randomUUID(), etude: { id, revision: String(revision.data) }, executionId: requeteId,
-      empreinteEntrees: empreinte, entrees, mesure, limites: LIMITES,
+      empreinteEntrees: empreinte, entrees, mesure, revisionMethode,
+      limites: "contourConserve" in calcul ? [...limites, provenanceContour(variante.revision, calcul.contourConserve === true)] : limites,
     });
     const [ecrit] = await requete<{ id: string }>(`
       INSERT INTO studio05_resultats (id, etude_id, revision, requete_id, methode, zone_id, zone_revision,
         variante_id, variante_revision, couche_id, version_id, empreinte, empreinte_entrees, resultat)
-      VALUES ($1, $2, $3, $4, 'emprise-couche-sur-variante/1', $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)
       ON CONFLICT DO NOTHING RETURNING id`,
-    [resultat.resultat.id, id, revision.data, requeteId, perimetre.id, perimetre.revision, variante.id, variante.revision,
+    [resultat.resultat.id, id, revision.data, requeteId, methode, perimetre.id, perimetre.revision, variante.id, variante.revision,
       couche.id, couche.version, couche.empreinte, empreinte, JSON.stringify(resultat)], ex);
     if (ecrit) return { statut: 201, resultat };
     // Mêmes entrées déjà mesurées dans cette révision d'étude : c'est le même résultat.

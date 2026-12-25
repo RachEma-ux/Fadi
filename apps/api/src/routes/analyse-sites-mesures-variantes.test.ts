@@ -2,6 +2,7 @@ import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { entreesVarianteCanoniques } from "@parcours/domain-model";
+import { sqlRatioVarianteConservee } from "../lib/studio05-variante-conservee.js";
 
 // Pilote SQL simulé : la suite sur base (DB-3) est dans geodata.test.ts (Comparer, étape 2).
 const pilote = vi.hoisted(() => ({ query: vi.fn(), calcul: vi.fn() }));
@@ -68,11 +69,25 @@ describe("POST /:id/versions/:revision/mesures-variantes", () => {
     const { body } = await envoyer().expect(201);
     expect(pilote.calcul).toHaveBeenCalledWith(expect.anything(), "a", {
       perimetre: entrees.perimetre, variante: entrees.variante, couche: { id: "c1", versionId: "v1", empreinte: entrees.couche.empreinte },
-    });
+    }, undefined);
     expect(body).toEqual({ resultat: expect.objectContaining({ methode: { id: "emprise-couche-sur-variante", revision: "1" }, couverture: 1, empreinteEntrees: cle }) });
     expect(ecritures()).toHaveLength(1);
-    expect(ecritures()[0]![1]!.slice(1, 12)).toEqual(["7", 3, corps.requeteId, "p", 2, "va", 1, "c1", "v1", entrees.couche.empreinte, cle]);
+    expect(ecritures()[0]![1]!.slice(1, 13)).toEqual(["7", 3, corps.requeteId, "emprise-couche-sur-variante/1", "p", 2, "va", 1, "c1", "v1", entrees.couche.empreinte, cle]);
     expect(String(pilote.query.mock.calls[0]![0])).toBe("BEGIN ISOLATION LEVEL REPEATABLE READ");
+  });
+
+  it("révision 2 : lit le contour gardé avec l'étude et s'enregistre à part ; sans contour, rien n'est mesuré", async () => {
+    pilote.calcul.mockResolvedValue({ statut: 200, mesure, contourConserve: true });
+    const { body } = await envoyer({ ...corps, methode: "2" }).expect(201);
+    expect(body.resultat.limites.at(-1)).toBe("contour de la variante : révision 1, copie gardée avec l'étude");
+    expect(pilote.calcul.mock.calls[0]![3]).toEqual({ sql: sqlRatioVarianteConservee, valeurs: ["7"] });
+    expect(body.resultat).toMatchObject({ methode: { id: "emprise-couche-sur-variante", revision: "2" } });
+    expect(body.resultat.empreinteEntrees).not.toBe(cle);
+    expect(ecritures()[0]![1]![4]).toBe("emprise-couche-sur-variante/2");
+    await envoyer({ ...corps, methode: "3" }).expect(400);
+    pilote.calcul.mockResolvedValue({ statut: 409, motif: "Contour absent.", zoneId: "va", nonConservee: true });
+    expect((await envoyer({ ...corps, methode: "2" }).expect(409)).body).toMatchObject({ error: "contour_non_conserve", message: "Contour absent." });
+    expect(ecritures()).toHaveLength(1);
   });
 
   it("annonce les seules méthodes admises, à un compte connecté", async () => {

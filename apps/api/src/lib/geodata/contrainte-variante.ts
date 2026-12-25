@@ -35,10 +35,11 @@ export const comparateurAdmis = (comparateur: string): boolean => comparateur ==
 
 // $1 espace, $2-$3 variante et révision, $4 couche. L'enveloppe est élargie pour voir les morceaux voisins sans contact.
 // `&&` compare des enveloppes arrondies vers l'extérieur : il sert l'index, et les quatre bornes exactes tranchent.
-export const sqlBordVariante = `
+// `variante` : lignes qui portent `geom`, comme pour la mesure.
+export const composerBordVariante = (variante: string) => `
 WITH variante AS MATERIALIZED (
   SELECT ${polygoneGeographique("geom")} AS g
-  FROM geodata_zones WHERE id=$2 AND espace_id=$1 AND nature='zone' AND etat='active' AND revision=$3
+  FROM ${variante}
 ), voisins AS MATERIALIZED (
   SELECT ${polygoneGeographique("o.geom")} AS g
   FROM geodata_objets o JOIN variante v ON o.geom && ST_Expand(v.g, ${VOISINAGE})
@@ -51,6 +52,9 @@ WITH variante AS MATERIALIZED (
 )
 SELECT c.refuses, c.distance, coalesce(ST_Covers(c.g, v.g), false) AS contenue, ST_Distance(ST_Boundary(c.g), v.g) AS "distanceBord"
 FROM variante v CROSS JOIN couche c WHERE v.g IS NOT NULL`;
+
+export const sqlBordVariante = composerBordVariante(
+  "geodata_zones WHERE id=$2 AND espace_id=$1 AND nature='zone' AND etat='active' AND revision=$3");
 
 export interface BordVariante {
   refuses: number;
@@ -72,9 +76,11 @@ export function partCertaine(bord: BordVariante | undefined): 0 | 100 | null {
 export async function lirePartCertaine(
   ex: Executeur, espaceId: string, variante: { id: string; revision: number }, coucheId: string,
   { valeur, precision = 0 }: { valeur: number; precision?: number | undefined },
+  /** Autre lecture du contour, avec ses propres valeurs à partir de $5. */
+  lecture: { sql: string; valeurs: readonly unknown[] } = { sql: sqlBordVariante, valeurs: [] },
 ): Promise<0 | 100 | null> {
   if (valeur > precision && valeur < 100 - precision) return null;
-  const [bord] = await requete<BordVariante>(sqlBordVariante, [espaceId, variante.id, variante.revision, coucheId], ex);
+  const [bord] = await requete<BordVariante>(lecture.sql, [espaceId, variante.id, variante.revision, coucheId, ...lecture.valeurs], ex);
   const part = partCertaine(bord);
   return part !== null && partAccordee(part, { valeur, precision }) ? part : null;
 }
