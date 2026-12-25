@@ -122,14 +122,16 @@ export function FicheDonnee({
         {!qualification && !fiche.action && <p>{m.nonEvalue}</p>}
       </div>
     </div>
-    <details className="gd-fd-qualite" data-gd-qualite>
-      <SommairePliable titre={m.qualite} resume={!matrice ? m.qualiteNonLue : !publications.length ? m.qualiteSansVersion
-        : publications.some((version) => version.precision) ? m.qualiteDeclaree : m.qualiteNonDeclaree} />
+    {/* Rien à déplier sans version à consulter : la raison se lit directement. */}
+    {!publications.length ? <div className="gd-fd-qualite" data-gd-qualite>
+      <h4>{m.qualite}</h4><p>{matrice ? m.qualiteSansVersion : m.qualiteNonLue}</p>
+    </div> : <details className="gd-fd-qualite" data-gd-qualite>
+      <SommairePliable titre={m.qualite} resume={publications.some((version) => version.precision) ? m.qualiteDeclaree : m.qualiteNonDeclaree} />
       {publications.map((version) => <div key={version.versionId}>
         <strong translate="no">{version.titre}</strong>
         {version.precision ? <p translate="no">{version.precision}</p> : <p>{m.qualiteNonDeclaree}</p>}
       </div>)}
-    </details>
+    </details>}
     <footer>
       <p>{m.priorite} {prioriteContextuelle || m.nonEvalue}</p>
       {onOuvrirPublication && publications.length ? publications.map((version) =>

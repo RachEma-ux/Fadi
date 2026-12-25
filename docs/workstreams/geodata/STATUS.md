@@ -1,6 +1,6 @@
 # GeoData — Statut
 
-Mis à jour : 2026-12-22 (UTC).
+Mis à jour : 2026-12-25 (UTC).
 Groupe C (22.12, heure suisse 20:25) : zones OpenStreetMap lues par la Planche et adresse sur la carte, sur main `d9a40c72` ; CI de la PR du groupe C seule preuve, DB-3 en CI.
 État relevé après la fusion de la PR #301.
 Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
@@ -10,6 +10,15 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 **Vérifié et fusionné dans `main`** : GeoData V1 (ADR-GEODATA-02, Issue #299), PR #301 fusionnée le 25 octobre 2026 (`1d92920`), CI entièrement verte sur `1d7798e`. **Non accepté** en production : la mise en production reste la Release du maître d'ouvrage.
 
 ## Faits vérifiés
+
+- **« Versions à publier », qualité déclarée et registre d'essai (25 décembre 2026)** — l'administration GeoData voit les
+  versions en préparation, les contrôles qui leur manquent et publie après une confirmation qui répète l'emprise et ce qui
+  la fonde ; la version est relue avant d'être publiée (`409 version_modifiee`). Le contour déclaré n'est servi à personne,
+  sa phrase l'est à tous. La fiche de donnée montre la précision que la source déclare, sinon « Non évalué » avec sa raison ;
+  aucune qualité n'est calculée. Les essais de prix utilisent un registre d'essai sans échéance ; un contrôle avertit
+  21 jours avant l'échéance réelle, sans bloquer (`scripts/geodata/echeances-revue.mjs`). Colorgram et volet ne sont
+  jamais ouverts ensemble. **Vérifié localement** : essais GeoData de l'API et du web, recettes `geodata`,
+  `geodata-versions` et `geodata-source-qualification` sur base jetable. **Non joué ici** : suites DB-3 (CI).
 
 - **« Que sait-on d'ici ? », relief absent et environnement du lieu (22 décembre 2026)** — le volet s'ouvre en sections
   pliées ; un relief absent dit pourquoi : hors de l'emprise, sans donnée, ou interdit de calcul (droits de la version) ;

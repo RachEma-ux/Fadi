@@ -104,6 +104,24 @@ async function run(lang, mobile) {
         test((await L(selection).innerText()).startsWith(String(n) + " "), "Nombre sélection " + code, await L(selection).innerText());
         await clavier(famille);
     }
+    // X-333 : la qualité vient de la version publiée, pliée au départ ; sans version, « Non évalué » et la raison, sans pli.
+    async function qualite(etat, resume, declaration) {
+        const section = L(donnee + " [data-gd-qualite]"), titre = donnee + " [data-gd-qualite] > summary";
+        if (!declaration) {
+            const texte = await section.innerText();
+            test(texte.includes(resume) && !await L(titre).count(), "Qualité " + etat + " : raison lisible, rien à déplier", texte);
+            return capture("qualite-" + etat, donnee + " [data-gd-qualite]");
+        }
+        test(await section.getAttribute("open") === null, "Qualité pliée au départ " + etat);
+        const texte = await L(titre).innerText();
+        test(texte.includes(resume), "Résumé de la qualité " + etat, texte);
+        await capture("qualite-" + etat + "-pliee", donnee + " [data-gd-qualite]");
+        await clavier(titre);
+        test(await section.getAttribute("open") !== null, "Qualité ouverte au clavier " + etat);
+        test((await section.innerText()).includes(declaration), "Déclaration de la source telle quelle", await section.innerText());
+        await capture("qualite-" + etat + "-ouverte", donnee + " [data-gd-qualite]");
+        await clavier(titre);
+    }
     async function retirer() {
         await clavier(pastille);
         await visible(selection);
@@ -172,6 +190,8 @@ async function run(lang, mobile) {
         test(await L(donnee).getAttribute("aria-label") === (lang === "en" ? "Data details" : "Fiche de donnée"), "FR/EN donnée");
         await retenir(donnee);
         await capture("donnee", donnee);
+        await qualite("evaluee", lang === "en" ? "Accuracy and limits declared by the source" : "Précision et limites déclarées par la source",
+            "Écart moyen de 4 m (déclaration témoin).");
         await clavier(donnee + " nav button");
         await visible(ficheA);
         await focus(ficheA, "Focus restauré sur Fiches");
@@ -207,6 +227,8 @@ async function run(lang, mobile) {
         await clavier(ficheA);
         await visible(donnee);
         test(await L(donnee).getAttribute("data-gd-fiche-donnee") === "B01.01", "Respect de la sous-famille active du second domaine");
+        await qualite("absente", lang === "en" ? "Not evaluated: no published version to view in this territory."
+            : "Non évalué : aucune version publiée à consulter sur ce territoire.", null);
         await clavier(donnee + " nav button");
         await visible(ficheA);
         await retirer();

@@ -80,7 +80,7 @@
 .geodata-page .gd-fiche-donnee .gd-fd-controles > div:first-child h4 { color: #6b4f2a; }
 .geodata-page .gd-fiche-donnee .gd-fd-qualite { margin: 0 0 14px; overflow-wrap: anywhere; }
 .geodata-page .gd-fiche-donnee .gd-fd-qualite > summary { min-height: 44px; align-items: center; }
-.geodata-page .gd-fiche-donnee .gd-fd-qualite > div { margin: 0 0 8px 24px; }
+.geodata-page .gd-fiche-donnee .gd-fd-qualite > div { margin: 8px 0 8px 24px; }
 .geodata-page .gd-fiche-donnee .gd-fd-qualite p { margin: 2px 0 0; }
 .geodata-page .gd-fiche-donnee footer { font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .geodata-page .gd-fiche-donnee footer p:first-child { flex-basis: 100%; }
