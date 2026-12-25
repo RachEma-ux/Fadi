@@ -48,8 +48,8 @@ export function SegmentsEcartes({ ecartes }: { ecartes: readonly Ecart[] }) {
       <summary><Icon name="chevron-right" size={16} /><span>{(n > 1 ? M.elementsEcartes : M.elementEcarte).replace("{0}", compte.format(n))}</span></summary>
       <ul>{ecartes.map(e => (
         <li key={e.motif}>
-          <span>{M.motifsEcart[e.motif as keyof typeof M.motifsEcart] ?? M.geometrieNonPriseEnCharge}</span>{" · "}<strong>{compte.format(e.nombre)}</strong>
-          {e.exemples.length > 0 && <div><span>{M.exemples}</span> <span translate="no">{e.exemples.join(", ")}</span></div>}
+          <span>{M.motifsEcart[e.motif as keyof typeof M.motifsEcart] ?? M.geometrieNonPriseEnCharge}</span>{"\u00a0·\u00a0"}<strong>{compte.format(e.nombre)}</strong>
+          {e.exemples.length > 0 && <div><span>{e.exemples.length > 1 ? M.exemples : M.exemple}</span> <span translate="no">{e.exemples.join(", ")}</span></div>}
         </li>
       ))}</ul>
     </details>

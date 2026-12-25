@@ -27,6 +27,7 @@ export const MESSAGES_SCENARIOS = {
   titre: "Scénarios de site",
   elementEcarte: "{0} élément non proposé",
   elementsEcartes: "{0} éléments non proposés",
+  exemple: "Exemple :",
   exemples: "Exemples :",
   motifsEcart: {
     "source-non-lisible": "La source n’est pas dans un format, une unité ou un repère pris en charge",

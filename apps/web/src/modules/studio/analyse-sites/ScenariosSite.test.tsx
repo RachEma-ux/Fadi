@@ -37,6 +37,8 @@ describe("ScenariosSite", () => {
     expect(html).toContain("3 éléments non proposés");
     expect(html).toContain("Ce n’est pas une ligne droite");
     expect(html).toContain("mur-1, mur-2");
+    expect(html).toContain("Exemples :");
+    expect(renderToStaticMarkup(<SegmentsEcartes ecartes={[{ motif: "longueur-nulle", nombre: 1, exemples: ["l"] }]} />)).toContain("Exemple :");
     expect(html).toContain("Géométrie non prise en charge");
     expect(html).not.toContain("open");
   });
