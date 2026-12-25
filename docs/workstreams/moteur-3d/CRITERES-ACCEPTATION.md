@@ -32,8 +32,8 @@ compte **18 critères**, relevés ci-dessous. Les deux autres ne sont pas invent
   - `check-module-deps` conforme : 4 174 fichiers, 22 659 imports. `check-frontieres.test.mjs` : 43 verts.
   - `apps/web/src/lib/moteur-3d/` n'importe que `three` et ses propres fichiers (relevé des imports).
 - [x] **2. Non-régression** : essais, types, construction et recettes verts.
-  - CI ci-dessus, tous les contrôles joués sont verts. Trois tâches y sont sautées par construction : corpus Studio lourd,
-    essais simulés DB1/2 et Mission 004 sans base.
+  - CI ci-dessus, tous les contrôles joués sont verts. Quatre tâches y sont sautées par construction : corpus Studio
+    lourd, essais simulés DB1/2, Mission 004 sans base et reprise du résultat de la PR (main seulement).
 - [x] **3. Navigation** : souris, trackpad, tactile, préférences et sensibilités.
   - `navigation.test.ts` : souris, trackpad, bornes et préférences enregistrées. `atelier-nouveau` : au téléphone simulé, un
     doigt tourne, deux doigts zooment.
