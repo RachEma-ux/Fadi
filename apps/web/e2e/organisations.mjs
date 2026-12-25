@@ -40,7 +40,9 @@ function check(label, ok, detail = "") {
 }
 const notRun = (label, why) => console.log(`… NON EXÉCUTÉ : ${label} (${why})`);
 const uid = () => randomUUID().replaceAll("-", "").slice(0, 10);
-const RUN = uid();
+// Des lettres seulement : « Atelier Nord » suivi de sept chiffres se lit comme une coordonnée, et le nom est alors masqué
+// aux lecteurs sans droit d'export.
+const RUN = uid().replace(/\d/g, (c) => "ghijklmnop"[c]);
 const mail = (tag) => `org-${tag}-${RUN}@example.test`;
 const PASSWORD = `phrase de passe ${RUN}`;
 
