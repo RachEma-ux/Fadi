@@ -142,7 +142,7 @@ export async function editionRetenue(ex: Executeur, cle: string, choisie: unknow
   if (candidates.length === 1) return { etat: "retenue", version: candidates[0]!.version };
   return { etat: candidates.length ? "plusieurs" : "aucune" };
 }
-const versionDe = (e: ChoixEdition) => (e.etat === "retenue" ? e.version : null);
+const versionLue = (e: ChoixEdition) => (e.etat === "retenue" ? e.version : null);
 /** Rubrique lue dans une édition datée : sans édition retenue, son motif devient celui du choix d'édition. */
 const motifEdition = (r: ResultatAnalyse, e: ChoixEdition, id: string): ResultatAnalyse => e.etat === "retenue" ? r
   : { ...r, rubriques: r.rubriques.map(x => (x.id === id && x.etat === "non évalué" ? { ...x, motif: MOTIF_EDITION[e.etat] } : x)) };
@@ -189,7 +189,7 @@ export function resultatClimat(c: Climat): ResultatAnalyse {
 
 analysesRouter.get("/analyses-territoire/climat", async (req, res) => {
   res.json(await transaction(async (c) => citerSources(c, await nommerSources(c,
-    resultatClimat(await blocagesClimat(c, versionDe(await editionRetenue(c, CLE_PLUIE, req.query.version)))))), "lecture-coherente"));
+    resultatClimat(await blocagesClimat(c, versionLue(await editionRetenue(c, CLE_PLUIE, req.query.version)))))), "lecture-coherente"));
 });
 
 // ——— G12 vent ———
@@ -269,7 +269,7 @@ analysesRouter.post("/analyses-territoire/environnement", async (req, res) => {
     if (!o) return null;
     const e = await editionRetenue(c, CLE_OCCUPATION_SOL, version);
     return citerSources(c, motifEdition(resultatEnvironnement(
-      await bilanEnvironnement(c, versionDe(e) ?? "", Number(o.lon), Number(o.lat))), e, "occupation-sol"));
+      await bilanEnvironnement(c, versionLue(e) ?? "", Number(o.lon), Number(o.lat))), e, "occupation-sol"));
   }, "lecture-coherente");
   // Objet absent, couche privée d'un tiers ou retirée : même réponse.
   if (!lu) return introuvable(res);
@@ -308,7 +308,7 @@ export function resultatBarometre(b: Barometre, autres: readonly BlocageEconomiq
 analysesRouter.get("/analyses-territoire/barometre", async (req, res) => {
   res.json(await transaction(async (c) => {
     const e = await editionRetenue(c, CLE_BAROMETRE, req.query.version, true);
-    return citerSources(c, motifEdition(resultatBarometre(await lireBarometre(c, versionDe(e) ?? "", "consultation"),
+    return citerSources(c, motifEdition(resultatBarometre(await lireBarometre(c, versionLue(e) ?? "", "consultation"),
       await blocagesEconomiques(c)), e, "barometre"));
   }, "lecture-coherente"));
 });
