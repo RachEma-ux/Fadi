@@ -11,7 +11,8 @@
  *   le dialogue dit ce que contient chaque version (« vide » compris) et leur date ; « Garder la mienne » et « Prendre celle
  *   du serveur » rangent d'abord l'autre version dans « Versions et jalons », d'où elle se rouvre ;
  * - un refus du serveur (opération d'extension non installée) : bandeau qui nomme l'opération, « Détails » ; le dessin
- *   suivant accepté retire le bandeau ; aucune erreur JavaScript. Captures dans OUT.
+ *   suivant accepté retire le bandeau ; aucune erreur JavaScript. Captures dans OUT ;
+ * - deux ouvertures rapprochées, puis « Enregistrer sous » : chaque dessin reste sous sa Planche, ici et sur le compte.
  *
  * Écrit dans la base (Planches du compte de la recette) :
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-serveur node apps/web/e2e/planche-serveur.mjs
@@ -290,6 +291,127 @@ try {
   await p2.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, nbCompte);
   check("la version mise de côté se rouvre avec son dessin", true, `${nbCompte} faces, ${nbIci} ici avant`);
   await neuf.close();
+
+  // ——— 7. Deux ouvertures rapprochées : la seconde part avant que la première soit à l'écran. Chaque dessin garde le sien.
+  const rapproche = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
+  const p3 = await rapproche.newPage();
+  p3.setDefaultTimeout(30000);
+  p3.on("pageerror", (e) => erreurs.push(e.message));
+  await inscrireDansLaPage(p3, `ouvertures-${Date.now()}@example.com`, "planche-serveur-ci-123", BASE);
+  await p3.waitForURL(/\/(accueil|projets)$/);
+  await p3.goto(`${BASE}/sandbox`);
+  await p3.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+  const actionner = (sel) => p3.evaluate((x) => document.querySelector(x).click(), sel);
+  const nbFaces = () => p3.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length);
+  const attendreFaces = (k) => p3.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.faces).length === n, k);
+  const enregistree = () => p3.locator('[data-planche-brouillon][data-sauvegarde="enregistre"][data-serveur="enregistre"]').waitFor({ state: "attached" });
+  const poserRectangle = async (fx, fy) => {
+    const n = await nbFaces();
+    await p3.locator("[data-planche-vue]").focus();
+    await p3.keyboard.press("r");
+    const c = await p3.locator("[data-planche-vue] canvas").boundingBox();
+    await p3.mouse.move(c.x + c.width * fx, c.y + c.height * fy, { steps: 4 });
+    await p3.mouse.click(c.x + c.width * fx, c.y + c.height * fy);
+    await p3.mouse.move(c.x + c.width * fx + 40, c.y + c.height * fy + 20, { steps: 4 });
+    await p3.keyboard.type("2;1");
+    await p3.keyboard.press("Enter");
+    await p3.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length > k, n);
+    await p3.keyboard.press("Space");
+    await p3.keyboard.press("Escape");
+  };
+  const menu = async (item) => {
+    await actionner("[data-planche-menu-ouvrir]");
+    await p3.locator(`[data-planche-menu-item='${item}']`).waitFor({ state: "attached" });
+    await actionner(`[data-planche-menu-item='${item}']`);
+  };
+  const menuFerme = () => p3.locator("[data-planche-menu-item='ouvrir']").waitFor({ state: "detached" });
+  const nommer = async (item, nom) => {
+    await menu(item);
+    await p3.locator("[data-planche-volet-nom]").fill(nom);
+    await actionner("[data-planche-volet-valider]");
+    await menuFerme();
+  };
+  const ouvrirPlanche = async (id) => {
+    await menu("ouvrir");
+    await p3.locator(`[data-planche-ouvrir='${id}']`).waitFor({ state: "attached" });
+    await actionner(`[data-planche-ouvrir='${id}']`);
+  };
+  const chezFadi = () => p3.evaluate(async () => {
+    const lire = async (x) => (await fetch(`/sandbox/planches${x}`, { credentials: "include" })).json();
+    const parNom = {};
+    for (const p of (await lire("")).planches) parNom[p.nom] = { id: p.id, faces: Object.keys((await lire(`/${p.id}`)).modele.racine.faces).length };
+    return parNom;
+  });
+  const attendreChezFadi = async (condition) => {
+    let l = {};
+    for (const fin = Date.now() + 20000; Date.now() < fin; await p3.waitForTimeout(250)) if (condition((l = await chezFadi()))) break;
+    return l;
+  };
+  await p3.waitForFunction(() => !!window.fadiPlanche);
+  await poserRectangle(0.35, 0.55);
+  await enregistree();
+  const nbQuittee = await nbFaces();
+  await nommer("nouvelle", "Voisine");
+  await attendreFaces(0);
+  // Une variante de la voisine, à un dessin : c'est elle qu'on ouvrira en second, depuis le panneau Brouillon.
+  await p3.locator("[data-planche-vue]").focus();
+  for (const k of ["Control+Shift+Space", "Shift+V"]) await p3.keyboard.press(k);
+  await p3.locator("[data-planche-panneau='brouillon']").waitFor();
+  await actionner("[data-planche-brouillon-essayer]");
+  await p3.locator("[data-planche-brouillon-garder]").waitFor();
+  await actionner("[data-planche-brouillon-garder]");
+  await p3.locator("[data-planche-brouillon-garder]").waitFor({ state: "detached" });
+  await poserRectangle(0.3, 0.3);
+  await poserRectangle(0.6, 0.6);
+  await enregistree();
+  const nbVariante = await nbFaces();
+  await ouvrirPlanche("brouillon");
+  await attendreFaces(nbQuittee);
+  await enregistree();
+  await menuFerme();
+  const voisine = (await attendreChezFadi((l) => l.Voisine)).Voisine;
+  // Ordre imposé : l'écriture qui ouvre la voisine n'est annoncée qu'après la seconde ouverture.
+  await p3.evaluate((id) => {
+    const ecrire = IDBObjectStore.prototype.put;
+    window.ouvertureRetenue = null;
+    IDBObjectStore.prototype.put = function (ligneEcrite, ...suite) {
+      const demande = ecrire.call(this, ligneEcrite, ...suite);
+      if (ligneEcrite?.key === "sandbox-planches-index" && !window.ouvertureRetenue && JSON.parse(ligneEcrite.value).courante === id) {
+        Object.defineProperty(demande, "onsuccess", { set(f) { window.ouvertureRetenue = () => f?.call(demande, { type: "success", target: demande, stopPropagation() {}, preventDefault() {} }); } });
+      }
+      return demande;
+    };
+  }, voisine.id);
+  await ouvrirPlanche(voisine.id);
+  await p3.waitForFunction(() => !!window.ouvertureRetenue);
+  await p3.locator("[data-planche-brouillon-variante] button").first().waitFor({ state: "attached" });
+  await actionner("[data-planche-brouillon-variante] button");
+  await attendreFaces(nbVariante);
+  await p3.evaluate(() => window.ouvertureRetenue());
+  await menuFerme();
+  await enregistree();
+  check("deux ouvertures rapprochées : la seconde Planche demandée est à l'écran, avec son dessin", (await nbFaces()) === nbVariante, `${await nbFaces()} faces pour ${nbVariante}`);
+  await poserRectangle(0.45, 0.2);
+  await enregistree();
+  const compte = await attendreChezFadi((l) => Object.values(l).some((p) => p.faces > nbVariante));
+  const parId = Object.fromEntries(Object.values(compte).map((p) => [p.id, p.faces]));
+  check("deux ouvertures rapprochées : sur le compte, la Planche quittée et la première demandée gardent chacune leur dessin", parId.brouillon === nbQuittee && parId[voisine.id] === 0, JSON.stringify(compte));
+  await ouvrirPlanche(voisine.id);
+  await attendreFaces(0).catch(() => undefined);
+  check("deux ouvertures rapprochées : la première Planche demandée se rouvre avec son dessin", (await nbFaces()) === 0, `${await nbFaces()} faces pour 0`);
+  // « Enregistrer sous » : la suite du dessin va dans la copie, jamais dans l'original.
+  await menuFerme();
+  await ouvrirPlanche("brouillon");
+  await attendreFaces(nbQuittee);
+  await menuFerme();
+  await nommer("enregistrer-sous", "Copie de travail");
+  await p3.screenshot({ path: `${OUT}/8-copie.png` });
+  await poserRectangle(0.45, 0.2);
+  await enregistree();
+  const nbCopie = await nbFaces();
+  const suite = await attendreChezFadi((l) => l["Copie de travail"]?.faces === nbCopie);
+  check("enregistrer sous : la suite du dessin va dans la copie, l'original reste tel quel", suite["Copie de travail"]?.faces === nbCopie && Object.values(suite).find((p) => p.id === "brouillon")?.faces === nbQuittee, JSON.stringify(suite));
+  await rapproche.close();
 
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } catch (e) {
