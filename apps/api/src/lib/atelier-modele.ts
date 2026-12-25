@@ -9,7 +9,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { Calque, Definition, Groupe, ModeleAtelier, Niveau, OccurrenceQuelconque, Probleme, Reference, Relation } from "@parcours/atelier-model";
 import { differentiel, modeleVide } from "@parcours/atelier-model";
 import type { db } from "../db/client.js";
-import { atelierCalques, atelierDefinitions, atelierGroupes, atelierNiveaux, atelierObjets, atelierProblemes, atelierReferences, atelierRelations, atelierSite } from "../db/schema.js";
+import { atelierCalques, atelierDefinitions, atelierGroupes, atelierNiveaux, atelierObjets, atelierProblemes, atelierReferences, atelierRelations, atelierSite, projects } from "../db/schema.js";
 
 export type Querier = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -38,6 +38,18 @@ export async function chargerModele(q: Querier, projectId: string): Promise<Mode
     return q.transaction((tx) => chargerModeleDans(tx, projectId), { isolationLevel: "repeatable read", accessMode: "read only" });
   }
   return chargerModeleDans(q, projectId);
+}
+
+/**
+ * Modèle et numéro de révision du même instant. Lus l'un après l'autre, un lot enregistré entre les deux donnait un
+ * dessin plus récent que la révision annoncée.
+ */
+export function chargerModeleEtRevision(q: typeof db, projectId: string): Promise<(ModeleCharge & { readonly revision: number }) | null> {
+  return q.transaction(async (tx) => {
+    const projet = (await tx.select({ revision: projects.modelRevision }).from(projects).where(eq(projects.id, projectId)).limit(1))[0];
+    const charge = projet ? await chargerModeleDans(tx, projectId) : null;
+    return projet && charge ? { ...charge, revision: projet.revision } : null;
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 async function chargerModeleDans(q: Querier, projectId: string): Promise<ModeleCharge | null> {
