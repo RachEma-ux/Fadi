@@ -48,7 +48,7 @@ export async function semerCategories(): Promise<void> {
 const organiser = async (req: Request, res: Response, next: NextFunction) => {
   if (!(await capacites(req.user!.id)).has("organiser-catalogue")) {
     await journal(req.user!.id, "categorie.refusee", req.path, "refus");
-    return erreur(res, 403, "forbidden", "Rôle GeoData « gestionnaire de données » requis pour organiser les catégories.");
+    return erreur(res, 403, "forbidden", "Rôle GeoData « Gestionnaire de données » requis pour organiser les catégories.");
   }
   await semerCategories();
   next();

@@ -26,6 +26,10 @@ function FormulaireGabarit(p: {
   const [motifs, setMotifs] = useState<readonly string[]>([]);
   const [envoi, setEnvoi] = useState(false);
   const cle = p.gabarit?.id ?? "nouveau";
+  const archivable = p.gabarit?.etat === "actif", raisonId = `gd-gabarit-saisie-${cle}`;
+  // Archiver ou réactiver ferait perdre la saisie en cours : le geste attend qu'elle soit enregistrée, et le dit.
+  const enCours = p.gabarit !== null && JSON.stringify(s) !== JSON.stringify(saisieDeGabarit(p.gabarit));
+  const attente = { disabled: envoi || enCours, ...(enCours ? { "aria-describedby": raisonId } : {}) };
   const couche = (i: number, champ: Partial<SaisieGabarit["couches"][number]>) =>
     setS({ ...s, couches: s.couches.map((c, j) => (j === i ? { ...c, ...champ } : c)) });
 
@@ -82,11 +86,14 @@ function FormulaireGabarit(p: {
       {motifs.length > 0 && <ul role="alert" className="gd-alerte">{motifs.map((m) => <li key={m}>{libelleMotifGabarit(m)}</li>)}</ul>}
       <div className="gd-actions">
         <button type="submit" disabled={envoi} data-gabarit-enregistrer><IconeTabler nom="device-floppy" /> Enregistrer le gabarit</button>
-        {p.gabarit?.etat === "actif" && <button type="button" disabled={envoi} onClick={() => void envoyer("archive")} data-gabarit-archiver>
+        {archivable && <button type="button" {...attente} onClick={() => void envoyer("archive")} data-gabarit-archiver>
           <IconeTabler nom="archive" /> Archiver le gabarit</button>}
-        {p.gabarit?.etat === "archive" && <button type="button" disabled={envoi} onClick={() => void envoyer("actif")} data-gabarit-reactiver>
+        {p.gabarit?.etat === "archive" && <button type="button" {...attente} onClick={() => void envoyer("actif")} data-gabarit-reactiver>
           <IconeTabler nom="archive-off" /> Réactiver le gabarit</button>}
       </div>
+      {enCours && <p className="gd-discret" role="status" id={raisonId} data-gabarit-saisie-en-cours>{archivable
+        ? "Saisie non enregistrée. Enregistrez le gabarit avant de l'archiver, ou revenez à la carte pour abandonner la saisie."
+        : "Saisie non enregistrée. Enregistrez le gabarit avant de le réactiver, ou revenez à la carte pour abandonner la saisie."}</p>}
     </form>
   );
 }
@@ -97,8 +104,8 @@ export function GabaritsContexte(p: { readonly onFermer: () => void }) {
   const [refuse, setRefuse] = useState(false);
   const [nouveau, setNouveau] = useState(false);
   const [avis, setAvis] = useState<string | null>(null);
-  // Clé de remontage d'un formulaire après enregistrement ou conflit : la saisie repart de la version courante.
-  const [generation, setGeneration] = useState(0);
+  // Clé de remontage du seul formulaire enregistré : la saisie commencée dans un autre gabarit reste.
+  const [generations, setGenerations] = useState<Readonly<Record<string, number>>>({});
 
   const charger = useCallback(async () => {
     try {
@@ -115,7 +122,12 @@ export function GabaritsContexte(p: { readonly onFermer: () => void }) {
 
   // Compte que le serveur ne dit pas administrateur : aucun écran.
   if (refuse) return null;
-  const enregistre = (_g: GabaritContexte, texte: string) => { setAvis(texte); setNouveau(false); setGeneration((n) => n + 1); void charger(); };
+  const enregistre = (g: GabaritContexte, texte: string) => {
+    // Le formulaire est remonté tout de suite : il lit la réponse du serveur, pas la liste d'avant.
+    setLu((l) => l && { ...l, gabarits: l.gabarits.map((x) => (x.id === g.id ? g : x)) });
+    setAvis(texte); setGenerations((n) => ({ ...n, [g.id]: (n[g.id] ?? 0) + 1 })); void charger();
+  };
+  const cree = (g: GabaritContexte, texte: string) => { setNouveau(false); enregistre(g, texte); };
   const conflit = () => { void charger(); };
 
   return (
@@ -136,7 +148,7 @@ export function GabaritsContexte(p: { readonly onFermer: () => void }) {
       {lu?.gabarits.length === 0 && <p className="gd-discret">Aucun gabarit.</p>}
       <ul className="gd-liste gd-gabarits">
         {lu?.gabarits.map((g) => (
-          <li key={`${g.id}:${generation}`} className="gd-carte-couche" data-gabarit={g.id} data-gabarit-etat={g.etat}>
+          <li key={`${g.id}:${generations[g.id] ?? 0}`} className="gd-carte-couche" data-gabarit={g.id} data-gabarit-etat={g.etat}>
             <details>
               <summary className="gd-jeu-sommaire">
                 <span className="gd-jeu-chevron"><IconeTabler nom="chevron-right" /></span>
@@ -153,7 +165,7 @@ export function GabaritsContexte(p: { readonly onFermer: () => void }) {
       {lu && nouveau && (
         <div className="gd-carte-couche gd-gabarit-nouveau">
           <h3>Nouveau gabarit</h3>
-          <FormulaireGabarit initial={SAISIE_VIDE} gabarit={null} onEnregistre={enregistre} onConflit={conflit} />
+          <FormulaireGabarit initial={SAISIE_VIDE} gabarit={null} onEnregistre={cree} onConflit={conflit} />
           <button type="button" onClick={() => setNouveau(false)} data-gabarit-annuler><IconeTabler nom="x" /> Fermer sans enregistrer</button>
         </div>
       )}

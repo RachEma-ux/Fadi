@@ -19,8 +19,8 @@ const bundle = await build({
 const ressource = (suffixe) => bundle.outputFiles.find((f) => f.path.endsWith(suffixe)).text;
 const base = "https://isolated.invalid/", api = base + "geodata/api/";
 const T = {
-  fr: { rappel: "Droits à revoir avant le 31.01.2027.", erreur: "Gabarits illisibles :", minuit: "remis à zéro à minuit, heure suisse", commun: "communs à tous les comptes", avis: "Poste partagé : ne cochez pas." },
-  en: { rappel: "Rights to be reviewed before 31.01.2027.", erreur: "Templates unreadable:", minuit: "reset at midnight, Swiss time", commun: "shared by all accounts", avis: "Shared computer: do not tick." },
+  fr: { rappel: "Droits à revoir avant le 31.01.2027.", erreur: "Gabarits illisibles :", minuit: "remis à zéro à minuit, heure suisse", commun: "communs à tous les comptes", avis: "Poste partagé : ne cochez pas.", saisie: "Saisie non enregistrée." },
+  en: { rappel: "Rights to be reviewed before 31.01.2027.", erreur: "Templates unreadable:", minuit: "reset at midnight, Swiss time", commun: "shared by all accounts", avis: "Shared computer: do not tick.", saisie: "Changes not saved." },
 };
 const gabarit = { id: "g1", nom: "Témoin", description: "", etat: "actif", revision: 3, coteDefautM: 500, coteMaxM: 1000,
   couches: [{ propriete: "highway", geometrie: "ligne", plafond: 100 }] };
@@ -38,7 +38,7 @@ try {
     const contexte = await navigateur.newContext({ viewport: { width: largeur, height: mobile ? 844 : 900 }, deviceScaleFactor: mobile ? 2 : 1,
       isMobile: mobile, hasTouch: mobile, locale: lang === "en" ? "en-US" : "fr-FR", serviceWorkers: "block" });
     const page = await contexte.newPage(), erreurs = [], ecritures = [];
-    let panne = false, sources = [source()];
+    let panne = false, revision = 3, etat = "actif", revisionB = 1, descriptionB = "", sources = [source()];
     page.on("pageerror", (e) => erreurs.push(e.message));
     await contexte.route("**/*", async (route) => {
       const req = route.request(), url = req.url();
@@ -46,8 +46,9 @@ try {
         <meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0}#app>.geodata-page{height:100dvh}</style></head><body><div id="app"></div></body></html>` });
       const chemin = url.startsWith(api) ? url.slice(api.length) : null;
       if (chemin === "contexte/gabarits") return panne ? route.fulfill({ status: 503, json: { error: "indisponible", message: "Service témoin arrêté." } })
-        : route.fulfill({ json: { gabarits: [gabarit], administrateur: true, utilisations: {} } });
-      if (chemin === "contexte/gabarits/g1" && req.method() === "PUT") { ecritures.push(req.postDataJSON()); return route.fulfill({ json: { ...gabarit, etat: "archive", revision: 4 } }); }
+        : route.fulfill({ json: { gabarits: [{ ...gabarit, revision, etat }, { ...gabarit, id: "g2", nom: "Autre témoin", description: descriptionB, revision: revisionB }], administrateur: true, utilisations: {} } });
+      if (chemin === "contexte/gabarits/g1" && req.method() === "PUT") { ecritures.push(req.postDataJSON()); etat = "archive"; revision++; return route.fulfill({ json: { ...gabarit, etat, revision } }); }
+      if (chemin === "contexte/gabarits/g2" && req.method() === "PUT") { ecritures.push(req.postDataJSON()); revisionB++; descriptionB = req.postDataJSON().description; return route.fulfill({ json: { ...gabarit, id: "g2", nom: "Autre témoin", description: descriptionB, revision: revisionB } }); }
       if (chemin === "prix/sources") return route.fulfill({ json: { sources, dossier: null } });
       if (chemin === "prix/couches") return route.fulfill({ json: { couches: [{ couche: "annonces", etat: "disponible", motifs: [], produits: [] }], capacites: [] } });
       erreurs.push(`Appel inattendu ${req.method()} ${url}`);
@@ -80,11 +81,33 @@ try {
     await page.locator("[data-gabarits-relire]").click();
     await page.locator("[data-gabarit='g1'] summary").click();
     assert.equal(await erreur.count(), 0);
-    // X-271 : la saisie en cours, même illisible, ne part pas avec Archiver.
-    await page.locator("[data-gabarit-nom]").fill("Saisie non enregistrée");
-    await page.locator("[data-gabarit-cote-max]").fill("");
-    await page.locator("[data-gabarit-archiver]").click();
-    await page.locator("[data-gd-gabarits-contexte] [role='status']").waitFor();
+    // X-271 : « Archiver » attend que la saisie soit enregistrée ou abandonnée, et dit pourquoi.
+    const g1 = page.locator("[data-gabarit='g1']"), g2 = page.locator("[data-gabarit='g2']"), archiver = g1.locator("[data-gabarit-archiver]");
+    const enCours = g1.locator("[data-gabarit-saisie-en-cours]");
+    assert.equal(await archiver.isDisabled(), false);
+    await g1.locator("[data-gabarit-nom]").fill("Saisie commencée");
+    await enCours.waitFor();
+    assert.ok(await archiver.isDisabled(), "Archiver effacerait la saisie en cours");
+    assert.equal(await archiver.getAttribute("aria-describedby"), await enCours.getAttribute("id"));
+    assert.ok((await enCours.innerText()).startsWith(m.saisie), await enCours.innerText());
+    await lisible(enCours, "Raison de l'attente");
+    await capture("1b-gabarits-saisie");
+    // Enregistrer un autre gabarit, ou en créer un, ne vide pas la saisie commencée ici.
+    await g2.locator("summary").click();
+    await g2.locator("[data-gabarit-description]").fill("Autre");
+    await g2.locator("[data-gabarit-enregistrer]").click();
+    await page.locator("[data-gd-gabarits-contexte] > [role='status']").waitFor();
+    assert.equal(await g1.locator("[data-gabarit-nom]").inputValue(), "Saisie commencée", "Saisie perdue à l'enregistrement d'un autre gabarit");
+    // Le gabarit enregistré montre la valeur rendue par le serveur, sans fausse saisie en cours.
+    assert.equal(await g2.locator("[data-gabarit-description]").inputValue(), "Autre", "Ancienne valeur montrée après l'enregistrement");
+    assert.equal(await g2.locator("[data-gabarit-saisie-en-cours]").count(), 0);
+    assert.equal(await g2.locator("[data-gabarit-archiver]").isDisabled(), false);
+    // Revenue à la valeur enregistrée : plus rien à perdre, le geste est rendu.
+    await g1.locator("[data-gabarit-nom]").fill("Témoin");
+    assert.equal(await enCours.count(), 0);
+    ecritures.length = 0;
+    await archiver.click();
+    await page.waitForFunction(() => document.querySelector("[data-gabarit='g1']").dataset.gabaritEtat === "archive");
     assert.equal(ecritures.length, 1);
     assert.deepEqual([ecritures[0].nom, ecritures[0].coteMaxM, ecritures[0].etat, ecritures[0].revisionAttendue], ["Témoin", 1000, "archive", 3]);
 

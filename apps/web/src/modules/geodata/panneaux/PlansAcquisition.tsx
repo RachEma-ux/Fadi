@@ -96,7 +96,7 @@ export function PlansAcquisition({ source, zone }: { source: string; zone?: { pa
     {etat.etat === "erreur" && <div role="alert"><p>{etat.message}</p><button type="button" onClick={charger}>Réessayer</button></div>}
     {etat.etat === "pret" && <>
       <p>La décision est prise par le serveur sur les conditions réelles en base ; aucune adresse n’est saisie.</p>
-      {!etat.preparer && <p>Préparer un plan est réservé au rôle GeoData « gestionnaire de données ».</p>}
+      {!etat.preparer && <p>Préparer un plan est réservé au rôle GeoData « Gestionnaire de données ».</p>}
       {etat.preparer && <div className="gd-source-filtres" data-gd-plan-formulaire>
         <label>Fiche approuvée<select value={type} onChange={(e) => setType(e.target.value as TypeCible)}>{TYPES_CIBLE.map((t) => <option key={t} value={t}>{LIBELLES_TYPES_CIBLE[t]}</option>)}</select></label>
         <label>Nom de la fiche<input value={fiche} maxLength={80} pattern="[a-z0-9][a-z0-9\-]{2,79}" onChange={(e) => setFiche(e.target.value)} translate="no" data-gd-plan-fiche /></label>

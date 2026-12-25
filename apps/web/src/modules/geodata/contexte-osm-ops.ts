@@ -22,7 +22,7 @@ export const ETAT_OSM_INITIAL: EtatCoucheOsm = Object.freeze({ active: false, le
 export const TEXTE_CONFIDENTIALITE_OSM = "Seul le bloc de 3,3 km est transmis au fournisseur Overpass, ni la position exacte ni le contour du site.";
 
 /** Ce que les comptes ont en commun, et ce qu'un compte peut donc apprendre des autres (règles de confidentialité). */
-export const TEXTE_PARTAGE_OSM = "Le quota du jour et l'attente après saturation du fournisseur sont communs à tous les comptes. Un compte peut apprendre que d'autres lisent des cartes, jamais où ni qui.";
+export const TEXTE_PARTAGE_OSM = "Le quota du jour et l'attente après saturation du fournisseur sont communs à tous les comptes. Un compte peut apprendre que d'autres lisent des cartes ; Fadi ne dit jamais où ni qui.";
 
 export const zoomSuffisant = (couche: CoucheOsm, zoom: number): boolean => zoom >= COUCHES_OSM_EMPRISE[couche].zoomMin;
 
