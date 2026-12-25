@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 const racine = new URL("../../", import.meta.url);
@@ -62,8 +63,14 @@ test("la répétition DB-3 rejoue validate-api à l'identique, sur la seule bran
   const repetition = lire(".github/workflows/repetition-db3.yml");
   const ci = lire(".github/workflows/ci.yml");
   // Même corps que validate-api : une modification de l'un sans l'autre est rouge.
-  assert.equal(corpsDepuisStrategie(job(repetition, "repetition-api")).trimEnd(), corpsDepuisStrategie(job(ci, "validate-api")).trimEnd());
-  assert.match(repetition, /^on:\n {2}push:\n {4}branches: \[claude\/repetition-file\]\nconcurrency:/m);
+  const corpsCi = corpsDepuisStrategie(job(ci, "validate-api")).trimEnd();
+  const corpsRepetition = corpsDepuisStrategie(job(repetition, "repetition-api"));
+  assert.ok(corpsRepetition.startsWith(`${corpsCi}\n`), "le corps de la répétition doit commencer par celui de validate-api, à l'identique");
+  // Seule étape ajoutée après la copie : le relevé des essais rouges, qui ne rougit jamais.
+  const ajout = corpsRepetition.slice(corpsCi.length);
+  assert.equal((ajout.match(/\n {6}- name: /g) ?? []).length, 1);
+  assert.match(ajout, /node scripts\/ci\/rouges-vitest\.mjs /);
+  assert.match(repetition, /^on:\n {2}push:\n {4}branches: \[claude\/project-thread-jhk8tw-repetition-file\]\nconcurrency:/m);
   assert.match(repetition, /concurrency:\n\s+group: repetition-db3\n\s+cancel-in-progress: true/);
   // Seule la clé DB-3 est transmise, nommée ; jamais « secrets: inherit » ni d'autre secret.
   assert.doesNotMatch(repetition, /inherit/);
@@ -73,10 +80,11 @@ test("la répétition DB-3 rejoue validate-api à l'identique, sur la seule bran
   // Main d'abord : les tranches attendent le job main-verte, qui exige chaque workflow push de la tête de main vert.
   assert.match(job(repetition, "repetition-api"), /\n {4}needs: main-verte\n/);
   const garde = job(repetition, "main-verte");
-  assert.ok(garde.includes("event=push"), "main-verte doit lire les runs push de main");
+  assert.ok(garde.includes("event=push&branch=main"), "main-verte doit lire les runs push de main, et seulement de main");
+  assert.ok(garde.includes("grep -q '^CI='"), "main-verte doit attendre le run CI");
   assert.ok(garde.includes("grep -Eqv '=completed/(success|skipped)$'"), "main-verte doit refuser tout run non vert");
   // Seul déclencheur : le push sur la branche fixe (aucune PR, aucun cron, aucun appel).
-  assert.equal(repetition.split("\nconcurrency:")[0].split("\non:\n")[1], "  push:\n    branches: [claude/repetition-file]");
+  assert.equal(repetition.split("\nconcurrency:")[0].split("\non:\n")[1], "  push:\n    branches: [claude/project-thread-jhk8tw-repetition-file]");
 });
 
 /**
@@ -128,4 +136,21 @@ test("aiguillage : lourds libres, puis GitHub saturé avec attente bornée, sino
   assert.equal(aiguiller({ runs: [{ id: 3, name: "Recette e2e de nuit", status: "in_progress" }], jobs: { 3: { jobs: [github("queued"), github("queued")] } } }), "runner=ubuntu-24.04");
   // État illisible : GitHub.
   assert.equal(aiguiller({ panne: true }), "runner=ubuntu-24.04");
+});
+
+test("relevé des essais rouges : essais, fichier rouge sans essai, rapport absent", async () => {
+  const { rougesDuRapport } = await import("./rouges-vitest.mjs");
+  const rapport = { testResults: [
+    { name: "/r/apps/api/src/a.test.ts", status: "failed", assertionResults: [
+      { status: "passed", fullName: "a ok" },
+      { status: "failed", fullName: "a > rouge", failureMessages: ["\nAssertionError: attendu 2\n    at x"] } ] },
+    { name: "/r/apps/api/src/b.test.ts", status: "failed", message: "Hook timed out in 20000ms", assertionResults: [] },
+    { name: "/r/apps/api/src/c.test.ts", status: "passed", assertionResults: [{ status: "passed", fullName: "c" }] },
+  ] };
+  assert.deepEqual(rougesDuRapport(rapport, "/r"), [
+    { fichier: "apps/api/src/a.test.ts", essai: "a > rouge", message: "AssertionError: attendu 2" },
+    { fichier: "apps/api/src/b.test.ts", essai: "(fichier)", message: "Hook timed out in 20000ms" },
+  ]);
+  const sortie = execFileSync("node", [fileURLToPath(new URL("./rouges-vitest.mjs", import.meta.url)), "/inexistant.json", "p7"], { encoding: "utf8" });
+  assert.match(sortie, /^ROUGE-REPETITION\u241fp7\u241f\(rapport absent\)/);
 });

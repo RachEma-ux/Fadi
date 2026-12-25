@@ -1,6 +1,6 @@
 name: Répétition DB-3
 # Répétition des essais API avec base (DB-3) avant la file des PR (coordinateur, 25.12.2026). La branche fixe
-# claude/repetition-file réunit main et plusieurs lots relus favorables ; elle est réécrite par le fil « Intégrer les
+# claude/project-thread-jhk8tw-repetition-file réunit main et plusieurs lots relus favorables ; elle est réécrite par le fil « Intégrer les
 # livraisons ». Chaque push lance ici les 3 tranches de validate-api, sur les runners lourds quand CI_RUNNER est posée.
 # Ni PR, ni contrôle requis : rien ne compte dans les trois PR en CI et un rouge ne bloque ni n'accuse personne. Il est
 # rejoué une fois sur la tranche concernée (rerun-failed-jobs), puis isolé lot par lot.
@@ -9,7 +9,7 @@ name: Répétition DB-3
 # Le corps du job est celui de validate-api dans ci.yml, à l'identique (scripts/ci/runners-occupes.test.mjs).
 on:
   push:
-    branches: [claude/repetition-file]
+    branches: [claude/project-thread-jhk8tw-repetition-file]
 concurrency:
   group: repetition-db3
   cancel-in-progress: true
@@ -37,15 +37,17 @@ jobs:
         run: |
           for essai in $(seq 1 45); do
             tete=$(gh api "repos/$REPO/commits/main" --jq .sha) || { echo "::error::Tête de main illisible : répétition non lancée."; exit 1; }
-            etats=$(gh api "repos/$REPO/actions/runs?head_sha=$tete&event=push&per_page=100" \
+            etats=$(gh api "repos/$REPO/actions/runs?head_sha=$tete&event=push&branch=main&per_page=100" \
               --jq '.workflow_runs | group_by(.name) | map(max_by(.created_at)) | map("\(.name)=\(.status)/\(.conclusion // "-")") | .[]') \
               || { echo "::error::Runs de main illisibles : répétition non lancée."; exit 1; }
             echo "main ${tete:0:9} (essai $essai) :"; printf '%s\n' "$etats" | sed 's/^/  /'
-            if [ -z "$etats" ]; then sleep 60; continue; fi
-            if printf '%s\n' "$etats" | grep -qv '=completed/'; then sleep 60; continue; fi
-            if printf '%s\n' "$etats" | grep -Eqv '=completed/(success|skipped)$'; then
+            # Un rouge déjà connu arrête tout de suite, sans attendre les autres runs (relecture P3).
+            if printf '%s\n' "$etats" | grep '=completed/' | grep -Eqv '=completed/(success|skipped)$'; then
               echo "::error::main ${tete:0:9} n'est pas verte : répétition non lancée (main d'abord)."; exit 1
             fi
+            # Tant que le run « CI » n'existe pas, main n'est pas dite verte (relecture P2).
+            if ! printf '%s\n' "$etats" | grep -q '^CI='; then sleep 60; continue; fi
+            if printf '%s\n' "$etats" | grep -qv '=completed/'; then sleep 60; continue; fi
             echo "main ${tete:0:9} verte : répétition lancée." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
           done
           echo "::error::main toujours en cours après 45 min : répétition non lancée."; exit 1
@@ -173,3 +175,10 @@ jobs:
           path: ${{ runner.temp }}/api-tranche-${{ matrix.tranche }}/
           retention-days: 7
           if-no-files-found: ignore
+      # Propre à la répétition (après le corps identique à validate-api) : essais rouges au journal et au résumé, pour
+      # analyses/suivi/outils/rapport-repetition.mjs (les artefacts ne sont pas joignables depuis les fils).
+      - name: Essais rouges de la tranche (journal et résumé)
+        if: ${{ always() }}
+        env:
+          TRANCHE: ${{ matrix.tranche }}
+        run: node scripts/ci/rouges-vitest.mjs "$RUNNER_TEMP/api-tranche-$TRANCHE/rapport.json" "$TRANCHE" "$GITHUB_STEP_SUMMARY"
