@@ -2,7 +2,7 @@
  * Recette des compléments des outils de modification (lot L18, D-220), bureau 1536 px :
  * - Décalage d'une face à trous (F, « 0,5 ») : contour et trou décalés ensemble (faces 1, 3, 5, 7 m²) ;
  * - option Chevauchement : Refusé par défaut, Alt frappé seul → Autorisé ;
- * - Instructeur : statut de relevé affiché à chaque touche modificatrice (écarts Fadi compris) ;
+ * - Instructeur : chaque touche modificatrice expliquée, sans mention du relevé ;
  * - Déplacer : poignée de rotation du dessus d'un groupe, « 90 » → le groupe pivote de 90° ;
  * - Retourner (Maj+V) sur ce groupe : Alt → option Axes « De l'objet ».
  *
@@ -200,10 +200,13 @@ const pieces = (page) =>
   await page.keyboard.press("Alt");
   await page.waitForTimeout(80);
   check("Alt frappé seul : Chevauchement « Autorisé »", (await presse("chevauchement:autorise")) === "true", String(await presse("chevauchement:autorise")));
-  // 3. Instructeur : statut de relevé de chaque touche modificatrice.
+  // 3. Instructeur : le statut du relevé reste dans les données, jamais à l'écran.
   await page.locator('[data-planche-panneau-icone="instructeur"]').click();
+  await page.locator('[data-planche-panneau="instructeur"] [data-statut-modificateur="fadi"]').first().waitFor({ state: "attached" });
   const statuts = await page.locator('[data-planche-panneau="instructeur"] [data-statut-modificateur]').evaluateAll((els) => els.map((e) => e.getAttribute("data-statut-modificateur")));
-  check("Instructeur (Décalage) : statut de relevé affiché par touche (Alt = écart Fadi)", statuts.length >= 1 && statuts.includes("fadi"), JSON.stringify(statuts));
+  check("Instructeur (Décalage) : la touche Alt est expliquée", statuts.length >= 1 && statuts.includes("fadi"), JSON.stringify(statuts));
+  const instructeur = await page.locator('[data-planche-panneau="instructeur"]').innerText();
+  check("Instructeur : ni écart, ni relevé, ni code interne à l'écran", !/écart propre|relevé|deviation|survey|SketchUp|\blot L?\d/i.test(instructeur), instructeur.slice(0, 400));
   await page.screenshot({ path: `${OUT}/decalage-trous.png` });
   await page.locator('[data-planche-panneau-icone="instructeur"]').click();
   // 4. Déplacer : poignée de rotation d'un groupe.

@@ -3000,8 +3000,6 @@ function libelleOption(outil: string, option: string, valeur?: string): string {
   return cle in CATALOGUE.fr ? t(cle as CleMessage) : (valeur ?? option);
 }
 
-// Seul l'écart propre à Fadi s'affiche ; les statuts du relevé de l'autre logiciel restent dans les données, sans être montrés.
-const STATUTS: Partial<Record<Outil["statutReleve"], CleMessage>> = { fadi: "planche.instructeur.statut.fadi" };
 const MODES: Record<string, string> = { bascule: "bascule", maintenu: "maintenu", appui: "à chaque appui" };
 
 /** Instructeur (§6.3) : l'outil actif expliqué depuis le catalogue — étapes, touches modificatrices, suite. */
@@ -3033,10 +3031,9 @@ function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: st
           <h4>{t("planche.instructeur.modificateurs")}</h4>
           <ul>
             {outil.modificateurs.map((m, i) => (
-              <li key={i}>
+              <li key={i} data-statut-modificateur={m.statutReleve}>
                 <kbd>{m.touche}</kbd>
-                {m.mode ? ` (${MODES[m.mode] ?? m.mode})` : ""} : {m.effet}{" "}
-                {STATUTS[m.statutReleve] && <span className="inspecteur-statut" data-statut-modificateur={m.statutReleve}>({t("planche.instructeur.statut-modificateur", { statut: t(STATUTS[m.statutReleve]!) })})</span>}
+                {m.mode ? ` (${MODES[m.mode] ?? m.mode})` : ""} : {m.effet}
               </li>
             ))}
           </ul>
@@ -3049,7 +3046,6 @@ function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: st
         </>
       )}
       <p className="inspecteur-aide">{t("planche.instructeur.echap")}</p>
-      {STATUTS[outil.statutReleve] && <p className="inspecteur-aide">{t("planche.instructeur.releve", { statut: t(STATUTS[outil.statutReleve]!) })}</p>}
     </div>
   );
 }

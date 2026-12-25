@@ -22658,14 +22658,12 @@ function libelleOption(outil: string, option: string, valeur?: string): string {
   return cle in CATALOGUE.fr ? t(cle as CleMessage) : (valeur ?? option);
 }
 
-/**
- * Statuts affichés seulement quand ils regardent l'utilisateur : l'écart propre à Fadi. Le relevé (direct, texte de
- * référence d'un autre logiciel, non vérifié) parle de notre relevé, pas de l'outil : il reste dans les données.
- */
-const STATUTS: Partial<Record<Outil["statutReleve"], CleMessage>> = { fadi: "planche.instructeur.statut.fadi" };
 const MODES: Record<string, CleMessage> = { bascule: "planche.instructeur.mode.bascule", maintenu: "planche.instructeur.mode.maintenu", appui: "planche.instructeur.mode.appui" };
 
-/** Instructeur (§6.3) : l'outil actif expliqué depuis le catalogue — étapes, touches modificatrices, suite. */
+/**
+ * Instructeur (§6.3) : l'outil actif expliqué depuis le catalogue — étapes, touches modificatrices, suite. Le statut du
+ * relevé (`statutReleve`) parle de notre relevé, pas de l'outil : il reste dans les données, jamais à l'écran.
+ */
 function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: string | null }) {
   if (!outil) return <p className="inspecteur-aide">{t("planche.instructeur.aucun")}</p>;
   const etapes = outil.etapes.filter((e) => e.consigne);
@@ -22696,7 +22694,6 @@ function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: st
               <li key={i} data-statut-modificateur={m.statutReleve}>
                 <kbd translate="no">{afficherRaccourci(m.touche)}</kbd>
                 {m.mode ? ` (${MODES[m.mode] ? t(MODES[m.mode]!) : m.mode})` : ""} : {m.effet}
-                {STATUTS[m.statutReleve] && <> <span className="inspecteur-statut">({t(STATUTS[m.statutReleve]!)})</span></>}
               </li>
             ))}
           </ul>
@@ -22708,7 +22705,6 @@ function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: st
         </SectionPliable>
       )}
       <p className="inspecteur-aide">{t("planche.instructeur.echap")}</p>
-      {STATUTS[outil.statutReleve] && <p className="inspecteur-aide">{t("planche.instructeur.releve", { statut: t(STATUTS[outil.statutReleve]!) })}</p>}
     </div>
   );
 }

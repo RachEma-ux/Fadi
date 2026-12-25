@@ -37,7 +37,7 @@ import { accord } from "../../accord.js";
 
 export const STUDIO_MATRICE_ECHANGES_SCHEMA = "studio-matrice-echanges/1" as const;
 /** Révision de la matrice : à incrémenter avec toute modification d'une entrée (empreinte épinglée par test). */
-export const STUDIO_MATRICE_ECHANGES_REVISION = 20 as const;
+export const STUDIO_MATRICE_ECHANGES_REVISION = 21 as const;
 /** Date de l'audit qui a établi la révision courante. */
 export const STUDIO_MATRICE_ECHANGES_DATE = "2026-12-22" as const;
 
@@ -532,7 +532,7 @@ const LIVREES: readonly StudioEntreeEchange[] = [
       routes: [p(`${API}routes/studio.ts`, "/studies/:studyId/variants/:variantId/export")],
       interfaces: [p(`${WEB}planche2d/BarreOutils.tsx`, "download={actif ? \"\" : undefined}"), p(`${WEB}VariantWorkspace.tsx`, "\"exporter-gltf\": studioExportUrl(")],
     },
-    sources: [S_PLAN, S_LISTE("E.6-04"), src("docs/workstreams/studio/HANDOFF.md, checkpoint 2026-11-26", "Demande du maître d’ouvrage : pousser / tirer à la SketchUp et export direct vers Blender pour le rendu")],
+    sources: [S_PLAN, S_LISTE("E.6-04"), src("docs/workstreams/studio/HANDOFF.md, checkpoint 2026-11-26", "Demande du maître d’ouvrage : pousser / tirer une face à la souris et export direct vers Blender pour le rendu")],
   },
   {
     id: "maquette-blender", format: "Script Blender (Python)", versionFormat: "Python 3 pour Blender 3.6 et suivants (bpy), studio-export-blender/1, glTF 2.0 embarqué", sens: "export", famille: "maquette",
@@ -551,7 +551,7 @@ const LIVREES: readonly StudioEntreeEchange[] = [
       routes: [p(`${API}routes/studio.ts`, "/studies/:studyId/variants/:variantId/export")],
       interfaces: [p(`${WEB}planche2d/BarreOutils.tsx`, "download={actif ? \"\" : undefined}"), p(`${WEB}VariantWorkspace.tsx`, "\"exporter-blender\": studioExportUrl(")],
     },
-    sources: [S_PLAN, S_LISTE("E.6-04"), src("docs/workstreams/studio/HANDOFF.md, checkpoint 2026-11-26", "Demande du maître d’ouvrage : pousser / tirer à la SketchUp et export direct vers Blender pour le rendu")],
+    sources: [S_PLAN, S_LISTE("E.6-04"), src("docs/workstreams/studio/HANDOFF.md, checkpoint 2026-11-26", "Demande du maître d’ouvrage : pousser / tirer une face à la souris et export direct vers Blender pour le rendu")],
   },
   {
     id: "dessin-dxf-import", format: "DXF ASCII", versionFormat: "R12 et suivantes (codes de groupe), CRLF ou LF ; DXF binaire refusé", sens: "import", famille: "dessin",

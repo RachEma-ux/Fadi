@@ -1,8 +1,8 @@
 # Matrice d’échanges de Studio
 
-<!-- Généré depuis packages/atelier-model/src/studio/echanges/matrice-echanges.ts (studio-matrice-echanges/1, révision 20) : ne pas éditer à la main. -->
+<!-- Généré depuis packages/atelier-model/src/studio/echanges/matrice-echanges.ts (studio-matrice-echanges/1, révision 21) : ne pas éditer à la main. -->
 
-Établie le 2026-12-22 (révision 20, schéma `studio-matrice-echanges/1`), à partir de l’audit des exporteurs et importeurs Studio. Lots E.6-01 à E.6-05 du plan d’implémentation Studio V1.0 (§5.7).
+Établie le 2026-12-22 (révision 21, schéma `studio-matrice-echanges/1`), à partir de l’audit des exporteurs et importeurs Studio. Lots E.6-01 à E.6-05 du plan d’implémentation Studio V1.0 (§5.7).
 
 **Aucune entrée n’est une déclaration de conformité** : « livré » dit ce que le code écrit ou lit et le contrôle qui le vérifie ; la conformité d’un format reste non évaluée. Un format reporté est inscrit « non livré » avec sa raison et sa source ; « renoncé » exige une décision Studio admise (aucune aujourd’hui).
 
@@ -329,7 +329,7 @@ Entrées : 50 — livrées : 36, non livrées : 14, renoncées : 0.
 - Tests : `packages/atelier-model/src/studio/export-gltf.test.ts` (`` glTF 2.0 déterministe : un nœud par calque ``) ; `apps/api/src/routes/studio-export-3d.test.ts` (`` Export Blender route : glTF 2.0 ``) ; `apps/web/e2e/studio-echanges.mjs` (`` check("Exporter glTF : fichier servi ``)
 - Routes : `apps/api/src/routes/studio.ts` (`` /studies/:studyId/variants/:variantId/export ``)
 - Interface : `apps/web/src/modules/studio/planche2d/BarreOutils.tsx` (`` download={actif ? "" : undefined} ``) ; `apps/web/src/modules/studio/VariantWorkspace.tsx` (`` "exporter-gltf": studioExportUrl( ``)
-- Sources : `Studio/Fadi_Studio_Plan_Implementation_V1_0.md, §5.7` — Plan d’implémentation Studio V1.0 (E.6, interopérabilité) ; `Studio/Fadi_Studio_Checklist_Execution_V1_0.md, E.6-04` — Liste d’exécution Studio V1.0 ; `docs/workstreams/studio/HANDOFF.md, checkpoint 2026-11-26` — Demande du maître d’ouvrage : pousser / tirer à la SketchUp et export direct vers Blender pour le rendu
+- Sources : `Studio/Fadi_Studio_Plan_Implementation_V1_0.md, §5.7` — Plan d’implémentation Studio V1.0 (E.6, interopérabilité) ; `Studio/Fadi_Studio_Checklist_Execution_V1_0.md, E.6-04` — Liste d’exécution Studio V1.0 ; `docs/workstreams/studio/HANDOFF.md, checkpoint 2026-11-26` — Demande du maître d’ouvrage : pousser / tirer une face à la souris et export direct vers Blender pour le rendu
 
 ### `maquette-blender` — Script Blender (Python) (export)
 
@@ -345,7 +345,7 @@ Entrées : 50 — livrées : 36, non livrées : 14, renoncées : 0.
 - Tests : `packages/atelier-model/src/studio/export-gltf.test.ts` (`` le script embarque exactement le glTF ``) ; `apps/api/src/routes/studio-export-3d.test.ts` (`` script Blender (text/x-python, .py) ``) ; `apps/web/e2e/studio-echanges.mjs` (`` check("Exporter vers Blender : script .py servi ``)
 - Routes : `apps/api/src/routes/studio.ts` (`` /studies/:studyId/variants/:variantId/export ``)
 - Interface : `apps/web/src/modules/studio/planche2d/BarreOutils.tsx` (`` download={actif ? "" : undefined} ``) ; `apps/web/src/modules/studio/VariantWorkspace.tsx` (`` "exporter-blender": studioExportUrl( ``)
-- Sources : `Studio/Fadi_Studio_Plan_Implementation_V1_0.md, §5.7` — Plan d’implémentation Studio V1.0 (E.6, interopérabilité) ; `Studio/Fadi_Studio_Checklist_Execution_V1_0.md, E.6-04` — Liste d’exécution Studio V1.0 ; `docs/workstreams/studio/HANDOFF.md, checkpoint 2026-11-26` — Demande du maître d’ouvrage : pousser / tirer à la SketchUp et export direct vers Blender pour le rendu
+- Sources : `Studio/Fadi_Studio_Plan_Implementation_V1_0.md, §5.7` — Plan d’implémentation Studio V1.0 (E.6, interopérabilité) ; `Studio/Fadi_Studio_Checklist_Execution_V1_0.md, E.6-04` — Liste d’exécution Studio V1.0 ; `docs/workstreams/studio/HANDOFF.md, checkpoint 2026-11-26` — Demande du maître d’ouvrage : pousser / tirer une face à la souris et export direct vers Blender pour le rendu
 
 ### `dessin-dxf-import` — DXF ASCII (import)
 

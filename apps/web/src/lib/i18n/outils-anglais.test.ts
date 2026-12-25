@@ -13,6 +13,8 @@ import { OUTILS } from "@parcours/sandbox-planche-model";
 import { OUTILS as OUTILS_ATELIER } from "@parcours/planche-model";
 import dico from "./en.json";
 import { Traducteur } from "./traduire";
+import { CATALOGUE as CATALOGUE_PLANCHE } from "../../modules/sandbox/messages";
+import { CATALOGUE as CATALOGUE_ATELIER } from "../../modules/atelier/nouveau/messages";
 import { afficherRaccourci } from "../../modules/sandbox/planche/outils-planche";
 
 const t = new Traducteur(dico as Record<string, string>);
@@ -122,6 +124,15 @@ describe("Planche en anglais, lot A : outils", () => {
     const traces = /consigne non relevée|non observé|d'après la documentation|\(Stamp\)|CREATE 3D TEXT|panneau Tags|SketchUp|Trimble|not observed|Instructor text/;
     const fautes = textesOutils().flatMap(({ champ, fr }) => [fr, t.traduire(fr)].filter((x) => traces.test(x)).map((x) => `${champ} : ${x}`));
     expect(fautes).toEqual([]);
+  });
+  it("aucun texte affiché ne nomme l'autre logiciel, un code interne ou notre relevé : catalogues des deux Planches et dictionnaire", () => {
+    const traces = /SketchUp|Trimble|écart (propre à )?Fadi|Fadi(-specific)? deviation|effet non constaté|effect not observed|observé en direct|observed live|\(D-\d+\)|\bcas 4\b|\bcase 4\b|\b(lot|batch) L?\d+\b/i;
+    const planches = [CATALOGUE_PLANCHE, CATALOGUE_ATELIER].flatMap((c) => [...Object.entries(c.fr), ...Object.entries(c.en)]);
+    expect(planches.length).toBeGreaterThan(20000);
+    expect(planches.filter(([, x]) => traces.test(x)).map(([cle, x]) => `${cle} : ${x}`)).toEqual([]);
+    // Dictionnaire commun : le nom de l'autre logiciel et les codes du relevé, dans la clé comme dans la traduction.
+    const commun = /SketchUp|Trimble|écart (propre à )?Fadi|Fadi(-specific)? deviation|effet non constaté|effect not observed|\blot L\d+\b/i;
+    expect(Object.entries(dico as Record<string, string>).flat().filter((x) => commun.test(x))).toEqual([]);
   });
   it("les phrases assemblées se traduisent entières", () => {
     expect(t.traduire("Déformer : tordre autour du bleu (Z), point fixe cliqué ; glissez la poignée ou tapez l'angle (°). Entrée : appliquer.")).toMatch(/^Deform: twist around/);

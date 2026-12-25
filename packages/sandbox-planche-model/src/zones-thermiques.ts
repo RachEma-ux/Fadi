@@ -822,7 +822,7 @@ function ecrire(m: Modele, d: DonneesZonesThermiques, o: OptionsGbxml, apercu: b
   const zonesUtiles = zonesTriees(d).filter((z) => z.locaux.some((l) => ids.has(l)));
   const r: string[] = [];
   r.push(`<?xml version="1.0" encoding="UTF-8"?>`);
-  r.push(`<!-- Fadi Planche, zones thermiques (F17 lot 7)${o.date ? `, ${echapper(o.date)}` : ""}. Coordonnées du dessin en mètres, origine au point de base du projet${pb ? ` (E ${nb(pb.e)}, N ${nb(pb.n)}, ${echapper(pb.systeme)}, nord du quadrillage ${nb(pb.rotation)} deg)` : " (non déclaré)"}. Conductivités : seulement celles saisies avec leur source. -->`);
+  r.push(`<!-- Fadi Planche, zones thermiques${o.date ? `, ${echapper(o.date)}` : ""}. Coordonnées du dessin en mètres, origine au point de base du projet${pb ? ` (E ${nb(pb.e)}, N ${nb(pb.n)}, ${echapper(pb.systeme)}, nord du quadrillage ${nb(pb.rotation)} deg)` : " (non déclaré)"}. Conductivités : seulement celles saisies avec leur source. -->`);
   r.push(`<gbXML xmlns="http://www.gbxml.org/schema" version="7.03" temperatureUnit="C" lengthUnit="Meters" areaUnit="SquareMeters" volumeUnit="CubicMeters" useSIUnitsForResults="true">`);
   r.push(`  <Campus id="campus">`);
   if (em) r.push(`    <Location>\n      <Latitude>${nb(em.latitude)}</Latitude>\n      <Longitude>${nb(em.longitude)}</Longitude>${em.altitude !== undefined ? `\n      <Elevation>${nb(em.altitude)}</Elevation>` : ""}\n      <CADModelAzimuth>${nb(em.nord)}</CADModelAzimuth>${em.lieu ? `\n      <Name>${echapper(em.lieu)}</Name>` : ""}\n    </Location>`);

@@ -138,6 +138,8 @@ describe("Matrice d'échanges : donnée versionnée et cohérente", () => {
       19: "15140eabec285ab4a73d721049ce03880ff5a9d5b4d20ce39269c52bb72803ce",
       // Révision 20, IP-4b : locaux de la Planche écrits en IfcSpace, raisons « local-en-espace » et « local-sans-volume », jeu Fadi_StudioLocal.
       20: "1353cb36f68ff299ee2da13daaa7c6fd0c0202b4bf913c7798ad57889d7fcaa4",
+      // Révision 21 : le commentaire de source des exports glTF et Blender ne nomme plus d'autre logiciel.
+      21: "7eb360c462946f3e3828cd9bc37c445bbab231f4841ed866e28d1a3c76106ad7",
     };
     // Depuis la révision 8, l'empreinte couvre aussi les capacités par sens d'échange (EX-079).
     const capacites = STUDIO_MATRICE_ECHANGES.revision >= 8 ? { capacites: STUDIO_CAPACITES_PAR_SENS } : {};
