@@ -64,6 +64,32 @@ describe("dessiner à plusieurs — suivi de la session", () => {
     expect(dessins.at(-1)).toBe(sv.dessin);
   });
 
+  it("ce qui arrive pendant la relecture qui suit un envoi n'est pas perdu : dessin d'un autre affiché, opération faite ici envoyée", async () => {
+    const base = json(rectangle(modeleVide(), 0));
+    const s = serveur(base), lire = s.api.lire.bind(s.api);
+    const { sv, dessins, refus } = suivi(base, s);
+    const m1 = rectangle(base, 2);
+    let lectures = 0;
+    s.api.lire = async (...a: Parameters<typeof lire>) => {
+      lectures += 1;
+      // Le canal annonce l'opération d'ici avant qu'elle soit relue : une seconde relecture suit.
+      if (lectures === 1) sv.annonce(1);
+      const r = await lire(...a);
+      if (lectures === 2) {
+        s.autre(differencePlanche(m1, rectangle(m1, 9))!);
+        sv.annonce(2);
+        sv.operer("Rectangle", m1, rectangle(m1, 5));
+      }
+      return r;
+    };
+    sv.operer("Rectangle", base, m1);
+    await attendre(() => s.ops.length === 3 && sv.seq === 3 && sv.enAttente === 0);
+    expect(refus).toEqual([]);
+    expect(s.ops.map((o) => o.auteurId)).toEqual(["moi", "lea", "moi"]);
+    await attendre(() => Object.keys(dessins.at(-1)?.racine.faces ?? {}).length === 4);
+    expect(Object.keys(dessins.at(-1)!.racine.faces)).toHaveLength(4);
+  });
+
   it("annuler l'import d'un site retire ses objets, pas la mémoire du dessin", async () => {
     const base = json(rectangle(modeleVide(), 0)), s = serveur(base), { sv, dessins } = suivi(base, s);
     sv.operer("Importer", base, suivreSiteImporte(base, marquerSiteImporte(rectangle(base, 2))));

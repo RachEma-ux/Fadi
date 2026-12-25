@@ -281,6 +281,8 @@ const apresAbandon = await hote.page.evaluate(() => window.fadiPlanche.etatOutil
 check("Gomme de l'hôte abandonnée pendant un envoi de Léa : rien n'est effacé, rien ne reste marqué", marquees > 0 && (await posees(hote)) === 1 && (await posees(lea)) === 1 && apresAbandon.marques.length === 0 && !apresAbandon.appui, JSON.stringify({ marquees, hote: await posees(hote), lea: await posees(lea), marques: apresAbandon.marques }));
 await gommer();
 check("le même geste mené au bout efface la dalle", (await posees(hote)) === 0, String(await posees(hote)));
+// Annuler attend que l'effacement soit enregistré (« Patientez… ») : la recette attend de même.
+await hote.page.waitForFunction(() => !window.fadiPlanche.participants().envoi, null, { timeout: 15000 });
 await hote.page.keyboard.press("Control+z");
 await hote.page.keyboard.press("Space");
 await lea.vue.focus();

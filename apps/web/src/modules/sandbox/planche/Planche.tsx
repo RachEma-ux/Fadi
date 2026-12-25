@@ -1272,7 +1272,7 @@ interface CrochetRecette {
       projectionRendue: () => string | null;
       modeleAffiche: () => Modele | null;
       /** Cas 4, lot C1, étape 6 : curseurs nommés et tracés des autres participants dessinés, dernière opération. */
-      participants: () => { readonly curseurs: readonly string[]; readonly traces: number };
+      participants: () => { readonly curseurs: readonly string[]; readonly traces: number; readonly envoi: boolean };
       reperesPanneau: () => { readonly fil: boolean; readonly chants: readonly string[] };
       derniereOperation: () => string | null;
 }
@@ -4636,7 +4636,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       },
       projectionRendue: () => vueRef.current?.cameraRendueType() ?? null,
       modeleAffiche: () => vueRef.current?.modeleAffiche() ?? null,
-      participants: () => vueRef.current?.participantsAffiches() ?? { curseurs: [], traces: 0 },
+      participants: () => ({ ...(vueRef.current?.participantsAffiches() ?? { curseurs: [], traces: 0 }), envoi: suiviSessionRef.current?.occupe ?? false }),
       reperesPanneau: () => vueRef.current?.reperesPanneauAffiches() ?? { fil: false, chants: [] },
       derniereOperation: () => histRef.current.present.operation,
     };
