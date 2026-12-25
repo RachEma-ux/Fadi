@@ -192,8 +192,10 @@ describe("Extension « Composants dynamiques » — commandes et liste de choix"
 
   it("liste de choix : une ligne par choix, une valeur vide vaut son libellé, une ligne vide ne s'enregistre pas", async () => {
     const { choixSaisis } = await import("./choix-dynamique");
-    expect(choixSaisis([{ libelle: "Chêne", valeur: "chene" }, { libelle: " Hêtre ", valeur: "" }, { libelle: "", valeur: "" }, { libelle: "Pin ; A=B", valeur: " pin " }]))
-      .toEqual([{ libelle: "Chêne", valeur: "chene" }, { libelle: "Hêtre", valeur: "Hêtre" }, { libelle: "Pin ; A=B", valeur: "pin" }]);
+    const choix = choixSaisis([{ libelle: "Chêne", valeur: "chene" }, { libelle: " Hêtre ", valeur: "" }, { libelle: "", valeur: "" }, { libelle: "Pin ; A=B", valeur: " pin " }]);
+    expect(choix).toEqual([{ libelle: "Chêne", valeur: "chene" }, { libelle: "Hêtre", valeur: "Hêtre" }, { libelle: "Pin ; A=B", valeur: "pin" }]);
+    // Aller-retour stable : ce qui est enregistré se relit tel quel.
+    expect(choixSaisis(choix)).toEqual(choix);
   });
 });
 
