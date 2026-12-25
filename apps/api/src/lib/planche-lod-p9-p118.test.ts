@@ -7,7 +7,7 @@ import { beforeAll, expect, it } from "vitest";
 import { exporterIfc, guidIfc as guidAtelier, importerModeleNatif, type JeuNatif } from "@parcours/atelier-model";
 import {
   SCHEMAS_IFC, exporterEscalierIfcDecompose, exporterIfcStructure, importerIfcStructure, lireIfcStructure, lireStep, modeleVide,
-  qualifierEscaliersIfc, releverEscaliersP118, releverPaliersP118, texteDe,
+  qualifierEscaliersIfc, refDe, refsDe, releverEscaliersP118, releverPaliersP118, texteDe,
 } from "@parcours/sandbox-planche-model";
 
 type Exemple = JeuNatif & {
@@ -80,6 +80,15 @@ it.each(SCHEMAS_IFC)("LOD-P9 P.118 %s : identité, corps et contenance relus, 15
   expect(r.bilan).toEqual({ entrees: 32, documentees: 15, nonEvaluees: 12, referencesPlan: 5, liaisons: 5, contremarches: 115,
     paliersDeclares: 10, tracesPaliers: 13, voleesQualifiees: 15, paliersQualifies: 0, perdusAuReexport: 0 });
   expect(r.motifs).toEqual([]);
+  // Les 5 escaliers de l'Atelier traversent la Planche avec leur identité et leurs volées.
+  const reunis = (contenu: string) => {
+    const { entites } = lireStep(contenu), nom = (id: number | null) => texteDe(entites.get(id!)?.args[0]);
+    return [...entites.values()].filter((e) => e.type === "IFCRELAGGREGATES" && entites.get(refDe(e.args[4])!)?.type === "IFCSTAIR")
+      .map((e) => [nom(refDe(e.args[4])), ...refsDe(e.args[5]).map(nom).sort()].join()).sort();
+  };
+  expect(reunis(p.contenuAtelier)).toHaveLength(5);
+  expect(reunis(premier.contenu)).toEqual(reunis(p.contenuAtelier));
+  expect(reunis(second.contenu)).toEqual(reunis(p.contenuAtelier));
   const volees = r.lignes.filter((l) => l.genre === "volee" && l.statut !== "hors décompte physique");
   expect(volees).toHaveLength(27);
   for (const l of volees) {
