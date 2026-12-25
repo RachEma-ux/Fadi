@@ -139,14 +139,15 @@ describe("Sites de projet — API /sites/api", () => {
 
     for (const { unite, motif } of unitesIncompatibles) {
       const parcelleIncompatible = { ...temoin, ...(unite !== undefined ? { units: unite } : {}) };
+      // Une demande préparée d'avance perdrait son serveur : supertest le ferme à la fin de la première.
       const demandes = [
-        ["création", a.post(`${API}/sites`).send({ fiche, parcelle: parcelleIncompatible, lien })],
-        ["sauvegarde", a.put(adresse).send({ revisionAttendue: 2, fiche, parcelle: parcelleIncompatible, lien })],
-        ["copie", a.post(`${adresse}/copie`).send({ fiche: { nom: "Copie incompatible" }, parcelle: parcelleIncompatible, lien })],
-        ["import", a.post(`${API}/import`).send({ nom, contenu: fichierDeSite(fiche, parcelleIncompatible), lien })],
+        ["création", () => a.post(`${API}/sites`).send({ fiche, parcelle: parcelleIncompatible, lien })],
+        ["sauvegarde", () => a.put(adresse).send({ revisionAttendue: 2, fiche, parcelle: parcelleIncompatible, lien })],
+        ["copie", () => a.post(`${adresse}/copie`).send({ fiche: { nom: "Copie incompatible" }, parcelle: parcelleIncompatible, lien })],
+        ["import", () => a.post(`${API}/import`).send({ nom, contenu: fichierDeSite(fiche, parcelleIncompatible), lien })],
       ] as const;
       for (const [route, demande] of demandes) {
-        const refus = await demande;
+        const refus = await demande();
         expect(refus.status, `${route}, ${motif}`).toBe(400);
         expect(refus.body, `${route}, ${motif}`).toMatchObject({ error: "invalid_input", champs: ["parcelle"], motif });
         expect((await lireEtat()).rows, `${route}, ${motif}`).toEqual(avant);
