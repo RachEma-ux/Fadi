@@ -19,6 +19,12 @@ on:
           libres à l'instant (jamais d'attente), aucun lourd bloqué ; sinon GitHub.
         type: boolean
         default: false
+      pre_verification:
+        description: >-
+          Pré-vérification (25.12.2026) : un lourd seulement s'il est libre à l'instant et qu'aucun lourd n'est bloqué,
+          jamais d'attente ; sinon le repli (« aucun » : job sauté). Jamais devant une vraie CI.
+        type: boolean
+        default: false
       reserves:
         description: Lourds déjà promis par un autre aiguillage du même run, comptés comme occupés
         type: number
@@ -56,6 +62,7 @@ jobs:
           # Jobs GitHub en file à partir desquels GitHub est tenu pour saturé.
           SATURATION: ${{ vars.CI_SATURATION_GITHUB || '2' }}
           DEBORDEMENT: ${{ inputs.debordement }}
+          PRE_VERIFICATION: ${{ inputs.pre_verification }}
           RESERVES: ${{ inputs.reserves }}
           EVENEMENT: ${{ github.event_name }}
           REPLI: ${{ inputs.github }}
@@ -99,7 +106,13 @@ jobs:
               read -r occupes bloques longs file_github <<< "$etat"
               occupes=$((occupes + ${RESERVES:-0}))
               echo "runners lourds : $occupes occupé(s) sur $CAPACITE ($bloques bloqué(s), $longs long(s)) ; $file_github job(s) GitHub en file ; $NOMBRE job(s) à placer"
-              if [ "$DEBORDEMENT" = true ]; then
+              if [ "$PRE_VERIFICATION" = true ]; then
+                # Pré-vérification : lourd libre à l'instant, aucun lourd bloqué, aucun job GitHub en file (une vraie
+                # CI pourrait déborder sur les lourds) ; sinon le repli.
+                if [ "$bloques" -eq 0 ] && [ "$file_github" -eq 0 ] && [ $((CAPACITE - occupes)) -ge "$NOMBRE" ]; then
+                  choix=fadi-lourd
+                fi
+              elif [ "$DEBORDEMENT" = true ]; then
                 # Débordement : PR seulement, GitHub saturé, lourds libres à l'instant, aucun lourd bloqué (hors ligne).
                 if [ "$EVENEMENT" = pull_request ] && [ "$file_github" -ge "$SATURATION" ] && [ "$bloques" -eq 0 ] \
                    && [ $((CAPACITE - occupes)) -ge "$NOMBRE" ]; then
