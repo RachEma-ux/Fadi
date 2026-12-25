@@ -77,7 +77,7 @@ export class AtelierClient {
   demarrage: Promise<void> = Promise.resolve();
   private relancer = false;
   /** Lots retirés de la file par « Annuler » avant d'avoir été envoyés : « Rétablir » les rejoue (pile vidée par toute nouvelle action). */
-  private refaireLocal: { commands: Commande[]; label: string }[] = [];
+  private refaireLocal: { commands: Commande[]; label: string; lus?: LotEnAttente["lus"] }[] = [];
   /** Une reprise échouée retrouve son conflit et sa saisie, sans reprise automatique implicite. */
   private readonly conflitsEnReprise = new Map<string, LotEnAttente>();
   private repriseEnCours = false;
@@ -194,7 +194,7 @@ export class AtelierClient {
       // Retrait immédiat (sans attente) : l'envoi en cours ne doit plus pouvoir prendre ce lot.
       const id = dernierLocal.enveloppe.requestId;
       this.emettre({ lots: this.instantane.lots.filter((l) => l.enveloppe.requestId !== id) });
-      this.refaireLocal.push({ commands: dernierLocal.enveloppe.commands, label: dernierLocal.enveloppe.label });
+      this.refaireLocal.push({ commands: dernierLocal.enveloppe.commands, label: dernierLocal.enveloppe.label, lus: dernierLocal.lus });
       await this.retirerLotLocal(id);
       const base = await this.etatServeurLocal();
       const rejeu = rejouerLots(base, this.instantane.revisionServeur, this.instantane.lots);
@@ -216,7 +216,8 @@ export class AtelierClient {
     const local = this.refaireLocal.pop();
     if (local) {
       try {
-        await this.executer(local.commands, local.label, { conserverRefaire: true });
+        if (local.lus) await this.remettreLot(local.commands, local.label, local.lus);
+        else await this.executer(local.commands, local.label, { conserverRefaire: true });
         return true;
       } catch {
         this.refaireLocal = [];
@@ -228,6 +229,19 @@ export class AtelierClient {
     const cible = cibleRetablissement(this.instantane.journal);
     if (!cible || !cible.inverse) return false;
     return this.inverser("retablir", cible);
+  }
+
+  /**
+   * Remet dans la file un lot local annulé, avec les objets tels que la personne les avait lus la première fois : changés
+   * ailleurs depuis, le lot revient en conflit au lieu d'écraser.
+   */
+  private async remettreLot(commands: Commande[], label: string, lus: NonNullable<LotEnAttente["lus"]>): Promise<void> {
+    const base = await this.etatServeurLocal();
+    const lot: LotEnAttente = { enveloppe: { requestId: nouvelId(), baseRevision: this.instantane.revision, contract: CONTRAT_COMMANDES, label, commands }, etat: "local", creeA: new Date().toISOString(), detail: null, lus };
+    const rejeu = rejouerLots(base, this.instantane.revisionServeur, [...this.instantane.lots, lot]);
+    this.emettre({ etat: rejeu.etat, revision: this.instantane.revisionServeur + rejeu.rejoues.length, lots: [...rejeu.rejoues, ...rejeu.incompatibles.map((i) => i.lot)] });
+    await this.persisterLots();
+    void this.envoyer();
   }
 
   private async inverser(mode: "annuler" | "retablir", cible: EntreeJournal): Promise<boolean> {
@@ -286,7 +300,7 @@ export class AtelierClient {
       this.etatServeurCache = base;
       this.emettre({ revisionServeur: actuel.revision, nativeId: actuel.nativeId });
       this.conflitsEnReprise.set(requestId, lot);
-      const restants = this.instantane.lots.map((l) => (l.enveloppe.requestId === requestId ? { ...l, etat: "local" as const, detail: null, lus: undefined } : l)); // décision prise : l'objet actuel est connu
+      const restants = this.instantane.lots.map((l) => (l.enveloppe.requestId === requestId ? { ...l, etat: "local" as const, detail: null, ...(l.lus ? { lus: Object.fromEntries(Object.keys(l.lus).map((id) => [id, empreinteObjet(base, id)])) } : {}) } : l)); // décision fondée sur les objets qui viennent d'être relus
       const rejeu = rejouerLots(base, this.instantane.revisionServeur, restants);
       this.emettre({ etat: rejeu.etat, revision: this.instantane.revisionServeur + rejeu.rejoues.length, lots: [...rejeu.rejoues, ...rejeu.incompatibles.map((i) => i.lot)] });
       await this.persisterLots();

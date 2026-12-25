@@ -6,11 +6,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CLASSES, type Commande, type ModeleAtelier, type OccurrenceQuelconque } from "@parcours/atelier-model";
 import { Icon } from "../../../../../components/Icon";
-import { memeContenu } from "../../../../../lib/saisie-gardee";
+import { memeContenu, saisiePour } from "../../../../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../../../../lib/use-saisie-gardee";
 import { etatUi } from "../../etat-ui";
 import { signalerAttente, useAttentes } from "./attentes";
-import { champsChanges, Ecriture, essayer, nomObjet, superposer, type Avertissement, type Brouillon, type Champ, type ChampSimple, type Erreurs, type Ligne, type Modification, type Morceau, type Option, type Resultat, type Section, type Valeur } from "./modele";
+import { champsChanges, Ecriture, essayer, libelleLot, nomObjet, superposer, type Avertissement, type Brouillon, type Champ, type ChampSimple, type Erreurs, type Ligne, type Modification, type Morceau, type Option, type Resultat, type Section, type Valeur } from "./modele";
 import "./modification.css";
 
 /** Ce que devient un lot : appliqué ici, refusé (l'erreur est affichée), ou parti dans la copie de travail d'un exemple protégé. */
@@ -22,6 +22,12 @@ export type RelireModele = () => Promise<ModeleAtelier>;
 
 export const Texte = ({ m }: { m: Morceau }) => (typeof m === "string" ? <span>{m}</span> : <span translate="no">{m.donnee}</span>);
 const Suite = ({ morceaux }: { morceaux: readonly Morceau[] }) => <>{morceaux.map((m, i) => <span key={i}>{i > 0 && <span> · </span>}<Texte m={m} /></span>)}</>;
+const cleSaisie = (projet: string, objetId: string) => `atelier:${projet}:${objetId}`;
+function oublierSaisie(projet: string, objetId: string): void {
+  const saisie = saisiePour<Brouillon>(cleSaisie(projet, objetId), {}, memeContenu);
+  saisie.reprendre(saisie.etat().base);
+  signalerAttente(projet, objetId, null);
+}
 const NON_EVALUE = "Non évalué";
 const AIDE_GARDEE = "Saisie gardée, pas encore appliquée : retrouvez-la dans l'inspecteur.";
 
@@ -198,7 +204,7 @@ function Resultats({ avant, apres, erreurs }: { avant: readonly Resultat[]; apre
 
 export function ModifierObjet({ o, etat, modification, desactive, projet, onCommandes, onRelireModele, onAller }: { o: OccurrenceQuelconque; etat: ModeleAtelier; modification: Modification; desactive: boolean; projet: string; onCommandes: Envoyer; onRelireModele?: RelireModele; onAller?: (id: string) => void }) {
   const modele = useMemo(() => modification.lire(o, etat), [modification, o, etat]);
-  const { etat: saisie, controle } = useSaisieGardee<Brouillon>(modele, { cle: `atelier:${projet}:${o.id}`, egal: memeContenu });
+  const { etat: saisie, controle } = useSaisieGardee<Brouillon>(modele, { cle: cleSaisie(projet, o.id), egal: memeContenu });
   const [envoi, setEnvoi] = useState(false);
   const { affiche, ailleurs, conflits } = superposer(saisie.saisie, saisie.base, modele);
   const changes = champsChanges(affiche, modele);
@@ -250,7 +256,7 @@ export function ModifierObjet({ o, etat, modification, desactive, projet, onComm
       }
       controle.taper(affiche);
       await controle.soumettre(attendu, async () => {
-        const issue = await onCommandes(commandes, `${CLASSES[o.classe].libelle} : ${sections.filter((s) => changes.some((k) => contient(s, k))).map((s) => s.titre).join(", ")}`, [o.id]);
+        const issue = await onCommandes(commandes, libelleLot(o, sections.filter((s) => changes.some((k) => contient(s, k))).map((s) => s.titre)), [o.id]);
         if (issue === "refuse") throw new Error("lot refusé");
         // Exemple protégé : la saisie est partie dans la copie de travail, l'original reste tel quel.
         return issue === "copie" ? modele : attendu;
@@ -296,15 +302,24 @@ export function ModifierObjet({ o, etat, modification, desactive, projet, onComm
   );
 }
 
-/** Objets dont la saisie attend, hors de celui affiché : jamais perdue en silence. */
+/** Objets dont la saisie attend, hors de celui affiché : jamais perdue en silence, même quand l'objet n'existe plus. */
 export function SaisiesEnAttente({ projet, affiche, etat, onAller }: { projet: string; affiche: string | null; etat: ModeleAtelier; onAller: (id: string) => void }) {
-  const attentes = useAttentes().filter((a) => a.projet === projet && a.objetId !== affiche && etat.objets[a.objetId]);
-  if (!attentes.length) return null;
+  const duProjet = useAttentes().filter((a) => a.projet === projet);
+  const attentes = duProjet.filter((a) => a.objetId !== affiche && etat.objets[a.objetId]);
+  const supprimes = duProjet.filter((a) => !etat.objets[a.objetId]);
+  if (!attentes.length && !supprimes.length) return null;
   return (
     <div className="modifier-objet">
-      <Alerte titre={attentes.length === 1 ? "1 saisie attend d'être appliquée" : `${attentes.length} saisies attendent d'être appliquées`} attribut="attentes">
-        <ul className="modif-liste">{attentes.map((a) => <li key={a.objetId}><Texte m={a.nom} /><button type="button" data-reprendre={a.objetId} onClick={() => onAller(a.objetId)}><Icon name="chevron-right" size={16} />Reprendre la saisie</button></li>)}</ul>
-      </Alerte>
+      {supprimes.length > 0 && (
+        <Alerte titre="Objet supprimé : votre saisie ne peut plus être appliquée" attribut="supprimes" urgent>
+          <ul className="modif-liste">{supprimes.map((a) => <li key={a.objetId}><Texte m={a.nom} /><button type="button" data-oublier={a.objetId} onClick={() => oublierSaisie(projet, a.objetId)}><Icon name="close" size={16} />Abandonner la saisie</button></li>)}</ul>
+        </Alerte>
+      )}
+      {attentes.length > 0 && (
+        <Alerte titre={attentes.length === 1 ? "1 saisie attend d'être appliquée" : `${attentes.length} saisies attendent d'être appliquées`} attribut="attentes">
+          <ul className="modif-liste">{attentes.map((a) => <li key={a.objetId}><Texte m={a.nom} /><button type="button" data-reprendre={a.objetId} onClick={() => onAller(a.objetId)}><Icon name="chevron-right" size={16} />Reprendre la saisie</button></li>)}</ul>
+        </Alerte>
+      )}
     </div>
   );
 }

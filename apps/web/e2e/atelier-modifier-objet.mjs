@@ -138,10 +138,32 @@ for (passage of PASSAGES) {
     check("Annuler : hauteur et nuance reviennent ensemble", v.modele.objets["zz-p1"].params.section.hauteur.value === 0.4 && v.modele.objets["zz-p1"].params.materiauNom === "Nuance essai", JSON.stringify(v.modele.objets["zz-p1"].params.section));
   }
 
+  // 7 ter. Hors ligne : appliquer, annuler, rétablir ; l'autre membre écrit entre-temps ; au retour du réseau, rien n'est écrasé.
+  if (!mobile) {
+    await ouvrir("section");
+    await page.waitForFunction(() => document.querySelector('[data-champ="section.hauteur"] input')?.value === "400");
+    await ctx.setOffline(true);
+    await champ("section.hauteur").fill("450");
+    await appliquer.click();
+    await attente.waitFor({ state: "detached" });
+    await page.locator('[data-action="annuler"]').click();
+    await page.waitForFunction(() => document.querySelector('[data-champ="section.hauteur"] input')?.value === "400");
+    await page.locator('[data-action="retablir"]').click();
+    await page.waitForFunction(() => document.querySelector('[data-champ="section.hauteur"] input')?.value === "450");
+    await commandes("Autre membre, pendant la coupure", [{ type: "poutre.modifier", params: { id: "zz-p1", params: { section: { forme: "rectangle", largeur: m(0.2), hauteur: m(0.55) } } } }]);
+    await ctx.setOffline(false);
+    await page.locator('.barre-sync[data-etat="conflit"]').waitFor({ timeout: 40000 });
+    check("rétabli hors ligne puis réseau revenu : la valeur de l'autre reste, l'envoi attend une décision", (await lire()).modele.objets["zz-p1"].params.section.hauteur.value === 0.55);
+    const conflit = page.locator("[data-conflict]");
+    check("conflit : la ligne nomme l'objet", /ZZ Poutre/.test(await texte(conflit)), await texte(conflit));
+    await conflit.locator("button").first().click();
+    await conflit.waitFor({ state: "detached" });
+  }
+
   // 7 bis. Un autre membre écrit entre la relecture et l'arrivée de l'envoi : le serveur refuse, l'envoi devient un conflit.
   await ouvrir("section");
   // La saisie ne commence qu'une fois l'annulation revenue à l'écran ; plus tôt, l'écran signalerait un objet changé.
-  if (!mobile) await page.waitForFunction(() => document.querySelector('[data-champ="section.hauteur"] input')?.value === "400");
+  if (!mobile) await page.waitForFunction(() => document.querySelector('[data-champ="section.hauteur"] input')?.value === "550");
   await champ("section.hauteur").fill("450");
   let croise = false;
   await page.route("**/atelier/commands", async (route) => {
@@ -171,6 +193,17 @@ for (passage of PASSAGES) {
   check("aucun élément ne sort de la fiche", deborde.length === 0, deborde.join(" "));
   await abandonner.click();
   check("abandon : les valeurs du projet reviennent, rien n'est parti", (await champ("plis.0.longueur").inputValue()) === "30" && !(await attente.count()) && (await lire()).modele.objets["zz-to"].params.plis[0].longueur.value === 0.03);
+
+  // 8 bis. Objet supprimé ailleurs pendant la saisie : dit avec son nom, la saisie s'abandonne d'un bouton.
+  await champ("plis.0.longueur").fill("40");
+  await commandes("Suppression ailleurs", [{ type: "tole.supprimer", params: { id: "zz-to" } }]);
+  await appliquer.click();
+  const supprime = page.locator('[data-alerte="supprimes"]');
+  await supprime.waitFor();
+  check("objet supprimé ailleurs : la saisie perdue est annoncée avec son nom", /ZZ Tôle/.test(await texte(supprime)), await texte(supprime));
+  await ecran("supprime");
+  await page.locator('[data-oublier="zz-to"]').click();
+  check("saisie abandonnée : plus d'annonce", (await supprime.count()) === 0);
 
   // 9. Pièce de bois : essence vidée, « non évaluée ».
   await choisir("ZZ Montant", "element-bois");

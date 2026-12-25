@@ -153,6 +153,8 @@ export function nomObjet(o: OccurrenceQuelconque): Morceau {
   const nom = p.nom?.trim() || p.repere?.trim();
   return nom ? { donnee: nom } : `${CLASSES[o.classe].libelle} sans nom`;
 }
+/** Libellé d'un lot : classe, nom de l'objet, ce qui change (« Élément de structure · Poutre P1 · Section »). */
+export const libelleLot = (o: OccurrenceQuelconque, sections: readonly string[]): string => [CLASSES[o.classe].libelle, ...(typeof nomObjet(o) === "string" ? [] : [texteMorceau(nomObjet(o))]), sections.join(", ")].join(" · ");
 export const texteMorceau = (m: Morceau): string => (typeof m === "string" ? m : m.donnee);
 
 /** Objets proposables à un choix : même niveau (tous si `niveauId` est `null`), classes permises, et ceux déjà choisis où qu'ils soient ; homonymes numérotés. */
