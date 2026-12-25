@@ -14,6 +14,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 import { verifierRaccordEscaliersV2 } from "./planche-escaliers-v2-raccord.mjs";
 import { deplierInfo } from "./lib-info-entite.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
@@ -38,7 +39,8 @@ await page.waitForURL(/\/(accueil|projets)$/);
 await page.goto(`${BASE}/sandbox`);
 await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
 await page.waitForFunction(() => !!window.fadiPlanche);
-await page.waitForTimeout(800);
+// Dessin écrit et envoi au repos : la première commande ne croise pas l'enregistrement de l'ouverture.
+await attendreSynchroAuRepos(page);
 
 const modele = () => page.evaluate(() => window.fadiPlanche.modele());
 const pas = () => page.evaluate(() => window.fadiPlanche.pas());
