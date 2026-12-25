@@ -4,7 +4,7 @@
  * panneau mobile. Petit magasin externe (`useSyncExternalStore`), sans dépendance.
  */
 import { useSyncExternalStore } from "react";
-import { lireReglagesNavigation, type ReglagesNavigation } from "../../lib/moteur-3d/navigation";
+import { CLE_PREFS_ATELIER, CLE_PREFS_PLANCHE, ecrireNavigationCommune, lireNavigationAppareil, type ReglagesNavigation } from "../../lib/moteur-3d/navigation";
 import { lirePosition } from "./panneaux/barre-actions-position";
 import { type PreferencesTriade, lireTriade } from "./planche/triade";
 import { lireBarresOutils, type EtatBarresOutils } from "./planche/barres-outils-disposition";
@@ -193,7 +193,7 @@ let etat: EtatUi = {
   outilsReplies: prefs.outilsReplies === true,
   outilPrecedent: "selection",
   plancheId: null,
-  navigation: lireReglagesNavigation(prefs.navigation, NAVIGATION_DEFAUT),
+  navigation: lireNavigationAppareil(CLE_PREFS_PLANCHE, CLE_PREFS_ATELIER, NAVIGATION_DEFAUT),
   raccourcis: prefs.raccourcis && typeof prefs.raccourcis === "object" ? prefs.raccourcis : {},
   masques: [],
   pileMasques: [],
@@ -215,6 +215,7 @@ export const etatUi = {
     const p = typeof patch === "function" ? patch(etat) : patch;
     etat = { ...etat, ...p };
     if (CLES_PERSISTEES.some((k) => k in p)) ecrirePrefs(etat);
+    if ("navigation" in p) ecrireNavigationCommune(etat.navigation);
     for (const fn of ecouteurs) fn();
   },
   subscribe(fn: () => void): () => void {

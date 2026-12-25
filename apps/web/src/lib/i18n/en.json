@@ -21709,5 +21709,9 @@
 "regroupement : entrées sans doublon": "regroupement: entries without duplicates",
 "regroupement cité deux fois": "group cited twice",
 "entrée absente du registre du Sandbox": "entry missing from the Sandbox register",
-"recentes : liste d'au plus {0} entrées sans doublon": "recentes: list of at most {0} entries without duplicates"
+"recentes : liste d'au plus {0} entrées sans doublon": "recentes: list of at most {0} entries without duplicates",
+"Deux doigts en 3D": "Two fingers in 3D",
+"Molette : zoom vers le pointeur.": "Wheel: zoom towards the pointer.",
+"Molette maintenue : orbite ; Maj + molette maintenue : panoramique.": "Held wheel: orbit; Shift + held wheel: pan.",
+"Deux doigts : orbite ; Maj + deux doigts : panoramique.": "Two fingers: orbit; Shift + two fingers: pan."
 }
