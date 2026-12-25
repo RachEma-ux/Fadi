@@ -6,6 +6,7 @@ import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRas
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
+import type { ResultatAnalyse } from "@parcours/geodata-model";
 import type { FiltresSelectionSource, ReferenceObjetBloc, ReferenceSelectionSource, RevisionBloc } from "@parcours/geodata-model";
 import {
   entreesCanoniquesDiagramme, lireDefinitionDiagramme, type FormatExportDiagramme,
@@ -641,6 +642,22 @@ export interface LectureOsmRecue {
   attribution: string | null; liens: { copyright: string; correction: string } | null;
   objets: { type: "FeatureCollection"; features: { type: "Feature"; id: string; geometry: unknown; properties: Record<string, string | number> }[] };
 }
+/** X-228 : analyses du territoire, forme commune geodata.analyse/1 (calculs et droits côté serveur). */
+export interface EditionAnalyseRecue { version: string; libelle: string; periode: string | null }
+export type DemandeStatistiqueEnvoyee =
+  | { operation: "surface-m2"; zone: { versionId: string; coucheId: string; code: string } }
+  | { operation: "densite-km2"; zone: { versionId: string; coucheId: string; code: string; indicateurId: string } };
+export const apiAnalyses = {
+  statistique: (d: DemandeStatistiqueEnvoyee, signal?: AbortSignal) =>
+    appeler<ResultatAnalyse>("/analyses-territoire/statistiques", { method: "POST", body: JSON.stringify(d), ...(signal ? { signal } : {}) }),
+  lire: (analyse: "climat" | "vent" | "mobilite" | "environnement" | "barometre", params: Record<string, string>, signal?: AbortSignal) => {
+    const q = new URLSearchParams(params).toString();
+    return appeler<ResultatAnalyse>(`/analyses-territoire/${analyse}${q ? `?${q}` : ""}`, signal ? { signal } : {});
+  },
+  editions: (analyse: "climat" | "environnement" | "barometre", signal?: AbortSignal) =>
+    appeler<{ editions: EditionAnalyseRecue[] }>(`/analyses-territoire/${analyse}/editions`, signal ? { signal } : {}),
+};
+
 export const apiOsm = {
   /** Lit le bloc de la vue : `bloc` = geste explicite « Lire par emprise anonymisée » (site privé actif). */
   mailles: (couche: "voirie" | "bati", vue: readonly [number, number, number, number], mode: "vue" | "bloc", signal?: AbortSignal) =>

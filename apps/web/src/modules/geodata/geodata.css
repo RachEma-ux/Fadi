@@ -786,3 +786,24 @@
 .geodata-page .gd-diagramme-retour{margin:0 0 6px}
 .geodata-page .gd-diagramme-retour button{display:inline-flex;align-items:center;gap:6px;min-height:44px}
 .geodata-page .gd-diagramme-retour svg{flex-shrink:0}
+/* X-228 : analyses du territoire dans la fiche (sections pliées avec flèche, cibles de 44 px, « non évalué » neutre). */
+.geodata-page .gd-analyses-fiche{border-top:1px solid var(--gd-ligne);margin-top:10px;padding-top:6px}
+.geodata-page .gd-analyses-fiche>h4{margin:4px 0}
+.geodata-page .gd-analyse>summary,.geodata-page .gd-analyse-manques>summary{list-style:none;min-height:44px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;cursor:pointer}
+.geodata-page .gd-analyse>summary::-webkit-details-marker,.geodata-page .gd-analyse-manques>summary::-webkit-details-marker{display:none}
+.geodata-page .gd-analyse-chevron{display:inline-flex;transition:transform .15s}
+.geodata-page .gd-analyse-chevron svg{width:16px;height:16px}
+.geodata-page details[open]>summary>.gd-analyse-chevron{transform:rotate(90deg)}
+.geodata-page .gd-analyse-resume{font-weight:400;color:#577079;font-size:12px}
+.geodata-page .gd-analyse-rubrique{border-left:3px solid var(--gd-ligne);padding:4px 0 6px 8px;margin:6px 0}
+.geodata-page .gd-analyse-rubrique[data-etat="évalué"]{border-left-color:var(--gd-accent)}
+.geodata-page .gd-analyse-tete{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.geodata-page .gd-analyse-etat{display:inline-flex;gap:4px;align-items:baseline;flex-wrap:wrap}
+.geodata-page .gd-analyse-valeur{font-weight:600;font-variant-numeric:tabular-nums}
+.geodata-page .gd-badge-neutre{border-color:#577079;color:#577079}
+.geodata-page .gd-analyse-manques>summary{font-size:12px;font-weight:600}
+.geodata-page .gd-analyse-manques ul{margin:0;padding-left:18px;font-size:12px}
+.geodata-page .gd-analyse-calcul{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.geodata-page .gd-analyse-calcul label{flex-basis:100%;font-size:12px}
+.geodata-page .gd-analyse-calcul select{min-height:44px;flex:1;min-width:150px}
+.geodata-page .gd-analyse-calcul button{min-height:44px}

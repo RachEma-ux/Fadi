@@ -1127,6 +1127,12 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-src6c node apps/web/e2e/geodata-src6c.mjs 2>&1 | tee -a e2e.log
+      # X-228 (GWS-123, PLA-103, PLA-114 à 117, PLA-121). E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData X-228 sur base jetable — analyses du territoire dans la fiche, « non évalué » et ce qui manque, mention « non réglementaire », 390 et 1280, français et anglais (apps/web/e2e/geodata-analyses.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-analyses node apps/web/e2e/geodata-analyses.mjs 2>&1 | tee -a e2e.log
       # Source SRC-1abc (PR-S2) : quatre blocs, axes croisés Familles · Nature · Fournisseurs, preuve filtrée par le serveur,
       # révisions divergentes, retrait métier, téléphone et anglais ; lectures Source interceptées avec un jeu SYNTHÉTIQUE.
       - name: Recette GeoData — Source, axes croisés et quatre blocs (apps/web/e2e/geodata-source-axes.mjs)
