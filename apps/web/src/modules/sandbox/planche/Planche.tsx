@@ -1315,6 +1315,9 @@ function pieceEmise(m: Modele): { readonly projet: readonly (readonly [string, s
 /** (Cas 4, C4 étape 5) État des travaux affiché, pour le contexte d'outil ; « tout » n'en pose aucun. */
 export const etatTravauxOutil = (e: "tout" | "existant" | "projete" | undefined): { etatTravaux?: "existant" | "projete" } => (e && e !== "tout" ? { etatTravaux: e } : {});
 
+/** Attente de l'envoi en route d'une Planche avant de prendre sa version du serveur ; au-delà, la personne est prévenue. */
+const DELAI_ENVOI_OUVERTURE_MS = 10_000;
+
 function telechargerFichier(blob: Blob, nom: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -4765,14 +4768,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (a.ok && b.ok) setArchiveImport(t("planche.echange.archive.ok", { empreinte: empreinteCourte(a.archive.empreinte) }));
       else setArchiveImport(t("planche.echange.archive.refus", { motif: t(`planche.pieces.motif.${(!a.ok ? a : b as { motif: string }).motif}` as "planche.pieces.motif.reseau") }));
     };
-    /** Écrit la Planche courante sans attendre l'enregistrement automatique. */
-    const ecrireCourante = async () => {
+    /** Écrit la Planche courante sans attendre l'enregistrement automatique ; `envoi` : elle part aussi vers le serveur. */
+    const ecrireCourante = async (envoi = true) => {
       sauvegarde.invalider();
       const id = indexRef.current.courante;
       // Consultation d'un jalon : c'est l'état courant mis de côté qui est écrit, jamais le jalon affiché.
       const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
       await enregistrerBrouillon(modele, id);
-      envoyerServeurRef.current(id, modele);
+      if (envoi) envoyerServeurRef.current(id, modele);
       await enregistrerJournal(id, journalRef.current).catch(() => undefined);
       await poserIndex(avecInfo(indexRef.current, id, { modifieA: new Date().toISOString() }));
       return modele;
@@ -4799,6 +4802,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const quand = (iso: string) => dateHeureServeur(iso) ?? { date: "—", heure: "—" };
     return {
       ouvrir: async (id) => {
+        // Dessin d'ici retenu le temps de la comparaison : il part si elle n'aboutit pas.
+        let retenu: Modele | null = null;
         try {
           // F19, lot 1 : le serveur a une version plus récente (enregistrée ailleurs) : prise si rien n'a changé ici,
           // sinon le conflit déjà validé s'ouvre. Rien n'est remplacé en silence. Vaut aussi pour la Planche déjà
@@ -4806,13 +4811,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const plusRecente = listeCompteRef.current?.locales.some((p) => p.info.id === id && p.plusRecente !== null) ?? false;
           const dejaOuverte = id === indexRef.current.courante;
           if (dejaOuverte && !plusRecente) return;
-          await ecrireCourante();
+          // Déjà ouverte et plus récente là-bas : son dessin d'ici est comparé avant de partir, jamais envoyé pendant la prise.
+          const comparerDAbord = dejaOuverte && plusRecente;
+          if (plusRecente && !(await synchro.repos(id, DELAI_ENVOI_OUVERTURE_MS))) return setMessage(t("planche.sb.ouvrir.envoi-en-cours"));
+          const modeleOuvert = await ecrireCourante(!comparerDAbord);
+          if (comparerDAbord) retenu = modeleOuvert;
           if (plusRecente) {
+            await empreinteEnCoursRef.current.get(id);
             const [s, local, suivi, connue] = await Promise.all([lirePlancheServeur(id), chargerBrouillon(id), lireSuivi(), synchro.version(id)]);
             if (s && local) {
               // Le nom compte aussi (revue Codex de #630) : un renommage non envoyé ouvre le conflit, il n'est jamais perdu.
               const nomLocal = nomAffiche(plancheDe(indexRef.current, id)).slice(0, BORNES_PLANCHE_SERVEUR.nom);
               const choix = choixOuverture({ versionConnue: connue, versionServeur: s.version, empreinteLocale: await empreinteDessin(local, nomLocal), empreinteEnvoyee: suivi.empreintes?.[id] ?? null });
+              if (choix !== "locale") retenu = null;
               if (choix === "serveur") {
                 await adopterServeur(id, s);
                 journalRef.current = ajouterEntree(await chargerJournal(id).catch(() => []), { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-serveur", { version: String(s.version) }) });
@@ -4836,6 +4847,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           setMessage(t("planche.sb.ouverte", { nom: nomAffiche(plancheDe(idx)) }));
         } catch (e) {
           echec(e);
+        } finally {
+          if (retenu) envoyerServeurRef.current(id, retenu);
         }
       },
       listerCompte: async () => {

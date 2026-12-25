@@ -89,12 +89,13 @@ async function charger(page) {
   for (const x of await page.locator("section.planche-panneau .canevas-fermer").all()) await x.click().catch(() => undefined);
 }
 /** Le dessin entier est dans la vue, au téléphone entre les outils et la colonne. */
-const entier = (page) => page.evaluate(() => {
+const dansLaVue = () => {
   const c = document.querySelector("[data-planche-vue] canvas").getBoundingClientRect();
   const etroit = innerWidth <= 760;
   const [g, d] = etroit ? [document.querySelector(".planche-outils").getBoundingClientRect().right, document.querySelector(".planche-colonne").getBoundingClientRect().left] : [c.left, c.right];
   return [0, 10].every((x) => [0, 7].every((y) => [0, 8.8].every((z) => { const e = window.fadiPlanche.versEcran({ x, y, z }); return e && e.x + c.left >= g && e.y >= 0 && e.x + c.left <= d && e.y <= c.height; })));
-});
+};
+const entier = (page) => page.evaluate(dansLaVue);
 /** Part de la vue prise par l'immeuble, en largeur ou en hauteur (la plus grande des deux). */
 const part = (page) => page.evaluate(() => {
   const c = document.querySelector("[data-planche-vue] canvas").getBoundingClientRect();
@@ -160,10 +161,16 @@ async function vueGardee(page, l) {
     await lire(`/sandbox/planches/${p.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nom: n, modele: s.modele, versionBase: p.version, operations: [] }) });
     return p.id;
   }, nom);
+  // Rien n'a changé ici : la page n'envoie rien de cette Planche pendant la prise, surtout pas le dessin d'avant.
+  const envois = [];
+  const noter = (r) => { if (r.method() === "PUT" && r.url().endsWith(`/planches/${id}`)) envois.push(r.url()); };
+  page.on("request", noter);
   await recharger("version plus récente du serveur prise", async () => {
     await ouvrirParLeMenu(page, id, "[data-planche-plus-recente]");
     await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.niveaux).some((n) => n.nom === "Rez"));
   });
+  page.off("request", noter);
+  check(`${l} : version du serveur prise, l'ancien dessin ne repart pas`, envois.length === 0, `${envois.length} envoi(s)`);
   await page.keyboard.press("Escape");
   return id;
 }
@@ -209,7 +216,8 @@ async function ouverture(largeur) {
   await page.evaluate(() => { window.__avant = window.fadiPlanche.modele(); });
   await ouvrirParLeMenu(page, idA);
   await page.waitForFunction(() => window.fadiPlanche.modele() !== window.__avant);
-  await page.waitForTimeout(500);
+  // Le cadrage suit le chargement, plus ou moins vite selon la machine : il est attendu, puis jugé.
+  await page.waitForFunction(dansLaVue, null, { timeout: 10000 }).catch(() => undefined);
   check(`${l} : retour à la première Planche, elle est cadrée`, await entier(page));
   // Immeuble sur sa parcelle : l'ouverture prend l'immeuble, « Cadrer » prend aussi la parcelle.
   await page.evaluate(() => { window.__avant = window.fadiPlanche.modele(); });
