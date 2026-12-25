@@ -15,17 +15,19 @@ export type SituationDiagrammeAdresse =
   | { readonly etat: "indisponible"; readonly motif: MotifDiagrammeAdresse };
 
 /** Motifs d'un diagramme non ouvert : refus et panne, et (relecture E-27, P2-1) les refus définitifs de la route. */
-export type MotifDiagrammeAdresse = "acces" | "zone" | "echec" | "edition" | "composition" | "preuve" | "feuille" | "inconnu";
+export type MotifDiagrammeAdresse = "acces" | "zone" | "liste" | "echec" | "edition" | "composition" | "preuve" | "feuille" | "inconnu";
 
 /**
  * r1 : relecture du diagramme avant tout dialogue ; `refus` couvre l'absence et le manque de droits (non distingués) ;
  * un 409 « actualisation requise » ou un 422 disent leur motif, jamais « réessayez plus tard ».
  */
-export type LectureDiagrammeAdresse = "ok" | "refus" | "echec" | { readonly motif: Exclude<MotifDiagrammeAdresse, "acces" | "echec"> };
+export type LectureDiagrammeAdresse = "ok" | "refus" | "echec" | { readonly motif: Exclude<MotifDiagrammeAdresse, "acces" | "liste" | "echec"> };
 
 export const MESSAGES_DIAGRAMME_ADRESSE = {
   lecture: "Ouverture du diagramme publié…",
   acces: "Diagramme indisponible : il n’existe plus, ou vos droits ne permettent pas de le lire.",
+  // G7-023 : au-delà de la liste lue, l'absence de la zone ne prouve pas un manque de droits.
+  liste: "Diagramme non ouvert : sa zone n’est pas dans la liste lue, limitée aux zones les plus récentes.",
   zone: "Diagramme indisponible : la zone a changé depuis sa publication.",
   echec: "Diagramme non ouvert : la lecture a échoué. Réessayez plus tard.",
   edition: "Diagramme non ouvert : une nouvelle édition d’une source est parue depuis sa publication.",
@@ -42,10 +44,10 @@ export const MESSAGES_DIAGRAMME_ADRESSE = {
 export const RETOUR_PAR_DEFAUT = { etude: "/studio/analyse-sites?onglet=presenter", portfolio: "/" } as const;
 
 export function situerDiagrammeAdresse(d: DiagrammeOuvert, zones: readonly ZoneRecue[], lues: boolean,
-  lecture?: LectureDiagrammeAdresse): SituationDiagrammeAdresse {
+  lecture?: LectureDiagrammeAdresse, limitee = false): SituationDiagrammeAdresse {
   if (!lues) return { etat: "lecture" };
   const zone = zones.find((z) => z.id === d.zoneId && z.nature === "zone");
-  if (!zone) return { etat: "indisponible", motif: "acces" };
+  if (!zone) return { etat: "indisponible", motif: limitee ? "liste" : "acces" };
   if (zone.revision !== d.zoneRevision) return { etat: "indisponible", motif: "zone" };
   // r1 : un diagramme absent dit le même texte qu'un manque de droits (on ne révèle pas lequel), sans dialogue.
   if (lecture === "refus") return { etat: "indisponible", motif: "acces" };
@@ -76,12 +78,12 @@ export function lectureDepuisErreur(e: unknown): LectureDiagrammeAdresse {
  * r1 : situation du diagramme de l'adresse, avec sa relecture par sa route (droits du lecteur) une fois la zone
  * vérifiée ; le dialogue ne s'ouvre qu'après une relecture réussie.
  */
-export function useSituationDiagrammeAdresse(d: DiagrammeOuvert | null, zones: readonly ZoneRecue[], lues: boolean,
+export function useSituationDiagrammeAdresse(d: DiagrammeOuvert | null, zones: readonly ZoneRecue[], lues: boolean, limitee: boolean,
   lire: (chemin: string) => Promise<unknown> = (c) => appeler(c)): SituationDiagrammeAdresse | null {
   const cle = d ? `${d.id}~${d.revision}` : null;
   const [lu, recevoir] = useState<{ cle: string; lecture: LectureDiagrammeAdresse }>();
   const lecture = lu && lu.cle === cle ? lu.lecture : undefined;
-  const base = d ? situerDiagrammeAdresse(d, zones, lues, lecture) : null;
+  const base = d ? situerDiagrammeAdresse(d, zones, lues, lecture, limitee) : null;
   const aVerifier = base?.etat === "verifier";
   useEffect(() => {
     if (!d || !cle || !aVerifier) return;

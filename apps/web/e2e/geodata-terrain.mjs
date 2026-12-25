@@ -65,6 +65,10 @@ const JEU_M = {
 };
 const JEU_L = { ...source("ter-test-local", "Levé local synthétique", 0.25), couverture: { type: "MultiPolygon", coordinates: [[[[8.24, 47.04], [8.26, 47.04], [8.26, 47.06], [8.24, 47.06], [8.24, 47.04]]]] }, droits: JEU_A.droits, plageAltitude: [430, 470], courbes: { equidistanceMinimale: 0.5, calculees: [0.5] } };
 let modeMondial = false;
+/** Surface synthétique servie avec le MNT, pour les comparer (GEO-245) ; aucune au départ. */
+let jeuxMns = [];
+const jeuMns = (verticale = {}) => ({ ...JEU_A, ...source("ter-test-s", "Surface synthétique", 0.25), produit: "MNS", date: null,
+  referenceVerticale: { statut: "declaree", code: "EPSG:5728", libelle: "Référence fictive de test", origine: "documentation", source: "fixture de test", ...verticale } });
 let pointsChargement = 0;
 let tuilesMondialEnPanne = false;
 
@@ -391,7 +395,10 @@ async function intercepter(ctx) {
     }
     if (p === "/jeux" && attenteCatalogueG14) return json({ jeux: await attenteCatalogueG14 });
     if (p === "/jeux" && u.searchParams.get("produit") !== "MNS" && retardMNT) await new Promise((r) => setTimeout(r, retardMNT));
-    if (p === "/jeux") return json({ jeux: u.searchParams.get("produit") === "MNS" ? [] : modeMondial ? [JEU_M, JEU_L] : [JEU_B, JEU_A] });
+    if (/^\/comparaison\/.*\/tuiles\//.test(p)) return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
+    if (/^\/comparaison\/.*\/point$/.test(p)) return json({ comparable: true, lon: 7, lat: 47, mnt: 512.3, mns: 511.7, hauteur: -0.6 });
+    if (p.startsWith("/comparaison/")) return json({ comparable: true, pas: 0.5, bilan: { cellules: 1000, comparees: 450, sousLeSol: 6, max: 16.04 } });
+    if (p === "/jeux") return json({ jeux: u.searchParams.get("produit") === "MNS" ? jeuxMns : modeMondial ? [JEU_M, JEU_L] : [JEU_B, JEU_A] });
     if (modeMondial && p === "/point") {
       const lon = Number(u.searchParams.get("lon")), lat = Number(u.searchParams.get("lat"));
       // Première réponse « chargement » (lecture distante plus longue que le délai) : l'interface redemande, jamais une valeur.
@@ -519,7 +526,7 @@ await page.locator("[data-gd-terrain-courbes-visible]").check();
 await page.locator("[data-gd-terrain-equidistance]").selectOption("1");
 await page.waitForTimeout(1500);
 const couchesListe = await page.locator("[data-gd-terrain-couche]").evaluateAll((ds) => ds.map((d) => d.dataset.gdTerrainCouche));
-check("couches : « Contours » dans la liste (Altitude, Pente, Ombrage, Contours), avec son opacité", couchesListe.join(",") === "altitude,pente,ombrage,contours" && (await page.locator("[data-gd-terrain-couche='contours']").textContent()).includes("Contours") && !(await page.locator("[data-gd-terrain-opacite='contours']").isDisabled()), couchesListe.join(","));
+check("couches : « Courbes de niveau » dans la liste (Altitude, Pente, Orientation, Ombrage, Courbes de niveau), avec son opacité", couchesListe.join(",") === "altitude,pente,orientation,ombrage,contours" && (await page.locator("[data-gd-terrain-couche='contours']").textContent()).includes("Courbes de niveau") && !(await page.locator("[data-gd-terrain-opacite='contours']").isDisabled()), couchesListe.join(","));
 check("courbes : tuiles vectorielles demandées à l'équidistance choisie", appels.some((a) => /\/courbes\/ter-test-a\/\d+\/\d+\/\d+\?equidistance=1$/.test(a)));
 
 // ——— Alt+O : altitude au point ———
@@ -593,6 +600,39 @@ await page.waitForTimeout(800);
 const indispo = page.locator("[data-gd-terrain-point] [data-gd-terrain-indisponible]");
 if (await indispo.count()) check("point hors couverture : « indisponible », aucune valeur", /indisponible/.test(await indispo.textContent()) && (await page.locator("[data-gd-terrain-altitude]").count()) === 0);
 else check("point hors couverture : « indisponible », aucune valeur", false, appels.filter((a) => a.includes("/point")).join(" | "));
+
+// ——— GEO-245 : comparer le MNT et le MNS, section pliée ———
+const comparaison = page.locator("[data-gd-comparaison]"), sommaireComparaison = comparaison.locator(":scope > summary");
+const appelsComparaison = () => appels.filter((a) => a.includes("/terrain/comparaison/"));
+check("comparaison : pliée, rien n'est lu", (await comparaison.getAttribute("open")) === null && !appelsComparaison().length);
+await sommaireComparaison.click();
+await comparaison.locator("[data-gd-comparaison-absente]").waitFor();
+check("comparaison : sans MNS publié, « Non évalué » et aucun calcul", !appelsComparaison().length);
+await sommaireComparaison.click();
+jeuxMns = [jeuMns({ code: "EPSG:3855", libelle: "Autre référence fictive" })];
+await sommaireComparaison.click();
+await comparaison.locator("[data-gd-comparaison-refus='references-differentes']").waitFor();
+check("comparaison : deux références verticales, aucun calcul ni couche", !appelsComparaison().length && (await comparaison.locator("[data-gd-terrain-visible='hauteur']").count()) === 0);
+await sommaireComparaison.click();
+jeuxMns = [jeuMns()];
+await sommaireComparaison.click();
+await comparaison.locator("[data-gd-comparaison-bilan]").waitFor();
+const texteBilan = (await comparaison.locator("[data-gd-comparaison-bilan]").innerText()).replace(/\s+/g, " ");
+check("comparaison : plus grande hauteur, parts comparée, non évaluée et sous le MNT", /16,0 m/.test(texteBilan) && /45 %/.test(texteBilan) && /55 %/.test(texteBilan) && /0,6 %/.test(texteBilan), texteBilan);
+check("comparaison : les deux jeux nommés, date absente « Non connue »", /Jeu synthétique A/.test(await comparaison.innerText()) && /Surface synthétique/.test(await comparaison.innerText()) && /Non connue/.test(await comparaison.innerText()));
+await comparaison.locator("[data-gd-terrain-visible='hauteur']").check();
+await page.waitForTimeout(1500);
+check("comparaison : vue trop éloignée, le zoom nécessaire est dit et aucune tuile n'est demandée", /niveau de zoom 1[67]/.test(await comparaison.locator("[data-gd-comparaison-zoom-minimal]").innerText()) && !appelsComparaison().some((a) => a.includes("/tuiles/")));
+// Un clic peut se perdre pendant l'animation précédente : on avance jusqu'à ce que le message parte.
+for (let i = 0; i < 12 && await comparaison.locator("[data-gd-comparaison-zoom-minimal]").count(); i++) {
+  await page.locator("[data-gd-barre-outil='zoom-plus']").click();
+  await cameraImmobile();
+}
+for (let i = 0; i < 30 && !appelsComparaison().some((a) => a.includes("/tuiles/")); i++) await page.waitForTimeout(500);
+check("comparaison : de près, tuiles de hauteur des deux versions demandées", appelsComparaison().some((a) => /\/comparaison\/ter-test-a\/ter-test-s\/tuiles\//.test(a)), appelsComparaison().slice(-3).join(" | "));
+await comparaison.locator("[data-gd-terrain-visible='hauteur']").uncheck();
+await sommaireComparaison.click();
+jeuxMns = [];
 
 // ——— MNS : le MNT n'est jamais affiché à sa place ———
 await page.locator("[data-gd-terrain-produit='MNS']").check();

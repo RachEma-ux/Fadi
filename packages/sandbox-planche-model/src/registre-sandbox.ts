@@ -434,6 +434,8 @@ const commandes: EntreeSandbox[] = [
   c("designer-cote-fond-dao", "controle", "focus-centered", "Ctrl+Maj+Espace, Maj+I, H", "panneau-controle", true),
   // F22, lot 2 : contrôler le périmètre avant impression 3D.
   c("controle-impression-3d", "controle", "hexagon-3d", "Ctrl+Maj+Espace, Maj+I, Maj+D", "panneau-controle", true),
+  // G21-b : contrôler la découpe laser des contours d'une couche du site (document K1), dans le panneau Contrôle.
+  c("controle-decoupe-laser", "controle", "fadi:decoupe-laser", "Ctrl+Maj+Espace, Maj+I, I", "panneau-controle", true),
   // F06, lot 3 (point 67) : réparer un solide ouvert, diagnostic par motif et réparation en un pas.
   c("reparer-solide", "controle", "bandage", "Ctrl+Maj+Espace, Maj+I, O", "panneau-controle", true),
   // F06, lot 4 (point 68) : objets les plus lourds, classés par faces sans seuil.

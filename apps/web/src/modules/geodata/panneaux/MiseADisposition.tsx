@@ -11,13 +11,13 @@ import {
   validerJeu, type CentreContexte, type CompteObjets, type CoucheJeu, type EmpriseContexte, type EtatCoucheJeu, type GabaritContexte, type GesteDepassement,
   type GeometrieSite, type OrigineCentre,
 } from "@parcours/geodata-model";
-import { apiContexte, apiOsm, ErreurGeoData, type AttributionFicheRecue, type JeuContexteRecu, type ResumeJeuContexteRecu } from "../client";
+import { apiContexte, apiOsm, ErreurGeoData, type AttributionFicheRecue, type JeuContexteRecu, type ResumeJeuContexteRecu, type ZoneCompte, type ZoneJeuRecue, type ZoneRecue } from "../client";
 import { AttributionOsm } from "./ContexteOsm";
 import type { HabillageBornage } from "../carte/moteur";
 import {
   anneauBornage, blocsDesZones, brouillonModifie, centreChoisi, cleCompte, compteDeReponse, etiquetteBornage, filtreSaisi, ICONES_GESTES, libelleBornage, LIBELLES_GESTES,
-  nombreFr, planComptes, plafondDuGabarit, plafondReleve, plafondSaisi, refusRelever, resumeBornage, resumeCouche, texteDepassement, texteLimiteCote,
-  texteResumeJeu, texteZones,
+  nombreFr, planComptes, plafondDuGabarit, plafondReleve, plafondSaisi, refusRelever, resumeBornage, resumeCouche, resumeZone, texteDepassement, texteLimiteCote,
+  texteMesureZone, texteResumeJeu, texteZones, tracerZone,
 } from "../jeu-contexte-ops";
 import { IconeTabler } from "./IconeTabler";
 import { SommairePliable } from "./SommairePliable";
@@ -30,12 +30,28 @@ export interface LegendeBornage { readonly zonesNonLues: boolean; readonly osm: 
 type Candidate = NonNullable<ReturnType<typeof coucheCandidate>>;
 
 /**
+ * Brouillon gardé pendant le dessin d'une zone (GEO-479) : au téléphone, le panneau se ferme pour laisser la carte ;
+ * rien de la saisie n'est perdu, et la zone dessinée est choisie au retour.
+ */
+export interface BrouillonJeu {
+  readonly ouvert: { id: string; revision: number } | null; readonly nom: string; readonly gabaritId: string | null; readonly origine: OrigineCentre;
+  readonly centre: CentreContexte | null; readonly cote: string; readonly zoneId: string | null; readonly zoneGardee: ZoneGardee | null; readonly reprendre: boolean;
+  readonly couches: CoucheJeu[]; readonly reference: unknown; readonly zonesConnues: readonly string[];
+}
+/** Contour gardé par le jeu enregistré, avec la zone dont il vient. */
+type ZoneGardee = ZoneJeuRecue & { readonly zoneId: string | null; readonly jeuId: string; readonly revision: number };
+/** Valeur du choix « contour enregistré » quand sa zone n'existe plus. */
+const CONTOUR_GARDE = "contour-garde";
+
+/**
  * Carte d'une couche du jeu (résumé d'une ligne, détail plié) : candidate du catalogue, ou couche retenue qui n'est plus
  * candidate (gardée visible avec son motif, décochable). Rendu pur, testé sans navigateur.
  */
 export function CarteCoucheJeu(p: {
   readonly candidate: Candidate | null; readonly coucheId: string; readonly couche: CoucheJeu | null; readonly etat: EtatCoucheJeu | null;
   readonly gabarit: GabaritContexte | null; readonly plafondTexte: string | null; readonly filtreOuvert: boolean; readonly lectureZones: boolean;
+  /** Jeu borné par une zone : « Réduire le côté » devient « Choisir une autre zone ». */
+  readonly parZone?: boolean;
   /** T12-7 : nom gardé à l'enregistrement du jeu, rendu par le serveur pour une couche vraiment retirée seulement. */
   readonly titreRetire?: string | null;
   readonly onBasculer: () => void; readonly onPlafond: (t: string) => void; readonly onFiltre: (f: CoucheJeu["filtre"]) => void;
@@ -76,7 +92,7 @@ export function CarteCoucheJeu(p: {
                 <div className="gd-actions">
                   {(["reduire-cote", "filtrer-classe", "relever-plafond"] as const).map((g) => (
                     <button key={g} type="button" disabled={!e.gestes.includes(g)} title={g === "relever-plafond" ? refusRelever(e) ?? undefined : undefined}
-                      onClick={() => p.onGeste(g)} data-gd-jeu-geste={g}><IconeTabler nom={ICONES_GESTES[g]} /> {LIBELLES_GESTES[g]}</button>
+                      onClick={() => p.onGeste(g)} data-gd-jeu-geste={g}><IconeTabler nom={ICONES_GESTES[g]} /> {g === "reduire-cote" && p.parZone ? "Choisir une autre zone" : LIBELLES_GESTES[g]}</button>
                   ))}
                 </div>
                 {refusRelever(e) && <p className="gd-discret">{refusRelever(e)}</p>}
@@ -111,8 +127,15 @@ export function MiseADisposition(p: {
   vue: { lon: number; lat: number };
   sitePriveActif: boolean;
   /** Bornage tracé sur la carte (masqué à l'export) avec son habillage et sa légende ; `null` le retire. */
+  /** Zones d'étude du compte (« Mes zones »), et outil Zone de la carte : le dessin libre passe par lui. */
+  zones: readonly ZoneRecue[];
+  onDessinerZone(): void;
+  /** Brouillon gardé par la page pendant le dessin d'une zone. */
+  brouillon: { current: BrouillonJeu | null };
   onBornage(anneau: readonly (readonly [number, number])[] | null, habillage?: HabillageBornage, legende?: LegendeBornage | null): void;
 }) {
+  // Retour du dessin d'une zone : la saisie gardée est reprise telle quelle, une seule fois.
+  const [repris] = useState(() => p.brouillon.current);
   const [entrees, setEntrees] = useState<unknown[] | null>(null);
   const [gabarits, setGabarits] = useState<GabaritContexte[]>([]);
   const [jeux, setJeux] = useState<ResumeJeuContexteRecu[]>([]);
@@ -122,27 +145,32 @@ export function MiseADisposition(p: {
   const [conflit, setConflit] = useState<JeuContexteRecu | null>(null);
   const [enCours, setEnCours] = useState(false);
   // Jeu en cours d'édition (brouillon local) ; `id` / `revision` nuls tant qu'il n'est pas enregistré.
-  const [ouvert, setOuvert] = useState<{ id: string; revision: number } | null>(null);
-  const [nom, setNom] = useState<string>(JEU_CONTEXTE_PAR_DEFAUT.nom);
-  const [gabaritId, setGabaritId] = useState<string | null>(null);
-  const [origine, setOrigine] = useState<OrigineCentre>(p.site ? "site" : "vue");
-  const [cote, setCote] = useState(String(JEU_CONTEXTE_PAR_DEFAUT.coteM));
+  const [ouvert, setOuvert] = useState<{ id: string; revision: number } | null>(repris?.ouvert ?? null);
+  const [nom, setNom] = useState<string>(repris?.nom ?? JEU_CONTEXTE_PAR_DEFAUT.nom);
+  const [gabaritId, setGabaritId] = useState<string | null>(repris?.gabaritId ?? null);
+  const [origine, setOrigine] = useState<OrigineCentre>(repris?.origine ?? (p.site ? "site" : "vue"));
+  const [cote, setCote] = useState(repris?.cote ?? String(JEU_CONTEXTE_PAR_DEFAUT.coteM));
   // Centre figé au choix de l'origine (ou lu du jeu ouvert) : déplacer la carte ne relance aucun compte.
-  const [centre, setCentre] = useState<CentreContexte | null>(() => centreChoisi(p.site ? "site" : "vue", p.site, p.vue));
-  const [couches, setCouches] = useState<CoucheJeu[]>([]);
+  const [centre, setCentre] = useState<CentreContexte | null>(() => (repris ? repris.centre : centreChoisi(p.site ? "site" : "vue", p.site, p.vue)));
+  // GEO-479 · bornage par une zone : zone choisie, contour gardé par le jeu enregistré, et geste de le reprendre.
+  const [zoneId, setZoneId] = useState<string | null>(repris?.zoneId ?? null);
+  const [zoneGardee, setZoneGardee] = useState<ZoneGardee | null>(repris?.zoneGardee ?? null);
+  const [reprendre, setReprendre] = useState(repris?.reprendre ?? false);
+  const [couches, setCouches] = useState<CoucheJeu[]>(repris?.couches ?? []);
   const [retirees, setRetirees] = useState<ReadonlyMap<string, string>>(new Map());
   const [plafondsSaisis, setPlafondsSaisis] = useState<Readonly<Record<string, string>>>({});
   const [comptes, setComptes] = useState<ReadonlyMap<string, CompteObjets>>(new Map());
   // Attribution de la fiche OSM rendue avec un compte OSM (coordinateur 22.12.2026 : un nombre tiré d'OSM montre l'attribution).
   const [attributionOsm, setAttributionOsm] = useState<AttributionFicheRecue | null>(null);
   const [filtreOuvert, setFiltreOuvert] = useState<string | null>(null);
-  const [bornageOuvert, setBornageOuvert] = useState(false);
+  const [bornageOuvert, setBornageOuvert] = useState(repris !== null);
   const [lectureZones, setLectureZones] = useState<string | null>(null);
   const champCote = useRef<HTMLInputElement>(null);
+  const champZone = useRef<HTMLSelectElement>(null);
 
-  const instantane = () => ({ nom: nom.trim(), gabaritId, origine, centre, cote, couches });
+  const instantane = () => ({ nom: nom.trim(), gabaritId, origine, ...(origine === "zone" ? { zoneId, reprendre } : { centre, cote }), couches });
   // Ce qui a été ouvert, créé ou enregistré en dernier : un écart est un brouillon à ne pas perdre sans le dire.
-  const reference = useRef<unknown>(null);
+  const reference = useRef<unknown>(repris?.reference ?? null);
   if (reference.current === null) reference.current = instantane();
   const modifie = () => brouillonModifie(reference.current, instantane());
   const abandonAccepte = (texte: string) => !modifie() || window.confirm(texte);
@@ -159,7 +187,17 @@ export function MiseADisposition(p: {
   const candidates = useMemo(() => (entrees ?? []).map(coucheCandidate).filter((c): c is Candidate => c !== null), [entrees]);
   const gabarit = gabarits.find((g) => g.id === gabaritId) ?? null;
   const coteM = Number(cote);
-  const bornage = anneauBornage(centre, coteM, gabarit?.coteMaxM ?? null);
+  const parZone = origine === "zone";
+  const zonesSurfaciques = useMemo(() => p.zones.filter((z) => z.nature === "zone" && (z.geometrie.type === "Polygon" || z.geometrie.type === "MultiPolygon")), [p.zones]);
+  // Le contour enregistré reste tant que la même zone est choisie et qu'on ne le reprend pas.
+  const garde = zoneGardee && !reprendre && zoneId === zoneGardee.zoneId ? zoneGardee : null;
+  const zoneChoisie = garde ? null : zonesSurfaciques.find((z) => z.id === zoneId) ?? null;
+  const contourZone = garde?.contour ?? zoneChoisie?.geometrie ?? null;
+  const trace = parZone ? tracerZone(contourZone, gabarit?.coteMaxM ?? null) : null;
+  const bornage = trace ?? anneauBornage(centre, coteM, gabarit?.coteMaxM ?? null);
+  const mesureZone = trace?.mesure ?? null;
+  const zoneCompte: ZoneCompte = !parZone ? null : garde ? { jeu: garde.jeuId } : zoneChoisie ? { zone: zoneChoisie.id } : null;
+  const cleContour = !parZone ? null : garde ? `jeu:${garde.jeuId}:${garde.revision}` : zoneChoisie ? `zone:${zoneChoisie.id}:${zoneChoisie.revision}` : null;
   const emprise = "emprise" in bornage ? bornage.emprise : null;
   const cleEmprise = emprise ? emprise.join(",") : "";
 
@@ -171,7 +209,7 @@ export function MiseADisposition(p: {
   const [relance, setRelance] = useState(0);
   const cleCouches = JSON.stringify(couches.map((c) => [c.coucheId, c.versionId, c.filtre]));
   useEffect(() => {
-    const voulues = new Map<string, CoucheJeu>(emprise ? couches.map((c) => [cleCompte(c, emprise), c]) : []);
+    const voulues = new Map<string, CoucheJeu>(emprise ? couches.map((c) => [cleCompte(c, emprise, cleContour), c]) : []);
     const plan = planComptes(voulues, (k) => comptesLus.current.has(k), new Set(enVol.current.keys()));
     for (const k of plan.annuler) { enVol.current.get(k)?.abort(); enVol.current.delete(k); }
     if (!emprise || !plan.lancer.length) return;
@@ -180,7 +218,7 @@ export function MiseADisposition(p: {
         if (enVol.current.has(k) || comptesLus.current.has(k)) continue;
         const arret = new AbortController();
         enVol.current.set(k, arret);
-        apiContexte.compte(c.coucheId, c.versionId, emprise, c.filtre, arret.signal)
+        apiContexte.compte(c.coucheId, c.versionId, emprise, c.filtre, arret.signal, zoneCompte)
           .then((compte) => { if (compte.attributionOsm) setAttributionOsm(compte.attributionOsm); return compteDeReponse({ ok: true, compte }); })
           .catch((e: unknown) => (arret.signal.aborted ? null : compteDeReponse({ ok: false, statut: e instanceof ErreurGeoData ? e.statut : 0 })))
           .then((compte) => {
@@ -190,11 +228,11 @@ export function MiseADisposition(p: {
       }
     }, 400);
     return () => window.clearTimeout(minuterie);
-  }, [cleEmprise, cleCouches, relance]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cleEmprise, cleContour, cleCouches, relance]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { for (const a of enVol.current.values()) a.abort(); enVol.current.clear(); }, []);
 
   const etatDe = (c: CoucheJeu): EtatCoucheJeu | null => {
-    const compte = emprise ? comptes.get(cleCompte(c, emprise)) : undefined;
+    const compte = emprise ? comptes.get(cleCompte(c, emprise, cleContour)) : undefined;
     return compte ? etatCoucheJeu(c, compte) : null;
   };
   const etats = couches.map(etatDe);
@@ -208,8 +246,10 @@ export function MiseADisposition(p: {
   // Tracé du bornage sur la carte (étiquette, zones non lues, légende), retiré à la fermeture de l'onglet.
   useEffect(() => {
     if (!("anneau" in bornage)) return p.onBornage(null, undefined, null);
-    p.onBornage(bornage.anneau, { etiquette: etiquetteBornage(coteM), zonesNonLues }, { zonesNonLues: zonesNonLues.length > 0, osm: osmRetenue });
-  }, [cleEmprise, cleZones, osmRetenue]); // eslint-disable-line react-hooks/exhaustive-deps
+    p.onBornage(bornage.anneau, trace && "anneau" in trace
+      ? { etiquette: garde?.nom ?? zoneChoisie?.nom ?? "Contour enregistré", zonesNonLues, anneaux: trace.anneaux, coin: trace.coin }
+      : { etiquette: etiquetteBornage(coteM), zonesNonLues }, { zonesNonLues: zonesNonLues.length > 0, osm: osmRetenue });
+  }, [cleEmprise, cleContour, cleZones, osmRetenue]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => p.onBornage(null, undefined, null), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const majCouche = (id: string, f: (c: CoucheJeu) => CoucheJeu) => setCouches((cs) => cs.map((c) => (c.coucheId === id ? f(c) : c)));
@@ -222,6 +262,7 @@ export function MiseADisposition(p: {
     setGabaritId(g?.id ?? null);
     if (!g) return;
     const r = preremplirJeu(g, entrees ?? [], centre ?? { repere: "geographic", longitude: p.vue.lon, latitude: p.vue.lat }, origine);
+    // Un jeu borné par une zone garde sa zone : seul le côté maximal du gabarit s'applique.
     setCouches(r.jeu.couches); setPlafondsSaisis({});
     setCote(String(r.jeu.coteM));
     if (!ouvert) setNom(g.nom);
@@ -232,14 +273,20 @@ export function MiseADisposition(p: {
 
   function charger(j: JeuContexteRecu) {
     setOuvert({ id: j.id, revision: j.revision });
+    setZoneId(j.zoneId); setReprendre(false); setZoneGardee(zoneDuJeu(j));
     setNom(j.nom); setGabaritId(j.gabaritId); setOrigine(j.origineCentre); setCentre(j.centre); setCote(String(j.coteM)); setCouches(j.couches);
     setRetirees(new Map((j.couchesRetirees ?? []).map((r) => [r.coucheId, r.titreEnregistre])));
     setPlafondsSaisis({}); setConflit(null); setRefus([]); setErreur(j.motifCentre ? libelleBornage(j.motifCentre) : null);
-    reference.current = { nom: j.nom.trim(), gabaritId: j.gabaritId, origine: j.origineCentre, centre: j.centre, cote: String(j.coteM), couches: j.couches };
+    reference.current = { nom: j.nom.trim(), gabaritId: j.gabaritId, origine: j.origineCentre,
+      ...(j.origineCentre === "zone" ? { zoneId: j.zoneId, reprendre: false } : { centre: j.centre, cote: String(j.coteM) }), couches: j.couches };
   }
   function nouveau() {
-    setOuvert(null); setNom(JEU_CONTEXTE_PAR_DEFAUT.nom); setGabaritId(null); setCouches([]); setRetirees(new Map()); setPlafondsSaisis({}); setConflit(null); setErreur(null); setRefus([]);
-    reference.current = { nom: JEU_CONTEXTE_PAR_DEFAUT.nom, gabaritId: null, origine, centre, cote, couches: [] };
+    setOuvert(null); setZoneGardee(null); setReprendre(false);
+    // Une zone supprimée ne sert qu'au jeu qui en garde le contour.
+    const zone = zonesSurfaciques.some((z) => z.id === zoneId) ? zoneId : null;
+    setZoneId(zone);
+    setNom(JEU_CONTEXTE_PAR_DEFAUT.nom); setGabaritId(null); setCouches([]); setRetirees(new Map()); setPlafondsSaisis({}); setConflit(null); setErreur(null); setRefus([]);
+    reference.current = { nom: JEU_CONTEXTE_PAR_DEFAUT.nom, gabaritId: null, origine, ...(origine === "zone" ? { zoneId: zone, reprendre: false } : { centre, cote }), couches: [] };
   }
   async function ouvrir(id: string) {
     if (!abandonAccepte("Le jeu en cours a des changements non enregistrés. Les abandonner pour ouvrir un autre jeu ?")) return;
@@ -253,15 +300,18 @@ export function MiseADisposition(p: {
   }
 
   async function enregistrer() {
-    if (!centre) return setErreur(libelleBornage("centre-invalide"));
-    const corps = { nom: nom.trim(), gabaritId, centre, origineCentre: origine, coteM, couches };
-    const v = validerJeu(corps, gabarit, ouvert === null);
+    // Pour une zone, centre et côté sont ceux du rectangle qui l'entoure ; le serveur les mesure lui-même.
+    const centreEnvoye = parZone ? mesureZone?.centre ?? null : centre;
+    if (!centreEnvoye) return setErreur(libelleBornage(parZone ? "zone-absente" : "centre-invalide"));
+    const corps = { nom: nom.trim(), gabaritId, centre: centreEnvoye, origineCentre: origine, coteM: parZone ? Math.ceil(mesureZone!.coteM) : coteM, zoneId: parZone ? zoneId : null, couches };
+    const v = validerJeu(corps, gabarit, ouvert === null, parZone ? emprise : null);
     if (!v.ok) { setErreur(null); return setRefus(v.motifs); }
     setEnCours(true); setErreur(null); setRefus([]); setConflit(null);
     try {
-      const j = ouvert ? await apiContexte.enregistrerJeu(ouvert.id, { ...corps, revisionAttendue: ouvert.revision }) : await apiContexte.creerJeu(corps);
+      const j = ouvert ? await apiContexte.enregistrerJeu(ouvert.id, { ...corps, revisionAttendue: ouvert.revision, ...(parZone && reprendre ? { reprendreContour: true } : {}) }) : await apiContexte.creerJeu(corps);
       setOuvert({ id: j.id, revision: j.revision });
-      reference.current = instantane();
+      setZoneId(j.zoneId); setReprendre(false); setZoneGardee(zoneDuJeu(j)); p.brouillon.current = null;
+      reference.current = { ...instantane(), ...(parZone ? { zoneId: j.zoneId, reprendre: false } : {}) };
       setAnnonce(`Jeu « ${j.nom} » enregistré : Studio 05 peut l'importer.`);
       relireListes();
     } catch (e) {
@@ -277,9 +327,25 @@ export function MiseADisposition(p: {
     catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
   }
 
-  const recentrer = (o: OrigineCentre) => { setOrigine(o); setCentre(centreChoisi(o, p.site, p.vue)); };
+  const recentrer = (o: OrigineCentre) => { setOrigine(o); if (o !== "zone") setCentre(centreChoisi(o, p.site, p.vue)); };
+  // « Dessiner une zone » : l'outil Zone de la carte ; la zone enregistrée ensuite est choisie ici.
+  const [attente, setAttente] = useState<readonly string[] | null>(repris?.zonesConnues ?? null);
+  function dessinerZone() {
+    const zonesConnues = p.zones.map((z) => z.id);
+    p.brouillon.current = { ouvert, nom, gabaritId, origine, centre, cote, zoneId, zoneGardee, reprendre, couches, reference: reference.current, zonesConnues };
+    setAttente(zonesConnues);
+    p.onDessinerZone();
+  }
+  useEffect(() => { p.brouillon.current = null; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const nouvelle = attente ? zonesSurfaciques.find((z) => !attente.includes(z.id)) : null;
+    if (!nouvelle) return;
+    setAttente(null); p.brouillon.current = null;
+    setOrigine("zone"); setZoneId(nouvelle.id); setReprendre(false);
+    setAnnonce("Zone dessinée choisie : enregistrez le jeu pour garder son contour.");
+  }, [zonesSurfaciques, attente]); // eslint-disable-line react-hooks/exhaustive-deps
   const geste = (c: CoucheJeu, e: Extract<EtatCoucheJeu, { etat: "depassement" }>, g: GesteDepassement) => {
-    if (g === "reduire-cote") { setBornageOuvert(true); window.setTimeout(() => champCote.current?.focus(), 0); }
+    if (g === "reduire-cote") { setBornageOuvert(true); window.setTimeout(() => (parZone ? champZone : champCote).current?.focus(), 0); }
     else if (g === "filtrer-classe") setFiltreOuvert(c.coucheId);
     else { const n = plafondReleve(e); if (n !== null) { majCouche(c.coucheId, (x) => ({ ...x, plafond: n })); setPlafondsSaisis((m) => { const r = { ...m }; delete r[c.coucheId]; return r; }); } }
   };
@@ -305,7 +371,7 @@ export function MiseADisposition(p: {
     } catch (err) { setErreur(err instanceof Error ? err.message : String(err)); }
     finally {
       setLectureZones(null);
-      setComptes((m) => { const r = new Map(m); r.delete(cleCompte(c, emprise)); return r; });
+      setComptes((m) => { const r = new Map(m); r.delete(cleCompte(c, emprise, cleContour)); return r; });
       setRelance((n) => n + 1);
     }
   }
@@ -320,7 +386,7 @@ export function MiseADisposition(p: {
     return (
       <CarteCoucheJeu key={coucheId} candidate={k} coucheId={coucheId} couche={c} etat={e} gabarit={gabarit} plafondTexte={plafondsSaisis[coucheId] ?? null}
         titreRetire={k ? null : retirees.get(coucheId) ?? null}
-        filtreOuvert={filtreOuvert === coucheId} lectureZones={lectureZones === coucheId} onBasculer={() => basculer(k, coucheId)}
+        parZone={parZone} filtreOuvert={filtreOuvert === coucheId} lectureZones={lectureZones === coucheId} onBasculer={() => basculer(k, coucheId)}
         onPlafond={(t) => c && saisirPlafond(c, t)} onFiltre={(f) => majCouche(coucheId, (x) => ({ ...x, filtre: f }))}
         onGeste={(g) => c && e?.etat === "depassement" && geste(c, e, g)} onLireZones={() => c && void lireZones(c, e)} />
     );
@@ -368,18 +434,44 @@ export function MiseADisposition(p: {
       </details>
 
       <details className="gd-rubrique" open={bornageOuvert} onToggle={(e) => setBornageOuvert(e.currentTarget.open)} data-gd-jeu-bornage>
-        <SommairePliable icone="border-outer" titre="Bornage" resume={"emprise" in bornage ? resumeBornage(origine, coteM) : libelleBornage(bornage.motif)} />
+        <SommairePliable icone="border-outer" titre="Bornage" resume={!("emprise" in bornage) ? libelleBornage(bornage.motif)
+          : mesureZone ? <>{(garde?.nom ?? zoneChoisie?.nom) ? <span translate="no">{garde?.nom ?? zoneChoisie?.nom}</span> : "Contour enregistré"}{" · "}<span>{resumeZone(mesureZone)}</span></>
+          : resumeBornage(origine === "site" ? "site" : "vue", coteM)} />
         <div className="gd-jeu-rangee">
-          <label className="gd-champ">Centre
-            <select value={origine} onChange={(e) => recentrer(e.target.value as OrigineCentre)}>
+          <label className="gd-champ">Borner par
+            <select value={origine} data-gd-jeu-origine onChange={(e) => recentrer(e.target.value as OrigineCentre)}>
               <option value="site" disabled={!p.site}>{p.site ? "Emplacement du site" : "Emplacement du site · aucun site confirmé"}</option>
               <option value="vue">Centre de la vue</option>
+              <option value="zone">Une de mes zones</option>
             </select>
           </label>
-          <label className="gd-champ">Côté (m)<input ref={champCote} type="number" min={1} step={10} inputMode="numeric" value={cote} onChange={(e) => setCote(e.target.value)} data-gd-jeu-cote /></label>
+          {parZone ? <label className="gd-champ">Zone
+            <select ref={champZone} value={garde && garde.etat === "absente" ? CONTOUR_GARDE : zoneId ?? ""} data-gd-jeu-zone
+              onChange={(e) => { const v = e.target.value; setReprendre(false); setZoneId(v === CONTOUR_GARDE ? zoneGardee!.zoneId : v || null); }}>
+              {!(garde && garde.etat === "absente") && <option value="">Aucune zone choisie</option>}
+              {zoneGardee?.etat === "absente" && <option value={CONTOUR_GARDE}>Contour enregistré (zone supprimée)</option>}
+              {zonesSurfaciques.map((z) => <option key={z.id} value={z.id} translate="no">{z.nom}</option>)}
+            </select>
+          </label> : <label className="gd-champ">Côté (m)<input ref={champCote} type="number" min={1} step={10} inputMode="numeric" value={cote} onChange={(e) => setCote(e.target.value)} data-gd-jeu-cote /></label>}
         </div>
+        {parZone ? <>
+          <div className="gd-actions"><button type="button" onClick={dessinerZone} data-gd-jeu-dessiner-zone><IconeTabler nom="pencil" /> Dessiner une zone</button></div>
+          {attente && <p className="gd-discret" role="status">{"Dessinez la zone sur la carte et enregistrez-la : elle sera choisie ici."}</p>}
+          {!zonesSurfaciques.length && !garde && <p className="gd-discret">{"Aucune zone enregistrée : dessinez-en une."}</p>}
+          {mesureZone && ("motif" in bornage
+            ? <div className="gd-alerte" role="alert" data-gd-jeu-zone-refus><p>{libelleBornage(bornage.motif)}</p><p>{texteMesureZone(mesureZone)}</p></div>
+            : <p className="gd-discret" data-gd-jeu-zone-mesure>{texteMesureZone(mesureZone)}</p>)}
+          {garde?.etat === "changee" && <div className="gd-alerte" role="note" data-gd-jeu-zone-changee>
+            <p><IconeTabler nom="alert-triangle" /> {"La zone a changé depuis l'enregistrement. Le jeu garde le contour enregistré."}</p>
+            <div className="gd-actions"><button type="button" onClick={() => setReprendre(true)} data-gd-jeu-zone-reprendre><IconeTabler nom="rotate-clockwise" /> Reprendre le contour de la zone</button></div>
+          </div>}
+          {garde?.etat === "absente" && <p className="gd-alerte" role="note" data-gd-jeu-zone-absente><IconeTabler nom="alert-triangle" /> {"La zone n'existe plus. Le jeu garde le contour enregistré."}</p>}
+          <p className="gd-discret">{"Un objet qui touche la zone est retenu entier, jamais coupé. Un trou de la zone est exclu."}</p>
+          <p className="gd-discret">{"Le contour est copié dans le jeu à l'enregistrement."}</p>
+        </> : <>
         <div className="gd-actions"><button type="button" onClick={() => recentrer(origine)} data-gd-jeu-recentrer><IconeTabler nom="focus-centered" /> {origine === "site" ? "Recentrer sur le site" : "Recentrer sur la vue"}</button></div>
         <p className="gd-discret">{coteMax !== null ? texteLimiteCote(coteMax) : "Centre inconnu : la limite du serveur dépend de la latitude."}</p>
+        </>}
         {gabarit && <p className="gd-discret">{`Gabarit : côté de ${nombreFr(gabarit.coteMaxM)} m au plus.`}</p>}
         <p className="gd-discret">{"Le bornage est tracé sur la carte et masqué à l'export."}</p>
         {p.sitePriveActif && <p className="gd-discret"><IconeTabler nom="shield-lock" /> {"Site privé actif : le bornage ne quitte pas le serveur ; OpenStreetMap ne reçoit qu'un bloc élargi, jamais la position du site."}</p>}
@@ -394,7 +486,7 @@ export function MiseADisposition(p: {
           {horsCatalogue.map((c) => carte(null, c.coucheId))}
         </ul>
       </details>
-      {attributionOsm && emprise && couches.some((c) => coucheOsmDeId(c.coucheId) !== null && comptes.has(cleCompte(c, emprise))) && (
+      {attributionOsm && emprise && couches.some((c) => coucheOsmDeId(c.coucheId) !== null && comptes.has(cleCompte(c, emprise, cleContour))) && (
         <div data-gd-jeu-attribution-osm><AttributionOsm attribution={attributionOsm.attribution} liens={attributionOsm.liens} /></div>
       )}
 
@@ -408,6 +500,9 @@ export function MiseADisposition(p: {
     </div>
   );
 }
+
+/** Contour gardé par un jeu lu ou enregistré ; `null` pour un carré. */
+const zoneDuJeu = (j: JeuContexteRecu): ZoneGardee | null => (j.zone ? { ...j.zone, zoneId: j.zoneId, jeuId: j.id, revision: j.revision } : null);
 
 function FiltreCouche(p: { couche: CoucheJeu; proprietes: readonly string[]; onFiltre(f: CoucheJeu["filtre"]): void }) {
   const [propriete, setPropriete] = useState(p.couche.filtre?.propriete ?? p.proprietes[0] ?? "");

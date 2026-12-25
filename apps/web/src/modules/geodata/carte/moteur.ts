@@ -21,7 +21,11 @@ export interface AffichageTerrain {
   readonly versionId: string | null;
   readonly altitude: { readonly visible: boolean; readonly opacite: number; readonly plage: readonly [number, number] | null };
   readonly pente: { readonly visible: boolean; readonly opacite: number };
+  /** Orientation du terrain (GEO-242) ; `penteMin` = seuil choisi, null = aucun seuil. */
+  readonly orientation: { readonly visible: boolean; readonly opacite: number; readonly penteMin: number | null };
   readonly ombrage: { readonly visible: boolean; readonly opacite: number };
+  /** Hauteur au-dessus du sol, MNS moins MNT (GEO-245) ; null tant que deux jeux comparables ne sont pas affichés. */
+  readonly hauteur?: { readonly mnt: string; readonly mns: string; readonly opacite: number; readonly zoomMinimal: number; readonly attribution: string } | null;
   readonly courbes: { readonly visible: boolean; readonly equidistance: number | null; readonly opacite?: number };
   readonly couvertures: { readonly type: "FeatureCollection"; readonly features: readonly unknown[] } | null;
   readonly repere: readonly [number, number] | null;
@@ -208,4 +212,8 @@ export interface HabillageBornage {
   readonly etiquette: string;
   /** Emprises [ouest, sud, est, nord] des mailles OpenStreetMap non lues du bornage. */
   readonly zonesNonLues: readonly (readonly [number, number, number, number])[];
+  /** GEO-479 : autres anneaux du contour d'une zone (trous, parties), tracés comme le premier. */
+  readonly anneaux?: readonly (readonly (readonly [number, number])[])[];
+  /** Angle de l'étiquette ; sans lui, le quatrième sommet de l'anneau (angle nord-ouest d'un carré). */
+  readonly coin?: readonly [number, number];
 }

@@ -1,6 +1,6 @@
 /**
  * Services du terrain haute résolution (plan v1.0, lot TER-04, Issue #381), sous `/geodata/api/terrain/…` : catalogue par
- * emprise, altitude au point, profil, statistiques dans un polygone, tuiles d'altitude / pente / ombrage, courbes en tuiles
+ * emprise, altitude au point, profil, statistiques dans un polygone, tuiles d'altitude / pente / orientation / ombrage, courbes en tuiles
  * vectorielles, exports (tâche de fond), publication et retour arrière (responsable de publication).
  *
  * Droits par usage de chaque version : consultation (catalogue), calcul (point, profil, statistiques), tuiles (tuiles,
@@ -10,14 +10,17 @@
  */
 import { Router, type NextFunction, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
-import { LIMITES_FOND_MONDIAL, PRODUITS_TERRAIN, zoomMinimalTuiles, type ProduitTerrain } from "@parcours/geodata-model";
+import { LIMITES_FOND_MONDIAL, PRODUITS_TERRAIN, zoomMinimalTuiles, type EnveloppeSiteGeoData, type ProduitTerrain } from "@parcours/geodata-model";
 import { lireVisibilite } from "../../lib/geodata/visibilite.js";
 import { pool } from "../../db/client.js";
 import { capacites, erreur, espacePersonnel, journal, porteEncore, rolesDe } from "../../lib/geodata/acces.js";
 import { capacitesPrixDe } from "../../lib/geodata/prix/droits.js";
 import { resoudreK1 } from "../../lib/geodata/terrain/raccord-k1.js";
+import { resoudreContoursK1 } from "../../lib/geodata/terrain/contours-k1.js";
+import { OBJETS_MAX_EMPRISE } from "./objets-emprise.js";
 import { etatsDeVersions } from "./cartes.js";
 import { utilisationsDesVersions } from "../../lib/geodata/utilisation-versions.js";
+import { comparerPoint, comparerZone, paireTerrain, tuileHauteur } from "../../lib/geodata/terrain/comparaison.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import {
   altitudePoint, empreinteAltitude, exigerUsage, metadonnees, plageEmprise, plageVersion, profilTerrain, publierVersion, reliefsAdministres, retirerVersion, ServiceRefuse, sourcePubliee, sourceRestituable, sourcesPubliees, statistiquesTerrain, terrainActive,
@@ -107,29 +110,37 @@ const relecturesK1 = rateLimit({
   message: { error: "too_many_requests", message: "Trop de relectures du document K1 : réessayez dans une minute." },
 });
 
+/** Le compte peut-il encore transmettre chaque version du site ? Même garde pour le relief et pour les contours. */
+const autoriserK1 = (compte: string) => async (site: EnveloppeSiteGeoData) => {
+  if (!site.sources.length) return;
+  const ids = [...new Set(site.sources.map(s => s.versionId))];
+  const etats = await etatsDeVersions((await espacePersonnel(compte)).id,ids);
+  const caps = capacitesPrixDe(await rolesDe(compte));
+  const { rows } = await pool.query<{ id: string; source_id: string; empreinte: string; prix: boolean }>(
+    `SELECT v.id, v.source_id, v.empreinte,
+      EXISTS (SELECT 1 FROM geodata_prix_sources p WHERE p.fiche_geodata=s.cle) AS prix
+     FROM geodata_versions v JOIN geodata_sources s ON s.id=v.source_id
+     WHERE v.id=ANY($1::text[]) AND v.espace_id IS NULL AND v.etat='publiee'
+       AND v.droits->>'consultation'='autorise' AND v.droits->>'partage'='autorise'
+       AND v.droits->>'export'='autorise'`,[ids]);
+  if (!site.sources.every(s => etats.get(s.versionId)?.etat === "publiee" &&
+    rows.some(v => v.id === s.versionId && v.empreinte === s.empreinteVersion &&
+      (s.sourceId === null || s.sourceId === v.source_id) &&
+      ((!v.prix && s.rubrique !== "prix") || caps.has("prix-exporter"))))) {
+    throw new ServiceRefuse(403,"k1_indisponible","Une version du site n’est plus transmissible.");
+  }
+};
+
 terrainRouter.post("/terrain/k1", relecturesK1, service(async (req,res) => {
   res.setHeader("Cache-Control","private, no-store");
-  const compte = req.user!.id;
-  const sortie = await resoudreK1(pool,stockageSiConfigure(),req.body,async site => {
-    if (!site.sources.length) return;
-    const ids = [...new Set(site.sources.map(s => s.versionId))];
-    const etats = await etatsDeVersions((await espacePersonnel(compte)).id,ids);
-    const caps = capacitesPrixDe(await rolesDe(compte));
-    const { rows } = await pool.query<{ id: string; source_id: string; empreinte: string; prix: boolean }>(
-      `SELECT v.id, v.source_id, v.empreinte,
-        EXISTS (SELECT 1 FROM geodata_prix_sources p WHERE p.fiche_geodata=s.cle) AS prix
-       FROM geodata_versions v JOIN geodata_sources s ON s.id=v.source_id
-       WHERE v.id=ANY($1::text[]) AND v.espace_id IS NULL AND v.etat='publiee'
-         AND v.droits->>'consultation'='autorise' AND v.droits->>'partage'='autorise'
-         AND v.droits->>'export'='autorise'`,[ids]);
-    if (!site.sources.every(s => etats.get(s.versionId)?.etat === "publiee" &&
-      rows.some(v => v.id === s.versionId && v.empreinte === s.empreinteVersion &&
-        (s.sourceId === null || s.sourceId === v.source_id) &&
-        ((!v.prix && s.rubrique !== "prix") || caps.has("prix-exporter"))))) {
-      throw new ServiceRefuse(403,"k1_indisponible","Une version du site n’est plus transmissible.");
-    }
-  });
+  const sortie = await resoudreK1(pool,stockageSiConfigure(),req.body,autoriserK1(req.user!.id));
   res.json(sortie);
+}));
+
+/** G21-b : contours d'une couche du contexte K1, à l'emprise du site, pour la découpe laser (six usages relus). */
+terrainRouter.post("/terrain/k1/contours", relecturesK1, service(async (req,res) => {
+  res.setHeader("Cache-Control","private, no-store");
+  res.json(await resoudreContoursK1(pool, req.body, autoriserK1(req.user!.id), OBJETS_MAX_EMPRISE));
 }));
 
 /**
@@ -139,8 +150,7 @@ terrainRouter.post("/terrain/k1", relecturesK1, service(async (req,res) => {
 terrainRouter.get("/terrain/plage", service(async (req, res) => {
   const s = await sourcePubliee(pool, String(req.query["versionId"] ?? ""));
   exigerUsage(s, "tuiles");
-  const e = ["ouest", "sud", "est", "nord"].map((k) => nombre(req.query[k], k, k === "sud" || k === "nord" ? -90 : -180, k === "sud" || k === "nord" ? 90 : 180)) as [number, number, number, number];
-  if (!(e[2] > e[0] && e[3] > e[1])) throw new ServiceRefuse(400, "invalid_input", "Emprise ouest < est, sud < nord attendue.");
+  const e = empriseDe(req);
   res.setHeader("Cache-Control", "private, no-store");
   res.json({ versionId: s.id, plage: await plageEmprise(pool, s.distant ? stockageSiConfigure() : stockage(), s, e), portee: "vue", lecture: "aperçu de la grille numérique, couleur seulement" });
 }));
@@ -200,17 +210,57 @@ terrainRouter.post("/terrain/statistiques", service(async (req, res) => {
   res.json(await statistiquesTerrain(pool, stockageSiConfigure(), anneaux as [number, number][][], produitDe(b.produit), typeof b.versionId === "string" ? b.versionId : null));
 }));
 
-const STYLES: readonly StyleTuile[] = ["altitude", "pente", "ombrage"];
+const STYLES: readonly StyleTuile[] = ["altitude", "pente", "orientation", "ombrage"];
 terrainRouter.get("/terrain/tuiles/:versionId/:style/:z/:x/:y", service(async (req, res) => {
   const style = req.params["style"] as StyleTuile;
-  if (!STYLES.includes(style)) throw new ServiceRefuse(400, "invalid_input", "Style altitude, pente ou ombrage attendu.");
+  if (!STYLES.includes(style)) throw new ServiceRefuse(400, "invalid_input", "Style altitude, pente, orientation ou ombrage attendu.");
   const { z, x, y } = tuile(req);
   const s = await sourcePubliee(pool, String(req.params["versionId"]));
   exigerUsage(s, "tuiles");
   // Légende adaptative : plage explicite (portée déclarée par le client) ; sinon légende verrouillée sur la version.
   const plage = req.query["min"] !== undefined && req.query["max"] !== undefined ? [nombre(req.query["min"], "min", -12_000, 10_000), nombre(req.query["max"], "max", -12_000, 10_000)] as [number, number] : null;
-  const png = await tuileTerrain(pool, s.distant ? stockageSiConfigure() : stockage(), s, style, z, x, y, plage).catch((e: unknown) => {
+  // Orientation : seuil de pente choisi par la personne ; absent, seules les pentes nulles sont sans orientation.
+  const penteMin = style === "orientation" && req.query["pente-min"] !== undefined ? nombre(req.query["pente-min"], "pente minimale", 0, 90) : null;
+  const png = await tuileTerrain(pool, s.distant ? stockageSiConfigure() : stockage(), s, style, z, x, y, plage, penteMin).catch((e: unknown) => {
     // Fond mondial : « chargement » (délai dépassé, le cache se remplit) ou « indisponible » : la carte réessaie plus tard.
+    if (e instanceof ServiceRefuse && e.statut === 503) { res.setHeader("Retry-After", "3"); res.setHeader("X-Terrain-Etat", e.code === "chargement" ? "chargement" : "indisponible"); res.setHeader("Cache-Control", "private, no-store"); }
+    throw e;
+  });
+  res.setHeader("Content-Type", "image/png");
+  res.setHeader("Cache-Control", "private, max-age=3600");
+  res.setHeader("Vary", "Cookie");
+  res.send(png);
+}));
+
+/** Comparaison d'un MNT et d'un MNS (GEO-245) : bornée par compte, chaque appel relit les deux grilles. */
+const calculsComparaison = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `terrain-comparaison:${req.user?.id ?? ""}`,
+  message: { error: "too_many_requests", message: "Trop de comparaisons : réessayez dans une minute." },
+});
+const empriseDe = (req: Request) => {
+  const e = ["ouest", "sud", "est", "nord"].map((k) => nombre(req.query[k], k, k === "sud" || k === "nord" ? -90 : -180, k === "sud" || k === "nord" ? 90 : 180)) as [number, number, number, number];
+  if (!(e[2] > e[0] && e[3] > e[1])) throw new ServiceRefuse(400, "invalid_input", "Emprise ouest < est, sud < nord attendue.");
+  return e;
+};
+terrainRouter.get("/terrain/comparaison/:mnt/:mns", calculsComparaison, service(async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const p = await paireTerrain(pool, String(req.params["mnt"]), String(req.params["mns"]), "calcul");
+  res.json(await comparerZone(pool, stockageSiConfigure(), p, empriseDe(req)));
+}));
+terrainRouter.get("/terrain/comparaison/:mnt/:mns/point", calculsComparaison, service(async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const lon = nombre(req.query["lon"], "lon", -180, 180), lat = nombre(req.query["lat"], "lat", -90, 90);
+  const p = await paireTerrain(pool, String(req.params["mnt"]), String(req.params["mns"]), "calcul");
+  res.json(await comparerPoint(pool, stockageSiConfigure(), p, lon, lat));
+}));
+terrainRouter.get("/terrain/comparaison/:mnt/:mns/tuiles/:z/:x/:y", service(async (req, res) => {
+  const { z, x, y } = tuile(req);
+  const p = await paireTerrain(pool, String(req.params["mnt"]), String(req.params["mns"]), "tuiles");
+  const png = await tuileHauteur(pool, stockageSiConfigure(), p, z, x, y).catch((e: unknown) => {
     if (e instanceof ServiceRefuse && e.statut === 503) { res.setHeader("Retry-After", "3"); res.setHeader("X-Terrain-Etat", e.code === "chargement" ? "chargement" : "indisponible"); res.setHeader("Cache-Control", "private, no-store"); }
     throw e;
   });

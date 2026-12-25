@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CompteurBudget, type DeclarationTerrain } from "@parcours/geodata-model";
 import { BUDGET_DISTANT_DEFAUT, ErreurDistante, lirePlageOrigine, ServiceDistant, sourcesDistantes, TAILLE_BLOC } from "./distant.js";
-import { grilleMetrique, oublierDistants, valeursDistantes } from "./fond-mondial.js";
+import { grilleMetrique, oublierDistants, statistiquesDistantes, valeursDistantes } from "./fond-mondial.js";
 import { espacementMetrique, pente } from "@parcours/geodata-model";
 import { invaliderCaches, tuileTerrain, type Executeur, type SourceTerrain } from "./services.js";
 import { ACQ_TEST, ficheDistanteTest, HOTE_TEST, MODELE_TEST, origineTest, PAS_TEST, urlTest } from "./fixtures-distantes.js";
@@ -93,6 +93,20 @@ describe("fond mondial à la demande : zone hors Benslimane", () => {
     const vide = await tuileTerrain(ex, null, source(), "altitude", 6, 33, 22, [400, 700]);
     expect(vide.equals(pngTransparent())).toBe(true);
     expect(origine.requetes).toBe(avant);
+  });
+});
+
+describe("statistiques d'une zone à cheval sur deux dalles (X-219)", () => {
+  it("additionne la surface dalle par dalle, même quand leurs pas diffèrent, et dans les deux sens de tracé", async () => {
+    await demarrer();
+    // Moitié sur N46E008 (600 cellules par degré), moitié sur N47E008 (120 cellules par degré).
+    const anneau = [[8.2, 46.9], [8.4, 46.9], [8.4, 47.1], [8.2, 47.1], [8.2, 46.9]] as const;
+    const r = await statistiquesDistantes(executeur(), source(), [anneau]);
+    const m = espacementMetrique(47, 0.2, 0.2);
+    expect(r.statistiques.cellulesValides).toBe(120 * 60 + 24 * 12);
+    expect(Math.abs(r.surfaceValideM2 / (m.pasX * m.pasY) - 1)).toBeLessThan(0.001);
+    const inverse = await statistiquesDistantes(executeur(), source(), [[...anneau].reverse()]);
+    expect(inverse.surfaceValideM2).toBeCloseTo(r.surfaceValideM2, 3);
   });
 });
 

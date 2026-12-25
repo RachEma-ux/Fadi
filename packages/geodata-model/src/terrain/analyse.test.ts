@@ -1,7 +1,7 @@
 /** Terrain TER-03 — calculs purs sur grilles synthétiques « test seulement » (plan § Verification). */
 import { describe, expect, it } from "vitest";
 import {
-  courbesDeNiveau, EQUIDISTANCE_MIN_MONDIALE, equidistanceMinimale, espacementMetrique, ombrage, pente, valeurBilineaire, valeurCellule,
+  courbesDeNiveau, EQUIDISTANCE_MIN_MONDIALE, equidistanceMinimale, espacementMetrique, ombrage, orientation, pente, SANS_ORIENTATION, secteurOrientation, valeurBilineaire, valeurCellule,
   verifierEquidistance, type GrilleAltitudes,
 } from "./analyse.js";
 import { etatQualite, lirePointsControle, percentileRangProche, rapportQualite, statistiques } from "./qualite.js";
@@ -34,6 +34,33 @@ describe("pente (Horn) — plan synthétique connu", () => {
     expect(e.pasY).toBeCloseTo(30.83, 1);
     expect(e.pasX).toBeCloseTo(25.79, 1);
     expect(espacementMetrique(0, 1, 1).pasX).toBeCloseTo(111319.49, 1);
+  });
+});
+
+describe("orientation du terrain (GEO-242)", () => {
+  const centre = (a: number, b: number, seuil: number | null = null) => orientation(plan(5, 5, 1, a, b), seuil)[12]!;
+  it("donne la direction de la descente, sens horaire depuis le nord de la grille", () => {
+    expect(centre(0, -0.5)).toBeCloseTo(0, 3); // z baisse vers le nord
+    expect(centre(-0.5, 0)).toBeCloseTo(90, 3);
+    expect(centre(0, 0.5)).toBeCloseTo(180, 3);
+    expect(centre(0.5, 0)).toBeCloseTo(270, 3);
+    expect(centre(0.3, 0.3)).toBeCloseTo(225, 3);
+  });
+  it("une pente nulle n'a pas d'orientation ; sans seuil, la plus faible pente en a une", () => {
+    expect(centre(0, 0)).toBe(SANS_ORIENTATION);
+    expect(centre(0.01, 0)).toBeCloseTo(270, 1);
+    expect(centre(0.01, 0, 2)).toBe(SANS_ORIENTATION);
+    expect(centre(0.1, 0, 2)).toBeCloseTo(270, 2);
+  });
+  it("bord ou voisin sans altitude : sans valeur, jamais plat", () => {
+    const o = orientation(plan(10, 10, 1, 0.1, 0, -9999, (c, l) => c === 5 && l === 5));
+    expect(Number.isNaN(o[0]!)).toBe(true);
+    expect(Number.isNaN(o[4 * 10 + 4]!)).toBe(true);
+    expect(o[2 * 10 + 2]).toBeCloseTo(270, 2);
+  });
+  it("les secteurs sont centrés sur leur direction et passent par le nord", () => {
+    expect([350, 0, 10, 22.4, -5, 360].map(secteurOrientation)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect([45, 90, 135, 180, 225, 270, 315, 337.6].map(secteurOrientation)).toEqual([1, 2, 3, 4, 5, 6, 7, 0]);
   });
 });
 

@@ -42,7 +42,7 @@ export function FondDiagramme({ terrain, lu, composition, refuser }: {
     moteur?.afficherTerrain(terrain ? {
       versionId: terrain.versionId, attribution: terrain.attribution,
       altitude: {visible:true,opacite:1,plage:null},
-      pente: {visible:false,opacite:1}, ombrage: {visible:false,opacite:1},
+      pente: {visible:false,opacite:1}, orientation: {visible:false,opacite:1,penteMin:null}, ombrage: {visible:false,opacite:1},
       courbes: {visible:true,equidistance:terrain.equidistance},
       couvertures:null, repere:null, profil:null,
     } : null);

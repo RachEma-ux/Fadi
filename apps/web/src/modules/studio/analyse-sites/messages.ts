@@ -42,6 +42,9 @@ export const MESSAGES_PERSISTANCE = {
   verifierVersion: "Vérifier la version",
   aQualifier: "À qualifier",
   referenceIndisponible: "Référence indisponible.",
+  // G7-023 : GeoData ne rend que les zones les plus récentes ; une zone plus ancienne n'est ni perdue ni refusée.
+  zoneHorsListe: "Cette zone n’est pas dans la liste lue, limitée aux plus récentes.",
+  zonesLimitees: "Seules les zones les plus récentes de GeoData sont proposées.",
   chargementRegistre: "Chargement du registre…",
   registreVide: "Aucune source disponible dans le registre.",
   references: "Références",
@@ -414,6 +417,7 @@ export const MComparaison = {
     revision: "révision {0}",
     projectionEquivalente: "Projection à surfaces égales",
     nomIndisponible: "Nom indisponible",
+    zoneHorsListe: "Nom non lu : liste limitée aux zones les plus récentes",
     nonDeclare: "Non déclaré",
     aucuneReference: "Aucune référence qualifiée.",
     matrice: "Matrice des preuves des variantes",

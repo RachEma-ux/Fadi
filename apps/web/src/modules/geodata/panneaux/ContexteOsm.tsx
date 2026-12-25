@@ -7,6 +7,7 @@
  * rubrique, même pliée. Attribution avec lien vers la
  * page de droits d'auteur d'OpenStreetMap, et lien pour signaler une erreur.
  */
+import { ChevronPli } from "./ChevronPli";
 import { useLayoutEffect, useRef, useState } from "react";
 import { COUCHES_OSM, COUCHES_OSM_EMPRISE, type CoucheOsm } from "@parcours/geodata-model";
 import { detailOsm, droiteLegendeOsm, ficheInactive, ligneNonEvalueeOsm, mentionOsm, nonEvaluees, resumeCourtOsm, resumeOsm, resumeRubriqueOsm, TEXTE_CONFIDENTIALITE_OSM, zoomSuffisant, type EtatCoucheOsm } from "../contexte-osm-ops";
@@ -130,7 +131,7 @@ export function RubriqueContexteOsm(p: {
   return (
     <li className="gd-categorie" data-gd-categorie="contexte-osm">
       <button type="button" className="gd-entete-categorie" aria-expanded={ouverte} aria-controls="gd-categorie-contexte-osm" onClick={() => setOuverte(!ouverte)} data-gd-entete-categorie="contexte-osm">
-        <span aria-hidden="true" className="gd-chevron">{ouverte ? "▾" : "▸"}</span>
+        <ChevronPli ouvert={ouverte} />
         <span className="gd-nom-categorie">Contexte OpenStreetMap (lu à l'emprise)</span>
         <span className={`gd-compte${actives ? " gd-compte-actif" : ""}`}>{actives ? `${actives}/2` : "2"}</span>
       </button>

@@ -19,6 +19,8 @@ import { mursVisibles, traceBaie } from "./baies.js";
 import { tiretsDuTrait } from "./balises-l4.js";
 import { ficheDe, lignesFiche, revisionDe, texteRevision } from "./versions-l7.js";
 import { type Vec3, add, cross, dot, len, normalize, scale, sub } from "./vecteur.js";
+import { mentionsTerrainSite } from "./origine-objets.js";
+import { replierMention } from "./terrain-site.js";
 
 export type ClasseTrait = "coupe" | "vu" | "cache";
 export const CLASSES_TRAIT: readonly ClasseTrait[] = ["coupe", "vu", "cache"];
@@ -592,7 +594,10 @@ export function svgPlan(plan: PlanProjete, m: Modele, o: OptionsSvg): string {
   const marge = o.marge ?? 10;
   const c = plan.cadre ?? { min: { x: 0, y: 0 }, max: { x: 0, y: 0 } };
   const larg = (c.max.x - c.min.x) * k + 2 * marge;
-  const haut = (c.max.y - c.min.y) * k + 2 * marge + (o.horsEchelle ? 7 : 0);
+  // Crédits du relief, sous le dessin : repliés à sa largeur, jamais tronqués.
+  const credits = mentionsTerrainSite(m).flatMap((t) => replierMention(t, Math.max(24, Math.floor((larg - 2 * marge) / 1.05))));
+  const dessin = (c.max.y - c.min.y) * k + 2 * marge + (o.horsEchelle ? 7 : 0);
+  const haut = dessin + (credits.length ? credits.length * 2.6 + 2 : 0);
   const X = (p: P2) => n3((p.x - c.min.x) * k + marge);
   const Y = (p: P2) => n3((c.max.y - p.y) * k + marge);
   const motifs = m.annotations?.motifs ?? {};
@@ -654,7 +659,8 @@ export function svgPlan(plan: PlanProjete, m: Modele, o: OptionsSvg): string {
     ...parBalise,
     groupe("cache", ` stroke-dasharray="${n3(Math.max(o.traits.cache * 8, 1))} ${n3(Math.max(o.traits.cache * 6, 0.8))}"`),
     groupe("coupe", ""),
-    o.horsEchelle ? `<text x="${n3(marge)}" y="${n3(haut - 3)}" font-size="3.5">${xml(o.horsEchelle)}</text>` : "",
+    o.horsEchelle ? `<text x="${n3(marge)}" y="${n3(dessin - 3)}" font-size="3.5">${xml(o.horsEchelle)}</text>` : "",
+    credits.length ? `<g id="credits" font-size="1.8" fill="rgb(90,90,90)">${credits.map((t, i) => `<text x="${n3(marge)}" y="${n3(dessin + i * 2.6)}">${xml(t)}</text>`).join("")}</g>` : "",
     `</svg>`,
   ].join("");
 }

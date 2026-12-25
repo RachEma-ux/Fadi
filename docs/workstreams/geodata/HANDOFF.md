@@ -18,9 +18,44 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-jeu-zone`,
+  posée sur `-credit-reunion`. Migration 0164 (contour copié et référence de la zone). Essais du modèle, des routes et des
+  écrans, recette `geodata-jeux-contexte`. Prochaine action : relecture, PR après `-credit-reunion`.
+
+- **Crédit entier d'un relief ancien, X-377 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-credit-reunion`, qui
+  réunit `-comparaison` et `-suite-3`. Un relief posé avant son crédit entier invite à le recharger.
+
+- **Comparaison MNT et MNS, GEO-245 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-comparaison`, posée sur
+  `-fabrication`. Section pliée du volet Terrain : hauteur au-dessus du sol au point, dans la vue et en couche, au pas le
+  plus grossier des deux jeux. Prochaine action : relecture, PR après `-fabrication`.
+
+- **Orientation du terrain, GEO-242 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-orientation`, posée sur `-ecrans`. Le volet
+  Terrain a une couche de plus : direction de la descente en huit secteurs nommés, depuis le nord géographique, calculée
+  sur la grille d'altitude à la lecture (une version déjà publiée l'a sans nouveau traitement, fond mondial compris). Une
+  pente nulle n'a pas d'orientation ; le seuil de pente se saisit, il est vide au départ et l'écran le dit. Au point, le
+  secteur, l'azimut et la pente accompagnent l'altitude ; près d'un bord ou d'un trou, l'orientation est « non évaluée ».
+  Prochaine action : relecture, PR après `-ecrans`, puis comparaison MNT et MNS (GEO-245, maquette visée).
+
+- **Écrans GeoData (25 décembre 2026)** : branche `claude/project-thread-mubwy4-ecrans`, posée sur `-defauts`. L'altitude
+  d'un emplacement peut porter sa source et son statut (déclarée ou estimée), deux informations facultatives : un
+  emplacement ancien reste « non précisé », une altitude effacée les emporte, un nord
+  laissé vide est « non précisé » (migration 0157). Rechercher des coordonnées
+  cadre la carte au zoom 17 ; les repères de pli sont des icônes ; une couche visible en contours seuls le dit.
+  Prochaine action : relecture, PR après `-defauts`, puis porter source et statut jusqu'à la Planche.
+
+- **Défauts des diagrammes et des listes (25 décembre 2026)** : branche `claude/project-thread-mubwy4-defauts`, posée sur
+  `-garde` (96eae096a). Un diagramme d'une autre zone que celle de l'étude est refusé au gel et à la relecture ; au-delà
+  de 500 zones, la réponse et les écrans le disent ; un objet à segment de plus de 10° hors de la fenêtre de découpage
+  est compté et annoncé ; un artefact vide est refusé comme preuve incohérente. Prochaine action : relecture, puis PR
+  après `-garde`.
+
 - **Administration GeoData et qualité (25 décembre 2026)** : même branche `-garde`, réunie à `-suite-2` et à
   l'administration B7 (versions, rôles, sources, dernier administrateur). Un seul écran « Publication des versions », qualité déclarée dans la fiche de donnée, registre de prix d'essai, avertissement d'échéance, un seul volet avec
   le Colorgram. Prochaine action : relecture de l'écart, puis PR après `-suite-2`. Aucune PR séparée pour B7.
+
+- **Crédit du relief et éléments non proposés (25 décembre 2026)** : branche `claude/project-thread-mubwy4-suite-3`, posée
+  sur `claude/project-thread-mubwy4-suite-2`. Première relecture favorable sous un point (visionneuse), corrigé ensuite.
+  Prochaine action : relecture de l'écart depuis 5003929c6, puis PR après la suite.
 
 - **« Que sait-on d'ici ? » et suite (22 décembre 2026)** : branche `claude/project-thread-mubwy4-suite-2`, posée sur
   `claude/project-thread-mubwy4-suite` (34461073) : sections pliées, relief absent expliqué, environnement et population du
@@ -39,10 +74,14 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   le groupe C (#919) ; mentions des licences du relief dans la même PR. La couverture d'une analyse est dans la branche `claude/project-thread-mubwy4-couverture`, petite PR à part, puis « Que sait-on d'ici ? » en sections pliées, soleil
   commun, raison d'échec d'un plan d'acquisition ; puis l'écran de publication avec emprise couverte (maquette visée).
 
+- **Fabrication depuis le relief et les couches, G21-a et G21-b (25 décembre 2026)** : impression 3D du relief et découpe
+  laser des contours, calculées dans la Planche depuis le contexte de terrain ; GeoData n'en montre qu'un lien. Lots relus
+  le 22 décembre, reposés sur la garde et l'orientation du terrain. Prochaine action : recettes `planche-impression-relief`
+  et `planche-decoupe-laser` en CI, relecture de l'écart de report.
+
 - **Reprise du stock G14, V03, G22, K1-R, V02 (22 décembre 2026)** : lots codés les 20 et 21 décembre, restés hors de
   main, reposés un à un sur la branche `claude/project-thread-mubwy4` ; V02 est posé sur la PR 915 (position et membres),
-  migration 0140. Abandonnés : G11 (Studio 05 calcule déjà course, ombres et durée), G21 (aucun hôte ne fournit de
-  bilan de fabrication), migrations 0107 et 0108 (remplacées par 0116). Prochaine action : relecture, puis PR par le fil
+  migration 0140. Abandonnés : G11 (Studio 05 calcule déjà course, ombres et durée), migrations 0107 et 0108 (remplacées par 0116). Prochaine action : relecture, puis PR par le fil
   d'intégration. Détail de V02 : [V02-CHAINE-SITE](V02-CHAINE-SITE.md).
 
 - **T12 (22 décembre 2026)** : jeux de contexte (Mettre à disposition, gabarits, Studio 05, Planche C3 mode « Jeu de

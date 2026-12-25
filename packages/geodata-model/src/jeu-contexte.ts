@@ -1,6 +1,6 @@
 /**
  * T12-1 · Jeu de contexte (logique pure). Un jeu de contexte est préparé dans l'onglet Cartes de GeoData : un bornage
- * (carré centré sur l'emplacement du site ou sur la vue), des couches consultables, et pour chacune un plafond d'objets.
+ * (carré centré sur l'emplacement du site ou sur la vue, ou contour d'une zone d'étude, GEO-479), des couches consultables, et pour chacune un plafond d'objets.
  * Studio 05 l'importe. L'administrateur GeoData crée des gabarits qui préremplissent un jeu.
  *
  * Règles tenues ici :
@@ -53,10 +53,12 @@ export type EmpriseContexte = readonly [number, number, number, number];
 export const JEU_CONTEXTE_PAR_DEFAUT = { nom: "Jeu de contexte", coteM: 1000 } as const;
 /** Centre du bornage : WGS 84, repère tagué `geographic` (jamais cadastral ni local), longitude puis latitude en degrés. */
 export interface CentreContexte { readonly repere: "geographic"; readonly longitude: number; readonly latitude: number }
-export const ORIGINES_CENTRE = ["site", "vue"] as const;
+/** « zone » (GEO-479) : le jeu est borné par le contour d'une zone d'étude du compte, copié à l'enregistrement. */
+export const ORIGINES_CENTRE = ["site", "vue", "zone"] as const;
 export type OrigineCentre = (typeof ORIGINES_CENTRE)[number];
 
-export type MotifBornage = "centre-invalide" | "traverse-antimeridien" | "cote-invalide" | "cote-au-dela-du-gabarit" | "cote-au-dela-de-la-limite";
+export type MotifBornage = "centre-invalide" | "traverse-antimeridien" | "cote-invalide" | "cote-au-dela-du-gabarit" | "cote-au-dela-de-la-limite"
+  | "zone-absente" | "zone-au-dela-du-gabarit" | "zone-au-dela-de-la-limite";
 
 /**
  * Emprise [ouest, sud, est, nord] d'un carré de `coteM` mètres centré sur `centre`, et sa validité contre la limite du
@@ -77,6 +79,46 @@ export function bornageCarre(centre: CentreContexte, coteM: number, coteMaxGabar
   const emprise: EmpriseContexte = [arrondi(x - dLon / 2), arrondi(y - dLat / 2), arrondi(x + dLon / 2), arrondi(y + dLat / 2)];
   if (emprise[0] < -180 || emprise[2] > 180) return { ok: false, motif: "traverse-antimeridien" };
   return { ok: true, emprise };
+}
+
+/** Rectangle qui entoure une zone, mesuré : largeur est-ouest à la latitude de son milieu, hauteur nord-sud, en mètres. */
+export interface MesureZone { readonly centre: CentreContexte; readonly largeurM: number; readonly hauteurM: number; readonly coteM: number }
+
+/** Mesure du rectangle [ouest, sud, est, nord] d'une zone ; `null` s'il n'est pas une emprise WGS 84. */
+export function mesurerZone(emprise: EmpriseContexte): MesureZone | null {
+  const [o, s, e, n] = emprise;
+  if (![o, s, e, n].every(Number.isFinite) || o < -180 || e > 180 || s < -85 || n > 85 || !(o < e && s < n)) return null;
+  const latitude = (s + n) / 2;
+  const hauteurM = (n - s) * METRES_PAR_DEGRE;
+  const largeurM = (e - o) * METRES_PAR_DEGRE * Math.cos((latitude * Math.PI) / 180);
+  return { centre: { repere: "geographic", longitude: (o + e) / 2, latitude }, largeurM, hauteurM, coteM: Math.max(largeurM, hauteurM) };
+}
+
+/** Emprise d'une géométrie GeoJSON surfacique (Polygon, MultiPolygon), sinon `null`. */
+export function empriseDeZone(geometrie: { readonly type: string; readonly coordinates: unknown } | null | undefined): EmpriseContexte | null {
+  if (geometrie?.type !== "Polygon" && geometrie?.type !== "MultiPolygon") return null;
+  let o = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+  const polygones = (geometrie.type === "Polygon" ? [geometrie.coordinates] : geometrie.coordinates) as readonly (readonly (readonly (readonly number[])[])[])[];
+  for (const anneaux of polygones) for (const [x, y] of anneaux[0] ?? []) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    o = Math.min(o, x!); s = Math.min(s, y!); e = Math.max(e, x!); n = Math.max(n, y!);
+  }
+  return o < e && s < n ? [o, s, e, n] : null;
+}
+
+/**
+ * Bornage par une zone (GEO-479) : le rectangle qui l'entoure, contrôlé contre la même limite du serveur que le carré et
+ * contre le côté maximal du gabarit. Rien n'est réduit : une zone trop grande est refusée. Le tri exact des objets
+ * (contour et trous) est fait par le serveur, sur le contour copié dans le jeu.
+ */
+export function bornageZone(emprise: EmpriseContexte | null, coteMaxGabaritM: number | null = null):
+  { readonly ok: true; readonly emprise: EmpriseContexte; readonly mesure: MesureZone } | { readonly ok: false; readonly motif: MotifBornage; readonly mesure: MesureZone | null } {
+  const mesure = emprise ? mesurerZone(emprise) : null;
+  if (!emprise || !mesure) return { ok: false, motif: "zone-absente", mesure: null };
+  if (coteMaxGabaritM !== null && mesure.coteM > coteMaxGabaritM) return { ok: false, motif: "zone-au-dela-du-gabarit", mesure };
+  const limite = LIMITES_LECTURE_EMPRISE.coteMaxDegres + MARGE_DEGRES_CONTEXTE;
+  if (emprise[2] - emprise[0] > limite || emprise[3] - emprise[1] > limite) return { ok: false, motif: "zone-au-dela-de-la-limite", mesure };
+  return { ok: true, emprise, mesure };
 }
 
 /** Plus grand côté (m) permis par la limite du serveur à cette latitude (l'axe est-ouest est le plus contraint). */
@@ -187,6 +229,11 @@ export const schemaJeuContexte = z.strictObject({
   centre: z.strictObject({ repere: z.literal("geographic"), longitude: z.number(), latitude: z.number() }),
   origineCentre: z.enum(ORIGINES_CENTRE),
   coteM: z.number().positive(),
+  /**
+   * Zone d'étude qui borne le jeu (origine « zone » seulement). `null` avec cette origine : la zone a été supprimée, le
+   * contour copié reste. Le contour n'est jamais pris de l'écran : le serveur le copie de la zone du compte.
+   */
+  zoneId: z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/).nullable().default(null),
   couches: z.array(schemaCoucheJeu).max(20),
 });
 export type CoucheJeu = z.output<typeof schemaCoucheJeu>;
@@ -196,9 +243,10 @@ export type MotifJeu = "saisie-invalide" | "gabarit-requis" | "gabarit-introuvab
 
 /**
  * Valide un jeu saisi, avec son gabarit s'il en a un. Le gabarit borne le côté (son côté maximal) ; le plafond d'une
- * couche reste libre sous la limite du serveur. Un gabarit archivé ne peut plus préparer un nouveau jeu.
+ * couche reste libre sous la limite du serveur. Un gabarit archivé ne peut plus préparer un nouveau jeu. Un jeu borné par
+ * une zone est jugé sur `empriseZone`, l'emprise du contour que l'appelant a lu ; son centre et son côté saisis ne comptent pas.
  */
-export function validerJeu(x: unknown, gabarit: GabaritContexte | null, nouveau = true):
+export function validerJeu(x: unknown, gabarit: GabaritContexte | null, nouveau = true, empriseZone: EmpriseContexte | null = null):
   { readonly ok: true; readonly jeu: JeuContexte; readonly emprise: EmpriseContexte } | { readonly ok: false; readonly motifs: readonly MotifJeu[] } {
   const lu = schemaJeuContexte.safeParse(x);
   if (!lu.success) return { ok: false, motifs: ["saisie-invalide"] };
@@ -212,7 +260,8 @@ export function validerJeu(x: unknown, gabarit: GabaritContexte | null, nouveau 
   const cles = jeu.couches.map((c) => c.coucheId);
   if (new Set(cles).size !== cles.length) motifs.push("couche-en-double");
   if (jeu.couches.some((c) => c.plafond > LIMITES_LECTURE_EMPRISE.objetsMax)) motifs.push("plafond-au-dela-de-la-limite");
-  const b = bornageCarre(jeu.centre, jeu.coteM, gabaritDuJeu ? gabarit.coteMaxM : null);
+  const coteMax = gabaritDuJeu ? gabarit.coteMaxM : null;
+  const b = jeu.origineCentre === "zone" ? bornageZone(empriseZone, coteMax) : bornageCarre(jeu.centre, jeu.coteM, coteMax);
   if (!b.ok) motifs.push(b.motif);
   return motifs.length || !b.ok ? { ok: false, motifs } : { ok: true, jeu, emprise: b.emprise };
 }
@@ -234,7 +283,7 @@ export function preremplirJeu(gabarit: GabaritContexte, entrees: readonly unknow
       if (!couches.some((x) => x.coucheId === k.coucheId)) couches.push({ coucheId: k.coucheId, versionId: k.versionId, plafond: c.plafond, filtre: null });
     }
   }
-  return { jeu: { nom: gabarit.nom, gabaritId: gabarit.id, centre, origineCentre, coteM: gabarit.coteDefautM, couches }, critereSansCouche };
+  return { jeu: { nom: gabarit.nom, gabaritId: gabarit.id, centre, origineCentre, coteM: gabarit.coteDefautM, zoneId: null, couches }, critereSansCouche };
 }
 
 // ——— État d'une couche dans le bornage ———

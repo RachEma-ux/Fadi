@@ -1,5 +1,6 @@
 import type { JeuxVoisinsAffiches } from "./jeux-voisins-vue";
 import { appliquerEtatScene, mentionsTerrainSite, replierMention } from "@parcours/sandbox-planche-model";
+import { creditAffiche } from "./credits-hors-fichier";
 import { cleFaceMetre, cleOccurrenceMetre } from "@parcours/sandbox-planche-model";
 import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import type { HoteVisitePlanche } from "./visite-immersive";
@@ -848,7 +849,7 @@ export class VuePlanche {
     g.save();
     g.font = `400 ${taille}px system-ui, sans-serif`;
     const signes = Math.max(20, Math.floor((largeur - 2 * taille) / (g.measureText("n").width || taille / 2)));
-    const lignes = mentions.flatMap((t) => replierMention(t, signes));
+    const lignes = mentions.flatMap((c) => replierMention(creditAffiche(c), signes));
     g.fillStyle = "rgba(255,255,255,.85)";
     g.fillRect(0, 0, largeur, (lignes.length * 1.35 + 0.6) * taille);
     g.fillStyle = "#173b43";

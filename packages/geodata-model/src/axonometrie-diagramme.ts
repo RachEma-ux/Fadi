@@ -115,6 +115,8 @@ function geometrieAutorisee(d: DefinitionDiagramme, couche: GeometrieCoucheDiagr
   }
   if (!couche.artefact) return d.decoupage.mode === "aucun";
   const { resultat, contenu } = couche.artefact;
+  // G5-004 : une réponse ancienne peut porter un artefact vide ; elle est refusée, elle ne lève pas d'erreur.
+  if (!resultat || !contenu) return false;
   return d.resultats.some(r => memeVersion(r, resultat) && r.empreinte === resultat.empreinte
     && r.artefacts.some(a => memeVersion(a, contenu) && a.empreinte === contenu.empreinte));
 }

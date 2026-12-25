@@ -19,17 +19,19 @@ export function useOutilsZones() {
   const [zones, setZones] = useState<ZoneRecue[]>([]);
   // Zone d'étude qui filtre la carte, la table et la synthèse (D-GD-41) ; codes des objets qui la recoupent, par couche.
   const [zonesLues, setZonesLues] = useState(false);
+  /** Nombre de zones rendues quand il en existe d'autres, plus anciennes (G7-023) ; null si la liste est complète. */
+  const [zonesLimite, setZonesLimite] = useState<number | null>(null);
   const [zoneFiltre, setZoneFiltre] = useState<string | null>(null);
   const derniereZone = useRef<string | null>(null);
   const [codesZone, setCodesZone] = useState<CodesZone | null>(null);
   const [analysesIds, setAnalysesIds] = useState<string[]>([]);
   const chargerZones = useCallback(() => {
-    api.zones().then((r) => { setZones(r.zones); setZonesLues(true); }).catch(() => undefined);
+    api.zones().then((r) => { setZones(r.zones); setZonesLimite(r.tronque ? r.limite ?? r.zones.length : null); setZonesLues(true); }).catch(() => undefined);
     api.analyses().then((r) => setAnalysesIds(r.analyses.map((a) => a.id))).catch(() => undefined);
   }, []);
   const zoneActive = useMemo(() => zoneActiveDe(zones, zoneFiltre), [zones, zoneFiltre]);
   return {
-    outil, setOutil, trace, setTrace, tracePret, setTracePret, zones, zonesLues, zoneFiltre, setZoneFiltre, derniereZone,
+    outil, setOutil, trace, setTrace, tracePret, setTracePret, zones, zonesLues, zonesLimite, zoneFiltre, setZoneFiltre, derniereZone,
     codesZone, setCodesZone, analysesIds, chargerZones, zoneActive,
   };
 }

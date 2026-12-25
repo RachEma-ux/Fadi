@@ -7,7 +7,7 @@
  * Une valeur absente reste absente (« non évaluée », jamais zéro) ; aucune précision n'est inventée : sans précision
  * mesurée ni déclarée, l'altitude est donnée au mètre.
  */
-import { EQUIDISTANCES, verifierEquidistance, type AbsenceRelief, type ReferenceVerticale } from "@parcours/geodata-model";
+import { EQUIDISTANCES, secteurOrientation, verifierEquidistance, type AbsenceRelief, type ReferenceVerticale } from "@parcours/geodata-model";
 import type { JeuTerrainRecu, ProfilRecu, SourceTerrainRecue } from "./client";
 
 export type NaturePrecision = "mesuree" | "declaree" | "non-evaluee";
@@ -39,6 +39,20 @@ export function nombreFr(v: number, decimales: number): string {
 export function formaterAltitude(v: number | null, s: Pick<SourceTerrainRecue, "qualite" | "precisionDeclaree">): string {
   if (v === null || !Number.isFinite(v)) return "non évaluée";
   return `${nombreFr(v, decimalesPour(precisionSupportee(s).valeur))} m`;
+}
+
+/** Hauteur au-dessus du sol, arrondie à la moins précise des deux sources (GEO-245) ; null → « non évaluée ». */
+export function formaterHauteur(h: number | null, mnt: Pick<SourceTerrainRecue, "qualite" | "precisionDeclaree">, mns: Pick<SourceTerrainRecue, "qualite" | "precisionDeclaree">): string {
+  if (h === null || !Number.isFinite(h)) return "non évaluée";
+  return `${nombreFr(h, Math.min(...[mnt, mns].map((s) => decimalesPour(precisionSupportee(s).valeur))))} m`;
+}
+
+/** Part d'une zone en pour cent ; une part non nulle ne se lit jamais « 0 % », ni une part incomplète « 100 % ». */
+export function partFr(n: number, total: number): string {
+  if (!(total > 0)) return "non évaluée";
+  const p = (n / total) * 100;
+  if (n > 0 && p < 0.1) return "moins de 0,1 %";
+  return `${nombreFr(n < total && p > 99.9 ? 99.9 : p, p < 10 || p > 99 ? 1 : 0).replace(/,0$/, "")} %`;
 }
 
 /** Référence verticale lisible ; une référence non déclarée est dite telle quelle (aucune n'est supposée). */
@@ -83,15 +97,16 @@ export function lignesSource(s: SourceTerrainRecue): [string, string][] {
  * court est le titre avant son tiret ; la précision est la mesurée, sinon celle du producteur, sinon celle de l'étiquette
  * d'un modèle mondial, sinon « précision non évaluée ».
  */
-export function resumeSource(s: SourceTerrainRecue): string {
+export function partiesResumeSource(s: SourceTerrainRecue): { nom: string; pas: string; precision: string } {
   const nom = s.titre.split(" — ")[0]!.trim();
   const pas = `${nombreFr(s.pas.metres, s.pas.metres < 1 ? 2 : 0)} m`;
   const p = precisionSupportee(s);
   const precision = p.nature === "mesuree" && p.valeur !== null ? `précision mesurée ${nombreFr(p.valeur, 2)} m`
     : s.niveau === "mondial" ? "précision de plusieurs mètres"
     : p.nature === "declaree" && p.valeur !== null ? `précision déclarée ${nombreFr(p.valeur, 2)} m` : "précision non évaluée";
-  return `${nom} · ${pas} · ${precision}`;
+  return { nom, pas, precision };
 }
+export const resumeSource = (s: SourceTerrainRecue): string => { const r = partiesResumeSource(s); return `${r.nom} · ${r.pas} · ${r.precision}`; };
 
 /** Compte ce que le profil reçu permet de contrôler, pas la précision du relief ni une couverture surfacique. */
 export function bilanControleProfil(points: ProfilRecu["points"]): { natifs: number; interpoles: number; sansAltitude: number } | null {
@@ -292,4 +307,25 @@ export function jeuPourVue(jeux: readonly Pick<JeuTerrainRecu, "versionId" | "co
   const fin = Math.min(...dans.map((j) => j.pas.metres));
   const meilleurs = dans.filter((j) => j.pas.metres === fin);
   return meilleurs.some((j) => j.versionId === courant) ? courant : meilleurs[0]!.versionId;
+}
+
+/** Noms des huit secteurs d'orientation, du nord au nord-ouest (GEO-242), dans l'ordre de `PALETTE_ORIENTATION`. */
+export const NOMS_SECTEURS = ["Nord", "Nord-est", "Est", "Sud-est", "Sud", "Sud-ouest", "Ouest", "Nord-ouest"] as const;
+
+/** Seuil de pente saisi pour l'orientation : vide = aucun seuil ; refusé hors de 0 à 90°. */
+export function lireSeuilPente(saisie: string): { readonly ok: true; readonly seuil: number | null } | { readonly ok: false } {
+  const s = saisie.trim().replace(",", ".");
+  if (s === "") return { ok: true, seuil: null };
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 && n <= 90 ? { ok: true, seuil: n } : { ok: false };
+}
+
+/** Orientation au point : le secteur ne se dit que si la pente n'est ni nulle ni sous le seuil choisi. */
+export function direOrientation(o: { readonly azimut: number | null; readonly pente: number } | null | undefined, seuil: number | null):
+  { readonly etat: "non-evaluee" | "pente-nulle" | "sous-seuil" } | { readonly etat: "orientee"; readonly secteur: number; readonly azimut: number } {
+  if (!o) return { etat: "non-evaluee" };
+  if (o.azimut === null) return { etat: "pente-nulle" };
+  if (seuil !== null && o.pente < seuil) return { etat: "sous-seuil" };
+  // Arrondi au degré : 359,6° se lit 0°, au nord.
+  return { etat: "orientee", secteur: secteurOrientation(o.azimut), azimut: Math.round(o.azimut) % 360 };
 }

@@ -122,6 +122,15 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(Math.abs(p.altitude - zA(2662507.3))).toBeLessThan(0.005);
     expect(p.echantillonnage).toBe("bilineaire");
     expect(p.source).toMatchObject({ versionId: a, pas: { metres: 0.25 }, attribution: "Fixture de test Fadi" });
+    // GEO-242 : descente vers l'ouest de la grille, azimut donné depuis le nord géographique (contrôle indépendant par PostGIS).
+    const [attendu] = (await pool.query<{ az: number }>(
+      `SELECT degrees(ST_Azimuth(a::geography, b::geography)) AS az FROM (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(2662507.3, 1210492.1), 2056), 4326) AS a, ST_Transform(ST_SetSRID(ST_MakePoint(2662407.3, 1210492.1), 2056), 4326) AS b) t`)).rows;
+    expect(attendu!.az).toBeGreaterThan(270.3);
+    expect(p.orientation.azimut).toBeCloseTo(attendu!.az, 1);
+    expect(p.orientation.pente).toBeCloseTo((Math.atan(2) * 180) / Math.PI, 1);
+    // À moins d'une cellule du bord : l'altitude existe, l'orientation n'est pas complétée.
+    const [lonB, latB] = await lonLat(2662500.2, 1210492);
+    expect((await u.get(`${API}/point`).query({ lon: lonB, lat: latB })).body).toMatchObject({ disponible: true, orientation: null });
     const [lon2, lat2] = await lonLat(2662800, 1210492);
     expect((await u.get(`${API}/point`).query({ lon: lon2, lat: lat2 })).body).toMatchObject({ disponible: false, altitude: null, etat: "hors-couverture", absence: "hors-emprise" });
     expect((await u.get(`${API}/point`).query({ lon, lat, produit: "MNS" })).body.disponible).toBe(false);
@@ -258,13 +267,19 @@ describe("services numériques du terrain (TER-04)", () => {
     const [lon, lat] = await lonLat(2662510, 1210492);
     const z = 20, n = 2 ** z;
     const x = Math.floor(((lon + 180) / 360) * n), y = Math.floor(((1 - Math.log(Math.tan((lat * Math.PI) / 180) + 1 / Math.cos((lat * Math.PI) / 180)) / Math.PI) / 2) * n);
-    for (const style of ["altitude", "pente", "ombrage"]) {
+    for (const style of ["altitude", "pente", "orientation", "ombrage"]) {
       const t = await u.get(`${API}/tuiles/${a}/${style}/${z}/${x}/${y}.png`).buffer(true);
       expect(t.status).toBe(200);
       expect(t.headers["content-type"]).toBe("image/png");
       expect(t.headers["cache-control"]).toMatch(/^private/);
       expect(t.body.length).toBeGreaterThan(400);
     }
+    // Seuil au-dessus de la pente du plan (63,4°) : tout le jeu passe sans orientation ; un seuil illisible est refusé.
+    const o = async (q: string) => u.get(`${API}/tuiles/${a}/orientation/${z}/${x}/${y}.png${q}`).buffer(true);
+    const libre = (await o("")).body as Buffer, seuil = (await o("?pente-min=70")).body as Buffer;
+    expect(libre.equals(seuil)).toBe(false);
+    expect(libre.equals((await o("?pente-min=60")).body as Buffer)).toBe(true);
+    expect((await o("?pente-min=120")).status).toBe(400);
     expect((await u.get(`${API}/tuiles/${a}/eau/${z}/${x}/${y}`)).status).toBe(400);
     const courbes = await u.get(`${API}/courbes/${a}/${z - 4}/${x >> 4}/${y >> 4}.pbf`).buffer(true).parse(binaire);
     expect(courbes.status).toBe(200);
@@ -274,6 +289,39 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(refuse.body.message).toMatch(/ne permet pas moins de 10 m/);
     const b = await jeu("test-sans-tuiles", { ...A, origine: [2663000, 1210500] }, { fiche: { droits: { ...ficheSynthetique()["droits"] as object, tuiles: "refuse" } } });
     expect((await u.get(`${API}/tuiles/${b}/altitude/${z}/${x}/${y}`)).status).toBe(403);
+  });
+
+  it("GEO-245 : MNT et MNS comparés au point, sur une zone et en tuile ; référence différente ou non déclarée → rien de calculé", async () => {
+    const u = await compte("lecteur@example.test");
+    const mnt = await jeu("test-a", A);
+    const mns = await jeu("test-mns", { ...A, valeur: (c) => 500 + 0.5 * c + (c < 20 ? -1 : 8) }, { fiche: { produit: "MNS" } });
+    const [lon, lat] = await lonLat(2662515, 1210492), [lonB, latB] = await lonLat(2662502, 1210492), [lonH, latH] = await lonLat(2662530, 1210492);
+    const c = `${API}/comparaison/${mnt}/${mns}`;
+    const point = async (lo: number, la: number, base = c) => (await u.get(`${base}/point`).query({ lon: lo, lat: la })).body;
+    expect((await point(lon, lat)).hauteur).toBeCloseTo(8, 1);
+    expect((await point(lonB, latB)).hauteur).toBeCloseTo(-1, 1);
+    expect(await point(lonH, latH)).toMatchObject({ comparable: true, mnt: null, mns: null, hauteur: null });
+    const z = { ouest: lonB, est: lon, sud: latB - 0.00002, nord: latB + 0.00002 };
+    const zone = (await u.get(c).query(z)).body;
+    expect(zone).toMatchObject({ comparable: true, pas: 0.25, sources: { mnt: { versionId: mnt }, mns: { versionId: mns } } });
+    expect(zone.bilan.comparees).toBe(zone.bilan.cellules);
+    expect(zone.bilan.max).toBeCloseTo(8, 1);
+    expect(zone.bilan.sousLeSol).toBeGreaterThan(0);
+    // Trop grande : un motif, jamais un pas plus grossier.
+    expect((await u.get(c).query({ ouest: lon - 0.5, est: lon + 0.5, sud: lat - 0.5, nord: lat + 0.5 })).body).toMatchObject({ bilan: null, motif: "zone-trop-grande" });
+    const t = 2 ** 20, x = Math.floor(((lon + 180) / 360) * t), y = Math.floor(((1 - Math.log(Math.tan((lat * Math.PI) / 180) + 1 / Math.cos((lat * Math.PI) / 180)) / Math.PI) / 2) * t);
+    const tuile = await u.get(`${c}/tuiles/20/${x}/${y}.png`).buffer(true);
+    expect(tuile.status).toBe(200);
+    expect(tuile.headers["cache-control"]).toMatch(/^private/);
+    expect(tuile.body.length).toBeGreaterThan(400);
+    // Un MNS n'est jamais lu comme un MNT ; sans session, rien.
+    expect((await u.get(`${API}/comparaison/${mns}/${mnt}/point`).query({ lon, lat })).status).toBe(400);
+    expect((await request(app).get(c).query(z)).status).toBe(401);
+    const autre = await jeu("test-mns-autre", { ...A, valeur: (k) => 508 + 0.5 * k }, { fiche: { produit: "MNS", verticale: { nom: "EGM2008", epsg: null, unite: "m" } } });
+    const refus = `${API}/comparaison/${mnt}/${autre}`;
+    expect(await point(lon, lat, refus)).toMatchObject({ comparable: false, refus: "references-differentes" });
+    expect((await u.get(refus).query(z)).body).toMatchObject({ comparable: false, refus: "references-differentes" });
+    expect((await u.get(`${refus}/tuiles/20/${x}/${y}`)).status).toBe(422);
   });
 
   it("exports : GeoTIFF de l'original (repère composé, datum, valeurs conservés), courbes GeoJSON et DXF ; autre compte 404 ; droit inconnu 403", async () => {

@@ -14,7 +14,10 @@ const fP2 = JSON.parse(readFileSync(new URL("./fixtures/planche-impression-3d-p2
 const nomPlanche = "recette-impression-3d";
 const nomPlancheAretes = "recette-impression-3d-aretes";
 const nomPlancheP2 = "recette-impression-3d-p2";
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+// Locale UTF-8 imposée au navigateur : sous une locale C, Chromium nomme « download » un fichier au nom accentué
+// (« Recette_des_arêtes_non_exportées-mm.stl »), et la recette échouerait selon le banc.
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined,
+  env: { ...process.env, LANG: "C.UTF-8", LC_ALL: "C.UTF-8" } });
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1300 }, locale: "fr-CH", acceptDownloads: true });
   const page = await ctx.newPage();

@@ -4,7 +4,7 @@
  * tuiles (aucun bleu pour l'altitude : l'eau est une autre couche), tuiles Web Mercator, exports des courbes (GeoJSON,
  * DXF R12 — TER-D18) avec leurs métadonnées.
  */
-import { sansValeur } from "./analyse.js";
+import { SANS_ORIENTATION, sansValeur, secteurOrientation } from "./analyse.js";
 
 /** Points tous les `pas` mètres et à chaque sommet d'une polyligne (repère métrique), avec leur chaînage. */
 export function pointsLigne(ligne: readonly (readonly [number, number])[], pas: number, maxPoints = 10_000): { chainage: number; x: number; y: number }[] {
@@ -87,6 +87,11 @@ export const PALETTE_ALTITUDE = ["#1b5e20", "#4f8f3a", "#a5b85a", "#e9d98b", "#c
 /** Pente en degrés : du clair (plat) au rouge sombre (raide). */
 export const PALETTE_PENTE = ["#fff5eb", "#fdd0a2", "#fd8d3c", "#d94801", "#7f2704"] as const;
 
+/** Orientation : une teinte par secteur de 45°, du nord au nord-ouest dans le sens horaire (la légende nomme chacune). */
+export const PALETTE_ORIENTATION = ["#2f5f9e", "#4fa3b5", "#8cc084", "#e2c84b", "#d9682f", "#b23a5b", "#7d4aa0", "#5563b8"] as const;
+/** Pente nulle ou sous le seuil choisi : gris, sans secteur. */
+export const COULEUR_SANS_ORIENTATION = "#d8d8d2";
+
 function hexa(h: string): [number, number, number] {
   return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 }
@@ -100,6 +105,12 @@ export function couleurContinue(v: number | null, min: number, max: number, pale
   const f = pos - i;
   const a = hexa(palette[i]!), b = hexa(palette[i + 1]!);
   return [Math.round(a[0] + (b[0] - a[0]) * f), Math.round(a[1] + (b[1] - a[1]) * f), Math.round(a[2] + (b[2] - a[2]) * f), 255];
+}
+
+/** Couleur RVBA d'une orientation (azimut depuis le nord géographique, ou `SANS_ORIENTATION`) ; sans valeur → transparent. */
+export function couleurOrientation(azimutDeg: number): [number, number, number, number] {
+  if (!Number.isFinite(azimutDeg)) return [0, 0, 0, 0];
+  return [...hexa(azimutDeg === SANS_ORIENTATION ? COULEUR_SANS_ORIENTATION : PALETTE_ORIENTATION[secteurOrientation(azimutDeg)]!), 255];
 }
 
 /** Coin nord-ouest du pixel (px, py) d'une tuile z/x/y Web Mercator (256 px), en degrés WGS 84. */
