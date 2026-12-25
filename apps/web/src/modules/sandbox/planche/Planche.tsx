@@ -1098,7 +1098,7 @@ import { PanneauNiveaux, type SaisieArase, type SaisieNiveau, type SaisieRepetit
 import { SelecteurEtage } from "./selecteur-etage";
 import { BandeauEtages, EtagesNonEvalues, MenuVuesTelephone, SurcoucheEtages, type VueEclatee, annulerVueEclatee, deplacerEtage, ouvrirVueEclatee, raisonNonEvaluee, reglerVueEclatee, retablirVueEclatee } from "./etages-eclates";
 import { ComparaisonDocumentaireUi } from "./comparaison-documentaire-ui";
-import { ComparerVariantes, PanneauVariantes, SelecteurVariante, csvComparatif, type ApercuRetenir } from "./variantes-planche";
+import { ComparerVariantes, PanneauVariantes, SelecteurVariante, VarianteComptee, csvComparatif, type ApercuRetenir } from "./variantes-planche";
 import { emplacementDepuisSite, ORDRE_ARTICLES, useSitesProjet, type ArticleSites } from "../../../lib/sites/menu-sites";
 import { ErreurEmplacementsGeoData, lireEmplacementGeoDataParId, listerEmplacementsGeoData, PARAMETRE_EMPLACEMENT_GEODATA, type EmplacementGeoDataLu } from "./emplacements-geodata";
 import { PanneauNumerotation, REGLAGES_NUMEROTATION_DEFAUT, type ReglagesNumerotation } from "./panneau-numerotation";
@@ -20005,6 +20005,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             }} aria-label={t("panneau.fermer", { titre: t(`panneau.${panneau}` as "panneau.info-entite") })}><IconeSandbox nom="fermer" /></button>
           </header>
           <div className="canevas-panneau-corps">
+            <VarianteComptee panneau={panneau} variantes={variantes} />
             {panneau === "debit" && (
               <>
                 <PanneauDebit lignes={lignesDebit} panneaux={donneesDebitPanneaux} assemblages={donneesDebitAssemblages} reglages={reglagesDebit} onReglages={setReglagesDebit} onLigne={selectionnerLigneDebit} executer={executerDebit} disponibilite={disponibiliteCommandeDebit} lecture={readOnly} note={noteDebit} />

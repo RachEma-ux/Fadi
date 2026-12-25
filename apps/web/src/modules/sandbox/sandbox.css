@@ -8242,6 +8242,17 @@
   font-size: 0.75rem;
   opacity: 0.8;
 }
+.sandbox-planche .planche-variante-comptee {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+}
+.sandbox-planche .planche-variante-comptee > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .sandbox-planche .planche-variantes-comparer .canevas-panneau-tete {
   display: flex;
   align-items: center;
