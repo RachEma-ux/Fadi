@@ -129,6 +129,7 @@ import {
 } from "./domaines/domaines";
 import { LienPublications, NavigationDomaines, REQUETE_BARRE_ACTIONS, REQUETE_BARRE_DOMAINES, REQUETE_BARRE_PLANCHES, SectionDomaine, SelecteurPlanche, useEcran, useEcranTelephone } from "./domaines/DomainesStudio";
 import type { ElementBarre, IdFamille } from "./planche2d/barre-compacte";
+import { choixPanneauxGarde, garderChoixPanneaux, panneauMontre, RailPanneaux, type ChoixPanneaux, type IdPanneauRail, type PanneauRail } from "./console/RailPanneaux";
 import { ActionsEspace, BarreEtat, PanneauLateral } from "./espace/EspaceStudio";
 import { memoriserContexte } from "./accueil/dernier-contexte";
 import "./studio.css";
@@ -179,8 +180,9 @@ const TITRES_PANNEAUX: Readonly<Partial<Record<FonctionStudio, string>>> = Objec
 /**
  * Hauteur disponible sous le haut de l'élément jusqu'au bas de la fenêtre (l'espace remplit l'écran dans l'enveloppe de
  * Fadi, barre latérale et en-tête conservés), relue au redimensionnement ; jamais moins de `minimum`.
+ * `surBarreBas` : s'arrête au-dessus de la barre du bas du téléphone.
  */
-function useHauteurDisponible(ref: { current: HTMLElement | null }, minimum: number, actif: boolean): number | undefined {
+function useHauteurDisponible(ref: { current: HTMLElement | null }, minimum: number, actif: boolean, surBarreBas = false): number | undefined {
   const [h, setH] = useState<number | undefined>(undefined);
   useLayoutEffect(() => {
     if (!actif) return;
@@ -188,7 +190,8 @@ function useHauteurDisponible(ref: { current: HTMLElement | null }, minimum: num
       const el = ref.current;
       if (!el) return;
       const haut = el.getBoundingClientRect().top + window.scrollY;
-      setH(Math.max(minimum, Math.floor(window.innerHeight - haut - 6)));
+      const barreBas = surBarreBas ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fd-barre-bas-reelle")) || 0 : 0;
+      setH(Math.max(minimum, Math.floor(window.innerHeight - haut - barreBas - 6)));
     };
     lire();
     window.addEventListener("resize", lire);
@@ -277,6 +280,9 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   const [hoteVisualisation, setHoteVisualisation] = useState<HTMLElement | null>(null);
   // Colonne des panneaux latéraux : repliable (bureau) ; au téléphone, les panneaux passent sous l'écran de travail.
   const [panneauxOuverts, setPanneauxOuverts] = useState(true);
+  // Console : un seul panneau à la fois, choisi sur le rail. Le choix du téléphone ne vaut que pour la page.
+  const [choixRail, setChoixRail] = useState<ChoixPanneaux>(() => (autonome ? choixPanneauxGarde() : {}));
+  const [choixRailTelephone, setChoixRailTelephone] = useState<ChoixPanneaux>({});
   // Vue par niveau (lot W3-B) : la planche et la vue 3D montrent les objets d'un niveau ; les commandes visent le document entier.
   const [vueNiveau, setVueNiveau] = useState<ChoixVueNiveau>(null);
   // Niveau choisi par l'import d'une Planche pour rendre le plan lisible : la vue 3D garde alors tous les niveaux.
@@ -921,7 +927,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   useCycleOutils({ outil: tool, pret: !loading && !!context && !!drawing, objets: drawing?.objects.length ?? 0 });
 
   // L'écran de travail (barre, palette, canevas, panneaux, barre d'état) remplit la hauteur sous l'en-tête de Fadi.
-  const hauteur = useHauteurDisponible(ecran, telephone ? 560 : 480, !!context && !!drawing && !document.fullscreenElement);
+  const hauteur = useHauteurDisponible(ecran, telephone ? 560 : 480, !!context && !!drawing && !document.fullscreenElement, autonome);
   // EX-049 : un tracé commencé est une prévisualisation, notée avec le brouillon conservé (abandonnée si la session s'interrompt).
   const outilApercu = trace && tool ? String(tool) : null;
   useEffect(() => { enr.noterApercu(outilApercu); }, [outilApercu]);
@@ -951,7 +957,9 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   const domaine01 = definitionDomaine(domaineActif);
   const libelleSave = uncertain ? { enregistrer: "Réessayer la sauvegarde" } : autonome ? { enregistrer: "Enregistrer dans un projet" } : undefined;
   /** Palette d'outils du domaine affiché : verticale à gauche du canevas ; au téléphone, barre inférieure défilante. */
-  const palette = context && drawing ? <div className="studio-palette" data-studio-palette-outils={domaineActif}>
+  const palette = context && drawing ? <div className="studio-palette" data-studio-palette-outils={domaineActif} data-studio-avec-recherche={autonome ? "" : undefined}>
+    {autonome && <button type="button" className="studio-recherche-outil" aria-label="Rechercher un outil ou une commande" title="Rechercher un outil ou une commande — Ctrl+K" aria-keyshortcuts="Control+K"
+      onClick={() => executer({ type: "commande", id: "palette" }, true)} data-studio-recherche-outil><Icon name="search" size={20} /></button>}
     <BarreOutils outil={tool} outilDisponible={toolAvailable} commandeDisponible={commandAvailable} raison={raisonCible} libelleCommande={libelleSave}
       basculeActive={basculeActive} lienCommande={liens} surOutil={runTool} surCommande={runCommand} surLien={surLien}
       filtre={FILTRES_PALETTE[domaineActif]} prioritaires={PRIORITES_PALETTE[domaineActif]} orientation={telephone ? "horizontale" : "verticale"} libelle={domaineActif === "dessin" ? "Outils de dessin" : `Outils — ${domaine01.libelleFR}`} />
@@ -1013,12 +1021,28 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
     </div>
   </div> : null;
   /** Panneaux latéraux du domaine affiché (les autres domaines restent montés, masqués). */
-  const panneaux = context && drawing ? <aside className="studio-panneaux" aria-label="Panneaux du domaine" data-studio-panneaux data-studio-panneaux-replies={panneauxOuverts ? undefined : ""}>
-    {!telephone && <button type="button" className="studio-panneaux-repli" aria-expanded={panneauxOuverts} onClick={() => setPanneauxOuverts(o => !o)} data-studio-replier-panneaux
+  const panneauxRail: PanneauRail[] = !autonome ? [] : [
+    ...(domaineActif === "dessin" ? [{ id: "proprietes", titre: "Propriétés", indisponible: false } as const] : []),
+    ...(domaineActif === "dessin" && vue3d ? [{ id: "volume-3d", titre: "Planche 3D", indisponible: false } as const] : []),
+    ...panneauxDuDomaine(domaineActif).filter((f) => f !== "commentaires-observations" || commentaires).map((f) => ({ id: f as IdPanneauRail, titre: TITRES_PANNEAUX[f] ?? f, indisponible: PANNEAUX_D_ETUDE.has(f) })),
+  ];
+  const railActif = panneauMontre(panneauxRail, (telephone ? choixRailTelephone : choixRail)[domaineActif], telephone);
+  const choisirPanneau = (id: IdPanneauRail | null) => {
+    if (telephone) return setChoixRailTelephone((c) => ({ ...c, [domaineActif]: id }));
+    const c = { ...choixRail, [domaineActif]: id };
+    setChoixRail(c);
+    garderChoixPanneaux(c);
+  };
+  const surRail = (id: string) => (autonome ? { ouvert: railActif === id, surFermer: () => {
+    choisirPanneau(null);
+    ecran.current?.querySelector<HTMLElement>(`[data-studio-rail-panneau="${id}"]`)?.focus();
+  } } : undefined);
+  const panneaux = context && drawing ? <aside className="studio-panneaux" aria-label="Panneaux du domaine" data-studio-panneaux data-studio-avec-rail={autonome ? "" : undefined} data-studio-panneaux-replies={autonome || panneauxOuverts ? undefined : ""}>
+    {!telephone && !autonome && <button type="button" className="studio-panneaux-repli" aria-expanded={panneauxOuverts} onClick={() => setPanneauxOuverts(o => !o)} data-studio-replier-panneaux
       aria-label={panneauxOuverts ? "Replier les panneaux" : "Déplier les panneaux"} title={panneauxOuverts ? "Replier les panneaux" : "Déplier les panneaux"}><Icon name="chevron-right" size={16} /></button>}
-    <div className="studio-panneaux-corps" hidden={!panneauxOuverts && !telephone}>
+    <div className="studio-panneaux-corps" hidden={autonome ? railActif === null : !panneauxOuverts && !telephone}>
       {DOMAINES_STUDIO.map((d) => <SectionDomaine key={d.id} id={d.id} actif={domaineActif === d.id}>
-        {d.id === "dessin" && <PanneauLateral id="proprietes" titre="Propriétés">
+        {d.id === "dessin" && <PanneauLateral id="proprietes" titre="Propriétés" rail={surRail("proprietes")}>
           <PanneauProprietes titre={toolEntry?.libelleFR} drawing={drawing} selectionIds={selectionIds} selected={selected} writable={writable} formesChoisies={formesChoisies} extrusion={extrusion}
             surExtrusion={setExtrusion} surExtruder={extrude} surAplatir={() => runTool("studio.objet.aplatir")} surSupprimer={() => runTool("studio.dessin.supprimer")}
             architecture={<>{ouvrage3d ? <PanneauOuvrage doc={drawing} id={ouvrage3d} affiche={domaineActif === "dessin"} modifiable={writable} surCommandes={apply} surMontrer={montrerOuvrage} /> : <PanneauArchitecture doc={drawing} outil={tool} selection={panneauArchi} modifiable={writable} parametres={parametresArchi} surParametres={setParametresArchi}
@@ -1030,10 +1054,11 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
               sommetsTexte={sommetsTexte} surSommets={setSommetsTexte} fermee={fermee} surFermee={setFermee} surSoumettre={numeric} texte={texteSaisi} surTexte={setTexteSaisi} />}
             calques={<PanneauCalques doc={drawing} actif={actif?.id ?? STUDIO_DEFAULT_LAYER_ID} modifiable={writable} nom={nomCalque} nomRef={nomRef} surActif={id => setCalqueActif(id)} surNom={setNomCalque} surReglage={setLayer} surRenommer={renameLayer} />} />
         </PanneauLateral>}
-        {d.id === "dessin" && <div hidden={!vue3d}><PanneauLateral id="volume-3d" titre="Planche 3D"><div className="studio-hote-3d" ref={setHote3dDessin} data-studio-planche3d-panneaux /></PanneauLateral></div>}
-        {panneauxDuDomaine(d.id).filter((f) => f !== "commentaires-observations" || commentaires).map((f) => <PanneauLateral key={f} id={f} titre={TITRES_PANNEAUX[f] ?? f}>{bloc(f)}</PanneauLateral>)}
+        {d.id === "dessin" && <div hidden={!vue3d}><PanneauLateral id="volume-3d" titre="Planche 3D" rail={surRail("volume-3d")}><div className="studio-hote-3d" ref={setHote3dDessin} data-studio-planche3d-panneaux /></PanneauLateral></div>}
+        {panneauxDuDomaine(d.id).filter((f) => f !== "commentaires-observations" || commentaires).map((f) => <PanneauLateral key={f} id={f} titre={TITRES_PANNEAUX[f] ?? f} rail={surRail(f)}>{bloc(f)}</PanneauLateral>)}
       </SectionDomaine>)}
     </div>
+    {autonome && <RailPanneaux panneaux={panneauxRail} actif={railActif} selection={selectionIds.length > 0 || !!selectionArchi || !!solide3d} clavier={!dialogue} surChoix={choisirPanneau} />}
   </aside> : null;
   const barreEtat = context && drawing ? <BarreEtat aide={hint} coordonnees={plan2d ? survol?.point ?? null : null} accrochages={accrochagesActifs} pas={pas} pasAffiche={pasAffiche}
     planche={libelleModePlanche(affichage)} sousTitre={SOUS_TITRE_PLANCHE[affichage]} enAttente={commands.length} horsHistorique={brouillon ? pasHorsHistorique(brouillon) : 0} etat={etat} lectureSeule={!context.canWrite} revision={context.revision.id}
@@ -1075,7 +1100,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
         <NavigationDomaines actif={domaineActif} adresse={adresseDuDomaine} surChoix={choisirDomaine} compacte={domainesReplies} />
         {domaineActif === "dessin" && <SelecteurPlanche active={plancheActive} surChoix={choisirPlanche} compacte={planchesReduites} />}
         <span className="studio-barre-espace-vide" />
-        {context && drawing && <ActionsEspace disponible={commandAvailable} raison={(id) => raisonCible({ type: "commande", id })} libelle={libelleSave} surCommande={(id) => executer({ type: "commande", id }, true)}
+        {context && drawing && <ActionsEspace sansPalette={autonome} disponible={commandAvailable} raison={(id) => raisonCible({ type: "commande", id })} libelle={libelleSave} surCommande={(id) => executer({ type: "commande", id }, true)}
           compacte={actionsRepliees} enSession={tr.etat.connexion !== "hors-session"}>{!autonome && <>
             <BandeauSession emplacement="barre" tr={tr} revisionAffichee={context.revision.id} teteVariante={context.variant.headRevisionId} nomVariante={nommerVariante(variantId, context.variant.name)} affichageLocal={affichage}
           surAfficherRevision={(r) => void afficherRevisionSession(r)} vueCourante={vueCourante} selectionIds={selectionIds} surVoirPointDeVue={voirPointDeVue} />
@@ -1104,12 +1129,12 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       {context && drawing && <div className="studio-corps" data-studio-corps>
         {!telephone && palette}
         {canevas}
-        {!telephone && panneaux}
+        {(!telephone || autonome) && panneaux}
       </div>}
       {telephone && palette}
       {barreEtat}
     </div>
-    {telephone && panneaux}
+    {telephone && !autonome && panneaux}
     {context && drawing && <>
     <DialoguesStudio dialogue={dialogue} surFermer={() => setDialogue(null)} disponible={entreeDisponible} raison={raisonDe} surExecuter={executerEntree} drawing={drawing} modifiable={writable}
       surImporter={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); setInfo(`Import DXF ajouté au brouillon : ${r.rapport.entites.total} objet(s). Enregistrez pour l’envoyer au serveur.`); return true; }}

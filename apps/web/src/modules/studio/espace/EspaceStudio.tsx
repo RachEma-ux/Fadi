@@ -16,6 +16,7 @@ import { STUDIO_PHASES_WORKFLOW, type StudioPhaseWorkflow } from "@parcours/atel
 import { Icon } from "../../../components/Icon";
 import { NOMBRES } from "../../../lib/i18n";
 import { ariaRaccourci, COMMANDES_EDITEUR, libelleRaccourci, type CommandeEditeur, type IdCommandeEditeur } from "../planche2d/raccourcis";
+import { Touches } from "./Touches";
 import { LIBELLES_RAISON, type RaisonIndisponible } from "../variante/droits";
 import { ACTIONS_ESPACE, definitionDomaine, type DomaineStudio } from "../domaines/domaines";
 import { clicSimple } from "../domaines/DomainesStudio";
@@ -29,7 +30,7 @@ const ACTIONS_DIRECTES: ReadonlySet<IdCommandeEditeur> = new Set(["annuler", "re
  * Actions de l'espace (barre du haut) : mêmes commandes, icônes et raccourcis que le registre de l'éditeur. `children` :
  * ce qui suit (session en direct, commentaires), à la suite des actions, ou sous « Plus » quand la rangée est `compacte`.
  */
-export function ActionsEspace({ disponible, raison, libelle, surCommande, compacte = false, enSession = false, children }: {
+export function ActionsEspace({ disponible, raison, libelle, surCommande, compacte = false, enSession = false, sansPalette = false, children }: {
   disponible: (c: CommandeEditeur) => boolean;
   raison?: (id: IdCommandeEditeur) => RaisonIndisponible | null;
   /** Libellé courant d'une commande quand il change (« Réessayer la sauvegarde »). */
@@ -38,6 +39,8 @@ export function ActionsEspace({ disponible, raison, libelle, surCommande, compac
   compacte?: boolean;
   /** Session en direct rejointe ou quittée : le menu se referme, le bandeau de la session est dessous. */
   enSession?: boolean;
+  /** La recherche d’outil est en tête de la barre d’outils (Console) : pas de second bouton ici. */
+  sansPalette?: boolean;
   children?: ReactNode;
 }) {
   const [ouvert, setOuvert] = useState(false);
@@ -50,6 +53,7 @@ export function ActionsEspace({ disponible, raison, libelle, surCommande, compac
     document.addEventListener("pointerdown", dehors, true);
     return () => document.removeEventListener("pointerdown", dehors, true);
   }, [ouvert]);
+  const actions = ACTIONS_ESPACE.filter((id) => !(sansPalette && id === "palette"));
   const action = (id: IdCommandeEditeur) => {
     const c = COMMANDES_EDITEUR.find((x) => x.id === id)!;
     const nom = libelle?.[id] ?? c.libelleFR;
@@ -58,7 +62,7 @@ export function ActionsEspace({ disponible, raison, libelle, surCommande, compac
     return <button key={id} type="button" aria-label={nom} aria-keyshortcuts={ariaRaccourci(c.raccourci)} disabled={!actif}
       title={`${nom} — ${libelleRaccourci(c.raccourci)}${r ? ` — ${LIBELLES_RAISON[r]}` : ""}`} data-studio-commande={id} data-studio-raison={r ?? undefined}
       data-studio-action-libelle={id === "enregistrer" || id === "outils" ? "" : undefined} onClick={() => { setOuvert(false); surCommande(id); }}>
-      <Icon name={c.iconeSymbolique} size={18} /><span>{nom}</span>{!compacte && <kbd aria-hidden="true">{libelleRaccourci(c.raccourci)}</kbd>}
+      <Icon name={c.iconeSymbolique} size={18} /><span>{nom}</span>{!compacte && <kbd aria-hidden="true"><Touches raccourci={c.raccourci} /></kbd>}
     </button>;
   };
   return <>
@@ -72,14 +76,14 @@ export function ActionsEspace({ disponible, raison, libelle, surCommande, compac
         e.preventDefault();
         items[(i + (e.key === "ArrowRight" ? 1 : items.length - 1)) % items.length]?.focus();
       }}>
-      {ACTIONS_ESPACE.filter((id) => !compacte || ACTIONS_DIRECTES.has(id)).map(action)}
+      {actions.filter((id) => !compacte || ACTIONS_DIRECTES.has(id)).map(action)}
       {compacte && <div className="studio-espace-plus" ref={plus}>
         <button type="button" aria-label="Autres actions" title="Autres actions" aria-expanded={ouvert} aria-controls={menu} onClick={() => setOuvert((o) => !o)} data-studio-espace-plus>
           <svg className="icon" width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path d={TRACE_PLUS} /></svg>
         </button>
         <div id={menu} className="studio-espace-plus-menu" role="group" aria-label="Autres actions" hidden={!ouvert} data-studio-espace-plus-menu
           onClick={(e) => { if ((e.target as Element).closest("[data-studio-basculer-commentaires]")) setOuvert(false); }}>
-          {ACTIONS_ESPACE.filter((id) => !ACTIONS_DIRECTES.has(id)).map(action)}
+          {actions.filter((id) => !ACTIONS_DIRECTES.has(id)).map(action)}
           {children}
         </div>
       </div>}
@@ -148,7 +152,7 @@ export function PastilleWorkflow({ phase, declarer, adresses, surDomaine }: {
     onKeyDown={(e) => { if (e.key === "Escape" && ouvert) { e.stopPropagation(); setOuvert(false); racine.current?.querySelector<HTMLButtonElement>("[data-studio-workflow-bouton]")?.focus(); } }}>
     <button type="button" className="studio-workflow-pastille" aria-expanded={ouvert} aria-controls={id} onClick={() => setOuvert((o) => !o)} data-studio-workflow-bouton
       aria-label={`Phase de l’étude : ${libellePhase(phase)}`} title="Workflow de conception de l’étude">
-      <span className="studio-workflow-point" aria-hidden="true" />{phase === undefined ? "Phase…" : libellePhase(phase)}<span className="studio-chevron" aria-hidden="true">▾</span>
+      <span className="studio-workflow-point" aria-hidden="true" />{phase === undefined ? "Phase…" : libellePhase(phase)}<span className="studio-chevron" aria-hidden="true"><Icon name="chevron-down" size={12} /></span>
     </button>
     <div id={id} className="studio-workflow-menu" hidden={!ouvert} role="group" aria-label="Workflow de conception de l’étude" data-studio-workflow-menu>
       <ol className="studio-workflow-phases">
@@ -221,10 +225,20 @@ export function BarreEtat(p: PropsBarreEtat) {
   </footer>;
 }
 
-/** Panneau latéral repliable : un en-tête (bouton) et son contenu ; replié, seul l'en-tête reste. */
-export function PanneauLateral({ id, titre, ouvertInitial = true, children }: { id: string; titre: string; ouvertInitial?: boolean; children: ReactNode }) {
+/**
+ * Panneau latéral repliable : un en-tête (bouton) et son contenu ; replié, seul l'en-tête reste. Avec `rail` (Console), le
+ * panneau s'ouvre et se ferme par son icône du rail : fermé, il reste monté et masqué.
+ */
+export function PanneauLateral({ id, titre, ouvertInitial = true, rail, children }: { id: string; titre: string; ouvertInitial?: boolean; rail?: { ouvert: boolean; surFermer: () => void }; children: ReactNode }) {
   const [ouvert, setOuvert] = useState(ouvertInitial);
   const corps = `studio-panneau-${id}`;
+  if (rail) return <section id={corps} className="studio-panneau" hidden={!rail.ouvert} data-studio-panneau={id} data-studio-panneau-ouvert={rail.ouvert ? "" : undefined} aria-label={titre}
+    onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented && !(e.target as Element).closest("input,textarea,select,[role=dialog]")) { e.stopPropagation(); rail.surFermer(); } }}>
+    <header className="studio-panneau-tete-rail"><h3>{titre}</h3>
+      <button type="button" aria-label="Fermer" title="Fermer" onClick={rail.surFermer} data-studio-panneau-fermer={id}><Icon name="close" size={18} /></button>
+    </header>
+    <div className="studio-panneau-corps">{children}</div>
+  </section>;
   return <section className="studio-panneau" data-studio-panneau={id} data-studio-panneau-ouvert={ouvert ? "" : undefined} aria-label={titre}>
     <button type="button" className="studio-panneau-tete" aria-expanded={ouvert} aria-controls={corps} onClick={() => setOuvert((o) => !o)} data-studio-panneau-bascule={id}>
       <Icon name="chevron-down" size={14} /><span>{titre}</span>

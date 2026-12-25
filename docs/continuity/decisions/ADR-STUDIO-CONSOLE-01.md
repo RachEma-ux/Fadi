@@ -43,6 +43,16 @@ Demande du maître d'ouvrage du 20 octobre 2026 : « cloner la Planche de l'éta
 
 Le bouton Enregistrer devient « Enregistrer dans un projet » dès qu'il y a des commandes. Le dialogue (`console/DialogueEnregistrerConsole.tsx`) demande un projet (rôle « lecteur » exclu) et un nom d'étude, puis `console/transfert.ts` **crée une étude neuve** et lui envoie les commandes de la Console par enveloppes de 500, chacune sur la révision de la précédente, puis ouvre la variante créée. Jamais dans une étude existante. Le plan d'envoi garde ses `requestId` : après un échec la reprise rejoue les mêmes demandes, sans recréer l'étude ni dupliquer un lot. La Console reste non liée : elle n'est pas rattachée au projet après l'enregistrement.
 
+## Rail des panneaux et recherche d'outil
+
+Demande du 11 novembre 2026, maquette refaite et visée le 25 décembre 2026. Dans la Console seulement ; l'espace d'une variante de projet garde sa colonne de panneaux.
+
+- Rail d'icônes à droite (`console/RailPanneaux.tsx`) : un bouton par panneau du domaine, un seul panneau ouvert à la fois. Au premier usage sur ordinateur, le premier panneau utilisable est ouvert ; ensuite le choix est gardé sur l'appareil. Au téléphone, tout est fermé à l'ouverture et le panneau monte du bas.
+- Ctrl+Maj+1 à Ctrl+Maj+9, lus sur la touche physique. Une sélection marque l'icône Propriétés, elle n'ouvre aucun panneau.
+- Une loupe en tête de la barre d'outils ouvre la recherche (Ctrl+K) et remplace le bouton de la barre du haut.
+- Au téléphone, l'écran de travail s'arrête au-dessus de la barre du bas.
+- Preuves : `console/RailPanneaux.test.ts`, `apps/web/e2e/studio-console-rail.mjs`.
+
 ## Écart assumé
 
 NAV-003 interdit un projet fictif et une géométrie sans variante. La Console n'en crée aucun : le document est tenu dans la page, jamais envoyé au serveur, jamais rattaché à un projet. Ce qui est dessiné est perdu à la fermeture de la page. Les identifiants `console` du contexte local ne quittent pas le navigateur.

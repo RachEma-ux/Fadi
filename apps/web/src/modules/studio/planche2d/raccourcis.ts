@@ -277,7 +277,7 @@ export function actifDansUnChamp(c: string | null): boolean {
 
 /** Libellé affiché d'un raccourci (Maj, Suppr, Espace, Échap), traduit ensuite par le dictionnaire anglais. */
 export function libelleRaccourci(r: string): string {
-  return r.split("+").map((p) => ({ Shift: "Maj", Delete: "Suppr", Insert: "Inser", Space: "Espace", Escape: "Échap", Enter: "Entrée ↵" })[p] ?? p).join("+");
+  return r.split("+").map((p) => ({ Shift: "Maj", Delete: "Suppr", Insert: "Inser", Space: "Espace", Escape: "Échap", Enter: "Entrée" })[p] ?? p).join("+");
 }
 
 /** Valeur `aria-keyshortcuts` (WAI-ARIA : Control, Shift, Delete, Space, Escape). */

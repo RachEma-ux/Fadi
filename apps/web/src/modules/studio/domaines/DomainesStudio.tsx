@@ -17,6 +17,7 @@
  * de planche ne créent aucune commande ; le choix de planche n'annonce que le raccourci de la bascule existante
  * « Vue 3D » (Maj+D, icône et barre propres).
  */
+import { Icon } from "../../../components/Icon";
 import { useEffect, useId, useState, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ariaRaccourci, COMMANDES_EDITEUR, libelleRaccourci } from "../planche2d/raccourcis";
@@ -64,7 +65,7 @@ export function NavigationDomaines({ actif, adresse, surChoix, compacte = false 
   return <nav className="studio-domaines" aria-label="Domaines du Studio" data-studio-domaines data-studio-compacte={compacte ? "" : undefined}
     onKeyDown={(e) => { if (compacte && ouvert && e.key === "Escape") { e.stopPropagation(); setOuvert(false); (e.currentTarget.querySelector("[data-studio-domaines-menu]") as HTMLElement | null)?.focus(); } }}>
     {compacte && <button type="button" className="studio-domaines-menu" aria-expanded={ouvert} aria-controls={liste} onClick={() => setOuvert((o) => !o)} data-studio-domaines-menu>
-      <span className="studio-domaine-numero" aria-hidden="true">{d.numero}</span><span>{d.libelleFR}</span><span className="studio-chevron" aria-hidden="true">▾</span>
+      <span className="studio-domaine-numero" aria-hidden="true">{d.numero}</span><span>{d.libelleFR}</span><span className="studio-chevron" aria-hidden="true"><Icon name="chevron-down" size={12} /></span>
     </button>}
     <ol id={liste} hidden={compacte && !ouvert}>
       {DOMAINES_STUDIO.map((x) => <li key={x.id}>

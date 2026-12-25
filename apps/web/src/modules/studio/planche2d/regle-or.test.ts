@@ -50,6 +50,9 @@ const barre = (largeurInitiale?: number) => renderToStaticMarkup(createElement(B
   basculeActive: { "accrochage-sommets": true, "accrochage-grille": false }, lienCommande: LIENS,
 }));
 
+/** Contenu d'un `kbd` : le libellé, suivi de l'icône de retour pour Entrée. */
+const touches = (r: string) => new RegExp(`<kbd[^>]*>${libelleRaccourci(r).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}${r.split("+").includes("Enter") ? "<svg.*</svg>" : ""}</kbd>`);
+
 describe("Planche 2D de Studio — règle d'or", () => {
   it("chaque outil et chaque commande a sa propre icône, dessinée dans Icon.tsx", () => {
     const icones = entrees.map((e) => e.icone);
@@ -163,7 +166,7 @@ describe("Planche 2D de Studio — règle d'or", () => {
       expect(element, id).not.toBeNull();
       expect(element![2]).toContain(`<path d="${trace(icone)}"`);
       expect(element![2]).toContain(`<span>${libelle}</span>`);
-      expect(element![2]).toContain(`<kbd aria-hidden="true">${libelleRaccourci(raccourci)}</kbd>`);
+      expect(element![2]).toMatch(touches(raccourci));
       const groupe = new RegExp(`<div[^>]*data-studio-famille="${barreId}"[^>]*>(?:(?!data-studio-famille=).)*${attribut}="${echapper(id)}"`).exec(html);
       expect(groupe, `${id} dans la famille ${barreId}`).not.toBeNull();
     };
@@ -284,7 +287,7 @@ describe("Catalogue « Outils » et palette (#166, Registry)", () => {
       expect(ligne![1]).toBe(e.nature === "mutation" ? "non" : "oui");
       expect(ligne![2]).toContain(`<path d="${trace(e.icone as IconName)}"`);
       expect(ligne![2]).toContain(`>${e.libelleFR}</span>`);
-      for (const r of e.raccourcis) expect(ligne![2]).toContain(`>${libelleRaccourci(r)}</kbd>`);
+      for (const r of e.raccourcis) expect(ligne![2]).toMatch(touches(r));
       expect(ligne![2]).toContain(`<code translate="no">${e.identifiant}</code>`);
       expect(ligne![2]).toContain(`data-studio-exposition="${e.agentExposure ?? "hors-registre"}"`);
       if (e.nature === "mutation") expect(ligne![2]).toMatch(/<button type="button" disabled=""/);

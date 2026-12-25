@@ -34,6 +34,7 @@ import {
   ariaRaccourci, COMMANDES_EDITEUR, libelleRaccourci, OUTILS_MODES,
   type CibleRaccourci, type CommandeEditeur, type IdCommandeEditeur, type StudioToolEntry, type StudioToolId,
 } from "./raccourcis";
+import { Touches } from "../espace/Touches";
 import { LIBELLES_RAISON, type RaisonIndisponible } from "../variante/droits";
 
 export interface BarreOutilsProps {
@@ -95,7 +96,7 @@ function Contenu({ libelle, icone, raccourci }: { libelle: string; icone: NomIco
   return <>
     <Icon name={icone} size={20} />
     <span>{libelle}</span>
-    <kbd aria-hidden="true">{libelleRaccourci(raccourci)}</kbd>
+    <kbd aria-hidden="true"><Touches raccourci={raccourci} /></kbd>
   </>;
 }
 
@@ -303,7 +304,7 @@ export function BarreOutils({ outil, outilDisponible, commandeDisponible, raison
       aria-label={f === "plus" ? "Plus d’outils" : `Menu ${libelle}`} title={f === "plus" ? "Plus d’outils" : `Menu ${libelle}`} data-studio-ligne="" data-studio-mesure={f === "plus" ? "plus" : `menu:${f}`} data-studio-menu={f}
       onClick={() => (ouvert === f ? fermer(false) : ouvrir(f, null))} onKeyDown={surClavierBouton(f)}>
       <IconeTrace d={trace} />
-      <span className="studio-chevron" aria-hidden="true">▾</span>
+      <span className="studio-chevron" aria-hidden="true"><Icon name="chevron-down" size={12} /></span>
     </button>
   );
 

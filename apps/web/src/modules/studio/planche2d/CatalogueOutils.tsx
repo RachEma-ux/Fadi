@@ -29,7 +29,8 @@ import {
   OUTIL_TOUJOURS_VISIBLE, PREFERENCES_DEFAUT, refusNomGroupe, supprimerGroupe,
   type IdProfil, type PreferencesOutils,
 } from "./profils";
-import { ariaRaccourci, BARRES_STUDIO, libelleRaccourci, type BarreStudio, type StudioToolId } from "./raccourcis";
+import { ariaRaccourci, BARRES_STUDIO, type BarreStudio, type StudioToolId } from "./raccourcis";
+import { Touches } from "../espace/Touches";
 import { PanneauRessources } from "../chargement/PanneauRessources";
 import { useEtatsRessources } from "../chargement/useRessources";
 import { etatOutilCatalogue, LIBELLES_ETAT_OUTIL, type EtatOutilCatalogue } from "./etats-outils";
@@ -244,7 +245,7 @@ export function Dialogue({ titre, id, classe, surFermer, children }: { titre: st
 
 const NATURE: Record<EntreeCatalogue["nature"], string> = { lecture: "Lecture", mutation: "Commande de document", editeur: "Commande de l’éditeur" };
 
-const Raccourcis = ({ e }: { e: EntreeCatalogue }) => <span className="studio-catalogue-touches">{e.raccourcis.map((r) => <kbd key={r} aria-keyshortcuts={ariaRaccourci(r)}>{libelleRaccourci(r)}</kbd>)}</span>;
+const Raccourcis = ({ e }: { e: EntreeCatalogue }) => <span className="studio-catalogue-touches">{e.raccourcis.map((r) => <kbd key={r} aria-keyshortcuts={ariaRaccourci(r)}><Touches raccourci={r} /></kbd>)}</span>;
 
 const ETAT_PREFERENCES: Record<EtatChargement, string> = {
   initial: "Préférences d’outils non chargées : tous les outils sont dans les barres.",
@@ -318,7 +319,7 @@ function ImportExportProfil({ profil }: { profil: ReturnType<typeof useProfilOut
       </p>
       {Object.keys(p.raccourcis).length > 0 && (
         <ul className="studio-profil-raccourcis" data-studio-raccourcis-personnels>
-          {Object.entries(p.raccourcis).map(([capacite, r]) => <li key={capacite} data-studio-raccourci-personnel={capacite}><span translate="no">{capacite}</span> <kbd>{libelleRaccourci(r)}</kbd></li>)}
+          {Object.entries(p.raccourcis).map(([capacite, r]) => <li key={capacite} data-studio-raccourci-personnel={capacite}><span translate="no">{capacite}</span> <kbd><Touches raccourci={r} /></kbd></li>)}
         </ul>
       )}
       <button type="button" disabled={!profil.modifiable || !p.profileId} onClick={() => void exporter()} data-studio-exporter-profil>Exporter le profil</button>
@@ -328,7 +329,7 @@ function ImportExportProfil({ profil }: { profil: ReturnType<typeof useProfilOut
       {etat.etape === "conflits" && (
         <div role="alert" data-studio-import-conflits={etat.conflits.length}>
           <p>Raccourcis en conflit : rien n’a été importé.</p>
-          <ul>{etat.conflits.map((c) => <li key={`${c.capacite}-${c.raccourci}`} data-studio-conflit-raccourci={c.capacite}><kbd>{libelleRaccourci(c.raccourci)}</kbd> <span translate="no">{c.capacite}</span> <span>{TYPE_CONFLIT[c.type]}</span> <span translate="no">{c.avec}</span></li>)}</ul>
+          <ul>{etat.conflits.map((c) => <li key={`${c.capacite}-${c.raccourci}`} data-studio-conflit-raccourci={c.capacite}><kbd><Touches raccourci={c.raccourci} /></kbd> <span translate="no">{c.capacite}</span> <span>{TYPE_CONFLIT[c.type]}</span> <span translate="no">{c.avec}</span></li>)}</ul>
           <button type="button" onClick={() => void envoyer(etat.fichier, true)} data-studio-import-ecarter>Importer sans les raccourcis en conflit</button>
           <button type="button" onClick={() => setEtat({ etape: "repos" })}>Annuler l’import</button>
         </div>
@@ -583,7 +584,7 @@ export function PaletteCommandes({ disponible, raison, surExecuter, surFermer, p
   };
   const nFavoris = groupes.favoris.length;
   return (
-    <Dialogue titre="Palette de commandes" id="studio-palette-titre" classe="studio-palette" surFermer={surFermer}>
+    <Dialogue titre="Rechercher un outil ou une commande" id="studio-palette-titre" classe="studio-palette" surFermer={surFermer}>
       <div data-studio-palette>
         <label>Commande à lancer<input ref={champ} role="combobox" aria-expanded="true" aria-controls="studio-palette-liste" aria-activedescendant={trouvees[index] ? idOption(trouvees[index]) : undefined}
           value={recherche} placeholder="Nom, raccourci ou identifiant" onChange={(e) => { setRecherche(e.target.value); setActif(0); }} onKeyDown={touche} data-studio-recherche-palette /></label>

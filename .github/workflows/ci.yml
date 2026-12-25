@@ -818,6 +818,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio-espace.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la Console Studio — rail d'icônes des panneaux, un seul ouvert, choix gardé, raccourcis par la touche physique, recherche d'outil, téléphone, français et anglais (apps/web/e2e/studio-console-rail.mjs)
+        if: ${{ matrix.shard == 'parcours' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio-console-rail.mjs 2>&1 | tee -a e2e.log
       - name: Recette des publications Studio — cycle, approbation liée, approbation périmée 409, paquet figé, retrait journalisé, droits (apps/web/e2e/studio-publication.mjs)
         if: ${{ matrix.shard == 'parcours' }}
         run: |
