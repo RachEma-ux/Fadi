@@ -230,6 +230,8 @@ export interface StudioStudyRead {
   variants: StudioVariantSummary[];
   /** Écriture dans l'étude (droit `modify` et étude active). */
   canWrite: boolean;
+  /** Variantes actives où ce compte écrit : toutes avec `canWrite`, la sienne seule pour un Concepteur de variante. */
+  writableVariantIds: string[];
   /** Droit `modify` seul : renommer reste refusé sur une archive, mais la désarchiver est permis. */
   canManage: boolean;
 }
@@ -266,12 +268,14 @@ export async function readStudioStudy(q: Querier, projectId: string, studyId: st
   // `canManage` (archiver, désarchiver) reste au rôle de projet ; `canWrite` admet un Concepteur de l'étude (portée étroite).
   const canManage = projectAccessRefusal(access, actorId, "modify") === null;
   const canWriteStudy = projectAccessRefusal(access, actorId, "modify", { studyId: study.id }) === null;
+  const variants = await variantsOf(q, study, includeArchived);
   return {
     study: {
       id: study.id, name: study.name, projectId: study.projectId, initialVariantId: study.initialVariantId, createdAt: study.createdAt.toISOString(),
       updatedAt: study.updatedAt?.toISOString() ?? null, archived: study.archivedAt !== null, workflowPhase: study.workflowPhase ?? null,
     },
-    variants: await variantsOf(q, study, includeArchived),
+    variants,
+    writableVariantIds: study.archivedAt !== null ? [] : variants.filter((v) => !v.archived && projectAccessRefusal(access, actorId, "modify", { studyId: study.id, variantIds: [v.id] }) === null).map((v) => v.id),
     canWrite: canWriteStudy && study.archivedAt === null, canManage,
   };
 }

@@ -44,7 +44,9 @@ Matrice pure `CAPACITES_PORTEE` (`packages/domain-model/src/portees.ts`), partag
   soumission des dossiers de publication, nouvelles variantes et dérivations dans X, renommage de X et de ses variantes,
   phase déclarée du workflow) ; **n'archive ni ne désarchive** X ni ses variantes (`canManage` reste au rôle de projet),
   ne crée pas d'étude, ne rattache pas d'étapes du Parcours, n'édite pas les exigences, n'exporte pas.
-- **Concepteur de la variante** : commandes et métré de V, dossier de publication de V seule ; ni renommage, ni
+- **Concepteur de la variante** : commandes et métré de V, dossier de publication de V seule (un dossier de conception compte
+  toutes ses pièces et son métré : une pièce d'une autre variante l'en sort, à la préparation, à la soumission comme à
+  l'actualisation) ; l'écran lui propose de préparer V seule (`writableVariantIds` de l'étude lue) ; il lit le reste ; ni renommage, ni
   dérivation (nouvelle variante hors périmètre), ni feuilles et dossiers d'étude.
 
 ## 3. Évaluation route par route

@@ -31,6 +31,8 @@ export interface PanneauPublicationsProps {
   variants: StudioVariantSummary[];
   /** Étude active et droit de modification (relu du serveur) : préparation proposée. */
   canWrite: boolean;
+  /** Variantes où ce compte écrit : un Concepteur limité à une variante prépare le dossier de celle-là, seule. */
+  writableVariantIds?: readonly string[];
 }
 
 const refused = (e: unknown) => e instanceof ApiError && [401, 403, 404].includes(e.status);
@@ -40,7 +42,8 @@ const ko = (n: number) => `${Math.max(1, Math.round(n / 1024))} Kio`;
 const LIBELLE_CONCLUSION: Readonly<Record<string, string>> = { conforme: "conforme", "non-conforme": "non conforme", "non-teste": "non testé", "non-applicable-justifie": "non applicable justifié" };
 const LIBELLE_EXECUTION: Readonly<Record<string, string>> = { "en-attente": "en attente", "delai-depasse": "délai dépassé", "echec-technique": "échec technique", "non-execute": "non exécuté" };
 
-export function PanneauPublications({ projectId, studyId, variants, canWrite }: PanneauPublicationsProps) {
+export function PanneauPublications({ projectId, studyId, variants, canWrite, writableVariantIds = [] }: PanneauPublicationsProps) {
+  const preparables = variants.filter((v) => !v.archived && (canWrite || writableVariantIds.includes(v.id)));
   const cle = ["studio-publications", projectId, studyId];
   const client = useQueryClient();
   const liste = useQuery({ queryKey: cle, queryFn: () => api.studioPublications(projectId, studyId), retry: (n, e) => !refused(e) && n < 1 });
@@ -51,7 +54,7 @@ export function PanneauPublications({ projectId, studyId, variants, canWrite }: 
     <section className="studio-publications" aria-labelledby="studio-publications-titre" data-studio-publications>
       <h2 id="studio-publications-titre">Publications</h2>
       <p className="studio-publications-sub">Une publication porte sur une révision précise d’une variante, figée dans un manifeste. Propriétaire et éditeurs soumettent ; le propriétaire et les approbateurs désignés approuvent ou refusent ; le propriétaire et les diffuseurs désignés diffusent et retirent ; un lecteur consulte. Le journal dit au titre de quoi chaque étape a été permise. Une publication approuvée se diffuse tant que son manifeste n’a pas changé. Rien n’est supprimé : retrait et remplacement sont journalisés.</p>
-      {canWrite && variants.length > 0 && <PreparerPublication projectId={projectId} studyId={studyId} variants={variants.filter((v) => !v.archived)} surCree={relire} />}
+      {preparables.length > 0 && <PreparerPublication projectId={projectId} studyId={studyId} variants={preparables} seule={!canWrite} surCree={relire} />}
       {liste.isPending && <p role="status">Chargement des publications…</p>}
       {liste.isError && <p role="alert">Publications indisponibles. <button type="button" onClick={() => void liste.refetch()}>Réessayer</button></p>}
       {liste.data && liste.data.publications.length === 0 && <p data-studio-publications-vide>Aucune publication pour cette étude.</p>}
@@ -66,7 +69,7 @@ export function PanneauPublications({ projectId, studyId, variants, canWrite }: 
   );
 }
 
-function PreparerPublication({ projectId, studyId, variants, surCree }: { projectId: string; studyId: string; variants: StudioVariantSummary[]; surCree: () => Promise<unknown> }) {
+function PreparerPublication({ projectId, studyId, variants, seule, surCree }: { projectId: string; studyId: string; variants: StudioVariantSummary[]; /** Droit limité à la variante : aucune variante coordonnée. */ seule: boolean; surCree: () => Promise<unknown> }) {
   const nommer = useNommeRevision();
   const nommerVariante = useNomVariante(projectId, studyId);
   const [variantId, setVariantId] = useState(variants[0]?.id ?? "");
@@ -129,7 +132,7 @@ function PreparerPublication({ projectId, studyId, variants, surCree }: { projec
       <label htmlFor="studio-publication-usage">Usage (facultatif, porté par le manifeste)</label>
       <input id="studio-publication-usage" maxLength={200} value={usage} onChange={(e) => setUsage(e.target.value)} {...raisons.lie("usage")} data-studio-publication-usage />
       {raisons.sous("usage")}
-      {variants.length > 1 && !dessin2d && (
+      {variants.length > 1 && !dessin2d && !seule && (
         <fieldset className="studio-publication-coordonnees" data-studio-publication-coordonnees>
           <legend>Variantes coordonnées (facultatif)</legend>
           {variants.filter((v) => v.id !== variantId).map((v) => (

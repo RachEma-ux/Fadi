@@ -30,7 +30,7 @@ const revisionContexte = z.strictObject({ id: ident, parentRevisionId: z.string(
 const varianteResume = z.strictObject({ id: ident, name: z.string(), headRevisionId: ident, archived: z.boolean(), derivedFrom: provenance });
 const etudeLue = z.strictObject({
   study: z.strictObject({ id: ident, name: z.string(), projectId: ident, initialVariantId: ident, createdAt: instant, updatedAt: instant.nullable(), archived: z.boolean(), workflowPhase: phase }),
-  variants: z.array(varianteResume), canWrite: z.boolean(), canManage: z.boolean(),
+  variants: z.array(varianteResume), writableVariantIds: z.array(ident), canWrite: z.boolean(), canManage: z.boolean(),
 });
 const contexteLu = z.strictObject({ study: etudeResume, variant: varianteContexte, revision: revisionContexte, canWrite: z.boolean(), archived: z.boolean(), derivedFrom: provenance });
 const creation = z.strictObject({ study: etudeResume, variant: varianteContexte, revision: revisionContexte, canWrite: z.boolean(), derivedFrom: provenance.optional(), replayed: z.boolean() });

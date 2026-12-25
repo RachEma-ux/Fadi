@@ -1157,6 +1157,8 @@ export interface StudioStudyDetail {
   /** `workflowPhase` : phase déclarée du workflow de conception (REF-01 §06) ; `null` ou absente = non déclarée. */
   study: { id: string; name: string; projectId: string; initialVariantId: string; createdAt: string; updatedAt: string | null; archived: boolean; workflowPhase?: StudioPhaseWorkflow | null };
   variants: StudioVariantSummary[];
+  /** Variantes actives où ce compte écrit (une seule pour un Concepteur de variante) ; absent d'un serveur antérieur. */
+  writableVariantIds?: string[];
   /** Écriture dans l'étude : droit de modification et étude active. */
   canWrite: boolean;
   /** Droit de modification seul (désarchiver une étude archivée). */

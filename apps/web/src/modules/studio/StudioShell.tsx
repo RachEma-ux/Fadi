@@ -451,7 +451,7 @@ function StudioEtude({ projectId, studyId, archives }: { projectId: string; stud
   if (projet.etat === "chargement" || etude.isPending) return <p role="status">Chargement de l’étude…</p>;
   if (!projet.projet) return projet.etat === "indisponible" ? <p role="alert">Projet indisponible. <button type="button" onClick={projet.relire}>Réessayer</button></p> : <StudioRefus quoi="projet" />;
   if (!etude.data || refused(etude.error)) return etude.isError && !refused(etude.error) ? <p role="alert">Étude indisponible. <button type="button" onClick={() => void etude.refetch()}>Réessayer</button></p> : <StudioRefus quoi="etude" />;
-  const { study, variants, canWrite, canManage } = etude.data;
+  const { study, variants, canWrite, canManage, writableVariantIds } = etude.data;
   const relire = () => Promise.all([
     client.invalidateQueries({ queryKey: ["studio-study", projectId, study.id] }),
     client.invalidateQueries({ queryKey: ["studio-studies", projectId] }),
@@ -507,7 +507,7 @@ function StudioEtude({ projectId, studyId, archives }: { projectId: string; stud
       )}
       <p><Link to={cheminComparaisonStudio(projectId, study.id)} data-studio-lien-comparer>Comparer les variantes et révisions →</Link></p>
       <EtapesParcoursEtude projectId={projectId} studyId={study.id} />
-      <PanneauPublications projectId={projectId} studyId={study.id} variants={variants} canWrite={canWrite} />
+      <PanneauPublications projectId={projectId} studyId={study.id} variants={variants} canWrite={canWrite} writableVariantIds={writableVariantIds ?? []} />
       {canWrite
         ? <CreerVariante projectId={projectId} studyId={study.id} />
         : <p data-studio-lecture-seule>{study.archived ? "Lecture seule : désarchivez l’étude pour y créer des variantes." : "Lecture seule : la création de variantes est réservée aux membres autorisés à modifier ce projet."}</p>}

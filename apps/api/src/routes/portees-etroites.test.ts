@@ -110,6 +110,33 @@ describe("portées étroites : jamais l'accès seules, une capacité dans leur p
     expect((await s.draw(s.lea.client, s.X, s.VX)).status).toBe(403);
   });
 
+  it("Concepteur d'une variante : prépare, soumet et actualise le dossier de celle-là seule, pièces comprises", async () => {
+    const s = await setup();
+    const V2 = (await s.owner.client.post(`${s.root}/studies/${s.X}/variants`).send({ name: "X2" })).body.variant.id as string;
+    expect((await s.assign(await s.part(s.lea.id), "concepteur", "variante", V2)).status).toBe(201);
+    expect((await s.lea.client.get(`${s.root}/studies/${s.X}`)).body).toMatchObject({ canWrite: false, writableVariantIds: [V2] });
+    expect((await s.nora.client.get(`${s.root}/studies/${s.X}`)).body).toMatchObject({ canWrite: false, writableVariantIds: [] });
+    const preparer = (c: typeof s.lea.client, v: string, corps: object) => c.post(`${s.vpath(s.X, v)}/publications`).send(corps);
+    // Une autre variante de l'étude, demandée en appel direct : refus, seule comme coordonnée.
+    expect((await preparer(s.lea.client, s.VX, { title: "Non" })).status).toBe(403);
+    expect((await preparer(s.lea.client, V2, { title: "Non", coordinatedVariantIds: [s.VX] })).status).toBe(403);
+    const feuille = async (v: string, number: string) => (await s.owner.client.post(`${s.vpath(s.X, v)}/sheets`).send({ number, title: "Plan", format: "A3", orientation: "paysage", scale: "ajuster" })).body.id as string;
+    const f1 = await feuille(V2, "A-01"), f2 = await feuille(s.VX, "A-02");
+    const dossier = (await s.owner.client.post(`${s.root}/studies/${s.X}/dossiers`).send({ title: "Dossier", sheetIds: [f1] })).body.id as string;
+    const corps = { title: "Conception", contenu: "dossier-conception", dossierId: dossier }, pub = `${s.root}/studies/${s.X}/publications`;
+    const p = await preparer(s.lea.client, V2, corps);
+    expect(p.status).toBe(201);
+    // Une pièce d'une autre variante entre dans le dossier : ni préparé, ni actualisé, ni soumis par ce compte.
+    expect((await s.owner.client.patch(`${s.root}/studies/${s.X}/dossiers/${dossier}`).send({ sheetIds: [f1, f2] })).status).toBe(200);
+    expect((await preparer(s.lea.client, V2, corps)).status).toBe(403);
+    expect((await s.lea.client.post(`${pub}/${p.body.id}/actualiser`).send({})).status).toBe(403);
+    expect((await s.owner.client.get(`${pub}/${p.body.id}`)).body.manifestHash).toBe(p.body.manifestHash);
+    const mele = await preparer(s.owner.client, V2, corps);
+    expect(mele.status).toBe(201);
+    expect((await s.lea.client.post(`${pub}/${mele.body.id}/soumettre`).send({})).status).toBe(403);
+    expect((await s.lea.client.get(`${pub}/${mele.body.id}`)).body.allowed).toEqual([]);
+  });
+
   it("Relecteur de la variante : recontrôle dans son périmètre ; portée documents : ce dessin seulement", async () => {
     const s = await setup();
     const pLea = await s.part(s.lea.id);

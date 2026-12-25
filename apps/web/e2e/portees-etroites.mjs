@@ -145,6 +145,27 @@ check("Rémi : dessine dans VX2 (200), pas dans VX (403)", (await draw(remi, X, 
 check("Rémi : ne crée pas de variante dans X (hors périmètre, 403)", (await remi("POST", `${root}/studies/${X}/variants`, { name: "Non" })).status === 403);
 check("Rémi : dossier coordonné VX2 + VX refusé (403)", (await remi("POST", `${vpath(X, VX2)}/publications`, { title: "Coordonné", coordinatedVariantIds: [VX] })).status === 403);
 
+// Un dossier de conception compte toutes ses pièces : VX2 seule passe, une pièce de VX le met hors du périmètre.
+const feuilleDe = async (v, number) => (await owner("POST", `${vpath(X, v)}/sheets`, { number, title: `Plan ${number}`, format: "A3", orientation: "paysage", scale: "ajuster" })).body?.id;
+const f1 = await feuilleDe(VX2, "A-01"), f2 = await feuilleDe(VX, "A-02");
+const composer = async (title, sheetIds) => (await owner("POST", `${root}/studies/${X}/dossiers`, { title, sheetIds })).body?.id;
+const seul = await composer("Dossier de VX2", [f1]), mele = await composer("Dossier de VX2 et VX", [f1, f2]);
+const publier = (c, dossierId, title) => c("POST", `${vpath(X, VX2)}/publications`, { title, contenu: "dossier-conception", dossierId });
+const pubSeul = await publier(remi, seul, "Conception VX2");
+check("Rémi : dossier de conception de VX2 seule (201), avec une pièce de VX (403)", Boolean(seul && mele) && pubSeul.status === 201 && (await publier(remi, mele, "Non")).status === 403, short(pubSeul.body));
+const pubMele = await publier(owner, mele, "Conception mêlée");
+const transition = (c, id, action) => c("POST", `${root}/studies/${X}/publications/${id}/${action}`, {});
+check("Rémi : ne soumet pas le dossier mêlé d'un autre (403) ; aucun passage ne lui est proposé", pubMele.status === 201 && (await transition(remi, pubMele.body.id, "soumettre")).status === 403
+  && (await remi("GET", `${root}/studies/${X}/publications/${pubMele.body.id}`)).body?.allowed?.length === 0);
+await owner("PATCH", `${root}/studies/${X}/dossiers/${seul}`, { sheetIds: [f1, f2] });
+const avantActualiser = (await remi("GET", `${root}/studies/${X}/publications/${pubSeul.body?.id}`)).body?.manifestHash;
+check("Rémi : n'actualise pas son dossier devenu mêlé (403), rien n'est écrit", (await transition(remi, pubSeul.body?.id, "actualiser")).status === 403
+  && (await owner("GET", `${root}/studies/${X}/publications/${pubSeul.body?.id}`)).body?.manifestHash === avantActualiser);
+const etudeRemi = (await remi("GET", `${root}/studies/${X}`)).body, etudePlain = (await plain("GET", `${root}/studies/${X}`)).body;
+check("étude X : Rémi n'écrit que dans VX2, un lecteur dans aucune variante, le propriétaire dans toutes", etudeRemi?.canWrite === false && JSON.stringify(etudeRemi?.writableVariantIds) === JSON.stringify([VX2])
+  && etudePlain?.writableVariantIds?.length === 0 && (await owner("GET", `${root}/studies/${X}`)).body?.writableVariantIds?.length >= 2);
+check("Rémi : prépare un dossier de VX en appel direct (403)", (await remi("POST", `${vpath(X, VX)}/publications`, { title: "Non" })).status === 403);
+
 // 3c. Approbation, diffusion, révision.
 const pubs = (s) => `${root}/studies/${s}/publications`;
 const examined = (p) => ({ manifestHash: p.manifestHash, revisionId: p.revisionId, documentHash: p.documentHash });
@@ -280,6 +301,28 @@ try {
   const debord = await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check("téléphone : aucun débordement horizontal de la page", debord <= 0, String(debord));
   await phone.context().close();
+
+  // ORG-029 : le Concepteur de VX2 prépare son dossier à l'écran, pour sa variante seule ; un lecteur n'a pas le formulaire.
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
+    const p = await session(cRemi, viewport);
+    await p.goto(`${BASE}/studio/projets/${pid}/etudes/${X}`);
+    const form = p.locator("[data-studio-publication-preparer]");
+    await form.waitFor({ timeout: 20000 });
+    const choix = await form.locator("[data-studio-publication-variante] option").evaluateAll((l) => l.map((o) => o.value));
+    check(`interface : Rémi ne prépare que VX2, sans variante coordonnée (${viewport.width} px)`, JSON.stringify(choix) === JSON.stringify([VX2]) && (await form.locator("[data-studio-publication-coordonnees]").count()) === 0, choix.join(","));
+    await form.locator("#studio-publication-titre").fill(`Dossier de Rémi ${viewport.width}`);
+    await form.getByRole("button", { name: "Préparer la publication" }).click();
+    await p.locator(".studio-publications-liste", { hasText: `Dossier de Rémi ${viewport.width}` }).waitFor({ timeout: 30000 });
+    check(`interface : son dossier est préparé (${viewport.width} px)`, true);
+    await form.scrollIntoViewIfNeeded();
+    if (process.env.OUT) await p.screenshot({ path: `${process.env.OUT}/org029-${viewport.width}.png` });
+    await p.context().close();
+  }
+  const lecteur = await session(cPlain);
+  await lecteur.goto(`${BASE}/studio/projets/${pid}/etudes/${X}`);
+  await lecteur.locator(".studio-publications-liste").waitFor({ timeout: 20000 });
+  check("interface : un lecteur ne voit aucune préparation", (await lecteur.locator("[data-studio-publication-preparer]").count()) === 0);
+  await lecteur.context().close();
 
   // Passe anglaise : formulaire des rôles avec une portée étroite.
   const en = await session(cOwner, { width: 1280, height: 900 }, "en");
