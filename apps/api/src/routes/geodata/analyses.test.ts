@@ -66,3 +66,14 @@ it("G13 : deux éditions candidates ne sont jamais départagées", async () => {
   expect(db.query.mock.calls[2]?.[1]).toEqual(["chirps-mar-precipitations-2024", null]);
   expect(r.rubriques[0].sources).toEqual([]);
 });
+
+it("G12 : vent « non évalué » sur ses trois rubriques, pièces de DGM et ERA5 rattachées, aucune source inventée", async () => {
+  db.query.mockResolvedValue({ rows: [] });
+  const r = (await request(app).get("/analyses/vent").expect(200)).body;
+  expect(r).toMatchObject({ analyse: "vent", mention: null, methode: null, portee: null });
+  expect(r.rubriques.map((x: { id: string }) => x.id)).toEqual(["rose-des-vents", "zones-exposees", "simulation-lbm-cfd"]);
+  for (const x of r.rubriques) expect(x).toMatchObject({ etat: "non évalué", valeur: null, sources: [] });
+  expect(r.rubriques[0].manques.join()).toMatch(/fichier d’archive absent/);
+  expect(r.rubriques[1].manques).toContain("MA-DGM : Fiche active du registre et archive à empreinte vérifiée");
+  expect(r.rubriques[2].manques).toContain("Maillage");
+});

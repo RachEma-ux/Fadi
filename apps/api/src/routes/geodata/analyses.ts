@@ -8,10 +8,11 @@ import { Router } from "express";
 import { z } from "zod";
 import {
   FORME_ANALYSE, nonEvalue, rubrique, type NomAnalyse, type PorteeAnalyse, type ResultatAnalyse, type RubriqueAnalyse,
-  type SourceAnalyse,
+  type SourceAnalyse, type BilanVentG12,
 } from "@parcours/geodata-model";
 import { espacePersonnel, introuvable, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { blocagesClimat, CLE_PLUIE } from "../../lib/geodata/climat.js";
+import { bilanVentG12 } from "../../lib/geodata/vent.js";
 import { statistiqueTerritoriale, type DemandeTerritoriale } from "../../lib/geodata/statistiques-territoriales.js";
 
 export const analysesRouter = Router();
@@ -124,4 +125,26 @@ export function resultatClimat(c: Climat): ResultatAnalyse {
 analysesRouter.get("/analyses/climat", async (_req, res) => {
   res.json(await transaction(async (c) =>
     resultatClimat(await blocagesClimat(c, await editionUnique(c, CLE_PLUIE))), "lecture-coherente"));
+});
+
+// ——— G12 vent ———
+
+/** G12 : rose, zones exposées et simulation restent « non évalué » ; la vitesse moyenne archivée, si elle est
+ * prouvée, est citée en contexte de la rose (sans attribution en base : la source reste incomplète, donc non probante). */
+export function resultatVent(v: BilanVentG12): ResultatAnalyse {
+  const scalaire = v.roseDesVents.preuves.vitesseMoyenne;
+  const rose: SourceAnalyse[] = scalaire ? [{ version: scalaire.versionId, empreinte: scalaire.empreinte,
+    periode: scalaire.periode, licence: scalaire.licenceDeclaree, attribution: "" }] : [];
+  return resultat("vent", null, null, [
+    { ...nonEvalue("rose-des-vents", v.roseDesVents.motif, v.roseDesVents.piecesManquantes.map(p => manque(null, p))), sources: rose },
+    nonEvalue("zones-exposees", v.zonesExposees.motif, [
+      ...v.zonesExposees.piecesManquantes.map(p => manque(null, p)),
+      ...v.zonesExposees.sources.flatMap(s => s.piecesManquantes.map(p => manque(s.id, p))),
+    ]),
+    nonEvalue("simulation-lbm-cfd", v.simulationLbmCfd.motif, v.simulationLbmCfd.piecesManquantes.map(p => manque(null, p))),
+  ]);
+}
+
+analysesRouter.get("/analyses/vent", async (_req, res) => {
+  res.json(await transaction(async (c) => resultatVent(await bilanVentG12(c)), "lecture-coherente"));
 });
