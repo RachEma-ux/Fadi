@@ -7,7 +7,7 @@ import { Fragment, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { StudioChangementMaj, StudioDesaccordMaj, StudioObjetMaj } from "@parcours/atelier-model";
 import { Icon, type IconName } from "../../../components/Icon";
-import { LOCALE, NOMBRES } from "../../../lib/i18n";
+import { LANGUE, LOCALE, NOMBRES } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import {
   accorder, appliquerMaj, dateEtHeure, etatDe, libelleNonCopies, lireApercuMaj, messageRefusMaj, nommer, nomVarianteMaj, nomPropriete, resumeMaj, sansCouleursSuivies, valeurDe, type ApercuMaj, type PorteeVariante,
@@ -17,6 +17,9 @@ import { ElementsSansClasse } from "./ElementsSansClasse";
 import "./import-dxf.css";
 import "./import-planche.css";
 import { plancheOccupee } from "./planche-client";
+
+/** L'anglais ne met pas d'espace avant les deux-points. */
+const DEUX_POINTS = LANGUE === "en" ? ": " : " : ";
 
 export interface MajPlancheProps {
   portee: PorteeVariante; plancheId: string; brouillonNonEnregistre: boolean;
@@ -87,7 +90,7 @@ const Valeur = ({ p, v }: { p: string; v: Parameters<typeof valeurDe>[1] }) => {
 export function ApercuMajPlanche({ a, prendre = [], inactif = false, surChoix, aVerifier = false, surAVerifier, aPart = false }: { a: ApercuMaj; prendre?: readonly string[]; inactif?: boolean; surChoix: (d: StudioDesaccordMaj, planche: boolean) => void; aVerifier?: boolean; surAVerifier?: (oui: boolean) => void; aPart?: boolean }) {
   const suivra = sansCouleursSuivies(a.suivra), reste = sansCouleursSuivies(a.reste), n = a.desaccords.length;
   return <>
-    <p className="studio-dialogue-aide"><span translate="no">{a.planche.nom}</span>{" : "}{a.copieLe !== null && <><span>copie du</span> <span translate="no">{dateEtHeure(a.copieLe)}</span>, </>}<span>{`Planche enregistrée le ${dateEtHeure(a.planche.enregistreeLe)}`}</span>. <span>La Planche n’est jamais modifiée.</span></p>
+    <p className="studio-dialogue-aide"><span translate="no">{a.planche.nom}</span><span translate="no">{DEUX_POINTS}</span>{a.copieLe !== null && <><span>copie du</span> <span translate="no">{dateEtHeure(a.copieLe)}</span>, </>}<span>{`Planche enregistrée le ${dateEtHeure(a.planche.enregistreeLe)}`}</span>. <span>La Planche n’est jamais modifiée.</span></p>
     {a.copieLe === null && <div className="studio-import-message" role="status" data-studio-maj-interrompu><Icon name="info" size={20} /><span><b>Import interrompu.</b> <span>Une partie de cette Planche manque dans la variante. Ce qui manque s’ajoute, sans doublon ; ce que vous avez changé dans Studio reste.</span></span></div>}
     {a.copieLe !== null && !a.sourceEnDouble && !suivra.length && !n && <div className="studio-import-message" role="status" data-studio-maj-rien><Icon name="info" size={20} /><span>La Planche a une version plus récente, mais rien n’y change ce qui entre dans Studio. La mise à jour note seulement sa date.</span></div>}
     {a.convertisseurChange && <div className="studio-import-message" role="status" data-studio-maj-convertisseur><Icon name="info" size={20} /><span>Fadi convertit mieux les Planches depuis cette copie : une partie des différences vient de Fadi, pas du dessin.</span></div>}
@@ -119,7 +122,7 @@ function Liste({ l, studio = false }: { l: readonly StudioChangementMaj[]; studi
   for (const c of l) { const k = JSON.stringify({ ...c, cle: "", ...(c.nom ? { cle: c.cle } : {}) }), g = groupes.get(k); if (g) g.n++; else groupes.set(k, { c, n: 1 }); }
   const lignes = [...groupes.values()], reste = lignes.length - LIGNES_MAX;
   return <ul>{lignes.slice(0, LIGNES_MAX).map(({ c, n }) => <li key={c.cle} data-studio-maj-objet={c.cle}>
-    {n > 1 && <span translate="no">{`${n.toLocaleString(LOCALE)} × `}</span>}<Objet o={c} />{" : "}{c.etat !== "modifie" ? <span>{etatDe(c, studio)}</span>
+    {n > 1 && <span translate="no">{`${n.toLocaleString(LOCALE)} × `}</span>}<Objet o={c} /><span translate="no">{DEUX_POINTS}</span>{c.etat !== "modifie" ? <span>{etatDe(c, studio)}</span>
       : c.proprietes.map((p, i) => <Fragment key={p.nom}>{i > 0 && ", "}<span>{nomPropriete(p.nom)}</span>{p.nom.startsWith("ouvrage-") ? <>{" "}<Declaration p={p.nom} v={p.studio} />{!studio && <> <span>devient</span> <Declaration p={p.nom} v={p.planche} /></>}</> : <Valeur p={p.nom} v={studio ? p.studio : p.planche} />}</Fragment>)}
   </li>)}{reste > 0 && <li>{`et ${reste.toLocaleString(NOMBRES)} autres`}</li>}</ul>;
 }

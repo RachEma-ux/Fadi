@@ -613,6 +613,8 @@ try {
   await page.locator('[data-studio-copie-etat="ancienne"] [data-studio-copie-ouvrir]').first().click();
   await maj.locator("[data-studio-maj-cible-nouvelle]").check();
   await photo(page, "maj-nouvelle-en-390");
+  await maj.locator("summary").evaluateAll((l) => l.forEach((x) => x.click()));
+  check("13k bis. pas d'espace avant les deux-points en anglais", /Pavillon: copied on/.test(await maj.innerText()) && !/ : /.test(await maj.innerText()), (await maj.innerText()).match(/[^\n]* : [^\n]*/g)?.join(" | "));
   const francais = `${listeAnglaise}\n${await maj.innerText()}`.match(/[^\n]*\b(copie|depuis|projet|jour|autres|variante|nouvelle|dessin|Enregistrer|une|les)\b[^\n]*/g) ?? [];
   check("13k. liste et choix en anglais", /Already in this project/.test(listeAnglaise) && francais.every((l) => /^(Étude|Variante initiale|Essai)/.test(l.trim())), francais.join(" | "));
   const coupes = (await api("get", `/studio/api/planches/jardin/copies?projectId=${projet.id}`)).body.copies;
