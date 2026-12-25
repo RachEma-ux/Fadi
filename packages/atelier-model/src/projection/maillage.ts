@@ -9,6 +9,7 @@
  * produit aucun volume : l'objet reste en plan, rien n'est inventé.
  */
 import { architectureBloc, contenuPlace, contoursArchitecture } from "../blocs-places.js";
+import { escalierEnVolume } from "../escaliers-volume.js";
 import { etendueEspace } from "../espaces-volume.js";
 import { anneauRetombee, etendueDalle } from "../dalles.js";
 import { faceHauteSolide, formeLibre } from "../solides-forme.js";
@@ -482,10 +483,9 @@ function ouvertureMaillage(etat: ModeleAtelier, o: Occurrence<"porte" | "fenetre
 }
 
 function escalierMaillage(etat: ModeleAtelier, e: Occurrence<"escalier">, t: Tampon): void {
-  if (e.params.referencePlanSeulement) return;
+  if (!escalierEnVolume(e)) return;
   const { a, b } = e.params;
   const L = Math.hypot(b.x - a.x, b.y - a.y);
-  if (L < 1e-9) return;
   const u = normalise(sub(b, a));
   const n = perp(u);
   const z0 = altitude(etat, e.niveauId) + e.params.decalageBase.value;

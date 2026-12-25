@@ -51,7 +51,7 @@ try {
     page.on("pageerror",e => erreurs.push(e.message));
     page.on("download",e => telechargements.push(e.suggestedFilename()));
     const fr = lang === "fr", t = (a,b) => fr ? a : b;
-    const motifFeuille = "Cette mise en page ne peut pas être exportée. L’export ne reproduit pas l’orientation, la légende et les courbes du terrain.";
+    const motifFeuille = "La légende ne tient pas sur la feuille : changez l’orientation ou la place de la légende, ou masquez des couches.";
     const versions = [], exports = new Map(), remises = new Map();
     let mode = "autorise", numeroRecu = 0, refusRemise, prochaineEcheance;
     await page.route(origine+"l05",r=>r.fulfill({contentType:"text/html",body:
@@ -142,7 +142,7 @@ try {
     await panneau.waitFor();
     const verdict = panneau.locator("[data-gd-export-verdict]");
     const telecharger = panneau.locator("[data-gd-export-telecharger]");
-    const demandeCalqueBeta = {revision:1, format:"svg", calque:"beta"};
+    const demandeCalqueBeta = {revision:1, format:"svg", calque:"beta", ...(lang === "en" ? {langue:"en"} : {})};
     const estDemandeCalqueBeta = r => {
       if (r.request().method() !== "POST" ||
           new URL(r.url()).pathname !== "/geodata/api/diagrammes/essai/1/exports") return false;
@@ -150,7 +150,7 @@ try {
       return corps.format === demandeCalqueBeta.format && corps.calque === demandeCalqueBeta.calque;
     };
     await panneau.locator('[data-gd-export-verdict="autorise"]').waitFor();
-    assert.deepEqual(demandes.at(-1), {revision:1, format:"svg"});
+    assert.deepEqual(demandes.at(-1), {revision:1, format:"svg", ...(lang === "en" ? {langue:"en"} : {})});
     assert.equal(await d.locator(".gd-edition").count(), 0);
     assert.match(await verdict.innerText(), new RegExp(t("Export autorisé par le serveur","Export authorised by the server")));
     assert.match(await verdict.innerText(), /Cours d'eau \(synthétique\) \/ Licence essai \/ Jeu témoin/);
@@ -292,7 +292,7 @@ try {
     await panneau.locator('[data-gd-export-format="dxf"] input').check();
     const feuille = panneau.locator('[data-gd-export-refus="diagramme"]');
     await feuille.filter({hasText:t(motifFeuille,
-      "This layout cannot be exported. The export does not reproduce the orientation, legend and terrain contours.")}).waitFor();
+      "The legend does not fit on the sheet: change the orientation or the legend position, or hide some layers.")}).waitFor();
     assert.match(await feuille.innerText(), /Témoin L05/);
     assert.equal(await telecharger.isDisabled(), true);
 
