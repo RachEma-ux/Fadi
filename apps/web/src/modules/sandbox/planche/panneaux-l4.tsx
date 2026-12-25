@@ -35,6 +35,7 @@ import { t, type CleMessage } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_BALISE, COMMANDES_GABARIT, COMMANDES_SCENE, type Disponibilite, type IdCommandeBalise, type IdCommandeGabarit, type IdCommandeScene } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+import { NomProjet, OptionNom } from "./nom-projet";
 import { lireNombre } from "./panneau-accrochage";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
@@ -134,7 +135,7 @@ export function PanneauBalises({
         <select value={courante ?? ""} onChange={(e) => onCourante(e.target.value || null)} data-planche-balise-courante>
           <option value="">{t("planche.info.sans-balise")}</option>
           {balises.map((b) => (
-            <option key={b.id} value={b.id}>{b.nom}</option>
+            <OptionNom key={b.id} value={b.id}>{b.nom}</OptionNom>
           ))}
         </select>
       </label>
@@ -157,7 +158,7 @@ export function PanneauBalises({
               <input type="checkbox" checked={b.visible} disabled={lecture} aria-label={`${t("planche.balise.visible")} — ${b.nom}`} onChange={(e) => onVisible(b.id, e.target.checked)} data-planche-balise-visible />
               <button type="button" className="planche-ligne-choix" onClick={() => onChoisir(b.id)}>
                 <span className="planche-pastille" style={{ background: b.couleur }} aria-hidden="true" />
-                {b.nom}
+                <NomProjet>{b.nom}</NomProjet>
                 {g && <small className="inspecteur-aide"> ({t("planche.balise.reservee")})</small>}
               </button>
               <ChampValide
@@ -193,7 +194,7 @@ export function PanneauBalises({
           {balises.map((b) => (
             <li key={b.id}>
               <button type="button" onClick={() => { setClasser(false); onClasser(b.id); }} data-planche-balise-classer-vers={b.id}>
-                <span><span className="planche-pastille" style={{ background: b.couleur }} aria-hidden="true" /> {b.nom}</span>
+                <span><span className="planche-pastille" style={{ background: b.couleur }} aria-hidden="true" /> <NomProjet>{b.nom}</NomProjet></span>
               </button>
             </li>
           ))}
@@ -291,7 +292,7 @@ export function SectionScenesL4({
         {scenes.map((x) => (
           <div key={x.id} className={`planche-accrochage-ligne${active === x.id ? " est-actif" : ""}`}>
             <dt>
-              <button type="button" className="planche-ligne-choix" onClick={() => onAppliquer(x)} data-planche-scene-l4={x.id}>{x.nom}</button>
+              <button type="button" className="planche-ligne-choix" onClick={() => onAppliquer(x)} data-planche-scene-l4={x.id}><NomProjet>{x.nom}</NomProjet></button>
             </dt>
             <dd>{t(x.projection === "parallele" ? "planche.scene.parallele" : "planche.scene.perspective")}</dd>
           </div>
@@ -474,7 +475,7 @@ export function SectionPlanCoupe({
       <p className="inspecteur-aide">{echelle ? t("planche.coupe.scene.aide", { echelle: `1:${echelle}` }) : t("planche.coupe.scene.aide-sans")}</p>
       <div className="planche-accrochage-ligne">
         <dt>{t("planche.info.balise")}</dt>
-        <dd data-planche-coupe-balise>{balise ? `${balise.nom}${reservee ? ` (${t("planche.balise.reservee")})` : ""}` : t("planche.info.sans-balise")}</dd>
+        <dd data-planche-coupe-balise>{balise ? <><NomProjet>{balise.nom}</NomProjet>{reservee ? ` (${t("planche.balise.reservee")})` : ""}</> : t("planche.info.sans-balise")}</dd>
       </div>
     </div>
   );
@@ -520,7 +521,7 @@ export function PanneauGabarit({
         <select value={choisi} onChange={(e) => onChoisir(e.target.value)} data-planche-gabarit-choix>
           <option value="">{t("planche.gabarit.vide")}</option>
           {gabarits.map((x) => (
-            <option key={x.id} value={x.id}>{x.gabarit.nom}</option>
+            <OptionNom key={x.id} value={x.id}>{x.gabarit.nom}</OptionNom>
           ))}
         </select>
       </label>

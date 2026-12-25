@@ -12,6 +12,7 @@ import { type ComponentProps, type DragEvent as EvenementGlisse, type PointerEve
 import { analyserSaisie, lireTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
 import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau, altitudeEgout } from "@parcours/sandbox-planche-model";
 import { type CleMessage, t } from "../messages";
+import { NomProjet, OptionNom } from "./nom-projet";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { SectionAltitudes } from "./panneaux-l5";
@@ -1377,7 +1378,7 @@ export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lectur
     <select value={valeur ?? ""} disabled={lecture} aria-label={nom} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">{t("planche.info.defaut")}</option>
       {materiaux.map((m) => (
-        <option key={m.id} value={m.id}>{m.nom}</option>
+        <OptionNom key={m.id} value={m.id}>{m.nom}</OptionNom>
       ))}
     </select>
   );
@@ -1385,7 +1386,7 @@ export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lectur
     <select value={valeur ?? ""} disabled={lecture} aria-label={t("planche.info.balise")} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">{t("planche.info.sans-balise")}</option>
       {balises.map((b) => (
-        <option key={b.id} value={b.id}>{b.nom}</option>
+        <OptionNom key={b.id} value={b.id}>{b.nom}</OptionNom>
       ))}
     </select>
   );
@@ -1639,8 +1640,8 @@ export function PanneauComposants({ modele, lecture, onModifier, onSelectionner,
             ) : (
               <>
                 <button type="button" className="planche-ligne-choix" onClick={() => onSelectionner(d.id)} title={t("planche.composants.selectionner")}>
-                  <strong>{d.nom}</strong> <span className="inspecteur-aide">{t("planche.composants.occurrences", { nombre: String(nombreOccurrences(modele, d.id)) })}</span>
-                  {d.description && <span className="inspecteur-aide"> — {d.description}</span>}
+                  <strong><NomProjet>{d.nom}</NomProjet></strong> <span className="inspecteur-aide">{t("planche.composants.occurrences", { nombre: String(nombreOccurrences(modele, d.id)) })}</span>
+                  {d.description && <span className="inspecteur-aide"> — <NomProjet>{d.description}</NomProjet></span>}
                 </button>
                 {!lecture && (
                   <button type="button" className="canevas-icone" aria-label={t("planche.composants.modifier")} title={t("planche.composants.modifier")} onClick={() => setEdition({ id: d.id, nom: d.nom, description: d.description ?? "" })}>
@@ -2315,7 +2316,7 @@ export function NavigateurPlanche({
           </select></label>
           <label>{t("planche.navigateur.balise")}<select value={filtres.balise} data-planche-navigateur-filtre="balise" onChange={(e) => filtrer("balise", e.target.value)}>
             <option value="">{t("planche.navigateur.toutes")}</option><option value={SANS_BALISE_NAVIGATEUR}>{t("planche.navigateur.sans-balise")}</option>
-            {balises.map((b) => <option key={b.id} value={b.id}>{b.nom}</option>)}
+            {balises.map((b) => <OptionNom key={b.id} value={b.id}>{b.nom}</OptionNom>)}
           </select></label>
           <label>{t("planche.navigateur.visibilite")}<select value={filtres.visibilite} data-planche-navigateur-filtre="visibilite" onChange={(e) => filtrer("visibilite", e.target.value as FiltresNavigateur["visibilite"])}>
             <option value="">{t("planche.navigateur.tous")}</option><option value="visible">{t("planche.navigateur.visible")}</option><option value="masque">{t("planche.info.masque")}</option>
@@ -2409,10 +2410,10 @@ export function NavigateurPlanche({
                 <ChampRenommer nom={n.nomPropre} onValider={(nom) => { onRenommer?.(n.id, n.parent, nom); onFinRenommage?.(); }} onAnnuler={() => onFinRenommage?.()} />
               ) : (
                 <button type="button" className="planche-ligne-choix" onClick={() => onSelectionner(n.id, n.parent, n.chemin.slice(0, -1))} onDoubleClick={() => !n.verrouille && onEntrer(n.id, n.chemin)} title={n.verrouille ? t("planche.navigateur.verrouille") : `${t("planche.navigateur.entrer")} — ${t("planche.navigateur.glisser")}`}>
-                  <IconeSandbox nom={n.genre === "composant" ? "typeComposant" : "typeGroupe"} /> {n.nom}
+                  <IconeSandbox nom={n.genre === "composant" ? "typeComposant" : "typeGroupe"} /> <NomProjet>{n.nom}</NomProjet>
                   {n.balise && <span className="planche-navigateur-balise" data-planche-navigateur-balise={n.balise}>
                     {n.couleurBalise && <span aria-hidden="true" style={{ backgroundColor: n.couleurBalise }} />}
-                    {n.nomBalise ?? t("planche.navigateur.balise-inconnue")}
+                    {n.nomBalise ? <NomProjet>{n.nomBalise}</NomProjet> : t("planche.navigateur.balise-inconnue")}
                   </span>}
                   {n.verrouille && <span role="img" aria-label={t("planche.info.verrouille")}> <IconeSandbox nom="verrou" /></span>}
                   {n.masqueEffectif && <span className="inspecteur-aide"> ({t("planche.info.masque")})</span>}

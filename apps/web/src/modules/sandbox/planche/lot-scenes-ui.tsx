@@ -2,6 +2,7 @@ import { apercuNomsScenes, apercuPropagationScenes, OPTIONS_PROPAGATION_SCENES, 
   type DefScene, type DemandeNomsScenes, type DemandePropagationScenes, type Id, type Modele, type OptionPropagationScene } from "@parcours/sandbox-planche-model";
 import { useState, type KeyboardEvent } from "react";
 import { t } from "../messages";
+import { NomProjet, OptionNom } from "./nom-projet";
 
 export interface ActionsLotsScenes {
   preparerCreation: (source: "vue" | "gabarit", nombre: number, m: Modele) => readonly DefScene[];
@@ -72,14 +73,14 @@ export function LotScenes({ modele, active, actions }: { modele: Modele; active:
       </>}
       {mode === "propager" && <label>{t("planche.f14.lot.source")}{" "}
         <select data-planche-scenes-lot-source value={source} onKeyDown={arreter} onChange={(e) => setSourceChoisie(e.target.value)}>
-          {liste.map((s) => <option key={s.id} value={s.id}>{s.nom}</option>)}
+          {liste.map((s) => <OptionNom key={s.id} value={s.id}>{s.nom}</OptionNom>)}
         </select></label>}
       {mode !== "creer" && <fieldset>
         <legend>{t("planche.f14.lot.cibles")}</legend>
         <button type="button" onClick={() => setCibles([])} disabled={!cibles.length}>{t("planche.f14.lot.vider")}</button>
         {liste.filter((s) => mode !== "propager" || s.id !== source).map((s) => <label key={s.id}>
           <input type="checkbox" data-planche-scenes-lot-cible={s.id} checked={cibles.includes(s.id)}
-            onChange={(e) => setCibles(basculer(cibles, s.id, e.target.checked))} /> {s.nom}
+            onChange={(e) => setCibles(basculer(cibles, s.id, e.target.checked))} /> <NomProjet>{s.nom}</NomProjet>
         </label>)}
       </fieldset>}
       {mode === "propager" && <fieldset>
@@ -93,7 +94,7 @@ export function LotScenes({ modele, active, actions }: { modele: Modele; active:
         {mode === "renommer" ? `${s.avant} : ` : ""}{s.apres}{s.doublon && ` — ${t("planche.f14.lot.erreur.doublon")}`}
       </li>)}</ol> : null}
       {prop?.ok && <ul data-planche-scenes-lot-apercu>{prop.lignes.map((l) => <li key={l.id}>
-        <strong>{l.nom}</strong> : {l.changees.length ? l.changees.map(option).join(", ") : t("planche.f14.lot.inchangee")}
+        <strong><NomProjet>{l.nom}</NomProjet></strong> : {l.changees.length ? l.changees.map(option).join(", ") : t("planche.f14.lot.inchangee")}
         {l.nonMemorisees.length > 0 && <> · {t("planche.f14.lot.non-memorisee", { noms: l.nonMemorisees.map(option).join(", ") })}</>}
         {l.echelleNonApplicable && <> · {t("planche.f14.lot.echelle-inapplicable")}</>}
       </li>)}</ul>}

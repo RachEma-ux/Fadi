@@ -10,6 +10,7 @@ import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import "./liste-scenes.css";
 import { LotScenes, type ActionsLotsScenes } from "./lot-scenes-ui";
+import { NomProjet } from "./nom-projet";
 
 /** Élément en cours de renommage dans la ligne. */
 export type EditionListe = CibleListe | null;
@@ -188,7 +189,7 @@ export function ListeMesScenes({ modele, lecture, active, edition, onEdition, ac
                     draggable={false} className="planche-liste-scenes-vignette" data-planche-scene-vignette={l.scene.id} />}
                   {!image && actions.vignettes?.attente?.has(l.scene.id) && <span className="planche-liste-scenes-attente" aria-hidden="true"
                     title={t("planche.scenes.vignette-attente")} data-planche-scene-vignette-attente={l.scene.id} />}
-                  <span className="planche-liste-scenes-nom">{l.scene.nom}</span>{" "}
+                  <NomProjet className="planche-liste-scenes-nom">{l.scene.nom}</NomProjet>{" "}
                   <span className="inspecteur-aide planche-liste-scenes-detail">
                     {l.scene.projection === "parallele" ? t("planche.scene.parallele") : `${Math.round(l.scene.champDeVision)}°`}
                     {l.scene.projection === "parallele" && l.scene.echelle ? ` · 1:${l.scene.echelle}` : ""}
@@ -312,7 +313,7 @@ function MenuLigne({ titre, page, ligne, dossiers, dernier, onPage, onFermer, ac
             </button>
             {dossiers.map((d) => (
               <button key={d.id} type="button" role="menuitem" disabled={ligne.dossier === d.id} onClick={faire(() => actions.deplacer(ligne.cible, d.id, Number.MAX_SAFE_INTEGER))} data-planche-scene-ranger={d.id}>
-                <IconeSandbox nom="typeGroupe" /> <span>{d.nom}</span>
+                <IconeSandbox nom="typeGroupe" /> <NomProjet>{d.nom}</NomProjet>
               </button>
             ))}
             <hr />

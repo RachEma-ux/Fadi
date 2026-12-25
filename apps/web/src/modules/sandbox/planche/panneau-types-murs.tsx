@@ -12,6 +12,7 @@ import { COUCHES_MUR_MAX, COULEUR_MATERIAU_DEFAUT, NOM_TYPE_MUR_MAX, copieCouche
 import { LANGUE_INTERFACE, t } from "../messages";
 import { fondVignette } from "./section-texture";
 import { texteMetres, texteSaisieMetres } from "./panneau-bibliotheque";
+import { NomProjet, OptionNom } from "./nom-projet";
 
 export interface TypeMurListe {
   readonly id: string;
@@ -129,7 +130,7 @@ export function PanneauTypesMurs(p: PropsPanneauTypesMurs) {
           <tbody>
             {p.types.map((x) => (
               <tr key={x.id} className={x.id === choisi && brouillon?.id !== null ? "sel" : undefined} onClick={() => choisir(x.id)} data-planche-type-mur={x.id} data-planche-type-mur-nom={x.nom}>
-                <td>{x.nom}</td>
+                <td><NomProjet>{x.nom}</NomProjet></td>
                 <td className="n" data-planche-type-mur-epaisseur={x.epaisseur}>{m(x.epaisseur)}</td>
                 <td className="n">{String(x.couches.length)}</td>
                 <td className="n" data-planche-type-mur-murs={x.murs}>{String(x.murs)}</td>
@@ -183,7 +184,7 @@ export function PanneauTypesMurs(p: PropsPanneauTypesMurs) {
                       <select value={matiere ? c.materiau : ""} disabled={fige} aria-label={t("planche.types-murs.couche.matiere", { n: String(k + 1) })} onKeyDown={arreter} onChange={(e) => changerCouche(k, { materiau: e.target.value })} data-planche-types-murs-couche-matiere={k + 1}>
                         <option value="">{t("planche.types-murs.matiere.aucune.court")}</option>
                         {matieres.map((x) => (
-                          <option key={x.id} value={x.id}>{x.nom}</option>
+                          <OptionNom key={x.id} value={x.id}>{x.nom}</OptionNom>
                         ))}
                       </select>
                       {matiereChangee && <span className="planche-types-murs-etait" data-planche-types-murs-matiere-etait={k + 1}>{t("planche.types-murs.etait", { valeur: (ancienne?.materiau && nomMatiere(ancienne.materiau)) || t("planche.types-murs.matiere.aucune.court").toLocaleLowerCase(LANGUE_INTERFACE) })}</span>}
