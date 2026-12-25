@@ -20932,5 +20932,14 @@
 "Contraintes dures : aucune saisie": "Hard constraints: none entered",
 "Couches qui ne sont plus disponibles : {0}": "Layers that are no longer available: {0}",
   "Une copie ou un import de projet est déjà en cours sur votre compte. Attendez sa fin, puis recommencez.": "A project copy or import is already running on your account. Wait for it to finish, then try again.",
-  "D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment."
+  "D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment.",
+  "Cliquez dans une pièce entourée de murs qui se touchent : la dalle prend leur nu intérieur.": "Click inside a room enclosed by touching walls: the slab follows their inner faces.",
+  "Cliquez dans une pièce entourée de murs qui se touchent : la dalle prend leur nu intérieur. Tapez d'abord une épaisseur positive et un décalage valable dans la barre d'options.": "Click inside a room enclosed by touching walls: the slab follows their inner faces. First type a positive thickness and a valid offset in the options bar.",
+  "Aucun contour fermé autour de ce point : les murs doivent se toucher, sans écart.": "No closed outline around this point: the walls must touch, with no gap.",
+  "Le calcul entre murs séparés n'est pas encore chargé : cliquez de nouveau dans un instant.": "The calculation between separate walls is not loaded yet: click again in a moment.",
+  "Des murs entourent ce point à plusieurs altitudes : activez l'étage voulu, puis cliquez de nouveau.": "Walls enclose this point at several elevations: activate the storey you want, then click again.",
+  "Un mur de ce contour a été modifié à la main : la dalle n'est pas posée. Tracez son contour.": "A wall of this outline was edited by hand: the slab is not placed. Draw its outline.",
+  "Une jonction de ces murs n'est pas résolue : la dalle n'est pas posée. Corrigez la jonction ou tracez le contour.": "A junction of these walls is not resolved: the slab is not placed. Fix the junction or draw the outline.",
+  "Trop de murs à lire : activez un étage, puis cliquez de nouveau.": "Too many walls to read: activate a storey, then click again.",
+  "Séparation incertaine : aucune surface n’est proposée ici. Corrigez la jonction des murs (X ; Y en m)": "Uncertain separation: no area is suggested here. Fix the wall junction (X; Y in m)"
 }
