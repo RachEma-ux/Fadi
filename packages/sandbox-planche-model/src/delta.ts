@@ -7,6 +7,7 @@
  * obtenue n'est pas celle annoncée (la Planche a changé entre-temps : 409). Les tables sont des `Record<Id, …>` :
  * une entrée du delta est la valeur d'après, ou `null` pour une suppression ; une clé absente est inchangée.
  */
+import { portePrototype, sansCleReservee } from "./cles-reservees.js";
 import { estSchemasParametriques, type SchemasParametriques } from "./schema-parametrique.js";
 import { type NoteProjet, estNoteProjet, estNotesProjet } from "./reperage-feuille.js";
 import { estTableEchelles } from "./echelles.js";
@@ -358,7 +359,7 @@ export function empreintePlanche(m: Modele): string {
   return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
 }
 
-const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v) && !portePrototype(v);
 const estNombre = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const estId = (v: unknown): v is Id => typeof v === "string" && v.length > 0 && v.length <= 64;
 const estVec3 = (v: unknown): boolean => estObjet(v) && estNombre(v["x"]) && estNombre(v["y"]) && estNombre(v["z"]);
@@ -370,7 +371,7 @@ export const validateursEntites: Record<(typeof CLES_CONTEXTE)[number], (id: Id,
   aretes: (id, v) => estObjet(v) && v["id"] === id && estId(v["a"]) && estId(v["b"]) && v["a"] !== v["b"] && (v["courbe"] === undefined || estId(v["courbe"])) && (v["mesureeTelemetre"] === undefined || (estNombre(v["mesureeTelemetre"]) && (v["mesureeTelemetre"] as number) > 0)),
   faces: (id, v) => estObjet(v) && v["id"] === id && estBoucle(v["exterieur"]) && Array.isArray(v["trous"]) && v["trous"].every(estBoucle) && estVec3(v["normale"]) && (v["calage"] === undefined || estCalageTexture(v["calage"])),
   courbes: (id, v) => estObjet(v) && v["id"] === id && ["cercle", "polygone", "arc", "libre"].includes(v["genre"] as string) && Array.isArray(v["aretes"]) && v["aretes"].every(estId) && estVec3(v["centre"]) && estNombre(v["rayon"]) && estVec3(v["normale"]) && (v["controle"] === undefined || estControleCourbe(v["controle"])),
-  occurrences: (id, v) => estObjet(v) && v["id"] === id && estId(v["definition"]) && Array.isArray(v["transformation"]) && v["transformation"].length === 16 && v["transformation"].every(estNombre) && (v["niveau"] === undefined || estId(v["niveau"])) && (v["statut"] === undefined || estStatutTravaux(v["statut"])) && (v["ifc"] === undefined || estIdentiteIfc(v["ifc"])) && (v["copieDe"] === undefined || estId(v["copieDe"])),
+  occurrences: (id, v) => estObjet(v) && v["id"] === id && estId(v["definition"]) && Array.isArray(v["transformation"]) && v["transformation"].length === 16 && v["transformation"].every(estNombre) && (v["niveau"] === undefined || estId(v["niveau"])) && (v["statut"] === undefined || estStatutTravaux(v["statut"])) && (v["ifc"] === undefined || estIdentiteIfc(v["ifc"])) && (v["copieDe"] === undefined || estId(v["copieDe"])) && sansCleReservee(v["donnees"]),
 };
 
 /** Lien de surface étendue (D-196) : genre, sources, vecteur ou distance, instantanés de positions — jamais cru sur parole. */
@@ -432,7 +433,7 @@ function estContexte(c: unknown): c is Contexte {
 }
 
 const estDefinition = (id: Id, d: unknown): d is Definition =>
-  estObjet(d) && d["id"] === id && typeof d["nom"] === "string" && (d["genre"] === "groupe" || d["genre"] === "composant") && estContexte(d["contenu"]) && (d["piece"] === undefined || estMetadonneesPiece(d["piece"])) && (d["dynamique"] === undefined || estComposantDynamique(d["dynamique"])) && (d["volumeCompose"] === undefined || estVolumeCompose(d["volumeCompose"])) && (d["classeIfc"] === undefined || estClasseIfcDefinition(d["classeIfc"])) && (d["proprietesIfc"] === undefined || estJeuxProprietesIfc(d["proprietesIfc"])) && (d["classifications"] === undefined || estClassifications(d["classifications"])) && (d["calepinage"] === undefined || estMetadonneesCalepinage(d["calepinage"])) && (d["provenanceMetre"] === undefined || d["provenanceMetre"] === "mur");
+  estObjet(d) && d["id"] === id && typeof d["nom"] === "string" && (d["genre"] === "groupe" || d["genre"] === "composant") && estContexte(d["contenu"]) && (d["piece"] === undefined || estMetadonneesPiece(d["piece"])) && (d["dynamique"] === undefined || estComposantDynamique(d["dynamique"])) && (d["volumeCompose"] === undefined || estVolumeCompose(d["volumeCompose"])) && (d["classeIfc"] === undefined || estClasseIfcDefinition(d["classeIfc"])) && (d["proprietesIfc"] === undefined || estJeuxProprietesIfc(d["proprietesIfc"])) && (d["classifications"] === undefined || estClassifications(d["classifications"])) && (d["calepinage"] === undefined || estMetadonneesCalepinage(d["calepinage"])) && (d["provenanceMetre"] === undefined || d["provenanceMetre"] === "mur") && sansCleReservee(d["donnees"]);
 
 /** Modèle de la Planche lu d'une valeur quelconque (JSON reçu, brouillon), ou `null` s'il est mal formé : chaque sommet, arête, face, courbe, occurrence et définition est vérifié, ainsi que les références internes. */
 export function lireModelePlanche(brut: unknown): Modele | null {
@@ -492,7 +493,7 @@ export function lireModelePlanche(brut: unknown): Modele | null {
     if (an["schemasParametriques"] !== undefined && !estSchemasParametriques(an["schemasParametriques"])) return null;
     if (an["classementMetre"] !== undefined && !estClassementMetre(an["classementMetre"])) return null;
     if (an["zonesThermiques"] !== undefined && !estDonneesZones(an["zonesThermiques"])) return null;
-    if (an["reglages"] !== undefined && !(estObjet(an["reglages"]) && (an["reglages"]["emplacement"] === undefined || estEmplacement(an["reglages"]["emplacement"])) && (an["reglages"]["pointDeBase"] === undefined || estPointDeBase(an["reglages"]["pointDeBase"])) && (an["reglages"]["echellesAgence"] === undefined || estTableEchelles(an["reglages"]["echellesAgence"])) && (an["reglages"]["plumesAgence"] === undefined || estTablePlumes(an["reglages"]["plumesAgence"])) && (an["reglages"]["calquesAgence"] === undefined || estTableCalques(an["reglages"]["calquesAgence"])))) return null;
+    if (an["reglages"] !== undefined && !(estObjet(an["reglages"]) && sansCleReservee(an["reglages"]["donneesExtensions"]) && (an["reglages"]["emplacement"] === undefined || estEmplacement(an["reglages"]["emplacement"])) && (an["reglages"]["pointDeBase"] === undefined || estPointDeBase(an["reglages"]["pointDeBase"])) && (an["reglages"]["echellesAgence"] === undefined || estTableEchelles(an["reglages"]["echellesAgence"])) && (an["reglages"]["plumesAgence"] === undefined || estTablePlumes(an["reglages"]["plumesAgence"])) && (an["reglages"]["calquesAgence"] === undefined || estTableCalques(an["reglages"]["calquesAgence"])))) return null;
   }
   return brut as unknown as Modele;
 }
@@ -510,7 +511,7 @@ export function estDeltaPlanche(v: unknown): v is DeltaPlanche {
       if ((CLES_ANNOTATIONS as readonly string[]).includes(k)) {
         if (!(k === "extrusions" ? table(t, estExtrusion) : k === "pieces" ? table(t, estLienPiece) : k === "reperes" ? table(t, (id, x) => repereEnregistreValide(x) && x.id === id) : k === "niveaux" ? table(t, estNiveau) : k === "locaux" ? table(t, estLocal) : k === "murs" ? table(t, estMur) : k === "dalles" ? table(t, estDalle) : k === "toitures" ? table(t, estToiture) : k === "escaliers" ? table(t, estEscalier) : k === "escaliersV2" ? table(t, estObjetEscalierV2) : k === "variantes" ? table(t, estVariante) : k === "gardeCorps" ? table(t, estGardeCorps) : k === "rampes" ? table(t, estRampe) : k === "menuiseriesGenerees" ? table(t, estMenuiserieGeneree) : k === "solsPlinthes" ? table(t, estSolPlinthes) : k === "typesMurs" ? table(t, estTypeMur) : k === "motifs" ? table(t, estMotif) : k === "notes" ? table(t, estNoteProjet) : k === "feuilles" ? table(t, estFeuille) : k === "reserves" ? table(t, estReserve) : k === "fonds" ? table(t, estFond) : k === "imagesVariation" ? table(t, (id, x) => estOriginalFond(x) && x.id === id) : k === "textures" ? table(t, estImageTexture) : k === "materiaux" ? table(t, (_id, x) => estObjet(x) && (x["texture"] === undefined || estTextureMatiere(x["texture"])) && (x["parametrique"] === undefined || lireParametres(x["parametrique"]) !== null) && (x["coloris"] === undefined || lireColoris(x["coloris"]) !== null) && (x["surface"] === undefined || estSurfaceMatiere(x["surface"])) && (x["lueLe"] === undefined || estJour(x["lueLe"]))) : k === "references" ? table(t, estReference) : k === "circuits" ? table(t, estCircuit) : k === "appareils" ? table(t, estAppareilElectrique) : k === "cables" ? table(t, estCableElectrique) : table(t))) return false;
       } else if (k === "repere" || k === "reglages") {
-        if (!(t === null || estObjet(t))) return false;
+        if (!(t === null || (estObjet(t) && sansCleReservee(t["donneesExtensions"])))) return false;
       } else if (k === "enveloppe") {
         if (!(t === null || estReglagesEnveloppe(t))) return false;
       } else if (k === "planDeVol") {

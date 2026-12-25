@@ -7,6 +7,7 @@
  * R3 : rien d'inventé). Les colonnes numériques (suffixes `_mm`, `_kg_m`, `_deg`, `facteur_k`) doivent être des nombres
  * (virgule ou point décimal) ; une cellule vide devient `null` (« non évaluée »), jamais zéro.
  */
+import { accord } from "../accord.js";
 
 export const COLONNES_SOURCE = ["source", "edition", "page"] as const;
 
@@ -84,7 +85,7 @@ export function validerCatalogueCsv(texte: string, colonnesAttendues?: readonly 
     const { l: ligne, numero } = physiques[i]!;
     const cells = cellules(ligne, sep);
     if (cells.length !== colonnes.length) {
-      refus.push({ ligne: numero, motif: `${cells.length} cellule(s) pour ${colonnes.length} colonne(s).` });
+      refus.push({ ligne: numero, motif: `${accord(cells.length, "cellule")} pour ${accord(colonnes.length, "colonne")}.` });
       continue;
     }
     const valeurs: Record<string, string | number | null> = {};

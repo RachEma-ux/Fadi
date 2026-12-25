@@ -13,6 +13,8 @@ import { WriteFieldset } from "../../components/WriteFieldset";
 import { api, ApiError, type SurfaceTransferView } from "../../lib/api";
 import { appliedCase } from "./ProgrammeCase";
 import { NOMBRES } from "../../lib/i18n";
+import { surfaceLigne } from "@parcours/domain-model";
+import { ouNonEvalue } from "../../lib/non-evalue";
 
 const fmt = (v: number) => v.toLocaleString(NOMBRES, { maximumFractionDigits: 2 });
 
@@ -59,7 +61,8 @@ export function ProgrammeTransferFold({ projectId, onApplied }: { projectId: str
   if (query.data.resolvedExample) return null;
   const a = appliedCase(query.data);
   if (!a) return <p className="h7-callout">Appliquez un cas de la bibliothèque pour proposer un transfert chiffré entre ses fiches d’espaces.</p>;
-  const options = a.spaces.filter((s) => s.quantity > 0);
+  // Une fiche non évaluée n'a pas de surface à donner ni à recevoir.
+  const options = a.spaces.flatMap((s) => { const surface = surfaceLigne(s); return surface !== null && (s.quantity ?? 0) > 0 ? [{ ...s, surface }] : []; });
   const fromId = from ?? options[0]?.id ?? "";
   const busy = preview.isPending || apply.isPending;
   return (
@@ -74,7 +77,7 @@ export function ProgrammeTransferFold({ projectId, onApplied }: { projectId: str
             <select id="h7-from" value={fromId} onChange={(e) => setFrom(e.target.value)}>
               {options.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} · {fmt(s.quantity * s.unitArea)} m²
+                  {s.name} · {fmt(s.surface)} m²
                 </option>
               ))}
             </select>
@@ -85,7 +88,7 @@ export function ProgrammeTransferFold({ projectId, onApplied }: { projectId: str
               <option value="">Choisir</option>
               {options.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} · {fmt(s.quantity * s.unitArea)} m²
+                  {s.name} · {fmt(s.surface)} m²
                 </option>
               ))}
             </select>
@@ -130,8 +133,8 @@ export function ProgrammeTransferFold({ projectId, onApplied }: { projectId: str
                     ).map(([k, label]) => (
                       <tr key={k}>
                         <td>{label}</td>
-                        <td>{fmt(pending.before[k])} m²</td>
-                        <td>{fmt(pending.after[k])} m²</td>
+                        <td>{ouNonEvalue(pending.before[k], (v) => `${fmt(v)} m²`)}</td>
+                        <td>{ouNonEvalue(pending.after[k], (v) => `${fmt(v)} m²`)}</td>
                       </tr>
                     ))}
                   </tbody>

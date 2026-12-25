@@ -4,7 +4,7 @@
  * « déclaré ». Même statut pour le nord. Pur.
  */
 export type StatutValeur = "declaree" | "estimee";
-export const STATUTS_VALEUR: readonly StatutValeur[] = ["declaree", "estimee"];
+export const STATUTS_VALEUR = ["declaree", "estimee"] as const satisfies readonly StatutValeur[];
 export const estStatutValeur = (v: unknown): v is StatutValeur => v === "declaree" || v === "estimee";
 
 /** Longueur maximale du nom d'un système vertical (celle d'un système du point de base). */
@@ -24,6 +24,21 @@ export function lireQualiteAltitude(v: unknown): QualiteAltitude | null {
   if (typeof s !== "string" || s.length > SYSTEME_VERTICAL_MAX || !(statut === null || estStatutValeur(statut))) return null;
   const systemeVertical = s.trim();
   return systemeVertical === "" && statut === null ? null : { systemeVertical, statut };
+}
+
+/**
+ * ±0,00 du projet tel que déclaré dans la Planche. Il est rangé hors du modèle (index des Planches) : l'appelant le donne
+ * aux cotes et aux feuilles, qui le lisent à chaque dessin ; il n'est jamais recopié dans une cote.
+ */
+export interface ZeroProjet extends QualiteAltitude {
+  /** `null` = non déclarée. */
+  readonly altitude: number | null;
+}
+
+/** Altitude lue par une cote ou une feuille : le ±0,00 déclaré, sinon celle de l'Emplacement (projet ancien), dont la qualité est inconnue. */
+export function altitudeLue(zero: ZeroProjet | undefined, emplacement: number | undefined): (QualiteAltitude & { readonly altitude: number }) | null {
+  if (zero && zero.altitude !== null && Number.isFinite(zero.altitude)) return { altitude: zero.altitude, systemeVertical: zero.systemeVertical, statut: zero.statut };
+  return emplacement !== undefined && Number.isFinite(emplacement) ? { altitude: emplacement, systemeVertical: "", statut: null } : null;
 }
 
 export interface AltitudeZero extends QualiteAltitude {

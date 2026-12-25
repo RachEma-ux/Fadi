@@ -11,6 +11,7 @@ import { aireNette } from "../geometrie.js";
 import { pt, TOLERANCE_AIRE_ABS, TOLERANCE_AIRE_REL, type Point2, type SommetParcelle } from "../unites.js";
 
 import { evaluerMursNatifs, lireLignesMursEtBaies, PREUVE_MUR_Q02, signatureMurQ02 } from "./qualification-murs.js";
+import { accord } from "../accord.js";
 
 type Brut = Record<string, unknown>;
 type Paire = [number, number];
@@ -438,9 +439,9 @@ export function importerModeleNatif(jeu: JeuNatif): { modele: ModeleAtelier; rap
 
   lignes.push(
     { famille: "walls", destination: "mur", source: compteurs.walls, cible: cibles.mur, transformations: ["types cloison / mur / absent → définitions cloison / mur / non-type", "exteriorWallIds → exterieur", "lineRef, color, kind → propriétés natif:*"] },
-    { famille: "doors", destination: "porte", source: compteurs.doors, cible: cibles.porte, transformations: ["t → position", "sill → allege", "mark → repere", hotesIntrouvables ? `${hotesIntrouvables} hôte(s) introuvable(s) conservé(s)` : "tous les hôtes trouvés"] },
+    { famille: "doors", destination: "porte", source: compteurs.doors, cible: cibles.porte, transformations: ["t → position", "sill → allege", "mark → repere", hotesIntrouvables ? accord(hotesIntrouvables, "hôte introuvable conservé", "hôtes introuvables conservés") : "tous les hôtes trouvés"] },
     { famille: "windows", destination: "fenetre", source: compteurs.windows, cible: cibles.fenetre, transformations: ["t → position", "sill → allege", "mark → repere"] },
-    { famille: "stairs", destination: "escalier", source: compteurs.stairs, cible: cibles.escalier, transformations: ["occurrences par niveau conservées, stairGroup → groupe", "sourceLevel / targetLevel → niveaux, relation relie", niveauArriveeAbsents ? `${niveauArriveeAbsents} niveau(x) d'arrivée inconnu(s)` : "tous les niveaux d'arrivée trouvés"] },
+    { famille: "stairs", destination: "escalier", source: compteurs.stairs, cible: cibles.escalier, transformations: ["occurrences par niveau conservées, stairGroup → groupe", "sourceLevel / targetLevel → niveaux, relation relie", niveauArriveeAbsents ? accord(niveauArriveeAbsents, "niveau d'arrivée inconnu", "niveaux d'arrivée inconnus") : "tous les niveaux d'arrivée trouvés"] },
     { famille: "columns", destination: "poteau (building.structure)", source: compteurs.columns, cible: cibles.poteau, transformations: ["p → point, shapeId → formeId"] },
     { famille: "rooms", destination: "espace", source: compteurs.rooms, cible: cibles.espace, transformations: ["area → aireDeclaree (provenance prototype)", "relation correspond-a vers les pièces de même code et niveau"] },
     { famille: "paths · room", destination: "piece", source: cibles.piece, cible: cibles.piece, transformations: ["name « CODE · nom » → code, nom"] },

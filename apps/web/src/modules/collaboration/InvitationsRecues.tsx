@@ -14,6 +14,7 @@ import { LOCALE } from "../../lib/i18n";
 import { declenche, propsRaccourci } from "./commandes-collaboration";
 import { IconeCollaboration, RaccourciCollaboration } from "./IconeCollaboration";
 import { rolesLisibles } from "./participants-api";
+import { accord } from "../../lib/i18n/accord";
 
 export const RECEIVED_INVITATIONS_KEY = ["invitations-recues"] as const;
 
@@ -21,7 +22,7 @@ export const RECEIVED_INVITATIONS_KEY = ["invitations-recues"] as const;
 export function noticeApresAcceptation(code: string, work?: { openObservations: number; openTasks: number }): string {
   const base = `Invitation acceptée : vous participez maintenant à ${code}.`;
   if (!work || (!work.openObservations && !work.openTasks)) return `${base} Aucun travail ne vous attend pour l’instant.`;
-  return `${base} Travail en attente : ${work.openObservations} observation(s) dont vous êtes responsable, ${work.openTasks} tâche(s) à faire.`;
+  return `${base} Travail en attente : ${accord(work.openObservations, "observation dont vous êtes responsable", "observations dont vous êtes responsable")}, ${accord(work.openTasks, "tâche à faire", "tâches à faire")}.`;
 }
 
 const date = (iso: string) => new Date(iso).toLocaleDateString(LOCALE);

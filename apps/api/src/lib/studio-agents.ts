@@ -23,6 +23,7 @@ import { db } from "../db/client.js";
 import { studioAgentEvents, studioAgentProposals, studioAgentTokens, users, type StudioAgentEventAction } from "../db/schema.js";
 import { newId } from "./ids.js";
 import { loadProjectAccess } from "./owned-project.js";
+import { pourCompte } from "./position-projet.js";
 import {
   assertAccess, listStudioStudies, notFound, parseStudioEnvelope, readStudioContext, StudioRequestError, studioArchivedRefusal, studioPayloadHash, type StudioScope,
 } from "./studio-commands.js";
@@ -235,12 +236,14 @@ export async function journalAgents(projectId: string, userId: string) {
 
 // ——— Gestionnaires MCP ———
 
-const resultat = async (f: () => Promise<unknown>): Promise<StudioResultatOutilMcp> => {
-  try { return { contenu: (await f()) as object, erreur: false }; }
+/** L'agent d'un compte ne reçoit rien que ce compte ne lirait lui-même : ni position du terrain, ni champ non déclaré. */
+const resultatPour = (ctx: ContexteAgent) => async (f: () => Promise<unknown>): Promise<StudioResultatOutilMcp> => {
+  try { return { contenu: (await pourCompte(ctx.projectId, ctx.userId, await f(), ["studio.ts", "studio-agents.ts"])) as object, erreur: false }; }
   catch (err) { if (err instanceof StudioRequestError) return { contenu: { status: err.status, ...err.body }, erreur: true }; throw err; }
 };
 
 export function gestionnairesMcp(ctx: ContexteAgent, env: NodeJS.ProcessEnv = process.env): StudioGestionnairesMcp {
+  const resultat = resultatPour(ctx);
   return {
     permissions: permissionsAdaptateurMcp(env),
     appelerOutil: async (nom, args) => {
@@ -256,7 +259,7 @@ export function gestionnairesMcp(ctx: ContexteAgent, env: NodeJS.ProcessEnv = pr
           const objets = Array.isArray(args["objets"]) ? (args["objets"] as unknown[]).map(String) : undefined;
           return { study: c.study, variant: c.variant, revisionId: c.revision.id, source: "revision_enregistree", ...emprisesStudioPourAgent(c.revision.document, objets) };
         });
-        case "studio_outils": return resultat(async () => ({ contrat: STUDIO_CONTRACT, outils: studioOutilsRegistrePourAgents() }));
+        case "studio_outils": return { contenu: { contrat: STUDIO_CONTRACT, outils: studioOutilsRegistrePourAgents() }, erreur: false };
         case "studio_proposer_commandes": return resultat(() => proposerCommandes(ctx, args));
         case "studio_etat_proposition": return resultat(async () => ({ proposition: vueProposition(await propositionDe(ctx.projectId, ctx.userId, String(args["propositionId"]))) }));
         default: return { contenu: { error: "outil_inconnu" }, erreur: true };

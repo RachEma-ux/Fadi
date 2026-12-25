@@ -1,7 +1,7 @@
 /**
  * Noyau manifold-3d partagé (Apache-2.0, D-013, MO-4 ; ADR-COMPUTE-01, lot B4) : un seul chargement du module WASM pour
  * toute la page, quel que soit le module qui le demande (Planche de l'Atelier, Planche du Sandbox). Chargé À LA DEMANDE
- * (import dynamique, jamais au chemin d'ouverture), version épinglée dans `package.json`, synchrone une fois initialisé.
+ * (ce module s'importe toujours par import dynamique, jamais au chemin d'ouverture), version épinglée dans `package.json`, synchrone une fois initialisé.
  *
  * Les maillages échangés sont génériques (`MaillageNeutre` : positions, triangles, identifiants de face) : chaque module
  * garde son type de maillage et son adaptateur (`AdaptateurBooleens` de son modèle), qui composent ces primitives. Les
@@ -29,7 +29,12 @@ export interface MaillageManifold {
   readonly facesParTriangle?: number[];
 }
 
+import Module from "manifold-3d";
 import { memoriserSaufEchec } from "./memoire";
+
+// Repère d'exécution du moteur, à garder : sans aucun effet au chargement, Vite réunissait ce morceau à celui d'un petit
+// écran (« morceaux de moins de 8 Ko », vite.config.ts), et la Planche s'ouvrait en attendant tout le moteur.
+globalThis.performance?.mark?.("fadi-moteur-manifold");
 
 let chargement: Promise<ModuleManifold> | null = null;
 
@@ -38,7 +43,6 @@ export { memoriserSaufEchec } from "./memoire";
 /** Charge et initialise manifold-3d une seule fois pour la page ; les demandes suivantes reçoivent le même module. */
 export function chargerManifold(): Promise<ModuleManifold> {
   return memoriserSaufEchec(() => chargement, (p) => { chargement = p; }, async () => {
-    const { default: Module } = await import("manifold-3d");
     const M = await Module();
     M.setup();
     return M;

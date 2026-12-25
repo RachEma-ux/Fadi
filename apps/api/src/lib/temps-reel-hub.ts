@@ -25,6 +25,8 @@ export interface DependancesHub {
   /** Rôle de l'utilisateur sur le projet s'il a le droit `comment`, sinon null (support compris). */
   verifierAcces(projectId: string, userId: string): Promise<ProjectRole | null>;
   chargerSession(sessionId: string): Promise<SessionConnue | null>;
+  /** Titre de la session tel que ce compte peut le lire (écrit par une personne : contrôlé à la lecture). */
+  titrePour(projectId: string, userId: string, titre: string): Promise<string>;
   chargerObjets(variantId: string, revisionId: string): Promise<Set<string> | null>;
   noms(ids: readonly string[]): Promise<Map<string, string>>;
   journaliserPresence(sessionId: string, userId: string, action: "rejoindre" | "quitter"): Promise<void>;
@@ -143,7 +145,8 @@ export class HubTempsReel {
     if (!this.connexions.has(c)) return;
     c.fermee = true;
     this.connexions.delete(c);
-    await this.sortirDeSalle(c);
+    try { await this.sortirDeSalle(c); }
+    catch (e) { this.d.journal("warn", "temps-reel : sortie incomplète", { erreur: e instanceof Error ? e.message : String(e) }); }
   }
 
   /** Battement (RT-D5 § 6) : une connexion qui n'a pas répondu au précédent est coupée. */
@@ -326,7 +329,8 @@ export class HubTempsReel {
     if (!personnes.has(c.userId)) await this.d.journaliserPresence(sessionId, c.userId, "rejoindre");
     const rejeu = depuis === undefined ? null : salle.journal.depuis(depuis, maintenant);
     const participants = await this.participants(salle);
-    this.envoyer(c, { v: 1, type: "etat", session: salle.session, participants, seq: salle.journal.seq, resynchronise: depuis !== undefined && rejeu === null, vue: salle.vue }, false);
+    const titre = await this.d.titrePour(salle.session.projectId, c.userId, salle.session.titre);
+    this.envoyer(c, { v: 1, type: "etat", session: { ...salle.session, titre }, participants, seq: salle.journal.seq, resynchronise: depuis !== undefined && rejeu === null, vue: salle.vue }, false);
     for (const e of rejeu ?? []) {
       const p = projeter(e, c, this.d.maintenant(), salle.objets);
       if (p) this.envoyer(c, p, false);

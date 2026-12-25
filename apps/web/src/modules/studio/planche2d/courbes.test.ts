@@ -79,9 +79,9 @@ describe("Courbes : rendu et extrusion", () => {
       rectangle: null, glissement: false, apercuForme: { id: "apercu", type: "circle", center: { x: 0, y: 0 }, radius: 1 }, sommetsPoses: [{ x: 2, y: 0 }],
       clicsVersPlanche: () => false, surPlanche: () => {}, surSurvol: () => {}, surPointeurBas: () => {}, surPointeurHaut: () => {}, surClicCapture: () => {}, surSelection: () => {},
     }));
-    expect(html).toMatch(/aria-label="Cercle c"[^>]*data-studio-type="circle"[^>]*><circle cx="5" cy="5" r="1">/);
-    expect(html).toMatch(/aria-label="Arc a"[^>]*><path class="studio-ouvert" d="M 2 0 A 2 2 0 0 1 0 2">/);
-    expect(html).toMatch(/aria-label="Polyligne p"[^>]*><path d="M 10 0 L 12 0 L 12 2 A /);
+    expect(html).toMatch(/aria-label="Cercle 1"[^>]*data-studio-type="circle"[^>]*><circle cx="5" cy="5" r="1">/);
+    expect(html).toMatch(/aria-label="Arc 1"[^>]*><path class="studio-ouvert" d="M 2 0 A 2 2 0 0 1 0 2">/);
+    expect(html).toMatch(/aria-label="Polyligne 1"[^>]*><path d="M 10 0 L 12 0 L 12 2 A /);
     expect(html).toContain('data-studio-apercu-forme="circle"');
     expect(html).toContain('data-studio-sommet-pose="0"');
   });

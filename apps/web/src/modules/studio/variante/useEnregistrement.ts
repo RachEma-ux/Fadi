@@ -24,6 +24,7 @@
  * qu'après la confirmation d'au moins un lot par le serveur. Annuler ne porte que sur le brouillon : les changements
  * d'autrui, présents sous les pas reportés, ne s'annulent jamais d'ici.
  */
+import { accord } from "@parcours/atelier-model";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type StudioContext } from "../../../lib/api";
@@ -31,7 +32,8 @@ import { readLastUser, useAuth } from "../../../lib/auth-context";
 import { isNetworkError } from "../../../lib/reachability";
 import { accuserLot, commandesNonEnvoyees, nomsDesCommandes, separerLourdes, enveloppeSuivante, envoiPartiel, planEnvoi, type PlanEnvoi } from "../import/envoi";
 import { appliquerBrouillon, avecPlancher, commandesEnAttente, creerBrouillon, type Brouillon } from "../planche2d/brouillon";
-import { navigateurEnLigne, useConnexion, useRetourEnLigne } from "../hors-ligne/connexion";
+import { enLigne, navigateurEnLigne, useConnexion, useRetourEnLigne } from "../hors-ligne/connexion";
+import { creerRepriseEnvoi } from "../hors-ligne/reprise-envoi";
 import { cleVariante, identifiantsCites, reporterSurTete, restaurerBrouillon, versHorsLigne, type ApercuHorsLigne, type ConflitHorsLigne, type RejetHorsLigne } from "../hors-ligne/persistance";
 import { invalidationsApresEngagement, lectureApplicable } from "./revision-courante";
 import { ecrireBrouillonHorsLigne, memoriserContexte, retirerBrouillonHorsLigne } from "../hors-ligne/stockage";
@@ -176,7 +178,13 @@ export function useEnregistrement(o: OptionsEnregistrement) {
     }
   }
   // Retour du réseau : les enveloppes conservées repartent, mêmes requestId (le serveur reconnaît un rejeu).
-  useRetourEnLigne(() => { setDepuisCache(null); if (envelope.current && !saving.current) setRejouer(n => n + 1); });
+  // Pendant un envoi qui échoue, le retour est noté : l'envoi le reprend en finissant, sinon rien ne repartirait plus
+  // (règle pure et ses cas voisins : hors-ligne/reprise-envoi.ts, E-16 du 22.12).
+  const reprise = useRef(creerRepriseEnvoi());
+  useRetourEnLigne(() => {
+    setDepuisCache(null);
+    if (reprise.current.retourEnLigne({ enveloppe: !!envelope.current, envoiEnCours: saving.current }) === "envoyer") setRejouer(n => n + 1);
+  });
   useEffect(() => {
     if (rejouer > 0 && envelope.current && o.context && o.brouillon && !saving.current && !horsJeu.current) void save();
   }, [rejouer]);
@@ -290,9 +298,11 @@ export function useEnregistrement(o: OptionsEnregistrement) {
           for (const queryKey of invalidationsApresEngagement(plan.envoyes, projectId, studyId, variantId)) void client.invalidateQueries({ queryKey });
           const conflitServeur = e.status === 409;
           setBlocked(conflitServeur || e.status === 403 || e.status === 401);
+          const lots = `${plan.envoyes} ${plan.envoyes < 2 ? "lot" : "lots"} sur ${plan.lots.length} ${plan.envoyes < 2 ? "enregistré" : "enregistrés"}`;
+          const nonEnvoyees = reste.length < 2 ? `${reste.length} commande non envoyée reste` : `Les ${reste.length} commandes non envoyées restent`;
           setError(conflitServeur
-            ? `Enregistrement partiel : ${plan.envoyes} lot(s) sur ${plan.lots.length} enregistré(s), puis une autre révision est devenue la version courante. Les ${reste.length} commande(s) non envoyée(s) restent dans ce brouillon, sur votre dernière révision enregistrée ; recharger la version serveur les perdra.`
-            : `Enregistrement partiel : ${plan.envoyes} lot(s) sur ${plan.lots.length} enregistré(s), la suite est refusée. Les ${reste.length} commande(s) non envoyée(s) restent en attente dans le brouillon, sur la dernière révision enregistrée.`);
+            ? `Enregistrement partiel : ${lots}, puis une autre révision est devenue la version courante. ${nonEnvoyees} dans ce brouillon, sur votre dernière révision enregistrée ; recharger la version serveur ${reste.length < 2 ? "la" : "les"} perdra.`
+            : `Enregistrement partiel : ${lots}, la suite est refusée. ${nonEnvoyees} en attente dans le brouillon, sur la dernière révision enregistrée.`);
           return;
         }
         // Plus d'enveloppe en attente : tous les pas redeviennent annulables.
@@ -322,7 +332,11 @@ export function useEnregistrement(o: OptionsEnregistrement) {
         setError(!navigateurEnLigne() && local.current ? messageAttente(envelope.current ? envelope.current.lots.length - envelope.current.envoyes : 0) : "Confirmation serveur indisponible. Réessayez la même sauvegarde avant de continuer.");
       }
     }
-    finally { saving.current = false; if (o.alive.current) setPending(false); }
+    finally {
+      saving.current = false;
+      if (o.alive.current) setPending(false);
+      if (reprise.current.finEnvoi({ enveloppe: !!envelope.current, enLigne: enLigne(), actif: o.alive.current && !horsJeu.current })) setRejouer(n => n + 1);
+    }
   }
 
   /**
@@ -356,7 +370,7 @@ export function useEnregistrement(o: OptionsEnregistrement) {
     // Revalidation par le modèle sur la nouvelle tête ; les éléments changés des deux côtés sont nommés avant tout report.
     const r = reporterSurTete(tete.revision.document, brouillon.pas, context.revision.document);
     if (!r.ok) { setError(local.current ? "Les commandes en attente ne s’appliquent pas à la nouvelle version courante : le brouillon hors ligne reste conservé pour une résolution manuelle." : "Les commandes en attente ne s’appliquent pas à la nouvelle version courante : le brouillon reste dans cette page pour une résolution manuelle."); return; }
-    if (r.chevauchements.length && !window.confirm(`Élément(s) modifié(s) aussi dans la nouvelle version courante : ${identifiantsCites(r.chevauchements)}. Reporter vos commandes remplacerait ces changements. Reporter quand même ?`)) {
+    if (r.chevauchements.length && !window.confirm(`${r.chevauchements.length < 2 ? "Élément modifié" : "Éléments modifiés"} aussi dans la nouvelle version courante : ${identifiantsCites(r.chevauchements)}. Reporter vos commandes remplacerait ces changements. Reporter quand même ?`)) {
       setError("Report abandonné : rien n’a été modifié. Votre brouillon reste conservé ; rechargez la version serveur ou reportez après vérification.");
       return;
     }
@@ -364,7 +378,7 @@ export function useEnregistrement(o: OptionsEnregistrement) {
     o.surRebase(tete, r.brouillon);
     setConflit(null); setBlocked(false); setError("");
     void client.invalidateQueries({ queryKey: ["studio-revisions", projectId, studyId, variantId] });
-    setInfo(`${commandesEnAttente(r.brouillon).length} commande(s) reportée(s) sur la nouvelle version courante. Vérifiez le dessin, puis enregistrez.`);
+    setInfo(`${accord(commandesEnAttente(r.brouillon).length, "commande reportée", "commandes reportées")} sur la nouvelle version courante. Vérifiez le dessin, puis enregistrez.`);
   }
 
   /**
@@ -398,4 +412,4 @@ const headDe = (e: ApiError): string | null => {
   return b && typeof b.headRevisionId === "string" ? b.headRevisionId : null;
 };
 
-const messageAttente = (n: number) => `Hors ligne : ${n} enveloppe(s) en attente, conservée(s) sur cet appareil. Elles partiront d’elles-mêmes au retour du réseau, avec les mêmes identifiants : rien ne sera enregistré deux fois.`;
+const messageAttente = (n: number) => `Hors ligne : ${accord(n, "enveloppe en attente, conservée", "enveloppes en attente, conservées")} sur cet appareil. ${n < 2 ? "Elle partira d’elle-même" : "Elles partiront d’elles-mêmes"} au retour du réseau, avec les mêmes identifiants : rien ne sera enregistré deux fois.`;

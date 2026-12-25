@@ -1083,6 +1083,66 @@ export const montreDansEtat = (statut: StatutTravaux | undefined, etat: "existan
 /** (Cas 4, C4 étape 5) Options de géométrie d'un outil : l'état affiché du contexte d'outil, s'il y en a un. */
 export const etatOutil = (ctx: { readonly etatTravaux?: "existant" | "projete"; readonly etage?: string }): OptionsGeometrieVisible => ({ ...(ctx.etatTravaux ? { etat: ctx.etatTravaux } : {}), ...(ctx.etage ? { etage: ctx.etage } : {}) });
 
+interface RenduObjet {
+  readonly cle: string;
+  readonly balises: Readonly<Record<Id, unknown>> | undefined;
+  /** Définitions lues par l'objet (la sienne et celles de ses sous-objets), telles qu'elles étaient. */
+  readonly definitions: readonly (readonly [Id, unknown])[];
+  readonly aretes: readonly AreteVisible[];
+  readonly faces: readonly FaceVisible[];
+  readonly centres: readonly CentreVisible[];
+}
+const rendusObjets = new WeakMap<Occurrence, Map<string, RenduObjet>>();
+
+/** Définitions atteintes depuis une occurrence (elle comprise), dans l'ordre du parcours ; `null` au-delà de 32 niveaux. */
+function definitionsLues(m: Modele, oc: Occurrence): (readonly [Id, unknown])[] | null {
+  const r: (readonly [Id, unknown])[] = [];
+  const vues = new Set<Id>();
+  const pile: [Id, number][] = [[oc.definition, 0]];
+  while (pile.length) {
+    const [id, p] = pile.pop()!;
+    if (p > 32) return null;
+    if (vues.has(id)) continue;
+    vues.add(id);
+    const d = m.definitions[id];
+    r.push([id, d]);
+    if (d) for (const s of Object.values(d.contenu.occurrences)) pile.push([s.definition, p + 1]);
+  }
+  return r;
+}
+
+const memesEnregistrements = (a: Readonly<Record<Id, unknown>> | undefined, b: Readonly<Record<Id, unknown>> | undefined): boolean => {
+  if (a === b) return true;
+  const ka = Object.keys(a ?? {});
+  if (ka.length !== Object.keys(b ?? {}).length) return false;
+  return ka.every((k) => b !== undefined && Object.prototype.hasOwnProperty.call(b, k) && b[k] === a![k]);
+};
+
+/**
+ * Rendu d'un objet de la racine : relu s'il a déjà été fait pour la même occurrence (objet inchangé), les mêmes définitions,
+ * les mêmes balises et les mêmes options ; sinon fait par `faire`, puis gardé figé. Le résultat est le même que sans mémoire.
+ */
+function objetDeRacine(m: Modele, oc: Occurrence, cle: string, sortie: { aretes: AreteVisible[]; faces: FaceVisible[]; centres: CentreVisible[] }, faire: () => void): void {
+  const balises = m.annotations?.balises as Readonly<Record<Id, unknown>> | undefined;
+  const definitions = definitionsLues(m, oc);
+  const parCle = rendusObjets.get(oc);
+  const vu = parCle?.get(cle);
+  if (vu && definitions && vu.definitions.length === definitions.length && vu.definitions.every(([id, d], i) => definitions[i]![0] === id && definitions[i]![1] === d) && memesEnregistrements(vu.balises, balises)) {
+    for (const x of vu.aretes) sortie.aretes.push(x);
+    for (const x of vu.faces) sortie.faces.push(x);
+    for (const x of vu.centres) sortie.centres.push(x);
+    return;
+  }
+  const [na, nf, nc] = [sortie.aretes.length, sortie.faces.length, sortie.centres.length];
+  faire();
+  if (!definitions) return;
+  const figer = <T extends object>(xs: T[]): readonly T[] => xs.map((x) => Object.freeze(x));
+  const rendu: RenduObjet = { cle, balises, definitions, aretes: figer(sortie.aretes.slice(na)), faces: figer(sortie.faces.slice(nf)), centres: figer(sortie.centres.slice(nc)) };
+  const m2 = parCle ?? new Map<string, RenduObjet>();
+  m2.set(cle, rendu);
+  rendusObjets.set(oc, m2);
+}
+
 export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): GeometrieVisible {
   const aretes: AreteVisible[] = [];
   const faces: FaceVisible[] = [];
@@ -1208,9 +1268,15 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
       const d = m.definitions[oc.definition];
       // (Cas 2, lot 2) Objet ou balise exclu de l'accrochage : affiché, marqué `horsAccrochage`.
       const exclut = exclu || oc.horsAccrochage === true || (!!oc.balise && !!balises?.[oc.balise]?.horsAccrochage);
-      if (d) parcourir(d.contenu, composer(M, oc.transformation), true, profondeur + 1, oc.materiau ?? materiau, oc.balise ?? balise, [...pile, oc.id], exclut, st, verrouille || verrou(oc.balise));
+      if (!d) continue;
+      const suivre = () => parcourir(d.contenu, composer(M, oc.transformation), true, profondeur + 1, oc.materiau ?? materiau, oc.balise ?? balise, [...pile, oc.id], exclut, st, verrouille || verrou(oc.balise));
+      if (profondeur === 0 && cleObjets !== null) objetDeRacine(m, oc, cleObjets, { aretes, faces, centres }, suivre);
+      else suivre();
     }
   };
+  // Un objet de la racine se relit tel quel d'un dessin à l'autre quand rien de ce qui le rend n'a changé (déplacer un mur ne
+  // refait que ce mur) ; seulement sans contexte ouvert ni isolement, où son rendu ne dépend que de lui.
+  const cleObjets = ouvert.length === 0 && !iso && defOuverte === undefined ? `${o.etat ?? ""}|${o.avecCheminsOccurrences ? 1 : 0}|${o.sourcesDxf ? 1 : 0}` : null;
   parcourir(m.racine, IDENTITE, false, 0, undefined, undefined);
   return { aretes, faces, centres, ...(sousCalepinage.size ? { couvertes: sousCalepinage } : {}) };
 }

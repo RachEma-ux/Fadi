@@ -33,6 +33,12 @@ export {
   studioSubdivisionFermee, studioVolumeSubdivision, validerSurfaceSubdivision,
   type StudioOperationPolyedre, type StudioSubdivision3d, type StudioSurfaceSubdivision,
 } from "./subdivisions.js";
+// IP-4a : ouvrages (volume fermé, nommé et classé à la source) et recherche de leurs superpositions.
+export { SCHEMA_OUVRAGE, STUDIO_CLASSE_NON_CLASSEE, STUDIO_LIMITES_OUVRAGES, validerOuvrage, type StudioOuvrage } from "./ouvrages.js";
+export {
+  STUDIO_SUPERPOSITION, studioSuperpositions,
+  type StudioCorpsFerme, type StudioRechercheSuperpositions, type StudioSuperposition,
+} from "./superpositions.js";
 // Lot G2 (INV-013) : cotes de faces 3D, référencées à deux faces parallèles d’un solide libre.
 export {
   SCHEMA_COTE_FACE, STUDIO_TOLERANCE_FACES, controlerCoteFace, studioCorrespondanceFace, studioFaceExiste, studioPlanFace, studioValeurCoteFace, validerCoteFace,

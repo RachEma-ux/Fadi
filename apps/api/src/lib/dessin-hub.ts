@@ -7,6 +7,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { BORNES_TEMPS_REEL, FERMETURE, LimiteurDebit } from "./temps-reel-protocole.js";
+import type { SignalTempsReel } from "./temps-reel-signaux.js";
 import {
   lireMessageDessin, MESSAGES_ERREUR_DESSIN,
   type CodeErreurDessin, type DroitDessin, type MessageClientDessin, type MessageServeurDessin, type ParticipantDessin,
@@ -96,7 +97,8 @@ export class HubDessin {
     if (!this.connexions.has(c)) return;
     c.fermee = true;
     this.connexions.delete(c);
-    await this.sortir(c);
+    try { await this.sortir(c); }
+    catch (e) { this.d.journal("warn", "dessin : sortie incomplète", { erreur: e instanceof Error ? e.message : String(e) }); }
   }
 
   battement(): void {
@@ -112,6 +114,22 @@ export class HubDessin {
   /** Relecture des droits (compte, projet, participation) de toutes les connexions, ou de celles d'une session. */
   async revalider(sessionId?: string): Promise<void> {
     await Promise.all([...this.connexions].filter((c) => !sessionId || c.salle?.sessionId === sessionId).map((c) => this.revaliderUne(c)));
+  }
+
+  /**
+   * Accès ou compte changé par une route : plus rien n'est diffusé aux connexions concernées avant la relecture de leur
+   * droit, sans attendre la relecture périodique. Une session ne dit pas son projet : un accès changé les relit toutes.
+   */
+  async signal(s: SignalTempsReel): Promise<void> {
+    if (s.type === "studio-revision") return;
+    const cibles = [...this.connexions].filter((c) => s.type === "session-compte" || !s.userId || c.userId === s.userId);
+    for (const c of cibles) c.droitRelu = 0;
+    await Promise.all(cibles.map(async (c) => {
+      // Une relecture déjà partie a pu lire l'ancien droit : elle ne compte pas.
+      if (c.revalidation) await c.revalidation;
+      c.droitRelu = 0;
+      await this.revaliderUne(c);
+    }));
   }
 
   /** Opération enregistrée par la route : annoncée à toute la salle (chacun la relit par HTTP avec son droit). */

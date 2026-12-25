@@ -29,6 +29,7 @@
 import { createHash } from "node:crypto";
 import type { StudioPublicationAuthority } from "../db/schema.js";
 import type { ProjectNeed, ProjectRole } from "./owned-project.js";
+import { accord } from "@parcours/atelier-model";
 
 export type StatutTravail = "brouillon" | "en-revue" | "approuve" | "refuse";
 export type StatutDiffusion = "non-diffuse" | "diffuse" | "retire" | "remplace";
@@ -242,6 +243,13 @@ export interface ManifestePublication {
 export const contenuDe = (m: { contenu?: string } | null | undefined): ContenuPublication =>
   (m?.contenu === "dessin-2d" ? "dessin-2d" : m?.contenu === "dossier-conception" ? "dossier-conception" : "complet");
 /**
+ * L'approbation d'un contenu vaut-elle pour la révision d'un autre dossier (auto-contrôle) ? Un paquet complet montre toute
+ * la révision ; un dessin 2D n'approuve que pour un autre dessin 2D ; un dossier de conception, jamais : il n'approuve que
+ * ses pièces, et rien de la révision à laquelle il est rattaché.
+ */
+export const approuveRevision = (approuve: ContenuPublication, controle: ContenuPublication): boolean =>
+  approuve === "complet" || (approuve === "dessin-2d" && controle === "dessin-2d");
+/**
  * Diffusions qu'une nouvelle diffusion remplace (E.4-06) : celles de MÊME contenu seulement. Un dessin 2D indépendant ne
  * remplace pas un paquet complet de la même variante, et inversement : chacun reste en vigueur pour son contenu.
  * Le contenu d'une ligne est lu sur son manifeste, à défaut sur son paquet (absent des deux : complet).
@@ -304,7 +312,7 @@ export function controlerObservationsBloquantes(m: Pick<ManifestePublication, "c
   if (!ouvertes.length) return null;
   return { status: 409, body: {
     error: "blocking_observation_open", observations: ouvertes.map((o) => ({ issueId: o.issueId, observationId: o.observationId, variantId: o.variantId })),
-    message: `${ouvertes.length} observation(s) bloquante(s) ni résolue(s) ni dérogée(s) : la publication est refusée.`,
+    message: `${accord(ouvertes.length, "observation bloquante ni résolue ni dérogée", "observations bloquantes ni résolues ni dérogées")} : la publication est refusée.`,
   } };
 }
 /** Actions bloquées par une observation bloquante ouverte (le retrait, le refus et l'actualisation restent possibles). */

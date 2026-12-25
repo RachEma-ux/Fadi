@@ -13,7 +13,7 @@
  * immuables ; une application crée des cibles de programme versionnées.
  * « Source » signifie présent dans le fichier, pas confirmé sur le terrain.
  */
-import { PROGRAMME_BUCKET_LABELS, programmeCaseSums, type ProgrammeBucket, type ProgrammeSpace, type ProgrammeSums } from "./programme.js";
+import { NON_EVALUE, PROGRAMME_BUCKET_LABELS, programmeCaseSums, programmePartiel, surfaceLigne, type ProgrammeBucket, type ProgrammeSpace, type ProgrammeSums } from "./programme.js";
 import type { ParcoursFieldValue } from "./parcours.js";
 
 export interface BuildingProfile {
@@ -230,18 +230,21 @@ export function buildProgrammeCase(data: BuildingLibraryData, c: BuildingCase, s
 export interface RepartitionFromCase {
   type: string;
   mode: "cas";
-  baseArea: number;
-  custom: Record<string, number>;
+  baseArea: number | null;
+  custom: Record<string, number | null>;
   caseId: string;
   caseScenario: string;
   caseVersion: number;
   caseTotals: ProgrammeSums;
 }
 
+/** Part (%) d'une famille dans le total : 0 pour un total nul, non évaluée si l'une des deux surfaces l'est. */
+export const ratioDuTotal = (surface: number | null, total: number | null): number | null => (surface === null || total === null ? null : total ? (surface / total) * 100 : 0);
+
 /** `updateRepartition` : la répartition est chargée depuis les fiches espaces, famille par famille — pas un pourcentage arbitraire. */
 export function repartitionFromCase(a: ProgrammeCase): RepartitionFromCase {
   const t = programmeCaseSums(a.spaces);
-  const custom = Object.fromEntries((Object.keys(PROGRAMME_BUCKET_LABELS) as ProgrammeBucket[]).filter((k) => k !== "principal").map((k) => [k, t.total ? (t[k] / t.total) * 100 : 0]));
+  const custom = Object.fromEntries((Object.keys(PROGRAMME_BUCKET_LABELS) as ProgrammeBucket[]).filter((k) => k !== "principal").map((k) => [k, ratioDuTotal(t[k], t.total)]));
   return { type: a.type, mode: "cas", baseArea: t.total, custom, caseId: a.caseId, caseScenario: a.scenarioId, caseVersion: a.revision, caseTotals: t };
 }
 
@@ -256,10 +259,14 @@ export function draftProgrammeTexts(data: BuildingLibraryData, c: BuildingCase, 
   const t = programmeCaseSums(s.spaces);
   const p = c.profile;
   const fmt = fmtLib;
+  const surf = (v: number | null) => (v === null ? NON_EVALUE : `${fmt(v, 3)} m²`);
   const labels = PROGRAMME_BUCKET_LABELS;
   const header = `[EXEMPLE / HYPOTHÈSE · ${c.title} · ${s.label} · V${data.version}]`;
-  const spaceText = s.spaces.map((x) => `${x.id} · ${x.name} : ${x.quantity} × ${x.unitArea} = ${fmt(x.quantity * x.unitArea, 3)} m² ; ${labels[x.bucket] ?? labels.supportAutres} ; ${x.capacity || "capacité à préciser"}`).join("\n");
-  const area = `Programme ${fmt(t.programme, 3)} m² = principaux ${fmt(t.principal, 3)} + support/circulations ${fmt(t.support, 3)}. ${t.parois ? "Parois séparées " + fmt(t.parois, 3) + " m²" : "Parois / gaines non chiffrées (0 m² alloué)"} ; total de travail ${fmt(t.total, 3)} m². Ni surface réglementaire, ni emprise.`;
+  const spaceText = s.spaces.map((x) => `${x.id} · ${x.name} : ${x.quantity ?? NON_EVALUE} × ${x.unitArea ?? NON_EVALUE} = ${surf(surfaceLigne(x))} ; ${labels[x.bucket] ?? labels.supportAutres} ; ${x.capacity || "capacité à préciser"}`).join("\n");
+  const partiel = programmePartiel(s.spaces);
+  const connu = partiel ? ` (partiel : ${partiel.nonEvalues} non évalué${partiel.nonEvalues < 2 ? "" : "s"}, ${fmt(partiel.sommes.programme, 3)} m² connus hors parois)` : "";
+  const val = (v: number | null) => (v === null ? NON_EVALUE : fmt(v, 3));
+  const area = `Programme ${surf(t.programme)}${connu} = principaux ${val(t.principal)} + support/circulations ${val(t.support)}. ${t.parois === null ? "Parois séparées non évaluées" : t.parois ? "Parois séparées " + fmt(t.parois, 3) + " m²" : "Parois / gaines non chiffrées (0 m² alloué)"} ; total de travail ${surf(t.total)}. Ni surface réglementaire, ni emprise.`;
   const adj = c.adjacencies.map(([a, b, r, d]) => `${a} ↔ ${b} : ${LIBRARY_RELATION_LABELS[r] ?? r} · ${d}`).join("\n");
   const hyp = c.hypotheses.map((x) => `${x.id} : ${x.value}`).join("\n");
   const objectives = p.performance.map((x) => `${x[0]} : ${x[1]} ; ${x[2]} ; ${x[3]}`).join("\n");
@@ -453,15 +460,14 @@ export function mergeGeneratedTexts(
   return { business: out, generated, conflicts };
 }
 
-/** `editSpace` : adaptation d'une ligne du programme appliqué (quantité entière ou surface unitaire), statut « hypothèse », révision avancée. */
+/** `editSpace` : adaptation d'une ligne du programme appliqué (quantité entière ou surface unitaire ; vide = non évaluée, jamais zéro), statut « hypothèse », révision avancée. */
 export function editProgrammeSpace(a: ProgrammeCase, spaceId: string, key: "quantity" | "unitArea", value: unknown, now: string): ProgrammeCase {
   const next = clone(a);
   const s = next.spaces.find((x) => x.id === spaceId);
   if (!s) throw new Error("Espace inconnu");
   if (key !== "quantity" && key !== "unitArea") throw new Error("Champ de surface interdit");
-  if (String(value ?? "").trim() === "") throw new Error("Saisie vide : utilisez une valeur ou conservez la donnée existante.");
-  const n = Number(value);
-  if (!Number.isFinite(n) || n < 0 || n > 100000 || (key === "quantity" && !Number.isInteger(n))) throw new Error("Quantité entière et surface ≥ 0 attendues (limite de sécurité 100 000).");
+  const n = String(value ?? "").trim() === "" ? null : Number(value);
+  if (n !== null && (!Number.isFinite(n) || n < 0 || n > 100000 || (key === "quantity" && !Number.isInteger(n)))) throw new Error("Quantité entière et surface ≥ 0 attendues (limite de sécurité 100 000).");
   s[key] = n;
   s.status = "hypothese";
   s.source = "Saisie projet · " + now;
@@ -528,6 +534,8 @@ export function roomSketchSvg(s: BuildingScenario, roomIndex: number, widthInput
   if (!r) return "";
   const fmt = fmtLib;
   const width = Math.max(0.5, Number(widthInput) || 4);
+  // Sans surface unitaire, la profondeur ne se calcule pas : aucun gabarit n'est dessiné.
+  if (r.unitArea === null) return "";
   const depth = r.unitArea / width;
   const scale = Math.min(430 / Math.max(width, 1), 350 / Math.max(depth, 1));
   const x = 120;
@@ -560,7 +568,7 @@ export function programmeCsv(c: Pick<BuildingCase, "title" | "type" | "subtype">
   };
   const rows: unknown[][] = [
     ["Cas", "Scénario", "ID", "Type", "Sous-type", "Espace", "Famille", "Quantité", "Surface_unitaire_m2", "Surface_totale_m2", "Capacité", "Statut", "Source", "Niveau"],
-    ...s.spaces.map((x) => [c.title, s.label, x.id, c.type, c.subtype, x.name, PROGRAMME_BUCKET_LABELS[x.bucket] ?? x.bucket, x.quantity, x.unitArea, x.unitArea * x.quantity, x.capacity, LIBRARY_SPACE_STATUS_LABELS[String(x.status)] ?? x.status, x.source, x.level || ""]),
+    ...s.spaces.map((x) => [c.title, s.label, x.id, c.type, c.subtype, x.name, PROGRAMME_BUCKET_LABELS[x.bucket] ?? x.bucket, x.quantity ?? NON_EVALUE, x.unitArea ?? NON_EVALUE, surfaceLigne(x) ?? NON_EVALUE, x.capacity, LIBRARY_SPACE_STATUS_LABELS[String(x.status)] ?? x.status, x.source, x.level || ""]),
   ];
   return "﻿" + rows.map((r) => r.map(safe).join(";")).join("\r\n");
 }
@@ -571,7 +579,8 @@ export function programmeCsv(c: Pick<BuildingCase, "title" | "type" | "subtype">
 export interface HarmonyRoomRecord {
   type?: string;
   programmeSpaceId?: string;
-  programmeTargetArea?: number;
+  /** `null` : cible non évaluée. */
+  programmeTargetArea?: number | null;
   programmeCaseId?: string;
   [k: string]: unknown;
 }
@@ -598,7 +607,7 @@ export function linkProgrammeRoom(
   const rooms = clone(roomData);
   if (options.remove) {
     next.roomLinks[spaceId] = (next.roomLinks[spaceId] ?? []).filter((x) => x !== roomId);
-    const rd = rooms[roomId];
+    const rd = Object.hasOwn(rooms, roomId) ? rooms[roomId] : undefined;
     if (rd?.programmeSpaceId === spaceId) {
       delete rd.programmeSpaceId;
       delete rd.programmeTargetArea;
@@ -608,10 +617,11 @@ export function linkProgrammeRoom(
     if (!options.roomExists) throw new Error("Zone absente du modèle");
     if (Object.entries(next.roomLinks).some(([id, arr]) => id !== spaceId && arr.includes(roomId))) throw new Error("Zone déjà affectée à une autre ligne");
     next.roomLinks[spaceId] = [...new Set([...(next.roomLinks[spaceId] ?? []), roomId])];
-    const rd = (rooms[roomId] ??= {});
+    const rd: HarmonyRoomRecord = Object.hasOwn(rooms, roomId) ? rooms[roomId]! : {};
+    Object.defineProperty(rooms, roomId, { value: rd, enumerable: true, configurable: true, writable: true });
     if ((!rd.type || rd.type === "auto") && space.harmonyType) rd.type = space.harmonyType;
     rd.programmeSpaceId = spaceId;
-    rd.programmeTargetArea = space.quantity * space.unitArea;
+    rd.programmeTargetArea = surfaceLigne(space);
     rd.programmeCaseId = a.caseId;
   }
   next.updated = options.now;
@@ -621,7 +631,7 @@ export function linkProgrammeRoom(
 
 /** Une ligne du tableau « Programme ↔ modèle dessiné » : zones liées, surface dessinée, écart, zones encore disponibles. */
 export interface ProgrammeModelLinkRow {
-  space: { id: string; name: string; target: number; role: string };
+  space: { id: string; name: string; target: number | null; role: string };
   linked: { id: string; levelName: string; name: string; area: number }[];
   /** Liaisons dont la zone n'est plus dans le modèle (jamais effacées en silence). */
   missing: string[];
@@ -640,8 +650,8 @@ export function programmeModelLinks(a: ProgrammeCase, rooms: readonly { id: stri
       const linked = ids.map((id) => rooms.find((r) => r.id === id)).filter((r): r is (typeof rooms)[number] => !!r).map((r) => ({ id: r.id, levelName: r.levelName, name: r.name, area: r.area }));
       const area = linked.reduce((n, r) => n + r.area, 0);
       const options = rooms.filter((r) => !Object.entries(links).some(([sid, arr]) => sid !== s.id && arr.includes(r.id)) && !ids.includes(r.id)).map((r) => ({ id: r.id, levelName: r.levelName, name: r.name, area: r.area }));
-      const target = s.unitArea * s.quantity;
-      return { space: { id: s.id, name: s.name, target, role: s.role }, linked, missing: ids.filter((id) => !rooms.some((r) => r.id === id)), drawnArea: linked.length ? area : null, delta: linked.length ? area - target : null, options };
+      const target = surfaceLigne(s);
+      return { space: { id: s.id, name: s.name, target, role: s.role }, linked, missing: ids.filter((id) => !rooms.some((r) => r.id === id)), drawnArea: linked.length ? area : null, delta: linked.length && target !== null ? area - target : null, options };
     });
 }
 
@@ -670,8 +680,9 @@ export interface SurfaceTransfer {
   to: string;
   amount: number;
   reason: string;
-  before: { from: number; to: number; total: number };
-  after: { from: number; to: number; total: number };
+  /** `total` : non évalué quand une autre fiche l'est ; le transfert ne le change pas. */
+  before: { from: number; to: number; total: number | null };
+  after: { from: number; to: number; total: number | null };
 }
 
 /** `previewTransfer` : deux fiches distinctes, une surface positive disponible, une justification (8 caractères). */
@@ -679,7 +690,10 @@ export function previewSurfaceTransfer(a: ProgrammeCase, projectId: string, from
   const s = a.spaces.find((x) => x.id === from);
   const t = a.spaces.find((x) => x.id === to);
   const n = Number(amount);
-  if (!s || !t || from === to || !(s.quantity > 0) || !(t.quantity > 0) || !Number.isFinite(n) || n <= 0 || n > s.quantity * s.unitArea) {
+  const de = s ? surfaceLigne(s) : null;
+  const vers = t ? surfaceLigne(t) : null;
+  if (s && t && (de === null || vers === null)) throw new Error("Transfert impossible : la surface d’une des deux fiches n’est pas évaluée.");
+  if (!s || !t || de === null || vers === null || from === to || !(s.quantity! > 0) || !(t.quantity! > 0) || !Number.isFinite(n) || n <= 0 || n > de) {
     throw new Error("Deux fiches distinctes et une surface positive disponible sont nécessaires.");
   }
   if (String(reason ?? "").trim().length < 8) throw new Error("Justifiez le transfert et ses conséquences.");
@@ -692,17 +706,17 @@ export function previewSurfaceTransfer(a: ProgrammeCase, projectId: string, from
     to,
     amount: n,
     reason: String(reason).trim(),
-    before: { from: s.quantity * s.unitArea, to: t.quantity * t.unitArea, total },
-    after: { from: s.quantity * s.unitArea - n, to: t.quantity * t.unitArea + n, total },
+    before: { from: de, to: vers, total },
+    after: { from: de - n, to: vers + n, total },
   };
 }
 
 /** `applyTransfer` : les deux surfaces unitaires sont recalculées (`editSpace`), le total du programme est inchangé, la géométrie aussi. */
-export function applySurfaceTransfer(a: ProgrammeCase, projectId: string, t: SurfaceTransfer, hashOf: (v: unknown) => string, now: string): { programmeCase: ProgrammeCase; total: number } {
+export function applySurfaceTransfer(a: ProgrammeCase, projectId: string, t: SurfaceTransfer, hashOf: (v: unknown) => string, now: string): { programmeCase: ProgrammeCase; total: number | null } {
   if (!t || t.projectId !== projectId || t.hash !== hashOf(a.spaces)) throw new Error("Le programme a changé. Recalculez la comparaison.");
   const s = a.spaces.find((x) => x.id === t.from);
   const r = a.spaces.find((x) => x.id === t.to);
-  if (!s || !r) throw new Error("Deux fiches distinctes et une surface positive disponible sont nécessaires.");
+  if (!s?.quantity || !r?.quantity) throw new Error("Deux fiches distinctes et une surface positive disponible sont nécessaires.");
   const sArea = t.after.from / s.quantity;
   const tArea = t.after.to / r.quantity;
   const step1 = editProgrammeSpace(a, s.id, "unitArea", sArea, now);

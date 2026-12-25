@@ -1,5 +1,20 @@
 # État — Studio
 
+## Groupe C — Planche et recettes · 2026-12-22 (heure suisse 20:25)
+
+PR du groupe C (`claude/project-thread-1sgn9b-groupe-c6`), sur main `d9a40c72`.
+
+- **Implémenté.** Lots Planche relus favorables (voir la description de la PR), recettes ajustées.
+- **Vérifié localement.** Types (tous les espaces), chargement de toutes les recettes, contrôle des régressions (dérogation a10 voulue), recettes Planche serveur, Caler la texture, ±0,00, jalons, appareils, à plusieurs, anglais des outils, test de la préproduction (285/285).
+
+## Position et membres — lectures selon le droit d'export · 2026-12-22 (heure suisse 18:00)
+
+PR #915 (`claude/project-thread-yrmaee`), sur le groupe B (#914).
+
+- **Implémenté.** Garde des réponses par déclaration, écritures d'un Concepteur sans export, mise à jour depuis la Planche et aperçu de fusion, canal de dessin.
+- **Vérifié localement.** Types, modèles, suite API sans base, construction, recettes `position-membres`, `projet-contenus`, `studio06-publier` et `studio-import-planche`.
+- **Non vérifié.** CI complète et suites DB-3 (CI seulement).
+
 ## Groupe B — Mise à jour depuis la Planche, Studio 05, façade P.118 · 2026-12-22 (heure suisse 16:30)
 
 PR #914 (`claude/project-thread-1sgn9b-groupe-b3`), sur le groupe A (#913).

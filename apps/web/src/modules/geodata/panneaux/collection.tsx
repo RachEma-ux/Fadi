@@ -7,7 +7,7 @@
  * Les opérations sur la liste sont celles, pures, du modèle (`ajouterCarte`, `retirerCarte`, `deplacerCarte`).
  */
 import { useEffect, useRef, useState } from "react";
-import { ajouterCarte, deplacerCarte, retirerCarte, titreCollectionValide, type CarteDeCollection } from "@parcours/geodata-model";
+import { ajouterCarte, deplacerCarte, retirerCarte, titreCollectionValide, type CarteDeCollection, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type CarteRecue, type CollectionDetail, type CollectionRecue } from "../client";
 import { useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
 
@@ -26,7 +26,7 @@ export function useCollection() {
   // modification faite entre-temps ; une réponse ne s'applique qu'à la collection qu'elle concerne.
   const [enCours, setEnCours] = useState(false);
   // Un double clic arrive avant que le bouton ne soit bloqué : une seule demande part, et la renvoyer ne crée pas de double.
-  const creation = useUnSeulEnvoi();
+  const creation = useUnSeulEnvoi("geodata.collection");
   const occupe = async <T,>(f: () => Promise<T>): Promise<T> => { setEnCours(true); try { return await f(); } finally { setEnCours(false); } };
   const ids = (c: CollectionOuverte) => c.cartes.map((x) => x.id);
   return {
@@ -111,7 +111,7 @@ export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollectio
             {liste?.map((k) => (
               <li key={k.id} className="gd-carte-couche">
                 <strong translate="no">{k.nom}</strong>
-                <p className="gd-discret">{`${k.cartes} carte(s)`}{k.description ? <> · <span translate="no">{k.description}</span></> : null}</p>
+                <p className="gd-discret">{accord(k.cartes, "carte")}{k.description ? <> · <span translate="no">{k.description}</span></> : null}</p>
                 <button type="button" onClick={() => void agir(async () => { await etat.ouvrir(k.id); p.onMode("ouverte"); }, `Collection « ${k.nom} » ouverte.`)} data-gd-collection-ouvrir={k.id}>Ouvrir</button>
               </li>
             ))}

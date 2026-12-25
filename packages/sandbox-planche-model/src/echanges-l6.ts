@@ -18,6 +18,7 @@ import { ajouterCourbeControlee, ajouterSegments, ajouterTriangles, grouper, gro
 import { SEGMENTS_LIBRE_MAX, bezierDeSpline, echantillonner, segmentsMinimum, type AncreBezier, type ControleCourbe } from "./courbes-libres.js";
 import { sha256Hex } from "./empreinte.js";
 import type { ExportMaillage } from "./echanges.js";
+import type { DecoupeNonFaiteIfc, MotifDecoupeIfc } from "./decoupes-ifc.js";
 import type { LectureIfc, ObjetIfc } from "./echanges-ifc-lecture.js";
 import type { OrigineIfc } from "./origine-ifc.js";
 import { scellerImportIfc } from "./preuve-ouvrage.js";
@@ -61,6 +62,8 @@ export interface RapportEchange {
   readonly lignes: readonly LigneRapport[];
   /** Représentations non lues, avec l'objet qui les portait (import IFC). */
   readonly nonLues: readonly { readonly classe: string; readonly objet: string }[];
+  /** (LOD-V) Vides déclarés et non percés, objet par objet (import IFC) ; absent = aucun. */
+  readonly vides?: readonly DecoupeNonFaiteIfc[];
   /** Unité source et repère du résultat à l'import, unité et repère écrits à l'export. */
   readonly unite?: string;
   readonly repere?: string;
@@ -91,6 +94,17 @@ const LIBELLES_LIGNES: Readonly<Record<CleLigneRapport, string>> = {
 
 const ligne = (cle: CleLigneRapport, ecrits: number | null, omis: number | null = null, approches: number | null = null, refuses: number | null = null): LigneRapport => ({ cle, ecrits, omis, approches, refuses });
 
+const MOTIFS_DECOUPE_TEXTE: Readonly<Record<MotifDecoupeIfc, string>> = {
+  "contour-illisible": "contour du trou non suivi",
+  "operation-non-calculee": "découpe d'un autre logiciel non calculée",
+  "ouverture-sans-forme": "ouverture sans forme dans le fichier",
+  "ouverture-illisible": "forme de l'ouverture non lue",
+  "corps-non-ferme": "corps de l'objet non fermé",
+  "sans-contact": "ouverture hors de l'objet",
+  "moteur-absent": "calcul des découpes non chargé",
+  "limite-atteinte": "limite de temps de l'import atteinte",
+};
+
 /** Texte du rapport joint au fichier (document produit : écrit en français, non traduit). */
 export function texteRapport(r: RapportEchange): string {
   const sens = r.sens === "import" ? "Import" : r.sens === "export" ? "Export" : "Collage";
@@ -110,6 +124,10 @@ export function texteRapport(r: RapportEchange): string {
   if (r.nonLues.length) {
     sortie.push("", "Représentations non lues (objets non importés ou importés en partie) :");
     for (const n of r.nonLues) sortie.push(`- ${n.classe} : ${n.objet}`);
+  }
+  if (r.vides?.length) {
+    sortie.push("", "Trous et ouvertures non percés (volume de l'objet non évalué) :");
+    for (const v of r.vides) sortie.push(`- ${v.nom} (${v.classe}) : ${v.nombre} vide(s), ${MOTIFS_DECOUPE_TEXTE[v.motif]}`);
   }
   sortie.push("", "Aucune valeur absente n'est remplacée.");
   return `${sortie.join("\n")}\n`;
@@ -167,12 +185,16 @@ export const MAX_TRIANGLES_OBJET_IFC = 1500;
 export interface DonneesIfc {
   readonly globalId: string | null;
   readonly classe: string;
+  /** Palier : IfcSlab de PredefinedType LANDING ; absent pour un import antérieur au lot IP-4b. */
+  readonly predefini?: "LANDING";
   readonly etage: string | null;
   /** Classe et contenants lus dans le fichier ; absent pour un import antérieur au 22 décembre 2026. */
   readonly origine?: OrigineIfc;
   readonly proprietes: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** (F16, lot 2) Type IFC de chaque valeur lue ; absent pour un import antérieur (valeurs réécrites en texte). */
   readonly types?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** (LOD-V) Vides déclarés et non percés : le volume de l'objet n'est pas évalué ; absent = aucun. */
+  readonly decoupesNonFaites?: number;
 }
 
 export const CLE_DONNEES_IFC = "ifc";
@@ -224,11 +246,11 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
     }
     total += tris.length;
     const r = ajouterTriangles(courant, tris);
-    const donnees: DonneesIfc = { globalId: o.globalId, classe: o.classe, etage: o.etage, origine: o.origine, proprietes: o.proprietes, ...(Object.keys(o.typesProprietes).length > 0 ? { types: o.typesProprietes } : {}) };
+    const donnees: DonneesIfc = { globalId: o.globalId, classe: o.classe, ...(o.predefini ? { predefini: o.predefini } : {}), etage: o.etage, origine: o.origine, proprietes: o.proprietes, ...(Object.keys(o.typesProprietes).length > 0 ? { types: o.typesProprietes } : {}), ...(o.decoupesNonFaites ? { decoupesNonFaites: o.decoupesNonFaites } : {}) };
     const g = grouper(r.modele, r.rapport.crees, { nom: nomObjet, genre: "groupe", donnees: { [CLE_DONNEES_IFC]: { ...donnees } } });
     courant = g.modele;
     poses.push({ id: g.occurrence, o });
-    if (o.approche || o.nonLues.length > 0) approches++;
+    if (o.approche || o.nonLues.length > 0 || o.decoupesNonFaites) approches++;
     else exacts++;
   }
   // Rangement : étage (ordre des altitudes déclarées), puis classe (ordre alphabétique).
@@ -279,7 +301,7 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
     fichier,
     date,
     lignes: [
-      ligne("objets", exacts, lu.ouvertures + omisLimite, approches, refuses),
+      ligne("objets", exacts, Math.max(0, lu.ouvertures - lu.ouverturesPercees) + omisLimite, approches, refuses),
       ligne("triangulation", lu.lues.triangulation),
       ligne("faces-polygonales", lu.lues["faces-polygonales"]),
       ligne("extrusion", lu.lues.extrusion),
@@ -287,6 +309,7 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
       ligne("non-lues", null, null, null, nonLues.length),
     ],
     nonLues,
+    ...(lu.decoupesNonFaites.length ? { vides: lu.decoupesNonFaites } : {}),
   };
   return { modele: courant, rapport, arbre, occurrence };
 }

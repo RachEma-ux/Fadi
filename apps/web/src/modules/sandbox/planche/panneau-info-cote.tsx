@@ -4,7 +4,7 @@
  * orphelines. Composant React pur : il reçoit le modèle et des rappels ; la Planche applique les opérations.
  */
 import { useEffect, useState } from "react";
-import { type Cote, type DirectionCote, type Id, type Modele, controlerCotes, formaterPlage, lirePlage, pointsCote, reglagesDe, texteCote, valeurCote, valeurPleine } from "@parcours/sandbox-planche-model";
+import { type Cote, type DirectionCote, type Id, type Modele, controlerCotes, formaterPlage, lirePlage, pointsCote, reglagesDe, texteCote, valeurCote, valeurPleine, type ZeroProjet } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
@@ -16,7 +16,7 @@ export interface ActionsInfoCote {
   selectionnerCotes(ids: readonly Id[]): void;
 }
 
-export function PanneauInfoCote({ modele, id, lecture, separateur, precision, actions }: { modele: Modele; id: Id; lecture: boolean; separateur: "." | ","; precision: number; actions: ActionsInfoCote }) {
+export function PanneauInfoCote({ modele, id, lecture, separateur, precision, zero, actions }: { modele: Modele; id: Id; lecture: boolean; zero?: ZeroProjet; separateur: "." | ","; precision: number; actions: ActionsInfoCote }) {
   const c: Cote | undefined = modele.annotations?.cotes[id];
   const [valeur, setValeur] = useState("");
   const [plage, setPlage] = useState("");
@@ -29,8 +29,8 @@ export function PanneauInfoCote({ modele, id, lecture, separateur, precision, ac
   if (!c) return <p className="inspecteur-aide">{t("planche.info.aucune")}</p>;
   const r = reglagesDe(modele);
   const p = pointsCote(modele, c);
-  const v = valeurCote(modele, c);
-  const affichee = texteCote(modele, c, precision, separateur);
+  const v = valeurCote(modele, c, zero);
+  const affichee = texteCote(modele, c, precision, separateur, undefined, zero);
   const styles = Object.values(r.stylesCote ?? {});
   const orphelines = controlerCotes(modele, precision).orphelines;
   const hors = c.genre === "lineaire" && v !== null && c.plage && ((c.plage.min !== undefined && v < c.plage.min - 1e-9) || (c.plage.max !== undefined && v > c.plage.max + 1e-9));

@@ -7,11 +7,14 @@
  * - B ouvre la variante depuis son compte : origine (« jalon « Esquisse » ») et jalon « Variante 1 » (même empreinte)
  *   présents ; la consultation du jalon relit son contenu du serveur (aucune copie locale) ;
  * - B pose un jalon « Retour B » ; A, en revenant sur la variante, voit les deux jalons (registres réunis, rien perdu) ;
+ * - (22.12.2026) un jalon lourd (plus de 256 Ko) arrive sur le compte et se relit sur B ; un jalon que le compte refuse le
+ *   dit dans « Versions et jalons », et repart à la réouverture de la Planche ;
  * - aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-jalons-compte node apps/web/e2e/planche-jalons-compte.mjs
  */
-import { mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
@@ -198,6 +201,48 @@ try {
   const jalonsA2 = await A.jalons();
   check("A : les deux jalons (« Retour B » et « Variante 1 »), rien perdu", JSON.stringify(jalonsA2) === JSON.stringify(jalonsB2), JSON.stringify(jalonsA2));
   await pageA.screenshot({ path: `${OUT}/a-jalons-reunis.png` });
+
+  // ——— Jalon lourd : refusé, il le dit ; accepté, il se relit sur l'autre appareil.
+  const sort = (page, nom) => page.locator("[data-planche-versions-jalon]").filter({ has: page.locator("b", { hasText: nom }) }).locator("[data-planche-versions-sort]");
+  check("aucun avis tant que les jalons sont sur le compte", (await pageA.locator("[data-planche-versions-sort]").count()) === 0);
+  await A.vue.focus();
+  await pageA.keyboard.press("Alt+F1");
+  const natif = pageA.locator("[data-planche-natif-exporter]");
+  await natif.waitFor();
+  const [d] = await Promise.all([pageA.waitForEvent("download"), natif.click()]);
+  const planche = JSON.parse(readFileSync(await d.path(), "utf8"));
+  const lourd = JSON.parse(planche.modele);
+  const vide = Object.fromEntries(Object.keys(lourd.modele.racine).map((k) => [k, {}]));
+  lourd.modele.definitions.releve = { id: "releve", nom: "Relevé", genre: "composant", contenu: vide, description: '"'.repeat(3 * 1024 * 1024) };
+  const texte = JSON.stringify(lourd);
+  const [choix] = await Promise.all([pageA.waitForEvent("filechooser"), pageA.locator("[data-planche-natif-importer]").click()]);
+  await choix.setFiles({ name: "lourd.planche", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ ...planche, nom: "Relevé lourd", empreinte: createHash("sha256").update(texte, "utf8").digest("hex"), modele: texte }), "utf8") });
+  await pageA.waitForFunction(() => !!window.fadiPlanche.modele().definitions.releve);
+  const lourdNom = await A.nomCourant();
+  const refuser = (route) => (route.request().method() === "PUT" ? route.fulfill({ status: 413, contentType: "application/json", body: '{"error":"payload_too_large"}' }) : route.continue());
+  await pageA.route("**/sandbox/planches/*/jalons/*", refuser);
+  await A.poserJalon("Relevé complet");
+  await sort(pageA, "Relevé complet").waitFor();
+  const avis = (await sort(pageA, "Relevé complet").textContent()) ?? "";
+  check("A : le jalon refusé le dit", avis === "Trop lourd pour votre compte : gardé dans ce navigateur seulement.", avis);
+  await pageA.screenshot({ path: `${OUT}/a-jalon-refuse.png` });
+  await pageA.unroute("**/sandbox/planches/*/jalons/*", refuser);
+  const lourdId = await attendre(async () => (await api("/sandbox/planches"))?.planches.find((p) => p.nom === lourdNom)?.id ?? null, "Planche lourde sur le serveur");
+  await A.ouvrir("brouillon");
+  await A.ouvrir(lourdId);
+  await attendre(async () => ((await api(`/sandbox/planches/${lourdId}/versions`))?.jalons.length === 1), "jalon lourd sur le serveur");
+  await A.versions();
+  await sort(pageA, "Relevé complet").waitFor({ state: "detached" });
+  check("A : Planche rouverte, le jalon lourd est parti sur le compte et l'avis disparaît", (await A.jalons()).length === 1);
+  await pageB.reload();
+  await B.ouvrirPlanche();
+  await B.ouvrir(lourdId, true);
+  await B.versions();
+  await B.choisirJalon("Relevé complet");
+  await B.deuxTemps("g");
+  await B.racine.locator("[data-planche-consultation]").waitFor();
+  const lu = await pageB.evaluate(() => window.fadiPlanche.modele().definitions.releve?.description.length ?? 0);
+  check("B : le jalon lourd se relit en entier depuis le compte", lu === 3 * 1024 * 1024, `${lu} caractères`);
 } catch (e) {
   check("déroulé de la recette", false, e instanceof Error ? e.message : String(e));
 }

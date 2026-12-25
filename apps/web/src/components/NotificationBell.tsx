@@ -11,13 +11,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, type NotificationItem } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
-import { useProjectAccess, lockedHint, READ_ONLY_HINT } from "../lib/access";
+import { useProjectAccess, lockedHint, messageLecture } from "../lib/access";
 import { LOCALE } from "../lib/i18n";
 import { useDossierQueries, denied, dateLabel } from "../modules/accueil/dossier-data";
 import { useDossierSync } from "../modules/accueil/use-dossier-sync";
 import { dossierAlerts, type DossierAlert, type DossierAlertCommand } from "../modules/accueil/dossier-alerts";
 import { cheminVarianteStudio } from "../modules/studio/routes-studio";
 import { NOTIFICATION_KIND_LABEL as KIND_LABEL } from "./notification-kinds";
+import { accord } from "../lib/i18n/accord";
 
 /** Clé de cache des préférences de notification, partagée avec Paramètres. */
 export const NOTIFICATION_PREFERENCES_KEY = ["preferences", "notifications"] as const;
@@ -61,7 +62,7 @@ function ScopedBell({ projectId }: { projectId: string }) {
     projectAvailable: !!project && !denied(queries.project.error),
     accessKnown: access.known,
     canWrite: access.canWrite,
-    accessReason: access.lock && !access.holdsLock && access.mayEdit ? lockedHint(access.lock) : READ_ONLY_HINT,
+    accessReason: access.lock && !access.holdsLock && access.mayEdit ? lockedHint(access.lock) : messageLecture(access),
     projectReadFailed: queries.project.isError,
     projectLastRead: queries.project.dataUpdatedAt ? dateLabel(queries.project.dataUpdatedAt) : undefined,
     localSaveFailed: !!sync.localSaveError,
@@ -132,7 +133,7 @@ function BellView({
   const unread = items.filter((n) => n.unread).length;
   const active = alerts.length;
   const total = unread + active;
-  const ariaLabel = active > 0 ? "Notifications : " + unread + " non lue(s), " + active + " alerte(s) du dossier" : unread > 0 ? "Notifications : " + unread + " non lue(s)" : "Notifications";
+  const ariaLabel = active > 0 ? `Notifications : ${accord(unread, "non lue", "non lues")}, ${accord(active, "alerte du dossier", "alertes du dossier")}` : unread > 0 ? `Notifications : ${accord(unread, "non lue", "non lues")}` : "Notifications";
 
   useEffect(() => {
     if (!open) return;
@@ -182,7 +183,7 @@ function BellView({
         {feedback && <p className="notification-recovery" role="status">{feedback}</p>}
       </section>}
       <section className="notification-incoming" aria-label="Notifications de collaboration">
-        {projectCode && <h2>Notifications ({unread} non lue(s))</h2>}
+        {projectCode && <h2>Notifications ({accord(unread, "non lue", "non lues")})</h2>}
         {query.isLoading && <p role="status">Chargement…</p>}
         {query.isError && <p role="alert">Notifications non disponibles sans réseau.</p>}
         {projectId && <div className="notification-mute" data-project-muted={muet ? "true" : "false"}>
@@ -199,7 +200,7 @@ function BellView({
           <small>{new Date(n.at).toLocaleString(LOCALE)}</small>
         </li>)}</ul>}
       </section>
-      {masquees > 0 && <p className="notification-hidden" data-hidden-count={masquees}>{`${masquees} notification(s) masquée(s) par vos préférences.`}</p>}
+      {masquees > 0 && <p className="notification-hidden" data-hidden-count={masquees}>{accord(masquees, "notification masquée par vos préférences.", "notifications masquées par vos préférences.")}</p>}
       <p className="notification-foot">Les alertes restent affichées jusqu’à la résolution de leur cause. Aucun courriel n’est envoyé.</p>
       <p className="notification-foot"><Link to="/boite" onClick={() => setOpen(false)} data-lien-boite>Ma boîte</Link>{" · "}<Link to="/parametres#settings-notifications" onClick={() => setOpen(false)}>Régler les notifications</Link></p>
     </div>}

@@ -89,12 +89,13 @@ async function charger(page) {
   for (const x of await page.locator("section.planche-panneau .canevas-fermer").all()) await x.click().catch(() => undefined);
 }
 /** Le dessin entier est dans la vue, au téléphone entre les outils et la colonne. */
-const entier = (page) => page.evaluate(() => {
+const dansLaVue = () => {
   const c = document.querySelector("[data-planche-vue] canvas").getBoundingClientRect();
   const etroit = innerWidth <= 760;
   const [g, d] = etroit ? [document.querySelector(".planche-outils").getBoundingClientRect().right, document.querySelector(".planche-colonne").getBoundingClientRect().left] : [c.left, c.right];
   return [0, 10].every((x) => [0, 7].every((y) => [0, 8.8].every((z) => { const e = window.fadiPlanche.versEcran({ x, y, z }); return e && e.x + c.left >= g && e.y >= 0 && e.x + c.left <= d && e.y <= c.height; })));
-});
+};
+const entier = (page) => page.evaluate(dansLaVue);
 /** Part de la vue prise par l'immeuble, en largeur ou en hauteur (la plus grande des deux). */
 const part = (page) => page.evaluate(() => {
   const c = document.querySelector("[data-planche-vue] canvas").getBoundingClientRect();
@@ -160,10 +161,16 @@ async function vueGardee(page, l) {
     await lire(`/sandbox/planches/${p.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nom: n, modele: s.modele, versionBase: p.version, operations: [] }) });
     return p.id;
   }, nom);
+  // Rien n'a changé ici : la page n'envoie rien de cette Planche pendant la prise, surtout pas le dessin d'avant.
+  const envois = [];
+  const noter = (r) => { if (r.method() === "PUT" && r.url().endsWith(`/planches/${id}`)) envois.push(r.url()); };
+  page.on("request", noter);
   await recharger("version plus récente du serveur prise", async () => {
     await ouvrirParLeMenu(page, id, "[data-planche-plus-recente]");
     await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.niveaux).some((n) => n.nom === "Rez"));
   });
+  page.off("request", noter);
+  check(`${l} : version du serveur prise, l'ancien dessin ne repart pas`, envois.length === 0, `${envois.length} envoi(s)`);
   await page.keyboard.press("Escape");
   return id;
 }
@@ -209,7 +216,8 @@ async function ouverture(largeur) {
   await page.evaluate(() => { window.__avant = window.fadiPlanche.modele(); });
   await ouvrirParLeMenu(page, idA);
   await page.waitForFunction(() => window.fadiPlanche.modele() !== window.__avant);
-  await page.waitForTimeout(500);
+  // Le cadrage suit le chargement, plus ou moins vite selon la machine : il est attendu, puis jugé.
+  await page.waitForFunction(dansLaVue, null, { timeout: 10000 }).catch(() => undefined);
   check(`${l} : retour à la première Planche, elle est cadrée`, await entier(page));
   // Immeuble sur sa parcelle : l'ouverture prend l'immeuble, « Cadrer » prend aussi la parcelle.
   await page.evaluate(() => { window.__avant = window.fadiPlanche.modele(); });
@@ -395,7 +403,7 @@ async function souris() {
 const rangeeLibre = (page) => page.locator(".planche-saisie").evaluate((p) => {
   const r = [...p.querySelectorAll("button, select, input")].map((e) => e.getBoundingClientRect()).filter((x) => x.width > 0).sort((a, b) => a.left - b.left);
   const cadre = p.getBoundingClientRect();
-  return r.length >= 8 && r.every((x, i) => x.left >= cadre.left - 1 && x.right <= cadre.right + 1 && (i === 0 || x.left >= r[i - 1].right - 1));
+  return r.length >= 6 && r.every((x, i) => x.left >= cadre.left - 1 && x.right <= cadre.right + 1 && (i === 0 || x.left >= r[i - 1].right - 1));
 });
 /** La triade d'orientation ne touche aucun des deux ronds bleus. */
 const triadeLibre = (page) => page.evaluate(() => {
@@ -406,22 +414,24 @@ async function doigt(largeur) {
   const { c, page, erreurs } = await ouvrir(largeur, true);
   const l = `${largeur} px`;
   await charger(page);
-  const zones = await page.locator(".planche-choix-icone select").evaluateAll((l) => l.map((e) => {
-    const r = e.closest(".planche-choix-icone").getBoundingClientRect();
-    const x = r.left + r.width / 2;
-    let n = 0;
-    for (let y = Math.round(r.top) - 20; y < r.bottom + 20; y++) if (document.elementFromPoint(x, y) === e) n++;
-    return n;
-  }));
-  check(`${l} : langue et périphérique, 44 px de haut au toucher`, zones.length === 2 && zones.every((n) => n >= 44), zones.join(", "));
+  // Langue et périphérique : rubrique « Réglages » du menu ☰.
+  await page.locator("[data-planche-menu-ouvrir]").tap();
+  await page.locator('[data-planche-menu-item="reglages"]').tap();
+  const reglages = page.locator("[data-planche-menu-reglages]");
+  const zones = await reglages.locator("select").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().height));
+  check(`${l} : langue et périphérique, 44 px de haut au toucher`, zones.length === 2 && zones.every((n) => n >= 43.9), zones.join(", "));
+  const [langue, peripherique] = [reglages.getByRole("combobox", { name: "Langue de l'interface" }), reglages.getByRole("combobox", { name: "Périphérique de navigation" })];
+  check(`${l} : langue et périphérique gardent leur nom et leur valeur pour un lecteur d'écran`, (await langue.locator("option:checked").innerText()) === "Français" && (await peripherique.locator("option:checked").innerText()) === "Souris");
+  for (let n = 0; n < 2 && (await page.locator(".planche-menu").count()); n++) await page.keyboard.press("Escape");
+  await reglages.waitFor({ state: "detached" });
   check(`${l} : Planche ouverte, tout le dessin est dans la partie libre de la vue`, await entier(page));
   check(`${l} : rangée du bas sans chevauchement`, await rangeeLibre(page));
-  const [langue, peripherique] = [page.locator(".planche-saisie").getByRole("combobox", { name: "Langue de l'interface" }), page.locator(".planche-saisie").getByRole("combobox", { name: "Périphérique de navigation" })];
-  check(`${l} : globe et souris gardent leur nom et leur valeur pour un lecteur d'écran`, (await langue.locator("option:checked").innerText()) === "Français" && (await peripherique.locator("option:checked").innerText()) === "Souris");
   const ctrl = page.locator("[data-planche-mod=Ctrl]");
   const [fond, voisin] = await Promise.all([ctrl, page.locator("[data-planche-mod=Alt]")].map((e) => e.evaluate((x) => getComputedStyle(x).backgroundColor)));
   await ctrl.tap();
-  check(`${l} : une touche brève ne paraît pas rester enfoncée`, fond === voisin && (await ctrl.evaluate((x) => { const c = getComputedStyle(x); return `${c.backgroundColor} ${c.webkitTapHighlightColor}`; })) === `${fond} rgba(0, 0, 0, 0)`);
+  // Chromium garde la teinte de l'appui environ 150 ms après un toucher bref : son retour est attendu, une touche qui reste teintée échoue.
+  const relachee = await page.waitForFunction((repos) => { const c = getComputedStyle(document.querySelector("[data-planche-mod=Ctrl]")); return `${c.backgroundColor} ${c.webkitTapHighlightColor}` === repos; }, `${fond} rgba(0, 0, 0, 0)`, { timeout: 3000 }).then(() => true, () => false);
+  check(`${l} : une touche brève ne paraît pas rester enfoncée`, fond === voisin && relachee);
   const avant = await lire(page);
   const [vues, etages] = [page.locator("[data-planche-vues]"), page.locator("[data-planche-etages]")];
   await etages.scrollIntoViewIfNeeded();

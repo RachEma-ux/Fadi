@@ -20,12 +20,13 @@ class FaussePrise implements PriseDessin {
 function monde() {
   let t = 1_000_000;
   const droits = new Map<string, DroitDessin | null>([["hote", "dessine"], ["alice", "dessine"], ["bob", "lecture"], ["tiers", null]]);
+  const traces: string[] = [];
   const d: DependancesDessin = {
     maintenant: () => t,
     verifierCompte: async (jeton) => ({ userId: jeton.split(":")[0]! }),
     droit: async (sessionId, userId) => (sessionId === "sd_1" ? droits.get(userId) ?? null : null),
     participants: async () => [...droits.entries()].filter(([, v]) => v).map(([userId, droit]) => ({ userId, nom: `Nom ${userId}`, droit: droit!, hote: userId === "hote" })),
-    journal: () => {},
+    journal: (niveau, message) => { traces.push(`${niveau} ${message}`); },
   };
   const hub = new HubDessin(d);
   let n = 0;
@@ -35,7 +36,7 @@ function monde() {
     const envoyer = (m: Record<string, unknown>) => hub.recevoir(c, JSON.stringify({ v: 1, ...m }));
     return { prise, c, envoyer };
   };
-  return { hub, droits, connecter, avancer: (ms: number) => { t += ms; } };
+  return { hub, d, traces, droits, connecter, avancer: (ms: number) => { t += ms; } };
 }
 
 describe("dessiner à plusieurs — canal", () => {
@@ -72,6 +73,29 @@ describe("dessiner à plusieurs — canal", () => {
     expect(h.prise.de("trace-masque").map((x) => x.de)).toContain("alice");
   });
 
+  it("accès retiré dans le projet : plus rien ne part dès le signal, puis la connexion est coupée ; les autres continuent", async () => {
+    const m = monde();
+    const h = m.connecter("hote"), a = m.connecter("alice"), b = m.connecter("bob");
+    for (const p of [h, a, b]) await p.envoyer({ type: "rejoindre", sessionId: "sd_1" });
+    m.droits.set("bob", null);
+    const relu = m.hub.signal({ type: "acces", projectId: "p" });
+    await h.envoyer({ type: "curseur", point: { x: 1, y: 2, z: 0 } });
+    expect(b.prise.de("curseur")).toHaveLength(0);
+    await relu;
+    expect(b.prise.fermeture).toEqual({ code: FERMETURE.accesRetire, raison: "acces-retire" });
+    await h.envoyer({ type: "curseur", point: { x: 3, y: 2, z: 0 } });
+    expect([a.prise.de("curseur").length, a.prise.fermeture]).toEqual([1, null]);
+  });
+
+  it("une relecture commencée avant le retrait ne rend pas le droit", async () => {
+    const m = monde(), b = m.connecter("bob"), h = m.connecter("hote");
+    for (const p of [h, b]) await p.envoyer({ type: "rejoindre", sessionId: "sd_1" });
+    const avant = m.hub.revalider();
+    m.droits.set("bob", null);
+    await Promise.all([avant, m.hub.signal({ type: "acces", projectId: "p", userId: "bob" })]);
+    expect(b.prise.fermeture?.raison).toBe("acces-retire");
+  });
+
   it("opération annoncée à toute la salle ; personne retirée coupée ; session close : chacun prévenu", async () => {
     const m = monde();
     const h = m.connecter("hote"), a = m.connecter("alice");
@@ -101,4 +125,21 @@ describe("dessiner à plusieurs — canal", () => {
     expect(lireMessageDessin(JSON.stringify({ v: 1, type: "curseur", point: { x: 0, y: 0, z: 0 }, de: "hote" })).ok).toBe(false);
     expect(lireMessageDessin(JSON.stringify({ v: 1, type: "trace", genre: "trait", points: Array.from({ length: 201 }, () => ({ x: 0, y: 0, z: 0 })) })).ok).toBe(false);
   });
+
+  it("sortie pendant une lecture en échec : une trace, rien de levé", async () => {
+    const m = monde();
+    const h = m.connecter("hote"), a = m.connecter("alice");
+    for (const p of [h, a]) await p.envoyer({ type: "rejoindre", sessionId: "sd_1" });
+    m.d.participants = async () => { throw new Error("base indisponible"); };
+    await expect(m.hub.fermee(a.c)).resolves.toBeUndefined();
+    expect(m.traces).toEqual(["warn dessin : sortie incomplète"]);
+    expect(m.hub.connectes("sd_1")).toEqual(["hote"]);
+  });
+});
+
+it("±0,00 transmis à l'ouverture d'une session : altitude, système vertical et statut, rien d'autre", async () => {
+  const { ZERO_SESSION } = await import("./dessin-protocole.js");
+  const zero = { altitude: 42.84, systemeVertical: "EGM2008", statut: "estimee" };
+  for (const z of [zero, { altitude: 0, systemeVertical: "", statut: null }, { altitude: null, systemeVertical: "", statut: null }]) expect(ZERO_SESSION.parse(z)).toEqual(z);
+  for (const z of [{ ...zero, e: 1 }, { ...zero, nord: 0 }, { ...zero, latitude: 33 }, { ...zero, altitude: "42" }, { ...zero, altitude: Number.NaN }, { ...zero, altitude: null }, { ...zero, statut: "verifiee" }, { ...zero, systemeVertical: "x".repeat(41) }, {}]) expect(ZERO_SESSION.safeParse(z).success).toBe(false);
 });

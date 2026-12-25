@@ -156,6 +156,40 @@ export function hauteurMesuree(m: Modele, point: Vec3, sauf: Id): number | null 
 /** Tolérance (m) entre le dessus d'un objet dalle et l'altitude brute du niveau auquel il est rattaché. */
 const EPS_DALLE = 5e-3;
 
+type Boite = ReturnType<typeof boiteOccurrence>;
+type FaceScene = Extract<ReturnType<typeof scene>[number], { genre: "face" }>;
+/**
+ * Lectures d'un même dessin, faites une fois pour tous ses locaux : boîte de chaque objet de la racine et faces de la scène
+ * par objet de la racine (dans l'ordre de la scène). Le dessin est figé : mêmes valeurs qu'à chaque lecture.
+ */
+const dallesLues = new WeakMap<Modele, { boite: (id: Id) => Boite; faces: (id: Id) => readonly FaceScene[] }>();
+function lectureDalles(m: Modele): { boite: (id: Id) => Boite; faces: (id: Id) => readonly FaceScene[] } {
+  let r = dallesLues.get(m);
+  if (r) return r;
+  const boites = new Map<Id, Boite>();
+  let parObjet: Map<Id, FaceScene[]> | null = null;
+  r = {
+    boite: (id) => {
+      if (!boites.has(id)) boites.set(id, boiteOccurrence(m, id));
+      return boites.get(id)!;
+    },
+    faces: (id) => {
+      if (!parObjet) {
+        parObjet = new Map();
+        for (const el of scene(m)) {
+          if (el.genre !== "face" || el.chemin[0] === undefined) continue;
+          const l = parObjet.get(el.chemin[0]);
+          if (l) l.push(el);
+          else parObjet.set(el.chemin[0], [el]);
+        }
+      }
+      return parObjet.get(id) ?? [];
+    },
+  };
+  dallesLues.set(m, r);
+  return r;
+}
+
 /**
  * Épaisseur de la dalle d'un niveau au droit d'un point : lue sur l'objet (groupe ou composant de la racine) rattaché à ce
  * niveau dont le dessus est à l'altitude brute du niveau et dont une face couvre réellement le point (trémie, dalle
@@ -164,14 +198,15 @@ const EPS_DALLE = 5e-3;
  */
 export function epaisseurDalle(m: Modele, niveau: Niveau, point: { readonly x: number; readonly y: number }): number | null {
   let e: number | null = null;
+  const lu = lectureDalles(m);
   for (const o of Object.values(m.racine.occurrences)) {
     if (o.niveau !== niveau.id) continue;
-    const b = boiteOccurrence(m, o.id);
+    const b = lu.boite(o.id);
     if (!b || Math.abs(b.max.z - niveau.altitude) > EPS_DALLE || b.max.z - b.min.z <= EPS_DALLE) continue;
     if (point.x < b.min.x || point.x > b.max.x || point.y < b.min.y || point.y > b.max.y) continue;
     // La boîte ne suffit pas (dalle concave, trémie, morceaux disjoints) : une face de l'objet doit couvrir le point.
     const rayon = { origine: { x: point.x, y: point.y, z: b.max.z + 1 }, direction: { x: 0, y: 0, z: -1 } };
-    if (!scene(m).some((el) => el.genre === "face" && el.chemin[0] === o.id && rayonFace(rayon, el) !== null)) continue;
+    if (!lu.faces(o.id).some((el) => rayonFace(rayon, el) !== null)) continue;
     const ep = b.max.z - b.min.z;
     if (e === null || ep > e) e = ep;
   }

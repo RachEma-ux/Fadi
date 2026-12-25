@@ -19,7 +19,7 @@ import { cardinalOf, compassStatus, natalStatus, normDeg, type DesignReviewSnaps
 import { analyseFloors, analyseRooms, fnv1a, polygonCenter, pointInPolygon, semantic, stableArea, type ModelFloor, type ModelRoom, type NativeFloorDesignLike, type NativeLevelLike, type RoomLinkTargets } from "./model-analysis.js";
 import { HarmonieError } from "./harmonie.js";
 import type { ParcoursFieldValue } from "./parcours.js";
-import { programmeCaseSums, type ProgrammeSums } from "./programme.js";
+import { NON_EVALUE, programmeCaseSums, surfaceLigne, type ProgrammeSums } from "./programme.js";
 
 export const DESIGN_REVIEW_VERSION = "6.2.0";
 
@@ -59,7 +59,7 @@ export interface DesignAssumption {
 export interface DesignProgrammeCase {
   caseId: string;
   type?: string;
-  spaces: { id: string; name: string; quantity: number; unitArea: number; bucket?: string | undefined; [k: string]: unknown }[];
+  spaces: { id: string; name: string; quantity: number | null; unitArea: number | null; bucket?: string | undefined; [k: string]: unknown }[];
   roomLinks?: Record<string, string[]>;
   hypotheses?: unknown;
   revision?: number;
@@ -394,7 +394,11 @@ export function designAudit(input: DesignReviewInput, r: DesignAnalysis, profile
   const exists = links.every((id) => r.rooms.some((x) => x.id === id));
   row("room-links", "Identifiants programme → zones", !!a && links.length > 0 && exists && new Set(links).size === links.length, `${links.length} liens ; ${r.rooms.length} zones du modèle ; doublons / absences contrôlés`, !a || !links.length);
   const linked = a ? a.spaces.flatMap((s) => (a.roomLinks?.[s.id] ?? []).map((id) => ({ s, rd: input.harmony.roomData[id] }))) : [];
-  row("targets", "Cibles de locaux → fiches Harmony", linked.length > 0 && linked.every(({ s, rd }) => !!rd && Math.abs((Number(rd["programmeTargetArea"]) ?? -1) - s.quantity * s.unitArea) < 0.000001), `${linked.length} cibles de fiches comparées ; pas de redimensionnement du dessin`, !linked.length);
+  // Une cible non évaluée n'est jamais jugée conforme : elle est comptée à documenter.
+  const cibles = linked.map(({ s, rd }) => ({ cible: surfaceLigne(s), fiche: rd?.["programmeTargetArea"] }));
+  const sansCible = cibles.filter((x) => x.cible === null).length;
+  const memes = cibles.every((x) => x.cible === null || (x.fiche !== null && x.fiche !== undefined && Math.abs(Number(x.fiche) - x.cible) < 0.000001));
+  row("targets", "Cibles de locaux → fiches Harmony", linked.length > 0 && !sansCible && memes, `${linked.length} cibles de fiches comparées ; pas de redimensionnement du dessin${sansCible ? ` ; ${sansCible} cible(s) non évaluée(s)` : ""}`, !linked.length || (sansCible > 0 && memes));
   row("design", "Atelier 10 → Esquisse 11", true, `Deux vues du même modèle ${r.nativeId || "à créer"} ; pas de deuxième exemple embarqué actif`);
   row("geometry", "Modèle → surfaces calculées", r.rooms.length > 0 && r.rooms.every((x) => Number.isFinite(x.area) && x.area >= 0), `${r.rooms.length} polygones ; surfaces calculées, trémies séparées`, !r.rooms.length);
   const review = input.harmony.designReviewV62 ?? null;
@@ -554,7 +558,7 @@ export function designRoomTableHtml(r: DesignAnalysis, level: string | null = nu
     rooms.map((x) => [
       `${esc(x.levelName)}<br><b>${esc(x.name)}</b><small>${esc(x.objectId)}</small>`,
       `${fmtFr(x.area, 3)} m²<br>${esc(x.sector)}${x.width ? `<br>Largeur rectangle : ${fmtFr(x.width, 3)} m` : ""}${x.capacity ? `<br>${x.capacity} indiqués · ${fmtFr(x.ratio)} m²/place ou poste` : ""}`,
-      x.target === null ? "Non lié" : `${fmtFr(x.target, 3)} m²<br>Δ ${fmtFr(x.delta, 3)} m²`,
+      x.target === null ? (x.cibleNonEvaluee ? NON_EVALUE : "Non lié") : `${fmtFr(x.target, 3)} m²<br>Δ ${fmtFr(x.delta, 3)} m²`,
       `<b>${esc(x.status)}</b><br>${esc(x.reading)}<small>${x.doors} porte(s), ${x.windows} baie(s) au contact indicatif ; ${x.furniture} mobilier(s) au centroïde inclus. Pas un contrôle de passage libre.</small>`,
     ]),
   );

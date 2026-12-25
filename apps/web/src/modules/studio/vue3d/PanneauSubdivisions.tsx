@@ -10,7 +10,7 @@
  *   modifie le brouillon ; un maillage ouvert est refusé avec sa raison.
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { studioEmpreinteContenu, studioSubdivisionFermee, type StudioCommand, type StudioDocument } from "@parcours/atelier-model";
+import { studioEmpreinteContenu, studioSubdivisionFermee, type StudioCommand, type StudioDocument, accord } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
 import { NOMBRES } from "../../../lib/i18n";
 import {
@@ -42,7 +42,8 @@ export function PanneauSubdivisions({ doc, outil, revision, modifiable, selectio
   surCommandes?: (cs: StudioCommand[]) => boolean;
   surSelection?: (id: string | null) => void;
 }) {
-  const subdivisions = doc.subdivisions ?? [];
+  // Un ouvrage venu de la Planche a sa fiche (`PanneauOuvrage`) : sa forme ne se modifie pas ici et ne se solidifie pas.
+  const subdivisions = (doc.subdivisions ?? []).filter((s) => !s.ouvrage);
   const choisie = subdivisions.find((s) => s.id === selection) ?? null;
   const [texteSommets, setTexteSommets] = useState("");
   const [texteFaces, setTexteFaces] = useState("");
@@ -164,7 +165,7 @@ export function PanneauSubdivisions({ doc, outil, revision, modifiable, selectio
       </fieldset>
       {etat.etape === "calcul" && <p role="status" data-studio-exact-calcul>Calcul exact en cours…</p>}
       {etat.etape === "pret" && <div data-studio-exact-resultat data-studio-exact-volume={etat.resultat.volume} data-studio-exact-empreinte={etat.resultat.empreinte}>
-        <p role="status">{`Résultat exact : volume ${nombre(etat.resultat.volume)} m³, aire ${nombre(etat.resultat.aire)} m², ${etat.resultat.faces} face(s), ${etat.resultat.solides} solide(s).`}</p>
+        <p role="status">{`Résultat exact : volume ${nombre(etat.resultat.volume)} m³, aire ${nombre(etat.resultat.aire)} m², ${accord(etat.resultat.faces, "face")}, ${accord(etat.resultat.solides, "solide")}.`}</p>
         <button type="button" onClick={engager} disabled={!modifiable} data-studio-exact-engager><Icon name="studio-surface-solidify" size={18} /> Engager le résultat exact</button>
       </div>}
       {etat.etape === "perime" && <p className="studio-alert" role="alert" data-studio-exact-perime>{etat.message}</p>}

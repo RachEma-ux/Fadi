@@ -53,8 +53,7 @@ import {
   couperStudio, projectionsAInvalider, studioAssemblerMaillage, studioDocumentToutVisible, studioFiltrerMaillageScene, studioFusionnerMorceaux, studioMaillerObjets,
   studioLienSolide, studioNomFichierRendu, studioProvenanceRendu, studioScenes, studioValeurCoteFace, studioVersionProjection, studioVolumeSolide, type StudioSolid,
   type StudioCacheMaillage, type StudioCameraScene, type StudioCommand, type StudioCoupe, type StudioDocument, type StudioFinitionAffichage, type StudioInvalidation, type StudioMesh3d,
-  type StudioModeAffichage, type StudioMorceauMaillage, type StudioScene,
-} from "@parcours/atelier-model";
+  type StudioModeAffichage, type StudioMorceauMaillage, type StudioScene, accord } from "@parcours/atelier-model";
 import { decompte3d } from "./decompte-3d";
 import { empreinteDe } from "../taches/empreinte";
 import { useTache } from "../taches/useTache";
@@ -74,6 +73,8 @@ import { CouvertureTypes3d } from "./CouvertureTypes3d";
 import { etatProjection3d, LIBELLES_DOMAINES, type SourceProjection } from "./etat-projection";
 import { traceGeste } from "../taches/trace-geste";
 import { architectureDesignable, estOuverture, solidesDesignables } from "./designation";
+import { NomObjet } from "../NomObjet";
+import { nomsObjets } from "../noms-objets";
 import { Icon } from "../../../components/Icon";
 import { estSelectionnable } from "../planche2d/calques";
 import { NOMBRES } from "../../../lib/i18n";
@@ -100,6 +101,7 @@ import {
 } from "./scenes/scenes-ui";
 import "./vue3d.css";
 import { choisirMoteur3d, texteMoteur3d, type AccesGpu, type ChoixMoteur3d } from "./moteur-3d";
+import { useNommeRevision } from "../variante/NomRevision";
 
 export type Navigation3d = "orbite" | "plan";
 
@@ -394,6 +396,8 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
   const hote = useRef<HTMLDivElement>(null);
   const moteur = useRef<Moteur | null>(null);
   const cadre = useRef(false);
+  /** Objet à cadrer dès que le maillage le porte. */
+  const aCadrer = useRef<string | null>(null);
   const [indisponible, setIndisponible] = useState(false);
   // Moteur (TR-EX-056) : WebGL2 par défaut ; WebGPU demandé en option, repli WebGL2 déclaré avec sa raison (`moteur-3d.ts`).
   const [webgpuDemande, setWebgpuDemande] = useState(false);
@@ -500,10 +504,11 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
   // EX-008 : la scène est invalidée quand sa révision source canonique change (mutation accusée par le serveur).
   const revisionCanonique = provenance && !provenance.nonEnregistre ? provenance.revisionId : null;
   useEffect(() => { if (revisionCanonique) traceGeste.noter("scene", { revision: revisionCanonique }); }, [revisionCanonique]);
+  const nommerRevision = useNommeRevision();
   const etatProjection = etatProjection3d({
     indisponible, echec: maillage.message, tache: maillage.etat, courante: sourceCourante, affichee: sourceAffichee,
     docCourant: docMaillage, docAffiche: assemble?.cache.doc ?? null,
-  });
+  }, nommerRevision);
   const scenes = studioScenes(doc);
   const calquesVue = calquesMontres ?? calquesVisualisation(doc).filter((c) => c.visible).map((c) => c.id);
   suiviCamera.current = sceneChoisie !== null && calquesMontres !== null;
@@ -933,6 +938,7 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
     el.dataset.studioRenduInstances = String(compte.instances);
     el.dataset.studioRenduConserves = String(bilans.reduce((n, b) => n + b.conserves, 0));
     el.dataset.studioRenduLots = String(m.rendus.contenu.taille.lots + m.rendus.architecture.taille.lots);
+    if (aCadrer.current !== null) cadrerDemande();
     if (!cadre.current && mesh !== MAILLAGE_VIDE) { cadrer(m, mesh); cadre.current = true; }
     else m.rendre();
   }, [mesh, assemble, version, selection, selectionArchitecture, indisponible, doc, mode]);
@@ -998,7 +1004,17 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
     setStatut("Scène rappelée : la vue suit son réglage, le modèle n’est pas modifié.");
   }
   function reglages() { return { nom: nomScene.trim() || prochainNomScene(doc), calques: calquesVue, mode }; }
+  /** Cadre un objet demandé d'un autre panneau (IP-4a) ; il attend, s'il le faut, que le maillage le porte. */
+  function cadrerDemande() {
+    const m = moteur.current, id = aCadrer.current, s = id === null ? undefined : mesh.subdivisions?.find((x) => x.id === id);
+    if (!m || !s) return;
+    aCadrer.current = null;
+    cadre.current = true;
+    const de = (f: (...v: number[]) => number) => ({ x: s.vertices.reduce((t, v) => f(t, v.x), s.vertices[0]!.x), y: s.vertices.reduce((t, v) => f(t, v.y), s.vertices[0]!.y), z: s.vertices.reduce((t, v) => f(t, v.z), s.vertices[0]!.z) });
+    cadrer(m, { ...mesh, bounds: { min: de(Math.min), max: de(Math.max) } });
+  }
   function visualisation(action: string) {
+    if (action.startsWith("cadrer:")) { aCadrer.current = action.slice("cadrer:".length); cadrerDemande(); return; }
     const m = moteur.current;
     const mutation = action !== "studio.scene.rappeler" && action !== "exporter-png" && action !== "illustration";
     if (mutation && !modifiable) { setErreur("Lecture seule : les scènes et les apparences ne se modifient pas ici."); return; }
@@ -1164,6 +1180,7 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
 
   const libres = (mesh.freeSolids?.length ?? 0) + (mesh.exacts?.length ?? 0);
   const architecture = mesh.architecture ?? [];
+  const noms = useMemo(() => nomsObjets(doc), [doc]);
   return (
     <section className="studio-vue3d" aria-label="Vue 3D" data-studio-vue3d data-studio-maillage={maillage.etat} data-studio-maillage-revision={maillage.revision ?? ""} data-studio-revision-courante={empreinte.revision}
       data-studio-projection-version={version ? `${version.revision}:${version.contenu}` : ""} data-studio-remailles={assemble?.remailles ?? ""} data-studio-invalidation={assemble ? (assemble.invalidation.complet ? `complet:${assemble.invalidation.raison}` : "partiel") : ""} data-studio-volumes={mesh.solids.length} data-studio-non-extrudes={mesh.nonExtruded} data-studio-solides-libres={libres} data-studio-surfaces-libres={mesh.surfaces?.length ?? 0} data-studio-subdivisions={mesh.subdivisions?.length ?? 0} data-studio-occurrences-3d={mesh.occurrences?.length ?? 0} data-studio-architecture-3d={architecture.length} data-studio-navigation={navigation}
@@ -1171,8 +1188,8 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
       data-studio-source-revision={etatProjection.sourceRevisionId ?? ""} data-studio-revision-serveur-courante={provenance?.revisionId ?? ""} data-studio-etat-derive={etatProjection.etat.etat}
       data-studio-domaines-perimes={etatProjection.domainesPerimes.join(" ")}>
       <p className="studio-vue3d-projection" role="status" data-studio-vue3d-projection>
-        <span>Révision source</span>{" : "}{sourceAffichee ? <><span translate="no" data-studio-source-revision-texte>{sourceAffichee.revisionServeur.slice(-8)}</span>{sourceAffichee.brouillon && <>{" "}<span>(brouillon non enregistré)</span></>}</> : <span>aucune</span>}
-        {" · "}<span data-studio-etat-derive-libelle>{etatProjection.libelle}</span>
+        <span>Révision source</span>{" : "}{sourceAffichee ? <><span translate="no" title={sourceAffichee.revisionServeur} data-studio-source-revision-texte>{nommerRevision(sourceAffichee.revisionServeur)}</span>{sourceAffichee.brouillon && <>{" "}<span>(brouillon non enregistré)</span></>}</> : <span>aucune</span>}
+        {" · "}<span title={etatProjection.etat.etat === "a-jour" ? sourceCourante.revisionServeur : undefined} data-studio-etat-derive-libelle>{etatProjection.libelle}</span>
         {etatProjection.domainesPerimes.length > 0 && <>{" · "}<span data-studio-perimes><span>Données périmées</span>{" : "}{etatProjection.domainesPerimes.map((d, i) => <span key={d}>{i > 0 ? ", " : ""}<span>{LIBELLES_DOMAINES[d]}</span></span>)}</span></>}
       </p>
       <div className="studio-vue3d-bandeau">
@@ -1321,10 +1338,10 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
         </ul>
         {choisiExact && <div data-studio-exact-choisi={choisiExact.id} aria-label="Solide exact sélectionné">
           {choisiExact.operation === "epaississement"
-            ? <p>{`Sélection : ${descriptionOperande(choisiExact)}, ${choisiExact.resultat.faces} face(s), surface conservée : ${descriptionSurface(choisiExact.surface, nombre)}`}</p>
+            ? <p>{`Sélection : ${descriptionOperande(choisiExact)}, ${accord(choisiExact.resultat.faces, "face")}, surface conservée : ${descriptionSurface(choisiExact.surface, nombre)}`}</p>
             : choisiExact.operation === "solidification"
-            ? <p>{`Sélection : ${descriptionOperande(choisiExact)}, ${choisiExact.resultat.faces} face(s), surface conservée : ${descriptionSubdivision(choisiExact.subdivision, nombre)}`}</p>
-            : <p>{`Sélection : ${descriptionOperande(choisiExact)}, ${choisiExact.resultat.faces} face(s), opérandes conservés : ${choisiExact.operandes.map((o) => descriptionOperande(o)).join(" ; ")}`}</p>}
+            ? <p>{`Sélection : ${descriptionOperande(choisiExact)}, ${accord(choisiExact.resultat.faces, "face")}, surface conservée : ${descriptionSubdivision(choisiExact.subdivision, nombre)}`}</p>
+            : <p>{`Sélection : ${descriptionOperande(choisiExact)}, ${accord(choisiExact.resultat.faces, "face")}, opérandes conservés : ${choisiExact.operandes.map((o) => descriptionOperande(o)).join(" ; ")}`}</p>}
           <p className="studio-hint">{choisiExact.operation === "epaississement" || choisiExact.operation === "solidification"
             ? "Solide exact : son brep est celui du noyau exact ; il ne se déplace ni ne se modifie par ses faces. Annulez l’épaississement pour retrouver la surface."
             : "Solide exact : son brep est celui du noyau exact ; il ne se déplace ni ne se modifie par ses faces. Annulez le booléen pour retrouver ses opérandes."}</p>
@@ -1459,7 +1476,7 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
         </div>}
         {choisi && lienChoisi && <div className="studio-vue3d-lien" data-studio-lien-solide={choisi.id} data-studio-lien-etat={lienChoisi.etat} data-studio-lien-relation={lienChoisi.relation}>
           <h4><Icon name="studio-solid-link" size={16} /> Profil source</h4>
-          <p role="status">{descriptionLien(lienChoisi)} <span translate="no">{lienChoisi.objectId.slice(0, 8)}</span></p>
+          <p role="status">{descriptionLien(lienChoisi)} <NomObjet noms={noms} id={lienChoisi.objectId} /></p>
           {lienChoisi.relation !== "copie-independante" && <fieldset disabled={!modifiable}>
             <legend>Résoudre le lien du solide</legend>
             <button type="button" disabled={lienChoisi.etat !== "a-resoudre" || lienChoisi.motif !== "source-modifiee"} onClick={() => envoyer(commandeResolution(choisi.id, "mettre-a-jour"), () => {})} data-studio-lien-mettre-a-jour>Mettre à jour depuis la source</button>
@@ -1475,7 +1492,7 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
           {architecture.map((a) => (
             <li key={a.id}>
               <button type="button" aria-pressed={a.id === selectionArchitecture} disabled={!estSelectionnable(doc, a.layerId)} onClick={() => surSelectionArchitecture?.(a.id === selectionArchitecture ? null : a.id)} data-studio-architecture-3d-objet={a.id} data-studio-type={a.type}>
-                <Icon name={a.type === "wall" ? "studio-wall" : a.type === "ladder" ? "studio-ladder" : a.type === "opening" ? "studio-opening" : "studio-structure"} size={16} /> {a.type === "wall" ? "Mur" : a.type === "ladder" ? "Échelle d’accès" : a.type === "opening" ? "Ouverture" : a.type === "column" ? "Poteau" : a.type === "beam" ? "Poutre" : "Dalle"} <span translate="no">{a.id.slice(0, 8)}</span>
+                <Icon name={a.type === "wall" ? "studio-wall" : a.type === "ladder" ? "studio-ladder" : a.type === "opening" ? "studio-opening" : "studio-structure"} size={16} /> <NomObjet noms={noms} id={a.id} />
               </button>
             </li>
           ))}
@@ -1490,13 +1507,13 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
         <h3><Icon name="studio-section-plane" size={18} /> Coupe horizontale</h3>
         <Champ nom="coupe-z" libelle="Cote de coupe z (m)" valeur={coteCoupe} surValeur={setCoteCoupe} />
         <p role="status">{resultatCoupe
-          ? `Coupe dérivée à z = ${nombre(resultatCoupe.source.plan.z)} m : ${resultatCoupe.segments.length} segment(s) issus de ${resultatCoupe.sources.length} solide(s), non modifiable.`
+          ? `Coupe dérivée à z = ${nombre(resultatCoupe.source.plan.z)} m : ${accord(resultatCoupe.segments.length, "segment issu", "segments issus")} de ${accord(resultatCoupe.sources.length, "solide")}, non modifiable.`
           : "Saisissez la cote du plan de coupe : aucune cote n’est proposée."}</p>
         {resultatCoupe && resultatCoupe.sources.length > 0 && <ul data-studio-coupe-provenance>
-          {resultatCoupe.sources.map((s) => <li key={s.id} data-studio-coupe-source={s.id}>{`Contour de ${s.segments} segment(s), provenance : solide ${s.id}`}</li>)}
+          {resultatCoupe.sources.map((s) => <li key={s.id} data-studio-coupe-source={s.id}>{`Contour de ${accord(s.segments, "segment")}, provenance : solide ${s.id}`}</li>)}
         </ul>}
         {resultatCoupe && resultatCoupe.exactsNonCoupes.length > 0 && <p role="note" data-studio-coupe-exacts-non-coupes={resultatCoupe.exactsNonCoupes.join(" ")}>
-          {`Section non dérivée pour ${resultatCoupe.exactsNonCoupes.length} solide(s) exact(s) dont une face horizontale est dans le plan de coupe : ${resultatCoupe.exactsNonCoupes.join(", ")}.`}</p>}
+          {`Section non dérivée pour ${accord(resultatCoupe.exactsNonCoupes.length, "solide exact", "solides exacts")} dont une face horizontale est dans le plan de coupe : ${resultatCoupe.exactsNonCoupes.join(", ")}.`}</p>}
       </div>}
       </>; return hotePanneaux ? createPortal(<div className="studio-vue3d-panneaux" data-studio-vue3d-panneaux>{panneaux}</div>, hotePanneaux) : panneaux; })()}
     </section>

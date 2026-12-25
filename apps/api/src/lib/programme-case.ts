@@ -322,7 +322,7 @@ export async function applyProgrammeTransfer(
   project: { id: string; programmeState: Record<string, unknown> | null },
   transfer: SurfaceTransfer,
   now: string,
-): Promise<{ programmeCase: ProgrammeCase; total: number }> {
+): Promise<{ programmeCase: ProgrammeCase; total: number | null }> {
   const prev = await loadActiveProgrammeCase(tx, project.id);
   if (!prev) throw new Error("Appliquez d’abord un programme.");
   const { programmeCase } = applySurfaceTransfer(prev, project.id, transfer, fnv1a, now);

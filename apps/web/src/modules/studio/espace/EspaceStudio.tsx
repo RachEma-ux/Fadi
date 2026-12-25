@@ -19,37 +19,73 @@ import { ariaRaccourci, COMMANDES_EDITEUR, libelleRaccourci, type CommandeEditeu
 import { LIBELLES_RAISON, type RaisonIndisponible } from "../variante/droits";
 import { ACTIONS_ESPACE, definitionDomaine, type DomaineStudio } from "../domaines/domaines";
 import { clicSimple } from "../domaines/DomainesStudio";
+import { TRACE_PLUS } from "./trace-plus";
 import "./espace.css";
 
-/** Actions de l'espace (barre du haut) : mêmes commandes, icônes et raccourcis que le registre de l'éditeur. */
-export function ActionsEspace({ disponible, raison, libelle, surCommande }: {
+/** Au téléphone, seules ces actions restent dans la rangée ; les autres passent sous « Plus », avec leur nom. */
+const ACTIONS_DIRECTES: ReadonlySet<IdCommandeEditeur> = new Set(["annuler", "retablir", "enregistrer"]);
+
+/**
+ * Actions de l'espace (barre du haut) : mêmes commandes, icônes et raccourcis que le registre de l'éditeur. `children` :
+ * ce qui suit (session en direct, commentaires), à la suite des actions, ou sous « Plus » quand la rangée est `compacte`.
+ */
+export function ActionsEspace({ disponible, raison, libelle, surCommande, compacte = false, enSession = false, children }: {
   disponible: (c: CommandeEditeur) => boolean;
   raison?: (id: IdCommandeEditeur) => RaisonIndisponible | null;
   /** Libellé courant d'une commande quand il change (« Réessayer la sauvegarde »). */
   libelle?: Partial<Record<IdCommandeEditeur, string>>;
   surCommande: (id: IdCommandeEditeur) => void;
+  compacte?: boolean;
+  /** Session en direct rejointe ou quittée : le menu se referme, le bandeau de la session est dessous. */
+  enSession?: boolean;
+  children?: ReactNode;
 }) {
-  return <div className="studio-actions-espace" role="toolbar" aria-label="Actions de l’espace" data-studio-actions-espace
-    onKeyDown={(e) => {
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-      const i = items.indexOf(e.target as HTMLButtonElement);
-      if (i < 0) return;
-      e.preventDefault();
-      items[(i + (e.key === "ArrowRight" ? 1 : items.length - 1)) % items.length]?.focus();
-    }}>
-    {ACTIONS_ESPACE.map((id) => {
-      const c = COMMANDES_EDITEUR.find((x) => x.id === id)!;
-      const nom = libelle?.[id] ?? c.libelleFR;
-      const actif = disponible(c);
-      const r = actif ? null : raison?.(id) ?? null;
-      return <button key={id} type="button" aria-label={nom} aria-keyshortcuts={ariaRaccourci(c.raccourci)} disabled={!actif}
-        title={`${nom} — ${libelleRaccourci(c.raccourci)}${r ? ` — ${LIBELLES_RAISON[r]}` : ""}`} data-studio-commande={id} data-studio-raison={r ?? undefined}
-        data-studio-action-libelle={id === "enregistrer" || id === "outils" ? "" : undefined} onClick={() => surCommande(id)}>
-        <Icon name={c.iconeSymbolique} size={18} /><span>{nom}</span><kbd aria-hidden="true">{libelleRaccourci(c.raccourci)}</kbd>
-      </button>;
-    })}
-  </div>;
+  const [ouvert, setOuvert] = useState(false);
+  const menu = useId();
+  const plus = useRef<HTMLDivElement>(null);
+  useEffect(() => setOuvert(false), [enSession]);
+  useEffect(() => {
+    if (!ouvert) return;
+    const dehors = (e: PointerEvent) => { if (plus.current && !plus.current.contains(e.target as Node)) setOuvert(false); };
+    document.addEventListener("pointerdown", dehors, true);
+    return () => document.removeEventListener("pointerdown", dehors, true);
+  }, [ouvert]);
+  const action = (id: IdCommandeEditeur) => {
+    const c = COMMANDES_EDITEUR.find((x) => x.id === id)!;
+    const nom = libelle?.[id] ?? c.libelleFR;
+    const actif = disponible(c);
+    const r = actif ? null : raison?.(id) ?? null;
+    return <button key={id} type="button" aria-label={nom} aria-keyshortcuts={ariaRaccourci(c.raccourci)} disabled={!actif}
+      title={`${nom} — ${libelleRaccourci(c.raccourci)}${r ? ` — ${LIBELLES_RAISON[r]}` : ""}`} data-studio-commande={id} data-studio-raison={r ?? undefined}
+      data-studio-action-libelle={id === "enregistrer" || id === "outils" ? "" : undefined} onClick={() => { setOuvert(false); surCommande(id); }}>
+      <Icon name={c.iconeSymbolique} size={18} /><span>{nom}</span>{!compacte && <kbd aria-hidden="true">{libelleRaccourci(c.raccourci)}</kbd>}
+    </button>;
+  };
+  return <>
+    <div className="studio-actions-espace" role="toolbar" aria-label="Actions de l’espace" data-studio-actions-espace
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && ouvert) { e.stopPropagation(); setOuvert(false); plus.current?.querySelector("button")?.focus(); return; }
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")].filter((b) => !b.closest("[hidden]"));
+        const i = items.indexOf(e.target as HTMLButtonElement);
+        if (i < 0) return;
+        e.preventDefault();
+        items[(i + (e.key === "ArrowRight" ? 1 : items.length - 1)) % items.length]?.focus();
+      }}>
+      {ACTIONS_ESPACE.filter((id) => !compacte || ACTIONS_DIRECTES.has(id)).map(action)}
+      {compacte && <div className="studio-espace-plus" ref={plus}>
+        <button type="button" aria-label="Autres actions" title="Autres actions" aria-expanded={ouvert} aria-controls={menu} onClick={() => setOuvert((o) => !o)} data-studio-espace-plus>
+          <svg className="icon" width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path d={TRACE_PLUS} /></svg>
+        </button>
+        <div id={menu} className="studio-espace-plus-menu" role="group" aria-label="Autres actions" hidden={!ouvert} data-studio-espace-plus-menu
+          onClick={(e) => { if ((e.target as Element).closest("[data-studio-basculer-commentaires]")) setOuvert(false); }}>
+          {ACTIONS_ESPACE.filter((id) => !ACTIONS_DIRECTES.has(id)).map(action)}
+          {children}
+        </div>
+      </div>}
+    </div>
+    {!compacte && children}
+  </>;
 }
 
 /**
@@ -156,6 +192,10 @@ export interface PropsBarreEtat {
   lectureSeule: boolean;
   /** Révision affichée (tête ou révision historique), identifiant complet en infobulle. */
   revision: string;
+  /** Son rang et sa date ; absent : l'empreinte (Console, sans historique). */
+  nomRevision?: ReactNode;
+  /** Variante affichée, rappelée au téléphone, où le fil d'Ariane ne garde que l'étude. */
+  variante?: string;
 }
 
 /** Barre d'état fine sous le canevas (une rangée ; défilante au téléphone). */
@@ -163,17 +203,18 @@ export function BarreEtat(p: PropsBarreEtat) {
   // Défilante au téléphone : focalisable au clavier pour être parcourue (axe : scrollable-region-focusable).
   return <footer className="studio-barre-etat" aria-label="Barre d’état" tabIndex={0} data-studio-barre-etat>
     <span className="studio-etat-aide" data-studio-aide>{p.aide}</span>
+    {p.variante && <span translate="no" data-studio-etat-variante>{p.variante}</span>}
     <span data-studio-coordonnees translate="no">{texteCoordonnees(p.coordonnees)}</span>
     <span data-studio-accrochages={p.accrochages.length} title={p.accrochages.join(" · ") || undefined}>{p.accrochages.length ? `Accrochages : ${p.accrochages.length}` : "Accrochages : aucun"}</span>
     <span data-studio-pas-grille={p.pas}>{`Grille ${p.pasAffiche} m`}</span>
     <span>1 unité = 1 m</span>
-    <span data-studio-revision-affichee={p.revision} title={p.revision}>Révision <span translate="no">{p.revision.slice(-8)}</span></span>
+    <span data-studio-revision-affichee={p.revision} title={p.revision}>Révision {p.nomRevision ?? <span translate="no">{p.revision.slice(-8)}</span>}</span>
     <span data-studio-planche-active>{p.planche}</span>
     <span className="studio-masque" data-studio-sous-titre>{p.sousTitre}</span>
-    <span data-studio-annuler-portee data-studio-en-attente-nombre={p.enAttente} title="Annuler et Rétablir ne portent que sur les modifications non enregistrées ; une révision enregistrée ne s’annule pas ici.">{`${p.enAttente} commande(s) en attente`}</span>
+    <span data-studio-annuler-portee data-studio-en-attente-nombre={p.enAttente} title="Annuler et Rétablir ne portent que sur les modifications non enregistrées ; une révision enregistrée ne s’annule pas ici.">{p.enAttente > 1 ? `${p.enAttente} commandes en attente` : `${p.enAttente} commande en attente`}</span>
     {(p.horsHistorique ?? 0) > 0 && <span role="status" data-studio-historique-borne={p.horsHistorique}
       title="L’historique local garde un nombre borné d’états : les modifications plus anciennes restent en attente et seront enregistrées, mais ne peuvent plus être annulées ici.">
-      {`Historique local borné : ${p.horsHistorique} modification(s) plus ancienne(s) ne s’annulent plus (toujours à enregistrer)`}</span>}
+      {`Historique local borné : ${(p.horsHistorique ?? 0) < 2 ? `${p.horsHistorique} modification plus ancienne ne s’annule plus` : `${p.horsHistorique} modifications plus anciennes ne s’annulent plus`} (toujours à enregistrer)`}</span>}
     {p.lectureSeule && <span role="status" data-studio-lecture-seule>Lecture seule</span>}
     <span role="status" data-studio-etat>{p.etat}</span>
     {p.connexion}

@@ -1,10 +1,10 @@
 /** Import de la Planche dans Studio (IP-1b) : conversion pure, bilan prouvé, aucune position, aucune perte muette. */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { applyStudioCommands, newStudioDocument, STUDIO_ENVELOPPE_OCTETS_MAX, type StudioDocument } from "@parcours/atelier-model";
+import { applyStudioCommands, newStudioDocument, STUDIO_ENVELOPPE_OCTETS_MAX, STUDIO_LIMITS, studioMettreAJourDepuisPlanche, studioQuantitesOuvrages, type StudioDocument } from "@parcours/atelier-model";
 import {
   aContenuSite, ecreterParEnveloppe, extraireObjets, lireModelePlanche, opererSolides, remplacerComposants, soustraireEnGardant, suivreSiteImporte, marquerSiteImporte, type Maillage,
-  ajouterNiveau, collerDepuisInstantane, contexte, deplacerVersContexte, effacerEntites, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, importerIfc, importerIfcStructure, classerObjetIfc, eclater, lireIfcComplet, lireIfcStructure, modeleVide, modifierDefinition, poserBaie, poserContexteSite,
+  ajouterNiveau, collerDepuisInstantane, contexte, deplacer, deplacerVersContexte, effacerEntites, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, importerIfc, importerIfcStructure, classerObjetIfc, eclater, lireIfcComplet, lireIfcStructure, modeleVide, modifierDefinition, poserBaie, poserContexteSite,
   poserDalle, poserMurs, poserTerrainSite, tracerLimite, v3, depuisDessin, type Id, type Modele,
 } from "@parcours/sandbox-planche-model";
 import { CODES_OBJETS, convertirPlanche, GENRES_COMMANDES, type ConversionPlanche } from "./planche-vers-studio.js";
@@ -44,6 +44,44 @@ describe("convertirPlanche", () => {
     expect((dalle as { holes?: unknown[] }).holes).toHaveLength(2);
   });
 
+  it("un volume fermé devient un ouvrage : nom, classe et type déclarés, niveau, volume exact ; jamais une classe devinée", () => {
+    let m = maison();
+    const boite = (x: number, h: number) => { const p = (a: number, b: number, z: number) => v3(x + a, 20 + b, z); return [[p(0, 0, 0), p(0, 1, 0), p(1, 1, 0), p(1, 0, 0)], [p(0, 0, h), p(1, 0, h), p(1, 1, h), p(0, 1, h)], [p(0, 0, 0), p(1, 0, 0), p(1, 0, h), p(0, 0, h)], [p(1, 0, 0), p(1, 1, 0), p(1, 1, h), p(1, 0, h)], [p(1, 1, 0), p(0, 1, 0), p(0, 1, h), p(1, 1, h)], [p(0, 1, 0), p(0, 0, 0), p(0, 0, h), p(0, 1, h)]].map((c) => [c]); };
+    const poser = (nom: string, x: number, h: number, faces = boite(x, h)) => { const g = creerGroupeDepuisFaces(m, faces, { nom, tolerance: 1e-6 }); m = g.modele; return g; };
+    const gc = poser("Garde-corps A", 0, 1), sans = poser("Garde-corps B", 5, 2);
+    poser("Garde-corps B bis", 5, 2);
+    poser("Tôle", 9, 1, boite(9, 1).slice(0, 5));
+    m = modifierDefinition(m, gc.definition, { classeIfc: { classe: "IfcRailing", type: "GC-1" } } as never).modele;
+    void sans;
+    const r = pret(convertirPlanche(m, "pl-a")), doc = ouvrir(r);
+    expect(["ouvrages", "ouvrages-sans-classe", "ouvrages-superposes"].map((c) => nombre(r.bilan.repris, c) + nombre(r.bilan.converti, c))).toEqual([3, 2, 1]);
+    // La tôle ouverte reste une forme : le bilan en dit la raison.
+    expect(["sans-volume", "declaration-refusee"].map((c) => nombre(r.bilan.converti, c))).toEqual([1, 0]);
+    expect(doc.subdivisions!.map((s) => s.ouvrage?.classe)).toEqual(["IfcRailing", null, null, undefined]);
+    const q = studioQuantitesOuvrages(doc)!;
+    expect(q.ouvrages.map((o) => [o.nom, Math.round(o.volume * 1e6) / 1e6])).toEqual([["Garde-corps A", 1], ["Garde-corps B", 2], ["Garde-corps B bis", 2]]);
+    expect(q.superpositions).toMatchObject([{ etendue: "entier" }]);
+    expect(r.bilan.converti.some((l) => l.code.startsWith("formes-"))).toBe(true);
+  });
+
+  it("volée, palier, rampe et volée de rampe déclarés : un palier n'est jamais compté avec les dalles", () => {
+    let m = maison();
+    const classes = ["IfcStairFlight", "IfcSlab.LANDING", "IfcRamp", "IfcRampFlight"];
+    classes.forEach((classe, i) => {
+      const p = (a: number, b: number, z: number) => v3(5 * i + a, 20 + b, z);
+      const faces = [[p(0, 0, 0), p(0, 1, 0), p(1, 1, 0), p(1, 0, 0)], [p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1)], [p(0, 0, 0), p(1, 0, 0), p(1, 0, 1), p(0, 0, 1)], [p(1, 1, 0), p(0, 1, 0), p(0, 1, 1), p(1, 1, 1)], [p(0, 1, 0), p(0, 0, 0), p(0, 0, 1), p(0, 1, 1)], [p(1, 0, 0), p(1, 1, 0), p(1, 1, 1), p(1, 0, 1)]];
+      const g = creerGroupeDepuisFaces(m, faces.map((f) => [f]), { nom: `Pièce ${i}`, tolerance: 1e-6 }), r = classerObjetIfc(g.modele, g.occurrence, classe, i === 1 ? "PAL-1" : "");
+      if (!r.ok) throw new Error(r.erreur);
+      m = r.modele;
+    });
+    // Dans un dessin qui a contenu un site, une pièce déclarée est prouvée : elle part d'office.
+    for (const x of [m, marquerSiteImporte(m)]) {
+      const q = studioQuantitesOuvrages(ouvrir(pret(convertirPlanche(x, "pl-a"))))!;
+      expect(q.ouvrages.map((o) => [o.nom, o.classe, o.type])).toEqual(classes.map((c, i) => [`Pièce ${i}`, c, i === 1 ? "PAL-1" : null]));
+      expect(q.groupes.map((g) => [g.classe, g.nombre]).sort()).toEqual(classes.map((c) => [c, 1]).sort());
+    }
+  });
+
   it("rend les mêmes commandes pour la même Planche, et des identifiants propres à chaque préfixe", () => {
     const m = maison();
     expect(convertirPlanche(m, "pl-a")).toEqual(convertirPlanche(m, "pl-a"));
@@ -64,16 +102,18 @@ describe("convertirPlanche", () => {
     expect(apres.filter((x) => !avant.includes(x))).toHaveLength(1);
   });
 
-  it("local fermé : contour et nom sur un calque masqué ; scène reprise ; surface libre comptée", () => {
+  it("local fermé : contour et déclaration, avec son niveau ; scène reprise ; surface libre comptée", () => {
     const a = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele;
     const avec = oui(creerLocal(a, Object.keys(a.racine.faces)[0]!, { numero: "01", nom: "Séjour" } as never)).modele;
     const b = ajouterRectangle(avec, v3(10, 0, 0), v3(2, 0, 0), v3(0, 2, 0)).modele;
     const m = ajouterScenes(b, [{ nom: "Entrée", position: v3(5, -5, 2), cible: v3(2, 1, 1), champDeVision: 40, projection: "perspective" }]).modele;
     const r = pret(convertirPlanche(m, "pl-a")), doc = ouvrir(r);
-    expect([nombre(r.bilan.converti, "locaux"), nombre(r.bilan.repris, "scenes"), nombre(r.bilan.absent, "surfaces-libres")]).toEqual([1, 1, 1]);
+    expect([nombre(r.bilan.repris, "locaux"), nombre(r.bilan.repris, "scenes"), nombre(r.bilan.absent, "surfaces-libres")]).toEqual([1, 1, 1]);
     expect(doc.objects.map((o) => o.type)).toEqual(["polyline"]);
-    expect(doc.annotations).toMatchObject([{ type: "text", content: "01 Séjour" }]);
-    expect(doc.layers?.filter((l) => l.name.startsWith("Locaux")).map((l) => l.visible)).toEqual([false]);
+    // Une hauteur que la Planche ne connaît pas reste non évaluée, et se compte ; l'usage n'est pas tiré du nom.
+    expect(doc.objects[0]).toMatchObject({ local: { numero: "01", nom: "Séjour", usage: null, vides: [], surfaceSource: 12, hauteur: null, origineHauteur: null } });
+    expect(nombre(r.bilan.absent, "hauteurs-locaux")).toBe(1);
+    expect([doc.annotations, doc.layers?.some((l) => l.name.startsWith("Locaux"))]).toEqual([undefined, undefined]);
     expect(doc.scenes).toHaveLength(1);
   });
 
@@ -212,14 +252,101 @@ describe("convertirPlanche", () => {
   it("import IFC complet : les ouvrages du bâtiment passent, sans l'adresse ni les propriétés", () => {
     const base = maison(), propre = propreDe(base);
     const r = pret(convertirPlanche(complet(base, fichierIfc([["IFCWALLSTANDARDCASE", "Mur IFC", "etage"], ["IFCSLAB", "Dalle IFC", "batiment"], ["IFCBUILDINGELEMENTPART", "Couche", "Mur IFC"]])), "pl-a"));
-    // Un seul groupe à la racine de la Planche (le fichier) : une forme, avec ses trois ouvrages.
-    expect(r.commandes.length).toBe(propre.commandes.length + 1);
-    const forme = r.commandes.at(-1)!.toolId === "studio.subdivision.creer" ? r.commandes.at(-1)! : r.commandes.find((c) => c.toolId === "studio.subdivision.creer")!;
-    expect((forme.params as { sommets: unknown[] }).sommets).toHaveLength(12);
+    // Un seul groupe à la racine de la Planche (le fichier) : Studio lit les trois ouvrages qu'il range.
+    expect(r.commandes.length).toBe(propre.commandes.length + 3);
+    expect(r.commandes.flatMap((c) => (c.toolId === "studio.subdivision.creer" ? [(c.params as { sommets: unknown[] }).sommets.length] : []))).toEqual([4, 4, 4]);
     expect(nombre(r.bilan.absent, "objets-site")).toBe(2);
     expect(nombre(r.bilan.absent, "objets-ifc")).toBe(0);
     expect(JSON.stringify(r)).not.toMatch(/SECRET|61\.616|52\.525|Adresse/);
   });
+
+  it("la classe lue dans le fichier arrive avec l'objet, dite « ifc » ; celle posée à la main reste prioritaire", () => {
+    const texte = fichierIfc([["IFCSLAB", "Palier", "etage"], ["IFCSTAIRFLIGHT", "Volée", "etage"], ["IFCRAILING", "Garde-corps", "etage"], ["IFCSLAB", "Dalle", "etage"]])
+      .replace(/(=IFCSLAB\([^;]*'Palier'[^;]*),\$\);/, "$1,.LANDING.);");
+    expect(texte).toContain(".LANDING.");
+    const lus = (m: Modele) => Object.fromEntries((ouvrir(pret(convertirPlanche(m, "pl-a"))).subdivisions ?? []).map((s) => [s.ouvrage?.nom, [s.ouvrage?.classe, s.ouvrage?.origineClasse]]));
+    const m = structure(maison(), texte);
+    expect(lus(m)).toEqual({ Palier: ["IfcSlab.LANDING", "ifc"], "Volée": ["IfcStairFlight", "ifc"], "Garde-corps": ["IfcRailing", "ifc"], Dalle: ["IfcSlab", "ifc"] });
+    const palier = Object.values(m.racine.occurrences).find((o) => (o.nom ?? m.definitions[o.definition]!.nom) === "Palier")!;
+    const d = m.definitions[palier.definition]!, main = { ...m, definitions: { ...m.definitions, [d.id]: { ...d, classeIfc: { classe: "IfcRamp" } } } } as Modele;
+    expect(lus(main).Palier).toEqual(["IfcRamp", undefined]);
+    // Import complet, rangé fichier, étage puis classe : dégroupé, chaque objet garde la classe du fichier.
+    let c = complet(modeleVide(), texte);
+    for (let k = 0; k < 3; k++) for (const o of Object.values(c.racine.occurrences)) if (!c.definitions[o.definition]!.donnees?.ifc) c = eclater(c, o.id).modele;
+    expect(lus(c)).toMatchObject({ Palier: ["IfcSlab.LANDING", "ifc"], Dalle: ["IfcSlab", "ifc"] });
+  });
+
+  it("import IFC complet : chaque objet arrive avec sa classe et à sa place, sans dégrouper ; la Planche ne change pas", () => {
+    const texte = fichierIfc([["IFCSTAIRFLIGHT", "Volée", "etage"], ["IFCRAILING", "Garde-corps", "etage"], ["IFCBEAM", "Poutre", "etage"]]);
+    const m = complet(modeleVide(), texte), avant = JSON.stringify(m), r = pret(convertirPlanche(m, "pl-a"));
+    expect(JSON.stringify(m)).toBe(avant);
+    const lus = (c: Modele): Record<string, [unknown, unknown]> => Object.fromEntries((ouvrir(pret(convertirPlanche(c, "pl-a"))).subdivisions ?? []).map((s) => [s.ouvrage?.nom, [s.ouvrage?.classe, s.sommets]]));
+    expect(Object.values(lus(m)).map((x) => x![0]).sort()).toEqual(["IfcBeam", "IfcRailing", "IfcStairFlight"]);
+    // Mêmes sommets qu'après trois dégroupages à la main.
+    let c = m;
+    for (let k = 0; k < 3; k++) for (const o of Object.values(c.racine.occurrences)) if (!c.definitions[o.definition]!.donnees?.ifc) c = eclater(c, o.id).modele;
+    expect(lus(m)).toEqual(lus(c));
+    expect(nombre(r.bilan.repris, "ouvrages-sans-classe")).toBe(0);
+    // L'étage est nommé dans le fichier, sa cote ne l'est pas dans la Planche : aucun niveau n'est posé, et c'est dit.
+    expect(nombre(r.bilan.converti, "etages-ifc")).toBe(1);
+    expect(ouvrir(r).niveaux ?? []).toEqual([]);
+    // Mise à jour : la même Planche rend les mêmes identifiants.
+    expect(pret(convertirPlanche(m, "pl-a")).commandes).toEqual(r.commandes);
+  });
+
+  it("import IFC déplacé, peint, posé deux fois ou mis à un niveau : chaque objet suit son groupe", () => {
+    const n = oui(ajouterNiveau(modeleVide(), { nom: "Rez", altitude: 0, hauteur: 3 })), m = complet(n.modele, fichierIfc([["IFCRAILING", "Garde-corps", "etage"], ["IFCBEAM", "Poutre", "etage"]]));
+    const [g] = Object.values(m.racine.occurrences);
+    const deux = deplacer({ ...m, racine: { ...m.racine, occurrences: { [g!.id]: { ...g!, niveau: n.id }, o9999: { ...g!, id: "o9999" } } } }, ["o9999"], v3(30, 0, 0)).modele;
+    const doc = ouvrir(convertirPlanche(deux, "pl-a")), pieces = doc.subdivisions!;
+    expect(pieces).toHaveLength(4);
+    expect(new Set(pieces.map((s) => s.id)).size).toBe(4);
+    const x = (s: (typeof pieces)[number]) => Math.min(...s.sommets.map((p) => p.x)), de = (nom: string) => pieces.filter((s) => s.ouvrage?.nom.startsWith(nom)).map(x).sort((a, b) => a - b);
+    for (const nom of ["Garde-corps", "Poutre"]) { const [a, b] = de(nom); expect(b! - a!, nom).toBeCloseTo(30, 9); }
+    expect(pieces.filter((s) => s.niveauId).length).toBe(2);
+  });
+
+  it("un groupe d'import où l'on a tracé un trait reste écarté en entier, et compté ; un mur de la Planche rangé avec l'import garde sa preuve", () => {
+    const texte = fichierIfc([["IFCRAILING", "Garde-corps", "etage"], ["IFCBEAM", "Poutre", "etage"]]), m = complet(maison(), texte);
+    const g = Object.values(m.racine.occurrences).at(-1)!, d = m.definitions[g.definition]!, nus = ajouterSegments(modeleVide(), [[v3(50, 0, 0), v3(51, 0, 0)]]).modele.racine;
+    const retouche = { ...m, definitions: { ...m.definitions, [d.id]: { ...d, contenu: { ...d.contenu, faces: nus.faces, aretes: nus.aretes, sommets: nus.sommets } } } } as Modele;
+    const formes = (x: Modele) => ouvrir(convertirPlanche(x, "pl-a")).subdivisions?.length ?? 0;
+    expect(formes(m) - formes(maison())).toBe(2);
+    // Règle d'IP-1b, inchangée : un trait sans trace, dans un rangement IFC, peut venir d'un objet éclaté.
+    expect(formes(retouche) - formes(maison())).toBe(0);
+    expect(nombre(pret(convertirPlanche(retouche, "pl-a")).bilan.absent, "objets-ifc")).toBe(1);
+    // Dans un dessin qui a contenu un site, seul ce qui est prouvé part d'office : le mur rangé l'est toujours par sa fiche.
+    const base = marquerSiteImporte(m), mur = Object.values(base.annotations!.murs!)[2]!, range = grouper(base, [mur.occurrence, g.id] as Id[], { nom: "Rangé" } as never).modele;
+    expect(pret(convertirPlanche(range, "pl-a")).aVerifier?.nombre ?? 0).toBe(pret(convertirPlanche(base, "pl-a")).aVerifier?.nombre ?? 0);
+  });
+
+  it("mise à jour : une copie d'avant, en un seul volume, est remplacée par ses objets ; un import déplacé suit, une retouche faite dans Studio reste", () => {
+    const m = complet(modeleVide(), fichierIfc([["IFCRAILING", "Garde-corps", "etage"], ["IFCBEAM", "Poutre", "etage"]])), r = pret(convertirPlanche(m, "pl-a")), doc = ouvrir(r), [g] = Object.keys(m.racine.occurrences);
+    const [piece, autre] = r.commandes.filter((c) => c.toolId === "studio.subdivision.creer"), ancienne = applyStudioCommands(newStudioDocument("d"), [{ ...piece!, params: { ...piece!.params as object, id: `${g}-pl-a` } } as never]);
+    const remplacee = studioMettreAJourDepuisPlanche(ancienne, doc, ancienne);
+    expect(remplacee.desaccords).toEqual([]);
+    expect(remplacee.document.subdivisions!.map((x) => x.id).sort()).toEqual(doc.subdivisions!.map((x) => x.id).sort());
+    const nommee = { ...ancienne, subdivisions: ancienne.subdivisions!.map((x) => ({ ...x, ouvrage: { ...x.ouvrage!, nom: "Nommé dans Studio" } })) }, gardee = studioMettreAJourDepuisPlanche(ancienne, doc, nommee);
+    expect([gardee.desaccords.length, gardee.document.subdivisions!.length]).toEqual([1, 3]);
+    const id = (piece!.params as { id: string }).id, retouche = { ...doc, subdivisions: doc.subdivisions!.map((x) => (x.id === id ? { ...x, ouvrage: { ...x.ouvrage!, nom: "Nommé dans Studio" } } : x)) };
+    const deplacee = studioMettreAJourDepuisPlanche(doc, ouvrir(convertirPlanche(deplacer(m, [g!], v3(5, 0, 0)).modele, "pl-a")), retouche).document.subdivisions!;
+    const x = (l: readonly { id: string; sommets: readonly { x: number }[] }[], i: string) => Math.min(...l.find((y) => y.id === i)!.sommets.map((q) => q.x));
+    for (const i of [id, (autre!.params as { id: string }).id]) expect(x(deplacee, i) - x(doc.subdivisions!, i)).toBeCloseTo(5, 9);
+    expect(deplacee.find((y) => y.id === id)!.ouvrage!.nom).toBe("Nommé dans Studio");
+  });
+
+  it("un import de plus d'objets qu'une étude n'en porte reste groupé : le reste du dessin passe, et le bilan le dit ; seul, il est refusé pour sa taille", () => {
+    const m = complet(maison(), fichierIfc([["IFCRAILING", "Garde-corps", "etage"]])), racine = Object.values(m.racine.occurrences).at(-1);
+    let d = m.definitions[racine!.definition]!;
+    while (!Object.values(d.contenu.occurrences)[0]!.ifc && !m.definitions[Object.values(d.contenu.occurrences)[0]!.definition]!.donnees?.ifc) d = m.definitions[Object.values(d.contenu.occurrences)[0]!.definition]!;
+    const [piece] = Object.values(d.contenu.occurrences), occurrences = Object.fromEntries(Array.from({ length: STUDIO_LIMITS.objects + 1 }, (_, i) => [`o${10_000 + i}`, { ...piece!, id: `o${10_000 + i}` }]));
+    const lourd = { ...m, definitions: { ...m.definitions, [d.id]: { ...d, contenu: { ...d.contenu, occurrences } } } } as Modele, r = pret(convertirPlanche(lourd, "pl-a"));
+    expect(nombre(r.bilan.absent, "imports-ifc-groupes")).toBe(1);
+    expect(nombre(r.bilan.converti, "etages-ifc")).toBe(0);
+    const ids = (x: ConversionPlanche) => pret(x).commandes.map((c) => (c.params as { id: string }).id).sort();
+    expect(ids(r)).toEqual(ids(propreDe(maison())));
+    expect(convertirPlanche({ ...lourd, racine: { ...lourd.racine, occurrences: { [racine!.id]: racine! } }, annotations: undefined } as unknown as Modele, "pl-a")).toMatchObject({ statut: "refuse", motif: "limites" });
+  }, 60_000);
 
   it("renommé, reclassé, imbriqué ou éclaté, l'objet du site importé ne passe pas davantage", () => {
     const base = maison(), propre = propreDe(base);
@@ -427,7 +554,7 @@ describe("convertirPlanche", () => {
     }
     const libre = pret(convertirPlanche(base, "pl-a")).commandes.length;
     // Menuiserie et pièces dépliées : données connues, sans position.
-    for (const cle of ["bois", "bois-percages", "fabrication"]) expect(pose({ [cle]: { format: "x" } }, null).commandes.length, cle).toBe(libre + 1);
+    for (const cle of ["bois", "bois-assemblages", "bois-percages", "fabrication"]) expect(pose({ [cle]: { format: "x" } }, null).commandes.length, cle).toBe(libre + 1);
   });
 
   describe("dans un dessin qui a contenu un site, seul le bâtiment prouvé part d'office", () => {
@@ -448,7 +575,7 @@ describe("convertirPlanche", () => {
         expect(JSON.stringify([r.commandes, r.bilan])).not.toMatch(/61\.616|71\.717|41\.414|52\.525|Jardin/);
         expect(r.aVerifier!.noms.some((n) => n.includes("Jardin"))).toBe(true);
         expect(outils(r.aVerifier!.commandes)).toContain("studio.dessin.polyligne");
-        expect(nombre(r.aVerifier!.bilan.converti, "locaux")).toBe(1);
+        expect(nombre(r.aVerifier!.bilan.repris, "locaux")).toBe(1);
         // Coché, le tout est accepté par Studio.
         expect(applyStudioCommands(newStudioDocument("d"), [...r.commandes, ...r.aVerifier!.commandes]).layers!.length).toBeGreaterThan(0);
       }
@@ -503,7 +630,7 @@ describe("convertirPlanche", () => {
     });
   });
 
-  it("vides de dalle qui se touchent : réunis au volume exact, ou dalle en forme avec son motif, jamais une dalle fausse", () => {
+  it("vides de dalle qui se touchent : réunis au volume exact, ou ouvrage au volume exact, jamais une dalle fausse", () => {
     const carre = (x: number, y: number, l: number) => [v3(x, y, 0), v3(x + l, y, 0), v3(x + l, y + l, 0), v3(x, y + l, 0)];
     const avec = (...vides: ReturnType<typeof carre>[]): Modele => {
       const m = oui(poserDalle(modeleVide(), carre(0, 0, 10), [carre(1, 1, 2), carre(6, 6, 2)], { epaisseur: 0.25, usage: null, decalage: 0 }, null)).modele;
@@ -520,7 +647,7 @@ describe("convertirPlanche", () => {
     expect((ouvrir(bord).architecture![0] as { contour: unknown[] }).contour).toHaveLength(8);
     const coin = pret(convertirPlanche(avec(carre(1, 1, 2), carre(3, 3, 2)), "pl-a"));
     expect(ouvrir(coin).architecture ?? []).toEqual([]);
-    expect(nombre(coin.bilan.converti, "formes-dalles")).toBe(1);
+    expect(nombre(coin.bilan.converti, "ouvrages-dalles")).toBe(1);
   });
 
   it("refuse comme vide une Planche qui ne contient que le site", () => {

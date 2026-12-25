@@ -31,6 +31,7 @@ import { texteCotation, texteEtiquette, tracerAnnotation } from "../annotations-
 import { designationReseau } from "../ontologies/mep/sections.js";
 import { longueurSegment } from "../ontologies/mep/geometrie.js";
 import { coupeNuage } from "../echanges/nuage.js";
+import { accord } from "../accord.js";
 
 export type TypeVue = "plan" | "coupe" | "facade" | "masse" | "detail" | "axonometrie" | "isometrique";
 export const TYPES_VUE: readonly TypeVue[] = ["plan", "coupe", "facade", "masse", "detail", "axonometrie", "isometrique"];
@@ -441,7 +442,7 @@ function annotations2D(c: Collecteur, etat: ModeleAtelier, objets: readonly Occu
         const pts = (o.params.coupeZ === null ? o.params.points.map((q) => ({ x: q.x, y: q.y })) : coupeNuage(o.params.points, o.params.coupeZ, o.params.epaisseurCoupe.value)).slice(0, 5000);
         const r = (0.6 / 1000) * (c.echelle ?? 50);
         for (const q of pts) { c.ligne({ x: q.x - r, y: q.y }, { x: q.x + r, y: q.y }, "fin", o.id); c.ligne({ x: q.x, y: q.y - r }, { x: q.x, y: q.y + r }, "fin", o.id); }
-        c.avertissements.add(`Nuage « ${o.params.nom } » : ${pts.length} point(s) dessinés${o.params.coupeZ === null ? " (tout l'échantillon)" : ` (tranche à ${fmt(o.params.coupeZ)} m)`} sur ${o.params.nombrePoints} du relevé ; aucune surface n'en est déduite.`);
+        c.avertissements.add(`Nuage « ${o.params.nom } » : ${accord(pts.length, "point dessiné", "points dessinés")}${o.params.coupeZ === null ? " (tout l'échantillon)" : ` (tranche à ${fmt(o.params.coupeZ)} m)`} sur ${o.params.nombrePoints} du relevé ; aucune surface n'en est déduite.`);
         break;
       }
       case "annotation-fabrication": {
@@ -581,7 +582,7 @@ function genererPlan(c: Collecteur, etat: ModeleAtelier, v: ParamsVue, options: 
   marquesDeCentre(c, objets, v.echelle);
   if (!v.hauteurCoupe) c.avertissements.add(`Hauteur de coupe : ${fmt(h)} m au-dessus du niveau (convention de dessin par défaut, réglable).`);
   const sansHauteur = objets.filter((o) => o.classe === "mur" && !o.params.hauteur && !o.params.niveauHautId).length;
-  if (sansHauteur) c.avertissements.add(`${sansHauteur} mur(s) sans hauteur renseignée : non coupés, dessinés en contour seulement.`);
+  if (sansHauteur) c.avertissements.add(accord(sansHauteur, "mur sans hauteur renseignée : non coupé, dessiné en contour seulement.", "murs sans hauteur renseignée : non coupés, dessinés en contour seulement."));
   for (const o of objets) if (o.classe === "mur" && !o.params.hauteur && !o.params.niveauHautId) c.poly(polygoneMurRaccorde(etat, o), true, "cache", null, o.id);
   c.mesures.triangles += r.triangles;
 }
@@ -714,7 +715,7 @@ function genererCoupeOuFacade(c: Collecteur, etat: ModeleAtelier, v: ParamsVue):
   const b = bornesPrimitives(c.primitives);
   if (b && v.type !== "axonometrie") reperesNiveaux(c, etat, b.min.x, b.max.x);
   const sansVolume = objets.filter((o) => !garde.has(o.id)).length;
-  if (sansVolume) c.avertissements.add(`${sansVolume} objet(s) sans volume (hauteur non renseignée, ou bloc dessiné en 2D seulement) : absents de la vue.`);
+  if (sansVolume) c.avertissements.add(accord(sansVolume, "objet sans volume (hauteur non renseignée, ou bloc dessiné en 2D seulement) : absent de la vue.", "objets sans volume (hauteur non renseignée, ou bloc dessiné en 2D seulement) : absents de la vue."));
   c.mesures.triangles += r.triangles;
 }
 

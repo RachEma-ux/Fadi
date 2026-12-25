@@ -127,6 +127,7 @@ import { BoutonOutils } from "./BoutonOutils";
 import { barresRendues, basculerBarre, reinitialiserDisposition } from "./barres-outils-disposition";
 import { chargerBooleens } from "./booleens-manifold";
 import "./planche.css";
+import { lireNombre as lireNombreOuVide } from "../../../../lib/non-evalue";
 
 declare global {
   interface Window {
@@ -3257,7 +3258,8 @@ function DialogueTexte3D({ etat, onOk, onAnnuler }: { etat: EtatTexte3D; onOk: (
   const [extrusion, setExtrusion] = useState(virgule(etat.extrusion ?? EXTRUSION_TEXTE_3D));
   const champ = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => champ.current?.focus(), []);
-  const nombre = (v: string) => Number(v.replace(",", ".").trim());
+  // Une case vide n'est pas 0 : `configurerTexte3D` la refuse avec un message.
+  const nombre = (v: string) => lireNombreOuVide(v) ?? Number.NaN;
   return (
     <div className="planche-recherche-fond" onPointerDown={(e) => e.target === e.currentTarget && onAnnuler()}>
       <form

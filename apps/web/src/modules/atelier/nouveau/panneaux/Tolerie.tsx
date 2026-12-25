@@ -7,12 +7,12 @@ import { useState } from "react";
 import { developpeTole, type Commande, type ModeleAtelier, type Occurrence, type Point2 } from "@parcours/atelier-model";
 import { type EtatUi } from "../etat-ui";
 import { NOMBRES } from "../../../../lib/i18n";
+import { lireNombre as nombre } from "../../../../lib/non-evalue";
 
 const fmt = (v: number, d = 1) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
 type OnCommandes = ((commandes: Commande[], label: string) => void) | undefined;
 const P = (x: number, y: number): Point2 => ({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, frame: "local", unit: "m" });
 const mm = (v: string): { value: number; unit: "m" } | null => { const n = Number(v.replace(",", ".")); return Number.isFinite(n) && n > 0 ? { value: n / 1000, unit: "m" } : null; };
-const nombre = (v: string): number | null => { const n = Number(v.replace(",", ".")); return Number.isFinite(n) ? n : null; };
 const BORDS = [["x1", "Bord x+ (fin de longueur)"], ["x0", "Bord x− (début de longueur)"], ["y1", "Bord y+"], ["y0", "Bord y−"]] as const;
 type PliSaisi = { bord: string; angle: string; longueur: string; rayon: string };
 

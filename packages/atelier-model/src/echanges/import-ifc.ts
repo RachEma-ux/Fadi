@@ -15,6 +15,7 @@ import type { ModeleAtelier, Niveau, OccurrenceQuelconque } from "../modele.js";
 import { niveauxOrdonnes } from "../modele.js";
 import { pt } from "../unites.js";
 import type { LigneRapportEchange, RapportEchange } from "./ifc.js";
+import { accord } from "../accord.js";
 
 export interface EtageIfcLu {
   globalId: string;
@@ -100,10 +101,20 @@ export function enveloppeConvexe(points: readonly { x: number; y: number }[]): {
 
 /** Fusionne les sommets confondus (au centième de millimètre) et retire les triangles dégénérés. */
 export function compacterMaillage(positions: readonly number[], indices: readonly number[]): { positions: number[]; indices: number[] } {
+  const etapes = etapesCompacter(positions, indices);
+  for (;;) {
+    const e = etapes.next();
+    if (e.done) return e.value;
+  }
+}
+
+/** `compacterMaillage`, par étapes : un très grand maillage laisse la main en cours de route. */
+function* etapesCompacter(positions: readonly number[], indices: readonly number[]): Generator<void, { positions: number[]; indices: number[] }, void> {
   const cles = new Map<string, number>();
   const sortie: number[] = [];
   const remap: number[] = [];
   for (let i = 0; i < positions.length; i += 3) {
+    if (i % 30_000 === 0) yield;
     const x = r5(positions[i]!);
     const y = r5(positions[i + 1]!);
     const z = r5(positions[i + 2]!);
@@ -118,6 +129,7 @@ export function compacterMaillage(positions: readonly number[], indices: readonl
   }
   const tri: number[] = [];
   for (let k = 0; k + 2 < indices.length; k += 3) {
+    if (k % 300_000 === 0) yield;
     const a = remap[indices[k]!];
     const b = remap[indices[k + 1]!];
     const c = remap[indices[k + 2]!];
@@ -131,6 +143,15 @@ export function compacterMaillage(positions: readonly number[], indices: readonl
 export const idImporte = (prefixe: string, globalId: string) => `${prefixe}-${globalId.replace(/[^A-Za-z0-9_$-]/g, "_")}`;
 
 export function commandesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, options: OptionsImportIfc): ResultatImportIfc {
+  const etapes = etapesImportIfc(etat, lecture, options);
+  for (;;) {
+    const e = etapes.next();
+    if (e.done) return e.value;
+  }
+}
+
+/** Les mêmes commandes, préparées un produit par étape : l'appelant peut rendre la main entre deux. */
+export function* etapesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, options: OptionsImportIfc): Generator<void, ResultatImportIfc, void> {
   const prefixe = options.prefixe ?? "ifc";
   const tailleLot = Math.max(1, Math.min(500, options.tailleLot ?? 500));
   const remarques: string[] = [];
@@ -182,7 +203,7 @@ export function commandesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, opt
     niveauDeEtage.set(e.globalId, n);
     commandes.push({ cmd: { type: "niveau.creer", params: { id: n.id, nom: n.nom, elevation: n.elevation, ordre: n.ordre } }, label: "niveaux" });
   }
-  if (nouveaux.length) remarques.push(`${nouveaux.length} niveau(x) créé(s) pour des étages sans équivalent d'altitude : ${nouveaux.map((n) => n.nom).join(", ")}.`);
+  if (nouveaux.length) remarques.push(`${accord(nouveaux.length, "niveau créé", "niveaux créés")} pour des étages sans équivalent d'altitude : ${nouveaux.map((n) => n.nom).join(", ")}.`);
   const tousNiveaux = [...niveaux, ...nouveaux].sort((a, b) => a.elevation - b.elevation);
   let niveauHorsEtage: Niveau | null = null;
   const accueilSansEtage = (zmin: number): Niveau => {
@@ -209,6 +230,7 @@ export function commandesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, opt
   let sansEtage = 0;
   const vus = new Set<string>();
   for (const p of [...lecture.produits].sort((a, b) => (a.globalId < b.globalId ? -1 : 1))) {
+    yield;
     if (vus.has(p.globalId)) {
       compter(p.classe, false, "GlobalId en double dans le fichier : seconde occurrence ignorée");
       continue;
@@ -222,7 +244,7 @@ export function commandesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, opt
       compter(p.classe, false, "sans géométrie lisible : non importé");
       continue;
     }
-    const m = compacterMaillage(p.maillage.positions, p.maillage.indices);
+    const m = yield* etapesCompacter(p.maillage.positions, p.maillage.indices);
     if (!m.indices.length) {
       compter(p.classe, false, "géométrie dégénérée : non importé");
       continue;
@@ -284,12 +306,14 @@ export function commandesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, opt
     const calqueAnn = `${prefixe}-calque-annotations`;
     if (!etat.calques[calqueAnn]) commandes.push({ cmd: { type: "calque.creer", params: { id: calqueAnn, nom: `Import IFC · annotations · ${options.source}`.slice(0, 120) } }, label: "annotations" });
     for (const a of [...annotations].sort((x, y) => (x.globalId < y.globalId ? -1 : 1))) {
+      yield;
       const base = idImporte(`${prefixe}-ann`, a.globalId);
       if (dejaImportes.has(a.globalId) || etat.objets[`${base}-0`]) {
         compter("IfcAnnotation", false, "déjà importée (même GlobalId) : non réimportée");
         continue;
       }
-      const zmin = Math.min(...a.textes.map((t) => t.z), ...a.polylignes.flat().map((q) => q.z), Infinity);
+      let zmin = Infinity;
+      for (const l of [a.textes, ...a.polylignes]) for (const q of l) zmin = Math.min(zmin, q.z);
       const niveau = (a.etageGlobalId ? niveauDeEtage.get(a.etageGlobalId) : undefined) ?? accueilSansEtage(Number.isFinite(zmin) ? zmin : 0);
       const P = (q: { x: number; y: number }) => pt(r5(q.x + dx), r5(q.y + dy));
       let k = 0;
@@ -301,7 +325,7 @@ export function commandesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, opt
       compter("IfcAnnotation", k > 0, k > 0 ? "textes et traits repris en textes et esquisses (cotes non associatives)" : "annotation sans texte ni trait lisible");
     }
   }
-  if (sansEtage) remarques.push(`${sansEtage} produit(s) sans étage dans le fichier : rattaché(s) au niveau dont l'altitude est immédiatement sous leur point le plus bas.`);
+  if (sansEtage) remarques.push(accord(sansEtage, "produit sans étage dans le fichier : rattaché au niveau dont l'altitude est immédiatement sous son point le plus bas.", "produits sans étage dans le fichier : rattachés au niveau dont l'altitude est immédiatement sous leur point le plus bas."));
   for (const i of lecture.ignores) {
     const l = lignes.get(i.classe) ?? { classe: i.classe, source: 0, cible: 0, ifc: i.classe, representation: "—", remarques: [] };
     l.source += i.nombre;

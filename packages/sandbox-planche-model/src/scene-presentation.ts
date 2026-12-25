@@ -24,6 +24,7 @@ import type { PlacementImage } from "./surface-matiere.js";
 import { IDENTITE, type Id, type Modele } from "./geometrie-libre.js";
 import { exporterGltf, matiereTexturee } from "./echanges-gltf.js";
 import type { TypeImageTexture } from "./textures.js";
+import { MARQUE_SITUES } from "./copie-sans-position.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
 import { aireFaceMonde } from "./metres.js";
 import { niveauxTries } from "./niveaux.js";
@@ -531,7 +532,8 @@ export function preparerScenePresentation(m: Modele, o: { readonly nom?: string;
   const tableaux = fermerLesBords(base.json, avancerFacesPeintes(base.json, uniques).tableaux);
   materiauNeutre(base.json);
   const { plans, etiquettes, champDeVision } = ajouterCamerasEtEtiquettes(m, base.json, tableaux);
-  const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", objetsSitues: true, ...(champDeVision !== null ? { champDeVision } : {}), plans } });
+  // Relue par le serveur : la scène dit jusqu'où ses objets situés ont été reconnus.
+  const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", objetsSitues: MARQUE_SITUES, ...(champDeVision !== null ? { champDeVision } : {}), plans } });
   const moyennes = new Map(((base.json["materials"] ?? []) as Json[]).flatMap((x, i) => {
     const c = images.get(x["extras"]?.["fadi"]?.["matiere"] as Id)?.allegee.moyenne;
     return c ? [[i, c] as const] : [];

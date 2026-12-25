@@ -6,6 +6,7 @@
 import type { StudioChangementMaj, StudioDesaccordMaj, StudioObjetMaj, StudioProprieteMaj } from "@parcours/atelier-model";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { LOCALE, NOMBRES } from "../../../lib/i18n";
+import { entreGuillemets } from "../ouvrages/ouvrages-ui";
 
 export interface PorteeVariante { projectId: string; studyId: string; variantId: string }
 /** `interrompu` : une partie de la Planche est dans la variante, sans ligne « Source ». */
@@ -40,8 +41,8 @@ type Nature = readonly [un: string, plusieurs: string, feminin?: true];
 const AUTRE: Nature = ["objet", "objets"];
 const NATURES: Readonly<Record<string, Nature>> = {
   wall: ["mur", "murs"], porte: ["porte", "portes", true], fenetre: ["fenêtre", "fenêtres", true], baie: ["ouverture", "ouvertures", true], slab: ["dalle", "dalles", true], column: ["poteau", "poteaux"],
-  beam: ["poutre", "poutres", true], ladder: ["échelle d’accès", "échelles d’accès", true], "surface-subdivision": ["forme", "formes", true], niveaux: ["niveau", "niveaux"], layers: ["calque", "calques"],
-  scene: ["scène", "scènes", true], appearance: ["couleur", "couleurs", true], polyline: ["contour", "contours"], text: ["texte", "textes"], line: ["trait", "traits"],
+  beam: ["poutre", "poutres", true], ladder: ["échelle d’accès", "échelles d’accès", true], "surface-subdivision": ["forme", "formes", true], ouvrage: ["ouvrage", "ouvrages"], niveaux: ["niveau", "niveaux"], layers: ["calque", "calques"],
+  scene: ["scène", "scènes", true], appearance: ["couleur", "couleurs", true], polyline: ["contour", "contours"], local: ["local", "locaux"], text: ["texte", "textes"], line: ["trait", "traits"],
   dimensions: ["cote", "cotes", true], dimension: ["cote", "cotes", true],
 };
 const natureDe = (type: string): Nature => NATURES[type] ?? AUTRE;
@@ -74,26 +75,28 @@ export function nommer(o: StudioObjetMaj): Morceau[] {
   const objet = (type: string, nom: string | null, debut: boolean): Morceau[] => {
     const n = natureDe(type)[0], mot = debut ? majuscule(n) : n;
     if (!nom || nom.toLocaleLowerCase("fr") === n) return [{ texte: mot }];
-    return nom.toLocaleLowerCase("fr").startsWith(n) ? [{ texte: nom, donnee: true }] : [{ texte: mot }, { texte: ` « ${nom} »`, donnee: true }];
+    return nom.toLocaleLowerCase("fr").startsWith(n) ? [{ texte: nom, donnee: true }] : [{ texte: mot }, { texte: ` ${entreGuillemets(nom)}`, donnee: true }];
   };
   return [...objet(o.type, o.nom, true), ...(o.hote ? [{ texte: ", " }, ...objet(o.hote.type, o.hote.nom, false)] : []), ...(o.niveau ? [{ texte: `, ${o.niveau}`, donnee: true }] : [])];
 }
 
 const PROPRIETES: Readonly<Record<string, string>> = {
   thickness: "épaisseur", width: "largeur", depth: "profondeur", height: "hauteur", sill: "allège", base: "niveau de pose", position: "position", cote: "cote", axis: "tracé", contour: "contour", holes: "vides",
-  points: "tracé", sommets: "forme", faces: "forme", layerId: "calque", niveauId: "niveau", color: "couleur", finish: "finition", content: "texte", name: "nom", nom: "nom", camera: "point de vue", visible: "visibilité",
+  points: "tracé", sommets: "forme", faces: "forme", "ouvrage-nom": "nom déclaré", "ouvrage-classe": "classe", "ouvrage-origineClasse": "origine de la classe", "ouvrage-type": "type déclaré", ouvrage: "nom, classe ou type déclaré", layerId: "calque", niveauId: "niveau", color: "couleur", finish: "finition", content: "texte", name: "nom", nom: "nom", camera: "point de vue", visible: "visibilité",
+  local: "déclaration du local", "local-numero": "numéro", "local-nom": "nom", "local-usage": "usage", "local-hauteur": "hauteur", "local-origineHauteur": "origine de la hauteur", "local-surfaceSource": "surface dans la Planche", "local-vides": "vides", "local-base": "niveau de pose",
   locked: "verrouillage", justification: "côté de référence", kind: "genre", hostId: "mur porteur", rotation: "rotation",
 };
 export const nomPropriete = (p: string): string => PROPRIETES[p] ?? "autre réglage";
-const LONGUEURS = new Set(["thickness", "width", "depth", "height", "sill", "base", "position", "cote"]);
+const LONGUEURS = new Set(["thickness", "width", "depth", "height", "sill", "base", "position", "cote", "local-hauteur", "local-base"]);
 /** Valeur lisible d'une propriété simple ; null : elle ne se montre pas en un mot. */
 export function valeurDe(p: string, v: StudioProprieteMaj["studio"]): string | null {
   if (typeof v === "number" && LONGUEURS.has(p)) return `${v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 3 })} m`;
-  return typeof v === "string" && ["color", "content", "name", "nom"].includes(p) ? v : null;
+  return typeof v === "string" && ["color", "content", "name", "nom", "local-numero", "local-nom", "local-usage"].includes(p) ? v : null;
 }
 
 export function messageRefusMaj(e: unknown): string {
   if (!(e instanceof ApiError)) return "Mise à jour non confirmée. Réessayez : rien n’est fait en double.";
+  if ((e.body as { error?: unknown } | null)?.error === "export-requis") return "Cette mise à jour compare le contenu du projet : elle demande le droit d’export.";
   if (e.status === 403) return "Vous ne pouvez pas modifier cette variante.";
   if (e.status === 404) return "Cette Planche n’est plus sur votre compte.";
   if (e.status === 423) return "Un autre compte modifie ce projet en ce moment.";

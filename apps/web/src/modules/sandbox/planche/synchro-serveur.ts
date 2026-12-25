@@ -10,6 +10,9 @@
  *    acceptées (une opération annulée n'y est plus) ; `accepte` est rappelé quand le serveur les a acceptées ;
  *  - un dessin vide jamais modifié, pas encore connu du serveur, n'écrit rien par-dessus celui du compte : la version du
  *    serveur est prise d'office (`reprendreVierge`), sans envoi ni dialogue ;
+ *  - un envoi parti sans que sa réponse soit lue (page rechargée, réseau coupé) a pu être écrit : la version suivante du
+ *    serveur, si elle porte exactement un dessin écrit par cet onglet et pas encore accepté, est reconnue comme la sienne
+ *    et l'envoi reprend dessus, sans dialogue ; toute autre version reste un conflit (`ecrits`) ;
  *  - en conflit ou en refus, rien n'est renvoyé pour cette Planche tant que la personne n'a pas choisi (`resoudre`).
  */
 import { texteCanonique, type Modele, type OperationDeclaree, type OperationRefusee } from "@parcours/sandbox-planche-model";
@@ -21,7 +24,7 @@ export type EtatServeur =
   | { readonly genre: "enregistre"; readonly version: number; readonly modifieLe: string; readonly incarnation?: string }
   | { readonly genre: "attente" }
   | { readonly genre: "conflit"; readonly serveur: PlancheServeur | null; readonly versionBase: number }
-  | { readonly genre: "refus"; readonly champ: string | null; readonly operation: OperationRefusee | null }
+  | { readonly genre: "refus"; readonly champ: string | null; readonly operation: OperationRefusee | null; readonly poids?: { readonly octets: number; readonly limite: number } }
   | { readonly genre: "limite" };
 
 /** Issue de la reprise d'une Planche vierge : `absente` du serveur, dessinée entre-temps (`modifiee`) ou serveur injoignable. */
@@ -31,17 +34,46 @@ export type IssueReprise =
   | { readonly genre: "modifiee" }
   | { readonly genre: "hors-ligne" };
 
+/** Dessin d'une Planche du compte, relu sur le serveur. */
+export interface DessinServeur {
+  readonly nom: string;
+  readonly modele: Modele;
+  readonly version: number;
+  readonly modifieLe: string;
+  readonly incarnation?: string;
+}
+
+/**
+ * Empreintes des dessins que CET ONGLET a écrits et que le serveur n'a pas encore acceptés. Gardées par onglet, jamais
+ * partagées : le dessin d'un autre onglet du même navigateur doit rester un conflit.
+ */
+export interface EcritsOnglet {
+  readonly empreinte: (nom: string, modele: Modele) => Promise<string>;
+  readonly lire: (id: string) => readonly string[];
+  readonly ecrire: (id: string, empreintes: readonly string[]) => void;
+  readonly lireServeur: (id: string) => Promise<DessinServeur | null>;
+}
+/** Les plus anciennes sortent de la liste : au pire, le dialogue de conflit s'ouvre. */
+const ECRITS_MAX = 40;
+
 export interface DependancesSynchro {
   readonly envoyer: (id: string, nom: string, modele: Modele, versionBase: number, operations: readonly OperationDeclaree[]) => Promise<IssueEnvoi>;
   readonly lireVersions: () => Promise<Readonly<Record<string, number>>>;
+  /** Reçoit une copie : comparée à la précédente, elle dit ce que cet onglet a changé. */
   readonly ecrireVersions: (v: Readonly<Record<string, number>>) => Promise<void>;
   readonly annoncer: (id: string, etat: EtatServeur) => void;
   /** (F19, lot 1) Nom et dessin acceptés par le serveur : la Planche en garde l'empreinte (ouverture d'une version plus récente). */
-  readonly envoye?: (id: string, nom: string, modele: Modele) => void;
+  readonly envoye?: (id: string, nom: string, modele: Modele, empreinte: string | null) => void;
   /** Dessin vide jamais modifié : rien à garder. */
   readonly vierge?: (id: string, modele: Modele) => boolean;
   /** Lit la Planche du compte et la pose ici à la place de la Planche vierge ; n'écrit rien sur le serveur. */
   readonly reprendreVierge?: (id: string) => Promise<IssueReprise>;
+  /**
+   * Réponse du serveur au dernier envoi accepté (version, date, incarnation) si le dessin `modele` nommé `nom` est
+   * exactement celui qu'il a déjà, sinon `null`. Un tel dessin ne repart pas (ouverture de la Planche).
+   */
+  readonly dejaSurServeur?: (id: string, nom: string, modele: Modele, empreinte: string | null) => Promise<{ readonly version: number; readonly modifieLe: string; readonly incarnation?: string } | null>;
+  readonly ecrits?: EcritsOnglet;
 }
 
 interface Demande {
@@ -49,10 +81,20 @@ interface Demande {
   readonly modele: Modele;
   readonly operations: readonly OperationDeclaree[];
   readonly accepte?: () => void;
+  /** Empreinte notée pour cet onglet ; `null` si elle n'a pas pu l'être. */
+  readonly empreinte: Promise<string | null>;
+}
+
+/** Ce que l'onglet sait d'une Planche : écrits de la page précédente (avant un rechargement) et de celle-ci. */
+interface EcritsPlanche {
+  avant: readonly string[];
+  ici: readonly string[];
+  /** Le premier dessin de cette page vient bien de l'onglet : lui seul peut suivre un écrit d'avant le rechargement. */
+  suite: boolean | null;
 }
 
 export function creerSynchroServeur(d: DependancesSynchro) {
-  let versions: Record<string, number> | null = null;
+  let versions: Promise<Record<string, number>> | null = null;
   /** Planches arrêtées : en conflit (jusqu'au choix) ou refusées (jusqu'au prochain dessin). */
   const bloquees = new Map<string, "conflit" | "refus">();
   /** Planches supprimées de ce navigateur : plus rien ne part pour elles (jusqu'à un nouvel enregistrement du même identifiant). */
@@ -62,8 +104,59 @@ export function creerSynchroServeur(d: DependancesSynchro) {
   /** Dessins repris du compte, tels quels : leur premier enregistrement local ne renvoie rien au serveur. */
   const repris = new Map<string, { readonly texte: string; readonly etat: EtatServeur }>();
   const texteDe = (nom: string, modele: Modele) => texteCanonique([nom, modele]);
+  /** Planches dont le premier envoi de la page a déjà été comparé au dessin du serveur. */
+  const verifiees = new Set<string>();
   let file = Promise.resolve();
-  const lesVersions = async () => (versions ??= { ...(await d.lireVersions().catch(() => ({}))) });
+  /** Planche dont l'envoi est en route. */
+  let enCours: string | null = null;
+  /** Lues une seule fois : deux demandes parties avant la fin de la lecture partagent les mêmes versions. */
+  const lesVersions = () => (versions ??= d.lireVersions().then((v) => ({ ...v }), (): Record<string, number> => ({})));
+
+  const ecrits = new Map<string, EcritsPlanche>();
+  const ecritsDe = (id: string): EcritsPlanche => {
+    let e = ecrits.get(id);
+    if (!e) ecrits.set(id, (e = { avant: d.ecrits?.lire(id) ?? [], ici: [], suite: null }));
+    return e;
+  };
+  const garderEcrits = (id: string, e: EcritsPlanche) => d.ecrits?.ecrire(id, [...e.avant, ...e.ici].slice(-ECRITS_MAX));
+  const noterEcrit = async (id: string, nom: string, modele: Modele): Promise<string | null> => {
+    if (!d.ecrits) return null;
+    try {
+      const empreinte = await d.ecrits.empreinte(nom, modele);
+      const e = ecritsDe(id);
+      e.suite ??= e.avant.includes(empreinte);
+      e.ici = [...e.ici.filter((x) => x !== empreinte), empreinte].slice(-ECRITS_MAX);
+      garderEcrits(id, e);
+      return empreinte;
+    } catch {
+      return null;
+    }
+  };
+  /** Le serveur a ce dessin : seuls ceux écrits après lui restent sans réponse. */
+  const ecritAccepte = (id: string, empreinte: string | null) => {
+    const e = ecritsDe(id);
+    if (empreinte !== null && !e.ici.includes(empreinte) && e.avant.includes(empreinte)) e.avant = e.avant.slice(e.avant.indexOf(empreinte) + 1);
+    else {
+      e.avant = [];
+      e.ici = empreinte === null ? [] : e.ici.slice(e.ici.indexOf(empreinte) + 1);
+    }
+    garderEcrits(id, e);
+  };
+  /** Dessin de la Planche remplacé par celui du serveur, ou Planche retirée : aucun écrit d'avant ne compte plus. */
+  const oublierEcrits = (id: string) => {
+    ecrits.set(id, { avant: [], ici: [], suite: false });
+    d.ecrits?.ecrire(id, []);
+  };
+  /** La version refusée est-elle un envoi de cet onglet dont la réponse n'a pas été lue ? La rend, sinon `null`. */
+  const envoiReconnu = async (id: string, base: number, serveur: PlancheServeur | null) => {
+    if (!d.ecrits || !serveur || serveur.version !== base + 1) return null;
+    const s = await d.ecrits.lireServeur(id).catch(() => null);
+    if (!s || s.version !== serveur.version) return null;
+    const empreinte = await d.ecrits.empreinte(s.nom, s.modele).catch(() => null);
+    const e = ecritsDe(id);
+    if (empreinte === null || !(e.ici.includes(empreinte) || (e.suite === true && e.avant.includes(empreinte)))) return null;
+    return { serveur: s, empreinte };
+  };
 
   const envoyerUne = async (id: string) => {
     const demande = enAttente.get(id);
@@ -71,19 +164,40 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     enAttente.delete(id);
     const v = await lesVersions();
     const base = v[id] ?? 0;
+    // Une seule empreinte par dessin : elle dit s'il est déjà sur le serveur, s'il y a été écrit, puis ce qui est accepté.
+    const empreinte = await demande.empreinte;
     const deja = repris.get(id);
     repris.delete(id);
-    if (deja && base > 0 && demande.operations.length === 0 && deja.texte === texteDe(demande.nom, demande.modele)) return d.annoncer(id, deja.etat);
+    if (deja && base > 0 && demande.operations.length === 0 && deja.texte === texteDe(demande.nom, demande.modele)) {
+      ecritAccepte(id, empreinte);
+      return d.annoncer(id, deja.etat);
+    }
+    // Le serveur a déjà ce dessin, à la version connue ici, sans opération à déclarer : rien ne part (3,3 Mo évités
+    // à l'ouverture de P.118 bis). Un dessin plus récent arrivé pendant la vérification part, lui.
+    // Vérifié au premier envoi de la Planche dans cette page seulement (l'empreinte relit tout le dessin) : les gestes
+    // suivants changent le dessin, il part.
+    if (base > 0 && !demande.operations.length && d.dejaSurServeur && !verifiees.has(id)) {
+      verifiees.add(id);
+      const s = await d.dejaSurServeur(id, demande.nom, demande.modele, empreinte).catch(() => null);
+      if (s && s.version === base) {
+        ecritAccepte(id, empreinte);
+        // L'état annoncé est la réponse du serveur au dernier envoi (date et incarnation), jamais une date d'ici.
+        if (enAttente.has(id)) await envoyerUne(id);
+        else d.annoncer(id, { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) });
+        return;
+      }
+    }
     d.annoncer(id, { genre: "envoi" });
     if (base === 0 && d.reprendreVierge && d.vierge?.(id, demande.modele)) {
       const r = await d.reprendreVierge(id).catch((): IssueReprise => ({ genre: "hors-ligne" }));
       if (r.genre === "reprise") {
         v[id] = r.version;
+        oublierEcrits(id);
         // Un second envoi du même dessin vide a pu arriver pendant la lecture : il ne doit jamais partir sur cette version.
         const suivante = enAttente.get(id);
         if (suivante && d.vierge(id, suivante.modele)) enAttente.delete(id);
         derniers.delete(id);
-        await d.ecrireVersions(v).catch(() => undefined);
+        await d.ecrireVersions({ ...v }).catch(() => undefined);
         const etat: EtatServeur = { genre: "enregistre", version: r.version, modifieLe: r.modifieLe, ...(r.incarnation ? { incarnation: r.incarnation } : {}) };
         repris.set(id, { texte: texteDe(r.nom, r.modele), etat });
         d.annoncer(id, etat);
@@ -106,20 +220,43 @@ export function creerSynchroServeur(d: DependancesSynchro) {
       case "enregistre":
         v[id] = issue.version;
         demande.accepte?.();
-        d.envoye?.(id, demande.nom, demande.modele);
-        await d.ecrireVersions(v).catch(() => undefined);
+        d.envoye?.(id, demande.nom, demande.modele, empreinte);
+        // L'écrit de l'onglet n'est oublié qu'une fois la version rangée : une page rechargée entre les deux le reconnaît.
+        await d.ecrireVersions({ ...v }).catch(() => undefined);
+        ecritAccepte(id, empreinte);
         // Un dessin plus récent a pu arriver pendant l'envoi : il part maintenant, sur la nouvelle version.
         if (!enAttente.has(id)) d.annoncer(id, { genre: "enregistre", version: issue.version, modifieLe: issue.modifieLe, ...(issue.incarnation ? { incarnation: issue.incarnation } : {}) });
         break;
-      case "conflit":
+      case "conflit": {
+        const reconnu = await envoiReconnu(id, base, issue.serveur);
+        if (oubliees.has(id)) return;
+        if (reconnu) {
+          const s = reconnu.serveur;
+          v[id] = s.version;
+          // Un dessin plus ancien que le nôtre : le nôtre repart sur cette version, sauf s'il est déjà dépassé.
+          if (reconnu.empreinte === empreinte) {
+            demande.accepte?.();
+            d.envoye?.(id, demande.nom, demande.modele, empreinte);
+          } else if (!enAttente.has(id)) enAttente.set(id, demande);
+          await d.ecrireVersions({ ...v }).catch(() => undefined);
+          ecritAccepte(id, reconnu.empreinte);
+          if (!enAttente.has(id)) d.annoncer(id, { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) });
+          break;
+        }
         bloquees.set(id, "conflit");
         enAttente.delete(id);
         d.annoncer(id, { genre: "conflit", serveur: issue.serveur, versionBase: base });
         break;
+      }
       case "refus":
         bloquees.set(id, "refus");
         enAttente.delete(id);
         d.annoncer(id, { genre: "refus", champ: issue.champ, operation: issue.operation });
+        break;
+      case "trop-lourd":
+        bloquees.set(id, "refus");
+        enAttente.delete(id);
+        d.annoncer(id, { genre: "refus", champ: null, operation: null, poids: { octets: issue.octets, limite: issue.limite } });
         break;
       case "limite":
         enAttente.delete(id);
@@ -134,7 +271,7 @@ export function creerSynchroServeur(d: DependancesSynchro) {
   };
 
   const planifier = (id: string) => {
-    file = file.then(() => envoyerUne(id)).catch(() => undefined);
+    file = file.then(() => { enCours = id; return envoyerUne(id); }).catch(() => undefined).then(() => { enCours = null; });
     return file;
   };
 
@@ -143,7 +280,7 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     enregistre(id: string, nom: string, modele: Modele, operations: readonly OperationDeclaree[] = [], accepte?: () => void) {
       if (bloquees.get(id) === "refus") bloquees.delete(id);
       oubliees.delete(id);
-      const demande: Demande = { nom, modele, operations, ...(accepte ? { accepte } : {}) };
+      const demande: Demande = { nom, modele, operations, empreinte: noterEcrit(id, nom, modele), ...(accepte ? { accepte } : {}) };
       derniers.set(id, demande);
       enAttente.set(id, demande);
       return planifier(id);
@@ -166,8 +303,21 @@ export function creerSynchroServeur(d: DependancesSynchro) {
       derniers.delete(id);
       bloquees.delete(id);
       delete v[id];
-      await d.ecrireVersions(v).catch(() => undefined);
+      oublierEcrits(id);
+      await d.ecrireVersions({ ...v }).catch(() => undefined);
       return avant;
+    },
+    /**
+     * Attend les envois déjà demandés pour `id` : la version et l'empreinte acceptées sont alors celles de son dernier
+     * dessin parti. Rend `false` si le réseau n'a pas répondu en `delaiMs` ; les autres Planches ne font pas attendre.
+     */
+    async repos(id: string, delaiMs: number): Promise<boolean> {
+      if (enCours !== id && !enAttente.has(id)) return true;
+      let minuterie: ReturnType<typeof setTimeout> | undefined;
+      const delai = new Promise<boolean>((fini) => { minuterie = setTimeout(() => fini(false), delaiMs); });
+      const issue = await Promise.race([file.then(() => true), delai]);
+      clearTimeout(minuterie);
+      return issue;
     },
     /** Version du serveur connue pour `id` (0 = jamais envoyée). */
     async version(id: string) {
@@ -178,13 +328,20 @@ export function creerSynchroServeur(d: DependancesSynchro) {
      * sans attente entre les deux, `poser` (qui contrôle le dessin ouvert et y pose le résultat) puis l'avancement de la
      * version connue. Un geste antérieur (envoi en attente, conflit, refus) ou un `poser` qui refuse : rien n'avance, la
      * version reste l'ancienne et le prochain envoi tombe en conflit au lieu de remplacer le résultat en silence.
+     * `ecrire` range le dessin adopté dans ce navigateur, avant sa version : page coupée entre les deux, il reste le dessin du
+     * serveur sur l'ancienne version (au pire un choix à faire), jamais l'ancien dessin sur la nouvelle version, qui la
+     * remplacerait sans rien demander. Écriture impossible : la version rangée n'avance pas non plus.
+     * `dessin` : la version posée telle quelle ; sans geste, son enregistrement local ne la renvoie pas (comme `resoudre`).
      */
-    adopterSi(id: string, version: number, poser: () => boolean): Promise<boolean> {
+    adopterSi(id: string, version: number, poser: () => boolean, ecrire: () => Promise<void>, dessin?: { readonly nom: string; readonly modele: Modele; readonly etat: EtatServeur }): Promise<boolean> {
       const issue = file.then(async () => {
         const v = await lesVersions();
         if (enAttente.has(id) || bloquees.has(id) || !poser()) return false;
+        const ecrit = await ecrire().then(() => true, () => false);
         v[id] = version;
-        await d.ecrireVersions(v).catch(() => undefined);
+        if (dessin) repris.set(id, { texte: texteDe(dessin.nom, dessin.modele), etat: dessin.etat });
+        oublierEcrits(id);
+        if (ecrit) await d.ecrireVersions({ ...v }).catch(() => undefined);
         return true;
       });
       file = issue.then(() => undefined, () => undefined);
@@ -194,19 +351,34 @@ export function creerSynchroServeur(d: DependancesSynchro) {
      * Fin d'un conflit ou d'un refus. `garderLaMienne` : le dessin local repart sur la version du serveur (il la
      * remplace) ; `adopter` : la version du serveur devient la version connue (la Planche vient de la reprendre) ;
      * `oublier` : la Planche n'a plus de lien au serveur (sa copie partira comme une nouvelle Planche).
+     * Avec `repris` (nom, dessin et état de la version adoptée), ce dessin rechargé ici n'est jamais renvoyé tel quel :
+     * sans geste, son premier enregistrement local annonce la version adoptée au lieu de repartir sur le serveur (où une
+     * écriture d'ailleurs, arrivée entre-temps, le ferait tomber en conflit sans raison).
      */
-    async resoudre(id: string, choix: { readonly genre: "garderLaMienne"; readonly version: number } | { readonly genre: "adopter"; readonly version: number } | { readonly genre: "oublier" }) {
+    async resoudre(id: string, choix: { readonly genre: "garderLaMienne"; readonly version: number } | { readonly genre: "adopter"; readonly version: number; readonly repris?: { readonly nom: string; readonly modele: Modele; readonly etat: EtatServeur } } | { readonly genre: "oublier" }) {
       const v = await lesVersions();
       bloquees.delete(id);
       if (choix.genre === "oublier") delete v[id];
       else v[id] = choix.version;
-      await d.ecrireVersions(v).catch(() => undefined);
+      // La version du serveur est prise : un dessin d'avant encore en attente ne part plus, il la remplacerait.
+      if (choix.genre === "adopter") {
+        enAttente.delete(id);
+        derniers.delete(id);
+      }
+      if (choix.genre === "adopter" && choix.repris) repris.set(id, { texte: texteDe(choix.repris.nom, choix.repris.modele), etat: choix.repris.etat });
+      oublierEcrits(id);
+      await d.ecrireVersions({ ...v }).catch(() => undefined);
       if (choix.genre === "garderLaMienne") {
         const dernier = derniers.get(id);
         if (dernier) enAttente.set(id, dernier);
+        // Ce dessin repart : lui seul compte encore parmi les écrits de l'onglet.
+        const empreinte = await dernier?.empreinte;
+        if (empreinte && !ecritsDe(id).ici.includes(empreinte)) {
+          ecritsDe(id).ici = [empreinte, ...ecritsDe(id).ici];
+          garderEcrits(id, ecritsDe(id));
+        }
         return planifier(id);
       }
-      return file;
     },
   };
 }

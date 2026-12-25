@@ -20,7 +20,9 @@ import { ApiError, api, type CompassInput, type DesignReviewView } from "../../l
 import { accesMaptiler, satellitePreview, type SatellitePreview } from "../../lib/maptiler";
 import { HarmonieToast } from "../parcours/HarmoniePanel";
 import { TextConflictsTable } from "../programmation/TextConflicts";
+import { POSITION_MASQUEE, useProjectAccess } from "../../lib/access";
 import { LOCALE, NOMBRES } from "../../lib/i18n";
+import { accord } from "@parcours/atelier-model";
 
 type Tab = "synthesis" | "levels" | "rooms" | "assumptions" | "flow";
 const TABS: [Tab, string][] = [
@@ -84,8 +86,8 @@ function SatelliteTiles({ preview, onStatus }: { preview: SatellitePreview; onSt
     if (!counts.loaded && !counts.failed) return;
     onStatus(
       counts.failed
-        ? `Fond incomplet : ${counts.failed} tuile(s) indisponible(s). Aucune observation favorable déduite.`
-        : `${counts.loaded} / 9 tuiles reçues ; ${counts.failed} erreur(s). Une observation datée doit être consignée séparément.`,
+        ? `Fond incomplet : ${accord(counts.failed, "tuile indisponible", "tuiles indisponibles")}. Aucune observation favorable déduite.`
+        : `${counts.loaded} / 9 tuiles reçues ; ${accord(counts.failed, "erreur")}. Une observation datée doit être consignée séparément.`,
     );
   }, [counts, onStatus]);
   return (
@@ -311,6 +313,7 @@ function InlineReport({
   onSaved: (next: DesignReviewView, text: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  const masquee = useProjectAccess(projectId).positionMasquee === true;
   const r = view.analysis;
   const [level, setLevel] = useState<string>(r.floors.some((f) => f.id === "rdc") ? "rdc" : (r.floors[0]?.id ?? ""));
   const [roomLevel, setRoomLevel] = useState<string>("");
@@ -433,7 +436,9 @@ function InlineReport({
               </section>
               <section className="v62-card">
                 <h2>MapTiler — repérage et collecte</h2>
-                {view.georeference ? (
+                {masquee ? (
+                  <p data-position-masquee>{POSITION_MASQUEE}</p>
+                ) : view.georeference ? (
                   <p>
                     Centre calculé : latitude <b>{fmt(view.georeference.latitude, 7)}</b>, longitude <b>{fmt(view.georeference.longitude, 7)}</b>
                     {view.georeference.projectNorth !== null ? <> · nord géographique à {fmt(view.georeference.projectNorth, 3)}° du +Y de la grille</> : null}. Référence source sous hypothèse. Une
@@ -442,8 +447,8 @@ function InlineReport({
                 ) : (
                   <p>Géoréférencement à documenter dans Parcelle ou l’étude solaire.</p>
                 )}
-                <MapCollect projectId={projectId} view={view} onSaved={onSaved} />
-                <SiteObservationForm projectId={projectId} view={view} onSaved={onSaved} />
+                {!masquee && <MapCollect projectId={projectId} view={view} onSaved={onSaved} />}
+                {!masquee && <SiteObservationForm projectId={projectId} view={view} onSaved={onSaved} />}
               </section>
               <div dangerouslySetInnerHTML={{ __html: view.html.sources }} />
             </>
@@ -456,7 +461,7 @@ function InlineReport({
               {view.review && (
                 <p className="h7-muted">
                   Revue archivée : {view.review.name} · {new Date(view.review.at).toLocaleString(LOCALE)} · modèle {view.review.modelSignature} · {view.review.counts.rooms} zones ·{" "}
-                  {view.history.length} revue(s) antérieure(s).
+                  {accord(view.history.length, "revue antérieure.", "revues antérieures.")}
                 </p>
               )}
               {view.conflicts.length > 0 && (

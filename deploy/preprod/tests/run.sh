@@ -207,8 +207,32 @@ worker_mut() {  # comme terrain_mut, sur une disposition où terrain-worker est 
   if muter "$VOLS" "$WORKER" "$@"; then attendu nz "garde refuse (terrain-worker) : $lib" "$motif" -- fp garde
   else ko=$((ko + 1)); echo "✗ mutation non appliquée : $lib"; fi
 }
-worker_mut "sonde de l'image (aucune sonde propre)" "service terrain-worker : sonde de santé désactivée exigée" \
+# Sonde du terrain-worker : deux états admis (sonde désactivée, ou sonde de vie du battement de la boucle --continu, commande
+# exacte) ; toute autre sonde est refusée.
+TW_SONDE='      test: ["CMD", "node", "apps/api/dist/terrain-sonde-vie.js"]'
+TW_OFF="${HC_OFF}${NL}volumes:"  # bloc du terrain-worker (dernier service, avant volumes:)
+TW_HC="    healthcheck:${NL}${TW_SONDE}${NL}      interval: 60s${NL}      timeout: 10s${NL}      start_period: 60s${NL}      retries: 3${NL}"
+TW_COMPOSE=$(cat "$PREPROD/compose.yml")
+[[ "$TW_COMPOSE" == *"$TW_HC"* || "$TW_COMPOSE" == *"$TW_OFF"* ]] \
+  && { ok=$((ok + 1)); echo "✓ compose.yml : terrain-worker, sonde de vie ou sonde désactivée"; } \
+  || { ko=$((ko + 1)); echo "✗ compose.yml : terrain-worker sans sonde admise"; }
+worker_admis() {  # comme worker_mut, mutation admise par la garde
+  local lib=$1; shift
+  B=$(dispo "tw-$RANDOM$RANDOM")
+  if muter "$VOLS" "$WORKER" "$@"; then attendu 0 "garde admet (terrain-worker) : $lib" -- fp garde
+  else ko=$((ko + 1)); echo "✗ mutation non appliquée : $lib"; fi
+}
+worker_mut "sonde absente (celle de l'image, API sur 3001, s'appliquerait)" "service terrain-worker : sonde de vie attendue" \
   "    logging: *logging${NL}${HC_OFF}${NL}volumes:" "    logging: *logging${NL}${NL}volumes:"
+worker_admis "sonde de vie (terrain-sonde-vie.js)" "$TW_OFF" "${TW_HC}${NL}volumes:"
+worker_mut "sonde de l'API (localhost:3001/health)" "service terrain-worker : sonde de vie attendue" \
+  "$TW_OFF" "    healthcheck:${NL}      test: [\"CMD\", \"curl\", \"-fsS\", \"http://localhost:3001/health\"]${NL}${NL}volumes:"
+worker_mut "sonde en forme shell" "service terrain-worker : sonde de vie attendue" \
+  "$TW_OFF" "    healthcheck:${NL}      test: [\"CMD-SHELL\", \"node apps/api/dist/terrain-sonde-vie.js || true\"]${NL}${NL}volumes:"
+worker_mut "autre script que la sonde de vie" "service terrain-worker : sonde de vie attendue" \
+  "$TW_OFF" "    healthcheck:${NL}      test: [\"CMD\", \"node\", \"apps/api/dist/geodata-terrain.js\", \"--etat\"]${NL}${NL}volumes:"
+worker_mut "sonde désactivée avec une commande" "service terrain-worker : sonde de vie attendue" \
+  "$TW_OFF" "    healthcheck:${NL}      disable: true${NL}${TW_SONDE}${NL}${NL}volumes:"
 worker_mut "sortie vers l'extérieur (réseau front)" "service terrain-worker : réseaux ['front', 'internal'] (attendu internal seul)" \
   "$TW_NETS" "    networks:${NL}      - internal${NL}      - front${NL}    mem_limit: 3g"
 worker_mut "port publié" "service terrain-worker : aucun port publié" \
@@ -770,7 +794,7 @@ import re, sys
 ci = open(sys.argv[1]).read(); order = []
 for m in re.finditer(r'^\s+(?:[A-Z_]+=\S+ )*node apps/web/e2e/([a-z0-9-]+)\.mjs', ci, re.M):
     if m.group(1) not in order: order.append(m.group(1))
-hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "geodata-src6c", "geodata-gde-decoupage", "geodata-gde-catalogue", "studio-preuves-e", "studio-exemple-p118", "extensions-administration", "extensions-ecarts", "planche-bibliotheque", "planche-matieres-bibliotheque", "planche-matieres-nuanciers", "planche-textures", "planche-textures-servies", "planche-site-dispersion", "atelier-sous-sections", "gde-p118", "parcelle-cle-fournie", "planche-publication-interactive"}  # base jetable exigée (parcelle-cle-fournie : fiche MapTiler supprimée et promotion administrateur en base ; atelier-sous-sections : compte créé par le courriel de recette, projet et commandes sans nettoyage ; studio-preuves-e : écritures SQL directes et seconde API ; extensions-ecarts : dépôt de deux extensions en base ; planche-bibliotheque, planche-matieres-bibliotheque, planche-matieres-nuanciers, planche-textures et planche-textures-servies : promotion administrateur et lignes de recette en base ; gde-p118 : rôles GeoData, import de fiches et lecture SQL) : jamais en préproduction
+hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "geodata-src6c", "geodata-gde-decoupage", "geodata-gde-catalogue", "studio-preuves-e", "studio-exemple-p118", "studio-exemple-p118-dalles", "extensions-administration", "extensions-ecarts", "planche-bibliotheque", "planche-matieres-bibliotheque", "planche-matieres-nuanciers", "planche-textures", "planche-textures-servies", "planche-site-dispersion", "atelier-sous-sections", "gde-p118", "parcelle-cle-fournie", "planche-publication-interactive"}  # base jetable exigée (parcelle-cle-fournie : fiche MapTiler supprimée et promotion administrateur en base ; atelier-sous-sections : compte créé par le courriel de recette, projet et commandes sans nettoyage ; studio-preuves-e : écritures SQL directes et seconde API ; extensions-ecarts : dépôt de deux extensions en base ; planche-bibliotheque, planche-matieres-bibliotheque, planche-matieres-nuanciers, planche-textures et planche-textures-servies : promotion administrateur et lignes de recette en base ; gde-p118 : rôles GeoData, import de fiches et lecture SQL) : jamais en préproduction
 assert hors <= set(order), "scénarios exclus absents de la CI"
 # Recettes qui lisent les courriels envoyés : impossibles en préproduction (aucun envoi aux domaines réservés, pas de Mailpit).
 racine = sys.argv[1].rsplit("/.github/", 1)[0]

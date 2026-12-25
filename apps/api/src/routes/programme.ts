@@ -22,10 +22,12 @@ import {
   programmeCaseSums,
   programmeRows,
   programmeTotals,
+  ratioDuTotal,
   type ProgrammeCase,
   type ProgrammeRepartition,
   type ProgrammeRepartitionData,
   type ProgrammeSpace,
+  SURFACE_REFERENCE_MAX,
 } from "@parcours/domain-model";
 import { db } from "../db/client.js";
 import { programmeRepartitions } from "../db/schema.js";
@@ -88,18 +90,20 @@ async function repartitionView(project: OwnedProject) {
     a && caseSums
       ? referentiel.families.map((f) => {
           const range = referentiel.types[rep.type]?.ratios[f.key] ?? [0, 0, 0];
-          const ratio = caseSums.total ? ((caseSums[f.key as keyof typeof caseSums] as number) / caseSums.total) * 100 : 0;
-          return { key: f.key, label: f.label, range: [range[0], range[2]] as [number, number], ratio, area: (caseSums[f.key as keyof typeof caseSums] as number) ?? 0 };
+          // Une famille sans ligne vaut 0 ; une famille dont une ligne n'est pas évaluée est `null`.
+          const area = f.key in caseSums ? caseSums[f.key as keyof typeof caseSums] : 0;
+          return { key: f.key, label: f.label, range: [range[0], range[2]] as [number, number], ratio: ratioDuTotal(area, caseSums.total), area };
         })
       : programmeRows(referentiel, rep);
   const totals =
     a && caseSums
       ? {
           baseArea: caseSums.total,
-          supportPercent: caseSums.total ? (caseSums.support / caseSums.total) * 100 : 0,
+          supportPercent: ratioDuTotal(caseSums.support, caseSums.total),
           supportArea: caseSums.support,
-          netPercent: caseSums.total ? (caseSums.principal / caseSums.total) * 100 : 0,
+          netPercent: ratioDuTotal(caseSums.principal, caseSums.total),
           netArea: caseSums.principal,
+          partiel: null,
         }
       : programmeTotals(referentiel, rep);
   const state = programmeStateOf(project);
@@ -200,7 +204,8 @@ programmeRouter.post("/conflicts/:index/adopt", async (req, res) => {
   res.json({ ...(await repartitionView(refreshed ?? project)), adopted });
 });
 
-const spaceSchema = z.object({ quantity: z.union([z.number(), z.string()]).optional(), unitArea: z.union([z.number(), z.string()]).optional() });
+// Vide (`""` ou `null`) : la valeur devient non évaluée, jamais zéro.
+const spaceSchema = z.object({ quantity: z.union([z.number(), z.string(), z.null()]).optional(), unitArea: z.union([z.number(), z.string(), z.null()]).optional() });
 
 /** Adaptation d'une ligne du programme appliqué (quantité ou surface unitaire) ; surfaces et répartition recalculées, revues à reprendre. */
 programmeRouter.patch("/case/spaces/:spaceId", async (req, res) => {
@@ -337,8 +342,8 @@ const transferSchema = z.object({
   to: z.string().max(120),
   amount: z.number().finite().positive(),
   reason: z.string().max(700),
-  before: z.object({ from: z.number(), to: z.number(), total: z.number() }),
-  after: z.object({ from: z.number(), to: z.number(), total: z.number() }),
+  before: z.object({ from: z.number(), to: z.number(), total: z.number().nullable() }),
+  after: z.object({ from: z.number(), to: z.number(), total: z.number().nullable() }),
 });
 
 programmeRouter.post("/case/transfer", async (req, res) => {
@@ -363,11 +368,12 @@ programmeRouter.post("/case/transfer", async (req, res) => {
 const putSchemaFor = (ref: ProgrammeRepartitionData) =>
   z.object({
     type: z.string().refine((t) => t in ref.types, "Type de bâtiment inconnu"),
-    baseArea: z.number().finite().min(0).max(1_000_000),
+    // `null` : non évalué (champ vidé), distinct d'un zéro saisi et d'une famille absente (fourchette du type).
+    baseArea: z.number().finite().min(0).max(SURFACE_REFERENCE_MAX).nullable(),
     mode: z.enum(["min", "cible", "max"]),
     custom: z.record(
       z.string().refine((k) => ref.families.some((f) => f.key === k), "Famille inconnue"),
-      z.number().finite().min(0).max(100),
+      z.number().finite().min(0).max(100).nullable(),
     ),
     components: z.array(z.string().max(40)).max(10).optional(),
   });

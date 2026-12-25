@@ -4,16 +4,16 @@
  * supposé : sections, essences et classes sont saisies ou tirées d'un catalogue sourcé du projet (D-180).
  */
 import { useState } from "react";
-import { designationBois, elementsDeOssature, longueurElementBois, planOssature, volumePanneauClt, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2 } from "@parcours/atelier-model";
+import { designationBois, elementsDeOssature, longueurElementBois, planOssature, volumePanneauClt, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2, accord } from "@parcours/atelier-model";
 import { type EtatUi } from "../etat-ui";
 import { NOMBRES } from "../../../../lib/i18n";
+import { lireNombre as nombre } from "../../../../lib/non-evalue";
 
 const fmt = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
 const nomDe = (o: OccurrenceQuelconque) => ((o.params as unknown as { nom?: string | null }).nom ?? null) || o.id;
 type OnCommandes = ((commandes: Commande[], label: string) => void) | undefined;
 const P = (x: number, y: number): Point2 => ({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, frame: "local", unit: "m" });
 const mm = (v: string): { value: number; unit: "m" } | null => { const n = Number(v.replace(",", ".")); return Number.isFinite(n) && n > 0 ? { value: n / 1000, unit: "m" } : null; };
-const nombre = (v: string): number | null => { const n = Number(v.replace(",", ".")); return Number.isFinite(n) ? n : null; };
 const ROLES_BOIS = [["montant", "Montant"], ["lisse", "Lisse"], ["sabliere", "Sablière"], ["traverse", "Traverse"], ["linteau", "Linteau"], ["appui", "Appui"], ["poteau", "Poteau"], ["poutre", "Poutre"], ["solive", "Solive"], ["entretoise", "Entretoise"], ["panne", "Panne"], ["chevron", "Chevron"], ["faitiere", "Faîtière"], ["diagonale", "Diagonale"], ["autre", "Autre"]] as const;
 const TYPES_ASSEMBLAGE_BOIS = [["tenon-mortaise", "Tenon-mortaise (bois–bois)"], ["mi-bois", "Mi-bois (bois–bois)"], ["embrevement", "Embrèvement (bois–bois)"], ["queue-d-aronde", "Queue d'aronde (bois–bois)"], ["enture", "Enture (bois–bois)"], ["equerre", "Équerre (bois–métal)"], ["sabot", "Sabot (bois–métal)"], ["plaque", "Plaque (bois–métal)"], ["ferrure", "Ferrure (bois–métal)"], ["boulon-broche", "Boulon ou broche (bois–métal)"], ["vis", "Vis (bois–métal)"]] as const;
 const PIECES = ["element-bois", "panneau-clt", "poteau", "poutre"];
@@ -75,10 +75,11 @@ export function OutilElementBois({ etat, ui, readOnly, onCommandes }: { etat: Mo
   const sec = sectionBoisCommande(section);
   const a = nombre(ax) !== null && nombre(ay) !== null ? P(nombre(ax)!, nombre(ay)!) : null;
   const b = nombre(bx) !== null && nombre(by) !== null ? P(nombre(bx)!, nombre(by)!) : null;
+  // Altitudes : une case A vide bloque la création ; B vide reprend A, comme l'indique son libellé.
+  const z1 = nombre(za), z2 = zb.trim() ? nombre(zb) : z1;
   const creer = () => {
-    if (!onCommandes || !ui.niveauId || !sec || !a || !b) return;
-    const z1 = nombre(za) ?? 0;
-    onCommandes([{ type: "elementBois.creer", params: { niveauId: ui.niveauId, nom: nom.trim() || null, role, a, b, za: z1, zb: zb.trim() ? (nombre(zb) ?? z1) : z1, section: sec } }], `Pièce de bois ${nom.trim() || role}`);
+    if (!onCommandes || !ui.niveauId || !sec || !a || !b || z1 === null || z2 === null) return;
+    onCommandes([{ type: "elementBois.creer", params: { niveauId: ui.niveauId, nom: nom.trim() || null, role, a, b, za: z1, zb: z2, section: sec } }], `Pièce de bois ${nom.trim() || role}`);
   };
   return (
     <section className="outil-structure" aria-label="Élément bois" data-outil-element-bois>
@@ -91,7 +92,7 @@ export function OutilElementBois({ etat, ui, readOnly, onCommandes }: { etat: Mo
       <div className="champ"><label htmlFor="outil-bois-zb">Altitude à la fin (vide : horizontal)</label><input id="outil-bois-zb" inputMode="decimal" value={zb} onChange={(e) => setZb(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></div>
       <EditeurSectionBois id="outil-sectionBois" etat={etat} legende="Section" valeur={section} onChange={setSection} />
       {!sec && <p className="inspecteur-alerte" role="note">Section incomplète : indiquez largeur et hauteur, ou une désignation du catalogue.</p>}
-      <div className="boutons"><button type="button" data-element-bois-creer disabled={readOnly || !onCommandes || !ui.niveauId || !sec || !a || !b} onClick={creer}>Créer la pièce</button></div>
+      <div className="boutons"><button type="button" data-element-bois-creer disabled={readOnly || !onCommandes || !ui.niveauId || !sec || !a || !b || z1 === null || z2 === null} onClick={creer}>Créer la pièce</button></div>
     </section>
   );
 }
@@ -141,12 +142,12 @@ export function FicheOssature({ o, etat, readOnly, onCommandes }: { o: Occurrenc
       <dl className="inspecteur-champs">
         <div className="champ"><dt>{o.params.genre === "mur" ? "Mur hôte" : "Toiture hôte"}</dt><dd>{hote ? nomDe(hote) : `${o.params.hoteId} (absent)`}</dd></div>
         <div className="champ"><dt>Entraxe</dt><dd>{Math.round(o.params.entraxe.value * 1000)} mm · {designationBois(o.params.sectionMontant)}{o.params.sectionLisse ? ` / ${designationBois(o.params.sectionLisse)}` : ""}</dd></div>
-        <div className="champ"><dt>Déjà généré</dt><dd data-ossature-generes>{generes.length ? `${generes.length} pièce(s)` : "rien"}</dd></div>
+        <div className="champ"><dt>Déjà généré</dt><dd data-ossature-generes>{generes.length ? accord(generes.length, "pièce d'ossature", "pièces d'ossature") : "rien"}</dd></div>
       </dl>
       <fieldset className="generation-trame">
         <legend>Génération contrôlée</legend>
         {o.params.genre === "mur" && <div className="champ"><label htmlFor={`oss-h-${o.id}`}>Hauteur de l'ossature (m ; vide : celle du mur)</label><input id={`oss-h-${o.id}`} inputMode="decimal" value={hauteur} onChange={(e) => setHauteur(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-ossature-hauteur /></div>}
-        {message ? <p className="inspecteur-alerte" role="note" data-ossature-apercu>{message}</p> : <p className="inspecteur-meta" data-ossature-apercu>Aperçu : {plan!.length} pièce(s) seront créées ({parRole}) ; ce qui existe déjà à la même place n'est pas recréé.</p>}
+        {message ? <p className="inspecteur-alerte" role="note" data-ossature-apercu>{message}</p> : <p className="inspecteur-meta" data-ossature-apercu>Aperçu : {accord(plan!.length, "pièce d'ossature", "pièces d'ossature")} {plan!.length < 2 ? "sera créée" : "seront créées"} ({parRole}) ; ce qui existe déjà à la même place n'est pas recréé.</p>}
         <div className="boutons"><button type="button" data-ossature-generer disabled={readOnly || !onCommandes || !plan} onClick={() => onCommandes?.([{ type: "ossature.generer", params: { id: o.id, ...(h && h > 0 ? { hauteur: { value: h, unit: "m" } } : {}) } }], `Générer ${o.params.nom}`)}>Générer (accord)</button></div>
       </fieldset>
       <p className="inspecteur-aide">Liste des pièces : mode Documents → tableau « Liste des pièces de bois ».</p>
@@ -172,11 +173,11 @@ export function OutilPanneauClt({ etat, ui, readOnly, onCommandes }: { etat: Mod
   const [classe, setClasse] = useState("");
   const ep = mm(epaisseur);
   const nc = Math.round(nombre(couches) ?? 0);
-  const pret = !!ep && nc >= 1 && (axe ? !!hauteur.trim() && (nombre(hauteur) ?? 0) > 0 : contour.length >= 3);
+  const pret = !!ep && nc >= 1 && nombre(z) !== null && (axe ? !!hauteur.trim() && (nombre(hauteur) ?? 0) > 0 : contour.length >= 3);
   const creer = () => {
     if (!onCommandes || !ui.niveauId || !pret) return;
     const params = axe ? { pose, a: axe[0], b: axe[1], hauteur: { value: nombre(hauteur), unit: "m" } } : { pose, contour };
-    onCommandes([{ type: "panneauClt.creer", params: { niveauId: ui.niveauId, nom: nom.trim() || null, ...params, z: nombre(z) ?? 0, epaisseur: ep, couches: nc, essence: essence.trim() || null, classe: classe.trim() || null } }], `Panneau CLT ${nom.trim()}`.trim());
+    onCommandes([{ type: "panneauClt.creer", params: { niveauId: ui.niveauId, nom: nom.trim() || null, ...params, z: nombre(z)!, epaisseur: ep, couches: nc, essence: essence.trim() || null, classe: classe.trim() || null } }], `Panneau CLT ${nom.trim()}`.trim());
   };
   return (
     <section className="outil-structure" aria-label="Panneau CLT" data-outil-clt>

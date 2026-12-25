@@ -10,6 +10,7 @@
  */
 import { useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
+  accord,
   compilerGraphe,
   developperScript,
   ErreurScript,
@@ -28,6 +29,7 @@ import {
 } from "@parcours/atelier-model";
 import { api, type AtelierGraphe, type AtelierProposition } from "../../../../lib/api";
 import { messageErreur } from "./Versions";
+import { ChampDecimal, nombreIllisible } from "../../../../lib/saisie-decimale";
 
 export type PropositionGraphe = AtelierProposition & { documentsARecalculer?: { kind: string; label: string }[]; graphe?: { id: string; nom: string; version: number } };
 
@@ -276,11 +278,14 @@ export function EditeurGraphe({ etat, graphes, onCommandes, onEnregistre }: { et
   const verdict = useMemo(() => {
     try {
       const g = validerGraphe({ ...b, version: 1 });
+      // Un nombre tapé illisible (NaN) est refusé sur son nœud : enregistré, JSON l'écrirait null, perdu sans avertissement.
+      for (const nd of g.noeuds)
+        if (nd.type === "parametre") for (const c of ["defaut", "min", "max"] as const) if (nombreIllisible(nd[c])) throw new ErreurScript(`noeuds.${nd.id}.${c}`, "nombre illisible");
       const script = compilerGraphe(g);
       const valeurs = Object.fromEntries(script.parametres.map((p) => [p.nom, p.defaut ?? (p.type === "niveau" ? niveaux[0]?.id : undefined)]));
       try {
         const n = developperScript(script, etat, valeurs).length;
-        return { graphe: g, texte: `Graphe valide : ${g.noeuds.length} nœud(s), ${g.liens.length} lien(s) ; ${n} commande(s) avec les valeurs par défaut.`, erreur: false, noeud: null as string | null };
+        return { graphe: g, texte: `Graphe valide : ${accord(g.noeuds.length, "nœud")}, ${accord(g.liens.length, "lien")} ; ${accord(n, "commande")} avec les valeurs par défaut.`, erreur: false, noeud: null as string | null };
       } catch (err) {
         return { graphe: g, texte: `Graphe valide ; essai avec les valeurs par défaut impossible : ${err instanceof ErreurScript ? `${err.chemin} — ${err.message}` : String(err)}`, erreur: false, noeud: null as string | null };
       }
@@ -301,7 +306,6 @@ export function EditeurGraphe({ etat, graphes, onCommandes, onEnregistre }: { et
     setSelection(n.id);
   };
   const choisi = b.noeuds.find((n) => n.id === selection) ?? null;
-  const nombreOuVide = (t: string) => (t.trim() === "" ? undefined : Number(t.replace(",", ".")));
   const borne = (t: string) => (/^-?\d+$/.test(t.trim()) ? Number(t) : t);
 
   return (
@@ -336,11 +340,15 @@ export function EditeurGraphe({ etat, graphes, onCommandes, onEnregistre }: { et
               <select aria-label="Type du paramètre" value={choisi.typeParametre} onChange={(e) => maj(choisi.id, { typeParametre: e.target.value as TypeParametre } as Partial<NoeudGraphe>)} data-gediteur-champ="typeParametre">
                 {TYPES_PARAMETRE.map(([t, l]) => <option key={t} value={t}>{l}</option>)}
               </select>
-              <input aria-label="Valeur par défaut" value={choisi.defaut === undefined ? "" : String(choisi.defaut)} placeholder="défaut" onChange={(e) => maj(choisi.id, { defaut: choisi.typeParametre === "chaine" || choisi.typeParametre === "niveau" ? (e.target.value || undefined) : nombreOuVide(e.target.value) } as Partial<NoeudGraphe>)} data-gediteur-champ="defaut" />
+              {choisi.typeParametre === "chaine" || choisi.typeParametre === "niveau" ? (
+                <input aria-label="Valeur par défaut" value={choisi.defaut === undefined ? "" : String(choisi.defaut)} placeholder="défaut" onChange={(e) => maj(choisi.id, { defaut: e.target.value || undefined } as Partial<NoeudGraphe>)} data-gediteur-champ="defaut" />
+              ) : (
+                <ChampDecimal aria-label="Valeur par défaut" valeur={typeof choisi.defaut === "number" ? choisi.defaut : null} placeholder="défaut" onValeur={(v) => maj(choisi.id, { defaut: v ?? undefined } as Partial<NoeudGraphe>)} data-gediteur-champ="defaut" />
+              )}
               {(choisi.typeParametre === "nombre" || choisi.typeParametre === "entier" || choisi.typeParametre === "longueur") && (
                 <>
-                  <input aria-label="Minimum" value={choisi.min ?? ""} placeholder="min" size={4} onChange={(e) => maj(choisi.id, { min: nombreOuVide(e.target.value) } as Partial<NoeudGraphe>)} />
-                  <input aria-label="Maximum" value={choisi.max ?? ""} placeholder="max" size={4} onChange={(e) => maj(choisi.id, { max: nombreOuVide(e.target.value) } as Partial<NoeudGraphe>)} />
+                  <ChampDecimal aria-label="Minimum" valeur={choisi.min ?? null} placeholder="min" size={4} onValeur={(v) => maj(choisi.id, { min: v ?? undefined } as Partial<NoeudGraphe>)} />
+                  <ChampDecimal aria-label="Maximum" valeur={choisi.max ?? null} placeholder="max" size={4} onValeur={(v) => maj(choisi.id, { max: v ?? undefined } as Partial<NoeudGraphe>)} />
                 </>
               )}
             </div>

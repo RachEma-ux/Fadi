@@ -10,6 +10,7 @@ import { pt, type Point2 } from "../unites.js";
 import { effetsVides, ErreurCommande, fusionnerEffets, lire, type ContexteCommande, type Effets, type ResultatCommande } from "./base.js";
 import { creerOccurrence } from "./objets.js";
 import { contourFerme } from "./changer-classe.js";
+import { objetsSuivis } from "../suivis.js";
 
 /**
  * Profil fermé d'une esquisse ou d'un contour (D-114, solide associatif) : contours fermés exacts, et courbes fermées
@@ -34,8 +35,9 @@ export function profilFerme(o: OccurrenceQuelconque): Contour | null {
 export function suivreHachures(etat: ModeleAtelier, effets: Effets): { etat: ModeleAtelier; effets: Effets } {
   let objets = etat.objets;
   const modifies: string[] = [];
-  for (const o of Object.values(etat.objets)) {
-    if (o.classe !== "esquisse" || o.params.forme !== "hachure" || !o.params.sourceId || o.verrouille) continue;
+  const suivis = objetsSuivis(etat.objets);
+  for (const o of suivis.hachures) {
+    if (o.verrouille) continue;
     const h = o as Occurrence<"esquisse">;
     const source = etat.objets[h.params.sourceId!];
     const c = source ? contourFerme(source) : null;
@@ -53,8 +55,8 @@ export function suivreHachures(etat: ModeleAtelier, effets: Effets): { etat: Mod
   }
   // Solides associés (D-114) : le contour suit le profil fermé de l'esquisse source ; source supprimée ou ouverte :
   // le solide garde son dernier contour et perd le lien.
-  for (const o of Object.values(etat.objets)) {
-    if (o.classe !== "solide" || !o.params.sourceId || o.verrouille) continue;
+  for (const o of suivis.solides) {
+    if (o.verrouille) continue;
     const s = o as Occurrence<"solide">;
     const source = etat.objets[s.params.sourceId!];
     const c = source ? profilFerme(source) : null;
@@ -71,8 +73,8 @@ export function suivreHachures(etat: ModeleAtelier, effets: Effets): { etat: Mod
     modifies.push(s.id);
   }
   // Axes associés (D-132) : la ligne passe par le centre de sa source, dans sa direction, débord compris.
-  for (const o of Object.values(etat.objets)) {
-    if (o.classe !== "esquisse" || !o.params.axeDe || o.verrouille) continue;
+  for (const o of suivis.axes) {
+    if (o.verrouille) continue;
     const a = o as Occurrence<"esquisse">;
     const source = etat.objets[a.params.axeDe!.sourceId];
     const pts = source ? pointsAxeAssocie(source, a.params.axeDe!) : null;
@@ -89,8 +91,8 @@ export function suivreHachures(etat: ModeleAtelier, effets: Effets): { etat: Mod
   }
   // Cotes sur une référence externe (D-153) : extrémités recalculées par le calage courant ; source épinglée sur une
   // autre publication : « à vérifier » ; référence détachée : la cote garde sa dernière position et perd le lien.
-  for (const o of Object.values(etat.objets)) {
-    if (o.classe !== "cotation" || !o.params.externe || o.verrouille) continue;
+  for (const o of suivis.cotes) {
+    if (o.verrouille) continue;
     const k = o as Occurrence<"cotation">;
     const ex = k.params.externe!;
     const def = etat.definitions[ex.referenceId];

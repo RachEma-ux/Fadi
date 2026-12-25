@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { ouvrirSectionsStudio06 } from "./lib-studio06-sections.mjs";
 
 const base = new URL(process.env.BASE_URL ?? "http://localhost:3001");
 const captures = process.env.STUDIO06_CAPTURES;
@@ -13,7 +14,7 @@ const L = {
     session: "Session temporaire : rien n’est enregistré", enregistree: (n) => `Étude enregistrée, révision ${n}`, ouvrir: "Ouvrir",
     cadrer: "Cadrer", publier: "Publier", analyser: "Analyser", nomScenario: "Nom du scénario",
     nonEnregistre: "Des scénarios ont changé depuis la révision enregistrée. La publication reprend la révision enregistrée : enregistrez d’abord pour publier vos changements.", question: "Question étudiée", projet: "Projet PRJ-01, Résidence de recette", aucunePublication: "Aucune publication pour cette étude.",
-    revision: (n) => `Révision ${n}`, publierRapport: "Publier le rapport", conclusion: "Conclusion de l’auteur (facultatif)",
+    revision: (n) => `Révision ${n}`, publierRapport: "Publier le rapport", publicationEcrite: "Une conclusion ou une limite est écrite dans Publier : publiez-la ou effacez-la.", conclusion: "Conclusion de l’auteur (facultatif)",
     comparaison: "A comparée à B", aJour: "À jour", posterieure: "Révision postérieure", modifies: "Scénarios modifiés depuis :",
     publieeLe: "Publiée le 21.12.2026", proposer: "Proposer la transmission", joindre: "Joindre la conclusion de l’auteur",
     proposee: "Transmission proposée.", enAttente: "En attente de décision", demande: (n) => `Demande ${n}`,
@@ -27,7 +28,7 @@ const L = {
     session: "Temporary session: nothing is saved", enregistree: (n) => `Saved study, revision ${n}`, ouvrir: "Open",
     cadrer: "Scope", publier: "Publish", analyser: "Analyse", nomScenario: "Scenario name",
     nonEnregistre: "Some scenarios have changed since the saved revision. Publishing uses the saved revision: save first to publish your changes.", question: "Question studied", projet: "Project PRJ-01, Résidence de recette", aucunePublication: "No publication for this study.",
-    revision: (n) => `Revision ${n}`, publierRapport: "Publish the report", conclusion: "Author’s conclusion (optional)",
+    revision: (n) => `Revision ${n}`, publierRapport: "Publish the report", publicationEcrite: "A conclusion or limitation is written in Publish: publish it or clear it.", conclusion: "Author’s conclusion (optional)",
     comparaison: "A compared with B", aJour: "Up to date", posterieure: "Later revision", modifies: "Scenarios changed since:",
     publieeLe: "Published on 21/12/2026", proposer: "Propose the transmission", joindre: "Attach the author’s conclusion",
     proposee: "Transmission proposed.", enAttente: "Awaiting decision", demande: (n) => `Request ${n}`,
@@ -108,6 +109,7 @@ async function intercepter(context, appels, etat) {
     }
     let m = /^\/studio06\/api\/etudes\/(\d+)$/.exec(pathname);
     if (m && methode === "GET") {
+      if (etat.ouvertureRefusee === m[1]) return json({ error: "internal_error" }, 500);
       const e = etat.etudes.find((x) => x.id === m[1]);
       if (!e) return json({ error: "not_found" }, 404);
       const tete = e.tete ?? 1;
@@ -128,6 +130,7 @@ async function intercepter(context, appels, etat) {
         id: p.id, revision: p.revision, empreinte: EMPREINTE, scenarios: [], publieLe: "2026-12-21T09:00:00Z", situation: p.situation })).reverse() });
     }
     if (m && methode === "POST") {
+      if (etat.verrouPublication) await etat.verrouPublication.promesse;
       const id = String(etat.publications.length + 10);
       etat.publications.push({ id, etude: m[1], revision: corps.revision, corps, situation: { etat: "a-jour" } });
       return json({ id, revision: corps.revision }, 201);
@@ -174,8 +177,8 @@ async function intercepter(context, appels, etat) {
         creeLe: "2026-12-21T09:30:00Z", decideLe: d.decideLe, motif: d.motif,
         etudes: [{ ref: { projet: PROJET.id, etude: d.etude, variante: d.publication, revision: String(d.revision) }, empreinte: EMPREINTE }],
         // Comme le serveur réel pour un administrateur qui ne lit pas le projet (revue D #881, P1) : conclusions réduites à
-        // leurs références et empreintes, sans texte, et aucun rapport.
-        conclusions: d.conclusions.map(({ id, source, empreinte }) => ({ id, source, empreinte })),
+        // leurs références, sans texte ni empreinte, et aucun rapport.
+        conclusions: d.conclusions.map(({ id, source }) => ({ id, source })),
         publication: null, sourceIndisponible: etat.sourceIndisponible === true });
     }
     return json({ error: "not_found" }, 404);
@@ -237,6 +240,31 @@ async function verifier(page, appels, etat, langue) {
   await formulaire.locator("[data-studio-publier-comparaison]").selectOption({ label: T.comparaison });
   await formulaire.getByLabel(T.conclusion, { exact: true }).fill(CONCLUSION);
   await capturer(page, `l08c-publier-${langue}-${largeur}`);
+  // Conclusion pas encore publiée : un autre onglet la garde, « Nouvelle étude » demande avant de l'effacer et y ramène.
+  const conclusion = formulaire.locator("[data-studio-publier-conclusion]");
+  const fenetre = page.locator("dialog.confirm-dialog");
+  const demander = async () => {
+    await page.locator("[data-studio-etude-nouvelle]").click();
+    await fenetre.locator("[data-studio-quitter-publication]", { hasText: T.publicationEcrite }).waitFor();
+    assert.equal(await fenetre.locator("[data-studio-quitter-brouillon]").count(), 0, "Aucun formulaire de l'étude n'est commencé.");
+  };
+  const revenir = async () => {
+    await fenetre.locator("[data-confirm]").click();
+    await fenetre.waitFor({ state: "detached" });
+    await page.waitForFunction(() => document.activeElement?.matches("[data-studio-publier-conclusion]"));
+  };
+  await page.getByRole("tab", { name: T.cadrer, exact: true }).click();
+  await demander();
+  await capturer(page, `quitter-publication-${langue}-${largeur}`);
+  await revenir();
+  assert.equal(await conclusion.inputValue(), CONCLUSION, "La conclusion est gardée.");
+  // La même question depuis une publication ouverte : le formulaire revient à l'écran.
+  await ancienne.locator("[data-studio-publication-ouvrir]").click();
+  await formulaire.waitFor({ state: "detached" });
+  await demander();
+  await revenir();
+  assert.equal(await conclusion.inputValue(), CONCLUSION);
+  await formulaire.locator("[data-studio-publier-comparaison]").selectOption({ label: T.comparaison });
   await formulaire.getByRole("button", { name: T.publierRapport, exact: true }).click();
   const nouvelle = panneau.locator('[data-studio-publication="11"]');
   await nouvelle.locator('[data-studio-publication-situation="a-jour"]').waitFor();
@@ -298,6 +326,8 @@ async function verifier(page, appels, etat, langue) {
   etat.verrouVersions = verrou();
   etat.verrouListe = { 3: verrou() };
   await page.locator('[data-studio-etude-economique="3"]').getByRole("button", { name: T.ouvrir, exact: true }).click();
+  // Le scénario renommé n'est pas enregistré : l'écran demande avant de l'effacer.
+  await page.locator("dialog.confirm-dialog [data-alternative]").click();
   await page.getByRole("tab", { name: T.publier, exact: true }).click();
   const transition = panneau.locator("[data-studio-publier-formulaire]");
   await transition.locator("[data-studio-publier-envoyer][disabled]").waitFor();
@@ -316,6 +346,61 @@ async function verifier(page, appels, etat, langue) {
   etat.verrouListe[3].liberer();
   await panneau.locator('[data-studio-publications][aria-busy="false"]').waitFor();
   await liste.getByText(T.aucunePublication, { exact: true }).waitFor();
+
+  // Relecture du 22.12.2026 (P2) : la publication en cours appartient à la page. Réponse retenue, on change d'onglet et on
+  // revient : le formulaire reste fermé, un second envoi est impossible.
+  const publiees = (id) => appels.filter((a) => a.methode === "POST" && a.pathname === `/studio06/api/etudes/${id}/publications`).length;
+  const texte = transition.locator("[data-studio-publier-conclusion]");
+  const envoyer = transition.locator("[data-studio-publier-envoyer]");
+  const onglet = (nom) => page.getByRole("tab", { name: nom, exact: true }).click();
+  await texte.fill("Première conclusion");
+  etat.verrouPublication = verrou();
+  await envoyer.click();
+  await onglet(T.cadrer);
+  await onglet(T.publier);
+  assert.deepEqual([await envoyer.isDisabled(), await texte.isDisabled(), await texte.inputValue()], [true, true, "Première conclusion"]);
+  etat.verrouPublication.liberer();
+  await transition.locator("[data-studio-publier-envoyer]:not([disabled])").waitFor();
+  await liste.locator("[data-studio-publication]").waitFor();
+  assert.deepEqual([publiees("3"), await liste.locator("[data-studio-publication]").count()], [1, 1], "Une seule publication.");
+
+  // Une autre étude ouverte pendant la réponse garde la conclusion qu'on y écrit, et son formulaire reste libre.
+  await texte.fill("Seconde conclusion");
+  etat.verrouPublication = verrou();
+  await envoyer.click();
+  await onglet(T.cadrer);
+  const ouvrir = (id) => page.locator(`[data-studio-etude-economique="${id}"]`).getByRole("button", { name: T.ouvrir, exact: true }).click();
+  await ouvrir("2");
+  await fenetre.locator("[data-alternative]").click();
+  await onglet(T.publier);
+  await transition.locator("[data-studio-publier-revision]").filter({ hasText: T.revision(1) }).waitFor();
+  await texte.fill("Conclusion de l’autre étude");
+  assert.equal(await envoyer.isDisabled(), false);
+  const reponse = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/etudes/3/publications"));
+  etat.verrouPublication.liberer();
+  await (await reponse).finished();
+  etat.verrouPublication = null;
+  await page.evaluate(() => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))));
+  assert.equal(await texte.inputValue(), "Conclusion de l’autre étude");
+  assert.deepEqual([publiees("3"), publiees("2")], [2, 1]);
+
+  // Une ouverture qui échoue ne perd pas la conclusion.
+  etat.ouvertureRefusee = "1";
+  await onglet(T.cadrer);
+  await ouvrir("1");
+  await fenetre.locator("[data-alternative]").click();
+  await page.locator('[data-studio-etude-avis][data-ton="erreur"]').waitFor();
+  etat.ouvertureRefusee = null;
+  await onglet(T.publier);
+  assert.equal(await texte.inputValue(), "Conclusion de l’autre étude");
+
+  // Seule une limite est écrite : « Revenir au formulaire » mène à elle, pas à la conclusion vide.
+  await texte.fill("");
+  await transition.locator('[data-studio-publier-limite="0"]').fill("Limite seule");
+  await onglet(T.cadrer);
+  await demander();
+  await fenetre.locator("[data-confirm]").click();
+  await page.waitForFunction(() => document.activeElement?.matches('[data-studio-publier-limite="0"]'));
 
   // Administration : sans double authentification, la page renvoie vers Mon compte.
   etat.mfa = true;
@@ -344,7 +429,7 @@ async function verifier(page, appels, etat, langue) {
   await detail.locator("[data-admin-t06-approuver]:not([disabled])").waitFor();
   await detail.getByText(T.reference(11), { exact: true }).waitFor();
   await detail.getByText(EMPREINTE, { exact: true }).waitFor();
-  await detail.getByText("c".repeat(64), { exact: true }).waitFor();
+  await detail.getByText("conclusion-11", { exact: true }).waitFor(); // référence de la conclusion, sans son empreinte
   assert.ok(!(await detail.innerText()).includes(CONCLUSION), "Le texte de la conclusion n'est pas servi à l'administration.");
   assert.ok(!(await detail.innerText()).includes(MONTANT), "Aucun montant affiché côté administration.");
   assert.ok(!(await page.locator("body").innerText()).includes(MONTANT));
@@ -384,6 +469,8 @@ for (const [langue, width] of [["fr", 1280], ["en", 390], ["fr", 390]]) {
       viewport: { width, height: 900 }, locale, timezoneId: "Europe/Zurich", serviceWorkers: "block",
       storageState: { cookies: [], origins: [{ origin: base.origin, localStorage: [{ name: "fadi.langue", value: langue }] }] },
     });
+    // Sections pliables : ouvertes avant d'agir (lib-studio06-sections.mjs).
+    await ouvrirSectionsStudio06(contexte);
     const page = await contexte.newPage();
     const appels = [], incidents = [];
     page.on("pageerror", (error) => incidents.push(error.message));

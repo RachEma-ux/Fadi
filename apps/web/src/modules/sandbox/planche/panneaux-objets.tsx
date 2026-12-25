@@ -1,5 +1,6 @@
 import { citer } from "../../../lib/i18n";
 import { cleCibleRangement, DELAI_RANGEMENT_TACTILE_MS, depotRangementValide, mouvementPremature } from "./glisser-rangement";
+import { ChampDecimal, nombreIllisible } from "../../../lib/saisie-decimale";
 import type { ChoixRangement } from "@parcours/sandbox-planche-model";
 /**
  * Lot 5 — interface des objets (cahier-planche §5.6, §5.8, §6) : menu contextuel de Sélection, boîte « Créer un
@@ -10,7 +11,7 @@ import type { ChoixRangement } from "@parcours/sandbox-planche-model";
 import { texteSource } from "./sections-planche";
 import { Fragment, type ComponentProps, type DragEvent as EvenementGlisse, type PointerEvent as EvenementPointeur, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { analyserSaisie, lireTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, chainesDeCotes, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau, altitudeEgout } from "@parcours/sandbox-planche-model";
+import { type Emplacement, type ZeroProjet, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, chainesDeCotes, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, ajoutDebitBois, coteDebit, formuleDebit, type CotePanneau, altitudeEgout } from "@parcours/sandbox-planche-model";
 import { type CleMessage, majuscule, t, tn } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
@@ -590,6 +591,7 @@ function ChoixClasseIfc({ choix, fige, choisir }: { choix: string | null; fige: 
     <>
       <select value={choix ?? "plusieurs"} disabled={fige} aria-label={t("planche.bim.classe")} onChange={(e) => choisir(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-planche-info-bim-choix>
         {choix === null && <option disabled value="plusieurs">{t("planche.info.multiple")}</option>}
+        {choix !== null && !(CLASSES_IFC_CHOISIES as readonly string[]).includes(choix) && <option disabled value={choix}>{choix}</option>}
         {CLASSES_IFC_CHOISIES.filter((c) => !circulation.includes(c)).map(option)}
         <optgroup label={t("planche.bim.classe.circulation")}>{circulation.map(option)}</optgroup>
         <option disabled value="">{t("planche.bim.classe.outils")}</option>
@@ -708,6 +710,7 @@ function InfoBim({ modele, occurrence, separateur, lecture, actions, nomExtensio
       <dd>
         <code translate="no" data-planche-info-bim-global-id>{r.globalId}</code>
       </dd>
+      {r.videsNonPerces > 0 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-vides={r.videsNonPerces}>{t("planche.bim.vides", { nombre: String(r.videsNonPerces) })}</dd>}
       {r.modifiable && r.occurrences > 1 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-composant={r.occurrences}>{t("planche.bim.composant", { nombre: String(r.occurrences) })}</dd>}
       <dd className="planche-info-large">
         <ProprietesBim r={r} occurrence={occurrence} separateur={separateur} fige={lecture || !actions.proprieteIfc} actions={actions} />
@@ -1021,8 +1024,9 @@ function InfoPanneau({ modele, definition, materiau, separateur, lecture, action
   const cotesPilotables = panneauRedimensionnable(modele, definition);
   const mm = (x: number) => (x * 1000).toFixed(1).replace(".", separateur);
   const mat = materiau ? modele.annotations?.materiaux[materiau] : undefined;
-  const debit = coteDebit(p);
-  const formule = formuleDebit(p, separateur);
+  const ajout = ajoutDebitBois(modele.definitions[definition]);
+  const debit = { longueur: coteDebit(p).longueur + ajout.longueur, largeur: coteDebit(p).largeur + ajout.largeur };
+  const formule = formuleDebit(p, separateur, ajout);
   const changer = (c: ChangementPanneauSaisi) => actions.panneau?.(definition, c);
   const cote = (cle: "longueur" | "largeur" | "epaisseur", libelle: string) => (
     <>
@@ -1465,7 +1469,7 @@ function genreInfo(modele: Modele, selection: readonly Id[], dans: Id | undefine
   return d?.panneau ? "panneau" : d?.piece ? "piece" : (d?.genre ?? "autre");
 }
 
-type ProprietesInfoEntite = { modele: Modele; selection: readonly Id[]; dans: Id | undefined; chemin?: readonly Id[]; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; systemeVertical?: string; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode; /** (F22, lot 1) Rubrique « Découpe » d'un gabarit, posée par la Planche. */ decoupe?: (occurrence: Id) => ReactNode; nomExtension?: NomExtension };
+type ProprietesInfoEntite = { zero?: ZeroProjet; modele: Modele; selection: readonly Id[]; dans: Id | undefined; chemin?: readonly Id[]; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; systemeVertical?: string; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode; /** (F22, lot 1) Rubrique « Découpe » d'un gabarit, posée par la Planche. */ decoupe?: (occurrence: Id) => ReactNode; nomExtension?: NomExtension };
 
 /** `suite` : sections posées par la Planche sous l'objet (opérations du volume, calepinage, historique), pliées comme les autres. */
 export function PanneauInfoEntite({ suite, ...props }: ProprietesInfoEntite & { suite?: ReactNode }) {
@@ -1477,7 +1481,7 @@ export function PanneauInfoEntite({ suite, ...props }: ProprietesInfoEntite & { 
   );
 }
 
-function CorpsInfoEntite({ modele, selection, dans, chemin = [], lecture, separateur, precision = 2, actions, referenceNiveaux = null, systemeVertical, echelle, coupe, decoupe, nomExtension }: ProprietesInfoEntite) {
+function CorpsInfoEntite({ modele, selection, dans, chemin = [], lecture, separateur, precision = 2, zero, actions, referenceNiveaux = null, systemeVertical, echelle, coupe, decoupe, nomExtension }: ProprietesInfoEntite) {
   const c = contexte(modele, dans);
   const materiaux = Object.values(modele.annotations?.materiaux ?? {});
   const balises = Object.values(modele.annotations?.balises ?? {});
@@ -1703,7 +1707,7 @@ function CorpsInfoEntite({ modele, selection, dans, chemin = [], lecture, separa
   if (g === "cote" && an?.cotes[id])
     return (
       <>
-        <PanneauInfoCote modele={modele} id={id} lecture={lecture} separateur={separateur} precision={precision} actions={actions} />
+        <PanneauInfoCote modele={modele} id={id} lecture={lecture} separateur={separateur} precision={precision} zero={zero} actions={actions} />
         <dl className="planche-info">
           <SectionStyleTexte modele={modele} ids={[id]} lecture={lecture} separateur={separateur} actions={actions} />
         </dl>
@@ -2108,6 +2112,8 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
   const r = useMemo<ReglagesPlanche>(() => ({ ...REGLAGES_DEFAUT, ...reglages }), [reglages]);
   const [brouillon, setBrouillon] = useState(r);
   const [nomStyle, setNomStyle] = useState("");
+  // Accrochage tapé illisible : refusé avec son motif, la valeur précédente reste dans la Planche, le texte à l'écran.
+  const [refusAccrochage, setRefusAccrochage] = useState<string | null>(null);
   const [ressautTexte, setRessautTexte] = useState(r.ressautMax ? String(r.ressautMax.valeur).replace(".", ",") : "");
   const [ressautSource, setRessautSource] = useState(r.ressautMax?.source ?? "");
   useEffect(() => {
@@ -2139,6 +2145,9 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
       data-planche-info-modele
       onSubmit={(e) => {
         e.preventDefault();
+        const illisible = nombreIllisible(brouillon.accrochageLongueur) ? "planche.infomodele.accrochage-longueur" : nombreIllisible(brouillon.accrochageAngle) ? "planche.infomodele.accrochage-angle" : null;
+        setRefusAccrochage(illisible === null ? null : t("planche.infomodele.illisible", { champ: t(illisible) }));
+        if (illisible !== null) return;
         // Ressaut maximal : une valeur sans source est refusée (jamais de seuil sans origine) ; vide = non évalué.
         const v = Number(ressautTexte.trim().replace(",", "."));
         const { ressautMax: _r, ...sans } = brouillon;
@@ -2160,12 +2169,13 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
       </label>
       <label>
         {t("planche.infomodele.accrochage-longueur")}
-        <input inputMode="decimal" disabled={lecture} value={brouillon.accrochageLongueur ?? ""} onChange={(e) => setBrouillon({ ...brouillon, accrochageLongueur: e.target.value ? Number(e.target.value.replace(",", ".")) : null })} data-planche-accrochage-longueur />
+        <ChampDecimal disabled={lecture} valeur={brouillon.accrochageLongueur ?? null} onValeur={(v) => setBrouillon({ ...brouillon, accrochageLongueur: v })} data-planche-accrochage-longueur />
       </label>
       <label>
         {t("planche.infomodele.accrochage-angle")}
-        <input inputMode="decimal" disabled={lecture} value={brouillon.accrochageAngle ?? ""} onChange={(e) => setBrouillon({ ...brouillon, accrochageAngle: e.target.value ? Number(e.target.value.replace(",", ".")) : null })} data-planche-accrochage-angle />
+        <ChampDecimal disabled={lecture} valeur={brouillon.accrochageAngle ?? null} onValeur={(v) => setBrouillon({ ...brouillon, accrochageAngle: v })} data-planche-accrochage-angle />
       </label>
+      {refusAccrochage && <p className="planche-info-note" role="alert" data-planche-accrochage-refus>{refusAccrochage}</p>}
       </>)}
       {parametres}
       {/* Cas 2, lot 2 (n° 83) : ressaut maximal saisi avec sa source ; aucun seuil fourni par Fadi. */}

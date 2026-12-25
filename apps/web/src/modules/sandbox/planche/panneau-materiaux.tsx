@@ -325,7 +325,7 @@ function EditeurMatiere({ modele, id, erreur, onAnnuler, onEnregistrer, children
       onSubmit={(ev) => {
         ev.preventDefault();
         const o = Number(opacite.replace(",", "."));
-        onEnregistrer({ nom, couleur, motif: motif === "" ? null : motif, opacite: Number.isFinite(o) ? o / 100 : Number.NaN, surface: surface.lue === "illisible" ? { rugosite: Number.NaN } : surface.lue });
+        onEnregistrer({ nom, couleur, motif: motif === "" ? null : motif, opacite: opacite.trim() !== "" && Number.isFinite(o) ? o / 100 : Number.NaN, surface: surface.lue === "illisible" ? { rugosite: Number.NaN } : surface.lue });
       }}
     >
       <h4>{t("planche.matieres.modifier.titre", { nom: m.nom })}</h4>

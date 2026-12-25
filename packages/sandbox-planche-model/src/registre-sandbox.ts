@@ -131,6 +131,7 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   caisson: "fadi:caisson",
   "quincaillerie-percages": "fadi:quincaillerie-percages",
   "charpente-bois": "fadi:charpente-bois",
+  "assemblage-bois": "fadi:assemblage-bois",
   "facades-tiroirs": "fadi:facades-tiroirs",
   "lineaire-niche": "fadi:lineaire-niche",
   "boite-en-caisson": "fadi:boite-en-caisson",
@@ -266,6 +267,7 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   caisson: "Ctrl+Maj+Espace, Maj+B, 3",
   "quincaillerie-percages": "Ctrl+Maj+Espace, Maj+B, 7",
   "charpente-bois": "Ctrl+Maj+Espace, Maj+B, 8",
+  "assemblage-bois": "Ctrl+Maj+Espace, Maj+B, 9",
   "facades-tiroirs": "Ctrl+Maj+Espace, Maj+B, 5",
   "lineaire-niche": "Ctrl+Maj+Espace, Maj+B, 6",
   "boite-en-caisson": "Ctrl+Maj+Espace, Maj+B, 4",
@@ -1070,9 +1072,19 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
 export const REGISTRE_SANDBOX: readonly EntreeSandbox[] = Object.freeze([...outils, ...commandes, ...panneaux]);
 
 
+/** Le registre est figé : la première entrée de chaque nature et identifiant, comme le ferait une recherche, lue sans parcours. */
+let indexDuRegistre: ReadonlyMap<string, EntreeSandbox> | null = null;
+
 /** Entrée du registre par nature et identifiant (`undefined` si absente). */
 export function entreeSandbox(nature: NatureEntree, id: string): EntreeSandbox | undefined {
-  return REGISTRE_SANDBOX.find((e) => e.nature === nature && e.id === id);
+  return indexRegistre().get(`${nature}:${id}`);
+}
+
+function indexRegistre(): ReadonlyMap<string, EntreeSandbox> {
+  if (indexDuRegistre) return indexDuRegistre;
+  const m = new Map<string, EntreeSandbox>();
+  for (const e of REGISTRE_SANDBOX) if (!m.has(`${e.nature}:${e.id}`)) m.set(`${e.nature}:${e.id}`, e);
+  return (indexDuRegistre = m);
 }
 
 function exiger(nature: NatureEntree, id: string): EntreeSandbox {

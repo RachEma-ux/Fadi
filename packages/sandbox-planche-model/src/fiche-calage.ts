@@ -79,6 +79,7 @@ export function ecrireFicheCalage(f: FicheCalage): string {
     l.push(`systeme = ${texteSur(p.systeme)}`);
     if (p.systemeVertical) l.push(`systeme_vertical = ${texteSur(p.systemeVertical)}`);
     l.push(`point_de_base_e = ${n(p.e)}`, `point_de_base_n = ${n(p.n)}`, `nord_quadrillage_deg = ${n(p.rotation)}`);
+    if (p.echelle !== undefined) l.push(`facteur_echelle = ${String(p.echelle)}`);
   } else l.push("# Point de base : non déclaré.");
   l.push(f.reference === null ? "# Altitude du ±0,00 : non déclarée." : `h_reference = ${n(f.reference)}`);
   l.push("# niveau = nom ; altitude ; hauteur d'étage");
@@ -119,7 +120,7 @@ export function lireFicheCalage(texte: string): { readonly fiche: FicheCalage } 
       const [l, h, alt, e, rot, x, y] = nums;
       if (c.length !== 10 || !c[0] || nums.some((q) => q === null) || !(e! > 0) || !Number.isInteger(l) || !Number.isInteger(h) || (c[8] !== "oui" && c[8] !== "non") || (c[9] !== "-" && !/^[0-9a-f]{64}$/.test(c[9]!))) return { erreur: "ligne", ligne: i + 1 };
       fonds.push({ nom: c[0], largeurPx: l!, hauteurPx: h!, altitude: alt!, echelle: e!, rotation: rot!, x: x!, y: y!, cale: c[8] === "oui", empreinte: c[9] === "-" ? null : c[9]! });
-    } else if (["auteur", "date", "systeme", "systeme_vertical", "point_de_base_e", "point_de_base_n", "nord_quadrillage_deg", "h_reference"].includes(cle)) {
+    } else if (["auteur", "date", "systeme", "systeme_vertical", "point_de_base_e", "point_de_base_n", "nord_quadrillage_deg", "facteur_echelle", "h_reference"].includes(cle)) {
       if (cle in v) return { erreur: "ligne", ligne: i + 1 };
       v[cle] = valeur.trim();
     } else return { erreur: "ligne", ligne: i + 1 };
@@ -133,7 +134,7 @@ export function lireFicheCalage(texte: string): { readonly fiche: FicheCalage } 
     const e = nombre(v["point_de_base_e"]);
     const nn = nombre(v["point_de_base_n"]);
     const rot = nombre(v["nord_quadrillage_deg"]);
-    const p = { e, n: nn, systeme: v["systeme"] ?? "", ...(v["systeme_vertical"] ? { systemeVertical: v["systeme_vertical"] } : {}), rotation: rot === null ? null : ((rot % 360) + 360) % 360 };
+    const p = { e, n: nn, systeme: v["systeme"] ?? "", ...(v["systeme_vertical"] ? { systemeVertical: v["systeme_vertical"] } : {}), rotation: rot === null ? null : ((rot % 360) + 360) % 360, ...("facteur_echelle" in v ? { echelle: nombre(v["facteur_echelle"]) } : {}) };
     if (!estPointDeBase(p)) return { erreur: "point-de-base", ligne: 0 };
     pointDeBase = p;
   }

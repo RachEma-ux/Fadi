@@ -1,6 +1,6 @@
 /**
  * « Éléments du dessin » (I.5-02) : liste accessible au clavier des objets et des cotes du brouillon, groupés par
- * calque. Chaque ligne montre le type, le calque, l'identifiant court et l'extrusion saisie. Clavier (focus itinérant,
+ * calque. Chaque ligne montre le type, le calque, le nom et l'extrusion saisie. Clavier (focus itinérant,
  * une seule ligne dans l'ordre de tabulation) : flèches haut / bas, Début / Fin ; Entrée sélectionne la ligne seule,
  * Espace l'ajoute ou la retire ; Maj + flèche ou Maj + Espace étend la sélection en plage ; Ctrl+A sélectionne tout ;
  * Suppr supprime la sélection par la commande existante (`studio.dessin.supprimer`), puis le focus passe à la ligne
@@ -12,7 +12,9 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEve
 import { STUDIO_TOOLS, type StudioDocument } from "@parcours/atelier-model";
 import { Icon, type IconName } from "../../../components/Icon";
 import { NOMBRES } from "../../../lib/i18n";
-import { annonce, deplacer, focusApresSuppression, groupesElements, ordreElements, plage, TYPES_ELEMENT, type ElementListe, type ToucheListe } from "./liste-elements";
+import { annonce, deplacer, focusApresSuppression, groupesElements, ordreElements, plage, type ElementListe, type ToucheListe } from "./liste-elements";
+import { NomObjet } from "../NomObjet";
+import { nomsObjets } from "../noms-objets";
 import { LIBELLES_RAISON_NON_NATIF } from "../import/import-ifc-ui";
 import { NOM_CALQUE_DEFAUT } from "./calques";
 import "./liste-elements.css";
@@ -41,6 +43,7 @@ function texteExtrusion(e: ElementListe): string {
 }
 
 export function ListeElements({ doc, selection, modifiable, surSelection, surSupprimer, surRetirerNonNatifs }: PropsListeElements) {
+  const noms = useMemo(() => nomsObjets(doc), [doc]);
   const groupes = useMemo(() => groupesElements(doc), [doc]);
   const ordre = useMemo(() => ordreElements(groupes), [groupes]);
   const selectionnables = useMemo(() => new Set(groupes.flatMap((g) => g.elements.filter((e) => e.selectionnable).map((e) => e.id))), [groupes]);
@@ -140,9 +143,8 @@ export function ListeElements({ doc, selection, modifiable, surSelection, surSup
                 {g.elements.map((el) => (
                   <div key={el.id} role="option" tabIndex={el.id === actuel ? 0 : -1} aria-selected={choisis.has(el.id)} aria-disabled={!el.selectionnable || undefined}
                     className="studio-element" data-studio-element={el.id} onKeyDown={(e) => touche(e, el.id)} onClick={(e) => clic(e, el.id)} onFocus={() => setCourant(el.id)}>
-                    <span className="studio-element-type">{TYPES_ELEMENT[el.type as keyof typeof TYPES_ELEMENT] ?? el.type}</span>
+                    <span className="studio-element-type"><NomObjet noms={noms} id={el.id} /></span>
                     <span className="studio-element-calque">{nom}</span>
-                    <span className="studio-element-id" translate="no" title={el.id}>{el.court}</span>
                     <span className="studio-element-extrusion">{texteExtrusion(el)}</span>
                   </div>
                 ))}

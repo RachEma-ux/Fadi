@@ -22,6 +22,7 @@ import { chromium } from "playwright";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { deplierObjet } from "./lib-architecture.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio-preuves-b";
@@ -324,7 +325,7 @@ try {
   const ids2d = await page.locator("svg [data-studio-architecture]").evaluateAll((els) => els.map((e) => e.getAttribute("data-studio-architecture")).sort());
   const proprietes5 = page.getByRole("complementary", { name: "Propriétés du dessin" });
   const choisirMur = proprietes5.locator('[data-studio-architecture-choisir="mur-b"]');
-  await choisirMur.waitFor();
+  await deplierObjet(choisirMur);
   if ((await choisirMur.getAttribute("aria-pressed")) !== "true") await choisirMur.click();
   const choisi = proprietes5.locator('[data-studio-architecture-choisi="mur-b"]');
   await choisi.waitFor();
@@ -369,6 +370,45 @@ try {
   await page.keyboard.press("Shift+D");
   const ids2dApres = await page.locator("svg [data-studio-architecture]").evaluateAll((els) => els.map((e) => e.getAttribute("data-studio-architecture")).sort());
   check("TR-EX-021 : après enregistrement, planche et vue 3D portent toujours les mêmes identifiants", JSON.stringify(ids3dApres) === JSON.stringify(ids2dApres) && JSON.stringify(ids2dApres) === JSON.stringify(["mur-b", "ouv-b"]), JSON.stringify({ ids2dApres, ids3dApres }));
+  // ——— 6. Un Worker de calcul dont le script n'arrive jamais, ou tarde (service worker remplacé pendant l'ouverture) ———
+  // Rouge de #919 : la première tâche de fond gardait son emplacement jusqu'au délai (30 s) et le maillage 3D attendait
+  // derrière elle. « jamais » : le premier Worker de Studio de la page ne s'annonce pas et ne répond à rien ; les suivants
+  // sont vrais. « lent » : chaque Worker met 6 s à démarrer, plus que les 4 s laissées avant le secours ; comme pour un
+  // script long à télécharger, les demandes reçues entre-temps l'attendent.
+  const ouvrirAvecWorkers = async (cas) => {
+    const c6 = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block", storageState: await context.storageState() });
+    const p6 = await c6.newPage();
+    p6.on("pageerror", (e) => erreurs.push(`Worker ${cas} : ${e.message}`));
+    await p6.addInitScript((cas) => {
+      const Origine = window.Worker, script = (t) => URL.createObjectURL(new Blob([t], { type: "text/javascript" }));
+      window.__workersStudio = [];
+      window.Worker = class extends Origine {
+        constructor(url, options) {
+          const studio = !!options?.name?.startsWith("fadi-studio-"), rang = window.__workersStudio.length;
+          const adresse = !studio ? url
+            : cas === "jamais" ? (rang === 0 ? script("onmessage = () => {};") : url)
+              : script(`const recus = []; onmessage = (e) => recus.push(e.data); await new Promise((r) => setTimeout(r, 6000));
+                await import(${JSON.stringify(new URL(url, location.href).href)}); for (const data of recus) onmessage({ data });`);
+          super(adresse, options);
+          if (studio) window.__workersStudio.push(options.name);
+        }
+      };
+    }, cas);
+    await p6.goto(adresse5, { waitUntil: "domcontentloaded" });
+    await p6.getByRole("toolbar", { name: "Outils de dessin" }).waitFor();
+    await p6.waitForFunction(() => window.__workersStudio.length > 0);
+    await p6.keyboard.press("Shift+D");
+    const vue = await p6.locator('[data-studio-architecture-3d-objet="mur-b"]').waitFor({ timeout: 20000 }).then(() => true, () => false);
+    const workers = await p6.evaluate(() => window.__workersStudio);
+    await c6.close();
+    return { vue, workers };
+  };
+  const [jamais, lent] = [await ouvrirAvecWorkers("jamais"), await ouvrirAvecWorkers("lent")];
+  check("B.3-10 : un Worker de calcul qui ne démarre pas est remplacé — la vue 3D montre le mur sans attendre le délai de la tâche",
+    jamais.vue && jamais.workers.length === 2, JSON.stringify(jamais));
+  check("B.3-10 : un Worker de calcul lent à démarrer (6 s) finit son travail — un seul secours, la vue 3D montre le mur",
+    lent.vue && lent.workers.length === 2, JSON.stringify(lent));
+
   check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
   await context.close();
 } catch (e) {

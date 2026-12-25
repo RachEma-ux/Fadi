@@ -82,6 +82,28 @@ describe("Studio 06 · rattachement à un projet et transmission K5 (ECO-L08b-2,
     expect((await b.get(chemin)).status).toBe(404);
   });
 
+  it("Studio 06 · révisions : repartir garde le rattachement actuel et demande l'écriture sur le projet", async () => {
+    const a = await compte("revisions-projet-proprietaire");
+    const b = await compte("revisions-projet-editeur");
+    const pa = await projet(a, "P.811");
+    await partagerEnBase(pa, String((await b.get("/auth/me")).body.id), "editeur");
+    const autonome = await b.post(etudes).send({ creationId: randomUUID(), etude: etude({ type: "autonome" }) });
+    const chemin = `${etudes}/${autonome.body.id}`;
+    expect((await b.put(chemin).send({ requestId: randomUUID(), expectedRevision: 1, etude: etude({ type: "projet", projectId: pa }, 4) })).body.revision).toBe(2);
+    // La révision 1 était autonome : reprise, elle prend le rattachement d'aujourd'hui.
+    const repris = await b.post(chemin + "/versions/1/repartir").send({ requestId: randomUUID(), expectedRevision: 2 });
+    expect(repris.body).toEqual({ id: autonome.body.id, revision: 3, repriseDe: 1 });
+    const lue = (await b.get(chemin)).body.etude;
+    expect(lue.rattachement).toEqual({ type: "projet", projectId: pa });
+    expect(lue.scenarios[0].postes[0].valorisation.prixUnitaire.valeur).toBe(3);
+    // Lecture seule sur le projet : consultation possible, reprise refusée.
+    await partagerEnBase(pa, String((await b.get("/auth/me")).body.id), "lecteur");
+    expect((await b.get(chemin + "/versions/2")).status).toBe(200);
+    const refus = await b.post(chemin + "/versions/2/repartir").send({ requestId: randomUUID(), expectedRevision: 3 });
+    expect([refus.status, refus.body.error]).toEqual([422, "project_not_accessible"]);
+    expect((await b.get(chemin)).body.revision).toBe(3);
+  });
+
   it("refuse la transmission d'une étude autonome", async () => {
     const a = await compte("eco-l08b2-autonome");
     const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude({ type: "autonome" }) });
@@ -273,9 +295,8 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
       etudeArchivee: false, propre: false, publication: null,
     });
     expect(JSON.stringify(detail.body)).not.toMatch(/totaux|XTS/);
-    // P1 de la revue #881 : le texte de la conclusion n'est pas servi sans lecture du projet, seulement sa référence et son empreinte.
-    expect(detail.body.conclusions).toEqual([{ id: expect.any(String), source: expect.objectContaining({ projet: pa }),
-      empreinte: expect.stringMatching(/^[a-f0-9]{64}$/) }]);
+    // P1 de la revue #881 : le texte de la conclusion n'est pas servi sans lecture du projet, seulement sa référence.
+    expect(detail.body.conclusions).toEqual([{ id: expect.any(String), source: expect.objectContaining({ projet: pa }) }]);
     expect(JSON.stringify(detail.body)).not.toContain("Conclusion de recette");
     expect((await session.post(`${decisions}/${t.body.id}`).send({ etat: "perimee", motif: null })).status).toBe(400);
     const approuve = await session.post(`${decisions}/${t.body.id}`).send({ etat: "approuvee", motif: "Recette" });
@@ -413,7 +434,7 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
     const archivee = (await session.get(`${decisions}/${t2.body.id}`)).body;
     expect(archivee).toMatchObject({ etudeArchivee: true, publication: null, sourceIndisponible: false });
     expect(archivee.conclusions).toHaveLength(1);
-    expect(Object.keys(archivee.conclusions[0]).sort()).toEqual(["empreinte", "id", "source"]);
+    expect(Object.keys(archivee.conclusions[0]).sort()).toEqual(["id", "source"]);
     const tardive = await session.post(`${decisions}/${t2.body.id}`).send({ etat: "approuvee", motif: null });
     expect([tardive.status, tardive.body.error]).toEqual([422, "study_archived"]);
   });

@@ -4,6 +4,7 @@
  * l'application, messages des refus du serveur. Ni React ni DOM. Le serveur recalcule tout et reste seul juge.
  */
 import type { StudioConflitFusion, StudioCoteFusion, StudioFusionCorps, StudioFusionLue } from "../../../lib/api";
+import { accord } from "@parcours/atelier-model";
 
 /** Nom français de chaque famille du document (élément `famille:identifiant`). */
 export const FAMILLES_FUSION: Readonly<Record<string, string>> = Object.freeze({
@@ -56,7 +57,7 @@ export function raisonBlocage(lu: StudioFusionLue | null, choix: Readonly<Record
   if (!lu.canWrite) return "Vous ne pouvez pas modifier cette variante : la fusion n’est pas proposée.";
   if (brouillonNonEnregistre) return "Enregistrez ou annulez d’abord les modifications en cours de cette variante.";
   const restants = conflitsSansChoix(lu.apercu.conflits, choix);
-  if (restants.length) return `${restants.length} conflit(s) sans choix : gardez la source ou la cible pour chacun.`;
+  if (restants.length) return `${accord(restants.length, "conflit sans choix", "conflits sans choix")} : gardez la source ou la cible pour chacun.`;
   if (lu.apercu.nonResolus.length || lu.apercu.resolutionsInconnues.length) return "Aperçu à relancer avec vos choix.";
   if (!lu.apercu.valide) return "Le résultat de la fusion serait invalide : choisissez d’autres versions.";
   if (!lu.apercu.aFusionner) return "La fusion ne changerait rien à cette variante.";

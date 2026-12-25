@@ -11,12 +11,13 @@ import {
 } from "../db/schema.js";
 import { evaluerAutoControle, perimetreRevisions, type ResultatAutoControle, type RevisionAuteur } from "./auto-controle.js";
 import type { Querier } from "./step-rows.js";
+import { approuveRevision, contenuDe, perimetreControle } from "./studio-publication-statuts.js";
 
 type PublicationRow = typeof studioPublications.$inferSelect;
 
-/** Sources du dossier : celles du manifeste figé, sinon (dossier antérieur au lot E.4) la révision de la variante. */
+/** Sources du dossier : celles du manifeste figé, pièces et métré d'un dossier de conception compris, sinon (dossier antérieur au lot E.4) la révision de la variante. */
 const sourcesDe = (row: Pick<PublicationRow, "manifest" | "variantId" | "revisionId">) =>
-  row.manifest?.sources.map((s) => ({ variantId: s.variantId, revisionId: s.revisionId })) ?? [{ variantId: row.variantId, revisionId: row.revisionId }];
+  row.manifest ? perimetreControle(row.manifest.sources, row.manifest.dossier) : [{ variantId: row.variantId, revisionId: row.revisionId }];
 
 /**
  * Option « Auto-contrôle » du compte ; un compte introuvable n'est jamais autorisé (échec fermé). Ligne lue FOR SHARE :
@@ -30,10 +31,12 @@ export async function autoControleAutorise(q: Querier, userId: string): Promise<
 /**
  * Révisions déjà approuvées de l'étude : révision de chaque évènement `approuver` du journal (approbations passées,
  * même actualisées depuis) et sources des manifestes approuvés en vigueur des AUTRES dossiers (variantes coordonnées).
+ * Un dossier n'approuve que ce qu'il montre (`approuveRevision`) : seul un contenu qui couvre celui de `row` compte.
  */
-async function revisionsApprouvees(q: Querier, row: Pick<PublicationRow, "id" | "studyId">): Promise<Set<string>> {
-  const pubs = await q.select({ id: studioPublications.id, manifest: studioPublications.manifest, manifestHash: studioPublications.manifestHash, approvedManifestHash: studioPublications.approvedManifestHash, approvedRevisionId: studioPublications.approvedRevisionId })
-    .from(studioPublications).where(eq(studioPublications.studyId, row.studyId));
+async function revisionsApprouvees(q: Querier, row: Pick<PublicationRow, "id" | "studyId" | "manifest" | "package">): Promise<Set<string>> {
+  const contenu = contenuDe(row.manifest ?? row.package);
+  const pubs = (await q.select({ id: studioPublications.id, manifest: studioPublications.manifest, paquet: studioPublications.package, manifestHash: studioPublications.manifestHash, approvedManifestHash: studioPublications.approvedManifestHash, approvedRevisionId: studioPublications.approvedRevisionId })
+    .from(studioPublications).where(eq(studioPublications.studyId, row.studyId))).filter((p) => approuveRevision(contenuDe(p.manifest ?? p.paquet), contenu));
   const out = new Set<string>();
   for (const p of pubs) {
     if (p.id === row.id) continue;

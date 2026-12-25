@@ -16,6 +16,10 @@
  *   pour que l'interface l'annonce — ou, sans `direct`, sont refusées (`indisponible`).
  * - Canal : une nouvelle demande sur le même canal remplace la précédente, dont le résultat sera écarté (`remplacee`) ;
  *   le Worker n'est pas arrêté pour autant (un réglage de feuille change souvent, le calcul suivant est court).
+ * - Démarrage (`demarrageMs`) : le script d'un Worker peut rester demandé sans jamais arriver, sans erreur — vu quand le
+ *   service worker est remplacé pendant l'ouverture de la page. Un Worker qui ne s'est pas annoncé à temps reçoit un
+ *   Worker de secours : le premier des deux qui s'annonce sert, l'autre est arrêté, et les demandes en cours partent sur
+ *   lui. Aucun échec n'est compté, et un simple réseau lent n'interrompt rien.
  * - Sans Worker (tests, navigateur ancien) : exécution directe sur le fil principal par la même fonction, mêmes
  *   résultats ; l'annulation et le remplacement écartent alors seulement le résultat.
  *
@@ -48,6 +52,11 @@ export type ReponseWorker =
   | { id: number; valeur: unknown }
   | { id: number; erreur: string };
 
+/** Annonce du Worker à son démarrage, avant toute demande (`demarrageMs`) : elle ne se rattache à aucune demande. */
+export interface AnnonceWorker { pret: true }
+export const ANNONCE_PRET: AnnonceWorker = Object.freeze({ pret: true });
+const estAnnonce = (d: unknown): boolean => !!d && typeof d === "object" && (d as { pret?: unknown }).pret === true && Object.keys(d).length === 1;
+
 export type CodeErreurHote = "annulee" | "remplacee" | "delai" | "interrompu" | "illisible" | "invalide" | "indisponible" | "calcul";
 
 export class ErreurHote extends Error {
@@ -79,6 +88,11 @@ export interface OptionsHote {
    * Absente : seule l'enveloppe est validée.
    */
   valider?: (nature: string, valeur: unknown) => string | null;
+  /**
+   * Temps laissé au Worker pour s'annoncer (`annoncerPret`) avant d'en lancer un de secours (ms). Seulement pour un Worker
+   * qui s'annonce ; absent : pas de secours.
+   */
+  demarrageMs?: number;
 }
 
 export interface OptionsDemande {
@@ -123,6 +137,9 @@ export class HoteWorker {
   private fil: Worker | null | undefined;
   private suivant = 1;
   private echecs = 0;
+  /** Démarrage surveillé du Worker courant, et son Worker de secours. */
+  private veille: ReturnType<typeof setTimeout> | undefined;
+  private secours: Worker | undefined;
   private readonly enAttente = new Map<number, Attente>();
   private readonly canaux = new Map<string, number>();
   /** Nombre de Workers créés (diagnostic et tests). */
@@ -170,8 +187,44 @@ export class HoteWorker {
   /** Arrête le Worker et rejette toutes les demandes (fermeture, tests). Une demande suivante le recrée. */
   arreter(): void {
     for (const id of [...this.enAttente.keys()]) this.ecarter(id, erreur("annulee"));
-    this.fil?.terminate();
+    this.arreterFil();
     if (this.fil !== null) this.fil = undefined;
+  }
+
+  /** Arrête le Worker courant, sa surveillance et son secours ; l'appelant décide de la suite. */
+  private arreterFil(): void {
+    this.finirDemarrage();
+    this.fil?.terminate();
+  }
+
+  /** Le Worker courant a démarré, ou il est arrêté : plus de surveillance ni de secours. */
+  private finirDemarrage(): void {
+    clearTimeout(this.veille);
+    this.veille = undefined;
+    this.secours?.terminate();
+    this.secours = undefined;
+  }
+
+  /** Le Worker courant ne s'est pas annoncé : un autre démarre à côté, et le remplace s'il s'annonce le premier. */
+  private lancerSecours(w: Worker): void {
+    if (this.fil !== w) return;
+    let s: Worker;
+    try {
+      s = this.options.creer();
+      this.creations += 1;
+    } catch {
+      return; // Le Worker courant garde ses demandes, bornées par leur délai.
+    }
+    this.secours = s;
+    s.addEventListener("message", (e: MessageEvent<unknown>) => {
+      if (this.secours !== s || !estAnnonce(e.data)) return;
+      this.secours = undefined;
+      this.arreterFil();
+      this.fil = s;
+      this.ecouter(s);
+      for (const id of [...this.enAttente.keys()]) this.poster(s, id);
+    });
+    s.addEventListener("error", () => { if (this.secours === s) { this.secours = undefined; s.terminate(); } });
   }
 
   /** Envoie (ou renvoie) une demande ; son délai repart de zéro à chaque envoi. Copie seule, jamais de transfert. */
@@ -227,7 +280,7 @@ export class HoteWorker {
   private annuler(id: number): void {
     if (!this.ecarter(id, erreur("annulee"))) return;
     if (!this.fil) return;
-    this.fil.terminate();
+    this.arreterFil();
     this.fil = undefined;
     if (this.enAttente.size === 0) return;
     const w = this.obtenirFil();
@@ -241,7 +294,7 @@ export class HoteWorker {
     const touchees = [...this.enAttente.values()];
     const compter = touchees.length === 0 || touchees.some((a) => a.compterEchec);
     for (const id of [...this.enAttente.keys()]) this.ecarter(id, erreur(code));
-    this.fil?.terminate();
+    this.arreterFil();
     if (compter) this.echecs += 1;
     this.fil = this.echecs >= (this.options.echecsMax ?? 3) ? null : undefined;
   }
@@ -256,9 +309,18 @@ export class HoteWorker {
       this.abandonner("interrompu");
       return this.fil ?? null;
     }
+    this.ecouter(w);
+    if (this.options.demarrageMs !== undefined) this.veille = setTimeout(() => this.lancerSecours(w), this.options.demarrageMs);
+    this.fil = w;
+    return w;
+  }
+
+  private ecouter(w: Worker): void {
     // Un Worker arrêté ne résout plus rien : chaque écouteur vérifie qu'il est toujours le Worker courant.
     w.addEventListener("message", (e: MessageEvent<ReponseWorker>) => {
       if (this.fil !== w) return;
+      this.finirDemarrage();
+      if (estAnnonce(e.data)) return;
       // EX-063 : l'enveloppe est validée avant toute lecture ; un message mal formé vaut une réponse illisible.
       const d = lireEnveloppe(e.data);
       if (!d.ok) { this.refus.push(d.motif); this.abandonner("illisible"); return; }
@@ -281,7 +343,5 @@ export class HoteWorker {
     });
     w.addEventListener("error", () => { if (this.fil === w) this.abandonner("interrompu"); });
     w.addEventListener("messageerror", () => { if (this.fil === w) this.abandonner("illisible"); });
-    this.fil = w;
-    return w;
   }
 }

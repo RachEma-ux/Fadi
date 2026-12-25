@@ -40,8 +40,7 @@ import {
   representationReferenceExterne,
   type Enveloppe,
   type ParamsReferenceExterne,
-  type ModeleAtelier,
-} from "@parcours/atelier-model";
+  type ModeleAtelier, accord } from "@parcours/atelier-model";
 import { db } from "../db/client.js";
 import { atelierCommands, atelierLockEvents, atelierLocks, atelierPublications, atelierVariants, atelierVersions, projects, users, volumes } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -49,7 +48,9 @@ import { traiterEvenements } from "../lib/atelier-events.js";
 import { chargerModele, creerModeleVide } from "../lib/atelier-modele.js";
 import { EchecLot, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
 import { cataloguesActuels, creerVersion, effetsJournal, journalDepuis, modeleARevision, produireDocumentsPublies } from "../lib/atelier-versions.js";
-import { loadProjectAccess, projectOr404, roleAllows, type AccessibleProject } from "../lib/owned-project.js";
+import { accessAllows, EXPORT_DE_LA_SOURCE, loadProjectAccess, projectOr404, roleAllows, type AccessibleProject } from "../lib/owned-project.js";
+import { nomSansPosition } from "../lib/position-projet.js";
+import { copierAuTour, uneCopieParCompte } from "../lib/copies-projet.js";
 import { exportProjectArchive, importProjectArchive } from "../lib/project-archive.js";
 import { lockProject } from "../lib/step-rows.js";
 import { etatReferences, modelesPourMiseAJour } from "../lib/atelier-refexterne.js";
@@ -220,24 +221,27 @@ atelierVersionsRouter.get("/variantes", async (req, res) => {
     .orderBy(asc(atelierVariants.createdAt));
   // Seules les variantes que l'utilisateur peut lire sont listées.
   const lisibles = [];
-  for (const e of enfants) if (await loadProjectAccess(e.id, req.user!.id)) lisibles.push({ ...e, createdAt: e.createdAt.toISOString(), modifications: e.revision - e.baseRevision });
-  const tronc = parent ? await loadProjectAccess(parent.parentId, req.user!.id) : null;
+  for (const e of enfants) {
+    const acces = await loadProjectAccess(e.id, req.user!.id, db, "existence");
+    if (acces) lisibles.push({ ...e, name: accessAllows(acces, "export") ? e.name : nomSansPosition(e.name), createdAt: e.createdAt.toISOString(), modifications: e.revision - e.baseRevision });
+  }
+  const tronc = parent ? await loadProjectAccess(parent.parentId, req.user!.id, db, "existence") : null;
   res.json({
     revision: project.modelRevision,
-    tronc: parent ? { id: parent.parentId, name: tronc?.name ?? null, accessible: !!tronc, nom: parent.nom, forkRevision: parent.forkRevision, baseRevision: parent.baseRevision, statut: parent.statut, fusionRevision: parent.fusionRevision, syncRevision: parent.syncRevision ?? null } : null,
+    tronc: parent ? { id: parent.parentId, name: tronc ? (accessAllows(tronc, "export") ? tronc.name : nomSansPosition(tronc.name)) : null, accessible: !!tronc, nom: parent.nom, forkRevision: parent.forkRevision, baseRevision: parent.baseRevision, statut: parent.statut, fusionRevision: parent.fusionRevision, syncRevision: parent.syncRevision ?? null } : null,
     variantes: lisibles,
   });
 });
 
 const varianteSchema = z.object({ nom: z.string().trim().min(1).max(80) });
 
-atelierVersionsRouter.post("/variantes", async (req, res) => {
+atelierVersionsRouter.post("/variantes", uneCopieParCompte, async (req, res) => {
   const project = await projectOr404(req, res, "write");
   if (!project) return;
   const p = varianteSchema.safeParse(req.body ?? {});
   if (!p.success) return void invalide(res, "nom requis (80 caractères au plus)", "nom");
   const now = new Date().toISOString();
-  const created = await db.transaction(async (tx) => {
+  const faite = await copierAuTour(req, res, () => db.transaction(async (tx) => {
     await lockProject(tx, project.id);
     const charge = await chargerModele(tx, project.id);
     if (!charge) return null;
@@ -246,7 +250,9 @@ atelierVersionsRouter.post("/variantes", async (req, res) => {
     const copie = await importProjectArchive(tx, req.user!.id, { ...archive, project: { ...archive.project, name: `${source.name} · variante ${p.data.nom}`, exampleMode: source.exampleMode ? "editable" : null } }, now);
     await tx.insert(atelierVariants).values({ projectId: copie.project.id, parentId: project.id, nom: p.data.nom, forkRevision: source.modelRevision, baseRevision: copie.project.modelRevision, forkEmpreinte: empreinteDe(charge.etat), statut: "ouverte", authorId: req.user!.id, createdAt: new Date() });
     return copie.project;
-  });
+  }));
+  if (!faite) return;
+  const created = faite.copie;
   if (!created) return void res.status(404).json({ erreur: "aucun-modele", message: "Ce projet n'a pas encore de modèle typé." });
   res.status(201).json({ id: created.id, name: created.name, nom: p.data.nom, forkRevision: project.modelRevision });
 });
@@ -256,9 +262,14 @@ async function contexteFusion(req: Request, res: Response, need: "read" | "modif
   if (!tronc) return null;
   const varianteId = req.params["varianteId"] as string;
   const lien = (await db.select().from(atelierVariants).where(and(eq(atelierVariants.projectId, varianteId), eq(atelierVariants.parentId, tronc.id))).limit(1))[0];
-  const acces = lien ? await loadProjectAccess(varianteId, req.user!.id) : null;
+  const acces = lien ? await loadProjectAccess(varianteId, req.user!.id, db, "existence") : null;
   if (!lien || !acces || !roleAllows(acces.role, "read")) {
     res.status(404).json({ erreur: "variante-inconnue" });
+    return null;
+  }
+  // Fusionner et mettre à jour font passer le contenu d'un projet dans l'autre, dans les deux sens.
+  if (!accessAllows(tronc, "export") || !accessAllows(acces, "export")) {
+    res.status(403).json(EXPORT_DE_LA_SOURCE);
     return null;
   }
   return { tronc, lien, variante: acces };
@@ -373,7 +384,7 @@ atelierVersionsRouter.post("/variantes/:varianteId/mise-a-jour", async (req, res
       const troncRevision = (await tx.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, ctx.tronc.id)))[0]!.r;
       const { aRejouer, analyse } = await analyserMiseAJour(ctx.tronc.id, troncRevision, ctx.lien, courant);
       if (!aRejouer.length) return { status: 409, reponse: { erreur: "conflit", motif: "rien-a-reprendre", message: "Le tronc n'a aucune modification à reprendre." } };
-      if (analyse.conflits.length && p.data.strategie === "refuser-conflits") return { status: 409, reponse: { erreur: "conflit", motif: "mise-a-jour", message: `${analyse.conflits.length} objet(s) modifié(s) dans la variante et dans le tronc.`, conflits: analyse.conflits } };
+      if (analyse.conflits.length && p.data.strategie === "refuser-conflits") return { status: 409, reponse: { erreur: "conflit", motif: "mise-a-jour", message: `${accord(analyse.conflits.length, "objet modifié", "objets modifiés")} dans la variante et dans le tronc.`, conflits: analyse.conflits } };
       let derniere: ResultatValidation | null = null;
       for (const e of aRejouer) {
         const base = (await tx.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, varianteId)))[0]!.r;
@@ -401,7 +412,7 @@ atelierVersionsRouter.post("/variantes/:varianteId/fusion", async (req, res) => 
       if (p.data.baseRevision !== courant) return { status: 409, reponse: { erreur: "conflit", motif: "revision", baseRevision: p.data.baseRevision, revisionCourante: courant, conflits: [] } };
       const { entreesVariante, analyse } = await analyser(ctx.tronc.id, courant, ctx.lien, ctx.variante.modelRevision);
       if (!entreesVariante.length) return { status: 409, reponse: { erreur: "conflit", motif: "rien-a-fusionner", message: ctx.lien.fusionRevision ? "La variante n'a aucune modification depuis la dernière fusion." : "La variante n'a aucune modification depuis la bifurcation." } };
-      if (analyse.conflits.length && p.data.strategie === "refuser-conflits") return { status: 409, reponse: { erreur: "conflit", motif: "fusion", message: `${analyse.conflits.length} objet(s) modifié(s) dans le tronc et dans la variante depuis la bifurcation.`, conflits: analyse.conflits } };
+      if (analyse.conflits.length && p.data.strategie === "refuser-conflits") return { status: 409, reponse: { erreur: "conflit", motif: "fusion", message: `${accord(analyse.conflits.length, "objet modifié", "objets modifiés")} dans le tronc et dans la variante depuis la bifurcation.`, conflits: analyse.conflits } };
       let derniere: ResultatValidation | null = null;
       for (const e of entreesVariante) {
         const base = (await tx.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, ctx.tronc.id)))[0]!.r;
@@ -671,9 +682,10 @@ const repriseSchema = z.object({
 type Refus = { status: number; reponse: Record<string, unknown> };
 
 async function planDeReprise(req: Request, cible: AccessibleProject, corps: z.infer<typeof repriseSchema>, etatCible: ModeleAtelier): Promise<ReturnType<typeof planifierReprise> | Refus> {
-  // Lire suffit sur la source (R13) ; un projet inaccessible est inconnu (404).
-  const source = await loadProjectAccess(corps.source.projectId, req.user!.id);
+  // Le contenu de la source entre dans un autre projet : l'export est exigé sur elle ; un projet inaccessible est inconnu (404).
+  const source = await loadProjectAccess(corps.source.projectId, req.user!.id, db, "existence");
   if (!source || source.id === cible.id) return { status: 404, reponse: { erreur: "source-inconnue", message: source ? "La source doit être un autre projet." : "Projet source inconnu." } };
+  if (!accessAllows(source, "export")) return { status: 403, reponse: EXPORT_DE_LA_SOURCE };
   let etat: ModeleAtelier | null = null;
   let revision = source.modelRevision;
   let nom = source.name;

@@ -1,7 +1,7 @@
 import type { RevisionEtude } from "@parcours/domain-model";
 import { useId, useState, type ReactNode } from "react";
 import { Icon } from "../../../components/Icon";
-import { NOMBRES } from "../../../lib/i18n";
+import { LANGUE, NOMBRES } from "../../../lib/i18n";
 import { MComparaison } from "./messages";
 import {
   controlerLigne, INTITULE_MAX, ligneVide, lirePoids, METHODE_PART_COUVERTE, totalPoids,
@@ -13,7 +13,9 @@ import "./criteres-et-poids.css";
 
 const M = MComparaison.criteres;
 const entier = new Intl.NumberFormat(NOMBRES);
-const pourcentage = new Intl.NumberFormat(NOMBRES, { style: "percent", maximumFractionDigits: 2 });
+const PART = new Intl.NumberFormat(NOMBRES, { style: "percent", maximumFractionDigits: 2 });
+/** Part dans une phrase traduite : nombre en français, que la traduction convertit ; « 25 % » en français, « 25% » en anglais. */
+export const pourcentage = (part: number): string => (LANGUE === "fr" ? PART.format(part) : PART.format(part).replace(/\s%$/, "%"));
 
 export interface EnregistrementEtude {
   message: string | null;
@@ -42,7 +44,7 @@ function resumePoids(ligne: LigneCritere, lignes: readonly LigneCritere[]): stri
   // Une part calculée sur un total incomplet tromperait : elle attend que tous les poids soient saisis.
   return !total || nonSaisis > 0
     ? remplir(M.points, entier.format(points))
-    : remplir(M.part, entier.format(points), entier.format(total), pourcentage.format(points / total));
+    : remplir(M.part, entier.format(points), entier.format(total), pourcentage(points / total));
 }
 
 function resumeLigne(ligne: LigneCritere, lignes: readonly LigneCritere[], evalue: boolean): string {

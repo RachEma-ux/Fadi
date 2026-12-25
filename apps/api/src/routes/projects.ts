@@ -10,6 +10,9 @@ import { newId } from "../lib/ids.js";
 import { ensureOwnerParticipation } from "../lib/project-access-db.js";
 import { EMPTY_STEP_CONTENT, PARCOURS_STEPS, exampleBaseDocuments } from "../data/parcours.js";
 import { activeLock, projectOr404 } from "../lib/owned-project.js";
+import { copierAuTour, uneCopieParCompte } from "../lib/copies-projet.js";
+import { FORMES } from "../lib/position-formes.js";
+import { positionReservee, sansPosition } from "../lib/position-projet.js";
 import { APPLICATION_VERSION, ArchiveModeleError, SOURCE_VERSION, exportProjectArchive, importProjectArchive } from "../lib/project-archive.js";
 import { StudioArchiveError } from "../lib/studio-archive.js";
 import { seesTeam } from "../lib/audience.js";
@@ -55,6 +58,8 @@ export const projectsRouter = Router();
 projectsRouter.use(requireAuth);
 // Accès support (D-2) : lecture seule, sans export, chaque lecture journalisée — avant tout sous-routeur.
 projectsRouter.use(supportReadOnlyGuard);
+// Position du terrain : retirée des réponses servies à un compte sans droit d'export, sur toutes les routes du projet.
+projectsRouter.use("/:projectId", positionReservee);
 // L'historique de la plateforme doit précéder la route dynamique /:projectId.
 projectsRouter.use(historyRouter);
 
@@ -83,6 +88,9 @@ async function baseDocumentsOf(project: { id: string; sourceExampleId: string | 
   return files.length ? { caption: base.caption, files } : null;
 }
 
+/** Projet sans la position de son terrain, pour un compte qui n'a pas le droit d'export. */
+const sansProjet = (p: typeof projects.$inferSelect) => sansPosition(p, [], FORMES["projects.ts"]) as typeof p & { positionMasquee: true };
+
 /** Vos projets, puis ceux qui vous sont partagés (avec votre rôle et l'adresse du propriétaire). */
 projectsRouter.get("/", async (req, res) => {
   const owned = await db
@@ -92,7 +100,7 @@ projectsRouter.get("/", async (req, res) => {
     .orderBy(asc(projects.createdAt));
   const shared = await db
     // Phase 2 (Issue #262) : la seule source de l'accès (participation active portant un rôle de projet).
-    .select({ project: projects, role: projectEffectiveAccess.role, ownerEmail: users.email })
+    .select({ project: projects, role: projectEffectiveAccess.role, canExport: projectEffectiveAccess.canExport, ownerEmail: users.email })
     .from(projectEffectiveAccess)
     .innerJoin(projects, eq(projects.id, projectEffectiveAccess.projectId))
     .innerJoin(users, eq(users.id, projects.ownerId))
@@ -110,8 +118,8 @@ projectsRouter.get("/", async (req, res) => {
   const seen = new Set([...owned.map((p) => p.id), ...shared.map((r) => r.project.id)]);
   res.json([
     ...owned.map((p) => ({ ...p, editingLock: activeLock(p), role: "proprietaire" as const, ownerEmail: req.user!.email })),
-    ...shared.map((r) => ({ ...r.project, editingLock: activeLock(r.project), role: r.role, ownerEmail: r.ownerEmail })),
-    ...support.filter((r) => !seen.has(r.project.id)).map((r) => ({ ...r.project, editingLock: activeLock(r.project), role: "support" as const, ownerEmail: r.ownerEmail, supportExpiresAt: r.supportExpiresAt.toISOString() })),
+    ...shared.map((r) => ({ ...(r.role === "editeur" || r.canExport ? r.project : sansProjet(r.project)), editingLock: activeLock(r.project), role: r.role, ownerEmail: r.ownerEmail })),
+    ...support.filter((r) => !seen.has(r.project.id)).map((r) => ({ ...sansProjet(r.project), editingLock: activeLock(r.project), role: "support" as const, ownerEmail: r.ownerEmail, supportExpiresAt: r.supportExpiresAt.toISOString() })),
   ]);
 });
 
@@ -168,19 +176,19 @@ const archiveBodyError: ErrorRequestHandler = (err, _req, res, next) => {
  * NOUVEAUX projets de l'utilisateur ; les projets existants sont conservés.
  * Refus avec les messages du prototype (422), fichier > 32 Mo (413).
  */
-projectsRouter.post("/import", archiveBody, archiveBodyError, async (req: Request, res: Response) => {
+projectsRouter.post("/import", uneCopieParCompte, archiveBody, archiveBodyError, async (req: Request, res: Response) => {
   const now = new Date().toISOString();
   try {
     const imports = normalizeImportedProjects(req.body, PARCOURS_STEPS, { now, applicationVersion: APPLICATION_VERSION, sourceVersion: SOURCE_VERSION });
-    const created = await db.transaction(async (tx) => {
+    const faite = await copierAuTour(req, res, () => db.transaction(async (tx) => {
       const out = [];
       for (const { origin, archive } of imports) {
         const r = await importProjectArchive(tx, req.user!.id, archive, now);
         out.push({ id: r.project.id, code: r.project.code, name: r.project.name, origin, warnings: r.warnings, studio: r.studio });
       }
       return out;
-    });
-    res.status(201).json({ projects: created });
+    }));
+    if (faite) res.status(201).json({ projects: faite.copie });
   } catch (err) {
     if (err instanceof ArchiveError) {
       res.status(422).json({ error: "archive_rule", message: err.message });
@@ -220,7 +228,7 @@ const copySchema = z.object({ name: z.string().trim().min(1).max(200).optional()
  * pièces jointes, dossier Harmony), empreintes de péremption reposées. La
  * référence reste intacte ; la provenance (`sourceExampleId`) est conservée.
  */
-projectsRouter.post("/:projectId/copies", async (req, res) => {
+projectsRouter.post("/:projectId/copies", uneCopieParCompte, async (req, res) => {
   // Capacité « export » : la copie sort le contenu vers un nouveau projet de l'utilisateur (comme exporter puis importer l'archive) ;
   // l'original n'est pas touché. Propriétaire et éditeur la gardent, un lecteur si l'export lui est accordé (E2) ; l'accès support ne l'a pas.
   const project = await projectOr404(req, res, "export");
@@ -233,11 +241,13 @@ projectsRouter.post("/:projectId/copies", async (req, res) => {
   const now = new Date().toISOString();
   // Le prototype nomme la copie « P.118 — ma variante de l’exemple résolu » ; l'application affiche « code — nom », le code n'est donc pas répété.
   const name = parsed.data.name ?? (project.exampleMode === "reference" ? "ma variante de l’exemple résolu" : `${project.name} — copie`);
-  const created = await db.transaction(async (tx) => {
+  const faite = await copierAuTour(req, res, () => db.transaction(async (tx) => {
     const archive = await exportProjectArchive(tx, project, now);
     // La copie reprend le dossier, pas le Studio ni les droits de l'original (identifiants Studio globaux, membres choisis par le propriétaire).
     return importProjectArchive(tx, req.user!.id, { ...archive, studio: undefined, project: { ...archive.project, name, exampleMode: project.exampleMode ? "editable" : null } }, now);
-  });
+  }));
+  if (!faite) return;
+  const created = faite.copie;
   res.status(201).json({ id: created.project.id, code: created.project.code, name: created.project.name, warnings: created.warnings });
 });
 
