@@ -193,4 +193,17 @@ describe("A12 · dérivation du graphe de visite", () => {
     expect(g.degagements[0]!.niveau).toBe(n.id);
     expect(g.liaisons.filter((l) => l.genre === "libre")).toHaveLength(2);
   });
+
+  it.each([0, 0.1, 0.38, 0.9])("ne traverse jamais une fenêtre, même d'allège %s m, entre une pièce et une dalle", (allege) => {
+    const n = niveau(modeleVide(), "Niveau de la recette", 0);
+    const a = local(n.modele, "A", 0, 0, 0, 4, 4, 3);
+    const mur = ok(poserMurs(a.modele, [[v3(4.1, 0, 0), v3(4.1, 4, 0)]], { epaisseur: 0.2, hauteur: 3, reference: "axe" }));
+    const fenetre = ok(poserBaie(mur.modele, mur.ids[0]!, { genre: "fenetre", distance: 1, largeur: 1, hauteur: 2, allege, vantaux: 1, main: "gauche", cote: "gauche" }));
+    const contour = [v3(0, 0, 0), v3(9, 0, 0), v3(9, 4, 0), v3(0, 4, 0)];
+    const dalle = ok(poserDalle(fenetre.modele, contour, [], { epaisseur: 0.2, usage: null, decalage: 0 }, fenetre.modele.annotations!.niveaux![n.id]!));
+    const c = local(dalle.modele, "C", 7, 0, 0, 2, 4, 3);
+    const g = construireGrapheVisite(c.modele);
+    expect(g.indisponibilites).toContainEqual({ source: fenetre.id, genre: "baie", motif: "baie-non-traversable" });
+    expect(g.liaisons.filter((l) => l.de === a.id || l.vers === a.id)).toEqual([]);
+  });
 });
