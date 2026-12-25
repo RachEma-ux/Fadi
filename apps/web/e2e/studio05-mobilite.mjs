@@ -96,8 +96,13 @@ try {
     assert.deepEqual(await couches.locator("option").allTextContents(), ["Équipements scolaires · 2025"]);
     await trajet.getByText("Non évalué : aucune méthode surfacique qualifiée.", { exact: true }).waitFor();
     await trajet.getByLabel("Code de l’équipement").fill("001");
-    await trajet.getByLabel("Longitude WGS 84 (°)").fill("6.63");
+    // Virgule ou point ; hors du globe, l'écran le dit et rien ne part.
+    await trajet.getByLabel("Longitude WGS 84 (°)").fill("186,63");
     await trajet.getByLabel("Latitude WGS 84 (°)").fill("46.52");
+    await trajet.getByRole("button", { name: "Calculer le trajet" }).click();
+    await trajet.getByRole("alert").filter({ hasText: /^Longitude entre -180 et 180, latitude entre -90 et 90\.$/ }).waitFor();
+    assert.equal(params, undefined);
+    await trajet.getByLabel("Longitude WGS 84 (°)").fill("6,63");
     await trajet.getByRole("button", { name: "Calculer le trajet" }).click();
     await trajet.locator("output").filter({ hasText: /^155[.,]4 m$/ }).waitFor();
     assert.match(await resume(trajet, "Résultat").textContent(), /^155[.,]4 m$/);
@@ -131,6 +136,7 @@ try {
     await deplier(trajet, "Résultat");
     await trajet.getByText("Point de départ : site du contexte de l’étude", { exact: true }).waitFor();
     assert.equal(await trajet.getByLabel("Longitude WGS 84 (°)").count(), 0);
+    await trajet.getByText("46,5197 ; 6,6323", { exact: true }).waitFor();
     await trajet.getByLabel("Code de l’équipement").fill("001");
     await trajet.getByRole("button", { name: "Calculer le trajet" }).click();
     await trajet.locator("output").filter({ hasText: /^155[.,]4 m$/ }).waitFor();

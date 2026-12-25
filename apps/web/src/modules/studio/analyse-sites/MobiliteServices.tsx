@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { SelectionContexteStudio05 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
-import { NOMBRES } from "../../../lib/i18n";
+import { nombreEcran, NOMBRES } from "../../../lib/i18n";
+import { ChampNombre } from "../../sandbox/planche/champ-nombre";
 import { lireSite, type SiteOuvert } from "../../../lib/sites/client";
 import { IconeAnalyse } from "../etudes/IconeAnalyse";
 import { CalculAnnule, CalculEnCours } from "./EtatCalcul";
@@ -67,6 +68,13 @@ function motifErreur(e: unknown): string {
   return "indisponible";
 }
 
+/** Coordonnée saisie en degrés, virgule ou point ; `null` si elle est illisible ou hors du globe. */
+export function lireCoordonnee(texte: string, borne: number): number | null {
+  const t = texte.trim().replace("\u2212", "-").replace(",", ".");
+  return /^[+-]?\d+(\.\d+)?$/.test(t) && Math.abs(Number(t)) <= borne ? Number(t) : null;
+}
+const coordonnee = (degres: number) => nombreEcran(degres.toLocaleString(NOMBRES, { maximumFractionDigits: 8 }));
+
 /** Familles 07 (trajet vers un équipement) et 08 (offre de services) : lectures GeoData par le client API partagé. */
 export function MobiliteServices({ selectionContexte, offreSeule }: { selectionContexte: SelectionContexteStudio05 | null; offreSeule: boolean }) {
   const [catalogue, definirCatalogue] = useState<readonly CoucheCatalogue[] | null>(null);
@@ -75,6 +83,10 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
   const [resultat, definirResultat] = useState<ResultatMobilite | null>(null);
   const [attente, definirAttente] = useState(false);
   const [annule, definirAnnule] = useState(false);
+  /** Longitude ou latitude saisie illisible ou hors du globe : dit sous les champs, rien n'est envoyé. */
+  const [bornes, definirBornes] = useState(false);
+  const idBornes = useId();
+  const invalide = bornes ? { "aria-invalid": true, "aria-describedby": idBornes } : {};
   const course = useRef(new DemandeCourante());
   const site = selectionContexte?.site ?? null;
   const [lecture, definirLecture] = useState<Lecture>({ etat: "chargement" });
@@ -111,7 +123,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
   // Relecture (P2) : sur réseau, le nœud de départ est contrôlé par le serveur contre le site du contexte de l'étude.
   const reseauSansSite = reseau && (!site || !positionSite);
 
-  function effacer() { course.current.oublier(); definirAttente(false); definirAnnule(false); definirResultat(null); }
+  function effacer() { course.current.oublier(); definirAttente(false); definirAnnule(false); definirResultat(null); definirBornes(false); }
 
   // Un autre site, une autre révision ou l'autre usage (trajet / offre) : la demande en cours est interrompue et le
   // résultat retiré, comme pour les contraintes. Une réponse tardive ne s'affiche jamais sous les nouveaux paramètres.
@@ -131,10 +143,12 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
     effacer();
     const f = new FormData(e.currentTarget);
     const texte = (k: string) => String(f.get(k) ?? "").trim();
+    const lon = lireCoordonnee(texte("lon"), 180), lat = lireCoordonnee(texte("lat"), 90);
+    if (!offreSeule && !reseau && !positionSite && (lon === null || lat === null)) { definirBornes(true); return; }
     const commun = { equipements: texte("equipements"), code: texte("code") };
     const corps = offreSeule ? { ...commun, methode: "offre" }
       : reseau ? { ...commun, methode, reseau: texte("reseau"), depart: texte("depart"), mode: texte("mode"), site: { id: site!.id, revision: Number(site!.revision) } }
-      : { ...commun, methode, lon: positionSite ? positionSite.longitude : Number(f.get("lon")), lat: positionSite ? positionSite.latitude : Number(f.get("lat")) };
+      : { ...commun, methode, lon: positionSite ? positionSite.longitude : lon, lat: positionSite ? positionSite.latitude : lat };
     definirAttente(true);
     const issue = await course.current.lancer(signal => apiRequest<ResultatMobilite>(ROUTE_MOBILITE, { method: "POST", body: JSON.stringify(corps), signal }));
     // Réponse d'une demande annulée ou remplacée : ignorée, elle ne remplace jamais la demande courante.
@@ -206,7 +220,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
             <p>
               <strong>{M.departSite}</strong>{" "}
               <span translate="no">{lecture.valeur.fiche.nom}</span>, <span>{versionDe(site.revision)}</span>{" "}·{" "}
-              <span translate="no">{positionSite.latitude}, {positionSite.longitude}</span>{" "}·{" "}
+              <span translate="no">{coordonnee(positionSite.latitude)} ; {coordonnee(positionSite.longitude)}</span>{" "}·{" "}
               <span translate="no">{positionSite.source}</span>
               {positionSite.hypothese && <> · {M.hypothese}</>}
             </p>
@@ -214,8 +228,9 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
           {!offreSeule && !reseau && !site && (
             <fieldset className="as-mobilite-saisie">
               <legend>{M.pointAcces}</legend>
-              <label>{M.longitude}<input name="lon" required type="number" min="-180" max="180" step="any" /></label>
-              <label>{M.latitude}<input name="lat" required type="number" min="-90" max="90" step="any" /></label>
+              <label>{M.longitude}<ChampNombre name="lon" required inputMode="decimal" autoComplete="off" {...invalide} /></label>
+              <label>{M.latitude}<ChampNombre name="lat" required inputMode="decimal" autoComplete="off" {...invalide} /></label>
+              {bornes && <p role="alert" id={idBornes}>{M.bornesCoordonnees}</p>}
             </fieldset>
           )}
           <button disabled={attente || (reseau && !reseaux.length) || departSiteIndisponible || reseauSansSite}><IconeAnalyse nom={offreSeule ? "list-details" : "route"} taille={18} />{offreSeule ? M.consulter : M.calculer}</button>

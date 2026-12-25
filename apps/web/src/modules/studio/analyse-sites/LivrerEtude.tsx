@@ -268,7 +268,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
                   <Bouton icone="folder" disabled={!projetChoisi || enCours} onClick={() => setConfirme(true)}>{M.rattacher}</Bouton>
                   <p className="as-aide">{M.rattachementFige}</p>
                   {confirme && projetAConfirmer && createPortal(
-                    <ConfirmDialog title={M.confirmerRattachement} confirmLabel={M.rattacher} onClose={() => setConfirme(false)} onConfirm={rattacher}>
+                    <ConfirmDialog title={M.confirmerRattachement} confirmLabel={M.rattacher} annulerDabord onClose={() => setConfirme(false)} onConfirm={rattacher}>
                       <p><strong translate="no">{projetAffiche(projetAConfirmer)}</strong></p>
                       <p>{M.rattachementDefinitif}</p>
                     </ConfirmDialog>, document.body)}

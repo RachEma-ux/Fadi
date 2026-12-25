@@ -3,6 +3,7 @@ export const MESSAGES_MOBILITE = {
   aucunEquipement: "Aucune couche d’équipements qualifiée, datée et non synthétique : non évalué.",
   aucunResultat: "Aucun calcul pour l’instant.",
   aucunReseau: "Aucun réseau qualifié pour cette méthode : non évalué.",
+  bornesCoordonnees: "Longitude entre -180 et 180, latitude entre -90 et 90.",
   calculer: "Calculer le trajet",
   calculEnCours: "Calcul en cours…",
   capacite: "Capacité d’accueil",

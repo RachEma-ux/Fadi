@@ -126,7 +126,9 @@ try {
     await motifVisible(confirmation.getByText(t.definitif, { exact: true }), `${langue} ${largeur} : « définitif » lisible avant le geste`);
     await confirmation.getByText(`Projet de recette zone d’étude (${projet.code})`, { exact: true }).waitFor();
     if (CAPTURES) await page.screenshot({ path: `${CAPTURES}/rattachement-${langue}-${largeur}.png` });
-    await page.keyboard.press("Escape");
+    // Geste définitif : la fenêtre s'ouvre sur « Annuler », Entrée renonce.
+    assert.equal(await confirmation.locator("[data-annuler]").evaluate((b) => b === document.activeElement), true, "focus sur Annuler");
+    await page.keyboard.press("Enter");
     await confirmation.waitFor({ state: "detached" });
     assert.deepEqual(poses, [], "renoncer n'envoie rien");
     await rattacher.click();
