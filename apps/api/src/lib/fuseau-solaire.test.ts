@@ -38,4 +38,14 @@ describe("F17 : autorité du serveur, version vérifiée", () => {
       expect(r.transitions.some((x) => x.minutes === 0 && new Date(x.utc).toISOString().startsWith("2026-09-20"))).toBe(true);
     } else expect(["version-absente", "version-perimee", "source-incoherente"]).toContain(r.motif);
   });
+  // Mêmes instants que la table servie dans `apps/web/src/modules/sandbox/planche/fuseaux.test.ts`.
+  it("changements d'heure de 2026 lus dans la source réelle : Zurich et le Maroc", () => {
+    const lus = (zone: string) => {
+      const r = tableFuseauSolaire(zone, 2026);
+      if (r.etat !== "qualifie") return r.motif;
+      return [r.initial, ...r.transitions.filter((x) => x.utc < Date.UTC(2027, 0, 1)).map((x) => `${new Date(x.utc).toISOString().slice(0, 16)} ${x.minutes}`)];
+    };
+    expect(lus("Europe/Zurich")).toEqual([60, "2026-03-29T01:00 120", "2026-10-25T01:00 60"]);
+    expect(lus(casa)).toEqual([60, "2026-02-15T02:00 0", "2026-03-22T02:00 60", "2026-09-20T01:00 0"]);
+  });
 });
