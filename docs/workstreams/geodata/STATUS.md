@@ -765,6 +765,22 @@ Neuf branches de lot partent de `d532fe7d6`. L0 documente les contrats et les é
 - **Porte Q · Bloqué.** La lecture des clauses GLO-90, PR-S1 et les preuves sur un banc autorisé restent attendues. Le visa M concerne la maquette de lecture. [Visa M](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474088777)
 - **SRC-6b · Cahier préparé.** Les quatre scénarios restent non joués. PR-S5, les fonctions SRC-4 requises et le banc autorisé conditionnent la reprise. P.118 réel exige l'original privé autorisé. [Cahier d'essais](source-v4/ESSAIS.md) · [Arbitrage de continuité](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475881177)
 
+## Synthèse d'une zone : critères, opportunités et demande (E21 ; PLA-504, PLA-507, PLA-508)
+
+État : **implémenté en local** ; non accepté. Trois fiches du catalogue thématique ouvrent un même écran, « Synthèse de la
+zone ». Critères, poids, bornes, seuils et hypothèses sont saisis par la personne ; Fadi n'en propose aucun.
+
+- Calcul pur : `packages/geodata-model/src/multicritere.ts`. Un critère non évalué rend le total « partiel » (points acquis,
+  part des poids évaluée, total possible) ; des poids dont la somme n'est pas 100 % ne donnent aucun total ; une contrainte non
+  respectée l'emporte ; la stabilité se calcule sur les critères évalués ; besoin et demande solvable restent séparés.
+- Versions figées et privées : migration 0182 `geodata_syntheses`, routes `GET` et `POST /syntheses`. Une valeur du catalogue
+  n'est jamais enregistrée : sa source est relue, et le critère revient « à relire » si elle change ou disparaît.
+- Fiches : `apps/api/src/lib/geodata/producteurs/synthese.ts`, toujours après les autres producteurs. Elles s'ouvrent quand la
+  table archivée des 36 familles dit ces familles raccordées.
+- Hors du lot : comparer plusieurs zones ; calendrier d'absorption ; relevé de demande observée (aucune source qualifiée).
+- Tests : `multicritere.test.ts`, `producteurs/synthese.test.ts`, suite DB-3 `routes/geodata-syntheses.test.ts` (CI), recette
+  `geodata-synthese.mjs` (hors préproduction).
+
 ## Cadrage de la Carte · F9-010 et X-263 (25 décembre 2026, Zurich)
 
 - X-263 : un geste de la personne sur la carte (déplacer, zoomer, tourner) avant l'arrivée du site actif garde sa vue ;

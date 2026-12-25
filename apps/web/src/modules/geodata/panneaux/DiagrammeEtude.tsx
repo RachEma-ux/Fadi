@@ -26,6 +26,7 @@ import { PreparerVue3D } from "./diagramme/PreparerVue3D";
 import { calquesADecouper, nomCarteVue3D } from "../etat/preparer-vue-3d";
 import { cercleDeZone, libelleCercle } from "../etat/zone-cercle";
 import { SectionPliable, useSections } from "./diagramme/SectionPliable";
+import type { BrouillonSynthese } from "./diagramme/Multicritere";
 import "./diagramme-etude.css";
 
 type Reference = { id: string; revision: number };
@@ -56,19 +57,22 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerA
   const cleZone=JSON.stringify([zone.id,zone.revision]);
   // L'éditeur est recréé quand la zone ou les sources changent : le récit passe de l'un à l'autre.
   const recitGarde=useRef<Recit>(undefined);
+  // La synthèse de la zone non enregistrée survit aussi à ce changement et au passage d'un écran à l'autre.
+  const brouillonSynthese=useRef<BrouillonSynthese>(undefined);
   const motif=!zoneAnalytique?undefined:zoneAnalytique===cleZone?"sources":"zone";
   return <>
     <button type="button" aria-haspopup="dialog" onClick={() => ouvrir(true)} data-gd-diagramme>
       <IconeTabler nom="stack-2" /> Diagramme multicouche
     </button>
-    {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser} recitGarde={recitGarde}
+    {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser} recitGarde={recitGarde} brouillonSynthese={brouillonSynthese}
       zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie} chargerAxonometrie={chargerAxonometrie} revisionInitiale={initiale ?? epoqueInitiale} epoqueInitiale={epoqueInitiale} retour={retour}
-      fermer={() => {consommee.current = cleInitiale;memoriser(undefined);recitGarde.current=undefined;ouvrir(false);surFermeture?.();}} />, document.body)}
+      fermer={() => {consommee.current = cleInitiale;memoriser(undefined);recitGarde.current=undefined;brouillonSynthese.current=undefined;ouvrir(false);surFermeture?.();}} />, document.body)}
   </>;
 }
 
-function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour: retourAdresse, epoqueInitiale, fermer, motif, memoriser, recitGarde }: Props & {
+function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour: retourAdresse, epoqueInitiale, fermer, motif, memoriser, recitGarde, brouillonSynthese }: Props & {
   fermer(): void; motif: Etat["preuveInvalidee"]; memoriser(zone: string | undefined): void; recitGarde: RefObject<Recit | undefined>;
+  brouillonSynthese: RefObject<BrouillonSynthese | undefined>;
 }) {
   const dialogue = useRef<HTMLDialogElement>(null);
   const titre = useId();
@@ -113,7 +117,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
     vueEpoque.current=!!epoque;
   },[epoque]);
   const [sortie,confirmerSortie]=useState(false);
-  const quitter=()=>{if(!r.occupe){if(r.modifie)confirmerSortie(true);else fermer();}};
+  const quitter=()=>{if(!r.occupe){if(r.modifie||brouillonSynthese.current)confirmerSortie(true);else fermer();}};
   const [tentative, relire] = useState(0);
   const [lecture, recevoir] = useState<{ cle: string; resultat: LectureDiagramme }>();
   const [incident, refuser] = useState("");
@@ -365,7 +369,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
       <MenuCommandesDiagramme etape={menuDiagramme} modifier={modifierMenuDiagramme} exporterGlb={ouvrirGlb} motifGlb={motifGlb}/>
       {vue==="catalogue" && erreur && <p role="alert">{erreur}</p>}
       {vue==="catalogue" && !r.conflit && <fieldset className="gd-edition">
-        <CatalogueThematique definition={etat.definition ?? null} selection={selectionCatalogue}
+        <CatalogueThematique definition={etat.definition ?? null} selection={selectionCatalogue} brouillonSynthese={brouillonSynthese}
           reserver={r.reserverCatalogue} lectureSeule={r.publie || r.occupe || r.refus || !lu}
           utiliser={async (_, definition) => {
             if (courant.current !== etat || definition.gabarit.id !== "superposition" ||

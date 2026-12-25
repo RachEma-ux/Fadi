@@ -15,6 +15,7 @@ import { blocsRouter } from "./blocs.js";
 import { cartesRouter } from "./cartes.js";
 import { categoriesRouter } from "./categories.js";
 import { catalogueThematiqueRouter } from "./catalogue-thematique.js";
+import { synthesesRouter } from "./syntheses.js";
 import { champsRouter } from "./champs.js";
 import { contraintesSiteRouter } from "./contraintes-site.js";
 import { colorgramRouter } from "./colorgram.js";
@@ -107,6 +108,7 @@ geodataRouter.use(tableauDeBordRouter);
 geodataRouter.use(demographieRouter);
 geodataRouter.use(categoriesRouter);
 geodataRouter.use(catalogueThematiqueRouter());
+geodataRouter.use(synthesesRouter());
 geodataRouter.use(cartesRouter);
 // Colorgram (CG-C) : brouillon par compte × carte, palettes et favoris privés, catalogue lu en base.
 geodataRouter.use(colorgramRouter);

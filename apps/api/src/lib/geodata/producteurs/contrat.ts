@@ -8,7 +8,9 @@ import type { Executeur } from "../terrain/services.js";
 import type { StockageTerrain } from "../terrain/stockage.js";
 import type { ZoneAnalyse } from "./zone.js";
 
-export interface Lecture { readonly ex: Executeur; readonly stockage: StockageTerrain | null; readonly zone: ZoneAnalyse }
+export interface Lecture { readonly ex: Executeur; readonly stockage: StockageTerrain | null; readonly zone: ZoneAnalyse;
+  /** Résultats des producteurs déjà passés, pour ceux qui les reprennent (synthèse de la zone). */
+  readonly deja?: readonly ResultatAnalyse[] }
 
 export interface Producteur {
   readonly analyse: NomAnalyse;

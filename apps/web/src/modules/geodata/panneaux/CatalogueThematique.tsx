@@ -1,11 +1,13 @@
-import { Fragment, useEffect, useRef, useState } from "react";
-import { canonique, NOMS_RUBRIQUES, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue, type ResultatAnalyse, type RubriqueAnalyse } from "@parcours/geodata-model";
+import { Fragment, useEffect, useRef, useState, type RefObject } from "react";
+import { canonique, estFamilleSynthese, NOMS_RUBRIQUES, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue, type ResultatAnalyse, type RubriqueAnalyse } from "@parcours/geodata-model";
 import { lireCatalogueThematique } from "../client";
 import { IconeTabler } from "./IconeTabler";
 import { FicheSoleil } from "./FicheSoleil";
 import { PreuveAnalyse, ReferencesAnalyse, sourcesAnalyse } from "./PreuveAnalyse";
 import { libelleTypeBien } from "./prix-ops";
 import { SommairePliable } from "./SommairePliable";
+import { Multicritere, type BrouillonSynthese } from "./diagramme/Multicritere";
+import { arrondie, Valeur } from "./diagramme/Valeur";
 import "./catalogue-thematique.css";
 
 export interface OptionsCatalogue {
@@ -14,20 +16,14 @@ export interface OptionsCatalogue {
   lectureSeule?: boolean;
   reserver?: () => (() => void) | undefined;
   utiliser: (preuve: PreuveCatalogue, exacte: DefinitionDiagramme) => Promise<void>;
+  /** Saisie en cours de la synthèse, gardée par l'hôte quand l'écran change. */
+  brouillonSynthese?: RefObject<BrouillonSynthese | undefined>;
 }
 
 const normaliser = (s: string) => s.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 
 // Nombre d'interface écrit à la française ; le traducteur le convertit en anglais.
 const nombres = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
-/** Surfaces en m² et densités : lues à l'unité près, sauf si elles s'afficheraient zéro ; la valeur exacte est dans les références. */
-const arrondie = (v: number, unite: string | null) => unite !== null && /^m²$|\/(km²|ha)$/.test(unite) && Math.abs(v) >= 0.5 ? Math.round(v) : v;
-/** Au plus deux décimales, sans jamais annoncer 100 % ni 0 % pour une part qui ne l'atteint pas. Un nom reste tel quel. */
-function Valeur({ v, unite }: { v: number | string; unite: string | null }) {
-  if (typeof v === "string") return <span translate="no">{v}</span>;
-  const affichee = unite === "%" && v > 0 && v < 100 ? Math.min(99.99, Math.max(0.01, v)) : v;
-  return <span>{nombres.format(arrondie(affichee, unite)) + (unite === "°" ? "°" : unite ? "\u00a0" + unite : "")}</span>;
-}
 function Portee({ portee: p }: { portee: NonNullable<ResultatAnalyse["portee"]> }) {
   switch (p.genre) {
     case "zone": return "Contour exact de la zone";
@@ -64,7 +60,7 @@ function SectionPrix({ rubriques, plusieurs, ouverte }: { rubriques: readonly Ru
 }
 
 /** Résultat relu d'une analyse : il s'affiche, il ne compose pas de plan. */
-function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: ResultatAnalyse }) {
+function FicheAnalyse({ ligne, analyse, ouvrir }: { ligne: EntreeCatalogue; analyse: ResultatAnalyse; ouvrir?: (() => void) | undefined }) {
   const manques = [...new Set(analyse.rubriques.flatMap(r => r.manques))];
   const sources = sourcesAnalyse(analyse);
   const plusieurs = analyse.portee?.genre === "territoires";
@@ -92,11 +88,12 @@ function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: Res
         <dd><span>Non évalué</span><small>{m}</small></dd>
       </Fragment>)}
       <dt>Portée</dt><dd>{analyse.portee && <Portee portee={analyse.portee}/>}</dd>
-      <PreuveAnalyse analyse={analyse} sources={sources} />
+      <PreuveAnalyse analyse={analyse} sources={sources} auteur={!!ouvrir} />
       <dt>Droits</dt><dd>Usages vérifiés</dd>
     </dl>
     {manques.map(m => <p key={m}>{m}</p>)}
-    <ReferencesAnalyse analyse={analyse} sources={sources}>
+    {ouvrir && <OuvrirSynthese ouvrir={ouvrir} />}
+    <ReferencesAnalyse analyse={analyse} sources={sources} auteur={!!ouvrir}>
       {mesures.flat().map(r => typeof r.valeur === "number" && arrondie(r.valeur, r.unite) !== r.valeur && <p key={r.id + r.lieu}>
         {plusieurs && r.lieu ? <span translate="no">{r.lieu}</span> : <span>{NOMS_RUBRIQUES[r.id]}</span>}<br/>
         <span>Valeur exacte</span> <span translate="no">{String(r.valeur)} {r.unite}</span></p>)}
@@ -104,9 +101,12 @@ function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: Res
   </aside>;
 }
 
-function Fiche({ ligne, choisir, occupe }: { ligne: EntreeCatalogue; choisir: () => void; occupe: boolean }) {
+const OuvrirSynthese = ({ ouvrir }: { ouvrir: () => void }) =>
+  <button type="button" data-gd-ouvrir-synthese onClick={ouvrir}><IconeTabler nom="adjustments-horizontal" /><span>Ouvrir la synthèse de la zone</span></button>;
+
+function Fiche({ ligne, choisir, occupe, ouvrir }: { ligne: EntreeCatalogue; choisir: () => void; occupe: boolean; ouvrir?: (() => void) | undefined }) {
   if (ligne.disponible && ligne.analyse?.analyse === "ensoleillement") return <FicheSoleil ligne={ligne} analyse={ligne.analyse} />;
-  if (ligne.disponible && ligne.analyse) return <FicheAnalyse ligne={ligne} analyse={ligne.analyse} />;
+  if (ligne.disponible && ligne.analyse) return <FicheAnalyse ligne={ligne} analyse={ligne.analyse} ouvrir={ouvrir} />;
   const p = ligne.disponible ? ligne.preuve : null;
   return <aside>
     <strong>{ligne.domaine}</strong>
@@ -123,13 +123,18 @@ function Fiche({ ligne, choisir, occupe }: { ligne: EntreeCatalogue; choisir: ()
       <dt>Droits</dt><dd>Usages vérifiés</dd>
     </dl>}
     {p?.sources.map(s => <p translate="no" key={s.coucheId}>{s.attribution} ({s.licence})</p>)}
+    {ouvrir && <OuvrirSynthese ouvrir={ouvrir} />}
     <button type="button" disabled={!p || occupe} onClick={choisir}>
       <IconeTabler nom="stack-2" /><span>Utiliser ce gabarit</span>
     </button>
   </aside>;
 }
 
-export function CatalogueThematique({ definition, selection, lectureSeule, reserver, utiliser }: OptionsCatalogue) {
+export function CatalogueThematique({ definition, selection, lectureSeule, reserver, utiliser, brouillonSynthese }: OptionsCatalogue) {
+  const [synthese, ouvrirSynthese] = useState(false);
+  const [tour, relire] = useState(0);
+  const revenir = useRef(false);
+  const racine = useRef<HTMLElement>(null);
   const [lecture, recevoir] = useState<CatalogueThematiqueLu>();
   const [erreur, signaler] = useState(false);
   const [occupe, attendre] = useState(false);
@@ -147,13 +152,22 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
       if (generation.current === courant) recevoir(c);
     }).catch(() => { if (generation.current === courant) signaler(true); });
     return () => { generation.current++; };
-  }, [definition, selection]);
+  }, [definition, selection, tour]);
+  // Au retour, la famille reste choisie et le focus revient à son bouton ; celui de la fiche masquée l'ignore.
+  useEffect(() => {
+    if (!lecture || !revenir.current) return;
+    revenir.current = false;
+    racine.current?.querySelectorAll<HTMLButtonElement>("[data-gd-ouvrir-synthese]").forEach(b => b.focus());
+  }, [lecture]);
+  if (synthese && selection) return <Multicritere key={selection.zoneId + "@" + selection.revision} zoneId={selection.zoneId} revision={selection.revision}
+    brouillon={brouillonSynthese} fermer={() => { revenir.current = true; ouvrirSynthese(false); chercher(""); recevoir(undefined); relire(n => n + 1); }} />;
   if (!lecture) return erreur ? <p role="alert">Référence du catalogue indisponible.</p> : <p role="status">Chargement du catalogue…</p>;
 
   const domaines = [...new Set(lecture.familles.map(f => f.domaine))];
   const lignes = lecture.familles.filter(f => (!domaine || f.domaine === domaine) &&
     normaliser(libelles.current.get(f.famille)?.textContent || f.famille).includes(normaliser(recherche)));
   const active = lignes.find(f => f.famille === nom) ?? lignes[0];
+  const ouvrir = active && selection && estFamilleSynthese(active.famille) ? () => { choisir(active.famille); ouvrirSynthese(true); } : undefined;
   const utiliserChoix = async () => {
     if (!active?.disponible || !active.preuve || occupe || lectureSeule) return;
     const liberer = reserver?.();
@@ -180,7 +194,7 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
       if (generation.current === courant) attendre(false);
     }
   };
-  return <section className="gd-thematique" aria-label="Catalogue thématique">
+  return <section ref={racine} className="gd-thematique" aria-label="Catalogue thématique">
     <h2>Catalogue thématique</h2>
     <p>Sélectionnez une famille pour consulter les conditions d’activation.</p>
     <div className="gd-thematique-filtres">
@@ -203,11 +217,11 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
               <span ref={el => { if (el) libelles.current.set(f.famille,el); else libelles.current.delete(f.famille); }}>{f.famille}</span>
               <small>{f.disponible ? "Disponible" : "Indisponible"}</small>
             </button>
-            {f === active && <Fiche ligne={f} choisir={utiliserChoix} occupe={occupe || !!lectureSeule} />}
+            {f === active && <Fiche ligne={f} choisir={utiliserChoix} occupe={occupe || !!lectureSeule} ouvrir={ouvrir} />}
           </div>)}
         </div>)}
       </div>
-      {active && <Fiche ligne={active} choisir={utiliserChoix} occupe={occupe || !!lectureSeule} />}
+      {active && <Fiche ligne={active} choisir={utiliserChoix} occupe={occupe || !!lectureSeule} ouvrir={ouvrir} />}
     </div>
   </section>;
 }

@@ -8,21 +8,22 @@ const jourSuisse = (iso: string) => new Date(iso).toLocaleDateString(document.do
 export const sourcesAnalyse = (analyse: ResultatAnalyse): SourceAnalyse[] =>
   [...new Map(analyse.rubriques.flatMap(r => r.sources).map(s => [s.version, s])).values()];
 
-interface Props { analyse: ResultatAnalyse; sources: readonly SourceAnalyse[] }
+interface Props { analyse: ResultatAnalyse; sources: readonly SourceAnalyse[];
+  /** La source est l'auteur de la synthèse : son nom est un texte de l'écran, donc traduit. */ auteur?: boolean }
 
 /** Lignes communes des fiches d'analyse : méthode en clair, sources et leur date. */
-export function PreuveAnalyse({ analyse, sources }: Props) {
+export function PreuveAnalyse({ analyse, sources, auteur }: Props) {
   return <>
     <dt>Méthode</dt><dd>{analyse.methode && NOMS_METHODES[analyse.methode.id]}</dd>
-    <dt>Version source</dt><dd>{sources.map(s => <div key={s.version}><span translate="no">{[s.nom, s.edition].filter(Boolean).join(", ")}</span><br/>
+    <dt>Version source</dt><dd>{sources.map(s => <div key={s.version}><span translate={auteur ? undefined : "no"}>{s.nom}</span>{s.edition && <span translate="no">, {s.edition}</span>}<br/>
       {s.periode && <><span>Période</span> <span translate="no">{s.periode}</span><br/></>}<span>Mise en ligne dans Fadi le</span> <span translate="no">{jourSuisse(s.publieeLe)}</span></div>)}</dd>
   </>;
 }
 
 /** Attributions, puis identifiants techniques repliés. */
-export function ReferencesAnalyse({ analyse, sources, children }: Props & { children?: ReactNode }) {
+export function ReferencesAnalyse({ analyse, sources, auteur, children }: Props & { children?: ReactNode }) {
   return <>
-    {sources.map(s => <p translate="no" key={s.version}>{s.attribution} ({s.licence})</p>)}
+    {sources.map(s => <p translate={auteur ? undefined : "no"} key={s.version}><span>{s.attribution}</span> (<span>{s.licence}</span>)</p>)}
     <details className="gd-terrain-details" data-gd-references-techniques>
     <SommairePliable titre="Références techniques" resume="Méthode, version et empreinte" />
       {analyse.methode && <p translate="no">{[analyse.methode.id, analyse.methode.version].join(" ")}</p>}

@@ -9,9 +9,12 @@ import { prix } from "./prix.js";
 import { courbes, pentes, topographie } from "./relief.js";
 import { isochrones, ombres, transports } from "./sans-resultat.js";
 import { ensoleillement } from "./soleil.js";
+import { demande, opportunites, synthese } from "./synthese.js";
 import { visibilite } from "./visibilite.js";
 
-export const PRODUCTEURS: readonly Producteur[] = [topographie, courbes, pentes, visibilite, population, densite, prix, ensoleillement, ombres, transports, isochrones];
+export const PRODUCTEURS: readonly Producteur[] = [topographie, courbes, pentes, visibilite, population, densite, prix, ensoleillement, ombres, transports, isochrones,
+  // Toujours en dernier : la synthèse reprend les résultats des autres.
+  synthese, opportunites, demande];
 export const MOTIF_LECTURE = "Le résultat de cette analyse n’a pas pu être relu.";
 export const MOTIF_PREUVE = "Preuve incomplète.";
 
@@ -28,7 +31,7 @@ function conforme(p: Producteur, r: ResultatAnalyse, { zone }: Lecture): boolean
 export async function analysesDeLaZone(lecture: Lecture, producteurs: readonly Producteur[] = PRODUCTEURS): Promise<ResultatAnalyse[]> {
   const resultats: ResultatAnalyse[] = [];
   for (const p of producteurs) {
-    const r = await p.lire(lecture).catch(() => ferme(p.analyse, MOTIF_LECTURE));
+    const r = await p.lire({ ...lecture, deja: resultats }).catch(() => ferme(p.analyse, MOTIF_LECTURE));
     resultats.push(conforme(p, r, lecture) ? r : ferme(p.analyse, MOTIF_PREUVE));
   }
   return resultats;

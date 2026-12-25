@@ -62,6 +62,8 @@ const ACCEPTE: Record<string, number> = {
   "routes/geodata/objets-emprise.ts": 1,
   // Condition de service d'une source de prix : fragment constant SOURCE_PRIX_SERVIE, seul l'alias de table (littéral du code) change.
   "routes/geodata/prix.ts": 8,
+  // Versions de synthèse : liste fixe COLONNES et taille de liste constante LISTE du module ; toutes les valeurs sont liées.
+  "routes/geodata/syntheses.ts": 3,
   // Source (#687) : contour et sélection utilisent le même fragment fixe T des versions consultables.
   // Le point WGS 84 reste un paramètre lié.
   "routes/geodata/territoires.ts": 10,

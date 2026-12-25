@@ -1323,6 +1323,12 @@ jobs:
           set -o pipefail
           node --experimental-strip-types --test apps/web/e2e/colorgram/modele.test.mjs apps/web/e2e/colorgram/scope.test.mjs apps/web/e2e/colorgram/reponses.playwright.mjs 2>&1 | tee -a e2e.log
           node apps/web/e2e/colorgram/portee-carte-native.playwright.mjs 2>&1 | tee -a e2e.log
+      # Synthèse d'une zone : montée dans DiagrammeEtude, sur la référence archivée à l'étape précédente. Crée des comptes : exclue de la préproduction.
+      - name: Recette GeoData — synthèse d'une zone, critères, contraintes, opportunités et demande, FR 1 280 et EN 390 px (apps/web/e2e/geodata-synthese.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx OUT=atelier-captures/geodata-synthese node apps/web/e2e/geodata-synthese.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-b — gabarits de plan et mise en page, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-gabarits.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |

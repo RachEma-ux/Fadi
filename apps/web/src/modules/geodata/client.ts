@@ -814,6 +814,17 @@ export function lireCatalogueThematique(definition: import("@parcours/geodata-mo
   return envoyer<import("@parcours/geodata-model").CatalogueThematiqueLu>("/catalogue-thematique", "POST", { definition, selection });
 }
 
+/** Version figée de la synthèse d'une zone, telle que l'API la rend. */
+export interface SyntheseRecue { version: number; revisionZone: number; creeLe: string; contenu: unknown }
+export interface SynthesesRecues {
+  courante: SyntheseRecue | null; versions: Omit<SyntheseRecue, "contenu">[];
+  catalogue: import("@parcours/geodata-model").ValeurCatalogue[];
+}
+export const lireSyntheses = (zoneId: string, revision: number, version?: number) =>
+  appeler<SynthesesRecues>("/syntheses?" + new URLSearchParams({ zoneId, revision: String(revision), ...(version === undefined ? {} : { version: String(version) }) }));
+export const enregistrerSynthese = (corps: { zoneId: string; revision: number; base: number | null; contenu: import("@parcours/geodata-model").Synthese }, cle: string) =>
+  creer<SyntheseRecue>("/syntheses", corps, cle);
+
 /** T12 : jeu de contexte tel que rendu par l'API (centre `null` si le jeu est posé sous un site privé d'un autre compte). */
 export type JeuContexteRecu = Omit<import("@parcours/geodata-model").JeuContexte, "centre"> & {
   id: string; revision: number; sitePrive: boolean; modifieLe: string; centre: import("@parcours/geodata-model").CentreContexte | null;

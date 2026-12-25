@@ -11,6 +11,7 @@ export const ANALYSES = [
   "statistiques", "climat", "vent", "mobilite", "environnement", "barometre",
   "topographie", "courbes de niveau", "pentes", "population", "densité", "prix immobiliers", "visibilité",
   "ensoleillement", "ombres", "transports", "isochrones",
+  "opportunités", "synthèse multicritère", "demande immobilière",
 ] as const;
 export type NomAnalyse = typeof ANALYSES[number];
 

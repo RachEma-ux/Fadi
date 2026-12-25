@@ -18,6 +18,9 @@ export const NOMS_METHODES: Readonly<Record<string, string>> = {
   "prix-medians-publies": "Médianes publiées par l’éditeur, reprises sans recalcul",
   "geodata.visibilite": "Ciel et surface visibles depuis le point relevé",
   "soleil-site-noaa-power": "Moyennes de la source ; soleil selon la NOAA, caché par le relief publié, minute par minute",
+  "synthese-ponderee-zone": "Notes entre vos bornes, pondérées par vos poids",
+  "opportunites-seuils-zone": "Vos observations, et vos critères comparés à vos seuils",
+  "demande-scenarios-zone": "Besoin, puis demande solvable, selon vos scénarios",
 };
 
 export const NOMS_RUBRIQUES: Readonly<Record<string, string>> = {
@@ -110,4 +113,17 @@ export const MOTIFS_VISIBILITE: Readonly<Record<string, string>> = {
   annulation: "Lecture interrompue.",
   debit: "Trop de demandes en une minute. Choisissez le point à nouveau dans un instant.",
   indisponible: "Le service de visibilité est indisponible.",
+  "points-acquis": "Points acquis",
+  "poids-evalue": "Part des poids évaluée",
+  "total-minimum": "Total possible, au plus bas",
+  "total-maximum": "Total possible, au plus haut",
+  "contraintes-non-respectees": "Contraintes non respectées",
+  "contraintes-a-verifier": "Contraintes à vérifier",
+  "opportunites-saisies": "Opportunités saisies",
+  "opportunites-calculees": "Seuils d’opportunité atteints",
+  "opportunites-non-evaluees": "Seuils d’opportunité non évalués",
+  "besoin-bas": "Besoin le plus bas de vos scénarios",
+  "besoin-haut": "Besoin le plus haut de vos scénarios",
+  "solvable-basse": "Demande solvable la plus basse de vos scénarios",
+  "solvable-haute": "Demande solvable la plus haute de vos scénarios",
 };
