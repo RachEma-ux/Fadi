@@ -30,6 +30,7 @@ import { newId } from "./ids.js";
 import { activeLock, loadProjectAccess, lockedMessage, projectAccessRefusal, type AccessibleProject } from "./owned-project.js";
 import type { Querier } from "./step-rows.js";
 import { assertAccess, lockedAccess, notFound, StudioRequestError, studioIdentifierSchema } from "./studio-commands.js";
+import { perimetreControle } from "./studio-publication-statuts.js";
 
 const iso = z.string().trim().min(1).max(40).refine((v) => !Number.isNaN(Date.parse(v)), "Date ISO 8601 attendue.");
 export const studioDelegationCreateSchema = z.object({
@@ -132,9 +133,13 @@ async function cibleDeLaPortee(tx: Tx, projectId: string, type: StudioDelegation
   return ciblePublicationDe(p);
 }
 
-/** Périmètre d'une publication pour les portées : son étude, toutes ses variantes et sa révision. */
+/** Périmètre d'une publication pour les portées : son étude, toutes ses variantes et toutes ses révisions, pièces et métré d'un dossier compris. */
 export function ciblePublicationDe(row: Pick<typeof studioPublications.$inferSelect, "studyId" | "variantId" | "revisionId" | "manifest">): CiblePortee {
-  return { studyId: row.studyId, variantIds: [...new Set([row.variantId, ...(row.manifest?.sources.map((s) => s.variantId) ?? [])])], revisionId: row.revisionId };
+  const sources = row.manifest ? perimetreControle(row.manifest.sources, row.manifest.dossier) : [];
+  return {
+    studyId: row.studyId, variantIds: [...new Set([row.variantId, ...sources.map((s) => s.variantId)])],
+    revisionId: row.revisionId, revisionIds: [...new Set([row.revisionId, ...sources.map((s) => s.revisionId)])],
+  };
 }
 const cibleApprobation = (row: Pick<typeof studioPublications.$inferSelect, "id" | "studyId" | "variantId" | "revisionId" | "manifest">): CibleApprobation =>
   ({ publicationId: row.id, studyId: row.studyId, variantIds: ciblePublicationDe(row).variantIds ?? [] });

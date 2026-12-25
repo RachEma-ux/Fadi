@@ -145,7 +145,8 @@ export class HubTempsReel {
     if (!this.connexions.has(c)) return;
     c.fermee = true;
     this.connexions.delete(c);
-    await this.sortirDeSalle(c);
+    try { await this.sortirDeSalle(c); }
+    catch (e) { this.d.journal("warn", "temps-reel : sortie incomplète", { erreur: e instanceof Error ? e.message : String(e) }); }
   }
 
   /** Battement (RT-D5 § 6) : une connexion qui n'a pas répondu au précédent est coupée. */
