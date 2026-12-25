@@ -667,9 +667,11 @@ await comparaison.locator("[data-gd-comparaison-bilan='ecart']").waitFor();
 const texteEcart = (await comparaison.innerText()).replace(/\s+/g, " ");
 check("comparaison : écart moyen, du plus bas au plus haut, signes écrits", /Écart moyen −0,4 m/.test(texteEcart) && /−3,2 m \/ \+1,1 m/.test(texteEcart) && /80 %/.test(texteEcart), texteEcart);
 check("comparaison : deux jeux du même produit ne donnent jamais une hauteur", /Jeu affiché Jeu comparé/.test(texteEcart) && !/Hauteur au-dessus|MNS sous le MNT|bâtiment/.test(texteEcart.replace("Hauteur au-dessus du sol, ou écart entre deux jeux", "")));
-await comparaison.locator("[data-gd-terrain-visible='hauteur']").check();
+await Promise.all([
+  page.waitForRequest(/ter-test-a\/ter-test-a2\/tuiles\//, { timeout: 15_000 }),
+  comparaison.locator("[data-gd-terrain-visible='hauteur']").check(),
+]);
 await comparaison.locator("[data-gd-terrain-legende='ecart']").waitFor();
-for (let i = 0; i < 30 && !appelsComparaison().some((a) => /ter-test-a\/ter-test-a2\/tuiles\//.test(a)); i++) await page.waitForTimeout(500);
 check("comparaison : tuiles d'écart des deux versions, légende dans les deux sens", appelsComparaison().some((a) => /ter-test-a\/ter-test-a2\/tuiles\//.test(a)) && (await comparaison.locator("[data-gd-terrain-legende='ecart'] p").count()) === 7);
 await page.setViewportSize({ width: 1440, height: 1600 });
 await comparaison.screenshot({ path: join(OUT, "08-ecart-deux-jeux.png") });
@@ -891,14 +893,14 @@ await compareEn.locator("[data-gd-comparaison-choix]").selectOption("ter-test-a2
 await compareEn.locator("[data-gd-comparaison-bilan='ecart']").waitFor();
 await compareEn.locator("[data-gd-terrain-visible='hauteur']").check();
 await compareEn.locator("[data-gd-terrain-legende='ecart']").waitFor();
-await en.waitForTimeout(800);
+await compareEn.getByText("Mean difference").first().waitFor();
 const ecartEn = (await compareEn.evaluate((r) => { const c = r.cloneNode(true); c.querySelectorAll("[translate='no'], option").forEach((e) => e.remove()); return c.textContent; })).replace(/\s+/g, " ");
 check("interface anglaise : le produit de chaque jeu à comparer est traduit", (await compareEn.locator("[data-gd-comparaison-choix] optgroup").evaluateAll((g) => g.map((x) => x.label))).join() === "DTM");
 check("interface anglaise : écart entre deux jeux traduit, nombres compris", /Mean difference/.test(ecartEn) && /−0\.4 m/.test(ecartEn) && /\+1\.1 m/.test(ecartEn) && !FR.test(ecartEn), ecartEn);
 await en.setViewportSize({ width: 1440, height: 1600 });
 await compareEn.screenshot({ path: join(OUT, "09-ecart-anglais.png") });
 await en.setViewportSize({ width: 390, height: 1700 });
-await en.waitForTimeout(500);
+await en.waitForFunction(() => { const r = document.querySelector("[data-gd-comparaison]"); return r && r.clientWidth <= 390; });
 check("écart à 390 px : rien ne déborde", await compareEn.evaluate((r) => r.scrollWidth <= r.clientWidth + 1));
 await compareEn.screenshot({ path: join(OUT, "10-ecart-telephone.png") });
 await en.setViewportSize({ width: 1440, height: 900 });

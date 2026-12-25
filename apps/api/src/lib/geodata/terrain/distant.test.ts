@@ -1,18 +1,19 @@
 // Fond mondial à la demande (TER-09) — service terrain-distant et lecture par l'API, sans base ni réseau : l'origine est
 // simulée (transport de test) et sert des dalles synthétiques « test seulement » ; aucune donnée réelle.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CompteurBudget, type DeclarationTerrain } from "@parcours/geodata-model";
-import { BUDGET_DISTANT_DEFAUT, ErreurDistante, lirePlageOrigine, ServiceDistant, serviceLitSansCopie, sourcesDistantes, TAILLE_BLOC } from "./distant.js";
+import { MOTIFS_ECHEC_EXPORT, CompteurBudget, type DeclarationTerrain } from "@parcours/geodata-model";
+import { BUDGET_DISTANT_DEFAUT, ErreurDistante, lirePlageOrigine, ServiceDistant, fichesSansCopieNonTenues, serviceLitSansCopie, sourcesDistantes, TAILLE_BLOC } from "./distant.js";
 import { courbesDistantes, grilleExportDistante, grilleMetrique, oublierDistants, statistiquesDistantes, valeursDistantes } from "./fond-mondial.js";
 import { espacementMetrique, pente } from "@parcours/geodata-model";
 import { invaliderCaches, tuileTerrain, type Executeur, type SourceTerrain } from "./services.js";
 import { ACQ_TEST, ficheDistanteTest, HOTE_TEST, MODELE_TEST, origineTest, PAS_TEST, urlTest } from "./fixtures-distantes.js";
 import { ecrireFixture, octetsFixture } from "./fixtures-synthetiques.js";
+import { demanderExport, traiterUnExport } from "./exports.js";
 import { comparerPoint, comparerZone } from "./comparaison.js";
 import { StockageTerrain } from "./stockage.js";
 import { pngTransparent } from "../raster.js";
@@ -453,5 +454,77 @@ describe("garde de confidentialité des sites privés (SU-3)", () => {
     const [v] = await dansContexteConfidentiel(false, () => valeursDistantes(ex, source(), [point]));
     expect(v?.valeur).toBeCloseTo(550, 6);
     expect(origine.requetes).toBeGreaterThan(0);
+  });
+  /** Base simulée d'un export mondial : la version publiée, l'état du site du demandeur, puis l'issue écrite. */
+  const base = (siteActif: boolean) => {
+    const pins = executeur();
+    const ecrites: { sql: string; p: unknown[] }[] = [];
+    const ligne = {
+      id: "gdtv_test", cle: FICHE.cle, produit: "MNT", niveau: "mondial", etat: "publie", declaration: FICHE, entete: { geographique: true, pas: [PAS_TEST, PAS_TEST], bornes: [-180, -90, 180, 90] },
+      reference_verticale: FICHE.referenceVerticale, nodata: -9999, etiquette: FICHE.etiquette, etat_le: new Date(0), srid_natif: 4326, altitude: null, pente: null, ombrage: null, rapport: null, etat_qualite: null,
+      ouest: -180, sud: -90, est: 180, nord: 90, lat: 47,
+    };
+    const pris = { id: "gdte_mondial", demandeur_id: "compte-essai", terrain_version_id: ligne.id, format: "geotiff", emprise: [8.2, 47.2, 8.25, 47.25], equidistance: null, tentatives: 0 };
+    const query = async (sql: string, p: unknown[] = []) => {
+      if (sql.includes("FROM geodata_terrain_versions v")) return { rows: [ligne], rowCount: 1 };
+      if (sql.includes("FROM geodata_sites")) { expect(p).toEqual(["compte-essai"]); return { rows: siteActif ? [{}] : [], rowCount: siteActif ? 1 : 0 }; }
+      if (sql.includes("FOR UPDATE SKIP LOCKED")) return { rows: [pris], rowCount: 1 };
+      if (/^(INSERT INTO geodata_(terrain_exports|journal)|UPDATE geodata_terrain_exports)/.test(sql)) { ecrites.push({ sql, p }); return { rows: [], rowCount: 1 }; }
+      if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql)) return { rows: [], rowCount: 0 };
+      return pins.query(sql, p);
+    };
+    return { c: { query } as unknown as Parameters<typeof demanderExport>[0], ecrites };
+  };
+  const zone = [8.2, 47.2, 8.25, 47.25];
+
+  it("export demandé avec un site privé actif : refusé avec son motif, rien n'est mis en file ni lu", async () => {
+    await demarrer();
+    const avant = JSON.stringify(service.etat().compteurs);
+    const { c, ecrites } = base(true);
+    for (const format of ["geotiff", "courbes-geojson", "courbes-dxf"]) {
+      await expect(dansContexteConfidentiel(true, () => demanderExport(c, "gdtv_test", "compte-essai", format, zone, null)))
+        .rejects.toMatchObject({ code: "site_prive_actif", message: MOTIFS_ECHEC_EXPORT["site-prive"] });
+    }
+    expect(ecrites).toEqual([]);
+    expect(origine.requetes).toBe(0);
+    expect(JSON.stringify(service.etat().compteurs)).toBe(avant);
+  });
+
+  it("site devenu actif avant la préparation : le travailleur ne lit rien et consigne le motif ; sans site, il lit", async () => {
+    await demarrer();
+    const stockage = new StockageTerrain(racine);
+    await stockage.preparer();
+    const avant = JSON.stringify(service.etat().compteurs);
+    const actif = base(true);
+    expect(await traiterUnExport(actif.c, stockage)).toBe(true);
+    expect(origine.requetes).toBe(0);
+    expect(JSON.stringify(service.etat().compteurs)).toBe(avant);
+    expect(actif.ecrites.at(-1)!.sql).toMatch(/etat = 'echec'/);
+    expect(actif.ecrites.at(-1)!.p).toContain(MOTIFS_ECHEC_EXPORT["site-prive"]);
+    // Témoin : même export, aucun site actif, l'origine est bien lue.
+    await traiterUnExport(base(false).c, stockage);
+    expect(origine.requetes).toBeGreaterThan(0);
+  });
+});
+
+describe("lecture sans copie : promesse relue, liens jamais suivis", () => {
+  it("une fiche au plan « aucune copie » que le service ne lit plus ainsi est signalée", async () => {
+    await demarrer({ sansCopie: [FICHE.cle] });
+    const ex = { query: async () => ({ rows: [{ cle: FICHE.cle }] }) };
+    expect(await fichesSansCopieNonTenues(ex)).toEqual([]);
+    await arreter();
+    await demarrer();
+    expect(await fichesSansCopieNonTenues(ex)).toEqual([FICHE.cle]);
+  });
+  it("démarrage : un lien symbolique du cache est retiré, le dossier désigné garde ses fichiers", async () => {
+    const ailleurs = mkdtempSync(join(tmpdir(), "fadi-ailleurs-"));
+    mkdirSync(join(ailleurs, "h"));
+    writeFileSync(join(ailleurs, "h", "b0"), "garde");
+    mkdirSync(join(racine, "cache-distant"), { recursive: true });
+    symlinkSync(ailleurs, join(racine, "cache-distant", FICHE.cle));
+    await demarrer({ sansCopie: [FICHE.cle] });
+    expect(existsSync(join(ailleurs, "h", "b0"))).toBe(true);
+    expect(existsSync(join(racine, "cache-distant", FICHE.cle))).toBe(false);
+    rmSync(ailleurs, { recursive: true, force: true });
   });
 });

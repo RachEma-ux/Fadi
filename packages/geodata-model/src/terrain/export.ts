@@ -36,6 +36,7 @@ export const MOTIFS_ECHEC_EXPORT = Object.freeze({
   "relief-retire": "Ce relief n'est plus publié : affichez la version en cours, puis préparez l'export de nouveau.",
   "droit-retire": "Les droits de ce relief ne permettent plus l'export.",
   "source-indisponible": "Le fond mondial n'a pas répondu : préparez l'export de nouveau plus tard.",
+  "site-prive": "Un site privé est actif : le fond mondial n'est pas lu, rien n'est exporté. Un relief importé reste exportable.",
   "sans-valeur": "Le fond mondial n'a aucune altitude dans cette emprise : rien à exporter.",
   "pas-differents": "Le fond mondial change de pas dans cette emprise : choisissez une emprise d'un seul côté de la limite, ou exportez les courbes.",
   "interrompu": "La préparation a été interrompue plusieurs fois : préparez l'export de nouveau.",

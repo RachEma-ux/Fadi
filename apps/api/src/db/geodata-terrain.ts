@@ -44,7 +44,7 @@ import { LIBELLES_ETATS_TERRAIN, LIMITES_PLAN, LIMITES_TERRAIN, type EtatTerrain
 import { dossierFiches, fichesLivrees, lireFiche } from "../lib/geodata/terrain/fiches.js";
 import { StockageTerrain } from "../lib/geodata/terrain/stockage.js";
 import { importerTerrain, importerTerrainDistant, leverQuarantaine } from "../lib/geodata/terrain/import.js";
-import { adresseServiceDistant, BUDGET_DISTANT_DEFAUT, QUOTA_CACHE_DEFAUT, ServiceDistant, serviceLitSansCopie, sourcesDistantes } from "../lib/geodata/terrain/distant.js";
+import { adresseServiceDistant, BUDGET_DISTANT_DEFAUT, fichesSansCopieNonTenues, QUOTA_CACHE_DEFAUT, ServiceDistant, serviceLitSansCopie, sourcesDistantes } from "../lib/geodata/terrain/distant.js";
 import { rm } from "node:fs/promises";
 import { acquerir } from "../lib/geodata/terrain/acquisition.js";
 import { dejaImporteDepuisFiche } from "../lib/geodata/terrain/import.js";
@@ -285,6 +285,7 @@ async function principal(): Promise<void> {
       const continu = process.argv.includes("--continu");
       const pauseMs = Math.max(5, Number.isFinite(pause) ? pause : 30) * 1000;
       const battement = cheminBattement();
+      let derniereAlerte = "";
       // Une connexion par tour, rendue pendant la pause ; un tour coupé par la perte de la base est repris (B0e).
       // Sonde de vie (terrain-worker) : battement au début de chaque tour et de chaque pause.
       await boucleTravailleur({
@@ -298,6 +299,13 @@ async function principal(): Promise<void> {
               console.error(`Échec du traitement ${id} : ${(e as Error).message}`);
             }
           }
+          // « Aucune copie » se vérifie à chaque passage, pas seulement à l'exécution du plan. Un service muet est signalé
+          // de même, sans arrêter le tour.
+          const alerte = await fichesSansCopieNonTenues(client).then(
+            (f) => (f.length ? `Lecture sans copie non tenue par le service distant : ${f.join(", ")}. Rétablir GEODATA_TERRAIN_DISTANT_SANS_COPIE.` : ""),
+            (e: unknown) => { if (connexionPerdue(e)) throw e; return `Lecture sans copie non vérifiée : ${(e as Error).message}`; });
+          if (alerte && alerte !== derniereAlerte) console.error(alerte);
+          derniereAlerte = alerte;
           // Avant tout nouvel export : octets d'un tour interrompu relus contre l'état en base (COMMIT à l'issue inconnue).
           // Une erreur de la relecture autre qu'une perte de la base (volume, droits) est journalisée sans arrêter les
           // exports du tour (revue de Codex A sur #753).

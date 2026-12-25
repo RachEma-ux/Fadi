@@ -17389,7 +17389,6 @@
 "Requêtes distantes simultanées : {0} au plus.": "Simultaneous remote requests: {0} at most.",
 "Plage d'altitude de la version non évaluée (source mondiale en dalles) : légende adaptée à la vue ou à une zone requise.": "Elevation range of the version not assessed (global tiled source): a legend fitted to the view or to an area is required.",
 "Zone de plus de {0} cellules lues à la demande : réduire la zone.": "Area of more than {0} cells read on demand: reduce the area.",
-"Export du fond mondial lu à la demande : non disponible dans ce lot (TER-09). Exporter un jeu importé, ou demander l'extrait par une fiche.": "Export of the global background read on demand: not available in this lot (TER-09). Export an imported dataset, or request the extract through a source record.",
 "Équidistance {0} m non proposée ({1} m).": "Contour interval {0} m not offered ({1} m).",
 "Aucune donnée à cette adresse (HTTP {0}).": "No data at this address (HTTP {0}).",
 "Hors de l'emprise déclarée de la source.": "Outside the declared extent of the source.",
@@ -24133,11 +24132,8 @@
 "Les coordonnées ne se lisent pas": "The coordinates cannot be read",
 "Une extrémité manque dans la source": "An end point is missing from the source",
 "Les deux extrémités sont au même point": "Both end points are at the same place",
-"Comparer le MNT et le MNS": "Compare DTM and DSM",
-"Hauteur au-dessus du sol, là où les deux jeux existent": "Height above ground, where both datasets exist",
 "Hauteur au-dessus du sol": "Height above ground",
 "Opacité : Hauteur au-dessus du sol": "Opacity: Height above ground",
-"Non évalué : il faut un MNT et un MNS publiés au centre de la vue.": "Not evaluated: a DTM and a DSM published at the centre of the view are required.",
 "Hauteurs non évaluées : les deux jeux n'ont pas la même référence verticale. Aucune conversion n'est faite sans correspondance déclarée.": "Heights not evaluated: the two datasets do not share the same vertical reference. No conversion is made without a declared correspondence.",
 "Hauteurs non évaluées : la référence verticale d'un des deux jeux n'est pas déclarée.": "Heights not evaluated: the vertical reference of one of the two datasets is not declared.",
 "Affichage en tuiles non autorisé par les droits d'un des deux jeux.": "Tile display is not allowed by the rights of one of the two datasets.",
@@ -25119,5 +25115,6 @@
 "Chaque cellule porte la classe majoritaire de la carte d’origine (déclaré par la fiche de source) : une surface plus petite qu’une cellule n’y apparaît pas.": "Each cell carries the majority class of the original map (declared by the source record): an area smaller than a cell does not appear.",
 "sur {0} cellules de {1}″, environ {2} m": "over {0} cells of {1}″, about {2} m",
 "sur {0} cellules de {1}″, environ {2} km": "over {0} cells of {1}″, about {2} km",
-"sur {0} cellules de {1}″": "over {0} cells of {1}″"
+"sur {0} cellules de {1}″": "over {0} cells of {1}″",
+"Un site privé est actif : le fond mondial n'est pas lu, rien n'est exporté. Un relief importé reste exportable.": "A private site is active: the world relief is not read, nothing is exported. An imported relief can still be exported."
 }

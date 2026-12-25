@@ -168,14 +168,26 @@ export class ServiceDistant {
 
   private maintenant() { return (this.o.maintenant ?? Date.now)(); }
 
+  /** Sous-dossiers réels du cache ; un lien symbolique n'est jamais suivi : le lien seul est retiré, pas ce qu'il désigne. */
+  private async sousDossiers(dossier: string): Promise<string[]> {
+    const noms: string[] = [];
+    for (const e of await readdir(dossier, { withFileTypes: true }).catch(() => [])) {
+      if (e.isSymbolicLink()) await rm(join(dossier, e.name), { force: true });
+      else if (e.isDirectory()) noms.push(e.name);
+    }
+    return noms;
+  }
+
   /** Inventaire du cache au démarrage (date de modification = dernier usage) ; mesure du volume hors cache. */
   async demarrer(): Promise<void> {
     await mkdir(this.dossier, { recursive: true });
-    for (const cle of await readdir(this.dossier).catch(() => [] as string[])) {
-      for (const h of await readdir(join(this.dossier, cle)).catch(() => [] as string[])) {
+    for (const cle of await this.sousDossiers(this.dossier)) {
+      for (const h of await this.sousDossiers(join(this.dossier, cle))) {
         const d = join(this.dossier, cle, h);
-        for (const f of await readdir(d).catch(() => [] as string[])) {
+        for (const e of await readdir(d, { withFileTypes: true }).catch(() => [])) {
+          const f = e.name;
           const p = join(d, f);
+          if (e.isSymbolicLink()) { await rm(p, { force: true }); continue; }
           if (f.endsWith(".part")) { await rm(p, { force: true }); continue; }
           if (!/^b\d+$/.test(f)) continue;
           if (this.sansCopie(cle)) { await rm(p, { force: true }); continue; }
@@ -401,6 +413,20 @@ export function adresseServiceDistant(env: NodeJS.ProcessEnv = process.env): str
   if (!v) return null;
   if (!/^http:\/\/[a-z0-9][a-z0-9.-]{0,62}:\d{2,5}$/.test(v)) throw new Error(`GEODATA_TERRAIN_DISTANT_URL invalide : ${v} (http://<service interne>:<port>).`);
   return v;
+}
+
+const SQL_FICHES_SANS_COPIE = `SELECT DISTINCT v.cle FROM geodata_acquisitions_executions e
+  JOIN geodata_terrain_versions v ON v.id = e.ressource
+  WHERE e.etat = 'terminee' AND e.stockage = 'aucune-copie' AND v.etat <> 'retire' ORDER BY v.cle`;
+
+/**
+ * Fiches dont le plan exécuté promet « aucune copie » et que le service en marche ne lit pourtant plus ainsi (réglage
+ * retiré, service relancé sans lui). Relu à chaque passage du travailleur ; vide si aucune fiche n'est concernée.
+ */
+export async function fichesSansCopieNonTenues(ex: { query(texte: string): Promise<{ rows: { cle: string }[] }> }, lit: (cle: string) => Promise<boolean> = serviceLitSansCopie): Promise<string[]> {
+  const nonTenues: string[] = [];
+  for (const { cle } of (await ex.query(SQL_FICHES_SANS_COPIE)).rows) if (!(await lit(cle))) nonTenues.push(cle);
+  return nonTenues;
 }
 
 /** Le service en marche applique-t-il la lecture sans copie à cette fiche ? Lu sur sa sonde, jamais supposé d'un réglage. */

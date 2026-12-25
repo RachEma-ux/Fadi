@@ -22,6 +22,7 @@ import type { Pool, PoolClient } from "pg";
 import { type EmpriseExport, dxfCourbes, exportTropGrand, geojsonCourbes, LIMITE_POINTS_EXPORT_DISTANT, mesurerExport, MOTIFS_ECHEC_EXPORT, motifEchecExport, verifierEquidistance, type MetadonneesCourbes } from "@parcours/geodata-model";
 import { connexionPerdue } from "../../../db/pool-options.js";
 import { newId } from "../../ids.js";
+import { sitePriveActifCourant, sitePriveActifDuCompte } from "../confidentialite.js";
 import { empreinteFichier, type StockageTerrain } from "./stockage.js";
 import { courbesExportDistantes, equidistanceDistante, ErreurDistante, grilleExportDistante, verifierDallesExport, type GrilleExport } from "./fond-mondial.js";
 import { equidistanceExigeeVersion } from "./traitement.js";
@@ -74,6 +75,8 @@ export async function decouperGeotiff(o: { source: string; cible: string; fenetr
   ], { maxBuffer: 16 * 1024 * 1024 });
 }
 
+const sitePriveRefuse = () => new ServiceRefuse(409, "site_prive_actif", MOTIFS_ECHEC_EXPORT["site-prive"]);
+
 /** Demande d'export : droits, emprise, budget ; renvoie l'identifiant de la tâche (préparée par le travailleur). */
 export async function demanderExport(c: PoolClient, versionId: string, demandeur: string, format: unknown, emprise: unknown, equidistance: unknown): Promise<{ id: string; equidistance: number | null }> {
   if (!FORMATS_EXPORT.includes(format as FormatExport)) throw new ServiceRefuse(400, "invalid_input", `Format attendu : ${FORMATS_EXPORT.join(", ")}.`);
@@ -81,6 +84,7 @@ export async function demanderExport(c: PoolClient, versionId: string, demandeur
   const s = await sourcePubliee(c, versionId);
   exigerUsage(s, "export");
   exigerUsage(s, "telechargement");
+  if (s.distant && sitePriveActifCourant()) throw sitePriveRefuse();
   // L'export se limite au relief : une vue plus large que lui n'ajoute rien autour.
   const mesure = mesurerExport(emprise, s.emprise, s.pas, s.distant ? LIMITE_POINTS_EXPORT_DISTANT : undefined);
   if (!mesure) throw new ServiceRefuse(422, "hors_relief", "Cette emprise ne touche pas le relief : rien à exporter.");
@@ -143,9 +147,9 @@ export interface OptionsExport {
   readonly renouvellement?: Pick<Pool, "query">;
 }
 
-type ExportPris = { id: string; terrain_version_id: string; format: FormatExport; emprise: [number, number, number, number]; equidistance: number | null; tentatives: number };
+type ExportPris = { id: string; demandeur_id: string; terrain_version_id: string; format: FormatExport; emprise: [number, number, number, number]; equidistance: number | null; tentatives: number };
 
-export const SQL_PRENDRE_EXPORT = `SELECT id, terrain_version_id, format, emprise, equidistance, tentatives FROM geodata_terrain_exports
+export const SQL_PRENDRE_EXPORT = `SELECT id, demandeur_id, terrain_version_id, format, emprise, equidistance, tentatives FROM geodata_terrain_exports
   WHERE etat = 'en_attente' AND (bail_expire_le IS NULL OR bail_expire_le < now()) ORDER BY cree_le, id LIMIT 1 FOR UPDATE SKIP LOCKED`;
 
 async function enTransaction<T>(c: PoolClient, f: () => Promise<T>): Promise<T> {
@@ -167,6 +171,7 @@ function motifGarde(e: unknown): string {
     if (e.code === "not_found") return MOTIFS_ECHEC_EXPORT["relief-retire"];
     if (e.code === "pas_differents") return MOTIFS_ECHEC_EXPORT["pas-differents"];
     if (e.code === "sans_valeur") return MOTIFS_ECHEC_EXPORT["sans-valeur"];
+    if (e.code === "site_prive_actif") return MOTIFS_ECHEC_EXPORT["site-prive"];
     if (e.code === "usage_refuse") return MOTIFS_ECHEC_EXPORT["droit-retire"];
   }
   if (e instanceof ErreurDistante) return MOTIFS_ECHEC_EXPORT["source-indisponible"];
@@ -197,6 +202,8 @@ async function fabriquer(c: PoolClient, stockage: StockageTerrain, t: ExportPris
   // Droits relus à la préparation, comme à la demande et au téléchargement.
   exigerUsage(s, "export");
   exigerUsage(s, "telechargement");
+  // Le travailleur n'a pas le contexte de la requête : l'état du demandeur est relu avant toute lecture à l'origine.
+  if (s.distant && await sitePriveActifDuCompte(c, t.demandeur_id)) throw sitePriveRefuse();
   const nom = nomFichierExport(t.format, s.produit, t.equidistance);
   if (t.format === "geotiff") {
     const provisoire = `${dossier}/grille.tif`;

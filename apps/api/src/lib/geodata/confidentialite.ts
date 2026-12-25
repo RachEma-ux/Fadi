@@ -20,7 +20,10 @@
  * Non garanti (déclaré à l'interface) : les tuiles de fond demandées par le navigateur au fournisseur choisi révèlent la
  * zone affichée.
  *
- * Sans base ni réseau ici (testable seul).
+ * Un travailleur n'a pas de requête, donc pas ce contexte : ce qu'il lit à l'origine pour un compte relit l'état en base
+ * (`sitePriveActifDuCompte`) avant toute sortie, et la demande est déjà refusée dans le contexte de la requête.
+ *
+ * Aucun accès propre à la base ni au réseau ici (testable seul) : l'exécuteur est fourni.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { decisionSortie, type SortieReseau } from "@parcours/geodata-model";
@@ -40,3 +43,11 @@ export function sortieRefusee(sortie: SortieReseau): string | null {
 
 /** Site privé actif pour la requête courante (contexte porté par l'intergiciel) ; faux hors contexte. */
 export const sitePriveActifCourant = (): boolean => contexte.getStore()?.sitePriveActif === true;
+
+const SQL_SITE_PRIVE_ACTIF = `SELECT 1 FROM geodata_sites s JOIN geodata_espaces e ON e.id = s.espace_id
+  WHERE e.proprietaire_id = $1 AND e.type = 'personnel' AND s.actif LIMIT 1`;
+
+/** Vrai si l'espace personnel du compte a un site privé actif, lu en base à l'instant (aucun cache). */
+export async function sitePriveActifDuCompte(ex: { query(texte: string, valeurs: unknown[]): Promise<{ rows: unknown[] }> }, compteId: string): Promise<boolean> {
+  return (await ex.query(SQL_SITE_PRIVE_ACTIF, [compteId])).rows.length > 0;
+}

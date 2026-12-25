@@ -45,7 +45,8 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 - **Fond mondial : export, comparaison, courbes, lecture sans copie (GWS-448, 421, 450, 449, 517 ; 25 décembre 2026)** — une
   zone du fond mondial s'exporte quand sa fiche le permet, avec l'attribution et la version dans le fichier. Deux jeux du
   même produit, dont deux versions mondiales, se comparent sur une même grille. Les courbes traversent les dalles d'une seule
-  ligne, et la légende dit où elles s'interrompent. Un plan distant sans copie n'est exécuté que si le service l'applique.
+  ligne, et la légende dit où elles s'interrompent. Un plan distant sans copie n'est exécuté que si le service l'applique. Le travailleur le relit à
+  chaque passage et signale une fiche qui n'est plus lue ainsi.
   **Vérifié localement** : voir HANDOFF. **Non joué ici** : DB-3 (CI). **Reste** : en préproduction, la variable de lecture
   sans copie attend l'installation du nouveau script `fadi-preprod`.
 
