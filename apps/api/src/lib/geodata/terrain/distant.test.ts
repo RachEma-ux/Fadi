@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CompteurBudget, type DeclarationTerrain } from "@parcours/geodata-model";
 import { BUDGET_DISTANT_DEFAUT, ErreurDistante, lirePlageOrigine, ServiceDistant, sourcesDistantes, TAILLE_BLOC } from "./distant.js";
-import { grilleMetrique, oublierDistants, statistiquesDistantes, valeursDistantes } from "./fond-mondial.js";
+import { courbesDistantes, grilleMetrique, oublierDistants, statistiquesDistantes, valeursDistantes } from "./fond-mondial.js";
 import { espacementMetrique, pente } from "@parcours/geodata-model";
 import { invaliderCaches, tuileTerrain, type Executeur, type SourceTerrain } from "./services.js";
 import { ACQ_TEST, ficheDistanteTest, HOTE_TEST, MODELE_TEST, origineTest, PAS_TEST, urlTest } from "./fixtures-distantes.js";
@@ -107,6 +107,62 @@ describe("statistiques d'une zone à cheval sur deux dalles (X-219)", () => {
     expect(Math.abs(r.surfaceValideM2 / (m.pasX * m.pasY) - 1)).toBeLessThan(0.001);
     const inverse = await statistiquesDistantes(executeur(), source(), [[...anneau].reverse()]);
     expect(inverse.surfaceValideM2).toBeCloseTo(r.surfaceValideM2, 3);
+  });
+});
+
+describe("courbes raccordées entre dalles (GWS-449)", () => {
+  const dalle = (lon: number, lat: number, valeur: (c: number, l: number) => number, demi = 0) =>
+    ({ octets: octetsFixture({ geographique: true, largeur: 120, hauteur: 120, pas: PAS_TEST, origine: [lon - demi, lat + 1 + demi], valeur, nodata: -9999 }), etag: "\"g449\"" });
+  /** Relief qui descend vers le sud, continu d'une dalle à l'autre : chaque courbe va d'ouest en est. */
+  const versLeSud = (_c: number, l: number) => 1000 - 10 * l - 5;
+  const emprise = [8.95, 47.45, 9.05, 47.55] as const;
+  const voisines = async (est: { octets: Buffer; etag: string } | null, f: () => Promise<void>, ouest = dalle(8, 47, versLeSud)) => {
+    const avant = new Map(ORIGINE);
+    ORIGINE.set(urlTest("N47E008"), ouest);
+    if (est) ORIGINE.set(urlTest("N47E009"), est); else ORIGINE.delete(urlTest("N47E009"));
+    try { await demarrer(); await f(); } finally { ORIGINE.clear(); avant.forEach((v, k) => ORIGINE.set(k, v)); }
+  };
+  const lire = (e: readonly [number, number, number, number] = emprise) => courbesDistantes(executeur(), source(), 12, e, 50);
+
+  it("une courbe traverse la limite d'une seule ligne, sans point ajouté hors des cellules", async () => {
+    await voisines(dalle(9, 47, versLeSud), async () => {
+      const courbes = await lire();
+      expect(courbes.length).toBeGreaterThan(0);
+      expect(new Set(courbes.map((k) => k.altitude)).size).toBe(courbes.length);
+      for (const k of courbes) {
+        expect(k.lignes).toHaveLength(1);
+        const x = k.lignes[0]!.map((p) => p[0]).sort((a, b) => a - b);
+        expect(x[0]).toBeLessThan(8.96);
+        expect(x.at(-1)).toBeGreaterThan(9.04);
+        expect(Math.max(...x.slice(1).map((v, i) => v - x[i]!))).toBeLessThan(PAS_TEST * 1.001);
+      }
+    });
+  });
+
+  it("des dalles décalées d'une demi-cellule se raccordent, même quand la vue s'arrête juste avant la limite", async () => {
+    const demi = PAS_TEST / 2;
+    await voisines(dalle(9, 47, versLeSud, demi), async () => {
+      const [k] = await lire([8.95, 47.45, 9 - demi / 2, 47.55]);
+      expect(Math.max(...k!.lignes.flat().map((p) => p[0]))).toBeGreaterThan(9 - demi / 2);
+    }, dalle(8, 47, versLeSud, demi));
+  });
+
+  it("une dalle absente, une cellule sans valeur ou un autre pas laissent la courbe interrompue", async () => {
+    await voisines(null, async () => {
+      expect(Math.max(...(await lire()).flatMap((k) => k.lignes.flat().map((p) => p[0])))).toBeLessThan(9);
+    });
+    await arreter(); oublierDistants(); rmSync(racine, { recursive: true, force: true });
+    await voisines(dalle(9, 47, (c, l) => (c === 0 ? -9999 : versLeSud(c, l))), async () => {
+      for (const k of await lire()) expect(k.lignes).toHaveLength(2);
+    });
+    await arreter(); oublierDistants(); rmSync(racine, { recursive: true, force: true });
+    // Pas deux fois plus large à l'est : aucune valeur n'est rééchantillonnée pour raccorder.
+    const large = { octets: octetsFixture({ geographique: true, largeur: 60, hauteur: 60, pas: 2 * PAS_TEST, origine: [9, 48], valeur: (_c, l) => 1000 - 20 * l - 10, nodata: -9999 }), etag: "\"g449c\"" };
+    await voisines(large, async () => {
+      const lignes = (await lire()).flatMap((k) => k.lignes);
+      expect(lignes.some((l) => l.every((p) => p[0] > 9))).toBe(true);
+      expect(lignes.every((l) => l.every((p) => p[0] < 9) || l.every((p) => p[0] > 9))).toBe(true);
+    });
   });
 });
 

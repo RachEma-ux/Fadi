@@ -274,14 +274,55 @@ export async function equidistanceDistante(ex: Executeur, s: SourceTerrain, dema
 /** Équidistances proposées pour une version distante (calculées à la demande), à partir du seuil exigé. */
 export const equidistancesDistantes = (exigee: number) => EQUIDISTANCES.filter((e) => e >= exigee);
 
+type Grille = Omit<FenetreDalle, "borne">;
+
+/** Cellules d'une grille réunie, au plus : au-delà, les dalles restent séparées. */
+const CELLULES_REUNIES = 16_000_000;
+
 /**
- * Courbes d'une tuile (lon, lat), calculées sur la grille numérique **native** de chaque dalle ; aucune sous le zoom
- * minimal des courbes. Une courbe s'interrompt aux limites de dalle et aux NoData (jamais raccordée sans marque).
+ * Réunit les fenêtres de dalles voisines qui partagent la même grille (même pas, cellules alignées) : les valeurs sont
+ * recopiées, jamais rééchantillonnées ; ce qu'aucune dalle ne donne reste sans valeur. Des dalles de pas différents
+ * (Copernicus élargit ses cellules vers les pôles) gardent chacune leur grille.
+ */
+export function reunirFenetres(liste: readonly Grille[]): Grille[] {
+  const groupes: Grille[][] = [];
+  const decalage = (a: Grille, b: Grille): [number, number] => [(b.ox - a.ox) / a.rx, (b.oy - a.oy) / a.ry];
+  const proche = (v: number, w: number) => Math.abs(v - w) < 1e-3;
+  for (const f of liste) {
+    const g = groupes.find(([a]) => {
+      const [dc, dl] = decalage(a!, f);
+      // Le pas se compare sur la fenêtre entière : son écart, cellule après cellule, doit rester négligeable.
+      return proche((f.rx / a!.rx) * (f.c0 + f.largeur), f.c0 + f.largeur) && proche((f.ry / a!.ry) * (f.l0 + f.hauteur), f.l0 + f.hauteur) && proche(dc, Math.round(dc)) && proche(dl, Math.round(dl));
+    });
+    if (g) g.push(f); else groupes.push([f]);
+  }
+  return groupes.flatMap((g) => {
+    const [a] = g as [Grille];
+    if (g.length === 1) return [a];
+    const places = g.map((f) => { const [dc, dl] = decalage(a, f); return { f, c: Math.round(dc) + f.c0, l: Math.round(dl) + f.l0 }; });
+    const c0 = Math.min(...places.map((p) => p.c)), l0 = Math.min(...places.map((p) => p.l));
+    const largeur = Math.max(...places.map((p) => p.c + p.f.largeur)) - c0, hauteur = Math.max(...places.map((p) => p.l + p.f.hauteur)) - l0;
+    if (largeur * hauteur > CELLULES_REUNIES) return g;
+    const valeurs = new Float32Array(largeur * hauteur).fill(NaN);
+    for (const { f, c, l } of places) for (let i = 0; i < f.hauteur; i++) for (let j = 0; j < f.largeur; j++) valeurs[(l - l0 + i) * largeur + (c - c0 + j)] = f.valeurs[i * f.largeur + j]!;
+    return [{ ox: a.ox, oy: a.oy, rx: a.rx, ry: a.ry, c0, l0, largeur, hauteur, valeurs }];
+  });
+}
+
+/**
+ * Courbes d'une tuile (lon, lat), calculées sur la grille numérique **native** ; aucune sous le zoom minimal des courbes.
+ * Les dalles voisines de même grille sont réunies avant le calcul : une courbe les traverse d'une seule ligne (GWS-449).
+ * Elle s'interrompt toujours aux NoData, à une dalle absente et entre deux dalles de pas différents.
  */
 export async function courbesDistantes(ex: Executeur, s: SourceTerrain, z: number, emprise: readonly [number, number, number, number], equidistance: number): Promise<{ altitude: number; maitresse: boolean; lignes: [number, number][][] }[]> {
   if (z < LIMITES_FOND_MONDIAL.zoomMinCourbes) return [];
   const sortie: { altitude: number; maitresse: boolean; lignes: [number, number][][] }[] = [];
-  for (const f of await fenetres(ex, s, emprise, null, 2, LIMITES_FOND_MONDIAL.dallesParRequete)) {
+  // Deux cellules de plus autour de la vue : une limite de dalle juste au bord appelle aussi la dalle voisine.
+  const { valeur, unite } = s.pasDeclare, a = acq(s).emprise;
+  const marge = 2 * (unite === "arcsec" ? valeur / 3600 : unite === "deg" ? valeur : valeur / 111_000);
+  const large = [Math.max(a.ouest, emprise[0] - marge), Math.max(a.sud, emprise[1] - marge), Math.min(a.est, emprise[2] + marge), Math.min(a.nord, emprise[3] + marge)] as const;
+  if (!(large[2] > large[0] && large[3] > large[1])) return [];
+  for (const f of reunirFenetres(await fenetres(ex, s, large, null, 2, LIMITES_FOND_MONDIAL.dallesParRequete))) {
     for (const k of courbesDeNiveau({ largeur: f.largeur, hauteur: f.hauteur, valeurs: f.valeurs, nodata: s.nodata, pasX: 1, pasY: 1 }, equidistance, 5)) {
       sortie.push({ altitude: k.altitude, maitresse: k.maitresse, lignes: k.lignes.map((l) => l.map(([c, li]) => [f.ox + (f.c0 + c) * f.rx, f.oy + (f.l0 + li) * f.ry] as [number, number])) });
     }

@@ -145,8 +145,11 @@ appareil Android réel.
 
 Export du fond mondial (le travailleur n'a pas de réseau) ; affichage simultané de plusieurs versions (un seul jeu affiché,
 celui du centre de la vue) ; contrôle qualité par points sur une version distante ; retrait d'une version publiée (TER-D25
-B) ; service permanent (TER-D27 B) ; courbes raccordées entre dalles GLO-30 (coupées aux limites de dalle, jamais
-raccordées sans marque).
+B) ; service permanent (TER-D27 B) ; courbes raccordées entre dalles GLO-30.
+
+**Suite du 25 décembre 2026 (GWS-449)** : les dalles voisines de même grille sont réunies avant le calcul des courbes, sans
+rééchantillonnage ; une courbe les traverse d'une seule ligne. Elle s'interrompt toujours aux cellules sans valeur, à une
+dalle absente et là où le pas des dalles change (au-delà de 50° de latitude).
 
 ## Captures (recette `geodata-terrain.mjs`, données synthétiques « test seulement », émulation de téléphone)
 
