@@ -1,11 +1,11 @@
 /**
- * Calculs simultanés de l'API, toutes files réunies : lecture de fichiers et métrés (`lecture-a-part.ts`), contenus de
+ * Calculs simultanés de l'API, toutes files réunies : lecture de fichiers et émissions de documents (`lecture-a-part.ts`), contenus de
  * projet (`projet-contenus/lecture-isolee.ts`), triangulation des calques (`geodata/triangulation-isolee.ts`), solides exacts
  * (`noyau-exact.ts`). Chaque file garde sa propre borne ; ce compte commun évite que leurs calculs, ensemble, prennent
  * le processeur de l'API.
  */
 
-/** Borne de sûreté choisie par Fadi, pas une mesure. Une seule lecture de fichier ou un seul métré à la fois : il leur reste toujours une place à côté. */
+/** Borne de sûreté choisie par Fadi, pas une mesure. Chaque file ne passe qu'un calcul à la fois : une autre garde une place à côté. */
 export const PLACES_CALCUL = 2;
 /** Attente d'une place au plus ; au-delà, la demande est à refaire. Au-dessus de ce que durent les calculs placés devant. */
 export const ATTENTE_PLACE_MS = 60_000;
