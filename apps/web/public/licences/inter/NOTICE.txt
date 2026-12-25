@@ -1,0 +1,12 @@
+Police de Studio 05, Analyse de sites de projets (STU-129)
+
+Police : Inter 4.1 (InterVariable, version 4.001), paquet npm inter-ui 4.1.1.
+Copyright : (c) 2016-2018 The Inter Project Authors (https://github.com/rsms/inter).
+Licence : SIL Open Font License 1.1 (OFL.txt, ci-joint). Aucun nom de police réservé.
+Modification : sous-ensemble fait avec fontTools 4.69.1. Graisses 400 à 800 et taille optique (14 à 32) gardées, sans hinting.
+Caractères gardés : latin de base et Latin-1, œ Œ Ÿ, ponctuation française et anglaise (espaces fines comprises), €, flèches, −, ≈, ≤, ≥.
+L'arabe n'est pas couvert : Inter n'a pas de glyphes arabes.
+Usage : servie avec l'application et chargée seulement par Studio 05 ; aucun appel à un site tiers.
+
+Fichier d'origine, SHA-256 : 693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3  variable/InterVariable.woff2
+Fichier servi, SHA-256 : eab2480ed47fedd2fd9d4e08c89cee41ceb2e51c497f2232e5094b9634805d2a  inter-400-800.woff2 (42 336 octets)
