@@ -131,6 +131,6 @@ geodataRouter.use(prixRouter);
 geodataRouter.use(terrainRouter);
 // Studio 05, ASP-L08 : offre d’un équipement, distance directe ou trajet sur réseau orienté qualifié — /studio05/mobilite.
 geodataRouter.use(mobiliteRouter);
-// X-228 : analyses du territoire (G08, G13, G12, G15, G16, G24) dans la forme commune geodata.analyse/1 — /analyses/….
+// X-228 : analyses du territoire (G08, G13, G12, G15, G16, G24) dans la forme commune geodata.analyse/1 — /analyses-territoire/….
 geodataRouter.use(analysesRouter);
 geodataRouter.use(adminRouter);

@@ -22,7 +22,7 @@ beforeEach(() => {
 
 it("G08 : rend la surface dans la forme commune, avec sa source et la portée de l'unité entière", async () => {
   db.statistique.mockResolvedValue({ operation: "surface-m2", entrees: [entree], mesure: { valeur: 1234.5, motifAbsence: null }, unite: "m²" });
-  const r = (await request(app).post("/analyses/statistiques").send({ operation: "surface-m2", zone }).expect(200)).body;
+  const r = (await request(app).post("/analyses-territoire/statistiques").send({ operation: "surface-m2", zone }).expect(200)).body;
   expect(r).toMatchObject({ forme: "geodata.analyse/1", analyse: "statistiques", mention: null, methode: { id: "g08.surface-m2", version: "1" },
     portee: { genre: "territoire", code: "01", nom: "Commune", niveau: "commune" } });
   expect(r.rubriques).toEqual([{ id: "surface-m2", etat: "évalué", valeur: 1234.5, unite: "m²", motif: null, manques: [],
@@ -32,16 +32,16 @@ it("G08 : rend la surface dans la forme commune, avec sa source et la portée de
 
 it("G08 : une mesure absente est « non évalué » avec son motif, jamais zéro", async () => {
   db.statistique.mockResolvedValue({ operation: "densite-km2", entrees: [entree], mesure: { valeur: null, motifAbsence: "hors-couverture" }, unite: null });
-  const r = (await request(app).post("/analyses/statistiques").send({ operation: "densite-km2", zone: { ...zone, indicateurId: "i1" } }).expect(200)).body;
+  const r = (await request(app).post("/analyses-territoire/statistiques").send({ operation: "densite-km2", zone: { ...zone, indicateurId: "i1" } }).expect(200)).body;
   expect(r.rubriques[0]).toMatchObject({ etat: "non évalué", valeur: null, sources: [] });
   expect(r.rubriques[0].motif).toMatch(/^Contour incomplet/);
 });
 
 it("G08 : une référence absente ou interdite répond 404 sans distinction, une demande mal formée 400", async () => {
   db.statistique.mockResolvedValue(null);
-  await request(app).post("/analyses/statistiques").send({ operation: "surface-m2", zone }).expect(404);
-  await request(app).post("/analyses/statistiques").send({ operation: "ratio", zone: { ...zone, indicateurId: "i" } }).expect(400);
-  await request(app).post("/analyses/statistiques").send({ operation: "surface-m2", zone, espaceId: "autre" }).expect(400);
+  await request(app).post("/analyses-territoire/statistiques").send({ operation: "surface-m2", zone }).expect(404);
+  await request(app).post("/analyses-territoire/statistiques").send({ operation: "ratio", zone: { ...zone, indicateurId: "i" } }).expect(400);
+  await request(app).post("/analyses-territoire/statistiques").send({ operation: "surface-m2", zone, espaceId: "autre" }).expect(400);
   expect(db.statistique).toHaveBeenCalledTimes(1);
 });
 
@@ -52,7 +52,7 @@ it("G13 : climat entièrement « non évalué », pièces rattachées à leur so
     .mockResolvedValueOnce({ rows: [{ cle: "chirps", version: "pluie", edition: "2024", periode: "2024", resolution: "0,05°",
       couverture: "Maroc", licence: "Licence lue", attribution: "Attribution lue", droits, empreinte: sha }] })
     .mockResolvedValueOnce({ rows: [{ id: "MA-DGM", nom: "Observations lues au registre" }] }); // noms en clair
-  const r = (await request(app).get("/analyses/climat").expect(200)).body;
+  const r = (await request(app).get("/analyses-territoire/climat").expect(200)).body;
   expect(r).toMatchObject({ forme: "geodata.analyse/1", analyse: "climat", mention: null, methode: null, portee: null });
   expect(r.rubriques.map((x: { id: string }) => x.id)).toEqual(["profils", "utci", "ilots"]);
   for (const x of r.rubriques) expect(x).toMatchObject({ etat: "non évalué", valeur: null });
@@ -66,14 +66,14 @@ it("G13 : climat entièrement « non évalué », pièces rattachées à leur so
 
 it("G13 : deux éditions candidates ne sont jamais départagées", async () => {
   db.query.mockResolvedValueOnce({ rows: [{ version: "a", libelle: "A", periode: "2023" }, { version: "b", libelle: "B", periode: "2024" }] }).mockResolvedValue({ rows: [] });
-  const r = (await request(app).get("/analyses/climat").expect(200)).body;
+  const r = (await request(app).get("/analyses-territoire/climat").expect(200)).body;
   expect(db.query.mock.calls[2]?.[1]).toEqual(["chirps-mar-precipitations-2024", null]);
   expect(r.rubriques[0].sources).toEqual([]);
 });
 
 it("G12 : vent « non évalué » sur ses trois rubriques, pièces de DGM et ERA5 rattachées, aucune source inventée", async () => {
   db.query.mockResolvedValue({ rows: [] });
-  const r = (await request(app).get("/analyses/vent").expect(200)).body;
+  const r = (await request(app).get("/analyses-territoire/vent").expect(200)).body;
   expect(r).toMatchObject({ analyse: "vent", mention: null, methode: null, portee: null });
   expect(r.rubriques.map((x: { id: string }) => x.id)).toEqual(["rose-des-vents", "zones-exposees", "simulation-lbm-cfd"]);
   for (const x of r.rubriques) expect(x).toMatchObject({ etat: "non évalué", valeur: null, sources: [] });
@@ -85,7 +85,7 @@ it("G12 : vent « non évalué » sur ses trois rubriques, pièces de DGM et ERA
 it("G15 : mobilité « non évalué » (réseau, horaires), chaque source candidate dit ce qui lui manque", async () => {
   db.query.mockResolvedValueOnce({ rows: [{ id: "GL-OSM", empreinte: sha, statut: "actif", couverture: "Maroc", droits: {} }] })
     .mockResolvedValueOnce({ rows: [] });
-  const r = (await request(app).get("/analyses/mobilite").expect(200)).body;
+  const r = (await request(app).get("/analyses-territoire/mobilite").expect(200)).body;
   expect(r).toMatchObject({ analyse: "mobilite", methode: null, portee: null });
   expect(r.rubriques.map((x: { id: string }) => x.id)).toEqual(["reseau", "horaires"]);
   for (const x of r.rubriques) expect(x).toMatchObject({ etat: "non évalué", valeur: null, sources: [] });
@@ -100,7 +100,7 @@ const raster = { version: "wc", empreinte: sha, periode: "2021", attribution: "A
 
 it("G16 : environnement toujours « non réglementaire », classe au point lue dans la seule édition qualifiée", async () => {
   db.query.mockResolvedValueOnce({ rows: [{ version: "wc", libelle: "WorldCover", periode: "2021" }] }).mockResolvedValueOnce({ rows: [raster] });
-  const r = (await request(app).get("/analyses/environnement?lon=0.5&lat=0.5").expect(200)).body;
+  const r = (await request(app).get("/analyses-territoire/environnement?lon=0.5&lat=0.5").expect(200)).body;
   expect(r).toMatchObject({ analyse: "environnement", mention: "non réglementaire", methode: { id: "g16.classe-au-point", version: "1" },
     portee: { genre: "point", lon: 0.5, lat: 0.5 } });
   expect(r.rubriques.map((x: { id: string }) => x.id)).toEqual(["bruit", "risques", "couverture-vegetale", "occupation-sol"]);
@@ -112,13 +112,13 @@ it("G16 : environnement toujours « non réglementaire », classe au point lue d
 
 it("G16 : sans édition unique, tout est « non évalué » et la mention reste ; un point invalide répond 400", async () => {
   db.query.mockResolvedValue({ rows: [] });
-  const r = (await request(app).get("/analyses/environnement?lon=1&lat=1").expect(200)).body;
+  const r = (await request(app).get("/analyses-territoire/environnement?lon=1&lat=1").expect(200)).body;
   expect(r).toMatchObject({ mention: "non réglementaire", methode: null });
   expect(r.rubriques.every((x: { etat: string }) => x.etat === "non évalué")).toBe(true);
-  await request(app).get("/analyses/environnement?lon=1&lat=95").expect(400);
-  await request(app).get("/analyses/environnement?lon=x&lat=1").expect(400);
-  await request(app).get("/analyses/environnement?lon=&lat=1").expect(400);
-  await request(app).get("/analyses/environnement?lat=1").expect(400);
+  await request(app).get("/analyses-territoire/environnement?lon=1&lat=95").expect(400);
+  await request(app).get("/analyses-territoire/environnement?lon=x&lat=1").expect(400);
+  await request(app).get("/analyses-territoire/environnement?lon=&lat=1").expect(400);
+  await request(app).get("/analyses-territoire/environnement?lat=1").expect(400);
 });
 
 it("G24 : sans édition qualifiée, le baromètre est « non évalué » ; les autres sources gardent statut et prochaine action", async () => {
@@ -126,7 +126,7 @@ it("G24 : sans édition qualifiée, le baromètre est « non évalué » ; les a
     .mockResolvedValueOnce({ rows: [] }) // lecture du baromètre
     .mockResolvedValueOnce({ rows: [{ cle: "dgi-referentiel", produit: "referentiel-fiscal", statut: "bloquee", motif: "Droits non établis", prochaine_action: "Demander la licence" },
       { cle: "indice", produit: "indice", statut: "candidate", motif: null, prochaine_action: null }] });
-  const r = (await request(app).get("/analyses/barometre").expect(200)).body;
+  const r = (await request(app).get("/analyses-territoire/barometre").expect(200)).body;
   expect(r).toMatchObject({ analyse: "barometre", mention: null, methode: null, portee: null });
   expect(r.rubriques).toEqual([
     { id: "barometre", etat: "non évalué", valeur: null, unite: null, motif: "Aucune édition publiée, qualifiée et en cours de revue.", manques: [], sources: [] },
@@ -147,14 +147,14 @@ it("G24 : une édition qualifiée est citée avec licence et attribution lues, s
 
 it("éditions au choix : liste avec période ; une édition choisie hors liste n'est jamais lue", async () => {
   db.query.mockResolvedValueOnce({ rows: [{ version: "a", libelle: "Édition A", periode: "2023" }, { version: "b", libelle: "Édition B", periode: null }] });
-  expect((await request(app).get("/analyses/climat/editions").expect(200)).body).toEqual({ editions: [
+  expect((await request(app).get("/analyses-territoire/climat/editions").expect(200)).body).toEqual({ editions: [
     { version: "a", libelle: "Édition A", periode: "2023" }, { version: "b", libelle: "Édition B", periode: null }] });
-  expect((await request(app).get("/analyses/vent/editions").expect(200)).body).toEqual({ editions: [] });
+  expect((await request(app).get("/analyses-territoire/vent/editions").expect(200)).body).toEqual({ editions: [] });
   db.query.mockResolvedValueOnce({ rows: [{ version: "a" }, { version: "b" }] }).mockResolvedValue({ rows: [] });
-  await request(app).get("/analyses/climat?version=b").expect(200);
+  await request(app).get("/analyses-territoire/climat?version=b").expect(200);
   expect(db.query.mock.calls[3]?.[1]).toEqual(["chirps-mar-precipitations-2024", "b"]);
   db.query.mockReset();
   db.query.mockResolvedValueOnce({ rows: [{ version: "a" }] }).mockResolvedValue({ rows: [] });
-  await request(app).get("/analyses/climat?version=z").expect(200);
+  await request(app).get("/analyses-territoire/climat?version=z").expect(200);
   expect(db.query.mock.calls[2]?.[1]).toEqual(["chirps-mar-precipitations-2024", null]);
 });

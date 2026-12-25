@@ -72,7 +72,7 @@ async function citations(ex: Executeur, s: Statistique): Promise<Citation[]> {
   return rows;
 }
 
-analysesRouter.post("/analyses/statistiques", async (req, res) => {
+analysesRouter.post("/analyses-territoire/statistiques", async (req, res) => {
   const saisie = demandeStatistique.safeParse(req.body);
   if (!saisie.success) { res.status(400).json({ motif: "parametres-invalides" }); return; }
   const espace = (await espacePersonnel(req.user!.id)).id;
@@ -154,7 +154,7 @@ export function resultatClimat(c: Climat): ResultatAnalyse {
     [bloquee("profils", c.profils, pluie), bloquee("utci", c.utci), bloquee("ilots", c.ilots)]);
 }
 
-analysesRouter.get("/analyses/climat", async (req, res) => {
+analysesRouter.get("/analyses-territoire/climat", async (req, res) => {
   res.json(await transaction(async (c) => nommerSources(c,
     resultatClimat(await blocagesClimat(c, await editionRetenue(c, CLE_PLUIE, req.query.version)))), "lecture-coherente"));
 });
@@ -177,7 +177,7 @@ export function resultatVent(v: BilanVentG12): ResultatAnalyse {
   ]);
 }
 
-analysesRouter.get("/analyses/vent", async (_req, res) => {
+analysesRouter.get("/analyses-territoire/vent", async (_req, res) => {
   res.json(await transaction(async (c) => nommerSources(c, resultatVent(await bilanVentG12(c))), "lecture-coherente"));
 });
 
@@ -196,7 +196,7 @@ export function resultatMobilite(blocages: readonly BlocageMobilite[]): Resultat
     nonEvalue(rubriqueDe(bs), piece, bs.map(b => manque(b.id, b.motif)))));
 }
 
-analysesRouter.get("/analyses/mobilite", async (_req, res) => {
+analysesRouter.get("/analyses-territoire/mobilite", async (_req, res) => {
   res.json(await transaction(async (c) => nommerSources(c, resultatMobilite(await blocagesMobilite(c))), "lecture-coherente"));
 });
 
@@ -222,7 +222,7 @@ export function resultatEnvironnement(b: BilanEnvironnement): ResultatAnalyse {
     ]);
 }
 
-analysesRouter.get("/analyses/environnement", async (req, res) => {
+analysesRouter.get("/analyses-territoire/environnement", async (req, res) => {
   const saisie = point.safeParse(req.query);
   if (!saisie.success) { res.status(400).json({ motif: "parametres-invalides" }); return; }
   const { lon, lat, version } = saisie.data;
@@ -260,7 +260,7 @@ export function resultatBarometre(b: Barometre, autres: readonly BlocageEconomiq
   ]);
 }
 
-analysesRouter.get("/analyses/barometre", async (req, res) => {
+analysesRouter.get("/analyses-territoire/barometre", async (req, res) => {
   res.json(await transaction(async (c) => {
     const version = (await editionRetenue(c, CLE_BAROMETRE, req.query.version, true)) ?? "";
     return resultatBarometre(await lireBarometre(c, version, "consultation"), await blocagesEconomiques(c));
@@ -274,7 +274,7 @@ analysesRouter.get("/analyses/barometre", async (req, res) => {
 const SOURCE_EDITION: Partial<Record<NomAnalyse, [string, boolean]>> = {
   climat: [CLE_PLUIE, false], environnement: [CLE_OCCUPATION_SOL, false], barometre: [CLE_BAROMETRE, true],
 };
-analysesRouter.get("/analyses/:analyse/editions", async (req, res) => {
+analysesRouter.get("/analyses-territoire/:analyse/editions", async (req, res) => {
   const cle = SOURCE_EDITION[req.params.analyse as NomAnalyse];
   res.json({ editions: cle ? await transaction(c => editionsCandidates(c, cle[0], cle[1]), "lecture-coherente") : [] });
 });
