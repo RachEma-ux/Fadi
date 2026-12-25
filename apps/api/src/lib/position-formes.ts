@@ -982,7 +982,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     ],
     champs: mots(`
       absoluteExpiresAt accepted accountExists adminEnabled atelierRevision auditLog cancelled changed comments
-      declined deletedAt deletionAt emailVerified emailVerifiedAt enabled entries exportedAt family ip lastLoginAt
+      declined deletedAt deletionAt emailVerified emailVerifiedAt enabled entries expiree exportedAt family ip lastLoginAt
       lastSeenAt locale memberships metadata mfaEnabled mfaRequired mfaVerified nextCursor notificationPreferences
       openObservations openTasks organizationJobTitle organizationName organizationRole otpauthUri passwordChangedAt
       payloadHash pendingWork platformRole projectsOwned qrSvg recoveryCodes recoveryCodesRemaining refusal required

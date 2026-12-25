@@ -12,6 +12,7 @@
  * États visibles par lot : local → synchronisation → synchronisé | conflit | refusé. Les autres membres sont
  * suivis par relecture du journal (`GET /journal?apres=`) ; une entrée d'autrui relit le modèle et rejoue la file.
  */
+import { signalDuCompte } from "../../../lib/envois-du-compte";
 import { EVENEMENT_POSITION_MASQUEE } from "../../../lib/project-cache-guard";
 import {
   allegerCommandeExacte,
@@ -80,13 +81,18 @@ export class AtelierClient {
   /** Une reprise échouée retrouve son conflit et sa saisie, sans reprise automatique implicite. */
   private readonly conflitsEnReprise = new Map<string, LotEnAttente>();
   private repriseEnCours = false;
+  /** Interrompu quand le compte de l'onglet change : ce client garde la file de l'ancien, il n'envoie ni n'écrit plus rien. */
+  private readonly compte = signalDuCompte();
 
   constructor(
     public readonly projectId: string,
     options: { readOnly?: boolean } = {},
   ) {
     this.instantane = { etat: modeleVide(), revision: 0, revisionServeur: 0, nativeId: "", chargement: "initial", erreur: null, lots: [], journal: [], dernierEffets: null, envoiEnCours: false, readOnly: options.readOnly ?? false, horsLigne: false };
+    this.compte.addEventListener("abort", () => this.arreter(), { once: true });
   }
+
+  get termine(): boolean { return this.compte.aborted; }
 
   // --- Abonnement (useSyncExternalStore) ---
   subscribe = (fn: Ecouteur): (() => void) => {
@@ -141,6 +147,7 @@ export class AtelierClient {
         this.emettre({ etat: rejeu.etat, revisionServeur: revision, revision: revision + rejeu.rejoues.length, nativeId: cache?.nativeId ?? "", chargement: cache ? "pret" : "erreur", horsLigne: true, erreur: err instanceof Error ? err.message : String(err), lots: [...rejeu.rejoues, ...rejeu.incompatibles.map((i) => i.lot)] });
       }
     }
+    if (this.termine) return;
     this.desabonnerJoignabilite = reachability.subscribe(() => {
       if (reachability.get() !== "reachable") return;
       // Retour du réseau : la file part, puis un modèle ouvert depuis le cache est relu sur le serveur.
@@ -169,6 +176,7 @@ export class AtelierClient {
     const r = appliquerLot(this.instantane.etat, enveloppe);
     const lot: LotEnAttente = { enveloppe, etat: "local", creeA: new Date().toISOString(), detail: null };
     this.emettre({ etat: r.etat, revision: this.instantane.revision + 1, lots: [...this.instantane.lots, lot], dernierEffets: r.effets });
+    if (this.termine) return { effets: r.effets, requestId: enveloppe.requestId };
     try { await localStore.putLot(versEntree(this.projectId, lot, this.ordre++)); }
     catch { /* Le lot et l'aperçu restent en mémoire ; queuePersistenceStore expose l'échec et bloque l'envoi. */ }
     void this.envoyer();
@@ -352,6 +360,7 @@ export class AtelierClient {
   }
 
   private async persisterLots(): Promise<void> {
+    if (this.termine) return;
     const lots = this.instantane.lots;
     await Promise.allSettled(lots.map((l, i) => localStore.putLot(versEntree(this.projectId, l, i))));
     this.ordre = lots.length;
@@ -363,6 +372,7 @@ export class AtelierClient {
   }
 
   async envoyer(): Promise<void> {
+    if (this.termine) return;
     // Un lot ajouté pendant la fin d'une séquence d'envoi ne doit pas attendre le prochain déclencheur : on relance.
     if (this.envoi) {
       this.relancer = true;
@@ -372,7 +382,7 @@ export class AtelierClient {
       do {
         this.relancer = false;
         await this.envoyerSequence();
-      } while (this.relancer && reachability.get() === "reachable");
+      } while (!this.termine && this.relancer && reachability.get() === "reachable");
     })().finally(() => {
       this.envoi = null;
       // Un réveil peut survenir après le dernier test de la boucle mais avant ce nettoyage.
@@ -389,7 +399,7 @@ export class AtelierClient {
     try {
       let garde = 0;
       while (garde++ < 1000) {
-        if (this.instantane.readOnly || reachability.get() !== "reachable" || (typeof navigator !== "undefined" && !navigator.onLine) || queuePersistenceStore.get(this.projectId).error || queuePersistenceStore.get(this.projectId).unsaved > 0) break;
+        if (this.termine || this.instantane.readOnly || reachability.get() !== "reachable" || (typeof navigator !== "undefined" && !navigator.onLine) || queuePersistenceStore.get(this.projectId).error || queuePersistenceStore.get(this.projectId).unsaved > 0) break;
         const lot = this.instantane.lots.find((l) => l.etat === "local");
         if (!lot) break;
         this.majLot(lot.enveloppe.requestId, { etat: "synchronisation" });
@@ -414,6 +424,7 @@ export class AtelierClient {
           this.emettre({ revisionServeur: revision, revision: revision + restants.filter((l) => l.etat === "local").length, lots: restants, dernierEffets: reponse.effets });
           valides += 1;
         } catch (err) {
+          if (this.termine) break;
           if (err instanceof ApiError && err.status === 409) {
             const corps = err.body as { motif?: string } | null;
             if (corps?.motif === "revision") {
@@ -527,13 +538,14 @@ if (typeof window !== "undefined") window.addEventListener(EVENEMENT_POSITION_MA
 
 /** Le client déjà ouvert pour ce projet, sans en créer (en-tête, bandeau des conflits). */
 export function atelierClientExistant(projectId: string): AtelierClient | null {
-  return clients.get(projectId) ?? null;
+  const c = clients.get(projectId);
+  return c && !c.termine ? c : null;
 }
 
 /** Un client par projet et par onglet (la file locale est partagée par Dexie). */
 export function atelierClient(projectId: string, options: { readOnly?: boolean } = {}): AtelierClient {
   let c = clients.get(projectId);
-  if (!c) {
+  if (!c || c.termine) {
     c = new AtelierClient(projectId, options);
     clients.set(projectId, c);
     c.demarrage = c.demarrer();

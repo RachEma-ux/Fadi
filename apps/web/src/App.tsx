@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./lib/auth-context";
 import { ScrollReset } from "./lib/scroll-reset";
 import { RequireAuth } from "./routes/RequireAuth";
@@ -59,7 +59,9 @@ function AdminRoute({ children }: { children: ReactNode }) {
  */
 function RouteSandbox() {
   const { user } = useAuth();
-  return <PageSandbox compteImagesBlender={user?.id ?? null} />;
+  // Adresse qui nomme un autre dessin alors que la Planche est déjà à l'écran : elle ne la lit qu'à son ouverture.
+  const dessin = new URLSearchParams(useLocation().search).get("planche");
+  return <PageSandbox key={dessin} compteImagesBlender={user?.id ?? null} />;
 }
 
 export function App() {

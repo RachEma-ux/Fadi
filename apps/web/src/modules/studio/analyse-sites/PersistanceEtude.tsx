@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   RevisionEtudeSchema,
   type IntentionComparaison,
@@ -10,6 +11,7 @@ import { Icon } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import type { EnregistrementEtude } from "./CriteresEtPoids";
 import { lireComparaisonRevision, lireComparaisonServeur, type ComparaisonServeur } from "./comparaison-client";
+import { adresseAnalyse, PARAMETRE_ETUDE } from "./navigation";
 import { MComparaison, MESSAGES_PERSISTANCE as M } from "./messages";
 import { ouvrirEtudes, statutEtudes } from "./etats-sections";
 import { configurationAEnregistrer, configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
@@ -157,7 +159,8 @@ export function PersistanceEtude({
   mesures: readonly MesureDemandee[];
   /** Refus des mesures, rattachés à l'étude qui les a rendus (une étude quittée n'y passe jamais). */
   signalerRefus: (signales: RefusSignales) => void;
-  lier: (version: VersionLiee) => void;
+  /** `formulaire` : celui que l'étude enregistrée porte. Rend ce qu'il faut dire d'un cadrage retrouvé, sinon `null`. */
+  lier: (version: VersionLiee, formulaire: BrouillonEtude["cadre"], ouverture: boolean) => string | null;
   restaurer: (configuration: BrouillonEtude, sources: RevisionEtude[], contexteIndisponible: boolean, nomsContexte?: Readonly<Record<string, string>>) => void;
   confirmerContexte: (selection: SelectionContexteStudio05 | null) => void;
   confirmerCriteres: (enregistree: SaisieCriteres) => void;
@@ -253,10 +256,10 @@ export function PersistanceEtude({
       : null;
     restaurer(reprise, lecture.sources, contexteIndisponible, lecture.nomsContexte);
     setEtude(lecture);
-    lier({
+    const retrouve = lier({
       id: lecture.id, revision: lecture.revision, sources: lecture.sources,
       ...(lecture.historique ? { historique: true } : {}),
-    });
+    }, reprise.formulaire, true);
     setApercu(null);
     setInstantane(signature({
       configuration: configurationTravailEtude(reprise), sources: lecture.sources,
@@ -264,7 +267,7 @@ export function PersistanceEtude({
     }));
     setSelection(lecture.id);
     setConflit(false);
-    setMessage(null);
+    setMessage(retrouve);
     demande.current = null;
   }
 
@@ -297,6 +300,18 @@ export function PersistanceEtude({
       setMessage(erreur instanceof ApiError && (erreur.status === 404 || erreur.status === 422) ? M.etudeIndisponible : M.erreurLecture);
     });
   }
+
+  // Adresse qui nomme une étude : elle s'ouvre comme par « Ouvrir », une seule fois.
+  const { search } = useLocation();
+  const naviguer = useNavigate();
+  const aOuvrir = new URLSearchParams(search).get(PARAMETRE_ETUDE);
+  useEffect(() => {
+    if (!visible || !aOuvrir || !panneau.current) return;
+    naviguer(adresseAnalyse("cadrer"), { replace: true });
+    panneau.current.open = true;
+    setSelection(aOuvrir);
+    ouvrir(aOuvrir);
+  }, [visible, aOuvrir]);
 
   function enregistrer(copie: boolean, depuisComparer = false) {
     if (!copie && (conflit || etude?.historique)) return;
@@ -359,7 +374,7 @@ export function PersistanceEtude({
       }
       demande.current = null;
       setEtude({ ...version, configuration: contenu.configuration, sources: contenu.sources, historique: false });
-      lier({ ...version, sources: contenu.sources });
+      lier({ ...version, sources: contenu.sources }, contenu.configuration.formulaire ?? contenu.configuration.cadre, false);
       confirmerContexte(selectionContexte);
       if (criteres) confirmerCriteres(criteres.saisie);
       setApercu(null);

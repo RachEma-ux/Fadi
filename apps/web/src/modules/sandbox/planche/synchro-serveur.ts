@@ -57,6 +57,8 @@ export interface EcritsOnglet {
 const ECRITS_MAX = 40;
 
 export interface DependancesSynchro {
+  /** Interrompu quand le compte de l'onglet change : un dessin de l'un ne part jamais sous l'autre. */
+  readonly arret?: AbortSignal;
   readonly envoyer: (id: string, nom: string, modele: Modele, versionBase: number, operations: readonly OperationDeclaree[]) => Promise<IssueEnvoi>;
   readonly lireVersions: () => Promise<Readonly<Record<string, number>>>;
   readonly ecrireVersions: (v: Readonly<Record<string, number>>) => Promise<void>;
@@ -154,16 +156,21 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     return { serveur: s, empreinte };
   };
 
+  /** Le compte qui a ouvert la Planche n'est plus celui de l'onglet : plus rien ne part, ne s'annonce ni ne s'écrit. */
+  const arretee = (): boolean => d.arret?.aborted === true;
+
   const envoyerUne = async (id: string) => {
     const demande = enAttente.get(id);
-    if (!demande || bloquees.has(id) || oubliees.has(id)) return;
+    if (arretee() || !demande || bloquees.has(id) || oubliees.has(id)) return;
     enAttente.delete(id);
     const v = await lesVersions();
+    if (arretee()) return;
     const base = v[id] ?? 0;
     // Une seule empreinte par dessin : elle dit s'il est déjà sur le serveur, s'il y a été écrit, puis ce qui est accepté.
     const empreinte = await demande.empreinte;
     const deja = repris.get(id);
     repris.delete(id);
+    if (arretee()) return;
     if (deja && base > 0 && demande.operations.length === 0 && deja.texte === texteDe(demande.nom, demande.modele)) {
       ecritAccepte(id, empreinte);
       return d.annoncer(id, deja.etat);
@@ -175,6 +182,7 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     if (base > 0 && !demande.operations.length && d.dejaSurServeur && !verifiees.has(id)) {
       verifiees.add(id);
       const s = await d.dejaSurServeur(id, demande.nom, demande.modele, empreinte).catch(() => null);
+      if (arretee()) return;
       if (s && s.version === base) {
         ecritAccepte(id, empreinte);
         // L'état annoncé est la réponse du serveur au dernier envoi (date et incarnation), jamais une date d'ici.
@@ -186,6 +194,7 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     d.annoncer(id, { genre: "envoi" });
     if (base === 0 && d.reprendreVierge && d.vierge?.(id, demande.modele)) {
       const r = await d.reprendreVierge(id).catch((): IssueReprise => ({ genre: "hors-ligne" }));
+      if (arretee()) return;
       if (r.genre === "reprise") {
         v[id] = r.version;
         oublierEcrits(id);
@@ -212,6 +221,7 @@ export function creerSynchroServeur(d: DependancesSynchro) {
       }
     }
     const issue = await d.envoyer(id, demande.nom, demande.modele, base, demande.operations);
+    if (arretee()) return;
     switch (issue.genre) {
       case "enregistre":
         v[id] = issue.version;
@@ -224,7 +234,7 @@ export function creerSynchroServeur(d: DependancesSynchro) {
         break;
       case "conflit": {
         const reconnu = await envoiReconnu(id, base, issue.serveur);
-        if (oubliees.has(id)) return;
+        if (oubliees.has(id) || arretee()) return;
         if (reconnu) {
           const s = reconnu.serveur;
           v[id] = s.version;

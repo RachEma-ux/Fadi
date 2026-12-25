@@ -109,6 +109,8 @@ export interface StudioContexteEntry {
   luA: string;
 }
 
+/** Clés de `mise-de-cote.ts` (suivies de l'identifiant du compte) dans la table `keyValue`. */
+export const PREFIXE_MISE_DE_COTE = "mise-de-cote:";
 /** Clé du brouillon local de la Planche d'un projet (table `keyValue`, `modules/atelier/nouveau/planche/brouillon.ts`). */
 export const cleBrouillonPlanche = (projectId: string): string => `planche-brouillon:${projectId}`;
 
@@ -412,11 +414,48 @@ export const localStore = {
    * oublié — lots de l'Atelier (y compris non synchronisés), modèles mis en cache, cache des requêtes, Studio. Rien n'est
    * rejoué ni montré sous un autre compte. Les files en mémoire sont vidées aussi.
    */
-  oublierTout: async () => {
+  /** `deCote` (session simplement expirée, `mise-de-cote.ts`) : seules lignes laissées ; sans lui, tout ce qui était de côté part aussi. */
+  oublierTout: async (deCote?: (lignes: KeyValueEntry[]) => KeyValueEntry[]) => {
     localStore.oublierMemoire();
     await safe((d) => d.transaction("rw", [d.lots, d.modelCache, d.keyValue, d.studioBrouillons, d.studioContextes, d.comPhotos], async () => {
+      const gardees = deCote ? deCote(await d.keyValue.where("key").startsWith(PREFIXE_MISE_DE_COTE).toArray()) : [];
       await d.lots.clear(); await d.modelCache.clear(); await d.keyValue.clear(); await d.studioBrouillons.clear(); await d.studioContextes.clear(); await d.comPhotos.clear();
-    }), undefined);
+      if (gardees.length) await d.keyValue.bulkPut(gardees);
+    }), undefined, "oublierTout");
+  },
+  /** Les mises de côté deviennent ce que `suite` en rend : trop anciennes, ou contenu enregistré depuis, elles partent. */
+  miseDeCoteRemplacer: (suite: (lignes: KeyValueEntry[]) => KeyValueEntry[]) => safe((d) => d.transaction("rw", d.keyValue, async () => {
+    const lignes = await d.keyValue.where("key").startsWith(PREFIXE_MISE_DE_COTE).toArray();
+    const gardees = suite(lignes);
+    await d.keyValue.bulkDelete(lignes.map((l) => l.key));
+    await d.keyValue.bulkPut(gardees);
+  }), undefined, "miseDeCoteRemplacer"),
+  /**
+   * Retour d'un compte, en une transaction : toutes les mises de côté sont retirées ; dessins et lots de celle que
+   * `choisir` rend reprennent leur place, et `reste` (ce qui n'a pas d'autre place sur l'appareil) attend encore.
+   */
+  miseDeCotePrendre: <C>(choisir: (lignes: KeyValueEntry[]) => { contenu: C; reste: KeyValueEntry; planches: Readonly<Record<string, string>>; lots: readonly LotEntry[]; reunir: ((presentes: Readonly<Record<string, string>>, rendues: Readonly<Record<string, string>>) => Readonly<Record<string, string>>) | null } | null) =>
+    safe((d) => d.transaction("rw", d.keyValue, d.lots, async () => {
+      const lignes = await d.keyValue.where("key").startsWith(PREFIXE_MISE_DE_COTE).toArray();
+      const rendu = choisir(lignes);
+      await d.keyValue.bulkDelete(lignes.map((l) => l.key));
+      if (!rendu) return null;
+      const cles = Object.keys(rendu.planches);
+      const presentes: Record<string, string> = {};
+      for (const l of await d.keyValue.bulkGet(cles)) if (l) presentes[l.key] = l.value;
+      const posees = Object.keys(presentes).length && rendu.reunir ? rendu.reunir(presentes, rendu.planches) : rendu.planches;
+      const updatedAt = new Date().toISOString();
+      await d.keyValue.bulkPut(Object.entries(posees).map(([key, value]) => ({ key, value, updatedAt })));
+      await d.lots.bulkPut([...rendu.lots]);
+      await d.keyValue.put(rendu.reste);
+      return rendu.contenu;
+    }), null as C | null, "miseDeCotePrendre"),
+  /** Lots de l'Atelier de ce compte que le serveur n'a pas acceptés, tous projets ; ceux pas encore écrits sur le disque compris. */
+  lotsNonEnvoyes: async (userId: string): Promise<LotEntry[]> => {
+    const lots = new Map((await checked((d) => d.lots.toArray())).map((l) => [l.id, l]));
+    for (const l of dirtyLots.values()) lots.set(l.id, l);
+    for (const id of removedLots.keys()) lots.delete(id);
+    return [...lots.values()].filter((l) => l.userId === userId && l.etat !== "synchronise");
   },
   /** Files en mémoire de cet onglet seulement (compte changé dans un autre onglet) : la base partagée n'est pas touchée. */
   oublierMemoire: () => {

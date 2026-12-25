@@ -33,6 +33,7 @@ import {
   couleursInitialesPresentation, creerPalettePresentation, paletteDeLEtude, type CouleursPresentation, type PaletteEtude,
 } from "./palette-presentation";
 import { PresenterEtude } from "./PresenterEtude";
+import { cadrageEnregistre, cadrageRepris, cadrageRetrouve, declarerCadrage, memeCadrage, type CadrageDeCote, type FormulaireCadrage } from "../../../lib/cadrage-studio05";
 import { adresseAnalyse, onglets, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
 import { PanneauReferences } from "./PanneauReferences";
@@ -153,15 +154,18 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
   retourAnalyseEconomique?: ReactNode;
 }) {
   const { user } = useAuth();
-  return <EtudeAutonome key={user?.id} onglet={onglet} retourAnalyseEconomique={retourAnalyseEconomique} />;
+  return <EtudeAutonome key={user?.id} compte={user?.id} onglet={onglet} retourAnalyseEconomique={retourAnalyseEconomique} />;
 }
 
-function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
+function EtudeAutonome({ compte, onglet, retourAnalyseEconomique }: {
+  compte: string | undefined;
   onglet: Onglet;
   retourAnalyseEconomique?: ReactNode;
 }) {
+  // Textes retrouvés après une session expirée : une étude jamais enregistrée reprend son formulaire tel quel.
   const [cadre, setCadre] = useState(initial),
-    [form, setForm] = useState(initial);
+    [form, setForm] = useState(() => cadrageRetrouve(null)?.formulaire ?? initial);
+  const [formEnregistre, setFormEnregistre] = useState<FormulaireCadrage>(initial);
   const [revision, setRevision] = useState(0),
     [familleChoisie, setFamille] = useState<number>();
   const famille = familleChoisie ?? 8;
@@ -260,6 +264,11 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
       vueAvantRecit.current = null;
     }
   }, [mode, vue]);
+  const cadrage = useRef<CadrageDeCote>({ etude: null, formulaire: form, base: form });
+  useLayoutEffect(() => { cadrage.current = { etude: idEtude ?? null, formulaire: form, base: formEnregistre }; });
+  // Repris d'un fichier : son auteur peut être un autre compte, rien n'en est mis de côté tant que l'étude n'est pas enregistrée ici.
+  const texteImporte = useRef(false);
+  useLayoutEffect(() => { cadrageRepris(null); return declarerCadrage(compte, () => (texteImporte.current ? null : cadrage.current)); }, [compte]);
   const brouillon: BrouillonEtude = avecContextesGeoData({
     ...reprise,
     schema: "studio05-brouillon/1",
@@ -345,6 +354,19 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         definirExportEnCours(false);
       }
     }
+  }
+
+  function lierEtude(version: VersionLiee, formulaire: FormulaireCadrage, ouverture: boolean): string | null {
+    if (!ouverture) for (const id of new Set([versionLiee?.id ?? null, version.id])) cadrageEnregistre(id);
+    texteImporte.current = false;
+    setVersionLiee(version);
+    setFormEnregistre(formulaire);
+    // Une révision de l'historique se consulte telle quelle : le texte retrouvé attend l'étude courante.
+    const retrouve = ouverture && !version.historique ? cadrageRetrouve(version.id) : null;
+    if (!retrouve) return null;
+    cadrageRepris(version.id);
+    setForm({ ...retrouve.formulaire });
+    return memeCadrage(retrouve.base, formulaire) || memeCadrage(retrouve.formulaire, formulaire) ? null : M.cadrageAutre;
   }
 
   function modifierContexte(selection: SelectionContexteStudio05 | null) {
@@ -555,6 +577,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                         <p>Remplacer le brouillon par cette configuration ?</p>
                         <strong>{importation.configuration.cadre.nom}</strong>
                         <button type="button" onClick={() => {
+                          texteImporte.current = true;
                           appliquerImport(importation.configuration);
                           setVersionLiee(null);
                           setClePersistance(cle => cle + 1);
@@ -817,7 +840,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
           selectionContexte={contexte.selection}
           contexteModifie={contexte.modifie}
           contexteIndisponible={contexte.indisponible}
-          lier={setVersionLiee}
+          lier={lierEtude}
           restaurer={appliquerImport}
           confirmerContexte={confirmerContexte}
           criteres={criteresAEnregistrer}

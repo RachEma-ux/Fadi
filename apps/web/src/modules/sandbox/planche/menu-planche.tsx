@@ -30,7 +30,8 @@ export interface ActionsMenuPlanche {
   /** (F19, lot 1) Ouvre une Planche du compte enregistrée depuis un autre appareil : elle est copiée dans ce navigateur. */
   ouvrirDuCompte(id: string): Promise<void>;
   /** Cas 2, lot 4 : `modele` = Planche créée depuis un gabarit d'agence ; absent, Planche vide. */
-  creer(nom: string, altitude: number | null, modele?: Modele, qualite?: QualiteAltitude): Promise<void>;
+  /** `session` : la Planche reçoit le dessin d'une session partagée. */
+  creer(nom: string, altitude: number | null, modele?: Modele, qualite?: QualiteAltitude, session?: boolean): Promise<void>;
   enregistrer(): Promise<void>;
   enregistrerSous(nom: string): Promise<void>;
   /** `altitude` absente : le champ n'a pas été touché, le ±0,00 reste tel quel. */

@@ -52,7 +52,8 @@ import { JOURNAL_PAGE_DEFAULT, JOURNAL_PAGE_MAX } from "../lib/journal-audience.
 import { adminEnabled, removesLastAdmin } from "../lib/platform-access.js";
 import { lockAdminEligibility, type Tx } from "../lib/admin-eligibility.js";
 import { checkPassword, PASSWORD_MAX, PASSWORD_REFUSAL_MESSAGE } from "../lib/security/password-policy.js";
-import { isLocked, lockDurationMs, loginBlock } from "../lib/security/auth-policy.js";
+import { isLocked, lockDurationMs, loginBlock, SURVIE_COOKIE_MS } from "../lib/security/auth-policy.js";
+import { refusSansSession } from "../middleware/require-auth.js";
 import { EncryptionUnavailable, openSecret, sealSecret } from "../lib/security/secret-box.js";
 import { generateTotpSecret, otpauthUri, verifyTotp } from "../lib/security/totp.js";
 import { normalizeRecoveryCode, RECOVERY_CODE_COUNT, recoveryCode, sha256Hex } from "../lib/security/tokens.js";
@@ -99,7 +100,7 @@ function passwordRefused(res: Response, password: string, email?: string | null)
 
 function requireUser(req: Request, res: Response): req is Request & { user: NonNullable<Request["user"]> } {
   if (req.user) return true;
-  res.status(401).json({ error: "authentication_required" });
+  res.status(401).json(refusSansSession(req));
   return false;
 }
 
@@ -109,7 +110,7 @@ function requireUser(req: Request, res: Response): req is Request & { user: NonN
  */
 async function openFullSession(req: Request, res: Response, user: typeof users.$inferSelect, mfaVerifiedAt: Date | null = null) {
   const session = await createSession(user.id, user.platformRole, { ...requestContext(req), mfaVerifiedAt });
-  setSessionCookie(res, session.token, session.absoluteExpiresAt);
+  setSessionCookie(res, session.token, new Date(session.absoluteExpiresAt.getTime() + SURVIE_COOKIE_MS));
   await db.update(users).set({ lastLoginAt: new Date(), failedLoginCount: 0, lockedUntil: null }).where(eq(users.id, user.id));
   return toSessionUser(user, session.id, { mfaVerifiedAt });
 }
