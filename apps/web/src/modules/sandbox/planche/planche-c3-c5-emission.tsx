@@ -1,5 +1,6 @@
 import { useEffect,useId,useRef,useState } from "react";
 import { entreeCommande, preparerEmissionC5, type Jalon, type JeuJalonC5 } from "@parcours/sandbox-planche-model";
+import { LOCALE } from "../../../lib/i18n";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ApiSessionsDessin, type ProjetDessin } from "./session-dessin";
 import { chargerJalon } from "./versions-stockage";
@@ -184,7 +185,7 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
       const statut=etape==="verifier"&&sansVerification ? attente
         : piece?.valides?.[etape]!==true ? (etape==="approuver"?"Prérequis non valides":attente)
         : d?.accord ? "Confirmée" : null;
-      return <div key={etape}><dt>{decisions[etape]}</dt><dd data-etape={etape}>{d?<>{!d.accord&&<span>Refusée </span>}{statut} <span translate="no">{d.auteur} ({new Date(d.date).toLocaleString()})</span></>:attente}</dd></div>;
+      return <div key={etape}><dt>{decisions[etape]}</dt><dd data-etape={etape}>{d?<>{!d.accord&&<span>Refusée </span>}{statut} <span translate="no">{d.auteur} ({new Date(d.date).toLocaleString(LOCALE)})</span></>:attente}</dd></div>;
     })}</dl>
     <p>Les décisions restent dans l’historique. Les prérequis sont contrôlés à chaque actualisation.</p>
     {sansVerification&&<p id={motifPublication} role="status">{motifs.verification}</p>}

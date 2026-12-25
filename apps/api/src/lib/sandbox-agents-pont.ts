@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 export const maxOctetsCaptureAgent=180_000;
+/** `CAP_COMPTE` : part d'une personne, demandes closes comprises. `CAP_GLOBAL` : plafond commun des demandes ouvertes, les seules qui gardent une réponse. */
 const EXPIRATION_MS=90_000, CAP_GLOBAL=64, CAP_COMPTE=4, DIMENSION_MAX=1024;
 const idSelection=z.string().regex(/^[a-z][a-z0-9-]{0,79}$/i);
 const selectionSchema=z.object({type:z.literal("selection"),ids:z.array(idSelection).max(200),
@@ -15,6 +16,7 @@ export type TypePont="capture"|"selection";
 export interface ClePont {readonly compte:string; readonly destinataire:string;readonly planche:string;readonly type:TypePont;readonly version:number; readonly incarnation:string}
 interface Demande extends ClePont { readonly id:string;readonly expiration:number;readonly nomJeton:string }
 type Entree={demande:Demande;etat:"attente"|"pret"|"consomme"|"retire";reponse?:Reponse};
+const ouverte=(e:Entree)=>e.etat==="attente"||e.etat==="pret";
 const memePortee=(a:ClePont,b:ClePont)=>a.compte===b.compte&&a.destinataire===b.destinataire&&a.planche===b.planche&&a.type===b.type;
 const meme=(a:ClePont,b:ClePont)=>memePortee(a,b)&&a.version===b.version&&a.incarnation===b.incarnation;
 
@@ -32,9 +34,9 @@ export function creerPontAgents(maintenant=Date.now,programmer=(fn:()=>void,ms:n
   return {
     ouvrir(cle:ClePont,nomJeton:string):Demande|null{
       nettoyer();const compte=[...demandes.values()].filter(x=>x.demande.compte===cle.compte);
-      const precedente=compte.find(x=>(x.etat==="attente"||x.etat==="pret")&&meme(x.demande,cle));
+      const precedente=compte.find(x=>ouverte(x)&&meme(x.demande,cle));
       if(precedente)return precedente.demande;
-      if(demandes.size>=CAP_GLOBAL||compte.length>=CAP_COMPTE)return null;
+      if(compte.length>=CAP_COMPTE||[...demandes.values()].filter(ouverte).length>=CAP_GLOBAL)return null;
       const demande={...cle,nomJeton,id:randomUUID(),expiration:maintenant()+EXPIRATION_MS};
       demandes.set(demande.id,{demande,etat:"attente"});
       programmer(()=>demandes.delete(demande.id),EXPIRATION_MS);

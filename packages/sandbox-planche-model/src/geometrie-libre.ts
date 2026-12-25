@@ -60,9 +60,9 @@ import { triangulerFace } from "./maillage.js";
 import { avecOrigines, cotesDuGroupe, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesChemin, originesLibres, originesObjet, type OrigineSuivie, suivreSiteImporte, unirOrigines } from "./origine-objets.js";
 import { definitionsCitees, MOTIF_RETOUCHE_VOLUME } from "./volume-compose-refs.js";
 import type { VolumeCompose } from "./volume-compose.js";
-import type { CalageTexture } from "./calage-texture.js";
+import { memePlacement, type CalageFichier, type CalageTexture } from "./calage-texture.js";
 import { RAPPORT_OMIS, rapportOmis } from "./noyau-interne.js";
-import { type Annotations, type AnnotationsMutables, type Extrusion, type LienPiece, ANNOTATIONS_VIDES, genreAnnotation, REGLAGES_DEFAUT } from "./annotations.js";
+import { type Annotations, type AnnotationsMutables, type Extrusion, type LienPiece, type Materiau, ANNOTATIONS_VIDES, genreAnnotation, REGLAGES_DEFAUT } from "./annotations.js";
 import {
   type BoutPiece,
   type PlacementPiece,
@@ -506,6 +506,13 @@ export function determinant3(m: Matrice4): number {
  * reste celle choisie (taille réelle de la texture).
  */
 export function transformerCalage(m: Matrice4, k: CalageTexture): CalageTexture {
+  if (k.projection === "fichier") {
+    // Placement lu dans un fichier : l'image suit la matière, même étirée ; à plat (matrice non inversible), elle reste.
+    const i = inverserMatrice(m);
+    if (!i) return k;
+    const f = (x: readonly [number, number, number, number]) => [0, 1, 2, 3].map((c) => x[0] * i[c]! + x[1] * i[4 + c]! + x[2] * i[8 + c]! + (c === 3 ? x[3] : 0)) as [number, number, number, number];
+    return { ...k, u: f(k.u), v: f(k.v) };
+  }
   const o = appliquer(m, v3(0, 0, 0));
   const dir = (d: Vec3): Vec3 => normalize(sub(appliquer(m, d), o));
   const axeU = dir(k.axeU);
@@ -2082,6 +2089,13 @@ export interface ContenuImporte {
   readonly triangles: number;
 }
 
+/** Triangle d'un maillage importé : sommets fusionnés, normale, placement des images du fichier. */
+interface TriangleIndexe {
+  readonly s: [Id, Id, Id];
+  readonly n: Vec3;
+  readonly calage?: CalageFichier;
+}
+
 /**
  * (Cas 4, étape 7a, D10-F14-027) Construction d'un maillage importé en temps quasi linéaire, sans toucher au modèle :
  * sommets fusionnés à TOL par une grille de hachage, arêtes par table de paires, puis fusion des triangles coplanaires de
@@ -2089,8 +2103,9 @@ export interface ContenuImporte {
  * union-find ; le bord de chaque région devient la boucle extérieure (sens direct autour de la normale) et ses trous.
  * Une région dont le bord n'est pas une suite simple de boucles (sommet singulier) garde ses triangles séparés.
  * Les sommets de degré 2 alignés sont retirés (comme `cicatriser`). `progression(fait, total)` est appelée par paquets.
+ * (X-398) `placements` : par triangle, celui des images du fichier ; deux triangles ne fusionnent que s'il est le même.
  */
-export function construireMaillageImporte(nom: string, triangles: readonly (readonly [Vec3, Vec3, Vec3])[], progression?: (fait: number, total: number) => void): ContenuImporte {
+export function construireMaillageImporte(nom: string, triangles: readonly (readonly [Vec3, Vec3, Vec3])[], progression?: (fait: number, total: number) => void, placements?: readonly (CalageFichier | null)[]): ContenuImporte {
   let compteur = 1;
   const nouvelId = (p: string): Id => `${p}${compteur++}`;
   const sommets = new Map<Id, Sommet>();
@@ -2115,7 +2130,7 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
     return id;
   };
   // Triangles indexés (sommets fusionnés) ; un triangle dégénéré après fusion est ignoré.
-  const tris: { s: [Id, Id, Id]; n: Vec3 }[] = [];
+  const tris: TriangleIndexe[] = [];
   const total = triangles.length;
   for (let i = 0; i < total; i++) {
     const [p, q, r] = triangles[i] as readonly [Vec3, Vec3, Vec3];
@@ -2123,7 +2138,8 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
     if (len(n) < 1e-12) continue;
     const s: [Id, Id, Id] = [sommetEnGrille(p), sommetEnGrille(q), sommetEnGrille(r)];
     if (s[0] === s[1] || s[1] === s[2] || s[0] === s[2]) continue;
-    tris.push({ s, n: normalize(n) });
+    const calage = placements?.[i];
+    tris.push({ s, n: normalize(n), ...(calage ? { calage } : {}) });
     if (progression && (i + 1) % 2000 === 0) progression(i + 1, total);
   }
   // Jonctions en T : une arête bordée d'un seul triangle sur laquelle tombent des sommets d'autres arêtes libres est
@@ -2151,7 +2167,8 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
   for (const l of parArete.values()) {
     if (l.length !== 2) continue;
     const [i, j] = l as [number, number];
-    if (dot((tris[i] as (typeof tris)[number]).n, (tris[j] as (typeof tris)[number]).n) > 1 - 1e-9) {
+    const A = tris[i] as TriangleIndexe, B = tris[j] as TriangleIndexe;
+    if (dot(A.n, B.n) > 1 - 1e-9 && (A.calage && B.calage ? memePlacement(A.calage, B.calage, [...A.s, ...B.s].map((s) => (sommets.get(s) as Sommet).position)) : A.calage === B.calage)) {
       const a = racineDe(i);
       const b = racineDe(j);
       if (a !== b) parent[a] = b;
@@ -2173,16 +2190,16 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
       aretes.set(k, { id, a: u, b: w });
     }
   };
-  const poserFace = (exterieur: Id[], trous: Id[][], n: Vec3): void => {
+  const poserFace = (exterieur: Id[], trous: Id[][], { n, calage }: TriangleIndexe): void => {
     const id = nouvelId("f");
-    faces.set(id, { id, exterieur, trous, normale: n });
+    faces.set(id, { id, exterieur, trous, normale: n, ...(calage ? { calage } : {}) });
     for (const b of [exterieur, ...trous]) for (let k = 0; k < b.length; k++) areteDe(b[k] as Id, b[(k + 1) % b.length] as Id);
   };
   const position = (s: Id): Vec3 => (sommets.get(s) as Sommet).position;
   for (const membres of regions.values()) {
     const n = (tris[membres[0] as number] as (typeof tris)[number]).n;
     const separes = (): void => {
-      for (const i of membres) poserFace([...(tris[i] as (typeof tris)[number]).s], [], (tris[i] as (typeof tris)[number]).n);
+      for (const i of membres) poserFace([...(tris[i] as (typeof tris)[number]).s], [], tris[i] as TriangleIndexe);
     };
     if (membres.length === 1) {
       separes();
@@ -2238,7 +2255,7 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
       separes();
       continue;
     }
-    poserFace(positives[0] as Id[], boucles.filter((b) => aire(b) <= 0), n);
+    poserFace(positives[0] as Id[], boucles.filter((b) => aire(b) <= 0), tris[membres[0] as number] as TriangleIndexe);
   }
   // Cicatrisation : sommet de degré 2 dont les deux arêtes sont alignées et opposées.
   const degre = new Map<Id, Arete[]>();
@@ -2283,7 +2300,7 @@ const position0 =
  * d'autres arêtes libres (jonction en T). Candidats rangés dans une grille de pas égal à la longueur moyenne des arêtes
  * libres ; une arête dont la boîte couvre plus de cases qu'il n'y a de candidats les parcourt directement.
  */
-function scinderJonctionsT(tris: { s: [Id, Id, Id]; n: Vec3 }[], position: (s: Id) => Vec3): void {
+function scinderJonctionsT(tris: TriangleIndexe[], position: (s: Id) => Vec3): void {
   const compte = new Map<string, number>();
   for (const tr of tris) for (let k = 0; k < 3; k++) {
     const c = cle(tr.s[k] as Id, tr.s[(k + 1) % 3] as Id);
@@ -2340,8 +2357,8 @@ function scinderJonctionsT(tris: { s: [Id, Id, Id]; n: Vec3 }[], position: (s: I
     if (sur.length) interieurs.set(`${u}>${w}`, sur.sort((p, q) => p.t - q.t).map((x) => x.id));
   }
   if (!interieurs.size) return;
-  const resultat: { s: [Id, Id, Id]; n: Vec3 }[] = [];
-  const decouper = (tr: { s: [Id, Id, Id]; n: Vec3 }, profondeur: number): void => {
+  const resultat: TriangleIndexe[] = [];
+  const decouper = (tr: TriangleIndexe, profondeur: number): void => {
     for (let k = 0; k < 3 && profondeur < 3; k++) {
       const u = tr.s[k] as Id;
       const w = tr.s[(k + 1) % 3] as Id;
@@ -2349,7 +2366,7 @@ function scinderJonctionsT(tris: { s: [Id, Id, Id]; n: Vec3 }[], position: (s: I
       const pts = interieurs.get(`${u}>${w}`);
       if (!pts) continue;
       const chaine = [u, ...pts, w];
-      for (let i = 0; i + 1 < chaine.length; i++) decouper({ s: [chaine[i] as Id, chaine[i + 1] as Id, c], n: tr.n }, profondeur + 1);
+      for (let i = 0; i + 1 < chaine.length; i++) decouper({ ...tr, s: [chaine[i] as Id, chaine[i + 1] as Id, c] }, profondeur + 1);
       return;
     }
     resultat.push(tr);
@@ -2388,24 +2405,27 @@ export interface ObjetImportePose {
   readonly matiere?: string;
 }
 
+/** Matière d'un objet importé ; (X-398) avec sa texture et sa surface si le fichier les porte. */
+export type MatiereImportee = Pick<Materiau, "nom" | "couleur"> & Partial<Pick<Materiau, "texture" | "surface">>;
+
 /**
  * (Cas 4, lot C4, étape 7) Pose des objets importés d'une scène (glTF, COLLADA, 3MF, 3DS, PLY) en un seul pas : les
- * matières lues (nom, couleur) sont ajoutées aux matières du modèle (une matière de même nom et de même couleur déjà
- * présente est reprise), puis chaque objet devient une définition et ses occurrences, matière posée sur l'objet.
+ * matières lues (nom, couleur) sont ajoutées aux matières du modèle (une matière de mêmes nom, couleur, texture, licence
+ * et surface déjà présente est reprise), puis chaque objet devient une définition et ses occurrences, matière posée sur l'objet.
  */
-export function poserObjetsImportes(m: Modele, objets: readonly ObjetImportePose[], matieres: Readonly<Record<string, { readonly nom: string; readonly couleur: string }>>): Resultat & { readonly occurrences: readonly Id[]; readonly matieresCreees: number } {
+export function poserObjetsImportes(m: Modele, objets: readonly ObjetImportePose[], matieres: Readonly<Record<string, MatiereImportee>>): Resultat & { readonly occurrences: readonly Id[]; readonly matieresCreees: number } {
   const r = operer(m, undefined, (t, c) => {
     const ids = new Map<string, Id>();
     let creees = 0;
     for (const [cle, mat] of Object.entries(matieres)) {
       if (!objets.some((o) => o.matiere === cle)) continue;
-      const existante = Object.values(t.annotations.materiaux).find((x) => x.nom === mat.nom && x.couleur.toLowerCase() === mat.couleur.toLowerCase());
+      const existante = Object.values(t.annotations.materiaux).find((x) => x.nom === mat.nom && x.couleur.toLowerCase() === mat.couleur.toLowerCase() && x.texture?.empreinte === mat.texture?.empreinte && x.texture?.licence === mat.texture?.licence && JSON.stringify(x.surface) === JSON.stringify(mat.surface));
       if (existante) {
         ids.set(cle, existante.id);
         continue;
       }
       const id = t.id("m");
-      t.annotations.materiaux[id] = { id, nom: mat.nom, couleur: mat.couleur };
+      t.annotations.materiaux[id] = { id, nom: mat.nom, couleur: mat.couleur, ...(mat.texture ? { texture: mat.texture } : {}), ...(mat.surface ? { surface: mat.surface } : {}) };
       t.annotationsSales = true;
       ids.set(cle, id);
       creees++;

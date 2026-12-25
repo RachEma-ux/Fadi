@@ -1,7 +1,5 @@
-.planche-assistant { border-block-start: 1px solid var(--atelier-ligne); min-inline-size: 0; }
+.planche-assistant { min-inline-size: 0; }
 .planche-assistant h4, .planche-assistant h5 { margin-block: .45rem; }
-.planche-assistant .planche-assistant-bascule { display: flex; gap: .45rem; align-items: center; text-align: start; }
-.planche-assistant .planche-assistant-bascule svg { width: 1.1rem; height: 1.1rem; flex: none; }
 .planche-assistant-corps, .planche-assistant-formulaire, .planche-assistant-formulaire fieldset { display: grid; gap: .5rem; min-inline-size: 0; }
 .sandbox-planche .planche-agents-corps .planche-assistant button, .planche-assistant select, .planche-assistant input:not([type=checkbox]) { min-block-size: 44px; }
 .planche-assistant-formulaire label { display: grid; gap: .2rem; min-inline-size: 0; }

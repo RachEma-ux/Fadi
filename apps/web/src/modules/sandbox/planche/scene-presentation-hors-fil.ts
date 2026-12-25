@@ -6,7 +6,7 @@
  * calculent une fois. Un modèle de la Planche ne change jamais sur place, chaque pas en crée un autre : son identité vaut
  * sa révision. Une seule scène est gardée, sinon l'historique d'annulation les garderait toutes. Un échec n'est jamais gardé.
  */
-import type { GltfDecompose, Modele, ScenePresentation } from "@parcours/sandbox-planche-model";
+import type { GltfDecompose, Id, ImagesMatiere, Modele, ScenePresentation } from "@parcours/sandbox-planche-model";
 import { HoteWorker } from "../../../lib/calcul/hote-worker";
 import { executerDirectement } from "../../../lib/calcul/protocole-worker";
 import { NATURE_COMPRESSION, NATURE_SCENE, TRAITEMENTS_SCENE, type DemandeScene } from "./scene-presentation-traitements";
@@ -15,7 +15,8 @@ import { NATURE_COMPRESSION, NATURE_SCENE, TRAITEMENTS_SCENE, type DemandeScene 
 export const DELAI_SCENE_MS = 120_000;
 
 export interface PreparateurScene {
-  scene(m: Modele, nom: string): Promise<ScenePresentation>;
+  /** `images` : images des matières, préparées par la page (elles demandent son canevas). */
+  scene(m: Modele, nom: string, images?: ReadonlyMap<Id, ImagesMatiere>): Promise<ScenePresentation>;
   /** .glb à géométrie compressée (meshopt) d'une version de la scène. */
   compresser(s: GltfDecompose): Promise<Uint8Array>;
 }
@@ -24,9 +25,9 @@ export function creerPreparateurScene(hote: Pick<HoteWorker, "demander">): Prepa
   let gardee: { m: Modele; nom: string; scene: Promise<ScenePresentation> } | null = null;
   const compressees = new WeakMap<GltfDecompose, Promise<Uint8Array>>();
   return {
-    scene(m, nom) {
+    scene(m, nom, images) {
       if (gardee?.m === m && gardee.nom === nom) return gardee.scene;
-      const scene = hote.demander<ScenePresentation>(NATURE_SCENE, { modele: m, nom } satisfies DemandeScene, { chargeImmuable: true });
+      const scene = hote.demander<ScenePresentation>(NATURE_SCENE, { modele: m, nom, ...(images ? { images } : {}) } satisfies DemandeScene, { chargeImmuable: true });
       const entree = { m, nom, scene };
       gardee = entree;
       scene.catch(() => { if (gardee === entree) gardee = null; });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, glbDeScene, modeleVide, preparerScenePresentation, v3, type ScenePresentation } from "@parcours/sandbox-planche-model";
+import { ajouterRectangle, glbDeScene, modeleVide, modifierAnnotations, peindreFacesCote, preparerScenePresentation, v3, type ScenePresentation } from "@parcours/sandbox-planche-model";
 import { brancher, executerDirectement, type PorteeWorker } from "../../../lib/calcul/protocole-worker";
 import { HoteWorker } from "../../../lib/calcul/hote-worker";
 import { compresserScene } from "./scene-compression";
@@ -59,5 +59,23 @@ describe("scène de présentation hors du fil principal (CPT-027)", () => {
     await p.scene(autre, "A");
     await p.compresser(a.allegee);
     expect(natures).toHaveLength(8);
+  });
+
+  it("les images des matières passent dans la scène, travailleur ou calcul direct", async () => {
+    const octets = Uint8Array.of(0xff, 0xd8, 0xff, 1, 2, 3, 4), image = { octets, type: "image/jpeg" as const };
+    const images = new Map([["bois", { complete: image, allegee: image }]]);
+    let m = modifierAnnotations(dessin(), (a) => {
+      a.materiaux["bois"] = { id: "bois", nom: "Bois", couleur: "#805030", texture: { empreinte: "a".repeat(64), largeur: 1, hauteur: 1, licence: "Essai", largeurPx: 8, hauteurPx: 8, type: "image/jpeg" } };
+    }).modele;
+    m = peindreFacesCote(m, Object.keys(m.racine.faces), "recto", "bois").modele;
+    const attendu = preparerScenePresentation(m, { nom: "Maison", images });
+    expect(attendu.complete.json["images"]).toHaveLength(1);
+    for (const disponible of [true, false]) {
+      const p = creerPreparateurScene(new HoteWorker({ creer: travailleur, delaiMs: 10_000, workerDisponible: () => disponible, direct: executerDirectement(TRAITEMENTS_SCENE) }));
+      const s = await p.scene(m, "Maison", images);
+      comparer(s, attendu);
+      expect(s.moyennes).toEqual(attendu.moyennes);
+      expect(octets).toHaveLength(7);
+    }
   });
 });

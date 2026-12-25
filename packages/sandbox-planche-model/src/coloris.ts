@@ -134,7 +134,7 @@ export function declinerColoris(m: Modele, idSource: Id, nom: string, reglages: 
   let id: Id = "";
   const modele = modifierAnnotations(m, (a, gen) => {
     id = gen("m");
-    const mat: Materiau = { id, nom: n, couleur: appliquerColoris(c.couleurOrigine, c), texture: source.texture!, coloris: c };
+    const mat: Materiau = { id, nom: n, couleur: appliquerColoris(c.couleurOrigine, c), texture: source.texture!, coloris: c, ...(source.surface ? { surface: source.surface } : {}) };
     a.materiaux[id] = mat;
   }).modele;
   return { ok: true, modele, id };

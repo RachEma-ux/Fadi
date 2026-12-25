@@ -3,6 +3,7 @@ import { NOMBRES } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
 import { heureDeReprise } from "./assistant-reprise";
 import { assistantClient as client, ErreurAssistant, type DemandeAssistant, type ProjetAssistant } from "./assistant-client";
+import { SectionPliable } from "./section-pliable";
 import "./assistant-integre.css";
 
 type CleAssistant = Extract<CleMessage, `planche.agents.assistant.${string}`> extends `planche.agents.assistant.${infer Nom}` ? Nom : never;
@@ -32,15 +33,11 @@ const message = (err: unknown) => {
 
 export function SectionAssistantIntegre(props: Entree) {
   const [ouvert, setOuvert] = useState(false);
-  const id = useId();
-  return <section className="planche-assistant" data-planche-assistant>
-    <h4><button type="button" className="planche-assistant-bascule" id={id + "-titre"} aria-expanded={ouvert} aria-controls={id} onClick={() => setOuvert(!ouvert)}>
-      <Chevron ouvert={ouvert} />{tr("titre")}
-    </button></h4>
-    <div id={id} role="region" hidden={!ouvert} aria-labelledby={id + "-titre"}>
+  return <div className="planche-assistant" data-planche-assistant>
+    <SectionPliable nom="agents-assistant" titre={tr("titre")} resume={tr("resume")} etat={{ ouverte: ouvert, poser: setOuvert }}>
       {ouvert && <Assistant key={JSON.stringify([props.planche, props.version, props.incarnation, props.lecture])} {...props} />}
-    </div>
-  </section>;
+    </SectionPliable>
+  </div>;
 }
 
 function Assistant({ planche, version, incarnation, lecture, rafraichirPropositions }: Entree) {
