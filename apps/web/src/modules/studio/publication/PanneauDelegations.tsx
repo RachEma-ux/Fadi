@@ -10,7 +10,7 @@
  */
 import { useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, type StudioDelegation, type StudioDelegationScopeType, type StudioPublication, type StudioVariantSummary } from "../../../lib/api";
+import { api, ApiError, type StudioDelegation, type StudioDelegationScopeType, type StudioVariantSummary } from "../../../lib/api";
 import { LOCALE } from "../../../lib/i18n";
 import { declenche, propsRaccourci } from "../../collaboration/commandes-collaboration";
 import { IconeCollaboration, RaccourciCollaboration } from "../../collaboration/IconeCollaboration";
@@ -21,7 +21,7 @@ const date = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.g
 /** Valeur d'un champ `datetime-local` (heure locale) pour un instant. */
 const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
-export function PanneauDelegations({ projectId, studyId, variants, publications }: { projectId: string; studyId: string; variants: StudioVariantSummary[]; publications: StudioPublication[] }) {
+export function PanneauDelegations({ projectId, studyId, variants }: { projectId: string; studyId: string; variants: StudioVariantSummary[] }) {
   const cle = ["studio-delegations", projectId];
   const client = useQueryClient();
   const liste = useQuery({ queryKey: cle, queryFn: () => api.studioDelegations(projectId), retry: false });
@@ -44,7 +44,7 @@ export function PanneauDelegations({ projectId, studyId, variants, publications 
         </div>
       )}
       {proprietaire && ouvert && membres.data && (
-        <FormulaireDelegation projectId={projectId} studyId={studyId} variants={variants} publications={publications}
+        <FormulaireDelegation projectId={projectId} studyId={studyId} variants={variants}
           candidats={membres.data.members.filter((m) => !m.accessExpired && m.userId !== membres.data!.you.userId)} surCree={async () => { setOuvert(false); await relire(); }} surFermer={() => setOuvert(false)} />
       )}
       {liste.isError && <p role="alert">Délégations indisponibles.</p>}
@@ -57,8 +57,8 @@ export function PanneauDelegations({ projectId, studyId, variants, publications 
   );
 }
 
-function FormulaireDelegation({ projectId, studyId, variants, publications, candidats, surCree, surFermer }: {
-  projectId: string; studyId: string; variants: StudioVariantSummary[]; publications: StudioPublication[];
+function FormulaireDelegation({ projectId, studyId, variants, candidats, surCree, surFermer }: {
+  projectId: string; studyId: string; variants: StudioVariantSummary[];
   candidats: { userId: string; email: string }[]; surCree: () => Promise<void>; surFermer: () => void;
 }) {
   const nommerVariante = useNomVariante(projectId, studyId);
@@ -72,6 +72,9 @@ function FormulaireDelegation({ projectId, studyId, variants, publications, cand
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState("");
   const demande = useRef<{ cle: string; id: string } | null>(null);
+  // Toute l'étude, et pas seulement les dossiers affichés : lue quand la portée le demande.
+  const toutes = useQuery({ queryKey: ["studio-publications", projectId, studyId], queryFn: () => api.studioPublications(projectId, studyId), enabled: portee === "publication" });
+  const publications = toutes.data?.publications ?? [];
   const choix = portee === "variante" ? variants.map((v) => ({ id: v.id, libelle: nommerVariante(v.id, v.name) })) : portee === "publication" ? publications.map((p) => ({ id: p.id, libelle: `${p.title} · ${court(p.id)}` })) : [];
   const scopeId = portee === "etude" ? studyId : portee === "projet" ? undefined : (cible || choix[0]?.id);
   async function envoyer(e: FormEvent) {

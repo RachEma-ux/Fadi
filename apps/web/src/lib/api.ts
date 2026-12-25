@@ -1513,6 +1513,9 @@ export const api = {
   studioStudiesOfStep: (p: string, step: number) => request<{ studies: { id: string; name: string }[] }>(`/projects/${encodeURIComponent(p)}/studio/steps/${step}/studies`),
   /** Publications d'une étude (tous statuts, plus récentes d'abord). */
   studioPublications: (p: string, s: string) => request<{ publications: StudioPublication[] }>(`${studioStudyPath(p, s)}/publications`),
+  /** Une page de publications, plus récentes d'abord ; `suite` se repasse en `avant` (null : fin de la liste). */
+  studioPublicationsPage: (p: string, s: string, limite: number, avant?: string) =>
+    request<{ publications: StudioPublication[]; suite: string | null; total: number }>(`${studioStudyPath(p, s)}/publications?limite=${limite}${avant ? `&avant=${encodeURIComponent(avant)}` : ""}`),
   /** Détail d'une publication avec son journal. */
   studioPublication: (p: string, s: string, id: string) => request<StudioPublication>(studioPublicationPath(p, s, id)),
   /** Nouvelle publication `travail` d'une révision (tête par défaut) ; `requestId` : renvoi sans doublon. */
