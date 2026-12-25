@@ -176,7 +176,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // dégagée ; le bouton « Données » ou la consigne l'ouvrent.
   // Consigne d'arrivée écartée pour la session : première fiche, premier outil, première recherche ou fermeture (P1).
   // Outils, tracé et zones d'étude (P6 : domaine D6 extrait, `etat/useOutilsZones.ts`).
-  const { outil, setOutil, trace, setTrace, tracePret, setTracePret, zones, zonesLues, zoneFiltre, setZoneFiltre, derniereZone,
+  const { outil, setOutil, trace, setTrace, tracePret, setTracePret, zones, zonesLues, zonesLimite, zoneFiltre, setZoneFiltre, derniereZone,
     codesZone, setCodesZone, analysesIds, chargerZones, zoneActive } = useOutilsZones();
   // Terrain haute résolution (TER-05) : état gardé par la page, les couches restent affichées panneau fermé.
   const terrain = useTerrain(() => moteur.current?.emprise() ?? null);
@@ -531,7 +531,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     return couchesNiveau.filter((c) => versions.has(couchesConnues.get(c.coucheId)?.version.id ?? ""));
   }, [chemin, couchesNiveau, paysListe, paysCourant, couchesConnues]);
   // Zone archivée ou inconnue (adresse d'un autre espace) : le filtre est retiré une fois les zones lues.
-  useEffect(() => { if (zoneFiltre && zonesLues && !zoneActive) { setZoneFiltre(null); setAnnonce("Zone d'étude introuvable : filtre de zone retiré."); } }, [zoneFiltre, zonesLues, zoneActive]);
+  useEffect(() => { if (zoneFiltre && zonesLues && !zoneActive) { setZoneFiltre(null); setAnnonce(zonesLimite === null ? "Zone d'étude introuvable : filtre de zone retiré." : "Zone d'étude hors de la liste, limitée aux plus récentes : filtre de zone retiré."); } }, [zoneFiltre, zonesLues, zonesLimite, zoneActive]);
   // Filtre de zone : aussi les couches vectorielles que seule la présentation Carte de Source affiche (jamais écrites
   // dans la composition native) ; une couche sans entrée de filtre serait montrée sans restriction.
   const vectoriellesAffichees = useMemo(() => new Set([...vectorielles, ...compositionAffichee.couches.map((k) => k.coucheId).filter((id) => !rasters.has(id))]), [vectorielles, compositionAffichee, rasters]);
@@ -1899,7 +1899,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             {volet === "collection" && <PanneauCollection etat={collection} mode={modeCollection} onMode={setModeCollection} carte={carte} onOuvrirCarte={(id) => void ouvrirCarte(id)} onAnnonce={setAnnonce} />}
             {volet === "etudes" && <Etudes composition={composition} outil={outil} trace={trace} tracePret={tracePret} couchesPolygones={couchesPolygones} zones={zones} onOutil={setOutil} zoneFiltre={zoneFiltre} onFiltrerZone={filtrerZone}
               onTerminer={() => moteur.current?.terminerTrace()} onAnnulerTrace={() => { moteur.current?.annulerTrace(); setTrace(null); setTracePret(null); }} onZonesChangees={chargerZones} onTraceCoordonnees={tracerParCoordonnees} tampon={tampon} onTampon={setTampon}
-              diagrammeAdresse={diagrammeAdresse} zonesLues={zonesLues}
+              diagrammeAdresse={diagrammeAdresse} zonesLues={zonesLues} zonesLimite={zonesLimite}
               centreCarte={erreurCarte ? null : { repere: "geographic", lon: composition.camera.lon, lat: composition.camera.lat }}
               onCentrer={(g) => { const e = empriseGeometrie(g); if (e) moteur.current?.allerA({ emprise: e }); }} />}
             {volet === "import" && <Import onCoucheImportee={async (id) => { const c = await api.couche(id); connaitre([c]); chargerCatalogue(); setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut)); const e = empriseDe(c.emprise?.coordinates); if (e) moteur.current?.allerA({ emprise: e }); }} />}

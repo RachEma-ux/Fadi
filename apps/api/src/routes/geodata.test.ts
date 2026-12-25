@@ -1146,6 +1146,19 @@ describe("GEO 07 / GEO 08 — import personnel et isolation", () => {
     expect((await bob.client.post(`${API}/analyses`).send({ zoneId: zone.body.id, coucheId: ref.coucheId })).status).toBe(404);
     expect((await bob.client.post(`${API}/exports`).send({ carteId: carte.body.id, revisionAttendue: 1 })).status).toBe(404);
     expect((await bob.client.get(`${API}/zones`)).body.zones).toEqual([]);
+    // G7-023 : au-delà de 500 zones, la réponse le dit ; les plus récentes seules sont rendues.
+    expect((await bob.client.get(`${API}/zones`)).body).toEqual({ zones: [], limite: 500, tronque: false });
+    const espaceBob = (await pool.query("SELECT id FROM geodata_espaces WHERE proprietaire_id = $1 AND type = 'personnel'", [bob.id])).rows[0].id;
+    const semer = (de: number, a: number) => pool.query(`INSERT INTO geodata_zones(id, espace_id, nature, nom, provenance, geom, cree_le)
+      SELECT 'masse-' || n, $1, 'zone', 'Zone ' || n, 'dessin', ST_MakeEnvelope(0, 0, 0.01, 0.01, 4326), now() - make_interval(mins => n)
+        FROM generate_series($2::int, $3::int) n`, [espaceBob, de, a]);
+    await semer(1, 500);
+    const pleine = (await bob.client.get(`${API}/zones`)).body;
+    expect([pleine.zones.length, pleine.tronque]).toEqual([500, false]);
+    await semer(501, 501);
+    const limitee = (await bob.client.get(`${API}/zones`)).body;
+    expect([limitee.zones.length, limitee.limite, limitee.tronque]).toEqual([500, 500, true]);
+    expect(limitee.zones.some((z: { id: string }) => z.id === "masse-501")).toBe(false);
   });
 });
 

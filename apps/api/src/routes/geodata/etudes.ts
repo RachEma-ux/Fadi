@@ -45,10 +45,13 @@ const vueZone = (z: Record<string, unknown>) => ({
   avertissement: "Zone indicative dessinée ou importée dans GeoData : elle n'a aucune valeur cadastrale ni réglementaire.",
 });
 
+/** Zones rendues en une lecture, les plus récentes d'abord ; au-delà, la réponse le dit (G7-023). */
+const LIMITE_ZONES = 500;
+
 etudesRouter.get("/zones", async (req, res) => {
   const espaceId = await espaceDe(req);
-  const lignes = await requete(`SELECT ${COLONNES_ZONE} FROM geodata_zones WHERE espace_id = $1 AND etat = 'active' ORDER BY cree_le DESC LIMIT 500`, [espaceId]);
-  res.json({ zones: lignes.map(vueZone) });
+  const lignes = await requete(`SELECT ${COLONNES_ZONE} FROM geodata_zones WHERE espace_id = $1 AND etat = 'active' ORDER BY cree_le DESC LIMIT $2`, [espaceId, LIMITE_ZONES + 1]);
+  res.json({ zones: lignes.slice(0, LIMITE_ZONES).map(vueZone), limite: LIMITE_ZONES, tronque: lignes.length > LIMITE_ZONES });
 });
 
 etudesRouter.post("/zones", async (req, res) => {

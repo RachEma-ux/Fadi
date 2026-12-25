@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { COMPOSITION_INITIALE, type Composition, type CoucheComposee } from "@parcours/geodata-model";
 import { ErreurGeoData, type CarteRecue, type CoucheRecue } from "../client";
-import { calquesADecouper, calquesHorsZone, carteDeReference, demandeDecoupage, estCarteVue3D, nomCarteVue3D, reprendreParNom } from "./preparer-vue-3d";
+import { annonceVue3D, calquesADecouper, calquesHorsZone, carteDeReference, demandeDecoupage, estCarteVue3D, nomCarteVue3D, reprendreParNom } from "./preparer-vue-3d";
 
 const calque = (coucheId: string, plus: Partial<CoucheComposee> = {}): CoucheComposee =>
   ({ coucheId, versionId: `${coucheId}-v1`, visible: true, opacite: 1, filtre: null, style: { mode: "simple", couleur: "#336699" }, ...plus });
@@ -15,6 +15,11 @@ const carteDe = (...couches: CoucheComposee[]): Composition => ({ ...COMPOSITION
 const zone = { id: "z1", revision: 2 };
 
 describe("vue 3D préparée depuis l'écran (GDE-L06)", () => {
+  it("annonce les objets que le découpage n'a pas examinés (F7R-015)", () => {
+    expect(annonceVue3D(undefined)).toBe("Vue 3D préparée, brouillon enregistré");
+    expect(annonceVue3D(1)).toContain("1 objet très étendu (segment de plus de 10°) n'a pas été examiné");
+    expect(annonceVue3D(3)).toContain("3 objets très étendus (segments de plus de 10°) n'ont pas été examinés");
+  });
   it("nomme chaque calque qui ne se découpe pas, avec son motif", () => {
     const carte = carteDe(calque("a"), calque("relief"), calque("masque", { visible: false }), calque("filtre", { filtre: { propriete: "p", operateur: "egal", valeur: "x" } as never }),
       calque("prive"), calque("droits"), calque("repere"), calque("vide"), calque("loin"));

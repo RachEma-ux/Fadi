@@ -177,10 +177,10 @@ export function Etudes(p: {
   tampon?: TamponCarte | null;
   onTampon?(tampon: TamponCarte | null): void;
   /** GDE-L12d : diagramme publié ouvert depuis son adresse directe, et zones déjà lues ou non. */
-  diagrammeAdresse?: DiagrammeOuvert | null; zonesLues?: boolean;
+  diagrammeAdresse?: DiagrammeOuvert | null; zonesLues?: boolean; /** Liste limitée aux zones les plus récentes : leur nombre (G7-023). */ zonesLimite?: number | null;
 }) {
   // GDE-L12d r1 : zone, puis diagramme relu par sa route avant tout dialogue (absent ou hors droits : même avis).
-  const situation = useSituationDiagrammeAdresse(p.diagrammeAdresse ?? null, p.zones, !!p.zonesLues);
+  const situation = useSituationDiagrammeAdresse(p.diagrammeAdresse ?? null, p.zones, !!p.zonesLues, typeof p.zonesLimite === "number");
   const [analyses, setAnalyses] = useState<AnalyseRecue[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [nom, setNom] = useState("");
@@ -251,6 +251,7 @@ export function Etudes(p: {
       {p.diagrammeAdresse && situation && <DiagrammeAdresseAvis d={p.diagrammeAdresse} s={situation} />}
       <h3>Zones et annotations</h3>
       {p.zones.length === 0 && <p className="gd-etat">Aucune zone ni annotation.</p>}
+      {typeof p.zonesLimite === "number" && <p className="gd-etat" role="status" data-gd-zones-limite="">{`Seules les ${p.zonesLimite} zones et annotations les plus récentes sont affichées.`}</p>}
       <ul className="gd-liste">
         {p.zones.map((z) => (
           <li key={z.id} className="gd-carte-couche" data-gd-zone={z.id}>
@@ -283,7 +284,7 @@ export function Etudes(p: {
       {p.couchesPolygones.length === 0 && <p className="gd-discret">Ajoutez une couche de polygones à la carte pour analyser une zone.</p>}
       <h3>Analyses</h3>
       {analyses.length === 0 && <p className="gd-etat">Aucune analyse.</p>}
-      {analyses.map((a) => <Analyse key={a.id} a={a} zones={p.zones} enCours={enCours === a.id} reponse={reponse?.id === a.id ? reponse : null} onRecalculer={async () => {
+      {analyses.map((a) => <Analyse key={a.id} a={a} zones={p.zones} zonesLimitees={typeof p.zonesLimite === "number"} enCours={enCours === a.id} reponse={reponse?.id === a.id ? reponse : null} onRecalculer={async () => {
         setEnCours(a.id); setReponse(null);
         try { await recalcul.lancer(a.id, () => api.analyser(a.zoneId, a.coucheId)); chargerAnalyses(); setReponse({ id: a.id, refus: null }); } catch (e) { setReponse({ id: a.id, refus: message(e) }); } finally { setEnCours(null); }
       }} />)}
@@ -317,12 +318,12 @@ function AvisCalcul({ enCours, reponse }: { enCours: boolean; reponse: ReponseCa
     : <p role="status" data-gd-calcul="fait">Nouveau résultat ajouté en tête des analyses.</p>;
 }
 
-function Analyse({ a, zones, enCours, reponse, onRecalculer }: { a: AnalyseRecue; zones: ZoneRecue[]; enCours: boolean; reponse: ReponseCalcul | null; onRecalculer(): void }) {
+function Analyse({ a, zones, zonesLimitees, enCours, reponse, onRecalculer }: { a: AnalyseRecue; zones: ZoneRecue[]; zonesLimitees: boolean; enCours: boolean; reponse: ReponseCalcul | null; onRecalculer(): void }) {
   const r = a.resultat;
   const pct = (x: number | null) => (x === null ? "—" : `${formatNombre(x * 100, 1)} %`);
   return (
     <article className="gd-analyse" data-gd-analyse={a.id} data-a-recalculer={a.aRecalculer ? "" : undefined}>
-      <h4 translate="no">{`${zones.find((z) => z.id === a.zoneId)?.nom ?? "Zone archivée"} × ${r.couche.titre}`}</h4>
+      <h4 translate="no">{`${zones.find((z) => z.id === a.zoneId)?.nom ?? (zonesLimitees ? "Zone hors de la liste" : "Zone archivée")} × ${r.couche.titre}`}</h4>
       <p className="gd-discret">{`Calculée le ${heureSuisse(a.creeLe)} (heure suisse) · méthode ${a.versionMethode} · zone révision ${a.zoneRevision}`}</p>
       <p translate="no" className="gd-discret">{`Version : ${r.version.libelle}`}</p>
       {a.aRecalculer && <div role="status" className="gd-alerte"><p>À recalculer :</p><ul>{a.motifsRecalcul.map((m) => <li key={m}>{m}</li>)}</ul><button type="button" disabled={enCours} onClick={onRecalculer} data-gd-recalculer>Recalculer (nouveau résultat)</button>

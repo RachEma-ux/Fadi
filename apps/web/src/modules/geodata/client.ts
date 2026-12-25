@@ -543,7 +543,8 @@ export const api = {
   verdictPublication: (id: string) => appeler<{ etat: string; blocages: { code: string; message: string }[]; etendue: import("./publication-couche-ops").Etendue | null }>(`/admin/versions/${encodeURIComponent(id)}/verdict`),
   publierVersion: (id: string, empreinte: string, motif: string, empriseCouverte: { geometrie: unknown; base: string } | null) =>
     envoyer<{ id: string; etat: string }>(`/admin/versions/${encodeURIComponent(id)}/publier`, "POST", { empreinte, motif, ...(empriseCouverte ? { empriseCouverte } : {}) }),
-  zones: () => appeler<{ zones: ZoneRecue[] }>("/zones"),
+  /** `tronque` : des zones plus anciennes existent au-delà de `limite` et ne sont pas rendues. */
+  zones: () => appeler<{ zones: ZoneRecue[]; limite?: number; tronque?: boolean }>("/zones"),
   /** GDE-L04b : objets des calques visibles, découpés à la fenêtre du plan, pour le repli SVG sans WebGL. */
   /** Le filtre de chaque calque est appliqué par le serveur avant sa borne d'objets (comme l'export). */
   fondDiagramme: (zoneId: string, revision: number, couches: readonly { coucheId: string; versionId: string; filtre: FiltreCouche | null }[]) => {

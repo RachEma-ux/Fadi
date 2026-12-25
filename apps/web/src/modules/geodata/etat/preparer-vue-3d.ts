@@ -116,6 +116,11 @@ export function demandeDecoupage(zone: Pick<ZoneRecue, "id" | "revision">, carte
 export const calquesHorsZone = (carte: Composition, objets: readonly { coucheId: string }[]): string[] =>
   carte.couches.map(k => k.coucheId).filter(id => !objets.some(o => o.coucheId === id));
 
+/** Annonce de fin : les objets que le découpage n'a pas examinés sont dits (F7R-015), jamais écartés en silence. */
+export const annonceVue3D = (nonExamines: number | undefined): string => !nonExamines ? "Vue 3D préparée, brouillon enregistré"
+  : nonExamines === 1 ? "Vue 3D préparée, brouillon enregistré. 1 objet très étendu (segment de plus de 10°) n'a pas été examiné."
+  : `Vue 3D préparée, brouillon enregistré. ${nonExamines} objets très étendus (segments de plus de 10°) n'ont pas été examinés.`;
+
 export type MotifPreparation = "calques" | "delai" | "budget" | "feuille" | "indisponible" | "conflit" | "panne";
 /** `carte` : carte de référence déjà enregistrée quand l'essai s'arrête ; `incertaine` : création sans réponse ; sinon rien n'a été enregistré. */
 export type PreparationVue3D =

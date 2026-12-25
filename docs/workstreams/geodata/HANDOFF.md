@@ -18,6 +18,12 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Défauts des diagrammes et des listes (25 décembre 2026)** : branche `claude/project-thread-mubwy4-defauts`, posée sur
+  `-garde` (96eae096a). Un diagramme d'une autre zone que celle de l'étude est refusé au gel et à la relecture ; au-delà
+  de 500 zones, la réponse et les écrans le disent ; un objet à segment de plus de 10° hors de la fenêtre de découpage
+  est compté et annoncé ; un artefact vide est refusé comme preuve incohérente. Prochaine action : relecture, puis PR
+  après `-garde`.
+
 - **Administration GeoData et qualité (25 décembre 2026)** : même branche `-garde`, réunie à `-suite-2` et à
   l'administration B7 (versions, rôles, sources, dernier administrateur). Un seul écran « Publication des versions », qualité déclarée dans la fiche de donnée, registre de prix d'essai, avertissement d'échéance, un seul volet avec
   le Colorgram. Prochaine action : relecture de l'écart, puis PR après `-suite-2`. Aucune PR séparée pour B7.

@@ -146,9 +146,9 @@ function Declare({ valeur, sinon }: { valeur: string | null | undefined; sinon: 
 }
 
 /** Ce qui fonde chaque mesure, par ses noms. Les identifiants et les empreintes restent dans l'export de l'étude. */
-function BaseCommune({ colonnes, criteres, zones, couches }: {
+function BaseCommune({ colonnes, criteres, zones, zonesLimitees, couches }: {
   colonnes: Colonne[]; criteres: readonly Critere[];
-  zones: readonly ZoneChoisissable[] | null; couches: readonly CoucheMesurable[];
+  zones: readonly ZoneChoisissable[] | null; zonesLimitees: boolean; couches: readonly CoucheMesurable[];
 }) {
   const elements = colonnes.flatMap(colonne => criteres.flatMap((critere, index) => {
     const mesure = retrouverMesure(colonne, critere);
@@ -165,7 +165,7 @@ function BaseCommune({ colonnes, criteres, zones, couches }: {
         const periode = connue && base.periode?.revision !== "non-declaree" ? base.periode?.revision : undefined;
         const lignes: [libelle: string, valeur: ReactNode][] = [
           [M.preuves.base.zoneEtude, <>
-            <Declare valeur={zones?.find(({ id }) => id === base.perimetre.id)?.nom} sinon={M.preuves.nomIndisponible} />,{" "}
+            <Declare valeur={zones?.find(({ id }) => id === base.perimetre.id)?.nom} sinon={zonesLimitees ? M.preuves.zoneHorsListe : M.preuves.nomIndisponible} />,{" "}
             <Revision reference={base.perimetre} />
           </>],
           [M.preuves.base.methode, <>
@@ -443,6 +443,7 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
   // Une contrainte en cours de saisie ne change rien aux critères déjà lus.
   const criteresModifies = saisieModifiee({ ...courante, contraintes: ouvrirSaisie(courante.base, SEPARATEUR).contraintes });
   const zones = sources.etat === "prete" ? sources.sources.zones : null;
+  const zonesLimitees = sources.etat === "prete" && sources.sources.zonesLimitees === true;
   const couches = sources.etat === "prete" ? sources.sources.couches : [];
   const erreursVariantes = controlerVariantes(courante.variantes, zones, refus, zoneEtude);
   const variantesValides = erreursVariantes.every(erreur => erreur === null);
@@ -517,7 +518,7 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
               {criteres.length === 0 && <p>{M.aucunCritere}</p>}
               {criteres.length > 0 && colonnes.length > 0 && <Matrice colonnes={colonnes} criteres={criteres} />}
             </SectionPliee>
-            <BaseCommune colonnes={colonnes} criteres={criteres} zones={zones} couches={couches} />
+            <BaseCommune colonnes={colonnes} criteres={criteres} zones={zones} zonesLimitees={zonesLimitees} couches={couches} />
             <ContraintesDures saisie={courante} lectures={lireContraintes(colonnes, inchangees, refus)} lectureSeule={historique}
               sources={sources} relire={relireSources} modifier={modifierCriteres} ouverte={enregistre === "contraintes"}
               pied={(modifiee || courante.contraintes.length > 0) && pied("contraintes")} />

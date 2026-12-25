@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { adapterRecit, avecRecit, recitDe, type Recit } from "./recit-diagramme";
 import { motifsPlan, canonique, type Composition, type DefinitionDiagramme, type ModeCadreDiagramme } from "@parcours/geodata-model";
 import { api, appeler, ErreurGeoData, type CoucheRecue, type ZoneRecue } from "../client";
-import { CarteIncertaine, calquesHorsZone, carteDeReference, demandeDecoupage, echecPreparation, reprendreParNom, type PreparationVue3D } from "./preparer-vue-3d";
+import { annonceVue3D, CarteIncertaine, calquesHorsZone, carteDeReference, demandeDecoupage, echecPreparation, reprendreParNom, type PreparationVue3D } from "./preparer-vue-3d";
 import { EnregistrementIncertain, envoyerRevision, reponsePerdue, signatureEnvoi, type AccesRevisions, type EnvoiEnAttente } from "./envoi-diagramme";
 
 export type Trace = { type: "sommets" | "contour"; visible: boolean; opacite: number };
@@ -216,7 +216,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
   const preparerVue3D=(couches:ReadonlyMap<string,CoucheRecue>)=>executer(async()=>{
     const {preuveInvalidee:_motif,definition:_ancienne,recit:_deCote,...base}=h.present;
     noterPreparation({etat:"calcul"});
-    let carte:string|undefined,idCarte:string|undefined;
+    let carte:string|undefined,idCarte:string|undefined,nonExamines:number|undefined;
     const precedent=lecture?{id:lecture.id,revision:lecture.revision}:undefined;
     try{
       const v=await envoyer(signatureEnvoi("vue-3d",base,recitDe(h.present)??null,nom,zone.revision,precedent??null),precedent,async()=>{
@@ -228,8 +228,9 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
       ecrireMemoire(memoire,reference.id);
       const demande=demandeDecoupage(zone,base.carte,couches,reference);
       if(!demande){noterPreparation({etat:"echec",motif:"calques",carte});return null;}
-      const calcul=await appeler<{reference:DefinitionDiagramme["resultats"][number];resultat:{objets:{coucheId:string}[]}}>(
+      const calcul=await appeler<{reference:DefinitionDiagramme["resultats"][number];resultat:{objets:{coucheId:string}[];objetsNonExamines?:number}}>(
         "/decoupages",{method:"POST",body:JSON.stringify(demande)});
+      nonExamines=calcul.resultat.objetsNonExamines;
       const vides=calquesHorsZone(base.carte,calcul.resultat.objets);
       if(vides.length){noterPreparation({etat:"hors-zone",calques:new Set(vides),carte});return null;}
       ecrireMemoire(memoire,undefined);
@@ -241,7 +242,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
       if(!v)return;
       installer(v);
       noterPreparation(undefined);
-      informer("Vue 3D préparée, brouillon enregistré");lister([]);
+      informer(annonceVue3D(nonExamines));lister([]);
     }catch(erreur){
       const incertaine=erreur instanceof CarteIncertaine?erreur.nom:undefined;
       const inconnu=erreur instanceof EnregistrementIncertain;

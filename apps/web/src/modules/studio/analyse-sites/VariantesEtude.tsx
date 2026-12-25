@@ -63,6 +63,7 @@ export function VariantesEtude({ variantes, erreurs, zoneEtude, lecture, relire,
   pied: ReactNode;
 }) {
   const zones = lecture.etat === "prete" ? lecture.sources.zones : null;
+  const zonesLimitees = lecture.etat === "prete" && lecture.sources.zonesLimitees === true;
   const nomEtude = zones?.find(zone => zone.id === zoneEtude?.id)?.nom;
   const remplacer = (index: number, choix: VarianteChoisie | null) =>
     modifier(variantes.map((variante, i) => i === index ? choix : variante));
@@ -117,6 +118,7 @@ export function VariantesEtude({ variantes, erreurs, zoneEtude, lecture, relire,
           </small>}
         </div>;
       })}
+      {zonesLimitees && <p role="status">{MESSAGES_PERSISTANCE.zonesLimitees}</p>}
       {!lectureSeule && zoneEtude && variantes.length < VARIANTES_MAX && <button type="button" className="as-critere-ajout"
         disabled={!zones} onClick={() => modifier([...variantes, null])}>
         <Icon name="plus" size={16} />{M.ajouter}

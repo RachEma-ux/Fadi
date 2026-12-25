@@ -58,6 +58,11 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
   et présentation de la Planche. **Limites** : un relief déjà posé dans une Planche garde son crédit enregistré ; terrain
   éclaté sans crédit ; IFC et DXF de la Planche non couverts.
 
+- **Défauts des diagrammes et des listes (25 décembre 2026)** : branche `claude/project-thread-mubwy4-defauts`, posée sur
+  `-garde` (96eae096a). Un diagramme d'une autre zone que celle de l'étude est refusé au gel et à la relecture ; au-delà
+  de 500 zones, la réponse et les écrans le disent ; un objet à segment de plus de 10° hors de la fenêtre de découpage
+  est compté et annoncé ; un artefact vide est refusé comme preuve incohérente. Suites DB-3 en CI seulement.
+
 - **Garde des sources (22 décembre 2026)** : branche `claude/project-thread-mubwy4-garde`, posée sur la suite GeoData. Une
   coordonnée vide est refusée en 400 ; la revue des droits d'une source de prix (`SOURCE_PRIX_SERVIE`, `acces.ts`) vaut
   pour la carte, le catalogue, les agrégats, les cellules, la comparaison et les exports. Échéance actuelle du registre :

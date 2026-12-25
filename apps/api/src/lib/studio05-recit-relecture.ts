@@ -16,7 +16,7 @@
  * changée et une preuve altérée gardent le motif de la relecture.
  * Une carte indisponible refuse la publication : rien n'est cité sans avoir été relu, rien n'est retiré en silence.
  */
-import type { CarteRecit } from "@parcours/domain-model";
+import type { CarteRecit, ContexteSiteStudio05 } from "@parcours/domain-model";
 import { lireDefinitionDiagramme, lireDroits, verifierUsage } from "@parcours/geodata-model";
 import { droitsCouchePlan } from "./geodata/controle-couche-plan.js";
 import { sourcesProvisoiresAdmises } from "./geodata/provisoires.js";
@@ -28,8 +28,20 @@ import {
   lignesResultats05, relireResultat05, type LigneRelue, type MotifRelectureResultat,
 } from "../routes/analyse-sites-resultats.js";
 
-export type MotifRecitIndisponible = MotifRelecture | "zone_absente" | "zone_divergente" | "resultat_non_enregistre";
+export type MotifRecitIndisponible = MotifRelecture | "zone_absente" | "zone_divergente" | "resultat_non_enregistre" | "autre_zone";
 export interface CarteIndisponible { readonly carte: string; readonly genre: CarteRecit["reference"]["genre"]; readonly motif: MotifRecitIndisponible }
+
+/**
+ * G7-020 : diagrammes cités qui portent sur une autre zone, ou une autre révision de zone, que la zone d'étude retenue.
+ * Sans zone GeoData retenue (contexte absent, ou contour estimé du site, qui n'est pas une zone), rien n'est comparable.
+ */
+export function diagrammesHorsZone(cartes: readonly CarteRecit[], contexte: ContexteSiteStudio05 | null | undefined): CarteIndisponible[] {
+  const zone = contexte?.perimetres.find((p) => p.role === "zone-etude" && p.estimee !== true)?.geometrie;
+  if (!zone) return [];
+  return cartes.flatMap(({ id, reference: r }) => r.genre === "diagramme"
+    && (r.diagramme.zone.id !== zone.id || String(r.diagramme.zone.revision) !== zone.revision)
+    ? [{ carte: id, genre: r.genre, motif: "autre_zone" as const }] : []);
+}
 
 type ReferenceResultat = Extract<CarteRecit["reference"], { genre: "resultat" }>;
 const estResultat = (r: CarteRecit["reference"]): r is ReferenceResultat => r.genre === "resultat";

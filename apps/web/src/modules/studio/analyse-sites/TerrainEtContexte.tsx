@@ -87,16 +87,19 @@ function GeometrieZone({ geometrie }: { geometrie: ZoneLue["geometrie"] }) {
 
 function ZonesLecture({ selectionContexte, modifierContexte }: ContexteTerrainProps) {
   const [lecture, definirLecture] = useState<Lecture<ZoneGeoData[]>>({ etat: "chargement" });
+  const [limitee, definirLimitee] = useState(false);
   const [selection, definirSelection] = useState<Partial<Record<RoleZone, string>>>({});
   const [essai, definirEssai] = useState(0);
 
   useEffect(() => {
     const controleur = new AbortController();
     definirLecture({ etat: "chargement" });
-    void apiRequest<{ zones: ZoneGeoData[] }>("/geodata/api/zones", { cache: "no-store", signal: controleur.signal })
+    void apiRequest<{ zones: ZoneGeoData[]; tronque?: boolean }>("/geodata/api/zones", { cache: "no-store", signal: controleur.signal })
       .then(rep => {
         if (!Array.isArray(rep.zones)) throw new Error(M.zonesIndisponibles);
-        if (!controleur.signal.aborted) definirLecture({
+        if (controleur.signal.aborted) return;
+        definirLimitee(rep.tronque === true);
+        definirLecture({
           etat: "prete", valeur: rep.zones.filter(zone => zone.nature === "zone" && zone.etat === "active"),
         });
       }).catch(() => {
@@ -117,6 +120,7 @@ function ZonesLecture({ selectionContexte, modifierContexte }: ContexteTerrainPr
   if (zones.length === 0) return <p>{M.aucuneZone}</p>;
   return (
     <>
+      {limitee && <p role="status">{P.zonesLimitees}</p>}
       {rolesZones.map(role => {
         const choisie = zones.find(zone => cle(zone) === selection[role]);
         const zone = choisie && lireZone(choisie, role);
