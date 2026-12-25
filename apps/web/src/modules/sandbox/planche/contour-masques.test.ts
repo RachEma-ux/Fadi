@@ -1,4 +1,4 @@
-import { silhouetteMasques } from "@parcours/core-geometry";
+import { silhouetteMasques } from "@parcours/sandbox-planche-model";
 import { describe, expect, it } from "vitest";
 import { contourMasques } from "./panneaux-l5";
 
