@@ -19500,6 +19500,8 @@
 "Trous de dalle": "Slab openings",
 "Total partiel, {0} bloc non évalué": "Partial total, {0} block not evaluated",
 "Total partiel, {0} blocs non évalués": "Partial total, {0} blocks not evaluated",
+"{0} escalier en plan seul, non compté": "{0} plan-only stair, not counted",
+"{0} escaliers en plan seul, non comptés": "{0} plan-only stairs, not counted",
 "bloc « {0} »": "block “{0}”",
 "bloc « {0} » ({1}) : définition absente": "block “{0}” ({1}): definition missing",
 "bloc « {0} » ({1}) : un bloc imbriqué n'a pas de définition": "block “{0}” ({1}): a nested block has no definition",

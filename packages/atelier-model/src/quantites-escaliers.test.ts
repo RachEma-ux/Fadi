@@ -33,7 +33,10 @@ describe("métrés : escaliers en référence de plan (X-054)", () => {
     expect(q.totaux.escaliers).toBe(1);
     expect(q.niveaux[0]).toMatchObject({ escaliers: 1, escaliersNonComptes: 1 });
     expect(q.niveaux[1]).not.toHaveProperty("escaliersNonComptes");
-    expect(genererTableau(e, "synthese").total!.at(-1)).toBe(1);
+    const synthese = genererTableau(e, "synthese");
+    expect(synthese.total!.at(0)).toBe("Total");
+    expect(synthese.total!.at(-1)).toBe(1);
+    expect(synthese.lignes.at(-1)!.filter((c) => c !== "")).toEqual(["1 escalier en plan seul, non compté"]);
     expect(csvQuantites(e)).toContain("1 escaliers (1 en référence de plan, non comptés)");
   });
 
@@ -46,5 +49,12 @@ describe("métrés : escaliers en référence de plan (X-054)", () => {
     const nonComptes = q.niveaux.reduce((s, n) => s + (n.escaliersNonComptes ?? 0), 0);
     expect(nonComptes).toBeGreaterThan(0);
     expect(q.totaux.escaliers + nonComptes).toBe(32);
+    expect(genererTableau(modele, "synthese").lignes.at(-1)![0]).toBe(`${nonComptes} escaliers en plan seul, non comptés`);
+  });
+
+  it("sans escalier en référence de plan, le tableau n'ajoute aucune ligne", () => {
+    const e = deux();
+    delete (e.objets as Record<string, unknown>)["rappel"];
+    expect(genererTableau(e, "synthese").lignes).toHaveLength(2);
   });
 });

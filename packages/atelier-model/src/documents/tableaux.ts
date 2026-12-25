@@ -400,6 +400,9 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
       const q = quantites(etat);
       for (const n of q.niveaux) lignes.push([n.nom, r3(n.elevation), n.pieces.length, r2(n.airePieces), n.murs.nombre, r2(n.murs.longueurAxe), n.murs.sansHauteur, n.ouvertures.portes, n.ouvertures.fenetres, r2(n.dalles.aireNette), n.poteaux, n.escaliers]);
       lignes.push(...lignesBlocs(etat, q.blocsNonEvalues ?? [], colonnes.length));
+      // Escaliers dessinés en plan seulement : absents de la 3D et du compte, dits s'il y en a (X-054).
+      const horsCompte = q.niveaux.reduce((s, n) => s + (n.escaliersNonComptes ?? 0), 0);
+      if (horsCompte) lignes.push([`${horsCompte} ${horsCompte > 1 ? "escaliers en plan seul, non comptés" : "escalier en plan seul, non compté"}`, ...Array<string>(colonnes.length - 1).fill("")]);
       const t = q.totaux;
       total = [teteTotal(q.blocsNonEvalues ?? []), null, t.pieces, r2(t.airePieces), t.murs, r2(t.longueurMurs), q.niveaux.reduce((s, n) => s + n.murs.sansHauteur, 0), t.portes, t.fenetres, r2(t.aireDalles), t.poteaux, t.escaliers];
       const details = detailsTrousDalles(modeleAMetrer(etat).modele);
