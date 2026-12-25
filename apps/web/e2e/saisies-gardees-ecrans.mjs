@@ -356,6 +356,42 @@ async function passage(largeur, langue) {
       await declarer("12,5");
       await page.locator("details[data-altimetrie=declaree]").waitFor({ state: "attached" });
       check(`${nom} · repère altimétrique déclaré : plus rien à reprendre`, await annonce(t.rien));
+      // Altitude tapée avec une virgule : le modèle l'écrit avec un point, ce n'est pas un changement fait ailleurs.
+      await aller(`/projets/${pid}?module=atelier`);
+      const gerer = page.locator("details.nav-gerer-niveau");
+      await gerer.waitFor({ state: "attached" });
+      await gerer.evaluate((e) => {
+        e.open = true;
+        window.avisVus = 0;
+        new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (/modifié entre-temps/.test(n.textContent ?? "")) window.avisVus += 1; }).observe(document.body, { childList: true, subtree: true });
+      });
+      await gerer.locator("form input").nth(1).fill("3,1");
+      await gerer.locator("form button[type=submit]").click();
+      await page.waitForFunction(() => document.querySelectorAll("details.nav-gerer-niveau form input")[1]?.value === "3.1");
+      check(`${nom} · altitude d'un niveau enregistrée : aucun avis de changement, plus rien à reprendre`, await annonce(t.rien) && (await page.evaluate(() => window.avisVus)) === 0);
+    });
+
+    // Exemple protégé : la première commande crée une copie de travail et s'y applique ; l'exemple n'a plus rien à reprendre.
+    if (largeur >= 1280) await etape("Exemple protégé", async () => {
+      const exemples = (await api("GET", "/examples")).body;
+      const exemple = (await api("POST", `/examples/${exemples[0].id}/import`)).body.id;
+      projets.push(exemple);
+      await aller(`/projets/${exemple}?module=atelier`);
+      const repere = page.locator("details[data-altimetrie]");
+      await page.locator(".atelier-n-reference").waitFor();
+      await repere.waitFor({ state: "attached" });
+      await repere.evaluate((e) => { e.open = true; });
+      for (const [c, v] of [["altitude", "7,5"], ["systeme", "Système d'essai"], ["source", "Plan d'essai"]]) await page.locator(`[data-altimetrie-champ="${c}"]`).fill(v);
+      await repere.getByRole("button", { name: "Déclarer" }).click();
+      await page.waitForURL((u) => u.pathname.startsWith("/projets/") && !u.pathname.endsWith(exemple));
+      projets.push(new URL(page.url()).pathname.split("/").pop());
+      await page.locator("details[data-altimetrie=declaree] summary", { hasText: "7,5" }).waitFor({ state: "attached" });
+      await aller(`/projets/${exemple}`);
+      check(`${nom} · exemple protégé : la saisie appliquée à la copie n'est plus à reprendre`, await tuile.filter({ hasText: t.rien }).waitFor().then(() => true, () => false), await tuile.textContent());
+      const avant = dialogues.length;
+      await page.reload();
+      await tuile.waitFor();
+      check(`${nom} · exemple protégé : recharger ne demande rien`, dialogues.length === avant);
     });
 
     await etape("Emplacement de GeoData", async () => {

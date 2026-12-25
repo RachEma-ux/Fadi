@@ -468,6 +468,14 @@ try {
   const phrase = await outilA.locator("#file-status").filter({ hasText: "Cette page est ancienne" }).waitFor({ state: "attached", timeout: 5_000 }).then(() => true, () => false);
   controler(`un refus s'affiche avec sa phrase (${await outilA.locator("#file-status").textContent()})`, phrase);
   await deux.unroute("**/parcels/*", refuser);
+  for (const [cas, status, body] of [["page du serveur frontal", 502, "<html>502</html>"], ["corps vide", 413, ""]]) {
+    const illisible = route => route.request().method() === "PUT" ? route.fulfill({ status, body }) : route.fallback();
+    await deux.route("**/parcels/*", illisible);
+    await nommer(`Illisible ${status}`);
+    const dite = await outilA.locator("#file-status").filter({ hasText: "Vérifiez votre connexion puis réessayez" }).waitFor({ state: "attached", timeout: 5_000 }).then(() => true, () => false);
+    controler(`${cas} : une phrase, pas une erreur de lecture (${await outilA.locator("#file-status").textContent()})`, dite);
+    await deux.unroute("**/parcels/*", illisible);
+  }
   const reprise = ongletA.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/transmit"));
   envois.length = 0;
   await nommer("Suite de A");
