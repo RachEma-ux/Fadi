@@ -10,7 +10,12 @@ export interface PartMetre {
   readonly source: string;
   readonly local: string;
   readonly pourcentage: number;
+  /** Texte de la règle, tel que saisi ; le même pour toutes les parts d'une catégorie et d'une source. */
+  readonly texte?: string;
 }
+/** Pourquoi une surface manque. */
+export type MotifPart = "contour-ouvert" | "non-horizontal" | "local-supprime";
+export const TEXTE_CITE_MAX = 2000;
 export interface CitationSurface {
   readonly genre: "citation";
   readonly categorie: string;
@@ -28,7 +33,8 @@ function valide(v: unknown): v is EntreeSurface {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   const e = v as Record<string, unknown>;
   if (!precise(e.categorie) || !precise(e.source)) return false;
-  if (e.genre === "part") return precise(e.local) && mesure(e.pourcentage) && e.pourcentage <= 100;
+  if (e.genre === "part") return precise(e.local) && mesure(e.pourcentage) && e.pourcentage <= 100 &&
+    (e.texte === undefined || (precise(e.texte) && e.texte.length <= TEXTE_CITE_MAX));
   return e.genre === "citation" && (e.document === "notice" || e.document === "cerfa") && mesure(e.surface);
 }
 
@@ -60,10 +66,30 @@ export function saisirSurface(m: Modele, cle: string, valeur: EntreeSurface | nu
     if (avant.some(e => e.cle !== cle && e.valeur.genre === "part" &&
       e.valeur.categorie.trim() === valeur.categorie.trim() && e.valeur.local === valeur.local)) return null;
   }
-  const copie = valeur && lireValeurDonnee({ ...valeur, categorie: valeur.categorie.trim(), source: valeur.source.trim() });
+  // Une part nouvelle ou modifiée garde le texte déjà cité pour sa catégorie et sa source.
+  const cite = valeur?.genre === "part" && valeur.texte === undefined ? avant.find(({valeur: v}) => v.genre === "part" &&
+    v.categorie === valeur.categorie.trim() && v.source === valeur.source.trim() && v.texte !== undefined)?.valeur : undefined;
+  const texte = cite?.genre === "part" ? { texte: cite.texte } : {};
+  const copie = valeur && lireValeurDonnee({ ...valeur, ...texte, categorie: valeur.categorie.trim(), source: valeur.source.trim() });
   if (valeur && !copie) return null;
   const r = changerDonneesExtension(m, extension, projet, copie ? { cle, valeur: copie } : { cle });
   return r.ok ? r.valeur?.modele ?? m : null;
+}
+
+/** Texte cité d'une règle : posé sur toutes ses parts en un pas, retiré s'il est vide. */
+export function citerTexteSurface(m: Modele, categorie: string, source: string, saisi: string): Modele | null {
+  const texte = saisi.trim();
+  const parts = lireSurfaces(m)?.filter(({valeur: v}) => v.genre === "part" && v.categorie === categorie && v.source === source);
+  if (!parts?.length || texte.length > TEXTE_CITE_MAX) return null;
+  let suite = m;
+  for (const { cle, valeur } of parts) {
+    const { texte: _ancien, ...reste } = valeur as PartMetre;
+    const copie = lireValeurDonnee(texte ? { ...reste, texte } : reste);
+    const r = copie && changerDonneesExtension(suite, extension, projet, { cle, valeur: copie });
+    if (!r?.ok) return null;
+    suite = r.valeur?.modele ?? suite;
+  }
+  return suite;
 }
 
 /** Relevé de recalcul. Les coordonnées restent dans le repère local en mètres.
@@ -79,7 +105,8 @@ export function releverSurfaces(m: Modele) {
     const surface = l?.surface ?? null;
     const retenue = mesure(surface) ? surface * (valeur.pourcentage / 100) : null;
     const contour = face && retenue !== null ? { repere:"local" as const, ...positionsFace(m.racine, face) } : null;
-    return [{ cle, ...valeur, nom: l?.local.nom ?? null, numero: l?.local.numero ?? null,
+    const motif: MotifPart | null = retenue !== null ? null : !l ? "local-supprime" : l.etat === "non-horizontal" ? "non-horizontal" : "contour-ouvert";
+    return [{ cle, ...valeur, motif, nom: l?.local.nom ?? null, numero: l?.local.numero ?? null,
       niveau: l?.niveau?.id ?? null, surface, retenue, contour }];
   });
   const categories = [...new Set(entrees.map(e => e.valeur.categorie))].map(categorie => {

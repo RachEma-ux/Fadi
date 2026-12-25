@@ -14,6 +14,7 @@ export const LIBELLES_SORTIE: Readonly<Record<SortieLot, string>> = {
   ifc: "IFC structuré",
   dxf: "DXF des feuilles",
   pdf: "PDF des feuilles",
+  surfaces: "Attestation de surfaces",
   csv: "CSV du débit",
   png: "Image PNG de la vue",
   "images-scenes": "Images des scènes",

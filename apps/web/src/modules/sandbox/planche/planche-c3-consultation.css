@@ -29,4 +29,6 @@
 .c3-dossier details:not(.planche-section-pliable) > summary { display:flex; align-items:center; min-height:44px; cursor:pointer; }
 .c3-dossier details:not(.planche-section-pliable) > summary::before { content:""; flex:none; width:7px; height:7px; margin:0 10px 0 4px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(-45deg); }
 .c3-dossier details[open]:not(.planche-section-pliable) > summary::before { transform:rotate(45deg); }
+.c3-dossier textarea { display:block; width:100%; box-sizing:border-box; margin-top:4px; padding:9px; font:inherit; border:1px solid var(--atelier-ligne,currentColor); border-radius:6px; resize:vertical; }
+.c3-attestation { padding:0 0 10px; }
 .c3-dossier button > kbd { margin-left:8px; }

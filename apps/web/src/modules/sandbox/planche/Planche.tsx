@@ -761,6 +761,11 @@ import {
   dateSuisse,
   empreinteLot,
   type SortieLot,
+  categoriesAttestables,
+  citerTexteSurface,
+  detailAttestation,
+  pdfAttestation,
+  releverAttestation,
   ErreurNuagePoints,
   ajouterFaceContour,
   controlerPolygoneNuage,
@@ -886,6 +891,7 @@ import { creerDossierScenes, decalerDansListe, deplacerDansListe, dupliquerScene
 import { DialogueSupprimerScene, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
 import { type InsertionC3, PanneauC3, estCommandeC3, type CommandeC3 } from "./planche-c3-site";
+import { AttestationLot, detailLotAttestation } from "./attestation-lot";
 import { SurfacesC3, commandesSurfaces } from "./planche-c3-surfaces";
 import { CoordinationC5, VisiteC5 } from "./planche-c3-c5-coordination";
 import { ChantierC3, EchangesC3 } from "./planche-c3-chantier";
@@ -14932,6 +14938,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [jeuLot, setJeuLot] = useState("");
   const [nomJeuLot, setNomJeuLot] = useState("");
   const [sortiesLot, setSortiesLot] = useState<ReadonlySet<SortieLot>>(() => new Set<SortieLot>(["ifc", "dxf", "pdf", "csv"]));
+  const [categorieAttestee, setCategorieAttestee] = useState("");
   const [destinataireLot, setDestinataireLot] = useState("");
   const [erreurLot, setErreurLot] = useState<string | null>(null);
   const [noteLot, setNoteLot] = useState<string | null>(null);
@@ -14950,7 +14957,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [demandeJalon, setDemandeJalon] = useState<{ id: IdCommandeJalon; n: number } | null>(null);
   /** Nom d'une sortie DXF : la feuille, sans accents ni espaces, en minuscules (« Étage » → « etage.dxf »). */
   const suffixeFeuille = (f: Feuille) => `${(f.nom || f.numero).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || f.numero}.dxf`;
-  const ordreSorties: readonly SortieLot[] = ["ifc", "dxf", "pdf", "csv", "png", "images-scenes"];
+  const ordreSorties: readonly SortieLot[] = ["ifc", "dxf", "pdf", "surfaces", "csv", "png", "images-scenes"];
   // Chaque sortie DXF porte sa feuille : la retrouver par son nom confondrait « rez » et « haut-rez » (revue de #533).
   const nomsSortiesLot = (): { sortie: SortieLot; nom: string; feuille?: Feuille }[] =>
     ordreSorties.filter((x) => sortiesLot.has(x)).flatMap((x): { sortie: SortieLot; nom: string; feuille?: Feuille }[] => {
@@ -14958,6 +14965,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (x === "ifc") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "modele.ifc") }];
       if (x === "dxf") return feuillesListe.map((f) => ({ sortie: x, nom: nomSortie(nomCourant, jeu, suffixeFeuille(f)), feuille: f }));
       if (x === "pdf") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "feuilles.pdf") }];
+      if (x === "surfaces") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "attestation-surfaces.pdf") }];
       if (x === "csv") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "debit.csv") }];
       if(x==="images-scenes")return planImagesScenes.ok?planImagesScenes.lignes.map(l=>({sortie:x,nom:nomSortie(nomCourant,jeu,`scenes-${l.nom}`)})):[];
 
@@ -14967,7 +14975,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const apercuLot = useMemo(() => (panneau === "lot-echange" ? { texte: apercuManifeste(nomsSortiesLot().map((x) => ({ nom: x.nom, empreinte: null })), optionsLot(new Date())), archive: nomArchive(nomCourant, nomJeuLot || t("planche.lot.jeu"), new Date()) } : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [panneau, hist.present.modele, nomJeuLot, sortiesLot, destinataireLot, nomCourant, feuillesListe.length, reglagesImagesScenes]);
+  // Une seule catégorie se choisit d'elle-même ; au-delà, la personne choisit.
+  const attestationLot = useMemo(() => {
+    if (panneau !== "lot-echange") return { categories: [], categorie: "", releve: null };
+    const m = hist.present.modele, categories = categoriesAttestables(m);
+    const categorie = categories.includes(categorieAttestee) ? categorieAttestee : categories.length === 1 ? categories[0]! : "";
+    return { categories, categorie, releve: categorie ? releverAttestation(m, categorie) : null };
+  }, [panneau, hist.present.modele, categorieAttestee]);
   const detailsLot: Partial<Record<SortieLot, string>> = {
+    surfaces: detailLotAttestation(attestationLot.releve, attestationLot.categories.length),
     "images-scenes": planImagesScenes.ok?t("planche.f14.3.images",{n:String(planImagesScenes.lignes.length)}):t(`planche.f14.3.refus.${planImagesScenes.motif}`),
     ifc: t("planche.lot.detail.ifc", { schema: schemaIfc, georef: t(georefIfc && georefIfcTexte.possible ? "planche.lot.detail.georef" : "planche.lot.detail.sans-georef") }),
     dxf: feuillesListe.length ? t("planche.lot.detail.feuilles", { noms: feuillesListe.map((f) => f.nom || f.numero).join(", ") }) : t("planche.lot.detail.aucune-feuille"),
@@ -15010,6 +15026,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const octets = pdfFeuilles(pages, x.nom.replace(/\.pdf$/, ""));
         if (relirePdf(octets)?.pages.length !== pages.length) return refuser(t("planche.feuilles.erreur.pdf"));
         fichiers.push({ sortie: "pdf", nom: x.nom, donnees: octets, details: `${pages.length} feuilles` });
+      } else if (x.sortie === "surfaces") {
+        // Relu sur le dessin émis : un texte cité quitté par ce clic vient d'y entrer.
+        const releve = releverAttestation(m, attestationLot.categorie);
+        const pdf = releve && pdfAttestation(releve, { jalon: null, date, empreinte: empreinteModele(m) });
+        if (!releve || !pdf?.ok) return refuser(t(`planche.attestation.refus.${pdf && !pdf.ok ? pdf.motif : "surfaces"}`));
+        fichiers.push({ sortie: "surfaces", nom: x.nom, donnees: pdf.octets, details: detailAttestation(releve) });
       } else if (x.sortie === "csv") {
         const lignes = listeDebit(m, { portee: "tout" });
         if (!lignes.length) return refuser(t("planche.lot.erreur.debit"));
@@ -21126,6 +21148,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 sorties={sortiesLot}
                 onSortie={(x, v) => setSortiesLot((e) => { const n = new Set(e); if (v) n.add(x); else n.delete(x); return n; })}
                 details={detailsLot}
+                attestation={<AttestationLot key={plancheCourante} {...attestationLot} choisir={setCategorieAttestee} lecture={readOnly}
+                  citer={(categorie, source, texte) => operer(nomOperation("planche.attestation.texte-cite"), (m) => {
+                    const modele = citerTexteSurface(m, categorie, source, texte);
+                    return modele && { modele };
+                  })} />}
                 configurerImages={()=>{setImagesScenesOuvertes(true);setPanneau("scenes");}}
                 progressionImages={progressionImagesScenes}
                 annulerImages={imagesScenesOccupe?()=>controleImagesScenes.current?.abort():undefined}
@@ -21146,7 +21173,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   <DiffusionC5 key={"diffusion-"+plancheCourante} telecharger={telechargerFichier} demande={diffusionDemandee}/>
                   <EmissionJalonC5 key={plancheCourante} planche={plancheCourante}
                   jalons={registre.jalons} telecharger={telechargerFichier} demande={demandeJalon} traitee={() => setDemandeJalon(null)}
-                  options={{jeu:nomJeuLot, sorties:[...sortiesLot], destinataire:destinataireLot, schema:schemaIfc}} /></>}
+                  options={{jeu:nomJeuLot, sorties:[...sortiesLot], destinataire:destinataireLot, schema:schemaIfc, ...(sortiesLot.has("surfaces")?{categorieSurfaces:attestationLot.categorie}:{})}} modele={hist.present.modele} /></>}
               />
             )}
             {panneau === "plan-de-vol" && brouillonVol && (

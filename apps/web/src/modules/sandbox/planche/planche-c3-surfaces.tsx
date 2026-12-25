@@ -1,7 +1,7 @@
 import { UrbanismeC3 } from "./planche-c3-urbanisme";
 import { COMMANDES_LOCAUX } from "./commandes-objets";
 import { useMemo, useState } from "react";
-import { lireNombreSaisi, releverSurfaces, saisirSurface, tableauLocaux, type Modele } from "@parcours/sandbox-planche-model";
+import { MOTIFS_SURFACE, lireNombreSaisi, releverSurfaces, saisirSurface, tableauLocaux, type Modele } from "@parcours/sandbox-planche-model";
 import { NOMBRES } from "../../../lib/i18n";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { t } from "../messages";
@@ -25,7 +25,7 @@ function documentSurfaces(titre: string, lignes: string[], suite: string) {
     '<h1>'+titre+'</h1>'+lignes.map(l=>"<p>"+proteger(l)+"</p>").join("")+suite+'</html>';
 }
 const detail = (p: Bilan["parts"][number]) =>
-  [p.categorie,p.numero,p.nom,afficher(p.surface)+" m²",afficher(p.pourcentage)+" %",afficher(p.retenue)+" m²",p.source].join(" · ");
+  [p.categorie,p.numero,p.nom,afficher(p.surface)+" m²",afficher(p.pourcentage)+" %",p.motif ? "Non évalué : "+MOTIFS_SURFACE[p.motif] : afficher(p.retenue)+" m²",p.source].join(" · ");
 
 function PlanSurfaces({parts,niveaux}:{parts:Bilan["parts"]; niveaux:Map<string,string>}) {
   const [niveau,choisir] = useState("");
@@ -69,7 +69,8 @@ function Attestation({bilan}:{bilan:Bilan}) {
   const [nom,signer] = useState("");
   const [date,dater] = useState("");
   const {parts,categories,comparaisons} = bilan;
-  const lignes = [...parts.map(detail),...categories.map(c=>c.categorie+" · "+afficher(c.total)+" m²"),
+  const lignes = [...parts.map(detail),
+    ...new Set(parts.flatMap(p=>p.texte ? ["Texte cité · "+p.source+" · « "+p.texte+" »"] : [])),...categories.map(c=>c.categorie+" · "+afficher(c.total)+" m²"),
     ...comparaisons.map(c=>[c.document,c.source,c.categorie,"Cité "+afficher(c.surface)+" m²","Maquette "+afficher(c.maquette)+" m²","Écart "+afficher(c.ecart)+" m²"].join(" · "))];
   return <>
     <h3>Source du métré</h3>

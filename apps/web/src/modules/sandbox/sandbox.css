@@ -7737,6 +7737,18 @@
   display: inline;
   margin-left: 0;
 }
+.sandbox-planche .planche-lot-sorties small.est-sous-libelle::before {
+  content: "· ";
+}
+@media (max-width: 600px) {
+  .sandbox-planche .planche-lot-sorties small.est-sous-libelle {
+    display: block;
+    margin-left: 22px;
+  }
+  .sandbox-planche .planche-lot-sorties small.est-sous-libelle::before {
+    content: none;
+  }
+}
 .sandbox-planche .planche-lot-registre {
   width: 100%;
   border-collapse: collapse;

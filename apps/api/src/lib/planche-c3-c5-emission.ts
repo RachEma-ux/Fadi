@@ -20,7 +20,7 @@ const pieces={sha256:hash,manifeste:hash};
 const texte=z.string().max(200).regex(/^[^\p{Cc}\p{Cf}]*$/u);
 const partage=z.object({...pieces,planche:identifiant,jalon:identifiant,empreinte:hash,indice:texte,
   jeu:texte,destinataire:texte,date:z.string().datetime(),sorties:z.array(z.enum(SORTIES_LOT)).min(1).max(SORTIES_LOT.length),
-  schema:z.enum(["IFC2X3","IFC4","IFC4X3_ADD2"]),georef:z.boolean()}).strict();
+  schema:z.enum(["IFC2X3","IFC4","IFC4X3_ADD2"]),georef:z.boolean(),categorieSurfaces:texte.optional()}).strict();
 const decision=z.object({...pieces,etape:z.enum(["verifier","approuver","publier"]),accord:z.boolean()}).strict();
 // Qui peut approuver le projet peut vérifier, y compris un paquet qu'il a déposé : l'écran le dit alors en clair.
 // Un droit de dépôt ou de commentaire ne signe aucune étape. Règle : docs/planche/lots/c5-emission-diffusion.md.
