@@ -10,7 +10,7 @@ import { memeContenu, saisiePour } from "../../../../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../../../../lib/use-saisie-gardee";
 import { etatUi } from "../../etat-ui";
 import { signalerAttente, useAttentes } from "./attentes";
-import { champsChanges, Ecriture, essayer, libelleLot, lirePointsColles, nomObjet, superposer, type Avertissement, type Brouillon, type Champ, type ChampSimple, type Erreurs, type Ligne, type Modification, type Morceau, type Option, type Resultat, type Section, type Valeur } from "./modele";
+import { champsChanges, Ecriture, essayer, libelleLot, lirePointsColles, nomObjet, superposer, type Avertissement, type Brouillon, type Champ, type ChampSimple, type Erreurs, type Ligne, type Modification, type Morceau, type Option, type Resultat, type Section, type Valeur, lignesPerdues } from "./modele";
 import { cleSaisie } from "./reprise";
 import "./modification.css";
 
@@ -50,6 +50,14 @@ export function Alerte({ titre, children, attribut, urgent = false }: { titre: s
 }
 
 const Refus = ({ id, motif }: { id: string; motif: string }) => <p className="modif-refus" id={id}><Icon name="alerte" size={15} /><span>{motif}</span></p>;
+
+/** Une liste se garde ou se prend entière : dire combien, et ce que l'autre membre y perdrait. */
+function ListeEnConflit({ c, mienne, base, projet }: { c: Extract<Champ, { genre: "liste" | "objets" }>; mienne: Valeur | undefined; base: Valeur | undefined; projet: Valeur | undefined }) {
+  const mot = c.genre === "liste" && c.points ? "point" : c.genre === "liste" ? "ligne" : "objet";
+  const compte = (n: number) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+  const nb = (v: Valeur | undefined) => (v as readonly unknown[] | undefined)?.length ?? 0, n = lignesPerdues(mienne, base, projet);
+  return <> : <span>votre saisie</span> <span>{compte(nb(mienne))}</span>, <span>projet</span> <span>{compte(nb(projet))}</span>. <span data-liste-remplacee={n}>{n === 0 ? "«\u00a0Garder ma saisie\u00a0» remplace toute la liste." : n === 1 ? `«\u00a0Garder ma saisie\u00a0» remplace toute la liste : 1 ${mot} ajouté ou changé par l'autre membre sera perdu.` : `«\u00a0Garder ma saisie\u00a0» remplace toute la liste : ${n} ${mot}s ajoutés ou changés par l'autre membre seront perdus.`}</span></>;
+}
 
 /** Valeur d'un champ telle qu'on la rappelle dans « Avant : ». */
 function valeurLisible(c: Champ, v: Valeur | undefined): Morceau {
@@ -341,7 +349,7 @@ export function ModifierObjet({ o, etat, modification, desactive, projet, onComm
           <ul className="modif-noms">{conflits.length
             ? conflits.map((k) => {
               const c = sections.flatMap((s) => s.champs).find((x) => x.cle === k);
-              return <li key={k}><span>{nommer(sections, [k])[0]}</span>{c && c.genre !== "liste" && c.genre !== "objets" && <> : <span>votre saisie</span> <Texte m={valeurLisible(c, affiche[k])} />, <span>projet</span> <Texte m={valeurLisible(c, modele[k])} /></>}</li>;
+              return <li key={k}><span>{nommer(sections, [k])[0]}</span>{c && (c.genre === "liste" || c.genre === "objets" ? <ListeEnConflit c={c} mienne={affiche[k]} base={saisie.base[k]} projet={modele[k]} /> : <> : <span>votre saisie</span> <Texte m={valeurLisible(c, affiche[k])} />, <span>projet</span> <Texte m={valeurLisible(c, modele[k])} /></>)}</li>;
             })
             : nommer(sections, ailleurs).map((x) => <li key={x}>{x}</li>)}</ul>
           <div className="modif-boutons">

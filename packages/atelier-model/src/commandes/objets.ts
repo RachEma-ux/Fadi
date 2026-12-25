@@ -108,7 +108,14 @@ export function modifierOccurrence(etat: ModeleAtelier, p: Brut, ctx: ContexteCo
   // (source et DN relus dans le catalogue), sinon renommer un tuyau lui ferait perdre sa source.
   const reseau = existant.classe === "segment-reseau" || existant.classe === "raccord-reseau" || existant.classe === "vanne";
   const sectionGardee: Brut = reseau && actuels["profil"] && !("section" in patch) ? { section: { ...(actuels["section"] as Brut), profil: actuels["profil"] } } : {};
-  const params = validerParams(etat, existant.classe, { ...actuels, ...sectionGardee, ...patch });
+  let params: ReturnType<typeof validerParams>;
+  try {
+    params = validerParams(etat, existant.classe, { ...actuels, ...sectionGardee, ...patch });
+  } catch (err) {
+    if (!sectionGardee["section"] || !(err instanceof ErreurCommande)) throw err;
+    // Catalogue ou ligne disparus depuis la pose : la section, inchangée, garde la source écrite avec elle.
+    params = { ...validerParams(etat, existant.classe, { ...actuels, ...patch }), profil: actuels["profil"] } as typeof params;
+  }
   const effets0: string[] = [];
   const proprietes = p["proprietes"] === undefined ? existant.proprietes : { ...existant.proprietes, ...lireProprietes(p) };
   const suivant = {

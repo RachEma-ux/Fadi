@@ -236,6 +236,14 @@ export function essayer(etat: ModeleAtelier, id: string, commandes: Commande[]):
   }
 }
 
+/** Lignes que l'autre membre a ajoutées ou changées, absentes de la saisie : « Garder ma saisie » les enlèverait. */
+export function lignesPerdues(mienne: unknown, base: unknown, projet: unknown): number {
+  const compte = new Map<string, number>();
+  const lignes = (v: unknown) => ((v as readonly unknown[] | undefined) ?? []).map((l) => JSON.stringify(l));
+  for (const l of [...lignes(base), ...lignes(mienne)]) compte.set(l, 1);
+  return lignes(projet).filter((l) => !compte.has(l)).length;
+}
+
 export const champsChanges = (b: Brouillon, base: Brouillon): string[] => Object.keys(b).filter((k) => !memeContenu(b[k], base[k]));
 
 /**

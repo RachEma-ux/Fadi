@@ -65,6 +65,10 @@ describe("ontologie réseaux (P2-5) : isolation, activation, catalogue sourcé",
     const e2 = lot(e, [{ type: "segmentReseau.creer", params: { id: "s4", niveauId: "n1", systeme: "tuyau", sommets: [P3(0, 0, 2.5), P3(4, 0, 2.5)], section: { ...D50, profil: { catalogueId: "cat", designation: "Tube 60,3 x 2,9", source: "source inventée" } } } }]).etat;
     expect(O<"segment-reseau">(e2, "s4").params.profil).toEqual({ catalogueId: "cat", designation: "Tube 60,3 x 2,9", source: "Catalogue tubes T, 2025, p. 7", diametreNominal: "DN 50" });
     expect(() => lot(e, [{ type: "segmentReseau.creer", params: { id: "s5", niveauId: "n1", systeme: "tuyau", sommets: [P3(0, 0, 2.5), P3(4, 0, 2.5)], section: { ...D50, profil: { catalogueId: "nope", designation: "x", source: "x" } } } }])).toThrow(/catalogue inconnu/);
+    // Catalogue disparu depuis la pose (O62) : un autre champ se change, la section garde la source écrite avec elle.
+    const { cat: _cat, ...definitions } = e2.definitions;
+    const sans = lot({ ...e2, definitions }, [{ type: "segmentReseau.modifier", params: { id: "s4", params: { nom: "Renommé" } } }]).etat;
+    expect(O<"segment-reseau">(sans, "s4").params).toEqual({ ...O<"segment-reseau">(e2, "s4").params, nom: "Renommé" });
   });
 });
 

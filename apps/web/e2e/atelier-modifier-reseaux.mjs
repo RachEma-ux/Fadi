@@ -191,6 +191,19 @@ for (passage of PASSAGES) {
   v = await jusqua((o) => o["zz-te"].params.points.length === 5);
   check("terrain appliqué : cinq points, altitude corrigée, source gardée", v.modele.objets["zz-te"].params.points[0].z === 0.1 && v.modele.objets["zz-te"].params.points[4].z === 0.6 && v.modele.objets["zz-te"].params.source === "Levé essai", JSON.stringify(v.modele.objets["zz-te"].params));
 
+  // 4 bis. Semis changé des deux côtés : l'alerte dit combien de points de l'autre membre « Garder ma saisie » enlève.
+  await champ("points.1.z").fill("0,5");
+  const semis = v.modele.objets["zz-te"].params.points;
+  await commandes("Semis changé ailleurs", [{ type: "terrain.modifier", params: { id: "zz-te", params: { points: [...semis.slice(0, 2), { ...semis[2], z: 1.3 }, ...semis.slice(3), { x: 47, y: 12, z: 0.3 }] } } }]);
+  await appliquer.click();
+  const semisChange = page.locator('[data-alerte="ailleurs"]');
+  await semisChange.waitFor();
+  check("points changés des deux côtés : nombres et points perdus dits avant le choix", (await semisChange.locator('[data-liste-remplacee="2"]').count()) === 1 && T(/votre saisie 5 points, projet 6 points.*remplace toute la liste : 2 points/, /your input 5 points, project 6 points.*replaces the whole list: 2 points/).test(await texte(semisChange)) && (await lire()).modele.objets["zz-te"].params.points.length === 6, await texte(semisChange));
+  await semisChange.scrollIntoViewIfNeeded();
+  await ecran("liste-conflit");
+  await page.locator("[data-prendre-modele]").click();
+  await semisChange.waitFor({ state: "detached" });
+
   // 5. Pièces existantes ajoutées à un assemblage.
   await onglet(T("Projet", "Project"));
   await page.locator(".nav-filtre").fill("ZZ Vérin");
@@ -222,6 +235,12 @@ for (passage of PASSAGES) {
   await ecran("graphe");
   await page.locator('[data-graphe="garder"]').click();
   check("« Garder » : rien n'est supprimé", !!(await lire()).modele.definitions["zz-graphe"]);
+  await page.locator('[data-graphe="supprimer"]').click();
+  const { id: _id, nom: nomGraphe, params: grapheLu } = (await lire()).modele.definitions["zz-graphe"];
+  await commandes("Graphe changé ailleurs", [{ type: "graphe.definir", params: { ...grapheLu, id: "zz-graphe", nom: nomGraphe, description: "Changé par l'autre membre" } }]);
+  await page.locator('[data-graphe="confirmer"]').click();
+  await page.locator("[data-graphe-change]").waitFor();
+  check("graphe changé par un autre pendant la question : dit, rien n'est supprimé", (await lire()).modele.definitions["zz-graphe"]?.params.description === "Changé par l'autre membre");
   await page.locator('[data-graphe="supprimer"]').click();
   await page.locator('[data-graphe="confirmer"]').click();
   v = await jusqua((_o, r) => !r.modele.definitions["zz-graphe"]);

@@ -1,12 +1,14 @@
 /** Ajouter des pièces existantes à un assemblage (O63) : `assemblage.rattacher`, un seul pas d'annulation. */
 import { useState } from "react";
 import { liaisonsDe, piecesDe, raisonVerrou, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque } from "@parcours/atelier-model";
+import { LOCALE } from "../../../../../lib/i18n";
 import { Icon } from "../../../../../components/Icon";
 import { essayer, nomObjet, texteMorceau } from "./modele";
 import { Alerte, SectionModifiable, type Envoyer } from "./ModifierObjet";
 
 type Piece = Occurrence<"piece-mecanique">;
-const nomEntre = (o: OccurrenceQuelconque) => `« ${texteMorceau(nomObjet(o))} »`;
+/** Le nom n'est jamais traduit : ses guillemets suivent donc la langue ici. */
+const nomEntre = (o: OccurrenceQuelconque) => { const nom = texteMorceau(nomObjet(o)); return LOCALE.startsWith("en") ? `“${nom}”` : `«\u00a0${nom}\u00a0»`; };
 
 export interface PieceDisponible { piece: Piece; assemblage: Occurrence<"assemblage"> | null; liaisons: number; verrouillee: boolean }
 /** Pièces du projet qui ne sont pas dans cet assemblage, avec l'assemblage et les liaisons qu'elles ont déjà. */

@@ -5,7 +5,7 @@ import { Traducteur } from "../../../../../lib/i18n/traduire";
 import { memeContenu, SaisieGardee } from "../../../../../lib/saisie-gardee";
 import { MODIFICATIONS } from "./index";
 import { reprendreDansFiche, repriseDuLot } from "./reprise";
-import { Ecriture, essayer, lirePointsColles, lireSaisie, messageLisible, superposer, type Brouillon, type Champ, type Ligne, type Morceau } from "./modele";
+import { Ecriture, essayer, lirePointsColles, lireSaisie, messageLisible, superposer, type Brouillon, type Champ, type Ligne, type Morceau, lignesPerdues } from "./modele";
 
 const lot = (etat: ModeleAtelier, commands: Commande[]) => appliquerLot(etat, { requestId: "t", baseRevision: 0, contract: CONTRAT_COMMANDES, label: "t", commands }).etat;
 const CSV = (tete: string, l: string) => `${tete};source;edition;page\n${l};Catalogue d'essai;1;p. 1\n`;
@@ -142,6 +142,12 @@ describe("modifier un objet posé (O62)", () => {
     expect(repriseDuLot(autre, { ...lot1, lus: undefined })).toBeNull();
     expect(reprendreDansFiche("essai", autre, lot1)).toBe("p1");
     expect(reprendreDansFiche("essai", autre, lot1), "une saisie qui attend n'est pas remplacée").toBeNull();
+  });
+
+  it("liste changée des deux côtés : seules les lignes de l'autre membre comptent comme perdues", () => {
+    const [p, q, r, ajout] = [1, 2, 3, 4].map((x) => ({ cle: String(x), x: String(x) }));
+    expect(lignesPerdues([p, { ...q, x: "9" }, r], [p, q, r], [p, q, { ...r, x: "7" }, ajout])).toBe(2);
+    expect(lignesPerdues([p, q], [p, q, r], [p, q])).toBe(0);
   });
 
   it("la saisie gardée reconnaît le modèle qu'elle vient d'écrire et suit ensuite une annulation", async () => {
