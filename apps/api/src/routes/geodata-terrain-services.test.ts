@@ -244,6 +244,9 @@ describe("services numériques du terrain (TER-04)", () => {
     const emprise = [sw[0], sw[1], ne[0], ne[1]];
     const demande = await u.post(`${API}/exports`).send({ versionId: a, format: "geotiff", emprise });
     expect(demande.status).toBe(202);
+    // Même demande renvoyée avant la préparation, deux fois à la fois : la même tâche, jamais une seconde.
+    const renvois = await Promise.all([1, 2].map(() => u.post(`${API}/exports`).send({ versionId: a, format: "geotiff", emprise })));
+    expect(renvois.map((r) => [r.status, r.body.id])).toEqual([[202, demande.body.id], [202, demande.body.id]]);
     const geojson = await u.post(`${API}/exports`).send({ versionId: a, format: "courbes-geojson", emprise, equidistance: 20 });
     const dxf = await u.post(`${API}/exports`).send({ versionId: a, format: "courbes-dxf", emprise });
     expect([geojson.status, dxf.status]).toEqual([202, 202]);

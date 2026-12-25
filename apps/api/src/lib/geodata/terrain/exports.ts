@@ -68,11 +68,27 @@ export async function demanderExport(c: PoolClient, versionId: string, demandeur
   } else {
     eq = await equidistanceAdmise(c, versionId, equidistance === undefined || equidistance === null ? null : Number(equidistance));
   }
-  const id = newId("gdte");
-  await c.query("INSERT INTO geodata_terrain_exports (id, demandeur_id, terrain_version_id, format, emprise, equidistance) VALUES ($1, $2, $3, $4, $5, $6)",
-    [id, demandeur, versionId, format, JSON.stringify(emprise), eq]);
-  await c.query("INSERT INTO geodata_journal (acteur_id, action, ressource, resultat, details) VALUES ($1, 'terrain.export.demande', $2, 'succes', $3)", [demandeur, id, JSON.stringify({ versionId, format })]);
-  return { id, equidistance: eq };
+  // Demande répétée (réponse perdue, double envoi) : la tâche encore en attente de la même personne est rendue, au lieu
+  // d'en préparer une seconde identique. Le verrou, par personne, tient la lecture et l'écriture ensemble.
+  await c.query("BEGIN");
+  try {
+    await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`terrain.export:${demandeur}`]);
+    const deja = (await c.query<{ id: string }>(
+      `SELECT id FROM geodata_terrain_exports WHERE demandeur_id = $1 AND terrain_version_id = $2 AND format = $3 AND emprise = $4::jsonb
+          AND equidistance IS NOT DISTINCT FROM $5::float8 AND etat = 'en_attente' AND expire_le > now() ORDER BY cree_le, id LIMIT 1`,
+      [demandeur, versionId, format, JSON.stringify(emprise), eq])).rows[0];
+    const id = deja?.id ?? newId("gdte");
+    if (!deja) {
+      await c.query("INSERT INTO geodata_terrain_exports (id, demandeur_id, terrain_version_id, format, emprise, equidistance) VALUES ($1, $2, $3, $4, $5, $6)",
+        [id, demandeur, versionId, format, JSON.stringify(emprise), eq]);
+      await c.query("INSERT INTO geodata_journal (acteur_id, action, ressource, resultat, details) VALUES ($1, 'terrain.export.demande', $2, 'succes', $3)", [demandeur, id, JSON.stringify({ versionId, format })]);
+    }
+    await c.query("COMMIT");
+    return { id, equidistance: eq };
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  }
 }
 
 function metaCourbes(s: SourceTerrain, eq: number, crs: string): MetadonneesCourbes {
