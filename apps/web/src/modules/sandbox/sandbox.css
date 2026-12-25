@@ -11684,3 +11684,16 @@
     max-height: calc(100% - var(--volet-h, 10rem) - var(--barres-h, 0px) - 2 * 54px - 1.5rem - 39px - 8.5rem);
   }
 }
+/* Navigateur : une ligne sans enfant garde la place du bouton « déplier », sans montrer de carré vide. */
+.sandbox-planche .planche-navigateur .planche-deplier:has(> span:empty) {
+  visibility: hidden;
+}
+@media (max-width: 760px) {
+  /* Panneau étroit : cette place revient au nom. */
+  .sandbox-planche .planche-navigateur .planche-deplier:has(> span:empty) {
+    display: none;
+  }
+  .sandbox-planche .planche-navigateur li > .planche-ligne-choix {
+    padding-inline: 0.25rem;
+  }
+}
