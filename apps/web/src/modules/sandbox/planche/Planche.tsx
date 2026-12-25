@@ -10887,11 +10887,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           : { unite, repere: t(choix === "source" ? "planche.echange.repere.source" : "planche.echange.repere.modele"), origine: null };
     const fichier = `${nom}.${formatExport}`;
     // IfcSite part sans latitude, longitude ni altitude : c'est dit. En coordonnées projetées, le repère écrit situe déjà le dessin.
-    const positionSite: PositionSiteExport | null = formatExport !== "ifc" || (choix === "projete" && pb) ? null : pb || m.annotations?.reglages?.emplacement ? "non-ecrite" : estInvite(sessionUiRef.current) ? "non-transmise" : "non-saisie";
+    const positionSite: PositionSiteExport | null = formatExport !== "ifc" || (choix === "projete" && pb) ? null : pb || m.annotations?.reglages?.emplacement ? "non-ecrite" : estInvite(sessionUi) ? "non-transmise" : "non-saisie";
     const repereRapport = ecrit.origine ? `${ecrit.repere} (origine ${ecrit.origine})` : ecrit.repere;
     return { nonAffiches, motif: null, ecrit, gltf, prevu: rapportExport(formatExport, fichier, r, p.omis, horodatage(), { unite: ecrit.unite, repere: g ? `${repereRapport}, tourné Y vers le haut (glTF)` : repereRapport, ...(positionSite ? { positionSite } : {}) }, pieceEmise(m)), contenu, fichier } as const;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [panneau, hist.present.modele, formatExport, ui.coordonneesExport, inclureMasques, balisesIncluses, histContexte, referenceNiveaux, nomCourant]);
+  }, [panneau, hist.present.modele, formatExport, ui.coordonneesExport, inclureMasques, balisesIncluses, histContexte, referenceNiveaux, nomCourant, sessionUi]);
   const exporterEchange = () => {
     const x = exportPrepare;
     if (!x || !x.contenu || !x.prevu || !x.ecrit) return;

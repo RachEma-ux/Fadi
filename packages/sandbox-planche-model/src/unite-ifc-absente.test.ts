@@ -83,4 +83,12 @@ describe("IFC sans unité de longueur : rien n'est supposé", () => {
     expect(() => lireMaillages("ifc", u)).toThrow(ErreurImport);
     expect(lireIfcStructure(u).uniteNonLue).toBe("illisible");
   });
+  it("une unité convertie qui se cite elle-même est illisible, sans erreur technique", () => {
+    const u = unite("IFCCONVERSIONBASEDUNIT(#900001,.LENGTHUNIT.,'FOOT',#900002)");
+    const id = /#(\d+)=IFCCONVERSIONBASEDUNIT/.exec(u)![1];
+    const boucle = u.replace("ENDSEC;\nEND-ISO", `#900001=IFCDIMENSIONALEXPONENTS(1,0,0,0,0,0,0);\n#900002=IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(0.3048),#${id});\nENDSEC;\nEND-ISO`);
+    expect(lireIfcStructure(boucle).uniteNonLue).toBe("illisible");
+    expect(code(() => lireIfcComplet(boucle))).toBe("unite");
+    expect(code(() => lireMaillages("ifc", boucle))).toBe("unite");
+  });
 });

@@ -218,7 +218,7 @@ await panneau("echange-export").waitFor();
 check("Fichier > Exporter > OBJ ouvre « Exporter » (format OBJ)", (await racine.locator("[data-planche-echange-format]").inputValue()) === "obj");
 check("unité et repère écrits annoncés : mètre, repère de la Planche", (await racine.locator("[data-planche-echange-unite]").textContent()) === "mètre" && (await racine.locator("[data-planche-echange-repere]").textContent()) === "Repère de la Planche");
 await racine.locator("[data-planche-echange-format]").selectOption("ifc");
-check("IFC : position du site non saisie, dite avant l'export ; rien de tel en OBJ", (await racine.locator("[data-planche-echange-position]").getAttribute("data-planche-echange-position")) === "non-saisie");
+check("IFC : position du site non saisie, dite avant l'export", (await racine.locator("[data-planche-echange-position]").getAttribute("data-planche-echange-position")) === "non-saisie");
 await racine.locator("[data-planche-echange-format]").selectOption("obj");
 check("OBJ : aucune ligne de position", (await racine.locator("[data-planche-echange-position]").count()) === 0);
 check("objet masqué déclaré : « Inclure 1 objet masqué « Immeuble » »", ((await racine.locator("[data-planche-echange-masques]").locator("xpath=..").textContent()) ?? "").includes("Immeuble"));

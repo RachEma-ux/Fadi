@@ -240,7 +240,7 @@ check("Ctrl+Maj+Espace puis U ouvre « IFC structuré », IFC4 par défaut", (aw
 const classes = (await exp.locator("[data-planche-ifc-classes]").textContent()) ?? "";
 check("classes écrites : 2 niveaux, IfcSlab, IfcWall, classe importée", classes.includes("2 niveau(x)") && classes.includes("IfcSlab") && classes.includes("IfcWall") && classes.includes("2 objet(s) réexporté(s)"), classes);
 const georefTexte = ((await exp.locator("[data-planche-ifc-georef-texte]").textContent()) ?? "").replace(/[\u202f\u00a0]/g, " ");
-check("géoréférencement : EPSG:2056 · E 2 600 120,000 · H 432,15 m avec son système vertical", georefTexte.includes("E 2 600 120,000") && georefTexte.includes("H\u00a0432,15\u00a0m (LN02") && (await exp.locator("[data-planche-ifc-georef]").isChecked()), georefTexte);
+check("géoréférencement : EPSG:2056 · E 2 600 120,000 · H 432,15 m avec son système vertical", georefTexte.includes("E 2 600 120,000") && georefTexte.includes("H 432,15 m (LN02") && (await exp.locator("[data-planche-ifc-georef]").isChecked()), georefTexte);
 await deuxTemps("Shift+K");
 await page.waitForFunction(() => (document.querySelector("[data-planche-ifc-constats]")?.getAttribute("data-planche-ifc-constats") ?? "") !== "");
 const constats = (await exp.locator("[data-planche-ifc-constats]").getAttribute("data-planche-ifc-constats")) ?? "";

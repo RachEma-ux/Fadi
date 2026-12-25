@@ -5383,7 +5383,12 @@
 .sandbox-planche .planche-panneau[data-planche-panneau="import-ifc"] .canevas-fermer {
   flex: none;
 }
-/* Imports IFC : le titre s'aligne sur le contenu, il ne touche pas le bord. */
+/* Imports IFC : le titre s'aligne sur le contenu, il ne touche pas le bord ; la croix reste à droite. */
+.sandbox-planche .planche-panneau[data-planche-panneau="echange-import"] .canevas-panneau-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
 .sandbox-planche .planche-panneau[data-planche-panneau="echange-import"] .canevas-panneau-tete,
 .sandbox-planche .planche-panneau[data-planche-panneau="import-ifc"] .canevas-panneau-tete {
   padding-left: 0.6rem;

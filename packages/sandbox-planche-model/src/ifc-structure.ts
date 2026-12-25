@@ -246,7 +246,8 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   // Unité de longueur du projet : celle de IfcProject.UnitsInContext (les unités propres à un repère cartographique,
   // IfcProjectedCRS.MapUnit, n'y entrent pas) ; à défaut d'affectation, la dernière unité de longueur du fichier.
   // Sans unité lisible, rien n'est supposé : l'unité est à choisir (`metresParUnite`). SI (préfixe) ou unité convertie (pied, pouce).
-  const facteurUnite = (u: EntiteIfcStep): number | null => {
+  const facteurUnite = (u: EntiteIfcStep, vues: ReadonlySet<number> = new Set()): number | null => {
+    if (vues.has(u.id)) return null;
     if (u.type === "IFCSIUNIT") {
       if (enumDe(u.args[1]) !== "LENGTHUNIT" || enumDe(u.args[3]) !== "METRE") return null;
       const pre = enumDe(u.args[2]);
@@ -257,7 +258,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
       const mesure = get(refDe(u.args[3]));
       const v = nombreDe(mesure?.args[0]);
       const base = get(refDe(mesure?.args[1]));
-      const metres = base ? facteurUnite(base) : null;
+      const metres = base ? facteurUnite(base, new Set([...vues, u.id])) : null;
       return v !== null && v > 0 && metres !== null ? v * metres : null;
     }
     return null;
