@@ -8,6 +8,8 @@
  *   « Vue d'ensemble » ; Échap rend la Planche sans rien y écrire ;
  * - une maison importée au nord déclaré : « Façade sud, Porte d'entrée » à l'arrivée, la baie du séjour et ses dimensions
  *   dans le séjour, jamais l'une dans le plan de l'autre ; ordinateur et téléphone, français et anglais ;
+ * - une étiquette se touche, ou s'atteint par Tab puis Entrée : la fiche ne dit que ce que la présentation publiée porte ; une
+ *   autre étiquette la change, un autre plan la ferme, Échap la ferme d'abord, puis seulement le lecteur (PLA-366) ;
  * - « Explorer » (E) : la caméra part d'où elle est, tourne à la souris et au clavier pendant que le récit attend ; Échap puis
  *   « Reprendre la présentation » ramènent exactement au récit, sans fermer le lecteur (PLA-368) ;
  * - écran de téléphone (390 × 844) : version allégée, boutons et points sans texte ; aucune erreur JavaScript.
@@ -433,6 +435,13 @@ const allerPlan = async (n) => {
 };
 await page.setViewportSize({ width: 1280, height: 800 });
 await importer();
+const fiche = lecteur.locator("[data-planche-lecteur-fiche]");
+const ficheLue = async () => ((await fiche.count()) ? (await fiche.textContent()) : "").replace(/\s+/g, " ").trim();
+// Les murs de cette maison n'ont pas de niveau : la ligne n'apparaît pas.
+const FICHES = {
+  fr: { entree: /^EntréePorte d'entréeRepère\S+Largeur0,90 mHauteur2,10 mFaçadeSud$/, local: /^LocalSéjourNuméro0\.01NiveauRDCSurface45,0 m²$/, baie: /^BaieFenêtreRepère\S+Largeur1,20 mHauteur1,00 mLocalSéjour$/ },
+  en: { entree: /^EntranceFront doorMark\S+Width0\.90 mHeight2\.10 mFaçadeSouth$/, local: /^RoomSéjourNumber0\.01LevelRDCArea45\.0 m²$/, baie: /^OpeningWindowMark\S+Width1\.20 mHeight1\.00 mRoomSéjour$/ },
+};
 for (const [langue, facade, porte, baie] of [["fr", "FAÇADE SUD", "Porte d'entrée", ["BAIE 1,20 × 1,00 m"]], ["en", "SOUTH FAÇADE", "Front door", ["WINDOW 1.20 × 1.00 m"]]]) {
   if (langue === "en") {
     await page.evaluate(() => localStorage.setItem("fadi.langue", "en"));
@@ -448,6 +457,11 @@ for (const [langue, facade, porte, baie] of [["fr", "FAÇADE SUD", "Porte d'entr
     check(`${langue}, ${largeur} px : arrivée, façade et porte d'entrée étiquetées, pas la baie`, (await objet("entree").isVisible()) && entree === `${facade} ${porte}` && (await visibles("baie")).length === 0, entree);
     check(`${langue}, ${largeur} px : arrivée, aucune étiquette sur un autre texte`, (await contacts()).length === 0, (await contacts()).join(" ; "));
     await page.screenshot({ path: `${OUT}/4-objets-arrivee-${langue}-${largeur}.png` });
+    await objet("entree").click();
+    check(`${langue}, ${largeur} px : la porte d'entrée touchée ouvre sa fiche`, FICHES[langue].entree.test(await ficheLue()), await ficheLue());
+    await page.keyboard.press("ArrowRight");
+    await page.locator("[data-planche-lecteur-plan='2']").waitFor();
+    check(`${langue}, ${largeur} px : un autre plan ferme la fiche`, (await fiche.count()) === 0);
     await allerPlan(3);
     // La grande baie, au sud, est coupée par le bord de l'écran : elle n'est pas étiquetée.
     const dimensions = await visibles("baie");
@@ -456,6 +470,30 @@ for (const [langue, facade, porte, baie] of [["fr", "FAÇADE SUD", "Porte d'entr
     check(`${langue}, ${largeur} px : aucune étiquette coupée par le bord`, coupees.length === 0, coupees.join(" ; "));
     check(`${langue}, ${largeur} px : séjour, aucune étiquette sur un autre texte`, (await contacts()).length === 0, (await contacts()).join(" ; "));
     await page.screenshot({ path: `${OUT}/5-objets-sejour-${langue}-${largeur}.png` });
+    const local = lecteur.locator("[data-planche-lecteur-etiquette='0.01']"), fenetre = lecteur.locator("[data-planche-lecteur-objet^='baie:']:visible").first();
+    await local.focus();
+    await page.keyboard.press("Tab");
+    check(`${langue}, ${largeur} px : Tab passe d'une étiquette visible à la suivante`, await fenetre.evaluate((x) => x === document.activeElement));
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Enter");
+    await fiche.waitFor();
+    await page.waitForTimeout(600);
+    check(`${langue}, ${largeur} px : Entrée ouvre la fiche du local`, FICHES[langue].local.test(await ficheLue()), await ficheLue());
+    check(`${langue}, ${largeur} px : la fiche est annoncée`, /0\.01/.test((await lecteur.locator("[data-planche-lecteur-annonce][role='status']").textContent()) ?? ""));
+    check(`${langue}, ${largeur} px : fiche ouverte, aucune étiquette sur un autre texte`, (await contacts()).length === 0, (await contacts()).join(" ; "));
+    const croix = await lecteur.locator("[data-planche-lecteur-fiche-fermer]").boundingBox();
+    check(`${langue}, ${largeur} px : la croix fait 44 px`, croix.width >= 44 && croix.height >= 44);
+    await page.screenshot({ path: `${OUT}/6-fiche-local-${langue}-${largeur}.png` });
+    if (await fenetre.isVisible()) {
+      await fenetre.click();
+      check(`${langue}, ${largeur} px : une autre étiquette change la fiche`, FICHES[langue].baie.test(await ficheLue()), await ficheLue());
+      await page.screenshot({ path: `${OUT}/7-fiche-baie-${langue}-${largeur}.png` });
+    } else check(`${langue}, ${largeur} px : la baie reste touchable à côté de la fiche`, false);
+    await page.keyboard.press("Escape");
+    check(`${langue}, ${largeur} px : Échap ferme la fiche, pas la présentation`, (await fiche.count()) === 0 && (await lecteur.count()) === 1);
+    await local.click();
+    await lecteur.locator("[data-planche-lecteur-fiche-fermer]").click();
+    check(`${langue}, ${largeur} px : la croix ferme la fiche et rend la main à l'étiquette`, (await fiche.count()) === 0 && (await local.evaluate((x) => x === document.activeElement)));
     await lecteur.locator("[data-planche-lecteur-quitter]").click();
     await lecteur.waitFor({ state: "detached" });
   }
