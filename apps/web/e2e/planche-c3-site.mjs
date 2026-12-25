@@ -5,12 +5,17 @@ import { build } from "esbuild";
 import { chromium } from "playwright";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+
+const OUT = process.env.OUT ?? "/tmp/planche-c3-site";
+mkdirSync(OUT, { recursive: true });
 
 const { outputFiles } = await build({
   absWorkingDir: fileURLToPath(new URL("../", import.meta.url)),
   stdin: { resolveDir: fileURLToPath(new URL("../src/", import.meta.url)), loader: "tsx", contents: `
     import { createRoot } from "react-dom/client";
     import SandboxPlanche from "./modules/sandbox/SandboxPlanche";
+    import "./style.css";
     import "./modules/sandbox/sandbox.css";
     import { LANGUE } from "./lib/i18n";
     import { Traducteur } from "./lib/i18n/traduire";
@@ -34,8 +39,8 @@ const { outputFiles } = await build({
 });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args:["--enable-unsafe-swiftshader"] });
 try {
-  for (const [width, langue] of [[1280,"fr"], [390,"en"]]) for(const sansSite of [true,false]) {
-    const page = await browser.newPage({ viewport: { width, height: 844 } });
+  for (const [width, langue] of [[1280,"fr"], [390,"en"], ...(process.env.QUATRE_VUES ? [[1280,"en"], [390,"fr"]] : [])]) for(const sansSite of [true,false]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 2 });
     const erreurs = [];
     page.on("pageerror", e => { console.error(e.message); erreurs.push(e.message); });
     await page.addInitScript(l => localStorage.setItem("fadi.langue",l),langue);
@@ -123,6 +128,51 @@ try {
       const valeurs=site.parcelle.vertices.flat().map(String);
       for(const [i,v] of valeurs.entries()) await champs.nth(i).fill(v);
       const tracer=manuel.locator(".est-principal");
+      // Coller un tableau : refus avec le numéro de ligne sans rien changer, puis remplacement et export relisible.
+      await manuel.locator("[data-section-pliable='limite-coller'] > summary").click();
+      const zone=manuel.locator("[data-c3-coller]");
+      await zone.fill("S1;500000;300000\nS2;500008\nS3;500008;300003");
+      await manuel.locator("[data-c3-coller-valider]").click();
+      assert.match(await manuel.getByRole("alert").innerText(),langue==="fr"?/Ligne 2 : coordonnée illisible/:/Line 2: unreadable coordinate/);
+      assert.deepEqual(await champs.evaluateAll(elements=>elements.map(e=>e.value)),valeurs);
+      await zone.fill("N°\tE\tN\nS1\t500 000,00\t300 000,00\nS2\t500008\t300000\nS3\t500008\t300003\nS4\t500000\t300003");
+      await manuel.locator("[data-c3-coller-valider]").click();
+      await manuel.getByRole("status").waitFor();
+      assert.deepEqual(await manuel.locator("tbody td:first-child").allTextContents(),["S1","S2","S3","S4"]);
+      assert.ok(await tracer.isEnabled());
+      for (const b of ["[data-c3-coller-valider]","[data-c3-coller-annuler]","[data-c3-sommets-csv]"]) assert.equal(await manuel.locator(`${b} svg[data-picto]`).count(),1,b);
+      await manuel.locator("[data-c3-coller]").scrollIntoViewIfNeeded();
+      await page.screenshot({path:`${OUT}/coller-${width}-${langue}.png`});
+      // Un seul geste rend les anciens sommets.
+      await manuel.locator("[data-c3-coller-annuler]").click();
+      assert.deepEqual(await champs.evaluateAll(elements=>elements.map(e=>e.value)),valeurs);
+      assert.deepEqual(await manuel.locator("tbody td:first-child").allTextContents(),["1","2","3","4"]);
+      // Est et Nord échangés : averti, jamais corrigé.
+      assert.equal(await manuel.locator("[data-c3-loin]").count(),0);
+      await zone.fill("S1;300000;500000\nS2;300000;500008\nS3;300003;500008\nS4;300003;500000");
+      await manuel.locator("[data-c3-coller-valider]").click();
+      assert.match(await manuel.locator("[data-c3-loin]").innerText(),langue==="fr"?/Est et Nord semblent échangés/:/East and North seem to be swapped/);
+      assert.equal(await champs.first().inputValue(),"300000");
+      await zone.fill("S1;500000,00;300000,00\nS2;500008;300000\nS3;500008;300003\nS4;500000;300003");
+      await manuel.locator("[data-c3-coller-valider]").click();
+      assert.equal(await manuel.locator("[data-c3-loin]").count(),0);
+      assert.match(await manuel.locator("[data-c3-systeme]").innerText(),/EPSG:26191/);
+      // Pas de serveur ici : aucun droit d'export n'est dit, aucun fichier. L'export accordé et refusé se joue sur l'API
+      // réelle (planche-limite-export.mjs).
+      const csvBouton=manuel.locator("[data-c3-sommets-csv]");
+      let fichiers=0; page.on("download",()=>{ fichiers++; });
+      await csvBouton.click();
+      assert.match(await manuel.getByRole("alert").innerText(),langue==="fr"?/n’a pas confirmé le droit d’export/:/has not confirmed the export right/);
+      assert.equal(fichiers,0);
+      await manuel.locator("[data-section-pliable='limite-coller'] > summary").click();
+      await tracer.click();
+      await page.waitForFunction(()=>Object.values(window.fadiPlanche.modele().racine.occurrences).some(o=>o.donnees?.["limite-cadastrale"]?.aire===24));
+      await csvBouton.scrollIntoViewIfNeeded();
+      await page.screenshot({path:`${OUT}/limite-${width}-${langue}.png`});
+      await vue.focus();
+      await page.keyboard.press("Control+z");
+      await page.waitForFunction(()=>Object.keys(window.fadiPlanche.modele().racine.occurrences).length===0);
+      for(const [i,v] of valeurs.entries()) await champs.nth(i).fill(v);
       assert.ok(await tracer.isEnabled());
       await vue.focus();
       await page.keyboard.press("Control+z");

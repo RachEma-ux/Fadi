@@ -26,6 +26,8 @@ import type { Vec3 } from "../vecteur.js";
 export interface Rayon {
   readonly origine: Vec3;
   readonly direction: Vec3;
+  /** Projection parallèle : toutes les lignes de vue ont cette direction. Absent : elles partent toutes de l'origine. */
+  readonly parallele?: true;
 }
 
 export type Touche =

@@ -66,6 +66,17 @@ export async function lirePlancheServeur(id: string): Promise<(PlancheServeur & 
   return fiche && modele ? { ...fiche, modele } : null;
 }
 
+/**
+ * Droit de sortir la position de cette Planche dans un fichier (`null` : le serveur n'a pas répondu, ou ne garde pas encore
+ * cette Planche). Rien ne sort sans un oui.
+ */
+export async function positionExportable(id: string): Promise<boolean | null> {
+  const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}/position-exportable`);
+  if (!r?.ok) return null;
+  const c = (await r.json().catch(() => null)) as { accordee?: unknown } | null;
+  return typeof c?.accordee === "boolean" ? c.accordee : null;
+}
+
 /** Envoie un enregistrement fait sur `versionBase` (0 = absente du serveur). */
 export async function envoyerPlanche(id: string, nom: string, modele: Modele, versionBase: number, operations: readonly OperationDeclaree[]): Promise<IssueEnvoi> {
   // Un seul texte : contrôlé tel que le serveur le relira, puis envoyé tel quel (le dessin n'est sérialisé qu'une fois).

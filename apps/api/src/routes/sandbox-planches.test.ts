@@ -8,7 +8,7 @@ import { creerFeuille, poserRevision, preparerEmissionC5, ajouterRectangle, cont
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
-import { partager } from "../test-helpers/partage.js";
+import { exportAccordeEnBase, partager, partagerEnBase } from "../test-helpers/partage.js";
 import { inscrire } from "../test-helpers/inscription.js";
 
 const app = createApp();
@@ -194,5 +194,30 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     // Retirés avec la Planche.
     expect((await a.delete("/sandbox/planches/p1?version=1")).status).toBe(204);
     expect((await pool.query("SELECT 1 FROM sandbox_planches_jalons UNION ALL SELECT 1 FROM sandbox_planches_versions")).rowCount).toBe(0);
+  });
+
+  it("la position ne sort qu'avec le droit d'export sur chaque projet où le compte a rattaché sa Planche", async () => {
+    const a = await compte("exportable-a@example.com"), b = await compte("exportable-b@example.com");
+    const url = "/sandbox/planches/p1/position-exportable";
+    const dit = async () => (await a.get(url).expect(200)).body;
+    await request(app).get(url).expect(401);
+    await a.get(url).expect(404);
+    await a.put("/sandbox/planches/p1").send({ nom: "Plan", modele: dessin(), versionBase: 0, operations: [] });
+    expect(await dit()).toEqual({ accordee: true });
+    await b.get(url).expect(404);
+    const moi = (await pool.query<{ id: string }>("SELECT id FROM users WHERE email = 'exportable-a@example.com'")).rows[0]!.id;
+    const [sien, autre] = [(await a.post("/projects").send({ name: "Le sien" })).body.id as string, (await b.post("/projects").send({ name: "D'un autre" })).body.id as string];
+    await partagerEnBase(autre, moi, "editeur");
+    for (const p of [sien, autre]) await a.post(`/projects/${p}/contenus`).send({ genre: "planche", cible: "p1" }).expect(204);
+    expect(await dit()).toEqual({ accordee: true });
+    // Un seul projet sans export suffit à refuser ; le droit accordé, puis le rattachement retiré, rouvrent.
+    await partagerEnBase(autre, moi, "lecteur");
+    expect(await dit()).toEqual({ accordee: false });
+    await exportAccordeEnBase(autre, moi, true);
+    expect(await dit()).toEqual({ accordee: true });
+    await exportAccordeEnBase(autre, moi, false);
+    const lien = (await pool.query<{ id: string }>("SELECT id FROM projets_contenus WHERE projet_id = $1", [autre])).rows[0]!.id;
+    await a.delete(`/projects/${autre}/contenus/${lien}`).expect(204);
+    expect(await dit()).toEqual({ accordee: true });
   });
 });

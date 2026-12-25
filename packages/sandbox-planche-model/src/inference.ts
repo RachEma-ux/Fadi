@@ -420,7 +420,7 @@ function contientPoint(f: FaceVisible, p: Vec3): boolean {
 }
 
 /** Face la plus proche touchée par le rayon (ou contenant le point à TOL près). */
-function faceTouchee(e: EntreeInference): { face: FaceVisible; point: Vec3 } | undefined {
+export function faceTouchee(e: Pick<EntreeInference, "rayon" | "point" | "tolerance" | "geometrie">): { face: FaceVisible; point: Vec3 } | undefined {
   let meilleur: { face: FaceVisible; point: Vec3; t: number } | undefined;
   for (const f of e.geometrie.faces) {
     const p0 = f.exterieur[0];
@@ -462,7 +462,7 @@ function pointBrut(e: EntreeInference, axes: AxesModele): Vec3 {
   return r.origine;
 }
 
-function construire(
+export function construire(
   type: TypeInference,
   point: Vec3,
   options: { entite?: Id; normale?: Vec3; dansObjet?: boolean; direction?: Vec3; origineLigne?: Vec3; libelle?: Libelle; verrouillee?: boolean; couleur?: string } = {},

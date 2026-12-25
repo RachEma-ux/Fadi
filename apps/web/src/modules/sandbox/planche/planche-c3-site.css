@@ -36,3 +36,16 @@
 .planche-c3 .planche-c3-zones ul { margin: 0; padding: 0; list-style: none; }
 .planche-c3 .planche-c3-zones li { padding: 4px 0; }
 .planche-c3 .planche-c3-zones li > * { display: block; text-align: left; }
+.planche-c3 table.c3-hauteurs th:first-child:has(+ th + th:last-child) { width: 38%; }
+.planche-c3 .c3-hauteurs td:first-child { padding: 0; }
+.planche-c3 .c3-hauteurs td button { justify-content: flex-start; margin: 0; padding: 5px; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
+.planche-c3 .c3-hauteurs tr[aria-current] td { background: var(--plan-grille); }
+.planche-c3 .c3-hauteurs .c3-non-evalue { color: var(--atelier-encre); font-weight: bold; }
+.planche-c3 .c3-hauteurs .c3-valeur { color: var(--atelier-encre); font-size: .9rem; font-weight: bold; }
+.c3-programme section label { display: block; margin-top: 12px; }
+.c3-programme section label > input, .c3-programme section label > select { display: block; margin-top: 4px; }
+.c3-programme .planche-section-corps > div { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--atelier-ligne); }
+.c3-programme .planche-section-corps > div span { text-align: right; }
+.planche-c3 .planche-section-resume { flex-wrap: nowrap; white-space: normal; }
+.planche-c3 .planche-section-resume > span { flex: 1; min-width: 0; }
+.planche-c3 textarea { box-sizing: border-box; display: block; width: 100%; margin-top: 4px; padding: 6px; resize: vertical; font: inherit; }

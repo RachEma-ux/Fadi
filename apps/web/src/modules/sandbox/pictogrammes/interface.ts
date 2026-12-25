@@ -100,6 +100,9 @@ export const ICONES_INTERFACE = {
   contexteJeu: "stack-2",
   contexteLireJeu: "file-import",
   contexteRelireJeu: "refresh",
+  // Cas 4, C3.3 : tableau des sommets d'une limite.
+  sommetsRemplacer: "replace",
+  sommetsExporter: "file-type-csv",
   couchePrete: "circle-check",
   coucheDepassement: "alert-triangle",
   coucheNonEvaluee: "circle-dashed",

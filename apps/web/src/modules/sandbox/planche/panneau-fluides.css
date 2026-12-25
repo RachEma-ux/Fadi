@@ -9,6 +9,8 @@
 .fadi-fluides .planche-section-pliable { margin:0; }
 .fadi-fluides .planche-section-corps article { border-bottom:0; }
 .fadi-fluides article { border-block:1px solid var(--atelier-ligne); padding-block:.6rem; }
+.fadi-fluides > [data-fluides-declarer] { display:block; }
+.fadi-fluides article + article { border-top:0; }
 .fadi-fluides article > svg { width:100%; display:block; }
 .fadi-fluides i { display:inline-block; width:.8rem; height:.8rem; border-radius:2px; }
 .fadi-fluides p { margin:.25rem 0; }

@@ -23,6 +23,7 @@ const ROUTES: Readonly<Record<string, string | Controle>> = {
   "GET /studio/api/planches/mises-a-jour": "ne rend que les fiches des Planches du compte",
   "POST /studio/api/planches/:id/mise-a-jour/apercu": EXPORT,
   "POST /studio/api/planches/:id/mise-a-jour": EXPORT,
+  "GET /sandbox/planches/:id/position-exportable": "ne rend que oui ou non : le droit d'export de ce compte sur ses projets",
   "GET /studio05/api/studies/:id/rattachement": controle("projetCode projetNom", "identiteDeProjet"),
   "PUT /studio05/api/studies/:id/rattachement": "rend l'identifiant reçu",
   "POST /studio05/api/studies/:id/publications": "étude du compte, composée de ses propres données GeoData",

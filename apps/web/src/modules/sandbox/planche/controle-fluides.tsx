@@ -35,6 +35,7 @@ function NomReseau({ r }: { r: ReseauFluide }) {
 
 const LIBELLES = {
   "port-libre": "planche.fluides.controle.libre",
+  "port-hors-composant": "planche.fluides.controle.horsComposant",
   "sections-differentes": "planche.fluides.controle.ecart",
   "altitudes-differentes": "planche.fluides.controle.altitudes",
   "altitude-inconnue": "planche.fluides.controle.altitudeAbsente",
@@ -50,7 +51,7 @@ const LIBELLES = {
 } as const;
 type ConstatControle = ReturnType<typeof controleFluides>[number];
 /** Écarts constatés, signalés section pliée ; un contrôle qui n'a pas pu se faire n'est pas un écart. */
-const ECARTS: ReadonlySet<ConstatControle["genre"]> = new Set(["sections-differentes", "altitudes-differentes", "raccord-incomplet", "contre-pente", "traversee"]);
+const ECARTS: ReadonlySet<ConstatControle["genre"]> = new Set(["port-hors-composant", "sections-differentes", "altitudes-differentes", "raccord-incomplet", "contre-pente", "traversee"]);
 
 function Constat({ c, modele, f, rangs, cadrer }: {
   c: ConstatControle; modele: Modele; f: Fluides; rangs: ReturnType<typeof rangsFluides>; cadrer: (points: readonly Point[]) => void;
@@ -71,6 +72,7 @@ function Constat({ c, modele, f, rangs, cadrer }: {
       nom: a.conduit === null ? t("planche.fluides.controle.port") : t("planche.fluides.nom.conduit", { n: String(rangs.conduits.get(a.conduit) ?? "") }),
       valeur: a.z === null ? t("planche.fluides.controle.coteInconnue") : longueur(a.z),
     })));
+    if (c.genre === "port-hors-composant") details.push(t("planche.fluides.controle.horsComposantAide"));
     if (c.genre === "raccord-incomplet") details.push(t(c.conduits === 0 ? "planche.fluides.controle.incomplet0"
       : c.conduits === 1 ? "planche.fluides.controle.incomplet1" : "planche.fluides.controle.incomplet2"));
     if (c.genre === "sections-differentes") details.push(...new Set(c.sections.map(section)));

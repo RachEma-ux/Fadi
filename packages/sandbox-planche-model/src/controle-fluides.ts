@@ -11,12 +11,16 @@ import { bilanFluides, type SectionFluide, type Fluides, type BoutFluide } from 
 
 import { positionBout, traceConduit } from "./trace-conduits.js";
 import { fluidesDuModele } from "./commandes-fluides.js";
+import { portsHorsComposant } from "./port-composant.js";
 
 const FACETTES_TUYAU = 48;
 
-function facesFluides(f: Fluides) {
+/** Faces des conduits à leur section saisie, et conduits que la saisie ne permet pas de placer. Un conduit est nommé par `chemin[0]`. */
+export function facesFluides(f: Fluides) {
   const faces: FacePlacee[] = [];
   const nonEvalues: string[] = [];
+  /** Faces de chaque tronçon droit, qui forme un volume fermé. */
+  const troncons: { readonly conduit: string; readonly faces: readonly FacePlacee[] }[] = [];
   const fleches = new Map<string, number>();
   for (const c of f.conduits) {
     const points = traceConduit(f, c).chemin;
@@ -47,15 +51,17 @@ function facesFluides(f: Fluides) {
         : [[1,1], [-1,1], [-1,-1], [1,-1]] as const;
       const section = (point: Vec3) => contour.map(([x,y]) => add(point, add(scale(largeur,x*l/2000), scale(hauteur,y*h/2000))));
       const u = section(debut), v = section(fin);
+      const debutTroncon = faces.length;
       face([...u].reverse());
       face(v);
       for (let j = 0; j < u.length; ++j) {
         const k = (j + 1) % u.length;
         face([u[j]!, u[k]!, v[k]!, v[j]!]);
       }
+      troncons.push({ conduit: c.id, faces: faces.slice(debutTroncon) });
     }
   }
-  return { faces, nonEvalues, fleches };
+  return { faces, troncons, nonEvalues, fleches };
 }
 
 // Le noyau ne retient que les traversées franches. Pour les autres couples,
@@ -160,7 +166,7 @@ const ECART_ALTITUDE = 0.001;
 type Controle =
   | { genre: "altitudes-differentes" | "altitude-inconnue"; bout: BoutFluide; altitudes: AltitudeRaccord[] }
   | { genre: "raccord-incomplet"; bout: BoutFluide; conduits: number }
-  | { genre: "port-libre"; bout: BoutFluide }
+  | { genre: "port-libre" | "port-hors-composant"; bout: BoutFluide }
   | { genre: "sections-differentes" | "section-inconnue"; bout: BoutFluide; sections: SectionFluide[] }
   | { genre: "contre-pente" | "pente-inconnue" | "geometrie-incomplete"; conduit: string }
   | { genre: "traversee" | "contact-ambigu"; conduit: string; porteur: string }
@@ -201,6 +207,7 @@ export function controleFluides(m: Modele) {
     }
     if (ecoulement.has(c.reseau) && c.pente === null) constats.push({ genre: "pente-inconnue", conduit: c.id });
   }
+  for (const bout of portsHorsComposant(m)) constats.push({ genre: "port-hors-composant", bout });
   for (const constat of bilan.constats) {
     if (constat.genre === "port-libre") constats.push({ genre: constat.genre, bout: constat });
     else if (constat.genre === "sections-differentes") {
