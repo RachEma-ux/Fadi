@@ -29,6 +29,13 @@ describe("repères de niveau", () => {
     expect(places.map((p) => [p.rang, p.x, p.y, p.trait])).toEqual(r.map((x, i) => [i, 400, x.coins[0]!.y - 20, null]));
   });
 
+  it("coin sous la palette de gauche : le repère glisse sur son niveau, puis part avec lui", () => {
+    const x = (x0: number, x1: number) => { const r = niveaux(3, 40, x0, x1); return placer(r, choisirPile(r, zone, null)).places.map((p) => p.x); };
+    expect(x(20, 600)).toEqual([60, 60, 60]);
+    expect(x(-300, 130)).toEqual([30, 30, 30]);
+    expect(x(-300, -50)).toEqual([-150, -150, -150]);
+  });
+
   it("gêne : écartés dans l'ordre, à gauche du dessin, le trait finit au coin du niveau", () => {
     const r = niveaux(6, 10);
     const pile = choisirPile(r, zone, null);

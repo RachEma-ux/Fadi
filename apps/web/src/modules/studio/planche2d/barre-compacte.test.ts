@@ -117,10 +117,14 @@ describe("Barre compacte — clavier et menus", () => {
   });
 
   it("menu sous son bouton, ramené dans la fenêtre, hauteur bornée", () => {
-    expect(placementMenu({ left: 100, bottom: 50 }, 240, { largeur: 1440, hauteur: 1000 })).toEqual({ left: 100, top: 54, hauteurMax: 938 });
-    expect(placementMenu({ left: 300, bottom: 50 }, 240, { largeur: 390, hauteur: 844 }).left).toBe(142);
-    expect(placementMenu({ left: -20, bottom: 50 }, 240, { largeur: 390, hauteur: 844 }).left).toBe(8);
-    expect(placementMenu({ left: 10, bottom: 800 }, 240, { largeur: 390, hauteur: 844 }).hauteurMax).toBe(120);
+    expect(placementMenu({ left: 100, top: 10, bottom: 50 }, 240, 400, { largeur: 1440, hauteur: 1000 })).toEqual({ left: 100, top: 54, hauteurMax: 938 });
+    expect(placementMenu({ left: 300, top: 10, bottom: 50 }, 240, 400, { largeur: 390, hauteur: 844 }).left).toBe(142);
+    expect(placementMenu({ left: -20, top: 10, bottom: 50 }, 240, 400, { largeur: 390, hauteur: 844 }).left).toBe(8);
+    // Barre en bas de l'écran (téléphone) : le menu s'ouvre au-dessus de son bouton, jamais sous le bord.
+    expect(placementMenu({ left: 10, top: 756, bottom: 800 }, 240, 300, { largeur: 390, hauteur: 844 })).toEqual({ left: 10, top: 452, hauteurMax: 744 });
+    expect(placementMenu({ left: 10, top: 756, bottom: 800 }, 240, 2000, { largeur: 390, hauteur: 844 })).toEqual({ left: 10, top: 8, hauteurMax: 744 });
+    // Assez de place dessous, ou plus dessous que dessus : il reste sous le bouton.
+    expect(placementMenu({ left: 10, top: 300, bottom: 344 }, 240, 900, { largeur: 390, hauteur: 844 })).toMatchObject({ top: 348, hauteurMax: 488 });
   });
 
   it("menu de la palette verticale : à droite du bouton, ramené dans la fenêtre", () => {

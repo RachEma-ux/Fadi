@@ -14,6 +14,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { deplierObjet } from "./lib-architecture.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio";
@@ -399,6 +400,8 @@ try {
   await page.locator("[data-studio-cotes-a-resoudre]").waitFor();
   check("suppression (Suppr) : la ligne disparaît, la cote passe « à résoudre »", (await lignes.count()) === 0 && (await cote.getAttribute("data-studio-cote-etat")) === "a-resoudre" && (await cote.locator("text").textContent()) === "à résoudre");
   await cliquerBouton(outils, "Nouveau calque");
+  // La liste des calques est repliée ; son résumé dit le calque actif.
+  await page.locator("[data-studio-calques-repli] > summary").click();
   const rangees = page.locator("[data-studio-calque-ligne]");
   check("calques : « Nouveau calque » ajoute un calque, devenu actif", (await rangees.count()) === 2 && (await rangees.nth(1).getAttribute("aria-current")) === "true");
   const calqueId = await rangees.nth(1).getAttribute("data-studio-calque-ligne");
@@ -470,7 +473,7 @@ try {
   await page.goto(base);
   await page.locator('svg [role="button"][aria-label^="Rectangle "]').first().waitFor({ state: "attached" });
   const teteAvantVue = (await a.api("get", variantePath)).revision;
-  // Commandes en attente (barre d'état) : « (n commande(s) » reconstitué depuis le nombre exact affiché.
+  // Commandes en attente (barre d'état) : « (n commandes en attente) » reconstitué depuis le nombre exact affiché.
   const portee = async () => `(${await page.locator("[data-studio-annuler-portee]").getAttribute("data-studio-en-attente-nombre")} commande(s) en attente)`;
   const vueBox = async () => (await planche.getAttribute("viewBox")).split(" ").map(Number);
   const ecranDe = (x, y) => planche.evaluate((svg, w) => { const t = new DOMPoint(w.x, w.y).matrixTransform(svg.getScreenCTM()); return { x: t.x, y: t.y }; }, { x, y });
@@ -717,7 +720,7 @@ try {
   check("Import DXF : rapport — unité mm lue dans le fichier, 5 objets dont un cercle et un arc, rien de non pris",
     (await rapportImport.getAttribute("data-studio-import-statut")) === "pret" && (await rapportImport.getAttribute("data-studio-import-unite")) === "mm" && (await rapportImport.getAttribute("data-studio-import-objets")) === "5"
     && (await rapportImport.getAttribute("data-studio-import-non-pris")) === "0" && nonPrisImport.length === 0 && (await rapportImport.locator("[data-studio-import-choix-unite]").count()) === 0
-    && (await rapportImport.locator("[data-studio-import-courbes]").textContent()).includes("1 cercle(s), 1 arc(s), 0 polyligne(s)")
+    && (await rapportImport.locator("[data-studio-import-courbes]").textContent()).includes("1 cercle, 1 arc, 0 polyligne")
     && (await rapportImport.locator("[data-studio-import-unite-fichier]").textContent()).includes("1 unité = 0,001 m"), nonPrisImport.join());
   await boiteImport.locator("[data-studio-import-ajouter]").click();
   await boiteImport.waitFor({ state: "detached" });
@@ -1201,7 +1204,7 @@ try {
   await page.waitForFunction((b) => !b.disabled && Number(document.querySelector("[data-studio-annuler-portee]")?.getAttribute("data-studio-en-attente-nombre") ?? 0) > 0,
     await element(outils, "Enregistrer").elementHandle(), { timeout: 15000 });
   await page.keyboard.press("Control+s");
-  try { await page.locator("[data-studio-erreur-planche]").filter({ hasText: "Enregistrement partiel : 1 lot(s) sur 2" }).waitFor(); }
+  try { await page.locator("[data-studio-erreur-planche]").filter({ hasText: "Enregistrement partiel : 1 lot sur 2" }).waitFor(); }
   catch (e) {
     // Intermittent non reproduit en local (30.11) : l'état de la page est relevé pour en trouver la cause.
     console.log("· diagnostic enregistrement partiel :", JSON.stringify({ lotsVus, attente: await portee(),
@@ -1215,7 +1218,7 @@ try {
   check("Import DXF : refus du second lot — 500 commandes enregistrées, les 101 autres (100 lignes et la source) seules en attente, sur la révision du premier lot",
     apresPremier.revision.document.objects.length === teteInitiale.document.objects.length + 500 && (await portee()).includes("(101 commande(s)")
     && (await page.locator("[data-studio-revision-affichee]").getAttribute("title")) === apresPremier.revision.id
-    && (await page.locator("[data-studio-erreur-planche]").textContent()).includes("101 commande(s) non envoyée(s)"), await portee());
+    && (await page.locator("[data-studio-erreur-planche]").textContent()).includes("101 commandes non envoyées"), await portee());
   await cliquerBouton(outils, "Enregistrer");
   await page.getByRole("status").filter({ hasText: /^Enregistré sur le serveur$/ }).waitFor();
   const lotsGrand = envois.slice(avantGrand);
@@ -1491,7 +1494,7 @@ try {
   await page.keyboard.press("Escape");
   // Le mur créé au clavier est déjà sélectionné ; le bouton de la liste bascule la sélection.
   const choisirMur = proprietes.locator(`[data-studio-architecture-choisir="${idMur}"]`);
-  if ((await choisirMur.getAttribute("aria-pressed")) !== "true") await choisirMur.click();
+  if ((await choisirMur.getAttribute("aria-pressed")) !== "true") await (await deplierObjet(choisirMur)).click();
   const choisiMur = proprietes.locator(`[data-studio-architecture-choisi="${idMur}"]`);
   await choisiMur.waitFor();
   const netAvant = Number(await choisiMur.locator("[data-studio-architecture-metre]").getAttribute("data-studio-volume-net"));
@@ -1923,14 +1926,14 @@ try {
   await page.goto(`${baseArchi}?revision=${encodeURIComponent(r1.id)}`);
   await page.locator("[data-studio-lecture-seule-revision]").waitFor();
   await page.locator(`svg [data-studio-architecture="${idOuvT}"]`).waitFor({ state: "attached" });
-  if ((await choisirT(idMurT).getAttribute("aria-pressed")) !== "true") await choisirT(idMurT).click();
+  if ((await choisirT(idMurT).getAttribute("aria-pressed")) !== "true") await (await deplierObjet(choisirT(idMurT))).click();
   await choisiT(idMurT).waitFor();
   const netR1 = await netT(idMurT);
   check("TEST-010 : révision historique R1 ouverte en lecture seule — volume net toujours 3,180 m³ (déduction 0,420 m³)",
     Math.abs(netR1 - 3.18) < 1e-9 && Math.abs(Number(await metreT(idMurT).getAttribute("data-studio-volume-deduit")) - 0.42) < 1e-9, String(netR1));
   await page.goto(baseArchi);
   await page.locator(`svg [data-studio-architecture="${idOuvT}"]`).waitFor({ state: "attached" });
-  if ((await choisirT(idMurT).getAttribute("aria-pressed")) !== "true") await choisirT(idMurT).click();
+  if ((await choisirT(idMurT).getAttribute("aria-pressed")) !== "true") await (await deplierObjet(choisirT(idMurT))).click();
   await choisiT(idMurT).waitFor();
   check("TEST-010 : la tête (R2) relue montre le volume net 3,096 m³", Math.abs((await netT(idMurT)) - 3.096) < 1e-9, String(await netT(idMurT)));
 

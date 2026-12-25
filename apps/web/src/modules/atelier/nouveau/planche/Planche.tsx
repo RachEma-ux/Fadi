@@ -127,6 +127,7 @@ import { BoutonOutils } from "./BoutonOutils";
 import { barresRendues, basculerBarre, reinitialiserDisposition } from "./barres-outils-disposition";
 import { chargerBooleens } from "./booleens-manifold";
 import "./planche.css";
+import { lireNombre as lireNombreOuVide } from "../../../../lib/non-evalue";
 
 declare global {
   interface Window {
@@ -2999,7 +3000,8 @@ function libelleOption(outil: string, option: string, valeur?: string): string {
   return cle in CATALOGUE.fr ? t(cle as CleMessage) : (valeur ?? option);
 }
 
-const STATUTS: Record<Outil["statutReleve"], CleMessage> = { observe: "planche.instructeur.statut.observe", instructor: "planche.instructeur.statut.instructor", "non-verifie": "planche.instructeur.statut.non-verifie", fadi: "planche.instructeur.statut.fadi" };
+// Seul l'écart propre à Fadi s'affiche ; les statuts du relevé de l'autre logiciel restent dans les données, sans être montrés.
+const STATUTS: Partial<Record<Outil["statutReleve"], CleMessage>> = { fadi: "planche.instructeur.statut.fadi" };
 const MODES: Record<string, string> = { bascule: "bascule", maintenu: "maintenu", appui: "à chaque appui" };
 
 /** Instructeur (§6.3) : l'outil actif expliqué depuis le catalogue — étapes, touches modificatrices, suite. */
@@ -3034,7 +3036,7 @@ function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: st
               <li key={i}>
                 <kbd>{m.touche}</kbd>
                 {m.mode ? ` (${MODES[m.mode] ?? m.mode})` : ""} : {m.effet}{" "}
-                <span className="inspecteur-statut" data-statut-modificateur={m.statutReleve}>({t("planche.instructeur.statut-modificateur", { statut: t(STATUTS[m.statutReleve]) })})</span>
+                {STATUTS[m.statutReleve] && <span className="inspecteur-statut" data-statut-modificateur={m.statutReleve}>({t("planche.instructeur.statut-modificateur", { statut: t(STATUTS[m.statutReleve]!) })})</span>}
               </li>
             ))}
           </ul>
@@ -3047,7 +3049,7 @@ function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: st
         </>
       )}
       <p className="inspecteur-aide">{t("planche.instructeur.echap")}</p>
-      <p className="inspecteur-aide">{t("planche.instructeur.releve", { statut: t(STATUTS[outil.statutReleve]) })}</p>
+      {STATUTS[outil.statutReleve] && <p className="inspecteur-aide">{t("planche.instructeur.releve", { statut: t(STATUTS[outil.statutReleve]!) })}</p>}
     </div>
   );
 }
@@ -3237,7 +3239,8 @@ function DialogueTexte3D({ etat, onOk, onAnnuler }: { etat: EtatTexte3D; onOk: (
   const [extrusion, setExtrusion] = useState(virgule(etat.extrusion ?? EXTRUSION_TEXTE_3D));
   const champ = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => champ.current?.focus(), []);
-  const nombre = (v: string) => Number(v.replace(",", ".").trim());
+  // Une case vide n'est pas 0 : `configurerTexte3D` la refuse avec un message.
+  const nombre = (v: string) => lireNombreOuVide(v) ?? Number.NaN;
   return (
     <div className="planche-recherche-fond" onPointerDown={(e) => e.target === e.currentTarget && onAnnuler()}>
       <form

@@ -115,7 +115,7 @@ try {
   const section = racine.locator("[data-planche-historique-objet]");
   await section.waitFor();
   await page.waitForFunction(() => document.querySelector("[data-planche-historique-indisponible]") !== null);
-  check("Ctrl+Maj+Espace, Maj+L, H ouvre Info entité sur la section", (await page.evaluate(() => window.fadiPlanche.panneau())) === "info-entite" && (await texte(section.locator("h4"))) === "Historique de cet objet");
+  check("Ctrl+Maj+Espace, Maj+L, H ouvre Info entité sur la section", (await page.evaluate(() => window.fadiPlanche.panneau())) === "info-entite" && (await section.locator("details").evaluate((d) => d.open)) && (await texte(section.locator(".planche-section-titre"))) === "Historique de cet objet" && /^\d+ états?$/.test(await texte(section.locator(".planche-section-resume"))));
   const lignes = await section.locator("[data-planche-historique-ligne]").evaluateAll((l) => l.map((e) => [e.getAttribute("data-planche-historique-ligne"), (e.textContent ?? "").replace(/\s+/g, " ").trim(), e.querySelector("button") !== null]));
   check("cette séance d'abord, le plus récent en tête : « Vous · Modifier les détails… » état actuel sans bouton", lignes[0]?.[0] === "seance" && /^Vous · Modifier les détails du composant · état actuel/.test(lignes[0][1]) && lignes[0][1].includes("cette séance · nom") && lignes[0][2] === false, JSON.stringify(lignes[0]));
   check("puis le renommage précédent, avec « Rétablir cet état »", lignes[1]?.[0] === "seance" && lignes[1][1].includes("nom") && lignes[1][2] === true, JSON.stringify(lignes[1]));

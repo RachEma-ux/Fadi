@@ -15,7 +15,7 @@ import { ChoixStatut, type DesaccordVertical } from "./panneaux-l5";
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const separateur = (): "," | "." => (LANGUE_INTERFACE === "en" ? "." : ",");
 const coord = (v: number | undefined): string => (v === undefined ? "" : texteCoordonnee(v, separateur()));
-const saisieDe = (p: PointDeBase | null) => ({ e: coord(p?.e), n: coord(p?.n), systeme: p?.systeme ?? "", rotation: p ? String(p.rotation).replace(".", separateur()) : "0", rotationStatut: (p?.rotationStatut ?? "") as StatutValeur | "" });
+const saisieDe = (p: PointDeBase | null) => ({ e: coord(p?.e), n: coord(p?.n), systeme: p?.systeme ?? "", rotation: p ? String(p.rotation).replace(".", separateur()) : "", rotationStatut: (p?.rotationStatut ?? "") as StatutValeur | "" });
 const CHAMPS = ["e", "n", "systeme", "rotation"] as const;
 const COMMANDE = COMMANDES_EMPLACEMENT.find((c) => c.id === "point-de-base")!;
 
@@ -54,7 +54,9 @@ export function SectionPointDeBase({
       return;
     }
     setErreur(null);
-    onEnregistrer(r.point);
+    // Le facteur lu dans l'IFC vaut pour cette origine : il ne suit pas un autre système ou d'autres coordonnées.
+    const memeOrigine = saisie.systeme.trim() === point?.systeme && saisie.e === coord(point.e) && saisie.n === coord(point.n);
+    onEnregistrer(memeOrigine && point.echelle !== undefined ? { ...r.point, echelle: point.echelle } : r.point);
   };
   const ce = lireNombreSaisi(controle.e);
   const cn = lireNombreSaisi(controle.n);
@@ -85,6 +87,7 @@ export function SectionPointDeBase({
           <ChoixStatut statut={saisie.rotationStatut || null} disabled={lecture} onStatut={(s) => setSaisie({ ...saisie, rotationStatut: s ?? "" })} data-planche-point-de-base-statut="" />
         </label>
       </div>
+      {point?.echelle !== undefined && <p className="inspecteur-aide" data-planche-point-de-base-echelle={point.echelle}>{t("planche.point-de-base.echelle", { facteur: point.echelle.toFixed(9).replace(".", separateur()) })}</p>}
       {erreur && <p className="inspecteur-aide" role="alert" data-planche-point-de-base-erreur={erreur}>{t(`planche.point-de-base.erreur.${erreur}`)}</p>}
       <div className="planche-debit-barre">
         <button type="button" className="est-principal" disabled={lecture} onClick={enregistrer} data-planche-point-de-base-enregistrer>{t("planche.point-de-base.enregistrer")}</button>

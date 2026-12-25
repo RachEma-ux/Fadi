@@ -52,7 +52,7 @@ export function BarrePercagesBois({s,onSaisie,catalogue,lecture,valide,onConfirm
   return <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label={t("titre")} data-planche-percages-bois>
     <b className="planche-mur-nom"><Pictogramme picto={outil.pictogramme}/><span>{t("titre")} ({afficherRaccourci(outil.raccourci??"")})</span></b>
     <label>{t("source")} <select value={s.reference} onChange={e=>onSaisie({...s,reference:e.target.value})} onKeyDown={stop} disabled={lecture} data-planche-percages-reference>
-      <option value="">{t("nonEvalue")}</option>{catalogue?.filter(e=>e.genre==="quincaillerie").map(e=><option key={cle(e)} value={cle(e)}>{e.nom} · {e.reference} · {e.source} · v{e.version}</option>)}
+      <option value="">{t("nonEvalue")}</option>{catalogue?.filter(e=>e.genre==="quincaillerie").map(e=><option key={cle(e)} value={cle(e)} translate="no">{e.nom} · {e.reference} · {e.source} · v{e.version}</option>)}
     </select></label>
     <label>{t("genre")} <select value={s.genre} onChange={e=>onSaisie({...s,genre:e.target.value as GenreQuincaillerieBois})} onKeyDown={stop} disabled={lecture}>
       {GENRES_QUINCAILLERIE_BOIS.map(g=><option key={g} value={g}>{t(g)}</option>)}</select></label>

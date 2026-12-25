@@ -12,6 +12,7 @@
 import type { ModeleAtelier, OccurrenceQuelconque, Probleme } from "../modele.js";
 import { effetsVides, nouveauProbleme, type ContexteCommande, type ResultatCommande } from "../commandes/base.js";
 import { controlerRegle, type ParamsRegle } from "../ontologies/mechanical/familles.js";
+import { accord } from "../accord.js";
 
 const NOM = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -93,7 +94,7 @@ export function controlerReglesClasses(_avant: ModeleAtelier, etat: ModeleAtelie
     }
     if (c.nonEvalues.length) {
       const variables = [...new Set(c.nonEvalues.map((x) => x.variable))].sort();
-      const message = `${c.nom} : ${c.nonEvalues.length} objet(s) « ${c.classe} » non évalué(s) — variable absente : ${variables.join(", ")}`;
+      const message = `${c.nom} : ${accord(c.nonEvalues.length, "objet")} « ${c.classe} » ${c.nonEvalues.length < 2 ? "non évalué" : "non évalués"} — variable absente : ${variables.join(", ")}`;
       const id = `pb-regle-${c.regleId}-non-evalue`;
       const pb: Probleme = anciens.find((a) => a.id === id && a.message === message) ?? { id, type: "regle", objetId: null, message };
       problemes[id] = pb;

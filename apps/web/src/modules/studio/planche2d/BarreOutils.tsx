@@ -234,7 +234,7 @@ export function BarreOutils({ outil, outilDisponible, commandeDisponible, raison
     const placer = () => {
       const b = racine.current?.querySelector<HTMLElement>(`[aria-controls="${idMenu(ouvert)}"]`)?.getBoundingClientRect();
       const m = racine.current?.ownerDocument.getElementById(idMenu(ouvert));
-      if (b && m) setPlacement(verticale ? placementMenuLateral(b, m.offsetWidth, m.offsetHeight, { largeur: w.innerWidth, hauteur: w.innerHeight }) : placementMenu(b, m.offsetWidth, { largeur: w.innerWidth, hauteur: w.innerHeight }));
+      if (b && m) setPlacement(verticale ? placementMenuLateral(b, m.offsetWidth, m.offsetHeight, { largeur: w.innerWidth, hauteur: w.innerHeight }) : placementMenu(b, m.offsetWidth, m.scrollHeight + 2, { largeur: w.innerWidth, hauteur: w.innerHeight }));
     };
     placer();
     w.document.addEventListener("scroll", placer, { capture: true, passive: true });

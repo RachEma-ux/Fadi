@@ -27,6 +27,12 @@ import { journalStudio } from "./journal-correlation";
 export const DELAI_TACHE_MS = 30_000;
 /** Délai d'une lecture DXF (5 Mo au plus) — borne de sûreté choisie par Fadi, pas une mesure. */
 export const DELAI_LECTURE_DXF_MS = 60_000;
+/**
+ * Temps laissé à un Worker du groupe pour charger son script avant d'en lancer un de secours — borne de sûreté choisie
+ * par Fadi, pas une mesure. Sans elle, un script jamais reçu garderait son emplacement jusqu'au délai de la tâche, et
+ * tout le fond (quantités, maillage 3D) attendrait derrière.
+ */
+export const DEMARRAGE_WORKER_MS = 4_000;
 const TAILLE_JOURNAL = 200;
 
 // Cœur neutre (ADR-COMPUTE-01, lot B2) : `lib/calcul/pool.ts`. Studio y injecte son accompagnement : le moteur `calcul`
@@ -52,6 +58,7 @@ export function hotesStudio(): readonly HoteWorker[] {
       return w;
     },
     delaiMs: DELAI_TACHE_MS,
+    demarrageMs: DEMARRAGE_WORKER_MS,
     direct: executerDirectement(TRAITEMENTS_STUDIO),
     // EX-063 : chaque valeur rendue par un Worker est validée selon sa nature avant d'être remise.
     valider: validerValeurStudio,

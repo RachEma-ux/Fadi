@@ -6,7 +6,7 @@
  * cette interface ne fait que traduire pointeur et clavier en `EvenementOutil`, appeler `traiter`, puis afficher
  * `vue()`. Brouillon LOCAL (C6) : aucun envoi au serveur, aucune commande ; annuler / rétablir local.
  */
-import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   EXTRUSION_TEXTE_3D,
@@ -79,6 +79,7 @@ import {
   sommetsColles,
   texteCoordonnee,
   altitudeZeroIfc,
+  type ZeroProjet,
   texteRapport,
   EXTENSION_NATIF,
   type BrancheEtage,
@@ -96,6 +97,7 @@ import {
   intersecterAvecModele,
   inverserFaces,
   machineParId,
+  champsInfosChanges,
   masquerEntites,
   matriceChemin,
   modeleVide,
@@ -487,6 +489,7 @@ import {
   dxfVue,
   relireDxf,
   lireIfcStructure,
+  texteIfcDe,
   importerIfcStructure,
   exporterIfcStructure,
   ifczip,
@@ -504,6 +507,7 @@ import {
   type GenreProprieteIfc,
   controlerAvantEmissionIfc,
   classerObjetIfc,
+  classerObjetsIfc,
   classesAExporter,
   type ConstatIfc,
   type LectureIfcStructure,
@@ -523,7 +527,9 @@ import {
   COUCHES_MUR_MAX,
   modifierCouchesMur,
   jonctionsNonResolues,
-  suivreMursDeplacesAvecOccurrences,
+  suivreCopiesEtMurs,
+  copiesTropLourdes,
+  type CopiesTropLourdes,
   coteInterieur,
   projeterElevation,
   verifierElevation,
@@ -818,7 +824,9 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { contexteMemorise, memoriserContexte } from "./contexte-travail";
 import { BarreReperes, libellePlan } from "./BarreReperes";
+import { suivreClavier } from "./clavier-virtuel";
 import { PanneauReperes } from "./PanneauReperes";
+import { SectionPliable } from "./section-pliable";
 import { PanneauOrigineComposant } from "./PanneauOrigineComposant";
 import { type OptionsOrigine, changerOrigineLot, detacherRepereLie, enregistrerRepereLie, mettreAJourDepuisSource, modeleAExporter } from "@parcours/sandbox-planche-model";
 import {
@@ -872,15 +880,15 @@ import { compter as compterContexte, exporterGltf, exporterIfc, maillagesPlanche
 import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele, type ColonneComparatif } from "@parcours/sandbox-planche-model";
 import { type EtatImport, lancerImport, lireFbxHorsFil, noterPose, preparerReferenceFabricant } from "./import-hors-fil";
 import { ajouterEntree, chargerJournal, dernieresEntrees, enregistrerJournal, supprimerJournal, type EntreeJournal } from "./journal-planche";
-import { avecCourante, avecInfo, avecNouvelle, chargerIndex, enVariante, enregistrerIndex, indexInitial, nouvelId, PLANCHES_MAX, planche as plancheDe, sansPlanche, supprimerDocument, variantesDe, type IndexPlanches, type InfoPlanche } from "./registre-planches";
+import { avecCourante, avecInfo, avecInfosCompte, infosCompteDe, avecNouvelle, chargerIndex, enVariante, enregistrerIndex, indexInitial, nouvelId, PLANCHES_MAX, planche as plancheDe, sansPlanche, supprimerDocument, variantesDe, type IndexPlanches, type InfoPlanche } from "./registre-planches";
 import { ChoixPeripherique } from "../panneaux/Navigation";
 import { CATALOGUE, LANGUE_INTERFACE, type CleMessage, t } from "../messages";
 import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, DialogueSaisieExtension, IconeExtension, ajouterAvis, clePanneauExtension, retirerFichier, retirerSaisie, texteFiche, useExtensionsAjoutees, type AvisAffiche, type FichierDemande, type ReponseActionPanneau, type SaisieOuverte } from "./extensions-installees";
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
 import { ChoixLangue } from "../../../components/ChoixLangue";
-import { annuler, suivreSiteHistorique, enregistrer, enregistrerZero, historiqueInitial, joindreZero, operationAAnnuler, operationARetablir, retablir, type EtatZero, type Historique, type Pas } from "./historique";
-import { chargerBrouillon, chargerSuiviServeur, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
-import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur } from "./planches-client";
+import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, memeZero, operationAAnnuler, operationARetablir, retablir, suivreSiteHistorique, type EtatZero, type Historique, type Pas } from "./historique";
+import { chargerBrouillon, creerSuiviServeur, dejaSurServeurSelonSuivi, ecrireEcritsOnglet, enregistrerBrouillon, lireBrouillon, lireEcritsOnglet, serialiserBrouillon, suiviApresEnregistre } from "./brouillon";
+import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur, type SortJalon } from "./planches-client";
 import { choixOuverture, PARAMETRE_PLANCHE, reunirPlanches, type ListePlanches } from "./planches-du-compte";
 import { empreinteDessin } from "./empreinte-dessin";
 import { dateHeureServeur } from "./informations-planche";
@@ -912,6 +920,9 @@ import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { creerPlanAtelierBois, dresserCommandeBois, entreeCommande, pdfCommandeBois, svgPercagesPanneau, type ParametresOutilAgencement, type ParametresOutilCaisson, type ParametresOutilPercagesBois } from "@parcours/sandbox-planche-model";
 import { apercuCharpenteCourant, trouverToitureCharpente, type EtatCharpente, type ParametresCharpente } from "@parcours/sandbox-planche-model";
 import { BarreCharpenteBois, charpenteVide, lireCharpente } from "./barre-charpente-bois";
+import type { PanneauAssemblageBois as TypePanneauAssemblageBois } from "./panneau-assemblage-bois";
+import { aDesAssemblagesBois, csvAssemblagesBois, lectureAssemblageBois, listeAssemblagesBois, texteRefusAssemblage, retirerAssemblageBois, suivreSuppressionBois, type EtatAssemblageBois, type LigneAssemblageBois, type ParametresOutilAssemblageBois } from "@parcours/sandbox-planche-model";
+import { lireSaisieAssemblage, saisieAssemblageVide, saisieDepuisAssemblage } from "./saisie-assemblage-bois";
 import { BarrePercagesBois, libellePercagesBois, lirePercagesBois, videPercagesBois } from "./barre-percages-bois";
 import { BarreAgencementBois, lireAgencement, saisieAgencementVide } from "./barre-agencement-bois";
 import { BarreCaisson, saisieCaissonVide } from "./barre-caisson";
@@ -1036,14 +1047,14 @@ import { BoutonAgents, PanneauAgents } from "./panneau-agents";
 import { pngPourAgent } from "./agents-image";
 import type { DemandeVueAgent, ReponseVueAgent } from "./agents-client";
 import { apiAgentsPlanche,RefusAgents,type PropositionAgentLue,type JournalPropositionAgent } from "./agents-client";
-import { empreintePlanche as empreintePropositionPlanche,lireModelePlanche,simulerPropositionAgent } from "@parcours/sandbox-planche-model";
+import { avecPositionDe,empreintePlanche as empreintePropositionPlanche,lireModelePlanche,memePositionPartagee,lirePositionAnnoncee,proprietesNonPartagees,positionPartagee,rendreReserve,simulerPropositionAgent } from "@parcours/sandbox-planche-model";
 import { lignesPropositionAgent } from "./apercu-proposition-agent";
 import { lancerScriptProposeApresAccord } from "./agents-script-execution";
 import { PanneauPropositions } from "./panneau-propositions";
 import { PanneauBlender } from "./panneau-blender";
 import { ErreurBlender } from "./blender-client";
 import { creerSessionPropositionsLocales, type EtatPropositionLocale } from "./propositions-locales";
-import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, lireReservations, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
+import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, lireReservations, lireZeroSession, zeroAEnvoyer, cleZeroSession, estInvite, systemeVerticalFige, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type ZeroSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
 import { LIBELLES as LIBELLES_INFERENCE, type TypeInference } from "@parcours/sandbox-planche-model";
 import { PanneauReduireMaillage } from "./panneau-reduire-maillage";
 import { PanneauVolumeBatiment, type SaisieVolumeBatiment } from "./panneau-volume-batiment";
@@ -1058,8 +1069,8 @@ import { chantsParMatiere, csvDebitPanneaux, etiquettesPanneaux, lignesExportabl
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
 import { chercherClassification } from "./classifications-client";
 import { lireEnsemblesExigences } from "./exigences-client";
+import { empechementDuSite, georefDuSite, georefEnSession, nordEstEvalue, reprendreZeroIfc, texteGeorefIfc, texteHauteurIfc, type GeorefSite } from "./georef-ifc";
 import { type OptionsControleIfc, creerControleIfcGarde } from "./controle-ifc-garde";
-import { empechementDuSite, georefDuSite, nordEstEvalue, texteGeorefIfc, type GeorefSite } from "./georef-ifc";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
 import { ErreurFichierReference, ErreurLectureStep, archiverFichierReference, erreurStepTemporaire, lireFichierReference, lireStepFabricant, relireStepReference } from "./references-client";
@@ -1091,7 +1102,8 @@ import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { PanneauRelief } from "../../../components/terrain-a10/PanneauRelief";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
-import { LOCALE } from "../../../lib/i18n";
+import { LOCALE, NOMBRES, suivreTraduction, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
+import { afficherOperation, nomOperation, type NomOperation } from "./operations-langue";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
 import { avancerCaptureEscalier, captureEscalierInitiale, type EtatCaptureEscalier, type ImplantationEscalier } from "./capture-escalier-natif";
@@ -1173,7 +1185,7 @@ import { creerSuiviVersionsCompte, type SuiviVersionsCompte } from "./versions-c
 import { PanneauBalises, PanneauGabarit, SectionPlanCoupe, SectionScenesL4, type GabaritDisponible } from "./panneaux-l4";
 import { PanneauCollerTrace, PanneauExportEchange, PanneauImportEchange, PanneauNatifImage, type EcritExport, type PoserSur } from "./panneaux-l6";
 import { barresRendues, basculerBarre, reinitialiserDisposition } from "./barres-outils-disposition";
-import { chargerBooleens } from "./booleens-manifold";
+import { booleensPourIfc, chargerBooleens } from "./booleens-manifold";
 import { cheminVolumeOuvert, finaliserVolume, MOTIF_RETOUCHE_VOLUME, OUTILS_VOLUME_MODIFIABLE, ouvrirVolume, sourcesAffichees, volumeDe, lireListeOperationsVolume, preparerEditionSourceVolume, preparerRecalculVolume, preparerFermetureVolume, calculerRecalculVolume, poserRecalculVolume, type IssueRecalculVolume, type EditionSourceVolume, type OperationVolume } from "@parcours/sandbox-planche-model";
 import { EncartVolumeOuvert, ListeOperationsVolume, motifVolumeAffiche, OptionVolumesModifiables, RecoursRetoucheVolume } from "./volume-compose-ui";
 import "../sandbox.css";
@@ -1283,6 +1295,12 @@ const dateDuJour = (): string => {
 const PICTO_EXTENSION_INSTALLEE: DescriptionPictogramme = { source: "tabler", nom: "puzzle", teinte: "objets" };
 /** Téléchargement d'un fichier produit dans la page (IFC de la Planche, PNG de la vue). */
 /** Cas 2, lot 6 : date et heure locales du rapport d'échange (« 27.11.2026 19:40 »). */
+/** Nombre saisi (virgule ou point) ; `null` si la case est vide ou illisible : `Number("")` rendrait 0, une valeur inventée. */
+function lireNombreOuVide(v: string): number | null {
+  const texte = v.trim().replace(",", "."), n = Number(texte);
+  return texte !== "" && Number.isFinite(n) ? n : null;
+}
+
 function horodatage(d = new Date()): string {
   const n = (x: number) => String(x).padStart(2, "0");
   return `${n(d.getDate())}.${n(d.getMonth() + 1)}.${d.getFullYear()} ${n(d.getHours())}:${n(d.getMinutes())}`;
@@ -1295,6 +1313,9 @@ function pieceEmise(m: Modele): { readonly projet: readonly (readonly [string, s
 
 /** (Cas 4, C4 étape 5) État des travaux affiché, pour le contexte d'outil ; « tout » n'en pose aucun. */
 export const etatTravauxOutil = (e: "tout" | "existant" | "projete" | undefined): { etatTravaux?: "existant" | "projete" } => (e && e !== "tout" ? { etatTravaux: e } : {});
+
+/** Attente de l'envoi en route d'une Planche avant de prendre sa version du serveur ; au-delà, la personne est prévenue. */
+const DELAI_ENVOI_OUVERTURE_MS = 10_000;
 
 function telechargerFichier(blob: Blob, nom: string): void {
   const url = URL.createObjectURL(blob);
@@ -1397,6 +1418,18 @@ function remplacerCibles(etat: unknown, r: Readonly<Record<string, string>>): un
   const rotation = e.rotation && typeof e.rotation === "object" ? suivre(e.rotation.entites) : undefined;
   if (entites === e.entites && (!e.rotation || rotation === e.rotation.entites)) return etat;
   return { ...e, ...(entites !== e.entites ? { entites } : {}), ...(e.rotation && rotation !== e.rotation.entites ? { rotation: { ...e.rotation, entites: rotation } } : {}) };
+}
+
+const messageCopies = (quand: "avant" | "faite", { copies, possibles }: CopiesTropLourdes): string => t(`planche.copies.${quand}`, { copies: copies.toLocaleString(NOMBRES), possibles: possibles.toLocaleString(NOMBRES) });
+
+type OperationObjets = (m: Modele, dans: string | undefined) => { modele: Modele; selection?: readonly string[]; message?: string | null; operationRejouable?: TraceOperation } | null;
+/** Avis montré sur la vue tant que le dessin, l'outil et la sélection restent ceux de la demande. */
+interface AvisCopies { readonly titre?: string; readonly message: string; readonly modele: Modele; readonly outil: string; readonly selection: readonly string[]; readonly formes?: () => void }
+
+/** La dernière opération de l'outil (`derniere.apres`) reste celle du dessin quand ses suites y ont été ajoutées. */
+function suivreDerniere(etat: unknown, de: Modele, vers: Modele): unknown {
+  const derniere = etat && typeof etat === "object" ? (etat as { derniere?: { apres?: unknown } | null }).derniere : null;
+  return de !== vers && derniere?.apres === de ? { ...(etat as object), derniere: { ...derniere, apres: vers } } : etat;
 }
 
 export function Planche({ readOnly: lectureProp = false, compteImagesBlender = null, terrainA10 }: PropsPlanche) {
@@ -1512,6 +1545,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const fermerDepliage = useCallback(()=>{setDepliage(null);setDepartDepliage(null);},[]);
 
   const [message, setMessage] = useState<string | null>(null);
+  /** Refus d'ouvrir une Planche : au téléphone, il se lit en entier à la place de la consigne. */
+  const [refusOuverture, setRefusOuverture] = useState<string | null>(null);
   // Cas 4, étape 7a : import hors du fil principal (progression, Annuler / Échap).
   const [importCours, setImportCours] = useState<(EtatImport & { readonly fichier: string; readonly octets: number }) | null>(null);
   const annulerImportRef = useRef<(() => void) | null>(null);
@@ -1740,6 +1775,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [saisieCharpente, setSaisieCharpente] = useState(charpenteVide);
   const percagesBoisRef = useRef<ParametresOutilPercagesBois | null>(null);
   const [saisiePercagesBois, setSaisiePercagesBois] = useState(videPercagesBois);
+  // F08.10 : assemblage bois, saisie gardée par type tant que la Planche est ouverte.
+  const assemblageBoisRef = useRef<ParametresOutilAssemblageBois | null>(null);
+  const [saisieAssemblage, setSaisieAssemblage] = useState(saisieAssemblageVide);
+  /** Assemblage retiré avec une de ses pièces : dit jusqu'à la modification suivante, ou fermé. */
+  const [avisAssemblage, setAvisAssemblage] = useState<string | null>(null);
   const [saisieAgencement, setSaisieAgencement] = useState(saisieAgencementVide);
   const [editionCaisson, setEditionCaisson] = useState<string | null>(null);
   const ouvrirCaissonRef = useRef<(id: string, modele: Modele) => boolean>(() => false);
@@ -1895,6 +1935,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const d = document.createElement("div");
     d.className = "planche-porte";
     d.setAttribute("data-planche-porte", "");
+    // Racine de la Planche pour la traduction de l'affichage : ses textes déjà écrits par le catalogue anglais restent
+    // tels quels (`ZONE_CATALOGUE_ANGLAIS`) ; toute la Planche, dialogues compris, est rendue dans cette porte.
+    d.setAttribute(ZONE_CATALOGUE_ANGLAIS, "");
+    suivreTraduction(d);
     return d;
   });
   const stylesObserveur = useRef<MutationObserver | null>(null);
@@ -1905,6 +1949,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [brouillonCharge, setBrouillonCharge] = useState(false);
   /** Dernière Planche relue : change après `indexPlanches.courante`, une fois son dessin affiché (`lu`) ou sa lecture échouée. */
   const [relue, setRelue] = useState<{ readonly id: string; readonly lu: boolean } | null>(null);
+  /** Planche dont la version choisie est en cours d'écriture : son dessin d'ici, déjà mis de côté, n'est ni réécrit ni renvoyé. */
+  const enResolutionRef = useRef<string | null>(null);
+  /** Choix entre deux versions affiché : le clavier du dessin est arrêté. */
+  const choixOuvertRef = useRef(false);
   const [annonceSauvegarde, setAnnonceSauvegarde] = useState<AnnonceSauvegarde>({ etat: "chargement", modele: null });
   const annonceSauvegardeRef = useRef(annonceSauvegarde);
   const setEtatSauvegarde = useCallback((etat: EtatSauvegarde, modele: Modele | null = null) => {
@@ -1970,7 +2018,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [sauvegarde] = useState(() =>
     creerSauvegardeBrouillon(setEtatSauvegarde, async (modele) => {
       const id = idAffichee();
-      if (id === null) return;
+      if (id === null || enResolutionRef.current === id) return;
       await enregistrerBrouillon(modele, id);
       envoyerServeurRef.current(id, modele);
       void enregistrerJournal(id, journalRef.current).catch(() => undefined);
@@ -1999,14 +2047,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }
   const editionAgentsRef = useRef<EtatServeur>(etatServeur);
   editionAgentsRef.current = etatServeur;
-  const suiviRef = useRef<{ suivi: SuiviServeur | null; ecriture: Promise<void> }>({ suivi: null, ecriture: Promise.resolve() });
-  const lireSuivi = async (): Promise<SuiviServeur> => (suiviRef.current.suivi ??= await chargerSuiviServeur().catch(() => ({ versions: {}, envois: {} })));
-  const ecrireSuivi = async (change: (s: SuiviServeur) => SuiviServeur) => {
-    suiviRef.current.suivi = change(await lireSuivi());
-    const ecrit = suiviRef.current.suivi;
-    suiviRef.current.ecriture = suiviRef.current.ecriture.then(() => enregistrerSuiviServeur(ecrit)).catch(() => undefined);
-    await suiviRef.current.ecriture;
-  };
+  const [{ lire: lireSuivi, ecrire: ecrireSuivi }] = useState(() => creerSuiviServeur());
   /** Opérations d'extension par pas d'historique ; pas déjà acceptés par le serveur, par Planche. */
   const originesPas = useRef(new WeakMap<Pas, readonly OperationDeclaree[]>());
   const pasAcceptes = useRef(new WeakMap<Pas, Set<string>>());
@@ -2014,11 +2055,21 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const empreinteEnCoursRef = useRef(new Map<string, Promise<void>>());
   /** (F19, jalons sur le compte) Envoi et relecture des jalons, du registre et des informations de chaque Planche. */
   const versionsCompteRef = useRef<SuiviVersionsCompte | null>(null);
+  /** Planche du compte dont la première lecture des informations est en cours : son ±0,00 vide ici est inconnu. */
+  const [zeroEnLecture, setZeroEnLecture] = useState<string | null>(null);
+  const zeroEnLectureRef = useRef<string | null>(null);
+  /** ±0,00 vide ici et jamais comparé à celui du compte. */
+  const jamaisLu = (p: InfoPlanche | undefined) => !!p && !p.compte && p.altitudeRef === null;
+  const zeroNonLu = plancheDe(indexPlanches).nonLues === true || (zeroEnLecture === indexPlanches.courante && jamaisLu(plancheDe(indexPlanches)));
+  const zeroNonLuRef = useRef<() => boolean>(() => false);
+  zeroNonLuRef.current = () => plancheDe(indexRef.current).nonLues === true || (zeroEnLectureRef.current === indexRef.current.courante && jamaisLu(plancheDe(indexRef.current)));
   const reprendreViergeRef = useRef<(id: string) => Promise<IssueReprise>>(async () => ({ genre: "hors-ligne" }));
   /** Planche neuve, jamais touchée ici : ni dessin, ni pas d'historique, ni nom, ni niveau, ni origine. */
   const plancheVierge = (id: string, modele: Modele): boolean => {
     const p = indexRef.current.planches.find((x) => x.id === id);
-    if (!p || p.nom !== "" || p.altitudeRef !== null || p.origine || p.brouillonDe || !dessinVierge(modele)) return false;
+    // Informations arrivées du compte avant le dessin : rien n'a été touché ici, le dessin du compte doit encore suivre.
+    const touchees = !!p && (p.compte ? champsInfosChanges(infosCompteDe(p), p.compte).length > 0 : p.altitudeRef !== null || !!p.origine || !!p.brouillonDe);
+    if (!p || p.nom !== "" || touchees || !dessinVierge(modele)) return false;
     return id !== indexRef.current.courante || (!consultationRef.current && histRef.current.passe.length === 0 && histRef.current.futur.length === 0 && dessinVierge(histRef.current.present.modele));
   };
   const [synchro] = useState(() => {
@@ -2026,22 +2077,36 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       envoyer: envoyerPlanche,
       vierge: plancheVierge,
       reprendreVierge: (id) => reprendreViergeRef.current(id),
+      ecrits: { empreinte: (nom, modele) => empreinteDessin(modele, nom), lire: lireEcritsOnglet, ecrire: ecrireEcritsOnglet, lireServeur: lirePlancheServeur },
       lireVersions: async () => (await lireSuivi()).versions,
       ecrireVersions: (versions) => ecrireSuivi((x) => ({ ...x, versions })),
       annoncer: (id, e) => {
         // Retirée du serveur ailleurs : la copie de ce navigateur y repart comme une nouvelle Planche (rien n'est perdu).
         if (e.genre === "conflit" && e.serveur === null) return void synchroRef.current?.resoudre(id, { genre: "garderLaMienne", version: 0 });
-        if (e.genre === "enregistre") void ecrireSuivi((x) => ({ ...x, envois: { ...x.envois, [id]: new Date().toISOString() } }));
+        // La même réponse annoncée de nouveau (réouverture sans envoi) ne change ni l'instant d'envoi ni la réponse gardée.
+        if (e.genre === "enregistre") void ecrireSuivi((x) => suiviApresEnregistre(x, id, e, new Date().toISOString()));
         setEtatsServeur((x) => ({ ...x, [id]: e }));
       },
       // F19, lot 1 : empreinte du nom et du dessin acceptés, pour reconnaître à l'ouverture une copie restée telle quelle ici.
-      envoye: (id, nom, modele) => {
-        const preuve = empreinteDessin(modele, nom).then((e) => ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } })));
+      envoye: (id, _nom, _modele, empreinte) => {
+        const preuve = empreinte === null ? Promise.resolve() : ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: empreinte } }));
         empreinteEnCoursRef.current.set(id, preuve);
         const fini = () => { if (empreinteEnCoursRef.current.get(id) === preuve) empreinteEnCoursRef.current.delete(id); };
         void preuve.then(fini, fini);
         // F19, jalons sur le compte : la Planche est sur le serveur, ses jalons et informations la suivent.
         versionsCompteRef.current?.signaler(id);
+      },
+      // Ouverture : le dessin repris tel que le serveur l'a déjà (empreinte et version connues ici) ne repart pas.
+      dejaSurServeur: async (id, nom, _modele, empreinte) => {
+        await empreinteEnCoursRef.current.get(id);
+        const suivi = await lireSuivi();
+        if (empreinte === null || !(suivi.versions[id] ?? 0) || !suivi.acceptes?.[id]) return null;
+        // Liste légère des Planches du compte (version, date, incarnation, sans dessin) : le moindre écart, ou pas de
+        // réponse, et le dessin part comme avant (le serveur ouvre le conflit d'une version plus récente ailleurs).
+        const deja = dejaSurServeurSelonSuivi(suivi, id, empreinte, { nom, liste: await listerPlanchesServeur() });
+        // Comme après un envoi : jalons et informations restés ici (hors ligne la dernière fois) rejoignent le compte.
+        if (deja) versionsCompteRef.current?.signaler(id);
+        return deja;
       },
     });
     synchroRef.current = s;
@@ -2050,7 +2115,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Envoie au serveur le dessin `modele` que la Planche `id` vient d'écrire ici, avec les opérations d'extension qu'il contient. */
   const envoyerServeurRef = useRef<(id: string, modele: Modele) => void>(() => undefined);
   envoyerServeurRef.current = (id, modele) => {
-    if (readOnly) return;
+    if (readOnly || enResolutionRef.current === id) return;
     const h = histRef.current;
     const ops: OperationDeclaree[] = [];
     const pas: Pas[] = [];
@@ -2071,12 +2136,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const s = await lirePlancheServeur(id);
     // Présente mais non lue : jamais remplacée par la feuille vide, la lecture sera reprise.
     if (!s) return { genre: "hors-ligne" };
-    const infos = (await versionsCompteRef.current?.tirer(id).catch(() => null))?.infos ?? null;
+    const lues = (await versionsCompteRef.current?.tirer(id).catch(() => null)) ?? null;
+    const infos = lues?.infos ?? null;
     const encoreVierge = () => plancheVierge(id, modeleVide());
     if (!encoreVierge()) return { genre: "modifiee" };
     if (id === indexRef.current.courante) sauvegarde.invalider();
     await enregistrerBrouillon(s.modele, id);
-    const idx = avecInfo(indexRef.current, id, { nom: s.nom, modifieA: s.modifieLe, ...(infos ? { altitudeRef: infos.altitudeRef, ...(infos.altitudeQualite ? { altitudeQualite: infos.altitudeQualite } : {}) } : {}) });
+    const nomme = avecInfo(indexRef.current, id, { nom: s.nom, modifieA: s.modifieLe, ...(infos ? { altitudeRef: infos.altitudeRef, ...(infos.altitudeQualite ? { altitudeQualite: infos.altitudeQualite } : {}) } : {}) });
+    const idx = lues ? avecInfosCompte(nomme, id, infos) : { ...nomme, planches: nomme.planches.map((p) => (p.id === id ? { ...p, nonLues: true as const } : p)) };
     await enregistrerIndex(idx);
     const empreinte = await empreinteDessin(s.modele, s.nom);
     await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: empreinte } }));
@@ -2097,6 +2164,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
 
   const hoteRef = useRef<HTMLDivElement | null>(null);
   const racineRef = useRef<HTMLDivElement | null>(null);
+  /** Une commande ou un clic dans la vue mène à une section pliée d'un panneau : elle s'ouvre une fois le panneau affiché. */
+  const ouvrirSection = useCallback((nom: string) => {
+    window.setTimeout(() => {
+      const section = racineRef.current?.querySelector<HTMLDetailsElement>(`details[data-section-pliable="${nom}"]`);
+      if (section) section.open = true;
+    }, 0);
+  }, []);
   const piedRef = useRef<HTMLDivElement | null>(null);
   const voletRef = useRef<HTMLDivElement | null>(null);
   const vueRef = useRef<VuePlanche | null>(null);
@@ -2153,6 +2227,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const signalerSelectionRef = useRef<() => void>(() => {});
   /** Lot C1, étape 7 : occurrences des murs reconstruits par le dernier suivi (ancienne → nouvelle). */
   const mursRemplacesRef = useRef<Readonly<Record<string, string>>>({});
+  /** Copie trop lourde pour garder les fiches : `formes` la reprend en simples formes, sur choix explicite ; absent, elle est déjà faite. */
+  const [avisCopies, setAvisCopies] = useState<AvisCopies | null>(null);
+  const formesSeulesRef = useRef(false);
+  const envoyerRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
+  const opererRef = useRef<(nom: string | NomOperation, fn: OperationObjets) => boolean>(() => false);
   const setSelection = useCallback((s0: readonly string[]) => {
     const r = mursRemplacesRef.current;
     const s = s0.some((id) => r[id]) ? s0.map((id) => r[id] ?? id) : s0;
@@ -2221,6 +2300,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       ...(caissonRef.current ? { parametresCaisson: caissonRef.current } : {}),
       ...(agencementRef.current ? { parametresAgencement: agencementRef.current } : {}),
       ...(charpenteRef.current ? { parametresCharpente: charpenteRef.current } : {}),
+      ...(assemblageBoisRef.current ? { parametresAssemblageBois: assemblageBoisRef.current } : {}),
       ...(percagesBoisRef.current ? { parametresPercagesBois: percagesBoisRef.current } : {}),
       ...(menuiserieRef.current ? { parametresMenuiserie: menuiserieRef.current } : {}),
       ...(solPlinthesRef.current ? { parametresSolPlinthes: solPlinthesRef.current } : {}),
@@ -2318,7 +2398,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     // Niveau de travail : une opération nouvelle (ni annulation ni rétablissement, ni chargement) rattache les objets
     // qu'elle crée à la racine au niveau de travail, dans le même pas d'historique.
-    let h = h0;
+    let h = h0, copiesFaites: Pick<AvisCopies, "titre" | "message"> | null = null;
     // Dessiner à plusieurs : le dessin enregistré par la session (`distant`) est posé tel quel, sans aucun suivi local.
     if (!_options.distant) {
     const niveau = niveauTravailRef.current;
@@ -2327,15 +2407,18 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (rattache !== h0.present.modele) h = { ...h0, present: { ...h0.present, modele: rattache } };
     }
     // Lot C1, étape 7 (D4-F5-027) : un mur déplacé ou tourné dans le plan reprend son axe ; ses jonctions et celles de ses
-    // voisins sont recalculées, dans le même pas d'historique (avant le suivi des étages liés, qui recopie le résultat).
+    // voisins sont recalculées, dans le même pas d'historique (avant le suivi des étages liés, qui recopie le résultat). La copie
+    // d'un ouvrage reçoit sa propre fiche quand ses faces sont prouvées identiques.
     if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
       try {
-        const suivi = suivreMursDeplacesAvecOccurrences(h.present.modele);
+        const suivi = suivreCopiesEtMurs(h.passe.at(-1)?.modele ?? avantHist.present.modele, h.present.modele, pressePapiers.current?.source ?? null);
+        // La sélection et les cibles retenues par l'outil suivent les occurrences des ouvrages reconstruits.
+        const r = suivi.occurrences;
+        mursRemplacesRef.current = r;
+        if (suivi.tropLourd && !formesSeulesRef.current) copiesFaites = { message: messageCopies("faite", suivi.tropLourd) };
+        else if (suivi.sansFiche) copiesFaites = { titre: t("planche.copies.sans-fiche.titre"), message: t("planche.copies.sans-fiche", { nombre: suivi.sansFiche.toLocaleString(NOMBRES) }) };
         if (suivi.modele !== h.present.modele) {
           h = { ...h, present: { ...h.present, modele: suivi.modele } };
-          // La sélection et les cibles retenues par l'outil suivent les occurrences des murs reconstruits.
-          const r = suivi.occurrences;
-          mursRemplacesRef.current = r;
           if (Object.keys(r).length) {
             setSelection(selectionRef.current);
             etatMachineRef.current = remplacerCibles(etatMachineRef.current, r);
@@ -2360,6 +2443,18 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
       } catch {
         // Un câble qui ne peut pas suivre garde son chemin : jamais de perte de l'opération.
+      }
+    }
+    if (h.present.modele !== avantHist.present.modele) setAvisAssemblage(null);
+    // F08.10 : un assemblage bois qui perd une de ses deux pièces est retiré de l'autre, dans le même pas d'historique.
+    if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele && aDesAssemblagesBois(avantHist.present.modele)) {
+      const suite = suivreSuppressionBois(avantHist.present.modele, h.present.modele, booleensRef.current ?? undefined);
+      if (suite.retires.length) h = { ...h, present: { ...h.present, modele: suite.modele } };
+      if (suite.retires.length || suite.gardes.length) {
+        const noms = listeAssemblagesBois(avantHist.present.modele);
+        const reperes = (ids: readonly string[]) => noms.filter((x) => ids.includes(x.id)).map((x) => x.repere).join(", ");
+        const texte = [suite.retires.length ? t("planche.assemblageBois.retire", { repere: reperes(suite.retires) }) : "", suite.gardes.length ? t("planche.assemblageBois.garde", { repere: reperes(suite.gardes) }) : ""].filter(Boolean).join(" ");
+        queueMicrotask(() => setAvisAssemblage(texte));
       }
     }
     // Lot C1, étape 1c (D4-F5-117) : les copies des étages liés suivent leur source, dans le même pas d'historique ; une
@@ -2421,7 +2516,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         setPriseGestes(suite);
       }
     }
+    // Le champ Mesures corrige encore l'opération qui vient d'être faite (« x3 » après une copie), même complétée ci-dessus.
+    if (!_options.distant) etatMachineRef.current = suivreDerniere(etatMachineRef.current, h0.present.modele, h.present.modele);
     histRef.current = h;
+    if (copiesFaites) setAvisCopies({ ...copiesFaites, modele: h.present.modele, outil: outilRef.current, selection: selectionRef.current });
     revisionEscaliersRef.current++;
     setHist(h);
     if (changeModele) {
@@ -2435,6 +2533,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (!_options.distant && h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0]) operationSessionRef.current(avantHist.present.modele, h.present.modele, h.present.operation);
     }
   }, [setSelection]);
+
+  /** Des copies qui ne garderaient pas leur fiche s'annoncent avant : `true`, rien ne change. Seul `formes`, choisi sur l'avis, les pose. */
+  const annoncerCopies = useCallback((avant: Modele, apres: Modele, refaire: () => unknown): boolean => {
+    const lourdes = formesSeulesRef.current || avant === apres || dansRef.current !== undefined ? null : copiesTropLourdes(avant, apres, pressePapiers.current?.source ?? null);
+    if (!lourdes) return false;
+    const formes = () => {
+      setAvisCopies(null);
+      formesSeulesRef.current = true;
+      try { refaire(); } finally { formesSeulesRef.current = false; }
+    };
+    setMessage(null);
+    setAvisCopies({ message: messageCopies("avant", lourdes), modele: histRef.current.present.modele, outil: outilRef.current, selection: selectionRef.current, formes });
+    return true;
+  }, []);
 
   /** Envoie un événement à la machine de l'outil actif ; renvoie `true` si l'état, le modèle ou la sélection a changé. */
   const envoyer = useCallback(
@@ -2452,6 +2564,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         setMessage(`Erreur de l'outil : ${err instanceof Error ? err.message : String(err)}`);
         return false;
       }
+      if (tr.modele && tr.operation && !readOnly && annoncerCopies((tr.remplaceDernier ? histRef.current.passe.at(-1) : undefined)?.modele ?? ctx.modele, tr.modele, () => { etatMachineRef.current = avant; envoyerRef.current(ev); })) return false;
       etatMachineRef.current = tr.etat;
       // Cas 2, lot 2 (n° 111) : le genre forcé ne vaut que pour le prochain point.
       if (ev.genre === "clic" && forceAccrochageRef.current) setForceAccrochage(null);
@@ -2546,6 +2659,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     },
     [contexte, poserHistorique, poserDans, rafraichir, readOnly, setSelection, setMateriau, setBalise, changerContexte, setForceAccrochage],
   );
+  envoyerRef.current = envoyer;
 
   /**
    * Lot Planche 8 : choix d'une option de l'outil actif (bouton de la barre d'options, au doigt comme à la souris) — le
@@ -2598,7 +2712,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
 
   /** Applique une transition produite hors machine (barre du plan de coupe, panneaux) : un pas d'historique. */
   const appliquer = useCallback(
-    (tr: Transition<unknown>, operation: string) => {
+    (tr: Transition<unknown>, operation: string | NomOperation) => {
       if (tr.modele && tr.modele !== histRef.current.present.modele && !readOnly) poserHistorique(enregistrer(histRef.current, tr.modele, tr.operation ?? operation, tr.remplaceDernier === true, tr.operationRejouable), { sourceGeste: "local" });
       if (tr.selection) setSelection(tr.selection);
       setMessage(null);
@@ -2754,11 +2868,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return;
     }
     if (zero) ecrireZeroRef.current(zero.avant);
-    poserHistorique(h, { sourceGeste: "annuler", libelle: t("planche.annule", { operation: op ?? "" }) });
+    poserHistorique(h, { sourceGeste: "annuler", libelle: t("planche.annule", { operation: op ?? "" }, "fr") });
     const perime = abandonnerOperation();
     setSelection([]);
     poserDans(undefined, undefined, { restaurer: true });
-    setMessage(`${t("planche.annule", { operation: op ?? "" })}${perime ? ` ${t("planche.apercu.perime")}` : ""}`);
+    setMessage(`${t("planche.annule", { operation: afficherOperation(op ?? "") })}${perime ? ` ${t("planche.apercu.perime")}` : ""}`);
     rafraichir();
   }, [poserDans, poserHistorique, rafraichir, setSelection]);
 
@@ -2773,11 +2887,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return;
     }
     if (h.present.zero) ecrireZeroRef.current(h.present.zero.apres);
-    poserHistorique(h, { sourceGeste: "retablir", libelle: t("planche.retabli", { operation: op ?? "" }) });
+    poserHistorique(h, { sourceGeste: "retablir", libelle: t("planche.retabli", { operation: op ?? "" }, "fr") });
     const perime = abandonnerOperation();
     setSelection([]);
     poserDans(undefined, undefined, { restaurer: true });
-    setMessage(`${t("planche.retabli", { operation: op ?? "" })}${perime ? ` ${t("planche.apercu.perime")}` : ""}`);
+    setMessage(`${t("planche.retabli", { operation: afficherOperation(op ?? "") })}${perime ? ` ${t("planche.apercu.perime")}` : ""}`);
     rafraichir();
   }, [poserDans, poserHistorique, rafraichir, setSelection]);
 
@@ -2798,7 +2912,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const n = Object.keys(m.definitions).length + 1;
       // Objets O-6 : origine du groupe au coin de sa boîte englobante (axes parallèles à ceux du contexte).
       const r = grouper(m, sel, { nom: `Groupe ${n}`, origine: "coin", ...(dansRef.current !== undefined ? { dans: dansRef.current } : {}) });
-      poserHistorique(enregistrer(histRef.current, r.modele, t("planche.groupe.operation"), false), { sourceGeste: "local" });
+      poserHistorique(enregistrer(histRef.current, r.modele, nomOperation("planche.groupe.operation"), false), { sourceGeste: "local" });
       setSelection([r.occurrence]);
       const rompus = liensRompus(m, r.modele);
       setMessage(rompus > 0 ? `${t("planche.groupe.cree")} ${t("planche.objets.liens-rompus", { nombre: String(rompus) })}` : t("planche.groupe.cree"));
@@ -2818,12 +2932,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
 
   /** Opération sur les objets hors machine (menu contextuel, panneaux) : un pas d'historique, machine réinitialisée. */
   const operer = useCallback(
-    (nom: string, fn: (m: Modele, dans: string | undefined) => { modele: Modele; selection?: readonly string[]; message?: string | null; operationRejouable?: TraceOperation } | null) => {
+    (nom: string | NomOperation, fn: OperationObjets) => {
       if (readOnly) return false;
       try {
-        const r = fn(histRef.current.present.modele, dansRef.current);
+        const avant = histRef.current.present.modele;
+        let r = fn(avant, dansRef.current);
         if (!r) return false;
-        const change = r.modele !== histRef.current.present.modele;
+        // Le point de base et l'Emplacement sont ceux de l'hôte : l'opération d'un invité (import, fiche de calage…) garde
+        // le reste, jamais une autre position. Le serveur refuse la même chose.
+        if (r.modele !== avant && estInvite(sessionUiRef.current) && !memePositionPartagee(avant, r.modele)) {
+          const garde = avecPositionDe(avant, r.modele);
+          r = { ...r, modele: differencePlanche(avant, garde) ? garde : avant, message: `${r.message ? `${r.message} ` : ""}${t("planche.session.position.hote")}` };
+        }
+        const change = r.modele !== avant;
+        if (change && annoncerCopies(avant, r.modele, () => opererRef.current(nom, fn))) return false;
         if (change) poserHistorique(enregistrer(histRef.current, r.modele, nom, false, r.operationRejouable), { sourceGeste: "local" });
         if (r.selection) setSelection(r.selection);
         etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
@@ -2835,8 +2957,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return false;
       }
     },
-    [poserHistorique, rafraichir, readOnly, setSelection],
+    [annoncerCopies, poserHistorique, rafraichir, readOnly, setSelection],
   );
+  opererRef.current = operer;
   // F05.5 : le dialogue prépare des chemins physiques ; la confirmation revérifie le document et la sélection.
   const cheminsRemplacementSelection = (m: Modele) => {
     const c = contexteDe(m, dansRef.current);
@@ -2862,7 +2985,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const confirmerComposants = (apercu: Extract<ApercuRemplacementComposants, { ok: true }>): string => {
     let note = t("planche.composants.remplacement.perime");
     const contexteCommit: { chemin?: readonly string[]; selection?: readonly string[] } = {};
-    const change = operer(t("planche.composants.remplacement.titre"), (m) => {
+    const change = operer(nomOperation("planche.composants.remplacement.titre"), (m) => {
       if (m !== apercu.modele || indexRef.current.courante !== apercu.feuille
         || ("cibles" in apercu.demande && JSON.stringify(cheminsRemplacementSelection(m)) !== apercu.signatureSelection)) return null;
       try {
@@ -2939,10 +3062,26 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return selectionRef.current.filter((id) => c[genre][id]);
   }, []);
 
-  const effacerSelection = useCallback(() => operer(t("planche.menu.effacer"), (m) => ({ modele: effacerEntites(m, selectionRef.current, o()).modele, selection: [], operationRejouable: { genre: "effacer", cible: "selection" } })), [operer, o]);
+  /** Moteur booléen, chargé au besoin ; `null` et message en cas d'échec. */
+  const moteurBooleens = useCallback(async () => {
+    if (booleensRef.current) return booleensRef.current;
+    try {
+      booleensRef.current = await chargerBooleens();
+      setBooleens("ok");
+      return booleensRef.current;
+    } catch (err) {
+      setBooleens("echec");
+      setMessage(t("planche.solides.echec", { motif: err instanceof Error ? err.message : String(err) }));
+      return null;
+    }
+  }, []);
+  // F08.10 : un dessin qui porte des assemblages charge le moteur : supprimer une pièce recalcule l'autre aussitôt.
+  const dessinAssemble = useMemo(() => !readOnly && aDesAssemblagesBois(hist.present.modele), [readOnly, hist.present.modele]);
+  useEffect(() => { if (dessinAssemble) void moteurBooleens(); }, [dessinAssemble, moteurBooleens]);
+  const effacerSelection = useCallback(() => operer(nomOperation("planche.menu.effacer"), (m) => ({ modele: effacerEntites(m, selectionRef.current, o()).modele, selection: [], operationRejouable: { genre: "effacer", cible: "selection" } })), [operer, o]);
   const masquerSelection = useCallback(
     () =>
-      operer(t("planche.menu.masquer"), (m, dans) => {
+      operer(nomOperation("planche.menu.masquer"), (m, dans) => {
         const ids = selectionRef.current.filter((id) => genreAnnotation(id) === null);
         derniersMasques.current = { ids, dans };
         return { modele: masquerEntites(m, ids, o()).modele, selection: [] };
@@ -2951,7 +3090,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   );
   const reafficher = useCallback(
     (quoi: "tout" | "selection" | "dernier") =>
-      operer(t("planche.affichage.reafficher"), (m) => {
+      operer(nomOperation("planche.affichage.reafficher"), (m) => {
         const r =
           quoi === "tout"
             ? afficherTout(m)
@@ -2966,7 +3105,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       }),
     [operer, o],
   );
-  const verrouillerSelection = useCallback((verrou: boolean) => operer(t(verrou ? "planche.menu.verrouiller" : "planche.menu.deverrouiller"), (m) => ({ modele: verrouillerOccurrences(m, selectionDe("occurrences", m), verrou, o()).modele })), [operer, o, selectionDe]);
+  const verrouillerSelection = useCallback((verrou: boolean) => operer(nomOperation(verrou ? "planche.menu.verrouiller" : "planche.menu.deverrouiller"), (m) => ({ modele: verrouillerOccurrences(m, selectionDe("occurrences", m), verrou, o()).modele })), [operer, o, selectionDe]);
   // F04, lot 1 (maquette f04-lot1b) : entrer dans un volume composé l'ouvre (sources modifiables), en sortir — Fermer le
   // volume, Échap, clic hors du volume, fil d'Ariane — le recalcule ; un pas d'historique, message dans la barre d'état.
   // Le moteur booléen est chargé à l'entrée, à défaut à la sortie (le contexte change une fois le recalcul fait). Un refus
@@ -2997,7 +3136,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const valider=(m:Modele,echec?:string)=>{
       for(const id of entrees)m=ouvrirVolume(m,id);
       poser();
-      poserHistorique(enregistrer(histRef.current,m,t(sorties.length?"planche.volume.fermer":"planche.volume.ouvrir"),false));
+      poserHistorique(enregistrer(histRef.current,m,nomOperation(sorties.length?"planche.volume.fermer":"planche.volume.ouvrir"),false));
       if(echec||sorties.length)annoncer(echec?t("planche.volume.echec",{motif:echec}):t("planche.volume.recalcule"));
       rafraichir();
     };
@@ -3092,7 +3231,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   );
   const detacherLienSelection = useCallback(
     () =>
-      operer(t("planche.lien.detacher"), (m) => {
+      operer(nomOperation("planche.lien.detacher"), (m) => {
         const liens = liensDesFaces(m, selectionDe("faces", m));
         if (liens.length === 0) return null;
         return { modele: detacherLiens(m, liens).modele, message: t("planche.lien.detache") };
@@ -3101,7 +3240,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   );
   const eclaterSelection = useCallback(
     () =>
-      operer(t("planche.menu.eclater"), (m) => {
+      operer(nomOperation("planche.menu.eclater"), (m) => {
         const occs = selectionDe("occurrences", m);
         if (occs.length === 0) return { modele: m, message: t("planche.eclater.objet") };
         let courant = m;
@@ -3125,7 +3264,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   );
   const rendreUniqueSelection = useCallback(
     () =>
-      operer(t("planche.menu.rendre-unique"), (m) => {
+      operer(nomOperation("planche.menu.rendre-unique"), (m) => {
         const c = contexteDe(m, dansRef.current);
         const occs = selectionDe("occurrences", m);
         if (occs.every((id) => nombreOccurrences(m, c.occurrences[id]!.definition) <= 1)) return { modele: m, message: t("planche.unique.deja") };
@@ -3141,7 +3280,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const creerComposant = useCallback(
     (p: ParametresComposant) => {
       setDialogueComposant(false);
-      operer(t("planche.menu.composant"), (m) => {
+      operer(nomOperation("planche.menu.composant"), (m) => {
         const sel = selectionRef.current.filter((id) => genreAnnotation(id) === null);
         if (sel.length === 0) return { modele: m, message: t("planche.composant.vide") };
         const { nom, ...meta } = p;
@@ -3181,7 +3320,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     try {
       const m = histRef.current.present.modele;
       const r = grouperVide(m, { nom: `Groupe ${Object.keys(m.definitions).length + 1}`, ...o() });
-      poserHistorique(enregistrer(histRef.current, r.modele, t("planche.menu.groupe-vide"), false), { sourceGeste: "local" });
+      poserHistorique(enregistrer(histRef.current, r.modele, nomOperation("planche.menu.groupe-vide"), false), { sourceGeste: "local" });
       poserDans(r.occurrence, [...cheminRef.current, r.occurrence]);
       setSelection([]);
       etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
@@ -3193,7 +3332,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [o, poserDans, poserHistorique, rafraichir, readOnly, setSelection]);
   /** F05.3 : application en une mutation, y compris regroupement et spécialisation de composant. */
   const confirmerRangement = useCallback((demande: DemandeRangement, avant?: Modele, choix?: ChoixRangement) =>
-    operer(t("planche.menu.deplacer-vers"), (m) => {
+    operer(nomOperation("planche.menu.deplacer-vers"), (m) => {
       if (avant && avant !== m) return { modele: m, message: t("planche.f05.rangement.perime") };
       const r = rangerObjets(m, { ...demande, ...(choix ? { choix } : {}), nomGroupe: t("planche.f05.rangement.groupe") });
       if (!r.ok) return { modele: m, message: t(`planche.f05.rangement.erreur.${r.erreur}`) };
@@ -3244,16 +3383,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [readOnly]);
   const intersecterSelection = useCallback(
     () =>
-      operer(t("planche.menu.intersection"), (m) => {
+      operer(nomOperation("planche.menu.intersection"), (m) => {
         const r = intersecterAvecModele(m, selectionRef.current, o());
         return { modele: r.modele, message: r.extra > 0 ? t("planche.intersection.resultat", { nombre: String(r.extra) }) : t("planche.intersection.aucune") };
       }),
     [operer, o],
   );
-  const inverserSelection = useCallback(() => operer(t("planche.menu.inverser-faces"), (m) => ({ modele: inverserFaces(m, selectionDe("faces", m), o()).modele })), [operer, o, selectionDe]);
+  const inverserSelection = useCallback(() => operer(nomOperation("planche.menu.inverser-faces"), (m) => ({ modele: inverserFaces(m, selectionDe("faces", m), o()).modele })), [operer, o, selectionDe]);
   const orienterSelection = useCallback(
     () =>
-      operer(t("planche.menu.orienter-faces"), (m) => {
+      operer(nomOperation("planche.menu.orienter-faces"), (m) => {
         const faces = selectionDe("faces", m);
         if (faces.length === 0) return null;
         const r = orienterFaces(m, faces[0]!, o());
@@ -3261,10 +3400,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       }),
     [operer, o, selectionDe],
   );
-  const adoucirSelection = useCallback((adoucie: boolean) => operer(t(adoucie ? "planche.menu.adoucir" : "planche.menu.durcir"), (m) => ({ modele: adoucirAretes(m, selectionRef.current, adoucie, o()).modele })), [operer, o]);
+  const adoucirSelection = useCallback((adoucie: boolean) => operer(nomOperation(adoucie ? "planche.menu.adoucir" : "planche.menu.durcir"), (m) => ({ modele: adoucirAretes(m, selectionRef.current, adoucie, o()).modele })), [operer, o]);
   const adoucirLisserSelection = useCallback(
     (angle: number, coplanaires: boolean) =>
-      operer(t("planche.menu.adoucir-lisser"), (m) => {
+      operer(nomOperation("planche.menu.adoucir-lisser"), (m) => {
         const r = adoucirLisser(m, selectionRef.current, angle, coplanaires, o());
         return { modele: r.modele, message: t("planche.adoucir.resultat", { nombre: String(r.extra) }) };
       }),
@@ -3273,7 +3412,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Objets O-3 : Diviser en segments (Explode Curve) — les courbes touchées par la sélection redeviennent des segments. */
   const diviserCourbeSelection = useCallback(
     () =>
-      operer(t("planche.menu.diviser-courbe"), (m) => {
+      operer(nomOperation("planche.menu.diviser-courbe"), (m) => {
         const aretes = selectionDe("aretes", m);
         if (aretes.length === 0) return null;
         const r = diviserCourbes(m, aretes, o());
@@ -3283,7 +3422,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   );
   const coqueSelection = useCallback(
     () =>
-      operer(t("planche.menu.coque"), (m) => {
+      operer(nomOperation("planche.menu.coque"), (m) => {
         const occs = selectionDe("occurrences", m);
         if (occs.length !== 2) return { modele: m, message: t("planche.coque.deux") };
         const r = opererSolides(contexte(), "enveloppe-exterieure", occs[0]!, occs[1]!);
@@ -3336,8 +3475,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     return { min, max };
   }, []);
-  // Passage à une autre Planche (ou première ouverture, fichier importé) : si la vue ne montre pas tout le dessin, il est
-  // cadré comme par « Cadrer ». La même Planche rechargée garde la vue de la personne (`gardeLaVue`).
+  // Passage à une autre Planche (ou première ouverture, fichier importé) : si la vue ne montre pas bien les ouvrages, ils sont
+  // cadrés, sans la parcelle ; « Cadrer » prend tout le dessin. La même Planche rechargée garde la vue de la personne (`gardeLaVue`).
   const ouvertureCadree = useRef(0);
   useEffect(() => {
     const v = vueRef.current;
@@ -3346,8 +3485,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (vueGardee.current) return;
     const avant = cameraAvantOuverture.current;
     if (avant && JSON.stringify(v.etatCamera()) !== JSON.stringify(avant)) return;
-    const boite = v.emprise();
     const { cadre, couvert } = margesOuverture(racineRef.current);
+    // Un bâtiment sur sa parcelle : la vue prend le bâtiment. Dessin entièrement à plat : elle prend tout le dessin.
+    const ouvrages = v.pointsOuvrages();
+    if (ouvrages.length > 0) {
+      if (!v.pointsCadres(ouvrages, cadre)) v.cadrerPoints(ouvrages, cadre);
+      return;
+    }
+    const boite = v.emprise();
     if (boite && !v.estCadre(boite, couvert)) v.cadrer(boite, cadre);
   }, [dessinCharge, webgl]);
   const zoomSelection = useCallback(() => {
@@ -3430,7 +3575,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   );
   const collerSelection = useCallback(
     () =>
-      operer(t("planche.presse-papiers.colle"), (m, dans) => {
+      operer(nomOperation("planche.presse-papiers.colle"), (m, dans) => {
         const pp = pressePapiers.current;
         if (!pp || pp.dans !== dans) return { modele: m, message: t("planche.presse-papiers.vide") };
         const c = contexteDe(m, dans);
@@ -3634,7 +3779,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Scènes (§6.8) : caméra enregistrée dans la Planche (annotation « v »), un pas chacune. */
   const ajouterScene = useCallback(
     () =>
-      operer(t("planche.scenes.ajouter"), (m) => {
+      operer(nomOperation("planche.scenes.ajouter"), (m) => {
         const v = vueRef.current;
         if (!v) return null;
         const cam = v.etatCamera();
@@ -3650,7 +3795,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const mettreAJourScene = useCallback(
     (id: string) => {
       let nouveau: Modele | undefined;
-      const change = operer(t("planche.scenes.mettre-a-jour"), (m) => {
+      const change = operer(nomOperation("planche.scenes.mettre-a-jour"), (m) => {
         const v = vueRef.current;
         const s = m.annotations?.scenes?.[id];
         if (!v || !s) return null;
@@ -3664,7 +3809,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     },
     [operer,vignettesScenes.recalculerScene],
   );
-  const supprimerScene = useCallback((id: string) => operer(t("planche.scenes.supprimer"), (m) => ({ modele: modifierAnnotations(m, (a) => void delete a.scenes[id]).modele, selection: selectionRef.current.filter((x) => x !== id) })), [operer]);
+  const supprimerScene = useCallback((id: string) => operer(nomOperation("planche.scenes.supprimer"), (m) => ({ modele: modifierAnnotations(m, (a) => void delete a.scenes[id]).modele, selection: selectionRef.current.filter((x) => x !== id) })), [operer]);
   /** F14, lot 1 : opérations de la liste « Mes scènes » (un pas chacune) ; un refus du modèle s'affiche en message. */
   const resultatListe = (r: { ok: true; modele: Modele } | { ok: false; erreur: string } | null, m: Modele) => (r === null ? null : r.ok ? { modele: r.modele } : { modele: m, message: r.erreur });
   const actionsListeScenes: ActionsListeScenes = {
@@ -3680,20 +3825,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           champDeVision: c.champDeVision, ombres: v.lireOptions().ombres, ...captureScene(), ...captureEtatL4(m) };
         return Array.from({ length: nombre }, () => scene);
       },
-      noms: (demande, avant) => operer(t(`planche.f14.lot.mode.${demande.genre}`), (m) => {
+      noms: (demande, avant) => operer(nomOperation(`planche.f14.lot.mode.${demande.genre}`), (m) => {
         if (m !== avant) return { modele: m, message: t("planche.f14.lot.perime") };
         const r = appliquerNomsScenes(m, demande);
         return r.ok ? { modele: r.modele } : { modele: m, message: t(`planche.f14.lot.erreur.${r.erreur}`) };
       }),
-      propager: (demande, avant) => operer(t("planche.f14.lot.mode.propager"), (m) => {
+      propager: (demande, avant) => operer(nomOperation("planche.f14.lot.mode.propager"), (m) => {
         if (m !== avant) return { modele: m, message: t("planche.f14.lot.perime") };
         const r = appliquerPropagationScenes(m, demande);
         return r.ok ? { modele: r.modele } : { modele: m, message: t(`planche.f14.lot.erreur.${r.erreur}`) };
       }),
     },
     appliquer: (sc) => appliquerScene(sc),
-    renommer: (c: CibleListe, nom: string) => operer(t(c.genre === "scene" ? "planche.scenes.renommer" : "planche.scenes.dossier.renommer"), (m) => resultatListe(c.genre === "scene" ? renommerScene(m, c.id, nom) : renommerDossierScenes(m, c.id, nom), m)),
-    dupliquer: (id) => operer(t("planche.scenes.dupliquer"), (m) => {
+    renommer: (c: CibleListe, nom: string) => operer(nomOperation(c.genre === "scene" ? "planche.scenes.renommer" : "planche.scenes.dossier.renommer"), (m) => resultatListe(c.genre === "scene" ? renommerScene(m, c.id, nom) : renommerDossierScenes(m, c.id, nom), m)),
+    dupliquer: (id) => operer(nomOperation("planche.scenes.dupliquer"), (m) => {
       const sc = m.annotations?.scenes?.[id];
       if (!sc) return null;
       const r = dupliquerScene(m, id, nomCopieScene(m, sc.nom));
@@ -3704,14 +3849,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (feuillesCitantScene(histRef.current.present.modele, id).length) setSuppressionScene(id);
       else supprimerScene(id);
     },
-    creerDossier: () => operer(t("planche.scenes.dossier.nouveau"), (m) => {
+    creerDossier: () => operer(nomOperation("planche.scenes.dossier.nouveau"), (m) => {
       const r = creerDossierScenes(m, nomNouveauDossier(m, t("planche.scenes.dossier.nom-defaut")));
       if (r.ok) window.setTimeout(() => setEditionScenes({ genre: "dossier", id: r.id }), 0);
       return resultatListe(r, m);
     }),
-    supprimerDossier: (id) => operer(t("planche.scenes.dossier.supprimer"), (m) => resultatListe(supprimerDossierScenes(m, id), m)),
-    deplacer: (c, dossier, index) => operer(t("planche.scenes.deplacer"), (m) => resultatListe(deplacerDansListe(m, c, dossier, index), m)),
-    decaler: (c, sens) => operer(t(sens < 0 ? "planche.scenes.monter" : "planche.scenes.descendre"), (m) => resultatListe(decalerDansListe(m, c, sens), m)),
+    supprimerDossier: (id) => operer(nomOperation("planche.scenes.dossier.supprimer"), (m) => resultatListe(supprimerDossierScenes(m, id), m)),
+    deplacer: (c, dossier, index) => operer(nomOperation("planche.scenes.deplacer"), (m) => resultatListe(deplacerDansListe(m, c, dossier, index), m)),
+    decaler: (c, sens) => operer(nomOperation(sens < 0 ? "planche.scenes.monter" : "planche.scenes.descendre"), (m) => resultatListe(decalerDansListe(m, c, sens), m)),
   };
   const appliquerScene = useCallback(
     (s: Scene) => {
@@ -3727,7 +3872,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (s.etat) {
         const m0 = histRef.current.present.modele;
         const m1 = appliquerEtatScene(m0, s.etat);
-        if (m1 !== m0 && !readOnly) poserHistorique(enregistrer(histRef.current, m1, t("planche.scene.rappel", { nom: s.nom })));
+        if (m1 !== m0 && !readOnly) poserHistorique(enregistrer(histRef.current, m1, nomOperation("planche.scene.rappel", { nom: s.nom })));
       }
       // Chantier Axes (AX-3, AX14) : une scène qui capture un repère le rappelle ; sinon le contexte reste tel quel.
       if (s.repere) {
@@ -3768,11 +3913,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       /* stockage indisponible : la préférence ne survit pas à la session */
     }
   }, []);
-  const poserReglages = useCallback((r: ReglagesPlanche) => operer(t("planche.infomodele.enregistre"), (m) => ({ modele: modifierAnnotations(m, (a) => void (a.reglages = { ...r, ...(a.reglages?.emplacement && !r.emplacement ? { emplacement: a.reglages.emplacement } : {}), ...(a.reglages?.pointDeBase && !r.pointDeBase ? { pointDeBase: a.reglages.pointDeBase } : {}) })).modele, message: t("planche.infomodele.enregistre") })), [operer]);
+  const poserReglages = useCallback((r: ReglagesPlanche) => operer(nomOperation("planche.infomodele.enregistre"), (m) => ({ modele: modifierAnnotations(m, (a) => void (a.reglages = { ...r, ...(a.reglages?.emplacement && !r.emplacement ? { emplacement: a.reglages.emplacement } : {}), ...(a.reglages?.pointDeBase && !r.pointDeBase ? { pointDeBase: a.reglages.pointDeBase } : {}) })).modele, message: t("planche.infomodele.enregistre") })), [operer]);
   /** Cas 2, lot 1 : applique un style nommé à toutes les cotes du modèle (absent = chaque cote suit le style par défaut). */
   const appliquerStyleCotes = useCallback(
     (style: string | null) =>
-      operer(t("planche.infomodele.style-cote.appliquer-court"), (m) => ({
+      operer(nomOperation("planche.infomodele.style-cote.appliquer-court"), (m) => ({
         modele: modifierAnnotations(m, (a) => {
           for (const [id, c] of Object.entries(a.cotes)) {
             const { style: _s, ...reste } = c;
@@ -3785,51 +3930,57 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const actionsInfo = useMemo(
     () => ({
       poserPositionObjet: (id: string, repere: RepereObjet, position: Vec3) =>
-        operer(t("planche.f05.4.appliquer"), (m) => {
+        operer(nomOperation("planche.f05.4.appliquer"), (m) => {
           const r=poserPositionObjet(m,id,cheminRef.current,repere,position);
           if(!r.ok){setMessage(t(`planche.f05.4.motif.${r.motif}`));return null;}
           return {modele:r.modele,message:t("planche.f05.4.position-appliquee")};
         }),
-      renommerOccurrence: (id: string, nom: string) => operer(t("planche.info.nom"), (m) => ({ modele: renommerOccurrence(m, id, nom, o()).modele })),
+      renommerOccurrence: (id: string, nom: string) => operer(nomOperation("planche.info.nom"), (m) => ({ modele: renommerOccurrence(m, id, nom, o()).modele })),
       // (F16, lot 1) Classe IFC choisie (liste fermée) et type, posés sur la définition, en un pas ; refus : rien ne change.
       classerIfc: (id: string, classe: string, type: string) =>
-        operer(t("planche.ifc.classer-objet-ifc"), (m) => {
+        operer(nomOperation("planche.ifc.classer-objet-ifc"), (m) => {
           const r = classerObjetIfc(m, id, classe, type);
+          return r.ok ? { modele: r.modele } : null;
+        }),
+      // (IP-4c) Plusieurs objets choisis ensemble : un seul pas, donc une seule annulation.
+      classerPlusieursIfc: (ids: readonly string[], classe: string) =>
+        operer(nomOperation("planche.ifc.classer-objet-ifc"), (m) => {
+          const r = classerObjetsIfc(m, ids, classe);
           return r.ok ? { modele: r.modele } : null;
         }),
       // (F16, lot 2) Propriétés IFC sur la définition, un pas par ajout ou retrait ; refus : rien ne change.
       proprieteIfc: (id: string, saisie: { jeu: string; nom: string; valeur: string; genre: GenreProprieteIfc }) =>
-        operer(t("planche.bim.ajouter-propriete"), (m) => {
+        operer(nomOperation("planche.bim.ajouter-propriete"), (m) => {
           const r = poserProprieteIfc(m, id, saisie);
           return r.ok ? { modele: r.modele } : null;
         }),
       retirerProprieteIfc: (id: string, jeu: string, nom: string) =>
-        operer(t("planche.bim.retirer-propriete"), (m) => {
+        operer(nomOperation("planche.bim.retirer-propriete"), (m) => {
           const r = retirerProprieteIfc(m, id, jeu, nom);
           return r.ok ? { modele: r.modele } : null;
         }),
       chercherClassification,
       classerCode: (id: string, code: ClassificationObjet) =>
-        operer(t("planche.bim.classification.poser"), (m) => {
+        operer(nomOperation("planche.bim.classification.poser"), (m) => {
           const r = classerCode(m, id, code);
           return r.ok ? { modele: r.modele } : null;
         }),
       retirerCode: (id: string, table: string) =>
-        operer(t("planche.bim.classification.retirer-code"), (m) => {
+        operer(nomOperation("planche.bim.classification.retirer-code"), (m) => {
           const r = retirerCode(m, id, table);
           return r.ok ? { modele: r.modele } : null;
         }),
-      modifierDefinition: (def: string, meta: MetadonneesDefinition & { nom?: string }) => operer(t("planche.composants.modifier"), (m) => ({ modele: modifierDefinition(m, def, meta).modele })),
-      verrouiller: (id: string, verrou: boolean) => operer(t(verrou ? "planche.menu.verrouiller" : "planche.menu.deverrouiller"), (m) => ({ modele: verrouillerOccurrences(m, [id], verrou, o()).modele })),
-      masquer: (ids: string[], masquee: boolean) => operer(t(masquee ? "planche.menu.masquer" : "planche.menu.afficher"), (m, dans) => {
+      modifierDefinition: (def: string, meta: MetadonneesDefinition & { nom?: string }) => operer(nomOperation("planche.composants.modifier"), (m) => ({ modele: modifierDefinition(m, def, meta).modele })),
+      verrouiller: (id: string, verrou: boolean) => operer(nomOperation(verrou ? "planche.menu.verrouiller" : "planche.menu.deverrouiller"), (m) => ({ modele: verrouillerOccurrences(m, [id], verrou, o()).modele })),
+      masquer: (ids: string[], masquee: boolean) => operer(nomOperation(masquee ? "planche.menu.masquer" : "planche.menu.afficher"), (m, dans) => {
         if (masquee) derniersMasques.current = { ids, dans };
         return { modele: masquerEntites(m, ids, o(), masquee).modele, ...(masquee ? { selection: [] as string[] } : {}) };
       }),
-      materiauFace: (id: string, cote: "recto" | "verso", materiau: string | null) => operer(t("planche.info.materiau"), (m) => ({ modele: peindreFacesCote(m, [id], cote, materiau, o()).modele })),
-      materiauObjet: (id: string, materiau: string | null) => operer(t("planche.info.materiau"), (m) => ({ modele: peindreOccurrences(m, [id], materiau, o()).modele })),
-      balise: (id: string, balise: string | null) => operer(t("planche.info.balise"), (m) => ({ modele: baliserOccurrences(m, [id], balise, o()).modele })),
+      materiauFace: (id: string, cote: "recto" | "verso", materiau: string | null) => operer(nomOperation("planche.info.materiau"), (m) => ({ modele: peindreFacesCote(m, [id], cote, materiau, o()).modele })),
+      materiauObjet: (id: string, materiau: string | null) => operer(nomOperation("planche.info.materiau"), (m) => ({ modele: peindreOccurrences(m, [id], materiau, o()).modele })),
+      balise: (id: string, balise: string | null) => operer(nomOperation("planche.info.balise"), (m) => ({ modele: baliserOccurrences(m, [id], balise, o()).modele })),
       niveau: (id: string, niveau: string | null) =>
-        operer(t("planche.info.niveau"), (m) => {
+        operer(nomOperation("planche.info.niveau"), (m) => {
           const r = rattacherAuNiveau(m, [id], niveau);
           return "erreur" in r ? null : { modele: r.modele };
         }),
@@ -3844,12 +3995,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           return false;
         }
         const nom = r.modele.annotations?.typesMurs?.[type]?.nom ?? "";
-        operer(t("planche.types-murs.remplacer.operation"), () => ({ modele: r.modele, message: t("planche.types-murs.remplace", { nombre: String(murs.length), type: nom }) }));
+        operer(nomOperation("planche.types-murs.remplacer.operation"), () => ({ modele: r.modele, message: t("planche.types-murs.remplace", { nombre: String(murs.length), type: nom }) }));
         return true;
       },
       // Cas 4, lot C1, étape 7 (D4-F5-027) : couches d'un mur changées dans Info entité, reconstruit avec ses voisins.
       murCouches: (mur: string, texte: string) =>
-        operer(t("planche.mur.couches.modifier"), (m) => {
+        operer(nomOperation("planche.mur.couches.modifier"), (m) => {
           const couches = texte.trim() === "" ? null : lireCouches(texte);
           if (texte.trim() !== "" && couches === null) {
             setMessage(t("planche.mur.motif.couches"));
@@ -3867,7 +4018,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
         }),
       baie: (mur: string, baie: string, changement: Partial<SaisieBaie> | null) =>
-        operer(t(changement ? "planche.baie.modifier" : "planche.baie.retirer.operation"), (m) => {
+        operer(nomOperation(changement ? "planche.baie.modifier" : "planche.baie.retirer.operation"), (m) => {
           // (C2, D4b) Le repère de menuiserie seul ne reperce rien : saisi, ou retiré s'il est vide.
           const r = changement && Object.keys(changement).length === 1 && "repere" in changement ? repererBaie(m, mur, baie, changement.repere ?? "") : changement ? modifierBaie(m, mur, baie, changement) : retirerBaie(m, mur, baie);
           if (!r.ok) {
@@ -3879,7 +4030,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }),
       // F08, lot 0 (maquette f08-lot0b) : cotes (mm), sens du fil, chants d'un panneau ; un pas d'historique par changement.
       panneau: (definition: string, changement: ChangementPanneauSaisi) =>
-        operer(t("planche.panneau.modifier"), (m) => {
+        operer(nomOperation("planche.panneau.modifier"), (m) => {
           const mm = (texte: string): number | null => {
             const v = lireNombreSaisi(texte);
             return v === null ? null : v / 1000;
@@ -3910,7 +4061,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }),
       // F08, lot 0 : épaisseur (mm) et source déclarées sur la matière d'un panneau ; vides, elles sont effacées.
       matierePanneau: (materiau: string, valeurs: { readonly epaisseur?: string; readonly source?: string }) =>
-        operer(t("planche.panneau.matiere.modifier"), (m) => {
+        operer(nomOperation("planche.panneau.matiere.modifier"), (m) => {
           let epaisseur: number | null | undefined;
           if (valeurs.epaisseur !== undefined) {
             const texte = valeurs.epaisseur.trim();
@@ -3930,7 +4081,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }),
       // Cas 4, lot C1, étape 4a : épaisseur, usage ou trémie retirée d'une dalle, reconstruite en un pas.
       dalle: (dalle: string, changement: { readonly epaisseur?: string; readonly usage?: UsageDalle | null; readonly retirerTremie?: number }) =>
-        operer(t(changement.retirerTremie !== undefined ? "planche.dalle.retirer-tremie.operation" : "planche.dalle.modifier"), (m) => {
+        operer(nomOperation(changement.retirerTremie !== undefined ? "planche.dalle.retirer-tremie.operation" : "planche.dalle.modifier"), (m) => {
           let r;
           if (changement.retirerTremie !== undefined) r = retirerTremie(m, dalle, changement.retirerTremie);
           else if (changement.epaisseur !== undefined) {
@@ -3951,7 +4102,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }),
       // F03, lot 0 : segments d'une courbe libre, retracée en un pas (face recréée si elle est fermée) ; refus motivés du modèle.
       segmentsCourbe: (courbe: string, texte: string) =>
-        operer(t("planche.courbe-libre.segments"), (m) => {
+        operer(nomOperation("planche.courbe-libre.segments"), (m) => {
           const n = /^\d+$/.test(texte) ? Number(texte) : Number.NaN;
           const r = resegmenterCourbe(m, courbe, n, o());
           const k = r.courbe ? contexteDe(r.modele, dansRef.current).courbes[r.courbe] : undefined;
@@ -3959,7 +4110,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }),
       // Cas 4, lot C1, étape 4c : contremarches, largeur ou paillasse d'un escalier, modifié sous la même occurrence en un pas ; trémie percée sur accord.
       escalier: (escalier: string, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true; readonly signatureAttendue?: string }) =>
-        operer(t(changement.percer ? "planche.escalier.percer.operation" : "planche.escalier.modifier"), (m, dans) => {
+        operer(nomOperation(changement.percer ? "planche.escalier.percer.operation" : "planche.escalier.modifier"), (m, dans) => {
           const e = m.annotations?.escaliers?.[escalier];
           if (!e) return null;
           if (changement.percer) {
@@ -3997,7 +4148,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }),
       // Cas 4, lot C1, étape 4b : type, pente ou épaisseur d'une toiture, reconstruite en un pas.
       toiture: (toiture: string, changement: { readonly type?: TypeToiture; readonly pente?: string; readonly epaisseur?: string; readonly debord?: string }) =>
-        operer(t("planche.toiture.modifier"), (m) => {
+        operer(nomOperation("planche.toiture.modifier"), (m) => {
           const lire = (v: string | undefined) => (v === undefined ? undefined : lireNombreSaisi(v));
           const pente = lire(changement.pente);
           const epaisseur = lire(changement.epaisseur);
@@ -4032,7 +4183,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }),
       // (C2, D4b) Nom de file de trame d'un guide ; style des textes et cotes choisis, en un pas.
       nommerGuide: (id: string, nom: string) =>
-        operer(t("planche.info.file.operation"), (m) => {
+        operer(nomOperation("planche.info.file.operation"), (m) => {
           const r = nommerGuide(m, id, nom);
           if (!r.ok) {
             setMessage(t(`planche.guide.erreur.${r.erreur}`));
@@ -4041,14 +4192,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           return { modele: r.modele };
         }),
       styliserTextes: (ids: readonly string[], c: ChangementStyle) =>
-        operer(t("planche.info.style-texte.operation"), (m) => {
+        operer(nomOperation("planche.info.style-texte.operation"), (m) => {
           const r = styliserTextes(m, ids, c);
           return r.ok ? { modele: r.modele } : null;
         }),
-      renommerPlan: (id: string, nom: string) => operer(t("planche.info.nom"), () => ({ modele: modifierPlanDeCoupe(contexte(), id, { nom }).modele ?? histRef.current.present.modele })),
+      renommerPlan: (id: string, nom: string) => operer(nomOperation("planche.info.nom"), () => ({ modele: modifierPlanDeCoupe(contexte(), id, { nom }).modele ?? histRef.current.present.modele })),
       // Cas 2, lot 1 : texte forcé, style, direction, plage gardée d'une cote ; cote pilotante ; cotes orphelines.
       modifierCote: (id: string, patch: { texteForce?: string | null; style?: string | null; direction?: DirectionCote; plage?: { min?: number; max?: number } | null }) =>
-        operer(t("planche.info.cote"), (m) => ({
+        operer(nomOperation("planche.info.cote"), (m) => ({
           modele: modifierAnnotations(m, (a) => {
             const c = a.cotes[id];
             if (!c) return;
@@ -4064,13 +4215,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             a.cotes[id] = n as unknown as Cote;
           }).modele,
         })),
-      piloterCote: (id: string, valeur: number) => operer(t("planche.cote.pilote"), (m) => ({ modele: piloterCote(m, id, valeur).modele })),
+      piloterCote: (id: string, valeur: number) => operer(nomOperation("planche.cote.pilote"), (m) => ({ modele: piloterCote(m, id, valeur).modele })),
       // Cas 2, lot 2 : longueur d'une arête, coordonnées d'un sommet (racine), objet ou balise exclu de l'accrochage.
-      longueurArete: (id: string, longueur: number) => operer(t("planche.info.longueur"), (m) => ({ modele: changerLongueurArete(m, id, longueur).modele })),
-      placerSommet: (id: string, position: Vec3) => operer(t("planche.arete.sommets"), (m) => ({ modele: placerSommet(m, id, position).modele })),
-      exclureAccrochage: (id: string, exclu: boolean) => operer(t("planche.accrochage.titre"), (m) => ({ modele: exclureDeLAccrochage(m, [id], exclu, o()).modele })),
+      longueurArete: (id: string, longueur: number) => operer(nomOperation("planche.info.longueur"), (m) => ({ modele: changerLongueurArete(m, id, longueur).modele })),
+      placerSommet: (id: string, position: Vec3) => operer(nomOperation("planche.arete.sommets"), (m) => ({ modele: placerSommet(m, id, position).modele })),
+      exclureAccrochage: (id: string, exclu: boolean) => operer(nomOperation("planche.accrochage.titre"), (m) => ({ modele: exclureDeLAccrochage(m, [id], exclu, o()).modele })),
       exclureBalise: (id: string, exclue: boolean) =>
-        operer(t("planche.accrochage.titre"), (m) => ({
+        operer(nomOperation("planche.accrochage.titre"), (m) => ({
           modele: modifierAnnotations(m, (a) => {
             const b = a.balises[id];
             if (!b) return;
@@ -4225,7 +4376,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setMessage(t("planche.saisie.inactive"));
       return;
     }
-    envoyer({ genre: "saisie", texte: saisie });
+    // Une étape sans valeur attendue ignore la saisie : le dire, plutôt que de laisser OK sans effet visible.
+    if (!envoyer({ genre: "saisie", texte: saisie }) && vue.mesures.saisie?.attendu === "aucune") setMessage(t("planche.saisie.inactive"));
     setTexte({ texte: saisie, statut: "valide" });
   }, [envoyer, envoyerTouche, rafraichir, setHauteurOeil, setTexte, setAttenteNomJalon, vue.mesures]);
   const validerRef = useRef(valider);
@@ -4250,6 +4402,18 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (volet) o.observe(volet);
     return () => o.disconnect();
   }, []);
+
+  // Téléphone : le champ Mesures et OK restent au-dessus du clavier pendant la saisie.
+  useEffect(() => (piedRef.current ? suivreClavier(piedRef.current) : undefined), [detache]);
+
+  // Réponse à une saisie validée (refus surtout) : montrée en entier au toucher, jusqu'à la frappe ou l'étape
+  // suivante.
+  const [saisieRepondue, setSaisieRepondue] = useState(false);
+  const saisieRefuseeRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (texte?.statut === "valide") saisieRefuseeRef.current = vue.erreur ? texte.texte : null;
+  }, [texte, vue.erreur]);
+  useEffect(() => setSaisieRepondue(false), [outilId, vue.consigne]);
 
   useEffect(() => {
     // Largeur de la fenêtre qui porte la Planche (page, ou fenêtre détachée redimensionnée) : barre d'actions du bandeau
@@ -4294,7 +4458,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             }
             return; // Aucun appui, survol, relâchement ni clic de capture n'atteint l'outil actif.
           }
-          if (ev.genre === "survol" && texteRef.current?.statut === "valide") setTexte(null);
+          // Saisie validée ou champ vidé : au survol suivant, le champ montre de nouveau la mesure en cours.
+          if (ev.genre === "survol" && (texteRef.current?.statut === "valide" || texteRef.current?.texte === "")) setTexte(null);
           // Saisie de texte ouverte (§4.31) : un clic dans le dessin valide le texte tapé et ferme la zone ; ce clic ne va pas
           // à l'outil (il « termine », il ne commence pas une autre annotation).
           if (editionRef.current && (ev.genre === "clic" || ev.genre === "appui")) {
@@ -4449,7 +4614,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           // Cas 2, lot 7 (n° 73) : brouillon appliqué à l'original, en un seul pas d'historique (annulable).
           const applique = appliquerApresRef.current;
           appliquerApresRef.current = null;
-          if (applique?.id === idx.courante) poserHistorique(enregistrer(histRef.current, applique.modele, t("planche.brouillon.operation"), false));
+          if (applique?.id === idx.courante) poserHistorique(enregistrer(histRef.current, applique.modele, nomOperation("planche.brouillon.operation"), false));
           else if (applique) void enregistrerBrouillon(applique.modele, applique.id).catch(() => setEtatSauvegarde("erreur")); // Une autre Planche a été ouverte entre-temps.
           apresRemplacementRef.current?.();
           apresRemplacementRef.current = null;
@@ -4528,8 +4693,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Dialogue de conflit : les trois choix de la maquette validée. La version du serveur est relue avant ; celle qui n'est
   // pas gardée est d'abord rangée en jalon (sauf si elle est vide) ; si ce rangement échoue, rien n'est remplacé.
   const [conflitOccupe, setConflitOccupe] = useState(false);
+  /** Même chose que `conflitOccupe`, lue avant le rendu suivant : deux clics ne font qu'un choix. */
+  const choixEnCoursRef = useRef(false);
   const [conflitEchec, setConflitEchec] = useState<"lecture" | "cote" | null>(null);
   const [contenuServeur, setContenuServeur] = useState<{ readonly cle: string; readonly contenu: VersionConflit["contenu"] } | null>(null);
+  choixOuvertRef.current = etatServeur.genre === "conflit" && etatServeur.serveur !== null && relue?.id === indexPlanches.courante;
   const cleConflit = etatServeur.genre === "conflit" && etatServeur.serveur ? `${indexPlanches.courante}/${etatServeur.serveur.version}` : null;
   useEffect(() => {
     if (!cleConflit) return setContenuServeur(null);
@@ -4555,7 +4723,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const ouverte = () => indexRef.current.courante === id;
     const affichee = () => ouverte() && plancheChargee.current?.id === id;
     const e = etatsServeur[id];
-    if (e?.genre !== "conflit" || !e.serveur || !affichee()) return;
+    if (e?.genre !== "conflit" || !e.serveur || !affichee() || choixEnCoursRef.current) return;
+    choixEnCoursRef.current = true;
     setConflitOccupe(true);
     setConflitEchec(null);
     apresRemplacementRef.current = null;
@@ -4573,6 +4742,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const local = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
       const journal = journalRef.current;
       let cote: string | null = null;
+      if (choix !== "mienne") {
+        // Dès ici, quitter la Planche ne réécrit ni ne renvoie son dessin d'ici par-dessus la version choisie. Il est d'abord
+        // écrit tel qu'affiché : si la suite échoue, rien n'en manque.
+        enResolutionRef.current = id;
+        sauvegarde.invalider();
+        await enregistrerBrouillon(local, id);
+      }
       if (choix !== "deux") {
         rangement = true;
         cote = choix === "mienne" ? await rangerDeCote(id, s.modele, t("planche.serveur.cote.serveur", { version: String(s.version) })) : await rangerDeCote(id, local, t("planche.serveur.cote.ici"));
@@ -4583,7 +4759,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         await synchro.resoudre(id, { genre: "garderLaMienne", version: s.version });
         return;
       }
-      sauvegarde.invalider();
       let copie: InfoPlanche | null = null;
       if (choix === "deux") {
         // La vôtre devient une Planche de ce navigateur (nouvel identifiant, envoyée comme nouvelle) ; celle du serveur s'ouvre.
@@ -4595,7 +4770,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         await enregistrerJournal(copie.id, journal).catch(() => undefined);
         void synchro.enregistre(copie.id, copie.nom, local);
       }
-      await enregistrerBrouillon(s.modele, id);
+      await ecrireAdoptee(id, s.modele, s.nom);
       const etatAdopte: EtatServeur = { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) };
       await synchro.resoudre(id, { genre: "adopter", version: s.version, repris: { nom: s.nom.slice(0, BORNES_PLANCHE_SERVEUR.nom), modele: s.modele, etat: etatAdopte } });
       // F19, lot 1 : la version adoptée est connue telle quelle (une version plus récente pourra ensuite être prise).
@@ -4612,6 +4787,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       // La version du serveur s'ouvre : dessin et historique remplacés (comme un changement de Planche). Le dialogue ne se
       // ferme qu'une fois ce dessin posé : un trait tracé entre-temps serait remplacé sans être mis de côté.
       apresRemplacementRef.current = () => {
+        enResolutionRef.current = null;
         setEtatsServeur((x) => ({ ...x, [id]: etatAdopte }));
         setConflitOccupe(false);
       };
@@ -4619,10 +4795,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setChargeId((n) => n + 1);
     } catch (err) {
       if (err instanceof RangeError) setMessage(t("planche.sb.max", { n: String(BORNES_PLANCHE_SERVEUR.planches) }));
-      else setConflitEchec(rangement ? "cote" : "lecture");
+      else if (affichee()) setConflitEchec(rangement ? "cote" : "lecture");
     } finally {
-      if (!apresRemplacementRef.current) setConflitOccupe(false);
+      choixEnCoursRef.current = false;
+      if (!apresRemplacementRef.current) {
+        enResolutionRef.current = null;
+        setConflitOccupe(false);
+      }
     }
+  };
+  /** Dessin et nom pris du serveur, rangés ici avant sa version (`synchro.adopterSi`). */
+  const ecrireAdoptee = async (id: string, modele: Modele, nom?: string) => {
+    await enregistrerBrouillon(modele, id);
+    await enregistrerIndex(nom === undefined ? indexRef.current : avecInfo(indexRef.current, id, { nom }));
   };
   /** (F19, lot 1) Dernière liste réunie lue pour « Ouvrir une Planche » (versions plus récentes sur le serveur). */
   const listeCompteRef = useRef<ListePlanches | null>(null);
@@ -4644,15 +4829,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (a.ok && b.ok) setArchiveImport(t("planche.echange.archive.ok", { empreinte: empreinteCourte(a.archive.empreinte) }));
       else setArchiveImport(t("planche.echange.archive.refus", { motif: t(`planche.pieces.motif.${(!a.ok ? a : b as { motif: string }).motif}` as "planche.pieces.motif.reseau") }));
     };
-    /** Écrit la Planche courante sans attendre l'enregistrement automatique. */
-    const ecrireCourante = async () => {
+    /** Écrit la Planche courante sans attendre l'enregistrement automatique ; `envoi` : elle part aussi vers le serveur. */
+    const ecrireCourante = async (envoi = true) => {
       sauvegarde.invalider();
       const id = idAffichee();
       // Consultation d'un jalon : c'est l'état courant mis de côté qui est écrit, jamais le jalon affiché.
       const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
       if (id === null) return modele;
-      await enregistrerBrouillon(modele, id);
-      envoyerServeurRef.current(id, modele);
+      if (enResolutionRef.current !== id) await enregistrerBrouillon(modele, id);
+      if (envoi) envoyerServeurRef.current(id, modele);
       await enregistrerJournal(id, journalRef.current).catch(() => undefined);
       await poserIndex(avecInfo(indexRef.current, id, { modifieA: new Date().toISOString() }));
       return modele;
@@ -4675,18 +4860,25 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }
       }
     };
-    /** (F19, lot 1) La version `s` du serveur devient la version connue de `id`, écrite ici avec son empreinte. */
-    const adopterServeur = async (id: string, s: { readonly nom: string; readonly version: number; readonly modifieLe: string; readonly modele: Modele; readonly incarnation?: string }) => {
-      await enregistrerBrouillon(s.modele, id);
-      const etat: EtatServeur = { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) };
-      await synchro.resoudre(id, { genre: "adopter", version: s.version, repris: { nom: s.nom.slice(0, BORNES_PLANCHE_SERVEUR.nom), modele: s.modele, etat } });
+    type VersionServeur = { readonly nom: string; readonly version: number; readonly modifieLe: string; readonly modele: Modele; readonly incarnation?: string };
+    /** Empreinte et état d'une version du serveur prise telle quelle. */
+    const noterAdoptee = async (id: string, s: VersionServeur, etat: EtatServeur) => {
       const e = await empreinteDessin(s.modele, s.nom);
       await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } }));
-      setEtatsServeur((x) => ({ ...x, [id]: { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) } }));
+      setEtatsServeur((x) => ({ ...x, [id]: etat }));
+    };
+    /** (F19, lot 1) La version `s` du serveur devient la version connue de `id`, écrite ici avec son empreinte. */
+    const adopterServeur = async (id: string, s: VersionServeur) => {
+      await ecrireAdoptee(id, s.modele, s.nom);
+      const etat: EtatServeur = { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) };
+      await synchro.resoudre(id, { genre: "adopter", version: s.version, repris: { nom: s.nom.slice(0, BORNES_PLANCHE_SERVEUR.nom), modele: s.modele, etat } });
+      await noterAdoptee(id, s, etat);
     };
     const quand = (iso: string) => dateHeureServeur(iso) ?? { date: "—", heure: "—" };
     return {
       ouvrir: async (id) => {
+        // Dessin d'ici retenu le temps de la comparaison : il part si elle n'aboutit pas.
+        let retenu = false;
         try {
           // F19, lot 1 : le serveur a une version plus récente (enregistrée ailleurs) : prise si rien n'a changé ici,
           // sinon le conflit déjà validé s'ouvre. Rien n'est remplacé en silence. Vaut aussi pour la Planche déjà
@@ -4694,19 +4886,51 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const plusRecente = listeCompteRef.current?.locales.some((p) => p.info.id === id && p.plusRecente !== null) ?? false;
           const dejaOuverte = id === indexRef.current.courante;
           if (dejaOuverte && !plusRecente) return;
-          await ecrireCourante();
+          // Déjà ouverte et plus récente là-bas : son dessin d'ici est comparé avant de partir, jamais envoyé pendant la prise.
+          const comparerDAbord = dejaOuverte && plusRecente;
+          if (plusRecente && !(await synchro.repos(id, DELAI_ENVOI_OUVERTURE_MS))) {
+            const refus = t("planche.sb.ouvrir.envoi-en-cours");
+            setRefusOuverture(refus);
+            return setMessage(refus);
+          }
+          const modeleOuvert = await ecrireCourante(!comparerDAbord);
+          retenu = comparerDAbord;
+          // Un geste fait sur la Planche quittée pendant la lecture du serveur est écrit avant de changer de Planche.
+          const garderDernierGeste = async () => {
+            if (!consultationRef.current && histRef.current.present.modele !== modeleOuvert) await ecrireCourante();
+          };
           if (plusRecente) {
+            await empreinteEnCoursRef.current.get(id);
             const [s, local, suivi, connue] = await Promise.all([lirePlancheServeur(id), chargerBrouillon(id), lireSuivi(), synchro.version(id)]);
             if (s && local) {
               // Le nom compte aussi (revue Codex de #630) : un renommage non envoyé ouvre le conflit, il n'est jamais perdu.
               const nomLocal = nomAffiche(plancheDe(indexRef.current, id)).slice(0, BORNES_PLANCHE_SERVEUR.nom);
               const choix = choixOuverture({ versionConnue: connue, versionServeur: s.version, empreinteLocale: await empreinteDessin(local, nomLocal), empreinteEnvoyee: suivi.empreintes?.[id] ?? null });
+              // Planche déjà à l'écran : sa version est posée d'un seul coup, seulement si aucun geste n'est arrivé pendant la
+              // lecture. Sinon rien n'est remplacé : ce dessin part, le conflit s'ouvre et la personne choisit.
+              const surPlace = choix === "serveur" && comparerDAbord && !consultationRef.current;
+              const nomServeur = s.nom.slice(0, BORNES_PLANCHE_SERVEUR.nom);
+              const etat: EtatServeur = { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) };
+              if (surPlace && !(await synchro.adopterSi(id, s.version, () => {
+                if (indexRef.current.courante !== id || consultationRef.current || histRef.current.present.modele !== modeleOuvert) return false;
+                sauvegarde.invalider();
+                poserHistorique(historiqueInitial(s.modele), { envoyer: false });
+                poserDans(undefined, undefined, { restaurer: true });
+                setSelection([]);
+                indexRef.current = avecInfo(indexRef.current, id, { nom: s.nom });
+                return true;
+              }, () => ecrireAdoptee(id, s.modele), { nom: nomServeur, modele: s.modele, etat }))) return;
+              // Conflit sur la Planche à l'écran : elle n'est pas relue, le dernier geste part avec son dessin.
+              if (choix === "conflit" && comparerDAbord && !consultationRef.current) return;
+              if (choix !== "locale") retenu = false;
+              if (choix !== "locale" && !dejaOuverte) await garderDernierGeste();
               if (choix === "serveur") {
-                await adopterServeur(id, s);
+                if (surPlace) await noterAdoptee(id, s, etat);
+                else await adopterServeur(id, s);
                 journalRef.current = ajouterEntree(await chargerJournal(id).catch(() => []), { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-serveur", { version: String(s.version) }) });
                 await enregistrerJournal(id, journalRef.current).catch(() => undefined);
                 const idx = avecInfo(avecCourante(indexRef.current, id), id, { nom: s.nom, modifieA: new Date().toISOString() });
-                await basculerVers(idx);
+                await (surPlace ? poserIndex(idx) : basculerVers(idx));
                 return setMessage(t("planche.sb.ouverte-serveur", { nom: nomAffiche(plancheDe(idx)), version: String(s.version), ...quand(s.modifieLe) }));
               }
               if (choix === "conflit") {
@@ -4719,11 +4943,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             }
           }
           if (dejaOuverte) return;
+          await garderDernierGeste();
           const idx = avecCourante(indexRef.current, id);
           await basculerVers(idx);
           setMessage(t("planche.sb.ouverte", { nom: nomAffiche(plancheDe(idx)) }));
         } catch (e) {
           echec(e);
+        } finally {
+          if (retenu && indexRef.current.courante === id) envoyerServeurRef.current(id, consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele);
         }
       },
       listerCompte: async () => {
@@ -4742,7 +4969,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           // F19, jalons sur le compte : niveau de référence, origine de variante et jalons reviennent avec le dessin.
           const v = await versionsCompteRef.current?.tirer(id).catch(() => null);
           const infos = v?.infos ?? null;
-          const idx = avecNouvelle(indexRef.current, { id, nom: s.nom, altitudeRef: infos?.altitudeRef ?? null, ...(infos?.altitudeQualite ? { altitudeQualite: infos.altitudeQualite } : {}), creeA: maintenant, modifieA: maintenant, ...(infos?.origine ? { origine: infos.origine } : {}), ...(infos?.brouillonDe ? { brouillonDe: infos.brouillonDe } : {}) });
+          const idx = avecNouvelle(indexRef.current, { id, nom: s.nom, altitudeRef: infos?.altitudeRef ?? null, ...(infos?.altitudeQualite ? { altitudeQualite: infos.altitudeQualite } : {}), creeA: maintenant, modifieA: maintenant, ...(infos?.origine ? { origine: infos.origine } : {}), ...(infos?.brouillonDe ? { brouillonDe: infos.brouillonDe } : {}), ...(infos ? { compte: infos } : {}), ...(v ? {} : { nonLues: true as const }) });
           await adopterServeur(id, s);
           await enregistrerJournal(id, ajouterEntree([], { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-compte", { version: String(s.version) }) })).catch(() => undefined);
           await basculerVers(idx);
@@ -4752,12 +4979,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           else echec(e);
         }
       },
-      creer: async (nom, altitude, modele) => {
+      creer: async (nom, altitude, modele, qualite) => {
         let ecrite: string | null = null;
         try {
           await ecrireCourante();
           const maintenant = new Date().toISOString();
-          const idx = avecNouvelle(indexRef.current, { id: nouvelId(indexRef.current), nom, altitudeRef: altitude, creeA: maintenant, modifieA: maintenant });
+          const idx = avecNouvelle(indexRef.current, { id: nouvelId(indexRef.current), nom, altitudeRef: altitude, ...(altitude !== null && qualite ? { altitudeQualite: qualite } : {}), creeA: maintenant, modifieA: maintenant });
           await enregistrerBrouillon(modele ?? modeleVide(), idx.courante);
           ecrite = idx.courante;
           await enregistrerJournal(idx.courante, ajouterEntree([], { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.creee") })).catch(() => undefined);
@@ -4811,11 +5038,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           noter(t("planche.sb.journal.renommee", { nom }));
           await enregistrerJournal(indexRef.current.courante, journalRef.current).catch(() => undefined);
           await poserIndex(avecInfo(indexRef.current, indexRef.current.courante, { nom, modifieA: new Date().toISOString() }));
-          if (altitude !== plancheDe(indexRef.current).altitudeRef) changerZero({ altitudeRef: altitude });
+          const autreZero = altitude !== undefined && altitude !== plancheDe(indexRef.current).altitudeRef;
+          const zeroFige = autreZero && sessionUiRef.current ? ` ${t(cleZeroSession(sessionUiRef.current.zero, estInvite(sessionUiRef.current)))}` : "";
+          if (autreZero && !zeroFige) changerZero({ altitudeRef: altitude });
           versionsCompteRef.current?.signaler(indexRef.current.courante);
           // Le nouveau nom part aussi sur le serveur.
           if (idAffichee() === indexRef.current.courante) envoyerServeurRef.current(indexRef.current.courante, consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele);
-          setMessage(t("planche.sb.renommee", { nom }));
+          setMessage(`${t("planche.sb.renommee", { nom })}${zeroFige}`);
         } catch (e) {
           echec(e);
         }
@@ -4885,11 +5114,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if (format === "ifc") {
             // Cas 2, lot 6 (n° 2, 22, 91) : lecture complète, objets posés à leur place, rangés par étage et par classe.
             const texte = await fichier.text();
-            const lu = lireIfcComplet(texte);
+            const booleens = await booleensPourIfc(texte);
+            const lu = lireIfcComplet(texte, booleens ? { booleens } : {});
             if (lu.objets.length === 0) throw new ErreurImport("vide", "Aucun objet avec une représentation dans ce fichier IFC.");
             const r = importerIfc(histRef.current.present.modele, lu, fichier.name, date);
             if (r.occurrence !== null) {
-              poserHistorique(enregistrer(histRef.current, r.modele, t("planche.sb.import.operation", { format: "IFC" }), false));
+              poserHistorique(enregistrer(histRef.current, r.modele, nomOperation("planche.sb.import.operation", { format: "IFC" }), false));
               rafraichir();
             }
             const total = r.rapport.lignes[0]!;
@@ -4911,7 +5141,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             return;
           }
           if (issue.genre === "trop-gros") {
-            setMessage(t("planche.import.tropGros", { triangles: issue.triangles.toLocaleString(LOCALE), borne: issue.borne.toLocaleString(LOCALE) }));
+            setMessage(t("planche.import.tropGros", { triangles: issue.triangles.toLocaleString(NOMBRES), borne: issue.borne.toLocaleString(NOMBRES) }));
             return;
           }
           if (issue.genre === "erreur") {
@@ -4922,7 +5152,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const t0 = performance.now();
           const r = poserImport(histRef.current.present.modele, issue.contenus, issue.ignores, issue.echelle, { format, fichier: fichier.name });
           noterPose(performance.now() - t0);
-          poserHistorique(enregistrer(histRef.current, r.modele, t("planche.sb.import.operation", { format: format.toUpperCase() }), false));
+          poserHistorique(enregistrer(histRef.current, r.modele, nomOperation("planche.sb.import.operation", { format: format.toUpperCase() }), false));
           rafraichir();
           const echelle = issue.echelle;
           const u = echelle === 1 ? "m" : echelle === 0.01 ? "cm" : echelle === 0.001 ? "mm" : `×${echelle}`;
@@ -5045,7 +5275,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return;
       }
       // Le dialogue suspend les raccourcis même si le focus revient à la fenêtre qui a détaché la Planche.
-      if (filtreOuvertRef.current || visiteRef.current) return;
+      if (filtreOuvertRef.current || visiteRef.current || choixOuvertRef.current) return;
       // Lot 9 (EX-CMD-04) : toute touche passe par le suivi des frappes seules, même dans un champ (elle consomme alors).
       const modif = toucheEtat(e.key);
       frappeRef.current = appuiFrappe(frappeRef.current, modif === "Maj" || modif === "Ctrl" || modif === "Alt" ? modif : e.key || "?", e.repeat);
@@ -5151,12 +5381,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return;
       }
       // Lot 5 (objets) : G composant, K arêtes arrière, Ctrl + A tout, Ctrl + Maj + I inverser, Ctrl + C / X / V presse-papiers.
-      if (!mod && !e.altKey && !e.shiftKey && cle === "g" && !dansMesures && !texteRef.current) {
+      if (!mod && !e.altKey && !e.shiftKey && cle === "g" && !dansMesures && !texteRef.current?.texte) {
         e.preventDefault();
         ouvrirDialogueComposant();
         return;
       }
-      if (!mod && !e.altKey && !e.shiftKey && cle === "k" && !dansMesures && !texteRef.current) {
+      if (!mod && !e.altKey && !e.shiftKey && cle === "k" && !dansMesures && !texteRef.current?.texte) {
         e.preventDefault();
         majOptions({ aretesArriere: !(vueRef.current?.lireOptions().aretesArriere ?? false) });
         return;
@@ -5236,7 +5466,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return;
       }
       // Entrée ou Espace sur un bouton, un lien ou une liste : l'élément garde son action (clavier, D-161).
-      if ((e.key === "Enter" || e.key === " ") && commeElement(cible)?.closest("button, a[href], summary, select") && !texteRef.current) return;
+      if ((e.key === "Enter" || e.key === " ") && commeElement(cible)?.closest("button, a[href], summary, select") && !texteRef.current?.texte) return;
       if (e.key === "Enter") {
         e.preventDefault();
         validerRef.current();
@@ -5277,7 +5507,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       // (`closest` plutôt qu'`instanceof Element` : la fenêtre du plan détaché a ses propres constructeurs.)
       const el = e.target as { closest?: (s: string) => unknown } | null;
       const dansBarre = typeof el?.closest === "function" && el.closest('[role="toolbar"]') !== null;
-      if (r.seule && !filtreOuvertRef.current && !dansBarre && !champSaisie(e.target) && !rechercheRef.current && texteRef.current?.statut !== "frappe") envoyerSeuleRef.current(r.seule);
+      if (r.seule && !filtreOuvertRef.current && !choixOuvertRef.current && !dansBarre && !champSaisie(e.target) && !rechercheRef.current && texteRef.current?.statut !== "frappe") envoyerSeuleRef.current(r.seule);
     };
     // §5.5 (choix Fadi) : à la perte du focus, les touches tenues sont relâchées (un Ctrl « collé » bloquerait tout).
     const surPerte = () => {
@@ -5293,7 +5523,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     clavierRef.current = { touche: surTouche, relache: surRelache, perte: surPerte, pointeur: surPointeur };
     /** Cas 2, lot 6 (n° 112) : un tracé collé depuis une autre application ouvre « Coller un tracé ». */
     const surColler = (e: ClipboardEvent) => {
-      if (filtreOuvertRef.current || visiteRef.current || champSaisie(e.target) || rechercheRef.current) return;
+      if (filtreOuvertRef.current || visiteRef.current || choixOuvertRef.current || champSaisie(e.target) || rechercheRef.current) return;
       const donnees = e.clipboardData;
       const texte = donnees ? donnees.getData("text/plain") || donnees.getData("image/svg+xml") : "";
       const l = texte ? lireTraceColle(texte) : null;
@@ -5587,7 +5817,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       nomMatiere: (id: string) => mats[id]?.nom ?? id,
       // Format brut « longueur × largeur » en mm (vide = effacé, « non évalué ») ou source, saisis dans les totaux.
       onMatiere: (id: string, valeurs: { readonly format?: string; readonly source?: string }) =>
-        operer(t("planche.panneau.matiere.modifier"), (mm) => {
+        operer(nomOperation("planche.panneau.matiere.modifier"), (mm) => {
           let format: { longueur: number; largeur: number } | null | undefined;
           if (valeurs.format !== undefined) {
             const texte = valeurs.format.trim();
@@ -5611,7 +5841,35 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hist.present.modele, lignesPanneaux]);
   const etiquettesPosees = useMemo(() => Object.values(hist.present.modele.annotations?.textes ?? {}).filter((x) => x.genre === "repere" && x.etiquettePiece).length, [hist.present.modele]);
-  const disponibiliteCommandeDebit = (id: IdCommandeDebit) => disponibiliteDebit(id, { lignes: ongletPanneaux ? lignesPanneaux.length : lignesDebit.length, etiquettes: etiquettesPosees, lecture: readOnly });
+  // F08.10 : onglet Assemblages, même portée ; Renuméroter et Étiquettes ne s'y appliquent pas.
+  const ongletAssemblages = reglagesDebit.onglet === "assemblages";
+  const lignesAssemblages = useMemo((): LigneAssemblageBois[] => {
+    const m = hist.present.modele;
+    const racine = dans === undefined ? (vue.selection ?? []).filter((id) => m.racine.occurrences[id]) : cheminRef.current.slice(0, 1);
+    return listeAssemblagesBois(m, { portee: reglagesDebit.portee, selection: racine });
+  }, [hist.present.modele, reglagesDebit.portee, dans, vue.selection]);
+  const donneesDebitAssemblages = {
+    lignes: lignesAssemblages,
+    onSelection: (l: LigneAssemblageBois) => {
+      const ici = contexteDe(hist.present.modele, dansRef.current).occurrences;
+      const ids = l.paires.flat().filter((id) => ici[id]);
+      setSelection(ids);
+      setNoteDebit(ids.length ? null : t("planche.debit.note.ailleurs", { nombre: String(l.nombre) }));
+      rafraichir();
+    },
+    onModifier: (l: LigneAssemblageBois) => {
+      setPanneau(null);
+      setSaisieAssemblage(saisieDepuisAssemblage(l));
+      choisirOutil("assemblage-bois");
+    },
+    onRetirer: (l: LigneAssemblageBois) => void moteurBooleens().then((b) => {
+      if (b) operer(nomOperation("planche.assemblageBois.operation.retirer"), (m) => {
+        const r = retirerAssemblageBois(m, l.id, b);
+        return r.ok ? { modele: r.modele } : { modele: m, message: texteRefusAssemblage(r) };
+      });
+    }),
+  };
+  const disponibiliteCommandeDebit = (id: IdCommandeDebit) => ongletAssemblages && (id === "renumeroter" || id === "etiquettes") ? { disponible: false, motif: "planche.assemblageBois.liste.motif" as const } : disponibiliteDebit(id, { lignes: ongletAssemblages ? lignesAssemblages.length : ongletPanneaux ? lignesPanneaux.length : lignesDebit.length, etiquettes: etiquettesPosees, lecture: readOnly });
   /** Lot L14 : un clic sur une ligne sélectionne exactement ses occurrences du contexte ouvert (aucune extension). */
   const selectionnerLigneDebit = (l: { readonly chemins: readonly (readonly string[])[] }) => {
     const chemin = cheminRef.current;
@@ -5630,6 +5888,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!disponibiliteCommandeDebit(id).disponible) return;
     if (id === "liste-debit") {
       setPanneau("debit");
+      return;
+    }
+    if (id === "exporter-debit" && ongletAssemblages) {
+      telechargerFichier(new Blob([csvAssemblagesBois(lignesAssemblages)], { type: "text/csv;charset=utf-8" }), "assemblages-bois.csv");
+      setNoteDebit(t("planche.assemblageBois.liste.exporte", { lignes: String(lignesAssemblages.length) }));
       return;
     }
     if (id === "exporter-debit" && ongletPanneaux) {
@@ -5653,18 +5916,18 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       }
       const reperes = ongletPanneaux ? reperesPanneauxRenumerotes(lignesPanneaux, reglagesDebit.prefixe.trim(), depart) : reperesRenumerotes(lignesDebit, reglagesDebit.prefixe.trim(), depart);
       const n = ongletPanneaux ? lignesPanneaux.length : lignesDebit.length;
-      operer(t("planche.debit.renumeroter"), (m) => ({ modele: numeroterPieces(m, reperes).modele, message: t("planche.debit.note.renumerote", { lignes: String(n) }) }));
+      operer(nomOperation("planche.debit.renumeroter"), (m) => ({ modele: numeroterPieces(m, reperes).modele, message: t("planche.debit.note.renumerote", { lignes: String(n) }) }));
       return;
     }
     if (id === "etiquettes") {
-      operer(t("planche.debit.etiquettes"), (m) => {
+      operer(nomOperation("planche.debit.etiquettes"), (m) => {
         // Revue de #128 : une étiquette par pièce physique, retrouvée par son chemin (instances d'un même composant).
         const etiquettes = ongletPanneaux ? etiquettesPanneaux(m, lignesPanneaux) : etiquettesDebit(m, lignesDebit);
         return { modele: poserEtiquettesPieces(m, etiquettes).modele, message: t("planche.debit.note.etiquettes", { nombre: String(etiquettes.length) }) };
       });
       return;
     }
-    operer(t("planche.debit.effacer-etiquettes"), (m) => ({ modele: effacerEtiquettesPieces(m).modele }));
+    operer(nomOperation("planche.debit.effacer-etiquettes"), (m) => ({ modele: effacerEtiquettesPieces(m).modele }));
   };
   // F08, lot 2 (validation 101) : un résultat ne vaut que pour les lignes et le trait de scie qui l'ont produit.
   useEffect(() => setDecoupes(null), [lignesPanneaux, reglagesDecoupe.trait]);
@@ -5912,7 +6175,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (ids.length) cadrerOccurrences(ids);
   };
   const choisirExigences = (e: EnsembleExigences | null) =>
-    operer(t(e ? "planche.exigences.choisir" : "planche.exigences.retirer"), (m) => {
+    operer(nomOperation(e ? "planche.exigences.choisir" : "planche.exigences.retirer"), (m) => {
       const r = choisirEnsembleExigences(m, e);
       return r.ok ? { modele: r.modele } : null;
     });
@@ -5986,7 +6249,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteControle(null);
     rafraichir();
   };
-  const changerSeuilsControle = (r: Partial<ReglagesControle>) => operer(t("planche.controle.seuils"), (m) => ({ modele: changerReglagesControle(m, r).modele }));
+  const changerSeuilsControle = (r: Partial<ReglagesControle>) => operer(nomOperation("planche.controle.seuils"), (m) => ({ modele: changerReglagesControle(m, r).modele }));
   const ciblesImpression = (): CibleImpression[] => {
     const modele = hist.present.modele;
     const c = contexteDe(modele, dans);
@@ -6046,7 +6309,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (!q || q.genre !== "ecart") return;
       const cible = cibleFondDao;
       const faces = optionsDao.faces;
-      operer(t("planche.fond-dao.souder-ecart"), (m) => {
+      operer(nomOperation("planche.fond-dao.souder-ecart"), (m) => {
         const r = souderEcartFondDao(m, q, { faces }, cible);
         const message = t("planche.fond-dao.note.ecart");
         setNoteControle(message);
@@ -6068,7 +6331,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (id === "corriger-defaut") {
       const d = defautCourant;
       if (!d) return;
-      operer(t("planche.controle.corriger-defaut"), (m) => {
+      operer(nomOperation("planche.controle.corriger-defaut"), (m) => {
         const r = corrigerDefaut(m, d);
         const message = t("planche.controle.note.corrige");
         setNoteControle(message);
@@ -6103,7 +6366,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const cible = cibleSolide;
       if (cible === undefined) return;
       const motifs = motifsSolide;
-      operer(t("planche.controle.reparer-solide"), (m) => {
+      operer(nomOperation("planche.controle.reparer-solide"), (m) => {
         try {
           const r = reparerSolide(m, cible, motifs);
           const b = r.bilan;
@@ -6143,7 +6406,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       }
       if (id === "preparer-fond-dao") {
         const cible = cibleFondDao;
-        operer(t("planche.controle.preparer-fond-dao"), (m) => {
+        operer(nomOperation("planche.controle.preparer-fond-dao"), (m) => {
           const r = preparerFondDao(m, optionsDao, cible);
           const message = t("planche.fond-dao.note", { aplatis: String(r.bilan.aplatis), soudures: String(r.bilan.soudures), faces: String(r.bilan.faces) });
           setNoteControle(message);
@@ -6152,7 +6415,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return;
       }
       const objets = objetsSelectionnes;
-      operer(t("planche.controle.fusionner-volumes"), (m) => {
+      operer(nomOperation("planche.controle.fusionner-volumes"), (m) => {
         const r = fusionnerVolumes(m, objets);
         const message = t("planche.volumes.note", { faces: String(r.faces) });
         setNoteControle(message);
@@ -6160,7 +6423,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       });
       return;
     }
-    operer(t("planche.controle.nettoyer"), (m) => {
+    operer(nomOperation("planche.controle.nettoyer"), (m) => {
       const n = nettoyerModele(m, choixNettoyage);
       const total = Object.values(n.retires).reduce((a, b) => a + b, 0);
       const message = t("planche.controle.note.nettoye", { total: String(total) });
@@ -6280,7 +6543,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const nom = t(`planche.terrain.nom.${p.produit}`);
     const info = { produit: p.produit, largeur: p.largeur, profondeur: p.profondeur, pas: p.pas, zero, systemeVertical: (systemeVerticalTerrain ?? "").trim(), referenceVerticale: lu.sources.map(referenceVerticaleDe).filter((x): x is string => !!x).join(", "), sources: lu.sources, points: c.points, lacunes: c.lacunes, triangles: c.faces.length, charge: new Date().toISOString() };
     const message = t("planche.terrain.statut.charge", { nom, triangles: String(c.faces.length), lacunes: String(c.lacunes) });
-    operer(t("planche.terrain.titre"), (m) => {
+    operer(nomOperation("planche.terrain.titre"), (m) => {
       const r = poserTerrainSite(m, c.faces, info, nom);
       return { modele: r.modele, selection: [], message };
     });
@@ -6296,7 +6559,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const message = t("planche.terrain.statut.grille", { pas: motTerrain(pas), n: String(r.cotes), omises: r.omises ? t(lacunesTerrain > 0 ? "planche.terrain.statut.omises" : "planche.terrain.statut.hors", { n: String(r.omises) }) : "" });
     setErreurTerrain(null);
     setNoteTerrain(message);
-    operer(t("planche.terrain.grille.nom"), () => ({ modele: r.modele, message }));
+    operer(nomOperation("planche.terrain.grille.nom"), () => ({ modele: r.modele, message }));
   };
   /** Altitude au point cliqué : sur le terrain chargé, sinon demandée à GeoData ; cote de niveau NGF posée en un pas. */
   const altitudeAuPointClique = async (point: Vec3) => {
@@ -6332,7 +6595,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const message = t("planche.terrain.altitude.posee", { ngf: motTerrain(zeroCote + z), systeme, source });
     setErreurTerrain(null);
     setNoteTerrain(message);
-    operer(t("planche.terrain.altitude.nom"), (mm) => {
+    operer(nomOperation("planche.terrain.altitude.nom"), (mm) => {
       const r = modifierAnnotations(mm, (an, id) => {
         const cid = id("c");
         an.cotes[cid] = { id: cid, genre: "niveau", point: p, reference: "ngf", altitudeZero: zeroCote, ...(systeme ? { systeme } : {}), position: { x: p.x + 1, y: p.y + 1, z: p.z } };
@@ -6390,7 +6653,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     majOptions(emplacementActif ? { latitude: emplacementActif.latitude, nord: emplacementActif.nord } : { nord: 0 });
   }, [emplacementActif?.latitude, emplacementActif?.nord, emplacementActif === null, majOptions]);
   const poserEmplacement = (e: Emplacement | null, message: string) =>
-    operer(t("planche.emplacement.ouvrir"), (m) => {
+    operer(nomOperation("planche.emplacement.ouvrir"), (m) => {
       setNoteEmplacement(message);
       return {
         modele: modifierAnnotations(m, (a) => {
@@ -6528,7 +6791,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setNoteEtude(refusEtude(plan));
       return;
     }
-    operer(t("planche.f17.etude-solaire"), (m) => {
+    operer(nomOperation("planche.f17.etude-solaire"), (m) => {
       const v = vueRef.current;
       if (!v) return null;
       const cam = v.etatCamera();
@@ -6702,7 +6965,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [seuilHeures, setSeuilHeures] = useState({ seuil: "", source: "" });
   const calculHeuresRef = useRef<{ calcul: CalculEnsoleillement; revision: object } | null>(null);
   // Lot 4 (F17, validation n° 105) : capturer l'ombre, série d'une journée, ombres cumulées (même grille, même période).
-  const [resultatOmbre, setResultatOmbre] = useState<{ nom: string; aire: number; part: number } | null>(null);
+  const [resultatOmbre, setResultatOmbre] = useState<{ nom: string; aire: number; part: number; balise: string } | null>(null);
   const [noteOmbre, setNoteOmbre] = useState<string | null>(null);
   const [serieOmbre, setSerieOmbre] = useState({ de: 8, a: 18, pas: 2 });
   const [lignesSerieOmbres, setLignesSerieOmbres] = useState<readonly LigneSerieOmbres[] | null>(null);
@@ -7014,8 +7277,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const pts = a.total / (2 * n);
     const passe = pts > 0 ? Math.min(2 * n - 1, Math.floor(Math.max(0, a.faits - 1) / pts)) : 0;
     const d = datesVoisins[Math.floor(passe / 2)];
-    const loc = LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR";
-    return t("planche.f17.voisins.avancement", { date: d ? nomDateF17(d.mois, d.jour) : "", etat: t(passe % 2 ? "planche.f17.voisins.etat-apres" : "planche.f17.voisins.etat-avant"), f: a.faits.toLocaleString(loc), t: a.total.toLocaleString(loc) });
+    return t("planche.f17.voisins.avancement", { date: d ? nomDateF17(d.mois, d.jour) : "", etat: t(passe % 2 ? "planche.f17.voisins.etat-apres" : "planche.f17.voisins.etat-avant"), f: a.faits.toLocaleString(NOMBRES), t: a.total.toLocaleString(NOMBRES) });
   };
   const periodeVoisinsAffichee = resultatVoisins ? resultatVoisins.resultat.periodes[Math.min(ongletVoisins, resultatVoisins.resultat.periodes.length - 1)] ?? null : null;
   const carteVoisinsCalc = useMemo(() => (periodeVoisinsAffichee ? valeursCarteVoisins(periodeVoisinsAffichee, carteVoisins) : null), [periodeVoisinsAffichee, carteVoisins]);
@@ -7257,7 +7519,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   // L'outil du rayon rendu (Échap, autre outil) : le diagramme reste affiché tant que la case est cochée.
   const poserDiagramme = () => {
-    operer(t("planche.f17.poser-diagramme-solaire"), (m) => {
+    operer(nomOperation("planche.f17.poser-diagramme-solaire"), (m) => {
       const r = poserDiagrammeSolaire(m, diagramme);
       return { modele: r.modele, selection: [r.occurrence], message: t("planche.f17.diagramme.pose") };
     });
@@ -7295,10 +7557,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return;
     }
     setNoteOmbre(null);
-    operer(t("planche.f17.capturer-ombre"), (m) => {
+    operer(nomOperation("planche.f17.capturer-ombre"), (m) => {
       const p = poserOmbres(m, [r.ombre], o.annee);
       const aire = p.occurrences[0]!.aire;
-      setResultatOmbre({ nom: r.ombre.nom, aire, part: r.ombre.aireFace > 0 ? aire / r.ombre.aireFace : 0 });
+      setResultatOmbre({ nom: r.ombre.nom, aire, part: r.ombre.aireFace > 0 ? aire / r.ombre.aireFace : 0, balise: NOM_BALISE_OMBRES });
       // La sélection reste la face choisie : sélectionner le groupe posé la remplacerait comme face analysée.
       return { modele: p.modele, message: t("planche.f17.ombre.pose", { nom: r.ombre.nom, aire: nombreF17(aire, 2) }) };
     });
@@ -7335,7 +7597,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   useEffect(() => () => calculSerieRef.current?.annuler(), []);
   const poserSerieOmbres = (r: ResultatSerieOmbres, annee: number) => {
     const o = { annee };
-    operer(t("planche.f17.capturer-serie-ombres"), (m) => {
+    operer(nomOperation("planche.f17.capturer-serie-ombres"), (m) => {
       const p = poserOmbres(m, r.ombres, o.annee);
       const lignes: LigneSerieOmbres[] = [
         ...r.ombres.map((x, i) => ({ heure: x.heure, nom: x.nom, aire: p.occurrences[i]!.aire, part: x.aireFace > 0 ? p.occurrences[i]!.aire / x.aireFace : 0, motif: null })),
@@ -7382,7 +7644,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [notePointDeBase, setNotePointDeBase] = useState<string | null>(null);
   const poserPointDeBase = (p: PointDeBase | null) => {
     const message = t(p ? "planche.point-de-base.note.enregistre" : "planche.point-de-base.note.retire");
-    operer(t("planche.point-de-base.ouvrir"), (m) => {
+    operer(nomOperation("planche.point-de-base.ouvrir"), (m) => {
       setNotePointDeBase(message);
       return {
         modele: modifierAnnotations(m, (a) => {
@@ -7461,7 +7723,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       // avant d'être posé avec le modèle ; un refus d'archivage est montré, le fichier reste lisible.
       void archiverFichierExtension("controle", { nom: f.name, texte }).then((issue) => {
         const regles = issue.ok ? { ...lu.regles, archive: issue.archive } : { ...lu.regles, refusArchive: issue.motif };
-        operer(t("planche.pieces.charger"), (m) => {
+        operer(nomOperation("planche.pieces.charger"), (m) => {
           const message = issue.ok ? t("planche.pieces.note.charge", { nom: f.name }) : t("planche.pieces.note.charge-sans-base", { nom: f.name, motif: t(`planche.pieces.motif.${issue.motif}` as "planche.pieces.motif.impossible") });
           setNoteControle(message);
           return { modele: poserReglesPieces(m, regles).modele, message };
@@ -7501,8 +7763,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const pasAvant = histRef.current.present;
     poserEmplacement(g.emplacement, t("planche.emplacement.note.geodata", { lieu: g.emplacement.lieu ?? `${g.emplacement.latitude} ; ${g.emplacement.longitude}` }));
     // Cas 2, lot 5 (n° 5) : un seul ±0,00. L'altitude reçue avec l'emplacement le déclare s'il ne l'est pas encore ;
-    // un ±0,00 déjà déclaré n'est jamais remplacé en silence.
-    if (g.emplacement.altitude !== undefined && plancheDe(indexRef.current).altitudeRef == null) changerZero({ altitudeRef: g.emplacement.altitude }, { joindre: histRef.current.present !== pasAvant });
+    // un ±0,00 déjà déclaré n'est jamais remplacé en silence ; non lu du compte, il n'est pas pris pour absent.
+    if (g.emplacement.altitude !== undefined && !zeroNonLuRef.current() && plancheDe(indexRef.current).altitudeRef == null) changerZero({ altitudeRef: g.emplacement.altitude }, { joindre: histRef.current.present !== pasAvant });
   };
   const appliquerGeoDataRef = useRef(appliquerEmplacementGeoData);
   appliquerGeoDataRef.current = appliquerEmplacementGeoData;
@@ -7556,7 +7818,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const M = dans !== undefined ? matriceMonde(hist.present.modele, dans) : null;
     return nordDepuisArete(M ? appliquerMatrice(M, p) : p, M ? appliquerMatrice(M, q) : q, emplacement?.nord ?? 0);
   };
-  const disponibiliteCommandeEmplacement = (id: IdCommandeEmplacement) => disponibiliteEmplacement(id, { arete: id === "nord-arete" && nordDeLaSelection() !== null, position: emplacement !== null, lecture: readOnly });
+  /** En session, le point de base et l'Emplacement d'un invité sont ceux de l'hôte (le serveur le vérifie aussi). */
+  const positionFigee = readOnly || estInvite(sessionUi);
+  const disponibiliteCommandeEmplacement = (id: IdCommandeEmplacement) => disponibiliteEmplacement(id, { arete: id === "nord-arete" && nordDeLaSelection() !== null, position: emplacement !== null, lecture: positionFigee });
   const executerEmplacement = (id: IdCommandeEmplacement) => {
     if (!disponibiliteCommandeEmplacement(id).disponible) return;
     if (id === "emplacement") {
@@ -7578,7 +7842,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (nord === null) return;
       // Aucune coordonnée n'est inventée : le nord ne s'enregistre que sur une position déjà saisie.
       if (!emplacement) return;
-      poserEmplacement({ ...emplacement, nord }, t("planche.emplacement.note.nord", { angle: nord.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) }));
+      poserEmplacement({ ...emplacement, nord }, t("planche.emplacement.note.nord", { angle: nord.toLocaleString(NOMBRES, { maximumFractionDigits: 1 }) }));
       majOptions({ flecheNord: true });
     }
   };
@@ -7659,6 +7923,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const { altitudeRef: referenceNiveaux, altitudeQualite: qualiteEnregistree = null } = plancheDe(indexPlanches);
   const systemeVerticalZero = systemeVerticalPlanche(qualiteEnregistree, hist.present.modele.annotations?.reglages?.pointDeBase) || undefined;
   const desaccordVerticalZero = desaccordVertical(qualiteEnregistree, hist.present.modele.annotations?.reglages?.pointDeBase);
+  // Lu par les cotes d'altitude et les feuilles : en désaccord, le système reste vide (« système non évalué »).
+  const zeroProjet: ZeroProjet = { altitude: referenceNiveaux ?? null, systemeVertical: systemeVerticalZero ?? "", statut: qualiteEnregistree?.statut ?? null };
+  useEffect(() => {
+    vueRef.current?.majZeroCotes(zeroProjet);
+  }); // la vue ignore une valeur inchangée
   // Un point de base plus ancien peut seul porter le système vertical : la section ±0,00 le montre, sans statut supposé.
   const qualiteReference: QualiteAltitude | null = referenceNiveaux !== null && (qualiteEnregistree || systemeVerticalZero) ? { systemeVertical: systemeVerticalZero ?? "", statut: qualiteEnregistree?.statut ?? null } : null;
   const nomNiveau = (id: string): string => niveaux.find((n) => n.id === id)?.nom ?? "";
@@ -7671,7 +7940,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!r.ok) return setErreurNiveau(r.erreur);
     setErreurNiveau(null);
     setNoteNiveau(t("planche.niveaux.note.ajoute", { nom: valeurs.nom }));
-    operer(t("planche.niveaux.ajouter"), () => ({ modele: r.modele }));
+    operer(nomOperation("planche.niveaux.ajouter"), () => ({ modele: r.modele }));
     setNiveauChoisi(r.id);
   };
   const modifierUnNiveau = (id: string, saisie: SaisieNiveau) => {
@@ -7681,7 +7950,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!r.ok) return setErreurNiveau(r.erreur);
     setErreurNiveau(null);
     setNoteNiveau(t("planche.niveaux.note.modifie", { nom: v.valeurs.nom }));
-    operer(t("planche.niveaux.ouvrir"), () => ({ modele: r.modele }));
+    operer(nomOperation("planche.niveaux.ouvrir"), () => ({ modele: r.modele }));
   };
   const supprimerUnNiveau = (id: string) => {
     const nom = nomNiveau(id);
@@ -7695,7 +7964,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       niveauTravailRef.current = null;
       changerContexte(contexteDuModele());
     }
-    operer(t("planche.niveaux.supprimer"), () => ({ modele: r.modele }));
+    operer(nomOperation("planche.niveaux.supprimer"), () => ({ modele: r.modele }));
   };
   const poserReferenceNiveaux = (texte: string) => {
     const brut = texte.trim().replace(/\s/g, "").replace(",", ".");
@@ -7704,6 +7973,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setErreurNiveau(null);
     changerZero({ altitudeRef: valeur });
   };
+  const etatDuZero = (z: ZeroSession): EtatZero => ({ altitudeRef: z.altitude, altitudeQualite: { systemeVertical: z.systemeVertical, statut: z.statut } });
   const zeroCourant = (): EtatZero => {
     const { altitudeRef, altitudeQualite = null } = plancheDe(indexRef.current);
     return { altitudeRef, altitudeQualite };
@@ -7711,10 +7981,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /**
    * Change le ±0,00 (valeur, système, statut) en un pas d'historique. Le système vertical du point de base suit dans ce
    * même pas : Annuler et Rétablir rendent toujours les deux ensemble. `joindre` : le pas de l'opération en cours.
-   * En session partagée, le ±0,00 n'est pas transmis aux autres : il ne change pas, donc ne se sépare jamais du point de base.
+   * En session partagée, il est transmis à l'ouverture puis figé pour tous : il ne change pas, donc ne se sépare jamais du point de base.
    */
   const changerZero = (changes: Partial<Pick<InfoPlanche, "altitudeRef" | "altitudeQualite">>, { aligner = false, joindre = false } = {}) => {
-    if (sessionUiRef.current) return setMessage(t("planche.l5.zero.session"));
+    if (sessionUiRef.current) return setMessage(t(cleZeroSession(sessionUiRef.current.zero, estInvite(sessionUiRef.current))));
+    // Inconnu : ni changé, ni repris par Annuler comme s'il était vide.
+    if (zeroNonLuRef.current()) return setMessage(t("planche.zero.non-lu.aide"));
     const avant = zeroCourant();
     ecrireZeroRef.current(changes);
     const apres = zeroCourant();
@@ -7728,7 +8000,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const { systemeVertical: _ancien, ...reste } = point;
       a.reglages = { ...(a.reglages ?? REGLAGES_DEFAUT), pointDeBase: { ...reste, ...(systeme ? { systemeVertical: systeme } : {}) } };
     }).modele;
-    poserHistorique(enregistrerZero(h, modele, t("planche.l5.zero.titre"), avant, apres), { sourceGeste: "local" });
+    poserHistorique(enregistrerZero(h, modele, nomOperation("planche.l5.zero.titre"), avant, apres), { sourceGeste: "local" });
     rafraichir();
   };
   ecrireZeroRef.current = (changes: Partial<EtatZero>) => {
@@ -7815,7 +8087,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const validerRechercheLocaux = (ids: ReadonlySet<string>) => {
     if (!rechercheLocaux || readOnly) return;
-    const change = operer("Créer les locaux sélectionnés", (m) => {
+    const change = operer(nomOperation("planche.locaux.detection.creer"), (m) => {
       const r = creerLocauxTrouves(m, rechercheLocaux, ids, (numero) => t("planche.locaux.nom-defaut", { numero }));
       if (!r.ok) {
         setMessageRechercheLocaux(REFUS_RECHERCHE_LOCAUX[r.motif]);
@@ -8072,7 +8344,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const etat = t(p.confirmation ? "planche.zones.etat.confirmee" : "planche.zones.etat.proposee");
         return { cle: p.cle, a: p.pied![0]!, b: p.pied![1]!, couleur: AFFICHAGE_GENRE[p.genre].couleur, lettre: AFFICHAGE_GENRE[p.genre].lettre, confirmee: p.confirmation !== null, libelle: `${nomParoi(p, numeroLocal)} : ${t(`planche.zones.genre.${p.genre}`)} (${etat})`, genre: p.genre, choisie: p.cle === paroiChoisie };
       });
-    v.poserZonesThermiques({ zones, parois, onChoisir: (cle) => { setParoiChoisie(cle); setSectionZones("parois"); } });
+    v.poserZonesThermiques({ zones, parois, onChoisir: (cle) => { setParoiChoisie(cle); setSectionZones("parois"); ouvrirSection("parois"); } });
   }, [panneau, paroisTout, localChoisi, paroiChoisie]); // eslint-disable-line react-hooks/exhaustive-deps
   const faceDeLocal = (): { face: string | null; etat: "aucune" | "horizontale" | "inclinee" | "prise" } => {
     const faces = selectionRef.current.filter((x) => hist.present.modele.racine.faces[x]);
@@ -8121,7 +8393,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setPanneau("locaux");
     const message = t("planche.locaux.note.cree", { numero });
     setNoteLocal(message);
-    operer(t("planche.locaux.creer"), () => ({ modele: r.modele, message }));
+    operer(nomOperation("planche.locaux.creer"), () => ({ modele: r.modele, message }));
   };
   const modifierUnLocal = (id: string, saisie: SaisieLocal) => {
     const v = lireSaisieLocal(saisie);
@@ -8130,7 +8402,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!r.ok) return setErreurLocal(r.erreur);
     setErreurLocal(null);
     setNoteLocal(null);
-    operer(t("planche.locaux.ouvrir"), () => ({ modele: r.modele }));
+    operer(nomOperation("planche.locaux.ouvrir"), () => ({ modele: r.modele }));
   };
   // Lot C1, étape 1b (D4-F5-041) : épaisseur de faux plafond saisie dans le tableau des locaux.
   const poserFauxPlafond = (id: string, texte: string) => {
@@ -8139,7 +8411,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = modifierFauxPlafond(hist.present.modele, id, v.fauxPlafond);
     if (!r.ok) return setErreurLocal(r.erreur);
     setErreurLocal(null);
-    if (r.modele !== hist.present.modele) operer(t("planche.locaux.colonne.faux-plafond"), () => ({ modele: r.modele }));
+    if (r.modele !== hist.present.modele) operer(nomOperation("planche.locaux.colonne.faux-plafond"), () => ({ modele: r.modele }));
   };
   const supprimerUnLocal = (id: string) => {
     const numero = hist.present.modele.annotations?.locaux?.[id]?.numero ?? "";
@@ -8148,7 +8420,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setErreurLocal(null);
     const message = t("planche.locaux.note.supprime", { numero });
     setNoteLocal(message);
-    operer(t("planche.locaux.supprimer"), () => ({ modele: r.modele, message }));
+    operer(nomOperation("planche.locaux.supprimer"), () => ({ modele: r.modele, message }));
   };
   /**
    * Plan vectoriel (cas 4 du catalogue, étape 5) : projection de la vue en dessin 2D (lignes cachées, coupe pochée),
@@ -8167,7 +8439,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const facadesOccupeRef = useRef(false);
   const [notePlan, setNotePlan] = useState<string | null>(null);
   const [tourPlan, setTourPlan] = useState(0);
-  const titreMotifsRef = useRef<HTMLHeadingElement | null>(null);
+  const titreMotifsRef = useRef<HTMLDivElement | null>(null);
   const importMotifRef = useRef<HTMLInputElement | null>(null);
   const motifsPlan = Object.values(hist.present.modele.annotations?.motifs ?? {});
   const motifChoisi = motifsPlan.some((x) => x.id === motifChoisiEtat) ? motifChoisiEtat : (motifsPlan[0]?.id ?? null);
@@ -8225,6 +8497,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     if (id === "motifs-hachure") {
       setPanneau("plan-vectoriel");
+      ouvrirSection("motifs-hachure");
       window.setTimeout(() => titreMotifsRef.current?.focus(), 0);
       return;
     }
@@ -8352,6 +8625,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (panneau !== "feuilles" || readOnly || habillageFeuilleId !== cleHabillage) setHabillageFeuilleId(null);
   }, [panneau, readOnly, cleHabillage, habillageFeuilleId]);
   const libellesFeuille = (): LibellesFeuille => ({
+    zero: zeroProjet,
     ficheObjet: {
       face: t("planche.feuilles.fiche.vue.face"), dessus: t("planche.feuilles.fiche.vue.dessus"),
       coupe: t("planche.feuilles.fiche.vue.coupe"), isometrique: t("planche.feuilles.fiche.vue.isometrique"),
@@ -8365,10 +8639,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!r.ok) return r;
     const svg=svgFeuille(composerFeuille(r.modele,r.modele.annotations!.feuilles![feuilleChoisie.id]!,libellesFeuille()));
     return {...r,svg};
-  }, [readOnly,panneau,apercuPoseFacades,indexPlanches.courante,feuilleChoisie,hist.present.modele,optionsPlan.echelle]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [readOnly,panneau,apercuPoseFacades,indexPlanches.courante,feuilleChoisie,hist.present.modele,optionsPlan.echelle,zeroProjet.altitude,zeroProjet.systemeVertical,zeroProjet.statut]); // eslint-disable-line react-hooks/exhaustive-deps
   const compositionFeuille = useMemo(
     () => (panneau === "feuilles" && feuilleChoisie ? composerFeuille(hist.present.modele, feuilleChoisie, libellesFeuille()) : null),
-    [panneau, feuilleChoisie, hist.present.modele], // eslint-disable-line react-hooks/exhaustive-deps
+    [panneau, feuilleChoisie, hist.present.modele, zeroProjet.altitude, zeroProjet.systemeVertical, zeroProjet.statut], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const plansTrio = Object.values(hist.present.modele.annotations?.plansDeCoupe ?? {});
   const planTrioEffectif = planTrio && plansTrio.some((p) => p.id === planTrio) ? planTrio : plansTrio.length === 1 ? plansTrio[0]!.id : null;
@@ -8489,7 +8763,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     retirerTableau: () => feuilleChoisie && void opF(poserTableauPoints(hist.present.modele, feuilleChoisie.id, null), "planche.feuilles.points-coordonnes"),
     exporterCsv: (systeme) => {
       if (!feuilleChoisie) return;
-      const csv = csvPoints(hist.present.modele, feuilleChoisie, systeme, LANGUE_INTERFACE === "en" ? "." : ",", { ...LIBELLES_D4C, ...libellesFeuille().reperage });
+      const csv = csvPoints(hist.present.modele, feuilleChoisie, systeme, LANGUE_INTERFACE === "en" ? "." : ",", { ...LIBELLES_D4C, ...libellesFeuille().reperage }, zeroProjet);
       if (csv === null) return setErreurFeuille(t("planche.feuilles.erreur.point-de-base"));
       telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${feuilleChoisie.numero || "feuille"}-points.csv`);
       setNoteFeuille(t("planche.feuilles.note.csv"));
@@ -8603,7 +8877,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (contenuDxf === "feuille") fichiers.push({ nom: `${base}.dxf`, texte: dxfFeuille(composerFeuille(m, f, libellesFeuille(), false, composantsEnBlocsDxf), opt) });
       else
         f.fenetres.forEach((w, i) => {
-          const texte = dxfVue(m, f, w.id, { ...opt,separateur: LANGUE_INTERFACE === "en" ? "." : "," });
+          const texte = dxfVue(m, f, w.id, { ...opt, zero: zeroProjet, separateur: LANGUE_INTERFACE === "en" ? "." : "," });
           if (texte === null) vides++;
           else fichiers.push({ nom: `${base}-v${i + 1}.dxf`, texte });
         });
@@ -8696,7 +8970,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     let pose2: string | null = null;
     let erreur: string | null = null;
     const message = pdf ? pdf.message : calage ? t("planche.fonds.note.ortho-posee", { nom: f.name, calage: calage.fichier, systeme: calage.systeme }) : t("planche.fonds.note.importe", { nom: f.name });
-    operer(t(pdf ? "planche.pdf.poser-fond-pdf" : calage ? "planche.fonds.importer-orthophoto" : "planche.fonds.importer-fond"), (m) => {
+    operer(nomOperation(pdf ? "planche.pdf.poser-fond-pdf" : calage ? "planche.fonds.importer-orthophoto" : "planche.fonds.importer-fond"), (m) => {
       const r = importerFond(m, { nom: f.name, image: image.image, largeurPx: image.largeur, hauteurPx: image.hauteur, altitude: pdf ? pdf.altitude : (n?.altitude ?? 0), original, pppLu, ...(pose ?? {}), ...(posePdf ? { pose: posePdf } : {}) });
       if (!r.ok) {
         erreur = r.erreur;
@@ -8792,8 +9066,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (id === "appliquer-fiche" && ficheRecue) {
       const r = appliquerFiche(hist.present.modele, ficheRecue.fiche);
       if (!r.ok) return setErreurFond(t(`planche.fonds.erreur.${r.erreur}`));
-      const message = t("planche.fonds.note.fiche-appliquee", { pdb: t(r.pointDeBase ? "planche.fonds.note.pdb-repris" : "planche.fonds.note.pdb-inchange"), niveaux: String(r.niveauxAjoutes) });
-      operer(t("planche.fonds.appliquer-fiche"), () => ({ modele: r.modele, message }));
+      const fige = sessionUiRef.current ? systemeVerticalFige(hist.present.modele, r.modele) : null;
+      const invite = estInvite(sessionUiRef.current);
+      const message = t("planche.fonds.note.fiche-appliquee", { pdb: t(r.pointDeBase && !invite ? "planche.fonds.note.pdb-repris" : "planche.fonds.note.pdb-inchange"), niveaux: String(r.niveauxAjoutes) }) + (fige?.ecarte ? ` ${t("planche.l5.zero.session.systeme-ecarte")}` : "");
+      operer(nomOperation("planche.fonds.appliquer-fiche"), () => ({ modele: fige?.modele ?? r.modele, message }));
       setFicheRecue(null);
       setErreurFond(null);
       return setNoteFond(message);
@@ -8984,10 +9260,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (mode === "recharger" && referenceChoisie) {
       const r = rechargerReference(m, referenceChoisie.id, { nom: f.name, format, fichier, echelle, triangles, date: dateDuJour() });
       setRecolement(null);
-      return operationReference(r, t("planche.references.recharger-reference"), r.ok ? t("planche.references.note.rechargee", { version: String(referenceChoisie.version + 1), triangles: triangles.toLocaleString(LOCALE) }) : null);
+      return operationReference(r, t("planche.references.recharger-reference"), r.ok ? t("planche.references.note.rechargee", { version: String(referenceChoisie.version + 1), triangles: triangles.toLocaleString(NOMBRES) }) : null);
     }
     const r = ajouterReference(m, { nom: f.name, format, fichier, echelle, triangles, date: dateDuJour() });
-    operationReference(r, t("planche.references.charger-reference"), t("planche.references.note.chargee", { nom: f.name, triangles: triangles.toLocaleString(LOCALE) }));
+    operationReference(r, t("planche.references.charger-reference"), t("planche.references.note.chargee", { nom: f.name, triangles: triangles.toLocaleString(NOMBRES) }));
     if (r.ok) setReferenceChoisie(r.id);
     setPanneau("references");
   };
@@ -9110,7 +9386,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return false;
     }
     setFichiersReferences(x => ({ ...x, [cleFichierReference({ fichier:a.fichier })]: { positions:a.positions } }));
-    return operer(t("planche.terrain.commande.inserer-position"), () => ({ modele:r.modele }));
+    return operer(nomOperation("planche.terrain.commande.inserer-position"), () => ({ modele:r.modele }));
   };
   const prendrePlanche = async (id: string) => {
     setChoixPlanche(null);
@@ -9125,7 +9401,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!a || indexRef.current.courante !== courante) return;
     setFichiersReferences((x) => ({ ...x, [cleFichierReference({ fichier: a.fichier })]: { positions: a.positions } }));
     const r = ajouterReference(histRef.current.present.modele, { nom: p.nom, format: "planche", fichier: a.fichier, echelle: 1, triangles: a.triangles, date: dateDuJour(), source: { planche: p.id, version: p.version, modifieLe: p.modifieLe } });
-    operationReference(r, t("planche.references.reference-planche"), t("planche.references.planche.note-prise", { nom: p.nom, version: String(p.version), triangles: a.triangles.toLocaleString(LOCALE) }));
+    operationReference(r, t("planche.references.reference-planche"), t("planche.references.planche.note-prise", { nom: p.nom, version: String(p.version), triangles: a.triangles.toLocaleString(NOMBRES) }));
     if (r.ok) setReferenceChoisie(r.id);
   };
   const rechargerPlancheReference = async (ref: Reference) => {
@@ -9174,7 +9450,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = ajouterReference(ex.reste, { nom: nomPlanche, format: "planche", fichier: a.fichier, echelle: 1, triangles: a.triangles, date: dateDuJour(), source: { planche: id, version: issue.version, modifieLe: issue.modifieLe, extraite: true } });
     if (!r.ok) return setMessage(t(`planche.references.erreur.${r.erreur}`));
     const note = t(ids.length === 1 ? "planche.references.planche.extraire.note-un" : "planche.references.planche.extraire.note", { nombre: String(ids.length), nom: nomPlanche, version: String(issue.version) });
-    operer(t("planche.references.extraire-planche-liee"), () => ({ modele: r.modele, selection: [], message: note }));
+    operer(nomOperation("planche.references.extraire-planche-liee"), () => ({ modele: r.modele, selection: [], message: note }));
     setReferenceChoisie(r.id);
   };
   // PDF reçu (lot C4, étape 4) : PDF lu dans le navigateur, original archivé en base, échelle confirmée avant insertion.
@@ -9278,8 +9554,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const nom = t("planche.pdf.groupe", { nom: pdfRecu.nom, numero: String(page.numero) });
       const description = t("planche.pdf.description", { nom: pdfRecu.nom, numero: String(page.numero), echelle: echelleTexte, id: pdfRecu.fichier.id, empreinte: pdfRecu.fichier.empreinte });
       let erreur: string | null = null;
-      let message = t("planche.pdf.note.inseree", { numero: String(page.numero), echelle: echelleTexte, traits: page.traits.length.toLocaleString(LOCALE), arcs: page.arcs.length.toLocaleString(LOCALE), nom });
-      operer(t("planche.pdf.inserer-pdf"), (m) => {
+      let message = t("planche.pdf.note.inseree", { numero: String(page.numero), echelle: echelleTexte, traits: page.traits.length.toLocaleString(NOMBRES), arcs: page.arcs.length.toLocaleString(NOMBRES), nom });
+      operer(nomOperation("planche.pdf.inserer-pdf"), (m) => {
         const r = insererPagePdf(m, page, { echelle: echelleConfirmee, x, y, altitude, nom, description,
           regrouper:regrouperPdf,reprendreAplats:reprendreAplatsPdf,noms:{
             aucunCalque:t("planche.pdf.f156.sans-calque"),couleurNonLue:t("planche.pdf.f156.couleur-non-lue"),
@@ -9367,7 +9643,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     if (indexRef.current.courante !== planche) return;
     let erreur: string | null = null;
-    operer(t("planche.reserves.fiche"), (m) => {
+    operer(nomOperation("planche.reserves.fiche"), (m) => {
       const r = modifierReserve(m, cible, { photo });
       if (!r.ok) {
         erreur = r.erreur;
@@ -9415,7 +9691,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     v.poserControleEnveloppe({
       hors: r.hors,
       point: contenu?.etat === "ecart" ? contenu.point : null,
-      texte: contenu?.valeur ? t("planche.enveloppe.hors", { valeur: `${contenu.valeur.toLocaleString(LOCALE, { maximumFractionDigits: 2, minimumFractionDigits: 2 })} m` }) : "",
+      texte: contenu?.valeur ? t("planche.enveloppe.hors", { valeur: `${contenu.valeur.toLocaleString(NOMBRES, { maximumFractionDigits: 2, minimumFractionDigits: 2 })} m` }) : "",
       seuils: enveloppe.regles.filter((x) => x.seuil !== null).map((x) => ({ z: x.seuil as number, texte: t("planche.enveloppe.seuil-vue", { libelle: x.libelle }) })),
       emprise: (env ? boiteOccurrence(m, env.id) : null) ?? v.emprise(),
     });
@@ -9691,19 +9967,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = reglerTableEchelles(hist.present.modele, lignes);
     if (!r.ok) return setErreurFeuille(t(`planche.feuilles.table.erreur.${r.erreur}`));
     setErreurFeuille(null);
-    operer(t("planche.feuilles.table.titre"), () => ({ modele: r.modele }));
+    operer(nomOperation("planche.feuilles.table.titre"), () => ({ modele: r.modele }));
   };
   const reglerUneTableCalques = (table: TableCalques) => {
     const r = reglerTableCalques(hist.present.modele, table);
     if (!r.ok) return setErreurFeuille(t(`planche.feuilles.calques.erreur.${r.erreur}`));
     setErreurFeuille(null);
-    operer(t("planche.feuilles.calques.titre"), () => ({ modele: r.modele }));
+    operer(nomOperation("planche.feuilles.calques.titre"), () => ({ modele: r.modele }));
   };
   const reglerUneTablePlumes = (lignes: readonly LignePlume[]) => {
     const r = reglerTablePlumes(hist.present.modele, lignes);
     if (!r.ok) return setErreurFeuille(t(`planche.feuilles.plumes.erreur.${r.erreur}`));
     setErreurFeuille(null);
-    operer(t("planche.feuilles.plumes.titre"), () => ({ modele: r.modele }));
+    operer(nomOperation("planche.feuilles.plumes.titre"), () => ({ modele: r.modele }));
   };
   const modifierUneFenetre = (v: ModificationFenetre | { position: string }) => {
     if (!feuilleChoisie || !fenetreChoisie) return;
@@ -9915,6 +10191,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const parametresPercagesBois = useMemo(() => outilPercagesBoisActif ? lirePercagesBois(saisiePercagesBois,catalogueCaisson) : null,
     [outilPercagesBoisActif,saisiePercagesBois,catalogueCaisson]);
   useEffect(() => { percagesBoisRef.current=parametresPercagesBois; rafraichir(); }, [parametresPercagesBois,rafraichir]);
+  const outilAssemblageActif = outilId === "assemblage-bois";
+  const confirmerAssemblage = () => {
+    const avant = histRef.current.present.modele;
+    configurerOutil("confirmer", "");
+    // Assemblé : les cotes restent pour la paire suivante. Modifié : le travail est fini, l'outil se ferme.
+    if (histRef.current.present.modele !== avant && saisieAssemblage.edition) choisirOutil("selection");
+  };
+  useEffect(() => { assemblageBoisRef.current = outilAssemblageActif ? lireSaisieAssemblage(saisieAssemblage) : null; rafraichir(); }, [outilAssemblageActif, saisieAssemblage, rafraichir]);
+  // Une modification se termine avec l'outil, ou quand son assemblage n'existe plus (confirmé, annulé, retiré).
+  useEffect(() => { if (!outilAssemblageActif) setSaisieAssemblage((s) => (s.edition ? saisieAssemblageVide() : s)); }, [outilAssemblageActif]);
   const cibleSvgBois = outilPercagesBoisActif ? (etatMachineRef.current as { dernier?:string } | null)?.dernier ?? vue.selection?.[0] : undefined;
   const svgBoisCourant = cibleSvgBois ? svgPercagesPanneau(hist.present.modele,cibleSvgBois) : null;
   const parametresRampe = ((): ParametresOutilRampe | null => {
@@ -10006,7 +10292,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     regenererMenuiserie(id, t("planche.menuiserie.modifier"), { [champ]: v });
   };
   const retirerMenuiserieOuverte = (id: string) =>
-    operer(t("planche.menuiserie.retirer.operation"), (m) => {
+    operer(nomOperation("planche.menuiserie.retirer.operation"), (m) => {
       const r = retirerMenuiserie(m, id);
       if (!r.ok) return { modele: m, message: t(`planche.menuiserie.erreur.${r.erreur}`) };
       return { modele: r.modele, selection: [], message: t("planche.menuiserie.retiree") };
@@ -10069,7 +10355,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     regenererSolPlinthes(id, t("planche.sol-plinthes.modifier"), { [champ]: v });
   };
   const retirerElementSolPlinthesOuvert = (id: string, element: "sol" | "plinthe") =>
-    operer(t("planche.sol-plinthes.retirer.operation"), (m) => {
+    operer(nomOperation("planche.sol-plinthes.retirer.operation"), (m) => {
       const r = retirerElementSolPlinthes(m, id, element);
       if (!r.ok) return { modele: m, message: t(`planche.sol-plinthes.erreur.${r.erreur}`) };
       return { modele: r.modele, selection: [], message: t("planche.sol-plinthes.retiree") };
@@ -10147,7 +10433,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const message = noteJonctions(r.ids.length, r.jonctions);
     setNoteMur(message);
     const occ = r.ids.map((w) => r.modele.annotations?.murs?.[w]?.occurrence).filter((x): x is string => !!x);
-    operer(t("planche.mur.depuis-aretes"), () => ({ modele: r.modele, selection: occ, message }));
+    operer(nomOperation("planche.mur.depuis-aretes"), () => ({ modele: r.modele, selection: occ, message }));
     if (outilRef.current === "mur") configurerOutil("reference", reference);
   };
   /**
@@ -10183,7 +10469,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = modifierHauteurDePlan(hist.present.modele, id, v.coupe);
     if (!r.ok) return setErreurNiveau(r.erreur);
     setErreurNiveau(null);
-    if (r.modele !== hist.present.modele) operer(t("planche.niveaux.colonne.coupe"), () => ({ modele: r.modele }));
+    if (r.modele !== hist.present.modele) operer(nomOperation("planche.niveaux.colonne.coupe"), () => ({ modele: r.modele }));
   };
   // Lot C1, étape 1c (D4-F5-117) : formulaire « Répéter l'étage » (état d'interface) et liens des étages.
   const [repetition, setRepetition] = useState<SaisieRepetition | null>(null);
@@ -10224,7 +10510,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!r.ok) return setErreurArase(r.erreur);
     setErreurArase(null);
     setArase({ ...arase, zone: r.id });
-    operer(t("planche.arase.ouvrir"), () => ({ modele: r.modele }));
+    operer(nomOperation("planche.arase.ouvrir"), () => ({ modele: r.modele }));
   };
   const enregistrerRaccord = () => {
     if (!arase) return;
@@ -10233,7 +10519,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = modifierRaccord(hist.present.modele, arase.niveau, v.raccord);
     if (!r.ok) return setErreurArase(r.erreur);
     setErreurArase(null);
-    if (r.modele !== hist.present.modele) operer(t("planche.arase.champ.raccord"), () => ({ modele: r.modele }));
+    if (r.modele !== hist.present.modele) operer(nomOperation("planche.arase.champ.raccord"), () => ({ modele: r.modele }));
   };
   const changerRepetition = (f: SaisieRepetition) => {
     // Le nombre de fois change : les noms proposés suivent.
@@ -10252,7 +10538,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const source = hist.present.modele.annotations?.niveaux?.[repetition.source]?.nom ?? "";
     const message = t("planche.etages.note.repete", { nombre: String(r.ids.length), nom: source });
     setNoteNiveau(message);
-    operer(t("planche.etages.repeter"), () => ({ modele: r.modele, message }));
+    operer(nomOperation("planche.etages.repeter"), () => ({ modele: r.modele, message }));
   };
   // Lot C1, étape 1b (D4-F5-041) : épaisseur de sol fini saisie dans le tableau des niveaux.
   const poserSolFini = (id: string, texte: string) => {
@@ -10261,7 +10547,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = modifierSolFini(hist.present.modele, id, v.solFini);
     if (!r.ok) return setErreurNiveau(r.erreur);
     setErreurNiveau(null);
-    if (r.modele !== hist.present.modele) operer(t("planche.niveaux.colonne.sol-fini"), () => ({ modele: r.modele }));
+    if (r.modele !== hist.present.modele) operer(nomOperation("planche.niveaux.colonne.sol-fini"), () => ({ modele: r.modele }));
   };
   fermerSelecteurEtageRef.current = () => {
     if (!selecteurEtage) return false;
@@ -10328,7 +10614,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const r = recopierDansVariante(mv, selectionRef.current.filter((x) => mv.racine.occurrences[x] && varianteDe(mv, x) === null));
       if (!r.ok) return setErreurVariante(t(`planche.variantes.erreur.${r.erreur}`));
       setErreurVariante(null);
-      operer(t("planche.variantes.operation.recopier"), () => ({ modele: r.modele, ...(r.copies ? { selection: r.copies } : {}) }));
+      operer(nomOperation("planche.variantes.operation.recopier"), () => ({ modele: r.modele, ...(r.copies ? { selection: r.copies } : {}) }));
       return;
     }
     if (id === "ajouter-niveau") {
@@ -10363,7 +10649,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       }
       const message = t("planche.etages.note.retablies", { nombre: String(lien.exceptions.length), nom: n.nom });
       setNoteNiveau(message);
-      operer(t("planche.etages.retablir"), () => ({ modele, message }));
+      operer(nomOperation("planche.etages.retablir"), () => ({ modele, message }));
       return;
     }
     if (id === "detacher-etage") {
@@ -10371,7 +10657,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (!r.ok) return setErreurRepetition(r.erreur);
       const message = t("planche.etages.note.detache", { nom: n.nom });
       setNoteNiveau(message);
-      operer(t("planche.etages.detacher"), () => ({ modele: r.modele, message }));
+      operer(nomOperation("planche.etages.detacher"), () => ({ modele: r.modele, message }));
       return;
     }
     if (id === "travailler-niveau") {
@@ -10393,7 +10679,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if ("erreur" in r) return setErreurNiveau(r.erreur);
     setErreurNiveau(null);
     setNoteNiveau(t("planche.niveaux.note.rattache", { nombre: String(r.nombre), nom: n.nom }));
-    operer(t("planche.niveaux.rattacher"), () => ({ modele: r.modele }));
+    operer(nomOperation("planche.niveaux.rattacher"), () => ({ modele: r.modele }));
   };
   /**
    * Extension « Scripts » : le script affiché (gardé quand le panneau se ferme), l'exécution en cours et sa dernière
@@ -10559,7 +10845,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return;
     }
     setNoteNumerotation(t("planche.numeroter.note", { objets: String(ids.length) }));
-    operer(t("planche.numeroter.serie"), (m) => ({ modele: numeroterEnSerie(m, ids, optionsNumerotation()).modele, selection: ids }));
+    operer(nomOperation("planche.numeroter.serie"), (m) => ({ modele: numeroterEnSerie(m, ids, optionsNumerotation()).modele, selection: ids }));
   };
 
   /**
@@ -10595,7 +10881,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   // Info modèle : unité (contrôle d'écart nul exigé), paramètres du projet — chacun un pas d'historique.
   const changerUniteProjet = (u: UniteSaisie) =>
-    operer(t("planche.unites.affichage"), (m) => {
+    operer(nomOperation("planche.unites.affichage"), (m) => {
       const r = changerUnite(m, u);
       return { modele: r.modele, message: t("planche.unites.note", { unite: t(`planche.unites.${u}`), valeurs: r.controle.valeurs.toLocaleString("fr-CH") }) };
     });
@@ -10614,7 +10900,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return t(n === 1 ? "planche.parametres.avis-un" : "planche.parametres.avis", { nom, changement, n: String(n), noms, erreurs });
   };
   const poserParametreProjet = (p: { id?: string; nom: string; valeur: number }) =>
-    operer(t("planche.parametres.titre"), (m) => {
+    operer(nomOperation("planche.parametres.titre"), (m) => {
       const avant = p.id ? m.annotations?.reglages?.parametres?.[p.id] : undefined;
       const pose = poserParametre(m, p).modele;
       const noms = avant && avant.nom !== p.nom ? [avant.nom, p.nom] : [p.nom];
@@ -10625,7 +10911,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return { modele: r.modele };
     });
   const supprimerParametreProjet = (id: string) =>
-    operer(t("planche.parametres.supprimer"), (m) => {
+    operer(nomOperation("planche.parametres.supprimer"), (m) => {
       const avant = m.annotations?.reglages?.parametres?.[id];
       const sans = supprimerParametre(m, id).modele;
       if (!avant) return { modele: sans };
@@ -10652,7 +10938,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (!(entraxe > 0) || !Number.isInteger(nombre) || nombre < 1 || pas0 <= 0) return setNoteMetre(t("planche.metre.reseau.invalide"));
       const pas = { x: (g.pas.x / pas0) * entraxe, y: (g.pas.y / pas0) * entraxe, z: (g.pas.z / pas0) * entraxe };
       setNoteMetre(t("planche.metre.reseau.note", { nombre: String(nombre) }));
-      return operer(t("planche.accrochage.guide-reseau"), (m) => ({ modele: repeterGuide(m, g.id, pas, { copies: nombre }).modele }));
+      return operer(nomOperation("planche.accrochage.guide-reseau"), (m) => ({ modele: repeterGuide(m, g.id, pas, { copies: nombre }).modele }));
     }
     if (id === "repartir") {
       const b = metreMemo.derniere!;
@@ -10660,14 +10946,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (typeof res === "string") return setNoteMetre(res);
       const ids = [...selectionRef.current];
       setNoteMetre(t("planche.metre.repartir.note", { elements: String(res.elements) }));
-      return operer(t("planche.accrochage.repartir"), (m, d) => ({ modele: repartir(m, ids, b.a, b.b, reglagesMetre.regle, lireNombre(reglagesMetre.valeur)!, 0, d !== undefined ? { dans: d } : {}).modele }));
+      return operer(nomOperation("planche.accrochage.repartir"), (m, d) => ({ modele: repartir(m, ids, b.a, b.b, reglagesMetre.regle, lireNombre(reglagesMetre.valeur)!, 0, d !== undefined ? { dans: d } : {}).modele }));
     }
     // Remise à l'échelle d'un seul import : autour du premier point mesuré, sinon de l'origine de l'objet.
     const occ = objetSeul()!;
     const d = distancesEchelle();
     const T = hist.present.modele.racine.occurrences[occ]!.transformation;
     const origine = metreMemo.derniere?.a ?? { x: T[12] ?? 0, y: T[13] ?? 0, z: T[14] ?? 0 };
-    operer(t("planche.accrochage.remettre-echelle"), (m) => {
+    operer(nomOperation("planche.accrochage.remettre-echelle"), (m) => {
       const r = remettreAEchelleImport(m, occ, d.mesuree!, d.reelle!, origine);
       setNoteEchelle(t("planche.echelle.note", { facteur: r.facteur.toFixed(5).replace(".", SEPARATEUR_DECIMAL) }));
       return { modele: r.modele };
@@ -10709,7 +10995,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const modifierBaliseL4 = (id: string, v: ChangementBalise): boolean => {
     try {
       const r = modifierBalise(histRef.current.present.modele, id, v);
-      operer(t("planche.balise.modifier"), () => ({ modele: r.modele }));
+      operer(nomOperation("planche.balise.modifier"), () => ({ modele: r.modele }));
       return true;
     } catch (err) {
       setMessage(err instanceof Error ? err.message : String(err));
@@ -10718,7 +11004,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const classerSelectionL4 = (b: string | null) => {
     const ids = [...selectionRef.current];
-    operer(t("planche.balise.classer-selection"), (m, d) => {
+    operer(nomOperation("planche.balise.classer-selection"), (m, d) => {
       const r = classerSelection(m, ids, b, d);
       const nom = b ? m.annotations?.balises[b]?.nom ?? "" : t("planche.info.sans-balise");
       return { modele: r.modele, message: t("planche.balise.classee", { nombre: String(r.extra), nom }) };
@@ -10739,16 +11025,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const a = m.annotations;
         return selectionRef.current.filter((id) => ((c.faces[id] ?? c.aretes[id] ?? c.occurrences[id] ?? a?.cotes[id] ?? a?.textes[id] ?? a?.plansDeCoupe[id]) as { balise?: string } | undefined)?.balise !== b.id);
       };
-      return operer(t(b.verrouillee ? "planche.balise.deverrouiller" : "planche.balise.verrouiller-balise"), (m, d) => ({ modele: modifierBalise(m, b.id, { verrouillee: !b.verrouillee }).modele, ...(b.verrouillee ? {} : { selection: garder(m, d) }), message: t(b.verrouillee ? "planche.balise.note.deverrouillee" : "planche.balise.note.verrouillee", { nom: b.nom }) }));
+      return operer(nomOperation(b.verrouillee ? "planche.balise.deverrouiller" : "planche.balise.verrouiller-balise"), (m, d) => ({ modele: modifierBalise(m, b.id, { verrouillee: !b.verrouillee }).modele, ...(b.verrouillee ? {} : { selection: garder(m, d) }), message: t(b.verrouillee ? "planche.balise.note.deverrouillee" : "planche.balise.note.verrouillee", { nom: b.nom }) }));
     }
     if (id === "balises-phase") {
       // Couleurs de départ des balises de phase, modifiables ensuite ; une balise de phase existante garde la sienne.
-      return operer(t("planche.balise.balises-phase"), (m) => ({ modele: creerBalisesPhase(m, { existant: "#333333", demolir: "#8f6a1f", projete: "#b3261e" }).modele, message: t("planche.balise.note.phases", { noms: Object.values(NOMS_PHASES).join(", ") }) }));
+      return operer(nomOperation("planche.balise.balises-phase"), (m) => ({ modele: creerBalisesPhase(m, { existant: "#333333", demolir: "#8f6a1f", projete: "#b3261e" }).modele, message: t("planche.balise.note.phases", { noms: Object.values(NOMS_PHASES).join(", ") }) }));
     }
     // Vue d'état : tout, puis existant, puis projeté (n° 116).
     const actuelle = vueEtatCourante(histRef.current.present.modele);
     const suivante = VUES_ETAT[(VUES_ETAT.indexOf(actuelle ?? "projet") + 1) % VUES_ETAT.length]!;
-    operer(t("planche.balise.vue-etat"), (m) => ({ modele: appliquerVueEtat(m, suivante).modele, message: t("planche.balise.note.vue-etat", { vue: t(`planche.balise.vue.${suivante}` as CleMessage) }) }));
+    operer(nomOperation("planche.balise.vue-etat"), (m) => ({ modele: appliquerVueEtat(m, suivante).modele, message: t("planche.balise.note.vue-etat", { vue: t(`planche.balise.vue.${suivante}` as CleMessage) }) }));
   };
   const modifierSceneL4 = (id: string, v0: { echelle?: number | null; soleil?: { jour: number; heure: number; annee?: number } | null }): boolean => {
     try {
@@ -10756,7 +11042,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const anneeScene = annotationsDe(histRef.current.present.modele.annotations).scenes?.[id]?.soleil?.annee ?? vueRef.current?.lireOptions().annee;
       const v = v0.soleil && v0.soleil.annee === undefined && anneeScene !== undefined ? { ...v0, soleil: { ...v0.soleil, annee: anneeScene } } : v0;
       const r = modifierScene(histRef.current.present.modele, id, v);
-      operer(t("planche.scene.modifier"), () => ({ modele: r.modele }));
+      operer(nomOperation("planche.scene.modifier"), () => ({ modele: r.modele }));
       if (v.soleil) majOptions({ jour: v.soleil.jour, heure: v.soleil.heure, ...(v.soleil.annee !== undefined ? { annee: v.soleil.annee } : {}) });
       return true;
     } catch (err) {
@@ -10765,7 +11051,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
   };
   const creerScenesTypes = (genres: readonly string[] | null) =>
-    operer(t("planche.scene.scenes-types"), (m) => {
+    operer(nomOperation("planche.scene.scenes-types"), (m) => {
       const types = (m.annotations?.reglages?.gabarit?.scenesTypes ?? []).filter((x) => genres === null || genres.includes(x.genre));
       const scenes = scenesTypes(m, types);
       if (!scenes.length) return { modele: m, message: t("planche.scene.note.aucune") };
@@ -10777,6 +11063,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if(id==="exporter-images-scenes"){setPanneau("scenes");setImagesScenesOuvertes(true);return;}
     if (id === "recalculer-vignettes-scenes") {
       setPanneau("scenes");
+      ouvrirSection("mes-scenes");
       vignettesScenes.recalculer();
       return;
     }
@@ -10789,6 +11076,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // F14, lot 1 : la liste « Mes scènes » s'ouvre ; renommer met le nom de la scène active en saisie dans sa ligne.
     if (id === "renommer-scene" || id === "dupliquer-scene" || id === "dossier-scenes") {
       setPanneau("scenes");
+      ouvrirSection("mes-scenes");
       if (id === "dossier-scenes") return actionsListeScenes.creerDossier();
       if (!sceneActive) return;
       if (id === "dupliquer-scene") return actionsListeScenes.dupliquer(sceneActive);
@@ -10802,7 +11090,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const r = poserGrilleNiveauxFacesCoupe(m, o.id, pasGrille);
       if (!r.ok) { setMessage(t(`planche.scene.f104.erreur.${r.erreur}`)); return; }
       setPanneau("info-entite");
-      return operer(t("planche.scene.grille-niveaux-faces-coupe"), () => ({ modele: r.modele,
+      return operer(nomOperation("planche.scene.grille-niveaux-faces-coupe"), () => ({ modele: r.modele,
         message: t("planche.scene.f104.fait", { n: String(r.cotes) }) }));
     }
     if (id === "creer-faces-coupe" || id === "actualiser-faces-coupe") {
@@ -10819,10 +11107,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setContourC24(null);
       setAfficherContourC24(false);
       setPanneau("info-entite");
-      return operer(t(`planche.scene.${id}`), () => ({ modele: r.modele, message: t("planche.scene.f10.fait", { n: String(r.faces) }) }));
+      return operer(nomOperation(`planche.scene.${id}`), () => ({ modele: r.modele, message: t("planche.scene.f10.fait", { n: String(r.faces) }) }));
     }
-    if (id === "avancer-coupe" || id === "reculer-coupe") return operer(t(`planche.scene.${id}`), (m) => ({ modele: decalerPlan(m, plan, id === "avancer-coupe" ? pasCoupe : -pasCoupe).modele }));
-    operer(t("planche.scene.scene-face-coupe"), (m) => {
+    if (id === "avancer-coupe" || id === "reculer-coupe") return operer(nomOperation(`planche.scene.${id}`), (m) => ({ modele: decalerPlan(m, plan, id === "avancer-coupe" ? pasCoupe : -pasCoupe).modele }));
+    operer(nomOperation("planche.scene.scene-face-coupe"), (m) => {
       const r = ajouterScenes(m, [sceneFaceCoupe(m, plan, echelleCoupe, vueRef.current?.lireOptions().modeFace)]);
       const sc = r.modele.annotations?.scenes?.[r.extra[0]!];
       if (sc) window.setTimeout(() => appliquerScene(sc), 0);
@@ -11022,7 +11310,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     const unite = uniteColle;
     const sol = poserColle === "sol";
-    operer(t(fichierColle !== null ? "planche.echange.svg.operation" : "planche.echange.coller.operation"), (m, d) => {
+    operer(nomOperation(fichierColle !== null ? "planche.echange.svg.operation" : "planche.echange.coller.operation"), (m, d) => {
       const monde = sol ? REPERE_DU_MODELE : (histContexteRef.current.courant.repere ?? REPERE_DU_MODELE);
       // Dans un groupe ouvert, le plan (monde) est ramené aux coordonnées du groupe.
       const M = d !== undefined ? matriceMonde(m, d) : null;
@@ -11154,6 +11442,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const infoCourante = plancheDe(indexPlanches);
   const [registre, setRegistre] = useState<RegistreVersions>(() => registreVide());
   const registreRef = useRef(registre);
+  /** Où en est le contenu de chaque jalon sur le compte, pour la Planche `planche`. */
+  const [sortsJalons, setSortsJalons] = useState<{ readonly planche: string; readonly sorts: ReadonlyMap<string, SortJalon> } | null>(null);
   /** Planche dont `registreRef` tient le registre : à l'ouverture d'une autre, il reste le précédent le temps de la lecture. */
   const registreDeRef = useRef<string | null>(null);
   if (!versionsCompteRef.current)
@@ -11165,11 +11455,47 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         registreRef.current = r;
         setRegistre(r);
       },
+      sorts: (id, sorts) => {
+        if (id === indexRef.current.courante) setSortsJalons({ planche: id, sorts });
+      },
+      infosLues: (id, lues, envoyees) => {
+        const avant = indexRef.current;
+        const idx = avecInfosCompte(avant, id, lues, envoyees);
+        if (idx === avant) return;
+        const [a, b] = [plancheDe(avant, id), plancheDe(idx, id)];
+        indexRef.current = idx;
+        setIndexPlanches(idx);
+        void enregistrerIndex(idx).catch(() => undefined);
+        // ±0,00 venu du compte sur la Planche ouverte : noté dans son journal, jamais changé sans trace.
+        if (id !== idx.courante || a.altitudeRef === b.altitudeRef) return;
+        const valeur = (x: number | null) => (x === null ? t("planche.sb.info.niveau.aucun") : `${String(x).replace(".", SEPARATEUR_DECIMAL)} m`);
+        journalRef.current = ajouterEntree(journalRef.current, { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.zero-compte", { avant: valeur(a.altitudeRef), apres: valeur(b.altitudeRef) }) });
+        void enregistrerJournal(id, journalRef.current).catch(() => undefined);
+      },
     });
   registreRef.current = registre;
   const [jalonChoisi, setJalonChoisi] = useState<string | null>(null);
+  /**
+   * Relit informations et jalons de la Planche `id`. Un ±0,00 vide et jamais lu ici est inconnu le temps de la lecture ;
+   * si elle échoue, il le reste (dit à l'écran, repris) quand la Planche est connue du compte.
+   */
+  const lireInfosCompte = async (id: string) => {
+    const inconnu = jamaisLu(indexRef.current.planches.find((p) => p.id === id)) && ((await lireSuivi()).versions[id] ?? 0) > 0;
+    try {
+      const lu = await versionsCompteRef.current?.tirer(id);
+      if (lu || !inconnu || !jamaisLu(indexRef.current.planches.find((p) => p.id === id))) return;
+      const idx = { ...indexRef.current, planches: indexRef.current.planches.map((p) => (p.id === id ? { ...p, nonLues: true as const } : p)) };
+      indexRef.current = idx;
+      setIndexPlanches(idx);
+      void enregistrerIndex(idx).catch(() => undefined);
+    } finally {
+      if (zeroEnLectureRef.current === id) poserLectureZero(null);
+    }
+  };
+  const poserLectureZero = (id: string | null) => { zeroEnLectureRef.current = id; setZeroEnLecture(id); };
   useEffect(() => {
     let annule = false;
+    poserLectureZero(plancheCourante);
     const lu = (r: RegistreVersions) => {
       if (annule) return;
       registreDeRef.current = plancheCourante;
@@ -11180,7 +11506,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // F19, jalons sur le compte : une fois le registre d'ici affiché, les jalons posés sur un autre appareil le rejoignent.
     chargerRegistre(plancheCourante)
       .then(lu, () => lu(registreVide()))
-      .then(() => (annule ? undefined : versionsCompteRef.current?.tirer(plancheCourante)))
+      .then(() => (annule ? undefined : lireInfosCompte(plancheCourante)))
       .catch(() => undefined);
     return () => {
       annule = true;
@@ -11233,7 +11559,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const id = idAffichee();
       if (id === null) return;
       const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
-      await enregistrerBrouillon(modele, id);
+      if (enResolutionRef.current !== id) await enregistrerBrouillon(modele, id);
       envoyerServeurRef.current(id, modele);
       await enregistrerJournal(id, journalRef.current).catch(() => undefined);
       await poserIndex(avecInfo(indexRef.current, id, { modifieA: new Date().toISOString() }));
@@ -11417,8 +11743,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setMessage(t("planche.version.jalon-taper-nom"));
     champMesures.current?.focus();
   };
-  const poserUneRevision = (r: Revision) => operer(t("planche.version.operation-revision"), (m) => ({ modele: poserRevision(m, r).modele }));
-  const poserUneFiche = (f: FicheProjet) => operer(t("planche.fiche.operation"), (m) => ({ modele: poserFiche(m, f).modele }));
+  const poserUneRevision = (r: Revision) => operer(nomOperation("planche.version.operation-revision"), (m) => ({ modele: poserRevision(m, r).modele }));
+  const poserUneFiche = (f: FicheProjet) => operer(nomOperation("planche.fiche.operation"), (m) => ({ modele: poserFiche(m, f).modele }));
   const gabaritApplique = hist.present.modele.annotations?.reglages?.gabarit;
   const statutsVersion = useMemo(() => {
     const lu = gabaritApplique ? lireGabarit(gabaritApplique.texte) : null;
@@ -11661,7 +11987,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         // partaient de la liste refusée ; les rejouer effacerait le motif affiché et poserait un état que l'utilisateur
         // n'a pas vu.
         let refus=true;
-        operer(t("planche.volume.liste.nom"),avant=>{
+        operer(nomOperation("planche.volume.liste.nom"),avant=>{
           if(avant!==p.base)return null;
           const r=poserRecalculVolume(p,resultat);
           refus=!r.ok;
@@ -12547,8 +12873,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           setSaisiesExtensions((file) => [...file, saisie]);
         }),
         appliquerSiCourant: (attendu, modele, occurrence) => operer(
-          edition ? t("planche.escalier.modifier") : etude ? (LANGUE_INTERFACE === "en" ? "Place a native stair study" : "Implanter une étude d’escalier native")
-            : (LANGUE_INTERFACE === "en" ? (formeNative ? "Place a native stair" : "Place a native straight stair") : (formeNative ? "Implanter un escalier natif" : "Implanter un escalier droit natif")),
+          nomOperation(edition ? "planche.escalier.modifier" : etude ? "planche.escalier.implanter-etude-native" : formeNative ? "planche.escalier.implanter-natif" : "planche.escalier.implanter-droit-natif"),
           () => {
             const courant = lire();
             return courant.planche === attendu.planche && courant.revision === attendu.revision && courant.modele === attendu.modele
@@ -12621,7 +12946,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           ACTION_EDITER_FORME_NATIF, { occurrence: c.occurrence, revision: c.revision })),
         demanderConfirmationPercement: async ({ dalle, contour }) => await dialoguer("Confirmer le percement de la trémie",
           `Percer la dalle d’arrivée (${dalle}).`, contour) && await preuveToujoursActive(),
-        percerTremieNativement: (c, p0, plans) => operer(t("planche.escalier.percer.operation"), (m) => {
+        percerTremieNativement: (c, p0, plans) => operer(nomOperation("planche.escalier.percer.operation"), (m) => {
           if (m !== c.modele || !correspond(lire()) || readOnlyRef.current) return null;
           const objet = lireEscalierNatifParOccurrence(m, c.occurrence);
           // La proposition F07.4 vient du contrôleur natif ; identité du modèle vérifiée ci-dessus.
@@ -12795,20 +13120,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return;
     }
     const d = composantSelectionne();
-    if (d) operer(t("planche.dynamique.redessiner"), (m) => ({ modele: redessinerDynamique(m, d).modele, message: t("planche.dynamique.note.redessine") }));
+    if (d) operer(nomOperation("planche.dynamique.redessiner"), (m) => ({ modele: redessinerDynamique(m, d).modele, message: t("planche.dynamique.note.redessine") }));
     const g = d === null ? groupeSelectionne() : null;
-    if (g) operer(t("planche.dynamique.redessiner"), (m) => ({ modele: g.definitions.reduce((x, def) => redessinerDynamique(x, def).modele, m), message: t("planche.dynamique.note.redessine") }));
+    if (g) operer(nomOperation("planche.dynamique.redessiner"), (m) => ({ modele: g.definitions.reduce((x, def) => redessinerDynamique(x, def).modele, m), message: t("planche.dynamique.note.redessine") }));
   };
   /** (F18, lot 1, maquette 1b) Une option commune changée pour tous les composants sélectionnés, en un seul pas. */
   const choisirOptionGroupe = (definitions: readonly string[], nom: string, valeur: string) =>
-    operer(t("planche.dynamique.groupe.options"), (m) => ({ modele: definirParametreGroupe(m, definitions, nom, valeur).modele }));
+    operer(nomOperation("planche.dynamique.groupe.options"), (m) => ({ modele: definirParametreGroupe(m, definitions, nom, valeur).modele }));
   const definirComposantDynamique = (dyn: ComposantDynamique | null) => {
     const d = composantSelectionne();
-    if (d) operer(t("planche.dynamique.ouvrir"), (m) => ({ modele: definirDynamique(m, d, dyn).modele }));
+    if (d) operer(nomOperation("planche.dynamique.ouvrir"), (m) => ({ modele: definirDynamique(m, d, dyn).modele }));
   };
   const choisirOptionDynamique = (nom: string, valeur: string) => {
     const d = composantSelectionne();
-    if (d) operer(t("planche.dynamique.options"), (m) => {
+    if (d) operer(nomOperation("planche.dynamique.options"), (m) => {
       const r=definirParametre(m,d,nom,valeur);
       const e=r.erreurs[0];
       return {modele:r.modele,...(e?{message:t(`planche.dynamique.erreur.${e.cle}` as CleMessage,e.args)}:{})};
@@ -12848,7 +13173,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const poserAjustement=()=>{
     if(!ajustementActif||!ajustement||histRef.current.present.modele!==ajustement.modele||!apercuAjuste?.ok)return;
-    poserHistorique(enregistrer(histRef.current,apercuAjuste.modele,t("planche.ajuster-dynamique.titre")));
+    poserHistorique(enregistrer(histRef.current,apercuAjuste.modele,nomOperation("planche.ajuster-dynamique.titre")));
     setAjustement(null);rafraichir();
   };
   const definitionVueOption=!ajustementActif&&panneau==="dynamique"&&!readOnly?definitionDynamique:null;
@@ -12881,7 +13206,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         setMessage(t("planche.panneau.motif.selection"));
         return;
       }
-      operer(t("planche.panneau.declarer"), (m) => {
+      operer(nomOperation("planche.panneau.declarer"), (m) => {
         const r = declarerEnPanneau(m, [objet]);
         if (!r.ok) {
           setMessage(t(`planche.panneau.erreur.${r.erreur}` as CleMessage));
@@ -12897,7 +13222,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!piece || !disponibiliteCommandePiece(id).disponible) return;
     if (id === "piece-section") {
       const s = sectionCourante!;
-      operer(t("planche.piece.section"), (m, d) => ({ modele: changerSectionPiece(m, piece, s.section, s.source, s.designation, d !== undefined ? { dans: d } : {}).modele, selection: [piece], message: t("planche.piece.applique", { designation: s.designation }) }));
+      operer(nomOperation("planche.piece.section"), (m, d) => ({ modele: changerSectionPiece(m, piece, s.section, s.source, s.designation, d !== undefined ? { dans: d } : {}).modele, selection: [piece], message: t("planche.piece.applique", { designation: s.designation }) }));
       return;
     }
     const angle = Number(angleRotation.replace(",", "."));
@@ -12905,7 +13230,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setMessage(t("planche.piece.angle-invalide"));
       return;
     }
-    operer(t("planche.piece.rotation"), (m, d) => ({ modele: tournerPieceAxe(m, piece, angle, d !== undefined ? { dans: d } : {}).modele, selection: [piece], message: t("planche.piece.tournee", { angle: String(angle) }) }));
+    operer(nomOperation("planche.piece.rotation"), (m, d) => ({ modele: tournerPieceAxe(m, piece, angle, d !== undefined ? { dans: d } : {}).modele, selection: [piece], message: t("planche.piece.tournee", { angle: String(angle) }) }));
   };
   const outil = outilParId(outilId);
   const etatTexte3D = outilId === "texte-3d" ? (etatMachineRef.current as EtatTexte3D | null) : null;
@@ -12922,7 +13247,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const volumeOuvertIci = dans !== undefined && volumeDe(hist.present.modele, dans)?.volume.ouvert === true;
   /** F04, lot 1 (maquette f04-lot1c) : Finaliser — le volume devient un groupe ordinaire (son résultat), un pas. */
   const finaliserVolumeChoisi = (id: string): void =>
-    void operer(t("planche.volume.finaliser.operation"), (m) => ({ modele: finaliserVolume(m, id), selection: [id], message: t("planche.volume.finalise") }));
+    void operer(nomOperation("planche.volume.finaliser.operation"), (m) => ({ modele: finaliserVolume(m, id), selection: [id], message: t("planche.volume.finalise") }));
   /** Finaliser au clavier ou par « Outils ▾ » : le volume composé fermé (et non verrouillé) de la sélection. */
   const volumeAFinaliser = (): string | null => {
     const m = histRef.current.present.modele;
@@ -12938,14 +13263,29 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const texteTraceGeste = traceGeste === undefined ? null : traceGeste === null
     ? t("planche.f20.operation-non-enregistrable")
     : traceGeste.genre === "deplacer"
-      ? t("planche.f20.operation-deplacement", { delta: [traceGeste.delta.x, traceGeste.delta.y, traceGeste.delta.z].map((n) => new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 }).format(n)).join(" ; ") })
+      ? t("planche.f20.operation-deplacement", { delta: [traceGeste.delta.x, traceGeste.delta.y, traceGeste.delta.z].map((n) => new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 3 }).format(n)).join(" ; ") })
       : t("planche.f20.operation-decrite");
   const etatBarre = OUTILS_BOOLEENS.has(outilId) && booleens === "chargement" ? t("planche.solides.chargement") : vue.erreur ?? vue.note ?? message;
   const refusVolume = etatBarre?.includes(MOTIF_RETOUCHE_VOLUME) ?? false;
+  const avisCopiesVu = avisCopies && avisCopies.modele === hist.present.modele && avisCopies.outil === outilId && (!avisCopies.formes || avisCopies.selection === selectionRef.current) ? avisCopies : null;
+  const avisCopiesOuvert = avisCopiesVu !== null;
+  // Le bouton pressé disparaît avec l'avis : le clavier revient au dessin, sinon la touche suivante n'irait nulle part.
+  const fermerAvisCopies = useCallback(() => {
+    const dansAvis = hoteRef.current?.ownerDocument.activeElement?.closest("[data-planche-avis-copies]");
+    setAvisCopies(null);
+    if (dansAvis) hoteRef.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    if (!avisCopiesOuvert) return;
+    const fermer = (e: KeyboardEvent) => { if (e.key === "Escape") fermerAvisCopies(); };
+    window.addEventListener("keydown", fermer, true);
+    return () => window.removeEventListener("keydown", fermer, true);
+  }, [avisCopiesOuvert, fermerAvisCopies]);
   // Cas 2, lot 2 (n° 21) : les longueurs proposées par l'outil (« 2.40 m ») s'affichent dans l'unité du projet ; une
   // saisie tapée reste telle quelle. Les valeurs stockées ne changent jamais (mètres).
   const attenteFabActive = attenteFab?.apres === hist.present.modele ? attenteFab : null;
-  const valeurMesures = texte?.texte ?? (attenteFabActive?.genre === "ecart" ? `${String(Math.round(attenteFabActive.ecart * 1e4) / 10).replace(".", SEPARATEUR_DECIMAL)} mm` : vue.mesures?.valeur !== undefined ? convertirLongueursAffichees(vue.mesures.valeur, uniteProjet, SEPARATEUR_DECIMAL) : "");
+  // Une saisie refusée reste dans le champ pour être corrigée ; une fois remplacée ou vidée, elle ne revient plus.
+  const valeurMesures = texte?.texte ?? (vue.mesures && vue.mesures.valeur === saisieRefuseeRef.current ? "" : attenteFabActive?.genre === "ecart" ? `${String(Math.round(attenteFabActive.ecart * 1e4) / 10).replace(".", SEPARATEUR_DECIMAL)} mm` : vue.mesures?.valeur !== undefined ? convertirLongueursAffichees(vue.mesures.valeur, uniteProjet, SEPARATEUR_DECIMAL) : "");
 
   const boutonOutil = (o: Outil, dansGrille = false) => {
     const raison = raisonDe(o);
@@ -12978,7 +13318,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   })();
 
   /** Touches d'état à l'écran (tactile) : un appui = enfoncée puis relâchée. */
-  const boutonsTouches = (touches: [Touche, string, string][]) =>
+  const boutonsTouches = (touches: [Touche, ReactNode, string][]) =>
     touches.map(([touche, libelle, aide]) => (
       <button
         key={touche}
@@ -12999,9 +13339,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
 
   /** Aide « ? » : barre d'état (ordinateur) ou rangée de saisie du volet (téléphone). */
   const aideBouton = <button type="button" className="lien" onClick={() => setPanneau(panneau === "instructeur" ? null : "instructeur")} title={t("bas.aide")} aria-label={t("bas.aide")}><Pictogramme picto={pictoPanneau("instructeur")} /></button>;
+  /** Langue et périphérique au téléphone : rubrique « Réglages » du menu ☰ (la rangée de saisie n'a pas la place). */
+  const choix = (
+    <>
+      <ChoixLangue className="canevas-langue" />
+      <ChoixPeripherique ui={ui} />
+    </>
+  );
   /**
-   * Langue et périphérique en icônes (globe, souris), à gauche de la barre d'état (ordinateur) ou de la rangée de saisie
-   * (téléphone) ; la liste native reste dessous, transparente, et s'ouvre au clic (clavier et lecteur d'écran inchangés).
+   * Ordinateur : langue et périphérique en icônes (globe, souris), à gauche de la barre d'état ; la liste native reste
+   * dessous, transparente, et s'ouvre au clic (clavier et lecteur d'écran inchangés).
    */
   const canevasBas = (
     <span className="canevas-bas">
@@ -13023,10 +13370,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const flechesAuToucher = outilId === "pousser-tirer" && etatTirage?.etape === 2 && (etatTirage.aretes?.length ?? 0) > 0;
   const boutonsFleches = () =>
     boutonsTouches([
-      ["FlecheGauche", "←", t("planche.mod.gauche")],
-      ["FlecheHaut", "↑", t("planche.mod.haut")],
-      ["FlecheDroite", "→", t("planche.mod.droite")],
-      ["FlecheBas", "↓", t("planche.mod.bas")],
+      ["FlecheGauche", <IconeSandbox nom="toucheGauche" />, t("planche.mod.gauche")],
+      ["FlecheHaut", <IconeSandbox nom="toucheHaut" />, t("planche.mod.haut")],
+      ["FlecheDroite", <IconeSandbox nom="toucheDroite" />, t("planche.mod.droite")],
+      ["FlecheBas", <IconeSandbox nom="toucheBas" />, t("planche.mod.bas")],
     ]);
   const fleches = (
     <span className="planche-fleches" role="group" aria-label={t("planche.mod.fleches")}>
@@ -13061,7 +13408,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const q=jeuCourant;
     if(!q)return false;
     const message=t("planche.jeux-voisins.fait");
-    operer(t("planche.jeux-voisins.titre"),()=>({modele:r.modele,selection:[q.id],message}));
+    operer(nomOperation("planche.jeux-voisins.titre"),()=>({modele:r.modele,selection:[q.id],message}));
     setDemandeJeu(null);
     return true;
   };
@@ -13096,7 +13443,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (id === "reinitialiser-echelle" || id === "reinitialiser-inclinaison") {
       const objet=selectionRef.current[0]; if(!objet)return;
       const genre=id==="reinitialiser-echelle"?"echelle":"inclinaison";
-      operer(t(`planche.menu.${id}`),(m)=>{
+      operer(nomOperation(`planche.menu.${id}`),(m)=>{
         const r=reinitialiserTransformationObjet(m,objet,cheminRef.current,genre);
         if(!r.ok){setMessage(t(`planche.f05.4.motif.${r.motif}`));return null;}
         return {modele:r.modele,message:t(`planche.menu.${id}`)};
@@ -13208,7 +13555,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const nomSiteIfc = siteRattache?.fiche.nom ?? "";
   // Un nord de 0° laissé par défaut n'est pas une déclaration : rien n'est alors tiré du site (« Non évalué »).
   const nordEvalueIfc = nordEstEvalue(emplacement, siteRattache?.observations.nord);
-  const [georefSiteIfc, setGeorefSiteIfc] = useState<GeorefSite>({ etat: "sans-site" });
+  const [georefSiteLu, setGeorefSiteIfc] = useState<GeorefSite>({ etat: "sans-site" });
+  const georefSiteIfc = georefEnSession(georefSiteLu, estInvite(sessionUi));
   useEffect(() => {
     let annule = false;
     setGeorefSiteIfc({ etat: crsSiteIfc && emplacement ? "calcul" : "sans-site" });
@@ -13235,8 +13583,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setPanneau("info-entite");
       requestAnimationFrame(() => {
         const r = document.querySelector<HTMLElement>("[data-planche-info-bim]");
+        r?.querySelector("details")?.setAttribute("open", "");
         r?.scrollIntoView({ block: "nearest" });
-        document.querySelector<HTMLSelectElement>("[data-planche-info-bim-choix]")?.focus();
+        document.querySelector<HTMLSelectElement>("[data-planche-info-bim-choix]")?.focus({ preventScroll: true });
       });
       return;
     }
@@ -13276,14 +13625,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // (F16, lot 0) Les baies comptent parmi les objets relus ; la part d'objets génériques est dite.
     const ecrits = x.objets + x.baies;
     const generiques = x.generiques > 0 ? ` ${t("planche.ifc.relu.generiques", { nombre: String(x.generiques), pourcent: String(Math.round((100 * x.generiques) / ecrits)) })}` : "";
-    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "", proprietes: r.jeuxProprietes > 0 ? t("planche.ifc.relu.proprietes", { nombre: String(r.jeuxProprietes) }) : "", classifications: r.classifications > 0 ? t("planche.ifc.relu.classifications", { nombre: String(r.classifications) }) : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}`);
+    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(NOMBRES), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "", proprietes: r.jeuxProprietes > 0 ? t("planche.ifc.relu.proprietes", { nombre: String(r.jeuxProprietes) }) : "", classifications: r.classifications > 0 ? t("planche.ifc.relu.classifications", { nombre: String(r.classifications) }) : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}`);
   };
   const lireFichierIfc = async (f: File) => {
     setErreurImportIfc(null);
     setNoteImportIfc(null);
     setPanneau("import-ifc");
     try {
-      const lecture = lireIfcStructure(await deplierSiZip(new Uint8Array(await f.arrayBuffer())));
+      const texteIfc = texteIfcDe(await deplierSiZip(new Uint8Array(await f.arrayBuffer())));
+      const booleens = await booleensPourIfc(texteIfc);
+      const lecture = lireIfcStructure(texteIfc, booleens ? { booleens } : {});
       if (lecture.objets.length === 0) {
         setLuIfc(null);
         return setErreurImportIfc(t("planche.ifc.import.vide"));
@@ -13305,15 +13656,27 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return setErreurImportIfc(t(`planche.references.erreur.archive-${e instanceof ErreurFichierReference ? e.code : "serveur"}`));
     }
     const l = luIfc.lecture;
-    const choix = { ...choixImportIfc, georef: choixImportIfc.georef && !histRef.current.present.modele.annotations?.reglages?.pointDeBase };
+    const choix = { ...choixImportIfc, georef: choixImportIfc.georef && !estInvite(sessionUiRef.current) && !histRef.current.present.modele.annotations?.reglages?.pointDeBase };
     let resultat: ReturnType<typeof importerIfcStructure> | null = null;
-    operer(t("planche.ifc.import.nom"), (m) => {
+    let reprise: ReturnType<typeof reprendreZeroIfc> | null = null;
+    let note = "";
+    const pasAvant = histRef.current.present;
+    operer(nomOperation("planche.ifc.import.nom"), (m) => {
       resultat = importerIfcStructure(m, l, choix, luIfc.nom);
-      const message = t("planche.ifc.import.note", { objets: String(resultat.objets), niveaux: String(resultat.niveaux), axes: String(resultat.axes), georef: resultat.pointDeBase ? t("planche.ifc.import.note-georef") : "" });
-      return { modele: resultat.modele, message };
+      note = t("planche.ifc.import.note", { objets: String(resultat.objets), niveaux: String(resultat.niveaux), axes: String(resultat.axes), georef: resultat.pointDeBase ? t("planche.ifc.import.note-georef") : "" });
+      if (l.decoupesNonFaites) note += ` ${t("planche.ifc.import.note-vides", { nombre: String(new Set(l.decoupesNonFaites.map((x) => x.globalId)).size) })}`;
+      if (resultat.pointDeBase && l.georef) {
+        reprise = reprendreZeroIfc(resultat.modele, l.georef, zeroCourant(), sessionUiRef.current !== null);
+        resultat = { ...resultat, modele: reprise.modele };
+        const h = texteHauteurIfc(l.georef, SEPARATEUR_DECIMAL);
+        if (reprise.zero || reprise.ecarte) note += ` ${t(reprise.zero ? "planche.ifc.import.zero-repris" : "planche.ifc.import.zero-garde", { h })}`;
+        else if (l.georef.hSansUnite !== undefined) note += ` ${t("planche.ifc.import.zero-a-declarer", { h })}`;
+      }
+      return { modele: resultat.modele, message: note };
     });
-    const r = resultat as ReturnType<typeof importerIfcStructure> | null;
-    if (r) setNoteImportIfc(t("planche.ifc.import.note", { objets: String(r.objets), niveaux: String(r.niveaux), axes: String(r.axes), georef: r.pointDeBase ? t("planche.ifc.import.note-georef") : "" }));
+    const pose = reprise as ReturnType<typeof reprendreZeroIfc> | null;
+    if (pose?.zero && histRef.current.present !== pasAvant) changerZero(pose.zero, { joindre: true });
+    if (resultat) setNoteImportIfc(note);
     setErreurImportIfc(null);
   };
   const resumeImportIfc = luIfc
@@ -13323,9 +13686,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         objets: luIfc.lecture.objets.length,
         etages: luIfc.lecture.etages.map((e) => ({ nom: e.nom, altitude: texteAltitude(e.altitude, SEPARATEUR_DECIMAL) })),
         axes: luIfc.lecture.axes.map((a) => a.etiquette).filter(Boolean),
-        georef: luIfc.lecture.georef ? t("planche.ifc.import.georef-detail", { systeme: luIfc.lecture.georef.systeme, e: texteCoordonnee(luIfc.lecture.georef.e, SEPARATEUR_DECIMAL), n: texteCoordonnee(luIfc.lecture.georef.n, SEPARATEUR_DECIMAL) }) : null,
+        georef: luIfc.lecture.georef ? t("planche.ifc.import.georef-detail", { systeme: luIfc.lecture.georef.systeme, e: texteCoordonnee(luIfc.lecture.georef.e, SEPARATEUR_DECIMAL), n: texteCoordonnee(luIfc.lecture.georef.n, SEPARATEUR_DECIMAL), h: texteHauteurIfc(luIfc.lecture.georef, SEPARATEUR_DECIMAL) }) : null,
         nonLus: Object.keys(luIfc.lecture.nonLus).length > 0 ? t("planche.ifc.import.non-lus", { nombre: String(Object.values(luIfc.lecture.nonLus).reduce((a, b) => a + b, 0)), classes: Object.keys(luIfc.lecture.nonLus).join(", ") }) : null,
         partiels: Object.keys(luIfc.lecture.partiels).length > 0 ? t("planche.ifc.import.partiels", { nombre: String(Object.values(luIfc.lecture.partiels).reduce((a, b) => a + b, 0)), classes: Object.keys(luIfc.lecture.partiels).join(", ") }) : null,
+        vides: luIfc.lecture.decoupesNonFaites ?? [],
         classes: luIfc.lecture.objets.reduce<Record<string, number>>((acc, o) => ({ ...acc, [o.classe]: (acc[o.classe] ?? 0) + 1 }), {}),
       }
     : null;
@@ -13405,8 +13769,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     };
   }, [cleAllegement]); // eslint-disable-line react-hooks/exhaustive-deps
   const textesAllegement = (b: BilanAllegement, max: number) => ({
-    triangles: t("planche.fabricant.alleger.triangles.valeur", { avant: b.trianglesAvant.toLocaleString(LOCALE), apres: b.trianglesApres.toLocaleString(LOCALE) }),
-    ecart: t("planche.fabricant.alleger.ecart-mesure.valeur", { ecart: (b.ecart * 1000).toLocaleString(LOCALE, { maximumFractionDigits: b.ecart < 0.001 ? 3 : 1 }), max: max.toLocaleString(LOCALE, { maximumFractionDigits: 3 }) }),
+    triangles: t("planche.fabricant.alleger.triangles.valeur", { avant: b.trianglesAvant.toLocaleString(NOMBRES), apres: b.trianglesApres.toLocaleString(NOMBRES) }),
+    ecart: t("planche.fabricant.alleger.ecart-mesure.valeur", { ecart: (b.ecart * 1000).toLocaleString(NOMBRES, { maximumFractionDigits: b.ecart < 0.001 ? 3 : 1 }), max: max.toLocaleString(NOMBRES, { maximumFractionDigits: 3 }) }),
     vives: t("planche.fabricant.alleger.vives.gardes"),
   });
   const disponibiliteCommandeFabricant = (id: IdCommandeFabricant) => {
@@ -13537,26 +13901,26 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const pret = optionsAllegement && apercuAllegement && apercuAllegement.cle === cleAllegement ? apercuAllegement : null;
       const enCours = pret
         ? { issue: Promise.resolve({ genre: "fini-scene" as const, scene: pret.scene, echelle, triangles: pret.bilan.trianglesAvant, bilan: pret.bilan }), annuler: () => {} }
-        : lancerImport({ genre: "scene", format: lu.format, donnees: lu.gltf ? new Uint8Array() : lu.octets, ...(lu.gltf ? { lecture: lu.lecture } : {}), echelle, axe: axeFabricant, ...(optionsAllegement ? { alleger: optionsAllegement } : {}) }, (e) => setProgressionFabricant(e.phase === "insertion" && e.total > 0 ? t("planche.fabricant.progression", { fait: e.fait.toLocaleString(LOCALE), total: e.total.toLocaleString(LOCALE) }) : null));
+        : lancerImport({ genre: "scene", format: lu.format, donnees: lu.gltf ? new Uint8Array() : lu.octets, ...(lu.gltf ? { lecture: lu.lecture } : {}), echelle, axe: axeFabricant, ...(optionsAllegement ? { alleger: optionsAllegement } : {}) }, (e) => setProgressionFabricant(e.phase === "insertion" && e.total > 0 ? t("planche.fabricant.progression", { fait: e.fait.toLocaleString(NOMBRES), total: e.total.toLocaleString(NOMBRES) }) : null));
       annulerImportRef.current = enCours.annuler;
       const issue = await enCours.issue;
       if (annulerImportRef.current === enCours.annuler) annulerImportRef.current = null;
       if (!courant()) return;
       setProgressionFabricant(null);
       if (issue.genre === "annule") return setNoteFabricant(t("planche.fabricant.annule"));
-      if (issue.genre === "trop-gros") return setErreurFabricant(t("planche.fabricant.trop-gros", { triangles: issue.triangles.toLocaleString(LOCALE), borne: issue.borne.toLocaleString(LOCALE) }));
+      if (issue.genre === "trop-gros") return setErreurFabricant(t("planche.fabricant.trop-gros", { triangles: issue.triangles.toLocaleString(NOMBRES), borne: issue.borne.toLocaleString(NOMBRES) }));
       if (issue.genre === "erreur") return setErreurFabricant(t("planche.fabricant.erreur", { motif: issue.message }));
       if (issue.genre !== "fini-scene") return;
       const t0 = performance.now();
       const r = poserScene(histRef.current.present.modele, issue.scene, echelle, { format: lu.format, fichier: lu.nom });
       noterPose(performance.now() - t0);
-      poserHistorique(enregistrer(histRef.current, r.modele, t("planche.fabricant.import.nom", { format: lu.format.toUpperCase() }), false));
+      poserHistorique(enregistrer(histRef.current, r.modele, nomOperation("planche.fabricant.import.nom", { format: lu.format.toUpperCase() }), false));
       rafraichir();
       setErreurFabricant(null);
       const b = issue.bilan;
       const note = [
-        t("planche.fabricant.note.importe", { objets: String(r.occurrences.length), triangles: r.triangles.toLocaleString(LOCALE), composants: String(r.composants), matieres: String(r.matieresCreees) }),
-        ...(b ? [t("planche.fabricant.note.allege", { avant: b.trianglesAvant.toLocaleString(LOCALE), apres: b.trianglesApres.toLocaleString(LOCALE), ecart: (b.ecart * 1000).toLocaleString(LOCALE, { maximumFractionDigits: b.ecart < 0.001 ? 3 : 1 }) })] : []),
+        t("planche.fabricant.note.importe", { objets: String(r.occurrences.length), triangles: r.triangles.toLocaleString(NOMBRES), composants: String(r.composants), matieres: String(r.matieresCreees) }),
+        ...(b ? [t("planche.fabricant.note.allege", { avant: b.trianglesAvant.toLocaleString(NOMBRES), apres: b.trianglesApres.toLocaleString(NOMBRES), ecart: (b.ecart * 1000).toLocaleString(NOMBRES, { maximumFractionDigits: b.ecart < 0.001 ? 3 : 1 }) })] : []),
         ...(b && b.limites > 0 ? [t("planche.fabricant.alleger.limite", { n: String(b.limites) })] : []),
         ...(b && b.gardes > 0 ? [t("planche.fabricant.alleger.gardes", { n: String(b.gardes) })] : []),
       ].join(" ");
@@ -13587,7 +13951,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const r = ajouterReference(histRef.current.present.modele, {
         nom: lu.nom, format: "step", fichier, echelle: 1, triangles: issue.triangles, date: dateDuJour(), axe: "z",
       });
-      const note = t("planche.fabricant.note.reference", { nom: lu.nom, triangles: issue.triangles.toLocaleString(LOCALE) });
+      const note = t("planche.fabricant.note.reference", { nom: lu.nom, triangles: issue.triangles.toLocaleString(NOMBRES) });
       operationReference(r, t("planche.fabricant.poser-releve"), r.ok ? note : null);
       if (!r.ok) return;
       const cle = cleFichierReference({ fichier, format: "step" });
@@ -13615,7 +13979,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!fichier || indexRef.current.courante !== planche || id !== lectureFabricantId.current || panneauRef.current !== "import-fabricant" || readOnlyRef.current) return;
     setFichiersReferences((a) => ({ ...a, [cleFichierReference({ fichier, axe: axeFabricant })]: { positions } }));
     const r = ajouterReference(histRef.current.present.modele, { nom: lu.nom, format: lu.format, fichier, echelle: uniteFabricant, triangles, date: dateDuJour(), axe: axeFabricant });
-    const note = t("planche.fabricant.note.reference", { nom: lu.nom, triangles: triangles.toLocaleString(LOCALE) });
+    const note = t("planche.fabricant.note.reference", { nom: lu.nom, triangles: triangles.toLocaleString(NOMBRES) });
     operationReference(r, t("planche.fabricant.poser-releve"), r.ok ? note : null);
     if (r.ok) {
       setReferenceChoisie(r.id);
@@ -13633,7 +13997,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const resumeFabricant = useMemo((): ResumeFabricant | null => {
     if (!luFabricant) return null;
     const r = resumerScene(luFabricant.lecture, uniteFabricant, axeFabricant);
-    const n = (x: number) => x.toLocaleString(LOCALE, { maximumFractionDigits: 3 });
+    const n = (x: number) => x.toLocaleString(NOMBRES, { maximumFractionDigits: 3 });
     return { nom: luFabricant.nom, format: luFabricant.format.toUpperCase(), objets: r.objets, triangles: r.triangles, matieres: r.matieres, repetes: r.repetes, dimensions: luFabricant.format === "fbx" && !fbxPrecise ? "—" : r.dimensions.map(n).join(luFabricant.step ? " x " : " × ") + " m", uniteLue: luFabricant.lecture.uniteFichier !== null, axeLu: luFabricant.lecture.axeFichier !== null, omis: r.omis.map((o) => t(`planche.fabricant.omis.${o}` as CleMessage)), ...(luFabricant.gltf ? { gltf: luFabricant.gltf } : {}) };
   }, [luFabricant, uniteFabricant, axeFabricant, fbxPrecise]);
   // KML / KMZ (cas 4, lot C4, étape 7b) : lu sans bibliothèque, projeté par l'API dans le système du point de base
@@ -13704,7 +14068,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     const fait = r;
     const note = t("planche.kml.note.importe", { polygones: String(fait.polygones), lignes: String(fait.lignes), points: String(fait.points), source: t(`planche.kml.source.${projetes.source}`), ignores: fait.ignores > 0 ? t("planche.kml.note.ignores", { nombre: String(fait.ignores) }) : "" });
-    operer(t("planche.kml.nom"), () => ({ modele: fait.modele, selection: fait.groupes, message: note }));
+    operer(nomOperation("planche.kml.nom"), () => ({ modele: fait.modele, selection: fait.groupes, message: note }));
     setErreurKml(null);
     setNoteKml(note);
   };
@@ -13742,7 +14106,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return s !== null && tt !== null ? [{ id: "EFGHIJKL"[i]!, pixel, cible: { x: s, y: tt } }] : [];
   });
   const residusRedr = homographieRedr && dimensionsRedr ? residusRedressement(homographieRedr, controlesRedr, dimensionsRedr.largeur, dimensionsRedr.hauteur) : null;
-  const metres = (v: number) => v.toLocaleString(LOCALE, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  const metres = (v: number) => v.toLocaleString(NOMBRES, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
   const resumeResidusRedr: ResumeResidus | null = residusRedr
     ? {
         moyen: residusRedr.moyen === null ? null : t("planche.redressement.residus.moyen", { moyen: metres(residusRedr.moyen), seuil: metres(residusRedr.seuil) }),
@@ -13817,9 +14181,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       azimut: (az * Math.PI) / 180,
       redressement: { points: pointsRedr.slice(0, 4).map((p) => ({ u: p.u * f, v: p.v * f })), largeur: dims.largeur, hauteur: dims.hauteur, controles: controlesRedr.length, residu: residusRedr?.moyen ?? null },
     };
-    const note = t("planche.redressement.note", { largeur: dims.largeur.toLocaleString(LOCALE), hauteur: dims.hauteur.toLocaleString(LOCALE), px: String(cadre.largeurPx) });
+    const note = t("planche.redressement.note", { largeur: dims.largeur.toLocaleString(NOMBRES), hauteur: dims.hauteur.toLocaleString(NOMBRES), px: String(cadre.largeurPx) });
     let refus: string | null = null;
-    operer(t("planche.redressement.nom"), (m) => {
+    operer(nomOperation("planche.redressement.nom"), (m) => {
       const r = importerFond(m, { nom: photo.nom, image, largeurPx: cadre.largeurPx, hauteurPx: cadre.hauteurPx, altitude: z, original, pose: { echelle: cadre.echelle, rotation: 0, x: cadre.sMin, y: cadre.tMax }, vertical });
       if (!r.ok) {
         refus = r.erreur;
@@ -13865,7 +14229,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const m = hist.present.modele;
     const a = m.annotations;
     const portes = portesDuModele(m);
-    const deux = (x: number) => x.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const deux = (x: number) => x.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const plages = plagesDuPlan(planVol);
     return planVol.plans.map((p, i) => {
       const plage = `${deux(plages[i]!.debut)}–${deux(plages[i]!.fin)}`;
@@ -13873,7 +14237,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const l = p.ref ? a?.locaux?.[p.ref] : undefined;
         if (!l) return { titre: t("planche.vol.titre.local-absent"), detail: t("planche.vol.detail.absent"), plage };
         const me = mesurerLocalVol(m, l);
-        const surface = me.surface === null ? t("planche.vol.detail.non-evaluee") : t("planche.vol.detail.surface", { n: me.surface.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) });
+        const surface = me.surface === null ? t("planche.vol.detail.non-evaluee") : t("planche.vol.detail.surface", { n: me.surface.toLocaleString(NOMBRES, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) });
         return { titre: l.nom, detail: t("planche.vol.detail.local", { niveau: me.niveau?.nom ?? t("planche.vol.detail.sans-niveau"), numero: l.numero, surface }), plage };
       }
       if (p.nature === "niveau") {
@@ -13891,7 +14255,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (panneau !== "plan-de-vol") return null;
     const portes = portesDuModele(hist.present.modele);
     if (portes.length < 2) return null;
-    return portes.map((p, i) => ({ cle: `${p.mur.id}|${p.baie.id}`, libelle: t("planche.vol.entree.porte", { n: String(i + 1), largeur: p.baie.largeur.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }) }));
+    return portes.map((p, i) => ({ cle: `${p.mur.id}|${p.baie.id}`, libelle: t("planche.vol.entree.porte", { n: String(i + 1), largeur: p.baie.largeur.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }) }));
   }, [panneau, hist.present.modele]);
   const sautesVol = useMemo(() => {
     if (!brouillonVol) return "";
@@ -13941,7 +14305,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     } else if (id === "lire-plan-de-vol") lireVol(b);
     else if (id === "accepter-plan-de-vol") {
       const n = b.plan.plans.length;
-      operer(t("planche.vol.accepter-plan-de-vol"), (m) => ({ modele: accepterPlanDeVol(m, b.plan), message: t("planche.vol.message.accepte", { n: String(n) }) }));
+      operer(nomOperation("planche.vol.accepter-plan-de-vol"), (m) => ({ modele: accepterPlanDeVol(m, b.plan), message: t("planche.vol.message.accepte", { n: String(n) }) }));
     }
   };
   // Panneau fermé : le brouillon et l'aperçu s'arrêtent ; la vue de travail reprend sa caméra.
@@ -14100,7 +14464,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (jeton !== jetonSceneRef.current) return;
       setScenePres({ scene, tailles, modele: m });
       const r = scene.rapport;
-      setMessage(t("planche.presentation.message.prete", { complete: r.trianglesComplete.toLocaleString(LOCALE), allegee: r.trianglesAllegee.toLocaleString(LOCALE) }));
+      setMessage(t("planche.presentation.message.prete", { complete: r.trianglesComplete.toLocaleString(NOMBRES), allegee: r.trianglesAllegee.toLocaleString(NOMBRES) }));
     } catch (e) {
       if (jeton !== jetonSceneRef.current) return;
       setErreurScene(t("planche.presentation.message.erreur", { erreur: e instanceof Error ? e.message : String(e) }));
@@ -14296,7 +14660,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const r = deposerSon(hist.present.modele, cle, son);
       if (!r.ok) return setRefusSon(t(`planche.ambiance.refus.${r.motif}`));
       setRefusSon(null);
-      operer(t("planche.ambiance.operation.son"), (m) => {
+      operer(nomOperation("planche.ambiance.operation.son"), (m) => {
         const x = deposerSon(m, cle, son);
         return { modele: x.ok ? x.modele : m, message: t("planche.ambiance.message.depose", { nom: son.nom }) };
       });
@@ -14341,10 +14705,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = ecrireVisionneuse(m, optionsVis(new Date()));
     const mo = r.octets / 1e6;
     return {
-      triangles: t("planche.visionneuse.triangles", { nombre: trianglesVis.toLocaleString(LOCALE) }),
+      triangles: t("planche.visionneuse.triangles", { nombre: trianglesVis.toLocaleString(NOMBRES) }),
       version: versionVisionneuse(new Date()),
       empreinte: empreinteAbregee(empreinteDeLaPlanche(m)),
-      taille: t("planche.visionneuse.taille.valeur", { taille: mo >= 1 ? t("planche.visionneuse.taille.mo", { n: mo.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) }) : t("planche.visionneuse.taille.ko", { n: Math.max(1, Math.round(r.octets / 1000)).toLocaleString(LOCALE) }) }),
+      taille: t("planche.visionneuse.taille.valeur", { taille: mo >= 1 ? t("planche.visionneuse.taille.mo", { n: mo.toLocaleString(NOMBRES, { maximumFractionDigits: 1 }) }) : t("planche.visionneuse.taille.ko", { n: Math.max(1, Math.round(r.octets / 1000)).toLocaleString(NOMBRES) }) }),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panneau, hist.present.modele, balisesVis, scenesExcluesVis, nomCourant, trianglesVis]);
@@ -14361,7 +14725,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const r = ecrireVisionneuse(histRef.current.present.modele, optionsVis(maintenant));
         const jour = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(maintenant);
         const fichier = new File([r.html], `${nomFichierPlanche()}-visionneuse-${jour}.html`, { type: "text/html" });
-        const valeurs = { fichier: fichier.name, triangles: r.triangles.toLocaleString(LOCALE), vues: String(r.vues) };
+        const valeurs = { fichier: fichier.name, triangles: r.triangles.toLocaleString(NOMBRES), vues: String(r.vues) };
         // Téléphone ou tablette : la feuille de partage ; ailleurs, le téléchargement (maquette validée).
         const tactile = (racineRef.current?.ownerDocument.defaultView ?? window).matchMedia("(pointer: coarse)").matches;
         if (tactile && typeof navigator.canShare === "function" && navigator.canShare({ files: [fichier] })) {
@@ -14552,8 +14916,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setRecadrageNuage("boite");
   }, [contexteNuage]);
   const millimetres = (v: string): number | null => {
-    const n = Number(v.replace(/[\s\u00a0\u202f']/g, "").replace(",", "."));
-    return Number.isFinite(n) ? n / 1000 : null;
+    const n = lireNombreOuVide(v.replace(/[\s\u00a0\u202f']/g, ""));
+    return n === null ? null : n / 1000;
   };
   // Relecture des nuages absents : une fois par empreinte.
   const nuagesEnLecture = useRef(new Set<string>());
@@ -14685,7 +15049,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setFichiersNuages((a) => ({ ...a, [fichier.empreinte]: lu }));
     const echelle = ECHELLES_UNITE[uniteReference];
     const m = histRef.current.present.modele;
-    const message = t("planche.nuage.note.pose", { nom: f.name, total: lu.nombre.toLocaleString(LOCALE), affiches: (lu.points.length / 3).toLocaleString(LOCALE) });
+    const message = t("planche.nuage.note.pose", { nom: f.name, total: lu.nombre.toLocaleString(NOMBRES), affiches: (lu.points.length / 3).toLocaleString(NOMBRES) });
     setChoisisNuage([]);
     setResultatNuage(null);
     if (mode === "recharger" && referenceChoisie) {
@@ -14748,7 +15112,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     setReseauErreur(null);
     const nom = r.modele.annotations!.circuits![id]!.nom;
-    operer(t("planche.reseaux.renommer"), () => ({ modele: r.modele, message: nom }));
+    operer(nomOperation("planche.reseaux.renommer"), () => ({ modele: r.modele, message: nom }));
     return true;
   };
   const supprimerCircuitUi = (id: string) => {
@@ -14935,7 +15299,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!r.ok) return setReseauErreur(t(`planche.reseaux.erreur.${r.erreur}` as CleMessage));
     setReseauErreur(null);
     const note = t("planche.reseaux.trame.posee", { nombre: String(r.ids.length), reperes: texteReperes(r.reperes) });
-    operer(t("planche.reseaux.titre.trame"), () => ({ modele: r.modele, message: note }));
+    operer(nomOperation("planche.reseaux.titre.trame"), () => ({ modele: r.modele, message: note }));
   };
   /** « L1 à L6 », « L1 » ou rien. */
   const texteReperes = (r: readonly string[]) => (r.length === 0 ? "" : r.length === 1 ? r[0]! : t("planche.reseaux.trame.de-a", { premier: r[0]!, dernier: r[r.length - 1]! }));
@@ -15224,7 +15588,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = appliquerActionPatronNatif(avant.present.modele, patronCourant.occurrence, action);
     if (!r.ok) return r.raison;
     if (r.modele !== avant.present.modele) {
-      poserHistorique(enregistrer(avant, r.modele, t("planche.patron.titre")));
+      poserHistorique(enregistrer(avant, r.modele, nomOperation("planche.patron.titre")));
       rafraichir();
     }
     setFocusLanguette(null);
@@ -15236,7 +15600,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const poserGabarit = (avant: Modele, selection: readonly string[], dansF: string | undefined, chemin: readonly string[], ecart: number, remplacer: boolean): boolean => {
     try {
       const r = mettreAPlat(avant, selection, { ...(dansF !== undefined ? { dans: dansF, chemin } : {}), ecart });
-      poserHistorique(enregistrer(histRef.current, r.modele, t("planche.fabrication.operation"), remplacer));
+      poserHistorique(enregistrer(histRef.current, r.modele, nomOperation("planche.fabrication.operation"), remplacer));
       if (dansRef.current !== undefined) poserDans(undefined);
       setSelection([r.occurrence]);
       setAttenteFab({ genre: "ecart", avant, apres: r.modele, selection, dans: dansF, chemin, ecart });
@@ -15257,7 +15621,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       champMesures.current?.focus();
       return;
     }
-    operer(t("planche.fabrication.operation-classe"), (m) => ({ modele: classerContour(m, definition, cle, classe, profondeur).modele, message: t("planche.fabrication.classe-changee", { classe: t(`planche.fabrication.classe.${classe === "poche" ? "poche-court" : classe}` as "planche.fabrication.classe.gravure") }) }));
+    operer(nomOperation("planche.fabrication.operation-classe"), (m) => ({ modele: classerContour(m, definition, cle, classe, profondeur).modele, message: t("planche.fabrication.classe-changee", { classe: t(`planche.fabrication.classe.${classe === "poche" ? "poche-court" : classe}` as "planche.fabrication.classe.gravure") }) }));
   };
   choisirClasseRef.current = choisirClasse;
   validerFabRef.current = (saisie: string) => {
@@ -15310,7 +15674,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       ||JSON.stringify(cheminRef.current)!==depliage.chemin||JSON.stringify(selectionRef.current)!==JSON.stringify(depliage.ids))return;
     const r=poserPatronDepliage(depliage.avant,developpement.apercu,t("planche.deplier.nom"));
     if(!r){setMessage(t("planche.deplier.err.geometrie"));return;}
-    poserHistorique(enregistrer(histRef.current,r.modele,t("planche.fabrication.deplier")));
+    poserHistorique(enregistrer(histRef.current,r.modele,nomOperation("planche.fabrication.deplier")));
     if (dansRef.current!==undefined)poserDans(undefined);
     setSelection([r.occurrence]);
     fermerDepliage();
@@ -15434,7 +15798,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const note = t("planche.elevations.posee", { nom: e.nom, numero: f.numero });
     setElevNote(note);
     setElevFeuille(feuille);
-    operer(t("planche.elevations.operation"), () => ({ modele: r.modele, message: note }));
+    operer(nomOperation("planche.elevations.operation"), () => ({ modele: r.modele, message: note }));
     setElevNom(nomElevationSuivant(r.modele));
   };
   const apercuElevation = (() => {
@@ -15573,7 +15937,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       cotes: texteCotes(r.cotes.length),
     });
     const occ = r.murs.map((x) => r.modele.annotations!.murs![x]!.occurrence);
-    operer(t("planche.scinder-mur.operation"), () => ({ modele: r.modele, selection: occ, message }));
+    operer(nomOperation("planche.scinder-mur.operation"), () => ({ modele: r.modele, selection: occ, message }));
     setPanneau(null);
   };
   /** Clic dans le dessin, panneau Scinder ouvert : le point visé, projeté sur l'axe du mur, donne la distance. */
@@ -15622,7 +15986,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const a = nomDuMur(m0, mursChoisis.murs[0]!);
     const b = nomDuMur(m0, mursChoisis.murs[1]!);
     const message = t(`planche.joindre-murs.fait.${r.genre}`, { a, b, longueur: (Math.round(apercuJoindre.longueur * 100) / 100).toFixed(2).replace(".", SEPARATEUR_DECIMAL), cotes: texteCotes(r.cotes.length) });
-    operer(t("planche.joindre-murs.operation"), () => ({ modele: r.modele, selection: [r.modele.annotations!.murs![r.mur]!.occurrence], message }));
+    operer(nomOperation("planche.joindre-murs.operation"), () => ({ modele: r.modele, selection: [r.modele.annotations!.murs![r.mur]!.occurrence], message }));
     setPanneau(null);
   };
   // --- Murs depuis un plan scanné (cas 4, lot C1, suite point 5b : D4-F23-036 ; maquette c1-suite-5b-scan.png) -------
@@ -15713,7 +16077,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const decisions = { ...decisionsCourantes.decisions, [p.id]: genre };
       const suivante = suiteScan(decisions, p);
       const message = `${t("planche.murs-scan.accepte", { n: String(numeroScan(p)), e: texteScan(p.epaisseur), l: texteScan(p.longueur), ecart: String(Math.round(p.ecart * 1000)) })} · ${texteSuite(suivante)}.`;
-      operer(t("planche.murs-scan.operation"), () => ({ modele: r.modele, message }));
+      operer(nomOperation("planche.murs-scan.operation"), () => ({ modele: r.modele, message }));
       setDecisionsScan({ cle: cleScan, decisions, murs: { ...decisionsCourantes.murs, [p.id]: r.mur }, curseur: suivante?.id ?? null });
       return;
     }
@@ -15895,7 +16259,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const poserSchema=(schema:SchemaParametrique)=>{
     const r=resultatSchema;
     if(readOnly||dans||!r||r.schema!==schema||r.base!==histRef.current.present.modele||r.selection!==JSON.stringify(selectionRef.current))return false;
-    appliquer({etat:null,modele:r.produit,selection:[]},t("planche.schemas.operation"));
+    appliquer({etat:null,modele:r.produit,selection:[]},nomOperation("planche.schemas.operation"));
     return true;
   };
   // Aperçu dans la vue : nouvelles arêtes en bleu, refus en rouge (repère du contexte ouvert).
@@ -15977,13 +16341,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const p = parametresConge;
     const genre = t(`planche.conge.genre.${p.genre}`);
     if (modeConge === "3d") {
-      operer(t("planche.conge.operation"), (m, d) => {
+      operer(nomOperation("planche.conge.operation"), (m, d) => {
         const r = appliquerConge3D(m, sel, p, d);
         if (!r.ok) return { modele: m, message: t(`planche.conge.erreur.${r.erreur}`) };
         return { modele: r.modele, selection: [], message: t("planche.conge.fait.3d", { genre, n: String(r.apercu.aretes.length), f: String(r.apercu.nouvellesFaces) }) };
       });
     } else {
-      operer(t("planche.conge.operation"), (m, d) => {
+      operer(nomOperation("planche.conge.operation"), (m, d) => {
         const r = appliquerConge2D(m, sel, p, d);
         if (!r.ok) return { modele: m, message: t(`planche.conge.erreur.${r.erreur}`) };
         return { modele: r.modele, selection: [], message: t("planche.conge.fait.2d", { genre, n: String(r.faits) }) };
@@ -16046,7 +16410,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!objetVolume || !apercuVolume?.ok) return;
     const occ = objetVolume;
     const p = parametresVolume;
-    operer(t("planche.volume-batiment.operation"), (m) => {
+    operer(nomOperation("planche.volume-batiment.operation"), (m) => {
       const r = creerBatimentDepuisVolume(m, occ, p);
       if (!r.ok) return { modele: m, message: t(`planche.volume-batiment.erreur.${r.erreur}`) };
       const surface = r.etages.reduce((a, e) => a + e.surface, 0);
@@ -16127,7 +16491,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!cal || !lectureCalepinage.ok || !calculCalepinage?.ok) return;
     const r = lectureCalepinage.reglages;
     const nom = nomCalepinage(nomFaceCalepinage);
-    operer(t(cal.groupe ? "planche.calepinage.operation.modifier" : "planche.calepinage.operation"), (m) => {
+    operer(nomOperation(cal.groupe ? "planche.calepinage.operation.modifier" : "planche.calepinage.operation"), (m) => {
       const o = optionsCalepinage(cal.dans);
       const x = cal.groupe ? modifierCalepinage(m, cal.groupe, r, o) : calepiner(m, cal.face, r, nom, o);
       if (!x.ok) return { modele: m, message: t(`planche.calepinage.erreur.${x.erreur}`, { n: String(x.estimation ?? 0), max: "5000" }) };
@@ -16311,7 +16675,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const cal = calageOuvert;
     const s = saisieCalage;
     if (!cal || !s || !lireSaisieCalage(s).ok) return;
-    operer(t("planche.caler.operation"), (m) => {
+    operer(nomOperation("planche.caler.operation"), (m) => {
       const x = appliquerCalage(m, cal, s);
       return x ? { modele: x, message: t("planche.caler.fait", { n: String(cal.faces.length) }) } : { modele: m, message: t("planche.caler.inchange") };
     });
@@ -16320,7 +16684,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const filDuBoisCalage = () => {
     const cal = calageOuvert;
     if (!cal) return;
-    operer(t("planche.caler.fil"), (m) => {
+    operer(nomOperation("planche.caler.fil"), (m) => {
       const x = filDuBois(m, cal.faces, optionsCalage(cal.dans));
       return x ? { modele: x, message: t("planche.caler.fil.fait", { n: String(cal.faces.length) }) } : { modele: m, message: t("planche.caler.inchange") };
     });
@@ -16410,7 +16774,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       }
       const source = cal.source;
       if (!source) return true;
-      operer(t("planche.caler.pipette"), (mm) => {
+      operer(nomOperation("planche.caler.pipette"), (mm) => {
         const x = copierCalage(mm, source, [cible.id], optionsCalage(cal.dans));
         return x ? { modele: x, message: t("planche.caler.pipette.fait", { n: "1" }) } : { modele: mm, message: t("planche.caler.inchange") };
       });
@@ -16538,7 +16902,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!id) return;
     const nom = nomObjet(hist.present.modele, id) ?? id;
     const libelle = t("planche.historique.operation", { nom });
-    const etat = l.source === "jalon" ? t("planche.historique.jalon", { nom: l.operation }) : [`${l.source === "seance" || l.moi ? t("planche.historique.vous") : l.auteur} · ${l.operation}`, l.quand ? dateHistorique(l.quand) : null].filter(Boolean).join(", ");
+    const etat = l.source === "jalon" ? t("planche.historique.jalon", { nom: l.operation }) : [`${l.source === "seance" || l.moi ? t("planche.historique.vous") : l.auteur} · ${afficherOperation(l.operation)}`, l.quand ? dateHistorique(l.quand) : null].filter(Boolean).join(", ");
     retablissementRef.current = sessionUi ? { libelle, objet: id, nom } : null;
     operer(libelle, (m) => {
       const r = retablirObjet(l.etat, m, id);
@@ -16547,13 +16911,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   ouvrirHistoriqueRef.current = () => {
     setPanneau("info-entite");
-    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector("[data-planche-historique-objet]")?.scrollIntoView({ block: "nearest" })));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const r = document.querySelector("[data-planche-historique-objet]");
+      r?.querySelector("details")?.setAttribute("open", "");
+      r?.scrollIntoView({ block: "nearest" });
+    }));
   };
   const majSession = (f: (s: SessionEnCours) => SessionEnCours) => setSessionUi((s) => (s ? f(s) : s));
   const motifRefus = (r: RefusSession) => (r.genre === "hors-ligne" ? t("planche.session.hors-ligne") : r.message || r.code);
 
   /** Le dessin enregistré par la session devient le dessin affiché (un pas, au nom de chaque auteur dans le journal). */
-  const poserDessinSession = (modele: Modele, nouvelles: readonly OperationSession[]) => {
+  const poserDessinSession = (transmis: Modele, nouvelles: readonly OperationSession[]) => {
+    // Adresse, parcelle, lieu et données qui situent le terrain ne passent pas par la session : elles restent d'ici.
+    const modele = rendreReserve(transmis, histRef.current.present.modele, suiviSessionRef.current?.position ?? null);
     const moi = sessionUiRef.current?.moi;
     for (const o of nouvelles) {
       if (o.auteurId === moi) continue;
@@ -16562,7 +16932,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!differencePlanche(histRef.current.present.modele, modele)) return;
     const autres = nouvelles.filter((o) => o.auteurId !== moi);
     const derniere = autres[autres.length - 1] ?? nouvelles[nouvelles.length - 1];
-    const libelle = derniere ? t("planche.session.journal", { auteur: derniere.auteur || derniere.auteurId, operation: derniere.libelle }) : t("planche.session.titre");
+    // Pas d'historique : enregistré en français, comme toute opération (affiché traduit par `afficherOperation`).
+    const libelle = derniere ? t("planche.session.journal", { auteur: derniere.auteur || derniere.auteurId, operation: derniere.libelle }, "fr") : t("planche.session.titre", {}, "fr");
     poserHistorique(enregistrer(histRef.current, modele, libelle, false), { distant: true, sansJournal: true });
     rafraichir();
   };
@@ -16692,14 +17063,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!base) return setSesErreur(t("planche.session.hors-ligne"));
     const suivi = new SuiviSession(apiSession, projet.id, sessionId, base, r.valeur.operations, {
       dessin: (modele, nouvelles) => { if (suiviSessionRef.current === suivi) poserDessinSession(modele, nouvelles); },
-      refus: (x, libelle) => {
+      refus: (x, libelleEnregistre) => {
         if (suiviSessionRef.current !== suivi) return;
+        // Le nom d'opération enregistré reste en français ; seul l'affichage suit la langue de l'interface.
+        const libelle = afficherOperation(libelleEnregistre);
         const message = x.genre === "refus" && x.code === "reservee" && x.reservation ? t("planche.reservation.refus", { nom: nomReservation(x.reservation, suivi.dessin), auteur: x.reservation.auteur || x.reservation.auteurId, heure: heureReservation(x.reservation.depuis), operation: libelle }) : x.genre === "refus" && (x.code === "conflit" || x.code === "illisible") ? t("planche.session.refus.conflit", { operation: libelle }) : x.genre === "refus" && x.code === "lecture_seule" ? t("planche.session.lecture") : t("planche.session.refus.autre", { operation: libelle, motif: motifRefus(x) });
         setMessage(message);
         poserDessinSession(suivi.dessin, []);
         // F19, lot 2 : un rétablissement refusé dit qui a changé l'objet entre-temps (opérations relues).
         const ret = retablissementRef.current;
-        if (ret && libelle === ret.libelle && x.genre === "refus" && (x.code === "conflit" || x.code === "illisible")) {
+        if (ret && libelleEnregistre === ret.libelle && x.genre === "refus" && (x.code === "conflit" || x.code === "illisible")) {
           retablissementRef.current = null;
           void suivi.relire().then(() => {
             if (suiviSessionRef.current !== suivi) return;
@@ -16709,7 +17082,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               const b = suivi.etats[op.seq];
               const c = a && b ? changementObjet(a, b, ret.objet) : null;
               if (c && (c === "ajoute" || c.length > 0)) {
-                setMessage(t("planche.historique.refus", { auteur: op.auteur, nom: ret.nom, operation: op.libelle, heure: op.creeLe ? dateHistorique(op.creeLe) : "—" }));
+                setMessage(t("planche.historique.refus", { auteur: op.auteur, nom: ret.nom, operation: afficherOperation(op.libelle), heure: op.creeLe ? dateHistorique(op.creeLe) : "—" }));
                 break;
               }
             }
@@ -16720,14 +17093,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (x.genre === "refus" && x.code === "reservee") void relireReservations();
       },
       etat: () => {},
-    });
+    }, lirePositionAnnoncee(r.valeur.position));
+    // ±0,00 de l'hôte, le même pour tous : inscrit sur la copie de l'invité, puis figé pendant la session.
+    const zero = lireZeroSession(r.valeur.zero);
     if (planche !== null && indexRef.current.courante !== planche) return false;
     // Sans Planche à part, la session s'écrirait dans celle qui est à l'écran : elle ne commence pas.
-    const plancheDeSession = planche ?? await actionsMenu.creer(t("planche.session.planche", { nom: r.valeur.session.nom }), null, suivi.dessin);
+    const plancheDeSession = planche ?? await actionsMenu.creer(t("planche.session.planche", { nom: r.valeur.session.nom }), zero?.altitude ?? null, suivi.dessin, zero ?? undefined);
     if (plancheDeSession === null) {
       setSesErreur(`${t("planche.session.sans-planche")}${indexRef.current.planches.length >= PLANCHES_MAX ? ` ${t("planche.sb.max", { n: String(PLANCHES_MAX) })}` : ""}`);
       return false;
     }
+    if (planche !== null && zero && !memeZero(zeroCourant(), etatDuZero(zero))) ecrireZeroRef.current(etatDuZero(zero));
     // La session écrit dans le dessin à l'écran et l'envoie : elle ne commence qu'une fois sa Planche affichée.
     await ouvertureFinie();
     if (indexRef.current.courante !== plancheDeSession || avisOuverture()) {
@@ -16737,7 +17113,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     suiviSessionRef.current?.arreter();
     suiviSessionRef.current = suivi;
     const plancheLocale = indexRef.current.courante;
-    setSessionUi({ projet, session: r.valeur.session, participants: r.valeur.participants.map((p) => ({ ...p, connecte: !!p.connecte })), moi: null, droit: r.valeur.droit, canal: "connexion", membres: null, plancheLocale });
+    setSessionUi({ projet, session: r.valeur.session, participants: r.valeur.participants.map((p) => ({ ...p, connecte: !!p.connecte })), moi: r.valeur.moi ?? null, droit: r.valeur.droit, canal: "connexion", membres: null, plancheLocale, zero });
     setReservationsSession(lireReservations(r.valeur.reservations));
     canalSessionRef.current?.quitter();
     const canal = new CanalDessin((m) => recevoirCanalRef.current(m), (e) => {
@@ -16802,7 +17178,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const reduireCopieTexture = (empreinte: string, image: string, pixels: { readonly largeurPx: number; readonly hauteurPx: number }) => {
     const r = reduireTexture(histRef.current.present.modele, empreinte, image, pixels);
     if (!r.ok) return setMessage(t(`planche.textures-modele.reduire-refus.${r.motif}`));
-    appliquer({ etat: null, modele: r.modele }, t("planche.textures-modele.op.reduire"));
+    appliquer({ etat: null, modele: r.modele }, nomOperation("planche.textures-modele.op.reduire"));
     setMessage(t("planche.textures-modele.reduite", { nom: nomTexture(empreinte), px: String(Math.max(pixels.largeurPx, pixels.hauteurPx)), poids: poidsTexture(octetsDataUri(image)) }));
   };
   const revenirOriginal = async (empreinte: string) => {
@@ -16823,7 +17199,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     const r = revenirOriginalTexture(histRef.current.present.modele, empreinte, image ?? "");
     if (!r.ok) return setMessage(t(`planche.textures-modele.original-refus.${r.motif}`));
-    appliquer({ etat: null, modele: r.modele }, t("planche.textures-modele.op.original"));
+    appliquer({ etat: null, modele: r.modele }, nomOperation("planche.textures-modele.op.original"));
     setMessage(t("planche.textures-modele.original-ok", { nom: nomTexture(empreinte) }));
   };
   // F12, lot 2 (validation #93) : onglet Bibliothèque (lu en base à chaque ouverture, copie gardée hors ligne) et palettes.
@@ -16915,7 +17291,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = modeleColoris(source, nom, reglages, peindre);
     if (!r.ok) return t(`planche.coloris.erreur.${r.erreur}`);
     setApercuColoris(null);
-    appliquer({ etat: null, modele: r.modele }, t("planche.coloris.op"));
+    appliquer({ etat: null, modele: r.modele }, nomOperation("planche.coloris.op"));
     const nomSource = histRef.current.present.modele.annotations?.materiaux[source]?.nom ?? source;
     setMessage(t(peindre ? "planche.coloris.applique" : "planche.coloris.cree", { nom: nom.trim(), source: nomSource }));
     setMateriau(r.id);
@@ -16925,7 +17301,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = modeleParametrique(p, image, nom, peindre, IMAGES_TEXTURES_MAX_PLANCHE);
     if (!r.ok) return t(`planche.parametrique.erreur.${r.erreur}`);
     const refaite = !!matParamEdition;
-    appliquer({ etat: null, modele: r.modele }, t(refaite ? "planche.parametrique.op.modifier" : "planche.parametrique.op.creer"));
+    appliquer({ etat: null, modele: r.modele }, nomOperation(refaite ? "planche.parametrique.op.modifier" : "planche.parametrique.op.creer"));
     setMessage(t(refaite ? "planche.parametrique.modifiee" : peindre ? "planche.parametrique.appliquee" : "planche.parametrique.creee", { nom: nom.trim() }));
     setMateriau(r.id);
     if (refaite) {
@@ -17006,12 +17382,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!projet || sesOccupe) return;
     const attente = avisOuverture();
     if (attente) return setSesErreur(attente);
+    // Le ±0,00 part aux invités puis se fige : inconnu, il ne part pas comme « non déclaré ».
+    if (zeroNonLuRef.current()) return setSesErreur(t("planche.zero.non-lu.aide"));
     setSesOccupe(true);
     setSesErreur(null);
     try {
       const planche = indexRef.current.courante;
       const nom = nomAffiche(plancheDe(indexRef.current));
-      const r = await apiSession.ouvrir(projet.id, { plancheId: planche, nom: nom.slice(0, 120), modele: histRef.current.present.modele, requestId: nouvelIdRequete("ouvrir") });
+      const zero = zeroCourant();
+      const r = await apiSession.ouvrir(projet.id, { plancheId: planche, nom: nom.slice(0, 120), modele: histRef.current.present.modele, requestId: nouvelIdRequete("ouvrir"), zero: zeroAEnvoyer(zero.altitudeRef, zero.altitudeQualite) });
       if (r.genre !== "ok") return setSesErreur(motifRefus(r));
       if (indexRef.current.courante === planche && await entrerSession(projet, r.valeur.session.id, planche)) {
         const note = t("planche.session.ouverte", { nom: r.valeur.session.nom });
@@ -17109,7 +17488,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if(!actuelle())return false;
         poserHistorique(enregistrer(histRef.current,dessin,r.libelle,false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
         return true;
-      }))return "perimee";
+      },()=>ecrireAdoptee(id,dessin)))return "perimee";
       const e=await empreinteDessin(dessin,r.nom);
       await ecrireSuivi(x=>({...x,empreintes:{...(x.empreintes??{}),[id]:e}}));
       setEtatsServeur(x=>({...x,[id]:{genre:"enregistre",version:r.version,modifieLe:r.modifieLe,...(r.incarnation ? {incarnation:r.incarnation} : {})}}));
@@ -17142,7 +17521,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if(!intact())return false;
         poserHistorique(enregistrer(histRef.current,dessin,a.libelle,false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
         return true;
-      }))return "conservee";
+      },()=>ecrireAdoptee(id,dessin)))return "conservee";
       const e=await empreinteDessin(dessin,a.nom);
       await ecrireSuivi(x=>({...x,empreintes:{...(x.empreintes??{}),[id]:e}}));
       setEtatsServeur(x=>({...x,[id]:{genre:"enregistre",version:a.version,modifieLe:a.modifieLe,...(a.incarnation ? {incarnation:a.incarnation} : {})}}));
@@ -17184,10 +17563,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const o = retablir ? operationARetablirSession(suivi.operations, s.moi) : operationAAnnulerSession(suivi.operations, s.moi);
     if (!o) { setMessage(t(retablir ? "planche.session.retablir.rien" : "planche.session.annuler.rien")); return true; }
     const origine = retablir ? suivi.operations.find((x) => x.seq === o.annule)?.libelle ?? o.libelle : o.libelle;
-    const libelle = t(retablir ? "planche.session.operation.retablie" : "planche.session.operation.annulee", { operation: origine });
+    // Enregistré en français (journal partagé), affiché dans la langue de l'écran.
+    const cleSession = retablir ? "planche.session.operation.retablie" : "planche.session.operation.annulee";
+    const libelle = t(cleSession, { operation: origine }, "fr");
     if (!suivi.annuler(o, libelle)) { setMessage(t("planche.session.attente")); return true; }
     abandonnerOperation();
-    setMessage(libelle);
+    setMessage(t(cleSession, { operation: afficherOperation(origine) }));
     return true;
   };
   // Vue de l'outil : curseur, inférence visée, saisie de Mesures et tracé en cours partent par le canal.
@@ -17296,7 +17677,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const occ = objetAReduire;
     const nom = cibleReduction?.ok ? cibleReduction.nom : "";
     const message = t("planche.reduire-maillage.fait", { nom, avant: String(r.facesAvant), apres: String(r.facesApres), part: String(Math.round(optionsReduction.part * 100)), ecart: mmTexte(r.ecart * 1000), vives: String(r.aretesVivesGardees) });
-    operer(t("planche.reduire-maillage.operation"), (m, d) => ({ modele: appliquerReductionMaillage(m, occ, r, optionsReduction.angleVif, d), selection: [occ], message }));
+    operer(nomOperation("planche.reduire-maillage.operation"), (m, d) => ({ modele: appliquerReductionMaillage(m, occ, r, optionsReduction.angleVif, d), selection: [occ], message }));
     setPanneau(null);
   };
   // --- Tableau des menuiseries (famille F07, lot 2 : D4-F5-008, point 25) ------------------------------------------------
@@ -17491,18 +17872,18 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if(ajoute.modele===m || !ajoute.rapport.crees.some(id=>!!ajoute.modele.racine.faces[id])){
         setErreurNuage(t("planche.nuage.plan.face-refusee"));return;
       }
-      poserHistorique(enregistrer(histRef.current,ajoute.modele,t("planche.nuage.plan.face")));
+      poserHistorique(enregistrer(histRef.current,ajoute.modele,nomOperation("planche.nuage.plan.face")));
       effacerAjustementNuage();setErreurNuage(null);setMessage(t("planche.nuage.plan.pose-face"));rafraichir();
     } catch {setErreurNuage(t("planche.nuage.plan.face-refusee"));}
   };
   const ficheNuage = nuageCourant
     ? {
         fichier: t("planche.nuage.fichier.valeur", { nom: nuageCourant.nom }),
-        points: t("planche.nuage.points.valeur", { total: nuageCourant.nuage.points.toLocaleString(LOCALE), affiches: (luNuage && typeof luNuage === "object" ? luNuage.points.length / 3 : 0).toLocaleString(LOCALE) }),
+        points: t("planche.nuage.points.valeur", { total: nuageCourant.nuage.points.toLocaleString(NOMBRES), affiches: (luNuage && typeof luNuage === "object" ? luNuage.points.length / 3 : 0).toLocaleString(NOMBRES) }),
         unite: t("planche.nuage.unite.valeur", { unite: t(`planche.nuage.unite.${(Object.entries(ECHELLES_UNITE).find(([, e]) => Math.abs(e - nuageCourant.echelle) < 1e-12)?.[0] ?? "m") as UniteReference}`) }),
       }
     : null;
-  const texteBoiteNuage = boiteNuage ? t("planche.nuage.boite", { l: (boiteNuage.xmax - boiteNuage.xmin).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), h: (boiteNuage.ymax - boiteNuage.ymin).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), n: (trancheCourante.length / 3).toLocaleString(LOCALE) }) : null;
+  const texteBoiteNuage = boiteNuage ? t("planche.nuage.boite", { l: (boiteNuage.xmax - boiteNuage.xmin).toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), h: (boiteNuage.ymax - boiteNuage.ymin).toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), n: (trancheCourante.length / 3).toLocaleString(NOMBRES) }) : null;
   const executerRedr = (id: IdCommandeRedressement) => {
     setPanneau("redressement");
     if (id === "redresser-photo") return photoRedr ? undefined : importRedrRef.current?.click();
@@ -17539,7 +17920,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setMessage(resultat.motif);
       return;
     }
-    appliquer({ etat: null, modele: resultat.modele }, t("planche.origine.operation"));
+    appliquer({ etat: null, modele: resultat.modele }, nomOperation("planche.origine.operation"));
     setMessage(t("planche.origine.fait", { touchees: String(resultat.apercus.reduce((n, a) => n + a.touchees, 0)) }));
     setOrigineOuverte(false);
   };
@@ -17589,7 +17970,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const muterReperes = (r: { ok: true; modele: typeof hist.present.modele; id: string } | { ok: false; erreur: string }, operation: CleMessage): string | null => {
     if (!r.ok) return r.erreur;
     if (readOnly) return null;
-    appliquer({ etat: null, modele: r.modele }, t(operation));
+    appliquer({ etat: null, modele: r.modele }, nomOperation(operation));
     return null;
   };
   const activerRepereEnregistre = (id: string) => {
@@ -17777,10 +18158,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Commandes livrées (« Outils ▾ », favoris et regroupements de la grille) : disponibilité et exécution de leur famille. */
   const commandeChiffrage = REGISTRE_COMMANDES.find(c => c.id === "chiffrage")!;
   const commandesListe = [
-        ...COMMANDES_OBJETS.map((c) => {
+        ...COMMANDES_OBJETS.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, get motif() {
+          // Lue au besoin (menu, raccourci, exécution), comme le contrôle IFC : pas à chaque rendu d'un geste.
           const d = disponibiliteObjet(c.id, etatSelectionObjets());
-          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.objets.motif.vide"), executer: () => executerObjet(c.id) };
-        }),
+          return d.disponible ? null : t(d.motif ?? "planche.objets.motif.vide");
+        }, executer: () => executerObjet(c.id) })),
         // A12 : Visite virtuelle, grisée sans WebGL.
         ...COMMANDES_VISITE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: webgl === "ok" ? null : t("planche.webgl"), executer: ouvrirVisite })),
         { id: commandeChiffrage.id, picto: commandeChiffrage.picto, nom: t(commandeChiffrage.libelle),
@@ -17847,10 +18229,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.numeroter.motif.selection"), executer: () => executerNumerotation(c.id) };
         }),
         // Niveaux d'étage (cas 4) : mêmes disponibilités et exécution que la barre du panneau Niveaux.
-        ...COMMANDES_NIVEAUX.map((c) => {
+        ...COMMANDES_NIVEAUX.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, get motif() {
+          // Lue au besoin, comme ci-dessus.
           const d = disponibiliteCommandeNiveau(c.id);
-          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.niveaux.motif.choisi"), executer: () => executerNiveau(c.id) };
-        }),
+          return d.disponible ? null : t(d.motif ?? "planche.niveaux.motif.choisi");
+        }, executer: () => executerNiveau(c.id) })),
         ...COMMANDES_FEUILLES.map((c) => {
           const d = disponibiliteCommandeFeuille(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.feuilles.motif.feuille"), executer: () => executerFeuille(c.id) };
@@ -17879,10 +18262,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const d = disponibiliteCommandeTravaux(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.travaux.motif.objets"), executer: () => executerTravaux(c.id) };
         }),
-        ...COMMANDES_IFC.map((c) => {
+        // Le contrôle avant export (maillage de tout le dessin) n'est lu qu'au besoin : menu affiché, raccourci, exécution.
+        ...COMMANDES_IFC.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, get motif() {
           const d = disponibiliteCommandeIfc(c.id);
-          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.ifc.motif.fichier"), executer: () => executerIfc(c.id) };
-        }),
+          return d.disponible ? null : t(d.motif ?? "planche.ifc.motif.fichier");
+        }, executer: () => executerIfc(c.id) })),
         ...COMMANDES_FABRICANT.map((c) => {
           const d = disponibiliteCommandeFabricant(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.fabricant.motif.fichier"), executer: () => executerFabricant(c.id) };
@@ -18036,7 +18420,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           noterRecenteRef.current(`commande:${c.id}`);
         }
       };
-      return { ...c, executer, groupe: groupeDeCommande(c.id), ...(extension ? { extension } : {}) };
+      // Copie qui garde un motif lu à la demande (commandes IFC) : une décomposition `...c` le calculerait ici.
+      return Object.assign(Object.defineProperties({}, Object.getOwnPropertyDescriptors(c)) as typeof c, { executer, groupe: groupeDeCommande(c.id), ...(extension ? { extension } : {}) });
     });
 
   /**
@@ -18224,8 +18609,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     attributs: { "data-planche-commande": c.id },
   }));
   const groupeHistorique: ActionBarre[] = [
-    { id: "annuler", picto: "annuler" as const, libelle: t("planche.annuler"), texte: t("planche.annuler"), titre: opAnnuler ? t("planche.annuler.titre", { operation: opAnnuler }) : `${t("planche.annuler")} — ${t("planche.rien.annuler")}`, onClick: annulerPas, disabled: annulerIndisponible, attributs: { "data-planche-annuler": "" } },
-    { id: "retablir", picto: "retablir" as const, libelle: t("planche.retablir"), texte: t("planche.retablir"), titre: opRetablir ? t("planche.retablir.titre", { operation: opRetablir }) : `${t("planche.retablir")} — ${t("planche.rien.retablir")}`, onClick: retablirPas, disabled: retablirIndisponible, attributs: { "data-planche-retablir": "" } },
+    { id: "annuler", picto: "annuler" as const, libelle: t("planche.annuler"), texte: t("planche.annuler"), titre: opAnnuler ? t("planche.annuler.titre", { operation: afficherOperation(opAnnuler) }) : `${t("planche.annuler")} — ${t("planche.rien.annuler")}`, onClick: annulerPas, disabled: annulerIndisponible, attributs: { "data-planche-annuler": "" } },
+    { id: "retablir", picto: "retablir" as const, libelle: t("planche.retablir"), texte: t("planche.retablir"), titre: opRetablir ? t("planche.retablir.titre", { operation: afficherOperation(opRetablir) }) : `${t("planche.retablir")} — ${t("planche.rien.retablir")}`, onClick: retablirPas, disabled: retablirIndisponible, attributs: { "data-planche-retablir": "" } },
     ...actionRepeter,
   ];
   const actionZoom: ActionBarre[] = ((o) =>
@@ -18413,7 +18798,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
 
   const carteDetache =
     detache === "fenetre" ? (
-      <div className="planche-detache-fond" data-planche-detache-fond>
+      <div className="planche-detache-fond" data-planche-detache-fond {...{ [ZONE_CATALOGUE_ANGLAIS]: "" }}>
         <div className="planche-detache" role="status" data-planche-detache-carte>
           <h3>{t("planche.detache.titre")}</h3>
           <p>{t("planche.detache.texte")}</p>
@@ -18800,7 +19185,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           flottante déplaçable (appui de 2 s), comme avant. L'état d'enregistrement reste annoncé aux lecteurs d'écran ;
           seule une erreur d'enregistrement s'affiche. */}
       <div className="planche-bandeau" role="group" aria-label={t("planche.bandeau")} data-planche-bandeau>
-        <MenuPlanche planches={indexPlanches.planches} courante={plancheDe(indexPlanches)} etat={etatSauvegarde} serveur={etatServeur} actions={actionsMenu} extensions={extensionsMenu} formatsDxf={formatsDxf} deplacable={etroit} />
+        <MenuPlanche planches={indexPlanches.planches} courante={plancheDe(indexPlanches)} etat={etatSauvegarde} serveur={etatServeur} actions={actionsMenu} extensions={extensionsMenu} formatsDxf={formatsDxf} deplacable={etroit} zeroNonLu={zeroNonLu} {...(etroit ? { reglages: choix } : {})} />
         <p className="planche-bandeau-nom" data-planche-bandeau-nom>
           <span className="planche-bandeau-prefixe" translate="no">{t("planche.bandeau.prefixe")}</span>{!nomDansFil && <> <span>{nomCourant}</span></>}
         </p>
@@ -18816,6 +19201,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         {t(`planche.sauvegarde.${etatSauvegarde}`)}
       </p>
       {etatSauvegarde !== "erreur" && etatServeur.genre === "refus" && <BandeauRefusServeur refus={etatServeur} />}
+      {etatSauvegarde !== "erreur" && etatServeur.genre !== "refus" && plancheDe(indexPlanches).nonLues && (
+        <p className="planche-sauvegarde-erreur planche-infos-non-lues" role="alert" data-planche-infos-non-lues>
+          <span>{t("planche.sb.infos-non-lues", { nom: nomCourant })}</span>
+        </p>
+      )}
       {/* Le serveur peut répondre avant la relecture du dessin de la Planche ouverte : le choix attend qu'il soit affiché, sinon
           « votre version » serait le dessin de la Planche quittée. */}
       {etatServeur.genre === "conflit" && etatServeur.serveur && relue?.id === indexPlanches.courante && (
@@ -18834,7 +19224,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       )}
       {etatSauvegarde === "erreur" && (
         <p className="planche-sauvegarde-erreur" role="alert" data-planche-sauvegarde-erreur>
-          <span>{t("planche.sauvegarde.erreur")}</span>
+          <span>{t(etatServeur.genre === "refus" ? "planche.sauvegarde.erreur.refusee" : "planche.sauvegarde.erreur")}</span>
           <button type="button" onClick={() => (brouillonCharge ? setEssaiSauvegarde((n) => n + 1) : setEssaiLecture((n) => n + 1))}>{t("planche.sauvegarde.reessayer")}</button>
         </p>
       )}
@@ -18887,7 +19277,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             ? propositionsLocales.lire(texte, etatPropositionLocale())
             : { ok: false, raison: "perimee" }}
           appliquer={(apercu) => propositionsLocales.appliquer(apercu, etatPropositionLocale(), (modele) =>
-            operer(t("planche.propositions.operation"), () => ({ modele })))}
+            operer(nomOperation("planche.propositions.operation"), () => ({ modele })))}
           fermer={() => setPanneau(null)} />
       )}
       <BoutonAgents picto={COMMANDES_AGENTS[0]!.picto} ouvert={panneau === "agents"} onBasculer={() => setPanneau(panneau === "agents" ? null : "agents")} />
@@ -18930,7 +19320,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             if (r.genre !== "fini-scene") throw new ErreurBlender("format");
             const propose = poserScene(base,r.scene,1,{format:"glb",fichier:"blender-planche.glb"});
             if (propose.occurrences.length === 0) throw new ErreurBlender("format");
-            return {objets:propose.objets, accepter:() => viable() && operer(t("planche.blender.import-operation"), () => ({modele:propose.modele,selection:propose.occurrences}))};
+            return {objets:propose.objets, accepter:() => viable() && operer(nomOperation("planche.blender.import-operation"), () => ({modele:propose.modele,selection:propose.occurrences}))};
           }}
           telecharger={(image) => telechargerFichier(image, "blender-non-contractuel.png")}
           fermer={() => setPanneau(null)} />
@@ -19160,7 +19550,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               onAjouterBibliotheque={(x, peindre) => {
                 const poser = (image?: string) => {
                   const r = ajouterDepuisBibliotheque(histRef.current.present.modele, x, image);
-                  if (!r.deja) appliquer({ etat: null, modele: r.modele }, t("planche.matieres.op.ajouter"));
+                  if (!r.deja) appliquer({ etat: null, modele: r.modele }, nomOperation("planche.matieres.op.ajouter"));
                   setMessage(t(r.deja ? "planche.matieres.bibliotheque.deja" : "planche.matieres.bibliotheque.ajoutee", { nom: x.nom }));
                   if (peindre) {
                     setMateriau(r.id);
@@ -19191,12 +19581,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               }}
               onRetirerTexture={(id) => {
                 const m = retirerTextureMatiere(histRef.current.present.modele, id);
-                if (m) appliquer({ etat: null, modele: m }, t("planche.textures.op.retirer"));
+                if (m) appliquer({ etat: null, modele: m }, nomOperation("planche.textures.op.retirer"));
               }}
               nuanciers={matNuanciers}
               onCreerDepuisTeinte={(x, peindre) => {
                 const r = creerMatiereDepuisTeinte(histRef.current.present.modele, x);
-                if (!r.deja) appliquer({ etat: null, modele: r.modele }, t("planche.nuanciers.op.creer"));
+                if (!r.deja) appliquer({ etat: null, modele: r.modele }, nomOperation("planche.nuanciers.op.creer"));
                 const nom = histRef.current.present.modele.annotations?.materiaux[r.id]?.nom ?? x.nom;
                 setMessage(t(r.deja ? "planche.nuanciers.deja" : "planche.nuanciers.creee", { nom }));
                 if (peindre) {
@@ -19207,19 +19597,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               onAssocier={(id, x, prendre) => {
                 const m = associerReference(histRef.current.present.modele, id, x, prendre);
                 if (!m) return;
-                appliquer({ etat: null, modele: m }, t("planche.nuanciers.op.associer"));
+                appliquer({ etat: null, modele: m }, nomOperation("planche.nuanciers.op.associer"));
                 setMessage(t(prendre ? "planche.nuanciers.associee-teinte" : "planche.nuanciers.associee", { code: x.code }));
               }}
               onRetirerReference={(id) => {
                 const m = retirerReference(histRef.current.present.modele, id);
-                if (m) appliquer({ etat: null, modele: m }, t("planche.nuanciers.op.retirer"));
+                if (m) appliquer({ etat: null, modele: m }, nomOperation("planche.nuanciers.op.retirer"));
               }}
               teintesOuvert={matTeintes}
               onTeintes={setMatTeintes}
               onRemplacerTeintes={(lignes) => {
                 const m = remplacerParTeintes(histRef.current.present.modele, lignes);
                 if (!m) return;
-                appliquer({ etat: null, modele: m }, t("planche.nuanciers.op.remplacer"));
+                appliquer({ etat: null, modele: m }, nomOperation("planche.nuanciers.op.remplacer"));
                 setMessage(t("planche.nuanciers.remplacees", { n: String(lignes.filter((l) => !l.exacte).length) }));
               }}
               onExporterTeintes={(csv, nuancier) => {
@@ -19265,7 +19655,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                     if (q?.ok) m = q.modele;
                   }
                   if (indexRef.current.courante !== planche || histRef.current.present.modele !== avant) return;
-                  appliquer({ etat: null, modele: m }, t("planche.matieres.op.palette"));
+                  appliquer({ etat: null, modele: m }, nomOperation("planche.matieres.op.palette"));
                   setMessage(t("planche.matieres.palette.importee", { n: String(r.ajoutees) }));
                 })();
               }}
@@ -19285,13 +19675,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               onModifier={(id, champs) => {
                 const r = modifierMatiere(histRef.current.present.modele, id, champs);
                 if (!r.ok) return r.erreur;
-                appliquer({ etat: null, modele: r.modele }, t("planche.matieres.op.modifier"));
+                appliquer({ etat: null, modele: r.modele }, nomOperation("planche.matieres.op.modifier"));
                 return null;
               }}
               onSupprimer={(id, report) => {
                 const r = supprimerMatiere(histRef.current.present.modele, id, report);
                 if (!r.ok) return r.erreur;
-                appliquer({ etat: null, modele: r.modele }, t("planche.matieres.op.supprimer"));
+                appliquer({ etat: null, modele: r.modele }, nomOperation("planche.matieres.op.supprimer"));
                 if (materiauRef.current === id) setMateriau(report);
                 return null;
               }}
@@ -19300,7 +19690,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 const r = remplacerMatiere(histRef.current.present.modele, de, vers, portee);
                 if (!r.ok) return r.erreur;
                 apercuMatDepartRef.current = null;
-                appliquer({ etat: null, modele: r.modele, ...(depart ? { selection: depart } : {}) }, t("planche.matieres.op.remplacer"));
+                appliquer({ etat: null, modele: r.modele, ...(depart ? { selection: depart } : {}) }, nomOperation("planche.matieres.op.remplacer"));
                 const nom = (x: string | null) => (x === null ? t("planche.materiau.defaut") : r.modele.annotations?.materiaux[x]?.nom ?? x);
                 setMessage(t("planche.matieres.remplacee", { de: nom(de), vers: nom(vers), n: String(r.bilan.rectos + r.bilan.versos + r.bilan.objets) }));
                 return null;
@@ -19315,7 +19705,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   a.materiaux[k] = { id: k, nom, couleur };
                   return k;
                 });
-                appliquer({ etat: null, modele: r.modele }, t("planche.materiau.nouveau"));
+                appliquer({ etat: null, modele: r.modele }, nomOperation("planche.materiau.nouveau"));
                 setMateriau(r.extra);
               }}
             />
@@ -19354,7 +19744,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 const r = modifierAnnotations(histRef.current.present.modele, (a) => {
                   a.balises[id] = { ...b, visible };
                 });
-                appliquer({ etat: null, modele: r.modele }, t("planche.balise.visible"));
+                appliquer({ etat: null, modele: r.modele }, nomOperation("planche.balise.visible"));
               }}
               onCreer={(nom, couleur) => {
                 const r = modifierAnnotations(histRef.current.present.modele, (a, id) => {
@@ -19362,7 +19752,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   a.balises[k] = { id: k, nom, couleur, visible: true };
                   return k;
                 });
-                appliquer({ etat: null, modele: r.modele }, t("planche.balise.nouvelle"));
+                appliquer({ etat: null, modele: r.modele }, nomOperation("planche.balise.nouvelle"));
                 setBalise(r.extra);
               }}
             />
@@ -19665,7 +20055,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           <div className="canevas-panneau-corps">
             {panneau === "debit" && (
               <>
-                <PanneauDebit lignes={lignesDebit} panneaux={donneesDebitPanneaux} reglages={reglagesDebit} onReglages={setReglagesDebit} onLigne={selectionnerLigneDebit} executer={executerDebit} disponibilite={disponibiliteCommandeDebit} lecture={readOnly} note={noteDebit} />
+                <PanneauDebit lignes={lignesDebit} panneaux={donneesDebitPanneaux} assemblages={donneesDebitAssemblages} reglages={reglagesDebit} onReglages={setReglagesDebit} onLigne={selectionnerLigneDebit} executer={executerDebit} disponibilite={disponibiliteCommandeDebit} lecture={readOnly} note={noteDebit} />
                 {!masquees.has("commande:liste-commande-bois") && (() => {
                   const selection=vue.selection??selectionRef.current;
                   const selectionVide=reglagesDebit.portee==="selection"&&!selection.length;
@@ -19686,12 +20076,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               <PanneauPlanDecoupe decoupes={decoupes} lignes={lignesPanneaux} nomMatiere={nomMatiereDecoupe} reglages={reglagesDecoupe} onReglages={setReglagesDecoupe} portee={reglagesDebit.portee} onPortee={(p) => setReglagesDebit({ ...reglagesDebit, portee: p })} executer={executerDecoupe} disponibilite={disponibiliteCommandeDecoupe} />
             )}
             {panneau === "emplacement" && (
-              <PanneauEmplacement emplacement={emplacement} lecture={readOnly} flecheNord={options.flecheNord} onEnregistrer={(e) => { nordSaisiRef.current = true; poserEmplacement(e, t(e ? "planche.emplacement.note.enregistre" : "planche.emplacement.note.retire")); }} executer={executerEmplacement} disponibilite={disponibiliteCommandeEmplacement} note={noteEmplacement}
+              <PanneauEmplacement emplacement={emplacement} lecture={positionFigee} flecheNord={options.flecheNord} onEnregistrer={(e) => { nordSaisiRef.current = true; poserEmplacement(e, t(e ? "planche.emplacement.note.enregistre" : "planche.emplacement.note.retire")); }} executer={executerEmplacement} disponibilite={disponibiliteCommandeEmplacement} note={noteEmplacement}
                 geodata={{ liste: geodataListe, chargement: geodataChargement, erreur: geodataErreur, onCharger: chargerEmplacementsGeoData, onAppliquer: appliquerEmplacementGeoData }}
-                zero={<SectionZeroProjet desaccord={desaccordVerticalZero} reference={referenceNiveaux} qualite={qualiteReference} lecture={readOnly || sessionUi !== null} session={sessionUi !== null} erreur={erreurZero} onReference={poserZero} onQualite={poserQualiteZero} />}
-                systemes={<SectionSystemes point={pointDeBase} vertical={systemeVerticalZero ?? ""} systemes={systemesConnus} lecture={readOnly} onSysteme={poserSysteme} />} />
+                zero={<SectionZeroProjet desaccord={desaccordVerticalZero} reference={referenceNiveaux} qualite={qualiteReference} lecture={readOnly || sessionUi !== null} session={sessionUi && t(cleZeroSession(sessionUi.zero, estInvite(sessionUi)))} nonLu={zeroNonLu} erreur={erreurZero} onReference={poserZero} onQualite={poserQualiteZero} />}
+                systemes={<SectionSystemes point={pointDeBase} vertical={systemeVerticalZero ?? ""} systemes={systemesConnus} lecture={positionFigee} onSysteme={poserSysteme} />} />
             )}
-            {panneau === "emplacement" && <SectionPointDeBase point={pointDeBase} systemeVertical={systemeVerticalZero ?? ""} desaccord={desaccordVerticalZero} reference={referenceNiveaux} lecture={readOnly} onEnregistrer={poserPointDeBase} note={notePointDeBase} />}
+            {panneau === "emplacement" && <SectionPointDeBase point={pointDeBase} systemeVertical={systemeVerticalZero ?? ""} desaccord={desaccordVerticalZero} reference={referenceNiveaux} lecture={positionFigee} onEnregistrer={poserPointDeBase} note={notePointDeBase} />}
             {panneau === "niveaux" && (
               <PanneauNiveaux
                 niveaux={niveaux}
@@ -19704,7 +20094,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onChoisir={(id) => { setNiveauChoisi(id); setErreurNiveau(null); }}
                 onModifier={modifierUnNiveau}
                 onAjouter={ajouterUnNiveau}
-                referenceFigee={sessionUi !== null ? t("planche.l5.zero.session") : null}
+                referenceFigee={sessionUi && t(cleZeroSession(sessionUi.zero, estInvite(sessionUi)))}
+                referenceNonLue={zeroNonLu}
                 onReference={poserReferenceNiveaux}
                 onCoupe={poserCoupeNiveau}
                 onSolFini={poserSolFini}
@@ -20156,7 +20547,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             )}
             {panneau === "session-dessin" && (
               <PanneauSessionDessin
-                etat={sessionUi ? { genre: "en-session", projet: sessionUi.projet, session: sessionUi.session, participants: sessionUi.participants, moi: sessionUi.moi ?? "", membres: sessionUi.membres, canal: sessionUi.canal } : etatHorsSession}
+                etat={sessionUi ? { genre: "en-session", projet: sessionUi.projet, session: sessionUi.session, participants: sessionUi.participants, moi: sessionUi.moi ?? "", membres: sessionUi.membres, canal: sessionUi.canal, proprietesRetenues: proprietesNonPartagees(hist.present.modele) } : etatHorsSession.genre === "hors-session" ? { ...etatHorsSession, position: positionPartagee(hist.present.modele), proprietesRetenues: proprietesNonPartagees(hist.present.modele) } : etatHorsSession}
                 couleurs={couleursSession}
                 projetChoisi={sesProjet}
                 inviteChoisi={sesInvite}
@@ -20279,9 +20670,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   reglages={reglagesPresentationDe(hist.present.modele)}
                   plans={plansAmbiance}
                   lecture={readOnly}
-                  onAmbiance={(k, v) => operer(t("planche.ambiance.operation.interrupteur"), (m) => ({ modele: reglerAmbiance(m, k, v) }))}
+                  onAmbiance={(k, v) => operer(nomOperation("planche.ambiance.operation.interrupteur"), (m) => ({ modele: reglerAmbiance(m, k, v) }))}
                   onDeposer={deposerSonPlan}
-                  onRetirer={(cle) => operer(t("planche.ambiance.operation.son"), (m) => ({ modele: retirerSon(m, cle), message: t("planche.ambiance.message.retire") }))}
+                  onRetirer={(cle) => operer(nomOperation("planche.ambiance.operation.son"), (m) => ({ modele: retirerSon(m, cle), message: t("planche.ambiance.message.retire") }))}
                   refus={refusSon}
                 />
               </PanneauScenePresentation>
@@ -20402,7 +20793,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   if (!readOnly) operer(message, () => ({ modele, message }));
                 }} />
               <AvisC5 key={plancheCourante} modele={hist.present.modele} lecture={readOnly}
-                appliquer={modele => { if (!readOnly) operer("Avis de visa", () => ({ modele, message:"Avis de visa" })); }} />
+                appliquer={modele => { if (!readOnly) operer(nomOperation("planche.visa.avis.operation"), () => ({ modele, message: t("planche.visa.avis.operation") })); }} />
               <PanneauReferences
                 references={referencesListe}
                 choisie={referenceChoisie}
@@ -20574,8 +20965,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 agir={(a)=>!readOnly && !!operationFeuille(chantierRevueC5(hist.present.modele,feuilleChoisie.id,a),t("planche.d8.titre"),null)} />}
               {feuilleChoisie && <SuiviC5 key={"revue:"+plancheCourante+":"+feuilleChoisie.id}
                 modele={hist.present.modele} feuille={feuilleChoisie} lecture={readOnly}
-                appliquer={modele => { if (!readOnly) operer("Suivi de la remarque", () => ({ modele, message:"Suivi de la remarque" })); }} />}
+                appliquer={modele => { if (!readOnly) operer(nomOperation("planche.remarque.suivi.operation"), () => ({ modele, message: t("planche.remarque.suivi.operation") })); }} />}
               <PanneauFeuilles
+                zero={zeroProjet}
                 habillagePapier={feuilleChoisie && habillageFeuilleId !== null && habillageFeuilleId === cleHabillage ? {
                   poser: dessin => !!operationFeuille(poserHabillageFeuille(hist.present.modele, feuilleChoisie.id, dessin), t("planche.feuilles.habiller-feuille"), null)?.ok,
                   retirer: id => !!operationFeuille(retirerHabillageFeuille(hist.present.modele, feuilleChoisie.id, id), t("planche.feuilles.habillage.retirer"), null)?.ok,
@@ -20683,7 +21075,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                         <button type="button" data-planche-confirmer-facades onClick={() => {
                           const r=preparerFacadesC24(histRef.current.present.modele,f.id,optionsPlan.echelle,libellesFeuille());
                           if (!r.ok || readOnly) return;
-                          operer(t("planche.plan.poser-facades-feuille"),()=>({modele:r.modele}));
+                          operer(nomOperation("planche.plan.poser-facades-feuille"),()=>({modele:r.modele}));
                           setApercuPoseFacades(null);
                           setPanneau("feuilles");
                         }}>{t("planche.c24.confirmer")}</button>
@@ -20719,7 +21111,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 selection={selectionRef.current} chemin={cheminRef.current} lecture={readOnly || sessionUi !== null}
                 onModele={(base, apres) => {
                   if (readOnly || sessionUi !== null || histRef.current.present.modele !== base) return false;
-                  appliquer({ etat: null, modele: apres }, t("planche.metre-classe.operation"));
+                  appliquer({ etat: null, modele: apres }, nomOperation("planche.metre-classe.operation"));
                   return true;
                 }}
                 onVue={marquerMetreClasse} onMetres={() => setPanneau("metres")} telecharger={telechargerFichier} />
@@ -20862,9 +21254,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               rubriqueLoi={modeVariation === "loi" && <RubriqueVariationLoi
                 modele={hist.present.modele} ids={selectionRef.current} dans={dans} contexteAvant={JSON.stringify(chemin)} lecture={readOnly}
                 retour={() => setModeVariation(null)} montrer={montrerLoi} pointer={demanderPointageLoi}
-                appliquer={(a) => operer(t("planche.varier.loi"), (m) => m === a.avant && JSON.stringify(cheminRef.current) === a.contexteAvant && selectionRef.current.length === a.idsAvant.length && selectionRef.current.every((id, i) => id === a.idsAvant[i]) ? { modele: a.apres, selection: a.selection } : null)}
+                appliquer={(a) => operer(nomOperation("planche.varier.loi"), (m) => m === a.avant && JSON.stringify(cheminRef.current) === a.contexteAvant && selectionRef.current.length === a.idsAvant.length && selectionRef.current.every((id, i) => id === a.idsAvant[i]) ? { modele: a.apres, selection: a.selection } : null)}
               />}
-              appliquerResultat={(a) => operer(t(modeVariation === "disperser" ? "planche.varier.disperser" : "planche.varier.varier"), (m) => m === a.avant && JSON.stringify(cheminRef.current) === a.contexteAvant && selectionRef.current.length === a.idsAvant.length && selectionRef.current.every((id, i) => id === a.idsAvant[i]) ? { modele: a.apres, selection: a.selection } : null)}
+              appliquerResultat={(a) => operer(nomOperation(modeVariation === "disperser" ? "planche.varier.disperser" : "planche.varier.varier"), (m) => m === a.avant && JSON.stringify(cheminRef.current) === a.contexteAvant && selectionRef.current.length === a.idsAvant.length && selectionRef.current.every((id, i) => id === a.idsAvant[i]) ? { modele: a.apres, selection: a.selection } : null)}
             />}
             {panneau === "dynamique" && !modeVariation && (
               <PanneauDynamique modele={hist.present.modele} definition={definitionDynamique} erreurs={erreursDynamique} lecture={readOnly} onDefinir={definirComposantDynamique} onOption={choisirOptionDynamique} executer={executerDynamique} disponibilite={disponibiliteCommandeDynamique} affichage={{ unite: uniteProjet, separateur: SEPARATEUR_DECIMAL }} groupe={groupeDynamique} onOptionGroupe={choisirOptionGroupe} />
@@ -20943,6 +21335,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onRevision={poserUneRevision}
                 lecture={readOnly}
                 jalons={registre.jalons}
+                sorts={sortsJalons?.planche === plancheCourante ? sortsJalons.sorts : null}
                 choisi={jalonChoisi}
                 onChoisir={setJalonChoisi}
                 onPoserJalon={demanderNomJalon}
@@ -21049,7 +21442,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 pieces={bilanPieces}
                 site={lignesSite}
                 onChargerRegles={chargerReglesPieces}
-                onRetirerRegles={() => operer(t("planche.pieces.retirer"), (m) => ({ modele: poserReglesPieces(m, null).modele }))}
+                onRetirerRegles={() => operer(nomOperation("planche.pieces.retirer"), (m) => ({ modele: poserReglesPieces(m, null).modele }))}
                 onOuvrirEmplacement={() => {
                   if (masquees.has("panneau:emplacement")) prefsSandbox.modifier({ ...prefsSandbox.preferences, extensions: basculerExtension(prefsSandbox.preferences.extensions, "emplacement", true) });
                   setPanneau("emplacement");
@@ -21068,7 +21461,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               />
               </>
             )}
-            {panneau === "info-entite" && <PanneauInfoEntite modele={hist.present.modele} selection={vue.selection ?? selectionRef.current} dans={dans} chemin={cheminRef.current} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} precision={precision} actions={actionsInfo} referenceNiveaux={referenceNiveaux} systemeVertical={systemeVerticalZero}
+            {panneau === "info-entite" && <PanneauInfoEntite modele={hist.present.modele} selection={vue.selection ?? selectionRef.current} dans={dans} chemin={cheminRef.current} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} precision={precision} zero={zeroProjet} actions={actionsInfo} referenceNiveaux={referenceNiveaux} systemeVertical={systemeVerticalZero}
+              nomExtension={(id) => { const p = paquetsInstalles.find((x) => x.fiche.id === id); return p ? texteFiche(p.fiche.nom) : null; }}
               decoupe={(occ) => {
                 const m = hist.present.modele;
                 const o = contexteDe(m, dans).occurrences[occ];
@@ -21119,29 +21513,32 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   />
                 ) : null;
               }}
-              echelle={<SectionRemiseEchelle mesureeDefaut={longueurMesure} separateur={SEPARATEUR_DECIMAL} mesuree={echelleMesuree} reelle={echelleReelle} onMesuree={setEchelleMesuree} onReelle={setEchelleReelle} executer={executerAccrochage} disponibilite={disponibiliteCommandeAccrochage} note={noteEchelle} />} />}
-            {panneau === "info-entite" && listeVolumeCompose && occVolumeCompose && (
-              <ListeOperationsVolume liste={listeVolumeCompose} lecture={lectureVolumeCompose||sessionUi!==null}
-                provisoire={volumeProvisoire} erreur={erreurRecalculVolume}
-                motifEdition={sessionUi!==null?t("planche.volume.liste.session"):lectureVolumeCompose?t("planche.volume.liste.lecture"):null}
-                courante={ligneVolumeCourante?.id??null} choisir={setLigneVolume} enAttente={gestesVolumeEnFile}
-                executer={executerListeVolume} disponibilite={disponibiliteListeVolume}/>
-            )}
-            {panneau === "info-entite" && calepinageChoisi && (
-              <SectionCalepinage
-                meta={calepinageChoisi.meta}
-                matieres={matieresCalepinage}
-                separateur={SEPARATEUR_DECIMAL}
-                lecture={readOnly}
-                note={noteCalepinage}
-                onModifier={() => modifierCalepinageChoisi(calepinageChoisi.groupe)}
-                onCopier={copierDecompteCalepinage}
-                onExporter={exporterDecompteCalepinage}
-              />
-            )}
-            {panneau === "info-entite" && historique && objetHistorique && (
-              <SectionHistoriqueObjet nom={nomObjet(hist.present.modele, objetHistorique) ?? objetHistorique} historique={historique} chargement={chargementHistorique} session={sessionUi?.session.nom ?? null} couleurs={couleursSession} lecture={readOnly || sessionUi?.droit === "lecture"} onRetablir={retablirHistorique} />
-            )}
+              echelle={<SectionRemiseEchelle mesureeDefaut={longueurMesure} separateur={SEPARATEUR_DECIMAL} mesuree={echelleMesuree} reelle={echelleReelle} onMesuree={setEchelleMesuree} onReelle={setEchelleReelle} executer={executerAccrochage} disponibilite={disponibiliteCommandeAccrochage} note={noteEchelle} />}
+              suite={<>
+                {listeVolumeCompose && occVolumeCompose && (
+                  <ListeOperationsVolume liste={listeVolumeCompose} lecture={lectureVolumeCompose||sessionUi!==null}
+                    provisoire={volumeProvisoire} erreur={erreurRecalculVolume}
+                    motifEdition={sessionUi!==null?t("planche.volume.liste.session"):lectureVolumeCompose?t("planche.volume.liste.lecture"):null}
+                    courante={ligneVolumeCourante?.id??null} choisir={setLigneVolume} enAttente={gestesVolumeEnFile}
+                    executer={executerListeVolume} disponibilite={disponibiliteListeVolume}/>
+                )}
+                {calepinageChoisi && (
+                  <SectionCalepinage
+                    meta={calepinageChoisi.meta}
+                    matieres={matieresCalepinage}
+                    separateur={SEPARATEUR_DECIMAL}
+                    lecture={readOnly}
+                    note={noteCalepinage}
+                    onModifier={() => modifierCalepinageChoisi(calepinageChoisi.groupe)}
+                    onCopier={copierDecompteCalepinage}
+                    onExporter={exporterDecompteCalepinage}
+                  />
+                )}
+                {historique && objetHistorique && (
+                  <SectionHistoriqueObjet nom={nomObjet(hist.present.modele, objetHistorique) ?? objetHistorique} historique={historique} chargement={chargementHistorique} session={sessionUi?.session.nom ?? null} couleurs={couleursSession} lecture={readOnly || sessionUi?.droit === "lecture"} onRetablir={retablirHistorique} />
+                )}
+              </>}
+            />}
             {panneau === "composants" && (
               <PanneauComposants
                 modele={hist.present.modele}
@@ -21169,6 +21566,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 {...(masquees.has("panneau:emplacement") ? {} : { onNord: poserNord })}
                 courseSolaire={
                   <>
+                    <SectionPliable nom="course-solaire" titre={t("planche.section.course-solaire")} resultat={courseSolaireCalc ?? undefined}
+                      resume={t(!emplacementActif ? "planche.section.position-requise" : courseJournee ? "planche.section.course.avec-date" : "planche.section.course.sans-date")}>
                     <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.l5.course.section")} data-planche-ombres-course>
                       <CaseJourneeChoisie coche={courseJournee} {...dateDuRang(options.annee, options.jour)} onCoche={setCourseJournee} />
                       {boutonSoleil("course-solaire", outilId === ID_COURSE_SOLAIRE)}
@@ -21180,6 +21579,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       </p>
                     )}
                     {courseSolaireCalc && <SectionPeriodesMasquees resultat={courseSolaireCalc} />}
+                    </SectionPliable>
                     <SectionEtudeSolaire
                       dates={etude.dates}
                       de={etude.de}
@@ -21216,6 +21616,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       }
                     />
                     <SectionHeuresEnsoleillement
+                      position={!!emplacementActif}
                       annee={options.annee}
                       faces={nomsFacesHeures(facesHeures)}
                       pas={pasHeures}
@@ -21246,13 +21647,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       onEffacer={effacerHeures}
                     />
                     <SectionCapturerOmbre
+                      position={!!emplacementActif}
                       face={facesHeures[0] ? { nom: nomsFacesHeures(facesHeures)[0]!, aire: facesHeures[0].aire } : null}
                       soleil={soleilOmbres}
                       commande={boutonSoleil("capturer-ombre", false, true)}
-                      resultat={resultatOmbre ? { ...resultatOmbre, balise: NOM_BALISE_OMBRES } : null}
+                      resultat={resultatOmbre}
                       refus={noteOmbre}
                     />
                     <SectionSerieOmbres
+                      position={!!emplacementActif}
                       de={serieOmbre.de}
                       a={serieOmbre.a}
                       pas={serieOmbre.pas}
@@ -21268,6 +21671,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       refus={noteSerieOmbres}
                     />
                     <SectionOmbresCumulees
+                      position={!!emplacementActif}
                       annee={options.annee}
                       faces={nomsFacesHeures(facesHeures)}
                       pas={pasHeures}
@@ -21293,6 +21697,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       }}
                     />
                     <SectionOmbreVoisins
+                      position={!!emplacementActif}
                       voisins={texteVoisins}
                       projet={resultatVoisins ? resultatVoisins.projet : texteProjet}
                       onPrendreVoisins={prendreVoisins}
@@ -21342,6 +21747,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       onEffacer={effacerVoisins}
                     />
                     <SectionIrradiation
+                      position={!!emplacementActif}
                       annee={options.annee}
                       lire={boutonSoleil("lire-fichier-meteo", false)}
                       meteo={meteoAffichee}
@@ -21393,24 +21799,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   options={options}
                   onOptions={majOptions}
                   onReafficher={reafficher}
-                  onSupprimerGuides={() => operer(t("planche.affichage.supprimer-guides"), (m) => ({ modele: modifierAnnotations(m, (a) => void (a.guides = {})).modele, selection: selectionRef.current.filter((id) => genreAnnotation(id) !== "guide") }))}
+                  onSupprimerGuides={() => operer(nomOperation("planche.affichage.supprimer-guides"), (m) => ({ modele: modifierAnnotations(m, (a) => void (a.guides = {})).modele, selection: selectionRef.current.filter((id) => genreAnnotation(id) !== "guide") }))}
                   lecture={readOnly}
                 />
                 <PanneauRelief terrain={terrainScene} />
               </>
-            )}
-            {panneau === "scenes" && (
-              <SectionScenesL4
-                modele={hist.present.modele}
-                active={sceneActive}
-                lecture={readOnly}
-                onAppliquer={appliquerScene}
-                onMettreAJour={mettreAJourScene}
-                onModifier={modifierSceneL4}
-                onScenesTypes={(genres) => creerScenesTypes(genres)}
-                executer={executerScene}
-                disponibilite={disponibiliteCommandeScene}
-              />
             )}
             {panneau === "scenes" && (
               <PanneauScenes
@@ -21421,6 +21814,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   else e.add(id);
                   setScenesExclues(e);
                 }}
+                scenesTypes={<SectionScenesL4
+                modele={hist.present.modele}
+                active={sceneActive}
+                lecture={readOnly}
+                onAppliquer={appliquerScene}
+                onMettreAJour={mettreAJourScene}
+                onModifier={modifierSceneL4}
+                onScenesTypes={(genres) => creerScenesTypes(genres)}
+                executer={executerScene}
+                disponibilite={disponibiliteCommandeScene}
+              />}
                 serie={<SectionSerieImages cochees={scenesCochees.length} commande={boutonSoleil("exporter-serie-soleil", false, true)} />}
                 exportImages={<ExportImagesScenes modele={hist.present.modele} ouvert={imagesScenesOuvertes} reglage={reglagesImagesScenes}
                   maj={setReglagesImagesScenes} basculer={()=>setImagesScenesOuvertes(x=>!x)} exporter={()=>void exporterZipImagesScenes()}
@@ -21478,7 +21882,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onPrecision={poserPrecision}
                 onReglages={poserReglages}
                 onAppliquerStyle={appliquerStyleCotes}
-                unites={<SectionUnites modele={hist.present.modele} lecture={readOnly} onUnite={changerUniteProjet} />}
+                unites={(texte, suite) => <SectionUnites modele={hist.present.modele} lecture={readOnly} onUnite={changerUniteProjet} precision={texte}>{suite}</SectionUnites>}
                 parametres={<SectionParametres modele={hist.present.modele} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} onParametre={poserParametreProjet} onSupprimerParametre={supprimerParametreProjet} avis={avisParametre} />}
                 rappelSysteme={<RappelSysteme point={pointDeBase} reference={referenceNiveaux} qualite={qualiteReference} />}
                 textures={<SectionTexturesModele modele={hist.present.modele} lecture={readOnly} onReduire={reduireCopieTexture} onRevenir={(e) => void revenirOriginal(e)} onSelectionnerMatieres={selectionnerMatieresTexture} />}
@@ -21506,11 +21910,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   const b = boiteOccurrence(histRef.current.present.modele, id, ch);
                   if (b) vueRef.current?.cadrer(b, margesVue(racineRef.current));
                 }}
-                onMasquer={(id, d, masquee) => operer(t(masquee ? "planche.menu.masquer" : "planche.menu.afficher"), (m) => ({ modele: masquerEntites(m, [id], d !== undefined ? { dans: d } : {}, masquee).modele }))}
-                onSupprimer={(id, d) => operer(t("planche.menu.effacer"), (m) => ({ modele: effacerEntites(m, [id], d !== undefined ? { dans: d } : {}).modele, selection: selectionRef.current.filter((x) => x !== id) }))}
+                onMasquer={(id, d, masquee) => operer(nomOperation(masquee ? "planche.menu.masquer" : "planche.menu.afficher"), (m) => ({ modele: masquerEntites(m, [id], d !== undefined ? { dans: d } : {}, masquee).modele }))}
+                onSupprimer={(id, d) => operer(nomOperation("planche.menu.effacer"), (m) => ({ modele: effacerEntites(m, [id], d !== undefined ? { dans: d } : {}).modele, selection: selectionRef.current.filter((x) => x !== id) }))}
                 commandes={commandesNavigateur()}
                 renommage={renommage}
-                onRenommer={(id, d, nom) => operer(t("planche.menu.renommer"), (m) => ({ modele: renommerOccurrence(m, id, nom, d !== undefined ? { dans: d } : {}).modele }))}
+                onRenommer={(id, d, nom) => operer(nomOperation("planche.menu.renommer"), (m) => ({ modele: renommerOccurrence(m, id, nom, d !== undefined ? { dans: d } : {}).modele }))}
                 onFinRenommage={() => setRenommage(null)}
                 onDeplacer={(id, source, cible) => deplacerObjets({ ids: [id], source, cible })}
                 onDemarrerRenommage={(ch) => setRenommage(ch)}
@@ -21596,7 +22000,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       {definitionVueOption&&bornesVueOption.length>0&&<section data-planche-dynamique-curseurs-vue className="planche-controle"
         aria-label={t("planche.ajuster-dynamique.regler-vue")}
         style={{position:"absolute",left:"1rem",bottom:"4rem",zIndex:7,padding:".5rem",background:"var(--couleur-fond, Canvas)",border:"1px solid currentColor",borderRadius:8,maxHeight:"12rem",overflowY:"auto"}}>
-        {bornesVueOption.map(p=><label key={`${definitionVueOption}/${p.nom}`}>{p.option!.libelle||p.nom}{" "}
+        {bornesVueOption.map(p=><label key={`${definitionVueOption}/${p.nom}`}><span translate="no">{p.option!.libelle||p.nom}</span>{" "}
           <CurseurDynamique nom={p.nom} valeur={valeursVueOption[p.nom] as number} plage={p.option!.plage!} lecture={false}
             prevoir={v=>prevoirOptionVue(p.nom,v)} valider={v=>choisirOptionDynamique(p.nom,String(v))}
             afficher={v=>String(v).replace(".",SEPARATEUR_DECIMAL)}/>
@@ -21629,17 +22033,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       {planSelectionne && (
         <div ref={coupeRef} onKeyDown={naviguerCoupe} className="planche-coupe-barre" role="toolbar" aria-label={t("planche.coupe.selectionne")} data-planche-coupe>
           <span>{t("planche.coupe.selectionne")}</span>
-          <button type="button" onClick={() => appliquer(modifierPlanDeCoupe(contexte(), planSelectionne.id, { inverse: !planSelectionne.inverse }), t("planche.coupe.inverser"))} data-planche-coupe-inverser>
+          <button type="button" onClick={() => appliquer(modifierPlanDeCoupe(contexte(), planSelectionne.id, { inverse: !planSelectionne.inverse }), nomOperation("planche.coupe.inverser"))} data-planche-coupe-inverser>
             {t("planche.coupe.inverser")}
           </button>
-          <button type="button" aria-pressed={planSelectionne.actif} onClick={() => appliquer(modifierPlanDeCoupe(contexte(), planSelectionne.id, { actif: !planSelectionne.actif }), t("planche.coupe.active"))} data-planche-coupe-active>
+          <button type="button" aria-pressed={planSelectionne.actif} onClick={() => appliquer(modifierPlanDeCoupe(contexte(), planSelectionne.id, { actif: !planSelectionne.actif }), nomOperation("planche.coupe.active"))} data-planche-coupe-active>
             {t("planche.coupe.active")}
           </button>
           <button
             type="button"
             onClick={() => {
               const r = effacerEntites(histRef.current.present.modele, [planSelectionne.id]);
-              appliquer({ etat: null, modele: r.modele, selection: [] }, t("planche.coupe.effacer"));
+              appliquer({ etat: null, modele: r.modele, selection: [] }, nomOperation("planche.coupe.effacer"));
             }}
             data-planche-coupe-effacer
           >
@@ -21720,11 +22124,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               <li key={etape.id ?? "racine"}>
                 {i === tout.length - 1 ? (
                   <span aria-current="page" data-planche-fil-etape={etape.id ?? "racine"}>
-                    {etape.nom}
+                    <span translate="no">{etape.nom}</span>
                     {volumeOuvertIci && <> {t("planche.volume.ouvert")}</>}
                   </span>
                 ) : (
-                  <button type="button" onClick={() => allerAuContexte(etape.id)} data-planche-fil-etape={etape.id ?? "racine"}>{etape.nom}</button>
+                  <button type="button" onClick={() => allerAuContexte(etape.id)} data-planche-fil-etape={etape.id ?? "racine"} translate="no">{etape.nom}</button>
                 )}
               </li>
             ))}
@@ -21754,7 +22158,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           </button>
         </div>
       )}
-      <footer className="planche-bas">
+      {avisAssemblage && (
+        <div className="planche-fil planche-assemblage-avis" role="status" data-planche-assemblage-avis>
+          <span>{avisAssemblage}</span>
+          <button type="button" className="planche-fil-commande" title={t("planche.assemblageBois.avis.fermer")} aria-label={t("planche.assemblageBois.avis.fermer")} onClick={() => setAvisAssemblage(null)}><IconeSandbox nom="fermer" /></button>
+        </div>
+      )}
+      <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (saisieRepondue && etatBarre) || (refusOuverture !== null && etatBarre === refusOuverture) ? "" : undefined}>
         {/* Pied façon SketchUp : aide, langue et périphérique à gauche, puis la consigne, puis Mesures à droite. */}
         {!etroit && <span className="planche-bas-aide">{aideBouton}</span>}
         {!etroit && canevasBas}
@@ -21788,7 +22198,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             const d = separerDiagnostic(etatBarre);
             return (
               <span className="planche-message" data-planche-message {...(d.code ? { "data-diagnostic": d.code } : {})}>
-                {refusVolume && !dans ? "" : " | "}
+                {refusVolume && !dans ? "" : <span className="planche-message-separateur"> | </span>}
                 <span>{d.message}</span>
                 {d.code && <span className="planche-diagnostic"> — {t(`planche.diag.${d.code}` as CleMessage)} ({d.code})</span>}
               </span>
@@ -21965,6 +22375,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         erreur={eCharpente.erreur} lecture={readOnly} valide={pCharpente!==null}
         apercu={apercuCharpenteCourant(eCharpente,{modele:mCharpente,selection:sCharpente,...(pCharpente?{parametresCharpente:pCharpente}:{})})}
         configurer={configurerOutil}/>}
+      {outilAssemblageActif && <PanneauAssemblageBois saisie={saisieAssemblage} onSaisie={setSaisieAssemblage} modele={hist.present.modele}
+        lecture={lectureAssemblageBois(etatMachineRef.current as EtatAssemblageBois | null, hist.present.modele, lireSaisieAssemblage(saisieAssemblage))}
+        erreur={(etatMachineRef.current as EtatAssemblageBois | null)?.erreur ?? null} moteur={booleens === "ok" || booleensRef.current ? "pret" : "chargement"} fige={readOnly}
+        onInverser={() => configurerOutil("inverser", "")} onConfirmer={confirmerAssemblage} onFermer={() => choisirOutil("selection")} />}
       {outilPercagesBoisActif && <BarrePercagesBois s={saisiePercagesBois} onSaisie={setSaisiePercagesBois} catalogue={catalogueCaisson}
         lecture={readOnly} valide={parametresPercagesBois!==null} onConfirmer={()=>envoyer({genre:"touche",touche:"Entree",etat:"enfoncee"})}
         svgDisponible={svgBoisCourant!==null} onSvg={()=>{if(svgBoisCourant)telechargerFichier(new Blob([svgBoisCourant],{type:"image/svg+xml"}),"gabarit-percages.svg");}}/>}
@@ -22033,7 +22447,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         </div>
       )}
       <div className="planche-saisie">
-      {etroit && canevasBas}
+      {etroit && <span className="canevas-bas">{aideBouton}</span>}
       <div ref={modificateursRef} onKeyDown={naviguerModificateurs} className="planche-modificateurs" role="toolbar" aria-label={t("planche.modificateurs")} data-planche-modificateurs>
         <button
           type="button"
@@ -22102,6 +22516,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           className="planche-mesures"
           onSubmit={(e) => {
             e.preventDefault();
+            setSaisieRepondue(true);
             valider();
           }}
         >
@@ -22139,7 +22554,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 setMessage(t("planche.references.planche.extraire.abandon"));
               }
             }}
-            onChange={(e) => setTexte(e.target.value ? { texte: e.target.value, statut: "frappe" } : null)}
+            onChange={(e) => {
+              setSaisieRepondue(false);
+              // Vidé, le champ reste vide : l'outil garde sa dernière saisie, qui ne doit pas revenir sous le doigt.
+              setTexte({ texte: e.target.value, statut: "frappe" });
+            }}
           />
           {tirTelemetreRef.current && texte?.texte === tirTelemetreRef.current.texte && texte.statut === "frappe" && <small className="planche-mesures-source" data-planche-mesures-telemetre>{t("planche.telemetre.source")}</small>}
           {vue.mesures?.aide && <small className="planche-mesures-aide-tab" data-planche-mesures-aide-tab>{vue.mesures.aide}</small>}
@@ -22151,6 +22570,27 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       </div>
       </div>
 
+      {avisCopiesVu && (
+        <div className="planche-import-cours" role="alertdialog" aria-modal="false" aria-labelledby="planche-avis-copies-titre" aria-describedby="planche-avis-copies-texte" data-planche-avis-copies>
+          <h3 id="planche-avis-copies-titre">
+            <IconeSandbox nom="dupliquer" />
+            {avisCopiesVu.titre ?? t("planche.copies.titre")}
+          </h3>
+          <p id="planche-avis-copies-texte" role="alert">{avisCopiesVu.message}</p>
+          <div className="planche-avis-copies-choix">
+            {avisCopiesVu.formes && (
+              <button type="button" className="planche-import-annuler" onClick={() => { avisCopiesVu.formes?.(); fermerAvisCopies(); }} data-planche-copies-formes>
+                <IconeSandbox nom="dupliquer" />
+                {t("planche.copies.formes")}
+              </button>
+            )}
+            <button type="button" className="planche-import-annuler" onClick={fermerAvisCopies} data-planche-copies-fermer>
+              <IconeSandbox nom="fermer" />
+              {t(avisCopiesVu.formes ? "planche.copies.renoncer" : "planche.copies.fermer")}
+            </button>
+          </div>
+        </div>
+      )}
       {importCours && (
         <div className="planche-import-cours" role="dialog" aria-modal="false" aria-label={t("planche.import.titre")} data-planche-import-cours data-phase={importCours.phase}>
           <h3>
@@ -22159,11 +22599,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             <small>{t("planche.import.echap")}</small>
           </h3>
           <p className="planche-import-aide">{t("planche.import.aide", { fichier: importCours.fichier })}</p>
-          <div>{importCours.phase === "etalonnage" ? t("planche.import.etalonnage") : t("planche.import.lecture", { mo: (importCours.octets / 1e6).toLocaleString(LOCALE, { maximumFractionDigits: 1 }), etat: importCours.phase === "lecture" ? t("planche.import.enCours") : t("planche.import.terminee") })}</div>
+          <div>{importCours.phase === "etalonnage" ? t("planche.import.etalonnage") : t("planche.import.lecture", { mo: (importCours.octets / 1e6).toLocaleString(NOMBRES, { maximumFractionDigits: 1 }), etat: importCours.phase === "lecture" ? t("planche.import.enCours") : t("planche.import.terminee") })}</div>
           <div className="planche-import-barre"><i style={{ width: importCours.phase === "lecture" || importCours.phase === "etalonnage" ? "30%" : "100%" }} className={importCours.phase === "insertion" ? undefined : "planche-import-indetermine"} /></div>
           {importCours.phase === "insertion" && (
             <>
-              <div data-planche-import-insertion>{t("planche.import.insertion", { fait: importCours.fait.toLocaleString(LOCALE), total: importCours.total.toLocaleString(LOCALE), pc: String(importCours.total > 0 ? Math.floor((importCours.fait / importCours.total) * 100) : 0) })}</div>
+              <div data-planche-import-insertion>{t("planche.import.insertion", { fait: importCours.fait.toLocaleString(NOMBRES), total: importCours.total.toLocaleString(NOMBRES), pc: String(importCours.total > 0 ? Math.floor((importCours.fait / importCours.total) * 100) : 0) })}</div>
               <div className="planche-import-barre"><i style={{ width: `${importCours.total > 0 ? (importCours.fait / importCours.total) * 100 : 0}%` }} /></div>
             </>
           )}
@@ -22173,7 +22613,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           </button>
           {importCours.borne !== null && importCours.debit && (
             <p className="planche-import-note" data-planche-import-borne={importCours.borne}>
-              {t("planche.import.borne", { borne: importCours.borne.toLocaleString(LOCALE), debit: importCours.debit.trianglesParSeconde.toLocaleString(LOCALE), date: new Date(importCours.debit.mesure).toLocaleDateString(LOCALE), budget: "20" })}
+              {t("planche.import.borne", { borne: importCours.borne.toLocaleString(NOMBRES), debit: importCours.debit.trianglesParSeconde.toLocaleString(NOMBRES), date: new Date(importCours.debit.mesure).toLocaleDateString(LOCALE), budget: "20" })}
             </p>
           )}
         </div>
@@ -22220,6 +22660,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
 }
 
 /** Panneaux des extensions livrées, chargés à leur première ouverture (règle 3 de la proposition du 25 novembre 2026). */
+const PanneauAssemblageBois = differe<Parameters<typeof TypePanneauAssemblageBois>[0]>(() => import("./panneau-assemblage-bois").then((m) => m.PanneauAssemblageBois));
 const PanneauDebit = differe<Parameters<typeof TypePanneauDebit>[0]>(() => import("./panneau-debit").then((m) => m.PanneauDebit));
 const PanneauPlanDecoupe = differe<Parameters<typeof TypePanneauPlanDecoupe>[0]>(() => import("./panneau-plan-decoupe").then((m) => m.PanneauPlanDecoupe));
 const PlanDecoupeVue = differe<Parameters<typeof TypePlanDecoupeVue>[0]>(() => import("./panneau-plan-decoupe").then((m) => m.PlanDecoupeVue));
@@ -22303,13 +22744,18 @@ function libelleOption(outil: string, option: string, valeur?: string): string {
   return cle in CATALOGUE.fr ? t(cle as CleMessage) : (valeur ?? option);
 }
 
-const STATUTS: Record<Outil["statutReleve"], CleMessage> = { observe: "planche.instructeur.statut.observe", instructor: "planche.instructeur.statut.instructor", "non-verifie": "planche.instructeur.statut.non-verifie", fadi: "planche.instructeur.statut.fadi" };
-const MODES: Record<string, string> = { bascule: "bascule", maintenu: "maintenu", appui: "à chaque appui" };
+/**
+ * Statuts affichés seulement quand ils regardent l'utilisateur : l'écart propre à Fadi. Le relevé (direct, texte de
+ * référence d'un autre logiciel, non vérifié) parle de notre relevé, pas de l'outil : il reste dans les données.
+ */
+const STATUTS: Partial<Record<Outil["statutReleve"], CleMessage>> = { fadi: "planche.instructeur.statut.fadi" };
+const MODES: Record<string, CleMessage> = { bascule: "planche.instructeur.mode.bascule", maintenu: "planche.instructeur.mode.maintenu", appui: "planche.instructeur.mode.appui" };
 
 /** Instructeur (§6.3) : l'outil actif expliqué depuis le catalogue — étapes, touches modificatrices, suite. */
 function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: string | null }) {
   if (!outil) return <p className="inspecteur-aide">{t("planche.instructeur.aucun")}</p>;
   const etapes = outil.etapes.filter((e) => e.consigne);
+  const touches = new Set(outil.modificateurs.map((m) => m.touche)).size;
   return (
     <div className="instructeur" data-instructeur={outil.id}>
       <p className="instructeur-outil">
@@ -22318,8 +22764,7 @@ function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: st
       </p>
       {raison && <p className="planche-instructeur-lot" role="note">{raison}</p>}
       {etapes.length > 0 && (
-        <>
-          <h4>{t("planche.instructeur.etapes")}</h4>
+        <SectionPliable nom="operation" titre={t("planche.instructeur.etapes")} resume={t(etapes.length === 1 ? "planche.section.etapes.un" : "planche.section.etapes", { n: String(etapes.length) })}>
           <ol>
             {etapes.map((e, i) => (
               <li key={i}>
@@ -22328,30 +22773,28 @@ function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: st
               </li>
             ))}
           </ol>
-        </>
+        </SectionPliable>
       )}
       {outil.modificateurs.length > 0 && (
-        <>
-          <h4>{t("planche.instructeur.modificateurs")}</h4>
+        <SectionPliable nom="touches" titre={t("planche.instructeur.modificateurs")} resume={t(touches === 1 ? "planche.section.touches.un" : "planche.section.touches", { n: String(touches) })}>
           <ul>
             {outil.modificateurs.map((m, i) => (
-              <li key={i}>
-                <kbd>{m.touche}</kbd>
-                {m.mode ? ` (${MODES[m.mode] ?? m.mode})` : ""} : {m.effet}{" "}
-                <span className="inspecteur-statut" data-statut-modificateur={m.statutReleve}>({t("planche.instructeur.statut-modificateur", { statut: t(STATUTS[m.statutReleve]) })})</span>
+              <li key={i} data-statut-modificateur={m.statutReleve}>
+                <kbd translate="no">{afficherRaccourci(m.touche)}</kbd>
+                {m.mode ? ` (${MODES[m.mode] ? t(MODES[m.mode]!) : m.mode})` : ""} : {m.effet}
+                {STATUTS[m.statutReleve] && <> <span className="inspecteur-statut">({t(STATUTS[m.statutReleve]!)})</span></>}
               </li>
             ))}
           </ul>
-        </>
+        </SectionPliable>
       )}
       {outil.apresFin && (
-        <>
-          <h4>{t("planche.instructeur.apres")}</h4>
+        <SectionPliable nom="ensuite" titre={t("planche.instructeur.apres")} resume={t("planche.section.apres")}>
           <p>{outil.apresFin}</p>
-        </>
+        </SectionPliable>
       )}
       <p className="inspecteur-aide">{t("planche.instructeur.echap")}</p>
-      <p className="inspecteur-aide">{t("planche.instructeur.releve", { statut: t(STATUTS[outil.statutReleve]) })}</p>
+      {STATUTS[outil.statutReleve] && <p className="inspecteur-aide">{t("planche.instructeur.releve", { statut: t(STATUTS[outil.statutReleve]!) })}</p>}
     </div>
   );
 }
@@ -22530,7 +22973,8 @@ function DialogueTexte3D({ etat, onOk, onAnnuler }: { etat: EtatTexte3D; onOk: (
   const [extrusion, setExtrusion] = useState(virgule(etat.extrusion ?? EXTRUSION_TEXTE_3D));
   const champ = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => champ.current?.focus(), []);
-  const nombre = (v: string) => Number(v.replace(",", ".").trim());
+  // Une case vide n'est pas 0 : `configurerTexte3D` la refuse avec un message.
+  const nombre = (v: string) => lireNombreOuVide(v) ?? Number.NaN;
   return (
     <div className="planche-recherche-fond" onPointerDown={(e) => e.target === e.currentTarget && onAnnuler()}>
       <form

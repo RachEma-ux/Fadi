@@ -55,7 +55,7 @@ export function PanneauEmplacements(p: {
   const [edite, setEdite] = useState<EmplacementRecu | null>(null);
   const [champFaux, setChampFaux] = useState<ChampEmplacementGeoData | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
-  const { enCours, lancer } = useUnSeulEnvoi();
+  const { enCours, lancer } = useUnSeulEnvoi("geodata.emplacement");
   // Formulaire ouvert : une réponse ne concerne plus l'écran si un autre emplacement a été ouvert entre-temps.
   const formulaire = useRef(0);
 

@@ -3,6 +3,7 @@
  * lecture validée des paramètres, effets, inverse par instantané différentiel.
  */
 import type { ModeleAtelier, Probleme } from "../modele.js";
+import type { TableDuLot } from "../suivis.js";
 import { estAngle, estLongueur, estPoint2, type Angle, type Longueur, type Point2 } from "../unites.js";
 
 /** Contrat courant (lot 7 de la Planche : commandes `planche.*`). Les lots écrits sous `/1` restent acceptés : mêmes commandes, mêmes réducteurs. */
@@ -73,6 +74,8 @@ export function generateurIds(requestId: string): IdGenerateur {
 
 export interface ContexteCommande {
   ids: IdGenerateur;
+  /** Ajouts sur place, pour les commandes qui ne font que créer un objet (`CREATIONS_SIMPLES`). */
+  table?: TableDuLot;
 }
 
 export interface ResultatCommande {

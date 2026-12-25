@@ -16,6 +16,7 @@
  */
 import { cleObjet, ESPACES_FICHIERS, type EspaceFichiers } from "./index.js";
 import { sha256Hex, type PiloteObjet } from "./pilote.js";
+import { accord } from "@parcours/atelier-model";
 
 /** Ce que la reprise utilise d'un client `pg` (Pool ou Client). */
 export interface Requeteur {
@@ -110,7 +111,7 @@ export async function reprendreFichiers(q: Requeteur, pilote: PiloteObjet | null
           bilan.octetsDeplaces += r.content.length;
         } else bilan.ignorees.push({ id, motif: "ligne modifiée pendant la reprise : laissée telle quelle" });
       }
-      journal(`${t} : ${bilan.deplacees} ligne(s) déplacée(s)`);
+      journal(`${t} : ${accord(bilan.deplacees, "ligne déplacée", "lignes déplacées")}`);
     }
     const reste = await compter(q, t);
     bilan.restantes = reste.restantes;

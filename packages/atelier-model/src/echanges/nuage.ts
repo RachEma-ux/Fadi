@@ -64,24 +64,37 @@ export function lireLas(donnees: Uint8Array, maxPoints = MAX_POINTS_ECHANTILLON)
   return { format: "las", nombrePoints: n, points, bornes: bornes(points), pas, version: `${vMaj}.${vMin}`, avertissements: pas > 1 ? [`Nuage décimé : un point sur ${pas} (${points.length} retenus sur ${n}).`] : [] };
 }
 
-/** Lecture d'un XYZ / PTS texte ; une première ligne ne contenant qu'un entier (PTS) est le compte. */
+/** Coordonnées d'une ligne « x y z … », ou null ; un entier seul est rendu tel quel (compte d'un PTS). */
+function ligneXyz(ligne: string): Point3 | number | null {
+  const t = ligne.trim();
+  if (!t || t.startsWith("#") || t.startsWith("//")) return null;
+  const [x, y, z] = t.split(/[\s;,]+/, 3).map(Number);
+  if (y === undefined) return Number.isInteger(x) ? x! : null;
+  return z !== undefined && Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) ? { x: x!, y, z } : null;
+}
+
+/**
+ * Lecture d'un XYZ / PTS texte ; une première ligne ne contenant qu'un entier (PTS) est le compte. Le fichier est lu
+ * ligne par ligne : seule la place de chaque point est gardée, puis l'échantillon est relu.
+ */
 export function lireXyz(texte: string, maxPoints = MAX_POINTS_ECHANTILLON): NuageLu {
-  const lignes = texte.split(/\r?\n/);
-  const nombres: number[][] = [];
+  const finDe = (debut: number) => { const f = texte.indexOf("\n", debut); return f < 0 ? texte.length : f; };
+  let places = new Uint32Array(1024), n = 0;
   let format: "xyz" | "pts" = "xyz";
-  for (const l of lignes) {
-    const t = l.trim();
-    if (!t || t.startsWith("#") || t.startsWith("//")) continue;
-    const v = t.split(/[\s;,]+/).map((x) => Number(x));
-    if (v.length === 1 && Number.isInteger(v[0]) && !nombres.length) { format = "pts"; continue; }
-    if (v.length < 3 || !v.slice(0, 3).every((x) => Number.isFinite(x))) continue;
-    nombres.push(v);
+  for (let debut = 0; debut < texte.length;) {
+    const fin = finDe(debut), p = ligneXyz(texte.slice(debut, fin));
+    if (typeof p === "number") { if (!n) format = "pts"; }
+    else if (p) {
+      if (n === places.length) { const plus = new Uint32Array(2 * n); plus.set(places); places = plus; }
+      places[n++] = debut;
+    }
+    debut = fin + 1;
   }
-  if (!nombres.length) throw new ErreurNuage("aucun point « x y z » lisible");
-  const pas = Math.max(1, Math.ceil(nombres.length / maxPoints));
+  if (!n) throw new ErreurNuage("aucun point « x y z » lisible");
+  const pas = Math.max(1, Math.ceil(n / maxPoints));
   const points: Point3[] = [];
-  for (let i = 0; i < nombres.length; i += pas) points.push({ x: nombres[i]![0]!, y: nombres[i]![1]!, z: nombres[i]![2]! });
-  return { format, nombrePoints: nombres.length, points, bornes: bornes(points), pas, version: null, avertissements: pas > 1 ? [`Nuage décimé : un point sur ${pas} (${points.length} retenus sur ${nombres.length}).`] : [] };
+  for (let i = 0; i < n; i += pas) points.push(ligneXyz(texte.slice(places[i]!, finDe(places[i]!))) as Point3);
+  return { format, nombrePoints: n, points, bornes: bornes(points), pas, version: null, avertissements: pas > 1 ? [`Nuage décimé : un point sur ${pas} (${points.length} retenus sur ${n}).`] : [] };
 }
 
 /** Lecture selon l'extension ou la signature ; E57 et LAZ refusés nommément. */

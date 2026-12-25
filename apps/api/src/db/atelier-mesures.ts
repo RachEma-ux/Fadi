@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { Pool } from "pg";
 import { statistiquesVerrou } from "../lib/atelier-mesures-stats.js";
+import { accord } from "@parcours/atelier-model";
 
 /**
  * Rapport de la mesure du verrou de projet de l'Atelier (BD-9), en lecture seule :
@@ -20,7 +21,7 @@ async function main(): Promise<void> {
       "SELECT nature, attente_ms, tenue_ms FROM admin.atelier_mesures_verrou WHERE mesure_le > now() - make_interval(days => $1)", [jours]);
     const stats = statistiquesVerrou(rows, seuil);
     // eslint-disable-next-line no-console
-    console.log(`Verrou de projet de l'Atelier — ${jours} derniers jours, seuil ${seuil} ms : ${rows.length} écriture(s) mesurée(s).`);
+    console.log(`Verrou de projet de l'Atelier — ${jours} derniers jours, seuil ${seuil} ms : ${accord(rows.length, "écriture mesurée", "écritures mesurées")}.`);
     for (const s of stats) {
       // eslint-disable-next-line no-console
       console.log(`${s.nature.padEnd(18)} n=${String(s.n).padStart(6)}  tenue médiane ${s.tenueMedianeMs} ms · p95 ${s.tenueP95Ms} ms · max ${s.tenueMaxMs} ms  attente p95 ${s.attenteP95Ms} ms  au-delà du seuil ${(s.partAuDelaDuSeuil * 100).toFixed(1)} %`);

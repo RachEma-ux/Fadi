@@ -11,6 +11,7 @@
  * - « non-evalue » : calcul trop court pour juger, ou aucune interaction mesurée pendant le calcul.
  */
 import { STUDIO_BUDGETS_CWV } from "./core-web-vitals.js";
+import { accord } from "../../accord.js";
 
 export interface StudioMesureReactivite {
   /** Nature du calcul (p. ex. « booléen exact OCCT », « lecture DXF »). */
@@ -31,10 +32,10 @@ export function studioJugerReactivite(m: StudioMesureReactivite, budgetInpMs: nu
   if (!(m.calculMs >= budgetInpMs)) return { verdict: "non-evalue", motifs: [`calcul de ${m.calculMs.toFixed(0)} ms, plus court que le budget INP (${budgetInpMs} ms) : rien à juger`], budgetInpMs };
   if (m.interactionsMs.length === 0) return { verdict: "non-evalue", motifs: ["aucune interaction mesurée pendant le calcul"], budgetInpMs };
   if (!m.surWorker) motifs.push("calcul sur le fil principal (aucun Worker)");
-  if (m.trames < 3) motifs.push(`${m.trames} trame(s) pendant le calcul : rendu interrompu`);
+  if (m.trames < 3) motifs.push(`${accord(m.trames, "trame")} pendant le calcul : rendu interrompu`);
   if (m.trameMaxMs > budgetInpMs) motifs.push(`trame la plus longue ${m.trameMaxMs.toFixed(1)} ms > ${budgetInpMs} ms`);
   if (m.trameMaxMs >= m.calculMs / 2) motifs.push(`trame la plus longue ${m.trameMaxMs.toFixed(1)} ms ≥ moitié du calcul (${(m.calculMs / 2).toFixed(0)} ms)`);
   const lentes = m.interactionsMs.filter((d) => d > budgetInpMs);
-  if (lentes.length) motifs.push(`${lentes.length} interaction(s) au-delà de ${budgetInpMs} ms : ${lentes.join(", ")}`);
+  if (lentes.length) motifs.push(`${accord(lentes.length, "interaction")} au-delà de ${budgetInpMs} ms : ${lentes.join(", ")}`);
   return { verdict: motifs.length ? "bloque" : "disponible", motifs, budgetInpMs };
 }

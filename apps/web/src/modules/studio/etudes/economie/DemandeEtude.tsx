@@ -1,15 +1,19 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   evaluerDemande, NATURES_ETAPE as LISTE_ETAPES, type DemandePotentielle, type DiagnosticTerritorial, type NatureEtape, type ScenarioEconomique,
   type SourceEconomique,
 } from "@parcours/domain-model";
 import { LANGUE, LOCALE } from "../../../../lib/i18n";
+import { useBrouillon, useModifieeDepuis } from "./brouillons";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { basesPossibles, etapeDeSaisie, etapeVide, motifDemande, NATURES_ETAPE, type SaisieEtape } from "./diagnostic";
 import { StatutValeur } from "./DiagnosticEtude";
 import { requalifierDiagnostic, useIndisponibles } from "./requalification";
 import { ChampValeur, Etiquette } from "./EstimationEtude";
 import { MESSAGES_DIAGNOSTIC as M } from "./messages";
+import { SectionPliee } from "../../analyse-sites/SectionPliee";
+import { resumeDemande } from "./resumes-sections";
+import { useSection } from "./sections-etude";
 
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 /** Pourcentage typographié selon la langue (espace fine insécable en français). */
@@ -22,31 +26,41 @@ const DEUX_POINTS = LANGUE === "fr" ? "\u00a0: " : ": ";
  * un effectif du diagnostic ; chaque étape nommée applique un taux observé ou une hypothèse justifiée. Le libellé
  * « pas une prévision de ventes » est fixe ; une étape sans taux laisse la demande non évaluée.
  */
-export function DemandeEtude({ diagnostic, modifier, scenarios, sources }: {
+export function DemandeEtude({ diagnostic, modifier, scenarios, sources, actif: actifPage }: {
+  /** Scénario affiché, tenu par la page avec sa barre ; absent : la section montre son propre choix de scénario. */
+  actif?: string | null;
   diagnostic: DiagnosticTerritorial;
   modifier: (f: (d: DiagnosticTerritorial) => DiagnosticTerritorial) => void;
   scenarios: readonly ScenarioEconomique[];
   sources: readonly SourceEconomique[];
 }) {
   const indisponibles = useIndisponibles();
-  const [actif, setActif] = useState<string | null>(null);
+  const pilote = actifPage !== undefined;
+  const [interne, setActif] = useState<string | null>(null);
+  const actif = pilote ? actifPage : interne;
   const [saisie, setSaisie] = useState<SaisieEtape | null>(null);
   const [motif, setMotif] = useState<string | null>(null);
   const scenario = scenarios.find((s) => s.id === actif) ?? scenarios[0] ?? null;
+  // Un autre scénario affiché ferme l'étape en cours de saisie sur le précédent.
+  const [vu, setVu] = useState(scenario?.id ?? null);
+  if ((scenario?.id ?? null) !== vu) { setVu(scenario?.id ?? null); setSaisie(null); setMotif(null); }
+  useBrouillon(useModifieeDepuis(saisie ? scenario?.id ?? "" : null, saisie), "analyser", "analyser-demande", "[data-studio-demande-formulaire]");
+  const section = useSection("analyser-demande");
   const bases = basesPossibles(diagnostic);
   const demande = scenario ? diagnostic.demandes.find((x) => x.scenario === scenario.id) ?? null : null;
 
-  const entete = (
-    <>
-      <h2>{M.demandeTitre}{scenario && <span translate="no">{` (${scenario.nom})`}</span>}</h2>
-      <p className="studio-economie-motif" data-studio-demande-avertissement>{M.demandeAvertissement}</p>
-      <p>{M.demandeIntro}</p>
-    </>
+  const bloc = (etat: Parameters<typeof resumeDemande>[0], etapes: number, resultat: string | null, corps: ReactNode) => (
+    <section className="studio-economie-bloc studio-economie-pliable" data-studio-demande data-etat={etat}>
+      <SectionPliee titre={<>{M.demandeTitre}{scenario && <span translate="no">{` (${scenario.nom})`}</span>}</>}
+        resume={resumeDemande(etat, etapes, resultat, LANGUE).texte} resumeHorsTraduction {...section}>
+        <p className="studio-economie-motif" data-studio-demande-avertissement>{M.demandeAvertissement}</p>
+        <p>{M.demandeIntro}</p>
+        {corps}
+      </SectionPliee>
+    </section>
   );
-  if (!scenario) return <section className="studio-economie-bloc" data-studio-demande data-etat="sans-scenario">{entete}<p>{M.demandeSansScenario}</p></section>;
-  if (bases.length === 0 && !demande) {
-    return <section className="studio-economie-bloc" data-studio-demande data-etat="sans-base">{entete}<p>{M.demandeSansBase}</p></section>;
-  }
+  if (!scenario) return bloc("sans-scenario", 0, null, <p>{M.demandeSansScenario}</p>);
+  if (bases.length === 0 && !demande) return bloc("sans-base", 0, null, <p>{M.demandeSansBase}</p>);
 
   const ecrire = (f: (d: DemandePotentielle | null) => DemandePotentielle | null) =>
     modifier((c) => {
@@ -72,11 +86,11 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources }: {
   const cleBase = demande ? `${demande.base.type}:${demande.base.id}` : "";
   const libelleBase = bases.find((b) => b.cle === cleBase)?.libelle ?? demande?.base.id ?? "";
 
-  return (
-    <section className="studio-economie-bloc" data-studio-demande data-etat={e === null ? "vide" : e.resultat === null ? "non-evaluee" : "evaluee"}>
-      {entete}
+  return bloc(e === null ? "vide" : e.resultat === null ? "non-evaluee" : "evaluee", demande?.etapes.length ?? 0,
+    e?.resultat == null ? null : `${NOMBRE.format(e.resultat)} ${e.unite}`, (
+    <>
       <div className="studio-economie-champs">
-        {scenarios.length > 1 && (
+        {!pilote && scenarios.length > 1 && (
           <label><span>{M.scenario}</span>
             <select aria-label={M.scenario} value={scenario.id} onChange={(x) => { setActif(x.target.value); setSaisie(null); setMotif(null); }} data-studio-demande-scenario>
               {scenarios.map((s) => <option key={s.id} value={s.id} translate="no">{s.nom}</option>)}
@@ -161,6 +175,6 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources }: {
           </div>
         </dl>
       )}
-    </section>
-  );
+    </>
+  ));
 }

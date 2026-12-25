@@ -5,12 +5,14 @@
  * références vers un objet supprimé passent « à réparer » (R12). Les alias `mur.tracer`, `ouverture.poser`,
  * `dalle.creer`, `esquisse.ligne`… sont enregistrés dans `index.ts`.
  */
+import { avecObjetAjoute } from "../suivis.js";
 import { longueurAxeMur } from "../geometrie.js";
 import type { ModeleAtelier, Occurrence, OccurrenceQuelconque, Propriete, Reference } from "../modele.js";
 import { ouverturesDuMur, referencesVers } from "../modele.js";
 import { CLASSES, estClasse, estOuverture, LIBELLES_ONTOLOGIE, ontologiesActives, type Classe } from "../ontologie.js";
 import { ErreurCommande, effetsVides, lire, nouveauProbleme, type ContexteCommande, type Effets, type ResultatCommande } from "./base.js";
 import { validerParams } from "./validation.js";
+import { accord } from "../accord.js";
 
 type Brut = Record<string, unknown>;
 
@@ -73,7 +75,7 @@ export function creerOccurrence(etat: ModeleAtelier, p: Brut, ctx: ContexteComma
   const effets = effetsVides();
   effets.crees.push(id);
   if (niveauId) effets.niveauxTouches.push(niveauId);
-  return { etat: { ...etat, objets: { ...etat.objets, [id]: occurrence } }, effets };
+  return { etat: { ...etat, objets: avecObjetAjoute(etat.objets, occurrence, ctx.table) }, effets };
 }
 
 /** Modification : fusion du patch avec les paramètres existants, puis validation complète de la classe. */
@@ -156,7 +158,7 @@ export function supprimerOccurrence(etat: ModeleAtelier, p: Brut, ctx: ContexteC
   if (existant.classe === "mur") {
     const heberges = ouverturesDuMur(etat, id);
     if (heberges.length > 0) {
-      if (!lire.booleen(p, "avecHeberges", false)) throw new ErreurCommande("precondition", "id", `le mur ${id} héberge ${heberges.length} ouverture(s) : indiquer avecHeberges = true pour les supprimer avec lui`);
+      if (!lire.booleen(p, "avecHeberges", false)) throw new ErreurCommande("precondition", "id", `le mur ${id} héberge ${accord(heberges.length, "ouverture")} : indiquer avecHeberges = true pour tout supprimer`);
       for (const o of heberges) aSupprimer.add(o.id);
     }
   }

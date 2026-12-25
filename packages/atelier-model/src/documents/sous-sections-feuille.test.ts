@@ -7,6 +7,7 @@
  * fenêtre de plus). Il en va de même quand
  * aucune ligne de sous-section ne tient (omission complète, y compris au-dessus du cartouche).
  */
+import { accord } from "../accord.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -98,7 +99,7 @@ describe("LOD-4c · sous-section dessinée sous le tableau placé", () => {
     const bas = composerFeuilleDefinition(feuille(P118, [{ type: "synthese", x: 30, y: 120 }]), "fq", 7, projet)!;
     const ss = bas.tableaux[0]!.sousSections![0]!;
     expect(ss.omises).toBeGreaterThan(0);
-    expect(bas.avertissements).toContain(`« Synthèse des quantités par niveau », sous-section « Trous de dalle » : ${ss.omises} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
+    expect(bas.avertissements).toContain(`« Synthèse des quantités par niveau », sous-section « Trous de dalle » : ${accord(ss.omises, "ligne ne tient", "lignes ne tiennent")} pas sur la feuille (tableau complet au catalogue).`);
   });
 
   it("aucune ligne ne tient : sous-section non dessinée, omission signalée", () => {
@@ -113,7 +114,7 @@ describe("LOD-4c · sous-section dessinée sous le tableau placé", () => {
     expect({ svg: s.svg, pdf: s.pdf, empreinte: s.empreinte, tableau: s.f.tableaux[0]!.empreinte }).toEqual(TEMOIN_OMISE);
     expect(s.f.tableaux[0]!.empreinte).toBe(t.empreinte);
     expect(s.empreinte).toBe(empreinteFeuille(e70, e70.definitions["fq"]!.params as unknown as ParamsFeuille, projet));
-    expect(s.f.avertissements).toContain(`« Synthèse des quantités par niveau », sous-section « Trous de dalle » : ${t.sousSections![0]!.lignes.length} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
+    expect(s.f.avertissements).toContain(`« Synthèse des quantités par niveau », sous-section « Trous de dalle » : ${accord(t.sousSections![0]!.lignes.length, "ligne ne tient", "lignes ne tiennent")} pas sur la feuille (tableau complet au catalogue).`);
   });
 
   it("CSV inchangé : la sous-section n'y entre pas", () => {
@@ -158,7 +159,7 @@ describe("LOD-4c · la sous-section ne recouvre jamais le cartouche", () => {
     expect(f.tableaux[0]!.cadre).toEqual({ x0: 552, y0: 61, x1: 826.156, y1: 107 });
     expect({ svg: sha(svgFeuille(f)), pdf: sha(pdfFeuille(f)), empreinte: f.empreinte }).toEqual(TEMOIN_CARTOUCHE);
     expect(f.empreinte).toBe(empreinteFeuille(e, params, projet));
-    expect(f.avertissements).toContain(`« Synthèse des quantités par niveau », sous-section « Trous de dalle » : ${n} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
+    expect(f.avertissements).toContain(`« Synthèse des quantités par niveau », sous-section « Trous de dalle » : ${accord(n, "ligne ne tient", "lignes ne tiennent")} pas sur la feuille (tableau complet au catalogue).`);
   });
 
   it.each([[[]], [[{ indice: "A", date: "2026-12-21", objet: "Première diffusion" }, { indice: "B", date: null, objet: "Trous de dalle" }]]] as const)(
@@ -178,7 +179,7 @@ describe("LOD-4c · la sous-section ne recouvre jamais le cartouche", () => {
       const dessinees = n - ss.omises;
       expect(f.tableaux[0]!.empreinte).toBe(empreinteDe({ tableau: t.empreinte, sousSections: [{ section: t.sousSections![0], lignesDessinees: dessinees }] }));
       expect(f.empreinte).toBe(empreinteFeuille(e, params, projet));
-      expect(f.avertissements).toContain(`« Synthèse des quantités par niveau », sous-section « Trous de dalle » : ${ss.omises} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
+      expect(f.avertissements).toContain(`« Synthèse des quantités par niveau », sous-section « Trous de dalle » : ${accord(ss.omises, "ligne ne tient", "lignes ne tiennent")} pas sur la feuille (tableau complet au catalogue).`);
     });
 
   it("hors de l'aplomb du cartouche : la sous-section descend jusqu'à la marge basse", () => {

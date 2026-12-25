@@ -206,3 +206,16 @@ describe("archive : section Studio présente mais mal formée (revue #198)", () 
     expect("studio" in sans!.archive).toBe(false);
   });
 });
+
+describe("répartition relue d'une archive", () => {
+  const lire = (programmeRepartition: unknown) => {
+    const e = prototypeExport();
+    (e.workflow.data as Record<string, unknown>)["programmeRepartition"] = programmeRepartition;
+    return normalizeImportedProjects(e, DEFS, OPTIONS)[0]!.archive.programmeRepartition;
+  };
+  it("une surface absente, vide ou illisible est non évaluée, sans valeur de remplacement ; un 0 reste 0", () => {
+    for (const baseArea of [undefined, null, "", "abc", -4, [], false]) expect(lire({ type: "tertiaire", baseArea, mode: "cible", custom: {} })!.baseArea).toBeNull();
+    expect(lire({ type: "tertiaire", baseArea: 0, mode: "cible", custom: {} })!.baseArea).toBe(0);
+    expect(lire({ type: "tertiaire", baseArea: 10, mode: "cible", custom: { circulation: null, technique: 0 } })!.custom).toEqual({ circulation: null, technique: 0 });
+  });
+});

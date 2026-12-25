@@ -9,8 +9,7 @@ import {
   raisonVerrou,
   type Commande,
   type ModeleAtelier,
-  type Occurrence,
-} from "@parcours/atelier-model";
+  type Occurrence, accord } from "@parcours/atelier-model";
 import { t } from "../messages";
 
 interface Props {
@@ -255,7 +254,7 @@ export function NoyauAscenseur({ etat, selection, readOnly, demandeOutils, onCom
                 {!cleTremies.size && <p>Aucune trémie attestée dans les dalles admissibles.</p>}
                 <p className="inspecteur-meta">Les ouvertures restent liées à leurs dalles.</p>
               </fieldset>
-              <p>{`${liens.murIds.length} mur(s) · ${liens.tremies.length} trémie(s) · ${gaine ? 1 : 0} gaine(s)`}</p>
+              <p>{`${accord(liens.murIds.length, "mur")} · ${accord(liens.tremies.length, "trémie")} · ${gaine ? "1 gaine" : "0 gaine"}`}</p>
               <div className="noyau-actions">
                 <button type="submit" disabled={!pret}>Confirmer les liens</button>
                 <button type="button" onClick={annulerEdition}>Annuler</button>

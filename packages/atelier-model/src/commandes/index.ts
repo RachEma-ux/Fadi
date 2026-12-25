@@ -38,6 +38,7 @@ import {
 } from "./base.js";
 import { reducteursBloc } from "./bloc.js";
 import { controlerContraintes, reducteursContrainte } from "./contrainte.js";
+import { relireSuivis } from "../suivis.js";
 import { controlerVerrous, verrouillerObjets } from "./verrous.js";
 import { suivreHachures } from "./hachures-associees.js";
 import { reducteursPose, suivrePoses } from "./poses.js";
@@ -408,18 +409,33 @@ export interface ResultatLot {
   inverse: Commande;
 }
 
+/** Commandes d'import qui ne font que créer un objet : elles ne lisent rien du modèle après leur ajout. */
+const CREATIONS_SIMPLES: ReadonlySet<string> = new Set(["objetImporte.creer", "texte.creer", "esquisse.ligne", "esquisse.polyligne"]);
+
 /** Applique un lot de commandes de façon atomique : une erreur laisse l'état de départ intact (immuable). */
 export function appliquerLot(etat: ModeleAtelier, enveloppe: Enveloppe): ResultatLot {
+  const etapes = etapesLot(etat, enveloppe);
+  for (;;) {
+    const e = etapes.next();
+    if (e.done) return e.value;
+  }
+}
+
+/** Le même lot, une commande par étape : l'appelant peut rendre la main entre deux ; rien n'est appliqué avant la fin. */
+export function* etapesLot(etat: ModeleAtelier, enveloppe: Enveloppe): Generator<void, ResultatLot, void> {
   if (!(CONTRATS_ACCEPTES as readonly string[]).includes(enveloppe.contract)) throw new ErreurCommande("invalide", "contract", `contrat non pris en charge : ${enveloppe.contract} (attendu ${CONTRAT_COMMANDES})`);
   if (!Array.isArray(enveloppe.commands) || enveloppe.commands.length === 0) throw new ErreurCommande("invalide", "commands", "lot vide");
   if (enveloppe.commands.length > 500) throw new ErreurCommande("invalide", "commands", "lot trop grand (500 commandes maximum)");
   const ctx: ContexteCommande = { ids: generateurIds(enveloppe.requestId) };
+  // Les créations simples d'un import écrivent dans la table du lot ; toute autre commande travaille sur une copie.
+  const ctxCreation: ContexteCommande = { ...ctx, table: { objets: null } };
+  relireSuivis(etat.objets);
   let courant = etat;
   let effets = effetsVides();
   const parCommande: Effets[] = [];
-  enveloppe.commands.forEach((commande, i) => {
+  for (const [i, commande] of enveloppe.commands.entries()) {
     try {
-      const r = appliquerCommande(courant, commande, ctx);
+      const r = appliquerCommande(courant, commande, CREATIONS_SIMPLES.has(commande.type) ? ctxCreation : ctx);
       courant = r.etat;
       effets = fusionnerEffets(effets, r.effets);
       parCommande.push(r.effets);
@@ -427,7 +443,8 @@ export function appliquerLot(etat: ModeleAtelier, enveloppe: Enveloppe): Resulta
       if (err instanceof ErreurCommande) throw new ErreurCommande(err.code, `commands[${i}].${err.chemin}`, `commands[${i}].${err.chemin} : ${err.message}`);
       throw err;
     }
-  });
+    yield;
+  }
   return { etat: courant, effets, parCommande, inverse: commandeInverse(differentiel(etat, courant)) };
 }
 

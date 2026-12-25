@@ -3,7 +3,7 @@
  * d'essai qui exécute ce même code dans le processus de test). Chaque demande `{ id, nature, charge }` reçoit des
  * progressions éventuelles puis une seule réponse, valeur ou erreur. Ni React ni DOM.
  */
-import type { DemandeWorker, Progression, ReponseWorker } from "./hote-worker";
+import { ANNONCE_PRET, type AnnonceWorker, type DemandeWorker, type Progression, type ReponseWorker } from "./hote-worker";
 import { posterAvecTransfert } from "./transferts";
 
 export interface Traitement {
@@ -32,6 +32,11 @@ export function brancher(portee: PorteeWorker, traitements: Traitements): void {
       portee.postMessage({ id, erreur: err instanceof Error ? err.message : String(err) });
     }
   };
+}
+
+/** Annonce que le script du Worker est chargé : à appeler une fois branché, pour un hôte qui surveille le démarrage. */
+export function annoncerPret(portee: { postMessage(message: AnnonceWorker): void }): void {
+  portee.postMessage(ANNONCE_PRET);
 }
 
 /** Exécution directe (sans Worker) de la même table : même code, mêmes résultats. */

@@ -4,8 +4,7 @@
  */
 import {
   STUDIO_UNITES_DECLAREES, type StudioCompteDifferences, type StudioComparaisonModeleExterne, type StudioEcartModeleExterne, type StudioStatutModeleExterne,
-  type StudioTransformationDeclaree, type StudioUniteDeclaree,
-} from "@parcours/atelier-model";
+  type StudioTransformationDeclaree, type StudioUniteDeclaree, accord } from "@parcours/atelier-model";
 
 export const LIBELLES_STATUT_MODELE: Readonly<Record<StudioStatutModeleExterne, string>> = Object.freeze({
   compare: "Comparé — décision attendue",
@@ -47,7 +46,7 @@ export const UNITES_DECLARABLES: readonly { valeur: StudioUniteDeclaree; libelle
 // Contrôle à la compilation : chaque unité déclarable est une unité du modèle.
 void (UNITES_DECLARABLES satisfies readonly { valeur: keyof typeof STUDIO_UNITES_DECLAREES }[]);
 
-export const compteDifferences = (c: StudioCompteDifferences): string => `${c.ajoute} ajouté(s), ${c.supprime} supprimé(s), ${c.modifie} modifié(s), ${c.identique} identique(s)`;
+export const compteDifferences = (c: StudioCompteDifferences): string => `${accord(c.ajoute, "ajouté")}, ${accord(c.supprime, "supprimé")}, ${accord(c.modifie, "modifié")}, ${accord(c.identique, "identique")}`;
 
 export interface SaisieTransformation { dx: string; dy: string; dz: string; rotationDegres: string }
 export const SAISIE_TRANSFORMATION_VIDE: SaisieTransformation = Object.freeze({ dx: "", dy: "", dz: "", rotationDegres: "" });

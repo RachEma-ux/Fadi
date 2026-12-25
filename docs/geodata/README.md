@@ -271,8 +271,9 @@ d'enregistrement de la carte est la pastille de l'icône Enregistrer. Données, 
   et nombre d'entités non évaluées. Route `GET /geodata/api/couches/:id/vue?bbox=ouest,sud,est,nord`.
 - **Regrouper les points** (case par couche de points, barre d'outils, Alt+G) : grappes numérotées calculées dans les
   tuiles (`/tuiles/…?regrouper=1`) jusqu'au zoom 13 ; un clic sur une grappe s'en rapproche.
-- **Adresse de la vue** : la caméra, la carte ouverte, les couches et l'indicateur actif s'écrivent dans le fragment de
-  l'adresse (`#v=…`) ; ouvrir cette adresse rouvre la même vue. « Copier l'adresse de cette vue » (Alt+K) ; un
+- **Adresse de la vue** : la carte ouverte, les couches et l'indicateur actif s'écrivent dans le fragment de l'adresse,
+  jamais la position (D-GD-61). Rechargement et retour arrière reprennent la dernière vue depuis la session de l'onglet.
+  « Copier l'adresse de cette vue » (Alt+K) propose « Sans la position » ou « Avec la position » (`#v=…`) ; un
   destinataire ne voit que les couches qu'il peut déjà consulter.
 - **Zoom** affiché en permanence en bas à gauche de la carte.
 

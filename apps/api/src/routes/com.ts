@@ -33,7 +33,7 @@
  * Toute route relit l'accès courant (`loadProjectAccess`) : une conversation illisible est introuvable (404).
  */
 import { Router, raw, type NextFunction, type Request, type Response } from "express";
-import { exportStudioSvg } from "@parcours/atelier-model";
+import { exportStudioSvg, accord } from "@parcours/atelier-model";
 import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db/client.js";
@@ -400,7 +400,7 @@ async function epingleValidee(projectId: string, userId: string, e: NonNullable<
   const objetIds = [...new Set(e.objetIds ?? [])];
   const connus = idsDeRevision(doc as never);
   const inconnus = objetIds.filter((id) => !connus.has(id));
-  if (inconnus.length) throw new ComError(422, { error: "epingle_invalide", message: "Objet(s) absent(s) de la révision épinglée.", objetIds: inconnus });
+  if (inconnus.length) throw new ComError(422, { error: "epingle_invalide", message: inconnus.length < 2 ? "Objet absent de la révision épinglée." : "Objets absents de la révision épinglée.", objetIds: inconnus });
   if (Math.abs(e.point.x) > 1e6 || Math.abs(e.point.y) > 1e6) throw new ComError(422, { error: "epingle_invalide", message: "Point d'épingle hors du plan." });
   return { type: "studio-variante", studyId: e.studyId, variantId: e.variantId, revisionId: e.revisionId, point: e.point, repere: "local", objetIds };
 }
@@ -981,7 +981,7 @@ export async function boiteDe(userId: string): Promise<ElementBoite[]> {
       if (conv.audience === "participants" && nonLus.length) {
         const dernier = nonLus[0]!;
         if (!items.some((i) => i.id === `mention:${dernier.m.id}` || i.id === `accuse:${dernier.m.id}`)) {
-          items.push({ id: `message:${conv.id}`, kind: "message", at: dernier.m.createdAt.toISOString(), projectId: access.id, projectCode: access.code, conversationId: conv.id, demandeId: null, titre: conv.title, urgent: nonLus.some((x) => x.m.urgent), enRetard: false, texte: `${nonLus.length} message(s) non lu(s) — dernier de ${dernier.email} : « ${extrait(dernier.m.body)} »` });
+          items.push({ id: `message:${conv.id}`, kind: "message", at: dernier.m.createdAt.toISOString(), projectId: access.id, projectCode: access.code, conversationId: conv.id, demandeId: null, titre: conv.title, urgent: nonLus.some((x) => x.m.urgent), enRetard: false, texte: `${accord(nonLus.length, "message non lu", "messages non lus")} — dernier de ${dernier.email} : « ${extrait(dernier.m.body)} »` });
         }
       }
     }

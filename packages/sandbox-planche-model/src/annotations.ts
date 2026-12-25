@@ -113,7 +113,7 @@ export type Cote =
       readonly position: Vec3;
       /**
        * (Cas 4, C3, recette F09) Altitude du ±0,00 dans laquelle la cote a été posée (terrain GeoData) : elle l'emporte
-       * sur l'altitude de l'Emplacement, pour qu'une cote d'altitude lise le même zéro que le terrain qu'elle cote.
+       * sur le ±0,00 du projet, pour qu'une cote d'altitude lise le même zéro que le terrain qu'elle cote.
        * Posée par les seules commandes du terrain, elle dit aussi d'où vient la cote (`estCoteDuTerrain`).
        */
       readonly altitudeZero?: number;

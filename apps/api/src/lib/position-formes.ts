@@ -209,8 +209,8 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       adjacencies adjacency adopted after amount applied baseArea before bucket capacity caseId check circulation
       components conflicts control convivialite created custom decisionHistoryCount decisionReview delta drawnArea
       field flows from fromCase harmonyType hasModel hash history hypotheses index jurisdiction key level levelName
-      libraryCaseExists libraryVersion linked maintenance missing modes needName netArea netPercent options parois
-      performance principal profileLabel programmeCase proof proposed quantity range ratio readOnly referenceIds
+      libraryCaseExists libraryVersion linked maintenance missing modes needName netArea netPercent nonEvalues options
+      parois partiel performance principal profileLabel programmeCase proof proposed quantity range ratio readOnly referenceIds
       repartition replaceText required requirements resolvedExample roomId roomLinks rows rules sanitaires scenarioId
       scenarioLabel scenarioNote sourceConvention sourceRoomId space spaceCount spaceId spaceName spaces stage
       statusNote stored subtitle subtype sums supportArea supportAutres supportPercent technique to topic totals
@@ -271,6 +271,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       sourcesControle steps studies studyArchived subdivisions sujet summary supprime surfaces systemeProjet taches
       textes to toStatut toolId totaux traitementMasques transactionId transformations valideLe validePar variants
       verrouilles vides videsConvertis workflowPhase written xactId
+      classe hauteur local origineClasse origineHauteur ouvrage surfaceSource vides
     `),
     dictionnaires: mots("identites"),
   },
@@ -444,6 +445,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       expireLe extensions face factor ids includeVolumes insertion jeton jetonId jetons joursValidite keepSource
       mecanisme misesAJour modifier motDePasse motifs newId outil permissions planche politique prefix proposition
       propositionId propositions redefinir resoudre revoque revoqueLe signature toolId
+      classe hauteur local origineClasse origineHauteur ouvrage surfaceSource vides
     `),
     libres: mots("apercu"),
   },
@@ -474,6 +476,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       identifiants identites insertions jobId layers lecture migrations migree nonNatifs occurrences par parcelles
       parentRevisionId planche pointRetour retirees retourArriereLe revisionSortie revisions schemaVersion
       sourceRevisionId subdivisions surfaces systemeProjet transactionId valideLe validePar verdict xactId
+      classe hauteur local origineClasse origineHauteur ouvrage surfaceSource vides
     `),
     dictionnaires: mots("identites"),
     libres: mots("document pointRetour result"),
@@ -491,6 +494,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       occurrences parentRevisionId path planche plancheId prendre propriete provisoire resolutions
       resolutionsInconnues retirees revisionAnnulee revisionRendue revisionSortie schemaVersion sourceRevisionId
       sourceVariantId subdivisions supprimeDans surfaces systemeProjet valeurs valide
+      classe hauteur local origineClasse origineHauteur ouvrage surfaceSource vides
     `),
     dictionnaires: mots("identites resolutions"),
     libres: mots("base cible source"),
@@ -704,7 +708,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "PUT /projects/:projectId/design-review/elevation",
     ],
     champs: mots(`
-      analysis assumptions audit auditGaps auditToDocument automatic basis capacity centerMethod circulation columns
+      analysis assumptions audit auditGaps auditToDocument automatic basis capacity centerMethod cibleNonEvaluee circulation columns
       compass confirmed conflicts convivialite counts css delta designTrace doors element entry entryId events example
       exampleRooms facadeReason facing facts field floors footprint furniture generatedAt geo geometryMutation
       gridBearing gross gua history html hypothesis inside insideSetback issues level levelName levelTable levels

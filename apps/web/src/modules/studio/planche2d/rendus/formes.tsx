@@ -1,13 +1,11 @@
 /**
  * Rendus SVG par type de forme (planche 2D) : un tracé par type, dans le repère du document, et l'élément interactif
  * (sélection, accessibilité, attributs `data-studio-*` lus par les recettes). Ajouter un type de forme = une entrée dans
- * `TRACES` et `NOMS`.
+ * `TRACES` et `nomsObjets` (noms-objets.ts).
  */
 import type { ReactElement } from "react";
 import { studioSvgPath, type StudioShape } from "@parcours/atelier-model";
-
-/** Nom affiché du type d'objet (libellé d'accessibilité). */
-export const NOMS: Record<StudioShape["type"], string> = { line: "Ligne", rectangle: "Rectangle", circle: "Cercle", arc: "Arc", polyline: "Polyligne" };
+import { proprietesNom, type NomsObjets } from "../../noms-objets";
 
 /** Nombre du chemin arrondi au nanomètre (pas de résidu flottant comme 1e-16 dans l'attribut `d`). */
 const nano = (v: number): string => {
@@ -34,11 +32,11 @@ export function TraceForme({ o, className }: { o: StudioShape; className?: strin
   return (TRACES[o.type] as (o: StudioShape, className?: string) => ReactElement)(o, className);
 }
 
-export interface PropsElement { choisie: boolean; selectionnable: boolean; surSelection: (id: string, ajouter: boolean) => void; versPlanche: boolean }
+export interface PropsElement { noms: NomsObjets; choisie: boolean; selectionnable: boolean; surSelection: (id: string, ajouter: boolean) => void; versPlanche: boolean }
 
-export function Forme({ o, choisie, selectionnable, surSelection, versPlanche }: PropsElement & { o: StudioShape }) {
+export function Forme({ o, noms, choisie, selectionnable, surSelection, versPlanche }: PropsElement & { o: StudioShape }) {
   return (
-    <g role="button" tabIndex={selectionnable ? 0 : -1} aria-disabled={!selectionnable || undefined} aria-label={`${NOMS[o.type]} ${o.id}`} aria-pressed={choisie}
+    <g role="button" tabIndex={selectionnable ? 0 : -1} aria-disabled={!selectionnable || undefined} {...proprietesNom(noms, o.id)} aria-pressed={choisie}
       data-studio-calque={o.layerId ?? "default"} data-studio-objet={o.id} data-studio-type={o.type} data-studio-selectionnable={selectionnable || undefined}
       onKeyDown={(e) => { if (selectionnable && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); surSelection(o.id, e.shiftKey); } }}
       onClick={(e) => { if (versPlanche) return; e.stopPropagation(); if (selectionnable) surSelection(o.id, e.shiftKey); }}

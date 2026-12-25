@@ -10,6 +10,7 @@
  */
 import { useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
+  accord,
   compilerGraphe,
   developperScript,
   ErreurScript,
@@ -284,7 +285,7 @@ export function EditeurGraphe({ etat, graphes, onCommandes, onEnregistre }: { et
       const valeurs = Object.fromEntries(script.parametres.map((p) => [p.nom, p.defaut ?? (p.type === "niveau" ? niveaux[0]?.id : undefined)]));
       try {
         const n = developperScript(script, etat, valeurs).length;
-        return { graphe: g, texte: `Graphe valide : ${g.noeuds.length} nœud(s), ${g.liens.length} lien(s) ; ${n} commande(s) avec les valeurs par défaut.`, erreur: false, noeud: null as string | null };
+        return { graphe: g, texte: `Graphe valide : ${accord(g.noeuds.length, "nœud")}, ${accord(g.liens.length, "lien")} ; ${accord(n, "commande")} avec les valeurs par défaut.`, erreur: false, noeud: null as string | null };
       } catch (err) {
         return { graphe: g, texte: `Graphe valide ; essai avec les valeurs par défaut impossible : ${err instanceof ErreurScript ? `${err.chemin} — ${err.message}` : String(err)}`, erreur: false, noeud: null as string | null };
       }

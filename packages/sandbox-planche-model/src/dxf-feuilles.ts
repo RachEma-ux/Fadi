@@ -12,6 +12,7 @@
  * Écart déclaré : les couleurs des statuts (existant 7, à démolir 2 jaune, projeté 1 rouge, numéros de couleur DXF)
  * reprennent la convention SIA 400 de mémoire, non vérifiée dans la norme.
  */
+import type { ZeroProjet } from "./altitude-zero.js";
 import type { FamilleHachure, Feuille, MotifHachure } from "./annotations.js";
 import { CALQUE_HABILLAGE, type CompositionFeuille, EPAISSEURS_TRAITS, type PrimitiveFeuille, projectionFenetre } from "./feuilles.js";
 import type { Modele, StatutTravaux } from "./geometrie-libre.js";
@@ -291,12 +292,12 @@ export function dxfFeuille(c: CompositionFeuille, o: OptionsBlocsDxf = {}): stri
  * Une fenêtre de vue en DXF, en mètres à l'échelle réelle, dans le repère de la vue : traits par classe, poches en HATCH
  * (motif ramené à l'échelle de la fenêtre), cotes. `null` si la vue est vide.
  */
-export function dxfVue(m: Modele, f: Feuille, fenetre: string, o: { readonly separateur?: "." | "," } & OptionsBlocsDxf = {}): string | null {
+export function dxfVue(m: Modele, f: Feuille, fenetre: string, o: { readonly separateur?: "." | ","; readonly zero?: ZeroProjet } & OptionsBlocsDxf = {}): string | null {
   const w = f.fenetres.find((x) => x.id === fenetre);
   // (D5-F6-032) Une élévation développée sort avec la feuille entière, pas en vue seule.
   if (!w || w.elevation) return null;
   const { plan, cotes } = projectionFenetre(m, w, {
-    ...(o.separateur ? { separateur: o.separateur } : {}), ...(o.composantsEnBlocs ? { sourcesDxf: true } : {}),
+    ...(o.separateur ? { separateur: o.separateur } : {}), ...(o.zero ? { zero: o.zero } : {}), ...(o.composantsEnBlocs ? { sourcesDxf: true } : {}),
   });
   if (plan.traits.length === 0) return null;
   const k = w.echelle / 1000;

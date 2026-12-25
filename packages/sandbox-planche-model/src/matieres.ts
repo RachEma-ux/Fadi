@@ -51,7 +51,7 @@ const contextes = (m: Modele): { readonly definition: Id | undefined; readonly c
 /** Emploi de chaque matière du modèle ; la clé `""` compte les faces sans matière (matière par défaut). */
 export function emploiMatieres(m: Modele): Readonly<Record<string, EmploiMatiere>> {
   const r: Record<string, { faces: number; objets: number; couches: number }> = {};
-  const de = (id: string) => (r[id] ??= { faces: 0, objets: 0, couches: 0 });
+  const de = (id: string) => (Object.hasOwn(r, id) ? r[id]! : (r[id] = { faces: 0, objets: 0, couches: 0 }));
   for (const id of Object.keys(annotationsDe(m.annotations).materiaux)) de(id);
   de("");
   for (const { c } of contextes(m)) {
