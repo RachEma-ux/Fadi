@@ -1,5 +1,6 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { oublierSaisiesDe } from "./lib/saisie-gardee";
 import { useAuth } from "./lib/auth-context";
 import { ScrollReset } from "./lib/scroll-reset";
 import { RequireAuth } from "./routes/RequireAuth";
@@ -50,7 +51,11 @@ const Loading = () => (
 /** Écrans d'administration masqués tant que le serveur ne les active pas pour ce compte (la protection reste serveur). */
 function AdminRoute({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  return user?.adminEnabled ? <>{children}</> : <Navigate to="/accueil" replace />;
+  const refuse = !user?.adminEnabled;
+  const perdu = !!user && refuse;
+  // Rôle perdu : la fiche d'un fournisseur commencée ne peut plus partir.
+  useEffect(() => { if (perdu) oublierSaisiesDe("fournisseurs-carte"); }, [perdu]);
+  return !refuse ? <>{children}</> : <Navigate to="/accueil" replace />;
 }
 
 /**

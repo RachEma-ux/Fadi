@@ -190,13 +190,13 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, proprietai
   }, []);
   const presseLocal = useRef<string | null>(null);
   const executer = useCallback(
-    async (commandes: Commande[], label: string, selectionnerCrees = true) => {
-      if (commandes.length === 0) return;
+    async (commandes: Commande[], label: string, selectionnerCrees = true): Promise<boolean> => {
+      if (commandes.length === 0) return false;
       setErreur(null);
       if (protectedReference) {
         // Exemple protégé (prototype `copy(…, { stayInAtelier: true, automatic: true })`) : la copie de travail est créée à la
         // première modification, le lot y est appliqué, puis l'écran bascule sur elle (même module, même étape) ; la référence reste intacte.
-        if (copieEnCours.current) return;
+        if (copieEnCours.current) return false;
         etatUi.set({ aide: "Exemple protégé : création de la copie de travail…" });
         copieEnCours.current = (async () => {
           try {
@@ -214,16 +214,18 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, proprietai
             copieEnCours.current = null;
           }
         })();
-        return;
+        return false;
       }
       try {
         const { effets } = await client.executer(commandes, label);
         const crees = effets.crees.filter((id) => client.getSnapshot().etat.objets[id]);
         if (selectionnerCrees && crees.length) etatUi.selectionner(crees);
         if (effets.referencesAReparer.length) etatUi.set({ aide: `${accord(effets.referencesAReparer.length, "référence à réparer", "références à réparer")} : voir le panneau des modifications.` });
+        return true;
       } catch (err) {
         const message = err instanceof ErreurCommande ? `${label} refusé : ${err.message}` : err instanceof Error ? err.message : String(err);
         setErreur(message);
+        return false;
       }
     },
     [client, protectedReference, projectId, navigate, location.search, queryClient],
@@ -789,7 +791,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, proprietai
       )}
 
       <aside className="atelier-n-gauche" aria-label="Navigateur">
-        <Navigateur projectId={projectId} etat={etat} ui={ui} readOnly={readOnly} onCommandes={(c, l) => void executer(c, l, false)} onCentrer={centrerSur} />
+        <Navigateur projectId={projectId} etat={etat} ui={ui} readOnly={readOnly} onCommandes={(c, l) => executer(c, l, false)} onCentrer={centrerSur} />
       </aside>
 
       <main className="atelier-n-travail" ref={zone}>
@@ -799,7 +801,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, proprietai
           </Suspense>
         ) : ui.mode === "documents" ? (
           <Suspense fallback={<p role="status" className="vue3d-etat">Chargement des documents…</p>}>
-            <Documents projectId={projectId} code={code} nomProjet={nomProjet} etat={etat} revision={inst.revisionServeur} readOnly={readOnly} niveauId={ui.niveauId} onNiveau={(id) => etatUi.set({ niveauId: id, selection: [], pointsEnCours: [] })} onCommandes={(c, l) => executer(c, l, false)} externes={documentsExternes} />
+            <Documents projectId={projectId} code={code} nomProjet={nomProjet} etat={etat} revision={inst.revisionServeur} readOnly={readOnly} niveauId={ui.niveauId} onNiveau={(id) => etatUi.set({ niveauId: id, selection: [], pointsEnCours: [] })} onCommandes={async (c, l) => { await executer(c, l, false); }} externes={documentsExternes} />
           </Suspense>
         ) : ui.mode === "3d" ? (
           <Suspense fallback={<p role="status" className="vue3d-etat">Chargement de la vue 3D…</p>}>

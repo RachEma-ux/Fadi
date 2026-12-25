@@ -19,7 +19,8 @@ export interface PropsNavigateur {
   etat: ModeleAtelier;
   ui: EtatUi;
   readOnly: boolean;
-  onCommandes: (commandes: Commande[], label: string) => void;
+  /** `true` : appliquées ; `false` : refusées, l'écran dit pourquoi. */
+  onCommandes: (commandes: Commande[], label: string) => Promise<boolean>;
   onCentrer: (objetId: string) => void;
 }
 
@@ -251,8 +252,8 @@ function GererNiveau({ projectId, etat, niveauId, onCommandes }: { projectId: st
           e.preventDefault();
           const elevation = Number(alt.replace(",", "."));
           if (!nom.trim() || !Number.isFinite(elevation)) return;
-          onCommandes([{ type: "niveau.modifier", params: { id: niveauId, nom: nom.trim(), elevation } }], `Niveau ${nom.trim()}`);
-          enregistree(s, { nom: nom.trim(), alt: String(elevation) });
+          // Refusées, la saisie reste : elle n'est « enregistrée » qu'une fois les commandes appliquées.
+          void onCommandes([{ type: "niveau.modifier", params: { id: niveauId, nom: nom.trim(), elevation } }], `Niveau ${nom.trim()}`).then((ok) => { if (ok) enregistree(s, { nom: nom.trim(), alt: String(elevation) }); });
         }}
       >
         <label>
@@ -380,7 +381,7 @@ function EnsemblesAffichage({ etat, ui, readOnly, onCommandes }: { etat: ModeleA
 
 /** Repère altimétrique (D-067, R5) : altitude absolue de la cote locale 0, déclarée avec son système et sa source. */
 const LIBELLES_ALTIMETRIE = { altitude: "Altitude de la cote 0 (m)", systeme: "Système altimétrique", source: "Source" } as const;
-function RepereAltimetrique({ projectId, etat, readOnly, onCommandes }: { projectId: string; etat: ModeleAtelier; readOnly: boolean; onCommandes: (commandes: Commande[], label: string) => void }) {
+function RepereAltimetrique({ projectId, etat, readOnly, onCommandes }: { projectId: string; etat: ModeleAtelier; readOnly: boolean; onCommandes: PropsNavigateur["onCommandes"] }) {
   const a = altimetrieDu(etat);
   const { s: form, changer, ecarts, enregistree } = useFicheGardee(cleBrouillonGarde(projectId, "altimetrie"), { altitude: a ? String(a.altitude).replace(".", ",") : "", systeme: a?.systeme ?? "", source: a?.source ?? "" }, LIBELLES_ALTIMETRIE);
   const setForm = (f: typeof form) => changer(() => f);
@@ -391,7 +392,7 @@ function RepereAltimetrique({ projectId, etat, readOnly, onCommandes }: { projec
       <summary>{a ? `Cote 0 = ${String(a.altitude).replace(".", ",")} m ${a.systeme}` : "Altitude de référence non déclarée"}</summary>
       {a && <p className="nav-detail">Source : {a.source} (déclarée, non vérifiée par Fadi).</p>}
       {!readOnly && (
-        <form className="nav-formulaire-altimetrie" onSubmit={(e) => { e.preventDefault(); if (!pret) return; onCommandes([{ type: "site.altimetrie.definir", params: { altitude: { value: v, unit: "m" }, systeme: form.systeme.trim(), source: form.source.trim() } }], `Repère altimétrique : cote 0 = ${form.altitude} m ${form.systeme.trim()}`); enregistree(form, { altitude: String(v).replace(".", ","), systeme: form.systeme.trim(), source: form.source.trim() }); }}>
+        <form className="nav-formulaire-altimetrie" onSubmit={(e) => { e.preventDefault(); if (!pret) return; void onCommandes([{ type: "site.altimetrie.definir", params: { altitude: { value: v, unit: "m" }, systeme: form.systeme.trim(), source: form.source.trim() } }], `Repère altimétrique : cote 0 = ${form.altitude} m ${form.systeme.trim()}`).then((ok) => { if (ok) enregistree(form, { altitude: String(v).replace(".", ","), systeme: form.systeme.trim(), source: form.source.trim() }); }); }}>
           <input aria-label="Altitude de la cote 0 (m)" placeholder="Altitude de la cote 0 (m)" inputMode="decimal" value={form.altitude} onChange={(e) => setForm({ ...form, altitude: e.target.value })} onKeyDown={(e) => e.stopPropagation()} data-altimetrie-champ="altitude" />
           <input aria-label="Système altimétrique" placeholder="Système (ex. NGF-IGN69)" value={form.systeme} maxLength={60} onChange={(e) => setForm({ ...form, systeme: e.target.value })} onKeyDown={(e) => e.stopPropagation()} data-altimetrie-champ="systeme" />
           <input aria-label="Source" placeholder="Source (relevé, plan…)" value={form.source} maxLength={200} onChange={(e) => setForm({ ...form, source: e.target.value })} onKeyDown={(e) => e.stopPropagation()} data-altimetrie-champ="source" />

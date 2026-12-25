@@ -271,6 +271,25 @@ async function passage(largeur, langue) {
       const lue = (await api("GET", `/organizations/${org}`)).body.organization;
       check(`${nom} · organisation : valider de nouveau écrit ma saisie, et le nom de l'autre appareil reste`, lue.details === "Rue de ma saisie" && lue.name === "Atelier Renommé", JSON.stringify([lue.name, lue.details]));
       check(`${nom} · organisation enregistrée : plus rien à reprendre`, await annonce(t.rien));
+      // Accès à l'organisation retiré pendant une saisie : elle ne peut plus partir, elle n'est pas gardée.
+      await aller(`/organisations/${org}`);
+      await champ("editDetails").fill("Saisie sans suite");
+      await aller(chemin.accueil);
+      await tuile.waitFor();
+      const fiche = new RegExp(`/organizations/${org}$`);
+      const retirer = (r) => (r.request().method() === "GET" ? r.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ message: "Introuvable" }) }) : r.fallback());
+      await page.route(fiche, retirer);
+      const perdue = page.waitForResponse((r) => fiche.test(r.url()) && r.status() === 404);
+      await aller(`/organisations/${org}`);
+      const relire = setInterval(() => void page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true }))).catch(() => undefined), 500);
+      await perdue.finally(() => clearInterval(relire));
+      await champ("editDetails").waitFor({ state: "detached" }).catch(() => undefined);
+      await page.unroute(fiche, retirer);
+      await aller(chemin.accueil);
+      await tuile.waitFor();
+      await aller(`/organisations/${org}`);
+      await champ("editDetails").waitFor();
+      check(`${nom} · organisation : accès retiré puis rendu, la fiche montre ce qui est enregistré`, (await champ("editDetails").inputValue()) === "Rue de ma saisie", await champ("editDetails").inputValue());
     });
 
     await etape("Nouveau projet", async () => {
@@ -318,6 +337,25 @@ async function passage(largeur, langue) {
       check(`${nom} · Atelier : le niveau commencé se retrouve ouvert`, (await formulaire.locator("input").nth(1).inputValue()) === "3,1");
       await formulaire.locator("button[type=button]").click();
       check(`${nom} · niveau annulé : plus rien à reprendre`, await annonce(t.rien));
+      // Repère altimétrique refusé : la saisie reste, elle n'est « enregistrée » qu'une fois appliquée.
+      const champ = (c) => page.locator(`[data-altimetrie-champ="${c}"]`);
+      await aller(`/projets/${pid}?module=atelier`);
+      const repere = page.locator("details[data-altimetrie]");
+      const declarer = async (altitude) => {
+        await repere.waitFor({ state: "attached" });
+        await repere.evaluate((e) => { e.open = true; });
+        await champ("altitude").fill(altitude);
+        await champ("systeme").fill("Système d'essai");
+        await champ("source").fill("Plan d'essai");
+        await repere.getByRole("button", { name: "Déclarer" }).click();
+      };
+      await declarer("12500");
+      await page.getByText("altitude hors des valeurs terrestres").first().waitFor();
+      check(`${nom} · repère altimétrique refusé : la saisie reste à reprendre`, (await champ("altitude").inputValue()) === "12500" && await annonce(t.un));
+      await aller(`/projets/${pid}?module=atelier`);
+      await declarer("12,5");
+      await page.locator("details[data-altimetrie=declaree]").waitFor({ state: "attached" });
+      check(`${nom} · repère altimétrique déclaré : plus rien à reprendre`, await annonce(t.rien));
     });
 
     await etape("Emplacement de GeoData", async () => {

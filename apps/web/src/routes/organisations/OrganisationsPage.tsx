@@ -4,7 +4,7 @@
  * Une adhésion, un groupe, un gabarit ou un mandat n'ouvre AUCUN projet ; l'interface le dit à chaque action concernée.
  * La protection est au serveur (404 sans adhésion, 403 avec motif) ; les actions exigent le réseau, jamais en file.
  */
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -13,7 +13,7 @@ import {
 } from "../../lib/api";
 import { AvisChamp } from "../../lib/avis-champ";
 import { LOCALE } from "../../lib/i18n";
-import { cleBrouillonGarde, memeContenu } from "../../lib/saisie-gardee";
+import { cleBrouillonGarde, memeContenu, oublierSaisiesDe } from "../../lib/saisie-gardee";
 import { useBrouillonGarde, useFicheGardee, useFormulaireGarde } from "../../lib/use-saisie-gardee";
 import { useOnline } from "../../components/SyncIndicator";
 import { apiMessage, ConfirmDialog, CopyLink } from "../../components/comptes/ComptesUI";
@@ -152,13 +152,17 @@ export function OrganisationPage() {
   const { orgId = "" } = useParams();
   const q = useQuery({ queryKey: ["organisation", orgId], queryFn: () => organizationsApi.get(orgId), retry: false });
   const [onglet, setOnglet] = useState<Onglet>("fiche");
+  // Les formulaires de cette page sont ceux d'un administrateur : le rôle perdu, leurs saisies ne peuvent plus partir.
+  // Une relecture refusée garde l'ancienne réponse : l'erreur passe d'abord.
+  const introuvable = q.error instanceof ApiError && q.error.status === 404;
+  const perdu = introuvable || (!!q.data && !q.data.you.can.manage && (q.data.you.role !== "administrateur" || q.data.you.status !== "active"));
+  useEffect(() => { if (perdu) oublierSaisiesDe(orgId); }, [perdu, orgId]);
   if (q.isPending) return <main className="admin-page org-page"><p role="status">Chargement de l’organisation…</p></main>;
   if (q.isError) {
-    const notFound = q.error instanceof ApiError && q.error.status === 404;
     return (
       <main className="admin-page org-page">
         <h1>Organisation</h1>
-        <p role="alert" className="form-error">{notFound ? "Organisation introuvable, ou vous n’en êtes pas membre." : apiMessage(q.error, "Impossible de charger l’organisation.")}</p>
+        <p role="alert" className="form-error">{introuvable ? "Organisation introuvable, ou vous n’en êtes pas membre." : apiMessage(q.error, "Impossible de charger l’organisation.")}</p>
         <Link to="/organisations">Retour aux organisations</Link>
       </main>
     );
