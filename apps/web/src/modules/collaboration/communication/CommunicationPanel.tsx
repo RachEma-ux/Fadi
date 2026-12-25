@@ -25,7 +25,7 @@ import { declenche, propsRaccourci, type CommandeCollaboration } from "../comman
 import { IconeCollaboration, RaccourciCollaboration } from "../IconeCollaboration";
 import { DialogueEpingle, EpingleMessage, LocalisationMessage, PhotosMessage, type EpingleChoisie } from "./PhotosEpingles";
 import { compresserPhoto } from "../../../lib/com-photos";
-import { localStore } from "../../../lib/local-store";
+import { localStore, LocalPersistenceError } from "../../../lib/local-store";
 import { etatEnvoi, LIBELLE_ETAT, libelleJournal, mentionsSansAcces, nouvelIdRequete, raisonBlocage, URGENT_HORS_LIGNE } from "./etats";
 import { accord } from "@parcours/atelier-model";
 
@@ -386,7 +386,7 @@ function Redaction({ projectId, conversation: c, membres }: { projectId: string;
         nombre += 1;
         setPhotos((x) => [...x, { id, url: URL.createObjectURL(r.blob), width: r.width, height: r.height }]);
       } catch (e) {
-        setPhotoErreur(e instanceof Error && e.message.includes("2 Mo") ? "Photo trop lourde, même compressée : elle ne tient pas dans 2 Mo." : "Cette photo n’a pas pu être préparée ni enregistrée sur cet appareil.");
+        setPhotoErreur(e instanceof Error && e.message.includes("2 Mo") ? "Photo trop lourde, même compressée : elle ne tient pas dans 2 Mo." : e instanceof LocalPersistenceError ? e.message : "Cette photo n’a pas pu être préparée ni enregistrée sur cet appareil.");
       }
     }
     if (choisirPhoto.current) choisirPhoto.current.value = "";

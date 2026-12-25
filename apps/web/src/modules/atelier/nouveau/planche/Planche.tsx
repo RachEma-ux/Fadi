@@ -1576,7 +1576,7 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
   }, [projectId, poserHistorique, rafraichir]);
   useEffect(() => {
     if (!brouillonCharge.current || readOnly || plancheIdRef.current) return;
-    const minuterie = window.setTimeout(() => void enregistrerBrouillon(projectId, hist.present.modele), 300);
+    const minuterie = window.setTimeout(() => void enregistrerBrouillon(projectId, hist.present.modele).catch((err: unknown) => setMessage(err instanceof Error ? err.message : String(err))), 300);
     return () => window.clearTimeout(minuterie);
   }, [hist.present.modele, projectId, readOnly]);
 

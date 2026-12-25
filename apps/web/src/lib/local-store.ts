@@ -34,6 +34,7 @@
  */
 import Dexie, { type EntityTable } from "dexie";
 import { demanderPersistanceStockage } from "./persistance-stockage";
+import { estErreurQuota, MESSAGE_PLACE_PLEINE_SANS_MESURE, messagePlacePleine, mesurerPlace, retraitsPermis, type PlaceOccupee } from "./place-locale";
 
 /** Un cache clé / valeur générique : le cache des requêtes TanStack Query déshydraté (`query-persister`). */
 export interface KeyValueEntry {
@@ -311,6 +312,53 @@ async function checked<T>(fn: (d: FadiLocalDb) => Promise<T>): Promise<T> {
   catch (cause) { throw new LocalPersistenceError(undefined, { cause }); }
 }
 
+async function mesurer(d: FadiLocalDb): Promise<PlaceOccupee> {
+  const total = await Promise.resolve(typeof navigator === "undefined" ? undefined : navigator.storage?.estimate?.()).then((e) => e?.usage ?? null, () => null);
+  return mesurerPlace(d, total);
+}
+
+/** Dernier refus d'écriture faute de place, en clair ; `null` dès qu'une écriture passe à nouveau. */
+let placePleine: string | null = null;
+const placeListeners = new Set<() => void>();
+function annoncerPlace(message: string | null) {
+  if (placePleine === message) return;
+  placePleine = message;
+  for (const listener of placeListeners) listener();
+}
+export const placePleineStore = {
+  get: (): string | null => placePleine,
+  subscribe(listener: () => void): () => void { placeListeners.add(listener); return () => placeListeners.delete(listener); },
+};
+
+/**
+ * Écriture vérifiée (CPT-136). Sur un refus faute de place, ce qui se relit au serveur est retiré pièce par pièce
+ * (`retraitsPermis`) et l'écriture est tentée à nouveau ; si la place manque encore, l'erreur dit ce qui l'occupe.
+ */
+async function checkedWrite<T>(fn: (d: FadiLocalDb) => Promise<T>): Promise<T> {
+  const d = open();
+  if (!d) throw new LocalPersistenceError();
+  const tenter = async (): Promise<{ ok: true; valeur: T } | { ok: false; cause: unknown }> => {
+    try { const valeur = await fn(d); annoncerPlace(null); return { ok: true, valeur }; }
+    catch (cause) { return { ok: false, cause }; }
+  };
+  let essai = await tenter();
+  if (essai.ok) return essai.valeur;
+  if (!estErreurQuota(essai.cause)) throw new LocalPersistenceError(undefined, { cause: essai.cause });
+  const enMemoire = new Set([...dirtyLots.values()].map((l) => l.projectId));
+  try {
+    for (const retirer of await retraitsPermis(d, enMemoire)) {
+      await retirer();
+      essai = await tenter();
+      if (essai.ok) return essai.valeur;
+      if (!estErreurQuota(essai.cause)) break;
+    }
+  } catch (cause) { signalerEchecLocal("place.liberer", cause); }
+  let message = MESSAGE_PLACE_PLEINE_SANS_MESURE;
+  try { message = messagePlacePleine(await mesurer(d)); } catch (cause) { signalerEchecLocal("place.mesurer", cause); }
+  annoncerPlace(message);
+  throw new LocalPersistenceError(message, { cause: essai.ok ? undefined : essai.cause });
+}
+
 export interface QueuePersistenceState {
   read: "unknown" | "ready" | "error";
   error: string | null;
@@ -369,7 +417,7 @@ async function putLot(input: LotEntry): Promise<void> {
   dirtyLots.set(entry.id, entry);removedLots.delete(entry.id);
   queueChanged(entry.projectId, { saving: queuePersistenceStore.get(entry.projectId).saving + 1 });
   try {
-    await checked((d) => d.lots.put(entry).then(() => undefined));
+    await checkedWrite((d) => d.lots.put(entry).then(() => undefined));
     // BD-7.2 : une file d'écriture en attente existe : la persistance du stockage est demandée (une fois, échec toléré).
     void demanderPersistanceStockage();
     if (dirtyLots.get(entry.id) === entry) dirtyLots.delete(entry.id);
@@ -446,7 +494,7 @@ export const localStore = {
   },
   /** Photos COM en attente : écriture vérifiée (une photo non conservée ne doit pas paraître enregistrée). */
   comPhotoEcrire: async (entry: ComPhotoEntry) => {
-    await checked((d) => d.comPhotos.put(entry).then(() => undefined));
+    await checkedWrite((d) => d.comPhotos.put(entry).then(() => undefined));
     // BD-7.2 : photo en attente d'envoi : persistance du stockage demandée (une fois, échec toléré).
     void demanderPersistanceStockage();
   },
@@ -458,7 +506,7 @@ export const localStore = {
   getValueChecked: (key: string) => checked((d) => d.keyValue.get(key).then((v) => v?.value ?? null)),
   setValue: (key: string, value: string) => safe((d) => d.keyValue.put({ key, value, updatedAt: new Date().toISOString() }).then(() => undefined), undefined),
   /** Pour les écritures rejouables : l'appelant doit exposer un échec. */
-  setValueChecked: (key: string, value: string) => checked((d) => d.keyValue.put({ key, value, updatedAt: new Date().toISOString() }).then(() => undefined)),
+  setValueChecked: (key: string, value: string) => checkedWrite((d) => d.keyValue.put({ key, value, updatedAt: new Date().toISOString() }).then(() => undefined)),
   removeValue: (key: string) => safe((d) => d.keyValue.delete(key), undefined),
   /** Modèle typé mis en cache (ouverture de l'Atelier sans réseau). */
   cacheModel: (entry: ModelCacheEntry) => safe((d) => d.modelCache.put(entry).then(() => undefined), undefined),
@@ -483,6 +531,8 @@ export const localStore = {
     const unconfirmed = [...queueStates.entries()].filter(([, state]) => state.read === "error" || !!state.error || state.unsaved > 0);
     return { ...stored, unconfirmedProjects: unconfirmed.map(([projectId]) => projectId), unsavedWrites: unconfirmed.reduce((total, [, state]) => total + state.unsaved, 0) };
   },
+  /** Page Paramètres : place occupée, par nature ; `null` quand elle ne peut pas être mesurée. */
+  placeOccupee: () => safe<PlaceOccupee | null>((d) => mesurer(d), null, "placeOccupee"),
   /** « Vider les caches locaux » : les modèles mis en cache ; les lots en attente ne sont jamais supprimés (ils repartent au retour du réseau). */
   clearModelCache: () => safe((d) => d.modelCache.clear(), undefined),
   /** Quarantaine (MIG-COEX-04) : consultation, la plus récente d'abord ; vidée seulement par `quarantaineVider` (BD-7.1). */

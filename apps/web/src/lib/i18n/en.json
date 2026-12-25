@@ -23280,5 +23280,14 @@
  "Moteur de calcul": "Compute engine",
  "Fait les calculs longs à part, pour que l’écran reste utilisable. Un calcul refusé ou interrompu reste « non évalué ».": "Runs long calculations separately, so the screen stays usable. A refused or interrupted calculation stays “not evaluated”.",
  "Diagrammes GeoData (GDE)": "GeoData diagrams (GDE)",
- "Fabriqués et publiés une seule fois dans GeoData, avec leurs sources. Studio 05 montre la version publiée et ne la refait pas.": "Made and published once in GeoData, with their sources. Studio 05 shows the published version and does not remake it."
+ "Fabriqués et publiés une seule fois dans GeoData, avec leurs sources. Studio 05 montre la version publiée et ne la refait pas.": "Made and published once in GeoData, with their sources. Studio 05 shows the published version and does not remake it.",
+ "La place accordée par ce navigateur est pleine : {0} Mo de dessins de la Planche, {1} Mo de travail pas encore envoyé, {2} Mo d’écrans déjà lus. Aucun travail pas encore envoyé n’a été effacé. Libérez de la place sur cet appareil, puis réessayez.": "The space this browser allows is full: {0} MB of Planche drawings, {1} MB of work not sent yet, {2} MB of screens already read. No unsent work was deleted. Free up space on this device, then try again.",
+ "La place accordée par ce navigateur est pleine. Aucun travail pas encore envoyé n’a été effacé. Libérez de la place sur cet appareil, puis réessayez.": "The space this browser allows is full. No unsent work was deleted. Free up space on this device, then try again.",
+ "Place occupée": "Space used",
+ "Dessins de la Planche : {0} Mo": "Planche drawings: {0} MB",
+ "Travail pas encore envoyé : {0} Mo": "Work not sent yet: {0} MB",
+ "Écrans et modèles déjà lus : {0} Mo": "Screens and models already read: {0} MB",
+ "Autres données : {0} Mo": "Other data: {0} MB",
+ "La place accordée par ce navigateur est pleine : {0} Mo de dessins de la Planche, {1} Mo de travail pas encore envoyé, {2} Mo d’écrans déjà lus, {3} Mo de fichiers de l’application. Aucun travail pas encore envoyé n’a été effacé. Libérez de la place sur cet appareil, puis réessayez.": "The space this browser allows is full: {0} MB of Planche drawings, {1} MB of work not sent yet, {2} MB of screens already read, {3} MB of application files. No unsent work was deleted. Free up space on this device, then try again.",
+ "Fichiers de l’application : {0} Mo": "Application files: {0} MB"
 }
