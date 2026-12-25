@@ -15,9 +15,9 @@
  * Le comparatif (`comparerVariantes`) lit, pour la base et chaque variante, le modèle vu par elle (`modeleDeVariante`) avec
  * les fonctions des tableaux existants : aucun nouveau calcul, aucun classement.
  */
-import type { Annotations } from "./annotations.js";
-import { type Id, type Modele, copier, ecrireRacineEtAnnotations, effacerEntites, modifierAnnotations } from "./geometrie-libre.js";
-import { locauxTries, tableauLocaux } from "./locaux.js";
+import type { Annotations, Local } from "./annotations.js";
+import { type Id, type Modele, copier, ecrireRacineEtAnnotations, effacerEntites, modifierAnnotations, positionsFace, remplacerFaces } from "./geometrie-libre.js";
+import { locauxTries, numeroSuivant, tableauLocaux } from "./locaux.js";
 import { longueurAxe, mursDuModele } from "./murs.js";
 
 export interface Variante {
@@ -32,6 +32,9 @@ export interface Variante {
 }
 
 export const NOM_VARIANTE_MAX = 60;
+/** Deux sols à la même cote (m), et surface commune (m²) à partir de laquelle ils occupent la même place. */
+const EPS_NIVEAU_LOCAL = 1e-3;
+const AIRE_COMMUNE_MIN = 1e-4;
 
 export type ErreurVariante = "nom" | "nom-pris" | "absente" | "base" | "objet";
 export type ResultatVariante = { readonly ok: true; readonly modele: Modele; readonly id: Id } | { readonly ok: false; readonly erreur: ErreurVariante };
@@ -123,24 +126,78 @@ function copierObjets(m: Modele, occurrences: readonly Id[]): { modele: Modele; 
   return { modele, copies: occurrences.map((o) => copieDe.get(o)!) };
 }
 
+/** Locaux posés sur un sol propre à cette variante. */
+const locauxPropres = (m: Modele, v: Variante): Local[] => {
+  const propres = new Set(v.propres);
+  return locauxTries(m).filter((l) => propres.has(l.face) && m.racine.faces[l.face]);
+};
+
+/** Copie en place des locaux donnés, chacun sur son propre sol et avec le numéro suivant ; rend les sols copiés. */
+function copierLocaux(m: Modele, locaux: readonly Local[]): { modele: Modele; faces: Id[] } | null {
+  let modele = m;
+  const faces: Id[] = [];
+  for (const l of locaux) {
+    const f = m.racine.faces[l.face]!;
+    const p = positionsFace(m.racine, f);
+    const r = remplacerFaces(modele, [], [{ boucles: [p.exterieur, ...p.trous], normale: f.normale }], []).modele;
+    const face = Object.keys(r.racine.faces).filter((x) => !modele.racine.faces[x]);
+    if (face.length !== 1) return null;
+    const numero = numeroSuivant(r);
+    modele = modifierAnnotations(r, (a, nouvelId) => {
+      const id = nouvelId("l");
+      a.locaux[id] = { ...l, id, face: face[0]!, numero };
+    }).modele;
+    faces.push(face[0]!);
+  }
+  return { modele, faces };
+}
+
+/** Surface commune, en plan, de deux sols à la même cote (m²) ; 0 pour deux sols qui se touchent seulement. */
+function surfaceCommune(m: Modele, a: Id, b: Id): number {
+  const [pa, pb] = [a, b].map((id) => positionsFace(m.racine, m.racine.faces[id]!));
+  if (Math.abs(pa!.exterieur[0]!.z - pb!.exterieur[0]!.z) > EPS_NIVEAU_LOCAL) return 0;
+  const cotes = (p: ReturnType<typeof positionsFace>) => [p.exterieur, ...p.trous].flatMap((c) => c.map((s, i) => [s, c[(i + 1) % c.length]!] as const));
+  const [ca, cb] = [cotes(pa!), cotes(pb!)];
+  // Bandes horizontales entre deux sommets ou croisements : la largeur commune y varie en ligne droite, le milieu suffit.
+  const ys = [...ca, ...cb].map(([s]) => s.y);
+  for (const [p, q] of ca) for (const [r, s] of cb) {
+    const d = (q.x - p.x) * (s.y - r.y) - (q.y - p.y) * (s.x - r.x);
+    if (Math.abs(d) < 1e-12) continue;
+    const t = ((r.x - p.x) * (s.y - r.y) - (r.y - p.y) * (s.x - r.x)) / d;
+    if (t > 0 && t < 1) ys.push(p.y + t * (q.y - p.y));
+  }
+  ys.sort((x, y) => x - y);
+  const coupes = (c: typeof ca, y: number) => c.flatMap(([p, q]) => (p.y > y) !== (q.y > y) ? [p.x + ((y - p.y) * (q.x - p.x)) / (q.y - p.y)] : []).sort((x, z) => x - z);
+  let aire = 0;
+  for (let i = 1; i < ys.length; i++) {
+    const h = ys[i]! - ys[i - 1]!;
+    if (h < 1e-9) continue;
+    const y = (ys[i]! + ys[i - 1]!) / 2, xa = coupes(ca, y), xb = coupes(cb, y);
+    for (let j = 1; j < xa.length; j += 2) for (let k = 1; k < xb.length; k += 2) aire += h * Math.max(0, Math.min(xa[j]!, xb[k]!) - Math.max(xa[j - 1]!, xb[k - 1]!));
+  }
+  return aire;
+}
+
 /**
  * Nouvelle variante depuis l'active (un pas) : elle reprend les objets masqués de l'active et une copie de ses objets
- * propres (la géométrie libre de l'active n'est pas recopiée : elle se fondrait avec l'originale). Elle devient active.
+ * propres et de ses locaux (le reste de la géométrie libre de l'active n'est pas recopié : il se fondrait avec
+ * l'original). Elle devient active.
  */
 export function creerVariante(m: Modele, nom: string): ResultatVariante {
   if (!nomValide(nom)) return refus("nom");
   if (nomPris(m, nom)) return refus("nom-pris");
   const source = varianteActive(m);
   const objets = source ? source.propres.filter((id) => m.racine.occurrences[id]) : [];
-  const c = copierObjets(m, objets);
-  if (!c) return refus("objet");
+  const o = copierObjets(m, objets);
+  const c = o && copierLocaux(o.modele, source ? locauxPropres(m, source) : []);
+  if (!o || !c) return refus("objet");
   let id = "";
   const modele = modifierAnnotations(c.modele, (a, nouvelId) => {
     id = nouvelId("v");
     for (const v of Object.values(a.variantes)) if (v.active) a.variantes[v.id] = { id: v.id, nom: v.nom, propres: v.propres, masques: v.masques };
-    a.variantes[id] = { id, nom: nom.trim(), propres: c.copies, masques: source ? [...source.masques] : [], active: true };
+    a.variantes[id] = { id, nom: nom.trim(), propres: [...o.copies, ...c.faces], masques: source ? [...source.masques] : [], active: true };
   }).modele;
-  return { ok: true, modele, id };
+  return { ok: true, modele: partagerContours(m, modele), id };
 }
 
 /** Rend active la variante donnée, ou la base (`null`) : un pas d'annulation. */
@@ -198,7 +255,8 @@ export function apercuRetenir(m: Modele, id: Id): { readonly ajoutees: number; r
 
 /**
  * Retenir dans la base (un pas, après aperçu et accord) : les entités propres de la variante deviennent communes, les
- * objets qu'elle masque sont effacés ; la variante disparaît, les autres restent (sans les objets effacés).
+ * objets qu'elle masque sont effacés ; la variante disparaît, les autres restent (sans les objets effacés). Une autre
+ * variante qui a déjà son local à la même place garde le sien : le local retenu y est masqué, jamais compté en double.
  */
 export function retenirVariante(m: Modele, id: Id): ResultatVariante {
   const v = m.annotations?.variantes?.[id];
@@ -206,10 +264,13 @@ export function retenirVariante(m: Modele, id: Id): ResultatVariante {
   const effaces = v.masques.filter((x) => m.racine.occurrences[x] || m.racine.faces[x]);
   const sans = effacerAvecLocaux(m, effaces);
   const parti = new Set(effaces);
+  const retenus = locauxPropres(m, v).map((l) => l.face);
   const modele = modifierAnnotations(sans, (a) => {
     delete a.variantes[id];
     for (const autre of Object.values(a.variantes)) {
-      if (autre.masques.some((x) => parti.has(x))) a.variantes[autre.id] = { ...autre, masques: autre.masques.filter((x) => !parti.has(x)) };
+      const siens = locauxPropres(m, autre).map((l) => l.face);
+      const doubles = retenus.filter((f) => siens.some((s) => surfaceCommune(m, f, s) > AIRE_COMMUNE_MIN));
+      if (doubles.length > 0 || autre.masques.some((x) => parti.has(x))) a.variantes[autre.id] = { ...autre, masques: [...autre.masques.filter((x) => !parti.has(x)), ...doubles] };
     }
   }).modele;
   return { ok: true, modele, id };
