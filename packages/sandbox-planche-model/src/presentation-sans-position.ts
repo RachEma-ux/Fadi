@@ -16,7 +16,7 @@
  * Les octets d'un objet retiré n'y sont plus. Les noms techniques, que le lecteur n'affiche pas, sont laissés, ainsi que
  * la direction du soleil, calculée depuis l'Emplacement (le lecteur montre alors un ciel neutre).
  */
-import { type CopieRefusee, ELOIGNEMENT_MAX, enBase64, enDegres, MARQUE_SITUES, masquer, type ObjetSitue, texteSitue, tropImbrique } from "./copie-sans-position.js";
+import { type CopieRefusee, coupleDouteux, ELOIGNEMENT_MAX, enBase64, enDegres, MARQUE_SITUES, masquer, type ObjetSitue, texteSitue, tropImbrique } from "./copie-sans-position.js";
 import { type SonPlan, TAILLE_SON_MAX } from "./presentation.js";
 import { sonSansMetadonnees } from "./son-sans-metadonnees.js";
 import { decoderBase64 } from "./formats-3d.js";
@@ -30,6 +30,9 @@ export interface PresentationLue {
   readonly sons: PublicationPresentation["sons"];
 }
 export type PresentationSansPosition = ({ readonly ok: true; /** Noms des sons laissés de côté, pour l'auteur seulement. */ readonly sonsRetires: readonly string[]; /** Voir `CopieSansPosition`. */ readonly facesRetirees: number } & PresentationLue) | CopieRefusee;
+
+/** Une présentation ne déclare aucun lieu auquel comparer ses textes : un couple de nombres qui pourrait en être un est refusé. */
+const textePlace = (t: string): boolean => texteSitue(t) || coupleDouteux(t);
 
 type Json = Record<string, unknown>;
 const objet = (v: unknown): Json => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Json) : {});
@@ -147,7 +150,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
     }
   };
   const texte = (genre: ObjetSitue["genre"], v: unknown) => {
-    if (typeof v === "string" && texteSitue(v)) objets.push({ genre, texte: masquer(v) });
+    if (typeof v === "string" && textePlace(v)) objets.push({ genre, texte: masquer(v) });
   };
   const noeud = (i: number, pose: readonly number[], chemin: ReadonlySet<number>): number | null => {
     const n = noeudsSource[i];
@@ -164,7 +167,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
     if (loin(place)) eloigne = true;
     const f = objet(extras["fadi"]);
     const etiquette = f["etiquette"] === undefined ? null : garder(objet(f["etiquette"]), ["local", "numero", "nom", "surface", "niveau"]);
-    if (etiquette) for (const k of ["numero", "nom", "niveau"]) texte("local", etiquette[k]);
+    if (etiquette) for (const k of ["local", "numero", "nom", "surface", "niveau"]) texte("local", etiquette[k]);
     if (typeof n["mesh"] === "number") mesurer(n["mesh"], monde);
     const sortie: Json = {
       ...garder(n, ["camera"]),
@@ -230,8 +233,8 @@ function copier(p: PresentationLue): PresentationSansPosition {
   if (!complete.ok) return complete;
   const allegee = filtrerScene(p.scenes.allegee);
   if (!allegee.ok) return allegee;
-  const objets = [...(texteSitue(p.nom) ? [{ genre: "presentation" as const, texte: masquer(p.nom) }] : []), ...complete.objets,
-    ...Object.values(p.sons).filter((s) => [s.nom, s.source, s.licence].some((t) => t !== undefined && texteSitue(t))).map((s) => ({ genre: "son" as const, texte: masquer(s.nom) }))];
+  const objets = [...(textePlace(p.nom) ? [{ genre: "presentation" as const, texte: masquer(p.nom) }] : []), ...complete.objets,
+    ...Object.values(p.sons).filter((s) => [s.nom, s.source, s.licence].some((t) => t !== undefined && textePlace(t))).map((s) => ({ genre: "son" as const, texte: masquer(s.nom) }))];
   const uniques = [...new Map([...objets, ...allegee.objets].map((o) => [`${o.genre}|${o.texte}`, o])).values()];
   if (uniques.length) return { ok: false, motif: "texte-coordonnees", objets: uniques };
   const sons = Object.entries(p.sons).map(([cle, s]) => ({ cle, nom: s.nom, montre: sonMontre(s) }));

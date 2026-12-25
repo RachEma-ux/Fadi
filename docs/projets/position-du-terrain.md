@@ -36,7 +36,8 @@ Qui lit la position d'un terrain, et ce que lisent les autres membres.
   auteur. La position n'y est que si l'auteur a coché « Inclure la position du site », et si la Planche, enregistrée avec
   cet emplacement, est rattachée à un projet ou située sur le site d'un projet, avec le droit d'export sur chacun, et au
   moins un site déclaré à cet endroit. Un point de base sans système reconnu, ou des coordonnées écrites, la font refuser.
-  Le lien garde la liste de ces projets : le droit y est relu à chaque ouverture. Un projet reste en cause après le
+  Le lien garde la liste de ces projets : le droit y est relu à chaque ouverture, comme le site
+  déclaré ; sans site ouvert à cet endroit, la position n'est plus servie. Un projet reste en cause après le
   détachement de la Planche, ou après avoir partagé son site, pour elle et pour toute Planche du même compte au même lieu
   (`planches_projets_traces`, migration 0145), même supprimé par une autre personne ; le propre projet supprimé d'un
   compte ne lui retient rien. Tant qu'un compte a une telle Planche liée à un projet fermé pour lui, ses autres dessins ne
@@ -79,6 +80,8 @@ nomme les champs couverts. Un code ou un nom de projet s'y lit en SQL sous `proj
 - Un fichier déjà téléchargé ne peut pas être repris, ni une copie sur un appareil qui ne se reconnecte pas.
 - Un lieu écrit en toutes lettres dans un texte libre (nom du projet, commentaire, note de plan) n'est pas reconnu : seuls
   les nombres d'une position (dans le système de la parcelle ou en degrés), un numéro de titre foncier et les noms de fichiers géographiques le sont.
+- Une présentation ne déclare aucun lieu : deux nombres à virgule sans unité dans un même texte la font refuser, et son
+  auteur écrit l'unité ou change le texte.
 - Une position très arrondie, écrite dans un texte libre, peut y rester. Certaines comparaisons confirment une valeur déjà
   connue, sans en donner une nouvelle.
 - L'orientation du projet reste lue ; les empreintes d'une parcelle permettent d'en confirmer une déjà connue, pas de la
