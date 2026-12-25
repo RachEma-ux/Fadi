@@ -160,6 +160,54 @@ export function objetsNonSolides(m: Modele): Id[] {
     .map((o) => o.id);
 }
 
+/** Un objet ouvert, où qu'il soit : les occurrences traversées depuis la racine (lui compris) et leurs noms, dans le même ordre. */
+export interface SolideOuvert {
+  readonly chemin: readonly Id[];
+  readonly noms: readonly string[];
+}
+
+/**
+ * (CAP-047) Objets ouverts à toute profondeur : chaque occurrence dont la définition porte ses propres faces sans être un
+ * solide fermé (`estSolide`), avec son chemin depuis la racine. Un groupe qui ne contient que des objets n'est pas signalé
+ * lui-même : c'est son contenu qui l'est. Comme pour `estSolide`, un objet qui porte à la fois des faces et d'autres objets
+ * n'est pas un solide. Une définition posée deux fois donne deux lignes. Seules les branches qui mènent à un objet ouvert
+ * sont descendues, et une définition déjà traversée sur le chemin n'est pas reprise (garde contre les cycles).
+ */
+export function solidesOuvertsProfonds(m: Modele): SolideOuvert[] {
+  const ouvertes = new Set<Id>();
+  const vues = new Set<Id>();
+  for (const c of [m.racine, ...Object.values(m.definitions).map((d) => d.contenu)]) {
+    for (const o of Object.values(c.occurrences)) {
+      const d = m.definitions[o.definition];
+      if (!d || vues.has(d.id)) continue;
+      vues.add(d.id);
+      if (Object.keys(d.contenu.faces).length > 0 && !estSolide(m, o.id)) ouvertes.add(d.id);
+    }
+  }
+  // Définitions qui mènent à un objet ouvert : les ouvertes, puis tout ce qui les contient.
+  const utiles = new Set(ouvertes);
+  for (let change = utiles.size > 0; change; ) {
+    change = false;
+    for (const d of Object.values(m.definitions)) {
+      if (utiles.has(d.id) || !Object.values(d.contenu.occurrences).some((o) => utiles.has(o.definition))) continue;
+      utiles.add(d.id);
+      change = true;
+    }
+  }
+  const liste: SolideOuvert[] = [];
+  const parcourir = (c: Contexte, chemin: readonly Id[], noms: readonly string[], traversees: ReadonlySet<Id>): void => {
+    for (const o of Object.values(c.occurrences)) {
+      const d = m.definitions[o.definition];
+      if (!d || !utiles.has(d.id) || traversees.has(d.id)) continue;
+      const ici = { chemin: [...chemin, o.id], noms: [...noms, o.nom ?? d.nom] };
+      if (ouvertes.has(d.id)) liste.push(ici);
+      parcourir(d.contenu, ici.chemin, ici.noms, new Set(traversees).add(d.id));
+    }
+  };
+  parcourir(m.racine, [], [], new Set());
+  return liste;
+}
+
 /** Rien à nettoyer pour ces choix. */
 export function rienANettoyer(r: RapportControle, choix: ChoixNettoyage): boolean {
   return POINTS_NETTOYAGE.every((p) => !choix[p] || r[p] === 0);

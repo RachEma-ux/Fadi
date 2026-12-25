@@ -1,7 +1,7 @@
 /** Extension « Contrôle et nettoyage » : relevé sans modification, nettoyage choisi, objets verrouillés respectés. */
 import { describe, expect, it } from "vitest";
-import { CHOIX_NETTOYAGE_DEFAUT, aretesIsolees, controlerModele, nettoyerModele, objetsNonSolides, rienANettoyer } from "./controle.js";
-import { type Modele, ajouterRectangle, ajouterSegment, contexte, copier, grouper, grouperVide, modeleVide, modifierAnnotations, peindreFaces, pousserTirer, verrouillerOccurrences } from "./geometrie-libre.js";
+import { CHOIX_NETTOYAGE_DEFAUT, aretesIsolees, controlerModele, nettoyerModele, objetsNonSolides, rienANettoyer, solidesOuvertsProfonds } from "./controle.js";
+import { type Id, type Modele, ajouterRectangle, ajouterSegment, contexte, copier, grouper, grouperVide, modeleVide, modifierAnnotations, peindreFaces, pousserTirer, verrouillerOccurrences } from "./geometrie-libre.js";
 import { v3 } from "./vecteur.js";
 
 const TOUT = { objetsVides: true, materiauxInutilises: true, balisesInutilisees: true, aretesIsolees: true };
@@ -98,5 +98,58 @@ describe("Contrôle et nettoyage", () => {
     const r = controlerModele(plat.modele);
     expect([r.objets, r.objetsNonSolides]).toEqual([2, 1]);
     expect(objetsNonSolides(plat.modele)).toEqual([plat.occurrence]);
+  });
+});
+
+/** Un groupe posé en `x` : une boîte fermée, ou une face seule (ouvert). */
+function objet(m: Modele, x: number, ferme: boolean, nom: string): { modele: Modele; occurrence: Id } {
+  const avant = new Set([...Object.keys(m.racine.aretes), ...Object.keys(m.racine.faces)]);
+  let n = ajouterRectangle(m, v3(x, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+  if (ferme) n = pousserTirer(n, Object.keys(n.racine.faces).find((f) => !avant.has(f))!, 1).modele;
+  return grouper(n, [...Object.keys(n.racine.aretes), ...Object.keys(n.racine.faces)].filter((id) => !avant.has(id)), { nom });
+}
+
+describe("Solides ouverts en profondeur (CAP-047)", () => {
+  it("un modèle vide et un modèle tout fermé n'ont rien à signaler", () => {
+    expect(solidesOuvertsProfonds(modeleVide())).toEqual([]);
+    const a = objet(modeleVide(), 0, true, "Boîte");
+    const b = grouper(a.modele, [a.occurrence], { nom: "Bloc" });
+    const c = grouper(b.modele, [b.occurrence], { nom: "Bâtiment" });
+    expect(solidesOuvertsProfonds(c.modele)).toEqual([]);
+  });
+
+  it("un objet ouvert à la racine, puis à deux et trois niveaux : chemin et noms depuis la racine", () => {
+    const a = objet(modeleVide(), 0, false, "Tôle");
+    expect(solidesOuvertsProfonds(a.modele)).toEqual([{ chemin: [a.occurrence], noms: ["Tôle"] }]);
+    // À côté, une boîte fermée : elle n'est jamais signalée, et les groupes qui ne portent que des objets non plus.
+    const f = objet(a.modele, 5, true, "Boîte");
+    const b = grouper(f.modele, [a.occurrence, f.occurrence], { nom: "Bloc" });
+    expect(solidesOuvertsProfonds(b.modele)).toEqual([{ chemin: [b.occurrence, a.occurrence], noms: ["Bloc", "Tôle"] }]);
+    const c = grouper(b.modele, [b.occurrence], { nom: "Bâtiment" });
+    expect(solidesOuvertsProfonds(c.modele)).toEqual([{ chemin: [c.occurrence, b.occurrence, a.occurrence], noms: ["Bâtiment", "Bloc", "Tôle"] }]);
+    // Les résultats existants ne changent pas : la racine seule.
+    expect(objetsNonSolides(c.modele)).toEqual([c.occurrence]);
+    expect(controlerModele(c.modele)).toMatchObject({ objets: 1, objetsNonSolides: 1 });
+  });
+
+  it("deux occurrences d'une même définition : une ligne par occurrence, chacune avec son chemin", () => {
+    const a = objet(modeleVide(), 0, false, "Tôle");
+    const b = grouper(a.modele, [a.occurrence], { nom: "Bloc" });
+    // Deuxième occurrence de la même définition, écrite dans le modèle.
+    const o = b.modele.racine.occurrences[b.occurrence]!;
+    const m: Modele = { ...b.modele, racine: { ...b.modele.racine, occurrences: { ...b.modele.racine.occurrences, bis: { ...o, id: "bis", nom: "Bloc bis" } } } };
+    expect(solidesOuvertsProfonds(m)).toEqual([
+      { chemin: [b.occurrence, a.occurrence], noms: ["Bloc", "Tôle"] },
+      { chemin: ["bis", a.occurrence], noms: ["Bloc bis", "Tôle"] },
+    ]);
+  });
+
+  it("une définition qui se contient elle-même ne boucle pas : l'objet ouvert est rendu une fois", () => {
+    const a = objet(modeleVide(), 0, false, "Tôle");
+    const b = grouper(a.modele, [a.occurrence], { nom: "Bloc" });
+    const o = b.modele.racine.occurrences[b.occurrence]!;
+    const d = b.modele.definitions[o.definition]!;
+    const boucle: Modele = { ...b.modele, definitions: { ...b.modele.definitions, [d.id]: { ...d, contenu: { ...d.contenu, occurrences: { ...d.contenu.occurrences, retour: { ...o, id: "retour" } } } } } };
+    expect(solidesOuvertsProfonds(boucle)).toEqual([{ chemin: [b.occurrence, a.occurrence], noms: ["Bloc", "Tôle"] }]);
   });
 });
