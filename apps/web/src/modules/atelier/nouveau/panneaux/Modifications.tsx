@@ -6,7 +6,7 @@
  */
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { champsEnConflit, interferences, reprendreChamps, type ChampEnConflit, type Commande, type Enveloppe, type Interference, type LotEnAttente, type ModeleAtelier, type TypeProbleme, accord } from "@parcours/atelier-model";
+import { champsEnConflit, interferences, nomSaisi, reprendreChamps, type ChampEnConflit, type Commande, type Enveloppe, type Interference, type LotEnAttente, type ModeleAtelier, type TypeProbleme, accord } from "@parcours/atelier-model";
 import { libelleChamp, uniteDe, valeurLisible, volumeEcrit } from "./libelles-champs";
 import { api, type ProjectComment } from "../../../../lib/api";
 import { useProjectAccess } from "../../../../lib/access";
@@ -14,7 +14,7 @@ import { declenche, propsRaccourci } from "../../../collaboration/commandes-coll
 import { IconeCollaboration, RaccourciCollaboration } from "../../../collaboration/IconeCollaboration";
 import type { InstantaneClient } from "../../bus/atelier-client";
 import { LOCALE } from "../../../../lib/i18n";
-import { texteLisible } from "../../../../lib/noms-lisibles";
+import { MotifRefus, NomObjet } from "../../../../components/NomObjet";
 import { viderSiInchange } from "../../../../lib/saisie-gardee";
 import { repriseDuLot } from "./modification/reprise";
 
@@ -77,7 +77,7 @@ export function Modifications({ projectId, instantane, readOnly, onDecider, onAl
               <span className="lot-etat">{ETATS_LOT[l.etat] ?? l.etat}</span>
               {(l.etat === "conflit" || l.etat === "refuse") && (
                 <>
-                  {l.detail && typeof l.detail["message"] === "string" && <span className="lot-detail">{texteLisible(l.detail["message"])}</span>}
+                  {l.detail && typeof l.detail["message"] === "string" && <span className="lot-detail"><MotifRefus nomDe={(id) => nomDans(etat, id)} message={l.detail["message"]} /></span>}
                   <span className="lot-actions">
                     {l.etat === "conflit" && !(onReprendreFiche && repriseDuLot(etat, l)) && <button type="button" disabled={readOnly} onClick={() => onDecider(l.enveloppe.requestId, "rejouer")}>Rejouer sur la version actuelle</button>}
                     <button type="button" disabled={readOnly} onClick={() => onDecider(l.enveloppe.requestId, "abandonner")}>Abandonner</button>
@@ -275,6 +275,8 @@ function ControleInterferences({ etat, onAller }: { etat: ModeleAtelier; onAller
   );
 }
 
+const nomDans = (etat: ModeleAtelier, id: string): string | null => { const o = etat.objets[id]; return o ? nomSaisi(o) : null; };
+
 /** Une valeur en présence, dans la langue de l'inspecteur ; un champ absent d'un côté se voit comme tel. */
 const valeurDe = (classe: string, c: ChampEnConflit, v: unknown, params: Record<string, unknown>) =>
   v === undefined ? "—" : v === null ? "non renseigné" : <>{valeurLisible(classe, c.champ, v)}{typeof v === "number" ? ` ${uniteDe(classe, c.champ, params)}`.trimEnd() : ""}</>;
@@ -300,7 +302,7 @@ function ResolutionChamps({ etat, enveloppe, onReprendre }: { etat: ModeleAtelie
           <li key={c.cle} data-champ-conflit={c.cle}>
             <label className="case">
               <input type="checkbox" disabled={!c.objetPresent} checked={actifs.has(c.cle)} onChange={(e) => { const n = new Set(actifs); if (e.target.checked) n.add(c.cle); else n.delete(c.cle); setChoisis(n); }} />
-              <span translate="no">{c.objetId}</span> · <span>{`${libelleChamp(classeDe(c), c.champ)} : le mien`}</span> {valeurDe(classeDe(c), c, c.mien, paramsDe(c))}, actuel {c.objetPresent ? valeurDe(classeDe(c), c, c.serveur, paramsDe(c)) : "objet supprimé"}
+              <NomObjet id={c.objetId} nom={nomDans(etat, c.objetId)} /> · <span>{`${libelleChamp(classeDe(c), c.champ)} : le mien`}</span> {valeurDe(classeDe(c), c, c.mien, paramsDe(c))}, actuel {c.objetPresent ? valeurDe(classeDe(c), c, c.serveur, paramsDe(c)) : "objet supprimé"}
               {!c.applicable && c.objetPresent && <span className="nav-detail"> — ne s'applique plus</span>}
             </label>
           </li>

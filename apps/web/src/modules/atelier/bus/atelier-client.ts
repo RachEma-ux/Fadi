@@ -22,6 +22,7 @@ import {
   empreinteObjet,
   ErreurCommande,
   modeleVide,
+  nomSaisi,
   rejouerLots,
   type Commande,
   type Effets,
@@ -100,6 +101,8 @@ export class AtelierClient {
     return () => this.ecouteurs.delete(fn);
   };
   getSnapshot = (): InstantaneClient => this.instantane;
+  /** Nom saisi d'un objet du modèle ouvert ; null : sans nom, ou absent. */
+  nomObjet(id: string): string | null { const o = this.instantane.etat.objets[id]; return o ? nomSaisi(o) : null; }
   setReadOnly(readOnly: boolean): void { if (this.instantane.readOnly !== readOnly) this.emettre({ readOnly }); }
 
   private emettre(patch: Partial<InstantaneClient>): void {

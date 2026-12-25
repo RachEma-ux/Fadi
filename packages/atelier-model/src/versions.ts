@@ -105,6 +105,8 @@ export function commandeRestaurerVers(courant: ModeleAtelier, cible: ModeleAteli
 
 export interface ObjetCompare {
   id: string;
+  /** Nom ou repère saisi ; absent quand l'objet n'en a pas. */
+  nom?: string;
   classe: string;
   niveauId: string | null;
 }
@@ -174,7 +176,16 @@ function comparerGenre(a: ModeleAtelier, b: ModeleAtelier, genre: GenreCompare):
   };
 }
 
-const resume = (o: OccurrenceQuelconque): ObjetCompare => ({ id: o.id, classe: o.classe, niveauId: o.niveauId });
+/** Nom sous lequel l'écran montre un objet : son nom, sinon son repère ; null quand il n'en a pas. */
+export function nomSaisi(o: OccurrenceQuelconque): string | null {
+  const p = o.params as unknown as { nom?: unknown; repere?: unknown };
+  return [p.nom, p.repere].map((x) => (typeof x === "string" ? x.trim() : "")).find(Boolean) ?? null;
+}
+
+const resume = (o: OccurrenceQuelconque): ObjetCompare => {
+  const nom = nomSaisi(o);
+  return { id: o.id, ...(nom ? { nom } : {}), classe: o.classe, niveauId: o.niveauId };
+};
 
 /** Différences de `a` (avant) à `b` (après). */
 export function comparerModeles(a: ModeleAtelier, b: ModeleAtelier): DifferenceModeles {

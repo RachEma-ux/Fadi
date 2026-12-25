@@ -340,6 +340,8 @@ const AJOUTS = {
     "cleReference", "doublonDeReference", "libelleProvenance", "numerosAssemblages", "piecesDeReference", "referencePrise", "sousAssemblagesDe",
     // Accord des noms comptés dans les textes d'interface (`accord.test.ts`), sans effet sur le modèle.
     "accord",
+    // Nom saisi d'un objet dans la comparaison de versions et les conflits (X-416).
+    "nomSaisi",
     // Miroir par un plan (X-071) et contour de dalle qui cache une trémie (PL2-013).
     "analyserMiroirPlan",
     "planDeSymetrie",

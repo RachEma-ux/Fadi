@@ -19,7 +19,8 @@ import { api, ApiError, type AtelierFusionEssai, type AtelierMiseAJourEssai } fr
 import type { AtelierClient } from "../../bus/atelier-client";
 import { libelleChamp, libelleClasse } from "./libelles-champs";
 import { etatUi } from "../etat-ui";
-import { citer, LANGUE, LOCALE } from "../../../../lib/i18n";
+import { citer, LOCALE } from "../../../../lib/i18n";
+import { DEUX_POINTS, NomObjet } from "../../../../components/NomObjet";
 
 export interface PropsVersions {
   projectId: string;
@@ -65,7 +66,6 @@ const ACTIONS = [
 ] as const;
 
 /** En anglais, les deux-points suivent le mot sans espace. */
-const DEUX_POINTS = LANGUE === "en" ? ":" : "\u00a0:";
 
 /** Lignes ajoutées par clic : une comparaison peut nommer des milliers d'objets, les poser d'un coup figerait l'écran. */
 const TRANCHE = 500;
@@ -130,7 +130,7 @@ function ResumeDifference({ d, etat, libelle }: { d: DifferenceModeles; etat: Mo
             <ListeBornee liste={d.modifies}>
               {(o) => (
                 <li key={o.id}>
-                  <span translate="no">{o.id}</span> <span className="nav-detail"><span>{libelleClasse(o.classe)}</span> · {o.champs.map((c, i) => <Fragment key={c}>{i > 0 && ", "}<span>{libelleChamp(o.classe, c)}</span></Fragment>)}</span>
+                  <NomObjet id={o.id} nom={o.nom} /> <span className="nav-detail"><span>{libelleClasse(o.classe)}</span> · {o.champs.map((c, i) => <Fragment key={c}>{i > 0 && ", "}<span>{libelleChamp(o.classe, c)}</span></Fragment>)}</span>
                 </li>
               )}
             </ListeBornee>
@@ -144,7 +144,7 @@ function ResumeDifference({ d, etat, libelle }: { d: DifferenceModeles; etat: Mo
             <ListeBornee liste={d.supprimes}>
               {(o) => (
                 <li key={o.id}>
-                  <span translate="no">{o.id}</span> <span className="nav-detail">{libelleClasse(o.classe)}</span>
+                  <NomObjet id={o.id} nom={o.nom} /> <span className="nav-detail">{libelleClasse(o.classe)}</span>
                 </li>
               )}
             </ListeBornee>

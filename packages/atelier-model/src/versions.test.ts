@@ -121,6 +121,8 @@ describe("révisions et versions (DA-21-04)", () => {
     const d = comparerModeles(h.etats[1]!, h.etat);
     expect(d.ajoutes.map((o) => o.id)).toEqual(["m3"]);
     expect(d.supprimes.map((o) => o.id)).toEqual(["m2"]);
+    const nomme = historique(modeleVide(), [[NIVEAU, { ...mur("m1", 0), params: { ...mur("m1", 0).params, nom: " Refend " } }]]).etat;
+    expect(comparerModeles(nomme, modeleVide()).supprimes).toEqual([{ id: "m1", nom: "Refend", classe: "mur", niveauId: "rdc" }]);
     expect(d.modifies).toEqual([{ id: "m1", classe: "mur", niveauId: "rdc", champs: ["epaisseur"] }]);
     expect(d.niveaux.ajoutes).toEqual(["r1"]);
     expect(d.identiques).toBe(false);
