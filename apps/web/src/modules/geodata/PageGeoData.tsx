@@ -16,7 +16,7 @@ import { Link, useLocation } from "react-router-dom";
 import { cheminOnglet, ongletDeChemin, ONGLETS_GEODATA, type OngletGeoData, type PaysTerritorial, type CleIndicateur, cleIndicateur, indicateurPourCle, unionIndicateurs, niveauxDeSelection, niveauxDuPoint, rangPourClics, ancetresDe, DELAI_CLICS_MS, combinerFiltres, COMPOSITION_INITIALE, couleurCategorie, filtresNiveaux, type CoucheNiveau, type EtapeNiveau, type Parents, type RangAdministratif, lireValeur, valeursEtiquettes, lireAdresseVue, ecrireAdresseVue, sansPosition, type Camera, type EtatAdresse, syntheseCouche, fondBascule, regrouperCatalogue, type Composition, type FiltreCouche, type StyleCouche, type ValeurIndicateur, type EntreeLegende, legendeLue, type LegendeLue, type ClassificationLue, assemblerLectureSite, constituerReferenceSite, type Reponse, contoursPerimetres, geojsonSite, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type DecoupageRecu, type IndicateurRecu, type CarteRecue, type RangementRecu, type Fond, type CoucheRecue, type EspaceRecu, type FicheRecue, type ResultatRecherche, type ExportRecu } from "./client";
 import { colorationIndicateur, basculerTheme, etatTheme, sansColorationThematique, ajouterCouche, basculerRegroupement, basculerTousRegroupements, regroupementsTousActifs, basculerEtiquettes, basculerToutesEtiquettes, basculerVisibilite, etiquettesToutesAffichees, definirFiltre, definirOpacite, definirStyle, deplacerCouche, etatDepuis, LIBELLES_ENREGISTREMENT, retirerCouche, type Categorie, type EtatEnregistrement } from "./composition-ops";
-import { webglDisponible, type EtatCouche, type MoteurCarte, type ObjetDesigne, type OutilCarte } from "./carte/moteur";
+import { webglDisponible, type AffichageTerrain, type EtatCouche, type MoteurCarte, type ObjetDesigne, type OutilCarte } from "./carte/moteur";
 import { FicheValeur, LegendeIndicateur, PanneauCatalogue, PanneauCouches, PanneauLegende, TableAttributs } from "./panneaux/consultation";
 import { ChevronPli } from "./panneaux/ChevronPli";
 import { LegendeOsm, RubriqueContexteOsm } from "./panneaux/ContexteOsm";
@@ -46,6 +46,7 @@ import { AdministrationVersions } from "./panneaux/AdministrationVersions";
 import { GabaritsContexte } from "./panneaux/GabaritsContexte";
 import { TableauDeBord, type ZoneCarte } from "./panneaux/TableauDeBord";
 import { SourcePanel, type PresentationCarteSource } from "./panneaux/SourcePanel";
+import type { LigneTracee } from "./panneaux/source/ModeProfil";
 import { compositionModeCarte } from "./panneaux/source/ModeCarte";
 import { contexte as textesContexte } from "./panneaux/source/messages";
 import { ContexteTerritorial } from "./panneaux/source/ContexteTerritorial";
@@ -118,6 +119,12 @@ function empriseGeometrie(g: { type: string; coordinates: unknown }): [number, n
 const ZOOM_POINT = 17;
 
 const ID_COLORGRAM = "gd-colorgram";
+
+/** Affichage du terrain quand le panneau Terrain n'a rien ouvert : aucun relief dessiné, seule la ligne du profil de Source. */
+const TERRAIN_SANS_RELIEF: AffichageTerrain = {
+  versionId: null, altitude: { visible: false, opacite: 1, plage: null }, pente: { visible: false, opacite: 1 }, orientation: { visible: false, opacite: 1, penteMin: null },
+  ombrage: { visible: false, opacite: 1 }, courbes: { visible: false, equidistance: null }, couvertures: null, repere: null, profil: null, attribution: null,
+};
 
 export function PageGeoData({ colorgram: colorgramInjecte }: {
   /** Hôte injecté (tests) ; sinon le panneau est branché sur la persistance CG-C (`useColorgram`, lot CG-B). */
@@ -460,6 +467,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // Mode Carte de Source (SRC-5b) : les versions retenues consultables s'ajoutent à la composition de RENDU seulement ;
   // la composition native (enregistrée) ne change pas et les retrouve sans elles en quittant Source.
   const [presentationSource, setPresentationSource] = useState<PresentationCarteSource | null>(null);
+  const [ligneProfilSource, setLigneProfilSource] = useState<LigneTracee | null>(null);
   useEffect(() => { if (presentationSource) connaitre([...presentationSource.couches]); }, [presentationSource, connaitre]);
   const compositionAffichee = useMemo(() => {
     const native = { ...composition, couches: composition.couches.filter((k) => !disponibilite[k.coucheId] || disponibilite[k.coucheId]!.etat === "disponible") };
@@ -853,7 +861,18 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     moteur.current?.appliquer(compositionAffichee, fond, { valeurs, categories: couleursCategories, rangs, rasters, filtres: filtresAffiches, selection, zones: zonesGeo, attributions, valeursAffichees, couleursIndicateur, colorgram: peinturesColorgram, zoneColorgram: zoneActive?.id ?? null });
   }, [compositionAffichee, fond, valeurs, couleursCategories, rangs, rasters, filtresAffiches, selection, zonesGeo, attributions, valeursAffichees, couleursIndicateur, peinturesColorgram, zoneActive?.id, generation]);
   useEffect(() => { moteur.current?.definirOutil(outil); setTrace(null); setTracePret(null); }, [outil, generation]);
-  useEffect(() => { moteur.current?.afficherTerrain(terrain.affichage); }, [terrain.affichage, generation]);
+  // Ligne du profil ouvert dans Source (C05-220) : montrée sur la carte de cet onglet, à la place d'une ligne de Terrain.
+  // Un profil tracé arrête le globe et cadre sa ligne : au zoom du globe, elle serait invisible.
+  const montrerLigneProfil = useCallback((ligne: LigneTracee | null) => {
+    setLigneProfilSource(ligne);
+    const emprise = ligne && empriseDe([ligne.map(([lon, lat]) => [lon, lat])]);
+    if (!emprise) return;
+    setRotationSource(false);
+    moteur.current?.allerA({ emprise, zoomMax: 16 });
+  }, []);
+  const affichageTerrain = useMemo(() => ongletPage === "source" && ligneProfilSource ? { ...(terrain.affichage ?? TERRAIN_SANS_RELIEF), profil: ligneProfilSource } : terrain.affichage,
+    [ongletPage, ligneProfilSource, terrain.affichage]);
+  useEffect(() => { moteur.current?.afficherTerrain(affichageTerrain); }, [affichageTerrain, generation]);
 
   compositionCourante.current = composition;
   const carteCourante = useRef(carte);
@@ -1950,7 +1969,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             onNavigation={() => basculerPanneauMini("navigation", true)}
             onCadrer={emprise => { setRotationSource(false); moteur.current?.allerA({ emprise }); }} />}
           couches={catalogue} erreurCatalogue={erreurCatalogue} territoire={zoneCarte?.nom ?? paysListe?.find((p) => p.code === paysCourant)?.nom ?? paysCourant ?? null} zone={paysCourant ? { pays: zoneCarte?.pays ?? paysCourant, code: zoneCarte?.code ?? null, rang: zoneCarte?.rang ?? null } : null} onEmprises={setEmpriseSource} onRechargerCatalogue={chargerCatalogue}
-          carteDisponible={etatMoteur.cas === "pret"} couchesNatives={composition.couches} onPresentationCarte={setPresentationSource} onCentrer={(c) => { const e = empriseDe(c.emprise?.coordinates); if (e) { setRotationSource(false); setEmpriseSource([c.emprise]); moteur.current?.allerA({ emprise: e }); } }} />}
+          carteDisponible={etatMoteur.cas === "pret"} couchesNatives={composition.couches} onPresentationCarte={setPresentationSource} onLigneProfil={montrerLigneProfil} onCentrer={(c) => { const e = empriseDe(c.emprise?.coordinates); if (e) { setRotationSource(false); setEmpriseSource([c.emprise]); moteur.current?.allerA({ emprise: e }); } }} />}
         <BarreBas carteSeule={!panneauOuvert && !volet && !colorgramOuvert} rechercheOuverte={rechercheOuverte} couchesOuvertes={panneauOuvert && onglet === "couches"}
           enregistrementImpossible={enregistrementImpossible} enregistrementLibelle="Enregistrer"
           onCarte={afficherCarteSeule} onChercher={() => basculerRecherche(!rechercheOuverte)} onCouches={basculerCouches} onEnregistrer={() => void enregistrer()} />

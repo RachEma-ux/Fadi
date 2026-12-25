@@ -23,7 +23,7 @@
 .geodata-page .gd-source-relief-legende { margin-top: 10px; font-size: 13px; overflow-wrap: anywhere; }
 .geodata-page .gd-source-relief-legende p { margin: 0 0 6px; }
 .geodata-page .gd-source-relief-legende dl,
-.geodata-page [data-gd-source-profil] dl { display: block; margin: 0; }
+.geodata-page .gd-source-panel .gd-source-profil dl { display: block; margin: 0; }
 .geodata-page .gd-source-relief-legende dl > div { display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); gap: 8px; padding: 4px 0; border-top: 1px solid var(--gd-ligne); }
 .geodata-page .gd-source-relief-legende dt { color: var(--muted); }
 .geodata-page .gd-source-relief-legende dd { margin: 0; }
@@ -33,3 +33,12 @@
 .geodata-page .gd-source-contexte-theme input[type="checkbox"] { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--gd-accent); }
 .geodata-page .gd-source-contexte-theme i { width: 14px; height: 14px; border: 1px solid var(--gd-encre); border-radius: 3px; }
 .geodata-page .gd-source-contexte-theme ul { margin: 4px 0 0; }
+.geodata-page .gd-source-profil,
+.geodata-page .gd-source-profil form { display: grid; gap: 8px; }
+.geodata-page .gd-source-profil :is(select, textarea) { width: 100%; min-height: 44px; font-size: 16px; }
+.geodata-page .gd-source-profil button { justify-self: start; min-height: 44px; }
+.geodata-page .gd-source-profil h4 { margin: 8px 0 0; font-size: 14px; }
+.geodata-page .gd-source-profil .gd-terrain-sources { font-size: 13px; }
+.geodata-page .gd-source-profil .gd-terrain-ligne-source { padding: 3px 0; }
+.geodata-page .gd-source-profil .gd-source-relief-reglages { padding: 0; }
+.geodata-page .gd-source-profil-ecartes .gd-jeu-sommaire { align-items: center; min-height: 44px; }

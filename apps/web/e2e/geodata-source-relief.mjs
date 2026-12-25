@@ -35,6 +35,10 @@ const EMPREINTE = "a".repeat(64), TITRE = "Relief synthétique de recette";
 const droits = lireDroits({ consultation: "autorise", calcul: "autorise" });
 const verticale = { statut: "declaree", code: null, libelle: "Référence de recette", origine: "fichier", source: "recette" };
 const ouvert = { etat: "ouvert", versionId: "relief-recette", empreinte: EMPREINTE, produit: "MNT", titre: TITRE, emprise: [0.5, 0.5, 1.5, 1.5] };
+/** Le même relief dans la liste des reliefs publiés, avec l'empreinte de son fichier. */
+const jeu = { versionId: ouvert.versionId, cle: ouvert.versionId, titre: TITRE, produit: "MNT", niveau: "leve-local", etiquette: null, empreinte: EMPREINTE, acces: "local", droits,
+  pas: { metres: 5, declare: { valeur: 5, unite: "m" } }, unite: "m", referenceVerticale: verticale, qualite: { etat: "non-evaluee", rmsez: null, p95: null, n: 0 }, precisionDeclaree: null,
+  date: null, publieeLe: "2026-12-25", attribution: "Recette, aucune donnée réelle", licence: { nom: "Recette", url: null }, couverture: null, plageAltitude: null, courbes: { equidistanceMinimale: 10, calculees: [] } };
 const ferme = { etat: "ferme", motif: "relief-retire", motifRetrait: null, titre: TITRE };
 const polygone = { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] };
 
@@ -91,6 +95,7 @@ async function ouvrir(navigateur, langue, largeur, { sansGpu = false, relief = o
     if (url.origin === origine && url.pathname === "/") return route.fulfill({ contentType: "text/html", body: `<!doctype html><html lang="${langue}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="app"></div></html>` });
     if (url.origin === origine && url.pathname.startsWith(api)) {
       const cle = url.pathname.slice(api.length) + url.search;
+      if (cle.startsWith("terrain/jeux?")) return route.fulfill({ json: { jeux: relief.etat === "ouvert" && url.searchParams.get("produit") === "MNT" ? [jeu] : [] } });
       const terrain = /^terrain\/(surface|contexte|profil)$/.exec(cle)?.[1];
       if (terrain && r.method() === "POST") {
         const corps = r.postDataJSON(); appels[terrain].push(corps);
@@ -182,12 +187,17 @@ try {
       ok(s.appels.surface.length === 2, "Rouvrir la vue ne relit pas le relief");
     }
     await page.locator(mode("profil")).click();
+    await page.locator("[data-gd-source-profil-liaison]").waitFor();
+    ok(s.appels.profil.length === 0, "Rien n'est lu avant « Tracer le profil »");
+    await page.locator("[data-gd-source-profil-tracer]").click();
     await page.locator("[data-gd-terrain-profil] path[data-gd-profil-segment]").first().waitFor({ state: "attached" });
     ok(await page.evaluate(() => window.fadiMesuresRelief === undefined), "Quitter la 3D libère la vue");
     const p = s.appels.profil[0];
     ok(p.versionId === "relief-recette" && p.empreinte === EMPREINTE && JSON.stringify(p.ligne) === "[[0.5,0.75],[1,0.75]]", "Le Profil impose le même relief relié", p);
     await page.locator("[data-gd-source-profil-direction]").selectOption("sud-nord");
-    await page.waitForFunction(() => document.querySelector("[data-gd-terrain-profil]"));
+    ok(await page.locator("[data-gd-terrain-profil]").count() === 0, "Changer la ligne retire l'ancien profil");
+    await page.locator("[data-gd-source-profil-tracer]").click();
+    await page.locator("[data-gd-terrain-profil]").waitFor();
     ok(JSON.stringify(s.appels.profil.at(-1).ligne) === "[[0.75,0.5],[0.75,1]]", "La coupe change de direction", s.appels.profil);
     const graphique = await page.locator("[data-gd-terrain-profil]").evaluate((f) => {
       const axe = f.querySelector(".gd-profil-axes").getBoundingClientRect().left, textes = [...f.querySelectorAll("text")].slice(0, 2);

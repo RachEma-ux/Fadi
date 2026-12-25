@@ -6,7 +6,7 @@ import { traductionsIncompletes } from "../../aide-essai-traduction";
 import { ErreurGeoData } from "../../client";
 import { PHRASES_LIEN_FERME } from "../../liens-reliefs";
 import { modeTroisDSource } from "./adaptateur-3d";
-import { contexteTroisD, modeTroisD, motifsModeTroisD, presentationNative } from "./messages";
+import { contexteTroisD, modeTroisD, motifsModeTroisD } from "./messages";
 import { lireContexte, preparerContexte } from "./contexte-source";
 import { ligneCoupe } from "./ModeProfil";
 import { couleursAltitude, maillerSurface } from "./surface-3d";
@@ -134,12 +134,12 @@ describe("PLA-110 — contexte dans la vue", () => {
   });
 });
 
-it("tous les textes du mode 3D et du Profil existent en anglais", () => {
+it("tous les textes du mode 3D existent en anglais", () => {
   const t = new Traducteur(en as Record<string, string>);
   // « Attribution » et « Licence » s'écrivent de même en anglais.
   const { arrets, attribution: _a, licence: _l, ...simples } = modeTroisD;
   expect(traductionsIncompletes((s) => t.traduire(s), [...Object.values(simples), ...Object.values(arrets), ...Object.values(motifsModeTroisD),
     ...Object.values(messagesSurface), "Une cellule lue sur 16",
     ...Object.values(contexteTroisD).flatMap((x) => typeof x === "string" ? [x] : Object.values(x) as string[]), "3 volumes sans hauteur relevée : non évalués, non élevés.",
-    "Référence verticale absente ou différente.", "Aucune altitude attestée à l’ancre.", presentationNative.lireCoupe, "Voir le relief relié en trois dimensions."])).toEqual([]);
+    "Référence verticale absente ou différente.", "Aucune altitude attestée à l’ancre.", "Voir le relief relié en trois dimensions."])).toEqual([]);
 });

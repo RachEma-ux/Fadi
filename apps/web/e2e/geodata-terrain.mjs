@@ -913,6 +913,27 @@ const textesM = [await en.locator("[data-gd-terrain-zoom-minimal]").textContent(
 check("interface anglaise : messages du fond mondial traduits", /Zoom in further/.test(textesM[0]) && /read on demand/.test(textesM[1]) && !textesM.some((t) => FR.test(t)), textesM.join(" | "));
 modeMondial = false;
 
+// C05-220 : la ligne du profil ouvert dans Source est dessinée sur la carte. La couleur de la ligne de profil (#5b3a8c) est
+// relevée dans les ordres de dessin de la carte : relire son image prend plus de 30 s avec le rendu logiciel d'un banc chargé.
+await en.addInitScript(() => {
+  window.__violets = 0;
+  const { uniform4f } = WebGL2RenderingContext.prototype, voulue = [0x5b, 0x3a, 0x8c].map((c) => c / 255);
+  WebGL2RenderingContext.prototype.uniform4f = function (lieu, ...c) {
+    if (voulue.every((v, k) => Math.abs(v - c[k]) < 0.004)) window.__violets++;
+    return uniform4f.call(this, lieu, ...c);
+  };
+});
+await en.goto(`${BASE}/geodata/source#v=7.02,47,14,0`);
+await en.reload();
+await en.locator('[data-gd-presentation-mode="profil"]').click();
+await en.locator("[data-gd-source-profil-points]").fill("7.015 47\n7.025 47");
+await en.waitForTimeout(3000);
+const sansLigne = await en.evaluate(() => window.__violets);
+await en.locator("[data-gd-source-profil-tracer]").click();
+await en.locator("[data-gd-source-profil-resultat]").waitFor();
+const avecLigne = await en.waitForFunction(() => window.__violets > 0, null, { timeout: 60_000 }).then(() => true, () => false);
+check("C05-220 : la ligne du profil de Source est dessinée sur la carte, seulement après le tracé", sansLigne === 0 && avecLigne, `${sansLigne} avant`);
+
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.slice(0, 3).join(" | "));
 await navigateur.close();
 console.log(echecs ? `\n${echecs} échec(s)` : "\nRecette du terrain (TER-05, TER-09) : tout est conforme.");

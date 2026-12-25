@@ -34,7 +34,7 @@ const anglais = {
   "Aucune donnée retenue consultable pour la 3D.": "No retained data is available for 3D.",
   "Aucune surface numérique qualifiée pour les données retenues.": "No qualified digital surface is available for the retained data.",
   "Aucune donnée retenue consultable.": "No selected data can be viewed.",
-  "Lecture native non garantie par le service.": "The service does not guarantee native sampling.",
+  "Aucun relief publié.": "No published relief.",
   "Certaines versions retenues ne sont plus consultables.": "Some selected versions can no longer be viewed.",
 };
 const racineGeoData = "/geodata/api";
@@ -155,6 +155,7 @@ async function installerBanc(contexte, rapport, fixture) {
           assert.equal(url.searchParams.get("usage"), "fond");
           return route.fulfill({ status: 404, json: { error: "non_fournie", message: "Aucune clé MapTiler n'est fournie par la plateforme." } });
         }
+        if (chemin === `${racineGeoData}/terrain/jeux`) return route.fulfill({ json: { jeux: [] } });
         if (Object.hasOwn(reponses, chemin)) return route.fulfill({ json: reponses[chemin] });
         const fichier = resolve(dist, "." + decodeURIComponent(chemin));
         if (fichier.startsWith(dist + sep) && (await stat(fichier).catch(() => null))?.isFile()) {
@@ -793,7 +794,7 @@ async function verifierRetenuesModes({ page, panneau, langue, mobile, fixture, j
     serie: texteMotif("Le panneau Source ne peut pas encore afficher de série temporelle."),
     profil: texteMotif("Le panneau Source ne peut pas encore afficher de profil ou de coupe."),
   };
-  const profilNatif = texteMotif("Lecture native non garantie par le service.");
+  const profilNatif = texteMotif("Aucun relief publié.");
   // SRC-4d : le mode 3D est raccordé ; sans surface numérique qualifiée, il reste indisponible avec son motif.
   const motif3dSansRetenue = texteMotif("Aucune donnée retenue consultable pour la 3D.");
   const motif3d = texteMotif("Aucune surface numérique qualifiée pour les données retenues.");
