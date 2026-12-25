@@ -11234,16 +11234,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const o = brouillonOuvert();
         if (!o) return;
         try {
+          // Relecture du 25.12 : le brouillon est enregistré, l'original s'ouvre avec l'index complet, reçoit le dessin et
+          // l'enregistre ; le brouillon ne quitte l'index qu'ensuite, puis l'appareil, le serveur et ses liens en dernier.
+          // Un serveur qui ne répond pas ne perd rien ; un original illisible rend le brouillon, toujours listé.
+          await ecrire();
           sauvegarde.invalider();
           appliquerApresRef.current = histRef.current.present.modele;
-          // Relecture du 25.12 : l'original reçoit le dessin et l'enregistre d'abord ; le brouillon n'est effacé de
-          // l'appareil qu'ensuite, le serveur et les liens en dernier. Un serveur qui ne répond pas ne perd rien.
           const ouvert = new Promise<void>((fin) => { apresRemplacementRef.current = fin; });
-          await basculerVers(avecCourante(sansPlanche(indexRef.current, o.b.id), o.orig));
+          await basculerVers(avecCourante(indexRef.current, o.orig));
           await ouvert;
-          // Original illisible : le dessin n'y est pas posé, le brouillon reste sur l'appareil.
-          if (appliquerApresRef.current !== null) { appliquerApresRef.current = null; return setMessage(t("planche.brouillon.applique-echec", { nom: o.nom })); }
+          if (appliquerApresRef.current !== null) {
+            appliquerApresRef.current = null;
+            await basculerVers(avecCourante(indexRef.current, o.b.id));
+            return setMessage(t("planche.brouillon.applique-echec", { nom: o.nom }));
+          }
           await ecrire();
+          await poserIndex(sansPlanche(indexRef.current, o.b.id));
           const retrait = await retirer(o.b.id);
           setMessage(retrait === "confirme" ? t("planche.brouillon.applique", { nom: o.nom }) : retrait === "presente" ? t("planche.brouillon.applique-liens-actifs", { nom: o.nom }) : t("planche.brouillon.applique-sans-serveur", { nom: o.nom }));
         } catch (e) {

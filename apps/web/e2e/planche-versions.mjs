@@ -289,6 +289,65 @@ const origine = (await racine.locator("[data-planche-versions-origine]").textCon
 check("Dériver : variante créée depuis le jalon, origine « jalon « Dépôt permis » »", origine.includes("jalon « Dépôt permis »"), origine);
 check("la variante part du modèle du jalon (un objet)", (await occurrences()) === 1 && JSON.stringify((await modele()).racine.occurrences) !== courant);
 
+// Appliquer sans jamais perdre l'accès au brouillon (second avis du 25.12) : écriture de l'original refusée puis page
+// rechargée, original illisible. Le brouillon ne quitte la liste qu'une fois l'original enregistré.
+const magasin = (action, cle, valeur = null) => page.evaluate(async ([action, cle, valeur]) => {
+  for (const { name } of await indexedDB.databases()) {
+    const db = await new Promise((r) => { const q = indexedDB.open(name); q.onsuccess = () => r(q.result); });
+    if (![...db.objectStoreNames].includes("keyValue")) { db.close(); continue; }
+    const st = db.transaction("keyValue", action === "lire" ? "readonly" : "readwrite").objectStore("keyValue");
+    const v = await new Promise((r) => { const q = action === "lire" ? st.get(cle) : st.put(valeur); q.onsuccess = () => r(q.result); });
+    db.close();
+    return v ?? null;
+  }
+  return null;
+}, [action, cle, valeur]);
+const lireIndex = async () => { const v = (await magasin("lire", "sandbox-planches-index"))?.value; return typeof v === "string" ? JSON.parse(v) : v; };
+const cleDoc = (id) => (id === "brouillon" ? "sandbox-planche-brouillon" : `sandbox-planche-brouillon/${id}`);
+const recharger = async () => {
+  await page.reload();
+  await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+  await page.waitForFunction(() => !!window.fadiPlanche);
+  await page.waitForTimeout(2500);
+};
+const origA = (await lireIndex()).courante;
+const erreursAvantIllisible = erreurs.length;
+if ((await panneau("brouillon").count()) === 0) await deuxTemps("Shift+V");
+await racine.locator("[data-planche-brouillon-essayer]").click();
+await racine.locator("[data-planche-brouillon-bandeau]").waitFor({ timeout: 10000 });
+await page.waitForTimeout(500);
+await rectangleGroupe(0.45, 0.7);
+await page.waitForTimeout(900);
+const essaiA = JSON.stringify((await modele()).racine.occurrences);
+const brouillonA = (await lireIndex()).courante;
+await page.evaluate((cle) => {
+  window.__put = IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put = function (v, ...r) { if (v?.key === cle) throw new DOMException("plein", "QuotaExceededError"); return window.__put.call(this, v, ...r); };
+}, cleDoc(origA));
+if ((await panneau("brouillon").count()) === 0) await deuxTemps("Shift+V");
+await racine.locator("[data-planche-brouillon-appliquer]").click();
+await page.waitForTimeout(2500);
+await page.evaluate(() => { IDBObjectStore.prototype.put = window.__put; });
+await recharger();
+const idxA = await lireIndex();
+check("Appliquer, écriture de l'original refusée puis page rechargée : le brouillon reste dans la liste", idxA.planches.some((x) => x.id === brouillonA && x.brouillonDe === origA), JSON.stringify(idxA.planches.map((x) => x.id)));
+await magasin("ecrire", "sandbox-planches-index", { key: "sandbox-planches-index", value: JSON.stringify({ ...idxA, courante: brouillonA }), updatedAt: new Date().toISOString() });
+await recharger();
+await page.waitForFunction((e) => JSON.stringify(window.fadiPlanche.modele().racine.occurrences) === e, essaiA, { timeout: 15000 }).catch(() => undefined);
+check("le brouillon se rouvre avec son dessin et son bandeau", JSON.stringify((await modele()).racine.occurrences) === essaiA && (await racine.locator("[data-planche-brouillon-bandeau]").count()) === 1);
+// Original illisible : rien n'est appliqué, le brouillon est rouvert tel quel.
+const docOrig = await magasin("lire", cleDoc(origA));
+await magasin("ecrire", cleDoc(origA), { ...docOrig, value: "{illisible" });
+if ((await panneau("brouillon").count()) === 0) await deuxTemps("Shift+V");
+await racine.locator("[data-planche-brouillon-appliquer]").click();
+await page.waitForFunction(() => /n'a pas pu être rouvert/.test(document.querySelector("[data-planche-message], .planche-message")?.textContent ?? ""), null, { timeout: 15000 }).catch(() => undefined);
+await page.waitForFunction((e) => JSON.stringify(window.fadiPlanche.modele().racine.occurrences) === e && !!document.querySelector("[data-planche-brouillon-bandeau]"), essaiA, { timeout: 15000 }).catch(() => undefined);
+check("Appliquer, original illisible : le brouillon est rouvert avec son dessin, le message le dit", JSON.stringify((await modele()).racine.occurrences) === essaiA && (await racine.locator("[data-planche-brouillon-bandeau]").count()) === 1 && /n'a pas pu être rouvert/.test(await message()), await message());
+check("Appliquer, original illisible : le brouillon reste dans la liste", (await lireIndex()).planches.some((x) => x.id === brouillonA));
+await magasin("ecrire", cleDoc(origA), docOrig);
+// Seules les erreurs de lecture du document rendu illisible ici sont voulues ; toute autre reste comptée.
+for (let k = erreurs.length - 1; k >= erreursAvantIllisible; k--) if (/JSON|illisible|Unexpected token/.test(erreurs[k])) erreurs.splice(k, 1);
+
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs) {

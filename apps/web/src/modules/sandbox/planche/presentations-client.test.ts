@@ -55,10 +55,12 @@ describe("P.118 bis — liens de présentation d'une Planche", () => {
     // attend que le dessin y soit posé et l'enregistre, puis seulement efface le brouillon (appareil, serveur, liens) ;
     // « Abandonner » rouvre l'original avant de retirer le brouillon.
     const app = planche.slice(planche.indexOf("      appliquer: async () => {"), planche.indexOf("      garder: async () => {"));
-    const ordre = ["await basculerVers(", "await ouvert;", "if (appliquerApresRef.current !== null)", "await ecrire();", "await retirer(o.b.id);", 't("planche.brouillon.applique"'];
-    const positions = ordre.map((x) => app.indexOf(x));
-    expect(positions.every((x) => x > 0)).toBe(true);
-    expect([...positions].sort((x, y) => x - y)).toEqual(positions);
+    // Second avis : le brouillon est enregistré d'abord, l'original s'ouvre avec l'index complet, et le brouillon ne
+    // quitte l'index qu'après l'enregistrement de l'original ; un original illisible rend le brouillon.
+    const ordre = ["await ecrire();", "await basculerVers(avecCourante(indexRef.current, o.orig));", "await ouvert;", "if (appliquerApresRef.current !== null)", "await basculerVers(avecCourante(indexRef.current, o.b.id));", "await ecrire();", "await poserIndex(sansPlanche(indexRef.current, o.b.id));", "await retirer(o.b.id);", 't("planche.brouillon.applique"'];
+    let depuis = 0;
+    for (const x of ordre) { const k = app.indexOf(x, depuis); expect(k, x).toBeGreaterThan(depuis - 1); depuis = k + x.length; }
+    expect(app).not.toContain("sansPlanche(indexRef.current, o.b.id), o.orig)");
     const ab = planche.slice(planche.indexOf("      abandonner: async () => {"));
     expect(ab.indexOf("await basculerVers(")).toBeGreaterThan(0);
     expect(ab.indexOf("await basculerVers(")).toBeLessThan(ab.indexOf("await retirer(o.b.id);"));
