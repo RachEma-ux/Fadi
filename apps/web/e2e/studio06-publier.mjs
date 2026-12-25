@@ -20,7 +20,7 @@ const L = {
     proposee: "Transmission proposée.", enAttente: "En attente de décision", demande: (n) => `Demande ${n}`,
     autonome: "Cette étude n’est rattachée à aucun projet : elle se publie, mais ne se transmet pas.",
     mfa: "La double authentification est obligatoire pour l’administration de la plateforme.", titreNav: "Transmissions Studio 06",
-    approuver: "Approuver", retirer: "Retirer", motif: "Motif (facultatif)", toutes: "Toutes", approuvee: "Approuvée",
+    approuver: "Approuver", retirer: "Retirer", motif: "Motif (obligatoire pour refuser ou retirer)", manquant: "Écrivez le motif avant de refuser ou de retirer.", toutes: "Toutes", approuvee: "Approuvée",
     reference: (pid) => `Projet PRJ-01, étude 1, publication ${pid}, révision 1`, enregistreeDecision: "Décision enregistrée.", refusSource: "Une source du rapport n’est plus disponible ou n’autorise pas l’export : la transmission ne peut pas être approuvée.",
     aucune: "Aucune demande de transmission.",
     suspendue: "Transmission suspendue : export non autorisé pour Prix de recette",
@@ -36,7 +36,7 @@ const L = {
     proposee: "Transmission proposed.", enAttente: "Awaiting decision", demande: (n) => `Request ${n}`,
     autonome: "This study is not attached to a project: it can be published but not transmitted.",
     mfa: null, titreNav: "Studio 06 transmissions",
-    approuver: "Approve", retirer: "Withdraw", motif: "Reason (optional)", toutes: "All", approuvee: "Approved",
+    approuver: "Approve", retirer: "Withdraw", motif: "Reason (required to refuse or withdraw)", manquant: "Enter the reason before refusing or withdrawing.", toutes: "All", approuvee: "Approved",
     reference: (pid) => `Project PRJ-01, study 1, publication ${pid}, revision 1`, enregistreeDecision: "Decision saved.", refusSource: "A report source is no longer available or does not allow export: the transmission cannot be approved.",
     aucune: "No transmission request.",
     suspendue: "Transmission suspended: export not allowed for Prix de recette",
@@ -176,6 +176,7 @@ async function intercepter(context, appels, etat) {
       if (methode === "POST") {
         // Revue B #881 : refus tardif (source retirée entre la lecture et le geste), sans référence GeoData.
         if (etat.refusSource && corps.etat === "approuvee") return json({ error: "source_reference_unavailable", message: "Une source de la publication n’est plus disponible." }, 422);
+        if (corps.etat === "retiree" && !corps.motif) return json({ error: "reason_required", message: "Refus." }, 422);
         d.etat = corps.etat; d.motif = corps.motif; d.decideLe = "2026-12-21T10:00:00Z";
         return json({ id: d.id, etat: d.etat });
       }
@@ -493,6 +494,16 @@ async function verifier(page, appels, etat, langue) {
   assert.equal(await admin.locator('[data-admin-t06-detail="1"] [data-admin-t06-retirer]').innerText(), T.retirer);
   assert.equal(await admin.locator('[data-admin-t06-detail="1"] [data-admin-t06-approuver]').count(), 0);
   await capturer(page, `l08c-admin-approuvee-${langue}-${largeur}`);
+  // Retirer sans motif : aucune requête, la raison est dite et le champ reçoit le focus. Avec un motif, le retrait passe.
+  await detail.getByRole("button", { name: T.retirer, exact: true }).click();
+  await detail.getByText(T.manquant, { exact: true }).waitFor();
+  assert.equal(appels.filter((a) => a.methode === "POST" && a.pathname === "/studio06/api/decisions/1").length, 2);
+  assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute("data-admin-t06-motif")), true);
+  await capturer(page, `l08c-admin-motif-${langue}-${largeur}`);
+  await detail.getByLabel(T.motif, { exact: true }).fill("Prix à revoir");
+  await detail.getByRole("button", { name: T.retirer, exact: true }).click();
+  await admin.locator('[data-admin-t06-detail="1"][data-etat="retiree"]').waitFor();
+  assert.deepEqual(appels.filter((a) => a.methode === "POST" && a.pathname === "/studio06/api/decisions/1").at(-1).corps, { etat: "retiree", motif: "Prix à revoir" });
 }
 
 for (const [langue, width] of [["fr", 1280], ["en", 390], ["fr", 390]]) {

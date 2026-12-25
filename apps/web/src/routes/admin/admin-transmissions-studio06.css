@@ -20,6 +20,8 @@
 .admin-t06-empreinte { font-family: ui-monospace, monospace; font-size: 12px; overflow-wrap: anywhere; }
 .admin-t06-motif { display: grid; gap: 4px; margin: 8px 0; }
 .admin-t06-motif textarea { min-height: 72px; padding: 0.45rem; border: 1px solid #b7c9c0; border-radius: 6px; font: inherit; }
+.admin-t06-motif textarea[aria-invalid="true"] { border-color: #e6bc87; outline: 1px solid #e6bc87; }
+.admin-t05-alerte, .admin-t06-alerte { padding: 8px 12px; border: 1px solid #e6bc87; border-radius: 6px; background: #fff3e5; }
 .admin-t06-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .admin-t06-actions button { display: inline-flex; gap: 6px; align-items: center; min-height: 40px; }
 @media (max-width: 720px) {

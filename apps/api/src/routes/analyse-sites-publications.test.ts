@@ -573,6 +573,10 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     expect((await a.client.get(`${base}/${t.body.id}/k5`)).status).toBe(409);
     await droits(true);
 
+    // Un retrait sans motif est refusé par le serveur, et rien ne change.
+    const muet = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "retiree", motif: null });
+    expect([muet.status, muet.body.error]).toEqual([422, "reason_required"]);
+    expect((await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body.etat).toBe("approuvee");
     const retrait = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "retiree", motif: "Retirée." });
     expect(retrait.status).toBe(200);
     // Le journal dit qu'elle avait été approuvée : c'est un retrait, pas un refus.

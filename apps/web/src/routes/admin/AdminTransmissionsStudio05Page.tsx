@@ -87,6 +87,7 @@ const M = {
     four_eyes: "Une transmission ne se tranche pas par la personne qui l’a proposée.",
     study_archived: "L’étude est archivée : la transmission ne peut pas être approuvée.",
     decision_transition: "Cette décision ne peut plus passer à cet état.",
+    reason_required: "Écrivez le motif avant de refuser ou de retirer.",
     invalid_stored_publication: "La publication enregistrée est invalide.",
   } as Record<string, string>,
   introuvable: "Page introuvable : l’administration est réservée aux administrateurs de la plateforme, ou n’est pas activée sur ce serveur.",

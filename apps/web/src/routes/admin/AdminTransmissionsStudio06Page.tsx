@@ -4,13 +4,14 @@
  * (`requirePlatformRole("admin")` : 404 hors administration, 403 sans double authentification prouvée par la session).
  * Le détail n'affiche que les références et les empreintes transmises, jamais un montant.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { ApiError, apiRequest } from "../../lib/api";
 import { LANGUE } from "../../lib/i18n";
 import { dateDuJour as dateDuJourLangue } from "../../modules/studio/etudes/economie/publication";
 import { AdminNav } from "./AdminNav";
 import { MfaRequired, MfaSessionRequired } from "./AdminUsersPage";
+import { corpsDecision } from "./transmissions-studio05";
 import "../../components/comptes/comptes.css";
 import "./admin-transmissions-studio06.css";
 
@@ -34,8 +35,9 @@ const M = {
   sansConclusion: "Aucune conclusion transmise.",
   sourceIndisponible: "Une source du rapport n’est plus disponible ou n’autorise pas l’export : son contenu n’est plus servi.",
   info: "Approuver transmet au Parcours la référence et la conclusion, jamais un montant. Une décision approuvée peut ensuite être retirée.",
-  motif: "Motif (facultatif)",
+  motif: "Motif (obligatoire pour refuser ou retirer)",
   motifAide: "Motif communiqué au demandeur",
+  motifManquant: "Écrivez le motif avant de refuser ou de retirer.",
   motifEnregistre: "Motif :",
   approuver: "Approuver",
   enregistree: "Décision enregistrée.",
@@ -46,6 +48,7 @@ const M = {
     four_eyes: "Une transmission ne se tranche pas par la personne qui l’a proposée.",
     study_archived: "L’étude est archivée : la transmission ne peut pas être approuvée.",
     decision_transition: "Cette décision ne peut plus passer à cet état.",
+    reason_required: "Écrivez le motif avant de refuser ou de retirer.",
   } as Record<string, string>,
   introuvable: "Page introuvable : l’administration est réservée aux administrateurs de la plateforme, ou n’est pas activée sur ce serveur.",
 };
@@ -84,9 +87,11 @@ function Pastille({ etat }: { etat: Etat }) {
 function Decision({ id, relire }: { id: string; relire: () => void }) {
   const [lecture, setLecture] = useState<Lecture<Detail>>({ etat: "attente" });
   const [motif, setMotif] = useState("");
+  const [motifManquant, setMotifManquant] = useState(false);
   const [occupe, setOccupe] = useState(false);
   const [avis, setAvis] = useState<{ ton: "info" | "erreur"; texte: string } | null>(null);
   const [generation, setGeneration] = useState(0);
+  const champ = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     const c = new AbortController();
@@ -97,10 +102,18 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
   }, [id, generation]);
 
   const decider = async (etat: "approuvee" | "retiree") => {
+    const corps = corpsDecision(etat, motif);
+    setAvis(null);
+    if (!corps) {
+      setMotifManquant(true);
+      champ.current?.focus();
+      return;
+    }
+    setMotifManquant(false);
     setOccupe(true);
     try {
       await apiRequest(`${API}/${encodeURIComponent(id)}`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ etat, motif: motif.trim() === "" ? null : motif.trim() }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps),
       });
       setAvis({ ton: "info", texte: M.enregistree });
       setMotif("");
@@ -144,8 +157,11 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
         <>
           <p className="admin-t06-info"><Icon name="lock" size={18} /><span>{M.info}</span></p>
           <label className="admin-t06-motif">{M.motif}
-            <textarea value={motif} maxLength={2000} placeholder={M.motifAide} disabled={occupe} onChange={(e) => setMotif(e.target.value)} data-admin-t06-motif />
+            <textarea ref={champ} value={motif} maxLength={2000} placeholder={M.motifAide} disabled={occupe}
+              aria-invalid={motifManquant || undefined} aria-describedby={motifManquant ? "admin-t06-motif-manquant" : undefined}
+              onChange={(e) => { setMotif(e.target.value); setMotifManquant(false); }} data-admin-t06-motif />
           </label>
+          {motifManquant && <p role="alert" id="admin-t06-motif-manquant" className="admin-t06-alerte" data-admin-t06-motif-manquant>{M.motifManquant}</p>}
           <div className="admin-t06-actions">
             {d.etat === "non-validee" && (
               <button type="button" className="button-primary" disabled={occupe || suspendue}

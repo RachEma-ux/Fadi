@@ -19,7 +19,7 @@
  *                                                     position), `projetEtat` (present | supprime | nom-masque) et
  *                                                     `dejaApprouvee` (retrait après approbation ; null : non connu)
  *   GET  /studio05/api/decisions/:did               → références et empreintes ; rapport seulement si l'admin lit le projet
- *   POST /studio05/api/decisions/:did               { etat: approuvee | retiree, motif }
+ *   POST /studio05/api/decisions/:did               { etat: approuvee | retiree, motif } (motif exigé pour « retiree »)
  *
  * Le rattachement se pose une fois, par le propriétaire de l'étude, avec le droit d'écriture sur le projet relu dans
  * la transaction ; un rattachement identique est rejoué en 200, un autre projet est refusé (409 attachment_immutable).
@@ -68,6 +68,7 @@ import { resoudreContexteStudio05, zoneEtudePubliee } from "../lib/studio05-cont
 import { confirmerRecit05, diagrammesCitesLisibles, relireRecit05, resultatsCites05, type CarteIndisponible } from "../lib/studio05-recit-relecture.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
 import { identiteDeProjet, publicationPour } from "../lib/position-projet.js";
+import { lireDecisionTransmission } from "../lib/decision-transmission.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { declarationsResolues, lireConfigurationStockee, selectionDeConfiguration, verifierSources } from "./analyse-sites-etudes.js";
@@ -596,13 +597,11 @@ const MESSAGES_DECISION = {
   recit_reference_unavailable: "Un diagramme GeoData cité par le récit ne se relit plus : la transmission ne peut pas être approuvée.",
 } as const;
 
-const decision = z.strictObject({ etat: z.enum(["approuvee", "retiree"]), motif: z.string().trim().min(1).max(2000).nullable() });
-
 studio05DecisionsRouter.post("/:did", async (req, res) => {
   const { did } = req.params;
   if (!idValide(did)) return introuvable(res);
-  const entree = decision.safeParse(req.body);
-  if (!entree.success) return erreur(res, 400, "invalid_input", "Décision invalide.");
+  const entree = lireDecisionTransmission(req.body);
+  if (!entree.ok) return erreur(res, entree.refus.statut, entree.refus.code, entree.refus.message);
   const admin = req.user!.id;
   const r = await transaction(async (ex) => {
     const [d] = await requete<LigneDecision05 & { etude_id: string }>(
@@ -610,9 +609,9 @@ studio05DecisionsRouter.post("/:did", async (req, res) => {
     if (!d) return { statut: 404 as const };
     // Règle des quatre yeux : le demandeur ne tranche pas sa propre proposition.
     if (d.demandeur_id === admin) return { statut: 422 as const, code: "four_eyes" as const };
-    const permise = (d.etat === "non-validee") || (d.etat === "approuvee" && entree.data.etat === "retiree");
+    const permise = (d.etat === "non-validee") || (d.etat === "approuvee" && entree.decision.etat === "retiree");
     if (!permise) return { statut: 409 as const, etat: d.etat };
-    if (entree.data.etat === "approuvee") {
+    if (entree.decision.etat === "approuvee") {
       // Étude verrouillée en partage : un archivage concurrent attend la fin de la décision (et la voit ensuite).
       const [e] = await requete<{ archivee: boolean }>("SELECT archivee FROM studio05_etudes WHERE id = $1 FOR SHARE", [d.etude_id], ex);
       if (!e || e.archivee) return { statut: 422 as const, code: "study_archived" as const };
@@ -622,10 +621,10 @@ studio05DecisionsRouter.post("/:did", async (req, res) => {
       if (refus) return { statut: 422 as const, code: refus };
     }
     await ex.query("UPDATE studio05_decisions_k5 SET etat = $2, decide_par = $3, decide_le = now(), motif = $4 WHERE id = $1",
-      [did, entree.data.etat, admin, entree.data.motif]);
+      [did, entree.decision.etat, admin, entree.decision.motif]);
     await tracer05(ex, {
       actorId: admin, action: "studio05.transmission.decided", target: { type: "project", id: d.projet_id },
-      metadata: { etude: String(d.etude_id), publication: String(d.publication_id), decision: did, avant: d.etat, apres: entree.data.etat },
+      metadata: { etude: String(d.etude_id), publication: String(d.publication_id), decision: did, avant: d.etat, apres: entree.decision.etat },
       ip: clientIp(req),
     });
     return { statut: 200 as const };
@@ -633,5 +632,5 @@ studio05DecisionsRouter.post("/:did", async (req, res) => {
   if (r.statut === 404) return introuvable(res);
   if (r.statut === 409) return erreur(res, 409, "decision_transition", "Cette décision ne peut plus passer à cet état.", { etat: r.etat });
   if (r.statut === 422) return erreur(res, 422, r.code, MESSAGES_DECISION[r.code]);
-  res.json({ id: did, decision: decisionK5Id(did), etat: entree.data.etat });
+  res.json({ id: did, decision: decisionK5Id(did), etat: entree.decision.etat });
 });

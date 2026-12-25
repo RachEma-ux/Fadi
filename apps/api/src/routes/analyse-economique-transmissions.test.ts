@@ -327,7 +327,10 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
     expect(await recevoir(pa, tiersId)).toEqual([]);
     expect(await recevoir(await projet(tiers, "P.812"), tiersId)).toEqual([]);
 
-    // Retrait par l'administrateur : la référence n'est plus reçue.
+    // Retrait par l'administrateur : sans motif il est refusé et rien ne change ; avec, la référence n'est plus reçue.
+    const muet = await session.post(`${decisions}/${t.body.id}`).send({ etat: "retiree", motif: null });
+    expect([muet.status, muet.body.error]).toEqual([422, "reason_required"]);
+    expect(await recevoir(pa, auteur)).toEqual(recue);
     expect((await session.post(`${decisions}/${t.body.id}`).send({ etat: "retiree", motif: "Recette" })).body.etat).toBe("retiree");
     expect(await recevoir(pa, auteur)).toEqual([]);
     expect((await a.get(`/projects/${pa}/portfolio/validations`)).body.elements).toEqual([]);
@@ -407,7 +410,7 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
     const st = await session.post(`${etudes}/${sienne.body.id}/publications/${spub.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
     expect(st.status).toBe(201);
     for (const etat of ["approuvee", "retiree"]) {
-      const r = await session.post(`${decisions}/${st.body.id}`).send({ etat, motif: null });
+      const r = await session.post(`${decisions}/${st.body.id}`).send({ etat, motif: "Recette" });
       expect([r.status, r.body.error]).toEqual([422, "four_eyes"]);
     }
     expect((await pool.query("SELECT etat FROM studio06_decisions_k5 WHERE id = $1", [st.body.id])).rows[0].etat).toBe("non-validee");

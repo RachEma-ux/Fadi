@@ -12,7 +12,7 @@
  * Administrateur :
  *   GET  /studio06/api/decisions?etat=non-validee&avant=<id>               → { decisions, suite }
  *   GET  /studio06/api/decisions/:did                                      → décision et publication à examiner
- *   POST /studio06/api/decisions/:did                                      { etat: approuvee | retiree, motif }
+ *   POST /studio06/api/decisions/:did                                      { etat: approuvee | retiree, motif } (motif exigé pour « retiree »)
  *
  * ECO-L08b-4 (relecture serveur) :
  * - proposer une transmission demande le droit de diffusion du projet (`publish`), relu dans la transaction ; une seule
@@ -37,6 +37,7 @@ import {
 } from "@parcours/domain-model";
 import { sanitizeAuditMetadata } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
+import { lireDecisionTransmission } from "../lib/decision-transmission.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
 import { sourcesNonTransmissibles } from "../lib/studio06-sources.js";
 import { identiteDeProjet, identitesDeProjets, publicationPour } from "../lib/position-projet.js";
@@ -312,13 +313,11 @@ const MESSAGES_DECISION = {
   invalid_stored_publication: "Publication enregistrée invalide.",
 } as const;
 
-const decision = z.strictObject({ etat: z.enum(["approuvee", "retiree"]), motif: z.string().trim().min(1).max(2000).nullable() });
-
 studio06DecisionsRouter.post("/:did", async (req, res) => {
   const { did } = req.params;
   if (!idValide(did)) return introuvable(res);
-  const entree = decision.safeParse(req.body);
-  if (!entree.success) return erreur(res, 400, "invalid_input", "Décision invalide.");
+  const entree = lireDecisionTransmission(req.body);
+  if (!entree.ok) return erreur(res, entree.refus.statut, entree.refus.code, entree.refus.message);
   const admin = req.user!.id;
   const r = await transaction(async (ex) => {
     const [d] = await requete<LigneDecision & { etude_id: string }>(
@@ -326,9 +325,9 @@ studio06DecisionsRouter.post("/:did", async (req, res) => {
     if (!d) return { statut: 404 as const };
     // Règle des quatre yeux (ECO-L08b-4) : le demandeur ne tranche pas sa propre proposition.
     if (d.demandeur_id === admin) return { statut: 422 as const, code: "four_eyes" as const };
-    const permise = (d.etat === "non-validee") || (d.etat === "approuvee" && entree.data.etat === "retiree");
+    const permise = (d.etat === "non-validee") || (d.etat === "approuvee" && entree.decision.etat === "retiree");
     if (!permise) return { statut: 409 as const, etat: d.etat };
-    if (entree.data.etat === "approuvee") {
+    if (entree.decision.etat === "approuvee") {
       // Étude verrouillée en partage : un archivage concurrent attend la fin de la décision (et la voit ensuite).
       await requete("SELECT 1 FROM studio06_etudes WHERE id = $1 FOR SHARE", [d.etude_id], ex);
       const p = await lirePublicationFigee(String(d.etude_id), String(d.publication_id), ex);
@@ -342,13 +341,13 @@ studio06DecisionsRouter.post("/:did", async (req, res) => {
       if (refusees.length) return { statut: "sources" as const };
     }
     await ex.query("UPDATE studio06_decisions_k5 SET etat = $2, decide_par = $3, decide_le = now(), motif = $4 WHERE id = $1",
-      [did, entree.data.etat, admin, entree.data.motif]);
-    await tracer(ex, admin, "studio06.transmission.decided", String(d.etude_id), { decision: did, publication: String(d.publication_id), avant: d.etat, apres: entree.data.etat });
+      [did, entree.decision.etat, admin, entree.decision.motif]);
+    await tracer(ex, admin, "studio06.transmission.decided", String(d.etude_id), { decision: did, publication: String(d.publication_id), avant: d.etat, apres: entree.decision.etat });
     return { statut: 200 as const };
   });
   if (r.statut === 404) return introuvable(res);
   if (r.statut === 409) return erreur(res, 409, "decision_transition", "Cette décision ne peut plus passer à cet état.", { etat: r.etat });
   if (r.statut === "sources") return erreur(res, 422, "source_reference_unavailable", MESSAGE_SOURCE_INDISPONIBLE);
   if (r.statut === 422) return erreur(res, 422, r.code, MESSAGES_DECISION[r.code]);
-  res.json({ id: did, etat: entree.data.etat });
+  res.json({ id: did, etat: entree.decision.etat });
 });
