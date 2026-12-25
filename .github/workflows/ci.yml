@@ -42,11 +42,45 @@ jobs:
   # Recette Studio sur profil PostGIS neuf (#166, D-H) : sur chaque push dans `main` et sur toute PR qui touche Studio
   # (API, schéma init.sql, module web, modèle, recette, scripts de validation, ce fichier). Hors périmètre, le job
   # réussit sans exécuter la recette et le dit dans son résumé : il peut donc être un contrôle requis.
+  # Reprise sur main du résultat de la CI de la PR (analyses/ci/raccourcir-ci-pr.md, annexe ; scripts/ci/reprise-main.mjs).
+  # Agit seulement sur un push sur main et si la variable de dépôt CI_REPRISE_MAIN vaut « oui » (absente = éteinte) :
+  # quand l'API GitHub prouve que la PR fusionnée a eu une CI entièrement verte (même dépôt, DB-3 jouée, < 24 h) sur un
+  # commit testé de même arbre que ce commit, les jobs lourds sont sautés et `validate` / `e2e` citent le passage repris.
+  # Preuve exigée aussi : base identique (premier parent), recette Studio V1 et tests API réunis réellement joués.
+  # Toute preuve manquante ou illisible = « non » = tout est joué. `image` est toujours construite ; la recette de nuit
+  # rejoue les tranches e2e seulement. Un échec de ce job ne saute rien (les jobs lourds testent `!cancelled()` et
+  # « != 'oui' »).
+  reprise:
+    name: reprise du résultat de la PR (main seulement)
+    # Sauté hors d'un push sur main : aucune attente de runner pour les PR ni la nuit (les jobs qui en dépendent testent
+    # `!cancelled()` ou `always()`, un besoin sauté ne les saute pas).
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      reprendre: ${{ steps.decision.outputs.reprendre || 'non' }}
+      passage: ${{ steps.decision.outputs.passage }}
+    steps:
+      - uses: actions/checkout@v4
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'RachEma-ux/Fadi' && vars.CI_REPRISE_MAIN == 'oui' }}
+        with:
+          sparse-checkout: scripts/ci
+      - name: Décision (preuve lue dans l'API GitHub)
+        id: decision
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'RachEma-ux/Fadi' && vars.CI_REPRISE_MAIN == 'oui' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_REPRISE_MAIN: ${{ vars.CI_REPRISE_MAIN }}
+        run: node scripts/ci/reprise-main.mjs
+
   studio-v1-validation:
     name: Studio V1 — API, navigateur et réouverture sur PostGIS neuf
-    needs: aiguillage
+    needs: [aiguillage, reprise]
     # !cancelled() : une panne de l'aiguillage ne saute jamais la recette, elle retombe sur GitHub.
-    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request') && github.repository == 'RachEma-ux/Fadi' }}
+    if: ${{ needs.reprise.outputs.reprendre != 'oui' && !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request') && github.repository == 'RachEma-ux/Fadi' }}
     # Playwright 1.56 ne prend pas en charge ubuntu-26.04 (nouvelle image de ubuntu-latest) : image fixée.
     runs-on: ${{ needs.aiguillage.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 25
@@ -289,8 +323,9 @@ jobs:
           SUMMARY
 
   validate-noyau:
+    needs: reprise
     # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
-    if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
+    if: ${{ !cancelled() && needs.reprise.outputs.reprendre != 'oui' && (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
     # Job validate découpé (plan du 22.12.2026) : ce job garde tout sauf les tests API ; l'agrégateur `validate` garde le
     # nom du contrôle requis (fadi-preprod-auto exige validate, e2e, image).
     runs-on: ubuntu-latest
@@ -419,7 +454,8 @@ jobs:
   # son propre PostGIS : base jetable migrée puis attestée DB-3 avec la même clé et le même DB3_RUN_ID (une base par
   # service, aucune modification du registre des autorités). Dans une tranche, les fichiers restent en série.
   validate-api:
-    if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
+    needs: reprise
+    if: ${{ !cancelled() && needs.reprise.outputs.reprendre != 'oui' && (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -527,7 +563,7 @@ jobs:
   # (rouge, annulée, sautée), si une tranche n'a pas de rapport, ou si les fichiers exécutés ne sont pas exactement la
   # liste vitest du dépôt (aucun manquant, aucun doublon) ; puis la règle DB-3 historique sur le rapport réuni.
   validate:
-    needs: [validate-noyau, validate-api]
+    needs: [reprise, validate-noyau, validate-api]
     if: ${{ always() && ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -536,20 +572,30 @@ jobs:
         env:
           NOYAU: ${{ needs.validate-noyau.result }}
           API: ${{ needs.validate-api.result }}
+          REPRISE: ${{ needs.reprise.outputs.reprendre }}
+          PASSAGE: ${{ needs.reprise.outputs.passage }}
         run: |
+          if [ "$REPRISE" = oui ] && [ "$NOYAU" = skipped ] && [ "$API" = skipped ]; then
+            echo "Résultat repris de la CI de la PR : $PASSAGE" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           echo "validate-noyau : $NOYAU ; validate-api : $API"
           test "$NOYAU" = success && test "$API" = success
-      - uses: actions/checkout@v4
+      - if: ${{ needs.reprise.outputs.reprendre != 'oui' }}
+        uses: actions/checkout@v4
         with:
           sparse-checkout: scripts
-      - uses: actions/setup-node@v4
+      - if: ${{ needs.reprise.outputs.reprendre != 'oui' }}
+        uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: actions/download-artifact@v4
+      - if: ${{ needs.reprise.outputs.reprendre != 'oui' }}
+        uses: actions/download-artifact@v4
         with:
           pattern: api-tranche-*
           path: ${{ runner.temp }}/tranches
-      - name: Tests API réunis — chaque fichier de la liste exécuté une fois, règle DB-3 sur l'ensemble
+      - if: ${{ needs.reprise.outputs.reprendre != 'oui' }}
+        name: Tests API réunis — chaque fichier de la liste exécuté une fois, règle DB-3 sur l'ensemble
         run: |
           node scripts/ci/tranches-api.mjs fusionner "$RUNNER_TEMP/tranches" api-vitest.json
           if [ "$(cat api-vitest.json.mode)" = db3 ]; then
@@ -585,16 +631,19 @@ jobs:
   # Studio et les lots (≈ 8 min de recettes). complements durait 29,5 min en médiane (jusqu'à 36). Chaque recette est
   # dans une tranche et une seule, et chaque tranche de la matrice est requise par `e2e` : scripts/ci/tranches-e2e.mjs.
   # Dix tranches (22 décembre 2026, soir) : planche-suite durait 30,4 min en médiane, planche 26,6, p2 25,8, atelier 25,1
-  # (8 passages, 51084994365 à 51137916572). 70 recettes autonomes passent, dans leur ordre relatif, de planche-suite et
-  # planche vers `planche-b` et de p2 et atelier vers `p2-b` (≈ 16,5 min de recettes au plus par tranche Planche et
-  # Atelier). Ne bougent pas : les recettes qui laissent un état visible de tous (extensions, F12 matières, bibliothèque,
-  # textures, coloris, repères, exigences), ni parcours, geodata, complements et organisations.
+  # (8 passages, 51084994365 à 51137916572). 68 étapes d'une seule recette passent, dans leur ordre relatif, de
+  # planche-suite et planche vers `planche-b` et de p2 et atelier vers `p2-b` (≈ 16,5 min de recettes au plus par tranche
+  # Planche et Atelier). Règle du 6.12 tenue : ne bougent pas les étapes à plusieurs commandes (C2 D7 et F10), les
+  # recettes qui laissent un état visible de tous (extensions, F12 matières, bibliothèque, textures, coloris, exigences)
+  # ni celles qui passaient avant un tel état (lot 5 de la Planche, avant planche-site-*) ; ni parcours, geodata,
+  # complements et organisations.
   # Le job agrégé `e2e` garde le nom du contrôle requis.
   e2e-shard:
+    needs: reprise
     name: e2e (${{ matrix.shard }})
     # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
     # Recette de nuit (workflow_call) : toutes les tranches, quel que soit l'événement de l'appelant.
-    if: ${{ inputs.recette_nuit || ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard'))) }}
+    if: ${{ !cancelled() && needs.reprise.outputs.reprendre != 'oui' && (inputs.recette_nuit || ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')))) }}
     # Playwright 1.56 ne prend pas en charge ubuntu-26.04 (nouvelle image de ubuntu-latest) : image fixée. Recette de
     # nuit : runner auto-hébergé lourd quand CI_RUNNER est posée (≈ 1,7 × plus lent, d'où le délai porté à 90 min),
     # sauf la tranche parcours : studio-g4.mjs y mesure des budgets de performance (DEC-13, INP ≤ 200 ms) que le
@@ -740,9 +789,15 @@ jobs:
             -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
             -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
           docker exec "$pg" psql -U fadi -d fadi_e2e -tAc "SHOW fsync"
-      - run: npm run build
+      # Construction sans `tsc --noEmit` (22.12.2026, 1,5 min sur 2,9 par tranche) : la vérification des types du même
+      # commit est faite par validate-noyau (`npm run typecheck`, contrôle requis `validate`) ; les recettes ne lisent
+      # que le résultat de Vite et de l'API. Mêmes commandes que `npm run build` d'apps/web et d'apps/api, tsc en moins.
+      - name: Construction du web et de l'API pour les recettes (sans tsc, vérifié par validate)
         env:
           NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          (cd apps/web && npx vite build && node scripts/construire-lecteur-hors-ligne.mjs)
+          npm run build --workspace=@fadi/api
       # Clé de signature des archives propre à l'exécution (jamais écrite dans le dépôt, masquée dans les journaux) :
       # partagée par l'API et la seconde API de la recette de restauration Studio (même « serveur »).
       - name: Clé de signature des archives de l'exécution
@@ -756,7 +811,13 @@ jobs:
           echo "FADI_ENCRYPTION_KEY=$e" >> "$GITHUB_ENV"
       - name: Démarrer l'API qui sert aussi l'application (WEB_DIST)
         run: |
-          nohup node apps/api/dist/server.js > api.log 2>&1 &
+          options_api=()
+          # Sonde A15 dans la tranche qui joue planche-agents-catalogue (p2-b depuis les dix tranches).
+          if [ "${{ matrix.shard }}" = p2-b ]; then
+            export FADI_E2E_A15_SORTIES_API="$RUNNER_TEMP/a15-sorties-api.ndjson"
+            options_api+=(--import ./apps/web/e2e/observer-sorties-api-a15.mjs)
+          fi
+          nohup node "${options_api[@]}" apps/api/dist/server.js > api.log 2>&1 &
           for i in $(seq 1 60); do
             if curl -sf http://localhost:3001/health > /dev/null && curl -sf -H "Accept: text/html" http://localhost:3001/accueil | grep -q "<div id=\"root\""; then echo "prêts"; break; fi
             sleep 1
@@ -2051,6 +2112,8 @@ jobs:
           OUT=atelier-captures/planche-blender node apps/web/e2e/planche-blender.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Agents » catalogue métier (F23, lot 5) — catalogue filtrable sans exécution, opérations exposées et non exposées avec motif, refus hors portée, opération native appliquée seulement après le clic, en une étape (apps/web/e2e/planche-agents-catalogue.mjs)
         if: ${{ matrix.shard == 'p2-b' }}
+        env:
+          FADI_E2E_A15_SORTIES_API: ${{ runner.temp }}/a15-sorties-api.ndjson
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-agents-catalogue node apps/web/e2e/planche-agents-catalogue.mjs 2>&1 | tee -a e2e.log
@@ -2475,7 +2538,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures node apps/web/e2e/planche-lots-4-6.mjs 2>&1 | tee -a e2e.log
       - name: Recette du lot 5 de la Planche — composants, presse-papiers, menu contextuel, panneaux (apps/web/e2e/planche-lot-5.mjs)
-        if: ${{ matrix.shard == 'planche-b' }}
+        if: ${{ matrix.shard == 'planche-suite' }}
         run: |
           set -o pipefail
           OUT=atelier-captures node apps/web/e2e/planche-lot-5.mjs 2>&1 | tee -a e2e.log
@@ -2625,7 +2688,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/sandbox-reperes-lies node apps/web/e2e/sandbox-reperes-lies.mjs 2>&1 | tee -a e2e.log
       - name: Recettes C2 D7 et F10 — gabarits, faces liées et façades communes
-        if: ${{ matrix.shard == 'planche-b' }}
+        if: ${{ matrix.shard == 'planche-suite' }}
         run: |
           set -o pipefail
           # Une ligne par recette : E2E_DEFAUT (préproduction) relit les appels « node apps/web/e2e/<recette>.mjs » de ce fichier.
@@ -2917,7 +2980,7 @@ jobs:
   # Contrôle agrégé : garde le nom `e2e` attendu par la protection de branche ; vert seulement si toutes les tranches
   # ont réussi (une tranche échouée, annulée ou sautée alors que la condition est vraie le fait échouer).
   e2e:
-    needs: e2e-shard
+    needs: [reprise, e2e-shard]
     # Même condition que les tranches : sauté exactement quand elles le sont.
     if: ${{ always() && (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
@@ -2926,7 +2989,13 @@ jobs:
       - name: Toutes les tranches e2e ont réussi
         env:
           RESULT: ${{ needs.e2e-shard.result }}
+          REPRISE: ${{ needs.reprise.outputs.reprendre }}
+          PASSAGE: ${{ needs.reprise.outputs.passage }}
         run: |
+          if [ "$REPRISE" = oui ] && [ "$RESULT" = skipped ]; then
+            echo "Résultat repris de la CI de la PR : $PASSAGE" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           echo "tranches e2e : $RESULT"
           test "$RESULT" = "success"
 
