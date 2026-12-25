@@ -1189,6 +1189,14 @@ jobs:
           set -o pipefail
           export GEODATA_TERRAIN_DIR="$RUNNER_TEMP/terrain-k1"
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx OUT=atelier-captures/geodata-soleil-site node apps/web/e2e/geodata-soleil-site.mjs 2>&1 | tee -a e2e.log
+      # Contexte du site (E20) : voirie, usages, équipements, eau, activités, contraintes, isochrones et accessibilité, sur un jeu
+      # synthétique posé en base ; base jetable exigée, jamais en préproduction (E2E_HORS).
+      - name: Recette GeoData sur base jetable uniquement — contexte du site, neuf fiches du catalogue, français et anglais, 1 280 et 390 px (apps/web/e2e/geodata-contexte-site.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          export GEODATA_TERRAIN_DIR="$RUNNER_TEMP/terrain-k1"
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx OUT=atelier-captures/geodata-contexte-site node apps/web/e2e/geodata-contexte-site.mjs 2>&1 | tee -a e2e.log
       # Source SRC-1abc (PR-S2) : quatre blocs, axes croisés Familles · Nature · Fournisseurs, preuve filtrée par le serveur,
       # révisions divergentes, retrait métier, téléphone et anglais ; lectures Source interceptées avec un jeu SYNTHÉTIQUE.
       - name: Recette GeoData — Source, axes croisés et quatre blocs (apps/web/e2e/geodata-source-axes.mjs)

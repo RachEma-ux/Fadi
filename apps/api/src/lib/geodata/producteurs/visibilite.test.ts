@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MOTIFS_VISIBILITE } from "@parcours/geodata-model";
 import type { Lecture } from "./contrat.js";
 import { MOTIFS_FICHE_VISIBILITE, visibilite } from "./visibilite.js";
-import { isochrones, MOTIF_OMBRES, MOTIFS_MOBILITE, ombres, transports } from "./sans-resultat.js";
+import { MOTIFS_RESEAU, accessibilite, isochrones } from "./reseau.js";
+import { MOTIF_OMBRES, MOTIFS_MOBILITE, ombres, transports } from "./sans-resultat.js";
 import { analysesDeLaZone } from "./index.js";
 
 const lireVisibilite = vi.hoisted(() => vi.fn());
@@ -50,8 +51,8 @@ describe("fiche visibilité", () => {
 describe("familles sans résultat gardé", () => {
   it("donnent leur motif et les pièces attendues, sans valeur ni méthode", async () => {
     query.mockResolvedValue({ rows: [] });
-    const [o, t, i] = await analysesDeLaZone(lecture, [ombres, transports, isochrones]);
-    expect([o, t, i].map((r) => [r!.methode, r!.rubriques.length, r!.rubriques[0]!.motif, r!.rubriques[0]!.manques.length]))
-      .toEqual([[null, 1, MOTIF_OMBRES, 0], [null, 1, MOTIFS_MOBILITE.transports, 1], [null, 1, MOTIFS_MOBILITE.isochrones, 1]]);
+    const [o, t, i, a] = await analysesDeLaZone(lecture, [ombres, transports, isochrones, accessibilite]);
+    expect([o, t, i, a].map((r) => [r!.methode, r!.rubriques.length, r!.rubriques[0]!.motif, r!.rubriques[0]!.manques.length]))
+      .toEqual([[null, 1, MOTIF_OMBRES, 0], [null, 1, MOTIFS_MOBILITE.transports, 1], [null, 1, MOTIFS_RESEAU.aucun, 1], [null, 1, MOTIFS_RESEAU.aucun, 1]]);
   });
 });

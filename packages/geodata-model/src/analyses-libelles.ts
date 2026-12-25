@@ -163,6 +163,9 @@ export const NOMS_CATEGORIES: Readonly<Record<string, string>> = {
   "building=construction": "En construction",
 };
 
+/** Calcul possible sur demande : la fiche montre alors son formulaire. */
+export const MOTIF_DEMANDE_RESEAU = "Choisissez un réseau, un mode et une durée.";
+
 /** Motifs d'une visibilité non évaluée, par code rendu par le calcul. */
 export const MOTIFS_VISIBILITE: Readonly<Record<string, string>> = {
   inventaire: "Aucun inventaire unique et vérifié des obstacles à ce point.",

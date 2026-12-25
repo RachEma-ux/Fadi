@@ -75,7 +75,7 @@ describe("PLA-151 : population reprise dans l'étude", () => {
         jeux: [...jeux, jeu(null, "v9", { nature: "estimation" }), jeu(null, "g", { cle: "GL-GHSL", nature: "estimation", etat: "refuse", motif: "qualification-requise", source: null })],
         unites: [A, unite({ code: "0103", population: null, motifAbsence: "non-appariee" })], tronque: false,
         couverture: { sansContour: 16, trouvees: [{ code: "0109", nom: "Commune sans contour", parent: null }] },
-      }, diagnostic: reprendre(A), reprendre: vi.fn(), occupe: false,
+      }, diagnostic: reprendre(A), reprendre: vi.fn(),
     }));
     expect(html).toContain(MESSAGES_POPULATION.dejaReprise);
     expect(html).toContain("Unité non appariée");
@@ -86,7 +86,7 @@ describe("PLA-151 : population reprise dans l'étude", () => {
     expect(html).toContain('data-studio-population-sans-contour="0109"');
     expect(html).not.toContain('data-studio-population-reprendre="0109"');
     expect(html).toContain('data-studio-population-couverture="16"');
-    const ferme = renderToStaticMarkup(createElement(PopulationEtude, { diagnostic: diagnosticVide(), reprendre: vi.fn(), occupe: false }));
+    const ferme = renderToStaticMarkup(createElement(PopulationEtude, { diagnostic: diagnosticVide(), reprendre: vi.fn() }));
     expect(ferme).not.toContain("role=");
   });
 

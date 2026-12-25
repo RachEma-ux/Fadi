@@ -824,6 +824,16 @@ export const lireSyntheses = (zoneId: string, revision: number, version?: number
   appeler<SynthesesRecues>("/syntheses?" + new URLSearchParams({ zoneId, revision: String(revision), ...(version === undefined ? {} : { version: String(version) }) }));
 export const enregistrerSynthese = (corps: { zoneId: string; revision: number; base: number | null; contenu: import("@parcours/geodata-model").Synthese }, cle: string) =>
   creer<SyntheseRecue>("/syntheses", corps, cle);
+export interface ReseauChoisissable { readonly id: string; readonly nom: string; readonly modes: readonly string[]; readonly durees: boolean }
+export interface DemandeReseau {
+  readonly analyse: "isochrones" | "accessibilité"; readonly zoneId: string; readonly revision: number;
+  readonly reseau: string; readonly mode: string; readonly minutes: number; readonly vitesseKmh: number | null;
+}
+/** Réseaux publiés qui touchent la zone, puis calcul demandé sur l'un d'eux. */
+export const lireReseauxZone = (zone: { zoneId: string; revision: number }) =>
+  envoyer<{ reseaux: ReseauChoisissable[] }>("/catalogue-thematique/reseaux", "POST", zone);
+export const calculerSurReseau = (demande: DemandeReseau) =>
+  envoyer<import("@parcours/geodata-model").ResultatAnalyse>("/catalogue-thematique/reseau", "POST", demande);
 
 /** T12 : jeu de contexte tel que rendu par l'API (centre `null` si le jeu est posé sous un site privé d'un autre compte). */
 export type JeuContexteRecu = Omit<import("@parcours/geodata-model").JeuContexte, "centre"> & {

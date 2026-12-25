@@ -6,7 +6,8 @@ import { erreur, espacePersonnel, transaction, type Executeur } from "../../lib/
 import { ArchiveCatalogueInvalide, lireArchiveCatalogue } from "../../lib/geodata/catalogue-reference.js";
 import { decouperGDE } from "../../lib/geodata/decoupage-gde.js";
 import { RefusDecoupage } from "../../lib/geodata/perimetre-gde.js";
-import { analysesDeLaZone } from "../../lib/geodata/producteurs/index.js";
+import { analyser as analyserUne, analysesDeLaZone } from "../../lib/geodata/producteurs/index.js";
+import { accessibilite, calculerReseau, isochrones, reseauxDeLaZone } from "../../lib/geodata/producteurs/reseau.js";
 import { lireZoneAnalyse } from "../../lib/geodata/producteurs/zone.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import { pool } from "../../db/client.js";
@@ -100,8 +101,39 @@ async function analyser(espaceId: string, valeur: unknown) {
   return zone ? analysesDeLaZone({ ex: pool, stockage: StockageTerrain.depuisEnvironnement(), zone, osm: stockagePg(espaceId) }) : [];
 }
 
+const zoneDemandee = selection.omit({ carte: true });
+/** Saisie d'un calcul sur un réseau : aucune valeur par défaut, un champ absent est refusé. */
+const demandeReseau = zoneDemandee.extend({
+  analyse: z.enum(["isochrones", "accessibilité"]),
+  reseau: z.string().min(1).max(200),
+  mode: z.enum(["marche", "velo", "voiture", "pmr"]),
+  minutes: z.number().min(1).max(120),
+  vitesseKmh: z.number().min(0.5).max(150).nullable(),
+});
+
 export function catalogueThematiqueRouter() {
   const router = Router();
+  const zoneDe = async (auteur: string, d: z.infer<typeof zoneDemandee>) => {
+    const { id: espace } = await espacePersonnel(auteur);
+    const zone = await lireZoneAnalyse(pool, espace, d.zoneId, d.revision);
+    return zone && { ex: pool, stockage: null, zone, osm: stockagePg(espace) };
+  };
+  router.post("/catalogue-thematique/reseaux", async (req, res) => {
+    const d = zoneDemandee.safeParse(req.body);
+    if (!d.success) return erreur(res, 422, "zone", "Zone invalide.");
+    const lecture = await zoneDe(req.user!.id, d.data);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({ reseaux: lecture ? await reseauxDeLaZone(pool, lecture.zone.geo) : [] });
+  });
+  router.post("/catalogue-thematique/reseau", async (req, res) => {
+    const d = demandeReseau.safeParse(req.body);
+    if (!d.success) return erreur(res, 422, "saisie", "Réseau, mode, durée ou vitesse invalide.");
+    const lecture = await zoneDe(req.user!.id, d.data);
+    if (!lecture) return erreur(res, 409, "zone", "Cette zone a changé : rouvrez-la.");
+    res.setHeader("Cache-Control", "private, no-store");
+    const p = d.data.analyse === "isochrones" ? isochrones : accessibilite;
+    res.json(await analyserUne(lecture, p, (l) => calculerReseau(l, d.data.analyse, d.data)));
+  });
   router.post("/catalogue-thematique", async (req,res) => {
     const auteur = req.user!.id;
     const { id } = await espacePersonnel(auteur);

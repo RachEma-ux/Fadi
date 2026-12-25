@@ -8,14 +8,15 @@ import { activites, contraintes, equipements, hydrographie } from "./objets-sour
 import { densite, population } from "./population.js";
 import { prix } from "./prix.js";
 import { courbes, pentes, topographie } from "./relief.js";
-import { isochrones, ombres, transports } from "./sans-resultat.js";
+import { accessibilite, isochrones } from "./reseau.js";
+import { ombres, transports } from "./sans-resultat.js";
 import { ensoleillement } from "./soleil.js";
 import { demande, opportunites, synthese } from "./synthese.js";
 import { visibilite } from "./visibilite.js";
 import { hierarchie, usages, voirie } from "./voies-batiments.js";
 
-export const PRODUCTEURS: readonly Producteur[] = [topographie, courbes, pentes, visibilite, population, densite, prix, ensoleillement, ombres, transports, isochrones,
-  voirie, hierarchie, usages, equipements, hydrographie, activites, contraintes,
+export const PRODUCTEURS: readonly Producteur[] = [topographie, courbes, pentes, visibilite, population, densite, prix, ensoleillement, ombres, transports,
+  voirie, hierarchie, usages, equipements, hydrographie, activites, contraintes, isochrones, accessibilite,
   // Toujours en dernier : la synthèse reprend les résultats des autres.
   synthese, opportunites, demande];
 export const MOTIF_LECTURE = "Le résultat de cette analyse n’a pas pu être relu.";

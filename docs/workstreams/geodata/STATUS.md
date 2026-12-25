@@ -11,12 +11,18 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **Contexte du site, PLA-480 à 487, 491, 502, 506 (25 décembre 2026)** — neuf fiches du catalogue thématique : voirie,
+  hiérarchie routière et usages des bâtiments (mailles OpenStreetMap déjà lues par l'espace, sinon couche publiée qui couvre la
+  zone) ; équipements, hydrographie, activités et contraintes (sources rattachées au registre) ; isochrones et accessibilité,
+  calculées seulement à la demande sur un réseau publié, sans valeur proposée. Zéro n'est écrit que si une source déclare couvrir
+  toute la zone. Les contraintes ne sont pas réglementaires. **Vérifié localement** : recette `geodata-contexte-site`.
+  **Non fait** : lecture OpenStreetMap de l'eau et de la végétation (lot voisin).
 - **E58, registre des sources (25 décembre 2026)** : 48 références sans page de licence reprises (19 licences lues, 18 pages sans
   condition publiée, 11 pages illisibles), millésime cité pour 35 références, « non évalué » ou « non affiché » ailleurs.
   Aucune autorisation d'exploitation, aucun verdict V01 changé. [Détail](source-universelle/E58/QUALIFICATION.md).
 - **Soleil et irradiation du site, STU-071 et PLA-113 (25 décembre 2026)** — la fiche « ensoleillement » du catalogue
-  thématique lit l'irradiation mensuelle de NASA POWER (maille de 1°, moyenne 2001–2020, CC BY 4.0) et calcule, au centre de
-  la zone, les heures de soleil et l'irradiation directe perdue derrière le relief publié. La position du soleil est celle de
+  thématique lit l'irradiation mensuelle de NASA POWER (maille de 1°, moyenne 2001–2020, CC BY 4.0) et calcule, en un point
+  intérieur à la zone, les heures de soleil et l'irradiation directe perdue derrière le relief publié. La position du soleil est celle de
   `core-geometry/soleil.ts`, seul calcul employé. Un relief absent, troué ou lu sur moins de 1 km donne « non évalué » ; le
   diffus caché, les bâtiments et la végétation ne sont pas comptés, et la fiche le dit. **Vérifié localement** : recette
   `geodata-soleil-site`. **Non joué ici** : DB-3 (CI).
