@@ -25,6 +25,7 @@ export function SectionsDossier({ retirees, modifier }: {
         <input type="checkbox" checked disabled data-section-dossier="limites" />
         <IconeAnalyse nom="lock" /><span>Limites</span><small>Toujours présentes</small>
       </label>
+      <p>Ce choix vaut pour l’aperçu et l’impression. La publication garde toute l’étude.</p>
     </fieldset>
   );
 }

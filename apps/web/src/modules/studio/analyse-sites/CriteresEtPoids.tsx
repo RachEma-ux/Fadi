@@ -23,6 +23,8 @@ export interface EnregistrementEtude {
   bloque: boolean;
   /** Le brouillon est identique à la révision enregistrée ; absent : non dit. */
   aJour?: boolean;
+  /** Une révision ancienne est ouverte : elle se lit, elle ne s'enregistre pas. */
+  historique?: boolean;
 }
 
 /** Ce que la révision lue sait d'un critère : évalué pour chaque variante, et ses valeurs mesurées. */

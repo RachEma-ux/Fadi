@@ -378,7 +378,7 @@ export function PersistanceEtude({
   });
   const aJour = !conflit && !historique && instantane === empreinteBrouillon;
   useEffect(() => {
-    signaler({ message, occupe, bloque: conflit || historique, aJour });
+    signaler({ message, occupe, bloque: conflit || historique, aJour, historique });
   }, [signaler, message, occupe, conflit, historique, aJour]);
 
   const etudes = liste.etat === "prete" ? liste.etudes : [];

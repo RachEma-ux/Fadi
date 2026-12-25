@@ -360,9 +360,9 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
       selection: contexteLu ? selectionDuContexteStudio05(contexteLu) : null,
       lu: contexteLu, modifie: false, indisponible: contexteIndisponible,
     });
-    // Le diagramme vit dans son propre état : retiré, il ne revient pas par la reprise.
+    // Le diagramme et les sections retirées vivent dans leur propre état : rendus, ils ne reviennent pas par la reprise.
     const {
-      comparaison: _comparaison, schemaBrouillon: _schemaBrouillon, diagramme: diagrammeLu, ...travail
+      comparaison: _comparaison, schemaBrouillon: _schemaBrouillon, diagramme: diagrammeLu, sectionsRetirees: sectionsLues, ...travail
     } = configurationTravailEtude(c) as BrouillonEtude & { comparaison?: unknown; schemaBrouillon?: unknown };
     setReprise({ ...travail, references });
     setDiagramme(diagrammeLu);
@@ -381,7 +381,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     setCouleurs(c.couleurs);
     setPalette(nouvelleSessionPalette(c.couleurs, c.revision));
     setRecit(c.recit);
-    setSectionsRetirees(c.sectionsRetirees ?? []);
+    setSectionsRetirees(sectionsLues ?? []);
     setImportation(null);
   }
 
@@ -500,7 +500,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
       </nav>
       <div className="as-context">
         {cadre.territoire || "Territoire à définir"} · {cadre.phase}
-        <BarreOutilsEtude ouvrir={setFenetre} etat={!versionLiee ? "Brouillon de session" : enregistrement.aJour === true ? "Étude enregistrée" : "Étude modifiée"} />
+        <BarreOutilsEtude ouvrir={setFenetre} etat={!versionLiee ? "Brouillon de session" : enregistrement.historique ? "Révision ancienne" : enregistrement.aJour === true ? "Étude enregistrée" : "Étude modifiée"} />
       </div>
       {fenetre === "aide" && <AideEtude avancement={avancement} fermer={() => setFenetre(null)} />}
       {fenetre === "cahier" && <CahierUi fermer={() => setFenetre(null)} ouvrir={ouvrirPlanche} />}
@@ -510,7 +510,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         <EchangesEtude comptes={comptes} sites={contexte.selection !== null || referenceSite !== undefined} enregistree={versionLiee !== null} fermer={() => setFenetre(null)} />
       )}
       {fenetre === "etat" && (
-        <EtatEtude revision={versionLiee?.revision ?? null} enregistree={enregistrement.aJour === true}
+        <EtatEtude revision={versionLiee?.revision ?? null} enregistree={enregistrement.aJour === true} historique={enregistrement.historique === true}
           fermer={() => setFenetre(null)} exporter={exporterBrouillon} importer={() => allerCadrer("import")}
           ouvrirEtudes={() => allerCadrer("etudes")} reinitialiser={reinitialiser} />
       )}

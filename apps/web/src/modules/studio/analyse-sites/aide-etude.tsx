@@ -42,7 +42,7 @@ export function sequenceGuidee(a: AvancementEtude): Etape[] {
     { onglet: "analyser", texte: "Choisissez le site et sa zone, puis une famille d’analyse.", faite: a.zone },
     { onglet: "comparer", texte: "Comparez les variantes sur les mêmes critères.", faite: null },
     { onglet: "presenter", texte: "Gardez les vues utiles dans le récit.", faite: a.cartes > 0 },
-    { onglet: "livrer", texte: "Choisissez les sections, imprimez ou publiez une révision enregistrée.", faite: a.enregistree ? null : false },
+    { onglet: "livrer", texte: "Choisissez les sections du dossier à imprimer, ou publiez l’étude enregistrée, entière.", faite: a.enregistree ? null : false },
   ];
 }
 export const prochaineEtape = (a: AvancementEtude): Etape | null => sequenceGuidee(a).find((e) => e.faite === false) ?? null;
@@ -132,16 +132,16 @@ export function RaccourcisGuides({ avancement, fermer, ouvrirFamille }: { avance
   );
 }
 
-export function EtatEtude({ revision, enregistree, fermer, exporter, importer, ouvrirEtudes, reinitialiser }: {
+export function EtatEtude({ revision, enregistree, historique, fermer, exporter, importer, ouvrirEtudes, reinitialiser }: {
   /** Révision enregistrée liée à la session, ou `null` pour un brouillon. */
-  revision: number | null; enregistree: boolean; fermer: () => void;
+  revision: number | null; enregistree: boolean; historique: boolean; fermer: () => void;
   exporter: () => void; importer: () => void; ouvrirEtudes: () => void; reinitialiser: () => void;
 }) {
   const [confirme, setConfirme] = useState(false);
   const [exporte, setExporte] = useState(false);
   return (
     <Fenetre titre="État de l’étude" icone="device-floppy" fermer={fermer}>
-      <p><strong>{revision === null ? "Brouillon, jamais enregistré" : enregistree ? "Enregistrée" : "Modifiée depuis l’enregistrement"}</strong>{revision !== null && <> <span>Révision</span> <span translate="no">{revision}</span></>}</p>
+      <p><strong>{revision === null ? "Brouillon, jamais enregistré" : historique ? "Révision ancienne, lecture seule" : enregistree ? "Enregistrée" : "Modifiée depuis l’enregistrement"}</strong>{revision !== null && <> <span>Révision</span> <span translate="no">{revision}</span></>}</p>
       <ul>
         <li>Le brouillon vit dans cette page : la fermer ou la recharger le perd.</li>
         <li>Une étude enregistrée est gardée dans votre compte Fadi, avec toutes ses révisions.</li>
