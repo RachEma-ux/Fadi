@@ -319,7 +319,12 @@ const reserve = await hote.page.evaluate(() => {
   m.annotations.reglages = { ...r, ficheProjet: { maitreOuvrage: "Client visible", adresse: "ADRESSE-TEMOIN", parcelle: "PARCELLE-TEMOIN" }, emplacement: { latitude: 1, longitude: 2, nord: 0, lieu: "LIEU-TEMOIN" }, donneesExtensions: { tierce: { note: "EXTENSION-TEMOIN" } } };
   return m;
 });
+// Planche enregistrée avec ces données : la session doit s'ouvrir, un dessin vraiment changé reste refusé.
+const gardeeReserve = await hote.appel("PUT", "/sandbox/planches/recette-reserve", { nom: "Réserve", modele: reserve, versionBase: 0, operations: [] });
 const adresseReserve = await hote.appel("POST", adresseSessions, { plancheId: "recette-reserve", nom: "Réserve", modele: reserve, requestId: "recette-reserve" });
+const changee = structuredClone(reserve); changee.annotations.reglages.ficheProjet.maitreOuvrage = "Autre client";
+const refusReserve = await hote.appel("POST", adresseSessions, { plancheId: "recette-reserve", nom: "Réserve", modele: changee, requestId: "recette-reserve-changee" });
+check("Planche enregistrée avec adresse, parcelle, lieu et donnée tierce : la session s'ouvre ; un dessin changé est refusé", gardeeReserve.status === 200 && adresseReserve.status === 201 && refusReserve.status === 409, `${gardeeReserve.status} ${adresseReserve.status} ${refusReserve.status}`);
 const urlReserve = `${adresseSessions}/${adresseReserve.body?.session?.id}`;
 await hote.appel("POST", `${urlReserve}/participants`, { userId: optionLea });
 await hote.appel("POST", `${urlReserve}/operations`, { baseSeq: 0, delta: { annotations: { reglages: { ...reserve.annotations.reglages, ficheProjet: { maitreOuvrage: "Client visible", adresse: "ADRESSE-TEMOIN-2" } } } }, libelle: "Fiche", requestId: "recette-reserve-op" });

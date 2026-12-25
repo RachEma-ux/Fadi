@@ -171,8 +171,9 @@ sessionsDessinRouter.post("/", route(async (req, res, projectId, userId) => {
       "SELECT modele,version,incarnation FROM sandbox_planches WHERE proprietaire_id=$1 AND id=$2 FOR UPDATE",
       [userId,corps.data.plancheId])).rows[0];
     const courant = base && lireModelePlanche(base.modele);
-    // L’ouverture d’un brouillon local sans édition serveur reste possible.
-    if ((base && (!courant || empreintePlanche(courant)!==empreintePlanche(modele))) ||
+    // L’ouverture d’un brouillon local sans édition serveur reste possible. La Planche enregistrée est comparée sans ce que
+    // l'hôte garde pour lui (adresse, parcelle, lieu, position non annoncée…), que le dessin transmis n'a pas.
+    if ((base && (!courant || empreintePlanche(modelePartage(courant,position))!==empreintePlanche(modele))) ||
         (corps.data.version!==undefined && corps.data.version!==base?.version) ||
         (corps.data.incarnation!==undefined && corps.data.incarnation!==base?.incarnation))
       throw new Refus(409,"perimee","La Planche a changé avant l’ouverture de la session.");
