@@ -30,6 +30,9 @@ import { brouillonAnalytique, imageDiagramme, refusGlb, sansWebGl2 } from "./lib
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { deplierSection } from "./lib-gde-sections.mjs";
 import { visiterP118 } from "./lib-p118-planche.mjs";
+import { recuperer } from "../../../scripts/geodata/donnees-lourdes.mjs";
+
+await recuperer(); // Données lourdes hors du suivi Git (X-343) : la recette relit les octets livrés.
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/gde-p118";

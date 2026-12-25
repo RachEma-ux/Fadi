@@ -13,6 +13,8 @@ ifc-sortie/
 __pycache__/
 work/studio-v1-proof/
 atelier-captures/
+donnees-geodata-*.tar.gz
+*.partiel
 rapport-migration/
 
 apps/web/dist-front/

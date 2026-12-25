@@ -12,8 +12,10 @@
   },
   "scripts": {
     "dev": "npm run dev --workspace=@fadi/web",
+    "predev:api": "node scripts/geodata/donnees-lourdes.mjs",
     "dev:api": "npm run dev --workspace=@fadi/api",
     "build": "npm run build --workspace=@fadi/web --workspace=@fadi/api",
+    "geodata:donnees": "node scripts/geodata/donnees-lourdes.mjs",
     "db:migrate": "npm run db:migrate --workspace=@fadi/api",
     "db:catalogues:charger": "npm run db:catalogues:charger --workspace=@fadi/api",
     "db:validate-constraints": "npm run db:validate-constraints --workspace=@fadi/api --",
@@ -24,6 +26,6 @@
     "test:corpus-lourd": "npm run test:corpus-lourd --workspace=@parcours/atelier-model",
     "test:db-guard": "npm run test:db-guard --workspace=@fadi/api",
     "check:deps": "node scripts/check-module-deps.mjs",
-    "test:scripts": "node --test apps/web/e2e/lib-menage.test.mjs scripts/ci/recettes-orphelines.test.mjs scripts/ci/reprise-main.test.mjs scripts/ci/tranches-e2e.test.mjs scripts/ci/workflows-lisibles.test.mjs scripts/ci/tranches-api.test.mjs scripts/check-continuity.test.mjs scripts/check-module-deps.test.mjs scripts/validation/porte-g4.test.mjs scripts/validation/v01-matrice.test.mjs scripts/validation/src-6b-essais.test.mjs scripts/validation/k1-cloture.test.mjs scripts/validation/a15-cartographie.test.mjs scripts/validation/e16-attentes.test.mjs scripts/validation/gde-l09-0-sources.test.mjs scripts/geodata/essayer-connecteur.test.mjs scripts/geodata/essayer-registre.test.mjs scripts/validation/attentes-muettes.test.mjs scripts/validation/b0e-attente.test.mjs scripts/validation/b0e-charge-terrain.test.mjs scripts/geodata/verifier-registre.test.mjs"
+    "test:scripts": "node --test apps/web/e2e/lib-menage.test.mjs scripts/ci/recettes-orphelines.test.mjs scripts/ci/reprise-main.test.mjs scripts/ci/tranches-e2e.test.mjs scripts/ci/workflows-lisibles.test.mjs scripts/ci/tranches-api.test.mjs scripts/check-continuity.test.mjs scripts/check-module-deps.test.mjs scripts/geodata/donnees-lourdes.test.mjs scripts/validation/porte-g4.test.mjs scripts/validation/v01-matrice.test.mjs scripts/validation/src-6b-essais.test.mjs scripts/validation/k1-cloture.test.mjs scripts/validation/a15-cartographie.test.mjs scripts/validation/e16-attentes.test.mjs scripts/validation/gde-l09-0-sources.test.mjs scripts/geodata/essayer-connecteur.test.mjs scripts/geodata/essayer-registre.test.mjs scripts/validation/attentes-muettes.test.mjs scripts/validation/b0e-attente.test.mjs scripts/validation/b0e-charge-terrain.test.mjs scripts/geodata/verifier-registre.test.mjs"
   }
 }

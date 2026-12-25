@@ -1,0 +1,274 @@
+{
+ "depot": "https://github.com/RachEma-ux/Fadi",
+ "publications": "https://github.com/RachEma-ux/Fadi/releases/download",
+ "versionFigee": "https://raw.githubusercontent.com/RachEma-ux/Fadi",
+ "archives": [
+  {
+   "nom": "donnees-geodata-1",
+   "adresse": "https://github.com/RachEma-ux/Fadi/releases/download/donnees-geodata-1/donnees-geodata-1.tar.gz",
+   "taille": 46595342,
+   "empreinte": "fcf7418e5ab7cdb41ee6ce82b2afe24baad792eb0198655b58bfa7f56b08cdd0"
+  }
+ ],
+ "fichiers": [
+  {
+   "chemin": "donnees/chirps-mar-precipitations-2024.tif",
+   "taille": 1253852,
+   "empreinte": "a4b7af7c5cecd361d10cc74d608e447ba7c1de4b424ac60760f63bbc10a7f86c",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/chirps-mar-precipitations-mensuelles-2025.tif",
+   "taille": 1166848,
+   "empreinte": "1e9a94c4d4a807c6e1858372393535261b9cac6ab961ada7822a70fdf95f46d9",
+   "archive": "donnees-geodata-1",
+   "commit": "d0bc0ac7af107d6e55ee3a85f788ab4b73ed4aa1"
+  },
+  {
+   "chemin": "donnees/copernicus-dem-mar-altitude.tif",
+   "taille": 724859,
+   "empreinte": "23c459c7891f0cf3b35cd9577876f948e33ecdb630de70d92c6e8e992c88d0e7",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/copernicus-dem-mar-pente.tif",
+   "taille": 2196755,
+   "empreinte": "92c932b515af1159b9f799964bf47064437ebc7e7931b51a2f216134ae38e052",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/gsa-mar-productible-pv.tif",
+   "taille": 1026078,
+   "empreinte": "93bba59584e6a5abf82e5d7d69a7879c4efb1df8e67405dab2b55904159a12af",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/gwa-mar-vent-100m.tif",
+   "taille": 1812576,
+   "empreinte": "63a89f590d489f0c13b9519929a4e515352080c62f7698c9884c63872a4e7866",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/hcp-rgph2024-douars-origine.xlsx",
+   "taille": 12303333,
+   "empreinte": "b04fa4f479aa77a4fbd741c50b734fc80e42be3786ea8a94e2adb085fc5ae1b6",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/hcp-rgph2024-douars.tsv",
+   "taille": 10980542,
+   "empreinte": "fd87b2f3547b26a0991dba6c2ec3510f44ea5d5c1fffde6d03b4b4cba04d95dc",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/hcp-rgph2024-population-communes.csv",
+   "taille": 5060590,
+   "empreinte": "dbfe093d1bbb4609be6cda7b37769b67cba8744164402b22c1a6fa51d3430a23",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/hcp-rgph2024-population-communes.geojson",
+   "taille": 4981030,
+   "empreinte": "e5819f46341304e04c3c2fb0f213426ba7f60b28e98d74c5c839d85956c3a380",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/hcp-rgph2024-population-provinces.geojson",
+   "taille": 1519376,
+   "empreinte": "ecd435a5e603080ba755044ae5371b9d2208d12af72a34d97b725520a5e29ee3",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/hcp-rgph2024-population-regions.geojson",
+   "taille": 896633,
+   "empreinte": "c07bc2a1d68560f519806fd08b6823a661403beacdf2bb3354cdb098bba32c9d",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/hcp-rgph2024-royaume.geojson",
+   "taille": 526702,
+   "empreinte": "962fb5206c7eaf97d989ea17601dbc4374d28b067e9f60d3ee80d1014e6b4648",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/mtnra-services-publics-2022-origine.xlsx",
+   "taille": 3197134,
+   "empreinte": "7d1a4d308bd89089e18fff9639a2ab90e976d7efd1bfa13c1a28524c64a6f920",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/osm-mar-canaux.geojson",
+   "taille": 645775,
+   "empreinte": "40a7cbd2584f143a1158275df2b4ac552419ebb4f4b1b6483a8c56b0435cab2d",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/osm-mar-communes.geojson",
+   "taille": 7123146,
+   "empreinte": "792efb6ffc4d5e45d0bd51706abe737de20c82bace230f65ce2b859357206d26",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/osm-mar-hotels.geojson",
+   "taille": 606324,
+   "empreinte": "fafa2f45206c057c350107039921e071a8554efb4d5e3f30563d0a5a39633a15",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/services-publics-beni-mellal-khenifra.geojson",
+   "taille": 603889,
+   "empreinte": "f5f48f765063be887f2371474cfe1e193191d5b0dfe8343a5122c787d15bb312",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/services-publics-casablanca-settat-autres-provinces.geojson",
+   "taille": 843652,
+   "empreinte": "e10b75fb0f129a12cfd26dc0bc84e18dc18339f8c3ed54093ee9be7c190a7a05",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/services-publics-casablanca-settat-casablanca.geojson",
+   "taille": 2997754,
+   "empreinte": "6e0f7b90ce76a8ec8fc2a59efeaa41af483601a096824ae8e973fcbad1a45079",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/services-publics-fes-meknes.geojson",
+   "taille": 1848502,
+   "empreinte": "81ca1c19b8d3e5544191c2eea3d9ab6a1ee840ab6ff22a338333dde925e6cef4",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/services-publics-marrakech-safi.geojson",
+   "taille": 1381600,
+   "empreinte": "ecd4c47d50b2e747c1a184041a0747afdf874a2949382d94dab4eb4cc2433ea0",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/services-publics-oriental.geojson",
+   "taille": 679069,
+   "empreinte": "a23989a12c60744e718d69e8da297efe524b8515b5efd53f2bbaca34c18e158d",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/services-publics-rabat-sale-kenitra.geojson",
+   "taille": 2480043,
+   "empreinte": "e78540b2869405cd0ca171b4297e4be97bd6f669491da18ec8b95dbf13572fac",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/services-publics-souss-massa.geojson",
+   "taille": 834068,
+   "empreinte": "d2907e2e236382579163898aaf588ccc4acd574b8aeab590ea3f6f2cc1923b2a",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/services-publics-tanger-tetouan-al-hoceima.geojson",
+   "taille": 1053270,
+   "empreinte": "c85688d7b387007259359ac48aac66313ad76608c6cb4eddd3cc0e69e525a5b1",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/soilgrids-mar-bdod.tif",
+   "taille": 1028535,
+   "empreinte": "5f6aec7e098710fe0911abb8e5ddcdd2aa066e984b8f25553ff22be964db65d1",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/soilgrids-mar-cec.tif",
+   "taille": 1119217,
+   "empreinte": "c6b917cf3c3c351280a192cfdb632073ee9a589231629c882c7611a88c7884d1",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/soilgrids-mar-cfvo.tif",
+   "taille": 1273866,
+   "empreinte": "b7a14e094ec87fecb060d5e39bbbed053d855c16f890d42cb0f647225f66fbd5",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/soilgrids-mar-clay.tif",
+   "taille": 1167956,
+   "empreinte": "7a7a2564d4b38f12544be10c4816a565c994cac2d8e4d38686bbd99e7d2303c0",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/soilgrids-mar-nitrogen.tif",
+   "taille": 1599500,
+   "empreinte": "e15d6242c482eb7501c04f8390cf7d9f7d62a342165da0d09703260ec2114b18",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/soilgrids-mar-ocd.tif",
+   "taille": 1242198,
+   "empreinte": "fca00b74f73bdc1043b09642b174afbc48bf1f25fcb5dce13883dc795e19dda3",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/soilgrids-mar-phh2o.tif",
+   "taille": 515935,
+   "empreinte": "71103eff651c62ff804323c984e50155b7b06ea6e5e3f897ff169768f716c00a",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/soilgrids-mar-sand.tif",
+   "taille": 1081162,
+   "empreinte": "f6d6d6ccee11af72304ba6c7795a1a7aa037dd27757f9cd521d93be46992de7b",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/soilgrids-mar-silt.tif",
+   "taille": 1168118,
+   "empreinte": "9723d0ecce30128eeed89f37f8c33c4ff502e5626d0d6a722ce01fc24f91df1f",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/soilgrids-mar-soc.tif",
+   "taille": 1252581,
+   "empreinte": "00595fe88333ebb6fd85602afce9ed0d7b6738a5c4fe1cd842fc21a79c6f5abd",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  },
+  {
+   "chemin": "donnees/worldpop-mar-population-2020.tif",
+   "taille": 1996236,
+   "empreinte": "db433825613aeb513e0f7048894574279af284def1a902f24d501fc1c0fe3d23",
+   "archive": "donnees-geodata-1",
+   "commit": "fc211bfcc0a1edb5ae241358dfd1ffbb3daac859"
+  }
+ ]
+}
