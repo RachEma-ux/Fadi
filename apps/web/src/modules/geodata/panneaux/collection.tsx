@@ -9,13 +9,15 @@
 import { useEffect, useRef, useState } from "react";
 import { ajouterCarte, deplacerCarte, retirerCarte, titreCollectionValide, type CarteDeCollection, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type CarteRecue, type CollectionDetail, type CollectionRecue } from "../client";
+import { DossierCollection } from "./DossierCollection";
 import { useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Collection ouverte : dernier état enregistré et brouillon en cours d'édition. */
 export interface CollectionOuverte { id: string; nom: string; description: string; revision: number; cartes: CarteDeCollection[]; modifiee: boolean; conflit: boolean }
-export type ModeCollection = "nouveau" | "ouvrir" | "ouverte" | "enregistrer-sous";
+/** `dossier` : collection ouverte, sa section « Exporter ou imprimer » dépliée. */
+export type ModeCollection = "dossier" | "nouveau" | "ouvrir" | "ouverte" | "enregistrer-sous";
 
 const depuis = (d: CollectionDetail): CollectionOuverte => ({ id: d.id, nom: d.nom, description: d.description, revision: d.revision, cartes: d.cartes, modifiee: false, conflit: false });
 
@@ -89,6 +91,7 @@ export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollectio
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.mode]);
 
+  const montree = p.mode === "ouverte" || p.mode === "dossier";
   const dejaDedans = !!(p.carte && c?.cartes.some((x) => x.id === p.carte!.id));
   return (
     <div data-gd-collection-panneau={p.mode}>
@@ -129,7 +132,7 @@ export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollectio
           </div>
         </form>
       )}
-      {(p.mode === "ouverte" || (p.mode === "enregistrer-sous" && !c)) && !c && (
+      {(montree || (p.mode === "enregistrer-sous" && !c)) && !c && (
         <section className="gd-formulaire">
           <p className="gd-etat">Aucune collection ouverte.</p>
           <div className="gd-actions">
@@ -138,7 +141,7 @@ export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollectio
           </div>
         </section>
       )}
-      {p.mode === "ouverte" && c && (
+      {montree && c && (
         <section className="gd-formulaire" data-gd-collection-ouverte={c.id} aria-busy={etat.enCours}>
           <fieldset className="gd-sans-cadre" disabled={etat.enCours} data-gd-collection-edition>
           <label className="gd-champ">Titre<input value={c.nom} onChange={(e) => etat.modifier(() => ({ nom: e.target.value }))} maxLength={120} required translate="no" data-gd-collection-titre /></label>
@@ -173,6 +176,7 @@ export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollectio
             <button type="button" disabled={!titreCollectionValide(c.nom)} onClick={() => void agir(etat.enregistrer, "Collection enregistrée.")} data-gd-collection-enregistrer>Enregistrer</button>
             <button type="button" onClick={() => p.onMode("enregistrer-sous")} data-gd-collection-sous>Enregistrer sous</button>
           </div>
+          <DossierCollection key={c.id} collection={c} ouvert={p.mode === "dossier"} onAnnonce={p.onAnnonce} />
           {!confirmer ? <button type="button" onClick={() => setConfirmer(true)} data-gd-collection-supprimer>Supprimer la collection</button> : (
             <div className="gd-actions" role="group" aria-label="Confirmer la suppression">
               <p className="gd-discret">La collection est supprimée ; ses cartes restent dans Mes cartes.</p>

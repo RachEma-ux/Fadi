@@ -13,7 +13,8 @@ regroupe les cartes d'un même projet ou d'un même territoire.
 - Une même carte peut appartenir à **plusieurs** collections.
 - **Supprimer** une collection ne supprime aucune carte : seules ses références disparaissent.
 - Une carte archivée reste référencée ; elle est signalée « (archivée) » dans la liste.
-- Hors périmètre : partage, export et impression d'une collection.
+- Export et impression : section « Exporter ou imprimer » (GWS-481, 25 décembre 2026, voir plus bas). Hors périmètre : partage
+  d'une collection avec un autre compte.
 
 ## Modèle de données (base, `apps/api/src/db/init.sql`)
 
@@ -63,3 +64,15 @@ autre compte (404). Une carte expose `collections` (celles, actives, qui la réf
 - Opérations sur la liste, pures et testées : `packages/geodata-model/src/collections.ts`.
 - *Mes cartes* affiche « Dans les collections : … » ; le choix « Ajouter à la collection » reste possible à
   l'enregistrement d'une nouvelle carte.
+
+## Dossier d'une collection (GWS-481, 25 décembre 2026)
+
+Section pliée « Exporter ou imprimer » du panneau Collection (`panneaux/DossierCollection.tsx`, préparation pure dans
+`etat/dossier-collection.ts`). « Préparer » relit chaque carte dans l'ordre enregistré et passe chacune par
+`POST /cartes/:id/exporter` : ce sont les droits du serveur qui décident, jamais l'écran.
+
+- Une carte permise apporte ses couches, versions, périodes, licences et attributions. Une carte refusée, archivée ou non
+  lue reste dans le dossier avec son motif, sans ses sources.
+- Imprimer (Alt+P) et Télécharger (page `.html` autonome, sans script). Le dossier ne contient aucune image des cartes ; il le dit.
+- Une collection modifiée n'a plus de dossier : elle s'enregistre d'abord.
+- Recette : `apps/web/e2e/geodata-collection-telephone.mjs` (base jetable).

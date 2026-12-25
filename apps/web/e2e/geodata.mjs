@@ -936,7 +936,7 @@ await page.locator("[data-gd-etat-enregistrement]").waitFor();
 await menuCartes(page);
 const structure = await page.locator("#gd-menu-cartes [data-gd-menu-groupe]").evaluateAll((gs) => gs.map((g) => `${g.querySelector("h3").textContent}: ${[...g.querySelectorAll("button")].map((b) => b.textContent.replace(" — bientôt", "")).join(", ")}`));
 check("menu ☰ : rubrique « Cartes » (Mes cartes, Collection, Fournisseurs) avec leurs entrées",
-  structure.join(" / ") === "Mes cartes: Nouveau, Ouvrir, Partager, Enregistrer, Enregistrer sous / Collection: Nouveau, Ouvrir, Enregistrer, Enregistrer sous / Fournisseurs: Nouveau (ajouter un fournisseur), Gérer"
+  structure.join(" / ") === "Mes cartes: Nouveau, Ouvrir, Partager, Enregistrer, Enregistrer sous / Collection: Nouveau, Ouvrir, Enregistrer, Enregistrer sous, Exporter ou imprimer / Fournisseurs: Nouveau (ajouter un fournisseur), Gérer"
   && (await page.locator("[data-gd-menu-cartes]").textContent()) === "Cartes" && (await page.locator("#gd-menu-liste").getByText("Mes cartes", { exact: true }).count()) === 1, structure.join(" / "));
 const partager = page.locator("[data-gd-menu-entree='mes-cartes:partager']");
 check("menu ☰ : « Partager » sans fonction existante est affiché, désactivé, « bientôt »", (await partager.isDisabled()) && ((await partager.textContent()) ?? "").includes("bientôt"));

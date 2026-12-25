@@ -5,8 +5,9 @@
  * leurs chiffres), douars d'une commune rurale (noms publiés en arabe, D-GD-21), impression.
  * Les noms et valeurs des sources sont des données (`translate="no"`) ; une valeur absente n'est jamais zéro.
  */
+import { copieImprimable, imprimerCopie } from "./impression";
 import { useEffect, useState, type ReactNode } from "react";
-import { abregerValeur, indicateurPourCle, lireValeur, syntheseCouche, type CleIndicateur, formatNombre, controlerCoherence, estUniteDeCompte, grouperIndicateurs, libelleAbsence, LIBELLES_MILIEU, LIBELLES_SEXE, partDansEnsemble, tableauCroise, tableauVentilation, type FamilleIndicateurs } from "@parcours/geodata-model";
+import { LIBELLES_PRECISION_POSITION, lirePrecisionPosition, abregerValeur, indicateurPourCle, lireValeur, syntheseCouche, type CleIndicateur, formatNombre, controlerCoherence, estUniteDeCompte, grouperIndicateurs, libelleAbsence, LIBELLES_MILIEU, LIBELLES_SEXE, partDansEnsemble, tableauCroise, tableauVentilation, type FamilleIndicateurs } from "@parcours/geodata-model";
 import { langueNombres } from "../nombres-affiches";
 import { api, type CoucheRecue, type DouarRecu, type FicheRecue, type LigneTable, type ProximiteCouche } from "../client";
 import { formaterValeur } from "./consultation";
@@ -21,23 +22,6 @@ const IMPRIMER = "M6 9V3h12v6M6 18H4v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6h-2M6 14
 /** Le libellé suit le motif stocké, y compris pour les anciennes éditions. */
 const SIGNES_ABSENCE: Record<string, string> = { "sans-objet": "…", "non-publiee": "Non publiée", indisponible: libelleAbsence("indisponible") };
 const TYPES_DOUAR: Record<string, string> = { "groupé": "Douar groupé", "éclaté": "Douar éclaté", "dispersé": "Douar dispersé" };
-
-/** Feuille de style de la fenêtre d'impression (la page de Fadi n'est jamais modifiée). */
-const STYLE_IMPRESSION = `
-  body{font:12px/1.4 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#000;margin:12mm}
-  h3{font-size:16px;margin:4px 0} h4{font-size:13px;margin:12px 0 4px} summary{font-weight:600;font-size:13px;margin:10px 0 4px;list-style:none}
-  .gd-discret{color:#444;font-size:11px} .gd-ecran-seulement,button{display:none!important} .gd-imprime-seulement{display:block}
-  dl{margin:0} dl>div{display:grid;grid-template-columns:40% 1fr;gap:6px;padding:2px 0;border-bottom:1px solid #ddd} dt{font-weight:600} dd{margin:0}
-  dl>div.gd-ventilation-bloc{display:block}
-  table{border-collapse:collapse;width:100%;margin:2px 0 8px} caption{text-align:left;font-weight:600;padding:2px 0}
-  th,td{border-bottom:1px solid #ddd;padding:2px 5px;text-align:right} th[scope="row"],thead th:first-child{text-align:left}
-  tr{page-break-inside:avoid} [dir="rtl"]{text-align:right;font-family:"Noto Naskh Arabic","Geeza Pro",Arial,sans-serif}
-  abbr{text-decoration:none}
-  table.gd-croise{table-layout:auto} .gd-croise tr.gd-ligne-total th,.gd-croise tr.gd-ligne-total td{font-weight:700;border-top:2px solid #555}
-  .gd-croise th[scope="row"]{padding-left:8px} .gd-pastille-cat{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
-  .gd-part{display:block;height:3px;border-radius:2px;margin-top:2px;margin-left:auto} .gd-alerte{color:#9a3412}
-  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}`;
 
 /**
  * Imprime la fiche seule : copie de la fiche, toutes sections dépliées, dans une fenêtre d'impression (aucune iframe,
@@ -56,22 +40,9 @@ export function refusImpressionFiche(f: { couche: { version: { droits: { export:
 export function imprimerFiche(): boolean {
   const fiche = document.querySelector<HTMLElement>(".gd-fiche");
   if (!fiche) return false;
-  const copie = fiche.cloneNode(true) as HTMLElement;
+  const copie = copieImprimable(fiche);
   copie.querySelector(".gd-rapport")?.remove();
-  copie.querySelectorAll("details").forEach((d) => d.setAttribute("open", ""));
-  const actif = document.activeElement as HTMLElement | null;
-  const w = window.open("", "_blank", "width=960,height=720");
-  if (!w) return false;
-  const titre = (fiche.querySelector("h3")?.textContent ?? "Fiche").replace(/[<>&"]/g, "");
-  w.document.open();
-  w.document.write(`<!doctype html><html lang="${document.documentElement.lang || "fr"}"><head><meta charset="utf-8"><title>${titre}</title><style>${STYLE_IMPRESSION}${jetonsCategories(fiche)}</style></head><body></body></html>`);
-  w.document.close();
-  w.document.body.appendChild(w.document.importNode(copie, true));
-  w.focus();
-  w.print();
-  w.close();
-  actif?.focus();
-  return true;
+  return imprimerCopie(copie, fiche.querySelector("h3")?.textContent ?? "Fiche", jetonsCategories(fiche));
 }
 
 /**
@@ -380,6 +351,18 @@ function Rubrique({ titre, cle, niveau = "h4", children }: { titre: string; cle:
   );
 }
 
+/** Précision de position que la source déclare pour cet objet (GWS-480) ; sans déclaration, elle est dite inconnue. */
+function PrecisionDeLaPosition({ proprietes }: { proprietes: Readonly<Record<string, unknown>> }) {
+  const p = lirePrecisionPosition(proprietes);
+  if (p.etat === "non-evaluee") return <span data-gd-precision-position="non-evaluee">Non évaluée (non déclarée par la source)</span>;
+  return (
+    <span data-gd-precision-position={p.classe ?? "declaree"}>
+      {p.classe ? <span>{LIBELLES_PRECISION_POSITION[p.classe]}</span> : p.texte && <span translate="no">{p.texte}</span>}
+      {p.ecartM !== null && <>{(p.classe || p.texte) && " · "}<span>écart déclaré de</span>{" "}<span>{`${formatNombre(p.ecartM, 2)} m`}</span></>}
+    </span>
+  );
+}
+
 function FiabiliteDeclaree({ fiche: f }: { fiche: FicheRecue }) {
   const v = f.couche.version;
   const cle = PROPRIETES_CONFIANCE.find((k) => Object.hasOwn(f.proprietes, k) && f.proprietes[k] !== null && f.proprietes[k] !== "");
@@ -387,7 +370,8 @@ function FiabiliteDeclaree({ fiche: f }: { fiche: FicheRecue }) {
   return (
     <div className="gd-fiabilite" data-gd-fiabilite={cle ? "declaree" : "non-evaluee"}>
       <Rubrique titre="Indice de confiance de l'entité" cle="confiance" niveau="dt">{cle ? <span translate="no">{String(f.proprietes[cle])}</span> : <span>Non évalué (non déclaré par la source)</span>}</Rubrique>
-      <Rubrique titre="Précision déclarée" cle="precision" niveau="dt">{v.precision ? <span translate="no">{v.precision}</span> : <span>Non évaluée</span>}</Rubrique>
+      <Rubrique titre="Précision de la position" cle="precision-position" niveau="dt"><PrecisionDeLaPosition proprietes={f.proprietes} /></Rubrique>
+      <Rubrique titre="Précision du jeu de données" cle="precision" niveau="dt">{v.precision ? <span translate="no">{v.precision}</span> : <span>Non évaluée</span>}</Rubrique>
       <Rubrique titre="Période" cle="periode" niveau="dt">{v.periode ? <span translate="no">{v.periode}</span> : <span>Non évaluée</span>}</Rubrique>
       <dl className="gd-fiche-version">
         <dt>Données récupérées le</dt><dd>{recupere ? <span translate="no">{recupere}</span> : <span>Non évaluée</span>}</dd>

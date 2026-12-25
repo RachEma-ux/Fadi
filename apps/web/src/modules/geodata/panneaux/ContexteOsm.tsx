@@ -9,6 +9,7 @@
  */
 import { ChevronPli } from "./ChevronPli";
 import { useLayoutEffect, useRef, useState } from "react";
+import { suivreCredits } from "./BasculeLegende";
 import { COUCHES_OSM, COUCHES_OSM_EMPRISE, originalColorgramPalette, resolvePalette, type CoucheOsm, type Role } from "@parcours/geodata-model";
 import { NOMS_COURTS_OSM, detailOsm, droiteLegendeOsm, ficheInactive, ligneNonEvalueeOsm, mentionOsm, nonEvaluees, resumeCourtOsm, resumeOsm, resumeRubriqueOsm, suiteEchecOsm, TEXTE_CONFIDENTIALITE_OSM, zoomSuffisant, type ConstatOsm, type EtatCoucheOsm } from "../contexte-osm-ops";
 import { IconeTabler } from "./IconeTabler";
@@ -186,7 +187,8 @@ export function LegendeOsm(p: { voirie: boolean; bati: boolean; vegetation?: boo
   attribution?: string | null; liens?: { copyright: string; correction: string } | null }) {
   const osm = p.voirie || p.bati || !!p.vegetation || !!p.eau;
   const k = p.couleurs ?? {};
-  const [pliee, setPliee] = useState(false);
+  // Au téléphone, la légende s'ouvre repliée sur une ligne (GWS-472).
+  const [pliee, setPliee] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(max-width:700px)").matches);
   const signe = (s: string) => !p.signes || p.signes.has(s);
   const visible = osm || !!p.bornage || !!p.vue3D || !!k.studyBoundary;
   const trait = (c?: string) => (c ? { borderTopColor: c } : undefined);
@@ -198,20 +200,28 @@ export function LegendeOsm(p: { voirie: boolean; bati: boolean; vegetation?: boo
   useLayoutEffect(() => {
     const carte = boite.current?.parentElement;
     if (!visible || !carte) return;
+    const oublierCredits = suivreCredits(carte);
     const barres = () => [...carte.querySelectorAll<HTMLElement>("[data-gd-barre-outils], [data-gd-barre-recherche]")];
-    const placer = () => setDroite(droiteLegendeOsm(carte.getBoundingClientRect(), barres().filter((b) => b.offsetParent !== null).map((b) => b.getBoundingClientRect())));
+    const placer = () => {
+      setDroite(droiteLegendeOsm(carte.getBoundingClientRect(), barres().filter((b) => b.offsetParent !== null).map((b) => b.getBoundingClientRect())));
+      // Au téléphone, la légende de l'indicateur se pose au-dessus de celle-ci.
+      carte.style.setProperty("--gd-legende-osm", `${(boite.current?.offsetHeight ?? 0) + 6}px`);
+    };
     placer();
     const taille = new ResizeObserver(placer);
     taille.observe(carte);
+    taille.observe(boite.current!);
     const deplacement = new MutationObserver(placer);
     for (const b of barres()) { taille.observe(b); deplacement.observe(b, { attributes: true, attributeFilter: ["style"] }); }
-    return () => { taille.disconnect(); deplacement.disconnect(); };
+    return () => { oublierCredits(); taille.disconnect(); deplacement.disconnect(); carte.style.removeProperty("--gd-legende-osm"); };
   }, [visible]);
+  const resume = [vu("voirie") && vu("bati") ? "Voirie et bâti" : vu("voirie") ? "Voirie" : vu("bati") ? "Bâti voisin" : null, vu("vegetation") ? "Végétation" : null, vu("eau") ? "Eau" : null].filter((x) => x !== null);
   if (!visible) return null;
   return (
-    <section ref={boite} className="gd-legende-osm" style={droite === null ? undefined : { right: droite }} aria-label={osm ? "Légende du contexte OpenStreetMap" : p.bornage ? "Légende du bornage" : "Légende"} data-gd-legende-osm>
+    <section ref={boite} className={`gd-legende-osm${pliee ? " gd-legende-pliee" : ""}`} style={droite === null ? undefined : { right: droite }} aria-label={osm ? "Légende du contexte OpenStreetMap" : p.bornage ? "Légende du bornage" : "Légende"} data-gd-legende-osm>
       <button type="button" className="gd-plier-legende" aria-expanded={!pliee} aria-controls="gd-legende-osm-liste" onClick={() => setPliee(!pliee)} data-gd-legende-plier>
         <span className={pliee ? "gd-chevron-osm gd-chevron-plie" : "gd-chevron-osm"} aria-hidden="true"><IconeTabler nom="chevron-down" /></span><strong>Légende</strong>
+        {pliee && <span className="gd-discret gd-legende-resume">{resume.length === 0 ? "Bornage du jeu" : resume.map((x, n) => <span key={x}>{n > 0 && ", "}<span>{x}</span></span>)}</span>}
       </button>
       <ul id="gd-legende-osm-liste" hidden={pliee}>
         {vu("voirie") && <>

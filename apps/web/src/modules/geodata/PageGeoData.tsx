@@ -11,7 +11,7 @@
  * qui ouvre en surimpression le catalogue rangé par catégorie (Catalogue / Couches / Légende) ; menu hamburger en haut à
  * droite (Données, Mes cartes, Études, Importer, Exporter).
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { cheminOnglet, ongletDeChemin, ONGLETS_GEODATA, type OngletGeoData, type PaysTerritorial, type CleIndicateur, cleIndicateur, indicateurPourCle, unionIndicateurs, niveauxDeSelection, niveauxDuPoint, rangPourClics, ancetresDe, DELAI_CLICS_MS, combinerFiltres, COMPOSITION_INITIALE, couleurCategorie, filtresNiveaux, type CoucheNiveau, type EtapeNiveau, type Parents, type RangAdministratif, lireValeur, valeursEtiquettes, lireAdresseVue, ecrireAdresseVue, sansPosition, type Camera, type EtatAdresse, syntheseCouche, fondBascule, regrouperCatalogue, type Composition, type FiltreCouche, type StyleCouche, type ValeurIndicateur, type EntreeLegende, legendeLue, type LegendeLue, type ClassificationLue, assemblerLectureSite, constituerReferenceSite, type Reponse, contoursPerimetres, geojsonSite, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type DecoupageRecu, type IndicateurRecu, type CarteRecue, type RangementRecu, type Fond, type CoucheRecue, type EspaceRecu, type FicheRecue, type ResultatRecherche, type ExportRecu } from "./client";
@@ -58,6 +58,10 @@ import { SyntheseVue, type LigneSynthese } from "./panneaux/SyntheseVue";
 import { PastillesThemes, type PastilleTheme } from "./panneaux/PastillesThemes";
 import { BoutonSites, siteDeLAdresse } from "./panneaux/BoutonSites";
 import { BarreBas } from "./panneaux/BarreBas";
+import { AVIS_DOSSIER_BLOQUE, dossierPret, imprimerDossier } from "./panneaux/DossierCollection";
+import { PoigneeFeuille } from "./panneaux/PoigneeFeuille";
+import { PARTS_FEUILLE, type CranFeuille } from "./etat/feuille-ops";
+import { droitsRelief, versionsParCouche } from "./versions-lues";
 import { LIBELLE_EMPLACEMENTS, PanneauEmplacements } from "./panneaux/Emplacements";
 import { LIBELLE_SITE_PRIVE, PanneauSitePrive, type AffichageSitePrive } from "./panneaux/SitePrive";
 import { cadrageInitialRenonce, empriseAjoutCouche, empriseCadrageInitial, ZOOM_CADRAGE_SITE, type VueInitiale } from "./site-prive-ops";
@@ -205,6 +209,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // Site de projet (SU-3) : garde de confidentialité (un site privé actif), site montré sur la carte, dessin du contour.
   const [siteSource, setSiteSource] = useState<SitePriveRecu | null>(null);
   // Premier affichage de la Carte avec un site privé actif (T10) : cadrage unique sur son emprise.
+  const [cranFeuille, setCranFeuille] = useState<CranFeuille>("moitie");
   const [copieAdresse, setCopieAdresse] = useState(false);
   const [vueInitiale, setVueInitiale] = useState<VueInitiale>("attente");
   // Un site demandé par l'adresse décide de la vue : le site privé actif ne la reprend pas ensuite.
@@ -1141,6 +1146,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     if (c && !composition.couches.some((k) => k.coucheId === c.id)) setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut));
     setSelection({ coucheId: r.coucheId, code: r.code });
     void ouvrirFiche(r.coucheId, r.code);
+    // Téléphone : la barre de recherche couvrirait la fiche ; le texte saisi est gardé.
+    if (estTelephone()) basculerRecherche(false);
   }
 
   /**
@@ -1281,7 +1288,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       saisie: !!cible?.closest("input, select, textarea, [contenteditable='true']"),
       dansRecherche: !!cible?.closest("[data-gd-recherche-flottante]"),
       carteDisponible: !erreurCarte,
-      ficheOuverte: volet === "fiche" && !!fiche,
+      ficheOuverte: volet === "fiche" && !!fiche, dossierPret: volet === "collection" && dossierPret(),
       niveauChoisi: chemin.length > 0,
       descentePossible: volet === "fiche" && !!fiche && !!descentePossible(fiche),
       diagrammeOuvert: !!document.querySelector("dialog.gd-diagramme[open]"),
@@ -1289,7 +1296,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     if (!commande || (commande === "colorgram" && !colorgram)) return;
     e.preventDefault();
     const actions: Record<CommandeClavier, () => void> = {
-      "imprimer-fiche": () => { const refus = refusImpressionFiche(fiche!); if (refus) setAnnonce(refus); else if (!imprimerFiche()) setAnnonce(AVIS_IMPRESSION_BLOQUEE); },
+      "imprimer-fiche": () => { if (volet === "collection") { if (!imprimerDossier()) setAnnonce(AVIS_DOSSIER_BLOQUE); return; } const refus = refusImpressionFiche(fiche!); if (refus) setAnnonce(refus); else if (!imprimerFiche()) setAnnonce(AVIS_IMPRESSION_BLOQUEE); },
       "mini-carte": basculerMiniCarte,
       imprimer: imprimerCarte,
       recherche: () => basculerRecherche(!rechercheOuverte),
@@ -1444,7 +1451,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     const grillesP = grillesAffichees.length ? rep(Promise.all(grillesAffichees.map((id) => api.valeurRaster(id, Number(lieu.lon.toFixed(6)), Number(lieu.lat.toFixed(6))).then(
       (v) => (v.version ? { coucheId: id, accessible: true as const, titre: couchesConnues.get(id)?.titre ?? id, grandeur: v.grandeur, unite: v.unite, valeur: v.valeur, motif: v.motif ?? null, classe: v.classe, version: v.version } : { coucheId: id, accessible: false as const, titre: couchesConnues.get(id)?.titre ?? id }),
       (e: unknown) => { if (e instanceof ErreurGeoData && (e.statut === 404 || e.statut === 403)) return { coucheId: id, accessible: false as const, titre: couchesConnues.get(id)?.titre ?? id }; throw e; })))) : Promise.resolve({ ok: true as const, valeur: [] });
-    const terrainP = rep(api.terrainPoint(lieu.lon, lieu.lat, "MNT").then((t) => (t.disponible ? { disponible: true as const, altitude: t.altitude, produit: "MNT", source: { versionId: t.source.versionId, titre: t.source.titre, attribution: t.source.attribution, licence: t.source.licence.nom, date: t.source.date } } : { disponible: false as const, motif: t.motif, ...(t.absence && { absence: t.absence }) })));
+    const terrainP = rep(api.terrainPoint(lieu.lon, lieu.lat, "MNT").then(async (t) => (t.disponible ? { disponible: true as const, altitude: t.altitude, produit: "MNT", source: { versionId: t.source.versionId, titre: t.source.titre, attribution: t.source.attribution, licence: t.source.licence.nom, date: t.source.date, ...(await droitsRelief(t.source.versionId, lieu)) } } : { disponible: false as const, motif: t.motif, ...(t.absence && { absence: t.absence }) })));
     void (async () => {
       const unites = await unitesP;
       const fine = unites?.ok ? [...unites.valeur].sort((a, b) => b.rang - a.rang)[0] : undefined;
@@ -1456,14 +1463,16 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
         fine && unites?.ok ? (async () => {
           for (const u of [...unites.valeur].sort((a, b) => b.rang - a.rang)) {
             const r = await api.prixAgregats(u.code);
-            if (r.editions.length) return { ok: true as const, valeur: r.editions.map((x) => ({ versionId: x.versionId, libelle: x.libelle, editeur: x.editeur, periode: typeof x.periode === "string" ? x.periode : x.periode ? `${x.periode.debut} – ${x.periode.fin}` : null, attribution: x.attribution, licence: x.licence, perimetre: { code: u.code, nom: u.nom } })) };
+            if (r.editions.length) return { ok: true as const, valeur: r.editions.map((x) => ({ versionId: x.versionId, coucheId: x.coucheId, libelle: x.libelle, editeur: x.editeur, periode: typeof x.periode === "string" ? x.periode : x.periode ? `${x.periode.debut} – ${x.periode.fin}` : null, attribution: x.attribution, licence: x.licence, perimetre: { code: u.code, nom: u.nom } })) };
           }
           return { ok: true as const, valeur: [] };
         })().catch((e: unknown) => (e instanceof ErreurGeoData && e.statut === 404 ? { ok: true as const, valeur: [] } : { ok: false as const, erreur: message(e) })) : Promise.resolve(null),
         servicesP, terrainP, grillesP,
       ]);
+      // Droits des versions de territoires et de prix (GWS-475) : lus par leur couche ; une couche refusée reste « non lue ».
+      const versions = await versionsParCouche([...(unites?.ok ? unites.valeur : []), ...(prix?.ok ? prix.valeur : [])]);
       if (jetonSite.current !== jeton) return;
-      const lecture = assemblerLectureSite({ entree: { nature: "point", repere: "geographic", crs: "EPSG:4326", point: { lon: lieu.lon, lat: lieu.lat }, rayonM: RAYON_SITE_M }, maintenant: new Date(), unites, fiche, services, prix, grilles, terrain: terrainLu });
+      const lecture = assemblerLectureSite({ versions, entree: { nature: "point", repere: "geographic", crs: "EPSG:4326", point: { lon: lieu.lon, lat: lieu.lat }, rayonM: RAYON_SITE_M }, maintenant: new Date(), unites, fiche, services, prix, grilles, terrain: terrainLu });
       setSite({ etat: "ok", lieu, lecture });
       setAnnonce("Lecture du site terminée.");
     })();
@@ -1562,6 +1571,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       { cle: "ouvrir", libelle: "Ouvrir", action: () => ouvrirCollection("ouvrir") },
       { cle: "enregistrer", libelle: "Enregistrer", action: () => void enregistrerCollection(), desactive: !collection.ouverte || collection.enCours },
       { cle: "enregistrer-sous", libelle: "Enregistrer sous", action: () => ouvrirCollection("enregistrer-sous"), desactive: !collection.ouverte || collection.enCours },
+      { cle: "dossier", libelle: "Exporter ou imprimer", action: () => ouvrirCollection("dossier"), desactive: !collection.ouverte || collection.enCours },
     ] },
     { cle: "fournisseurs", titre: "Fournisseurs", entrees: [
       { cle: "nouveau", libelle: "Nouveau (ajouter un fournisseur)", action: () => window.location.assign("/parametres#settings-fournisseurs-ajouter") },
@@ -1994,19 +2004,6 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             <span>Données</span>
           </button>
           <BoutonTerrain ouvert={volet === "terrain"} onBasculer={basculerTerrain} />
-          <BarreOutilsCarte outil={outil} pleinEcran={pleinEcran} legendeOuverte={panneauOuvert && onglet === "legende"} carteDisponible={!erreurCarte}
-            etiquettes={composition.couches.some((k) => k.visible && vectorielles.has(k.coucheId)) ? etiquettesToutesAffichees(composition, vectorielles) : null} onEtiquettes={basculerLibelles}
-            miniCarte={miniCarte} onMiniCarte={basculerMiniCarte} onImprimer={imprimerCarte}
-            synthese={syntheseOuverte} onSynthese={basculerSynthese} vue3D={vue3D} onVue3D={basculerVue3D} onCopierLien={() => setCopieAdresse((v) => !v)}
-            regroupement={composition.couches.some((k) => k.visible && couchesPoints.has(k.coucheId)) ? regroupementsTousActifs(composition, couchesPoints) : null} onRegroupement={basculerRegroupements}
-            site={volet === "site"} onSite={basculerSite}
-            colorgram={colorgram ? {
-              colors: colorgram.session.draft.colors, expanded: colorgramOuvert, controls: ID_COLORGRAM,
-              label: "Colorgram", buttonRef: roueColorgram,
-              onClick: basculerColorgram,
-            } : undefined}
-            onZoom={(d) => moteur.current?.zoomer(d)} onNord={() => moteur.current?.orienterNord()} onPosition={localiser} onPleinEcran={basculerPleinEcran} onOutil={choisirOutil} onLegende={basculerLegende}
-            onPlacement={(r) => setPlacementOutils((a) => (a && a.droite === r.droite && a.haut === r.haut && a.largeur === r.largeur && a.hauteur === r.hauteur ? a : r))} />
           <BarreRecherche outils={placementOutils} ouverte={rechercheOuverte} onBasculer={basculerRecherche} texte={recherche} onTexte={setRecherche} onLancer={() => void lancerRecherche()}
             resultats={resultats} avis={avisRecherche} onChoisir={choisirResultat} onFermerResultats={() => { setResultats(null); setAvisRecherche(null); }}
             enregistrement={{ libelle: "Enregistrer", desactive: enregistrementImpossible, onEnregistrer: () => void enregistrer(), etat: etat.etat, etatLibelle: LIBELLES_ENREGISTREMENT[etat.etat], carteNom: carte?.nom ?? null }}
@@ -2021,6 +2018,20 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           {syntheseOuverte && !erreurCarte && <SyntheseVue lignes={lignesSynthese} zoom={composition.camera.zoom} zone={zoneActive?.nom ?? null} decalee={panneauOuvert} haute={miniCarte} onFermer={basculerSynthese} />}
           {!erreurCarte && <PastillesThemes pastilles={pastilles} ouverte={pastillesOuvertes} decalee={panneauOuvert} onBasculer={basculerPastilles} onTheme={basculerThemeCarte}
             apres={<BoutonSites sitePrive={() => (sitePriveActif ? siteSource : null)} centre={() => { const e = moteur.current?.emprise(); return e ? { lon: (e[0] + e[2]) / 2, lat: (e[1] + e[3]) / 2 } : null; }} allerA={(c) => moteur.current?.allerA(c)} onAnnonce={setAnnonce} pret={vueInitiale !== "attente" && etatMoteur.cas === "pret"} />} />}
+          {/* Au clavier : la recherche et les thèmes, à gauche, viennent avant la longue colonne d'outils (GWS-474). */}
+          <BarreOutilsCarte outil={outil} pleinEcran={pleinEcran} legendeOuverte={panneauOuvert && onglet === "legende"} carteDisponible={!erreurCarte}
+            etiquettes={composition.couches.some((k) => k.visible && vectorielles.has(k.coucheId)) ? etiquettesToutesAffichees(composition, vectorielles) : null} onEtiquettes={basculerLibelles}
+            miniCarte={miniCarte} onMiniCarte={basculerMiniCarte} onImprimer={imprimerCarte}
+            synthese={syntheseOuverte} onSynthese={basculerSynthese} vue3D={vue3D} onVue3D={basculerVue3D} onCopierLien={() => setCopieAdresse((v) => !v)}
+            regroupement={composition.couches.some((k) => k.visible && couchesPoints.has(k.coucheId)) ? regroupementsTousActifs(composition, couchesPoints) : null} onRegroupement={basculerRegroupements}
+            site={volet === "site"} onSite={basculerSite}
+            colorgram={colorgram ? {
+              colors: colorgram.session.draft.colors, expanded: colorgramOuvert, controls: ID_COLORGRAM,
+              label: "Colorgram", buttonRef: roueColorgram,
+              onClick: basculerColorgram,
+            } : undefined}
+            onZoom={(d) => moteur.current?.zoomer(d)} onNord={() => moteur.current?.orienterNord()} onPosition={localiser} onPleinEcran={basculerPleinEcran} onOutil={choisirOutil} onLegende={basculerLegende}
+            onPlacement={(r) => setPlacementOutils((a) => (a && a.droite === r.droite && a.haut === r.haut && a.largeur === r.largeur && a.hauteur === r.hauteur ? a : r))} />
           {sitePriveActif && <div className="gd-puce-site-prive" role="status" title="Aucune requête du serveur vers un fournisseur externe tant que le site reste actif. Les tuiles du fond de carte révèlent la zone affichée." data-gd-puce-site-prive>
             <span>Site privé actif</span>{fond.type !== "neutre" && <span> — fond de carte externe</span>}
           </div>}
@@ -2071,7 +2082,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           enregistrementImpossible={enregistrementImpossible} enregistrementLibelle="Enregistrer"
           onCarte={afficherCarteSeule} onChercher={() => basculerRecherche(!rechercheOuverte)} onCouches={basculerCouches} onEnregistrer={() => void enregistrer()} />
         {volet && (
-          <aside className="gd-volet gd-ouvert" aria-label={({ fiche: "Fiche d'information", valeur: "Valeur au point", donnees: "Données", cartes: "Mes cartes", collection: "Collection", etudes: "Études", import: "Importer", export: "Exporter", terrain: "Terrain", emplacements: LIBELLE_EMPLACEMENTS, site: "Que sait-on d'ici ?", "site-prive": LIBELLE_SITE_PRIVE, champs: LIBELLE_CHAMPS })[volet]} data-gd-volet-ouvert={volet}>
+          <aside className={`gd-volet gd-ouvert${volet === "fiche" ? " gd-feuille" : ""}`} style={volet === "fiche" ? { "--gd-feuille": PARTS_FEUILLE[cranFeuille] } as CSSProperties : undefined} aria-label={({ fiche: "Fiche d'information", valeur: "Valeur au point", donnees: "Données", cartes: "Mes cartes", collection: "Collection", etudes: "Études", import: "Importer", export: "Exporter", terrain: "Terrain", emplacements: LIBELLE_EMPLACEMENTS, site: "Que sait-on d'ici ?", "site-prive": LIBELLE_SITE_PRIVE, champs: LIBELLE_CHAMPS })[volet]} data-gd-volet-ouvert={volet}>
+            {volet === "fiche" && <PoigneeFeuille cran={cranFeuille} onCran={setCranFeuille} />}
             <div className="gd-ligne-titre"><h2>{({ fiche: "Fiche d'information", valeur: "Valeur au point", donnees: "Données : catégories et couches", cartes: "Mes cartes", collection: "Collection", etudes: "Études", import: "Importer des données", export: "Exporter", terrain: "Terrain haute résolution", emplacements: LIBELLE_EMPLACEMENTS, site: "Que sait-on d'ici ?", "site-prive": LIBELLE_SITE_PRIVE, champs: LIBELLE_CHAMPS })[volet]}</h2><button type="button" onClick={() => setVolet(null)}>Fermer</button></div>
             {volet === "valeur" && valeurPoint && <FicheValeur {...valeurPoint} onFermer={() => { setVolet(null); setValeurPoint(null); }} />}
             {volet === "fiche" && ficheObjet}

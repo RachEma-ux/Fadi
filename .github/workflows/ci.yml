@@ -1340,6 +1340,12 @@ jobs:
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-decoupage-ecran.mjs 2>&1 | tee -a e2e.log
+
+      - name: Recette GeoData GWS-481 — dossier d'une collection, précision de position, feuille glissante, légende repliée à 390 px, base jetable (apps/web/e2e/geodata-collection-telephone.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-collection-telephone.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-11 — verdicts et export SVG du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde11.mjs)
         if: ${{ matrix.shard == 'geodata-b' }}
         run: |
