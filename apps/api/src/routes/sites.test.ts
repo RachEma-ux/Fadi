@@ -8,7 +8,7 @@ import request from "supertest";
 import { FORMAT_FICHIER_SITE, VERSION_FICHIER_SITE } from "@parcours/domain-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
-import { partagerEnBase } from "../test-helpers/partage.js";
+import { partagerEnBase, retirerPartageEnBase } from "../test-helpers/partage.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
 
@@ -726,6 +726,18 @@ describe("Sites de projet — API /sites/api", () => {
     await noter(b, "saisie du second compte");
     expect(await retourLu(b, adresse)).toMatchObject({ modifiees: ["note"], permis: false });
     expect((await revenir(b, adresse, true)).body.error).toBe("modifie_depuis");
+    // Celui qui a ouvert quitte le projet : la saisie faite depuis est nommée, et un autre éditeur peut revenir en confirmant.
+    const membres = await pool.query("SELECT id, email FROM users WHERE email LIKE 'site-membre-%'");
+    const idDe = (x: string) => membres.rows.find((u) => u.email === `site-membre-${x}@example.com`).id as string;
+    await pool.query("UPDATE projects SET owner_id = $2 WHERE id = $1", [pid, idDe("b")]);
+    await retirerPartageEnBase(pid, idDe("a"));
+    expect(await retourLu(b, adresse)).toMatchObject({ modifiees: ["note"], permis: true });
+    expect((await revenir(b, adresse)).body.error).toBe("a_confirmer");
+    // Lecteur, il ne peut pas revenir non plus ; éditeur de nouveau, c'est à lui.
+    await partagerEnBase(pid, idDe("a"), "lecteur");
+    expect(await retourLu(b, adresse)).toMatchObject({ permis: true });
+    await partagerEnBase(pid, idDe("a"), "editeur");
+    expect(await retourLu(b, adresse)).toMatchObject({ permis: false });
     // Le compte qui a ouvert suit entre-temps un autre site : son choix reste.
     await pool.query("DELETE FROM sites_liens WHERE genre = 'projet' AND cible = $1", [pid]);
     const choisi = (await a.post(adresse).send({})).body.site as { id: string };

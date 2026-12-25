@@ -16,12 +16,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { PoolClient } from "pg";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { DEFAULT_SITE_OBSERVATIONS, etape01DepuisContenu, type MotifUniteParcelle, type SiteObservations, type SiteParcel } from "@parcours/domain-model";
 import { commandesParcelleNative, projeterPourAnalyse, TYPE_RESTAURER, type ModeleAtelier } from "@parcours/atelier-model";
 import { db, pool } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
-import { parcels, projects, projetsSiteAvant, users } from "../../db/schema.js";
+import { parcels, projectEffectiveAccess, projects, projetsSiteAvant, users } from "../../db/schema.js";
 import { chargerModele, creerModeleVide } from "../atelier-modele.js";
 import { appliquerCommandesInternes } from "../atelier-validation.js";
 import { acceptParcel, parcelSnapshotFromNative, summarize, SUPPORTED_CRS, type NativeParcelDomain, type ParcelSnapshot } from "../parcel-transmission.js";
@@ -193,7 +193,7 @@ export interface RetourPossible {
   readonly parMoi: boolean;
   /** Ce qui a été saisi depuis l'ouverture et que le retour remplacerait. */
   readonly modifiees: readonly (Donnee | "parcelle")[];
-  /** Faux quand un autre compte a ouvert le site et que l'étape 01 a changé depuis. */
+  /** Faux quand un autre compte, qui peut encore modifier le projet, a ouvert le site et que l'étape 01 a changé depuis. */
   readonly permis: boolean;
   /** À renvoyer avec le geste : le serveur refuse si l'étape 01 n'est plus celle qui a été lue. */
   readonly etat: string;
@@ -210,14 +210,17 @@ async function retourDepuis(q: typeof db | Tx, acteur: string, projet: string, a
   if (avant.parcelleChangee && forme(terrain) !== forme(avant.apresParcelle)) modifiees.unshift("parcelle");
   const [auteur] = avant.ouvertPar ? await q.select({ nom: users.displayName }).from(users).where(eq(users.id, avant.ouvertPar)) : [];
   const parMoi = avant.ouvertPar === acteur;
+  // Un compte parti du projet, ou devenu lecteur, ne peut plus revenir lui-même : comme un compte supprimé.
+  const [peutRevenir] = avant.ouvertPar ? await q.select({ id: projectEffectiveAccess.userId }).from(projectEffectiveAccess)
+    .where(and(eq(projectEffectiveAccess.projectId, projet), eq(projectEffectiveAccess.userId, avant.ouvertPar), inArray(projectEffectiveAccess.role, ["proprietaire", "editeur"]))) : [];
   const ouvertLe = avant.ouvertLe.toISOString();
   return {
     ouvertLe,
     ouvertPar: auteur?.nom || null,
     parMoi,
     modifiees,
-    // Un compte supprimé ne reviendra pas : les saisies faites depuis sont alors nommées et confirmées par un autre.
-    permis: parMoi || avant.ouvertPar === null || modifiees.length === 0,
+    // Quand personne d'autre ne peut plus le faire, les saisies faites depuis sont nommées et confirmées par qui revient.
+    permis: parMoi || !peutRevenir || modifiees.length === 0,
     etat: createHash("sha256").update(forme([ouvertLe, courant, terrain])).digest("hex").slice(0, 32),
   };
 }
