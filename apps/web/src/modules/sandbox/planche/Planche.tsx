@@ -13409,12 +13409,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         type="button"
         title={aide}
         aria-label={aide}
+        aria-pressed={touche === "Alt" ? vue.bascule?.active : undefined}
         data-planche-mod={touche}
         onClick={() => {
           envoyerTouche(touche, "enfoncee");
           envoyerTouche(touche, "relachee");
           // Lot 9 : le bouton Ctrl / Alt au toucher vaut une frappe seule (bascule de Pousser/Tirer).
           if (touche === "Ctrl" || touche === "Alt") envoyerSeule(touche);
+          // L'état que bascule Alt se lit en entier : au téléphone, la consigne est coupée avant lui.
+          const bascule = touche === "Alt" ? machineParId(outilRef.current)?.vue(etatMachineRef.current, contexte()).bascule : undefined;
+          if (bascule) {
+            setMessage(bascule.texte);
+            setAvisEntier(bascule.texte);
+          }
         }}
       >
         {libelle}

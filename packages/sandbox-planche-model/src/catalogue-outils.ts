@@ -1463,14 +1463,14 @@ export const OUTILS: readonly Outil[] = [
     etapes: [
       e(
         `Click something to begin moving it. | Ctrl = Cycle Copy/Stamp/Move. | Alt = Toggle Autofold. | ${FLECHES_DIR_EN}`,
-        `Cliquez sur un élément pour commencer à le déplacer. | Ctrl = Copier, tamponner ou déplacer, tour à tour. | Alt = Pliage automatique. | ${FLECHES_DIR_FR}`,
+        `Cliquez sur un élément pour commencer à le déplacer. | Ctrl = Copier, tamponner ou déplacer, tour à tour. | Alt = Pliage : permis. | ${FLECHES_DIR_FR}`,
         "Distance",
         "Distance",
         "distance-reseau",
       ),
       e(
         "Click to begin moving the pre-selected items. | Ctrl = Cycle Copy/Stamp/Move.",
-        "Cliquez pour commencer à déplacer les éléments présélectionnés. | Ctrl = Copier, tamponner ou déplacer, tour à tour.",
+        "Cliquez pour commencer à déplacer les éléments présélectionnés. | Ctrl = Copier, tamponner ou déplacer, tour à tour. | Alt = Pliage : permis.",
         "Distance",
         "Distance",
         "distance-reseau",
@@ -1478,7 +1478,7 @@ export const OUTILS: readonly Outil[] = [
       ),
       e(
         `Click to place the items you're moving or enter a distance. | Ctrl = Copy. | Alt = Toggle Autofold. | ${FLECHES_DIR_EN}`,
-        `Cliquez pour placer les éléments déplacés ou saisissez une distance. | Ctrl = Copier. | Alt = Pliage automatique. | ${FLECHES_DIR_FR}`,
+        `Cliquez pour placer les éléments déplacés ou saisissez une distance. | Ctrl = Copier. | Alt = Pliage : permis. | ${FLECHES_DIR_FR}`,
         "Distance",
         "Distance",
         "distance-reseau",
@@ -1509,7 +1509,7 @@ export const OUTILS: readonly Outil[] = [
       ),
       e(
         `Click to place the items you're moving or enter a distance. | Alt = Toggle Autofold. | ${FLECHES_DIR_EN}`,
-        `Cliquez pour placer les éléments déplacés ou saisissez une distance. | Alt = Pliage automatique. | ${FLECHES_DIR_FR}`,
+        `Cliquez pour placer les éléments déplacés ou saisissez une distance. | Alt = Pliage : permis. | ${FLECHES_DIR_FR}`,
         "Distance",
         "Distance",
         "distance-reseau",
@@ -1526,7 +1526,7 @@ export const OUTILS: readonly Outil[] = [
     ],
     modificateurs: [
       m("Ctrl", "bascule", "Copier, tamponner puis déplacer, tour à tour (le troisième appui revient à Déplacer).", "observe"),
-      m("Alt", "bascule", "Pliage automatique ; au survol d'un objet, fait défiler les poignées.", "instructor"),
+      m("Alt", "bascule", "Permet ou empêche de plier les faces voisines.", "instructor"),
       m("Flèche droite", "bascule", "Verrouille le déplacement sur l'axe rouge.", "observe"),
       m("Flèche gauche", "bascule", "Verrouille le déplacement sur l'axe vert.", "observe"),
       m("Flèche haut", "bascule", "Verrouille le déplacement sur l'axe bleu.", "observe"),

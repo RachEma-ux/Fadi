@@ -550,6 +550,9 @@ faces lisses sur la face de base (25 faces). CA-PPT-9 : Alt puis ← et `1` sur 
 | Tampon | « Cliquez pour faire plusieurs copies. \| … » (`Ctrl = Déplacer.` pendant la pose) | Distance |
 | Déplacement d'un sommet | « Cliquez pour placer les éléments déplacés ou saisissez une distance. \| Alt = … \| Flèches = … » (**pas de Ctrl** : un sommet ne se copie pas) | Distance |
 
+- **Alt = pliage permis ou empêché** (PL1-178) : permis au départ et à chaque retour dans l'outil, la consigne et le bouton
+  Alt disent l'état. Empêché, un déplacement qui plierait une face voisine est refusé avec leur nombre ; le geste reste en
+  cours. Dans les deux états, un solide fermé qui s'ouvrirait, s'aplatirait, se retournerait ou se recouperait est refusé.
 - **Clic-clic, pas de glisser** : point de base (accroché de préférence), la sélection suit, clic de destination ou
   distance + Entrée. obs. `[x;y;z]` / `<dx;dy;dz>` : doc, nv.
 - **Verrouillage d'axe** pendant le déplacement : → rouge, ↑ bleu (obs), ← vert, ↓ parallèle (instr) ; mouvement =

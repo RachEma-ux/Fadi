@@ -98,6 +98,8 @@ export interface OptionOutil {
 export interface VueOutil {
   /** Consigne de la barre d'état (français, fidèle au relevé). */
   readonly consigne: string;
+  /** (Ajout, optionnel) Bascule Alt de l'outil : bouton Alt enfoncé ou non, et son état en clair, lisible au téléphone où la consigne est coupée. */
+  readonly bascule?: { readonly active: boolean; readonly texte: string };
   /** Libellé et valeur courante du champ Mesures (`null` = champ inactif pour cette étape). */
   readonly mesures: { readonly libelle: string; readonly valeur: string; readonly saisie: ContexteSaisie; /** (F02, lot 1b) Aide affichée après le champ (« Tab : hauteur »). */ readonly aide?: string } | null;
   /** Inférence courante (point, couleur, infobulle). */

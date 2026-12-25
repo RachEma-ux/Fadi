@@ -1,0 +1,152 @@
+/**
+ * PL1-178 : ce qu'un déplacement ferait aux faces voisines et aux solides, jugé sur le résultat avant de l'accepter.
+ * - Une voisine qui ne resterait pas plane se plie : permis ou empêché selon la touche Alt de Déplacer.
+ * - Une face percée ne se plie pas (le noyau la garderait fausse) : refusée.
+ * - Une coque fermée, dont une partie seulement bouge, doit rester un solide juste : ni ouverte, ni aplatie, ni retournée,
+ *   ni recoupée. Une coque déjà fausse avant n'est pas jugée. Rien n'est corrigé. Sans React ni DOM.
+ */
+import { type Contexte, type Face, type Id, type Modele, contexte, contoursSeCroisent, positionsFace, segmentCoupeTriangle, sommetsDesEntites } from "./geometrie-libre.js";
+import { triangulerFace } from "./maillage.js";
+import { type Vec3, EPS, TOL, add, cross, dot, len, normalize, sub, v3 } from "./vecteur.js";
+
+export const MOTIF_FACE_PERCEE = "Une face percée ne resterait pas plane et ne peut pas se plier : rien n'est déplacé.";
+export const MOTIF_SOLIDE = {
+  ouvert: "Le solide s'ouvrirait : rien n'est déplacé.",
+  aplati: "Le solide s'aplatirait : rien n'est déplacé.",
+  retourne: "Le solide se retournerait : rien n'est déplacé.",
+  recoupe: "Le solide se recouperait : rien n'est déplacé.",
+} as const;
+export const motifPliage = (n: number): string =>
+  n === 1 ? "Ce déplacement plierait 1 face voisine. Alt permet le pliage." : `Ce déplacement plierait ${n} faces voisines. Alt permet le pliage.`;
+
+/** Comparaisons de triangles admises pour chercher un recoupement (environ une seconde) ; au-delà, il n'est pas cherché. */
+const COMPARAISONS_MAX = 2e7;
+
+const cle = (a: Id, b: Id): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+const bords = (f: Face): readonly (readonly Id[])[] => [f.exterieur, ...f.trous];
+const newell = (ps: readonly Vec3[]): Vec3 => {
+  const o = ps[0] as Vec3;
+  let n = v3(0, 0, 0);
+  for (let i = 1; i + 1 < ps.length; i++) n = add(n, cross(sub(ps[i] as Vec3, o), sub(ps[i + 1] as Vec3, o)));
+  return n;
+};
+/** Même règle que le noyau : tous les points à moins de la tolérance du plan du contour extérieur ; `null` : face nulle. */
+function plane(exterieur: readonly Vec3[], trous: readonly (readonly Vec3[])[]): boolean | null {
+  const n = newell(exterieur);
+  if (len(n) < EPS) return null;
+  const u = normalize(n), o = exterieur[0] as Vec3;
+  return [exterieur, ...trous].every((b) => b.every((p) => Math.abs(dot(u, sub(p, o))) <= TOL));
+}
+
+/** Usages de chaque arête par des faces, et vrai si deux faces voisines la parcourent toujours en sens contraires. */
+function usages(faces: readonly Face[]): { parArete: Map<string, Id[]>; orientee: boolean } {
+  const parArete = new Map<string, Id[]>(), sens = new Map<string, number>();
+  for (const f of faces) for (const b of bords(f)) for (let i = 0; i < b.length; i++) {
+    const x = b[i] as Id, y = b[(i + 1) % b.length] as Id, k = cle(x, y);
+    const l = parArete.get(k);
+    if (l) l.push(f.id);
+    else parArete.set(k, [f.id]);
+    sens.set(k, (sens.get(k) ?? 0) + (x < y ? 1 : -1));
+  }
+  return { parArete, orientee: [...sens.values()].every((s) => s === 0) };
+}
+
+/** Coques fermées (chaque arête bordée par deux faces) dont une face est étirée. */
+function coquesFermees(c: Contexte, etirees: ReadonlySet<Id>): Face[][] {
+  const { parArete } = usages(Object.values(c.faces)), vues = new Set<Id>(), r: Face[][] = [];
+  for (const depart of etirees) {
+    if (vues.has(depart)) continue;
+    const coque: Face[] = [], pile = [depart];
+    let fermee = true;
+    vues.add(depart);
+    while (pile.length) {
+      const f = c.faces[pile.pop()!]!;
+      coque.push(f);
+      for (const b of bords(f)) for (let i = 0; i < b.length; i++) {
+        const voisines = parArete.get(cle(b[i] as Id, b[(i + 1) % b.length] as Id))!;
+        if (voisines.length !== 2) fermee = false;
+        for (const g of voisines) if (!vues.has(g)) { vues.add(g); pile.push(g); }
+      }
+    }
+    if (fermee) r.push(coque);
+  }
+  return r;
+}
+
+/** Volume signé d'une coque : positif si ses normales sortent. */
+function volumeSigne(c: Contexte, faces: readonly Face[]): number {
+  let v = 0, o: Vec3 | null = null;
+  for (const f of faces) {
+    const p = positionsFace(c, f);
+    o ??= p.exterieur[0] as Vec3;
+    let n = newell(p.exterieur);
+    for (const t of p.trous) { const m = newell(t); n = dot(m, n) > 0 ? sub(n, m) : add(n, m); }
+    v += dot(n, sub(p.exterieur[0] as Vec3, o)) / 6;
+  }
+  return v;
+}
+
+interface Triangle { readonly p: readonly [Vec3, Vec3, Vec3]; readonly ids: readonly Id[]; readonly face: Id; readonly min: Vec3; readonly max: Vec3 }
+function triangles(c: Contexte, faces: readonly Face[]): Triangle[] {
+  return faces.flatMap((f) => {
+    const p = positionsFace(c, f), tous = [p.exterieur, ...p.trous].flat(), ids = bords(f).flat(), t = triangulerFace(p.exterieur, p.trous, f.normale), r: Triangle[] = [];
+    for (let k = 0; k + 2 < t.length; k += 3) {
+      const [a, b, d] = [t[k]!, t[k + 1]!, t[k + 2]!], q = [tous[a]!, tous[b]!, tous[d]!] as const;
+      const borne = (g: (...x: number[]) => number) => v3(g(q[0].x, q[1].x, q[2].x), g(q[0].y, q[1].y, q[2].y), g(q[0].z, q[1].z, q[2].z));
+      r.push({ p: q, ids: [ids[a]!, ids[b]!, ids[d]!], face: f.id, min: borne(Math.min), max: borne(Math.max) });
+    }
+    return r;
+  });
+}
+/** Une face de `touchees` traverse-t-elle une autre face de la coque ? `null` : trop de triangles pour le chercher. */
+function traverse(c: Contexte, coque: readonly Face[], touchees: ReadonlySet<Id>): boolean | null {
+  const tous = triangles(c, coque), bouges = tous.filter((t) => touchees.has(t.face));
+  if (tous.length * bouges.length > COMPARAISONS_MAX) return null;
+  const separes = (A: Triangle, B: Triangle) => A.max.x < B.min.x || B.max.x < A.min.x || A.max.y < B.min.y || B.max.y < A.min.y || A.max.z < B.min.z || B.max.z < A.min.z;
+  for (const A of bouges) for (const B of tous) {
+    if (A.face === B.face || separes(A, B) || A.ids.filter((s) => B.ids.includes(s)).length > 1) continue;
+    const [a0, a1, a2] = A.p, [b0, b1, b2] = B.p;
+    if (([[a0, a1], [a1, a2], [a2, a0]] as const).some(([p, q]) => segmentCoupeTriangle(p, q, b0, b1, b2))) return true;
+    if (([[b0, b1], [b1, b2], [b2, b0]] as const).some(([p, q]) => segmentCoupeTriangle(p, q, a0, a1, a2))) return true;
+  }
+  return false;
+}
+const croisee = (c: Contexte, f: Face): boolean => { const p = positionsFace(c, f); return contoursSeCroisent([p.exterieur, ...p.trous], f.normale); };
+
+/** Motif du refus d'un déplacement déjà calculé (`apres`), ou `null` s'il est accepté. `vecteur` : repère du contexte. */
+export function motifRefusDeplacement(m: Modele, apres: Modele, entites: readonly Id[], vecteur: Vec3, pliage: boolean, dans?: Id): string | null {
+  const c = contexte(m, dans), bouges = sommetsDesEntites(c, entites);
+  if (bouges.size === 0) return null;
+  const etirees = Object.values(c.faces).filter((f) => { const s = bords(f).flat(), n = s.filter((x) => bouges.has(x)).length; return n > 0 && n < s.length; });
+  if (etirees.length === 0) return null;
+  const vers = (s: Id): Vec3 => { const p = c.sommets[s]!.position; return bouges.has(s) ? add(p, vecteur) : p; };
+  const pliees = etirees.filter((f) => plane(f.exterieur.map(vers), f.trous.map((t) => t.map(vers))) === false);
+  if (pliees.some((f) => f.trous.length > 0)) return MOTIF_FACE_PERCEE;
+  if (!pliage && pliees.length > 0) return motifPliage(pliees.length);
+
+  const coques = coquesFermees(c, new Set(etirees.map((f) => f.id)));
+  if (coques.length === 0) return null;
+  const d = contexte(apres, dans), partout = usages(Object.values(d.faces)).parArete;
+  // Un pli garde la face d'origine et en crée d'autres : elles rejoignent la coque dont elles touchent un sommet.
+  const nouvelles = pliees.length > 0 ? Object.values(d.faces).filter((f) => !c.faces[f.id]) : [];
+  const touchees = new Set([...etirees.map((f) => f.id), ...nouvelles.map((f) => f.id)]);
+  for (const coque of coques) {
+    const avant = usages(coque), v0 = volumeSigne(c, coque);
+    const siens = new Set(coque.filter((f) => pliees.includes(f)).flatMap((f) => f.exterieur));
+    const suite = [...coque.flatMap((f) => d.faces[f.id] ?? []), ...nouvelles.filter((f) => f.exterieur.every((s) => siens.has(s)))];
+    const u = usages(suite);
+    if (suite.length === 0) return MOTIF_SOLIDE.aplati;
+    // Une arête partagée avec un autre objet collé là compte ses faces à lui ; pincée par la coque elle-même, elle est fausse.
+    if ([...u.parArete].some(([k, l]) => l.length > 2 || (partout.get(k)?.length ?? 0) < 2)) {
+      return Math.abs(volumeSigne(d, suite)) <= 1e-9 * Math.max(Math.abs(v0), EPS) ? MOTIF_SOLIDE.aplati : MOTIF_SOLIDE.ouvert;
+    }
+    // Des faces déjà mal orientées, ou une coque déjà recoupée : rien de sûr à comparer.
+    if (!avant.orientee || Math.abs(v0) < EPS) continue;
+    const v1 = volumeSigne(d, suite);
+    if (Math.abs(v1) <= 1e-9 * Math.abs(v0)) return MOTIF_SOLIDE.aplati;
+    if (Math.sign(v1) !== Math.sign(v0)) return MOTIF_SOLIDE.retourne;
+    const faux = suite.some((f) => touchees.has(f.id) && croisee(d, f)) || traverse(d, suite, touchees) === true;
+    if (faux && !coque.some((f) => touchees.has(f.id) && croisee(c, f)) && traverse(c, coque, touchees) === false) return MOTIF_SOLIDE.recoupe;
+  }
+  return null;
+}

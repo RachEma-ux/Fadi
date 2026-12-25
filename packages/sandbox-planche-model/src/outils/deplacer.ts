@@ -9,7 +9,8 @@
  * Saisie : une distance (dans la direction du curseur ou de l'axe verrouillé), `[x;y;z]` absolu, `<dx;dy;dz>` relatif.
  * Après une copie : « x3 » / « 3x » = 3 copies au même pas, « /3 » = 3 intervalles ; retaper une distance ré-espace le
  * réseau ; copie + réseau + ré-espacement = un seul pas d'annulation. Tampon : chaque clic pose une copie (un pas chacun).
- * Alt (pliage automatique) : bascule — le noyau plie toujours les faces devenues non planes.
+ * Alt : pliage des faces voisines permis (au départ) ou empêché ; la consigne dit l'état, quitter l'outil le remet à
+ * « permis ». Un déplacement refusé (pliage empêché, face percée, solide qui ne serait plus juste) garde le geste en cours.
  * Lot L18 (choix Fadi déclaré, le relevé ne décrit pas leur place) : un seul groupe ou composant sélectionné montre des
  * poignées de rotation sur sa boîte englobante — 4 par face, à mi-chemin du centre de la face vers ses bords. Un clic
  * sur une poignée fait pivoter l'objet autour de la normale de cette face passant par son centre : angle au curseur
@@ -23,6 +24,7 @@ import { analyserSaisie } from "../saisie-vcb.js";
 import { type MesureAltitude, CONSIGNE_TAB_ALTITUDE, ERREUR_ALTITUDE_GROUPE, ERREUR_ALTITUDE_NGF, ERREUR_ALTITUDE_SAISIE, LIBELLE_MESURE_ALTITUDE, altitudeCible, boiteElements, lireAltitude, mesureSuivante, versNGF } from "../altitudes-l5.js";
 import { type Vec3, AXE_Z, EPS, TOL, add, cross, dot, len, normalize, scale, sub } from "../vecteur.js";
 import { type Derniere, angleSigne, contexteSaisie, corrigeable, formaterAngle, formaterLongueur, intersectionRayonPlan, mesures, messageErreur, prefixe, axesDeSaisie } from "./commun-formes.js";
+import { motifRefusDeplacement } from "../controle-deplacement.js";
 import {
   type Boite,
   VECTEUR_AXE,
@@ -68,7 +70,10 @@ export interface EtatDeplacer {
   readonly fleche: VerrouFleche | null;
   readonly verrouMaj: Verrou | null;
   readonly modeAlt: ModeAlt;
-  readonly autoPli: boolean;
+  /** Pliage des faces voisines permis (Alt). */
+  readonly pliage: boolean;
+  /** Le dernier déplacement a été refusé : son motif reste lisible pendant les survols. */
+  readonly refus?: boolean;
   readonly inference: Inference | null;
   readonly areteReference: { readonly a: Vec3; readonly b: Vec3 } | null;
   readonly texte: string | null;
@@ -177,7 +182,7 @@ function initial(): EtatDeplacer {
     fleche: null,
     verrouMaj: null,
     modeAlt: "tout",
-    autoPli: true,
+    pliage: true,
     inference: null,
     areteReference: null,
     texte: null,
@@ -187,7 +192,13 @@ function initial(): EtatDeplacer {
   };
 }
 
-const retour = (e: EtatDeplacer): EtatDeplacer => ({ ...e, etape: 1, mode: "deplacer", base: null, entites: [], sommet: false, fleche: null, verrouMaj: null, inference: null, rotation: null });
+const retour = (e: EtatDeplacer): EtatDeplacer => ({ ...e, etape: 1, mode: "deplacer", base: null, entites: [], sommet: false, fleche: null, verrouMaj: null, inference: null, rotation: null, refus: false });
+
+/** Consigne de l'étape, avec l'état du pliage que bascule Alt. */
+const consigneEtat = (e: EtatDeplacer, i: number): string => {
+  const c = consigneDe(ID_DEPLACER, i);
+  return e.pliage ? c : c.replace("Pliage : permis", "Pliage : empêché");
+};
 
 const verrouCourant = (e: EtatDeplacer): Verrou | undefined => e.verrouMaj ?? e.fleche?.verrou;
 
@@ -257,7 +268,11 @@ function appliquer(
   try {
     let r;
     if (p.copie) r = copier(base, p.entites, p.vecteur, p.reseau ?? { copies: 1 }, optionsDans(ctx));
-    else r = deplacer(base, p.entites, p.vecteur, optionsDans(ctx));
+    else {
+      r = deplacer(base, p.entites, p.vecteur, optionsDans(ctx));
+      const motif = motifRefusDeplacement(base, r.modele, p.entites, p.vecteur, e.pliage, ctx.dans);
+      if (motif) return { etat: { ...e, texte, erreur: motif, refus: true } };
+    }
     const derniere = { avant: base, apres: r.modele, params: p };
     const tampon = e.mode === "tampon" && ordre === "pose";
     const nouveau: EtatDeplacer = tampon ? { ...e, texte, erreur: null, derniere } : { ...retour(e), texte, erreur: null, derniere };
@@ -344,7 +359,7 @@ export const machineDeplacer: MachineOutil<EtatDeplacer> = {
           return { etat: a ? { ...etat, rotation: { ...etat.rotation, ...a }, texte: null, erreur: null } : etat };
         }
         const i = inferer3(etat, ctx, ev);
-        return { etat: { ...etat, inference: i, areteReference: reference(etat.areteReference, i, ctx), texte: null, erreur: null } };
+        return { etat: { ...etat, inference: i, areteReference: reference(etat.areteReference, i, ctx), texte: null, erreur: etat.refus ? etat.erreur : null } };
       }
       case "clic": {
         if (etat.rotation) {
@@ -368,7 +383,7 @@ export const machineDeplacer: MachineOutil<EtatDeplacer> = {
             sommet = choix.sommet;
             selection = choix.sommet ? [] : choix.ids;
           }
-          return { etat: { ...etat, etape: 2, base: i.point, entites, sommet, inference: i, texte: null, erreur: null, derniere: null }, ...(selection ? { selection } : {}) };
+          return { etat: { ...etat, etape: 2, base: i.point, entites, sommet, inference: i, texte: null, erreur: null, refus: false, derniere: null }, ...(selection ? { selection } : {}) };
         }
         const base = etat.base as Vec3;
         const copie = etat.mode !== "deplacer" && !etat.sommet;
@@ -376,7 +391,7 @@ export const machineDeplacer: MachineOutil<EtatDeplacer> = {
         return appliquer({ ...etat, inference: i }, ctx, { entites: etat.entites, vecteur: enLocal(ctx).vecteur(base, v), copie, reseau: copie ? { copies: 1 } : null }, null, null, "pose");
       }
       case "saisie":
-        return saisir(etat, ctx, ev.texte);
+        return saisir({ ...etat, refus: false }, ctx, ev.texte);
       case "touche": {
         const t = ev.touche;
         if (t === "Maj") {
@@ -390,7 +405,9 @@ export const machineDeplacer: MachineOutil<EtatDeplacer> = {
           if (etat.sommet) return { etat }; // un sommet ne se copie pas
           return { etat: { ...etat, mode: cyclerCtrl(etat), erreur: null } };
         }
-        if (t === "Alt") return { etat: { ...etat, autoPli: !etat.autoPli } };
+        if (t === "Alt") return { etat: { ...etat, pliage: !etat.pliage, erreur: null, refus: false } };
+        // Valeur tapée puis refusée : après Alt (ou une flèche), Entrée seule la reprend, sans la retaper.
+        if (t === "Entree") return etat.etape === 2 && etat.texte !== null && etat.mode !== "tampon" ? saisir({ ...etat, refus: false }, ctx, etat.texte) : { etat };
         const axe = axeDeToucheFleche(t);
         if (axe) {
           if (etat.fleche?.touche === t) return { etat: { ...etat, fleche: null } };
@@ -414,7 +431,7 @@ export const machineDeplacer: MachineOutil<EtatDeplacer> = {
       case "echap":
         if (etat.rotation) return { etat: { ...etat, rotation: null, texte: null, erreur: null } };
         if (etat.etape === 2) return { etat: { ...retour(etat), texte: null, erreur: null } };
-        return { etat: { ...etat, mode: "deplacer" } };
+        return { etat: { ...etat, mode: "deplacer", refus: false } };
       case "appui":
       case "glisser":
       case "relache":
@@ -481,13 +498,13 @@ export const machineDeplacer: MachineOutil<EtatDeplacer> = {
     const boiteAlt = alt && entitesAlt.length && ctx.dans === undefined ? boiteElements(ctx.modele, entitesAlt) : null;
     const zAlt = boiteAlt ? (alt === "relative" ? boiteAlt.min.z : versNGF(boiteAlt.min.z, ctx.referenceNGF ?? null)) : null;
     return {...vueModif({
-      consigne: alt ? `${consigneDe(ID_DEPLACER, indice)} · ${CONSIGNE_TAB_ALTITUDE}` : consigneDe(ID_DEPLACER, indice),
+      consigne: alt ? `${consigneEtat(etat, indice)} · ${CONSIGNE_TAB_ALTITUDE}` : consigneEtat(etat, indice),
       mesures: alt ? mesures(LIBELLE_MESURE_ALTITUDE[alt], etat.texte ?? (zAlt === null ? "" : formaterLongueur(zAlt, sep)), contexteSaisie("longueur", ctx)) : mesures(libelleMesuresDe(ID_DEPLACER, indice), valeur, contexteSaisie("distance-reseau", ctx)),
       inference: etat.inference,
       apercu: { lignes, faces: [] },
       ctx,
       erreur: etat.erreur,
-    }), options: [{ id:"pas-objet", valeur: etat.pasObjet === "panneau" && pasObjet(etat,ctx)===null ? "libre" : etat.pasObjet ?? "libre",
+    }), bascule: { active: !etat.pliage, texte: etat.pliage ? "Pliage : permis." : "Pliage : empêché." }, options: [{ id:"pas-objet", valeur: etat.pasObjet === "panneau" && pasObjet(etat,ctx)===null ? "libre" : etat.pasObjet ?? "libre",
       valeurs: MODES_PAS_OBJET.map(id=>({id,disponible:!etat.sommet && (id!=="panneau" ||
         epaisseurPasObjet(ctx.modele,ctx.dans,etat.etape===2?etat.entites:selectionValide(ctx)) !== null)})) }]};
   },

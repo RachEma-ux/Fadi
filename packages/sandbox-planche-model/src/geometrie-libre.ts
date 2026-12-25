@@ -3106,7 +3106,7 @@ export const ERREUR_SOMMETS_AUCUN = "Aucun sommet à déplacer : rien n'est modi
 export const ERREUR_FACE_RECOUPEE = "Une face déplacée se recouperait (deux de ses bords se croiseraient) : rien n'est modifié.";
 
 /** Contours plans (extérieur puis trous) dont deux segments se croisent : dans un même bord ou d'un bord à l'autre. */
-function contoursSeCroisent(bords: readonly (readonly Vec3[])[], n: Vec3): boolean {
+export function contoursSeCroisent(bords: readonly (readonly Vec3[])[], n: Vec3): boolean {
   if (bords.some((b) => recoupementContour(b, n) !== null)) return true;
   for (let i = 0; i < bords.length; i++) {
     for (let j = i + 1; j < bords.length; j++) {
@@ -3573,6 +3573,11 @@ export function decaler(m: Modele, face: Id, distance: number, o: OptionsContext
 
 // ————————————————————————————————————————————————————————————— Transformations
 
+/** Sommets que portent des entités libres (faces, arêtes, sommets, courbes) ; un objet n'en a aucun dans ce contexte. */
+export function sommetsDesEntites(c: Contexte, entites: readonly Id[]): Set<Id> {
+  return sommetsDe(versCtx(c), entites);
+}
+
 function sommetsDe(c: Ctx, entites: readonly Id[]): Set<Id> {
   const s = new Set<Id>();
   for (const id of entites) {
@@ -3618,6 +3623,12 @@ function replanifier(t: Travail, c: Ctx, f: Face): void {
   let polys: Id[][] = [];
   const v0 = f.exterieur[0] as Id;
   for (let i = 1; i + 1 < f.exterieur.length; i++) polys.push([v0, f.exterieur[i] as Id, f.exterieur[i + 1] as Id]);
+  // Contour rentrant : l'éventail sortirait de la face (triangle à l'envers) ; découpe en oreilles, qui y reste.
+  if (polys.some((p) => dot(newell(p.map((s) => pos(c, s))), n) <= 0)) {
+    const tri = triangulerFace(ext, [], n);
+    polys = [];
+    for (let k = 0; k + 2 < tri.length; k += 3) polys.push([tri[k]!, tri[k + 1]!, tri[k + 2]!].map((i) => f.exterieur[i] as Id));
+  }
   const planP = (p: readonly Id[]): Plan => {
     const q = p.map((s) => pos(c, s));
     return planCanonique(newell(q), q[0] as Vec3);
