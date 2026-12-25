@@ -18,7 +18,7 @@ const motif = { "non-solide": "Volume : support non solide", chevauchement: "Che
   "trace-absente": `Surface non évaluée : tracé du mur absent du fichier, longueur de moins de ${LONGUEUR_SANS_TRACE} fois l'épaisseur (limite choisie par Fadi)`,
   "surface-mur-non-qualifiee": "Surface de mur non qualifiée",
   "orientation-incoherente": "Volume : orientation des faces incohérente",
-  "relation-coques-non-qualifiee": "Volume : relation entre les coques non qualifiée" } as const;
+  "relation-coques-non-qualifiee": "Volume : plusieurs solides dans l'objet, rien ne prouve qu'ils sont séparés" } as const;
 
 /** Définition de la surface des murs, avec le seuil saisi : la même phrase qu'à l'écran. */
 export const definitionMurs = (seuil: number | null) => seuil === null ? "Une face, à l'axe du mur, baies déduites"

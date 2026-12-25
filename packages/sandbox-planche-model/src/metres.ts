@@ -23,6 +23,7 @@ import { estClasseMur } from "./surface-mur.js";
 import { lecteurSurfaces, type SupportFaces, type SurfaceDefinie } from "./surface-definition.js";
 import { preparerEmpreinte } from "./qualification-baies-ifc.js";
 import { type Contexte, type Definition, type Face, type Id, type IdentiteIfc, type Matrice4, type Modele, IDENTITE, appliquer, composer, matriceChemin, newell, positionsFace, videsNonPercesDe } from "./geometrie-libre.js";
+import { coquesEloignees, triangulerCoque, type CoqueTriangulee } from "./separation-coques.js";
 import { type Vec3, dot, len, sub, v3 } from "./vecteur.js";
 
 /** Profondeur d'imbrication parcourue au plus (garde, comme le débit). */
@@ -237,7 +238,7 @@ function planEntre(c: Contexte, a: Coque, b: Coque, pas: (n: number) => boolean)
     return x[1] <= y[0] + CONTACT_COQUES || y[1] <= x[0] + CONTACT_COQUES;
   });
 }
-/** Des coques séparées deux à deux par un plan n'ont ni matière commune ni cavité : leurs volumes s'ajoutent. */
+/** Des coques séparées deux à deux, par un plan ou parce qu'elles sont à l'écart, n'ont ni matière commune ni cavité : leurs volumes s'ajoutent. */
 function coquesSeparees(c: Contexte, coques: readonly Coque[]): boolean {
   if (coques.length < 2) return true;
   const bornes = coques.map((coque) => {
@@ -251,11 +252,18 @@ function coquesSeparees(c: Contexte, coques: readonly Coque[]): boolean {
   }).sort((a, b) => a.min[0]! - b.min[0]!);
   let reste = PAS_COQUES;
   const pas = (n: number) => (reste -= n) > 0;
+  const triangulees = new Map<Coque, CoqueTriangulee | null>();
+  const trianguler = (q: Coque): CoqueTriangulee | null => {
+    let t = triangulees.get(q);
+    if (t === undefined) triangulees.set(q, t = triangulerCoque(q.faces.map((face) => ({ face, ...positionsFace(c, face), retournee: q.retournees.has(face.id) }))));
+    return t;
+  };
+  const eloignees = (a: Coque, b: Coque): boolean => { const x = trianguler(a), y = trianguler(b); return x !== null && y !== null && coquesEloignees(x, y, CONTACT_COQUES, pas); };
   for (const [i, a] of bornes.entries()) for (let j = i + 1; j < bornes.length; j++) {
     const b = bornes[j]!;
     if (!pas(1)) return false;
     if (b.min[0]! >= a.max[0]!) break;
-    if ([1, 2].every(k => a.max[k]! > b.min[k]! && b.max[k]! > a.min[k]!) && !planEntre(c, a.coque, b.coque, pas)) return false;
+    if ([1, 2].every(k => a.max[k]! > b.min[k]! && b.max[k]! > a.min[k]!) && !planEntre(c, a.coque, b.coque, pas) && !eloignees(a.coque, b.coque)) return false;
   }
   return true;
 }

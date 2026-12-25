@@ -4,6 +4,7 @@
  * moment de Copier qui est posée, sa définition sous un nouvel identifiant, et l'objet du dessin n'est pas touché.
  */
 import { collerDepuisInstantane, contexte, copier, type Contexte, type Definition, type Id, type Modele, type OptionsContexte } from "./geometrie-libre.js";
+import { reporterReferences } from "./collage-references.js";
 import type { Vec3 } from "./vecteur.js";
 import { definitionsCitees } from "./volume-compose-refs.js";
 
@@ -80,6 +81,7 @@ export function collerCopie(m: Modele, source: Modele, entites: readonly Id[], v
     const r = copier(m, entites, vecteur, { copies: 1 }, o);
     return { modele: r.modele, selection: r.rapport.crees, source };
   }
-  const lue = sansReemploi(m, source, o.dans, entites), r = collerDepuisInstantane(m, lue, entites, vecteur, o);
-  return { modele: r.modele, selection: r.selection, source: r.selection.length ? lue : source };
+  const reportee = reporterReferences(m, source, o.dans, entites, dependances(source, contexte(source, o.dans), entites));
+  const lue = sansReemploi(reportee.modele, reportee.source, o.dans, entites), r = collerDepuisInstantane(reportee.modele, lue, entites, vecteur, o);
+  return r.selection.length ? { modele: r.modele, selection: r.selection, source: lue } : { modele: m, selection: [], source };
 }

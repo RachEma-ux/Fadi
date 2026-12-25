@@ -5,6 +5,7 @@
  */
 import { appliquerDeltaPlanche, differencePlanche, type DeltaPlanche } from "./delta.js";
 import { contexte, copier, type Contexte, type Definition, type Id, type Modele, type OptionsContexte } from "./geometrie-libre.js";
+import { reporterReferences } from "./collage-references.js";
 import type { Vec3 } from "./vecteur.js";
 
 export interface Collage {
@@ -73,10 +74,11 @@ export function collerCopie(m: Modele, source: Modele, entites: readonly Id[], v
     return { modele: r.modele, selection: r.rapport.crees, source };
   }
   // La copie se fait dans l'instantané, avec des identifiants frais pour les deux modèles ; seules ses créations sont reportées.
-  const lue = sansReemploi(m, source, o.dans, entites), depart: Modele = { ...lue, prochainId: Math.max(lue.prochainId, m.prochainId) };
+  const reportee = reporterReferences(m, source, o.dans, entites, dependances(source, contexte(source, o.dans), entites)), ici = reportee.modele;
+  const lue = sansReemploi(ici, reportee.source, o.dans, entites), depart: Modele = { ...lue, prochainId: Math.max(lue.prochainId, ici.prochainId) };
   const r = copier(depart, entites, vecteur, { copies: 1 }, o), delta = differencePlanche(depart, r.modele);
   if (!delta) return { modele: m, selection: [], source };
   const definitions: Record<Id, NonNullable<DeltaPlanche["definitions"]>[Id]> = Object.fromEntries(Object.entries(delta.definitions ?? {}).filter(([, d]) => d !== null));
-  for (const id of dependances(lue, contexte(lue, o.dans), entites)) if (!m.definitions[id]) definitions[id] = lue.definitions[id]!;
-  return { modele: appliquerDeltaPlanche(m, { ...delta, definitions }), selection: r.rapport.crees, source: lue };
+  for (const id of dependances(lue, contexte(lue, o.dans), entites)) if (!ici.definitions[id]) definitions[id] = lue.definitions[id]!;
+  return { modele: appliquerDeltaPlanche(ici, { ...delta, definitions }), selection: r.rapport.crees, source: lue };
 }

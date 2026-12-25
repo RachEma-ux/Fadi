@@ -141,6 +141,8 @@ describe("(1.3) cotes, textes et verrou posés par une extension", () => {
     // Un texte forcé par l'utilisateur se lit avec sa cote.
     etat.modele = modifierAnnotations(etat.modele, (an) => { an.cotes[c] = { ...an.cotes[c]!, texteForce: "6,00 env." }; }).modele;
     expect((ok(s.servir("annotations.lire", null)) as { cotes: { texteForce?: string }[] }).cotes[0]!.texteForce).toBe("6,00 env.");
+    etat.modele = modifierAnnotations(etat.modele, (an) => { an.cotes[c] = { ...an.cotes[c]!, texteForce: "  " }; }).modele;
+    expect((ok(s.servir("annotations.lire", null)) as { cotes: { texteForce?: string }[] }).cotes[0]!.texteForce).toBeUndefined();
     expect(s.servir("annotations.effacer", { ids: [c, "absent"] })).toMatchObject({ ok: false, erreur: "objet_introuvable", detail: "absent" });
     s.debutAppel("effacer");
     ok(s.servir("annotations.effacer", { ids: [c, t] }));

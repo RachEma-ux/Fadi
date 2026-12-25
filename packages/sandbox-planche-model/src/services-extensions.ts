@@ -909,7 +909,7 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
   const lireAnnotations = (): ReponseService => {
     const a = vue().modele().annotations;
     const p = (v: Vec3) => [v.x, v.y, v.z];
-    const cotes = Object.values(a?.cotes ?? {}).flatMap((c) => (c.genre === "lineaire" ? [{ id: c.id, a: p(c.a), b: p(c.b), position: p(c.position), direction: c.direction ?? "alignee", ...(c.texteForce ? { texteForce: c.texteForce } : {}) }] : []));
+    const cotes = Object.values(a?.cotes ?? {}).flatMap((c) => (c.genre === "lineaire" ? [{ id: c.id, a: p(c.a), b: p(c.b), position: p(c.position), direction: c.direction ?? "alignee", ...(c.texteForce?.trim() ? { texteForce: c.texteForce.trim() } : {}) }] : []));
     const textes = Object.values(a?.textes ?? {}).flatMap((x) => (x.genre === "repere" ? [{ id: x.id, ancre: p(x.ancre), position: p(x.position), texte: x.texte }] : []));
     return rendu({ cotes, textes });
   };

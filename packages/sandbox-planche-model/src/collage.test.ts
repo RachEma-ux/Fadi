@@ -76,3 +76,58 @@ describe("coller : ce qui a été copié, jamais l'objet qui a repris son identi
     expect(longueurs.sort()).toEqual([5, 8]);
   });
 });
+
+describe("coller : balise, matière et niveau de l'objet copié, jamais ceux qui ont repris leur identifiant", () => {
+  const caisse = boite(modeleVide(), 0, 1, "Caisse");
+  const creer = (m: Modele, genre: "balise" | "materiau", nom: string, couleur = "#000000") => {
+    let i = "";
+    const modele = P.modifierAnnotations(m, (a, id) => {
+      i = id(genre === "balise" ? "b" : "m");
+      if (genre === "balise") a.balises[i] = { id: i, nom, couleur, visible: true };
+      else a.materiaux[i] = { id: i, nom, couleur };
+    }).modele;
+    return { modele, id: i };
+  };
+  const portant = (m: Modele, attributs: object): Modele => ({ ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [caisse.occurrence]: { ...m.racine.occurrences[caisse.occurrence]!, ...attributs } } } });
+  const posee = (r: { modele: Modele; selection: readonly Id[] }) => r.modele.racine.occurrences[r.selection[0]!]!;
+  const table = (m: Modele, cle: "balise" | "materiau") => (cle === "balise" ? m.annotations!.balises : m.annotations!.materiaux) as Readonly<Record<Id, { nom: string; couleur: string }>>;
+
+  it.each(["balise", "materiau"] as const)("%s créée, posée, objet copié, tout annulé, une autre créée : recréée une seule fois, l'autre intacte", (cle) => {
+    const a = creer(caisse.modele, cle, "Première", "#ff0000"), b = creer(caisse.modele, cle, "Seconde");
+    expect(b.id).toBe(a.id);
+    const r = collerCopie(b.modele, portant(a.modele, { [cle]: a.id }), [caisse.occurrence], PAS);
+    expect(table(r.modele, cle)[posee(r)[cle]!]).toMatchObject({ nom: "Première", couleur: "#ff0000" });
+    expect(table(r.modele, cle)[a.id]!.nom).toBe("Seconde");
+    expect(JSON.stringify(relu(r.modele))).toBe(JSON.stringify(r.modele));
+    const s = collerCopie(r.modele, r.source, [caisse.occurrence], v3(2, 0, 0));
+    expect(posee(s)[cle]).toBe(posee(r)[cle]);
+    expect(Object.keys(table(s.modele, cle))).toHaveLength(2);
+    // Recréée à la main sous un autre identifiant : la copie prend celle-là.
+    const c = creer(b.modele, cle, "Première", "#ff0000");
+    const t = collerCopie(c.modele, portant(a.modele, { [cle]: a.id }), [caisse.occurrence], PAS);
+    expect(posee(t)[cle]).toBe(c.id);
+  });
+
+  it("matière peinte sur une face à l'intérieur du groupe : même règle", () => {
+    const peindre = (m: Modele, id: Id): Modele => { const d = m.racine.occurrences[caisse.occurrence]!.definition; return { ...m, definitions: { ...m.definitions, [d]: { ...m.definitions[d]!, contenu: { ...m.definitions[d]!.contenu, faces: Object.fromEntries(Object.entries(m.definitions[d]!.contenu.faces).map(([k, f]) => [k, { ...f, materiauRecto: id }])) } } } }; };
+    const a = creer(caisse.modele, "materiau", "Brique", "#aa0000"), b = creer(caisse.modele, "materiau", "Zinc");
+    const r = collerCopie(b.modele, peindre(a.modele, a.id), [caisse.occurrence], PAS);
+    const f = Object.values(contexte(r.modele, r.selection[0]!).faces)[0]!;
+    expect(r.modele.annotations!.materiaux[f.materiauRecto!]!.nom).toBe("Brique");
+  });
+
+  it("balise supprimée après Copier : recréée ; simplement cachée : la même", () => {
+    const a = creer(caisse.modele, "balise", "Première"), source = portant(a.modele, { balise: a.id });
+    const r = collerCopie(caisse.modele, source, [caisse.occurrence], PAS);
+    expect(r.modele.annotations!.balises[posee(r).balise!]!.nom).toBe("Première");
+    const cachee = P.modifierAnnotations(a.modele, (an) => { an.balises[a.id] = { ...an.balises[a.id]!, visible: false }; }).modele;
+    expect(posee(collerCopie(cachee, source, [caisse.occurrence], PAS)).balise).toBe(a.id);
+  });
+
+  it("niveau repris par un autre : la copie n'a plus de niveau ; le même niveau est gardé", () => {
+    const niveau = (altitude: number) => P.modifierAnnotations(caisse.modele, (a) => { a.niveaux["n1"] = { id: "n1", nom: "Niveau 1", altitude, hauteur: 3 }; }).modele;
+    const source = portant(niveau(3), { niveau: "n1" });
+    expect(posee(collerCopie(niveau(3), source, [caisse.occurrence], PAS)).niveau).toBe("n1");
+    expect(posee(collerCopie(niveau(6), source, [caisse.occurrence], PAS)).niveau).toBeUndefined();
+  });
+});
