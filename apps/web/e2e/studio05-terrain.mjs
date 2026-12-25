@@ -161,9 +161,19 @@ try {
   assert.equal(await studio.getByLabel("Longitude d’arrivée", { exact: true }).inputValue(), "2.001");
   assert.equal(await studio.getByRole("table").count(), 0);
 
-  // Une famille encore sans producteur le dit (Mobilité a le sien depuis ASP-L08).
-  await ouvrir(/Synthèse et rapport/);
-  await studio.getByRole("heading", { name: "Résultat indisponible", exact: true }).waitFor();
+  // Les familles 14 à 16 conduisent à l'onglet qui fait leur travail, sans rien calculer ici.
+  const renvoi = studio.locator("[data-analyser-renvoi]");
+  for (const [famille, liens] of [
+    [/Implantation et Harmonie/, { "Ouvrir Comparer": "comparer" }],
+    [/Scénarios et comparaison/, { "Ouvrir Comparer": "comparer" }],
+    [/Synthèse et rapport/, { "Ouvrir Présenter": "presenter", "Ouvrir Livrer": "livrer" }],
+  ]) {
+    await ouvrir(famille);
+    for (const [nom, onglet] of Object.entries(liens)) {
+      assert.equal(await renvoi.getByRole("link", { name: nom, exact: true }).getAttribute("href"), "/studio/analyse-sites?onglet=" + onglet);
+    }
+    assert.equal(await renvoi.getByRole("link").count(), Object.keys(liens).length);
+  }
   assert.ok(!requetes.some(({ chemin }) => /^\/projects(?:\/|$)|^\/studio05\/api\/studies(?:\/|$)/.test(chemin)));
   assert.deepEqual(requetes.filter(({ chemin, methode }) =>
     /^\/(?:sites|geodata|studio05)\/api\//.test(chemin) && methode !== "GET" && methode !== "HEAD"

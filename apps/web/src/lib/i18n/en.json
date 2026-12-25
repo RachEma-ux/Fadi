@@ -23364,5 +23364,14 @@
 "Territoire choisi :": "Selected territory:",
 "Il remplacera celui de Cadrer :": "It will replace the one in Frame:",
 "Reprendre dans Cadrer": "Use in Frame",
-"Territoire repris du globe. Enregistrez le cadrage pour le garder.": "Territory taken from the globe. Save the study framing to keep it."
+"Territoire repris du globe. Enregistrez le cadrage pour le garder.": "Territory taken from the globe. Save the study framing to keep it.",
+"L’implantation n’est pas évaluée ici": "Siting is not evaluated here",
+"Studio 05 ne calcule aucune implantation. Les explications Harmonie des variantes, avec leurs preuves et leurs limites, se lisent dans Comparer.": "Studio 05 does not calculate any siting. The Harmonie explanations of the variants, with their evidence and limitations, are in Compare.",
+"Les scénarios se comparent dans Comparer": "Scenarios are compared in Compare",
+"Choisissez-y les variantes, les critères, les poids et les contraintes, puis lisez le classement et ses preuves.": "Choose the variants, criteria, weights and constraints there, then read the ranking and its evidence.",
+"La synthèse se prépare dans deux onglets": "The summary is prepared in two tabs",
+"Composez le récit et les vues dans Présenter. Relisez, publiez et remettez le dossier dans Livrer.": "Build the story and views in Present. Review, publish and hand over the file in Deliver.",
+"Ouvrir Comparer": "Open Compare",
+"Ouvrir Présenter": "Open Present",
+"Ouvrir Livrer": "Open Deliver"
 }

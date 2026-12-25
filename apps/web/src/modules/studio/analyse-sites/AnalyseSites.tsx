@@ -686,12 +686,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
               {(famille === 8 || famille === 9) && (
                 <SoleilSite key={famille} selectionContexte={contexte.selection} exposition={famille === 9} />
               )}
-              {famille > 12 && (
-                <article>
-                  <h3>Résultat indisponible</h3>
-                  <p>Aucun calcul qualifié pour cette étude.</p>
-                </article>
-              )}
+              {famille > 12 && <RenvoiFamille famille={famille} />}
             </section>
             <aside>
               <SectionPliee titre="Paramètres" entier data-analyser-section="parametres" resume={referencesRetenues(liaisons.sources.length)}>
