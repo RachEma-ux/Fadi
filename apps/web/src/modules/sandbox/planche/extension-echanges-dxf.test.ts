@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { MAX_SEGMENTS_APPEL, ajouterCourbeControlee, ajouterRectangle, ajouterSegment, appliquer, composer, contexte, creerExecutantExtension, jugerImportPaquet, modeleVide, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Matrice4, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { MAX_SEGMENTS_APPEL, ajouterArc, ajouterCourbeControlee, ajouterRectangle, ajouterSegment, appliquer, composer, contexte, creerExecutantExtension, deplacerSommets, jugerImportPaquet, modeleVide, modifierAnnotations, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Matrice4, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 
 const DOSSIER = "../../../../extensions/echanges-dxf/";
@@ -576,6 +576,46 @@ describe("extension « Échanges DXF » 1.1 — textes, cotes et hachures", () =
     await p.commande("exporter", { contenu: "modele", unite: "4", calques: true, arcs: true, annotations: true, hauteur: 0.25, nom: "notes.dxf" });
     expect(p.textes().at(-1)).toBe("DXF écrit : 0 traits, 0 arcs et cercles, 1 textes, 1 cotes, 3 calques.");
     expect(types(p.etat.fichiers.at(-1)!.texte)).toEqual(expect.arrayContaining(["TEXT", "DIMENSION"]));
+  });
+
+  const quart = (rayon = 1.2): Modele => {
+    const points = Array.from({ length: 13 }, (_, i) => v3(rayon * Math.cos((i * Math.PI) / 24), rayon * Math.sin((i * Math.PI) / 24), 0));
+    const m = ajouterArc(modeleVide(), points, { centre: v3(0, 0, 0), rayon, normale: v3(0, 0, 1) }).modele;
+    const courbe = Object.keys(m.racine.courbes)[0]!;
+    return modifierAnnotations(m, (a) => {
+      const base = { genre: "diametre" as const, courbe, centre: v3(0, 0, 0), rayon, normale: v3(0, 0, 1) };
+      a.cotes["c1"] = { ...base, id: "c1", mesure: "rayon", position: v3(1.5, 1.5, 0) };
+      a.cotes["c2"] = { ...base, id: "c2", mesure: "diametre", position: v3(1.6, 0.4, 0) };
+    }).modele;
+  };
+  const EXPORT = { contenu: "modele", unite: "6", calques: true, arcs: true, annotations: true, hauteur: 0.25, nom: "arc.dxf" } as ValeursSaisie;
+
+  it("(1.3) cotes de rayon et de diamètre : vraies DIMENSION de type 4 et 3, centre, point sur l'arc et texte de l'écran", async () => {
+    const p = planche(quart());
+    await p.commande("exporter", EXPORT);
+    const v = paires(p.etat.fichiers.at(-1)!.texte);
+    const dims = v.flatMap(([c, x], i) => {
+      if (c !== 0 || x !== "DIMENSION") return [];
+      const fin = v.findIndex(([d], j) => j > i && d === 0);
+      return [Object.fromEntries(v.slice(i + 1, fin)) as Record<number, string>];
+    });
+    expect(dims.map((d) => [d[70], d[1]])).toEqual([["4", "R 1,20"], ["3", "%%c 2,40"]]);
+    const n = (d: Record<number, string>, k: number) => Number(d[k]);
+    expect([n(dims[0]!, 10), n(dims[0]!, 20)]).toEqual([0, 0]);
+    expect(Math.hypot(n(dims[0]!, 15), n(dims[0]!, 25))).toBeCloseTo(1.2, 6);
+    expect(Math.hypot(n(dims[1]!, 15) - n(dims[1]!, 10), n(dims[1]!, 25) - n(dims[1]!, 20))).toBeCloseTo(2.4, 6);
+    expect(p.textes().at(-1)).toMatch(/ 2 cotes, /);
+  });
+
+  it("(1.3) arc déformé : trait et texte « non évalué », aucune fausse cote, et l'export le dit", async () => {
+    const m = quart();
+    const s = Object.values(m.racine.sommets).find((x) => Math.abs(x.position.x - x.position.y) < 1e-9)!;
+    const p = planche(deplacerSommets(m, new Map([[s.id, v3(1, 1, 0)]])).modele);
+    await p.commande("exporter", EXPORT);
+    const f = p.etat.fichiers.at(-1)!.texte;
+    expect(types(f)).not.toContain("DIMENSION");
+    expect(f).toMatch(/non \\U\+00E9valu/);
+    expect(p.textes().at(-1)).toBe("2 cote(s) non évaluée(s) écrite(s) en trait et texte : la courbe n'est plus un arc de cercle.");
   });
 
   it("exporte textes (calque TEXTES) et cotes (calque COTES, bloc de cote) relus à l'import", async () => {

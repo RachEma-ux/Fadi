@@ -2163,6 +2163,12 @@
   background: #fff;
   cursor: pointer;
 }
+/* PL1-192 : Rayon et Diamètre portent une icône devant leur nom. */
+.sandbox-planche [data-planche-option="mesure"] button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
 .sandbox-planche .planche-option button[aria-pressed="true"] {
   background: var(--atelier-accent-doux, #e3efe8);
   border-color: var(--atelier-accent, #1f5f46);

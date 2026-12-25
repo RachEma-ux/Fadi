@@ -46,6 +46,89 @@ export function positionSommet(m: Modele, chemin: readonly Id[] | undefined, som
   return c.M ? appliquer(c.M, s.position) : s.position;
 }
 
+type CoteCourbe = Extract<Cote, { genre: "diametre" }>;
+/** Cercle lu sur une courbe, en repère monde ; `points` = ses sommets, dans l'ordre de ses arêtes. */
+export interface CercleLu {
+  readonly centre: Vec3;
+  readonly rayon: number;
+  readonly normale: Vec3;
+  readonly aretes: readonly (readonly [Vec3, Vec3])[];
+}
+
+/**
+ * (PL1-192) Cercle d'une courbe, mesuré sur ses sommets : le rayon enregistré ne suit ni une échelle ni un sommet
+ * déplacé. `null` : la courbe n'existe plus. « deformee » : ses sommets ne sont plus sur un même cercle.
+ */
+export function cercleDeLaCourbe(m: Modele, chemin: readonly Id[] | undefined, courbe: Id): CercleLu | "deformee" | null {
+  const cx = contexteDuChemin(m, chemin);
+  const k = cx?.contexte.courbes[courbe];
+  if (!cx || !k) return null;
+  const monde = (p: Vec3): Vec3 => (cx.M ? appliquer(cx.M, p) : p);
+  const aretes: [Vec3, Vec3][] = [];
+  for (const id of k.aretes) {
+    const a = cx.contexte.aretes[id];
+    const A = a && cx.contexte.sommets[a.a];
+    const B = a && cx.contexte.sommets[a.b];
+    if (A && B) aretes.push([monde(A.position), monde(B.position)]);
+  }
+  if (aretes.length === 0) return null;
+  if (k.genre === "libre") return "deformee";
+  const centre = monde(k.centre);
+  const rayons = aretes.flat().map((p) => dist(p, centre));
+  const rayon = rayons.reduce((s, r) => s + r, 0) / rayons.length;
+  if (rayon < PRES || rayons.some((r) => Math.abs(r - rayon) > 1e-6 * Math.max(1, rayon))) return "deformee";
+  // Normale lue sur les cordes quand elles la donnent : elle reste juste sous un miroir ou une rotation du groupe.
+  let normale = normalize(k.normale);
+  for (const [a, b] of aretes) {
+    const n = cross(sub(a, centre), sub(b, centre));
+    if (len(n) > 1e-9 * rayon * rayon) {
+      normale = normalize(n);
+      break;
+    }
+  }
+  if (aretes.flat().some((p) => Math.abs(dot(sub(p, centre), normale)) > 1e-6 * Math.max(1, rayon))) return "deformee";
+  return { centre, rayon, normale, aretes };
+}
+
+/** Point de l'arc visé par la cote : à la direction de sa position, sinon l'extrémité la plus proche de l'arc. */
+export function pointSurArc(k: CercleLu, position: Vec3): Vec3 {
+  const v = sub(position, k.centre);
+  const plan = sub(v, scale(k.normale, dot(v, k.normale)));
+  const premier = (k.aretes[0] as readonly [Vec3, Vec3])[0];
+  if (len(plan) < PRES) return premier;
+  const d = normalize(plan);
+  for (const [a, b] of k.aretes) {
+    const [u, w] = [normalize(sub(a, k.centre)), normalize(sub(b, k.centre))];
+    // Dans l'angle de la corde : `d` est entre ses deux rayons.
+    if (dot(d, u) >= dot(u, w) - 1e-9 && dot(d, w) >= dot(u, w) - 1e-9) return add(k.centre, scale(d, k.rayon));
+  }
+  const vise = add(k.centre, scale(d, k.rayon));
+  return k.aretes.flat().reduce((x, y) => (dist(y, vise) < dist(x, vise) ? y : x), premier);
+}
+
+/** Point du cercle enregistré d'une ancienne cote de diamètre, à la direction de sa position. */
+export function pointSurCercle(c: { readonly centre: Vec3; readonly rayon: number; readonly normale: Vec3 }, position: Vec3): Vec3 {
+  const n = normalize(c.normale);
+  const v = sub(position, c.centre);
+  const plan = sub(v, scale(n, dot(v, n)));
+  const perp = cross(n, Math.abs(n.x) < 0.9 ? AXE_X : AXE_Z);
+  return add(c.centre, scale(normalize(len(plan) < PRES ? perp : plan), c.rayon));
+}
+
+/** Sommets dont dépend une cote associée, dans le contexte de son chemin. */
+export function sommetsDeLaCote(m: Modele, c: Cote): readonly Id[] {
+  if (c.genre === "lineaire" || c.genre === "pente") return c.sommets ?? [];
+  if (c.genre === "niveau") return c.sommet ? [c.sommet] : [];
+  if (c.genre !== "diametre" || !c.mesure) return [];
+  const cx = contexteDuChemin(m, c.chemin)?.contexte;
+  const ids = new Set<Id>();
+  for (const id of cx?.courbes[c.courbe]?.aretes ?? []) {
+    const a = cx?.aretes[id];
+    if (a) ids.add(a.a).add(a.b);
+  }
+  return [...ids];
+}
+
 /** Points cotés courants (sommets associés, sinon points enregistrés) et état d'association. */
 export interface PointsCote {
   readonly a: Vec3;
@@ -68,8 +151,12 @@ export function pointsCote(m: Modele, c: Cote): PointsCote {
       const P = positionSommet(m, c.chemin, c.sommet);
       return { a: P ?? c.point, b: P ?? c.point, association: P ? "associee" : "orpheline" };
     }
-    case "diametre":
-      return { a: c.centre, b: c.centre, association: "libre" };
+    case "diametre": {
+      if (!c.mesure) return { a: c.centre, b: c.centre, association: "libre" };
+      const k = cercleDeLaCourbe(m, c.chemin, c.courbe);
+      const centre = k && k !== "deformee" ? k.centre : c.centre;
+      return { a: centre, b: centre, association: k ? "associee" : "orpheline" };
+    }
     case "angulaire":
       return { a: c.a, b: c.b, association: "libre" };
   }
@@ -106,7 +193,7 @@ export function directionMesuree(a: Vec3, b: Vec3, direction: DirectionCote | un
 
 /**
  * Valeur mesurée : mètres (linéaire, diamètre, niveau), pourcentage (pente), degrés (angulaire). `null` = non évaluable
- * (pente verticale, altitude du ±0,00 non déclarée).
+ * (pente verticale, altitude du ±0,00 non déclarée, courbe effacée ou déformée).
  */
 export function valeurCote(m: Modele, c: Cote, zero?: ZeroProjet): number | null {
   const p = pointsCote(m, c);
@@ -115,8 +202,11 @@ export function valeurCote(m: Modele, c: Cote, zero?: ZeroProjet): number | null
       const u = directionMesuree(p.a, p.b, c.direction);
       return u ? Math.abs(dot(sub(p.b, p.a), u)) : 0;
     }
-    case "diametre":
-      return 2 * c.rayon;
+    case "diametre": {
+      if (!c.mesure) return 2 * c.rayon;
+      const k = cercleDeLaCourbe(m, c.chemin, c.courbe);
+      return k && k !== "deformee" ? (c.mesure === "rayon" ? 1 : 2) * k.rayon : null;
+    }
     case "niveau": {
       if (c.reference === "projet") return p.a.z;
       // Une cote posée sur le terrain GeoData garde le zéro du terrain ; sinon le ±0,00 du projet, lu à chaque dessin.
@@ -221,7 +311,9 @@ export function texteCote(m: Modele, c: Cote, precision: number, sep: "." | ",",
   let base: ValeurAffichee;
   if (v === null) {
     const niveau = c.genre === "niveau";
-    base = { texte: niveau ? "altitude non évaluée" : "—", plein: niveau ? "altitude du ±0,00 non déclarée (Emplacement)" : "non évaluable", arrondie: false, affichee: NaN };
+    base = c.genre === "diametre"
+      ? { texte: "non évalué", plein: "non évalué : la courbe n'est plus un arc de cercle", arrondie: false, affichee: NaN }
+      : { texte: niveau ? "altitude non évaluée" : "—", plein: niveau ? "altitude du ±0,00 non déclarée (Emplacement)" : "non évaluable", arrondie: false, affichee: NaN };
   } else if (c.genre === "pente") {
     const t = nombre(Math.round(v), 0, sep);
     const arr = Math.abs(Math.round(v) - v) > 1e-7;
@@ -238,7 +330,7 @@ export function texteCote(m: Modele, c: Cote, precision: number, sep: "." | ",",
     base = { ...f, texte: `${f.arrondie ? "≈ " : ""}${signe}${sans}${sys}`, plein: `${v < 0 ? "−" : ""}${f.plein}${sys}` };
   } else if (c.genre === "diametre") {
     const f = formaterLongueurCote(v, st.format, precision, sep);
-    base = { ...f, texte: `⌀ ${f.texte}` };
+    base = { ...f, texte: `${c.mesure === "rayon" ? "R" : "⌀"} ${f.texte}` };
   } else base = formaterLongueurCote(v, st.format, precision, sep);
   const force = typeof c.texteForce === "string" && c.texteForce.trim() !== "";
   return { ...base, ...(force ? { texte: (c.texteForce as string).trim() } : {}), force };
@@ -327,8 +419,21 @@ export function dessinerCote(m: Modele, c: Cote, pas: number, precision: number,
       const etiquette = exterieur ? add(B2, scale(u, 3 * taille + 4 * pas * Math.max(1, t.texte.length))) : st.aligner === "dessus" ? add(milieu, scale(nn, 10 * pas)) : milieu;
       return { ...base, lignes, etiquette, exterieur: L / pas < LARGEUR_MIN_INTERIEUR_PX };
     }
-    case "diametre":
-      return { ...base, lignes: [[c.centre, c.position]], etiquette: c.position, exterieur: false };
+    case "diametre": {
+      const k = c.mesure ? cercleDeLaCourbe(m, c.chemin, c.courbe) : null;
+      if (!k || k === "deformee") return { ...base, lignes: [[p.a, c.position]], etiquette: c.position, exterieur: false };
+      // Rayon : du centre à l'arc ; diamètre : d'un bord à l'autre. Dans les deux cas, un rappel jusqu'au texte.
+      const P = pointSurArc(k, c.position);
+      const u = normalize(sub(P, k.centre));
+      const n = normalize(cross(k.normale, u));
+      const Q = sub(k.centre, scale(u, k.rayon));
+      // La barre oblique est un usage des cotes linéaires : sur un arc, une flèche ; les autres extrémités du style restent.
+      const bout = st.extremites === "barre" ? "fleche-fermee" : st.extremites;
+      const lignes: Vec3[][] = c.mesure === "rayon" ? [[k.centre, P]] : [[Q, P], ...extremite(bout, Q, u, n, taille)];
+      lignes.push(...extremite(bout, P, scale(u, -1), n, taille));
+      if (dist(P, c.position) > PRES) lignes.push([P, c.position]);
+      return { ...base, lignes, etiquette: c.position, exterieur: false };
+    }
     case "niveau": {
       // Repère de niveau : trait d'attache horizontal vers la position, triangle pointe en bas sur le niveau.
       const P = p.a;
@@ -643,6 +748,30 @@ function sommetA(m: Modele, chemin: readonly Id[] | undefined, p: Vec3): Id | nu
 }
 
 /**
+ * (PL1-192) Cote de rayon ou de diamètre après une opération : centre, rayon et normale relus, texte déplacé avec le
+ * centre si l'opération ne l'a pas déjà fait ; courbe recréée au même endroit (solides, épaissir), cote ré-associée.
+ */
+function suivreCourbe(avant: Modele, apres: Modele, c: CoteCourbe): CoteCourbe | null {
+  let courbe = c.courbe;
+  let k = cercleDeLaCourbe(apres, c.chemin, courbe);
+  if (!k) {
+    for (const id of Object.keys(contexteDuChemin(apres, c.chemin)?.contexte.courbes ?? {})) {
+      const x = cercleDeLaCourbe(apres, c.chemin, id);
+      if (x && x !== "deformee" && dist(x.centre, c.centre) < 1e-6 && Math.abs(x.rayon - c.rayon) < 1e-6 && len(cross(x.normale, normalize(c.normale))) < 1e-6) {
+        [courbe, k] = [id, x];
+        break;
+      }
+    }
+  }
+  if (!k || k === "deformee") return null;
+  const c0 = avant.annotations?.cotes[c.id];
+  const dejaDeplacee = !c0 || dist(c0.position, c.position) > PRES;
+  const change = courbe !== c.courbe || dist(k.centre, c.centre) > PRES || Math.abs(k.rayon - c.rayon) > PRES || dist(k.normale, c.normale) > PRES;
+  if (!change) return null;
+  return { ...c, courbe, centre: k.centre, rayon: k.rayon, normale: k.normale, position: dejaDeplacee ? c.position : add(c.position, sub(k.centre, c.centre)) };
+}
+
+/**
  * Après une opération : une cote associée garde la dernière position connue de ses sommets ; une cote dont un sommet a
  * disparu est ré-associée au sommet recréé au même endroit (opérations de solide, épaissir), sinon elle devient
  * orpheline ; l'ancre d'un texte à repère suit le déplacement de son entité, une étiquette de pièce suit la sienne en entier. Rend `apres` inchangé si rien ne bouge.
@@ -677,6 +806,9 @@ export function suivreAnnotations(avant: Modele, apres: Modele): Modele {
         }
       }
       if (change) majCote({ ...c, a: pos[0] as Vec3, b: pos[1] as Vec3, sommets: [ids[0] as Id, ids[1] as Id] });
+    } else if (c.genre === "diametre" && c.mesure) {
+      const suivie = suivreCourbe(avant, apres, c);
+      if (suivie) majCote(suivie);
     } else if (c.genre === "niveau" && c.sommet) {
       const P = positionSommet(apres, c.chemin, c.sommet);
       if (P) {

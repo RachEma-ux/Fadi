@@ -489,6 +489,11 @@ pose sa position comme Emplacement (un pas d'historique) et active l'extension a
     sans rien écrire. Refus nommé `schema_refuse` (motif : forme, référence, cycle, type, limite, unité, panne, délai,
     arrêt, exécution, périmé, pose, paramètre), ou `objet_introuvable`. Rien ne change pour une extension de protocole
     plus ancien.
+  - *Protocole 1.18 — cotes de rayon et de diamètre* (PL1-192 ; 1.16 et 1.17 réservés à d'autres ajouts).
+    `planche.annotations.lire()` rend aussi `courbes` : `mesure` (« rayon » ou « diametre »), `centre`, `point` (sur l'arc),
+    `normale`, `position`, `valeur` en mètres (`null` : courbe déformée ou effacée, non évaluée) et `texte`, celui de
+    l'écran. « Échanges DXF » 1.3 l'écrit en DIMENSION de rayon (type 4) ou de diamètre
+    (type 3) ; sous une Planche plus ancienne, sans `courbes`, l'export le dit.
   - *Extension « Échanges DXF » 1.2* (protocole 1.12, F03 lot 3) : à l'export, la case « Arcs, cercles et courbes libres
     en vraies courbes » écrit chaque courbe libre entière en SPLINE exacte de degré 3 (marqueurs de sous-classe écrits) ;
     une courbe figée, ou dont une partie seulement est exportée, s'écrit en traits. À l'import, une SPLINE non rationnelle

@@ -5,6 +5,8 @@
 // matière à motif) repris à la lecture d'un plan ; textes et cotes du modèle écrits à l'export.
 // Version 1.2 (protocole 1.12, F03 lot 3) : courbes libres écrites en SPLINE exacte de degré 3 (case « Arcs, cercles et
 // courbes libres en vraies courbes ») ; SPLINE de degré 3 au plus lue en courbe libre, les autres refusées avec leur motif.
+// Version 1.3 (protocole 1.18, PL1-192) : cotes de rayon et de diamètre du modèle écrites en DIMENSION de rayon (type 4) et de
+// diamètre (type 3), avec le texte de l'écran ; une Planche plus ancienne ne les donne pas, et l'export le dit.
 // Rien n'est perdu en silence : chaque entité non reprise est comptée et signalée.
 
 const FR = (d) => !(d && d.langue === "en");
@@ -803,6 +805,7 @@ const texteDxf = (s) =>
   [...String(s).replace(/[\r\n]+/g, " ")]
     .map((c) => {
       const n = c.codePointAt(0);
+      if (n === 0x2300) return "%%c"; // signe diamètre des cotes : code propre au DXF
       return n >= 32 && n < 127 ? c : n > 0xffff ? "?" : "\\U+" + n.toString(16).toUpperCase().padStart(4, "0");
     })
     .join("");
@@ -889,7 +892,7 @@ planche.sur("commande.exporter", async (d) => {
   // (1.1) Textes et cotes du modèle (toute la planche ; une sélection ne porte pas d'annotation) : un modèle qui n'a
   // que des annotations s'écrit aussi.
   const an = r.annotations && r.contenu === "modele" ? await planche.annotations.lire() : null;
-  if (!aretes.length && !(an && an.textes.length + an.cotes.length)) {
+  if (!aretes.length && !(an && an.textes.length + an.cotes.length + (an.courbes || []).length)) {
     await planche.message.afficher(t(fr, "Rien à écrire : aucune arête ni annotation dans le contenu choisi.", "Nothing to write: no edge or annotation in the chosen content."), "alerte");
     return null;
   }
@@ -968,6 +971,8 @@ planche.sur("commande.exporter", async (d) => {
   let textesEcrits = 0;
   let cotesEcrites = 0;
   let cotesZ = 0;
+  let cotesInclinees = 0;
+  let cotesNonEvaluees = 0;
   if (an) {
     const h = Number(r.hauteur) / k;
     for (const x of an.textes) {
@@ -1015,6 +1020,35 @@ planche.sur("commande.exporter", async (d) => {
       entites.push(["0", "DIMENSION", "8", "COTES", "2", nomBloc, "10", nombre(d2[0]), "20", nombre(d2[1]), "30", z, "11", nombre(mi[0]), "21", nombre(mi[1]), "31", z, "70", c.direction === "alignee" || c.direction === "horizontale" ? "1" : "0", "1", "", "13", nombre(a[0]), "23", nombre(a[1]), "33", nombre(a[2]), "14", nombre(b[0]), "24", nombre(b[1]), "34", nombre(b[2]), "50", nombre(c.direction === "alignee" || c.direction === "horizontale" ? 0 : angle)]);
       cotesEcrites++;
     }
+    // (1.3) Rayon et diamètre : le bloc porte le trait, la pointe et le texte, pour un lecteur qui ignore ces genres.
+    for (const c of an.courbes || []) {
+      if (Math.abs(Math.abs(c.normale[2]) - 1) > 1e-6) {
+        cotesInclinees++;
+        continue;
+      }
+      const [centre, bord, pos] = [X(c.centre), X(c.point), X(c.position)];
+      const z = nombre(centre[2]);
+      const lg = Math.hypot(bord[0] - centre[0], bord[1] - centre[1]);
+      const u = [(bord[0] - centre[0]) / lg, (bord[1] - centre[1]) / lg];
+      const oppose = [2 * centre[0] - bord[0], 2 * centre[1] - bord[1]];
+      const L = (p, q) => ["0", "LINE", "8", "COTES", "10", nombre(p[0]), "20", nombre(p[1]), "30", z, "11", nombre(q[0]), "21", nombre(q[1]), "31", z];
+      const pointe = (p, s) => [1, -1].map((v) => L(p, [p[0] - (u[0] * s + u[1] * v * 0.35) * h * 0.7, p[1] - (u[1] * s - u[0] * v * 0.35) * h * 0.7]));
+      const evaluee = c.valeur !== null;
+      const rayon = c.mesure === "rayon";
+      const traits = !evaluee ? [L(centre, pos)] : rayon ? [L(centre, bord), ...pointe(bord, 1), L(bord, pos)] : [L(oppose, bord), ...pointe(bord, 1), ...pointe(oppose, -1), L(bord, pos)];
+      const ecrit = ["0", "TEXT", "8", "COTES", "10", nombre(pos[0]), "20", nombre(pos[1]), "30", z, "40", nombre(h), "1", texteDxf(c.texte), "72", "1", "11", nombre(pos[0]), "21", nombre(pos[1]), "31", z];
+      if (!evaluee) {
+        // Courbe déformée : le texte de l'écran (« non évalué ») sans fausse cote mesurable.
+        entites.push(...traits, ecrit);
+        cotesNonEvaluees++;
+        continue;
+      }
+      const nomBloc = "*D" + (blocs.length + 1);
+      blocs.push({ nom: nomBloc, entites: [...traits, ecrit] });
+      const depart = rayon ? centre : oppose;
+      entites.push(["0", "DIMENSION", "8", "COTES", "2", nomBloc, "10", nombre(depart[0]), "20", nombre(depart[1]), "30", z, "11", nombre(pos[0]), "21", nombre(pos[1]), "31", z, "70", rayon ? "4" : "3", "1", texteDxf(c.texte), "15", nombre(bord[0]), "25", nombre(bord[1]), "35", z, "40", nombre(Math.hypot(pos[0] - bord[0], pos[1] - bord[1]))]);
+      cotesEcrites++;
+    }
   }
   // Calque d'une entité : la valeur du code 8 (après les marqueurs de sous-classe d'une SPLINE).
   const calqueEcrit = (e) => e[e.findIndex((x, i) => i % 2 === 0 && x === "8") + 1];
@@ -1023,6 +1057,9 @@ planche.sur("commande.exporter", async (d) => {
   const fait = await planche.fichiers.enregistrer(nom, ecrireDxf(Number(r.unite), calques, entites, blocs));
   if (fait) await planche.message.afficher(t(fr, "DXF écrit : ", "DXF written: ") + traitsEcrits + t(fr, " traits, ", " lines, ") + (vrais - splinesEcrites) + t(fr, " arcs et cercles, ", " arcs and circles, ") + (splinesEcrites ? splinesEcrites + t(fr, " courbes libres (SPLINE), ", " free curves (SPLINE), ") : "") + textesEcrits + t(fr, " textes, ", " texts, ") + cotesEcrites + t(fr, " cotes, ", " dimensions, ") + calques.length + t(fr, " calques.", " layers."));
   if (fait && cotesZ) await planche.message.afficher(cotesZ + t(fr, " cote(s) verticale(s) (axe Z) non écrite(s) : un plan DXF ne les porte pas.", " vertical dimension(s) (Z axis) not written: a DXF plan does not carry them."), "alerte");
+  if (fait && cotesInclinees) await planche.message.afficher(cotesInclinees + t(fr, " cote(s) de rayon ou de diamètre hors du plan horizontal, non écrite(s).", " radius or diameter dimension(s) outside the horizontal plane, not written."), "alerte");
+  if (fait && cotesNonEvaluees) await planche.message.afficher(cotesNonEvaluees + t(fr, " cote(s) non évaluée(s) écrite(s) en trait et texte : la courbe n'est plus un arc de cercle.", " dimension(s) not evaluated, written as line and text: the curve is no longer a circular arc."), "alerte");
+  if (fait && an && !an.courbes) await planche.message.afficher(t(fr, "Cotes de rayon et de diamètre non écrites : cette version de la Planche ne les donne pas à l'extension. Mettez Fadi à jour, puis réexportez.", "Radius and diameter dimensions not written: this version of Planche does not give them to the extension. Update Fadi, then export again."), "alerte");
   if (fait && r.annotations && r.contenu === "selection") await planche.message.afficher(t(fr, "Sélection : textes et cotes non écrits (ils ne se sélectionnent pas).", "Selection: texts and dimensions not written (they cannot be selected)."), "alerte");
   return fait;
 });

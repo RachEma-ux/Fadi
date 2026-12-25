@@ -2,6 +2,8 @@
  * Icônes de l'interface du Sandbox qui ne sont pas des entrées du registre (lot 3 : plus aucun caractère Unicode comme
  * icône) : boutons de la barre, bascules, poignées, fermetures, chevrons. Noms Tabler (`@tabler/icons`).
  */
+import { clePictogramme } from "@parcours/sandbox-planche-model";
+
 export const ICONES_INTERFACE = {
   rechercher: "search",
   plusOutils: "dots",
@@ -112,4 +114,13 @@ export const ICONES_INTERFACE = {
   toucheBas: "arrow-down",
 } as const;
 
-export type IconeInterface = keyof typeof ICONES_INTERFACE;
+/** (PL1-192) Icônes d'interface dessinées sur mesure (`sur-mesure/*.svg`) : ce qu'une cote mesure sur une courbe. */
+export const ICONES_SUR_MESURE = { rayon: "cote-rayon", diametre: "cote-diametre" } as const satisfies Record<string, string>;
+
+export type IconeInterface = keyof typeof ICONES_INTERFACE | keyof typeof ICONES_SUR_MESURE;
+
+/** Clé du pictogramme d'une icône d'interface. */
+export const cleIconeInterface = (nom: IconeInterface): string =>
+  nom in ICONES_SUR_MESURE
+    ? clePictogramme({ source: "fadi", nom: ICONES_SUR_MESURE[nom as keyof typeof ICONES_SUR_MESURE] })
+    : clePictogramme({ source: "tabler", nom: ICONES_INTERFACE[nom as keyof typeof ICONES_INTERFACE] });

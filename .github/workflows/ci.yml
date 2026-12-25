@@ -2246,6 +2246,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-cote-altitude node apps/web/e2e/planche-cote-altitude.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Coter le rayon d'un arc » (PL1-192) — rayon ou diamètre sur la même cote, Alt ou boutons, Info entité, arc effacé non évalué, français 1280 px et anglais 390 px (apps/web/e2e/planche-cote-rayon.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-cote-rayon node apps/web/e2e/planche-cote-rayon.mjs 2>&1 | tee -a e2e.log
       - name: Recette des références verrouillées (cas 4, lot C4, étape 3) — raccourcis en deux temps, maquette reçue archivée, verrou, récolement, rechargement (apps/web/e2e/planche-references.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

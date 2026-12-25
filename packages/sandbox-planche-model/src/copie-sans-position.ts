@@ -117,7 +117,7 @@ function definitionsPosees(racine: Contexte, toutes: Readonly<Record<Id, Definit
 
 const STYLE_TEXTE = ["police", "hauteurTexte", "alignement"] as const;
 const CHAMPS_COTE = [
-  "id", "genre", "a", "b", "sommets", "position", "direction", "courbe", "centre", "rayon", "normale", "point", "sommet", "reference",
+  "id", "genre", "a", "b", "sommets", "position", "direction", "courbe", "centre", "rayon", "normale", "mesure", "point", "sommet", "reference",
   "texteForce", "style", "chemin", "balise", ...STYLE_TEXTE,
 ] as const;
 

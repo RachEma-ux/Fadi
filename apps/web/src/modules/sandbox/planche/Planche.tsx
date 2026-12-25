@@ -43,6 +43,7 @@ import {
   nouvellesSortiesDePlage,
   type Cote,
   type DirectionCote,
+  type MesureCourbe,
   cheminOccurrence,
   detacherLiens,
   liensDesFaces,
@@ -4214,7 +4215,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }),
       renommerPlan: (id: string, nom: string) => operer(nomOperation("planche.info.nom"), () => ({ modele: modifierPlanDeCoupe(contexte(), id, { nom }).modele ?? histRef.current.present.modele })),
       // Cas 2, lot 1 : texte forcé, style, direction, plage gardée d'une cote ; cote pilotante ; cotes orphelines.
-      modifierCote: (id: string, patch: { texteForce?: string | null; style?: string | null; direction?: DirectionCote; plage?: { min?: number; max?: number } | null }) =>
+      modifierCote: (id: string, patch: { texteForce?: string | null; style?: string | null; direction?: DirectionCote; mesure?: MesureCourbe; plage?: { min?: number; max?: number } | null }) =>
         operer(nomOperation("planche.info.cote"), (m) => ({
           modele: modifierAnnotations(m, (a) => {
             const c = a.cotes[id];
@@ -4228,6 +4229,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               delete n.direction;
               delete n.plage;
             }
+            if (c.genre !== "diametre") delete n.mesure;
             a.cotes[id] = n as unknown as Cote;
           }).modele,
         })),
@@ -22519,6 +22521,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                     onClick={() => configurerOutil(o.id, v.id)}
                   >
                     {o.id === "trace" && v.id === "retirer" && <IconeSandbox nom="retirerPoint" />}
+                    {outilId === "cotation" && o.id === "mesure" && (v.id === "rayon" || v.id === "diametre") && <IconeSandbox nom={v.id} />}
                     {nom}
                   </button>
                 );

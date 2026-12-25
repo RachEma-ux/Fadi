@@ -14,6 +14,8 @@ export const PICTOGRAMMES: Readonly<Record<string, DonneesPictogramme>> = {
   "fadi:caisson": {"trait":[["path",{"d":"M4 4h16v16H4z"}],["path",{"d":"M7 7h10v10H7z"}],["path",{"d":"M7 12h10"}],["path",{"d":"M12 12v5"}]]},
   "fadi:charpente-bois": {"trait":[["path",{"d":"M3 16l9-10l9 10M4 17h16M8 17l4-5l4 5M12 6v6"}]]},
   "fadi:copier-chemin": {"trait":[["path",{"d":"M3 19c4 0 5-4 9-6s5-6 9-8"}],["path",{"d":"M2 16h4v4h-4z"}],["path",{"d":"M10 11h4v4h-4z"}],["path",{"d":"M17 3h4v4h-4z"}]]},
+  "fadi:cote-diametre": {"trait":[["circle",{"cx":"12","cy":"12","r":"8"}],["path",{"d":"M4 20l16 -16"}]]},
+  "fadi:cote-rayon": {"trait":[["path",{"d":"M4 20a16 16 0 0 1 16 -16"}],["path",{"d":"M20 20l-11.3 -11.3"}],["path",{"d":"M8.7 13.7v-5h5"}]]},
   "fadi:coupe-profil": {"trait":[["path",{"d":"M3 8h18v8H3z"}],["path",{"d":"M12 4q-3 4 0 8t0 8"}]]},
   "fadi:debit": {"trait":[["path",{"d":"M3 9h18v6H3z"}],["path",{"d":"M9 9v6","strokeDasharray":"2 2"}],["path",{"d":"M15 9v6","strokeDasharray":"2 2"}],["path",{"d":"M5 19h4"}],["path",{"d":"M11 19h2"}],["path",{"d":"M15 19h4"}]]},
   "fadi:decalage": {"trait":[["path",{"d":"M3 3h18v18H3z"}],["path",{"d":"M8 8h8v8H8z"}],["path",{"d":"M16 16l2.5 2.5"}],["path",{"d":"M18.5 16.5v2h-2"}]]},

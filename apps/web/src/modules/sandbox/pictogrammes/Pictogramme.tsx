@@ -6,7 +6,7 @@
 import { createElement } from "react";
 import { clePictogramme, type Pictogramme as DescriptionPictogramme } from "@parcours/sandbox-planche-model";
 import { PICTOGRAMMES } from "./donnees";
-import { ICONES_INTERFACE, type IconeInterface } from "./interface";
+import { cleIconeInterface, type IconeInterface } from "./interface";
 
 interface Proprietes {
   readonly picto: DescriptionPictogramme;
@@ -49,5 +49,5 @@ export function Pictogramme({ picto, actif = false, className }: Proprietes) {
 
 /** Icône de l'interface hors registre (bascules, fermetures, poignées…), à la couleur du texte. */
 export function IconeSandbox({ nom, className }: { nom: IconeInterface; className?: string }) {
-  return <Svg cle={clePictogramme({ source: "tabler", nom: ICONES_INTERFACE[nom] })} actif={false} teinte={undefined} className={className} />;
+  return <Svg cle={cleIconeInterface(nom)} actif={false} teinte={undefined} className={className} />;
 }
