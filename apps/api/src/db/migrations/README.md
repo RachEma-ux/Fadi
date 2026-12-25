@@ -6,11 +6,13 @@ départ `../init.sql`.
 ## Fonctionnement
 
 - `../init.sql` est la **base de départ** (version `0000`), **gelée** : le test `db/migrations.test.ts` compare son
-  empreinte à `init.sql.sha256`. On ne le modifie plus ; toute évolution est un nouveau fichier ici.
+  empreinte à `init.sql.sha256`, et fige à part tout ce qui n'est pas le bloc final des droits D-7. On ne le modifie
+  plus ; toute évolution est un nouveau fichier ici.
 - `npm run db:migrate` (développement) et le service `migrate` (`MIGRATE_ONLY=1`, production) appellent
   `db/schema-migrations.ts` :
   1. verrou consultatif : un seul processus migre à la fois ;
-  2. base de départ appliquée si la base est neuve, ou si `init.sql` a changé depuis la dernière application ;
+  2. base de départ appliquée si la base est neuve ; sur une base déjà migrée, si `init.sql` a changé, seul son bloc
+     des droits D-7 est rejoué : un changement de structure écrit là n'y arriverait jamais ;
   3. chaque fichier numéroté absent de `schema_migrations` est appliqué une fois, dans l'ordre, puis enregistré avec
      son empreinte et sa durée.
 - Un fichier déjà appliqué dont le contenu change est **refusé** : on n'édite pas l'histoire, on ajoute un fichier.

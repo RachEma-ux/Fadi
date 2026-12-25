@@ -6,7 +6,11 @@
 set -eu
 HOST="$1"; USER="$2"; SRC="$3"; DST="$4"
 DIR="$(mktemp -d)"
-sh "$(dirname "$0")/backup.sh" "$HOST" "$USER" "$SRC" "$DIR"
+# Sauvegarde jouée avec les droits de fadi_backup, le rôle du service `backup` : ce qu'il ne peut pas lire arrête tout ici.
+# Une base d'un seul rôle (développement) est sauvegardée par l'utilisateur donné.
+ROLE_SAUVEGARDE="$(psql -h "$HOST" -U "$USER" -d "$SRC" -tAc "SELECT rolname FROM pg_roles WHERE rolname = 'fadi_backup'")"
+PGOPTIONS="${ROLE_SAUVEGARDE:+-c role=$ROLE_SAUVEGARDE}" sh "$(dirname "$0")/backup.sh" "$HOST" "$USER" "$SRC" "$DIR"
+echo "✓ sauvegarde écrite avec les droits de ${ROLE_SAUVEGARDE:-$USER}"
 FILE="$(ls "$DIR"/fadi-*.dump | head -1)"
 psql -h "$HOST" -U "$USER" -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"$DST\";" -c "CREATE DATABASE \"$DST\";"
 sh "$(dirname "$0")/restore.sh" "$HOST" "$USER" "$DST" "$FILE"
