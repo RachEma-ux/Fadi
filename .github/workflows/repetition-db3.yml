@@ -90,6 +90,16 @@ jobs:
       # G1-020 : mémoire disponible au départ, pic et minimum disponible relevés jusqu'à la fin du job (jamais rouge).
       - name: Mémoire du runner au départ
         run: bash scripts/ci/memoire.sh debut || true
+      # Seule étape propre à la répétition avant les essais (premier run du 25.12 : TRUNCATE … CASCADE des remises à zéro
+      # coupés à 15 s sur le disque du lourd, fsync ≈ 17 ms, 40 rouges en tranche p7). Base jetable : sans fsync ni
+      # validation synchrone, comme la recette de nuit ; aucun essai ni délai ne change.
+      - name: PostgreSQL sans fsync (base jetable de la répétition)
+        run: |
+          pg=$(docker ps -q --filter "ancestor=postgis/postgis:16-3.4")
+          docker exec "$pg" psql -v ON_ERROR_STOP=1 -U fadi -d fadi_test \
+            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
+          test "$(docker exec "$pg" psql -U fadi -d fadi_test -tAc "SHOW fsync")" = off
       - uses: actions/setup-node@v4
         with:
           node-version: 22

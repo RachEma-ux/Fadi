@@ -64,7 +64,22 @@ test("la répétition DB-3 rejoue validate-api à l'identique, sur la seule bran
   const ci = lire(".github/workflows/ci.yml");
   // Même corps que validate-api : une modification de l'un sans l'autre est rouge.
   const corpsCi = corpsDepuisStrategie(job(ci, "validate-api")).trimEnd();
-  const corpsRepetition = corpsDepuisStrategie(job(repetition, "repetition-api"));
+  const corpsBrut = corpsDepuisStrategie(job(repetition, "repetition-api"));
+  // Seule exception avant les essais : PostgreSQL sans fsync (base jetable), retirée avant la comparaison.
+  const sansFsync = /\n(?: {6}#[^\n]*\n)* {6}- name: PostgreSQL sans fsync \(base jetable de la répétition\)\n(?: {8}[^\n]*\n| {10}[^\n]*\n)+/;
+  const bloc = corpsBrut.match(sansFsync)?.[0] ?? "";
+  // Texte exact (commentaires retirés) : aucun autre réglage, variable d'environnement ni tolérance d'échec.
+  const attendue = [
+    "      - name: PostgreSQL sans fsync (base jetable de la répétition)",
+    "        run: |",
+    '          pg=$(docker ps -q --filter "ancestor=postgis/postgis:16-3.4")',
+    '          docker exec "$pg" psql -v ON_ERROR_STOP=1 -U fadi -d fadi_test \\',
+    '            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \\',
+    '            -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"',
+    '          test "$(docker exec "$pg" psql -U fadi -d fadi_test -tAc "SHOW fsync")" = off',
+  ].join("\n");
+  assert.equal(bloc.split("\n").filter((l) => l && !/^ {6}#/.test(l)).join("\n"), attendue, "l'étape ne touche qu'à la durabilité de PostgreSQL");
+  const corpsRepetition = corpsBrut.replace(sansFsync, "\n");
   assert.ok(corpsRepetition.startsWith(`${corpsCi}\n`), "le corps de la répétition doit commencer par celui de validate-api, à l'identique");
   // Seule étape ajoutée après la copie : le relevé des essais rouges, qui ne rougit jamais.
   const ajout = corpsRepetition.slice(corpsCi.length);
