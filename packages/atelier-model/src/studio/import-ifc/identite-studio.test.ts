@@ -570,7 +570,7 @@ describe("poteau et poutre Studio : leur identité survit à l'aller-retour IFC 
   const nu = (x: object) => { const { layerId: _l, ...o } = x as { layerId?: string }; return o; };
   const guids = (s: string) => [...lireStep(s).entites.values()].filter((e) => e.type === "IFCCOLUMN" || e.type === "IFCBEAM").map((e) => [e.type, e.attrs[0]]);
 
-  // La direction d'une poutre oblique est écrite au milliardième : son extrémité revient à moins de 0,1 µm.
+  // La direction d'une poutre oblique est écrite au milliardième : son extrémité revient au milliardième de sa longueur près.
   const oblique = { ...poutre, end: { x: expect.closeTo(poutre.end.x, 7), y: expect.closeTo(poutre.end.y, 7) } };
 
   it("fichier de la recette d'interface : identique à l'export courant", () => {

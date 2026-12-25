@@ -29,6 +29,9 @@ export interface DialogueImportIfcProps {
   surFermer: () => void;
 }
 
+/** Contours en anomalie nommés à l'aperçu ; au-delà, ils sont comptés. */
+const CONTOURS_AFFICHES = 20;
+
 /** Objets natifs annoncés à l'aperçu : seulement les types présents dans le fichier. */
 export function decompteNatifs(e: StudioIfcResultat["rapport"]["entites"]): string {
   if (!e.total) return "Aucun objet natif à ajouter.";
@@ -150,9 +153,9 @@ export function RapportIfc({ nom, resultat, enCours = false }: { nom: string; re
             <li key={x.type} data-studio-import-ifc-non-natif={x.type} data-nombre={x.nombre}><span translate="no">{x.type}</span> : <span translate="no">{x.nombre}</span></li>
           ))}</ul></>}
       {r.contoursDalles && <><p>{`${accord(r.contoursDalles.length, "contour de dalle", "contours de dalle")} en anomalie dans le fichier. Rien n’est corrigé : l’accord du concepteur est attendu.`}</p>
-        <ul className="studio-import-non-pris" data-studio-import-ifc-contours={r.contoursDalles.length}>{r.contoursDalles.map((x, i) => (
+        <ul className="studio-import-non-pris" data-studio-import-ifc-contours={r.contoursDalles.length}>{r.contoursDalles.slice(0, CONTOURS_AFFICHES).map((x, i) => (
           <li key={i}>{x.nom === null ? <span>Dalle sans nom</span> : <span translate="no">{x.nom}</span>} : <AnomaliesContour a={x} /></li>
-        ))}</ul></>}
+        ))}{r.contoursDalles.length > CONTOURS_AFFICHES && <li>{`et ${accord(r.contoursDalles.length - CONTOURS_AFFICHES, "autre")}`}</li>}</ul></>}
       {pertes === 0
         ? <p>Aucune perte relevée.</p>
         : <><p>{`Pertes : ${accord(pertes, "information non reprise", "informations non reprises")}, par type.`}</p>

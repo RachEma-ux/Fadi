@@ -285,7 +285,7 @@ function poteauStudio(c: Corps, preuve: IdentiteIfcStudio, declaree: StudioTrans
 }
 
 /** Poutre Studio (FA-099) : profil vertical extrudé le long de l'axe horizontal ; mêmes contrôles contre le corps lu.
- * La direction de l'axe est écrite au milliardième : l'extrémité d'une poutre oblique revient à moins de 0,1 µm. */
+ * La direction de l'axe est écrite au milliardième : l'extrémité d'une poutre oblique revient au milliardième de sa longueur près. */
 function poutreStudio(c: CorpsHorizontal, preuve: IdentiteIfcStudio, declaree: StudioTransformationDeclaree | null): StudioBeam {
   const width = longueurStudio(preuve, "Width"), height = longueurStudio(preuve, "Height");
   if (c.profil.length !== 4) throw new Refus("dimensions-non-interpretables", "Le profil IFC n’est pas la section rectangulaire de Studio.");

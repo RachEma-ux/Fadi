@@ -13,7 +13,7 @@ import { NonNatifs } from "../planche2d/ListeElements";
 import { cibleRaccourci, COMMANDES_EDITEUR, RACCOURCIS_RESERVES } from "../planche2d/raccourcis";
 import { PanneauModelesExternes } from "../echanges/PanneauModelesExternes";
 import { FAMILLES_COMPARAISON, LIBELLES_ACTION_MODELE, LIBELLES_ECART_MODELE, LIBELLES_STATUT_MODELE, transformationSaisie, UNITES_DECLARABLES } from "../echanges/modeles-externes-ui";
-import { DialogueImportIfc, RapportIfc } from "./DialogueImportIfc";
+import { decompteNatifs, DialogueImportIfc, RapportIfc } from "./DialogueImportIfc";
 import { LIBELLES_MOTIF_PERTE, LIBELLES_RAISON_NON_NATIF, lireIfc, MESSAGE_IFC_ILLISIBLE, messageImportIfc } from "./import-ifc-ui";
 import { lireDxf } from "./import-dxf-ui";
 
@@ -102,6 +102,13 @@ describe("Boîte « Modèles externes » (TR-EX-066)", () => {
     expect(transformationSaisie({ dx: "1,5", dy: "0", dz: "-2", rotationDegres: "90" })).toEqual({ dx: 1.5, dy: 0, dz: -2, rotation: Math.PI / 2 });
     expect(transformationSaisie({ dx: "", dy: "0", dz: "0", rotationDegres: "0" })).toHaveProperty("erreur");
   });
+});
+
+it("décompte de l'aperçu : seulement les types présents, une phrase claire si rien n'est natif", () => {
+  const vide = { murs: 0, ouvertures: 0, portes: 0, fenetres: 0, dalles: 0, poteaux: 0, poutres: 0, prismes: 0, total: 0 };
+  expect(decompteNatifs(vide)).toBe("Aucun objet natif à ajouter.");
+  expect(decompteNatifs({ ...vide, poteaux: 2, poutres: 1, total: 3 })).toBe("3 objets natifs à ajouter : 2 poteaux, 1 poutre.");
+  expect(decompteNatifs({ ...vide, murs: 1, ouvertures: 2, fenetres: 1, total: 3 })).toBe("3 objets natifs à ajouter : 1 mur, 2 ouvertures dont 1 fenêtre.");
 });
 
 describe("Traductions anglaises (import IFC, éléments non natifs, modèles externes)", () => {
