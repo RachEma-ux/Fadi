@@ -1043,6 +1043,7 @@ import type { ReglagesColoris } from "./panneau-coloris";
 import { texteRefusImage } from "./choix-image-matiere";
 import { deposerDerive, deposerImage } from "./textures-client";
 import { produireManquants } from "./producteur-derives";
+import { reserverBalise, type GenreReserve } from "@parcours/sandbox-planche-model";
 import { cleImageTexture as cleImageTextureMatiere, imageTextureTient, textureEmbarquable, matiereIssueDe as matiereIssueDeBibliotheque, poserTextureDeposee, retirerTextureMatiere, reduireTexture, revenirOriginalTexture, octetsDataUri } from "@parcours/sandbox-planche-model";
 import { AvisTexturesManquantes, SectionTexturesModele, poids as poidsTexture } from "./section-textures-modele";
 import { lireOriginal as lireOriginalTexture } from "./textures-client";
@@ -10932,6 +10933,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return false;
     }
   };
+  /** (F12, O69) Un choix = un pas ; ce qui existe déjà garde sa balise. */
+  const reserverBaliseL4 = (genre: GenreReserve, b: string | null) => {
+    try {
+      const r = reserverBalise(histRef.current.present.modele, genre, b);
+      operer(nomOperation("planche.balise.reserver"), () => ({ modele: r.modele }));
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
+    }
+  };
   const classerSelectionL4 = (b: string | null) => {
     const ids = [...selectionRef.current];
     operer(nomOperation("planche.balise.classer-selection"), (m, d) => {
@@ -20054,6 +20064,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               }}
               onModifier={modifierBaliseL4}
               onClasser={classerSelectionL4}
+              onReserver={reserverBaliseL4}
               executer={executerBalise}
               disponibilite={disponibiliteCommandeBalise}
               onChoisir={(id) => {

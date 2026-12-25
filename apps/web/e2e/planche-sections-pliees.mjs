@@ -33,7 +33,7 @@ const SECTIONS = {
   locaux: ["zones-thermiques"],
   "metre-classe": ["non-classes"],
   "plan-vectoriel": ["motifs-hachure"],
-  balises: ["balises", "nouvelle-balise"],
+  balises: ["balises", "balises-reservees", "nouvelle-balise"],
   instructeur: ["operation", "touches", "ensuite"],
 };
 const TEXTES = {

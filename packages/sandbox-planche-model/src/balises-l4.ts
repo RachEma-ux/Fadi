@@ -211,6 +211,21 @@ export function poserBalisesReservees(m: Modele, r: BalisesReservees): Resultat 
 }
 
 /**
+ * (F12, O69) Balises réservées telles qu'elles valent : une balise supprimée depuis ne réserve plus rien, le genre revient
+ * à « aucune ».
+ */
+export function balisesReservees(m: Modele): BalisesReservees {
+  const r = m.annotations?.reglages?.balisesReservees ?? {};
+  return Object.fromEntries(GENRES_RESERVES.filter((g) => r[g] !== undefined && baliseDe(m, r[g])).map((g) => [g, r[g]!])) as BalisesReservees;
+}
+
+/** (F12, O69) Choisit la balise réservée d'un genre (`null` = aucune) ; les autres genres restent, ce qui existe ne change pas. */
+export function reserverBalise(m: Modele, genre: GenreReserve, balise: Id | null): Resultat {
+  const { [genre]: _g, ...reste } = balisesReservees(m);
+  return poserBalisesReservees(m, balise === null ? reste : { ...reste, [genre]: balise });
+}
+
+/**
  * Pose la balise courante et les balises réservées sur ce qu'une opération vient de créer (n° 74, n° 63) : arêtes,
  * faces et objets nouveaux du contexte, cotes, textes et plans de coupe nouveaux. Ce qui a déjà une balise la garde.
  * Rend le modèle d'après inchangé (même référence) si rien n'est à poser.

@@ -21,7 +21,9 @@ import {
   modifierBalise,
   modifierScene,
   placerPlan,
+  balisesReservees,
   poserBalisesReservees,
+  reserverBalise,
   resumeGabarit,
   sceneFaceCoupe,
   scenesTypes,
@@ -294,5 +296,23 @@ describe("Cas 2, lot 4 : gabarit d'agence", () => {
     const relu = lireGabarit(JSON.stringify(g));
     expect(relu.ok && relu.gabarit).toEqual(r.gabarit);
     expect(() => gabaritDeLaPlanche(modeleVide(), "x", "y")).toThrow(/aucune balise/);
+  });
+});
+
+describe("choisir une balise réservée (F12, O69)", () => {
+  const depart = () =>
+    modifierAnnotations(modeleVide(), (a) => {
+      for (const id of ["b1", "b2"]) a.balises[id] = { id, nom: id, couleur: "#112233", visible: true };
+    }).modele;
+  it("un genre à la fois ; « aucune » le libère sans toucher aux autres", () => {
+    const m1 = reserverBalise(reserverBalise(depart(), "cotes", "b1").modele, "textes", "b2").modele;
+    expect(balisesReservees(m1)).toEqual({ cotes: "b1", textes: "b2" });
+    expect(balisesReservees(reserverBalise(m1, "cotes", null).modele)).toEqual({ textes: "b2" });
+    expect(reserverBalise(reserverBalise(m1, "cotes", null).modele, "textes", null).modele.annotations!.reglages).not.toHaveProperty("balisesReservees");
+  });
+  it("une balise réservée supprimée ensuite : aucune, sans erreur, et l'autre genre se choisit encore", () => {
+    const m = modifierAnnotations(reserverBalise(depart(), "cotes", "b1").modele, (a) => { delete a.balises["b1"]; }).modele;
+    expect(balisesReservees(m)).toEqual({});
+    expect(balisesReservees(reserverBalise(m, "plans", "b2").modele)).toEqual({ plans: "b2" });
   });
 });

@@ -12297,3 +12297,15 @@
     max-height: calc(100% - var(--volet-h, 10rem) - 2 * 54px - 1.5rem - 39px - 8.5rem);
   }
 }
+
+/* F12, O69 : balises réservées (maquette f12-image-et-balises). */
+.sandbox-planche .planche-balises-reservee {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0 0 0.6rem;
+}
+.sandbox-planche .planche-balises-reservee select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+}

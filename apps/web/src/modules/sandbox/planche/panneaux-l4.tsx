@@ -28,6 +28,7 @@ import {
   type Scene,
   type TraitBalise,
   GENRES_RESERVES,
+  balisesReservees,
   TRAITS_BALISE,
   dateDuJour,
   distancePlan,
@@ -95,6 +96,7 @@ export function PanneauBalises({
   onCreer,
   onModifier,
   onClasser,
+  onReserver,
   executer,
   disponibilite,
 }: {
@@ -109,11 +111,14 @@ export function PanneauBalises({
   onCreer: (nom: string, couleur: string) => void;
   onModifier: (id: Id, v: ChangementBalise) => boolean;
   onClasser: (balise: Id | null) => void;
+  /** (F12, O69) Balise prise d'office par ce qui se crée d'un genre ; `null` = aucune. */
+  onReserver: (genre: GenreReserve, balise: Id | null) => void;
   executer: (id: IdCommandeBalise) => void;
   disponibilite: (id: IdCommandeBalise) => Disponibilite;
 }) {
   const balises: Balise[] = Object.values(modele.annotations?.balises ?? {});
-  const reservees = modele.annotations?.reglages?.balisesReservees ?? {};
+  const reservees = balisesReservees(modele);
+  const nbReservees = GENRES_RESERVES.filter((g) => reservees[g]).length;
   const [nom, setNom] = useState("");
   const [couleur, setCouleur] = useState("#2f7bd6");
   const [classer, setClasser] = useState(false);
@@ -185,6 +190,20 @@ export function PanneauBalises({
         })}
       </ul>
       {balises.length === 0 && <p className="inspecteur-aide">{t("planche.balise.aucune")}</p>}
+      </SectionPliable>
+      <SectionPliable nom="balises-reservees" titre={t("planche.balise.reservees")} resume={t(nbReservees === 0 ? "planche.section.balises-reservees.aucune" : nbReservees === 1 ? "planche.section.balises-reservees.un" : "planche.section.balises-reservees", { n: String(nbReservees) })}>
+        {GENRES_RESERVES.map((g) => (
+          <label key={g} className="planche-balises-reservee">
+            {t(`planche.balise.reserver.${g}`)}
+            <select value={reservees[g] ?? ""} disabled={lecture} onChange={(e) => onReserver(g, e.target.value || null)} data-planche-balise-reserver={g}>
+              <option value="">{t("planche.balise.reserver.aucune")}</option>
+              {balises.map((b) => (
+                <option key={b.id} value={b.id} translate="no">{b.nom}</option>
+              ))}
+            </select>
+          </label>
+        ))}
+        <p className="inspecteur-aide">{t("planche.balise.reserver.aide")}</p>
       </SectionPliable>
       <div className="planche-debit-barre" role="toolbar" aria-label={t("panneau.balises")}>
         <BoutonCommande id="balises-phase" disponibilite={disponibilite} executer={executer} plein />

@@ -259,6 +259,33 @@ let archives2 = await lireArchives();
 for (const fin = Date.now() + 15000; archives2.length < 2 && Date.now() < fin; archives2 = await lireArchives()) await page.waitForTimeout(250);
 check("le gabarit enregistré est archivé en base", archives2.length === 2, String(archives2.length));
 
+// --- Balises réservées choisies dans le panneau (F12, O69) ---------------------------------------------------------------
+{
+  const pb = await ouvrirPanneau("balises");
+  const section = pb.locator("[data-section-pliable='balises-reservees']");
+  if (!(await section.evaluate((e) => e.open))) await section.locator("summary").click();
+  const resume = async () => (await section.locator(".planche-section-resume").textContent()) ?? "";
+  const reservees = async () => (await modele()).annotations.reglages?.balisesReservees ?? {};
+  check("Balises réservées : celles du gabarit sont montrées", (await resume()) === "3 genres sur 3" && (await section.locator("[data-planche-balise-reserver='cotes']").inputValue()) === (await baliseNommee("Cotes")).id, await resume());
+  const avant = await modele();
+  const pas0 = await page.evaluate(() => window.fadiPlanche.pas());
+  const existant = await baliseNommee("Existant");
+  await section.locator("[data-planche-balise-reserver='plans']").selectOption(existant.id);
+  await page.waitForFunction((id) => window.fadiPlanche.modele().annotations.reglages?.balisesReservees?.plans === id, existant.id);
+  const apres = await modele();
+  check("un choix = un pas ; le plan de coupe déjà créé garde sa balise", (await page.evaluate(() => window.fadiPlanche.pas())) === pas0 + 1 && JSON.stringify(apres.annotations.plansDeCoupe) === JSON.stringify(avant.annotations.plansDeCoupe));
+  await section.locator("[data-planche-balise-reserver='textes']").selectOption("");
+  await page.waitForFunction(() => !window.fadiPlanche.modele().annotations.reglages?.balisesReservees?.textes);
+  check("« Aucune » libère un genre, les deux autres restent", (await resume()) === "2 genres sur 3" && Object.keys(await reservees()).sort().join() === "cotes,plans", await resume());
+  await section.scrollIntoViewIfNeeded();
+  await pb.screenshot({ path: `${OUT}/5-balises-reservees.png` });
+  await vue.focus();
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  await page.waitForFunction((n) => window.fadiPlanche.pas() === n, pas0);
+  check("Annuler deux fois rend les réservations du gabarit", (await resume()) === "3 genres sur 3" && (await section.locator("[data-planche-balise-reserver='plans']").inputValue()) === reservePlans.id);
+}
+
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 console.log(echecs ? `\n${echecs} contrôle(s) en échec` : "\nTous les contrôles passent.");
