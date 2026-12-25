@@ -9,6 +9,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db } from "../db/client.js";
 import { atelierOutbox } from "../db/schema.js";
+import { compteursAtelier } from "./atelier-compteurs.js";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -47,7 +48,9 @@ export async function traiterEvenements(projectId: string): Promise<number> {
   for (const ev of pending) {
     try {
       for (const t of traitements.get(ev.eventType) ?? []) await t(ev.payload);
-      await db.update(atelierOutbox).set({ processedAt: new Date(), attempts: ev.attempts + 1 }).where(and(eq(atelierOutbox.id, ev.id), isNull(atelierOutbox.processedAt)));
+      const marque = await db.update(atelierOutbox).set({ processedAt: new Date(), attempts: ev.attempts + 1 }).where(and(eq(atelierOutbox.id, ev.id), isNull(atelierOutbox.processedAt))).returning({ id: atelierOutbox.id });
+      // Deux traitements simultanés du même projet : seul celui qui marque l'événement le compte (ATE-098).
+      if (marque.length && ev.eventType === EVENEMENT_COMMANDE_VALIDEE) compteursAtelier.lotTraite(Array.isArray(ev.payload["types"]) ? ev.payload["types"].length : 0);
       n++;
     } catch (err) {
       await db.update(atelierOutbox).set({ attempts: ev.attempts + 1 }).where(eq(atelierOutbox.id, ev.id));
