@@ -1,11 +1,15 @@
 /* Nouvel Atelier (lot 3a) : cinq repères stables, grille CSS ; à 390 px, un panneau à la fois avec onglets. */
-.atelier-n {
+/* Les dialogues ouverts depuis un menu sont posés sous <body>, hors de `.atelier-n` : ils portent les mêmes couleurs. */
+.atelier-n,
+.atelier-dialogue {
   --plan-fond: #fbfcfa;
   --plan-grille: #e3eae5;
   --atelier-accent: var(--gold, #b3872f);
   --atelier-ligne: var(--line, #dce5df);
   --atelier-encre: var(--ink, #183d32);
   --atelier-doux: var(--muted, #5b7468);
+}
+.atelier-n {
   display: grid;
   grid-template-columns: minmax(200px, 250px) minmax(0, 1fr) minmax(250px, 320px);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
@@ -1648,6 +1652,22 @@
 .dialogue-note {
   color: var(--atelier-doux);
   margin: 0 0 0.6rem;
+}
+.echanges-unite-ifc {
+  width: min(28rem, calc(100vw - 1.5rem));
+}
+.echanges-unite-ifc select,
+.echanges-unite-ifc button {
+  min-height: 44px;
+}
+.echanges-unite-fichier {
+  margin: 0 0 0.4rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.echanges-unite-taille {
+  margin: 0.6rem 0;
+  font-weight: 600;
 }
 .dialogue-erreur {
   color: #8a2a1b;

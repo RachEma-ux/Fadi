@@ -50,8 +50,21 @@ export interface AnnotationIfcLue {
   polylignes: { x: number; y: number; z: number }[][];
 }
 
+/** Pourquoi l'unité de longueur d'un fichier est demandée : aucune, illisible, ou plusieurs différentes. */
+export type MotifUniteIfc = "absente" | "illisible" | "contradictoire";
+/** Unités proposées quand le fichier ne dit pas la sienne ; aucune n'est choisie d'avance. */
+export const UNITES_IFC: readonly { readonly nom: string; readonly metres: number }[] = [
+  { nom: "mètre", metres: 1 },
+  { nom: "centimètre", metres: 0.01 },
+  { nom: "millimètre", metres: 0.001 },
+  { nom: "pouce", metres: 0.0254 },
+  { nom: "pied", metres: 0.3048 },
+];
+
 export interface LectureIfc {
   schema: string;
+  /** Unité choisie par l'utilisateur, quand le fichier ne donne pas la sienne ; absente si elle est lue dans le fichier. */
+  uniteChoisie?: { metres: number; motif: MotifUniteIfc };
   /** Nom de l'application qui a écrit le fichier (en-tête), s'il est lisible. */
   application: string | null;
   etages: EtageIfcLu[];
@@ -200,6 +213,11 @@ export function* etapesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, optio
   };
   if (lecture.schema.toUpperCase() !== "IFC4X3_ADD2" && lecture.schema.toUpperCase() !== "IFC4X3") remarques.push(`Schéma du fichier : ${lecture.schema} (le sous-ensemble est défini en IFC4X3_ADD2 ; lu sans garantie de fidélité).`);
   if (lecture.application) remarques.push(`Fichier écrit par : ${lecture.application}.`);
+
+  if (lecture.uniteChoisie) {
+    const { metres, motif } = lecture.uniteChoisie, nom = UNITES_IFC.find((u) => u.metres === metres)?.nom ?? `${metres} m`;
+    remarques.push(motif === "contradictoire" ? `Unité choisie : ${nom}. Le fichier en donne plusieurs, différentes.` : motif === "illisible" ? `Unité choisie : ${nom}, illisible dans le fichier.` : `Unité choisie : ${nom}, absente du fichier.`);
+  }
 
   // Repère : translation explicite seulement si le CRS est le même et sans rotation ni échelle.
   let dx = 0;

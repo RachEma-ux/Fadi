@@ -40,10 +40,10 @@ import { parEtapes } from "../lib/rendre-la-main.js";
 import { sousVerrouProjet } from "../lib/atelier-mesures.js";
 import { EchecLot, RevisionDepassee, appliquerCommandesInternes, ecrireLotsPrets, preparerLots, validerDansTransaction, type ResultatValidation, type Tx } from "../lib/atelier-validation.js";
 import { poidsLectureIfc, poidsLectureStep, refusEtudeLourde } from "../lib/lectures-poids.js";
-import { LECTURES_OCCUPEES, lireAPart } from "../lib/atelier-lectures.js";
+import { LECTURES_OCCUPEES, lireAPart, type UniteADemander } from "../lib/atelier-lectures.js";
 import { avecPlaceDeLecture, type TourDeLecture } from "../lib/lecture-a-part.js";
 import { recevoirFichier, signalDepart } from "../lib/reception-fichier.js";
-import { MAX_POINTS_ECHANTILLON } from "@parcours/atelier-model";
+import { MAX_POINTS_ECHANTILLON, UNITES_IFC } from "@parcours/atelier-model";
 import { moteurExact, retenirSolideCalcule, revaliderSolidesExacts, TYPE_CREER_EXACT } from "../lib/atelier-exact.js";
 import { surveillanceStudio } from "../lib/studio-surveillance.js";
 import { envoyerJson } from "../lib/envoyer-json.js";
@@ -350,9 +350,10 @@ const importLu = (limite: number, traiter: (req: Request, res: Response, recu: I
 /** Avant la pose, après une lecture qui a pu durer : le client attend encore et garde ses droits. */
 const toujoursAdmis = async (req: Request, res: Response, { signal }: ImportRecu): Promise<boolean> => !signal.aborted && (await projectOr404(req, res, "modify")) !== null && !signal.aborted;
 /** Refus d'une lecture, avec sa phrase. */
-const lectureRefusee = (res: Response, r: { readonly statut: number; readonly message: string }) => {
+const lectureRefusee = (res: Response, r: { readonly statut: number; readonly message: string; readonly unite?: UniteADemander }) => {
   if (res.headersSent || res.destroyed) return; // le client est parti
   if (r.statut === 400) invalide(res, r.message, "fichier");
+  else if (r.unite) res.status(r.statut).json({ erreur: "unite-a-choisir", message: r.message, unite: r.unite });
   else res.status(r.statut).json({ erreur: r.statut === 413 ? "fichier-trop-lourd" : "lecture-indisponible", message: r.message });
 };
 
@@ -416,7 +417,10 @@ atelierCommandsRouter.post("/import-ifc", importLu(LIMITE_IFC, async (req, res, 
     invalide(res, "Fichier IFC attendu (STEP ISO-10303-21, texte).", "fichier");
     return;
   }
-  const lu = await tour(() => lireAPart<"ifc">(octets, { genre: "ifc" }, { signal }), (r) => r.statut === 200 && poidsLectureIfc(r.lecture) > LECTURE_LOURDE_MO);
+  // Unité choisie à l'écran (mètres par unité), pour un fichier qui ne donne pas la sienne ; elle ne remplace jamais une unité lue.
+  const choix = req.get("X-Ifc-Unite"), metres = choix === undefined ? undefined : UNITES_IFC.find((u) => u.metres === Number(choix))?.metres;
+  if (choix !== undefined && metres === undefined) return void invalide(res, "Unité de longueur inconnue.", "unite");
+  const lu = await tour(() => lireAPart<"ifc">(octets, { genre: "ifc", ...(metres === undefined ? {} : { metres }) }, { signal }), (r) => r.statut === 200 && poidsLectureIfc(r.lecture) > LECTURE_LOURDE_MO);
   if (lu.statut !== 200) return lectureRefusee(res, lu);
   if (!(await toujoursAdmis(req, res, recu))) return;
   const lecture = lu.lecture;

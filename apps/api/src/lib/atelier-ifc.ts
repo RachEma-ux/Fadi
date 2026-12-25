@@ -10,7 +10,7 @@
  * - repère : `IfcMapConversion` (est, nord, hauteur, axe X, échelle) et nom du `IfcProjectedCRS`, lus tels quels.
  */
 import * as WebIFC from "web-ifc";
-import type { AnnotationIfcLue, EtageIfcLu, LectureIfc, ProduitIfcLu } from "@parcours/atelier-model";
+import type { AnnotationIfcLue, EtageIfcLu, LectureIfc, MotifUniteIfc, ProduitIfcLu } from "@parcours/atelier-model";
 import { pointsCourbeIndexee, type SegmentIndexeIfc } from "@parcours/sandbox-planche-model/courbes-indexees-ifc";
 import { BORNES_IFC_SERVEUR, compteurGeometrie, controlerImbricationsIfc, LectureIfcRefusee, minuterieIfc, type BornesIfcServeur } from "./ifc-bornes.js";
 
@@ -60,12 +60,20 @@ function ids(api: WebIFC.IfcAPI, modele: number, type: number): number[] {
   return out;
 }
 
-export async function lireIfc(octets: Uint8Array, bornes: BornesIfcServeur = BORNES_IFC_SERVEUR): Promise<LectureIfc> {
+/** Le fichier ne dit pas son unité de longueur : elle se demande. `taille` : celle de l'ensemble, dans l'unité du fichier. */
+export class UniteIfcADemander extends Error {
+  constructor(readonly motif: MotifUniteIfc, readonly taille: [number, number, number] | null) {
+    super("Ce fichier IFC ne dit pas son unité de longueur : choisissez-la avant de l'importer.");
+  }
+}
+
+/** `metresChoisis` : unité choisie à l'écran ; elle ne sert que si le fichier ne donne pas la sienne. */
+export async function lireIfc(octets: Uint8Array, bornes: BornesIfcServeur = BORNES_IFC_SERVEUR, metresChoisis?: number): Promise<LectureIfc> {
   const api = await ifcApi();
   try {
-    return lireModele(api, octets, bornes);
+    return lireModele(api, octets, bornes, metresChoisis);
   } catch (err) {
-    if (err instanceof LectureIfcRefusee) throw err;
+    if (err instanceof LectureIfcRefusee || err instanceof UniteIfcADemander) throw err;
     // Une erreur du moteur peut laisser sa mémoire abîmée ou pleine : la lecture suivante repart d'un moteur neuf.
     instance = null;
     throw err instanceof Error && err.name !== "RuntimeError" ? err : new Error("sa géométrie n'a pas pu être calculée.");
@@ -95,31 +103,67 @@ function facteurLongueur(api: WebIFC.IfcAPI, modele: number): (id: number) => nu
   return (id) => facteur(ligne(id));
 }
 
-/** Mètres par unité pour chaque unité de longueur lisible que le projet déclare (IfcProject.UnitsInContext). */
-function longueursProjet(api: WebIFC.IfcAPI, modele: number): number[] {
+/** Unité de longueur du projet (IfcProject.UnitsInContext) : mètres par unité, ou pourquoi aucune n'est retenue. */
+function uniteProjet(api: WebIFC.IfcAPI, modele: number): { readonly metres: number } | { readonly motif: MotifUniteIfc } {
   const facteur = facteurLongueur(api, modele);
+  const lues = refs(affectationProjet(api, modele)?.["Units"]).filter((id) => estLongueur(api, modele, id)).map(facteur);
+  const premiere = lues[0];
+  if (premiere === undefined) return { motif: "absente" };
+  if (premiere === null || lues.includes(null)) return { motif: "illisible" };
+  return lues.some((x) => Math.abs(x! - premiere) > 1e-9 * premiere) ? { motif: "contradictoire" } : { metres: premiere };
+}
+function affectationProjet(api: WebIFC.IfcAPI, modele: number): Ligne | null {
   const projet = ids(api, modele, WebIFC.IFCPROJECT)[0];
   const id = projet === undefined ? NaN : Number(val((api.GetLine(modele, projet) as Ligne)["UnitsInContext"]));
-  if (!Number.isInteger(id) || id <= 0) return [];
-  let unites: number[] = [];
+  if (!Number.isInteger(id) || id <= 0) return null;
   try {
-    unites = refs((api.GetLine(modele, id) as Ligne)["Units"]);
+    return api.GetLine(modele, id) as Ligne;
   } catch {
-    return [];
+    return null;
   }
-  return unites.map(facteur).filter((x): x is number => x !== null);
+}
+function estLongueur(api: WebIFC.IfcAPI, modele: number, id: number): boolean {
+  try {
+    return String(val((api.GetLine(modele, id) as Ligne)["UnitType"])) === "LENGTHUNIT";
+  } catch {
+    return false;
+  }
+}
+/** Retire les unités de longueur du projet : web-ifc rend alors les maillages dans l'unité du fichier, sans en choisir une. */
+function retirerUnitesLongueur(api: WebIFC.IfcAPI, modele: number): void {
+  const affectation = affectationProjet(api, modele);
+  if (!affectation) return;
+  const brute = api.GetRawLineData(modele, Number(affectation["expressID"])) as { arguments: unknown[] };
+  if (!Array.isArray(brute.arguments[0])) return;
+  brute.arguments[0] = (brute.arguments[0] as unknown[]).filter((u) => !estLongueur(api, modele, Number(val(u))));
+  api.WriteRawLineData(modele, brute as unknown as Parameters<WebIFC.IfcAPI["WriteRawLineData"]>[1]);
 }
 
-function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcServeur): LectureIfc {
+/** Dimensions de la boîte qui contient tous les maillages, dans leur unité. */
+function tailleEnsemble(produits: Iterable<ProduitIfcLu>): [number, number, number] | null {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const { maillage } of produits)
+    for (let i = 0; i < maillage.positions.length; i++) {
+      const v = maillage.positions[i]!, k = i % 3;
+      if (v < min[k]!) min[k] = v;
+      if (v > max[k]!) max[k] = v;
+    }
+  return min.every((v) => Number.isFinite(v)) ? [max[0]! - min[0]!, max[1]! - min[1]!, max[2]! - min[2]!] : null;
+}
+
+function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcServeur, metresChoisis?: number): LectureIfc {
   const verifierDuree = minuterieIfc(bornes.duree);
   const modele = api.OpenModel(octets, { COORDINATE_TO_ORIGIN: false });
   if (modele < 0) throw new Error("Fichier IFC illisible par web-ifc.");
   try {
     controlerImbricationsIfc(api, modele, octets, bornes);
-    const longueurs = longueursProjet(api, modele);
-    if (longueurs.some((x) => Math.abs(x - longueurs[0]!) > 1e-9 * longueurs[0]!)) throw new Error("il déclare des unités de longueur différentes. Exportez-le avec une seule unité de longueur.");
-    // Mètres par unité du fichier : web-ifc rend ses maillages en mètres, tout ce qui est lu ici directement s'y ramène.
-    const unite = longueurs[0] ?? 1;
+    const lue = uniteProjet(api, modele);
+    const aDemander = "motif" in lue ? lue.motif : null;
+    if (aDemander) retirerUnitesLongueur(api, modele);
+    // Mètres par unité du fichier. web-ifc rend les maillages en mètres quand il connaît l'unité ; tout ce qui est lu ici
+    // directement, et les maillages d'un fichier à l'unité choisie (`echelleMaillage`), s'y ramènent.
+    const unite = "metres" in lue ? lue.metres : (metresChoisis ?? 1);
+    const echelleMaillage = aDemander ? unite : 1;
     const schema = api.GetModelSchema(modele) ?? "inconnu";
     let application: string | null = null;
     try {
@@ -211,7 +255,7 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
           const xp = t[0]! * x + t[4]! * y + t[8]! * z + t[12]!;
           const yp = t[1]! * x + t[5]! * y + t[9]! * z + t[13]!;
           const zp = t[2]! * x + t[6]! * y + t[10]! * z + t[14]!;
-          p.maillage.positions.push(xp, -zp, yp);
+          p.maillage.positions.push(xp * echelleMaillage, -zp * echelleMaillage, yp * echelleMaillage);
         }
         for (let k = 0; k < ix.length; k++) p.maillage.indices.push(base + ix[k]!);
         geo.delete();
@@ -220,6 +264,7 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
     api.StreamAllMeshes(modele, ajouterMaillage);
     const espaces = ids(api, modele, WebIFC.IFCSPACE);
     if (espaces.length) api.StreamMeshes(modele, espaces, ajouterMaillage);
+    if (aDemander && metresChoisis === undefined) throw new UniteIfcADemander(aDemander, tailleEnsemble(produits.values()));
 
     const ignores: LectureIfc["ignores"] = [];
     const ouvertures = ids(api, modele, WebIFC.IFCOPENINGELEMENT).length;
@@ -463,7 +508,7 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
         echelle: [ecrite, enMetres].some((e) => Math.abs(e - 1) < 1e-9) ? 1 : enMetres,
       };
     }
-    return { schema, application, etages, produits: [...produits.values()], conversion, ignores, annotations };
+    return { schema, ...(aDemander ? { uniteChoisie: { metres: unite, motif: aDemander } } : {}), application, etages, produits: [...produits.values()], conversion, ignores, annotations };
   } finally {
     try {
       api.CloseModel(modele);

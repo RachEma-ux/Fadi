@@ -1675,8 +1675,8 @@ export const api = {
     return body as DrawingExportRecord;
   },
   /** Import IFC (lot 6) : le fichier brut est lu par le serveur (web-ifc), les produits deviennent des représentations importées. */
-  importAtelierIfc: async (projectId: string, file: Blob, fileName: string): Promise<{ source: string; revision: number; lots: number; rapport: import("@parcours/atelier-model").RapportEchange }> => {
-    const res = await fetch(`/projects/${projectId}/atelier/import-ifc`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(fileName) }, body: file });
+  importAtelierIfc: async (projectId: string, file: Blob, fileName: string, metresParUnite?: number): Promise<{ source: string; revision: number; lots: number; rapport: import("@parcours/atelier-model").RapportEchange }> => {
+    const res = await fetch(`/projects/${projectId}/atelier/import-ifc`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(fileName), ...(metresParUnite === undefined ? {} : { "X-Ifc-Unite": String(metresParUnite) }) }, body: file });
     const body: unknown = await res.json().catch(() => null);
     if (!res.ok) {
       const b = body as { erreur?: string; error?: string; message?: string; details?: { message?: string }[] } | null;
