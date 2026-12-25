@@ -9249,6 +9249,37 @@
 .sandbox-planche .planche-plan-de-vol-avertissement {
   color: var(--danger, #a12626);
 }
+.sandbox-planche .planche-plan-de-vol-texte small > svg {
+  width: 14px;
+  height: 14px;
+  margin-right: 0.25rem;
+  vertical-align: -2px;
+}
+/* Un objet visé n'est plus dans le dessin : icône, phrase, geste. */
+.sandbox-planche .planche-avis-objet {
+  display: flex;
+  gap: 0.45rem;
+  align-items: flex-start;
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+.sandbox-planche .planche-avis-objet > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.sandbox-planche .planche-avis-objet p {
+  margin: 0;
+}
+.sandbox-planche .planche-avis-objet b {
+  font-weight: 600;
+}
+.sandbox-planche .planche-avis-objet ul {
+  margin: 0.35rem 0 0.45rem;
+  padding: 0;
+  list-style: none;
+}
 .sandbox-planche .planche-plan-de-vol-barre {
   flex-wrap: wrap;
 }

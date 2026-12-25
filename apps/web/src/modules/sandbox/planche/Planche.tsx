@@ -961,7 +961,7 @@ import { PanneauLocaux } from "./panneau-locaux";
 import { RechercheLocauxPanneau, REFUS_RECHERCHE_LOCAUX } from "./recherche-locaux";
 import { rechercherLocaux, creerLocauxTrouves, type RechercheLocaux } from "@parcours/sandbox-planche-model";
 import { AFFICHAGE_GENRE, CoupeConstruction, DialogueExportEnergie, LegendeParois, type MotifRefusAffiche, SectionConstructions, SectionParois, SectionZonesThermiques, couleurZone, nomParoi } from "./panneau-zones-thermiques";
-import { type Construction, type GenreParoi, type Paroi, apercuGbxml, confirmerParoi, confirmerPropositions, constructionDeParoi, creerZone, donneesZones, ecrireDonneesZones, ecrireGbxml, mesurerZones, modifierZone, paroisDesLocaux, saisirConductivite, supprimerZone, zoneDuLocal, zonesTriees, type DonneesZonesThermiques } from "@parcours/sandbox-planche-model";
+import { type Construction, type GenreParoi, type Paroi, apercuGbxml, confirmationsSansParoi, confirmerParoi, confirmerPropositions, constructionDeParoi, creerZone, donneesZones, ecrireDonneesZones, ecrireGbxml, mesurerZones, modifierZone, oublierConfirmations, paroisDesLocaux, saisirConductivite, supprimerZone, zoneDuLocal, zonesTriees, type DonneesZonesThermiques } from "@parcours/sandbox-planche-model";
 import { PanneauChiffrage } from "./panneau-chiffrage";
 import { PanneauMetres, type PorteePanneauMetres } from "./panneau-metres";
 import { PanneauMetreClasse, type MarquageMetreClasse } from "./panneau-metre-classe";
@@ -1003,7 +1003,7 @@ import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, auPole, estFuseauLieu, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
 import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
-import { AVERTISSEMENT_SCENES, type PropositionPlanDeVol, accepterPlanDeVol, amortir, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, modeleCompte, nomFichierVariante, plagesDuPlan, planDeVolDe, planDeVolPresente, planHorsVariante, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, varianteComptee, viserStation } from "@parcours/sandbox-planche-model";
+import { AVERTISSEMENT_SCENES, type PropositionPlanDeVol, accepterPlanDeVol, amortir, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, modeleCompte, nomFichierVariante, plagesDuPlan, planDeVolDe, planDeVolPresente, planHorsVariante, plansOrphelins, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, varianteComptee, viserStation } from "@parcours/sandbox-planche-model";
 import { EmissionJalonC5 } from "./planche-c3-c5-emission";
 import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
 import { BulleNuage, PanneauNuage } from "./panneau-nuage";
@@ -8160,6 +8160,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Parois de tous les locaux fermés (proposition et confirmation), calculées panneau Locaux ouvert seulement. */
   const paroisTout: readonly Paroi[] = useMemo(() => (panneau === "locaux" ? paroisDesLocaux(hist.present.modele, donneesZT) : []), [panneau, hist.present.modele]); // eslint-disable-line react-hooks/exhaustive-deps
   const paroisLocal = paroisTout.filter((p) => p.local === localChoisi);
+  const sansParoi = useMemo(() => (panneau === "locaux" ? confirmationsSansParoi(hist.present.modele, donneesZT, paroisTout) : []), [paroisTout]); // eslint-disable-line react-hooks/exhaustive-deps
   const constructionsZT = useMemo(() => {
     const r = new Map<string, { construction: Construction; parois: number }>();
     for (const p of paroisTout) {
@@ -8226,6 +8227,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const confirmerParoisLocal = () => {
     setSectionZones("parois");
     ecrireZT(t("planche.zones.confirmer-tout"), confirmerPropositions(donneesZT, paroisLocal));
+  };
+  /** Seulement les confirmations sans paroi ; un pas d'annulation. */
+  const oublierSansParoi = () => {
+    const cles = sansParoi.flatMap((x) => x.cles);
+    setSectionZones("parois");
+    ecrireZT(t("planche.zones.oublier"), oublierConfirmations(donneesZT, cles), t(cles.length === 1 ? "planche.zones.note.oubliee" : "planche.zones.note.oubliees", { n: String(cles.length) }));
   };
   const rendreParoi = () => {
     if (paroiChoisie) genreParoi(paroiChoisie, null);
@@ -14211,21 +14218,26 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (planHorsVariante(m, p)) return { titre: p.nature === "local" ? (a?.locaux?.[p.ref!]?.nom ?? "") : t("planche.vol.titre.entree"), detail: t("planche.vol.detail.autre-variante"), plage };
       if (p.nature === "local") {
         const l = p.ref ? a?.locaux?.[p.ref] : undefined;
-        if (!l) return { titre: t("planche.vol.titre.local-absent"), detail: t("planche.vol.detail.absent"), plage };
+        if (!l) return { titre: t("planche.vol.titre.local-absent"), detail: t("planche.vol.detail.absent"), absent: true, plage };
         const me = mesurerLocalVol(m, l);
         const surface = me.surface === null ? t("planche.vol.detail.non-evaluee") : t("planche.vol.detail.surface", { n: me.surface.toLocaleString(NOMBRES, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) });
         return { titre: l.nom, detail: t("planche.vol.detail.local", { niveau: me.niveau?.nom ?? t("planche.vol.detail.sans-niveau"), numero: l.numero, surface }), plage };
       }
       if (p.nature === "niveau") {
         const n = p.ref ? a?.niveaux?.[p.ref] : undefined;
-        return n ? { titre: t("planche.vol.titre.niveau", { niveau: n.nom }), detail: t("planche.vol.detail.niveau"), plage } : { titre: t("planche.vol.titre.niveau-absent"), detail: t("planche.vol.detail.absent"), plage };
+        return n ? { titre: t("planche.vol.titre.niveau", { niveau: n.nom }), detail: t("planche.vol.detail.niveau"), plage } : { titre: t("planche.vol.titre.niveau-absent"), detail: t("planche.vol.detail.absent"), absent: true, plage };
       }
       if (p.nature === "entree") {
         const porte = portes.find((x) => x.mur.id === p.entree?.mur && x.baie.id === p.entree?.baie);
-        return { titre: t("planche.vol.titre.entree"), detail: porte ? t("planche.vol.detail.entree", { largeur: deux(porte.baie.largeur) }) : t("planche.vol.detail.absent"), plage };
+        return { titre: t("planche.vol.titre.entree"), detail: porte ? t("planche.vol.detail.entree", { largeur: deux(porte.baie.largeur) }) : t("planche.vol.detail.absent"), absent: !porte, plage };
       }
       return { titre: t(`planche.vol.titre.${p.nature}`), detail: t(`planche.vol.detail.${p.nature}`), plage };
     });
+  }, [planVol, hist.present.modele]);
+  /** Plans dont l'objet a disparu : « 3 », « 3 et 5 », « 3, 5 et 7 ». */
+  const absentsVol = useMemo(() => {
+    const n = planVol ? plansOrphelins(hist.present.modele, planVol).map((i) => String(i + 1)) : [];
+    return n.length ? { nombre: n.length, plans: n.length === 1 ? n[0]! : t("planche.vol.absents.liste", { debut: n.slice(0, -1).join(", "), fin: n[n.length - 1]! }) } : null;
   }, [planVol, hist.present.modele]);
   const portesVol = useMemo(() => {
     if (panneau !== "plan-de-vol") return null;
@@ -20590,6 +20602,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onChoisir={allerAuPlanVol}
                 sautes={sautesVol}
                 avertissement={brouillonVol.plan.plans.length > AVERTISSEMENT_SCENES ? t("planche.vol.avertissement", { n: String(brouillonVol.plan.plans.length) }) : null}
+                absents={lectureVol ? null : absentsVol}
                 portes={portesVol}
                 entree={entreeVol}
                 onEntree={(cle) => {
@@ -21175,6 +21188,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   onGenre={genreParoi}
                   onConfirmerTout={confirmerParoisLocal}
                   onRendre={rendreParoi}
+                  sansParoi={sansParoi.map((x) => ({ local: x.local, nombre: x.cles.length, aConfirmer: paroisTout.some((p) => p.local === x.local && p.confirmation === null) }))}
+                  onOublier={oublierSansParoi}
                 />
                 <SectionConstructions
                   constructions={constructionsZT}

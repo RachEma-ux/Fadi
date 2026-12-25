@@ -33,7 +33,7 @@ import { couchesDuMur, murConformeAuType } from "./types-murs.js";
 import { altitudeTerrainSite } from "./terrain-site.js";
 import { niveauxTries } from "./niveaux.js";
 import type { Vec3 } from "./vecteur.js";
-import { modeleCompte } from "./variantes-vue.js";
+import { modeleCompte, modeleDeVariante, variantesDuModele } from "./variantes-vue.js";
 
 // ———————————————————————————————————————————————————————————— Données
 
@@ -552,6 +552,38 @@ export function confirmerPropositions(d: DonneesZonesThermiques, parois: readonl
 export function confirmationsOrphelines(d: DonneesZonesThermiques, parois: readonly Paroi[]): string[] {
   const cles = new Set(parois.map((p) => p.cle));
   return Object.keys(d.confirmations).filter((k) => !cles.has(k));
+}
+
+/** Confirmations sans paroi d'un local ; `local` : `null` quand le local lui-même n'existe plus. */
+export interface ConfirmationsSansParoi {
+  readonly local: Id | null;
+  readonly cles: readonly string[];
+}
+
+/**
+ * Confirmations orphelines du dessin, par local (ordre du tableau, locaux supprimés à la fin). `parois` : celles de la
+ * variante comptée. Une confirmation qui retrouve sa paroi dans la base ou dans une autre variante n'est pas orpheline.
+ */
+export function confirmationsSansParoi(m: Modele, d: DonneesZonesThermiques, parois: readonly Paroi[]): ConfirmationsSansParoi[] {
+  let restantes = confirmationsOrphelines(d, parois);
+  for (const v of variantesDuModele(m).length ? [null, ...variantesDuModele(m).map((x) => x.id)] : []) {
+    if (restantes.length === 0) break;
+    const cles = new Set(paroisDesLocaux(modeleDeVariante(m, v), d, { nord: null }).map((p) => p.cle));
+    restantes = restantes.filter((k) => !cles.has(k));
+  }
+  const parLocal = new Map<Id | null, string[]>();
+  for (const cle of restantes) {
+    const id = cle.slice(0, cle.indexOf("|"));
+    const local = m.annotations?.locaux?.[id] ? id : null;
+    parLocal.set(local, [...(parLocal.get(local) ?? []), cle]);
+  }
+  return [...locauxTries(m).map((l) => l.id), null].flatMap((local) => (parLocal.has(local) ? [{ local, cles: parLocal.get(local)! }] : []));
+}
+
+/** Oublie les confirmations données ; les autres ne changent pas. */
+export function oublierConfirmations(d: DonneesZonesThermiques, cles: readonly string[]): DonneesZonesThermiques {
+  const oubliees = new Set(cles);
+  return { ...d, confirmations: Object.fromEntries(Object.entries(d.confirmations).filter(([k]) => !oubliees.has(k))) };
 }
 
 // ———————————————————————————————————————————————————————————— Constructions
