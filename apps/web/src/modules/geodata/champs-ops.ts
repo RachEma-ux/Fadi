@@ -6,7 +6,7 @@
  * évaluée », jamais zéro. La carte n'affiche une grille que si son repère est géographique (EPSG:4326 / CRS84) : aucune
  * conversion implicite d'un repère projeté vers WGS 84 (repères tagués, jamais mélangés).
  */
-import { capacitesRendu, type MotifRecit, type NiveauScientifique } from "@parcours/geodata-model";
+import { capacitesRendu, type LangueNombres, type MotifRecit, type NiveauScientifique } from "@parcours/geodata-model";
 import type { EchantillonRecu, GrilleServie, PasServi } from "./client";
 
 /** Libellés des niveaux (français source, traduits par le dictionnaire). */
@@ -110,9 +110,9 @@ export function affichageChamp(c: { niveau: NiveauScientifique; crs: string; pas
 /** Animation permise : niveau E2 / E3 et au moins deux pas. */
 export const animationPermise = (niveau: NiveauScientifique, nombrePas: number): boolean => capacitesRendu(niveau).animation && nombrePas > 1;
 
-/** Nombre affiché en français (virgule décimale, quatre chiffres significatifs au plus sous 1000). */
-export const nombreAffiche = (x: number): string => (Math.abs(x) >= 1000 || Number.isInteger(x) ? String(Math.round(x * 100) / 100) : x.toPrecision(4).replace(/\.?0+$/, "")).replace(".", ",");
-const nombre = nombreAffiche;
+/** Nombre affiché en français (virgule décimale, quatre chiffres significatifs au plus sous 1000), ou anglais sous `translate="no"`. */
+export const nombreAffiche = (x: number, langue: LangueNombres = "fr"): string => (Math.abs(x) >= 1000 || Number.isInteger(x) ? String(Math.round(x * 100) / 100) : x.toPrecision(4).replace(/\.?0+$/, "")).replace(".", langue === "en" ? "." : ",");
+const nombre = (x: number) => nombreAffiche(x);
 /** Valeur lue en un point, ou la raison de son absence (jamais « 0 »). */
 export function libelleEchantillon(e: Pick<EchantillonRecu, "valeur" | "unite" | "motif">): string {
   if (e.motif === "niveau-illustratif") return "Aucune valeur : niveau illustratif (E0)";
