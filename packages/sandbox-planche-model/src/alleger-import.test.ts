@@ -75,8 +75,8 @@ describe("F15 lot 2 — alléger à l'import", () => {
     expect(bilan.trianglesApres).toBe(2 * scene.objets[0]!.contenu.triangles);
   });
 
-  it("part gardée quoi qu'on règle : nulle pour une sphère lisse, jamais au-dessus de ce que donne l'allègement", () => {
-    expect(partIncompressible(construireScene(lecture([IDENT]), 1, "z"), ANGLE_VIF_ALLEGEMENT)).toBe(0);
+  it("part gardée quoi qu'on règle : presque nulle pour une sphère lisse, jamais au-dessus de ce que donne l'allègement", () => {
+    expect(partIncompressible(construireScene(lecture([IDENT]), 1, "z"), ANGLE_VIF_ALLEGEMENT)).toBeLessThan(0.001);
     // Flanc ouvert et vrillé : ses bords ne bougent pas.
     const n = 24, positions: number[] = [], triangles: number[] = [];
     for (let j = 0; j <= 4; j++) for (let i = 0; i <= n; i++) positions.push(i / n, j / 8, 0.1 * Math.sin((3 * i) / n) * Math.cos(j / 3));
@@ -88,5 +88,20 @@ describe("F15 lot 2 — alléger à l'import", () => {
     const part = partIncompressible(s, ANGLE_VIF_ALLEGEMENT), { bilan } = allegerScene(s, { part: 0.01, ecartMax: 1, angleVif: ANGLE_VIF_ALLEGEMENT });
     expect(part).toBeGreaterThan(0.2);
     expect(bilan.trianglesApres / bilan.trianglesAvant).toBeGreaterThanOrEqual(part - 0.02);
+  });
+
+  it("petites pièces ouvertes et sphère dans un même objet : la part gardée reste une borne basse", () => {
+    const { positions, triangles } = sphere(1, 48);
+    // 400 feuilles séparées de deux triangles : quatre sommets gardés chacune, et deux triangles seulement.
+    for (let f = 0; f < 400; f++) {
+      const o = positions.length / 3, x = 2 + (f % 20) / 10, y = Math.floor(f / 20) / 10;
+      for (const [dx, dy] of [[0, 0], [0.05, 0], [0.05, 0.05], [0, 0.05]] as const) positions.push(x + dx, y + dy, dx);
+      triangles.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    }
+    const s = construireScene({ ...lecture([IDENT]), objets: [{ nom: "Plante", positions, triangles, pose: IDENT, cle: "p" }] }, 1, "z");
+    const part = partIncompressible(s, ANGLE_VIF_ALLEGEMENT), { bilan } = allegerScene(s, { part: 0.01, ecartMax: 1, angleVif: ANGLE_VIF_ALLEGEMENT });
+    expect(part).toBeCloseTo(801 / bilan.trianglesAvant, 6);
+    expect(part).toBeLessThanOrEqual(bilan.trianglesApres / bilan.trianglesAvant);
+    expect(bilan.trianglesApres).toBeLessThan(bilan.trianglesAvant / 2);
   });
 });

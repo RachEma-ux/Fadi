@@ -166,11 +166,35 @@ function aretesVivesDe(m: MaillageIndexe, angleVif: number): { vives: Set<string
   return { vives, bloquees, frontieres };
 }
 
-/** Triangles d'un contenu, et ses sommets qu'aucune réduction ne retire (arête vive, bord, coupure d'image). */
-export function sommetsGardes(c: Contexte, angleVif: number): { readonly triangles: number; readonly gardes: number } {
-  const { placements, ...m } = trianglesDuContenu(c);
-  const { vives, bloquees } = aretesVivesDe(placements ? separerPlacements(m, placements).maillage : m, angleVif);
-  return { triangles: m.triangles.length, gardes: new Set([...vives, ...bloquees].flatMap((k) => k.split("|"))).size };
+/**
+ * (X-398) Triangles d'un contenu, et le moins qu'une réduction peut en laisser. Les sommets d'une arête vive, d'un bord ou
+ * d'une coupure d'image restent tous ; un morceau d'un seul tenant (triangles joints par leurs arêtes) qui garde `n` sommets
+ * a au moins `n - 2` triangles, et jamais moins d'un.
+ */
+export function trianglesIncompressibles(c: Contexte, angleVif: number): { readonly triangles: number; readonly auMoins: number } {
+  const { placements, ...lu } = trianglesDuContenu(c);
+  const m = placements ? separerPlacements(lu, placements).maillage : lu;
+  const { vives, bloquees } = aretesVivesDe(m, angleVif);
+  const gardes = new Set([...vives, ...bloquees].flatMap((k) => k.split("|").map(Number)));
+  const parent = m.triangles.map((_, i) => i);
+  const racine = (i: number): number => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]!]!;
+    return i;
+  };
+  const parArete = new Map<string, number>();
+  m.triangles.forEach((t, i) => {
+    for (let e = 0; e < 3; e++) {
+      const k = cleArete(t[e]!, t[(e + 1) % 3]!), voisin = parArete.get(k);
+      if (voisin === undefined) parArete.set(k, i);
+      else parent[racine(i)] = racine(voisin);
+    }
+  });
+  const morceaux = new Map<number, Set<number>>();
+  m.triangles.forEach((t, i) => {
+    const r = racine(i), l = morceaux.get(r) ?? morceaux.set(r, new Set()).get(r)!;
+    for (const s of t) if (gardes.has(s)) l.add(s);
+  });
+  return { triangles: m.triangles.length, auMoins: [...morceaux.values()].reduce((n, x) => n + Math.max(1, x.size - 2), 0) };
 }
 
 // ————————————————————————————————————————————————————————————— Contraction de demi-arêtes (quadriques)

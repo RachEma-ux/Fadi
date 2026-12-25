@@ -2381,8 +2381,8 @@ export type MatiereImportee = Pick<Materiau, "nom" | "couleur"> & Partial<Pick<M
 
 /**
  * (Cas 4, lot C4, étape 7) Pose des objets importés d'une scène (glTF, COLLADA, 3MF, 3DS, PLY) en un seul pas : les
- * matières lues (nom, couleur) sont ajoutées aux matières du modèle (une matière de mêmes nom, couleur, texture et
- * surface déjà présente est reprise), puis chaque objet devient une définition et ses occurrences, matière posée sur l'objet.
+ * matières lues (nom, couleur) sont ajoutées aux matières du modèle (une matière de mêmes nom, couleur, texture, licence
+ * et surface déjà présente est reprise), puis chaque objet devient une définition et ses occurrences, matière posée sur l'objet.
  */
 export function poserObjetsImportes(m: Modele, objets: readonly ObjetImportePose[], matieres: Readonly<Record<string, MatiereImportee>>): Resultat & { readonly occurrences: readonly Id[]; readonly matieresCreees: number } {
   const r = operer(m, undefined, (t, c) => {
@@ -2390,7 +2390,7 @@ export function poserObjetsImportes(m: Modele, objets: readonly ObjetImportePose
     let creees = 0;
     for (const [cle, mat] of Object.entries(matieres)) {
       if (!objets.some((o) => o.matiere === cle)) continue;
-      const existante = Object.values(t.annotations.materiaux).find((x) => x.nom === mat.nom && x.couleur.toLowerCase() === mat.couleur.toLowerCase() && x.texture?.empreinte === mat.texture?.empreinte && JSON.stringify(x.surface) === JSON.stringify(mat.surface));
+      const existante = Object.values(t.annotations.materiaux).find((x) => x.nom === mat.nom && x.couleur.toLowerCase() === mat.couleur.toLowerCase() && x.texture?.empreinte === mat.texture?.empreinte && x.texture?.licence === mat.texture?.licence && JSON.stringify(x.surface) === JSON.stringify(mat.surface));
       if (existante) {
         ids.set(cle, existante.id);
         continue;
