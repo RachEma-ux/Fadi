@@ -16518,7 +16518,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!s) return;
     const r = await apiSession.lire(s.projet.id, s.session.id, s.session.seq);
     if (sessionUiRef.current?.session.id !== s.session.id) return;
-    if (r.genre === "ok" && r.valeur.session.statut === "close") return sortirSessionClose(r.valeur.session.cloture);
+    if (r.genre === "ok" && r.valeur.session.statut === "close") return sortirSessionClose(r.valeur.session?.cloture);
     if (r.genre === "refus") sortirSession(t("planche.session.retire"));
   };
 
@@ -17002,7 +17002,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     try {
       const r = await apiSession.clore(s.projet.id, s.session.id);
       if (r.genre !== "ok") return setSesErreur(motifRefus(r));
-      sortirSessionClose(r.valeur.session.cloture);
+      sortirSessionClose(r.valeur.session?.cloture);
       void chargerHorsSession();
     } finally {
       setSesOccupe(false);

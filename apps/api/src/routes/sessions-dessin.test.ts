@@ -75,6 +75,13 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     const rejeu=await h.post(`${url}/operations`).send(donnees);
     expect(rejeu.status).toBe(200);
     expect(rejeu.body).toMatchObject({seq:1,rejoue:true});
+    // Même proposition sous un autre identifiant de requête : la même opération. Identifiant repris pour autre chose : refusé.
+    expect((await h.post(`${url}/operations`).send({...donnees,requestId:"f233-autre-essai"})).body).toMatchObject({seq:1,rejoue:true});
+    const {propositionAgent,...sansProposition}=donnees;
+    for(const autre of [sansProposition,{...donnees,propositionAgent:{...propositionAgent,id:"00000000-0000-4000-8000-000000000001"}}]){
+      const r=await h.post(`${url}/operations`).send(autre);
+      expect([r.status,r.body.error]).toEqual([409,"demande_differente"]);
+    }
     const etat=await request(app).post("/mcp/planche").set("Authorization",`Bearer ${jet.body.jeton}`)
       .send({jsonrpc:"2.0",id:2,method:"tools/call",params:{name:"planche_proposition_etat",arguments:{plancheId:"brouillon",propositionId:id}}});
     expect(etat.body.result.structuredContent.etat).toBe("appliquee");
@@ -117,6 +124,18 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     expect(g.body).toMatchObject({ droit: "dessine", operations: [] });
     expect(Object.keys(g.body.modeleBase.racine.faces)).toHaveLength(1);
     expect((await d.editeur.client.get(url)).body.sessions.map((s: { id: string }) => s.id)).toEqual([d.session]);
+  });
+
+  it("un membre qui n'est pas invité reçoit partout la même réponse que pour une session inexistante", async () => {
+    const d = await decor(), c = d.editeur.client, url = `/projects/${d.projet}/sessions-dessin`;
+    const gestes = (id: string) => [
+      c.get(`${url}/${id}`), c.post(`${url}/${id}/participants`).send({ userId: d.lecteur.id }),
+      c.patch(`${url}/${id}/participants/${d.lecteur.id}`).send({ droit: "lecture" }),
+      c.delete(`${url}/${id}/participants/${d.lecteur.id}`), c.delete(`${url}/${id}/participants/${d.editeur.id}`),
+      c.post(`${url}/${id}/clore`).send({}), c.post(`${url}/${id}/reservations`).send({ genre: "objet", cible: "g1" }),
+      c.delete(`${url}/${id}/reservations/objet/g1`),
+    ];
+    for (const id of [d.session, "sd_inconnue"]) for (const r of await Promise.all(gestes(id))) expect([r.status, r.body]).toEqual([404, { error: "not_found", message: "Session de dessin introuvable." }]);
   });
 
   it("opérations dans l'ordre d'arrivée : la seconde, tracée sur la même base, est reportée ; conflit refusé ; lecture seule refusée", async () => {
@@ -282,10 +301,13 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     expect((await partager(d.hote.client, d.projet, "dessin-editeur@example.com", "lecteur")).status).toBe(201);
     expect(await sansHote()).toBe(0);
     expect((await d.hote.client.post(d.clore).send({})).status).toBe(404);
-    // Revenu, même en lecture, l'hôte clôt la sienne : sans mention du propriétaire.
+    // Revenu en lecture et sans l'export, l'hôte clôt quand même la sienne, sans recevoir le nom du dessin ni mention du propriétaire.
     const c = await d.editeur.client.post(d.clore).send({});
-    expect(c.body.session).toMatchObject({ statut: "close" });
-    expect(c.body.session.cloture).toBeUndefined();
+    expect([c.status, c.body]).toEqual([204, {}]);
+    await exportAccordeEnBase(d.projet, d.editeur.id, true);
+    const encore = (await d.editeur.client.post(d.clore).send({})).body.session;
+    expect(encore).toMatchObject({ statut: "close" });
+    expect(encore.cloture).toBeUndefined();
     expect((await d.lecteur.client.get(d.liste)).body.closes).toEqual([]);
   });
 

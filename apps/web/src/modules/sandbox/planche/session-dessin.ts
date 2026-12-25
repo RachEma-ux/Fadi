@@ -237,7 +237,7 @@ export class ApiSessionsDessin {
 
   clore(projet: string, id: string) {
     // Un propriétaire non invité ne reçoit pas la Planche, l'hôte ni le nombre d'opérations.
-    return json<{ session: Pick<FicheSessionDessin, "id" | "nom" | "statut" | "cloture"> }>(this.appel, `${adresseSession(projet, id)}/clore`, { method: "POST", body: "{}" });
+    return json<{ session?: Pick<FicheSessionDessin, "id" | "nom" | "statut" | "cloture"> }>(this.appel, `${adresseSession(projet, id)}/clore`, { method: "POST", body: "{}" });
   }
 
   /** (F19, lot 4) Réserver un groupe, un composant ou une balise. */
