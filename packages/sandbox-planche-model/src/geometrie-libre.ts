@@ -2092,8 +2092,9 @@ export interface ContenuImporte {
  * union-find ; le bord de chaque région devient la boucle extérieure (sens direct autour de la normale) et ses trous.
  * Une région dont le bord n'est pas une suite simple de boucles (sommet singulier) garde ses triangles séparés.
  * Les sommets de degré 2 alignés sont retirés (comme `cicatriser`). `progression(fait, total)` est appelée par paquets.
+ * `matieres` peint le recto de chaque triangle : deux triangles de matières différentes ne fusionnent pas.
  */
-export function construireMaillageImporte(nom: string, triangles: readonly (readonly [Vec3, Vec3, Vec3])[], progression?: (fait: number, total: number) => void): ContenuImporte {
+export function construireMaillageImporte(nom: string, triangles: readonly (readonly [Vec3, Vec3, Vec3])[], progression?: (fait: number, total: number) => void, matieres?: readonly (Id | null)[]): ContenuImporte {
   let compteur = 1;
   const nouvelId = (p: string): Id => `${p}${compteur++}`;
   const sommets = new Map<Id, Sommet>();
@@ -2118,7 +2119,7 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
     return id;
   };
   // Triangles indexés (sommets fusionnés) ; un triangle dégénéré après fusion est ignoré.
-  const tris: { s: [Id, Id, Id]; n: Vec3 }[] = [];
+  const tris: { s: [Id, Id, Id]; n: Vec3; matiere?: Id | null }[] = [];
   const total = triangles.length;
   for (let i = 0; i < total; i++) {
     const [p, q, r] = triangles[i] as readonly [Vec3, Vec3, Vec3];
@@ -2126,7 +2127,7 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
     if (len(n) < 1e-12) continue;
     const s: [Id, Id, Id] = [sommetEnGrille(p), sommetEnGrille(q), sommetEnGrille(r)];
     if (s[0] === s[1] || s[1] === s[2] || s[0] === s[2]) continue;
-    tris.push({ s, n: normalize(n) });
+    tris.push({ s, n: normalize(n), ...(matieres ? { matiere: matieres[i] ?? null } : {}) });
     if (progression && (i + 1) % 2000 === 0) progression(i + 1, total);
   }
   // Jonctions en T : une arête bordée d'un seul triangle sur laquelle tombent des sommets d'autres arêtes libres est
@@ -2154,7 +2155,7 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
   for (const l of parArete.values()) {
     if (l.length !== 2) continue;
     const [i, j] = l as [number, number];
-    if (dot((tris[i] as (typeof tris)[number]).n, (tris[j] as (typeof tris)[number]).n) > 1 - 1e-9) {
+    if (dot((tris[i] as (typeof tris)[number]).n, (tris[j] as (typeof tris)[number]).n) > 1 - 1e-9 && tris[i]!.matiere === tris[j]!.matiere) {
       const a = racineDe(i);
       const b = racineDe(j);
       if (a !== b) parent[a] = b;
@@ -2176,16 +2177,16 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
       aretes.set(k, { id, a: u, b: w });
     }
   };
-  const poserFace = (exterieur: Id[], trous: Id[][], n: Vec3): void => {
+  const poserFace = (exterieur: Id[], trous: Id[][], { n, matiere }: (typeof tris)[number]): void => {
     const id = nouvelId("f");
-    faces.set(id, { id, exterieur, trous, normale: n });
+    faces.set(id, { id, exterieur, trous, normale: n, ...(matiere ? { materiauRecto: matiere } : {}) });
     for (const b of [exterieur, ...trous]) for (let k = 0; k < b.length; k++) areteDe(b[k] as Id, b[(k + 1) % b.length] as Id);
   };
   const position = (s: Id): Vec3 => (sommets.get(s) as Sommet).position;
   for (const membres of regions.values()) {
     const n = (tris[membres[0] as number] as (typeof tris)[number]).n;
     const separes = (): void => {
-      for (const i of membres) poserFace([...(tris[i] as (typeof tris)[number]).s], [], (tris[i] as (typeof tris)[number]).n);
+      for (const i of membres) poserFace([...(tris[i] as (typeof tris)[number]).s], [], tris[i]!);
     };
     if (membres.length === 1) {
       separes();
@@ -2241,7 +2242,7 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
       separes();
       continue;
     }
-    poserFace(positives[0] as Id[], boucles.filter((b) => aire(b) <= 0), n);
+    poserFace(positives[0] as Id[], boucles.filter((b) => aire(b) <= 0), tris[membres[0]!]!);
   }
   // Cicatrisation : sommet de degré 2 dont les deux arêtes sont alignées et opposées.
   const degre = new Map<Id, Arete[]>();
@@ -2286,7 +2287,7 @@ const position0 =
  * d'autres arêtes libres (jonction en T). Candidats rangés dans une grille de pas égal à la longueur moyenne des arêtes
  * libres ; une arête dont la boîte couvre plus de cases qu'il n'y a de candidats les parcourt directement.
  */
-function scinderJonctionsT(tris: { s: [Id, Id, Id]; n: Vec3 }[], position: (s: Id) => Vec3): void {
+function scinderJonctionsT(tris: { s: [Id, Id, Id]; n: Vec3; matiere?: Id | null }[], position: (s: Id) => Vec3): void {
   const compte = new Map<string, number>();
   for (const tr of tris) for (let k = 0; k < 3; k++) {
     const c = cle(tr.s[k] as Id, tr.s[(k + 1) % 3] as Id);
@@ -2343,8 +2344,8 @@ function scinderJonctionsT(tris: { s: [Id, Id, Id]; n: Vec3 }[], position: (s: I
     if (sur.length) interieurs.set(`${u}>${w}`, sur.sort((p, q) => p.t - q.t).map((x) => x.id));
   }
   if (!interieurs.size) return;
-  const resultat: { s: [Id, Id, Id]; n: Vec3 }[] = [];
-  const decouper = (tr: { s: [Id, Id, Id]; n: Vec3 }, profondeur: number): void => {
+  const resultat: typeof tris = [];
+  const decouper = (tr: (typeof tris)[number], profondeur: number): void => {
     for (let k = 0; k < 3 && profondeur < 3; k++) {
       const u = tr.s[k] as Id;
       const w = tr.s[(k + 1) % 3] as Id;
@@ -2352,7 +2353,7 @@ function scinderJonctionsT(tris: { s: [Id, Id, Id]; n: Vec3 }[], position: (s: I
       const pts = interieurs.get(`${u}>${w}`);
       if (!pts) continue;
       const chaine = [u, ...pts, w];
-      for (let i = 0; i + 1 < chaine.length; i++) decouper({ s: [chaine[i] as Id, chaine[i + 1] as Id, c], n: tr.n }, profondeur + 1);
+      for (let i = 0; i + 1 < chaine.length; i++) decouper({ ...tr, s: [chaine[i] as Id, chaine[i + 1] as Id, c] }, profondeur + 1);
       return;
     }
     resultat.push(tr);

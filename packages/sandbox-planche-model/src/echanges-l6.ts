@@ -14,7 +14,8 @@
  *   ignorées et comptées.
  */
 import type { Repere } from "./annotations.js";
-import { ajouterCourbeControlee, ajouterSegments, ajouterTriangles, grouper, grouperVide, modifierAnnotations, type Id, type Modele, type Occurrence, type Resultat } from "./geometrie-libre.js";
+import { poserMatieresIfc } from "./couleurs-ifc.js";
+import { ajouterCourbeControlee, ajouterSegments, ajouterTriangles, grouper, grouperVide, modifierAnnotations, peindreFaces, peindreOccurrences, type Id, type Modele, type Occurrence, type Resultat } from "./geometrie-libre.js";
 import { SEGMENTS_LIBRE_MAX, bezierDeSpline, echantillonner, segmentsMinimum, type AncreBezier, type ControleCourbe } from "./courbes-libres.js";
 import { sha256Hex } from "./empreinte.js";
 import type { ExportMaillage } from "./echanges.js";
@@ -258,7 +259,8 @@ const aire = (t: readonly [Vec3, Vec3, Vec3]) => len(cross(sub(t[1], t[0]), sub(
 /** Insère les objets lus, un groupe chacun, rangés fichier → étage → classe. */
 export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: string): ResultatImportIfc {
   exigerUniteIfc(lu);
-  let courant = m;
+  const { modele: depart, ids: matieres } = poserMatieresIfc(m, lu.objets.some((o) => o.peinture !== undefined) ? (lu.couleurs?.matieres ?? []) : []);
+  let courant = depart;
   const poses: { id: Id; o: ObjetIfc }[] = [];
   let exacts = 0;
   let approches = 0;
@@ -269,7 +271,8 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
   for (const o of lu.objets) {
     const nomObjet = o.nom ?? o.globalId ?? o.classe;
     for (const c of o.nonLues) nonLues.push({ classe: c, objet: nomObjet });
-    const tris = o.triangles.filter((t) => aire(t) > 1e-12);
+    const utiles = o.triangles.map((t, k) => ({ t, rang: typeof o.peinture === "object" ? o.peinture[k]! : -1 })).filter((x) => aire(x.t) > 1e-12);
+    const tris = utiles.map((x) => x.t);
     if (tris.length === 0 || tris.length > MAX_TRIANGLES_OBJET_IFC) {
       refuses++;
       continue;
@@ -279,10 +282,17 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
       continue;
     }
     total += tris.length;
-    const r = ajouterTriangles(courant, tris);
+    // Une couleur à la fois : deux couleurs voisines dans un même plan gardent chacune leur face.
+    const crees: Id[] = [];
+    for (const rang of new Set(utiles.map((x) => x.rang))) {
+      const r = ajouterTriangles(courant, utiles.filter((x) => x.rang === rang).map((x) => x.t));
+      crees.push(...r.rapport.crees);
+      courant = r.modele;
+      if (rang >= 0) courant = peindreFaces(courant, r.rapport.crees.filter((id) => courant.racine.faces[id]), matieres[rang]!).modele;
+    }
     const donnees: DonneesIfc = { globalId: o.globalId, classe: o.classe, ...(o.predefini ? { predefini: o.predefini } : {}), etage: o.etage, origine: o.origine, proprietes: o.proprietes, ...(Object.keys(o.typesProprietes).length > 0 ? { types: o.typesProprietes } : {}), ...(o.decoupesNonFaites ? { decoupesNonFaites: o.decoupesNonFaites } : {}), ...(o.nonLues.length ? { enPartie: true as const } : {}) };
-    const g = grouper(r.modele, r.rapport.crees, { nom: nomObjet, genre: "groupe", donnees: { [CLE_DONNEES_IFC]: { ...donnees } } });
-    courant = g.modele;
+    const g = grouper(courant, crees, { nom: nomObjet, genre: "groupe", donnees: { [CLE_DONNEES_IFC]: { ...donnees } } });
+    courant = typeof o.peinture === "number" ? peindreOccurrences(g.modele, [g.occurrence], matieres[o.peinture]!).modele : g.modele;
     poses.push({ id: g.occurrence, o });
     if (o.approche || o.nonLues.length > 0 || o.decoupesNonFaites) approches++;
     else exacts++;
@@ -340,6 +350,7 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
       ligne("faces-polygonales", lu.lues["faces-polygonales"]),
       ligne("extrusion", lu.lues.extrusion),
       ligne("brep", lu.lues.brep),
+      ...(lu.couleurs ? [ligne("matieres", lu.couleurs.matieres.length, lu.couleurs.enTrop || null, null, lu.couleurs.perdues || null)] : []),
       ligne("non-lues", null, null, null, nonLues.length),
     ],
     nonLues,

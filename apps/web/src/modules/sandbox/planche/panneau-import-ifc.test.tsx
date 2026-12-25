@@ -7,12 +7,12 @@ import { DemandeUniteIfc, compteIfc, motifRefusLocal, nomClasseIfc, PanneauImpor
 const rien = () => undefined;
 const lu: ResumeImportIfc = {
   nom: "exemple.ifc", schema: "IFC4", objets: 1420, etages: [{ nom: "Sous-sol", altitude: "−3,00" }, { nom: "Étage 1", altitude: "3,50" }],
-  etagesNonEvalues: [], etagesAmbigus: [], ecartes: [], axes: ["A"], georef: null, georefNonEvalue: null, nonLus: {}, partiels: {}, vides: [], classes: { IfcWall: 1300, IfcColumn: 120 }, sansForme: { IfcRoof: 2 },
+  etagesNonEvalues: [], etagesAmbigus: [], ecartes: [], axes: ["A"], couleurs: null, georef: null, georefNonEvalue: null, nonLus: {}, partiels: {}, vides: [], classes: { IfcWall: 1300, IfcColumn: 120 }, sansForme: { IfcRoof: 2 },
   reprise: { toitures: { nonRepris: [], enPartie: [] }, escaliers: { nonRepris: [], enPartie: [] } },
   locaux: { nombre: 0, bilan: null, importes: false },
 };
 const html = (r: Partial<ResumeImportIfc>) => renderToStaticMarkup(<PanneauImportIfc {...({
-  lu: { ...lu, ...r }, choix: { niveaux: true, trame: true, georef: false }, onChoix: rien, pointDeBaseExistant: false, executer: rien,
+  lu: { ...lu, ...r }, choix: { niveaux: true, trame: true, couleurs: true, georef: false }, onChoix: rien, pointDeBaseExistant: false, executer: rien,
   disponibilite: () => ({ disponible: true, motif: null }), onChoisirFichier: rien, erreur: null, note: null,
 } as ComponentProps<typeof PanneauImportIfc>)} />);
 const texte = (h: string) => h.replace(/<\/?span[^>]*>/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
@@ -30,6 +30,24 @@ describe("Import IFC : ce qui est lu se comprend", () => {
     expect(h).toContain('title="IfcColumn"');
     expect(x).not.toMatch(/\(s\)|\(x\)|Ifc[A-Z]/);
     expect(x).not.toContain("Ctrl");
+  });
+
+  it("X-402 : nomme les matières tirées des couleurs, et dit ce qui n'est pas repris", () => {
+    const aucune = html({});
+    expect(texte(aucune)).toContain("Aucune couleur dans le fichier.");
+    expect(aucune).toContain('disabled="" data-planche-import-ifc-choix="couleurs"');
+    const couleurs = { matieres: [{ nom: "Enduit", couleur: "#ff3300" }, { nom: "Verre", couleur: "#99ccff", opacite: 0.25 }], objets: 1200, perdues: 0, enTrop: 0, textures: false };
+    const h = html({ couleurs }), x = texte(h);
+    expect(x).toContain("Couleurs en matières 2 matières, pour 1 200 sur 1 420 objets");
+    expect(h).toContain('translate="no">Enduit</span>');
+    expect(h).toContain('data-planche-import-ifc-choix="couleurs" checked=""');
+    expect(x).not.toContain("textures");
+    const pertes = texte(html({ couleurs: { ...couleurs, matieres: Array.from({ length: 11 }, (_, i) => ({ nom: `M${i + 1}`, couleur: "#ff3300" })), perdues: 1, enTrop: 44, textures: true } }));
+    expect(pertes).toMatch(/M8\s*et 3 de plus/);
+    expect(pertes).not.toContain("M9");
+    expect(pertes).toContain("1 objet de plusieurs couleurs est percé par une ouverture : ses couleurs ne sont pas reprises.");
+    expect(pertes).toContain("44 couleurs au-delà de la limite de 256 : non reprises.");
+    expect(pertes).toContain("Les images de texture ne sont pas reprises.");
   });
 
   it("annonce les locaux sur une ligne ; le détail plié donne chaque refus avec sa raison", () => {

@@ -4,8 +4,8 @@
  * - « IFC structuré » : schéma, classes écrites, géoréférencement, .ifc ou .ifczip, contrôle avant émission, export relu ;
  * - « Import IFC structuré » : fichier lu, étages en niveaux, trame en repères, géoréférencement en point de base.
  */
-import type { BilanLocauxIfc, BilanReprise, RepriseIfc, ConstatIfc, DecoupeNonFaiteIfc, EtageAmbiguIfc, EtageNonEvalueIfc, ObjetEcarteIfc, MotifGeorefNonEvalue, SchemaIfc, UniteNonLueIfc } from "@parcours/sandbox-planche-model";
-import { SCHEMAS_IFC } from "@parcours/sandbox-planche-model";
+import type { BilanLocauxIfc, BilanReprise, CouleursIfc, RepriseIfc, ConstatIfc, DecoupeNonFaiteIfc, EtageAmbiguIfc, EtageNonEvalueIfc, ObjetEcarteIfc, MotifGeorefNonEvalue, SchemaIfc, UniteNonLueIfc } from "@parcours/sandbox-planche-model";
+import { MATIERES_IFC_MAX, SCHEMAS_IFC } from "@parcours/sandbox-planche-model";
 import type { ReactNode } from "react";
 import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { LANGUE_INTERFACE, t, type CleMessage } from "../messages";
@@ -179,6 +179,13 @@ export function PanneauIfcStructure({
   );
 }
 
+export interface ChoixPanneauImportIfc {
+  readonly niveaux: boolean;
+  readonly trame: boolean;
+  readonly couleurs: boolean;
+  readonly georef: boolean;
+}
+
 export interface ResumeImportIfc {
   readonly nom: string;
   readonly schema: string;
@@ -190,6 +197,8 @@ export interface ResumeImportIfc {
   readonly etagesAmbigus: readonly EtageAmbiguIfc[];
   readonly ecartes: readonly ObjetEcarteIfc[];
   readonly axes: readonly string[];
+  /** Couleurs lues dans le fichier ; `null` = aucune. */
+  readonly couleurs: CouleursIfc | null;
   /** Texte du géoréférencement lu ; `null` = absent. */
   readonly georef: string | null;
   readonly georefNonEvalue: MotifGeorefNonEvalue | null;
@@ -271,6 +280,32 @@ export function EtagesAmbigus({ liste }: { liste: readonly EtageAmbiguIfc[] }) {
         <EnPlus total={liste.length} />
       </Repli>
     </div>
+  );
+}
+
+/** Au-delà, la liste des matières pousserait les autres choix hors de l'écran. */
+const MATIERES_MONTREES = 8;
+
+/** Matières tirées des couleurs du fichier, et ce qui n'en est pas repris. */
+function CouleursLues({ couleurs, objets }: { couleurs: CouleursIfc | null; objets: number }) {
+  if (!couleurs) return <small data-planche-import-ifc-couleurs="0">{t("planche.ifc.import.couleurs-aucune")}</small>;
+  const { matieres, perdues, enTrop, textures } = couleurs;
+  const enPlus = matieres.length - MATIERES_MONTREES;
+  return (
+    <small data-planche-import-ifc-couleurs={matieres.length}>
+      {matieres.length > 0 && <span>{compteIfc("matieres", matieres.length, { peints: couleurs.objets.toLocaleString(NOMBRES), objets: compteIfc("objets", objets) })}</span>}
+      {matieres.length > 0 && (
+        <span className="planche-ifc-matieres">
+          {matieres.slice(0, MATIERES_MONTREES).map((x, i) => (
+            <span key={i}><span className="planche-pastille" style={{ background: x.couleur, opacity: x.opacite ?? 1 }} aria-hidden="true" /> <span translate="no">{x.nom}</span></span>
+          ))}
+          {enPlus > 0 && <>{" "}<span>{t("planche.ifc.import.couleurs-en-plus", { nombre: enPlus.toLocaleString(NOMBRES) })}</span></>}
+        </span>
+      )}
+      {perdues > 0 && <span data-planche-import-ifc-couleurs-perdues={perdues}>{compteIfc("couleurs-perdues", perdues)}</span>}
+      {enTrop > 0 && <span>{compteIfc("couleurs-en-trop", enTrop, { limite: MATIERES_IFC_MAX.toLocaleString(NOMBRES) })}</span>}
+      {textures && <span>{t("planche.ifc.import.textures")}</span>}
+    </small>
   );
 }
 
@@ -491,8 +526,8 @@ export function PanneauImportIfc({
   /** Demande d'unité, quand le fichier ne donne pas la sienne. */
   unite?: ReactNode;
   lu: ResumeImportIfc | null;
-  choix: { readonly niveaux: boolean; readonly trame: boolean; readonly georef: boolean };
-  onChoix: (c: { readonly niveaux: boolean; readonly trame: boolean; readonly georef: boolean }) => void;
+  choix: ChoixPanneauImportIfc;
+  onChoix: (c: ChoixPanneauImportIfc) => void;
   pointDeBaseExistant: boolean;
   executer: (id: IdCommandeIfc) => void;
   disponibilite: (id: IdCommandeIfc) => Disponibilite;
@@ -524,6 +559,10 @@ export function PanneauImportIfc({
               <input type="checkbox" checked={choix.trame} disabled={lu.axes.length === 0} onKeyDown={arreter} onChange={(e) => onChoix({ ...choix, trame: e.target.checked })} data-planche-import-ifc-choix="trame" /> {t("planche.ifc.import.trame")}
             </label>
             <small>{lu.axes.length ? compteIfc("axes", lu.axes.length, { etiquettes: lu.axes.join(", ") }) : t("planche.ifc.import.trame-aucune")}</small>
+            <label>
+              <input type="checkbox" checked={choix.couleurs && !!lu.couleurs?.matieres.length} disabled={!lu.couleurs?.matieres.length} onKeyDown={arreter} onChange={(e) => onChoix({ ...choix, couleurs: e.target.checked })} data-planche-import-ifc-choix="couleurs" /> {t("planche.ifc.import.couleurs")}
+            </label>
+            <CouleursLues couleurs={lu.couleurs} objets={lu.objets} />
             <label>
               <input type="checkbox" checked={choix.georef && !pointDeBaseExistant && lu.georef !== null} disabled={pointDeBaseExistant || lu.georef === null} onKeyDown={arreter} onChange={(e) => onChoix({ ...choix, georef: e.target.checked })} data-planche-import-ifc-choix="georef" /> {t("planche.ifc.import.georef")}
             </label>

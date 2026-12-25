@@ -47,6 +47,7 @@ import { donneesExtensions, estJeuQuantites, jeuxProprietesDe, quantiteStep, rel
 import { bilanElectriciteIfc, ecrireElectriciteIfc, type BilanElectriciteIfc } from "./electricite-ifc.js";
 import { gardeCorpsDuModele } from "./garde-corps.js";
 import { rampeIntacte, rampesDuModele, tronconsEnPlan, type Rampe } from "./rampes.js";
+import { SuiviCouleurs, lireStylesIfc, poserMatieresIfc, reunirCouleursIfc, type CouleursIfc, type PeintureIfc } from "./couleurs-ifc.js";
 import { quantitesMetreIfc, type QuantitesMetreIfc } from "./quantites-ifc.js";
 import type { ClassificationObjet, JeuProprietesIfc } from "./geometrie-libre.js";
 import { releverBaiesIfc, baiesAReemettre, scellerBaies, type BaieLueIfc, type PerteBaieIfc } from "./qualification-baies-ifc.js";
@@ -150,6 +151,8 @@ export interface ObjetIfcStructure {
   /** Coordonnées monde en mètres, 3 par sommet. */
   readonly positions: readonly number[];
   readonly triangles: readonly number[];
+  /** (X-402) Couleur lue, par rang dans `couleurs.matieres` ; absente = aucune. */
+  readonly peinture?: PeintureIfc;
 }
 
 export interface LectureIfcStructure extends ToituresLues {
@@ -196,6 +199,8 @@ export interface LectureIfcStructure extends ToituresLues {
   readonly globalIdsDoubles?: number;
   /** Escaliers décomposés dont l'agrégation n'est pas attestée par le fichier, avec leur motif ; absent = aucun. */
   readonly pertesEscaliers?: readonly PerteEscalierIfc[];
+  /** (X-402) Couleurs du fichier ; absent = il n'en porte pas. */
+  readonly couleurs?: CouleursIfc;
 }
 
 /** Classes IFC (en capitales STEP) d'éléments et leur casse d'origine. */
@@ -338,6 +343,9 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   const pts: number[] = [];
   const tris: number[] = [];
   let illisible = false;
+  const styles = lireStylesIfc(E);
+  let suivi = new SuiviCouleurs(styles);
+  let couleursPerdues = 0;
   // (LOD-V) Vides de l'objet en cours : percés, ou refusés avec leur motif.
   let percees = 0;
   let refus: RefusDecoupes = new Map();
@@ -436,6 +444,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
       }
       const avant = tris.length;
       item(it, Mx, profondeur);
+      suivi.forme(id, avant / 3, tris.length / 3, it.type === "IFCBOOLEANRESULT" || it.type === "IFCBOOLEANCLIPPINGRESULT");
       const faits = (tris.length - avant) / 3;
       if (partage) bornes.compterProfilPartage(faits);
       else if (deja && it.type !== "IFCMAPPEDITEM" && !ELEMENTS_A_FACES.has(it.type)) bornes.compterRepetition(faits, it.type === "IFCEXTRUDEDAREASOLID");
@@ -458,12 +467,14 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
       const C = mul(Mx, placementAxes(cadre));
       return { ...d, borne: { contour: contour.map((p) => metres(appliquer(C, p[0]!, p[1]!, 0))), axe: sub(metres(appliquer(C, 0, 0, 1)), metres(appliquer(C, 0, 0, 0))) } };
     }
-    const avant = { illisible, percees, refus, points: pts.length, triangles: tris.length };
+    const avant = { illisible, percees, refus, points: pts.length, triangles: tris.length }, couleurs = suivi;
+    suivi = new SuiviCouleurs(null);
     illisible = false;
     refus = new Map();
     items([a!], Mx, profondeur + 1);
     const lu = !illisible && !refus.size && tris.length > avant.triangles ? corpsDepuis(avant.points, avant.triangles) : null;
     ({ illisible, percees, refus } = avant);
+    suivi = couleurs;
     pts.length = avant.points;
     tris.length = avant.triangles;
     return lu;
@@ -485,7 +496,11 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
         const base = pts.length / 3;
         for (const c of coords) pts.push(...appliquer(Mx, c[0] ?? 0, c[1] ?? 0, c[2] ?? 0));
         const v = (i: number) => (pn.length ? (pn[i] ?? i) : i);
-        for (const t of idx) if (t.length === 3 && t.every((i) => v(i) >= 0 && v(i) < coords.length)) tris.push(base + v(t[0]!), base + v(t[1]!), base + v(t[2]!));
+        idx.forEach((t, rang) => {
+          if (t.length !== 3 || !t.every((i) => v(i) >= 0 && v(i) < coords.length)) return;
+          tris.push(base + v(t[0]!), base + v(t[1]!), base + v(t[2]!));
+          suivi.face(it.id, rang, tris.length / 3 - 1, tris.length / 3);
+        });
         return;
       }
       case "IFCPOLYGONALFACESET": {
@@ -495,11 +510,12 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
           illisible = true;
           return;
         }
-        for (const fr of refsDe(it.args[2])) {
-          const fa = get(fr);
+        for (const [rang, fr] of refsDe(it.args[2]).entries()) {
+          const fa = get(fr), avant = tris.length / 3;
           const idx = listeDe(fa?.args[0]).map((x) => (nombreDe(x) ?? 1) - 1);
           const boucles = fa?.type === "IFCINDEXEDPOLYGONALFACEWITHVOIDS" ? listeDe(fa.args[1]).map((b) => listeDe(b).map((x) => coords[(nombreDe(x) ?? 1) - 1] ?? [0, 0, 0])) : [];
           if (!face([fr], () => poserTrous(idx.map((i) => coords[i] ?? [0, 0, 0]), boucles, Mx))) return;
+          suivi.face(it.id, rang, avant, tris.length / 3);
         }
         return;
       }
@@ -599,10 +615,12 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
         const r = decouperBooleenIfc(operation, corpsDepuis(point0, triangle0), secondOperande(it.args[2], Mx, profondeur), o.booleens, bornes);
         if (r.motif) return refuser(r.motif);
         percees++;
+        const avant = tris.length / 3;
         pts.length = point0;
         tris.length = triangle0;
         for (const v of r.corps.positions) pts.push(v / echelle);
         for (const t of r.corps.triangles) tris.push(t + point0 / 3);
+        suivi.recouper(triangle0 / 3, avant, tris.length / 3);
         return;
       }
       default:
@@ -691,6 +709,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     illisible = false;
     percees = 0;
     refus = new Map();
+    suivi = new SuiviCouleurs(styles);
     const Mo = placementObjet(refDe(e.args[5]));
     for (const rr of refsDe(forme.args[2])) {
       const repr = get(rr);
@@ -730,7 +749,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   for (const e of E.values()) {
     const classe = CASSE.get(e.type);
     if (!classe || e.type === "IFCOPENINGELEMENT") continue;
-    const lu = corpsDe(e);
+    const lu = corpsDe(e), couleurs = suivi;
     if (!lu) {
       sansForme.push({ globalId: texteDe(e.args[0]) ?? "", classe: SANS_STANDARD(classe) });
       continue;
@@ -747,6 +766,8 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     const motifs = refus;
     const { corps, percees: perces, dejaPercees } = percerHoteIfc(lu, ouverturesDe(e.id), formeVide, o.booleens, motifs, bornes);
     decoupesFaites += perces.length;
+    const peinture = couleurs.peinture(e.id, lu.triangles.length / 3, perces.length > 0);
+    if (couleurs.perdues) couleursPerdues++;
     for (const id of [...perces, ...dejaPercees]) videsPerces.add(id);
     const nonFaites = [...motifs.values()].reduce((s, n) => s + n, 0);
     for (const [motif, nombre] of motifs) decoupes.push({ globalId: texteDe(e.args[0]) || `#${e.id}`, classe: SANS_STANDARD(classe), nom: texteDe(e.args[2]) ?? classe, motif, nombre });
@@ -766,6 +787,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
       origine: origineDe(e.id),
       positions: corps.positions,
       triangles: corps.triangles,
+      ...(peinture !== null ? { peinture } : {}),
     });
   }
 
@@ -866,7 +888,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     }
   }
 
-  return { ...lireToitures(contenu, f, objets), ...(escaliersLus.pertes.length ? { pertesEscaliers: escaliersLus.pertes } : {}), schema: f.schema, echelle, ...(uniteNonLue ? { uniteNonLue } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: true as const } : {}), etages, ...(nonEvalues.length ? { etagesNonEvalues: nonEvalues.map(({ etage }) => ({ ...etage, objets: objets.filter((o) => o.etage === etage.globalId).length })) } : {}), ...(etagesAmbigus.length ? { etagesAmbigus } : {}), ...(ecartes.length ? { ecartes } : {}), axes, georef, ...(georefNonEvalue ? { georefNonEvalue } : {}), objets, nonLus, partiels, ...(decoupesFaites ? { decoupesFaites } : {}), ...(decoupes.length ? { decoupesNonFaites: decoupes } : {}), espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches(), ...(f.ambiguites?.globalIds.size ? { globalIdsDoubles: f.ambiguites.globalIds.size } : {}) };
+  return { ...lireToitures(contenu, f, objets),  ...(escaliersLus.pertes.length ? { pertesEscaliers: escaliersLus.pertes } : {}), schema: f.schema, echelle, ...(uniteNonLue ? { uniteNonLue } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: true as const } : {}), etages, ...(nonEvalues.length ? { etagesNonEvalues: nonEvalues.map(({ etage }) => ({ ...etage, objets: objets.filter((o) => o.etage === etage.globalId).length })) } : {}), ...(etagesAmbigus.length ? { etagesAmbigus } : {}), ...(ecartes.length ? { ecartes } : {}), axes, georef, ...(georefNonEvalue ? { georefNonEvalue } : {}), ...reunirCouleursIfc(objets, styles, couleursPerdues), nonLus, partiels, ...(decoupesFaites ? { decoupesFaites } : {}), ...(decoupes.length ? { decoupesNonFaites: decoupes } : {}), espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches(), ...(f.ambiguites?.globalIds.size ? { globalIdsDoubles: f.ambiguites.globalIds.size } : {}) };
 }
 
 /** Point de base déduit d'un géoréférencement lu : E, N, système, rotation (nord du quadrillage depuis +y). */
@@ -885,6 +907,8 @@ export function pointDeBaseDepuisIfc(g: GeoreferencementIfc): PointDeBase | null
 // ---------------------------------------------------------------------------------------------------------------
 
 export interface ChoixImportIfc {
+  /** (X-402) Reprendre les couleurs du fichier en matières ; absent = non. */
+  readonly couleurs?: boolean;
   readonly niveaux: boolean;
   readonly trame: boolean;
   /** Poser le point de base lu ; jamais quand un point de base existe déjà. */
@@ -902,6 +926,8 @@ export interface ResultatImportIfcStructure {
   readonly pointDeBase: boolean;
   readonly triangles: number;
   readonly ignores: number;
+  /** (X-402) Objets peints avec les couleurs du fichier ; absent = choix non fait ou aucune couleur. */
+  readonly peints?: number;
 }
 
 /** Objets en maillages (un groupe chacun) ; l'étage, la classe et le GlobalId suivent l'objet. */
@@ -914,14 +940,25 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
   // Un contenu par objet, gardé avec son objet (les objets sans triangle utile ne sont pas posés).
   const paires: { objet: ObjetIfcStructure; contenu: ContenuImporte }[] = [];
   let ignores = 0;
+  // Une matière portée par des triangles va sur leurs faces ; celle de tout l'objet va sur l'objet, où elle se change d'un geste.
+  const peindre = choix.couleurs === true && l.objets.some((o) => o.peinture !== undefined);
+  const { modele: depart, ids: matieres } = peindre ? poserMatieresIfc(m, l.couleurs?.matieres ?? []) : { modele: m, ids: [] };
   for (const objet of l.objets) {
-    const c = construireImport([{ nom: objet.nom, positions: objet.positions, triangles: objet.triangles }], 1, "Import IFC");
+    const c = construireImport([{ nom: objet.nom, positions: objet.positions, triangles: objet.triangles, ...(peindre && typeof objet.peinture === "object" ? { matieres: objet.peinture.map((r) => matieres[r] ?? null) } : {}) }], 1, "Import IFC");
     ignores += c.ignores;
     const contenu = c.contenus[0];
     if (contenu && Object.keys(contenu.contenu.faces).length > 0) paires.push({ objet, contenu });
   }
-  const r = poserImport(m, paires.map((x) => x.contenu), ignores, 1, { format: "ifc", fichier, ...(l.objets.every((o) => o.origine) ? { origines: true as const } : {}) });
+  const r = poserImport(depart, paires.map((x) => x.contenu), ignores, 1, { format: "ifc", fichier, ...(l.objets.every((o) => o.origine) ? { origines: true as const } : {}) });
   let modele = r.modele;
+  if (peindre) {
+    const occurrences = { ...modele.racine.occurrences };
+    r.occurrences.forEach((id, i) => {
+      const p = paires[i]?.objet.peinture, materiau = typeof p === "number" ? matieres[p] : undefined;
+      if (materiau) occurrences[id] = { ...occurrences[id]!, materiau };
+    });
+    modele = { ...modele, racine: { ...modele.racine, occurrences } };
+  }
   const identites: Record<Id, IdentiteIfc> = {};
   const parEtage = new Map<string, Id[]>();
   const definitions = { ...modele.definitions };
@@ -1014,7 +1051,7 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
   modele = scellerBaies(modele, r.occurrences);
   const pertesEscaliers = [...(l.pertesEscaliers ?? [])];
   modele = scellerEscaliers(modele, r.occurrences, pertesEscaliers);
-  return { ...(pertesEscaliers.length ? { pertesEscaliers } : {}), ...(pertes.length ? { pertesToitures: pertes } : {}), modele, objets: r.objets, niveaux, axes, pointDeBase, triangles: r.triangles, ignores: r.ignores };
+  return { ...(pertesEscaliers.length ? { pertesEscaliers } : {}), ...(pertes.length ? { pertesToitures: pertes } : {}), modele, objets: r.objets, niveaux, axes, pointDeBase, triangles: r.triangles, ignores: r.ignores, ...(peindre ? { peints: paires.filter((x) => x.objet.peinture !== undefined).length } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

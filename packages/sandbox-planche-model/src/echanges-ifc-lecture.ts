@@ -16,6 +16,7 @@ import { triangulerFace } from "./maillage.js";
 import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, trianglesFaceIfc, VIDE_DEJA_PERCE, volumeSigne, type CorpsIfc, type DecoupeNonFaiteIfc, type FormeOuverture, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
 import { METHODE_METRE_FADI } from "./ifc-root.js";
 import { add, cross, dot, len, normalize, scale, sub, v3, type Vec3 } from "./vecteur.js";
+import { SuiviCouleurs, lireStylesIfc, reunirCouleursIfc, type CouleursIfc, type PeintureIfc } from "./couleurs-ifc.js";
 import { ErreurImport, type UniteNonLueIfc } from "./echanges-import.js";
 import { ajouterParentIfc, etagesAtteintsIfc, type EtageAmbiguIfc } from "./etages-objets-ifc.js";
 import type { ObjetEcarteIfc } from "./ifc-step.js";
@@ -171,6 +172,8 @@ export interface ObjetIfc {
   readonly origine: OrigineIfc;
   /** Triangles posés (placements composés), en mètres. */
   readonly triangles: readonly (readonly [Vec3, Vec3, Vec3])[];
+  /** (X-402) Couleur lue, par rang dans `couleurs.matieres` ; absente = aucune. */
+  readonly peinture?: PeintureIfc;
   /** Jeux de propriétés et de quantités, valeurs telles qu'écrites. */
   readonly proprietes: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** (F16, lot 2) Type IFC de chaque valeur (IFCLABEL, IFCLENGTHMEASURE, IFCQUANTITYLENGTH…), pour la réécrire telle quelle. */
@@ -210,6 +213,8 @@ export interface LectureIfc {
   readonly etagesAmbigus?: readonly EtageAmbiguIfc[];
   /** Objets du fichier qui ne sont pas importés : numéro défini plusieurs fois, ou aucune forme. */
   readonly ecartes?: readonly ObjetEcarteIfc[];
+  /** (X-402) Couleurs du fichier ; absent = il n'en porte pas. */
+  readonly couleurs?: CouleursIfc;
 }
 
 /** Classes courantes, pour écrire la classe comme la norme (IFCWALLSTANDARDCASE → IfcWallStandardCase). */
@@ -410,6 +415,8 @@ interface Lu {
   /** (LOD-V) Vides de l'objet non suivis. */
   refus: RefusDecoupes;
   triangles: Triangle[];
+  /** (X-402) Couleur de chaque triangle. */
+  readonly suivi: SuiviCouleurs;
   approche: boolean;
   nonLues: string[];
   lues: Record<GenreRepresentation, number>;
@@ -430,6 +437,7 @@ function lireItems(L: Lecteur, liste: ValeurStep | undefined, M: Matrice4, lu: L
     }
     const avant = lu.triangles.length;
     lireItem(L, item, M, lu, profondeur);
+    lu.suivi.forme(item.id, avant, lu.triangles.length, item.type === "IFCBOOLEANRESULT" || item.type === "IFCBOOLEANCLIPPINGRESULT");
     const faits = lu.triangles.length - avant;
     if (partage) bornes.compterProfilPartage(faits);
     else if (deja && item.type !== "IFCMAPPEDITEM" && !ELEMENTS_A_FACES.has(item.type)) bornes.compterRepetition(faits, item.type === "IFCEXTRUDEDAREASOLID");
@@ -446,11 +454,12 @@ function lireItem(L: Lecteur, item: EntiteStep, M: Matrice4, lu: Lu, profondeur:
       const indices = Array.isArray(a[3]) ? (a[3] as ValeurStep[]) : [];
       if (!pts || !lu.bornes.listeAdmise(L.get(a[0])!.id, pts.length)) return void lu.nonLues.push(classeIfc(item.type));
       const pt = (k: number) => pts[(pn.length ? (pn[k - 1] as number) : k) - 1];
-      for (const t of indices) {
+      for (const [rang, t] of indices.entries()) {
         const [i, j, k] = L.nombres(t);
         const p = pt(i as number), q = pt(j as number), r = pt(k as number);
         if (!p || !q || !r) throw new ErreurImport("illisible", "Indices de triangles IFC hors de la liste de points.");
         lu.triangles.push([appliquer(M, p), appliquer(M, q), appliquer(M, r)]);
+        lu.suivi.face(item.id, rang, lu.triangles.length - 1, lu.triangles.length);
       }
       lu.lues.triangulation++;
       return;
@@ -460,8 +469,8 @@ function lireItem(L: Lecteur, item: EntiteStep, M: Matrice4, lu: Lu, profondeur:
       const pn = L.nombres(a[3]);
       if (!pts || !lu.bornes.listeAdmise(L.get(a[0])!.id, pts.length)) return void lu.nonLues.push(classeIfc(item.type));
       const pt = (k: number) => pts[(pn.length ? (pn[k - 1] as number) : k) - 1];
-      for (const r of Array.isArray(a[2]) ? (a[2] as ValeurStep[]) : []) {
-        const f = L.get(r);
+      for (const [rang, r] of (Array.isArray(a[2]) ? (a[2] as ValeurStep[]) : []).entries()) {
+        const f = L.get(r), debut = lu.triangles.length;
         if (!f) continue;
         const contour = (v: ValeurStep | undefined) => L.nombres(v).map((k) => pt(k)).filter((p): p is Vec3 => !!p);
         const trous = f.type === "IFCINDEXEDPOLYGONALFACEWITHVOIDS" ? (Array.isArray(f.args[1]) ? (f.args[1] as ValeurStep[]) : []).map(contour) : [];
@@ -474,6 +483,7 @@ function lireItem(L: Lecteur, item: EntiteStep, M: Matrice4, lu: Lu, profondeur:
           lu.nonLues.push(classeIfc(item.type));
           break;
         }
+        lu.suivi.face(item.id, rang, debut, lu.triangles.length);
       }
       lu.lues["faces-polygonales"]++;
       return;
@@ -556,8 +566,10 @@ function lireItem(L: Lecteur, item: EntiteStep, M: Matrice4, lu: Lu, profondeur:
       if (lu.triangles.length === debut) return;
       const r = decouperBooleenIfc(operation, corpsDeTriangles(lu.triangles.slice(debut)), secondOperande(L, a[2], M, lu, profondeur), lu.booleens, lu.bornes);
       if (r.motif) return noterRefus(lu.refus, r.motif);
+      const avant = lu.triangles.length;
       lu.triangles.splice(debut);
       for (const t of trianglesDuCorps(r.corps)) lu.triangles.push(t);
+      lu.suivi.recouper(debut, avant, lu.triangles.length);
       return;
     }
     case "IFCMAPPEDITEM": {
@@ -595,7 +607,7 @@ function secondOperande(L: Lecteur, v: ValeurStep | undefined, M: Matrice4, lu: 
     return { ...d, borne: { contour: contour.map((p) => appliquer(C, v3(p.x, p.y, 0))), axe: sub(appliquer(C, v3(0, 0, 1)), appliquer(C, v3(0, 0, 0))) } };
   }
   // Un outil n'est pas une représentation posée : il ne compte pas parmi les lues.
-  const outil: Lu = { ...lu, triangles: [], nonLues: [], refus: new Map(), lues: { ...lu.lues } };
+  const outil: Lu = { ...lu, suivi: new SuiviCouleurs(null), triangles: [], nonLues: [], refus: new Map(), lues: { ...lu.lues } };
   lireItems(L, [v!], M, outil, profondeur + 1);
   if (outil.approche) lu.approche = true;
   return outil.nonLues.length || outil.refus.size || !outil.triangles.length ? null : corpsDeTriangles(outil.triangles);
@@ -809,10 +821,12 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
     etages.set(nom, { nom, altitude: typeof x.args[9] === "number" ? x.args[9] * L.echelle : null });
   }
   let ouvertures = 0;
+  const styles = lireStylesIfc(e);
+  let couleursPerdues = 0;
   const ref = (v: ValeurStep | undefined): number | null => (v && typeof v === "object" && "ref" in v ? v.ref : null);
   const corpsDe = (x: EntiteStep, forme: EntiteStep): Lu => {
     const M = L.placementLocal(x.args[5]);
-    const lu: Lu = { ...(o.booleens ? { booleens: o.booleens } : {}), bornes, triangles: [], approche: false, nonLues: [], lues, refus: new Map() };
+    const lu: Lu = { ...(o.booleens ? { booleens: o.booleens } : {}), bornes, triangles: [], suivi: new SuiviCouleurs(styles), approche: false, nonLues: [], lues, refus: new Map() };
     const reps = (Array.isArray(forme.args[2]) ? (forme.args[2] as ValeurStep[]) : []).map((r) => L.get(r)).filter((r): r is EntiteStep => !!r);
     // Corps seulement (« Body ») quand il est déclaré : l'axe ou l'emprise ne sont pas des solides.
     const corps = reps.filter((r) => r.args[1] === "Body");
@@ -867,14 +881,19 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
       continue;
     }
     const lu = corpsDe(x, forme);
+    const lusAvant = lu.triangles.length;
+    let recoupe = false;
     const vides = ouverturesDe(x.id);
     if (lu.triangles.length && vides.propres.length + vides.recues.length) {
       const r = percerHoteIfc(corpsDeTriangles(lu.triangles), vides, formeDe, o.booleens, lu.refus, bornes);
       if (r.percees.length) {
         lu.triangles = trianglesDuCorps(r.corps);
+        recoupe = true;
       }
       for (const id of [...r.percees, ...r.dejaPercees]) percees.add(id);
     }
+    const peinture = lu.suivi.peinture(x.id, lusAvant, recoupe);
+    if (lu.suivi.perdues) couleursPerdues++;
     const nonFaites = lu.triangles.length ? [...lu.refus.values()].reduce((a, b) => a + b, 0) : 0;
     const nom = typeof x.args[2] === "string" ? x.args[2] : null, globalId = typeof x.args[0] === "string" ? x.args[0] : null;
     if (nonFaites) for (const [motif, nombre] of lu.refus) decoupesNonFaites.push({ globalId: globalId ?? `#${x.id}`, classe: classeIfc(x.type), nom: nom ?? globalId ?? classeIfc(x.type), motif, nombre });
@@ -889,6 +908,7 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
       etage,
       origine: origineDe(x.id),
       triangles: lu.triangles,
+      ...(peinture !== null ? { peinture } : {}),
       proprietes: proprietes.get(x.id) ?? {},
       typesProprietes: typesProprietes.get(x.id) ?? {},
       approche: lu.approche,
@@ -896,5 +916,5 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
       ...(nonFaites ? { decoupesNonFaites: nonFaites } : {}),
     });
   }
-  return { objets, etages: [...etages.values()], ...(etagesAmbigus.length ? { etagesAmbigus } : {}), ...(ecartes.length ? { ecartes } : {}), lues, ouvertures, ouverturesPercees: percees.size, decoupesNonFaites, echelle: L.echelle, ...(lue === null ? { uniteNonLue: "absente" as const } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: duFichier === null ? "absente" as const : "illisible" as const } : {}) };
+  return { ...reunirCouleursIfc(objets, styles, couleursPerdues), etages: [...etages.values()], ...(etagesAmbigus.length ? { etagesAmbigus } : {}), ...(ecartes.length ? { ecartes } : {}), lues, ouvertures, ouverturesPercees: percees.size, decoupesNonFaites, echelle: L.echelle, ...(lue === null ? { uniteNonLue: "absente" as const } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: duFichier === null ? "absente" as const : "illisible" as const } : {}) };
 }

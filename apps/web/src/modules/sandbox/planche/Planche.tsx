@@ -988,7 +988,7 @@ import { PanneauConsultations } from "./panneau-consultations";
 import { PanneauFonds, reduireFond } from "./panneau-fonds";
 import { ECHELLES_UNITE, PanneauReferences, type UniteReference } from "./panneau-references";
 import { PanneauFeuillesDxf, PanneauStatutTravaux, type ContenuDxf } from "./panneau-dxf";
-import { compteIfc, PanneauIfcStructure, DemandeUniteIfc, type DemandeUnite, PanneauImportIfc, type FormatFichierIfc } from "./panneau-ifc";
+import { compteIfc, PanneauIfcStructure, DemandeUniteIfc, type DemandeUnite, PanneauImportIfc, type ChoixPanneauImportIfc, type FormatFichierIfc } from "./panneau-ifc";
 import type { PieceGltf } from "@parcours/sandbox-planche-model";
 import { PanneauFabricant, type ResumeFabricant } from "./panneau-fabricant";
 import { PanneauKml, type ResumeKml } from "./panneau-kml";
@@ -13517,7 +13517,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Toitures et escaliers après l'import ; `null` avant : la lecture du fichier les donne. */
   const [repriseImportIfc, setRepriseImportIfc] = useState<RepriseIfc | null>(null);
   const [locauxIfc, setLocauxIfc] = useState<{ readonly bilan: BilanLocauxIfc | null; readonly importes: boolean }>({ bilan: null, importes: false });
-  const [choixImportIfc, setChoixImportIfc] = useState({ niveaux: true, trame: true, georef: false });
+  const [choixImportIfc, setChoixImportIfc] = useState({ niveaux: true, trame: true, couleurs: true, georef: false });
   const [erreurImportIfc, setErreurImportIfc] = useState<string | null>(null);
   const [noteImportIfc, setNoteImportIfc] = useState<string | null>(null);
   const importIfcRef = useRef<HTMLInputElement | null>(null);
@@ -13610,7 +13610,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setRepriseImportIfc(null);
     setLocauxIfc({ bilan: lu.lecture.espaces > 0 ? apercuLocauxIfc(histRef.current.present.modele, lu, choix) : null, importes: false });
   };
-  const choisirImportIfc = (choix: ChoixImportIfc) => {
+  const choisirImportIfc = (choix: ChoixPanneauImportIfc) => {
     if (luIfc && choix.niveaux !== choixImportIfc.niveaux) annoncerLocauxIfc(luIfc, choix);
     setChoixImportIfc(choix);
   };
@@ -13631,7 +13631,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const motif = uniteChoisie?.motif ?? lecture.uniteNonLue;
       if (motif) setDemandeUniteIfc({ panneau: "import-ifc", nom: f.name, motif, choisie: uniteChoisie?.metres ?? null, choisir: (metres) => void lireFichierIfc(f, { metres, motif }), importer: null, taille: tailleEnsemble(lecture.objets.map((o) => o.positions.map((v) => v / (uniteChoisie?.metres ?? 1)))) });
       if (lecture.uniteNonLue) return setLuIfc(null);
-      const choix = { niveaux: lecture.etages.length > 0, trame: lecture.axes.length > 0, georef: false };
+      const choix = { niveaux: lecture.etages.length > 0, trame: lecture.axes.length > 0, couleurs: !!lecture.couleurs?.matieres.length, georef: false };
       annoncerLocauxIfc({ texte, lecture }, choix);
       setLuIfc({ nom: f.name, octets, texte, lecture, fichier: f });
       setChoixImportIfc(choix);
@@ -13657,7 +13657,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const pasAvant = histRef.current.present;
     operer(nomOperation("planche.ifc.import.nom"), (m) => {
       resultat = importerIfcLu(m, luIfc, choix, luIfc.nom);
-      note = `${compteIfc("note.objets", resultat.objets)}, ${compteIfc("note.niveaux", resultat.niveaux)}, ${compteIfc("note.axes", resultat.axes)}${resultat.pointDeBase ? t("planche.ifc.import.note-georef") : ""}.`;
+      note = `${compteIfc("note.objets", resultat.objets)}, ${compteIfc("note.niveaux", resultat.niveaux)}, ${compteIfc("note.axes", resultat.axes)}${resultat.peints ? `, ${compteIfc("note.peints", resultat.peints)}` : ""}${resultat.pointDeBase ? t("planche.ifc.import.note-georef") : ""}.`;
       if (l.espaces > 0) {
         const b = resultat.locaux;
         note += ` ${b ? `${[...(b.crees || !b.dejaImportes ? [compteIfc("note.crees", b.crees)] : []), ...(b.dejaImportes ? [compteIfc(b.crees ? "deja" : "note.deja", b.dejaImportes)] : []), ...(b.refuses.length ? [compteIfc("refuses", b.refuses.length)] : []), ...(b.nonPoses.length ? [compteIfc("note.non-poses", b.nonPoses.length)] : []), ...(b.nettoyes.length ? [compteIfc("note.nettoyes", b.nettoyes.length)] : [])].join(", ")}.` : t("planche.ifc.import.locaux.non-lus")}`;
@@ -13695,6 +13695,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         etagesAmbigus: luIfc.lecture.etagesAmbigus ?? [],
         ecartes: luIfc.lecture.ecartes ?? [],
         axes: luIfc.lecture.axes.map((a) => a.etiquette).filter(Boolean),
+        couleurs: luIfc.lecture.couleurs ?? null,
         georefNonEvalue: luIfc.lecture.georefNonEvalue ?? null,
         georef: luIfc.lecture.georef ? t("planche.ifc.import.georef-detail", { systeme: luIfc.lecture.georef.systeme, e: texteCoordonnee(luIfc.lecture.georef.e, SEPARATEUR_DECIMAL), n: texteCoordonnee(luIfc.lecture.georef.n, SEPARATEUR_DECIMAL), h: texteHauteurIfc(luIfc.lecture.georef, SEPARATEUR_DECIMAL) }) : null,
         nonLus: luIfc.lecture.nonLus,

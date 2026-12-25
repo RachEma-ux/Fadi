@@ -16,6 +16,8 @@ export interface MaillageLu {
   readonly positions: readonly number[];
   /** Indices de sommets (à partir de 0), 3 par triangle. */
   readonly triangles: readonly number[];
+  /** Matière de chaque triangle (identifiants du modèle), `null` = sans ; absent = rien n'est peint. */
+  readonly matieres?: readonly (Id | null)[];
 }
 
 export interface LectureMaillages {
@@ -199,8 +201,9 @@ export interface ResultatImport {
 }
 
 /** Triangles d'un maillage lu, à l'échelle (mètres), sans les triangles d'aire nulle (comptés). */
-export function trianglesDuMaillage(mesh: MaillageLu, echelle: number): { readonly triangles: [Vec3, Vec3, Vec3][]; readonly ignores: number } {
+export function trianglesDuMaillage(mesh: MaillageLu, echelle: number): { readonly triangles: [Vec3, Vec3, Vec3][]; readonly ignores: number; readonly matieres?: readonly (Id | null)[] } {
   const tris: [Vec3, Vec3, Vec3][] = [];
+  const matieres: (Id | null)[] = [];
   let ignores = 0;
   const p = (i: number): Vec3 => scale(v3(mesh.positions[i * 3] as number, mesh.positions[i * 3 + 1] as number, mesh.positions[i * 3 + 2] as number), echelle);
   for (let k = 0; k < mesh.triangles.length; k += 3) {
@@ -208,9 +211,12 @@ export function trianglesDuMaillage(mesh: MaillageLu, echelle: number): { readon
     const b = p(mesh.triangles[k + 1] as number);
     const c = p(mesh.triangles[k + 2] as number);
     if (len(cross(sub(b, a), sub(c, a))) < 1e-12) ignores++;
-    else tris.push([a, b, c]);
+    else {
+      tris.push([a, b, c]);
+      if (mesh.matieres) matieres.push(mesh.matieres[k / 3] ?? null);
+    }
   }
-  return { triangles: tris, ignores };
+  return { triangles: tris, ignores, ...(mesh.matieres ? { matieres } : {}) };
 }
 
 /** Contenus prêts à poser (étape coûteuse, faite dans le travailleur d'import) ; `progression` reçoit le total des triangles traités. */
@@ -223,7 +229,7 @@ export function construireImport(maillages: readonly MaillageLu[], echelle: numb
     const lu = trianglesDuMaillage(mesh, echelle);
     ignores += lu.ignores;
     const n = mesh.triangles.length / 3;
-    if (lu.triangles.length > 0) contenus.push(construireMaillageImporte(mesh.nom || nomBase, lu.triangles, progression ? (f) => progression(avant + f, total) : undefined));
+    if (lu.triangles.length > 0) contenus.push(construireMaillageImporte(mesh.nom || nomBase, lu.triangles, progression ? (f) => progression(avant + f, total) : undefined, lu.matieres));
     avant += n;
     progression?.(avant, total);
   }
