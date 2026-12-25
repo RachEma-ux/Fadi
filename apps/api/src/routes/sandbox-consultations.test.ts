@@ -230,6 +230,11 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     for (const t of [cache.range, cache.lu]) for (const x of ["ETAPE-PRIVEE", "TEXTE-PRIVE", "pointsVisite", "pointsClient", prive.id]) expect(t).not.toContain(x);
     const vu = await reponse(montre.modele, ["visite"]);
     expect(JSON.parse(vu.lu).modele.annotations.pointsClient).toMatchObject([{ nature: "etape", nom: "ETAPE-MONTREE", texte: "TEXTE-MONTRE", local: "SALLE-TEMOIN" }]);
+    const situe = creerPointVisite(montre.modele, place, { nom: "ETAPE-SITUEE", texte: "X = 111111,11 Y = 222222,22", lien: "", montrer: true });
+    if (!situe.ok) throw Error(situe.erreur);
+    const retenue = await a.post("/sandbox/consultations").send({ nom: "Maison", modele: figerDossierConsultation(situe.modele, { revision: "r", rubriques: ["visite"] })!, mesure: false, echeance }).expect(201);
+    expect(retenue.body.pointsRetenus).toEqual(["ETAPE-SITUEE"]);
+    expect((await request(app).get(`/consultation/api/${retenue.body.lien.jeton}`).expect(200)).text).not.toMatch(/ETAPE-SITUEE|pointsRetenus/);
     const decochee = await reponse(montre.modele, []);
     for (const t of [decochee.range, decochee.lu]) expect(t).not.toContain("MONTRE");
   });

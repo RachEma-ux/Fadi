@@ -965,7 +965,7 @@ import { PanneauReserves, reduirePhoto } from "./panneau-reserves";
 import { PanneauEnveloppe } from "./panneau-enveloppe";
 import { figerDossierConsultation, finVisiteRecevable } from "@parcours/sandbox-planche-model";
 import { DOSSIER_VIDE, type ChoixDossier } from "./planche-c3-consultation";
-import { PanneauConsultations } from "./panneau-consultations";
+import { PanneauConsultations, noteLienCree } from "./panneau-consultations";
 import { PanneauFonds, reduireFond } from "./panneau-fonds";
 import { ECHELLES_UNITE, PanneauReferences, type UniteReference } from "./panneau-references";
 import { PanneauFeuillesDxf, PanneauStatutTravaux, type ContenuDxf } from "./panneau-dxf";
@@ -9472,11 +9472,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setEnvoiLien(true);
       setErreurLien(null);
       void creerLien({ nom: dossierC3.nom.trim() || nomCourant, modele: copie, echeance: echeanceLien || null, mesure: mesureLien })
-        .then((l) => {
+        .then(({ lien: l, pointsRetenus = [] }) => {
           if (!actuel()) return;
           setLiensConsultation((x) => [l, ...x]);
           setLienChoisi(l.jeton);
-          setNoteLien(t("planche.consultation.note.cree"));
+          setNoteLien(noteLienCree(pointsRetenus));
         })
         .catch((e) => {if(actuel())setErreurLien(messageErreurLien(e));})
         .finally(() => {if(actuel())setEnvoiLien(false);});

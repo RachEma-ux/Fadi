@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { REGLAGES_DEFAUT, type ReglagesPlanche } from "./annotations.js";
-import { ajouterRectangle, grouper, baliserOccurrences, modeleVide, modifierAnnotations, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, grouper, baliserOccurrences, masquerEntites, modeleVide, modifierAnnotations, type Modele } from "./geometrie-libre.js";
 import { webpSansMetadonnees } from "./images-sans-metadonnees.js";
 import { creerLocal } from "./locaux.js";
 import { ajouterNiveau } from "./niveaux.js";
@@ -272,6 +272,13 @@ describe("visite virtuelle d'un lien", () => {
     const m = pose(avecPoints({ nom: "POINT-MONTRE", montrer: true }, { nom: "POINT-SITUE", texte: "X = 111111,11 Y = 222222,22", montrer: true }), ["visite"]);
     const depot = servie(m, false, true), vrais = depot.annotations!.pointsClient!;
     expect(vrais.map((p) => p.nom)).toEqual(["POINT-MONTRE"]);
+    // L'auteur l'apprend à la création ; ni la copie rangée ni la lecture sans compte ne le disent.
+    const cree0 = copieDeConsultation(m, "Maison", { accordee: false, depot: true });
+    expect(cree0).toMatchObject({ ok: true, pointsRetenus: ["POINT-SITUE"] });
+    expect(contient(depot)("POINT-SITUE")).toBe(false);
+    expect(copieDeConsultation(depot, "Maison", { accordee: false })).not.toHaveProperty("pointsRetenus");
+    const mur = Object.values(m.annotations!.murs!)[0]!.occurrence;
+    expect(copieDeConsultation(masquerEntites(m, [mur]).modele, "Maison", { accordee: false, depot: true })).toMatchObject({ ok: true, pointsRetenus: ["POINT-MONTRE", "POINT-SITUE"] });
     const force = (points: unknown, d: boolean) => copieDeConsultation({ ...(d ? m : depot), annotations: { ...(d ? m : depot).annotations!, pointsClient: points } }, "Maison", { accordee: false, depot: d });
     const forge = { ...vrais[0]!, nom: "FORGE", prive: "TEMOIN" };
     const cree = force([forge], true), lu = force([forge, { ...forge, nom: "SITUE", texte: "X = 111111,11 Y = 222222,22" }], false);

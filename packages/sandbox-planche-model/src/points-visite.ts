@@ -328,6 +328,12 @@ export const pointsRefuses = (m: Modele, ditLeLieu: ControleLieu | null = () => 
  */
 export const pointsPourClient = (m: Modele, ditLeLieu: ControleLieu | null = () => false): PointClient[] => envois(m, ditLeLieu).filter((e) => !e.refuse).map((e) => e.client);
 
+/** Points que l'auteur montre et que le client ne reçoit pas : objet masqué ou retiré de la copie, ou texte qui dit le lieu. */
+export function pointsRetenus(m: Modele, ditLeLieu: ControleLieu | null = () => false): PointVisite[] {
+  const partis = new Set(envois(m, ditLeLieu).filter((e) => !e.refuse).map((e) => e.point.id));
+  return pointsVisiteDe(m).filter((p) => p.montrer && !partis.has(p.id));
+}
+
 const DIMENSIONS_POINT = ["longueur", "largeur", "hauteur", "epaisseur", "surface"] as const satisfies readonly (keyof DimensionsPoint)[];
 
 /**

@@ -13,7 +13,7 @@ import { controlerEnveloppe, enveloppeDe, type ReglagesEnveloppe } from "./envel
 import type { Id, Modele } from "./geometrie-libre.js";
 import { figerDossierConsultation, lireDossierConsultation, type DossierConsultation } from "./planche-c3-consultation.js";
 import { lireSurfaces, releverSurfaces } from "./planche-c3-surfaces.js";
-import { lirePointsClient, pointsPourClient, type ControleLieu, type PointClient } from "./points-visite.js";
+import { lirePointsClient, pointsPourClient, pointsRetenus, type ControleLieu, type PointClient } from "./points-visite.js";
 import { deriverVisiteClient, lireVisiteClient, type VisiteClient } from "./visite-client.js";
 import { lireUrbanisme, type RegleUrba, type VarianteUrba } from "./planche-c3-urbanisme.js";
 
@@ -24,6 +24,7 @@ interface Rubrique {
   readonly donnees: readonly { readonly cle: string; readonly valeur: object }[];
   /** Points de visite montrés : contrôlés un par un, un seul point refusé ne ferme pas le lien. */
   readonly points?: readonly PointClient[];
+  readonly retenus?: readonly string[];
 }
 
 /** Métré : ses entrées, les locaux qu'elles citent et les niveaux qui les situent. */
@@ -83,8 +84,10 @@ function visiteDe(m: Modele, nu: Modele, depot: boolean, situant: ControleLieu |
     const n = m.annotations?.niveaux?.[id];
     if (n) niveaux[id] = { id, nom: n.nom, altitude: n.altitude, hauteur: n.hauteur };
   }
-  return { annotations: { niveaux, visiteClient }, donnees: [], points };
+  return { annotations: { niveaux, visiteClient }, donnees: [], points, ...(depot ? { retenus: pointsRetenus(garde, situant).map((p) => p.nom) } : {}) };
 }
+
+export type CopieDeConsultation = CopieSansPosition & { readonly pointsRetenus?: readonly string[] };
 
 const textesDe = (v: unknown): string[] => (typeof v === "string" ? [v] : typeof v === "object" && v ? Object.values(v).flatMap(textesDe) : []);
 
@@ -92,8 +95,9 @@ const textesDe = (v: unknown): string[] => (typeof v === "string" ? [v] : typeof
  * Copie envoyée par un lien, ou le motif du refus. `accordee` : le serveur a contrôlé que l'auteur peut montrer la position.
  * `depot` : copie rangée, qui garde de quoi refaire ce contrôle à chaque lecture (`projets` : ceux dont il dépend). `connus` : le lieu du dessin en degrés, quand
  * seul le serveur sait le calculer. Refaite sur elle-même, elle ne change pas.
+ * `pointsRetenus`, au dépôt seulement : noms des points que l'auteur montrait et qui ne partent pas. Pour lui seul, jamais dans la copie.
  */
-export function copieDeConsultation(brut: unknown, nom: string, { accordee, depot = false, projets, connus = [] }: { readonly accordee: boolean; readonly depot?: boolean; readonly projets?: readonly string[]; readonly connus?: ReglesCopie["connus"] }): CopieSansPosition {
+export function copieDeConsultation(brut: unknown, nom: string, { accordee, depot = false, projets, connus = [] }: { readonly accordee: boolean; readonly depot?: boolean; readonly projets?: readonly string[]; readonly connus?: ReglesCopie["connus"] }): CopieDeConsultation {
   const m = lireModelePlanche(brut);
   if (!m) return { ok: false, motif: "illisible" };
   const dossier = lireDossierConsultation(m);
@@ -129,5 +133,5 @@ export function copieDeConsultation(brut: unknown, nom: string, { accordee, depo
   }
   // Posés en dernier : les opérations du modèle ne connaissent pas ces champs, propres à la copie d'un lien.
   if (visite) copie = { ...copie, annotations: { ...copie.annotations!, visiteClient: visite.annotations.visiteClient!, ...(visite.points?.length ? { pointsClient: visite.points } : {}) } };
-  return { ...nu, modele: copie };
+  return { ...nu, modele: copie, ...(visite?.retenus?.length ? { pointsRetenus: visite.retenus } : {}) };
 }
