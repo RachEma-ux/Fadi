@@ -13,7 +13,7 @@
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/geodata-terrain node apps/web/e2e/geodata-terrain.mjs
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tsImport } from "tsx/esm/api";
 import { deflateSync } from "node:zlib";
@@ -323,6 +323,10 @@ async function verifierG14(page, libelle, canevas) {
     const horizon = (await panneau.locator("[data-gd-horizon]").textContent()).replace(/\s+/g, " ");
     check("GEO-082 " + libelle + " " + portee + " m : ligne d'horizon", portee === 10 ? /dégagé sur tout le tour|all the way round/.test(horizon)
       : /45°|45,0°|45\.0°/.test(horizon) && /Est|East/.test(horizon) && /mur/.test(horizon), horizon);
+    const [csv] = await Promise.all([page.waitForEvent("download"), panneau.locator("[data-gd-horizon-csv]").click()]);
+    const lignes = readFileSync(await csv.path(), "utf8").split("\r\n");
+    check("GEO-082 " + libelle + " " + portee + " m : export", csv.suggestedFilename() === "geodata-ligne-d-horizon.csv" && lignes.length > 360
+      && lignes.some(l => /;45;mur$/.test(l)) === (portee !== 10) && lignes.some(l => l.includes("Référence verticale : test")), lignes.slice(0, 3).join(" | "));
     const preuve = await panneau.locator("[data-gd-preuves] [data-gd-portee]").innerText();
     check("G14 " + libelle + " " + portee + " m dans le ciel et la provenance", preuve.includes(libelle)
       && preuve.includes(portee + " m") && (portee === 10 ? valeur.includes("100 %") : /98[,.]1 %/.test(valeur)), valeur);

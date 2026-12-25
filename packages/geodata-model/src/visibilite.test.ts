@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fractionCielVisible, isovisteHorizontale, ligneDeVisee, ligneHorizon, type PositionG14, type SceneG14, type VolumeG14 } from "./visibilite.js";
+import { csvHorizon, fractionCielVisible, isovisteHorizontale, ligneDeVisee, ligneHorizon, type LectureVisibilite, type PositionG14, type SceneG14, type VolumeG14 } from "./visibilite.js";
 
 const p = (x: number, y: number, z = 0) => ({ repere: "local" as const, x, y, z });
 const boite = (id: string, x: number, y: number, X: number, Y: number, bas = -1, haut = 1): VolumeG14 =>
@@ -246,5 +246,17 @@ describe("GEO-082 · ligne d’horizon", () => {
     expect(ligneHorizon(scene(lacune), 10, 64, 0).valeur).toBeNull();
     expect(ligneHorizon(scene(bas), 10, 64, NaN).valeur).toBeNull();
     expect(ligneHorizon(scene(bas), 30, 64, 0).valeur).toBeNull();
+  });
+  it("s’exporte direction par direction, avec sa provenance, et dit « non évaluée » sans jamais écrire zéro", () => {
+    const lecture = (volumes: VolumeG14[]) => ({ horizon: ligneHorizon(scene(...volumes), 10, 360, 0), revision: "r1", reference: { lon: 1, lat: 2, versionId: "t" },
+      provenance: { porteeM: 10, verticale: "Repère témoin", attribution: "Producteur ; témoin", licence: "Licence témoin" } }) as unknown as LectureVisibilite;
+    const evalue = csvHorizon(lecture([bas, tour]), "Terrain témoin").split("\r\n");
+    // Est : tour de 6 m à 6 m de l'œil, derrière un volume de 1 m à 3 m. Atan(6 / 6) = 45° l'emporte sur atan(1 / 3).
+    expect(evalue.some(l => /^(89\.|90(\.|;))/.test(l) && /;4[45](\.\d+)?;tour$/.test(l))).toBe(true);
+    expect(evalue.some(l => /^0(\.\d+)?;0;aucun volume attesté$/.test(l))).toBe(true);
+    expect(evalue).toContain('"Relevé : Producteur ; témoin (Licence témoin)"');
+    const absent = csvHorizon(lecture([lacune]), "Terrain témoin").split("\r\n");
+    expect(absent[1]).toMatch(/^;non évaluée;.+/);
+    expect(absent.some(l => /;0(;|$)/.test(l))).toBe(false);
   });
 });

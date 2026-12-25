@@ -1,6 +1,8 @@
 /** G14 · Géométrie pure, sans accès au catalogue. Les distances sont en mètres.
  * L'hôte doit établir la couverture complète du disque autour de l'observateur,
  * les droits et la révision commune. Aucun volume n'est déduit d'une empreinte. */
+import { versCsv } from "./tableau-de-bord.js";
+
 export interface PositionG14 {
   readonly repere: "local";
   readonly x: number;
@@ -312,3 +314,16 @@ export interface LectureVisibilite {
 }
 export type ReponseVisibilite = { etat: "non évalué"; valeur: null; motif: string }
   | { etat: "évalué"; valeur: LectureVisibilite };
+
+const MENTION_HORIZON = "Volumes du relevé vus depuis l'observateur, hauteurs attestées seulement.";
+/**
+ * Ligne d'horizon en tableau CSV : une ligne par direction lue, puis ce dont elle dépend. Sans ligne évaluée, le tableau
+ * porte « non évaluée » et son motif, jamais une élévation nulle.
+ */
+export function csvHorizon(lecture: LectureVisibilite, source: string): string {
+  const { horizon, provenance: p, reference: r } = lecture, n = (v: number, d: number) => Number(v.toFixed(d));
+  return versCsv(["Azimut depuis le nord vrai (°)", "Élévation au-dessus de l'œil (°)", "Obstacle"],
+    horizon.valeur?.points.map(q => [n(q.azimutDeg, 3), n(q.elevationDeg, 3), q.obstacle ?? "aucun volume attesté"]) ?? [["", "non évaluée", horizon.etat === "évalué" ? "" : horizon.motif]],
+    [`Observateur : longitude ${r.lon}, latitude ${r.lat}`, `Portée horizontale (m) : ${n(p.porteeM, 2)}`, `Référence verticale : ${p.verticale}`,
+      `Terrain : ${source}`, `Relevé : ${p.attribution} (${p.licence})`, `Révision de la lecture : ${lecture.revision}`, MENTION_HORIZON]);
+}

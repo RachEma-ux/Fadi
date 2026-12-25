@@ -27399,6 +27399,7 @@
   "Ligne d'horizon, tour complet depuis le nord": "Skyline, full circle from north",
   "Horizon dégagé sur tout le tour, dans la portée du relevé.": "Clear skyline all the way round, within the survey range.",
   "Point le plus haut": "Highest point",
+  "Exporter la ligne d'horizon en CSV": "Export the skyline as CSV",
   "Tour d'horizon dégagé": "Clear part of the skyline",
   "Volumes du relevé vus depuis l'observateur, hauteurs attestées seulement.": "Survey volumes seen from the observer, attested heights only."
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { MOTIFS_VISIBILITE as motifs, secteurOrientation, type LectureVisibilite, type ReponseVisibilite } from "@parcours/geodata-model";
+import { csvHorizon, MOTIFS_VISIBILITE as motifs, secteurOrientation, type LectureVisibilite, type ReponseVisibilite } from "@parcours/geodata-model";
 import oeil from "@tabler/icons/outline/eye.svg";
 import alerte from "@tabler/icons/outline/alert-triangle.svg";
 import fichier from "@tabler/icons/outline/file-description.svg";
@@ -7,8 +7,10 @@ import ligne from "@tabler/icons/outline/line.svg";
 import contour from "@tabler/icons/outline/polygon.svg";
 import nuage from "@tabler/icons/outline/cloud.svg";
 import { calculs } from "../calculs";
+import exporter from "@tabler/icons/outline/download.svg";
 import horizonIcone from "@tabler/icons/outline/building-skyscraper.svg";
 import { api, ErreurGeoData, type AltitudeRecue } from "../client";
+import { telecharger } from "../export-png";
 import { NOMS_SECTEURS } from "../terrain-ops";
 import { SommairePliable } from "./SommairePliable";
 
@@ -166,6 +168,10 @@ export function Visibilite({ point, ouvert, onOuvert }: { point: Point; ouvert: 
         </>}
         <p className="gd-discret">Volumes du relevé vus depuis l'observateur, hauteurs attestées seulement.</p>
       </div>}
+      {v && <button type="button" data-gd-horizon-csv
+        onClick={() => telecharger(new Blob([csvHorizon(v, point.source.titre)], { type: "text/csv;charset=utf-8" }), "geodata-ligne-d-horizon.csv")}>
+        {icone(exporter)}<span>Exporter la ligne d'horizon en CSV</span>
+      </button>}
     </>}
   </details>;
 }
