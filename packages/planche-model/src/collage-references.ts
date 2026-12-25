@@ -23,9 +23,9 @@ function references(c: Contexte, ids: ReadonlySet<Id> | undefined, voir: (t: Tab
 
 /**
  * Rend le dessin, complété des balises et matières à recréer, et l'instantané dont les références valent dans ce dessin.
- * `definitions` : celles dont dépendent les entités copiées.
+ * `definitions` : celles dont dépendent les entités copiées. `rienAnnule` : voir `collerCopie`.
  */
-export function reporterReferences(m: Modele, source: Modele, dans: Id | undefined, entites: readonly Id[], definitions: ReadonlySet<Id>): { readonly modele: Modele; readonly source: Modele } {
+export function reporterReferences(m: Modele, source: Modele, dans: Id | undefined, entites: readonly Id[], definitions: ReadonlySet<Id>, rienAnnule = false): { readonly modele: Modele; readonly source: Modele } {
   const vers = { balises: new Map<Id, Id>(), materiaux: new Map<Id, Id>() } as const;
   const creees: { readonly t: Table; readonly id: Id; readonly entree: Entree }[] = [];
   let prochainId = Math.max(m.prochainId, source.prochainId);
@@ -35,7 +35,7 @@ export function reporterReferences(m: Modele, source: Modele, dans: Id | undefin
     const lue = table(source.annotations, t)[id];
     if (!lue) return id;
     const ici = table(m.annotations, t), cle = contenu(lue);
-    const pareille = ici[id] && contenu(ici[id]) === cle ? id : Object.values(ici).find((x) => contenu(x) === cle)?.id;
+    const pareille = ici[id] && (rienAnnule || contenu(ici[id]) === cle) ? id : Object.values(ici).find((x) => contenu(x) === cle)?.id;
     const neuve = pareille ?? `${t === "balises" ? "b" : "m"}${prochainId++}`;
     vers[t].set(id, neuve);
     if (pareille === undefined) creees.push({ t, id: neuve, entree: { ...lue, id: neuve } });

@@ -27,9 +27,9 @@ function references(c: Contexte, ids: ReadonlySet<Id> | undefined, voir: (t: Tab
 
 /**
  * Rend le dessin, complété des balises et matières à recréer, et l'instantané dont les références valent dans ce dessin.
- * `definitions` : celles dont dépendent les entités copiées.
+ * `definitions` : celles dont dépendent les entités copiées. `rienAnnule` : voir `collerCopie`.
  */
-export function reporterReferences(m: Modele, source: Modele, dans: Id | undefined, entites: readonly Id[], definitions: ReadonlySet<Id>): { readonly modele: Modele; readonly source: Modele } {
+export function reporterReferences(m: Modele, source: Modele, dans: Id | undefined, entites: readonly Id[], definitions: ReadonlySet<Id>, rienAnnule = false): { readonly modele: Modele; readonly source: Modele } {
   const vers = { balises: new Map<Id, Id>(), materiaux: new Map<Id, Id>(), motifs: new Map<Id, Id>() } as const;
   const niveauxPerdus = new Set<Id>(), liensPerdus = new Set<Id>();
   const creees: { readonly t: Table; readonly id: Id; readonly entree: Entree }[] = [];
@@ -42,7 +42,7 @@ export function reporterReferences(m: Modele, source: Modele, dans: Id | undefin
     const motif = t === "materiaux" ? (lue as { motif?: Id }).motif : undefined;
     const voulue: Entree = motif === undefined ? lue : { ...lue, motif: resoudre("motifs", motif) } as Entree;
     const ici = table(m.annotations, t), cle = contenu(voulue);
-    const pareille = ici[id] && contenu(ici[id]) === cle ? id : Object.values(ici).find((x) => contenu(x) === cle)?.id;
+    const pareille = ici[id] && (rienAnnule || contenu(ici[id]) === cle) ? id : Object.values(ici).find((x) => contenu(x) === cle)?.id;
     const neuve = pareille ?? `${t === "balises" ? "b" : t === "materiaux" ? "m" : "mh"}${prochainId++}`;
     vers[t].set(id, neuve);
     if (pareille === undefined) creees.push({ t, id: neuve, entree: { ...voulue, id: neuve } });
@@ -51,7 +51,7 @@ export function reporterReferences(m: Modele, source: Modele, dans: Id | undefin
   const voir = (t: Table | "niveaux" | "occurrences", id: Id): void => {
     if (t === "niveaux") {
       const a = source.annotations?.niveaux?.[id], b = m.annotations?.niveaux?.[id];
-      if (!a || !b || a.nom !== b.nom || a.altitude !== b.altitude) niveauxPerdus.add(id);
+      if (!a || !b || (!rienAnnule && (a.nom !== b.nom || a.altitude !== b.altitude))) niveauxPerdus.add(id);
     } else if (t === "occurrences") {
       if (!memes(source.racine.occurrences[id]?.definition, m.racine.occurrences[id]?.definition) || !m.racine.occurrences[id]) liensPerdus.add(id);
     } else resoudre(t, id);

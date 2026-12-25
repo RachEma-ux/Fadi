@@ -288,7 +288,7 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
   // Objets O-5 : isolement de la vue (contexte et entités isolés) ; jamais écrit dans le modèle, levé par la même commande.
   const [isolement, setIsolementEtat] = useState<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
   const isolementRef = useRef<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
-  const pressePapiers = useRef<{ ids: readonly string[]; dans: string | undefined; source: Modele } | null>(null);
+  const pressePapiers = useRef<{ ids: readonly string[]; dans: string | undefined; source: Modele; /** Dessin du dernier Copier ou Coller : s'il n'a pas été annulé, les identifiants de `source` valent toujours. */ repere: Modele } | null>(null);
   const derniersMasques = useRef<{ ids: readonly string[]; dans: string | undefined } | null>(null);
   const [precision, setPrecision] = useState(() => lirePrecision());
   const [camera, setCamera] = useState<{ projection: "perspective" | "parallele"; champDeVision: number }>({ projection: "perspective", champDeVision: 35 });
@@ -1103,22 +1103,29 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
         return;
       }
       // Le modèle d'avant l'effacement est gardé : un Ctrl + X puis Ctrl + V recolle bien la géométrie coupée.
-      pressePapiers.current = { ids, dans: dansRef.current, source: histRef.current.present.modele };
+      const source = histRef.current.present.modele;
+      pressePapiers.current = { ids, dans: dansRef.current, source, repere: source };
       if (couper) effacerSelection();
       else setMessage(t("planche.presse-papiers.copie", { nombre: String(ids.length) }));
     },
     [effacerSelection],
   );
   const collerSelection = useCallback(
-    () =>
+    () => {
+      const avant = pressePapiers.current, dessin = histRef.current.present.modele;
       operer(t("planche.presse-papiers.colle"), (m, dans) => {
         const pp = pressePapiers.current;
         if (!pp || pp.dans !== dans) return { modele: m, message: t("planche.presse-papiers.vide") };
         // Le modèle d'avant la copie est une source, pas une révision à réappliquer.
-        const r = collerCopie(m, pp.source, pp.ids, { x: 1, y: 0, z: 0 }, o());
-        pressePapiers.current = { ...pp, source: r.source };
+        const h = histRef.current, rienAnnule = [h.present, ...h.passe].some((x) => x.modele === pp.repere);
+        const r = collerCopie(m, pp.source, pp.ids, { x: 1, y: 0, z: 0 }, { ...o(), rienAnnule });
+        pressePapiers.current = r.source === pp.source ? pp : { ...pp, source: r.source };
         return { modele: r.modele, selection: r.selection, message: t(r.selection.length ? "planche.presse-papiers.colle" : "planche.presse-papiers.vide") };
-      }),
+      });
+      // La source relue vaut dans le dessin qui vient d'être posé.
+      const apres = pressePapiers.current;
+      if (apres && apres !== avant && histRef.current.present.modele !== dessin) pressePapiers.current = { ...apres, repere: histRef.current.present.modele };
+    },
     [operer, o],
   );
 

@@ -282,6 +282,23 @@ describe("murs qui se recouvrent", () => {
     expect(typeof long[1]).toBe("string");
   });
 
+  /** Murs de boîtes données, dans cet ordre. */
+  const plusieurs = (...b: readonly (readonly [number, number, number, number, number, number])[]) => recu(b.map((c, i) => [boite(100 + 1000 * i, ...c), forme(150 + 1000 * i, `#${100 + 1000 * i}`), `#${110001 + i}=IFCWALL('${GUID(110 + i)}',$,'M${i}',$,$,#9,#${151 + 1000 * i},$,.NOTDEFINED.);`].join("\n")).join("\n"));
+  it.each([
+    ["croix de quatre murs de 8 m", 96.6, 0, [[0, 8, 0, 8.2, 0.2, 3], [8, 8, 0, 8.2, 0.2, 3], [8, 0, 0, 0.2, 8.2, 3], [8, 8, 0, 0.2, 8.2, 3]]],
+    ["croix de quatre murs de 1 m", 12.6, 0, [[0, 1, 0, 1.2, 0.2, 3], [1, 1, 0, 1.2, 0.2, 3], [1, 0, 0, 0.2, 1.2, 3], [1, 1, 0, 0.2, 1.2, 3]]],
+    ["té de trois murs", 72.6, 0, [[0, 8, 0, 8.2, 0.2, 3], [8, 8, 0, 8.2, 0.2, 3], [8, 0, 0, 0.2, 8.2, 3]]],
+    ["mur qui passe et deux montants jusqu'à sa face opposée", 96.6, 0, [[0, 8, 0, 16.4, 0.2, 3], [8, 0, 0, 0.2, 8.2, 3], [8, 8, 0, 0.2, 8, 3]]],
+    // Au-dessus des deux murs bas, les deux hauts restent l'un dans l'autre sur 20 cm : 0,4 m², compté deux fois et dit.
+    ["deux murs hauts, deux murs bas", 64.6, 0.4, [[0, 8, 0, 8.2, 0.2, 3], [8, 8, 0, 8.2, 0.2, 3], [8, 0, 0, 0.2, 8.2, 1], [8, 8, 0, 0.2, 8.2, 1]]],
+  ] as [string, number, number, [number, number, number, number, number, number][]][])("nœud, %s : la matière du nœud compte une fois, quel que soit l'ordre", (_nom, total, double, boites) => {
+    for (const b of [boites, [...boites].reverse(), [...boites.slice(1), boites[0]!]]) {
+      const lus = murs(importer(plusieurs(...b)));
+      expect(lus.reduce((s, w) => s + w.quantite!, 0)).toBeCloseTo(total + double, 5);
+      expect(bilanMurs(lus)).toMatchObject({ recouverts: { surface: double }, coins: { n: b.length } });
+    }
+  });
+
   it("une baie percée là où l'autre mur passe : aucune matière commune", () => {
     const m = importer(deux(boite(160, 1.4, -2, 0, 0.2, 4, 2)).replace("ENDSEC;\nEND-ISO", `${ouverture(200, 1, 0, 1, 2)}\nENDSEC;\nEND-ISO`));
     expect(arrondies(m)).toEqual([10, 8]);

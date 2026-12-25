@@ -67,14 +67,18 @@ function intactes(m: Modele, source: Modele, dans: Id | undefined, entites: read
   return [...dependances(source, s, entites)].every((id) => m.definitions[id] !== undefined && memes(source.definitions[id]!, m.definitions[id]!));
 }
 
-/** Pose, décalée de `vecteur`, une copie des entités telles qu'elles étaient dans `source`. `selection` vide : pose refusée. */
-export function collerCopie(m: Modele, source: Modele, entites: readonly Id[], vecteur: Vec3, o: OptionsContexte = {}): Collage {
+/**
+ * Pose, décalée de `vecteur`, une copie des entités telles qu'elles étaient dans `source`. `selection` vide : pose refusée.
+ * `rienAnnule` : aucune annulation depuis Copier ; un identifiant encore présent désigne donc la même balise, la même
+ * matière ou le même niveau, même modifiés, et la copie les suit.
+ */
+export function collerCopie(m: Modele, source: Modele, entites: readonly Id[], vecteur: Vec3, o: OptionsContexte & { readonly rienAnnule?: boolean } = {}): Collage {
   if (intactes(m, source, o.dans, entites)) {
     const r = copier(m, entites, vecteur, { copies: 1 }, o);
     return { modele: r.modele, selection: r.rapport.crees, source };
   }
   // La copie se fait dans l'instantané, avec des identifiants frais pour les deux modèles ; seules ses créations sont reportées.
-  const reportee = reporterReferences(m, source, o.dans, entites, dependances(source, contexte(source, o.dans), entites)), ici = reportee.modele;
+  const reportee = reporterReferences(m, source, o.dans, entites, dependances(source, contexte(source, o.dans), entites), o.rienAnnule), ici = reportee.modele;
   const lue = sansReemploi(ici, reportee.source, o.dans, entites), depart: Modele = { ...lue, prochainId: Math.max(lue.prochainId, ici.prochainId) };
   const r = copier(depart, entites, vecteur, { copies: 1 }, o), delta = differencePlanche(depart, r.modele);
   if (!delta) return { modele: m, selection: [], source };

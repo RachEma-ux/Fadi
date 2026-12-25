@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as P from "./index.js";
-import { ajouterRectangle, contexte, copier, effacerEntites, grouper, modeleVide, pousserTirer, type Id, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, contexte, copier, deplacer, effacerEntites, grouper, modeleVide, pousserTirer, type Id, type Modele } from "./geometrie-libre.js";
 import { collerCopie } from "./collage.js";
 import { lireModelePlanche } from "./delta.js";
 import { v3 } from "./vecteur.js";
@@ -129,5 +129,24 @@ describe("coller : balise, matière et niveau de l'objet copié, jamais ceux qui
     const source = portant(niveau(3), { niveau: "n1" });
     expect(posee(collerCopie(niveau(3), source, [caisse.occurrence], PAS)).niveau).toBe("n1");
     expect(posee(collerCopie(niveau(6), source, [caisse.occurrence], PAS)).niveau).toBeUndefined();
+  });
+
+  describe("rien n'a été annulé depuis Copier : la copie suit ce que désignent ses identifiants", () => {
+    const avecRepere = () => {
+      let b = "", k = "";
+      const m = P.modifierAnnotations(caisse.modele, (a, id) => { b = id("b"); a.balises[b] = { id: b, nom: "Murs", couleur: "#000000", visible: true }; k = id("m"); a.materiaux[k] = { id: k, nom: "Enduit", couleur: "#ff0000" } as never; }).modele;
+      return { b, k, m: portant(m, { balise: b, materiau: k }) };
+    };
+    it.each([["couper", (m: Modele) => effacerEntites(m, [caisse.occurrence]).modele], ["copier, puis déplacer l'original", (m: Modele) => deplacer(m, [caisse.occurrence], v3(0, 5, 0)).modele]] as const)("%s, renommer la balise et changer la matière, coller : une seule de chaque, à jour", (_nom, geste) => {
+      const { b, k, m } = avecRepere();
+      const apres = P.modifierAnnotations(geste(m), (a) => { a.balises[b] = { ...a.balises[b]!, nom: "Murs porteurs" }; a.materiaux[k] = { ...a.materiaux[k]!, couleur: "#00ff00" }; }).modele;
+      const r = collerCopie(apres, m, [caisse.occurrence], PAS, { rienAnnule: true });
+      expect(Object.values(r.modele.annotations!.balises).map((x) => x.nom)).toEqual(["Murs porteurs"]);
+      expect(Object.values(r.modele.annotations!.materiaux).map((x) => x.couleur)).toEqual(["#00ff00"]);
+      expect(posee(r)).toMatchObject({ balise: b, materiau: k });
+      // La balise supprimée depuis est recréée, comme au moment de Copier.
+      const sans = P.modifierAnnotations(apres, (a) => { delete a.balises[b]; }).modele;
+      expect(Object.values(collerCopie(sans, m, [caisse.occurrence], PAS, { rienAnnule: true }).modele.annotations!.balises).map((x) => x.nom)).toEqual(["Murs"]);
+    });
   });
 });

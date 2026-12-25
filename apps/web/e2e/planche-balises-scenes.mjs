@@ -161,6 +161,20 @@ await page.waitForTimeout(200);
 m = await modele();
 check("la sélection est classée sous « Existant » (face et arêtes)", Object.values(m.racine.faces)[0].balise === existant.id && Object.values(m.racine.aretes).every((a) => a.balise === existant.id));
 await page.screenshot({ path: `${OUT}/1-balises.png` });
+// X-149 : un groupe coupé, puis sa balise modifiée, puis collé. Rien n'a été annulé : la copie suit la balise, sans en créer une seconde.
+await vue.focus();
+await page.keyboard.press("Control+g");
+await page.keyboard.press("Control+x");
+await champ(ligne.locator("[data-planche-balise-epaisseur]"), "0,9");
+await page.waitForTimeout(150);
+await vue.focus();
+await page.keyboard.press("Control+v");
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 1, null, { timeout: 5000 }).catch(() => undefined);
+const colles = Object.values((await modele()).racine.occurrences).map((o) => o.balise);
+check("Ctrl+X, balise modifiée, Ctrl+V : la copie porte la même balise, à jour, et aucune autre n'est créée", (await balisesDe()).length === 7 && (await baliseNommee("Projeté")).epaisseur === 0.9 && colles.length === 1 && colles[0] === projete.id, JSON.stringify({ balises: (await balisesDe()).map((b) => b.nom), colles }));
+for (let i = 0; i < 4; i++) await page.keyboard.press("Control+z");
+await page.waitForTimeout(150);
+check("quatre annulations : le rectangle classé et sa balise d'avant", (await baliseNommee("Projeté")).epaisseur === 0.7 && Object.values((await modele()).racine.faces)[0]?.balise === existant.id);
 // Vue d'état.
 await vue.focus();
 await page.keyboard.press("Control+Shift+4");
