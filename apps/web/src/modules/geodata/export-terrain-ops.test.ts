@@ -3,7 +3,7 @@ import { MOTIFS_ECHEC_EXPORT } from "@parcours/geodata-model";
 import en from "../../lib/i18n/en.json";
 import { Traducteur } from "../../lib/i18n/traduire";
 import type { ExportTerrainRecu, JeuTerrainRecu } from "./client";
-import { empriseAExporter, FORMATS_EXPORT_TERRAIN, refusExport, resumeExports, tailleEmprise, tailleFichier, texteEquidistance } from "./export-terrain-ops";
+import { empriseAExporter, FORMATS_EXPORT_TERRAIN, refusExport, repereFichier, resumeExports, tailleEmprise, tailleFichier, texteEquidistance } from "./export-terrain-ops";
 
 const jeu = (o: object = {}) => ({ pas: { metres: 1 }, acces: "local", droits: { export: "autorise", telechargement: "autorise" },
   couverture: { type: "MultiPolygon", coordinates: [[[[7, 47], [7.2, 47], [7.2, 47.2], [7, 47.2], [7, 47]]]] }, ...o }) as unknown as JeuTerrainRecu;
@@ -18,6 +18,15 @@ describe("Exporter ce terrain (GWS-409)", () => {
     expect(refusExport(jeu({ acces: "a-la-demande", droits: { export: "refuse", telechargement: "autorise" } }))).toMatch(/droits/);
     for (const d of [{ export: "autorise" }, { export: "inconnu", telechargement: "autorise" }, { export: "refuse", telechargement: "autorise" }]) expect(refusExport(jeu({ droits: d }))).toMatch(/droits/);
     expect(refusExport(jeu())).toBeNull();
+  });
+  it("le fichier dit son système et son unité ; un repère inconnu ne s'invente pas", () => {
+    const monde = jeu({ repere: { crs: "EPSG:4326", unite: "degre" } }), plan = jeu({ repere: { crs: "EPSG:2056", unite: "metre" } });
+    expect(repereFichier("courbes-dxf", monde)).toMatch(/EPSG:4326, coordonnées en degrés.*logiciel de dessin/);
+    expect(repereFichier("geotiff", monde)).toBe("Système EPSG:4326, coordonnées en degrés, altitudes en mètres.");
+    expect(repereFichier("courbes-dxf", plan)).toBe("Système EPSG:2056, coordonnées et altitudes en mètres.");
+    expect(repereFichier("courbes-geojson", plan)).toMatch(/EPSG:4326, coordonnées en degrés/);
+    expect(repereFichier("courbes-dxf", jeu())).toBeNull();
+    for (const j of [monde, plan]) expect(enAnglais(repereFichier("courbes-dxf", j)!)).toMatch(/^EPSG:\d+ system, coordinates/);
   });
   it("trop grande : le motif donne la limite ; les courbes n'ont pas de budget de points", () => {
     const vue = [6, 46, 8, 48] as const;

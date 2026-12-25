@@ -142,6 +142,8 @@ export interface MetadonneesCourbes {
   readonly produit: string;
   readonly equidistance: number;
   readonly crs: string;
+  /** Unité des abscisses et des ordonnées du fichier ; les altitudes restent en mètres. */
+  readonly unitePlan: "degre" | "metre";
   readonly referenceVerticale: string;
   readonly licence: string;
   readonly attribution: string;
@@ -174,6 +176,7 @@ export function dxfCourbes(courbes: readonly CourbeExport[], m: MetadonneesCourb
   const p = (code: number, valeur: string | number) => l.push(String(code), typeof valeur === "number" ? String(valeur) : valeur);
   const commentaires = [
     "Fadi GeoData — courbes de niveau", `Source : ${m.source}`, `Version : ${m.version}`, `Produit : ${m.produit}`, `Repere horizontal : ${m.crs}`,
+    m.unitePlan === "degre" ? "Unites : X (longitude) et Y (latitude) en degres decimaux, Z en metres" : "Unites : X, Y et Z en metres",
     `Reference verticale : ${m.referenceVerticale}`, `Equidistance : ${m.equidistance} m`, `Qualite : ${m.qualite}`, `Licence : ${m.licence}`,
     `Attribution : ${m.attribution}`, ...(m.etiquette ? [`Etiquette : ${m.etiquette}`] : []),
   ];

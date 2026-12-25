@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ErreurGeoData, type ExportTerrainRecu, type FormatExportTerrain, type JeuTerrainRecu } from "../client";
 import { heureSuisse } from "../contexte-osm-ops";
-import { empriseAExporter, FORMATS_EXPORT_TERRAIN, refusExport, resumeExports, tailleEmprise, tailleFichier, texteEquidistance } from "../export-terrain-ops";
+import { empriseAExporter, FORMATS_EXPORT_TERRAIN, refusExport, repereFichier, resumeExports, tailleEmprise, tailleFichier, texteEquidistance } from "../export-terrain-ops";
 import { empriseGeometrie } from "../terrain-ops";
 import { IconeTabler } from "./IconeTabler";
 import { SommairePliable } from "./SommairePliable";
@@ -61,6 +61,7 @@ export function ExportTerrain({ jeu, equidistances, vue, zoneEtude }: {
   const equidistance = choisie !== null && equidistances.includes(choisie) ? choisie : (equidistances[0] ?? null);
   const parZone = portee === "zone" && zoneEtude !== null;
   const demandee = useMemo(() => (parZone ? empriseGeometrie(zoneEtude!.geometrie) : vue), [parZone, zoneEtude, vue]);
+  const repere = jeu && !refus ? repereFichier(format, jeu) : null;
   const cible = jeu && !refus ? empriseAExporter(demandee, jeu, format) : null;
 
   const lire = useCallback(async () => {
@@ -111,6 +112,7 @@ export function ExportTerrain({ jeu, equidistances, vue, zoneEtude }: {
           {cible && "motif" in cible && <p className="gd-alerte" role="status" data-gd-export-motif>{cible.motif}</p>}
           <div className="gd-actions"><button type="button" disabled={envoi || !cible || !("emprise" in cible) || (courbes && equidistance === null)} onClick={() => void preparer()} data-gd-export-preparer><IconeTabler nom="file-export" /> {"Préparer l'export"}</button></div>
           {cible && "emprise" in cible && <p className="gd-discret" data-gd-export-taille>{tailleEmprise(cible.emprise)}</p>}
+          {repere && <p className="gd-discret" data-gd-export-repere>{repere}</p>}
           <p className="gd-discret">{"Le fichier porte la source, la version, la référence verticale, la licence et l'attribution. Il reste disponible 24 h, pour vous seul."}</p>
         </>
       )}

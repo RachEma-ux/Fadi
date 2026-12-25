@@ -149,7 +149,8 @@ export function exigerUsage(s: SourceTerrain, usage: keyof DroitsVersion): void 
 export function metadonnees(s: SourceTerrain) {
   return {
     versionId: s.id, cle: s.cle, titre: s.titre, produit: s.produit, niveau: s.niveau, etiquette: s.etiquette,
-    pas: { metres: s.pas, declare: s.pasDeclare }, referenceVerticale: s.referenceVerticale, unite: "m",
+    pas: { metres: s.pas, declare: s.pasDeclare }, repere: { crs: `EPSG:${s.srid}`, unite: s.geographique ? "degre" as const : "metre" as const },
+    referenceVerticale: s.referenceVerticale, unite: "m",
     qualite: s.qualite, precisionDeclaree: s.precisionDeclaree, date: s.date, publieeLe: s.publieeLe, attribution: s.attribution, licence: s.licence,
     doi: s.doi, acces: s.distant ? ("a-la-demande" as const) : ("local" as const),
   };

@@ -37,7 +37,7 @@ const ETIQUETTE = "Données synthétiques — test seulement";
 const COUV = [[[[6.99, 46.99], [7.01, 46.99], [7.01, 47.01], [6.99, 47.01], [6.99, 46.99]]]];
 const source = (versionId, titre, pas) => ({
   versionId, cle: versionId, titre, produit: "MNT", niveau: "leve-local", etiquette: ETIQUETTE,
-  pas: { metres: pas, declare: { valeur: pas, unite: "m" } },
+  pas: { metres: pas, declare: { valeur: pas, unite: "m" } }, repere: { crs: "EPSG:4326", unite: "degre" },
   referenceVerticale: { statut: "declaree", code: "EPSG:5728", libelle: "Référence fictive de test", origine: "documentation", source: "fixture de test" },
   unite: "m", qualite: { etat: "conforme", rmsez: 0.08, p95: 0.15, n: 40 }, precisionDeclaree: { texte: "±0,1 m (fixture)", verticaleM: 0.1, source: "fixture" },
   date: "2026-01-15", publieeLe: "2026-11-01T09:00:00.000Z", attribution: "Fixture de test Fadi", licence: { nom: "Fixture de test", url: null },
@@ -721,6 +721,7 @@ const [fichierExport] = await Promise.all([page.waitForEvent("download"), export
 check("export : le fichier se télécharge sous son nom", fichierExport.suggestedFilename() === "relief.tif", fichierExport.suggestedFilename());
 exportEnEchec = true;
 await exportTerrain.locator("[data-gd-export-format]").selectOption("courbes-dxf");
+check("export : le système et l'unité du DXF se lisent avant de le préparer", /Système EPSG:4326, coordonnées en degrés, altitudes en mètres\. Un logiciel de dessin/.test(await exportTerrain.locator("[data-gd-export-repere]").innerText()));
 await exportTerrain.locator("[data-gd-export-preparer]").click();
 await exportTerrain.locator("[data-gd-export-etat='echec']").waitFor({ timeout: 15000 });
 check("export : un échec dit quoi changer", /équidistance plus petite/.test(await exportTerrain.locator("[data-gd-export-etat='echec']").innerText()) && exportsTerrain[0].equidistance === 0.25);

@@ -229,6 +229,8 @@ export interface SourceTerrainRecue {
   empreinte?: string | null;
   versionId: string; cle: string; titre: string; produit: ProduitTerrain; niveau: NiveauTerrain; etiquette: string | null;
   pas: { metres: number; declare: { valeur: number; unite: string } }; referenceVerticale: ReferenceVerticale; unite: "m";
+  /** Repère natif : celui des fichiers GeoTIFF et DXF exportés. */
+  repere?: { crs: string; unite: "degre" | "metre" };
   qualite: { etat: EtatQualite; rmsez: number | null; p95: number | null; n: number };
   precisionDeclaree: { texte: string; verticaleM: number | null; source: string } | null;
   date: string | null; publieeLe: string; attribution: string; licence: { nom: string; url: string | null };

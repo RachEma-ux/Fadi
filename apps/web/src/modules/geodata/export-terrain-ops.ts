@@ -34,6 +34,15 @@ export function tailleEmprise(e: EmpriseExport): string {
   return `Rectangle de ${m(longueurApprochee([[e[0], milieu], [e[2], milieu]]))} sur ${m(longueurApprochee([[e[0], e[1]], [e[0], e[3]]]))}`;
 }
 
+/** Système et unité du fichier : le GeoJSON est toujours en longitude et latitude, les autres gardent le repère du relief. */
+export function repereFichier(format: FormatExportTerrain, j: Pick<JeuTerrainRecu, "repere">): string | null {
+  if (format === "courbes-geojson") return "Système EPSG:4326, coordonnées en degrés, altitudes en mètres.";
+  if (!j.repere) return null;
+  if (j.repere.unite === "metre") return `Système ${j.repere.crs}, coordonnées et altitudes en mètres.`;
+  const phrase = `Système ${j.repere.crs}, coordonnées en degrés, altitudes en mètres.`;
+  return format === "courbes-dxf" ? `${phrase} Un logiciel de dessin n'y mesure pas des mètres en plan.` : phrase;
+}
+
 export function tailleFichier(octets: number): string {
   return octets >= 100_000 ? `Taille : ${nombreFr(octets / 1e6, 1)}\u00a0Mo` : `Taille : ${nombreFr(Math.max(1, octets / 1000), 0)}\u00a0ko`;
 }

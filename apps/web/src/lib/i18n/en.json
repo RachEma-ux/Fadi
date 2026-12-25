@@ -25058,5 +25058,8 @@
 "Nouvel essai automatique dans quelques secondes.": "Trying again automatically in a few seconds.",
 "Aucun nouvel essai automatique ici.": "No further automatic attempts here.",
 "Carte d'une couche OpenStreetMap : réessayer une lecture en échec": "OpenStreetMap layer card: retry a failed reading",
-"Revenir à la vue à plat (Alt+A)": "Back to the flat view (Alt+A)"
+"Revenir à la vue à plat (Alt+A)": "Back to the flat view (Alt+A)",
+"Système {0}, coordonnées et altitudes en mètres.": "{0} system, coordinates and elevations in metres.",
+"Système {0}, coordonnées en degrés, altitudes en mètres.": "{0} system, coordinates in degrees, elevations in metres.",
+"Système {0}, coordonnées en degrés, altitudes en mètres. Un logiciel de dessin n'y mesure pas des mètres en plan.": "{0} system, coordinates in degrees, elevations in metres. Drawing software will not measure plan distances in metres."
 }

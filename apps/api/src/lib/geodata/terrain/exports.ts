@@ -106,10 +106,10 @@ export async function demanderExport(c: PoolClient, versionId: string, demandeur
   return { id, equidistance: eq };
 }
 
-function metaCourbes(s: SourceTerrain, eq: number, crs: string): MetadonneesCourbes {
+function metaCourbes(s: SourceTerrain, eq: number, crs: string, unitePlan: MetadonneesCourbes["unitePlan"]): MetadonneesCourbes {
   const r = s.referenceVerticale;
   return {
-    source: s.titre, version: s.id, produit: s.produit, equidistance: eq, crs,
+    source: s.titre, version: s.id, produit: s.produit, equidistance: eq, crs, unitePlan,
     referenceVerticale: r.statut === "declaree" ? `${r.libelle}${r.code ? ` (${r.code})` : ""} — ${r.origine}` : "non précisée",
     licence: s.licence.nom, attribution: s.attribution, etiquette: s.etiquette,
     qualite: s.qualite.n ? `${s.qualite.etat}, RMSEz ${s.qualite.rmsez} m, P95 ${s.qualite.p95} m (n ${s.qualite.n})` : "non évaluée",
@@ -223,10 +223,10 @@ async function fabriquer(c: PoolClient, stockage: StockageTerrain, t: ExportPris
   const courbes = s.distant ? await courbesExportDistantes(c, s, t.emprise, eq, srid) : await courbesExport(c, s, t.emprise, eq, srid);
   if (!courbes.length) throw new ServiceRefuse(422, "aucune_courbe", MOTIFS_ECHEC_EXPORT["aucune-courbe"]);
   if (t.format === "courbes-geojson") {
-    await writeFile(stockage.chemin(`${dossier}/${nom}`), geojsonCourbes(courbes, metaCourbes(s, eq, "EPSG:4326 (WGS 84, longitude puis latitude)")));
+    await writeFile(stockage.chemin(`${dossier}/${nom}`), geojsonCourbes(courbes, metaCourbes(s, eq, "EPSG:4326 (WGS 84, longitude puis latitude)", "degre")));
     return nom;
   }
-  await writeFile(stockage.chemin(`${dossier}/${nom}`), dxfCourbes(courbes, metaCourbes(s, eq, `EPSG:${s.srid}`)));
+  await writeFile(stockage.chemin(`${dossier}/${nom}`), dxfCourbes(courbes, metaCourbes(s, eq, `EPSG:${s.srid}`, s.geographique ? "degre" : "metre")));
   return nom;
 }
 
