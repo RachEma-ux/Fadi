@@ -39,6 +39,42 @@ jobs:
     uses: ./.github/workflows/aiguillage-moyen.yml
     with:
       nombre: 2
+  # F7R-003 (liste des chemins validée le 25.12.2026) : une PR dont TOUS les fichiers sont des `.md` de la liste de
+  # scripts/ci/documentation-seule.mjs ne joue ni les tests API, ni les tranches e2e, ni la construction de l'image ;
+  # les agrégateurs `validate`, `e2e` et `image` refont alors la lecture eux-mêmes et ne sont verts que si elle
+  # confirme : jamais un job sauté compté comme réussi. La règle lue est celle de la BASE de la PR. Doute (liste
+  # illisible, base absente, règle absente de la base, chemin suspect, ci.yml ou la règle touchés) = CI complète.
+  # Un push sur main joue toujours tout.
+  nature-du-diff:
+    name: Nature du diff (documentation seule, F7R-003)
+    if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      documentation_seule: ${{ steps.nature.outputs.documentation_seule }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Lire le diff avec la règle de la base
+        id: nature
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # Tout échec (base illisible, règle absente de la base) = « non » : CI complète, jamais un rouge ici.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$GITHUB_BASE_REF" = main ] && git fetch --no-tags --depth=1 origin "$BASE_SHA" \
+             && git show "$BASE_SHA:scripts/ci/documentation-seule.mjs" > "$RUNNER_TEMP/regle-doc.mjs" 2>/dev/null; then
+            node "$RUNNER_TEMP/regle-doc.mjs" --base "$BASE_SHA" || echo "documentation_seule=non" >> "$GITHUB_OUTPUT"
+          else
+            echo "CI complète : push, PR vers une autre base que main, base illisible ou règle absente de la base."
+            echo "documentation_seule=non" >> "$GITHUB_OUTPUT"
+          fi
+
   # Recette Studio sur profil PostGIS neuf (#166, D-H) : sur chaque push dans `main` et sur toute PR qui touche Studio
   # (API, schéma init.sql, module web, modèle, recette, scripts de validation, ce fichier). Hors périmètre, le job
   # réussit sans exécuter la recette et le dit dans son résumé : il peut donc être un contrôle requis.
@@ -454,8 +490,9 @@ jobs:
   # son propre PostGIS : base jetable migrée puis attestée DB-3 avec la même clé et le même DB3_RUN_ID (une base par
   # service, aucune modification du registre des autorités). Dans une tranche, les fichiers restent en série.
   validate-api:
-    needs: reprise
-    if: ${{ !cancelled() && needs.reprise.outputs.reprendre != 'oui' && (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
+    needs: [reprise, nature-du-diff]
+    # F7R-003 : sautée seulement sur une PR de documentation seule vers main ; sortie vide (échec, push, nuit) ≠ « oui ».
+    if: ${{ !cancelled() && needs.reprise.outputs.reprendre != 'oui' && needs.nature-du-diff.outputs.documentation_seule != 'oui' && (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -563,24 +600,12 @@ jobs:
   # (rouge, annulée, sautée), si une tranche n'a pas de rapport, ou si les fichiers exécutés ne sont pas exactement la
   # liste vitest du dépôt (aucun manquant, aucun doublon) ; puis la règle DB-3 historique sur le rapport réuni.
   validate:
-    needs: [reprise, validate-noyau, validate-api]
+    needs: [reprise, validate-noyau, validate-api, nature-du-diff]
     if: ${{ always() && ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Noyau et toutes les tranches API ont réussi
-        env:
-          NOYAU: ${{ needs.validate-noyau.result }}
-          API: ${{ needs.validate-api.result }}
-          REPRISE: ${{ needs.reprise.outputs.reprendre }}
-          PASSAGE: ${{ needs.reprise.outputs.passage }}
-        run: |
-          if [ "$REPRISE" = oui ] && [ "$NOYAU" = skipped ] && [ "$API" = skipped ]; then
-            echo "Résultat repris de la CI de la PR : $PASSAGE" | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          echo "validate-noyau : $NOYAU ; validate-api : $API"
-          test "$NOYAU" = success && test "$API" = success
+      # Avant le verdict : la confirmation F7R-003 relit le diff (sans objet quand le résultat de la PR est repris sur main).
       - if: ${{ needs.reprise.outputs.reprendre != 'oui' }}
         uses: actions/checkout@v4
         with:
@@ -589,12 +614,42 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - if: ${{ needs.reprise.outputs.reprendre != 'oui' }}
+      - name: Noyau et toutes les tranches API ont réussi
+        id: verdict
+        env:
+          NOYAU: ${{ needs.validate-noyau.result }}
+          API: ${{ needs.validate-api.result }}
+          REPRISE: ${{ needs.reprise.outputs.reprendre }}
+          PASSAGE: ${{ needs.reprise.outputs.passage }}
+          DOC: ${{ needs.nature-du-diff.outputs.documentation_seule }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$REPRISE" = oui ] && [ "$NOYAU" = skipped ] && [ "$API" = skipped ]; then
+            echo "Résultat repris de la CI de la PR : $PASSAGE" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "mode=repris" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "validate-noyau : $NOYAU ; validate-api : $API"
+          if test "$NOYAU" = success && test "$API" = success; then echo "mode=complet" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # Seule autre exception : tests API non joués sur une PR de documentation seule vers main, confirmée ici (noyau
+          # toujours exigé). Une ligne par condition : sous bash -e, un échec au milieu d'une chaîne « && » n'arrête pas le script.
+          test "$NOYAU" = success
+          test "$API" = skipped
+          test "$DOC" = oui
+          test "$GITHUB_EVENT_NAME" = pull_request
+          test "$GITHUB_BASE_REF" = main
+          # F7R-003 : relu ici, de lui-même, avec la règle de la BASE de la PR (une PR ne juge jamais son propre diff) ;
+          # la sortie du job nature-du-diff ne suffit jamais à rendre ce contrôle vert.
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git show "$BASE_SHA:scripts/ci/documentation-seule.mjs" > "$RUNNER_TEMP/regle-doc.mjs"
+          node "$RUNNER_TEMP/regle-doc.mjs" --base "$BASE_SHA" --verifier
+          echo "mode=documentation" >> "$GITHUB_OUTPUT"
+      - if: ${{ steps.verdict.outputs.mode == 'complet' }}
         uses: actions/download-artifact@v4
         with:
           pattern: api-tranche-*
           path: ${{ runner.temp }}/tranches
-      - if: ${{ needs.reprise.outputs.reprendre != 'oui' }}
+      - if: ${{ steps.verdict.outputs.mode == 'complet' }}
         name: Tests API réunis — chaque fichier de la liste exécuté une fois, règle DB-3 sur l'ensemble
         run: |
           node scripts/ci/tranches-api.mjs fusionner "$RUNNER_TEMP/tranches" api-vitest.json
@@ -639,11 +694,12 @@ jobs:
   # complements et organisations.
   # Le job agrégé `e2e` garde le nom du contrôle requis.
   e2e-shard:
-    needs: reprise
+    needs: [reprise, nature-du-diff]
     name: e2e (${{ matrix.shard }})
     # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
     # Recette de nuit (workflow_call) : toutes les tranches, quel que soit l'événement de l'appelant.
-    if: ${{ !cancelled() && needs.reprise.outputs.reprendre != 'oui' && (inputs.recette_nuit || ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')))) }}
+    # F7R-003 : sautée seulement sur une PR de documentation seule vers main ; sortie vide (échec, push, nuit) ≠ « oui ».
+    if: ${{ !cancelled() && needs.reprise.outputs.reprendre != 'oui' && needs.nature-du-diff.outputs.documentation_seule != 'oui' && (inputs.recette_nuit || ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')))) }}
     # Playwright 1.56 ne prend pas en charge ubuntu-26.04 (nouvelle image de ubuntu-latest) : image fixée. Recette de
     # nuit : runner auto-hébergé lourd quand CI_RUNNER est posée (≈ 1,7 × plus lent, d'où le délai porté à 90 min),
     # sauf la tranche parcours : studio-g4.mjs y mesure des budgets de performance (DEC-13, INP ≤ 200 ms) que le
@@ -2970,13 +3026,15 @@ jobs:
   # Contrôle agrégé : garde le nom `e2e` attendu par la protection de branche ; vert seulement si toutes les tranches
   # ont réussi (une tranche échouée, annulée ou sautée alors que la condition est vraie le fait échouer).
   e2e:
-    needs: [reprise, e2e-shard]
+    needs: [reprise, e2e-shard, nature-du-diff]
     # Même condition que les tranches : sauté exactement quand elles le sont.
     if: ${{ always() && (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: Toutes les tranches e2e ont réussi
+        # F7R-003 : seule exception hors reprise, tranches non jouées sur une PR de documentation seule, confirmée ensuite.
+        if: ${{ !(needs.e2e-shard.result == 'skipped' && needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main') }}
         env:
           RESULT: ${{ needs.e2e-shard.result }}
           REPRISE: ${{ needs.reprise.outputs.reprendre }}
@@ -2988,10 +3046,29 @@ jobs:
           fi
           echo "tranches e2e : $RESULT"
           test "$RESULT" = "success"
+      # Les runners auto-hébergés n'ont pas node.
+      - uses: actions/setup-node@v4
+        if: ${{ needs.e2e-shard.result == 'skipped' && needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main' }}
+        with:
+          node-version: 22
+      - uses: actions/checkout@v4
+        if: ${{ needs.e2e-shard.result == 'skipped' && needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main' }}
+        with:
+          persist-credentials: false
+      - name: Documentation seule confirmée (F7R-003)
+        if: ${{ needs.e2e-shard.result == 'skipped' && needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # F7R-003 : relu ici, de lui-même, avec la règle de la BASE de la PR (une PR ne juge jamais son propre diff) ;
+          # la sortie du job nature-du-diff ne suffit jamais à rendre ce contrôle vert.
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git show "$BASE_SHA:scripts/ci/documentation-seule.mjs" > "$RUNNER_TEMP/regle-doc.mjs"
+          node "$RUNNER_TEMP/regle-doc.mjs" --base "$BASE_SHA" --verifier
 
   image:
     # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
-    needs: aiguillage
+    needs: [aiguillage, nature-du-diff]
     if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
     # Job moyen : runner choisi par l'aiguillage (fadi-lourd si libre), GitHub sinon.
     runs-on: ${{ needs.aiguillage.outputs.runner || 'ubuntu-latest' }}
@@ -3012,9 +3089,26 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
+      # F7R-003 : sur une PR de documentation seule, confirmée ici, l'image n'est pas construite ; main la construit.
+      - uses: actions/setup-node@v4
+        if: ${{ needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main' }}
+        with:
+          node-version: 22
+      - name: Documentation seule confirmée (F7R-003)
+        if: ${{ needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # F7R-003 : relu ici, de lui-même, avec la règle de la BASE de la PR (une PR ne juge jamais son propre diff) ;
+          # la sortie du job nature-du-diff ne suffit jamais à rendre ce contrôle vert.
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git show "$BASE_SHA:scripts/ci/documentation-seule.mjs" > "$RUNNER_TEMP/regle-doc.mjs"
+          node "$RUNNER_TEMP/regle-doc.mjs" --base "$BASE_SHA" --verifier
       - name: Construire l'image de production (Dockerfile)
+        if: ${{ !(needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main') }}
         run: docker build --build-arg FADI_COMMIT=${{ github.sha }} --build-arg FADI_BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ) -t fadi:ci .
       - name: Migrer (service à usage unique), refuser l'identifiant de migration dans l'API, démarrer le conteneur et sonder /health, /accueil, /projects, /version
+        if: ${{ !(needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main') }}
         run: |
           # D-7 : comme en production (docker-compose) — migration à usage unique avec le compte d'administration de la base
           # (MIGRATE_ONLY=1, s'arrête sans écouter), puis l'API en fadi_app sans l'identifiant de migration.
@@ -3083,7 +3177,8 @@ jobs:
           docker run --rm --entrypoint gdalinfo fadi-terrain:ci --version | tee /dev/stderr | grep -q "GDAL 3.6.2"
           docker run --rm fadi-terrain:ci --essai-gdal | tee /dev/stderr | grep -q "Essai GDAL réussi"
       - name: Journal du conteneur
-        if: always()
+        # F7R-003 : aucun conteneur sur une PR de documentation seule.
+        if: ${{ always() && !(needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main') }}
         run: |
           docker logs fadi 2>&1 | tail -n 50
           if [ "${{ job.status }}" != "success" ]; then echo "::error title=image-log::$(docker logs fadi 2>&1 | tail -n 20 | tr '\n' '|' | cut -c1-900)"; fi
