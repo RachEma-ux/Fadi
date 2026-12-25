@@ -228,11 +228,15 @@ async function client(browser, context, modele, options, profil) {
     page.on("pageerror", (e) => erreurs.push(e.message));
     page.on("request", (r) => { if (r.method() !== "GET") ecritures.push(r.url()); });
     await page.addInitScript((l) => localStorage.setItem("fadi.langue", l), profil.langue);
-    const [reponse] = await Promise.all([
+    await Promise.all([
       page.waitForResponse((r) => new URL(r.url()).pathname === "/consultation/api/" + lien.jeton),
       page.goto(BASE + "/consultation/" + lien.jeton),
     ]);
-    const lu = await reponse.text();
+    // Le service worker sert /consultation/api : le corps vu par la page n'est pas toujours lisible
+    // par Playwright. La même route est relue sans compte, depuis le même contexte anonyme.
+    const relue = await anonyme.request.get(BASE + "/consultation/api/" + lien.jeton);
+    assert.equal(relue.status(), 200);
+    const lu = await relue.text();
     assert.deepEqual(JSON.parse(lu).modele.annotations.pointsClient.map((p) => p.nom), ["Cloison du hall", "Derrière la cloison", "Dos de la cloison", "Bienvenue dans le hall", "Atelier du rez"]);
     for (const secret of [PRIVE.nom, PRIVE.texte, "Point écrit en visite", "pointsVisite"]) assert(!lu.includes(secret), "Absent de la réponse sans compte : " + secret);
     await page.locator("[data-consultation-visiter]").click();
