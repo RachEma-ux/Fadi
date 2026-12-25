@@ -120,7 +120,7 @@ test("la répétition DB-3 rejoue validate-api à l'identique, sur la seule bran
  * Aiguillage des jobs moyens joué pour de vrai, avec un faux `gh` qui sert un état des runs choisi (jq réel pour --jq).
  * Cas : lourds libres, GitHub saturé (attente bornée d'un lourd), lourds hors ligne, job long, recette, état illisible.
  */
-function aiguiller({ runs = [], jobs = {}, panne = false, nombre = 2 }) {
+function aiguiller({ runs = [], jobs = {}, panne = false, nombre = 2, debordement = false, evenement = "pull_request", reserves = 0 }) {
   const dossier = mkdtempSync(join(tmpdir(), "aiguillage-"));
   const bloc = job(lire(".github/workflows/aiguillage-moyen.yml"), "choisir");
   const run = bloc.slice(bloc.indexOf("        run: |\n") + "        run: |\n".length).split("\n").map((l) => l.slice(10)).join("\n");
@@ -135,7 +135,8 @@ else statut=$(sed -E 's|.*status=([a-z_]+).*|\\1|' <<< "$url"); jq -r --arg s "$
   writeFileSync(sortie, "");
   execFileSync("bash", ["-e", "-c", run], {
     env: { PATH: `${dossier}:${process.env.PATH}`, ACTIF: "true", CAPACITE: "2", NOMBRE: String(nombre), REPLI: "ubuntu-24.04",
-      SATURATION: "2", REPO: "o/d", GITHUB_OUTPUT: sortie, GITHUB_STEP_SUMMARY: "/dev/null" },
+      SATURATION: "2", REPO: "o/d", GITHUB_OUTPUT: sortie, GITHUB_STEP_SUMMARY: "/dev/null",
+      DEBORDEMENT: String(debordement), EVENEMENT: evenement, RESERVES: String(reserves) },
     stdio: ["ignore", process.env.DEBUG_AIG ? "inherit" : "ignore", process.env.DEBUG_AIG ? "inherit" : "ignore"],
   });
   return readFileSync(sortie, "utf8").trim();
@@ -167,6 +168,49 @@ test("aiguillage : lourds libres, puis GitHub saturé avec attente bornée, sino
   assert.equal(aiguiller({ runs: [{ id: 3, name: "Recette e2e de nuit", status: "in_progress" }], jobs: { 3: { jobs: [github("queued"), github("queued")] } } }), "runner=ubuntu-24.04");
   // État illisible : GitHub.
   assert.equal(aiguiller({ panne: true }), "runner=ubuntu-24.04");
+});
+
+test("débordement e2e : un lourd seulement pour une PR, GitHub saturé et deux lourds libres à l'instant", () => {
+  const pr = (jobs) => ({ runs: [{ id: 1, name: "CI", status: "in_progress" }], jobs: { 1: { jobs } } });
+  const sature = [github("queued"), github("queued")];
+  const d = (etat, o = {}) => aiguiller({ ...etat, debordement: true, ...o });
+  assert.equal(d(pr(sature)), "runner=fadi-lourd");
+  // GitHub non saturé : GitHub, même avec les lourds libres.
+  assert.equal(d(pr([github("queued")])), "runner=ubuntu-24.04");
+  assert.equal(d(pr([])), "runner=ubuntu-24.04");
+  // Lourd occupé (un seul libre pour deux tranches) : GitHub, jamais d'attente derrière un lourd.
+  assert.equal(d(pr([lourd("in_progress", 3), ...sature])), "runner=ubuntu-24.04");
+  assert.equal(d(pr([lourd("queued", 1), ...sature])), "runner=ubuntu-24.04");
+  // Lourd hors ligne (job en file sur un lourd depuis 12 min) : GitHub.
+  assert.equal(d({ runs: [{ id: 1, name: "CI", status: "in_progress" }, { id: 2, name: "CI", status: "queued" }],
+    jobs: { 1: { jobs: sature }, 2: { jobs: [lourd("queued", 12)] } } }, { nombre: 1 }), "runner=ubuntu-24.04");
+  // Lourds promis aux jobs moyens du même run : comptés occupés.
+  assert.equal(d(pr(sature), { reserves: 2 }), "runner=ubuntu-24.04");
+  // Push sur main, ou autre événement : GitHub.
+  assert.equal(d(pr(sature), { evenement: "push" }), "runner=ubuntu-24.04");
+  assert.equal(d(pr(sature), { evenement: "schedule" }), "runner=ubuntu-24.04");
+  // Répétition DB-3 ou recette de nuit sur les lourds : GitHub.
+  assert.equal(d({ runs: [{ id: 1, name: "CI", status: "in_progress" }, { id: 2, name: "Répétition DB-3", status: "in_progress" }],
+    jobs: { 1: { jobs: sature }, 2: { jobs: [lourd("in_progress", 2)] } } }), "runner=ubuntu-24.04");
+  assert.equal(d({ runs: [{ id: 3, name: "Recette e2e de nuit", status: "queued" }], jobs: { 3: { jobs: sature } } }), "runner=ubuntu-24.04");
+  // Aiguillage en échec : GitHub.
+  assert.equal(d({ panne: true }), "runner=ubuntu-24.04");
+});
+
+test("débordement e2e : seulement p2-b et planche-b, seulement les PR, base sans fsync sur lourd", () => {
+  const ci = lire(".github/workflows/ci.yml");
+  const aig = job(ci, "aiguillage-e2e");
+  assert.match(aig, /\n {4}needs: aiguillage\n/);
+  assert.match(aig, /\n {4}if: \$\{\{ !cancelled\(\) && github\.event_name == 'pull_request' \}\}\n/);
+  assert.match(aig, /\n {6}debordement: true\n/);
+  assert.match(aig, /\n {6}reserves: \$\{\{ needs\.aiguillage\.outputs\.runner == 'fadi-lourd' && 2 \|\| 0 \}\}\n/);
+  const shard = job(ci, "e2e-shard");
+  assert.match(shard, /\n {4}needs: \[reprise, nature-du-diff, aiguillage-e2e\]\n/);
+  assert.match(shard, /\n {4}if: \$\{\{ !cancelled\(\) && /, "un aiguillage en échec ne saute jamais les tranches");
+  const runsOn = shard.match(/\n {4}runs-on: (.*)\n/)[1];
+  assert.equal(runsOn, "${{ inputs.recette_nuit && vars.CI_RUNNER && matrix.shard != 'parcours' && 'fadi-lourd' || ((matrix.shard == 'p2-b' || matrix.shard == 'planche-b') && needs.aiguillage-e2e.outputs.runner) || 'ubuntu-24.04' }}");
+  assert.equal([...runsOn.matchAll(/matrix\.shard == '([a-z0-9-]+)'/g)].map((m) => m[1]).join(","), "p2-b,planche-b");
+  assert.match(shard, /- name: PostgreSQL sans fsync \(recette de nuit\)\n {8}if: \$\{\{ inputs\.recette_nuit \|\| runner\.environment == 'self-hosted' \}\}\n/);
 });
 
 test("relevé des essais rouges : essais, fichier rouge sans essai, rapport absent", async () => {

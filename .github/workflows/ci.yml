@@ -39,6 +39,21 @@ jobs:
     uses: ./.github/workflows/aiguillage-moyen.yml
     with:
       nombre: 2
+  # Débordement des tranches e2e (Roch, 25.12.2026) : p2-b et planche-b, seules tranches qui restent sous la plus longue
+  # tranche GitHub (geodata, ≈ 28 min) une fois sur un lourd (recette de nuit sans fsync : 19,6 et 25,5 min) et vertes deux
+  # nuits de suite, vont sur un lourd pour une PR quand GitHub est saturé et que deux lourds sont libres à l'instant, en
+  # plus de ceux promis aux jobs moyens. Main, fork, lourd occupé ou hors ligne, aiguillage en échec : GitHub.
+  # Une tranche rouge sur lourd sort de cette liste (et de son essai, scripts/ci/runners-occupes.test.mjs).
+  aiguillage-e2e:
+    needs: aiguillage
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    permissions:
+      actions: read
+    uses: ./.github/workflows/aiguillage-moyen.yml
+    with:
+      nombre: 2
+      debordement: true
+      reserves: ${{ needs.aiguillage.outputs.runner == 'fadi-lourd' && 2 || 0 }}
   # F7R-003 (liste des chemins validée le 25.12.2026) : une PR dont TOUS les fichiers sont des `.md` de la liste de
   # scripts/ci/documentation-seule.mjs ne joue ni les tests API, ni les tranches e2e, ni la construction de l'image ;
   # les agrégateurs `validate`, `e2e` et `image` refont alors la lecture eux-mêmes et ne sont verts que si elle
@@ -742,7 +757,7 @@ jobs:
   # complements et organisations.
   # Le job agrégé `e2e` garde le nom du contrôle requis.
   e2e-shard:
-    needs: [reprise, nature-du-diff]
+    needs: [reprise, nature-du-diff, aiguillage-e2e]
     name: e2e (${{ matrix.shard }})
     # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
     # Recette de nuit (workflow_call) : toutes les tranches, quel que soit l'événement de l'appelant.
@@ -752,7 +767,7 @@ jobs:
     # nuit : runner auto-hébergé lourd quand CI_RUNNER est posée (≈ 1,7 × plus lent, d'où le délai porté à 90 min),
     # sauf la tranche parcours : studio-g4.mjs y mesure des budgets de performance (DEC-13, INP ≤ 200 ms) que le
     # processeur du runner lourd ne tient pas (INP p75 froid 160-240 ms contre 40-96 ms chez GitHub, 22.12, E-16).
-    runs-on: ${{ inputs.recette_nuit && vars.CI_RUNNER && matrix.shard != 'parcours' && 'fadi-lourd' || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.recette_nuit && vars.CI_RUNNER && matrix.shard != 'parcours' && 'fadi-lourd' || ((matrix.shard == 'p2-b' || matrix.shard == 'planche-b') && needs.aiguillage-e2e.outputs.runner) || 'ubuntu-24.04' }}
     timeout-minutes: ${{ inputs.recette_nuit && 90 || 40 }}
     strategy:
       fail-fast: false
@@ -888,8 +903,9 @@ jobs:
       - run: npm run db:migrate
       # Recette de nuit seulement : base jetable sans fsync ni validation synchrone (fsync ≈ 17 ms sur le disque du
       # runner lourd). ALTER SYSTEM survit au redémarrage de PostgreSQL de la recette de persistance Studio.
+      # Aussi pour une tranche débordée sur un lourd (même disque lent) : base jetable dans les deux cas.
       - name: PostgreSQL sans fsync (recette de nuit)
-        if: ${{ inputs.recette_nuit }}
+        if: ${{ inputs.recette_nuit || runner.environment == 'self-hosted' }}
         run: |
           pg=$(docker ps -q --filter "ancestor=postgis/postgis:16-3.4")
           docker exec "$pg" psql -v ON_ERROR_STOP=1 -U fadi -d fadi_e2e \

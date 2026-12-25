@@ -13,6 +13,16 @@ on:
         description: Nombre de jobs moyens à placer ensemble
         type: number
         default: 1
+      debordement:
+        description: >-
+          Débordement de tranches e2e de PR (25.12.2026) : un lourd seulement pour une PR, GitHub saturé et assez de lourds
+          libres à l'instant (jamais d'attente), aucun lourd bloqué ; sinon GitHub.
+        type: boolean
+        default: false
+      reserves:
+        description: Lourds déjà promis par un autre aiguillage du même run, comptés comme occupés
+        type: number
+        default: 0
       github:
         description: Runner GitHub de repli
         type: string
@@ -45,6 +55,9 @@ jobs:
           NOMBRE: ${{ inputs.nombre }}
           # Jobs GitHub en file à partir desquels GitHub est tenu pour saturé.
           SATURATION: ${{ vars.CI_SATURATION_GITHUB || '2' }}
+          DEBORDEMENT: ${{ inputs.debordement }}
+          RESERVES: ${{ inputs.reserves }}
+          EVENEMENT: ${{ github.event_name }}
           REPLI: ${{ inputs.github }}
         run: |
           choix="$REPLI"
@@ -84,8 +97,16 @@ jobs:
             }
             if etat=$(compter); then
               read -r occupes bloques longs file_github <<< "$etat"
+              occupes=$((occupes + ${RESERVES:-0}))
               echo "runners lourds : $occupes occupé(s) sur $CAPACITE ($bloques bloqué(s), $longs long(s)) ; $file_github job(s) GitHub en file ; $NOMBRE job(s) à placer"
-              if [ $((CAPACITE - occupes)) -ge "$NOMBRE" ]; then
+              if [ "$DEBORDEMENT" = true ]; then
+                # Débordement : PR seulement, GitHub saturé, lourds libres à l'instant, aucun lourd bloqué (hors ligne).
+                if [ "$EVENEMENT" = pull_request ] && [ "$file_github" -ge "$SATURATION" ] && [ "$bloques" -eq 0 ] \
+                   && [ $((CAPACITE - occupes)) -ge "$NOMBRE" ]; then
+                  choix=fadi-lourd
+                  echo "GitHub saturé, lourds libres : tranches débordées sur les lourds."
+                fi
+              elif [ $((CAPACITE - occupes)) -ge "$NOMBRE" ]; then
                 choix=fadi-lourd
               # GitHub saturé (relevé du 25.12.2026 : Studio V1 et image de #941 en file 15 min chez GitHub pendant que
               # les lourds se libéraient) : le job attend un lourd plutôt que GitHub, attente bornée à une vague de jobs
