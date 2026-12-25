@@ -37,6 +37,12 @@ describe("Lecture STEP du Sandbox", () => {
     expect(dimensions).toEqual([1, 2, 3]);
   }, 30_000); // Le noyau exact se charge deux fois : ici et dans le travailleur.
 
+  it("un lecteur lent est à refaire, jamais « trop lourd » ; seule sa mémoire dit un fichier trop lourd", async () => {
+    const step = texte("FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));"), signal = new AbortController().signal;
+    expect(await lireStepSandbox(step, signal, { delai: 1 })).toEqual({ ok: false, code: "step_indisponible" });
+    expect(await lireStepSandbox(step, signal, { memoireMo: { objets: 512, processus: 40 } })).toEqual({ ok: false, code: "step_limite" });
+  }, 30_000);
+
   it("refuse avant le calcul un fichier IFC et libère une requête déjà annulée", async () => {
     const signal = new AbortController();
     expect(await lireStepSandbox(texte("FILE_SCHEMA(('IFC4'));"), signal.signal)).toEqual({ ok: false, code: "step_fichier" });

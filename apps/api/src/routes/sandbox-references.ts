@@ -122,6 +122,7 @@ async function repondreScene(res: Response, octets: Buffer, depart: AbortSignal,
   if (depart.aborted) return;
   if (resultat.ok) return void res.type("application/json").send(resultat.contenu);
   const statut = { step_fichier: 422, step_unite: 422, step_solides: 422, step_limite: 413, step_indisponible: 503 }[resultat.code];
+  if (statut === 503) res.setHeader("Retry-After", "5");
   res.status(statut).json({ error: resultat.code });
 }
 

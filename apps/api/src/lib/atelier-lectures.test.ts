@@ -61,7 +61,7 @@ describe("lectures de l'Atelier à part", () => {
     let tours = 0;
     const horloge = setInterval(() => { tours += 1; }, 5);
     const lourd = octets("1 2 3\n".repeat(3_000_000));
-    expect(await lireAPart<"nuage">(lourd, { genre: "nuage", nom: "a.xyz", plafond: 100 }, { delai: 400 })).toMatchObject({ statut: 413, message: expect.stringMatching(/trop de temps ou de mémoire/) });
+    expect(await lireAPart<"nuage">(lourd, { genre: "nuage", nom: "a.xyz", plafond: 100 }, { delai: 400 })).toMatchObject({ statut: 503, message: expect.stringMatching(/pas fini à temps.*Réessayez/) });
     expect(tours).toBeGreaterThan(20);
     clearInterval(horloge);
     expect(await lireAPart<"nuage">(octets("1 2 3"), { genre: "nuage", nom: "a.xyz", plafond: 100 })).toMatchObject({ statut: 200 });
@@ -142,7 +142,7 @@ describe("lectures de l'Atelier à part", () => {
     const n = 1000, bande = `#40=IFCCARTESIANPOINTLIST3D((${Array.from({ length: n + 2 }, (_, i) => `(${i}.,${i % 2}.,${i % 3}.)`).join(",")}));\n#41=IFCTRIANGULATEDFACESET(#40,$,.F.,(${Array.from({ length: n }, (_, i) => `(${i + 1},${i + 2},${i + 3})`).join(",")}),$);\n`;
     const lourd = octets(new TextDecoder().decode(IFC).replace("(#21));", `(${Array(900).fill("#41").join(",")}));`).replace("#30=", `${bande}#30=`));
     for (const memoireMo of [{ objets: 80, processus: 4096 }, { objets: 512, processus: 40 }]) {
-      expect(await lireAPart<"ifc">(lourd, { genre: "ifc" }, { memoireMo })).toMatchObject({ statut: 413, message: expect.stringMatching(/trop de temps ou de mémoire/) });
+      expect(await lireAPart<"ifc">(lourd, { genre: "ifc" }, { memoireMo })).toMatchObject({ statut: 413, message: expect.stringMatching(/trop de mémoire/) });
     }
     expect(await lireAPart<"ifc">(lourd, { genre: "ifc" })).toMatchObject({ statut: 200 });
   }, 60_000);

@@ -836,7 +836,7 @@
 "Le STEP dépasse la limite de lecture. Utilisez un fichier plus léger.": "The STEP file exceeds the reading limit. Use a smaller file.",
 "Le STEP ne contient aucun solide exploitable.": "The STEP file contains no usable solid.",
 "Le serveur lit déjà un STEP. Réessayez dans un instant.": "The server is already reading a STEP file. Try again shortly.",
-"La lecture STEP est temporairement indisponible.": "STEP reading is temporarily unavailable.",
+"Le serveur n’a pas pu lire ce STEP. Réessayez dans un instant.": "The server could not read this STEP file. Try again shortly.",
 "Connectez-vous pour lire un STEP.": "Sign in to read a STEP file.",
 "Le fichier STEP est introuvable.": "The STEP file could not be found.",
 "La lecture STEP a été interrompue par le réseau.": "A network problem interrupted STEP reading.",
@@ -4563,7 +4563,7 @@
 "Fichier IFC refusé : il contient plus de {0} objets. Exportez-le en plusieurs parties.": "IFC file refused: it contains more than {0} objects. Export it in several parts.",
 "Fichier IFC refusé : un même élément porte plus de {0} ouvertures. Exportez-le en plusieurs éléments, ou sans ces ouvertures.": "IFC file refused: a single element has more than {0} openings. Export it as several elements, or without these openings.",
 "Fichier IFC refusé : ses éléments sont imbriqués au-delà des bornes de lecture. Exportez-le à nouveau sans objets imbriqués.": "IFC file refused: its elements are nested beyond the reading limits. Export it again without nested objects.",
-"Ce fichier demande trop de temps ou de mémoire pour être lu. Exportez-le en plusieurs parties, ou avec une géométrie simplifiée.": "This file takes too much time or memory to read. Export it in several parts, or with simplified geometry.",
+"Ce fichier demande trop de mémoire pour être lu. Exportez-le en plusieurs parties, ou avec une géométrie simplifiée.": "This file takes too much memory to read. Export it in several parts, or with simplified geometry.",
 "La lecture de ce fichier n'a pas pu se faire. Réessayez dans un instant.": "This file could not be read. Try again shortly.",
 "Un autre fichier est en cours de lecture. Réessayez dans un instant.": "Another file is being read. Try again shortly.",
 "Fichier STEP illisible : {0}": "Unreadable STEP file: {0}",
@@ -20957,5 +20957,6 @@
   "Ce dessin est trop lourd pour être gardé sur le compte.": "This drawing is too large to be kept on the account.",
   "Ce dessin est trop lourd pour être partagé.": "This drawing is too large to be shared.",
   "Ce dessin est trop lourd pour une session de dessin.": "This drawing is too large for a drawing session.",
-  "Ce projet a été supprimé pendant la copie. Rien n'a été copié.": "This project was deleted during the copy. Nothing was copied."
+  "Ce projet a été supprimé pendant la copie. Rien n'a été copié.": "This project was deleted during the copy. Nothing was copied.",
+"La lecture de ce fichier n'a pas fini à temps. Réessayez dans un instant ; si cela se répète, exportez-le en plusieurs parties.": "This file was not read in time. Try again shortly; if it happens again, export it in several parts."
 }

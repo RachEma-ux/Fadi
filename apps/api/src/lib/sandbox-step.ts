@@ -1,4 +1,4 @@
-import { executerAPart } from "./lecture-a-part.js";
+import { executerAPart, type TravailAPart } from "./lecture-a-part.js";
 
 export type RefusLectureStep = "step_fichier" | "step_unite" | "step_limite" | "step_solides" | "step_indisponible";
 
@@ -30,7 +30,7 @@ export function formatEnteteStep(octets: Buffer): "step" | "ifc" | null {
 }
 
 /** Le lecteur OCCT est arrêté à son délai sans interrompre le traitement des autres requêtes HTTP. */
-export async function lireStepSandbox(octets: Buffer, signal: AbortSignal): Promise<ResultatLectureStep> {
+export async function lireStepSandbox(octets: Buffer, signal: AbortSignal, bornes: Pick<TravailAPart, "delai" | "memoireMo"> = {}): Promise<ResultatLectureStep> {
   if (signal.aborted) return { ok: false, code: "step_indisponible" };
   if (formatEnteteStep(octets) !== "step") return { ok: false, code: "step_fichier" };
   const issue = await executerAPart<ResultatLectureStep>({
@@ -38,6 +38,9 @@ export async function lireStepSandbox(octets: Buffer, signal: AbortSignal): Prom
     production: new URL("./sandbox-step.worker.js", import.meta.url),
     octets,
     signal,
+    ...bornes,
   });
-  return issue.etat === "lue" ? issue.reponse : { ok: false, code: issue.etat === "interrompue" ? "step_limite" : "step_indisponible" };
+  if (issue.etat === "lue") return issue.reponse;
+  // Seule sa propre mémoire dit un fichier trop lourd ; un délai passé ou un lecteur arrêté du dehors, la demande est à refaire.
+  return { ok: false, code: issue.etat === "interrompue" && issue.cause === "memoire" ? "step_limite" : "step_indisponible" };
 }

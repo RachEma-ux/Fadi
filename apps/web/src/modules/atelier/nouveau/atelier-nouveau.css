@@ -647,6 +647,10 @@
 .atelier-n-erreur {
   color: #a33a2b;
 }
+/* Un refus se lit en entier, sur téléphone aussi. */
+.etat-erreur {
+  white-space: normal;
+}
 .atelier-n-onglets {
   display: none;
 }

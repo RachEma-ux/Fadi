@@ -352,6 +352,7 @@ const toujoursAdmis = async (req: Request, res: Response, { signal }: ImportRecu
 /** Refus d'une lecture, avec sa phrase. */
 const lectureRefusee = (res: Response, r: { readonly statut: number; readonly message: string }) => {
   if (res.headersSent || res.destroyed) return; // le client est parti
+  if (r.statut === 503) res.setHeader("Retry-After", "5");
   if (r.statut === 400) invalide(res, r.message, "fichier");
   else res.status(r.statut).json({ erreur: r.statut === 413 ? "fichier-trop-lourd" : "lecture-indisponible", message: r.message });
 };
