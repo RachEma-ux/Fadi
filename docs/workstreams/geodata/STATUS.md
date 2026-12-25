@@ -11,6 +11,11 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **Occupation du sol à 10 m autour d'une zone (25 décembre 2026)** — la fiche E17 lit les tuiles d'origine ESA WorldCover
+  2021 par fenêtre, à travers `terrain-distant` (liste fermée, budget, cache existants), avec licence, millésime, tuiles,
+  empreinte et nombre de cellules. L'édition publiée garde les droits et la légende. Source muette : « non évalué », sans
+  repli. **Vérifié localement** : vraie source et base jetable, voir HANDOFF. **Non joué ici** : DB-3 et recettes (CI).
+
 - **Droit « calcul » sur la valeur d'une grille, GWS-439 (25 décembre 2026)** — la valeur au point d'une couche raster n'est
   lue que si les droits de sa version autorisent le calcul (option A de TER-D15). La couche reste affichée, et sa valeur est
   « non évaluée » avec ce motif, jamais confondue avec une cellule vide. Toutes les fiches de grilles livrées déclarent ce

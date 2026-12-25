@@ -12,22 +12,26 @@
  */
 import { DALLE, type AcquisitionDistante } from "./catalogue.js";
 
-/** Nom de la dalle 1° × 1° qui contient le point (coin sud-ouest), p. ex. (−7,1 ; 33,5) → N33W008. */
-export function nomDalle(lon: number, lat: number): string {
+/** Côté d'une dalle, en degrés (1 pour les reliefs, 3 pour l'occupation du sol). */
+const coteDalle = (a: AcquisitionDistante): 1 | 3 => (a.dalles === "3deg" ? 3 : 1);
+
+/** Nom de la dalle qui contient le point (coin sud-ouest), p. ex. (−7,1 ; 33,5) → N33W008 pour des dalles de 1°. */
+export function nomDalle(lon: number, lat: number, cote: 1 | 3 = 1): string {
   if (!(Number.isFinite(lon) && Number.isFinite(lat)) || lon < -180 || lon > 180 || lat < -90 || lat > 90) throw new Error("Coordonnées WGS 84 hors limites.");
-  const la = Math.min(89, Math.floor(lat));
-  const lo = Math.min(179, Math.floor(lon));
+  const la = Math.min(90 - cote, Math.floor(lat / cote) * cote);
+  const lo = Math.min(180 - cote, Math.floor(lon / cote) * cote);
   return `${la < 0 ? "S" : "N"}${String(Math.abs(la)).padStart(2, "0")}${lo < 0 ? "W" : "E"}${String(Math.abs(lo)).padStart(3, "0")}`;
 }
 
 /** Emprise [ouest, sud, est, nord] d'une dalle « N33W008 ». */
-export function empriseDalle(nom: string): [number, number, number, number] {
+export function empriseDalle(nom: string, cote: 1 | 3 = 1): [number, number, number, number] {
   const m = DALLE.exec(nom);
   if (!m) throw new Error(`Dalle invalide : ${nom}`);
   const lat = (m[1] === "S" ? -1 : 1) * Number(m[2]);
   const lon = (m[3] === "W" ? -1 : 1) * Number(m[4]);
-  if (lat < -90 || lat > 89 || lon < -180 || lon > 179) throw new Error(`Dalle hors limites : ${nom}`);
-  return [lon, lat, lon + 1, lat + 1];
+  if (lat < -90 || lat > 90 - cote || lon < -180 || lon > 180 - cote) throw new Error(`Dalle hors limites : ${nom}`);
+  if (lat % cote || lon % cote) throw new Error(`Dalle hors de la grille de ${cote}° : ${nom}`);
+  return [lon, lat, lon + cote, lat + cote];
 }
 
 const dansEmprise = (a: AcquisitionDistante, o: number, s: number, e: number, n: number) => e > a.emprise.ouest && o < a.emprise.est && n > a.emprise.sud && s < a.emprise.nord;
@@ -39,9 +43,10 @@ const dansEmprise = (a: AcquisitionDistante, o: number, s: number, e: number, n:
 export function adresseDistante(a: AcquisitionDistante, dalle: string | null): string | null {
   if (a.dalles === null) return dalle === null ? a.modele : null;
   if (dalle === null) return null;
-  const [o, s, e, n] = empriseDalle(dalle);
-  if (!dansEmprise(a, o, s, e, n)) return null;
-  const m = DALLE.exec(dalle)!;
+  const cote = coteDalle(a), m = DALLE.exec(dalle);
+  if (m && (Number(m[2]) % cote || Number(m[4]) % cote)) return null;
+  const [o, s, e, n] = empriseDalle(dalle, cote);
+  if (!m || !dansEmprise(a, o, s, e, n)) return null;
   return a.modele.replaceAll("{lat}", `${m[1]}${m[2]}`).replaceAll("{lon}", `${m[3]}${m[4]}`);
 }
 
@@ -51,10 +56,11 @@ export function dallesEmprise(a: AcquisitionDistante, emprise: readonly [number,
   if (!(e > o && n > s)) return [];
   if (a.dalles === null) return [null];
   const noms: string[] = [];
-  for (let la = Math.floor(s); la < Math.ceil(n); la++) {
-    for (let lo = Math.floor(o); lo < Math.ceil(e); lo++) {
-      if (la < -90 || la > 89 || lo < -180 || lo > 179) continue;
-      noms.push(nomDalle(lo + 0.5, la + 0.5));
+  const cote = coteDalle(a);
+  for (let la = Math.floor(s / cote) * cote; la < n; la += cote) {
+    for (let lo = Math.floor(o / cote) * cote; lo < e; lo += cote) {
+      if (la < -90 || la > 90 - cote || lo < -180 || lo > 180 - cote) continue;
+      noms.push(nomDalle(lo + cote / 2, la + cote / 2, cote));
       if (noms.length > max) throw new Error(`Emprise de plus de ${max} dalles distantes : au-delà du budget d'une requête.`);
     }
   }

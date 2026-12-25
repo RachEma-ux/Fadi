@@ -1,5 +1,6 @@
 // Fond mondial à la demande (TER-09) : adresses fermées, dalles, plages, LRU, budget, fiches distantes. Logique pure.
 import { describe, expect, it } from "vitest";
+import { fenetreOccupation, OCCUPATION_DISTANTE } from "../occupation-distante.js";
 import { validerDeclarationTerrain, type AcquisitionDistante } from "./catalogue.js";
 import {
   adresseAutorisee, adresseDistante, blocsDePlage, CompteurBudget, dallesEmprise, empriseDalle, grilleMosaique, latitudeMercator, lireContentRange, lirePlage,
@@ -39,6 +40,35 @@ describe("dalles 1° × 1°", () => {
     expect(dallesEmprise(GEDTM, [8, 47, 8.1, 47.1], 4)).toEqual([null]);
     expect(dallesEmprise(GEDTM, [8, 86, 8.1, 87], 4)).toEqual([]);
     expect(() => dallesEmprise(GLO, [0, 0, 10, 10], 16)).toThrow(/budget/);
+  });
+});
+
+describe("occupation du sol à 10 m : dalles de 3° × 3°", () => {
+  const acq = OCCUPATION_DISTANTE.acquisition;
+  it("nomme la dalle, construit son adresse et refuse une dalle hors de la grille de 3°", () => {
+    expect(nomDalle(-7.6, 33.5, 3)).toBe("N33W009");
+    expect(nomDalle(-58.4, -34.6, 3)).toBe("S36W060");
+    expect(empriseDalle("N33W009", 3)).toEqual([-9, 33, -6, 36]);
+    expect(() => empriseDalle("N34W009", 3)).toThrow(/grille de 3°/);
+    const url = adresseDistante(acq, "N33W009")!;
+    expect(url).toBe("https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N33W009_Map.tif");
+    expect(adresseAutorisee([OCCUPATION_DISTANTE], url)).toEqual({ cle: OCCUPATION_DISTANTE.cle, dalle: "N33W009" });
+    expect(adresseDistante(acq, "N34W009")).toBeNull();
+    expect(adresseAutorisee([OCCUPATION_DISTANTE], url.replace("N33", "N34"))).toBeNull();
+    expect(adresseAutorisee(SOURCES, url)).toBeNull();
+    expect(dallesEmprise(acq, [-6.01, 32.99, -5.99, 33.01], 4)).toEqual(["N30W009", "N30W006", "N33W009", "N33W006"]);
+    expect(dallesEmprise(acq, [-9, 33, -6, 36], 4)).toEqual(["N33W009"]);
+  });
+
+  it("couvre une emprise par les cellules entières de la grille du producteur", () => {
+    expect(fenetreOccupation([-9, 35.9, -8.9, 36])).toEqual({ col0: 171 * 12_000, lig0: 54 * 12_000, largeur: 1200, hauteur: 1200 });
+    const f = fenetreOccupation([-7.62001, 33.57, -7.62, 33.57001]);
+    expect([f.largeur, f.hauteur].every((x) => x >= 1 && x <= 2)).toBe(true);
+  });
+
+  it("n'est jamais admise comme fiche de terrain", () => {
+    const r = validerDeclarationTerrain({ acquisition: acq });
+    expect(!r.ok && r.erreurs.some((e) => e.startsWith("acquisition.dalles"))).toBe(true);
   });
 });
 

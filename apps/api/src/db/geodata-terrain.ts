@@ -36,7 +36,7 @@ import { join } from "node:path";
 import { Pool } from "pg";
 import { connexionPerdue, optionsPoolTravailleur, surveillerPool } from "./pool-options.js";
 import { avecConnexion, boucleTravailleur } from "../lib/boucle-travailleur.js";
-import { LIBELLES_ETATS_TERRAIN, LIMITES_PLAN, LIMITES_TERRAIN, type EtatTerrain } from "@parcours/geodata-model";
+import { LIBELLES_ETATS_TERRAIN, LIMITES_PLAN, LIMITES_TERRAIN, OCCUPATION_DISTANTE, type EtatTerrain } from "@parcours/geodata-model";
 import { dossierFiches, fichesLivrees, lireFiche } from "../lib/geodata/terrain/fiches.js";
 import { StockageTerrain } from "../lib/geodata/terrain/stockage.js";
 import { importerTerrain, importerTerrainDistant, leverQuarantaine } from "../lib/geodata/terrain/import.js";
@@ -106,7 +106,8 @@ async function principal(): Promise<void> {
   if (process.argv.includes("--distant-serveur")) {
     // Service terrain-distant (TER-09) : seul à sortir vers Internet, vers les seules adresses des fiches livrées ; aucune base.
     const st = stockage();
-    const sources = sourcesDistantes(fichesLivrees().map((n) => lireFiche(n, true)));
+    // L'occupation du sol à 10 m passe par le même service : même liste fermée, même budget, même cache.
+    const sources = [...sourcesDistantes(fichesLivrees().map((n) => lireFiche(n, true))), OCCUPATION_DISTANTE];
     const nombreEnv = (nom: string, defaut: number, min: number, max: number) => {
       const v = process.env[nom];
       if (v === undefined || v === "") return defaut;

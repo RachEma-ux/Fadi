@@ -22829,5 +22829,7 @@
   "Chaque cellule porte la classe majoritaire de la carte d’origine (déclaré par la fiche de source) : une surface plus petite qu’une cellule n’y apparaît pas.": "Each cell carries the majority class of the original map (declared by the source record): an area smaller than a cell does not appear.",
   "sur {0} cellules de {1}″, environ {2} m": "over {0} cells of {1}″, about {2} m",
   "sur {0} cellules de {1}″, environ {2} km": "over {0} cells of {1}″, about {2} km",
-  "sur {0} cellules de {1}″": "over {0} cells of {1}″"
+  "sur {0} cellules de {1}″": "over {0} cells of {1}″",
+  "La source de l’occupation du sol à 10 m n’a pas répondu. Rouvrez la fiche dans un instant.": "The 10 m land cover source did not answer. Reopen the sheet in a moment.",
+  "La source de l’occupation du sol à 10 m a changé : ses valeurs sont refusées.": "The 10 m land cover source has changed: its values are refused."
 }
