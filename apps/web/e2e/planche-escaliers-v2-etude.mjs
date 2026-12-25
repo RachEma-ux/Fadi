@@ -103,8 +103,10 @@ export async function verifierEtudeEscalierV2({ page }) {
     const vueHote = await etat().catch(() => null);
     const aperçu = await page.evaluate(() => window.fadiPlanche?.apercuEscalier()).catch(() => null);
     const dialogueRestant = await dialogue.getAttribute("aria-label", { timeout: 1000 }).catch(() => null);
+    // Motif affiché par la fenêtre restée ouverte : sans lui, une saisie refusée ressemble à un aperçu qui ne vient pas.
+    const motif = await page.evaluate(() => document.querySelector("[data-planche-saisie-erreur]")?.textContent ?? null).catch(() => null);
     throw new Error(JSON.stringify({
-      reçu: recu, dialogue: dialogueRestant, aperçu,
+      reçu: recu, dialogue: dialogueRestant, motif, aperçu,
       historiqueAvant: avant.pas, historiqueAprès: vueHote?.pas,
       nouvellesOccurrences: vueHote?.occurrences.filter((id) => !avant.occurrences.includes(id)),
       nouvellesÉtudes: vueHote?.etudes.filter((e) => !avant.etudes.some((a) => a.id === e.id)).map((e) => e.id),

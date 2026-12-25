@@ -1,6 +1,6 @@
 # Organisations, participation et revue externe — Statut
 
-Mis à jour : 2026-10-25 (UTC).
+Mis à jour : 2026-12-25 (UTC).
 
 ## État
 
@@ -10,6 +10,8 @@ appliquées et lot OP-PONT (retrait du pont) lancé : décision OP-4 du 2026-10-
 2026-10-25 (OP-5, 🛑 final franchi)** ; rien n'est déployé (accord explicite requis). Lot OP-PONT fusionné dans `main`.
 Lot **OP-AUTOCONTROLE** (OP-6, séparation des responsabilités) : **Implémenté**, vérifié en local, DB-3 et CI à passer,
 non accepté.
+2026-12-25 : précision de l'auto-contrôle (dossiers qui comptent comme approbation, `lot-autocontrole.md` § 1),
+essais ciblés verts en local ; DB-3 et CI à passer sur sa PR.
 
 ## Faits vérifiés
 

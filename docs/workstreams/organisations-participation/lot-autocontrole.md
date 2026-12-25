@@ -25,7 +25,8 @@
    font partie du dossier approuvé), remontée par `parent_revision_id` depuis la révision figée jusqu'à une révision déjà
    approuvée (exclue) ou jusqu'à la racine. « Déjà approuvée » : révision de tout évènement `approuver` d'une
    publication de l'étude (une approbation passée, même actualisée depuis, a eu lieu), révision approuvée en vigueur et
-   sources du manifeste approuvé en vigueur des **autres** dossiers de l'étude. Une révision introuvable arrête la
+   sources du manifeste approuvé en vigueur des **autres** dossiers de l'étude. Seul compte un dossier dont le contenu
+   couvre celui qu'on contrôle : complet pour tous, dessin 2D pour un dessin 2D, dossier de conception pour aucun. Une révision introuvable arrête la
    branche ; une boucle est coupée. La dérivation d'une variante n'est pas suivie vers sa variante d'origine (le dossier
    porte sur les révisions de ses variantes).
 2. **Révisions d'initialisation exclues du décompte, dérivation comptée.** Le code crée `study-initialization` et

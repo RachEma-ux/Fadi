@@ -145,6 +145,74 @@ check("Rémi : dessine dans VX2 (200), pas dans VX (403)", (await draw(remi, X, 
 check("Rémi : ne crée pas de variante dans X (hors périmètre, 403)", (await remi("POST", `${root}/studies/${X}/variants`, { name: "Non" })).status === 403);
 check("Rémi : dossier coordonné VX2 + VX refusé (403)", (await remi("POST", `${vpath(X, VX2)}/publications`, { title: "Coordonné", coordinatedVariantIds: [VX] })).status === 403);
 
+// 3b bis. Étude Z : droits et auto-contrôle lisent toutes les pièces du dossier, pas sa seule source principale.
+{
+  const z = (await owner("POST", `${root}/studies`, { name: "Étude Z" })).body, Z = z.study.id, V = z.variant.id;
+  const w = (await owner("POST", `${root}/studies/${Z}/variants`, { name: "Variante de l'éditeur" })).body, W = w.variant.id;
+  Object.assign(heads, { [V]: z.revision.id, [W]: w.revision.id });
+  const feuille = async (v, number) => (await owner("POST", `${vpath(Z, v)}/sheets`, { number, title: `Plan ${number}`, format: "A3", orientation: "paysage", scale: "ajuster" })).body?.id;
+  const P2 = `${root}/studies/${Z}/publications`, agir = (c, p, action, corps = {}) => c("POST", `${P2}/${p?.id}/${action}`, corps);
+  const vu = (p) => ({ manifestHash: p?.manifestHash, revisionId: p?.revisionId, documentHash: p?.documentHash });
+  const soumettre = async (title, sheetIds) => {
+    const dossierId = (await owner("POST", `${root}/studies/${Z}/dossiers`, { title, sheetIds })).body?.id;
+    const p = await owner("POST", `${vpath(Z, V)}/publications`, { title, contenu: "dossier-conception", dossierId });
+    return (await agir(owner, p.body, "soumettre")).body;
+  };
+  await draw(owner, Z, V);
+  const ancienne = await feuille(V, "Z-01");
+  await draw(owner, Z, V, 9);
+  const neuve = await feuille(V, "Z-02");
+  await assign(pLea, "approbateur", "revision", heads[V]);
+  const melange = await soumettre("Révision neuve, feuille ancienne", [ancienne, neuve]), pur = await soumettre("Révision neuve seule", [neuve]);
+  const refus = await agir(lea, melange, "approuver", vu(melange)), accord = await agir(lea, pur, "approuver", vu(pur));
+  check("Approbateur d'une révision : dossier montrant aussi une autre révision refusé (403), rien de proposé", refus.status === 403 && (await lea("GET", `${P2}/${melange?.id}`)).body?.allowed?.length === 0, short([refus.status, melange?.id]));
+  check("Approbateur d'une révision : dossier de cette seule révision approuvé", accord.status === 200, short(accord.body));
+  await draw(editor, Z, W, 7);
+  const avecPiece = await soumettre("Avec une pièce de l'éditeur", [neuve, await feuille(W, "Z-03")]);
+  await assign(pRemi, "approbateur", "variante", V);
+  check("Approbateur d'une variante : dossier avec une pièce d'une autre variante refusé (403)", (await agir(remi, avecPiece, "approuver", vu(avecPiece))).status === 403 && (await remi("GET", `${P2}/${avecPiece?.id}`)).body?.allowed?.length === 0);
+  await assign(pRemi, "concepteur", "variante", V);
+  const dossierDe = async (title, sheetIds) => (await owner("POST", `${root}/studies/${Z}/dossiers`, { title, sheetIds })).body?.id, pieceW = await feuille(W, "Z-04");
+  const preparer = (title, dossierId) => remi("POST", `${vpath(Z, V)}/publications`, { title, contenu: "dossier-conception", dossierId });
+  const sien = await dossierDe("À lui", [neuve]), prepare = await preparer("À lui", sien);
+  check("Concepteur d'une variante : prépare un dossier de sa variante (201), pas avec une pièce d'une autre (403)", prepare.status === 201 && (await preparer("Non", await dossierDe("Mêlé", [neuve, pieceW]))).status === 403, short(prepare.body));
+  await owner("PATCH", `${root}/studies/${Z}/dossiers/${sien}`, { sheetIds: [neuve, pieceW] });
+  const fige = async () => (await owner("GET", `${P2}/${prepare.body?.id}`)).body?.manifestHash, avant = await fige();
+  check("Concepteur d'une variante : n'actualise pas son dossier qui a reçu cette pièce (403), rien n'est écrit", (await agir(remi, prepare.body, "actualiser")).status === 403 && Boolean(avant) && (await fige()) === avant);
+  const editeur = await idOf(editor);
+  await assign(await partOf(editeur), "approbateur", "etude", Z);
+  const controle = (p) => editor("GET", `${P2}/${p?.id}/controle-approbation`);
+  const lu = (await controle(avecPiece)).body, sans = (await controle(await soumettre("Sans l'éditeur", [neuve]))).body;
+  check("auto-contrôle : l'auteur d'une pièce d'une autre variante est reconnu, pas un autre compte", lu?.autoControle === true && lu?.revisionsAuteur === 1 && sans?.autoControle === false, short([lu, sans]));
+  if (process.env.DATABASE_URL) {
+    const pg = (await import("pg")).default, sql = new pg.Client({ connectionString: process.env.DATABASE_URL });
+    await sql.connect();
+    const option = (v) => sql.query("UPDATE users SET self_control_allowed = $2 WHERE id = $1", [editeur, v]);
+    await option(false);
+    const interdit = await agir(editor, avecPiece, "approuver", vu(avecPiece));
+    await option(true);
+    await sql.end();
+    check("auto-contrôle non autorisé pour ce compte : approbation refusée (422)", interdit.status === 422 && interdit.body?.error === "self_approval_forbidden", short(interdit));
+  }
+  const marque = await agir(editor, avecPiece, "approuver", vu(avecPiece));
+  check("auto-contrôle autorisé : approbation enregistrée", marque.status === 200, short(marque.body));
+
+  // Un dossier n'approuve que ce qu'il montre : ni un dossier de conception ni un dessin 2D n'approuvent toute la révision.
+  const nouvelle = (await owner("POST", `${root}/studies/${Z}/variants`, { name: "Approbations" })).body, N = nouvelle.variant.id;
+  heads[N] = nouvelle.revision.id;
+  const dessinee = await draw(editor, Z, N, 5);
+  const publier = async (title, extra = {}) => { const p = await owner("POST", `${vpath(Z, N)}/publications`, { title, ...extra }); return (await agir(owner, p.body, "soumettre")).body; };
+  const complet = await publier("Complet"), reconnu = async (p = complet) => { const c = (await controle(p)).body; return c?.autoControle === true && c?.revisionsAuteur === 1; };
+  check("auto-contrôle : l'auteur de la révision est reconnu dans le dossier complet", dessinee.status === 200 && (await reconnu()));
+  const ailleurs = await dossierDe("Feuille d'une autre variante", [neuve]);
+  const montreV = await publier("Rattaché, montre une autre variante", { contenu: "dossier-conception", dossierId: ailleurs });
+  check("dossier de conception approuvé : il n'approuve pas sa révision de rattachement", (await agir(owner, montreV, "approuver", vu(montreV))).status === 200 && (await reconnu()));
+  const plan = await publier("Dessin 2D", { contenu: "dessin-2d" }), plan2 = await publier("Dessin 2D, suite", { contenu: "dessin-2d" });
+  check("dessin 2D approuvé : il vaut pour un autre dessin 2D, pas pour le dossier complet", (await reconnu(plan2)) && (await agir(owner, plan, "approuver", vu(plan))).status === 200 && (await reconnu()) && !(await reconnu(plan2)));
+  const entier = await publier("Complet approuvé");
+  check("dossier complet approuvé : sa révision ne compte plus", (await agir(owner, entier, "approuver", vu(entier))).status === 200 && !(await reconnu()));
+}
+
 // 3c. Approbation, diffusion, révision.
 const pubs = (s) => `${root}/studies/${s}/publications`;
 const examined = (p) => ({ manifestHash: p.manifestHash, revisionId: p.revisionId, documentHash: p.documentHash });
