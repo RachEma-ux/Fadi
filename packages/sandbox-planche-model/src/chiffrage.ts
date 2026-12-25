@@ -14,7 +14,7 @@ export type PorteeChiffrage = typeof PORTEES_CHIFFRAGE[number];
 export type OrigineChiffrage = "bois" | "panneaux" | "locaux" | "metres" | "metre-classe";
 export interface GrandeurChiffrage { readonly unite: string; readonly quantite: string | null }
 /** Motifs qui expliquent une quantité absente ; un chevauchement ou une grandeur absente se dit par `motif`. */
-export const MOTIFS_CONTRACTUELS = ["surface-mur-non-qualifiee", "provenance-non-prouvee", "definition-absente", "geometrie-modifiee", "vides-non-lus", "corps-superposes", "plaque-non-horizontale", "mur-non-plan", "mur-incline", "murs-superposes", "trace-absente",
+export const MOTIFS_CONTRACTUELS = ["surface-mur-non-qualifiee", "provenance-non-prouvee", "definition-absente", "geometrie-modifiee", "vides-non-lus", "corps-superposes", "plaque-non-horizontale", "mur-non-plan", "mur-incline", "murs-superposes", "trace-absente", "trace-contredite",
   "orientation-incoherente", "relation-coques-non-qualifiee"] as const;
 type MotifQuantiteContractuelle = typeof MOTIFS_CONTRACTUELS[number];
 const motifsContractuels = (motifs: readonly (MotifQuantiteClassee | undefined)[]): MotifQuantiteContractuelle[] =>

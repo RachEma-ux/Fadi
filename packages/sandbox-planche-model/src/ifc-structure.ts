@@ -109,7 +109,7 @@ export interface ObjetIfcStructure {
   /** Corps lu en entier et tous ses vides percés : sa surface peut être calculée. Absent = non prouvé. */
   readonly videsLus?: true;
   /** Mur : volume ôté par chaque ouverture (m³, `null` = inconnu), `IsExternal`, son tracé en plan, et ce que notre export en a déclaré. */
-  readonly mur?: { readonly retires: readonly (number | null)[]; readonly exterieur?: boolean; readonly declare?: MurDeclare; readonly trace?: readonly number[] };
+  readonly mur?: { readonly retires: readonly (number | null)[]; readonly exterieur?: boolean; readonly declare?: MurDeclare; readonly trace?: readonly number[]; readonly precision?: number };
   /** Volée, palier ou support d'un escalier décomposé, avec le lien à son IfcStair. */
   readonly escalier?: PieceEscalierLue;
   readonly baie?: BaieLueIfc;
@@ -582,6 +582,9 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     }
     return { positions: pts.map((v) => v * echelle), triangles: [...tris] };
   };
+  /** Précision que déclarent les contextes géométriques, en mètres : la plus fine s'il y en a plusieurs ; vide si le fichier n'en donne pas. */
+  const precisions = parType("IFCGEOMETRICREPRESENTATIONCONTEXT").flatMap((c) => { const x = nombreDe(c.args[3]); return x !== null && x > 0 ? [x * echelle] : []; });
+  const precision = precisions.length ? { precision: Math.min(...precisions) } : {};
   /** Tracé d'un mur (« Axis ») en plan, repère du projet en mètres ; vide si le fichier n'en donne pas un seul, lisible. */
   const traceDe = (e: EntiteIfcStep): { readonly trace?: readonly number[] } => {
     const lignes = refsDe(get(refDe(e.args[6]))?.args[2]).map((r) => get(r)).filter((r) => texteDe(r?.args[1])?.toUpperCase() === "AXIS").flatMap((r) => refsDe(r!.args[3]));
@@ -589,9 +592,15 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     const c = get(lignes[0]!), base = c?.type === "IFCTRIMMEDCURVE" ? get(refDe(c.args[0])) : null;
     let p = polyligne(lignes[0]!);
     if (base?.type === "IFCLINE") {
-      // D'une droite bornée, la direction suffit.
-      const o = point(refDe(base.args[0])), d = listeDe(get(refDe(get(refDe(base.args[1]))?.args[0]))?.args[0]).map((x) => nombreDe(x) ?? 0);
-      p = [o, o.map((x, k) => x + (d[k] ?? 0))];
+      const o = point(refDe(base.args[0])), u = get(refDe(base.args[1])), d = listeDe(get(refDe(u?.args[0]))?.args[0]).map((x) => nombreDe(x) ?? 0);
+      const pas = (nombreDe(u?.args[1]) ?? 0) / Math.hypot(...d);
+      // Une borne est un paramètre le long de la droite, ou un point ; illisible, le tracé n'a pas de longueur et n'est pas retenu.
+      const bornes2 = [c!.args[1], c!.args[2]].map((x) => {
+        const parametre = listeDe(x).map((y) => (typeof y === "object" && y !== null && "type" in y && y.type === "IFCPARAMETERVALUE" ? nombreDe(y) : null)).find((y) => y !== null), id = refsDe(x)[0];
+        return parametre !== undefined && Number.isFinite(pas) ? o.map((y, k) => y + parametre! * pas * (d[k] ?? 0)) : id === undefined ? null : point(id);
+      });
+      if (bornes2.some((x) => x === null)) return {};
+      p = bornes2 as number[][];
     }
     const Mo = placementObjet(refDe(e.args[5]));
     const plan = p.map((q) => appliquer(Mo, q[0]!, q[1]!, q[2] ?? 0).map((x) => x * echelle));
@@ -686,7 +695,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     objets.push({
       ...(baie ? { baie } : {}),
       ...(nonFaites ? { decoupesNonFaites: nonFaites } : enEntier ? { videsLus: true as const } : {}),
-      ...(estClasseMur(classe) ? { mur: { retires: volumesBaies, ...murDit(e.id), ...traceDe(e) } } : {}),
+      ...(estClasseMur(classe) ? { mur: { retires: volumesBaies, ...murDit(e.id), ...traceDe(e), ...precision } } : {}),
       globalId: texteDe(e.args[0]) ?? "",
       classe: SANS_STANDARD(classe),
       nom: texteDe(e.args[2]) ?? classe,

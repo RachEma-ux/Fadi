@@ -124,6 +124,29 @@ describe("verticalité prouvée sur la forme reçue", () => {
   });
 });
 
+describe("faces arrondies : réunies dans un plan à la précision déclarée du fichier, jamais plus large", () => {
+  const precision = (texte: string, p: string) => texte.replace("'Model',3,1.E-05,", `'Model',3,${p},`);
+
+  it("façade de 28 m tournée, en triangles, sommets au micromètre : 91,84 m², comme sans arrondi", () => {
+    const [c, s] = [Math.cos(0.96), Math.sin(0.96)], xs = [0, 0.137, 1.071, 5.042, 5.049, 13.9, 14.02, 22.713, 28.7], n = xs.length;
+    const points = [0, 0.3].flatMap((y) => [0, 3.2].flatMap((z) => xs.map((x) => `(${[x * c - y * s, x * s + y * c, z].map((q) => q.toFixed(6)).join(",")})`)));
+    // Rangées : bas et haut de la première face, puis de la seconde.
+    const bande = (p: number, q: number) => xs.slice(1).flatMap((_, i) => [[p + i, p + i + 1, q + i + 1], [p + i, q + i + 1, q + i]]);
+    const bout = (i: number) => [[i, n + i, 3 * n + i], [i, 3 * n + i, 2 * n + i]];
+    const envers = (t: number[][]) => t.map(([x, y, z]) => [x, z, y]);
+    const tris = [...bande(0, n), ...envers(bande(2 * n, 3 * n)), ...bande(n, 3 * n), ...envers(bande(0, 2 * n)), ...bout(0), ...envers(bout(n - 1))];
+    const corps = `#101=IFCCARTESIANPOINTLIST3D((${points.join(",")}));\n#100=IFCTRIANGULATEDFACESET(#101,$,.T.,(${tris.map((t) => `(${t.map((x) => x! + 1).join(",")})`).join(",")}),$);`;
+    expect(murs(importer(mur([corps])))[0]).toMatchObject({ quantite: expect.closeTo(28.7 * 3.2, 3) });
+  });
+
+  it("un pan dévié de 0,3 mm est la même face à 1 mm près, pas à 10 µm ; un mur biais de 1 mm reste distinct", () => {
+    const pan = (y: string) => mur([extrusion(["0.,0.", "2.,0.", "4.,0.", "4.,0.2", `2.,${y}`, "0.,0.2"], "0.,0.,1.", "3.")]);
+    expect(murs(importer(precision(pan("0.2003"), "1.E-03")))[0]!.quantite).toBeCloseTo(12, 1);
+    expect(arrondies(importer(pan("0.2003")))).toEqual(["mur-non-plan"]);
+    expect(arrondies(importer(precision(pan("0.201"), "1.E-04")))).toEqual(["mur-non-plan"]);
+  });
+});
+
 describe("trumeau : la face mesurée suit le tracé du mur", () => {
   /** Mur de l × p × 3 m, avec la courbe « Axis » donnée. */
   const trace = (l: number, p: number, axe?: string) => mur([boite(100, 2, 1, 0, l, p, 3)], ...(axe ? [axe, "#701=IFCSHAPEREPRESENTATION(#5,'Axis','Curve2D',(#700));"] : [])).replace("#151=IFCPRODUCTDEFINITIONSHAPE($,$,(#150))", axe ? "#151=IFCPRODUCTDEFINITIONSHAPE($,$,(#150,#701))" : "$&");
@@ -135,6 +158,10 @@ describe("trumeau : la face mesurée suit le tracé du mur", () => {
     expect(lire(trace(0.3, 0.5, ligne("2.,1.25", "2.3,1.25")))).toEqual([0.9, false]);
     expect(lire(trace(0.3, 0.5, droite))).toEqual([0.9, false]);
     expect(lire(trace(0.3, 0.5, ligne("2.15,1.", "2.15,1.5")))).toEqual([1.5, false]);
+    // Posé en travers d'un mur de 5 m, long comme lui : l'un des deux est faux, aucun chiffre n'est donné.
+    expect(lire(trace(5, 0.2, ligne("4.5,0.", "4.5,5.")))).toEqual(["trace-contredite", false]);
+    expect(lire(trace(5, 0.2, "#710=IFCCARTESIANPOINT((4.5,0.));\n#711=IFCDIRECTION((0.,1.));\n#712=IFCVECTOR(#711,2.);\n#713=IFCLINE(#710,#712);\n#700=IFCTRIMMEDCURVE(#713,(IFCPARAMETERVALUE(0.)),(IFCPARAMETERVALUE(2.5)),.T.,.PARAMETER.);"))).toEqual(["trace-contredite", false]);
+    expect(lire(trace(5, 0.2, ligne("2.,1.1", "7.3,1.1")))).toEqual([15, false]);
     // Un tracé qui tourne ne suit pas ce corps droit.
     expect(lire(trace(0.3, 0.5, ligne("2.,1.25", "2.3,1.25", "2.3,2.")))).toEqual(["mur-non-plan", false]);
   });

@@ -14,6 +14,7 @@ const motif = { "non-solide": "Volume : support non solide", chevauchement: "Che
   "mur-non-plan": "Surface non évaluée : mur reçu courbe, en plusieurs pans ou d'épaisseur variable",
   "mur-incline": "Surface non évaluée : mur incliné",
   "murs-superposes": `Surface non évaluée : murs qui se recouvrent sur plus de ${LIMITE_RECOUVREMENT}, ou trop nombreux pour être comparés`,
+  "trace-contredite": "Surface non évaluée : tracé du mur posé en travers de sa forme dans le fichier",
   "trace-absente": `Surface non évaluée : tracé du mur absent du fichier, longueur de moins de ${LONGUEUR_SANS_TRACE} fois l'épaisseur (limite choisie par Fadi)`,
   "surface-mur-non-qualifiee": "Surface de mur non qualifiée",
   "orientation-incoherente": "Volume : orientation des faces incohérente",
