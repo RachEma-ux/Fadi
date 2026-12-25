@@ -8,6 +8,7 @@
  */
 import { derivesProfil } from "../profils-verticaux.js";
 import { genererReseau, grouperReseau, lireParametresReseau, nomReseau } from "./reseau-associatif.js";
+import { aAltitudesSommets, altitudesRelues } from "../altitudes-sommets.js";
 import { decomposerBloc } from "./bloc.js";
 import { ajusterForme, estFormeFermee } from "./ajuster-forme.js";
 import { validerParams } from "./validation.js";
@@ -762,7 +763,9 @@ export const reducteursTransformer = {
       // Esquisse : paramètres revalidés (renflements tous nuls retirés, D-064).
       const fusion = { ...o.params, ...params } as Record<string, unknown>;
       const valides = o.classe === "esquisse" ? validerParams(courant, "esquisse", fusion) : fusion;
-      courant = { ...courant, objets: { ...courant.objets, [id]: { ...o, id, groupeId: null, params: valides } as OccurrenceQuelconque } };
+      // Solide à altitudes par sommet : relues sur les faces de l'objet décalé lui-même (PL2-014).
+      const altitudes = o.classe === "solide" && aAltitudesSommets(o) ? altitudesRelues(o, params["contour"] as Point2[]) : null;
+      courant = { ...courant, objets: { ...courant.objets, [id]: { ...o, id, groupeId: null, params: valides, ...(altitudes ? { proprietes: altitudes } : {}) } as OccurrenceQuelconque } };
       effets = fusionnerEffets(effets, { ...effetsVides(), crees: [id], niveauxTouches: o.niveauId ? [o.niveauId] : [] });
     };
     for (const d of distances) {

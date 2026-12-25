@@ -384,7 +384,7 @@ export function appliquerCommande(etat: ModeleAtelier, commande: Commande, ctx: 
   if (!reducteur) throw new ErreurCommande("inconnue", "type", `commande inconnue : ${commande.type}`);
   if (typeof commande.params !== "object" || commande.params === null) throw new ErreurCommande("invalide", "params", "paramètres requis");
   let r = reducteur(etat, commande.params, ctx, commande.cibles ?? []);
-  if (commande.type !== TYPE_RESTAURER) r = suivreAltitudes(etat, r.etat, r.effets);
+  if (commande.type !== TYPE_RESTAURER && commande.type !== "transformer.echelle") r = suivreAltitudes(etat, r.etat, r.effets);
   if (commande.type !== TYPE_RESTAURER) r = { ...r, etat: oublierDeclarationsCopiees(r.etat, r.effets.crees) };
   const cl = controlerLiaisons(etat, r.etat, ctx);
   r = { etat: cl.etat, effets: fusionnerEffets(r.effets, cl.effets) };

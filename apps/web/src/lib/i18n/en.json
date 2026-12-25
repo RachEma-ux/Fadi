@@ -8366,6 +8366,8 @@
 "circuit à étudier séparément selon classement, effectifs et possibilités d’assistance. Un diagramme fonctionnel ne vérifie ni distances de fuite ni largeur des sorties.": "route to be studied separately according to classification, occupancy and assistance options. A functional diagram checks neither travel distances nor exit widths.",
 "classe d'ouverture : porte / fenetre / ouverture": "opening class: porte / fenetre / ouverture",
 "classe inconnue : {0}": "unknown class: {0}",
+"{0} : solide en pente refusé dans un bloc, il y perdrait les altitudes de ses sommets": "{0}: sloped solid refused in a block, it would lose the elevations of its vertices",
+"{0} : la face haute a ses propres altitudes à chaque sommet, la hauteur ne la change pas": "{0}: the top face has its own elevation at each vertex, the height does not change it",
 "classe « {0} » refusée dans un bloc (esquisses, textes, solides, poteaux, dalles, murs avec leurs ouvertures et occurrences de blocs seulement)": "class “{0}” refused in a block (sketches, texts, solids, columns, slabs, walls with their openings and block instances only)",
 "classes du modèle → entités IFC": "model classes → IFC entities",
 "cles (1 à 200), motif, minutes (1 à 480)": "keys (1 to 200), reason, minutes (1 to 480)",

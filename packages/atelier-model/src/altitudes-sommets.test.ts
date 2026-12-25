@@ -65,6 +65,32 @@ describe("suivi des altitudes", () => {
     expect(altitudes(o)).toEqual([-1.8, -0.1455]);
     expect(penteSommets(o.params.contour, altitudesSommets(o) as never)).toBeCloseTo(14.545, 2);
   });
+  const jouer = (m: ModeleAtelier, type: string, params: Record<string, unknown>, id: string) =>
+    appliquerLot(m, { contract: CONTRAT_COMMANDES, requestId: type, baseRevision: 1, label: type, commands: [{ type, params, cibles: [id] }] });
+  it("une copie décalée relit sa propre rampe, jamais l'original resté ailleurs", () => {
+    const copie = jouer(modele, "transformer.copier", { dx: 40, dy: 0 }, p10.id), idCopie = copie.effets.crees[0]!;
+    const decaler = (m: ModeleAtelier, id: string) => {
+      const r = jouer(m, "transformer.decaler", { distance: { value: 0.2, unit: "m" }, cote: "exterieur" }, id);
+      return altitudes(solide(r.effets.crees[0]!, r.etat), r.etat);
+    };
+    expect(decaler(modele, p10.id)).toEqual([-3.2836, -0.1164]);
+    expect(decaler(copie.etat, idCopie)).toEqual([-3.2836, -0.1164]);
+    // Copie et original décalés ensemble : chacun relit le sien.
+    const deux = appliquerLot(copie.etat, { contract: CONTRAT_COMMANDES, requestId: "d2", baseRevision: 1, label: "d2", commands: [{ type: "transformer.decaler", params: { distance: { value: 0.2, unit: "m" }, cote: "exterieur" }, cibles: [p10.id, idCopie] }] });
+    for (const id of deux.effets.crees) expect(altitudes(solide(id, deux.etat), deux.etat)).toEqual([-3.2836, -0.1164]);
+  });
+  it("une échelle ne change que le plan, quel que soit le point fixe : chaque sommet garde son altitude", () => {
+    for (const [x, facteur, facteurY] of [[0, 1, 2], [0, 2, 1], [1000, 1, 1.1], [1000, 2, 2]] as const) {
+      const r = jouer(modele, "transformer.echelle", { centre: { x, y: 0, frame: "local", unit: "m" }, facteur, facteurY }, p10.id);
+      expect(altitudes(solide(p10.id, r.etat), r.etat)).toEqual([-3.2545, -0.1455]);
+    }
+  });
+  it("refusée dans un bloc, où elle deviendrait plate ; refusée aussi, une hauteur que la face haute déclarée ne suit pas", () => {
+    expect(() => jouer(modele, "bloc.definir", { nom: "Rampe", pointDeBase: { x: 0, y: 0, frame: "local", unit: "m" }, cibles: [p10.id] }, p10.id)).toThrow(/solide en pente refusé dans un bloc/);
+    const hauteur = (id: string) => jouer(modele, "objet.modifier", { id, params: { hauteur: { value: 5, unit: "m" } } }, id);
+    expect(() => hauteur("EX118-RAMP-P11")).toThrow(/la hauteur ne la change pas/);
+    expect(altitudes(solide(p10.id, hauteur(p10.id).etat), hauteur(p10.id).etat)).toEqual([-3.2545, 4.6545]);
+  });
   it("altitudes qui ne décrivent plus le contour : non évaluées, aucun corps à plat, dit au rapport", () => {
     const o = { ...p10, proprietes: { ...p10.proprietes, "natif:vertexOffsets": { ...p10.proprietes["natif:vertexOffsets"]!, valeur: [1, 2] } } } as Solide;
     expect(altitudesSommets(o)).toBe("non-evaluees");
@@ -96,4 +122,12 @@ it("l'IFC réunit volées et paliers de la rampe sous un IfcRamp ; ses garde-cor
   const rampe = contenu.match(/#(\d+)=IFCRAMP\([^\n]*'Rampe sous-sol'/)![1]!;
   const lien = contenu.split("\n").find((l) => l.includes("=IFCRELAGGREGATES(") && l.includes(`#${rampe},(`))!;
   expect(lien.split(`#${rampe},(`)[1]!.split(",")).toHaveLength(6);
+});
+
+it("une seconde rampe du même calque, posée ailleurs, est un second IfcRamp", () => {
+  const ids = objetsDeClasse(modele, "solide").filter((o) => o.params.role === "basement-ramp").map((o) => o.id);
+  const { etat } = appliquerLot(modele, { contract: CONTRAT_COMMANDES, requestId: "r2", baseRevision: 1, label: "r2", commands: [{ type: "transformer.copier", params: { dx: 60, dy: 0 }, cibles: ids }] });
+  const { contenu } = ifc(etat);
+  expect(contenu.split("=IFCRAMP(").length - 1).toBe(2);
+  expect(new Set([...contenu.matchAll(/=IFCRAMP\('([^']+)'/g)].map((x) => x[1])).size).toBe(2);
 });

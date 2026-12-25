@@ -1,4 +1,4 @@
-import { fusionnerEffets, effetsVides, type Effets } from "./commandes/base.js";
+import { ErreurCommande, type Effets } from "./commandes/base.js";
 import type { ModeleAtelier, Occurrence, OccurrenceQuelconque } from "./modele.js";
 import type { Point2 } from "./unites.js";
 
@@ -68,30 +68,36 @@ function semblables(a: readonly Point2[], b: readonly Point2[]): boolean {
   return true;
 }
 
+/** Le solide porte-t-il des altitudes par sommet, lisibles ou non ? */
+export const aAltitudesSommets = (o: Pick<OccurrenceQuelconque, "proprietes">): boolean => !!(o.proprietes[BAS] || o.proprietes[HAUT]);
+
+/** Altitudes de `source` relues sur le plan de ses faces aux sommets d'un autre contour ; non évaluées si une face n'était pas plane. */
+export function altitudesRelues(source: Occurrence<"solide">, contour: readonly Point2[]): Occurrence<"solide">["proprietes"] {
+  const proprietes = { ...source.proprietes };
+  for (const cle of [BAS, HAUT]) {
+    const p = source.proprietes[cle];
+    if (!p) continue;
+    const z = nombres(p.valeur, source.params.contour.length), plan = z && planDe(source.params.contour, z);
+    proprietes[cle] = { ...p, valeur: plan ? contour.map((q) => plan.a * q.x + plan.b * q.y + plan.c) : null };
+  }
+  return proprietes;
+}
+
 /**
  * Après une commande qui a changé le contour d'un solide à altitudes (couper, étirer, ajouter un sommet), ces altitudes sont
- * relues sur le plan de la face d'avant ; si la face n'était pas plane, elles deviennent non évaluées.
+ * relues sur les faces du même objet, avant. Un objet créé n'est jamais rapproché d'un autre par ressemblance : la commande
+ * qui le crée avec un autre contour (décaler) relit elle-même sa source. Une échelle, uniforme ou non, ne passe pas ici : elle
+ * ne change que le plan, chaque sommet garde son altitude.
  */
 export function suivreAltitudes(avant: ModeleAtelier, apres: ModeleAtelier, effets: Effets): { etat: ModeleAtelier; effets: Effets } {
   const objets: Record<string, OccurrenceQuelconque> = {};
-  for (const id of [...effets.modifies, ...effets.crees]) {
-    const o = apres.objets[id];
-    if (o?.classe !== "solide" || !o.proprietes[BAS]) continue;
-    const meme = avant.objets[id];
-    if (meme === o) continue;
-    // Un morceau créé par une coupe garde les propriétés de l'objet coupé : c'est lui qu'on relit.
-    const source = meme ?? Object.values(avant.objets).find((x) => x.classe === "solide" && x.proprietes[BAS] === o.proprietes[BAS]);
-    if (source?.classe !== "solide" || source.params.contour === o.params.contour || semblables(source.params.contour, o.params.contour)) continue;
-    const proprietes = { ...o.proprietes };
-    for (const cle of [BAS, HAUT]) {
-      const p = source.proprietes[cle];
-      if (!p) continue;
-      const z = nombres(p.valeur, source.params.contour.length), plan = z && planDe(source.params.contour, z);
-      proprietes[cle] = { ...p, valeur: plan ? o.params.contour.map((q) => plan.a * q.x + plan.b * q.y + plan.c) : null };
-    }
-    objets[id] = { ...o, proprietes };
+  for (const id of effets.modifies) {
+    const o = apres.objets[id], source = avant.objets[id];
+    if (o?.classe !== "solide" || source?.classe !== "solide" || source === o || !aAltitudesSommets(o)) continue;
+    // Face haute déclarée sommet par sommet : la hauteur ne la porte pas, la modifier serait sans effet.
+    if (o.proprietes[HAUT] && o.params.hauteur?.value !== source.params.hauteur?.value) throw new ErreurCommande("precondition", "hauteur", `${id} : la face haute a ses propres altitudes à chaque sommet, la hauteur ne la change pas`);
+    if (source.params.contour === o.params.contour || semblables(source.params.contour, o.params.contour)) continue;
+    objets[id] = { ...o, proprietes: { ...o.proprietes, ...altitudesRelues(source, o.params.contour) } };
   }
-  const ids = Object.keys(objets);
-  if (!ids.length) return { etat: apres, effets };
-  return { etat: { ...apres, objets: { ...apres.objets, ...objets } }, effets: fusionnerEffets(effets, { ...effetsVides(), modifies: ids.filter((id) => !effets.crees.includes(id)) }) };
+  return Object.keys(objets).length ? { etat: { ...apres, objets: { ...apres.objets, ...objets } }, effets } : { etat: apres, effets };
 }
