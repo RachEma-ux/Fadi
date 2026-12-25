@@ -92,6 +92,15 @@ for (passage of PASSAGES) {
     check("onglet Projet défilé à fond : la dernière ligne est au-dessus de la barre flottante", fin.bas <= fin.barre, JSON.stringify(fin));
     await page.screenshot({ path: `${OUT}/icones-projet-fin-${passage}.png` });
   }
+  const champs = await page.locator(".nav-ensembles").evaluate((zone) => {
+    const bord = zone.getBoundingClientRect();
+    return [...zone.querySelectorAll(".nav-formulaire-ensemble input:not([type=checkbox]), .nav-formulaire-ensemble select")].map((e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return { nom: e.getAttribute("aria-label"), h: Math.round(r.height), g: r.left - bord.left, d: bord.right - r.right, rayon: s.borderTopLeftRadius, trait: s.borderTopWidth }; });
+  });
+  check("« Ensembles d'affichage » : champs au style de Fadi, dégagés des bords", champs.length === 2 && champs.every((c) => c.h >= (mobile ? 44 : 32) && c.g >= 8 && c.d >= 8 && c.rayon === "4px" && c.trait === "1px"), JSON.stringify(champs));
+  if (en) {
+    const reste = await page.evaluate(() => [...document.querySelectorAll(".module-nav button, .sync-indicator, .editing-lock, .editing-lock button, [aria-label^=Notifications]")].flatMap((e) => [e.textContent, e.title, e.getAttribute("aria-label")]).filter((t) => t && /Accueil|écriture|Vous seul|Réserver|non lue|alerte/.test(t)));
+    check("en-tête du dossier : aucun texte resté en français", reste.length === 0, reste.join(" | "));
+  }
   const mur = page.locator('[data-classe-bascule="mur"]');
   await mur.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${OUT}/icones-navigateur-${passage}.png` });

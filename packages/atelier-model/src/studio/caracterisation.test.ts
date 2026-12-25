@@ -340,6 +340,8 @@ const AJOUTS = {
     "accord",
     // Modifier un objet posé (O62) : béton déclaré, objet tel que lu avant l'envoi.
     "empreinteObjet", "estBetonDeclare",
+    // Comparaison de révisions : genres comparés hors objets.
+    "GENRES_COMPARES",
     // Dérivation en copie indépendante (TR-EX-013 / TR-INV-003) et tolérance contractuelle des gestes (TR-IF-002), P-12.
     "STUDIO_MODES_DERIVATION", "studioCopieIndependante", "studioIdentitesDocument", "studioIdentitesReutilisees",
     "STUDIO_TOLERANCES_GESTES", "studioDansToleranceGeste",

@@ -1780,6 +1780,47 @@
 .ver-info {
   color: #1f5c43;
 }
+/* Comparaison de révisions : une ligne repliée par genre d'élément qui diffère. */
+.ver-genre {
+  border-top: 1px solid var(--atelier-ligne);
+}
+.atelier-n .ver-diff .ver-genre > summary,
+.ver-genre-ligne {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 0.4rem;
+  min-height: 32px;
+  margin: 0;
+}
+.atelier-n .ver-diff .ver-genre > summary {
+  cursor: pointer;
+}
+.ver-genre-nom {
+  flex: 1;
+}
+.ver-genre dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.2rem 0.6rem;
+  margin: 0 0 0.5rem 1.25rem;
+}
+.ver-genre dd {
+  margin: 0;
+}
+.ver-genre dd ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .atelier-n .ver-diff .ver-genre > summary,
+  .ver-genre-ligne,
+  .ver-tout-voir {
+    min-height: 44px;
+  }
+}
 .ver-diff,
 .ver-fusion,
 .ver-publication,
@@ -2245,8 +2286,33 @@
 .nav-formulaire-ensemble input:not([type]),
 .nav-formulaire-ensemble select,
 .nav-formulaire-altimetrie input {
+  box-sizing: border-box;
   min-width: 0;
+  min-height: 32px;
   flex: 1 1 9rem;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+.nav-formulaire-ensemble select {
+  padding-inline: 0.2rem 0;
+}
+.nav-formulaire-ensemble > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.nav-ensembles > :is(p, details, form) {
+  margin: 0.4rem 0.7rem;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .nav-formulaire-ensemble :is(input:not([type="checkbox"]), select, label),
+  .nav-formulaire-altimetrie input {
+    min-height: 44px;
+  }
 }
 
 /* Tracé à main levée en cours (D-067). */

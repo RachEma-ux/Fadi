@@ -10,15 +10,15 @@
  * - Verrous fins : la sélection ou le niveau actif réservés à son compte, levés à la main ou à l'échéance.
  * Aucune action n'écrit le modèle hors du service de commandes (le serveur rejoue, valide et journalise).
  */
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import type { DifferenceModeles, ModeleAtelier } from "@parcours/atelier-model";
-import { libelleCleReservation, accord } from "@parcours/atelier-model";
+import type { DifferenceGenre, DifferenceModeles, GenreCompare, ModeleAtelier } from "@parcours/atelier-model";
+import { accord, libelleCleReservation } from "@parcours/atelier-model";
 import { api, ApiError, type AtelierFusionEssai, type AtelierMiseAJourEssai } from "../../../../lib/api";
 import type { AtelierClient } from "../../bus/atelier-client";
 import { etatUi } from "../etat-ui";
-import { LOCALE } from "../../../../lib/i18n";
+import { citer, LANGUE, LOCALE } from "../../../../lib/i18n";
 
 export interface PropsVersions {
   projectId: string;
@@ -44,25 +44,95 @@ export function messageErreur(err: unknown): string {
 
 const date = (iso: string) => new Date(iso).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" });
 
-function ResumeDifference({ d, etat, libelle }: { d: DifferenceModeles; etat: ModeleAtelier; libelle: string }) {
-  if (d.identiques) return <p className="ver-diff" data-diff="identique">{libelle} : identique à l'état courant.</p>;
+const LIBELLES_GENRE: Record<GenreCompare, string> = {
+  niveaux: "Niveaux",
+  calques: "Calques",
+  groupes: "Groupes",
+  definitions: "Types et définitions",
+  relations: "Liens entre objets",
+  references: "Points suivis par les cotes",
+  problemes: "Problèmes signalés",
+  site: "Site",
+  proprietes: "Propriétés du projet",
+  ontologies: "Ontologies",
+};
+const PARTIES_SITE: Record<string, string> = { parcelle: "Parcelle", emprise: "Emprise", hypotheses: "Hypothèses", sources: "Sources", structure: "Structure" };
+const ACTIONS = [
+  { cle: "ajoutes", titre: "Ajouté", un: "ajout", plusieurs: "ajouts" },
+  { cle: "modifies", titre: "Modifié", un: "modification", plusieurs: "modifications" },
+  { cle: "supprimes", titre: "Supprimé", un: "suppression", plusieurs: "suppressions" },
+] as const;
+
+/** En anglais, les deux-points suivent le mot sans espace. */
+const DEUX_POINTS = LANGUE === "en" ? ":" : "\u00a0:";
+
+/** Lignes ajoutées par clic : une comparaison peut nommer des milliers d'objets, les poser d'un coup figerait l'écran. */
+const TRANCHE = 500;
+/** Vingt entrées, puis le nombre restant et un bouton pour voir la suite, par tranches. */
+function ListeBornee<T>({ liste, children }: { liste: readonly T[]; children: (e: T, i: number) => ReactNode }) {
+  const [montrees, setMontrees] = useState(20);
+  const reste = liste.length - montrees;
+  return (
+    <>
+      {liste.slice(0, montrees).map(children)}
+      {reste > 0 && (
+        <li>
+          <button type="button" className="lien ver-tout-voir" onClick={() => setMontrees(montrees + TRANCHE)}><span>{`et ${reste} de plus`}</span> · <span>{reste > TRANCHE ? `Voir les ${TRANCHE} suivants` : "Tout voir"}</span></button>
+        </li>
+      )}
+    </>
+  );
+}
+
+/** Un genre d'élément qui diffère : son compte, puis les noms à l'ouverture. */
+function LigneGenre({ g }: { g: DifferenceGenre }) {
+  const actions = ACTIONS.filter((a) => g[a.cle].length > 0);
+  // Seuls les noms que l'interface donne elle-même se traduisent ; un nom saisi dans le projet reste tel quel.
+  const nom = (n: string) => (g.genre === "site" ? PARTIES_SITE[n] ?? n : n);
+  const traduit = g.genre === "site" || g.genre === "ontologies" || g.genre === "problemes";
+  return (
+    <details className="ver-genre" data-genre={g.genre}>
+      <summary>
+        <span className="ver-genre-nom">{LIBELLES_GENRE[g.genre]}</span>
+        <span className="nav-detail">
+          {actions.map((a, i) => <Fragment key={a.cle}>{i > 0 && ", "}<span>{`${g[a.cle].length} ${g[a.cle].length > 1 ? a.plusieurs : a.un}`}</span></Fragment>)}
+        </span>
+      </summary>
+      <dl>
+        {actions.map((a) => (
+          <Fragment key={a.cle}>
+            <dt className="nav-detail">{a.titre}</dt>
+            <dd>
+              <ul>
+                <ListeBornee liste={g[a.cle]}>{(n, i) => <li key={i} translate={traduit ? undefined : "no"}>{nom(n)}</li>}</ListeBornee>
+              </ul>
+            </dd>
+          </Fragment>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+function ResumeDifference({ d, etat, libelle }: { d: DifferenceModeles; etat: ModeleAtelier; libelle: string | null }) {
+  if (d.identiques) return <p className="ver-diff" data-diff="identique">{libelle === null ? "Point de bifurcation" : <span translate="no">{citer(libelle)}</span>}{DEUX_POINTS} <span>identique à l'état courant.</span></p>;
   const presents = [...d.ajoutes, ...d.modifies].map((o) => o.id).filter((id) => etat.objets[id]);
   return (
     <div className="ver-diff" data-diff="differences">
       <p>
-        {libelle} → état courant : <strong>{d.ajoutes.length}</strong> {d.ajoutes.length < 2 ? "ajouté" : "ajoutés"}, <strong>{d.modifies.length}</strong> {d.modifies.length < 2 ? "modifié" : "modifiés"}, <strong>{d.supprimes.length}</strong> {d.supprimes.length < 2 ? "supprimé" : "supprimés"}
-        {d.niveaux.ajoutes.length + d.niveaux.supprimes.length + d.niveaux.modifies.length > 0 && <> · niveaux : {d.niveaux.ajoutes.length + d.niveaux.supprimes.length + d.niveaux.modifies.length}</>}
-        {d.site && <> · site modifié</>}
+        {libelle === null ? "Depuis le point de bifurcation" : <>Depuis <span translate="no">{citer(libelle)}</span></>}{DEUX_POINTS} {d.ajoutes.length + d.modifies.length + d.supprimes.length === 0 ? "objets inchangés." : <><strong>{d.ajoutes.length}</strong> {d.ajoutes.length < 2 ? "ajouté" : "ajoutés"}, <strong>{d.modifies.length}</strong> {d.modifies.length < 2 ? "modifié" : "modifiés"}, <strong>{d.supprimes.length}</strong> {d.supprimes.length < 2 ? "supprimé" : "supprimés"}</>}
       </p>
       {d.modifies.length > 0 && (
         <details>
           <summary>Modifiés</summary>
           <ul>
-            {d.modifies.slice(0, 50).map((o) => (
-              <li key={o.id}>
-                {o.id} <span className="nav-detail">{o.classe} · {o.champs.join(", ")}</span>
-              </li>
-            ))}
+            <ListeBornee liste={d.modifies}>
+              {(o) => (
+                <li key={o.id}>
+                  {o.id} <span className="nav-detail">{o.classe} · {o.champs.join(", ")}</span>
+                </li>
+              )}
+            </ListeBornee>
           </ul>
         </details>
       )}
@@ -70,11 +140,13 @@ function ResumeDifference({ d, etat, libelle }: { d: DifferenceModeles; etat: Mo
         <details>
           <summary>Supprimés</summary>
           <ul>
-            {d.supprimes.slice(0, 50).map((o) => (
-              <li key={o.id}>
-                {o.id} <span className="nav-detail">{o.classe}</span>
-              </li>
-            ))}
+            <ListeBornee liste={d.supprimes}>
+              {(o) => (
+                <li key={o.id}>
+                  {o.id} <span className="nav-detail">{o.classe}</span>
+                </li>
+              )}
+            </ListeBornee>
           </ul>
         </details>
       )}
@@ -83,6 +155,18 @@ function ResumeDifference({ d, etat, libelle }: { d: DifferenceModeles; etat: Mo
           Mettre en évidence en 3D ({presents.length})
         </button>
       )}
+      {d.autres.length > 0 && (
+        <>
+          <p>Autres changements depuis cette version :</p>
+          {d.autres.map((g) => <LigneGenre key={g.genre} g={g} />)}
+        </>
+      )}
+      {d.nonEvalues.map((g) => (
+        <p key={g} className="ver-genre ver-genre-ligne" data-genre-non-evalue={g}>
+          <span className="ver-genre-nom">{LIBELLES_GENRE[g]}</span>
+          <span className="nav-detail">Non évalué</span>
+        </p>
+      ))}
     </div>
   );
 }
@@ -96,7 +180,7 @@ export function Versions({ projectId, client, etat, revision, selection, niveauI
   const [nomVersion, setNomVersion] = useState("");
   const [nomVariante, setNomVariante] = useState("");
   const [nomPublication, setNomPublication] = useState("");
-  const [comparaison, setComparaison] = useState<{ libelle: string; d: DifferenceModeles } | null>(null);
+  const [comparaison, setComparaison] = useState<{ /** Nom de la version comparée ; `null` : point de bifurcation. */ libelle: string | null; d: DifferenceModeles } | null>(null);
   const [fusion, setFusion] = useState<AtelierFusionEssai | null>(null);
   const [miseAJour, setMiseAJour] = useState<AtelierMiseAJourEssai | null>(null);
   const [publicationOuverte, setPublicationOuverte] = useState<string | null>(null);
@@ -176,7 +260,7 @@ export function Versions({ projectId, client, etat, revision, selection, niveauI
             <li key={v.id} data-version={v.id}>
               <span className="ver-nom">{v.nom}</span> <span className="nav-detail">r{v.revision} · {date(v.createdAt)}{v.auteur ? ` · ${v.auteur}` : ""}</span>
               <span className="ver-actions">
-                <button type="button" disabled={occupe} onClick={() => void agir(async () => { const c = await api.comparerAtelier(projectId, `v:${v.id}`); setComparaison({ libelle: `« ${v.nom} »`, d: c.difference }); })}>Comparer</button>
+                <button type="button" disabled={occupe} onClick={() => void agir(async () => { const c = await api.comparerAtelier(projectId, `v:${v.id}`); setComparaison({ libelle: v.nom, d: c.difference }); })}>Comparer</button>
                 {onConsulter && (
                   <button type="button" disabled={occupe} onClick={() => void agir(async () => { const d = await api.getAtelierVersion(projectId, v.id); onConsulter(`version « ${v.nom} » (r${v.revision})`, d.modele); })}>
                     Consulter
@@ -213,7 +297,7 @@ export function Versions({ projectId, client, etat, revision, selection, niveauI
             Variante « {tronc.nom} » de {tronc.accessible ? <button type="button" className="lien" onClick={() => navigate(`/projets/${tronc.id}?module=atelier`)}>{tronc.name ?? "son tronc"}</button> : "un projet auquel vous n'avez plus accès"} (révision {tronc.forkRevision}) · {tronc.statut === "fusionnee" ? `fusionnée (révision ${tronc.fusionRevision} du tronc)` : "ouverte"}
           </p>
           <span className="ver-actions">
-            <button type="button" disabled={occupe} onClick={() => void agir(async () => { const c = await api.comparerAtelier(projectId, `r:${tronc.baseRevision}`); setComparaison({ libelle: "Point de bifurcation", d: c.difference }); })}>Comparer au tronc</button>
+            <button type="button" disabled={occupe} onClick={() => void agir(async () => { const c = await api.comparerAtelier(projectId, `r:${tronc.baseRevision}`); setComparaison({ libelle: null, d: c.difference }); })}>Comparer au tronc</button>
             {tronc.accessible && (
               <button type="button" disabled={occupe} onClick={() => void agir(async () => { await synchroniser(); setFusion(await api.getAtelierFusion(tronc.id, projectId)); })}>{tronc.statut === "fusionnee" ? "Préparer une nouvelle fusion" : "Préparer la fusion"}</button>
             )}
