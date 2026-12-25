@@ -224,10 +224,12 @@ function chiffre(c: string): string {
   const n = c.codePointAt(0)!, rang = n & 15;
   return String(rang > 9 || (rang > 5 && !/\p{Nd}/u.test(String.fromCodePoint(n - rang))) ? rang - 6 : rang);
 }
+/** Un seul signe entre deux chiffres, qui n'est ni une lettre, ni un opérateur, ni un tiret, ni une prime ou une apostrophe d'usage : une virgule. */
+const SEPARATEUR_ETRANGER = /(?<![\d.,])(\d{1,3})(?![\p{Ll}\p{Lu}\p{N}\p{Pd}\p{Sm}\p{Sc}\p{So}’′″”])(?: ?\p{M}|`|[^\x00-\x7F])(?=\d)/gu;
 /** Même texte, ses nombres écrits d'une seule façon : chiffres, tirets, blancs, signes invisibles, exposants, zéros de tête. */
 export function normaliserNombres(t: string): string {
   return t.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/(?![0-9])\p{Nd}/gu, chiffre).replace(/٫/g, ".").replace(/٬/g, "")
-    .replace(/(?<![\d.,])(\d{1,3})[‚·⸱،ʻˌ](?=\d)/g, "$1.").replace(/[\p{Pd}−]/gu, "-").replace(/\s+/g, " ")
+    .replace(SEPARATEUR_ETRANGER, "$1.").replace(/[\p{Pd}−]/gu, "-").replace(/\s+/g, " ")
     .replace(/(?<![\w.,])(\d{1,12}(?:[.,]\d{1,20})?)e([+-]?\d{1,2})(?!\w)/gi, (tout, m: string, e: string) => {
       const n = Number(`${m.replace(",", ".")}e${e}`);
       return Number.isFinite(n) && n < 1e9 && n > 1e-6 ? n.toFixed(20).slice(0, 24).replace(/\.?0+$/, "") : tout;
@@ -256,6 +258,18 @@ export function coupleEcritPresDe(t: string, points: readonly (readonly [number,
     const a = nombre(m[1]!);
     return points.some(([x, y]) => (pres(a, x) || pres(a, y)) && (m[2]!.match(SUIVANTS) ?? []).map(nombre).some((b) => (pres(a, x) && pres(b, y)) || (pres(a, y) && pres(b, x))));
   });
+}
+
+const DECIMAL = /(?<![\d.,])([-+]?)(\d{1,3}[.,]\d+)(?![\d.,]\d)( ?(?:[cmk]?m[23²³]?|ha|kg|t|h|min|s|%|€|EUR|CHF|DHS?|MAD|°C|k?W|dB)(?![\p{L}\d]))?/giu;
+/** Cotes d'une porte ou d'une petite pièce : « 0,90 x 2,10 ». */
+const COTES = /(?<![\d.,+-])\d[.,]\d+ ?[x×*] ?\d[.,]\d+(?![.,]?\d)/gi;
+/**
+ * Deux nombres à virgule sans unité, dont aucun ne dépasse ce que mesure un angle : là où aucun lieu n'est déclaré, rien ne
+ * permet de dire que ce n'en est pas un. Dans le doute, le texte est refusé et son auteur le récrit, avec l'unité.
+ */
+export function coupleDouteux(t: string): boolean {
+  const seuls = [...normaliserNombres(t).replace(COTES, " ").matchAll(DECIMAL)].filter((m) => !m[3]).map((m) => Number(m[2]!.replace(",", ".")));
+  return seuls.filter((n) => n <= 180).length > 1;
 }
 
 /** Clés dont le texte est un identifiant ou une image, jamais une phrase de l'auteur. */

@@ -33,8 +33,8 @@ import { isDeepStrictEqual } from "node:util";
 import express, { Router, type Response } from "express";
 import { lireDossierConsultation, lireModelePlanche, photoSansMetadonnees, webpSansMetadonnees, type Modele, type ObjetSitue } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
-import { degresDuDessin, pointsDuDessin, projetsAuSite, projetsTraces, tracerProjets } from "../lib/position-projet.js";
-import { refusDuDessin, positionAccordee, tousOuverts } from "../lib/position-accordee.js";
+import { degresDuDessin, pointsDuDessin, projetsTraces, tracerProjets } from "../lib/position-projet.js";
+import { refusDuDessin, positionAccordee, projetsParPoint, tousOuverts } from "../lib/position-accordee.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { lireIsole, type Issue } from "../lib/projet-contenus/lecture-isolee.js";
 import { contenuFichier, FichierCorrompu } from "../lib/stockage-objet/index.js";
@@ -99,7 +99,7 @@ async function accordDePosition(compte: string, planche: string | undefined, nom
        FROM sandbox_planches s WHERE s.proprietaire_id = $1 AND s.id = $2`, [compte, planche]);
   const l = r.rows[0];
   if (!l || !isDeepStrictEqual([l.emplacement ?? null, l.point ?? null], JSON.parse(JSON.stringify([emplacement ?? null, pointDeBase ?? null])))) return { refus: "planche" };
-  const parPoint = await Promise.all(points.map((p) => projetsAuSite(compte, [p]))), presents = [...new Set([...l.presents, ...parPoint.flat()])];
+  const parPoint = await projetsParPoint(compte, points), presents = [...new Set([...l.presents, ...parPoint.flat()])];
   if (!presents.length) return { refus: "projet" };
   // Un projet reconnu par son seul site est gardé comme un projet où la Planche est rattachée.
   await tracerProjets(compte, planche, dessin, presents);

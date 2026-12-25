@@ -7,12 +7,15 @@ const { pool } = await import("../db/client.js");
 const { positionAccordee, refusDuDessin } = await import("./position-accordee.js");
 
 const LIEU = { longitude: -20.12, latitude: 30.76 }, PROJETE = { e: 111111.25, n: 222222.75, systeme: "FICTIF" };
-let traces: { planche: string; projet: string; lieu: object }[] = [], ouverts: string[] = [];
+const site = (longitude: number, latitude: number) => ({ id: "sien", voit: true, origine: null, crs: null, bornes: [], geographique: { longitude, latitude } });
+let traces: { planche: string; projet: string; lieu: object }[] = [], ouverts: string[] = [], sites: object[] = [];
 beforeEach(() => {
   traces = [];
   ouverts = ["sien"];
+  sites = [site(5.5, 10.5), site(-20.12, 30.76)];
   vi.mocked(pool.query).mockImplementation(((sql: string, valeurs: unknown[]) => {
     if (/spatial_ref_sys/.test(sql)) return Promise.resolve({ rows: [] });
+    if (/atelier_site/.test(sql)) return Promise.resolve({ rows: sites });
     if (/FROM sandbox_planches/.test(sql)) return Promise.resolve({ rows: [{}], rowCount: 1 });
     if (/DISTINCT projet_id/.test(sql)) return Promise.resolve({ rows: [] });
     if (/planches_projets_traces/.test(sql)) return Promise.resolve({ rows: traces });
@@ -31,6 +34,14 @@ describe("contrôle commun d'une copie partagée", () => {
   it("projets ouverts : accordée", async () => {
     expect(await accordee(dessin(ailleurs))).toBe(true);
     traces = [{ planche: "q", projet: "sien", lieu: LIEU }];
+    expect(await accordee(dessin(ailleurs))).toBe(true);
+  });
+
+  it("plus aucun projet ouvert n'a son site à cet endroit : refusée", async () => {
+    sites = [site(-20.12, 30.76)];
+    expect(await accordee(dessin(ailleurs))).toBe(false);
+    sites = [];
+    expect(await accordee(dessin(ailleurs))).toBe(false);
   });
 
   it("même Planche ou même lieu qu'un projet fermé : refusée", async () => {

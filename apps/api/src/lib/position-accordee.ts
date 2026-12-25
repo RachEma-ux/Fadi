@@ -5,7 +5,7 @@
 import { coupleEcritPresDe, type Modele, type ObjetSitue } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { lireIsole } from "./projet-contenus/lecture-isolee.js";
-import { comparable, degresDuDessin, type Lieu, lieuxRetenus, pointsDuDessin, projetsOuverts, projetsSupprimesPar, projetsTraces } from "./position-projet.js";
+import { comparable, degresDuDessin, type Lieu, lieuxRetenus, type PointDuProjet, pointsDuDessin, projetsAuSite, projetsOuverts, projetsSupprimesPar, projetsTraces } from "./position-projet.js";
 
 /** Ce que l'auteur a demandé et que le serveur a relevé à la création : sa Planche, ses projets, le nom et le dessin montrés. */
 export interface DroitDePosition { readonly planche: string; readonly nom: string; readonly projets: readonly string[]; readonly dessin: Modele }
@@ -14,6 +14,9 @@ export const tousOuverts = async (compte: string, projets: readonly string[]): P
   const ouverts = await projetsOuverts(compte, projets);
   return projets.every((p) => ouverts.has(p));
 };
+
+/** Pour chaque point, les projets ouverts à ce compte dont le site y est déclaré. */
+export const projetsParPoint = (compte: string, points: readonly PointDuProjet[]): Promise<string[][]> => Promise.all(points.map((p) => projetsAuSite(compte, [p])));
 
 const PRES_DEGRES = 0.02, PRES_METRES = 2_000;
 /** Les deux axes d'un même lieu sont-ils parmi ces nombres ? */
@@ -52,12 +55,15 @@ export async function refusDuDessin(auteur: string, nom: string, dessin: Modele)
 
 /**
  * L'auteur a-t-il encore le droit d'export sur les projets relevés à la création et sur tous ceux que la trace donne
- * aujourd'hui ? Détacher la Planche, ou la rattacher ailleurs, ne le rend pas. `null`, ou un relevé vide : jamais.
+ * aujourd'hui, et chaque point du dessin est-il encore sur le site déclaré d'un projet ouvert ? Détacher la Planche, ou la
+ * rattacher ailleurs, ne le rend pas. `null`, ou un relevé vide : jamais.
  */
 export async function positionAccordee(auteur: string, droit: DroitDePosition | null): Promise<boolean> {
   if (!droit?.projets.length) return false;
   if ((await pool.query("SELECT 1 FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [auteur, droit.planche])).rowCount !== 1) return false;
+  const points = pointsDuDessin(droit.dessin);
+  if (!points.length || !(await projetsParPoint(auteur, points)).every((p) => p.length)) return false;
   const supprimes = await projetsSupprimesPar(auteur, droit.projets);
-  return await tousOuverts(auteur, [...new Set([...droit.projets.filter((p) => !supprimes.has(p)), ...await projetsTraces(auteur, droit.planche, pointsDuDessin(droit.dessin))])])
+  return await tousOuverts(auteur, [...new Set([...droit.projets.filter((p) => !supprimes.has(p)), ...await projetsTraces(auteur, droit.planche, points)])])
     && await refusDuDessin(auteur, droit.nom, droit.dessin) === null;
 }

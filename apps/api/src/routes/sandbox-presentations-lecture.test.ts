@@ -45,7 +45,7 @@ describe("présentation ouverte par un autre compte", () => {
 
   it("une copie dont le lieu ne se retire pas répond comme une adresse inconnue", async () => {
     accord.mockResolvedValue(false);
-    for (const o of [{ nom: "Terrain 111111.25 222222.75" }, { scene_complete: Buffer.alloc(40) }]) {
+    for (const o of [{ nom: "Terrain 111111.25 222222.75" }, { nom: "Site 30.76 / -20.12" }, { scene_complete: Buffer.alloc(40) }]) {
       vi.mocked(pool.query).mockResolvedValue({ rows: [ligne(o)], rowCount: 1 } as never);
       const r = await lire("membre");
       expect([r.status, r.body]).toEqual([404, { error: "indisponible", message: "Présentation indisponible." }]);
