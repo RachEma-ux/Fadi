@@ -33,6 +33,8 @@ const check = (nom, ok, detail = "") => {
 const lire = (nom) => JSON.parse(readFileSync(new URL(`./donnees/${nom}.fadi-addon.json`, import.meta.url), "utf8"));
 const dessinatrice = lire("essai-commandes");
 const suiveuse = lire("essai-evenements");
+// Le temps de commencer un geste avant que la minuterie sonne, et une ligne neuve à chaque fois.
+suiveuse.code = `let hauteur = 1;\n${suiveuse.code.replace("minuterie.dans(400,", "minuterie.dans(2500,").replace("ligne([0, 0, 2], [1, 0, 2])", "ligne([0, 0, ++hauteur], [1, 0, hauteur])")}`;
 const paquets = [dessinatrice, suiveuse];
 const A = dessinatrice.fiche.id;
 const B = suiveuse.fiche.id;
@@ -158,12 +160,34 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   check("la minuterie sonne après la commande : avis, ligne tracée, un pas à elle", (await textesAvis(page)).at(-1) === "Rappel : une ligne a été tracée." && e.aretes === avantRappel.aretes + 1 && e.pas === avantRappel.pas + 1, `arêtes ${avantRappel.aretes} → ${e.aretes}, pas ${avantRappel.pas} → ${e.pas}`);
   await page.locator("[data-planche-etat]").scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(OUT, "1-rappel.png") });
-  await pause(900);
+  await pause(3000);
   check("la minuterie ne sonne qu'une fois", (await textesAvis(page)).length === 2 && (await etat(page)).aretes === avantRappel.aretes + 1);
   s = await suivi(page);
   check("une extension n'est pas prévenue de ses propres changements", s.changements === 1 && s.origines.at(-1) === "annulation", s.texte);
 
+  // X-127 : la minuterie dessine entre les deux clics d'une ligne ; le premier point posé n'est pas perdu.
+  await fermerAvis(page);
+  const avantGeste = await etat(page);
+  await lancer(page, B, "rappel");
+  await attendreAvis(page, 1);
+  await page.locator("[data-planche-vue]").focus();
+  await page.keyboard.press("l");
+  await page.waitForFunction(() => window.fadiPlanche.outil() === "ligne");
+  const point = (x, y) => page.evaluate((p) => window.fadiPlanche.versEcran(p), { x, y, z: 0 });
+  const [p1, p2] = [await point(4, 1), await point(6, 2)];
+  await page.mouse.move(p1.x, p1.y);
+  await page.mouse.click(p1.x, p1.y);
+  const aMiGeste = (await etat(page)).aretes;
+  await attendreAvis(page, 2);
+  await page.mouse.move(p2.x, p2.y, { steps: 4 });
+  await page.mouse.click(p2.x, p2.y);
+  e = await etat(page);
+  check("une extension dessine pendant le tracé d'une ligne : le second clic la termine", aMiGeste === avantGeste.aretes && e.aretes === avantGeste.aretes + 2, `arêtes ${avantGeste.aretes} → ${aMiGeste} → ${e.aretes}`);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
   // Unités, matières, balises.
+  await fermerAvis(page);
   await lancer(page, B, "mesurer");
   await attendreAvis(page, 1);
   check("unités de l'interface, matières et balises du dessin", (await textesAvis(page)).at(-1) === "1,50 m · 2,25 m² · 0 matière(s) · 0 balise(s)", (await textesAvis(page)).at(-1));
