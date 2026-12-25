@@ -1,7 +1,7 @@
 /**
  * Panneau « Composant dynamique » (extension, 25 novembre 2026 ; d'après les Dynamic Components de SketchUp). Pour le
  * composant sélectionné : la **portée** d'un changement (toutes les copies, ou celle-ci seulement : DC-1), puis en sections
- * pliées ses **options** (ce que l'utilisateur choisit) et ses **formules** : ses **paramètres** (valeur ou
+ * pliées ses **options** (ce que l'utilisateur choisit), le **tableau** de ses valeurs (DC-2) et ses **formules** : ses **paramètres** (valeur ou
  * formule, montrés ou non comme option), les **règles** de ses objets contenus (X, Y, Z, LenX, LenY, LenZ, RotX, RotY,
  * RotZ, Hidden, Material, Copies ; une formule lit « Parent! » ou un autre objet, « Pied!LenZ ») et son action **au clic**
  * (SET / ALTER, déclenchée par l'outil Interagir — phase 1, lot 1). Chaque changement est une opération de la Planche
@@ -15,6 +15,7 @@ import { CurseurDynamique, ReglagePlage } from "./curseur-dynamique";
 import { type ReactNode, cloneElement, isValidElement, useMemo, useState } from "react";
 import { ChoixDynamique } from "./choix-dynamique";
 import { SectionPliable } from "./section-pliable";
+import { TableauDynamique } from "./tableau-dynamique";
 import { NOMBRES } from "../../../lib/i18n";
 import { type CleMessage, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -355,7 +356,7 @@ function PanneauDynamiqueSeul({
     onDefinir({ ...dyn, parametres: [...dyn.parametres, { nom: `Parametre${k}`, valeur: "1" }] });
   };
   const options = dyn.parametres.filter((p) => p.option);
-  const valeurOption = (p: ParametreDynamique): string => p.option!.choix?.find((c) => c.valeur === p.valeur)?.libelle ?? afficherValeur(p, valeurs[p.nom], affichage);
+  const valeurOption = (p: ParametreDynamique): string => p.option?.choix?.find((c) => c.valeur === p.valeur)?.libelle ?? afficherValeur(p, valeurs[p.nom], affichage);
   const refusees = erreurs.filter((e) => !estAvisDynamique(e));
   const objetChoisi = objets.some((o) => o.id === nouvelle.objet) ? nouvelle.objet : (objets[0]?.id ?? "");
   return (
@@ -390,6 +391,7 @@ function PanneauDynamiqueSeul({
         </div>
       )}
       </SectionPliable>
+      <TableauDynamique modele={modele} def={def} dyn={dyn} affichage={affichage} valeurParametre={valeurOption} />
       <SectionPliable nom="dynamique-formules" titre={t("planche.dynamique.formules")} alerte={refusees.length > 0}
         resume={[accord("parametres", dyn.parametres.length), accord("regles", dyn.regles.length), ...(dyn.surClic ? [t("planche.dynamique.formules.clic")] : [])].join(" · ")}>
       <GrapheFormules graphe={graphe} erreurs={refusees} />

@@ -4559,6 +4559,74 @@
 .sandbox-planche .planche-dynamique-ligne.planche-dynamique-libelle {
   grid-template-columns: minmax(0, 1fr);
 }
+/* (DC-2) Tableau des valeurs : trois colonnes ; au téléphone la formule passe sous le nom. */
+.sandbox-planche .planche-dynamique-tableau {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+.sandbox-planche .planche-dynamique-tableau th,
+.sandbox-planche .planche-dynamique-tableau td {
+  padding: 0.45rem 0.35rem;
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-dynamique-tableau tr {
+  border-bottom: 1px solid #dfe5e2;
+}
+.sandbox-planche .planche-dynamique-tableau tbody:last-child tr:last-child {
+  border-bottom: 0;
+}
+.sandbox-planche .planche-dynamique-tableau .est-saisie {
+  width: 37%;
+}
+.sandbox-planche .planche-dynamique-tableau thead th,
+.sandbox-planche .planche-dynamique-tableau .est-groupe th {
+  font-weight: 700;
+}
+.sandbox-planche .planche-dynamique-tableau .est-groupe th {
+  background: #f1f4f2;
+}
+.sandbox-planche .planche-dynamique-tableau .est-resultat {
+  width: 30%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sandbox-planche .planche-dynamique-tableau code {
+  font-size: 0.78rem;
+}
+.sandbox-planche .planche-dynamique-tableau .est-sous-nom {
+  display: none;
+}
+.sandbox-planche .planche-dynamique-tableau .est-erreur td {
+  color: #9a2c1c;
+}
+.sandbox-planche .planche-dynamique-tableau .est-erreur svg,
+.sandbox-planche .planche-dynamique-tableau .est-avis svg {
+  width: 1rem;
+  height: 1rem;
+  vertical-align: text-bottom;
+}
+@media (max-width: 760px) {
+  /* La colonne reste, sans largeur ni contenu : les titres et les erreurs couvrent toujours tout le tableau. */
+  .sandbox-planche .planche-dynamique-tableau .est-saisie {
+    width: 0;
+    padding: 0;
+  }
+  .sandbox-planche .planche-dynamique-tableau .est-saisie > * {
+    display: none;
+  }
+  .sandbox-planche .planche-dynamique-tableau .est-sous-nom {
+    display: block;
+    color: #6b7672;
+  }
+  .sandbox-planche .planche-dynamique-tableau .est-resultat {
+    width: 45%;
+  }
+}
 /* Au téléphone, un résumé passe à la ligne au lieu d'être coupé. */
 @media (max-width: 760px) {
   .sandbox-planche .planche-dynamique .planche-section-resume > .est-abregeable {

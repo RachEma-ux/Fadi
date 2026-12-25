@@ -5,6 +5,7 @@
  *   le métré compte toujours tout, Annuler la réunit ;
  * - l'outil Interagir suit le même choix et sa consigne le dit ;
  * - liste de choix en lignes « libellé, valeur » : ajouter, modifier, retirer ;
+ * - tableau des valeurs (DC-2) : résultats du dessin, « Copies » sans l'original, erreur à sa ligne, rien à saisir ;
  * - aucun débordement ; au téléphone un résumé passe à la ligne ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-dynamique-copie LARGEUR=1280 LANGUE=fr-CH node apps/web/e2e/planche-dynamique-copie.mjs
@@ -98,7 +99,8 @@ check("tout est plié à l'ouverture", (await panneau.locator("details[open]").c
 check("l'en-tête compte les copies", (await texte(panneau.locator("[data-planche-dynamique-copies]"))) === (EN ? "3 copies in the drawing" : "3 copies dans le dessin"));
 const resumes = await panneau.locator("details .planche-section-resume").evaluateAll((l) => l.filter((e) => e.offsetParent).map((e) => e.innerText.replace(/\s+/g, " ")));
 check("le résumé des options donne leurs valeurs", resumes[0] === (EN ? "Largeur 2.00 m · Repère A · Porte Avec" : "Largeur 2,00 m · Repère A · Porte Avec"), resumes[0]);
-check("le résumé des formules les compte", resumes[1] === (EN ? "3 parameters · 2 rules · reacts to a click" : "3 paramètres · 2 règles · réagit au clic"), resumes[1]);
+check("le résumé du tableau compte les valeurs et les erreurs", resumes[1] === (EN ? "5 values, no error" : "5 valeurs, aucune erreur"), resumes[1]);
+check("le résumé des formules les compte", resumes[2] === (EN ? "3 parameters · 2 rules · reacts to a click" : "3 paramètres · 2 règles · réagit au clic"), resumes[2]);
 check("un seul dessin de chevron", (await panneau.locator("details").count()) === (await panneau.locator("details.planche-section-pliable").count()));
 const toutes = panneau.locator('[data-planche-dynamique-portee="toutes"]');
 const seule = panneau.locator('[data-planche-dynamique-portee="seule"]');
@@ -232,6 +234,32 @@ check("l'outil n'a pas changé", (await page.evaluate(() => window.fadiPlanche.o
 await liste.locator("[data-planche-dynamique-choix-ajouter]").click();
 await liste.getByRole("button", { name: EN ? "Remove choice 4" : "Retirer le choix 4" }).click();
 check("retirer une ligne neuve vide n'enregistre rien", (await choix()) === "Avec=oui Sans=non Claire=clair" && (await liste.locator('[data-planche-dynamique-choix="libelle"]').count()) === 3);
+// --- Tableau des valeurs (DC-2) ------------------------------------------------------------------------------------------
+await ouvrir("dynamique-tableau");
+const tableau = panneau.locator("[data-planche-dynamique-tableau]");
+const objetRegle = await page.evaluate((d) => window.fadiPlanche.modele().definitions[d].dynamique.regles[0].objet, g.definition);
+const ligneTableau = (cle) => tableau.locator(`[data-planche-dynamique-tableau-ligne="${cle}"]`);
+const resultat = async (cle) => texte(ligneTableau(cle).locator(".est-resultat"));
+check("tableau : une option donne sa saisie et son résultat", (await resultat("LenX")) === (EN ? "2.00 m" : "2,00 m") && (await resultat("Porte")) === "Avec", `${await resultat("LenX")} ${await resultat("Porte")}`);
+check("tableau : « Copies » dit que l'original n'est pas compté", (await resultat(`${objetRegle}:Copies`)) === (EN ? "4 besides the original" : "4 en plus de l'original"), await resultat(`${objetRegle}:Copies`));
+check("tableau : une valeur par tablette se lit en étendue", (await resultat(`${objetRegle}:X`)) === (EN ? "0.00 m to 2.00 m" : "0,00 m à 2,00 m"), await resultat(`${objetRegle}:X`));
+const formuleLue = ligneTableau(`${objetRegle}:Copies`).locator("code:visible");
+check("tableau : la formule est écrite une seule fois, telle que saisie", (await formuleLue.count()) === 1 && (await texte(formuleLue)) === "=CEILING(LenX/0.5,1)");
+check("tableau : les résultats vont jusqu'au bord droit", await tableau.evaluate((e) => [...e.querySelectorAll(".est-resultat")].every((c) => Math.abs(c.getBoundingClientRect().right - e.getBoundingClientRect().right) < 2)));
+check("tableau : lecture seule", (await tableau.locator("input, select, textarea, button").count()) === 0);
+await section("dynamique-tableau").evaluate((e) => e.scrollIntoView({ block: "start" }));
+await page.screenshot({ path: `${OUT}/tableau-${SUITE}.png` });
+await ouvrir("dynamique-regles");
+const regleX = panneau.locator(`[data-planche-dynamique-regle="${objetRegle}:X"] :is(input, textarea)`).first();
+await regleX.fill("=Copy/0");
+await regleX.blur();
+const erreurTableau = tableau.locator("[data-planche-dynamique-tableau-erreur]");
+await erreurTableau.first().waitFor();
+check("tableau : l'erreur est à sa ligne, les autres résultats restent", (await erreurTableau.count()) === 1 && (await texte(erreurTableau)) === (EN ? "Division by zero." : "Division par zéro.") && (await resultat(`${objetRegle}:X`)) === (EN ? "Not evaluated" : "Non évalué") && (await ligneTableau(`${objetRegle}:X`).evaluate((e) => !!e.nextElementSibling?.querySelector("[data-planche-dynamique-tableau-erreur]"))) && (await resultat(`${objetRegle}:Copies`)).startsWith("4 "), `${await erreurTableau.count()} · ${await texte(erreurTableau.first())}`);
+const resumeTableau = section("dynamique-tableau").locator(".planche-section-resume").first();
+check("tableau : le résumé plié compte l'erreur et porte l'icône d'alerte", (await texte(resumeTableau)) === (EN ? "5 values, 1 error" : "5 valeurs, 1 erreur") && (await resumeTableau.locator("svg").count()) === 1, await texte(resumeTableau));
+await section("dynamique-tableau").evaluate((e) => e.scrollIntoView({ block: "start" }));
+await page.screenshot({ path: `${OUT}/tableau-erreur-${SUITE}.png` });
 check("sections ouvertes : rien ne déborde", (await deborde()) === "", await deborde());
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
