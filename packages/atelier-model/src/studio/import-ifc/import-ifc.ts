@@ -24,7 +24,7 @@ import { lireStep, type StepEntite, type StepFichier, type StepValeur } from "./
  *
  * Unités : l'unité de longueur est **lue** dans l'`IfcUnitAssignment` du projet (`IfcSIUnit` LENGTHUNIT avec son
  * préfixe, ou `IfcConversionBasedUnit` dont le facteur vers une unité SI de longueur est déclaré dans le fichier) ;
- * absente ou illisible, elle reste **non évaluée** : aucune commande n'est produite (statut `unite-inconnue`), elle n'est
+ * absente, illisible ou contradictoire (deux facteurs différents), elle reste **non évaluée** : aucune commande n'est produite (statut `unite-inconnue`), elle n'est
  * jamais supposée. Repère : les coordonnées du fichier, converties en mètres, deviennent celles du repère `local-3d`
  * (x, y du `local-2d`, z vertical) ; une **transformation déclarée** (translation, rotation autour de z, en mètres et
  * radians) s'applique seulement si l'appelant la fournit (modèle partenaire), jamais devinée ; aucun géoréférencement
@@ -90,10 +90,14 @@ export type { AnomaliesContourDalle };
 export type StudioMotifPerteIfc = "prisme-libre" | "axe-decale" | "remplissage-non-repris" | "instance-complexe";
 export interface StudioIfcPerte { type: string; motif?: StudioMotifPerteIfc; nombre: number }
 
+/** Pourquoi l'unité de longueur d'un fichier reste non évaluée. */
+export type StudioMotifUniteIfc = "absente" | "illisible" | "contradictoire";
+
 export interface StudioIfcRapport {
   /** Schéma déclaré (`FILE_SCHEMA`). */
   schema: string;
-  unite: { origine: "fichier" | "inconnue"; nom: string | null; facteur: number | null };
+  /** `motif` : pourquoi l'unité est inconnue ; `contradictoires` : les unités de longueur différentes que le projet déclare. */
+  unite: { origine: "fichier" | "inconnue"; nom: string | null; facteur: number | null; motif?: StudioMotifUniteIfc; contradictoires?: { nom: string; facteur: number }[] };
   transformation: StudioTransformationDeclaree | null;
   entites: { murs: number; ouvertures: number; portes: number; fenetres: number; dalles: number; poteaux: number; poutres: number; prismes: number; total: number };
   niveaux: number;
@@ -520,37 +524,49 @@ class Lecture {
   }
 }
 
-/** Unité de longueur du projet : nom lu et facteur vers le mètre ; null si absente ou illisible. */
-function uniteLongueur(f: StepFichier): { nom: string; facteur: number } | null {
+type UniteLue = { nom: string; facteur: number };
+
+/**
+ * Unité de longueur du projet : **toutes** celles de l'`IfcUnitAssignment` sont lues. Une déclaration illisible, ou deux
+ * unités de facteurs différents, laissent la longueur non évaluée : aucune n'est choisie à la place de l'auteur. La même
+ * unité répétée est acceptée.
+ */
+function uniteLongueur(f: StepFichier): { unite: UniteLue } | { motif: StudioMotifUniteIfc; contradictoires?: UniteLue[] } {
   const projet = [...f.entites.values()].find((e) => e.type === "IFCPROJECT");
-  if (!projet) return null;
-  const ua = attr(projet, 8);
-  const assign = ua.t === "ref" ? f.entites.get(ua.n) : undefined;
-  if (!assign || assign.type !== "IFCUNITASSIGNMENT") return null;
+  const ua = projet && attr(projet, 8);
+  const assign = ua?.t === "ref" ? f.entites.get(ua.n) : undefined;
+  if (!assign || assign.type !== "IFCUNITASSIGNMENT") return { motif: "absente" };
   const PREFIXES: Record<string, number> = { EXA: 1e18, PETA: 1e15, TERA: 1e12, GIGA: 1e9, MEGA: 1e6, KILO: 1e3, HECTO: 1e2, DECA: 1e1, DECI: 1e-1, CENTI: 1e-2, MILLI: 1e-3, MICRO: 1e-6, NANO: 1e-9, PICO: 1e-12, FEMTO: 1e-15, ATTO: 1e-18 };
-  const si = (e: StepEntite | undefined): { nom: string; facteur: number } | null => {
-    if (!e || e.type !== "IFCSIUNIT") return null;
-    const type = attr(e, 1), prefixe = attr(e, 2), nom = attr(e, 3);
-    if (type.t !== "enum" || type.v !== "LENGTHUNIT" || nom.t !== "enum" || nom.v !== "METRE") return null;
+  const estLongueur = (e: StepEntite) => { const type = attr(e, 1); return type.t === "enum" && type.v === "LENGTHUNIT"; };
+  const si = (e: StepEntite | undefined): UniteLue | null => {
+    if (!e || e.type !== "IFCSIUNIT" || !estLongueur(e)) return null;
+    const prefixe = attr(e, 2), nom = attr(e, 3);
+    if (nom.t !== "enum" || nom.v !== "METRE") return null;
     if (prefixe.t === "null") return { nom: "METRE", facteur: 1 };
     if (prefixe.t !== "enum" || !(prefixe.v in PREFIXES)) return null;
     return { nom: `${prefixe.v} METRE`, facteur: PREFIXES[prefixe.v]! };
   };
+  const convertie = (e: StepEntite): UniteLue | null => {
+    if (e.type !== "IFCCONVERSIONBASEDUNIT") return null;
+    const ref = attr(e, 3), mesure = ref.t === "ref" ? f.entites.get(ref.n) : undefined;
+    if (!mesure || mesure.type !== "IFCMEASUREWITHUNIT") return null;
+    const valeur = nombreDe(attr(mesure, 0)), refBase = attr(mesure, 1);
+    const base = refBase.t === "ref" ? si(f.entites.get(refBase.n)) : null;
+    if (valeur === null || !(valeur > 0) || !base) return null;
+    return { nom: texteDe(attr(e, 2)) ?? "IfcConversionBasedUnit", facteur: valeur * base.facteur };
+  };
+  const lues: UniteLue[] = [];
   for (const u of listeDe(attr(assign, 0)) ?? []) {
     const e = u.t === "ref" ? f.entites.get(u.n) : undefined;
-    if (!e) continue;
-    const direct = si(e);
-    if (direct) return direct;
-    if (e.type === "IFCCONVERSIONBASEDUNIT" && attr(e, 1).t === "enum" && (attr(e, 1) as { v: string }).v === "LENGTHUNIT") {
-      const mesure = attr(e, 3).t === "ref" ? f.entites.get((attr(e, 3) as { n: number }).n) : undefined;
-      if (!mesure || mesure.type !== "IFCMEASUREWITHUNIT") return null;
-      const valeur = nombreDe(attr(mesure, 0));
-      const base = attr(mesure, 1).t === "ref" ? si(f.entites.get((attr(mesure, 1) as { n: number }).n)) : null;
-      if (valeur === null || !(valeur > 0) || !base) return null;
-      return { nom: texteDe(attr(e, 2)) ?? "IfcConversionBasedUnit", facteur: valeur * base.facteur };
-    }
+    if (!e || !estLongueur(e)) continue;
+    const lue = si(e) ?? convertie(e);
+    if (!lue) return { motif: "illisible" };
+    // Écart relatif de l'arrondi d'écriture, pas une valeur métier : le pied et le pied d'arpentage restent distincts.
+    if (!lues.some((x) => Math.abs(x.facteur - lue.facteur) <= 1e-9 * x.facteur)) lues.push(lue);
   }
-  return null;
+  const [unite] = lues;
+  if (!unite) return { motif: "absente" };
+  return lues.length > 1 ? { motif: "contradictoire", contradictoires: lues } : { unite };
 }
 
 /** Produits : entités à GlobalId, placement (ou `$`) et représentation (ou `$`) — tout sauf le projet et les relations. */
@@ -589,7 +605,8 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
   const f = lireStep(texte);
   const schema = f.schemas[0] ?? "";
   if (!STUDIO_IFC_SCHEMAS_LUS.includes(schema)) fail("ifc.schema", `schéma IFC non pris en charge : ${schema || "absent"} (IFC2X3, IFC4, IFC4X3 lus)`);
-  const unite = uniteLongueur(f);
+  const longueur = uniteLongueur(f);
+  const unite = "unite" in longueur ? longueur.unite : null;
   const pertes = new Map<string, StudioIfcPerte>();
   const perte = (type: string, motif?: StudioMotifPerteIfc, n = 1) => {
     const cle = `${type}|${motif ?? ""}`;
@@ -601,7 +618,7 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
   const complexes = [...f.entites.values()].filter((e) => e.type === "(COMPLEXE)").length;
   if (complexes) perte("STEP", "instance-complexe", complexes);
   const rapport: StudioIfcRapport = {
-    schema, unite: unite ? { origine: "fichier", nom: unite.nom, facteur: unite.facteur } : { origine: "inconnue", nom: null, facteur: null },
+    schema, unite: "unite" in longueur ? { origine: "fichier", nom: longueur.unite.nom, facteur: longueur.unite.facteur } : { origine: "inconnue", nom: null, facteur: null, ...longueur },
     transformation: declaree, entites: { murs: 0, ouvertures: 0, portes: 0, fenetres: 0, dalles: 0, poteaux: 0, poutres: 0, prismes: 0, total: 0 }, niveaux: 0,
     nonNatifs: [], nonNatifsTotal: 0, pertes: [], calques: [], bornes: null,
   };

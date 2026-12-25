@@ -111,6 +111,36 @@ describe("lireIfcStudio — unités lues, jamais supposées", () => {
     const r = lireIfcStudio(sans);
     expect(r).toMatchObject({ statut: "unite-inconnue", commandes: [], rapport: { unite: { origine: "inconnue", nom: null, facteur: null } } });
     expect(lireIfcStudio(RECETTE.replace(",(#20),#10);", ",(#20),$);")).statut).toBe("unite-inconnue");
+    expect(r.rapport.unite.motif).toBe("absente");
+  });
+
+  /** La fixture en pieds, avec d'autres unités dans l'`IfcUnitAssignment` du projet. */
+  const avecUnites = (liste: string, ...lignes: string[]) => ENPIEDS.replace("IFCUNITASSIGNMENT((#13));", ["IFCUNITASSIGNMENT((", liste, "));", ...lignes.map((l) => "\n" + l)].join(""));
+
+  it("G3-002 : deux unités de longueur différentes : refus, les deux sont nommées, dans les deux ordres", () => {
+    const pied = { nom: "FOOT", facteur: 0.3048 }, metre = { nom: "METRE", facteur: 1 };
+    for (const [liste, contradictoires] of [["#13,#11", [pied, metre]], ["#11,#13", [metre, pied]]] as const) {
+      const r = lireIfcStudio(avecUnites(liste));
+      expect(r.statut).toBe("unite-inconnue");
+      expect(r.commandes).toEqual([]);
+      expect(r.rapport.unite).toEqual({ origine: "inconnue", nom: null, facteur: null, motif: "contradictoire", contradictoires });
+      expect(r.rapport.entites.total).toBe(0);
+    }
+  });
+
+  it("G3-002 : une déclaration illisible à côté d'une unité lue : refus, l'autre n'est pas choisie", () => {
+    const pouce = "#15=IFCSIUNIT(*,.LENGTHUNIT.,.INCONNU.,.METRE.);", contexte = "#15=IFCCONTEXTDEPENDENTUNIT(#14,.LENGTHUNIT.,'module');";
+    for (const ligne of [pouce, contexte]) for (const liste of ["#13,#15", "#15,#13"]) {
+      const r = lireIfcStudio(avecUnites(liste, ligne));
+      expect(r.commandes).toEqual([]);
+      expect(r.rapport.unite).toEqual({ origine: "inconnue", nom: null, facteur: null, motif: "illisible" });
+    }
+  });
+
+  it("G3-002 : la même unité répétée, ou une unité d'un autre genre, ne contredit rien", () => {
+    const r = lireIfcStudio(avecUnites("#13,#16,#17", "#16=IFCCONVERSIONBASEDUNIT(#14,.LENGTHUNIT.,'PIED',#12);", "#17=IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.);"));
+    expect(r.rapport.unite).toEqual({ origine: "fichier", nom: "FOOT", facteur: 0.3048 });
+    expect(r.commandes).toEqual(lireIfcStudio(ENPIEDS).commandes);
   });
 
   it("IfcConversionBasedUnit : facteur déclaré dans le fichier (pied = 0,3048 m) ; profil IfcIndexedPolyCurve", () => {

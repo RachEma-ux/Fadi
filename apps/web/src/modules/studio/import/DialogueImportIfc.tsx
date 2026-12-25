@@ -130,6 +130,16 @@ export function DialogueImportIfc({ doc, modifiable, surAjouter, surFermer }: Di
   );
 }
 
+/** Pourquoi l'unité de longueur n'est pas évaluée ; un rapport enregistré avant le motif garde la phrase de l'absence. */
+export function texteUniteInconnue(unite: StudioIfcResultat["rapport"]["unite"]): string {
+  if (unite.motif === "contradictoire") {
+    const unites = (unite.contradictoires ?? []).map((u) => `${u.nom} = ${u.facteur.toLocaleString(NOMBRES, { maximumSignificantDigits: 12 })} m`).join(" ; ");
+    return `Unité de longueur non évaluée : le fichier en déclare plusieurs qui se contredisent (${unites}). Rien n’est importé ; aucune n’est choisie à votre place.`;
+  }
+  if (unite.motif === "illisible") return "Unité de longueur non évaluée : celle du fichier est illisible (IfcUnitAssignment). Rien n’est importé ; elle n’est jamais supposée.";
+  return "Unité de longueur non évaluée : le fichier n’en déclare pas (IfcUnitAssignment). Rien n’est importé ; elle n’est jamais supposée.";
+}
+
 /** Rapport d'import et de pertes d'un IFC (lecture seule) ; réutilisé par la réception d'un modèle externe. */
 export function RapportIfc({ nom, resultat, enCours = false }: { nom: string; resultat: StudioIfcResultat; enCours?: boolean }) {
   const r = resultat.rapport;
@@ -141,7 +151,7 @@ export function RapportIfc({ nom, resultat, enCours = false }: { nom: string; re
       <p>Schéma : <span translate="no">{r.schema}</span></p>
       {r.unite.origine === "fichier"
         ? <p data-studio-import-ifc-unite>{`Unité du fichier : ${r.unite.nom} · 1 unité = ${metres(r.unite.facteur ?? 0, NOMBRES)} m`}</p>
-        : <p role="status" data-studio-import-ifc-unite-inconnue>Unité de longueur non évaluée : le fichier n’en déclare pas (IfcUnitAssignment). Rien n’est importé ; elle n’est jamais supposée.</p>}
+        : <p role="status" data-studio-import-ifc-unite-inconnue={r.unite.motif ?? ""}>{texteUniteInconnue(r.unite)}</p>}
       <p data-studio-import-ifc-decompte>{decompteNatifs(r.entites)}</p>
       <p>{accord(r.niveaux, "niveau lu.", "niveaux lus.")}</p>
       {r.transformation && <p data-studio-import-ifc-transformation>{`Transformation déclarée appliquée : translation (${metres(r.transformation.dx, NOMBRES)} ; ${metres(r.transformation.dy, NOMBRES)} ; ${metres(r.transformation.dz, NOMBRES)}) m, rotation ${metres((r.transformation.rotation * 180) / Math.PI, NOMBRES)}°.`}</p>}

@@ -48,6 +48,19 @@ describe("Boîte « Importer IFC » (TEST-028)", () => {
     expect(html).toContain('data-studio-import-ifc-perte="IfcSlab" data-motif="prisme-libre"');
   });
 
+  it("G3-002 : unités contradictoires ou illisible : la raison est dite, les unités sont nommées", () => {
+    const html = (unites: string, ...lignes: string[]) => {
+      const l = lireIfc(RECETTE.replace("#10=IFCUNITASSIGNMENT((#11,#12));", ["#10=IFCUNITASSIGNMENT((", unites, "));\n", ...lignes].join("")), doc);
+      if (!("resultat" in l)) throw new Error("lecture attendue");
+      expect(l.resultat.commandes).toEqual([]);
+      return renderToStaticMarkup(createElement(RapportIfc, { nom: "x.ifc", resultat: l.resultat }));
+    };
+    const deux = html("#11,#12,#99001", "#99001=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);\n");
+    expect(deux).toContain('data-studio-import-ifc-unite-inconnue="contradictoire"');
+    expect(deux).toContain("(MILLI METRE = 0,001 m ; METRE = 1 m)");
+    expect(html("#11,#12,#99001", "#99001=IFCSIUNIT(*,.LENGTHUNIT.,.INCONNU.,.METRE.);\n")).toContain("celle du fichier est illisible");
+  });
+
   it("unité absente : rien n'est importé, « non évaluée », jamais supposée ; refus illisible ou schéma non pris en charge", () => {
     const sans = lireIfc(RECETTE.replace("#10=IFCUNITASSIGNMENT((#11,#12));", "#10=IFCUNITASSIGNMENT((#12));"), doc);
     if (!("resultat" in sans)) throw new Error("lecture attendue");
@@ -117,6 +130,8 @@ describe("Traductions anglaises (import IFC, éléments non natifs, modèles ext
       "Importer IFC", "Modèles externes", "Fichier IFC", "Schéma :", "Unité du fichier : {0} · 1 unité = {1} m", "Comparaison avec la révision", "Format", "Fichier", "Unité lue", "Schéma", "SHA-256", "Lecture de l’IFC en cours", "Rapport d’import et de pertes", "Aucun élément non natif.", "Aucune perte relevée.",
       "IFC en texte (STEP physique : IFC2X3, IFC4, IFC4X3). Murs, ouvertures, portes et fenêtres deviennent des objets natifs ; dalles, poteaux et poutres Studio reconnus aussi ; les autres dalles, des prismes libres ; niveaux, des calques. Toute autre entité est conservée comme élément non natif (type, GlobalId, raison), jamais écartée en silence. L’unité est lue dans le fichier, jamais supposée. Rien n’est enregistré avant « Enregistrer ».",
       "Unité de longueur non évaluée : le fichier n’en déclare pas (IfcUnitAssignment). Rien n’est importé ; elle n’est jamais supposée.",
+      "Unité de longueur non évaluée : celle du fichier est illisible (IfcUnitAssignment). Rien n’est importé ; elle n’est jamais supposée.",
+      "Unité de longueur non évaluée : le fichier en déclare plusieurs qui se contredisent ({0}). Rien n’est importé ; aucune n’est choisie à votre place.",
       "{0} objet(s) natif(s) à ajouter : {1} mur(s), {2} ouverture(s) dont {3} porte(s) et {4} fenêtre(s), {5} dalle(s), {6} prisme(s) libre(s).", "{0} niveau(x) lu(s).",
       "Éléments non natifs conservés : {0}, listés par type (non éditables, exclus des métrés).", "Pertes : {0} information(s) non reprise(s), par type.",
       "Transformation déclarée appliquée : translation ({0} ; {1} ; {2}) m, rotation {3}°.", "calque implicite",
