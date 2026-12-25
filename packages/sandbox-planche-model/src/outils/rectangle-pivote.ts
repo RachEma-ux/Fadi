@@ -9,8 +9,10 @@
  *   départ, à gauche du 1er côté (CA-RTO-1 : `2;90` → rectangle posé au sol). Le relevé affiche « 0,0 » au
  *   survol de l'étape 3 : la référence exacte de l'angle affiché n'est pas établie (écart signalé).
  * - Après la création : « Dimensions » `3,00 m ; 2,00 m`.
- * - Alt (plan / ligne de base du rapporteur), Maj, cliquer-glisser : textes relevés, effets non vérifiés — non
- *   implémentés.
+ * - Alt (PL1-162). Étape 2 : verrouille le plan du 1er côté, même si le curseur passe sur une autre face. Étape 3 : la
+ *   direction du curseur devient la ligne de base du 2e angle, affiché et saisi depuis elle. Second appui : libéré. Échap
+ *   et une nouvelle figure effacent ces verrous.
+ * - Maj, cliquer-glisser : textes relevés, effets non vérifiés — non implémentés.
  */
 import { ajouterRectangle } from "../geometrie-libre.js";
 import type { Inference } from "../inference.js";
@@ -19,6 +21,7 @@ import { type Vec3, AXE_Z, ORIGINE, TOL, add, cross, dot, len, normalize, scale,
 import {
   APERCU_VIDE,
   angleSigne,
+  ecartAngulaire,
   axeDeFleche,
   axesDuPlan,
   contexteSaisie,
@@ -42,6 +45,9 @@ import type { ContexteOutil, EvenementOutil, MachineOutil, Touche, Transition, V
 
 export const ID_RECTANGLE_PIVOTE = "rectangle-pivote";
 const DEG = Math.PI / 180;
+export const CONSIGNE_PLAN = "Plan verrouillé ; Alt le libère.";
+export const CONSIGNE_BASE = "Ligne de base prise au curseur ; Alt la libère.";
+export const MSG_BASE_ABSENTE = "Placez d'abord le curseur à l'écart du premier côté : sa direction devient la ligne de base.";
 
 export interface EtatRectanglePivote {
   readonly etape: 1 | 2 | 3;
@@ -58,6 +64,10 @@ export interface EtatRectanglePivote {
   /** 2e côté : largeur et angle (radians) depuis la normale autour du 1er côté. */
   readonly largeur: number | null;
   readonly angle2: number | null;
+  /** Alt, étape 2 : plan du 1er côté verrouillé. */
+  readonly verrouPlan: boolean;
+  /** Alt, étape 3 : ligne de base du 2e angle (radians depuis la normale), ou `null` = la normale. */
+  readonly base2: number | null;
   readonly inference: Inference | null;
   readonly texte: string | null;
   readonly erreur: string | null;
@@ -77,6 +87,8 @@ function initial(): EtatRectanglePivote {
     cote1: null,
     largeur: null,
     angle2: null,
+    verrouPlan: false,
+    base2: null,
     inference: null,
     texte: null,
     erreur: null,
@@ -93,6 +105,8 @@ const retour = (e: EtatRectanglePivote): EtatRectanglePivote => ({
   cote1: null,
   largeur: null,
   angle2: null,
+  verrouPlan: false,
+  base2: null,
 });
 
 /** Vecteur du 1er côté : base tournée de `angle` autour de la normale, longueur `l`. */
@@ -140,7 +154,7 @@ function traiter(etat0: EtatRectanglePivote, ev: EvenementOutil, ctx: ContexteOu
       }
       const p1 = etat.p1 as Vec3;
       if (etat.etape === 2) {
-        const inf = viserSurPlan(ctx, ev, { origine: p1, normale: etat.normale }, p1, etat.verrouFleche !== null);
+        const inf = viserSurPlan(ctx, ev, { origine: p1, normale: etat.normale }, p1, etat.verrouFleche !== null || etat.verrouPlan);
         const v = sub(inf.point, p1);
         const l = len(v);
         const angle1 = l > TOL ? angleSigne(etat.base, v, etat.normale) : etat.angle1;
@@ -168,6 +182,11 @@ function traiter(etat0: EtatRectanglePivote, ev: EvenementOutil, ctx: ContexteOu
         if (etat.verrouFleche?.touche === t) return { etat: { ...etat, verrouFleche: null } };
         return { etat: { ...etat, verrouFleche: { normale: axeDeFleche(t) ?? etat.normaleSurvol, touche: t } } };
       }
+      if (t === "Alt" && etat.etape === 2) return { etat: { ...etat, verrouPlan: !etat.verrouPlan } };
+      if (t === "Alt" && etat.etape === 3) {
+        if (etat.base2 !== null) return { etat: { ...etat, base2: null, texte: null } };
+        return { etat: etat.angle2 === null ? { ...etat, erreur: MSG_BASE_ABSENTE } : { ...etat, base2: etat.angle2, texte: null } };
+      }
       return { etat };
     }
     case "saisie": {
@@ -185,7 +204,7 @@ function traiter(etat0: EtatRectanglePivote, ev: EvenementOutil, ctx: ContexteOu
       }
       const w = r.longueur ?? etat.largeur;
       if (w === null || Math.abs(w) < TOL) return { etat: { ...etat, texte, erreur: "La largeur doit être non nulle." } };
-      const alpha = r.angle ? r.angle.radians : (etat.angle2 ?? 90 * DEG);
+      const alpha = r.angle ? (etat.base2 ?? 0) + r.angle.radians : (etat.angle2 ?? 90 * DEG);
       return creer(etat, ctx, secondCote(etat.cote1 as Vec3, etat.normale, w, alpha), texte);
     }
     case "echap":
@@ -211,7 +230,7 @@ function vuePivote(etat: EtatRectanglePivote, ctx: ContexteOutil): VueOutil {
       : mesures(e.libelleMesures, etat.texte ?? "", contexteSaisie("aucune", ctx));
   } else {
     const l = etat.etape === 2 ? etat.longueur : etat.largeur;
-    const a = etat.etape === 2 ? etat.angle1 : etat.angle2;
+    const a = etat.etape === 2 ? etat.angle1 : etat.angle2 !== null && etat.base2 !== null ? ecartAngulaire(etat.angle2 - etat.base2) : etat.angle2;
     const valeur = etat.texte ?? (l !== null ? `${prefixe(etat.inference)}${formaterLongueur(l, sep)}${sepListe(sep)}${deg(a)}` : "");
     m = mesures(e.libelleMesures, valeur, contexteSaisie(e.saisie?.attendu ?? "aucune", ctx));
   }
@@ -227,9 +246,12 @@ function vuePivote(etat: EtatRectanglePivote, ctx: ContexteOutil): VueOutil {
         const pts = [a, b, add(b, c2), add(a, c2)];
         apercu = { lignes: [fermer(pts)], faces: [pts] };
       } else apercu = { lignes: [[a, b]], faces: [] };
+      // Ligne de base prise au curseur : tracée depuis le 2e coin.
+      if (etat.base2 !== null) apercu = { ...apercu, lignes: [...apercu.lignes, [b, add(b, secondCote(etat.cote1, etat.normale, len(etat.cote1), etat.base2))]] };
     }
   }
-  return vue(e.consigne ?? "", m, etat.inference, apercu, ctx, etat.erreur);
+  const verrou = etat.etape === 2 && etat.verrouPlan ? CONSIGNE_PLAN : etat.etape === 3 && etat.base2 !== null ? CONSIGNE_BASE : null;
+  return vue(verrou ? `${e.consigne ?? ""} | ${verrou}` : (e.consigne ?? ""), m, etat.inference, apercu, ctx, etat.erreur);
 }
 
 export const MACHINE_RECTANGLE_PIVOTE: MachineOutil<EtatRectanglePivote> = {

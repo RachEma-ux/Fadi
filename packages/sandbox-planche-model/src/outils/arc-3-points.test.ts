@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { dist, v3 } from "../vecteur.js";
-import { MACHINE_ARC_3_POINTS, MSG_ANGLE_3P, MSG_PASSE_PAR } from "./arc-3-points.js";
+import { cross, dist, normalize, sub, v3 } from "../vecteur.js";
+import { ajouterSegment, modeleVide } from "../geometrie-libre.js";
+import { tangenteDepuisExtremite } from "./arc-2-points.js";
+import { CONSIGNE_TANGENCE, MACHINE_ARC_3_POINTS, MSG_ANGLE_3P, MSG_AVANT_SECOND, MSG_PASSE_PAR, MSG_SANS_TANGENTE, MSG_TANGENCE_CONTRAIRE } from "./arc-3-points.js";
 import { etape } from "./commun-formes.js";
 import { aretes, clic, contientPoint, courbes, echap, faces, partie, saisie, sommets, survol, touche } from "./essais-formes.js";
 
@@ -87,5 +89,93 @@ describe("Arc 3 points (§4.12)", () => {
   it("Échap annule", () => {
     const p = partie(MACHINE_ARC_3_POINTS).jouer(clic(1, 0), clic(0, 1), echap);
     expect(p.vue().consigne).toBe(etape("arc-3-points", 0).consigne);
+  });
+});
+
+describe("Arc 3 points : Alt verrouille la tangence (PL1-161)", () => {
+  const alt = touche("Alt");
+  const ligne = (...pts: [number, number][]) => pts.slice(1).reduce((m, q, i) => ajouterSegment(m, v3(...pts[i]!, 0), v3(...q, 0)).modele, modeleVide());
+  /** Tangente au départ du dernier arc créé, lue sur son cercle. */
+  const tangenteDuDernier = (m: ReturnType<typeof modeleVide>, depart: ReturnType<typeof v3>) => {
+    const k = courbes(m).at(-1)!;
+    return normalize(cross(k.normale!, sub(depart, k.centre!)));
+  };
+
+  it("sur une ligne : l'arc la prolonge, passe par le 2e point et finit dans la direction du curseur", () => {
+    // Ligne (−2;0) → (0;0) ; 2e point (1;1) : cercle de centre (0;1), rayon 1.
+    const p = partie(MACHINE_ARC_3_POINTS, ligne([-2, 0], [0, 0])).jouer(clic(0, 0), alt);
+    expect(p.vue().consigne).toBe(`${etape("arc-3-points", 1).consigne} | ${CONSIGNE_TANGENCE}`);
+    p.jouer(survol(1, 1));
+    expect(p.vue().apercu.lignes[0]).toHaveLength(13);
+    p.jouer(clic(1, 1), survol(0, 5));
+    expect(p.vue().mesures?.valeur).toBe("~ 180.0");
+    expect(p.vue().inference?.point.y).toBeCloseTo(2, 9);
+    p.jouer(clic(0, 5));
+    expect(courbes(p.modele)[0]!.rayon).toBeCloseTo(1, 9);
+    expect(dist(courbes(p.modele)[0]!.centre!, v3(0, 1, 0))).toBeLessThan(1e-9);
+    expect(dist(tangenteDuDernier(p.modele, O), v3(1, 0, 0))).toBeLessThan(1e-9);
+    for (const q of [v3(1, 1, 0), v3(0, 2, 0)]) expect(contientPoint(sommets(p.modele), q)).toBe(true);
+    // Figure suivante : le verrou est effacé.
+    expect(p.etat.tangente).toBeNull();
+    expect(p.vue().consigne).toBe(etape("arc-3-points", 0).consigne);
+  });
+
+  it("sur un arc : même tangente que l'outil Arc 2 points", () => {
+    const p = partie(MACHINE_ARC_3_POINTS).jouer(clic(1, 0), clic(0, 1), clic(-1, 0));
+    const t = tangenteDepuisExtremite(p.modele, v3(-1, 0, 0))!.tangente;
+    p.jouer(clic(-1, 0), alt, clic(-2, -2), survol(-5, -1));
+    expect(p.etat.tangente).toEqual(t);
+    p.jouer(clic(-5, -1));
+    expect(courbes(p.modele)).toHaveLength(2);
+    expect(dist(tangenteDuDernier(p.modele, v3(-1, 0, 0)), t)).toBeLessThan(1e-9);
+    expect(contientPoint(sommets(p.modele), v3(-2, -2, 0), 0.2)).toBe(true);
+  });
+
+  it("plusieurs arêtes au départ : celle que le curseur prolonge", () => {
+    const m = ligne([-2, 0], [0, 0], [0, -2]);
+    expect(partie(MACHINE_ARC_3_POINTS, m).jouer(clic(0, 0), survol(2, 0.5), alt).etat.tangente).toEqual(v3(1, 0, 0));
+    expect(partie(MACHINE_ARC_3_POINTS, m).jouer(clic(0, 0), survol(0.5, 2), alt).etat.tangente).toEqual(v3(0, 1, 0));
+  });
+
+  it("contradictions : refus dits, rien n'est créé, l'étape ne change pas", () => {
+    const m = ligne([-2, 0], [0, 0]);
+    const p = partie(MACHINE_ARC_3_POINTS, m).jouer(clic(0, 0), alt, clic(2, 0));
+    expect([p.vue().erreur, p.etat.etape]).toEqual([MSG_TANGENCE_CONTRAIRE, 2]);
+    p.jouer(survol(2, 0), saisie("3"));
+    expect([p.vue().erreur, p.etat.etape]).toEqual([MSG_TANGENCE_CONTRAIRE, 2]);
+    // Verrou demandé après un 2e point aligné : refusé, et l'arc libre reste possible.
+    const q = partie(MACHINE_ARC_3_POINTS, m).jouer(clic(0, 0), clic(2, 0), alt);
+    expect([q.vue().erreur, q.etat.tangente]).toEqual([MSG_TANGENCE_CONTRAIRE, null]);
+    // Fin placée ou saisie avant le 2e point (90°).
+    const r = partie(MACHINE_ARC_3_POINTS, m).jouer(clic(0, 0), alt, clic(1, 1), clic(1, 0));
+    expect(r.vue().erreur).toBe(MSG_AVANT_SECOND);
+    expect(r.jouer(saisie("45")).vue().erreur).toBe(MSG_PASSE_PAR);
+    expect(r.modele).toBe(m);
+    // Angle saisi sans curseur : sur le cercle du verrou, pas sur l'arc de milieu.
+    r.jouer(saisie("180"));
+    expect(contientPoint(sommets(r.modele), v3(0, 2, 0))).toBe(true);
+  });
+
+  it("sans tangente possible : un message, aucun effet", () => {
+    const vide = partie(MACHINE_ARC_3_POINTS).jouer(alt);
+    expect([vide.vue().erreur, vide.etat.tangente]).toEqual([MSG_SANS_TANGENTE, null]);
+    const libre = partie(MACHINE_ARC_3_POINTS).jouer(clic(0, 0), survol(1, 1)), avant = libre.etat;
+    libre.jouer(alt);
+    expect(libre.etat).toEqual({ ...avant, erreur: MSG_SANS_TANGENTE });
+    // Milieu d'un arc : pas une extrémité.
+    const arc = partie(MACHINE_ARC_3_POINTS).jouer(clic(1, 0), clic(0, 1), clic(-1, 0), clic(0, 1), alt);
+    expect(arc.vue().erreur).toBe(MSG_SANS_TANGENTE);
+  });
+
+  it("double appui : même arc que sans Alt ; Échap efface le verrou", () => {
+    const m = ligne([-2, 0], [0, 0]);
+    const sans = partie(MACHINE_ARC_3_POINTS, m).jouer(clic(0, 0), survol(1, 1), clic(1, 1), survol(3, 0.5));
+    const avec = partie(MACHINE_ARC_3_POINTS, m).jouer(clic(0, 0), survol(1, 1), alt, clic(1, 1), survol(3, 0.5));
+    expect(avec.etat.apercu).not.toEqual(sans.etat.apercu);
+    avec.jouer(alt);
+    expect(avec.etat.apercu).toEqual(sans.etat.apercu);
+    expect(avec.jouer(clic(3, 0.5)).modele).toEqual(sans.jouer(clic(3, 0.5)).modele);
+    const e = partie(MACHINE_ARC_3_POINTS, m).jouer(clic(0, 0), alt, clic(1, 1), echap);
+    expect([e.etat.tangente, e.vue().consigne]).toEqual([null, etape("arc-3-points", 0).consigne]);
   });
 });
