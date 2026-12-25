@@ -187,6 +187,7 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.keyboard.press("Escape");
 
   // Unités, matières, balises.
+  await fermerAvis(page);
   await lancer(page, B, "mesurer");
   await attendreAvis(page, 1);
   check("unités de l'interface, matières et balises du dessin", (await textesAvis(page)).at(-1) === "1,50 m · 2,25 m² · 0 matière(s) · 0 balise(s)", (await textesAvis(page)).at(-1));
