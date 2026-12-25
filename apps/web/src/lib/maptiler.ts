@@ -335,9 +335,7 @@ export async function satellitePreview(center: LonLat, key: string): Promise<Sat
       url.searchParams.set("key", key);
       tiles.push({ left: (dx + 1) * 256, top: (dy + 1) * 256, url: url.href });
     }
-  const tmp = typeof document !== "undefined" ? document.createElement("div") : null;
-  if (tmp) tmp.innerHTML = String(meta.attribution ?? "© MapTiler");
-  return { tiles, marker: [(1 + xf - cx) * 256, (1 + yf - cy) * 256], zoom: z, attribution: (tmp?.textContent || "© MapTiler").trim() };
+  return { tiles, marker: [(1 + xf - cx) * 256, (1 + yf - cy) * 256], zoom: z, attribution: texteAttribution(meta.attribution) };
 }
 
 export interface SatelliteMosaic {
@@ -390,7 +388,18 @@ export async function satelliteMosaic(center: LonLat, vertices: LonLat[] | null,
         return [pt[0] - origin[0], pt[1] - origin[1]] as [number, number];
       })
     : null;
-  const tmp = typeof document !== "undefined" ? document.createElement("div") : null;
-  if (tmp) tmp.innerHTML = String(meta.attribution ?? "© MapTiler");
-  return { tiles, polygon, zoom: z, origin, attribution: (tmp?.textContent || "© MapTiler").trim() };
+  return { tiles, polygon, zoom: z, origin, attribution: texteAttribution(meta.attribution) };
+}
+
+/**
+ * Texte brut de l'attribution fournie par le serveur de tuiles (donnée tierce, HTML possible).
+ * Lue dans un document inerte (DOMParser) : aucune balise n'est exécutée ni chargée, contrairement à un
+ * `innerHTML` sur un élément du document courant (ex. `<img onerror>`). Audit du 24.12.2026.
+ */
+export function texteAttribution(attribution: unknown): string {
+  const brut = String(attribution ?? "© MapTiler");
+  const texte = typeof DOMParser !== "undefined"
+    ? new DOMParser().parseFromString(brut, "text/html").body.textContent
+    : brut.replace(/<[^>]*>/g, "");
+  return (texte || "© MapTiler").trim();
 }
