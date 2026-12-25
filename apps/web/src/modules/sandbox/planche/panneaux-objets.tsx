@@ -2403,19 +2403,25 @@ export function NavigateurPlanche({
     zoneNavigateur.current?.querySelector(`[data-planche-navigateur-chemin='${CSS.escape(aReveler)}']`)?.scrollIntoView({ block: "nearest" });
   }, [aReveler]);
   // Tant que l'affichage avance, la ligne choisie loin dans l'arbre reste à sa place à l'écran : chaque tranche ajoutée
-  // au-dessus d'elle est compensée par le défilement de la zone qui la contient.
-  const ligneSuivie = useRef<{ cle: string; position: number } | null>(null);
+  // au-dessus d'elle est compensée par le défilement de la zone qui la contient, la dernière comprise.
+  const ligneSuivie = useRef<{ cle: string; position: number; affichage: string } | null>(null);
   const cleSuivie = horsLimite[0] ? cleCheminNavigateur(arbre[horsLimite[0].index]!.chemin)
-    : ligneSuivie.current && limite < arbre.length && clesRequises.has(ligneSuivie.current.cle) ? ligneSuivie.current.cle : null;
+    : ligneSuivie.current && (limite < arbre.length || ligneSuivie.current.affichage === cleAffichage) && clesRequises.has(ligneSuivie.current.cle) ? ligneSuivie.current.cle : null;
   useLayoutEffect(() => {
     const el = cleSuivie ? zoneNavigateur.current?.querySelector<HTMLElement>(`[data-planche-navigateur-chemin='${CSS.escape(cleSuivie)}']`) : null;
     if (!el || !cleSuivie) { ligneSuivie.current = null; return; }
     let zone: HTMLElement | null = el.parentElement;
     while (zone && !/auto|scroll/.test(getComputedStyle(zone).overflowY)) zone = zone.parentElement;
-    // Position dans le contenu défilant : un défilement de la personne ne la change pas, une tranche ajoutée au-dessus oui.
-    const position = () => el.getBoundingClientRect().top + (zone?.scrollTop ?? 0);
+    // Position dans le contenu défilant : ni un défilement de la personne ni le glissement du panneau qui s'ouvre ne la
+    // changent, une tranche ajoutée au-dessus oui.
+    const position = () => el.getBoundingClientRect().top - (zone?.getBoundingClientRect().top ?? 0) + (zone?.scrollTop ?? 0);
+    // L'ancrage de défilement du navigateur compenserait une seconde fois le même décalage : il attend la fin du suivi.
+    if (zone) zone.style.overflowAnchor = "none";
     if (zone && ligneSuivie.current?.cle === cleSuivie) zone.scrollTop += position() - ligneSuivie.current.position;
-    ligneSuivie.current = { cle: cleSuivie, position: position() };
+    // L'arbre est entier : le suivi s'arrête, un changement ultérieur ne fait plus défiler la zone.
+    ligneSuivie.current = limite < arbre.length ? { cle: cleSuivie, position: position(), affichage: cleAffichage } : null;
+    const suivie = zone;
+    return () => { if (suivie) suivie.style.overflowAnchor = ""; };
   });
   const selectionHorsFiltres = nombreFiltres > 0 && selection.some((id) => {
     let contexteSelection = modele.racine;
@@ -2606,7 +2612,7 @@ export function NavigateurPlanche({
           const cle = cleCheminNavigateur(n.chemin);
           const cible = survol?.cle === cle ? ` est-cible-${survol.zone}` : "";
           return (<Fragment key={cle}>
-            {ecart > 0 && <li role="none" className="inspecteur-aide" data-planche-navigateur-ecart>{t("planche.navigateur.lignes-a-venir", { nombre: entierFr(ecart) })}</li>}
+            {ecart > 0 && <li role="none" className="inspecteur-aide" data-planche-navigateur-ecart>{ecart === 1 ? t("planche.navigateur.lignes-a-venir-une") : t("planche.navigateur.lignes-a-venir", { nombre: entierFr(ecart) })}</li>}
             <li
               key={cle} role="treeitem" aria-selected={choix.has(cle)} aria-level={n.profondeur + 1}
               aria-expanded={n.enfants > 0 ? n.deployee : undefined}

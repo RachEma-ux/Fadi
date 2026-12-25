@@ -45,6 +45,20 @@ const modele = M.lireModelePlanche(brut);
 assert.ok(modele, "modèle synthétique lisible");
 const TOTAL = RACINE + SOUS_ENSEMBLES;
 const derniere = occurrences[RACINE - 1][0];
+// Toute dernière ligne de l'arbre : elle arrive avec la dernière tranche.
+const bout = occurrences[TOTAL - 1][0];
+// Vraie visibilité : la ligne est dans chaque zone défilante qui la contient, pas seulement dans la page.
+const visibleDansLaZone = (cle) => {
+  const el = document.querySelector(`[data-planche-navigateur-objet='${cle}']`);
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (!/auto|scroll|hidden/.test(getComputedStyle(p).overflowY)) continue;
+    const z = p.getBoundingClientRect();
+    if (r.top < z.top - 1 || r.bottom > z.bottom + 1) return false;
+  }
+  return r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight;
+};
 
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 const c = await navigateur.newContext({ viewport: { width: 1440, height: 900 }, locale: "fr-CH" });
@@ -59,16 +73,11 @@ try {
   const ouvrirPlanche = async (page) => {
     page.setDefaultTimeout(60000);
     page.on("pageerror", (e) => erreurs.push(e.message));
-    await page.goto(base + "/sandbox");
-    await page.locator("[data-planche-vue] canvas").first().waitFor({ timeout: 60000 });
-    await page.waitForTimeout(1500);
-    // Une page neuve rouvre d'elle-même la dernière Planche du compte.
-    if (await page.evaluate((k) => !!window.fadiPlanche?.modele().racine.occurrences[k], derniere)) return;
-    await page.locator("[data-planche-menu-ouvrir]").click();
-    await page.locator("[data-planche-menu-item='ouvrir']").click();
-    await page.locator(`[data-planche-ouvrir-compte='${planche}']`).click();
+    await page.goto(`${base}/sandbox?planche=${planche}`);
+    await page.locator("[data-planche-vue] canvas").first().waitFor();
     await page.waitForFunction((k) => !!window.fadiPlanche?.modele().racine.occurrences[k], derniere);
-    await page.waitForTimeout(1500);
+    // Le dessin est chargé ; son premier affichage est fini quand le navigateur redevient libre.
+    await page.evaluate(() => new Promise((fin) => requestIdleCallback(() => fin())));
   };
   const page = await c.newPage();
   await ouvrirPlanche(page);
@@ -77,7 +86,8 @@ try {
   // Mesure : F2 sur une pièce du début ouvre le Navigateur avec son champ de nom ; plus longue tâche pendant l'ouverture.
   await page.evaluate(() => {
     window.__b21 = [];
-    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__b21.push(e.duration); }).observe({ type: "longtask" });
+    window.__b21Observateur = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__b21.push(e.duration); });
+    window.__b21Observateur.observe({ type: "longtask" });
   });
   const premiere = occurrences[0][0];
   await page.evaluate((k) => window.fadiPlanche.choisir([k]), premiere);
@@ -92,8 +102,7 @@ try {
   await page.locator("[data-planche-navigateur-nom]").press("Escape");
   await page.waitForFunction((t) => document.querySelectorAll("[data-planche-navigateur-objet]").length === t, TOTAL, { timeout: 120000 });
   const complet = Date.now() - t0;
-  await page.waitForTimeout(300);
-  const taches = await page.evaluate(() => window.__b21);
+  const taches = await page.evaluate(() => [...window.__b21, ...window.__b21Observateur.takeRecords().map((e) => e.duration)]);
   const plusLongue = Math.round(Math.max(0, ...taches));
   console.log(`MESURE B21 : ouverture ${ouverture} ms (${lignesOuverture} lignes rendues), arbre entier ${complet} ms, plus longue tâche ${plusLongue} ms (${taches.length} tâches longues)`);
   if (mesureSeule) { console.log("MESURE_SEULE : vérifications sautées."); }
@@ -124,10 +133,8 @@ try {
     await ligne.waitFor();
     const enCours = (await page.locator("[data-planche-navigateur-progression]").count()) === 1;
     check("la dernière pièce choisie est rendue et marquée choisie", (await ligne.getAttribute("aria-selected")) === "true");
-    await page.waitForTimeout(200);
-    const boite = await ligne.boundingBox();
-    const zone = await panneau.boundingBox();
-    check("et visible dans le Navigateur", boite && zone && boite.y >= zone.y - 1 && boite.y + boite.height <= zone.y + zone.height + 1 ? true : (await ligne.isVisible()), JSON.stringify({ boite, zone }));
+    await page.waitForFunction(visibleDansLaZone, derniere, { timeout: 10000 });
+    check("et visible dans la zone défilée du Navigateur", true);
     console.log(`  (affichage encore en cours au moment de la sélection : ${enCours ? "oui" : "non"})`);
     await ligne.locator(".planche-ligne-choix").click();
     check("un clic sur la ligne garde la sélection", await page.evaluate((k) => JSON.stringify(window.fadiPlanche.selection()) === JSON.stringify([k]), derniere));
@@ -143,18 +150,44 @@ try {
       const champ = p.locator(`[data-planche-navigateur-objet='${derniere}'] [data-planche-navigateur-nom]`);
       await champ.waitFor();
       await champ.evaluate((e) => e.scrollIntoView({ block: "center" }));
-      const ecartVu = await p.locator("[data-planche-navigateur-ecart]").first().textContent().catch(() => "");
+      const ecart = await p.locator("[data-planche-navigateur-ecart]").first().textContent().catch(() => "");
       const encore = (await p.locator("[data-planche-navigateur-progression]").count()) === 1;
-      const avant = (await champ.boundingBox()).y;
-      check(`la ligne choisie est visible à l'écran (${Math.round(avant)} px)`, avant > 0 && avant < 900);
-      await p.waitForTimeout(600);
-      const apres = (await champ.boundingBox()).y;
-      check(`la ligne reste à sa place pendant que les tranches s'ajoutent au-dessus (${Math.round(avant)} → ${Math.round(apres)} px)`, Math.abs(apres - avant) < 4);
-      await p.screenshot({ path: `${sortie}/b21-1440-fr-renommer-loin.png` });
-      const ecart = ecartVu;
       check(`F2 sur la dernière pièce pendant l'affichage peu à peu : son champ de nom est en place, après « ${ecart} »`,
-        encore && (await champ.isVisible()) && /^\d[\d\u202f]* lignes à venir$/.test(ecart));
+        encore && /^\d[\d\u202f]* lignes à venir$/.test(ecart));
+      await p.waitForFunction(visibleDansLaZone, derniere, { timeout: 10000 });
+      check("et visible dans la zone défilée", true);
+      await p.screenshot({ path: `${sortie}/b21-1440-fr-renommer-loin.png` });
       await champ.press("Escape");
+      await p.close();
+    }
+
+    // Page neuve : la toute dernière ligne, choisie pendant le remplissage, ne bouge pas jusqu'à l'arbre entier compris.
+    {
+      const p = await c.newPage();
+      await ouvrirPlanche(p);
+      await p.evaluate((k) => window.fadiPlanche.choisir([k]), bout);
+      await p.locator("[data-planche-vue]").focus();
+      await p.keyboard.press("F2");
+      await p.locator(`[data-planche-navigateur-objet='${bout}'] [data-planche-navigateur-nom]`).waitFor();
+      const suivi = await p.evaluate(({ cle, total }) => new Promise((fin) => {
+        const releve = { debut: 0, positions: [] };
+        const compter = () => document.querySelectorAll("[data-planche-navigateur-objet]").length;
+        document.querySelector(`[data-planche-navigateur-objet='${cle}']`).scrollIntoView({ block: "center" });
+        releve.debut = compter();
+        let entier = 0;
+        const image = () => {
+          releve.positions.push(document.querySelector(`[data-planche-navigateur-objet='${cle}']`)?.getBoundingClientRect().top ?? null);
+          // Deux images après la dernière tranche : un saut tardif se verrait encore.
+          if (compter() === total) entier++;
+          if (entier > 2) fin(releve); else requestAnimationFrame(image);
+        };
+        requestAnimationFrame(image);
+      }), { cle: bout, total: TOTAL });
+      const ys = suivi.positions.map((y) => (y === null ? NaN : y));
+      const ecartMax = Math.max(...ys) - Math.min(...ys);
+      check(`la dernière ligne est suivie pendant le remplissage (${suivi.debut} lignes au départ, ${ys.length} images)`, suivi.debut < TOTAL);
+      check(`elle reste à sa place jusqu'à l'arbre entier (écart ${ecartMax.toFixed(1)} px)`, ecartMax < 4);
+      check("et visible dans la zone défilée à la fin", await p.evaluate(visibleDansLaZone, bout));
       await p.close();
     }
 
