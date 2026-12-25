@@ -303,6 +303,8 @@ if (!(await lea.page.locator("[data-planche-session-rejoindre]").count())) {
   await lea.page.waitForFunction(() => window.fadiPlanche.panneau() !== "session-dessin");
   await commandeSession(lea);
 }
+// Les invitations sont dans une liste pliée : elle est ouverte avant de rejoindre.
+await ouvrirListe(lea, "invitations");
 await lea.page.locator("[data-planche-session-rejoindre]").first().click();
 await lea.page.locator("[data-planche-session-bandeau='connecte']").waitFor();
 await ouvrirEmplacement(lea);
@@ -358,6 +360,10 @@ const pointChez = (q) => q.page.evaluate(() => window.fadiPlanche.modele().annot
 const points = [await pointChez(hote), await pointChez(lea)], dalleArrivee = (await dalles(lea)) > avantDalle;
 check("point de base posé après une ouverture sans annonce : gardé chez l'hôte, jamais reçu par l'invitée ; le reste passe", points[0] === 2600120 && points[1] === null && dalleArrivee, `${points.join(" / ")} · dalle ${dalleArrivee}`);
 
+// La seconde session est arrêtée avant la session sans hôte.
+await commandeSession(hote);
+await hote.page.locator("[data-planche-session-arreter]").click();
+for (const cote of [hote, lea]) await cote.page.waitForFunction(() => !document.querySelector("[data-planche-session-bandeau]"), null, { timeout: 15000 });
 // --- Session sans hôte : close par le propriétaire du projet, qui n'y est pas invité -----------------------------------------
 await commandeSession(lea);
 await lea.page.locator("[data-planche-session='hors-session']").waitFor();
