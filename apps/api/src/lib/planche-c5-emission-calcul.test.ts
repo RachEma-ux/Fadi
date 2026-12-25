@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { creerFeuille, modeleVide, poserJalon, poserRevision, preparerEmissionC5, registreVide } from "@parcours/sandbox-planche-model";
-import { motifSortieEmissionC5, preparerEmissionC5HorsFil } from "./planche-c5-emission-calcul.js";
+import { avecPlaceDeLecture } from "./lecture-a-part.js";
+import { EMISSIONS_PAR_COMPTE, motifSortieEmissionC5, preparerEmissionC5HorsFil } from "./planche-c5-emission-calcul.js";
 
 const date = "2026-12-20T09:10:00.000Z";
 function jalon() {
@@ -47,14 +48,38 @@ describe("B8.2b — émission C5 hors de la boucle de l'API", () => {
     expect(await preparerEmissionC5HorsFil("compte", { jalon: j.jalon, contenu: j.contenu, jeu }, { cible: panne })).toEqual({ ok: false, motif: "emission_indisponible" });
   });
 
-  it("file commune des lectures : une seule demande par compte ; un autre compte attend son tour ; la place se libère", async () => {
+  it("file commune des lectures : un autre partage du même compte passe après, un autre compte attend son tour ; au-delà de la borne, refus ; la place se libère", async () => {
     const { j } = jalon();
     const e = { jalon: j.jalon, contenu: j.contenu, jeu };
+    const nomme = (n: number) => preparerEmissionC5HorsFil("a", { ...e, jeu: { ...jeu, jeu: `Jeu ${n}` } });
+    const fins: number[] = [];
     const premier = preparerEmissionC5HorsFil("a", e);
-    expect(await preparerEmissionC5HorsFil("a", e)).toEqual({ ok: false, motif: "emission_indisponible" });
+    const suivants = Array.from({ length: EMISSIONS_PAR_COMPTE - 1 }, (_, n) => nomme(n).then((r) => { fins.push(n); return r; }));
+    expect(await nomme(99)).toEqual({ ok: false, motif: "emission_indisponible" });
     const autre = preparerEmissionC5HorsFil("b", e);
-    expect([(await premier).ok, (await autre).ok]).toEqual([true, true]);
+    expect([(await premier).ok, (await autre).ok, ...(await Promise.all(suivants)).map((r) => r.ok)]).toEqual([true, true, true, true, true]);
+    expect(fins).toEqual([0, 1, 2]);
     expect((await preparerEmissionC5HorsFil("a", e)).ok).toBe(true);
+  }, 60_000);
+
+  it("le même partage envoyé deux fois à la fois : un seul calcul, le même lot pour les deux ; ensuite, un calcul neuf", async () => {
+    const { j } = jalon();
+    const e = { jalon: j.jalon, contenu: j.contenu, jeu };
+    const [x, y] = await Promise.all([preparerEmissionC5HorsFil("a", e), preparerEmissionC5HorsFil("a", { ...e })]);
+    expect(x.ok).toBe(true);
+    expect(y).toBe(x);
+    const z = await preparerEmissionC5HorsFil("a", e);
+    expect(z).toEqual(x);
+    expect(z).not.toBe(x);
+  }, 60_000);
+
+  it("une lecture de fichier en cours du même compte ne refuse pas un partage", async () => {
+    const { j } = jalon();
+    let finir!: () => void;
+    const lecture = avecPlaceDeLecture("a", (tour) => tour(() => new Promise<string>((r) => { finir = () => r("lue"); })));
+    const partage = preparerEmissionC5HorsFil("a", { jalon: j.jalon, contenu: j.contenu, jeu });
+    setTimeout(() => finir(), 300);
+    expect([await lecture, (await partage).ok]).toEqual(["lue", true]);
   }, 60_000);
 
   it("sortie validée : forme, taille, empreintes", () => {
