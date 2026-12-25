@@ -247,6 +247,12 @@ export function modifierFauxPlafond(m: Modele, id: Id, fauxPlafond: number | nul
   return { ok: true, modele, id };
 }
 
+/** Contour du sol d'un local dans la Planche ; `null` s'il n'a plus de face lisible. */
+export function solDuLocal(m: Modele, l: Local): { exterieur: Vec3[]; trous: Vec3[][] } | null {
+  const f = m.racine.faces[l.face];
+  return f ? positionsFace(m.racine, f) : null;
+}
+
 /** Mesures d'un local d'après la géométrie courante. */
 export function mesurerLocal(m: Modele, l: Local): MesureLocal {
   const vide = { surface: null, perimetre: null, altitude: null, centre: null, niveau: null, volume: null, dalle: null, hauteurLibre: null } as const;

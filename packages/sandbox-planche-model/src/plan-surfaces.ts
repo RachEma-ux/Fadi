@@ -7,8 +7,7 @@
 import type { MotifHachure } from "./annotations.js";
 import type { PrimitiveFeuille } from "./feuilles.js";
 import type { Id, Modele } from "./geometrie-libre.js";
-import { positionsFace } from "./geometrie-libre.js";
-import { tableauLocaux } from "./locaux.js";
+import { solDuLocal, tableauLocaux } from "./locaux.js";
 import type { P2, PlanProjete, TraitProjete } from "./plan-vectoriel.js";
 import { releverSurfaces } from "./planche-c3-surfaces.js";
 
@@ -95,9 +94,8 @@ export function planSurfaces(m: Modele, v: PlanSurfacesVue): PlanSurfaces | null
   // Règle dont le local a été supprimé : son niveau est inconnu, elle rend sa catégorie non évaluée à chaque niveau.
   const parts = bilan.parts.filter((p) => p.numero === null || (p.niveau === v.niveau && locaux.some((l) => l.local.id === p.local)));
   const zones = locaux.flatMap((l): ZoneSurface[] => {
-    const face = m.racine.faces[l.local.face];
-    if (!face || l.surface === null) return [];
-    const p = positionsFace(m.racine, face);
+    const p = l.surface === null ? null : solDuLocal(m, l.local);
+    if (!p) return [];
     return [{
       local: l.local.id, numero: l.local.numero, nom: l.local.nom, surface: l.surface,
       boucles: [p.exterieur, ...p.trous].map((b) => b.map((q) => ({ x: q.x, y: q.y }))),
