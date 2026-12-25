@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { poserBaie, type SaisieBaie } from "./baies.js";
+import { poserDalle } from "./dalles.js";
 import { poserEscalier } from "./escaliers.js";
 import { ajouterRectangle, deplacer, effacerEntites, modeleVide, type Modele } from "./geometrie-libre.js";
 import { construireGrapheVisite } from "./graphe-visite.js";
@@ -159,5 +160,50 @@ describe("A12 · dérivation du graphe de visite", () => {
     const g = construireGrapheVisite(r.modele);
     expect(g.liaisons).toHaveLength(1);
     expect(g.liaisons[0]).toMatchObject({ genre: "rampe", de: a.id, vers: b.id, chemin: [v3(0, 0, 0), v3(10, 0, 1)] });
+  });
+
+  it("relie deux locaux voisins sans mur et part d'un point libre quand le centre est occupé", () => {
+    const n = niveau(modeleVide(), "Niveau de la recette", 0);
+    const a = local(n.modele, "A", 0, 0, 0, 4, 4, 3);
+    const b = local(a.modele, "B", 4, 0, 0, 4, 4, 3);
+    const poteau = ok(poserMurs(b.modele, [[v3(1.8, 2, 0), v3(2.2, 2, 0)]], { epaisseur: 0.4, hauteur: 3, reference: "axe" }));
+    const g = construireGrapheVisite(poteau.modele);
+    expect(g.liaisons.map((l) => l.genre)).toEqual(["libre"]);
+    expect(new Set([g.liaisons[0]!.de, g.liaisons[0]!.vers])).toEqual(new Set([a.id, b.id]));
+    const centre = g.locaux.find((l) => l.id === a.id)!.centre;
+    expect(Math.hypot(centre.x - 2, centre.y - 2)).toBeGreaterThan(0.2);
+    expect(g.contient(a.id, centre)).toBe(true);
+  });
+
+  it("rend praticable la porte dont un côté n'est qu'une dalle, sans nommer ce sol", () => {
+    const n = niveau(modeleVide(), "Niveau de la recette", 0);
+    const a = local(n.modele, "A", 0, 0, 0, 4, 4, 3);
+    const mur = ok(poserMurs(a.modele, [[v3(4.1, 0, 0), v3(4.1, 4, 0)]], { epaisseur: 0.2, hauteur: 3, reference: "axe" }));
+    const porte = ok(poserBaie(mur.modele, mur.ids[0]!, { genre: "porte", distance: 1, largeur: 1, hauteur: 2.1, allege: 0, vantaux: 1, main: "gauche", cote: "gauche" }));
+    const sansDalle = construireGrapheVisite(porte.modele);
+    expect(sansDalle.degagements).toEqual([]);
+    expect(sansDalle.indisponibilites).toContainEqual({ source: porte.id, genre: "baie", motif: "raccord-indisponible" });
+    const niveauLu = porte.modele.annotations!.niveaux![n.id]!;
+    const contour = [v3(0, 0, 0), v3(9, 0, 0), v3(9, 4, 0), v3(0, 4, 0)];
+    const dalle = ok(poserDalle(porte.modele, contour, [], { epaisseur: 0.2, usage: null, decalage: 0 }, niveauLu));
+    const c = local(dalle.modele, "C", 7, 0, 0, 2, 4, 3);
+    const g = construireGrapheVisite(c.modele);
+    expect(g.indisponibilites).toEqual([]);
+    expect(g.degagements).toHaveLength(1);
+    expect(g.degagements[0]!.niveau).toBe(n.id);
+    expect(g.liaisons.filter((l) => l.genre === "libre")).toHaveLength(2);
+  });
+
+  it.each([0, 0.1, 0.38, 0.9])("ne traverse jamais une fenêtre, même d'allège %s m, entre une pièce et une dalle", (allege) => {
+    const n = niveau(modeleVide(), "Niveau de la recette", 0);
+    const a = local(n.modele, "A", 0, 0, 0, 4, 4, 3);
+    const mur = ok(poserMurs(a.modele, [[v3(4.1, 0, 0), v3(4.1, 4, 0)]], { epaisseur: 0.2, hauteur: 3, reference: "axe" }));
+    const fenetre = ok(poserBaie(mur.modele, mur.ids[0]!, { genre: "fenetre", distance: 1, largeur: 1, hauteur: 2, allege, vantaux: 1, main: "gauche", cote: "gauche" }));
+    const contour = [v3(0, 0, 0), v3(9, 0, 0), v3(9, 4, 0), v3(0, 4, 0)];
+    const dalle = ok(poserDalle(fenetre.modele, contour, [], { epaisseur: 0.2, usage: null, decalage: 0 }, fenetre.modele.annotations!.niveaux![n.id]!));
+    const c = local(dalle.modele, "C", 7, 0, 0, 2, 4, 3);
+    const g = construireGrapheVisite(c.modele);
+    expect(g.indisponibilites).toContainEqual({ source: fenetre.id, genre: "baie", motif: "baie-non-traversable" });
+    expect(g.liaisons.filter((l) => l.de === a.id || l.vers === a.id)).toEqual([]);
   });
 });

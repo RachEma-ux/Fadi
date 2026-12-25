@@ -1890,7 +1890,7 @@ export const api = {
     const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(dispo);
     return { blob: await res.blob(), nom: m ? decodeURIComponent(m[1]!) : "planche.ifc" };
   },
-  /** STEP AP242 d'un solide exact (P2-1), posé comme dans le modèle, produit par le noyau exact du serveur. */
+  /** STEP AP214 d'un solide exact (P2-1), posé comme dans le modèle, produit par le noyau exact du serveur. */
   getSolideExactStep: async (projectId: string, objetId: string): Promise<{ blob: Blob; nom: string }> => {
     const res = await fetch(`/projects/${projectId}/atelier/solides-exacts/${encodeURIComponent(objetId)}/export.step`, { credentials: "include" });
     if (!res.ok) throw new ApiError(res.status, `http_${res.status}`, res.status === 404 ? "Solide exact introuvable" : null, null);
