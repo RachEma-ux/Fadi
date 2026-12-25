@@ -370,6 +370,17 @@ describe("degrés d'un projet : point déclaré à l'étape 01, système de la p
   });
 });
 
+describe("comparaison de versions", () => {
+  it("un nom de propriété suit la règle du modèle, le nombre reste juste ; les autres genres ne changent pas", () => {
+    const autres = [
+      { genre: "proprietes", ajoutes: ["phase"], supprimes: [], modifies: ["phase", "Lot 123456"] },
+      { genre: "calques", ajoutes: ["Murs"], supprimes: [], modifies: ["Murs 2026"] },
+    ];
+    const champs = new Set(["autres", "genre", "ajoutes", "supprimes", "modifies"]);
+    expect(filtrer({ autres }, [], { champs })).toEqual({ autres: [{ ...autres[0], modifies: ["phase", NOM_MASQUE] }, autres[1]] });
+  });
+});
+
 describe("identité d'un projet servie hors de ses routes", () => {
   const base = (ouverts: string[]) => vi.mocked(pool.query).mockImplementation(((sql: string) => Promise.resolve({
     rows: /p\.id = ANY/.test(sql) ? ouverts.map((id) => ({ id })) : /spatial_ref_sys/.test(sql) ? [] : [{ voit: false, origine: { x: O[0], y: O[1] }, crs: null, bornes: [], geographique: null }],
