@@ -2,11 +2,19 @@
 
 La base initiale de L05 était `4b94e4c7`. La reprise R4 part de `b0d49d53`, qui comprend déjà les gabarits L04.
 
-**Portée de l’export.** Les trois formats prennent en charge les révisions libres, sans feuille de plan.
-Pour une révision avec feuille (Situation, Topographie ou Superposition), le serveur refuse l’export du diagramme
-et celui d’un calque seul. Le plan vectoriel libre ne reproduit ni l’orientation de la feuille, ni la position de
-sa légende, ni les courbes du terrain. Le refus motivé est enregistré sans empreinte de fichier. Un reçu autorisé
-avant cette correction est contrôlé à la remise et donne un 409 `relancer` si la révision comporte une feuille.
+**Portée de l’export.** Les trois formats prennent en charge les révisions libres et, depuis le 25 décembre 2026,
+les révisions avec feuille (Situation, Topographie ou Superposition), pour tout le diagramme ou un calque seul.
+La feuille exportée est une page A4 : orientation, titre, position de la légende, courbes de niveau cotées et crédits
+du terrain sont repris. Deux éléments de l’écran ne sont pas vectoriels et le fichier le dit : la teinte d’altitude
+(« Teinte d’altitude non incluse ») et, s’il y en a, les annotations (« Annotations non incluses : n »).
+Les mots de Fadi sont écrits dans une seule langue, celle de la personne qui exporte (`langue`, français par défaut) ;
+les noms, crédits et licences des sources ne sont pas traduits. La langue n'est pas rangée : à la remise, l'empreinte
+désigne la version française ou anglaise. Le nord est exact sur toute la feuille (projection de Mercator, méridiens
+verticaux) ; la barre d'échelle est juste à la latitude centrale de la zone, d'où « approximative ».
+
+Refus motivés, enregistrés sans empreinte de fichier : légende qui ne tient pas sur la feuille (rien n’est coupé),
+trop de courbes dans le cadre, droit d’export manquant sur un calque ou sur le terrain. Une preuve de calcul illisible
+ou altérée donne un 422 `preuve_alteree` pour tous les formats, et un 409 `relancer` à la remise.
 
 ## Ce qui est livré
 
@@ -39,7 +47,7 @@ avant cette correction est contrôlé à la remise et donne un 409 `relancer` si
   diagramme est ouvert, hors saisie ; listée dans l'aide « ? ». Y reste en réserve. Aucune porte : GeoData n'a pas de menu
   par familles.
 - **Anglais** : l’interface et les messages du serveur sont traduits dans `apps/web/src/lib/i18n/en.json`,
-  y compris « Check again » et le motif du refus des feuilles.
+  y compris « Check again » et les motifs de refus propres aux feuilles.
 
 ## Décisions
 
@@ -57,15 +65,16 @@ avant cette correction est contrôlé à la remise et donne un 409 `relancer` si
 
 ## Contrôles
 
-- Modèle : `export-diagramme.test.ts` (11 tests : SVG relu par un analyseur XML strict, ordre des groupes, calque seul,
+- Modèle : `export-diagramme.test.ts` (plan libre et feuilles : SVG relu par un analyseur XML strict, ordre des groupes, calque seul,
   aucune image, PDF xref et flux, DXF par paires, égalité de projection avec `diagrammeZone`, emprise de vue).
 - Web : `raccourcis.test.ts` (Alt+N seulement diagramme ouvert, 23 lettres Alt uniques), tests GeoData et i18n.
 - **T04** `apps/api/src/routes/geodata-diagrammes-exports.scenarios.ts` (suite DB-3 `geodata-diagrammes-exports.test.ts`, CI) :
   format inconnu, calque non visible, révision d'autrui, SVG autorisé et relu, remise identique, autre compte 404, calque
   seul, PDF, DXF, version publiée avec export refusé (refus motivé à la demande, calque autorisé seul exporté), vrai retrait
   d'une source (409 `relancer` à la remise, 409 indisponible à la demande), zone révisée (409 indisponible).
-  R4 vérifie aussi le contenu des groupes SVG après filtrage par nom, code et propriété JSON, puis le refus
-  d’une feuille Situation pour les deux portées et les trois formats, y compris en cas de remise directe.
+  R4 vérifie aussi le contenu des groupes SVG après filtrage par nom, code et propriété JSON, puis l’export
+  d’une feuille Situation pour les deux portées et les trois formats, avec remise identique. La topographie et ses courbes
+  sont vérifiées dans `geodata-gde-gabarits-postgis.scenarios.ts`.
 - **T07** `apps/web/e2e/geodata-gde-exports.mjs` (CI, shard `complements`) : hôte Études, serveur simulé qui rend les
   fichiers du vrai module pur ; aide « ? », Alt+N, verdict autorisé, SVG relu par DOMParser, PDF, DXF, calque seul, droit
   retiré à la remise, reçu expiré ou purgé, échéance locale simulée, nouveau verdict sans réutilisation du reçu,

@@ -174,7 +174,8 @@ export const scenariosGabarits: Scenario[] = [
       FROM geodata_diagrammes WHERE espace_id=$3 AND auteur_id=$4 AND id=$5 AND revision=1`,
     [incomplet.id, incomplet, j.espace, j.a, plan.id]);
     const cheminIncomplet = `/${incomplet.id}/1`;
-    for (const [suffixe, corps] of [["/axonometrie", undefined], ["/exports", { format: "glb", espacementM: 0 }]] as const) {
+    for (const [suffixe, corps] of [["/axonometrie", undefined], ["/exports", { format: "glb", espacementM: 0 }],
+      ["/exports", { format: "svg" }], ["/exports", { format: "pdf" }], ["/exports", { format: "dxf" }]] as const) {
       const refus = await appel(cheminIncomplet + suffixe, corps);
       assert.deepEqual([refus.status, refus.error, refus.motif], [422, "resultat_indisponible", "preuve_alteree"]);
     }
@@ -513,6 +514,31 @@ export const scenariosGabarits: Scenario[] = [
       const courbes = await fetch(`${service}courbes/${terrain}/${tuile(16)}.pbf?equidistance=${t.equidistance}`);
       assert.equal(courbes.status, 200);
       assert.ok((await courbes.arrayBuffer()).byteLength > 0);
+      // La feuille s'exporte avec ses courbes et les crédits du terrain, sous le droit d'export de ce terrain.
+      const plansTopo = await Promise.all(["svg", "pdf", "dxf"].map(async (format) => {
+        const recuTopo = await appel(`${ref}/2/exports`, { format, ...(format === "svg" ? { langue: "en" } : {}) });
+        assert.equal(recuTopo.etat, "autorise", JSON.stringify(recuTopo));
+        const fichier = await fetch(`http://127.0.0.1:${j.port}${String(recuTopo.fichier).replace("/geodata/api", "")}`);
+        assert.equal(fichier.status, 200);
+        return Buffer.from(await fichier.arrayBuffer()).toString("latin1");
+      }));
+      assert.match(plansTopo[0]!, /<g id="terrain-(courbes|maitresses)"[^>]*><title>[^<]+<\/title><path /);
+      assert.ok(plansTopo[0]!.includes(terrain) && plansTopo[0]!.includes("Elevation tint not included") && !plansTopo[0]!.split("</metadata>")[1]!.includes("Teinte d&apos;altitude"));
+      assert.match(plansTopo[1]!, /^%PDF-1\.4/);
+      assert.ok(plansTopo[1]!.includes("Teinte d'altitude non incluse") && !plansTopo[1]!.includes("Elevation tint"));
+      assert.match(plansTopo[2]!, /\nTERRAIN_(COURBES|MAITRESSES)\n/);
+      // Un calque seul de la même feuille part sans le terrain : autorisé, sans courbe ni crédit du terrain.
+      const seul = await appel(`${ref}/2/exports`, { format: "svg", calque: j.coucheId });
+      assert.equal(seul.etat, "autorise", JSON.stringify(seul));
+      const feuilleSeule = await (await fetch(`http://127.0.0.1:${j.port}${String(seul.fichier).replace("/geodata/api", "")}`)).text();
+      assert.ok(feuilleSeule.includes(`data-couche="${j.coucheId}"`) && !feuilleSeule.includes("terrain-"));
+      // Terrain dense hors du cadre : une courbe de plus de 400 000 points n'en montre que deux ici, l'export reste autorisé.
+      await db.query(`INSERT INTO geodata_terrain_courbes (terrain_version_id, equidistance, altitude, maitresse, geom)
+        SELECT $1, $2, 9999, false, ST_Collect(ST_BoundingDiagonal(geom),
+          ST_MakeLine(ARRAY(SELECT ST_SetSRID(ST_MakePoint(ST_X(ST_Centroid(geom)) + 1 + n * 1e-6, ST_Y(ST_Centroid(geom)) + 1), 4326) FROM generate_series(1, 400001) AS n)))
+        FROM geodata_zones WHERE id = $3`, [terrain, t.equidistance, zoneT]);
+      const dense = await appel(`${ref}/2/exports`, { format: "dxf" });
+      assert.equal(dense.etat, "autorise", JSON.stringify(dense.refus));
       const double = await appel("", demande);
       assert.equal(double.status, 200);
       // COG altéré d'un octet : empreinte refusée à la lecture et à la publication, terrain retiré de la liste.
