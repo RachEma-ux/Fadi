@@ -16,6 +16,8 @@ export interface ObjetDecrit {
 export interface PiloteObjet {
   /** Dépose (ou remplace) un objet ; la taille et l'empreinte MD5 sont contrôlées par le service à la réception. */
   deposer(cle: string, octets: Buffer, meta: { mime: string; sha256: string }): Promise<void>;
+  /** Dépose un fichier du disque en flux (jamais chargé en mémoire), empreintes déjà calculées par l'appelant. */
+  deposerFichier(cle: string, chemin: string, meta: { mime: string; sha256: string; md5: string; taille: number }): Promise<void>;
   /** Objet entier en mémoire (petits fichiers, vérifications). */
   lire(cle: string): Promise<Buffer>;
   /** Flux de l'objet, ouvert : erreurs « introuvable » ou d'accès levées avant le premier octet. */

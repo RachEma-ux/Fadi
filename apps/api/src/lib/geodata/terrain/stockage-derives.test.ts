@@ -1,0 +1,247 @@
+/**
+ * Copie des dérivés et exports de terrain dans le stockage objet (E28). Volume réel, base et stockage objet simulés ; la
+ * route de téléchargement est jouée avec ses vrais contrôles, base simulée.
+ */
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { Readable } from "node:stream";
+import express from "express";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const base = vi.hoisted(() => ({ query: vi.fn() }));
+vi.mock("../../../db/client.js", () => ({ pool: base, db: {} }));
+const droits = vi.hoisted(() => ({ refuse: null as string | null }));
+vi.mock("./services.js", async (origine) => {
+  const reel = await origine<typeof import("./services.js")>();
+  return {
+    ...reel, terrainActive: () => true, sourceRestituable: async () => ({}),
+    exigerUsage: (_s: unknown, usage: string) => { if (usage === droits.refuse) throw new reel.ServiceRefuse(403, "droit_refuse", "Droit retiré."); },
+  };
+});
+
+import { definirStockageFichiers } from "../../stockage-objet/index.js";
+import type { PiloteObjet } from "../../stockage-objet/pilote.js";
+import { terrainRouter } from "../../../routes/geodata/terrain.js";
+import { StockageTerrain } from "./stockage.js";
+import {
+  AGE_EXPORT_INCONNU_MS, bilanEnDefaut, cleObjetTerrain, decrireBilanDerives, lireConfigDerives, objetExportAPurger, piloteDerives, PREFIXE_OBJETS_TERRAIN,
+  rapatrierDerives, synchroniserDerives, type EtatExport, type ReferenceTerrain,
+} from "./stockage-derives.js";
+
+const S3 = { FADI_S3_ENDPOINT: "https://s3.exemple.invalid", FADI_S3_REGION: "r", FADI_S3_BUCKET: "fadi-test", FADI_S3_ACCESS_KEY_ID: "id-test", FADI_S3_SECRET_ACCESS_KEY: "secret-test" };
+const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
+
+class Objets implements PiloteObjet {
+  m = new Map<string, { corps: Buffer; sha256: string; modifieLe: Date }>();
+  appels: string[] = [];
+  panne = false;
+  private appel(x: string) { this.appels.push(x); if (this.panne) throw new Error("stockage objet : liste impossible (TimeoutError)"); }
+  async deposer(cle: string, corps: Buffer, meta: { sha256: string }) { this.appel(`depot ${cle}`); this.m.set(cle, { corps, sha256: meta.sha256, modifieLe: new Date() }); }
+  async deposerFichier(cle: string, chemin: string, meta: { mime: string; sha256: string; md5: string; taille: number }) {
+    const corps = readFileSync(chemin);
+    expect(createHash("md5").update(corps).digest("base64")).toBe(meta.md5);
+    expect(corps.length).toBe(meta.taille);
+    await this.deposer(cle, corps, meta);
+  }
+  async lire(cle: string) { return this.m.get(cle)!.corps; }
+  async ouvrir(cle: string) {
+    this.appel(`lecture ${cle}`);
+    const o = this.m.get(cle);
+    if (!o) throw new Error("NoSuchKey");
+    return { flux: Readable.from([o.corps]), taille: o.corps.length, sha256: o.sha256 };
+  }
+  async decrire(cle: string) { this.appel(`description ${cle}`); const o = this.m.get(cle); return o ? { cle, taille: o.corps.length, sha256: o.sha256, modifieLe: o.modifieLe } : null; }
+  async supprimer(cle: string) { this.appel(`suppression ${cle}`); this.m.delete(cle); }
+  async *lister(prefixe: string) { this.appel(`liste ${prefixe}`); for (const [cle, o] of [...this.m]) if (cle.startsWith(prefixe)) yield { cle, taille: o.corps.length, sha256: null, modifieLe: o.modifieLe }; }
+  async verifierAcces() { /* sans objet */ }
+}
+
+let racine: string, stockage: StockageTerrain, objets: Objets;
+let refs: ReferenceTerrain[], exportsBase: (EtatExport & { id: string })[];
+const ex = { query: vi.fn(async (t: string) => ({ rows: t.includes("UNION ALL") ? refs : exportsBase })) } as never;
+const poser = (cle: string, contenu: string): ReferenceTerrain => {
+  const p = stockage.chemin(cle);
+  mkdirSync(dirname(p), { recursive: true });
+  writeFileSync(p, contenu);
+  return { cle, empreinte: sha(contenu), taille: Buffer.byteLength(contenu) };
+};
+beforeEach(async () => {
+  racine = mkdtempSync(join(tmpdir(), "fadi-derives-objet-"));
+  stockage = new StockageTerrain(racine);
+  await stockage.preparer();
+  objets = new Objets();
+  refs = []; exportsBase = []; droits.refuse = null;
+});
+afterEach(() => { definirStockageFichiers(null); vi.unstubAllEnvs(); rmSync(racine, { recursive: true, force: true }); });
+
+describe("réglage FADI_TERRAIN_DERIVES", () => {
+  it("absent ou « volume » : aucune copie, même avec FADI_STOCKAGE=s3", () => {
+    for (const env of [{}, { FADI_TERRAIN_DERIVES: "volume" }, { FADI_STOCKAGE: "s3", ...S3 }]) {
+      expect(lireConfigDerives(env)).toBeNull();
+      expect(piloteDerives(env)).toBeNull();
+    }
+  });
+  it("« miroir » : exige FADI_S3_* complet ; autre valeur refusée ; aucune valeur secrète citée", () => {
+    expect(lireConfigDerives({ FADI_TERRAIN_DERIVES: "miroir", ...S3 })?.bucket).toBe("fadi-test");
+    expect(() => lireConfigDerives({ FADI_TERRAIN_DERIVES: "miroir" })).toThrow(/FADI_S3_\*/);
+    expect(() => lireConfigDerives({ FADI_TERRAIN_DERIVES: "objet", ...S3 })).toThrow(/« volume » ou « miroir »/);
+    let message = "";
+    try { lireConfigDerives({ FADI_TERRAIN_DERIVES: "miroir", ...S3, FADI_S3_REGION: "" }); } catch (e) { message = (e as Error).message; }
+    expect(message).toContain("FADI_S3_REGION");
+    expect(message).not.toContain("secret-test");
+  });
+});
+
+describe("passe de copie", () => {
+  it("copie dérivés et exports avec la même empreinte, puis ne redépose rien", async () => {
+    refs = [poser("derives/v1/altitude.tif", "altitude"), poser("exports/e1/1/courbes.geojson", "{}")];
+    exportsBase = [{ id: "e1", etat: "pret", cle: "exports/e1/1/courbes.geojson", expire: false }];
+    expect(await synchroniserDerives(ex, stockage, objets)).toMatchObject({ attendus: 2, copies: 2, conformes: 0, panne: null });
+    expect(objets.m.get("geodata_terrain/derives/v1/altitude.tif")?.sha256).toBe(sha("altitude"));
+    objets.appels = [];
+    const b = await synchroniserDerives(ex, stockage, objets);
+    expect(b).toMatchObject({ copies: 0, conformes: 2, purges: 0 });
+    expect(objets.appels.filter((a) => a.startsWith("depot"))).toEqual([]);
+    expect(bilanEnDefaut(b)).toBe(false);
+  });
+
+  it("un objet différent de la base est redéposé ; un fichier altéré sur le volume n'est jamais copié", async () => {
+    refs = [poser("derives/v1/pente.tif", "pente"), { ...poser("derives/v1/ombrage.tif", "ombrage"), empreinte: sha("autre chose") }];
+    await objets.deposer("geodata_terrain/derives/v1/pente.tif", Buffer.from("PENTE"), { sha256: sha("PENTE") });
+    const b = await synchroniserDerives(ex, stockage, objets);
+    expect(b).toMatchObject({ copies: 1, alteres: ["derives/v1/ombrage.tif"] });
+    expect(objets.m.has("geodata_terrain/derives/v1/ombrage.tif")).toBe(false);
+    expect(bilanEnDefaut(b)).toBe(true);
+  });
+
+  it("panne : dite dans le bilan, sans erreur levée ni fichier du volume touché ; reprise à la passe suivante", async () => {
+    refs = [poser("derives/v1/altitude.tif", "altitude")];
+    objets.panne = true;
+    const b = await synchroniserDerives(ex, stockage, objets);
+    expect(b).toMatchObject({ attendus: 1, copies: 0, enRetard: 1 });
+    expect(b.panne).toMatch(/TimeoutError/);
+    expect(decrireBilanDerives(b)).toMatch(/PANNE du stockage objet/);
+    expect(existsSync(stockage.chemin("derives/v1/altitude.tif"))).toBe(true);
+    objets.panne = false;
+    expect(await synchroniserDerives(ex, stockage, objets)).toMatchObject({ copies: 1, enRetard: 0, panne: null });
+  });
+
+  it("une erreur de la base remonte et n'efface rien", async () => {
+    await objets.deposer("geodata_terrain/exports/e1/1/a.dxf", Buffer.from("a"), { sha256: sha("a") });
+    const perdue = { query: async (t: string) => { if (t.includes("UNION ALL")) return { rows: [] }; throw new Error("Connection terminated"); } } as never;
+    await expect(synchroniserDerives(perdue, stockage, objets)).rejects.toThrow(/Connection terminated/);
+    expect(objets.m.size).toBe(1);
+  });
+
+  it("temps écoulé : le reste est compté en retard, sans être un défaut", async () => {
+    refs = [poser("derives/v1/altitude.tif", "altitude"), poser("derives/v1/pente.tif", "pente")];
+    const b = await synchroniserDerives(ex, stockage, objets, { dureeMaxMs: 0 });
+    expect(b).toMatchObject({ copies: 0, enRetard: 2, panne: null });
+    expect(bilanEnDefaut(b)).toBe(false);
+  });
+});
+
+describe("purge : mêmes états que sur le volume", () => {
+  const t = new Date("2026-12-25T12:00:00Z"), cle = "exports/e1/2/a.dxf";
+  const cas: [string, EtatExport | undefined, Date, boolean][] = [
+    ["prêt et courant", { etat: "pret", cle, expire: false }, t, false],
+    ["prêt, échéance passée", { etat: "pret", cle, expire: true }, t, true],
+    ["prise remplacée", { etat: "pret", cle: "exports/e1/3/a.dxf", expire: false }, t, true],
+    ["expiré", { etat: "expire", cle, expire: true }, t, true],
+    ["en échec", { etat: "echec", cle: null, expire: false }, t, true],
+    ["en attente (issue inconnue)", { etat: "en_attente", cle: null, expire: false }, t, false],
+    ["absent de la base, récent", undefined, t, false],
+    ["absent de la base, plus vieux que la vie d'un export", undefined, new Date(t.getTime() - AGE_EXPORT_INCONNU_MS - 1), true],
+  ];
+  it.each(cas)("%s", (_n, ligne, date, attendu) => expect(objetExportAPurger(ligne, cle, date, t)).toBe(attendu));
+
+  it("ne supprime que les exports finis, jamais un dérivé ni un autre espace du compartiment", async () => {
+    const o = async (c: string) => objets.deposer(c, Buffer.from(c), { sha256: sha(c) });
+    await o("geodata_terrain/exports/fini/1/a.dxf"); await o("geodata_terrain/exports/attente/1/a.dxf");
+    await o("geodata_terrain/derives/inconnue/altitude.tif"); await o("volumes/ab/abc");
+    exportsBase = [{ id: "fini", etat: "expire", cle: "exports/fini/1/a.dxf", expire: true }, { id: "attente", etat: "en_attente", cle: null, expire: false }];
+    expect((await synchroniserDerives(ex, stockage, objets)).purges).toBe(1);
+    expect([...objets.m.keys()]).toEqual(["geodata_terrain/exports/attente/1/a.dxf", "geodata_terrain/derives/inconnue/altitude.tif", "volumes/ab/abc"]);
+  });
+
+  it("clés : préfixe propre au terrain, traversée et originaux refusés", () => {
+    expect(cleObjetTerrain("derives/v/altitude.tif")).toBe(`${PREFIXE_OBJETS_TERRAIN}derives/v/altitude.tif`);
+    for (const c of ["derives/../originaux/x", `originaux/${"a".repeat(64)}`, "/etc/passwd"]) expect(() => cleObjetTerrain(c)).toThrow(/refusée/);
+  });
+});
+
+describe("rapatriement d'un dérivé perdu", () => {
+  it("remis à l'identique ; une copie altérée n'est jamais remise", async () => {
+    refs = [poser("derives/v1/altitude.tif", "altitude"), poser("derives/v1/pente.tif", "pente")];
+    await synchroniserDerives(ex, stockage, objets);
+    rmSync(join(racine, "derives"), { recursive: true });
+    const b = await synchroniserDerives(ex, stockage, objets);
+    expect(b.aRapatrier.map((r) => r.cle)).toEqual(refs.map((r) => r.cle));
+    objets.m.get("geodata_terrain/derives/v1/pente.tif")!.corps = Buffer.from("PENTE");
+    await expect(rapatrierDerives(stockage, objets, b.aRapatrier)).rejects.toThrow(/altérée/);
+    expect(readFileSync(stockage.chemin("derives/v1/altitude.tif"), "utf8")).toBe("altitude");
+    expect(existsSync(stockage.chemin("derives/v1/pente.tif"))).toBe(false);
+    expect(readdirSync(join(racine, "travail"))).toEqual([]);
+  });
+});
+
+describe("téléchargement d'un export dont le fichier manque sur le volume", () => {
+  const cle = "exports/gdte_1/1/courbes.geojson", contenu = '{"type":"FeatureCollection"}';
+  let ligne: Record<string, unknown>;
+  async function telecharger(utilisateur = "u1") {
+    base.query.mockImplementation(async (t: string, v?: unknown[]) => ({ rows: t.includes("FROM geodata_terrain_exports") && v?.[1] === "u1" ? [ligne] : [] }));
+    const app = express();
+    app.use((req, _res, next) => { (req as unknown as { user: { id: string } }).user = { id: utilisateur }; next(); });
+    app.use(terrainRouter);
+    app.use((_e: unknown, _q: express.Request, res: express.Response, _n: express.NextFunction) => void res.status(500).json({ error: "interne" }));
+    const s = app.listen(0, "127.0.0.1");
+    await new Promise((r) => s.once("listening", r));
+    try {
+      const r = await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/terrain/exports/gdte_1/fichier`);
+      return { statut: r.status, corps: await r.text(), entetes: r.headers };
+    } finally { s.close(); }
+  }
+  beforeEach(async () => {
+    vi.stubEnv("GEODATA_TERRAIN_DIR", racine);
+    for (const [k, v] of Object.entries({ FADI_TERRAIN_DERIVES: "miroir", ...S3 })) vi.stubEnv(k, v);
+    definirStockageFichiers({ config: { ecriture: "base", s3: null }, objet: objets });
+    await objets.deposer(cleObjetTerrain(cle), Buffer.from(contenu), { sha256: sha(contenu) });
+    ligne = { id: "gdte_1", etat: "pret", format: "courbes-geojson", nom_fichier: "courbes.geojson", cle_stockage: cle, taille: contenu.length, empreinte: sha(contenu), motif_echec: null, expire_le: new Date(Date.now() + 3_600_000).toISOString(), terrain_version_id: "v1" };
+    objets.appels = [];
+  });
+
+  it("rendu depuis la copie, privé, avec son nom", async () => {
+    const r = await telecharger();
+    expect(r).toMatchObject({ statut: 200, corps: contenu });
+    expect(r.entetes.get("cache-control")).toBe("private, no-store");
+    expect(r.entetes.get("content-disposition")).toContain("courbes.geojson");
+  });
+  it("le volume reste servi en premier quand le fichier y est", async () => {
+    poser(cle, contenu);
+    expect((await telecharger()).corps).toBe(contenu);
+    expect(objets.appels).toEqual([]);
+  });
+  it("mêmes refus qu'au volume, sans lire la copie : autre compte, échéance passée, droit retiré", async () => {
+    expect((await telecharger("u2")).statut).toBe(404);
+    droits.refuse = "telechargement";
+    expect((await telecharger()).statut).toBe(403);
+    droits.refuse = null;
+    ligne["expire_le"] = new Date(Date.now() - 1000).toISOString();
+    expect((await telecharger()).statut).toBe(410);
+    expect(objets.appels).toEqual([]);
+  });
+  it("panne du stockage objet : 503 motivé ; réglage absent : la copie n'est pas lue", async () => {
+    objets.panne = true;
+    const r = await telecharger();
+    expect(r.statut).toBe(503);
+    expect(r.corps).toContain("fichier_indisponible");
+    expect(r.entetes.get("content-disposition")).toBeNull();
+    objets.panne = false; objets.appels = [];
+    vi.stubEnv("FADI_TERRAIN_DERIVES", "");
+    expect((await telecharger()).statut).not.toBe(200);
+    expect(objets.appels).toEqual([]);
+  });
+});

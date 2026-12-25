@@ -10,6 +10,7 @@ import { applyRolePasswords } from "./db/role-passwords.js";
 import { bilanCatalogueLivre } from "./lib/geodata/catalogue-reference.js";
 import { chargerCatalogues, ligneBilanCatalogues } from "./db/catalogues-chargement.js";
 import { mailRuntime } from "./lib/mailer/index.js";
+import { lireConfigDerives } from "./lib/geodata/terrain/stockage-derives.js";
 import { initialiserStockageFichiers } from "./lib/stockage-objet/index.js";
 import { startAccountWorkers } from "./lib/account-jobs.js";
 import { startSurveillance } from "./lib/studio-surveillance-db.js";
@@ -108,6 +109,8 @@ Promise.resolve()
     // Stockage des fichiers (BD-9.1, D-BD-8) : configuration FADI_STOCKAGE / FADI_S3_* invalide = refus de démarrer.
     // eslint-disable-next-line no-console
     console.log(initialiserStockageFichiers());
+    // Copie des dérivés de terrain (E28) : même refus si FADI_TERRAIN_DERIVES est réglé sans FADI_S3_* complet.
+    lireConfigDerives();
     // File de courriels et anonymisation différée (D-5) ; `ACCOUNT_WORKERS=0` les coupe (deuxième processus, outils).
     if (process.env["ACCOUNT_WORKERS"] !== "0") startAccountWorkers();
     // Surveillance d'exploitation (R.5-03, OPS-08) : règles d'alerte évaluées chaque minute, transitions journalisées.

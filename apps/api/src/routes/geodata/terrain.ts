@@ -8,6 +8,7 @@
  * (404). Réponses privées (`private`), jamais un cache public. `GEODATA_TERRAIN_ENABLED=false` ferme tout (404).
  * Chaque résultat numérique porte sa source : version, pas, référence verticale, état de qualité, étiquette, attribution.
  */
+import { existsSync } from "node:fs";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import { LIMITES_FOND_MONDIAL, PRODUITS_TERRAIN, zoomMinimalTuiles, type EnveloppeSiteGeoData, type ProduitTerrain } from "@parcours/geodata-model";
@@ -29,6 +30,8 @@ import {
 } from "../../lib/geodata/terrain/services.js";
 import { equidistanceDistante, equidistancesDistantes } from "../../lib/geodata/terrain/fond-mondial.js";
 import { demanderExport, equidistanceAdmise, baseCourbes, exportDuDemandeur } from "../../lib/geodata/terrain/exports.js";
+import { cleObjetTerrain, lireConfigDerives } from "../../lib/geodata/terrain/stockage-derives.js";
+import { envoyerFichier } from "../../lib/stockage-objet/index.js";
 import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.js";
 
 export const terrainRouter = Router();
@@ -339,7 +342,19 @@ terrainRouter.get("/terrain/exports/:id/fichier", service(async (req, res) => {
   }
   await journal(req.user!.id, "terrain.export.telechargement", e.id, "succes", { versionId: e.terrain_version_id });
   res.setHeader("Cache-Control", "private, no-store");
-  res.download(stockage().chemin(e.cle_stockage), e.nom_fichier ?? "export");
+  const chemin = stockage().chemin(e.cle_stockage);
+  // Fichier perdu sur le volume et copie activée (E28) : mêmes contrôles ci-dessus, octets vérifiés contre la base.
+  if (e.empreinte && e.taille !== null && !existsSync(chemin) && lireConfigDerives()) {
+    res.attachment(e.nom_fichier ?? "export");
+    try {
+      await envoyerFichier(res, { content: null, objetCle: cleObjetTerrain(e.cle_stockage) }, { sha256: e.empreinte, taille: e.taille });
+    } catch {
+      res.removeHeader("Content-Disposition");
+      throw new ServiceRefuse(503, "fichier_indisponible", "Le fichier de cet export est momentanément indisponible : réessayer plus tard ou le demander de nouveau.");
+    }
+    return;
+  }
+  res.download(chemin, e.nom_fichier ?? "export");
 }));
 
 /** Publication d'une version acceptée, ou retour arrière vers une version remplacée (responsable de publication). */
