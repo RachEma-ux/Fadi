@@ -23,7 +23,11 @@ permissions:
   actions: read
 jobs:
   choisir:
-    runs-on: ubuntu-latest
+    # Job léger (quelques secondes d'appels à l'API) : sur un runner auto-hébergé léger quand CI_RUNNER est posée, sauf
+    # pour une PR de fork (dépôt public, jamais de code de fork sur nos runners), pour laisser chez GitHub les places
+    # simultanées aux tranches e2e et à validate (relevé du 25.12.2026 : 16 jobs « choisir » chez GitHub et des tranches
+    # e2e en file 10 à 11 min sur la limite de jobs simultanés). gh est installé dans le modèle des runners.
+    runs-on: ${{ vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 3
     outputs:
       runner: ${{ steps.choix.outputs.runner }}

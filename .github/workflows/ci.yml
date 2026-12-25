@@ -48,7 +48,9 @@ jobs:
   nature-du-diff:
     name: Nature du diff (documentation seule, F7R-003)
     if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
+    # Job léger (git et node seulement, setup-node ci-dessous) : runner auto-hébergé léger hors PR de fork, comme
+    # l'aiguillage, pour garder les places GitHub aux jobs lourds.
+    runs-on: ${{ vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
