@@ -14,7 +14,7 @@ export type OperationTerritoriale = "ratio" | "densite-km2" | "evolution-pourcen
 const absente = (motif: "non-evaluee" | "non-comparable") => lireValeur(null, motif);
 /** Conserve la série et la précision d’origine. Une campagne sur deux ans
  * ne devient ni une année civile ni une date arbitraire. */
-function serie(periode: string): string | null {
+export function seriePeriode(periode: string): string | null {
   if (/^\d{4}$/.test(periode)) return "annee";
   if (/^RGPH \d{4}$/.test(periode)) return "rgph";
   const campagne = /^CEE (\d{4})\/(\d{4})$/.exec(periode);
@@ -26,7 +26,7 @@ function serie(periode: string): string | null {
 
 /** Pour une évolution, le numérateur désigne l'observation récente et le dénominateur la référence. */
 export function calculTerritorial(op: OperationTerritoriale, a: MesureTerritoriale, b: MesureTerritoriale): ValeurIndicateur {
-  const serieA = serie(a.date), serieB = serie(b.date);
+  const serieA = seriePeriode(a.date), serieB = seriePeriode(b.date);
   if (!serieA || !serieB || ![a, b].every(m => m.emprise.trim() && m.definition.trim() && m.unite.trim()))
     return absente("non-evaluee");
   if (serieA !== serieB || a.emprise !== b.emprise) return absente("non-comparable");

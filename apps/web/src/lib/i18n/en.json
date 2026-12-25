@@ -21133,5 +21133,8 @@
   "Valeur couverte par le secret statistique de la source : non diffusée.": "Value covered by the source's statistical confidentiality: not released.",
   "Valeur non diffusée par la source.": "Value not released by the source.",
   "Contour incomplet : 1 entité publiée sans contour ; la valeur publiée pour l'unité ne décrit pas son seul contour disponible.": "Incomplete outline: 1 entity published without an outline; the value published for the unit does not describe its available outline alone.",
-  "Contour incomplet : {0} entités publiées sans contour ; la valeur publiée pour l'unité ne décrit pas son seul contour disponible.": "Incomplete outline: {0} entities published without an outline; the value published for the unit does not describe its available outline alone."
+  "Contour incomplet : {0} entités publiées sans contour ; la valeur publiée pour l'unité ne décrit pas son seul contour disponible.": "Incomplete outline: {0} entities published without an outline; the value published for the unit does not describe its available outline alone.",
+  "Territoire hors de la couverture de la source.": "Territory outside the source's coverage.",
+  "Période de la mesure absente ou non reconnue : calcul non fait.": "Period of the measure missing or not recognised: calculation not done.",
+  "Dénominateur nul : calcul non fait.": "Zero denominator: calculation not done."
 }

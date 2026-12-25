@@ -169,6 +169,10 @@ try {
       for (const terme of ["numerateur", "denominateur"]) assert.equal(await densite.locator(`[data-gd-analyse-rubrique='${terme}']`).count(), 1, terme);
       assert.match(await densite.locator("[data-gd-analyse-rubrique='denominateur']").innerText(), /km²/);
       assert.match(await densite.locator("[data-gd-analyse-rubrique='denominateur']").innerText(), langue === "en" ? /Denominator/ : /Dénominateur/);
+      // Deux termes lus et pas de résultat : le motif dit la cause (période, dénominateur nul), jamais « mesure absente ».
+      const resultatDensite = await densite.locator("[data-gd-analyse-rubrique='densite-km2']").innerText();
+      console.log(`  densité ${langue} : ${resultatDensite.replace(/\s+/g, " ")}`);
+      assert.doesNotMatch(resultatDensite, /Mesure absente ou incomplète|Measure missing or incomplete/);
       await densite.evaluate(e => e.scrollIntoView({ block: "start" }));
       await p.screenshot({ path: join(sortie, `geodata-statistiques-${largeur}-${langue}.png`) });
       // Image de l'écran réel : section Climat en haut de la fiche, pièces manquantes ouvertes.

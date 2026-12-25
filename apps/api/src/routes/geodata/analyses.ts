@@ -18,7 +18,7 @@ import { blocagesEconomiques, lireBarometre } from "../../lib/geodata/prix/barom
 import { bilanEnvironnement } from "../../lib/geodata/environnement.js";
 import { blocagesMobilite } from "../../lib/geodata/mobilite.js";
 import { bilanVentG12 } from "../../lib/geodata/vent.js";
-import { statistiqueTerritoriale, type DemandeTerritoriale } from "../../lib/geodata/statistiques-territoriales.js";
+import { statistiqueTerritoriale, type CauseCalcul, type Contour, type DemandeTerritoriale } from "../../lib/geodata/statistiques-territoriales.js";
 
 export const analysesRouter = Router();
 
@@ -64,15 +64,23 @@ const MOTIF_STATISTIQUE: Record<string, string> = {
   ...MOTIFS_ABSENCE,
   "secret-statistique": "Valeur couverte par le secret statistique de la source : non diffusée.",
   "non-publiee": "Valeur non diffusée par la source.",
-  "hors-couverture": "Contour incomplet : la valeur publiée pour l'unité ne décrit pas son seul contour disponible.",
+  "hors-couverture": "Territoire hors de la couverture de la source.",
   "non-comparable": "Mesures non comparables : emprise, période, définition ou unité différentes.",
   "non-evaluee": "Mesure absente ou incomplète dans la version lue.",
+  "periode-non-reconnue": "Période de la mesure absente ou non reconnue : calcul non fait.",
+  "denominateur-nul": "Dénominateur nul : calcul non fait.",
 };
-const motifStatistique = (m: string | null, sansContour: number | null) =>
-  m === "hors-couverture" && sansContour !== null && sansContour > 0
-    ? (sansContour === 1 ? "Contour incomplet : 1 entité publiée sans contour ; la valeur publiée pour l'unité ne décrit pas son seul contour disponible."
-      : `Contour incomplet : ${sansContour} entités publiées sans contour ; la valeur publiée pour l'unité ne décrit pas son seul contour disponible.`)
-    : MOTIF_STATISTIQUE[m ?? "non-evaluee"] ?? MOTIF_STATISTIQUE["non-evaluee"]!;
+/** « Contour incomplet » est réservé à un objet que la source dit incomplet ; une valeur que la source déclare elle-même
+ * hors de sa couverture, sur un contour complet, le dit autrement. */
+const motifStatistique = (m: string | null, contour: Contour, cause: CauseCalcul | null = null) => {
+  if (cause) return MOTIF_STATISTIQUE[cause]!;
+  if (m === "hors-couverture" && contour.incomplet) {
+    const n = contour.sansContour;
+    const entites = n === null || n <= 0 ? "" : n === 1 ? "1 entité publiée sans contour ; " : `${n} entités publiées sans contour ; `;
+    return `Contour incomplet : ${entites}la valeur publiée pour l'unité ne décrit pas son seul contour disponible.`;
+  }
+  return MOTIF_STATISTIQUE[m ?? "non-evaluee"] ?? MOTIF_STATISTIQUE["non-evaluee"]!;
+};
 
 interface Citation { rang: number; version: string; licence: string; attribution: string; nom: string | null; niveau: string | null }
 
@@ -88,10 +96,10 @@ export function resultatStatistique(s: Statistique, citations: readonly Citation
   const c0 = citations.find(x => x.rang === 0);
   const portee: PorteeAnalyse | null = c0?.nom && c0.niveau
     ? { genre: "territoire", code: zone.code, nom: c0.nom, niveau: c0.niveau } : null;
-  const motif = motifStatistique(s.mesure.motifAbsence, s.sansContour);
+  const motif = motifStatistique(s.mesure.motifAbsence, s.contour, s.cause);
   // Le résultat, puis ses termes : numérateur et dénominateur, chacun avec sa source et sa période.
   const termes = s.operandes.map((o, i) => rubrique(i === 0 ? "numerateur" : "denominateur", o.mesure.valeur, o.unite,
-    o.mesure.valeur === null || !sources[o.rang] ? [] : [sources[o.rang]!], motifStatistique(o.mesure.motifAbsence, s.sansContour)));
+    o.mesure.valeur === null || !sources[o.rang] ? [] : [sources[o.rang]!], motifStatistique(o.mesure.motifAbsence, o.contour)));
   return resultat("statistiques", { id: `g08.${s.operation}`, version: "1" }, portee,
     [rubrique(s.operation, s.mesure.valeur, s.unite, s.mesure.valeur === null ? [] : sources, motif), ...termes]);
 }
