@@ -1163,7 +1163,7 @@ jobs:
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx OUT=atelier-captures/planche-impression-relief node apps/web/e2e/planche-impression-relief.mjs 2>&1 | tee -a e2e.log
       # G21-b : découpe laser des contours d'une couche du site dans la Planche. Même MNT synthétique, même API ; la route
       # réelle des contours est appelée (refus hors contexte), la couche de contexte est synthétique (page.route).
-      - name: Recette G21-b sur base jetable uniquement — découpe laser des contours, Non évalué, contours ouverts refusés, échelle proposée, bande trop fine, droits refusés, contacts et bords coupés, SVG et DXF avec attribution, français et anglais, 1 280 et 390 px (apps/web/e2e/planche-decoupe-laser.mjs)
+      - name: Recette G21-b sur base jetable uniquement — découpe laser des contours, Non évalué, contours ouverts refusés, échelle proposée, bande trop fine, droits refusés, contacts et bords coupés, relief en strates, SVG, DXF et 3DM avec attribution, français et anglais, 1 280 et 390 px (apps/web/e2e/planche-decoupe-laser.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail
@@ -1360,6 +1360,12 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/sites-projet node apps/web/e2e/sites-projet.mjs 2>&1 | tee -a e2e.log
+      # E65 : zone d'étude en cercle ou en rectangle, place des sites par rapport aux zones (données synthétiques, compte neuf).
+      - name: Recette GeoData — zone en cercle ou en rectangle montrée avant sa création, dimensions gardées, place des sites, français et anglais, 1 280 et 390 px (apps/web/e2e/geodata-zone-forme.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-zone-forme node apps/web/e2e/geodata-zone-forme.mjs 2>&1 | tee -a e2e.log
       # Deux unités superposées ne comptent qu'une fois dans la couverture d'une analyse (données synthétiques, base jetable).
       - name: Recette Analyse d'une zone — couverture sans double compte (apps/web/e2e/geodata-couverture-analyse.mjs)
         if: ${{ matrix.shard == 'complements' }}

@@ -18,6 +18,11 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Zone par forme, place d'un site et relief en strates, E65 (25 décembre 2026)** : migration 0193, route
+  `GET /geodata/api/sites-zones`, `packages/geodata-model/src/forme-zone.ts`, `packages/sandbox-planche-model/src/strates-relief.ts`
+  et `decoupe-strates.ts`. Prochaine action : relecture, puis DB-3 en CI. La recette de la matrice ArchiMap qui constate
+  l'absence d'A04 et d'A05 est à inverser quand les deux lots se rejoignent.
+
 - **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-jeu-zone`,
   posée sur `-credit-reunion`. Migration 0164 (contour copié et référence de la zone). Essais du modèle, des routes et des
   écrans, recette `geodata-jeux-contexte`. Prochaine action : relecture, PR après `-credit-reunion`.

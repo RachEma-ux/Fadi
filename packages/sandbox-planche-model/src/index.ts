@@ -321,3 +321,5 @@ export * from "./reliefs-possibles.js";
 export * from "./images-sans-metadonnees.js";
 export * from "./presentation-sans-position.js";
 export * from "./contours-decoupe.js";
+export * from "./strates-relief.js";
+export * from "./decoupe-strates.js";

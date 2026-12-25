@@ -935,3 +935,8 @@
 .geodata-page .gd-seuil-lu{padding:0 9px}
 .geodata-page .gd-seuils>.gd-seuil-absente{grid-template-columns:44px minmax(0,1fr) minmax(34px,auto);min-height:28px}
 .geodata-page .gd-classes>.gd-action-style{width:100%;justify-content:center;min-height:44px;margin:4px 0}
+/* E65 : zone en cercle ou en rectangle, et place d'un site ; repère de section et icône d'information. */
+.geodata-page .gd-zone-forme>summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;list-style:none}
+.geodata-page .gd-zone-forme>summary::-webkit-details-marker{display:none}
+.geodata-page .gd-site-place{display:flex;align-items:flex-start;gap:6px}
+.geodata-page .gd-site-place svg{flex:none;margin-top:1px}

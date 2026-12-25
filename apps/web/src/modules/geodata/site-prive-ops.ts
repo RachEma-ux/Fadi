@@ -4,8 +4,9 @@
  * Aucune distance par défaut : un champ vide est « non défini ». Aucun réseau, aucun DOM.
  */
 import {
-  ECHELLES_PERIMETRE, empriseSite, type EchellePerimetre, type GeometrieSite, type LectureKmlSite, type PerimetreAnalyse,
+  ECHELLES_PERIMETRE, empriseSite, formatNombre, libelleDistance, type EchellePerimetre, type GeometrieSite, type LectureKmlSite, type PerimetreAnalyse,
 } from "@parcours/geodata-model";
+import type { PlaceSiteRecue } from "./client";
 
 /** Libellés des échelles (français source, traduits par le dictionnaire). */
 export const LIBELLES_ECHELLES: Record<EchellePerimetre, string> = { local: "Local", urbain: "Urbain", territorial: "Territorial", regional: "Régional" };
@@ -140,4 +141,13 @@ export function avertissementsConfidentialite(c: { actif: boolean; fondExterne: 
     : "Activez le site pour suspendre les requêtes du serveur vers les fournisseurs externes.");
   if (c.fondExterne) r.push("Le fond de carte choisi est demandé par votre navigateur au fournisseur : ses tuiles révèlent la zone affichée. Le fond neutre n'envoie rien.");
   return r;
+}
+
+/** A05 : phrase de la place d'un site ; la part et la distance sont arrondies, sans jamais arrondir un écart à rien. */
+export function phrasePlaceSite(p: PlaceSiteRecue): string {
+  if (p.etat === "sans-zone") return "Aucune zone d'étude à laquelle comparer ce site.";
+  if (p.etat === "dedans") return `Dans la zone « ${p.zone.nom} ».`;
+  if (p.etat === "hors") return `Hors de vos zones d'étude ; la plus proche est « ${p.zone.nom} », à ${p.distanceM < 1 ? "moins de 1 m" : libelleDistance(p.distanceM)}.`;
+  const part = p.partHors * 100;
+  return `En partie hors de la zone « ${p.zone.nom} » : ${part < 1 ? "moins de 1" : part > 99 ? "plus de 99" : formatNombre(part, 0)} % de sa surface en dehors.`;
 }

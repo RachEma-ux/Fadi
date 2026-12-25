@@ -11,7 +11,7 @@
  * qui ouvre en surimpression le catalogue rangé par catégorie (Catalogue / Couches / Légende) ; menu hamburger en haut à
  * droite (Données, Mes cartes, Études, Importer, Exporter).
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { cheminOnglet, ongletDeChemin, ONGLETS_GEODATA, type OngletGeoData, type PaysTerritorial, type CleIndicateur, cleIndicateur, indicateurPourCle, unionIndicateurs, niveauxDeSelection, niveauxDuPoint, rangPourClics, ancetresDe, DELAI_CLICS_MS, combinerFiltres, COMPOSITION_INITIALE, couleurCategorie, filtresNiveaux, type CoucheNiveau, type EtapeNiveau, type Parents, type RangAdministratif, lireValeur, valeursEtiquettes, lireAdresseVue, ecrireAdresseVue, sansPosition, type Camera, type EtatAdresse, syntheseCouche, fondBascule, regrouperCatalogue, type Composition, type FiltreCouche, type StyleCouche, type ValeurIndicateur, type EntreeLegende, legendeLue, type LegendeLue, type ClassificationLue, assemblerLectureSite, constituerReferenceSite, type Reponse, contoursPerimetres, geojsonSite, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type DecoupageRecu, type IndicateurRecu, type CarteRecue, type RangementRecu, type Fond, type CoucheRecue, type EspaceRecu, type FicheRecue, type ResultatRecherche, type ExportRecu } from "./client";
@@ -207,6 +207,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const [affichageSitePrive, setAffichageSitePrive] = useState<AffichageSitePrive | null>(null);
   const [dessinSite, setDessinSite] = useState(false);
   const [tampon, setTampon] = useState<TamponCarte | null>(null);
+  /** A04 : zone en cours de saisie, montrée comme le tampon et avant lui. */
+  const [apercuZone, setApercuZone] = useState<Parameters<NonNullable<ComponentProps<typeof Etudes>["onApercuZone"]>>[0]>(null);
   const [traceSite, setTraceSite] = useState<[number, number][] | null>(null);
   const dessinSiteRef = useRef(false);
   dessinSiteRef.current = dessinSite;
@@ -1656,9 +1658,9 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   useEffect(() => { moteur.current?.afficherAccueil(coucheArrivee); }, [coucheArrivee, generation]);
   // Signes du lieu lu (P13) : seulement volet « Site » ouvert ; jamais enregistrés ni exportés.
   useEffect(() => {
-    moteur.current?.afficherTampon?.(volet === "etudes" ? tampon?.anneau ?? null : null);
+    moteur.current?.afficherTampon?.(volet === "etudes" ? apercuZone?.coordinates[0] ?? tampon?.anneau ?? null : null);
     if (volet !== "etudes" && tampon) setTampon(null);
-  }, [volet, tampon, generation]);
+  }, [volet, tampon, apercuZone, generation]);
   useEffect(() => { moteur.current?.afficherSite(volet === "site" && site ? { lon: site.lieu.lon, lat: site.lieu.lat, rayonM: RAYON_SITE_M } : null); }, [volet, site, generation]);
   useEffect(() => { moteur.current?.afficherEntite(entiteContour); }, [entiteContour, generation]);
   // Volet « Site de projet » refermé : la carte revient au site actif (une édition non enregistrée n'y reste pas).
@@ -1959,7 +1961,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
                 localeEnregistreeSous.current = carte ? null : c.id; setCarte(c); setComposition(c.composition); setEtatForce(null); ecrireLocal(CLE_DERNIERE_CARTE, c.id); setAnnonce(`Carte « ${c.nom} » enregistrée.`); if (collectionId) await collection.rafraichir(collectionId).catch(() => undefined); }} />}
             {volet === "collection" && <PanneauCollection etat={collection} mode={modeCollection} onMode={setModeCollection} carte={carte} onOuvrirCarte={(id) => void ouvrirCarte(id)} onAnnonce={setAnnonce} />}
             {volet === "etudes" && <Etudes composition={composition} outil={outil} trace={trace} tracePret={tracePret} couchesPolygones={couchesPolygones} zones={zones} onOutil={setOutil} zoneFiltre={zoneFiltre} onFiltrerZone={filtrerZone}
-              onTerminer={() => moteur.current?.terminerTrace()} onAnnulerTrace={() => { moteur.current?.annulerTrace(); setTrace(null); setTracePret(null); }} onZonesChangees={chargerZones} onTraceCoordonnees={tracerParCoordonnees} tampon={tampon} onTampon={setTampon}
+              onTerminer={() => moteur.current?.terminerTrace()} onAnnulerTrace={() => { moteur.current?.annulerTrace(); setTrace(null); setTracePret(null); }} onZonesChangees={chargerZones} onTraceCoordonnees={tracerParCoordonnees} tampon={tampon} onTampon={setTampon} onApercuZone={setApercuZone}
               diagrammeAdresse={diagrammeAdresse} zonesLues={zonesLues} zonesLimite={zonesLimite} zonesEchec={zonesEchec} onRelireZones={chargerZones}
               centreCarte={erreurCarte ? null : { repere: "geographic", lon: composition.camera.lon, lat: composition.camera.lat }}
               onCentrer={(g) => { const e = empriseGeometrie(g); if (e) moteur.current?.allerA({ emprise: e }); }} />}

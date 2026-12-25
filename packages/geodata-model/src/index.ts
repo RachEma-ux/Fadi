@@ -47,6 +47,7 @@ export * from "./terrain/distant.js";
 export * from "./emplacements.js";
 export * from "./colorgram/index.js";
 export * from "./site-prive.js";
+export * from "./forme-zone.js";
 export * from "./kml-site.js";
 export * from "./registre/index.js";
 export { diagrammeZone, lireDefinitionPlanZone, type DefinitionPlanZone } from "./diagramme-zone.js";

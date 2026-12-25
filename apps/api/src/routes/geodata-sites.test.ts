@@ -75,4 +75,25 @@ describe("GeoData — sites privés (SU-3)", () => {
     expect((await b.get("/geodata/api/espace")).headers["x-geodata-site-prive"]).toBeUndefined();
     expect((await request(app).get(API)).status).toBe(401);
   });
+
+  it("(A05) place de chaque site : sans zone, dedans, en partie dehors, hors ; jamais les zones d'un autre compte", async () => {
+    const a = await compte("site-zone@example.com"), b = await compte("site-zone-b@example.com");
+    const site = async (nom: string, x: number) => (await a.post(API).send({ nom, origine: "dessin", geometrie: carre(x) }).expect(201)).body.id as string;
+    const places = async () => (await a.get("/geodata/api/sites-zones").expect(200)).body.places as Record<string, { etat: string; zone?: { nom: string }; partHors?: number; distanceM?: number }>;
+    const zone = (client: typeof a, nom: string, x0: number, x1: number) => client.post("/geodata/api/zones")
+      .send({ nature: "zone", nom, geometrie: { type: "Polygon", coordinates: [[[x0, 0], [x1, 0], [x1, 0.001], [x0, 0.001], [x0, 0]]] } }).expect(201);
+    const dedans = await site("A", 0), partiel = await site("B", 0.0095), hors = await site("C", 0.02), contigu = await site("D", 0.01);
+    await zone(b, "Zone d'un autre compte", 0, 1);
+    expect(new Set(Object.values(await places()).map((p) => p.etat))).toEqual(new Set(["sans-zone"]));
+    await zone(a, "Grande", 0, 0.01);
+    await zone(a, "Juste", 0, 0.001);
+    const p = await places();
+    expect(p[dedans]).toMatchObject({ etat: "dedans", zone: { nom: "Juste" } });
+    expect(p[partiel]).toMatchObject({ etat: "partiel", zone: { nom: "Grande" } });
+    expect(p[partiel]!.partHors).toBeCloseTo(0.5, 3);
+    expect(p[hors]).toMatchObject({ etat: "hors", zone: { nom: "Grande" } });
+    expect(p[hors]!.distanceM).toBeCloseTo(1113.2, 0);
+    // Un bord commun ne met pas le site dans la zone.
+    expect(p[contigu]).toMatchObject({ etat: "hors", distanceM: 0 });
+  });
 });

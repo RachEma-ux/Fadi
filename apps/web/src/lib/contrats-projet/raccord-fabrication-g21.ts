@@ -1,5 +1,6 @@
 import {
-  analyserDecoupe, encombrementImpression, solideDuRelief, tailleDecoupeMm, versDessin, type AnalyseDecoupe, type GrilleRelief, type Triplet,
+  analyserDecoupe, classerDecales, contoursStrateMm, encombrementImpression, gravureSuivante, lacunesRelief, solideDuRelief, stratesDuRelief, tailleDecoupeMm,
+  versDessin, type AnalyseDecoupe, type GrilleRelief, type TraceDecoupe, type Triplet,
 } from "@parcours/sandbox-planche-model";
 import { canonique } from "@parcours/geodata-model";
 import { comparerSiteK1, type RepereDessinK1 } from "./comparaison-k1";
@@ -66,39 +67,121 @@ export function raccordReliefG21(grille: GrilleRelief, socleMm: number): Raccord
   };
 }
 
+/** Relief relu au serveur et prêt à fabriquer, ou le motif du refus. */
+type LectureReliefG21 =
+  | { readonly ok: true; readonly grille: GrilleRelief; readonly contrat: ContratK1; readonly brut: unknown; readonly portee: PorteeK1 }
+  | { readonly ok: false; readonly motif: "annule" | "droits" | "document" | "terrain" | "site" }
+  | { readonly ok: false; readonly motif: "couverture"; readonly manquants: number; readonly total: number };
+
 /**
- * Relit le document K1 au serveur (droits courants compris), le compare au fichier et au dessin, puis contrôle
- * l'impression du relief. Aucune valeur du fichier n'entre dans le calcul : la grille vient de la relecture.
+ * Relit le document K1 au serveur (droits courants compris) et le compare au fichier et au dessin. Aucune valeur du
+ * fichier n'entre dans le calcul : la grille vient de la relecture. Une altitude absente est une lacune, jamais comblée.
  */
-export async function controlerReliefG21(brut: unknown, dessin: RepereDessinK1 | null, demande: DemandeReliefG21,
-  relire: RelireK1, signal: AbortSignal, refusDroits: (erreur: unknown) => boolean,
-): Promise<{ readonly resultat: ResultatReliefG21; readonly grille: GrilleRelief | null }> {
-  if (!(Number.isFinite(demande.socleMm) && demande.socleMm > 0)) return { resultat: { ok: false, motif: "socle" }, grille: null };
+async function lireReliefG21(brut: unknown, dessin: RepereDessinK1 | null, relire: RelireK1, signal: AbortSignal, refusDroits: (erreur: unknown) => boolean): Promise<LectureReliefG21> {
   let reponse: { contrat: unknown; portee: PorteeK1; recu: RecuTerrainNumeriqueK1 | null; qualification: { nomsVerticaux?: readonly string[] } | null };
   try {
     reponse = await relire(demandeK1(brut), signal) as typeof reponse;
   } catch (erreur) {
-    if (signal.aborted) return { resultat: { ok: false, motif: "annule" }, grille: null };
-    return { resultat: { ok: false, motif: refusDroits(erreur) ? "droits" : "document" }, grille: null };
+    return { ok: false, motif: signal.aborted ? "annule" : refusDroits(erreur) ? "droits" : "document" };
   }
   const { contrat, portee, recu, qualification } = reponse;
   const relu = lireContratK1(contrat, portee), fichier = lireContratK1(brut, portee);
-  if (!relu.ok || !fichier.ok || canonique(relu.contrat) !== canonique(fichier.contrat)) return { resultat: { ok: false, motif: "document" }, grille: null };
+  if (!relu.ok || !fichier.ok || canonique(relu.contrat) !== canonique(fichier.contrat)) return { ok: false, motif: "document" };
   const t = relu.contrat.terrain;
-  if (!t || !recu) return { resultat: { ok: false, motif: "terrain" }, grille: null };
+  if (!t || !recu) return { ok: false, motif: "terrain" };
   const comparaison = comparerSiteK1(relu.contrat.repere, dessin, { nomsVerticaux: [t.systemeVertical, ...qualification?.nomsVerticaux ?? []] });
-  if (comparaison.etat !== "conforme") return { resultat: { ok: false, motif: "site" }, grille: null };
+  if (comparaison.etat !== "conforme") return { ok: false, motif: "site" };
   const grille = grilleReliefK1(relu.contrat, recu);
-  if (!grille) return { resultat: { ok: false, motif: "document" }, grille: null };
+  if (!grille) return { ok: false, motif: "document" };
   // Une altitude absente à la relecture (ou un point non couvert du document) est une lacune : refus avec son nombre.
-  const total = grille.reduce((n, rang) => n + rang.length, 0);
-  const manquants = grille.reduce((n, rang) => n + rang.filter((p) => p === null).length, 0);
-  if (manquants > 0) return { resultat: { ok: false, motif: "couverture", manquants, total }, grille: null };
+  const { manquants, total } = lacunesRelief(grille);
+  if (manquants > 0) return { ok: false, motif: "couverture", manquants, total };
+  return { ok: true, grille, contrat: relu.contrat, brut: contrat, portee };
+}
+
+/** Contrôle l'impression du relief relu : solide fermé, plateau, socle. */
+export async function controlerReliefG21(brut: unknown, dessin: RepereDessinK1 | null, demande: DemandeReliefG21,
+  relire: RelireK1, signal: AbortSignal, refusDroits: (erreur: unknown) => boolean,
+): Promise<{ readonly resultat: ResultatReliefG21; readonly grille: GrilleRelief | null }> {
+  if (!(Number.isFinite(demande.socleMm) && demande.socleMm > 0)) return { resultat: { ok: false, motif: "socle" }, grille: null };
+  const lu = await lireReliefG21(brut, dessin, relire, signal, refusDroits);
+  if (!lu.ok) return { resultat: lu, grille: null };
+  const { grille, brut: contrat, portee } = lu;
   const resultat = controlerFabricationG21(contrat, portee,
     { mode: "impression", echelle: demande.echelle, plateauMm: demande.plateauMm, seuilMm: demande.seuilMm },
     // Les droits export et téléchargement viennent d'être relus au serveur pour cette version : la relecture a réussi.
     () => true, raccordReliefG21(grille, demande.socleMm));
   return { resultat, grille };
+}
+
+/**
+ * GWS-274, GWS-290 (E65) : relief du site découpé en strates d'une matière. Même relecture et mêmes droits que
+ * l'impression 3D. Épaisseur et largeur du trait saisies, jamais fournies ; chaque contour coupé est décalé de la moitié
+ * du trait hors de la pièce par le moteur de sections partagé, chargé au contrôle.
+ */
+export interface DemandeStratesG21 {
+  readonly echelle: number;
+  readonly plateauMm: readonly [number, number];
+  readonly epaisseurMm: number;
+  readonly traitMm: number;
+  readonly largeurMinMm: number;
+}
+export interface AnalyseStrates {
+  readonly strates: readonly { readonly numero: number; readonly traces: readonly TraceDecoupe[] }[];
+  /** Taille de la pièce finie ; la ligne coupée dépasse d'un demi-trait de chaque côté. */
+  readonly tailleMm: readonly [number, number];
+  readonly empriseM: readonly [number, number];
+  /** Hauteur réelle d'une strate et altitude du bas de la première, dans le système vertical du relief. */
+  readonly epaisseurM: number;
+  readonly altitudeBasM: number;
+  readonly systemeVertical: string;
+  readonly points: number;
+  /** Pièces partout plus étroites que la largeur minimale saisie : dites, jamais retirées. */
+  readonly piecesFines: { readonly nombre: number; readonly premiere: number } | null;
+}
+export type ResultatStratesG21 = { readonly ok: true } | Exclude<LectureReliefG21, { ok: true }>
+  | { readonly ok: false; readonly motif: "saisie" | "plateau" | "controle" }
+  | { readonly ok: false; readonly motif: "nombre"; readonly nombre: number; readonly max: number };
+export interface ControleStratesG21 { readonly resultat: ResultatStratesG21; readonly analyse: AnalyseStrates | null }
+
+export async function controlerStratesG21(brut: unknown, dessin: RepereDessinK1 | null, demande: DemandeStratesG21,
+  relire: RelireK1, signal: AbortSignal, refusDroits: (erreur: unknown) => boolean): Promise<ControleStratesG21> {
+  const refus = (resultat: ResultatStratesG21): ControleStratesG21 => ({ resultat, analyse: null });
+  const { echelle, plateauMm, epaisseurMm, traitMm, largeurMinMm } = demande;
+  if (![echelle, ...plateauMm, epaisseurMm, traitMm, largeurMinMm].every((v) => Number.isFinite(v) && v > 0)) return refus({ ok: false, motif: "saisie" });
+  const lu = await lireReliefG21(brut, dessin, relire, signal, refusDroits);
+  if (!lu.ok) return refus(lu);
+  const { terrain, repere } = lu.contrat;
+  if (!terrain || repere.zero === null) return refus({ ok: false, motif: "terrain" });
+  const epaisseurM = epaisseurMm * echelle / 1000;
+  const r = stratesDuRelief(lu.grille, epaisseurM);
+  if (!r.ok) return refus(r.motif === "nombre" ? r : r.motif === "lacunes" ? { ok: false, motif: "couverture", manquants: r.manquants, total: r.total } : { ok: false, motif: "controle" });
+  const { chargerManifold } = await import("../calcul/manifold");
+  const M = await chargerManifold();
+  if (signal.aborted) return refus({ ok: false, motif: "annule" });
+  let fines = 0, premiere = 0;
+  const strates = r.strates.map((s, i) => {
+    const libres: { delete(): void }[] = [], garder = <T extends { delete(): void }>(x: T): T => { libres.push(x); return x; };
+    try {
+      const finie = garder(new M.CrossSection(contoursStrateMm(s, echelle).map((c) => c.map((p) => [p.x, p.y] as [number, number])), "NonZero"));
+      const coupee = garder(finie.offset(traitMm / 2, "Miter"));
+      const n = finie.decompose().map(garder).filter((piece) => garder(piece.offset(-largeurMinMm / 2, "Miter")).isEmpty()).length;
+      if (n > 0 && fines === 0) premiere = s.numero;
+      fines += n;
+      const suivante = r.strates[i + 1];
+      const traces: TraceDecoupe[] = [
+        ...classerDecales(coupee.toPolygons().map((c) => c.map(([x, y]) => ({ x, y })))).map((c) => ({ ...c, ferme: true })),
+        ...(suivante ? gravureSuivante(suivante, echelle, r.empriseM) : []).map((g) => ({ ...g, classe: "gravure" as const })),
+      ];
+      return { numero: s.numero, traces };
+    } finally { for (const x of libres) x.delete(); }
+  });
+  if (strates.some((s) => !s.traces.some((t) => t.classe === "exterieure"))) return refus({ ok: false, motif: "controle" });
+  const tailleMm = tailleDecoupeMm(r.empriseM, echelle);
+  const analyse: AnalyseStrates = { strates, tailleMm, empriseM: r.empriseM, epaisseurM, altitudeBasM: r.basM + repere.zero, systemeVertical: terrain.systemeVertical,
+    points: lu.grille.length * lu.grille[0]!.length, piecesFines: fines > 0 ? { nombre: fines, premiere } : null };
+  const tient = tailleMm[0] + traitMm <= plateauMm[0] && tailleMm[1] + traitMm <= plateauMm[1];
+  return { resultat: tient ? { ok: true } : { ok: false, motif: "plateau" }, analyse };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { exemple } from "./exemple-k1.test-utils";
-import { controlerReliefG21, type DemandeReliefG21 } from "./raccord-fabrication-g21";
+import { controlerReliefG21, controlerStratesG21, type DemandeReliefG21, type DemandeStratesG21 } from "./raccord-fabrication-g21";
 import { reliefPourImpression } from "../../components/terrain-a10/relief-impression";
 import type { TerrainSceneA10 } from "./terrain-scene-a10";
 
@@ -66,6 +66,53 @@ describe("controlerReliefG21", () => {
     // Au 1:1 000 000, l'emprise imprimée est d'environ 0,9 × 1,1 mm : plus mince qu'une paroi de 1,2 mm.
     expect((await controler({ dem: { echelle: 1_000_000, socleMm: 5, seuilMm: 1.2 } })).resultat).toMatchObject({ ok: false, motif: "epaisseurs" });
     expect((await controler({ dem: { socleMm: 0.5, seuilMm: 0.8 } })).resultat).toMatchObject({ ok: false, motif: "epaisseurs" });
+  });
+});
+
+describe("controlerStratesG21 (E65)", () => {
+  // Relief de 2 m de haut (altitudes 10 à 12) au 1:10 000 : une matière de 0,1 mm vaut 1 m sur le terrain, deux strates.
+  const demandeStrates: DemandeStratesG21 = { echelle: 10_000, plateauMm: [220, 220], epaisseurMm: 0.1, traitMm: 0.2, largeurMinMm: 1 };
+  const strates = (opts: { dem?: Partial<DemandeStratesG21>; relire?: ReturnType<typeof relireAvec>; d?: typeof dessin; signal?: AbortSignal; refus?: () => boolean } = {}) =>
+    controlerStratesG21(contrat, opts.d ?? dessin, { ...demandeStrates, ...opts.dem }, opts.relire ?? relireAvec(), opts.signal ?? new AbortController().signal, opts.refus ?? (() => false));
+
+  it("strates relues : hauteur réelle, altitude du bas, ligne décalée d'un demi-trait et gravure de la suivante", async () => {
+    const { resultat, analyse } = await strates();
+    expect(resultat).toEqual({ ok: true });
+    expect(analyse).toMatchObject({ epaisseurM: 1, altitudeBasM: 10, systemeVertical: terrain.systemeVertical, points: 4, piecesFines: null });
+    expect(analyse!.strates.map((s) => s.traces.map((t) => [t.classe, t.ferme]))).toEqual([[["exterieure", true], ["gravure", false]], [["exterieure", true]]]);
+    const [l, h] = analyse!.tailleMm, bas = analyse!.strates[0]!.traces[0]!.points;
+    expect(Math.min(...bas.map((p) => p.x))).toBeCloseTo(-0.1, 6);
+    expect(Math.max(...bas.map((p) => p.x))).toBeCloseTo(l + 0.1, 6);
+    expect(Math.max(...bas.map((p) => p.y))).toBeCloseTo(h + 0.1, 6);
+  });
+
+  it("aucune valeur supposée : épaisseur, trait, plateau, échelle ou largeur absents, refus avant toute relecture", async () => {
+    const relire = relireAvec();
+    for (const dem of [{ epaisseurMm: Number.NaN }, { traitMm: 0 }, { largeurMinMm: Number.NaN }, { echelle: 0 }, { plateauMm: [220, Number.NaN] as const }])
+      expect((await strates({ dem, relire })).resultat).toEqual({ ok: false, motif: "saisie" });
+    expect(relire).not.toHaveBeenCalled();
+  });
+
+  it("le trait compte dans la place sur le plateau ; un dépassement garde le bilan pour proposer une échelle", async () => {
+    const [l, h] = (await strates()).analyse!.tailleMm, plateau = (m: number) => ({ plateauMm: [l + m, h + m] as const });
+    expect((await strates({ dem: plateau(0.21) })).resultat).toEqual({ ok: true });
+    const juste = await strates({ dem: plateau(0.19) });
+    expect(juste.resultat).toEqual({ ok: false, motif: "plateau" });
+    expect(juste.analyse).not.toBeNull();
+  });
+
+  it("mêmes refus que l'impression : droits, site, lacune ; et trop de strates, avec les deux nombres", async () => {
+    const interdit = vi.fn(async () => { throw new Error("403"); });
+    expect((await strates({ relire: interdit, refus: () => true })).resultat).toEqual({ ok: false, motif: "droits" });
+    expect((await strates({ d: { ...dessin, zero: 12 } })).resultat).toEqual({ ok: false, motif: "site" });
+    expect((await strates({ relire: relireAvec(recu((i, j) => (i + j === 2 ? null : 5))) })).resultat).toEqual({ ok: false, motif: "couverture", manquants: 1, total: 4 });
+    expect((await strates({ dem: { epaisseurMm: 0.0005 } })).resultat).toEqual({ ok: false, motif: "nombre", nombre: 400, max: 200 });
+  });
+
+  it("pièces partout plus étroites que la largeur saisie : comptées avec leur première strate, jamais retirées", async () => {
+    const { resultat, analyse } = await strates({ dem: { largeurMinMm: 100 } });
+    expect(resultat).toEqual({ ok: true });
+    expect(analyse).toMatchObject({ piecesFines: { nombre: 2, premiere: 1 }, strates: [{ numero: 1 }, { numero: 2 }] });
   });
 });
 

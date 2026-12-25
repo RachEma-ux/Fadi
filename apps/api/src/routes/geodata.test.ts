@@ -881,6 +881,29 @@ describe("GEO 13 — modifications concurrentes", () => {
     expect(copie.body.composition.camera).toEqual({ lon: 1, lat: 2, zoom: 3, cap: 0 });
     expect((await alice.client.put(`${API}/cartes/${c.body.id}`).send({ nom: "sans révision" })).status).toBe(400);
   });
+  it("(A04) une zone en cercle ou en rectangle garde ses dimensions ; un contour changé à part les efface", async () => {
+    const { client } = await compte("gd-forme@example.com");
+    const centre = { lon: 2, lat: 45 }, forme = { type: "cercle", centre, rayonM: 250 };
+    const creer = (corps: object) => client.post(`${API}/zones`).send({ nature: "zone", nom: "Forme", provenance: "coordonnees", ...corps });
+    const { body: z } = await creer({ forme }).expect(201);
+    expect(z).toMatchObject({ forme, geometrieReparee: false, geometrie: { type: "Polygon" } });
+    expect(Math.sqrt(z.aireM2 / Math.PI)).toBeCloseTo(250, 0);
+    expect((await client.get(`${API}/zones`)).body.zones[0].forme).toEqual(forme);
+    const reviser = (revisionAttendue: number, corps: object) => client.put(`${API}/zones/${z.id}`).send({ revisionAttendue, ...corps });
+    expect((await reviser(1, { nom: "Renommée" }).expect(200)).body.forme).toEqual(forme);
+    const rectangle = { type: "rectangle", centre, estOuestM: 180, nordSudM: 120 };
+    const change = (await reviser(2, { forme: rectangle }).expect(200)).body;
+    expect(change.forme).toEqual(rectangle);
+    expect(change.aireM2 / (180 * 120)).toBeCloseTo(1, 2);
+    // Écriture d'une version qui ne connaît pas la forme : le contour change seul, la forme part.
+    await pool.query("UPDATE geodata_zones SET geom = ST_Translate(geom, 1, 0), revision = revision + 1 WHERE id = $1", [z.id]);
+    expect((await client.get(`${API}/zones`)).body.zones[0].forme).toBeNull();
+    await reviser(4, { forme }).expect(200);
+    expect((await reviser(5, { geometrie: { type: "Polygon", coordinates: carre(-8.9, 30.05, 0.3) } }).expect(200)).body.forme).toBeNull();
+    for (const corps of [{ forme: { ...forme, rayonM: 0 } }, { forme, geometrie: z.geometrie }, { nature: "annotation", forme }]) {
+      expect((await creer(corps).expect(400)).body).toMatchObject({ error: "geometrie_invalide", champs: ["forme"] });
+    }
+  });
   it("la même demande renvoyée (Idempotency-Key) ne crée pas deux zones, deux collections ni deux copies de carte", async () => {
     const alice = await compte("gd-cle@example.com");
     const carte = await alice.client.post(`${API}/cartes`).send({ nom: "Source" });
@@ -910,7 +933,7 @@ describe("GEO 13 — modifications concurrentes", () => {
     const ecritures: [string, (id: string) => [string, unknown[]]][] = [
       ["copie", (id) => [SQL_COPIE_CARTE, [id, espace, alice.id, "Copie", JSON.stringify(carte.composition), null]]],
       ["collection", (id) => [SQL_CREER_COLLECTION, [id, espace, alice.id, "Collection", ""]]],
-      ["zone", (id) => [SQL_CREER_ZONE, [id, espace, alice.id, "zone", "Zone", "", "dessin", zone, null]]],
+      ["zone", (id) => [SQL_CREER_ZONE, [id, espace, alice.id, "zone", "Zone", "", "dessin", zone, null, null]]],
     ];
     const PAIRES = 120, EN_MEME_TEMPS = 4;
     for (const [nature, ecriture] of ecritures) {

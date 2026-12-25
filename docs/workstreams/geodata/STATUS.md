@@ -11,6 +11,18 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **Zone par forme, place d'un site et relief en strates, E65 (25 décembre 2026)** — une zone d'étude saisie en cercle ou en
+  rectangle garde son rayon ou ses côtés (`geodata_zones.forme`, migration 0193) ; le contour se voit sur la carte avant la
+  création. Un contour changé sans sa forme efface la forme, y compris depuis une version antérieure du code. Chaque site du
+  compte dit sa place par rapport aux zones du compte : dedans, en partie hors avec sa part, hors avec la distance ; c'est
+  une information, un site hors zone reste utilisable. La Planche découpe le relief d'un document K1 en strates : épaisseur
+  de matière et trait laser saisis, sans valeur proposée ; traits décalés d'un demi-trait hors de la pièce, place de la
+  strate suivante gravée. Contours et strates s'exportent en SVG, DXF et 3DM (rhino3dm 9.2.0, licence MIT dans
+  `apps/web/public/licences/`, chargée seulement à l'export). **Vérifié localement** : modèles, raccord, recettes
+  `geodata-zone-forme`, `planche-decoupe-laser` et `planche-impression-relief`. **Non joué ici** : DB-3 (CI).
+  **Limites** : SKP reste absent, format fermé ; seules les pièces entièrement étroites sont comptées ; une pièce étroite
+  est dite, jamais refusée ni retirée.
+
 - **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** — un jeu mis à disposition peut être borné par une zone
   du compte. Son rectangle est mesuré au serveur ; une zone plus grande que le gabarit est refusée avec sa mesure, jamais
   réduite. Le contour est copié dans le jeu : une zone modifiée ensuite est signalée et ne change le jeu que par le geste

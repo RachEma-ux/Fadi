@@ -3,7 +3,7 @@
  * d'indépendance). Le client d'API général de Fadi n'est jamais importé : aucune notion de projet, aucun contexte de projet.
  */
 import { verifierRecuProfil, versionDuProfil, type RecuProfilTerrain } from "@parcours/geodata-model";
-import type { AbsenceRelief, ReponseVisibilite, CarteDeCollection, ContextePoint, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
+import type { AbsenceRelief, ReponseVisibilite, CarteDeCollection, ContextePoint, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, FormeZone, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
@@ -56,6 +56,10 @@ const creer = <T,>(chemin: string, corps: unknown, cle: string) => appeler<T>(ch
 export interface EmplacementRecu extends EmplacementGeoData { id: string; revision: number; creeLe: string; modifieLe: string }
 /** Site privé (SU-3) tel que l'API le rend : géométrie WGS 84 taguée, portée privée, périmètres déclarés. */
 export interface SitePriveRecu extends SitePrive { id: string; actif: boolean; revision: number; creeLe: string; modifieLe: string }
+/** Place d'un site par rapport aux zones d'étude de l'espace : une information, jamais un refus. */
+export type PlaceSiteRecue =
+  | { etat: "sans-zone" } | { etat: "dedans"; zone: { id: string; nom: string } }
+  | { etat: "partiel"; zone: { id: string; nom: string }; partHors: number } | { etat: "hors"; zone: { id: string; nom: string }; distanceM: number };
 /** Corps envoyé pour un site : la géométrie retenue seulement, jamais un fichier. */
 export type CorpsSitePrive = Pick<SitePrive, "nom" | "origine" | "geometrie" | "perimetres">;
 
@@ -180,7 +184,7 @@ export interface ResumeCarte { id: string; nom: string; revision: number; etat: 
 export interface CollectionRecue { id: string; nom: string; description: string; etat: string; modifieLe: string; cartes: number }
 /** Collection ouverte (D-GD-36) : titre (`nom`), description et cartes référencées dans leur ordre. */
 export interface CollectionDetail { id: string; nom: string; description: string; etat: string; revision: number; creeLe: string; modifieLe: string; cartes: CarteDeCollection[] }
-export interface ZoneRecue { id: string; nature: "zone" | "annotation"; nom: string; texte: string; provenance: string; provenanceDetail?: string | null; revision: number; geometrieReparee: boolean; geometrie: { type: string; coordinates: unknown }; aireM2: number | null; avertissement: string; creeLe: string }
+export interface ZoneRecue { id: string; nature: "zone" | "annotation"; nom: string; texte: string; provenance: string; provenanceDetail?: string | null; revision: number; geometrieReparee: boolean; geometrie: { type: string; coordinates: unknown }; /** Forme déclarée ; absente ou `null` : zone dessinée ou importée. */ forme?: FormeZone | null; aireM2: number | null; avertissement: string; creeLe: string }
 export interface AnalyseRecue {
   id: string; zoneId: string; zoneRevision: number; coucheId: string; versionId: string; methode: string; versionMethode: string; creeLe: string; aRecalculer: boolean; motifsRecalcul: string[];
   resultat: { aireZoneM2: number; unitesIntersectees: number; /** `null` : non évaluée, voir `motifCouverture`. */ aireHorsCouvertureM2: number | null; motifCouverture?: "delai"; /** Absente d'une analyse faite avant la méthode 2. */ aireSuperposeeM2?: number | null; methode: string; limites: string; couche: { id: string; titre: string }; version: { id: string; libelle: string; attribution: string };
@@ -538,6 +542,8 @@ export const api = {
   supprimerEmplacement: (id: string) => envoyer<void>(`/emplacements/${encodeURIComponent(id)}`, "DELETE"),
   // Sites privés (SU-3) : la géométrie retenue dans le navigateur seulement (le fichier KML / KMZ ne quitte jamais l'appareil).
   sites: () => appeler<{ sites: SitePriveRecu[]; garde: { actif: boolean; motif: string } }>("/sites"),
+  /** A05 : place de chaque site par rapport aux zones d'étude, par identifiant de site. */
+  sitesZones: () => appeler<{ places: Record<string, PlaceSiteRecue> }>("/sites-zones"),
   creerSite: (s: CorpsSitePrive) => envoyer<SitePriveRecu>("/sites", "POST", s),
   modifierSite: (id: string, revisionAttendue: number, s: CorpsSitePrive) => envoyer<SitePriveRecu>(`/sites/${encodeURIComponent(id)}`, "PUT", { ...s, revisionAttendue }),
   activerSite: (id: string) => envoyer<SitePriveRecu>(`/sites/${encodeURIComponent(id)}/activer`, "POST", {}),
@@ -555,7 +561,7 @@ export const api = {
     return appeler<FondDiagrammeRecu>(`/diagrammes/fond?zone=${encodeURIComponent(zoneId)}&revision=${revision}&couches=${encodeURIComponent(couches.map(c => `${c.coucheId}:${c.versionId}`).join(","))}`
       + (filtres.length ? `&filtres=${encodeURIComponent(JSON.stringify(filtres))}` : ""));
   },
-  creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; geometrie: unknown; provenance: "dessin" | "import" | "coordonnees" }, cle: string) => creer<ZoneRecue>("/zones", corps, cle),
+  creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; provenance: "dessin" | "import" | "coordonnees" } & ({ geometrie: unknown } | { forme: FormeZone }), cle: string) => creer<ZoneRecue>("/zones", corps, cle),
   archiverZone: (id: string) => envoyer<{ id: string }>(`/zones/${encodeURIComponent(id)}/archiver`, "POST", {}),
   analyses: () => appeler<{ analyses: AnalyseRecue[] }>("/analyses"),
   analyser: (zoneId: string, coucheId: string) => envoyer<AnalyseRecue>("/analyses", "POST", { zoneId, coucheId }),

@@ -2,7 +2,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { validerSitePrive } from "@parcours/geodata-model";
-import { avertissementsConfidentialite, cadrageInitialRenonce, cibleSiteOuvert, compteRenduKml, empriseACadrer, empriseAjoutCouche, empriseCadrageInitial, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, perimetresDeSaisie, saisiesDe, ZOOM_CADRAGE_SITE } from "./site-prive-ops";
+import dico from "../../lib/i18n/en.json";
+import { Traducteur } from "../../lib/i18n/traduire";
+import { libelleForme } from "./panneaux/travail";
+import { avertissementsConfidentialite, cadrageInitialRenonce, cibleSiteOuvert, compteRenduKml, empriseACadrer, empriseAjoutCouche, empriseCadrageInitial, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, perimetresDeSaisie, phrasePlaceSite, saisiesDe, ZOOM_CADRAGE_SITE } from "./site-prive-ops";
 
 describe("Site de projet — opérations pures (SU-3)", () => {
   it("périmètres : vide = non défini (jamais zéro), virgule décimale, zéro ou texte refusé en nommant l'échelle ; aller-retour de saisie", () => {
@@ -38,7 +41,7 @@ describe("Site de projet — opérations pures (SU-3)", () => {
     expect(volet).toContain("lireFichierKmlSite(new Uint8Array(await f.arrayBuffer()))");
     // Appels à l'API depuis le volet : les sites et les emplacements, jamais un dépôt de fichier.
     const appels = [...new Set([...volet.matchAll(/api\.(\w+)\(/g)].map((m) => m[1]))].sort();
-    expect(appels).toEqual(["activerSite", "creerSite", "desactiverSites", "emplacements", "modifierSite", "sites", "supprimerSite"]);
+    expect(appels).toEqual(["activerSite", "creerSite", "desactiverSites", "emplacements", "modifierSite", "sites", "sitesZones", "supprimerSite"]);
     expect(volet).toContain("const corps = { nom: edition.nom, origine: edition.origine, geometrie: edition.geometrie, perimetres: perimetresLus.perimetres };");
   });
 
@@ -112,5 +115,27 @@ describe("Site de projet — opérations pures (SU-3)", () => {
     expect(page).not.toContain("if (e && !composition.couches.length) moteur.current?.allerA");
     const moteur = readFileSync(new URL("./carte/moteur-maplibre.ts", import.meta.url), "utf8");
     expect(moteur).toContain("\"originalEvent\" in e && !!(e as { originalEvent?: unknown }).originalEvent");
+  });
+
+  it("(A05) place du site : quatre phrases, l'écart n'est jamais arrondi à rien, et le nom de la zone reste tel quel en anglais", () => {
+    const zone = { id: "z", nom: "Îlot Nord" }, t = new Traducteur(dico as Record<string, string>), dite = (p: Parameters<typeof phrasePlaceSite>[0]) => t.traduire(phrasePlaceSite(p));
+    expect(phrasePlaceSite({ etat: "partiel", zone, partHors: 0.316 })).toBe("En partie hors de la zone « Îlot Nord » : 32 % de sa surface en dehors.");
+    expect(dite({ etat: "sans-zone" })).toBe("No study zone to compare this site with.");
+    expect(dite({ etat: "dedans", zone })).toBe("Inside the zone “Îlot Nord”.");
+    expect(dite({ etat: "partiel", zone, partHors: 0.316 })).toBe("Partly outside the zone “Îlot Nord”: 32% of its area outside.");
+    expect(dite({ etat: "partiel", zone, partHors: 0.0004 })).toBe("Partly outside the zone “Îlot Nord”: less than 1% of its area outside.");
+    expect(dite({ etat: "partiel", zone, partHors: 0.9996 })).toBe("Partly outside the zone “Îlot Nord”: more than 99% of its area outside.");
+    expect(dite({ etat: "hors", zone, distanceM: 0 })).toBe("Outside your study zones; the nearest is “Îlot Nord”, less than 1 m away.");
+    expect(dite({ etat: "hors", zone, distanceM: 340.2 })).toBe("Outside your study zones; the nearest is “Îlot Nord”, 340 m away.");
+    expect(dite({ etat: "hors", zone, distanceM: 1234 })).toBe("Outside your study zones; the nearest is “Îlot Nord”, 1.23 km away.");
+  });
+
+  it("(A04) dimensions d'une zone, lues dans les deux langues", () => {
+    const t = new Traducteur(dico as Record<string, string>), centre = { lon: 0, lat: 0 };
+    const cercle = `Zone d'étude · ${libelleForme({ type: "cercle", centre, rayonM: 1250.5 })} · révision 1 · 4,91 km²`;
+    const rectangle = `Zone d'étude · ${libelleForme({ type: "rectangle", centre, estOuestM: 180, nordSudM: 120 })} · révision 1 · 2,16 ha`;
+    expect(rectangle).toBe("Zone d'étude · rectangle, 180 m est-ouest × 120 m nord-sud · révision 1 · 2,16 ha");
+    expect([t.traduire(cercle), t.traduire(rectangle)]).toEqual([
+      "Study zone · circle, radius 1,250.50 m · revision 1 · 4.91 km²", "Study zone · rectangle, 180 m east-west × 120 m north-south · revision 1 · 2.16 ha"]);
   });
 });

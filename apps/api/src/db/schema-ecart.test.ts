@@ -142,6 +142,7 @@ const TABLES_SQL_SEULEMENT = [
 const COLONNES_SQL_AJOUTEES: Readonly<Record<string, boolean>> = {
   "public.geodata_jeux_contexte_couches.titre_enregistre": true,
   "public.geodata_zones.revision_geometrie": true,
+  "public.geodata_zones.forme": true,
 };
 
 /** Tables de l'ancien moteur de l'Atelier, recréées un instant par le test de la bascule (atelier-commands.test.ts). */

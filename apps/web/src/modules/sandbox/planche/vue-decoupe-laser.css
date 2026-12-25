@@ -60,3 +60,31 @@
   padding-right: 0.4rem;
   white-space: nowrap;
 }
+
+/* E65 : relief en strates. Le dessin prend toute la largeur du panneau. */
+.planche-decoupe-laser .planche-decoupe-apercu.est-strate > svg {
+  max-height: 80vh;
+}
+
+.planche-decoupe-laser .planche-decoupe-emprise {
+  stroke: rgba(70, 70, 70, 0.5);
+}
+
+.planche-decoupe-laser .planche-decoupe-pas {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.planche-decoupe-laser .planche-decoupe-pas button {
+  display: grid;
+  place-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.planche-decoupe-laser .planche-decoupe-quoi select {
+  width: 100%;
+  min-height: 2.75rem;
+}

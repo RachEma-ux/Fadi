@@ -6529,7 +6529,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // G21-b : découpe laser des contours d'une couche du contexte K1 (même document, mêmes droits relus au serveur).
   const decoupeLaser = useMemo(() => decoupePourLaser(terrainScene, documentK1, repereK1, relireTerrainK1, relireContoursK1,
     (e) => e instanceof ErreurTerrainGeoData && e.code === "droits", (e) => e instanceof ErreurTerrainGeoData && e.code === "trop-grand",
-    (nom, texte, type) => telechargerFichier(new Blob([texte], { type }), nom)),
+    (nom, contenu, type) => telechargerFichier(new Blob([contenu as BlobPart], { type }), nom)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- le repère est recréé à chaque rendu : sa valeur fait foi.
     [terrainScene, documentK1, JSON.stringify(repereK1)]);
   const reliefA10 = terrainScene.tuiles;

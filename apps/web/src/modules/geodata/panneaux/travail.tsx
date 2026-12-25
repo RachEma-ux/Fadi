@@ -5,7 +5,7 @@
  */
 import { heureSuisse } from "../contexte-osm-ops";
 import { useEffect, useRef, useState } from "react";
-import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHODE_MESURE_INDICATIVE, pointGeographique, type RapportImport, accord } from "@parcours/geodata-model";
+import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHODE_MESURE_INDICATIVE, pointGeographique, type FormeZone, type RapportImport, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, lireAxonometrieDiagramme, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type Fond, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
@@ -15,6 +15,7 @@ import { MESSAGES_EPOQUE } from "./diagramme/messages";
 import { ExportContour } from "./ExportContour";
 import { PlanZone } from "./PlanZone";
 import { TamponPonctuel } from "./TamponPonctuel";
+import { ZoneParForme } from "./ZoneParForme";
 import { EchangeVectoriel, SourcesCarte, SourcesExportees } from "./QualificationSorties";
 import { IconeTabler } from "./IconeTabler";
 import { FabricationLien } from "./FabricationLien";
@@ -170,6 +171,12 @@ export function mesureDuTrace(t: TraceEnCours | null): string | null {
   return null;
 }
 
+/** Dimensions saisies, au centimètre près ; la valeur entière reste enregistrée avec la zone. */
+export function libelleForme(f: FormeZone): string {
+  const m = (x: number) => `${formatNombre(x, Number.isInteger(x) ? 0 : 2)} m`;
+  return f.type === "cercle" ? `cercle, rayon ${m(f.rayonM)}` : `rectangle, ${m(f.estOuestM)} est-ouest × ${m(f.nordSudM)} nord-sud`;
+}
+
 export function Etudes(p: {
   composition: Composition;
   outil: OutilCarte; trace: TraceEnCours | null; tracePret: TraceEnCours | null; couchesPolygones: CoucheRecue[];
@@ -181,6 +188,8 @@ export function Etudes(p: {
   centreCarte?: PointGeographique | null;
   tampon?: TamponCarte | null;
   onTampon?(tampon: TamponCarte | null): void;
+  /** A04 : contour de la zone en cours de saisie, montré sur la carte avant sa création. */
+  onApercuZone?(contour: { type: "Polygon"; coordinates: readonly (readonly (readonly [number, number])[])[] } | null): void;
   /** GDE-L12d : diagramme publié ouvert depuis son adresse directe, et zones déjà lues ou non. */
   diagrammeAdresse?: DiagrammeOuvert | null; zonesLues?: boolean; /** Liste limitée aux zones les plus récentes : leur nombre (G7-023). */ zonesLimite?: number | null;
   /** R1-060 : lecture des zones en échec, et la relance. */
@@ -205,18 +214,23 @@ export function Etudes(p: {
   useEffect(chargerAnalyses, []);
   useEffect(() => { if (!couche && p.couchesPolygones[0]) setCouche(p.couchesPolygones[0].id); }, [p.couchesPolygones, couche]);
   const mesure = mesureDuTrace(p.trace);
-  const enregistrer = async (nature: "zone" | "annotation", geometrie: unknown, provenance: "dessin" | "coordonnees") => {
+  const creer = async (corps: Parameters<typeof api.creerZone>[0]): Promise<boolean> => {
     try {
       setErreur(null);
-      const corps = { nature, nom: nom.trim() || (nature === "zone" ? "Zone d'étude" : "Annotation"), texte, geometrie, provenance };
       // Un double clic n'envoie qu'une demande ; la même demande renvoyée après un échec ne crée pas une seconde zone.
-      if (!(await creation.lancer(corps, (cle) => api.creerZone(corps, cle)))) return;
-      setNom(viderSiInchange(nom)); setTexte(viderSiInchange(texte));
+      if (!(await creation.lancer(corps, (cle) => api.creerZone(corps, cle)))) return false;
       p.onAnnulerTrace();
       p.onZonesChangees();
+      return true;
     } catch (e) {
       const diag = e instanceof ErreurGeoData && Array.isArray(e.corps["diagnostics"]) ? ` ${(e.corps["diagnostics"] as { message: string }[]).map((d) => d.message).join(" ")}` : "";
       setErreur(`${message(e)}${diag}`);
+      return false;
+    }
+  };
+  const enregistrer = async (nature: "zone" | "annotation", geometrie: unknown, provenance: "dessin" | "coordonnees") => {
+    if (await creer({ nature, nom: nom.trim() || (nature === "zone" ? "Zone d'étude" : "Annotation"), texte, geometrie, provenance })) {
+      setNom(viderSiInchange(nom)); setTexte(viderSiInchange(texte));
     }
   };
   const OUTILS: [OutilCarte, string][] = [["navigation", "Naviguer et sélectionner"], ["distance", "Mesurer une distance"], ["surface", "Mesurer une surface"], ["zone", "Dessiner une zone d'étude"], ["annotation", "Poser une annotation"]];
@@ -256,6 +270,8 @@ export function Etudes(p: {
           <button type="submit" disabled={creation.enCours}>Créer la zone</button>
         </form>
       </details>
+      {p.onApercuZone && <ZoneParForme centreCarte={p.centreCarte} enCours={creation.enCours} onApercu={p.onApercuZone} onCentrer={p.onCentrer}
+        onCreer={(forme, nomForme) => creer({ nature: "zone", nom: nomForme.trim() || "Zone d'étude", forme, provenance: "coordonnees" })} />}
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
       {p.diagrammeAdresse && situation && <DiagrammeAdresseAvis d={p.diagrammeAdresse} s={situation} onReessayer={p.onRelireZones}
         voirEpoque={() => voirEpoque({ zoneId: p.diagrammeAdresse!.zoneId, reference: { id: p.diagrammeAdresse!.id, revision: p.diagrammeAdresse!.revision } })} />}
@@ -266,7 +282,7 @@ export function Etudes(p: {
         {p.zones.map((z) => (
           <li key={z.id} className="gd-carte-couche" data-gd-zone={z.id}>
             <strong translate="no">{z.nom}</strong>
-            <p className="gd-discret">{`${z.nature === "zone" ? "Zone d'étude" : "Annotation"} · ${z.provenance === "dessin" ? "dessinée" : z.provenance === "coordonnees" ? "par coordonnées" : "importée"} · révision ${z.revision}${z.aireM2 ? ` · ${libelleSurface(z.aireM2)}` : ""}`}</p>
+            <p className="gd-discret">{`${z.nature === "zone" ? "Zone d'étude" : "Annotation"} · ${z.forme ? libelleForme(z.forme) : z.provenance === "dessin" ? "dessinée" : z.provenance === "coordonnees" ? "par coordonnées" : "importée"} · révision ${z.revision}${z.aireM2 ? ` · ${libelleSurface(z.aireM2)}` : ""}`}</p>
             {z.texte && <p translate="no">{z.texte}</p>}
             {z.nature === "zone" && <>
               <PlanZone zone={z} />

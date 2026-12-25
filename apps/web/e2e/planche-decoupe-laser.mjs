@@ -6,7 +6,10 @@
  *    reconstituée par le modèle GeoData, relecture du serveur et contours servis par la page, tout reste synthétique) :
  *    Bilan « Non évalué » et exports inactifs avec leur raison, contours ouverts refusés avec leur nombre, dépassement avec
  *    échelle proposée (jamais appliquée), bande trop fine, droits refusés (403), couche qui tient avec contacts et bords
- *    coupés (icône d'information), aperçu avec légende et attribution, SVG et DXF : 1:1, à l'origine, attribution, sans site.
+ *    coupés (icône d'information), aperçu avec légende et attribution, SVG, DXF et 3DM : 1:1, à l'origine, attribution, sans site.
+ * 4. Relief en strates (E65) : matière et trait saisis sans valeur proposée, relief à lacunes refusé, dépassement, strates
+ *    parcourues une à une, trait compensé à moitié hors de la pièce, SVG, DXF et 3DM d'une même découpe ; la bibliothèque
+ *    3DM n'est demandée qu'à l'export.
  * 3. GeoData : la rubrique Fabrication numérique renvoie la découpe laser à la Planche.
  * Français et anglais, 1 280 et 390 px ; sections pliées ouvertes avant d'agir. CAPTURES=<dossier> enregistre les vues.
  */
@@ -16,6 +19,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import rhino3dm from "rhino3dm";
 import { assemblerLectureSite, constituerEnveloppeSite, constituerReferenceSite } from "@parcours/geodata-model";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { preparerMntK1 } from "./lib-k1-mnt.mjs";
@@ -27,6 +31,7 @@ const { lon, lat, id } = JSON.parse(process.env.K1_LIEU);
 const systemeVertical = "EPSG:5728"; // celui du MNT synthétique (lib-k1-mnt.mjs)
 const out = process.env.CAPTURES ?? process.env.OUT ?? "atelier-captures/planche-decoupe-laser";
 mkdirSync(out, { recursive: true });
+const rhino = await rhino3dm();
 const ATTRIBUTION = "© Producteur de recette";
 
 /** Contrôle motifVisible : le texte est à l'écran, dans la largeur de la fenêtre, et rien ne le recouvre. */
@@ -133,6 +138,17 @@ function avecContexte({ doc, preuve }) {
   return { chemin, reponse, rayonM, versionId: version.id, empreinte: version.empreinte };
 }
 
+/** Même relief, sans lacune : les points sans altitude prennent la plus basse du profil synthétique. */
+function sansLacune({ chemin, reponse }) {
+  const altitudes = reponse.recu.profils.flat().map(p => p.altitude).filter(a => a !== null), bas = Math.min(...altitudes);
+  const profils = reponse.contrat.terrain.profils.map(l => l.map(p => ({ ...p, couverte: true })));
+  const contrat = { ...reponse.contrat, terrain: { ...reponse.contrat.terrain, profils } }, total = profils.flat().length;
+  writeFileSync(chemin, JSON.stringify(contrat));
+  return { chemin, reponse: { ...reponse, contrat,
+    recu: { ...reponse.recu, profils: reponse.recu.profils.map(l => l.map(p => ({ ...p, altitude: p.altitude ?? bas }))) },
+    qualification: { ...reponse.qualification, couverture: `${total} / ${total}` } }, bas, haut: Math.max(...altitudes) };
+}
+
 /** Contours de recette, déjà découpés par l'emprise (comme le serveur) : deux parcelles mitoyennes, une avec un trou, une coupée au bord est. */
 function contoursRecette(rayonM, { ouvert = false } = {}) {
   const dLat = rayonM / 111_320, dLon = rayonM / (111_320 * Math.cos(lat * Math.PI / 180));
@@ -182,6 +198,8 @@ try {
     const page = await navigateur.newPage({ viewport: { width, height: 900 }, hasTouch: width < 500, isMobile: width < 500, acceptDownloads: true });
     const erreurs = [];
     page.on("pageerror", e => erreurs.push(e.message));
+    let demandes3dm = 0;
+    page.on("request", r => { if (/rhino3dm|ecrire-3dm/.test(r.url())) demandes3dm++; });
     const cas = langue + "-" + width;
     const capture = async (nom) => { await page.screenshot({ path: `${out}/${nom}-${cas}.png` }); };
     try {
@@ -212,7 +230,7 @@ try {
       await declarerSite(page);
 
       // 2. Variante de recette avec une couche de contexte.
-      const variante = avecContexte(emis);
+      let variante = avecContexte(emis);
       let contours = contoursRecette(variante.rayonM), refuserDroits = false;
       await page.route("**/geodata/api/terrain/k1", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(variante.reponse) }));
       await page.route("**/geodata/api/terrain/k1/contours", route => refuserDroits
@@ -310,10 +328,99 @@ try {
           assert.ok(nombres.length > 0 && nombres.reduce((m, v) => Math.min(m, v), Infinity) >= 0, "Ramené à l'origine.");
         }
       }
+      assert.equal(demandes3dm, 0, "La bibliothèque 3DM n'est pas demandée avant un export 3DM.");
+      const [contours3dm] = await Promise.all([page.waitForEvent("download"), page.locator("[data-decoupe-exporter='3dm']").click()]);
+      assert.equal(contours3dm.suggestedFilename(), "contours-decoupe-mm.3dm");
+      assert.ok(demandes3dm > 0);
+      assert.equal(rhino.File3dm.fromByteArray(new Uint8Array(readFileSync(await contours3dm.path()))).settings.modelUnitSystem, rhino.UnitSystem.Millimeters);
+
+      // 4. Relief en strates : ni épaisseur ni trait proposés, contrôle inactif tant qu'ils manquent.
+      await page.locator("[data-decoupe-quoi]").selectOption("strates");
+      await page.locator("[data-decoupe-laser='strates']").waitFor();
+      assert.equal(espaces(await resume(page, "decoupe-matiere").innerText()), en ? "Material and laser kerf to enter" : "Matière et trait laser à saisir");
+      assert.ok(await page.locator("[data-decoupe-controler]").isDisabled());
+      for (const nom of ["decoupe-relief", "decoupe-matiere", "decoupe-bilan"])
+        assert.equal(await section(page, nom).evaluate(d => d.open), false, `${nom} pliée par défaut.`);
+      await ouvrirSection(page, "decoupe-matiere");
+      const matiere = k => page.locator(`[data-decoupe-matiere='${k}']`);
+      for (const k of ["epaisseur", "trait"]) assert.equal(await matiere(k).inputValue(), "", `${k} : aucune valeur proposée.`);
+      await capture("strates-avant");
+      await matiere("epaisseur").fill("3");
+      await matiere("trait").fill(point("0.4"));
+      await ouvrirSection(page, "decoupe-plateau");
+      await saisir({ x: "600", y: "400", echelle: "5000", largeur: "2" });
+      await page.locator("[data-decoupe-controler]").click();
+      await bilan.filter({ hasText: en ? /^Incomplete relief: / : /^Relief incomplet : / }).waitFor();
+      assert.ok(await page.locator("[data-decoupe-exporter='svg']").isDisabled(), "Un relief à lacunes ne s'exporte pas.");
+      await capture("strates-lacunes");
+
+      const plein = sansLacune(variante);
+      variante = { ...variante, reponse: plein.reponse };
+      await poserRelief(page, plein.chemin);
+      await ouvrirDecoupe(page);
+      if (await page.locator("[data-decoupe-quoi]").inputValue() !== "strates") await page.locator("[data-decoupe-quoi]").selectOption("strates");
+      await ouvrirSection(page, "decoupe-matiere");
+      await ouvrirSection(page, "decoupe-plateau");
+      await matiere("epaisseur").fill("3");
+      await matiere("trait").fill(point("0.4"));
+      await saisir({ x: "100", y: "100", echelle: "5000", largeur: "2" });
+      await page.locator("[data-decoupe-controler]").click();
+      await bilan.filter({ hasText: en ? /suggested scale/ : /échelle proposée/ }).waitFor();
+      await saisir({ x: "600", y: "400" });
+      await page.locator("[data-decoupe-controler]").click();
+      await bilan.filter({ hasText: en ? /^Fits the cutting bed · strata: \d+/ : /^Tient sur le plateau de découpe · strates : \d+/ }).waitFor();
+      // 3 mm au 1:5000 valent 15 m : le nombre de strates suit l'étendue des altitudes.
+      const nombre = Number(espaces(await bilan.innerText()).match(/(\d+)$/)[1]);
+      assert.equal(nombre, Math.ceil((plein.haut - plein.bas) / 15), `${plein.bas} à ${plein.haut} m`);
+      await ouvrirSection(page, "decoupe-bilan");
+      const b = section(page, "decoupe-bilan");
+      assert.match(espaces(await b.locator("[data-decoupe-strate-hauteur]").innerText()), en ? /3 mm at 1:5,000, or 15 m on site/ : /3 mm à 1:5 000, soit 15 m sur le terrain/);
+      const altitude = async () => espaces(await b.locator("[data-decoupe-strate-altitude]").innerText());
+      const premiere = await altitude();
+      assert.ok(premiere.includes(systemeVertical), premiere);
+      assert.ok(await b.locator("[data-decoupe-strate='precedente']").isDisabled());
+      assert.ok(await b.locator("svg path[data-classe='gravure']").count() > 0, "La place de la strate suivante se grave.");
+      await b.locator("[data-decoupe-strate='suivante']").click();
+      await b.locator("[data-decoupe-strate-montree='2']").waitFor();
+      assert.notEqual(await altitude(), premiere);
+      await b.locator("[data-decoupe-strate='suivante']").scrollIntoViewIfNeeded();
+      await capture("strates-bilan");
+      for (let k = 2; k < nombre; k++) await b.locator("[data-decoupe-strate='suivante']").click();
+      await b.locator(`[data-decoupe-strate-montree='${nombre}']`).waitFor();
+      assert.ok(await b.locator("[data-decoupe-strate='suivante']").isDisabled());
+      assert.equal(await b.locator("svg path[data-classe='gravure']").count(), 0, "Rien ne se pose sur la dernière strate.");
+      const zones = await b.locator(".planche-decoupe-pas button, [data-decoupe-quoi]").evaluateAll(ns => ns.map(n => n.getBoundingClientRect().height));
+      assert.ok(zones.every(h => h >= 44), `Commandes de 44 px : ${zones}`);
+
+      const telecharger = async (format) => {
+        const [dl] = await Promise.all([page.waitForEvent("download"), page.locator(`[data-decoupe-exporter='${format}']`).click()]);
+        assert.equal(dl.suggestedFilename(), `relief-strates-mm.${format}`);
+        return readFileSync(await dl.path());
+      };
+      const svg = (await telecharger("svg")).toString("utf8"), dxf = (await telecharger("dxf")).toString("utf8"), octets = await telecharger("3dm");
+      for (const texte of [svg, dxf]) {
+        assert.match(texte, /Source : /);
+        assert.doesNotMatch(texte, new RegExp(`Site d'essai|${String(lon).slice(0, 5).replace(".", "\\.")}|${String(lat).slice(0, 5).replace(".", "\\.")}`), "Ni nom ni position du site.");
+      }
+      const modele = rhino.File3dm.fromByteArray(new Uint8Array(octets));
+      assert.equal(modele.settings.modelUnitSystem, rhino.UnitSystem.Millimeters);
+      // Première strate : l'emprise finie, agrandie de la moitié du trait de chaque côté.
+      const mesures = espaces(await b.locator("[data-decoupe-taille]").innerText()).match(/: ([\d ,.]+) × ([\d ,.]+) mm/).slice(1);
+      const taille = mesures.map(v => Number(en ? v.replace(/,/g, "") : v.replace(/ /g, "").replace(",", ".")));
+      const courbes = [...modele.objects].map(o => o.geometry.getBoundingBox(true));
+      const large = Math.max(...courbes.map(x => x.Max.X - x.Min.X)), haute = Math.max(...courbes.map(x => x.Max.Y - x.Min.Y));
+      assert.ok(Math.abs(large - taille[0] - 0.4) < 0.11 && Math.abs(haute - taille[1] - 0.4) < 0.11, `${large} × ${haute} pour ${taille}`);
+      assert.equal(dxf.split(/\n(?:LW)?POLYLINE\n/).length - 1, courbes.length, "DXF et 3DM portent les mêmes tracés.");
+
+      // La saisie des strates est gardée quand on passe par les contours.
+      await page.locator("[data-decoupe-quoi]").selectOption("couche");
+      await page.locator("[data-decoupe-laser='couche']").waitFor();
+      await page.locator("[data-decoupe-quoi]").selectOption("strates");
+      assert.equal(espaces(await resume(page, "decoupe-matiere").innerText()), en ? "Thickness 3 mm · kerf 0.4 mm" : "Épaisseur 3 mm · trait 0,4 mm");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "Aucun débordement horizontal.");
       assert.deepEqual(erreurs, []);
       await page.unrouteAll();
-      console.log(`Découpe laser vérifiée (${cas}) : route réelle 422, ouverts, échelle proposée 1:${proposee}, bande, droits, contacts et bords, SVG et DXF.`);
+      console.log(`Découpe laser vérifiée (${cas}) : route réelle 422, ouverts, échelle proposée 1:${proposee}, bande, droits, contacts et bords, SVG, DXF et 3DM, relief en strates.`);
     } catch (e) {
       console.error(cas, erreurs);
       await page.screenshot({ path: out + "/" + cas + "-echec.png" });

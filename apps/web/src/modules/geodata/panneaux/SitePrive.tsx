@@ -13,10 +13,11 @@ import {
   type EchellePerimetre, type GeometrieSite, type LectureKmlSite, type OrigineSite, type PerimetreAnalyse,
 } from "@parcours/geodata-model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ErreurGeoData, type EmplacementRecu, type SitePriveRecu } from "../client";
+import { api, ErreurGeoData, type EmplacementRecu, type PlaceSiteRecue, type SitePriveRecu } from "../client";
+import { IconeTabler } from "./IconeTabler";
 import { derniereLecture, relirePuisCadrer } from "../etat/derniere-lecture";
 import {
-  avertissementsConfidentialite, compteRenduKml, empriseACadrer, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, LIBELLES_ECHELLES, perimetresDeSaisie, saisiesDe,
+  avertissementsConfidentialite, compteRenduKml, empriseACadrer, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, LIBELLES_ECHELLES, perimetresDeSaisie, phrasePlaceSite, saisiesDe,
 } from "../site-prive-ops";
 
 /** Libellé du bouton et du volet, tel que décidé par le maître d'ouvrage (seule occurrence du mot dans le module). */
@@ -43,7 +44,7 @@ const LIBELLES_ORIGINES: Record<OrigineSite, string> = { kml: "Fichier KML / KMZ
 
 export function PanneauSitePrive(p: {
   /** Zones d'étude de l'espace (reprise d'une zone). */
-  zones: readonly { id: string; nature: string; nom: string; geometrie: { type: string; coordinates: unknown } }[];
+  zones: readonly { id: string; nature: string; nom: string; revision: number; geometrie: { type: string; coordinates: unknown } }[];
   /** Tracé terminé sur la carte pour le site (null tant qu'aucun). */
   trace: readonly [number, number][] | null;
   dessinEnCours: boolean;
@@ -61,6 +62,8 @@ export function PanneauSitePrive(p: {
 }) {
   const [liste, setListe] = useState<SitePriveRecu[] | null>(null);
   const [erreurListe, setErreurListe] = useState<string | null>(null);
+  /** A05 : place des sites par rapport aux zones ; `null` : pas encore lue, `"echec"` : non évaluée. */
+  const [places, setPlaces] = useState<Record<string, PlaceSiteRecue> | "echec" | null>(null);
   const [edition, setEdition] = useState<Edition>(NOUVELLE);
   const [lecture, setLecture] = useState<{ nom: string; l: LectureKmlSite; choisis: ReadonlySet<number> } | null>(null);
   const [emplacements, setEmplacements] = useState<EmplacementRecu[] | null>(null);
@@ -74,6 +77,10 @@ export function PanneauSitePrive(p: {
   const relire = useMemo(() => derniereLecture(() => api.sites(), (r) => { setListe(r.sites); onGarde(r.garde.actif); }, (e) => setErreurListe(message(e))), [onGarde]);
   const charger = useCallback(() => { setErreurListe(null); return relire(); }, [relire]);
   useEffect(() => { void charger(); }, [charger]);
+  const situer = useMemo(() => derniereLecture(() => api.sitesZones(), (r) => setPlaces(r.places), () => setPlaces("echec")), []);
+  // Relue quand un site ou une zone change ; un site sans réponse à lui n'affiche rien plutôt qu'une place périmée.
+  const cleSites = liste?.map((s) => `${s.id}:${s.revision}`).sort().join() ?? "", cleZones = p.zones.map((z) => `${z.id}:${z.revision}`).join();
+  useEffect(() => { setPlaces(null); if (cleSites) void situer(); }, [cleSites, cleZones, situer]);
 
   // Tracé terminé pour le site : il devient la géométrie en cours d'édition.
   useEffect(() => {
@@ -253,6 +260,7 @@ export function PanneauSitePrive(p: {
           <li key={s.id} className="gd-carte-couche" aria-current={edition.id === s.id ? "true" : undefined} data-gd-site={s.id} data-gd-site-actif={s.actif ? "oui" : "non"}>
             <strong translate="no">{s.nom}</strong>{s.actif && <span className="gd-badge"> Actif</span>}
             <p className="gd-discret"><span>{LIBELLES_ORIGINES[s.origine]}</span> · <span>Privé</span></p>
+            {places && places !== "echec" && places[s.id] && <PlaceDuSite place={places[s.id]!} />}
             <div className="gd-actions">
               <button type="button" aria-pressed={s.actif} onClick={() => void basculerActif(s)} data-gd-site-activer={s.id}>{s.actif ? "Désactiver" : "Activer"}</button>
               <button type="button" onClick={() => ouvrir(s)} data-gd-site-ouvrir={s.id}>Ouvrir</button>
@@ -261,6 +269,13 @@ export function PanneauSitePrive(p: {
           </li>
         ))}
       </ul>
+      {places === "echec" && <div className="gd-actions" data-gd-site-place="echec"><p className="gd-discret">Place des sites par rapport à vos zones d'étude : non évaluée.</p>
+        <button type="button" onClick={() => { setPlaces(null); void situer(); }}>Réessayer</button></div>}
     </div>
   );
+}
+
+/** Ton d'information dans tous les cas : un site hors des zones reste valable et utilisable. */
+function PlaceDuSite({ place }: { place: PlaceSiteRecue }) {
+  return <p className="gd-discret gd-site-place" data-gd-site-place={place.etat}><IconeTabler nom="info-circle" /><span>{phrasePlaceSite(place)}</span></p>;
 }
