@@ -2,6 +2,7 @@
  * Recette : un outil ne lit que la copie ouverte d'un composant posé plusieurs fois.
  * Composant posé deux fois, l'un tourné de 30°, l'autre loin et en miroir ; le premier est ouvert, tout y est choisi.
  * - Retourner : le plan bleu passe par le centre de la copie ouverte, la pièce symétrique reste à sa place ;
+ * - la case Mesures écrit le nombre dans la langue de l'écran ;
  * - Échap et un seul Annuler rendent le dessin ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-retourner-copie LARGEUR=1280 LANGUE=fr-CH node apps/web/e2e/planche-retourner-copie.mjs
@@ -79,6 +80,8 @@ await page.locator("[data-planche-recherche]:visible").first().click();
 await page.locator("[data-outils-recherche]").fill(EN ? "flip" : "retourner");
 await page.locator("[data-outils-recherche]").press("Enter");
 await page.waitForFunction(() => window.fadiPlanche.outil() === "retourner");
+const caseMesures = await page.locator("[data-planche-mesures]").inputValue();
+check("case Mesures : point décimal en anglais, virgule en français", caseMesures === (EN ? "0.00 m" : "0,00 m"), caseMesures);
 await photo("1-plans");
 await page.keyboard.press("ArrowUp");
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, depart.pas);

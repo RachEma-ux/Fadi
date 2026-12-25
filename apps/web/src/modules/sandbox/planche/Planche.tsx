@@ -1111,7 +1111,7 @@ import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { PanneauRelief } from "../../../components/terrain-a10/PanneauRelief";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
-import { LOCALE, NOMBRES, suivreTraduction, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
+import { LOCALE, NOMBRES, nombreEcran, suivreTraduction, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
 import { afficherOperation, nomOperation, type NomOperation } from "./operations-langue";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
@@ -13374,7 +13374,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // saisie tapée reste telle quelle. Les valeurs stockées ne changent jamais (mètres).
   const attenteFabActive = attenteFab?.apres === hist.present.modele ? attenteFab : null;
   // Une saisie refusée reste dans le champ pour être corrigée ; une fois remplacée ou vidée, elle ne revient plus.
-  const valeurMesures = texte?.texte ?? (vue.mesures && vue.mesures.valeur === saisieRefuseeRef.current ? "" : attenteFabActive?.genre === "ecart" ? `${String(Math.round(attenteFabActive.ecart * 1e4) / 10).replace(".", SEPARATEUR_DECIMAL)} mm` : vue.mesures?.valeur !== undefined ? convertirLongueursAffichees(vue.mesures.valeur, uniteProjet, SEPARATEUR_DECIMAL) : "");
+  // Un champ échappe au traducteur de l'interface : le nombre y est écrit dans la langue de l'écran (« 2.40 m » en anglais).
+  const valeurMesures = texte?.texte ?? nombreEcran(vue.mesures && vue.mesures.valeur === saisieRefuseeRef.current ? "" : attenteFabActive?.genre === "ecart" ? `${String(Math.round(attenteFabActive.ecart * 1e4) / 10).replace(".", SEPARATEUR_DECIMAL)} mm` : vue.mesures?.valeur !== undefined ? convertirLongueursAffichees(vue.mesures.valeur, uniteProjet, SEPARATEUR_DECIMAL) : "");
 
   const boutonOutil = (o: Outil, dansGrille = false) => {
     const raison = raisonDe(o);
@@ -17878,8 +17879,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if (!tir.ok) return setMessageTelemetre(t(`planche.telemetre.erreur.${tir.motif}`));
           // Valeur montrée au millimètre ; la longueur relevée est celle que Mesures transmet.
           const valeur = `${virgule(tir.metres, 3)} m`;
-          tirTelemetreRef.current = { texte: valeur, metres: Number(tir.metres.toFixed(3)) };
-          setTexte({ texte: valeur, statut: "frappe" });
+          const affiche = nombreEcran(valeur);
+          tirTelemetreRef.current = { texte: affiche, metres: Number(tir.metres.toFixed(3)) };
+          setTexte({ texte: affiche, statut: "frappe" });
           setEtatTelemetre((e) => ({ ...e, dernierTir: valeur }));
           setMessageTelemetre(null);
           setMessage(t("planche.telemetre.tir-recu", { valeur }));

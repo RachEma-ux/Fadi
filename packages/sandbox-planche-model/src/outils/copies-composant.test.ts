@@ -1,11 +1,12 @@
 /** Un composant ouvert, posé plusieurs fois : un outil ne lit que ce qui est choisi dans la copie ouverte, pas dans les autres. */
 import { describe, expect, it } from "vitest";
-import { type Id, copier, grouper, matriceChemin, appliquer, rotation, transformer } from "../geometrie-libre.js";
+import { type Id, ajouterRectangle, contexte, copier, grouper, matriceChemin, modeleVide, appliquer, rotation, transformer } from "../geometrie-libre.js";
 import { type Vec3, dist, v3 } from "../vecteur.js";
-import { boite, touche, toutSelectionner } from "./essais-modification.js";
+import { boite, clicVers, touche, toutSelectionner } from "./essais-modification.js";
 import type { ContexteOutil, EvenementOutil, MachineOutil } from "./machine.js";
 import { machineDeplacer } from "./deplacer.js";
 import { machineRetourner } from "./retourner.js";
+import { machineSuivezMoi } from "./suivez-moi.js";
 
 const jouer = <E>(o: MachineOutil<E>, ctx: ContexteOutil, evs: readonly EvenementOutil[]) => {
   let etat = o.initial(), modele = ctx.modele;
@@ -50,6 +51,21 @@ describe("composant ouvert posé deux fois", () => {
         expect(Math.min(...pts.map((p) => p[k]))).toBeGreaterThan(Math.min(...c.map((p) => p[k])) - 0.5);
         expect(Math.max(...pts.map((p) => p[k]))).toBeLessThan(Math.max(...c.map((p) => p[k])) + 0.5);
       }
+    }
+  });
+
+  it("Suivez-moi : l'axe de révolution gardé après le profil consommé est celui de la copie ouverte", () => {
+    const r = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele, g = grouper(r, toutSelectionner(r), { genre: "composant", nom: "Profil" }), a = g.occurrence;
+    const m = copier(g.modele, [a], v3(20, 10, 5), { copies: 1 }).modele;
+    for (const id of Object.keys(m.racine.occurrences)) {
+      const M = matriceChemin(m, [id])!, c = contexte(m, id);
+      const bord = Object.values(c.aretes).find((e) => [e.a, e.b].every((s) => Math.abs(c.sommets[s]!.position.x) < 1e-9))!;
+      const ctx: ContexteOutil = { modele: m, selection: [bord.id], separateurDecimal: ".", dans: id, chemin: [id] };
+      const depart = machineSuivezMoi.configurer!(machineSuivezMoi.initial(), "methode", "revolution", ctx).etat;
+      const { etat } = machineSuivezMoi.traiter(depart, clicVers(appliquer(M, v3(2, 1.5, 0))), ctx);
+      expect(etat.erreur).toBeNull();
+      expect(etat.axeClique?.b).toBeTruthy();
+      expect(memes([etat.axeClique!.a, etat.axeClique!.b!], [bord.a, bord.b].map((s) => appliquer(M, c.sommets[s]!.position)))).toBe(true);
     }
   });
 });
