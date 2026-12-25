@@ -1642,14 +1642,27 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   }, [globeSourceActif]);
   useEffect(() => {
     if (!globeSourceActif || !rotationSource || mouvementReduit || etatMoteur.cas !== "pret") return;
+    const dansSource = (cible: EventTarget | null) => cible instanceof Element
+      && !!(conteneurCarte.current?.parentElement?.contains(cible) || cible.closest("[data-gd-source-panel]"));
+    // Un bouton qui se désactive ou disparaît perd le focus sans que la personne ait quitté l'écran : seul un nouveau focus
+    // ou un appui ailleurs dit qu'elle est partie, et laisse le globe tourner de nouveau.
+    let travail = dansSource(document.activeElement);
+    // Un appui sur un texte donne le focus au cadre qui contient la carte et le panneau : il ne dit rien de plus que l'appui.
+    const noter = (e: Event) => {
+      if (e.type === "focusin" && e.target instanceof Element && e.target.contains(conteneurCarte.current)) return;
+      travail = dansSource(e.target);
+    };
+    document.addEventListener("focusin", noter);
+    document.addEventListener("pointerdown", noter, true);
     const rotation = window.setInterval(() => {
-      const carte = conteneurCarte.current;
-      const focus = document.activeElement;
-      const focusSource = carte?.parentElement?.contains(focus) || focus?.closest("[data-gd-source-panel]");
-      const repriseAuClavier = focus === commandeRotation.current && repriseExplicite.current;
-      if (!document.hidden && carte && (!focusSource || repriseAuClavier)) moteur.current?.tournerGlobe();
+      const repriseAuClavier = document.activeElement === commandeRotation.current && repriseExplicite.current;
+      if (!document.hidden && conteneurCarte.current && (!travail || repriseAuClavier)) moteur.current?.tournerGlobe();
     }, 1000);
-    return () => window.clearInterval(rotation);
+    return () => {
+      window.clearInterval(rotation);
+      document.removeEventListener("focusin", noter);
+      document.removeEventListener("pointerdown", noter, true);
+    };
   }, [globeSourceActif, rotationSource, mouvementReduit, etatMoteur.cas]);
   const [empriseSource, setEmpriseSource] = useState<readonly unknown[] | null>(null);
   useEffect(() => { moteur.current?.afficherEmprises(ongletPage === "source" ? empriseSource : null); }, [empriseSource, ongletPage, generation]);

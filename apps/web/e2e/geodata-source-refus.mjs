@@ -184,6 +184,26 @@ export async function verifierParcoursPlan({ preparation, autorisation, base, so
     await carte.waitFor();
     return carte;
   };
+  // Dessins du globe, comptés dans la page : une image toutes les deux secondes suffit à dire qu'il tourne encore.
+  await preparation.addInitScript(() => {
+    window.__dessinsGlobe = 0;
+    for (const nom of ["drawElements", "drawArrays"]) {
+      const dessiner = WebGL2RenderingContext.prototype[nom];
+      WebGL2RenderingContext.prototype[nom] = function (...args) { window.__dessinsGlobe++; return dessiner.apply(this, args); };
+    }
+  });
+  /** Attend que le globe tourne, ou qu'il reste immobile pendant plus de deux pas de sa rotation (un pas par seconde). */
+  const attendreGlobe = async (tourne) => {
+    const limite = Date.now() + 30_000;
+    let avant = await preparation.evaluate(() => window.__dessinsGlobe);
+    while (Date.now() < limite) {
+      await preparation.waitForTimeout(2_500);
+      const apres = await preparation.evaluate(() => window.__dessinsGlobe);
+      if ((apres > avant) === tourne) return;
+      avant = apres;
+    }
+    assert.fail(tourne ? "Le globe ne tourne plus après un appui hors de Source." : "Le globe tourne pendant que la personne travaille dans Source.");
+  };
   const agir = (carte, action) => carte.locator(`[data-gd-plan-action="${action}"]`).click();
   const activer = () => autorisation.request.post(urlActivation, { headers: entetes, data: {
     cible: { type: "fiche-qualifiee", fiche }, motif: MOTIF_ACTIVATION,
@@ -205,6 +225,13 @@ export async function verifierParcoursPlan({ preparation, autorisation, base, so
     assert.deepEqual((await carte.locator("li").allTextContents()).sort(), [...MOTIFS_SANS_ACTIVATION].sort());
     assert.deepEqual(await actions(carte), ["evaluer", "annuler"]);
     await carte.screenshot({ path: join(sortie, "source-plan-refuse.png") });
+    // Le bouton « Préparer le plan » a perdu le focus en se désactivant : le globe reste immobile tant que la personne
+    // n'appuie pas ailleurs, puis de nouveau dès qu'elle revient au panneau.
+    await attendreGlobe(false);
+    await preparation.locator("h1").first().click();
+    await attendreGlobe(true);
+    await plans.getByRole("heading", { name: "Plans d’acquisition" }).click();
+    await attendreGlobe(false);
 
     // 2. L'activation appartient au responsable de publication ; le plan refusé se réévalue ensuite sur la base.
     const interdite = await preparation.request.post(urlActivation, { headers: entetes, data: {} });
