@@ -27,7 +27,12 @@ export interface CoucheSource {
     libelle: string;
     etat: string;
     droits: unknown;
-    source: { titre: string };
+    /** Fiche de la version, montrée telle que GeoData la publie. */
+    periode?: string | null;
+    licence?: string | null;
+    precision?: string | null;
+    synthetique?: boolean;
+    source: { titre: string; producteur?: string | null; couverture?: string | null };
     qualification?: Qualification;
   };
 }

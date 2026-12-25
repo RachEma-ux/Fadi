@@ -48,6 +48,7 @@ export const MESSAGES_PERSISTANCE = {
   verifierVersion: "Vérifier la version",
   aQualifier: "À qualifier",
   referenceIndisponible: "Référence indisponible.",
+  niveauPreuve: "Niveau de preuve",
   chargementRegistre: "Chargement du registre…",
   registreVide: "Aucune source disponible dans le registre.",
   references: "Références",

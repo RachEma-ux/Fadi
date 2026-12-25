@@ -54,6 +54,44 @@
   overflow-wrap: anywhere;
 }
 
+/* Tableau de qualification d'une source : quatre rangées, libellé et valeur l'un sous l'autre à l'étroit. */
+.analyse-sites .as-qualification {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 0 1.5rem;
+  margin: 0;
+}
+
+.analyse-sites .as-qualification dt {
+  margin-top: .75rem;
+  font-weight: 600;
+}
+
+.analyse-sites .as-qualification dd {
+  margin: 0;
+}
+
+.analyse-sites .as-qualification ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.analyse-sites .as-qualification :is(dd > div, li) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 .75rem;
+  padding: .3rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.analyse-sites .as-qualification :is(dd > div, li) > :first-child:not(:only-child) {
+  opacity: .75;
+}
+
 .analyse-sites .as-section-corps {
   padding: 0 .75rem .75rem;
 }

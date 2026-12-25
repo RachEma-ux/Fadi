@@ -14,14 +14,7 @@ import {
   type ReferenceSiteEtude,
 } from "./references-etude";
 import { MESSAGES_PERSISTANCE as M } from "./messages";
-
-interface FicheDocumentaire {
-  id: string;
-  producteur: string;
-  jeu_ou_service: string;
-  niveau_preuve: string;
-  licence_indicative: string;
-}
+import { QualificationFiche, QualificationReference, QualificationVersion, type FicheDocumentaire } from "./TableauQualification";
 
 interface PageVersions {
   couches: CoucheSource[];
@@ -178,6 +171,7 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
           </select>
         </label>
         {choix?.version.qualification?.etat === "provisoire" && <p>{M.sourceProvisoire}</p>}
+        {choix && <QualificationVersion key={choix.version.id} couche={choix} />}
         {versions.etat === "chargement" && <p role="status">{M.operation}</p>}
         {versions.etat === "erreur" && (
           <button type="button" onClick={() => setRelireVersions(n => n + 1)}>{M.reessayer}</button>
@@ -236,6 +230,7 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
                     if (ancienne === ref.id) setAncienne("");
                     modifier(retirerReference(etat, ref));
                   }}>{M.retirer}</button>
+                  {declarationQualifiee(ref, etat.sources) && <QualificationReference source={{ id: ref.id, revision: ref.empreinte }} />}
                 </li>
               ))}
             </ul>
@@ -268,7 +263,7 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
               <small translate="no">{fiche.producteur}</small>
               <h3 translate="no">{fiche.jeu_ou_service}</h3>
               <p translate="no">{fiche.niveau_preuve} / {fiche.licence_indicative}</p>
-              <p>{M.aQualifier}</p>
+              <QualificationFiche fiche={fiche} />
             </article>
           ))}
         </div>

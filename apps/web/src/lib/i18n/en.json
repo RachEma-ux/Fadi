@@ -23373,5 +23373,18 @@
 "Composez le récit et les vues dans Présenter. Relisez, publiez et remettez le dossier dans Livrer.": "Build the story and views in Present. Review, publish and hand over the file in Deliver.",
 "Ouvrir Comparer": "Open Compare",
 "Ouvrir Présenter": "Open Present",
-"Ouvrir Livrer": "Open Deliver"
+"Ouvrir Livrer": "Open Deliver",
+"Origine et version": "Origin and version",
+"Droits par opération": "Rights by operation",
+"État de la référence": "Reference status",
+"Aucune version reçue : fiche documentaire": "No version received: documentary record",
+"Accès documenté": "Documented access",
+"Données synthétiques": "Synthetic data",
+"Version retirée": "Withdrawn version",
+"Source qualifiée": "Qualified source",
+"Documentée, à qualifier avant tout usage": "Documented, to be qualified before any use",
+"{0} opérations autorisées sur {1}": "{0} operations authorised out of {1}",
+"{0} opération autorisée sur {1}": "{0} operation authorised out of {1}",
+"Origine, aptitude, droits et état": "Origin, fitness, rights and status",
+"Cette version ne peut plus être lue.": "This version can no longer be read."
 }
