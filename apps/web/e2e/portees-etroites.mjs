@@ -310,6 +310,12 @@ try {
     await form.waitFor({ timeout: 20000 });
     const choix = await form.locator("[data-studio-publication-variante] option").evaluateAll((l) => l.map((o) => o.value));
     check(`interface : Rémi ne prépare que VX2, sans variante coordonnée (${viewport.width} px)`, JSON.stringify(choix) === JSON.stringify([VX2]) && (await form.locator("[data-studio-publication-coordonnees]").count()) === 0, choix.join(","));
+    const lignes = await form.locator(".studio-publication-dessin2d").evaluateAll((l) => l.map((x) => { const c = x.querySelector("input").getBoundingClientRect(), t = x.querySelector("span").getBoundingClientRect(), r = x.getBoundingClientRect(); return c.right <= t.left && c.top >= r.top && c.bottom <= r.bottom && r.height >= 44; }));
+    const texte = form.locator(".studio-publication-dessin2d span").first(), coche = form.locator("[data-studio-publication-dessin2d]");
+    await texte.click();
+    const cochee = await coche.isChecked();
+    await texte.click();
+    check(`interface : cases à gauche de leur texte, toute la ligne les coche (${viewport.width} px)`, lignes.length === 2 && lignes.every(Boolean) && cochee && !(await coche.isChecked()));
     await form.locator("#studio-publication-titre").fill(`Dossier de Rémi ${viewport.width}`);
     await form.getByRole("button", { name: "Préparer la publication" }).click();
     await p.locator(".studio-publications-liste", { hasText: `Dossier de Rémi ${viewport.width}` }).waitFor({ timeout: 30000 });

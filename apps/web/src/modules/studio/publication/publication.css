@@ -20,3 +20,7 @@
 .studio-publication-ecarts { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: 0.9rem; }
 .studio-publication-coordonnees { display: grid; gap: 4px; border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 6px; padding: 6px 10px; min-width: 0; }
 .studio-publication-coordonnees label { display: flex; gap: 6px; align-items: center; overflow-wrap: anywhere; }
+/* Case à gauche de son texte ; toute la ligne se touche. */
+.studio-create .studio-publication-dessin2d, .studio-create .studio-publication-coordonnees label { display: flex; flex-direction: row; gap: 10px; align-items: center; min-height: 44px; margin: 0; cursor: pointer; }
+.studio-create .studio-publication-dessin2d input, .studio-create .studio-publication-coordonnees input { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; }
+.studio-create .studio-publication-dessin2d span, .studio-create .studio-publication-coordonnees label span { flex: 1; min-width: 0; }
