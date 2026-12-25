@@ -10,7 +10,7 @@
  *   POST /jetons/:id/revoquer   → { id, revoque: true } ; jeton d'un autre compte ou inconnu → 404 ;
  *   GET  /journal               → { evenements: [...] } (200 derniers, du plus récent au plus ancien).
  */
-import express, { Router, type Response } from "express";
+import express, { Router, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { IDENTIFIANT_PLANCHE } from "@parcours/sandbox-planche-model";
@@ -19,10 +19,10 @@ import type { PoolClient } from "pg";
 import { db,pool } from "../db/client.js";
 import { users } from "../db/schema.js";
 import { verifyPassword } from "../lib/auth.js";
-import { propositionsAgents,listerPropositionsAgent,rejouerPropositionAgent,refuserPropositionAgent,demandesVueAgent, repondreVueAgent, creerJetonAgentPlanche, jetonAgentPlancheSchema, journalAgentsPlanche, listerJetonsAgentPlanche, revoquerJetonAgentPlanche } from "../lib/sandbox-agents.js";
+import { propositionsAgents,presentationsAgents,listerPresentationsAgent,listerPropositionsAgent,rejouerPropositionAgent,refuserPropositionAgent,demandesVueAgent, repondreVueAgent, creerJetonAgentPlanche, jetonAgentPlancheSchema, journalAgentsPlanche, listerJetonsAgentPlanche, revoquerJetonAgentPlanche } from "../lib/sandbox-agents.js";
 import { sandboxAssistantRouter } from "./sandbox-assistant.js";
 import { requireAuth } from "../middleware/require-auth.js";
-import { appliquerPropositionDansTransaction,refPropositionAgentSchema } from "../lib/sandbox-agents-propositions-commit.js";
+import { appliquerPresentationDansTransaction,appliquerPropositionDansTransaction,refPresentationAgentSchema,refPropositionAgentSchema } from "../lib/sandbox-agents-propositions-commit.js";
 
 /**
  * Connexion de la transaction d'acceptation. Point d'essai : le pool de test est figé (garde DB-3), un essai remplace
@@ -78,24 +78,32 @@ sandboxAgentsRouter.get("/propositions/:planche",async(req,res)=>{
   if(!IDENTIFIANT_PLANCHE.test(planche))return void res.status(400).json({error:"invalid_input"});
   res.json({propositions:await listerPropositionsAgent(req.user!.id,planche)});
 });
-sandboxAgentsRouter.post("/propositions/:planche/:id/refuser",async(req,res)=>{
+sandboxAgentsRouter.get("/presentations/:planche",async(req,res)=>{
+  const planche=String(req.params["planche"]);
+  if(!IDENTIFIANT_PLANCHE.test(planche))return void res.status(400).json({error:"invalid_input"});
+  res.json({propositions:await listerPresentationsAgent(req.user!.id,planche)});
+});
+type FileAgents=typeof propositionsAgents|typeof presentationsAgents;
+const refuser=(file:FileAgents)=>async(req:Request,res:Response)=>{
   const planche=String(req.params["planche"]),id=z.string().uuid().safeParse(req.params["id"]);
   const d=z.object({empreinte:z.string().regex(/^[0-9a-f]{64}$/)}).strict().safeParse(req.body);
   if(!IDENTIFIANT_PLANCHE.test(planche)||!id.success||!d.success)return void res.status(400).json({error:"invalid_input"});
-  const r=refuserPropositionAgent(req.user!.id,planche,id.data,d.data.empreinte);
+  const r=refuserPropositionAgent(req.user!.id,planche,id.data,d.data.empreinte,file);
   if(r==="absente")return void res.status(404).json({error:"not_found"});
   if(r==="indeterminee")return void res.status(409).json({error:"indeterminee"});
   res.json({ok:true});
-});
+};
+sandboxAgentsRouter.post("/propositions/:planche/:id/refuser",refuser(propositionsAgents));
+sandboxAgentsRouter.post("/presentations/:planche/:id/refuser",refuser(presentationsAgents));
 
 // Réconciliation seule d'une issue indéterminée (contre-revue #767) : aucune écriture, aucun accord, aucun contrôle du
 // dessin local. Elle dit si l'acceptation précédente a été appliquée (résultat, à adopter) ou non (proposition rouverte,
 // à relire et accepter de nouveau), quels que soient l'échéance et le dessin rechargé entre-temps.
-sandboxAgentsRouter.post("/propositions/reconcilier",async(req,res)=>{
+const reconcilier=(file:FileAgents)=>async(req:Request,res:Response)=>{
   const lu=refPropositionAgentSchema.safeParse(req.body);
   if(!lu.success||lu.data.resultatScript!==undefined)return void res.status(400).json({error:"invalid_input"});
   const compte=req.user!.id,d=lu.data;
-  const r=propositionsAgents.reserver(compte,d.planche,d.id,d.empreinte);
+  const r=file.reserver(compte,d.planche,d.id,d.empreinte);
   if(!r)return void res.status(404).json({error:"not_found"});
   if(!r.indeterminee){r.fermer("attente");return void res.status(409).json({error:"non_indeterminee"});}
   const rec=await reconcilierAcceptation(compte,d,r.donnees.incarnation).catch(()=>undefined);
@@ -104,15 +112,30 @@ sandboxAgentsRouter.post("/propositions/reconcilier",async(req,res)=>{
   if(rec){r.fermer("appliquee");return void res.json({etat:"appliquee",planche:rec});}
   r.rouvrir();r.fermer("attente");
   res.json({etat:"absente"});
-});
+};
+sandboxAgentsRouter.post("/propositions/reconcilier",reconcilier(propositionsAgents));
+sandboxAgentsRouter.post("/presentations/reconcilier",reconcilier(presentationsAgents));
 
 // L'accord humain fait sauver le résultat re-simulé et son journal dans la même transaction.
 sandboxAgentsRouter.post("/propositions/accepter",async(req,res)=>{
   const lu=refPropositionAgentSchema.safeParse(req.body);
   if(!lu.success)return void res.status(400).json({error:"invalid_input"});
-  const compte=req.user!.id,d=lu.data;
-  const r=propositionsAgents.reserver(compte,d.planche,d.id,d.empreinte);
+  const d=lu.data,r=propositionsAgents.reserver(req.user!.id,d.planche,d.id,d.empreinte);
   if(!r)return void res.status(404).json({error:"not_found"});
+  await accepter(req,res,d,r,c=>appliquerPropositionDansTransaction(c,r,undefined,d.resultatScript));
+});
+// AP-2 : même transaction, avec les changements que la personne a décochés.
+sandboxAgentsRouter.post("/presentations/accepter",async(req,res)=>{
+  const lu=refPresentationAgentSchema.safeParse(req.body);
+  if(!lu.success)return void res.status(400).json({error:"invalid_input"});
+  const d=lu.data,r=presentationsAgents.reserver(req.user!.id,d.planche,d.id,d.empreinte);
+  if(!r)return void res.status(404).json({error:"not_found"});
+  await accepter(req,res,d,r,c=>appliquerPresentationDansTransaction(c,r,d.ecartes??[]));
+});
+type ReservationAgent=Pick<NonNullable<ReturnType<typeof propositionsAgents.reserver>>,"indeterminee"|"rouvrir"|"fermer">&{readonly donnees:{readonly incarnation?:string}};
+async function accepter(req:Request,res:Response,d:{planche:string;id:string;empreinte:string},r:ReservationAgent,
+  appliquer:(c:PoolClient)=>ReturnType<typeof appliquerPropositionDansTransaction>):Promise<void>{
+  const compte=req.user!.id;
   // Issue précédente indéterminée (COMMIT sans accusé ni relecture) : réconcilier sous le verrou du compte d'abord.
   if(r.indeterminee){
     const rec=await reconcilierAcceptation(compte,d,r.donnees.incarnation).catch(()=>undefined);
@@ -128,7 +151,7 @@ sandboxAgentsRouter.post("/propositions/accepter",async(req,res)=>{
     c=await connexionAcceptation.ouvrir();
     await c.query("BEGIN");
     await c.query("SELECT pg_advisory_xact_lock(hashtext('sandbox_planches:' || $1))",[compte]);
-    const a=await appliquerPropositionDansTransaction(c,r,undefined,d.resultatScript);
+    const a=await appliquer(c);
     if(!a.ok){await c.query("ROLLBACK");r.fermer(a.motif==="perimee"?"perimee":"refusee");return void res.status(409).json({error:a.motif});}
     const texte=JSON.stringify(a.modele),taille=Buffer.byteLength(texte);
     if(taille>8*1024*1024){await c.query("ROLLBACK");r.fermer("refusee");return void res.status(413).json({error:"limite"});}
@@ -158,7 +181,7 @@ sandboxAgentsRouter.post("/propositions/accepter",async(req,res)=>{
     }
     r.fermer("attente");throw e;
   }finally{c?.release();}
-});
+}
 /**
  * Relit, hors de la transaction perdue, si l'acceptation a été validée : la ligne du journal fait foi. Connexion fraîche
  * et verrou du compte (le même que l'acceptation) : une absence lue ici est attestée, pas une écriture encore en vol.
@@ -197,7 +220,7 @@ sandboxAgentsRouter.get("/propositions/:planche/journal",async(req,res)=>{
   const planche=String(req.params["planche"]);
   if(!IDENTIFIANT_PLANCHE.test(planche))return void res.status(400).json({error:"invalid_input"});
   const r=await pool.query<{id:string;empreinte:string;demande:unknown;cree_le:Date}>(
-    "SELECT id,empreinte,demande,cree_le FROM sandbox_agents_propositions_acceptees WHERE proprietaire_id=$1 AND planche_id=$2 ORDER BY cree_le DESC,id LIMIT 50",
+    "SELECT id,empreinte,demande,cree_le FROM sandbox_agents_propositions_acceptees WHERE proprietaire_id=$1 AND planche_id=$2 AND NOT demande ? 'presentation' ORDER BY cree_le DESC,id LIMIT 50",
     [req.user!.id,planche]);
   res.json({propositions:r.rows.map(x=>({...x,acteur:"agent",date:x.cree_le.toISOString()}))});
 });

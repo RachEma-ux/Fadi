@@ -8845,13 +8845,13 @@
   gap: 0.4rem 0.8rem;
 }
 .sandbox-planche .planche-agents-formulaire input:not([type="radio"]) {
-  min-height: 28px;
+  min-height: 44px;
   padding: 0.15rem 0.45rem;
   border: 1px solid var(--atelier-ligne);
   border-radius: 4px;
 }
 .sandbox-planche .planche-agents-formulaire input[type="number"] {
-  width: 3.5rem;
+  width: 4.5rem;
 }
 .sandbox-planche .planche-agents-portee {
   display: flex;
@@ -8878,9 +8878,18 @@
   align-items: center;
   gap: 0.6rem;
 }
+.sandbox-planche .planche-agents-corps .planche-section-pliable {
+  margin: 0;
+}
+.sandbox-planche .planche-agents-corps summary,
+.sandbox-planche .planche-agents-corps input[type="search"],
+.sandbox-planche .planche-agents-portee label {
+  min-height: 44px;
+}
 .sandbox-planche .planche-agents-corps button {
-  min-height: 28px;
-  padding: 0.1rem 0.55rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.1rem 0.75rem;
   border: 1px solid var(--atelier-encre);
   border-radius: 5px;
   background: transparent;
@@ -9171,6 +9180,244 @@
   border-radius: 4px;
   padding: 0 5px;
   margin-left: 6px;
+}
+/* Section « Assistant » du plan de vol (lot AP-2, maquette visée le 22.12.2026). */
+.sandbox-planche .planche-assistant-vol .planche-section-corps {
+  display: grid;
+  gap: 0.6rem;
+}
+/* Le numéro d'essai ferme le résumé : il passe à la ligne plutôt que d'être coupé. */
+.sandbox-planche .planche-assistant-vol .planche-section-resume > .est-abregeable {
+  flex: 1 1 0;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-assistant-vol p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-assistant-vol-demande {
+  display: grid;
+  gap: 0.25rem;
+}
+.sandbox-planche .planche-assistant-vol-demande textarea {
+  width: 100%;
+  font: inherit;
+  padding: 0.5rem;
+  resize: vertical;
+}
+.sandbox-planche .planche-assistant-vol fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-assistant-vol legend {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-assistant-vol-changement {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+/* Les décisions restent à l'écran, la liste défile au-dessus. */
+.sandbox-planche .planche-assistant-vol-barre {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--atelier-ligne);
+  background: #fff;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+/* Deux rangées au plus, même au téléphone : regarder, puis décider. */
+.sandbox-planche .planche-assistant-vol-barre.est-decision {
+  display: grid;
+  grid-template-columns: auto auto;
+}
+.sandbox-planche .planche-assistant-vol-barre.est-decision button {
+  padding-inline: 0.45rem;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-assistant-vol-barre.est-decision button:first-child {
+  grid-column: 1 / -1;
+}
+.sandbox-planche .planche-assistant-vol-barre button {
+  min-height: 44px;
+}
+.sandbox-planche .planche-assistant-vol-barre button.est-principal:not(:disabled) {
+  background: #1b4d42;
+  border-color: #1b4d42;
+  color: #fff;
+}
+.sandbox-planche .planche-assistant-vol-barre button.est-principal .sandbox-picto[data-teinte] {
+  color: inherit;
+}
+@media (max-height: 480px) {
+  .sandbox-planche .planche-assistant-vol-barre {
+    position: static;
+  }
+}
+/* Designer de présentation (voie A, lot A16a, maquette visée le 20.12.2026) : badge de scène, actions du plan choisi,
+   liste d'ajout des scènes de « Mes scènes ». */
+.sandbox-planche .planche-plan-de-vol-liste li.est-courant {
+  border-radius: 8px;
+  background: rgba(179, 135, 47, 0.12);
+}
+.sandbox-planche .planche-plan-de-vol-liste li.est-courant > button {
+  background: transparent;
+}
+.sandbox-planche .planche-plan-de-vol-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0;
+  padding: 0 8px;
+  border: 1px solid var(--picto-camera, #1e8a5a);
+  border-radius: 999px;
+  color: var(--picto-camera, #1e8a5a);
+  font-size: 0.75rem;
+}
+.sandbox-planche .planche-plan-de-vol-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 8px 8px;
+}
+.sandbox-planche .planche-plan-de-vol-liste li .planche-plan-de-vol-actions button {
+  display: inline-grid;
+  grid-template-columns: none;
+  place-items: center;
+  width: 40px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-plan-de-vol-actions button:disabled {
+  opacity: 0.45;
+}
+/* Au téléphone, la plage passe sous le texte : le titre et le détail gardent la largeur de la ligne. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-plan-de-vol-liste li > button {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .sandbox-planche .planche-plan-de-vol-liste li > button .planche-plan-de-vol-plage {
+    grid-column: 3;
+  }
+}
+.sandbox-planche .planche-confirmation {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0.6rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+}
+.sandbox-planche .planche-confirmation p {
+  margin: 0;
+}
+.sandbox-planche .planche-confirmation > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-confirmation button {
+  min-height: 44px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--atelier-encre);
+  font: inherit;
+}
+.sandbox-planche .planche-confirmation button.est-principal {
+  border-color: var(--atelier-encre);
+  background: var(--atelier-encre);
+  color: var(--surface);
+}
+.sandbox-planche .planche-plan-de-vol-ajout {
+  margin: 8px 0;
+  padding: 10px;
+  border: 1px solid var(--atelier-accent);
+  border-radius: 10px;
+  background: var(--surface, #fff);
+}
+.sandbox-planche .planche-plan-de-vol-ajout-tete {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sandbox-planche .planche-plan-de-vol-ajout-fermer {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-plan-de-vol-ajout ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: min(30vh, 18rem);
+  overflow-y: auto;
+}
+.sandbox-planche .planche-plan-de-vol-ajout-dossier {
+  padding: 6px 6px 2px;
+  color: var(--atelier-doux);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--atelier-encre);
+  text-align: left;
+  cursor: pointer;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li button:not(:disabled):hover,
+.sandbox-planche .planche-plan-de-vol-ajout li button:not(:disabled):focus-visible {
+  background: rgba(179, 135, 47, 0.16);
+  font-weight: 600;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li button:disabled {
+  cursor: default;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li button.est-refusee {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-plan-de-vol-ajout li .planche-plan-de-vol-vignette {
+  width: 40px;
+  height: 26px;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li small {
+  color: var(--atelier-doux);
+  max-width: 14rem;
 }
 .sandbox-planche .planche-frise-vol {
   position: absolute;
@@ -9813,6 +10060,15 @@
   text-align: left;
   cursor: pointer;
 }
+.sandbox-planche .planche-lumiere-avancee label {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+.sandbox-planche .planche-lumiere-avancee progress {
+  display: block;
+  width: 100%;
+}
 .sandbox-planche .planche-scene-p-barre {
   flex-wrap: wrap;
 }
@@ -9853,25 +10109,45 @@
   inset: 0;
   pointer-events: none;
 }
+/* Fond sombre : le texte clair garde un contraste de 4,5 pour 1 même devant un mur blanc. */
 .sandbox-planche .planche-lecteur-etiquette {
   position: absolute;
-  left: 14px;
+  left: 0;
   top: 0;
+  padding: 5px 9px 6px;
+  border-radius: 6px;
+  background: rgba(24, 20, 16, 0.72);
   font-size: 13px;
   letter-spacing: 0.06em;
   white-space: nowrap;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
 }
 .sandbox-planche .planche-lecteur-etiquette::before {
   content: "";
   position: absolute;
-  left: -14px;
+  box-sizing: border-box;
+  left: -19px;
   top: 50%;
-  width: 7px;
-  height: 7px;
-  margin-top: -4px;
-  border: 1px solid currentColor;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border: 2px solid currentColor;
   border-radius: 50%;
+  background: rgba(24, 20, 16, 0.72);
+  box-shadow: 0 0 0 1px rgba(24, 20, 16, 0.72);
+}
+.sandbox-planche .planche-lecteur-etiquette.est-a-gauche {
+  text-align: right;
+}
+.sandbox-planche .planche-lecteur-etiquette.est-a-gauche::before {
+  left: auto;
+  right: -19px;
+}
+.sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-etiquette {
+  font-size: 15px;
+}
+.sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-etiquette b {
+  font-size: 12px;
+  letter-spacing: 0.12em;
 }
 .sandbox-planche .planche-lecteur-etiquette b,
 .sandbox-planche .planche-lecteur-numero,
@@ -9888,7 +10164,6 @@
 }
 .sandbox-planche .planche-lecteur-etiquette b {
   display: block;
-  opacity: 0.75;
   margin-bottom: 3px;
 }
 .sandbox-planche .planche-lecteur-marque {
@@ -10027,6 +10302,10 @@
   letter-spacing: 0.3em;
   opacity: 0.75;
 }
+/* L'invite est au milieu, à la hauteur du titre : à l'arrivée, le titre passe au-dessus d'elle, quelle que soit sa longueur. */
+.sandbox-planche .planche-lecteur-scene:has(+ .planche-lecteur-defiler) {
+  bottom: 124px;
+}
 .sandbox-planche .planche-lecteur-nav {
   position: absolute;
   left: 50%;
@@ -10048,6 +10327,52 @@
   width: 0;
   height: 100%;
   background: #fffaf0;
+}
+/* P.118 bis : de jour et au crépuscule, la scène de fond change (ciel clair, murs éclairés ou à l'ombre). Les textes
+   posés sur la scène, les étiquettes et les boutons passent sur un voile sombre, texte clair : contraste d'au moins
+   4,5 pour 1 quel que soit le fond (mesuré sur les captures). La nuit garde le lecteur sans voile. */
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-marque,
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-scene,
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-defiler,
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-points {
+  background: rgba(0, 0, 0, 0.7);
+  border-radius: 12px;
+  padding: 8px 14px;
+  text-shadow: none;
+}
+/* Les marges du voile s'ajoutent à la largeur du texte, sinon un titre qui tenait sur une ligne en prend deux. */
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-scene {
+  max-width: 548px;
+}
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-etiquette {
+  background: rgba(0, 0, 0, 0.7);
+  border-radius: 8px;
+  padding: 6px 10px;
+  text-shadow: none;
+}
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-etiquette::before {
+  border-color: rgba(0, 0, 0, 0.7);
+  background: rgba(255, 255, 255, 0.9);
+}
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-etiquette b { opacity: 1; }
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-points {
+  padding: 8px 14px 8px 18px;
+}
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-marque,
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-numero,
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-defiler,
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-scene p,
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-points button {
+  opacity: 1;
+}
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-haut button,
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-nav button,
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-pastille {
+  background: rgba(0, 0, 0, 0.7);
+  opacity: 1;
+}
+.sandbox-planche .planche-lecteur.est-voile .planche-lecteur-nav button:disabled {
+  opacity: 0.6;
 }
 .sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-marque {
   left: 20px;
@@ -10176,6 +10501,301 @@
     inset-inline: 8px;
     width: auto;
     max-height: calc(100% - 16px);
+  }
+}
+/* Profils de rendu (A13) : ancrage dans la vue, au-dessus du volet dans la disposition étroite. */
+.sandbox-planche .planche-profils-rendu {
+  position: absolute;
+  z-index: 7;
+  inset-block-start: 16px;
+  inset-inline-end: calc(var(--colonne-l) + 24px);
+  max-width: calc(100% - var(--colonne-l) - 48px);
+  max-height: calc(100% - 32px);
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-profils-rendu:has(.planche-profils-rendu-panneau) {
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+@media (min-width: 761px) {
+  .sandbox-planche .planche:has(> .planche-panneau) .planche-vue-cadre > .planche-profils-rendu,
+  .sandbox-planche .planche:has(> .planche-volet > .planche-panneau) .planche-vue-cadre > .planche-profils-rendu {
+    inset-inline-end: calc(var(--colonne-l) + 23rem + 32px);
+    max-width: calc(100% - var(--colonne-l) - 23rem - 48px);
+  }
+}
+.sandbox-planche .planche-lecteur > .planche-profils-rendu {
+  inset-block-start: 78px;
+  inset-inline-end: 16px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 94px);
+}
+.sandbox-planche .planche-profils-rendu-panneau {
+  width: 320px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  background: var(--flottant-fond);
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  box-shadow: var(--flottant-ombre);
+}
+.sandbox-planche .planche-profils-rendu-panneau header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sandbox-planche .planche-profils-rendu-panneau h3,
+.sandbox-planche .planche-profils-rendu-panneau p {
+  margin: 0;
+}
+.sandbox-planche .planche-profils-rendu-panneau h3 {
+  font-size: 1rem;
+}
+.sandbox-planche .planche-profils-rendu-panneau p {
+  margin: 0 0 8px;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-profils-rendu .planche-profils-rendu-choix,
+.sandbox-planche .planche-profils-rendu button {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+}
+.sandbox-planche .planche-profils-rendu .planche-profils-rendu-choix {
+  flex-direction: row;
+}
+.sandbox-planche .planche-profils-rendu-choix small {
+  display: block;
+  color: var(--atelier-doux);
+  line-height: 1.35;
+}
+.sandbox-planche .planche-profils-rendu-choix input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--atelier-encre);
+}
+.sandbox-planche .planche-profils-rendu button,
+.sandbox-planche .planche-lecteur .planche-profils-rendu button {
+  padding: 0 10px;
+  color: var(--atelier-encre);
+  background: var(--flottant-fond);
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.sandbox-planche .planche-profils-rendu-etat {
+  margin-inline-start: auto;
+  box-shadow: var(--flottant-ombre);
+}
+.sandbox-planche .planche-profils-rendu-etat svg {
+  width: 20px;
+  height: 20px;
+}
+.sandbox-planche .planche-profils-rendu .planche-profils-rendu-avis:not(:empty) {
+  width: fit-content;
+  max-width: 15rem;
+  margin: 6px 0 6px auto;
+  padding: 8px 12px;
+  background: var(--flottant-fond);
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  box-shadow: var(--flottant-ombre);
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-profils-rendu .planche-profils-rendu-avis:empty {
+  margin: 0;
+}
+.sandbox-planche .planche-profils-rendu-retour {
+  width: 100%;
+  justify-content: center;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-profils-rendu,
+  .sandbox-planche .planche-lecteur > .planche-profils-rendu {
+    inset-block: auto 8px;
+    inset-inline: 8px;
+    max-width: none;
+    max-height: calc(100% - 16px);
+  }
+  /* Fermée, la pastille tient entre les outils et le bouton Agents, sans couvrir ni l'un ni l'autre ; son avis se lit au-dessus. */
+  .sandbox-planche .planche-vue-cadre > .planche-profils-rendu:not(:has(.planche-profils-rendu-panneau)) {
+    inset-inline: auto calc(var(--colonne-l) + 1rem + 52px + 8px);
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  .sandbox-planche .planche-profils-rendu .planche-profils-rendu-avis:not(:empty) {
+    max-width: 10rem;
+    box-sizing: border-box;
+  }
+  .sandbox-planche .planche-lecteur > .planche-profils-rendu:not(:has(.planche-profils-rendu-panneau)) {
+    inset-inline: auto 8px;
+  }
+  /* Étages éclatés : fermée, la pastille se pose au-dessus du bandeau et reste touchable. */
+  .sandbox-planche .planche-vue-cadre:has(.planche-etages-bandeau) > .planche-profils-rendu:not(:has(.planche-profils-rendu-panneau)) {
+    inset-block-end: calc(var(--etages-bandeau-h, 0px) + 1rem);
+  }
+  /* Lecteur : sous Quitter, pour ne couvrir ni le titre du plan ni les boutons Précédent et Suivant. */
+  .sandbox-planche .planche-lecteur > .planche-profils-rendu {
+    inset-block: calc(70px + env(safe-area-inset-top, 0px)) auto;
+    max-height: calc(100% - 148px);
+  }
+  /* Ouvert, le sélecteur passe devant un panneau déjà affiché : au téléphone, les deux occupent la même place. */
+  .sandbox-planche .planche-profils-rendu:has(.planche-profils-rendu-panneau) {
+    z-index: 30;
+  }
+  .sandbox-planche .planche-profils-rendu-panneau {
+    width: 100%;
+  }
+}
+
+/* A16b : préparation et lecture d'un parcours dans le même dialogue de visite. */
+.sandbox-planche [data-planche-visite="parcours"] .planche-visite-panneau {
+  width: min(370px, calc(100% - var(--colonne-l) - 32px));
+}
+.sandbox-planche .planche-visite-panneau .planche-parcours-principal:not(:disabled) {
+  border-color: var(--atelier-encre);
+  background: var(--atelier-encre);
+  color: var(--flottant-fond);
+}
+.sandbox-planche .planche-visite-panneau .planche-parcours-principal:not(:disabled) .sandbox-picto {
+  color: inherit;
+}
+.sandbox-planche .planche-parcours {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.sandbox-planche .planche-parcours label {
+  margin: 0;
+}
+.sandbox-planche .planche-parcours input,
+.sandbox-planche .planche-parcours select {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 8px;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  font: inherit;
+  color: var(--atelier-encre);
+  background: var(--flottant-fond);
+}
+.sandbox-planche .planche-parcours-ajout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+  align-items: end;
+  gap: 6px;
+}
+.sandbox-planche .planche-parcours-etapes {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: parcours-etape;
+}
+.sandbox-planche .planche-parcours-etapes li {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr) auto;
+  counter-increment: parcours-etape;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-parcours-etapes li::before {
+  content: counter(parcours-etape);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.sandbox-planche .planche-parcours-etapes small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+.sandbox-planche .planche-parcours-etapes small > span + span::before {
+  content: "· ";
+}
+.sandbox-planche .planche-parcours-etapes li[aria-current="step"] {
+  border-color: var(--atelier-encre);
+  background: var(--atelier-survol, rgba(31, 122, 87, 0.12));
+}
+.sandbox-planche .planche-parcours-etapes li[data-refuse="true"] {
+  border-color: var(--danger, #a12626);
+}
+.sandbox-planche .planche-parcours-actions-etape,
+.sandbox-planche .planche-parcours footer,
+.sandbox-planche .planche-parcours-motif {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sandbox-planche .planche-parcours-motif .sandbox-picto[data-teinte] {
+  flex: none;
+  color: inherit;
+}
+.sandbox-planche .planche-parcours footer[hidden] {
+  display: none;
+}
+.sandbox-planche .planche-parcours-conflit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sandbox-planche .planche-parcours-actions-etape {
+  justify-content: end;
+}
+.sandbox-planche .planche-parcours-actions-etape button,
+.sandbox-planche .planche-parcours-lecture button {
+  min-width: 44px;
+}
+.sandbox-planche .planche-parcours-lecture {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  gap: 6px;
+}
+.sandbox-planche .planche-parcours footer {
+  justify-content: end;
+  padding-top: 8px;
+  border-top: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-parcours button:disabled,
+.sandbox-planche .planche-parcours button[aria-disabled="true"] {
+  opacity: 0.58;
+}
+.sandbox-planche .planche-parcours-motif {
+  color: var(--danger, #a12626);
+}
+.sandbox-planche .planche-parcours p svg {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+}
+@media (max-width: 760px) {
+  .sandbox-planche [data-planche-visite="parcours"] .planche-visite-panneau {
+    width: auto;
+    max-height: min(calc(100% - 16px), 66dvh);
+  }
+  /* Trois boutons sur une ligne à 390 px, cibles de 44 px de haut gardées. */
+  .sandbox-planche .planche-visite-panneau .planche-parcours footer,
+  .sandbox-planche .planche-visite-panneau .planche-parcours footer button {
+    gap: 4px;
+  }
+  .sandbox-planche .planche-visite-panneau .planche-parcours footer button {
+    padding-inline: 5px;
   }
 }
 
@@ -10333,6 +10953,51 @@
   border-radius: 6px;
   background: none;
   color: inherit;
+}
+/* Lot A17 (maquette A17-maquette.html) : « Qui peut ouvrir le lien », audience de chaque publication. */
+.sandbox-planche .planche-publication-audience {
+  margin: 0 0 0.25rem 1.6rem;
+}
+.sandbox-planche .planche-publication-audience .planche-publication-choix {
+  padding: 0.4rem 0.7rem;
+}
+.sandbox-planche .planche-publication-choix:disabled {
+  border-style: dashed;
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.sandbox-planche .planche-publication .planche-publication-motif {
+  color: var(--atelier-accent);
+}
+.sandbox-planche .planche-publication-audience-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 0.25rem;
+  padding: 0 6px;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 10px;
+  font-size: 0.8em;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-publication-audience-badge.est-organisations {
+  border-color: var(--atelier-accent);
+  color: var(--atelier-accent);
+}
+.sandbox-planche .planche-publication-actions button:disabled {
+  opacity: 0.5;
+}
+/* Au téléphone, les commandes d'une publication passent sous son texte et gardent leur libellé. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-publication-liste li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sandbox-planche .planche-publication-actions button {
+    flex: 1 1 100%;
+    min-height: 44px;
+    text-align: left;
+  }
 }
 .sandbox-planche .planche-reduire-saisie input.planche-volume-nom {
   width: 4.5rem;

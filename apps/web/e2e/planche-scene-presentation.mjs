@@ -15,6 +15,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { libererLumiere, retenirLumiere } from "./lib-lumiere.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -28,6 +29,7 @@ const check = (nom, ok, detail = "") => {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true }));
+await retenirLumiere(context);
 const page = await context.newPage();
 // Consigne de recette : un sélecteur de fichier éventuel est intercepté dès la création de la page.
 page.on("filechooser", () => {});
@@ -91,10 +93,18 @@ await page.keyboard.press("Control+Shift+Space");
 await page.keyboard.press("Shift+M");
 await page.locator("[data-planche-deux-temps-commande='scene-presentation']").waitFor();
 const pas0 = await pas();
+// Lumière des pièces (X-357) : le fil du calcul est retenu, pour voir la progression et annuler.
 await page.keyboard.press("g");
 const panneau = page.locator("[data-planche-panneau='scene-presentation']");
 await panneau.waitFor();
+await panneau.locator("[data-planche-lumiere-annuler]").click();
 await page.locator("[data-planche-scene-presentation='prete']").waitFor();
+await libererLumiere(page);
+const lumiere = panneau.locator("[data-planche-lumiere]");
+const issueLumiere = async () => ((await panneau.locator("[data-planche-lumiere-issue]").textContent()) ?? "").trim();
+check("lumière des pièces annulée pendant le calcul : la scène est préparée sans elle, et c'est dit", (await issueLumiere()) === "Lumière des pièces annulée : la scène est préparée sans elle.", await issueLumiere());
+check("lumière des pièces : case cochée d'office, jamais dite étude d'éclairage", (await lumiere.getAttribute("aria-checked")) === "true" && ((await lumiere.textContent()) ?? "").includes("pas une étude d'éclairage"));
+check("sans emplacement saisi, la direction du soleil est dite indicative", await panneau.locator("[data-planche-lumiere-note='sans-lieu']").isVisible());
 const valeur = async (k) => ((await panneau.locator(`[data-planche-scene-valeur='${k}']`).textContent()) ?? "").replace(/\s+/g, " ").trim();
 const vMaquette = await valeur("maquette");
 const vPlan = await valeur("plan");
@@ -106,6 +116,15 @@ const vAllegee = await valeur("allegee");
 check("deux versions : triangles et taille ; sous le budget, l'allégée est la complète", /^\d+ triangles · \d/.test(vComplete) && vComplete.split(" · ")[0] === vAllegee.split(" · ")[0], `${vComplete} / ${vAllegee}`);
 check("en-tête : titre et raccourci du panneau", ((await panneau.textContent()) ?? "").includes("Scène de présentation"));
 check("rien n'est écrit dans la Planche", (await pas()) === pas0, `${pas0} → ${await pas()}`);
+const poidsComplete = async () => Number(await panneau.locator("[data-planche-scene-ligne='complete']").getAttribute("data-planche-scene-octets"));
+const sansLumiere = await poidsComplete();
+await lumiere.click();
+await panneau.locator("[data-planche-lumiere='non']").waitFor();
+await page.waitForFunction(() => document.querySelector("[data-planche-scene-presentation='prete']") && !document.querySelector("[data-planche-lumiere-issue]"));
+check("décochée : rien n'est calculé, la scène reste la même", (await poidsComplete()) === sansLumiere);
+await lumiere.click();
+await panneau.locator("[data-planche-lumiere-issue]").waitFor({ timeout: 60000 });
+check("recochée : calculée, la scène la porte", (await issueLumiere()) === "Lumière des pièces calculée." && (await poidsComplete()) > sansLumiere, `${await issueLumiere()} ${sansLumiere} → ${await poidsComplete()} octets`);
 await page.screenshot({ path: `${OUT}/1-scene-presentation.png` });
 
 // --- Interrupteur « Compresser la géométrie » ------------------------------------------------------------------------

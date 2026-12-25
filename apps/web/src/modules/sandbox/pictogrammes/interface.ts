@@ -70,6 +70,8 @@ export const ICONES_INTERFACE = {
   // Aperçu du plan de vol (cas 4, lot C2, étape P1 : maquette c2-p1b-apercu.jpg).
   volArreter: "player-stop",
   volPleinEcran: "maximize",
+  /** Badge « Scène » d'un plan ajouté depuis « Mes scènes » (A16a). */
+  volScene: "camera",
   volPrecedent: "player-skip-back",
   volLecture: "player-play",
   volPause: "player-pause",

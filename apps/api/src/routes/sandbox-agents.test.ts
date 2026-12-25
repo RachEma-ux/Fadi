@@ -6,7 +6,7 @@ import { empreintePlanche,simulerPropositionAgent } from "@parcours/sandbox-plan
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
-import { ajouterRectangle, modeleVide, v3 } from "@parcours/sandbox-planche-model";
+import { accepterPlanDeVol, ajouterRectangle, creerLocal, modeleVide, proposerPlanDeVol, v3 } from "@parcours/sandbox-planche-model";
 import type { PoolClient } from "pg";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
@@ -108,7 +108,7 @@ describe("Agents de la Planche — serveur MCP /mcp/planche", () => {
     expect((await request(app).get("/mcp/planche")).status).toBe(405);
     const init = await mcp(j.jeton, "initialize", { protocolVersion: "2025-06-18" });
     expect(init.body.result.serverInfo.name).toBe("fadi-planche");
-    expect((await mcp(j.jeton, "tools/list")).body.result.tools.map((t: { name: string }) => t.name)).toEqual(["planche_lister", "planche_lire", "planche_quantites", "planche_emprises", "planche_selection", "planche_capture", "planche_catalogue", "planche_proposer", "planche_proposition_etat", "planche_proposer_script"]);
+    expect((await mcp(j.jeton, "tools/list")).body.result.tools.map((t: { name: string }) => t.name)).toEqual(["planche_lister", "planche_lire", "planche_quantites", "planche_emprises", "planche_selection", "planche_capture", "planche_catalogue", "planche_proposer", "planche_proposition_etat", "planche_proposer_script", "planche_presentation_lire", "planche_presentation_proposer"]);
   });
 
   it("connecteur personnalisé de claude.ai : origine de Claude admise, 401 avec WWW-Authenticate sans jeton, notification 202", async () => {
@@ -453,6 +453,55 @@ planche.deplacer(${JSON.stringify(face)}, [0,0,1]);`;
     expect(replay.status).toBe(200);
     expect((await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent.version).toBe(2);
     expect((await outil(j.jeton,"planche_proposer",q)).structuredContent.motif).toBe("perimee");
+  });
+
+  it("AP-1 et AP-2 : présentation lue sans le dessin ni son lieu, refus, isolation, changement décoché, journal à part, jeton révoqué", async()=>{
+    const a=await compte("ap-a@example.com"),b=await compte("ap-b@example.com");
+    // Un local de 12 m² : un texte proposé ne peut citer que des chiffres lus dans la Planche.
+    const rectangle=dessin(),local=creerLocal(rectangle,Object.keys(rectangle.racine.faces)[0]!,{numero:"1",nom:"Séjour"});
+    if(!local.ok)throw new Error("local refusé");
+    const nu=local.modele,modele=JSON.parse(JSON.stringify(accepterPlanDeVol(nu,proposerPlanDeVol(nu).plan)));
+    expect((await a.put("/sandbox/planches/maison").send({nom:"Présentation",modele,versionBase:0,operations:[]})).status).toBe(200);
+    const j=await creerJeton(a,"maison"),autre=await creerJeton(b,null);
+    const cible={plancheId:"maison"};
+    const lu=(await outil(j.jeton,"planche_presentation_lire",cible)).structuredContent;
+    expect(lu).toMatchObject({id:"maison",version:1,planAccepte:true});
+    expect(lu.modele).toBeUndefined();
+    expect((await outil(autre.jeton,"planche_presentation_lire",cible)).structuredContent.error).toBe("not_found");
+    const lot={versionBase:1,demande:"Plus calme",plans:[{plan:0,duree:9,texte:"Surface de 12 m²"}]};
+    const proposer=async(x:object=lot)=>(await outil(j.jeton,"planche_presentation_proposer",{...cible,lot:x})).structuredContent;
+    expect((await outil(autre.jeton,"planche_presentation_proposer",{...cible,lot})).structuredContent.error).toBe("not_found");
+    expect(await proposer({...lot,versionBase:3})).toMatchObject({etat:"refusee",motif:"perimee"});
+    expect(await proposer({...lot,plans:[{plan:0,texte:"Surface de 77 m²"}]})).toMatchObject({motif:"refusee"});
+    // Quatre dépôts simultanés : le compte des essais est tenu par le serveur.
+    const depots=await Promise.all([1,2,3,4].map(()=>proposer()));
+    expect(depots.map(d=>d.essai??d.motif).sort()).toEqual([1,2,3,"essai"]);
+    const liste=async(c=a)=>(await c.get("/sandbox/agents/presentations/maison")).body.propositions;
+    expect(await liste(b)).toEqual([]);
+    expect((await a.get("/sandbox/agents/propositions/maison")).body.propositions).toEqual([]);
+    const [p,...reste]=await liste();
+    expect(reste).toEqual([]);
+    const adresse="/sandbox/agents/presentations/accepter",ref={planche:"maison",id:p.id,empreinte:p.empreinte};
+    expect((await b.post(adresse).send(ref)).status).toBe(404);
+    expect((await request(app).post(adresse).set("Authorization",`Bearer ${j.jeton}`).send(ref)).status).toBe(401);
+    expect((await a.post(adresse).send({...ref,ecartes:["__proto__"]})).status).toBe(400);
+    expect((await a.post("/sandbox/agents/propositions/accepter").send(ref)).status).toBe(404);
+    const r=await a.post(adresse).send({...ref,ecartes:["plan:0:texte"]});
+    expect(r.status).toBe(200);
+    expect(r.body.version).toBe(2);
+    expect(r.body.modele.annotations.planDeVol.plans[0].duree).toBe(9);
+    expect(r.body.modele.annotations.planDeVol.plans[0].texte).toBeUndefined();
+    expect((await a.post(adresse).send(ref)).status).toBe(404);
+    // Journal en base, sans se mêler à celui de la boîte « Agents ».
+    expect((await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions).toEqual([]);
+    const enBase=await pool.query("SELECT demande FROM sandbox_agents_propositions_acceptees WHERE id=$1",[p.id]);
+    expect(enBase.rows[0].demande.presentation.plans).toEqual([{plan:0,duree:9}]);
+    // Jeton révoqué : proposition retirée, accord refusé.
+    expect((await proposer({...lot,versionBase:2,plans:[{plan:0,duree:20}]})).etat).toBe("attente");
+    const [q]=await liste();
+    await a.post(`/sandbox/agents/jetons/${j.id}/revoquer`);
+    expect(await liste()).toEqual([]);
+    expect((await a.post(adresse).send({planche:"maison",id:q.id,empreinte:q.empreinte})).status).toBe(404);
   });
 
   it("quantités natives versionnées : surface 12 m², volume non évalué et aucun changement de Planche", async () => {
