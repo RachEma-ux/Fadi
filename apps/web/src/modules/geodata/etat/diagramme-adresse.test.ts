@@ -11,6 +11,9 @@ const d: DiagrammeOuvert = { id: "gdd_7", revision: 3, zoneId: "gdzone_1", zoneR
 describe("GDE-L12d · diagramme ouvert depuis son adresse directe", () => {
   it("attend la lecture des zones du lecteur avant de conclure", () => {
     expect(situerDiagrammeAdresse(d, [], false)).toEqual({ etat: "lecture" });
+    // R1-060 : lecture des zones en échec → motif dit, pas d'attente sans fin ; relue avec succès, la situation reprend.
+    expect(situerDiagrammeAdresse(d, [], false, undefined, true)).toEqual({ etat: "indisponible", motif: "zones" });
+    expect(MA.zones).toMatch(/liste des zones/);
   });
 
   it("zone listée à sa révision : le diagramme est relu avant tout dialogue (r1), puis ouvert", () => {
