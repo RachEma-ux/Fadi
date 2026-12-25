@@ -10,6 +10,12 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **Recette native du Colorgram en CI (25 décembre 2026)** — GWS-552 : la tranche `geodata` joue les essais du modèle, de la
+  portée et des réponses, puis la carte réelle sur un Vite que la recette lance elle-même. X-132 : elle compte les tuiles
+  du fond image et échoue si aucune n'est servie. **Vérifié localement** : 31 essais, recette verte (4 tuiles), et rouge
+  quand l'adresse des tuiles est fausse. **Non joué** : `prototype.playwright.mjs`, dont la maquette HTML d'origine n'est
+  pas dans le dépôt.
+
 - **Travailleur des acquisitions et fiches de connecteur (25 décembre 2026)** — GWS-516 : commande serveur
   `terrain acquisitions` (`--continu`, `--arreter`, `--etat`), relance au déploiement, place rendue à l'arrêt.
   PLA-094 : transport et préparation des fiches de connecteur raccordés au travailleur. **Vérifié localement** : essais des

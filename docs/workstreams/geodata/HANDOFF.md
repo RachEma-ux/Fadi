@@ -17,6 +17,9 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Colorgram en CI (25 décembre 2026)** : recette native dans la tranche `geodata` (`apps/web/e2e/colorgram/`). Prochaine
+  action : lire son premier passage en CI.
+
 - **Acquisitions (25 décembre 2026)** : travailleur commandé par `fadi-preprod terrain acquisitions` et fiches de connecteur
   raccordées. Prochaine action : après fusion, installer le script à jour sur le serveur, puis lancer le travailleur
   (administrateur) ; qualifier une première fiche portant un connecteur. [Guide](../../geodata/README.md)
