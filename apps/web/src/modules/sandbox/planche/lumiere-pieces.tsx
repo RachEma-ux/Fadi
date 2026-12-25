@@ -2,22 +2,22 @@
  * Lumière des pièces de la présentation (X-357), côté interface : la case cochée d'office, la progression avec Annuler, et
  * l'issue du calcul dite en clair. Le calcul lui-même est dans `lumiere-client.ts`.
  */
-import { type EclairageCalcul, type ScenePresentation } from "@parcours/sandbox-planche-model";
+import { CIEL_UNIFORME, type DestinationLumiere, type EclairageCalcul, type ScenePresentation } from "@parcours/sandbox-planche-model";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NOMBRES } from "../../../lib/i18n";
 import { t } from "../messages";
 import { eclairerScene, type OptionsLumiere } from "./lumiere-client";
 
 export type VersionsScene = Pick<ScenePresentation, "complete" | "allegee">;
-export type IssueLumiere = "faite" | "nuit" | "annulee" | "trop-grande" | "echec";
+export type IssueLumiere = "faite" | "nuit" | "annulee" | "trop-grande" | "echec" | "copie";
 
-/** `issue` à `null` : lumière non demandée. */
+/** `issue` à `null` : lumière non demandée ; `copie` : seule manque celle de la copie sans la position du terrain. */
 export interface SceneEclairee {
   readonly versions: VersionsScene;
   readonly issue: IssueLumiere | null;
 }
 
-type Eclairer = (s: ScenePresentation, e: EclairageCalcul, o: OptionsLumiere) => Promise<VersionsScene>;
+type Eclairer = (s: ScenePresentation, e: EclairageCalcul, o: OptionsLumiere, destination?: DestinationLumiere) => Promise<VersionsScene>;
 
 /** Éclaire une scène ; en cas d'échec ou d'annulation, rend la scène telle quelle et dit pourquoi. */
 export async function eclairerOuGarder(scene: ScenePresentation, eclairage: EclairageCalcul | null, o: OptionsLumiere = {}, eclairer: Eclairer = eclairerScene): Promise<SceneEclairee> {
@@ -27,6 +27,19 @@ export async function eclairerOuGarder(scene: ScenePresentation, eclairage: Ecla
   } catch (e) {
     const message = e instanceof Error ? e.message : "";
     return { versions: scene, issue: o.signal?.aborted ? "annulee" : message.includes("trop-grande") ? "trop-grande" : "echec" };
+  }
+}
+
+/**
+ * Ajoute la lumière de la copie sans la position du terrain (ciel uniforme, sans soleil), à côté de celle de l'auteur. Un
+ * échec laisse celle de l'auteur et se dit ; une annulation vaut pour toute la demande.
+ */
+export async function eclairerCopie(scene: ScenePresentation, eclairee: SceneEclairee, o: OptionsLumiere = {}, eclairer: Eclairer = eclairerScene): Promise<SceneEclairee> {
+  if (eclairee.issue !== "faite") return eclairee;
+  try {
+    return { versions: await eclairer({ ...scene, ...eclairee.versions }, CIEL_UNIFORME, o, "copie"), issue: "faite" };
+  } catch {
+    return { versions: eclairee.versions, issue: o.signal?.aborted ? "annulee" : "copie" };
   }
 }
 
@@ -42,14 +55,15 @@ export interface LumierePieces {
   readonly annuler: (qui: DemandeurLumiere) => void;
   /** Versions déjà éclairées de cette scène, pour cet éclairage-là seulement. */
   readonly pretes: (scene: ScenePresentation | null, eclairage: EclairageCalcul | null) => VersionsScene | null;
-  readonly eclairer: (qui: DemandeurLumiere, scene: ScenePresentation, eclairage: EclairageCalcul | null) => Promise<SceneEclairee>;
+  /** `copie` : calcule aussi la lumière de la copie sans la position du terrain (publication en ligne). */
+  readonly eclairer: (qui: DemandeurLumiere, scene: ScenePresentation, eclairage: EclairageCalcul | null, copie?: boolean) => Promise<SceneEclairee>;
 }
 
 export function useLumierePieces(): LumierePieces {
   const [voulue, regler] = useState(true);
   const [avancee, setAvancee] = useState<LumierePieces["avancee"]>(AUCUNE);
   const encours = useRef<Partial<Record<DemandeurLumiere, AbortController>>>({});
-  const derniere = useRef<{ readonly scene: ScenePresentation; readonly cle: string; readonly versions: VersionsScene } | null>(null);
+  const derniere = useRef<{ readonly scene: ScenePresentation; readonly cle: string; readonly versions: VersionsScene; /** Les mêmes, lumière de la copie comprise. */ readonly avecCopie?: VersionsScene } | null>(null);
   const annuler = useCallback((qui: DemandeurLumiere) => encours.current[qui]?.abort(), []);
   useEffect(
     () => () => {
@@ -59,17 +73,21 @@ export function useLumierePieces(): LumierePieces {
     [annuler],
   );
   const pretes: LumierePieces["pretes"] = (scene, eclairage) => (derniere.current && scene === derniere.current.scene && eclairage?.cle === derniere.current.cle ? derniere.current.versions : null);
-  const eclairer: LumierePieces["eclairer"] = async (qui, scene, eclairage) => {
-    const faite = pretes(scene, eclairage);
-    if (faite) return { versions: faite, issue: "faite" };
+  const eclairer: LumierePieces["eclairer"] = async (qui, scene, eclairage, copie = false) => {
+    const faite = pretes(scene, eclairage), complete = copie ? faite && derniere.current?.avecCopie : faite;
+    if (complete) return { versions: complete, issue: "faite" };
     // Le nouveau calcul remplace celui qui tournait pour la même demande.
     annuler(qui);
     const arret = (encours.current[qui] = new AbortController());
     const suivre = (part: number | null) => encours.current[qui] === arret && setAvancee((a) => ({ ...a, [qui]: part }));
     if (eclairage) suivre(0);
-    const r = await eclairerOuGarder(scene, eclairage, { signal: arret.signal, avancer: suivre });
+    // Deux calculs, une seule progression : la première moitié pour l'auteur, la seconde pour la copie.
+    const debut = copie && !faite ? 0.5 : 0;
+    const a: SceneEclairee = faite ? { versions: faite, issue: "faite" } : await eclairerOuGarder(scene, eclairage, { signal: arret.signal, avancer: (p) => suivre(copie ? p / 2 : p) });
+    if (a.issue === "faite" && eclairage) derniere.current = { scene, cle: eclairage.cle, versions: a.versions };
+    const r = copie ? await eclairerCopie(scene, a, { signal: arret.signal, avancer: (p) => suivre(debut + p * (1 - debut)) }) : a;
     suivre(null);
-    if (r.issue === "faite" && eclairage) derniere.current = { scene, cle: eclairage.cle, versions: r.versions };
+    if (copie && r.issue === "faite" && eclairage) derniere.current = { scene, cle: eclairage.cle, versions: a.versions, avecCopie: r.versions };
     return r;
   };
   return { voulue, regler, avancee, annuler, pretes, eclairer };

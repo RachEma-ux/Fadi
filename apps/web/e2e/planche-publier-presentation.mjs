@@ -103,10 +103,18 @@ check("annulée pendant le calcul de la lumière : rien n'est publié, et c'est 
 await libererLumiere(page);
 
 // --- Publier (lien) -----------------------------------------------------------------------------------------------------
+check("lumière de la copie sans la position : annoncée sous un ciel uniforme, sans soleil", (await valeur("lumiere")).endsWith("sans la position du terrain : ciel uniforme, sans soleil"), await valeur("lumiere"));
+const envoi = page.waitForRequest((r) => r.method() === "POST" && (r.postData() ?? "").includes('"allegee"'), { timeout: 120000 });
 await panneau.locator("[data-planche-commande='envoyer-publication']").click();
 const item = panneau.locator("[data-planche-publication-item][data-actif='oui']").first();
 await item.waitFor({ timeout: 120000 });
 const jeton = await item.getAttribute("data-planche-publication-item");
+const corps = JSON.parse((await envoi).postData()), publie = corps.scenes ? corps : Object.values(corps).find((x) => x?.scenes);
+const lumieres = ["complete", "allegee"].map((v) => {
+  const glb = Buffer.from(publie.scenes[v], "base64"), { fadi } = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()).scenes[0].extras;
+  return `${fadi.lumiere?.cle.split(" ")[0]} puis ${fadi.lumiereSansPosition?.cle}`;
+});
+check("les deux versions publiées portent les deux lumières, celle de la copie à part", lumieres.every((x) => x === "jour puis ciel-uniforme"), lumieres.join(" | "));
 check("publiée : une publication active listée, rien d'écrit dans la Planche", /^[A-Za-z0-9_-]{32}$/.test(jeton ?? "") && (await page.evaluate(() => window.fadiPlanche.pas())) === pasAvant, jeton ?? "");
 await page.screenshot({ path: `${OUT}/1-panneau-publier.png` });
 

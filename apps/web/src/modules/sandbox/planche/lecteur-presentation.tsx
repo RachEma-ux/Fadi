@@ -7,7 +7,7 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { CLE_CIEL_UNIFORME, eclairageUniforme, directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { NOMBRES, nombreEcran } from "../../../lib/i18n";
@@ -32,7 +32,7 @@ const OCCUPES = ".planche-lecteur-marque, .planche-lecteur-haut > *, .planche-le
 
 const deux = (x: number) => x.toLocaleString(NOMBRES, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-const metres = (x: number) => x.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+const metres = (x: number) => x.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function titrePlanLecteur(p: PlanScene): string {
   if (p.nature === "local") return p.nom ?? t("planche.lecteur.titre.local-absent");
@@ -40,6 +40,9 @@ export function titrePlanLecteur(p: PlanScene): string {
   if (p.nature === "scene") return p.nom ?? t("planche.vol.titre.scene-absente");
   return t(`planche.vol.titre.${p.nature}`);
 }
+
+/** Nom d'un plan dans la liste : une vue d'ensemble y porte son texte, sans quoi deux vues différentes auraient le même nom. */
+const nomDansLaListe = (p: PlanScene) => (p.nature === "ensemble" && p.texte ? p.texte : titrePlanLecteur(p));
 
 function texteChiffres(c: { readonly niveaux: number; readonly locaux: number; readonly surface: number | null }): string {
   const parties: string[] = [];
@@ -123,10 +126,10 @@ export function ambianceDePublication(p: Pick<PublicationPresentation, "ambiance
 
 /** Grain fin, vignettage et teinte du soir (écrits dans le dépôt, sans bibliothèque). */
 const PASSE_ETALONNAGE = {
-  uniforms: { tDiffuse: { value: null }, t: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, t: { value: 0 }, clarte: { value: 1 } },
   vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
   fragmentShader:
-    "uniform sampler2D tDiffuse;uniform float t;varying vec2 vUv;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+t)*43758.5453);}void main(){vec4 c=texture2D(tDiffuse,vUv);float v=smoothstep(0.95,0.25,length(vUv-.5));c.rgb*=mix(.72,1.,v);c.rgb*=vec3(1.04,.99,.93);c.rgb+=(h(vUv*1000.)-.5)*.05;gl_FragColor=c;}",
+    "uniform sampler2D tDiffuse;uniform float t,clarte;varying vec2 vUv;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+t)*43758.5453);}void main(){vec4 c=texture2D(tDiffuse,vUv);float v=smoothstep(0.95,0.25,length(vUv-.5));c.rgb*=mix(.72,1.,v);c.rgb*=vec3(1.04,.99,.93);c.rgb+=(h(vUv*1000.)-.5)*.05/clarte;gl_FragColor=c;}",
 };
 
 interface ProfilsLecteur {
@@ -205,7 +208,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     const scene3 = lecteur.scene;
     const camera = lecteur.perspective;
     let composer: (ComposeurLiberable & { render(): void; setSize(w: number, h: number): void }) | null = null;
-    let passeGrain: { uniforms: { t: { value: number } } } | null = null;
+    let passeHalo: { threshold: number } | null = null;
+    let passeGrain: { uniforms: { t: { value: number }; clarte: { value: number } } } | null = null;
     const dessinerAvecEffets = () => composer?.render();
     const coupe = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
     const taille = () => {
@@ -247,10 +251,21 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         scene3.background = new THREE.Color(0x2c2c2c);
         const a = amb.current;
         const avecEffets = version === "complete";
+        taille();
+        window.addEventListener("resize", taille);
+        const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("three/addons/loaders/GLTFLoader.js"), import("three/addons/libs/meshopt_decoder.module.js")]);
+        const octets = await charger(version);
+        if (fini) return;
+        const decompose = decomposerGlb(octets);
+        const s = lireSceneLecteur(decompose.json);
+        if (!s) throw new Error("format");
         const soleilVu = a.environnement && a.soleil !== null && a.soleil.z > 0;
         // P.118 bis : ciel, brume, lumière d'ambiance et soleil suivent la hauteur du soleil de la vue (jour, crépuscule,
         // nuit) ; le ciel du soir des maquettes p3a à p3c ne vaut plus que pour un soleil bas ou absent.
-        const ecl = eclairageLecteur(a.environnement, a.soleil);
+        // Copie sans la position du terrain : elle porte la lumière d'un ciel uniforme, sans soleil (X-357).
+        const portee = lumiereDeLaScene(decompose);
+        const uniforme = portee?.lumiere.cle === CLE_CIEL_UNIFORME && a.soleil === null;
+        const ecl = uniforme ? eclairageUniforme(a.environnement) : eclairageLecteur(a.environnement, a.soleil);
         if (ecl.ciel) {
           const ciel = document.createElement("canvas");
           ciel.width = 4;
@@ -270,7 +285,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         const ambiante = new THREE.HemisphereLight(ecl.hemisphere.ciel, ecl.hemisphere.sol, ecl.hemisphere.intensite);
         scene3.add(ambiante);
         renderer.toneMappingExposure = ecl.exposition;
-        if (a.environnement && !telephone) {
+        if (a.environnement && !telephone && !uniforme) {
           renderer.shadowMap.enabled = true;
           renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         }
@@ -279,14 +294,6 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         soleil.position.set(...vers).multiplyScalar(soleilVu ? 60 : 1);
         if (renderer.shadowMap.enabled && soleilVu) ombrer(soleil);
         scene3.add(soleil);
-        taille();
-        window.addEventListener("resize", taille);
-        const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("three/addons/loaders/GLTFLoader.js"), import("three/addons/libs/meshopt_decoder.module.js")]);
-        const octets = await charger(version);
-        if (fini) return;
-        const decompose = decomposerGlb(octets);
-        const s = lireSceneLecteur(decompose.json);
-        if (!s) throw new Error("format");
         const loader = new GLTFLoader();
         loader.setMeshoptDecoder(MeshoptDecoder);
         const gltf = await loader.parseAsync(octets.buffer.slice(octets.byteOffset, octets.byteOffset + octets.byteLength) as ArrayBuffer, "");
@@ -315,8 +322,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         gltf.scene.updateMatrixWorld(true);
         // Lumière des pièces (X-357), calculée à la préparation pour cet éclairage-ci : elle remplace la lumière d'ambiance.
         // Un autre ciel ou un autre soleil que ceux du calcul : la scène garde l'éclairage ordinaire.
-        const portee = lumiereDeLaScene(decompose);
-        const lumiere = portee && portee.lumiere.cle === eclairageDuCalcul(ecl, vers)?.cle ? portee.lumiere : null;
+        const lumiere = portee && (uniforme || portee.lumiere.cle === eclairageDuCalcul(ecl, vers)?.cle) ? portee.lumiere : null;
         if (lumiere) {
           const carte = await carteDeLumiere(portee!);
           if (fini) {
@@ -331,12 +337,14 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             for (const mat of Array.isArray(m.material) ? m.material : [m.material]) (mat as THREE.MeshStandardMaterial).lightMap = carte;
           });
           // Le soleil direct n'est pas dans la carte. La scène et le soleil ne bougent pas : l'ombre ne se redessine que si la
-          // coupe d'étage change, ce qu'un téléphone peut suivre.
-          renderer.shadowMap.enabled = true;
-          renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-          renderer.shadowMap.autoUpdate = false;
-          renderer.shadowMap.needsUpdate = true;
-          ombrer(soleil);
+          // coupe d'étage change, ce qu'un téléphone peut suivre. Un ciel uniforme n'a ni soleil ni ombre portée.
+          if (!uniforme) {
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.shadowMap.autoUpdate = false;
+            renderer.shadowMap.needsUpdate = true;
+            ombrer(soleil);
+          }
         }
         // Ambiance : les baies gardent leurs réglages GLB pour le profil Architectural.
         const emissions = new Map<THREE.MeshStandardMaterial, { couleur: THREE.Color; intensite: number }>();
@@ -348,13 +356,13 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             m.castShadow = !lumiere || (Array.isArray(m.material) ? m.material : [m.material]).some((x) => !x.transparent || matiereCache(x.opacity));
             m.receiveShadow = true;
           }
-          if (a.halo && avecEffets)
+          if (a.halo && avecEffets && ecl.halo.vitres > 0)
             for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
               const std = mat as THREE.MeshStandardMaterial;
               if (std.transparent && std.opacity < 1 && std.emissive) {
                 if (!emissions.has(std)) emissions.set(std, { couleur: std.emissive.clone(), intensite: std.emissiveIntensity });
                 std.emissive.set(0xffb966);
-                std.emissiveIntensity = 1.4;
+                std.emissiveIntensity = ecl.halo.vitres;
               }
             }
         });
@@ -370,10 +378,10 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           const r = el.getBoundingClientRect();
           const c = new EffectComposer(renderer);
           c.addPass(new RenderPass(scene3, camera));
-          if (a.halo) c.addPass(new UnrealBloomPass(new THREE.Vector2(r.width, r.height), 0.55, 0.6, 0.82));
+          if (a.halo) c.addPass((passeHalo = new UnrealBloomPass(new THREE.Vector2(r.width, r.height), ecl.halo.force, 0.6, ecl.halo.seuil)));
           if (a.etalonnage) {
             const g = new ShaderPass(PASSE_ETALONNAGE);
-            passeGrain = g as unknown as { uniforms: { t: { value: number } } };
+            passeGrain = g as unknown as NonNullable<typeof passeGrain>;
             c.addPass(g);
           }
           c.addPass(new OutputPass());
@@ -515,6 +523,10 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             scene3.backgroundIntensity = postTraitement && composer ? ecl.exposition / renderer.toneMappingExposure : 1;
           }
           coupe.constant = c ?? 1e9;
+          // Halo et grain s'ajoutent avant l'exposition : ils se règlent sur l'image exposée, sinon une pièce sombre les amplifie.
+          const clarte = renderer.toneMappingExposure / ecl.exposition;
+          if (passeHalo) passeHalo.threshold = ecl.halo.seuil / clarte;
+          if (passeGrain) passeGrain.uniforms.clarte.value = clarte;
           if (passeGrain) passeGrain.uniforms.t.value = reduit ? 0 : (maintenant / 1000) % 100;
           const effetsVoulus = effetsAmbianceC2(profilRef.current);
           if (postTraitement !== effetsVoulus) {
@@ -522,7 +534,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             for (const [mat, origine] of emissions) {
               if (postTraitement) mat.emissive.set(0xffb966);
               else mat.emissive.copy(origine.couleur);
-              mat.emissiveIntensity = postTraitement ? 1.4 : origine.intensite;
+              mat.emissiveIntensity = postTraitement ? ecl.halo.vitres : origine.intensite;
             }
             noterEffets(postTraitement);
             images = 0;
@@ -682,7 +694,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   const chiffres = scene ? chiffresLecteur(scene) : null;
   const versionTexte = t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee");
   return (
-    <div ref={hote} className={`planche-lecteur${telephone ? " est-telephone" : ""}${effets.split(" ").some((x) => x === "jour" || x === "crepuscule") ? " est-voile" : ""}`} role="dialog" aria-modal="true" aria-label={t("planche.lecteur.titre")} tabIndex={-1} data-planche-lecteur={scene ? "pret" : erreur ? "erreur" : "chargement"} data-planche-lecteur-version={version} data-planche-lecteur-effets={effets} data-planche-lecteur-mouvement={mouvementReduit ? "reduit" : "standard"} data-planche-lecteur-plan={scene ? plan + 1 : undefined}>
+    <div ref={hote} className={`planche-lecteur${telephone ? " est-telephone" : ""}${effets.split(" ").some((x) => ["jour", "crepuscule", "uniforme"].includes(x)) ? " est-voile" : ""}`} role="dialog" aria-modal="true" aria-label={t("planche.lecteur.titre")} tabIndex={-1} data-planche-lecteur={scene ? "pret" : erreur ? "erreur" : "chargement"} data-planche-lecteur-version={version} data-planche-lecteur-effets={effets} data-planche-lecteur-mouvement={mouvementReduit ? "reduit" : "standard"} data-planche-lecteur-plan={scene ? plan + 1 : undefined}>
       <div ref={couche} className="planche-lecteur-etiquettes" aria-hidden="true">
         {scene?.etiquettes.map((e) => (
           <div key={e.local} className="planche-lecteur-etiquette" style={{ display: "none" }} translate="no" data-planche-lecteur-etiquette={e.numero}>
@@ -722,8 +734,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       {scene && n > 0 && (
         <nav className="planche-lecteur-points" aria-label={t("planche.lecteur.plans")}>
           {scene.plans.map((x, i) => (
-            <button key={i} type="button" className={i === plan ? "est-courant" : undefined} aria-current={i === plan ? "step" : undefined} aria-label={t("planche.lecteur.aller", { n: String(i + 1), titre: titrePlanLecteur(x) })} onClick={() => aller(progressionDuPlan(scene, i))} data-planche-lecteur-point={i + 1}>
-              {!telephone && <span>{titrePlanLecteur(x)}</span>}
+            <button key={i} type="button" className={i === plan ? "est-courant" : undefined} aria-current={i === plan ? "step" : undefined} aria-label={t("planche.lecteur.aller", { n: String(i + 1), titre: nomDansLaListe(x) })} onClick={() => aller(progressionDuPlan(scene, i))} data-planche-lecteur-point={i + 1}>
+              {!telephone && <span>{nomDansLaListe(x)}</span>}
               <i />
             </button>
           ))}

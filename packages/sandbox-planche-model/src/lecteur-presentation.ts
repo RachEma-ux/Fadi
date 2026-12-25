@@ -165,7 +165,7 @@ export function versRepereGltf(v: Vec3): readonly [number, number, number] {
 /** Hauteur du soleil (degrés) à partir de laquelle le lecteur passe du ciel du soir au ciel de jour (P.118 bis). */
 export const HAUTEUR_SOLEIL_JOUR = 12;
 
-export type MomentLecteur = "neutre" | "nuit" | "crepuscule" | "jour";
+export type MomentLecteur = "neutre" | "nuit" | "crepuscule" | "jour" | "uniforme";
 
 /** Éclairage de la scène du lecteur : couleurs `0xRRGGBB` de la scène 3D, intensités Three.js. */
 export interface EclairageLecteur {
@@ -178,7 +178,29 @@ export interface EclairageLecteur {
   readonly exposition: number;
   /** Lumières chaudes posées dans les locaux (au plus `max`, intensité de chacune). */
   readonly lampes: { readonly max: number; readonly intensite: number };
+  /**
+   * Halo : force, seuil de clarté à partir duquel une surface rayonne, et lueur donnée aux vitrages. Le soir, les vitrages
+   * éclairés rayonnent ; de jour ils ne luisent pas, et seules les taches de soleil dépassent le seuil.
+   */
+  readonly halo: { readonly force: number; readonly seuil: number; readonly vitres: number };
 }
+const HALO_SOIR: EclairageLecteur["halo"] = { force: 0.55, seuil: 0.82, vitres: 1.4 };
+const HALO_JOUR: EclairageLecteur["halo"] = { force: 0.2, seuil: 1.6, vitres: 0 };
+
+/**
+ * Éclairage de la copie montrée sans la position du terrain, quand elle porte sa lumière calculée : un ciel de la même clarté
+ * partout, sans soleil, sans ombre portée ni lampe. Rien n'y dit l'heure, la saison ou le nord.
+ */
+export const eclairageUniforme = (environnement: boolean): EclairageLecteur => ({
+  moment: "uniforme",
+  ciel: environnement ? [{ position: 0, couleur: "#dbe3ea" }, { position: 1, couleur: "#dbe3ea" }] : null,
+  brume: null,
+  hemisphere: { ciel: 0xffffff, sol: 0xffffff, intensite: 0 },
+  soleil: { couleur: 0xffffff, intensite: 0 },
+  exposition: 1,
+  lampes: { max: 0, intensite: 0 },
+  halo: HALO_JOUR,
+});
 
 /** Direction vers le soleil du lecteur, dans le repère de la scène ; sans soleil de la vue, une direction fixe du dehors. */
 export function directionSoleilLecteur(environnement: boolean, soleil: Vec3 | null): readonly [number, number, number] {
@@ -195,7 +217,7 @@ export function directionSoleilLecteur(environnement: boolean, soleil: Vec3 | nu
  */
 export function eclairageLecteur(environnement: boolean, soleil: Vec3 | null): EclairageLecteur {
   if (!environnement)
-    return { moment: "neutre", ciel: null, brume: null, hemisphere: { ciel: 0xffffff, sol: 0x55524c, intensite: 1.5 }, soleil: { couleur: 0xffffff, intensite: 1.6 }, exposition: 1, lampes: { max: 0, intensite: 0 } };
+    return { moment: "neutre", ciel: null, brume: null, hemisphere: { ciel: 0xffffff, sol: 0x55524c, intensite: 1.5 }, soleil: { couleur: 0xffffff, intensite: 1.6 }, exposition: 1, lampes: { max: 0, intensite: 0 }, halo: HALO_SOIR };
   const n = soleil ? Math.hypot(soleil.x, soleil.y, soleil.z) : 0;
   const hauteur = soleil && n > 0 ? (Math.asin(Math.max(-1, Math.min(1, soleil.z / n))) * 180) / Math.PI : -90;
   const soir = [{ position: 0, couleur: "#1b2336" }, { position: 0.55, couleur: "#5a5470" }, { position: 0.8, couleur: "#c98a68" }, { position: 1, couleur: "#e8b588" }];
@@ -208,8 +230,9 @@ export function eclairageLecteur(environnement: boolean, soleil: Vec3 | null): E
       soleil: { couleur: 0xfff4e2, intensite: 2.6 },
       exposition: 1,
       lampes: { max: 0, intensite: 0 },
+      halo: HALO_JOUR,
     };
   if (hauteur > 0)
-    return { moment: "crepuscule", ciel: soir, brume: { couleur: 0x6a5f72, proche: 30, lointain: 160 }, hemisphere: { ciel: 0x8a90b8, sol: 0x3a3028, intensite: 0.9 }, soleil: { couleur: 0xffb27a, intensite: 2.0 }, exposition: 1.05, lampes: { max: 12, intensite: 4 } };
-  return { moment: "nuit", ciel: soir, brume: { couleur: 0x6a5f72, proche: 30, lointain: 160 }, hemisphere: { ciel: 0x8a90b8, sol: 0x3a3028, intensite: 0.9 }, soleil: { couleur: 0xffb27a, intensite: 0.6 }, exposition: 1.05, lampes: { max: 12, intensite: 4 } };
+    return { moment: "crepuscule", ciel: soir, brume: { couleur: 0x6a5f72, proche: 30, lointain: 160 }, hemisphere: { ciel: 0x8a90b8, sol: 0x3a3028, intensite: 0.9 }, soleil: { couleur: 0xffb27a, intensite: 2.0 }, exposition: 1.05, lampes: { max: 12, intensite: 4 }, halo: HALO_SOIR };
+  return { moment: "nuit", ciel: soir, brume: { couleur: 0x6a5f72, proche: 30, lointain: 160 }, hemisphere: { ciel: 0x8a90b8, sol: 0x3a3028, intensite: 0.9 }, soleil: { couleur: 0xffb27a, intensite: 0.6 }, exposition: 1.05, lampes: { max: 12, intensite: 4 }, halo: HALO_SOIR };
 }

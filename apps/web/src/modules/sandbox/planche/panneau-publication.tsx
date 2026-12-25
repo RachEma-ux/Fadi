@@ -175,7 +175,7 @@ export function PanneauPublication({
           raccourci={afficherRaccourci("Maj+M, G")}
         />
         <Ligne attr="scene" titre={t("planche.publication.scene")} valeur={scene ? t("planche.publication.scene.valeur", { complete: n(scene.complete), allegee: n(scene.allegee), taille: tailleLisible(scene.octets) }) : t("planche.publication.scene.attente")} />
-        <Ligne attr="lumiere" titre={t("planche.publication.lumiere")} valeur={t(`planche.publication.lumiere.${lumiere}`)} raccourci={afficherRaccourci("Maj+M, G")} />
+        <Ligne attr="lumiere" titre={t("planche.publication.lumiere")} valeur={`${t(`planche.publication.lumiere.${lumiere}`)}${sortie === "lien" && (lumiere === "oui" || lumiere === "prete") ? ` · ${t("planche.publication.lumiere.copie")}` : ""}`} raccourci={afficherRaccourci("Maj+M, G")} />
       </SectionPliable>
       <SectionPliable nom="publication-sortie" titre={t("planche.publication.sortie")} resume={resumeSortie}>
         <div role="radiogroup" aria-label={t("planche.publication.sortie")}>

@@ -66,6 +66,21 @@ export function eclairageDuCalcul(ecl: EclairageLecteur, vers: V3): EclairageCal
 export const eclairageDePresentation = (environnement: boolean, soleil: { readonly x: number; readonly y: number; readonly z: number } | null): EclairageCalcul | null =>
   eclairageDuCalcul(eclairageLecteur(environnement, soleil), directionSoleilLecteur(environnement, soleil));
 
+/**
+ * Éclairage de la copie montrée sans la position du terrain : un ciel uniforme, sans soleil. Le même pour tous les projets,
+ * et le même dans toutes les directions du plan : il ne dit rien du lieu, de la date ni du nord.
+ */
+export const CLE_CIEL_UNIFORME = "ciel-uniforme";
+export const CIEL_UNIFORME: EclairageCalcul = { cle: CLE_CIEL_UNIFORME, ciel: { haut: [1.7, 1.7, 1.7], bas: [0.35, 0.35, 0.35] }, soleil: null };
+
+/**
+ * À qui sert une lumière. `copie` : celle que gardera la copie sans position ; les objets lus d'une source géographique n'y
+ * sont pas, ils n'y font donc ni ombre ni place dans la carte.
+ */
+export type DestinationLumiere = "auteur" | "copie";
+const PLACES = { auteur: { champ: "lumiere", coordonnees: "TEXCOORD_1" }, copie: { champ: "lumiereSansPosition", coordonnees: "TEXCOORD_2" } } as const;
+const concerne = (d: DestinationLumiere, situe: boolean): boolean => d === "auteur" || !situe;
+
 const IDENTITE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 function matriceDe(n: Json): readonly number[] {
   if (n["matrix"]) return n["matrix"] as number[];
@@ -74,22 +89,23 @@ function matriceDe(n: Json): readonly number[] {
 }
 
 /** Nœuds qui posent un maillage, dans l'ordre de la scène, avec leur matrice. */
-function posesDe(json: Json): { readonly noeud: number; readonly matrice: readonly number[] }[] {
-  const noeuds = (json["nodes"] ?? []) as Json[], r: { noeud: number; matrice: readonly number[] }[] = [];
-  const visiter = (i: number, m: readonly number[]) => {
+function posesDe(json: Json): { readonly noeud: number; readonly matrice: readonly number[]; /** Lu d'une source géographique, ou posé dessous. */ readonly situe: boolean }[] {
+  const noeuds = (json["nodes"] ?? []) as Json[], r: { noeud: number; matrice: readonly number[]; situe: boolean }[] = [];
+  const visiter = (i: number, m: readonly number[], dessus: boolean) => {
     const n = noeuds[i]!, b = matriceDe(n);
     const w = Array.from({ length: 16 }, (_, k) => [0, 1, 2, 3].reduce((s, e) => s + m[4 * e + (k % 4)]! * b[4 * (k >> 2) + e]!, 0));
-    if (typeof n["mesh"] === "number") r.push({ noeud: i, matrice: w });
-    for (const c of (n["children"] ?? []) as number[]) visiter(c, w);
+    const situe = dessus || n["extras"]?.["situe"] === true;
+    if (typeof n["mesh"] === "number") r.push({ noeud: i, matrice: w, situe });
+    for (const c of (n["children"] ?? []) as number[]) visiter(c, w, situe);
   };
-  for (const c of (json["scenes"]?.[0]?.["nodes"] ?? []) as number[]) visiter(c, IDENTITE);
+  for (const c of (json["scenes"]?.[0]?.["nodes"] ?? []) as number[]) visiter(c, IDENTITE, false);
   return r;
 }
 
 /** Surfaces de la scène, une par primitive posée, dans le repère de la scène. */
-export function surfacesDeLumiere(s: GltfDecompose, moyennes: ScenePresentation["moyennes"]): SurfaceLumiere[] {
+export function surfacesDeLumiere(s: GltfDecompose, moyennes: ScenePresentation["moyennes"], destination: DestinationLumiere = "auteur"): SurfaceLumiere[] {
   const tableaux = lireAccesseurs(s), matieres = (s.json["materials"] ?? []) as Json[];
-  return posesDe(s.json).flatMap(({ noeud, matrice: m }) =>
+  return posesDe(s.json).filter((x) => concerne(destination, x.situe)).flatMap(({ noeud, matrice: m }) =>
     ((s.json["meshes"] as Json[])[(s.json["nodes"] as Json[])[noeud]!["mesh"] as number]!["primitives"] as Json[]).map((pr) => {
       const p = tableaux[pr["attributes"]["POSITION"] as number]!, positions = new Float64Array(p.length);
       for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) positions[i + k] = m[k]! * p[i]! + m[4 + k]! * p[i + 1]! + m[8 + k]! * p[i + 2]! + m[12 + k]!;
@@ -132,7 +148,7 @@ export function eclairementDuPixel(p: readonly number[] | Uint8ClampedArray, i: 
 export const echelleDeLumiere = (l: Pick<LumiereScene, "largeur" | "hauteur">): readonly [number, number] => [65535 / PAR_CASE / l.largeur, 65535 / PAR_CASE / l.hauteur];
 
 /** Écrit la lumière dans une scène : l'image, les coordonnées de chaque primitive posée, les expositions. */
-export function poserLumiere(s: GltfDecompose, c: CarteLumiere, image: ImageScene, cle: string): GltfDecompose {
+export function poserLumiere(s: GltfDecompose, c: CarteLumiere, image: ImageScene, cle: string, destination: DestinationLumiere = "auteur"): GltfDecompose {
   const json = structuredClone(s.json) as Json;
   const source = lireAccesseurs(s), anciens = s.json["accessors"] as Json[], vuesSource = (s.json["bufferViews"] ?? []) as Json[];
   const accesseurs: Json[] = [], vues: Json[] = [], morceaux: { readonly octets: Uint8Array; readonly debut: number }[] = [];
@@ -162,11 +178,12 @@ export function poserLumiere(s: GltfDecompose, c: CarteLumiere, image: ImageScen
   };
   let rang = 0;
   const maillages: Json[] = [];
-  for (const { noeud } of posesDe(s.json)) {
+  for (const { noeud, situe } of posesDe(s.json)) {
     const n = (json["nodes"] as Json[])[noeud]!, m = (s.json["meshes"] as Json[])[n["mesh"] as number]!;
     const primitives = (m["primitives"] as Json[]).map((pr) => {
-      const p = c.pieces[rang++]!;
       const attributs = pr["attributes"] as Record<string, number>;
+      if (!concerne(destination, situe)) return { ...pr, attributes: Object.fromEntries(Object.entries(attributs).map(([nom, i]) => [nom, reprendre(i)])), indices: reprendre(pr["indices"] as number) };
+      const p = c.pieces[rang++]!;
       // Sans couture ajoutée, les sommets d'origine servent tels quels ; un maillage posé plusieurs fois ne se répète pas.
       const nb = anciens[attributs["POSITION"]!]!["count"] as number;
       const uv = new Uint16Array(2 * (p.origine.length === nb ? nb : p.origine.length));
@@ -182,13 +199,13 @@ export function poserLumiere(s: GltfDecompose, c: CarteLumiere, image: ImageScen
           attributes[nom] = reprendre(i);
           continue;
         }
-        const k = composantesDe(i), t = source[i]!, r = new Float32Array(p.origine.length * k);
+        const k = composantesDe(i), t = source[i]!, r = new (t.constructor as new (n: number) => Tableau)(p.origine.length * k);
         p.origine.forEach((q, z) => {
           for (let e = 0; e < k; e++) r[k * z + e] = t[k * q + e]!;
         });
         attributes[nom] = ecrire(modele(i), r, k);
       }
-      attributes["TEXCOORD_1"] = ecrire({ componentType: 5123, normalized: true, type: "VEC2", target: 34962 }, uv, 2);
+      attributes[PLACES[destination].coordonnees] = ecrire({ componentType: 5123, normalized: true, type: "VEC2", target: 34962 }, uv, 2);
       const indices = pr["indices"] as number;
       return { ...pr, attributes, indices: entier ? reprendre(indices) : ecrire(modele(indices), p.indices, 1) };
     });
@@ -204,7 +221,7 @@ export function poserLumiere(s: GltfDecompose, c: CarteLumiere, image: ImageScen
   for (const x of morceaux) bin.set(x.octets, x.debut);
   Object.assign(json, { accessors: accesseurs, bufferViews: vues, meshes: maillages, images, buffers: [{ byteLength: longueur }] });
   const lumiere: LumiereScene = { cle, image: images.length - 1, largeur: c.largeur, hauteur: c.hauteur, expositions: c.expositions.map((x) => Math.round(x * 100) / 100) };
-  json["scenes"][0]["extras"]["fadi"]["lumiere"] = lumiere;
+  json["scenes"][0]["extras"]["fadi"][PLACES[destination].champ] = lumiere;
   return { json, bin };
 }
 

@@ -14380,9 +14380,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const scene = await scenePresentationDe(m);
     const r = reglagesPresentationDe(m);
     const ambiance = ambiancePubliee(r.ambiance);
-    // Le soleil publié et celui du calcul sont lus en même temps : la lumière va avec la présentation.
+    // Le soleil publié et celui du calcul sont lus en même temps : la lumière va avec la présentation. En ligne, la copie lue
+    // sans la position du terrain a la sienne, sous un ciel uniforme.
     const soleil = ambiance.environnement ? soleilDeLaVue() : null;
-    const { versions, issue } = lumierePieces.voulue ? await lumierePieces.eclairer("publication", scene, eclairageDePresentation(ambiance.environnement, soleil)) : { versions: scene, issue: null };
+    const { versions, issue } = lumierePieces.voulue ? await lumierePieces.eclairer("publication", scene, eclairageDePresentation(ambiance.environnement, soleil), sortiePub === "lien") : { versions: scene, issue: null };
     // Annuler pendant le calcul arrête la publication : rien ne part.
     if (issue === "annulee") return null;
     setIssueLumierePub(issue);

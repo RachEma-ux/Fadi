@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type PorteeWorker, brancher } from "../../../lib/calcul/protocole-worker";
 import type { DemandeWorker } from "../../../lib/calcul/hote-worker";
 import { calculerCarte } from "./lumiere-client";
-import { AvanceeLumiere, ReglageLumiere, eclairerOuGarder } from "./lumiere-pieces";
+import { AvanceeLumiere, ReglageLumiere, eclairerCopie, eclairerOuGarder } from "./lumiere-pieces";
 import { traitementsLumiere } from "./lumiere-traitements";
 
 /** Fil d'essai : les vrais traitements, sur le fil courant, avec copie des messages. */
@@ -76,6 +76,19 @@ describe("la présentation ne dépend jamais du calcul", () => {
   it("réussie : les versions éclairées", async () => {
     const versions = { complete: scene.complete, allegee: scene.allegee };
     expect(await eclairerOuGarder(scene, jour, {}, async () => versions)).toEqual({ versions, issue: "faite" });
+  });
+
+  it("copie sans la position : ciel uniforme par-dessus la lumière de l'auteur ; son échec garde celle de l'auteur et se dit", async () => {
+    const versions = { complete: scene.complete, allegee: scene.allegee }, faite = { versions, issue: "faite" as const };
+    const eclairer = vi.fn(async (s: ScenePresentation) => ({ complete: s.complete, allegee: s.allegee }));
+    expect(await eclairerCopie(scene, faite, {}, eclairer)).toEqual(faite);
+    expect(eclairer.mock.calls[0]!.slice(1)).toEqual([expect.objectContaining({ cle: "ciel-uniforme", soleil: null }), {}, "copie"]);
+    expect(await eclairerCopie(scene, faite, {}, echec("memoire"))).toEqual({ versions, issue: "copie" });
+    const arret = new AbortController();
+    arret.abort();
+    expect((await eclairerCopie(scene, faite, { signal: arret.signal }, echec("annulee"))).issue).toBe("annulee");
+    // De nuit, ou sans la lumière de l'auteur : rien à ajouter.
+    expect(await eclairerCopie(scene, { versions, issue: "nuit" }, {}, echec("jamais appelé"))).toEqual({ versions, issue: "nuit" });
   });
 });
 

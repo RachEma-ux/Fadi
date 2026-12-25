@@ -9,7 +9,7 @@ const SOURCE = readFileSync(new URL("./lecteur-presentation.tsx", import.meta.ur
 
 describe("P.118 bis — lecteur : éclairage selon le soleil, ombres coupées avec les étages", () => {
   it("plus de ciel du soir ni de soleil orangé codés en dur", () => {
-    expect(SOURCE).toContain("const ecl = eclairageLecteur(a.environnement, a.soleil);");
+    expect(SOURCE).toContain("const ecl = uniforme ? eclairageUniforme(a.environnement) : eclairageLecteur(a.environnement, a.soleil);");
     expect(SOURCE).not.toContain('addColorStop(0, "#1b2336")');
     expect(SOURCE).not.toContain("0xffb27a");
     expect(SOURCE).not.toContain("new THREE.HemisphereLight(0x8a90b8");

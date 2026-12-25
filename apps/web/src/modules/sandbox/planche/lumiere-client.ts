@@ -3,7 +3,7 @@
  * ni carte graphique ; puis écriture dans les deux versions de la scène. Le résultat ne dépend pas du nombre de fils.
  */
 import {
-  type CarteLumiere, type EclairageCalcul, type GltfDecompose, type ReglagesLumiere, type ScenePresentation, type SurfaceLumiere,
+  type CarteLumiere, type DestinationLumiere, type EclairageCalcul, type GltfDecompose, type ReglagesLumiere, type ScenePresentation, type SurfaceLumiere,
   pasDeLumiere, pixelsDeLumiere, poserLumiere, surfacesDeLumiere, vuesDeLumiere,
 } from "@parcours/sandbox-planche-model";
 import { HoteWorker } from "../../../lib/calcul/hote-worker";
@@ -78,15 +78,15 @@ async function imageDe(c: CarteLumiere) {
   return { octets: new Uint8Array(await blob.arrayBuffer()), type: "image/png" as const };
 }
 
-/** Les deux versions de la scène, éclairées. La version allégée n'est recalculée que si sa géométrie a été réduite. */
-export async function eclairerScene(s: ScenePresentation, e: EclairageCalcul, o: OptionsLumiere = {}): Promise<Pick<ScenePresentation, "complete" | "allegee">> {
+/** Les deux versions de la scène, éclairées pour leur auteur ou pour la copie sans la position du terrain. La version allégée n'est recalculée que si sa géométrie a été réduite. */
+export async function eclairerScene(s: ScenePresentation, e: EclairageCalcul, o: OptionsLumiere = {}, destination: DestinationLumiere = "auteur"): Promise<Pick<ScenePresentation, "complete" | "allegee">> {
   const calculer = async (x: GltfDecompose, avancer: (p: number) => void) => {
-    const surfaces = surfacesDeLumiere(x, s.moyennes);
+    const surfaces = surfacesDeLumiere(x, s.moyennes, destination);
     const carte = await calculerCarte(surfaces, { pas: pasDeLumiere(surfaces), rayons: RAYONS, rebonds: REBONDS, ciel: e.ciel, soleil: e.soleil, vues: vuesDeLumiere(x) }, { ...o, avancer });
     return { carte, image: await imageDe(carte) };
   };
   const reduite = s.rapport.trianglesAllegee !== s.rapport.trianglesComplete;
   const a = await calculer(s.complete, (p) => o.avancer?.(reduite ? p / 2 : p));
   const b = reduite ? await calculer(s.allegee, (p) => o.avancer?.(0.5 + p / 2)) : a;
-  return { complete: poserLumiere(s.complete, a.carte, a.image, e.cle), allegee: poserLumiere(s.allegee, b.carte, b.image, e.cle) };
+  return { complete: poserLumiere(s.complete, a.carte, a.image, e.cle, destination), allegee: poserLumiere(s.allegee, b.carte, b.image, e.cle, destination) };
 }

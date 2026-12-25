@@ -9,7 +9,7 @@ import { creerLocal } from "./locaux.js";
 import { poserMurs } from "./murs.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { accepterPlanDeVol, cameraALaProgression, planDeVolDe, proposerPlanDeVol } from "./plan-de-vol.js";
-import { chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf, versionLecteur } from "./lecteur-presentation.js";
+import { chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf, versionLecteur, eclairageLecteur, eclairageUniforme } from "./lecteur-presentation.js";
 import { preparerScenePresentation } from "./scene-presentation.js";
 import { v3 } from "./vecteur.js";
 
@@ -137,5 +137,13 @@ describe("recul sur écran étroit (390 px)", () => {
     const c = reculerCamera({ position: { x: 0, y: -10, z: 5 }, cible: { x: 0, y: 0, z: 1 } }, 2);
     expect(c.position).toEqual({ x: 0, y: -20, z: 9 });
     expect(c.cible).toEqual({ x: 0, y: 0, z: 1 });
+  });
+
+  it("halo : les vitrages ne luisent que le soir ; sous un ciel uniforme, ni soleil, ni lampe, ni dégradé", () => {
+    const jour = eclairageLecteur(true, { x: 0, y: -0.5, z: 0.87 }), soir = eclairageLecteur(true, { x: 1, y: 0, z: 0.05 });
+    expect([jour.halo.vitres, soir.halo.vitres, eclairageLecteur(true, null).halo.vitres]).toEqual([0, 1.4, 1.4]);
+    expect(jour.halo.seuil).toBeGreaterThan(soir.halo.seuil);
+    const u = eclairageUniforme(true);
+    expect([u.soleil.intensite, u.lampes.max, u.brume, new Set(u.ciel!.map((x) => x.couleur)).size, eclairageUniforme(false).ciel]).toEqual([0, 0, null, 1, null]);
   });
 });

@@ -8,7 +8,7 @@
  * - « Arrivée » : orbite au sud-ouest de la boîte du dessin ;
  * - « Approche de l'entrée » : vers la porte d'entrée, côté extérieur (une seule porte : elle ; plusieurs : à désigner) ;
  * - un plan par local fermé et nommé, niveau par niveau (altitude croissante), dans l'ordre des numéros ;
- * - « Passage au <niveau> » : plongée sur l'étage, à chaque changement de niveau ;
+ * - « Passage : <niveau> » : plongée sur l'étage, à chaque changement de niveau ;
  * - « Vue d'ensemble » : recul au sud-est.
  * Un local dont le contour n'est pas fermé et horizontal, ou sans nom, est **sauté** et listé avec son motif. Au-delà de
  * `AVERTISSEMENT_SCENES` plans, la présentation est signalée lourde sur téléphone (décision du 29.11.2026).

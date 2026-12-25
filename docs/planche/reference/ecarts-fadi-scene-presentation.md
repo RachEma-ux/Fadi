@@ -57,8 +57,14 @@ commande est propre à Fadi, hors catalogue (exclue nommément du contrôle du c
   l'éclairage ordinaire et le panneau dit pourquoi. Annuler pendant une publication ne publie rien.
 - **Couleur renvoyée réduite à 35 %** et **exposition par plan** : choix de rendu, pour qu'un mur coloré ne teinte pas la
   pièce et que la matière choisie reste reconnaissable. La clarté de deux plans ne se compare donc pas.
-- **Sans carte** : le .glb téléchargé, la lecture ouverte avant tout calcul, et la copie montrée sans la position du terrain,
-  qui ne reprend ni l'image ni sa clé, car elles suivent la direction du soleil.
+- **Halo et grain suivent l'exposition** de la pièce : le même grain partout, et un halo sur les seules taches de soleil. De
+  jour, les vitrages ne luisent plus ; la lueur orangée des maquettes p3a à p3c reste au soir.
+- **Copie montrée sans la position du terrain** : elle a sa propre lumière, celle d'un **ciel uniforme, sans soleil**, calculée
+  à la publication en ligne après celle de l'auteur (`lumiereSansPosition`, `TEXCOORD_2`). Le relief et les autres objets
+  situés n'y font pas d'ombre. Le serveur n'écrit que celle-ci dans la copie, jamais l'image au soleil ni sa clé : deux
+  soleils, deux nords ou deux reliefs donnent la même copie, octet pour octet (essai). Un échec de ce second calcul laisse
+  la première lumière, et le panneau le dit. De nuit, ni l'une ni l'autre n'est calculée.
+- **Sans carte** : le .glb téléchargé et la lecture ouverte avant tout calcul. Le fichier hors ligne porte celle de l'auteur.
 - **Face peinte avancée de 3 mm** devant l'ouvrage du même plan, dans la scène seulement : sans cela, les deux se
   mêlaient à l'écran. Le dessin ne change pas.
 - **Arrivée** : le bâtiment se cadre dans la place que laissent le titre et la colonne des plans (largeur utile au
