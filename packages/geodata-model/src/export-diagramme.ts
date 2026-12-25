@@ -18,6 +18,32 @@ export const FORMAT_SVG_DIAGRAMME = "fadi-diagramme-svg/1" as const;
 export const MENTION_FOND = { fr: "Fond non inclus", en: "Basemap not included" } as const;
 /** Feuille avec terrain : la teinte d'altitude est une image, elle n'est pas exportée non plus. */
 export const MENTION_ALTITUDE = { fr: "Teinte d'altitude non incluse", en: "Elevation tint not included" } as const;
+export type LangueExport = "fr" | "en";
+/** Mots de Fadi écrits sur une feuille, dans une seule langue ; noms, crédits et licences des données ne sont pas traduits. */
+const MOTS = {
+  fr: {
+    situation: "Situation", topographie: "Topographie et courbes", superposition: "Superposition",
+    echelle: "Nord en haut · échelle locale approximative", contour: "Contour de la zone", sommets: "Sommets de la zone",
+    maitresses: "Courbes maîtresses", courbes: "Courbes de niveau", revision: (n: number) => `Révision de la zone ${n} · Mercator`,
+    pas: (pas: string, equidistance: string) => `Pas du terrain ${pas} m / Équidistance ${equidistance} m`,
+    lacunes: "Lacunes du terrain non évaluées", annotations: (n: number) => `Annotations non incluses : ${n}`, credit: " : ",
+    description: "Diagramme orienté au nord. Échelle locale approximative.",
+  },
+  en: {
+    situation: "Location", topographie: "Topography and contours", superposition: "Overlay",
+    echelle: "North up · approximate local scale", contour: "Study area boundary", sommets: "Area vertices",
+    maitresses: "Index contours", courbes: "Contour lines", revision: (n: number) => `Area revision ${n} · Mercator`,
+    pas: (pas: string, equidistance: string) => `Terrain resolution ${pas} m / Contour interval ${equidistance} m`,
+    lacunes: "Terrain gaps not assessed", annotations: (n: number) => `Annotations not included: ${n}`, credit: ": ",
+    description: "Diagram oriented to the north. Approximate local scale.",
+  },
+} as const;
+const decimales = (v: string, langue: LangueExport) => (langue === "en" ? v.replace(",", ".") : v.replace(".", ","));
+/** Entrées de légende écrites par Fadi (jamais les catégories de la source). */
+function libelleLegende(s: string, langue: LangueExport): string {
+  if (langue === "fr") return s;
+  return s === "Valeur absente" ? "Missing value" : s === "Catégorie non évaluée" ? "Category not assessed" : s.replace(/^Autres catégories : (\d+)$/, "Other categories: $1");
+}
 /** Borne du volume dessiné (coordonnées écrites), au-delà l'export est refusé avec son motif. */
 export const POINTS_MAX_EXPORT = 400_000;
 
@@ -60,7 +86,10 @@ export interface ReliefExport {
   readonly equidistance: number;
   readonly courbes: readonly { readonly altitude: number; readonly maitresse: boolean; readonly geometrie: GeometrieExport }[];
   readonly titre: string;
+  /** Source, attribution et licence, puis référence verticale déclarée : tels que la source les donne. */
   readonly credits: readonly string[];
+  /** Pas du terrain, en mètres. */
+  readonly pas: number;
 }
 
 /** Feuille L04 enregistrée : gabarit, orientation, place de la légende et relief éventuel. */
@@ -69,6 +98,8 @@ export interface FeuilleExport {
   readonly orientation: FeuillePlan["orientation"];
   readonly legende: FeuillePlan["legende"];
   readonly relief: ReliefExport | null;
+  /** Langue des mots de Fadi : celle de la personne qui exporte. */
+  readonly langue: LangueExport;
   /** Annotations du diagramme : elles ne sont pas exportées, leur nombre est écrit sur la feuille. */
   readonly annotations: number;
 }
@@ -117,6 +148,8 @@ export interface LigneCartouche {
   readonly x?: number;
   /** Échantillon de ligne à la place de la pastille carrée : épaisseur. */
   readonly trait?: number;
+  /** Pastille ronde : la couche est faite de points. */
+  readonly rond?: true;
 }
 
 /** Page d'une feuille, en unités du plan : le carré du plan reste à (0, 0) – (220, 220). */
@@ -130,7 +163,7 @@ export interface PageFeuille {
 }
 
 export interface PlanDiagramme {
-  readonly feuille?: PageFeuille;
+  readonly feuille?: PageFeuille & { readonly langue: LangueExport };
   readonly largeur: 220;
   readonly hauteur: number;
   readonly cadre: CadreDiagramme;
@@ -238,12 +271,12 @@ const MARGE_MM = 12;
 /** Côté du plan le plus petit admis sur une feuille ; en dessous, la légende ne tient pas et l'export est refusé. */
 export const COTE_PLAN_MIN_MM = 90;
 /** Sous le plan : barre d'échelle et nord. */
-const BAS_PLAN = 12;
+const BAS_PLAN = 14;
 const ECART_MM = 6;
 const PAS_LIGNE_MM = 4.2;
 const LARGEUR_COLONNE_MM = 80;
 
-type EntreeCartouche = Pick<LigneCartouche, "nature" | "texte" | "pastille" | "retrait" | "trait">;
+type EntreeCartouche = Pick<LigneCartouche, "nature" | "texte" | "pastille" | "retrait" | "trait" | "rond">;
 
 /** Place le plan et sa légende sur la page A4 ; `null` si la légende ne tient pas (rien n'est coupé). */
 function mettreEnPage(f: FeuilleExport, titre: string, entrees: readonly EntreeCartouche[]): { page: PageFeuille; lignes: LigneCartouche[] } | null {
@@ -254,7 +287,7 @@ function mettreEnPage(f: FeuilleExport, titre: string, entrees: readonly EntreeC
   const caracteres = (largeur: number, taille: number) => Math.max(8, Math.floor(largeur / (taille * 0.56)));
   const enTete = [
     ...couperTexte(titre, caracteres(W, 5)).map((texte) => ({ texte, taille: 5 })),
-    { texte: gabaritsPlan.find((g) => g.id === f.gabarit)!.titre, taille: 3.5 },
+    { texte: MOTS[f.langue][f.gabarit], taille: 3.5 },
   ];
   const haut = MARGE_MM + enTete.reduce((h, l) => h + l.taille + 1.5, 0) + 2;
   const H = hauteurMm - MARGE_MM - haut;
@@ -299,17 +332,17 @@ function mettreEnPage(f: FeuilleExport, titre: string, entrees: readonly EntreeC
     lignes.push({
       nature: l.nature, texte: l.texte, pastille: l.pastille, retrait: r4(l.decalage / u), taille: r4(l.taille / u),
       x: enX(x + colonne * (largeurColonne + ECART_MM)), y: enY(y + (i % rangees) * PAS_LIGNE_MM + l.taille),
-      ...(l.trait && l.pastille ? { trait: r4(l.trait) } : {}),
+      ...(l.trait && l.pastille ? { trait: r4(l.trait) } : {}), ...(l.rond && l.pastille ? { rond: true as const } : {}),
     });
   });
   return { page: { x: enX(0), y: enY(0), largeur: r4(largeurMm / u), hauteur: r4(hauteurMm / u), largeurMm, hauteurMm }, lignes };
 }
 
 /** Courbes de niveau, sous les calques : lignes ordinaires, puis maîtresses avec leur altitude (comme à l'écran). */
-function groupesRelief(relief: ReliefExport, projeter: (lon: number, lat: number) => Point, compte: { n: number }): GroupeExport[] {
+function groupesRelief(relief: ReliefExport, langue: LangueExport, projeter: (lon: number, lat: number) => Point, compte: { n: number }): GroupeExport[] {
   const groupe = (maitresse: boolean): GroupeExport => ({
     id: maitresse ? "terrain-maitresses" : "terrain-courbes", coucheId: null, versionId: null,
-    titre: maitresse ? "Courbes maîtresses" : "Courbes de niveau", opacite: 0.9,
+    titre: maitresse ? MOTS[langue].maitresses : MOTS[langue].courbes, opacite: 0.9,
     elements: relief.courbes.filter((c) => c.maitresse === maitresse).flatMap((c) => {
       const lignes = elementsDe(c.geometrie, projeter, BRUN_COURBES, compte)
         .flatMap((e) => (e.genre === "ligne" ? [{ ...e, epaisseur: maitresse ? 1.6 : 0.6 }] : []));
@@ -317,7 +350,7 @@ function groupesRelief(relief: ReliefExport, projeter: (lon: number, lat: number
       const cotes = lignes.flatMap((e): ElementExport[] => {
         const longueur = e.points.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - e.points[i]![0], p[1] - e.points[i]![1]), 0);
         const milieu = e.points[Math.floor(e.points.length / 2)]!;
-        return longueur < 40 ? [] : [{ genre: "texte", x: milieu[0], y: milieu[1], texte: `${String(c.altitude).replace(".", ",")} m`, taille: 5, couleur: BRUN_COURBES }];
+        return longueur < 40 ? [] : [{ genre: "texte", x: milieu[0], y: milieu[1], texte: `${decimales(String(c.altitude), langue)} m`, taille: 5, couleur: BRUN_COURBES }];
       });
       return [...lignes, ...cotes];
     }),
@@ -343,15 +376,17 @@ export function composerPlanDiagramme(d: DemandePlanDiagramme): ResultatPlanDiag
   }
   const relief = d.calqueSeul === null ? d.feuille?.relief ?? null : null;
   if (d.feuille && !gabaritsPlan.some((g) => g.id === d.feuille!.gabarit && g.relief === (d.feuille!.relief !== null))) return { ok: false, motif: "entree" };
-  if (relief && (!ID.test(relief.versionId) || !(relief.equidistance > 0) || !texteValide(relief.titre, 300) || !relief.courbes.every((c) => Number.isFinite(c.altitude)) ||
+  if (relief && (!ID.test(relief.versionId) || !(relief.equidistance > 0) || !(relief.pas > 0) || !texteValide(relief.titre, 300) || !relief.courbes.every((c) => Number.isFinite(c.altitude)) ||
     !relief.credits.every((c) => texteValide(c, 700)))) return { ok: false, motif: "entree" };
   const calques = d.calqueSeul === null ? d.calques : d.calques.filter((c) => c.coucheId === d.calqueSeul);
   if (d.calqueSeul !== null && calques.length !== 1) return { ok: false, motif: "calque" };
   const projection = projectionDiagramme(d.zone.geometrie);
   if (!projection) return { ok: false, motif: "zone" };
   const compte = { n: 0 };
+  const langue = d.feuille?.langue ?? "fr";
+  const mots = MOTS[langue];
   const groupes: GroupeExport[] = [
-    ...(relief ? groupesRelief(relief, projection.projeter, compte) : []),
+    ...(relief ? groupesRelief(relief, langue, projection.projeter, compte) : []),
     ...calques.map((c) => ({
       id: `calque-${c.coucheId}`, coucheId: c.coucheId, versionId: c.versionId, titre: c.titre, opacite: c.opacite,
       elements: c.objets.flatMap((o) => elementsDe(o.geometrie, projection.projeter, o.couleur, compte)),
@@ -367,43 +402,63 @@ export function composerPlanDiagramme(d: DemandePlanDiagramme): ResultatPlanDiag
         : zone.flatMap((e) => e.genre === "surface"
           ? e.anneaux.flatMap((a) => a.slice(0, -1).map((p) => ({ genre: "point" as const, x: p[0], y: p[1], remplissage: "#ffe7b6", trait: "#913e13", rayon: 2 })))
           : []);
-      groupes.push({ id: `zone-${t.type}`, coucheId: null, versionId: null, titre: t.type === "contour" ? "Contour de la zone" : "Sommets de la zone", opacite: t.opacite, elements });
+      groupes.push({ id: `zone-${t.type}`, coucheId: null, versionId: null, titre: t.type === "contour" ? mots.contour : mots.sommets, opacite: t.opacite, elements });
     }
   }
   if (compte.n > POINTS_MAX_EXPORT) return { ok: false, motif: "volume" };
 
   // Cartouche : échelle et nord, légende, attributions, mention du fond.
   const entrees: EntreeCartouche[] = [];
-  const entree = (nature: LigneCartouche["nature"], texte: string, pastille: string | null = null, retrait = 0, trait?: number) =>
-    entrees.push({ nature, texte, pastille, retrait, ...(trait ? { trait } : {}) });
-  entree("echelle", `Nord en haut · échelle locale approximative ≈ ${libelleDistance(projection.barreMetres)}`);
+  type Signe = Pick<LigneCartouche, "trait" | "rond">;
+  const entree = (nature: LigneCartouche["nature"], texte: string, pastille: string | null = null, retrait = 0, signe: Signe = {}) =>
+    entrees.push({ nature, texte, pastille, retrait, ...signe });
+  // Sur une feuille, le signe suit la géométrie dessinée : trait pour des lignes, rond pour des points, sinon carré.
+  const signe = (c: CalqueExport, couleur: string): Signe => {
+    if (!d.feuille) return {};
+    const memeCouleur = c.objets.filter((o) => o.couleur === couleur);
+    const types = (memeCouleur.length ? memeCouleur : c.objets).map((o) => o.geometrie.type);
+    if (!types.length) return {};
+    return types.every((t) => t.endsWith("LineString")) ? { trait: 1.5 } : types.every((t) => t.endsWith("Point")) ? { rond: true } : {};
+  };
+  // Feuille : la longueur est écrite sous la barre elle-même.
+  entree("echelle", d.feuille ? mots.echelle : `${mots.echelle} ≈ ${libelleDistance(projection.barreMetres)}`);
   if (d.feuille && d.calqueSeul === null) for (const t of d.traces) {
-    if (t.visible) entree("legende", t.type === "contour" ? "Contour de la zone" : "Sommets de la zone", t.type === "contour" ? "#88cbc0" : "#ffe7b6");
+    if (!t.visible) continue;
+    if (t.type === "contour") entree("legende", mots.contour, "#88cbc0"); else entree("legende", mots.sommets, "#ffe7b6", 0, { rond: true });
   }
   for (const c of [...calques].reverse()) {
-    entree("legende", c.titre, c.legende.length === 1 ? c.legende[0]!.couleur : null);
-    if (c.legende.length > 1) for (const e of c.legende) entree("legende", e.libelle, e.couleur, 8);
+    const seule = c.legende.length === 1 ? c.legende[0]!.couleur : null;
+    entree("legende", c.titre, seule, 0, seule ? signe(c, seule) : {});
+    if (c.legende.length > 1) for (const e of c.legende) entree("legende", libelleLegende(e.libelle, langue), e.couleur, 8, signe(c, e.couleur));
   }
   if (relief) {
     entree("legende", relief.titre);
-    entree("legende", "Courbes maîtresses", BRUN_COURBES, 8, 1.6);
-    entree("legende", "Courbes de niveau", BRUN_COURBES, 8, 0.6);
+    entree("legende", mots.maitresses, BRUN_COURBES, 8, { trait: 1.6 });
+    entree("legende", mots.courbes, BRUN_COURBES, 8, { trait: 0.6 });
   }
-  if (d.feuille) entree("attribution", `Révision de la zone ${d.zone.revision} · Mercator`);
-  for (const c of calques) entree("attribution", `${c.titre} : ${c.attribution} · ${c.licence}`);
-  for (const c of relief?.credits ?? []) entree("attribution", c);
-  entree("fond", `${MENTION_FOND.fr} · ${MENTION_FOND.en}`);
-  if (relief) entree("fond", `${MENTION_ALTITUDE.fr} · ${MENTION_ALTITUDE.en}`);
-  if (d.feuille?.annotations) entree("fond", `Annotations non incluses : ${d.feuille.annotations}`);
+  if (d.feuille) entree("attribution", mots.revision(d.zone.revision));
+  for (const c of calques) entree("attribution", `${c.titre}${mots.credit}${c.attribution} · ${c.licence}`);
+  if (relief) {
+    for (const c of relief.credits) entree("attribution", c);
+    const nombre = (n: number) => decimales(String(Math.round(n * 1000) / 1000), langue);
+    entree("attribution", mots.pas(nombre(relief.pas), nombre(relief.equidistance)));
+    entree("attribution", mots.lacunes);
+  }
+  entree("fond", d.feuille ? MENTION_FOND[langue] : `${MENTION_FOND.fr} · ${MENTION_FOND.en}`);
+  if (relief) entree("fond", MENTION_ALTITUDE[langue]);
+  if (d.feuille?.annotations) entree("fond", mots.annotations(d.feuille.annotations));
 
   let cartouche: LigneCartouche[] = [];
   let y = 234;
-  let page: PageFeuille | undefined;
+  let page: PlanDiagramme["feuille"];
   if (d.feuille) {
     const mise = mettreEnPage(d.feuille, d.diagramme.nom, entrees);
     if (!mise) return { ok: false, motif: "legende" };
     cartouche = mise.lignes;
-    page = mise.page;
+    page = { ...mise.page, langue };
+    // Longueur de la barre, centrée dessous (chiffres : 0,53 cadratin en moyenne).
+    const longueur = `≈ ${decimales(libelleDistance(projection.barreMetres), langue)}`;
+    cartouche = [{ nature: "echelle", texte: longueur, x: r4(35 - longueur.length * 6 * 0.265), y: 232.5, taille: 6, pastille: null, retrait: 0 }, ...mise.lignes];
   } else for (const e of entrees) {
     const taille = e.nature === "echelle" || (e.nature === "legende" && !e.retrait) ? 8 : 7;
     let pastille = e.pastille;
@@ -420,7 +475,7 @@ export function composerPlanDiagramme(d: DemandePlanDiagramme): ResultatPlanDiag
     calques: calques.map((c) => ({ coucheId: c.coucheId, versionId: c.versionId, licence: c.licence, attribution: c.attribution })),
     fond: { inclus: false, mention: MENTION_FOND },
     ...(d.feuille ? { feuille: {
-      gabarit: d.feuille.gabarit, orientation: d.feuille.orientation, legende: d.feuille.legende, format: "A4", annotationsNonIncluses: d.feuille.annotations,
+      gabarit: d.feuille.gabarit, orientation: d.feuille.orientation, legende: d.feuille.legende, langue, format: "A4", annotationsNonIncluses: d.feuille.annotations,
       terrain: relief && { versionId: relief.versionId, equidistance: relief.equidistance, teinteAltitude: { inclus: false, mention: MENTION_ALTITUDE } },
     } } : {}),
     echelle: { barreUnites: 50, barreMetres: projection.barreMetres, nature: "approximative" },
@@ -459,13 +514,14 @@ export function svgDiagramme(p: PlanDiagramme): string {
       const bout = r4(x + l.taille * 2.5);
       return `<path d="M${x} ${r4(l.y - l.taille / 3)}H${bout}" stroke="${l.pastille}" stroke-width="${l.trait}"/><text x="${r4(bout + l.taille / 2)}" y="${l.y}" font-size="${l.taille}">${xml(l.texte)}</text>`;
     }
-    const pastille = l.pastille ? `<rect x="${x}" y="${r4(l.y - l.taille + 1)}" width="${r4(l.taille - 1)}" height="${r4(l.taille - 1)}" fill="${l.pastille}"/>` : "";
+    const pastille = l.pastille && l.rond ? `<circle cx="${r4(x + (l.taille - 1) / 2)}" cy="${r4(l.y - (l.taille - 1) / 2)}" r="${r4((l.taille - 1) / 2)}" fill="${l.pastille}" stroke="#22383e" stroke-width="0.5"/>`
+      : l.pastille ? `<rect x="${x}" y="${r4(l.y - l.taille + 1)}" width="${r4(l.taille - 1)}" height="${r4(l.taille - 1)}" fill="${l.pastille}"/>` : "";
     return `${pastille}<text x="${l.pastille ? r4(x + l.taille + 2) : x}" y="${l.y}" font-size="${l.taille}">${xml(l.texte)}</text>`;
   }).join("");
   const f = p.feuille;
-  const vue = f ? `viewBox="${f.x} ${f.y} ${f.largeur} ${f.hauteur}" width="${f.largeurMm}mm" height="${f.hauteurMm}mm"` : `viewBox="0 0 ${p.largeur} ${p.hauteur}"`;
+  const vue = f ? `viewBox="${f.x} ${f.y} ${f.largeur} ${f.hauteur}" width="${f.largeurMm}mm" height="${f.hauteurMm}mm" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif"` : `viewBox="0 0 ${p.largeur} ${p.hauteur}"`;
   return `<svg xmlns="http://www.w3.org/2000/svg" ${vue} role="img" aria-labelledby="titre description">
-<title id="titre">${xml(p.titre)}</title><desc id="description">Diagramme orienté au nord. Échelle locale approximative. ${MENTION_FOND.fr}. ${MENTION_FOND.en}.</desc>
+<title id="titre">${xml(p.titre)}</title><desc id="description">${f ? `${MOTS[f.langue].description} ${MENTION_FOND[f.langue]}.` : `${MOTS.fr.description} ${MENTION_FOND.fr}. ${MENTION_FOND.en}.`}</desc>
 <metadata>${xml(JSON.stringify(p.metadonnees))}</metadata>
 <defs><clipPath id="cadre">${masqueSvg(p.cadre)}</clipPath></defs>
 ${f ? `<rect id="feuille" x="${f.x}" y="${f.y}" width="${f.largeur}" height="${f.hauteur}" fill="#ffffff"/>\n` : ""}<g id="plan" clip-path="url(#cadre)">
@@ -527,7 +583,7 @@ export function pdfDiagramme(p: PlanDiagramme): Uint8Array {
         l.push(etat(g.opacite * e.opaciteRemplissage), `${rvb(e.remplissage)} rg`, e.anneaux.map((a) => trace(a, true)).join(" ") + " f*");
         l.push(etat(g.opacite), `${rvb(e.trait)} RG`, e.anneaux.map((a) => trace(a, true)).join(" ") + " S");
       } else if (e.genre === "ligne") {
-        l.push(etat(g.opacite), `${rvb(e.trait)} RG`, `${e.epaisseur ? nb(e.epaisseur * echelle * PT) : 1} w`, trace(e.points, false) + " S", "0.5 w");
+        l.push(etat(g.opacite), `${rvb(e.trait)} RG`, `${e.epaisseur || page ? nb((e.epaisseur ?? 1.5) * echelle * PT) : 1} w`, trace(e.points, false) + " S", "0.5 w");
       } else if (e.genre === "texte") {
         // Cote centrée (chiffres Helvetica : 0,53 cadratin en moyenne) sur un liseré blanc, comme en SVG.
         const cote = `BT /F1 ${nb(e.taille * echelle * PT)} Tf ${X(e.x - e.texte.length * e.taille * 0.265)} ${Y(e.y)} Td (${winAnsi(e.texte)}) Tj ET`;
@@ -552,7 +608,11 @@ export function pdfDiagramme(p: PlanDiagramme): Uint8Array {
       l.push(`BT /F1 ${nb(c.taille * echelle * PT)} Tf ${X(bout + c.taille / 2)} ${Y(c.y)} Td (${winAnsi(c.texte)}) Tj ET`);
       continue;
     }
-    if (c.pastille) l.push(`${rvb(c.pastille)} rg ${X(x)} ${Y(c.y)} ${nb((c.taille - 1) * echelle * PT)} ${nb((c.taille - 1) * echelle * PT)} re f 0.133 0.22 0.243 rg`);
+    if (c.pastille && c.rond) {
+      const rayon = (c.taille - 1) / 2;
+      const pts = Array.from({ length: 24 }, (_, i) => [x + rayon + rayon * Math.cos((i * Math.PI) / 12), c.y - rayon + rayon * Math.sin((i * Math.PI) / 12)] as const);
+      l.push(`${rvb(c.pastille)} rg ${trace(pts, true)} B 0.133 0.22 0.243 rg`);
+    } else if (c.pastille) l.push(`${rvb(c.pastille)} rg ${X(x)} ${Y(c.y)} ${nb((c.taille - 1) * echelle * PT)} ${nb((c.taille - 1) * echelle * PT)} re f 0.133 0.22 0.243 rg`);
     l.push(`BT /F1 ${nb(c.taille * echelle * PT)} Tf ${X(c.pastille ? x + c.taille + 2 : x)} ${Y(c.y)} Td (${winAnsi(c.texte)}) Tj ET`);
   }
   const flux = l.join("\n");
@@ -563,7 +623,7 @@ export function pdfDiagramme(p: PlanDiagramme): Uint8Array {
     `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${nb(largeurMm * PT)} ${nb(hauteurMm * PT)}] /Resources << /Font << /F1 5 0 R >> /ExtGState << ${gs} >> >> /Contents 4 0 R >>`,
     `<< /Length ${flux.length} >>\nstream\n${flux}\nendstream`,
     `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>`,
-    `<< /Title (${winAnsi(p.titre)}) /Subject (${winAnsi(`${MENTION_FOND.fr} - ${MENTION_FOND.en}`)}) /Producer (Fadi - GeoData) >>`,
+    `<< /Title (${winAnsi(p.titre)}) /Subject (${winAnsi(page ? MENTION_FOND[page.langue] : `${MENTION_FOND.fr} - ${MENTION_FOND.en}`)}) /Producer (Fadi - GeoData) >>`,
   ];
   let doc = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n";
   const decalages: number[] = [];
@@ -637,7 +697,7 @@ export function dxfDiagramme(p: PlanDiagramme): string {
   });
   for (const nom of CALQUES_FIXES) calques.set(nom, 7);
   if (p.feuille) calques.set("FEUILLE", 7);
-  g(999, `Fadi GeoData ${FORMAT_SVG_DIAGRAMME.replace("svg", "dxf")} - ${MENTION_FOND.fr} - ${MENTION_FOND.en} - unites : metres, echelle locale approximative`);
+  g(999, `Fadi GeoData ${FORMAT_SVG_DIAGRAMME.replace("svg", "dxf")} - ${p.feuille ? MENTION_FOND[p.feuille.langue] : `${MENTION_FOND.fr} - ${MENTION_FOND.en}`} - unites : metres, echelle locale approximative`);
   g(0, "SECTION"); g(2, "HEADER"); g(9, "$ACADVER"); g(1, "AC1009"); g(0, "ENDSEC");
   g(0, "SECTION"); g(2, "TABLES"); g(0, "TABLE"); g(2, "LAYER"); g(70, calques.size);
   for (const [nom, c] of calques) { g(0, "LAYER"); g(2, nom); g(70, 0); g(62, c); g(6, "CONTINUOUS"); }
@@ -666,7 +726,16 @@ export function dxfDiagramme(p: PlanDiagramme): string {
     polyligne("FEUILLE", [[x, y], [x + largeur, y], [x + largeur, y + hauteur], [x, y + hauteur], [x, y]], true, "#000000");
   }
   p.cartouche.forEach((c) => {
-    g(0, "TEXT"); g(8, c.nature === "attribution" || c.nature === "fond" ? "ATTRIBUTION" : "LEGENDE"); g(10, X((c.x ?? 10) + c.retrait)); g(20, Y(c.y)); g(30, 0); g(40, nb(c.taille * m)); g(1, texteDxf(c.texte));
+    let x = (c.x ?? 10) + c.retrait;
+    // Feuille : les signes de la légende sont dessinés, comme en SVG et en PDF.
+    if (p.feuille && c.pastille) {
+      const cote = c.taille - 1, bout = x + (c.trait ? c.taille * 2.5 : cote);
+      if (c.trait) polyligne("LEGENDE", [[x, c.y - c.taille / 3], [bout, c.y - c.taille / 3]], false, c.pastille);
+      else if (c.rond) { g(0, "CIRCLE"); g(8, "LEGENDE"); g(62, aciProche(c.pastille)); g(10, X(x + cote / 2)); g(20, Y(c.y - cote / 2)); g(30, 0); g(40, nb(cote / 2 * m)); }
+      else polyligne("LEGENDE", [[x, c.y], [bout, c.y], [bout, c.y - cote], [x, c.y - cote], [x, c.y]], true, c.pastille);
+      x = bout + c.taille / 2;
+    }
+    g(0, "TEXT"); g(8, c.nature === "attribution" || c.nature === "fond" ? "ATTRIBUTION" : "LEGENDE"); g(10, X(x)); g(20, Y(c.y)); g(30, 0); g(40, nb(c.taille * m)); g(1, texteDxf(c.texte));
   });
   g(0, "ENDSEC"); g(0, "EOF");
   return out.join("\n") + "\n";

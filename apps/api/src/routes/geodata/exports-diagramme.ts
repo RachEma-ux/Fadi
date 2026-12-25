@@ -38,7 +38,7 @@ const DUREE_MS = 30 * 24 * 3_600_000;
 export const OBJETS_MAX_EXPORT = 5000;
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
 const demande = z.discriminatedUnion("format", [
-  z.strictObject({ format: z.enum(FORMATS_EXPORT_DIAGRAMME), calque: identifiant.nullable().optional() }),
+  z.strictObject({ format: z.enum(FORMATS_EXPORT_DIAGRAMME), calque: identifiant.nullable().optional(), langue: z.enum(["fr", "en"]).optional() }),
   z.strictObject({ format: z.literal("glb"), espacementM: z.number().nonnegative() }),
 ]);
 type DemandeExport = z.infer<typeof demande>;
@@ -105,15 +105,12 @@ function composer(e: Lecture): Verdict {
 /** Crédits du terrain d'une feuille, comme à l'écran (`CreditsPlan`). */
 export function reliefExport(s: Pick<SourceTerrain, "id" | "titre" | "produit" | "niveau" | "etiquette" | "attribution" | "licence" | "pas" | "referenceVerticale">,
   equidistance: number, courbes: ReliefExport["courbes"]): ReliefExport {
-  const nombre = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
   return {
-    versionId: s.id, equidistance, courbes, titre: `${s.produit} / ${s.niveau}`,
+    versionId: s.id, equidistance, courbes, pas: s.pas, titre: `${s.produit} / ${s.niveau}`,
     credits: [
       ...(s.etiquette ? [s.etiquette] : []),
       `${s.titre} / ${s.id} / ${s.attribution} / ${s.licence.nom}`,
-      `Pas du terrain ${nombre(s.pas)} m / Équidistance ${nombre(equidistance)} m`,
       ...(s.referenceVerticale.statut === "declaree" ? [s.referenceVerticale.libelle] : []),
-      "Lacunes du terrain non évaluées",
     ],
   };
 }
@@ -246,7 +243,7 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, requet
   const demande: DemandePlanDiagramme = {
     diagramme: { id, revision: numero, nom: lu.nom }, zone: { id: lu.zoneId, revision: lu.revisionZone, geometrie: zoneGeometrie },
     cadre: lu.mode ?? "rectangle", traces: lu.traces as never, calques, decisionExportId: exportId, calqueSeul: calque,
-    ...(feuille ? { feuille: { gabarit: feuille.gabarit, orientation: feuille.orientation, legende: feuille.legende, relief, annotations: lu.annotations?.length ?? 0 } } : {}),
+    ...(feuille ? { feuille: { gabarit: feuille.gabarit, orientation: feuille.orientation, legende: feuille.legende, relief, langue: requete.langue ?? "fr", annotations: lu.annotations?.length ?? 0 } } : {}),
   };
   return { etat: "entrees", format: requete.format, demande, calques, attributions, nom: lu.nom };
 }
@@ -345,7 +342,10 @@ exportsDiagrammeRouter.get("/diagrammes/exports/:exportId/fichier", debitRemises
   if (resultat.statut === 410) return erreur(res, 410, "export_expire", "Export expiré : relancez l'export.");
   const { l, e } = resultat;
   // Composition et encodage hors transaction : les verrous de lecture sont déjà relâchés.
-  const v = composer(l);
+  let v = composer(l);
+  // La langue de la feuille n'est pas rangée avec le verdict : l'empreinte désigne la version française ou anglaise.
+  if (v.etat === "autorise" && v.empreinte !== e.empreinte && l.etat === "entrees" && l.demande.feuille)
+    v = composer({ ...l, demande: { ...l.demande, feuille: { ...l.demande.feuille, langue: "en" } } });
   // Droits, styles et objets d'une version publiée sont figés (geodata_version_immuable) : un verdict autorisé ne peut
   // changer à la remise que par un retrait, une zone révisée ou une version effacée, qui rendent la révision indisponible.
   // Tout écart répond donc 409 « relancer » ; un refus recalculé (défense) porte ses motifs.

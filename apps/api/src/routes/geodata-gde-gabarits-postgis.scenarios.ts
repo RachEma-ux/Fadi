@@ -516,15 +516,16 @@ export const scenariosGabarits: Scenario[] = [
       assert.ok((await courbes.arrayBuffer()).byteLength > 0);
       // La feuille s'exporte avec ses courbes et les crédits du terrain, sous le droit d'export de ce terrain.
       const plansTopo = await Promise.all(["svg", "pdf", "dxf"].map(async (format) => {
-        const recuTopo = await appel(`${ref}/2/exports`, { format });
+        const recuTopo = await appel(`${ref}/2/exports`, { format, ...(format === "svg" ? { langue: "en" } : {}) });
         assert.equal(recuTopo.etat, "autorise", JSON.stringify(recuTopo));
         const fichier = await fetch(`http://127.0.0.1:${j.port}${String(recuTopo.fichier).replace("/geodata/api", "")}`);
         assert.equal(fichier.status, 200);
         return Buffer.from(await fichier.arrayBuffer()).toString("latin1");
       }));
       assert.match(plansTopo[0]!, /<g id="terrain-(courbes|maitresses)"[^>]*><title>[^<]+<\/title><path /);
-      assert.ok(plansTopo[0]!.includes(terrain) && plansTopo[0]!.includes("Elevation tint not included"));
+      assert.ok(plansTopo[0]!.includes(terrain) && plansTopo[0]!.includes("Elevation tint not included") && !plansTopo[0]!.split("</metadata>")[1]!.includes("Teinte d&apos;altitude"));
       assert.match(plansTopo[1]!, /^%PDF-1\.4/);
+      assert.ok(plansTopo[1]!.includes("Teinte d'altitude non incluse") && !plansTopo[1]!.includes("Elevation tint"));
       assert.match(plansTopo[2]!, /\nTERRAIN_(COURBES|MAITRESSES)\n/);
       const double = await appel("", demande);
       assert.equal(double.status, 200);
