@@ -896,3 +896,11 @@ zone ». Critères, poids, bornes, seuils et hypothèses sont saisis par la pers
 - Vue enregistrée : inclinaison (60 degrés au plus), globe, et miniature lue par le propriétaire seul.
 - Preuves : `packages/geodata-model/src/styles-vues.test.ts`, `archimap.test.ts` ; `apps/api/src/routes/geodata-styles.test.ts`
   (DB-3) ; recette `apps/web/e2e/geodata-styles-vues.mjs` (deux comptes, FR 1 280 et EN 390 px), tranche `geodata`.
+
+## Allers-retours par format · E71, PLA-126 (26 décembre 2026, Zurich)
+
+- Chaque fichier remis par GeoData est relu par un autre lecteur que son écrivain, puis comparé à PostGIS ; tableau des
+  écarts, des pertes et des refus de droits : `docs/geodata/allers-retours.md`.
+- Corrigé : les DXF du diagramme et des courbes déclarent le mètre ; un fichier SKP dit pourquoi il est refusé.
+- Preuves : `apps/api/src/routes/geodata-allers-retours.test.ts` (DB-3, GDAL) et `geodata-prix.test.ts`.
+- Reste (X02) : aucun DXF de la carte entière.

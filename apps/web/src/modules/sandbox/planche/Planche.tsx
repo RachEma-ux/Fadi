@@ -20868,7 +20868,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         ref={importFabricantRef}
         type="file"
         multiple
-        accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.ktx2,.3mf,.dae,.3ds,.ply,.fbx,.step,.stp,.iges,.igs,.3dm,.usd,.usda,.usdc,.usdz"
+        accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.ktx2,.3mf,.dae,.3ds,.ply,.fbx,.step,.stp,.iges,.igs,.3dm,.skp,.usd,.usda,.usdc,.usdz"
         hidden
         onChange={(e) => {
           const f = Array.from(e.currentTarget.files ?? []);

@@ -21,7 +21,7 @@ import { codesDesObjets, ecrireVersion } from "../lib/geodata/versions.js";
 import { empreinteAttendue } from "../lib/geodata/empreinte-fiche.js";
 import { chargerFichierDans, FICHIERS_CORRESPONDANCES, lireCorrespondancesFeenway } from "../lib/geodata/correspondances.js";
 import { lignesPrixDeLaCouche, lireAnnexePrix } from "../lib/geodata/prix/agregats.js";
-import { changerStatutSource } from "../lib/geodata/prix/pipeline.js";
+import { changerStatutSource, lireFichierTabulaire } from "../lib/geodata/prix/pipeline.js";
 import { chargerRegistrePrix } from "../lib/geodata/prix/registre.js";
 import { restaurerPrix, sauvegarderPrix } from "../lib/geodata/prix/sauvegarde.js";
 import { densite, population } from "../lib/geodata/producteurs/population.js";
@@ -451,6 +451,17 @@ export async function feenwayReel(ctx: ContexteEssai) {
   assert.match(lignesCsv[1]!, /Source : FeenWay/);
   assert.match(lignesCsv[1]!, /,-4\.8,/, "tendance négative restée numérique");
   assert.ok(lignesCsv.every((l) => !/(^|,)"?[=+@]/.test(l)), "aucune cellule ne commence par = + @");
+  // Aller-retour (E71) : relu par le lecteur des imports de prix, chaque valeur est celle que l'écran a reçue.
+  const nombreLu = (t: string) => (t === "" ? null : Number(t));
+  const relues = lireFichierTabulaire(ex.text, "csv", ["prix_median", "prix_m2"]).map(({ valeurs: l }) => JSON.stringify([
+    l["libelle_geo"], l["code_rattache"] || null, l["type_bien_original"], l["transaction"], Number(l["nombre_annonces"]), nombreLu(l["prix_median"]!), l["prix_median_texte"] || null,
+    nombreLu(l["prix_m2"]!), l["prix_m2_texte"] || null, nombreLu(l["tendance_90j"]!)]));
+  type Prix = { valeur: number; texte: string | null } | null;
+  type LigneServie = { libelleGeo: string; codeRattache: string | null; typeBienOriginal: string; transaction: string; nombreAnnonces: number; prixMedian: Prix; prixM2: Prix; tendance90j: number | null };
+  const servies = ((await admin.get(`${API}/prix/agregats-publies?versionId=${v.versionId}`)).body.lignes as LigneServie[]).map((l) => JSON.stringify([
+    l.libelleGeo, l.codeRattache, l.typeBienOriginal, l.transaction, l.nombreAnnonces, l.prixMedian?.valeur ?? null, l.prixMedian?.texte || null, l.prixM2?.valeur ?? null, l.prixM2?.texte || null, l.tendance90j]));
+  assert.equal(servies.length, 66);
+  assert.deepEqual(relues.sort(), servies.sort());
 }
 
 /** Import des deux fichiers synthétiques par un gestionnaire ; renvoie les comptes. */
@@ -605,6 +616,13 @@ export async function chaineObservations(ctx: ContexteEssai) {
   assert.equal(ex.status, 200);
   assert.ok(ex.text.includes(s1.body.id) && ex.text.includes(s1.body.empreinte));
   assert.equal(ex.text.includes("A1"), false);
+  // Aller-retour (E71) : une ligne par cellule servie, mêmes valeurs.
+  const servies = (await gestion.client.get(`${API}/prix/cellules`)).body.cellules as CelluleVue[];
+  const cle = (...v: unknown[]) => v.map((x) => String(x ?? "")).join("|");
+  assert.ok(servies.length > 0);
+  assert.deepEqual(
+    lireFichierTabulaire(ex.text, "csv", ["mediane"]).map(({ valeurs: l }) => cle(l["type_bien"], l["transaction"], l["etat"], l["mediane"], l["q1"], l["q3"], l["biens_distincts"])).sort(),
+    servies.map((x) => cle(x.cohorte["typeBien"], x.cohorte["transaction"], x["etat"], x["mediane"], x["q1"], x["q3"], (x["nombres"] as { distinctes: number }).distinctes)).sort());
 
   // Revue des droits échue (limite exclusive, heure suisse) sur UNE source de l'instantané : plus aucune cellule servie ni
   // exportée, motif dit ; la revue refaite la rétablit sans nouvelle publication.

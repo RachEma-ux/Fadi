@@ -34,15 +34,15 @@ import { terrainRouter } from "./geodata/terrain.js";
 
 type Scenario = { nom: string; executer: (pool: Pool) => Promise<void> };
 type Reponse = { status: number } & Record<string, any>;
-type Appel = (chemin?: string, corps?: unknown, autre?: boolean) => Promise<Reponse>;
-type Jeu = {
+export type Appel = (chemin?: string, corps?: unknown, autre?: boolean) => Promise<Reponse>;
+export type Jeu = {
   a: string; espace: string; zoneId: string; versionId: string; coucheId: string; autre: string; port: number;
   carte: Record<string, any>; plan: Record<string, any>; superposition: Record<string, any>; feuille: Record<string, any>;
   /** Superposition à trois couches analytiques (deux restent visibles) et couche de substitution (L09-R3). */
   analytique: Record<string, any>; troisieme: string; remplacement: string;
 };
 
-async function contexte(pool: Pool, verifier: (appel: Appel, jeu: Jeu) => Promise<void>, droits: Record<string, string> = DROITS_IMPORT_PERSONNEL) {
+export async function contexte(pool: Pool, verifier: (appel: Appel, jeu: Jeu) => Promise<void>, droits: Record<string, string> = DROITS_IMPORT_PERSONNEL) {
   const a = randomUUID(), b = randomUUID(), zoneId = randomUUID(), espace = randomUUID();
   const serveur = express().use(express.json()).use((req, _res, next) => {
     (req as unknown as { user: { id: string } }).user = { id: req.get("X-Temoin") === "b" ? b : a }; next();
@@ -98,7 +98,7 @@ async function contexte(pool: Pool, verifier: (appel: Appel, jeu: Jeu) => Promis
 }
 
 /** Calcul L02 réel de la Superposition (deux couches), tel que l'interface l'applique avant l'enregistrement. */
-async function definitionSuperposition(pool: Pool, j: Jeu) {
+export async function definitionSuperposition(pool: Pool, j: Jeu) {
   const carteId = randomUUID();
   await pool.query(`INSERT INTO geodata_cartes(id,espace_id,proprietaire_id,nom,composition)
     VALUES($1,$2,$3,'T07',$4)`, [carteId, j.espace, j.a, j.analytique.carte]);

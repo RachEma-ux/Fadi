@@ -181,6 +181,8 @@ export function dxfCourbes(courbes: readonly CourbeExport[], m: MetadonneesCourb
     `Attribution : ${m.attribution}`, ...(m.etiquette ? [`Etiquette : ${m.etiquette}`] : []),
   ];
   for (const c of commentaires) p(999, c.replace(/[\r\n]+/g, " "));
+  // Unité déclarée (mètre), comme les autres DXF de Fadi : sans elle, l'import de la Planche la demande.
+  p(0, "SECTION"); p(2, "HEADER"); p(9, "$ACADVER"); p(1, "AC1009"); p(9, "$INSUNITS"); p(70, 6); p(0, "ENDSEC");
   p(0, "SECTION"); p(2, "TABLES"); p(0, "TABLE"); p(2, "LAYER"); p(70, 2);
   for (const [nom, couleur] of [["COURBES_MAITRESSES", 1], ["COURBES_INTERMEDIAIRES", 8]] as const) { p(0, "LAYER"); p(2, nom); p(70, 0); p(62, couleur); p(6, "CONTINUOUS"); }
   p(0, "ENDTAB"); p(0, "ENDSEC");

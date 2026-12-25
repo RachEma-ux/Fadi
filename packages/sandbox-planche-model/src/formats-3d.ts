@@ -22,7 +22,7 @@ import { chemin, descendants, enfant, enfants, lireXml, nombresXml, type NoeudXm
 export type FormatFabricant = "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds" | "fbx" | "step";
 export const FORMATS_FABRICANTS: readonly FormatFabricant[] = ["glb", "gltf", "3mf", "dae", "3ds", "ply", "fbx", "step"];
 /** Formats reconnus mais refusés (motif dit à l'utilisateur). */
-export type FormatRefuse = "3dm" | "usd" | "iges";
+export type FormatRefuse = "3dm" | "skp" | "usd" | "iges";
 export type AxeHaut = "z" | "y";
 
 /** Ce qu'un lecteur a laissé de côté (dit à l'utilisateur, jamais silencieux). */
@@ -776,6 +776,7 @@ export function formatDuFichier(nom: string, octets: Uint8Array): FormatFabrican
   const debut = new TextDecoder("latin1").decode(octets.subarray(0, 32));
   if (debut.startsWith("Kaydara FBX Binary") || ext === "fbx") return "fbx";
   if (debut.startsWith("3D Geometry File Format") || ext === "3dm") return "3dm";
+  if (ext === "skp") return "skp";
   if (debut.startsWith("PXR-USDC") || debut.startsWith("#usda") || ["usd", "usda", "usdc", "usdz"].includes(ext)) return "usd";
   if (debut.startsWith("glTF")) return "glb";
   if (debut.startsWith("ply")) return "ply";
@@ -785,11 +786,12 @@ export function formatDuFichier(nom: string, octets: Uint8Array): FormatFabrican
 
 export const MOTIFS_REFUS: Readonly<Record<FormatRefuse, string>> = {
   "3dm": "3DM se lit avec la bibliothèque OpenNURBS, non intégrée. Exportez en glTF (.glb), 3MF ou OBJ.",
+  skp: "SKP est un format propriétaire : sa lecture demande un composant sous licence, non intégré. Exportez en COLLADA, glTF (.glb) ou OBJ.",
   usd: "USD (et USDZ) demande la bibliothèque OpenUSD, non intégrée. Exportez en glTF (.glb) ou OBJ.",
   iges: "Le noyau de cette version ne prend pas en charge IGES.",
 };
 
-export const estFormatRefuse = (f: FormatFabricant | FormatRefuse | null): f is FormatRefuse => f === "3dm" || f === "usd" || f === "iges";
+export const estFormatRefuse = (f: FormatFabricant | FormatRefuse | null): f is FormatRefuse => f === "3dm" || f === "skp" || f === "usd" || f === "iges";
 
 export function lireScene(format: FormatFabricant, octets: Uint8Array): LectureScene {
   if (format === "fbx") throw new ErreurImport("illisible", "FBX : lecture dans le travailleur d’import requise.");

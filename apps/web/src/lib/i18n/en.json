@@ -22123,6 +22123,7 @@
 "3DS : faces tronquées.": "3DS: truncated faces.",
 "3DS : faces de « {0} » hors des sommets.": "3DS: faces of “{0}” outside the vertices.",
 "3DM se lit avec la bibliothèque OpenNURBS, non intégrée. Exportez en glTF (.glb), 3MF ou OBJ.": "3DM is read with the OpenNURBS library, not included. Export to glTF (.glb), 3MF or OBJ.",
+"SKP est un format propriétaire : sa lecture demande un composant sous licence, non intégré. Exportez en COLLADA, glTF (.glb) ou OBJ.": "SKP is a proprietary format: reading it needs a licensed component, not included. Export to COLLADA, glTF (.glb) or OBJ.",
 "USD (et USDZ) demande la bibliothèque OpenUSD, non intégrée. Exportez en glTF (.glb) ou OBJ.": "USD (and USDZ) needs the OpenUSD library, not included. Export to glTF (.glb) or OBJ.",
 "Le noyau de cette version ne prend pas en charge IGES.": "The kernel of this version does not support IGES.",
 "FBX : lecture dans le travailleur d’import requise.": "FBX: reading in the import worker required.",

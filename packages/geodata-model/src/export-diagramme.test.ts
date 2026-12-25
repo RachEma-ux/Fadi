@@ -154,6 +154,7 @@ describe("GDE-L05 · encodeurs", () => {
     const l = dxf.trimEnd().split("\n");
     for (let i = 0; i < l.length; i += 2) paires.push([Number(l[i]), l[i + 1]!]);
     expect(paires.at(-1)).toEqual([0, "EOF"]);
+    expect(paires[paires.findIndex(([, v]) => v === "$INSUNITS") + 1]).toEqual([70, "6"]);
     const calques = paires.flatMap(([c, v], i) => (c === 0 && v === "LAYER" ? [paires[i + 1]![1]] : []));
     expect(calques).toEqual(["CALQUE_PARCELLES", "CALQUE_EAU", "ZONE_CONTOUR", "ZONE_SOMMETS", "CADRE", "LEGENDE", "ATTRIBUTION"]);
     const entites = paires.flatMap(([c, v], i) => (c === 0 && ["POLYLINE", "CIRCLE", "TEXT"].includes(v) ? [[v, paires[i + 1]![1]]] : []));

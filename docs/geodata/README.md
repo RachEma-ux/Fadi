@@ -2,6 +2,8 @@
 
 Module autonome des projets (ADR-GEODATA-01, ADR-GEODATA-02). Page `/geodata`, API `/geodata/api`, tables `geodata_*`.
 
+Formats remis, relus et refusés, avec leurs écarts : [allers-retours.md](allers-retours.md).
+
 ## Configuration
 
 | Variable | Effet | Défaut |
