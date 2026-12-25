@@ -403,7 +403,7 @@ export const MESSAGES_REMISES = {
   envoyee: "Étude envoyée.",
   retirer: "Retirer la remise",
   retirerTitre: "Retirer cette étude du dessin ?",
-  retirerTexte: "Les membres du projet ne liront plus son nom ni sa question. Le reçu garde la révision, la date et « Retirée par l’auteur ».",
+  retirerTexte: "Les membres du projet ne liront plus son nom ni sa question. Le reçu garde la révision, la date et «\u00a0Retirée par l’auteur\u00a0».",
   retiree: "Remise retirée.",
   retireeLe: "Retirée le",
   refus: {
