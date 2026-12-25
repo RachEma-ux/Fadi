@@ -119,4 +119,15 @@ describe("plan des surfaces posé sur une feuille", () => {
     expect(modifierFenetre(r.modele, r.feuille, r.fenetre, { planSurfaces: undefined }).ok).toBe(false);
     expect(new Set(Array.from({ length: CATEGORIES_PLAN_MAX }, (_, i) => JSON.stringify(motifCategories([i]).familles))).size).toBe(CATEGORIES_PLAN_MAX);
   });
+
+  it("un local sans numéro est désigné par son nom, sans nom par un tiret", () => {
+    const m = etage(3, 2), ids = Object.keys(m.annotations!.locaux!), niveau = Object.keys(m.annotations!.niveaux!)[0]!;
+    const anonyme = modifierAnnotations(m, (a) => {
+      a.locaux[ids[0]!] = { ...a.locaux[ids[0]!]!, numero: "" };
+      a.locaux[ids[1]!] = { ...a.locaux[ids[1]!]!, numero: "", nom: "" };
+    }).modele;
+    const p = planSurfaces(anonyme, { niveau } as never)!;
+    expect(p.zones.map((z) => [z.numero, z.nom])).toEqual([["Séjour", ""], ["—", ""]]);
+    expect(p.legende[0]!.locaux.map((l) => l.numero)).toEqual(["Séjour", "—"]);
+  });
 });
