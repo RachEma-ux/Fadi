@@ -11,6 +11,7 @@ const cheminDe = (e: string) => "acquisitions/gde/" + e + ".tsv";
 /** Éditions reconnues, de la plus récente à la plus ancienne. Une base qui n'a pas encore reçu la dernière garde la précédente. */
 const EDITIONS: readonly string[] = [empreinte];
 export class ArchiveCatalogueInvalide extends Error {}
+class TableCatalogueAbsente extends Error {}
 
 export function decoderCatalogue(contenu: Buffer) {
   const empreinte = createHash("sha256").update(contenu).digest("hex");
@@ -50,17 +51,18 @@ export async function archiverCatalogue(db: Executeur, contenu: Buffer) {
 /** Édition livrée avec l'application, chargée par la migration : sans elle, l'écran du catalogue reste fermé. Idempotent. */
 export async function chargerCatalogueLivre(db: Executeur) {
   const table = tableCatalogueUrls().find(u => existsSync(u));
-  if (!table) throw new Error("Table du catalogue thématique absente de la livraison.");
+  if (!table) throw new TableCatalogueAbsente();
   return archiverCatalogue(db, readFileSync(table));
 }
 
-/** Ligne du journal de migration. Une édition retirée ou altérée en base ferme l'écran, elle n'arrête pas la mise en service. */
+/** Ligne du journal de migration. Une table absente de la livraison, ou une édition retirée ou altérée en base, ferme l'écran sans arrêter la mise en service. */
 export async function bilanCatalogueLivre(db: Executeur): Promise<string> {
   try {
     const { empreinte: e, familles } = await chargerCatalogueLivre(db);
     return `Catalogue thématique GeoData : ${familles.length} familles, édition ${e.slice(0, 12)}.`;
   } catch (e) {
     if (e instanceof ArchiveCatalogueInvalide) return "Catalogue thématique GeoData : édition retirée ou altérée en base, écran fermé.";
+    if (e instanceof TableCatalogueAbsente) return "Catalogue thématique GeoData : table absente de la livraison, écran fermé.";
     throw e;
   }
 }

@@ -64,17 +64,29 @@ export function statistiquesZone(
   anneaux: readonly (readonly (readonly [number, number])[])[],
 ): StatistiquesZone {
   let zone = 0, n = 0, somme = 0, somme2 = 0, min = Infinity, max = -Infinity;
+  // Balayage par ligne : les arêtes qui coupent la ligne des centres donnent des intervalles pleins. Même règle pair-impair et
+  // mêmes comparaisons que `dansPolygone`, sans relire tous les sommets à chaque cellule.
+  const aretes = anneaux.flatMap((a) => a.map((q, i) => { const p = a[i ? i - 1 : a.length - 1]!; return { xi: q[0], yi: q[1], xj: p[0], yj: p[1], bas: Math.min(q[1], p[1]), haut: Math.max(q[1], p[1]) }; }))
+    .filter((e) => e.bas < e.haut).sort((e, f) => e.bas - f.bas);
+  let suivante = 0, actives: typeof aretes = [];
   for (let l = 0; l < g.hauteur; l++) {
-    for (let c = 0; c < g.largeur; c++) {
-      if (!dansPolygone(c + 0.5, l + 0.5, anneaux)) continue;
-      zone++;
-      const v = g.valeurs[l * g.largeur + c]!;
-      if (sansValeur(v, g.nodata)) continue;
-      n++;
-      somme += v;
-      somme2 += v * v;
-      if (v < min) min = v;
-      if (v > max) max = v;
+    const y = l + 0.5;
+    while (suivante < aretes.length && aretes[suivante]!.bas <= y) actives.push(aretes[suivante++]!);
+    if (actives.some((e) => e.haut <= y)) actives = actives.filter((e) => e.haut > y);
+    const xs = actives.map((e) => ((e.xj - e.xi) * (y - e.yi)) / (e.yj - e.yi) + e.xi).sort((u, v) => u - v);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      let c = Math.max(0, Math.floor(xs[k]! - 0.5));
+      while (c + 0.5 < xs[k]!) c++;
+      for (; c < g.largeur && c + 0.5 < xs[k + 1]!; c++) {
+        zone++;
+        const v = g.valeurs[l * g.largeur + c]!;
+        if (sansValeur(v, g.nodata)) continue;
+        n++;
+        somme += v;
+        somme2 += v * v;
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
     }
   }
   if (!n) return { cellulesZone: zone, cellulesValides: 0, min: null, max: null, moyenne: null, ecartType: null };

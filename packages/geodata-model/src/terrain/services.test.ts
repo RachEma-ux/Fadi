@@ -27,6 +27,25 @@ describe("statistiques dans le polygone réel (AOI trouée)", () => {
     const triangle = statistiquesZone({ largeur: L, hauteur: H, valeurs, nodata: null }, [[[0, 0], [10, 0], [0, 10], [0, 0]]]);
     expect(triangle.cellulesZone).toBe(45);
   });
+  it("statistiques : le balayage par ligne retient les mêmes cellules que le test point par point, trous et croisements compris", () => {
+    let graine = 7;
+    const hasard = () => (graine = (graine * 48271) % 2147483647) / 2147483647;
+    const L = 23, H = 17, valeurs = Array.from({ length: L * H }, () => (hasard() < 0.1 ? -9999 : hasard() * 100));
+    for (let essai = 0; essai < 400; essai++) {
+      // Un sommet sur quatre tombe exactement sur un centre ou un bord de cellule, là où les comparaisons strictes comptent.
+      const nombre = (max: number) => { const v = hasard() * (max + 8) - 4; return hasard() < 0.25 ? Math.round(v * 2) / 2 : v; };
+      const anneaux = Array.from({ length: 1 + Math.floor(hasard() * 3) }, () => {
+        const a = Array.from({ length: 3 + Math.floor(hasard() * 9) }, () => [nombre(L), nombre(H)] as [number, number]);
+        return hasard() < 0.5 ? [...a, a[0]!] : a;
+      });
+      let zone = 0; const lues: number[] = [];
+      for (let l = 0; l < H; l++) for (let c = 0; c < L; c++) if (dansPolygone(c + 0.5, l + 0.5, anneaux)) { zone++; if (valeurs[l * L + c] !== -9999) lues.push(valeurs[l * L + c]!); }
+      const s = statistiquesZone({ largeur: L, hauteur: H, valeurs, nodata: -9999 }, anneaux);
+      expect([s.cellulesZone, s.cellulesValides, s.min, s.max, s.moyenne]).toEqual([zone, lues.length,
+        ...(lues.length ? [Math.min(...lues), Math.max(...lues), lues.reduce((x, y) => x + y, 0) / lues.length] : [null, null, null])]);
+    }
+  });
+
   it("NoData exclu et distinct de zéro ; aucune valeur → non évaluée", () => {
     const valeurs = [0, -9999, 0, -9999];
     const s = statistiquesZone({ largeur: 2, hauteur: 2, valeurs, nodata: -9999 }, [carre(0, 0, 2)]);
