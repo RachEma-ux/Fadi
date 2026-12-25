@@ -18,6 +18,7 @@ import {
   bilanProposition,
   chiffresDuModele,
   controlerProposition,
+  nombreTireDuModele,
   nombresDuTexte,
   nombresNonTires,
   planDeVolPropose,
@@ -58,6 +59,16 @@ describe("proposition de présentation : chiffres et nombres des textes", () => 
     expect(c.baies).toEqual([expect.objectContaining({ genre: "porte", largeur: 0.9, hauteur: 2.1 })]);
     expect(c.murs).toEqual([expect.objectContaining({ epaisseur: 0.2, hauteur: 2.8 })]);
   });
+  it("un nombre se lit comme il s'affiche : passage à la ligne, signe collé, unité et échelle en lettres", () => {
+    const valeurs = { surface: [2, 45, 140], volume: [], longueur: [9, 45], compte: [2, 3] };
+    const refuses = (t: string) => nombresDuTexte(t).filter((n) => !nombreTireDuModele(n, valeurs)).length;
+    for (const t of ["Salle de 2\n140 m²", "Salle de 2\r\n140 m²", "2 '\n140 m²", "2\u2028140 m²", "-45 m²", "\u221245 m²", "2-45 m²", "2\u201345 m²",
+      "45 acres", "45 pieds", "45 pouces", "45 feet", "45 yards", "45 mille", "45 millions de mètres carrés", "45 milliards", "45 thousand", "45 kilomètres", "45 kilome\u0300tres", "3 mètres carrés", "3 mètres", "9 square metres", "45 mètres cubes"])
+      expect(refuses(t), t).toBeGreaterThan(0);
+    for (const t of ["45 ㎡\n3 baies", "45 mètres carrés", "45 me\u0300tres carrés", "45 square meters", "9 mètres de long", "9 metres", "- 45 m²", "Rez-de-chaussée, 45 m²", "3 pièces"])
+      expect(refuses(t), t).toBe(0);
+  });
+
   it("un nombre se lit en entier, séparateurs compris ; ce qui se lit de deux façons ne vaut rien", () => {
     const valeurs = (t: string, noms: string[] = []) => nombresDuTexte(t, noms).map((n) => n.valeur);
     for (const t of ["2 045 m²", "2\u00a0045 m²", "2\u202f045 m²", "2\u2009045 m²", "2'045 m²", "2’045 m²", "2  045 m²", "2·045 m²"]) expect(valeurs(t), t).toEqual([2045]);

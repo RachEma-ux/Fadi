@@ -153,12 +153,19 @@ export interface NombreCite {
 }
 
 const echapper = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/** Entre deux groupes de chiffres d'un même nombre : blancs de toute largeur (jamais un retour à la ligne), apostrophes, points médians. */
-const ENTRE = "(?:[^\\S\\n]+|['’‘ʼ′`´_·˙])";
+/** Entre deux groupes de chiffres d'un même nombre : blancs (retour à la ligne compris, montré comme une espace), apostrophes, points médians. */
+const ENTRE = "[\\s'’‘ʼ′`´_·˙]+";
+/** Unités en lettres comparées au dessin, ramenées à leur signe avant la lecture ; la forme longue d'abord. */
+const UNITES_EN_LETTRES: readonly (readonly [RegExp, string])[] = [
+  [/(?<=\d\s*)(?:square\s+met(?:er|re)s?|m(?:[èe]tres?)?\s+carr[ée]s?)(?!\p{L})/giu, "m²"],
+  [/(?<=\d\s*)(?:cubic\s+met(?:er|re)s?|m(?:[èe]tres?)?\s+cubes?)(?!\p{L})/giu, "m³"],
+  [/(?<=\d\s*)(?:m[èe]tres?|meters?)(?!\p{L})/giu, "m"],
+];
 const UNITES_LUES = "mm|cm|m²|m2|m³|m3|m";
-/** Unités que Fadi ne compare à aucune valeur du dessin : le nombre qui les porte est refusé. */
-const UNITES_REFUSEES = "km|hm|dam|dm|ha|hectares?|ares?|ft|k|%|‰|°|€";
-const NOMBRE = new RegExp(`(\\d+(?:(?:${ENTRE}|[.,])\\d+)*(?:e[+-]?\\d+)?)(?:\\s*(${UNITES_LUES}|${UNITES_REFUSEES})(?![\\p{L}\\p{N}]))?`, "giu");
+/** Unités et échelles que Fadi ne compare à aucune valeur du dessin : le nombre qui les porte est refusé. */
+const UNITES_REFUSEES = "km|hm|dam|dm|ha|hectares?|ares?|acres?|ft|foot|feet|pieds?|pouces?|inch(?:es)?|yards?|(?:kilo|hecto|d[ée]ca|d[ée]ci|centi|milli)m[èe]t(?:re|er)s?" +
+  "|square|cubic|cents?|hundreds?|mille|milliers?|thousands?|millions?|milliards?|billions?|k|%|‰|°|€";
+const NOMBRE = new RegExp(`([-‐‑‒–−]?\\d+(?:(?:${ENTRE}|[.,])\\d+)*(?:e[+-]?\\d+)?)(?:\\s*(${UNITES_LUES}|${UNITES_REFUSEES})(?![\\p{L}\\p{N}]))?`, "giu");
 const BIEN_ECRIT = new RegExp(`^((?:0|[1-9]\\d{0,2})(?:${ENTRE}\\d{3})+|0|[1-9]\\d*)(?:[.,](\\d+))?$`, "u");
 const UNITES_EN_UN_SIGNE: Readonly<Record<string, string>> = { "㎡": "m²", "㎥": "m³", "㎜": "mm", "㎝": "cm", "㎞": "km" };
 
@@ -168,12 +175,13 @@ const UNITES_EN_UN_SIGNE: Readonly<Record<string, string>> = { "㎡": "m²", "�
  * ni de « 1 140 m² ».
  *
  * Un nombre se lit en entier, séparateurs compris, comme la personne le lira : « 2 045 » est deux mille quarante-cinq.
- * Ce qui ne se lit pas d'une seule façon (« 2 45 », « 045 », « 4e5 », chiffres d'une autre écriture, exposant) porte
+ * Ce qui ne se lit pas d'une seule façon (« 2 45 », « 045 », « 4e5 », signe collé, chiffres d'une autre écriture, exposant) porte
  * la valeur `NaN` : aucune valeur du dessin ne lui correspond. Un nombre écrit en lettres n'est pas reconnu.
  */
 export function nombresDuTexte(texte: string, noms: readonly string[] = []): NombreCite[] {
-  let t = texte.replace(/[㎡㎥㎜㎝㎞]/gu, (x) => UNITES_EN_UN_SIGNE[x]!);
-  for (const n of [...noms].filter((x) => x.trim() !== "" && /\p{N}/u.test(x)).sort((a, b) => b.length - a.length)) {
+  let t = texte.normalize("NFC").replace(/[㎡㎥㎜㎝㎞]/gu, (x) => UNITES_EN_UN_SIGNE[x]!);
+  for (const [lettres, signe] of UNITES_EN_LETTRES) t = t.replace(lettres, signe);
+  for (const n of noms.map((x) => x.normalize("NFC")).filter((x) => x.trim() !== "" && /\p{N}/u.test(x)).sort((a, b) => b.length - a.length)) {
     const debut = /^\p{N}/u.test(n) ? `(?<!\\p{N}${ENTRE})` : "", fin = /\p{N}$/u.test(n) ? `(?!${ENTRE}\\p{N})` : "";
     t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}.,])${debut}${echapper(n)}(?![\\p{L}\\p{N}]|[.,]\\p{N})${fin}`, "giu"), " | ");
   }
