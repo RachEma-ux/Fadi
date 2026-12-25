@@ -70,7 +70,10 @@ reference altitude, collected elevation, imported files kept as is, links), serv
 to « Thèmes ») the same six items; Parcours step 01 saves its parcel, site data and elevation into a site linked to the project
 through its own project route (`POST /projects/:id/steps/1/site/site-projet`), and opens an existing one the other way round
 (`…/site-projet/ouvrir`: parcel, site data and elevation are copied into step 01, the previous parcel stays in the project's
-files, and the last previous state is kept in `projets_site_avant` so that `…/site-projet/revenir` can restore it once). GeoData stays free of projects: the module
+files, and the last previous state is kept in `projets_site_avant` so that `…/site-projet/revenir` can restore it once: opening the followed
+site again leaves that state untouched, the return names what was entered since and is confirmed on the state the screen has read, another
+editor may ask for it as long as step 01 has not changed since, and the account that opened the site follows its earlier one again; this
+previous state is not part of the project archive). GeoData stays free of projects: the module
 reaches sites only through that shared file. Pure rules (validation, computed position, exchange file) are in
 `packages/domain-model/src/site-projet.ts`.
 

@@ -26,6 +26,7 @@ const LECTURES: Readonly<Record<string, string>> = {
   "lib/sandbox-assistant-stockage.ts fixerPolitiqueProjetAssistant": "réglage du propriétaire, rend un refus ou rien",
   "lib/sandbox-assistant-stockage.ts situation": EXPORT,
   "lib/sites/ouvrir-dans-projet.ts ouvrirSiteDansProjet": "projet de l'adresse, relu sous verrou ; la route demande l'écriture et l'export",
+  "lib/sites/ouvrir-dans-projet.ts retourDepuis": "projet de l'adresse ; rend la date, le nom, des clés de champ et une empreinte ; la lecture masquée ne l'appelle pas",
   "lib/sites/ouvrir-dans-projet.ts revenirAvantOuverture": "projet de l'adresse, relu sous verrou ; la route demande l'écriture et l'export",
   "lib/studio-delegations.ts delegationEmployable": "droit du délégant sur le projet de sa délégation",
   "lib/studio-delegations.ts delegationsUtilisables": "droit du délégant sur le projet de sa délégation",

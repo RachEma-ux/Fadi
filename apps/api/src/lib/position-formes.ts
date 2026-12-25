@@ -150,15 +150,16 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "POST /projects/:projectId/steps/:stepNumber/site/site-projet/revenir",
     ],
     champs: mots(`
-      acceptedHash adaptedText alternatives approachStatus backContext baseline benefit choice columns conditions
-      cree currentVersion decisionVersion decor deliverable donnee edge edgeAssumed expectedVersion fields floors
-      form frontContext frontage frontageEdge generatedAt generatedHash geo goal gross harmonie harmonieOptions
-      headline history hypothese hypothesis incoming inputs intro key local method model modifieLe notes number
-      observedAt officialArea originLabel originStale originalText orphaned parcel parcelId parcelle parcelleChangee
-      phase polys proof proposal proposals range raw recommendation recommended retained retainedCount
-      retourPossible revisionAttendue roomId rooms siteId slabNet snapshot sourceStatus sourceType spaceCount stage
-      stairs stale staleRetainedCount stateLabel targets text topic tradeoff transmitsTo validation vertexCount
-      vertexIds voidArea why zones zoning
+      acceptedHash adaptedText alternatives approachStatus backContext baseline benefit choice columns
+      conditions confirme cree currentVersion decisionVersion decor deliverable donnee edge edgeAssumed etat
+      expectedVersion fields floors form frontContext frontage frontageEdge generatedAt generatedHash geo goal
+      gross harmonie harmonieOptions headline history hypothese hypothesis incoming inputs intro key local
+      method model modifieLe modifiees notes number observedAt officialArea originLabel originStale originalText
+      orphaned ouvertLe ouvertPar parMoi parcel parcelId parcelle parcelleChangee permis phase polys proof
+      proposal proposals range raw recommendation recommended retained retainedCount retour revisionAttendue
+      roomId rooms siteId slabNet snapshot sourceStatus sourceType spaceCount stage stairs stale
+      staleRetainedCount stateLabel targets text topic tradeoff transmitsTo validation vertexCount vertexIds
+      voidArea why zones zoning
     `),
     dictionnaires: mots("current fields proposals"),
     libres: mots("points"),

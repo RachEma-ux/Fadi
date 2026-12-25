@@ -8,19 +8,20 @@
  * - Le nord et l'altitude de référence restent dans le site : l'étape 01 n'a pas de champ pour eux.
  * - Le projet suit ce site ; le site suivi avant reste dans la base, comme les parcelles d'avant.
  * - L'état d'avant (données, parcelle, emprise, site suivi) est gardé dans `projets_site_avant` : `revenirAvantOuverture`
- *   le remet tel quel. Une seule marche : la dernière ouverture.
+ *   le remet tel quel. Une seule marche : la dernière ouverture. Rouvrir le site suivi sans rien changer n'y touche pas.
+ * - L'état laissé par l'ouverture est gardé aussi : ce qui a été saisi depuis est nommé avant le retour, et confirmé.
  *
  * Projet et base des sites sont écrits dans une seule transaction, sur une même connexion.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { PoolClient } from "pg";
 import { and, eq } from "drizzle-orm";
-import { etape01DepuisContenu, type MotifUniteParcelle, type SiteParcel } from "@parcours/domain-model";
+import { DEFAULT_SITE_OBSERVATIONS, etape01DepuisContenu, type MotifUniteParcelle, type SiteObservations, type SiteParcel } from "@parcours/domain-model";
 import { commandesParcelleNative, projeterPourAnalyse, TYPE_RESTAURER, type ModeleAtelier } from "@parcours/atelier-model";
 import { db, pool } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
-import { parcels, projects, projetsSiteAvant } from "../../db/schema.js";
+import { parcels, projects, projetsSiteAvant, users } from "../../db/schema.js";
 import { chargerModele, creerModeleVide } from "../atelier-modele.js";
 import { appliquerCommandesInternes } from "../atelier-validation.js";
 import { acceptParcel, parcelSnapshotFromNative, summarize, SUPPORTED_CRS, type NativeParcelDomain, type ParcelSnapshot } from "../parcel-transmission.js";
@@ -29,7 +30,7 @@ import { lockProject, type Tx } from "../step-rows.js";
 import { delier, lierSeul, lireSite, listerSites, verrouillerCible, type SiteLu } from "./depot.js";
 
 export type SortParcelle = "ajoutee" | "identique" | "absente";
-export type RefusOuverture = "rien" | "introuvable" | "revision" | "crs" | "batiment" | "parcelle" | { readonly motif: MotifUniteParcelle };
+export type RefusOuverture = "rien" | "etat" | "confirmer" | "modifie" | "introuvable" | "revision" | "crs" | "batiment" | "parcelle" | { readonly motif: MotifUniteParcelle };
 export interface SiteOuvertDansProjet {
   readonly site: SiteLu;
   readonly parcelle: SortParcelle;
@@ -109,10 +110,18 @@ async function poserParcelle(tx: Tx, projet: string, acteur: string, site: SiteL
   return { sort: "ajoutee", parcelId: id, fichierAjoute: deja ? null : id };
 }
 
+/** Écriture sans l'ordre des clés : ces valeurs sont relues d'un `jsonb`. */
+const forme = (v: unknown): string => JSON.stringify(v, (_c, x: unknown) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x) ?? "";
+
+type Donnee = Exclude<keyof SiteObservations, "observedAt">;
+const DONNEES = (Object.keys(DEFAULT_SITE_OBSERVATIONS) as (keyof SiteObservations)[]).filter((k): k is Donnee => k !== "observedAt");
+const donneesModifiees = (a: SiteObservations, b: SiteObservations) => DONNEES.filter((k) => forme(a[k]) !== forme(b[k]));
+const empriseEtParcelle = (charge: { etat: ModeleAtelier } | null) => ({ parcelle: charge?.etat.site.parcelle ?? null, emprise: charge?.etat.site.emprise ?? null });
+
 type Ensuite = (tx: Tx, observations: Record<string, unknown> | null) => Promise<void>;
 
 /** Projet et base des sites sur une même connexion, dans une seule transaction ; un refus annule tout. */
-async function dansLeProjet<T>(acteur: string, projet: string, f: (tx: Tx, client: PoolClient) => Promise<T>): Promise<T | { readonly refus: RefusOuverture }> {
+export async function dansLeProjet<T>(acteur: string, projet: string, f: (tx: Tx, client: PoolClient) => Promise<T>): Promise<T | { readonly refus: RefusOuverture }> {
   const client = await pool.connect();
   try {
     return await drizzle(client, { schema }).transaction(async (connexion) => {
@@ -149,6 +158,11 @@ export async function ouvrirSiteDansProjet(
     const pose: Pose = site.parcelle
       ? await poserParcelle(tx, projet, acteur, site, site.parcelle, charge)
       : { sort: "absente", parcelId: null, fichierAjoute: null };
+    const observations = etape01DepuisContenu(site, pose.sort === "ajoutee" ? null : siteObservationsOf(ligne!));
+    // Double envoi, second onglet, réponse perdue : rien ne change, l'état d'avant gardé par le premier envoi reste.
+    if (pose.sort !== "ajoutee" && suivi?.id === site.id && !donneesModifiees(siteObservationsOf(ligne!), observations).length) {
+      return { site, parcelle: pose.sort, parcelId: null };
+    }
     const avant = {
       observations: ligne!.siteObservations,
       parcelle: charge.etat.site.parcelle,
@@ -157,32 +171,80 @@ export async function ouvrirSiteDansProjet(
       parcelleChangee: pose.sort === "ajoutee",
       fichierAjoute: pose.fichierAjoute,
       siteSuivi: suivi?.id ?? null,
+      siteOuvert: site.id,
+      apresObservations: observations as unknown as Record<string, unknown>,
+      apresParcelle: empriseEtParcelle(pose.sort === "ajoutee" ? (await chargerModele(tx, projet))! : charge),
       ouvertPar: acteur,
       ouvertLe: new Date(),
     };
     await tx.insert(projetsSiteAvant).values({ projectId: projet, ...avant }).onConflictDoUpdate({ target: projetsSiteAvant.projectId, set: avant });
 
-    const observations = etape01DepuisContenu(site, pose.sort === "ajoutee" ? null : siteObservationsOf(ligne!));
     await ensuite(tx, observations as unknown as Record<string, unknown>);
     await lierSeul(acteur, site.id, lien, client);
     return { site, parcelle: pose.sort, parcelId: pose.parcelId };
   });
 }
 
-/** Date de la dernière ouverture sur laquelle on peut revenir, ou `null`. Rien de la position n'est rendu. */
-export async function ouvertureRetirable(projet: string): Promise<string | null> {
-  const [l] = await db.select({ le: projetsSiteAvant.ouvertLe }).from(projetsSiteAvant).where(eq(projetsSiteAvant.projectId, projet));
-  return l?.le.toISOString() ?? null;
+/** Ce que l'écran sait du retour possible ; rien de la position n'est rendu, seulement une empreinte. */
+export interface RetourPossible {
+  readonly ouvertLe: string;
+  /** Nom affiché du compte qui a ouvert le site ; `null` s'il n'en a pas donné ou s'il est supprimé. */
+  readonly ouvertPar: string | null;
+  readonly parMoi: boolean;
+  /** Ce qui a été saisi depuis l'ouverture et que le retour remplacerait. */
+  readonly modifiees: readonly (Donnee | "parcelle")[];
+  /** Faux quand un autre compte a ouvert le site et que l'étape 01 a changé depuis. */
+  readonly permis: boolean;
+  /** À renvoyer avec le geste : le serveur refuse si l'étape 01 n'est plus celle qui a été lue. */
+  readonly etat: string;
+}
+
+type Avant = typeof projetsSiteAvant.$inferSelect;
+
+async function retourDepuis(q: typeof db | Tx, acteur: string, projet: string, avant: Avant): Promise<RetourPossible> {
+  const [ligne] = await q.select({ siteObservations: projects.siteObservations }).from(projects).where(eq(projects.id, projet));
+  const courant = siteObservationsOf(ligne ?? { siteObservations: null });
+  const terrain = empriseEtParcelle(await chargerModele(q, projet));
+  const remises = donneesModifiees(courant, siteObservationsOf({ siteObservations: avant.observations }));
+  const modifiees: (Donnee | "parcelle")[] = donneesModifiees(courant, siteObservationsOf({ siteObservations: avant.apresObservations })).filter((k) => remises.includes(k));
+  if (avant.parcelleChangee && forme(terrain) !== forme(avant.apresParcelle)) modifiees.unshift("parcelle");
+  const [auteur] = avant.ouvertPar ? await q.select({ nom: users.displayName }).from(users).where(eq(users.id, avant.ouvertPar)) : [];
+  const parMoi = avant.ouvertPar === acteur;
+  const ouvertLe = avant.ouvertLe.toISOString();
+  return {
+    ouvertLe,
+    ouvertPar: auteur?.nom || null,
+    parMoi,
+    modifiees,
+    // Un compte supprimé ne reviendra pas : les saisies faites depuis sont alors nommées et confirmées par un autre.
+    permis: parMoi || avant.ouvertPar === null || modifiees.length === 0,
+    etat: createHash("sha256").update(forme([ouvertLe, courant, terrain])).digest("hex").slice(0, 32),
+  };
+}
+
+/** La dernière ouverture sur laquelle ce compte peut revenir, ou `null`. */
+export async function ouvertureRetirable(acteur: string, projet: string): Promise<RetourPossible | null> {
+  const [avant] = await db.select().from(projetsSiteAvant).where(eq(projetsSiteAvant.projectId, projet));
+  return avant ? retourDepuis(db, acteur, projet, avant) : null;
 }
 
 /**
  * « Revenir à l'état d'avant » : données du site, parcelle, emprise et site suivi d'avant la dernière ouverture. Un
  * bâtiment dessiné depuis sur la nouvelle parcelle arrête tout. Le site ouvert reste intact dans la base.
+ *
+ * Refusé si l'étape 01 n'est plus celle que l'écran a lue, ou si le retour demande une confirmation qui n'a pas été
+ * donnée (saisies faites depuis, site ouvert par un autre compte).
  */
-export async function revenirAvantOuverture(acteur: string, projet: string, ensuite: Ensuite): Promise<{ readonly parcelId: string | null; readonly parcelleChangee: boolean } | { readonly refus: RefusOuverture }> {
+export async function revenirAvantOuverture(
+  acteur: string, projet: string, demande: { readonly etat: string; readonly confirme: boolean }, ensuite: Ensuite,
+): Promise<{ readonly parcelId: string | null; readonly parcelleChangee: boolean } | { readonly refus: RefusOuverture }> {
   return dansLeProjet(acteur, projet, async (tx, client) => {
     const [avant] = await tx.select().from(projetsSiteAvant).where(eq(projetsSiteAvant.projectId, projet));
     if (!avant) throw new Refus("rien");
+    const retour = await retourDepuis(tx, acteur, projet, avant);
+    if (retour.etat !== demande.etat) throw new Refus("etat");
+    if (!retour.permis) throw new Refus("modifie");
+    if (!demande.confirme && (!retour.parMoi || retour.modifiees.length)) throw new Refus("confirmer");
     const parcelId = (avant.transmission?.["parcelId"] as string | undefined) ?? null;
     if (avant.parcelleChangee) {
       const charge = await chargerModele(tx, projet);
@@ -195,11 +257,16 @@ export async function revenirAvantOuverture(acteur: string, projet: string, ensu
       if (parcelId) await tx.update(parcels).set({ updatedAt: new Date() }).where(and(eq(parcels.projectId, projet), eq(parcels.id, parcelId)));
     }
     await ensuite(tx, avant.observations);
-    // Un site appartient à un compte : seul celui qui l'avait ouvert retrouve le site qu'il suivait.
-    if (avant.ouvertPar === acteur) {
+    // Qui que ce soit qui revienne, le compte qui avait ouvert le site ne le suit plus : il retrouve celui d'avant. S'il en
+    // suit déjà un autre, son choix reste.
+    if (avant.ouvertPar) {
       const lien = { genre: "projet", cible: projet } as const;
-      if (avant.siteSuivi && await lireSite(acteur, avant.siteSuivi, client)) await lierSeul(acteur, avant.siteSuivi, lien, client);
-      else await delier(acteur, lien, client);
+      await verrouillerCible(avant.ouvertPar, lien, client);
+      const [suivi] = await listerSites(avant.ouvertPar, lien, client);
+      if (suivi?.id === avant.siteOuvert) {
+        if (avant.siteSuivi && await lireSite(avant.ouvertPar, avant.siteSuivi, client)) await lierSeul(avant.ouvertPar, avant.siteSuivi, lien, client);
+        else await delier(avant.ouvertPar, lien, client);
+      }
     }
     await tx.delete(projetsSiteAvant).where(eq(projetsSiteAvant.projectId, projet));
     return { parcelId, parcelleChangee: avant.parcelleChangee };

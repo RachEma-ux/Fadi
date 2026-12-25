@@ -34,8 +34,8 @@ import {
   DEFAULT_SITE_OBSERVATIONS,
   validerContenuSite,
 } from "@parcours/domain-model";
-import { creerSite, lireSite, listerSites, sauvegarderSite, transaction as transactionSites, verrouillerCible, type SiteLu } from "../lib/sites/depot.js";
-import { ouvertureRetirable, ouvrirSiteDansProjet, revenirAvantOuverture, type RefusOuverture } from "../lib/sites/ouvrir-dans-projet.js";
+import { creerSite, lireSite, listerSites, sauvegarderSite, type SiteLu } from "../lib/sites/depot.js";
+import { dansLeProjet, ouvertureRetirable, ouvrirSiteDansProjet, revenirAvantOuverture, type RefusOuverture } from "../lib/sites/ouvrir-dans-projet.js";
 import { loadSiteParcelPourSiteProjet } from "../lib/site-context.js";
 import { db } from "../db/client.js";
 import { projectSteps, projects } from "../db/schema.js";
@@ -486,7 +486,7 @@ parcoursStepsRouter.get("/:stepNumber/site/site-projet", async (req, res) => {
   if (stepOr404(req.params["stepNumber"] as string, res)?.number !== 1) return void (res.headersSent || res.status(404).json({ error: "not_found" }));
   // Sans le droit de voir la position, plus aucune lecture par le projet ; la copie gardée par la personne lui reste.
   const [site] = res.locals["positionMasquee"] ? [] : await listerSites(req.user!.id, { genre: "projet", cible: project.id });
-  res.json({ site: site ?? null, retourPossible: res.locals["positionMasquee"] ? null : await ouvertureRetirable(project.id) });
+  res.json({ site: site ?? null, retour: res.locals["positionMasquee"] ? null : await ouvertureRetirable(req.user!.id, project.id) });
 });
 
 function refuserSiteProjet(res: Response, champ: ChampSite, motif?: MotifUniteParcelle): void {
@@ -502,39 +502,46 @@ parcoursStepsRouter.post("/:stepNumber/site/site-projet", async (req, res) => {
   const project = await projectOr404(req, res, "write");
   if (!project) return;
   if (stepOr404(req.params["stepNumber"] as string, res)?.number !== 1) return void (res.headersSent || res.status(404).json({ error: "not_found" }));
-  const parcelle = await loadSiteParcelPourSiteProjet(db, project.id);
-  const observations = { ...DEFAULT_SITE_OBSERVATIONS, ...((project.siteObservations ?? {}) as Partial<SiteObservations>) } as SiteObservations;
-  const v = parcelle.ok
-    ? validerContenuSite(contenuDepuisEtape01(project.name, parcelle.valeur, observations))
-    : parcelle;
-  if (!v.ok) return refuserSiteProjet(res, v.champ, v.motif);
   const proprietaire = req.user!.id;
-  const resultat = await transactionSites(async (tx) => {
-    // Deux enregistrements au même instant (double appui, deux onglets) se suivent : le second relit le site du premier.
+  // Parcelle et données lues sous le verrou du projet : une ouverture ou un retour en cours ne laisse pas partir l'ancien
+  // terrain. Deux enregistrements au même instant (double appui, deux onglets) se suivent : le second relit le site du premier.
+  const resultat = await dansLeProjet(proprietaire, project.id, async (projet, tx) => {
+    const parcelle = await loadSiteParcelPourSiteProjet(projet, project.id);
+    const [ligne] = await projet.select({ siteObservations: projects.siteObservations }).from(projects).where(eq(projects.id, project.id));
+    const observations = { ...DEFAULT_SITE_OBSERVATIONS, ...((ligne?.siteObservations ?? {}) as Partial<SiteObservations>) } as SiteObservations;
+    const v = parcelle.ok
+      ? validerContenuSite(contenuDepuisEtape01(project.name, parcelle.valeur, observations))
+      : parcelle;
+    if (!v.ok) return { champ: v.champ, motif: v.motif };
     const lien = { genre: "projet", cible: project.id } as const;
-    await verrouillerCible(proprietaire, lien, tx);
     const [existant] = await listerSites(proprietaire, lien, tx);
     if (!existant) return { id: await creerSite(proprietaire, v.valeur, [lien], tx), cree: true };
     const actuel = await lireSite(proprietaire, existant.id, tx);
     if (!actuel) return null;
     const contenu = { ...v.valeur, fiche: actuel.fiche, zone: actuel.zone, observations: { ...v.valeur.observations, nord: actuel.observations.nord, altitudeReference: actuel.observations.altitudeReference } };
     const r = await sauvegarderSite(proprietaire, actuel.id, actuel.revision, contenu, tx, contenu.parcelle !== null);
-    if (r && typeof r === "object") return r;
+    if (r && typeof r === "object") return { champ: "parcelle" as const, motif: r.motif };
     return typeof r === "number" ? { id: actuel.id, cree: false } : null;
   });
+  if (resultat && "refus" in resultat) return refuserOuverture(res, resultat.refus);
   if (!resultat) {
     res.status(409).json({ error: "revision_conflict", message: "Le site de projet a changé pendant l'enregistrement : recommencez." });
     return;
   }
-  if ("motif" in resultat) return refuserSiteProjet(res, "parcelle", resultat.motif);
+  if ("champ" in resultat) return refuserSiteProjet(res, resultat.champ, resultat.motif);
   const site = await lireSite(proprietaire, resultat.id);
   res.status(resultat.cree ? 201 : 200).json({ site: site ? resumeSite(site) : null, cree: resultat.cree });
 });
 
 const ouvertureSchema = z.object({ siteId: z.string().min(1).max(120), revisionAttendue: z.number().int().min(1) });
 
+const retourSchema = z.object({ etat: z.string().length(32), confirme: z.boolean() });
+
 const REFUS_OUVERTURE: Record<Extract<RefusOuverture, string>, { statut: number; error: string; message: string }> = {
   rien: { statut: 409, error: "rien_a_reprendre", message: "Il n'y a plus d'état d'avant à remettre." },
+  etat: { statut: 409, error: "etat_change", message: "L'étape 01 a changé entre-temps : relisez ce que le retour remplacerait." },
+  confirmer: { statut: 409, error: "a_confirmer", message: "Ce retour remplace des saisies ou l'ouverture d'un autre compte : il se confirme d'abord." },
+  modifie: { statut: 409, error: "modifie_depuis", message: "L'étape 01 a changé depuis l'ouverture : seul le compte qui a ouvert ce site peut revenir en arrière. Rien n'a été changé." },
   introuvable: { statut: 404, error: "not_found", message: "Site introuvable." },
   revision: { statut: 409, error: "revision_conflict", message: "Ce site a changé entre-temps : rouvrez la liste." },
   crs: { statut: 422, error: "crs_non_pris_en_charge", message: "Le système de coordonnées de ce site n'est pas pris en charge par l'étape 01. Rien n'a été changé." },
@@ -576,7 +583,9 @@ parcoursStepsRouter.post("/:stepNumber/site/site-projet/ouvrir", async (req, res
 parcoursStepsRouter.post("/:stepNumber/site/site-projet/revenir", async (req, res) => {
   const project = await projetPourOuverture(req, res);
   if (!project) return;
-  const r = await revenirAvantOuverture(req.user!.id, project.id, async (tx, donnees) => void await ecrireDonneesSite(tx, project, donnees, new Date().toISOString()));
+  const demande = retourSchema.safeParse(req.body);
+  if (!demande.success) return void res.status(400).json({ error: "invalid_input", details: demande.error.flatten() });
+  const r = await revenirAvantOuverture(req.user!.id, project.id, demande.data, async (tx, donnees) => void await ecrireDonneesSite(tx, project, donnees, new Date().toISOString()));
   if ("refus" in r) return refuserOuverture(res, r.refus);
   const [site] = await listerSites(req.user!.id, { genre: "projet", cible: project.id });
   res.json({ site: site ?? null, parcelId: r.parcelId, parcelleChangee: r.parcelleChangee });

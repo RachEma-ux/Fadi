@@ -118,6 +118,7 @@ export function ParcelleTool({ projectId, harmonie = null }: { projectId: string
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   // Fichier demandé par le panneau (« Ouvrir un site… ») : l'outil est rechargé dessus, l'avis reste au-dessus de lui.
   const [voulu, setVoulu] = useState<{ parcelId: string | null; avis: string; geste: GesteAvis | null; tour: number } | null>(null);
+  const [fenetre, setFenetre] = useState<ReactNode>(null);
   const outil = useMemo<OutilParcelle>(() => ({
     enregistrerSaisie: async () => {
       const pont = (frame.current?.contentWindow as ParcelFrameWindow | null)?.ParcoursParcel;
@@ -129,6 +130,7 @@ export function ParcelleTool({ projectId, harmonie = null }: { projectId: string
       setVoulu((v) => ({ parcelId, avis, geste: geste ?? null, tour: (v?.tour ?? 0) + 1 }));
     },
     dire: (avis) => setVoulu((v) => ({ parcelId: v?.parcelId ?? null, avis, geste: null, tour: v?.tour ?? 0 })),
+    fenetre: setFenetre,
   }), []);
   useEffect(() => {
     if (!ready || !harmonie) return;
@@ -268,6 +270,7 @@ export function ParcelleTool({ projectId, harmonie = null }: { projectId: string
           )}
         </div>
       )}
+      {fenetre}
       {frameError && (
         <p className="h7-error" role="alert">
           {frameError}

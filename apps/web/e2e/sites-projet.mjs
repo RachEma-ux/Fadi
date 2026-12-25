@@ -10,7 +10,8 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
-import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { inscrireAvecContexte, inscrireDansLaPage } from "./lib-inscription.mjs";
+import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "atelier-captures/sites-projet";
@@ -194,6 +195,68 @@ check("étape 01 : revenir remet la saisie, la parcelle et le site suivi", s01.o
 check("étape 01 : aucun site ajouté par ces ouvertures", (await api("/sites")).sites.length === liste.length + 2);
 await blocSite();
 await page.waitForFunction(() => !document.querySelector(".parcelle-tool iframe")?.contentDocument?.querySelector("[data-site-projet-revenir]"), null, { timeout: 15000 });
+
+// --- Saisie faite depuis l'ouverture : le retour la nomme et se confirme -----------------------------------------------
+const noter = async (requetes, note) => {
+  const { observedAt: _o, elevation: _e, ...o } = (await etape01()).observations;
+  return (await requetes.put(`${BASE}/projects/${projet.id}/steps/1/site`, { data: { ...o, note } })).status();
+};
+const fenetre = page.locator("[data-revenir-site-bilan]");
+await choisir(siteB.id);
+await validerOuverture("Colline nord");
+await noter(page.request, "Saisie du jour");
+// Le bouton de l'avis, au-dessus de l'outil : le panneau a été remonté depuis l'ouverture.
+await page.locator("[data-site-revenir]").click();
+await fenetre.waitFor({ timeout: 20000 });
+check("retour : la fenêtre nomme ce qui a été saisi depuis l'ouverture", (await page.locator("[data-revenir-site-modifiees] ul").innerText()).trim() === "Observation ou hypothèse de contexte");
+check("retour : la fenêtre s'ouvre sur « Annuler »", await page.locator("dialog [data-annuler]").evaluate((el) => el === document.activeElement));
+await page.screenshot({ path: `${OUT}/etape01-revenir-confirme.png` });
+await page.locator("dialog [data-annuler]").click();
+await fenetre.waitFor({ state: "detached" });
+check("retour : « Annuler » ne change rien", (await etape01()).observations.note === "Saisie du jour");
+await (await blocSite()).locator("[data-site-projet-revenir]").click();
+await fenetre.waitFor({ timeout: 20000 });
+// Une autre page change l'étape 01 pendant que la fenêtre est ouverte : refus, et la fenêtre se met à jour.
+await page.request.put(`${BASE}/projects/${projet.id}/steps/1/site`, { data: { ...(({ observedAt, elevation, ...o }) => o)((await etape01()).observations), source: "Relevé fictif" } });
+await page.locator("[data-revenir-site-valider]").click();
+await page.locator("[data-revenir-site-modifiees] li", { hasText: "Source / date / portée" }).waitFor({ timeout: 20000 });
+check("retour : l'étape changée entre-temps est refusée et relue", (await page.locator("dialog [role='alert']").innerText()).includes("changé entre-temps") && (await etape01()).observations.note === "Saisie du jour");
+await page.locator("[data-revenir-site-valider]").click();
+await page.locator("[data-site-ouvert]", { hasText: "État d'avant remis" }).waitFor({ timeout: 20000 });
+check("retour : confirmé, l'état d'avant est remis", (await etape01()).observations.note === "Saisie à garder");
+
+// --- Un autre éditeur du projet défait l'ouverture ----------------------------------------------------------------------
+const second = await browser.newContext({ viewport: { width: 1366, height: 800 } });
+const adresse2 = `sites-second-${Date.now()}@example.com`;
+await inscrireAvecContexte(second.request, BASE, { email: adresse2, password: "sites-second-pass-123" });
+const partage = await inviterEtAccepter(appelPlaywright(page.request, BASE), appelPlaywright(second.request, BASE), projet.id, adresse2, "editeur");
+check("second compte : éditeur du projet", partage.ok, JSON.stringify(partage.invite.body));
+await choisir(siteB.id);
+await validerOuverture("Colline nord");
+const page2 = await second.newPage();
+page2.on("pageerror", (e) => erreurs.push(e.message));
+const bloc2 = async () => {
+  await page2.waitForFunction(() => !!document.querySelector(".parcelle-tool iframe")?.contentDocument?.querySelector("[data-site-projet-revenir]"), null, { timeout: 60000 });
+  const cadre = page2.frameLocator(".parcelle-tool iframe");
+  await cadre.locator("details:has([data-site-projet])").evaluateAll((ds) => ds.forEach((d) => { if (!d.open) d.querySelector(":scope > summary")?.click(); }));
+  return cadre.locator("[data-site-projet]");
+};
+await page2.goto(`${BASE}/projets/${projet.id}?module=parcours&etape=1`);
+await (await bloc2()).locator("[data-site-projet-revenir]").click();
+await page2.locator("[data-revenir-site-bilan]").waitFor({ timeout: 20000 });
+const dit = await page2.locator("[data-revenir-site-bilan]").innerText();
+check("second compte : la fenêtre dit qu'un autre compte a ouvert le site, et quand", dit.includes("Site ouvert par") && dit.includes("Ce site a été ouvert le"), dit.replace(/\n/g, " | "));
+await page2.screenshot({ path: `${OUT}/etape01-revenir-autre-compte.png` });
+await page2.locator("[data-revenir-site-valider]").click();
+await page2.locator("[data-site-ouvert]", { hasText: "État d'avant remis" }).waitFor({ timeout: 20000 });
+check("second compte : l'état d'avant est remis, et le premier compte suit de nouveau son site", (await etape01()).observations.note === "Saisie à garder" && (await api(`/sites?genre=projet&cible=${projet.id}`)).sites[0]?.id === siteA.id);
+await page.request.post(`${BASE}/projects/${projet.id}/steps/1/site/site-projet/ouvrir`, { data: { siteId: siteB.id, revisionAttendue: 1 } });
+await noter(second.request, "Saisie du second compte");
+await page2.reload();
+const refuse = await bloc2();
+check("second compte : étape changée depuis, bouton inactif et raison écrite", (await refuse.locator("[data-site-projet-revenir]").isDisabled()) && (await refuse.locator("[data-site-projet-retour-refuse]").isVisible()));
+await page2.screenshot({ path: `${OUT}/etape01-revenir-refuse.png` });
+await second.close();
 
 check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

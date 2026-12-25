@@ -24959,5 +24959,20 @@
 "Revenir à l'état d'avant": "Go back to the previous state",
 "État d'avant remis : parcelle, données du site, altimétrie et site suivi.": "Previous state restored: plot, site data, elevations and followed site.",
 "Il n'y a plus d'état d'avant à remettre.": "There is no previous state left to restore.",
-"Altimétrie": "Elevations"
+"Altimétrie": "Elevations",
+"Vous avez ouvert ce site le {0}.": "You opened this site on {0}.",
+"Site ouvert par": "Site opened by",
+"Site ouvert par un autre compte": "Site opened by another account",
+"Ce site a été ouvert le {0}.": "This site was opened on {0}.",
+"Ce que le retour change dans le projet": "What going back changes in the project",
+"Changé depuis l'ouverture ; le retour le remplacera par l'état d'avant :": "Changed since the site was opened; going back will replace it with the previous state:",
+"Parcelle : contour, recul ou emprise": "Plot: outline, setback or footprint",
+"Rien n'a changé depuis : la parcelle, les données du site et l'altimétrie d'avant reviennent.": "Nothing has changed since: the previous plot, site data and elevations come back.",
+"Le compte qui a ouvert ce site suivra de nouveau celui d'avant.": "The account that opened this site will follow the previous one again.",
+"L'étape 01 a changé depuis l'ouverture de ce site par un autre compte : seul ce compte peut revenir à l'état d'avant.": "Step 01 has changed since another account opened this site: only that account can go back to the previous state.",
+"Retour en cours…": "Going back…",
+"État d'avant remis : parcelle, données du site et altimétrie.": "Previous state restored: plot, site data and elevations.",
+"L'étape 01 a changé entre-temps : relisez ce que le retour remplacerait.": "Step 01 has changed in the meantime: check again what going back would replace.",
+"Ce retour remplace des saisies ou l'ouverture d'un autre compte : il se confirme d'abord.": "Going back replaces entries or another account's opening: it must be confirmed first.",
+"L'étape 01 a changé depuis l'ouverture : seul le compte qui a ouvert ce site peut revenir en arrière. Rien n'a été changé.": "Step 01 has changed since the opening: only the account that opened this site can go back. Nothing was changed."
 }

@@ -1,4 +1,4 @@
-import { createContext } from "react";
+import { createContext, type ReactNode } from "react";
 
 /** Bouton posé dans l'avis (« Revenir à l'état d'avant »). */
 export interface GesteAvis { readonly libelle: string; readonly faire: () => void }
@@ -11,6 +11,8 @@ export interface OutilParcelle {
   readonly montrer: (parcelId: string | null, avis: string, geste?: GesteAvis) => void;
   /** Affiche un avis au-dessus de l'outil sans le recharger. */
   readonly dire: (avis: string) => void;
+  /** Fenêtre du panneau, rendue par l'outil : elle reste ouverte quand le panneau est remonté. */
+  readonly fenetre: (contenu: ReactNode) => void;
 }
 
 export const OutilParcelleContexte = createContext<OutilParcelle | null>(null);

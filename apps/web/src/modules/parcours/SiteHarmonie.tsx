@@ -11,10 +11,10 @@
  * Le schéma est calculé par `@parcours/domain-model` sur le contour local
  * servi par l'API ; rien n'est dessiné à partir d'une parcelle inventée.
  */
-import { useContext, useId, useRef, useState, type FormEvent } from "react";
+import { useContext, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SITE_OBSERVATION_LABELS, SITE_SVG_EMPTY, fmtFr, siteLegend, siteSvg } from "@parcours/domain-model";
-import { ApiError, api, type HarmonieProposal, type OuvertureSite, type ParcoursStep, type SiteObservationsInput, type SiteProjetResume, type SiteView } from "../../lib/api";
+import { ApiError, api, type HarmonieProposal, type OuvertureSite, type ParcoursStep, type RetourSite, type RetourSiteFait, type SiteObservationsInput, type SiteProjetResume, type SiteView } from "../../lib/api";
 import { estMotifUniteParcelle, MOTIFS_UNITE_PARCELLE } from "../../lib/sites/messages";
 import { AvisChamp, lienAvis } from "../../lib/avis-champ";
 import { avisEcart, EcartServeur, memeContenu } from "../../lib/saisie-gardee";
@@ -26,6 +26,7 @@ import { OutilParcelleContexte } from "../projets-sources/outil-parcelle-context
 import { MapTilerCard } from "./MapTilerCard";
 import { OuvrirSite, texteErreur } from "./OuvrirSite";
 import { LIBELLES_DONNEES } from "./ouverture-site";
+import { RETOUR_REFUSE, retourSeConfirme, RevenirSite } from "./RevenirSite";
 
 /** Les données du site telles que le formulaire les saisit (côté d'approche en texte, vide = non documenté). */
 export type ObservationsSaisies = Pick<SiteView["observations"], "approachStatus" | "priority" | "frontContext" | "backContext" | "source" | "note"> & { frontageEdge: string };
@@ -370,7 +371,9 @@ function SiteProjetBloc({ projectId, vue }: { projectId: string; vue: SiteView }
   const client = useQueryClient();
   const lecture = useQuery({ queryKey: cle, queryFn: () => api.getSiteProjet(projectId), retry: false });
   const site: SiteProjetResume | null | undefined = lecture.isPending ? undefined : lecture.isError ? null : lecture.data?.site;
-  const retourPossible = !!lecture.data?.retourPossible;
+  const retour = lecture.data?.retour ?? null;
+  const [fenetreIci, setFenetreIci] = useState<ReactNode>(null);
+  const montrerFenetre = outil?.fenetre ?? setFenetreIci;
   const relire = () => void client.invalidateQueries({ predicate: (q) => q.queryKey.includes(projectId) });
   const [etat, setEtat] = useState<{ texte: string; erreur: boolean } | null>(null);
   const [occupe, setOccupe] = useState(false);
@@ -404,25 +407,40 @@ function SiteProjetBloc({ projectId, vue }: { projectId: string; vue: SiteView }
         : `Site « ${r.site.nom} » ouvert : il n'a pas de parcelle, celle du projet est gardée.`;
     relire();
     void atelierClientExistant(projectId)?.relireServeur();
-    if (r.parcelId && outil) outil.montrer(r.parcelId, texte, { libelle: "Revenir à l'état d'avant", faire: revenir });
+    if (r.parcelId && outil) outil.montrer(r.parcelId, texte, { libelle: "Revenir à l'état d'avant", faire: () => void revenir() });
     else setEtat({ texte, erreur: false });
   };
-  const revenir = () => {
+  const revenu = (r: RetourSiteFait, lu: RetourSite) => {
+    montrerFenetre(null);
+    // Le site suivi est celui d'un compte : l'écran ne parle que de celui de la personne connectée.
+    const texte = lu.parMoi ? "État d'avant remis : parcelle, données du site, altimétrie et site suivi." : "État d'avant remis : parcelle, données du site et altimétrie.";
+    relire();
+    void atelierClientExistant(projectId)?.relireServeur();
+    if (r.parcelleChangee && outil) outil.montrer(r.parcelId, texte);
+    else setEtat({ texte, erreur: false });
+  };
+  const revenir = async () => {
     setOccupe(true);
     setEtat(null);
-    // Une saisie de parcelle en cours est rangée dans son fichier : le retour ne la perd pas.
-    void (outil?.enregistrerSaisie() ?? Promise.resolve()).then(() => api.revenirAvantSite(projectId)).then((r) => {
-      const texte = "État d'avant remis : parcelle, données du site, altimétrie et site suivi.";
-      relire();
-      void atelierClientExistant(projectId)?.relireServeur();
-      if (r.parcelleChangee && outil) outil.montrer(r.parcelId, texte);
-      else setEtat({ texte, erreur: false });
-    }, (e: unknown) => {
+    try {
+      // Une saisie de parcelle en cours est rangée dans son fichier : le retour ne la perd pas.
+      await outil?.enregistrerSaisie();
+      const { retour: lu } = await api.getSiteProjet(projectId);
+      if (!lu) throw new Error("Il n'y a plus d'état d'avant à remettre.");
+      const fermer = () => {
+        montrerFenetre(null);
+        relire();
+      };
+      if (retourSeConfirme(lu)) montrerFenetre(<RevenirSite projectId={projectId} retour={lu} onFait={revenu} onClose={fermer} />);
+      else revenu(await api.revenirAvantSite(projectId, { etat: lu.etat, confirme: false }), lu);
+    } catch (e) {
       relire();
       // L'avis au-dessus de l'outil reste visible quand le panneau a été remonté.
       if (outil) outil.dire(texteErreur(e));
       else setEtat({ texte: texteErreur(e), erreur: true });
-    }).finally(() => setOccupe(false));
+    } finally {
+      setOccupe(false);
+    }
   };
   return (
     <div className="h7-site-projet" data-site-projet>
@@ -437,13 +455,15 @@ function SiteProjetBloc({ projectId, vue }: { projectId: string; vue: SiteView }
         <button type="button" className="button-secondary" disabled={occupe || site === undefined || !acces.canWrite} onClick={demander} data-site-projet-ouvrir>
           <Icon name="folder" size={18} /> <span>Ouvrir un site…</span>
         </button>
-        {retourPossible && (
-          <button type="button" className="button-secondary" disabled={occupe || !acces.canWrite} onClick={revenir} data-site-projet-revenir>
+        {retour && (
+          <button type="button" className="button-secondary" disabled={occupe || !acces.canWrite || !retour.permis} aria-describedby={retour.permis ? undefined : "site-projet-retour-refuse"} onClick={() => void revenir()} data-site-projet-revenir>
             <Icon name="studio-undo" size={18} /> <span>Revenir à l'état d'avant</span>
           </button>
         )}
       </div>
+      {retour && !retour.permis && <p className="h7-muted" id="site-projet-retour-refuse" data-site-projet-retour-refuse>{RETOUR_REFUSE}</p>}
       {etat && <p className={etat.erreur ? "h7-error" : "h7-muted"} role={etat.erreur ? "alert" : "status"}>{etat.texte}</p>}
+      {fenetreIci}
       {choix && <OuvrirSite projectId={projectId} actuelle={vue} suivi={site?.id ?? null} onOuvert={ouvert} onClose={() => setChoix(false)} />}
     </div>
   );

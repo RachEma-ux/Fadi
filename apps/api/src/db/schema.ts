@@ -1349,6 +1349,10 @@ export const projetsSiteAvant = pgTable("projets_site_avant", {
   fichierAjoute: text("fichier_ajoute"),
   /** Site suivi avant, pour le compte `ouvertPar` seulement (un site appartient à un compte). */
   siteSuivi: text("site_suivi"),
+  siteOuvert: text("site_ouvert").notNull(),
+  /** Étape 01 telle que l'ouverture l'a laissée : ce qui en diffère a été saisi depuis, et se confirme avant le retour. */
+  apresObservations: jsonb("apres_observations").$type<Record<string, unknown>>().notNull(),
+  apresParcelle: jsonb("apres_parcelle").$type<unknown>().notNull(),
   ouvertPar: text("ouvert_par").references(() => users.id, { onDelete: "set null" }),
   ouvertLe: timestamp("ouvert_le", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
