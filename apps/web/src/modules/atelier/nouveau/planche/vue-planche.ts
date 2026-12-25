@@ -42,6 +42,8 @@ const INFERENCES_LINEAIRES = new Set(["axe-x", "axe-y", "axe-z", "parallele", "p
 export interface RappelsVuePlanche {
   /** Événement pointeur destiné à l'outil actif. */
   evenement(ev: EvenementOutil): void;
+  /** Geste d'outil interrompu (pointeur retiré, second doigt) : rien n'est appliqué, l'outil revient d'avant l'appui. */
+  abandon(ev: EvenementOutil & { readonly genre: "relache" }): void;
   /** Outil de caméra actif : le glisser gauche oriente la caméra au lieu d'aller à l'outil. */
   outilCamera(): OutilCamera | null;
   /** Réglages de navigation courants (D-157). */
@@ -314,6 +316,7 @@ export class VuePlanche {
     this.canvas.addEventListener("pointermove", this.surMouvement);
     this.canvas.addEventListener("pointerup", this.surRelache);
     this.canvas.addEventListener("pointercancel", this.surAnnulation);
+    this.canvas.addEventListener("lostpointercapture", this.surPerte);
     this.canvas.addEventListener("pointerleave", this.surSortie);
     this.canvas.addEventListener("wheel", this.surMolette, { passive: false });
     this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -1165,6 +1168,11 @@ export class VuePlanche {
     else this.rappels.evenement({ genre, rayon, tolerance, ecran });
   }
 
+  /** Le geste d'outil en cours est abandonné là où il était. */
+  private abandonner(p: Point2): void {
+    this.rappels.abandon({ genre: "relache", rayon: this.rayon(p), tolerance: this.tolerance(p), ecran: { x: p.x, y: p.y } });
+  }
+
   private surAppui = (e: PointerEvent): void => {
     const p = this.ecran(e);
     if (e.pointerType === "touch") this.rappels.tactile?.();
@@ -1173,7 +1181,7 @@ export class VuePlanche {
     this.pointeurs.set(e.pointerId, p);
     if (this.pointeurs.size === 2) {
       // Deux doigts : navigation ; l'appui d'outil en cours est relâché là où il était, sans clic.
-      if (this.geste?.genre === "outil") this.emettre("relache", this.geste.dernier);
+      if (this.geste?.genre === "outil") this.abandonner(this.geste.dernier);
       const [a, b] = [...this.pointeurs.values()] as [Point2, Point2];
       this.geste = { genre: "deux", distance: Math.hypot(b.x - a.x, b.y - a.y), centre: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
       return;
@@ -1311,8 +1319,15 @@ export class VuePlanche {
 
   private surAnnulation = (e: PointerEvent): void => {
     this.pointeurs.delete(e.pointerId);
-    if (this.geste?.genre === "outil") this.emettre("relache", this.geste.dernier);
-    if (this.pointeurs.size === 0) this.geste = null;
+    const g = this.geste;
+    if (g?.genre === "outil") this.abandonner(g.dernier);
+    if (g?.genre === "fenetre") this.majCadre(null);
+    if (this.pointeurs.size === 0 || (g && "id" in g && g.id === e.pointerId)) this.geste = null;
+  };
+
+  /** Le navigateur a retiré le pointeur en plein geste ; après un relâcher normal, il n'est déjà plus suivi. */
+  private surPerte = (e: PointerEvent): void => {
+    if (this.pointeurs.has(e.pointerId)) this.surAnnulation(e);
   };
 
   private surSortie = (): void => {

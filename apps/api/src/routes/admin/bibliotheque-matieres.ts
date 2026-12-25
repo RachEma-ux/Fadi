@@ -17,6 +17,7 @@
  *   ou JPEG nommées par la colonne `image` du fichier (au plus 32, 32 Mo chacune depuis le lot 5c, 40 Mo en tout). Une
  *   ligne dont l'image manque, n'est ni PNG ni JPEG ou dépasse 8 192 px est refusée avec son motif (image, image-format, image-bornes) ;
  *   une image sans taille réelle ou sans licence aussi (taille, licence). Seules les images employées sont archivées.
+ *   (FAB-176) Les colonnes `image_rugosite`, `image_relief` et `image_creux` nomment de même les images de surface.
  *   GET  /admin/addons/bibliotheque-matieres/fichiers { fichiers: [{ id, nom, taille, empreinte, importeLe, matieres }] }
  *
  * Le fichier archivé se télécharge par la route commune `GET /admin/addons/bibliotheque/fichiers/:id`.

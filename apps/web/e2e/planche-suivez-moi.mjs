@@ -17,8 +17,9 @@ const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures/planche-suivez-moi";
 mkdirSync(OUT, { recursive: true });
 let echecs = 0;
+let surface = "";
 const check = (nom, ok, detail = "") => {
-  console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
+  console.log(`${ok ? "✓" : "✗"} ${surface} : ${nom}${detail ? ` — ${detail}` : ""}`);
   if (!ok) echecs++;
 };
 
@@ -41,6 +42,12 @@ async function preparer(contexte) {
   };
   await inscrireDansLaPage(page, `suivez-${Date.now()}-${Math.round(Math.random() * 1e6)}@example.com`, "planche-pass-123", BASE);
   await page.waitForURL(/\/(projets|accueil)/);
+  if (surface === "Planche") return { page, erreurs, commandes, ouvrirPlanche: async () => {
+    await page.goto(`${BASE}/sandbox`);
+    await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+    await page.waitForFunction(() => !!window.fadiPlanche, null, { timeout: 30000 });
+    enPlanche = true;
+  } };
   const reference = (await api("post", "/examples/p118-exemple-complet/import")).body.id;
   const pid = (await api("post", `/projects/${reference}/copies`, { name: "P.118 · suivez-moi" })).body.id;
   await page.goto(`${BASE}/projets/${pid}?module=atelier`);
@@ -150,11 +157,12 @@ function aides(page) {
   return { ecran, etat, survoler, cliquer, saisir, consigne, contient, segment, vider };
 }
 
-{
+// Deux vues distinctes portent les mêmes outils : celle de l'Atelier et celle de la Planche.
+for (surface of ["Atelier", "Planche"]) {
   const ctx = await sectionsOuvertes(browser.newContext({ viewport: { width: 1536, height: 864 }, locale: "fr-FR" }));
   const s = await preparer(ctx);
   const { page } = s;
-  const { etat, cliquer, survoler, saisir, consigne } = aides(page);
+  const { ecran, etat, cliquer, survoler, saisir, consigne } = aides(page);
   await s.ouvrirPlanche();
   const vue = page.locator("[data-planche-vue]");
   await vue.focus();
@@ -202,13 +210,51 @@ function aides(page) {
     return e?.apercu ? { faces: e.apercu.faces.length, profil: e.apercu.profil } : null;
   });
   check("survol du profil : aperçu calculé (parois extérieures et intérieures), modèle inchangé", !!ap && ap.faces >= 32 && (await etat()).pas === pasAvant && (await etat()).faces === a.faces, `${JSON.stringify(ap)} ${await consigne()}`);
-  await page.screenshot({ path: `${OUT}/apercu.png` });
+  await page.screenshot({ path: `${OUT}/${surface.toLowerCase()}-apercu.png` });
+  // Pointeur retiré par le navigateur en plein appui (R2-064) : rien n'est créé, ni alors ni au relâcher.
+  const retirer = () => page.evaluate(() => {
+    const c = document.querySelector("[data-planche-vue] canvas");
+    for (let id = 0; id < 50; id++) if (c.hasPointerCapture(id)) c.releasePointerCapture(id);
+  });
+  const viseProfil = await survoler({ x: 0, y: -0.3, z: 1 });
+  await page.mouse.down();
+  // La capture prend effet à l'événement suivant : un pixel, sous le seuil du glisser.
+  await page.mouse.move(viseProfil.x + 1, viseProfil.y);
+  await retirer();
+  await page.mouse.move(viseProfil.x, viseProfil.y);
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+  check("pointeur retiré pendant l'appui : rien n'est créé", (await etat()).pas === pasAvant && (await etat()).faces === a.faces, JSON.stringify(await etat().then((e) => ({ pas: e.pas, faces: e.faces }))));
   // F-08 : clic — le trou est balayé, l'outil reste actif.
   await cliquer({ x: 0, y: -0.3, z: 1 });
   const b = await etat();
   check("clic : 16 parois extérieures + 16 intérieures (le trou suit le chemin), un pas d'historique", b.faces - a.faces >= 30 && b.pas === pasAvant + 1, JSON.stringify({ faces: b.faces, pas: b.pas, consigne: await consigne() }));
   check("l'outil reste actif après le balayage", b.outil === "suivez-moi", b.outil);
-  await page.screenshot({ path: `${OUT}/balaye.png` });
+  await page.screenshot({ path: `${OUT}/${surface.toLowerCase()}-balaye.png` });
+  // Gomme glissée puis pointeur retiré : ce qu'elle avait marqué reste ; le même geste mené au bout efface.
+  await page.keyboard.press("Escape");
+  await vue.focus();
+  await page.keyboard.press("e");
+  const gommer = async (retire) => {
+    // Arête haute du pourtour extérieur, coupée de haut en bas.
+    const arete = await ecran({ x: 0, y: -2, z: 2 });
+    await page.mouse.move(arete.x, arete.y - 25);
+    await page.mouse.down();
+    await page.mouse.move(arete.x, arete.y + 25, { steps: 20 });
+    const marques = await page.evaluate(() => window.fadiPlanche.etatOutil()?.marques?.length ?? 0);
+    if (retire) {
+      await retirer();
+      await page.mouse.move(arete.x, arete.y + 26);
+    }
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+    return marques;
+  };
+  const marquees = await gommer(true);
+  const abandon = await etat();
+  check("Gomme, pointeur retiré : rien n'est effacé", marquees > 0 && abandon.outil === "gomme" && abandon.pas === b.pas && abandon.aretes === b.aretes, JSON.stringify({ marquees, avant: b.aretes, apres: abandon.aretes }));
+  await gommer(false);
+  check("Gomme, même geste mené au bout : les arêtes marquées partent", (await etat()).aretes < b.aretes && (await etat()).pas === b.pas + 1, String((await etat()).aretes));
   check("aucune commande envoyée (brouillon local)", s.commandes.length === 0, String(s.commandes.length));
   check("aucune erreur JavaScript", s.erreurs.length === 0, s.erreurs.join(" | "));
   await ctx.close();

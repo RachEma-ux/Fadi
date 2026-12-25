@@ -19,6 +19,10 @@ import { CATALOGUE_AGENT,schemaAction } from "./agents-planche.js";
 import { estActionNative,GROUPES_ACTIONS_NATIVES } from "./agents-actions-natives.js";
 import { lireDemandeProposition,lireDemandeScriptAgent } from "./agents-propositions.js";
 import { IDENTIFIANT_PLANCHE } from "./enregistrement-serveur.js";
+import { lireDemandePresentation } from "./agents-presentation.js";
+import { DEMANDE_MAX, ESSAIS_MAX, HYPOTHESES_MAX, HYPOTHESE_MAX } from "./proposition-presentation.js";
+import { TEXTE_PLAN_MAX } from "./plan-de-vol.js";
+import { INTERRUPTEURS_AMBIANCE } from "./presentation.js";
 import { MAX_OBJETS_EMPRISES } from "./agents-emprises.js";
 
 /** Préfixe des jetons d'agent de la Planche (maquette 1b) ; seule l'empreinte est gardée par le serveur. */
@@ -32,7 +36,7 @@ export const SERVEUR_MCP_PLANCHE = Object.freeze({ name: "fadi-planche", title: 
 /** Chemin de la route MCP de la Planche sur le serveur de Fadi. */
 export const CHEMIN_MCP_PLANCHE = "/mcp/planche";
 
-export type NomOutilMcpPlanche = "planche_lister" | "planche_lire" | "planche_quantites" | "planche_emprises" | "planche_selection" | "planche_capture" | "planche_catalogue" | "planche_proposer" | "planche_proposition_etat" | "planche_proposer_script";
+export type NomOutilMcpPlanche = "planche_lister" | "planche_lire" | "planche_quantites" | "planche_emprises" | "planche_selection" | "planche_capture" | "planche_catalogue" | "planche_proposer" | "planche_proposition_etat" | "planche_proposer_script" | "planche_presentation_lire" | "planche_presentation_proposer";
 
 export interface OutilMcpPlanche {
   readonly name: NomOutilMcpPlanche;
@@ -45,6 +49,7 @@ export interface OutilMcpPlanche {
 /** Identifiant d'objet demandé à `planche_emprises` : même motif que `studio_emprises` ; les occurrences (« o » suivi d'un entier) s'y conforment. */
 const MOTIF_ID_OBJET = /^[A-Za-z0-9._:-]+$/;
 const identifiantPlanche = { type: "string", minLength: 1, maxLength: 64, pattern: IDENTIFIANT_PLANCHE.source } as const;
+const point = { type: "object", additionalProperties: false, required: ["x", "y", "z"], properties: { x: { type: "number" }, y: { type: "number" }, z: { type: "number" } } } as const;
 const lecture = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
 export const OUTILS_MCP_PLANCHE: readonly OutilMcpPlanche[] = Object.freeze([
@@ -116,6 +121,28 @@ export const OUTILS_MCP_PLANCHE: readonly OutilMcpPlanche[] = Object.freeze([
       }},
     },required:["plancheId","lot"]},annotations:{...lecture,readOnlyHint:false,destructiveHint:true,idempotentHint:false},
   },
+  {
+    name: "planche_presentation_lire", title: "Lire la présentation d’une Planche",
+    description: "Plan de vol accepté (plans, durées, stations, visées, textes), ambiance et chiffres du dessin qu’un texte peut citer, sur la version enregistrée. Coordonnées en mètres, relatives à la visée du premier plan. La position du terrain n’est jamais donnée.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { plancheId: identifiantPlanche }, required: ["plancheId"] },
+    annotations: lecture,
+  },
+  {
+    name: "planche_presentation_proposer", title: "Proposer une présentation",
+    description: `Propose des changements au plan de vol accepté et à l’ambiance. Lire d’abord planche_presentation_lire : reprendre sa version (versionBase), le rang de chaque plan et ses coordonnées. Un texte ne cite que des nombres présents dans les chiffres lus. Rien n’est écrit sans l’accord de la personne. Une nouvelle proposition remplace la précédente, ${ESSAIS_MAX} essais au plus avant sa décision.`,
+    inputSchema: { type: "object", additionalProperties: false, required: ["plancheId", "lot"], properties: { plancheId: identifiantPlanche,
+      lot: { type: "object", additionalProperties: false, required: ["versionBase", "demande", "plans"], properties: {
+        versionBase: { type: "integer", minimum: 1 },
+        demande: { type: "string", minLength: 1, maxLength: DEMANDE_MAX, description: "Demande de la personne, telle qu’écrite." },
+        plans: { type: "array", items: { type: "object", additionalProperties: false, required: ["plan"], properties: {
+          plan: { type: "integer", minimum: 0, description: "Rang rendu par planche_presentation_lire." },
+          duree: { type: "number", exclusiveMinimum: 0 }, position: point, cible: point, texte: { type: ["string", "null"], maxLength: TEXTE_PLAN_MAX } } } },
+        ambiance: { type: "object", additionalProperties: false, properties: Object.fromEntries(INTERRUPTEURS_AMBIANCE.map((k) => [k, { type: "boolean" }])) },
+        hypotheses: { type: "array", maxItems: HYPOTHESES_MAX, items: { type: "string", minLength: 1, maxLength: HYPOTHESE_MAX } },
+      } },
+    } },
+    annotations: { ...lecture, readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+  },
 ] as OutilMcpPlanche[]);
 
 /** Liste `tools/list` (champs MCP). */
@@ -142,6 +169,7 @@ export function argumentsMcpPlancheInvalides(outil: OutilMcpPlanche, args: unkno
     if (!Array.isArray(o) || o.length < 1 || o.length > MAX_OBJETS_EMPRISES || !o.every((x) => typeof x === "string" && x.length >= 1 && x.length <= 64 && MOTIF_ID_OBJET.test(x)))
       return `objets : liste de 1 à ${MAX_OBJETS_EMPRISES} identifiants attendue`;
   }
+  if (outil.name === "planche_presentation_proposer") return lireDemandePresentation(a["lot"]) ? null : "lot : proposition de présentation invalide";
   if(outil.name==="planche_proposer"){
     const v=lireDemandeProposition(a["lot"]);
     return !v||v.script!==undefined?"lot : proposition invalide":null;
@@ -171,7 +199,7 @@ const erreur = (id: IdJsonRpc, code: number, message: string) => ({ jsonrpc: "2.
 export type ReponseMcpPlanche = ReturnType<typeof reponse> | ReturnType<typeof erreur>;
 
 const INSTRUCTIONS =
-  "Planche Fadi : planche_lister donne les Planches de votre portée, planche_lire la version enregistrée sur le serveur d’une Planche. planche_quantites donne ses métrés, planche_emprises ses boîtes englobantes. Vous pouvez proposer un lot ; seul le propriétaire peut confirmer l’application dans sa Planche.";
+  "Planche Fadi : planche_lister donne les Planches de votre portée, planche_lire la version enregistrée sur le serveur d’une Planche. planche_quantites donne ses métrés, planche_emprises ses boîtes englobantes. planche_presentation_lire et planche_presentation_proposer servent au plan de vol de la présentation. Vous pouvez proposer un lot ; seul le propriétaire peut confirmer l’application dans sa Planche.";
 
 /** Un message JSON-RPC 2.0 ; `null` pour une notification (aucune réponse). */
 export async function traiterMessageMcpPlanche(message: unknown, g: GestionnairesMcpPlanche): Promise<ReponseMcpPlanche | null> {

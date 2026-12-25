@@ -53,7 +53,7 @@ export const EXCEPTIONS_PLURIELS: Readonly<Record<string, { textes: number; moti
   "web:atelier/nouveau/panneaux/Graphes.tsx": { textes: 1, motif: "Phrases qui comptent des commandes, des lots, des règles, des nœuds ou des liens : hors du lot." },
   "web:atelier/nouveau/panneaux/Versions.tsx": { textes: 14, motif: "Phrases qui comptent des commandes, des lots, des règles, des nœuds ou des liens : hors du lot." },
   "web:parcours/MapTilerCard.tsx": { textes: 1, motif: "Fichier d'un autre lot en cours (champ vide) : hors champ de cette session." },
-  "web:sandbox/messages.ts": { textes: 403, motif: "Catalogue FR/EN de la Planche : étape 5, sur signal du coordinateur (huit textes venus du groupe C)." },
+  "web:sandbox/messages.ts": { textes: 402, motif: "Catalogue FR/EN de la Planche : étape 5, sur signal du coordinateur (huit textes venus du groupe C)." },
   "web:sandbox/planche/planche-c3-jeu.tsx": { textes: 1, motif: "Planche : étape 5 du lot, avec son catalogue, sur signal du coordinateur." },
   "web:studio/dossier/PanneauDossier.tsx": { textes: 4, motif: "Panneau Dossier du Studio : hors champ de cette session (autre lot en cours)." },
   "web:studio/quantites/csv-quantites.ts": { textes: 5, motif: "Fichier produit (CSV des quantités) : ses textes ne changent pas." },

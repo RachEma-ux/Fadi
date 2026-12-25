@@ -1,6 +1,6 @@
 # Noyau 3D partagé (moteur-3d) — Statut
 
-Mis à jour : 2026-12-21 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 
 
 ## GDE-L04 · gabarits, preuve L02 et témoins DB-3 (21.12.2026)
@@ -18,6 +18,17 @@ Mis à jour : 2026-12-21 (UTC).
 ## GDE-L13, fin du démonstrateur P.118 (22.12.2026)
 
 - **Codé, non fusionné** : mesures de l'axonométrie, robustesse, récit de démonstration, partiels levés, sections du récit et légende pliées par défaut (visa), récit gardé quand la preuve est à refaire. Recette `gde-p118.mjs` sur base jetable locale : 14 vérifiés, 3 partiels (L06, L08, L09), 0 échec ; la CI fait foi. Vraie carte graphique non évaluée. [Fiche](GDE-L13-FIN-P118.md)
+
+## Stock A7, A8, A13, A16a et A17 (22.12.2026)
+
+- **Reporté sur le groupe B** (`0022fc346`), non fusionné, branche `claude/project-thread-6w26s6` : un commit par lot, un
+  correctif A8 / lecteur et les retouches du visa. A7 et A8 : vue Planche et vue 3D Studio sur les primitives communes.
+  A13 : quatre profils de rendu, en extension désactivée au départ. A16a : scènes ajoutées au plan de vol. A17 : lien « Moi
+  seul » par défaut, migration `0106` ; un membre lit la copie sans position.
+- Preuves locales : types, modèle (4 373), interface (1 480), recettes `planche-profils-rendu`,
+  `planche-designer-presentation`, `planche-publication-interactive`, `planche-publier-presentation`, lecteur, ambiance,
+  étages éclatés, plan de vol, irradiation, `studio-rendu`. `sandbox-presentations.test.ts` : en CI seulement (DB-3).
+- Non repris : raccord des calques du lecteur, prévu avec le lot 11 de la mission #682.
 
 ## GDE-L13b, lots L06 à L11 sur P.118 (22.12.2026)
 

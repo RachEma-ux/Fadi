@@ -62,5 +62,24 @@ describe("F23.2 · pont de vue ponctuel",()=>{
     expect(p.repondre(nouvelle,suivante.id,{type:"capture",png})).toBe(true);
     expect(p.prendre(nouvelle,suivante.id)).toEqual({etat:"pret",reponse:{type:"capture",png}});
   });
-
+  it("la limite se compte par personne : l'une remplit sa part, l'autre passe ; sa part se libère à l'expiration",()=>{
+    let t=0;const p=creer(()=>t);
+    for(let n=0;n<4;n++)expect(p.ouvrir({...base,planche:`a${n}`},"A")).not.toBeNull();
+    expect(p.ouvrir({...base,planche:"a4"},"A")).toBeNull();
+    expect(p.ouvrir({...base,destinataire:"a2",planche:"a4"},"Autre jeton de A")).toBeNull();
+    for(let n=0;n<4;n++)expect(p.ouvrir({...base,compte:"B",destinataire:"b",planche:`b${n}`},"B")).not.toBeNull();
+    expect(p.ouvrir({...base,compte:"B",destinataire:"b",planche:"b4"},"B")).toBeNull();
+    t=90_000;expect(p.ouvrir({...base,planche:"a4"},"A")).not.toBeNull();
+  });
+  it("le plafond commun reste au-dessus et ne compte que les demandes ouvertes",()=>{
+    const p=creer(),de=(c:number,n:number):ClePont=>({...base,compte:`c${c}`,planche:`p${n}`});
+    const ids=Array.from({length:16},(_,c)=>Array.from({length:4},(_,n)=>p.ouvrir(de(c,n),"A")!.id));
+    expect(p.ouvrir(de(16,0),"A")).toBeNull();
+    expect(p.repondre(de(0,0),ids[0]![0]!,{type:"refus"})).toBe(true);
+    expect(p.ouvrir(de(16,0),"A")).toBeNull();
+    expect(p.prendre(de(0,0),ids[0]![0]!).etat).toBe("pret");
+    expect(p.ouvrir(de(0,4),"A")).toBeNull();
+    expect(p.ouvrir(de(16,0),"A")).not.toBeNull();
+    expect(p.ouvrir(de(17,0),"A")).toBeNull();
+  });
 });

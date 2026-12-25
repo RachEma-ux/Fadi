@@ -9,6 +9,7 @@
  * - le curseur de Léa, nommé, apparaît chez l'hôte avec ce qu'elle tape dans Mesures ; son tracé en cours aussi ;
  * - la dalle de Léa, terminée, arrive chez l'hôte (un pas d'historique à son nom) ;
  * - Annuler chez l'hôte ne retire rien de Léa ; Annuler chez Léa retire sa dalle partout, Rétablir la remet ;
+ * - l'hôte passe la Gomme sur sa dalle, Léa modifie le dessin, le pointeur est retiré : rien n'est effacé ;
  * - ±0,00 (altitude, système vertical, statut) de l'hôte chez Léa, figé pour les deux ; même géoréférencement IFC ; l'hôte
  *   est prévenu avant d'ouvrir que la position est reçue ; sans elle, l'export de l'invitée dit pourquoi il n'est pas géoréférencé ;
  * - invitée en anglais, relief de l'hôte sans Emplacement : l'image exportée porte la phrase neutre, en anglais ;
@@ -248,6 +249,45 @@ await lea.page.keyboard.press("Control+y");
 // Attendre l'état observable des deux côtés : chez l'hôte (diffusion) et chez Léa (son historique local).
 for (const cote of [hote, lea]) await cote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 2, null, { timeout: 15000 }).catch(() => {});
 check("Rétablir chez Léa la remet partout", (await dalles(hote)) === 2 && (await dalles(lea)) === 2, `${await dalles(hote)} / ${await dalles(lea)}`);
+
+// --- Geste abandonné chez l'hôte pendant que Léa modifie le dessin ----------------------------------------------------------
+/** Dalles encore posées dans le dessin (la description d'une dalle effacée reste, sans objet). */
+const posees = (q) => q.page.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length);
+/** Gomme de l'hôte passée sur le bord de sa dalle ; `pendant` a lieu bouton enfoncé. Rend le nombre d'objets marqués. */
+const gommer = async (pendant) => {
+  await hote.vue.focus();
+  await hote.page.keyboard.press("Escape");
+  await hote.page.keyboard.press("e");
+  const bord = await pointVisiblePlanche(hote.page, { x: 3, y: 0, z: 0 });
+  await hote.page.mouse.move(bord.x, bord.y + 25);
+  await hote.page.mouse.down();
+  await hote.page.mouse.move(bord.x, bord.y - 25, { steps: 20 });
+  const marques = await hote.page.evaluate(() => window.fadiPlanche.etatOutil()?.marques?.length ?? 0);
+  await pendant?.();
+  await hote.page.mouse.move(bord.x, bord.y - 26);
+  await hote.page.mouse.up();
+  await hote.page.waitForTimeout(200);
+  return marques;
+};
+const marquees = await gommer(async () => {
+  await lea.vue.focus();
+  await lea.page.keyboard.press("Control+z");
+  await hote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 1, null, { timeout: 15000 });
+  await hote.page.evaluate(() => {
+    const c = document.querySelector("[data-planche-vue] canvas");
+    for (let id = 0; id < 50; id++) if (c.hasPointerCapture(id)) c.releasePointerCapture(id);
+  });
+});
+const apresAbandon = await hote.page.evaluate(() => window.fadiPlanche.etatOutil());
+check("Gomme de l'hôte abandonnée pendant un envoi de Léa : rien n'est effacé, rien ne reste marqué", marquees > 0 && (await posees(hote)) === 1 && (await posees(lea)) === 1 && apresAbandon.marques.length === 0 && !apresAbandon.appui, JSON.stringify({ marquees, hote: await posees(hote), lea: await posees(lea), marques: apresAbandon.marques }));
+await gommer();
+check("le même geste mené au bout efface la dalle", (await posees(hote)) === 0, String(await posees(hote)));
+await hote.page.keyboard.press("Control+z");
+await hote.page.keyboard.press("Space");
+await lea.vue.focus();
+await lea.page.keyboard.press("Control+y");
+for (const cote of [hote, lea]) await cote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 2, null, { timeout: 15000 }).catch(() => {});
+check("les deux dalles sont de retour chez chacun", (await posees(hote)) === 2 && (await posees(lea)) === 2, `${await posees(hote)} / ${await posees(lea)}`);
 
 // --- Droit de dessiner retiré, puis session arrêtée -----------------------------------------------------------------------
 await commandeSession(hote);

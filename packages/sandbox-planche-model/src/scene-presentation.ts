@@ -8,6 +8,7 @@
  * - une **caméra** par plan du plan de vol accepté (nœuds enfants de la racine, donc dans le repère de la Planche) ;
  * - une **étiquette** par local mesuré (nœud sans maillage au centre du local : numéro, nom, surface calculée ou `null`
  *   = non évaluée, niveau) ;
+ * - une étiquette d'**objet** pour la porte d'entrée du plan de vol et les baies vitrées des locaux (`etiquettes-objets.ts`) ;
  * - dans `scenes[0].extras.fadi` : le format, la version (complète ou allégée), le nom, le champ de vision, les plans
  *   (nature, référence, caméra, plage de progression, texte, station, visée, durée, nom du local ou du niveau, coupe) ; aucun texte d'interface (le lecteur compose les titres).
  * Les objets lus d'une source géographique sont marqués (`extras.situe`) et la scène le dit (`extras.fadi.objetsSitues`) :
@@ -15,16 +16,22 @@
  * Deux versions : **complète** (ordinateur) et **allégée** (téléphone) : au-delà du budget de triangles, chaque maillage
  * est réduit (réduction de maillage du cas 4, `reduireMaillageIndexe`) dans la proportion du budget ; un maillage dont
  * l'écart réel dépasserait l'écart admis est gardé tel quel et compté : le budget non atteint est dit, jamais caché.
- * Textures : la Planche n'en porte pas (F12) ; la compression KTX2 viendra avec elles. La compression de la géométrie
+ * Textures (F12) : l'application remet l'image de chaque matière texturée, réduite pour chaque version, en PNG ou JPEG (lus
+ * par Blender) ; une matière dont l'image manque garde sa couleur et est comptée. La compression de la géométrie
  * (meshopt) se fait côté application, sur le résultat de `glbDeScene`.
  */
-import type { Id, Modele } from "./geometrie-libre.js";
-import { exporterGltf } from "./echanges-gltf.js";
+import type { PlacementImage } from "./surface-matiere.js";
+import { IDENTITE, type Id, type Modele } from "./geometrie-libre.js";
+import { exporterGltf, matiereTexturee } from "./echanges-gltf.js";
+import type { TypeImageTexture } from "./textures.js";
 import { MARQUE_SITUES } from "./copie-sans-position.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
+import { aireFaceMonde } from "./metres.js";
 import { niveauxTries } from "./niveaux.js";
 import { ecartMaillages, reduireMaillageIndexe } from "./maillage-reduction.js";
+import { type ObjetEtiquete, objetsDeLaScene } from "./etiquettes-objets.js";
 import { type NaturePlanVol, planDeVolDe, plagesDuPlan } from "./plan-de-vol.js";
+import { avancerFacesPeintes, ecarterObjetsSitues, coupesDesEtages, fermerLesBords, retirerSurfacesEnDouble } from "./scene-surfaces.js";
 import { type Vec3, cross, dot, len, scale, sub } from "./vecteur.js";
 
 export const FORMAT_SCENE_PRESENTATION = "fadi-scene-presentation/1";
@@ -55,7 +62,7 @@ export interface PlanScene {
   readonly position: Vec3;
   readonly cible: Vec3;
   readonly duree: number;
-  /** Nom du local (« local ») ou du niveau (« niveau ») ; absent sinon ou s'il a disparu. */
+  /** Nom du local (« local »), du niveau (« niveau ») ou de la scène (« scene », A16a) ; absent sinon ou s'il a disparu. */
   readonly nom?: string;
   /** « niveau » : altitude (m) au-dessus de laquelle le lecteur retire le bâtiment (toit et étages supérieurs). */
   readonly coupe?: number;
@@ -70,12 +77,45 @@ export interface EtiquetteScene {
   readonly niveau: string | null;
 }
 
+/** Image d'une matière, prête à être écrite dans la scène. */
+export interface ImageScene {
+  readonly octets: Uint8Array;
+  readonly type: TypeImageTexture;
+  /** Couleur moyenne, linéaire : ce que la matière renvoie de lumière (X-357). */
+  readonly moyenne?: readonly [number, number, number];
+  readonly surface?: ImagesSurfaceScene;
+}
+/** (FAB-176) Images de rugosité et de relief d'une matière, au format glTF. */
+export interface ImagesSurfaceScene {
+  /** Creux ombrés dans le rouge, rugosité dans le vert, métal dans le bleu ; `rugosite`, `creux` et `metal` disent ce que l'image porte. */
+  readonly rugositeEtCreux?: { readonly octets: Uint8Array; readonly type: TypeImageTexture; readonly rugosite: boolean; readonly creux: boolean; readonly metal?: boolean; readonly placement?: PlacementImage };
+  /** Carte de normales, vert vers le haut (OpenGL). */
+  readonly relief?: { readonly octets: Uint8Array; readonly type: TypeImageTexture; readonly placement?: PlacementImage };
+}
+/** Images d'une matière texturée : celle de chaque version (la même peut servir aux deux). */
+export interface ImagesMatiere {
+  readonly complete: ImageScene;
+  readonly allegee: ImageScene;
+}
+/** Plus grand côté des images écrites (px) : version complète et version allégée ; jamais d'agrandissement. Une matière porte jusqu'à trois images. */
+export const COTE_IMAGE_SCENE = { complete: 1024, allegee: 512 } as const;
+
+/** Matières texturées portées par une face visible d'un objet posé : celles dont la scène demande l'image. */
+export function matieresTextureesDeLaScene(m: Modele): Id[] {
+  const toutes = new Set(Object.keys(m.annotations?.materiaux ?? {}).filter((id) => matiereTexturee(m, id)));
+  if (!toutes.size) return [];
+  const { json } = decomposerGlb(exporterGltf(m, "", toutes).octets);
+  return ((json["materials"] ?? []) as Json[]).flatMap((x) => (x["extras"]?.["fadi"]?.["matiere"] as Id | undefined) ?? []);
+}
+
 export interface RapportScene {
   readonly objets: number;
   readonly cameras: number;
   readonly etiquettes: number;
-  /** Textures écrites : toujours 0 tant que la Planche n'en porte pas. */
-  readonly textures: 0;
+  /** Matières dont l'image est écrite. */
+  readonly textures: number;
+  /** Matières texturées dont l'image manque : elles gardent leur couleur. */
+  readonly texturesAbsentes: number;
   readonly trianglesComplete: number;
   readonly trianglesAllegee: number;
   /** Écart réel maximal de la version allégée (m) ; 0 si rien n'est réduit. */
@@ -89,12 +129,16 @@ export interface RapportScene {
   readonly versoOmis: number;
   /** Objets dont une face n'a pas de triangulation exacte : écrits tels quels, déclarés. */
   readonly nonMesurables: number;
+  /** Faces libres sans matière laissées sous un autre ouvrage du même plan : trop morcelées pour être découpées. */
+  readonly doublesLaissees: number;
 }
 
 export interface ScenePresentation {
   readonly complete: GltfDecompose;
   readonly allegee: GltfDecompose;
   readonly rapport: RapportScene;
+  /** Couleur moyenne de chaque matière texturée, par rang de matériau dans la scène (`ImageScene.moyenne`). */
+  readonly moyennes: ReadonlyMap<number, readonly [number, number, number]>;
 }
 
 // ————————————————————————————————————————————————————————————— GLB
@@ -140,10 +184,10 @@ export function glbDeScene(s: GltfDecompose): Uint8Array {
 
 // ————————————————————————————————————————————————————————————— Accesseurs
 
-type Tableau = Float32Array | Uint32Array;
+export type Tableau = Float32Array | Uint32Array;
 
 /** Contenu de chaque accesseur (flottants ou entiers 32 bits, non entrelacés : la forme écrite par `exporterGltf`). */
-function lireAccesseurs(s: GltfDecompose): Tableau[] {
+export function lireAccesseurs(s: GltfDecompose): Tableau[] {
   const acc = (s.json["accessors"] ?? []) as Json[];
   const vues = (s.json["bufferViews"] ?? []) as Json[];
   return acc.map((a) => {
@@ -212,7 +256,7 @@ function matriceCamera(position: Vec3, cible: Vec3): number[] {
   return [r.x, r.y, r.z, 0, u.x, u.y, u.z, 0, -f.x, -f.y, -f.z, 0, position.x, position.y, position.z, 1];
 }
 
-function ajouterCamerasEtEtiquettes(m: Modele, json: Json): { plans: PlanScene[]; etiquettes: number; champDeVision: number | null } {
+function ajouterCamerasEtEtiquettes(m: Modele, json: Json, tableaux: readonly Tableau[]): { plans: PlanScene[]; etiquettes: number; champDeVision: number | null } {
   const noeuds = (json["nodes"] ??= []) as Json[];
   const scene = (json["scenes"] as Json[])[0]!;
   const racine = noeuds[(scene["nodes"] as number[])[0]!]!;
@@ -222,13 +266,21 @@ function ajouterCamerasEtEtiquettes(m: Modele, json: Json): { plans: PlanScene[]
   const p = planDeVolDe(m);
   if (p) {
     const plages = plagesDuPlan(p);
+    const niveaux = niveauxTries(m).filter((n) => p.plans.some((x) => x.nature === "niveau" && x.ref === n.id));
+    const surfaces = locauxTries(m).flatMap((l) => {
+      const f = m.racine.faces[l.face], z = f && m.racine.sommets[f.exterieur[0]!]?.position.z;
+      return f && z !== undefined ? [{ z, aire: aireFaceMonde(m.racine, f, IDENTITE) }] : [];
+    });
+    const surfaceDe = (n: { readonly altitude: number }) => surfaces.reduce((s, x) => (Math.abs(x.z - n.altitude) <= 0.1 ? s + x.aire : s), 0);
+    const coupes = new Map(coupesDesEtages(json, tableaux, niveaux.map((n) => ({ altitude: n.altitude, hauteur: n.hauteur, surface: surfaceDe(n) }))).map((c, i) => [niveaux[i]!.id, c]));
     p.plans.forEach((x, i) => {
       cameras.push({ type: "perspective", perspective: { yfov: (p.champDeVision * Math.PI) / 180, znear: 0.05, zfar: 2000 } });
       noeuds.push({ name: `Plan ${i + 1}`, camera: cameras.length - 1, matrix: matriceCamera(x.position, x.cible), extras: { fadi: { plan: i } } });
       enfants.push(noeuds.length - 1);
       const local = x.nature === "local" && x.ref ? m.annotations?.locaux?.[x.ref] : undefined;
       const niveau = x.nature === "niveau" && x.ref ? niveauxTries(m).find((n) => n.id === x.ref) : undefined;
-      const nom = local?.nom ?? niveau?.nom;
+      const scene = x.nature === "scene" && x.ref ? m.annotations?.scenes?.[x.ref] : undefined;
+      const nom = local?.nom ?? niveau?.nom ?? scene?.nom;
       plans.push({
         nature: x.nature,
         ...(x.ref ? { ref: x.ref } : {}),
@@ -240,7 +292,7 @@ function ajouterCamerasEtEtiquettes(m: Modele, json: Json): { plans: PlanScene[]
         cible: x.cible,
         duree: x.duree,
         ...(nom ? { nom } : {}),
-        ...(niveau ? { coupe: niveau.altitude + niveau.hauteur } : {}),
+        ...(niveau ? { coupe: coupes.get(niveau.id) ?? niveau.altitude + niveau.hauteur } : {}),
       });
     });
   }
@@ -252,6 +304,11 @@ function ajouterCamerasEtEtiquettes(m: Modele, json: Json): { plans: PlanScene[]
     noeuds.push({ name: `${l.numero} ${l.nom}`.trim(), translation: [me.centre.x, me.centre.y, me.centre.z], extras: { fadi: { etiquette: e } } });
     enfants.push(noeuds.length - 1);
     etiquettes++;
+  }
+  // Repère de l'ouverture (x le long du mur, z vers le haut) : le lecteur sait ce qui s'en voit.
+  for (const { objet, point, axe } of objetsDeLaScene(m)) {
+    noeuds.push({ name: objet.repere, matrix: [axe.x, axe.y, 0, 0, -axe.y, axe.x, 0, 0, 0, 0, 1, 0, point.x, point.y, point.z, 1], extras: { fadi: { objet: objet satisfies ObjetEtiquete } } });
+    enfants.push(noeuds.length - 1);
   }
   if (cameras.length) json["cameras"] = cameras;
   if (enfants.length) racine["children"] = enfants;
@@ -317,6 +374,11 @@ function alleger(json: Json, tableaux: Tableau[], budget: number, ecartMax: numb
       const pos = tableaux[ip] as Float32Array;
       const ind = tableaux[ii] as Uint32Array;
       const n = ind.length / 3;
+      // Une réduction change les sommets, donc la place du motif : la surface texturée est gardée telle quelle.
+      if ((pr["attributes"] as Json)["TEXCOORD_0"] !== undefined) {
+        gardes++;
+        continue;
+      }
       const cible = Math.max(1, Math.floor(n * part));
       if (cible >= n) continue;
       // Sommets soudés par position (l'export écrit des sommets par face, pour des normales nettes).
@@ -376,37 +438,124 @@ function alleger(json: Json, tableaux: Tableau[], budget: number, ecartMax: numb
   return { tableaux: sortie, triangles: trianglesPoses(json, sortie), ecart, gardes };
 }
 
+// ————————————————————————————————————————————————————————————— Textures
+
+export const TRANSFORMATION_TEXTURE = "KHR_texture_transform";
+
+/** Pose les images des matières repérées par l'export ; à appeler sur le résultat de `ecrireAccesseurs`, dont les vues sont celles de la géométrie. */
+function poserImages(s: GltfDecompose, images: ReadonlyMap<Id, ImageScene>): GltfDecompose {
+  const vues = (s.json["bufferViews"] ??= []) as Json[];
+  const sources: Json[] = [];
+  const textures: Json[] = [];
+  const parImage = new Map<Uint8Array, number>();
+  const morceaux: { octets: Uint8Array; debut: number }[] = [];
+  let longueur = Math.ceil(s.bin.byteLength / 4) * 4;
+  const textureDe = (image: Pick<ImageScene, "octets" | "type">): number => {
+    let i = parImage.get(image.octets);
+    if (i === undefined) {
+      vues.push({ buffer: 0, byteOffset: longueur, byteLength: image.octets.byteLength });
+      morceaux.push({ octets: image.octets, debut: longueur });
+      longueur = Math.ceil((longueur + image.octets.byteLength) / 4) * 4;
+      sources.push({ bufferView: vues.length - 1, mimeType: image.type });
+      textures.push({ sampler: 0, source: sources.length - 1 });
+      parImage.set(image.octets, (i = textures.length - 1));
+    }
+    return i;
+  };
+  let transformees = false;
+  /** (X-398) Une image importée peut se répéter à un autre pas que la couleur. */
+  const placee = (image: Pick<ImageScene, "octets" | "type"> & { readonly placement?: PlacementImage }): Json => {
+    const { placement: p } = image;
+    if (p) transformees = true;
+    return { index: textureDe(image), ...(p ? { extensions: { [TRANSFORMATION_TEXTURE]: { offset: p.decalage, scale: p.echelle } } } : {}) };
+  };
+  for (const mat of (s.json["materials"] ?? []) as Json[]) {
+    const id = mat["extras"]?.["fadi"]?.["matiere"] as Id | undefined;
+    if (id === undefined) continue;
+    delete mat["extras"];
+    const image = images.get(id)!, pbr = mat["pbrMetallicRoughness"] as Json, { rugositeEtCreux, relief } = image.surface ?? {};
+    pbr["baseColorTexture"] = { index: textureDe(image) };
+    if (rugositeEtCreux) {
+      const { rugosite, creux, metal } = rugositeEtCreux, texture = placee(rugositeEtCreux);
+      // L'image remplace la valeur.
+      if (rugosite || metal) Object.assign(pbr, { ...(rugosite ? { roughnessFactor: 1 } : {}), ...(metal ? { metallicFactor: 1 } : {}), metallicRoughnessTexture: texture });
+      if (creux) mat["occlusionTexture"] = texture;
+    }
+    if (relief) mat["normalTexture"] = placee(relief);
+  }
+  if (!sources.length) return s;
+  if (transformees) s.json["extensionsUsed"] = [...((s.json["extensionsUsed"] as string[] | undefined) ?? []), TRANSFORMATION_TEXTURE];
+  const bin = new Uint8Array(longueur);
+  bin.set(s.bin);
+  for (const x of morceaux) bin.set(x.octets, x.debut);
+  // Motif répété, lissé et avec niveaux de détail.
+  Object.assign(s.json, { images: sources, samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }], textures, buffers: [{ byteLength: longueur }] });
+  return { json: s.json, bin };
+}
+
 // ————————————————————————————————————————————————————————————— Préparation
 
 /**
- * Prépare la scène de présentation de la Planche : versions complète et allégée, avec caméras, étiquettes et plan de vol.
- * Rien n'est écrit dans le modèle. Même modèle, mêmes octets.
+ * Face sans matière : blanc mat, comme le recto de la Planche. Sans matériau, glTF impose un métal (metallicFactor 1)
+ * qu'un rendu physique montre noir hors du soleil (faces opposées au soleil, intérieurs). L'export glTF général n'est pas
+ * changé : relu par la Planche, il ne doit pas créer de matière.
  */
-export function preparerScenePresentation(m: Modele, o: { readonly nom?: string; readonly budget?: number; readonly ecartMax?: number } = {}): ScenePresentation {
+function materiauNeutre(json: Json): void {
+  let indice: number | undefined;
+  for (const mm of (json["meshes"] ?? []) as Json[])
+    for (const pr of mm["primitives"] as Json[]) {
+      if (pr["material"] !== undefined) continue;
+      if (indice === undefined) {
+        const mats = ((json["materials"] as Json[] | undefined) ?? []).slice();
+        mats.push({ name: "Sans matière", pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: 0.9 }, doubleSided: true });
+        json["materials"] = mats;
+        indice = mats.length - 1;
+      }
+      pr["material"] = indice;
+    }
+}
+
+/**
+ * Prépare la scène de présentation de la Planche : versions complète et allégée, avec caméras, étiquettes et plan de vol.
+ * Rien n'est écrit dans le modèle. Même modèle et mêmes images, mêmes octets. `images` : par matière texturée.
+ */
+export function preparerScenePresentation(m: Modele, o: { readonly nom?: string; readonly budget?: number; readonly ecartMax?: number; readonly images?: ReadonlyMap<Id, ImagesMatiere> } = {}): ScenePresentation {
   const budget = o.budget ?? BUDGET_TRIANGLES_ALLEGEE;
   const ecartMax = o.ecartMax ?? ECART_ALLEGEE;
-  const e = exporterGltf(m, o.nom ?? "Planche");
+  const images = o.images ?? new Map<Id, ImagesMatiere>();
+  const demandees = matieresTextureesDeLaScene(m);
+  const e = exporterGltf(m, o.nom ?? "Planche", new Set(images.keys()));
   const base = decomposerGlb(e.octets);
-  const { plans, etiquettes, champDeVision } = ajouterCamerasEtEtiquettes(m, base.json);
-  const tableaux = lireAccesseurs(base);
+  const lus = lireAccesseurs(base);
+  ecarterObjetsSitues(base.json, lus);
+  const { tableaux: uniques, laissees } = retirerSurfacesEnDouble(base.json, lus);
+  const tableaux = fermerLesBords(base.json, avancerFacesPeintes(base.json, uniques).tableaux);
+  materiauNeutre(base.json);
+  const { plans, etiquettes, champDeVision } = ajouterCamerasEtEtiquettes(m, base.json, tableaux);
   // Relue par le serveur : la scène dit jusqu'où ses objets situés ont été reconnus.
   const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", objetsSitues: MARQUE_SITUES, ...(champDeVision !== null ? { champDeVision } : {}), plans } });
+  const moyennes = new Map(((base.json["materials"] ?? []) as Json[]).flatMap((x, i) => {
+    const c = images.get(x["extras"]?.["fadi"]?.["matiere"] as Id)?.allegee.moyenne;
+    return c ? [[i, c] as const] : [];
+  }));
   const jsonComplet = structuredClone(base.json);
   (jsonComplet["scenes"] as Json[])[0]!["extras"] = extras("complete");
-  const complete = ecrireAccesseurs(jsonComplet, tableaux);
+  const complete = poserImages(ecrireAccesseurs(jsonComplet, tableaux), new Map([...images].map(([id, x]) => [id, x.complete])));
   const jsonAllege = structuredClone(base.json);
   (jsonAllege["scenes"] as Json[])[0]!["extras"] = extras("allegee");
   const r = alleger(jsonAllege, tableaux, budget, ecartMax);
-  const allegee = ecrireAccesseurs(jsonAllege, r.tableaux);
+  const allegee = poserImages(ecrireAccesseurs(jsonAllege, r.tableaux), new Map([...images].map(([id, x]) => [id, x.allegee])));
   const trianglesComplete = trianglesPoses(jsonComplet, tableaux);
   return {
     complete,
     allegee,
+    moyennes,
     rapport: {
       objets: e.objets,
       cameras: plans.length,
       etiquettes,
-      textures: 0,
+      textures: demandees.filter((id) => images.has(id)).length,
+      texturesAbsentes: demandees.filter((id) => !images.has(id)).length,
       trianglesComplete,
       trianglesAllegee: r.triangles,
       ecartAllegee: r.ecart,
@@ -415,6 +564,7 @@ export function preparerScenePresentation(m: Modele, o: { readonly nom?: string;
       omis: e.omis.aretesLibres + e.omis.annotations,
       versoOmis: e.versoOmis,
       nonMesurables: e.nonMesurables,
+      doublesLaissees: laissees,
     },
   };
 }

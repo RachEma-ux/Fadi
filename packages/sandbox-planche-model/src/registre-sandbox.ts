@@ -699,17 +699,33 @@ const commandes: EntreeSandbox[] = [
   c("lire-plan-de-vol", "plan-de-vol", "presentation", "Ctrl+Maj+Espace, Maj+M, J", "panneau-plan-de-vol", true),
   c("recalculer-plan-de-vol", "plan-de-vol", "route-scan", "Ctrl+Maj+Espace, Maj+M, Maj+C", "panneau-plan-de-vol", true),
   c("accepter-plan-de-vol", "plan-de-vol", "route-square", "Ctrl+Maj+Espace, Maj+M, Maj+F", "panneau-plan-de-vol", true),
+  // Designer de présentation (voie A, lot A16a, plan et maquette visés le 20.12.2026) : boutons du panneau Plan de vol.
+  // Lettres A à Z de la porte Maj+M toutes prises ou accordées au registre portes-lettres : chiffres 1 à 4.
+  c("ajouter-scene-vol", "plan-de-vol", "video-plus", "Ctrl+Maj+Espace, Maj+M, 1", "panneau-plan-de-vol", true),
+  c("retirer-plan-vol", "plan-de-vol", "trash", "Ctrl+Maj+Espace, Maj+M, 2", "panneau-plan-de-vol", true),
+  c("monter-plan-vol", "plan-de-vol", "arrow-up", "Ctrl+Maj+Espace, Maj+M, 3", "panneau-plan-de-vol", true),
+  c("descendre-plan-vol", "plan-de-vol", "arrow-down", "Ctrl+Maj+Espace, Maj+M, 4", "panneau-plan-de-vol", true),
+  // Étape 6 du volet P (lot AP-2) : demande portée à son assistant, puis proposition prévisualisée, acceptée ou refusée.
+  c("copier-demande-vol", "plan-de-vol", "message-circle-share", "Ctrl+Maj+Espace, Maj+M, 7", "panneau-plan-de-vol", true),
+  c("previsualiser-proposition-vol", "plan-de-vol", "message-circle-search", "Ctrl+Maj+Espace, Maj+M, 8", "panneau-plan-de-vol", true),
+  c("accepter-proposition-vol", "plan-de-vol", "message-circle-check", "Ctrl+Maj+Espace, Maj+M, 9", "panneau-plan-de-vol", true),
+  c("refuser-proposition-vol", "plan-de-vol", "message-circle-x", "Ctrl+Maj+Espace, Maj+M, 0", "panneau-plan-de-vol", true),
   // Étape 2 du volet P (point 58) : préparer la scène de présentation (versions complète et allégée), la télécharger.
   c("scene-presentation", "scene-presentation", "cube-spark", "Ctrl+Maj+Espace, Maj+M, G", "outils", true),
   c("telecharger-scene", "scene-presentation", "download", "Ctrl+Maj+Espace, Maj+M, Maj+G", "panneau-scene-presentation", true),
   // Étape 3 du volet P (point 59) : lire la présentation, lecteur plein écran sur la scène préparée.
   c("lire-presentation", "lecteur", "device-tv", "Ctrl+Maj+Espace, Maj+M, A", "outils", true),
+  // A13 : sélecteur de profils de rendu dans la vue, lettre réservée dans la porte Matières et rendu.
+  c("profils-rendu", "matiere", "filters", "Ctrl+Maj+Espace, Maj+M, Maj+J", "outils", true),
   // Étape 5 du volet P (point 61) : publier la présentation (lien réservé aux organisations du propriétaire, ou fichier
   // hors ligne), copier le lien, révoquer.
   c("publier-presentation", "publication", "world-share", "Ctrl+Maj+Espace, Maj+M, U", "outils", true),
   c("envoyer-publication", "publication", "cloud-upload", "Ctrl+Maj+Espace, Maj+M, Maj+U", "panneau-publication", true),
   c("copier-lien-presentation", "publication", "clipboard-copy", "Ctrl+Maj+Espace, Maj+M, Maj+L", "panneau-publication", true),
   c("revoquer-presentation", "publication", "share-off", "Ctrl+Maj+Espace, Maj+M, Maj+X", "panneau-publication", true),
+  // Lot A17 (publication interactive, privée par défaut) : changer l'audience d'un lien actif sans le révoquer.
+  c("restreindre-presentation", "publication", "user-shield", "Ctrl+Maj+Espace, Maj+M, 5", "panneau-publication", true),
+  c("ouvrir-presentation-organisations", "publication", "users-group", "Ctrl+Maj+Espace, Maj+M, 6", "panneau-publication", true),
   // Bibliothèque d'éléments (écart 8 de l'audit des extensions, 28.11.2026), famille Bâtiment (Maj+B) : murs, portes et
   // fenêtres lus en base, posés par les outils Mur et Baie. L comme « liste » / « library ».
   c("bibliotheque", "bibliotheque", "books", "Ctrl+Maj+Espace, Maj+B, L", "outils", true),

@@ -10,10 +10,10 @@ nommément du contrôle du catalogue dans `registre-sandbox.test.ts`).
 
 - **Plan de vol** : Ctrl+Maj+Espace, Maj+M, F (famille « Matières et rendu » du menu par familles ; icône et entrée dans
   Outils, panneau du même nom). Dans le panneau : **Lire l'aperçu** (Maj+M, J), **Recalculer** (Maj+M, Maj+C),
-  **Accepter le plan de vol** (Maj+M, Maj+F), « Demander à l'assistant » grisé jusqu'à l'étape 6.
+  **Accepter le plan de vol** (Maj+M, Maj+F), « Demander à l'assistant » remplacé par la section « Assistant », pliée (AP-2, `docs/sandbox/propositions-agents.md`).
 - **Story-board** calculé par `proposerPlanDeVol` (paquet `sandbox-planche-model`, pur) : Arrivée (3/4 sud-ouest de la
   boîte du dessin), Approche de l'entrée (porte unique, sinon à désigner dans le panneau), un plan par local fermé et
-  nommé, niveau par niveau et dans l'ordre des numéros, « Passage au <niveau> » à chaque changement de niveau, Vue
+  nommé, niveau par niveau et dans l'ordre des numéros, « Passage : <niveau> » à chaque changement de niveau, Vue
   d'ensemble. Chaque ligne : numéro, vignette rendue depuis la vue, titre, niveau, numéro et surface du local (« surface
   non évaluée » s'il y a lieu), plage de progression. Plans sautés listés avec leur motif.
 - **Vue** : trajectoire dorée, stations numérotées ; on glisse une station (plan horizontal de la caméra) ou la pointe de
@@ -28,7 +28,7 @@ nommément du contrôle du catalogue dans `registre-sandbox.test.ts`).
 1. **Ambiance de l'aperçu.** La maquette p1b montre l'aperçu avec l'ambiance (lumière chaude, halo, grain) et l'étiquette
    du local dans la vue. L'ambiance arrive avec l'étape 4 (post-traitement) et les étiquettes de présentation avec
    l'étape 3 (lecteur) : l'aperçu de l'étape 1 joue la caméra sur le rendu de travail.
-2. **« Passage au R+1 ».** La maquette dit « toit retiré » : à l'étape 1, la caméra plonge sur l'étage sans retirer
+2. **« Passage : R+1 ».** La maquette dit « toit retiré » : à l'étape 1, la caméra plonge sur l'étage sans retirer
    d'objet ; le retrait (coupe à la hauteur de l'étage) viendra avec le lecteur.
 3. **Arrivée.** La maquette dit « orbite autour de l'enveloppe » ; la station d'arrivée est fixe et la trajectoire part
    d'elle vers l'entrée. Le libellé dit « approche de l'enveloppe ».

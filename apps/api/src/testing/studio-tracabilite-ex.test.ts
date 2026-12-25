@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 /**
  * Contrôles de traçabilité des fiches EX de Studio (lot F4 : EX-100, EX-102, EX-103, EX-104), appliqués aux données
  * réelles du dépôt, sans rien fabriquer :
@@ -79,7 +79,7 @@ function fichiersDeTests(dir: string): string[] {
   });
 }
 
-function donnees() {
+function lireDonnees() {
   const fiches = (JSON.parse(lire(FICHES)) as { fiches: Fiche[] }).fiches;
   const taches = new Map((JSON.parse(lire(REGISTRE)) as { tasks: Tache[] }).tasks.map((t) => [t.id, t]));
   const matrice = new Map(csv(lire(MATRICE)).map((r) => [r["id"]!, r]));
@@ -101,7 +101,11 @@ function donnees() {
   ];
   return { fiches, taches, matrice, ids, tests, preuvesDe, testsDe };
 }
-type Donnees = ReturnType<typeof donnees>;
+type Donnees = ReturnType<typeof lireDonnees>;
+let lues: Donnees | undefined;
+/** Tous les titres de tests du dépôt, lus une seule fois : sur un disque froid, la première lecture prend plusieurs secondes. */
+const donnees = (): Donnees => (lues ??= lireDonnees());
+beforeAll(() => void donnees(), 60_000);
 
 function lienDe(d: Donnees, f: Fiche): LienFiche {
   return {

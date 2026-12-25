@@ -6,12 +6,14 @@
  * exact de `matriceAxe("y")` de l'import (#519), si bien que l'aller-retour rend les mêmes coordonnées.
  *
  * Laissé de côté et compté (jamais en silence) : arêtes libres, annotations (`omisExport`), faces ou objets masqués,
- * matière du verso (une face glTF n'a qu'une matière : celle du recto est écrite, la face est double face). Reproductible :
+ * image des matières texturées (seule la scène de présentation la demande : `textures`), matière du verso (une face glTF n'a qu'une matière : celle du recto est écrite, la face est double face). Reproductible :
  * même modèle, mêmes octets.
  */
 import type { Contexte, Face, Id, Matrice4, Modele } from "./geometrie-libre.js";
 import { positionsFace } from "./geometrie-libre.js";
+import { coordonneesCalees, decalerCalage } from "./calage-texture.js";
 import { triangulerFaceControlee } from "./maillage.js";
+import type { TextureMatiere } from "./textures.js";
 import { situesDe } from "./copie-sans-position.js";
 import { maillageFerme, omisExport, type OmisExport } from "./echanges.js";
 import { mentionsTerrainSite } from "./origine-objets.js";
@@ -58,15 +60,22 @@ function lineaire(hex: string): [number, number, number] {
   return [c((v >> 16) & 255), c((v >> 8) & 255), c(v & 255)];
 }
 
+/** Matière texturée telle que la vue la montre : opaque (une matière translucide garde sa couleur). */
+export function matiereTexturee(m: Modele, id: Id | null): TextureMatiere | null {
+  const mat = id === null ? undefined : m.annotations?.materiaux[id];
+  return mat?.texture && (mat.opacite ?? 1) >= 1 ? mat.texture : null;
+}
+
 interface Primitive {
   readonly materiau: Id | null;
+  readonly uv: number[];
   readonly positions: number[];
   readonly normales: number[];
   readonly indices: number[];
 }
 
 /** Faces visibles d'un contexte, rangées par matière effective (recto, sinon celle héritée de l'objet). */
-function primitivesDe(c: Contexte, herite: Id | null, versoOmis: { n: number; ids: Set<Id> }): { readonly primitives: Primitive[]; readonly inexactes: number } {
+function primitivesDe(c: Contexte, herite: Id | null, versoOmis: { n: number; ids: Set<Id> }, textureDe: (id: Id | null) => TextureMatiere | null, d: Decalage): { readonly primitives: Primitive[]; readonly inexactes: number } {
   let inexactes = 0;
   const parMatiere = new Map<string, Primitive>();
   const faces = Object.values(c.faces)
@@ -81,16 +90,16 @@ function primitivesDe(c: Contexte, herite: Id | null, versoOmis: { n: number; id
     const cle = materiau ?? "";
     let p = parMatiere.get(cle);
     if (!p) {
-      p = { materiau, positions: [], normales: [], indices: [] };
+      p = { materiau, uv: [], positions: [], normales: [], indices: [] };
       parMatiere.set(cle, p);
     }
-    if (!ajouterFace(c, f, p)) inexactes++;
+    if (!ajouterFace(c, f, p, textureDe(materiau), d)) inexactes++;
   }
   return { primitives: [...parMatiere.keys()].sort().map((k) => parMatiere.get(k) as Primitive).filter((p) => p.indices.length > 0), inexactes };
 }
 
 /** Ajoute les triangles de la face ; `false` si elle n'est pas recouverte exactement (à déclarer, jamais tu). */
-function ajouterFace(c: Contexte, f: Face, p: Primitive): boolean {
+function ajouterFace(c: Contexte, f: Face, p: Primitive, t: TextureMatiere | null, d: Decalage): boolean {
   const { exterieur, trous } = positionsFace(c, f);
   const { triangles: tri, exacte } = triangulerFaceControlee(exterieur, trous, f.normale);
   if (tri.length === 0) return exacte;
@@ -100,10 +109,27 @@ function ajouterFace(c: Contexte, f: Face, p: Primitive): boolean {
     p.positions.push(q.x, q.y, q.z);
     p.normales.push(f.normale.x / l, f.normale.y / l, f.normale.z / l);
   }
+  if (t) {
+    // Le calage est écrit dans le contexte d'origine ; les sommets ont été ramenés près de l'origine.
+    const calage = f.calage && decalerCalage(f.calage, { x: d[0], y: d[1], z: d[2] });
+    const points = [...exterieur, ...trous.flat()];
+    const uv = coordonneesCalees(exterieur, f.normale, t, calage, points) ?? points.flatMap(() => [0, 0]);
+    // Motif répété : les tours entiers ne changent rien et coûteraient de la précision. glTF compte v vers le bas.
+    // Un placement lu dans un fichier garde les siens : une autre image de la matière peut s'y répéter à un autre pas.
+    const [u0, v0] = calage?.projection === "fichier" ? [0, 1] : [Math.floor(minimum(uv, 0)), Math.floor(minimum(uv, 1))];
+    for (let i = 0; i < uv.length; i += 2) p.uv.push(uv[i]! - u0, v0 - uv[i + 1]!);
+  }
   for (const i of tri) p.indices.push(base + i);
   return exacte;
 }
 
+const minimum = (uv: readonly number[], k: 0 | 1): number => {
+  let m = Infinity;
+  for (let i = k; i < uv.length; i += 2) m = Math.min(m, uv[i]!);
+  return m;
+};
+
+type Decalage = readonly [number, number, number];
 type Json = Record<string, unknown>;
 
 /** Coin bas, arrondi au mètre, des sommets des faces visibles de la racine ; [0, 0, 0] s'il est déjà proche de l'origine. */
@@ -130,8 +156,13 @@ function decaler(c: Contexte, d: readonly [number, number, number]): Contexte {
   return { ...c, sommets, occurrences: {} };
 }
 
-/** Écrit la Planche en glTF binaire. `nom` = nom de la scène et du nœud racine. */
-export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
+/**
+ * Écrit la Planche en glTF binaire. `nom` = nom de la scène et du nœud racine. `textures` : matières dont l'image sera
+ * posée ensuite (`scene-presentation.ts`) ; leurs faces reçoivent leurs coordonnées de texture et la matière est rendue
+ * blanche, repérée par `extras.fadi.matiere`.
+ */
+export function exporterGltf(m: Modele, nom = "Planche", textures: ReadonlySet<Id> = new Set()): ExportGltf {
+  const textureDe = (id: Id | null) => (id !== null && textures.has(id) ? matiereTexturee(m, id) : null);
   const morceaux: Uint8Array[] = [];
   let longueur = 0;
   const vues: Json[] = [];
@@ -165,19 +196,23 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
     if (!mat) return undefined;
     const deja = indexMatiere.get(id);
     if (deja !== undefined) return deja;
+    // Ces valeurs de rendu ne sont pas des valeurs déclarées : le fichier le dit, et l'import de Fadi les laisse « non évaluées ».
+    const nonEvalue = (["rugosite", "metal"] as const).filter((k) => mat.surface?.[k] === undefined);
+    const fadi = { ...(textureDe(id) ? { matiere: id } : {}), ...(nonEvalue.length ? { nonEvalue } : {}) };
     const opacite = mat.opacite !== undefined && mat.opacite < 1 ? mat.opacite : 1;
     matieres.push({
       name: mat.nom,
-      pbrMetallicRoughness: { baseColorFactor: [...lineaire(mat.couleur), opacite], metallicFactor: 0, roughnessFactor: 0.9 },
+      pbrMetallicRoughness: { baseColorFactor: [...(textureDe(id) ? [1, 1, 1] : lineaire(mat.couleur)), opacite], metallicFactor: mat.surface?.metal ?? 0, roughnessFactor: mat.surface?.rugosite ?? 0.9 },
       doubleSided: true,
       ...(opacite < 1 ? { alphaMode: "BLEND" } : {}),
+      ...(Object.keys(fadi).length ? { extras: { fadi } } : {}),
     });
     indexMatiere.set(id, matieres.length - 1);
     return matieres.length - 1;
   };
   /** Un maillage glTF pour un contexte (ses faces propres seulement) ; `null` s'il n'a aucune face visible. */
-  const maillage = (c: Contexte, herite: Id | null, nomMaillage: string): number | null => {
-    const { primitives: prims, inexactes } = primitivesDe(c, herite, versoOmis);
+  const maillage = (c: Contexte, herite: Id | null, nomMaillage: string, d: Decalage): number | null => {
+    const { primitives: prims, inexactes } = primitivesDe(c, herite, versoOmis, textureDe, d);
     if (inexactes) nonMesurables++;
     if (inexactes && prims.length === 0) nonEtanches++;
     if (prims.length === 0) return null;
@@ -200,11 +235,16 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
       const vn = vue(new Float32Array(p.normales).buffer, 34962);
       accesseurs.push({ bufferView: vn, componentType: 5126, count: n, type: "VEC3" });
       const an = accesseurs.length - 1;
+      let at: number | undefined;
+      if (p.uv.length) {
+        accesseurs.push({ bufferView: vue(new Float32Array(p.uv).buffer, 34962), componentType: 5126, count: n, type: "VEC2" });
+        at = accesseurs.length - 1;
+      }
       const vi = vue(new Uint32Array(p.indices).buffer, 34963);
       accesseurs.push({ bufferView: vi, componentType: 5125, count: p.indices.length, type: "SCALAR" });
       const ai = accesseurs.length - 1;
       const mi = matiere(p.materiau);
-      sortie.push({ attributes: { POSITION: ap, NORMAL: an }, indices: ai, mode: 4, ...(mi !== undefined ? { material: mi } : {}) });
+      sortie.push({ attributes: { POSITION: ap, NORMAL: an, ...(at !== undefined ? { TEXCOORD_0: at } : {}) }, indices: ai, mode: 4, ...(mi !== undefined ? { material: mi } : {}) });
       const base = tousPos.length / 3;
       // Ajout un à un : un étalement (`push(...)`) dépasse la limite d'arguments du moteur sur un gros maillage.
       for (const x of p.positions) tousPos.push(x);
@@ -235,7 +275,7 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
       let ecrit = parDefinition.get(cle);
       if (ecrit === undefined) {
         const dec = coinBas(d.contenu);
-        ecrit = { mi: maillage(decaler(d.contenu, dec), mat, d.nom), d: dec };
+        ecrit = { mi: maillage(decaler(d.contenu, dec), mat, d.nom, dec), d: dec };
         parDefinition.set(cle, ecrit);
       }
       const mi = ecrit.mi;
@@ -268,7 +308,7 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
   // Géométrie libre : sommets ramenés près de l'origine (décalage porté par le nœud, en double précision), sinon des
   // coordonnées projetées (E ≈ 2 600 000 m) perdraient leurs centimètres en float32.
   const decalage = coinBas(m.racine);
-  const libre = maillage(decaler(m.racine, decalage), null, "Géométrie libre");
+  const libre = maillage(decaler(m.racine, decalage), null, "Géométrie libre", decalage);
   if (libre !== null) {
     objets++;
     triangles += (maillages[libre] as { primitives: { indices: number }[] }).primitives.reduce((s, p) => s + ((accesseurs[p.indices] as { count: number }).count / 3), 0);

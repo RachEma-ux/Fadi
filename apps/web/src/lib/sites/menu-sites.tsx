@@ -13,6 +13,7 @@ import { NATURES_TRAVAUX, type FicheSite, type LienSite, type MotifUniteParcelle
 import { adresseExport, contenuDe, creerSite, ErreurSites, importerSite, lierSite, lireSite, listerSites, sauvegarderSite, sauvegarderSiteSous, type ContenuSiteTransmis, type ResumeSite, type SiteOuvert } from "./client";
 import { estMotifUniteParcelle, motifParcelleNonEvaluee, MOTIFS_UNITE_PARCELLE } from "./messages";
 import { fusionnerEtatModule, type EtatModuleSite } from "./contour-site";
+import { LOCALE } from "../i18n";
 import "./sites.css";
 
 export { zoneDepuisSitePrive, type ContourSitePrive, type EtatModuleSite } from "./contour-site";
@@ -301,7 +302,7 @@ function DialogueOuvrir({ occupe, erreur, onOuvrir, onFermer }: { occupe: boolea
             <li key={s.id} role="option" aria-selected={choisi === s.id} tabIndex={0} onClick={() => setChoisi(s.id)} onDoubleClick={() => onOuvrir(s.id)} onKeyDown={(e) => { if (e.key === "Enter") onOuvrir(s.id); if (e.key === " ") { e.preventDefault(); setChoisi(s.id); } }} data-sites-ligne={s.id}>
               <strong translate="no">{s.nom}</strong>
               <span translate="no">{[s.nature ? NATURES[s.nature as NatureTravaux] : null, s.lieu || null].filter(Boolean).join(" · ")}</span>
-              <span>{new Date(s.modifieLe).toLocaleDateString()}</span>
+              <span>{new Date(s.modifieLe).toLocaleDateString(LOCALE)}</span>
             </li>
           ))}
         </ul>
