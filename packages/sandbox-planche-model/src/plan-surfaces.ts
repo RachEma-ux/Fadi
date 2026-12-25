@@ -49,6 +49,7 @@ export function motifCategories(rangs: readonly number[]): MotifHachure {
 
 export interface ZoneSurface {
   readonly local: Id;
+  /** Numéro du local, ou son nom s'il n'a pas de numéro ; `nom` est alors vide. */
   readonly numero: string;
   readonly nom: string;
   readonly surface: number | null;
@@ -85,6 +86,9 @@ const aire = (b: readonly P2[]): number => {
   }, 0)) / 2;
 };
 
+/** Un local lu dans un fichier peut n'avoir ni numéro, ni nom : le plan le désigne par ce qu'il a. */
+const designation = (numero: string, nom: string | null) => numero.trim() || nom?.trim() || "—";
+
 /** Zones et légende d'un niveau ; `null` si le relevé des surfaces est illisible ou si le niveau n'existe plus. */
 export function planSurfaces(m: Modele, v: PlanSurfacesVue): PlanSurfaces | null {
   const bilan = releverSurfaces(m);
@@ -97,7 +101,7 @@ export function planSurfaces(m: Modele, v: PlanSurfacesVue): PlanSurfaces | null
     const p = l.surface === null ? null : solDuLocal(m, l.local);
     if (!p) return [];
     return [{
-      local: l.local.id, numero: l.local.numero, nom: l.local.nom, surface: l.surface,
+      local: l.local.id, numero: designation(l.local.numero, l.local.nom), nom: l.local.numero.trim() ? l.local.nom : "", surface: l.surface,
       boucles: [p.exterieur, ...p.trous].map((b) => b.map((q) => ({ x: q.x, y: q.y }))),
       rangs: parts.filter((x) => x.local === l.local.id && x.retenue !== null && x.pourcentage > 0).map((x) => rangs.get(x.categorie)!).sort((a, b) => a - b),
     }];
@@ -107,14 +111,14 @@ export function planSurfaces(m: Modele, v: PlanSurfacesVue): PlanSurfaces | null
     if (!lignes.length) return [];
     return [{
       rang, categorie, surface: lignes.some((p) => p.retenue === null) ? null : lignes.reduce((s, p) => s + p.retenue!, 0),
-      locaux: lignes.map((p) => ({ numero: p.numero, pourcentage: p.pourcentage })).sort((a, b) => a.numero === null ? 1 : b.numero === null ? -1 : a.numero.localeCompare(b.numero, "fr", { numeric: true })),
+      locaux: lignes.map((p) => ({ numero: p.numero === null ? null : designation(p.numero, p.nom), pourcentage: p.pourcentage })).sort((a, b) => a.numero === null ? 1 : b.numero === null ? -1 : a.numero.localeCompare(b.numero, "fr", { numeric: true })),
     }];
   });
   const partages = parts.some((p) => parts.some((x) => x.local === p.local && x.categorie !== p.categorie));
   const sans = locaux.filter((l) => !parts.some((p) => p.local === l.local.id));
   if (sans.length) legende.push({
     rang: null, categorie: null, surface: sans.some((l) => l.surface === null) ? null : sans.reduce((s, l) => s + l.surface!, 0),
-    locaux: sans.map((l) => ({ numero: l.local.numero, pourcentage: 100 })),
+    locaux: sans.map((l) => ({ numero: designation(l.local.numero, l.local.nom), pourcentage: 100 })),
   });
   const dessinee = new Map(zones.map((z) => [z.local, aire(z.boucles[0]!) - z.boucles.slice(1).reduce((s, b) => s + aire(b), 0)]));
   const concorde = zones.every((z) => Math.abs(dessinee.get(z.local)! - z.surface!) <= 0.005) && legende.every((l) => {
@@ -200,7 +204,7 @@ export function primitivesPlanSurfaces(p: PlanSurfaces, c: ContextePlanSurfaces)
     const boucles = z.boucles.map((b) => b.map(c.X));
     const surface = z.surface === null ? c.libelles.nonEvaluee : `${deux(z.surface, c.sep)} m²`;
     let pose: { readonly o: P2; readonly textes: readonly string[]; readonly l: number; readonly h: number } | null = null;
-    for (const textes of [[`${z.numero} ${z.nom}`, surface], [z.numero, surface], [z.numero]]) {
+    for (const textes of [[`${z.numero} ${z.nom}`.trim(), surface], [z.numero, surface], [z.numero]]) {
       const l = Math.max(...textes.map((t) => c.largeurTexte(t, c.taille))) + 2;
       const h = textes.length * interligne + 1;
       const o = placeEtiquette(boucles, l, h);
