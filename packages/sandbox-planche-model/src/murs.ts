@@ -57,17 +57,14 @@ export interface RefusMurVerrouille {
   readonly mur: Id;
 }
 
-/** Ce qui verrouille un mur : lui-même (`balise: null`) ou le nom de la balise, y compris celle d'une de ses couches. */
-export function verrouMur(m: Modele, w: Pick<Mur, "occurrence">): { readonly balise: string | null } | null {
+/** Ce qui verrouille un mur : lui-même (`objet`), sa balise (son nom), ou les deux ; une de ses couches compte comme lui. */
+export function verrouMur(m: Modele, w: Pick<Mur, "occurrence">): { readonly objet: boolean; readonly balise: string | null } | null {
   const o = m.racine.occurrences[w.occurrence];
   if (!o) return null;
   const couches = Object.values(m.definitions[o.definition]?.contenu.occurrences ?? {});
-  if (o.verrouille || couches.some((c) => c.verrouille)) return { balise: null };
-  for (const x of [o, ...couches]) {
-    const b = x.balise ? m.annotations?.balises?.[x.balise] : undefined;
-    if (b?.verrouillee) return { balise: b.nom };
-  }
-  return null;
+  const objet = !!o.verrouille || couches.some((c) => c.verrouille);
+  const balise = [o, ...couches].map((x) => (x.balise ? m.annotations?.balises?.[x.balise] : undefined)).find((b) => b?.verrouillee)?.nom ?? null;
+  return objet || balise !== null ? { objet, balise } : null;
 }
 
 export const refusMurVerrouille = (mur: Id): RefusMurVerrouille => ({ ok: false, erreur: "mur-verrouille", mur });
@@ -78,6 +75,7 @@ export function texteMurVerrouille(m: Modele, id: Id): string | null {
   const v = w ? verrouMur(m, w) : null;
   if (!w || !v) return null;
   const nom = m.racine.occurrences[w.occurrence]?.nom || id;
+  if (v.objet && v.balise !== null) return `Le mur « ${nom} » reste tel quel : il est verrouillé, et sa balise « ${v.balise} » aussi. Déverrouillez les deux (Info entité et panneau Balises) pour le modifier.`;
   return v.balise === null
     ? `Le mur « ${nom} » reste tel quel : il est verrouillé. Déverrouillez-le (Info entité ou menu contextuel) pour le modifier.`
     : `Le mur « ${nom} » reste tel quel : sa balise « ${v.balise} » est verrouillée. Déverrouillez-la (panneau Balises) pour le modifier.`;

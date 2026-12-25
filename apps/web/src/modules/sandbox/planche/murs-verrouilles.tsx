@@ -16,6 +16,7 @@ export function motifMurVerrouille(m: Modele, id: string | undefined): string | 
   const v = w ? verrouMur(m, w) : null;
   if (!w || !v) return null;
   const mur = nomDuMur(m, w.id);
+  if (v.objet && v.balise !== null) return t("planche.mur.verrouille.deux", { mur, balise: v.balise });
   return v.balise === null ? t("planche.mur.verrouille.objet", { mur }) : t("planche.mur.verrouille.balise", { mur, balise: v.balise });
 }
 

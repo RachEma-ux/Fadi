@@ -149,6 +149,11 @@ describe.each<Verrou>(["balise", "objet"])("mur verrouillé par %s", (par) => {
   });
 });
 
+it("verrouillé par lui-même et par sa balise : les deux sont dits", () => {
+  const { m, id } = unMur();
+  expect(texteMurVerrouille(verrouiller(verrouiller(m, id, "balise"), id, "objet"), id)).toBe("Le mur « Mur nord » reste tel quel : il est verrouillé, et sa balise « Existant » aussi. Déverrouillez les deux (Info entité et panneau Balises) pour le modifier.");
+});
+
 it("sans verrou, le voisin suit comme avant et rien n'est annoncé", () => {
   const { m, id } = unMur();
   const r = ok(poserMurs(m, [[v3(4, 0, 0), v3(4, 3, 0)]], P));

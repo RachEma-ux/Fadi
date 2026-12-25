@@ -148,6 +148,16 @@ check("ses couches ne se saisissent pas", await couches.isDisabled());
 await etatMur.scrollIntoViewIfNeeded();
 await page.screenshot({ path: `${OUT}/3-info-entite-${SUITE}.png` });
 
+// Le mur et sa balise verrouillés : l'avis dit les deux.
+await semer(page, { texte: brouillon({ ...dessin, racine: { ...dessin.racine, occurrences: { ...dessin.racine.occurrences, [occ(NORD)]: { ...dessin.racine.occurrences[occ(NORD)], verrouille: true } } } }), id: occ(NORD) });
+await choisir([TOIT]);
+await changerPente("40");
+await avis.waitFor();
+check("mur et balise verrouillés : l'avis dit les deux", (await texte(avis)).endsWith(EN
+  ? "Wall “Mur nord” stays as it is: it is locked, and so is its tag “Existant”. Unlock both (Entity info and Tags panel) to change it."
+  : "Le mur « Mur nord » reste tel quel : il est verrouillé, et sa balise « Existant » aussi. Déverrouillez les deux (Info entité et panneau Balises) pour le modifier."), await texte(avis));
+await page.screenshot({ path: `${OUT}/4-les-deux-${SUITE}.png` });
+
 // --- Témoin : balise déverrouillée, la même pente passe et le mur suit ----------------------------------------------------------
 await semer(page, { texte: brouillon(P.modifierBalise(dessin, BALISE, { verrouillee: false }).modele), id: occ(NORD) });
 const libre = await forme(NORD);

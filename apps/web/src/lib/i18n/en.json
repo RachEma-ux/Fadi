@@ -21737,6 +21737,7 @@
 "{0} : sélection vide, verrouillée ou incompatible.": "{0}: selection empty, locked or incompatible.",
 "Le mur « {0} » reste tel quel : il est verrouillé. Déverrouillez-le (Info entité ou menu contextuel) pour le modifier.": "Wall “{0}” stays as it is: it is locked. Unlock it (Entity info or context menu) to change it.",
 "Le mur « {0} » reste tel quel : sa balise « {1} » est verrouillée. Déverrouillez-la (panneau Balises) pour le modifier.": "Wall “{0}” stays as it is: its tag “{1}” is locked. Unlock it (Tags panel) to change the wall.",
+"Le mur « {0} » reste tel quel : il est verrouillé, et sa balise « {1} » aussi. Déverrouillez les deux (Info entité et panneau Balises) pour le modifier.": "Wall “{0}” stays as it is: it is locked, and so is its tag “{1}”. Unlock both (Entity info and Tags panel) to change it.",
 "Ce mur est verrouillé : il reste tel quel.": "This wall is locked: it stays as it is.",
 "La balise « {0} » est verrouillée : déverrouillez-la (panneau Balises) pour modifier ce qu'elle porte.": "Tag “{0}” is locked: unlock it (Tags panel) to change what it carries.",
 "Définition du presse-papiers introuvable.": "Clipboard definition not found.",
