@@ -2,9 +2,10 @@
  * Cas 4, lot C1, étape 6 « Dessiner à plusieurs » : report d'une opération après celles déjà enregistrées.
  */
 import { describe, expect, it } from "vitest";
-import { differencePlanche } from "./delta.js";
+import { REGLAGES_DEFAUT, type Annotations, type ReglagesPlanche } from "./annotations.js";
+import { appliquerDeltaPlanche, differencePlanche, type DeltaPlanche } from "./delta.js";
 import { entreesTouchees, operationsAnnulees, reporterOperation } from "./dessin-a-plusieurs.js";
-import { ajouterRectangle, modeleVide, pousserTirer } from "./geometrie-libre.js";
+import { ajouterRectangle, modeleVide, modifierAnnotations, pousserTirer, type Modele } from "./geometrie-libre.js";
 import { v3 } from "./vecteur.js";
 
 const rectangle = (m: ReturnType<typeof modeleVide>, x: number) => ajouterRectangle(m, v3(x, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
@@ -65,5 +66,70 @@ describe("operationsAnnulees", () => {
     expect([...operationsAnnulees([{ seq: 1, annule: null }, { seq: 2, annule: 1 }])]).toEqual([1]);
     expect([...operationsAnnulees([{ seq: 1, annule: null }, { seq: 2, annule: 1 }, { seq: 3, annule: 2 }])]).toEqual([2]);
     expect([...operationsAnnulees([{ seq: 1, annule: null }, { seq: 2, annule: 1 }, { seq: 3, annule: 2 }, { seq: 4, annule: 1 }])].sort()).toEqual([1, 2]);
+  });
+});
+
+describe("dessiner à plusieurs : réglages du dessin", () => {
+  const regler = (m: Modele, r: Partial<ReglagesPlanche>) => modifierAnnotations(m, (a) => { a.reglages = { ...(a.reglages ?? REGLAGES_DEFAUT), ...r }; }).modele;
+  const reporter = (base: Modele, a: Modele, b: Modele) => reporterOperation(base, [differencePlanche(base, a)!], differencePlanche(base, b)!);
+  const calques = { lignes: [{ balise: "Murs", calque: "A-MUR" }] }, echelles = [{ echelle: 50 }] as unknown as NonNullable<ReglagesPlanche["echellesAgence"]>;
+  const style = (id: string) => ({ id, nom: id, extremites: "barre", aligner: "dessus", format: "metres" }) as const;
+  const base = regler(modeleVide(), { uniteSaisie: "cm" });
+
+  it("deux réglages changés en même temps restent tous les deux, dans les deux ordres", () => {
+    const a = regler(base, { calquesAgence: calques }), b = regler(base, { accrochageAngle: 45 });
+    for (const [x, y] of [[a, b], [b, a]] as const) {
+      const r = reporter(base, x, y);
+      expect(r.ok && r.modele.annotations?.reglages).toEqual({ ...REGLAGES_DEFAUT, uniteSaisie: "cm", calquesAgence: calques, accrochageAngle: 45 });
+      // Le delta enregistré, relu par une session ouverte avant cette règle, donne le même dessin.
+      expect(r.ok && appliquerDeltaPlanche(x, r.delta)).toEqual(r.ok && r.modele);
+    }
+  });
+
+  it("dessin sans réglages : les valeurs d'origine ne comptent pas comme un changement", () => {
+    const vide = modeleVide(), r = reporter(vide, regler(vide, { calquesAgence: calques }), regler(vide, { formatCote: "centimetres" }));
+    expect(r.ok && r.modele.annotations?.reglages).toEqual({ ...REGLAGES_DEFAUT, calquesAgence: calques, formatCote: "centimetres" });
+  });
+
+  it("un réglage retiré le reste, sans retirer celui de l'autre ; tout remettre à l'origine ne touche que ce qui en différait", () => {
+    const { uniteSaisie: _u, ...sans } = base.annotations!.reglages!;
+    const retire = modifierAnnotations(base, (a) => { a.reglages = sans; }).modele, efface = modifierAnnotations(base, (a) => { delete (a as { reglages?: unknown }).reglages; }).modele;
+    for (const x of [retire, efface]) {
+      const r = reporter(base, regler(base, { calquesAgence: calques }), x);
+      expect(r.ok && r.modele.annotations?.reglages).toEqual({ ...REGLAGES_DEFAUT, calquesAgence: calques });
+    }
+  });
+
+  it("le même réglage changé par deux personnes : refusé et nommé", () => {
+    const r = reporter(base, regler(base, { uniteSaisie: "m" }), regler(base, { uniteSaisie: "mm", accrochageAngle: 45 }));
+    expect(r).toEqual({ ok: false, motif: "conflit", entrees: ["annotations.reglages:uniteSaisie"] });
+    const liste = reporter(base, regler(base, { echellesAgence: echelles }), regler(base, { echellesAgence: [] }));
+    expect(liste).toEqual({ ok: false, motif: "conflit", entrees: ["annotations.reglages:echellesAgence"] });
+  });
+
+  it("styles, paramètres et fiche : entrée par entrée", () => {
+    const depart = regler(base, { stylesCote: { s1: style("s1") }, ficheProjet: { maitreOuvrage: "A" } });
+    const a = regler(depart, { stylesCote: { s1: style("s1"), s2: style("s2") }, ficheProjet: { maitreOuvrage: "B" } });
+    const b = regler(depart, { stylesCote: {}, parametres: { p1: { id: "p1", nom: "Mur", valeur: 0.2 } } });
+    const r = reporter(depart, a, b);
+    expect(r.ok && r.modele.annotations?.reglages).toEqual({ ...REGLAGES_DEFAUT, uniteSaisie: "cm", stylesCote: { s2: style("s2") }, ficheProjet: { maitreOuvrage: "B" }, parametres: { p1: { id: "p1", nom: "Mur", valeur: 0.2 } } });
+    // L'un choisit le style que l'autre retire.
+    const orphelin = reporter(depart, b, regler(depart, { styleCote: "s1" }));
+    expect(orphelin).toEqual({ ok: false, motif: "conflit", entrees: ["annotations.reglages:styleCote"] });
+  });
+
+  it("une opération qui dessine et règle à la fois : numéros décalés, textes des autres réglages intacts", () => {
+    const depart = regler(rectangle(base, 0), { ficheProjet: { maitreOuvrage: `lot${rectangle(base, 0).prochainId}` } });
+    const nom = depart.annotations!.reglages!.ficheProjet;
+    const r = reporter(depart, regler(rectangle(depart, 2), { calquesAgence: calques }), regler(rectangle(depart, 5), { accrochageAngle: 45 }));
+    expect(r.ok && Object.keys(r.modele.racine.faces)).toHaveLength(3);
+    expect(r.ok && r.modele.annotations?.reglages).toEqual({ ...REGLAGES_DEFAUT, uniteSaisie: "cm", ficheProjet: nom, calquesAgence: calques, accrochageAngle: 45 });
+  });
+
+  it("une section d'un seul tenant effacée puis changée : refusée, jamais écrasée en silence", () => {
+    for (const k of ["parcoursVisite", "exigencesBim", "zonesThermiques", "classementMetre", "schemasParametriques"] as const) {
+      const efface = { annotations: { [k]: null } } as DeltaPlanche, pose = { annotations: { [k]: {} } } as unknown as DeltaPlanche;
+      expect(reporterOperation(modeleVide(), [efface], pose)).toEqual({ ok: false, motif: "conflit", entrees: [`annotations.${k satisfies keyof Annotations}`] });
+    }
   });
 });

@@ -13,7 +13,7 @@
  *
  * Indépendant de React et de la vue ; la prise WebSocket, `fetch` et les minuteries sont injectables (tests).
  */
-import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, modelePartage, positionPartagee, type PositionAnnoncee, entreesTouchees, lireQualiteAltitude, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, suivreSiteImporte, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
+import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, modelePartage, positionPartagee, type PositionAnnoncee, lireQualiteAltitude, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, suivreSiteImporte, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
 
 export type DroitDessin = "dessine" | "lecture";
 
@@ -358,9 +358,8 @@ export class SuiviSession {
     // annulation suivie d'un rétablissement), l'inverse vaut sur le dessin courant : il part sur le dernier numéro, sans
     // report sur des opérations qui s'annulent entre elles (Annuler → Rétablir → Annuler, codex PR #578).
     const depuis = differencePlanche(apres, this.dessin);
-    const touchees = entreesTouchees(delta);
-    const intactes = !depuis || ![...entreesTouchees(depuis)].some((e) => touchees.has(e));
-    this.file.push({ libelle, requestId: nouvelIdRequete("annule"), calcule: { baseSeq: intactes ? this.seq : o.seq, delta, annule: o.seq } });
+    const report = reporterOperation(apres, depuis ? [depuis] : [], delta);
+    this.file.push({ libelle, requestId: nouvelIdRequete("annule"), calcule: { ...(report.ok ? { baseSeq: this.seq, delta: report.delta } : { baseSeq: o.seq, delta }), annule: o.seq } });
     this.rappels.etat();
     void this.vider();
     return true;

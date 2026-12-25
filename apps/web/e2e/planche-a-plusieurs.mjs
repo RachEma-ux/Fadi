@@ -9,6 +9,7 @@
  * - le curseur de Léa, nommé, apparaît chez l'hôte avec ce qu'elle tape dans Mesures ; son tracé en cours aussi ;
  * - la dalle de Léa, terminée, arrive chez l'hôte (un pas d'historique à son nom) ;
  * - Annuler chez l'hôte ne retire rien de Léa ; Annuler chez Léa retire sa dalle partout, Rétablir la remet ;
+ * - deux réglages du dessin changés en même temps restent tous les deux, et Annuler ne retire que le sien ;
  * - ±0,00 (altitude, système vertical, statut) de l'hôte chez Léa, figé pour les deux ; même géoréférencement IFC ; l'hôte
  *   est prévenu avant d'ouvrir que la position est reçue ; sans elle, l'export de l'invitée dit pourquoi il n'est pas géoréférencé ;
  * - l'hôte met Léa en lecture : sa Planche passe en lecture seule ; l'hôte arrête la session ; aucune erreur JavaScript.
@@ -247,6 +248,41 @@ await lea.page.keyboard.press("Control+y");
 // Attendre l'état observable des deux côtés : chez l'hôte (diffusion) et chez Léa (son historique local).
 for (const cote of [hote, lea]) await cote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 2, null, { timeout: 15000 }).catch(() => {});
 check("Rétablir chez Léa la remet partout", (await dalles(hote)) === 2 && (await dalles(lea)) === 2, `${await dalles(hote)} / ${await dalles(lea)}`);
+
+// --- Deux réglages changés en même temps : l'opération de Léa est retenue en route pendant que l'hôte change le sien --------
+const ouvrirInfo = async (q) => {
+  await q.page.locator("[data-planche-panneau-icone='info-modele']").click();
+  const panneau = q.page.locator("[data-planche-panneau='info-modele']");
+  await panneau.locator("[data-planche-unite]").waitFor({ state: "attached" });
+  for (const champ of ["unite", "parametre-nom"]) await panneau.locator(`details:has([data-planche-${champ}])`).last().evaluate((d) => { d.open = true; });
+  await panneau.locator("[data-planche-parametre-nom]").waitFor();
+};
+const reglages = (q) => q.page.evaluate(() => { const r = window.fadiPlanche.modele().annotations?.reglages; return `${r?.uniteSaisie ?? "m"} · ${Object.values(r?.parametres ?? {}).map((x) => x.nom).join(", ")} · ${r?.pointDeBase?.systeme}`; });
+const reglagesPartout = async (attendu) => {
+  for (const q of [hote, lea]) for (let i = 0; i < 100 && (await reglages(q)) !== attendu; i++) await q.page.waitForTimeout(100);
+  return `${await reglages(hote)} / ${await reglages(lea)}`;
+};
+for (const q of [hote, lea]) await ouvrirInfo(q);
+let liberer, retenue;
+const [suite, enRoute] = [new Promise((f) => { liberer = f; }), new Promise((f) => { retenue = f; })];
+const operationsLea = /\/sessions-dessin\/[^/]+\/operations$/;
+await lea.page.context().route(operationsLea, async (r) => { retenue(); await suite; await r.continue(); });
+const infoLea = lea.page.locator("[data-planche-panneau='info-modele']");
+await infoLea.locator("[data-planche-parametre-nom]").fill("module");
+await infoLea.locator("[data-planche-parametre-valeur]").fill("0,6");
+await infoLea.locator("[data-planche-parametre-ajouter]").click();
+await enRoute;
+await hote.page.locator("[data-planche-panneau='info-modele'] [data-planche-unite]").selectOption("cm");
+for (let i = 0; i < 100 && !(await hote.appel("GET", `${adresseSessions}/${idSession}`)).body.operations.some((o) => JSON.stringify(o.delta).includes('"uniteSaisie":"cm"')); i++) await hote.page.waitForTimeout(100);
+liberer();
+const deux = "cm · module · EPSG:2056", lus = await reglagesPartout(deux);
+check("deux réglages changés en même temps : les deux restent, chez l'hôte et chez Léa", lus === `${deux} / ${deux}`, lus);
+await lea.page.context().unroute(operationsLea);
+await lea.page.screenshot({ path: `${OUT}/a-plusieurs-reglages.png` });
+await lea.vue.focus();
+await lea.page.keyboard.press("Control+z");
+const un = "cm ·  · EPSG:2056", rendus = await reglagesPartout(un);
+check("Annuler chez Léa retire son réglage, pas celui de l'hôte", rendus === `${un} / ${un}`, rendus);
 
 // --- Droit de dessiner retiré, puis session arrêtée -----------------------------------------------------------------------
 await commandeSession(hote);

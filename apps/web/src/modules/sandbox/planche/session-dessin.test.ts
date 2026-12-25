@@ -131,6 +131,26 @@ describe("dessiner à plusieurs — suivi de la session", () => {
     expect(Object.keys(sv.dessin.racine.faces)).toHaveLength(0);
   });
 
+  it("deux réglages changés en même temps : les deux restent, et annuler le sien garde celui de l'autre", async () => {
+    const regler = (m: Modele, r: object) => modifierAnnotations(m, (a) => { a.reglages = { ...(a.reglages ?? REGLAGES_DEFAUT), ...r }; }).modele;
+    const base = json(modeleVide()), s = serveur(base), { sv, refus } = suivi(base, s);
+    s.autre(differencePlanche(base, regler(base, { uniteSaisie: "cm" }))!);
+    sv.operer("Accrochage", base, regler(base, { accrochageAngle: 45 }));
+    await attendre(() => sv.enAttente === 0 && sv.seq === 2);
+    expect(sv.dessin.annotations?.reglages).toEqual({ ...REGLAGES_DEFAUT, uniteSaisie: "cm", accrochageAngle: 45 });
+    s.autre(differencePlanche(sv.dessin, regler(sv.dessin, { formatCote: "centimetres" }))!);
+    await sv.relire();
+    const pas = async (o: OperationSession | null, n: number, angle: number) => {
+      await attendre(() => sv.annuler(o!, "Annuler"));
+      await attendre(() => sv.seq === n && sv.enAttente === 0);
+      expect(sv.dessin.annotations?.reglages).toEqual({ ...REGLAGES_DEFAUT, uniteSaisie: "cm", formatCote: "centimetres", accrochageAngle: angle });
+    };
+    await pas(operationAAnnulerSession(sv.operations, "moi"), 4, REGLAGES_DEFAUT.accrochageAngle!);
+    await pas(operationARetablirSession(sv.operations, "moi"), 5, 45);
+    await pas(operationAAnnulerSession(sv.operations, "moi"), 6, REGLAGES_DEFAUT.accrochageAngle!);
+    expect(refus).toEqual([]);
+  });
+
   it("annuler et rétablir ne visent que ses propres opérations", () => {
     const o = (seq: number, auteurId: string, annule: number | null = null): OperationSession => ({ seq, auteurId, auteur: auteurId, libelle: `op${seq}`, delta: {}, annule });
     const ops = [o(1, "moi"), o(2, "lea"), o(3, "moi"), o(4, "lea")];
