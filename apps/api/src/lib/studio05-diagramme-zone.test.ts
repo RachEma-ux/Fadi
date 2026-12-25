@@ -19,10 +19,10 @@ const contexte = (plus: Partial<ContexteSiteStudio05["perimetres"][number]> = {}
 });
 
 describe("Studio 05 · zone d'un diagramme cité (G7-020)", () => {
-  it("refuse une autre zone et une autre révision de la zone, garde la zone de l'étude et les autres genres", () => {
+  it("refuse une autre zone et une autre révision de la zone, chacune avec son motif, garde la zone de l'étude et les autres genres", () => {
     const situation = carte("c4", { genre: "situation", zone: { id: "z-9", revision: 1 } });
     expect(diagrammesHorsZone([diagramme("c1", "z-1", 2), diagramme("c2", "z-9", 1), diagramme("c3", "z-1", 3), situation], contexte()))
-      .toEqual([{ carte: "c2", genre: "diagramme", motif: "autre_zone" }, { carte: "c3", genre: "diagramme", motif: "autre_zone" }]);
+      .toEqual([{ carte: "c2", genre: "diagramme", motif: "autre_zone" }, { carte: "c3", genre: "diagramme", motif: "zone_divergente" }]);
   });
   it("ne compare rien sans zone GeoData retenue : contexte absent ou contour estimé du site", () => {
     for (const c of [null, undefined, contexte({ estimee: true }), { ...contexte(), perimetres: [] }])

@@ -135,10 +135,11 @@ const TABLES_SQL_SEULEMENT = [
 
 /**
  * Colonnes ajoutées par migration à une table propre au SQL, relevées une à une (nullité attendue : `true` = facultative).
- * T12-7 (0132) : nom d'une couche à l'enregistrement d'un jeu de contexte.
+ * T12-7 (0132) : nom d'une couche à l'enregistrement d'un jeu de contexte. R1-063 (0183) : dernière révision de forme d'une zone.
  */
 const COLONNES_SQL_AJOUTEES: Readonly<Record<string, boolean>> = {
   "public.geodata_jeux_contexte_couches.titre_enregistre": true,
+  "public.geodata_zones.revision_geometrie": true,
 };
 
 /** Tables de l'ancien moteur de l'Atelier, recréées un instant par le test de la bascule (atelier-commands.test.ts). */

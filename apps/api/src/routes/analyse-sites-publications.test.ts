@@ -607,7 +607,8 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     const pub = await a.client.post(`${etudes}/${id}/publications`).send(demande(1));
     expect(pub.status).toBe(201);
     const base = `${etudes}/${id}/publications/${pub.body.id}/transmissions`;
-    const zone = (pas: number) => pool.query("UPDATE geodata_zones SET revision = revision + $2 WHERE id = $1", [zoneId, pas]);
+    // La forme de la zone change (R1-063 : un renommage seul ne compte pas).
+    const zone = (pas: number) => pool.query("UPDATE geodata_zones SET geom = ST_Translate(geom, 0.001 * $2, 0), revision = revision + $2::int WHERE id = $1", [zoneId, pas]);
     const prix = (fiche: boolean) => fiche
       ? sourceSuspendue(versionId, true)
       : pool.query("DELETE FROM geodata_prix_sources WHERE cle = $1", [versionId.replace(/-v1$/, "")]);
@@ -654,6 +655,13 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     await refuse();
     await zone(-1);
     expect(await recevoir(pa, a.id)).toEqual(recus);
+    // R1-063 : zone renommée depuis GeoData après l'approbation. Sa révision monte, sa forme reste : rien n'est retiré.
+    const renommee = await a.client.put(`/geodata/api/zones/${zoneId}`).send({ revisionAttendue: 1, nom: "Zone renommée" });
+    expect([renommee.status, renommee.body.revision]).toEqual([200, 2]);
+    expect(await recevoir(pa, a.id)).toEqual(recus);
+    expect((await k5()).status).toBe(200);
+    expect((await detail()).body.referencesCourantes).toBe("lisibles");
+    expect((await lirePublication()).status).toBe(200);
     // Couche d'une source suspendue.
     await prix(true);
     await refuse();

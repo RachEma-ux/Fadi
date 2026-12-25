@@ -646,10 +646,19 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.equal(await lisible(cite({ ...ref, empreinte: "0".repeat(64) })), false);
     assert.equal(await lisible(cite({ ...ref, zone: { ...ref.zone, revision: 2 } })), false);
     assert.equal(await lisible(cite({ ...ref, revision: 9 })), false);
-    // La zone change : plus lisible ; elle revient : lisible de nouveau.
-    await pool.query("UPDATE geodata_zones SET revision=revision+1 WHERE id=$1", [zoneId]);
+    // R1-063 : la zone est renommée, sa forme ne change pas (la révision monte) : la citation reste lisible.
+    await pool.query("UPDATE geodata_zones SET nom='Zone renommée',revision=revision+1 WHERE id=$1", [zoneId]);
+    assert.equal(await lisible(cite(ref)), true);
+    // Une révision que la zone n'a pas encore atteinte n'est jamais admise.
+    assert.equal(await lisible(cite({ ...ref, zone: { ...ref.zone, revision: 3 } })), false);
+    // Sa forme change : plus lisible, même après un nouveau renommage ; elle revient : lisible de nouveau.
+    const bouger = (dx: number, pas: number) => pool.query("UPDATE geodata_zones SET geom=ST_Translate(geom,$2,0),revision=revision+$3 WHERE id=$1", [zoneId, dx, pas]);
+    const { rows: [avant] } = await pool.query("SELECT geom::text AS g FROM geodata_zones WHERE id=$1", [zoneId]);
+    await bouger(0.001, 1);
     assert.equal(await lisible(cite(ref)), false);
-    await pool.query("UPDATE geodata_zones SET revision=revision-1 WHERE id=$1", [zoneId]);
+    await pool.query("UPDATE geodata_zones SET nom='Encore renommée',revision=revision+1 WHERE id=$1", [zoneId]);
+    assert.equal(await lisible(cite(ref)), false);
+    await pool.query("UPDATE geodata_zones SET geom=$2::geometry,revision=1 WHERE id=$1", [zoneId, avant!.g]);
     assert.equal(await lisible(cite(ref)), true);
     // La version de la couche est retirée : la source n'est plus lisible, sans calcul.
     await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T03' WHERE id=$1", [versionId]);
