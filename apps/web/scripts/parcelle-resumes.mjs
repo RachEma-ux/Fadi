@@ -22,6 +22,7 @@ export function resumesParcelle({ parcelle, mesures, site, nombreParcelles, exem
   // Projet sans parcelle : rien n'est ouvert, donc ni référentiel, ni source, ni couche à annoncer.
   const vide = !saisies.length && !nombreParcelles;
   const voies = parcelle.frontage?.roads ?? [];
+  const aConfirmer = voies.some((v) => ["frontage-s01", "frontage-imported-118"].includes(v.id) && v.confirmed !== true);
   const distances = [
     ...voies.flatMap((v) => [v.regulatory?.axis, v.regulatory?.alignment]),
     ...(parcelle.frontage?.customDistances ?? []).map((d) => d.regulatory),
@@ -44,7 +45,7 @@ export function resumesParcelle({ parcelle, mesures, site, nombreParcelles, exem
     "design-source-panel": vide ? ABSENT : manque.length ? `À confirmer : ${manque.join(" et ")}` : "Référentiel et source renseignés",
     "fold-reference": vide ? ABSENT : parcelle.crs === "EPSG:2154" ? "Lambert-93 · EPSG:2154" : "Lambert Nord Maroc · EPSG:26191",
     "fold-vertices": !saisies.length ? ABSENT : `${accord(saisies.length, "borne", "bornes")} · ${mesures ? "contour fermé" : "contour non valide"}`,
-    "fold-frontage": voies.length ? accord(voies.length, "voie riveraine", "voies riveraines") : ABSENT,
+    "fold-frontage": voies.length ? `${accord(voies.length, "voie riveraine", "voies riveraines")}${aConfirmer ? " · à confirmer" : ""}` : ABSENT,
     "fold-regulatory": distances ? accord(distances, "distance réglementaire renseignée", "distances réglementaires renseignées") : ABSENT,
     "fold-draw": mesures ? "Contour tracé sur la carte" : ABSENT,
     "fold-display": vide ? ABSENT : `${accord(affichees, "couche affichée", "couches affichées")} sur ${couches.length}`,

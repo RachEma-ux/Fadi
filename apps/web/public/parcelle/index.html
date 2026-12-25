@@ -668,6 +668,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 		}
 	}
 
+.frontage-a-confirmer{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin-top:8px;font-size:12px;line-height:1.4;font-weight:500;color:#72451b}.frontage-a-confirmer .text-button{min-height:44px}
 .frontage-axis-field{display:grid;gap:5px;margin-top:12px;font-size:12px;line-height:1.4;font-weight:500}.frontage-axis-field input{min-height:44px}
 
 /* Design Parcel source editor */
@@ -1742,6 +1743,9 @@ root.DesignParcel=Object.freeze({SCHEMA,VERSION,cleanInput,build,fromReport,kml,
     return {...input,roads:input.roads.map(road=>({...road,edge:road.edge.map(id=>names.get(id)||id)}))};
   }
   const ROAD_PROFILE={sidewalk:2.5,parking:2,separator:.5,cycle:1.5,carriageway:7};
+  // Voies que l'outil ajoutait seul autrefois : gardées, à confirmer par la personne.
+  const VOIES_DEDUITES=['frontage-s01','frontage-imported-118'];
+  const voieAConfirmer=r=>VOIES_DEDUITES.includes(r.id)&&r.confirmed!==true;
   function frontage(input,source){
     if(input==null)return {version:4,roads:source==='s01'?[{id:'frontage-s01',name:'Voie riveraine du Lot 118',edge:['B.268','B.265'],anchor:null,profile:{...ROAD_PROFILE},regulatory:{axis:10,alignment:null}}]:[],customDistances:[]};
     if(typeof input!=='object'||!Array.isArray(input.roads)||input.roads.length>20||!Array.isArray(input.customDistances)||input.customDistances.length>50)throw new Error('Tableaux de voirie invalides.');
@@ -1755,7 +1759,7 @@ root.DesignParcel=Object.freeze({SCHEMA,VERSION,cleanInput,build,fromReport,kml,
       const profile={};for(const k of Object.keys(ROAD_PROFILE)){const n=r.profile?.[k];if(!Number.isFinite(n)||n<0||n>500)throw new Error('Largeur de profil invalide (0 à 500 m).');profile[k]=n;}
       // Apply the user's 10 m construction to legacy S01 records once; retain later edits and clears.
       const initialS01=input.version==null&&source==='s01'&&r.id==='frontage-s01'&&r.edge.includes('B.265')&&r.edge.includes('B.268')&&r.regulatory?.axis==null;
-      return {id:id(r.id),name:text(r.name,160),edge:[...r.edge],anchor,profile,regulatory:{axis:initialS01?10:value(r.regulatory?.axis),alignment:value(r.regulatory?.alignment,true)}};
+      return {id:id(r.id),name:text(r.name,160),edge:[...r.edge],anchor,profile,regulatory:{axis:initialS01?10:value(r.regulatory?.axis),alignment:value(r.regulatory?.alignment,true)},...(r.confirmed===true?{confirmed:true}:{})};
     }),customDistances:input.customDistances.map(d=>{if(!d||typeof d!=='object')throw new Error('Distance personnalisée invalide.');return {id:id(d.id),label:text(d.label,160),estimated:value(d.estimated,true),regulatory:value(d.regulatory,true)};})};
   }
   // Project dossier: preserve incomplete text entries and explicitly emptied lists.
@@ -1860,7 +1864,7 @@ root.DesignParcel=Object.freeze({SCHEMA,VERSION,cleanInput,build,fromReport,kml,
   }
   function blank(name,crs){return clean({name,parcelNumber:'',crs,points:[{id:'P1',x:'',y:''},{id:'P2',x:'',y:''},{id:'P3',x:'',y:''}],source:'manual'});}
   function parse(text){let obj;try{obj=JSON.parse(text);}catch{throw new Error('Le JSON n’est pas valide.');}if(obj?.kind!==KIND||obj.version!==1)throw new Error('Format de fichier de parcelle non pris en charge.');return clean(obj);}
-  return {KIND,clean,blank,parse,parcelNumber,style,frontage,ROAD_PROFILE,dossier,boundaryNames,boundaryMarkers,remapFrontage};
+  return {KIND,clean,blank,parse,parcelNumber,style,frontage,ROAD_PROFILE,dossier,boundaryNames,boundaryMarkers,remapFrontage,voieAConfirmer};
 });
 </script><script data-source="project-files.js">(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.ParcelFiles=api;})(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
@@ -2582,6 +2586,7 @@ root.DesignParcel=Object.freeze({SCHEMA,VERSION,cleanInput,build,fromReport,kml,
         const side=edgeSelect(road.edge,'Côté de parcelle pour '+road.name,value=>{road.edge=value;onChange();render();});side.id='frontage-side-'+road.id;
         const axisField=el('label','frontage-axis-field'),axisTitle=el('span',null,'Distance axe → limite (m)');
         axisField.append(axisTitle,numeric(road.regulatory.axis,'frontage-axis-'+road.id,'Distance axe → limite de '+road.name,v=>setRegulatory(road,'axis',v)));
+        if(F.voieAConfirmer(road)){const avis=el('div','frontage-a-confirmer'),garder=el('button','text-button','Confirmer');garder.type='button';garder.setAttribute('aria-label','Confirmer '+road.name);garder.addEventListener('click',()=>{road.confirmed=true;onChange();render();});avis.append(el('span',null,'À confirmer : origine de cette voie inconnue.'),garder);identity.append(avis);}
         identity.append(side,axisField,removeButton('Supprimer '+road.name,()=>{state.roads=state.roads.filter(r=>r!==road);onChange();render();}));tr.append(identity);
         for(const [key,label] of fields){const td=el('td'),wrap=el('div','profile-input');if(key!=='carriageway')wrap.append(el('span',null,'2 ×'));
           wrap.append(numeric(road.profile[key],'profile-'+road.id+'-'+key,label+' de '+road.name,v=>road.profile[key]=v,{width:true}));td.append(wrap);
@@ -3431,6 +3436,7 @@ root.AtelierExport={build,filename,roads};
       // Projet sans parcelle : rien n'est ouvert, donc ni référentiel, ni source, ni couche à annoncer.
       const vide = !saisies.length && !nombreParcelles;
       const voies = parcelle.frontage?.roads ?? [];
+      const aConfirmer = voies.some((v) => ["frontage-s01", "frontage-imported-118"].includes(v.id) && v.confirmed !== true);
       const distances = [
         ...voies.flatMap((v) => [v.regulatory?.axis, v.regulatory?.alignment]),
         ...(parcelle.frontage?.customDistances ?? []).map((d) => d.regulatory),
@@ -3453,7 +3459,7 @@ root.AtelierExport={build,filename,roads};
         "design-source-panel": vide ? ABSENT : manque.length ? `À confirmer : ${manque.join(" et ")}` : "Référentiel et source renseignés",
         "fold-reference": vide ? ABSENT : parcelle.crs === "EPSG:2154" ? "Lambert-93 · EPSG:2154" : "Lambert Nord Maroc · EPSG:26191",
         "fold-vertices": !saisies.length ? ABSENT : `${accord(saisies.length, "borne", "bornes")} · ${mesures ? "contour fermé" : "contour non valide"}`,
-        "fold-frontage": voies.length ? accord(voies.length, "voie riveraine", "voies riveraines") : ABSENT,
+        "fold-frontage": voies.length ? `${accord(voies.length, "voie riveraine", "voies riveraines")}${aConfirmer ? " · à confirmer" : ""}` : ABSENT,
         "fold-regulatory": distances ? accord(distances, "distance réglementaire renseignée", "distances réglementaires renseignées") : ABSENT,
         "fold-draw": mesures ? "Contour tracé sur la carte" : ABSENT,
         "fold-display": vide ? ABSENT : `${accord(affichees, "couche affichée", "couches affichées")} sur ${couches.length}`,

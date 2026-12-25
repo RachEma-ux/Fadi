@@ -261,6 +261,30 @@ try {
     await o.page.close();
     assert.deepEqual(ecritures, [], `${code} : ouvrir n'écrit rien.`);
     assert.equal((await usager.appel("GET", parcelle)).texte, avant, `${code} : parcelle inchangée.`);
+    if (data.source !== "s01") continue;
+    // Voie que l'outil avait ajoutée seul : gardée, « à confirmer » jusqu'au geste de la personne, lisible à 390 px.
+    const v = await ouvrir(existant.json.id);
+    await v.page.setViewportSize({ width: 390, height: 900 });
+    const resumeVoies = v.outil.locator("#fold-frontage > summary .fold-resume");
+    await resumeVoies.filter({ hasText: /^1 voie riveraine · à confirmer$/ }).waitFor({ state: "attached" });
+    await v.page.evaluate(() => document.querySelector(".parcelle-tool iframe").contentWindow.ParcelPanels.reveal("fold-frontage"));
+    const avis = v.outil.locator(".frontage-a-confirmer");
+    await avis.scrollIntoViewIfNeeded();
+    if (OUT) for (const width of [390, 768, 1440]) {
+      await v.page.setViewportSize({ width, height: 900 });
+      await avis.scrollIntoViewIfNeeded();
+      await v.page.screenshot({ path: `${OUT}/0-voie-a-confirmer-${width}.png` });
+    }
+    await avis.getByRole("button", { name: /^Confirmer / }).click();
+    await avis.waitFor({ state: "detached" });
+    await resumeVoies.filter({ hasText: /^1 voie riveraine$/ }).waitFor({ state: "attached" });
+    await vider(v.page);
+    assert.ok(ecritures.length > 0, "La confirmation s'enregistre.");
+    ecritures.length = 0;
+    await v.page.close();
+    const relue = await ouvrir(existant.json.id);
+    await relue.outil.locator("#fold-frontage > summary .fold-resume").filter({ hasText: /^1 voie riveraine$/ }).waitFor({ state: "attached" });
+    await relue.page.close();
   }
 
   // Le geste « Enregistrer dans le projet » fait entrer l'exemple dans le projet, et dans le modèle.

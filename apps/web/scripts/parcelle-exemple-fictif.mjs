@@ -4,7 +4,8 @@
  *
  * - l'exemple est « Parcelle d'exemple (fictive) » : quatre bornes rondes, en mer, sans document source ni voie ;
  * - sa provenance est `fictif` ; la source `s01` reste réservée aux parcelles déjà enregistrées, qui s'ouvrent comme avant ;
- * - aucune voie ni distance réglementaire ne se déduit plus de la forme d'une parcelle importée : elle reste « Non évalué ».
+ * - aucune voie ni distance réglementaire ne se déduit plus de la forme d'une parcelle importée : elle reste « Non évalué » ;
+ * - une voie que l'outil avait ajoutée seul et qui est déjà enregistrée est gardée, « à confirmer ».
  *
  * Les ancres sont des motifs : ce script ne recopie aucune des valeurs qu'il retire.
  */
@@ -39,6 +40,18 @@ export const REMPLACEMENTS_EXEMPLE_FICTIF = [
   [/ {4}\/\/ Recognize this exact source geometry[\s\S]*? {4}let linkedFrontage=/, "    const linkedFrontage="],
   [/ {4}if\(source==='google-earth'&&matchesS01[\s\S]*?(?= {4}const p=input\.provenance)/, ""],
   [/let state=F\.frontage\(null,'s01'\)/, "let state=F.frontage(null,'manual')"],
+
+  // Voies ajoutées seules autrefois et déjà enregistrées : gardées, marquées « à confirmer » jusqu'au geste de la personne.
+  [/  function frontage\(input,source\)\{\n/,
+    "  // Voies que l'outil ajoutait seul autrefois : gardées, à confirmer par la personne.\n  const VOIES_DEDUITES=['frontage-s01','frontage-imported-118'];\n  const voieAConfirmer=r=>VOIES_DEDUITES.includes(r.id)&&r.confirmed!==true;\n  function frontage(input,source){\n"],
+  [/alignment:value\(r\.regulatory\?\.alignment,true\)\}\};/,
+    "alignment:value(r.regulatory?.alignment,true)},...(r.confirmed===true?{confirmed:true}:{})};"],
+  [/boundaryNames,boundaryMarkers,remapFrontage\};/,
+    "boundaryNames,boundaryMarkers,remapFrontage,voieAConfirmer};"],
+  [/        identity\.append\(side,axisField,removeButton\('Supprimer '\+road\.name,/,
+    "        if(F.voieAConfirmer(road)){const avis=el('div','frontage-a-confirmer'),garder=el('button','text-button','Confirmer');garder.type='button';garder.setAttribute('aria-label','Confirmer '+road.name);garder.addEventListener('click',()=>{road.confirmed=true;onChange();render();});avis.append(el('span',null,'À confirmer : origine de cette voie inconnue.'),garder);identity.append(avis);}\n        identity.append(side,axisField,removeButton('Supprimer '+road.name,"],
+  [/\.frontage-axis-field\{display:grid/,
+    ".frontage-a-confirmer{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin-top:8px;font-size:12px;line-height:1.4;font-weight:500;color:#72451b}.frontage-a-confirmer .text-button{min-height:44px}\n.frontage-axis-field{display:grid"],
 
   // Provenance de l'exemple : reconnue à la relecture, affichée, jamais « déclarée ».
   [/\['file','paste','manual','example'\]\.includes\(p\.kind\)/, "['file','paste','manual','example','fictif'].includes(p.kind)"],
