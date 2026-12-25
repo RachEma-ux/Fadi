@@ -80,6 +80,13 @@
   cursor: pointer;
   pointer-events: auto;
 }
+/* Le survol général des boutons de la page éclaircirait le fond sous un texte clair. */
+@media (hover: hover) {
+  .planche-visite-en-cours .planche-visite-bas button:hover:not(:disabled) {
+    border-color: var(--visite-encre);
+    background: color-mix(in srgb, var(--visite-fond), var(--visite-encre) 15%);
+  }
+}
 .planche-visite-en-cours .planche-visite-bas button:disabled {
   opacity: 0.6;
   cursor: default;

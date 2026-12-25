@@ -202,6 +202,31 @@ async function recette(browser, profil) {
       await plan.locator('[data-visite-plan-aller="direct"]').tap();
       await lieu(dessin.depart).waitFor();
     } else {
+      // Sous la souris, chaque bouton garde un texte lisible (contraste 4,5 au moins sur son propre fond).
+      const lisibles = async () => {
+        for (const bouton of await visite.locator("button:enabled").all()) {
+          await bouton.hover();
+          await page.waitForTimeout(250);
+          const contraste = await bouton.evaluate((b) => {
+            const toile = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+            const clarte = (couleur) => {
+              toile.clearRect(0, 0, 1, 1);
+              toile.fillStyle = couleur;
+              toile.fillRect(0, 0, 1, 1);
+              const [r, v, bleu] = [...toile.getImageData(0, 0, 1, 1).data].map((x) => (x / 255 <= 0.04045 ? x / 255 / 12.92 : ((x / 255 + 0.055) / 1.055) ** 2.4));
+              return 0.2126 * r + 0.7152 * v + 0.0722 * bleu;
+            };
+            const [a, c] = [clarte(getComputedStyle(b).color), clarte(getComputedStyle(b).backgroundColor)].sort((x, y) => y - x);
+            return (a + 0.05) / (c + 0.05);
+          });
+          assert(contraste >= 4.5, "Bouton lisible au survol : " + (await bouton.innerText() || await bouton.getAttribute("aria-label")) + " " + contraste.toFixed(1));
+        }
+      };
+      await lisibles();
+      await page.keyboard.press("p");
+      await piece(dessin.arrivee).click();
+      await lisibles();
+      await page.keyboard.press("Escape");
       await page.keyboard.press("p");
       const atteindre = async (selecteur) => {
         for (let i = 0; i < 20 && !await page.evaluate((s) => document.activeElement?.matches(s), selecteur); i++) await page.keyboard.press("Tab");

@@ -6,6 +6,15 @@
   --visite-trait: rgba(255, 250, 240, 0.4);
   --visite-ici: #4cc58d;
   --visite-choix: #e3a23a;
+  --visite-moi: #4cc58d;
+  --visite-sur-ici: var(--forest-800, #11302a);
+  --visite-piece: rgba(255, 250, 240, 0.12);
+  --visite-mur: rgba(255, 250, 240, 0.7);
+  --visite-circulation: rgba(255, 250, 240, 0.05);
+  --visite-ici-voile: rgba(76, 197, 141, 0.4);
+  --visite-choix-voile: rgba(227, 162, 58, 0.45);
+  --visite-halo: rgba(76, 197, 141, 0.25);
+  --visite-plein: #2c2c2c;
   color: var(--visite-encre);
   box-sizing: border-box;
 }
@@ -65,23 +74,23 @@
 }
 .visite-plan-pieces path,
 .visite-plan-fond {
-  fill: rgba(255, 250, 240, 0.12);
+  fill: var(--visite-piece);
   fill-rule: evenodd;
-  stroke: rgba(255, 250, 240, 0.7);
+  stroke: var(--visite-mur);
   stroke-width: 1;
 }
 .visite-plan-fond {
-  fill: rgba(255, 250, 240, 0.05);
+  fill: var(--visite-circulation);
   stroke: none;
 }
 .visite-plan-pieces path[role="button"] {
   cursor: pointer;
 }
 .visite-plan-pieces path[data-ici] {
-  fill: rgba(76, 197, 141, 0.4);
+  fill: var(--visite-ici-voile);
 }
 .visite-plan-pieces path[data-choisie] {
-  fill: rgba(227, 162, 58, 0.45);
+  fill: var(--visite-choix-voile);
   stroke: var(--visite-choix);
   stroke-width: 2.5;
 }
@@ -95,15 +104,15 @@
   color: var(--visite-encre);
 }
 .visite-plan-visiteur circle {
-  fill: rgba(76, 197, 141, 0.25);
+  fill: var(--visite-halo);
 }
 .visite-plan-visiteur path {
-  fill: var(--visite-ici);
-  stroke: var(--forest-800, #11302a);
+  fill: var(--visite-moi);
+  stroke: var(--visite-sur-ici);
 }
 .visite-plan text {
   fill: var(--visite-encre);
-  stroke: #2c2c2c;
+  stroke: var(--visite-plein);
   stroke-width: 3px;
   paint-order: stroke;
   font-size: 11.5px;
@@ -155,7 +164,7 @@
 .visite-plan.visite-plan footer button:first-of-type {
   border-color: var(--visite-ici);
   background: var(--visite-ici);
-  color: var(--forest-800, #11302a);
+  color: var(--visite-sur-ici);
 }
 .visite-plan footer {
   display: grid;
@@ -166,6 +175,19 @@
 .visite-plan footer span {
   display: block;
   font-size: 13px;
+}
+/* Le survol général des boutons de la page éclaircirait le fond sous un texte clair. */
+@media (hover: hover) {
+  .visite-plan.visite-plan button:hover:not(:disabled, [aria-pressed="true"], footer button:first-of-type),
+  .visite-porte.visite-porte.visite-porte:hover:not(:disabled) {
+    border-color: var(--visite-encre);
+    background: color-mix(in srgb, var(--visite-fond), var(--visite-encre) 15%);
+  }
+  .visite-plan.visite-plan button[aria-pressed="true"]:hover:not(:disabled),
+  .visite-plan.visite-plan footer button:first-of-type:hover:not(:disabled) {
+    border-color: var(--visite-encre);
+    background: var(--visite-ici);
+  }
 }
 .visite-porte.visite-porte {
   position: absolute;
@@ -192,7 +214,7 @@
     width: auto;
     border: 0;
     border-radius: 0;
-    background: #2c2c2c;
+    background: var(--visite-plein);
   }
 }
 /* Téléphone couché : le plan à gauche sur toute la hauteur, le choix à droite. */
@@ -205,7 +227,7 @@
     justify-items: stretch;
     border: 0;
     border-radius: 0;
-    background: #2c2c2c;
+    background: var(--visite-plein);
   }
   .visite-plan[data-visite-plan="ouvert"] > svg {
     grid-area: 1 / 1 / -1 / 2;
