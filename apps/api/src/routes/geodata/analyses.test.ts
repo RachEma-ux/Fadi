@@ -1,0 +1,45 @@
+import express from "express";
+import request from "supertest";
+import { beforeEach, expect, it, vi } from "vitest";
+const db = vi.hoisted(() => ({ statistique: vi.fn(), query: vi.fn() }));
+vi.mock("../../db/client.js", () => ({ pool: {} }));
+vi.mock("../../lib/geodata/statistiques-territoriales.js", () => ({ statistiqueTerritoriale: db.statistique }));
+vi.mock("../../lib/geodata/acces.js", async (original) => ({
+  ...await original<object>(), espacePersonnel: async () => ({ id: "espace-test" }),
+  transaction: async (f: (c: unknown) => unknown) => f({ query: db.query }),
+}));
+import { analysesRouter } from "./analyses.js";
+const app = express();
+app.use(express.json(), (req, _res, next) => { req.user = { id: "test" } as NonNullable<typeof req.user>; next(); }, analysesRouter);
+const sha = "a".repeat(64);
+const entree = { version: "v1", couche: "c1", code: "01", indicateur: null, empreinte: sha, periode: "RGPH 2024" };
+const zone = { versionId: "v1", coucheId: "c1", code: "01" };
+beforeEach(() => {
+  vi.resetAllMocks();
+  db.query.mockResolvedValue({ rows: [{ rang: 0, version: "v1", licence: "Licence lue", attribution: "Attribution lue", nom: "Commune", niveau: "commune" }] });
+});
+
+it("G08 : rend la surface dans la forme commune, avec sa source et la portée de l'unité entière", async () => {
+  db.statistique.mockResolvedValue({ operation: "surface-m2", entrees: [entree], mesure: { valeur: 1234.5, motifAbsence: null }, unite: "m²" });
+  const r = (await request(app).post("/analyses/statistiques").send({ operation: "surface-m2", zone }).expect(200)).body;
+  expect(r).toMatchObject({ forme: "geodata.analyse/1", analyse: "statistiques", mention: null, methode: { id: "g08.surface-m2", version: "1" },
+    portee: { genre: "territoire", code: "01", nom: "Commune", niveau: "commune" } });
+  expect(r.rubriques).toEqual([{ id: "surface-m2", etat: "évalué", valeur: 1234.5, unite: "m²", motif: null, manques: [],
+    sources: [{ version: "v1", empreinte: sha, periode: "RGPH 2024", licence: "Licence lue", attribution: "Attribution lue" }] }]);
+  expect(db.statistique.mock.calls[0]?.[1]).toBe("espace-test");
+});
+
+it("G08 : une mesure absente est « non évalué » avec son motif, jamais zéro", async () => {
+  db.statistique.mockResolvedValue({ operation: "densite-km2", entrees: [entree], mesure: { valeur: null, motifAbsence: "hors-couverture" }, unite: null });
+  const r = (await request(app).post("/analyses/statistiques").send({ operation: "densite-km2", zone: { ...zone, indicateurId: "i1" } }).expect(200)).body;
+  expect(r.rubriques[0]).toMatchObject({ etat: "non évalué", valeur: null, sources: [] });
+  expect(r.rubriques[0].motif).toMatch(/^Contour incomplet/);
+});
+
+it("G08 : une référence absente ou interdite répond 404 sans distinction, une demande mal formée 400", async () => {
+  db.statistique.mockResolvedValue(null);
+  await request(app).post("/analyses/statistiques").send({ operation: "surface-m2", zone }).expect(404);
+  await request(app).post("/analyses/statistiques").send({ operation: "ratio", zone: { ...zone, indicateurId: "i" } }).expect(400);
+  await request(app).post("/analyses/statistiques").send({ operation: "surface-m2", zone, espaceId: "autre" }).expect(400);
+  expect(db.statistique).toHaveBeenCalledTimes(1);
+});
