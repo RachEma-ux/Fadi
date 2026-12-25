@@ -45,7 +45,7 @@ const ADMINISTRATION = /^\/(?:admin|studio0[56]\/api\/decisions)(?:\/|$)/;
 const ADMINISTRATION_REFUSEE = `404 ${JSON.stringify({ error: "not_found" })}`;
 const VARIANTE = "/projects/:projectId/studio/studies/:studyId/variants/:variantId";
 /** Montages sans routeur : `/admin` choisit lui-même le sien (parcouru à part) ; les autres ne font que préparer la requête. */
-const MONTAGES_SANS_ROUTEUR = ["/admin", "/geodata/api/terrain", "/projects/:projectId", ...["comments", "illustrations", "modeles-externes", "observations"].map((n) => `${VARIANTE}/${n}`)];
+const MONTAGES_SANS_ROUTEUR = ["/admin", "/geodata/api/terrain", "/projects/:projectId", ...["comments", "illustrations", "modeles-externes", "observations"].map((n) => `${VARIANTE}/${n}`), "/sandbox/planches/:id/jalons/:jalon"];
 
 interface Couche { route?: { path: string; methods: Record<string, boolean> } }
 interface Montage { chemin: string; fonctions: unknown[] }

@@ -5,7 +5,7 @@
  * catégorie ne supprime aucune couche.
  */
 import { useState } from "react";
-import { CATEGORIE_AUTRES, categorieDe, type RangementCatalogue } from "@parcours/geodata-model";
+import { CATEGORIE_AUTRES, categorieDe, type RangementCatalogue, accord } from "@parcours/geodata-model";
 import { api, type CoucheRecue, type RangementRecu } from "../client";
 
 export const rangementDepuis = (r: RangementRecu | null): RangementCatalogue | undefined =>
@@ -87,7 +87,7 @@ export function GestionDonnees(p: { rangement: RangementRecu | null; erreur: str
                   ) : <button type="button" onClick={() => setASupprimer(cat.id)} disabled={occupe} data-gd-supprimer-categorie={cat.id}>Supprimer</button>}
                 </div>
               )}
-              {aSupprimer === cat.id && <p className="gd-alerte" role="status">{`Supprimer « ${cat.libelle} » ne supprime aucune couche : ses ${cs.length} couche(s) suivront leur thème ou iront dans « Autres ».`}</p>}
+              {aSupprimer === cat.id && <p className="gd-alerte" role="status">{`Supprimer « ${cat.libelle} » ne supprime aucune couche : ${cs.length < 2 ? `${accord(cs.length, "couche")} suivra son thème ou ira` : `${accord(cs.length, "couche")} suivront leur thème ou iront`} dans « Autres ».`}</p>}
               {ouverte === cat.id && (
                 <>
                   {cs.length === 0 && <p className="gd-etat">Aucune couche dans cette catégorie.</p>}

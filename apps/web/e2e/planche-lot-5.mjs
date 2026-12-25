@@ -11,6 +11,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { ecarterBarreActions } from "./lib-barre.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
 mkdirSync(OUT, { recursive: true });
@@ -18,7 +19,7 @@ const resultats = [];
 const note = (sujet, cas, ok, detail = "") => { resultats.push({ sujet, cas, ok, detail }); console.log(`${ok ? "✓" : "✗"} [${sujet}] ${cas}${detail ? " — " + detail : ""}`); };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const ctx = await browser.newContext({ viewport: { width: 1536, height: 864 } });
+const ctx = await sectionsOuvertes(browser.newContext({ viewport: { width: 1536, height: 864 } }));
 const page = await ctx.newPage();
 // D-195 : la barre d'actions flottante est rangée hors du dessin (la recette clique à des coordonnées projetées).
 await ecarterBarreActions(page);
@@ -216,6 +217,18 @@ const capture = (nom) => page.screenshot({ path: `${OUT}/planche-${nom}.png` });
   await page.locator("[data-planche-accrochage-longueur]").fill("0,05"); await page.locator("[data-planche-accrochage-longueur]").dispatchEvent("input");
   await page.locator("[data-planche-reglages-enregistrer]").click(); await page.waitForTimeout(60);
   e = await etat(); note("info-modele", "Enregistrer : réglages écrits dans la Planche (accrochage de longueur 0,05 m), un pas", e.reglages && Math.abs(e.reglages.accrochageLongueur - 0.05) < 1e-9 && /Réglages enregistrés/.test((await message()) ?? ""), JSON.stringify(e.reglages));
+  // Relecture G1-001 : « 1'000 » illisible est refusé avec son motif, 0,05 reste dans la Planche, le texte reste à l'écran.
+  const pasAvantRefus = (await etat()).reglages;
+  await page.locator("[data-planche-accrochage-longueur]").fill("1'000"); await page.locator("[data-planche-accrochage-longueur]").blur();
+  await page.locator("[data-planche-reglages-enregistrer]").click(); await page.waitForTimeout(60);
+  e = await etat();
+  note("info-modele", "accrochage illisible « 1'000 » : refusé avec son motif, ancienne valeur gardée, texte laissé à l'écran",
+    Math.abs(e.reglages.accrochageLongueur - 0.05) < 1e-9 && JSON.stringify(e.reglages) === JSON.stringify(pasAvantRefus)
+    && /nombre illisible/.test((await page.locator("[data-planche-accrochage-refus]").textContent()) ?? "")
+    && (await page.locator("[data-planche-accrochage-longueur]").inputValue()) === "1'000"
+    && (await page.locator("[data-planche-accrochage-longueur]").getAttribute("aria-invalid")) === "true", JSON.stringify(e.reglages));
+  await page.locator("[data-planche-accrochage-longueur]").fill("0,05"); await page.locator("[data-planche-reglages-enregistrer]").click(); await page.waitForTimeout(60);
+  note("info-modele", "valeur lisible ressaisie : le refus disparaît", (await page.locator("[data-planche-accrochage-refus]").count()) === 0);
   await capture("lot5-panneaux");
   await fermerPanneau();
 }

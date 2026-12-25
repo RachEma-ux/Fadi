@@ -7,11 +7,12 @@ import { Fragment, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { StudioChangementMaj, StudioDesaccordMaj, StudioObjetMaj } from "@parcours/atelier-model";
 import { Icon, type IconName } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import {
   accorder, appliquerMaj, dateEtHeure, etatDe, libelleNonCopies, lireApercuMaj, messageRefusMaj, nommer, nomPropriete, resumeMaj, sansCouleursSuivies, valeurDe, type ApercuMaj, type PorteeVariante,
 } from "./maj-planche-client";
+import { entreGuillemets, libelleClasse } from "../ouvrages/ouvrages-ui";
 import { ElementsSansClasse } from "./ElementsSansClasse";
 import "./import-dxf.css";
 import "./import-planche.css";
@@ -61,6 +62,9 @@ export function MajPlanche({ portee, plancheId, brouillonNonEnregistre, surEcrit
 }
 
 const Objet = ({ o }: { o: StudioObjetMaj }) => <>{nommer(o).map((m, i) => <span key={i} translate={m.donnee ? "no" : undefined}>{m.texte}</span>)}</>;
+/** Ancien et nouveau nom, classe ou type d'un ouvrage : le nom et le type sont ceux du projet, la classe a un libellé. */
+const Declaration = ({ p, v }: { p: string; v: Parameters<typeof valeurDe>[1] }) => p === "ouvrage-classe" ? <span>{libelleClasse(typeof v === "string" ? v : null)}</span>
+  : typeof v === "string" ? <span translate="no">{entreGuillemets(v)}</span> : <span>non déclaré</span>;
 const Valeur = ({ p, v }: { p: string; v: Parameters<typeof valeurDe>[1] }) => { const t = valeurDe(p, v); return t === null ? null : <span translate="no">{` ${t}`}</span>; };
 
 export function ApercuMajPlanche({ a, prendre = [], inactif = false, surChoix, aVerifier = false, surAVerifier }: { a: ApercuMaj; prendre?: readonly string[]; inactif?: boolean; surChoix: (d: StudioDesaccordMaj, planche: boolean) => void; aVerifier?: boolean; surAVerifier?: (oui: boolean) => void }) {
@@ -68,9 +72,9 @@ export function ApercuMajPlanche({ a, prendre = [], inactif = false, surChoix, a
   return <>
     <p className="studio-dialogue-aide"><span translate="no">{a.planche.nom}</span>{" : "}{a.copieLe !== null && <><span>copie du</span> <span translate="no">{dateEtHeure(a.copieLe)}</span>, </>}<span>{`Planche enregistrée le ${dateEtHeure(a.planche.enregistreeLe)}`}</span>. <span>La Planche n’est jamais modifiée.</span></p>
     {a.copieLe === null && <div className="studio-import-message" role="status" data-studio-maj-interrompu><Icon name="info" size={20} /><span><b>Import interrompu.</b> <span>Une partie de cette Planche manque dans la variante. Ce qui manque s’ajoute, sans doublon ; ce que vous avez changé dans Studio reste.</span></span></div>}
-    {a.copieLe !== null && !suivra.length && !n && <div className="studio-import-message" role="status" data-studio-maj-rien><Icon name="info" size={20} /><span>La Planche a une version plus récente, mais rien n’y change ce qui entre dans Studio. La mise à jour note seulement sa date.</span></div>}
+    {a.copieLe !== null && !a.sourceEnDouble && !suivra.length && !n && <div className="studio-import-message" role="status" data-studio-maj-rien><Icon name="info" size={20} /><span>La Planche a une version plus récente, mais rien n’y change ce qui entre dans Studio. La mise à jour note seulement sa date.</span></div>}
     {a.convertisseurChange && <div className="studio-import-message" role="status" data-studio-maj-convertisseur><Icon name="info" size={20} /><span>Fadi convertit mieux les Planches depuis cette copie : une partie des différences vient de Fadi, pas du dessin.</span></div>}
-    {a.sourceEnDouble && <div className="studio-import-message" role="status" data-studio-maj-source-double><Icon name="info" size={20} /><span>Cette Planche est inscrite deux fois dans les sources de la variante. La mise à jour n’en garde qu’une ; aucun objet n’est retiré pour cela.</span></div>}
+    {a.sourceEnDouble && <div className="studio-import-message" role="status" data-studio-maj-source-double><Icon name="info" size={20} /><span><b>L’import est à réparer.</b> <span>Cette Planche est inscrite deux fois dans les sources de la variante. La mise à jour n’en garde qu’une ; aucun objet n’est retiré pour cela.</span></span></div>}
     {a.aVerifier && <label className="studio-import-verifier" data-studio-maj-verifier={a.aVerifier.nombre}>
       <input type="checkbox" checked={aVerifier} disabled={inactif || !a.canWrite} onChange={(e) => surAVerifier?.(e.target.checked)} />
       <ElementsSansClasse v={a.aVerifier} />
@@ -98,8 +102,8 @@ function Liste({ l, studio = false }: { l: readonly StudioChangementMaj[]; studi
   const lignes = [...groupes.values()], reste = lignes.length - LIGNES_MAX;
   return <ul>{lignes.slice(0, LIGNES_MAX).map(({ c, n }) => <li key={c.cle} data-studio-maj-objet={c.cle}>
     {n > 1 && <span translate="no">{`${n.toLocaleString(LOCALE)} × `}</span>}<Objet o={c} />{" : "}{c.etat !== "modifie" ? <span>{etatDe(c, studio)}</span>
-      : c.proprietes.map((p, i) => <Fragment key={p.nom}>{i > 0 && ", "}<span>{nomPropriete(p.nom)}</span><Valeur p={p.nom} v={studio ? p.studio : p.planche} /></Fragment>)}
-  </li>)}{reste > 0 && <li>{`et ${reste.toLocaleString(LOCALE)} autres`}</li>}</ul>;
+      : c.proprietes.map((p, i) => <Fragment key={p.nom}>{i > 0 && ", "}<span>{nomPropriete(p.nom)}</span>{p.nom.startsWith("ouvrage-") ? <>{" "}<Declaration p={p.nom} v={p.studio} />{!studio && <> <span>devient</span> <Declaration p={p.nom} v={p.planche} /></>}</> : <Valeur p={p.nom} v={studio ? p.studio : p.planche} />}</Fragment>)}
+  </li>)}{reste > 0 && <li>{`et ${reste.toLocaleString(NOMBRES)} autres`}</li>}</ul>;
 }
 
 function Desaccord({ d, prendre, inactif, surChoix }: { d: StudioDesaccordMaj; prendre: boolean; inactif: boolean; surChoix: (planche: boolean) => void }) {

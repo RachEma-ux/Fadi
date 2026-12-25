@@ -146,6 +146,67 @@ describe("file Atelier et reprises explicites", () => {
     expect(disk.lots.size).toBe(0);
     expect(onlineManager.isOnline()).toBe(true);
   });
+  // Serveur minimal : le modèle, le journal et la révision avancent ensemble ; chaque lecture peut être retenue.
+  const serveurRetenu = () => {
+    let etat = modeleVide(), revision = 0;
+    const entrees: { requestId: string; resultRevision: number }[] = [];
+    const porte = () => { let ouvrir!: () => void;const passee = new Promise<void>((resolve) => { ouvrir = resolve; });return { ouvrir, passee }; };
+    const portes: { modele?: Promise<void>; journal?: Promise<void>; reponse?: Promise<void> } = {};
+    vi.mocked(api.getAtelierModel).mockImplementation(async () => { const lu = { modele: etat, revision, nativeId: "n" };await portes.modele;return lu; });
+    vi.mocked(api.getAtelierJournal).mockImplementation(async () => { await portes.journal;return { entrees: [...entrees] } as never; });
+    vi.mocked(api.postAtelierCommands).mockImplementation(async (_id, envelope) => {
+      const r = appliquerLot(etat, envelope);etat = r.etat;revision += 1;entrees.push({ requestId: envelope.requestId, resultRevision: revision });
+      const reponse = { revision, journalId: envelope.requestId, applique: [], effets: r.effets, problemes: [], referencesAReparer: [] };
+      await portes.reponse;return reponse;
+    });
+    return { porte, portes, revision: () => revision };
+  };
+  const niveau = (id: string): Commande[] => [{ type: "niveau.creer", params: { id, nom: id, elevation: 0, hauteur: 3 } }];
+  it("un lot validé entre la lecture du modèle et celle du journal reste à l'écran", async () => {
+    const id = project(), serveur = serveurRetenu(), c = await client(id);
+    await c.executer(niveau("a"), "A");await c.envoyer();
+    // Le modèle est lu sans B ; B est validé, sa réponse tarde ; le journal lu ensuite connaît B.
+    const modele = serveur.porte(), reponse = serveur.porte();
+    serveur.portes.modele = modele.passee;serveur.portes.reponse = reponse.passee;
+    const relecture = c.relireServeur();
+    await c.executer(niveau("b"), "B");
+    await vi.waitFor(() => expect(serveur.revision()).toBe(2));
+    modele.ouvrir();await relecture;
+    expect(Object.keys(c.getSnapshot().etat.niveaux).sort()).toEqual(["a", "b"]);
+    reponse.ouvrir();
+    await vi.waitFor(() => expect(c.getSnapshot()).toMatchObject({ revisionServeur: 2, lots: [], envoiEnCours: false }));
+    expect(Object.keys(c.getSnapshot().etat.niveaux).sort()).toEqual(["a", "b"]);
+  });
+  it("un lot saisi et validé pendant une relecture reste à l'écran, sans recul de révision", async () => {
+    const id = project(), serveur = serveurRetenu(), c = await client(id);
+    await c.executer(niveau("a"), "A");await c.envoyer();
+    const modele = serveur.porte();
+    serveur.portes.modele = modele.passee;
+    const relecture = c.relireServeur();
+    await c.executer(niveau("b"), "B");await c.envoyer();
+    expect(c.getSnapshot()).toMatchObject({ revisionServeur: 2, lots: [] });
+    modele.ouvrir();await relecture;
+    expect(c.getSnapshot()).toMatchObject({ revisionServeur: 2, lots: [] });
+    expect(Object.keys(c.getSnapshot().etat.niveaux).sort()).toEqual(["a", "b"]);
+  });
+  it("un lot saisi pendant la lecture du journal reste dans la file et part", async () => {
+    const id = project(), serveur = serveurRetenu(), c = await client(id);
+    await c.executer(niveau("a"), "A");await c.envoyer();
+    const reponse = serveur.porte(), journal = serveur.porte();
+    serveur.portes.reponse = reponse.passee;
+    await c.executer(niveau("b"), "B");
+    await vi.waitFor(() => expect(serveur.revision()).toBe(2));
+    serveur.portes.journal = journal.passee;
+    const relecture = c.relireServeur();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await c.executer(niveau("c"), "C");
+    journal.ouvrir();await relecture;
+    expect(Object.keys(c.getSnapshot().etat.niveaux).sort()).toEqual(["a", "b", "c"]);
+    reponse.ouvrir();
+    await vi.waitFor(() => expect(c.getSnapshot()).toMatchObject({ revisionServeur: 3, lots: [], envoiEnCours: false }));
+    expect(Object.keys(c.getSnapshot().etat.niveaux).sort()).toEqual(["a", "b", "c"]);
+    expect(api.postAtelierCommands).toHaveBeenCalledTimes(3);
+  });
   it("préserve l'aperçu en mémoire sans envoyer un lot dont l'enregistrement a échoué", async () => {
     const id = project(), c = await client(id);disk.failPut = true;
     const result = await c.executer(commands, "Créer RDC");await c.envoyer();

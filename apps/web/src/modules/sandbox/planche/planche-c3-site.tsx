@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { axesDuContexte, batiDuContexte, contexteSiteDe, coteContexteValide, empriseAutour, fusionnerLeve, poserContexteSite, systemeVerticalPlanche, terrainSiteDe, type ContexteLu, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
-import { lireCouchesContexte, lireObjetsEmprise, type CoucheContexte } from "./contexte-geodata";
+import { lireCouchesContexte, lireObjetsEmprise, resumeBati, zonesNonLues, type CoucheContexte, type ZoneNonLue } from "./contexte-geodata";
 import { ErreurTerrainGeoData } from "./terrain-geodata";
 import { ContexteJeu } from "./planche-c3-jeu";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_TERRAIN, type IdCommandeTerrain } from "./commandes-objets";
@@ -36,7 +36,7 @@ interface Props {
   appliquer: (avant: Modele, apres: Modele, titre: string) => boolean;
 }
 
-const nombre = (v: number | null) => v === null ? "Non évalué" : v.toLocaleString(LOCALE, { maximumFractionDigits: 6 });
+const nombre = (v: number | null) => v === null ? "Non évalué" : v.toLocaleString(NOMBRES, { maximumFractionDigits: 6 });
 
 export function PanneauC3(p: Props) {
   return <div className="planche-c3" data-planche-c3={p.commande}>
@@ -217,8 +217,9 @@ function Insertion({choix, ouvrir, inserer, erreur, lecture, cible}: Props) {
     try {
       const [p,v] = await Promise.all([lirePlancheServeur(id),lireVersionsServeur(id)]);
       const r = p?.modele.annotations?.reglages;
-      if (!p || !r?.emplacement) return setEtat("refus");
-      setSource({fiche:p,modele:p.modele,dessin:{ origine:r.emplacement,zero:v?.infos?.altitudeRef ?? null,systemeVertical:systemeVerticalPlanche(v?.infos?.altitudeQualite,r.pointDeBase) }});
+      // ±0,00 non lu : refusé, jamais pris pour « aucun ».
+      if (!p || !v || !r?.emplacement) return setEtat("refus");
+      setSource({fiche:p,modele:p.modele,dessin:{ origine:r.emplacement,zero:v.infos?.altitudeRef ?? null,systemeVertical:systemeVerticalPlanche(v.infos?.altitudeQualite,r.pointDeBase) }});
     } finally { setOccupe(false); }
   }
   async function valider() {
@@ -248,6 +249,15 @@ function Insertion({choix, ouvrir, inserer, erreur, lecture, cible}: Props) {
     {etat==="ok" && <p role="status">Référence insérée.</p>}
     <button type="button" className="est-principal" disabled={!placement || occupe || lecture || etat==="ok"} onClick={()=>void valider()}>Insérer dans la Planche</button>
   </section>;
+}
+
+/** Couche OpenStreetMap dont des zones de l'emprise n'ont pas été lues dans GeoData. */
+interface CoucheNonLue { readonly couche: "voirie" | "bati"; readonly zones: readonly ZoneNonLue[] }
+
+/** Titre accordé au nombre de zones ; sans liste, le nombre n'est pas dit. */
+function titreNonLu({ couche, zones: { length: n } }: CoucheNonLue): string {
+  if (couche === "voirie") return n > 1 ? `Voirie non évaluée : ${n} zones à lire dans GeoData.` : n === 1 ? "Voirie non évaluée : 1 zone à lire dans GeoData." : "Voirie non évaluée : zones à lire dans GeoData.";
+  return n > 1 ? `Bâti non évalué : ${n} zones à lire dans GeoData.` : n === 1 ? "Bâti non évalué : 1 zone à lire dans GeoData." : "Bâti non évalué : zones à lire dans GeoData.";
 }
 
 /**
@@ -289,6 +299,8 @@ function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
   const [releve, setReleve] = useState<{ cle: string; cote: number; couche: string; bati: string; voirie: ContexteLu; batiLu: ContexteLu | null } | null>(null);
   const demande = useRef(0);
   const [etat, setEtat] = useState<null | "lecture" | "refus" | "trop-grand" | "latitude" | "erreur" | "vide" | "pose">(null);
+  // Zones OpenStreetMap non lues nommées par GeoData, par couche demandée et pour cette seule emprise.
+  const [nonLues, setNonLues] = useState<{ cle: string; couches: readonly CoucheNonLue[] } | null>(null);
   const titre = t("planche.terrain.commande.contexte-emplacement");
   const cle = emprise?.join(",") ?? "";
   const liste = typeof couches === "object" && couches !== null && couches.emprise === cle ? couches : null;
@@ -300,7 +312,7 @@ function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
   const deja = contexteSiteDe(modele)?.info;
   const axes = useMemo(() => (e && lu ? axesDuContexte(e, lu.objets) : null), [e, lu]);
   const bati = useMemo(() => (e && luBati ? batiDuContexte(e, luBati.objets) : null), [e, luBati]);
-  const effacer = () => { demande.current++; setReleve(null); setEtat(null); };
+  const effacer = () => { demande.current++; setReleve(null); setEtat(null); setNonLues(null); };
   async function chercher() {
     if (!emprise) return;
     setCouches("lecture"); effacer(); setChoix(""); setChoixBati(null);
@@ -311,14 +323,28 @@ function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
     if (!emprise || !couche || valeur === null) return;
     const n = ++demande.current;
     const pour = { cle, cote: valeur, couche: couche.coucheId, bati: coucheB?.coucheId ?? "" };
-    setEtat("lecture"); setReleve(null);
+    setEtat("lecture"); setReleve(null); setNonLues(null);
+    // Un refus « zones non lues » n'arrête pas la lecture : voirie et bâti manquants sont annoncés ensemble.
+    const manquantes: CoucheNonLue[] = [];
+    const lireCouche = async (nom: CoucheNonLue["couche"], c: CoucheContexte): Promise<ContexteLu | null> => {
+      try { return await lireObjetsEmprise(c, emprise); } catch (x) {
+        const zones = zonesNonLues(x, emprise);
+        if (!zones) throw x;
+        manquantes.push({ couche: nom, zones });
+        return null;
+      }
+    };
     try {
-      const voirie = await lireObjetsEmprise(couche, emprise);
-      const b = coucheB ? await lireObjetsEmprise(coucheB, emprise) : null;
+      const voirie = await lireCouche("voirie", couche);
+      const b = coucheB ? await lireCouche("bati", coucheB) : null;
       if (n !== demande.current) return;
+      if (!voirie || manquantes.length > 0) { setNonLues({ cle, couches: manquantes }); setEtat(null); return; }
       setReleve({ ...pour, voirie, batiLu: b }); setEtat(null);
     }
-    catch (x) { if (n !== demande.current) return; setEtat(x instanceof ErreurTerrainGeoData ? (x.code === "ferme" ? "refus" : x.code === "trop-grand" ? "trop-grand" : x.code === "demande" ? "latitude" : "erreur") : "erreur"); }
+    catch (x) {
+      if (n !== demande.current) return;
+      setEtat(x instanceof ErreurTerrainGeoData ? (x.code === "ferme" ? "refus" : x.code === "trop-grand" ? "trop-grand" : x.code === "demande" ? "latitude" : "erreur") : "erreur");
+    }
   }
   function poser() {
     if (!e || !actuel || !lu || lecture) return;
@@ -340,7 +366,7 @@ function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
     <button type="button" data-c3-chercher disabled={lecture || !emprise || couches === "lecture"} onClick={() => void chercher()}>Chercher la voirie publiée</button>
     {couches === "erreur" && <p role="alert">GeoData indisponible.</p>}
     {liste && liste.liste.length === 0 && <p role="alert" data-c3-sans-voirie>Aucune couche de voirie qualifiée dans cette emprise : la voirie n’est pas évaluée.</p>}
-    {liste && liste.ecartees > 0 && <p data-c3-ecartees={liste.ecartees}>{`${liste.ecartees} couche(s) linéaire(s) écartée(s) : non qualifiées comme voirie (balise highway)`}</p>}
+    {liste && liste.ecartees > 0 && <p data-c3-ecartees={liste.ecartees}>{liste.ecartees > 1 ? `${liste.ecartees} couches linéaires écartées : non qualifiées comme voirie (balise highway)` : "1 couche linéaire écartée : non qualifiée comme voirie (balise highway)"}</p>}
     {liste && !liste.complete && <p>Catalogue lu en partie.</p>}
     {liste && liste.liste.length === 1 && <div>Couche<span translate="no">{liste.liste[0]!.titre}</span></div>}
     {liste && liste.liste.length > 1 && <label>Couche
@@ -366,13 +392,19 @@ function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
       <div>Attribution du bâti<span data-c3-bati-attribution translate={coucheB.attribution ? "no" : undefined}>{coucheB.attribution ?? "Non évaluée"}</span></div>
       {luBati?.ficheConnecteur && <div>Fiche de source du bâti<span data-c3-bati-fiche={luBati.ficheConnecteur.empreintes.join(" ")} translate="no">{`${luBati.ficheConnecteur.cle} · ${luBati.ficheConnecteur.empreintes.map((x) => x.slice(0, 12)).join(", ")}`}</span></div>}
     </>}
-    <div>Bâti<span data-c3-bati={bati ? "evalue" : "non-evalue"}>{bati ? `${bati.batiments.length} emprise(s), ${bati.batiments.filter((b) => b.hauteur.etat === "evaluee").length} hauteur(s) évaluée(s)`
+    <div>Bâti<span data-c3-bati={bati ? "evalue" : "non-evalue"}>{bati ? resumeBati(bati.batiments.length, bati.batiments.filter((b) => b.hauteur.etat === "evaluee").length)
       : liste && liste.bati.length === 0 ? "Non évalué (aucune couche bâtie qualifiée dans l’emprise)" : "Non évalué (non lu par cette commande)"}</span></div>
     <button type="button" data-c3-lire disabled={lecture || !couche || !emprise || etat === "lecture"} onClick={() => void lire()}>{coucheB ? "Lire la voirie et le bâti" : "Lire la voirie dans l’emprise"}</button>
     {etat === "refus" && <p role="alert">Non évalué (lecture refusée)</p>}
     {etat === "trop-grand" && <p role="alert">Trop d’objets dans l’emprise : réduisez-la.</p>}
     {etat === "latitude" && <p role="alert">Emprise trop grande à cette latitude : réduisez le côté</p>}
     {etat === "erreur" && <p role="alert">GeoData indisponible.</p>}
+    {nonLues && nonLues.cle === cle && <div className="planche-c3-zones" role="alert" data-c3-zones-non-lues={nonLues.couches.length}>
+      {nonLues.couches.map((c) => <Fragment key={c.couche}>
+        <p>{titreNonLu(c)}</p>
+        {c.zones.length > 0 && <ul>{c.zones.map((z, i) => <li key={i}><strong>{z.zone}</strong><span>{z.motif}</span></li>)}</ul>}
+      </Fragment>)}
+    </div>}
     {lu && axes && <>
       <div>Axes de voirie lus<span data-c3-axes={axes.axes}>{axes.axes}</span></div>
       {axes.ignores > 0 && <div>Objets non linéaires écartés<span>{axes.ignores}</span></div>}

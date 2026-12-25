@@ -18,7 +18,7 @@
  * Le même parcours sert au menu Aire (Sélection, Balise, Matériau) : `aireMetree`.
  */
 import { definitionsNativesMurs } from "./provenance-mur.js";
-import { type Contexte, type Face, type Id, type Matrice4, type Modele, IDENTITE, appliquer, composer, matriceChemin, newell, positionsFace } from "./geometrie-libre.js";
+import { type Contexte, type Definition, type Face, type Id, type IdentiteIfc, type Matrice4, type Modele, IDENTITE, appliquer, composer, matriceChemin, newell, positionsFace, videsNonPercesDe } from "./geometrie-libre.js";
 import { type Vec3, dot, len, sub, v3 } from "./vecteur.js";
 
 /** Profondeur d'imbrication parcourue au plus (garde, comme le débit). */
@@ -309,8 +309,13 @@ function mesurerContexte(m: Modele, c: Contexte, W: Matrice4, a: Accumulateur, p
     if (!d) continue;
     const sous = vide();
     mesurerContexte(m, d.contenu, composer(W, occ.transformation), sous, profondeur + 1, budget);
+    taireVolume(occ, d, sous);
     fusionner(a, sous);
   }
+}
+/** (LOD-V) Objet reçu d'un IFC avec un vide non percé : son corps est plein à tort, son volume n'est pas évalué. */
+function taireVolume(o: { readonly ifc?: IdentiteIfc }, d: Pick<Definition, "donnees">, a: Accumulateur): void {
+  if (videsNonPercesDe(o, d)) a.volume = null;
 }
 function fusionner(a: Accumulateur, b: Accumulateur): void {
   a.aretes += b.aretes;
@@ -364,6 +369,7 @@ function metreInterne(m: Modele, portee: PorteeMetre, budget?: BudgetMetre): Met
     if (!d) continue;
     const sous = vide();
     mesurerContexte(m, d.contenu, composer(W0, occ.transformation), sous, 1, budget);
+    taireVolume(occ, d, sous);
     let l = parDefinition.get(d.id);
     if (!l) {
       l = { genre: d.genre, nom: d.nom, occurrences: [], acc: vide() };
@@ -660,6 +666,7 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
     const p = [...parent, o.id];
     const b = o.balise ?? balise;
     const s = parcourir(d.contenu, composer(W, o.transformation), p, o.materiau ?? matiere, b, dansMur || estMur(o));
+    taireVolume(o, d, s.acc);
     const v = ligne(d.id, d.genre, o.nom ?? d.nom, [o.id], 1, s.acc);
     // Genres métiers attestés dans le modèle natif, jamais déduits d'un nom ou d'une classe IFC.
     // Une copie d'un mur natif partage sa définition sans annotation propre : le premier niveau de provenance mur

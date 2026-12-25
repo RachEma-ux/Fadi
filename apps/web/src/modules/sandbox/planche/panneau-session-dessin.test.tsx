@@ -65,3 +65,18 @@ describe("panneau « Session de dessin »", () => {
     expect(await api.sessions("p1")).toEqual({ genre: "ok", valeur: { actif: true, sessions: [], closes: [], sansHote: [] } });
   });
 });
+
+const rienB = () => {};
+const props = (proprietesRetenues: number): PropsPanneauSession => ({
+  etat: { genre: "hors-session", projets: [], invitations: [], sansHote: [], closes: [], position: null, proprietesRetenues },
+  couleurs: new Map(), projetChoisi: "", inviteChoisi: "", erreur: null, note: null, occupe: false,
+  onProjet: rienB, onOuvrir: rienB, onRejoindre: rienB, onInvite: rienB, onInviter: rienB, onDroit: rienB, onRetirer: rienB, onArreter: rienB, onQuitter: rienB, onClore: rienB,
+} as unknown as PropsPanneauSession);
+
+describe("ouverture d'une session de dessin", () => {
+  it("l'hôte lit combien de propriétés IFC ne partent pas ; rien quand toutes partent", () => {
+    const html = renderToStaticMarkup(<PanneauSessionDessin {...props(3)} />);
+    expect(html).toContain("Propriétés IFC non partagées : 3.");
+    expect(renderToStaticMarkup(<PanneauSessionDessin {...props(0)} />)).not.toContain("data-planche-session-proprietes");
+  });
+});

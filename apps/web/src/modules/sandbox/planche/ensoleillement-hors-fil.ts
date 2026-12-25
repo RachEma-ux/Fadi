@@ -52,7 +52,7 @@ export function tableDecalages(d: { readonly lieu: LieuAnalyse | null }): Record
 
 /** Lieu pour le travailleur : le décalage légal devient une table. */
 const lieuTransmis = (d: { readonly lieu: LieuAnalyse | null }): LieuTransmis =>
-  d.lieu ? { annee: d.lieu.annee, latitude: d.lieu.latitude, longitude: d.lieu.longitude ?? null, nord: d.lieu.nord ?? 0, decalages: tableDecalages(d) } : null;
+  d.lieu ? { annee: d.lieu.annee, latitude: d.lieu.latitude, longitude: d.lieu.longitude ?? null, nord: d.lieu.nord ?? 0, ...(d.lieu.fuseauSolaire === undefined ? {} : { fuseauSolaire: d.lieu.fuseauSolaire }), decalages: tableDecalages(d) } : null;
 
 function lancer<T extends { readonly genre: string }>(message: () => DemandeEnsoleillementTravailleur, direct: () => IssueTravailleur, onAvancement?: (faits: number, total: number) => void): CalculAnalyseSoleil<T> {
   const conclure = (r: IssueTravailleur, ms: number): T =>

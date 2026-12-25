@@ -199,6 +199,67 @@ try {
   await dialogue.locator("[data-planche-serveur-choix='serveur']").click();
   await page.locator("[data-planche-serveur-conflit]").waitFor({ state: "detached" });
 
+  // ——— 4 quater. Un trait posé pendant que la version du serveur est lue n'est jamais remplacé : le conflit s'ouvre.
+  const surLeServeur = async () => (await serveur()).find((p) => p.id === id).version;
+  await page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({ state: "attached" });
+  let lacher;
+  const retenue = new Promise((fini) => { lacher = fini; });
+  let lue;
+  const lecture = new Promise((fini) => { lue = fini; });
+  await page.route(`**/sandbox/planches/${id}`, async (route) => {
+    if (route.request().method() === "GET") { lue(); await retenue; }
+    await route.continue();
+  });
+  const avantTrait = await faces();
+  const e6 = await ecrireAilleurs(id, "Relevé atelier", m2, await surLeServeur());
+  check("autre appareil : nouvelle version de la Planche ouverte ici", e6.status === 200, JSON.stringify(e6));
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}'] [data-planche-plus-recente]`).waitFor();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await lecture;
+  await rectangle(0.25, 0.3);
+  lacher();
+  await dialogue.waitFor();
+  check("trait posé pendant la lecture : il reste à l'écran et le conflit s'ouvre", (await faces()) === avantTrait + 1, `${await faces()} faces, ${avantTrait} avant le trait`);
+  await page.screenshot({ path: `${OUT}/6-trait-pendant-la-prise.png` });
+  await page.unroute(`**/sandbox/planches/${id}`);
+  await dialogue.locator("[data-planche-serveur-choix='mienne']").click();
+  await page.locator("[data-planche-serveur-conflit]").waitFor({ state: "detached" });
+  await page.locator("[data-planche-brouillon][data-serveur='enregistre']").waitFor({ state: "attached" });
+
+  // ——— 4 quinquies. Envoi de cette Planche encore en route après dix secondes : l'ouverture le dit, rien n'est remplacé.
+  let repondre;
+  const muet = new Promise((fini) => { repondre = fini; });
+  await page.route(`**/sandbox/planches/${id}`, async (route) => {
+    if (route.request().method() === "PUT") await muet;
+    await route.continue();
+  });
+  const enRoute = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith(`/planches/${id}`));
+  await rectangle(0.7, 0.65);
+  await enRoute;
+  const pendant = await faces();
+  const e7 = await ecrireAilleurs(id, "Relevé atelier", m1, await surLeServeur());
+  check("autre appareil : nouvelle version pendant un envoi qui n'aboutit pas", e7.status === 200, JSON.stringify(e7));
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}'] [data-planche-plus-recente]`).waitFor();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await page.waitForFunction(() => [...document.querySelectorAll("[data-planche-message]")].some((e) => e.textContent.includes("encore en cours")), null, { timeout: 15000 });
+  check("envoi encore en route : le message le dit, le dessin reste", (await faces()) === pendant, await message("encore en cours"));
+  await page.setViewportSize({ width: 390, height: 844 });
+  const lisible = await page.waitForFunction(() => {
+    const m = document.querySelector("[data-planche-message]")?.getBoundingClientRect(), p = document.querySelector("[data-planche-etat]")?.getBoundingClientRect();
+    return m && p && m.width > 0 && m.left >= p.left && m.right <= p.right + 1 && m.top >= p.top && m.bottom <= p.bottom + 1;
+  }, null, { timeout: 5000 }).then(() => true, () => false);
+  check("390 px : le message se lit en entier, à la place de la consigne", lisible);
+  await page.screenshot({ path: `${OUT}/7-envoi-en-cours.png` });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  repondre();
+  await dialogue.waitFor();
+  check("l'envoi aboutit enfin : le conflit s'ouvre", (await faces()) === pendant);
+  await page.unroute(`**/sandbox/planches/${id}`);
+  await dialogue.locator("[data-planche-serveur-choix='serveur']").click();
+  await page.locator("[data-planche-serveur-conflit]").waitFor({ state: "detached" });
+
   // ——— 5. Serveur injoignable : premier groupe seul, une ligne le dit.
   await page.route("**/sandbox/planches", (route) => (route.request().method() === "GET" ? route.abort() : route.continue()));
   await ouvrirListe();

@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
+import { auPole, estFuseauLieu } from "@parcours/core-geometry";
 import { emplacementDepuisSite, type SelectionContexteStudio05 } from "@parcours/domain-model";
 import { lireSite, type SiteOuvert } from "../../../lib/sites/client";
 import { MESSAGES_SOLEIL as M } from "./messages-soleil";
 import { SectionPliee } from "./SectionPliee";
 import { courseSite, instantsCivils, type CourseSite, type SiteSolaire } from "./soleil";
 import { bornesJournee, dateLocale, etiquettesAzimut, fuseauValide, joursDansAnnee, lectureAnimee, minuteCurseur, minuteSuivante, segmentsCourse } from "./course-affichage";
-import { LANGUE } from "../../../lib/i18n";
+import { LANGUE, NOMBRES } from "../../../lib/i18n";
 import "./soleil.css";
 
 type Lecture = { etat: "chargement" } | { etat: "erreur" } | { etat: "revision" } | { etat: "prete"; valeur: SiteOuvert };
@@ -16,8 +17,9 @@ const MINUTE = 60_000;
 export function lectureSite(retenu: SelectionContexteStudio05["site"], valeur: SiteOuvert): Lecture {
   return valeur.id === retenu.id && String(valeur.revision) === retenu.revision ? { etat: "prete", valeur } : { etat: "revision" };
 }
-const format = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const format = new Intl.NumberFormat(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const degres = (v: number) => format.format(v);
+const azimutOuNonEvalue = (v: number | null) => (v === null ? M.nonEvalue : degres(v));
 const heureUtc = (t: number) => new Date(t).toISOString().slice(11, 16);
 
 /** Trajectoire solaire (famille 09) et exposition (famille 10) au site du contexte de l'étude, sinon en saisie libre. */
@@ -81,6 +83,7 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
   // jusqu'à ce qu'un fuseau IANA soit saisi.
   const [fuseau, definirFuseau] = useState("");
   const fuseauSaisi = fuseau.trim() !== "";
+  const fuseauAmbigu = fuseauSaisi && !estFuseauLieu(fuseau.trim());
   const [lecture, definirLectureAnim] = useState(false);
   const svg = useRef<SVGSVGElement>(null);
 
@@ -117,7 +120,8 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
 
   const x = (azimut: number) => (azimut / 360) * LARGEUR;
   const y = (hauteur: number) => HAUTEUR - (Math.max(0, hauteur) / 90) * HAUTEUR;
-  const jour = journee?.points.filter(p => p.hauteur > 0) ?? [];
+  const jour = journee?.points.flatMap(p => p.hauteur > 0 && p.azimut !== null ? [{ ...p, azimut: p.azimut }] : []) ?? [];
+  const pole = lieuValide && auPole(latitude);
   function deplacer(e: PointerEvent<SVGSVGElement>) {
     if (!svg.current || !jour.length || (e.type === "pointermove" && e.buttons !== 1)) return;
     const r = svg.current.getBoundingClientRect();
@@ -129,8 +133,8 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
   const resumeEmplacement = !lieuValide ? M.nonEvalue
     : `${site ? `${site.id} / ${site.revision} · ` : ""}${degres(latitude)} ; ${degres(longitude)}${nord === null ? " · " + M.nordAbsent : ""}`;
   const resumeDate = `${date} · ${texteMinute(minute)} · ${fuseauSaisi ? fuseau.trim() : M.fuseauNonEvalueCourt}`;
-  const motifNonEvalue = !lieuValide ? M.controlesNonEvalues : !fuseauSaisi ? M.fuseauNonEvalue : M.instantNonEvalue;
-  const resumeCourse = position ? `${M.hauteurCourte} ${degres(position.hauteur)}° · ${M.azimutCourt} ${degres(position.azimut)}°` : M.nonEvalue;
+  const motifNonEvalue = !lieuValide ? M.controlesNonEvalues : !fuseauSaisi ? M.fuseauNonEvalue : fuseauAmbigu ? M.fuseauAmbigu : M.instantNonEvalue;
+  const resumeCourse = position ? `${M.hauteurCourte} ${degres(position.hauteur)}° · ${M.azimutCourt} ${position.azimut === null ? M.nonEvalueCourt : `${degres(position.azimut)}°`}` : M.nonEvalue;
   const resumeTableau = heure ? `${heure.points.length} × 10 min · ${heureUtc(heure.provenance.debut)} UTC` : M.nonEvalue;
 
   return (
@@ -170,17 +174,19 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
         </fieldset>
         {!lieuValide && <p role="status">{M.controlesNonEvalues}</p>}
         {lieuValide && !fuseauSaisi && <p role="status">{M.fuseauNonEvalue}</p>}
-        {lieuValide && fuseauSaisi && instants.length !== 1 && !anime && <p role="alert">{M.instantInvalide}</p>}
+        {lieuValide && fuseauAmbigu && <p role="alert">{M.fuseauAmbigu}</p>}
+        {lieuValide && fuseauSaisi && !fuseauAmbigu && instants.length !== 1 && !anime && <p role="alert">{M.instantInvalide}</p>}
       </SectionPliee>
       <SectionPliee titre={M.course} resume={resumeCourse}>
-        {journee ? (
+        {pole && <p role="status">{M.azimutPole}</p>}
+        {pole && journee ? null : journee ? (
           <figure className="as-soleil-diagramme">
             <svg ref={svg} viewBox={`-28 -8 ${LARGEUR + 40} ${HAUTEUR + 30}`} role="img" aria-label={M.diagramme}
               onPointerDown={deplacer} onPointerMove={deplacer}>
               {[0, 30, 60, 90].map(h => <g key={h}><line x1={0} x2={LARGEUR} y1={y(h)} y2={y(h)} className="as-soleil-grille" /><text x={-6} y={y(h) + 3} textAnchor="end">{h}°</text></g>)}
               {[0, 90, 180, 270, 360].map(a => <g key={a}><line x1={x(a)} x2={x(a)} y1={0} y2={HAUTEUR} className="as-soleil-grille" /><text x={x(a)} y={HAUTEUR + 14} textAnchor="middle">{etiquettesAzimut(LANGUE)[a / 90]}</text></g>)}
               {segmentsCourse(jour, x, y).map((points, i) => <polyline key={i} className="as-soleil-courbe" points={points} />)}
-              {position && position.hauteur > 0 && <circle className="as-soleil-point" cx={x(position.azimut)} cy={y(position.hauteur)} r={6} />}
+              {position && position.azimut !== null && position.hauteur > 0 && <circle className="as-soleil-point" cx={x(position.azimut)} cy={y(position.hauteur)} r={6} />}
             </svg>
             {position && position.hauteur > 0 && <figcaption>{M.legendeDiagramme}</figcaption>}
           </figure>
@@ -192,7 +198,7 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
             <div><dt>{M.methode}</dt><dd translate="no">{heure.methode}</dd></div>
             <div><dt>{M.instant}</dt><dd translate="no">{new Date(heure.provenance.debut).toISOString().slice(0, 16).replace("T", " ")} UTC</dd></div>
             <div><dt>{M.hauteur}</dt><dd>{degres(heure.position.hauteur)}</dd></div>
-            <div><dt>{M.azimut}</dt><dd>{degres(heure.position.azimut)}</dd></div>
+            <div><dt>{M.azimut}</dt><dd>{azimutOuNonEvalue(heure.position.azimut)}</dd></div>
           </dl>
         )}
       </SectionPliee>
@@ -203,7 +209,7 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
               <caption id={id + "-tableau"}>{M.tableau}</caption>
               <thead><tr><th>{M.utc}</th><th>{M.hauteur}</th><th>{M.azimut}</th></tr></thead>
               <tbody>{heure.points.map(p => (
-                <tr key={p.utc}><td translate="no">{heureUtc(p.utc)}</td><td>{degres(p.hauteur)}</td><td>{degres(p.azimut)}</td></tr>
+                <tr key={p.utc}><td translate="no">{heureUtc(p.utc)}</td><td>{degres(p.hauteur)}</td><td>{azimutOuNonEvalue(p.azimut)}</td></tr>
               ))}</tbody>
             </table>
           </div>

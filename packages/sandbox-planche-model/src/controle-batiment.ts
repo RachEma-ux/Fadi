@@ -38,7 +38,7 @@ export type MotifBatiment =
   | "couches"
   | "ecart"
   | "mur-modifie"
-  | Exclude<ErreurBaie, "mur-absent" | "baie-absente" | "percement">
+  | Exclude<ErreurBaie, "mur-absent" | "mur-verrouille" | "baie-absente" | "percement">
   | "sans-niveau"
   | "niveau-absent"
   | "non-evaluee"
@@ -137,7 +137,7 @@ function baiesSansHote(m: Modele): PointBatiment[] {
     for (const b of w.baies ?? []) {
       const erreur = intact ? controlerBaie(m, w, b, b.id) : null;
       if (intact && erreur === null) continue;
-      const motif: MotifBatiment = !intact ? "mur-modifie" : erreur === "mur-absent" || erreur === "baie-absente" || erreur === "percement" ? "distance" : erreur!;
+      const motif: MotifBatiment = !intact ? "mur-modifie" : erreur === "mur-absent" || erreur === "mur-verrouille" || erreur === "baie-absente" || erreur === "percement" ? "distance" : erreur!;
       points.push({ rubrique: "baiesSansHote", motif, ids: [w.occurrence], position: positionBaie(w, b), valeur: 0, mur: w.id, baie: b.id });
     }
   }

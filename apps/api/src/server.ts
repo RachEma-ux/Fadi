@@ -16,6 +16,7 @@ import { startSurveillance } from "./lib/studio-surveillance-db.js";
 import { attacherTempsReel } from "./lib/temps-reel-canal.js";
 import { arreterImportAuto, lancerImportAuto } from "./lib/geodata/import-auto.js";
 import { lancerDepotExtensions } from "./lib/extensions-depot-db.js";
+import { accord } from "@parcours/atelier-model";
 
 const port = Number(process.env["PORT"] ?? 3001);
 const host = process.env["HOST"];
@@ -42,9 +43,9 @@ async function migrateOnStart(): Promise<void> {
     // BD-2 : base de départ (init.sql) si nouvelle ou modifiée, puis migrations numérotées manquantes (dist/db/migrations).
     const rapport = await migrer(migrationPool, { baseSql: sql, dossier: new URL("./db/migrations/", import.meta.url) });
     // eslint-disable-next-line no-console
-    console.log(`Schema applied (init.sql). Base de départ ${rapport.baseAppliquee ? "appliquée" : "inchangée"} ; ${rapport.appliquees.length} migration(s) appliquée(s).`);
+    console.log(`Schema applied (init.sql). Base de départ ${rapport.baseAppliquee ? "appliquée" : "inchangée"} ; ${accord(rapport.appliquees.length, "migration appliquée", "migrations appliquées")}.`);
     // eslint-disable-next-line no-console
-    if (rapport.base) console.log(`Migration : ${rapport.base.dureeMs} ms, ${rapport.base.tentatives} essai(s), rôle ${rapport.base.role}, statistiques des requêtes ${rapport.base.pgStatStatements}.`);
+    if (rapport.base) console.log(`Migration : ${rapport.base.dureeMs} ms, ${accord(rapport.base.tentatives, "essai")}, rôle ${rapport.base.role}, statistiques des requêtes ${rapport.base.pgStatStatements}.`);
     // BD-9.6 (D-GD-29) : catalogues de données du Parcours chargés en base depuis les fichiers livrés (dist/data, idempotent).
     // eslint-disable-next-line no-console
     console.log(ligneBilanCatalogues(await chargerCatalogues(migrationPool)));
@@ -53,7 +54,7 @@ async function migrateOnStart(): Promise<void> {
     if (roles.length) console.log(`D-7 : mot de passe appliqué pour ${roles.join(", ")}.`);
     const b = await basculerAncienMoteur(migrationPool);
     // eslint-disable-next-line no-console
-    if (b.supprimees) console.log(`Bascule de l'Atelier : ${b.convertis} projet(s) repris dans le modèle typé.`);
+    if (b.supprimees) console.log(`Bascule de l'Atelier : ${accord(b.convertis, "projet repris", "projets repris")} dans le modèle typé.`);
   } finally {
     if (migrationPool !== pool) await migrationPool.end();
   }
@@ -125,6 +126,8 @@ Promise.resolve()
     // réutilise une connexion au moment où le serveur la ferme recevrait sinon un ECONNRESET.
     server.keepAliveTimeout = 65_000;
     server.headersTimeout = 66_000;
+    // Un gros fichier envoyé par un réseau faible dépasse les 5 minutes par défaut de Node ; 15 minutes au plus.
+    server.requestTimeout = 900_000;
     // Temps réel (Issue #283) : canal WebSocket sur le même serveur, drapeau FADI_TEMPS_REEL ; mêmes origines que la garde CSRF.
     const arreterTempsReel = attacherTempsReel(server, { origines: (process.env["WEB_ORIGIN"] ?? "http://localhost:5173").split(",") });
     // Arrêt (déploiement) : les clients du temps réel sont prévenus (1001), le serveur cesse d'accepter des requêtes et

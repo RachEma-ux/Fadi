@@ -1728,7 +1728,9 @@ h3 {
     font-size: 20px;
   }
   .atelier-stage-header .top-stage {
+    /* La phase passe à la ligne : sur une seule ligne, elle glisse sous « Harmonie de l’étape ». */
     font-size: 11px;
+    white-space: normal;
   }
   .atelier-stage-actions {
     gap: 7px;
@@ -2119,8 +2121,22 @@ body.atelier-immersive .atelier-n {
   grid-column: 1 / -1;
 }
 /* Lot Design L3 : saisie refusée, message relié au champ ; bordure épaissie en plus de la couleur (jamais la couleur seule). */
-.biz-field input[aria-invalid="true"] {
+.biz-field input[aria-invalid="true"],
+[data-avis-saisie][aria-invalid="true"]:is(input, textarea, select) {
   border: 2px solid #9b2c2c;
+}
+/* Message d'un champ à saisie gardée, sous sa case (`lib/avis-champ.tsx`). */
+.avis-champ {
+  display: block;
+  margin: 4px 0 0;
+  color: #9b2c2c;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: normal;
+}
+td .avis-champ {
+  max-width: 13rem;
 }
 .biz-erreur {
   margin: 0;
@@ -2152,6 +2168,19 @@ body.atelier-immersive .atelier-n {
   resize: vertical;
   min-height: 72px;
 }
+.biz-imprime {
+  display: none;
+}
+@media print {
+  .biz-field textarea:not(:placeholder-shown) {
+    display: none;
+  }
+  .biz-imprime {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
 .biz-field textarea::placeholder,
 .biz-field input::placeholder {
   color: #93a59c;
@@ -2182,7 +2211,8 @@ body.atelier-immersive .atelier-n {
   font-size: 20px;
   font-weight: 700;
 }
-.biz-kpi small {
+.biz-kpi small,
+.programme-kpi small {
   font-size: 12px;
 }
 .status-ok {
@@ -2287,6 +2317,33 @@ body.atelier-immersive .atelier-n {
 }
 .h7-fold-body p {
   margin: 0;
+}
+/* Harmonie et questionnaire en sections pliables (components/SectionPliable) : le corps garde ses marges d'origine. */
+.h7-panel.est-pliable,
+.biz-card.est-pliable {
+  margin: 0;
+}
+/* Même espace entre toutes les sections de la page, quel que soit leur style d'origine. */
+.step-detail .work > .section-pliable {
+  margin: 18px 0 0;
+}
+.h7-panel.est-pliable > .section-pliable-corps {
+  padding: 0;
+}
+.h7-sous > .section-pliable-corps > .h7-fold-body {
+  padding: 0;
+}
+.biz-card.est-pliable {
+  display: block;
+  padding: 0;
+}
+.biz-card.est-pliable > .section-pliable-corps {
+  padding: 0 20px 20px;
+  flex-direction: column;
+  gap: 12px;
+}
+.biz-card.est-pliable > .section-pliable-corps:not([hidden]) {
+  display: flex;
 }
 .h7-tabs {
   display: flex;
@@ -2776,6 +2833,10 @@ button.h7-chip.h7-goto:hover {
   font-size: 12.5px;
   font-weight: 700;
 }
+.h7-champ {
+  min-width: 0;
+}
+.h7-form .h7-champ.wide,
 .h7-form label.wide,
 .h7-form .h7-actions,
 .h7-form .h7-muted {
@@ -2847,6 +2908,17 @@ button.h7-chip.h7-goto:hover {
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 10px 14px;
 }
+.programme-champ {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+.programme-champ .avis-champ {
+  margin-top: 0;
+}
 .programme-controls label {
   display: flex;
   flex-direction: column;
@@ -2855,8 +2927,38 @@ button.h7-chip.h7-goto:hover {
   font-weight: 700;
 }
 .programme-table input {
-  width: 80px;
+  width: 88px;
   padding: 0.35rem 0.5rem;
+}
+/* L'unité reste à côté de sa case ; sur téléphone, les marges des colonnes cèdent la place, pas le texte. */
+.programme-table .programme-ratio {
+  white-space: nowrap;
+}
+/* Sur téléphone, la fourchette passe sous le nom de la famille : la colonne Surface reste lisible sans défilement. */
+.programme-fourchette-etroit {
+  display: none;
+}
+@media (max-width: 480px) {
+  .programme-table th,
+  .programme-table td {
+    padding-inline: 5px;
+  }
+  .programme-table th:nth-child(2),
+  .programme-table td:nth-child(2) {
+    display: none;
+  }
+  .programme-fourchette-etroit {
+    display: block;
+    color: var(--muted);
+  }
+}
+/* Case vide : « Non évalué » se lit en entier en français comme en anglais. */
+.programme-table input:placeholder-shown {
+  padding-inline: 0.25rem;
+  appearance: textfield;
+}
+.programme-table input::placeholder {
+  font-size: 11px;
 }
 .programme-total td {
   font-weight: 700;
@@ -2997,6 +3099,10 @@ button.h7-chip.h7-goto:hover {
   display: grid;
   gap: 8px;
 }
+.sources-list-lignes {
+  display: grid;
+  gap: 8px;
+}
 .source-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -3009,9 +3115,10 @@ button.h7-chip.h7-goto:hover {
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+/* Texte secondaire des sources : couleur atténuée de la charte, contraste suffisant sur fond clair (axe-core). */
 .source-meta {
   font-size: 12px;
-  color: #6c7e7a;
+  color: var(--muted);
   margin-top: 3px;
 }
 .source-actions {
@@ -3102,6 +3209,13 @@ button.h7-chip.h7-goto:hover {
   }
   .fold-card-body {
     padding: 16px;
+  }
+  /* Une seule marge au téléphone : celle de la section. */
+  .section-pliable-corps:has(> .fold-card-body) {
+    padding: 0 16px 16px;
+  }
+  .section-pliable-corps > .fold-card-body {
+    padding: 0;
   }
   .source-row {
     grid-template-columns: 1fr;
@@ -3715,9 +3829,6 @@ button.h7-chip.h7-goto:hover {
 .journal-table td:nth-child(4) {
   min-width: 260px;
   color: var(--muted);
-}
-.step-comments {
-  margin-top: 12px;
 }
 
 /* ---------------------------------------------------------------------- */

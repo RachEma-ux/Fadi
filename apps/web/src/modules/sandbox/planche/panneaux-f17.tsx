@@ -12,11 +12,14 @@
  * l'Emplacement, période, modèle du diffus, albédo sourcé, calcul annulable, statistiques par face, hypothèses, CSV).
  * Aucun calcul ici : tout vient du modèle pur (`etude-solaire.ts`, `soleil-l5.ts`, `analyse-solaire.ts`, `ensoleillement.ts`).
  */
-import { classeAnalyse, type ClassesAnalyse, type ComparaisonSeuil, type DateEtude, HEURES_EPW, type LieuMeteo, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, type ModeleCiel, PALETTE_ANALYSE, PAS_HEURES_DIAGRAMME, type PeriodeAnalyse, type PeriodeIrradiation, type ResultatCourseSolaire, type ResultatEnsoleillement, type ResultatIrradiation, type ResultatOmbresCumulees, type ResultatOmbreVoisins, texteHeure, texteHeureEtude } from "@parcours/sandbox-planche-model";
+import { type ChangementHeureCivile, resumerChangementsHeure, classeAnalyse, type ClassesAnalyse, type ComparaisonSeuil, type DateEtude, HEURES_EPW, type LieuMeteo, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, type ModeleCiel, PALETTE_ANALYSE, PAS_HEURES_DIAGRAMME, type PeriodeAnalyse, type PeriodeIrradiation, type ResultatCourseSolaire, type ResultatEnsoleillement, type ResultatIrradiation, type ResultatOmbresCumulees, type ResultatOmbreVoisins, texteHeure, texteHeureEtude } from "@parcours/sandbox-planche-model";
 import { type ReactNode, useState } from "react";
+import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import type { SurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { NOMBRES } from "../../../lib/i18n";
+import { SectionPliable } from "./section-pliable";
 
 /** Nombre écrit à la française (virgule) ou à l'anglaise selon la langue de l'interface. */
 export const nombreF17 = (n: number, d = 0): string => (LANGUE_INTERFACE === "en" ? n.toFixed(d) : n.toFixed(d).replace(".", ","));
@@ -27,8 +30,43 @@ export function nomDateF17(mois: number, jour: number): string {
 }
 
 /** « 21 juin 2026 ». */
-export function nomDateCompleteF17(annee: number, mois: number, jour: number): string {
-  return new Intl.DateTimeFormat(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(Date.UTC(annee, mois - 1, jour));
+export function nomDateCompleteF17(annee: number, mois: number, jour: number, forme: "long" | "short" = "long"): string {
+  return new Intl.DateTimeFormat(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: forme, year: "numeric", timeZone: "UTC" }).format(Date.UTC(annee, mois - 1, jour));
+}
+
+/**
+ * Avertissement du panneau Ombres, toujours visible hors des sections pliées ; `motif` : ce qui empêche l'évaluation. Une lecture
+ * en cours n'est pas un avertissement. `reessayer` : ce que la personne peut refaire ; le bouton reste en place pendant l'essai.
+ */
+export function AvisHoraire({ motif, reessayer, relecture = false, children }: { motif: string; reessayer?: () => void; relecture?: boolean; children: ReactNode }) {
+  return (
+    <div className={`planche-f17-avis${motif === "lecture" ? " est-neutre" : ""}`} role="status" data-planche-f17-fuseau={motif}>
+      {motif !== "lecture" && <IconeSandbox nom="constatAttention" />}
+      <span>{children}</span>
+      {reessayer && <button type="button" aria-disabled={relecture} onClick={() => { if (!relecture) reessayer(); }} data-planche-f17-reessayer>{t(relecture ? "planche.f17.fuseau.relecture" : "planche.f17.fuseau.reessayer")}</button>}
+    </div>
+  );
+}
+
+/**
+ * (F17, temps légal du serveur) Heures civiles touchées par un changement d'heure : sautées (instants exclus) ou répétées
+ * (deux instants). Chaque jour touché est dit avec son motif et ce que le calcul en a fait ; rien n'est retiré en silence.
+ */
+export function ChangementsHeure({ liste, contexte }: { readonly liste: readonly ChangementHeureCivile[] | undefined; readonly contexte: "diagramme" | "course" | "periode" }) {
+  const resume = resumerChangementsHeure(liste ?? []);
+  if (!resume.length) return null;
+  return (
+    <div className="inspecteur-aide" role="status" data-planche-f17-changements-heure={contexte}>
+      <p>{t("planche.f17.changement-heure.titre")}</p>
+      <ul>
+        {resume.map((c) => (
+          <li key={`${c.mois}-${c.jour}-${c.motif}`} data-planche-f17-changement-heure={c.motif}>
+            {t(`planche.f17.changement-heure.${c.motif}.${contexte}`, { date: nomDateF17(c.mois, c.jour), de: texteHeureEtude(c.de), a: texteHeureEtude(c.a), n: String(c.n) })}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 /** Nom d'une scène de l'étude : « 21 juin, 13:00 ». */
@@ -52,6 +90,30 @@ function Ligne({ libelle, children, attribut }: { libelle: string; children: Rea
   );
 }
 
+/**
+ * Section pliée d'une analyse. Sans Emplacement, le résumé dit « Position requise » (l'alerte reste à la cause, « Position et
+ * nord ») ; un refus remplace le résumé, avec l'alerte. Un nouveau résultat ouvre la section.
+ */
+function SectionF17({ nom, titre, resume, position = true, refus = null, resultat = null, children }: {
+  nom: string; titre: string; resume: string; position?: boolean; refus?: string | null; resultat?: unknown; children: ReactNode;
+}) {
+  const requise = !position && !resultat;
+  return (
+    <SectionPliable nom={nom} titre={titre} resume={requise ? t("planche.section.position-requise") : refus ?? resume} alerte={!requise && refus !== null} resultat={resultat ?? undefined}>
+      {children}
+    </SectionPliable>
+  );
+}
+
+/** « 1 face », « 3 faces » : le nombre et son accord. */
+const compte = (cle: "faces" | "scenes-cochees" | "scenes" | "dates" | "heures", n: number): string => t(n === 1 ? `planche.section.${cle}.un` : `planche.section.${cle}`, { n: String(n) });
+
+/** Résumé d'un calcul sur des faces : en cours, calculé, ou non calculé avec ce qui est choisi. */
+const resumeCalcul = (faces: number, enCours: boolean, resultat: number | null): string =>
+  enCours ? t("planche.section.calcul-en-cours")
+    : resultat !== null ? t("planche.section.calcule", { quoi: compte("faces", resultat) })
+      : t("planche.section.non-calcule", { quoi: faces === 0 ? t("planche.section.face-aucune") : compte("faces", faces) });
+
 export function SectionEtudeSolaire({ dates, de, a, pas, legale, nombre, refus, commande, onDates, onHeures }: {
   dates: readonly DateEtude[];
   de: number;
@@ -70,8 +132,9 @@ export function SectionEtudeSolaire({ dates, de, a, pas, legale, nombre, refus, 
   const heures = nombre !== null && dates.length > 0 ? nombre / dates.length : 0;
   const exemple = dates.find((d) => d.mois === 6 && d.jour === 21) ?? dates[0];
   return (
-    <div className="planche-f17" data-planche-etude-solaire>
-      <h4>{t("planche.f17.etude.section")}</h4>
+    <SectionF17 nom="etude-solaire" titre={t("planche.f17.etude.section")} refus={refus}
+      resume={nombre === null ? "—" : t("planche.section.etude", { d: compte("dates", dates.length), h: compte("heures", heures), n: compte("scenes", nombre) })}>
+      <div className="planche-f17" data-planche-etude-solaire>
       <span className="planche-f17-sous-titre">{t("planche.f17.etude.dates")}</span>
       <div className="planche-f17-dates">
         {dates.map((d) => (
@@ -117,26 +180,29 @@ export function SectionEtudeSolaire({ dates, de, a, pas, legale, nombre, refus, 
         </label>
       </div>
       <Ligne libelle={t("planche.f17.etude.compte")} attribut="data-planche-etude-compte">
-        {nombre === null ? "—" : t("planche.f17.etude.compte-valeur", { d: String(dates.length), h: String(heures), n: String(nombre) })}
+        {nombre === null ? "—" : t("planche.f17.etude.compte-valeur", { d: compte("dates", dates.length), h: compte("heures", heures), n: String(nombre) })}
       </Ligne>
       {exemple && <Ligne libelle={t("planche.f17.etude.nom")}>« {nomSceneEtude(exemple.mois, exemple.jour, de <= 13 && a >= 13 ? 13 : de)} »</Ligne>}
       {commande}
       {refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-etude-refus>{refus}</p>}
       <p className="inspecteur-aide">{t("planche.f17.etude.note", { n: String(nombre ?? 0) })}</p>
-    </div>
+      </div>
+    </SectionF17>
   );
 }
 
 export function SectionSerieImages({ cochees, commande }: { cochees: number; commande: ReactNode }) {
   return (
-    <div className="planche-f17" data-planche-serie-images>
-      <h4>{t("planche.f17.serie.section")}</h4>
+    <SectionF17 nom="serie-images" titre={t("planche.f17.serie.section")} refus={cochees === 0 ? t("planche.section.scenes-cochees.aucune") : null}
+      resume={t("planche.section.serie-images", { quoi: compte("scenes-cochees", cochees) })}>
+      <div className="planche-f17" data-planche-serie-images>
       <Ligne libelle={t("planche.f17.serie.cochees")} attribut="data-planche-serie-cochees">{String(cochees)}</Ligne>
       <Ligne libelle={t("planche.f17.serie.format")}>{t("planche.f17.serie.format-valeur")}</Ligne>
       <Ligne libelle={t("planche.f17.serie.pied")}>{t("planche.f17.serie.pied-valeur")}</Ligne>
       {commande}
       <p className="inspecteur-aide">{t("planche.f17.serie.note")}</p>
-    </div>
+      </div>
+    </SectionF17>
   );
 }
 
@@ -152,8 +218,8 @@ export function SectionDiagrammeSolaire({ affiche, lecture, journee, nord, empla
 }) {
   void lecture;
   return (
-    <div className="planche-f17" data-planche-diagramme-solaire>
-      <h4>{t("planche.f17.diagramme.section")}</h4>
+    <SectionF17 nom="diagramme-solaire" titre={t("planche.f17.diagramme.section")} resume={t(affiche ? "planche.section.affiche" : "planche.section.masque")}>
+      <div className="planche-f17" data-planche-diagramme-solaire>
       <label>
         <input type="checkbox" checked={affiche} onChange={(e) => onAfficher(e.target.checked)} data-planche-diagramme-afficher /> {t("planche.f17.diagramme.afficher")}
       </label>
@@ -165,7 +231,8 @@ export function SectionDiagrammeSolaire({ affiche, lecture, journee, nord, empla
       <Ligne libelle={t("planche.f17.diagramme.nord")}>{t(emplacement ? "planche.f17.diagramme.nord-emplacement" : "planche.f17.diagramme.nord-dessin", { n: nombreF17(nord, nord % 1 === 0 ? 0 : 1) })}</Ligne>
       {commandes}
       <p className="inspecteur-aide">{t("planche.f17.diagramme.note")}</p>
-    </div>
+      </div>
+    </SectionF17>
   );
 }
 
@@ -255,6 +322,8 @@ function ChampsPeriode({ annee, periode: per, onPeriode, prefixe }: { annee: num
 export const nomFaceAnalyse = (objet: string | null, rang: number): string => (objet ? t("planche.f17.heures.face-objet", { objet, n: String(rang) }) : t("planche.f17.heures.face", { n: String(rang) }));
 
 export function SectionHeuresEnsoleillement(p: {
+  /** L'Emplacement est défini ; sinon le résumé dit « Position requise ». */
+  readonly position: boolean;
   readonly annee: number;
   readonly faces: readonly string[];
   readonly pas: number;
@@ -288,8 +357,9 @@ export function SectionHeuresEnsoleillement(p: {
   const faceLue = surcouche?.faces.find((face) => face.cle === cleFaceLue) ?? surcouche?.faces[0];
   const parJour = (v: number) => (r && r.jours > 0 ? v / r.jours : 0);
   return (
-    <div className="planche-f17" data-planche-heures-ensoleillement>
-      <h4>{t("planche.f17.heures.section")}</h4>
+    <SectionF17 nom="heures-ensoleillement" titre={t("planche.f17.heures.section")} position={p.position} refus={r ? p.refusSeuil : p.refus} resultat={r}
+      resume={resumeCalcul(p.faces.length, p.avancement !== null, r ? r.faces.length : null)}>
+      <div className="planche-f17" data-planche-heures-ensoleillement>
       {!r ? (
         <>
           <Ligne libelle={t("planche.f17.heures.faces")} attribut="data-planche-heures-faces">
@@ -302,7 +372,7 @@ export function SectionHeuresEnsoleillement(p: {
             </button>
           </div>
           <Ligne libelle={t("planche.f17.heures.points")} attribut="data-planche-heures-points">
-            {t("planche.f17.heures.points-valeur", { n: p.points === null ? "—" : p.points.toLocaleString(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR"), max: MAX_POINTS_ANALYSE.toLocaleString(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR") })}
+            {t("planche.f17.heures.points-valeur", { n: p.points === null ? "—" : p.points.toLocaleString(NOMBRES), max: MAX_POINTS_ANALYSE.toLocaleString(NOMBRES) })}
           </Ligne>
           <span className="planche-f17-sous-titre">{t(p.legale ? "planche.f17.heures.periode-legale" : "planche.f17.heures.periode-solaire")}</span>
           <ChampsPeriode annee={p.annee} periode={per} onPeriode={p.onPeriode} prefixe="heures" />
@@ -310,7 +380,7 @@ export function SectionHeuresEnsoleillement(p: {
             {p.jours ? t("planche.f17.heures.jours-valeur", { c: String(p.jours.calcules), t: String(p.jours.total) }) : "—"}
           </Ligne>
           <Ligne libelle={t("planche.f17.heures.instants")} attribut="data-planche-heures-instants">
-            {p.instants === null ? "—" : p.instants.toLocaleString(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR")}
+            {p.instants === null ? "—" : p.instants.toLocaleString(NOMBRES)}
           </Ligne>
           {p.calculer}
           {p.avancement && (
@@ -321,7 +391,7 @@ export function SectionHeuresEnsoleillement(p: {
             </div>
           )}
           {p.refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-heures-refus>{p.refus}</p>}
-          <p className="inspecteur-aide">{t("planche.f17.heures.note", { max: MAX_POINTS_ANALYSE.toLocaleString(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR") })}</p>
+          <p className="inspecteur-aide">{t("planche.f17.heures.note", { max: MAX_POINTS_ANALYSE.toLocaleString(NOMBRES) })}</p>
         </>
       ) : (
         <>
@@ -404,7 +474,8 @@ export function SectionHeuresEnsoleillement(p: {
           <p className="inspecteur-aide">{t("planche.f17.heures.note-seuil")}</p>
         </>
       )}
-    </div>
+      </div>
+    </SectionF17>
   );
 }
 
@@ -437,26 +508,29 @@ export const pourcentF17 = (part: number, d = 1): string => t("planche.f17.ombre
 
 /** Section « Capturer l'ombre » : face choisie, soleil de la date et de l'heure des Ombres, commande, groupe créé. */
 export function SectionCapturerOmbre(p: {
+  /** L'Emplacement est défini ; sinon le résumé dit « Position requise ». */
+  readonly position: boolean;
   readonly face: { readonly nom: string; readonly aire: number } | null;
-  readonly soleil: { readonly azimut: number; readonly hauteur: number } | null;
+  readonly soleil: { readonly azimut: number | null; readonly hauteur: number } | null;
   readonly commande: ReactNode;
   readonly resultat: { readonly nom: string; readonly aire: number; readonly part: number; readonly balise: string } | null;
   readonly refus: string | null;
 }) {
   return (
-    <div className="planche-f17" data-planche-capturer-ombre>
-      <h4>{t("planche.f17.ombre.section")}</h4>
+    <SectionF17 nom="capturer-ombre" titre={t("planche.f17.ombre.section")} position={p.position} refus={p.refus} resultat={p.resultat}
+      resume={p.resultat ? p.resultat.nom : t(p.face ? "planche.section.face-choisie" : "planche.section.face-aucune-maj")}>
+      <div className="planche-f17" data-planche-capturer-ombre>
       <Ligne libelle={t("planche.f17.ombre.face")} attribut="data-planche-ombre-face">
         {p.face ? t("planche.f17.ombre.face-valeur", { nom: p.face.nom, aire: nombreF17(p.face.aire, p.face.aire < 10 ? 2 : 0) }) : t("planche.f17.ombre.face-aucune")}
       </Ligne>
       <Ligne libelle={t("planche.f17.ombre.soleil")} attribut="data-planche-ombre-soleil">
-        {!p.soleil ? "—" : p.soleil.hauteur <= 0 ? t("planche.f17.ombre.soleil-couche") : t("planche.f17.ombre.soleil-valeur", { az: nombreF17(p.soleil.azimut, 1), h: nombreF17(p.soleil.hauteur, 1) })}
+        {!p.soleil ? "—" : p.soleil.hauteur <= 0 ? t("planche.f17.ombre.soleil-couche") : p.soleil.azimut === null ? t("planche.f17.ombre.soleil-pole", { h: nombreF17(p.soleil.hauteur, 1) }) : t("planche.f17.ombre.soleil-valeur", { az: nombreF17(p.soleil.azimut, 1), h: nombreF17(p.soleil.hauteur, 1) })}
       </Ligne>
       {p.commande}
       {p.refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-ombre-refus>{p.refus}</p>}
       {p.resultat && (
         <>
-          <Ligne libelle={t("planche.f17.ombre.groupe")} attribut="data-planche-ombre-groupe">{p.resultat.nom}</Ligne>
+          <Ligne libelle={t("planche.f17.ombre.groupe")} attribut="data-planche-ombre-groupe"><span translate="no">{p.resultat.nom}</span></Ligne>
           <Ligne libelle={t("planche.f17.ombre.aire")} attribut="data-planche-ombre-aire">{t("planche.f17.heures.m2", { n: nombreF17(p.resultat.aire, 2) })}</Ligne>
           <Ligne libelle={t("planche.f17.ombre.part")} attribut="data-planche-ombre-part">{pourcentF17(p.resultat.part)}</Ligne>
           <Ligne libelle={t("planche.f17.ombre.balise")}>{p.resultat.balise}</Ligne>
@@ -465,7 +539,8 @@ export function SectionCapturerOmbre(p: {
       )}
       <p className="planche-f17-hypotheses" data-planche-ombre-hypotheses>{t("planche.f17.ombre.hypotheses")}</p>
       <p className="inspecteur-aide">{t("planche.f17.ombre.note")}</p>
-    </div>
+      </div>
+    </SectionF17>
   );
 }
 
@@ -480,6 +555,8 @@ export interface LigneSerieOmbres {
 
 /** Section « Série d'ombres » : De / À / Pas de la journée des Ombres, commande, un groupe par heure. */
 export function SectionSerieOmbres(p: {
+  /** L'Emplacement est défini ; sinon le résumé dit « Position requise ». */
+  readonly position: boolean;
   readonly de: number;
   readonly a: number;
   readonly pas: number;
@@ -493,8 +570,9 @@ export function SectionSerieOmbres(p: {
 }) {
   const { de, a, pas } = p;
   return (
-    <div className="planche-f17" data-planche-serie-ombres>
-      <h4>{t("planche.f17.serie-ombres.section")}</h4>
+    <SectionF17 nom="serie-ombres" titre={t("planche.f17.serie-ombres.section")} position={p.position} refus={p.refus} resultat={p.lignes}
+      resume={t(p.nombre === 1 ? "planche.section.serie-ombres.un" : "planche.section.serie-ombres", { n: String(p.nombre), quoi: t(p.face ? "planche.section.face-choisie-min" : "planche.section.face-aucune") })}>
+      <div className="planche-f17" data-planche-serie-ombres>
       <div className="planche-f17-heures">
         <label>
           {t("planche.f17.etude.de")}
@@ -529,7 +607,7 @@ export function SectionSerieOmbres(p: {
           <tbody>
             {p.lignes.map((l, i) => (
               <tr key={l.heure} data-planche-serie-ombres-ligne={l.nom ? "groupe" : "sans"}>
-                <td>{l.nom ? <><span className="planche-f17-pastille" style={{ background: PALETTE_ANALYSE[i % PALETTE_ANALYSE.length] }} />{l.nom}</> : t("planche.f17.serie-ombres.aucun-groupe", { h: texteHeureEtude(l.heure) })}</td>
+                <td>{l.nom ? <><span className="planche-f17-pastille" style={{ background: PALETTE_ANALYSE[i % PALETTE_ANALYSE.length] }} /><span translate="no">{l.nom}</span></> : t("planche.f17.serie-ombres.aucun-groupe", { h: texteHeureEtude(l.heure) })}</td>
                 <td><b>{l.aire === null ? "—" : t("planche.f17.heures.m2", { n: nombreF17(l.aire, 2) })}</b></td>
                 <td>{l.part !== null ? pourcentF17(l.part) : l.motif ? t(`planche.f17.serie-ombres.motif.${l.motif}`) : "—"}</td>
               </tr>
@@ -539,12 +617,15 @@ export function SectionSerieOmbres(p: {
       )}
       <p className="inspecteur-aide">{t("planche.f17.serie-ombres.note")}</p>
       <Ligne libelle={t("planche.f17.heures.conformite")}>{t("planche.f17.heures.conformite-valeur")}</Ligne>
-    </div>
+      </div>
+    </SectionF17>
   );
 }
 
 /** Section « Ombres cumulées » : faces, grille et période du socle 0, calcul hors du fil annulable, valeurs par face. */
 export function SectionOmbresCumulees(p: {
+  /** L'Emplacement est défini ; sinon le résumé dit « Position requise ». */
+  readonly position: boolean;
   readonly annee: number;
   readonly faces: readonly string[];
   readonly pas: number;
@@ -565,10 +646,10 @@ export function SectionOmbresCumulees(p: {
 }) {
   const r = p.resultat;
   const jours = r ? r.ensoleillement.jours : 0;
-  const locale = LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR";
   return (
-    <div className="planche-f17" data-planche-ombres-cumulees>
-      <h4>{t("planche.f17.cumul.section")}</h4>
+    <SectionF17 nom="ombres-cumulees" titre={t("planche.f17.cumul.section")} position={p.position} refus={p.refus} resultat={r}
+      resume={resumeCalcul(p.faces.length, p.avancement !== null, r ? r.faces.length : null)}>
+      <div className="planche-f17" data-planche-ombres-cumulees>
       <Ligne libelle={t("planche.f17.heures.faces")} attribut="data-planche-cumul-faces">
         {p.faces.length === 0 ? t("planche.f17.heures.faces-aucune") : t("planche.f17.heures.faces-valeur", { n: String(p.faces.length), noms: p.faces.slice(0, 3).join(", ") + (p.faces.length > 3 ? "…" : "") })}
       </Ligne>
@@ -579,7 +660,7 @@ export function SectionOmbresCumulees(p: {
         </button>
       </div>
       <Ligne libelle={t("planche.f17.heures.points")} attribut="data-planche-cumul-points">
-        {t("planche.f17.heures.points-valeur", { n: p.points === null ? "—" : p.points.toLocaleString(locale), max: MAX_POINTS_ANALYSE.toLocaleString(locale) })}
+        {t("planche.f17.heures.points-valeur", { n: p.points === null ? "—" : p.points.toLocaleString(NOMBRES), max: MAX_POINTS_ANALYSE.toLocaleString(NOMBRES) })}
       </Ligne>
       <span className="planche-f17-sous-titre">{t(p.legale ? "planche.f17.heures.periode-legale" : "planche.f17.heures.periode-solaire")}</span>
       <ChampsPeriode annee={p.annee} periode={p.periode} onPeriode={p.onPeriode} prefixe="cumul" />
@@ -630,7 +711,8 @@ export function SectionOmbresCumulees(p: {
         </>
       )}
       <p className="inspecteur-aide">{t("planche.f17.cumul.note")}</p>
-    </div>
+      </div>
+    </SectionF17>
   );
 }
 
@@ -640,6 +722,8 @@ export type CarteOmbreVoisins = "ajoutee" | "avant" | "apres";
 
 /** Section « Ombre sur les voisins » du panneau Ombres (maquettes validées le 5 décembre 2026, n° 103). */
 export function SectionOmbreVoisins(p: {
+  /** L'Emplacement est défini ; sinon le résumé dit « Position requise ». */
+  readonly position: boolean;
   readonly voisins: string | null;
   readonly projet: string | null;
   readonly onPrendreVoisins: () => void;
@@ -681,11 +765,11 @@ export function SectionOmbreVoisins(p: {
   const k = Math.max(0, Math.min(p.onglet, (r?.periodes.length ?? 1) - 1));
   const per = r?.periodes[k];
   const hj = (v: number) => (per && per.jours > 0 ? v / per.jours : 0);
-  const loc = LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR";
   const m2 = (v: number) => t("planche.f17.heures.m2", { n: nombreF17(v, v > 0 && v < 10 ? 1 : 0) });
   return (
-    <div className="planche-f17" data-planche-ombre-voisins>
-      <h4>{t("planche.f17.voisins.section")}</h4>
+    <SectionF17 nom="ombre-voisins" titre={t("planche.f17.voisins.section")} position={p.position} refus={r ? p.refusSeuil : p.refus} resultat={r}
+      resume={p.avancement ? t("planche.section.calcul-en-cours") : r ? t("planche.section.calcule", { quoi: compte("faces", per?.faces.length ?? 0) }) : t("planche.section.non-calcule", { quoi: p.voisins ?? t("planche.section.voisin-aucun") })}>
+      <div className="planche-f17" data-planche-ombre-voisins>
       {!r || !per ? (
         <>
           <Ligne libelle={t("planche.f17.voisins.voisins")} attribut="data-planche-voisins-voisins">{p.voisins ?? t("planche.f17.voisins.voisins-aucun")}</Ligne>
@@ -705,7 +789,7 @@ export function SectionOmbreVoisins(p: {
             </button>
           </div>
           <Ligne libelle={t("planche.f17.heures.points")} attribut="data-planche-voisins-points">
-            {t("planche.f17.heures.points-valeur", { n: p.points === null ? "—" : p.points.toLocaleString(loc), max: MAX_POINTS_ANALYSE.toLocaleString(loc) })}
+            {t("planche.f17.heures.points-valeur", { n: p.points === null ? "—" : p.points.toLocaleString(NOMBRES), max: MAX_POINTS_ANALYSE.toLocaleString(NOMBRES) })}
           </Ligne>
           <span className="planche-f17-sous-titre">{t("planche.f17.voisins.dates")}</span>
           <div className="planche-f17-dates">
@@ -752,7 +836,7 @@ export function SectionOmbreVoisins(p: {
             </label>
           </div>
           <Ligne libelle={t("planche.f17.voisins.instants", { n: String(p.dates.length) })} attribut="data-planche-voisins-instants">
-            {p.instants === null ? "—" : t("planche.f17.voisins.instants-valeur", { n: p.instants.toLocaleString(loc), max: MAX_INSTANTS_ANALYSE.toLocaleString(loc) })}
+            {p.instants === null ? "—" : t("planche.f17.voisins.instants-valeur", { n: p.instants.toLocaleString(NOMBRES), max: MAX_INSTANTS_ANALYSE.toLocaleString(NOMBRES) })}
           </Ligne>
           {p.calculer}
           {p.avancement && (
@@ -763,7 +847,7 @@ export function SectionOmbreVoisins(p: {
             </div>
           )}
           {p.refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-voisins-refus>{p.refus}</p>}
-          <p className="inspecteur-aide">{t("planche.f17.voisins.note", { points: MAX_POINTS_ANALYSE.toLocaleString(loc), instants: MAX_INSTANTS_ANALYSE.toLocaleString(loc) })}</p>
+          <p className="inspecteur-aide">{t("planche.f17.voisins.note", { points: MAX_POINTS_ANALYSE.toLocaleString(NOMBRES), instants: MAX_INSTANTS_ANALYSE.toLocaleString(NOMBRES) })}</p>
         </>
       ) : (
         <>
@@ -847,13 +931,14 @@ export function SectionOmbreVoisins(p: {
           <p className="inspecteur-aide">{t("planche.f17.voisins.note-seuil")}</p>
         </>
       )}
-    </div>
+      </div>
+    </SectionF17>
   );
 }
 
 // ——————————————————————————————————————————————————————————— F17, lot 6 : irradiation (maquettes f17-lot6a à 6c, n° 104)
 
-const kilo = (n: number): string => Math.round(n).toLocaleString(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR");
+const kilo = (n: number): string => Math.round(n).toLocaleString(NOMBRES);
 const coordonnee = (v: number, pos: string, neg: string): string => `${nombreF17(Math.abs(v), 2)} ${v >= 0 ? pos : neg}`;
 
 /** Fichier météo lu (son nom et ce que dit son en-tête), tel que la section le montre. */
@@ -864,6 +949,8 @@ export interface MeteoAffichee {
 }
 
 export function SectionIrradiation(p: {
+  /** L'Emplacement est défini ; sinon le résumé dit « Position requise ». */
+  readonly position: boolean;
   readonly annee: number;
   readonly lire: ReactNode;
   readonly meteo: MeteoAffichee | null;
@@ -896,8 +983,9 @@ export function SectionIrradiation(p: {
   const m = p.meteo;
   const admis = Number(p.ecartMax.replace(",", "."));
   return (
-    <div className="planche-f17" data-planche-irradiation>
-      <h4>{t("planche.f17.irradiation.section")}</h4>
+    <SectionF17 nom="irradiation" titre={t("planche.f17.irradiation.section")} position={p.position} refus={p.refus ? t("planche.section.irradiation.refusee") : null} resultat={r}
+      resume={t(p.avancement ? "planche.section.calcul-en-cours" : r ? "planche.section.irradiation.calculee" : m ? "planche.section.irradiation.fichier" : "planche.section.irradiation.sans-meteo")}>
+      <div className="planche-f17" data-planche-irradiation>
       {!r ? (
         <>
           {p.lire}
@@ -911,7 +999,7 @@ export function SectionIrradiation(p: {
             </>
           ) : (
             <>
-              <Ligne libelle={t("planche.f17.irradiation.fichier")} attribut="data-planche-irradiation-fichier">{m.nom}</Ligne>
+              <Ligne libelle={t("planche.f17.irradiation.fichier")} attribut="data-planche-irradiation-fichier"><span translate="no">{m.nom}</span></Ligne>
               <Ligne libelle={t("planche.f17.irradiation.lieu")} attribut="data-planche-irradiation-lieu">{[m.lieu.nom, m.lieu.region, m.lieu.pays].filter(Boolean).join(", ") || "—"}</Ligne>
               <Ligne libelle={t("planche.f17.irradiation.coordonnees")}>{`${coordonnee(m.lieu.latitude, "N", "S")} ; ${coordonnee(m.lieu.longitude, "E", LANGUE_INTERFACE === "en" ? "W" : "O")}`}</Ligne>
               <Ligne libelle={t("planche.f17.irradiation.fuseau")}>{t("planche.f17.irradiation.fuseau-valeur", { f: `${m.lieu.fuseau >= 0 ? "+" : "−"}${nombreF17(Math.abs(m.lieu.fuseau), m.lieu.fuseau % 1 === 0 ? 0 : 1)}`, alt: Number.isFinite(m.lieu.altitude) ? `${nombreF17(m.lieu.altitude)} m` : "—" })}</Ligne>
@@ -1034,6 +1122,7 @@ export function SectionIrradiation(p: {
           <button type="button" onClick={p.onEffacer} data-planche-irradiation-effacer>{t("planche.f17.heures.effacer")}</button>
         </>
       )}
-    </div>
+      </div>
+    </SectionF17>
   );
 }

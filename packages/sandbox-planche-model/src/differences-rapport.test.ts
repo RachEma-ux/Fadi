@@ -176,6 +176,25 @@ describe("rapport par segments : identique à l'ancien calcul", () => {
   });
 });
 
+describe("familles d'annotations : le calcul par segments lit les mêmes que le calcul complet", () => {
+  it("une entrée ajoutée dans chaque famille est vue par les deux calculs, et par la référence", () => {
+    const { enregistrements, uniques } = differencesPourTest.familles;
+    const base = modifierAnnotations(ajouterSegment(modeleVide(), v3(0, 0, 0), v3(1, 0, 0)).modele, (a, id) => { const i = id("g"); (a.guides as Record<string, unknown>)[i] = { id: i }; }).modele;
+    const toutes: Record<string, unknown> = {};
+    for (const n of enregistrements) toutes[n] = { [`id-${n}`]: { n } };
+    for (const n of uniques) toutes[n] = { valeur: n };
+    // Famille inconnue des deux listes : si `aplatir` la lisait, le calcul complet la verrait et pas l'autre.
+    const avec = { ...base, annotations: { ...base.annotations!, ...toutes, imagesVariation: { "id-imagesVariation": { n: 1 } } } } as unknown as Modele;
+    const attendu = differencesReference(base, avec);
+    expect(differencesPourTest.completes(base, avec)).toEqual(attendu);
+    expect(differencesPourTest.parSegments(base, avec)).toEqual(attendu);
+    expect(new Set(attendu.crees)).toEqual(new Set([...enregistrements.map((n) => `id-${n}`), ...uniques]));
+    // La liste de la référence (ancien calcul recopié) ne lit pas d'autre famille que celles rangées.
+    const plein = { ...avec, annotations: Object.fromEntries(Object.keys(avec.annotations!).map((k) => [k, (avec.annotations as unknown as Record<string, unknown>)[k]])) } as unknown as Modele;
+    expect([...aplatirReference(plein).keys()].filter((id) => id.startsWith("id-") || uniques.includes(id as never)).sort()).toEqual([...enregistrements.map((n) => `id-${n}`), ...uniques].sort());
+  });
+});
+
 describe("empreinte d'un mur : les murs sans contact d'axe n'y changent rien", () => {
   const mur = (id: string, a: [number, number], b: [number, number], epaisseur = 0.2): MurLu & { id: Id } =>
     ({ id: id as Id, axe: [v3(a[0], a[1], 0), v3(b[0], b[1], 0)], ferme: false, epaisseur, hauteur: 2.5, reference: "axe" });

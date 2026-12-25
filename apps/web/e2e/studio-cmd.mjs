@@ -19,6 +19,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 import { inscrire, inscrireDansLaPage } from "./lib-inscription.mjs";
+import { nommeRevision } from "./lib-nom-revision.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 let echecs = 0;
@@ -152,7 +153,7 @@ try {
   const vue = page.locator("[data-studio-vue3d]");
   await vue.waitFor();
   await page.waitForFunction((r) => document.querySelector("[data-studio-vue3d]")?.getAttribute("data-studio-source-revision") === r, et.revision.id);
-  check("EX-051 : la vue 3D affiche le sourceRevisionId serveur de son résultat (texte visible)", (await vue.locator("[data-studio-source-revision-texte]").textContent()) === et.revision.id.slice(-8));
+  check("EX-051 : la vue 3D affiche le sourceRevisionId serveur de son résultat (texte visible)", await nommeRevision(vue.locator("[data-studio-source-revision-texte]"), et.revision.id));
   // Geste : rectangle saisi au panneau puis « Ajouter au dessin », puis enregistrement (Ctrl+S).
   const barre = page.locator('[role="toolbar"][aria-label="Outils de dessin"], [role="toolbar"][data-studio-actions-espace]');
   const bouton = barre.locator(':is(button,a)[aria-label="Rectangle"]').first();
@@ -171,7 +172,7 @@ try {
   await page.waitForFunction((r) => { const v = document.querySelector("[data-studio-vue3d]"); return v?.getAttribute("data-studio-source-revision") === r && v?.getAttribute("data-studio-etat-derive") === "a-jour"; }, head);
   const libelle = await vue.locator("[data-studio-etat-derive-libelle]").textContent();
   check("EX-016 / INV-006 : après l'enregistrement, la vue 3D est « À jour pour la révision » de la nouvelle tête, sans données périmées",
-    head !== et.revision.id && libelle === `À jour pour la révision ${head.slice(-8)}` && (await vue.getAttribute("data-studio-domaines-perimes")) === "", libelle ?? "");
+    head !== et.revision.id && (await nommeRevision(vue.locator("[data-studio-etat-derive-libelle]"), head, "À jour pour la révision ")) && (await vue.getAttribute("data-studio-domaines-perimes")) === "", libelle ?? "");
   const barreRevision = await page.locator("[data-studio-revision-affichee]").getAttribute("data-studio-revision-affichee");
   check("INV-002 : même révision serveur affichée par la planche 2D (barre d'état) et par la vue 3D", barreRevision === head && (await vue.getAttribute("data-studio-source-revision")) === head, `${barreRevision} / ${head}`);
   const trace = await page.evaluate(() => globalThis.__fadiTraceGeste?.entrees() ?? []);

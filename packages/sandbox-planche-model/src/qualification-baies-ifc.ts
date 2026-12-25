@@ -18,6 +18,8 @@ export interface BaieLueIfc {
   readonly hauteur: number | null;
   readonly lien: LienBaieIfc | null;
   readonly motif: string | null;
+  /** (LOD-V) Le vide est percé dans le corps du mur ; absent = non attesté. */
+  readonly percee?: true;
 }
 
 /** Pose de la baie et de son mur au moment de l'import : le lien et les cotes ne valent que pour elle. */

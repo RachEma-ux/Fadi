@@ -13,7 +13,7 @@
  *
  * Indépendant de React et de la vue ; la prise WebSocket, `fetch` et les minuteries sont injectables (tests).
  */
-import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, entreesTouchees, operationsAnnulees, renumeroterModele, reporterOperation, suivreSiteImporte, type DeltaPlanche, type GenreReservation, type Modele, type ReservationSession } from "@parcours/sandbox-planche-model";
+import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, modelePartage, positionPartagee, type PositionAnnoncee, entreesTouchees, lireQualiteAltitude, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, suivreSiteImporte, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
 
 export type DroitDessin = "dessine" | "lecture";
 
@@ -64,18 +64,55 @@ export interface OperationSession {
   readonly creeLe?: string;
 }
 
+/** ±0,00 de l'hôte à l'ouverture, figé pour la session : altitude (`null` = non évaluée), système vertical, statut. */
+export interface ZeroSession extends QualiteAltitude {
+  readonly altitude: number | null;
+}
+
+/** ±0,00 lu d'une session ; `null` = non transmis (session plus ancienne) ou illisible, jamais 0. */
+export function lireZeroSession(v: unknown): ZeroSession | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { altitude } = v as Record<string, unknown>;
+  if (altitude !== null && !(typeof altitude === "number" && Number.isFinite(altitude))) return null;
+  const { systemeVertical, statut } = v as Record<string, unknown>;
+  const qualite = altitude === null ? null : lireQualiteAltitude({ systemeVertical, statut });
+  return { altitude, systemeVertical: qualite?.systemeVertical ?? "", statut: qualite?.statut ?? null };
+}
+
+/** Motif de la lecture seule du ±0,00 : même valeur pour tous, non évaluée à l'ouverture, ou non transmise. */
+export const cleZeroSession = (z: ZeroSession | null, invite: boolean) =>
+  z === null ? "planche.l5.zero.session.non-transmis" as const : z.altitude === null ? "planche.l5.zero.session.non-evalue" as const : invite ? "planche.l5.zero.session.invite" as const : "planche.l5.zero.session" as const;
+
+/** Invité : dans la session sans en être l'hôte ; un compte pas encore connu n'est pas pris pour l'hôte. */
+export const estInvite = (s: Pick<SessionEnCours, "moi" | "session"> | null): boolean => s !== null && s.moi !== s.session.hoteId;
+
+/** ±0,00 envoyé à l'ouverture : sans altitude, ni système ni statut (un ancien index peut en garder un seul). */
+export const zeroAEnvoyer = (altitude: number | null, qualite: { readonly systemeVertical: string; readonly statut: ZeroSession["statut"] } | null | undefined): ZeroSession =>
+  altitude === null ? { altitude, systemeVertical: "", statut: null } : { altitude, systemeVertical: qualite?.systemeVertical ?? "", statut: qualite?.statut ?? null };
+
+/** En session, le ±0,00 est figé : une opération (import IFC, fiche de calage) ne pose pas un autre système vertical au point de base. */
+export function systemeVerticalFige(avant: Modele, apres: Modele): { readonly modele: Modele; readonly ecarte: boolean } {
+  const fige = avant.annotations?.reglages?.pointDeBase?.systemeVertical ?? "";
+  const point = apres.annotations?.reglages?.pointDeBase;
+  if (!point || (point.systemeVertical ?? "") === fige) return { modele: apres, ecarte: false };
+  const { systemeVertical: _ecarte, ...reste } = point;
+  return { ecarte: true, modele: modifierAnnotations(apres, (a) => { a.reglages = { ...a.reglages!, pointDeBase: { ...reste, ...(fige ? { systemeVertical: fige } : {}) } }; }).modele };
+}
+
 /** Session où l'on est (état d'interface de la Planche). */
 export interface SessionEnCours {
   readonly projet: ProjetDessin;
   readonly session: FicheSessionDessin;
   readonly participants: readonly (ParticipantDessin & { readonly connecte: boolean })[];
-  /** Son propre compte (annoncé par le canal) ; `null` tant que le canal ne l'a pas dit. */
+  /** Son propre compte, rendu à l'entrée puis confirmé par le canal ; `null` avec un serveur plus ancien, avant le canal. */
   readonly moi: string | null;
   readonly droit: DroitDessin;
   readonly canal: EtatCanal;
   readonly membres: readonly MembreProjet[] | null;
   /** Planche de ce navigateur qui suit la session : en ouvrir une autre quitte la session. */
   readonly plancheLocale: string;
+  /** ±0,00 transmis à l'ouverture ; `null` = non transmis. */
+  readonly zero: ZeroSession | null;
 }
 
 export interface ProjetDessin { readonly id: string; readonly nom: string; readonly ecrit: boolean; readonly proprietaire: boolean }
@@ -214,12 +251,14 @@ export class ApiSessionsDessin {
     return { genre: "ok", valeur: { actif: r.valeur.actif !== false, sessions: r.valeur.sessions ?? [], closes: r.valeur.closes ?? [], sansHote: r.valeur.sansHote ?? [] } };
   }
 
-  ouvrir(projet: string, c: { plancheId: string; nom: string; modele: Modele; requestId: string }) {
-    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[] }>(this.appel, adresseSessions(projet), { method: "POST", body: JSON.stringify(c) });
+  ouvrir(projet: string, c: { plancheId: string; nom: string; modele: Modele; requestId: string; zero: ZeroSession }) {
+    // L'annonce que l'hôte a sous les yeux part avec le dessin : sans elle, le serveur ne garde aucune position.
+    const position = positionPartagee(c.modele);
+    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[] }>(this.appel, adresseSessions(projet), { method: "POST", body: JSON.stringify({ ...c, modele: modelePartage(c.modele, position), position }) });
   }
 
   lire(projet: string, id: string, depuis?: number) {
-    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[]; droit: DroitDessin; modeleBase?: unknown; operations: OperationSession[]; reservations?: unknown }>(
+    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[]; droit: DroitDessin; moi?: string; modeleBase?: unknown; zero?: unknown; position?: unknown; operations: OperationSession[]; reservations?: unknown }>(
       this.appel, `${adresseSession(projet, id)}${depuis !== undefined ? `?depuis=${depuis}` : ""}`);
   }
 
@@ -298,6 +337,8 @@ export class SuiviSession {
     base: Modele,
     operations: readonly OperationSession[],
     private readonly rappels: RappelsSuivi,
+    /** Position annoncée à l'ouverture ; `null` = non partagée, même posée depuis. */
+    readonly position: PositionAnnoncee,
   ) {
     this.modeles = [base];
     this.ajouter(operations);
@@ -318,7 +359,8 @@ export class SuiviSession {
   /** Une opération faite ici (dessin avant → après) : part dès que les précédentes sont enregistrées. */
   operer(libelle: string, avant: Modele, apres: Modele): void {
     if (this.arrete || avant === apres) return;
-    this.file.push({ libelle, requestId: nouvelIdRequete("op"), local: { avant, apres } });
+    // Seul le dessin transmis voyage : ce qui est réservé à l'hôte ne part pas (le serveur le retire aussi).
+    this.file.push({ libelle, requestId: nouvelIdRequete("op"), local: { avant: modelePartage(avant, this.position), apres: modelePartage(apres, this.position) } });
     this.rappels.etat();
     void this.vider();
   }
@@ -346,8 +388,8 @@ export class SuiviSession {
 
   /** Même circuit F19 et aucun rebase pour une proposition examinée à un numéro précis. */
   async accepterProposition(propositionAgent:{planche:string;id:string;empreinte:string;resultatScript?:string},avant:Modele,apres:Modele,libelle:string):Promise<boolean>{
-    if(this.arrete||this.file.length||this.enRoute||differencePlanche(this.dessin,avant))return false;
-    const delta=differencePlanche(avant,apres);if(!delta)return false;
+    if(this.arrete||this.file.length||this.enRoute||differencePlanche(this.dessin,modelePartage(avant,this.position)))return false;
+    const delta=differencePlanche(modelePartage(avant,this.position),modelePartage(apres,this.position));if(!delta)return false;
     this.enRoute=true;
     try{
       const r=await this.api.operation(this.projet,this.id,{baseSeq:this.seq,delta,libelle,requestId:nouvelIdRequete("agent"),propositionAgent});

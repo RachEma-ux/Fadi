@@ -1,3 +1,4 @@
+import { sansRapport } from "./noyau-interne.js";
 import { signerGroupeMur } from "./provenance-mur.js";
 /**
  * Murs à épaisseur de la Planche (cas 4 du catalogue des extensions, étape 4 : D4-F5-003). Pur : ni React, ni DOM.
@@ -25,7 +26,7 @@ export const REFERENCES_MUR: readonly ReferenceMur[] = ["axe", "interieur", "ext
 const EPS = 1e-6;
 const COS_AIGU = Math.cos((10 * Math.PI) / 180);
 
-export type JonctionMur = "angle" | "te" | "croix" | "noeud" | "couches" | "aigu" | "voisin-modifie";
+export type JonctionMur = "angle" | "te" | "croix" | "noeud" | "couches" | "aigu" | "voisin-modifie" | "voisin-verrouille";
 export type ErreurMur = "axe" | "epaisseur" | "hauteur" | "couches" | "aigu" | "absent";
 
 export interface ParametresMur {
@@ -47,6 +48,37 @@ export function couchesValides(couches: readonly CoucheMur[] | undefined, epaiss
   if (couches.length < 1 || couches.length > COUCHES_MUR_MAX) return false;
   if (!couches.every((c) => Number.isFinite(c.epaisseur) && c.epaisseur > 0 && (c.nom === null || (typeof c.nom === "string" && c.nom.length > 0 && c.nom.length <= 60)) && (c.materiau === undefined || (typeof c.materiau === "string" && c.materiau.length > 0 && c.materiau.length <= 40)))) return false;
   return Math.abs(couches.reduce((t, c) => t + c.epaisseur, 0) - epaisseur) <= 1e-6;
+}
+
+/** Refus commun : le mur est verrouillé, par lui-même ou par sa balise ; `mur` est celui qu'il faut nommer. */
+export interface RefusMurVerrouille {
+  readonly ok: false;
+  readonly erreur: "mur-verrouille";
+  readonly mur: Id;
+}
+
+/** Ce qui verrouille un mur : lui-même (`objet`), sa balise (son nom), ou les deux ; une de ses couches compte comme lui. */
+export function verrouMur(m: Modele, w: Pick<Mur, "occurrence">): { readonly objet: boolean; readonly balise: string | null } | null {
+  const o = m.racine.occurrences[w.occurrence];
+  if (!o) return null;
+  const couches = Object.values(m.definitions[o.definition]?.contenu.occurrences ?? {});
+  const objet = !!o.verrouille || couches.some((c) => c.verrouille);
+  const balise = [o, ...couches].map((x) => (x.balise ? m.annotations?.balises?.[x.balise] : undefined)).find((b) => b?.verrouillee)?.nom ?? null;
+  return objet || balise !== null ? { objet, balise } : null;
+}
+
+export const refusMurVerrouille = (mur: Id): RefusMurVerrouille => ({ ok: false, erreur: "mur-verrouille", mur });
+
+/** Phrase affichée pour un mur verrouillé resté tel quel : lequel, et pourquoi ; `null` s'il n'est pas verrouillé. */
+export function texteMurVerrouille(m: Modele, id: Id): string | null {
+  const w = m.annotations?.murs?.[id];
+  const v = w ? verrouMur(m, w) : null;
+  if (!w || !v) return null;
+  const nom = m.racine.occurrences[w.occurrence]?.nom || id;
+  if (v.objet && v.balise !== null) return `Le mur « ${nom} » reste tel quel : il est verrouillé, et sa balise « ${v.balise} » aussi. Déverrouillez les deux (Info entité et panneau Balises) pour le modifier.`;
+  return v.balise === null
+    ? `Le mur « ${nom} » reste tel quel : il est verrouillé. Déverrouillez-le (Info entité ou menu contextuel) pour le modifier.`
+    : `Le mur « ${nom} » reste tel quel : sa balise « ${v.balise} » est verrouillée. Déverrouillez-la (panneau Balises) pour le modifier.`;
 }
 
 type P2 = { readonly x: number; readonly y: number };
@@ -379,7 +411,7 @@ export function signatureGroupe(m: Modele, occurrence: Id): string | null {
 }
 
 /** Signature sans la transformation de l'occurrence : ce qui reste quand un mur a seulement été déplacé ou tourné. */
-const sansTransformation = (signature: string): string => signature.replace(/\|T[^|]*\|/, "|T|");
+export const sansTransformation = (signature: string): string => signature.replace(/\|T[^|]*\|/, "|T|");
 
 /** Murs du document dont le groupe existe encore (un groupe effacé efface le mur). */
 export function mursDuModele(m: Modele): Mur[] {
@@ -396,7 +428,7 @@ export const formeSignee = (signature: string): string => geometrieSeule(sansTra
 export const murIntact = (m: Modele, w: Mur): boolean => signatureGroupe(m, w.occurrence) === w.signature;
 
 /** Signature réduite à la géométrie : matières et verrou retirés, à chaque niveau de groupe (codex PR #582). */
-const geometrieSeule = (signature: string): string => signature.replace(/\|M[^|]*\|V?/g, "|M|");
+export const geometrieSeule = (signature: string): string => signature.replace(/\|M[^|]*\|V?/g, "|M|");
 
 /**
  * La géométrie du groupe du mur est-elle encore celle qui a été posée ? Un mur seulement verrouillé ou peint garde ses
@@ -496,8 +528,8 @@ function percerBaie(m: Modele, occ: Id, w: Pick<Mur, "axe" | "ferme" | "epaisseu
   try {
     const auPied = z0 <= zp + 1e-6;
     r = auPied
-      ? ajouterSegments(m, [[pt(seg.s0, g, zp), pt(seg.s0, d, zp)], [pt(seg.s1, g, zp), pt(seg.s1, d, zp)]], o).modele
-      : ajouterSegments(m, [[pt(seg.s0, g, z0), pt(seg.s1, g, z0)], [pt(seg.s1, g, z0), pt(seg.s1, g, z1)], [pt(seg.s1, g, z1), pt(seg.s0, g, z1)], [pt(seg.s0, g, z1), pt(seg.s0, g, z0)]], o).modele;
+      ? sansRapport(() => ajouterSegments(m, [[pt(seg.s0, g, zp), pt(seg.s0, d, zp)], [pt(seg.s1, g, zp), pt(seg.s1, d, zp)]], o)).modele
+      : sansRapport(() => ajouterSegments(m, [[pt(seg.s0, g, z0), pt(seg.s1, g, z0)], [pt(seg.s1, g, z0), pt(seg.s1, g, z1)], [pt(seg.s1, g, z1), pt(seg.s0, g, z1)], [pt(seg.s0, g, z1), pt(seg.s0, g, z0)]], o)).modele;
     const c = contexte(r, occ);
     const face = Object.values(c.faces).find((f) => {
       const pts = f.exterieur.map((s) => local(c.sommets[s]!.position));
@@ -505,7 +537,7 @@ function percerBaie(m: Modele, occ: Id, w: Pick<Mur, "axe" | "ferme" | "epaisseu
       return auPied ? Math.abs(f.normale.z) > 0.9 && pts.every((p) => Math.abs(p.z - zp) < 1e-6) : Math.abs(f.normale.z) < 1e-6 && pts.every((p) => Math.abs(p.off - g) < 1e-6 && dans(p.z, z0, z1));
     });
     if (!face) return null;
-    r = pousserTirer(r, face.id, auPied ? -(z1 - zp) : -(g - d), o).modele;
+    r = sansRapport(() => pousserTirer(r, face.id, auPied ? -(z1 - zp) : -(g - d), o)).modele;
   } catch {
     return null;
   }
@@ -515,11 +547,11 @@ function percerBaie(m: Modele, occ: Id, w: Pick<Mur, "axe" | "ferme" | "epaisseu
 
 /** Trace des boucles dans un groupe vide (créé dans `parent`, sinon à la racine) et extrude chaque face de la hauteur. */
 function extruder(m: Modele, boucles: readonly (readonly Vec3[])[], anneau: boolean, hauteur: number, nom: string, parent?: Id): { modele: Modele; occurrence: Id } {
-  const g = grouperVide(m, { nom, provenanceMetre: "mur", ...(parent ? { dans: parent } : {}) });
+  const g = sansRapport(() => grouperVide(m, { nom, provenanceMetre: "mur", ...(parent ? { dans: parent } : {}) }));
   let modele = g.modele;
   const occ = g.occurrence;
   // Segments de chaque boucle, dans le groupe : les faces (et le trou d'un mur fermé) naissent de la fermeture.
-  for (const b of boucles) for (let i = 0; i < b.length; i++) modele = ajouterSegment(modele, b[i]!, b[(i + 1) % b.length]!, { dans: occ }).modele;
+  for (const b of boucles) for (let i = 0; i < b.length; i++) modele = sansRapport(() => ajouterSegment(modele, b[i]!, b[(i + 1) % b.length]!, { dans: occ })).modele;
   const contenu = () => contexte(modele, occ);
   let faces = Object.values(contenu().faces);
   if (anneau) {
@@ -527,13 +559,13 @@ function extruder(m: Modele, boucles: readonly (readonly Vec3[])[], anneau: bool
     const a = faces.find((f) => f.trous.length > 0) ?? faces[0];
     if (!a) return { modele, occurrence: occ };
     const autres = faces.filter((f) => f.id !== a.id).map((f) => f.id);
-    if (autres.length) modele = effacerEntites(modele, autres, { dans: occ }).modele;
+    if (autres.length) modele = sansRapport(() => effacerEntites(modele, autres, { dans: occ })).modele;
     faces = [contenu().faces[a.id]!];
   }
   for (const f0 of faces) {
     const f = contenu().faces[f0.id];
     if (!f) continue;
-    modele = pousserTirer(modele, f.id, (f.normale.z >= 0 ? 1 : -1) * hauteur, { dans: occ }).modele;
+    modele = sansRapport(() => pousserTirer(modele, f.id, (f.normale.z >= 0 ? 1 : -1) * hauteur, { dans: occ })).modele;
   }
   return { modele, occurrence: occ };
 }
@@ -544,7 +576,7 @@ function extruder(m: Modele, boucles: readonly (readonly Vec3[])[], anneau: bool
  */
 function construire(m: Modele, emp: EmpreinteMur, hauteur: number, couches?: readonly CoucheMur[]): { modele: Modele; occurrence: Id; couches: Id[] } {
   if (!couches?.length || emp.couches.length !== couches.length) return { ...extruder(m, emp.boucles, emp.anneau, hauteur, "Mur"), couches: [] };
-  const g = grouperVide(m, { nom: "Mur", provenanceMetre: "mur" });
+  const g = sansRapport(() => grouperVide(m, { nom: "Mur", provenanceMetre: "mur" }));
   let modele = g.modele;
   const ids: Id[] = [];
   for (const [k, c] of couches.entries()) {
@@ -610,8 +642,8 @@ export type ResultatMur = { readonly ok: true; readonly modele: Modele; readonly
 
 /**
  * Pose des murs (un pas d'historique à l'appelant : une seule opération rendue) : chaque tracé devient un mur ; les murs
- * voisins joints en L par leurs extrémités sont régénérés pour l'onglet, sauf s'ils ont été modifiés à la main
- * (jonction signalée « voisin modifié »).
+ * voisins joints en L par leurs extrémités sont régénérés pour l'onglet, sauf s'ils ont été modifiés à la main ou s'ils sont
+ * verrouillés (jonction signalée « voisin modifié » ou « voisin verrouillé »).
  */
 export function poserMurs(m: Modele, traces: readonly (readonly Vec3[])[], p: ParametresMur): ResultatMur {
   const e = validerParametres(p);
@@ -637,7 +669,7 @@ export function poserMurs(m: Modele, traces: readonly (readonly Vec3[])[], p: Pa
     ids.push(idMur);
     toutes.push(...emp.jonctions);
     // Voisins dont l'empreinte change avec le nouveau mur (L, T, nœud), quel que soit l'ordre de tracé : régénérés
-    // s'ils sont intacts, sinon la jonction est signalée « voisin modifié ».
+    // s'ils sont intacts et libres, sinon la jonction est signalée.
     const r = regenererVoisins(modele, existants, idMur);
     modele = r.modele;
     toutes.push(...r.signales);
@@ -659,11 +691,13 @@ export function reconstruireMur(m: Modele, id: Id): Modele | null {
   return typeof r === "string" ? null : r;
 }
 
-type ErreurPignon = "mur-absent" | "mur-modifie" | "mur-niveau" | "mur-sous-toiture" | "mur-baie" | "mur-construction";
+type ErreurPignon = "mur-absent" | "mur-modifie" | "mur-niveau" | "mur-sous-toiture" | "mur-baie" | "mur-construction" | "mur-verrouille";
 
 function reconstruireMurDetail(m: Modele, id: Id, garderOccurrence = false): Modele | ErreurPignon {
   const w = m.annotations?.murs?.[id];
   if (!w) return "mur-absent";
+  // Un mur verrouillé ne change jamais, quelle que soit la commande qui l'atteint.
+  if (verrouMur(m, w)) return "mur-verrouille";
   const voisins = mursDuModele(m).filter((x) => x.id !== id);
   const emp = empreinteMur(w, voisins);
   if (emp.erreur) return "mur-construction";
@@ -680,9 +714,9 @@ function reconstruireMurDetail(m: Modele, id: Id, garderOccurrence = false): Mod
     ancienne.transformation.some((v, i) => Math.abs(v - IDENTITE[i]!) > 1e-9))) return "mur-modifie";
   const ajustement = profil ? construireSousToiture(m, emp, profil, w.couches) : null;
   if (profil && !ajustement) return "mur-sous-toiture";
-  const c = ajustement ?? construire(conserver ? m : effacerEntites(m, [w.occurrence]).modele, emp, w.hauteur, w.couches);
+  const c = ajustement ?? construire(conserver ? m : sansRapport(() => effacerEntites(m, [w.occurrence])).modele, emp, w.hauteur, w.couches);
   let modele = c.modele;
-  if (niveau) modele = rattacherOccurrencesNiveau(modele, [c.occurrence], niveau).modele;
+  if (niveau) modele = sansRapport(() => rattacherOccurrencesNiveau(modele, [c.occurrence], niveau)).modele;
   // Baies : percées dans l'ordre de leur distance, depuis l'altitude de référence du niveau du mur ; mur en couches :
   // percées dans chaque couche, de sa face gauche à sa face droite.
   const base = baseDesBaies(modele, { axe: w.axe, occurrence: c.occurrence }).z;
@@ -702,15 +736,15 @@ function reconstruireMurDetail(m: Modele, id: Id, garderOccurrence = false): Mod
     // Les axes natifs sont dans le repère du dessin et les groupes reconstruits sont à l'identité. Les appels
     // à l'ajustement refusent un mur transformé ; en régénération surveillée la même règle s'applique.
     modele = remplacerContenuDefinition(modele, w.occurrence, contenu).modele;
-    modele = effacerEntites(modele, [c.occurrence]).modele;
+    modele = sansRapport(() => effacerEntites(modele, [c.occurrence])).modele;
     occurrence = w.occurrence;
   } else {
     modele = reprendreAttributs(modele, c.occurrence, ancienne, ancienneDef);
   }
   const signature = signatureGroupe(modele, occurrence) ?? "";
-  return modifierAnnotations(modele, (a) => {
+  return sansRapport(() => modifierAnnotations(modele, (a) => {
     a.murs[id] = { ...w, occurrence, signature };
-  }).modele;
+  })).modele;
 }
 
 /** Murs explicitement liés, jamais déduits d'un nom d'étage ou de son altitude. */
@@ -719,7 +753,7 @@ export function mursLiesToiture(m: Modele, idToiture: Id): readonly Id[] {
 }
 
 /** Ajuste tous les murs ou aucun. Le résultat prend place dans la même transaction native que la toiture. */
-export function ajusterMursSousToiture(m: Modele, idToiture: Id, idsMur: readonly Id[], sousFace: SousFacePourMurs): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: ErreurPignon } {
+export function ajusterMursSousToiture(m: Modele, idToiture: Id, idsMur: readonly Id[], sousFace: SousFacePourMurs): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: ErreurPignon; readonly mur?: Id } {
   const ids = [...new Set(idsMur)];
   if (!ids.length) return { ok: true, modele: m };
   const profil = { toiture: idToiture, niveau: sousFace.niveau, pans: sousFace.pans };
@@ -728,8 +762,9 @@ export function ajusterMursSousToiture(m: Modele, idToiture: Id, idsMur: readonl
     const w = m.annotations?.murs?.[id];
     const o = w && m.racine.occurrences[w.occurrence];
     if (!w || !o) return { ok: false, erreur: "mur-absent" };
+    if (verrouMur(m, w)) return refusMurVerrouille(id);
     if ((o.niveau ?? null) !== sousFace.niveau) return { ok: false, erreur: "mur-niveau" };
-    if (o.verrouille || !murIntact(m, w) || (w.profilToiture && w.profilToiture.toiture !== idToiture)) return { ok: false, erreur: "mur-modifie" };
+    if (!murIntact(m, w) || (w.profilToiture && w.profilToiture.toiture !== idToiture)) return { ok: false, erreur: "mur-modifie" };
   }
   try {
     let modele = modifierAnnotations(m, (a) => {
@@ -754,7 +789,8 @@ export function detacherMursSousToiture(m: Modele, idToiture: Id, idsMur?: reado
   if (ids.some((id) => !lies.includes(id))) return { ok: false, erreur: "mur-absent" };
   for (const id of ids) {
     const w = m.annotations!.murs![id]!;
-    if (!murIntact(m, w) || m.racine.occurrences[w.occurrence]?.verrouille) return { ok: false, erreur: "mur-modifie" };
+    if (verrouMur(m, w)) return refusMurVerrouille(id);
+    if (!murIntact(m, w)) return { ok: false, erreur: "mur-modifie" };
   }
   try {
     let modele = modifierAnnotations(m, (a) => {
@@ -787,7 +823,8 @@ export function reprendreAttributs(m: Modele, occ: Id, ancienne: Occurrence | un
 
 /**
  * Régénère les murs dont l'empreinte change entre l'état `avant` des murs et l'état actuel (nouveau mur posé, mur déplacé) :
- * ceux qui sont intacts sont reconstruits, les autres sont signalés « voisin modifié ». `exclus` : murs déjà traités.
+ * ceux qui sont intacts sont reconstruits ; les autres sont signalés « voisin modifié » ou « voisin verrouillé ». `exclus` :
+ * murs déjà traités.
  */
 export function regenererVoisins(m: Modele, avant: readonly Mur[], ...exclus: readonly Id[]): { readonly modele: Modele; readonly signales: readonly JonctionMur[] } {
   let modele = m;
@@ -799,8 +836,9 @@ export function regenererVoisins(m: Modele, avant: readonly Mur[], ...exclus: re
     const e0 = empreinteMur(ancien, avant.filter((x) => x.id !== w.id));
     const e1 = empreinteMur(w, maintenant.filter((x) => x.id !== w.id));
     if (JSON.stringify([e0.boucles, e0.couches]) === JSON.stringify([e1.boucles, e1.couches])) continue;
-    if (!murIntact(modele, w)) {
-      signales.push("voisin-modifie");
+    const verrou = verrouMur(modele, w);
+    if (verrou || !murIntact(modele, w)) {
+      signales.push(verrou ? "voisin-verrouille" : "voisin-modifie");
       continue;
     }
     modele = regenerer(modele, w.id);
@@ -812,9 +850,10 @@ export function regenererVoisins(m: Modele, avant: readonly Mur[], ...exclus: re
  * (D4-F5-027) Change les couches d'un mur posé (Info entité) : l'épaisseur devient leur somme ; `null` retire les couches
  * et garde l'épaisseur. Le mur et ses voisins sont reconstruits en un pas ; un mur modifié à la main est refusé.
  */
-export function modifierCouchesMur(m: Modele, id: Id, couches: readonly CoucheMur[] | null): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: ErreurMur | "modifie" | "percement" } {
+export function modifierCouchesMur(m: Modele, id: Id, couches: readonly CoucheMur[] | null): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: ErreurMur | "modifie" | "percement" } | RefusMurVerrouille {
   const w = m.annotations?.murs?.[id];
   if (!w || !m.racine.occurrences[w.occurrence]) return { ok: false, erreur: "absent" };
+  if (verrouMur(m, w)) return refusMurVerrouille(id);
   if (!murIntact(m, w)) return { ok: false, erreur: "modifie" };
   const epaisseur = couches ? couches.reduce((t, c) => t + c.epaisseur, 0) : w.epaisseur;
   if (couches && !couchesValides(couches, epaisseur)) return { ok: false, erreur: "couches" };
@@ -829,8 +868,26 @@ export function modifierCouchesMur(m: Modele, id: Id, couches: readonly CoucheMu
   return { ok: true, modele: regenererVoisins(r, avant, id).modele };
 }
 
+/**
+ * Murs verrouillés qu'une opération (`avant` → `apres`) a laissés tels quels alors que leur raccord change : un mur posé,
+ * déplacé, scindé, joint ou d'une autre épaisseur les touche. La disparition d'un voisin ne compte pas.
+ */
+export function mursVerrouillesLaisses(avant: Modele, apres: Modele): Id[] {
+  if (avant.annotations?.murs === apres.annotations?.murs) return [];
+  const anciens = mursDuModele(avant), actuels = mursDuModele(apres), presents = new Set(actuels.map((w) => w.id));
+  return actuels.filter((w) => {
+    const w0 = verrouMur(apres, w) ? anciens.find((x) => x.id === w.id) : undefined;
+    if (!w0 || w0.occurrence !== w.occurrence) return false;
+    const forme = (x: Mur, murs: readonly Mur[]) => {
+      const e = empreinteMur(x, murs.filter((y) => y.id !== x.id && presents.has(y.id)));
+      return JSON.stringify([e.boucles, e.couches]);
+    };
+    return forme(w0, anciens) !== forme(w, actuels);
+  }).map((w) => w.id);
+}
+
 /** Déplacement dans le plan (translation, rotation autour de la verticale) : seul mouvement qu'un mur suit. */
-function deplacementPlan(T: Matrice4): boolean {
+export function deplacementPlan(T: Matrice4): boolean {
   const e = (x: number, y: number) => Math.abs(x - y) <= 1e-9;
   return e(T[2]!, 0) && e(T[6]!, 0) && e(T[8]!, 0) && e(T[9]!, 0) && e(T[10]!, 1) && e(T[0]!, T[5]!) && e(T[1]!, -T[4]!) && e(T[0]! ** 2 + T[4]! ** 2, 1) && e(T[12]!, 0) && e(T[13]!, 0) && e(T[14]!, 0) && e(T[15]!, 1);
 }

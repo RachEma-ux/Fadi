@@ -3,8 +3,8 @@
  * le Studio importe le modèle du Sandbox (frontière AX18). Ce module le réexporte pour les usages de la Planche.
  */
 export {
-  DATES_COURSES, PAS_COURSE_MINUTES, PAS_SILHOUETTE, courseSolaire, dateDuRang, estMasque, hauteurMasque, heureSolaireVraie, jourJulien, positionSoleil, rangDuJour, silhouetteMasques, texteHeure,
+  DATES_COURSES, PAS_COURSE_MINUTES, PAS_SILHOUETTE, auPole, courseSolaire, dateDuRang, estFuseauLieu, estMasque, hauteurMasque, heureSolaireVraie, jourJulien, motifHeureCivile, positionSoleil, rangDuJour, silhouetteMasques, texteHeure,
 } from "@parcours/core-geometry";
 export type {
-  CourseDuJour, DemandeSoleil, MaillageMasques, PointCourse, PositionSoleil, ResultatCourseSolaire, SilhouetteMasques,
+  ChangementHeureCivile, CourseDuJour, DemandeSoleil, MaillageMasques, MotifHeureCivile, PointCourse, PositionSoleil, ResultatCourseSolaire, SilhouetteMasques,
 } from "@parcours/core-geometry";

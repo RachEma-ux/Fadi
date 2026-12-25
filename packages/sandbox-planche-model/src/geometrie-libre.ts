@@ -61,6 +61,7 @@ import { avecOrigines, cotesDuGroupe, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, 
 import { definitionsCitees, MOTIF_RETOUCHE_VOLUME } from "./volume-compose-refs.js";
 import type { VolumeCompose } from "./volume-compose.js";
 import type { CalageTexture } from "./calage-texture.js";
+import { RAPPORT_OMIS, rapportOmis } from "./noyau-interne.js";
 import { type Annotations, type AnnotationsMutables, type Extrusion, type LienPiece, ANNOTATIONS_VIDES, genreAnnotation, REGLAGES_DEFAUT } from "./annotations.js";
 import {
   type BoutPiece,
@@ -182,11 +183,20 @@ export interface IdentiteIfc {
   readonly escalier?: import("./ifc-escalier-importe.js").PieceEscalierLue | import("./ifc-escalier-importe.js").PieceEscalierPosee;
   readonly classe: string;
   readonly globalId: string;
+  /** (LOD-V) Vides déclarés par le fichier reçu et non percés : le volume de l'objet n'est pas évalué ; absent = aucun. */
+  readonly decoupesNonFaites?: number;
+}
+
+/** (LOD-V) Vides reçus et non percés d'un objet, dits sur l'objet ou, pour ses copies et sans GlobalId valide, sur son composant. */
+export function videsNonPercesDe(o: Pick<Occurrence, "ifc">, d: Pick<Definition, "donnees"> | undefined): number {
+  const lu = d?.donnees?.["ifc"]?.["decoupesNonFaites"];
+  return o.ifc?.decoupesNonFaites ?? (typeof lu === "number" ? lu : 0);
 }
 
 /** Identité IFC reçue (document, delta) : jamais crue sur parole. */
 export const estIdentiteIfc = (v: unknown): v is IdentiteIfc =>
-  typeof v === "object" && v !== null && !Array.isArray(v) && typeof (v as Record<string, unknown>)["classe"] === "string" && /^Ifc[A-Za-z0-9]{1,60}$/.test((v as Record<string, string>)["classe"]!) && typeof (v as Record<string, unknown>)["globalId"] === "string" && /^[0-9A-Za-z_$]{22}$/.test((v as Record<string, string>)["globalId"]!);
+  typeof v === "object" && v !== null && !Array.isArray(v) && typeof (v as Record<string, unknown>)["classe"] === "string" && /^Ifc[A-Za-z0-9]{1,60}$/.test((v as Record<string, string>)["classe"]!) && typeof (v as Record<string, unknown>)["globalId"] === "string" && /^[0-9A-Za-z_$]{22}$/.test((v as Record<string, string>)["globalId"]!)
+  && ((v as Record<string, unknown>)["decoupesNonFaites"] === undefined || (Number.isSafeInteger((v as Record<string, unknown>)["decoupesNonFaites"]) && (v as Record<string, number>)["decoupesNonFaites"]! > 0));
 
 /** Statut des travaux d'un objet (D10-F14-123) : existant, à démolir, projeté. */
 export type StatutTravaux = "existant" | "a-demolir" | "projete";
@@ -301,12 +311,15 @@ export interface ClasseIfcDefinition {
   readonly type?: string;
   /** Empreinte des faces au moment où la personne a posé la classe : elle ne prouve que ces faces-là. */
   readonly faces?: string;
+  /** Palier : IfcSlab de PredefinedType LANDING. Aucune autre valeur n'est admise. */
+  readonly predefini?: "LANDING";
 }
 
 /** Classe IFC de définition reçue (document, delta) : une classe non vide, un type texte s'il y en a un. */
 export const estClasseIfcDefinition = (v: unknown): v is ClasseIfcDefinition =>
   typeof v === "object" && v !== null && typeof (v as { classe?: unknown }).classe === "string" && (v as { classe: string }).classe.length > 0 && ((v as { type?: unknown }).type === undefined || typeof (v as { type?: unknown }).type === "string") &&
-  ((v as { faces?: unknown }).faces === undefined || typeof (v as { faces?: unknown }).faces === "string");
+  ((v as { faces?: unknown }).faces === undefined || typeof (v as { faces?: unknown }).faces === "string")
+  && ((v as { predefini?: unknown }).predefini === undefined || ((v as { predefini?: unknown }).predefini === "LANDING" && (v as { classe: string }).classe === "IfcSlab"));
 
 /** (Cas 2, lot 8) Fenêtre, porte, baie ou garde-corps lu d'un fichier d'agence, avec les valeurs de l'occurrence posée. */
 export interface ComposantAgenceDefinition {
@@ -357,6 +370,13 @@ export interface ComposantDynamique {
    * `ALTER("Nom", v1, v2…)`, plusieurs actions séparées par « ; ». Absent = le composant ne réagit pas au clic.
    */
   readonly surClic?: string;
+  /**
+   * (DC-0) Définition détachée par le moteur pour une autre taille : nom d'origine et dimension qui le suit. Le nom suit
+   * la dimension tant que personne ne l'a changé à la main.
+   */
+  readonly nomme?: { readonly origine: string; readonly suffixe: string };
+  /** (DC-0) Taille propre à certaines copies d'un objet : définition d'où elle vient, et empreinte de celle-ci. */
+  readonly variante?: { readonly source: Id; readonly empreinte: string };
 }
 
 /** (Lot L11) Métadonnées d'une pièce de profilé, portées par sa définition (composant). */
@@ -1183,7 +1203,7 @@ function reporterDynamique<D extends MetadonneesDefinition>(d: D, map: ReadonlyM
   if (!dyn) return d;
   const neuf = (id: Id): Id => map.get(id) ?? id;
   const copies = dyn.copies ? Object.fromEntries(Object.entries(dyn.copies).map(([o, ids]) => [neuf(o), ids.map(neuf)])) : undefined;
-  return { ...d, dynamique: { parametres: dyn.parametres, regles: dyn.regles.map((r) => ({ ...r, objet: neuf(r.objet) })), ...(copies ? { copies } : {}), ...(dyn.surClic !== undefined ? { surClic: dyn.surClic } : {}) } };
+  return { ...d, dynamique: { parametres: dyn.parametres, regles: dyn.regles.map((r) => ({ ...r, objet: neuf(r.objet) })), ...(copies ? { copies } : {}), ...(dyn.surClic !== undefined ? { surClic: dyn.surClic } : {}), ...(dyn.nomme ? { nomme: dyn.nomme } : {}) } };
 }
 
 function cloner(t: Travail, c: Ctx, map: Map<Id, Id> = new Map()): Ctx {
@@ -1281,6 +1301,11 @@ function comparerEntree(id: Id, f: Aplati | undefined, e: Aplati, crees: Id[], m
 const enregistrements = (c: Contexte): readonly Readonly<Record<Id, unknown>>[] => [c.sommets, c.aretes, c.faces, c.courbes, c.occurrences];
 const NOMS_ANNOTATIONS = ["guides", "cotes", "textes", "plansDeCoupe", "materiaux", "balises", "scenes", "extrusions", "pieces", "reperes", "correspondances", "niveaux", "locaux", "murs", "dalles", "toitures", "escaliers", "escaliersV2", "variantes", "gardeCorps", "rampes", "menuiseriesGenerees", "solsPlinthes", "typesMurs", "motifs", "notes", "feuilles", "reserves", "fonds", "textures", "references", "circuits", "appareils", "cables"] as const;
 const UNIQUES_ANNOTATIONS = ["repere", "reglages", "enveloppe", "planDeVol", "parcoursVisite", "presentation", "exigencesBim", "schemasParametriques", "zonesThermiques", "classementMetre"] as const;
+// Toute famille d'annotations est rangée ici ou dans `aplatir` exclue d'office (imagesVariation, absente du rapport
+// depuis toujours) : une famille ajoutée au type sans y être rangée ne compile pas.
+type FamilleRangee = (typeof NOMS_ANNOTATIONS)[number] | (typeof UNIQUES_ANNOTATIONS)[number] | "imagesVariation";
+const _famillesRangees: [Exclude<keyof Annotations, FamilleRangee>] extends [never] ? true : never = true;
+void _famillesRangees;
 const ENREGISTREMENT_VIDE: Readonly<Record<Id, unknown>> = Object.freeze({});
 const enregistrementAnnotation = (a: Annotations | undefined, n: (typeof NOMS_ANNOTATIONS)[number]): Readonly<Record<Id, unknown>> =>
   (a as unknown as Readonly<Record<string, Readonly<Record<Id, unknown>> | undefined>> | undefined)?.[n] ?? ENREGISTREMENT_VIDE;
@@ -1402,11 +1427,16 @@ function differencesParSegments(avant: Modele, apres: Modele): Rapport | null {
 }
 
 function differences(avant: Modele, apres: Modele): Rapport {
+  // Opération demandée sans rapport (`noyau-interne.ts`) : rien n'est comparé, et toute lecture du rapport est refusée.
+  if (rapportOmis()) return RAPPORT_OMIS;
   return differencesParSegments(avant, apres) ?? differencesCompletes(avant, apres);
 }
 
+/** (DC-0) Rapport entre deux modèles, pour une opération composée hors du noyau. */
+export const rapportEntre = (avant: Modele, apres: Modele): Rapport => differences(avant, apres);
+
 /** Pour les tests : le calcul complet, référence du calcul par segments. */
-export const differencesPourTest = { parSegments: differences, completes: differencesCompletes };
+export const differencesPourTest = { parSegments: differences, completes: differencesCompletes, familles: { enregistrements: NOMS_ANNOTATIONS, uniques: UNIQUES_ANNOTATIONS } };
 
 function operer<X>(m: Modele, dans: Id | undefined, fn: (t: Travail, c: Ctx) => X): Resultat & { extra: X } {
   const t = new Travail(m);
@@ -4379,6 +4409,72 @@ export function rendreUnique(m: Modele, occurrence: Id): Resultat {
 }
 
 /**
+ * (DC-1) Sépare une seule copie, désignée par son chemin depuis la racine : elle reçoit sa propre définition si une autre
+ * occurrence emploie la sienne. Un groupe partagé traversé est rendu unique, comme pour toute édition ; un composant qui la
+ * porte garde ses copies, qui changent donc avec elle. Les identifiants du chemin ne changent pas.
+ */
+export function separerCopie(m: Modele, chemin: readonly Id[]): Modele {
+  const t = new Travail(m);
+  const neufs = new Map<Id, Id[]>();
+  chemin.forEach((id, k) => {
+    const def = t.definitions.get(t.occurrence(id).occ.definition);
+    const derniere = k === chemin.length - 1;
+    if (!def || t.nombreOccurrences(def.id) < 2 || !(derniere || def.genre === "groupe")) return;
+    const map = new Map<Id, Id>();
+    t.rendreUnique(id, !derniere, map);
+    for (const [ancien, neuf] of map) neufs.set(ancien, [...(neufs.get(ancien) ?? []), neuf]);
+  });
+  const modele = t.fermer();
+  return neufs.size && modele.annotations ? { ...modele, annotations: suivreCopies(modele.annotations, modele, neufs, null) } : modele;
+}
+/**
+ * Cotes, textes et classement du métré rattachés par un chemin : chacun est relu depuis la racine, dans toutes les copies
+ * que la séparation a renumérotées, pas seulement celle que la personne a désignée. `ici` : contexte où mène le chemin.
+ */
+function suivreCopies<T>(x: T, m: Modele, neufs: ReadonlyMap<Id, readonly Id[]>, ici: Contexte | null): T {
+  const dans = (c: Contexte, id: Id): boolean => [c.occurrences, c.faces, c.aretes, c.sommets, c.courbes].some((r) => r[id] !== undefined);
+  const suivant = (c: Contexte, id: Id): Id => (dans(c, id) ? id : (neufs.get(id)?.find((n) => dans(c, n)) ?? id));
+  if (typeof x === "string") return (ici ? suivant(ici, x) : x) as T;
+  if (x === null || typeof x !== "object") return x;
+  const lu = Array.isArray(x) ? undefined : (x as { chemin?: unknown }).chemin;
+  let chemin: Id[] | null = null;
+  if (Array.isArray(lu) && lu.length > 0 && lu.every((id) => typeof id === "string")) {
+    let c: Contexte | null = m.racine;
+    chemin = lu.map((id: Id) => {
+      const n: Id = c ? suivant(c, id) : id;
+      const d: Id | undefined = c?.occurrences[n]?.definition;
+      c = (d !== undefined && m.definitions[d]?.contenu) || null;
+      return n;
+    });
+    ici = c;
+  }
+  let change = false;
+  const suivi = (cle: string, v: unknown): unknown => {
+    if (cle === "texte" || cle === "texteForce") return v;
+    const r = cle === "chemin" && chemin ? (chemin.some((id, k) => id !== (lu as Id[])[k]) ? chemin : v) : suivreCopies(v, m, neufs, ici);
+    if (r !== v) change = true;
+    return r;
+  };
+  const r = Array.isArray(x) ? x.map((v) => suivi("", v)) : Object.fromEntries(Object.entries(x).map(([k, v]) => [k, suivi(k, v)]));
+  return change ? (r as T) : x;
+}
+
+/**
+ * (DC-0) Copie d'une définition sous un nouvel identifiant, sans toucher aux occurrences : l'appelant y rattache les
+ * siennes dans le même pas (une définition sans occurrence est purgée à l'opération suivante).
+ */
+export function dupliquerDefinition(m: Modele, source: Id): { readonly modele: Modele; readonly definition: Id } {
+  const t = new Travail(m);
+  const d = t.definitions.get(source);
+  if (!d) throw new Error(`Définition inconnue : ${source}`);
+  const map = new Map<Id, Id>();
+  const contenu = versContexte(cloner(t, d.contenu, map));
+  const id = t.id("d");
+  const copie: Definition = Object.freeze({ id, nom: d.nom, genre: d.genre, contenu, ...metaDe(reporterDynamique(d, map)) });
+  return { modele: { ...m, prochainId: t.prochain, definitions: { ...m.definitions, [id]: copie } }, definition: id };
+}
+
+/**
  * (Chantier Axes, AX-4) Redéfinit le repère local de définitions de composants ou de groupes, en UN pas atomique, sans
  * qu'aucun sommet ne bouge dans le monde. Pour chaque opération, `F` exprime le nouveau repère local dans l'ancien
  * (colonnes : nouveaux axes, translation : nouvelle origine) : le contenu de la définition reçoit F⁻¹ (sommets, normales,
@@ -4694,7 +4790,7 @@ export function identifierOccurrencesIfc(m: Modele, identites: Readonly<Record<I
   return operer(m, undefined, (_t, c) => {
     for (const [id, ifc] of Object.entries(identites)) {
       const occ = c.occurrences.get(id);
-      if (occ && estIdentiteIfc(ifc)) c.occurrences.set(id, { ...occ, ifc: { classe: ifc.classe, globalId: ifc.globalId, ...(ifc.baie ? { baie: ifc.baie } : {}), ...(ifc.escalier ? { escalier: ifc.escalier } : {}) } });
+      if (occ && estIdentiteIfc(ifc)) c.occurrences.set(id, { ...occ, ifc: { classe: ifc.classe, globalId: ifc.globalId, ...(ifc.baie ? { baie: ifc.baie } : {}), ...(ifc.escalier ? { escalier: ifc.escalier } : {}), ...(ifc.decoupesNonFaites ? { decoupesNonFaites: ifc.decoupesNonFaites } : {}) } });
     }
   });
 }
@@ -6837,6 +6933,52 @@ export function demiSectionPiece(m: Modele, piece: Id, o: OptionsContexte = {}):
   return { largeur: (Math.max(...ys) - Math.min(...ys)) / 2, hauteur: (Math.max(...zs) - Math.min(...zs)) / 2 };
 }
 
+/** Contenu neuf fait de faces polygonales : sommets confondus à `tol`, arêtes partagées. */
+function contenuDepuisFaces(t: Travail, faces: FacesPolygonales, tol: number): Ctx {
+  const contenu: Ctx = { sommets: new Map(), aretes: new Map(), faces: new Map(), courbes: new Map(), occurrences: new Map() };
+  const index = new Map<string, Id>();
+  const sommet = (p: Vec3): Id => {
+    const k = `${Math.round(p.x / tol)}|${Math.round(p.y / tol)}|${Math.round(p.z / tol)}`;
+    let id = index.get(k);
+    if (!id) {
+      id = t.id("s");
+      contenu.sommets.set(id, { id, position: p });
+      index.set(k, id);
+    }
+    return id;
+  };
+  const aretes = new Set<string>();
+  for (const boucles of faces) {
+    const ids = boucles
+      .map((b) => {
+        const r: Id[] = [];
+        for (const p of b) {
+          const id = sommet(p);
+          if (r[r.length - 1] !== id) r.push(id);
+        }
+        while (r.length > 1 && r[0] === r[r.length - 1]) r.pop();
+        return r;
+      })
+      .filter((b) => b.length >= 3);
+    const ext = ids[0];
+    if (!ext) continue;
+    for (const b of ids) {
+      for (let j = 0; j < b.length; j++) {
+        const u = b[j] as Id;
+        const w = b[(j + 1) % b.length] as Id;
+        const k = cle(u, w);
+        if (aretes.has(k)) continue;
+        aretes.add(k);
+        const id = t.id("a");
+        contenu.aretes.set(id, { id, a: u, b: w });
+      }
+    }
+    const id = t.id("f");
+    contenu.faces.set(id, { id, exterieur: ext, trous: ids.slice(1), normale: normalize(newell(ext.map((s) => (contenu.sommets.get(s) as Sommet).position))) });
+  }
+  return contenu;
+}
+
 /**
  * Remplace le contenu d'une pièce par des faces polygonales (repère local) — coupe par profil (lot L13). La définition
  * est rendue unique si elle est partagée ; ses métadonnées sont gardées, `coupesProfil` incrémenté ; le lien à l'arête
@@ -6849,47 +6991,7 @@ export function remplacerContenuPiece(m: Modele, piece: Id, faces: FacesPolygona
     if (t.nombreOccurrences((c.occurrences.get(piece) as Occurrence).definition) > 1) t.rendreUnique(piece);
     const occ = c.occurrences.get(piece) as Occurrence;
     const d = t.definitions.get(occ.definition) as DefTravail;
-    const contenu: Ctx = { sommets: new Map(), aretes: new Map(), faces: new Map(), courbes: new Map(), occurrences: new Map() };
-    const index = new Map<string, Id>();
-    const sommet = (p: Vec3): Id => {
-      const k = `${Math.round(p.x / tol)}|${Math.round(p.y / tol)}|${Math.round(p.z / tol)}`;
-      let id = index.get(k);
-      if (!id) {
-        id = t.id("s");
-        contenu.sommets.set(id, { id, position: p });
-        index.set(k, id);
-      }
-      return id;
-    };
-    const aretes = new Set<string>();
-    for (const boucles of faces) {
-      const ids = boucles
-        .map((b) => {
-          const r: Id[] = [];
-          for (const p of b) {
-            const id = sommet(p);
-            if (r[r.length - 1] !== id) r.push(id);
-          }
-          while (r.length > 1 && r[0] === r[r.length - 1]) r.pop();
-          return r;
-        })
-        .filter((b) => b.length >= 3);
-      const ext = ids[0];
-      if (!ext) continue;
-      for (const b of ids) {
-        for (let j = 0; j < b.length; j++) {
-          const u = b[j] as Id;
-          const w = b[(j + 1) % b.length] as Id;
-          const k = cle(u, w);
-          if (aretes.has(k)) continue;
-          aretes.add(k);
-          const id = t.id("a");
-          contenu.aretes.set(id, { id, a: u, b: w });
-        }
-      }
-      const id = t.id("f");
-      contenu.faces.set(id, { id, exterieur: ext, trous: ids.slice(1), normale: normalize(newell(ext.map((s) => (contenu.sommets.get(s) as Sommet).position))) });
-    }
+    const contenu = contenuDepuisFaces(t, faces, tol);
     const meta = d.piece as MetadonneesPiece;
     t.definitions.set(occ.definition, { ...d, contenu: t.salir(contenu), piece: { ...meta, coupesProfil: (meta.coupesProfil ?? 0) + 1 } });
     if (t.annotations.pieces[piece]) {
@@ -6897,6 +6999,68 @@ export function remplacerContenuPiece(m: Modele, piece: Id, faces: FacesPolygona
       t.annotationsSales = true;
     }
   });
+}
+
+// ————————————————————————————————————————————————————————————— Contenu recalculé d'une pièce assemblée (F08.10)
+
+/**
+ * (F08.10) Faces d'origine d'une pièce de profilé ou d'un panneau, en repère local, refaites depuis ses seules
+ * métadonnées ; `null` : ni pièce, ni panneau.
+ */
+export function facesDeBase(m: Modele, definition: Id): readonly (readonly (readonly Vec3[])[])[] | null {
+  const d = m.definitions[definition];
+  if (!d?.piece && !d?.panneau) return null;
+  const t = new Travail(m);
+  let c: Ctx;
+  let R = IDENTITE;
+  if (d.piece) {
+    const b = boutsDeMeta(d.piece);
+    c = contenuPiece(t, d.piece, repereSegment(v3(0, 0, 0), v3(d.piece.longueur, 0, 0)), b.debut, b.fin);
+  } else {
+    const p = d.panneau as MetadonneesPanneau;
+    c = contenuBoite(t, p.longueur, p.largeur, p.epaisseur);
+    R = p.repere ?? IDENTITE;
+  }
+  return [...c.faces.values()].map((f) => [f.exterieur, ...f.trous].map((b) => b.map((id) => appliquer(R, pos(c, id)))));
+}
+
+/**
+ * (F08.10) Pose le contenu recalculé d'une définition assemblée et ses données, en un pas. Une face garde la matière de
+ * l'ancienne face du même plan. `coupes` : nombre de coupes subies par une pièce de profilé (0 = redevenue d'origine).
+ */
+export function poserContenuAssemble(m: Modele, definition: Id, faces: FacesPolygonales, coupes: number, donnees: DonneesExtensions | undefined): Resultat {
+  const t = new Travail(m);
+  const d = t.definitions.get(definition);
+  if (!d) throw new Error(`Définition inconnue : ${definition}`);
+  const anciennes = [...d.contenu.faces.values()].map((f) => ({ f, p: pos(d.contenu, f.exterieur[0] as Id) }));
+  const contenu = contenuDepuisFaces(t, faces, 1e-7);
+  for (const f of contenu.faces.values()) {
+    const p = pos(contenu, f.exterieur[0] as Id);
+    const a = anciennes.find((x) => dot(x.f.normale, f.normale) > 1 - 1e-9 && Math.abs(dot(sub(x.p, p), f.normale)) < 1e-6 && (x.f.materiauRecto || x.f.materiauVerso))?.f;
+    if (a) contenu.faces.set(f.id, { ...f, ...(a.materiauRecto ? { materiauRecto: a.materiauRecto } : {}), ...(a.materiauVerso ? { materiauVerso: a.materiauVerso } : {}) });
+  }
+  // Parois de perçage à facettes : arêtes adoucies, comme un trou poussé depuis un cercle.
+  const parArete = new Map<string, Face[]>();
+  for (const f of contenu.faces.values()) for (const b of [f.exterieur, ...f.trous]) for (let i = 0; i < b.length; i++) {
+    const k = cle(b[i] as Id, b[(i + 1) % b.length] as Id);
+    parArete.set(k, [...(parArete.get(k) ?? []), f]);
+  }
+  for (const [id, x] of contenu.aretes) {
+    const fs = parArete.get(cle(x.a, x.b));
+    if (fs?.length === 2 && dot(fs[0]!.normale, fs[1]!.normale) > Math.cos((10 * Math.PI) / 180)) contenu.aretes.set(id, { ...x, adoucie: true });
+  }
+  const { donnees: _avant, piece, ...reste } = d;
+  void _avant;
+  const { coupesProfil: _coupes, ...metaPiece } = piece ?? ({} as MetadonneesPiece);
+  void _coupes;
+  t.definitions.set(definition, { ...reste, contenu: t.salir(contenu), ...(piece ? { piece: { ...metaPiece, ...(coupes ? { coupesProfil: coupes } : {}) } } : {}), ...(donnees && Object.keys(donnees).length ? { donnees } : {}) });
+  // La pièce est modifiée elle-même : son lien à l'arête source est retiré, comme par une coupe par profil.
+  for (const [id, lien] of Object.entries(t.annotations.pieces)) if (lien.definition === definition) {
+    delete t.annotations.pieces[id];
+    t.annotationsSales = true;
+  }
+  const modele = t.fermer();
+  return { modele, rapport: differences(m, modele) };
 }
 
 // ————————————————————————————————————————————————————————————— Repères et étiquettes des pièces (lot L14)

@@ -84,7 +84,16 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
     expect(cree.status).toBe(201);
     expect(cree.headers["cache-control"]).toBe("private, no-store");
     expect((await a.post(etudes).send(creation)).body).toEqual(cree.body);
-    expect((await a.post(etudes).send({ ...creation, etude: etude("Autre") })).status).toBe(409);
+    // Même création, saisie changée (réponse perdue) : le conflit rend l'étude déjà créée et sa révision, jamais une seconde étude.
+    const changee = await a.post(etudes).send({ ...creation, etude: etude("Autre") });
+    expect(changee.status).toBe(409);
+    expect(changee.body).toMatchObject({ error: "revision_conflict", id: cree.body.id, revision: 1 });
+    expect((await a.get(etudes)).body.etudes).toHaveLength(1);
+    // Un autre compte qui envoie le même identifiant de création n'apprend rien de l'étude du premier.
+    const ailleurs = await b.post(etudes).send({ ...creation, etude: etude("Autre") });
+    expect(ailleurs.status).toBe(201);
+    expect(ailleurs.body.id).not.toBe(cree.body.id);
+    await b.post(etudes + "/" + ailleurs.body.id + "/archive").send({ expectedRevision: 1 });
 
     const chemin = etudes + "/" + cree.body.id;
     const req = { requestId: randomUUID(), expectedRevision: 1, etude: etude("Révisée") };
@@ -94,6 +103,7 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
 
     const change = await a.put(chemin).send(req);
     expect(change.body).toEqual({ id: cree.body.id, revision: 2 });
+    expect((await a.post(etudes).send({ ...creation, etude: etude("Encore autre") })).body).toMatchObject({ id: cree.body.id, revision: 2 });
     expect((await a.put(chemin).send(req)).body).toEqual(change.body);
     expect((await a.put(chemin).send({ ...req, etude: etude("Différente") })).status).toBe(409);
     expect((await a.put(chemin).send({ ...req, requestId: randomUUID() })).status).toBe(409);
@@ -260,5 +270,123 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
     expect((await a.get(chemin)).body.sources).toEqual([]);
     // Une version retirée n'est plus proposée comme source.
     expect((await a.get(etudes + "/donnees-retenues")).body.donnees[0]).toMatchObject({ etat: "indisponible", motif: "version_retiree", source: null });
+  });
+});
+
+describe("Studio 06 · révisions : repartir d'une révision passée (DB-3)", () => {
+  it("crée une nouvelle révision avec le contenu choisi ; aucune révision n'est modifiée", async () => {
+    const a = await compte("revisions-proprietaire");
+    const b = await compte("revisions-autre");
+    const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude("Première") });
+    const chemin = etudes + "/" + cree.body.id;
+    expect((await a.put(chemin).send({ requestId: randomUUID(), expectedRevision: 1, etude: etude("Deuxième") })).body.revision).toBe(2);
+    const avant = (await pool.query("SELECT revision, document FROM studio06_etudes_versions WHERE etude_id = $1 ORDER BY revision", [cree.body.id])).rows;
+
+    const demande = { requestId: randomUUID(), expectedRevision: 2 };
+    const repris = await a.post(chemin + "/versions/1/repartir").send(demande);
+    expect([repris.status, repris.body]).toEqual([200, { id: cree.body.id, revision: 3, repriseDe: 1 }]);
+    const lue = (await a.get(chemin)).body;
+    expect([lue.revision, lue.etude.question]).toEqual([3, "Première"]);
+    expect(lue.revisions.map((r: { revision: number; reprise_de: number | null }) => [r.revision, r.reprise_de])).toEqual([[3, 1], [2, null], [1, null]]);
+    // Les révisions 1 et 2 sont intactes.
+    expect((await pool.query("SELECT revision, document FROM studio06_etudes_versions WHERE etude_id = $1 AND revision < 3 ORDER BY revision", [cree.body.id])).rows).toEqual(avant);
+
+    // Rejeu : même réponse ; même identifiant pour une autre révision, ou tête dépassée : conflit.
+    expect((await a.post(chemin + "/versions/1/repartir").send(demande)).body).toEqual({ id: cree.body.id, revision: 3, repriseDe: 1 });
+    expect((await a.post(chemin + "/versions/2/repartir").send(demande)).status).toBe(409);
+    const perimee = await a.post(chemin + "/versions/2/repartir").send({ requestId: randomUUID(), expectedRevision: 2 });
+    expect([perimee.status, perimee.body.error, perimee.body.revision]).toEqual([409, "revision_conflict", 3]);
+    const actuelle = await a.post(chemin + "/versions/3/repartir").send({ requestId: randomUUID(), expectedRevision: 3 });
+    expect([actuelle.status, actuelle.body.error]).toEqual([422, "revision_is_current"]);
+    expect((await a.post(chemin + "/versions/9/repartir").send({ requestId: randomUUID(), expectedRevision: 3 })).status).toBe(404);
+    expect((await a.post(chemin + "/versions/0/repartir").send({ requestId: randomUUID(), expectedRevision: 3 })).status).toBe(404);
+    expect((await a.post(chemin + "/versions/1/repartir").send({ expectedRevision: 3 })).status).toBe(400);
+    // Un autre compte ne voit pas l'étude ; une étude archivée ne se reprend pas.
+    expect((await b.post(chemin + "/versions/1/repartir").send({ requestId: randomUUID(), expectedRevision: 3 })).status).toBe(404);
+    expect((await a.get(chemin)).body.revision).toBe(3);
+
+    // Provenance écrite une fois : la base refuse de la modifier, et refuse une reprise d'une révision non antérieure.
+    // DB-3 masque les erreurs SQL en QUERY_FAILED : le SQLSTATE, la contrainte et le message se vérifient en base.
+    const client = await pool.connect();
+    try {
+      await client.query("SELECT set_config('fadi.temoin_etude', $1, false)", [cree.body.id]);
+      await client.query(`DO $$
+        DECLARE
+          temoin text := current_setting('fadi.temoin_etude');
+          etat text;
+          contrainte text;
+          message text;
+        BEGIN
+          BEGIN
+            UPDATE studio06_etudes_versions SET reprise_de = 2 WHERE etude_id::text = temoin AND revision = 3;
+            RAISE EXCEPTION 'Provenance modifiée sans refus';
+          EXCEPTION WHEN check_violation THEN
+            GET STACKED DIAGNOSTICS etat = RETURNED_SQLSTATE, message = MESSAGE_TEXT;
+            IF etat IS DISTINCT FROM '23514' OR message IS DISTINCT FROM 'studio06_version_immuable' THEN RAISE; END IF;
+          END;
+          BEGIN
+            INSERT INTO studio06_etudes_versions (etude_id, revision, requete_id, document, reprise_de)
+              SELECT etude_id, 4, gen_random_uuid(), document, 4 FROM studio06_etudes_versions WHERE etude_id::text = temoin AND revision = 3;
+            RAISE EXCEPTION 'Reprise non antérieure acceptée';
+          EXCEPTION WHEN check_violation THEN
+            GET STACKED DIAGNOSTICS etat = RETURNED_SQLSTATE, contrainte = CONSTRAINT_NAME;
+            IF etat IS DISTINCT FROM '23514' OR contrainte IS DISTINCT FROM 'studio06_etudes_versions_reprise_de_ck' THEN RAISE; END IF;
+          END;
+        END $$;`);
+    } finally {
+      await client.query("SELECT set_config('fadi.temoin_etude', '', false)");
+      client.release();
+    }
+    expect((await pool.query("SELECT revision, reprise_de FROM studio06_etudes_versions WHERE etude_id = $1 ORDER BY revision", [cree.body.id])).rows)
+      .toEqual([{ revision: 1, reprise_de: null }, { revision: 2, reprise_de: null }, { revision: 3, reprise_de: 1 }]);
+
+    expect((await a.post(chemin + "/archive").send({ expectedRevision: 3 })).status).toBe(204);
+    expect((await a.post(chemin + "/versions/1/repartir").send({ requestId: randomUUID(), expectedRevision: 3 })).status).toBe(404);
+  });
+
+  it("refuse avec son motif une révision dont une source n'est plus disponible ; rien n'est créé", async () => {
+    const e1 = await version(V1, C1, { consultation: "autorise", stockage: "autorise" });
+    const a = await compte("revisions-source");
+    expect((await a.put("/geodata/api/source/retenues").send({ revision: 0, selection: [{ type: "couche", coucheId: C1, versionId: V1 }] })).status).toBe(200);
+    const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude("Sourcée", { sources: [{ id: V1, revision: e1 }] }) });
+    const chemin = etudes + "/" + cree.body.id;
+    expect((await a.put(chemin).send({ requestId: randomUUID(), expectedRevision: 1, etude: etude("Sans source") })).body.revision).toBe(2);
+    await pool.query("UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = 'Retrait témoin' WHERE id = $1", [V1]);
+    const refus = await a.post(chemin + "/versions/1/repartir").send({ requestId: randomUUID(), expectedRevision: 2 });
+    expect([refus.status, refus.body.error, refus.body.sources]).toEqual([422, "source_reference_unavailable", [{ id: V1, motif: "version_retiree", usage: null }]]);
+    expect((await a.get(chemin)).body.revision).toBe(2);
+    // La révision 1 reste consultable, sa source signalée.
+    expect((await a.get(chemin + "/versions/1")).body.sources[0]).toMatchObject({ id: V1, disponible: false, motif: "version_retiree" });
+  });
+});
+
+// Le conflit d'enregistrement écrit « par vous, depuis un autre onglet ou un autre appareil » :
+// cette phrase tient seulement si aucun autre compte ne peut lire ni écrire l'étude.
+describe("Studio 06 · conflit d'enregistrement : lecture et écriture limitées au compte (DB-3)", () => {
+  it("aucun autre compte ne lit, n'écrit, ne rejoue ni ne repart d'une étude", async () => {
+    const a = await compte("eco-conflit-proprietaire");
+    const b = await compte("eco-conflit-autre-compte");
+    const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude("Initiale") });
+    expect(cree.status).toBe(201);
+    const chemin = etudes + "/" + cree.body.id;
+    const demande = { requestId: randomUUID(), expectedRevision: 1, etude: etude("Révisée") };
+    expect((await a.put(chemin).send(demande)).body).toEqual({ id: cree.body.id, revision: 2 });
+
+    expect((await b.get(chemin)).status).toBe(404);
+    expect((await b.get(chemin + "/versions/1")).status).toBe(404);
+    expect((await b.get(etudes)).body.etudes).toEqual([]);
+    // Ni écriture nouvelle, ni rejeu d'une demande du propriétaire, ni reprise d'une révision passée.
+    expect((await b.put(chemin).send({ requestId: randomUUID(), expectedRevision: 2, etude: etude("Intrus") })).status).toBe(404);
+    expect((await b.put(chemin).send(demande)).status).toBe(404);
+    expect((await b.post(chemin + "/versions/1/repartir").send({ requestId: randomUUID(), expectedRevision: 2 })).status).toBe(404);
+    // L'étude créée par l'autre compte reste distincte de celle du propriétaire.
+    const autre = await b.post(etudes).send({ creationId: randomUUID(), etude: etude("Autre compte") });
+    expect(autre.status).toBe(201);
+    expect(autre.body.id).not.toBe(cree.body.id);
+
+    const lue = await a.get(chemin);
+    expect(lue.body).toMatchObject({ revision: 2, tete: 2, etude: { question: "Révisée" } });
+    expect(lue.body.revisions.map((r: { revision: number }) => r.revision)).toEqual([2, 1]);
+    expect((await a.get(etudes)).body.etudes).toMatchObject([{ id: cree.body.id, revision: 2 }]);
   });
 });

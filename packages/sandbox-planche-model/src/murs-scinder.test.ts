@@ -60,7 +60,7 @@ describe("scinder un mur", () => {
     expect(scinderMur(m, id, 5).ok).toBe(false);
     expect(scinderMur(m, "w999", 2).ok).toBe(false);
     const v = verrouillerOccurrences(m, [W(m, id).occurrence], true).modele;
-    expect(scinderMur(v, id, 2)).toMatchObject({ ok: false, erreur: "modifie" });
+    expect(scinderMur(v, id, 2)).toMatchObject({ ok: false, erreur: "mur-verrouille", mur: id });
     const f = ok(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0), v3(4, 3, 0), v3(0, 3, 0), v3(0, 0, 0)]], P));
     expect(scinderMur(f.modele, f.ids[0]!, 2)).toMatchObject({ ok: false, erreur: "ferme" });
   });

@@ -20,6 +20,7 @@ import { IconeAdmin } from "../../components/comptes/IconeAdmin";
 import { commandeAdminDuClavier, RACCOURCIS_ADMIN } from "../../components/comptes/raccourcis-admin";
 import { AdminNav } from "./AdminNav";
 import "../../components/auto-controle.css";
+import { accord } from "@parcours/atelier-model";
 
 const STATUS_LABEL: Record<AdminStatus, string> = { active: "actif", suspended: "suspendu", closed: "fermé (anonymisé)", locked: "verrouillé", deletion_pending: "suppression programmée" };
 const ROLE_PLATFORM: Record<"user" | "admin", string> = { user: "utilisateur", admin: "administrateur" };
@@ -227,7 +228,7 @@ function Corbeille() {
                         <button type="button" className="danger-button" data-trash-anonymize disabled={!online || i.sharedProjects > 0} onClick={() => open({ kind: "anonymize", item: i })}><IconeAdmin commande="anonymiser" />Anonymiser maintenant…</button>
                       </div>
                     )}
-                    {i.sharedProjects > 0 && <small className="admin-trash-blocked">{`Anonymisation bloquée : ${i.sharedProjects} projet(s) partagé(s) à transférer.`}</small>}
+                    {i.sharedProjects > 0 && <small className="admin-trash-blocked">{`Anonymisation bloquée : ${accord(i.sharedProjects, "projet partagé", "projets partagés")} à transférer.`}</small>}
                   </td>
                 </tr>
               ))}
@@ -351,7 +352,7 @@ export function AdminUsersPage() {
       switch (a.kind) {
         case "suspend": return accountApi.adminSuspend(a.user.id).then(() => "Compte suspendu.");
         case "reactivate": return accountApi.adminReactivate(a.user.id).then(() => "Compte réactivé.");
-        case "revoke": return accountApi.adminRevokeSessions(a.user.id).then((r) => `${r.revoked} session(s) révoquée(s).`);
+        case "revoke": return accountApi.adminRevokeSessions(a.user.id).then((r) => accord(r.revoked, "session révoquée.", "sessions révoquées."));
         case "delete": return accountApi.adminDelete(a.user.id).then((r) => {
           setCancelLink(r.mail?.link ?? null);
           return r.mail?.link ? "Suppression programmée (30 jours). Aucun courriel n’a pu partir : son travail ne sera pas effacé. Transmettez au titulaire le lien d’annulation ci-dessous." : "Suppression programmée (30 jours).";
@@ -438,7 +439,7 @@ export function AdminUsersPage() {
             </div>
             <nav className="admin-pager" aria-label="Pagination">
               <button type="button" className="button-secondary" disabled={filters.page <= 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Précédent</button>
-              <span>{`Page ${filters.page} / ${pages} · ${data.total} compte(s)`}</span>
+              <span>{`Page ${filters.page} / ${pages} · ${accord(data.total, "compte")}`}</span>
               <button type="button" className="button-secondary" disabled={filters.page >= pages} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Suivant</button>
             </nav>
           </>

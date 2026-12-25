@@ -10,6 +10,7 @@ import { persistOptions } from "./lib/query-persister";
 import { installProjectCacheGuard } from "./lib/project-cache-guard";
 import { demarrerLangue } from "./lib/i18n/demarrer";
 import { reachability } from "./lib/reachability";
+import { prevenirAvantDePerdre } from "./lib/saisie-gardee";
 import "./style.css";
 import "./modules/accueil/accueil.css";
 
@@ -47,6 +48,7 @@ onlineManager.setEventListener(() => {
   };
 });
 reachability.browserOnlineChanged();
+prevenirAvantDePerdre(window);
 
 // Enveloppe hors-ligne (production) : l'application, le moteur de l'Atelier et l'outil Parcelle sont servis
 // depuis le cache du navigateur quand le réseau manque ; les appels à l'API, jamais.

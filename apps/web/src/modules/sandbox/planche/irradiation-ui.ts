@@ -3,10 +3,11 @@
  * saisis. Pur, sans React : le calcul reste dans `@parcours/sandbox-planche-model` (`irradiation.ts`).
  */
 import { type AlbedoSaisi, HEURES_EPW, MAX_POINTS_ANALYSE, PAS_GRILLE_MAX, PAS_GRILLE_MIN, type RefusIrradiation, type RefusLectureEpw } from "@parcours/sandbox-planche-model";
-import { LANGUE_INTERFACE, t } from "../messages";
+import { t } from "../messages";
 import { nomDateF17, nombreF17 } from "./panneaux-f17";
+import { NOMBRES } from "../../../lib/i18n";
 
-const entier = (n: number): string => n.toLocaleString(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR");
+const entier = (n: number): string => n.toLocaleString(NOMBRES);
 
 /** Refus de lecture d'un fichier EPW, en texte d'interface (composé des champs du refus, jamais du détail français). */
 export function texteLectureEpw(r: RefusLectureEpw): string {
@@ -21,6 +22,8 @@ export function texteRefusIrradiation(r: { readonly refus: RefusIrradiation; rea
   switch (r.refus) {
     case "emplacement":
       return t("planche.f17.irradiation.refus.emplacement");
+    case "pole":
+      return t("planche.f17.pole");
     case "meteo":
       return t("planche.f17.irradiation.motif.sans-fichier");
     case "source":

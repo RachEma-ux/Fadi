@@ -3,7 +3,7 @@ import { dessinVierge, modeleVide, type Modele, type OperationDeclaree } from "@
 import { creerSynchroServeur, type EtatServeur, type IssueReprise } from "./synchro-serveur";
 import type { IssueEnvoi } from "./planches-client";
 
-function banc(reponses: IssueEnvoi[], reprise?: () => Promise<IssueReprise>) {
+function banc(reponses: IssueEnvoi[], reprise?: () => Promise<IssueReprise>, dejaSurServeur?: (id: string, nom: string, m: Modele) => Promise<{ version: number; modifieLe: string; incarnation?: string } | null>) {
   const envois: { id: string; base: number; ops: readonly OperationDeclaree[] }[] = [];
   const annonces: [string, EtatServeur][] = [];
   let versions: Record<string, number> = {};
@@ -16,6 +16,7 @@ function banc(reponses: IssueEnvoi[], reprise?: () => Promise<IssueReprise>) {
     ecrireVersions: async (v) => { versions = { ...v }; },
     annoncer: (id, e) => annonces.push([id, e]),
     ...(reprise ? { vierge: (_id, x) => dessinVierge(x), reprendreVierge: reprise } : {}),
+    ...(dejaSurServeur ? { dejaSurServeur } : {}),
   });
   return { s, envois, annonces, versions: () => versions };
 }
@@ -119,6 +120,19 @@ describe("Envoi des Planches au serveur (écart 7)", () => {
     expect(d.versions()).toEqual({ p: 3 });
   });
 
+  it("dessin trop lourd : taille et limite annoncées, version gardée ; le dessin allégé part sur la même version", async () => {
+    const b = banc([{ genre: "enregistre", version: 3, modifieLe: "t" }, { genre: "trop-lourd", octets: 9_730_000, limite: 8_388_608 }, { genre: "enregistre", version: 4, modifieLe: "u" }]);
+    await b.s.enregistre("p", "P", m);
+    await b.s.enregistre("p", "P", m);
+    expect(b.annonces.at(-1)?.[1]).toEqual({ genre: "refus", champ: null, operation: null, poids: { octets: 9_730_000, limite: 8_388_608 } });
+    await b.s.reprendre();
+    expect(b.envois).toHaveLength(2);
+    expect(b.versions()).toEqual({ p: 3 });
+    await b.s.enregistre("p", "P", m);
+    expect(b.envois.at(-1)?.base).toBe(3);
+    expect(b.annonces.at(-1)?.[1].genre).toBe("enregistre");
+  });
+
   it("conflit résolu en adoptant la version du serveur : le dessin rechargé ne repart pas, le premier vrai trait part sur la version adoptée", async () => {
     const serveur = { id: "p", nom: "P", version: 6, modifieLe: "t6" };
     const duServeur: Modele = { ...m, prochainId: 7 };
@@ -195,5 +209,257 @@ describe("Envoi des Planches au serveur (écart 7)", () => {
     expect(versions).toEqual({});
     await s.reprendre();
     expect(envois).toEqual(["p"]);
+  });
+
+  it("ouverture : le dessin que le serveur a déjà (même empreinte, même version) ne repart pas ; une copie locale différente part", async () => {
+    const autre = { ...m, prochainId: m.prochainId + 1 };
+    const connus = new Map<Modele, { version: number; modifieLe: string }>([[m, { version: 3, modifieLe: "t3" }]]);
+    const b = banc([{ genre: "enregistre", version: 4, modifieLe: "t4" }], undefined, async (_id, _nom, x) => connus.get(x) ?? null);
+    await b.s.resoudre("p", { genre: "adopter", version: 3 });
+    await b.s.enregistre("p", "P", m);
+    expect(b.envois).toHaveLength(0);
+    expect(b.annonces.at(-1)).toEqual(["p", { genre: "enregistre", version: 3, modifieLe: "t3" }]);
+    // Le geste suivant part, sans nouvelle comparaison.
+    await b.s.enregistre("p", "P", autre);
+    expect(b.envois.map((e) => e.base)).toEqual([3]);
+    expect(b.versions()).toEqual({ p: 4 });
+  });
+
+  it("ouverture : même empreinte mais version connue différente, ou opérations à déclarer : le dessin part", async () => {
+    const b = banc([{ genre: "enregistre", version: 6, modifieLe: "t6" }, { genre: "enregistre", version: 7, modifieLe: "t7" }], undefined, async () => ({ version: 5, modifieLe: "t5" }));
+    await b.s.resoudre("p", { genre: "adopter", version: 4 });
+    await b.s.enregistre("p", "P", m);
+    await b.s.enregistre("p", "P", m, [{ extension: "escalier", nom: "Escalier" }]);
+    expect(b.envois.map((e) => [e.base, e.ops.length])).toEqual([[4, 0], [6, 1]]);
+  });
+
+  it("ouverture avec une copie locale non envoyée : elle part, sur la version connue", async () => {
+    const autre = { ...m, prochainId: m.prochainId + 1 };
+    const b = banc([{ genre: "enregistre", version: 4, modifieLe: "t4" }], undefined, async (_id, _nom, x) => (x === m ? { version: 3, modifieLe: "t3" } : null));
+    await b.s.resoudre("p", { genre: "adopter", version: 3 });
+    await b.s.enregistre("p", "P", autre);
+    expect(b.envois.map((e) => e.base)).toEqual([3]);
+  });
+
+  it("ouverture sans envoi : l'incarnation et la date données par le serveur au dernier envoi sont annoncées telles quelles", async () => {
+    const b = banc([], undefined, async () => ({ version: 3, modifieLe: "2026-12-22T10:00:00Z", incarnation: "inc-3" }));
+    await b.s.resoudre("p", { genre: "adopter", version: 3 });
+    await b.s.enregistre("p", "P", m);
+    expect(b.envois).toHaveLength(0);
+    // Le chiffrage, le comparatif et les agents lisent l'incarnation de cet état : elle ne doit pas manquer.
+    expect(b.annonces.at(-1)).toEqual(["p", { genre: "enregistre", version: 3, modifieLe: "2026-12-22T10:00:00Z", incarnation: "inc-3" }]);
+  });
+
+  it("jamais envoyée (version 0) : part toujours, même si une empreinte est connue", async () => {
+    const b = banc([{ genre: "enregistre", version: 1, modifieLe: "t1" }], undefined, async () => ({ version: 0, modifieLe: "t0" }));
+    await b.s.enregistre("p", "P", m);
+    expect(b.envois.map((e) => e.base)).toEqual([0]);
+  });
+});
+
+/**
+ * Serveur et navigateur simulés : le serveur garde nom, dessin et version ; la mémoire du navigateur (versions connues)
+ * est commune aux onglets, celle des écrits appartient à l'onglet. `page` = une vie de la page (un rechargement en ouvre
+ * une autre sur le même onglet).
+ */
+describe("Envoi dont la réponse n'a pas été lue (page rechargée, réseau coupé)", () => {
+  const dessin = (n: number): Modele => ({ ...m, prochainId: n });
+  function monde() {
+    const serveur = { version: 0, nom: "", modele: m as Modele };
+    const connues: { v: Record<string, number> } = { v: {} };
+    const ecrireServeur = (nom: string, modele: Modele, base: number): IssueEnvoi => {
+      if (base !== serveur.version) return { genre: "conflit", serveur: { id: "p", nom: serveur.nom, version: serveur.version, modifieLe: "t" } };
+      if (JSON.stringify([nom, modele]) !== JSON.stringify([serveur.nom, serveur.modele])) Object.assign(serveur, { version: serveur.version + 1, nom, modele });
+      return { genre: "enregistre", version: serveur.version, modifieLe: "t" };
+    };
+    const page = (onglet: Map<string, readonly string[]>, perdre: "jamais" | "rechargement" | "coupure" | "avant-rangement" = "jamais") => {
+      const annonces: EtatServeur[] = [];
+      const acceptes: string[] = [];
+      let perte = perdre;
+      const s = creerSynchroServeur({
+        envoyer: async (_id, nom, modele, base) => {
+          const issue = ecrireServeur(nom, modele, base);
+          if (perte === "rechargement") return new Promise<IssueEnvoi>(() => undefined);
+          if (perte === "coupure") { perte = "jamais"; return { genre: "hors-ligne" }; }
+          return issue;
+        },
+        lireVersions: async () => connues.v,
+        ecrireVersions: async (v) => {
+          if (perte === "avant-rangement") return new Promise<void>(() => undefined);
+          connues.v = { ...v };
+        },
+        annoncer: (_id, e) => annonces.push(e),
+        ecrits: {
+          empreinte: async (nom, x) => JSON.stringify([nom, x]),
+          lire: (id) => onglet.get(id) ?? [],
+          ecrire: (id, l) => void onglet.set(id, [...l]),
+          lireServeur: async () => ({ ...serveur, modifieLe: "t" }),
+        },
+      });
+      return { s, annonces, acceptes, ecrire: (n: number) => s.enregistre("p", "P", dessin(n), [], () => acceptes.push(String(n))) };
+    };
+    return { serveur, connues, ecrireServeur, page };
+  }
+  const passerLaMain = () => new Promise((ok) => setTimeout(ok, 0));
+
+  it("rechargée pendant l'envoi : la page reconnaît son dessin, sans dialogue ni nouvelle version", async () => {
+    const w = monde();
+    const onglet = new Map<string, readonly string[]>();
+    await w.page(onglet).ecrire(2);
+    void w.page(onglet, "rechargement").ecrire(3);
+    await passerLaMain();
+    expect([w.serveur.version, w.connues.v["p"]]).toEqual([2, 1]);
+    const apres = w.page(onglet);
+    await apres.ecrire(3);
+    expect(apres.annonces.map((e) => e.genre)).toEqual(["envoi", "enregistre"]);
+    expect([w.serveur.version, w.connues.v["p"], apres.acceptes]).toEqual([2, 2, ["3"]]);
+    await apres.ecrire(4);
+    expect([w.serveur.version, w.connues.v["p"]]).toEqual([3, 3]);
+  });
+
+  it("rechargée après la réponse, avant que la version soit rangée : la page reconnaît encore son dessin", async () => {
+    const w = monde();
+    const onglet = new Map<string, readonly string[]>();
+    await w.page(onglet).ecrire(2);
+    const avant = w.page(onglet, "avant-rangement");
+    void avant.ecrire(3);
+    await passerLaMain();
+    void avant.ecrire(4);
+    await passerLaMain();
+    expect([w.serveur.version, w.connues.v["p"]]).toEqual([2, 1]);
+    // Le dernier dessin de l'onglet n'était pas encore parti : il suit celui que le serveur a déjà.
+    const apres = w.page(onglet);
+    await apres.ecrire(4);
+    expect(apres.annonces.map((e) => e.genre)).not.toContain("conflit");
+    expect([w.serveur.version, w.connues.v["p"]]).toEqual([3, 3]);
+  });
+
+  it("une seule empreinte par dessin : déjà sur le serveur, écrit sans réponse, puis accepté", async () => {
+    const w = monde();
+    const onglet = new Map<string, readonly string[]>();
+    let hachages = 0;
+    const acceptees: (string | null)[] = [];
+    const page = (perdre = false) => creerSynchroServeur({
+      envoyer: async (_id, nom, modele, base) => {
+        const issue = w.ecrireServeur(nom, modele, base);
+        return perdre ? new Promise<IssueEnvoi>(() => undefined) : issue;
+      },
+      lireVersions: async () => w.connues.v,
+      ecrireVersions: async (v) => { w.connues.v = { ...v }; },
+      annoncer: () => undefined,
+      envoye: (_id, _nom, _modele, empreinte) => acceptees.push(empreinte),
+      // Comme la Planche : la liste du serveur doit confirmer la version connue, avec l'empreinte du dernier accepté.
+      dejaSurServeur: async (_id, _nom, _modele, empreinte) =>
+        empreinte !== null && empreinte === acceptees.at(-1) && w.serveur.version === w.connues.v["p"] ? { version: w.serveur.version, modifieLe: "t" } : null,
+      ecrits: {
+        empreinte: async (nom, x) => { hachages++; return JSON.stringify([nom, x]); },
+        lire: (id) => onglet.get(id) ?? [],
+        ecrire: (id, l) => void onglet.set(id, [...l]),
+        lireServeur: async () => ({ ...w.serveur, modifieLe: "t" }),
+      },
+    });
+    await page().enregistre("p", "P", dessin(2));
+    // Réouverture sans geste : rien ne part, et l'onglet ne garde aucun dessin « sans réponse ».
+    const rouverte = page();
+    await rouverte.enregistre("p", "P", dessin(2));
+    expect([w.serveur.version, onglet.get("p"), hachages]).toEqual([1, [], 2]);
+    // Rechargée pendant l'envoi suivant : la liste ne confirme plus, le dessin part et la page le reconnaît.
+    void page(true).enregistre("p", "P", dessin(3));
+    await passerLaMain();
+    const apres = page();
+    await apres.enregistre("p", "P", dessin(3));
+    expect([w.serveur.version, w.connues.v["p"], acceptees.at(-1)]).toEqual([2, 2, JSON.stringify(["P", dessin(3)])]);
+  });
+
+  it("rechargée avec un dessin plus récent encore en attente : il repart sur la version reconnue", async () => {
+    const w = monde();
+    const onglet = new Map<string, readonly string[]>();
+    const avant = w.page(onglet, "rechargement");
+    void avant.ecrire(2);
+    await passerLaMain();
+    void avant.ecrire(3);
+    await passerLaMain();
+    const apres = w.page(onglet);
+    await apres.ecrire(3);
+    expect(apres.annonces.map((e) => e.genre)).not.toContain("conflit");
+    expect([w.serveur.version, w.serveur.modele.prochainId, w.connues.v["p"]]).toEqual([2, 3, 2]);
+  });
+
+  it("réponse perdue sans rechargement : l'envoi repris reconnaît le sien, même après un nouveau trait", async () => {
+    const w = monde();
+    const p = w.page(new Map(), "coupure");
+    await p.ecrire(2);
+    expect(p.annonces.at(-1)).toEqual({ genre: "attente" });
+    await p.ecrire(3);
+    expect(p.annonces.map((e) => e.genre)).not.toContain("conflit");
+    expect([w.serveur.version, w.serveur.modele.prochainId]).toEqual([2, 3]);
+  });
+
+  it("vrai conflit : un autre appareil a écrit, avant ou après l'envoi sans réponse, le dialogue s'ouvre", async () => {
+    for (const ailleursApres of [false, true]) {
+      const w = monde();
+      const onglet = new Map<string, readonly string[]>();
+      await w.page(onglet).ecrire(2);
+      if (ailleursApres) {
+        void w.page(onglet, "rechargement").ecrire(3);
+        await passerLaMain();
+      }
+      w.ecrireServeur("P", dessin(9), w.serveur.version);
+      const apres = w.page(onglet);
+      await apres.ecrire(3);
+      expect(apres.annonces.at(-1)?.genre).toBe("conflit");
+      expect(w.serveur.modele.prochainId).toBe(9);
+    }
+  });
+
+  it("un autre onglet du même navigateur n'est jamais pris pour soi", async () => {
+    const w = monde();
+    const a = new Map<string, readonly string[]>(), b = new Map<string, readonly string[]>();
+    await w.page(a).ecrire(2);
+    const pageB = w.page(b);
+    await pageB.s.version("p");
+    void w.page(a, "rechargement").ecrire(3);
+    await passerLaMain();
+    await pageB.ecrire(5);
+    expect(pageB.annonces.at(-1)?.genre).toBe("conflit");
+    // L'onglet A rechargé rouvre un dessin qui n'est pas le sien (écrit par B dans ce navigateur) : le choix reste à la personne.
+    const pageA = w.page(a);
+    await pageA.ecrire(5);
+    expect(pageA.annonces.at(-1)?.genre).toBe("conflit");
+    expect(w.serveur.modele.prochainId).toBe(3);
+  });
+
+  it("un dessin déjà accepté ne sert plus à reconnaître : revenir ailleurs à un ancien dessin reste un conflit", async () => {
+    const w = monde();
+    const p = w.page(new Map());
+    await p.ecrire(2);
+    await p.ecrire(3);
+    w.ecrireServeur("P", dessin(2), 2);
+    await p.ecrire(4);
+    expect(p.annonces.at(-1)?.genre).toBe("conflit");
+  });
+
+  it("version du serveur prise pendant qu'un dessin d'avant attend : il ne part plus par-dessus elle", async () => {
+    let finir: (x: IssueEnvoi) => void = () => undefined;
+    const envois: number[] = [];
+    const s = creerSynchroServeur({
+      envoyer: (_id, _nom, _m, base) => { envois.push(base); return new Promise((f) => { finir = f; }); },
+      lireVersions: async () => ({ p: 1, q: 1 }),
+      ecrireVersions: async () => undefined,
+      annoncer: () => undefined,
+    });
+    // L'envoi d'une autre Planche occupe la file ; le dessin d'avant attend derrière.
+    void s.enregistre("q", "Q", m);
+    expect(await s.repos("p", 5)).toBe(true);
+    void s.enregistre("p", "P", { ...m, prochainId: 7 });
+    // Ouverture de « p » : son envoi qui attend derrière un réseau muet ne la bloque pas sans fin.
+    expect(await s.repos("p", 5)).toBe(false);
+    const prise = s.resoudre("p", { genre: "adopter", version: 2 });
+    await new Promise((f) => setTimeout(f, 0));
+    finir({ genre: "enregistre", version: 1, modifieLe: "t" });
+    await prise;
+    await passerLaMain();
+    expect(envois).toEqual([1]);
+    expect(await s.version("p")).toBe(2);
   });
 });

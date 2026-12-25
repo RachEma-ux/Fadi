@@ -141,7 +141,7 @@ try {
   await carte.locator('[data-studio-publication-action="approuver"]').click();
   const avert = carte.locator("[data-auto-controle-avertissement]");
   check("approbation : avertissement « auto-contrôle » affiché avant de confirmer", await avert.waitFor({ timeout: 10_000 }).then(() => true, () => false));
-  check("avertissement : motifs relevés (1 révision, soumis)", (await avert.textContent())?.includes("Vous avez produit 1 révision(s) de ce dossier et vous l’avez soumis : cette approbation sera marquée auto-contrôle."), await avert.textContent());
+  check("avertissement : motifs relevés (1 révision, soumis)", (await avert.textContent())?.includes("Vous avez produit 1 révision de ce dossier et vous l’avez soumis : cette approbation sera marquée auto-contrôle."), await avert.textContent());
   const confirmer = carte.locator(".studio-publication-confirmer button", { hasText: "Confirmer" });
   check("« Confirmer » inactif tant que l'auto-contrôle n'est pas confirmé", await confirmer.isDisabled());
   await carte.locator("[data-auto-controle-confirmer]").check();
@@ -259,7 +259,7 @@ try {
   await avertEn.waitFor({ timeout: 10_000 });
   await en.waitForTimeout(300);
   const texteEn = (await avertEn.textContent()) ?? "";
-  check("anglais : avertissement traduit", texteEn.includes("You produced 1 revision(s) of this package and submitted it: this approval will be marked as self-checking.") && texteEn.includes("I confirm approving as self-checking"), texteEn);
+  check("anglais : avertissement traduit", texteEn.includes("You produced 1 revision of this package and submitted it: this approval will be marked as self-checking.") && texteEn.includes("I confirm approving as self-checking"), texteEn);
   check("anglais : marque traduite sur la publication approuvée", ((await en.locator(`li[data-studio-publication="${d2.id}"] [data-studio-publication-auto-controle]`).textContent()) ?? "").trim() === "Self-checking");
   const adminEn = { ...admin, ctx: await browser.newContext(desktop) };
   await adminEn.ctx.addInitScript(() => { try { localStorage.setItem("fadi.langue", "en"); } catch { /* indisponible */ } });

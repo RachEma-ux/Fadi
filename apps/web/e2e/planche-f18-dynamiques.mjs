@@ -15,6 +15,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-f18-dynamiques";
@@ -26,7 +27,7 @@ const check = (nom, ok, detail = "") => {
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" }));
 const page = await context.newPage();
 page.setDefaultTimeout(30000);
 const erreurs = [];
@@ -75,7 +76,6 @@ const dyn = r.locator('[data-planche-panneau="dynamique"]');
 await dyn.locator('[data-planche-dynamique="dynamique"]').waitFor();
 
 // 1a : unités et paramètre du projet.
-await dyn.locator("[data-planche-dynamique-parametres] summary").click();
 const valeurLargeur = dyn.locator('[data-planche-dynamique-parametre="Largeur"] [data-planche-dynamique-valeur]');
 await valeurLargeur.fill("=Projet!module * 2");
 await valeurLargeur.press("Enter");

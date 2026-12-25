@@ -16,7 +16,14 @@ import { Icon } from "../../components/Icon";
 import { useOnline } from "../../components/SyncIndicator";
 import { apiMessage } from "../../components/comptes/ComptesUI";
 import { t } from "../../modules/sandbox/messages";
+import { ZONE_CATALOGUE_ANGLAIS } from "../../lib/i18n";
 import "./extensions.css";
+
+/**
+ * Page des extensions et ses onglets d'administration : ils affichent le catalogue de la Planche, déjà en anglais ; ses
+ * textes y restent tels quels à la traduction de l'affichage, comme sous la racine de la Planche.
+ */
+const ZONE = { [ZONE_CATALOGUE_ANGLAIS]: "" };
 
 type Option = "installees" | "disponibles" | "administration";
 const CLE = ["extensions-compte"] as const;
@@ -75,13 +82,13 @@ export function ExtensionsPage() {
   );
   if (admin && option === "administration") {
     return (
-      <main className="admin-page extensions-page extensions-page-large" data-extensions-page>
+      <main className="admin-page extensions-page extensions-page-large" data-extensions-page {...ZONE}>
         <AdministrationExtensions onglets={onglets} />
       </main>
     );
   }
   return (
-    <main className="admin-page extensions-page" data-extensions-page>
+    <main className="admin-page extensions-page" data-extensions-page {...ZONE}>
       <h1>Extensions</h1>
       <p className="h7-muted">Fonctions supplémentaires de la Planche. Vos choix suivent votre compte.</p>
       {!online && <p role="status" className="h7-muted">Hors connexion : activer ou désactiver une extension exige le réseau.</p>}

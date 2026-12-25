@@ -70,3 +70,4 @@ export * from "./filtre-classe.js";
 export * from "./osm-emprise.js";
 export * from "./fiche-connecteur.js";
 export * from "./jeu-contexte.js";
+export { accord } from "./accord.js";

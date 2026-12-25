@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type Ref } from "react";
 import type { StudioDocument, StudioLayer } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
 import { listeCalques } from "./calques";
+import "../ouvrages/ouvrages.css";
 
 export interface PanneauCalquesProps {
   doc: StudioDocument;
@@ -22,7 +23,7 @@ export interface PanneauCalquesProps {
 }
 
 export function PanneauCalques({ doc, actif, modifiable, nom, nomRef, surActif, surNom, surReglage, surRenommer }: PanneauCalquesProps) {
-  const calques = listeCalques(doc);
+  const calques = listeCalques(doc), calqueActif = calques.find((c) => c.id === actif);
   // Repli (I.5-02) : si le calque actif disparaît (annulation, version serveur rechargée), le premier calque devient
   // actif ; le changement est annoncé, jamais silencieux.
   const [annonce, setAnnonce] = useState("");
@@ -38,8 +39,9 @@ export function PanneauCalques({ doc, actif, modifiable, nom, nomRef, surActif, 
   }, [actif, cle]);
   const compte = (id: string) => [...doc.objects, ...(doc.dimensions ?? [])].filter((o) => (o.layerId ?? "default") === id).length;
   return (
-    <section className="studio-calques" aria-labelledby="studio-calques-titre" data-studio-calques>
-      <h3 id="studio-calques-titre">Calques</h3>
+    <section className="studio-calques" aria-label="Calques" data-studio-calques>
+      <details className="studio-repli" data-studio-calques-repli>
+      <summary><Icon name="studio-layer-edit" size={18} /><span>Calques{calqueActif && <small><span>actif :</span> {calqueActif.implicite ? <span>{calqueActif.name}</span> : <span translate="no">{calqueActif.name}</span>}{!calqueActif.visible && <span>, masqué</span>}{calqueActif.locked && <span>, verrouillé</span>}</small>}</span><Icon name="chevron-down" size={18} /></summary>
       <ul>
         {calques.map((c) => (
           <li key={c.id} data-studio-calque-ligne={c.id} aria-current={c.id === actif ? "true" : undefined}>
@@ -59,8 +61,9 @@ export function PanneauCalques({ doc, actif, modifiable, nom, nomRef, surActif, 
           <button type="submit" data-studio-renommer-calque><Icon name="studio-layer-edit" size={18} /> Renommer le calque</button>
         </fieldset>
       </form>
-      <p className="sr-only" role="status" aria-live="polite" data-studio-calque-repli>{annonce}</p>
       <p className="studio-calques-aide">Un calque masqué n’est pas dessiné ; un calque verrouillé reste visible mais ne se sélectionne ni ne se modifie.</p>
+      </details>
+      <p className="sr-only" role="status" aria-live="polite" data-studio-calque-repli>{annonce}</p>
     </section>
   );
 }

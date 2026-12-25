@@ -9,7 +9,8 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type StudioPublication } from "../../../lib/api";
 import { Dialogue } from "../planche2d/CatalogueOutils";
-import { corpsTransition, court, empreinteCourte, messageRefusApprobation, publicationsAApprouver } from "./publication-ui";
+import { corpsTransition, empreinteCourte, messageRefusApprobation, publicationsAApprouver } from "./publication-ui";
+import { useNomsRevisions } from "../variante/NomRevision";
 
 export function DialogueApprobation({ projectId, studyId, surFermer }: { projectId: string; studyId: string; surFermer: () => void }) {
   const cle = ["studio-publications", projectId, studyId];
@@ -19,6 +20,7 @@ export function DialogueApprobation({ projectId, studyId, surFermer }: { project
   const [message, setMessage] = useState<{ type: "refus" | "ok"; texte: string } | null>(null);
   const [enCours, setEnCours] = useState(false);
   const soumises = publicationsAApprouver(liste.data?.publications ?? []);
+  const nommer = useNomsRevisions(projectId, studyId, soumises.map((p) => p.variantId));
   const cible: StudioPublication | undefined = soumises.find((p) => p.id === choisie) ?? (soumises.length === 1 ? soumises[0] : undefined);
   async function approuver() {
     if (!cible || enCours) return;
@@ -28,7 +30,7 @@ export function DialogueApprobation({ projectId, studyId, surFermer }: { project
       setMessage({ type: "ok", texte: "Publication approuvée : la décision est consignée par le serveur." });
       await client.invalidateQueries({ queryKey: cle });
     } catch (err) {
-      setMessage({ type: "refus", texte: err instanceof ApiError ? messageRefusApprobation(err.status, err.body) : "Approbation non confirmée : rechargez la liste avant de réessayer." });
+      setMessage({ type: "refus", texte: err instanceof ApiError ? messageRefusApprobation(err.status, err.body, nommer) : "Approbation non confirmée : rechargez la liste avant de réessayer." });
     } finally { setEnCours(false); }
   }
   return (
@@ -43,11 +45,11 @@ export function DialogueApprobation({ projectId, studyId, surFermer }: { project
             <label htmlFor="studio-approbation-choix">Publication</label>
             <select id="studio-approbation-choix" value={choisie} onChange={(e) => setChoisie(e.target.value)} data-studio-approbation-choix>
               <option value="">Choisir…</option>
-              {soumises.map((p) => <option key={p.id} value={p.id} translate="no">{`${p.title} · ${court(p.revisionId)}`}</option>)}
+              {soumises.map((p) => <option key={p.id} value={p.id} title={p.revisionId} translate="no">{`${p.title} · ${nommer(p.revisionId)}`}</option>)}
             </select>
           </>
         )}
-        {cible && <p data-studio-approbation-examine>{`Vous approuvez le manifeste ${empreinteCourte(cible.manifestHash ?? "")} : révision ${court(cible.revisionId)} (empreinte ${empreinteCourte(cible.documentHash)}).`}</p>}
+        {cible && <p title={cible.revisionId} data-studio-approbation-examine>{`Vous approuvez le manifeste ${empreinteCourte(cible.manifestHash ?? "")} : révision ${nommer(cible.revisionId)} (empreinte ${empreinteCourte(cible.documentHash)}).`}</p>}
         {message && <p role={message.type === "refus" ? "alert" : "status"} data-studio-approbation-message={message.type}>{message.texte}</p>}
         <button type="button" disabled={!cible || enCours} onClick={() => void approuver()} data-studio-approbation-confirmer>Approuver</button>
       </div>

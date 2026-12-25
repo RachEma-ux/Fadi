@@ -15,6 +15,7 @@ import { apiMessage, ConfirmDialog, CopyLink, PasswordField } from "../component
 import { ListeEffacement } from "../components/comptes/ListeEffacement";
 import { PASSWORD_MIN } from "../lib/password-strength";
 import { MonHistorique } from "./MonHistorique";
+import { accord } from "../lib/i18n/accord";
 
 const OFFLINE = "Hors connexion : cette action exige le réseau.";
 const when = (iso: string) => new Date(iso).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" });
@@ -30,7 +31,7 @@ function PasswordChange() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const m = useMutation({
     mutationFn: () => accountApi.changePassword(current, next),
-    onSuccess: (r) => { setCurrent(""); setNext(""); setMsg({ ok: true, text: `Mot de passe modifié. ${r.revokedSessions} autre(s) session(s) fermée(s).` }); },
+    onSuccess: (r) => { setCurrent(""); setNext(""); setMsg({ ok: true, text: `Mot de passe modifié. ${accord(r.revokedSessions, "autre session fermée", "autres sessions fermées")}.` }); },
     onError: (err) => setMsg({ ok: false, text: apiMessage(err, "Le mot de passe n’a pas pu être modifié.") }),
   });
   return (
@@ -102,7 +103,7 @@ function MfaSection() {
       {status.isError && <p role="alert">État non disponible sans réseau.</p>}
       {s && (
         <p data-mfa-state={s.enabled ? "on" : "off"}>
-          {s.enabled ? `Active · ${s.recoveryCodesRemaining} code(s) de secours restant(s).` : s.required ? "Inactive — obligatoire pour accéder à l’administration de la plateforme." : "Inactive (facultative) : un code de votre téléphone sera demandé à chaque connexion."}
+          {s.enabled ? `Active · ${accord(s.recoveryCodesRemaining, "code de secours restant.", "codes de secours restants.")}` : s.required ? "Inactive — obligatoire pour accéder à l’administration de la plateforme." : "Inactive (facultative) : un code de votre téléphone sera demandé à chaque connexion."}
         </p>
       )}
       {codes && <RecoveryCodes codes={codes} />}
@@ -153,7 +154,7 @@ function SessionsSection() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const done = (text: string) => { setMsg({ ok: true, text }); void queryClient.invalidateQueries({ queryKey: ["account", "sessions"] }); };
   const one = useMutation({ mutationFn: accountApi.revokeSession, onSuccess: () => done("Session fermée."), onError: (err) => setMsg({ ok: false, text: apiMessage(err, "La session n’a pas pu être fermée.") }) });
-  const others = useMutation({ mutationFn: accountApi.revokeOtherSessions, onSuccess: (r) => done(`${r.revoked} autre(s) session(s) fermée(s).`), onError: (err) => setMsg({ ok: false, text: apiMessage(err, "Les sessions n’ont pas pu être fermées.") }) });
+  const others = useMutation({ mutationFn: accountApi.revokeOtherSessions, onSuccess: (r) => done(accord(r.revoked, "autre session fermée.", "autres sessions fermées.")), onError: (err) => setMsg({ ok: false, text: apiMessage(err, "Les sessions n’ont pas pu être fermées.") }) });
   return (
     <div className="account-subsection" data-account-sessions>
       <h3>Sessions ouvertes</h3>

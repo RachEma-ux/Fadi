@@ -15,6 +15,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { deplierInfo } from "./lib-info-entite.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-scinder-joindre";
@@ -93,6 +94,7 @@ await page.keyboard.press("Space");
 await choisir([w.occurrence]);
 await page.locator("[data-planche-panneau-icone='info-entite']").click();
 const info = page.locator("[data-planche-panneau='info-entite']");
+await deplierInfo(page, "mur");
 await info.locator("[data-planche-info-mur-scinder]").waitFor();
 await info.locator("[data-planche-info-mur-scinder]").click();
 const panneau = page.locator("[data-planche-panneau='scinder-mur']");
