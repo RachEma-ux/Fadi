@@ -586,7 +586,7 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     expect(await lire(etude, intention([ouest, est]), tiers.id)).toEqual({ etat: "indisponible" });
     const refusee = await publierReference({ cle: "apercu-refusee", droits: { ...TOUT, consultation: "refuse" } });
     const { rows: [autre] } = await pool.query("SELECT empreinte FROM geodata_versions WHERE id = $1", [refusee.versionId]);
-    const sansDroit = await lire(etude, { ...intention([ouest], []), format: "studio.comparison-intent/2", criteres: [
+    const sansDroit = await lire(etude, { ...intention([ouest], []), format: "studio.comparison-intent/2", contraintes: [], criteres: [
       { id: "c", intitule: "Critère", definition: definitionDeCritere({ id: refusee.coucheId, empreinte: autre.empreinte }) }] });
     expect(sansDroit.etat === "dessine" && [sansDroit.couches, sansDroit.couchesDisparues, sansDroit.couchesIllisibles]).toEqual([[], 0, 1]);
 
@@ -600,7 +600,7 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     const espace = (await pool.query("SELECT id FROM geodata_espaces WHERE proprietaire_id = $1", [auteur.id])).rows[0].id;
     const { rows: [brute] } = await pool.query(sqlApercuCouche, [espace, etude.id, etude.revision, [ouest.id], [ouest.revision], "0", lourde.coucheId]);
     expect(brute).toEqual({ trop: true, refuses: null, traces: null, entiere: null });
-    const chargee = await lire(etude, { ...intention([ouest], []), format: "studio.comparison-intent/2", criteres: [
+    const chargee = await lire(etude, { ...intention([ouest], []), format: "studio.comparison-intent/2", contraintes: [], criteres: [
       { id: "c", intitule: "Critère", definition: definitionDeCritere({ id: lourde.coucheId, empreinte: pesee.empreinte }) },
       { id: "r", intitule: "Remplacée", definition: definitionDeCritere({ id: v.coucheId, empreinte: "0".repeat(64) }) }] });
     expect(chargee.etat === "dessine" && [chargee.couches.map(c => c.etat), chargee.couchesDisparues, chargee.couchesIllisibles]).toEqual([["trop_detaillee"], 1, 0]);

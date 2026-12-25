@@ -112,7 +112,7 @@ it("mesure une contrainte une fois son contrôle admis, sans relancer la mesure 
 });
 
 it("résume d'abord les contraintes à corriger, puis ce qui n'est pas respecté", () => {
-  const lecture = (...etats: ("echouee" | "non_evaluee" | "satisfaite")[]) => new Map([["s", { etats, resultats: [], couverte: true }]]);
+  const lecture = (...etats: ("echouee" | "non_evaluee" | "satisfaite")[]) => new Map([["s", { etats, changees: etats.map(() => false), resultats: [], couverte: true }]]);
   expect(resumeContraintes([], new Map())).toBe("Aucune contrainte saisie");
   expect(resumeContraintes([{ ...contrainte, retire: true }], new Map())).toBe("Aucune contrainte saisie");
   expect(resumeContraintes([contrainte, contrainteVide("v")], lecture("echouee"))).toBe("À corriger : 1");

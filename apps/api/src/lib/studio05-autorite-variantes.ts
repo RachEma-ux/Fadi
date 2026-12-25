@@ -1,5 +1,5 @@
 import {
-  choixDeVariante, coucheDuCritere, mesureDeVariante, methodeRatioVariante, nomMethodeRatio, revisionDeMesure,
+  choixDeVariante, coucheDeClause, coucheDuCritere, mesureDeVariante, methodeRatioVariante, nomMethodeRatio, revisionDeMesure,
   type IntentionComparaison, type MesureRatioVariante, type PreuveContrainteComparaison, type PreuveCritereComparaison, type PreuvesComparaison,
   type ResultatEtude, type RevisionEtude,
 } from "@parcours/domain-model";
@@ -12,6 +12,7 @@ import { comparateurAdmis, lirePartCertaine, partAccordee } from "./geodata/cont
 import { definitionRatioSpatial, toleranceAire } from "./geodata/ratio-spatial.js";
 import { revisionDeZone } from "./studio05-contours.js";
 import { lecturesVariante, SQL_CONTOUR_CONSERVE } from "./studio05-variante-conservee.js";
+import { estClause, prouverClause } from "./studio05-clauses.js";
 import type { AutoriteComparaisonStudio05, ContexteComparaisonStudio05 } from "./studio05-comparaison.js";
 
 /**
@@ -175,9 +176,17 @@ async function capturer(
         : { critereId, definition, ...mesure });
     }
     const contraintes: PreuveContrainteComparaison[] = [];
-    for (const { id: contrainteId, definition, controle } of intention.contraintes) {
-      // Le contrôle d'un seuil s'admet à part de sa mesure et ne couvre que ses comparateurs ; une règle documentaire n'a
-      // pas encore d'autorité.
+    for (const contrainte of intention.contraintes) {
+      const { id: contrainteId, definition, controle } = contrainte;
+      if (estClause(contrainte)) {
+        // Le contact se lit sur la zone courante : une révision passée, même gardée avec l'étude, n'est pas examinée.
+        contraintes.push(perimetre && !conservee
+          ? await prouverClause(ex, utilisateur, espace, contexte.etudeId, enReference(perimetre), zone, contrainte)
+          : { contrainteId, definition, etat: "non_evaluee", motif: perimetre ? "revision_incompatible" : "resultat_introuvable" });
+        continue;
+      }
+      // Le contrôle d'un seuil s'admet à part de sa mesure et ne couvre que ses comparateurs ; une règle documentaire sans
+      // clause désignée n'a pas d'autorité.
       const revision = revisionDeMesure(definition);
       const lectures = revision && lecturesVariante(revision, contexte.etudeId);
       const couverte = controle.type === "seuil" && lectures && admises.has(lectures.seuil) && comparateurAdmis(controle.comparateur);
@@ -214,9 +223,20 @@ export function autoriteVariantesStudio05(admises: ReadonlySet<string> = METHODE
         ...preuve.contraintes.filter(c => c.etat === "mesuree").map(c => ({ ...c, perimetre: c.portee })),
       ];
       if (preuve.contraintes.some(c => c.etat === "mesuree" && c.exacte !== undefined && !partAccordee(c.exacte, c))) return false;
-      if (mesures.length === 0) return true;
+      const clauses = preuve.contraintes.flatMap(c => "preuve" in c && c.etat !== "mesuree" ? [c] : []);
+      if (mesures.length === 0 && clauses.length === 0) return true;
       const espace = await espacePersonnel(ex, utilisateur);
       if (!espace) return false;
+      const accordee = async (coucheId: string, source: RevisionEtude) => {
+        const couche = await coucheConsultable(espace, coucheId, ex);
+        if (!couche || couche["version_id"] !== source.id || couche["empreinte"] !== source.revision) return false;
+        const droits = lireDroits(couche["droits"]);
+        return usages.every(usage => verifierUsage(droits, usage).ok);
+      };
+      for (const { definition, preuve: { sources: [source] } } of clauses) {
+        const cible = coucheDeClause(definition);
+        if (!cible || !source || !await accordee(cible, source)) return false;
+      }
       for (const mesure of mesures) {
         const cible = coucheDuCritere(mesure.definition);
         const revision = revisionDeMesure(mesure.definition);
@@ -230,10 +250,7 @@ export function autoriteVariantesStudio05(admises: ReadonlySet<string> = METHODE
           preuve.scenario.id, preuve.scenario.revision, cible.id, source.id, source.revision], ex);
         const lue = ligne && mesureDeVariante(ligne.resultat, revision);
         if (!lue || lue.pourcentage !== mesure.valeur || lue.precision !== mesure.precision) return false;
-        const couche = await coucheConsultable(espace, cible.id, ex);
-        if (!couche || couche["version_id"] !== source.id || couche["empreinte"] !== source.revision) return false;
-        const droits = lireDroits(couche["droits"]);
-        if (!usages.every(usage => verifierUsage(droits, usage).ok)) return false;
+        if (!await accordee(cible.id, source)) return false;
       }
       return true;
     },

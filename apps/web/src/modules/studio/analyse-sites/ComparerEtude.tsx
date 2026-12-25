@@ -383,6 +383,7 @@ function lireCriteres(
 /** Pour chaque contrainte de la révision lue, son état et sa mesure sur chaque variante. */
 function lireContraintes(
   colonnes: Colonne[], contraintes: IntentionComparaison["contraintes"], refus: readonly MesureRefusee[],
+  zones: readonly ZoneChoisissable[] | null,
 ): Map<string, LectureContrainte> {
   return new Map(contraintes.map(({ id }) => {
     const lues = colonnes.flatMap(colonne => {
@@ -391,6 +392,7 @@ function lireContraintes(
     });
     return [id, {
       etats: lues.map(({ controle }) => controle.etat),
+      changees: lues.map(({ colonne }) => changementDepuis(colonne.scenario, zones) !== null),
       couverte: lues.some(({ controle }) => "valeur" in controle),
       resultats: lues.map(({ colonne, controle }) => {
         const refusee = refus.find(({ contrainteId, entrees: { variante } }) => contrainteId === id
@@ -535,7 +537,13 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
               {criteres.length > 0 && colonnes.length > 0 && <Matrice colonnes={colonnes} criteres={criteres} />}
             </SectionPliee>
             <BaseCommune colonnes={colonnes} criteres={criteres} zones={zones} zonesLimitees={zonesLimitees} couches={couches} />
-            <ContraintesDures saisie={courante} lectures={lireContraintes(colonnes, inchangees, refus)} lectureSeule={historique}
+            <ContraintesDures saisie={courante} zoneEtude={zoneEtude} enregistrees={declarees}
+              variantes={courante.variantes.flatMap((variante, index) => variante ? [{
+                scenario: variante.scenario, emplacement: String.fromCharCode("A".charCodeAt(0) + index),
+                nom: zones?.find(({ id }) => id === variante.scenario.id)?.nom ?? null,
+                controles: colonnes.find(({ scenario }) => scenario.id === variante.scenario.id)?.analyse?.contraintes ?? [],
+                changee: changementDepuis(variante.scenario, zones) !== null,
+              }] : [])} lectures={lireContraintes(colonnes, inchangees, refus, zones)} lectureSeule={historique}
               sources={sources} relire={relireSources} modifier={modifierSaisie} ouverte={enregistre === "contraintes"}
               pied={(modifiee || courante.contraintes.length > 0) && pied("contraintes")} />
           </section>

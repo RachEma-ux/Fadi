@@ -5,7 +5,7 @@ import { pool } from "../../db/client.js";
 import { erreur, introuvable, requete, type Executeur } from "../../lib/geodata/acces.js";
 import { resoudreRetenues } from "../../lib/geodata/source-retenues.js";
 import { verifierIntegrite, type CandidatDocumentaire, type CandidatStocke, type MotifDocumentaire } from "../../lib/geodata/integrite-documentaire.js";
-import { dateCivile, lireConstat } from "../../lib/geodata/contraintes-documentaires.js";
+import { dateCivile, LIRE_CONSTAT_OBJET, lireConstat } from "../../lib/geodata/contraintes-documentaires.js";
 
 const identifiant = z.string().regex(/^[\p{L}\p{N}_.:-]{1,128}$/u);
 const entree = z.strictObject({
@@ -34,22 +34,8 @@ const LIRE_CONSTATS = `
     CASE WHEN v.espace_id IS NOT NULL THEN v.controles #> '{rapport,diagnostics}'
          ELSE v.controles #> '{validation,diagnostics}' END AS diagnostics,
     COALESCE((SELECT jsonb_agg(to_jsonb(h) ORDER BY h.code) FROM (
-      SELECT o.code, validite.motif, v.controles->'integriteDocumentaire'->>o.code AS preuve,
-        (SELECT count(*) FROM jsonb_object_keys(o.proprietes)) AS nombre,
-        NOT (o.proprietes ?& profil.champs) AS incomplet,
-        CASE WHEN validite.motif IS NULL THEN (
-          SELECT jsonb_object_agg(k.key, k.value) FROM jsonb_each(o.proprietes) k
-          WHERE c.proprietes_exposees ? k.key AND k.key = ANY(profil.champs)
-        ) END AS p
-      FROM geodata_objets o
-      CROSS JOIN (SELECT ARRAY[
-        'studio05_nature', 'document', 'repere_document', 'constat', 'juridiction',
-        'debut_validite', 'fin_validite', 'scenario_source', 'non_compensable'
-      ] AS champs) profil
-      CROSS JOIN LATERAL (
-        SELECT CASE WHEN o.proprietes->>'fin_validite' IS NOT NULL
-          AND NOT (c.proprietes_exposees ? 'fin_validite') THEN 'fin_validite_masquee' END AS motif
-      ) validite
+      SELECT o.code, constat.motif, constat.p, constat.empreinte, constat.preuve, constat.nombre, constat.incomplet
+      FROM geodata_objets o ${LIRE_CONSTAT_OBJET}
       WHERE o.couche_id = c.id AND o.proprietes->>'studio05_nature' = ANY($6::text[])
         AND c.proprietes_exposees ? 'studio05_nature' AND z.revision = $3
         AND ST_Dimension(o.geom) = 2
@@ -63,20 +49,21 @@ const LIRE_CONSTATS = `
     AND v.qualification = 'qualifiee' AND NOT v.synthetique
 `;
 
+interface Empreinte { empreinte: string | null }
 interface Lecture {
   revision: number;
   version: string;
   source: string;
   licence: string;
   attribution: string;
-  objets: CandidatDocumentaire[];
+  objets: (CandidatDocumentaire & Empreinte)[];
 }
 
 interface LectureStockee extends Omit<Lecture, "objets"> {
   privee: boolean;
   geopackage: boolean;
   diagnostics: unknown;
-  objets: CandidatStocke[];
+  objets: (CandidatStocke & Empreinte)[];
 }
 
 export async function lireContraintesDansInstantane(ex: Executeur, utilisateur: string, demande: Demande): Promise<Lecture | null> {
@@ -128,14 +115,14 @@ contraintesSiteRouter.get("/contraintes-site", async (req, res) => {
   if (lecture.objets.length > LIMITE_OBJETS) return erreur(res, 422, "portee_trop_large", "Réduisez le périmètre pour examiner toutes les références.");
 
   const motifsEcartes: Partial<Record<MotifDocumentaire, number>> = {};
-  const constats = lecture.objets.flatMap(({ code, p, motif }) => {
+  const constats = lecture.objets.flatMap(({ code, p, motif, empreinte }) => {
     if (motif) {
       motifsEcartes[motif] = (motifsEcartes[motif] ?? 0) + 1;
       return [];
     }
     if (p === null) return [];
     const constat = lireConstat(p, demande.famille, demande.date);
-    return constat ? [{ code, ...constat }] : [];
+    return constat ? [{ code, empreinte, ...constat }] : [];
   });
   res.json({
     zone: demande.zone, revision: lecture.revision, couche: demande.couche, version: lecture.version,

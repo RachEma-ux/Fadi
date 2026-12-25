@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { afterAll, describe, it } from "vitest";
 import { pool } from "../db/client.js";
+import { lireClauseVariante } from "../lib/geodata/clause-variante.js";
 import { lireConstat } from "../lib/geodata/contraintes-documentaires.js";
 import { lireContraintesDansInstantane } from "./geodata/contraintes-site.js";
 
@@ -25,7 +26,8 @@ describe("GeoData — contraintes documentaires de site (ASP-L10/J3, ASP-L10-R)"
         CREATE TEMP TABLE geodata_couches(id text, version_id text, titre text, proprietes_exposees jsonb) ON COMMIT DROP;
         CREATE TEMP TABLE geodata_versions(id text, source_id text, espace_id text, libelle text, periode text,
           droits jsonb, etat text, motif_retrait text, publiee_le timestamptz,
-          qualification text, synthetique boolean, licence text, attribution text, controles jsonb DEFAULT '{}'::jsonb, fichier_nom text) ON COMMIT DROP;
+          qualification text, synthetique boolean, licence text, attribution text, controles jsonb DEFAULT '{}'::jsonb, fichier_nom text,
+          empreinte text DEFAULT 'empreinte-version') ON COMMIT DROP;
         CREATE TEMP TABLE geodata_sources(id text, cle text, espace_id text, producteur text, couverture text) ON COMMIT DROP;
         CREATE TEMP TABLE geodata_prix_sources(fiche_geodata text, statut text, licence text,
           empreinte_registre text, revue_le date, revue_avant date) ON COMMIT DROP;
@@ -76,6 +78,28 @@ describe("GeoData — contraintes documentaires de site (ASP-L10/J3, ASP-L10-R)"
       assert.equal(lireConstat(fiche, "regles", demande.date)?.nonCompensable, true);
 
       const dateApresFin = "2024-10-02";
+
+      // Une clause devant une variante (STU-297) : contact prouvé, absence prouvée, contact indistinct, validité, contenu.
+      const devant = (code: string, extra: object = {}) => lireClauseVariante(client, "e-propre",
+        { variante: { id: "zone", revision: 7 }, couche: "c", version: "v1", code, date: demande.date, ...extra });
+      const lue = await devant("interieur");
+      assert.ok(typeof lue === "object");
+      assert.deepEqual([lue.contact, lue.enVigueur, lue.remplacee, lue.version], ["touche", true, true, { empreinte: "empreinte-version", qualification: "qualifiee" }]);
+      assert.equal(lue.empreinte, clause.empreinte);
+      const contact = async (code: string) => { const c = await devant(code); return typeof c === "object" ? c.contact : c; };
+      assert.deepEqual([await contact("hors"), await contact("bord"), await contact("absente")], ["sans-contact", "indistinct", "definition_introuvable"]);
+      const expiree = await devant("interieur", { date: dateApresFin });
+      assert.equal(typeof expiree === "object" && expiree.enVigueur, false);
+      const autreRevision = await devant("interieur", { variante: { id: "zone", revision: 6 } });
+      assert.equal(typeof autreRevision === "object" && autreRevision.contact, "non-mesurable");
+      assert.equal(await devant("interieur", { version: "v2" }), "droit_indisponible");
+      await client.query("SAVEPOINT clause");
+      await client.query("UPDATE pg_temp.geodata_versions SET etat = 'retiree' WHERE id = 'v2'");
+      await client.query("UPDATE pg_temp.geodata_objets SET geom = ST_Translate(geom, 0.1, 0) WHERE code = 'interieur'");
+      const deplacee = await devant("interieur");
+      assert.ok(typeof deplacee === "object");
+      assert.deepEqual([deplacee.remplacee, deplacee.empreinte === clause.empreinte], [false, false]);
+      await client.query("ROLLBACK TO SAVEPOINT clause");
       const finVisible = (await lire({ date: dateApresFin }))?.objets[0]?.p;
       assert.ok(finVisible);
       const finDocumentee = finVisible.fin_validite;
@@ -84,7 +108,7 @@ describe("GeoData — contraintes documentaires de site (ASP-L10/J3, ASP-L10-R)"
 
       await client.query("UPDATE pg_temp.geodata_couches SET proprietes_exposees = proprietes_exposees - 'fin_validite' WHERE id = $1", ["c"]);
       const finMasquee = await lire({ date: dateApresFin });
-      assert.deepEqual(finMasquee?.objets, [{ code: "interieur", p: null, motif: "fin_validite_masquee" }]);
+      assert.deepEqual(finMasquee?.objets, [{ code: "interieur", p: null, motif: "fin_validite_masquee", empreinte: null }]);
       assert.equal(clause.motif, null);
 
       await client.query("UPDATE pg_temp.geodata_objets SET proprietes = proprietes - 'fin_validite' WHERE couche_id = $1 AND code = $2", ["c", "interieur"]);
