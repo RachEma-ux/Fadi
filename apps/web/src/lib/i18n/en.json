@@ -20932,5 +20932,6 @@
 "Contraintes dures : aucune saisie": "Hard constraints: none entered",
 "Couches qui ne sont plus disponibles : {0}": "Layers that are no longer available: {0}",
 "Unité lue dans le fichier": "Unit read from the file",
-"Importé avant que Fadi lise l'unité du fichier : ses dimensions peuvent être fausses. Contrôlez-les, puis réimportez le fichier si besoin.": "Imported before Fadi read the file's unit: its dimensions may be wrong. Check them, then import the file again if needed."
+"Issu d'un fichier STEP importé avant que Fadi lise son unité : contrôlez les dimensions. Si elles sont fausses, importez de nouveau le fichier. Si le fichier venait de l'Atelier, exportez d'abord de nouveau l'objet d'origine.": "From a STEP file imported before Fadi read its unit: check the dimensions. If they are wrong, import the file again. If the file came from the Atelier, export the original object again first.",
+"Solide importé de {0} (révision {1}). Dimensions lues : {2}. Contrôlez-les : l'unité est celle du fichier.": "Solid imported from {0} (revision {1}). Dimensions read: {2}. Check them: the unit is the one in the file."
 }

@@ -151,6 +151,9 @@ check("import STEP : un solide exact « tube » importé, même volume que l'exp
 const cotes = [...step.matchAll(/VERTEX_POINT\('[^']*',(#\d+)\)/g)].flatMap((v) => new RegExp(`${v[1]} = CARTESIAN_POINT\\('[^']*',\\(([^)]*)\\)\\)`).exec(step)[1].split(",").map(Number));
 check("export STEP : millimètres déclarés et sommets écrits en millimètres", step.includes("SI_UNIT(.MILLI.,.METRE.)") && Math.max(...cotes.map(Math.abs)) >= 100, JSON.stringify(cotes.slice(0, 9)));
 await page.locator(".nav-objets button", { hasText: /^tube$/ }).first().click();
+const dimensionsLues = await page.locator("[data-exact-dimensions]").textContent();
+check("fiche du solide importé : dimensions lues", /^[\d,]+ × [\d,]+ × [\d,]+ m$/.test(dimensionsLues), dimensionsLues);
+check("message d'import : mêmes dimensions", (await page.getByText(/Dimensions lues/).first().textContent()).includes(dimensionsLues));
 check("fiche du solide importé : unité lue dans le fichier", (await page.locator("[data-exact-unite]").textContent()) === "mm" && !(await page.locator("[data-exact-sans-unite]").count()));
 await page.locator('[data-entree="step"]').setInputFiles({ name: "sans-unite.step", mimeType: "application/step", buffer: Buffer.from(step.replace("GLOBAL_UNIT_ASSIGNED_CONTEXT", "GLOBAL_UNIT_RETIRE")) });
 await page.getByText(/unité de longueur du STEP absente/).first().waitFor({ timeout: 30000 });

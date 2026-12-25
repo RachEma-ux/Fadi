@@ -6,6 +6,7 @@
 import { memo } from "react";
 import { anneauRetombee, architectureBloc, contoursArchitecture, facesMurRaccordees, traitsMenuiseriePlan, hoteOuverture, longueurAxeMur, polygoneMurCourbe, portionAxeMur, pointsPolyligne, contenuPlace, motifHachure, MOTIFS_HACHURE, battantPorte, centroide, symbolePorte, croisementsDuNiveau, extremitesCotation, facesMur, geometrieToiture, pointsArc, pointsSpline, polygoneMurRaccorde, segmentsTrame, separationsCouches, empriseTole, empriseEquipement, traceSegment, empriseTerrain, empriseSurfaceLibre, texteAnnotation, texteEtiquette, texteCotation, coupeNuage, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque } from "@parcours/atelier-model";
 import { chemin, type Projecteur } from "./projecteur";
+import { fmtGrandeur } from "../panneaux/solide-exact-lecture";
 
 export interface PropsObjet {
   o: OccurrenceQuelconque;
@@ -63,7 +64,7 @@ export const Objet2D = memo(function Objet2D({ o, etat, pr, selectionne, survole
       if (o.params.emprise.length < 3) return null;
       return (
         <path d={chemin(pr, o.params.emprise)} className={classes("obj-solide-exact", selectionne, survole)} fill="#8fa3b8" fillOpacity={0.22} stroke={selectionne ? "#b3872f" : "#4c6177"} strokeWidth={selectionne ? 2.5 : 1.2} data-objet={o.id}>
-          <title>{`Solide exact${o.params.nom ? ` · ${o.params.nom}` : ""} · ${o.params.volume.toFixed(3)} m³`}</title>
+          <title>{`Solide exact${o.params.nom ? ` · ${o.params.nom}` : ""} · ${fmtGrandeur(o.params.volume)} m³`}</title>
         </path>
       );
     }

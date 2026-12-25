@@ -463,7 +463,7 @@ atelierCommandsRouter.post("/import-step", raw({ type: () => true, limit: LIMITE
       return;
     }
     if (err instanceof ErreurExacte) {
-      invalide(res, `Import STEP refusé : ${err.message}.`, "fichier");
+      invalide(res, `Import STEP refusé : ${err.message.slice(err.chemin.length + 3)}.`, "fichier");
       return;
     }
     throw err;

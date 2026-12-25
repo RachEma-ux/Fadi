@@ -9,6 +9,7 @@ import { fermerMenus, sousMenuExclusif } from "./MenuPrincipal";
 import { commandesImportDxf, commandesProprietesCsv, modeleDepuisBibliotheque, planifierReprise, exporterIfc, ErreurCommande, type ModeleAtelier, type RapportEchange, type RapportImportDxf, type UniteDxf } from "@parcours/atelier-model";
 import { api, ApiError } from "../../../../lib/api";
 import type { AtelierClient } from "../../bus/atelier-client";
+import { dimensionsSolide } from "./solide-exact-lecture";
 
 export type RapportAffiche = { titre: string; fichier: string | null; ifc?: RapportEchange; dxf?: RapportImportDxf };
 
@@ -79,9 +80,14 @@ export function MenuImport({ client, projectId, etat, niveauId, desactive, motif
     try {
       await synchroniser(client);
       onAide(`Lecture de ${f.name} par le noyau exact du serveur…`);
+      const avant = new Set(Object.keys(client.getSnapshot().etat.objets));
       const r = await api.importStep(projectId, niveauId, f);
       await client.relireServeur(r.revision);
-      onAide(`Solide exact importé de ${r.source} (révision ${r.revision}) : il apparaît sur le niveau, sélectionnez-le pour lire son volume.`);
+      const lus = Object.values(client.getSnapshot().etat.objets).flatMap((o) => (!avant.has(o.id) && o.classe === "solide-exact" && o.params.operation.type === "import-step" ? [o] : []));
+      const mesures = lus.slice(0, 3).map((o) => dimensionsSolide(o.params.maillage.positions)).filter(Boolean).join(" ; ");
+      onAide(mesures
+        ? `Solide importé de ${r.source} (révision ${r.revision}). Dimensions lues : ${mesures}${lus.length > 3 ? "…" : ""}. Contrôlez-les : l'unité est celle du fichier.`
+        : `Solide exact importé de ${r.source} (révision ${r.revision}) : il apparaît sur le niveau, sélectionnez-le pour lire son volume.`);
     } catch (err) {
       onErreur(err instanceof Error ? err.message : String(err));
     }
