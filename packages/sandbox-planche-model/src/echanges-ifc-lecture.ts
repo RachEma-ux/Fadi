@@ -120,7 +120,8 @@ function lireArgs(s: string, i0: number): { valeurs: ValeurStep[]; fin: number }
 }
 
 /**
- * Entités de la section DATA ; les instructions sont coupées aux `;` hors chaînes. Un numéro défini plusieurs fois ne dit
+ * Entités de la section DATA ; les instructions sont coupées aux `;` hors chaînes et commentaires. Fin absente ou ligne
+ * abîmée : refus, jamais une lecture en partie. Un numéro défini plusieurs fois ne dit
  * pas laquelle de ses définitions est la bonne : aucune n'est gardée, toutes sont rendues dans `repetees`.
  */
 function lireEntitesStep(texte: string): { readonly entites: Map<number, EntiteStep>; readonly repetees: readonly EntiteStep[] } {
@@ -134,6 +135,13 @@ function lireEntitesStep(texte: string): { readonly entites: Map<number, EntiteS
   let dansChaine = false;
   for (; i < texte.length; i++) {
     const c = texte[i] as string;
+    if (c === "/" && texte[i + 1] === "*" && !dansChaine) {
+      const fin = texte.indexOf("*/", i + 2);
+      if (fin < 0) break;
+      i = fin + 1;
+      instr += " ";
+      continue;
+    }
     if (c === "'") dansChaine = !dansChaine;
     if (c === ";" && !dansChaine) {
       const m = /^\s*#(\d+)\s*=\s*([A-Za-z0-9_]+)\s*\(/.exec(instr);
@@ -148,13 +156,14 @@ function lireEntitesStep(texte: string): { readonly entites: Map<number, EntiteS
           numerosRepetes.add(id);
           entites.delete(id);
         } else entites.set(id, entite);
-      } else if (/^\s*ENDSEC\s*$/.test(instr)) break;
+      } else if (/^\s*ENDSEC\s*$/.test(instr)) return { entites, repetees };
+      else if (instr.trim() && !/^\s*#\d+\s*=\s*\(/.test(instr)) throw new ErreurImport("illisible", "Ligne IFC illisible : le fichier est abîmé, rien n'est importé.");
       instr = "";
       continue;
     }
     instr += c;
   }
-  return { entites, repetees };
+  throw new ErreurImport("illisible", "Fichier IFC incomplet : sa fin manque. Rien n'est importé ; exportez-le ou téléchargez-le de nouveau.");
 }
 
 // ————————————————————————————————————————————————————————————— Modèle lu
@@ -233,6 +242,9 @@ const CLASSES = [
   "IfcBooleanClippingResult", "IfcBooleanResult", "IfcSweptDiskSolid", "IfcRevolvedAreaSolid", "IfcFacetedBrepWithVoids", "IfcBoundingBox",
   "IfcPolyline", "IfcIndexedPolyCurve", "IfcCompositeCurve", "IfcTrimmedCurve", "IfcCircle", "IfcGeometricCurveSet", "IfcShellBasedSurfaceModel",
   "IfcFaceBasedSurfaceModel", "IfcSurfaceCurveSweptAreaSolid", "IfcFixedReferenceSweptAreaSolid", "IfcCsgSolid", "IfcBlock",
+  "IfcDuctSegment", "IfcDuctFitting", "IfcPipeSegment", "IfcPipeFitting", "IfcCableCarrierSegment", "IfcCableCarrierFitting", "IfcCableSegment",
+  "IfcLightFixture", "IfcSanitaryTerminal", "IfcAirTerminal", "IfcFlowController", "IfcDistributionFlowElement", "IfcReinforcingBar", "IfcReinforcingMesh",
+  "IfcMechanicalFastener", "IfcDiscreteAccessory",
 ];
 const CLASSE_PAR_MAJ = new Map(CLASSES.map((c) => [c.toUpperCase(), c]));
 /**
@@ -242,7 +254,7 @@ const CLASSE_PAR_MAJ = new Map(CLASSES.map((c) => [c.toUpperCase(), c]));
 const SANS_FORME_PROPRE: ReadonlySet<string> = new Set(["IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY", "IFCSPACE", "IFCSPATIALZONE", "IFCOPENINGELEMENT", "IFCOPENINGSTANDARDCASE", "IFCGRID", "IFCANNOTATION", "IFCVIRTUALELEMENT",
   "IFCEXTERNALSPATIALELEMENT", "IFCFACILITY", "IFCFACILITYPART", "IFCFACILITYPARTCOMMON", "IFCBRIDGE", "IFCBRIDGEPART", "IFCROAD", "IFCROADPART", "IFCRAILWAY", "IFCRAILWAYPART", "IFCMARINEFACILITY", "IFCMARINEPART",
   "IFCREFERENT", "IFCDISTRIBUTIONPORT"]);
-const sansFormePropre = (type: string) => SANS_FORME_PROPRE.has(type) || type.startsWith("IFCSTRUCTURAL");
+export const sansFormePropre = (type: string) => SANS_FORME_PROPRE.has(type) || type.startsWith("IFCSTRUCTURAL");
 export const classeIfc = (type: string): string => CLASSE_PAR_MAJ.get(type) ?? (type.startsWith("IFC") ? `Ifc${type.slice(3, 4)}${type.slice(4).toLowerCase()}` : type);
 
 const FACTEURS_SI: Readonly<Record<string, number>> = { "": 1, MILLI: 0.001, CENTI: 0.01, DECI: 0.1, KILO: 1000 };

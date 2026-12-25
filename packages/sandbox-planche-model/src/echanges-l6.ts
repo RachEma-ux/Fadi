@@ -135,6 +135,12 @@ const MOTIFS_DECOUPE_TEXTE: Readonly<Record<MotifDecoupeIfc, string>> = {
   "limite-atteinte": "limite de temps de l'import atteinte",
 };
 
+const MOTIFS_ECARTES: Readonly<Record<ObjetEcarteIfc["motif"], string>> = {
+  "numero-repete": "numéro défini plusieurs fois dans le fichier",
+  "sans-forme": "sans forme dans le fichier",
+  "classe-non-lue": "classe non reprise",
+};
+
 /** Texte du rapport joint au fichier (document produit : écrit en français, non traduit). */
 export function texteRapport(r: RapportEchange): string {
   const sens = r.sens === "import" ? "Import" : r.sens === "export" ? "Export" : "Collage";
@@ -169,7 +175,7 @@ export function texteRapport(r: RapportEchange): string {
   }
   if (r.ecartes?.length) {
     sortie.push("", "Objets écartés, non importés :");
-    for (const o of r.ecartes) sortie.push(`- ${o.nom} (${o.classe}) : ${o.motif === "numero-repete" ? "numéro défini plusieurs fois dans le fichier" : "sans forme dans le fichier"}`);
+    for (const o of r.ecartes) sortie.push(`- ${o.nom} (${o.classe}) : ${MOTIFS_ECARTES[o.motif]}`);
   }
   sortie.push("", "Aucune valeur absente n'est remplacée.");
   return `${sortie.join("\n")}\n`;

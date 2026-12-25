@@ -27,7 +27,7 @@ export interface ObjetEcarteIfc {
   readonly globalId: string;
   readonly classe: string;
   readonly nom: string;
-  readonly motif: "numero-repete" | "sans-forme";
+  readonly motif: "numero-repete" | "sans-forme" | "classe-non-lue";
 }
 
 export interface FichierStep {
@@ -306,10 +306,14 @@ export function lireStep(texte: string): FichierStep {
     }
   }
   let i = donnees;
+  let complet = false;
   while (i < texte.length) {
     i = apresSeparateursStep(texte, i);
     finSection.lastIndex = i;
-    if (finSection.test(texte) && texte[apresSeparateursStep(texte, finSection.lastIndex)] === ";") break;
+    if (finSection.test(texte) && texte[apresSeparateursStep(texte, finSection.lastIndex)] === ";") {
+      complet = true;
+      break;
+    }
     if (texte[i] === "'" || texte[i] === "\"") {
       i = apresLitteralStep(texte, i);
       continue;
@@ -352,6 +356,7 @@ export function lireStep(texte: string): FichierStep {
     if (texte[fin] !== ";") throw new ErreurStep("fin d’entité STEP illisible");
     i = fin + 1;
   }
+  if (!complet) throw new ErreurStep("fichier incomplet, sa fin manque ; exportez-le ou téléchargez-le de nouveau");
   if (!definitionsRepetees.size && !globalIds.size) return { schema, entites };
   // Les relations encore accessibles par numéro peuvent aussi avoir une identité ambiguë.
   for (const e of entites.values()) {

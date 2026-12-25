@@ -28,7 +28,7 @@ import { annotationsDe, REGLAGES_DEFAUT } from "./annotations.js";
 import { modeleVide, appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, rattacherOccurrencesNiveau, importeEnPartieDe, videsNonPercesDe, type Definition, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
 import { type ArgStep, type EntiteIfcStep, type ObjetEcarteIfc, ErreurStep, enumDe, listeDe, lireStep, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
 import { ajouterParentIfc, etagesAtteintsIfc, type EtageAmbiguIfc } from "./etages-objets-ifc.js";
-import { classeIfc } from "./echanges-ifc-lecture.js";
+import { classeIfc, sansFormePropre } from "./echanges-ifc-lecture.js";
 import { chaineIfc, ecrireCreditsRelief, globalIdNiveau, globalIdsNiveaux, guidIfc } from "./echanges-ifc.js";
 import { construireImport, exigerUniteIfc, poserImport, retenirUniteIfc, type MaillageLu, type UniteNonLueIfc } from "./echanges-import.js";
 import type { ContenuImporte } from "./geometrie-libre.js";
@@ -754,6 +754,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     const classe = SANS_STANDARD(CASSE.get(type) ?? classeIfc(type));
     return { globalId, classe, nom: nom ?? classe, motif: "numero-repete" };
   });
+  const ecarter = (e: EntiteIfcStep, classe: string, motif: ObjetEcarteIfc["motif"]) => ecartes.push({ globalId: texteDe(e.args[0]) ?? "", classe, nom: texteDe(e.args[2]) || classe, motif });
   // Objets.
   const origineDe = origineIfcDe(E, (a) => { const r = refDe(a); return r === null ? refsDe(a) : [r]; });
   const baiesImportees = releverBaiesIfc(f);
@@ -764,9 +765,16 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   const sansForme: { globalId: string; classe: string }[] = [];
   for (const e of E.values()) {
     const classe = CASSE.get(e.type);
-    if (!classe || e.type === "IFCOPENINGELEMENT") continue;
+    if (!classe) {
+      // Un produit a un placement (6e attribut) ou une forme (7e) : une classe que la Planche ne reprend pas est dite, jamais tue.
+      const place = get(refDe(e.args[5]))?.type === "IFCLOCALPLACEMENT", forme = get(refDe(e.args[6]))?.type === "IFCPRODUCTDEFINITIONSHAPE";
+      if ((place || forme) && !sansFormePropre(e.type) && !partiesDe.has(e.id)) ecarter(e, classeIfc(e.type), "classe-non-lue");
+      continue;
+    }
+    if (e.type === "IFCOPENINGELEMENT") continue;
     const lu = corpsDe(e), couleurs = suivi;
     if (!lu) {
+      if (!partiesDe.has(e.id)) ecarter(e, SANS_STANDARD(classe), "sans-forme");
       sansForme.push({ globalId: texteDe(e.args[0]) ?? "", classe: SANS_STANDARD(classe) });
       continue;
     }

@@ -348,13 +348,13 @@ export interface FichierIfcLu {
 }
 function importer(m: Modele, donnees: string | Uint8Array, choix: ChoixImportIfc, fichier: string, lu?: Omit<FichierIfcLu, "octets">) {
   const texte = lu?.texte ?? texteIfcDe(donnees);
+  exiger(/ENDSEC\s*;\s*END-ISO-10303-21\s*;\s*$/i.test(texte), "step-incomplet");
   const step = lireStep(texte);
   const { entites, definitionsRepetees } = step;
   // Seul le lecteur STEP décide des doublons. Une définition exclue peut
   // elle-même être un espace, sans identité exploitable pour créer une ligne.
   const refusDefinitions = [...(definitionsRepetees ?? [])].sort((a,b) => a-b)
     .map(reference => ({ reference, motif: "definition-step-dupliquee" as const }));
-  exiger(/ENDSEC\s*;\s*END-ISO-10303-21\s*;\s*$/i.test(texte), "step-incomplet");
   const lireLien = agregations(texte);
   const index = indexer(step);
   const niveaux = new Map<string,string>();
