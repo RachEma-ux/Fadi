@@ -18,6 +18,11 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Fond mondial (25 décembre 2026)** : GWS-449, 448, 421, 450 et 517, posés sur le relief relié. Aucune migration. Serveur
+  `terrain/fond-mondial.ts`, `terrain/exports.ts`, `terrain/comparaison.ts`, `terrain/distant.ts` ; écran
+  `panneaux/ComparaisonTerrain.tsx` ; recette `geodata-terrain` ; garde de préproduction étendue à deux variables. Prochaine
+  action : relecture, puis installation du script `fadi-preprod` avant de poser la variable de lecture sans copie.
+
 - **Relief relié à une donnée, 3D et Profil de Source (25 décembre 2026)** : posé sur `-droit-calcul`. Migration 0184. Modèle
   `terrain/surface.ts` et `terrain/contexte-surface.ts` ; API `versions-reliefs.ts`, `terrain/surface.ts`, `contexte-relief.ts` ;
   écran `panneaux/ReliefRelie.tsx`, `panneaux/source/` (`ModeTroisD`, `VueRelief3D`, `ModeProfil`, `ContexteTroisD`) ; recette
@@ -453,7 +458,7 @@ recette CG-D (`apps/web/e2e/colorgram/`, commandes dans `colorgram/CG-D/matrice.
 - Exploitation : le travailleur tourne dans le service qui sort vers Internet (`terrain-import`), jamais dans l'API ;
   aucun service ni cadence n'est ajouté au déploiement dans ce lot. Un plan hybride exige
   `GEODATA_TERRAIN_DISTANT_TTL_S` (même valeur pour le service distant et le travailleur).
-- Décisions ouvertes (non bloquantes) : contrôle « quatre yeux » auteur ≠ autorisant ; adaptateur « distant sans copie » ;
+- Décisions ouvertes (non bloquantes) : contrôle « quatre yeux » auteur ≠ autorisant ;
   bornage d'octets de la chaîne d'import pour les fiches qualifiées à adresse.
 
 ## SU-4 — Matrice de disponibilité (5 décembre 2026)

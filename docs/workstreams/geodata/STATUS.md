@@ -26,12 +26,20 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
   droit. La date de revue des droits des prix (X-143) était déjà contrôlée partout par `SOURCE_PRIX_SERVIE`. **Non joué
   ici** : DB-3 (CI).
 
+- **Fond mondial : export, comparaison, courbes, lecture sans copie (GWS-448, 421, 450, 449, 517 ; 25 décembre 2026)** — une
+  zone du fond mondial s'exporte quand sa fiche le permet, avec l'attribution et la version dans le fichier. Deux jeux du
+  même produit, dont deux versions mondiales, se comparent sur une même grille. Les courbes traversent les dalles d'une seule
+  ligne, et la légende dit où elles s'interrompent. Un plan distant sans copie n'est exécuté que si le service l'applique.
+  **Vérifié localement** : voir HANDOFF. **Non joué ici** : DB-3 (CI). **Reste** : en préproduction, la variable de lecture
+  sans copie attend l'installation du nouveau script `fadi-preprod`.
+
 - **Exporter ce terrain, GWS-409 (25 décembre 2026)** — le relief affiché s'exporte en GeoTIFF ou en courbes de niveau
   (GeoJSON, DXF), sur la vue ou sur le rectangle de la zone d'étude, ramené à l'emprise du relief. Trop grande, l'emprise
   rend le bouton inactif et le motif donne la limite de ce relief. Chacun retrouve ses exports des 48 dernières heures,
   avec leur rectangle, leur taille et leur échéance ; un échec dit quoi changer, jamais un message technique. Les droits
   sont relus à la demande, à la préparation et au téléchargement. Une référence verticale inconnue s'écrit « non
-  précisée ». Le fond mondial lu à la demande ne s'exporte pas. **Vérifié localement** : voir HANDOFF. **Non joué ici** :
+  précisée ». Le fond mondial lu à la demande suit la
+  même règle depuis GWS-448. **Vérifié localement** : voir HANDOFF. **Non joué ici** :
   DB-3 (CI).
 
 - **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** — un jeu mis à disposition peut être borné par une zone
