@@ -228,6 +228,16 @@ const g2 = ngf(await modele());
 check("pas de 40 m : la grille est remplacée (4 × 3 = 12 cotes)", g2 === 13, String(g2));
 await page.screenshot({ path: `${OUT}/4-grille-cotes.png` });
 
+// --- 5 bis. Recharger le relief (X-377) : la cote posée au clic reste telle quelle ; seule la grille calculée est à refaire ------
+const poseeAuClic = cotes1.find((c) => c.genre === "niveau" && c.reference === "ngf");
+await panneau.locator("[data-planche-terrain-charger]").click();
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations?.cotes ?? {}).filter((c) => c.genre === "niveau" && c.reference === "ngf").length === 1, null, { timeout: 30000 }).catch(() => undefined);
+const apresRecharge = await modele();
+check("relief rechargé : la cote posée au clic reste identique", !!poseeAuClic && JSON.stringify(apresRecharge.annotations?.cotes?.[poseeAuClic.id]) === JSON.stringify(poseeAuClic) && ngf(apresRecharge) === 1);
+await page.locator("[data-planche-annuler]").click();
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations?.cotes ?? {}).filter((c) => c.genre === "niveau" && c.reference === "ngf").length === 13);
+check("Annuler rend la grille d'avant le rechargement", ngf(await modele()) === 13);
+
 // --- 6. Annuler retire la grille, puis Échap ferme le panneau ---------------------------------------------------------
 const pasGrille = await pas();
 await page.locator("[data-planche-annuler]").click();
