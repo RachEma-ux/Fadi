@@ -5,6 +5,7 @@
  * Lot 4 : les ombres cumulées passent par le même travailleur (`calculerOmbresCumuleesHorsFil`), la série d'ombres aussi
  * (`calculerSerieOmbresHorsFil`). Lot 5 : l'ombre ajoutée sur les voisins aussi (`calculerOmbreVoisinsHorsFil`).
  */
+import { budgetNavigateur } from "../../../lib/calcul/budget";
 import { ensoleillement, ombreVoisins, ombresCumulees, serieOmbres, type DemandeOmbreVoisins, type RefusOmbreVoisins, type ResultatOmbreVoisins, type DemandeEnsoleillement, type DemandeSerieOmbres, type LieuAnalyse, type RefusSerieOmbres, type ResultatSerieOmbres, type RefusEnsoleillement, type RefusOmbresCumulees, type ResultatEnsoleillement, type ResultatOmbresCumulees } from "@parcours/sandbox-planche-model";
 import type { DemandeEnsoleillementTravailleur, GenreAnalyseSoleil, IssueTravailleur, LieuTransmis, ReponseEnsoleillementTravailleur } from "./ensoleillement.worker";
 
@@ -63,23 +64,36 @@ function lancer<T extends { readonly genre: string }>(message: () => DemandeEnso
     const r = direct();
     return { issue: Promise.resolve(conclure(r, Math.round(performance.now() - t0))), annuler: () => {} };
   }
-  const w = new Worker(new URL("./ensoleillement.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-ensoleillement" });
   let finir: (x: T | null) => void = () => {};
   const issue = new Promise<T | null>((r) => (finir = r));
   let fini = false;
+  let w: Worker | undefined;
+  let rendrePlace: () => void = () => {};
   const clore = (x: T | null) => {
     if (fini) return;
     fini = true;
-    w.terminate();
+    w?.terminate();
+    rendrePlace();
     finir(x);
   };
-  w.onmessage = (e: MessageEvent<ReponseEnsoleillementTravailleur>) => {
-    const r = e.data;
-    if (r.genre === "avancement") onAvancement?.(r.faits, r.total);
-    else clore(conclure(r.issue, r.ms));
-  };
-  w.onerror = (e) => clore({ genre: "erreur", message: e instanceof ErrorEvent ? e.message : String(e) } as unknown as T);
-  w.postMessage(message());
+  // Attente d'une place parmi les calculs de la page ; annulé d'ici là, rien n'est lancé.
+  const renoncer = budgetNavigateur.prendre((rendre) => {
+    rendrePlace = rendre;
+    try {
+      w = new Worker(new URL("./ensoleillement.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-ensoleillement" });
+      const f = w;
+      f.onmessage = (e: MessageEvent<ReponseEnsoleillementTravailleur>) => {
+        const r = e.data;
+        if (r.genre === "avancement") onAvancement?.(r.faits, r.total);
+        else clore(conclure(r.issue, r.ms));
+      };
+      f.onerror = (e) => clore({ genre: "erreur", message: e instanceof ErrorEvent ? e.message : String(e) } as unknown as T);
+      f.postMessage(message());
+    } catch (e) {
+      clore({ genre: "erreur", message: e instanceof Error ? e.message : String(e) } as unknown as T);
+    }
+  });
+  if (!w && !fini) rendrePlace = renoncer;
   return { issue, annuler: () => clore(null) };
 }
 

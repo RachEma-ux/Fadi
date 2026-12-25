@@ -44,6 +44,7 @@
  *
  * Pur : ni React, ni DOM, ni Worker (l'exécuteur est injecté) ; minuteurs `setTimeout` (simulables dans les tests).
  */
+import type { BudgetCalcul } from "./budget";
 import { memeEmpreinte, type Empreinte } from "./empreinte";
 
 export type ClasseTache = "interactive" | "fond";
@@ -183,6 +184,8 @@ export interface OptionsOrdonnanceur {
    * avant `running`. Absent : jamais de `loading`.
    */
   aCharger?: (nature: string, emplacement: number) => boolean;
+  /** Budget commun aux calculs de la page : chaque exécution y prend une place. Absent : la seule borne est `concurrence`. */
+  budget?: BudgetCalcul;
 }
 
 export const CONCURRENCE_DEFAUT = 2;
@@ -358,6 +361,27 @@ export class Ordonnanceur {
     job.execution = e;
     this.emplacements[emplacement] = e;
     this.noter(job, job.vue.etat);
+    const lancer = (rendre: () => void) => {
+      if (this.emplacements[emplacement] === e && !e.perimee) { this.executer(e).then(rendre, rendre); return; }
+      // Tâche remplacée ou abandonnée pendant l'attente : rien à calculer.
+      rendre();
+      this.terminer(e, { ok: false, erreur: new ErreurTache("annulee", "Calcul annulé.") });
+    };
+    if (!this.options.budget) { lancer(() => undefined); return; }
+    // Place du budget de la page : son attente ne compte pas dans le délai, et une annulation y met fin tout de suite.
+    const renoncer = this.options.budget.prendre(lancer, job.vue.classe === "fond");
+    if (e.minuteur === undefined && this.emplacements[emplacement] === e) {
+      e.ctrl.signal.addEventListener("abort", () => {
+        if (e.minuteur !== undefined) return;
+        renoncer();
+        this.terminer(e, { ok: false, erreur: new ErreurTache("annulee", "Calcul annulé.") });
+      }, { once: true });
+    }
+  }
+
+  /** Lance le calcul et son délai ; rend la fin réelle du calcul. */
+  private executer(e: Execution): Promise<unknown> {
+    const { job, emplacement } = e;
     e.minuteur = setTimeout(() => this.expirer(e), job.delaiMs + (this.options.gardeMs ?? 250));
     let promesse: Promise<unknown>;
     try {
@@ -370,6 +394,7 @@ export class Ordonnanceur {
       promesse = Promise.reject(err);
     }
     promesse.then((valeur) => this.terminer(e, { ok: true, valeur }), (erreur: unknown) => this.terminer(e, { ok: false, erreur }));
+    return promesse;
   }
 
   private expirer(e: Execution): void {

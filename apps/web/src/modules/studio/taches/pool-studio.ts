@@ -14,6 +14,7 @@
  *   à la demande suivante — jamais un noyau par outil. La composition de la feuille est relevée en PERF-08.
  */
 import { HoteWorker } from "../workers/hote-worker";
+import { budgetNavigateur } from "../../../lib/calcul/budget";
 import { executeurGroupe } from "../../../lib/calcul/pool";
 import { executerDirectement } from "../workers/protocole";
 import { validerValeurStudio } from "../workers/validation-messages";
@@ -55,6 +56,8 @@ export function hotesStudio(): readonly HoteWorker[] {
     direct: executerDirectement(TRAITEMENTS_STUDIO),
     // EX-063 : chaque valeur rendue par un Worker est validée selon sa nature avant d'être remise.
     valider: validerValeurStudio,
+    // La place est prise par l'ordonnanceur, dont le délai ne doit pas courir pendant l'attente.
+    budget: null,
   })));
 }
 
@@ -76,7 +79,7 @@ export function ordonnanceurStudio(): Ordonnanceur {
       executer: executeurHotes(hotesStudio()), delaiMs: DELAI_TACHE_MS,
       // IF-007 : sans Worker vivant sur cet emplacement, la tâche commence par charger son script (`loading`).
       aCharger: (_nature, emplacement) => { const h = hotesStudio()[emplacement % CONCURRENCE_DEFAUT]!; return typeof Worker !== "undefined" && !h.vivant && !h.indisponible; },
-      concurrence: CONCURRENCE_DEFAUT, concurrenceFond: CONCURRENCE_FOND_DEFAUT, surEvenement: noter,
+      concurrence: CONCURRENCE_DEFAUT, concurrenceFond: CONCURRENCE_FOND_DEFAUT, surEvenement: noter, budget: budgetNavigateur,
     });
     (globalThis as { __fadiTaches?: unknown }).__fadiTaches = { journal: journalTaches };
   }

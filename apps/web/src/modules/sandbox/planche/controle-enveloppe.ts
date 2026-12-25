@@ -29,6 +29,8 @@ export function creerControleurEnveloppe(rendre: (r: ResultatControleEnveloppe |
   const hote = new HoteWorker({
     creer,
     delaiMs: SANS_DELAI_MS,
+    // Contrôle lancé par l'application pendant le dessin : il passe après les calculs demandés.
+    fond: true,
     // Comme avant : toujours le travailleur fourni par `creer` (jamais de calcul direct sur le fil principal).
     workerDisponible: () => true,
   });
