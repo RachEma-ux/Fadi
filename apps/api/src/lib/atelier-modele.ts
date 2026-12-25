@@ -9,7 +9,7 @@ import { and, eq, inArray, getTableColumns, sql } from "drizzle-orm";
 import type { Calque, Definition, Groupe, ModeleAtelier, Niveau, OccurrenceQuelconque, Probleme, Reference, Relation } from "@parcours/atelier-model";
 import { differentiel, modeleVide } from "@parcours/atelier-model";
 import type { db } from "../db/client.js";
-import { atelierCalques, atelierDefinitions, atelierGroupes, atelierNiveaux, atelierObjets, atelierProblemes, atelierReferences, atelierRelations, atelierSite } from "../db/schema.js";
+import { atelierCalques, atelierDefinitions, atelierGroupes, atelierNiveaux, atelierObjets, atelierProblemes, atelierReferences, atelierRelations, atelierSite, projects } from "../db/schema.js";
 
 export type Querier = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -38,6 +38,17 @@ export async function chargerModele(q: Querier, projectId: string): Promise<Mode
     return q.transaction((tx) => chargerModeleDans(tx, projectId), { isolationLevel: "repeatable read", accessMode: "read only" });
   }
   return chargerModeleDans(q, projectId);
+}
+
+/**
+ * Modèle et révision lus dans le même instantané. La révision portée par la ligne du projet, lue avant le modèle, peut
+ * précéder une commande que le modèle montre déjà : le client recevrait un dessin neuf sous un ancien numéro.
+ */
+export async function chargerModeleEtRevision(q: typeof db, projectId: string): Promise<{ charge: ModeleCharge | null; revision: number }> {
+  return q.transaction(async (tx) => {
+    const revision = (await tx.select({ revision: projects.modelRevision }).from(projects).where(eq(projects.id, projectId)).limit(1))[0]?.revision ?? 0;
+    return { charge: await chargerModeleDans(tx, projectId), revision };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 async function chargerModeleDans(q: Querier, projectId: string): Promise<ModeleCharge | null> {

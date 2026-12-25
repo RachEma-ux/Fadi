@@ -120,7 +120,7 @@ for (passage of PASSAGES) {
   let rev = (await lire()).revision;
   await appliquer.click();
   let v = await jusqua((o) => o["zz-se"].params.section.diametre.value === 0.04);
-  check("tuyau appliqué : Ø 40, épaisseur vide jamais remplacée, une seule révision", v.modele.objets["zz-se"].params.section.diametre.value === 0.04 && v.modele.objets["zz-se"].params.section.epaisseur === null && v.revision === rev + 1, JSON.stringify(v.modele.objets["zz-se"].params.section));
+  check("tuyau appliqué : Ø 40, épaisseur vide jamais remplacée, une seule révision", v.modele.objets["zz-se"].params.section.diametre.value === 0.04 && v.modele.objets["zz-se"].params.section.epaisseur === null && v.revision === rev + 1, `${rev} → ${v.revision} · ${JSON.stringify(v.modele.objets["zz-se"].params.section)}`);
   await page.locator("[data-reseau-problemes]").waitFor();
   check("raccordement devenu incompatible : signalé sous la fiche, rien n'est corrigé", v.modele.objets["zz-ra"].params.section.diametre.value === 0.032);
 
