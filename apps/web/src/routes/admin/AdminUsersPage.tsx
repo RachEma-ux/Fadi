@@ -343,10 +343,10 @@ export function AdminUsersPage() {
   const act = useMutation({
     mutationFn: async (a: Action) => {
       switch (a.kind) {
-        case "suspend": return accountApi.adminSuspend(a.user.id).then(() => "Compte suspendu.");
+        case "suspend": return accountApi.adminSuspend(a.user.id, a.geodataLastAdmin === true).then(() => "Compte suspendu.");
         case "reactivate": return accountApi.adminReactivate(a.user.id).then(() => "Compte réactivé.");
         case "revoke": return accountApi.adminRevokeSessions(a.user.id).then((r) => `${r.revoked} session(s) révoquée(s).`);
-        case "delete": return accountApi.adminDelete(a.user.id).then((r) => {
+        case "delete": return accountApi.adminDelete(a.user.id, a.geodataLastAdmin === true).then((r) => {
           setCancelLink(r.mail?.link ?? null);
           return r.mail?.link ? "Suppression programmée (30 jours) ; aucun courriel n’a pu partir : transmettez au titulaire le lien d’annulation ci-dessous." : "Suppression programmée (30 jours).";
         });
@@ -355,7 +355,12 @@ export function AdminUsersPage() {
       }
     },
     onSuccess: (text) => { setAction(null); setMsg({ ok: true, text }); void queryClient.invalidateQueries({ queryKey: ["admin"] }); },
-    onError: (err) => { setAction(null); setMsg({ ok: false, text: apiMessage(err, "Action refusée.") }); },
+    onError: (err, a) => {
+      // Devenu dernier administrateur GeoData depuis l'ouverture : la boîte reste ouverte, l'avertissement s'y montre.
+      if (err instanceof ApiError && err.code === "geodata_last_admin") { setAction({ ...a, geodataLastAdmin: true }); return; }
+      setAction(null);
+      setMsg({ ok: false, text: apiMessage(err, "Action refusée.") });
+    },
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

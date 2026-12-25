@@ -203,6 +203,7 @@ function EmailAndExport() {
 }
 
 function DeleteAccount() {
+  const queryClient = useQueryClient();
   const online = useOnline();
   const navigate = useNavigate();
   const { logout } = useAuth();
@@ -216,13 +217,15 @@ function DeleteAccount() {
   const effets = useQuery({ queryKey: ["account", "deletion-effects"], queryFn: accountApi.deletionEffects, enabled: open, retry: false, staleTime: 0, gcTime: 0 });
   const leave = async () => { await logout(); navigate("/connexion", { replace: true }); };
   const m = useMutation({
-    mutationFn: () => accountApi.deleteAccount(password),
+    mutationFn: () => accountApi.deleteAccount(password, effets.data?.geodataLastAdmin === true),
     onSuccess: async (r) => {
       setOpen(false);
       if (r.mail.link) { setCancelLink(r.mail.link); return; }
       await leave();
     },
     onError: (err) => {
+      // Devenu dernier administrateur GeoData depuis l'ouverture : la boîte reste ouverte, l'avertissement s'y montre.
+      if (err instanceof ApiError && err.code === "geodata_last_admin") { queryClient.setQueryData(["account", "deletion-effects"], { geodataLastAdmin: true }); return; }
       setOpen(false);
       if (err instanceof ApiError && err.code === "owns_shared_projects") setProjects(((err.body as { projects?: { id: string; code: string; name: string }[] })?.projects) ?? []);
       setMsg({ ok: false, text: apiMessage(err, "La suppression n’a pas pu être programmée.") });

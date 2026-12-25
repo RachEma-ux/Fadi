@@ -46,7 +46,7 @@ import {
 } from "../lib/invitations.js";
 import { pendingWorkFor } from "../lib/project-invitations-db.js";
 import { organizationNameOf } from "../lib/organizations.js";
-import { dernierAdministrateurGeoData } from "../lib/geodata/dernier-administrateur.js";
+import { avertissementMontre, dernierAdministrateurAuMomentDecrire, dernierAdministrateurGeoData, REFUS_DERNIER_ADMINISTRATEUR } from "../lib/geodata/dernier-administrateur.js";
 import { newId } from "../lib/ids.js";
 import { userHistory } from "../lib/journal.js";
 import { JOURNAL_PAGE_DEFAULT, JOURNAL_PAGE_MAX } from "../lib/journal-audience.js";
@@ -849,7 +849,8 @@ export type DeletionRefusal =
   | { refusal: "not_found" }
   | { refusal: "deletion_already_requested" }
   | { refusal: "owns_shared_projects"; projects: { id: string; code: string; name: string }[] }
-  | { refusal: "last_admin" };
+  | { refusal: "last_admin" }
+  | { refusal: "geodata_last_admin" };
 
 /**
  * Programme la suppression : sessions révoquées, connexion bloquée, courriel avec lien d'annulation (30 jours). Une seule
@@ -861,12 +862,14 @@ export async function scheduleDeletion(userId: string, actorId: string, req: Req
   const locale = mailLocale(req);
   return db.transaction(async (tx) => {
     const admins = await lockAdminEligibility(tx);
+    const dernierGeoData = await dernierAdministrateurAuMomentDecrire(tx, userId);
     const [user] = await tx.select().from(users).where(eq(users.id, userId)).limit(1).for("update");
     if (!user || user.status === "closed") return { refusal: "not_found" as const };
     if (user.deletionRequestedAt) return { refusal: "deletion_already_requested" as const };
     const shared = await sharedOwnedProjects(userId, tx);
     if (shared.length) return { refusal: "owns_shared_projects" as const, projects: shared };
     if (removesLastAdmin(admins, userId)) return { refusal: "last_admin" as const };
+    if (dernierGeoData && !avertissementMontre(req.body)) return { refusal: "geodata_last_admin" as const };
     const now = new Date();
     await tx.update(users).set({ deletionRequestedAt: now }).where(eq(users.id, userId));
     const n = await revokeUserSessions(userId, null, tx);
@@ -880,7 +883,7 @@ export async function scheduleDeletion(userId: string, actorId: string, req: Req
   });
 }
 
-/** Ce que la fermeture du compte laisserait sans personne : dit avant la confirmation, sans l'interdire (B7-4). */
+/** Ce que la fermeture du compte laisserait sans personne : dit avant la confirmation, puis relu au moment d'écrire (B7-4). */
 authRouter.get("/me/deletion-effects", async (req, res) => {
   if (!requireUser(req, res)) return;
   res.setHeader("Cache-Control", "private, no-store");
@@ -905,6 +908,8 @@ authRouter.delete("/me", async (req, res) => {
       res.status(409).json({ error: "owns_shared_projects", message: "Transférez d'abord la propriété de vos projets partagés à un de leurs membres.", projects: scheduled.projects });
     } else if (scheduled.refusal === "last_admin") {
       res.status(409).json({ error: "last_admin", message: "Vous êtes le dernier administrateur actif : désignez-en un autre avant de supprimer votre compte." });
+    } else if (scheduled.refusal === "geodata_last_admin") {
+      res.status(409).json(REFUS_DERNIER_ADMINISTRATEUR);
     } else {
       res.status(409).json({ error: scheduled.refusal });
     }

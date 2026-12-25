@@ -1,5 +1,6 @@
 /**
- * Avertissement avant de suspendre ou de fermer un compte (B7-4) : dernier administrateur GeoData. Il n'interdit rien.
+ * Avertissement avant de suspendre ou de fermer un compte (B7-4) : dernier administrateur GeoData. Il n'interdit rien ;
+ * le serveur redemande une confirmation quand la personne ne l'a pas vu.
  * `etat` nul : la vérification a échoué, et c'est dit.
  */
 export function AvertissementDernierAdministrateur({ etat, soi }: { readonly etat: boolean | null; readonly soi: boolean }) {

@@ -28,5 +28,9 @@ it("l'avertissement est dans les confirmations de fermeture, de suspension et de
   expect(readFileSync(join(routes, "MonCompte.tsx"), "utf8")).toMatch(/Supprimer votre compte \?[\s\S]*<AvertissementDernierAdministrateur[\s\S]*<\/ConfirmDialog>/);
   const admin = readFileSync(join(routes, "admin/AdminUsersPage.tsx"), "utf8");
   for (const geste of ["suspend", "delete"]) expect(admin).toContain(`kind: "${geste}", user: u, geodataLastAdmin: q.data.geodataLastAdmin`);
+  // L'API n'apprend « averti » que si l'avertissement était à l'écran ; sinon elle refuse et la boîte le montre.
+  for (const appel of ["adminSuspend", "adminDelete"]) expect(admin).toContain(`accountApi.${appel}(a.user.id, a.geodataLastAdmin === true)`);
+  expect(admin).toContain('err.code === "geodata_last_admin") { setAction({ ...a, geodataLastAdmin: true })');
+  expect(readFileSync(join(routes, "MonCompte.tsx"), "utf8")).toContain("deleteAccount(password, effets.data?.geodataLastAdmin === true)");
   expect(admin).toMatch(/action\.kind === "suspend" \|\| action\.kind === "delete"\) && <AvertissementDernierAdministrateur/);
 });

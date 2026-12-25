@@ -37,7 +37,7 @@ import { Router, type Request, type Response } from "express";
 import { and, asc, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { db, pool } from "../../db/client.js";
-import { dernierAdministrateurGeoData } from "../../lib/geodata/dernier-administrateur.js";
+import { avertissementMontre, dernierAdministrateurAuMomentDecrire, dernierAdministrateurGeoData, REFUS_DERNIER_ADMINISTRATEUR } from "../../lib/geodata/dernier-administrateur.js";
 import { auditLog, invitations, projectMembers, projectSupportGrants, projects, sessions, users } from "../../db/schema.js";
 import { removesLastAdmin, requirePlatformRole } from "../../lib/platform-access.js";
 import { revokeUserAgentTokens, revokeUserSessions } from "../../lib/auth.js";
@@ -216,10 +216,12 @@ adminRouter.post("/users/:userId/suspend", async (req, res) => {
   const locale = mailLocale(req);
   const outcome = await db.transaction(async (tx) => {
     const admins = await lockAdminEligibility(tx);
+    const dernierGeoData = await dernierAdministrateurAuMomentDecrire(tx, id);
     const [u] = await tx.select().from(users).where(eq(users.id, id)).limit(1).for("update");
     if (!u) return "not_found" as const;
     try { assertTransition(u.status, "suspended"); } catch (e) { if (e instanceof AccountTransitionRefused) return "transition" as const; throw e; }
     if (removesLastAdmin(admins, id)) return "last_admin" as const;
+    if (dernierGeoData && !avertissementMontre(req.body)) return "geodata_last_admin" as const;
     const [updated] = await tx.update(users).set({ status: "suspended" }).where(eq(users.id, id)).returning();
     const revoked = await revokeUserSessions(id, null, tx);
     // Un compte suspendu perd aussi ses jetons d'agent de Studio (ils ne revivent pas à la réactivation).
@@ -232,6 +234,7 @@ adminRouter.post("/users/:userId/suspend", async (req, res) => {
   });
   if (outcome === "not_found") return void notFound(res);
   if (outcome === "last_admin") return void lastAdmin(res);
+  if (outcome === "geodata_last_admin") return void res.status(409).json(REFUS_DERNIER_ADMINISTRATEUR);
   if (outcome === "transition") return void res.status(409).json({ error: "invalid_transition", message: "Ce compte ne peut pas être suspendu dans son état actuel." });
   res.json({ user: userView(outcome, 0) });
 });
@@ -278,6 +281,7 @@ adminRouter.delete("/users/:userId", async (req, res) => {
   if ("refusal" in scheduled) {
     if (scheduled.refusal === "not_found") return void notFound(res);
     if (scheduled.refusal === "last_admin") return void lastAdmin(res);
+    if (scheduled.refusal === "geodata_last_admin") return void res.status(409).json(REFUS_DERNIER_ADMINISTRATEUR);
     if (scheduled.refusal === "owns_shared_projects") {
       res.status(409).json({ error: "owns_shared_projects", message: "Ce compte possède des projets partagés : leur propriété doit d'abord être transférée à un de leurs membres.", projects: scheduled.projects });
       return;

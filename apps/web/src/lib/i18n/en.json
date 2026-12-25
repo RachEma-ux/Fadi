@@ -21019,6 +21019,7 @@
 "Motif obligatoire (10 à 500 caractères).": "Reason required (10 to 500 characters).",
 "Rôle GeoData inconnu.": "Unknown GeoData role.",
 "Adresse e-mail du compte obligatoire.": "Account email address required.",
+"Ce compte est maintenant le dernier administrateur GeoData. Relisez l'avertissement, puis confirmez de nouveau.": "This account is now the last GeoData administrator. Read the warning again, then confirm once more.",
 "Ce compte est le dernier administrateur GeoData : donnez d'abord ce rôle à un autre compte.": "This account is the last GeoData administrator: grant this role to another account first.",
 "Sources activées": "Activated sources",
 "Sources coupées": "Deactivated sources",
