@@ -162,7 +162,6 @@ export const MESSAGES_COLORGRAM = {
   eau: "Eau",
   voirie: "Voirie",
   verrouiller: "Verrouiller",
-  eauMotif: "Le rôle Eau reste en lecture seule pour cette source.",
   reinitialiser: "Réinitialiser",
   annuler: "Annuler",
   retablir: "Rétablir",

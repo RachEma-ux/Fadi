@@ -30,7 +30,7 @@ describe("Colorgram", () => {
       { ...palette, colors: [{ ...palette.colors[0], hex: "#abcdef" }, ...palette.colors.slice(1)] },
       { ...palette, colors: [{ ...palette.colors[0], locked: 1 }, ...palette.colors.slice(1)] },
       { ...palette, bindings: { ...palette.bindings, ground: "unknown" } },
-      { ...palette, bindings: { ...palette.bindings, water: null } },
+      { ...palette, bindings: { ...palette.bindings, neige: null } },
     ]) expect(validatePalette(invalid).ok).toBe(false);
     expect(edit(initial(), { type: "modifier", id: "c-ground", hex: "#abcdef" }).draft.colors[0]?.hex).toBe("#ABCDEF");
   });
@@ -70,10 +70,10 @@ describe("Colorgram", () => {
     const locked = edit(initial(), { type: "verrouiller", id: "c-ground", locked: true });
     const incoming = initial().draft;
     const loaded = edit(locked, { type: "charger", palette: incoming, newId: () => "added" });
-    expect(loaded.draft.colors).toHaveLength(6);
+    expect(loaded.draft.colors).toHaveLength(7);
     expect(loaded.draft.colors[0]).toEqual(locked.draft.colors[0]);
     expect(loaded.draft.colors[1]?.hex).toBe(incoming.colors[0]?.hex);
-    expect(loaded.draft.colors[5]?.id).toBe("added");
+    expect(loaded.draft.colors[6]?.id).toBe("added");
     expect(loaded.draft.bindings).toEqual(locked.draft.bindings);
     expect(editColorgramPalette(locked.draft, { type: "charger", palette: incoming, newId: () => "c-ground" }).ok).toBe(false);
   });
@@ -102,6 +102,7 @@ describe("Colorgram", () => {
     });
     session = edit(session, { type: "supprimer", id: "c-studyBoundary" });
     session = edit(session, { type: "supprimer", id: "c-buildings" });
+    session = edit(session, { type: "supprimer", id: "c-water" });
     expect(session.draft.colors).toHaveLength(2);
     expect(session.draft.bindings.ground).toBe("c-ground");
     expect(session.draft.bindings.studyBoundary).toBeNull();

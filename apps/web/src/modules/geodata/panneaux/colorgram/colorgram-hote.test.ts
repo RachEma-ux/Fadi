@@ -180,8 +180,8 @@ describe("GWS-533 · renommer une palette privée", () => {
 
 describe("GWS-557 · palette Colorgram dans l'image exportée", () => {
   const pal = (sol: string, contour: string): PaletteV1 => ({ schemaVersion: 1, mood: "Auto" as never, colors: [{ id: "s", hex: sol as never, locked: false }, { id: "c", hex: contour as never, locked: false }],
-    bindings: { ground: "s", vegetation: null, roads: null, buildings: null, studyBoundary: "c" } });
-  const libelles = { ground: "Sol", vegetation: "Végétation", roads: "Voirie", buildings: "Bâtiments", studyBoundary: "Contour de la zone" };
+    bindings: { ground: "s", vegetation: null, roads: null, buildings: null, studyBoundary: "c", water: null } });
+  const libelles = { ground: "Sol", vegetation: "Végétation", roads: "Voirie", buildings: "Bâtiments", studyBoundary: "Contour de la zone", water: "Eau" };
   it("provenance par égalité exacte : privée, puis démonstration, sinon composée ; jamais supposée", async () => {
     const { provenancePalette } = await import("./colorgram-hote");
     const a = pal("#C9A46B", "#3A3F45");
@@ -204,14 +204,15 @@ describe("GWS-557 · palette Colorgram dans l'image exportée", () => {
   });
   it("seuls les rôles peints sur la carte sont légendés ; couleurs natives : aucun bloc", async () => {
     const { colorgramExporte } = await import("./colorgram-hote");
-    const r = colorgramExporte(pal("#C9A46B", "#3A3F45"), "image", libelles, [], []);
+    const ZONE = new Set(["studyBoundary"] as const);
+    const r = colorgramExporte(pal("#C9A46B", "#3A3F45"), "image", libelles, [], [], ZONE);
     // Sous un fond image, seul le contour est peint (couleurs du fournisseur protégées).
     expect(r?.roles).toEqual([{ libelle: "Contour de la zone", couleur: "#3A3F45" }]);
     expect(r?.provenance).toBe("Palette composée dans Colorgram");
-    expect(colorgramExporte(originalColorgramPalette(), "neutre", libelles, [], [])).toBeNull();
+    expect(colorgramExporte(originalColorgramPalette(), "neutre", libelles, [], [], ZONE)).toBeNull();
     // Aucune zone d'étude affichée : le contour de zone n'est pas légendé.
-    const avecZone = colorgramExporte(pal("#C9A46B", "#3A3F45"), "neutre", libelles, [], [], true)!.roles.map((x) => x.libelle);
-    const sansZone = colorgramExporte(pal("#C9A46B", "#3A3F45"), "neutre", libelles, [], [], false)!.roles.map((x) => x.libelle);
+    const avecZone = colorgramExporte(pal("#C9A46B", "#3A3F45"), "neutre", libelles, [], [], ZONE)!.roles.map((x) => x.libelle);
+    const sansZone = colorgramExporte(pal("#C9A46B", "#3A3F45"), "neutre", libelles, [], [], new Set())!.roles.map((x) => x.libelle);
     expect(avecZone).toContain(libelles.studyBoundary);
     expect(sansZone).not.toContain(libelles.studyBoundary);
   });

@@ -10,9 +10,11 @@ const id = (i: number) => origine.colors[i]!.id;
 const avec = (bindings: Partial<PaletteV1["bindings"]>): PaletteV1 => ({
   ...origine,
   colors: origine.colors.map((c, i) => (i === 0 ? { ...c, hex: "#123456" } : c)),
-  bindings: { ground: null, vegetation: null, roads: null, buildings: null, studyBoundary: null, ...bindings },
+  bindings: { ground: null, vegetation: null, roads: null, buildings: null, studyBoundary: null, water: null, ...bindings },
 });
-const tout = avec({ ground: id(0), vegetation: id(1), roads: id(2), buildings: id(3), studyBoundary: id(4) });
+/** Une zone d'étude est affichée sur la carte. */
+const ZONE: ReadonlySet<Role> = new Set(["studyBoundary"]);
+const tout = avec({ ground: id(0), vegetation: id(1), roads: id(2), buildings: id(3), studyBoundary: id(4), water: id(5) });
 
 describe("Colorgram CG-E2 — adaptateur 3D", () => {
   it("applique les rôles affectés aux groupes déclarés par la scène, avec les HEX du résolveur commun", () => {
@@ -25,7 +27,7 @@ describe("Colorgram CG-E2 — adaptateur 3D", () => {
     ]);
     expect(r.resultat).toEqual({
       styleRevision: style.styleRevision, appliedRoles: ["ground", "buildings", "studyBoundary"],
-      skipped: [{ role: "vegetation", reason: "UNSUPPORTED" }, { role: "roads", reason: "NO_GEOMETRY" }],
+      skipped: [{ role: "vegetation", reason: "UNSUPPORTED" }, { role: "roads", reason: "NO_GEOMETRY" }, { role: "water", reason: "UNSUPPORTED" }],
     });
   });
 
@@ -34,24 +36,51 @@ describe("Colorgram CG-E2 — adaptateur 3D", () => {
     expect(r.materiaux).toEqual([]);
     expect(r.resultat.skipped[0]).toEqual({ role: "ground", reason: "PROTECTED" });
     expect(renduColorgram3D(avec({ buildings: id(3) }), { groupes: { ground: ["sol"], buildings: ["v"] } }).materiaux.map((m) => m.role)).toEqual(["buildings"]);
-    expect(renduColorgram3D(origine, { groupes: { ground: ["sol"] } })).toEqual({ materiaux: [], resultat: { styleRevision: resolvePalette(origine).styleRevision, appliedRoles: [], skipped: [] } });
+    expect(renduColorgram3D(origine, { groupes: { ground: ["sol"] } })).toEqual({ materiaux: [], groupesIgnores: [], resultat: { styleRevision: resolvePalette(origine).styleRevision, appliedRoles: [], skipped: [] } });
   });
 
   it("parité 2D / 3D : même révision de style et mêmes couleurs pour un rôle rendu des deux côtés", () => {
     const p = avec({ studyBoundary: id(4), ground: id(0) });
-    const r2 = resultat2D(p, "neutre");
+    const r2 = resultat2D(p, "neutre", ZONE);
     const r3 = renduColorgram3D(p, { groupes: { ground: ["sol"], studyBoundary: ["zone"] } });
     expect(r2.styleRevision).toBe(r3.resultat.styleRevision);
     expect(r2.appliedRoles).toEqual(["ground", "studyBoundary"]);
-    const couleur2D = renduColorgram2D(p, "neutre").peintures.find((x) => x.calque === "gd-zones-contour")!.valeur;
+    const couleur2D = renduColorgram2D(p, "neutre", ZONE).peintures.find((x) => x.calque === "gd-zones-contour")!.valeur;
     expect(r3.materiaux.find((m) => m.role === "studyBoundary")!.couleur).toBe(couleur2D);
-    expect(resultat2D(tout, "image")).toMatchObject({ appliedRoles: ["studyBoundary"] });
-    expect(resultat2D(tout, "image").skipped.map((s) => [s.role, s.reason])).toEqual([["ground", "PROTECTED"], ["vegetation", "PROTECTED"], ["roads", "PROTECTED"], ["buildings", "PROTECTED"]]);
-    expect(resultat2D(tout, "neutre").skipped.map((s) => s.reason as string)).toEqual(["UNSUPPORTED", "UNSUPPORTED", "UNSUPPORTED"]);
+    expect(resultat2D(tout, "image", ZONE)).toMatchObject({ appliedRoles: ["studyBoundary"] });
+    expect(resultat2D(tout, "image", ZONE).skipped.map((s) => [s.role, s.reason])).toEqual([["ground", "PROTECTED"], ["vegetation", "PROTECTED"], ["roads", "PROTECTED"], ["buildings", "PROTECTED"], ["water", "PROTECTED"]]);
+    expect(resultat2D(tout, "neutre", ZONE).skipped.map((s) => s.reason as string)).toEqual(["UNSUPPORTED", "UNSUPPORTED", "UNSUPPORTED", "UNSUPPORTED"]);
+  });
+
+  it("X-131 : un groupe protégé n'est jamais repeint, même réclamé par un autre rôle", () => {
+    const parRole = renduColorgram3D(tout, { groupes: { ground: ["texture"], buildings: ["texture", "volumes"] }, proteges: ["ground"] });
+    expect(parRole.materiaux.map((m) => [m.role, m.groupe])).toEqual([["buildings", "volumes"]]);
+    expect(parRole.groupesIgnores).toEqual([{ role: "buildings", groupe: "texture", reason: "PROTECTED" }]);
+    const parGroupe = renduColorgram3D(tout, { groupes: { buildings: ["tuiles-3d"] }, groupesProteges: ["tuiles-3d"] });
+    expect(parGroupe.materiaux).toEqual([]);
+    expect(parGroupe.resultat.appliedRoles).toEqual([]);
+    expect(parGroupe.resultat.skipped).toContainEqual({ role: "buildings", reason: "PROTECTED" });
+  });
+
+  it("X-131 : un groupe réclamé par deux rôles garde son matériau natif, même si un seul des deux est affecté", () => {
+    const scene = { groupes: { ground: ["sol", "commun"], roads: ["commun"] } };
+    const r = renduColorgram3D(tout, scene);
+    expect(r.materiaux.map((m) => m.groupe)).toEqual(["sol"]);
+    expect(r.groupesIgnores).toEqual([{ role: "ground", groupe: "commun", reason: "CONFLICT" }, { role: "roads", groupe: "commun", reason: "CONFLICT" }]);
+    expect(r.resultat.appliedRoles).toEqual(["ground"]);
+    expect(r.resultat.skipped).toContainEqual({ role: "roads", reason: "CONFLICT" });
+    expect(renduColorgram3D(avec({ ground: id(0) }), scene).materiaux.map((m) => m.groupe)).toEqual(["sol"]);
+  });
+
+  it("X-131 : sans zone active, le contour n'est pas dit appliqué en 2D", () => {
+    const r = resultat2D(avec({ studyBoundary: id(4) }), "neutre", new Set());
+    expect(r.appliedRoles).toEqual([]);
+    expect(r.skipped).toEqual([{ role: "studyBoundary", reason: "NO_GEOMETRY" }]);
   });
 
   it("garde de révision : une réponse tardive n'écrase jamais une demande plus récente", () => {
     const g = creerGardeRevision<string>();
+    expect(g.estActuelle(0)).toBe(false);
     const a = g.demander("r1");
     const b = g.demander("r2");
     expect(g.estActuelle(a)).toBe(false);
