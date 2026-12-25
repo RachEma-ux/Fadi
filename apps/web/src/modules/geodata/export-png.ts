@@ -7,7 +7,10 @@ import { formatNombre, type EntreeLegende } from "@parcours/geodata-model";
 
 export interface LegendeExport { readonly titre: string; readonly entrees: readonly EntreeLegende[] | null; readonly couleur?: string; /** Entrées sans effectif (une couleur par entité). */ readonly sansEffectif?: boolean }
 
-export async function composerPng(p: { carte: HTMLCanvasElement; titre: string; date: Date; metresParPixel: number; legendes: readonly LegendeExport[]; attributions: readonly string[]; revision: number; /** Mini-carte de situation (lot G), en encart en bas à gauche de la carte. */ miniCarte?: HTMLCanvasElement | null }): Promise<Blob> {
+/** Palette Colorgram de l'image : provenance, identité du style et couleur de chaque rôle peint sur la carte. */
+export interface ColorgramExport { readonly provenance: string; readonly style: string; readonly roles: readonly { readonly libelle: string; readonly couleur: string }[] }
+
+export async function composerPng(p: { carte: HTMLCanvasElement; titre: string; date: Date; metresParPixel: number; legendes: readonly LegendeExport[]; attributions: readonly string[]; revision: number; /** Mini-carte de situation (lot G), en encart en bas à gauche de la carte. */ miniCarte?: HTMLCanvasElement | null; /** GWS-557 : palette Colorgram appliquée (rôles peints, provenance) ; absente pour les couleurs natives. */ colorgram?: ColorgramExport | null }): Promise<Blob> {
   const ratio = p.carte.width / Math.max(1, p.carte.clientWidth || p.carte.width);
   const largeurLegende = 300 * ratio;
   // Attributions repliées sur la largeur de l'image, jamais tronquées (concept § 6.4).
@@ -35,7 +38,12 @@ export async function composerPng(p: { carte: HTMLCanvasElement; titre: string; 
     }
     return n;
   };
-  const hauteurLegende = (66 + p.legendes.reduce((h, l) => h + 15 * (lignesTitre(l.titre) - 1) + 16 + 15 * (l.entrees?.length ?? 1) + 8, 0)) * ratio;
+  mesure.font = `${11 * ratio}px system-ui, sans-serif`;
+  const lignesColorgram = p.colorgram ? replier(mesure, p.colorgram.provenance, largeurLegende - 24 * ratio) : [];
+  mesure.font = `${10 * ratio}px system-ui, sans-serif`;
+  const lignesStyle = p.colorgram ? replier(mesure, `Style ${p.colorgram.style}`, largeurLegende - 24 * ratio) : [];
+  const hauteurColorgram = p.colorgram ? 16 + 15 * lignesColorgram.length + 13 * lignesStyle.length + 2 + 15 * p.colorgram.roles.length + 8 : 0;
+  const hauteurLegende = (66 + hauteurColorgram + p.legendes.reduce((h, l) => h + 15 * (lignesTitre(l.titre) - 1) + 16 + 15 * (l.entrees?.length ?? 1) + 8, 0)) * ratio;
   const hauteurHaut = Math.max(p.carte.height, 120 * ratio, hauteurLegende);
   const c = document.createElement("canvas");
   c.width = p.carte.width + largeurLegende;
@@ -103,6 +111,32 @@ export async function composerPng(p: { carte: HTMLCanvasElement; titre: string; 
     }
     y += 8 * ratio;
   }
+  // GWS-557 : palette Colorgram appliquée, avec sa provenance et la couleur de chaque rôle peint (rien pour les couleurs natives).
+  if (p.colorgram) {
+    t(12, true);
+    g.fillStyle = "#173b43";
+    g.fillText("Palette Colorgram", x0, y);
+    y += 16 * ratio;
+    t(11);
+    for (const ligne of lignesColorgram) { g.fillText(ligne, x0, y); y += 15 * ratio; }
+    // Identité du style : sa propre ligne, plus discrète.
+    t(10);
+    g.fillStyle = "#464646";
+    for (const ligne of lignesStyle) { g.fillText(ligne, x0, y); y += 13 * ratio; }
+    y += 2 * ratio;
+    t(11);
+    for (const r of p.colorgram.roles) {
+      g.fillStyle = r.couleur;
+      g.fillRect(x0, y - 10 * ratio, 14 * ratio, 12 * ratio);
+      g.strokeStyle = "#29434a";
+      g.lineWidth = ratio / 2;
+      g.strokeRect(x0, y - 10 * ratio, 14 * ratio, 12 * ratio);
+      g.fillStyle = "#173b43";
+      g.fillText(`${r.libelle} · ${r.couleur.toUpperCase()}`, x0 + 20 * ratio, y);
+      y += 15 * ratio;
+    }
+    y += 8 * ratio;
+  }
   // Barre d'échelle : longueur ronde la plus proche de 120 px.
   const cible = 120 * p.metresParPixel;
   const puissance = 10 ** Math.floor(Math.log10(cible));
@@ -156,4 +190,20 @@ export function telecharger(blob: Blob, nom: string): void {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/** Texte replié sur une largeur, jamais tronqué (un mot plus long que la largeur est coupé à la lettre). */
+export function replier(g: CanvasRenderingContext2D, texte: string, largeur: number): string[] {
+  const lignes: string[] = [];
+  let ligne = "";
+  for (const m of texte.split(" ")) {
+    const essai = ligne ? `${ligne} ${m}` : m;
+    if (g.measureText(essai).width <= largeur) { ligne = essai; continue; }
+    if (ligne) lignes.push(ligne);
+    ligne = "";
+    for (const lettre of m) {
+      if (ligne && g.measureText(ligne + lettre).width > largeur) { lignes.push(ligne); ligne = lettre; } else ligne += lettre;
+    }
+  }
+  return ligne ? [...lignes, ligne] : lignes;
 }

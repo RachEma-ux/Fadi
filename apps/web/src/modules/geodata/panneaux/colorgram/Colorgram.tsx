@@ -87,7 +87,8 @@ const catalogMessages: Record<Exclude<CatalogState, 'chargees'>, string> = {
   erreur: 'Catalogue indisponible.',
 };
 
-const roles: Record<Role, string> = {
+/** Libellés des rôles (aussi repris par l'image exportée, GWS-557). */
+export const LIBELLES_ROLES_COLORGRAM: Record<Role, string> = {
   ground: 'Sol', vegetation: 'Végétation', roads: 'Voirie',
   buildings: 'Bâtiments', studyBoundary: 'Contour de la zone',
 };
@@ -96,7 +97,7 @@ const reasons = {
   PROTECTED: 'Style protégé',
   UNSUPPORTED: 'Non pris en charge',
 };
-const roleKeys = Object.keys(roles) as Role[];
+const roleKeys = Object.keys(LIBELLES_ROLES_COLORGRAM) as Role[];
 const tabs = ['Éditer', 'Bibliothèque', 'Mes palettes', 'Historique'] as const;
 
 function luminance(hex: Hex) {
@@ -432,7 +433,7 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
           <ol className="gd-colorgram-list">
             {draft.colors.map((color, i) => <ColorRow key={color.id} color={color} index={i} t={t}
               busy={busy} canShuffle={!!parameters} canRemove={draft.colors.length > 2} shades={props.shades}
-              assigned={roleKeys.filter((role) => draft.bindings[role] === color.id).map((role) => t(roles[role])).join(' · ')}
+              assigned={roleKeys.filter((role) => draft.bindings[role] === color.id).map((role) => t(LIBELLES_ROLES_COLORGRAM[role])).join(' · ')}
               onHex={(hex) => edit({ type: 'modifier', id: color.id, hex }, 'Modifier une couleur')}
               onLock={() => void edit({ type: 'verrouiller', id: color.id, locked: !color.locked },
                 color.locked ? 'Déverrouiller' : 'Verrouiller')}
@@ -446,7 +447,7 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
           {roleKeys.map((role) => {
             const reason = unavailable?.[role];
             return <label key={role} className="gd-colorgram-role">
-              <span>{t(roles[role])}{reason && <small>{t(reasons[reason])}</small>}</span>
+              <span>{t(LIBELLES_ROLES_COLORGRAM[role])}{reason && <small>{t(reasons[reason])}</small>}</span>
               <select value={draft.bindings[role] ?? ''} disabled={busy}
                 onChange={(event) => void edit({ type: 'affecter', role, id: event.target.value || null }, 'Modifier une affectation')}>
                 <option value="">{t('Défaut natif')} · {defaults[role]}</option>
@@ -455,7 +456,7 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
             </label>;
           })}
           {lowContrast.length > 0 && <p className="gd-colorgram-contrast">
-            {t('Contraste avec le sol inférieur à 3:1')} · {lowContrast.map((role) => t(roles[role])).join(' · ')}
+            {t('Contraste avec le sol inférieur à 3:1')} · {lowContrast.map((role) => t(LIBELLES_ROLES_COLORGRAM[role])).join(' · ')}
           </p>}
           <div className="gd-colorgram-row gd-colorgram-actions">
             <button type="button" disabled={busy || locked} onClick={() => void edit({ type: 'origine' }, 'Origine')}>{t('Origine')}</button>
