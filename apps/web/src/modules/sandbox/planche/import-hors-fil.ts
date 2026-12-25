@@ -168,7 +168,8 @@ export function lancerImport(
       borne = borneImport(m.trianglesParSeconde);
     }
     suivre({ phase: "lecture", fait: 0, total: 0, borne, debit });
-    const o = { signal: arret.signal, surProgression };
+    // Le fichier lu n'est jamais modifié : pas de copie de plus.
+    const o = { signal: arret.signal, surProgression, chargeImmuable: true };
     if (!("genre" in demande)) {
       const m = await hote.demander<ReponseImporter>(NATURE_IMPORTER, { ...demande, borne }, o);
       if (m.genre !== "fini") return m.genre === "erreur" ? { genre: "erreur", message: m.message } : { genre: "trop-gros", triangles: m.triangles, borne: m.borne };
@@ -228,7 +229,7 @@ export function lireFbxHorsFil(donnees: Uint8Array, env: EnvironnementImport = {
   if (!h) return { issue: Promise.resolve({ genre: "erreur", code: "illisible" }), annuler: () => {} };
   const arret = new AbortController();
   // Au-delà du budget d'un import, la fiche est jugée trop grande (contrat d'avant B8.3) ; ce n'est pas une panne.
-  const issue = h.hote.demander<ReponseLireFbx>(NATURE_LIRE_FBX, { donnees }, { signal: arret.signal, delaiMs: BUDGET_IMPORT_S * 1000, compterEchec: false })
+  const issue = h.hote.demander<ReponseLireFbx>(NATURE_LIRE_FBX, { donnees }, { signal: arret.signal, delaiMs: BUDGET_IMPORT_S * 1000, compterEchec: false, chargeImmuable: true })
     .then((m): IssueLectureFbx => (m.genre === "fbx-lu" ? m : { genre: "erreur", code: m.code }))
     .catch((e: unknown): IssueLectureFbx => e instanceof ErreurHote && e.code === "annulee" ? { genre: "annule" }
       : { genre: "erreur", code: e instanceof ErreurHote && e.code === "delai" ? "trop-grand" : "illisible" })

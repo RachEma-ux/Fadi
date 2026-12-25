@@ -37,7 +37,7 @@ export function creerControleurEnveloppe(rendre: (r: ResultatControleEnveloppe |
   return {
     demander(m) {
       const demande: DemandeControleEnveloppe = { modele: m };
-      hote.demander<ReponseControleEnveloppe>(NATURE_ENVELOPPE, demande, { canal: CANAL }).then(
+      hote.demander<ReponseControleEnveloppe>(NATURE_ENVELOPPE, demande, { canal: CANAL, chargeImmuable: true }).then(
         (r) => rendre(r.resultat, null),
         (e: unknown) => { if (!estEcartee(e)) rendre(null, messageCalcul(e)); },
       );

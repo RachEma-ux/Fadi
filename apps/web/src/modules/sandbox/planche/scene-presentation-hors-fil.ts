@@ -26,7 +26,7 @@ export function creerPreparateurScene(hote: Pick<HoteWorker, "demander">): Prepa
   return {
     scene(m, nom) {
       if (gardee?.m === m && gardee.nom === nom) return gardee.scene;
-      const scene = hote.demander<ScenePresentation>(NATURE_SCENE, { modele: m, nom } satisfies DemandeScene);
+      const scene = hote.demander<ScenePresentation>(NATURE_SCENE, { modele: m, nom } satisfies DemandeScene, { chargeImmuable: true });
       const entree = { m, nom, scene };
       gardee = entree;
       scene.catch(() => { if (gardee === entree) gardee = null; });
@@ -35,7 +35,7 @@ export function creerPreparateurScene(hote: Pick<HoteWorker, "demander">): Prepa
     compresser(s) {
       const faits = compressees.get(s);
       if (faits) return faits;
-      const octets = hote.demander<Uint8Array>(NATURE_COMPRESSION, s);
+      const octets = hote.demander<Uint8Array>(NATURE_COMPRESSION, s, { chargeImmuable: true });
       compressees.set(s, octets);
       octets.catch(() => { compressees.delete(s); });
       return octets;
