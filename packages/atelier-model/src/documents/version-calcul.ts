@@ -5,7 +5,7 @@
  * donnent un autre fichier : sans version, un document déjà produit resterait dit « à jour ». La version du calcul entre
  * donc dans l'empreinte (fraîcheur au catalogue, cartouche) et dans la clé de calcul du navigateur (`VERSION_GENERATION`).
  *
- * Quand changer une version : dès que `version-calcul.test.ts` rougit, c'est-à-dire dès que le même modèle ne donne plus
+ * Quand changer une version : dès que `version-calcul.test.ts` ou `version-calcul-classes.test.ts` rougit, c'est-à-dire dès que le même modèle ne donne plus
  * les mêmes octets. Les documents produits avant sont alors dits périmés, jamais refaits d'office.
  */
 
@@ -16,6 +16,8 @@ export const VERSION_INITIALE = "1";
 export const VERSION_CALCUL_DESSINS = "1";
 /** Maquette IFC. */
 export const VERSION_CALCUL_IFC: string = "1";
+/** Rapport HTML des quantités. */
+export const VERSION_CALCUL_QUANTITES: string = "1";
 
 /** Entrées à hacher, avec la version du calcul au-delà de la première. */
 export const entreesVersionnees = <T extends object>(entrees: T, version: string): T | (T & { calcul: string }) =>

@@ -25,7 +25,8 @@ import { CLASSES } from "../ontologie.js";
 import { lireNoyauAscenseur } from "../noyaux-ascenseur.js";
 import { detailsTrousDalles, quantites, type AnomalieTrouDalle } from "../quantites.js";
 import { echapperXml } from "./rendu-svg.js";
-import { empreinteDe } from "./empreinte.js";
+import { empreinte, empreinteDe } from "./empreinte.js";
+import { VERSION_CALCUL_QUANTITES, VERSION_INITIALE } from "./version-calcul.js";
 
 export type TypeTableau = "pieces" | "portes" | "fenetres" | "murs" | "composants" | "nomenclature" | "structure" | "armatures" | "assemblagesStructure" | "bois" | "pliage" | "reseau" | "renovation" | "chantier" | "percages" | "ferraillage" | "debit" | "synthese";
 export const TABLEAUX: Record<TypeTableau, string> = {
@@ -454,6 +455,13 @@ export function csvTableau(t: Tableau): string {
 
 const fmt = (v: Cellule) => (v === null ? `<span class="ne">${NON_EVALUEE}</span>` : typeof v === "number" ? String(v).replace(".", ",") : echapperXml(v));
 
+/**
+ * Empreinte du rapport des quantités au catalogue : celles de tous les tableaux, et la version du calcul au-delà de la
+ * première (PLA-064) ; les rapports déjà produits gardent la leur.
+ */
+export const empreinteQuantites = (etat: ModeleAtelier): string =>
+  empreinte(`${tableauxDisponibles().map((t) => genererTableau(etat, t).empreinte).join("")}${VERSION_CALCUL_QUANTITES === VERSION_INITIALE ? "" : `|calcul:${VERSION_CALCUL_QUANTITES}`}`);
+
 /** Rapport HTML des quantités (synthèse puis tableaux), daté par la révision du modèle et son empreinte. */
 export function rapportQuantitesHtml(etat: ModeleAtelier, projet: { nom: string; code: string }, revision: number): string {
   const types: TypeTableau[] = ["synthese", "pieces", "murs", "portes", "fenetres", "composants"];
@@ -475,7 +483,7 @@ export function rapportQuantitesHtml(etat: ModeleAtelier, projet: { nom: string;
   };
   const preuves = tableaux.map(empreinteAvecSousSections);
   if (noyaux.lignes.length) preuves.push(empreinteDe({ noyaux, references: occurrencesNoyaux.map((n) => ({ id: n.id, params: n.params })) }));
-  const empreinte = empreinteDe(preuves);
+  const empreinte = empreinteDe(VERSION_CALCUL_QUANTITES === VERSION_INITIALE ? preuves : { preuves, calcul: VERSION_CALCUL_QUANTITES });
   const table = (t: SectionTableau, format = fmt) =>
     `${t.lignes.length ? `<table><thead><tr>${t.colonnes.map((c, i) => `<th>${echapperXml(c)}${t.unites[i] ? ` <small>(${t.unites[i]})</small>` : ""}</th>`).join("")}</tr></thead><tbody>${t.lignes.map((l) => `<tr>${l.map((v) => `<td>${format(v)}</td>`).join("")}</tr>`).join("")}</tbody>${t.total ? `<tfoot><tr>${t.total.map((v) => `<td>${v === null ? "" : fmt(v)}</td>`).join("")}</tr></tfoot>` : ""}</table>` : "<p>Aucun élément.</p>"}`;
   return `<!doctype html>
