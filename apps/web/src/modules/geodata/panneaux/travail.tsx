@@ -317,7 +317,7 @@ function ActionsDecoupage({ zone, decoupage, avis, children }: { zone: ZoneRecue
   const d = useDecoupage(zone, decoupage);
   return <>
     <div className="gd-actions">
-      <button type="button" className="gd-decouper" disabled={d.enCours} title={`${LIBELLE_DECOUPAGE} (${RACCOURCI_DECOUPAGE})`} aria-keyshortcuts={RACCOURCI_DECOUPAGE}
+      <button type="button" className="gd-decouper" disabled={d.enCours !== null} title={`${LIBELLE_DECOUPAGE} (${RACCOURCI_DECOUPAGE})`} aria-keyshortcuts={RACCOURCI_DECOUPAGE}
         onClick={() => void d.decouper()} data-gd-decouper={zone.id}><IconeTabler nom="scissors" /> Découper</button>
       {children}
     </div>
