@@ -9,6 +9,7 @@ import { capacitesDe } from "@parcours/geodata-model";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { espacePersonnel, fondsConfigures, geodataActive, journal, rolesDe } from "../../lib/geodata/acces.js";
 import { acquisitionsRouter } from "./acquisitions.js";
+import { analysesRouter } from "./analyses.js";
 import { adminRouter } from "./admin.js";
 import { blocsRouter } from "./blocs.js";
 import { cartesRouter } from "./cartes.js";
@@ -132,4 +133,6 @@ geodataRouter.use(terrainRouter);
 geodataRouter.use(contextePointRouter);
 // Studio 05, ASP-L08 : offre d’un équipement, distance directe ou trajet sur réseau orienté qualifié — /studio05/mobilite.
 geodataRouter.use(mobiliteRouter);
+// X-228 : analyses du territoire (G08, G13, G12, G15, G16, G24) dans la forme commune geodata.analyse/1 — /analyses-territoire/….
+geodataRouter.use(analysesRouter);
 geodataRouter.use(adminRouter);

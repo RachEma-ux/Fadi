@@ -37,11 +37,13 @@ const scene: BesoinScientifique = {
   validation: "Porte Q du contraste de surface et des incertitudes de la scène",
 };
 
+export const CLE_PLUIE = "chirps-mar-precipitations-2024";
+
 /** Les précipitations archivées restent un contexte documentaire. Pas de
  * conversion d'une température de surface en température de l'air. */
 export async function blocagesClimat(ex: Executeur, versionPluie: string | null) {
   const dossier = await dossierScientifique(ex, [pluies, observations, atmosphere, surface, scene].map(b => b.id),
-    "chirps-mar-precipitations-2024", versionPluie);
+    CLE_PLUIE, versionPluie);
   return {
     contextePluie: dossier.edition,
     profils: bloquerSortie(dossier, "Un cumul annuel ne fournit ni profil temporel ni normale thermique.",
