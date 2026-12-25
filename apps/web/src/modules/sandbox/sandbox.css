@@ -6363,6 +6363,11 @@
 .sandbox-planche .planche-consultations-reglages select {
   font: inherit;
   width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid rgba(27, 77, 66, 0.35);
+  border-radius: 8px;
+  background: #fff;
   box-sizing: border-box;
 }
 .sandbox-planche .planche-consultations .inspecteur-aide {

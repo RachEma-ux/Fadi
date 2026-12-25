@@ -456,6 +456,7 @@ for (const [chemin, nom] of [...MODULES.map((m) => [`?module=${m}`, m]), ...ETAP
   await page.locator("[data-planche-vue]").focus();
   await page.keyboard.press("Control+Alt+7");
   const panneau = page.locator("[data-planche-consultations]"), position = panneau.locator("[data-planche-consultation-position]"), ombres = panneau.locator('[data-planche-consultation-rubrique="ombres"]');
+  await panneau.locator('[data-section-pliable="consultation-dossier"] > summary').click();
   await position.waitFor();
   check("panneau : position décochée au départ, étude d'ombres liée à elle", !(await position.isChecked()) && (await ombres.isDisabled()));
   const parEcran = async () => {
