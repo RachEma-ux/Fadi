@@ -881,7 +881,7 @@ import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, nomSu
 import { type EtatImport, lancerImport, lireFbxHorsFil, noterPose, preparerReferenceFabricant } from "./import-hors-fil";
 import { ajouterEntree, chargerJournal, dernieresEntrees, enregistrerJournal, supprimerJournal, type EntreeJournal } from "./journal-planche";
 import { declarerPlancheOuverte } from "./mise-de-cote-planches";
-import { avecCourante, avecInfo, avecInfosCompte, infosCompteDe, avecNouvelle, avecSession, chargerIndex, enVariante, enregistrerIndex, indexInitial, nouvelId, planche as plancheDe, sansPlanche, supprimerDocument, variantesDe, type IndexPlanches, type InfoPlanche } from "./registre-planches";
+import { avecCourante, avecInfo, avecInfosCompte, infosCompteDe, avecNouvelle, avecSession, chargerIndex, enVariante, enregistrerIndex, indexInitial, nouvelId, PLANCHES_MAX, planche as plancheDe, sansPlanche, supprimerDocument, variantesDe, type IndexPlanches, type InfoPlanche } from "./registre-planches";
 import { ChoixPeripherique } from "../panneaux/Navigation";
 import { CATALOGUE, LANGUE_INTERFACE, type CleMessage, t } from "../messages";
 import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, DialogueSaisieExtension, IconeExtension, ajouterAvis, clePanneauExtension, retirerFichier, retirerSaisie, texteFiche, useExtensionsAjoutees, type AvisAffiche, type FichierDemande, type ReponseActionPanneau, type SaisieOuverte } from "./extensions-installees";
@@ -4949,17 +4949,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }
       },
       creer: async (nom, altitude, modele, qualite, session = false) => {
+        let ecrite: string | null = null;
         try {
           await ecrireCourante();
           const maintenant = new Date().toISOString();
           const idx = avecNouvelle(indexRef.current, { id: nouvelId(indexRef.current), nom, altitudeRef: altitude, ...(altitude !== null && qualite ? { altitudeQualite: qualite } : {}), creeA: maintenant, modifieA: maintenant, ...(session ? { session: true } : {}) });
           await enregistrerBrouillon(modele ?? modeleVide(), idx.courante);
+          ecrite = idx.courante;
           await enregistrerJournal(idx.courante, ajouterEntree([], { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.creee") })).catch(() => undefined);
           await basculerVers(idx);
           setMessage(t("planche.sb.creee", { nom }));
+          return idx.courante;
         } catch (e) {
-          if (e instanceof RangeError) setMessage(t("planche.sb.max", { n: "50" }));
+          if (e instanceof RangeError) setMessage(t("planche.sb.max", { n: String(PLANCHES_MAX) }));
           else echec(e);
+          if (ecrite) await supprimerDocument(ecrite); // Dessin rangé sans sa ligne dans la liste : personne ne le retrouverait.
+          return null;
         }
       },
       enregistrer: async () => {
@@ -4994,7 +4999,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           envoyerServeurRef.current(idx.courante, histRef.current.present.modele);
           setMessage(t("planche.sb.copiee", { nom }));
         } catch (e) {
-          if (e instanceof RangeError) setMessage(t("planche.sb.max", { n: "50" }));
+          if (e instanceof RangeError) setMessage(t("planche.sb.max", { n: String(PLANCHES_MAX) }));
           else echec(e);
         }
       },
@@ -11201,7 +11206,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return;
     }
     // La Planche courante n'est jamais écrasée : le réimport ouvre une nouvelle Planche.
-    await actionsMenu.creer(r.nom || f.name.replace(/\.planche$/i, ""), referenceNiveaux ?? null, m);
+    if ((await actionsMenu.creer(r.nom || f.name.replace(/\.planche$/i, ""), referenceNiveaux ?? null, m)) === null) {
+      setReimportNatif("refuse");
+      return setNoteNatif(t("planche.sb.non-creee"));
+    }
     const note = t("planche.echange.natif.ouverte");
     setReimportNatif("conforme");
     setNoteNatif(note);
@@ -11403,7 +11411,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const g = gabarits.find((x) => x.id === gabaritChoisi);
     const nom = g ? `${g.gabarit.nom} ${indexRef.current.planches.length + 1}` : `${t("planche.gabarit.vide")} ${indexRef.current.planches.length + 1}`;
     const modele = g ? modeleDepuisGabarit(g.gabarit, { nom: g.nomFichier, texte: g.texte }, { ...(g.archive ? { archive: g.archive } : {}), ...(g.refusArchive ? { refusArchive: g.refusArchive } : {}) }) : undefined;
-    void actionsMenu.creer(nom, null, modele).then(() => setPanneau(null));
+    void actionsMenu.creer(nom, null, modele).then((id) => (id === null ? setNoteGabarit(t("planche.sb.non-creee")) : setPanneau(null)));
   };
 
   // ——— Cas 2, lot 7 : versions et jalons, registre des émissions, consultation seule, comparaison, brouillon, fiche.
@@ -11555,7 +11563,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       await supprimerJournal(id).catch(() => undefined);
       await supprimerVersions(id);
     };
-    const echec = (e: unknown) => setMessage(e instanceof RangeError ? t("planche.sb.max", { n: "50" }) : t("planche.sb.echec", { motif: e instanceof Error ? e.message : String(e) }));
+    const echec = (e: unknown) => setMessage(e instanceof RangeError ? t("planche.sb.max", { n: String(PLANCHES_MAX) }) : t("planche.sb.echec", { motif: e instanceof Error ? e.message : String(e) }));
     /** Brouillon ouvert et son original (encore présent), sinon `null`. */
     const brouillonOuvert = () => {
       const b = plancheDe(indexRef.current);
@@ -17082,12 +17090,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // ±0,00 de l'hôte, le même pour tous : inscrit sur la copie de l'invité, puis figé pendant la session.
     const zero = lireZeroSession(r.valeur.zero);
     if (planche !== null && indexRef.current.courante !== planche) return false;
-    if (planche === null) await actionsMenu.creer(t("planche.session.planche", { nom: r.valeur.session.nom }), zero?.altitude ?? null, suivi.dessin, zero ?? undefined, true);
-    else if (zero && !memeZero(zeroCourant(), etatDuZero(zero))) ecrireZeroRef.current(etatDuZero(zero));
-    await marquerSession();
+    // Sans Planche à part, la session s'écrirait dans celle qui est à l'écran : elle ne commence pas.
+    const plancheDeSession = planche ?? await actionsMenu.creer(t("planche.session.planche", { nom: r.valeur.session.nom }), zero?.altitude ?? null, suivi.dessin, zero ?? undefined, true);
+    if (plancheDeSession === null) {
+      setSesErreur(`${t("planche.session.sans-planche")}${indexRef.current.planches.length >= PLANCHES_MAX ? ` ${t("planche.sb.max", { n: String(PLANCHES_MAX) })}` : ""}`);
+      return false;
+    }
+    if (planche !== null && zero && !memeZero(zeroCourant(), etatDuZero(zero))) ecrireZeroRef.current(etatDuZero(zero));
     // La session écrit dans le dessin à l'écran et l'envoie : elle ne commence qu'une fois sa Planche affichée.
-    const plancheDeSession = planche ?? indexRef.current.courante;
     await ouvertureFinie();
+    if (indexRef.current.courante === plancheDeSession) await marquerSession();
     if (indexRef.current.courante !== plancheDeSession || avisOuverture()) {
       setSesErreur(indexRef.current.courante !== plancheDeSession ? t("planche.session.planche-changee") : avisOuverture());
       return false;
@@ -17378,10 +17390,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const note = t("planche.session.ouverte", { nom: r.valeur.session.nom });
         setSesNote(note);
         setMessage(note);
-      } else if (indexRef.current.courante !== planche) {
-        // Une autre Planche a été ouverte pendant la demande : la session ne s'ouvre pas sur elle, et ne reste pas ouverte.
+      } else {
+        // Une autre Planche a été ouverte pendant la demande, ou la session ne se relit pas : elle ne reste pas ouverte sans son hôte.
         await apiSession.clore(projet.id, r.valeur.session.id);
-        setSesErreur((x) => x ?? t("planche.session.planche-changee"));
+        if (indexRef.current.courante !== planche) setSesErreur((x) => x ?? t("planche.session.planche-changee"));
       }
     } finally {
       setSesOccupe(false);

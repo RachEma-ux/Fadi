@@ -231,8 +231,66 @@ try {
   for (const [x, y] of [[0.3, 0.3], [0.6, 0.6], [0.45, 0.2]]) await lea.rectangle(x, y);
   await lea.enregistree();
   const nbLea = await lea.nbFaces();
+  // Sans Planche à part pour la session, Léa n'y entre pas : son écran et son compte gardent son dessin.
+  const rejoindreSansPlanche = async (cas) => {
+    await lea.page.locator("[data-planche-session-rejoindre]").first().click();
+    await lea.page.locator(".planche-session-erreur, [data-planche-session-bandeau]").first().waitFor();
+    const dit = await lea.page.locator("[data-planche-session]").innerText();
+    await lea.page.screenshot({ path: `${OUT}/rejoindre-${cas}.png` });
+    const compte = await lea.planches();
+    return { ok: dit.includes("Session non rejointe") && (await lea.page.locator("[data-planche-session-bandeau]").count()) === 0 && (await lea.nbFaces()) === nbLea && compte.brouillon.faces === nbLea && Object.keys(compte).length === 1, dit, compte };
+  };
+  const recharger = async () => {
+    await lea.page.reload();
+    await lea.page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+    await lea.attendreFaces(nbLea);
+    await lea.enregistree();
+    await lea.session();
+    await lea.page.locator("[data-planche-session-rejoindre]").first().waitFor();
+  };
+  /** Range `combien` Planches dans la liste de ce navigateur (la première, puis des lignes sans dessin). */
+  const garnir = (combien) => lea.page.evaluate(async (total) => {
+    const fini = (d) => new Promise((ok, non) => { d.onsuccess = () => ok(d.result); d.onerror = () => non(d.error); });
+    for (const { name } of await indexedDB.databases()) {
+      const base = await fini(indexedDB.open(name));
+      if (base.objectStoreNames.contains("keyValue")) {
+        const rangement = base.transaction("keyValue", "readwrite").objectStore("keyValue");
+        for (const ligne of await fini(rangement.getAll())) {
+          if (ligne.key !== "sandbox-planches-index") continue;
+          const liste = JSON.parse(ligne.value);
+          const [premiere] = liste.planches;
+          liste.planches = Array.from({ length: total }, (_, i) => (i === 0 ? premiere : { ...premiere, id: `essai${i}`, nom: `Étude ${i}` }));
+          await fini(rangement.put({ ...ligne, value: JSON.stringify(liste) }));
+          base.close();
+          return liste.planches.length;
+        }
+      }
+      base.close();
+    }
+    return 0;
+  }, combien);
   await lea.session();
   await lea.page.locator("[data-planche-session-rejoindre]").first().waitFor();
+  // La place manque : le dessin d'une nouvelle Planche, puis sa ligne dans la liste, ne s'écrivent pas.
+  for (const cas of ["sans-place", "liste-refusee"]) {
+    await lea.page.evaluate((refus) => {
+      const ecrire = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (valeur, ...suite) {
+        const cle = String(valeur?.key);
+        if (refus === "sans-place" ? cle.startsWith("sandbox-planche-brouillon/") : cle === "sandbox-planches-index" && JSON.parse(valeur.value).planches.length > 1) throw new DOMException("Espace insuffisant", "QuotaExceededError");
+        return ecrire.call(this, valeur, ...suite);
+      };
+    }, cas);
+    const r = await rejoindreSansPlanche(cas);
+    check(`rejoindre une session, navigateur sans place (${cas}) : Léa est prévenue, son dessin ne change pas`, r.ok, `${nbLea} faces · ${JSON.stringify(r.compte)} · ${r.dit.replace(/\s+/g, " ").slice(0, 200)}`);
+    await recharger();
+  }
+  check("50 Planches chez Léa", (await garnir(50)) === 50);
+  await recharger();
+  const pleine = await rejoindreSansPlanche("cinquante");
+  check("rejoindre une session avec 50 Planches : Léa est prévenue, son dessin ne change pas", pleine.ok && pleine.dit.includes("50 Planches"), `${nbLea} faces · ${JSON.stringify(pleine.compte)} · ${pleine.dit.replace(/\s+/g, " ").slice(0, 200)}`);
+  await garnir(1);
+  await recharger();
   await lea.retenir(null);
   await lea.page.locator("[data-planche-session-rejoindre]").first().click();
   await lea.retenue();
