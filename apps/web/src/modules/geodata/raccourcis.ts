@@ -26,6 +26,8 @@ export type CommandeClavier =
   | "site-prive"
   /** Colorgram (#692) : palettes des rôles natifs de la carte. */
   | "colorgram"
+  /** E34 : vue 3D du bâti lu, aux couleurs de la carte. */
+  | "vue-3d"
   /** SU-6c : champs environnementaux et récits analytiques. */
   | "champs"
   /** STU-012 : découpage analytique des couches dans la zone d'étude. */
@@ -76,6 +78,8 @@ export const RACCOURCIS: readonly Raccourci[] = [
   r("site", "Alt+Q", "Que sait-on d'ici ?"),
   r("site-prive", RACCOURCI_SITE_PRIVE, LIBELLE_SITE_PRIVE),
   r("colorgram", "Alt+W", "Colorgram", "hors-saisie", true),
+  // Alt+Y est réservé au découpage de la zone (STU-012).
+  r("vue-3d", "Alt+A", "Vue 3D", "hors-saisie", true),
   r("champs", RACCOURCI_CHAMPS, LIBELLE_CHAMPS),
   r("decouper", RACCOURCI_DECOUPAGE, LIBELLE_DECOUPAGE),
   r("exporter-diagramme", RACCOURCI_EXPORT_DIAGRAMME, LIBELLE_EXPORT_DIAGRAMME),
@@ -84,7 +88,7 @@ export const RACCOURCIS: readonly Raccourci[] = [
 const touche = (c: CommandeClavier) => RACCOURCIS.find((x) => x.commande === c)!.touche;
 
 /** Barre d'outils de la carte (D-GD-40, lot G). */
-export const RACCOURCIS_BARRE = { etiquettes: touche("libelles"), "mini-carte": touche("mini-carte"), imprimer: touche("imprimer"), synthese: touche("synthese"), regrouper: touche("regrouper"), lien: touche("lien"), site: touche("site"), colorgram: touche("colorgram") } as const;
+export const RACCOURCIS_BARRE = { etiquettes: touche("libelles"), "mini-carte": touche("mini-carte"), imprimer: touche("imprimer"), synthese: touche("synthese"), regrouper: touche("regrouper"), lien: touche("lien"), site: touche("site"), colorgram: touche("colorgram"), "vue-3d": touche("vue-3d") } as const;
 /** Terrain haute résolution (TER-05). */
 export const RACCOURCIS_TERRAIN = { terrain: touche("terrain"), altitude: touche("altitude"), profil: touche("profil") } as const;
 /** Barre du bas au téléphone (D-GD-52). */

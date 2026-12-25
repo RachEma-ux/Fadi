@@ -7,7 +7,7 @@
  * remplacée par une valeur de repli.
  */
 import {
-  COLORGRAM_MOODS, COLORGRAM_ROLES, estPaletteOrigine, rolesIndisponibles2D, createColorgramSession, validateColorgramSession, validatePalette, resolvePalette,
+  COLORGRAM_MOODS, COLORGRAM_ROLES, couleursPeintes2D, estPaletteOrigine, createColorgramSession, validateColorgramSession, validatePalette, resolvePalette,
   type Mood, type MoodParameters, type PaletteV1, type Role, type RolesPresents2D, type SessionColorgram,
 } from "@parcours/geodata-model";
 import type { BrouillonColorgramRecu, CatalogueColorgramRecu, FavoriColorgramRecu, PaletteColorgramRecue } from "../../client";
@@ -166,8 +166,8 @@ export function colorgramExporte(applique: PaletteV1, fond: "neutre" | "image", 
   { provenance: string; style: string; roles: { libelle: string; couleur: string }[] } | null {
   if (estPaletteOrigine(applique)) return null;
   const style = resolvePalette(applique);
-  const indisponibles = rolesIndisponibles2D(fond, presents);
-  const roles = COLORGRAM_ROLES.filter((r) => applique.bindings[r] !== null && !indisponibles[r]).map((r) => ({ libelle: libelles[r], couleur: style.roles[r] }));
+  const couleurs = couleursPeintes2D(applique, fond, presents);
+  const roles = COLORGRAM_ROLES.flatMap((r) => (couleurs[r] ? [{ libelle: libelles[r], couleur: couleurs[r] }] : []));
   if (!roles.length) return null;
   return { provenance: provenancePalette(applique, privees, demonstrations), style: style.styleRevision, roles };
 }

@@ -54,7 +54,7 @@ try {
     const [a, b] = orig.colors;
     const palette = {
       ...orig, colors: orig.colors.map((c) => c.id === a.id ? { ...c, hex: "#FF0000" } : c.id === b.id ? { ...c, hex: "#00FFFF" } : c),
-      bindings: { ground: b.id, vegetation: null, roads: null, buildings: null, studyBoundary: a.id },
+      bindings: { ground: b.id, vegetation: null, water: null, roads: null, buildings: null, studyBoundary: a.id },
     };
     const natif = { id: "neutre", type: "neutre" };
     const image = { id: "image-recette", type: "raster", tuiles: [location.origin + "/__tuile-cgd/{z}/{x}/{y}.png"], attribution: "", zoomMax: 9 };

@@ -3,7 +3,7 @@
  * sans DOM : résumés d'une ligne (carte et rubrique pliées), états « Non évaluée » regroupés par motif, détail plié (base OSM,
  * zones, confidentialité, budget), zones non évaluées à hachurer (une « zone » à l'écran est une maille du modèle).
  */
-import { COUCHES_OSM, COUCHES_OSM_EMPRISE, empriseMaille, MOTIFS_OSM, type CoucheOsm } from "@parcours/geodata-model";
+import { COUCHES_OSM, COUCHES_OSM_EMPRISE, empriseMaille, hauteurBatiM, MOTIFS_OSM, type CoucheOsm, type Role } from "@parcours/geodata-model";
 import type { LectureOsmRecue } from "./client";
 
 export interface EtatCoucheOsm {
@@ -18,6 +18,45 @@ export const ETAT_OSM_INITIAL: EtatCoucheOsm = Object.freeze({ active: false, le
 export const TEXTE_CONFIDENTIALITE_OSM = "Seul le bloc de 3,3 km est transmis au fournisseur Overpass, ni la position exacte ni le contour du site.";
 
 export const zoomSuffisant = (couche: CoucheOsm, zoom: number): boolean => zoom >= COUCHES_OSM_EMPRISE[couche].zoomMin;
+
+/** Rôle de Colorgram que chaque couche donne à la carte (GWS-556). */
+export const ROLES_OSM: Readonly<Record<CoucheOsm, Role>> = Object.freeze({ voirie: "roads", bati: "buildings", vegetation: "vegetation", eau: "water" });
+
+type EtatsOsm = Readonly<Record<CoucheOsm, EtatCoucheOsm>>;
+const objetsAffiches = (e: EtatCoucheOsm): number => (e.active ? e.lecture?.objets.features.length ?? 0 : 0);
+
+/** Rôles dont la carte montre au moins un objet OpenStreetMap. */
+export const rolesOsmPresents = (etats: EtatsOsm): Role[] => COUCHES_OSM.filter((c) => objetsAffiches(etats[c]) > 0).map((c) => ROLES_OSM[c]);
+
+/** Signes réellement dessinés : classes de voie et formes d'eau lues (« voirie:principale », « eau:surface »…). */
+export function signesOsm(etats: EtatsOsm): ReadonlySet<string> {
+  const de = (c: "voirie" | "eau", cle: string) => (etats[c].active ? etats[c].lecture?.objets.features ?? [] : []).map((f) => `${c}:${String((f.properties as Record<string, unknown> | null)?.[cle])}`);
+  return new Set([...de("voirie", "classe"), ...de("eau", "forme")]);
+}
+
+export type ConstatOsm = "lu" | "non-lu" | "aucun-objet";
+/**
+ * Ce que la légende peut dire d'une couche : « non lu » tant qu'aucune zone n'a été lue ici ; « aucun objet lu » seulement
+ * si toutes les zones l'ont été. Une couche sans objet dont des zones manquent reste « non lu » : jamais une absence.
+ */
+export function constatOsm(e: EtatCoucheOsm): ConstatOsm {
+  if (objetsAffiches(e) > 0) return "lu";
+  const mailles = e.active ? e.lecture?.mailles ?? [] : [];
+  return mailles.length > 0 && mailles.every((m) => m.etat === "lue") ? "aucun-objet" : "non-lu";
+}
+
+/** Bâti lu, chaque bâtiment portant `hauteurM` quand la source donne sa hauteur ; compte des volumes et du reste. */
+export function batiEnVolume(objets: LectureOsmRecue["objets"] | null): { readonly objets: LectureOsmRecue["objets"] | null; readonly volumes: number; readonly aPlat: number } {
+  if (!objets) return { objets: null, volumes: 0, aPlat: 0 };
+  let volumes = 0;
+  const features = objets.features.map((f) => {
+    const hauteurM = hauteurBatiM((f.properties as Record<string, unknown> | null)?.["height"]);
+    if (hauteurM === null) return f;
+    volumes++;
+    return { ...f, properties: { ...f.properties, hauteurM } };
+  });
+  return { objets: { ...objets, features }, volumes, aPlat: features.length - volumes };
+}
 
 /** Mailles non évaluées regroupées par motif, dans l'ordre de première apparition. */
 export function nonEvaluees(l: LectureOsmRecue | null): { readonly motif: string; readonly mailles: number }[] {
@@ -83,7 +122,7 @@ export function resumeRubriqueOsm(etats: Readonly<Record<CoucheOsm, EtatCoucheOs
 }
 
 /** Nom court d'une couche dans le résumé de la rubrique. */
-export const NOMS_COURTS_OSM: Readonly<Record<CoucheOsm, string>> = Object.freeze({ voirie: "Voirie", bati: "Bâti voisin" });
+export const NOMS_COURTS_OSM: Readonly<Record<CoucheOsm, string>> = Object.freeze({ voirie: "Voirie", bati: "Bâti voisin", vegetation: "Végétation, parcs et jardins", eau: "Eau" });
 
 /** Ligne « Non évaluée » d'une carte dépliée : motif et zones hachurées, accordées. */
 export const ligneNonEvalueeOsm = (x: { readonly motif: string; readonly mailles: number }): string =>

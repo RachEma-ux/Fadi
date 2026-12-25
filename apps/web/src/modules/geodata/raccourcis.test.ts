@@ -10,11 +10,11 @@ describe("table unique des raccourcis (P3)", () => {
     expect(commandeDeTouche(alt("w"), { ...libre, carteDisponible: false })).toBeNull();
     expect(commandeDeTouche(alt("w"), { ...libre, saisie: true })).toBeNull();
   });
-  it("24 lettres Alt (Découper Alt+Y, Colorgram Alt+W, Champs et récits Alt+F, export du diagramme Alt+N ; groupe Alt+A retiré avec la colonne à plat), deux flèches et « ? », chacune une seule fois ; tables des barres dérivées et inchangées", () => {
+  it("25 lettres Alt (vue 3D Alt+A, Découper Alt+Y, Colorgram Alt+W, Champs et récits Alt+F, export du diagramme Alt+N), deux flèches et « ? », chacune une seule fois ; tables des barres dérivées et inchangées", () => {
     const touches = RACCOURCIS.map((x) => x.touche);
     expect(new Set(touches).size).toBe(touches.length);
-    expect(touches.filter((t) => /^Alt\+[A-Z]$/.test(t))).toHaveLength(24);
-    expect(RACCOURCIS_BARRE).toEqual({ etiquettes: "Alt+L", "mini-carte": "Alt+M", imprimer: "Alt+I", synthese: "Alt+V", regrouper: "Alt+G", lien: "Alt+K", site: "Alt+Q", colorgram: "Alt+W" });
+    expect(touches.filter((t) => /^Alt\+[A-Z]$/.test(t))).toHaveLength(25);
+    expect(RACCOURCIS_BARRE).toEqual({ etiquettes: "Alt+L", "mini-carte": "Alt+M", imprimer: "Alt+I", synthese: "Alt+V", regrouper: "Alt+G", lien: "Alt+K", site: "Alt+Q", colorgram: "Alt+W", "vue-3d": "Alt+A" });
     expect(RACCOURCIS_TERRAIN).toEqual({ terrain: "Alt+H", altitude: "Alt+O", profil: "Alt+U" });
     expect(RACCOURCIS_BARRE_BAS).toEqual({ carte: "Alt+X", chercher: "Alt+R", couches: "Alt+C", enregistrer: "Alt+E" });
   });
@@ -71,6 +71,11 @@ describe("table unique des raccourcis (P3)", () => {
     expect(commandeDeTouche(alt("y"), { ...libre, carteDisponible: false })).toBe("decouper");
     expect(commandeDeTouche(alt("y"), { ...libre, saisie: true })).toBeNull();
     expect(RACCOURCIS.find((x) => x.commande === "decouper")).toMatchObject({ touche: "Alt+Y", libelle: "Découper la zone d'étude" });
+  });
+  it("Alt+A bascule la vue 3D (E34) lorsque la carte est disponible et hors saisie", () => {
+    expect(commandeDeTouche(alt("a"), libre)).toBe("vue-3d");
+    expect(commandeDeTouche(alt("a"), { ...libre, carteDisponible: false })).toBeNull();
+    expect(commandeDeTouche(alt("a"), { ...libre, saisie: true })).toBeNull();
   });
 
   it("Alt+B ouvre le site de l'étude (SU-3), hors saisie, même sans carte", () => {

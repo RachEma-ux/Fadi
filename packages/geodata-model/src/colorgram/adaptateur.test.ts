@@ -49,7 +49,7 @@ describe("Colorgram CG-E2 — adaptateur 3D", () => {
     expect(r3.materiaux.find((m) => m.role === "studyBoundary")!.couleur).toBe(couleur2D);
     expect(resultat2D(tout, "image", ZONE)).toMatchObject({ appliedRoles: ["studyBoundary"] });
     expect(resultat2D(tout, "image", ZONE).skipped.map((s) => [s.role, s.reason])).toEqual([["ground", "PROTECTED"], ["vegetation", "PROTECTED"], ["roads", "PROTECTED"], ["buildings", "PROTECTED"], ["water", "PROTECTED"]]);
-    expect(resultat2D(tout, "neutre", ZONE).skipped.map((s) => s.reason as string)).toEqual(["UNSUPPORTED", "UNSUPPORTED", "UNSUPPORTED", "UNSUPPORTED"]);
+    expect(resultat2D(tout, "neutre", ZONE).skipped.map((s) => s.reason as string)).toEqual(["NO_GEOMETRY", "NO_GEOMETRY", "NO_GEOMETRY", "NO_GEOMETRY"]);
   });
 
   it("X-131 : un groupe protégé n'est jamais repeint, même réclamé par un autre rôle", () => {

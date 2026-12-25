@@ -16,10 +16,18 @@ export interface RenduColorgram2D { readonly peintures: readonly PeintureCalque[
 /** Calques natifs de la carte GeoData peints par chaque rôle (aucun calque pour les rôles du fond cartographique). */
 export const CALQUES_COLORGRAM_2D: Readonly<Record<Role, readonly { readonly calque: string; readonly propriete: string }[]>> = Object.freeze({
   ground: [{ calque: "gd-fond-neutre", propriete: "background-color" }],
-  vegetation: [],
-  water: [],
-  roads: [],
-  buildings: [],
+  // GWS-556 : contexte OpenStreetMap lu à l'emprise ; les tirets (classe non évaluée, cours intermittent) sont gardés.
+  vegetation: [{ calque: "gd-osm-vegetation", propriete: "fill-color" }],
+  water: [
+    { calque: "gd-osm-eau", propriete: "fill-color" },
+    { calque: "gd-osm-eau-cours", propriete: "line-color" },
+    { calque: "gd-osm-eau-intermittente", propriete: "line-color" },
+  ],
+  roads: [
+    { calque: "gd-osm-voirie", propriete: "line-color" },
+    { calque: "gd-osm-voirie-non-evaluee", propriete: "line-color" },
+  ],
+  buildings: [{ calque: "gd-osm-bati", propriete: "fill-color" }],
   studyBoundary: [
     { calque: "gd-zones-remplissage", propriete: "fill-color" },
     { calque: "gd-zones-contour", propriete: "line-color" },
@@ -48,6 +56,18 @@ export function renduColorgram2D(applique: PaletteV1, fond: "neutre" | "image", 
     for (const c of calques) peintures.push({ ...c, valeur: style.roles[role] });
   }
   return { peintures, nonRendus };
+}
+
+/**
+ * Couleur de chaque rôle réellement peint (rien pour les couleurs natives) : lue par la légende de la carte et par
+ * l'image exportée, pour qu'elles disent exactement ce que la carte montre.
+ */
+export function couleursPeintes2D(applique: PaletteV1, fond: "neutre" | "image", presents: RolesPresents2D): Partial<Record<Role, Hex>> {
+  if (estPaletteOrigine(applique)) return {};
+  const style = resolvePalette(applique), indisponibles = rolesIndisponibles2D(fond, presents);
+  const r: Partial<Record<Role, Hex>> = {};
+  for (const role of COLORGRAM_ROLES) if (applique.bindings[role] !== null && !indisponibles[role]) r[role] = style.roles[role];
+  return r;
 }
 
 /**
