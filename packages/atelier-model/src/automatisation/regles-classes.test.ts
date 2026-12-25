@@ -25,7 +25,7 @@ describe("règles par classe dans un lot de créations", () => {
     const r = enUnLot(e, suite);
     expect(r).toEqual(unParUn(e, suite));
     expect(Object.keys(r.problemes).sort()).toEqual(["pb-regle-r1-a", "pb-regle-r1-d", "pb-regle-r2-non-evalue", "pb-regle-r3-c"]);
-    expect(r.problemes["pb-regle-r2-non-evalue"]?.message).toContain("4 objet(s)");
+    expect(r.problemes["pb-regle-r2-non-evalue"]?.message).toContain("4 objets");
   });
   it("une autre commande au milieu du lot fait tout rejuger", () => {
     const suite = [texte("a", -1), regle("r4", "position_x > 100"), texte("b", 2), { type: "definition.supprimer", params: { id: "r1" } }, texte("c", -5), { type: "objet.supprimer", params: { id: "a" } }, texte("d", 9)];
