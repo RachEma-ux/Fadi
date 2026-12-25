@@ -224,7 +224,7 @@ async function essayerPanne(nature, texte) {
     const envoyer = Worker.prototype.postMessage;
     window.__panne = { refus: 0, fin: () => { Worker.prototype.postMessage = envoyer; } };
     Worker.prototype.postMessage = function (d, ...r) {
-      if (d?.nature !== n) return envoyer.call(this, d, ...r);
+      if (d?.nature !== `atelier.documents.${n}`) return envoyer.call(this, d, ...r);
       window.__panne.refus++;
       setTimeout(() => this.dispatchEvent(new MessageEvent("message", { data: { id: d.id, erreur: "panne de recette" } })));
     };
@@ -330,8 +330,8 @@ await page.locator('[data-histo="date"]').fill("2026-10-05");
 await page.locator('[data-histo="objet"]').fill("Première diffusion");
 await page.locator('[data-histo="ajouter"]').click();
 await attendre("historique des indices : une ligne enregistrée", page.waitForFunction(() => document.querySelector("[data-historique-indices]")?.getAttribute("data-historique-indices") === "1", null, { timeout: 30000 }));
-await attendre("historique des indices dessiné sur la feuille", page.waitForFunction(() => /Première diffusion/.test(document.querySelector('[data-detail="feuille"] svg')?.textContent ?? ""), null, { timeout: 60000 }));
-check("feuille : historique des indices saisi et dessiné au-dessus du cartouche", (await page.locator("[data-historique-indices]").getAttribute("data-historique-indices")) === "1" && /Première diffusion/.test((await page.locator('[data-detail="feuille"] svg').first().textContent()) ?? ""), `${await page.locator("[data-historique-indices]").getAttribute("data-historique-indices")}`);
+await attendre("historique des indices dessiné sur la feuille", page.waitForFunction(() => /Première diffusion/.test(document.querySelector('[data-detail="feuille"] .docs-svg svg')?.textContent ?? ""), null, { timeout: 60000 }));
+check("feuille : historique des indices saisi et dessiné au-dessus du cartouche", (await page.locator("[data-historique-indices]").getAttribute("data-historique-indices")) === "1" && /Première diffusion/.test((await page.locator('[data-detail="feuille"] .docs-svg svg').first().textContent()) ?? ""), `${await page.locator("[data-historique-indices]").getAttribute("data-historique-indices")}`);
 // Déplacer une vue sur la feuille à la souris : glisser son cadre, relâcher = un lot « feuille.placer ».
 const champCentre = page.locator("[data-centre-vue]").first();
 const nomVue = await champCentre.getAttribute("data-centre-vue");

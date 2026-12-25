@@ -26,6 +26,7 @@ import {
   modeleVide,
   referencesAReparer,
   type Commande,
+  type ResultatImportIfc,
   type Enveloppe,
   controleClassesIfc,
 } from "@parcours/atelier-model";
@@ -417,7 +418,7 @@ atelierCommandsRouter.post("/import-ifc", importLu(LIMITE_IFC, async (req, res, 
       if (signal.aborted) throw new ClientParti();
       if (Date.now() > limite) throw new EchecLot({ status: 413, revision: project.modelRevision, reponse: { erreur: "trop-volumineux", message: "Cet import demande trop de calcul dans ce projet. Rien n'a été posé : importez le fichier en plusieurs parties." } });
     };
-    const poser = async (essai: number): Promise<{ rapport: unknown; lots: number; revision: number } | null> => {
+    const poser = async (essai: number): Promise<{ rapport: ResultatImportIfc["rapport"]; lots: number; revision: number } | null> => {
       const revision = (await db.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, project.id)).limit(1))[0]?.r ?? project.modelRevision;
       const etat = (await chargerModele(db, project.id))?.etat ?? modeleVide();
       const { lots, rapport } = await parEtapes(etapesImportIfc(etat, lecture, { source }), undefined, verifier);
