@@ -328,12 +328,14 @@ export function creerSynchroServeur(d: DependancesSynchro) {
      * sans attente entre les deux, `poser` (qui contrôle le dessin ouvert et y pose le résultat) puis l'avancement de la
      * version connue. Un geste antérieur (envoi en attente, conflit, refus) ou un `poser` qui refuse : rien n'avance, la
      * version reste l'ancienne et le prochain envoi tombe en conflit au lieu de remplacer le résultat en silence.
+     * `dessin` : la version posée telle quelle ; sans geste, son enregistrement local ne la renvoie pas (comme `resoudre`).
      */
-    adopterSi(id: string, version: number, poser: () => boolean): Promise<boolean> {
+    adopterSi(id: string, version: number, poser: () => boolean, dessin?: { readonly nom: string; readonly modele: Modele; readonly etat: EtatServeur }): Promise<boolean> {
       const issue = file.then(async () => {
         const v = await lesVersions();
         if (enAttente.has(id) || bloquees.has(id) || !poser()) return false;
         v[id] = version;
+        if (dessin) repris.set(id, { texte: texteDe(dessin.nom, dessin.modele), etat: dessin.etat });
         oublierEcrits(id);
         await d.ecrireVersions({ ...v }).catch(() => undefined);
         return true;
