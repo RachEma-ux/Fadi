@@ -9,7 +9,7 @@ const source = readFileSync(new URL("./modules/sandbox/planche/escaliers-formes-
 const traducteur = new Traducteur(en as Record<string, string>);
 
 const TEXTES: [string, string][] = [
-  ["La sélection ou la Planche a changé. Relisez l’objet ou le tracé.", "The selection or drawing has changed. Reselect the object or path."],
+  ["La sélection ou la Planche a changé. Relisez l’objet ou le tracé.", "The selection or Planche has changed. Reselect the object or path."],
   ["Choisissez une forme native.", "Choose a native stair shape."],
   ["Le paquet Escaliers officiel ne peut pas être vérifié.", "The official Stairs package could not be verified."],
   ["Largeur", "Width"],
@@ -65,7 +65,7 @@ describe("F07.4 P6 : formes natives d'escalier en français, traduites par en.js
       appliquerSiCourant: () => false, selection: () => [],
       lire: () => ({ planche: {}, revision: 1, canalActif: null, modele: {} as never, lectureSeule: false, racine: false }),
     });
-    await expect(poserOuModifierFormeNative(o("en"), false)).resolves.toMatchObject({ ok: false, detail: "The selection or drawing has changed. Reselect the object or path." });
+    await expect(poserOuModifierFormeNative(o("en"), false)).resolves.toMatchObject({ ok: false, detail: "The selection or Planche has changed. Reselect the object or path." });
     await expect(poserOuModifierFormeNative(o("fr"), false)).resolves.toMatchObject({ ok: false, detail: "La sélection ou la Planche a changé. Relisez l’objet ou le tracé." });
   });
 });

@@ -56,7 +56,7 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         if (f === join(RACINE, "planche", "visite-immersive.tsx") && c === "lib/moteur-3d/navigation-immersive") continue;
         // ADR-MOTEUR3D-01, étape 2 : navigation pure du noyau.
         // ADR-COMPUTE-01, pilote B3 et B4 : l'hôte commun des Workers, son protocole et le noyau manifold partagé et sa mémoire de chargement (`lib/calcul`).
-        if (c !== null && !dansSandbox(f, i)) expect(c, `${f} → ${i}`).toMatch(/^(lib\/(i18n|local-store|moteur-3d\/navigation|sites\/menu-sites|calcul\/(hote-worker|protocole-worker|manifold|memoire))|components\/ChoixLangue)$/);
+        if (c !== null && !dansSandbox(f, i)) expect(c, `${f} → ${i}`).toMatch(/^(lib\/(i18n(\/phrases-planche)?|local-store|moteur-3d\/navigation|sites\/menu-sites|calcul\/(hote-worker|protocole-worker|manifold|memoire))|components\/ChoixLangue)$/);
       }
     }
   });

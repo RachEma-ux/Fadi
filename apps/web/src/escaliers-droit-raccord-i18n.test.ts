@@ -10,7 +10,7 @@ const traducteur = new Traducteur(en as Record<string, string>);
 
 const TEXTES: [string, string][] = [
   ["Le paquet Escaliers officiel actif ne peut pas être vérifié.", "The active official stairs package could not be verified."],
-  ["Ouvrez Escaliers sur cette Planche en édition.", "Open Stairs on this editable drawing."],
+  ["Ouvrez Escaliers sur cette Planche en édition.", "Open Stairs on this editable Planche."],
   ["Les paramètres de la carte sont invalides.", "The card parameters are invalid."],
   ["Préparer la pose d’un droit natif", "Prepare native straight stair placement"],
   ["Niveau fini de départ", "Start finished level"],
@@ -61,7 +61,7 @@ describe("D-163 : raccord du droit natif et des études en français, traduit pa
       dialoguer: async () => null, appliquerSiCourant: () => false, lire: () => etat });
     const lecture = (langue: string) => ({ paquet: {} as never, langue, lirePreuve: async () => "", lire: () => etat, selection: () => [], panneauActif: () => false });
     for (const poser of [poserEscalierDroitDepuisCarte, poserEtudeEscalierDepuisCarte]) {
-      await expect(poser(pose("en"))).resolves.toMatchObject({ ok: false, detail: "Open Stairs on this editable drawing." });
+      await expect(poser(pose("en"))).resolves.toMatchObject({ ok: false, detail: "Open Stairs on this editable Planche." });
       await expect(poser(pose("fr"))).resolves.toMatchObject({ ok: false, detail: "Ouvrez Escaliers sur cette Planche en édition." });
     }
     await expect(lireEtudeEscalierDepuisCarte(lecture("en"))).resolves.toMatchObject({ ok: false, detail: "Select one native stair at the root." });

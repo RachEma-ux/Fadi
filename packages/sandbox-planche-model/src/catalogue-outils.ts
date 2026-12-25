@@ -1351,7 +1351,7 @@ export const OUTILS: readonly Outil[] = [
   },
 
   {
-    id: "assemblage-bois", libelle: "Assemblage bois", libelleSketchUp: "—", famille: "dessin",
+    id: "assemblage-bois", libelle: "Assemblage bois", libelleSketchUp: "Wood Joint", famille: "dessin",
     raccourci: null, emplacement: "grille",
     etapes: [
       e("Click the first part, the one whose end is joined.", "Cliquez la première pièce, celle dont le bout s'assemble.", null, null, "aucune"),
