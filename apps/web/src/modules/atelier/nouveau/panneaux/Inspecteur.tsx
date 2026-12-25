@@ -146,7 +146,7 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele,
   const verrouObjet = raisonVerrou(etat, o);
   const desactive = readOnly || verrouille || !!verrouObjet;
   // Représentation importée (R16) : paramètres en lecture seule ; calque, phase et transformations restent possibles.
-  const FIGES = ["terrain", "surface-libre", "annotation-fabrication", "nuage-de-points"];
+  const FIGES = ["surface-libre", "annotation-fabrication", "nuage-de-points"];
   const parametresFiges = desactive || o.classe === "objet-importe" || o.classe === "solide-exact" || o.classe === "piece-mecanique" || o.classe === "liaison" || FIGES.includes(o.classe);
 
   const fiche = modification && <ModifierObjet key={o.id} o={o} etat={etat} modification={modification} desactive={desactive} projet={projectId ?? "consultation"} onCommandes={onCommandes} onRelireModele={onRelireModele} onAller={onAller} />;
@@ -258,7 +258,7 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele,
       {o.classe === "trame" && <FicheTrame key={`trame-${o.id}`} o={o as Occurrence<"trame">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
       {o.classe === "ossature" && <FicheOssature key={`oss-${o.id}`} o={o as Occurrence<"ossature">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
       {o.classe === "tole" && <FicheTole o={o as Occurrence<"tole">} etat={etat} />}
-      {(o.classe === "plafond" || o.classe === "coque" || o.classe === "rampe" || o.classe === "echelle" || o.classe === "mur-rideau" || o.classe === "terrain" || o.classe === "reservation" || o.classe === "installation-chantier") && <FicheBatimentP2 o={o} etat={etat} />}
+      {(o.classe === "plafond" || o.classe === "coque" || o.classe === "rampe" || o.classe === "echelle" || o.classe === "mur-rideau" || o.classe === "reservation" || o.classe === "installation-chantier") && <FicheBatimentP2 o={o} etat={etat} />}
       {o.classe === "surface-libre" && <FicheSurfaceLibre key={`sl-${o.id}`} o={o as Occurrence<"surface-libre">} readOnly={desactive} onCommandes={onCommandes} />}
       {o.classe === "annotation-fabrication" && <FicheAnnotationFabrication o={o as Occurrence<"annotation-fabrication">} etat={etat} />}
       {o.classe === "nuage-de-points" && <FicheNuageDePoints key={`nu-${o.id}`} o={o as Occurrence<"nuage-de-points">} readOnly={desactive} onCommandes={onCommandes} />}
