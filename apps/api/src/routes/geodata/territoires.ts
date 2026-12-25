@@ -16,7 +16,7 @@
  */
 import { Router } from "express";
 import type { LieuTrouve, RechercheTerritoriale, UniteTrouvee } from "@parcours/geodata-model";
-import { erreur, requete, VERSION_CONSULTABLE, VERSION_SOURCE_PRIX_AUTORISEE } from "../../lib/geodata/acces.js";
+import { erreur, requete, transaction, VERSION_CONSULTABLE, VERSION_SOURCE_PRIX_AUTORISEE, type Executeur } from "../../lib/geodata/acces.js";
 import { nombreDemande } from "../../lib/geodata/nombre-demande.js";
 import { DERNIERE_VERSION } from "./consultation.js";
 
@@ -79,7 +79,7 @@ type LigneUnite = { pays: string; nomPays: string; code: string; nom: string; ra
 const cleUnite = (u: { pays: string; code: string }) => `${u.pays} ${u.code}`;
 
 /** Ancêtres de plusieurs unités en une lecture, du plus global au plus proche ; remontée comme dans `unite`. */
-async function ancetresDe(unites: readonly LigneUnite[]): Promise<Map<string, string[]>> {
+async function ancetresDe(unites: readonly LigneUnite[], db: Executeur): Promise<Map<string, string[]>> {
   const noms = new Map<string, string[]>();
   if (!unites.length) return noms;
   const seules = [...new Map(unites.map((u) => [cleUnite(u), u])).values()];
@@ -90,7 +90,7 @@ async function ancetresDe(unites: readonly LigneUnite[]): Promise<Map<string, st
        UNION ALL
        SELECT a.pays, a.depart, t.rang, t.parent_code, t.nom FROM t JOIN a ON t.pays = a.pays AND t.code = a.parent_code AND t.rang < a.rang
      ) SELECT pays, depart, nom FROM a WHERE nom IS NOT NULL ORDER BY rang`,
-    [seules.map((u) => u.pays), seules.map((u) => u.code), seules.map((u) => u.rang)]);
+    [seules.map((u) => u.pays), seules.map((u) => u.code), seules.map((u) => u.rang)], db);
   for (const l of lignes) {
     const cle = cleUnite({ pays: l.pays, code: l.depart });
     noms.set(cle, [...(noms.get(cle) ?? []), l.nom]);
@@ -100,15 +100,10 @@ async function ancetresDe(unites: readonly LigneUnite[]): Promise<Map<string, st
 
 /**
  * Recherche par le nom dans ce qui est en base : unités de tous les niveaux, puis lieux nommés des couches communes
- * publiées ; la saisie commence un mot du nom. Aucune couche privée, aucun service extérieur. Un lieu qui porte le code d'une unité est cette unité : il
- * n'est pas répété. Deux unités d'un même code dans un pays : la plus globale, celle que `/unites/:code` rend.
+ * publiées ; la saisie commence un mot du nom. Aucune couche privée, aucun service extérieur. Un lieu qui porte le code d'une unité servie et
+ * qui la touche est cette unité : il n'est pas répété. Deux unités d'un même code dans un pays : la plus globale, celle que `/unites/:code` rend.
  */
-territoiresRouter.get("/territoires/recherche", async (req, res) => {
-  const q = typeof req.query["q"] === "string" ? req.query["q"].trim().slice(0, 120) : "";
-  if (q.length < 2) return erreur(res, 400, "invalid_input", "Saisissez au moins deux caractères.", { champs: ["q"] });
-  const [saisie] = await requete<{ q: string }>(`SELECT ${COMPARE("$1::text")} AS q`, [q]);
-  const cherche = saisie?.q ?? "";
-  if (!cherche) return void res.json({ unites: [], lieux: [], suite: false } satisfies RechercheTerritoriale);
+async function chercherParNom(cherche: string, db: Executeur): Promise<RechercheTerritoriale> {
   const ordre = "(n = $1) DESC, (left(n, length($1)) = $1) DESC";
   /** Premier des noms dont un mot commence par la saisie : `n` comparé, `brut` tel qu'écrit en base, `place` 1 = nom affiché. */
   const nomTrouve = (noms: string) => `LATERAL (SELECT brut, place, n FROM (SELECT brut, place, ${COMPARE("brut")} AS n FROM unnest(ARRAY[${noms}]) WITH ORDINALITY x (brut, place) WHERE brut IS NOT NULL) x
@@ -124,7 +119,7 @@ territoiresRouter.get("/territoires/recherche", async (req, res) => {
                LEFT JOIN LATERAL (SELECT o.proprietes ->> 'nom_contour' AS nom FROM geodata_couches c JOIN geodata_objets o ON o.couche_id = c.id AND o.code = t.code WHERE c.version_id = t.version_id LIMIT 1) c ON true
                JOIN ${nomTrouve("t.nom, c.nom, a.nom_ar")} ON true
               WHERE t.place = 1) x
-      ORDER BY ${ordre}, rang, nom, pays, code LIMIT ${TROUVES + 1}`, [cherche]);
+      ORDER BY ${ordre}, rang, nom, pays, code LIMIT ${TROUVES + 1}`, [cherche], db);
   // Le lien vers l'unité est celui que la donnée déclare (`code_hcp`), sinon l'unité la plus fine qui contient le lieu.
   const lieux = await requete<{ nom: string; autreNom: string | null; source: string; couche: string; attribution: string; lon: number; lat: number; u: LigneUnite | null }>(
     `SELECT l.nom, l."autreNom", l.source, l.couche, l.attribution, ST_X(l.p) AS lon, ST_Y(l.p) AS lat, u.u
@@ -132,27 +127,46 @@ territoiresRouter.get("/territoires/recherche", async (req, res) => {
                FROM geodata_objets o JOIN geodata_couches c ON c.id = o.couche_id JOIN geodata_versions v ON v.id = c.version_id JOIN geodata_sources s ON s.id = v.source_id
                JOIN ${nomTrouve(["o.nom", ...["name:fr", "name", "name:en", "name:ar", "nom_osm"].map((k) => `o.proprietes ->> '${k}'`)].join(", "))} ON true
               WHERE v.espace_id IS NULL AND ${VERSION_CONSULTABLE("v", "NULL")} AND ${DERNIERE_VERSION("v", "NULL")} AND btrim(o.nom) <> '' AND o.geom IS NOT NULL
-                AND NOT EXISTS (SELECT 1 FROM geodata_territoires t WHERE t.version_id = v.id OR t.code = o.code)
+                AND NOT EXISTS (SELECT 1 FROM geodata_territoires t WHERE t.version_id = v.id)
+                AND NOT EXISTS (SELECT 1 FROM ${T} t WHERE t.code = o.code AND ST_Intersects(t.geom, o.geom))
               ORDER BY ${ordre}, length(o.nom), o.nom, couche, o.id LIMIT ${TROUVES * 5}) l
        LEFT JOIN LATERAL (
          SELECT json_build_object('pays', t.pays, 'nomPays', p.nom, 'code', t.code, 'nom', t.nom, 'rang', t.rang, 'niveau', ${NIVEAU},
                   'emprise', json_build_array(ST_XMin(t.geom), ST_YMin(t.geom), ST_XMax(t.geom), ST_YMax(t.geom))) AS u
            FROM ${T} t JOIN geodata_pays p ON p.code = t.pays WHERE ST_Intersects(t.geom, l.p)
           ORDER BY (t.code IS NOT DISTINCT FROM l.declare) DESC, t.rang DESC, t.pays, t.code LIMIT 1) u ON true
-      ORDER BY ${ordre}, length(l.nom), l.nom, l.couche, lon, lat`, [cherche]);
+      ORDER BY ${ordre}, length(l.nom), l.nom, l.couche, lon, lat`, [cherche], db);
   // Un canal ou une route tient en plusieurs objets du même nom : une ligne par nom, couche et unité.
   const vus = new Set<string>();
   const distincts = lieux.filter((l) => {
     const cle = JSON.stringify([l.nom, l.couche, l.u && cleUnite(l.u)]);
     return !vus.has(cle) && !!vus.add(cle);
   });
-  const ancetres = await ancetresDe([...unites, ...distincts.slice(0, TROUVES).flatMap((l) => l.u ?? [])]);
+  const ancetres = await ancetresDe([...unites, ...distincts.slice(0, TROUVES).flatMap((l) => l.u ?? [])], db);
   const trouvee = (u: LigneUnite): UniteTrouvee => ({ ...u, ancetres: ancetres.get(cleUnite(u)) ?? [] });
-  res.json({
+  return {
     unites: unites.slice(0, TROUVES).map((u) => ({ ...trouvee(u), autreNom: u.autreNom })),
     lieux: distincts.slice(0, TROUVES).map((l): LieuTrouve => ({ nom: l.nom, autreNom: l.autreNom, source: l.source, couche: l.couche, attribution: l.attribution, point: [l.lon, l.lat], unite: l.u && trouvee(l.u) })),
     suite: unites.length > TROUVES || distincts.length > TROUVES || lieux.length === TROUVES * 5,
-  } satisfies RechercheTerritoriale);
+  };
+}
+
+/** Lecture sans index : au-delà de 5 s par requête, la recherche s'arrête et le dit. */
+territoiresRouter.get("/territoires/recherche", async (req, res) => {
+  const q = typeof req.query["q"] === "string" ? req.query["q"].trim().slice(0, 120) : "";
+  if (q.length < 2) return erreur(res, 400, "invalid_input", "Saisissez au moins deux caractères.", { champs: ["q"] });
+  const [saisie] = await requete<{ q: string }>(`SELECT ${COMPARE("$1::text")} AS q`, [q]);
+  const cherche = saisie?.q ?? "";
+  if (!cherche) return void res.json({ unites: [], lieux: [], suite: false } satisfies RechercheTerritoriale);
+  const resultat = await transaction(async (db) => {
+    await db.query("SET LOCAL statement_timeout = '5s'");
+    return chercherParNom(cherche, db);
+  }, "lecture-coherente").catch((e: unknown) => {
+    if (e && typeof e === "object" && "code" in e && e.code === "57014") return null;
+    throw e;
+  });
+  if (!resultat) return erreur(res, 503, "delai", "La recherche a pris trop de temps : précisez le nom, puis réessayez.");
+  res.json(resultat);
 });
 
 /**

@@ -1981,6 +1981,9 @@ describe("découpage territorial en base (lot H, D-GD-28)", () => {
       ["Port de l'Essai", "rech-lieux", "rech-lieux", "Attribution rech-lieux", "1001", ["Région du Nord"]],
       ["Port de l'Essai", "rech-lieux", "rech-lieux", "Attribution rech-lieux", "2001", ["Région du Sud"]],
       ["Port du large", "rech-lieux", "rech-lieux", "Attribution rech-lieux", null, null]]);
+    // Un lieu dont le code est celui d'une unité posée ailleurs est un autre lieu ; au même endroit, c'est l'unité.
+    await publierLimites("rech-codes", [{ code: "1001", nom: "Phare lointain", x: -20, y: 20, d: 0.01 }, { code: "2001", nom: "Phare voisin", x: -7, y: 30, d: 0.01 }]);
+    expect((await chercher("phare")).lieux.map((l) => l.nom)).toEqual(["Phare lointain"]);
     // La saisie commence un mot, jamais au milieu ; ponctuation seule : rien.
     expect((await chercher("ssai")).unites).toEqual([]);
     expect(await chercher("%_'-")).toEqual({ unites: [], lieux: [], suite: false });

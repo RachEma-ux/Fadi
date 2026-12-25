@@ -4,6 +4,7 @@ export const MESSAGES_GLOBE = {
   reprendre: "Reprendre dans Cadrer",
   repris: "Territoire repris du globe. Enregistrez le cadrage pour le garder.",
   rechercheEnCours: "Recherche dans les données chargées…",
+  rechercheEchouee: "La recherche n’a pas abouti. Précisez le nom ou réessayez.",
   villesEtTerritoires: "Villes et territoires",
   lieux: "Lieux",
   horsTerritoires: "hors des territoires chargés",

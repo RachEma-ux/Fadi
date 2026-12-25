@@ -26359,6 +26359,7 @@
   "Non évalué : relief publié à cet endroit, mais interdit de calcul par ses droits": "Not evaluated: relief published at this location, but its permissions do not allow calculation",
   "Non évalué : les droits de cette couche n'autorisent pas la lecture d'une valeur au point": "Not evaluated: this layer's permissions do not allow reading a value at a point",
   "Royaume": "Kingdom",
+  "La recherche n’a pas abouti. Précisez le nom ou réessayez.": "The search did not finish. Refine the name or try again.",
   "Région": "Region",
   "Province ou préfecture": "Province or prefecture",
   "Commune": "Commune",
