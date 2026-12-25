@@ -3,7 +3,7 @@ import { REGLAGES_DEFAUT, type ReglagesPlanche } from "./annotations.js";
 import { appliquerDeltaPlanche, differencePlanche } from "./delta.js";
 import { ajouterRectangle, grouper, modeleVide, modifierAnnotations, type DonneesExtensions, type Modele } from "./geometrie-libre.js";
 import type { Fond } from "./fonds.js";
-import { aContenuSite, marquerSiteImporte } from "./origine-objets.js";
+import { aContenuSite, CREDIT_A_DEMANDER, marquerSiteImporte, mentionsTerrainSite } from "./origine-objets.js";
 import { exporterIfcStructure } from "./ifc-structure.js";
 import { avecPositionDe, deltaPartage, lirePositionAnnoncee, memePositionPartagee, modelePartage, poseHorsAnnonce, positionPartagee, proprietesNonPartagees, rendreReserve } from "./partage-session.js";
 import { jeuxProprietesDe, poserProprieteIfc } from "./proprietes-ifc.js";
@@ -196,11 +196,13 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
     }
   });
 
-  it("crédit du relief : la mise en garde part toujours, le crédit avec l'emplacement seulement ; l'hôte garde tout", () => {
+  it("crédit du relief : la mise en garde part toujours, le crédit avec l'emplacement seulement, sinon une phrase neutre ; l'hôte garde tout", () => {
     const m = dessinHote(), [id, d] = Object.entries(m.definitions)[0]!, credit = "© Source témoin";
     const h: Modele = { ...m, definitions: { ...m.definitions, [id]: { ...d, donnees: { "origine-objets": { objet: [{ site: true, credits: [credit] }, { credits: [credit] }] } } } } };
     const recu = modelePartage(h, null);
-    expect(recu.definitions[id]!.donnees).toEqual({ "origine-objets": { objet: [{ site: true }] } });
+    expect(recu.definitions[id]!.donnees).toEqual({ "origine-objets": { objet: [{ site: true, credits: [CREDIT_A_DEMANDER] }, { credits: [CREDIT_A_DEMANDER] }] } });
+    expect(mentionsTerrainSite(recu)).toEqual([CREDIT_A_DEMANDER]);
+    expect(modelePartage(recu, null)).toBe(recu);
     expect(JSON.stringify(modelePartage(h, "emplacement"))).toContain(credit);
     for (const p of [null, "emplacement"] as const) expect(rendreReserve(modelePartage(h, p), h, p)).toEqual(h);
     // Origine ajoutée par l'invité : gardée à côté des crédits de l'hôte, même quand l'hôte n'avait que des crédits.
@@ -211,6 +213,20 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
       const lues = ((dc.donnees?.["origine-objets"] as { objet?: unknown[] } | undefined)?.objet) ?? [];
       const rendu: Modele = { ...chez, definitions: { ...chez.definitions, [id]: { ...dc, donnees: { ...dc.donnees, "origine-objets": { objet: [...lues, ajout] } } } } };
       expect(rendreReserve(rendu, hote, null).definitions[id]!.donnees).toEqual({ "origine-objets": { objet: [...avant, ajout] } });
+    }
+  });
+
+  it("terrain chargé retenu : l'invité lit la phrase neutre, sans source ni position ; l'hôte ne la reçoit pas en retour", () => {
+    const m = dessinHote(), id = Object.keys(m.racine.occurrences)[0]!, o = m.racine.occurrences[id]!;
+    const terrain = { sources: [{ attribution: "© Source témoin" }], lon: -7.61 };
+    for (const donnees of [{ "terrain-site": terrain }, { "terrain-site": terrain, "origine-objets": { objet: [{ site: true }] } }]) {
+      const h: Modele = { ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [id]: { ...o, donnees } } } };
+      const recu = modelePartage(h, null);
+      expect(mentionsTerrainSite(recu)).toEqual([CREDIT_A_DEMANDER]);
+      expect(JSON.stringify(recu)).not.toMatch(/témoin|7\.61|terrain-site/);
+      expect(modelePartage(recu, null)).toBe(recu);
+      expect(rendreReserve(recu, h, null)).toEqual(h);
+      expect(mentionsTerrainSite(modelePartage(h, "emplacement"))).toEqual(["© Source témoin"]);
     }
   });
 

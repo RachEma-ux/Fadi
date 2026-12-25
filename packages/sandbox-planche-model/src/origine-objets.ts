@@ -67,8 +67,10 @@ export function cotesDuGroupe(o: Pick<Occurrence, "donnees">): { readonly ids: r
   const { cotes, zero } = objetDe(o.donnees?.[CLE_TERRAIN_SITE]);
   return { ids: Array.isArray(cotes) ? cotes.filter((c): c is Id => typeof c === "string") : [], altitudeZero: typeof zero === "number" ? zero : 0 };
 }
+/** Ce que lit, à la place du crédit, l'invité d'une session qui n'a pas reçu l'emplacement : ni source, ni position. */
+export const CREDIT_A_DEMANDER = "Crédit du relief : à demander à l'hôte de la session.";
 /** Crédits des sources d'un terrain chargé, une fois chacun. */
-function creditsDuGroupe(o: Pick<Occurrence, "donnees">): readonly string[] {
+export function creditsDuGroupe(o: Pick<Occurrence, "donnees">): readonly string[] {
   const { sources } = objetDe(o.donnees?.[CLE_TERRAIN_SITE]);
   return textesUniques((Array.isArray(sources) ? sources : []).map((s) => objetDe(s)["attribution"]));
 }
