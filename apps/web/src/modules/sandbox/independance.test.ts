@@ -56,9 +56,17 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         if (f === join(RACINE, "planche", "visite-immersive.tsx") && c === "lib/moteur-3d/navigation-immersive") continue;
         // ADR-MOTEUR3D-01, étape 2 : navigation pure du noyau.
         // ADR-COMPUTE-01, pilote B3 et B4 : l'hôte commun des Workers, son protocole et le noyau manifold partagé et sa mémoire de chargement (`lib/calcul`).
+        // PLA-391 : les calculs de la Planche et ceux des autres modules prennent leur tour dans le même compte de places.
+        if (c === "lib/calcul/budget") continue;
         if (c !== null && !dansSandbox(f, i)) expect(c, `${f} → ${i}`).toMatch(/^(lib\/(i18n|local-store|moteur-3d\/navigation|sites\/menu-sites|calcul\/(hote-worker|protocole-worker|manifold|memoire|worker-module))|components\/ChoixLangue)$/);
       }
     }
+  });
+
+  it("le compte commun des places de calcul n'importe rien et n'appelle aucun serveur", () => {
+    const budget = join(SRC, "lib/calcul/budget.ts");
+    expect(imports(budget)).toEqual([]);
+    expect(code(budget)).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|sendBeacon|new\s+WebSocket|EventSource|\bimport\b/);
   });
 
   it("serveur : seul le client des préférences (lot 5) l'appelle, et seulement à /sandbox/preferences (préférences, extensions installées, fichiers archivés)", () => {
