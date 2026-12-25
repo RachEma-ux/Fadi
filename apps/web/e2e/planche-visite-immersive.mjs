@@ -182,6 +182,63 @@ async function recette(browser, profil) {
       await page.keyboard.press("ArrowUp");
       assert.deepEqual((await etat(page)).camera, limite, "La caméra ne franchit pas la limite");
     }
+    // Mini-plan et nom sur la porte : au doigt au téléphone, au clavier sur ordinateur.
+    const plan = visite.locator("[data-visite-plan]");
+    const lieu = (id) => visite.locator('[data-planche-visite-local="' + id + '"]');
+    const libre = page.locator('[data-planche-visite="libre"]');
+    await page.waitForFunction(() => document.querySelector("[data-visite-plan-visiteur]"));
+    await page.screenshot({ path: OUT + "/" + profil.nom + "-mini-plan.png" });
+    const piece = (id) => plan.locator('path[data-visite-plan-piece="' + id + '"]');
+    if (profil.tactile) {
+      await plan.locator("[data-visite-plan-foyer]").tap();
+      await piece(dessin.isole).tap();
+      await plan.locator("[data-visite-plan-raison]").waitFor();
+      assert.equal(await plan.locator('[data-visite-plan-aller="aPied"]').count(), 0, "Pièce isolée : pas de trajet à pied");
+      await page.screenshot({ path: OUT + "/" + profil.nom + "-plan.png" });
+      await plan.locator('[data-visite-plan-aller="direct"]').tap();
+      await lieu(dessin.isole).waitFor();
+      await plan.locator("[data-visite-plan-foyer]").tap();
+      await piece(dessin.depart).tap();
+      await plan.locator('[data-visite-plan-aller="direct"]').tap();
+      await lieu(dessin.depart).waitFor();
+    } else {
+      await page.keyboard.press("p");
+      const atteindre = async (selecteur) => {
+        for (let i = 0; i < 20 && !await page.evaluate((s) => document.activeElement?.matches(s), selecteur); i++) await page.keyboard.press("Tab");
+        assert(await page.evaluate((s) => document.activeElement?.matches(s), selecteur), "Atteint au clavier : " + selecteur);
+      };
+      await atteindre('path[data-visite-plan-piece="' + dessin.arrivee + '"]');
+      await page.keyboard.press("Enter");
+      await page.screenshot({ path: OUT + "/" + profil.nom + "-plan.png" });
+      assert(await quitter.isVisible(), "Quitter reste visible à côté du plan");
+      await atteindre('[data-visite-plan-aller="aPied"]');
+      await page.keyboard.press("Enter");
+      await lieu(dessin.arrivee).waitFor();
+      await libre.waitFor();
+      // Échap réduit le plan, puis quitte la visite.
+      await page.keyboard.press("p");
+      await page.locator('[data-visite-plan="ouvert"]').waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator('[data-visite-plan="reduit"]').waitFor();
+      assert.equal(await visite.count(), 1, "Échap sur le plan ne quitte pas la visite");
+    }
+    // Le nom de la pièce voisine se lit sur la porte ; le toucher y conduit.
+    const voisine = profil.tactile ? dessin.arrivee : dessin.depart;
+    const porte = visite.locator('[data-visite-porte="' + voisine + '"]');
+    const rotation = await visite.locator(".planche-visite-rotation").boundingBox();
+    const milieu = { x: rotation.x + rotation.width * 0.5, y: rotation.y + rotation.height * 0.35 };
+    for (let i = 0; i < 40 && !await porte.count(); i++) {
+      await page.mouse.move(milieu.x, milieu.y);
+      await page.mouse.down();
+      await page.mouse.move(milieu.x + 60, milieu.y, { steps: 2 });
+      await page.mouse.up();
+      await page.waitForTimeout(60);
+    }
+    await porte.waitFor();
+    await page.screenshot({ path: OUT + "/" + profil.nom + "-porte.png" });
+    await porte.click();
+    await lieu(voisine).waitFor();
+    await libre.waitFor();
     if (profil.tactile) await quitter.tap();
     else await page.keyboard.press("Escape");
     await visite.waitFor({ state: "detached" });
@@ -217,7 +274,7 @@ async function recette(browser, profil) {
     assert(relue.ok(), "Lecture de la Planche témoin");
     assert.equal((await relue.json()).version, 1, "Aucun enregistrement de la visite");
     assert.deepEqual(erreurs, []);
-    console.log(profil.nom + " : extension, libre, refus, passage natif, pause, sortie et restauration");
+    console.log(profil.nom + " : extension, libre, mini-plan, porte nommée, refus, passage natif, pause, sortie et restauration");
   } finally {
     await context.close();
   }

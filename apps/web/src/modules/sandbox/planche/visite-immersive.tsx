@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
-import { construireGrapheVisite, niveauxTries, type Modele } from "@parcours/sandbox-planche-model";
+import { celluleLibre, construireGrapheVisite, contoursCellules, donneesPlanVisite, niveauxTries, type Modele } from "@parcours/sandbox-planche-model";
 import {
-  avancerVisite, commencerVisite, franchirVisite, guiderVisite,
+  avancerVisite, commencerVisite, directionDegagee, franchirVisite, guiderVisite,
   type EtatImmersif, type MotifImmersif, type PointImmersif, type TrajetImmersif,
 } from "../../../lib/moteur-3d/navigation-immersive";
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { MiniPlanVisite, PortesVisite, type AccesPiece, type PorteVisible } from "./mini-plan-visite";
+import "./visite-immersive.css";
 
 type Mode = "libre" | "guidee";
 
@@ -23,6 +25,8 @@ export interface HoteVisitePlanche {
   restaurer(): void;
   regarder(dx: number, dy: number): void;
   direction(): PointImmersif;
+  /** Pixels de la zone ; `null` hors du champ. */
+  versEcran(point: PointImmersif): { readonly x: number; readonly y: number } | null;
   /** Même conversion pixel/mètre que l'outil Marcher. */
   deplacement(pixels: number): PointImmersif;
 }
@@ -41,6 +45,7 @@ const ICONES = {
   avancer: "arrow-up",
   reculer: "arrow-down",
   quitter: "x",
+  escalier: "stairs-up",
 } as const;
 
 const picto = (nom: keyof typeof ICONES) => <Pictogramme picto={{ nom: ICONES[nom], source: "tabler", teinte: "camera" }} />;
@@ -77,6 +82,12 @@ function pointsGuide(trajet: TrajetImmersif): readonly ImageGuide[] {
   });
 }
 
+/** Hauteur, au-dessus du sol, du nom posé sur une porte (m). */
+const HAUTEUR_NOM = 1.2;
+/** Bas de la zone gardé aux commandes de marche et d'étage (px) : un nom de porte ne passe pas dessous. */
+const RESERVE_BAS = 150;
+const TELEPHONE = "(max-width: 760px)";
+
 const delta = (a: PointImmersif, b: PointImmersif): PointImmersif => ({ x: b.x - a.x, y: b.y - a.y, z: b.z - a.z });
 const norme = (p: PointImmersif): number => Math.hypot(p.x, p.y, p.z);
 const somme = (a: PointImmersif, b: PointImmersif): PointImmersif => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
@@ -103,8 +114,10 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
   const revision = useRef(graphe);
   const grapheCourant = useRef(graphe);
   grapheCourant.current = graphe;
-  const lecture = useRef<{ images: readonly ImageGuide[]; indice: number; sol: PointImmersif; arrivee: EtatImmersif; reprendreLibre: boolean } | null>(null);
+  const lecture = useRef<{ images: readonly ImageGuide[]; indice: number; sol: PointImmersif; appui: string; arrivee: EtatImmersif; reprendreLibre: boolean } | null>(null);
   const appuiAffiche = useRef("");
+  const [position, setPosition] = useState<{ readonly sol: PointImmersif; readonly direction: PointImmersif } | null>(null);
+  const suivi = useRef(0);
   const commande = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -145,11 +158,34 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
     if (session) commande.current?.focus({ preventScroll: true });
   }, [session]);
 
+  // Un seuil ou une volée n'a pas de nom : le dernier sol connu reste affiché, un dégagement ne montre que son étage.
   const noterAppui = useCallback((id: string) => {
-    if (appuiAffiche.current === id) return;
+    if (appuiAffiche.current === id || ![...graphe.locaux, ...graphe.degagements].some((s) => s.id === id)) return;
     appuiAffiche.current = id;
     setAppui(id);
-  }, []);
+  }, [graphe]);
+
+  /** Le plan et les noms des portes suivent la caméra, une fois par image au plus. */
+  const suivre = useCallback(() => {
+    const fenetre = hote.zone.ownerDocument.defaultView;
+    if (!fenetre || suivi.current) return;
+    suivi.current = fenetre.requestAnimationFrame(() => {
+      suivi.current = 0;
+      const sol = lecture.current?.sol ?? courant.current?.sol;
+      if (sol) setPosition({ sol, direction: hote.direction() });
+    });
+  }, [hote]);
+  useEffect(() => () => {
+    hote.zone.ownerDocument.defaultView?.cancelAnimationFrame(suivi.current);
+    suivi.current = 0;
+  }, [hote]);
+  useEffect(() => {
+    const Observateur = (hote.zone.ownerDocument.defaultView as (Window & typeof globalThis) | null)?.ResizeObserver;
+    if (!session || !Observateur) return;
+    const observateur = new Observateur(suivre);
+    observateur.observe(hote.zone);
+    return () => observateur.disconnect();
+  }, [hote, session, suivre]);
 
   useEffect(() => {
     const fenetre = hote.zone.ownerDocument.defaultView;
@@ -169,6 +205,7 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
         const point = l.images[l.indice]!;
         const ecart = delta(l.sol, point.sol);
         const distance = norme(ecart);
+        l.appui = point.appui;
         if (distance > 0) direction = ecart;
         if (reste < distance) {
           l.sol = somme(l.sol, facteur(ecart, reste / distance));
@@ -178,11 +215,12 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
         dernierPoint = point.sol;
         l.indice++;
         reste -= distance;
-        if (graphe.locaux.some((local) => local.id === point.appui)) noterAppui(point.appui);
+        noterAppui(point.appui);
       }
       const arrivee = l.indice === l.images.length;
       const affichage = reduire.matches && !arrivee ? dernierPoint : l.sol;
       if (direction && affichage) hote.placer({ sol: affichage, direction, hauteurOeil: l.arrivee.hauteurOeil });
+      suivre();
       if (arrivee) {
         courant.current = l.arrivee;
         noterAppui(l.arrivee.appui);
@@ -195,7 +233,7 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
     };
     id = fenetre.requestAnimationFrame(image);
     return () => fenetre.cancelAnimationFrame(id);
-  }, [graphe, hote, interrompue, noterAppui, pause, session, terminee]);
+  }, [graphe, hote, interrompue, noterAppui, pause, session, suivre, terminee]);
 
   const niveauxChoisis = niveaux.filter((n) => graphe.locaux.some((local) => local.niveau === n.id));
   const niveau = niveauxChoisis.some((n) => n.id === niveauChoisi) ? niveauChoisi : niveauxChoisis[0]?.id ?? "";
@@ -219,13 +257,14 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
         setMotif(MOTIFS[trajet.motif]);
         return;
       }
-      lecture.current = { images: pointsGuide(trajet.valeur), indice: 0, sol: etat.sol, arrivee: trajet.valeur.arrivee, reprendreLibre: false };
+      lecture.current = { images: pointsGuide(trajet.valeur), indice: 0, sol: etat.sol, appui: etat.appui, arrivee: trajet.valeur.arrivee, reprendreLibre: false };
     }
     const devant = lecture.current?.images.find((point) => norme(delta(etat.sol, point.sol)) > 0);
     const direction = devant ? delta(etat.sol, devant.sol) : hote.deplacement(1);
     courant.current = etat;
     noterAppui(etat.appui);
     hote.placer({ sol: etat.sol, direction, hauteurOeil: etat.hauteurOeil });
+    suivre();
     setMotif(null);
     setInterrompue(false);
     setTerminee(false);
@@ -245,6 +284,7 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
     courant.current = resultat.valeur;
     noterAppui(resultat.valeur.appui);
     hote.placer({ sol: resultat.valeur.sol, direction: hote.direction(), hauteurOeil: etat.hauteurOeil });
+    suivre();
     setMotif(null);
   };
 
@@ -256,11 +296,58 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
       setMotif(MOTIFS[trajet.motif]);
       return;
     }
-    lecture.current = { images: pointsGuide(trajet.valeur), indice: 0, sol: etat.sol, arrivee: trajet.valeur.arrivee, reprendreLibre: true };
+    suivreTrajet(etat, trajet.valeur);
+  };
+
+  /** Le trajet se joue, puis la marche libre reprend à l'arrivée. */
+  const suivreTrajet = (etat: EtatImmersif, trajet: TrajetImmersif) => {
+    lecture.current = { images: pointsGuide(trajet), indice: 0, sol: etat.sol, appui: etat.appui, arrivee: trajet.arrivee, reprendreLibre: true };
     setMotif(null);
     setTerminee(false);
     setPause(false);
     setSession("guidee");
+  };
+
+  /** Où est le visiteur, même au milieu d'un trajet. */
+  const ici = (): EtatImmersif | null => {
+    const l = lecture.current;
+    return l ? { ...l.arrivee, sol: l.sol, appui: l.appui } : courant.current;
+  };
+  // Le plan redemande les accès à chaque image : un calcul par pièce et par position.
+  const accesConnus = useRef<{ cle: string; acces: AccesPiece } | null>(null);
+  const acces = (local: string): AccesPiece => {
+    const etat = ici();
+    if (!etat || interrompue) return { aPied: t("planche.visite.motif.revision"), direct: t("planche.visite.motif.revision") };
+    const cle = [local, etat.appui, etat.sol.x, etat.sol.y, etat.sol.z].join(" ");
+    if (accesConnus.current?.cle !== cle) {
+      const pied = guiderVisite(graphe, etat, local), direct = commencerVisite(graphe, local, etat.hauteurOeil);
+      accesConnus.current = { cle, acces: { aPied: pied.ok || t(MOTIFS[pied.motif]), direct: direct.ok || t(MOTIFS[direct.motif]) } };
+    }
+    return accesConnus.current.acces;
+  };
+  const aller = (local: string, moyen: "aPied" | "direct") => {
+    const etat = ici();
+    if (!etat || interrompue) return;
+    if (moyen === "aPied") {
+      const trajet = guiderVisite(graphe, etat, local);
+      if (trajet.ok) suivreTrajet(etat, trajet.valeur);
+      else setMotif(MOTIFS[trajet.motif]);
+      return;
+    }
+    const arrivee = commencerVisite(graphe, local, etat.hauteurOeil);
+    if (!arrivee.ok) {
+      setMotif(MOTIFS[arrivee.motif]);
+      return;
+    }
+    lecture.current = null;
+    courant.current = arrivee.valeur;
+    noterAppui(local);
+    hote.placer({ sol: arrivee.valeur.sol, direction: directionDegagee(arrivee.valeur), hauteurOeil: arrivee.valeur.hauteurOeil });
+    suivre();
+    setMotif(null);
+    setTerminee(false);
+    setPause(false);
+    setSession("libre");
   };
 
   const clavier = (e: KeyboardEvent<HTMLDialogElement>) => {
@@ -271,11 +358,15 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
     if (!hauteur) return;
     e.preventDefault();
     if (e.key === "ArrowUp" || e.key === "ArrowDown") deplacer(e.key === "ArrowUp" ? hauteur : -hauteur);
-    else hote.regarder(e.key === "ArrowRight" ? hauteur : -hauteur, 0);
+    else {
+      hote.regarder(e.key === "ArrowRight" ? hauteur : -hauteur, 0);
+      suivre();
+    }
   };
   const tourner = (e: PointerEvent<HTMLDivElement>) => {
     if (session !== "libre" || interrompue || geste.current?.id !== e.pointerId) return;
     hote.regarder(e.clientX - geste.current.x, e.clientY - geste.current.y);
+    suivre();
     geste.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
   };
   const marcher = (sens: number) => (e: MouseEvent<HTMLButtonElement>) => deplacer(sens * e.currentTarget.getBoundingClientRect().height);
@@ -285,9 +376,38 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
     ? MOTIFS_MODELE[graphe.indisponibilites.find((x) => x.genre === "local")?.motif ?? "contour-indisponible"]
     : !session && mode === "guidee" && !destination ? MOTIFS["destination-inaccessible"] : null;
 
-  return (
-    <dialog ref={dialog} className="planche-visite-immersive" aria-labelledby={titre} data-planche-visite={session ?? "preparation"}
+  const enSession = session !== null;
+  const plan = useMemo(() => {
+    if (!enSession) return null;
+    const nom = (id: string) => modele.annotations?.locaux?.[id]?.nom ?? "";
+    // Les dégagements d'un étage se dessinent ensemble, sous le premier d'entre eux.
+    const premiers = new Map(graphe.degagements.map((d) => [d.niveau, d.id] as const).reverse());
+    const grilles = new Map(premiers.size ? graphe.grilles().map((g) => [g.niveau, g.grille] as const) : []);
+    const contours = (id: string) => {
+      const niveau = graphe.degagements.find((d) => d.id === id)?.niveau, grille = niveau === undefined ? undefined : grilles.get(niveau);
+      return grille && premiers.get(niveau!) === id ? contoursCellules(grille, (i) => grille.sol[i] === 1 && celluleLibre(grille, i)) : [];
+    };
+    return donneesPlanVisite(graphe, niveaux.map(({ id, nom: n }, i) => ({ id, nom: n, rang: niveaux.length - i })), nom, contours);
+  }, [enSession, graphe, modele, niveaux]);
+  const niveauCourant = localCourant?.niveau ?? graphe.degagements.find((d) => d.id === appui)?.niveau;
+  const zone = { largeur: hote.zone.clientWidth, hauteur: hote.zone.clientHeight };
+  const portes = session !== "libre" || interrompue || !position ? [] : graphe.liaisons.flatMap((l): PorteVisible[] => {
+    if (l.genre !== "baie" || (l.de !== appui && l.vers !== appui)) return [];
+    const derriere = graphe.locaux.find((x) => x.id === (l.de === appui ? l.vers : l.de));
+    const debut = l.chemin[0], fin = l.chemin.at(-1);
+    if (!derriere || !debut || !fin) return [];
+    const point = { ...facteur(somme(debut, fin), 1 / 2), z: debut.z + HAUTEUR_NOM };
+    const p = hote.versEcran(point);
+    if (!p || p.x < 0 || p.y < 0 || p.x > zone.largeur || p.y > zone.hauteur) return [];
+    if (graphe.obstacle({ ...position.sol, z: position.sol.z + hote.hauteurOeil }, point) !== null) return [];
+    return [{ passage: l.id, local: derriere.id, nom: nomLocal(derriere.id), x: p.x, y: Math.min(p.y, zone.hauteur - RESERVE_BAS), distance: norme(delta(position.sol, debut)) }];
+  });
+  const telephone = hote.zone.ownerDocument.defaultView?.matchMedia(TELEPHONE).matches ?? false;
+
+  if (session) return (
+    <dialog ref={dialog} className="planche-visite-immersive planche-visite-en-cours" aria-labelledby={titre} data-planche-visite={session}
       onCancel={(e) => { e.preventDefault(); onQuitter(); }} onKeyDown={clavier}>
+      <h3 id={titre} className="planche-visite-titre">{t("commande.visite-virtuelle")}</h3>
       {session === "libre" && (
         <div className="planche-visite-rotation" aria-hidden="true"
           onPointerDown={(e) => {
@@ -297,71 +417,82 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
           }}
           onPointerMove={tourner} onLostPointerCapture={() => { geste.current = null; }} />
       )}
+      <PortesVisite portes={portes} largeurZone={zone.largeur} telephone={telephone} onAller={(p) => aller(p.local, "aPied")} />
+      {niveauCourant && (
+        <p className="planche-visite-lieu" translate="no" data-planche-visite-local={localCourant?.id}>
+          <span>{nomNiveau(niveauCourant)}</span>{localCourant && <b>{nomLocal(localCourant.id)}</b>}
+        </p>
+      )}
+      <div className="planche-visite-bas">
+        {motif && <p role="status" data-planche-visite-motif>{t(motif)}</p>}
+        {session === "libre" && liaisonsVerticales.length > 0 && (
+          <div className="planche-visite-etages">
+            {liaisonsVerticales.map((l) => {
+              const autre = l.de === appui ? l.vers : l.de;
+              const arrivee = [...graphe.locaux, ...graphe.degagements].find((x) => x.id === autre);
+              return arrivee && <button key={l.id} type="button" disabled={interrompue} onClick={() => franchir(l.id)}>{picto("escalier")}{nomNiveau(arrivee.niveau)}</button>;
+            })}
+          </div>
+        )}
+        <div className="planche-visite-marche">
+          {session === "libre" ? (
+            <>
+              <button ref={commande} type="button" onClick={marcher(1)} disabled={interrompue} data-planche-visite-avancer>{picto("avancer")}{t("planche.visite.avancer")}</button>
+              <button type="button" onClick={marcher(-1)} disabled={interrompue} data-planche-visite-reculer>{picto("reculer")}{t("planche.visite.reculer")}</button>
+            </>
+          ) : (
+            <button ref={commande} type="button" disabled={terminee || interrompue} onClick={() => setPause((p) => !p)} data-planche-visite-pause aria-pressed={pause}>
+              {picto(pause ? "demarrer" : "pause")}{t(pause ? "planche.visite.reprendre" : "planche.visite.pause")}
+            </button>
+          )}
+          <button type="button" className="est-quitter" onClick={onQuitter} aria-label={t("planche.visite.quitter")} title={t("planche.visite.quitter")} data-planche-visite-quitter>{picto("quitter")}<span>{t("planche.visite.quitter")}</span></button>
+        </div>
+      </div>
+      {plan && position && niveauCourant && (
+        <MiniPlanVisite donnees={plan} visiteur={{ x: position.sol.x, y: position.sol.y, niveau: niveauCourant, direction: position.direction }} local={localCourant?.id ?? null} acces={acces} onAller={aller} />
+      )}
+    </dialog>
+  );
+
+  return (
+    <dialog ref={dialog} className="planche-visite-immersive" aria-labelledby={titre} data-planche-visite="preparation"
+      onCancel={(e) => { e.preventDefault(); onQuitter(); }} onKeyDown={clavier}>
       <section className="planche-visite-panneau">
         <header>
           <h3 id={titre}>{t("commande.visite-virtuelle")}</h3>
           <button ref={fermer} type="button" onClick={onQuitter} data-planche-visite-quitter>{picto("quitter")}{t("planche.visite.quitter")}</button>
         </header>
-        {session === null ? (
-          <>
-            <div role="group" aria-label={t("planche.visite.mode")}>
-              <button type="button" aria-pressed={mode === "libre"} onClick={() => { setMode("libre"); setMotif(null); }}>
-                {picto("libre")}{t("planche.visite.libre")}
-              </button>
-              <button type="button" aria-pressed={mode === "guidee"} onClick={() => { setMode("guidee"); setMotif(null); }}>
-                {picto("guidee")}{t("planche.visite.guidee")}
-              </button>
-            </div>
-            <label>
-              {t("planche.visite.niveau")}
-              <select value={niveau} disabled={!niveau} onChange={(e) => { setNiveauChoisi(e.target.value); setMotif(null); }} data-planche-visite-niveau>
-                {niveauxChoisis.map((n) => <option key={n.id} value={n.id} translate="no">{n.nom}</option>)}
-              </select>
-            </label>
-            <label>
-              {t("planche.visite.depart")}
-              <select value={depart} disabled={!depart} onChange={(e) => { setDepartChoisi(e.target.value); setMotif(null); }} data-planche-visite-depart>
-                {candidats.map((l) => <option key={l.id} value={l.id}>{nomLocal(l.id)}</option>)}
-              </select>
-            </label>
-            {mode === "guidee" && (
-              <label>
-                {t("planche.visite.destination")}
-                <select value={destination} disabled={!destination} onChange={(e) => { setDestinationChoisie(e.target.value); setMotif(null); }} data-planche-visite-destination>
-                  {destinations.map((l) => <option key={l.id} value={l.id}>{nomLocal(l.id)}</option>)}
-                </select>
-              </label>
-            )}
-            <button type="button" onClick={demarrer} disabled={!depart || (mode === "guidee" && !destination)} data-planche-visite-demarrer>
-              {picto("demarrer")}{t(mode === "libre" ? "planche.visite.entrer" : "planche.visite.demarrer")}
-            </button>
-          </>
-        ) : (
-          <>
-            {localCourant && <p data-planche-visite-local={localCourant.id}>{nomNiveau(localCourant.niveau)} / {nomLocal(localCourant.id)}</p>}
-            {session === "libre" ? (
-              <>
-                <div className="planche-visite-actions">
-                  <button ref={commande} type="button" onClick={marcher(1)} disabled={interrompue} data-planche-visite-avancer>{picto("avancer")}{t("planche.visite.avancer")}</button>
-                  <button type="button" onClick={marcher(-1)} disabled={interrompue} data-planche-visite-reculer>{picto("reculer")}{t("planche.visite.reculer")}</button>
-                </div>
-                {liaisonsVerticales.length > 0 && (
-                  <div className="planche-visite-actions">
-                    {liaisonsVerticales.map((l) => {
-                      const autre = l.de === appui ? l.vers : l.de;
-                      const arrivee = [...graphe.locaux, ...graphe.degagements].find((x) => x.id === autre);
-                      return arrivee && <button key={l.id} type="button" disabled={interrompue} onClick={() => franchir(l.id)}>{nomNiveau(arrivee.niveau)}</button>;
-                    })}
-                  </div>
-                )}
-              </>
-            ) : (
-              <button ref={commande} type="button" disabled={terminee || interrompue} onClick={() => setPause((p) => !p)} data-planche-visite-pause aria-pressed={pause}>
-                {picto(pause ? "demarrer" : "pause")}{t(pause ? "planche.visite.reprendre" : "planche.visite.pause")}
-              </button>
-            )}
-          </>
+        <div role="group" aria-label={t("planche.visite.mode")}>
+          <button type="button" aria-pressed={mode === "libre"} onClick={() => { setMode("libre"); setMotif(null); }}>
+            {picto("libre")}{t("planche.visite.libre")}
+          </button>
+          <button type="button" aria-pressed={mode === "guidee"} onClick={() => { setMode("guidee"); setMotif(null); }}>
+            {picto("guidee")}{t("planche.visite.guidee")}
+          </button>
+        </div>
+        <label>
+          {t("planche.visite.niveau")}
+          <select value={niveau} disabled={!niveau} onChange={(e) => { setNiveauChoisi(e.target.value); setMotif(null); }} data-planche-visite-niveau>
+            {niveauxChoisis.map((n) => <option key={n.id} value={n.id} translate="no">{n.nom}</option>)}
+          </select>
+        </label>
+        <label>
+          {t("planche.visite.depart")}
+          <select value={depart} disabled={!depart} onChange={(e) => { setDepartChoisi(e.target.value); setMotif(null); }} data-planche-visite-depart>
+            {candidats.map((l) => <option key={l.id} value={l.id} translate="no">{nomLocal(l.id)}</option>)}
+          </select>
+        </label>
+        {mode === "guidee" && (
+          <label>
+            {t("planche.visite.destination")}
+            <select value={destination} disabled={!destination} onChange={(e) => { setDestinationChoisie(e.target.value); setMotif(null); }} data-planche-visite-destination>
+              {destinations.map((l) => <option key={l.id} value={l.id} translate="no">{nomLocal(l.id)}</option>)}
+            </select>
+          </label>
         )}
+        <button type="button" onClick={demarrer} disabled={!depart || (mode === "guidee" && !destination)} data-planche-visite-demarrer>
+          {picto("demarrer")}{t(mode === "libre" ? "planche.visite.entrer" : "planche.visite.demarrer")}
+        </button>
         {(motif || motifInitial) && <p role="status" data-planche-visite-motif>{t((motif ?? motifInitial)!)}</p>}
       </section>
     </dialog>
