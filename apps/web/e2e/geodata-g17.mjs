@@ -5,6 +5,7 @@ import { createServer } from "vite";
 import { readFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { deplierSection } from "./lib-gde-sections.mjs";
 
 const exemple = JSON.parse(readFileSync(new URL("../../api/src/data/examples/p118-parcel.json", import.meta.url), "utf8"));
 const points = exemple.vertexOrder.map(id => {
@@ -53,6 +54,7 @@ try {
     };
     await d.getByText(fr?"Irradiation non évaluée":"Irradiation not assessed",{exact:true}).waitFor();
     await dessin.locator("canvas").waitFor();
+    await deplierSection(d, "legende");
     await ordre(["beta","alpha"]);
     assert.equal(await controles.getByText(exemple.sourceVersion,{exact:false}).count(),2);
     assert.equal(await d.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
