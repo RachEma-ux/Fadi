@@ -492,7 +492,7 @@ export function DemandeUniteIfc({ nom, motif, taille, choisie, choisir, importer
   return (
     <div className="planche-ifc-unite" data-planche-ifc-unite={choisie ?? ""}>
       <p className={choisie === null ? "planche-message" : "inspecteur-aide"} role={choisie === null ? "alert" : undefined}>
-        <span translate="no">{nom}</span>{t(motif === "absente" ? "planche.ifc.unite.absente" : "planche.ifc.unite.illisible")} {t(choisie === null ? "planche.ifc.unite.demander" : "planche.ifc.unite.choisie")}
+        <span translate="no">{nom}</span>{t(`planche.ifc.unite.${motif}`)} {t(choisie === null ? "planche.ifc.unite.demander" : "planche.ifc.unite.choisie")}
       </p>
       <label className="planche-ifc-unite-choix">
         <span>{t("planche.fabricant.unite")}</span>

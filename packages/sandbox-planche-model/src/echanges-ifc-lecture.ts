@@ -17,7 +17,7 @@ import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartir
 import { METHODE_METRE_FADI } from "./ifc-root.js";
 import { add, cross, dot, len, normalize, scale, sub, v3, type Vec3 } from "./vecteur.js";
 import { SuiviCouleurs, lireStylesIfc, reunirCouleursIfc, type CouleursIfc, type PeintureIfc } from "./couleurs-ifc.js";
-import { ErreurImport, type UniteNonLueIfc } from "./echanges-import.js";
+import { ErreurImport, erreurUnitesContradictoires, motifUniteIfc, retenirUniteIfc, type UniteNonLueIfc } from "./echanges-import.js";
 import { ajouterParentIfc, etagesAtteintsIfc, type EtageAmbiguIfc } from "./etages-objets-ifc.js";
 import type { ObjetEcarteIfc } from "./ifc-step.js";
 import { decouperBooleenIfc, planDemiEspace, type DemiEspaceIfc } from "./booleens-ifc.js";
@@ -634,7 +634,7 @@ function transformation(L: Lecteur, t: EntiteStep | undefined): Matrice4 {
   return [x.x * k1, y.x * k2, z.x * k3, o.x, x.y * k1, y.y * k2, z.y * k3, o.y, x.z * k1, y.z * k2, z.z * k3, o.z, 0, 0, 0, 1];
 }
 
-/** Mètres par unité de longueur déclarée, `null` si le fichier n'en déclare aucune ; refus d'une unité qui n'est pas une longueur connue. */
+/** Mètres par unité de longueur déclarée, `null` si le fichier n'en déclare aucune ; refus d'une unité qui n'est pas une longueur connue, ou de deux unités différentes. */
 function echelleIfc(e: Map<number, EntiteStep>): number | null {
   const L = new Lecteur(e);
   const facteurSi = (u: EntiteStep): number => {
@@ -645,7 +645,8 @@ function echelleIfc(e: Map<number, EntiteStep>): number | null {
   };
   // Les unités du projet (IfcUnitAssignment) priment ; à défaut, toute unité de longueur déclarée.
   const candidates: EntiteStep[] = [];
-  for (const x of e.values()) {
+  const duProjet = L.get([...e.values()].find((x) => x.type === "IFCPROJECT")?.args[8]);
+  for (const x of duProjet?.type === "IFCUNITASSIGNMENT" ? [duProjet] : e.values()) {
     if (x.type !== "IFCUNITASSIGNMENT") continue;
     for (const r of Array.isArray(x.args[0]) ? (x.args[0] as ValeurStep[]) : []) {
       const u = L.get(r);
@@ -653,21 +654,26 @@ function echelleIfc(e: Map<number, EntiteStep>): number | null {
     }
   }
   if (candidates.length === 0) {
-    const carte = new Set([...e.values()].filter((x) => x.type === "IFCPROJECTEDCRS").map((x) => L.get(x.args[6])));
-    candidates.push(...[...e.values()].filter((x) => !carte.has(x)));
+    // Ni l'unité du repère cartographique, ni l'unité de base d'une conversion ne sont celles du dessin.
+    const ailleurs = new Set([...e.values()].flatMap((x) => (x.type === "IFCPROJECTEDCRS" ? [L.get(x.args[6])] : x.type === "IFCMEASUREWITHUNIT" ? [L.get(x.args[1])] : [])));
+    candidates.push(...[...e.values()].filter((x) => !ailleurs.has(x)));
   }
+  const lues: number[] = [];
   for (const u of candidates) {
     if ((u.args[1] as EnumStep | null)?.enum !== "LENGTHUNIT") continue;
-    if (u.type === "IFCSIUNIT") return facteurSi(u);
+    if (u.type === "IFCSIUNIT") lues.push(facteurSi(u));
     if (u.type === "IFCCONVERSIONBASEDUNIT") {
       const mesure = L.get(u.args[3]);
       const valeur = mesure?.args[0];
       const n = typeof valeur === "number" ? valeur : valeur && typeof valeur === "object" && "type" in valeur && typeof valeur.valeur === "number" ? valeur.valeur : Number.NaN;
       const base = L.get(mesure?.args[1]);
       if (!Number.isFinite(n) || n <= 0 || !base || base.type !== "IFCSIUNIT") throw new ErreurImport("unite", `Unité de longueur IFC convertie illisible : ${String(u.args[2] ?? "")}`);
-      return n * facteurSi(base);
-    }
+      lues.push(n * facteurSi(base));
+    } else if (u.type !== "IFCSIUNIT") throw new ErreurImport("unite", `Unité de longueur IFC non prise en charge : ${u.type}`);
   }
+  const unite = retenirUniteIfc(lues);
+  if ("metres" in unite) return unite.metres;
+  if (unite.motif === "contradictoire") throw erreurUnitesContradictoires();
   return null;
 }
 
@@ -731,13 +737,16 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
   const bornes = o.bornes ?? new BornesLectureIfc();
   const { entites: e, repetees } = lireEntitesStep(texte);
   const L = new Lecteur(e);
-  // L'unité choisie sert quand le fichier ne dit pas la sienne, ou la dit de façon illisible.
+  // L'unité choisie sert quand le fichier ne dit pas la sienne, la dit de façon illisible ou se contredit.
+  let motifUnite: UniteNonLueIfc = "absente";
   const uniteDuFichier = (): number | null => {
     try {
       return echelleIfc(e);
     } catch (err) {
-      if (o.metresParUnite !== undefined && err instanceof ErreurImport) return Number.NaN;
-      throw err;
+      const motif = motifUniteIfc(err);
+      if (o.metresParUnite === undefined || !motif) throw err;
+      motifUnite = motif;
+      return null;
     }
   };
   const duFichier = uniteDuFichier();
@@ -916,5 +925,5 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
       ...(nonFaites ? { decoupesNonFaites: nonFaites } : {}),
     });
   }
-  return { ...reunirCouleursIfc(objets, styles, couleursPerdues), etages: [...etages.values()], ...(etagesAmbigus.length ? { etagesAmbigus } : {}), ...(ecartes.length ? { ecartes } : {}), lues, ouvertures, ouverturesPercees: percees.size, decoupesNonFaites, echelle: L.echelle, ...(lue === null ? { uniteNonLue: "absente" as const } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: duFichier === null ? "absente" as const : "illisible" as const } : {}) };
+  return { ...reunirCouleursIfc(objets, styles, couleursPerdues), etages: [...etages.values()], ...(etagesAmbigus.length ? { etagesAmbigus } : {}), ...(ecartes.length ? { ecartes } : {}), lues, ouvertures, ouverturesPercees: percees.size, decoupesNonFaites, echelle: L.echelle, ...(lue === null ? { uniteNonLue: "absente" as const } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: motifUnite } : {}) };
 }

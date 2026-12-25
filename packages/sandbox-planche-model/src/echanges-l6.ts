@@ -136,7 +136,7 @@ export function texteRapport(r: RapportEchange): string {
     `Fichier : ${r.fichier}`,
     `Date : ${r.date}`,
     ...(r.unite ? [`${r.sens === "import" ? "Unité lue" : "Unité écrite"} : ${r.unite}`] : []),
-    ...(r.uniteChoisie ? [`Unité choisie : ${uniteEnToutesLettres(r.uniteChoisie.metres)}, ${r.uniteChoisie.motif} ${r.uniteChoisie.motif === "absente" ? "du" : "dans le"} fichier`] : []),
+    ...(r.uniteChoisie ? [`Unité choisie : ${uniteEnToutesLettres(r.uniteChoisie.metres)}, ${{ absente: "absente du fichier", illisible: "illisible dans le fichier", contradictoire: "le fichier en déclare plusieurs, différentes" }[r.uniteChoisie.motif]}`] : []),
     ...(r.repere ? [`${r.sens === "import" ? "Repère de la référence" : "Repère écrit"} : ${r.repere}`] : []),
     ...(r.positionSite ? [`Position du site : ${POSITIONS_SITE[r.positionSite]}`] : []),
     ...(r.revision ? [`Révision : ${r.revision}`] : []),

@@ -30,7 +30,7 @@ import { type ArgStep, type EntiteIfcStep, type ObjetEcarteIfc, ErreurStep, enum
 import { ajouterParentIfc, etagesAtteintsIfc, type EtageAmbiguIfc } from "./etages-objets-ifc.js";
 import { classeIfc } from "./echanges-ifc-lecture.js";
 import { chaineIfc, globalIdNiveau, globalIdsNiveaux, guidIfc } from "./echanges-ifc.js";
-import { construireImport, exigerUniteIfc, poserImport, type MaillageLu, type UniteNonLueIfc } from "./echanges-import.js";
+import { construireImport, exigerUniteIfc, poserImport, retenirUniteIfc, type MaillageLu, type UniteNonLueIfc } from "./echanges-import.js";
 import type { ContenuImporte } from "./geometrie-libre.js";
 import { maillagesPlanche, type MaillagePlanche } from "./representation.js";
 import { peintreIfc, separerParMatiere, type BilanMatieresIfc } from "./matieres-ifc.js";
@@ -273,8 +273,8 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   };
 
   // Unité de longueur du projet : celle de IfcProject.UnitsInContext (les unités propres à un repère cartographique,
-  // IfcProjectedCRS.MapUnit, n'y entrent pas) ; à défaut d'affectation, la dernière unité de longueur du fichier.
-  // Sans unité lisible, rien n'est supposé : l'unité est à choisir (`metresParUnite`). SI (préfixe) ou unité convertie (pied, pouce).
+  // IfcProjectedCRS.MapUnit, n'y entrent pas) ; à défaut d'affectation, celles du fichier.
+  // Sans unité lisible, ou si deux unités se contredisent, rien n'est supposé : l'unité est à choisir (`metresParUnite`). SI (préfixe) ou unité convertie (pied, pouce).
   const facteurUnite = (u: EntiteIfcStep, vues: ReadonlySet<number> = new Set()): number | null => {
     if (vues.has(u.id)) return null;
     if (u.type === "IFCSIUNIT") {
@@ -292,14 +292,15 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     }
     return null;
   };
-  let lue: number | null = o.metresParUnite ?? null;
   const affectation = get(refDe(parType("IFCPROJECT")[0]?.args[8]));
   const unitesProjet = affectation?.type === "IFCUNITASSIGNMENT" ? refsDe(affectation.args[0]).map((r) => get(r)).filter((u): u is EntiteIfcStep => !!u) : null;
   const carteSeule = new Set(parType("IFCPROJECTEDCRS").map((c) => refDe(c.args[6])));
-  const candidates = unitesProjet ?? [...parType("IFCSIUNIT"), ...parType("IFCCONVERSIONBASEDUNIT")].filter((u) => !carteSeule.has(u.id));
-  if (o.metresParUnite === undefined) for (const u of candidates) lue = facteurUnite(u) ?? lue;
-  const uniteNonLue: UniteNonLueIfc | null = lue !== null ? null : candidates.some((u) => enumDe(u.args[1]) === "LENGTHUNIT") ? "illisible" : "absente";
-  const echelle = lue ?? 1;
+  // L'unité de base d'une conversion n'est pas une unité du dessin.
+  const bases = new Set(parType("IFCMEASUREWITHUNIT").map((x) => refDe(x.args[1])));
+  const candidates = unitesProjet ?? [...parType("IFCSIUNIT"), ...parType("IFCCONVERSIONBASEDUNIT")].filter((u) => !carteSeule.has(u.id) && !bases.has(u.id));
+  const unite = o.metresParUnite !== undefined ? { metres: o.metresParUnite } : retenirUniteIfc(candidates.filter((u) => enumDe(u.args[1]) === "LENGTHUNIT").map((u) => facteurUnite(u)));
+  const uniteNonLue: UniteNonLueIfc | null = "motif" in unite ? unite.motif : null;
+  const echelle = "metres" in unite ? unite.metres : 1;
 
   const point = (id: number | null): number[] => {
     const p = get(id);

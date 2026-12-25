@@ -72,12 +72,42 @@ export async function lireIfc(octets: Uint8Array, bornes: BornesIfcServeur = BOR
   }
 }
 
+/**
+ * Mètres par unité pour chaque unité de longueur que le projet déclare (IfcProject.UnitsInContext) ; une unité que le
+ * lecteur ne sait pas convertir n'y est pas. Deux valeurs différentes : le fichier se contredit, aucune n'est choisie.
+ */
+function longueursProjet(api: WebIFC.IfcAPI, modele: number): number[] {
+  const PREFIXES: Record<string, number> = { MILLI: 0.001, CENTI: 0.01, DECI: 0.1, KILO: 1000 };
+  const ligne = (id: number): Ligne | null => {
+    try {
+      return Number.isInteger(id) && id > 0 ? (api.GetLine(modele, id) as Ligne) : null;
+    } catch {
+      return null;
+    }
+  };
+  const facteur = (l: Ligne | null): number | null => {
+    if (!l || String(val(l["UnitType"])) !== "LENGTHUNIT") return null;
+    if (l["ConversionFactor"] === undefined) {
+      const prefixe = val(l["Prefix"]);
+      return String(val(l["Name"])) !== "METRE" ? null : prefixe === null || prefixe === undefined ? 1 : (PREFIXES[String(prefixe)] ?? null);
+    }
+    const mesure = ligne(Number(val(l["ConversionFactor"])));
+    const v = Number(val(mesure?.["ValueComponent"])), base = mesure ? facteur(ligne(Number(val(mesure["UnitComponent"])))) : null;
+    return v > 0 && base !== null ? v * base : null;
+  };
+  const projet = ids(api, modele, WebIFC.IFCPROJECT)[0];
+  const affectation = projet === undefined ? null : ligne(Number(val((api.GetLine(modele, projet) as Ligne)["UnitsInContext"])));
+  return refs(affectation?.["Units"]).map((id) => facteur(ligne(id))).filter((x): x is number => x !== null);
+}
+
 function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcServeur): LectureIfc {
   const verifierDuree = minuterieIfc(bornes.duree);
   const modele = api.OpenModel(octets, { COORDINATE_TO_ORIGIN: false });
   if (modele < 0) throw new Error("Fichier IFC illisible par web-ifc.");
   try {
     controlerImbricationsIfc(api, modele, octets, bornes);
+    const longueurs = longueursProjet(api, modele);
+    if (longueurs.some((x) => Math.abs(x - longueurs[0]!) > 1e-9 * longueurs[0]!)) throw new Error("il déclare des unités de longueur différentes. Exportez-le avec une seule unité de longueur.");
     const schema = api.GetModelSchema(modele) ?? "inconnu";
     let application: string | null = null;
     try {

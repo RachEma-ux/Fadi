@@ -93,7 +93,7 @@ export function PanneauImportEchange({
           {t(rapport.nonLues.length === 1 ? "planche.echange.non-lues.un" : "planche.echange.non-lues", { n: String(rapport.nonLues.length), objets: rapport.nonLues.map((n) => n.objet).join(", ") })}
         </p>
       )}
-      {rapport.uniteChoisie !== undefined && <p className="inspecteur-aide" data-planche-echange-unite-choisie>{t(rapport.uniteChoisie.motif === "absente" ? "planche.echange.unite-choisie.absente" : "planche.echange.unite-choisie.illisible", { unite: nomUnite(rapport.uniteChoisie.metres) })}</p>}
+      {rapport.uniteChoisie !== undefined && <p className="inspecteur-aide" data-planche-echange-unite-choisie>{t(`planche.echange.unite-choisie.${rapport.uniteChoisie.motif}`, { unite: nomUnite(rapport.uniteChoisie.metres) })}</p>}
       <VidesNonPerces liste={rapport.vides ?? []} />
       <EtagesAmbigus liste={rapport.etagesAmbigus ?? []} />
       <ObjetsEcartes liste={rapport.ecartes ?? []} />

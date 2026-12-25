@@ -781,6 +781,7 @@ import {
   trianglesAuProjet,
   verrouillerReference,
   ErreurImport,
+  motifUniteIfc,
   type UniteNonLueIfc,
   tailleEnsemble,
   type PositionSiteExport,
@@ -5097,7 +5098,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             try {
               lu = lireIfcComplet(texte, { ...(booleens ? { booleens } : {}), ...(uniteIfc !== undefined ? { metresParUnite: uniteIfc } : {}) });
             } catch (e) {
-              if (e instanceof ErreurImport && e.code === "unite") return demander("illisible", lireIfcComplet(texte, { ...(booleens ? { booleens } : {}), metresParUnite: 1 }));
+              const motif = motifUniteIfc(e);
+              if (motif) return demander(motif, lireIfcComplet(texte, { ...(booleens ? { booleens } : {}), metresParUnite: 1 }));
               throw e;
             }
             if (lu.objets.length > 0 && lu.uniteNonLue) return demander(lu.uniteNonLue, lu);
@@ -9232,10 +9234,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       lu = lireMaillages(format, octets, uniteChoisie);
       if (format === "ifc" && lu.echelleFichier === null) return demander("absente", lu);
     } catch (e) {
-      // L'unité déclarée ne se lit pas : la géométrie est relue telle quelle, pour en donner la taille.
+      // L'unité déclarée ne se lit pas, ou plusieurs se contredisent : la géométrie est relue telle quelle, pour en donner la taille.
       let brut: ReturnType<typeof lireMaillages> | null = null;
-      if (e instanceof ErreurImport && e.code === "unite") try { brut = lireMaillages("ifc", octets!, 1); } catch { /* aucune géométrie lisible : dit ci-dessous */ }
-      return brut ? demander("illisible", brut) : setErreurReference(t("planche.references.erreur.lecture"));
+      const motif = format === "ifc" ? motifUniteIfc(e) : null;
+      if (motif) try { brut = lireMaillages("ifc", octets!, 1); } catch { /* aucune géométrie lisible : dit ci-dessous */ }
+      return brut && motif ? demander(motif, brut) : setErreurReference(t("planche.references.erreur.lecture"));
     }
     const { positions, triangles } = positionsReference(lu.maillages);
     if (triangles === 0) return setErreurReference(t("planche.references.erreur.lecture"));

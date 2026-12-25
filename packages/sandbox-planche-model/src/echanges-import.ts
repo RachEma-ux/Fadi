@@ -26,11 +26,11 @@ export interface LectureMaillages {
   readonly echelleFichier: number | null;
 }
 
-/** Pourquoi l'unité de longueur d'un IFC manque : aucune n'est déclarée, ou celle qui l'est ne se lit pas. */
-export type UniteNonLueIfc = "absente" | "illisible";
+/** Pourquoi l'unité de longueur d'un IFC manque : aucune n'est déclarée, l'une d'elles ne se lit pas, ou plusieurs se contredisent. */
+export type UniteNonLueIfc = "absente" | "illisible" | "contradictoire";
 
 export class ErreurImport extends Error {
-  constructor(public readonly code: "vide" | "illisible" | "unite" | "unite-absente" | "trop-gros", message: string) {
+  constructor(public readonly code: "vide" | "illisible" | "unite" | "unite-contradictoire" | "unite-absente" | "trop-gros", message: string) {
     super(message);
   }
 }
@@ -118,11 +118,33 @@ export function lireStl(donnees: string | Uint8Array): MaillageLu[] {
 const FACTEURS_IFC: Readonly<Record<string, number>> = { "$": 1, ".MILLI.": 0.001, ".CENTI.": 0.01, ".DECI.": 0.1, ".KILO.": 1000 };
 
 /**
+ * Unité de longueur retenue parmi **toutes** celles que le fichier déclare, en mètres (`null` : déclaration illisible).
+ * Deux unités différentes, ou une déclaration illisible : aucune n'est choisie à la place de l'auteur. La même unité
+ * répétée est acceptée.
+ */
+export function retenirUniteIfc(lues: readonly (number | null)[]): { readonly metres: number } | { readonly motif: UniteNonLueIfc } {
+  const [premiere] = lues;
+  if (premiere === undefined) return { motif: "absente" };
+  if (premiere === null || lues.includes(null)) return { motif: "illisible" };
+  // Écart relatif de l'arrondi d'écriture, pas une valeur métier : le pied et le pied d'arpentage restent distincts.
+  return lues.every((x) => Math.abs(x! - premiere) <= 1e-9 * premiere) ? { metres: premiere } : { motif: "contradictoire" };
+}
+const PHRASES_UNITE: Readonly<Record<UniteNonLueIfc, string>> = {
+  absente: "Ce fichier IFC ne déclare pas d'unité de longueur.",
+  illisible: "L'unité de longueur de ce fichier IFC est illisible.",
+  contradictoire: "Ce fichier IFC déclare des unités de longueur différentes.",
+};
+export const erreurUnitesContradictoires = () => new ErreurImport("unite-contradictoire", PHRASES_UNITE.contradictoire);
+/** Motif à dire quand une lecture refuse l'unité déclarée ; `null` : l'erreur ne vient pas de l'unité. */
+export const motifUniteIfc = (e: unknown): UniteNonLueIfc | null =>
+  !(e instanceof ErreurImport) ? null : e.code === "unite" ? "illisible" : e.code === "unite-contradictoire" ? "contradictoire" : null;
+
+/**
  * Une pose exige une unité lue ou choisie : sans elle, les longueurs d'un IFC n'ont pas de valeur en mètres et rien
  * n'est posé.
  */
 export function exigerUniteIfc(l: { readonly uniteNonLue?: UniteNonLueIfc }): void {
-  if (l.uniteNonLue) throw new ErreurImport("unite-absente", l.uniteNonLue === "absente" ? "Ce fichier IFC ne déclare pas d'unité de longueur." : "L'unité de longueur de ce fichier IFC est illisible.");
+  if (l.uniteNonLue) throw new ErreurImport("unite-absente", PHRASES_UNITE[l.uniteNonLue]);
 }
 
 /** `metresParUnite` : unité choisie par l'utilisateur ; elle remplace celle que le fichier ne donne pas. */
@@ -138,24 +160,30 @@ export function lireIfc(texte: string, metresParUnite?: number): LectureMaillage
     if (f === undefined || p[3] !== ".METRE.") throw new ErreurImport("unite", `Unité de longueur IFC non prise en charge : ${p.slice(2, 4).join(" ")}`);
     return f;
   };
-  // L'unité du projet (IfcUnitAssignment) prime ; à défaut, une unité de longueur déclarée hors du repère cartographique.
+  // Les unités du projet (IfcUnitAssignment) priment ; à défaut, celles déclarées hors du repère cartographique.
   const refs = (args: string | undefined) => [...(args ?? "").matchAll(/#(\d+)/g)].map((x) => Number(x[1]));
-  const affectees = [...entites.values()].filter((x) => x.type === "IFCUNITASSIGNMENT").flatMap((x) => refs(x.args));
+  const affectations = [...entites.values()].filter((x) => x.type === "IFCUNITASSIGNMENT");
+  const duProjet = entites.get(refs([...entites.values()].find((x) => x.type === "IFCPROJECT")?.args).at(-1) ?? -1);
+  const affectees = (duProjet?.type === "IFCUNITASSIGNMENT" ? [duProjet] : affectations).flatMap((x) => refs(x.args));
   const carte = new Set([...entites.values()].filter((x) => x.type === "IFCPROJECTEDCRS").map((x) => refs(x.args).at(-1)));
-  let echelleFichier: number | null = metresParUnite ?? null;
-  for (const id of metresParUnite !== undefined ? [] : affectees.length ? affectees : [...entites.keys()].filter((x) => !carte.has(x))) {
+  // L'unité de base d'une conversion n'est pas une unité du dessin.
+  const bases = new Set([...entites.values()].filter((x) => x.type === "IFCMEASUREWITHUNIT").map((x) => refs(x.args).at(-1)));
+  const lues: number[] = [];
+  for (const id of metresParUnite !== undefined ? [] : affectees.length ? affectees : [...entites.keys()].filter((x) => !carte.has(x) && !bases.has(x))) {
     const u = entites.get(id);
     if (!u || !/^\s*[^,]*,\s*\.LENGTHUNIT\./.test(u.args)) continue;
-    if (u.type === "IFCSIUNIT") echelleFichier = facteurSi(u.args);
+    if (u.type === "IFCSIUNIT") lues.push(facteurSi(u.args));
     if (u.type === "IFCCONVERSIONBASEDUNIT") {
       const mesure = entites.get(refs(u.args).at(-1) ?? -1);
       const base = entites.get(refs(mesure?.args).at(-1) ?? -1);
       const valeur = Number(/^\s*(?:[A-Z]+\s*\(\s*)?([-+0-9.Ee]+)/.exec(mesure?.args ?? "")?.[1]);
       if (!(valeur > 0) || base?.type !== "IFCSIUNIT") throw new ErreurImport("unite", "Unité de longueur IFC convertie illisible.");
-      echelleFichier = valeur * facteurSi(base.args);
-    }
-    if (echelleFichier !== null) break;
+      lues.push(valeur * facteurSi(base.args));
+    } else if (u.type !== "IFCSIUNIT") throw new ErreurImport("unite", `Unité de longueur IFC non prise en charge : ${u.type}`);
   }
+  const unite = retenirUniteIfc(lues);
+  if ("motif" in unite && unite.motif === "contradictoire") throw erreurUnitesContradictoires();
+  const echelleFichier = metresParUnite ?? ("metres" in unite ? unite.metres : null);
   const maillages: MaillageLu[] = [];
   for (const { type, args } of entites.values()) {
     if (type !== "IFCTRIANGULATEDFACESET") continue;

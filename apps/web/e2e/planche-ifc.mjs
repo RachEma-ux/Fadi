@@ -639,6 +639,33 @@ await importerUnite.click();
 await page.locator("[data-planche-echange-unite-choisie]").waitFor();
 check("import général : posé à l'unité choisie, et le rapport le dit", (await nombreObjets()) > avantUnite && (await demande.count()) === 0 && ((await page.locator("[data-planche-echange-unite-choisie]").textContent()) ?? "").includes("Unité choisie : millimètre, absente du fichier"));
 
+// --- Deux unités de longueur différentes : aucune n'est retenue, l'unité est demandée dans les trois imports ----------------
+writeFileSync(`${OUT}/deux-unites.ifc`, IFC.replace("#1=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);", "#1=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);\n#90001=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);").replace("IFCUNITASSIGNMENT((#1", "IFCUNITASSIGNMENT((#90001,#1"));
+const PLUSIEURS = "ne dit pas laquelle est son unité de longueur : il en donne plusieurs, différentes.";
+const dite = async () => ((await demande.textContent()) ?? "").replace(/[\u00a0\u202f]/g, " ").includes(PLUSIEURS) && (await choixUnite.inputValue()) === "";
+const avantDeux = await nombreObjets();
+await page.locator("[data-planche-import-ifc-entree]").setInputFiles(`${OUT}/deux-unites.ifc`);
+await page.waitForFunction(() => window.fadiPlanche.panneau() === "import-ifc" && document.querySelector("[data-planche-ifc-unite]"));
+check("deux unités, import structuré : dites et demandées, Importer reste grisé", (await dite()) && (await imp.locator("[data-planche-commande='importer-ifc']").isDisabled()));
+await page.locator('[data-planche-panneau="import-ifc"]').screenshot({ path: `${OUT}/deux-unites.png` });
+await page.setViewportSize({ width: 390, height: 844 });
+check("deux unités au téléphone : la demande tient dans l'écran", await demande.evaluate((d) => d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().right <= innerWidth));
+await page.locator('[data-planche-panneau="import-ifc"]').screenshot({ path: `${OUT}/deux-unites-390.png` });
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.locator("[data-planche-reference-fichier]").setInputFiles(`${OUT}/deux-unites.ifc`);
+await page.waitForFunction(() => window.fadiPlanche.panneau() === "references" && document.querySelector("[data-planche-ifc-unite]"));
+check("deux unités, référence : même demande", await dite());
+await page.locator("[data-planche-menu-ouvrir]").click();
+await page.locator('[data-planche-menu-item="importer"]').click();
+const [choixDeux] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-planche-importer="ifc"]').click()]);
+await choixDeux.setFiles(`${OUT}/deux-unites.ifc`);
+await page.waitForFunction(() => window.fadiPlanche.panneau() === "echange-import" && document.querySelector("[data-planche-ifc-unite]"));
+check("deux unités, import général : même demande, rien n'est posé avant le choix", (await dite()) && (await nombreObjets()) === avantDeux);
+await choixUnite.selectOption("0.001");
+await importerUnite.click();
+await page.locator("[data-planche-echange-unite-choisie]").waitFor();
+check("deux unités, import général : posé à l'unité choisie, et le rapport dit pourquoi", (await nombreObjets()) > avantDeux && ((await page.locator("[data-planche-echange-unite-choisie]").textContent()) ?? "").includes("Unité choisie : millimètre. Le fichier en donne plusieurs, différentes."));
+
 // Mur rattaché aux deux étages, et un numéro donné à deux objets : rien n'est choisi, tout est dit.
 writeFileSync(`${OUT}/ambigu.ifc`, IFC.replace("ENDSEC;\nEND-ISO", `#41=IFCRELCONTAINEDINSPATIALSTRUCTURE('0R000000000000000000a3',$,$,$,(#27),#14);
 #70=IFCBEAM('0B000000000000000000a1',$,'Poutre 1',$,$,#9,#26,$,$);
