@@ -82,6 +82,8 @@ export interface VersionRecue {
   qualification?: Qualification;
   source: { id: string; titre: string; producteur: string; theme: string; couverture: string; description: string };
 }
+/** Version préparée, telle que la liste de l'administration la rend. */
+export interface VersionPreparee extends VersionRecue { prepareeLe: string; couches: number; controles: { ok?: unknown } | null }
 export interface CoucheRecue {
   /** Rattachements natifs de la fiche, fournis par le catalogue même sans territoire sélectionné. */
   familles?: string[];
@@ -540,6 +542,10 @@ export const api = {
   activerSite: (id: string) => envoyer<SitePriveRecu>(`/sites/${encodeURIComponent(id)}/activer`, "POST", {}),
   desactiverSites: () => envoyer<{ desactives: number }>("/sites-desactiver", "POST", {}),
   supprimerSite: (id: string) => envoyer<void>(`/sites/${encodeURIComponent(id)}`, "DELETE"),
+  versionsAPublier: () => appeler<{ versions: VersionPreparee[] }>("/admin/versions?etat=preparation"),
+  verdictPublication: (id: string) => appeler<{ etat: string; blocages: { code: string; message: string }[] }>(`/admin/versions/${encodeURIComponent(id)}/verdict`),
+  publierVersion: (id: string, empriseCouverte: { geometrie: unknown; base: string } | null) =>
+    envoyer<{ id: string; etat: string }>(`/admin/versions/${encodeURIComponent(id)}/publier`, "POST", empriseCouverte ? { empriseCouverte } : {}),
   zones: () => appeler<{ zones: ZoneRecue[] }>("/zones"),
   /** GDE-L04b : objets des calques visibles, découpés à la fenêtre du plan, pour le repli SVG sans WebGL. */
   /** Le filtre de chaque calque est appliqué par le serveur avant sa borne d'objets (comme l'export). */

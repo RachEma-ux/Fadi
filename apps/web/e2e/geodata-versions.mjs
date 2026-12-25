@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+/**
+ * GeoData · « Versions à publier » sur la vraie API (base jetable) : versions pliées, contrôles manquants dits et bouton
+ * absent, trois choix d'emprise l'un sous l'autre à 44 px, avis sur le contour, confirmation avant le geste, annulation,
+ * publication avec une zone puis sans emprise, entrée absente pour un compte sans le rôle.
+ *
+ * Données : deux copies SYNTHÉTIQUES du jeu de test (`synthetique-unites`), l'une conforme, l'autre dont un objet perd son
+ * code. La zone déclarée est fictive elle aussi. Préparées par la chaîne administrative réelle, jamais publiées ailleurs.
+ *
+ *   BASE_URL=http://localhost:3001 DATABASE_URL=… GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-versions node apps/web/e2e/geodata-versions.mjs
+ */
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
+
+if (process.env.GEODATA_AMORCAGE !== "1") {
+  console.log("· Versions à publier : recette réservée à une base jetable (GEODATA_AMORCAGE=1), rien n'est joué ici.");
+  process.exit(0);
+}
+const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+const OUT = process.env.OUT ?? "atelier-captures/geodata-versions";
+const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const CORPUS = join(RACINE, "apps/api/test-corpus/geodata");
+const npmApi = (script, args) => execFileSync("npm", ["run", "-s", script, "--workspace=@fadi/api", "--", ...args], { cwd: RACINE, env: process.env, encoding: "utf8" });
+const EN = JSON.parse(readFileSync(join(RACINE, "apps/web/src/lib/i18n/en.json"), "utf8"));
+mkdirSync(OUT, { recursive: true });
+
+const suffixe = Date.now().toString(36);
+const dossier = mkdtempSync(join(tmpdir(), "fadi-versions-"));
+/** Fiche et fichier préparés sous un nom propre à la recette ; `conforme: false` retire un code. */
+function preparer(cle, titre, compte, conforme) {
+  const donnees = JSON.parse(readFileSync(join(CORPUS, "synthetique-unites.geojson"), "utf8"));
+  if (!conforme) delete donnees.features[0].properties.code;
+  const octets = JSON.stringify(donnees);
+  const fiche = JSON.parse(readFileSync(join(CORPUS, "synthetique-unites.fiche.json"), "utf8"));
+  Object.assign(fiche, { cle, titre });
+  Object.assign(fiche.version, { libelle: "Édition d'exemple", empreinte: createHash("sha256").update(octets).digest("hex") });
+  writeFileSync(join(dossier, `${cle}.geojson`), octets);
+  writeFileSync(join(dossier, `${cle}.fiche.json`), JSON.stringify(fiche));
+  const sortie = npmApi("geodata:import-reference", ["--fiche", join(dossier, `${cle}.fiche.json`), "--fichier", join(dossier, `${cle}.geojson`), "--preparateur", compte]);
+  assert.match(sortie, /Version préparée/, `${titre} : version préparée`);
+}
+
+const navigateur = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+});
+try {
+  const contexte = await navigateur.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 });
+  const page = await contexte.newPage();
+  const erreurs = [];
+  page.on("pageerror", (e) => erreurs.push(e.message));
+  const compte = `gd-versions-${suffixe}@example.test`;
+  await inscrireDansLaPage(page, compte, randomBytes(18).toString("hex"), BASE);
+  await page.waitForURL(/\/(accueil|projets)/);
+
+  const ouvrirMenu = async () => {
+    await page.goto(`${BASE}/geodata`);
+    await page.locator("[data-gd-menu]").click();
+    await page.locator("[data-gd-menu-cartes]").click();
+    await page.locator("[data-gd-menu-entree='mes-cartes:nouveau']").waitFor();
+  };
+  const entree = page.locator("[data-gd-menu-entree='administration:versions']");
+  await ouvrirMenu();
+  assert.equal(await entree.count(), 0, "Sans le rôle, l'entrée n'existe pas");
+
+  for (const role of ["gestionnaire-donnees", "responsable-publication"]) npmApi("geodata:role", ["--email", compte, "--role", role]);
+  const [A, B, C] = ["A", "B", "C"].map((l) => ({ cle: `geodata-synthetique-recette-${l.toLowerCase()}-${suffixe}`, titre: `Couche d'exemple ${l} ${suffixe}` }));
+  preparer(A.cle, A.titre, compte, true);
+  preparer(B.cle, B.titre, compte, false);
+  preparer(C.cle, C.titre, compte, true);
+  const zone = await page.request.post(`${BASE}/geodata/api/zones`, {
+    headers: { "Idempotency-Key": randomUUID() },
+    data: { nature: "zone", nom: "Zone d'exemple", provenance: "dessin", geometrie: { type: "Polygon", coordinates: [[[-9.1, 29.9], [-8.3, 29.9], [-8.2, 30.3], [-8.5, 30.5], [-9.05, 30.45], [-9.1, 29.9]]] } },
+  });
+  assert.equal(zone.status(), 201, "Zone d'exemple créée");
+
+  const ecran = page.locator("[data-gd-versions-a-publier]");
+  const version = (v) => ecran.locator("[data-gd-version]").filter({ hasText: v.titre });
+  const ouvrir = async () => { await ouvrirMenu(); await entree.click(); await version(C).waitFor(); };
+
+  for (const langue of ["fr", "en"]) for (const largeur of [1280, 390]) {
+    const T = (x) => (langue === "en" ? EN[x] : x);
+    await page.evaluate((l) => localStorage.setItem("fadi.langue", l), langue);
+    await page.setViewportSize({ width: largeur, height: largeur === 390 ? 844 : 860 });
+    await ouvrir();
+    const capture = async (nom) => {
+      const h = await ecran.evaluate((e) => e.scrollHeight);
+      await page.setViewportSize({ width: largeur, height: Math.min(2400, h + 220) });
+      await page.waitForTimeout(150);
+      await ecran.screenshot({ path: join(OUT, `${nom}-${largeur}-${langue}.png`) });
+      await page.setViewportSize({ width: largeur, height: largeur === 390 ? 844 : 860 });
+    };
+    assert.equal(await ecran.locator("details[open]").count(), 0, "Versions pliées par défaut");
+    await capture("1-pliees");
+
+    // Contrôles manquants : dits, et aucun bouton de publication.
+    await version(B).locator("summary").first().click();
+    await version(B).getByText(T("Des objets n’ont pas de code, ou partagent le même."), { exact: true }).waitFor();
+    assert.equal(await version(B).locator("[data-gd-publier], [data-gd-emprise]").count(), 0, "Aucune publication offerte");
+    await capture("2-controles-manquants");
+    await version(B).locator("summary").first().click();
+
+    // Trois choix l'un sous l'autre, réguliers, de 44 px ; rien n'est déclaré d'office.
+    await version(A).locator("summary").first().click();
+    const choix = version(A).locator("[data-gd-emprise]").locator("xpath=..");
+    await choix.first().waitFor();
+    const boites = await choix.evaluateAll((l) => l.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, h: r.height }; }));
+    assert.equal(boites.length, 3);
+    assert.ok(boites.every((b) => b.h >= 44 && b.x === boites[0].x), JSON.stringify(boites));
+    assert.ok(Math.abs((boites[1].y - boites[0].y) - (boites[2].y - boites[1].y)) < 1, "Intervalles égaux");
+    assert.ok(await version(A).locator("[data-gd-emprise='aucune']").isChecked());
+
+    // Une zone : avis avant le geste, base obligatoire, confirmation qui répète le nom et l'emprise.
+    await version(A).locator("[data-gd-emprise='zone']").check();
+    const publier = version(A).locator("[data-gd-publier]");
+    assert.ok(await publier.isDisabled(), "Zone et base obligatoires");
+    await version(A).locator("[data-gd-emprise-zone]").selectOption({ label: "Zone d'exemple" });
+    await version(A).locator("[data-gd-emprise-avis]").waitFor();
+    assert.ok(await publier.isDisabled(), "Base obligatoire");
+    await version(A).locator("[data-gd-emprise-base]").fill("Territoire annoncé par la fiche de la source d'exemple.");
+    await capture("3-zone");
+    await publier.click();
+    const confirmation = version(A).locator("[data-gd-publication-confirmation]");
+    await confirmation.waitFor();
+    assert.ok(await confirmation.evaluate((e) => e === document.activeElement), "Focus porté sur la confirmation");
+    const texte = await confirmation.innerText();
+    assert.ok(texte.includes(A.titre) && texte.includes("Zone d'exemple"), texte);
+    await capture("4-confirmation");
+    await page.keyboard.press("Escape");
+    await confirmation.waitFor({ state: "detached" });
+    assert.ok(await publier.evaluate((e) => e === document.activeElement), "Échap revient au bouton, sans publier");
+    const debordement = await page.evaluate(() => document.documentElement.scrollWidth);
+    assert.ok(debordement <= largeur, `débordement horizontal ${debordement} > ${largeur}`);
+  }
+
+  // Publication réelle : une version avec sa zone, l'autre sans emprise.
+  const etat = async (v) => (await (await page.request.get(`${BASE}/geodata/api/admin/versions`)).json()).versions.find((x) => x.source.titre === v.titre);
+  assert.equal((await etat(A)).etat, "preparation", "Rien n'est publié avant la confirmation");
+  await version(A).locator("[data-gd-publier]").click();
+  await version(A).locator("[data-gd-publier-confirmer]").click();
+  await ecran.getByText(EN["Version publiée, emprise couverte déclarée."], { exact: true }).waitFor();
+  await version(A).waitFor({ state: "detached" });
+  const publiee = await etat(A);
+  assert.deepEqual([publiee.etat, publiee.empriseCouverte], ["publiee", { base: "Territoire annoncé par la fiche de la source d'exemple." }]);
+  assert.ok(!JSON.stringify(publiee).includes("30.45"), "Le contour déclaré n'est pas servi");
+  await version(C).locator("summary").first().click();
+  await version(C).locator("[data-gd-publier]").click();
+  await version(C).getByText(EN["Non déclarée"], { exact: true }).waitFor();
+  await version(C).locator("[data-gd-publier-confirmer]").click();
+  await ecran.getByText(EN["Version publiée, sans emprise couverte."], { exact: true }).waitFor();
+  assert.deepEqual([(await etat(C)).etat, (await etat(C)).empriseCouverte], ["publiee", null]);
+  await ecran.screenshot({ path: join(OUT, "5-publiee-390-en.png") });
+  // Les couches d'exemple quittent le catalogue : les recettes suivantes de la même base ne les voient pas.
+  for (const v of [A, C]) assert.equal((await page.request.post(`${BASE}/geodata/api/admin/versions/${(await etat(v)).id}/retirer`, { data: { motif: "Fin de la recette" } })).status(), 200);
+  assert.deepEqual(erreurs, []);
+  console.log("GeoData · « Versions à publier » : contrôles manquants dits, confirmation, publication avec et sans emprise, 1 280 et 390 px, français et anglais.");
+} finally {
+  await navigateur.close();
+  rmSync(dossier, { recursive: true, force: true });
+}

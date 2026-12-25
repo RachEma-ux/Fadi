@@ -1124,6 +1124,11 @@ jobs:
         run: |
           set -o pipefail
           GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-jeux-contexte node apps/web/e2e/geodata-jeux-contexte.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData — « Versions à publier » du responsable de publication, contrôles manquants, confirmation, avec et sans emprise (apps/web/e2e/geodata-versions.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-versions node apps/web/e2e/geodata-versions.mjs 2>&1 | tee -a e2e.log
       # SRC-4c : modes natifs Diagramme et Série du panneau Source réel, réponses GeoData synthétiques réservées à la
       # recette, FR/EN à 1 280 et 390 px. E2E_DEFAUT reprend automatiquement cet appel.
       - name: Recette GeoData — modes Diagramme et Série de Source, FR/EN bureau et mobile (apps/web/e2e/geodata-source-modes.mjs)

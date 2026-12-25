@@ -1299,6 +1299,17 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
     const bloque = await alice.client.post(`${API}/admin/versions/${prep.versionId}/publier`);
     expect(bloque.status).toBe(409);
     expect(bloque.body.motifs).toEqual(["Production de tuiles : droit non qualifié pour cette source"]);
+    // L'écran lit le même verdict avant le geste ; une version prête n'a aucun blocage, une version publiée quitte la liste.
+    const verdict = (id: string) => alice.client.get(`${API}/admin/versions/${id}/verdict`);
+    expect((await verdict(prep.versionId)).body).toEqual({ etat: "preparation", blocages: [{ code: "droit-tuiles", message: bloque.body.motifs[0] }] });
+    const prete = await publierReference({ cle: "test-verdict-prete", publier: false });
+    expect((await verdict(prete.versionId)).body).toEqual({ etat: "preparation", blocages: [] });
+    const aPublier = async () => (await alice.client.get(`${API}/admin/versions?etat=preparation`)).body.versions.map((v: { id: string }) => v.id);
+    expect(await aPublier()).toEqual(expect.arrayContaining([prep.versionId, prete.versionId]));
+    expect((await alice.client.post(`${API}/admin/versions/${prete.versionId}/publier`)).status).toBe(200);
+    expect(await aPublier()).not.toContain(prete.versionId);
+    expect((await verdict("inconnue")).status).toBe(404);
+    expect((await alice.client.get(`${API}/admin/versions?etat=autre`)).status).toBe(400);
     expect((await alice.client.get(`${API}/admin/roles`)).status).toBe(403);
   });
 

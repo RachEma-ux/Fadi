@@ -206,6 +206,31 @@ check("SU-6c · sans champ en base : « Aucun champ chargé en base », aucun ch
 await page.screenshot({ path: join(OUT, "su6c-champs-recits-1440.png") });
 await boutonChamps.click();
 check("SU-6c · le bouton referme le volet ; aucune couche de champ sur la carte", (await page.locator("[data-gd-volet-ouvert='champs']").count()) === 0 && !(await page.locator("[data-gd-moteur]").getAttribute("data-gd-champ-carte").catch(() => "")));
+// CG-D : Alt+W et Alt+B au clavier seul ; un seul volet ouvert à la fois, et le focus revient à la roue à la fermeture.
+{
+  const roue = page.locator('[data-gd-barre-outil="colorgram"]');
+  const ouverts = async () => ({ palette: await page.locator("#gd-colorgram").count(), site: await page.locator("[data-gd-volet-ouvert='site-prive']").count() });
+  const attendre = (selecteur, state) => page.locator(selecteur).waitFor({ state, timeout: 10_000 }).catch(() => undefined);
+  const surRoue = () => roue.evaluate((b) => b === document.activeElement);
+  await page.keyboard.press("Alt+w");
+  await attendre("#gd-colorgram", "visible");
+  const dansPalette = await page.locator("#gd-colorgram").evaluate((p) => p.contains(document.activeElement)).catch(() => false);
+  check("CG-D · Alt+W ouvre le Colorgram seul et y porte le focus", JSON.stringify(await ouverts()) === '{"palette":1,"site":0}' && dansPalette && (await roue.getAttribute("aria-expanded")) === "true");
+  await page.keyboard.press("Alt+b");
+  await attendre("[data-gd-volet-ouvert='site-prive']", "visible");
+  check("CG-D · Alt+B depuis le Colorgram ouvre le site et ferme la palette", JSON.stringify(await ouverts()) === '{"palette":0,"site":1}', JSON.stringify(await ouverts()));
+  await page.keyboard.press("Alt+w");
+  await attendre("#gd-colorgram", "visible");
+  check("CG-D · Alt+W depuis le site rouvre la palette et ferme le site", JSON.stringify(await ouverts()) === '{"palette":1,"site":0}', JSON.stringify(await ouverts()));
+  await page.keyboard.press("Alt+w");
+  await attendre("#gd-colorgram", "detached");
+  check("CG-D · Alt+W referme la palette et rend le focus à la roue", JSON.stringify(await ouverts()) === '{"palette":0,"site":0}' && (await surRoue()) && (await roue.getAttribute("aria-expanded")) === "false");
+  await page.keyboard.press("Alt+w");
+  await attendre("#gd-colorgram", "visible");
+  await page.keyboard.press("Escape");
+  await attendre("#gd-colorgram", "detached");
+  check("CG-D · Échap referme la palette et rend le focus à la roue", await surRoue());
+}
 await barreOutils.screenshot({ path: join(OUT, "colonne-a-plat-1440.png") });
 check("carte : barre d'outils verticale (Colorgram, zoom, nord, position, plein écran, mesures, zone, annotation, libellés, mini-carte, légende, impression, synthèse de la vue, regroupement, adresse de la vue, site), chaque bouton nommé", outils.length === 18 && outils.every(Boolean), outils.join(" | "));
 const boiteBarre = await barreOutils.boundingBox();
