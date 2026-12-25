@@ -1107,6 +1107,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures node apps/web/e2e/atelier-miroir-noyau.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des réponses tardives de l'Atelier — solide exact, moteur 3D, double Annuler, FR/EN (apps/web/e2e/atelier-reponses-tardives.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/atelier-reponses-tardives.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'automatisation et de l'assistant du lot 8 (apps/web/e2e/atelier-automatisation.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |

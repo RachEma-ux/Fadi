@@ -3,10 +3,11 @@
  * noyau dans un Worker) → validation (commande `solideExact.creer` que le serveur recalcule). Fiche d'un solide exact
  * sélectionné : provenance, volume, export STEP.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Commande, ModeleAtelier, Occurrence } from "@parcours/atelier-model";
 import type { SolideExact } from "@parcours/geometry-exact";
 import { etatUi, type EtatUi } from "../etat-ui";
+import { cleOperation, commandeCreation, raisonPerimee, type OutilCourant } from "../exact/creation";
 import { apercuExact, chargerNoyauExact, etatNoyauExact, surNoyauExact } from "../exact/moteur-exact";
 import { construireOperation, OPERATIONS_EXACTES, type TypeOperationExacte } from "../exact/operations";
 import { api } from "../../../../lib/api";
@@ -23,19 +24,31 @@ export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: Mo
   useEffect(() => { void chargerNoyauExact().catch((e: unknown) => setErreur(e instanceof Error ? e.message : String(e))); }, []);
   const type = (ui.parametresOutil["operationExacte"] as TypeOperationExacte | undefined) ?? "revolution";
   const r = construireOperation(etat, type, ui.selection, ui.parametresOutil);
-  const cle = r.ok ? JSON.stringify(r.operation.entrees) : "";
+  const cle = r.ok ? cleOperation(r.operation) : "";
+  // Tel que l'écran est maintenant : une réponse du noyau peut arriver après un changement de sélection ou de droit.
+  const courant = useRef<OutilCourant | null>(null);
+  useEffect(() => { courant.current = { cle, readOnly }; }, [cle, readOnly]);
+  useEffect(() => () => { courant.current = null; }, []);
   const apercuValide = apercu && apercu.cle === cle ? apercu.solide : null;
   const info = OPERATIONS_EXACTES.find((o) => o.id === type)!;
   const poser = (k: string, v: unknown) => etatUi.set((u) => ({ parametresOutil: { ...u.parametresOutil, [k]: v } }));
 
-  const calculerApercu = async () => {
-    if (!r.ok) return;
+  /** Calcule l'opération affichée ; `null` si le noyau échoue ou si la demande ne tient plus au retour. */
+  const calculer = async (creation: boolean): Promise<SolideExact | null> => {
+    if (!r.ok) return null;
     setEnCours(true); setErreur(null);
     try {
       const s = await apercuExact(r.operation.entrees);
+      const perime = raisonPerimee(cle, courant.current);
+      if (perime === "operation-changee" && creation) setErreur("L'opération a changé pendant le calcul : aucun solide n'a été créé.");
+      if (perime === "lecture-seule" && creation) setErreur("Le projet est passé en lecture seule pendant le calcul : aucun solide n'a été créé.");
+      if (perime === "outil-ferme" || perime === "operation-changee") return null;
       setApercu({ cle, solide: s });
+      return perime ? null : s;
     } catch (e) {
-      setErreur(e instanceof Error ? e.message : String(e));
+      // L'échec d'une demande dépassée ne concerne plus l'opération affichée.
+      if (courant.current?.cle === cle) setErreur(e instanceof Error ? e.message : String(e));
+      return null;
     } finally { setEnCours(false); }
   };
   // Créer : l'aperçu est calculé s'il ne l'est pas déjà (le réducteur local exige une géométrie complète), puis la
@@ -43,14 +56,9 @@ export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: Mo
   // ses propres résultats (R9, D-177).
   const creer = async () => {
     if (!r.ok || !onCommandes) return;
-    const { entrees, sources, libelle, niveauId } = r.operation;
-    let s = apercuValide;
-    if (!s) {
-      setEnCours(true); setErreur(null);
-      try { s = await apercuExact(entrees); setApercu({ cle, solide: s }); } catch (e) { setErreur(e instanceof Error ? e.message : String(e)); setEnCours(false); return; }
-      setEnCours(false);
-    }
-    onCommandes([{ type: "solideExact.creer", params: { niveauId, nom: libelle, brep: s.brep, maillage: s.maillage, volume: s.volume, aire: s.aire, faces: s.faces, moteur: s.moteur, versionMoteur: s.versionMoteur, empreinteBrep: s.empreinte, operation: { type: entrees.type, sources, libelle, entrees } } }], libelle);
+    const s = apercuValide ?? (await calculer(true));
+    if (!s) return;
+    onCommandes([commandeCreation(r.operation, s)], r.operation.libelle);
     setApercu(null);
   };
   return (
@@ -88,7 +96,7 @@ export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: Mo
         </p>
       )}
       <div className="boutons">
-        <button type="button" data-exact-apercu disabled={!r.ok || enCours || noyau !== "ok"} onClick={() => void calculerApercu()}>{enCours ? "Calcul…" : "Aperçu (volume, faces)"}</button>
+        <button type="button" data-exact-apercu disabled={!r.ok || enCours || noyau !== "ok"} onClick={() => void calculer(false)}>{enCours ? "Calcul…" : "Aperçu (volume, faces)"}</button>
         <button type="button" data-exact-creer disabled={!r.ok || readOnly || !onCommandes || enCours || noyau !== "ok"} onClick={() => void creer()} title="Le serveur recalcule l'opération avec le même noyau et vérifie l'empreinte de l'aperçu">Créer le solide exact</button>
       </div>
       {apercuValide && (

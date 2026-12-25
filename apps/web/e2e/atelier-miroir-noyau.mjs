@@ -123,8 +123,8 @@ for (passage of PASSAGES) {
     await page.evaluate(() => document.activeElement?.blur());
     await page.keyboard.press("Control+a");
     await page.keyboard.press("Control+k");
-    await page.keyboard.type(T("miroir", "mirror"));
-    await page.keyboard.press("Enter");
+    await page.locator(".palette-champ").fill(T("miroir", "mirror"));
+    await page.locator("#palette-miroir .palette-texte").click();
     await inspecteur();
     await page.locator("[data-miroir-plan]").waitFor();
   };

@@ -23680,5 +23680,7 @@
   "Sa section n'a pas d'axe de symétrie : son image serait une autre section.": "Its section has no axis of symmetry: its image would be a different section.",
   "Une contrainte verticale tient son altitude : garder l'original, ou la retirer d'abord.": "A vertical constraint holds its elevation: keep the original, or remove the constraint first.",
   "Son image serait hors borne : {0} m au plus depuis l'origine du projet.": "Its image would be out of range: {0} m at most from the project origin.",
-  "Son image sortirait des valeurs admises pour cet objet.": "Its image would fall outside the values allowed for this object."
+  "Son image sortirait des valeurs admises pour cet objet.": "Its image would fall outside the values allowed for this object.",
+  "L'opération a changé pendant le calcul : aucun solide n'a été créé.": "The operation changed during the calculation: no solid was created.",
+  "Le projet est passé en lecture seule pendant le calcul : aucun solide n'a été créé.": "The project became read-only during the calculation: no solid was created."
 }
