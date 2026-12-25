@@ -73,6 +73,8 @@ for (const langue of ["fr", "en"]) {
   check(`${langue} · la clé commune est écrite, l'ancienne clé de l'Atelier reste`, commune?.peripherique === "trackpad" && (await page.evaluate(() => !!localStorage.getItem("fadi.atelier.prefs"))));
   // Trackpad : chaque geste décrit.
   check(`${langue} · trackpad : deux gestes décrits`, (await page.locator("[data-nav-geste]").evaluateAll((l) => l.map((e) => e.dataset.navGeste).join(","))) === "deux-doigts,pincement");
+  const legende1280 = (await page.locator("[data-nav-bloc-deux-doigts] legend").textContent()).trim();
+  check(`${langue} · ordinateur : le bloc des deux doigts dit qu'il vaut pour l'écran tactile`, legende1280 === (langue === "fr" ? "Écran tactile, deux doigts en 3D" : "Touch screen, two fingers in 3D"), legende1280);
   await page.locator(".planche-panneau [aria-label]").filter({ has: page.locator("svg") }).first().count();
   await page.keyboard.press("Escape");
   const p = await centre(page);
