@@ -85,3 +85,16 @@ it("scelle l'attestation dans le paquet du jalon, à l'identique", () => {
   expect(preparerEmissionC5(jalon, partiel, o)).toMatchObject({ ok: true, sha256: r.sha256 });
   expect(preparerEmissionC5(jalon, partiel, { ...o, categorieSurfaces: "Autre" })).toEqual({ ok: false, motif: "surfaces" });
 });
+
+it("dit l'écart entre le total des surfaces exactes et la somme des lignes arrondies, seulement s'il existe", () => {
+  let m = modeleVide();
+  for (let i = 0; i < 3; i++) {
+    const r = local(m, i * 10, 1.0011, String(101 + i), "Local");
+    m = saisirSurface(r.modele, `p${i}`, { ...part, local: r.id, pourcentage: 100 })!;
+  }
+  const juste = pdfAttestation(releverAttestation(complet, "Essai")!, options), arrondi = pdfAttestation(releverAttestation(m, "Essai")!, options);
+  if (!juste.ok || !arrondi.ok) throw Error("pdf");
+  expect(lire(juste.octets)).not.toContain("lignes arrondies");
+  expect(lire(arrondi.octets)).toContain("les lignes arrondies donnent 12,00 m");
+  expect(lire(arrondi.octets)).toContain("12,01 m");
+});

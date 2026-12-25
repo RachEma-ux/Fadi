@@ -49,8 +49,11 @@ function verifierOctets(p:Piece & {archive:Buffer}){
  * à virgule, de quatre chiffres ou plus, ou répété. Les traits d'un nom de fichier valent des blancs.
  */
 export function nomDouteux(nom:string){
-  const lisible=nom.replace(/[-_]+/g," ").trim();
-  return [nom,lisible].some(t=>nomSansPosition(t)!==t||nomSitue(t)||texteSitue(t))||
+  // Même lecture pour toutes les écritures d'un nombre ; un chiffre resté illisible suffit au doute.
+  const simple=nom.normalize("NFKC").replace(/\p{Cf}/gu,"").replace(/(?<=\d)[oO](?=[\d.,\s]|$)|(?<=^|[\s.,-])[oO](?=\d)/g,"0");
+  if(/[^\P{N}\d]/u.test(simple))return true;
+  const lisible=simple.replace(/[-_]+/g," ").trim();
+  return [nom,simple,lisible].some(t=>nomSansPosition(t)!==t||nomSitue(t)||texteSitue(t))||
     /\bparcelle|\d\s*[.,]\s*\d|\d{4}|\d{2,}\D+\d{2,}/i.test(lisible);
 }
 /** Nom d'archive montré sans droit d'export : sa date, écrite par le serveur, n'est pas un doute. */
@@ -63,7 +66,7 @@ export function compositionPaquet(archive:Buffer,exporter:boolean){
   return entrees.filter(f=>f.nom!=="manifeste.txt"&&!f.nom.startsWith("rapports/")).map(f=>{
     const rapport=entrees.find(r=>r.nom===`rapports/${f.nom}.txt`);
     const contenu=rapport&&/^Contenu : (.+)$/m.exec(new TextDecoder().decode(rapport.donnees))?.[1];
-    const [,base=f.nom,type=""]=/^(.*)\.([a-z]{2,4})$/i.exec(f.nom)??[];
+    const [,base=f.nom,type=""]=/^(.*)\.(ifc|dxf|pdf|svg|glb|gltf|bin|obj|mtl|stl|dae|kml|kmz|csv|txt|json|png|jpg|jpeg|bcf|bcfzip|zip)$/i.exec(f.nom)??[];
     const montrer=(t:string)=>exporter||!nomDouteux(t);
     return {nom:montrer(base)?f.nom:null,type:type.toUpperCase(),contenu:contenu&&montrer(contenu)?contenu:null,taille:f.donnees.length,sha256:sha(f.donnees)};
   });

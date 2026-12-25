@@ -149,10 +149,16 @@ export function pdfAttestation(r: ReleveAttestation, o: OptionsAttestation): { r
     trait();
     y += 5;
   }
-  place(14);
+  place(19);
   texte(PAGE.gauche, r.partiel ? "Total des locaux évalués" : "Total", 3.6, { gras: true });
   texte(PAGE.droite, r.total === null ? "Non évalué" : m2(r.total), 3.6, { gras: true, fin: true });
   y += 5;
+  // Le total additionne les surfaces exactes : s'il diffère de la somme des lignes lues, le document le dit.
+  const lue = Math.round(r.lignes.reduce((s, l) => s + (l.retenue === null ? 0 : Number(l.retenue.toFixed(2))), 0) * 100) / 100;
+  if (r.total !== null && lue.toFixed(2) !== r.total.toFixed(2)) {
+    texte(PAGE.droite, `total des surfaces exactes ; les lignes arrondies donnent ${m2(lue)}`, 3, { gris: true, fin: true });
+    y += 5;
+  }
   if (r.partiel) {
     texte(PAGE.droite, `${r.total === null ? "" : "partiel : "}${r.nonEvalues} ${r.nonEvalues > 1 ? "locaux non évalués" : "local non évalué"}`, 3.4, { fin: true });
     y += 5;

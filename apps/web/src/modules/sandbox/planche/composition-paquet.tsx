@@ -5,7 +5,7 @@ import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import { tailleLisible } from "./panneau-scene-presentation";
 import type { FichierPaquetC5 } from "./planche-c3-c5-emission-client";
 
-const neutre = (i: number, type: string) => t("planche.c5.fichier.neutre", { n: String(i + 1), type });
+const neutre = (i: number, type: string) => t("planche.c5.fichier.neutre", { n: String(i + 1), type }).replace(" ()", "");
 
 /**
  * Composition d'un paquet partagé (cas 4, C5), pour la personne qui doit le signer : ses fichiers, ce que chacun contient,

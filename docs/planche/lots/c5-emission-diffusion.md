@@ -28,6 +28,7 @@ ce que les trois personnes signent, les modifier après la vérification annuler
   même jalon, mêmes empreintes, mêmes signatures, même diffusion. Aucune seconde archive.
 - Un local non évalué garde sa ligne avec son motif (contour ouvert, face non horizontale, local supprimé). Le total est
   alors celui des locaux évalués, **dit « partiel »** ; sans local évalué, il est « Non évalué ».
+- Le total additionne les surfaces exactes. S'il diffère de la somme des lignes arrondies, une ligne sous le total le dit.
 - La règle, sa source et le texte cité sont saisis dans la Planche. Sans texte saisi, la ligne « Texte cité » n'existe pas.
   Le cadre de signature reste vide : l'attestation se signe hors de Fadi.
 - Un caractère que le PDF ne sait pas écrire arrête l'émission avec son motif, jamais un « ? » à sa place.

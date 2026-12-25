@@ -12,7 +12,7 @@ import { CHAMPS_FICHE, empreinteCourte, secondTemps, type ChampFiche, type Compa
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_VERSION, type Disponibilite, type IdCommandeVersion } from "./commandes-objets";
-import { afficherRaccourci } from "./outils-planche";
+import { afficherRaccourci, attributsRaccourci } from "./outils-planche";
 import type { SortJalon } from "./planches-client";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
@@ -41,8 +41,8 @@ function BoutonVersion({ id, libelle, d, onClick, principal = false, attribut }:
       type="button"
       className={principal ? "planche-bouton-principal" : undefined}
       disabled={!d.disponible}
+      {...attributsRaccourci(c.raccourci)}
       title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`}
-      aria-keyshortcuts={c.raccourci.replace(/Maj/g, "Shift").replace(/Espace/g, "Space").replace(/, /g, " ")}
       onClick={onClick}
       {...{ [attribut]: "" }}
     >

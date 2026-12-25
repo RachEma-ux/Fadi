@@ -16,7 +16,7 @@ import { VALEURS_COMPOSANT, secondTemps, type FichierComposant, type GenreCompos
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_MODELISATION, type Disponibilite, type IdCommandeModelisation } from "./commandes-objets";
-import { afficherRaccourci } from "./outils-planche";
+import { afficherRaccourci, attributsRaccourci } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const commande = (id: IdCommandeModelisation) => COMMANDES_MODELISATION.find((c) => c.id === id)!;
@@ -37,8 +37,8 @@ export function BoutonL8({ id, d, onClick, principal = false }: { id: IdCommande
       type="button"
       className={principal ? "planche-bouton-principal" : undefined}
       disabled={!d.disponible}
+      {...attributsRaccourci(c.raccourci)}
       title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`}
-      aria-keyshortcuts={c.raccourci.replace(/Maj/g, "Shift").replace(/Espace/g, "Space").replace(/, /g, " ")}
       onClick={onClick}
       data-planche-l8={id}
     >
