@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icon } from "../../../components/Icon";
 import { apiRequest, ApiError } from "../../../lib/api";
@@ -42,6 +42,27 @@ const cleActif = ["studio05", "catalogue-actif"];
 
 interface Choix { etat: EtatGlobe; modifier: (changement: Partial<EtatGlobe>) => void }
 
+/** Pourquoi le catalogue ne se lit pas. Un nouvel essai attend le délai que le serveur demande. */
+function CatalogueNonLu({ erreur, reessayer }: { erreur: unknown; reessayer: () => void }) {
+  const statut = erreur instanceof ApiError ? erreur.status : null;
+  const delai = erreur instanceof ApiError ? erreur.attendreSecondes ?? 0 : 0;
+  const [attend, definirAttend] = useState(delai > 0);
+  useEffect(() => {
+    if (!delai) return;
+    const minuterie = setTimeout(() => definirAttend(false), delai * 1000);
+    return () => clearTimeout(minuterie);
+  }, [delai]);
+  return <section>
+    <h3>Sources du catalogue</h3>
+    <p role="alert">{statut === 403 ? "Ce compte n’a pas le droit de lire le catalogue."
+      : statut === 404 ? "Le catalogue est absent de ce serveur."
+        : statut === 429 ? "Trop de demandes en peu de temps : le serveur demande d’attendre."
+          : "Le catalogue n’a pas pu être lu."}</p>
+    {delai > 0 && <p role="status">{attend ? `Nouvel essai possible dans ${delai} s.` : "Vous pouvez réessayer."}</p>}
+    {statut !== 403 && <button disabled={attend} onClick={reessayer}>Réessayer le catalogue</button>}
+  </section>;
+}
+
 /** L'étude relit la version du catalogue où ses choix ont été faits ; sans choix, le catalogue actif. */
 export function SourcesGlobe({ etat, modifier }: Choix) {
   const epingle = etat.catalogue;
@@ -59,18 +80,14 @@ export function SourcesGlobe({ etat, modifier }: Choix) {
       ? apiRequest<Catalogue>(`/studio05/api/catalogues/${encodeURIComponent(epingle.id)}/versions/${encodeURIComponent(epingle.revision)}`, { signal })
         .then(catalogue => ({ catalogue }))
       : apiRequest<CatalogueActif>("/studio05/api/catalogues/actif", { signal }),
-    retry: (essais, erreur) => essais < 1 && !(erreur instanceof ApiError && erreur.status === 404),
+    retry: (essais, erreur) => essais < 1 && !(erreur instanceof ApiError && erreur.status < 500),
   });
   if (epingle && lecture.error instanceof ApiError && lecture.error.status === 404) return <section>
     <h3>Sources du catalogue</h3>
     <p role="status">La version du catalogue retenue par l’étude n’est plus disponible.</p>
     <button onClick={() => modifier({ catalogue: null, pays: "", notice: "" })}>Passer au catalogue actuel</button>
   </section>;
-  if (lecture.isError) return <section>
-    <h3>Sources du catalogue</h3>
-    <p role="alert">Le catalogue n’a pas pu être lu.</p>
-    <button onClick={() => void lecture.refetch()}>Réessayer le catalogue</button>
-  </section>;
+  if (lecture.isError) return <CatalogueNonLu key={lecture.errorUpdatedAt} erreur={lecture.error} reessayer={() => void lecture.refetch()} />;
   if (lecture.isPending) return <p role="status">Chargement du catalogue…</p>;
   const { catalogue } = lecture.data;
   if (!catalogue) return <section>

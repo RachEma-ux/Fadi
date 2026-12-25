@@ -1,4 +1,4 @@
-import type { RevisionEtude } from "@parcours/domain-model";
+import { CRITERES_MAX, type RevisionEtude } from "@parcours/domain-model";
 import { useId, useState, type ReactNode } from "react";
 import { Icon } from "../../../components/Icon";
 import { LANGUE, NOMBRES } from "../../../lib/i18n";
@@ -21,6 +21,8 @@ export interface EnregistrementEtude {
   message: string | null;
   occupe: boolean;
   bloque: boolean;
+  /** Une révision passée est ouverte. */
+  ancienne: boolean;
   /** Révision enregistrée de l'étude ouverte ; `null` tant qu'elle n'est pas enregistrée. */
   revision: number | null;
   /** Le brouillon diffère de cette révision. */
@@ -257,6 +259,8 @@ export function CriteresEtPoids({ saisie, modifiee, lectures, lectureSeule, sour
 }) {
   const [nouveau, setNouveau] = useState<string | null>(null);
   const { lignes } = saisie;
+  const id = useId();
+  const pleine = lignes.filter(ligne => !ligne.retire).length >= CRITERES_MAX;
   // Une saisie en cours n'a pas encore été évaluée par le serveur.
   const evalues = new Set(modifiee ? [] : [...lectures].filter(([, lecture]) => lecture.evalue).map(([id]) => id));
   const changer = (ligne: LigneCritere) =>
@@ -282,18 +286,19 @@ export function CriteresEtPoids({ saisie, modifiee, lectures, lectureSeule, sour
               <EditeurCritere ligne={ligne} nouveau={ligne.id === nouveau} lecture={lectures.get(ligne.id)}
                 sources={sources} relire={relire} changer={changer} />
             </fieldset>}
-            {!lectureSeule && <button type="button" onClick={() => changer({ ...ligne, retire: !ligne.retire })}>
+            {!lectureSeule && <button type="button" disabled={ligne.retire && pleine} onClick={() => changer({ ...ligne, retire: !ligne.retire })}>
               {ligne.retire ? M.retablir : M.retirer}
             </button>}
           </SectionPliee>)}
         </div>
       </>}
       {!lectureSeule && <>
-        <button type="button" className="as-critere-ajout" onClick={() => {
+        <button type="button" className="as-critere-ajout" disabled={pleine} aria-describedby={pleine ? id : undefined} onClick={() => {
           const id = crypto.randomUUID();
           setNouveau(id);
           modifier({ ...saisie, lignes: [...lignes, ligneVide(id)] });
         }}><Icon name="plus" size={16} />{M.ajouter}</button>
+        {pleine && <p role="status" id={id}>{remplir(M.maximum, String(CRITERES_MAX))}</p>}
         {(modifiee || lignes.length > 0) && pied}
       </>}
     </div>

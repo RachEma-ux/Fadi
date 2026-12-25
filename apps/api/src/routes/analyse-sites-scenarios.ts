@@ -3,9 +3,10 @@
  * révision enregistrée d'une étude.
  *
  *   GET  /studio05/api/scenarios/sources/:producteur      → sources accessibles au compte et leur révision de tête
- *   GET  /studio05/api/scenarios/sources/:producteur/:id  → révision de tête et identifiants des segments pris en charge
+ *   GET  /studio05/api/scenarios/sources/:producteur/:id  → révision de tête et segments pris en charge (repère, unité, deux bouts)
  *   POST /studio05/api/studies/:id/scenarios              → reçu figé (201), rejeu (200), conflit de révision (409)
- *   GET  /studio05/api/studies/:id/scenarios              → reçus dont la source reste accessible au compte
+ *   GET  /studio05/api/studies/:id/scenarios              → reçus dont la source reste accessible au compte, avec son nom
+ *                                                           d'aujourd'hui et si la version rattachée est encore la sienne
  *
  * Sandbox : planches du compte (propriétaire). Dessin : variantes d'un projet où le compte a le droit d'export
  * (`project_effective_access.can_export`). La source n'est jamais écrite.
@@ -72,7 +73,7 @@ sourcesScenariosStudio05.get("/sources/:producteur/:id", async (req, res) => {
   const source = await ouvrirSource(p.data, req.user!.id, id.data);
   if (!source) return introuvable(res);
   const { lisible, segments, ecarts } = lireSourceScenario(p.data, source.document);
-  res.json({ revision: source.revision, incarnation: source.incarnation, segments: segments.map(s => ({ id: s.id, repere: s.repere, unite: s.unite })), lisible, ecarts });
+  res.json({ revision: source.revision, incarnation: source.incarnation, segments: segments.map(s => ({ id: s.id, repere: s.repere, unite: s.unite, debut: s.debut, fin: s.fin })), lisible, ecarts });
 });
 
 /** Reçus d'une étude, montés dans le routeur des études (`/studio05/api/studies`, session et cache privé hérités). */
@@ -116,8 +117,12 @@ scenariosEtudesStudio05.get("/:id/scenarios", async (req, res) => {
   const scenarios = await requete(
     `SELECT l.id, l.revision_etude AS "revisionEtude", l.producteur, l.source_id AS "sourceId", l.revision_source AS "revisionSource",
             l.objet_id AS "objetId", l.segment,
+            COALESCE(p.nom, d.name) AS "sourceNom",
+            COALESCE(p.version::text, d.head_revision_id) = l.revision_source AS "sourceActuelle",
             l.auteur_source IS NOT NULL AS "auteurDisponible"
        FROM studio05_scenarios l
+       LEFT JOIN sandbox_planches p ON l.producteur = '00' AND p.id = l.source_id AND p.proprietaire_id = $2 AND p.incarnation = l.incarnation_source
+       LEFT JOIN studio_variants d ON l.producteur = '01' AND d.id = l.source_id
       WHERE l.etude_id = $1
         AND ((l.producteur = '00' AND EXISTS (SELECT 1 FROM sandbox_planches b WHERE b.id = l.source_id AND b.proprietaire_id = $2 AND b.incarnation = l.incarnation_source))
           OR (l.producteur = '01' AND EXISTS (SELECT 1 FROM studio_variants v JOIN studio_studies s ON s.id = v.study_id

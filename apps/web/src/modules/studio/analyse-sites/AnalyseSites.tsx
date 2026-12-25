@@ -270,7 +270,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
     && !mesuresRefusees.some(refus => refus.code !== null && refus.critereId === critereId && refus.contrainteId === contrainteId
       && refus.entrees.variante.id === entrees.variante.id));
   const [enregistrement, setEnregistrement] = useState<EnregistrementEtude>({
-    message: null, occupe: false, bloque: false, revision: repris?.persistance?.etude?.revision ?? null, modifiee: repris !== null, fondModifie: repris !== null,
+    message: null, occupe: false, bloque: false, ancienne: false, revision: repris?.persistance?.etude?.revision ?? null, modifiee: repris !== null, fondModifie: repris !== null,
   });
   const commandeEnregistrer = useRef<(() => void) | null>(null);
   // La commande lit la saisie affichée : elle part une fois celle-ci en place.
@@ -541,7 +541,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
         {cadre.territoire || "Territoire à définir"} · {cadre.phase}
         <span data-etat-etude="">
           {enregistrement.revision === null ? <span>{M.etudeNonEnregistree}</span> : <>
-            <span>{remplir(M.revisionEnregistree, String(enregistrement.revision))}</span>
+            <span>{remplir(enregistrement.ancienne ? M.revisionAncienne : M.revisionEnregistree, String(enregistrement.revision))}</span>
             {enregistrement.modifiee && <> · <span>{M.modificationsNonEnregistrees}</span></>}
           </>}
         </span>

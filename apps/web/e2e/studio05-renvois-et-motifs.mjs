@@ -1,5 +1,5 @@
 // Studio 05, analyse des sites : territoire du globe repris dans Cadrer, renvois d'Analyser, tableau de qualification,
-// publication illisible, copie à mesurer de nouveau, objets écartés et contour modifié. FR et EN, 1280 et 390 px.
+// publication illisible, copie à mesurer de nouveau, objets écartés, contour modifié, révision ancienne, maximum de critères et catalogue refusé. FR et EN, 1280 et 390 px.
 // Services HTTP simulés, données fictives ; l'évaluation est celle du modèle du dépôt.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -22,6 +22,12 @@ const sceau = { format: "studio.comparison-seal/1", intention, preuves, evaluati
 const src = [{ id: "v-a", revision: "a".repeat(64) }];
 const E = { "79": { id: "79", revision: 1, sources: src, configuration: cfg("Étude des variantes", true), comparaison: sceau },
   "80": { id: "80", revision: 1, sources: src, configuration: cfg("Étude à relire"), contexteIndisponible: true, motifContexte: "zone_modifiee", comparaison: { etat: "non_evaluee", motif: "droit_indisponible" } } };
+/** Révision 1 de l'étude 79 : prise quand la zone d'étude était à sa version 1. */
+const ancienne = cfg("Étude des variantes", true);
+ancienne.contexteSite.perimetres[0].geometrie.revision = "1";
+const recu = (id, producteur, sourceNom, sourceActuelle) => ({ id, revisionEtude: 2, producteur, sourceId: "source-" + id, revisionSource: producteur === "00" ? "3" : "rev-7", objetId: "objet-" + id, sourceNom, sourceActuelle,
+  auteurDisponible: true, segment: { repere: producteur === "00" ? "local-3d" : "local-2d", unite: "m", debut: { x: 0, y: 0 }, fin: { x: 4.5, y: 0 } } });
+const recus = [recu("1", "00", "Planche d’exemple", true), recu("2", "00", "Planche d’exemple", false), recu("3", "01", "Dessin d’exemple", true), recu("4", "01", "Dessin d’exemple", false)];
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 const B = process.env.BASE_URL ?? "http://localhost:3001", OUT = process.env.OUT;
 if (OUT) mkdirSync(OUT, { recursive: true });
@@ -29,7 +35,7 @@ let en;
 const T = (fr, anglais) => en ? anglais : fr;
 try { for (const l of ["fr", "en"]) for (const w of [1280, 390]) {
   en = l === "en";
-  const nouveau = async (onglet) => {
+  const nouveau = async (onglet, routes) => {
     const p = await browser.newPage({ serviceWorkers: "block", viewport: { width: w, height: 1500 }, deviceScaleFactor: 1.5 }); p.setDefaultTimeout(8000);
     await p.addInitScript(x => localStorage.setItem("fadi.langue", x), l);
     const j = (c, v) => p.route(u => typeof c === "string" ? u.pathname === c : c.test(u.pathname), r => r.fulfill({ json: typeof v === "function" ? v(r) : v }));
@@ -51,15 +57,17 @@ try { for (const l of ["fr", "en"]) for (const w of [1280, 390]) {
       const q = r.request(), [id, , rev, act] = new URL(q.url()).pathname.split("/").slice(4);
       if (!id && q.method() === "POST") { copie = { ...E["79"], id: "81" }; return r.fulfill({ status: 201, json: { id: "81", revision: 1 } }); }
       if (!id) return r.fulfill({ json: { studies: [...Object.values(E), ...(copie ? [copie] : [])].map(e => ({ id: e.id, revision: e.id === "79" ? 2 : 1, nom: e.configuration.cadre.nom })) } });
-      if (q.url().endsWith("/scenarios")) return r.fulfill({ json: { scenarios: [] } });
+      if (q.url().endsWith("/scenarios")) return r.fulfill({ json: { scenarios: id === "79" ? recus : [] } });
       if (act === "apercu-variantes") return r.fulfill({ json: { etat: "indisponible" } });
-      return r.fulfill({ json: { ...(id === "81" ? copie : E[id]), revision: id === "79" && rev !== "1" ? 2 : 1 } });
+      return r.fulfill({ json: { ...(id === "81" ? copie : E[id]), revision: id === "79" && rev !== "1" ? 2 : 1, ...(id === "79" && rev === "1" ? { configuration: ancienne } : {}) } });
     });
+    await routes?.(p);
     await p.goto(B + "/studio/analyse-sites?onglet=" + onglet); await p.locator(".analyse-sites").waitFor(); return p;
   };
   const cap = async (p, loc, nom) => { 
     const [largeur, page] = await p.evaluate(() => { document.activeElement?.blur(); return [document.documentElement.scrollWidth, innerWidth]; });
     assert.ok(largeur <= page, `${nom} : débordement ${largeur} > ${page}`);
+    if (OUT) await p.addStyleTag({ content: ".fadi-skip{display:none}" });
     if (OUT) await loc.screenshot({ path: `${OUT}/${nom}-${l}-${w}.png` });
   };
   const voir = (loc, texte) => loc.getByText(texte, { exact: true }).waitFor();
@@ -171,6 +179,13 @@ try { for (const l of ["fr", "en"]) for (const w of [1280, 390]) {
   await s.locator("select").nth(1).selectOption("vide");
   await voir(s, T("Cette source ne contient aucun segment.", "This source contains no segments."));
   await cap(p, s, "6b-vide");
+  // Segments rattachés : la source par son nom et sa version ; aucun identifiant hors des références pliées.
+  const cellules = (await s.locator("tbody tr").evaluateAll(l => l.map(r => r.cells[2].innerText.replace(/\s+/g, " ").trim())));
+  assert.deepEqual(cellules, en
+    ? ["Planche d’exemple version 3", "version 3 current name: Planche d’exemple", "Dessin d’exemple Current version", "Earlier version current name: Dessin d’exemple"]
+    : ["Planche d’exemple version 3", "version 3 nom actuel : Planche d’exemple", "Dessin d’exemple Version actuelle", "Version antérieure nom actuel : Dessin d’exemple"]);
+  assert.doesNotMatch(await s.locator("tbody").innerText(), /source-|objet-|rev-7|local-/);
+  await cap(p, s, "6c-rattaches");
   await p.close();
 
   p = await nouveau("cadrer");
@@ -180,6 +195,56 @@ try { for (const l of ["fr", "en"]) for (const w of [1280, 390]) {
   assert.equal(await p.locator(".as-page").getByRole("link", { name: T("Ouvrir Analyser", "Open Analyse"), exact: true }).getAttribute("href"), "/studio/analyse-sites?onglet=analyser");
   await cap(p, p.locator(".as-page"), "7-zone-modifiee");
   await p.close();
+
+  // Révision passée : l'en-tête la dit ancienne ; le nom de la zone est celui d'aujourd'hui, et il est dit actuel.
+  p = await nouveau("cadrer");
+  await ouvrir(p, "79", true);
+  await voir(p.locator("[data-etat-etude]"), T("Révision 1, ancienne", "Revision 1, superseded"));
+  await cap(p, p.locator(".as-context"), "9a-entete");
+  await aller(p, "analyser");
+  const familles = p.locator("[data-analyser-section=familles]");
+  if (!await familles.evaluate(e => e.open)) await familles.locator("summary").click();
+  await familles.locator("button").nth(1).click();
+  const contexte = p.getByRole("region", { name: T("Contexte", "Context"), exact: true });
+  await contexte.getByText("Zone d’exemple", { exact: true }).waitFor();
+  assert.match(await contexte.innerText(), en ? /version 1, current name: Zone d’exemple/ : /version 1, nom actuel : Zone d’exemple/);
+  await cap(p, contexte, "9b-zone");
+  await p.close();
+
+  // Au plus vingt critères : le bouton s'arrête et dit pourquoi ; en retirer un le rend.
+  p = await nouveau("cadrer");
+  await ouvrir(p, "79");
+  await aller(p, "comparer");
+  const criteres = p.getByTestId("studio05-criteres");
+  await criteres.locator("xpath=ancestor::details[1]").locator(":scope > summary").click();
+  const ajouter = criteres.getByRole("button", { name: T("Ajouter un critère", "Add a criterion"), exact: true });
+  for (let n = 1; n < 20; n++) await ajouter.click();
+  await voir(criteres, T("20 critères au plus. Retirez-en un pour en ajouter un autre.", "20 criteria at most. Remove one to add another."));
+  assert.equal(await ajouter.isDisabled(), true);
+  if (OUT) await criteres.evaluate(e => e.querySelectorAll("details[open]").forEach(d => { d.open = false; }));
+  await cap(p, criteres, "11-maximum");
+  await criteres.locator("details").first().evaluate(e => { e.open = true; });
+  await criteres.locator("details").first().getByRole("button", { name: T("Retirer ce critère", "Remove this criterion"), exact: true }).click();
+  assert.equal(await ajouter.isDisabled(), false);
+  await p.close();
+
+  // Catalogue du globe refusé, absent, ou à redemander plus tard : le motif, et le délai du serveur respecté.
+  let refus = { status: 429, headers: { "Retry-After": "2" } };
+  let lectures = 0;
+  p = await nouveau("globe-map", page => page.route(u => u.pathname === "/studio05/api/catalogues/actif", r => { lectures++; return r.fulfill({ ...refus, json: { error: "refus" } }); }));
+  const catalogue = p.locator("section").filter({ has: p.getByRole("heading", { name: T("Sources du catalogue", "Catalogue sources"), exact: true }) }).last();
+  const reessayer = catalogue.getByRole("button", { name: T("Réessayer le catalogue", "Retry loading the catalogue"), exact: true });
+  await voir(catalogue, T("Trop de demandes en peu de temps : le serveur demande d’attendre.", "Too many requests in a short time: the server asks you to wait."));
+  assert.equal(await reessayer.isDisabled(), true);
+  assert.equal(lectures, 1, "aucun nouvel essai avant le délai");
+  await cap(p, catalogue, "10a-attendre");
+  await voir(catalogue, T("Vous pouvez réessayer.", "You can try again."));
+  refus = { status: 403 };
+  await reessayer.click();
+  await voir(catalogue, T("Ce compte n’a pas le droit de lire le catalogue.", "This account is not allowed to read the catalogue."));
+  assert.equal(await reessayer.count(), 0);
+  await cap(p, catalogue, "10b-refuse");
+  await p.close();
 }
-console.log("Studio 05, analyse des sites : reprise du territoire, renvois, qualification, publication illisible, copie, objets écartés et contour modifié, FR et EN, 1280 et 390 px.");
+console.log("Studio 05, analyse des sites : reprise du territoire, renvois, qualification, publication illisible, copie, objets écartés, contour modifié, révision ancienne, maximum de critères et catalogue refusé, FR et EN, 1280 et 390 px.");
 } finally { await browser.close(); }

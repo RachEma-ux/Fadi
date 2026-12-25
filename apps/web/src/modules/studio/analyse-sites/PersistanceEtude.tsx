@@ -424,7 +424,7 @@ export function PersistanceEtude({
   const modifiee = revisionEnregistree !== null && (conflit || instantane !== empreinteBrouillon);
   const fondModifie = fond !== fondEnregistre;
   useEffect(() => {
-    signaler({ message, occupe, bloque: conflit || historique, revision: revisionEnregistree, modifiee, fondModifie });
+    signaler({ message, occupe, bloque: conflit || historique, ancienne: historique, revision: revisionEnregistree, modifiee, fondModifie });
   }, [signaler, message, occupe, conflit, historique, revisionEnregistree, modifiee, fondModifie]);
   // Avant l'effet de la page, qui garde le travail entier.
   useLayoutEffect(() => { etat.current = { etude, instantane, fondEnregistre, conflit, demande }; });

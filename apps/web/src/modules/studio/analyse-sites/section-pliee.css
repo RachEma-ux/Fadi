@@ -42,6 +42,15 @@
   min-width: 0;
 }
 
+/* Un titre de page (h2, h3) dans un en-tête repliable garde l'aspect des autres en-têtes. */
+.analyse-sites :is(h2, h3).as-section-titre,
+.analyse-sites .as-panneau :is(h2, h3).as-section-titre {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+}
+
 .analyse-sites .as-section-titre > svg {
   flex: none;
 }

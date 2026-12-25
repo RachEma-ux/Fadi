@@ -167,9 +167,9 @@ function lireMesures(v: unknown): MesurePubliee[] | null {
   return mesures.every((m) => m !== null) ? mesures as MesurePubliee[] : null;
 }
 
-/** Limites des méthodes citées, sans répétition, puis ce que la publication tait de la couche mesurée. */
+/** Limites des méthodes citées, sans répétition, puis la couverture inconnue d'une couche. La couche est nommée dans « Sources ». */
 export const limitesDesMesures = (r: Pick<RapportLu, "mesures">) => r.mesures.length === 0 ? []
-  : [...new Set(r.mesures.flatMap((m) => m.limites)), ...(r.mesures.some((m) => !m.couvertureConnue) ? [P.couvertureInconnue] : []), P.coucheNonNommee];
+  : [...new Set(r.mesures.flatMap((m) => m.limites)), ...(r.mesures.some((m) => !m.couvertureConnue) ? [P.couvertureInconnue] : [])];
 /** Phrase « Non évalué : motif » d'une carte « résultat » sans valeurs ; `null` si ses valeurs sont figées. */
 export const mesureNonEvaluee = (m: MesurePubliee | undefined) => !m ? P.nonFigee : m.valeurs === null ? P.illisible : null;
 export const dateMesure = (iso: string) => new Date(iso).toLocaleString("fr-CH", { timeZone: "Europe/Zurich", dateStyle: "short", timeStyle: "short" });

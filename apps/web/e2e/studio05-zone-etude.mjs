@@ -150,6 +150,9 @@ try {
     await confirmation.locator("[data-confirm]").click();
     await sectionProjet.locator("summary").getByText(t.rattachee, { exact: true }).waitFor();
     assert.equal(poses.length, 1);
+    // Le bouton a disparu avec le geste : le focus revient à l'en-tête du panneau, qui est un titre de la page.
+    await page.waitForFunction(() => document.activeElement?.closest("[data-livrer-section]")?.getAttribute("data-livrer-section") === "projet");
+    for (const nom of ["projet", "publications", "destinataires"]) assert.equal(await module.locator(`details[data-livrer-section="${nom}"] > summary h2`).count(), 1);
 
     // Étude à zone d'étude : l'auteur lit, avant l'envoi, ce que les membres liront.
     await ouvrirEtude(avecZone);
@@ -180,6 +183,7 @@ try {
         publier.click(),
       ]);
       publiee = true;
+      await publier.and(page.locator(":focus")).waitFor();
     }
     // Publications : section pliée par défaut (règle du 22.12.2026), ouverte avant d'agir.
     const publications = module.locator('details[data-livrer-section="publications"]');

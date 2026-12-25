@@ -1,3 +1,4 @@
+import { CONTRAINTES_MAX } from "@parcours/domain-model";
 import { useId, useState, type ReactNode } from "react";
 import { Icon } from "../../../components/Icon";
 import { NOMBRES } from "../../../lib/i18n";
@@ -120,6 +121,8 @@ export function ContraintesDures({ saisie, lectures, lectureSeule, sources, reli
 }) {
   const [nouvelle, setNouvelle] = useState<string | null>(null);
   const { contraintes } = saisie;
+  const id = useId();
+  const pleine = contraintes.filter(ligne => !ligne.retire).length >= CONTRAINTES_MAX;
   const lues = sources.etat === "prete" ? sources.sources : null;
   const admise = [METHODE_PART_COUVERTE, CONTROLE_SEUIL].every(methode => lues?.methodes.includes(methode));
   const changer = (ligne: LigneContrainte) =>
@@ -153,18 +156,19 @@ export function ContraintesDures({ saisie, lectures, lectureSeule, sources, reli
                     <span>{MComparaison.mesure.lancement}</span>{" "}<span>{MComparaison.criteres.valeurNonSaisie}</span></p>}
               </div>
             </fieldset>}
-            {!lectureSeule && <button type="button" onClick={() => changer({ ...ligne, retire: !ligne.retire })}>
+            {!lectureSeule && <button type="button" disabled={ligne.retire && pleine} onClick={() => changer({ ...ligne, retire: !ligne.retire })}>
               {ligne.retire ? M.retablir : M.retirer}
             </button>}
           </SectionPliee>;
         })}
       </div>}
       {!lectureSeule && <>
-        <button type="button" className="as-critere-ajout" disabled={!admise} onClick={() => {
+        <button type="button" className="as-critere-ajout" disabled={!admise || pleine} aria-describedby={pleine ? id : undefined} onClick={() => {
           const id = crypto.randomUUID();
           setNouvelle(id);
           modifier({ ...saisie, contraintes: [...contraintes, contrainteVide(id)] });
         }}><Icon name="plus" size={16} />{M.ajouter}</button>
+        {pleine && <p role="status" id={id}>{remplir(M.maximum, String(CONTRAINTES_MAX))}</p>}
         {pied}
       </>}
     </div>

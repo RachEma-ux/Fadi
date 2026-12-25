@@ -3,6 +3,9 @@ import { Icon } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { LOCALE } from "../../../lib/i18n";
 import { MESSAGES_SCENARIOS as M } from "./messages-scenarios";
+import { MESSAGES_PERSISTANCE } from "./messages";
+import { distinguer, versionDe } from "./NomsContexte";
+import { ReferencesTechniques } from "./ReferencesTechniques";
 import { SectionPliee } from "./SectionPliee";
 import "./scenarios.css";
 
@@ -11,7 +14,11 @@ const adresseRecus = (etude: string) => "/studio05/api/studies/" + encodeURIComp
 
 type Producteur = "00" | "01";
 interface Source { readonly id: string; readonly nom: string; readonly revision: string }
-interface SegmentDisponible { readonly id: string; readonly repere: string; readonly unite: string }
+interface SegmentDisponible {
+  readonly id: string; readonly repere: string; readonly unite: string;
+  /** Absents d'un serveur plus ancien. */
+  readonly debut?: Point; readonly fin?: Point;
+}
 export type MotifEcart = keyof typeof M.motifs;
 /** Ce que la source contient hors des segments repris : le nombre et les premiers objets (leur nom, sinon leur identifiant), par motif. */
 interface Ecart { readonly motif: MotifEcart; readonly nombre: number; readonly exemples: readonly string[] }
@@ -31,6 +38,9 @@ export interface Recu {
   readonly sourceId: string;
   readonly revisionSource: string;
   readonly objetId: string;
+  /** Nom que porte la source aujourd’hui, et si la version rattachée est encore la sienne. Absents d’un serveur plus ancien. */
+  readonly sourceNom?: string;
+  readonly sourceActuelle?: boolean;
   /** Faux quand le compte de l'auteur de la source est supprimé. */
   readonly auteurDisponible: boolean;
   readonly segment: { readonly repere: string; readonly unite: string; readonly debut: Point; readonly fin: Point };
@@ -39,6 +49,15 @@ type Lecture<T> = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete";
 
 const nombre = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 });
 export const textePoint = (p: Point) => `(${[p.x, p.y, ...(p.z === undefined ? [] : [p.z])].map(v => nombre.format(v)).join(" ; ")})`;
+
+/** Repère d'un segment en mots ; un code inconnu reste écrit tel quel. */
+const repereEnMots = (repere: string) => Object.hasOwn(M.reperes, repere) ? M.reperes[repere as keyof typeof M.reperes] : repere;
+/** Un segment n'a pas de nom : son rang dans la source et ses deux bouts le désignent, jamais son identifiant. */
+export const titreSegment = (s: SegmentDisponible, rang: number) =>
+  `${rang + 1} · ${s.debut && s.fin ? `${textePoint(s.debut)} → ${textePoint(s.fin)} · ` : ""}${s.unite}`;
+/** Une planche a un numéro de version ; une révision de Dessin n'a qu'un identifiant, qui reste dans les références. */
+const versionSource = (r: Pick<Recu, "producteur" | "revisionSource" | "sourceActuelle">) =>
+  r.producteur === "00" ? versionDe(r.revisionSource) : r.sourceActuelle ? M.versionActuelle : M.versionAnterieure;
 
 /** Résumé d'une ligne de la section pliée. */
 export function resumeScenarios(recus: Lecture<readonly Recu[]>, revision: number): string {
@@ -109,6 +128,7 @@ export function ScenariosSite({ etude, enregistree }: { etude: { readonly id: st
   const ecarts = tete?.etat === "prete" ? tete.valeur.ecarts ?? [] : [];
   const ecartes = ecarts.reduce((n, e) => n + e.nombre, 0);
   const segments = tete?.etat === "prete" ? tete.valeur.segments : [];
+  const nomsSources = sources.etat === "prete" ? distinguer(sources.valeur.map(s => s.nom)) : [];
   const libelleProducteur = (p: Producteur) => p === "00" ? M.sandbox : M.dessin;
   return (
     <details className="as-scenarios">
@@ -124,8 +144,8 @@ export function ScenariosSite({ etude, enregistree }: { etude: { readonly id: st
         <label>{M.source}
           <select value={sourceId} onChange={e => { choisirSource(e.target.value); choisirObjet(""); informer(""); }}>
             <option value="">{M.choisirSource}</option>
-            {sources.etat === "prete" && sources.valeur.map(s => (
-              <option key={s.id} value={s.id} translate="no">{s.nom} · r{s.revision}</option>
+            {sources.etat === "prete" && sources.valeur.map((s, i) => (
+              <option key={s.id} value={s.id} translate="no">{nomsSources[i]}</option>
             ))}
           </select>
         </label>
@@ -133,7 +153,7 @@ export function ScenariosSite({ etude, enregistree }: { etude: { readonly id: st
         <label>{M.segment}
           <select value={objet} onChange={e => choisirObjet(e.target.value)} disabled={!segments.length}>
             <option value="">{M.choisirSegment}</option>
-            {segments.map(s => <option key={s.id} value={s.id} translate="no">{s.id} · {s.repere} · {s.unite}</option>)}
+            {segments.map((s, i) => <option key={s.id} value={s.id} translate="no">{titreSegment(s, i)}</option>)}
           </select>
         </label>
         {tete?.etat === "prete" && segments.length === 0 && <p role="status">{
@@ -163,23 +183,27 @@ export function ScenariosSite({ etude, enregistree }: { etude: { readonly id: st
         <div className="as-profile-table" role="region" aria-label={M.recus} tabIndex={0}>
           <table>
             <caption>{M.recus}</caption>
-            <thead><tr><th>{M.revisionEtude}</th><th>{M.producteur}</th><th>{M.source}</th><th>{M.segment}</th><th>{M.repere}</th><th>{M.debutFin}</th></tr></thead>
+            <thead><tr><th>{M.revisionEtude}</th><th>{M.producteur}</th><th>{M.source}</th><th>{M.repere}</th><th>{M.debutFin}</th></tr></thead>
             <tbody>{recus.valeur.map(r => (
               <tr key={r.id}>
                 <td>{r.revisionEtude}</td>
                 <td>{libelleProducteur(r.producteur)}</td>
                 <td>
-                  <span translate="no">{r.sourceId} · r{r.revisionSource}</span>
+                  {r.sourceNom && r.sourceActuelle && <div translate="no">{r.sourceNom}</div>}
+                  {!r.sourceNom && <div>{M.sourceSansNom}</div>}
+                  <div>{versionSource(r)}</div>
+                  {r.sourceNom && !r.sourceActuelle && <div><span>{MESSAGES_PERSISTANCE.nomActuel}</span> <span translate="no">{r.sourceNom}</span></div>}
                   {!r.auteurDisponible && <div>{M.auteurIndisponible}</div>}
                 </td>
-                <td translate="no">{r.objetId}</td>
-                <td translate="no">{r.segment.repere} · {r.segment.unite}</td>
+                <td><span>{repereEnMots(r.segment.repere)}</span> · <span translate="no">{r.segment.unite}</span></td>
                 <td translate="no">{textePoint(r.segment.debut)} → {textePoint(r.segment.fin)}</td>
               </tr>
             ))}</tbody>
           </table>
         </div>
       )}
+      {recus.etat === "prete" && <ReferencesTechniques titre={MESSAGES_PERSISTANCE.referencesTechniques} libelle={M.referencesRecus} data-scenarios-references=""
+        lignes={recus.valeur.map(r => ({ cle: r.id, texte: `${r.sourceId} / ${r.revisionSource} / ${r.objetId}` }))} />}
     </details>
   );
 }

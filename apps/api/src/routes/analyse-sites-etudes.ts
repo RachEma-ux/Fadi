@@ -2,6 +2,8 @@ import { Router, type Response } from "express";
 import { z } from "zod";
 import {
   avecContextesGeoData,
+  CONTRAINTES_MAX,
+  CRITERES_MAX,
   IntentionComparaisonSchema,
   lireConfigurationStudio05,
   RevisionEtudeSchema,
@@ -56,6 +58,10 @@ const sources = z.array(RevisionEtudeSchema)
 const revisionPositive = z.int().positive().max(2147483647);
 const selectionContexte = SelectionContexteStudio05Schema.nullable().optional();
 const intentionComparaison = IntentionComparaisonSchema.nullable().optional();
+/** Motif d'une comparaison trop longue à enregistrer, ou `null`. */
+const comparaisonTropLongue = (intention: IntentionComparaison | null | undefined): string | null =>
+  !intention || (intention.criteres.length <= CRITERES_MAX && intention.contraintes.length <= CONTRAINTES_MAX) ? null
+    : `Une étude compare au plus ${CRITERES_MAX} critères et ${CONTRAINTES_MAX} contraintes.`;
 const creation = z.strictObject({
   creationId: z.uuid(), configuration, sources, selectionContexte, comparaison: intentionComparaison,
 });
@@ -308,6 +314,8 @@ studio05Router.get("/", async (req, res) => {
 studio05Router.post("/", async (req, res) => {
   const entree = creation.safeParse(req.body);
   if (!entree.success) return erreur(res, 400, "invalid_input", "Configuration d’étude invalide.");
+  const tropLongue = comparaisonTropLongue(entree.data.comparaison);
+  if (tropLongue) return erreur(res, 422, "comparison_too_large", tropLongue);
   const utilisateur = req.user!.id;
   const saisie = entree.data;
   const intention = saisie.comparaison ?? null;
@@ -478,6 +486,8 @@ studio05Router.put("/:id", async (req, res) => {
   if (!idValide(id)) return introuvable(res);
   const entree = modification.safeParse(req.body);
   if (!entree.success) return erreur(res, 400, "invalid_input", "Configuration ou révision d’étude invalide.");
+  const tropLongue = comparaisonTropLongue(entree.data.comparaison);
+  if (tropLongue) return erreur(res, 422, "comparison_too_large", tropLongue);
   const utilisateur = req.user!.id;
   const saisie = entree.data;
   const resultat = await transaction<ResultatEcriture>(async ex => {
