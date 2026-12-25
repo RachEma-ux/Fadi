@@ -156,6 +156,34 @@ describe("Mettre à jour une variante depuis sa Planche", () => {
     expect(apres[b0!.id]).toEqual(allonge);
   });
 
+  it("baie posée ou déplacée dans Studio contre un angle : la mise à jour passe, ce bout reste droit et l'aperçu le dit", async () => {
+    const baie = (hostId: string) => ({ toolId: "studio.architecture.ouverture", params: { id: "contre", type: "opening", hostId, position: 4.2, width: 0.8, height: 2, sill: 0, kind: "baie" } }) as unknown as StudioCommand;
+    await copierDroit(angle(v3(5, 4, 0)));
+    const murs = (await lire()).revision.document.architecture as { id: string; axis: { x: number }[] }[], a0 = murs.find((w) => w.axis[0]!.x === 0)!;
+    await envoyer([baie(a0.id)]);
+    // L'autre mur y gagne encore : la mise à jour reste proposée.
+    expect((await aVoir()).body.planches).toHaveLength(1);
+    const a = (await apercu()).body;
+    expect(a).toMatchObject({ desaccords: [], boutsGardes: [{ cle: `architecture:${a0.id}`, type: "wall" }], coupes: { cles: [expect.not.stringContaining(a0.id)] } });
+    expect((await appliquer(a)).status).toBe(200);
+    const apres = (await lire()).revision.document;
+    expect(apres.architecture.filter((w: { bouts?: object }) => w.bouts)).toHaveLength(1);
+    expect(apres.architecture.find((x: { id: string }) => x.id === "contre")).toMatchObject({ hostId: a0.id, position: 4.2 });
+    expect((await aVoir()).body).toEqual({ planches: [] });
+    // Les changements suivants de la Planche entrent encore.
+    publier(2, oui(poserMurs(angle(v3(5, 4, 0)), [[v3(20, 0, 0), v3(25, 0, 0)]], { epaisseur: 0.2, hauteur: 3, reference: "axe" })).modele);
+    const b = (await apercu()).body;
+    expect(b).toMatchObject({ boutsGardes: [], desaccords: [], suivra: [{ type: "wall", etat: "ajoute" }] });
+    expect((await appliquer(b)).status).toBe(200);
+    expect((await lire()).revision.document.architecture).toHaveLength(4);
+  });
+
+  it("angle trop aigu pour une coupe : rien n'est proposé, et aucun mur n'est perdu", async () => {
+    await copierDroit(angle(v3(0, 1.8, 0)));
+    expect((await aVoir()).body).toEqual({ planches: [] });
+    expect((await lire()).revision.document.architecture.map((w: { type: string }) => w.type)).toEqual(["wall", "wall"]);
+  });
+
   it("import interrompu : « Terminer » ajoute ce qui manque sans doublon, garde Studio et pose la « Source » ; proposé au propriétaire seul", async () => {
     publier(1, maison(0.9, 4));
     await importer(4);

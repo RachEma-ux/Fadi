@@ -97,6 +97,10 @@ describe("Mettre à jour depuis la Planche", () => {
     expect(html).toMatch(/data-studio-maj="angles".*Angles des murs mieux dessinés.*volumes inchangés.*12,500 m³.*12,500 m³/s);
     expect(html).not.toContain('data-studio-maj="suivra"');
     expect(rendu(apercu({ ...angles, convertisseurChange: true, coupes: { ...angles.coupes, volumeApres: 12.6 } }))).toContain("volumes à comparer");
+    // Un angle qui garde son bout est nommé ; l'écran ne dit plus « Rien ne change ».
+    const garde = rendu(apercu({ suivra: [], memeVersion: true, convertisseurChange: true, boutsGardes: [objet("architecture:a", "wall", { nom: "Mur nord" })] }));
+    expect(garde).toMatch(/data-studio-maj="bouts-gardes".*Angles gardés comme dans Studio.*1 mur.*n’y tient pas.*Mur nord/s);
+    expect(garde).not.toContain("data-studio-maj-rien");
     expect(rendu(apercu({ ...angles, convertisseurChange: false }))).toMatch(/data-studio-maj="suivra".*coupe des bouts/s);
   });
 

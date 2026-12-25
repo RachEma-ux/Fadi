@@ -21988,8 +21988,8 @@
   "Aucune mise à jour à faire depuis cette Planche.": "Nothing to update from this Planche.",
   "Import interrompu": "Import interrupted",
   "Copie indépendante, ne suit plus la Planche": "Independent copy, no longer follows the Planche",
-  "{0} mur au croisement de plusieurs murs : reste un mur, au même volume ; la pointe de son bout est simplifiée": "{0} wall where several walls meet: stays a wall, same volume; the point of its end is simplified",
-  "{0} murs au croisement de plusieurs murs : restent des murs, au même volume ; la pointe de leur bout est simplifiée": "{0} walls where several walls meet: stay walls, same volume; the points of their ends are simplified",
+  "{0} mur dans un angle : reste un mur, au même volume ; son bout est simplifié": "{0} wall at a corner: stays a wall, same volume; its end is simplified",
+  "{0} murs dans un angle : restent des murs, au même volume ; leurs bouts sont simplifiés": "{0} walls at a corner: stay walls, same volume; their ends are simplified",
   "{0} mur garde son volume, bout simplifié": "{0} wall keeps its volume, end simplified",
   "{0} murs gardent leur volume, bouts simplifiés": "{0} walls keep their volume, ends simplified",
   "coupe des bouts": "end cuts",
@@ -22005,5 +22005,8 @@
   "Mur (axe, épaisseur, hauteur, cote de base lus ; justification déduite de l’axe Axis) si le corps est rectangulaire, ou à deux faces parallèles et bouts coupés en biais ; sinon prisme libre, perte comptée.": "Wall (axis, thickness, height, base level read; justification deduced from the Axis curve) if the body is rectangular, or has two parallel faces and mitred ends; otherwise free prism, loss counted.",
   "Angles des murs à mieux dessiner": "Wall corners can be drawn better",
   "Rien ne change dans cette copie : la Planche est la même. La mise à jour note seulement sa date.": "Nothing changes in this copy: the Planche is the same. The update only records its date.",
-  "La Planche n’a pas changé depuis cette copie : c’est Fadi qui la convertit mieux.": "The Planche has not changed since this copy: Fadi now converts it better."
+  "La Planche n’a pas changé depuis cette copie : c’est Fadi qui la convertit mieux.": "The Planche has not changed since this copy: Fadi now converts it better.",
+  "Angles gardés comme dans Studio": "Corners kept as in Studio",
+  "la coupe de la Planche n’y tient pas": "the cut from the Planche does not fit there",
+  "Une baie posée dans Studio touche l’angle, ou le mur y est devenu plus épais. Le bout du mur ne change pas.": "An opening placed in Studio touches the corner, or the wall became thicker there. The end of the wall does not change."
 }

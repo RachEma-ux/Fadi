@@ -99,11 +99,12 @@ const Valeur = ({ p, v }: { p: string; v: Parameters<typeof valeurDe>[1] }) => {
 export function ApercuMajPlanche({ a, prendre = [], inactif = false, surChoix, aVerifier = false, surAVerifier, aPart = false }: { a: ApercuMaj; prendre?: readonly string[]; inactif?: boolean; surChoix: (d: StudioDesaccordMaj, planche: boolean) => void; aVerifier?: boolean; surAVerifier?: (oui: boolean) => void; aPart?: boolean }) {
   // Copie faite par une version de Fadi qui coupait droit les bouts des murs : le dessin s’améliore, la Planche n’y est pour rien.
   const angles = a.convertisseurChange ? a.coupes ?? null : null;
+  const boutsGardes = a.boutsGardes ?? [];
   const suivra = sansCouleursSuivies(angles ? a.suivra.filter((c) => !angles.cles.includes(c.cle)) : a.suivra), reste = sansCouleursSuivies(a.reste), n = a.desaccords.length;
   return <>
     <p className="studio-dialogue-aide"><span translate="no">{a.planche.nom}</span><span translate="no">{DEUX_POINTS}</span>{a.copieLe !== null && <><span>copie du</span> <span translate="no">{dateEtHeure(a.copieLe)}</span>, </>}<span>{`Planche enregistrée le ${dateEtHeure(a.planche.enregistreeLe)}`}</span>. <span>La Planche n’est jamais modifiée.</span></p>
     {a.copieLe === null && <div className="studio-import-message" role="status" data-studio-maj-interrompu><Icon name="info" size={20} /><span><b>Import interrompu.</b> <span>Une partie de cette Planche manque dans la variante. Ce qui manque s’ajoute, sans doublon ; ce que vous avez changé dans Studio reste.</span></span></div>}
-    {a.copieLe !== null && !a.sourceEnDouble && !suivra.length && !angles && !n && <div className="studio-import-message" role="status" data-studio-maj-rien><Icon name="info" size={20} /><span>{a.memeVersion ? "Rien ne change dans cette copie : la Planche est la même. La mise à jour note seulement sa date." : "La Planche a une version plus récente, mais rien n’y change ce qui entre dans Studio. La mise à jour note seulement sa date."}</span></div>}
+    {a.copieLe !== null && !a.sourceEnDouble && !suivra.length && !angles && !boutsGardes.length && !n && <div className="studio-import-message" role="status" data-studio-maj-rien><Icon name="info" size={20} /><span>{a.memeVersion ? "Rien ne change dans cette copie : la Planche est la même. La mise à jour note seulement sa date." : "La Planche a une version plus récente, mais rien n’y change ce qui entre dans Studio. La mise à jour note seulement sa date."}</span></div>}
     {a.convertisseurChange && <div className="studio-import-message" role="status" data-studio-maj-convertisseur><Icon name="info" size={20} /><span>{a.memeVersion ? "La Planche n’a pas changé depuis cette copie : c’est Fadi qui la convertit mieux." : "Fadi convertit mieux les Planches depuis cette copie : une partie des différences vient de Fadi, pas du dessin."}</span></div>}
     {a.sourceEnDouble && <div className="studio-import-message" role="status" data-studio-maj-source-double><Icon name="info" size={20} /><span><b>L’import est à réparer.</b> <span>Cette Planche est inscrite deux fois dans les sources de la variante. La mise à jour n’en garde qu’une ; aucun objet n’est retiré pour cela.</span></span></div>}
     {a.aVerifier && <label className="studio-import-verifier" data-studio-maj-verifier={a.aVerifier.nombre}>
@@ -115,6 +116,10 @@ export function ApercuMajPlanche({ a, prendre = [], inactif = false, surChoix, a
     {angles && <Section cle="angles" icone="studio-wall" titre="Angles des murs mieux dessinés" resume={<><span>{`${angles.cles.length.toLocaleString(NOMBRES)} ${angles.cles.length > 1 ? "murs" : "mur"}`}</span>, <span>{memesVolumes(angles) ? "volumes inchangés" : "volumes à comparer"}</span></>}>
       <ul><li>Les bouts des murs se rejoignent en biais, comme dans la Planche.</li>
         <li><span>Volume de ces murs aujourd’hui</span><span translate="no">{DEUX_POINTS}</span><span>{enM3(angles.volumeAvant)}</span></li><li><span>Volume après la mise à jour</span><span translate="no">{DEUX_POINTS}</span><span>{enM3(angles.volumeApres)}</span></li></ul>
+    </Section>}
+    {boutsGardes.length > 0 && <Section cle="bouts-gardes" icone="lock" titre="Angles gardés comme dans Studio" resume={<><span>{`${boutsGardes.length.toLocaleString(NOMBRES)} ${boutsGardes.length > 1 ? "murs" : "mur"}`}</span>, <span>la coupe de la Planche n’y tient pas</span></>}>
+      <ul><li>Une baie posée dans Studio touche l’angle, ou le mur y est devenu plus épais. Le bout du mur ne change pas.</li>
+        {boutsGardes.map((o) => <li key={o.cle}><Objet o={o} /></li>)}</ul>
     </Section>}
     {reste.length > 0 && <Section cle="reste" icone="lock" titre="Restera comme dans Studio" resume={<Resume l={reste} studio />}><Liste l={reste} studio /></Section>}
     {n > 0 && <Section cle="trancher" icone="scale" titre="À trancher" resume={<><span>{`${n} ${n > 1 ? "désaccords" : "désaccord"}`}</span>{" : "}<span>Studio est gardé si vous ne changez rien</span></>}>

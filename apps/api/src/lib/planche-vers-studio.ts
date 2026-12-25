@@ -414,11 +414,13 @@ function convertir(lue: Modele, marque: string, ouvrirGroupes: boolean): Convers
     const { axe, decalage, biais, bouts, pointe } = corps, o = occurrences[w.occurrence], cible = id(w.id), baies = w.baies ?? [];
     const points = axe.map(plan);
     if (w.ferme && points.length > 2) points.push({ ...points[0]! });
-    const pose = typer(w.occurrence, cible, [
-      { toolId: "studio.architecture.mur", params: { id: cible, type: "wall", ...lieu(o), axis: points, thickness: w.epaisseur, height: w.hauteur, base: net(w.axe[0]!.z), justification: JUSTIFICATION[w.reference], ...(bouts ? { bouts } : {}) } },
+    const poser = (coupes: StudioBoutsMur) => typer(w.occurrence, cible, [
+      { toolId: "studio.architecture.mur", params: { id: cible, type: "wall", ...lieu(o), axis: points, thickness: w.epaisseur, height: w.hauteur, base: net(w.axe[0]!.z), justification: JUSTIFICATION[w.reference], ...(Object.keys(coupes).length ? { bouts: coupes } : {}) } },
       ...baies.map((b): StudioCommand => ({ toolId: "studio.architecture.ouverture", params: { id: id(`${w.id}-${b.id}`), type: "opening", hostId: cible, position: net(b.distance - decalage), width: b.largeur, height: b.hauteur, sill: b.allege, ...(b.genre === "porte" || b.genre === "fenetre" ? { kind: b.genre } : { kind: "baie" as const }), ...vantauxDe(b) } })),
     ], "murs", { biais, pointe, lignes: baies.map((b) => ["repris", b.genre === "porte" ? "portes" : b.genre === "fenetre" ? "fenetres" : "baies"]) });
-    if (!pose) absent.ajouter("baies-mur-forme", baies.length);
+    // Une coupe que Studio refuse (angle très aigu, baie au ras de l'angle) : ce bout finit droit, le mur garde son volume et ses baies.
+    const { debut, fin } = bouts ?? {}, essais: StudioBoutsMur[] = [bouts ?? {}, ...(debut !== undefined && fin !== undefined ? [{ debut }, { fin }] : []), ...(bouts ? [{}] : [])];
+    if (!essais.some(poser)) absent.ajouter("baies-mur-forme", baies.length);
     absent.ajouter("reperes-baies", baies.filter((b) => b.repere).length);
     if (w.couches?.length) absent.ajouter("couches-mur");
   }

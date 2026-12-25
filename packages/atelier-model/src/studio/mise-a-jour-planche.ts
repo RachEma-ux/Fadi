@@ -6,8 +6,9 @@
  * par propriété. Une même propriété changée des deux côtés est un DÉSACCORD : Studio est gardé, sauf choix explicite
  * (`prendre`). Un ouvrage gardé contre un retrait garde aussi ses baies et sa couleur. Pur et déterministe.
  */
-import { geometrieMur } from "./architecture/geometrie.js";
+import { geometrieMur, placerOuverture, STUDIO_LIMITES_MUR } from "./architecture/geometrie.js";
 import { studioQuantitesArchitecture } from "./architecture/quantites.js";
+import type { StudioArchitectureItem, StudioBoutsMur, StudioOpening, StudioWall } from "./architecture/types.js";
 import { studioRelations } from "./cmd/effets.js";
 import { validateStudioDocument, type StudioDocument } from "./document-2d.js";
 import { nomLocal } from "./locaux-importes.js";
@@ -38,6 +39,8 @@ export interface StudioMiseAJour {
   desaccords: StudioDesaccordMaj[];
   /** Murs dont seule la coupe des bouts change (angles mieux dessinés), et leur volume total avant et après ; null : aucun. */
   coupes: { cles: string[]; volumeAvant: number; volumeApres: number } | null;
+  /** Murs dont un bout reste comme dans Studio : la coupe de la Planche n'y tient pas (baie contre l'angle, mur épaissi). */
+  boutsGardes: StudioObjetMaj[];
 }
 
 const TOURS_MAX = 24;
@@ -77,7 +80,7 @@ const simple = (v: unknown): string | number | boolean | null | undefined => (v 
  */
 export function studioMettreAJourDepuisPlanche(base: StudioDocument, planche: StudioDocument, cible: StudioDocument, prendre: readonly string[] = [], noms: Readonly<Record<string, string>> = {}): StudioMiseAJour {
   const voulus = new Set(prendre), incertains = vantauxIncertains(base, planche, cible);
-  const source = sansVantaux(planche, incertains.filter((id) => !voulus.has(idVantaux(id))));
+  const { source, gardes } = boutsTenus(base, sansVantaux(planche, incertains.filter((id) => !voulus.has(idVantaux(id)))), cible);
   const B = elements(base), S = elements(source), C = elements(cible);
   const resolutions: Record<string, StudioCoteFusion> = {}, caches = new Set<string>(), pris = new Set<string>();
   let a: StudioApercuFusion = studioFusionnerVariantes(base, source, cible);
@@ -127,7 +130,10 @@ export function studioMettreAJourDepuisPlanche(base: StudioDocument, planche: St
   };
   const suivra = changements(C, D, () => true), coupes = new Set(suivra.filter((c) => c.type === "wall" && c.etat === "modifie" && c.proprietes.every((p) => p.nom === "bouts")).map((c) => c.cle));
   const volume = (d: StudioDocument) => studioQuantitesArchitecture(d.architecture ?? []).reduce((s, q) => (q.type === "wall" && coupes.has(`architecture:${q.id}`) ? s + q.volumeNet : s), 0);
+  // Dit seulement si le mur garde bien le tracé de la Planche : un tracé de Studio garde ses bouts, et se tranche à part.
+  const boutsGardes = [...gardes].filter((id) => egal(D.get(`architecture:${id}`)?.axis, S.get(`architecture:${id}`)?.axis)).map((id) => decrire(`architecture:${id}`));
   return {
+    boutsGardes,
     document, empreinte: studioEmpreinteFusion(document), plancheChangee: a.changementsSource.length > 0,
     coupes: coupes.size ? { cles: [...coupes], volumeAvant: volume(cible), volumeApres: volume(document) } : null,
     suivra,
@@ -227,35 +233,100 @@ function regrouper(conflits: readonly StudioConflitFusion[], B: Map<string, Item
   return [...out.values()];
 }
 
+/** Le mur et ses baies tiennent-ils ensemble : coupe permise, emprise simple, aucune baie dans une jonction ? */
+function murTient(w: StudioWall, baies: readonly StudioOpening[]): boolean {
+  if (Object.values(w.bouts ?? {}).some((p) => Math.hypot(1, p) > STUDIO_LIMITES_MUR.limiteOnglet)) return false;
+  const g = geometrieMur(w);
+  return g.ok && baies.every((o) => placerOuverture(w, g.valeur, o).ok);
+}
+/**
+ * Coupes de la Planche qui ne tiennent pas dans le mur de Studio (une baie posée ou déplacée contre ce bout, un mur devenu
+ * plus épais) : ce bout reste comme dans Studio, ou droit, et le mur est rendu dans `gardes`. Tout le reste de la mise à
+ * jour passe ; sans cela, un seul bout la refuserait en entier.
+ */
+function boutsTenus(base: StudioDocument, planche: StudioDocument, cible: StudioDocument): { source: StudioDocument; gardes: Set<string> } {
+  const parId = (d: StudioDocument) => new Map((d.architecture ?? []).map((x) => [x.id, x] as const));
+  const B = parId(base), S = parId(planche), C = parId(cible), gardes = new Set<string>();
+  // Même règle que la fusion, propriété par propriété : ce que Studio a changé reste.
+  const fondre = <T extends object>(b: T | undefined, x: T | undefined, c: T): T => {
+    if (!b || !x) return c;
+    const lire = (o: T, k: string) => (o as Record<string, unknown>)[k];
+    return Object.fromEntries([...new Set([...Object.keys(x), ...Object.keys(c)])].map((k) => [k, egal(lire(c, k), lire(b, k)) ? lire(x, k) : lire(c, k)])) as T;
+  };
+  const baie = (x: StudioArchitectureItem | undefined) => (x?.type === "opening" ? x : undefined);
+  const baies = new Map<string, StudioOpening[]>(), ranger = (o: StudioOpening) => baies.set(o.hostId, [...(baies.get(o.hostId) ?? []), o]);
+  for (const o of C.values()) if (o.type === "opening") ranger(fondre(baie(B.get(o.id)), baie(S.get(o.id)), o));
+  for (const o of S.values()) if (o.type === "opening" && !B.has(o.id) && !C.has(o.id)) ranger(o);
+  const architecture = (planche.architecture ?? []).map((x) => {
+    const b = B.get(x.id), c = C.get(x.id);
+    if (x.type !== "wall" || !x.bouts || c?.type !== "wall" || egal(x.bouts, c.bouts) || (b?.type === "wall" && egal(x.bouts, b.bouts))) return x;
+    const { bouts, ...droit } = x, voulu = { ...fondre(b?.type === "wall" ? b : undefined, x, c), axis: x.axis, justification: x.justification };
+    const avec = (o: StudioBoutsMur) => { const { bouts: _b, ...reste } = voulu; return { ...reste, ...(Object.keys(o).length ? { bouts: o } : {}) }; };
+    const l = baies.get(x.id) ?? [];
+    if (murTient(avec(bouts), l)) return x;
+    const deStudio = egal(x.axis, c.axis) && x.justification === c.justification ? c.bouts ?? {} : {};
+    const retenu = [
+      ...(bouts.debut !== undefined ? [{ debut: bouts.debut, fin: deStudio.fin }] : []), ...(bouts.fin !== undefined ? [{ debut: deStudio.debut, fin: bouts.fin }] : []), deStudio, {},
+    ].map((o: { debut?: number | undefined; fin?: number | undefined }): StudioBoutsMur => ({ ...(o.debut !== undefined ? { debut: o.debut } : {}), ...(o.fin !== undefined ? { fin: o.fin } : {}) }))
+      .find((o) => !egal(o, bouts) && murTient(avec(o), l));
+    if (!retenu) return x;
+    gardes.add(x.id);
+    return { ...droit, ...(Object.keys(retenu).length ? { bouts: retenu } : {}) };
+  });
+  return gardes.size ? { source: { ...planche, architecture }, gardes } : { source: planche, gardes };
+}
+
 /**
  * Une copie faite quand Fadi finissait droit les bouts des murs gagnerait-elle à être convertie de nouveau ? Vrai si deux de
  * ses murs droits, et deux seulement, finissent au même point sans être alignés, ou si l'un finit en biais sur la face d'un
- * autre. Lu sur la copie seule : la comparaison avec la Planche reste seule juge de ce qui change.
+ * autre, et que la coupe tient dans le mur (limite d'onglet, baies). Lu sur la copie seule : la comparaison avec la Planche
+ * reste seule juge de ce qui change. Bouts et faces sont rangés par case : le temps suit le nombre de murs.
  */
 export function studioAnglesPerfectibles(doc: StudioDocument, copie: (id: string) => boolean): boolean {
   const TOL = 1e-3;
   type Pt = { x: number; y: number };
-  interface Bout { p: Pt; d: Pt; mur: number }
-  const etages = new Map<string, { bouts: Bout[]; faces: { a: Pt; d: Pt; l: number; mur: number }[] }>();
-  (doc.architecture ?? []).forEach((w, mur) => {
-    if (w.type !== "wall" || w.axis.length !== 2 || w.bouts || !copie(w.id)) return;
+  interface Bout { p: Pt; d: Pt; e: number; mur: StudioWall; bout: "debut" | "fin" }
+  interface Face { a: Pt; d: Pt; l: number; mur: StudioWall }
+  const etages = new Map<string, { bouts: Bout[]; faces: Face[] }>(), baies = new Map<string, StudioOpening[]>();
+  for (const w of doc.architecture ?? []) {
+    if (w.type === "opening") { const l = baies.get(w.hostId); if (l) l.push(w); else baies.set(w.hostId, [w]); }
+    if (w.type !== "wall" || w.axis.length !== 2 || w.bouts || !copie(w.id)) continue;
     const g = geometrieMur(w);
-    if (!g.ok) return;
+    if (!g.ok) continue;
     const [a, b] = w.axis as [Pt, Pt], l = Math.hypot(b.x - a.x, b.y - a.y), d = { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
     const cote = (p: Pt) => (p.y - a.y) * d.x - (p.x - a.x) * d.y, n = g.valeur.anneau.map(cote), bas = Math.min(...n), haut = Math.max(...n);
     const decaler = (p: Pt, u: number): Pt => ({ x: p.x - d.y * u, y: p.y + d.x * u });
     const cle = `${w.niveauId ?? ""} ${Math.round(w.base / TOL)}`, e = etages.get(cle) ?? { bouts: [], faces: [] };
     etages.set(cle, e);
-    e.bouts.push(...[a, b].map((p) => ({ p: decaler(p, (bas + haut) / 2), d, mur })));
-    e.faces.push(...[bas, haut].map((u) => ({ a: decaler(a, u), d, l, mur })));
-  });
-  const vectoriel = (u: Pt, v: Pt) => Math.abs(u.x * v.y - u.y * v.x);
-  return [...etages.values()].some(({ bouts, faces }) => bouts.some((x) => {
-    const joints = bouts.filter((y) => y.mur !== x.mur && Math.hypot(y.p.x - x.p.x, y.p.y - x.p.y) < TOL);
-    if (joints.length) return joints.length === 1 && vectoriel(x.d, joints[0]!.d) > TOL;
-    return faces.some((f) => {
-      const v = { x: x.p.x - f.a.x, y: x.p.y - f.a.y }, t = v.x * f.d.x + v.y * f.d.y, s = vectoriel(x.d, f.d);
-      return f.mur !== x.mur && t > -TOL && t < f.l + TOL && vectoriel(v, f.d) < TOL && s > TOL && Math.abs(x.d.x * f.d.x + x.d.y * f.d.y) > TOL;
+    for (const bout of ["debut", "fin"] as const) e.bouts.push({ p: decaler(bout === "debut" ? a : b, (bas + haut) / 2), d, e: haut - bas, mur: w, bout });
+    for (const u of [bas, haut]) e.faces.push({ a: decaler(a, u), d, l, mur: w });
+  }
+  const scalaire = (u: Pt, v: Pt) => u.x * v.x + u.y * v.y, vectoriel = (u: Pt, v: Pt) => u.x * v.y - u.y * v.x;
+  const tient = (x: Bout, pente: number) => Math.abs(pente) > 1e-6 && murTient({ ...x.mur, bouts: { [x.bout]: pente } }, baies.get(x.mur.id) ?? []);
+  /** Coupe qui joint le coin intérieur au coin extérieur de deux murs, chacun avec son épaisseur. */
+  const onglet = (x: Bout, y: Bout): number => {
+    const sens = x.bout === "debut" ? 1 : -1, u = { x: x.d.x * sens, y: x.d.y * sens }, k = y.bout === "debut" ? 1 : -1, v = { x: y.d.x * k, y: y.d.y * k };
+    return sens * Math.sign(vectoriel(x.d, v)) * (y.e + x.e * scalaire(u, v)) / (x.e * Math.abs(vectoriel(u, v)));
+  };
+  return [...etages.values()].some(({ bouts, faces }) => {
+    const pres = cases<Bout>(2 * TOL), longueur = faces.reduce((s, f) => s + f.l, 0), pas = Math.max(1, longueur / (4 * faces.length)), long = cases<Face>(pas);
+    for (const x of bouts) pres.ranger(x.p, x);
+    for (const f of faces) for (let n = Math.ceil(f.l / (pas / 2)), i = 0; i <= n; i++) long.ranger({ x: f.a.x + f.d.x * f.l * i / n, y: f.a.y + f.d.y * f.l * i / n }, f);
+    return bouts.some((x) => {
+      const joints = pres.autour(x.p).filter((y) => y.mur !== x.mur && Math.hypot(y.p.x - x.p.x, y.p.y - x.p.y) < TOL);
+      if (joints.length) return joints.length === 1 && Math.abs(vectoriel(x.d, joints[0]!.d)) > TOL && tient(x, onglet(x, joints[0]!));
+      return long.autour(x.p).some((f) => {
+        const v = { x: x.p.x - f.a.x, y: x.p.y - f.a.y }, t = scalaire(v, f.d), s = vectoriel(x.d, f.d), c = scalaire(x.d, f.d);
+        return f.mur !== x.mur && t > -TOL && t < f.l + TOL && Math.abs(vectoriel(v, f.d)) < TOL && Math.abs(s) > TOL && Math.abs(c) > TOL && tient(x, c / s);
+      });
     });
-  }));
+  });
+}
+/** Rangement par case du plan : `autour` rend ce qui est dans la case du point et ses huit voisines. */
+function cases<T>(cote: number): { ranger(p: { x: number; y: number }, v: T): void; autour(p: { x: number; y: number }): T[] } {
+  const grille = new Map<string, T[]>(), rang = (v: number) => Math.floor(v / cote);
+  return {
+    ranger(p, v) { const k = `${rang(p.x)} ${rang(p.y)}`, l = grille.get(k); if (!l) grille.set(k, [v]); else if (l.at(-1) !== v) l.push(v); },
+    autour: (p) => [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => grille.get(`${rang(p.x) + i} ${rang(p.y) + j}`) ?? [])),
+  };
 }

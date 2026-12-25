@@ -25,6 +25,8 @@ export interface ApercuMaj {
   suivra: StudioChangementMaj[]; reste: StudioChangementMaj[]; desaccords: StudioDesaccordMaj[];
   /** Murs dont seuls les bouts changent, et leur volume total avant et après. */
   coupes?: { cles: string[]; volumeAvant: number; volumeApres: number } | null;
+  /** Murs dont un bout reste comme dans Studio : la coupe de la Planche n'y tient pas. */
+  boutsGardes?: StudioObjetMaj[];
 }
 const RACINE = "/studio/api/planches";
 const portee = ({ projectId, studyId, variantId }: PorteeVariante): PorteeVariante => ({ projectId, studyId, variantId });

@@ -114,7 +114,7 @@ const LIBELLES: Readonly<Record<string, Libelle>> = {
   "ouvrages-dalles": ["n dalle aux vides qui se touchent : devient un ouvrage au volume exact, compté à part", "n dalles aux vides qui se touchent : deviennent des ouvrages au volume exact, comptés à part"],
   couleurs: ["Couleur de n matière", "Couleur de n matières"],
   scenes: ["n scène : point de vue, cible, champ de vision", "n scènes : point de vue, cible, champ de vision"],
-  "angles-murs": ["n mur au croisement de plusieurs murs : reste un mur, au même volume ; la pointe de son bout est simplifiée", "n murs au croisement de plusieurs murs : restent des murs, au même volume ; la pointe de leur bout est simplifiée"],
+  "angles-murs": ["n mur dans un angle : reste un mur, au même volume ; son bout est simplifié", "n murs dans un angle : restent des murs, au même volume ; leurs bouts sont simplifiés"],
   "murs-ecart": ["n mur dont le volume change", "n murs dont le volume change"],
   "dalles-ecart": ["n dalle dont le volume change", "n dalles dont le volume change"],
   "poteaux-ecart": ["n poteau dont le volume change", "n poteaux dont le volume change"],

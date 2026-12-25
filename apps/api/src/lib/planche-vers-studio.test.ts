@@ -79,6 +79,27 @@ describe("convertirPlanche", () => {
     expect(pointu.bilan.converti).toMatchObject([{ code: "murs-ecart", nombre: 1 }]);
   });
 
+  it("angle trop aigu pour une coupe, ou baie au ras de la coupe : le mur reste un mur à bout droit, avec sa baie et son volume", () => {
+    const porte = { genre: "porte", vantaux: 1, main: "gauche", cote: "gauche", largeur: 0.9, hauteur: 2.1, allege: 0 } as const;
+    for (const deg of [28, 25, 15]) {
+      const a = (deg * Math.PI) / 180, w = oui(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(6, 0, 0)], [v3(0, 0, 0), v3(6 * Math.cos(a), 6 * Math.sin(a), 0)]], MUR));
+      const m = oui(poserBaie(w.modele, w.ids[0]!, { ...porte, distance: 3 })).modele, r = pret(convertirPlanche(m, "pl-a")), doc = ouvrir(r), murs = doc.architecture!.filter((x) => x.type === "wall");
+      expect([murs.length, doc.architecture!.length, doc.subdivisions?.length ?? 0, murs.some((x) => x.type === "wall" && x.bouts)], `${deg}°`).toEqual([2, 3, 0, false]);
+      expect([nombre(r.bilan.converti, "angles-murs"), nombre(r.bilan.repris, "murs"), nombre(r.bilan.repris, "portes")]).toEqual([2, 0, 1]);
+      expect(studioAnglesPerfectibles(doc, () => true)).toBe(false);
+    }
+  });
+
+  it("5 000 murs : la recherche des angles à mieux dessiner reste courte", () => {
+    const architecture = Array.from({ length: 5000 }, (_, i) => ({ id: `m${i}`, type: "wall" as const, axis: [{ x: (i % 100) * 6, y: Math.floor(i / 100) * 6 }, { x: (i % 100) * 6 + 5, y: Math.floor(i / 100) * 6 }], thickness: 0.2, height: 3, base: 0, justification: "center" as const }));
+    const doc = { ...newStudioDocument("d"), architecture } as StudioDocument, t = performance.now();
+    expect(studioAnglesPerfectibles(doc, () => true)).toBe(false);
+    // Bout contre bout, il fallait 7 s ; la borne est large pour un poste chargé.
+    expect(performance.now() - t).toBeLessThan(2000);
+    const coude = { ...architecture[0]!, id: "coude", axis: [{ x: 5, y: 0 }, { x: 5, y: 4 }] };
+    expect(studioAnglesPerfectibles({ ...doc, architecture: [...architecture, coude] } as StudioDocument, () => true)).toBe(true);
+  });
+
   it("une copie à bouts droits se reconnaît améliorable quand sa conversion d'aujourd'hui coupe un bout, et seulement alors", () => {
     const cas: [string, [Vec3, Vec3][], boolean][] = [
       ["angle droit", [[v3(0, 0, 0), v3(5, 0, 0)], [v3(5, 0, 0), v3(5, 4, 0)]], true],
@@ -88,6 +109,7 @@ describe("convertirPlanche", () => {
       ["murs alignés", [[v3(0, 0, 0), v3(5, 0, 0)], [v3(5, 0, 0), v3(9, 0, 0)]], false],
       ["murs séparés", [[v3(0, 0, 0), v3(5, 0, 0)], [v3(0, 3, 0), v3(5, 3, 0)]], false],
       ["nœud de trois murs non résolu", [[v3(0, 0, 0), v3(5, 0, 0)], [v3(0, 0, 0), v3(-2.5, 4.3, 0)], [v3(0, 0, 0), v3(-2.5, -4.3, 0)]], false],
+      ["angle trop aigu pour une coupe", [[v3(0, 0, 0), v3(6, 0, 0)], [v3(0, 0, 0), v3(5.44, 2.54, 0)]], false],
       ["murs superposés de deux étages", [[v3(0, 0, 0), v3(5, 0, 0)], [v3(5, 0, 3), v3(5, 4, 3)]], false],
     ];
     for (const reference of ["axe", "interieur", "exterieur"] as const) for (const [nom, axes, attendu] of cas) {

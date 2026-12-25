@@ -678,6 +678,28 @@ try {
   const jointes = (await api("get", ancienne.U)).body.revision.document;
   check("14d. après la mise à jour, les murs sont ceux d'un import neuf", muraux(importAngles.commandes).every((x) => JSON.stringify(jointes.architecture.find((w) => w.id === x.params.id)?.bouts) === JSON.stringify(x.params.bouts)));
   await montrerAngles(ancienne.page, "apres");
+  // Une baie posée dans Studio contre un angle : la mise à jour passe, et l'écran nomme le mur qui garde son bout.
+  const avecBaie = async (nom) => {
+    const c = await copieAncienne(nom), { revision } = (await api("get", c.U)).body, mur = revision.document.architecture.find((w) => w.type === "wall");
+    const r = await api("post", `${c.U}/commands`, { contractVersion: "studio-commands/1", requestId: `baie-${Date.now()}`, baseRevisionId: revision.id, commands: [{ toolId: "studio.architecture.ouverture", params: { id: "contre-angle", type: "opening", hostId: mur.id, position: 0, width: 0.8, height: 2, sill: 0, kind: "baie" } }] });
+    if (r.status >= 300) throw new Error(`baie contre l'angle ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+    return { ...c, mur: mur.id };
+  };
+  const contre = await avecBaie("Angles, baie contre l’angle");
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 860 });
+    await page.goto(`${contre.page}?maj=angles`);
+    const gardes = maj.locator('[data-studio-maj="bouts-gardes"]');
+    await gardes.waitFor();
+    const plie = (await gardes.getAttribute("open")) === null;
+    await gardes.locator("summary").click();
+    check(`14i. baie contre l'angle : un mur garde son bout, section repliée, les quatre autres sont coupés (${width} px)`, plie && /1 mur, la coupe de la Planche n’y tient pas/.test((await gardes.innerText()).replace(/\s+/g, " ")) && /[45] murs/.test(await maj.locator('[data-studio-maj="angles"]').innerText()), (await gardes.innerText()).replace(/\s+/g, " "));
+    await photo(page, `angles-gardes-${width}`);
+  }
+  await appliquer.click();
+  await page.locator("[data-studio-maj-planche]").waitFor({ state: "detached" });
+  const tenu = (await api("get", contre.U)).body.revision.document.architecture;
+  check("14i bis. la baie reste, son bout reste droit, les autres coupes entrent", tenu.some((x) => x.id === "contre-angle") && tenu.find((x) => x.id === contre.mur).bouts?.debut === undefined && tenu.filter((x) => x.bouts).length >= 4);
   // L'anglais, au téléphone : la liste, puis le choix de la variante.
   await page.setViewportSize({ width: 390, height: 860 });
   await page.addInitScript(() => localStorage.setItem("fadi.langue", "en"));
@@ -696,6 +718,11 @@ try {
   const anglesEn = await maj.locator('[data-studio-maj="angles"]').innerText();
   check("14e. les angles en anglais", /Wall corners drawn better/.test(anglesEn) && /5 walls, volumes unchanged/.test(anglesEn.replace(/\s+/g, " ")) && /today: [\d.]+ m³/.test(anglesEn), anglesEn.replace(/\s+/g, " "));
   await photo(page, "angles-maj-en-390");
+  await page.goto(`${(await avecBaie("Angles, baie, anglais")).page}?maj=angles`);
+  const gardesEn = maj.locator('[data-studio-maj="bouts-gardes"]');
+  await gardesEn.locator("summary").click();
+  check("14i ter. en anglais", /Corners kept as in Studio/.test(await gardesEn.innerText()) && /1 wall, the cut from the Planche does not fit there/.test((await gardesEn.innerText()).replace(/\s+/g, " ")), (await gardesEn.innerText()).replace(/\s+/g, " "));
+  await photo(page, "angles-gardes-en-390");
   const coupes = (await api("get", `/studio/api/planches/jardin/copies?projectId=${projet.id}`)).body.copies;
   check("13j. un autre compte ne lit pas les copies", (await b.api("get", `/studio/api/planches/entree/copies?projectId=${projet.id}`)).status === 404, `${coupes.length} copie(s) de la Planche au jardin`);
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));

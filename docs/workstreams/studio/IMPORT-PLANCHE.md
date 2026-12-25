@@ -257,6 +257,10 @@ superposition au coin intérieur.
   entre les deux murs. C'est la règle de la surface des murs dans le métré de la Planche.
 - Bilan : « Repris » si le corps est identique ; un bout en pointe reste « Converti », avec son écart de volume. Un raccord que la
   Planche signale sans le résoudre (nœud sans murs alignés, couches incompatibles) est repris tel quel et compté à l'annonce.
+- Angle trop aigu (limite d'onglet de Studio, 4 fois l'épaisseur, sous 29° à épaisseurs égales), ou baie au ras de la coupe : le
+  mur reste un mur à bout droit, avec ses baies et son volume, dit « Converti ». Une copie ancienne n'est pas proposée pour cela.
+- Mise à jour : si une baie posée ou déplacée dans Studio touche l'angle (ou si le mur y a été épaissi), ce bout reste comme dans
+  Studio ; le reste de la mise à jour passe. L'aperçu nomme ces murs, section « Angles gardés comme dans Studio » (`boutsGardes`).
 - Une baie qui touche la coupe est refusée. Modifier le tracé à un bout rend ce bout droit ; changer la référence, les deux.
 - Mise à jour d'une copie ancienne (`planche-studio/1`) : section « Angles des murs mieux dessinés », volumes avant et après. Un
   mur dont le tracé a changé dans Studio se tranche : tracé, référence et coupes se prennent ensemble.
@@ -275,4 +279,4 @@ superposition au coin intérieur.
 ### Preuves
 
 `bouts-murs.test.ts`, `planche-vers-studio.test.ts`, `mise-a-jour-planche.test.ts`, `maj-planche.test.ts` ; recette `studio-import-planche.mjs`,
-étapes 14a à 14h.
+étapes 14a à 14i.
