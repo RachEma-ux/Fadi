@@ -27,8 +27,8 @@ import type { ImageTexture } from "./textures.js";
 /** Marque d'une scène publiée dont les objets situés sont reconnus par leur origine, même éclatés (`scene-presentation.ts`). */
 export const MARQUE_SITUES = "origines";
 
-/** `visite-indisponible` : visite demandée sur un lien, sans aucun local praticable. `a-republier` : présentation publiée sans la marque de ses objets situés (`presentation-sans-position.ts`). */
-export type MotifPosition = "illisible" | "a-republier" | "geometrie-projetee" | "texte-coordonnees" | "image-illisible" | "visite-indisponible";
+/** `visite-indisponible` : visite demandée sur un lien, sans aucun local praticable ; `visite-trop-grande` : sol de plus de cellules que la page du client n'en lit. `a-republier` : présentation publiée sans la marque de ses objets situés (`presentation-sans-position.ts`). */
+export type MotifPosition = "illisible" | "a-republier" | "geometrie-projetee" | "texte-coordonnees" | "image-illisible" | "visite-indisponible" | "visite-trop-grande";
 export type GenreObjetSitue = "planche" | "texte" | "cote" | "objet" | "composant" | "scene" | "coupe" | "matiere" | "balise" | "reglage" | "carte" | "presentation" | "local" | "plan" | "son";
 /** Objet dont un texte porte des coordonnées, pour que l'auteur le retrouve : ses nombres sont remplacés par « … ». */
 export interface ObjetSitue { readonly genre: GenreObjetSitue; readonly texte: string }

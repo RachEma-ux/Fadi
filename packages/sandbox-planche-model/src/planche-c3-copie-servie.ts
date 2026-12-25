@@ -6,11 +6,11 @@
  * L'étude d'ombres suit la position : le tracé d'une ombre à une date et une heure dites se calcule depuis elle.
  */
 import type { Local, Niveau } from "./annotations.js";
-import { copieSansPosition, texteDuSite, type CopieSansPosition, type ReglesCopie } from "./copie-sans-position.js";
+import { copieSansPosition, situesDe, texteDuSite, type CopieSansPosition, type ReglesCopie } from "./copie-sans-position.js";
 import { lireModelePlanche } from "./delta.js";
 import { changerDonneesExtension, lireValeurDonnee } from "./donnees-extensions.js";
 import { controlerEnveloppe, enveloppeDe, type ReglagesEnveloppe } from "./enveloppe.js";
-import type { Id, Modele } from "./geometrie-libre.js";
+import type { Contexte, Definition, Id, Modele } from "./geometrie-libre.js";
 import { figerDossierConsultation, lireDossierConsultation, type DossierConsultation } from "./planche-c3-consultation.js";
 import { lireSurfaces, releverSurfaces } from "./planche-c3-surfaces.js";
 import { deriverVisiteClient, lireVisiteClient, type VisiteClient } from "./visite-client.js";
@@ -64,17 +64,26 @@ function capaciteDe(m: Modele, nu: Modele): Rubrique {
   };
 }
 
+/** Le dessin sans ce qui vient du site, à la racine et dans chaque groupe ou composant. */
+function sansSite(m: Modele): Modele {
+  const situes = situesDe(m);
+  const nettoyer = (c: Contexte, d: Definition | null): Contexte => ({
+    ...c, ...(situes.libre(d) ? { sommets: {}, aretes: {}, faces: {}, courbes: {} } : {}),
+    occurrences: Object.fromEntries(Object.entries(c.occurrences).filter(([, o]) => !situes.objet(o))),
+  });
+  return { ...m, racine: nettoyer(m.racine, null), definitions: Object.fromEntries(Object.entries(m.definitions).map(([id, d]) => [id, { ...d, contenu: nettoyer(d.contenu, d) }])) };
+}
+
 /**
- * Visite virtuelle : sols, montées, noms des niveaux et des locaux praticables, dérivés à la création du lien du seul dessin
- * que la copie garde (un objet du site retiré ne laisse pas de sol). À la lecture, ces données sont relues champ par champ.
+ * Visite virtuelle : sols, montées, noms des niveaux et des locaux praticables, dérivés à la création du lien. Le terrain et
+ * la parcelle n'y comptent jamais, même quand la position est montrée : cet accord peut être retiré, la visite rangée reste.
+ * À la lecture, ces données sont relues champ par champ ; la création les relit aussi, pour ne pas ranger un lien illisible.
  */
-function visiteDe(m: Modele, nu: Modele, depot: boolean): Rubrique | null {
-  const gardes = <T>(tous: Readonly<Record<Id, T>>, gardees: Readonly<Record<Id, unknown>>): Record<Id, T> =>
-    Object.fromEntries(Object.entries(tous).filter(([id]) => Object.hasOwn(gardees, id)));
-  const visiteClient = depot
-    ? deriverVisiteClient({ ...m, racine: { ...m.racine, faces: gardes(m.racine.faces, nu.racine.faces), occurrences: gardes(m.racine.occurrences, nu.racine.occurrences) } })
-    : lireVisiteClient(m.annotations?.visiteClient);
-  if (!visiteClient) return null;
+function visiteDe(m: Modele, depot: boolean): Rubrique | "visite-indisponible" | "visite-trop-grande" {
+  const derivee = depot ? deriverVisiteClient(sansSite(m)) : m.annotations?.visiteClient;
+  if (!derivee) return "visite-indisponible";
+  const visiteClient = lireVisiteClient(derivee);
+  if (!visiteClient) return depot ? "visite-trop-grande" : "visite-indisponible";
   const niveaux: Record<Id, Niveau> = {};
   for (const { id } of visiteClient.niveaux) {
     const n = m.annotations?.niveaux?.[id];
@@ -100,8 +109,8 @@ export function copieDeConsultation(brut: unknown, nom: string, { accordee, depo
   if (!nu.ok) return nu;
   let copie = nu.modele;
   const situant = texteDuSite(m, connus);
-  const visite = rubriques.includes("visite") ? visiteDe(m, nu.modele, depot) : undefined;
-  if (visite === null) return { ok: false, motif: "visite-indisponible" };
+  const visite = rubriques.includes("visite") ? visiteDe(m, depot) : undefined;
+  if (typeof visite === "string") return { ok: false, motif: visite };
   const ajouts: readonly (readonly [string, Rubrique])[] = [
     ...(rubriques.includes("surfaces") ? [["planche-c3-surfaces", surfacesDe(m, nu.modele.racine.faces)] as const] : []),
     ...(rubriques.includes("capacite") ? [["planche-c3-urbanisme", capaciteDe(m, nu.modele)] as const] : []),

@@ -236,6 +236,36 @@ describe("visite virtuelle d'un lien", () => {
     expect(copieDeConsultation(pose(modeleVide(), ["visite"]), "Maison", { accordee: false, depot: true })).toMatchObject({ ok: false, motif: "visite-indisponible" });
   });
 
+  it("un bâtiment trop grand pour la page du client est refusé à la création, avec son motif", () => {
+    let m = modeleVide();
+    for (let k = 0; k < 5; k++) {
+      const n = ajouterNiveau(m, { nom: `N${k}`, altitude: 3.5 * k, hauteur: 3 });
+      if (!n.ok) throw Error(n.erreur);
+      const sol = ajouterRectangle(n.modele, v3(0, 0, 3.5 * k), v3(150, 0, 0), v3(0, 120, 0)).modele;
+      const c = creerLocal(sol, Object.keys(sol.racine.faces).find((f) => !m.racine.faces[f])!, { numero: String(k), nom: `P${k}`, hauteur: 3 });
+      if (!c.ok) throw Error(c.erreur);
+      m = c.modele;
+    }
+    expect(copieDeConsultation(pose(m, ["visite"]), "Maison", { accordee: false, depot: true })).toMatchObject({ ok: false, motif: "visite-trop-grande" });
+  }, 30_000);
+
+  it("un objet du site ne laisse aucune trace dans la visite : à la racine, dans un groupe, position montrée ou non", () => {
+    const nu = etage();
+    const visite = (m: Modele, position: boolean) => {
+      const d = figerDossierConsultation(m, { revision: "rev", rubriques: ["visite"], ...(position ? { position, planche: "p", projets: [] } : {}) })!;
+      return servie(d, position, true).annotations!.visiteClient!;
+    };
+    const trace = ajouterRectangle(nu, v3(2, 0, 0.5), v3(0, 3, 0), v3(0, 0, 2)).modele;
+    const nouveaux = (k: "faces" | "aretes") => Object.keys(trace.racine[k]).filter((i) => !nu.racine[k][i]);
+    const groupe = grouper(trace, [...nouveaux("faces"), ...nouveaux("aretes")]);
+    const id = groupe.occurrence!;
+    const situe: Modele = { ...groupe.modele, racine: { ...groupe.modele.racine, occurrences: { ...groupe.modele.racine.occurrences, [id]: { ...groupe.modele.racine.occurrences[id]!, donnees: { terrain: { source: "x" } } } } } };
+    const imbrique = grouper(situe, [id]);
+    const attendue = visite(nu, false).sols;
+    expect(visite(groupe.modele, false).sols, "un objet ordinaire, lui, compte").not.toEqual(attendue);
+    for (const m of [situe, imbrique.modele]) for (const position of [false, true]) expect(visite(m, position).sols).toEqual(attendue);
+  });
+
   it("avec les surfaces : les niveaux des deux rubriques restent", () => {
     const c = servie(pose(etage(), ["visite", "surfaces"]), false, true);
     expect(Object.values(c.annotations!.niveaux ?? {}).map((n) => n.nom)).toEqual(["REZ-TEMOIN"]);

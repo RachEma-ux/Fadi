@@ -9444,6 +9444,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       ? t("planche.consultation.erreur.coordonnees", { objets: e.objets.length ? e.objets.slice(0, 3).map((o) => `« ${o} »`).join(", ") : "…" }) : t(e.motif === "image-illisible" ? "planche.consultation.erreur.image" : "planche.consultation.erreur.projetee");
     if (code === "occupe") return t("planche.consultation.erreur.occupe");
     if (code === "visite") return t("planche.consultation.erreur.visite");
+    if (code === "visite-taille") return t("planche.consultation.erreur.visite-taille");
     if (e instanceof ErreurConsultation && code === "export-requis") return e.motif === "texte"
       ? t("planche.consultation.erreur.export-texte", { objets: e.objets.length ? e.objets.slice(0, 3).map((o) => `« ${o} »`).join(", ") : "…" })
       : t(e.motif === "projet" || e.motif === "planche" || e.motif === "site" || e.motif === "repere" ? `planche.consultation.erreur.export-${e.motif}` : "planche.consultation.erreur.export");

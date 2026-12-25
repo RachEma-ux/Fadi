@@ -64,7 +64,7 @@ export function deriverVisiteClient(m: Modele, hauteurOeil = HAUTEUR_YEUX): Visi
       let rang = rangs.get(id);
       if (rang === undefined) {
         const l = m.annotations?.locaux?.[id];
-        rang = locaux.push({ nom: l?.nom.trim() || l?.numero.trim() || "" }) - 1;
+        rang = locaux.push({ nom: (l?.nom.trim() || l?.numero.trim() || "").slice(0, TEXTE_MAX) }) - 1;
         rangs.set(id, rang);
       }
       return rang + 3;
@@ -112,7 +112,7 @@ export function deriverVisiteClient(m: Modele, hauteurOeil = HAUTEUR_YEUX): Visi
     return [{ de: bas.sol, vers: haut.sol, chemin: chemin.map((p) => ({ x: millimetre(p.x), y: millimetre(p.y), z: millimetre(p.z) })) }];
   });
   const cites = new Set(sols.map((s) => s.niveau));
-  const niveaux = [...cites].map((id) => ({ id, nom: m.annotations?.niveaux?.[id]?.nom ?? "" }));
+  const niveaux = [...cites].map((id) => ({ id, nom: (m.annotations?.niveaux?.[id]?.nom ?? "").slice(0, TEXTE_MAX) }));
   return { hauteurOeil, niveaux, locaux, sols, montees, depart };
 }
 

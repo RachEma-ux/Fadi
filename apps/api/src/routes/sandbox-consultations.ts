@@ -14,7 +14,7 @@
  *                            forme fautive → 400 invalid_input (champ nommé) ; dessin de plus de 8 Mo → 413 ;
  *                            200 liens actifs déjà → 409 limite (la liste reste bornée et chaque lien actif révocable) ;
  *                            visite virtuelle cochée : échéance obligatoire, 90 jours au plus (heure suisse), sinon 400 ;
- *                            aucun local praticable → 422 visite ;
+ *                            aucun local praticable → 422 visite ; bâtiment trop grand pour la page du client → 422 visite-taille ;
  *   POST /:jeton/revoquer  → { lien } — révoque (définitif) ; lien d'un autre compte ou inconnu → 404.
  *
  * Route publique, montée sous `/consultation/api` (sans compte) :
@@ -166,6 +166,7 @@ sandboxConsultationsRouter.post("/", async (req, res) => {
   const lue = issue.reponse;
   if (!lue.ok && lue.motif === "illisible") return invalide("modele", "Dessin illisible.");
   if (!lue.ok && lue.motif === "visite-indisponible") return void res.status(422).json({ error: "visite", message: "Aucun local de ce dessin ne peut être visité." });
+  if (!lue.ok && lue.motif === "visite-trop-grande") return void res.status(422).json({ error: "visite-taille", message: "Ce bâtiment est trop grand pour la visite virtuelle." });
   if (!lue.ok) return void res.status(422).json({ error: "position", motif: lue.motif, objets: lue.objets ?? [], message: "Ce dessin dit une position que Fadi ne sait pas retirer." });
   const jeton = randomBytes(24).toString("base64url");
   const r = await pool.query<LigneConsultation>(
