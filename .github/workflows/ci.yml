@@ -3116,6 +3116,8 @@ jobs:
           # Terrain haute résolution (TER-02) : commande et fiches dans l'image ; le dossier du volume terrain appartient au
           # compte applicatif (un volume nommé vide en hérite) ; sans GEODATA_TERRAIN_DIR, la commande refuse explicitement.
           docker exec fadi test -f apps/api/dist/geodata-terrain.js
+          # Catalogue thématique : la table des familles est livrée dans l'image et chargée en base par la migration.
+          test "$(PGPASSWORD=fadi_ci_password psql -h localhost -U fadi -d fadi_image -tAc "SELECT count(*) FROM geodata_fichiers WHERE chemin LIKE 'acquisitions/gde/%'")" = "1"
           docker exec fadi test -f apps/api/dist/geodata-terrain/gedtm30-v1-2-benslimane.json
           test "$(docker exec fadi stat -c %U /data/terrain)" = "node"
           { docker exec fadi node apps/api/dist/geodata-terrain.js --importer gedtm30-v1-2-benslimane --par image@example.com 2>&1 || true; } | tee /dev/stderr | grep -q "GEODATA_TERRAIN_DIR absent"

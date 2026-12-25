@@ -76,6 +76,8 @@ for (const [from, to] of [
   ["../../docs/geodata/sources", "dist/geodata-sources"],
   // Fiches des jeux d'altitudes (terrain haute résolution, TER-02) : lues par dist/geodata-terrain.js.
   ["../../docs/geodata/terrain", "dist/geodata-terrain"],
+  // Table des familles du catalogue thématique, chargée en base par la migration (lib/geodata/catalogue-reference.ts).
+  ["../../docs/workstreams/moteur-3d/GDE-L09-0-SOURCES.tsv", "dist/geodata-catalogue/GDE-L09-0-SOURCES.tsv"],
 ]) {
   const src = join(root, from);
   if (!existsSync(src)) {

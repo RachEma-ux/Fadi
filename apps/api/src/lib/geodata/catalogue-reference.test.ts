@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { composerCatalogue, FORME_ANALYSE, nonEvalue, rubrique, type PreuveCatalogue, type ResultatAnalyse } from "@parcours/geodata-model";
-import { ArchiveCatalogueInvalide, archiverCatalogue, decoderCatalogue, lireArchiveCatalogue } from "./catalogue-reference.js";
+import { ArchiveCatalogueInvalide, archiverCatalogue, bilanCatalogueLivre, decoderCatalogue, lireArchiveCatalogue } from "./catalogue-reference.js";
 import type { Executeur } from "./acces.js";
 
 const contenu = readFileSync(new URL("../../../../../docs/workstreams/moteur-3d/GDE-L09-0-SOURCES.tsv", import.meta.url));
@@ -28,6 +28,13 @@ describe("GDE-L09", () => {
     query.mockResolvedValueOnce({ rows:[] }).mockResolvedValueOnce({ rows:[{ contenu:Buffer.alloc(contenu.length) }] });
     await expect(lireArchiveCatalogue(db)).rejects.toThrow(ArchiveCatalogueInvalide);
     await expect(lireArchiveCatalogue(db)).rejects.toThrow(ArchiveCatalogueInvalide);
+  });
+  it("charge l'édition livrée une seule fois ; une édition retirée ferme l'écran sans arrêter la migration", async () => {
+    const requetes: unknown[][] = [];
+    const db = (rows: unknown[]) => ({ query: async (_: string, args: unknown[]) => { requetes.push(args); return { rows }; } }) as unknown as Executeur;
+    expect(await bilanCatalogueLivre(db([{ contenu }]))).toBe(`Catalogue thématique GeoData : 36 familles, édition ${archive.empreinte.slice(0, 12)}.`);
+    expect(requetes[0]?.slice(2)).toEqual([archive.empreinte, contenu]);
+    expect(await bilanCatalogueLivre(db([]))).toContain("écran fermé");
   });
   it("une preuve qualifiée n'active que sa famille", () => {
     const actifs = composerCatalogue(archive,preuve,"Absence").familles.filter(f => f.disponible);
