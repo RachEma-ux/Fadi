@@ -2152,13 +2152,21 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
     }
     return i;
   };
+  const memeSens = (i: number, j: number) => dot(tris[i]!.n, tris[j]!.n) > 1 - 1e-9;
+  const reunir = ([i, j]: readonly [number, number]) => {
+    if (!memeSens(i, j) || tris[i]!.matiere !== tris[j]!.matiere) return;
+    const a = racineDe(i);
+    const b = racineDe(j);
+    if (a !== b) parent[a] = b;
+  };
   for (const l of parArete.values()) {
-    if (l.length !== 2) continue;
-    const [i, j] = l as [number, number];
-    if (dot((tris[i] as (typeof tris)[number]).n, (tris[j] as (typeof tris)[number]).n) > 1 - 1e-9 && tris[i]!.matiere === tris[j]!.matiere) {
-      const a = racineDe(i);
-      const b = racineDe(j);
-      if (a !== b) parent[a] = b;
+    if (l.length === 2) reunir(l as [number, number]);
+    // Deux corps accolés : la diagonale de leur face commune porte deux triangles de chaque côté, chaque face se réunit.
+    else if (l.length === 4) {
+      const [p, q, r, s] = l as [number, number, number, number];
+      const dos = (i: number, j: number) => dot(tris[i]!.n, tris[j]!.n) < -1 + 1e-9;
+      const paires = ([[[p, q], [r, s]], [[p, r], [q, s]], [[p, s], [q, r]]] as const).find(([[a, b], [c, d]]) => memeSens(a, b) && memeSens(c, d) && dos(a, c));
+      paires?.forEach(reunir);
     }
   }
   const regions = new Map<number, number[]>();

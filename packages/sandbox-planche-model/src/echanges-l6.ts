@@ -15,7 +15,7 @@
  */
 import type { Repere } from "./annotations.js";
 import { poserMatieresIfc } from "./couleurs-ifc.js";
-import { ajouterCourbeControlee, ajouterSegments, ajouterTriangles, grouper, grouperVide, modifierAnnotations, peindreFaces, peindreOccurrences, type Id, type Modele, type Occurrence, type Resultat } from "./geometrie-libre.js";
+import { ajouterCourbeControlee, ajouterSegments, construireMaillageImporte, grouper, grouperVide, modifierAnnotations, poserMaillagesImportes, type ContenuImporte, type Id, type Modele, type Occurrence, type Resultat } from "./geometrie-libre.js";
 import { SEGMENTS_LIBRE_MAX, bezierDeSpline, echantillonner, segmentsMinimum, type AncreBezier, type ControleCourbe } from "./courbes-libres.js";
 import { sha256Hex } from "./empreinte.js";
 import type { ExportMaillage } from "./echanges.js";
@@ -261,7 +261,7 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
   exigerUniteIfc(lu);
   const { modele: depart, ids: matieres } = poserMatieresIfc(m, lu.objets.some((o) => o.peinture !== undefined) ? (lu.couleurs?.matieres ?? []) : []);
   let courant = depart;
-  const poses: { id: Id; o: ObjetIfc }[] = [];
+  const aPoser: { o: ObjetIfc; contenu: ContenuImporte; donnees: DonneesIfc }[] = [];
   let exacts = 0;
   let approches = 0;
   let refuses = 0;
@@ -282,21 +282,29 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
       continue;
     }
     total += tris.length;
-    // Une couleur à la fois : deux couleurs voisines dans un même plan gardent chacune leur face.
-    const crees: Id[] = [];
-    for (const rang of new Set(utiles.map((x) => x.rang))) {
-      const r = ajouterTriangles(courant, utiles.filter((x) => x.rang === rang).map((x) => x.t));
-      crees.push(...r.rapport.crees);
-      courant = r.modele;
-      if (rang >= 0) courant = peindreFaces(courant, r.rapport.crees.filter((id) => courant.racine.faces[id]), matieres[rang]!).modele;
+    // Construit hors du modèle, comme l'import structuré : deux corps accolés gardent chacun leur face commune, et le
+    // dessin déjà présent n'est pas touché.
+    const contenu = construireMaillageImporte(nomObjet, tris, undefined, typeof o.peinture === "object" ? utiles.map((x) => matieres[x.rang] ?? null) : undefined);
+    if (Object.keys(contenu.contenu.faces).length === 0) {
+      refuses++;
+      continue;
     }
     const donnees: DonneesIfc = { globalId: o.globalId, classe: o.classe, ...(o.predefini ? { predefini: o.predefini } : {}), etage: o.etage, origine: o.origine, proprietes: o.proprietes, ...(Object.keys(o.typesProprietes).length > 0 ? { types: o.typesProprietes } : {}), ...(o.decoupesNonFaites ? { decoupesNonFaites: o.decoupesNonFaites } : {}), ...(o.nonLues.length ? { enPartie: true as const } : {}) };
-    const g = grouper(courant, crees, { nom: nomObjet, genre: "groupe", donnees: { [CLE_DONNEES_IFC]: { ...donnees } } });
-    courant = typeof o.peinture === "number" ? peindreOccurrences(g.modele, [g.occurrence], matieres[o.peinture]!).modele : g.modele;
-    poses.push({ id: g.occurrence, o });
+    aPoser.push({ o, contenu, donnees });
     if (o.approche || o.nonLues.length > 0 || o.decoupesNonFaites) approches++;
     else exacts++;
   }
+  const r = poserMaillagesImportes(courant, aPoser.map((x) => x.contenu));
+  const definitions = { ...r.modele.definitions };
+  const occurrences = { ...r.modele.racine.occurrences };
+  const poses = aPoser.map(({ o, donnees }, i) => {
+    const id = r.occurrences[i]!, occurrence = occurrences[id]!, d = definitions[occurrence.definition]!;
+    definitions[d.id] = { ...d, donnees: { ...d.donnees, [CLE_DONNEES_IFC]: { ...donnees } } };
+    const materiau = typeof o.peinture === "number" ? matieres[o.peinture] : undefined;
+    if (materiau) occurrences[id] = { ...occurrence, materiau };
+    return { id, o };
+  });
+  courant = { ...r.modele, definitions, racine: { ...r.modele.racine, occurrences } };
   // Rangement : étage (ordre des altitudes déclarées), puis classe (ordre alphabétique).
   const altitude = new Map(lu.etages.map((e) => [e.nom, e.altitude]));
   const parEtage = new Map<string | null, Map<string, Id[]>>();
