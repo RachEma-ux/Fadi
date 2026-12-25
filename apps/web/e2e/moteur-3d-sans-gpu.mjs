@@ -139,15 +139,20 @@ try {
   await nouvelleGeneration(() => caseWebGpu.check(), "moteur rétabli après une panne");
   check("moteur rétabli : l'erreur du moteur abandonné ne reste pas affichée", /^Web/.test(await etatVue()), await etatVue());
   erreursPage.splice(erreursAvant); // les erreurs de la panne simulée sont attendues
-  // Commandes de la vue 3D : 44 px, sur ordinateur et au téléphone.
-  for (const [largeur, hauteur] of [[1280, 800], [390, 844]]) {
-    await page.setViewportSize({ width: largeur, height: hauteur });
+  // Commandes de la vue 3D : 44 px au doigt (tablette et téléphone), 32 px à la souris pour ne pas couvrir le modèle.
+  const cdp = await ctx.newCDPSession(page);
+  for (const [largeur, hauteur, doigt] of [[1280, 800, false], [1280, 800, true], [390, 844, true]]) {
+    await page.setViewportSize({ width: largeur, height: hauteur }); // la capture reprend cette taille
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: doigt });
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: largeur, height: hauteur, deviceScaleFactor: 1, mobile: doigt });
     await page.waitForTimeout(300);
-    const petits = await page.evaluate(() => [...document.querySelectorAll(".vue3d-commandes button, .vue3d-commandes select, .vue3d-commandes summary, .vue3d-commandes .vue3d-case, .vue3d-commandes .vue3d-curseur")]
+    check(`${largeur} px : pointeur ${doigt ? "au doigt" : "à la souris"}`, (await page.evaluate(() => matchMedia("(pointer: coarse)").matches)) === doigt);
+    const mini = doigt ? 44 : 32;
+    const petits = await page.evaluate((min) => [...document.querySelectorAll(".vue3d-commandes button, .vue3d-commandes select, .vue3d-commandes summary, .vue3d-commandes .vue3d-case, .vue3d-commandes .vue3d-curseur")]
       .map((e) => ({ nom: (e.getAttribute("aria-label") ?? e.textContent ?? "").trim().slice(0, 30), r: e.getBoundingClientRect() }))
-      .filter(({ r }) => r.width > 0 && (r.height < 43.5 || r.width < 43.5)).map(({ nom, r }) => `${nom} ${Math.round(r.width)} × ${Math.round(r.height)}`));
-    check(`commandes de la vue 3D d'au moins 44 px à ${largeur} px`, petits.length === 0, petits.join(" ; "));
-    if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/e05-${largeur}.png` });
+      .filter(({ r }) => r.width > 0 && (r.height < min - 0.5 || r.width < min - 0.5)).map(({ nom, r }) => `${nom} ${Math.round(r.width)} × ${Math.round(r.height)}`), mini);
+    check(`commandes de la vue 3D d'au moins ${mini} px à ${largeur} px`, petits.length === 0, petits.join(" ; "));
+    if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/e05-${largeur}${doigt ? "-doigt" : ""}.png` });
   }
   check("aucune erreur de page ni de contexte", erreursPage.length === 0, erreursPage.slice(0, 3).join(" ; "));
 } catch (e) {
