@@ -10,7 +10,7 @@
  * ouvrir le lien ; une publication faite ouvre la liste.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { t } from "../messages";
+import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_PUBLICATION, type Disponibilite, type IdCommandePublication } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
@@ -55,8 +55,10 @@ function Bouton({ id, executer, disponibilite, principal, libre, ligne }: { id: 
   );
 }
 
-const date = (iso: string) => new Date(iso).toLocaleString(undefined, { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-const jour = (j: string) => new Date(`${j}T12:00:00Z`).toLocaleDateString(undefined, { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", year: "numeric" });
+/** Dates au format de la langue de l'interface (25.12.2026, 13:00 en français), jamais celui du navigateur. */
+const LOCALE_DATES = LANGUE_INTERFACE === "en" ? "en-GB" : "fr-CH";
+const date = (iso: string) => new Date(iso).toLocaleString(LOCALE_DATES, { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const jour = (j: string) => new Date(`${j}T12:00:00Z`).toLocaleDateString(LOCALE_DATES, { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", year: "numeric" });
 
 export function PanneauPublication({
   resume,
@@ -134,7 +136,7 @@ export function PanneauPublication({
   const n = (x: number) => x.toLocaleString(NOMBRES);
   const etat = (p: PresentationPubliee) =>
     p.revoqueLe
-      ? t("planche.publication.etat.revoquee", { date: date(p.creeLe), revoque: date(p.revoqueLe).split(" ")[0] ?? "" })
+      ? t("planche.publication.etat.revoquee", { date: date(p.creeLe), revoque: date(p.revoqueLe).split(/[ ,]/)[0] ?? "" })
       : p.echeance && p.echeance < aujourdhui
         ? t("planche.publication.etat.echue", { date: date(p.creeLe), echeance: jour(p.echeance) })
         : p.echeance

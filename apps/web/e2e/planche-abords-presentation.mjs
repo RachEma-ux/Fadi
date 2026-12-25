@@ -165,7 +165,7 @@ try {
     await section.waitFor();
     assert.equal(await section.evaluate((d) => d.open), false, "pliée par défaut");
     const resume = (await section.locator("summary").innerText()).replace(/\s+/g, " ");
-    assert.ok(resume.includes(fr ? "Voisins : 1 en volume, 1 au sol · non montré sur le lien" : "Neighbours: 1 in volume, 1 on the ground · not shown on the link"), resume);
+    assert.ok(resume.includes(fr ? "Non montré sur le lien · Voisins : 1 en volume, 1 au sol" : "Not shown on the link · Neighbours: 1 in volume, 1 on the ground"), resume);
     await section.locator("summary").click();
     await pub.locator("[data-planche-abords-allegee='pret']").waitFor({ timeout: 60000 });
     const lignes = await pub.locator("[data-planche-abords-allegee-ligne]").allInnerTexts();

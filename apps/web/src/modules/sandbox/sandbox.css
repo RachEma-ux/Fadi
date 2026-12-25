@@ -10888,12 +10888,13 @@
 .sandbox-planche .planche-publication-actions button:disabled {
   opacity: 0.5;
 }
-/* Au téléphone, les commandes d'une publication passent sous son texte et gardent leur libellé. */
+/* Les commandes d'une publication passent sous son texte (X-360 : aussi à 1 280 px, le texte garde la largeur) ; au
+   téléphone, elles gardent leur libellé sur toute la largeur. */
+.sandbox-planche .planche-publication-liste li {
+  flex-direction: column;
+  align-items: stretch;
+}
 @media (max-width: 760px) {
-  .sandbox-planche .planche-publication-liste li {
-    flex-direction: column;
-    align-items: stretch;
-  }
   .sandbox-planche .planche-publication-actions button {
     flex: 1 1 100%;
     min-height: 44px;

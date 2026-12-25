@@ -15,7 +15,7 @@ describe("X-360 · abords de la publication", () => {
 
   it("résumé d'une ligne : terrain, voisins, et si le lien les montre", () => {
     const e = { terrain: { triangles: 1200 }, voisins: { enVolume: 14, auSol: 3, aRecharger: 0 }, credits: [] };
-    expect(resumeAbords(e, false)).toBe(`Terrain : ${(1200).toLocaleString("fr-FR")} triangles · Voisins : 14 en volume, 3 au sol · non montré sur le lien`);
-    expect(resumeAbords({ ...e, terrain: null }, true)).toBe("Voisins : 14 en volume, 3 au sol · montré sur le lien");
+    expect(resumeAbords(e, false)).toBe(`Non montré sur le lien · Terrain : ${(1200).toLocaleString("fr-FR")} triangles · Voisins : 14 en volume, 3 au sol`);
+    expect(resumeAbords({ ...e, terrain: null }, true)).toBe("Montré sur le lien · Voisins : 14 en volume, 3 au sol");
   });
 });

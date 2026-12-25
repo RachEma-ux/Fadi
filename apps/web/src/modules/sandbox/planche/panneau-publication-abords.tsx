@@ -38,10 +38,11 @@ export function texteCreditsLecteur(credits: readonly CreditAbord[]): string | n
 
 /** Résumé d'une ligne de la section pliée. */
 export function resumeAbords(e: EtatAbords, accord: boolean): string {
+  // L'information qui protège vient d'abord : elle reste lisible quand la ligne se coupe à 390 px.
   const parts = [
+    t(accord ? "planche.publication.abords.resume.montre" : "planche.publication.abords.resume.cache"),
     ...(e.terrain ? [t("planche.publication.abords.resume.terrain", { n: n(e.terrain.triangles) })] : []),
     ...(e.voisins ? [t("planche.publication.abords.resume.voisins", { volume: n(e.voisins.enVolume), sol: n(e.voisins.auSol) })] : []),
-    t(accord ? "planche.publication.abords.resume.montre" : "planche.publication.abords.resume.cache"),
   ];
   return parts.join(" · ");
 }
