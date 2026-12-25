@@ -63,7 +63,7 @@ export function PanneauIfcStructure({
   onGeoref: (g: boolean) => void;
   /** Valeurs du géoréférencement, ou motif s'il est impossible. */
   georefTexte: { readonly possible: boolean; readonly texte: string };
-  classes: { readonly classes: Readonly<Record<string, number>>; readonly importes: number; readonly etages: number; readonly locaux: number; readonly total: number; readonly generiques: number; readonly typesMurs: number; readonly choisies: Readonly<Record<string, number>>; readonly proprietes: { readonly jeux: number; readonly objets: number; readonly proprietes: number; readonly nonEvaluees: number }; readonly quantites: { readonly objets: number; readonly nonEvalues: number }; readonly classifications: { readonly tables: number; readonly objets: number }; readonly escaliersSansVolees?: number; readonly escaliersDecomposables?: number; readonly voleesDeclarees?: number; readonly escaliersDecomposes?: number; readonly voleesDecomposees?: number };
+  classes: { readonly classes: Readonly<Record<string, number>>; readonly importes: number; readonly etages: number; readonly locaux: number; readonly total: number; readonly generiques: number; readonly typesMurs: number; readonly choisies: Readonly<Record<string, number>>; readonly proprietes: { readonly jeux: number; readonly objets: number; readonly proprietes: number; readonly nonEvaluees: number }; readonly quantites: { readonly objets: number; readonly nonEvalues: number }; readonly electricite: { readonly appareils: number; readonly cables: number; readonly ecartes: number }; readonly classifications: { readonly tables: number; readonly objets: number }; readonly escaliersSansVolees?: number; readonly escaliersDecomposables?: number; readonly voleesDeclarees?: number; readonly escaliersDecomposes?: number; readonly voleesDecomposees?: number };
   constats: readonly ConstatIfc[] | null;
   executer: (id: IdCommandeIfc) => void;
   disponibilite: (id: IdCommandeIfc) => Disponibilite;
@@ -93,6 +93,10 @@ export function PanneauIfcStructure({
       // (FAA-512) Quantités du métré écrites, et objets dont le volume n'est pas évalué (rien n'est écrit pour lui).
       ...(classes.quantites.objets + classes.quantites.nonEvalues > 0
         ? [["IfcElementQuantity", t("planche.ifc.classe.quantites", { objets: String(classes.quantites.objets), nonEvalues: String(classes.quantites.nonEvalues) })] as [string, string]]
+        : []),
+      // (FAB-466) Appareils et câbles électriques, écrits sans volume ; ceux dont la place est perdue ne le sont pas.
+      ...(classes.electricite.appareils + classes.electricite.cables + classes.electricite.ecartes > 0
+        ? [["IfcDistributionElement", t(classes.electricite.ecartes > 0 ? "planche.ifc.classe.electricite-ecartes" : "planche.ifc.classe.electricite", { appareils: String(classes.electricite.appareils), cables: String(classes.electricite.cables), ecartes: String(classes.electricite.ecartes) })] as [string, string]]
         : []),
       // (F16, lot 4) Tables de classification et objets codés.
       ...(classes.classifications.tables > 0 ? [["IfcClassification", t("planche.ifc.classe.classifications", { tables: String(classes.classifications.tables), objets: String(classes.classifications.objets) })] as [string, string]] : []),

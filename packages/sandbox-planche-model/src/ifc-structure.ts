@@ -43,6 +43,9 @@ import { murConformeAuType } from "./types-murs.js";
 import { classificationsDe, cleTable } from "./classification.js";
 import { verifierExigences } from "./exigences-bim.js";
 import { donneesExtensions, estJeuQuantites, jeuxProprietesDe, quantiteStep, releveProprietesIfc, valeurDonneeStep, valeurStep, type ValeurDonnee } from "./proprietes-ifc.js";
+import { bilanElectriciteIfc, ecrireElectriciteIfc, type BilanElectriciteIfc } from "./electricite-ifc.js";
+import { gardeCorpsDuModele } from "./garde-corps.js";
+import { rampeIntacte, rampesDuModele, tronconsEnPlan, type Rampe } from "./rampes.js";
 import { quantitesMetreIfc, type QuantitesMetreIfc } from "./quantites-ifc.js";
 import type { ClassificationObjet, JeuProprietesIfc } from "./geometrie-libre.js";
 import { releverBaiesIfc, baiesAReemettre, scellerBaies, type BaieLueIfc, type PerteBaieIfc } from "./qualification-baies-ifc.js";
@@ -1081,6 +1084,8 @@ export interface ExportIfcStructure {
   readonly jeuxProprietes: number;
   /** (FAA-512) Quantités du métré : objets mesurés, objets sans volume évalué (rien écrit), objets gardant leur jeu reçu. */
   readonly quantites: BilanQuantitesIfc;
+  /** (FAB-466) Appareils et câbles électriques, sans corps : comptés à part des objets et des classes. */
+  readonly electricite?: BilanElectriciteIfc;
   /** (F16, lot 4) Codes de classification écrits (paires objet, IfcClassificationReference). */
   readonly classifications: number;
   /** (F17, lot 7) Limites des espaces écrites (IfcRelSpaceBoundary), seulement si la Planche a des zones thermiques. */
@@ -1094,7 +1099,9 @@ export interface ExportIfcStructure {
 // ---------------------------------------------------------------------------------------------------------------
 
 /** D'où vient la classe IFC d'un objet : rien n'est deviné, un objet sans classe reste générique. */
-export type OrigineClasseIfc = "importee" | "mur" | "dalle" | "toiture" | "escalier" | "choisie" | "generique";
+export type OrigineClasseIfc = "importee" | "mur" | "dalle" | "toiture" | "escalier" | "garde-corps" | "rampe" | "choisie" | "generique";
+/** Classe donnée par défaut, qu'on peut changer dans la rubrique BIM : objet sans classe, garde-corps, rampe, classe choisie. */
+export const classeAuChoix = (o: OrigineClasseIfc): boolean => o === "generique" || o === "choisie" || o === "garde-corps" || o === "rampe";
 
 export interface ClasseObjetIfc {
   /** Classe écrite (casse IFC, sans « StandardCase ») ; IfcBuildingElementProxy pour un objet générique. */
@@ -1108,6 +1115,8 @@ export interface ClasseObjetIfc {
   readonly typeSansUtilisateur?: true;
   /** (IP-4c) Palier déclaré : IfcSlab de PredefinedType LANDING, gardé même avec un nom de type. */
   readonly predefini?: "LANDING";
+  /** (FAA-279) Type prédéfini que la fiche de l'ouvrage établit : garde-corps, forme en plan d'une rampe. */
+  readonly forme?: string;
 }
 
 /**
@@ -1128,13 +1137,13 @@ const estClasseChoisie = (c: string): c is ClasseIfcChoisie => (CLASSES_IFC_CHOI
 /** Ce que la rubrique BIM permet sur un objet de la racine : classe fixe (objet d'architecture, objet importé) ou choisie. */
 export function classeModifiable(m: Modele, occurrence: Id): boolean {
   if (!m.racine.occurrences[occurrence]) return false;
-  const o = classeurIfc(m)(occurrence).origine;
-  return o === "generique" || o === "choisie";
+  return classeAuChoix(classeurIfc(m)(occurrence).origine);
 }
 
 /**
  * (F16, lot 1) Classe l'objet : la classe et le type se posent sur sa définition (toutes les occurrences d'un composant
- * changent ensemble). « Générique » sans type retire la classe choisie. Refusé pour un objet dont la classe est fixe.
+ * changent ensemble). « Générique » sans type retire la classe choisie, sauf pour un garde-corps ou une rampe, qui ont la
+ * leur sans rien choisir. Refusé pour un objet dont la classe est fixe.
  */
 export function classerObjetIfc(m: Modele, occurrence: Id, classe: string, type: string, longueurMax = 64): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: "fixe" | "classe" | "type" } {
   if (!classeModifiable(m, occurrence)) return { ok: false, erreur: "fixe" };
@@ -1142,13 +1151,16 @@ export function classerObjetIfc(m: Modele, occurrence: Id, classe: string, type:
   const t = type.trim(), id = m.racine.occurrences[occurrence]!.definition;
   // Un type plus long que la saisie, recopié d'un fichier par le pinceau, se garde quand on le renvoie tel quel.
   if (t.length > longueurMax && t !== m.definitions[id]!.classeIfc?.type?.trim()) return { ok: false, erreur: "type" };
-  return { ok: true, modele: { ...m, definitions: { ...m.definitions, [id]: definitionClassee(m.definitions[id]!, classe, t) } } };
+  return { ok: true, modele: { ...m, definitions: { ...m.definitions, [id]: definitionClassee(m.definitions[id]!, classe, t, definitionsAClasse(m).has(id)) } } };
 }
 
-function definitionClassee(d: Definition, classe: ClasseIfcChoisie, type: string): Definition {
+/** Définitions des garde-corps et des rampes : « Générique » y est un choix, et non le retour à une absence de classe. */
+const definitionsAClasse = (m: Modele): ReadonlySet<Id> => new Set([...gardeCorpsDuModele(m), ...rampesDuModele(m)].map((x) => m.racine.occurrences[x.occurrence]!.definition));
+
+function definitionClassee(d: Definition, classe: ClasseIfcChoisie, type: string, aClasse: boolean): Definition {
   const { classeIfc: _avant, ...reste } = d;
   // Retour au générique : la classe choisie est retirée de la définition.
-  if (classe === "IfcBuildingElementProxy" && !type) return reste;
+  if (classe === "IfcBuildingElementProxy" && !type && !aClasse) return reste;
   return { ...reste, classeIfc: { ...(classe === "IfcSlab.LANDING" ? { classe: "IfcSlab", predefini: "LANDING" as const } : { classe }), ...(type ? { type } : {}), faces: empreinteFaces(d.contenu) } };
 }
 
@@ -1160,8 +1172,8 @@ export function classerObjetsIfc(m: Modele, occurrences: readonly Id[], classe: 
   if (!estClasseChoisie(classe)) return { ok: false, erreur: "classe" };
   const { modifiables } = selectionAClasser(m, occurrences);
   if (!modifiables.length) return { ok: false, erreur: "fixe" };
-  const definitions = { ...m.definitions };
-  for (const id of new Set(modifiables.map((x) => m.racine.occurrences[x]!.definition))) definitions[id] = definitionClassee(definitions[id]!, classe, definitions[id]!.classeIfc?.type ?? "");
+  const definitions = { ...m.definitions }, aClasse = definitionsAClasse(m);
+  for (const id of new Set(modifiables.map((x) => m.racine.occurrences[x]!.definition))) definitions[id] = definitionClassee(definitions[id]!, classe, definitions[id]!.classeIfc?.type ?? "", aClasse.has(id));
   return { ok: true, modele: { ...m, definitions }, classes: modifiables.length };
 }
 
@@ -1185,7 +1197,7 @@ export function selectionAClasser(m: Modele, occurrences: readonly Id[]): { read
     const { classe, predefini, origine } = deja && deja.origine !== "importee" ? deja : c;
     parCode.set(code, { classe, ...(predefini ? { predefini } : {}), origine, nombre: (deja?.nombre ?? 0) + 1 });
   }
-  const lues = toutes.filter(([, c]) => c.origine === "generique" || c.origine === "choisie");
+  const lues = toutes.filter(([, c]) => classeAuChoix(c.origine));
   const choix = new Set(lues.map(([, c]) => choixClasseIfc(c)));
   const definitions = new Set(lues.map(([id]) => m.racine.occurrences[id]!.definition));
   const partagees = Object.values(m.racine.occurrences).filter((o) => definitions.has(o.definition)).length;
@@ -1195,7 +1207,8 @@ export function selectionAClasser(m: Modele, occurrences: readonly Id[]): { read
 /**
  * Seule lecture de la classe IFC d'un objet de la racine, pour l'export, l'aperçu du panneau et le contrôle : la classe
  * importée d'abord (classe et GlobalId gardés), puis l'objet d'architecture (mur → IfcWall, dalle → IfcSlab, toiture →
- * IfcRoof, escalier → IfcStair), sinon générique.
+ * IfcRoof, escalier → IfcStair) ; la classe choisie ensuite, puis celle d'un garde-corps (IfcRailing) ou d'une rampe (IfcRamp), que
+ * l'utilisateur peut donc remplacer ; sinon générique.
  */
 /** Occurrences des escaliers natifs V2 dont le groupe existe encore. */
 function escaliersV2Ecrits(m: Modele): Id[] {
@@ -1269,6 +1282,18 @@ function typeObjetGarde(d: Pick<Modele["definitions"][Id], "donnees"> | undefine
   return v && typeof v === "object" && typeof v.nom === "string" && v.nom.trim() ? { nom: v.nom, utilisateur: v.utilisateur === true } : null;
 }
 
+/**
+ * Forme en plan d'une rampe intacte, dans les mots d'IfcRampTypeEnum (les mêmes dans les trois schémas) : un ou deux
+ * tronçons droits, un quart tournant, deux quarts tournants du même côté. Toute autre forme reste sans type prédéfini.
+ */
+function formeRampe(m: Modele, r: Rampe): string | undefined {
+  const t = rampeIntacte(m, r) ? tronconsEnPlan(r.points, r) : null;
+  if (!t) return undefined;
+  // Virage entre deux tronçons : 0 tout droit, 1 à gauche, -1 à droite.
+  const virages = t.slice(1).map((x, i) => Math.round(t[i]!.u.x * x.u.y - t[i]!.u.y * x.u.x)).join();
+  return ({ "": "STRAIGHT_RUN_RAMP", "0": "TWO_STRAIGHT_RUN_RAMP", "1": "QUARTER_TURN_RAMP", "-1": "QUARTER_TURN_RAMP", "1,1": "TWO_QUARTER_TURN_RAMP", "-1,-1": "TWO_QUARTER_TURN_RAMP" } as Readonly<Record<string, string>>)[virages];
+}
+
 export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
   const archi = new Map<Id, OrigineClasseIfc>();
   for (const w of mursDuModele(m)) archi.set(w.occurrence, "mur");
@@ -1278,6 +1303,13 @@ export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
   // Escaliers natifs V2 (F07.4, LOD-1) : la classe IfcStair est gardée à l'export général ; à volées déclarées et
   // décomposition vérifiée, ils y sont écrits avec leurs volées et paliers, sinon d'un seul tenant (escaliersSansVolees).
   for (const x of escaliersV2Ecrits(m)) archi.set(x, "escalier");
+  // Garde-corps et rampes (FAA-279) : leur outil dit ce qu'ils sont, mais une classe choisie à la main l'emporte.
+  const parFiche = new Map<Id, { readonly classe: string; readonly origine: "garde-corps" | "rampe"; readonly forme?: string }>();
+  for (const g of gardeCorpsDuModele(m)) parFiche.set(g.occurrence, { classe: "IfcRailing", origine: "garde-corps", forme: "GUARDRAIL" });
+  for (const r of rampesDuModele(m)) {
+    const forme = formeRampe(m, r);
+    parFiche.set(r.occurrence, { classe: "IfcRamp", origine: "rampe", ...(forme ? { forme } : {}) });
+  }
   const PAR_ORIGINE: Readonly<Record<string, string>> = { mur: "IfcWall", dalle: "IfcSlab", toiture: "IfcRoof", escalier: "IfcStair" };
   return (id) => {
     const occ = id === "racine" ? undefined : m.racine.occurrences[id];
@@ -1291,7 +1323,9 @@ export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
     if (o) return { classe: PAR_ORIGINE[o]!, origine: o, ramenee: false };
     // (F16, lot 1) Classe choisie dans la rubrique BIM, posée sur la définition.
     const choisie = occ ? m.definitions[occ.definition]?.classeIfc : undefined;
-    if (choisie && FINS[choisie.classe]) return { classe: choisie.classe, origine: "choisie", ramenee: false, ...(choisie.type ? { type: choisie.type } : {}), ...(choisie.predefini ? { predefini: choisie.predefini } : {}) };
+    const fiche = parFiche.get(id);
+    if (choisie && FINS[choisie.classe]) return { classe: choisie.classe, origine: "choisie", ramenee: false, ...(choisie.type ? { type: choisie.type } : fiche?.forme && fiche.classe === choisie.classe ? { forme: fiche.forme } : {}), ...(choisie.predefini ? { predefini: choisie.predefini } : {}) };
+    if (fiche) return { ...fiche, ramenee: false };
     return { classe: "IfcBuildingElementProxy", origine: "generique", ramenee: false };
   };
 }
@@ -1418,7 +1452,7 @@ export function rubriqueBim(m: Modele, occurrence: Id): RubriqueBim | null {
     classe: c.classe,
     ...(c.predefini || palierImporte ? { predefini: "LANDING" as const } : {}),
     origine: c.origine,
-    modifiable: c.origine === "generique" || c.origine === "choisie",
+    modifiable: classeAuChoix(c.origine),
     type: c.type ?? null,
     typeMur: typeMurId ? (m.annotations?.typesMurs?.[typeMurId]?.nom ?? null) : null,
     globalId: occ.ifc?.globalId ?? guidIfc(`objet|${occurrence}`),
@@ -1769,7 +1803,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     const pl = e(`IFCLOCALPLACEMENT($,#${axes})`);
     // (F16, lot 1) Type choisi ou reçu : ObjectType, et PredefinedType USERDEFINED s'il est d'utilisateur.
     const utilisateur = cl.type !== undefined && !cl.typeSansUtilisateur;
-    let fin = cl.predefini ? `,.${cl.predefini}.` : finAvecType(classe, ifc2x3, utilisateur);
+    let fin = cl.predefini ?? cl.forme ? `,.${cl.predefini ?? cl.forme}.` : finAvecType(classe, ifc2x3, utilisateur);
     const importee = importees.get(mesh.id);
     if (importee?.cotes) {
       const cote = (x: number | null) => typeof x === "number" && Number.isFinite(x) && x >= 0.000001 && x < 1e21 ? reel(x) : "$";
@@ -1903,6 +1937,15 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
       classifications += ps.length;
     }
   }
+  // Appareils et câbles électriques (FAB-466) : comptés à part des objets, puisqu'ils n'ont pas de corps.
+  const electricite = ecrireElectriciteIfc(m, {
+    schema: o.schema, e, hist, contexte, reel, pris: (gid) => racines.has(gid) || vus.has(gid),
+    ranger: (niveau, produit) => {
+      const s = (niveau === null ? undefined : etage.get(niveau)) ?? batiment;
+      contenus.set(s, [...(contenus.get(s) ?? []), produit]);
+    },
+  });
+  jeuxProprietes += electricite.jeux;
   function ecrireContenances() {
     for (const [s, ps] of contenus) e(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${guidIfc(`contient|${s}`)}',${hist},$,$,(${ps.map((p) => `#${p}`).join(",")}),#${s})`);
   }
@@ -1932,7 +1975,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   const locaux = locauxTries(m);
   const parStructure = new Map<number, number[]>();
   const espaces = new Map<Id, { readonly entite: number; readonly z0: number }>();
-  const reservesLocaux = new Set([...gidsBaies, ...l.flatMap(ligne => /^#\d+=IFC\w+\('([\w$]{22})'/.exec(ligne)?.[1] ?? [])]);
+  const reservesLocaux = new Set([...gidsBaies, ...electricite.globalIds, ...l.flatMap(ligne => /^#\d+=IFC\w+\('([\w$]{22})'/.exec(ligne)?.[1] ?? [])]);
   for (const s of [batiment, ...etage.values()]) reservesLocaux.add(guidIfc(`locaux|${s}`));
   for (const lc of locaux) {
     const mesure = mesurerLocal(m, lc);
@@ -1977,7 +2020,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     espacesEmis?.set(lc.id, gid);
     globalIds.push(gid);
   }
-  globalIds.push(...gidsBaies);
+  globalIds.push(...electricite.globalIds, ...gidsBaies);
   for (const [s, sps] of parStructure) e(`IFCRELAGGREGATES('${guidIfc(`locaux|${s}`)}',${hist},$,$,#${s},(${sps.map((x) => `#${x}`).join(",")}))`);
 
   // (F17, lot 7) Limites des espaces : une IfcRelSpaceBoundary par paroi retenue (genre en nom, « confirmée » ou
@@ -2119,6 +2162,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length,
     generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications,
     quantites: bilanQuantites(metre),
+    ...(electricite.bilan.appareils + electricite.bilan.cables + electricite.bilan.ecartes ? { electricite: electricite.bilan } : {}),
     ...(limitesEspaces ? { limitesEspaces } : {}), ...(poteauxQualifies ? { poteauxQualifies } : {}),
   };
 }
@@ -2135,7 +2179,7 @@ export function ifczip(x: ExportIfcStructure, maintenant: Date): Promise<Uint8Ar
 export interface RelectureIfc {
   readonly identique: boolean;
   /** Écarts constatés, en clés de message et valeurs (vide si identique). */
-  readonly ecarts: readonly { readonly cle: "etages" | "objets" | "baies" | "types" | "proprietes" | "classifications" | "limites" | "triangles" | "globalIds" | "georef" | "schema"; readonly attendu: string; readonly lu: string }[];
+  readonly ecarts: readonly { readonly cle: "etages" | "objets" | "baies" | "types" | "proprietes" | "classifications" | "limites" | "electricite" | "triangles" | "globalIds" | "georef" | "schema"; readonly attendu: string; readonly lu: string }[];
   readonly etages: number;
   readonly objets: number;
   /** (F16, lot 0) Baies relues (IfcDoor, IfcWindow sans géométrie). */
@@ -2182,6 +2226,14 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   if ((x.classifications ?? 0) !== l.classifications) ecarts.push({ cle: "classifications", attendu: String(x.classifications ?? 0), lu: String(l.classifications) });
   // Limites des espaces (F17, lot 7).
   if ((x.limitesEspaces ?? 0) !== (l.limitesEspaces ?? 0)) ecarts.push({ cle: "limites", attendu: String(x.limitesEspaces ?? 0), lu: String(l.limitesEspaces ?? 0) });
+  // Appareils et câbles (FAB-466) : sans corps, l'import ne les reprend pas ; leurs identités sont cherchées dans le fichier.
+  const attendus = (x.electricite?.appareils ?? 0) + (x.electricite?.cables ?? 0);
+  if (attendus > 0) {
+    const presents = new Set(Array.from(texteIfcDe(donnees).matchAll(/^#\d+=IFC\w+\('([\w$]{22})'/gm), (r) => r[1]!));
+    const fin = x.globalIds.length - xb;
+    const lusElectricite = x.globalIds.slice(fin - attendus, fin).filter((id) => presents.has(id)).length;
+    if (lusElectricite !== attendus) ecarts.push({ cle: "electricite", attendu: String(attendus), lu: String(lusElectricite) });
+  }
   const g = x.georef;
   const ok = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a));
   if (g ? !(l.georef && l.georef.systeme === g.systeme && ok(l.georef.e, g.e) && ok(l.georef.n, g.n) && l.georef.h !== null && ok(l.georef.h, g.h!) && ok(l.georef.xAbscisse, g.xAbscisse) && ok(l.georef.xOrdonnee, g.xOrdonnee) && Math.abs(l.georef.echelle - g.echelle) < 1e-9
@@ -2312,6 +2364,8 @@ export interface ClassesAExporter {
   readonly proprietes: { readonly jeux: number; readonly objets: number; readonly proprietes: number; readonly nonEvaluees: number };
   /** (FAA-512) Quantités du métré qui seront écrites. */
   readonly quantites: BilanQuantitesIfc;
+  /** (FAB-466) Appareils et câbles électriques écrits, et ceux qui ne le seront pas, faute de place. */
+  readonly electricite: BilanElectriciteIfc;
   /** (F16, lot 4) Tables de classification écrites et objets codés. */
   readonly classifications: { readonly tables: number; readonly objets: number };
   /** Escaliers natifs V2 écrits en IfcStair d'un seul tenant, sans volées ni paliers (aucune décomposition vérifiée). */
@@ -2366,7 +2420,7 @@ function releverClasses(m: Modele): ClassesAExporter {
   const rp = releveProprietesIfc(m, porteurs);
   const metre = quantitesMetreIfc(m, classesEcrites, false);
   const types = new Set([...typesDesMurs(m)].filter(([occ]) => ecrits.has(occ)).map(([, t]) => t));
-  return { classes, importes, etages: Object.keys(m.annotations?.niveaux ?? {}).length, locaux: locauxTries(m).length, total, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: types.size, choisies, proprietes: { jeux: rp.jeux, objets: rp.objets, proprietes: rp.proprietes, nonEvaluees: rp.nonEvaluees.length }, quantites: bilanQuantites(metre), classifications: releveClassifications(m, porteurs.map((p) => p.id)),
+  return { classes, importes, etages: Object.keys(m.annotations?.niveaux ?? {}).length, locaux: locauxTries(m).length, total, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: types.size, choisies, proprietes: { jeux: rp.jeux, objets: rp.objets, proprietes: rp.proprietes, nonEvaluees: rp.nonEvaluees.length }, quantites: bilanQuantites(metre), electricite: bilanElectriciteIfc(m), classifications: releveClassifications(m, porteurs.map((p) => p.id)),
     ...escaliersV2SansVolees(m, ecrits) };
 }
 

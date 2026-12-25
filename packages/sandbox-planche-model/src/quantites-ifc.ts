@@ -3,7 +3,9 @@
  * (Qto_…, ou « BaseQuantities » en IFC2X3). Seule une valeur que le métré évalue s'écrit ; un jeu de quantités reçu d'un
  * fichier reste tel quel, le nôtre ne s'y ajoute pas.
  */
+import { lireChemin } from "./chemins.js";
 import { dalleIntacte, dallesDuModele, surfaceDalle } from "./dalles.js";
+import { gardeCorpsDuModele, gardeCorpsIntact } from "./garde-corps.js";
 import type { Id, Modele } from "./geometrie-libre.js";
 import { quantiteOccurrence, type MotifQuantiteClassee } from "./metre-classe.js";
 import { inventorierOccurrencesMetrees, type MotifMetreBorne } from "./metres.js";
@@ -18,6 +20,8 @@ const JEUX: Readonly<Record<string, string>> = {
   IfcFooting: "Qto_FootingBaseQuantities", IfcStairFlight: "Qto_StairFlightBaseQuantities",
   IfcRampFlight: "Qto_RampFlightBaseQuantities", IfcBuildingElementProxy: "Qto_BuildingElementProxyQuantities",
 };
+/** Le jeu normalisé d'un garde-corps n'a qu'une longueur : pas de volume, et rien pour un IfcRailing sans fiche. */
+const JEU_GARDE_CORPS = "Qto_RailingBaseQuantities";
 export type TypeQuantiteIfc = "IFCQUANTITYLENGTH" | "IFCQUANTITYAREA" | "IFCQUANTITYVOLUME";
 export interface QuantiteIfc { readonly nom: string; readonly type: TypeQuantiteIfc; readonly valeur: number }
 export interface QuantitesMetreIfc {
@@ -35,11 +39,20 @@ export function quantitesMetreIfc(m: Modele, objets: Iterable<readonly [Id, stri
   const nonEvalues: { id: Id; motif: MotifQuantiteClassee | MotifMetreBorne }[] = [];
   let recus = 0;
   const voulus = new Map<Id, string>();
-  for (const [id, classe] of objets) {
+  const ecrits = new Map(objets);
+  for (const [id, classe] of ecrits) {
     const occ = m.racine.occurrences[id];
     if (!occ || !Object.hasOwn(JEUX, classe)) continue;
     if (jeuxProprietesDe(m, occ.definition).some((j) => estJeuDeBase(j.nom) && j.proprietes.some((p) => p.valeur !== null))) recus++;
     else voulus.set(id, classe);
+  }
+  // Longueur suivie par la main courante ; sur une rive d'escalier ou de rampe, le chemin a pu changer depuis la pose.
+  for (const g of gardeCorpsDuModele(m)) {
+    if (ecrits.get(g.occurrence) !== "IfcRailing" || (g.chemin.genre !== "trace" && g.chemin.genre !== "rive") || !gardeCorpsIntact(m, g)) continue;
+    const valeur = lireChemin(m, g.chemin)?.longueur;
+    if (!valeur) continue;
+    if (jeuxProprietesDe(m, m.racine.occurrences[g.occurrence]!.definition).some((j) => estJeuDeBase(j.nom) && j.proprietes.some((p) => p.valeur !== null))) recus++;
+    else jeux.set(g.occurrence, { nom: ifc2x3 ? "BaseQuantities" : JEU_GARDE_CORPS, quantites: [{ nom: "Length", type: "IFCQUANTITYLENGTH", valeur }] });
   }
   if (voulus.size === 0) return { jeux, nonEvalues, recus };
   const poser = (id: Id, ...q: readonly (readonly [string, TypeQuantiteIfc, number | null])[]) => {

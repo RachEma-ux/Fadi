@@ -24,7 +24,7 @@ import type { OptionsAffichage, VueStandard } from "./vue-planche";
 import { afficherRaccourci } from "./outils-planche";
 import { type ActionsInfoCote, PanneauInfoCote } from "./panneau-info-cote";
 import { fondVignette } from "./section-texture";
-import { ALIGNEMENTS_TEXTE, CLASSES_IFC_CHOISIES, CLASSES_IFC_CIRCULATION, choixClasseIfc, selectionAClasser, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, rubriqueBim, styleCommun, GENRES_PROPRIETE_IFC, lireValeurPropriete, type ClassificationObjet, type GenreProprieteIfc, type ProprieteIfc, type RubriqueBim } from "@parcours/sandbox-planche-model";
+import { ALIGNEMENTS_TEXTE, CLASSES_IFC_CHOISIES, CLASSES_IFC_CIRCULATION, choixClasseIfc, classeAuChoix, selectionAClasser, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, rubriqueBim, styleCommun, GENRES_PROPRIETE_IFC, lireValeurPropriete, type ClassificationObjet, type GenreProprieteIfc, type ProprieteIfc, type RubriqueBim } from "@parcours/sandbox-planche-model";
 import type { RechercheClassification } from "./classifications-client";
 import { COMMANDE_CLASSER_IFC, COMMANDES_LIGNE_NAVIGATEUR, COMMANDES_NAVIGATEUR, disponibiliteRemonteeNavigateur } from "./commandes-objets";
 import { cleCheminNavigateur, deplierAncetresNavigateur, FILTRES_VIDES, parcoursNavigateur, SANS_BALISE_NAVIGATEUR, type FiltresNavigateur } from "./navigateur-objets";
@@ -616,7 +616,7 @@ export type NomExtension = (id: string) => string | null;
 /** Nom de la classe en clair, son code entre parenthèses ; le code seul pour une classe importée, qui est une donnée. */
 function NomClasseBim({ r }: { r: Pick<RubriqueBim, "classe" | "predefini" | "origine"> }) {
   const code = r.predefini ? `${r.classe}, ${r.predefini}` : r.classe;
-  const cle: CleMessage | null = r.origine === "generique" || r.origine === "choisie" ? (`planche.bim.classe.${choixClasseIfc(r)}` as CleMessage)
+  const cle: CleMessage | null = classeAuChoix(r.origine) ? (`planche.bim.classe.${choixClasseIfc(r)}` as CleMessage)
     : r.origine === "mur" || r.origine === "dalle" || r.origine === "toiture" || r.origine === "escalier" ? `planche.metre-classe.genre.${r.origine}` : null;
   if (!cle) return <span translate="no">{code}</span>;
   const nom = t(cle);
@@ -667,7 +667,7 @@ function InfoBim({ modele, occurrence, separateur, lecture, actions, nomExtensio
   const m = (v: number) => v.toFixed(2).replace(".", separateur);
   const fige = lecture || !actions.classerIfc;
   const validerType = () => {
-    if (type.trim() !== (r.type ?? "")) actions.classerIfc?.(occurrence, r.modifiable && r.origine === "choisie" ? choixClasseIfc(r) : "IfcBuildingElementProxy", type);
+    if (type.trim() !== (r.type ?? "")) actions.classerIfc?.(occurrence, r.modifiable ? choixClasseIfc(r) : "IfcBuildingElementProxy", type);
   };
   return (
     <BlocBim origine={r.origine} modifiable={r.modifiable} resume={<ResumeBim r={r} />}>

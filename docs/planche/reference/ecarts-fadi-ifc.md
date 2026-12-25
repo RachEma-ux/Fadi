@@ -23,6 +23,16 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
   agrégation ne sont créés, contremarches et giron restent vides. Le nom de type va dans `ObjectType` ; un palier garde
   `LANDING`, et en IFC2X3 le type prédéfini d'une volée n'existe pas. Rien n'est proposé d'après le nom de l'objet. Une
   IfcRamp ou une IfcRampFlight importée garde maintenant sa classe au lieu d'être ramenée à IfcBuildingElementProxy.
+- Garde-corps et rampes posés par leur outil (FAA-279, 25 décembre 2026) : IfcRailing `GUARDRAIL` et IfcRamp, sans rien
+  choisir. Le type prédéfini d'une rampe vient de sa forme en plan (un ou deux tronçons droits, un quart tournant, deux
+  quarts tournants du même côté) ; toute autre forme, ou une rampe retouchée, reste `NOTDEFINED`. Une classe choisie à la
+  main l'emporte. Une rampe est écrite d'un seul tenant, sans IfcRampFlight.
+- Appareils et câbles électriques (FAB-466, 25 décembre 2026) : IfcOutlet, IfcSwitchingDevice, IfcLightFixture, tableau
+  (IfcElectricDistributionBoard, IfcDistributionBoard en IFC4X3), IfcJunctionBox et IfcCableSegment ; en IFC2X3, classe
+  générale et type (IfcFlowTerminal et IfcOutletType…). Un appareil a sa place et ses valeurs saisies (`Fadi_Electricite`),
+  un câble son axe et sa longueur ; **aucun volume**, car ni profondeur ni section ne sont connues. Les circuits les
+  regroupent. Un appareil dont le mur a disparu et ses câbles ne sont pas écrits : ils sont comptés. Les ports entre
+  appareils et câbles ne sont pas écrits, et l'import IFC de la Planche ne reprend pas ces objets.
 - Géométrie en coordonnées du projet, placement absolu : maillage triangulé (IfcTriangulatedFaceSet en IFC4 et IFC4X3,
   faces à IfcPolyLoop dans un IfcShellBasedSurfaceModel en IFC2X3, qui n'a pas de maillage indexé).
 - Locaux : un IfcSpace par local (numéro, nom, usage), rattaché à l'étage mesuré, **sans géométrie**.
