@@ -5,7 +5,7 @@
  *
  * La base est commune à toutes les variantes. Une variante (`annotations.variantes`, préfixe « v ») porte ses entités
  * propres de la racine (objets, et géométrie libre créée pendant qu'elle est active) et les objets de la base qu'elle
- * masque. Une arête qui borde aussi une face d'ailleurs (base ou autre variante) est commune. Au plus une variante est active ; aucune = la base seule. Une entité propre à une variante n'est rendue que
+ * masque. Une arête reprise par une face tracée ailleurs (base ou autre variante) devient commune. Au plus une variante est active ; aucune = la base seule. Une entité propre à une variante n'est rendue que
  * quand cette variante est active ; un objet masqué par la variante active n'est pas rendu. Ce qu'on dessine va dans la
  * variante active (`suivreVariante`, appelé après chaque opération) ; un objet de la base effacé pendant qu'une variante
  * est active est masqué par elle, jamais effacé de la base. « Recopier dans la variante » remplace un objet de la base par
@@ -241,14 +241,17 @@ const idsRacine = (m: Modele): Set<Id> => new Set([...Object.keys(m.racine.occur
  * oubliées. Sans variante active : seules les listes sont tenues à jour.
  */
 export function suivreVariante(avant: Modele, apres: Modele): Modele {
-  return partagerContours(suivreListes(avant, apres));
+  return partagerContours(avant, suivreListes(avant, apres));
 }
 
 /**
  * Le noyau n'a qu'une arête entre deux sommets : une face de la base tracée sur le contour d'une face de la variante A la
  * reprend. Propre à A, cette arête cacherait le contour dans la base, et la supprimer avec A effacerait la face de la base.
+ * Seules les faces nouvelles comptent : une face de la base que A coupe ou perce reprend son contour quand A disparaît.
  */
-function partagerContours(m: Modele): Modele {
+function partagerContours(avant: Modele, m: Modele): Modele {
+  const neuves = Object.values(m.racine.faces).filter((f) => !avant.racine.faces[f.id]);
+  if (neuves.length === 0) return m;
   const vs = variantesDuModele(m).filter((v) => v.propres.some((x) => m.racine.aretes[x]));
   if (vs.length === 0) return m;
   const cle = (a: Id, b: Id) => (a < b ? `${a} ${b}` : `${b} ${a}`);
@@ -259,7 +262,7 @@ function partagerContours(m: Modele): Modele {
   }
   const de = new Map(variantesDuModele(m).flatMap((v) => v.propres.filter((x) => m.racine.faces[x]).map((x) => [x, v.id] as const)));
   const communes = new Set<Id>();
-  for (const f of Object.values(m.racine.faces)) for (const b of [f.exterieur, ...f.trous]) b.forEach((s, i) => {
+  for (const f of neuves) for (const b of [f.exterieur, ...f.trous]) b.forEach((s, i) => {
     const a = aretes.get(cle(s, b[(i + 1) % b.length]!));
     if (a && a.variante !== de.get(f.id)) communes.add(a.id);
   });
