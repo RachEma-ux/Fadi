@@ -21,7 +21,7 @@ function Categorie({ objet }: { objet: string }) {
 /** Barres comparées à la plus grande : longueur des voies ou emprise au sol des bâtiments. */
 function Barres({ mesures, nombres }: { mesures: readonly RubriqueAnalyse[]; nombres: readonly RubriqueAnalyse[] }) {
   const max = Math.max(...mesures.map((r) => enNombre(r) ?? 0), 1);
-  return <ul className="gd-categories">{mesures.map((r) => {
+  return <ul className="gd-fiche-categories">{mesures.map((r) => {
     const v = enNombre(r) ?? 0, n = enNombre(nombres.find((x) => x.objet === r.objet));
     return <li key={r.objet}>
       <span className="gd-categorie-nom"><Categorie objet={r.objet!} />{n !== null && <small>{" "}<span>{nombre(n)}</span>{" "}<span>{n > 1 ? "bâtiments" : "bâtiment"}</span></small>}</span>
