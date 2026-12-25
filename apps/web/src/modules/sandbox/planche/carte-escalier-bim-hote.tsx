@@ -241,6 +241,9 @@ function BlocObstacle({ obstacles, points, diagnostic, occupee, controler, mesur
   </div></SectionPliable>;
 }
 
+/** Bouton affiché, pas rangé dans une section repliée. Safari ne connaît `checkVisibility` que depuis la version 17.4. */
+export const affiche = (e: Element): boolean => (typeof e.checkVisibility === "function" ? e.checkVisibility() : e.getClientRects().length > 0);
+
 export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, services, langue, tenirActivation, rendreLaMain, sequenceEnCours, toucheGardee }: {
   paquet: PaquetExtension; cible: CibleBimEscalier; lireCible: () => CibleBimEscalier | null;
   lirePreuve: () => Promise<string | null>; services: Service; langue: "fr" | "en";
@@ -335,7 +338,7 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
     toucheGardee();
     const touche = toucheCarteBim(e);
     const bouton = touche && e.currentTarget.querySelector<HTMLButtonElement>(`button[aria-keyshortcuts="${touche}"]`);
-    if (!bouton || bouton.disabled || !bouton.checkVisibility()) return;
+    if (!bouton || bouton.disabled || !affiche(bouton)) return;
     parTouche.current = true;
     try { bouton.click(); } finally { parTouche.current = false; }
   };
@@ -343,8 +346,8 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
     <h4>{actions.carte.titre} <kbd aria-hidden="true">{afficherRaccourci(COMMANDE_CARTE_ESCALIER.raccourci)}</kbd></h4><p>{actions.carte.description}</p>
     <p className="inspecteur-aide planche-carte-escalier-aide">{"Carte active : une touche lance la commande, Échap rend la main au dessin."}</p>
     {forme && <BlocForme forme={forme} quantite={quantite} />}
-    {plansEtat === "chargement" && <p role="status">{langue === "en" ? "Loading opening geometry…" : "Chargement de la géométrie de trémie…"}</p>}
-    {plansEtat === "indisponible" && <p role="status">{langue === "en" ? "The opening geometry engine is unavailable." : "Le moteur de géométrie de trémie est indisponible."}</p>}
+    {plansEtat === "chargement" && <p role="status">{"Chargement de la géométrie de trémie…"}</p>}
+    {plansEtat === "indisponible" && <p role="status">{"Le moteur de géométrie de trémie est indisponible."}</p>}
     <div style={{display: "grid", gap: "0.45rem", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 8rem), 1fr))"}}>
       {actions.carte.commandes.map((c) => <div key={c.id}><button type="button" data-commande-bim={c.id} aria-keyshortcuts={TOUCHE_COMMANDE_BIM[c.id]} style={avecIcone}
         disabled={occupee || !("action" in c)}

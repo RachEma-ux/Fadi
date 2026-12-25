@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { COMMANDE_CARTE_ESCALIER } from "./commandes-objets";
 import { COMMANDES_TROIS_TEMPS, commandeDuTroisiemeTemps } from "./registre-commandes";
+import { affiche } from "./carte-escalier-bim-hote";
 import { gardeeParCarteBim, TOUCHE_COMMANDE_BIM, TOUCHE_RESULTAT_BIM, toucheCarteBim, type ToucheLue } from "./touches-carte-escalier";
 
 const touche = (x: Partial<ToucheLue>): ToucheLue => ({ key: "", code: "", ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, repeat: false, ...x });
@@ -63,5 +64,13 @@ describe("touches de la carte Objet Escalier BIM", () => {
     expect(lignes).toBe(1);
     expect(carte.match(/<button\b/g)!.length - lignes).toBe(carte.match(/<button\b(?:(?!<button)[\s\S])*?aria-keyshortcuts=/g)!.length);
     expect(css).toMatch(/@media \(hover: none\), \(pointer: coarse\) \{\s*\.planche-carte-escalier kbd,\s*\.planche-carte-escalier-aide \{\s*display: none;/);
+  });
+
+  it("un bouton affiché se reconnaît aussi sans checkVisibility (Safari avant 17.4)", () => {
+    const element = (e: object) => e as unknown as Element;
+    expect(affiche(element({ checkVisibility: () => false, getClientRects: () => [1] }))).toBe(false);
+    expect(affiche(element({ checkVisibility: () => true }))).toBe(true);
+    expect(affiche(element({ getClientRects: () => [1] }))).toBe(true);
+    expect(affiche(element({ getClientRects: () => [] }))).toBe(false);
   });
 });

@@ -20215,6 +20215,8 @@
 "Marche {0}": "Tread {0}",
 "Palier {0}": "Landing {0}",
 "Contrôler l’obstacle": "Check obstacle",
+"Chargement de la géométrie de trémie…": "Loading opening geometry…",
+"Le moteur de géométrie de trémie est indisponible.": "The opening geometry engine is unavailable.",
 "Aucun autre objet visible dans le dessin.": "No other visible object in the drawing.",
 "Objet contrôlé": "Object checked",
 "Rapport avec l’escalier": "Relation to the stair",
