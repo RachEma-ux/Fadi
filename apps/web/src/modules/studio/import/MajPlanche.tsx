@@ -118,8 +118,8 @@ export function ApercuMajPlanche({ a, prendre = [], inactif = false, surChoix, a
         <li><span>Volume de ces murs aujourd’hui</span><span translate="no">{DEUX_POINTS}</span><span>{enM3(angles.volumeAvant)}</span></li><li><span>Volume après la mise à jour</span><span translate="no">{DEUX_POINTS}</span><span>{enM3(angles.volumeApres)}</span></li></ul>
     </Section>}
     {boutsGardes.length > 0 && <Section cle="bouts-gardes" icone="lock" titre="Angles gardés comme dans Studio" resume={<><span>{`${boutsGardes.length.toLocaleString(NOMBRES)} ${boutsGardes.length > 1 ? "murs" : "mur"}`}</span>, <span>la coupe de la Planche n’y tient pas</span></>}>
-      <ul><li>Une baie posée dans Studio touche l’angle, ou le mur y est devenu plus épais. Le bout du mur ne change pas.</li>
-        {boutsGardes.map((o) => <li key={o.cle}><Objet o={o} /></li>)}</ul>
+      <p>Une baie posée dans Studio touche l’angle, ou le mur y est devenu plus épais. Le bout du mur ne change pas.</p>
+      <Murs l={boutsGardes} />
     </Section>}
     {reste.length > 0 && <Section cle="reste" icone="lock" titre="Restera comme dans Studio" resume={<Resume l={reste} studio />}><Liste l={reste} studio /></Section>}
     {n > 0 && <Section cle="trancher" icone="scale" titre="À trancher" resume={<><span>{`${n} ${n > 1 ? "désaccords" : "désaccord"}`}</span>{" : "}<span>Studio est gardé si vous ne changez rien</span></>}>
@@ -147,6 +147,14 @@ function Liste({ l, studio = false }: { l: readonly StudioChangementMaj[]; studi
     {n > 1 && <span translate="no">{`${n.toLocaleString(LOCALE)} × `}</span>}<Objet o={c} /><span translate="no">{DEUX_POINTS}</span>{c.etat !== "modifie" ? <span>{etatDe(c, studio)}</span>
       : c.proprietes.map((p, i) => <Fragment key={p.nom}>{i > 0 && ", "}<span>{nomPropriete(p.nom)}</span>{p.nom.startsWith("ouvrage-") ? <>{" "}<Declaration p={p.nom} v={p.studio} />{!studio && <> <span>devient</span> <Declaration p={p.nom} v={p.planche} /></>}</> : <Valeur p={p.nom} v={studio ? p.studio : p.planche} />}</Fragment>)}
   </li>)}{reste > 0 && <li>{`et ${reste.toLocaleString(NOMBRES)} autres`}</li>}</ul>;
+}
+
+/** Murs nommés, avec leur étage ; ceux que rien ne distingue sont comptés ensemble. */
+function Murs({ l }: { l: readonly StudioObjetMaj[] }) {
+  const groupes = new Map<string, { o: StudioObjetMaj; n: number }>();
+  for (const o of l) { const k = JSON.stringify([o.nom, o.niveau]), g = groupes.get(k); if (g) g.n++; else groupes.set(k, { o, n: 1 }); }
+  const lignes = [...groupes.values()], reste = lignes.length - LIGNES_MAX;
+  return <ul>{lignes.slice(0, LIGNES_MAX).map(({ o, n }) => <li key={o.cle}>{n > 1 && <span translate="no">{`${n.toLocaleString(LOCALE)} × `}</span>}<Objet o={o} /></li>)}{reste > 0 && <li>{`et ${reste.toLocaleString(NOMBRES)} autres`}</li>}</ul>;
 }
 
 function Desaccord({ d, prendre, inactif, surChoix }: { d: StudioDesaccordMaj; prendre: boolean; inactif: boolean; surChoix: (planche: boolean) => void }) {

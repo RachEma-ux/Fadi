@@ -14,6 +14,7 @@
 .studio-bilan[open] summary>svg:last-child{transform:rotate(180deg)}
 .studio-bilan ul{margin:0;padding:0 14px 12px 42px;font-size:13.5px;line-height:1.5}
 .studio-bilan li{padding:2px 0}
+.studio-bilan>p{margin:0;padding:0 14px 8px 42px;font-size:13.5px;line-height:1.5}
 .studio-bilan[data-studio-bilan=repris]>summary>svg:first-child{color:var(--done)}
 .studio-bilan[data-studio-bilan=converti]>summary>svg:first-child{color:var(--gold)}
 .studio-bilan[data-studio-bilan=absent]>summary>svg:first-child{color:var(--muted)}
@@ -29,7 +30,7 @@
 .studio-source-planche button{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:3px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;flex:none;cursor:pointer}
 .studio-source-planche>span:first-of-type{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .studio-bilan[data-studio-maj=suivra]>summary>svg:first-child,.studio-bilan[data-studio-maj=angles]>summary>svg:first-child{color:var(--done)}
-.studio-bilan[data-studio-maj=reste]>summary>svg:first-child{color:var(--muted)}
+.studio-bilan[data-studio-maj=reste]>summary>svg:first-child,.studio-bilan[data-studio-maj=bouts-gardes]>summary>svg:first-child{color:var(--muted)}
 .studio-bilan[data-studio-maj=trancher]>summary>svg:first-child{color:var(--gold)}
 .studio-maj-choix{padding:0 14px 8px 42px}
 .studio-maj-choix fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:10px 0 4px;min-width:0}
@@ -53,5 +54,6 @@
   .studio-maj-choix{padding:0 12px 8px}
   .studio-import-dxf .studio-planches{max-height:220px}
   .studio-bilan ul{padding:0 12px 12px 30px}
+  .studio-bilan>p{padding:0 12px 8px 14px}
   .studio-source-planche{padding:3px 10px}
 }
