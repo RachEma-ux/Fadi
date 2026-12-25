@@ -7,10 +7,11 @@
 import { Router } from "express";
 import { z } from "zod";
 import {
-  FORME_ANALYSE, rubrique, type NomAnalyse, type PorteeAnalyse, type ResultatAnalyse, type RubriqueAnalyse,
+  FORME_ANALYSE, nonEvalue, rubrique, type NomAnalyse, type PorteeAnalyse, type ResultatAnalyse, type RubriqueAnalyse,
   type SourceAnalyse,
 } from "@parcours/geodata-model";
 import { espacePersonnel, introuvable, transaction, type Executeur } from "../../lib/geodata/acces.js";
+import { blocagesClimat, CLE_PLUIE } from "../../lib/geodata/climat.js";
 import { statistiqueTerritoriale, type DemandeTerritoriale } from "../../lib/geodata/statistiques-territoriales.js";
 
 export const analysesRouter = Router();
@@ -78,4 +79,49 @@ analysesRouter.post("/analyses/statistiques", async (req, res) => {
   // L'absence ne distingue pas une référence inexistante d'une référence interdite (G08).
   if (!lu) return introuvable(res);
   res.json(lu);
+});
+
+// ——— Lecture commune des blocages documentaires (G13, G12, G15) ———
+
+/** Pièce rattachée à sa source du registre : « <id> : <pièce> », ou la pièce seule. */
+export const manque = (source: string | null, piece: string) => (source ? `${source} : ${piece}` : piece);
+
+/** Édition commune unique, publiée et qualifiée, d'une source : le calcul vérifie ensuite tout le reste. Plusieurs
+ * éditions candidates ne sont jamais départagées ici (aucune « dernière » choisie à la place de l'utilisateur). */
+export async function editionUnique(ex: Executeur, cle: string): Promise<string | null> {
+  const { rows } = await ex.query<{ id: string }>(`
+    SELECT v.id FROM geodata_sources s JOIN geodata_versions v ON v.source_id = s.id
+    WHERE s.cle = $1 AND s.espace_id IS NULL AND v.espace_id IS NULL AND v.etat = 'publiee'
+      AND v.qualification = 'qualifiee' AND NOT v.synthetique LIMIT 2`, [cle]);
+  return rows.length === 1 ? rows[0]!.id : null;
+}
+
+// ——— G13 climat ———
+
+type Climat = Awaited<ReturnType<typeof blocagesClimat>>;
+type SortieClimat = Climat["profils"];
+
+function manquesProduits(sortie: SortieClimat): string[] {
+  return sortie.produits.flatMap(({ id, manquants: m }) => [
+    ...[m.produit, m.edition, m.resolution, m.couverture, m.validation].map(p => manque(id, p)),
+    ...(m.registre ? [manque(id, m.registre)] : []),
+    ...(m.droits.length ? [manque(id, m.droits[0]!.piece)] : []),
+  ]);
+}
+
+/** G13 : aucune sortie n'est calculée ; la pluie archivée, si elle est lue, reste un contexte documentaire cité. */
+export function resultatClimat(c: Climat): ResultatAnalyse {
+  const pluie: SourceAnalyse[] = c.contextePluie ? [{
+    version: c.contextePluie.version, empreinte: c.contextePluie.empreinte, periode: c.contextePluie.periode,
+    licence: c.contextePluie.licence, attribution: c.contextePluie.attribution,
+  }] : [];
+  const bloquee = (id: string, s: SortieClimat, sources: SourceAnalyse[] = []): RubriqueAnalyse =>
+    ({ ...nonEvalue(id, s.motif, manquesProduits(s)), sources });
+  return resultat("climat", null, null,
+    [bloquee("profils", c.profils, pluie), bloquee("utci", c.utci), bloquee("ilots", c.ilots)]);
+}
+
+analysesRouter.get("/analyses/climat", async (_req, res) => {
+  res.json(await transaction(async (c) =>
+    resultatClimat(await blocagesClimat(c, await editionUnique(c, CLE_PLUIE))), "lecture-coherente"));
 });
