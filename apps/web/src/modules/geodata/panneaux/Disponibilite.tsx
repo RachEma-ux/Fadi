@@ -10,16 +10,13 @@ import {
   ETATS_DISPONIBILITE, LIBELLES_ETATS_DISPONIBILITE, LIBELLES_EXPLOITATION_COMMERCIALE, LIBELLES_MOTIFS_DISPONIBILITE, LIBELLES_USAGES, USAGES,
   type CelluleDisponibilite, type ComptesEtats, type EtatDisponibilite, type MatriceDisponibilite,
 } from "@parcours/geodata-model";
+import { Pastille } from "./source/PastilleEtat";
 import { api, type DisponibiliteRecue, type ProjectionsSourceRecues } from "../client";
 
 export interface ZoneDisponibilite { readonly pays: string; readonly code: string | null; readonly rang: number | null }
 
 const etatDroit = (e: string | undefined) => (e === "autorise" ? "autorisé" : e === "refuse" ? "refusé" : "non qualifié");
 const lienHttps = (x: string | null) => { try { return x && new URL(x).protocol === "https:" ? x : null; } catch { return null; } };
-
-function Pastille({ etat }: { etat: EtatDisponibilite | "hors-territoire" }) {
-  return <span className="gd-dispo-pastille" data-etat={etat} aria-hidden="true" />;
-}
 
 /** Compteurs d'un niveau : nombre de sous-familles par état, jamais un pourcentage. */
 function compterCellules(cellules: readonly CelluleDisponibilite[]): ComptesEtats {

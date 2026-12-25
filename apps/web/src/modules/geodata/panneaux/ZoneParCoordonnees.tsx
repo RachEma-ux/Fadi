@@ -3,7 +3,7 @@ import { pointGeographique, type PointGeographique } from "@parcours/geodata-mod
 import { traceDepuisCoordonnees } from "../etat/outils-ops";
 import { lireCercleSaisi, type FormeCercle } from "../etat/zone-cercle";
 import { IconeTabler } from "./IconeTabler";
-import { SommairePliable } from "./SommairePliable";
+import { SectionEtudes, type Pliage } from "./SectionEtudes";
 
 const FORMES = [["rectangle", "rectangle", "Rectangle"], ["cercle", "circle", "Cercle"], ["polygone", "pentagon", "Polygone"]] as const;
 type Forme = (typeof FORMES)[number][0];
@@ -15,6 +15,7 @@ export function ZoneParCoordonnees(p: {
   onPolygone(geometrie: { type: "Polygon"; coordinates: number[][][] }): void;
   onCercle(forme: FormeCercle): void;
   onErreur(message: string): void;
+  pliage: Pliage;
 }) {
   const [forme, choisir] = useState<Forme>("rectangle");
   const [bbox, setBbox] = useState({ lonMin: "", latMin: "", lonMax: "", latMax: "" });
@@ -36,8 +37,8 @@ export function ZoneParCoordonnees(p: {
   const champ = (cle: keyof typeof cercle, libelle: string) => <label className="gd-champ">{libelle}
     <input inputMode="decimal" value={cercle[cle]} onChange={(e) => setCercle({ ...cercle, [cle]: e.target.value })} required data-gd-cercle={cle} /></label>;
   return (
-    <details className="gd-formulaire" data-gd-zone-par-coordonnees>
-      <SommairePliable titre="Zone par coordonnées" resume="Rectangle, cercle ou polygone" />
+    <SectionEtudes cle="coordonnees" marque="data-gd-zone-par-coordonnees" icone="square-rounded" titre="Zone par coordonnées" pliage={p.pliage}
+      resume={[...Object.values(bbox), ...Object.values(cercle), points].some((x) => x.trim()) ? "Saisie en cours" : "Rectangle, cercle ou polygone"}>
       <form onSubmit={(e) => { e.preventDefault(); envoyer(); }}>
         <div className="gd-actions gd-formes-zone" role="group" aria-label="Forme de la zone">
           {FORMES.map(([f, icone, libelle]) => <button key={f} type="button" aria-pressed={forme === f} onClick={() => choisir(f)} data-gd-forme-zone={f}><IconeTabler nom={icone} /> {libelle}</button>)}
@@ -56,6 +57,6 @@ export function ZoneParCoordonnees(p: {
         <label className="gd-champ">Nom<input value={p.nom} onChange={(e) => p.onNom(e.target.value)} maxLength={120} /></label>
         <button type="submit" disabled={p.enCours}><IconeTabler nom={FORMES.find(([f]) => f === forme)![1]} /> Créer la zone</button>
       </form>
-    </details>
+    </SectionEtudes>
   );
 }

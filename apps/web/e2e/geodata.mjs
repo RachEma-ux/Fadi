@@ -1100,6 +1100,10 @@ check("G05 · quitter le groupe restaure l'ordre exact, sans écriture", JSON.st
 
 // --- Zone par coordonnées (clavier) et analyse (GEO 10 côté interface) ---
 await volet(page, "etudes");
+const sectionsEtudes = page.locator("[data-gd-section-etudes]");
+check("Études : six sections, toutes pliées à l'ouverture, chacune avec son résumé", await sectionsEtudes.count() === 6
+  && await page.locator("[data-gd-section-etudes][open]").count() === 0
+  && (await sectionsEtudes.locator(":scope > summary .gd-discret").allTextContents()).every((t) => t.trim() !== ""));
 await page.locator("[data-gd-zone-par-coordonnees] summary").click();
 const champs = page.locator("[data-gd-zone-par-coordonnees] input");
 await champs.nth(0).fill("-9");
@@ -1107,6 +1111,10 @@ await champs.nth(1).fill("30.05");
 await champs.nth(2).fill("-8.7");
 await champs.nth(3).fill("30.15");
 await champs.nth(4).fill("Zone de recette");
+await page.locator("[data-gd-zone-par-coordonnees] summary").click();
+check("Études : pliée en cours de saisie, la section le dit", ((await page.locator("[data-gd-zone-par-coordonnees] summary").textContent()) ?? "").includes("Saisie en cours"));
+await page.locator("[data-gd-zone-par-coordonnees] summary").click();
+check("Études : la saisie est gardée au pliage", await champs.nth(0).inputValue() === "-9" && await champs.nth(4).inputValue() === "Zone de recette");
 await page.locator("[data-gd-zone-par-coordonnees]").getByRole("button", { name: "Créer la zone" }).click();
 const zone = page.locator("[data-gd-zone]").filter({ hasText: "Zone de recette" });
 await zone.waitFor();
@@ -1119,8 +1127,14 @@ check("plan de situation : le tracé correspond à la zone enregistrée et à sa
   await contourPlan.getAttribute("data-zone") === await zone.getAttribute("data-gd-zone")
   && Number(await contourPlan.getAttribute("data-revision")) > 0 && await contourPlan.locator("path").count() === 1);
 await ouvrirPlan.click();
-await page.locator("[data-gd-etudes] select").last().selectOption({ label: "Unités synthétiques (test)" });
+await page.locator('[data-gd-section-etudes="couche"] > summary').click();
+await page.locator('[data-gd-section-etudes="couche"] select').selectOption({ label: "Unités synthétiques (test)" });
 await zone.locator("[data-gd-analyser]").click();
+await zone.getByRole("button", { name: "Voir les analyses" }).click();
+check("Études : un lien vers une section l'ouvre et y mène", await page.waitForFunction(() => {
+  const section = document.activeElement?.closest("[data-gd-section-etudes]");
+  return section?.getAttribute("data-gd-section-etudes") === "analyses" && section.hasAttribute("open");
+}, undefined, { timeout: 5000 }).then(() => true, () => false));
 const analyse = page.locator("[data-gd-analyse]").first();
 await analyse.waitFor();
 check("analyse : superficie et unités intersectées, limites déclarées", /unités? intersectées?/.test((await analyse.textContent()) ?? "") && ((await analyse.textContent()) ?? "").includes("ni population"));

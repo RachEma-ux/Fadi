@@ -631,3 +631,13 @@ date d'exécution).
 ## Journal
 
 `geodata_journal` : acteur, action, ressource, résultat — jamais de coordonnée, de contenu de fichier ni de secret.
+
+## Sections du volet Études et présentation de Source (25.12.2026)
+
+Le volet **Études** range son contenu en six sections pliées à l'ouverture, chacune avec son résumé : outil de la carte,
+tampon ponctuel, zone par coordonnées, zones et annotations, couche analysée, analyses. `?etudes=<section>` (`outil`,
+`tampon`, `coordonnees`, `zones`, `couche`, `analyses`) ouvre la section nommée ; un tracé en cours, un diagramme à ouvrir
+ou une zone créée ouvre la sienne. Une section pliée garde la saisie en cours et le dit dans son résumé.
+
+Dans **Source**, chaque mode de présentation porte une icône et son état écrit : « actif » ou « disponible ». Une
+disponibilité inconnue porte une icône, jamais un caractère.

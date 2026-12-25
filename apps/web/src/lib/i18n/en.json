@@ -24640,5 +24640,18 @@
 "À relire : la source, la méthode ou la zone a changé.": "To review: the source, the method or the area has changed.",
 "Écart de la demande solvable entre vos scénarios évalués :": "Range of solvent demand across your evaluated scenarios:",
 "Écart du besoin entre vos scénarios évalués :": "Range of need across your evaluated scenarios:",
-"Écartée par vos contraintes": "Ruled out by your constraints"
+"Écartée par vos contraintes": "Ruled out by your constraints",
+"disponible": "available",
+"Sans souris, en longitudes et latitudes": "Without a mouse, in longitudes and latitudes",
+"Saisie en cours": "Entry in progress",
+"Aucun aperçu": "No preview",
+"Voir les analyses": "View the analyses",
+"Aucune couche de polygones sur la carte": "No polygon layer on the map",
+"{0} à recalculer": "{0} to recompute",
+"{0} zone d'étude": "{0} study zone",
+"{0} zones d'étude": "{0} study zones",
+"{0} analyse": "{0} analysis",
+"{0} analyses": "{0} analyses",
+"Une zone d'étude s'analyse depuis « Zones et annotations ».": "A study zone is analysed from “Zones and annotations”.",
+"Tracez une zone sur la carte, ou saisissez ses coordonnées.": "Draw a zone on the map, or enter its coordinates."
 }

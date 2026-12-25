@@ -70,6 +70,7 @@ import { decisionPremierClic } from "./etat/selection-ops";
 import { outilQuiEnregistre, outilTerrain, voletDeOutil, zoneARetablir } from "./etat/outils-ops";
 import type { DemandeDecoupage } from "./panneaux/DecoupageZone";
 import type { TamponCarte } from "./etat/selection-mesures";
+import { sectionDeAdresse, type SectionEtudes } from "./etat/sections-etudes";
 import { focaliserSaisie } from "./panneaux/SaisieCoordonnees";
 import { VoletSite, type EtatSite } from "./panneaux/VoletSite";
 import type { TraceSaisi } from "./etat/outils-ops";
@@ -1442,6 +1443,10 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     else setAnnonce("Le plein écran est indisponible dans ce navigateur.");
   };
   const LIBELLES_VOLETS: Record<"donnees" | "cartes" | "etudes" | "import" | "export", string> = { donnees: "Données", cartes: "Mes cartes", etudes: "Études", import: "Importer", export: "Exporter" };
+  /** Section d'Études à ouvrir par un lien, jusqu'à ce que le volet l'ait ouverte. */
+  const [demandeEtudes, setDemandeEtudes] = useState<SectionEtudes | null>(null);
+  const ouvrirEtudes = (section: SectionEtudes) => { setDemandeEtudes(section); afficherVolet("etudes"); };
+  useEffect(() => { const section = sectionDeAdresse(window.location.search); if (section) ouvrirEtudes(section); }, []);
   /** Ouvre un volet (sans bascule) ; sur téléphone, un seul panneau à la fois. */
   const afficherVolet = (v: Volet) => { setColorgramOuvert(false); setVolet(v); if (estTelephone()) setPanneauOuvert(false); };
   const ouvrirCollection = (m: ModeCollection) => { setModeCollection(m); afficherVolet("collection"); };
@@ -1825,7 +1830,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
         {administration === "roles" && gereRoles && <AdministrationRoles onFermer={() => setAdministration(null)} />}
         {administration === "sources" && activeSources && <AdministrationSources onFermer={() => setAdministration(null)} />}
         {administration === "versions" && responsablePublication && <AdministrationVersions zones={zones} onChange={chargerCatalogue}
-          onOuvrirZones={() => { setAdministration(null); afficherVolet("etudes"); }} onFermer={() => setAdministration(null)} />}
+          onOuvrirZones={() => { setAdministration(null); ouvrirEtudes("zones"); }} onFermer={() => setAdministration(null)} />}
         {bordVisite && <TableauDeBord onglet={ongletPage === "cartes" || ongletPage === "fiche" || ongletPage === "source" ? "chiffres-cles" : ongletPage} visible={ongletPage !== "cartes" && ongletPage !== "fiche" && ongletPage !== "source"} paysCourant={paysCourant} paysPret={paysListe !== null || erreurTerritoires !== null} zoneCarte={zoneCarte} zoneEtude={zoneActive?.nom ?? null} />}
         {ongletPage === "fiche" && (
           <div className="gd-tableau-bord gd-onglet-fiche" data-gd-onglet-fiche>
@@ -1972,7 +1977,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
               onTerminer={() => moteur.current?.terminerTrace()} onAnnulerTrace={() => { moteur.current?.annulerTrace(); setTrace(null); setTracePret(null); }} onZonesChangees={chargerZones} onTraceCoordonnees={tracerParCoordonnees} tampon={tampon} onTampon={setTampon}
               decoupage={{ carte, enregistree: etat.etat === "enregistree", couches: couchesConnues, demande: decoupageDemande,
                 onDemandeLue: () => setDecoupageDemande(null), onCouchesLues: connaitre, onEnregistrer: () => { if (!enregistrementImpossible) void enregistrer(); } }}
-              diagrammeAdresse={diagrammeAdresse} zonesLues={zonesLues} zonesLimite={zonesLimite} zonesEchec={zonesEchec} onRelireZones={chargerZones}
+              diagrammeAdresse={diagrammeAdresse} zonesLues={zonesLues} zonesLimite={zonesLimite} zonesEchec={zonesEchec} onRelireZones={chargerZones} demande={demandeEtudes} onDemandeSuivie={() => setDemandeEtudes(null)}
               centreCarte={erreurCarte ? null : { repere: "geographic", lon: composition.camera.lon, lat: composition.camera.lat }}
               onCentrer={(g) => { const e = empriseGeometrie(g); if (e) moteur.current?.allerA({ emprise: e }); }} />}
             {volet === "import" && <Import onCoucheImportee={async (id) => { const c = await api.couche(id); connaitre([c]); chargerCatalogue(); setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut)); const e = empriseDe(c.emprise?.coordinates); if (e) moteur.current?.allerA({ emprise: e }); }} />}

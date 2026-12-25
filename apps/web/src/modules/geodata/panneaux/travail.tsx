@@ -15,6 +15,8 @@ import { MESSAGES_EPOQUE } from "./diagramme/messages";
 import { ExportContour } from "./ExportContour";
 import { PlanZone } from "./PlanZone";
 import { DecoupageZone, useDecoupage, type PropsDecoupage } from "./DecoupageZone";
+import { SectionEtudes } from "./SectionEtudes";
+import type { SectionEtudes as Cle } from "../etat/sections-etudes";
 import { ZoneParCoordonnees } from "./ZoneParCoordonnees";
 import { LIBELLE_DECOUPAGE, RACCOURCI_DECOUPAGE } from "../etat/decoupage-zone";
 import { cercleDeZone, libelleCercle, type FormeCercle } from "../etat/zone-cercle";
@@ -185,12 +187,14 @@ export function Etudes(p: {
   centreCarte?: PointGeographique | null;
   tampon?: TamponCarte | null;
   onTampon?(tampon: TamponCarte | null): void;
-  /** Carte de référence du découpage analytique ; absente, les zones ne se découpent pas. */
-  decoupage?: PropsDecoupage;
   /** GDE-L12d : diagramme publié ouvert depuis son adresse directe, et zones déjà lues ou non. */
   diagrammeAdresse?: DiagrammeOuvert | null; zonesLues?: boolean; /** Liste limitée aux zones les plus récentes : leur nombre (G7-023). */ zonesLimite?: number | null;
+  /** Carte de référence du découpage analytique ; absente, les zones ne se découpent pas. */
+  decoupage?: PropsDecoupage;
   /** R1-060 : lecture des zones en échec, et la relance. */
   zonesEchec?: boolean; onRelireZones?(): void;
+  /** Section ouverte par un lien. */
+  demande?: Cle | null; onDemandeSuivie?(): void;
 }) {
   // GDE-L12d r1 : zone, puis diagramme relu par sa route avant tout dialogue (absent ou hors droits : même avis).
   const situation = useSituationDiagrammeAdresse(p.diagrammeAdresse ?? null, p.zones, !!p.zonesLues, typeof p.zonesLimite === "number", !!p.zonesEchec);
@@ -202,14 +206,39 @@ export function Etudes(p: {
   const [texte, setTexte] = useState("");
   const [couche, setCouche] = useState("");
   const [enCours, setEnCours] = useState<string | null>(null);
-  const creation = useUnSeulEnvoi("geodata.zone");
-  const recalcul = useUnSeulEnvoi("geodata.zone-recalcul");
   /** Réponse d'un calcul, lue sous le bouton de la zone ou de l'analyse qui l'a demandé. */
   const [reponse, setReponse] = useState<({ id: string } & ReponseCalcul) | null>(null);
+  const creation = useUnSeulEnvoi("geodata.zone");
+  const recalcul = useUnSeulEnvoi("geodata.zone-recalcul");
   const chargerAnalyses = () => { api.analyses().then((a) => setAnalyses(a.analyses)).catch((e) => setErreur(message(e))); };
   useEffect(chargerAnalyses, []);
   useEffect(() => { if (!couche && p.couchesPolygones[0]) setCouche(p.couchesPolygones[0].id); }, [p.couchesPolygones, couche]);
   const mesure = mesureDuTrace(p.trace);
+  // Pliées à l'ouverture ; un lien, un outil de tracé ou un diagramme à ouvrir déplie la section qui les porte.
+  const [ouvertes, setOuvertes] = useState<ReadonlySet<Cle>>(new Set());
+  const basculer = (cle: Cle, ouverte: boolean) => setOuvertes((o) => {
+    if (o.has(cle) === ouverte) return o;
+    const suite = new Set(o);
+    if (ouverte) suite.add(cle); else suite.delete(cle);
+    return suite;
+  });
+  const pliage = { ouverte: (cle: Cle) => ouvertes.has(cle), basculer };
+  const racine = useRef<HTMLDivElement>(null);
+  const allerA = (cle: Cle) => {
+    basculer(cle, true);
+    requestAnimationFrame(() => {
+      const section = racine.current?.querySelector<HTMLElement>(`[data-gd-section-etudes="${cle}"]`);
+      section?.scrollIntoView({ block: "start" });
+      section?.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
+    });
+  };
+  useEffect(() => { if (p.demande) { allerA(p.demande); p.onDemandeSuivie?.(); } }, [p.demande]);
+  const trace = p.outil !== "navigation";
+  useEffect(() => { if (trace) basculer("outil", true); }, [trace]);
+  const decoupageDemande = !!p.decoupage?.demande;
+  useEffect(() => { if (decoupageDemande) basculer("zones", true); }, [decoupageDemande]);
+  const diagrammeAOuvrir = situation?.etat === "ouvrir";
+  useEffect(() => { if (diagrammeAOuvrir) basculer("zones", true); }, [diagrammeAOuvrir]);
   const enregistrer = async (nature: "zone" | "annotation", geometrie: unknown, provenance: "dessin" | "coordonnees") => {
     try {
       setErreur(null);
@@ -219,6 +248,7 @@ export function Etudes(p: {
       setNom(viderSiInchange(nom)); setTexte(viderSiInchange(texte));
       p.onAnnulerTrace();
       p.onZonesChangees();
+      basculer("zones", true);
     } catch (e) {
       const diag = e instanceof ErreurGeoData && Array.isArray(e.corps["diagnostics"]) ? ` ${(e.corps["diagnostics"] as { message: string }[]).map((d) => d.message).join(" ")}` : "";
       setErreur(`${message(e)}${diag}`);
@@ -231,6 +261,7 @@ export function Etudes(p: {
       if (!(await creation.lancer(corps, () => api.creerZoneCercle(corps.nom, forme)))) return;
       setNom(viderSiInchange(nom));
       p.onZonesChangees();
+      basculer("zones", true);
     } catch (e) {
       // Une réponse perdue ne dit pas si la zone existe : la liste est relue et la personne prévenue avant un nouvel essai.
       const incertain = !(e instanceof ErreurGeoData) || e.statut === 0 || e.statut >= 500;
@@ -238,17 +269,12 @@ export function Etudes(p: {
       setErreur(incertain ? "Aucune réponse du serveur : la zone a peut-être été créée. Vérifiez la liste avant de recommencer." : "Ce cercle ne peut pas être enregistré : vérifiez le centre, le rayon et l’écart.");
     }
   };
+  const nbZones = p.zones.filter((z) => z.nature === "zone").length;
+  const coucheAnalysee = p.couchesPolygones.find((c) => c.id === couche);
+  const aRecalculer = analyses.filter((a) => a.aRecalculer).length;
   const OUTILS: [OutilCarte, string][] = [["navigation", "Naviguer et sélectionner"], ["distance", "Mesurer une distance"], ["surface", "Mesurer une surface"], ["zone", "Dessiner une zone d'étude"], ["annotation", "Poser une annotation"]];
   return (
-    <div data-gd-etudes>
-      <fieldset className="gd-outils"><legend>Outil de la carte</legend>
-        {OUTILS.map(([o, l]) => <label key={o} className="gd-case"><input type="radio" name="gd-outil" checked={p.outil === o} onChange={() => p.onOutil(o)} data-gd-outil={o} />{l}</label>)}
-      </fieldset>
-      {p.outil !== "navigation" && <p className="gd-discret">{p.outil === "annotation" ? "Cliquez sur la carte pour poser l'annotation." : "Cliquez pour ajouter des sommets (au clavier, carte active : Espace au centre, Retour arrière retire le dernier) ; double-clic, Entrée ou « Terminer le tracé » pour finir ; Échap annule."}</p>}
-      {p.outil !== "navigation" && p.outil !== "annotation" && <div className="gd-actions"><button type="button" onClick={p.onTerminer} disabled={mesureTerminee(p.trace)} data-gd-terminer-trace>Terminer le tracé</button><button type="button" onClick={p.onAnnulerTrace} data-gd-annuler-trace>{mesureTerminee(p.trace) ? "Effacer la mesure" : "Annuler le tracé"}</button></div>}
-      {p.onTraceCoordonnees && p.outil !== "navigation" && <SaisieCoordonnees key={p.outil} outil={p.outil} onTrace={p.onTraceCoordonnees} />}
-      {p.onTampon && <TamponPonctuel centreCarte={p.centreCarte} tampon={p.tampon ?? null} onTampon={p.onTampon} />}
-      {mesure && <p role="status" className="gd-mesure" data-gd-mesure>{mesure}<br /><span className="gd-discret">{METHODE_MESURE_INDICATIVE}</span></p>}
+    <div data-gd-etudes ref={racine}>
       {p.tracePret && (p.tracePret.outil === "zone" || p.tracePret.outil === "annotation") && (
         <form className="gd-formulaire" onSubmit={(e) => {
           e.preventDefault();
@@ -261,50 +287,69 @@ export function Etudes(p: {
           <button type="submit" disabled={creation.enCours} data-gd-enregistrer-zone>Enregistrer</button><button type="button" onClick={p.onAnnulerTrace}>Abandonner</button>
         </form>
       )}
-      <ZoneParCoordonnees nom={nom} onNom={setNom} enCours={creation.enCours} centreCarte={p.centreCarte ?? null} onErreur={setErreur}
-        onPolygone={(g) => void enregistrer("zone", g, "coordonnees")} onCercle={(forme) => void creerCercle(forme)} />
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
       {p.diagrammeAdresse && situation && <DiagrammeAdresseAvis d={p.diagrammeAdresse} s={situation} onReessayer={p.onRelireZones}
-        voirEpoque={() => voirEpoque({ zoneId: p.diagrammeAdresse!.zoneId, reference: { id: p.diagrammeAdresse!.id, revision: p.diagrammeAdresse!.revision } })} />}
-      <h3>Zones et annotations</h3>
-      {p.zones.length === 0 && <p className="gd-etat">Aucune zone ni annotation.</p>}
-      {typeof p.zonesLimite === "number" && <p className="gd-etat" role="status" data-gd-zones-limite="">{`Seules les ${p.zonesLimite} zones et annotations les plus récentes sont affichées.`}</p>}
-      <ul className="gd-liste">
-        {p.zones.map((z) => (
-          <li key={z.id} className="gd-carte-couche" data-gd-zone={z.id}>
-            <strong translate="no">{z.nom}</strong>
-            <p className="gd-discret">{`${z.nature === "zone" ? "Zone d'étude" : "Annotation"} · ${z.provenance === "dessin" ? "dessinée" : z.provenance === "coordonnees" ? "par coordonnées" : "importée"}${cercleDeZone(z) ? ` · ${libelleCercle(cercleDeZone(z)!)}` : ""} · révision ${z.revision}${z.aireM2 ? ` · ${libelleSurface(z.aireM2)}` : ""}`}</p>
-            {z.texte && <p translate="no">{z.texte}</p>}
-            {z.nature === "zone" && <>
-              <PlanZone zone={z} />
-              <DiagrammeEtude zone={z} composition={p.composition} chargerAxonometrie={lireAxonometrieDiagramme}
-                revisionInitiale={p.diagrammeAdresse && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
-                  ? { id: p.diagrammeAdresse.id, revision: p.diagrammeAdresse.revision } : undefined}
-                epoqueInitiale={epoque?.zoneId === z.id ? epoque.reference : undefined} surFermeture={() => voirEpoque(null)}
-                retour={p.diagrammeAdresse?.retour && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
-                  ? retourDe(p.diagrammeAdresse) : undefined} />
-            </>}
-            <ActionsZone zone={z} decoupage={z.nature === "zone" ? p.decoupage : undefined} avis={<AvisCalcul enCours={enCours === z.id} reponse={reponse?.id === z.id ? reponse : null} />}>
-              <button type="button" onClick={() => p.onCentrer(z.geometrie)}>Centrer</button>
-              {z.nature === "zone" && p.onFiltrerZone && <button type="button" aria-pressed={p.zoneFiltre === z.id} title="Carte, table et synthèse limitées aux objets qui recoupent cette zone (Alt+Z)" aria-keyshortcuts="Alt+Z"
-                onClick={() => p.onFiltrerZone?.(p.zoneFiltre === z.id ? null : z.id)} data-gd-filtrer-zone={z.id}>{p.zoneFiltre === z.id ? "Retirer le filtre de zone" : "Filtrer par cette zone"}</button>}
-              {z.nature === "zone" && p.couchesPolygones.length > 0 && <button type="button" disabled={enCours === z.id} onClick={async () => {
-                setEnCours(z.id); setErreur(null); setReponse(null);
-                try { await api.analyser(z.id, couche); chargerAnalyses(); setReponse({ id: z.id, refus: null }); } catch (e) { setReponse({ id: z.id, refus: message(e) }); } finally { setEnCours(null); }
-              }} data-gd-analyser={z.id}>Analyser</button>}
-              <button type="button" onClick={async () => { try { await api.archiverZone(z.id); p.onZonesChangees(); } catch (e) { setErreur(message(e)); } }}>Archiver</button>
-            </ActionsZone>
-          </li>
-        ))}
-      </ul>
-      {p.couchesPolygones.length > 0 && <label className="gd-champ">Couche analysée<select value={couche} onChange={(e) => setCouche(e.target.value)}>{p.couchesPolygones.map((c) => <option key={c.id} value={c.id} translate="no">{c.titre}</option>)}</select></label>}
-      {p.couchesPolygones.length === 0 && <p className="gd-discret">Ajoutez une couche de polygones à la carte pour analyser une zone.</p>}
-      <h3>Analyses</h3>
-      {analyses.length === 0 && <p className="gd-etat">Aucune analyse.</p>}
-      {analyses.map((a) => <Analyse key={a.id} a={a} zones={p.zones} zonesLimitees={typeof p.zonesLimite === "number"} enCours={enCours === a.id} reponse={reponse?.id === a.id ? reponse : null} onRecalculer={async () => {
-        setEnCours(a.id); setReponse(null);
-        try { await recalcul.lancer(a.id, () => api.analyser(a.zoneId, a.coucheId)); chargerAnalyses(); setReponse({ id: a.id, refus: null }); } catch (e) { setReponse({ id: a.id, refus: message(e) }); } finally { setEnCours(null); }
-      }} />)}
+        voirEpoque={() => { basculer("zones", true); voirEpoque({ zoneId: p.diagrammeAdresse!.zoneId, reference: { id: p.diagrammeAdresse!.id, revision: p.diagrammeAdresse!.revision } }); }} />}
+      <SectionEtudes cle="outil" icone="ruler-measure" titre="Outil de la carte" pliage={pliage}
+        resume={<><span>{OUTILS.find(([o]) => o === p.outil)?.[1] ?? "Naviguer et sélectionner"}</span>{mesure && <> · {mesure}</>}</>}>
+        <fieldset className="gd-outils"><legend className="sr-only">Outil de la carte</legend>
+          {OUTILS.map(([o, l]) => <label key={o} className="gd-case"><input type="radio" name="gd-outil" checked={p.outil === o} onChange={() => p.onOutil(o)} data-gd-outil={o} />{l}</label>)}
+        </fieldset>
+        {p.outil !== "navigation" && <p className="gd-discret">{p.outil === "annotation" ? "Cliquez sur la carte pour poser l'annotation." : "Cliquez pour ajouter des sommets (au clavier, carte active : Espace au centre, Retour arrière retire le dernier) ; double-clic, Entrée ou « Terminer le tracé » pour finir ; Échap annule."}</p>}
+        {p.outil !== "navigation" && p.outil !== "annotation" && <div className="gd-actions"><button type="button" onClick={p.onTerminer} disabled={mesureTerminee(p.trace)} data-gd-terminer-trace>Terminer le tracé</button><button type="button" onClick={p.onAnnulerTrace} data-gd-annuler-trace>{mesureTerminee(p.trace) ? "Effacer la mesure" : "Annuler le tracé"}</button></div>}
+        {p.onTraceCoordonnees && p.outil !== "navigation" && <SaisieCoordonnees key={p.outil} outil={p.outil} onTrace={p.onTraceCoordonnees} />}
+        {mesure && <p role="status" className="gd-mesure" data-gd-mesure>{mesure}<br /><span className="gd-discret">{METHODE_MESURE_INDICATIVE}</span></p>}
+      </SectionEtudes>
+      {p.onTampon && <TamponPonctuel centreCarte={p.centreCarte} tampon={p.tampon ?? null} onTampon={p.onTampon} pliage={pliage} />}
+      <ZoneParCoordonnees nom={nom} onNom={setNom} enCours={creation.enCours} centreCarte={p.centreCarte ?? null} onErreur={setErreur} pliage={pliage}
+        onPolygone={(g) => void enregistrer("zone", g, "coordonnees")} onCercle={(forme) => void creerCercle(forme)} />
+      <SectionEtudes cle="zones" icone="map-2" titre="Zones et annotations" pliage={pliage}
+        resume={p.zones.length === 0 ? "Aucune zone ni annotation." : <>{nbZones > 0 && <span>{accord(nbZones, "zone d'étude", "zones d'étude")}</span>}{nbZones > 0 && nbZones < p.zones.length && " · "}
+          {nbZones < p.zones.length && <span>{accord(p.zones.length - nbZones, "annotation", "annotations")}</span>}</>}>
+        {p.zones.length === 0 && <p className="gd-discret">Tracez une zone sur la carte, ou saisissez ses coordonnées.</p>}
+        {typeof p.zonesLimite === "number" && <p className="gd-etat" role="status" data-gd-zones-limite="">{`Seules les ${p.zonesLimite} zones et annotations les plus récentes sont affichées.`}</p>}
+        <ul className="gd-liste">
+          {p.zones.map((z) => (
+            <li key={z.id} className="gd-carte-couche" data-gd-zone={z.id}>
+              <strong translate="no">{z.nom}</strong>
+              <p className="gd-discret">{`${z.nature === "zone" ? "Zone d'étude" : "Annotation"} · ${z.provenance === "dessin" ? "dessinée" : z.provenance === "coordonnees" ? "par coordonnées" : "importée"}${cercleDeZone(z) ? ` · ${libelleCercle(cercleDeZone(z)!)}` : ""} · révision ${z.revision}${z.aireM2 ? ` · ${libelleSurface(z.aireM2)}` : ""}`}</p>
+              {z.texte && <p translate="no">{z.texte}</p>}
+              {z.nature === "zone" && <>
+                <PlanZone zone={z} />
+                <DiagrammeEtude zone={z} composition={p.composition} chargerAxonometrie={lireAxonometrieDiagramme}
+                  revisionInitiale={p.diagrammeAdresse && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
+                    ? { id: p.diagrammeAdresse.id, revision: p.diagrammeAdresse.revision } : undefined}
+                  epoqueInitiale={epoque?.zoneId === z.id ? epoque.reference : undefined} surFermeture={() => voirEpoque(null)}
+                  retour={p.diagrammeAdresse?.retour && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
+                    ? retourDe(p.diagrammeAdresse) : undefined} />
+              </>}
+              <ActionsZone zone={z} decoupage={z.nature === "zone" ? p.decoupage : undefined} avis={<AvisCalcul enCours={enCours === z.id} reponse={reponse?.id === z.id ? reponse : null} onVoir={() => allerA("analyses")} />}>
+                <button type="button" onClick={() => p.onCentrer(z.geometrie)}>Centrer</button>
+                {z.nature === "zone" && p.onFiltrerZone && <button type="button" aria-pressed={p.zoneFiltre === z.id} title="Carte, table et synthèse limitées aux objets qui recoupent cette zone (Alt+Z)" aria-keyshortcuts="Alt+Z"
+                  onClick={() => p.onFiltrerZone?.(p.zoneFiltre === z.id ? null : z.id)} data-gd-filtrer-zone={z.id}>{p.zoneFiltre === z.id ? "Retirer le filtre de zone" : "Filtrer par cette zone"}</button>}
+                {z.nature === "zone" && p.couchesPolygones.length > 0 && <button type="button" disabled={enCours === z.id} onClick={async () => {
+                  setEnCours(z.id); setErreur(null); setReponse(null);
+                  try { await api.analyser(z.id, couche); chargerAnalyses(); setReponse({ id: z.id, refus: null }); } catch (e) { setReponse({ id: z.id, refus: message(e) }); } finally { setEnCours(null); }
+                }} data-gd-analyser={z.id}>Analyser</button>}
+                <button type="button" onClick={async () => { try { await api.archiverZone(z.id); p.onZonesChangees(); } catch (e) { setErreur(message(e)); } }}>Archiver</button>
+              </ActionsZone>
+            </li>
+          ))}
+        </ul>
+      </SectionEtudes>
+      <SectionEtudes cle="couche" icone="stack-2" titre="Couche analysée" pliage={pliage}
+        resume={coucheAnalysee ? <span translate="no">{coucheAnalysee.titre}</span> : "Aucune couche de polygones sur la carte"}>
+        {p.couchesPolygones.length > 0 && <label className="gd-champ">Couche analysée<select value={couche} onChange={(e) => setCouche(e.target.value)}>{p.couchesPolygones.map((c) => <option key={c.id} value={c.id} translate="no">{c.titre}</option>)}</select></label>}
+        {p.couchesPolygones.length === 0 && <p className="gd-discret">Ajoutez une couche de polygones à la carte pour analyser une zone.</p>}
+      </SectionEtudes>
+      <SectionEtudes cle="analyses" icone="chart-bar" titre="Analyses" pliage={pliage}
+        resume={analyses.length === 0 ? "Aucune analyse." : <>{accord(analyses.length, "analyse", "analyses")}{aRecalculer > 0 && <> · <span>{`${aRecalculer} à recalculer`}</span></>}</>}>
+        {analyses.length === 0 && <p className="gd-discret">Une zone d'étude s'analyse depuis « Zones et annotations ».</p>}
+        {analyses.map((a) => <Analyse key={a.id} a={a} zones={p.zones} zonesLimitees={typeof p.zonesLimite === "number"} enCours={enCours === a.id} reponse={reponse?.id === a.id ? reponse : null} onRecalculer={async () => {
+          setEnCours(a.id); setReponse(null);
+          try { await recalcul.lancer(a.id, () => api.analyser(a.zoneId, a.coucheId)); chargerAnalyses(); setReponse({ id: a.id, refus: null }); } catch (e) { setReponse({ id: a.id, refus: message(e) }); } finally { setEnCours(null); }
+        }} />)}
+      </SectionEtudes>
     </div>
   );
 }
@@ -351,11 +396,11 @@ function DiagrammeAdresseAvis({ d, s, onReessayer, voirEpoque }: { d: DiagrammeO
 interface ReponseCalcul { readonly refus: string | null }
 
 /** Attente puis réponse d'un calcul, sous le bouton qui l'a demandé : au téléphone, le haut du panneau est hors de l'écran. */
-function AvisCalcul({ enCours, reponse }: { enCours: boolean; reponse: ReponseCalcul | null }) {
+function AvisCalcul({ enCours, reponse, onVoir }: { enCours: boolean; reponse: ReponseCalcul | null; onVoir?(): void }) {
   if (enCours) return <p role="status" data-gd-calcul="en-cours">Calcul en cours…</p>;
   if (!reponse) return null;
   return reponse.refus ? <p role="alert" className="gd-alerte" data-gd-calcul="refus">{reponse.refus}</p>
-    : <p role="status" data-gd-calcul="fait">Nouveau résultat ajouté en tête des analyses.</p>;
+    : <p role="status" data-gd-calcul="fait"><span>Nouveau résultat ajouté en tête des analyses.</span>{onVoir && <> <button type="button" onClick={onVoir}>Voir les analyses</button></>}</p>;
 }
 
 function Analyse({ a, zones, zonesLimitees, enCours, reponse, onRecalculer }: { a: AnalyseRecue; zones: ZoneRecue[]; zonesLimitees: boolean; enCours: boolean; reponse: ReponseCalcul | null; onRecalculer(): void }) {
