@@ -378,6 +378,8 @@ describe("comparaison de versions", () => {
     ];
     const champs = new Set(["autres", "genre", "ajoutes", "supprimes", "modifies"]);
     expect(filtrer({ autres }, [], { champs })).toEqual({ autres: [{ ...autres[0], modifies: ["phase", NOM_MASQUE] }, autres[1]] });
+    // Une clé inattendue ne sort pas, comme pour les autres genres.
+    expect(filtrer({ autres: [{ ...autres[0], note: "Lot 123456" }] }, [], { champs })).toEqual({ autres: [{ ...autres[0], modifies: ["phase", NOM_MASQUE] }] });
   });
 });
 

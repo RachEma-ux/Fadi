@@ -17,7 +17,7 @@ import { creerCiel, creerReflets, preparerReflet, type Reflets } from "./ciel-re
 import { NOMBRES, nombreEcran } from "../../../lib/i18n";
 import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
 import { suivreAllegement, type Allegement } from "../../../lib/moteur-3d/allegement";
-import { libererZonesLointaines, OCTETS_ZONES_MAX, ordonnerZones, regrouperObjets, zonerEnfants } from "../../../lib/moteur-3d/niveaux-de-detail";
+import { libererZonesLointaines, OCTETS_ZONES_MAX, ordonnerZones, regrouperObjets, zonerScene } from "../../../lib/moteur-3d/niveaux-de-detail";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
@@ -580,7 +580,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           return cadresLeves.get(cle)!;
         };
         // Une fois la scène entière lue (étiquettes, cadrage) : elle ne se dessine plus que par zones visibles (PLA-302).
-        zonerEnfants(gltf.scene, anime);
+        zonerScene(gltf.scene, anime);
         gltf.scene.updateMatrixWorld(true);
         // Sans simplificateur, la scène reste exacte.
         void suivreAllegement(gltf.scene).then((x) => (fini ? x?.liberer() : (allegement = x)), () => undefined);

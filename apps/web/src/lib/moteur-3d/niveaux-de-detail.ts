@@ -124,10 +124,10 @@ export function regrouperObjets(racine: THREE.Object3D, mobile: (o: THREE.Object
     if (!regroupable(o)) return;
     const sommets = o.geometry.getAttribute("position").count;
     if (sommets > SOMMETS_REPETES_MAX && usages.get(o.geometry)! > 1) return;
-    octets += sommets * 4 * Object.keys(o.geometry.attributes).reduce((n, nom) => n + ATTRIBUTS[nom]!, 0);
-    if (octets > OCTETS_LOTS_MAX) return;
     const sous = porteur(o);
     if (sous === o) return;
+    octets += sommets * 4 * Object.keys(o.geometry.attributes).reduce((n, nom) => n + ATTRIBUTS[nom]!, 0);
+    if (octets > OCTETS_LOTS_MAX) return;
     const cle = `${sous.id}|${o.material.uuid}|${Object.keys(o.geometry.attributes).sort().join()}|${o.castShadow}|${o.receiveShadow}|${o.renderOrder}`, lot = lots.get(cle);
     if (lot) lot.objets.push(o);
     else lots.set(cle, { sous, objets: [o] });
@@ -292,6 +292,17 @@ export function decouperEnZones(o: THREE.Object3D, parZone = ELEMENTS_PAR_ZONE):
     zone.onBeforeShadow = (moteur, _objet, _camera, _ombre, dessinee) => noterDessin(moteur, dessinee);
     return zone;
   });
+}
+
+/**
+ * Découpe les objets d'une scène, et ceux de chaque nœud `mobile`, que l'hôte déplacera ou cachera : le nœud reste, ses enfants
+ * deviennent des zones. À appeler après `regrouperObjets`, avec la même règle.
+ */
+export function zonerScene(racine: THREE.Object3D, mobile: (o: THREE.Object3D) => boolean): void {
+  const mobiles: THREE.Object3D[] = [];
+  racine.traverse((o) => void (o !== racine && mobile(o) && mobiles.push(o)));
+  zonerEnfants(racine, mobile);
+  for (const m of mobiles) zonerEnfants(m, mobile);
 }
 
 /** Remplace, à leur place, les grands enfants d'un groupe par leurs zones. `garder` : enfants que l'hôte suit lui-même. */

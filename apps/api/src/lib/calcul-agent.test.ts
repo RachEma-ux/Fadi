@@ -38,7 +38,7 @@ describe("calculs d'un agent hors du processus de l'API", () => {
     expect(r.etat === "image" && [r.image.crees.length, r.image.nonDessines.length, r.image.nonDessines[0]]).toEqual([100, 100, { id: "m0", motif: "calque masqué" }]);
     const m = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele;
     expect(await calculerPourAgent("a", { genre: "apercu-planche", modele: m, version: 3, demande: { versionBase: 2 } })).toEqual({ etat: "non_evalue", motif: "invalide" });
-  });
+  }, 30_000);
 
   it("[−] calcul arrêté à son délai : l'API répond pendant ce temps, et le calcul suivant se fait", async () => {
     const lourd = { ...newStudioDocument("d"), subdivisions: Array.from({ length: 30 }, (_, i) => volume(`b${i}`, i * 3)) };

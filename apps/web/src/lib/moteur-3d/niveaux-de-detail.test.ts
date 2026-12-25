@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { comparerOpaques, decouperEnZones, libererZonesLointaines, objetTouche, regrouperObjets, reunirTraits, zonerEnfants } from "./niveaux-de-detail";
+import { comparerOpaques, decouperEnZones, libererZonesLointaines, objetTouche, regrouperObjets, reunirTraits, zonerEnfants, zonerScene } from "./niveaux-de-detail";
 
 /** Tirage reproductible (mulberry32). */
 const tirage = (graine: number) => () => {
@@ -277,4 +277,28 @@ describe("mémoire de la carte graphique", () => {
     expect(libererZonesLointaines(moteur, 0)).toBe(10_800);
     expect(parties.sort()).toEqual([1, 2, 3, 4, 6, 7, 8, 9]);
   });
+});
+
+it("[+] un nœud mobile garde sa place et ses objets, qui se dessinent par zones comme ceux d'une scène fixe", () => {
+  const monter = (mobile: (o: THREE.Object3D) => boolean) => {
+    const racine = new THREE.Group(), etage = new THREE.Group(), matiere = new THREE.MeshStandardMaterial();
+    etage.name = "étage";
+    for (let i = 0; i < 200; i++) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 16), matiere);
+      m.position.set((i % 20) * 5, 0, Math.floor(i / 20) * 5);
+      etage.add(m);
+    }
+    racine.add(etage);
+    racine.updateMatrixWorld(true);
+    regrouperObjets(racine, mobile);
+    zonerScene(racine, mobile);
+    return { racine, etage };
+  };
+  const fixe = monter(() => false), anime = monter((o) => o.name === "étage");
+  expect(fixe.racine.children.length).toBeGreaterThan(5);
+  expect(anime.etage.parent).toBe(anime.racine);
+  expect(anime.racine.children).toEqual([anime.etage]);
+  // Les nœuds vidés par le regroupement ne comptent pas.
+  const zones = (g: THREE.Object3D) => g.children.filter((o) => (o as THREE.Mesh).isMesh).length;
+  expect(zones(anime.etage)).toBe(zones(fixe.racine));
 });
