@@ -20,7 +20,7 @@ import { AvanceeLumiere } from "./lumiere-pieces";
 import { SectionPliable } from "./section-pliable";
 import type { AudiencePublication } from "@parcours/sandbox-planche-model";
 import type { PresentationPubliee } from "./presentations-client";
-import { NOMBRES } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 
 export type SortiePublication = "lien" | "fichier";
 
@@ -56,8 +56,10 @@ function Bouton({ id, executer, disponibilite, principal, libre, ligne }: { id: 
   );
 }
 
-const date = (iso: string) => new Date(iso).toLocaleString(undefined, { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-const jour = (j: string) => new Date(`${j}T12:00:00Z`).toLocaleDateString(undefined, { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", year: "numeric" });
+/** Dates dans la langue de Fadi, à l'heure suisse. */
+export const dateHeure = (iso: string) => new Date(iso).toLocaleString(LOCALE, { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+/** Jour seul, d'un jour « AAAA-MM-JJ » ou d'un instant. */
+export const jour = (j: string) => new Date(j.length === 10 ? `${j}T12:00:00Z` : j).toLocaleDateString(LOCALE, { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", year: "numeric" });
 
 export function PanneauPublication({
   resume,
@@ -139,12 +141,12 @@ export function PanneauPublication({
   const n = (x: number) => x.toLocaleString(NOMBRES);
   const etat = (p: PresentationPubliee) =>
     p.revoqueLe
-      ? t("planche.publication.etat.revoquee", { date: date(p.creeLe), revoque: date(p.revoqueLe).split(" ")[0] ?? "" })
+      ? t("planche.publication.etat.revoquee", { date: dateHeure(p.creeLe), revoque: jour(p.revoqueLe) })
       : p.echeance && p.echeance < aujourdhui
-        ? t("planche.publication.etat.echue", { date: date(p.creeLe), echeance: jour(p.echeance) })
+        ? t("planche.publication.etat.echue", { date: dateHeure(p.creeLe), echeance: jour(p.echeance) })
         : p.echeance
-          ? t("planche.publication.etat.jusqua", { date: date(p.creeLe), echeance: jour(p.echeance) })
-          : t("planche.publication.etat.active", { date: date(p.creeLe) });
+          ? t("planche.publication.etat.jusqua", { date: dateHeure(p.creeLe), echeance: jour(p.echeance) })
+          : t("planche.publication.etat.active", { date: dateHeure(p.creeLe) });
   const active = (p: PresentationPubliee) => p.revoqueLe === null && (p.echeance === null || p.echeance >= aujourdhui);
   const actives = publiees.filter(active).length;
   const sansOrganisation = organisations === 0;
