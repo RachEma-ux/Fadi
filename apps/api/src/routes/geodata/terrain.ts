@@ -10,7 +10,7 @@
  */
 import { Router, type NextFunction, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
-import { LIMITES_FOND_MONDIAL, motifEchecExport, PRODUITS_TERRAIN, zoomMinimalTuiles, type EnveloppeSiteGeoData, type ProduitTerrain } from "@parcours/geodata-model";
+import { LIMITES_FOND_MONDIAL, lireDemandeSurface, motifEchecExport, PRODUITS_TERRAIN, zoomMinimalTuiles, type EnveloppeSiteGeoData, type ProduitTerrain } from "@parcours/geodata-model";
 import { lireVisibilite } from "../../lib/geodata/visibilite.js";
 import { pool } from "../../db/client.js";
 import { capacites, erreur, espacePersonnel, journal, porteEncore, rolesDe } from "../../lib/geodata/acces.js";
@@ -27,6 +27,7 @@ import {
   tuileCourbesDistante, tuileTerrain, type SourceTerrain, type StyleTuile,
   type Autorisation,
 } from "../../lib/geodata/terrain/services.js";
+import { surfaceTerrain } from "../../lib/geodata/terrain/surface.js";
 import { equidistanceDistante, equidistancesDistantes } from "../../lib/geodata/terrain/fond-mondial.js";
 import { demanderExport, equidistanceAdmise, baseCourbes, exportDuDemandeur, exportsDuDemandeur } from "../../lib/geodata/terrain/exports.js";
 import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.js";
@@ -48,7 +49,7 @@ const service = (f: (req: Request, res: Response) => Promise<unknown>) => async 
   try {
     await f(req, res);
   } catch (e) {
-    if (e instanceof ServiceRefuse) return erreur(res, e.statut, e.code, e.message);
+    if (e instanceof ServiceRefuse) return erreur(res, e.statut, e.code, e.message, e.details);
     next(e);
   }
 };
@@ -177,6 +178,24 @@ terrainRouter.post("/terrain/visibilite", calculsVisibilite, service(async (req,
   res.once("close", () => controle.abort());
   const lecture = await lireVisibilite(pool, stockageSiConfigure(), req.body, controle.signal);
   if (!controle.signal.aborted) res.json(lecture);
+}));
+
+/** Lecture de surface bornée par compte : chaque appel relit le fichier d'altitude et les droits. */
+const lecturesSurface = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `terrain-surface:${req.user?.id ?? ""}`,
+  message: { error: "too_many_requests", message: "Trop de lectures de relief : réessayez dans une minute." },
+});
+
+/** SRC-4e : surface de la version imposée, cellules natives, reçu attesté (contrat `geodata-model/terrain/surface.ts`). */
+terrainRouter.post("/terrain/surface", lecturesSurface, service(async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const demande = lireDemandeSurface(req.body);
+  if (!demande.ok) throw new ServiceRefuse(400, "invalid_input", demande.motif);
+  res.json(await surfaceTerrain(pool, stockageSiConfigure(), demande.valeur));
 }));
 
 terrainRouter.post("/terrain/profil", service(async (req, res) => {

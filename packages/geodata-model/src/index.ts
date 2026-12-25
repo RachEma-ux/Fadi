@@ -42,6 +42,7 @@ export * from "./terrain/priorite.js";
 export * from "./contexte-point.js";
 export * from "./terrain/services.js";
 export * from "./terrain/distant.js";
+export * from "./terrain/surface.js";
 export * from "./emplacements.js";
 export * from "./colorgram/index.js";
 export * from "./site-prive.js";
