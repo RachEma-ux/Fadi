@@ -1,6 +1,7 @@
+import { originalColorgramPalette, type PaletteV1 } from "@parcours/geodata-model";
 import { describe, expect, it } from "vitest";
 import {
-  indexPasPourInstant, affichageChamp, animationPermise, bornesValeurs, coinsGrille, etapeBornee, grilleDuPas, imageGrille, libelleEchantillon, LIBELLES_MOTIF_RECIT,
+  fondRampe, RAMPE_NATIVE, rampeDuChamp, indexPasPourInstant, affichageChamp, animationPermise, bornesValeurs, coinsGrille, etapeBornee, grilleDuPas, imageGrille, libelleEchantillon, LIBELLES_MOTIF_RECIT,
   LIBELLES_NIVEAU, lireCoordonnee, projetableSurCarte,
 } from "./champs-ops";
 import type { GrilleServie, PasServi } from "./client";
@@ -34,6 +35,22 @@ describe("champs et récits (SU-6c) : logique du volet", () => {
     expect(img.rgba[11]).toBe(200);
     // La valeur 0 est une vraie valeur (colorée), distincte de la lacune.
     expect(Array.from(img.rgba.slice(8, 11))).toEqual([247, 244, 214]);
+  });
+
+  it("GWS-520 : la palette appliquée colore la grille du clair au foncé ; palette d'origine ou trop peu contrastée : rampe native", () => {
+    const pal = (...hex: string[]): PaletteV1 => ({ ...originalColorgramPalette(), colors: hex.map((h, i) => ({ id: `c${i}`, hex: h as never, locked: false })), bindings: { ground: "c0", vegetation: null, roads: null, buildings: null, studyBoundary: null, water: null } });
+    expect(rampeDuChamp(null).origine).toBe("native");
+    expect(rampeDuChamp(originalColorgramPalette())).toEqual({ rampe: RAMPE_NATIVE, origine: "native" });
+    expect(rampeDuChamp(pal("#808080", "#888888"))).toEqual({ rampe: RAMPE_NATIVE, origine: "trop-proche" });
+    const r = rampeDuChamp(pal("#101040", "#FFF0D0", "#C06030", "#C06030"));
+    expect(r).toEqual({ origine: "colorgram", rampe: [[255, 240, 208], [192, 96, 48], [16, 16, 64]] });
+    const img = affichageChamp({ niveau: "E1", crs: "EPSG:4326", pas: [{ instant: "2026-01-01T00:00:00Z", grille: g([0, 10, null, 20]) }] }, 0, r.rampe)!.image!;
+    expect(Array.from(img.rgba.slice(8, 16))).toEqual([255, 240, 208, 200, 192, 96, 48, 200]);
+    expect(Array.from(img.rgba.slice(4, 8))).toEqual([16, 16, 64, 200]);
+    expect(img.rgba[3]).toBe(0);
+    expect(fondRampe(r.rampe)).toBe("linear-gradient(90deg,rgb(255 240 208),rgb(192 96 48),rgb(16 16 64))");
+    // E0 : aucune valeur, donc aucune couleur, quelle que soit la palette.
+    expect(affichageChamp({ niveau: "E0", crs: "EPSG:4326", pas: [{ instant: "2026-01-01T00:00:00Z", grille: g(null) }] }, 0, r.rampe)?.image).toBeNull();
   });
 
   it("bornes communes à tous les pas ; aucune valeur → aucune légende", () => {

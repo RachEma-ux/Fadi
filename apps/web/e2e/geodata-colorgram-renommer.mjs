@@ -1,7 +1,7 @@
 // GWS-533 · Colorgram : renommer une palette privée (visa du coordinateur, 25.12.2026). Panneau réel monté seul, palettes
 // SYNTHÉTIQUES de la recette. Contrôlé FR/EN à 1 280 et 390 px : « Supprimer » en tête de la carte, jamais sous un bouton
 // du renommage ; double appui sur « Enregistrer le nom » puis sur « Annuler » : la palette reste ; le focus revient sur
-// « Renommer » ; Échap referme ; cibles de 44 px.
+// « Renommer » ; Échap referme ; cibles de 44 px. GWS-534 : étoile de favori sur une palette privée.
 //   CHROMIUM_PATH=/opt/pw-browsers/chromium OUT=/tmp/gws533 node apps/web/e2e/geodata-colorgram-renommer.mjs
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -24,14 +24,16 @@ const { outputFiles } = await build({
     import { demarrerTraductionDom } from "./lib/i18n/dom";
     import en from "./lib/i18n/en.json";
     if (LANGUE === "en") demarrerTraductionDom(new Traducteur(en));
-    const defaults = { ground: "#F3F4F1", vegetation: "#D4DACE", roads: "#FFFFFF", buildings: "#E6E6E6", studyBoundary: "#3A3F45" };
-    const pal = (a, b) => ({ schemaVersion: 1, colors: [{ id: "a", hex: a, locked: false }, { id: "b", hex: b, locked: false }], bindings: { ground: "a", vegetation: null, roads: "b", buildings: null, studyBoundary: null }, mood: "Auto" });
+    const defaults = { ground: "#F3F4F1", vegetation: "#D4DACE", roads: "#FFFFFF", buildings: "#E6E6E6", studyBoundary: "#3A3F45", water: "#B5D3D6" };
+    const pal = (a, b) => ({ schemaVersion: 1, colors: [{ id: "a", hex: a, locked: false }, { id: "b", hex: b, locked: false }], bindings: { ground: "a", vegetation: null, roads: "b", buildings: null, studyBoundary: null, water: null }, mood: "Auto" });
     window.suppressions = [];
+    window.favoris = [];
     function App() {
+      const [fav, setFav] = useState([]);
       const [perso, setPerso] = useState([{ id: "p1", name: "Quartier ocre", palette: pal("#C9A46B", "#5B6B4E") }, { id: "p2", name: "Front de mer", palette: pal("#3F7FA6", "#E8E2D0") }]);
       return <div className="geodata-page"><div className="gd-corps"><ColorgramPanel id="cg" session={{ draft: pal("#112233", "#445566"), applied: pal("#112233", "#445566"), history: [], cursor: 0 }}
-        moods={["Auto"]} moodParameters={() => undefined} random={Math.random} catalog={[]} personal={perso} favorites={[]} defaults={defaults}
-        shades={() => []} onEdit={() => {}} onHistory={() => {}} onApply={() => {}} onSavePalette={() => {}} onFavorite={() => {}} onClose={() => {}}
+        moods={["Auto"]} moodParameters={() => undefined} random={Math.random} catalog={[]} personal={perso} favorites={[]} personalFavorites={fav} defaults={defaults}
+        shades={() => []} onEdit={() => {}} onHistory={() => {}} onApply={() => {}} onSavePalette={() => {}} onFavorite={(id, on, prive) => { window.favoris.push([id, on, prive]); setFav((l) => on ? [...l, id] : l.filter((x) => x !== id)); }} onClose={() => {}}
         onDeletePalette={(id) => { window.suppressions.push(id); setPerso((l) => l.filter((p) => p.id !== id)); }}
         onRenamePalette={async (id, name) => { await new Promise((r) => setTimeout(r, 150)); setPerso((l) => l.map((p) => p.id === id ? { ...p, name } : p)); }} /></div></div>;
     }
@@ -84,6 +86,18 @@ try {
     assert.equal(await form.count(), 0);
     assert.deepEqual(await noms(), ["Quartier ocre, variante", "Front de mer"], "double appui sur Annuler : la palette reste");
     assert.deepEqual(await page.evaluate(() => window.suppressions), []);
+    // GWS-534 : l'étoile d'une palette privée la met en favori et en tête de « Mes palettes ».
+    const etoile = page.locator("[data-gd-colorgram-favori='p2']");
+    const boite = await etoile.boundingBox();
+    assert.ok(boite.height >= 44 && boite.width >= 44, "étoile de 44 px");
+    assert.equal(await etoile.getAttribute("aria-pressed"), "false");
+    await etoile.click();
+    await page.locator("[data-gd-colorgram-favori='p2'][aria-pressed=true]").waitFor();
+    assert.deepEqual(await page.evaluate(() => window.favoris), [["p2", true, true]]);
+    assert.deepEqual(await noms(), ["Front de mer", "Quartier ocre, variante"], "favori en tête");
+    await panneau.screenshot({ path: `${OUT}/GWS-534-${l}-${w}-favori.png` });
+    await etoile.click();
+    assert.deepEqual(await page.evaluate(() => window.favoris.at(-1)), ["p2", false, true]);
     // Échap referme sans renommer.
     await page.locator("[data-gd-colorgram-renommer-ouvrir='p1']").click();
     await form.locator("input").press("Escape");

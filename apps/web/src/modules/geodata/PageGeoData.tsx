@@ -1837,7 +1837,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
                 moteur.current?.allerA({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE });
               }}
               onAffichage={surAffichageSite} onGarde={surGardeSite} onAnnonce={setAnnonce} />}
-            {volet === "champs" && <PanneauChamps onAfficher={surAffichageChamp} onVue={surVueRecit} />}
+            {volet === "champs" && <PanneauChamps palette={(sessionColorgram?.applied as PaletteV1 | undefined) ?? null} onAfficher={surAffichageChamp} onVue={surVueRecit} />}
             {volet === "site" && <VoletSite site={site} rayonM={RAYON_SITE_M} onLire={lireSite} onCopierReference={copierReferenceSite} />}
             {volet === "export" && <Export key={`${carte?.id}:${carte?.revision}:${etat.etat}`}
               composition={composition} zone={zoneActive} carte={carte} fond={fondTrouve} couches={couchesConnues} enregistree={etat.etat === "enregistree"} analyses={analysesIds} onExporter={exporter} />}

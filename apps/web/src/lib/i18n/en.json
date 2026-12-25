@@ -20936,5 +20936,8 @@
 "Palette renommée.": "Palette renamed.",
 "Une autre de vos palettes porte déjà ce nom : choisissez-en un autre.": "Another of your palettes already has this name: choose a different one.",
 "Palette introuvable : la liste a été rechargée.": "Palette not found: the list has been reloaded.",
-"Éditer": "Edit"
+"Éditer": "Edit",
+"Couleurs de la palette Colorgram appliquée, du clair au foncé.": "Colours of the applied Colorgram palette, from light to dark.",
+"Palette Colorgram trop peu contrastée pour un champ : couleurs natives.": "Colorgram palette has too little contrast for a field: native colours.",
+"Favoris de la bibliothèque": "Library favourites"
 }

@@ -6,7 +6,7 @@
  * évaluée », jamais zéro. La carte n'affiche une grille que si son repère est géographique (EPSG:4326 / CRS84) : aucune
  * conversion implicite d'un repère projeté vers WGS 84 (repères tagués, jamais mélangés).
  */
-import { capacitesRendu, type MotifRecit, type NiveauScientifique } from "@parcours/geodata-model";
+import { capacitesRendu, estPaletteOrigine, type MotifRecit, type NiveauScientifique, type PaletteV1 } from "@parcours/geodata-model";
 import type { EchantillonRecu, GrilleServie, PasServi } from "./client";
 
 /** Libellés des niveaux (français source, traduits par le dictionnaire). */
@@ -66,19 +66,43 @@ export function bornesValeurs(pas: readonly PasServi[]): { min: number; max: num
   return min === Infinity ? null : { min, max };
 }
 
-/** Rampe séquentielle (clair → foncé) : une couleur d'interface, pas une donnée. */
-const RAMPE: readonly (readonly [number, number, number])[] = [[247, 244, 214], [94, 168, 160], [32, 64, 120]];
-export function couleurRampe(t: number): readonly [number, number, number] {
-  const u = Math.min(1, Math.max(0, Number.isFinite(t) ? t : 0)) * (RAMPE.length - 1);
-  const i = Math.min(Math.floor(u), RAMPE.length - 2), f = u - i, a = RAMPE[i]!, b = RAMPE[i + 1]!;
+/** Arrêts d'une rampe séquentielle, du clair au foncé. */
+export type Rampe = readonly (readonly [number, number, number])[];
+/** Rampe native (clair → foncé) : une couleur d'interface, pas une donnée. */
+export const RAMPE_NATIVE: Rampe = [[247, 244, 214], [94, 168, 160], [32, 64, 120]];
+export function couleurRampe(t: number, rampe: Rampe = RAMPE_NATIVE): readonly [number, number, number] {
+  const u = Math.min(1, Math.max(0, Number.isFinite(t) ? t : 0)) * (rampe.length - 1);
+  const i = Math.min(Math.floor(u), rampe.length - 2), f = u - i, a = rampe[i]!, b = rampe[i + 1]!;
   return [0, 1, 2].map((k) => Math.round(a[k]! + (b[k]! - a[k]!) * f)) as unknown as readonly [number, number, number];
 }
+
+/** Clarté relative (WCAG) d'une couleur sRGB. */
+const clarte = (c: readonly [number, number, number]): number => {
+  const [r, v, b] = c.map((x) => { const s = x / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * v + 0.0722 * b;
+};
+export type RampeChamp = { readonly rampe: Rampe; readonly origine: "native" | "colorgram" | "trop-proche" };
+/**
+ * GWS-520 : rampe d'un champ, tirée de la palette Colorgram **appliquée** à la carte. Ses couleurs sont rangées du clair au
+ * foncé, pour qu'une valeur plus forte soit toujours plus foncée. Palette d'origine : rampe native. Couleurs trop proches
+ * (contraste de moins de 3:1 entre la plus claire et la plus foncée) : rampe native aussi, et le volet le dit.
+ */
+export function rampeDuChamp(applique: PaletteV1 | null): RampeChamp {
+  if (!applique || estPaletteOrigine(applique)) return { rampe: RAMPE_NATIVE, origine: "native" };
+  const uniques = [...new Set(applique.colors.map((c) => c.hex.toUpperCase()))];
+  const rampe = uniques.map((h) => [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16)) as unknown as readonly [number, number, number])
+    .sort((a, b) => clarte(b) - clarte(a));
+  if ((clarte(rampe[0]!) + 0.05) / (clarte(rampe[rampe.length - 1]!) + 0.05) < 3) return { rampe: RAMPE_NATIVE, origine: "trop-proche" };
+  return { rampe, origine: "colorgram" };
+}
+/** Fond de la légende : exactement les arrêts de la rampe posée sur la carte. */
+export const fondRampe = (rampe: Rampe): string => `linear-gradient(90deg,${rampe.map((c) => `rgb(${c.join(" ")})`).join(",")})`;
 
 /**
  * Image RGBA de la grille, ligne 0 au nord (les lignes de la grille vont du sud au nord). Cellule sans valeur, masquée ou
  * non finie : transparente, jamais colorée comme un zéro. Null si la grille ne porte aucune valeur (niveau E0).
  */
-export function imageGrille(g: GrilleServie, bornes: { min: number; max: number }): { largeur: number; hauteur: number; rgba: Uint8ClampedArray } | null {
+export function imageGrille(g: GrilleServie, bornes: { min: number; max: number }, rampe: Rampe = RAMPE_NATIVE): { largeur: number; hauteur: number; rgba: Uint8ClampedArray } | null {
   if (g.values === null || g.values.length !== g.width * g.height) return null;
   const rgba = new Uint8ClampedArray(g.width * g.height * 4);
   const etendue = bornes.max - bornes.min;
@@ -87,7 +111,7 @@ export function imageGrille(g: GrilleServie, bornes: { min: number; max: number 
     for (let i = 0; i < g.width; i++) {
       const k = j * g.width + i, z = g.values[k];
       if (z === null || z === undefined || !Number.isFinite(z) || (g.mask && g.mask[k] !== true)) continue;
-      const [r, v, b] = couleurRampe(etendue > 0 ? (z - bornes.min) / etendue : 0.5);
+      const [r, v, b] = couleurRampe(etendue > 0 ? (z - bornes.min) / etendue : 0.5, rampe);
       const o = (ligneImage * g.width + i) * 4;
       rgba[o] = r; rgba[o + 1] = v; rgba[o + 2] = b; rgba[o + 3] = 200;
     }
@@ -97,14 +121,14 @@ export function imageGrille(g: GrilleServie, bornes: { min: number; max: number 
 
 /** Ce que la carte montre d'une couche à un pas : rien hors repère géographique, l'emprise seule en E0. */
 export type AffichageChamp = { coins: NonNullable<ReturnType<typeof coinsGrille>>; image: ReturnType<typeof imageGrille> };
-export function affichageChamp(c: { niveau: NiveauScientifique; crs: string; pas: readonly PasServi[] }, indexPas: number): AffichageChamp | null {
+export function affichageChamp(c: { niveau: NiveauScientifique; crs: string; pas: readonly PasServi[] }, indexPas: number, rampe: Rampe = RAMPE_NATIVE): AffichageChamp | null {
   const p = c.pas[indexPas];
   if (!p || !projetableSurCarte(c.crs)) return null;
   const g = grilleDuPas(p);
   const coins = coinsGrille(g);
   if (!coins) return null;
   const bornes = capacitesRendu(c.niveau).valeurs ? bornesValeurs(c.pas) : null;
-  return { coins, image: bornes ? imageGrille(g, bornes) : null };
+  return { coins, image: bornes ? imageGrille(g, bornes, rampe) : null };
 }
 
 /** Animation permise : niveau E2 / E3 et au moins deux pas. */

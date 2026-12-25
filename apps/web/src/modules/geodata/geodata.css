@@ -580,6 +580,7 @@
 .geodata-page .gd-colorgram-load{width:100%;text-align:left;overflow-wrap:anywhere;margin-bottom:4px}
 .geodata-page .gd-colorgram-actions-privees{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .geodata-page .gd-colorgram .gd-colorgram-actions-privees button{min-height:44px}
+.geodata-page .gd-colorgram .gd-colorgram-favori{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
 .geodata-page .gd-colorgram-renommer{display:grid;gap:4px;width:100%}
 .geodata-page .gd-colorgram-renommer input{width:100%;min-height:44px;box-sizing:border-box}
 @media(max-width:700px){
@@ -672,7 +673,7 @@
 .geodata-page .gd-champ-preuve ul{margin:0;padding-left:1rem}
 .geodata-page .gd-champ-pas,.geodata-page .gd-champ-point,.geodata-page .gd-recit-navigation{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.5rem 0}
 .geodata-page .gd-champ-point input{width:7rem}
-.geodata-page .gd-champ-rampe{display:inline-block;width:6rem;height:.6rem;vertical-align:middle;background:linear-gradient(90deg,rgb(247 244 214),rgb(94 168 160),rgb(32 64 120));border:1px solid var(--gd-ligne)}
+.geodata-page .gd-champ-rampe{display:inline-block;width:6rem;height:.6rem;vertical-align:middle;border:1px solid var(--gd-ligne)}
 .geodata-page .gd-recit{border-top:1px solid var(--gd-ligne);margin-top:.6rem;padding-top:.4rem}
 .geodata-page .gd-recit h4,.geodata-page .gd-recit h5{margin:.3rem 0}
 .geodata-page .gd-recit-motifs{color:var(--gd-alerte);font-size:.85rem}

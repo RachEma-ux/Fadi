@@ -58,7 +58,10 @@ export type ColorgramProps<Mood extends string> = {
   random: () => number;
   catalog: readonly NamedPalette<Mood>[];
   personal: readonly NamedPalette<Mood>[];
+  /** Palettes de démonstration favorites. */
   favorites: readonly string[];
+  /** Palettes privées favorites (GWS-534) ; absent : l’étoile n’est pas proposée sur les palettes privées. */
+  personalFavorites?: readonly string[];
   defaults: Readonly<Record<Role, Hex>>;
   unavailable?: Partial<Record<Role, 'NO_GEOMETRY' | 'PROTECTED' | 'UNSUPPORTED'>>;
   shades: (hex: Hex) => readonly Hex[];
@@ -70,7 +73,7 @@ export type ColorgramProps<Mood extends string> = {
   onDeletePalette: (id: string) => void | Promise<void>;
   /** GWS-533 : renommer une palette privée (révision attendue relue par l'hôte). */
   onRenamePalette?: (id: string, name: string) => void | Promise<void>;
-  onFavorite: (id: string, favorite: boolean) => void | Promise<void>;
+  onFavorite: (id: string, favorite: boolean, personal: boolean) => void | Promise<void>;
   onClose: () => void;
   translate?: Translate;
   /** Avis de l’hôte (persistance, conflit, réseau, carte non enregistrée), affiché au pied du panneau. */
@@ -215,7 +218,7 @@ function ColorRow({ color, index, assigned, t, shades, canRemove, busy, canShuff
 }
 
 export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramProps<Mood> & { id: string }) {
-  const { session, moods, catalog, personal, favorites, defaults, unavailable, translate: t = (source) => source } = props;
+  const { session, moods, catalog, personal, favorites, personalFavorites, defaults, unavailable, translate: t = (source) => source } = props;
   const { draft, cursor, history } = session;
   const [tab, setTab] = useState(0);
   const [filter, setFilter] = useState('');
@@ -343,7 +346,12 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
     if (items.length === 0) return <p>{t('Aucune palette.')}</p>;
     return <ul className="gd-colorgram-cards">
       {items.map(({ id: paletteId, name: title, palette }) => {
-        const favorite = favorites.includes(paletteId);
+        const favorite = (privatePalette ? personalFavorites ?? [] : favorites).includes(paletteId);
+        const star = (!privatePalette || personalFavorites) && <button type="button" className="gd-colorgram-favori" aria-pressed={favorite} disabled={busy}
+          aria-label={`${t('Favori')} · ${title}`} title={t('Favori')} data-gd-colorgram-favori={paletteId}
+          onClick={() => void run(() => props.onFavorite(paletteId, !favorite, privatePalette))}>
+          <IconeTabler nom={favorite ? 'star-filled' : 'star'} />
+        </button>;
         return <li key={paletteId}>
           <button type="button" className="gd-colorgram-load" disabled={busy} onClick={async () => {
             const loaded = await edit({ type: 'charger', palette, newId: () => crypto.randomUUID() },
@@ -359,8 +367,11 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
           </button>
           {privatePalette && <div className="gd-colorgram-actions-privees">
             {/* GWS-533 : « Supprimer » en tête, jamais à la place d'un bouton du renommage (un double appui ne supprime rien). */}
-            <button type="button" disabled={busy || renaming?.id === paletteId} aria-label={`${t('Supprimer')} · ${title}`}
-              onClick={() => void run(() => props.onDeletePalette(paletteId))}>{t('Supprimer')}</button>
+            <span className="gd-colorgram-row">
+              <button type="button" disabled={busy || renaming?.id === paletteId} aria-label={`${t('Supprimer')} · ${title}`}
+                onClick={() => void run(() => props.onDeletePalette(paletteId))}>{t('Supprimer')}</button>
+              {star}
+            </span>
             {renaming?.id === paletteId
               ? <form className="gd-colorgram-renommer" data-gd-colorgram-renommer={paletteId} onSubmit={async (event) => {
                   event.preventDefault();
@@ -379,11 +390,7 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
               : props.onRenamePalette && <button type="button" disabled={busy} aria-label={`${t('Renommer')} · ${title}`} data-gd-colorgram-renommer-ouvrir={paletteId}
                   onClick={() => setRenaming({ id: paletteId, value: title })}>{t('Renommer')}</button>}
           </div>}
-          {!privatePalette && <button type="button" aria-pressed={favorite} disabled={busy}
-                aria-label={`${t('Favori')} · ${title}`}
-                onClick={() => void run(() => props.onFavorite(paletteId, !favorite))}>
-                {favorite ? '★' : '☆'}
-              </button>}
+          {!privatePalette && star}
         </li>;
       })}
     </ul>;
@@ -491,8 +498,8 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
               maxLength={80} value={name} onChange={(event) => setName(event.target.value)} disabled={busy} />
             <button disabled={busy || !name.trim()}>{t('Enregistrer la palette')}</button>
           </form>
-          {cards(personal, true)}
-          <h3>{t('Favoris')}</h3>
+          {cards([...personal].sort((a, b) => Number(!!personalFavorites?.includes(b.id)) - Number(!!personalFavorites?.includes(a.id))), true)}
+          <h3>{t('Favoris de la bibliothèque')}</h3>
           {cards(catalog.filter(({ id: paletteId }) => favorites.includes(paletteId)), false)}
         </>}
         {index === 3 && <>
