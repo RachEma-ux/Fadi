@@ -79,7 +79,15 @@ try {
   await recherche.waitFor();
   await page.locator("[data-planche-fermer-recherche-locaux]").click();
   await recherche.waitFor({ state: "detached" });
-  await page.locator("[data-planche-commande='trouver-pieces']").click();
+  // L'icône du bouton principal, sur fond foncé, a la couleur du texte.
+  const bouton = page.locator(".planche-locaux [data-planche-commande='trouver-pieces']");
+  await page.waitForFunction(() => {
+    const b = document.querySelector(".planche-locaux [data-planche-commande='trouver-pieces']");
+    const icone = b?.querySelector(".sandbox-picto");
+    return !!icone && getComputedStyle(icone).color === getComputedStyle(b).color;
+  }, null, { timeout: 10_000 });
+  await page.screenshot({ path: `${out}/0-bouton-${SUITE}.png` });
+  await bouton.click();
   const choisirNiveau = (label) => page.locator("[data-planche-recherche-niveau]").selectOption({ label });
   const chercher = () => page.locator("[data-planche-lancer-recherche-locaux]").click();
   const candidats = page.locator("[data-planche-candidat-local]");

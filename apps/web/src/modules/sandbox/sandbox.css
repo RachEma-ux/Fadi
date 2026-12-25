@@ -11765,3 +11765,7 @@
     height: 104px;
   }
 }
+/* Bouton principal sur fond foncé : son icône prend la couleur du texte, comme lui. */
+.sandbox-planche .planche-debit-barre .est-principal .sandbox-picto[data-teinte] {
+  color: inherit;
+}
