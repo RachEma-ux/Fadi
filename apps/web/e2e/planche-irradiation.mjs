@@ -203,15 +203,16 @@ check("Cas à la main : toit 876 kWh/m² par an, façade sud 438", moyennes.leng
 check("Réfléchi non évalué sans albédo", (await section.locator("[data-planche-irradiation-reflechi]").allTextContents()).every((v) => v === "non évalué"));
 check("Hypothèses écrites (diffus isotrope, masques déduits, réfléchi non évalué)", /isotrope, masques déduits.*réfléchi non évalué/.test(await texte("[data-planche-irradiation-hypotheses]")));
 check("Conformité non évaluée", (await texte("[data-planche-irradiation-conformite] b")) === "non évaluée");
-const legende = page.locator("[data-planche-legende-analyse]");
-check("Légende commune à cinq classes, en kWh/m² par an", (await legende.locator("[data-planche-legende-classe]").count()) === 5 && (await legende.innerText()).includes("Irradiation (kWh/m² par an)"));
+const legende = page.locator("[data-superposition]");
+check("Légende commune à cinq classes, en kWh/m² par an", (await legende.locator("[data-superposition-classe]").count()) === 5 && (await legende.locator("[data-superposition-plage]").innerText()) === "438 à 876 kWh/m² par an");
+check("Légende : le réfléchi sans albédo et la conformité ne sont pas pris en compte", (await legende.locator("[data-superposition-hors-calcul]").innerText()) === "réfléchi (aucun albédo saisi), conformité");
 check("Affichage seul, le modèle n'est pas modifié", JSON.stringify(await modele()) === avantModele);
 await page.screenshot({ path: `${OUT}/3-carte-irradiation.png` });
 await section.screenshot({ path: `${OUT}/4-statistiques.png` });
 
 // A13 : le profil de rendu réutilise le résultat qualifié et sa légende, sans relancer le calcul.
 const legendeAvantProfil = await legende.innerText();
-const classesAvantProfil = await legende.locator("[data-planche-legende-classe]").allTextContents();
+const classesAvantProfil = await legende.locator("[data-superposition-classe]").allTextContents();
 await racine.locator("[data-planche-menu-ouvrir]").click();
 await racine.locator('[data-planche-menu-item="extensions"]').click();
 const activerProfils = page.locator('[data-planche-extension-interrupteur="profils-rendu"]');
@@ -225,8 +226,8 @@ const selecteurProfils = page.locator("[data-planche-profils]");
 await selecteurProfils.getByRole("radio", { name: "Analytique" }).check();
 check("A13 : le profil Analytique conserve la légende, les valeurs calculées et le dessin",
   (await selecteurProfils.getAttribute("data-planche-profil")) === "analytique"
-  && (await legende.innerText()).includes("Source du fichier Jeu synthétique de la recette (fictif)")
-  && (await legende.locator("[data-planche-legende-classe]").allTextContents()).join() === classesAvantProfil.join()
+  && (await legende.innerText()).includes("Source : Jeu synthétique de la recette (fictif)")
+  && (await legende.locator("[data-superposition-classe]").allTextContents()).join() === classesAvantProfil.join()
   && (await section.locator("[data-planche-irradiation-moyenne]").allTextContents()).map(nombre).sort((a, b) => a - b).join() === moyennes.join()
   && JSON.stringify(await modele()) === avantModele);
 await selecteurProfils.getByRole("button", { name: "Revenir à Technique" }).click();
@@ -255,6 +256,51 @@ await vue.focus();
 await page.keyboard.press("Control+z");
 await page.waitForTimeout(300);
 check("Modèle modifié : résultat retiré, légende enlevée", (await section.locator("[data-planche-irradiation-tableau]").count()) === 0 && (await legende.count()) === 0 && (await section.innerText()).includes("résultat retiré"));
+
+
+// 9. A11 : la vue dit pourquoi la carte n'est plus là et propose de recalculer.
+const retiree = page.locator("[data-superposition-retiree]");
+const recalculer = retiree.locator("[data-planche-superposition-recalculer]");
+check("A11 : carte périmée, motif dans la vue", (await retiree.innerText()).includes("Modèle, emplacement ou nord modifié : résultat retiré"));
+await vue.focus();
+// Annuler, puis rétablir, jusqu'à l'état voulu (dessin et Emplacement sont dans la même histoire).
+const jusquA = async (touche, atteint) => {
+  for (let i = 0; i < 20 && !(await atteint()); i++) await page.keyboard.press(touche);
+  return atteint();
+};
+check("A11 : dessin annulé, plus aucune face", await jusquA("Control+z", async () => Object.keys((await modele()).racine.faces).length === 0));
+await recalculer.click();
+await page.waitForFunction(() => document.querySelector("[data-superposition-retiree] [role=status]")?.textContent.includes("Choisissez"));
+check("A11 : recalcul sans les faces, le refus se lit dans la vue", (await retiree.locator("[role=status]").innerText()).includes("face"));
+await vue.focus();
+check("A11 : dessin rétabli", await jusquA("Control+y", async () => JSON.stringify(await modele()) === avantModele));
+await recalculer.click();
+await legende.waitFor({ timeout: 60000 });
+check("A11 : recalcul depuis la vue, la légende revient et l'albédo saisi compte", (await retiree.count()) === 0
+  && (await legende.locator("[data-superposition-hors-calcul]").innerText()) === "conformité");
+
+// 10. A11 : la légende reste au-dessus de la barre d'options, au bureau et au téléphone, et se plie.
+await page.locator("[data-planche-panneau='ombres'] .canevas-fermer, .planche-panneau .canevas-fermer").first().click();
+await vue.focus();
+await page.keyboard.press("p");
+const barre = page.locator(".planche-options-outil").first();
+await barre.waitFor();
+const auDessus = () => page.waitForFunction(() => {
+  const l = document.querySelector("[data-superposition], [data-superposition-retiree]")?.getBoundingClientRect();
+  const o = document.querySelector(".planche-options-outil")?.getBoundingClientRect();
+  return !!l && !!o && l.height >= 44 && l.bottom <= o.top;
+}, null, { timeout: 5000 }).then(() => true, () => false);
+for (const largeur of [1280, 390]) {
+  await page.setViewportSize({ width: largeur, height: 844 });
+  check(`A11 : ${largeur} px, légende au-dessus de la barre d'options`, await auDessus());
+  await page.screenshot({ path: `${OUT}/5-legende-options-${largeur}.png` });
+}
+await legende.locator("summary").focus();
+await page.keyboard.press("Enter");
+await legende.locator(".superposition-bande").waitFor();
+check("A11 : pliée, la légende garde sa plage et sa bande de couleurs", (await legende.getAttribute("open")) === null
+  && (await legende.locator("[data-superposition-plage]").isVisible()));
+await page.screenshot({ path: `${OUT}/6-legende-pliee-390.png` });
 
 check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

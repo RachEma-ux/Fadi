@@ -15,6 +15,7 @@
 import { classeAnalyse, type ClassesAnalyse, type ComparaisonSeuil, type DateEtude, HEURES_EPW, type LieuMeteo, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, type ModeleCiel, PALETTE_ANALYSE, PAS_HEURES_DIAGRAMME, type PeriodeAnalyse, type PeriodeIrradiation, type ResultatCourseSolaire, type ResultatEnsoleillement, type ResultatIrradiation, type ResultatOmbresCumulees, type ResultatOmbreVoisins, texteHeure, texteHeureEtude } from "@parcours/sandbox-planche-model";
 import { type ReactNode, useState } from "react";
 import type { SurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
+import { couleurSuperposition, type Superposition } from "../../../lib/moteur-3d/superpositions";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { NOMBRES } from "../../../lib/i18n";
@@ -939,7 +940,7 @@ export function SectionIrradiation(p: {
   readonly refus: string | null;
   readonly resultat: ResultatIrradiation | null;
   readonly nomsResultat: readonly string[];
-  readonly classes: ClassesAnalyse | null;
+  readonly superposition: Superposition | null;
   readonly exporter: ReactNode;
   readonly onEffacer: () => void;
 }) {
@@ -1038,10 +1039,9 @@ export function SectionIrradiation(p: {
             </thead>
             <tbody>
               {r.faces.map((f, i) => {
-                const k = p.classes ? classeAnalyse(f.moyenne, p.classes.min, p.classes.pas) : 0;
                 return (
                   <tr key={f.cle} data-planche-irradiation-face={f.cle}>
-                    <td><span className="planche-f17-pastille" style={{ background: PALETTE_ANALYSE[k] }} />{p.nomsResultat[i] ?? f.cle}</td>
+                    <td><span className="planche-f17-pastille" style={{ background: p.superposition ? couleurSuperposition(p.superposition, f.moyenne) : undefined }} />{p.nomsResultat[i] ?? f.cle}</td>
                     <td>{t("planche.f17.heures.m2", { n: nombreF17(f.aire, f.aire < 10 ? 1 : 0) })}</td>
                     <td><b data-planche-irradiation-moyenne>{kilo(f.moyenne)}</b></td>
                     <td>{kilo(f.min)}</td>

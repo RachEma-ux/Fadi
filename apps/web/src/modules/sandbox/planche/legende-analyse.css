@@ -1,0 +1,14 @@
+/* Après la barre d'outils, avant la colonne des panneaux ; le bas est mesuré (PlaceLegende). */
+.sandbox-planche .planche-place-legende {
+  position: absolute;
+  left: 5rem;
+  right: 4.5rem;
+  z-index: 4;
+  display: flex;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.sandbox-planche .planche-place-legende > * {
+  max-height: inherit;
+  pointer-events: auto;
+}
