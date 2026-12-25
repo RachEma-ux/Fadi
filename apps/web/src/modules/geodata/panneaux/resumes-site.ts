@@ -82,11 +82,12 @@ export function resumesSite(l: LectureSite): Record<CleRubrique, ResumeSite> {
     }),
     prix: resume(l.prix, (es) => [t(compter(es.length, "édition publiée", "éditions publiées"))]),
     grilles: resume(l.grilles, (gs) => {
-      // Deux motifs distincts : hors de l'emprise de la grille, ou cellule sans donnée dans l'emprise.
+      // Trois motifs distincts : hors de l'emprise de la grille, cellule sans donnée dans l'emprise, ou droit qui manque.
       const hors = gs.filter((g) => g.valeur === null && g.motif === "hors-emprise").length;
-      const vides = gs.filter((g) => g.valeur === null && g.motif !== "hors-emprise").length;
+      const interdites = gs.filter((g) => g.valeur === null && g.motif === "calcul-interdit").length;
+      const vides = gs.filter((g) => g.valeur === null && g.motif !== "hors-emprise" && g.motif !== "calcul-interdit").length;
       return [t(compter(gs.length, "grille", "grilles")), ...(hors ? [t(SEP), t(`${nombre(hors)} hors emprise`)] : []),
-        ...(vides ? [t(SEP), t(`${nombre(vides)} sans donnée`)] : [])];
+        ...(vides ? [t(SEP), t(`${nombre(vides)} sans donnée`)] : []), ...(interdites ? [t(SEP), t(`${nombre(interdites)} sans droit de calcul`)] : [])];
     }),
     // Le titre dit déjà « Altitude » : le résumé ne donne que la valeur.
     terrain: resume(l.terrain, (a) => [t(`${formatNombre(a.altitude, 1)} m`)]),

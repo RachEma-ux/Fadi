@@ -22743,5 +22743,10 @@
   "La préparation a échoué. Rien n'a été produit : préparez l'export de nouveau ou réduisez l'emprise.": "Preparation failed. Nothing was produced: prepare the export again or reduce the extent.",
   "Taille : {0} Mo": "Size: {0} MB",
   "Taille : {0} ko": "Size: {0} KB",
-  "Non évaluée : les droits de cette couche n'autorisent pas la lecture d'une valeur au point": "Not evaluated: this layer's permissions do not allow reading a value at a point"
+  "Non évaluée : les droits de cette couche n'autorisent pas la lecture d'une valeur au point": "Not evaluated: this layer's permissions do not allow reading a value at a point",
+  "{0} sans droit de calcul": "{0} without calculation rights",
+  "Non évalué : lieu hors de l'emprise des reliefs publiés": "Not evaluated: location outside the extent of the published reliefs",
+  "Non évalué : relief publié à cet endroit, mais sans donnée": "Not evaluated: relief published at this location, but without data",
+  "Non évalué : relief publié à cet endroit, mais interdit de calcul par ses droits": "Not evaluated: relief published at this location, but its permissions do not allow calculation",
+  "Non évalué : les droits de cette couche n'autorisent pas la lecture d'une valeur au point": "Not evaluated: this layer's permissions do not allow reading a value at a point"
 }
