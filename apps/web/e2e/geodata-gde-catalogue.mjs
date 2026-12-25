@@ -367,7 +367,7 @@ try {
     assert.ok(!lu.split("\n").includes(absent),"aucun vide annoncé sans couverture");
     assert.equal(lu.split(lang === "en" ? "Not evaluated" : "Non évalué").length-1,1,"une seule ligne non évaluée");
     const parts = await fiche.locator("figure svg").evaluate(s=>["inconnu","plein"].map(p=>getComputedStyle(s.querySelector(`[data-gd-part=${p}]`)).fill));
-    assert.match(parts[0],/^url/); assert.equal(parts[1],"rgb(17, 17, 17)");
+    assert.match(parts[0],/^url/); assert.equal(parts[1],"rgb(22, 22, 22)");
     await fiche.locator("[data-gd-references-techniques] summary").click();
     await fiche.getByText(/3600\.4\sm²/).waitFor();
   }
