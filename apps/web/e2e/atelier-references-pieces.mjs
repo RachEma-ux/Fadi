@@ -83,8 +83,18 @@ for (passage of PASSAGES) {
   const lisible = (loc) => loc.evaluate((x) => { const r = x.getBoundingClientRect(); return [[0.05, 0.1], [0.5, 0.5], [0.95, 0.9]].every(([u, v]) => { const t = document.elementFromPoint(r.left + r.width * u, r.top + r.height * v); return !!t && x.contains(t); }); });
   check("la raison du refus vient à l'écran avec le champ", (await lisible(refus)) && (await lisible(saisie)));
   await page.screenshot({ path: `${OUT}/reference-refusee-${passage}.png` });
-  const brutes = await page.locator(".inspecteur dt").allInnerTexts();
-  check("ni référence ni assemblage en ligne brute à côté du bloc", !brutes.some((x) => ["reference", "revision", "provenance", "assemblageId"].includes(x.trim())), brutes.join(" | "));
+  // X-405 : ni nom technique, ni écriture d'objet, dans la liste comme dans les fiches.
+  const listeEnClair = async (quoi) => {
+    const lignes = await page.locator(".inspecteur .champ").evaluateAll((l) => l.map((x) => [x.querySelector("dt")?.textContent.trim() ?? "", x.querySelector("dd")?.textContent.trim() ?? ""]));
+    const bruts = lignes.filter(([n, v]) => /^[a-z]+[A-Z]|^[a-z]{1,3}$|^(reference|revision|provenance|diagnostic|materiau|volume|moteur|brep|numero|pose)$/.test(n) || /^[[{]/.test(v));
+    check(`${quoi} : chaque ligne porte un nom clair et une valeur lisible`, lignes.length > 5 && bruts.length === 0, JSON.stringify(bruts));
+    return lignes.map(([n, v]) => `${n}=${net(v)}`);
+  };
+  const lignes = await listeEnClair("pièce");
+  check("nom et unité en clair", lignes.some((x) => x.startsWith(T("Empreinte de la géométrie exacte=", "Exact geometry fingerprint="))) && lignes.some((x) => x.startsWith(T("Volume=", "Volume=")) && x.endsWith("m³")), lignes.join(" | "));
+  await page.locator(".inspecteur-champs").first().scrollIntoViewIfNeeded();
+  await page.locator(".inspecteur-champs").first().evaluate((x) => x.scrollIntoView({ block: "start" }));
+  await page.screenshot({ path: `${OUT}/noms-clairs-${passage}.png` });
   await axe("[data-reference-piece]");
   await saisie.fill("");
   check("référence vide : rien ne s'enregistre", await enregistrer.isDisabled());
@@ -115,6 +125,7 @@ for (passage of PASSAGES) {
   // Centrale : une pièce (1.1) puis Ventilation (1.2) ; Ventilation : trois pièces (1.2.1 à 1.2.3) puis Moteur (1.2.4).
   check("Moteur : 1.2.4, à la suite des trois pièces de Ventilation", net(await numero.innerText()) === "1.2.4", net(await numero.innerText()));
   await choisir("dans-a2", "Ventilation");
+  await listeEnClair("assemblage");
   check("Ventilation : 1.2, et son sous-assemblage est nommé", net(await numero.innerText()) === "1.2" && net(await page.locator("[data-assemblage-sous]").innerText()) === "1.2.4 · Moteur", net(await page.locator("[data-assemblage-sous]").innerText()));
   await tient("[data-fiche-assemblage]");
   await numero.scrollIntoViewIfNeeded();

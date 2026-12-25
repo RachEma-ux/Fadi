@@ -4,7 +4,7 @@
  * s'affiche « non évaluée » et n'est jamais remplacée par une valeur par défaut. Sans sélection : paramètres de
  * l'outil courant (épaisseur, hauteur…) et informations du niveau.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../../../../lib/api";
 import { aire, chaineFermee, CLASSES_RESEAU, etendueEspace, niveauxTraverses, niveauxOrdonnes, cleTremie, bibliotheques, reconnaitreForme, pointsSpline, proposerPlancher, MOTIFS_HACHURE, MOTIF_HACHURE_DEFAUT, CLASSES, contourFerme, longueurSaisie, nombreSaisi, objetsSemblables, raisonVerrou, commandesNumerotationPieces, syntheseZone, compositionMur, FONCTIONS_COUCHE, type Commande, type CoucheParoi, type OuvrantPorte, type FonctionCouche, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, accord } from "@parcours/atelier-model";
@@ -13,6 +13,7 @@ import { EditeurProfilVertical } from "./ProfilVertical";
 import { ReparerReferences } from "./ReparerReferences";
 import { ContrainteVerticale, PosesObjet } from "./Poses";
 import { OUTILS_PAR_ID } from "../outils";
+import { libelleChamp, uniteDe, valeurLisible } from "./libelles-champs";
 import { ChoixPhase, ChoixVerrou, Classification, Contraintes, CreerBloc, FicheOccurrenceBloc } from "./Complements";
 import { FicheSolideExact, OutilSolideExact } from "./SolideExact";
 import { FicheAssemblage, FicheLiaison, FichePieceMecanique, OutilAssemblage, OutilLiaison, OutilPieceMecanique } from "./Mecanique";
@@ -43,48 +44,6 @@ export interface PropsInspecteur {
   /** Relecture du modèle après une écriture faite par le serveur hors commande locale (nuage de points, P2-7). */
   onRelire?: (revision: number) => Promise<void> | void;
 }
-
-/** Libellés des paramètres canoniques (ceux qui ne figurent pas ici gardent leur nom technique). */
-const LIBELLES: Record<string, string> = {
-  ifcClasse: "Classe IFC d'origine",
-  globalId: "GlobalId d'origine",
-  source: "Fichier source",
-  maillage: "Maillage",
-  empreinte: "Emprise",
-  epaisseur: "Épaisseur",
-  hauteur: "Hauteur",
-  usage: "Usage",
-  largeur: "Largeur",
-  profondeur: "Profondeur",
-  allege: "Allège",
-  position: "Position sur le mur (0–1)",
-  alignement: "Alignement",
-  exterieur: "Mur extérieur",
-  nom: "Nom",
-  code: "Code",
-  categorie: "Catégorie",
-  contremarches: "Contremarches",
-  hauteurAFranchir: "Hauteur à franchir",
-  niveauArriveeId: "Niveau d'arrivée",
-  niveauDepartId: "Niveau de départ",
-  niveauHautId: "Niveau haut",
-  texte: "Texte",
-  taille: "Taille",
-  type: "Type",
-  pente: "Pente",
-  role: "Rôle",
-  forme: "Forme",
-  ferme: "Fermé",
-  murHoteId: "Mur hôte",
-  sens: "Sens d'ouverture",
-  rayon: "Rayon",
-  angle: "Angle",
-  couleur: "Couleur",
-  referencePlanSeulement: "Référence de plan seulement",
-  remplissage: "Remplissage",
-  decalageBase: "Décalage de base",
-  echelle: "Échelle",
-};
 
 /** Paramètres géométriques édités au plan, pas dans l'inspecteur (on les résume). */
 const GEOMETRIQUES = new Set(["a", "b", "contour", "trous", "points", "polygones", "point", "centre", "positionTexte", "maillage", "empreinte", "ifcClasse", "globalId", "source", "brep", "emprise", "operation", "empreinteBrep", "moteur", "versionMoteur", "volume", "aire", "faces", "position"]);
@@ -146,7 +105,7 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele,
   const params = o.params as unknown as Record<string, unknown>;
   // Les extrémités de cote à réparer ont leur propre encadré (O72), en langage clair.
   const problemes = Object.values(etat.problemes).filter((p) => p.objetId === o.id && !(o.classe === "cotation" && p.type === "reference-a-reparer"));
-  const modifier = (cle: string, valeur: unknown) => onCommandes([{ type: "objet.modifier", params: { id: o.id, params: { [cle]: valeur } } }], `${description.libelle} : ${LIBELLES[cle] ?? cle}`);
+  const modifier = (cle: string, valeur: unknown) => onCommandes([{ type: "objet.modifier", params: { id: o.id, params: { [cle]: valeur } } }], `${description.libelle} : ${libelleChamp(o.classe, cle)}`);
   // Verrou de l'objet ou de son groupe (D-052) : champs figés, le verrou lui-même reste modifiable.
   const verrouObjet = raisonVerrou(etat, o);
   const desactive = readOnly || verrouille || !!verrouObjet;
@@ -216,8 +175,8 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele,
               </div>
             );
           }
-          if (GEOMETRIQUES.has(cle)) return <ResumeGeometrie key={cle} cle={cle} valeur={valeur} />;
-          return <Champ key={cle} id={`${o.id}-${cle}`} cle={cle} valeur={valeur} etat={etat} desactive={parametresFiges} onValider={(v) => modifier(cle, v)} />;
+          if (GEOMETRIQUES.has(cle)) return <ResumeGeometrie key={cle} classe={o.classe} cle={cle} valeur={valeur} unite={uniteDe(o.classe, cle, params)} />;
+          return <Champ key={cle} id={`${o.id}-${cle}`} classe={o.classe} unitePropre={uniteDe(o.classe, cle, params)} cle={cle} valeur={valeur} etat={etat} desactive={parametresFiges} onValider={(v) => modifier(cle, v)} />;
         })}
       </dl>
       {(o.classe === "porte" || o.classe === "fenetre" || o.classe === "ouverture") && <OuvertureHote o={o as Occurrence<"porte">} etat={etat} desactive={desactive} onCommandes={onCommandes} />}
@@ -447,19 +406,15 @@ function formatValeur(v: unknown): string {
   return typeof v === "string" ? v : JSON.stringify(v);
 }
 
-function ResumeGeometrie({ cle, valeur }: { cle: string; valeur: unknown }) {
-  let resume = "";
+function ResumeGeometrie({ classe, cle, valeur, unite }: { classe: string; cle: string; valeur: unknown; unite: string }) {
+  let resume: ReactNode = "";
   if (cle === "maillage" && valeur && typeof valeur === "object") {
     const m = valeur as { positions: unknown[]; indices: unknown[] };
     resume = `${accord(m.indices.length / 3, "triangle")}, ${accord(m.positions.length / 3, "sommet")} — représentation importée, non paramétrique`;
-  } else if (Array.isArray(valeur)) resume = cle === "polygones" ? accord(valeur.length, "polygone") : cle === "trous" ? accord(valeur.length, "trou") : accord(valeur.length, "point");
-  else if (valeur && typeof valeur === "object" && "x" in valeur) {
-    const p = valeur as { x: number; y: number };
-    resume = `x ${fmt(p.x)} · y ${fmt(p.y)} m`;
-  } else resume = formatValeur(valeur);
+  } else resume = <>{valeurLisible(classe, cle, valeur)}{unite && typeof valeur === "number" ? ` ${unite}` : ""}</>;
   return (
     <div className="champ champ-lecture">
-      <dt>{LIBELLES[cle] ?? cle}</dt>
+      <dt>{libelleChamp(classe, cle)}</dt>
       <dd>{resume}</dd>
     </div>
   );
@@ -481,8 +436,8 @@ const ENUMS: Record<string, string[]> = {
 };
 
 /** Champ éditable selon la forme de la valeur : grandeur {value, unit}, nombre, texte, booléen, niveau, énumération. */
-function Champ({ id, cle, valeur, etat, desactive, onValider }: { id: string; cle: string; valeur: unknown; etat: ModeleAtelier; desactive: boolean; onValider: (v: unknown) => void }) {
-  const libelle = LIBELLES[cle] ?? cle;
+function Champ({ id, classe, unitePropre, cle, valeur, etat, desactive, onValider }: { id: string; classe: string; unitePropre: string; cle: string; valeur: unknown; etat: ModeleAtelier; desactive: boolean; onValider: (v: unknown) => void }) {
+  const libelle = libelleChamp(classe, cle);
   const estGrandeur = !!valeur && typeof valeur === "object" && "value" in (valeur as object) && "unit" in (valeur as object);
   const unite = estGrandeur ? (valeur as { unit: string }).unit : null;
   const brut = estGrandeur ? (valeur as { value: number }).value : valeur;
@@ -555,7 +510,7 @@ function Champ({ id, cle, valeur, etat, desactive, onValider }: { id: string; cl
     return (
       <div className="champ champ-lecture">
         <dt>{libelle}</dt>
-        <dd>{formatValeur(valeur)}</dd>
+        <dd>{valeurLisible(classe, cle, valeur)}</dd>
       </div>
     );
   }
@@ -603,7 +558,7 @@ function Champ({ id, cle, valeur, etat, desactive, onValider }: { id: string; cl
             e.stopPropagation();
           }}
         />
-        {unite && <span className="unite">{unite}</span>}
+        {(unite ?? unitePropre) && <span className="unite">{unite ?? unitePropre}</span>}
       </dd>
     </div>
   );
