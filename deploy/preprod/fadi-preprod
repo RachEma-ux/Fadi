@@ -716,8 +716,8 @@ case "$cmd" in
       # Liste illisible : erreur, jamais « 0 image supprimée ».
       etiquettes=$(docker image ls "$depot" --format '{{.Tag}}') || die "liste des images $depot illisible (docker image ls) : rien n'est supprimé"
       while read -r etiquette; do
-        [[ $etiquette =~ ^[0-9a-f]{12}$ ]] || continue
-        [[ $garder == *" $etiquette "* ]] && continue
+        [[ $etiquette =~ ^([0-9a-f]{12})(-terrain)?$ ]] || continue   # <commit>-terrain : image du travailleur GDAL
+        [[ $garder == *" ${BASH_REMATCH[1]} "* ]] && continue
         if docker image rm "$depot:$etiquette" > /dev/null; then n=$((n + 1)); else log "⚠ $depot:$etiquette conservée (en usage ?)"; fi
       done <<< "$etiquettes"
     done

@@ -364,12 +364,12 @@ echo "== Nettoyage des images"
 C12=$(git -C "$B/src" rev-parse HEAD | cut -c1-12)
 PREC=1111111111111111111111111111111111111111
 : > "$T/trace-net"
-attendu 0 "nettoyer : anciens commits supprimés" "nettoyage : 4 image(s) supprimée(s)" -- \
-  fpe "MOCK_IMAGES=$C12 111111111111 222222222222 333333333333 latest" MOCK_TRACE="$T/trace-net" nettoyer $PREC
+attendu 0 "nettoyer : anciens commits supprimés" "nettoyage : 6 image(s) supprimée(s)" -- \
+  fpe "MOCK_IMAGES=$C12 $C12-terrain 111111111111 111111111111-terrain 222222222222 222222222222-terrain 333333333333 latest" MOCK_TRACE="$T/trace-net" nettoyer $PREC
 python3 -I - "$T/trace-net" "$C12" <<'PY' && { ok=$((ok + 1)); echo "✓ nettoyer : commit approuvé et retour arrière gardés, dépôts fadi-preprod seuls, étiquette non-commit ignorée"; } || { ko=$((ko + 1)); echo "✗ nettoyer : suppressions inattendues"; cat "$T/trace-net"; }
 import sys
 rm = sorted(l.split()[-1] for l in open(sys.argv[1]) if " image rm " in l)
-att = sorted(f"{d}:{t}" for d in ("fadi-preprod-app", "fadi-preprod-recette") for t in ("222222222222", "333333333333"))
+att = sorted(f"{d}:{t}" for d in ("fadi-preprod-app", "fadi-preprod-recette") for t in ("222222222222", "222222222222-terrain", "333333333333"))
 sys.exit(0 if rm == att else 1)
 PY
 grep -qE ' builder prune -f --max-used-space 3gb$' "$T/trace-net" && ! grep -qE ' (image|system|volume|container) prune' "$T/trace-net" \
