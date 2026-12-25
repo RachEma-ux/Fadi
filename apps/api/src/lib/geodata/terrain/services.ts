@@ -360,6 +360,7 @@ export async function altitudePoint(ex: Executeur, stockage: StockageTerrain | n
   for (const s of sources) {
     const [p] = s.srid === 4326 ? [[lon, lat] as [number, number]] : await transformer(ex, [[lon, lat]], 4326, s.srid);
     let v: { valeur: number; methode: "bilineaire" | "cellule" } | null | undefined;
+    const debut = Date.now();
     try {
       [v] = s.distant ? await avecDelai(valeursNatives(stockage, s, [p!], ex), LIMITES_FOND_MONDIAL.delaiPointMs) : await valeursNatives(stockage, s, [p!], ex);
     } catch (e) {
@@ -368,8 +369,8 @@ export async function altitudePoint(ex: Executeur, stockage: StockageTerrain | n
       throw e;
     }
     if (v) {
-      const lire = (pts: readonly (readonly [number, number])[]) => (s.distant ? avecDelai(valeursNatives(stockage, s, pts, ex), LIMITES_FOND_MONDIAL.delaiPointMs) : valeursNatives(stockage, s, pts, ex));
-      // Une orientation illisible n'enlève pas l'altitude : elle reste « non évaluée ».
+      const lire = (pts: readonly (readonly [number, number])[]) => (s.distant ? avecDelai(valeursNatives(stockage, s, pts, ex), Math.max(0, LIMITES_FOND_MONDIAL.delaiPointMs - (Date.now() - debut))) : valeursNatives(stockage, s, pts, ex));
+      // Une orientation illisible n'enlève pas l'altitude, ni ne la retarde : un seul délai pour les deux lectures.
       const versant = await orientationPoint(ex, s, lon, lat, p!, lire).catch((e: unknown) => { if (e instanceof ErreurDistante || e instanceof ServiceRefuse) return null; throw e; });
       return { disponible: true as const, lon, lat, altitude: v.valeur, echantillonnage: v.methode, orientation: versant, source: metadonnees(s) };
     }

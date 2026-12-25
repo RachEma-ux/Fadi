@@ -11,6 +11,13 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **Comparaison MNT et MNS, GEO-245 (25 décembre 2026)** — la hauteur au-dessus du sol est l'écart entre deux versions
+  publiées, calculé à la lecture. Deux références verticales différentes ou non déclarées ne donnent aucune hauteur : rien
+  n'est converti. Une altitude absente rend la hauteur « non évaluée » ; un MNS sous le MNT est gardé, compté et montré à
+  part ; une vue trop grande demande de zoomer, jamais un pas plus grossier. Une hauteur n'est jamais appelée bâtiment.
+  « Contours » s'appelle « Courbes de niveau ». **Vérifié localement** : modèle, écran, service sur un relief synthétique,
+  recette `geodata-terrain`. **Non joué ici** : DB-3 (CI).
+
 - **Fabrication depuis GeoData, G21-a et G21-b (25 décembre 2026)** — la Planche imprime en 3D le relief d'un site
   (épaisseur de socle saisie, sans valeur par défaut ; un relief à lacunes est refusé avec leur nombre) et prépare la
   découpe laser des contours d'une couche, en SVG et DXF avec attribution. Les droits d'export et de téléchargement sont

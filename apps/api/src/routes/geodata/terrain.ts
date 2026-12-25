@@ -20,6 +20,7 @@ import { resoudreContoursK1 } from "../../lib/geodata/terrain/contours-k1.js";
 import { OBJETS_MAX_EMPRISE } from "./objets-emprise.js";
 import { etatsDeVersions } from "./cartes.js";
 import { utilisationsDesVersions } from "../../lib/geodata/utilisation-versions.js";
+import { comparerPoint, comparerZone, paireTerrain, tuileHauteur } from "../../lib/geodata/terrain/comparaison.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import {
   altitudePoint, empreinteAltitude, exigerUsage, metadonnees, plageEmprise, plageVersion, profilTerrain, publierVersion, reliefsAdministres, retirerVersion, ServiceRefuse, sourcePubliee, sourceRestituable, sourcesPubliees, statistiquesTerrain, terrainActive,
@@ -149,8 +150,7 @@ terrainRouter.post("/terrain/k1/contours", relecturesK1, service(async (req,res)
 terrainRouter.get("/terrain/plage", service(async (req, res) => {
   const s = await sourcePubliee(pool, String(req.query["versionId"] ?? ""));
   exigerUsage(s, "tuiles");
-  const e = ["ouest", "sud", "est", "nord"].map((k) => nombre(req.query[k], k, k === "sud" || k === "nord" ? -90 : -180, k === "sud" || k === "nord" ? 90 : 180)) as [number, number, number, number];
-  if (!(e[2] > e[0] && e[3] > e[1])) throw new ServiceRefuse(400, "invalid_input", "Emprise ouest < est, sud < nord attendue.");
+  const e = empriseDe(req);
   res.setHeader("Cache-Control", "private, no-store");
   res.json({ versionId: s.id, plage: await plageEmprise(pool, s.distant ? stockageSiConfigure() : stockage(), s, e), portee: "vue", lecture: "aperçu de la grille numérique, couleur seulement" });
 }));
@@ -223,6 +223,44 @@ terrainRouter.get("/terrain/tuiles/:versionId/:style/:z/:x/:y", service(async (r
   const penteMin = style === "orientation" && req.query["pente-min"] !== undefined ? nombre(req.query["pente-min"], "pente minimale", 0, 90) : null;
   const png = await tuileTerrain(pool, s.distant ? stockageSiConfigure() : stockage(), s, style, z, x, y, plage, penteMin).catch((e: unknown) => {
     // Fond mondial : « chargement » (délai dépassé, le cache se remplit) ou « indisponible » : la carte réessaie plus tard.
+    if (e instanceof ServiceRefuse && e.statut === 503) { res.setHeader("Retry-After", "3"); res.setHeader("X-Terrain-Etat", e.code === "chargement" ? "chargement" : "indisponible"); res.setHeader("Cache-Control", "private, no-store"); }
+    throw e;
+  });
+  res.setHeader("Content-Type", "image/png");
+  res.setHeader("Cache-Control", "private, max-age=3600");
+  res.setHeader("Vary", "Cookie");
+  res.send(png);
+}));
+
+/** Comparaison d'un MNT et d'un MNS (GEO-245) : bornée par compte, chaque appel relit les deux grilles. */
+const calculsComparaison = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `terrain-comparaison:${req.user?.id ?? ""}`,
+  message: { error: "too_many_requests", message: "Trop de comparaisons : réessayez dans une minute." },
+});
+const empriseDe = (req: Request) => {
+  const e = ["ouest", "sud", "est", "nord"].map((k) => nombre(req.query[k], k, k === "sud" || k === "nord" ? -90 : -180, k === "sud" || k === "nord" ? 90 : 180)) as [number, number, number, number];
+  if (!(e[2] > e[0] && e[3] > e[1])) throw new ServiceRefuse(400, "invalid_input", "Emprise ouest < est, sud < nord attendue.");
+  return e;
+};
+terrainRouter.get("/terrain/comparaison/:mnt/:mns", calculsComparaison, service(async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const p = await paireTerrain(pool, String(req.params["mnt"]), String(req.params["mns"]), "calcul");
+  res.json(await comparerZone(pool, stockageSiConfigure(), p, empriseDe(req)));
+}));
+terrainRouter.get("/terrain/comparaison/:mnt/:mns/point", calculsComparaison, service(async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const lon = nombre(req.query["lon"], "lon", -180, 180), lat = nombre(req.query["lat"], "lat", -90, 90);
+  const p = await paireTerrain(pool, String(req.params["mnt"]), String(req.params["mns"]), "calcul");
+  res.json(await comparerPoint(pool, stockageSiConfigure(), p, lon, lat));
+}));
+terrainRouter.get("/terrain/comparaison/:mnt/:mns/tuiles/:z/:x/:y", service(async (req, res) => {
+  const { z, x, y } = tuile(req);
+  const p = await paireTerrain(pool, String(req.params["mnt"]), String(req.params["mns"]), "tuiles");
+  const png = await tuileHauteur(pool, stockageSiConfigure(), p, z, x, y).catch((e: unknown) => {
     if (e instanceof ServiceRefuse && e.statut === 503) { res.setHeader("Retry-After", "3"); res.setHeader("X-Terrain-Etat", e.code === "chargement" ? "chargement" : "indisponible"); res.setHeader("Cache-Control", "private, no-store"); }
     throw e;
   });

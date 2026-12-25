@@ -9,7 +9,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { Feature, FeatureCollection } from "geojson";
 import urlWorker from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { compterClic, COULEUR_ABSENTE, epaisseurContour, ordreAffichage, POLICE_ETIQUETTES, zoomSurGrappe, type Composition, type SerieClics } from "@parcours/geodata-model";
-import { adresseCourbes, adresseEtiquettes, adresseGlyphes, adresseRaster, adresseTuiles, adresseTuilesTerrain, type Fond } from "../client";
+import { adresseCourbes, adresseEtiquettes, adresseGlyphes, adresseRaster, adresseTuiles, adresseTuilesHauteur, adresseTuilesTerrain, type Fond } from "../client";
 import type { AffichageTerrain, DonneesAffichage, EtatCouche, EvenementsMoteur, MoteurCarte, ObjetDesigne, OutilCarte } from "./moteur";
 
 import { sourceARecreer } from "./source-couche";
@@ -477,7 +477,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
 
   // ——— Terrain haute résolution (TER-05) ———
   /** Calques du terrain, masqués pendant une capture (hors carte enregistrée, droits d'export non jugés par l'export). */
-  const CALQUES_TERRAIN = ["gd-terrain-altitude", "gd-terrain-pente", "gd-terrain-ombrage", "gd-terrain-courbes", "gd-terrain-courbes-cotes", "gd-terrain-couvertures", "gd-terrain-profil", "gd-terrain-point"];
+  const CALQUES_TERRAIN = ["gd-terrain-altitude", "gd-terrain-pente", "gd-terrain-orientation", "gd-terrain-ombrage", "gd-terrain-hauteur", "gd-terrain-courbes", "gd-terrain-courbes-cotes", "gd-terrain-couvertures", "gd-terrain-profil", "gd-terrain-point"];
   /** Adresse de chaque source du terrain (une adresse changée recrée la source : version, portée de la légende, équidistance). */
   const adressesTerrain = new Map<string, string>();
   let terrainVoulu: AffichageTerrain | null = null;
@@ -531,6 +531,13 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       });
       if (carte.getLayer(id) && reglage) carte.setPaintProperty(id, "raster-opacity", reglage.opacite);
     }
+    const h = t?.hauteur ?? null;
+    sourceTerrain("gd-terrain-hauteur", h ? adresseTuilesHauteur(h.mnt, h.mns) : null, (adresse) => {
+      carte.addSource("gd-terrain-hauteur", { type: "raster", tiles: [adresse], tileSize: 256, minzoom: h!.zoomMinimal, maxzoom: 22, attribution: h!.attribution });
+      // Une classe de hauteur ne se mélange pas à sa voisine.
+      carte.addLayer({ id: "gd-terrain-hauteur", type: "raster", source: "gd-terrain-hauteur", paint: { "raster-opacity": h!.opacite, "raster-resampling": "nearest" } }, sousLesCouches());
+    });
+    if (h) carte.setPaintProperty("gd-terrain-hauteur", "raster-opacity", h.opacite);
     const eq = t?.courbes.visible ? t.courbes.equidistance : null;
     sourceTerrain("gd-terrain-courbes", v && eq ? adresseCourbes(v, eq) : null, (adresse) => {
       carte.addSource("gd-terrain-courbes", { type: "vector", tiles: [adresse], minzoom: t?.zoomMinimalCourbes ?? 0, maxzoom: 16 });
