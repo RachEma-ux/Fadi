@@ -16,11 +16,12 @@
  */
 import type { BaieMur, GenreBaie, Mur } from "./annotations.js";
 import { type Id, type Modele, modifierAnnotations } from "./geometrie-libre.js";
-import { baseDesBaies, decalages, longueurAxe, murIntact, mursDuModele, reconstruireMur, segmentDeBaie } from "./murs.js";
+import { baseDesBaies, decalages, longueurAxe, murIntact, mursDuModele, reconstruireMur, refusMurVerrouille, segmentDeBaie, verrouMur } from "./murs.js";
 import type { Vec3 } from "./vecteur.js";
 
-export type ErreurBaie = "mur-absent" | "mur-modifie" | "baie-absente" | "largeur" | "hauteur" | "allege" | "distance" | "chevauchement" | "trop-haute" | "percement";
-export type ResultatBaie = { readonly ok: true; readonly modele: Modele; readonly id: Id } | { readonly ok: false; readonly erreur: ErreurBaie };
+export type ErreurBaie = "mur-absent" | "mur-modifie" | "mur-verrouille" | "baie-absente" | "largeur" | "hauteur" | "allege" | "distance" | "chevauchement" | "trop-haute" | "percement";
+type RefusBaie = { readonly ok: false; readonly erreur: ErreurBaie; readonly mur?: Id };
+export type ResultatBaie = { readonly ok: true; readonly modele: Modele; readonly id: Id } | RefusBaie;
 export type SaisieBaie = Omit<BaieMur, "id">;
 
 /** Préfixe du repère d'une baie selon son genre. */
@@ -60,17 +61,19 @@ function avecBaies(m: Modele, w: Mur, baies: readonly BaieMur[]): Modele | null 
   return reconstruireMur(ecrit, w.id);
 }
 
-function murPourBaie(m: Modele, murId: Id): Mur | ErreurBaie {
+function murPourBaie(m: Modele, murId: Id): { readonly ok: true; readonly w: Mur } | RefusBaie {
   const w = m.annotations?.murs?.[murId];
-  if (!w || !m.racine.occurrences[w.occurrence]) return "mur-absent";
-  if (!murIntact(m, w)) return "mur-modifie";
-  return w;
+  if (!w || !m.racine.occurrences[w.occurrence]) return { ok: false, erreur: "mur-absent" };
+  if (verrouMur(m, w)) return refusMurVerrouille(murId);
+  if (!murIntact(m, w)) return { ok: false, erreur: "mur-modifie" };
+  return { ok: true, w };
 }
 
 /** Pose une baie dans un mur : le mur est reconstruit et percé de part en part. */
 export function poserBaie(m: Modele, murId: Id, saisie: SaisieBaie): ResultatBaie {
-  const w = murPourBaie(m, murId);
-  if (typeof w === "string") return { ok: false, erreur: w };
+  const lu = murPourBaie(m, murId);
+  if (!lu.ok) return lu;
+  const { w } = lu;
   const e = controlerBaie(m, w, saisie);
   if (e) return { ok: false, erreur: e };
   const id = repereSuivant(m, saisie.genre);
@@ -80,8 +83,9 @@ export function poserBaie(m: Modele, murId: Id, saisie: SaisieBaie): ResultatBai
 
 /** Modifie une baie (genre, distance, dimensions, vantaux, ouverture) ; un changement de genre change son repère. */
 export function modifierBaie(m: Modele, murId: Id, baieId: Id, changement: Partial<SaisieBaie>): ResultatBaie {
-  const w = murPourBaie(m, murId);
-  if (typeof w === "string") return { ok: false, erreur: w };
+  const lu = murPourBaie(m, murId);
+  if (!lu.ok) return lu;
+  const { w } = lu;
   const ancienne = (w.baies ?? []).find((b) => b.id === baieId);
   if (!ancienne) return { ok: false, erreur: "baie-absente" };
   const { id: _id, ...saisie0 } = ancienne;
@@ -97,8 +101,9 @@ export function modifierBaie(m: Modele, murId: Id, baieId: Id, changement: Parti
 export function repererBaie(m: Modele, murId: Id, baieId: Id, repere: string): ResultatBaie | { readonly ok: false; readonly erreur: "repere" } {
   const r = repere.trim();
   if (r.length > 16) return { ok: false, erreur: "repere" };
-  const w = murPourBaie(m, murId);
-  if (typeof w === "string") return { ok: false, erreur: w };
+  const lu = murPourBaie(m, murId);
+  if (!lu.ok) return lu;
+  const { w } = lu;
   if (!(w.baies ?? []).some((b) => b.id === baieId)) return { ok: false, erreur: "baie-absente" };
   const baies = (w.baies ?? []).map((b) => {
     if (b.id !== baieId) return b;
@@ -111,8 +116,9 @@ export function repererBaie(m: Modele, murId: Id, baieId: Id, repere: string): R
 
 /** Retire une baie : le mur est reconstruit, rebouché. */
 export function retirerBaie(m: Modele, murId: Id, baieId: Id): ResultatBaie {
-  const w = murPourBaie(m, murId);
-  if (typeof w === "string") return { ok: false, erreur: w };
+  const lu = murPourBaie(m, murId);
+  if (!lu.ok) return lu;
+  const { w } = lu;
   if (!(w.baies ?? []).some((b) => b.id === baieId)) return { ok: false, erreur: "baie-absente" };
   const r = avecBaies(m, w, (w.baies ?? []).filter((b) => b.id !== baieId));
   return r ? { ok: true, modele: r, id: baieId } : { ok: false, erreur: "percement" };

@@ -18,7 +18,7 @@ import { attributsCopiables } from "./etages-repetes.js";
 import { poserGardeCorps, type GardeCorps } from "./garde-corps.js";
 import { IDENTITE, appliquer, composer, effacerEntites, inverserMatrice, modifierAnnotations, positionsFace, rendreUnique, rotation, transformer, translation, type Definition, type Id, type Matrice4, type Modele, type Occurrence } from "./geometrie-libre.js";
 import { menuiserieIntacte, poserMenuiserie, type MenuiserieGeneree } from "./menuiseries-generees.js";
-import { deplacementPlan, empreinteMur, formeSignee, geometrieSeule, murIntact, mursDuModele, reconstruireMur, regenerer, reprendreAttributs, sansTransformation, signatureGroupe, suivreMursDeplacesAvecOccurrences } from "./murs.js";
+import { deplacementPlan, empreinteMur, formeSignee, geometrieSeule, murIntact, mursDuModele, reconstruireMur, regenerer, reprendreAttributs, sansTransformation, signatureGroupe, suivreMursDeplacesAvecOccurrences, verrouMur } from "./murs.js";
 import { piecesEscalierV2Conservees, poserObjetEscalierV2, type ObjetEscalierV2 } from "./objet-escalier-v2.js";
 import { poserRampe, type Rampe } from "./rampes.js";
 import { poserToitureAvec, type Toiture } from "./toitures.js";
@@ -528,7 +528,7 @@ function refaireMurs(apres: Modele, etabli: Etabli, demandes: readonly MurCopie[
   for (const w of mursAvant) {
     if (!copies.de(w).length) continue;
     const voisins = tous.de(w);
-    if (cleEmpreinte(w, voisins) === cleEmpreinte(w, anciens.de(w)) || !murIntact(apres, w)) continue;
+    if (cleEmpreinte(w, voisins) === cleEmpreinte(w, anciens.de(w)) || verrouMur(apres, w) || !murIntact(apres, w)) continue;
     if (w.profilToiture) { sousToiture.push(w.id); continue; }
     const r = construire(w, voisins, occurrence(apres, w.occurrence)!);
     if (!r) continue;

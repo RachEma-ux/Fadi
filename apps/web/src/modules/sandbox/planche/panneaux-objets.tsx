@@ -12,6 +12,7 @@ import { Fragment, type ComponentProps, type DragEvent as EvenementGlisse, type 
 import { analyserSaisie, lireTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
 import { type Emplacement, type ZeroProjet, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, chainesDeCotes, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, ajoutDebitBois, coteDebit, formuleDebit, type CotePanneau, altitudeEgout } from "@parcours/sandbox-planche-model";
 import { type CleMessage, majuscule, t, tn } from "../messages";
+import { motifMurVerrouille } from "./murs-verrouilles";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { resumeAltitudes, SectionAltitudes } from "./panneaux-l5";
@@ -499,15 +500,18 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
   if (!w) return null;
   const m = (v: number) => `${v.toFixed(2).replace(".", separateur)} m`;
   const j = jonctionsDuMur(modele, w);
-  const fige = lecture || !murIntact(modele, w) || !actions.murCouches;
+  // Verrouillé n'est pas « modifié à la main » : la fiche dit ce qui le retient.
+  const verrou = motifMurVerrouille(modele, w.id);
+  const intact = murIntact(modele, w) && !verrou;
+  const fige = lecture || !intact || !actions.murCouches;
   const validerCouches = () => {
     if (couches !== texteCouches(w.couches, separateur)) actions.murCouches?.(w.id, couches);
   };
   const xy = (v: number) => v.toFixed(2).replace(".", separateur);
   const base = baseDesBaies(modele, w);
   return (
-    <SectionInfo nom="mur" titre={t("planche.info.mur")} alerte={!murIntact(modele, w) || j.nonResolues.length > 0} resume={<>{typeDesMurs(modele, [w])}<span>{` · ${m(w.epaisseur)} · ${tn("planche.info.resume.baies", w.baies?.length ?? 0)}`}</span></>}>
-      <dd data-planche-info-mur={murIntact(modele, w) ? "intact" : "modifie"}>{murIntact(modele, w) ? "" : t("planche.info.mur.modifie")}</dd>
+    <SectionInfo nom="mur" titre={t("planche.info.mur")} alerte={!intact || j.nonResolues.length > 0} resume={<>{typeDesMurs(modele, [w])}<span>{` · ${m(w.epaisseur)} · ${tn("planche.info.resume.baies", w.baies?.length ?? 0)}`}</span></>}>
+      <dd data-planche-info-mur={intact ? "intact" : verrou ? "verrouille" : "modifie"}>{intact ? "" : verrou ?? t("planche.info.mur.modifie")}</dd>
       <TypeDesMurs modele={modele} murs={[w]} separateur={separateur} lecture={lecture} actions={actions} />
       <dt>{t("planche.mur.epaisseur")}</dt>
       <dd data-planche-info-mur-epaisseur={w.epaisseur}>{w.couches?.length ? t("planche.info.mur.epaisseur.lue", { epaisseur: m(w.epaisseur) }) : m(w.epaisseur)}</dd>

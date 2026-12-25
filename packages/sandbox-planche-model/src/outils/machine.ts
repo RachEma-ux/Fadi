@@ -145,6 +145,8 @@ export interface VueOutil {
     readonly centrePointe: { readonly x: number; readonly y: number } | null;
     readonly pret: boolean;
     readonly refus: import("../toitures.js").ErreurToiture | "parametres" | "mur-ambigu" | null;
+    /** Mur verrouillé qui refuse la toiture (refus « mur-verrouille »). */
+    readonly murRefuse?: string;
   };
   /** Ids sélectionnés / survolés, à surligner. */
   readonly selection: readonly string[];

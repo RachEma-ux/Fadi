@@ -528,6 +528,7 @@ import {
   chainesDAretes,
   COUCHES_MUR_MAX,
   modifierCouchesMur,
+  mursVerrouillesLaisses,
   jonctionsNonResolues,
   suivreCopiesEtMurs,
   copiesTropLourdes,
@@ -1090,6 +1091,7 @@ import { BarreDalle, type SaisieDalleBarre } from "./barre-dalle";
 import { BarreCalerTexture, lireSaisieCalage, saisieDeReglagesCalage, type SaisieCalage } from "./barre-caler-texture";
 import { BarreCalepinage, SectionCalepinage, lireMesuresCalepinage, lireSaisieCalepinage, saisieCalepinageVide, saisieDeReglages, type EtatBarreCalepinage, type SaisieCalepinage } from "./barre-calepinage";
 import { PanneauCopierChemin, PanneauDeformer, PanneauEtirer, PanneauLirePente, PanneauPlier, PanneauProjeterFace, PanneauRendreCoplanaire } from "./panneau-modification-f02";
+import { AvisMursVerrouilles, motifMurVerrouille, motifsMursVerrouilles } from "./murs-verrouilles";
 import { BarreToiture, type ModeToitureBarre, type SaisieLucarneBarre, type SaisieToitureBarre } from "./barre-toiture";
 import { BarreEscalier, type SaisieEscalierBarre } from "./barre-escalier";
 import { PanneauNiveaux, type SaisieArase, type SaisieNiveau, type SaisieRepetition } from "./panneau-niveaux";
@@ -1774,6 +1776,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [saisieAssemblage, setSaisieAssemblage] = useState(saisieAssemblageVide);
   /** Assemblage retiré avec une de ses pièces : dit jusqu'à la modification suivante, ou fermé. */
   const [avisAssemblage, setAvisAssemblage] = useState<string | null>(null);
+  /** X-211 : murs verrouillés laissés tels quels par la dernière opération, dits jusqu'à la suivante. */
+  const [avisMurs, setAvisMurs] = useState<readonly string[]>([]);
   const [saisieAgencement, setSaisieAgencement] = useState(saisieAgencementVide);
   const [editionCaisson, setEditionCaisson] = useState<string | null>(null);
   const ouvrirCaissonRef = useRef<(id: string, modele: Modele) => boolean>(() => false);
@@ -2502,6 +2506,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     // Le champ Mesures corrige encore l'opération qui vient d'être faite (« x3 » après une copie), même complétée ci-dessus.
     if (!_options.distant) etatMachineRef.current = suivreDerniere(etatMachineRef.current, h0.present.modele, h.present.modele);
+    // Un mur verrouillé ne suit jamais ses voisins : l'opération passe, et l'écran dit lequel est resté tel quel, et pourquoi.
+    if (changeModele) {
+      const operation = !_options.distant && h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0];
+      const phrases = operation ? motifsMursVerrouilles(h.present.modele, mursVerrouillesLaisses(avantHist.present.modele, h.present.modele)) : [];
+      setAvisMurs((x) => (x.length || phrases.length ? phrases : x));
+    }
     histRef.current = h;
     if (copiesFaites) setAvisCopies({ ...copiesFaites, modele: h.present.modele, outil: outilRef.current, selection: selectionRef.current });
     revisionEscaliersRef.current++;
@@ -2944,6 +2954,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     [annoncerCopies, poserHistorique, rafraichir, readOnly, setSelection],
   );
   opererRef.current = operer;
+  /** Commande refusée par un mur verrouillé : dite dans l'avis, au-dessus des panneaux (au téléphone, ils couvrent la consigne). */
+  const refuserMurVerrouille = (m: Modele, r: { readonly erreur: string; readonly mur?: string; readonly murs?: readonly string[] }, effet?: string): boolean => {
+    const motif = r.erreur === "mur-verrouille" ? motifMurVerrouille(m, r.mur ?? r.murs?.[0]) : null;
+    if (motif) setAvisMurs(effet ? [effet, motif] : [motif]);
+    return motif !== null;
+  };
   // F05.5 : le dialogue prépare des chemins physiques ; la confirmation revérifie le document et la sélection.
   const cheminsRemplacementSelection = (m: Modele) => {
     const c = contexteDe(m, dansRef.current);
@@ -3975,6 +3991,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const m0 = histRef.current.present.modele;
         const r = remplacerTypeMurs(m0, murs, type);
         if (!r.ok) {
+          if (refuserMurVerrouille(m0, r)) return false;
           setMessage(t(`planche.types-murs.erreur.${r.erreur}`));
           return false;
         }
@@ -3995,7 +4012,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const gardees = couches && avant?.length === couches.length ? couches.map((c, k) => (avant[k]?.materiau ? { ...c, materiau: avant[k]!.materiau } : c)) : couches;
           const r = modifierCouchesMur(m, mur, gardees);
           if (!r.ok) {
-            setMessage(t(`planche.mur.erreur.${r.erreur}`));
+            if (r.erreur === "mur-verrouille") refuserMurVerrouille(m, r);
+            else setMessage(t(`planche.mur.erreur.${r.erreur}`));
             return null;
           }
           const occ = r.modele.annotations?.murs?.[mur]?.occurrence;
@@ -4006,7 +4024,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           // (C2, D4b) Le repère de menuiserie seul ne reperce rien : saisi, ou retiré s'il est vide.
           const r = changement && Object.keys(changement).length === 1 && "repere" in changement ? repererBaie(m, mur, baie, changement.repere ?? "") : changement ? modifierBaie(m, mur, baie, changement) : retirerBaie(m, mur, baie);
           if (!r.ok) {
-            setMessage(t(`planche.baie.erreur.${r.erreur}`));
+            if (!refuserMurVerrouille(m, r)) setMessage(t(`planche.baie.erreur.${r.erreur}`));
             return null;
           }
           const occ = r.modele.annotations?.murs?.[mur]?.occurrence;
@@ -4159,7 +4177,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             ...(debord !== undefined ? { debord } : {}),
           });
           if (!r.ok) {
-            setMessage(t(`planche.toiture.erreur.${r.erreur}`));
+            if (!refuserMurVerrouille(m, r, t("planche.toiture.erreur.mur-verrouille"))) setMessage(t(`planche.toiture.erreur.${r.erreur}`));
             return null;
           }
           const occ = r.modele.annotations?.toitures?.[toiture]?.occurrence;
@@ -10371,7 +10389,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const referenceMur = (): ReferenceMur => (outilRef.current === "mur" ? ((etatMachineRef.current as { reference?: ReferenceMur } | null)?.reference ?? "axe") : "axe");
   const disponibiliteCommandeMur = (id: IdCommandeMur) => disponibiliteMur(id, { aretes: aretesDeMur().length, parametres: parametresMur !== null, dansObjet: dans !== undefined, lecture: readOnly });
   const noteJonctions = (n: number, j: readonly JonctionMur[]): string =>
-    [t("planche.mur.note.poses", { nombre: String(n) }), ...(["croix", "noeud", "couches", "voisin-modifie"] as const).filter((k) => j.includes(k)).map((k) => t(`planche.mur.note.${k}`))].join(" ");
+    [t("planche.mur.note.poses", { nombre: String(n) }), ...(["croix", "noeud", "couches", "voisin-modifie", "voisin-verrouille"] as const).filter((k) => j.includes(k)).map((k) => t(`planche.mur.note.${k}`))].join(" ");
   const executerMur = (id: IdCommandeMur) => {
     if (!disponibiliteCommandeMur(id).disponible || !parametresMur) return;
     const reference = referenceMur();
@@ -15770,7 +15788,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Applique un résultat du modèle des types : erreur nommée, ou un pas d'annulation et une note. */
   const gesteTypeMur = (nom: string, r: { ok: true; modele: Modele; id: string } | { ok: false; erreur: ErreurTypeMur; murs?: readonly string[] }, note: string): string | null => {
     if (!r.ok) {
-      setTypesMursErreur(t(`planche.types-murs.erreur.${r.erreur}`));
+      setTypesMursErreur((r.erreur === "mur-verrouille" ? motifMurVerrouille(hist.present.modele, r.murs?.[0]) : null) ?? t(`planche.types-murs.erreur.${r.erreur}`));
       return null;
     }
     setTypesMursErreur(null);
@@ -15795,9 +15813,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = modifierTypeMur(hist.present.modele, id, changement);
     if (!r.ok) return gesteTypeMur("", r, "") !== null;
     const nom = r.modele.annotations?.typesMurs?.[id]?.nom ?? "";
-    const note = r.nonReconstruits.length
-      ? t("planche.types-murs.applique.partiel", { type: nom, nombre: String(r.reconstruits.length), murs: r.nonReconstruits.join(", ") })
+    const verrouilles = motifsMursVerrouilles(hist.present.modele, r.nonReconstruits);
+    const retouches = r.nonReconstruits.filter((w) => motifMurVerrouille(hist.present.modele, w) === null);
+    const fait = retouches.length
+      ? t("planche.types-murs.applique.partiel", { type: nom, nombre: String(r.reconstruits.length), murs: retouches.join(", ") })
       : t("planche.types-murs.applique", { type: nom, nombre: String(r.reconstruits.length) });
+    const note = [fait, ...verrouilles].join(" ");
     return gesteTypeMur(t("planche.types-murs.modifier.operation"), r, note) !== null;
   };
   const dupliquerTypeMurUi = (id: string) => {
@@ -15833,6 +15854,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [murAScinder, scinderDistance, hist.present.modele]);
   const erreurScinder = (() => {
     if (!resultatScinder || resultatScinder.ok || !murAScinder) return null;
+    if (resultatScinder.erreur === "mur-verrouille") return motifMurVerrouille(hist.present.modele, resultatScinder.mur);
     if (scinderDistance.trim() === "") return null;
     if (resultatScinder.erreur === "baie") {
       const b = hist.present.modele.annotations?.murs?.[murAScinder]?.baies?.find((x) => x.id === resultatScinder.baie);
@@ -15922,7 +15944,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const apres = r.modele.annotations!.murs![r.mur]!;
     return { genre: r.genre, longueur: Math.abs(longueurAxeMur(apres) - longueurAxeMur(avant)), cotes: r.cotes.length };
   })();
-  const erreurJoindre = resultatJoindre && !resultatJoindre.ok ? t(`planche.joindre-murs.erreur.${resultatJoindre.erreur}`, { baie: resultatJoindre.baie ?? "" }) : null;
+  const erreurJoindre = resultatJoindre && !resultatJoindre.ok ? resultatJoindre.erreur === "mur-verrouille" ? motifMurVerrouille(hist.present.modele, resultatJoindre.mur) : t(`planche.joindre-murs.erreur.${resultatJoindre.erreur}`, { baie: resultatJoindre.baie ?? "" }) : null;
   const validerJoindre = () => {
     const r = resultatJoindre;
     if (!r?.ok || !apercuJoindre) return;
@@ -22092,6 +22114,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           <button type="button" className="planche-fil-commande" title={t("planche.assemblageBois.avis.fermer")} aria-label={t("planche.assemblageBois.avis.fermer")} onClick={() => setAvisAssemblage(null)}><IconeSandbox nom="fermer" /></button>
         </div>
       )}
+      <AvisMursVerrouilles phrases={avisMurs} onFermer={() => setAvisMurs([])} />
       <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (saisieRepondue && etatBarre) ? "" : undefined}>
         {/* Pied façon SketchUp : aide, langue et périphérique à gauche, puis la consigne, puis Mesures à droite. */}
         {!etroit && <span className="planche-bas-aide">{aideBouton}</span>}
@@ -22276,6 +22299,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           lucarne={saisieLucarne}
           onLucarne={setSaisieLucarne}
           apercu={vue.toiture}
+          raison={motifMurVerrouille(hist.present.modele, vue.toiture?.murRefuse)}
           onMode={changerModeToiture}
           onValider={() => configurerOutil("valider", "")}
           peutModifier={toitSelectionne !== null}

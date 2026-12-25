@@ -14,7 +14,7 @@
  */
 import type { CoucheMur, Mur } from "./annotations.js";
 import { type Id, type Modele, modifierAnnotations } from "./geometrie-libre.js";
-import { COUCHES_MUR_MAX, couchesValides, modifierCouchesMur, mursDuModele, murIntact } from "./murs.js";
+import { COUCHES_MUR_MAX, couchesValides, modifierCouchesMur, mursDuModele, murIntact, verrouMur } from "./murs.js";
 
 export interface TypeMur {
   readonly id: Id;
@@ -26,7 +26,7 @@ export interface TypeMur {
 /** Longueur maximale d'un nom de type (tient dans une ligne du panneau). */
 export const NOM_TYPE_MUR_MAX = 60;
 
-export type ErreurTypeMur = "nom" | "nom-pris" | "couches" | "absent" | "utilise" | "mur-absent" | "modifie" | "percement";
+export type ErreurTypeMur = "nom" | "nom-pris" | "couches" | "absent" | "utilise" | "mur-absent" | "modifie" | "mur-verrouille" | "percement";
 export type ResultatTypeMur = { readonly ok: true; readonly modele: Modele; readonly id: Id } | { readonly ok: false; readonly erreur: ErreurTypeMur; readonly murs?: readonly Id[] };
 
 const arrondi = (v: number): number => Math.round(v * 1e9) / 1e9;
@@ -92,6 +92,7 @@ export function couchesDuMur(w: Pick<Mur, "couches" | "epaisseur">): CoucheMur[]
 export function typeDepuisMur(m: Modele, murId: Id, nom: string, couches?: readonly CoucheMur[]): ResultatTypeMur {
   const w = m.annotations?.murs?.[murId];
   if (!w || !m.racine.occurrences[w.occurrence]) return { ok: false, erreur: "mur-absent" };
+  if (verrouMur(m, w)) return { ok: false, erreur: "mur-verrouille", murs: [murId] };
   const voulues = couches ?? couchesDuMur(w);
   const r = creerTypeMur(m, nom, voulues);
   if (!r.ok) return r;
@@ -129,7 +130,7 @@ export function supprimerTypeMur(m: Modele, id: Id): ResultatTypeMur {
 /** Pose les couches d'un type sur un mur et le rattache au type (mur et voisins reconstruits). */
 function appliquerAuMur(m: Modele, murId: Id, t: TypeMur): { ok: true; modele: Modele } | { ok: false; erreur: ErreurTypeMur } {
   const r = modifierCouchesMur(m, murId, t.couches);
-  if (!r.ok) return { ok: false, erreur: r.erreur === "modifie" ? "modifie" : r.erreur === "absent" ? "mur-absent" : r.erreur === "percement" ? "percement" : "couches" };
+  if (!r.ok) return { ok: false, erreur: r.erreur === "modifie" || r.erreur === "mur-verrouille" ? r.erreur : r.erreur === "absent" ? "mur-absent" : r.erreur === "percement" ? "percement" : "couches" };
   const modele = modifierAnnotations(r.modele, (a) => {
     a.murs[murId] = { ...a.murs[murId]!, type: t.id };
   }).modele;
@@ -138,7 +139,7 @@ function appliquerAuMur(m: Modele, murId: Id, t: TypeMur): { ok: true; modele: M
 
 /**
  * Change le nom et / ou les couches d'un type ; des couches changées reconstruisent tous les murs intacts du type, en un
- * pas. Les murs modifiés à la main gardent leurs anciennes couches et sont rendus dans `nonReconstruits`.
+ * pas. Les murs verrouillés ou modifiés à la main gardent leurs anciennes couches et sont rendus dans `nonReconstruits`.
  */
 export function modifierTypeMur(m: Modele, id: Id, changement: { readonly nom?: string; readonly couches?: readonly CoucheMur[] }): (ResultatTypeMur & { readonly ok: true; readonly nonReconstruits: readonly Id[]; readonly reconstruits: readonly Id[] }) | (ResultatTypeMur & { readonly ok: false }) {
   const t = m.annotations?.typesMurs?.[id];
@@ -155,7 +156,7 @@ export function modifierTypeMur(m: Modele, id: Id, changement: { readonly nom?: 
   if (!memesCouches) {
     // Un mur reconstruit régénère ses voisins (nouvelle occurrence, nouvelle signature) : « modifié à la main » se juge sur
     // l'état d'avant le geste, et chaque mur est relu dans le modèle courant avant d'être reconstruit.
-    const modifies = new Set(mursDuType(m, id).filter((w) => !murIntact(m, w)).map((w) => w.id));
+    const modifies = new Set(mursDuType(m, id).filter((w) => verrouMur(m, w) !== null || !murIntact(m, w)).map((w) => w.id));
     for (const murId of mursDuType(m, id).map((w) => w.id)) {
       const w = modele.annotations?.murs?.[murId];
       if (!w || modifies.has(murId) || !murIntact(modele, w)) {
