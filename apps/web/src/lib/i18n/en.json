@@ -341,9 +341,6 @@
 "Le résultat de cette analyse n’a pas pu être relu.": "The result of this analysis could not be read again.",
 "Précision non contrôlée : aucun point de contrôle.": "Accuracy not checked: no control point.",
 "Précision mesurée hors des cibles convenues.": "Measured accuracy is outside the agreed targets.",
-"Producteur non raccordé": "Producer not connected",
-"Blocage qualifié": "Documented block",
-"Import générique": "Generic import",
 "Source indisponible": "Source unavailable",
 "Le plan SVG nécessite le fond neutre et un seul calque de contour, simple, sans filtre, étiquette ni transparence.": "The SVG plan requires the neutral basemap and a single simple outline layer, without filter, labels or transparency.",
 "Le contour source ou la révision demandée ne sont plus disponibles pour cet export.": "The source outline or the requested revision is no longer available for this export.",
@@ -24135,7 +24132,6 @@
  "Territoires entiers, sans total": "Whole territories, no total",
  "Montant arrondi par l’éditeur": "Amount rounded by the publisher",
  "{0} annonces": "{0} listings",
- "Pièce attendue": "Expected item",
  "{0} personnes/km²": "{0} people/km²",
  "{0} DH/m²": "{0} DH/m²",
  "{0} DH/m² par mois": "{0} DH/m² per month",
@@ -24150,5 +24146,11 @@
  "Cette zone touche plus de vingt communes. Dessinez une zone plus petite.": "This area touches more than twenty municipalities. Draw a smaller area.",
  "Aucun prix publié et autorisé pour les communes de cette zone.": "No published and authorised price for the municipalities of this area.",
  "Aucun prix publié et autorisé pour cette commune.": "No published and authorised price for this municipality.",
- "Prix au m² non publié par l’éditeur.": "Price per m² not published by the publisher."
+ "Prix au m² non publié par l’éditeur.": "Price per m² not published by the publisher.",
+ "Mise en ligne dans Fadi le": "Posted online in Fadi on",
+ "Valeur exacte": "Exact value",
+ "Non publiés": "Not published",
+ "1 type publié": "1 published type",
+ "{0} types publiés": "{0} published types",
+ "{0} annonce": "{0} listing"
 }
