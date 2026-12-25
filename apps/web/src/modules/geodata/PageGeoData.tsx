@@ -26,7 +26,8 @@ import { Etudes, Export, Import, MesCartes } from "./panneaux/travail";
 import { verdictImageValable } from "./etat/qualification-sorties";
 import { reprendreCadrage } from "./etat/vues-enregistrees";
 import { legendesEffectives } from "./etat/legende-effective";
-import { ColorgramPanel, type ColorgramProps } from "./panneaux/colorgram/Colorgram";
+import { ColorgramPanel, LIBELLES_ROLES_COLORGRAM, type ColorgramProps } from "./panneaux/colorgram/Colorgram";
+import { colorgramExporte } from "./panneaux/colorgram/colorgram-hote";
 import { useColorgram } from "./panneaux/colorgram/useColorgram";
 import type { Mood, PaletteV1 } from "@parcours/geodata-model";
 import { renduColorgram2D, rolesIndisponibles2D } from "@parcours/geodata-model";
@@ -1385,7 +1386,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       // Ancien style thématique (avant D-GD-32) : plus rendu, la couche est en couleur unie par défaut.
       return { titre, entrees: null, couleur: "#2b8cbe" };
     });
-    const png = await composerPng({ carte: m.canevas(), titre: carte!.nom, date: new Date(), metresParPixel: m.metresParPixel(), legendes, attributions: r.attributions, revision: r.carteRevision, miniCarte: miniCarte ? m.canevasMiniCarte() : null });
+    const png = await composerPng({ carte: m.canevas(), titre: carte!.nom, date: new Date(), metresParPixel: m.metresParPixel(), legendes, attributions: r.attributions, revision: r.carteRevision, miniCarte: miniCarte ? m.canevasMiniCarte() : null,
+      colorgram: colorgram ? colorgramExporte(colorgram.session.applied as PaletteV1, fondColorgram, LIBELLES_ROLES_COLORGRAM, colorgram.personal, colorgram.catalog) : null });
     return { r, png };
   };
   const exporter = async (analyseIds: string[]) => {
