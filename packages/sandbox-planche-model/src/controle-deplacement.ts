@@ -127,6 +127,10 @@ function recouverte(c: Contexte, coque: readonly Face[], sens: number): boolean 
   const tous = triangles(c, coque);
   const parts = tous.length ** 2 * 32 <= ANGLES_MAX ? 4 : tous.length ** 2 * 2 <= ANGLES_MAX ? 1 : 0;
   if (parts === 0) return null;
+  // Une face pincée sur un de ses sommets se partage mal en triangles : les compter ne prouverait rien.
+  const aires = new Map<Id, number>();
+  for (const { p, face } of tous) aires.set(face, (aires.get(face) ?? 0) + len(newell(p)));
+  if (coque.some((f) => { const p = positionsFace(c, f), a = len(newell(p.exterieur)) - p.trous.reduce((n, t) => n + len(newell(t)), 0); return Math.abs((aires.get(f.id) ?? 0) - a) > 1e-6 * Math.max(a, EPS); })) return false;
   const tours = (o: Vec3): number => {
     let s = 0;
     for (const { p } of tous) {
@@ -138,7 +142,8 @@ function recouverte(c: Contexte, coque: readonly Face[], sens: number): boolean 
   const faux = (o: Vec3): boolean => { const n = tours(o); return n !== 0 && n !== 1; };
   for (const { p: [a, b, d] } of tous) {
     const u = sub(b, a), w = sub(d, a), n = cross(u, w), aire = len(n);
-    if (aire < EPS) continue;
+    // Un éclat plus mince que la tolérance n'a ni dedans ni dehors.
+    if (aire < EPS || aire <= TOL * Math.max(len(u), len(w), len(sub(d, b)))) continue;
     const ecart = scale(n, 1e-5 / Math.sqrt(aire));
     for (let i = 0; i < parts; i++) for (let j = 0; i + j < parts; j++) for (const x of i + j + 1 < parts ? [1 / 3, 2 / 3] : [1 / 3]) {
       const q = add(a, add(scale(u, (i + x) / parts), scale(w, (j + x) / parts)));
@@ -148,6 +153,8 @@ function recouverte(c: Contexte, coque: readonly Face[], sens: number): boolean 
   return false;
 }
 const croisee = (c: Contexte, f: Face): boolean => { const p = positionsFace(c, f); return contoursSeCroisent([p.exterieur, ...p.trous], f.normale); };
+
+const occupant = (c: Contexte, p: Vec3): Id | undefined => Object.values(c.sommets).find((s) => len(sub(s.position, p)) <= TOL)?.id;
 
 /** Motif du refus d'un déplacement déjà calculé (`apres`), ou `null` s'il est accepté. `vecteur` : repère du contexte. */
 export const motifRefusDeplacement = (m: Modele, apres: Modele, entites: readonly Id[], vecteur: Vec3, pliage: boolean, dans?: Id): string | null =>
@@ -177,7 +184,8 @@ function juger(m: Modele, apres: Modele, entites: readonly Id[], vecteur: Vec3, 
   const touchees = new Set([...etirees.map((f) => f.id), ...nouvelles.map((f) => f.id)]);
   for (const coque of coques) {
     const avant = usages(coque), v0 = volumeSigne(c, coque);
-    const siens = new Set(coque.filter((f) => pliees.includes(f)).flatMap((f) => f.exterieur));
+    // Aimanté sur un autre, un sommet disparaît : les plis portent alors celui qui occupe sa place.
+    const siens = new Set(coque.filter((f) => pliees.includes(f)).flatMap((f) => f.exterieur).map((s) => (d.sommets[s] ? s : occupant(d, vers(s)) ?? s)));
     const suite = [...coque.flatMap((f) => d.faces[f.id] ?? []), ...nouvelles.filter((f) => f.exterieur.every((s) => siens.has(s)))];
     const u = usages(suite);
     if (suite.length === 0) return MOTIF_SOLIDE.aplati;
@@ -193,6 +201,8 @@ function juger(m: Modele, apres: Modele, entites: readonly Id[], vecteur: Vec3, 
     const traversee = traverse(d, suite, touchees), faux = traversee === true || suite.some((f) => touchees.has(f.id) && croisee(d, f));
     if (faux && !coque.some((f) => touchees.has(f.id) && croisee(c, f)) && traverse(c, coque, touchees) === false) return MOTIF_SOLIDE.recoupe;
     if (faux) continue;
+    // Une face manque à la coque lue : compter les tours autour d'elle ne dirait rien.
+    if ([...u.parArete.values()].some((l) => l.length < 2)) continue;
     const contact = recouverte(d, suite, Math.sign(v1));
     if (contact === true && recouverte(c, coque, Math.sign(v0)) === false) return MOTIF_SOLIDE.recoupe;
     if (contact === null || traversee === null) suivi.partiel = true;

@@ -66,6 +66,21 @@ describe("ce qu'un déplacement fait aux faces voisines (PL1-178)", () => {
       expect(juger(m, dans, a, v), `hauteur ${h}`).toMatch(/^Le solide/);
     }
   });
+  it("X-403 : un sommet ou une arête aimanté exactement sur un autre sommet n'est pas refusé quand le solide reste juste", () => {
+    const { m, dans } = prisme(BOITE, 2), points = Object.values(contexte(m, dans).sommets), aretes = Object.values(contexte(m, dans).aretes);
+    expect(juger(m, dans, [sommet(m, dans, v3(4, 0, 0))], v3(-4, 3, 0))).toBeNull();
+    for (const a of points) for (const b of points) if (a !== b) expect(juger(m, dans, [a.id], sub(b.position, a.position))).not.toBe(MOTIF_SOLIDE.recoupe);
+    for (const x of aretes) for (const b of points) {
+      const a = contexte(m, dans).sommets[x.a]!;
+      if (a.id === b.id || !estSolide(deplacer(m, [x.id], sub(b.position, a.position), { dans }).modele, dans)) continue;
+      expect([null, MOTIF_SOLIDE.retourne]).toContain(juger(m, dans, [x.id], sub(b.position, a.position)));
+    }
+    const u = prisme([v3(0, 0, 0), v3(5, 0, 0), v3(5, 4, 0), v3(3, 4, 0), v3(3, 1, 0), v3(2, 1, 0), v3(2, 4, 0), v3(0, 4, 0)], 2);
+    expect(juger(u.m, u.dans, [sommet(u.m, u.dans, v3(0, 0, 0))], v3(0, 0, 2))).toBeNull();
+    // Profil en T : le contour se pince sur un de ses sommets, sans se recouvrir.
+    const t = prisme([v3(0, 0, 0), v3(6, 0, 0), v3(6, 1, 0), v3(4, 1, 0), v3(4, 4, 0), v3(2, 4, 0), v3(2, 1, 0), v3(0, 1, 0)], 2);
+    expect(juger(t.m, t.dans, [sommet(t.m, t.dans, v3(0, 0, 0))], v3(4, 1, 0))).not.toBe(MOTIF_SOLIDE.recoupe);
+  });
   it("un solide trop dense est déplacé, et le contrôle partiel est dit", () => {
     for (const [cotes, partiel] of [[100, false], [120, true]] as const) {
       const rond = Array.from({ length: cotes }, (_, i) => v3(3 * Math.cos((2 * Math.PI * i) / cotes), 3 * Math.sin((2 * Math.PI * i) / cotes), 0));
