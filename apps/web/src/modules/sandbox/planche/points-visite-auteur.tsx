@@ -117,6 +117,11 @@ export function PanneauPointsVisite({ modele, lecture, localCourant, ditLeLieu, 
     const l = ancre.genre === "local" ? modele.annotations?.locaux?.[ancre.id] : undefined;
     setFiche({ id: null, ancre, nom: l?.nom.slice(0, NOM_POINT_MAX) ?? "", texte: "", lien: "", montrer: false });
   };
+  /** Le texte déjà écrit reste ; le nom suit la pièce tant que l'auteur ne l'a pas changé. */
+  const changerPiece = (id: Id) => {
+    const nom = (local: Id) => modele.annotations?.locaux?.[local]?.nom.slice(0, NOM_POINT_MAX) ?? "";
+    setFiche((f) => f && { ...f, ancre: { genre: "local", id }, nom: f.nom === nom(f.ancre.id) ? nom(id) : f.nom });
+  };
   const ajouter = () => {
     if (onglet === "points") return void choisir(nouvelle);
     const l = sansTexte.find((x) => x.id === localCourant) ?? sansTexte[0];
@@ -213,7 +218,7 @@ export function PanneauPointsVisite({ modele, lecture, localCourant, ditLeLieu, 
         <div className="visite-fiche-corps">
           {etape && !fiche.id ? (
             <label>{t("planche.visite.points.piece")}
-              <select value={fiche.ancre.id} onChange={(e) => nouvelle({ genre: "local", id: e.target.value })} data-visite-auteur-champ="piece">
+              <select value={fiche.ancre.id} onChange={(e) => changerPiece(e.target.value)} data-visite-auteur-champ="piece">
                 {sansTexte.map((l) => <option key={l.id} value={l.id} translate="no">{`${l.numero} ${l.nom}`.trim()}</option>)}
               </select>
             </label>

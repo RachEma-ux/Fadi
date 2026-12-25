@@ -34,7 +34,7 @@ export interface HoteVisitePlanche {
   /** Pixels de la zone ; `null` hors du champ. */
   versEcran(point: PointImmersif): { readonly x: number; readonly y: number } | null;
   /** Rien ne cache ce point depuis l'œil du visiteur. */
-  degage(point: PointImmersif): boolean;
+  degage(point: PointImmersif, porteur: number): boolean;
   /** Rayon de l'œil vers un pixel de la zone. */
   rayon(ecran: { readonly x: number; readonly y: number }): { readonly origine: PointImmersif; readonly direction: PointImmersif };
   /** Champ vertical de la vue, en degrés. */

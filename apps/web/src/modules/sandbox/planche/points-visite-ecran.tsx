@@ -207,7 +207,8 @@ export function TexteEtapeVisite({ point, numero, total, ton, enPause, onPause, 
 /** Ce que l'hôte de la visite sait dire d'un point : sa place dans la zone et si rien ne le cache. */
 export interface RegardPoints {
   versEcran(p: PointClient["position"]): { readonly x: number; readonly y: number } | null;
-  degage(p: PointClient["position"]): boolean;
+  /** `porteur` : épaisseur (m) de l'objet qui porte le point ; ce qui est aussi près de lui ne le cache pas. */
+  degage(p: PointClient["position"], porteur: number): boolean;
   champ(): number;
 }
 
@@ -215,6 +216,9 @@ export interface RegardPoints {
 const PAS_CONTROLE = 0.25;
 /** Bord bas gardé aux commandes de la visite, et part de la hauteur laissée libre par la fiche au téléphone. */
 const RESERVE_BAS = 110, PART_LIBRE = 0.4;
+
+/** Une baie porte son point en son milieu, derrière un vitrage ou un battant ; ailleurs il est posé sur la face, visible d'un seul côté. */
+const porteurDe = (p: PointClient) => (p.dimensions.largeur === undefined ? 0.05 : 0.3);
 
 /** Points d'une pièce posés dans la vue, et fiche de celui qui est ouvert. */
 export function PointsDansLaVue({ points, reserves, oeil, regard, zone, telephone, ton, ouvert, onOuvrir, onRegarder }: {
@@ -238,7 +242,7 @@ export function PointsDansLaVue({ points, reserves, oeil, regard, zone, telephon
     const p = regard.versEcran(point.position);
     if (!p || p.x < 0 || p.y < 0 || p.x > zone.largeur || p.y > zone.hauteur) return { rang, nom: point.nom, vue: null };
     let degage = vus.current.degages.get(point);
-    if (degage === undefined) vus.current.degages.set(point, degage = regard.degage(point.position));
+    if (degage === undefined) vus.current.degages.set(point, degage = regard.degage(point.position, porteurDe(point)));
     const distance = Math.hypot(point.position.x - oeil.x, point.position.y - oeil.y, point.position.z - oeil.z);
     return { rang, nom: point.nom, vue: degage ? { x: p.x, y: Math.min(p.y, zone.hauteur - RESERVE_BAS), distance } : null };
   });

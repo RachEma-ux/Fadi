@@ -274,7 +274,7 @@ export interface PointClient {
 export type ControleLieu = (texte: string) => boolean;
 
 /** Services de carte, et adresses raccourcies : on ne sait pas où elles mènent. */
-const CARTES = /\b(?:google\.[a-z.]{2,6}\/maps|bing\.com\/maps|yandex\.[a-z.]{2,6}\/maps|waze\.com|osm\.org|mappy\.com|what3words\.com|w3w\.co|geoportail\.|here\.com|openstreetmap|goo\.gl|plus\.codes|earth\.google\.|cartes\.gouv\.fr|mapy\.(?:com|cz)|maps\.|(?:bit\.ly|tinyurl\.com|t\.co|ow\.ly|is\.gd|cutt\.ly|rb\.gy)(?![\w.-]))/i;
+const CARTES = /\b(?:google\.[a-z.]{2,6}\/(?:maps|search|url)|share\.google|g\.page(?![\w.-])|bing\.com\/maps|yandex\.[a-z.]{2,6}\/maps|waze\.com|osm\.org|mappy\.com|what3words\.com|w3w\.co|geoportail\.|here\.com|openstreetmap|goo\.gl|plus\.codes|earth\.google\.|cartes\.gouv\.fr|mapy\.(?:com|cz)|maps\.|(?:bit\.ly|tinyurl\.com|t\.co|ow\.ly|is\.gd|cutt\.ly|rb\.gy)(?![\w.-]))/i;
 /** Une suite « %41%42 » décodée ; si elle est invalide, ses caractères ordinaires seuls, pour ne rien cacher derrière un « %FF ». */
 function decoder(suite: string): string {
   try {

@@ -313,8 +313,6 @@ const DELAI_OCCULTATION_MS = 150;
 /** Hauteur d'œil par défaut relevée (« Height Offset ~ 1,68 m »). */
 export const HAUTEUR_OEIL_DEFAUT = 1.68;
 const METRES_PAR_PIXEL_MARCHE = 0.0015;
-/** Épaisseur (m) de l'objet qui porte un point de visite : ce qui est aussi près de lui ne le cache pas. */
-const PORTEUR_POINT = 0.3;
 
 type Point2 = { x: number; y: number };
 type Geste =
@@ -4080,10 +4078,10 @@ export class VuePlanche {
     return [this.facesRecto, this.facesVerso, ...this.facesTexturees].filter((m): m is THREE.Mesh => m !== null);
   }
 
-  /** Rien ne cache le point depuis la caméra ; l'objet qui le porte (vitrage, battant, épaisseur du mur) ne compte pas. */
-  private degage(p: Vec3): boolean {
+  /** Rien ne cache le point depuis la caméra ; ce qui est à moins de `porteur` mètres de lui ne compte pas. */
+  private degage(p: Vec3, porteur: number): boolean {
     const vers = v3(p).sub(this.camera.position);
-    const distance = vers.length() - PORTEUR_POINT;
+    const distance = vers.length() - porteur;
     if (distance <= 0) return true;
     this.lanceur.set(this.camera.position, vers.normalize());
     this.lanceur.far = distance;
@@ -4442,7 +4440,7 @@ export class VuePlanche {
         this.camera.updateMatrixWorld();
         return this.versEcran(p);
       },
-      degage: (p) => this.degage(p),
+      degage: (p, porteur) => this.degage(p, porteur),
       rayon: (ecran) => this.rayon(ecran),
       champ: () => this.camera.fov,
       deplacement: (pixels) => this.directionMarche().multiplyScalar(pixels * METRES_PAR_PIXEL_MARCHE),

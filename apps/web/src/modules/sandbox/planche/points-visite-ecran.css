@@ -52,7 +52,7 @@
 }
 /* Hors de la vue : lu dans la liste, visible seulement quand le clavier y passe. */
 .visite-point.visite-point[data-hors-vue] {
-  inset-block-end: 96px;
+  inset-block-start: 50%;
   inset-inline-start: 50%;
 }
 .visite-point.visite-point[data-hors-vue]:not(:focus-visible) {

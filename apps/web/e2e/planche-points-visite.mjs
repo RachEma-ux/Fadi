@@ -39,6 +39,9 @@ function temoin() {
     return l.id;
   };
   const hall = local("A", "Hall", 0), atelier = local("B", "Atelier", 4.2);
+  // Deux pièces à l'écart, sans texte : celles que l'auteur peut encore choisir pour une étape.
+  local("C", "Réserve", 20);
+  local("D", "Archives", 25);
   const poser = (a, b, epaisseur) => {
     const r = valeur(poserMurs(modele, [[a, b]], { epaisseur, hauteur: 3, reference: "axe" }));
     modele = r.modele;
@@ -54,6 +57,7 @@ function temoin() {
   // « gauche » : le côté du hall, pour un mur qui monte vers +Y.
   point({ genre: "mur", id: cloison, part: 0.4, hauteur: 1.5, cote: "gauche" }, { nom: "Cloison du hall", texte: "Enduit lisse", montrer: true });
   point({ genre: "mur", id: refend, part: 0.9, hauteur: 1.5, cote: "gauche" }, { nom: "Derrière la cloison", montrer: true });
+  point({ genre: "mur", id: cloison, part: 0.6, hauteur: 1.2, cote: "droite" }, { nom: "Dos de la cloison", montrer: true });
   point({ genre: "mur", id: cloison, part: 0.4, hauteur: 0.8, cote: "gauche" }, { ...PRIVE, montrer: false });
   point({ genre: "local", id: hall }, { nom: "Bienvenue dans le hall", texte: "Départ de la visite", montrer: true });
   point({ genre: "local", id: atelier }, { nom: "Atelier du rez", texte: "Lumière du nord", montrer: true });
@@ -151,7 +155,7 @@ async function auteur(context, page, profil) {
   await page.locator('[data-planche-visite="libre"]').waitFor();
   await visite.locator('[data-planche-visite-local="' + dessin.hall + '"]').waitFor();
 
-  await controlerLesPoints(page, [["Cloison du hall", false], ["Derrière la cloison", true]]);
+  await controlerLesPoints(page, [["Cloison du hall", false], ["Derrière la cloison", true], ["Dos de la cloison", true]]);
 
   // Écrire un point pendant la visite : l'objet est pris au centre de la vue, et le visiteur n'a pas bougé.
   await page.locator('.visite-point[aria-label="Cloison du hall"]').focus();
@@ -177,6 +181,19 @@ async function auteur(context, page, profil) {
   await panneau.locator("[data-visite-auteur-enregistrer]").click();
   await page.locator('[data-visite-auteur="liste"]').waitFor();
   const apres = await etat();
+  // Étape en cours d'écriture : changer de pièce garde le texte et la case ; le nom suit la pièce tant qu'il n'est pas changé.
+  const champ = (c) => panneau.locator('[data-visite-auteur-champ="' + c + '"]');
+  await panneau.locator('[data-visite-auteur-onglet="etapes"]').click();
+  await panneau.locator("[data-visite-auteur-ajouter]").click();
+  await champ("texte").fill("Texte déjà écrit");
+  await champ("montrer").check();
+  await champ("piece").selectOption({ label: "D Archives" });
+  assert.equal(await champ("nom").inputValue(), "Archives");
+  await champ("nom").fill("Mon étape");
+  await champ("piece").selectOption({ label: "C Réserve" });
+  assert.deepEqual([await champ("nom").inputValue(), await champ("texte").inputValue(), await champ("montrer").isChecked()], ["Mon étape", "Texte déjà écrit", true]);
+  await page.keyboard.press("Escape");
+  await page.locator('[data-visite-auteur="liste"]').waitFor();
   assert.deepEqual(apres.camera, avant.camera, "Écrire un point ne déplace pas le visiteur");
   assert.equal(apres.points, avant.points + 1);
   assert.equal(apres.pas, avant.pas + 1, "Un seul pas d'historique");
@@ -216,7 +233,7 @@ async function client(browser, context, modele, options, profil) {
       page.goto(BASE + "/consultation/" + lien.jeton),
     ]);
     const lu = await reponse.text();
-    assert.deepEqual(JSON.parse(lu).modele.annotations.pointsClient.map((p) => p.nom), ["Cloison du hall", "Derrière la cloison", "Bienvenue dans le hall", "Atelier du rez"]);
+    assert.deepEqual(JSON.parse(lu).modele.annotations.pointsClient.map((p) => p.nom), ["Cloison du hall", "Derrière la cloison", "Dos de la cloison", "Bienvenue dans le hall", "Atelier du rez"]);
     for (const secret of [PRIVE.nom, PRIVE.texte, "Point écrit en visite", "pointsVisite"]) assert(!lu.includes(secret), "Absent de la réponse sans compte : " + secret);
     await page.locator("[data-consultation-visiter]").click();
     const bulle = page.locator("[data-consultation-visite-bulle]");
@@ -227,8 +244,8 @@ async function client(browser, context, modele, options, profil) {
     await lieu("Hall").waitFor();
     // Le texte de l'étape du hall s'y lit aussi comme un point.
     assert.deepEqual(await page.locator(".visite-point").evaluateAll((l) => l.map((b) => b.getAttribute("aria-label"))),
-      ["Cloison du hall", "Derrière la cloison", "Bienvenue dans le hall"], "Seuls les points montrés, sans trace des autres");
-    await controlerLesPoints(page, [["Cloison du hall", false], ["Derrière la cloison", true]]);
+      ["Cloison du hall", "Derrière la cloison", "Dos de la cloison", "Bienvenue dans le hall"], "Seuls les points montrés, sans trace des autres");
+    await controlerLesPoints(page, [["Cloison du hall", false], ["Derrière la cloison", true], ["Dos de la cloison", true]]);
     await page.screenshot({ path: OUT + "/" + profil.nom + "-client.png" });
     // Pendant une étape, le nom de la pièce laisse sa place au texte : l'arrivée se lit à la position de l'œil.
     await suivreLesEtapes(page, etapes, () => page.waitForFunction(() => window.fadiConsultation.oeil().x > 4.2));
