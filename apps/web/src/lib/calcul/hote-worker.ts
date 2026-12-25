@@ -28,8 +28,12 @@
  *   Worker comme une réponse illisible ; une valeur bien formée mais forgée (outil hors registre, indice hors des
  *   sommets…) rejette ses demandes (`invalide`) et arrête le Worker : elle n'est jamais rendue.
  *
+ * - Budget de la page (`budget.ts`) : l'hôte prend une place tant que son Worker calcule, une demande remplacée comprise,
+ *   et la rend au repos ou à l'arrêt. Une demande qui attend une place n'est pas envoyée : son délai ne court pas.
+ *
  * Ni React ni DOM : seulement l'API Worker (injectée par `creer`).
  */
+import { budgetNavigateur, type BudgetCalcul } from "./budget";
 import { lireEnveloppe } from "./enveloppe-worker";
 import { posterAvecTransfert } from "./transferts";
 
@@ -94,6 +98,10 @@ export interface OptionsHote {
    * qui s'annonce ; absent : pas de secours.
    */
   demarrageMs?: number;
+  /** Budget des calculs simultanés : celui de la page par défaut ; `null` quand l'appelant prend lui-même la place. */
+  budget?: BudgetCalcul | null;
+  /** Travail que personne n'attend à l'écran : il passe après les autres. */
+  fond?: boolean;
 }
 
 export interface OptionsDemande {
@@ -152,6 +160,11 @@ export class HoteWorker {
   private secours: Worker | undefined;
   private readonly enAttente = new Map<number, Attente>();
   private readonly canaux = new Map<string, number>();
+  /** Demandes envoyées au Worker courant et sans réponse, remplacées comprises : il calcule encore. */
+  private readonly envoyees = new Set<number>();
+  /** Rend la place, ou renonce à l'attendre ; absente au repos. */
+  private rendrePlace: (() => void) | undefined;
+  private enPlace = false;
   /** Nombre de Workers créés (diagnostic et tests). */
   creations = 0;
   /** Messages refusés par la validation applicative (EX-063), avec leur motif (diagnostic, sans contenu). */
@@ -173,16 +186,16 @@ export class HoteWorker {
   demander<T>(nature: string, charge: unknown, o: OptionsDemande = {}): Promise<T> {
     if (o.signal?.aborted) return Promise.reject(erreur("annulee"));
     const id = this.suivant++;
+    const precedente = o.canal === undefined ? undefined : this.canaux.get(o.canal);
     if (o.canal !== undefined) {
-      const precedente = this.canaux.get(o.canal);
-      if (precedente !== undefined) this.ecarter(precedente, erreur("remplacee"));
       this.canaux.set(o.canal, id);
     }
+    const remplacer = () => { if (precedente !== undefined) this.ecarter(precedente, erreur("remplacee")); };
     const disponible = this.options.workerDisponible ?? (() => typeof Worker !== "undefined");
-    if (!disponible()) return this.directement<T>(id, nature, charge, o);
+    if (!disponible()) { remplacer(); return this.directement<T>(id, nature, charge, o); }
     const w = this.obtenirFil();
     // Worker abandonné pour la session : repli sur l'exécution directe quand elle existe.
-    if (!w) return this.directement<T>(id, nature, charge, o);
+    if (!w) { remplacer(); return this.directement<T>(id, nature, charge, o); }
     return new Promise<T>((resoudre, rejeter) => {
       const surAbandon = () => this.annuler(id);
       o.signal?.addEventListener("abort", surAbandon, { once: true });
@@ -191,8 +204,37 @@ export class HoteWorker {
         transfert: o.transfert, envoyee: false,
         resoudre: resoudre as (v: unknown) => void, rejeter, minuteur: undefined, detacher: () => o.signal?.removeEventListener("abort", surAbandon),
       });
-      this.poster(w, id);
+      // Après l'inscription : la nouvelle demande hérite du tour de celle qu'elle remplace.
+      remplacer();
+      if (this.enPlace) this.poster(w, id);
+      else this.demanderPlace();
     });
+  }
+
+  private demanderPlace(): void {
+    if (this.rendrePlace) return;
+    const entrer = (rendre: () => void) => {
+      this.enPlace = true;
+      this.rendrePlace = rendre;
+      const w = this.obtenirFil();
+      for (const id of [...this.enAttente.keys()]) {
+        if (w) this.poster(w, id);
+        else this.ecarter(id, erreur("indisponible"));
+      }
+      this.quitterPlace();
+    };
+    if (this.options.budget === null) { entrer(() => undefined); return; }
+    const renoncer = (this.options.budget ?? budgetNavigateur).prendre(entrer, this.options.fond);
+    if (!this.enPlace && this.enAttente.size) this.rendrePlace = renoncer;
+  }
+
+  /** Rend la place dès que le Worker ne calcule plus rien et que rien n'attend. */
+  private quitterPlace(): void {
+    if (this.enAttente.size || this.envoyees.size) return;
+    const rendre = this.rendrePlace;
+    this.rendrePlace = undefined;
+    this.enPlace = false;
+    rendre?.();
   }
 
   /** Arrête le Worker et rejette toutes les demandes (fermeture, tests). Une demande suivante le recrée. */
@@ -200,12 +242,14 @@ export class HoteWorker {
     for (const id of [...this.enAttente.keys()]) this.ecarter(id, erreur("annulee"));
     this.arreterFil();
     if (this.fil !== null) this.fil = undefined;
+    this.quitterPlace();
   }
 
   /** Arrête le Worker courant, sa surveillance et son secours ; l'appelant décide de la suite. */
   private arreterFil(): void {
     this.finirDemarrage();
     this.fil?.terminate();
+    this.envoyees.clear();
   }
 
   /** Le Worker courant a démarré, ou il est arrêté : plus de surveillance ni de secours. */
@@ -233,7 +277,8 @@ export class HoteWorker {
       this.arreterFil();
       this.fil = s;
       this.ecouter(s);
-      for (const id of [...this.enAttente.keys()]) this.poster(s, id);
+      // Sans place prise, les demandes n'ont encore été envoyées à aucun Worker : elles partiront à leur tour.
+      if (this.enPlace) for (const id of [...this.enAttente.keys()]) this.poster(s, id);
     });
     s.addEventListener("error", () => { if (this.secours === s) { this.secours = undefined; s.terminate(); } });
   }
@@ -262,6 +307,7 @@ export class HoteWorker {
       if (a.transfert?.length) posterAvecTransfert((m: DemandeWorker, t) => w.postMessage(m, t), message, a.transfert);
       else w.postMessage(message);
       a.envoyee = true;
+      this.envoyees.add(id);
     } catch {
       // Charge non clonable : erreur de la demande seule, le Worker reste sain.
       this.ecarter(id, new ErreurHote("calcul", "Données du calcul non transmissibles au Worker."));
@@ -300,15 +346,18 @@ export class HoteWorker {
     a.detacher();
     this.liberer(id, a.canal);
     a.rejeter(e);
+    this.quitterPlace();
     return a;
   }
 
   /** Annulation : arrêt du Worker (sans échec compté), les autres demandes partent sur un nouveau Worker. */
   private annuler(id: number): void {
-    if (!this.ecarter(id, erreur("annulee"))) return;
-    if (!this.fil) return;
+    const a = this.ecarter(id, erreur("annulee"));
+    // Demande encore en attente d'une place : le Worker n'a rien reçu.
+    if (!a?.envoyee || !this.fil) return;
     this.arreterFil();
     this.fil = undefined;
+    this.quitterPlace();
     if (this.enAttente.size === 0) return;
     const w = this.obtenirFil();
     if (!w) { for (const autre of [...this.enAttente.keys()]) this.ecarter(autre, erreur("indisponible")); return; }
@@ -324,6 +373,7 @@ export class HoteWorker {
     this.arreterFil();
     if (compter) this.echecs += 1;
     this.fil = this.echecs >= (this.options.echecsMax ?? 3) ? null : undefined;
+    this.quitterPlace();
   }
 
   private obtenirFil(): Worker | null {
@@ -352,7 +402,8 @@ export class HoteWorker {
       const d = lireEnveloppe(e.data);
       if (!d.ok) { this.refus.push(d.motif); this.abandonner("illisible"); return; }
       const a = this.enAttente.get(d.id);
-      if (!a) return;
+      if (d.type !== "progression") this.envoyees.delete(d.id);
+      if (!a) { this.quitterPlace(); return; }
       if (d.type === "progression") { a.surProgression?.(d.progression); return; }
       if (d.type === "valeur") {
         const motif = this.options.valider?.(a.nature, d.valeur) ?? null;
@@ -367,6 +418,7 @@ export class HoteWorker {
       this.echecs = 0;
       if (d.type === "erreur") a.rejeter(new ErreurHote("calcul", d.erreur));
       else a.resoudre(d.valeur);
+      this.quitterPlace();
     });
     w.addEventListener("error", () => { if (this.fil === w) this.abandonner("interrompu"); });
     w.addEventListener("messageerror", () => { if (this.fil === w) this.abandonner("illisible"); });

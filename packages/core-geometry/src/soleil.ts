@@ -205,7 +205,11 @@ export function silhouetteMasques(point: Vec3, maillages: readonly MaillageMasqu
     for (let k = 0; k < n; k++) {
       const a = (((k + 0.5) * pas + nord) * Math.PI) / 180; // azimut du dessin du milieu de la tranche
       const c = nx * Math.sin(a) + ny * Math.cos(a);
-      if (c >= -1e-9) continue;
+      if (c >= -1e-9) {
+        // Devant une face tournée vers le bas (sous-face d'un surplomb), le plan ne cache que le haut du ciel.
+        if (nz < -1e-9) bruts[k]!.push([deg(Math.atan(Math.max(0, c) / -nz)), 90]);
+        continue;
+      }
       bruts[k]!.push([0, nz <= 1e-9 ? 90 : deg(Math.atan(-c / nz))]);
     }
   };

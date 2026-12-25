@@ -9,6 +9,7 @@
  * session (rechargement de la page), pour ne pas relancer sans fin un binaire défaillant.
  */
 import type { SolideExact } from "@parcours/geometry-exact";
+import { budgetNavigateur, declarerNoyau, noyauDemarre } from "../../../../lib/calcul/budget";
 import { ClientOcct } from "../../../../lib/calcul/occt-client";
 import type { DemandeExacte } from "./exact.worker";
 
@@ -39,6 +40,14 @@ function wasmRemplace(): string | undefined {
   try { return localStorage.getItem(CLE_WASM_OCCT) ?? undefined; } catch { return undefined; }
 }
 
+// Un autre noyau de la page démarre : celui-ci, s'il ne calcule pas, rend sa mémoire et se recharge à la demande suivante.
+declarerNoyau("atelier", () => {
+  if (!fil || client.enAttente > 0) return;
+  fil.terminate();
+  fil = undefined;
+  changer("absent");
+});
+
 /** Arrête le Worker courant, rejette toutes ses demandes et décide s'il pourra être recréé. */
 function abandonner(motif: string): void {
   client.rejeterTout(() => new Error(motif));
@@ -60,6 +69,7 @@ function obtenirFil(): Worker | null {
     changer("echec");
     return null;
   }
+  noyauDemarre("atelier");
   let w: Worker;
   try {
     w = new Worker(new URL("./exact.worker.ts", import.meta.url), { type: "module", name: "fadi-noyau-exact" });
@@ -110,7 +120,8 @@ export async function chargerNoyauExact(): Promise<void> {
 }
 
 /** Aperçu d'une opération : même noyau que le serveur, même empreinte attendue. */
-export const apercuExact = (op: unknown): Promise<SolideExact> => demander<SolideExact>({ nature: "operation", op });
+export const apercuExact = (op: unknown): Promise<SolideExact> => budgetNavigateur.executer(() => demander<SolideExact>({ nature: "operation", op }));
 
 /** STEP d'un brep posé, calculé dans le navigateur (le serveur en produit un identique par sa route). */
-export const stepExact = (brep: string, pose?: { x: number; y: number; angleDeg: number }): Promise<string> => demander<string>(pose ? { nature: "step", brep, pose } : { nature: "step", brep });
+export const stepExact = (brep: string, pose?: { x: number; y: number; angleDeg: number }): Promise<string> =>
+  budgetNavigateur.executer(() => demander<string>(pose ? { nature: "step", brep, pose } : { nature: "step", brep }));

@@ -1,3 +1,4 @@
+import { budgetNavigateur } from "../../../lib/calcul/budget";
 import { useEffect, useRef, useState } from "react";
 import { BUDGET_IMPRESSION, exporterStlImpression, type CibleImpression, type MaillageImpression, type Modele } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
@@ -116,26 +117,33 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
     setTermine(null); setForcer(null); setAffiche(false); setRefus(null);
     if (!ok) return;
     if (typeof Worker === "undefined") { setPhase("erreur"); return; }
-    let w: Worker;
-    try { w = new Worker(new URL("./impression-3d.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-impression" }); }
-    catch { setPhase("erreur"); return; }
+    let w: Worker | undefined, horloge: ReturnType<typeof setTimeout> | undefined;
+    let rendrePlace: () => void = () => {};
     const clore = () => {
       if (actif.current !== clore) return;
       actif.current = null;
       clearTimeout(horloge);
-      w.terminate();
+      w?.terminate();
+      rendrePlace();
     };
-    const horloge = setTimeout(() => { clore(); setPhase("trop-long"); }, delaiMs);
     actif.current = clore;
-    w.onmessage = ({ data }: MessageEvent<ReponseImpression>) => {
-      if (actif.current !== clore) return;
-      if (data.genre === "fini") { clore(); setPhase(null); setTermine({ rapport: data.rapport, cle, modele }); }
-      else setPhase(data.genre);
-    };
-    w.onerror = () => { if (actif.current === clore) { clore(); setPhase("erreur"); } };
     setPhase("maillage");
-    try { w.postMessage({ modele, cibles: tout ? "tout" : selection, plateauMm: [x, y, z], echelle, seuilMm } satisfies DemandeImpression); }
-    catch { clore(); setPhase("erreur"); }
+    // Le délai part avec le calcul, une fois une place obtenue parmi les calculs de la page.
+    const renoncer = budgetNavigateur.prendre((rendre) => {
+      rendrePlace = rendre;
+      horloge = setTimeout(() => { clore(); setPhase("trop-long"); }, delaiMs);
+      try {
+        w = new Worker(new URL("./impression-3d.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-impression" });
+        w.onmessage = ({ data }: MessageEvent<ReponseImpression>) => {
+          if (actif.current !== clore) return;
+          if (data.genre === "fini") { clore(); setPhase(null); setTermine({ rapport: data.rapport, cle, modele }); }
+          else setPhase(data.genre);
+        };
+        w.onerror = () => { if (actif.current === clore) { clore(); setPhase("erreur"); } };
+        w.postMessage({ modele, cibles: tout ? "tout" : selection, plateauMm: [x, y, z], echelle, seuilMm } satisfies DemandeImpression);
+      } catch { clore(); setPhase("erreur"); }
+    });
+    if (horloge === undefined) rendrePlace = renoncer;
   };
 
   const stl = (accord: boolean) => {
