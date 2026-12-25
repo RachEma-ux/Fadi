@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PALETTE_ORIENTATION } from "@parcours/geodata-model";
 import type { ProfilRecu, SourceTerrainRecue } from "./client";
 import {
-  bilanControleProfil, decimalesPour, empriseGeometrie, jeuPourVue, messageCouverture, equidistancesProposees, formaterAltitude, formaterHauteur, partFr, graduations, intersectionEmprises, lignesSource, longueurApprochee, nombreFr,
+  bilanControleProfil, decimalesPour, empriseGeometrie, jeuPourVue, messageCouverture, equidistancesProposees, formaterAltitude, formaterEcart, formaterHauteur, jeuxComparables, partFr, graduations, intersectionEmprises, lignesSource, longueurApprochee, nombreFr,
   direOrientation, lireSeuilPente, NOMS_SECTEURS, pasProfil, porteeLegende, precisionSupportee, resumeSource, texteReference, traceProfil,
 } from "./terrain-ops";
 
@@ -175,6 +175,15 @@ describe("comparaison MNT / MNS (GEO-245)", () => {
     expect(formaterHauteur(12.04, fine, source())).toBe("12 m");
     expect(formaterHauteur(-0.62, fine, fine)).toBe("−0,6 m");
     expect(formaterHauteur(null, fine, fine)).toBe("non évaluée");
+  });
+  it("un écart porte son signe, sauf nul une fois arrondi", () => {
+    expect([1.6, -1.6, 0.2, -0.2, null].map((e) => formaterEcart(e, source(), source()))).toEqual(["+2 m", "−2 m", "0 m", "0 m", "non évalué"]);
+  });
+  it("jeux comparables : ceux du centre de la vue, sans le jeu affiché ni doublon", () => {
+    const carre = (o: number) => ({ type: "Polygon", coordinates: [[[o, 0], [o + 2, 0], [o + 2, 2], [o, 2], [o, 0]]] });
+    const j = (versionId: string, o = 0) => ({ versionId, couverture: carre(o) });
+    expect(jeuxComparables([j("a"), j("b"), j("b"), j("loin", 9), { versionId: "sans", couverture: null }], [0, 0, 2, 2], "a").map((x) => x.versionId)).toEqual(["b"]);
+    expect(jeuxComparables([j("b")], null, "a")).toEqual([]);
   });
   it("une part non nulle ne se lit jamais 0 %, une part incomplète jamais 100 %", () => {
     expect([partFr(1, 100_000), partFr(0, 10), partFr(99_999, 100_000), partFr(10, 10), partFr(6, 1000), partFr(45, 100), partFr(0, 0)])

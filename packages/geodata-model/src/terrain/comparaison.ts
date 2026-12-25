@@ -5,6 +5,9 @@
  * Règles : aucune conversion entre deux références verticales ; une altitude absente d'un des deux jeux rend la hauteur
  * « non évaluée », jamais zéro ; un MNS sous le MNT est gardé, compté et montré à part, jamais ramené à zéro ; une
  * hauteur ne dit pas de quoi elle est faite (bâtiment, arbre, engin).
+ *
+ * Deux jeux du même produit se comparent aussi (GWS-421, GWS-450) : écart = jeu comparé moins jeu de départ, lu au même
+ * point de la même grille ; mêmes règles, et l'écart ne dit pas lequel des deux est juste.
  */
 import type { ReferenceVerticale } from "./catalogue.js";
 
@@ -41,6 +44,39 @@ export function bilanHauteurs(hauteurs: readonly (number | null)[]): BilanHauteu
   return { cellules: hauteurs.length, comparees, sousLeSol, max };
 }
 
+export interface BilanEcarts {
+  readonly cellules: number;
+  readonly comparees: number;
+  /** Écart moyen, plus petit et plus grand écart, signes gardés ; `null` si rien n'est comparé. */
+  readonly moyenne: number | null;
+  readonly min: number | null;
+  readonly max: number | null;
+}
+
+export function bilanEcarts(ecarts: readonly (number | null)[]): BilanEcarts {
+  let comparees = 0, somme = 0, min = Infinity, max = -Infinity;
+  for (const e of ecarts) {
+    if (e === null) continue;
+    comparees++; somme += e;
+    if (e < min) min = e;
+    if (e > max) max = e;
+  }
+  return comparees ? { cellules: ecarts.length, comparees, moyenne: somme / comparees, min, max } : { cellules: ecarts.length, comparees: 0, moyenne: null, min: null, max: null };
+}
+
+/** Bornes des classes d'écart de la carte (m), symétriques : repères de lecture, sans valeur réglementaire. */
+export const CLASSES_ECART = [-5, -1, 1, 5] as const;
+/** Du bleu (jeu comparé plus bas) au rouge (plus haut) ; le milieu couvre moins de 1 m, dans les deux sens. */
+export const PALETTE_ECART = ["#2f5f9e", "#4fa3b5", "#f6f2e4", "#e9a45a", "#8c2a3c"] as const;
+
+const rvba = (teinte: string): [number, number, number, number] => [parseInt(teinte.slice(1, 3), 16), parseInt(teinte.slice(3, 5), 16), parseInt(teinte.slice(5, 7), 16), 255];
+
+/** Couleur RVBA d'un écart ; une borne appartient à la classe la plus éloignée de zéro ; non évalué → transparent. */
+export function couleurEcart(e: number | null): [number, number, number, number] {
+  if (e === null || !Number.isFinite(e)) return [0, 0, 0, 0];
+  return rvba(PALETTE_ECART[e <= -5 ? 0 : e <= -1 ? 1 : e < 1 ? 2 : e < 5 ? 3 : 4]);
+}
+
 /** Bornes basses des classes de la carte (m) : repères de lecture, sans valeur réglementaire. */
 export const CLASSES_HAUTEUR = [0, 3, 6, 9, 12] as const;
 export const PALETTE_HAUTEUR = ["#f6f2e4", "#f2d998", "#e9a45a", "#cd6838", "#8c2a3c"] as const;
@@ -52,7 +88,7 @@ export function couleurHauteur(h: number | null): [number, number, number, numbe
   if (h === null || !Number.isFinite(h)) return [0, 0, 0, 0];
   let teinte: string = COULEUR_SOUS_LE_SOL;
   if (h >= 0) CLASSES_HAUTEUR.forEach((borne, i) => { if (h >= borne) teinte = PALETTE_HAUTEUR[i]!; });
-  return [parseInt(teinte.slice(1, 3), 16), parseInt(teinte.slice(3, 5), 16), parseInt(teinte.slice(5, 7), 16), 255];
+  return rvba(teinte);
 }
 
 /** Au plus 250 000 cellules comparées, et 4 millions lues dans le jeu le plus fin : au-delà, le calcul occuperait le serveur. */

@@ -5,6 +5,7 @@
  * droits de consultation et de tuiles autorisés : un droit inconnu bloque la publication (concept § 7.2).
  */
 import { Router, type NextFunction, type Request, type Response } from "express";
+import type { PoolClient } from "pg";
 import { estRoleGeoData, motifEcrit, type Capacite } from "@parcours/geodata-model";
 import { pool } from "../../db/client.js";
 import { capacites, erreur, introuvable, journal, porteEncore, requete, transaction } from "../../lib/geodata/acces.js";
@@ -12,6 +13,8 @@ import { lireDemandePublication, motifEmpriseInvalide } from "../../lib/geodata/
 import { donnerRole, retirerRole } from "../../lib/geodata/roles-geodata.js";
 import { utilisationsDesVersions } from "../../lib/geodata/utilisation-versions.js";
 import { blocagesPublication } from "../../lib/geodata/verdict-publication.js";
+import { ServiceRefuse } from "../../lib/geodata/terrain/services.js";
+import { delierRelief, liensReliefs, relierRelief } from "../../lib/geodata/versions-reliefs.js";
 import { COLONNES_VERSION, lireVersion } from "./consultation.js";
 
 export const adminRouter = Router();
@@ -32,10 +35,11 @@ adminRouter.get("/admin/versions", exiger("preparer-version", "publier-version")
     FROM geodata_versions v JOIN geodata_sources s ON s.id = v.source_id WHERE v.espace_id IS NULL ORDER BY (v.etat = 'preparation') DESC, v.preparee_le DESC LIMIT 200`);
   const [compte] = await requete("SELECT count(*)::int AS total FROM geodata_versions WHERE espace_id IS NULL");
   const utilisations = await utilisationsDesVersions(lignes.map((l) => String(l["version_id"])));
+  const reliefs = await liensReliefs(lignes.map((l) => String(l["version_id"])), null);
   res.json({
     total: Number(compte?.["total"] ?? lignes.length),
     versions: lignes.map((l) => ({
-      ...lireVersion(l), prepareeLe: l["preparee_le"], couches: Number(l["couches"]), utilisation: utilisations.get(String(l["version_id"])),
+      ...lireVersion(l), relief: reliefs.get(String(l["version_id"])) ?? null, prepareeLe: l["preparee_le"], couches: Number(l["couches"]), utilisation: utilisations.get(String(l["version_id"])),
     })),
   });
 });
@@ -112,6 +116,33 @@ adminRouter.post("/admin/versions/:id/retirer", exiger("publier-version"), async
   if (!retiree) return introuvable(res);
   res.json({ id: String(req.params["id"]), etat: "retiree" });
 });
+
+/**
+ * SRC-173 : relier une version publiée à un relief publié (la 3D et le profil s'ouvrent alors depuis la donnée retenue), ou
+ * retirer ce lien. Rôle relu sous verrou, motif obligatoire, geste journalisé dans la même transaction.
+ */
+const gesteRelief = (agir: (c: PoolClient, req: Request, motif: string) => Promise<object>) => async (req: Request, res: Response) => {
+  const motif = motifEcrit((req.body as { motif?: unknown } | undefined)?.motif);
+  if (!motif) return sansMotif(res);
+  try {
+    res.json(await transaction(async (c) => {
+      if (!await porteEncore(c, req.user!.id, "publier-version")) throw new ServiceRefuse(403, "forbidden", "Rôle GeoData requis pour cette action.");
+      return agir(c, req, motif);
+    }));
+  } catch (e) {
+    if (e instanceof ServiceRefuse) return erreur(res, e.statut, e.code, e.message);
+    throw e;
+  }
+};
+adminRouter.put("/admin/versions/:id/relief", exiger("publier-version"), gesteRelief(async (c, req, motif) => {
+  const relief = (req.body as { terrainVersionId?: unknown }).terrainVersionId;
+  if (typeof relief !== "string" || !relief.trim()) throw new ServiceRefuse(400, "invalid_input", "Version de relief obligatoire.");
+  return relierRelief(c, String(req.params["id"]), relief, req.user!.id, motif);
+}));
+adminRouter.delete("/admin/versions/:id/relief", exiger("publier-version"), gesteRelief(async (c, req, motif) => {
+  await delierRelief(c, String(req.params["id"]), req.user!.id, motif);
+  return { id: String(req.params["id"]) };
+}));
 
 adminRouter.get("/admin/roles", exiger("gerer-roles"), async (req, res) => {
   const lignes = await requete(`SELECT r.user_id, r.role, r.attribue_le, u.email, (u.status = 'active' AND u.deletion_requested_at IS NULL) AS actif FROM geodata_roles r JOIN users u ON u.id = r.user_id ORDER BY u.email, r.role`);

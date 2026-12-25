@@ -106,6 +106,12 @@ describe("SU-5 — porte du plan (conditions réelles)", () => {
     expect(evaluerPlan(ACTIVE, { ...h, dureeCacheSecondes: LIMITES_PLAN.dureeCacheMaxSecondes + 1 }, distante).motifs).toEqual(["duree-cache"]);
     expect(evaluerPlan(ACTIVE, h, FICHE).motifs).toEqual(["adaptateur"]);
   });
+  it("distant sans copie (GWS-517) : une fiche distante seulement ; aucune exception aux droits", () => {
+    const distante: FicheApprouvee = { ...FICHE, methode: "distant" };
+    const s: DemandePlan = { ...DEMANDE, modalite: "distant" };
+    expect(evaluerPlan(ACTIVE, s, distante)).toMatchObject({ admissible: true, stockage: "aucune-copie" });
+    expect(evaluerPlan({ ...ACTIVE, droits: { ...ACTIVE.droits, consultation: "refuse" } }, s, distante).motifs).toEqual(["droit:consultation"]);
+  });
   it("budget nul : motif budget", () => {
     expect(evaluerPlan(ACTIVE, { ...DEMANDE, budget: { octets: 0, requetes: 1 } }, FICHE).motifs).toEqual(["budget"]);
   });
@@ -125,7 +131,7 @@ describe("SU-5 — adaptateurs et stockage sélectif", () => {
   it("modalités par fiche", () => {
     expect(modalitesAdaptateur("terrain", "telechargement")).toEqual(["permanent"]);
     expect(modalitesAdaptateur("terrain", "fenetre")).toEqual(["permanent"]);
-    expect(modalitesAdaptateur("terrain", "distant")).toEqual(["hybride"]);
+    expect(modalitesAdaptateur("terrain", "distant")).toEqual(["hybride", "distant"]);
     expect(modalitesAdaptateur("terrain", "depot")).toEqual([]);
     expect(modalitesAdaptateur("fiche-qualifiee", "livree")).toEqual(["permanent"]);
     expect(modalitesAdaptateur("fiche-qualifiee", "adresse")).toEqual([]);

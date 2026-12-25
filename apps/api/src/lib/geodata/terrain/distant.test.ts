@@ -7,12 +7,14 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CompteurBudget, type DeclarationTerrain } from "@parcours/geodata-model";
-import { BUDGET_DISTANT_DEFAUT, ErreurDistante, lirePlageOrigine, ServiceDistant, sourcesDistantes, TAILLE_BLOC } from "./distant.js";
-import { grilleMetrique, oublierDistants, statistiquesDistantes, valeursDistantes } from "./fond-mondial.js";
+import { BUDGET_DISTANT_DEFAUT, ErreurDistante, lirePlageOrigine, ServiceDistant, serviceLitSansCopie, sourcesDistantes, TAILLE_BLOC } from "./distant.js";
+import { courbesDistantes, grilleExportDistante, grilleMetrique, oublierDistants, statistiquesDistantes, valeursDistantes } from "./fond-mondial.js";
 import { espacementMetrique, pente } from "@parcours/geodata-model";
 import { invaliderCaches, tuileTerrain, type Executeur, type SourceTerrain } from "./services.js";
 import { ACQ_TEST, ficheDistanteTest, HOTE_TEST, MODELE_TEST, origineTest, PAS_TEST, urlTest } from "./fixtures-distantes.js";
-import { octetsFixture } from "./fixtures-synthetiques.js";
+import { ecrireFixture, octetsFixture } from "./fixtures-synthetiques.js";
+import { comparerPoint, comparerZone } from "./comparaison.js";
+import { StockageTerrain } from "./stockage.js";
 import { pngTransparent } from "../raster.js";
 import { dansContexteConfidentiel } from "../confidentialite.js";
 
@@ -47,8 +49,8 @@ const source = (id = "gdtv_test"): SourceTerrain => ({
 let racine: string;
 let service: ServiceDistant;
 let serveur: Server;
-const demarrer = async (o: { quotaCache?: number; budget?: Partial<typeof BUDGET_DISTANT_DEFAUT>; ttlMs?: number; maintenant?: () => number } = {}) => {
-  service = new ServiceDistant({ racine, sources: SOURCES, quotaCache: o.quotaCache ?? 1e9, quotaVolume: 2e9, budget: { ...BUDGET_DISTANT_DEFAUT, ...o.budget }, transport, ttlMs: o.ttlMs ?? null, maintenant: o.maintenant });
+const demarrer = async (o: { quotaCache?: number; budget?: Partial<typeof BUDGET_DISTANT_DEFAUT>; ttlMs?: number; sansCopie?: string[]; maintenant?: () => number } = {}) => {
+  service = new ServiceDistant({ racine, sources: SOURCES, quotaCache: o.quotaCache ?? 1e9, quotaVolume: 2e9, budget: { ...BUDGET_DISTANT_DEFAUT, ...o.budget }, transport, ttlMs: o.ttlMs ?? null, sansCopie: o.sansCopie ?? [], maintenant: o.maintenant });
   await service.demarrer();
   serveur = service.serveur();
   await new Promise<void>((ok) => serveur.listen(0, "127.0.0.1", ok));
@@ -110,6 +112,115 @@ describe("statistiques d'une zone à cheval sur deux dalles (X-219)", () => {
   });
 });
 
+describe("courbes raccordées entre dalles (GWS-449)", () => {
+  const dalle = (lon: number, lat: number, valeur: (c: number, l: number) => number, demi = 0) =>
+    ({ octets: octetsFixture({ geographique: true, largeur: 120, hauteur: 120, pas: PAS_TEST, origine: [lon - demi, lat + 1 + demi], valeur, nodata: -9999 }), etag: "\"g449\"" });
+  /** Relief qui descend vers le sud, continu d'une dalle à l'autre : chaque courbe va d'ouest en est. */
+  const versLeSud = (_c: number, l: number) => 1000 - 10 * l - 5;
+  const emprise = [8.95, 47.45, 9.05, 47.55] as const;
+  const voisines = async (est: { octets: Buffer; etag: string } | null, f: () => Promise<void>, ouest = dalle(8, 47, versLeSud)) => {
+    const avant = new Map(ORIGINE);
+    ORIGINE.set(urlTest("N47E008"), ouest);
+    if (est) ORIGINE.set(urlTest("N47E009"), est); else ORIGINE.delete(urlTest("N47E009"));
+    try { await demarrer(); await f(); } finally { ORIGINE.clear(); avant.forEach((v, k) => ORIGINE.set(k, v)); }
+  };
+  const lire = (e: readonly [number, number, number, number] = emprise) => courbesDistantes(executeur(), source(), 12, e, 50);
+
+  it("une courbe traverse la limite d'une seule ligne, sans point ajouté hors des cellules", async () => {
+    await voisines(dalle(9, 47, versLeSud), async () => {
+      const courbes = await lire();
+      expect(courbes.length).toBeGreaterThan(0);
+      expect(new Set(courbes.map((k) => k.altitude)).size).toBe(courbes.length);
+      for (const k of courbes) {
+        expect(k.lignes).toHaveLength(1);
+        const x = k.lignes[0]!.map((p) => p[0]).sort((a, b) => a - b);
+        expect(x[0]).toBeLessThan(8.96);
+        expect(x.at(-1)).toBeGreaterThan(9.04);
+        expect(Math.max(...x.slice(1).map((v, i) => v - x[i]!))).toBeLessThan(PAS_TEST * 1.001);
+      }
+    });
+  });
+
+  it("des dalles décalées d'une demi-cellule se raccordent, même quand la vue s'arrête juste avant la limite", async () => {
+    const demi = PAS_TEST / 2;
+    await voisines(dalle(9, 47, versLeSud, demi), async () => {
+      const [k] = await lire([8.95, 47.45, 9 - demi / 2, 47.55]);
+      expect(Math.max(...k!.lignes.flat().map((p) => p[0]))).toBeGreaterThan(9 - demi / 2);
+    }, dalle(8, 47, versLeSud, demi));
+  });
+
+  it("une dalle absente, une cellule sans valeur ou un autre pas laissent la courbe interrompue", async () => {
+    await voisines(null, async () => {
+      expect(Math.max(...(await lire()).flatMap((k) => k.lignes.flat().map((p) => p[0])))).toBeLessThan(9);
+    });
+    await arreter(); oublierDistants(); rmSync(racine, { recursive: true, force: true });
+    await voisines(dalle(9, 47, (c, l) => (c === 0 ? -9999 : versLeSud(c, l))), async () => {
+      for (const k of await lire()) expect(k.lignes).toHaveLength(2);
+    });
+    await arreter(); oublierDistants(); rmSync(racine, { recursive: true, force: true });
+    // Pas deux fois plus large à l'est : aucune valeur n'est rééchantillonnée pour raccorder.
+    const large = { octets: octetsFixture({ geographique: true, largeur: 60, hauteur: 60, pas: 2 * PAS_TEST, origine: [9, 48], valeur: (_c, l) => 1000 - 20 * l - 10, nodata: -9999 }), etag: "\"g449c\"" };
+    await voisines(large, async () => {
+      const lignes = (await lire()).flatMap((k) => k.lignes);
+      expect(lignes.some((l) => l.every((p) => p[0] > 9))).toBe(true);
+      expect(lignes.every((l) => l.every((p) => p[0] < 9) || l.every((p) => p[0] > 9))).toBe(true);
+    });
+  });
+});
+
+describe("export d'une zone du fond mondial (GWS-448)", () => {
+  it("réunit les cellules natives de deux dalles ; une dalle absente reste sans donnée, jamais zéro", async () => {
+    await demarrer();
+    const g = (await grilleExportDistante(executeur(), source(), [8.951, 47.451, 9.049, 47.549]))!;
+    expect([g.largeur, g.hauteur]).toEqual([12, 12]);
+    expect([g.ouest, g.nord]).toEqual([expect.closeTo(8.95, 9), expect.closeTo(47.55, 9)]);
+    // Cellule (colonne 114, ligne 54) de la première dalle, puis la seconde.
+    expect(g.valeurs[0]).toBe(400 + 114 + 2 * 54);
+    expect(g.valeurs[6]).toBe(900);
+    const bord = (await grilleExportDistante(executeur(), source(), [8.95, 47.95, 9.05, 48.05]))!;
+    expect(bord.valeurs.every((v) => v === 900 || v >= 400)).toBe(true);
+    expect(await grilleExportDistante(executeur(), source(), [-30.6, 33.4, -30.5, 33.5])).toBeNull();
+  });
+  it("deux pas dans la même emprise : refusé, rien n'est rééchantillonné", async () => {
+    await demarrer();
+    await expect(grilleExportDistante(executeur(), source(), [8.2, 46.95, 8.3, 47.05])).rejects.toMatchObject({ code: "pas_differents" });
+  });
+});
+
+describe("deux reliefs lus sur la même grille (GWS-421, GWS-450)", () => {
+  it("écart = jeu comparé moins jeu de départ, au pas le plus grossier, signe gardé ; une dalle absente reste non évaluée", async () => {
+    await demarrer();
+    const stockage = new StockageTerrain(racine);
+    await stockage.preparer();
+    // Même plan que la dalle N47E008, trois mètres plus bas, deux fois plus fin.
+    const cle = "originaux/ecart-essai.tif";
+    ecrireFixture(stockage.chemin(cle), { geographique: true, largeur: 240, hauteur: 240, pas: PAS_TEST / 2, origine: [8, 48], valeur: (c, l) => 397 + c / 2 - 0.25 + 2 * (l / 2 - 0.25), nodata: -9999 });
+    const local: SourceTerrain = { ...source("gdtv_local"), distant: null, altitude: cle, pas: 300, emprise: [8, 47, 9, 48], bornes: [8, 47, 9, 48] };
+    const paire = (a: SourceTerrain, b: SourceTerrain) => ({ mode: "ecart" as const, a, b, refus: null });
+    const zone = [8.3, 47.3, 8.5, 47.5] as const;
+    const r = await comparerZone(executeur(), stockage, paire(source(), local), zone);
+    expect(r).toMatchObject({ comparable: true, mode: "ecart", pas: 600 });
+    if (!r.comparable || !r.bilan || !("moyenne" in r.bilan)) throw new Error("bilan d'écart attendu");
+    expect(r.bilan.comparees).toBe(r.bilan.cellules);
+    for (const v of [r.bilan.min, r.bilan.moyenne, r.bilan.max]) expect(v).toBeCloseTo(-3, 3);
+    expect(await comparerPoint(executeur(), stockage, paire(local, source()), 8.4, 47.4)).toMatchObject({ mode: "ecart", ecart: expect.closeTo(3, 3) });
+    // Référence différente ou inconnue : le motif, aucun écart.
+    for (const refus of ["references-differentes", "reference-non-declaree"] as const) {
+      const p = { ...paire(source(), local), refus };
+      for (const x of [await comparerZone(executeur(), stockage, p, zone), await comparerPoint(executeur(), stockage, p, 8.4, 47.4)]) {
+        expect(x).toMatchObject({ comparable: false, refus });
+        expect(x).not.toHaveProperty("ecart");
+        expect(x).not.toHaveProperty("bilan");
+      }
+    }
+    // À l'ouest, la dalle n'existe pas : ces cellules ne comptent ni pour zéro ni pour un écart.
+    const bord = await comparerZone(executeur(), stockage, paire(source(), local), [7.9, 47.3, 8.1, 47.5]);
+    if (!bord.comparable || !bord.bilan) throw new Error("bilan attendu");
+    expect(bord.bilan.comparees).toBeGreaterThan(0);
+    expect(bord.bilan.comparees).toBeLessThan(bord.bilan.cellules * 0.6);
+  });
+});
+
 describe("cache borné, évincé du moins récemment utilisé", () => {
   it("le cache ne dépasse jamais son quota ; un bloc évincé est relu à l'origine", async () => {
     // Chaque dalle synthétique (≈ 58 Ko) tient dans un bloc ; quota d'une dalle et demie : jamais deux gardées.
@@ -146,6 +257,32 @@ describe("cache borné, évincé du moins récemment utilisé", () => {
     await service.evincer();
     expect(service.etat().cache.blocs).toBe(0);
     expect(service.etat().compteurs.evinces).toBeGreaterThanOrEqual(2);
+  });
+
+  it("lecture sans copie (GWS-517) : mêmes octets et même valeur, aucun bloc écrit, les anciens effacés, budget et changement de source tenus", async () => {
+    const blocs = () => readdirSync(join(racine, "cache-distant"), { recursive: true }).filter((f) => /(^|\/)b\d+(\.|$)/.test(String(f)));
+    await demarrer();
+    await service.lire(FICHE.cle, "N47E008", 0, 1023);
+    expect(blocs().length).toBeGreaterThan(0);
+    await arreter();
+    await demarrer({ sansCopie: [FICHE.cle], budget: { octetsParRequete: 300_000 } });
+    expect(blocs()).toEqual([]);
+    expect(await serviceLitSansCopie(FICHE.cle)).toBe(true);
+    expect(await serviceLitSansCopie("autre-fiche")).toBe(false);
+    const attendu = ORIGINE.get(urlTest("N46E008"))!.octets, avant = origine.requetes;
+    const lu = await service.lire(FICHE.cle, "N46E008", 100, 700_000);
+    expect(lu.octets.equals(attendu.subarray(100, 700_001))).toBe(true);
+    expect(origine.requetes - avant).toBe(3);
+    expect((await service.lire(FICHE.cle, "N46E008", attendu.length - 10, attendu.length + 500)).octets.equals(attendu.subarray(-10))).toBe(true);
+    expect((await service.lire(FICHE.cle, "N46E008", attendu.length + 5, attendu.length + 9)).octets).toHaveLength(0);
+    const [v] = await valeursDistantes(executeur(), source(), [[8 + 30.5 / 120, 48 - 60.5 / 120]]);
+    expect(v?.valeur).toBeCloseTo(550, 6);
+    expect(blocs()).toEqual([]);
+    await expect(service.lire(FICHE.cle, "N10E010", 0, 10)).rejects.toMatchObject({ etat: "hors-couverture" });
+    const garde = ORIGINE.get(urlTest("N46E008"))!;
+    ORIGINE.set(urlTest("N46E008"), { ...garde, etag: "\"autre\"" });
+    try { await expect(service.lire(FICHE.cle, "N46E008", 0, 10)).rejects.toMatchObject({ etat: "source-modifiee" }); } finally { ORIGINE.set(urlTest("N46E008"), garde); }
+    expect(() => new ServiceDistant({ racine, sources: SOURCES, quotaCache: 1e9, quotaVolume: 2e9, budget: BUDGET_DISTANT_DEFAUT, sansCopie: ["fiche-inconnue"] })).toThrow(/inconnue/);
   });
 
   it("lectures concurrentes de plages qui se recouvrent : chaque bloc lu une fois, aucune écriture en conflit", async () => {

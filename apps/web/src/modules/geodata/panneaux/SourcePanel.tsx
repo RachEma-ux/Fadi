@@ -36,6 +36,9 @@ import { modesPresentationSource } from "./source/modes-presentation";
 import { cleCoucheRetenue, couchesRetenuesPourPresentation, type ReferenceCoucheRetenue } from "./source/presentation-retenues";
 import { couchesEnContoursSeuls, couchesRetenuesRenduesCarte } from "./source/ModeCarte";
 import { couchesRetenuesLisibles, croiserDroitsRetenues, ligneRetenue, MOTIFS_RETENUE, sourcesRetenues, versionsRetenues } from "./source/retenues-source";
+import { ModeProfil } from "./source/ModeProfil";
+import { ModeTroisD } from "./source/ModeTroisD";
+import { liensDesRetenues, motifSansSurface, surfacesSource } from "./source/surfaces-source";
 import { useRetenuesSource } from "./source/use-retenues-source";
 import "./source/source-panel.css";
 
@@ -156,15 +159,17 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
   // Sélection mixte : les retenues que la carte ne rendra pas sont signalées, jamais omises en silence.
   const omisesCarte = refsCouches.length - couchesRetenuesRenduesCarte(couchesNatives ?? [], refsCouches, couchesRetenuesRelues).length;
   const enContours = couchesEnContoursSeuls(couchesNatives ?? [], refsCouches, couchesRetenuesRelues).length;
+  const liens = useMemo(() => liensDesRetenues(listeRetenues), [listeRetenues]);
   const modesExistants = modesPresentationSource(refsCouches, couchesRetenuesRelues, carteDisponible, couchesNatives, {
     etatSelection: selection.relectureEnCours ? "chargement" : selection.lecture.etat,
     revisionSelection,
     revisionRelue: relues.revision,
     ecriture: selection.ecriture,
     echecCatalogue: relectureEchouee,
-  });
+  }, liens);
   const couchesConsultables = useMemo(() => couchesRetenuesPourPresentation(refsCouches, couchesRetenuesRelues, "tableau"),
     [refsCouches, couchesRetenuesRelues]);
+  const surfaces = useMemo(() => surfacesSource(couchesConsultables, liens), [couchesConsultables, liens]);
   const lecturesNatives = useLecturesModesSource(couchesConsultables, zone?.code ?? null, zone?.rang ?? null, zone?.pays ?? null, signalerRetraitCouche);
   const diagrammes = preparerDiagrammesSource(lecturesNatives.lectures);
   // Une retenue devenue indisponible bloque la série entière, sans déclencher de lecture supplémentaire.
@@ -183,7 +188,9 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
     ...modesExistants,
     diagramme: presenterMode(diagrammes.etat, presentationNative.comparer),
     serie: presenterMode(series.etat, presentationNative.lirePeriodes, true),
-    profil: { disponible: false as const, motif: motifsModesNatifs["lecture-native-non-garantie"] },
+    // Même relief relié que la 3D : sans lui, aucune lecture native n'est garantie (SRC-166).
+    profil: modesExistants["3d"].disponible ? { disponible: true as const, aide: presentationNative.lireCoupe }
+      : { disponible: false as const, motif: liens.size && surfaces.refusees.length ? motifSansSurface(surfaces) : motifsModesNatifs["lecture-native-non-garantie"] },
   };
   const [modeChoisi, choisirMode] = useState<ModePresentationSource | null>(null);
   const territoireChoix = JSON.stringify(zone ? [zone.pays, zone.rang, zone.code] : [territoire]);
@@ -660,6 +667,8 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
           selection={choixCourants?.diagramme ?? null} onSelection={(cle) => choisirDansMode("diagramme", cle)} />}
         {modeActif === "serie" && <ModeSerie series={series.series}
           selection={choixCourants?.serie ?? null} onSelection={(cle) => choisirDansMode("serie", cle)} />}
+        {modeActif === "profil" && <ModeProfil surfaces={surfaces} />}
+        {modeActif === "3d" && <ModeTroisD surfaces={surfaces} />}
       </BlocPresentation>
       {modeChoisi === "tableau" && !modeActif && refsCouches.some((r) => couplesRetires.has(cleReferenceCouche(r))) && <AvisTableauIndisponible />}
     </div>

@@ -61,6 +61,10 @@ describe("GeoData · « Que sait-on d'ici ? » : résumés des sections pliées"
     expect(texte(r.prix)).toBe("1 édition publiée");
     // Hors emprise et cellule sans donnée : deux motifs, deux comptes.
     expect(texte(r.grilles)).toBe("3 grilles · 1 hors emprise · 1 sans donnée");
+    // Un droit de calcul qui manque ne se lit pas comme une cellule vide (GWS-439).
+    const interdite = resumesSite({ ...remplie, grilles: ev([{ coucheId: "g4", titre: "Grille fictive 4", grandeur: "g", unite: null, valeur: null, classe: null, motif: "calcul-interdit" as const }]) }).grilles;
+    expect(texte(interdite)).toBe("1 grille · 1 sans droit de calcul");
+    expect(anglais(texte(interdite))).toBe("1 grid · 1 without calculation rights");
     // Le titre dit « Altitude » : le résumé ne le répète pas.
     expect(texte(r.terrain)).toBe("1\u202f234,6 m");
     expect(resumeEnsemble(remplie, null)).toBe("6 rubriques évaluées sur 13");
@@ -93,7 +97,8 @@ describe("GeoData · « Que sait-on d'ici ? » : résumés des sections pliées"
   it("tous les motifs prennent la même forme, et chacun a sa traduction", () => {
     const motifs = ["aucune-unite", "hors-emprise", "sans-donnee", "couche-inaccessible", "aucune-couche-services", "aucune-source-prix", "terrain-indisponible",
       "lecture-impossible", "source-a-qualifier", "sans-unite", "aucune-couche-raster", "non-publiee", "indisponible", "secret-statistique",
-      "hors-couverture", "non-appariee", "non-comparable", "sans-objet"] as const;
+      "hors-couverture", "non-appariee", "non-comparable", "sans-objet",
+      "relief-hors-emprise", "relief-sans-donnee", "relief-calcul-interdit", "calcul-interdit"] as const;
     for (const m of motifs) {
       const fr = resumeNonEvalue(m);
       expect(fr, m).toMatch(/^Non évalué : \p{Ll}/u);

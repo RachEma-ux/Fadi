@@ -8,10 +8,11 @@ import en from "../../lib/i18n/en.json";
 import { Traducteur } from "../../lib/i18n/traduire";
 import { traductionsIncompletes } from "./aide-essai-traduction";
 import {
-  effetDuGeste, gestesPossibles, motifValable, phraseEtat, phrasesUtilisation, resumeSection, SECTIONS, versionPerimee, versionsDeCouches, versionsDeReliefs,
+  effetDuGeste, effetDuLien, gestesPossibles, motifValable, phraseEtat, phraseLien, phrasesUtilisation, resumeSection, SECTIONS, versionPerimee, versionsDeCouches, versionsDeReliefs,
   type ReliefRecu, type VersionAdministree, type VersionCoucheRecue,
 } from "./administration-versions-ops";
 import { ErreurGeoData } from "./client";
+import { PHRASES_LIEN_FERME } from "./liens-reliefs";
 import { ConfirmationVersion, motifsDuRefus, VueVersions, type LecturesVersions } from "./panneaux/AdministrationVersions";
 
 const couche = (o: Partial<VersionCoucheRecue> = {}): VersionCoucheRecue => ({
@@ -68,8 +69,8 @@ describe("B7-1 · publication des versions : écran", () => {
   const couches = versionsDeCouches([couche(), couche({ id: "ver-fictive-2", etat: "preparation" }), couche({ id: "ver-fictive-3", etat: "retiree", motifRetrait: "Droits retirés" })]);
   it("sections pliées, aucun geste direct, aucun identifiant lisible", () => {
     const h = vue({ couche: lecture(couches), relief: lecture(versionsDeReliefs([relief()])) });
-    // Une section par état ; la couche à publier est elle-même une carte pliée, avec ses références techniques pliées.
-    expect(h.match(/<details/g)).toHaveLength(SECTIONS.length + 2);
+    // Une section par état ; la couche à publier est elle-même une carte pliée, avec ses références techniques pliées ; la couche publiée porte son relief relié, plié lui aussi.
+    expect(h.match(/<details/g)).toHaveLength(SECTIONS.length + 3);
     expect(h).not.toMatch(/<details[^>]*open/);
     expect(h).not.toContain("data-gd-confirmer");
     expect(h).toContain("3 cartes l&#x27;utilisent.");
@@ -92,6 +93,18 @@ describe("B7-1 · publication des versions : écran", () => {
     expect(c("court")).toMatch(/<button[^>]*disabled[^>]*data-gd-confirmer/);
     expect(c("Droits retirés par le producteur")).not.toMatch(/<button[^>]*disabled[^>]*data-gd-confirmer/);
     expect(c("court")).toContain("Retrait définitif");
+  });
+  it("SRC-173 : un lien fermé dit pourquoi, et seul un relief publié et local se relie", () => {
+    const ferme = { etat: "ferme", motif: "relief-retire", motifRetrait: "Source retirée par son producteur", titre: "Relief témoin" } as const;
+    const publiees = versionsDeCouches([couche(), couche({ id: "ver-fictive-4", relief: ferme })]);
+    const h = (reliable: boolean, etat = "publie") => vue({ couche: lecture(publiees), relief: lecture(versionsDeReliefs([relief({ etat, reliable })])) });
+    expect(h(true)).toContain("Lien fermé : le relief a été retiré.");
+    expect(h(true)).toContain("Source retirée par son producteur");
+    expect(h(true)).toContain(phraseLien(null)[0]!.replaceAll("'", "&#x27;"));
+    expect(h(true)).not.toMatch(/<button[^>]*disabled[^>]*data-gd-relier/);
+    for (const sans of [h(false), h(true, "remplace")]) expect(sans.match(/<button[^>]*disabled[^>]*data-gd-relier/g)).toHaveLength(2);
+    // Le lien fermé par le retrait du relief reste à retirer ou à remplacer ; sans lien, rien à retirer.
+    expect(h(true).match(/data-gd-delier/g)).toHaveLength(1);
   });
   it("menu : chaque compte ne voit que les écrans de ses rôles", () => {
     const page = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "PageGeoData.tsx"), "utf8");
@@ -116,6 +129,12 @@ it("B7-1 · tous les textes de l'écran existent en anglais", () => {
     "Cette version a changé entre-temps : la liste est relue, vérifiez-la avant de recommencer.",
     "Seules les 200 versions les plus récentes sont affichées, sur 1\u202f250.",
     "Contrôles de qualité non réussis.", "Motif de publication obligatoire (10 à 500 caractères).",
+    ...Object.values(PHRASES_LIEN_FERME), ...phraseLien(null),
+    ...phraseLien({ etat: "ouvert", versionId: "x", empreinte: "x", produit: "MNT", titre: "x", emprise: [0, 0, 1, 1] }),
+    ...effetDuLien("relier", true), ...effetDuLien("delier", true), "Relief relié", "Lien fermé", "Motif écrit :", "Relier à un relief", "Relier à un autre relief",
+    "Retirer le lien", "Aucun relief publié ne peut être relié : il faut un fichier d’altitude local et le droit de calcul.", "Relief à relier", "Choisir un relief publié",
+    "Confirmer le lien", "Confirmer le retrait du lien", "Ne rien changer", "Relief relié.", "Lien avec le relief retiré.",
+    "Seule une version publiée se relie à un relief.", "Le calcul n’est pas autorisé pour ce relief.", "Ce relief n’a pas de fichier d’altitude local et attesté.",
     "Motif de retrait obligatoire (10 à 500 caractères).", "Seule une version publiée ou remplacée se retire.", "Version de terrain introuvable.", "Publication bloquée.",
     "Rôle GeoData requis pour cette action.", "Rôle GeoData « responsable-publication » requis.", "Seule une version en préparation se publie.",
     "Version sans dérivés ni couverture : la traiter avant de la publier.",
