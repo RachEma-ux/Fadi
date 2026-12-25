@@ -91,18 +91,25 @@ describe("jeux publiés", () => {
 
   it("cherche dans les seuls jeux publiés du recensement et dit une liste tronquée", async () => {
     const unites = Array.from({ length: UNITES_MAX + 1 }, (_, i) => ({ code: String(i) }));
-    const { ex, appels } = base([REGISTRE, JEUX(toutes().filter((l) => l.cle !== NIVEAUX.regions)), ["AS ancetres", unites]]);
+    const { ex, appels } = base([REGISTRE, JEUX(toutes().filter((l) => l.cle !== NIVEAUX.regions)), ["AS ancetres", unites],
+      ["AS nombre", [{ nombre: 16 }]], ["geodata_entites_administratives", [{ code: "9", nom: "Commune témoin sans contour", parent: "Province témoin" }]]]);
     const r = await chercherPopulation(ex, await jeuxPopulation(ex), "témoin");
     expect(r.tronque).toBe(true);
     expect(r.unites).toHaveLength(UNITES_MAX);
-    const { valeurs } = appels.at(-1)!;
+    // Communes sans contour : nombre lu dans le jeu des provinces, celles du nom cherché hors du jeu des communes.
+    expect(r.couverture).toEqual({ sansContour: 16, trouvees: [{ code: "9", nom: "Commune témoin sans contour", parent: "Province témoin" }] });
+    const sansContour = appels.find((a) => a.sql.includes("geodata_entites_administratives"))!;
+    expect(sansContour.valeurs.slice(1)).toEqual(["témoin", 10]);
+    const { valeurs } = appels.find((a) => a.sql.includes("AS ancetres"))!;
     expect((JSON.parse(String(valeurs[0])) as { niveau: string }[]).map((c) => c.niveau)).toEqual(["royaume", "provinces", "communes"]);
     expect(valeurs[1]).toBe("témoin");
   });
 
   it("au point, garde les unités quand l'estimation est refusée", async () => {
-    const { ex } = base([REGISTRE, JEUX(toutes().map((l) => (l.cle === WORLDPOP ? { ...l, droits: { ...droits, calcul: "inconnu" } } : l))), ["AS ancetres", [{ code: "1" }]]]);
+    const { ex, appels } = base([REGISTRE, JEUX(toutes().map((l) => (l.cle === WORLDPOP ? { ...l, droits: { ...droits, calcul: "inconnu" } } : l))), ["AS ancetres", [{ code: "1" }]],
+      ["AS nombre", [{ nombre: null }]]]);
     const r = await populationAuPoint(ex, await jeuxPopulation(ex), 0, 0);
-    expect(r).toEqual({ unites: [{ code: "1" }], estimation: { etat: "refuse", motif: "usage-non-autorise" } });
+    expect(r).toEqual({ unites: [{ code: "1" }], couverture: { sansContour: null, trouvees: [] }, estimation: { etat: "refuse", motif: "usage-non-autorise" } });
+    expect(appels.some((a) => a.sql.includes("geodata_entites_administratives"))).toBe(false);
   });
 });

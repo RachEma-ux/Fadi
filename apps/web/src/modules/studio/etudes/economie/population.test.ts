@@ -63,6 +63,9 @@ describe("PLA-151 : population reprise dans l'étude", () => {
     const r = lireRecherche({ jeux, unites: [A, { ...A, population: 1.5 }, { ...A, population: -1 }, { code: "x" }], tronque: true });
     expect(r.unites.map((u) => [u.population, u.motifAbsence])).toEqual([[120, null], [null, "non-evaluee"], [null, "non-evaluee"]]);
     expect(r.tronque).toBe(true);
+    expect(r.couverture).toEqual({ sansContour: null, trouvees: [] });
+    expect(lireRecherche({ jeux, unites: [], tronque: false, couverture: { sansContour: 3, trouvees: [{ code: "1", nom: "N", parent: "" }, { nom: 1 }] } }).couverture)
+      .toEqual({ sansContour: 3, trouvees: [{ code: "1", nom: "N", parent: null }] });
     expect(() => lireRecherche({ error: "x" })).toThrow();
   });
 
@@ -71,6 +74,7 @@ describe("PLA-151 : population reprise dans l'étude", () => {
       r: {
         jeux: [...jeux, jeu(null, "v9", { nature: "estimation" }), jeu(null, "g", { cle: "GL-GHSL", nature: "estimation", etat: "refuse", motif: "qualification-requise", source: null })],
         unites: [A, unite({ code: "0103", population: null, motifAbsence: "non-appariee" })], tronque: false,
+        couverture: { sansContour: 16, trouvees: [{ code: "0109", nom: "Commune sans contour", parent: null }] },
       }, diagnostic: reprendre(A), reprendre: vi.fn(), occupe: false,
     }));
     expect(html).toContain(MESSAGES_POPULATION.dejaReprise);
@@ -78,6 +82,10 @@ describe("PLA-151 : population reprise dans l'étude", () => {
     expect(html).toContain("data-studio-population-estimation");
     expect(html).toContain('data-studio-population-refus="GL-GHSL"');
     expect(html.match(/disabled=""/g)).toHaveLength(2);
+    // Commune du nom cherché sans contour : montrée, jamais à reprendre ; nombre des communes absentes sous les résultats.
+    expect(html).toContain('data-studio-population-sans-contour="0109"');
+    expect(html).not.toContain('data-studio-population-reprendre="0109"');
+    expect(html).toContain('data-studio-population-couverture="16"');
     const ferme = renderToStaticMarkup(createElement(PopulationEtude, { diagnostic: diagnosticVide(), reprendre: vi.fn(), occupe: false }));
     expect(ferme).not.toContain("role=");
   });

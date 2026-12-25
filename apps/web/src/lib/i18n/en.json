@@ -22797,5 +22797,10 @@
   "Reprendre la population": "Bring in population",
   "Écart entre le Royaume et la somme des communes, non réparti : {0}": "Difference between the Kingdom and the sum of the communes, not distributed: {0}",
   "Nom d’une unité ou coordonnées": "Name of a unit or coordinates",
-  "Exemple fictif : Ville A, ou lon 1.5 lat 2.5": "Fictional example: Town A, or lon 1.5 lat 2.5"
+  "Exemple fictif : Ville A, ou lon 1.5 lat 2.5": "Fictional example: Town A, or lon 1.5 lat 2.5",
+  "{0} communes du recensement n'ont pas de contour publié : elles ne figurent pas dans ces résultats.": "{0} census communes have no published boundary: they do not appear in these results.",
+  "1 commune du recensement n'a pas de contour publié : elle ne figure pas dans ces résultats.": "1 census commune has no published boundary: it does not appear in these results.",
+  "Contour non disponible : sa population n'est pas dans le jeu publié des communes.": "Boundary not available: its population is not in the published communes dataset.",
+  "personnes": "people",
+  "habitants/cellule": "inhabitants/cell"
 }

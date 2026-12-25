@@ -27,6 +27,9 @@ async function nettoyer() {
   await pool.query("DELETE FROM geodata_versions WHERE source_id IN (SELECT id FROM geodata_sources WHERE cle = ANY($1))", [cles]);
   await pool.query("DELETE FROM geodata_sources WHERE cle = ANY($1)", [cles]);
   await pool.query("DELETE FROM geodata_fichiers WHERE source_cle = ANY($1)", [cles]);
+  // Découpage fictif (pays « ZZ ») des essais de couverture : supprimé en cascade avec son pays.
+  await pool.query("DELETE FROM geodata_entites_administratives WHERE pays = 'ZZ'");
+  await pool.query("DELETE FROM geodata_pays WHERE code = 'ZZ'");
 }
 
 async function archiver(chemin: string, cle: string) {
@@ -35,7 +38,7 @@ async function archiver(chemin: string, cle: string) {
      ON CONFLICT (chemin) DO NOTHING`, [chemin, cle, Buffer.byteLength(chemin), sha(chemin), Buffer.from(chemin)]);
 }
 
-type Unite = { code: string; nom: string; x: [number, number]; population: number | null; region?: string; province?: string };
+type Unite = { code: string; nom: string; x: [number, number]; population: number | null; region?: string; province?: string; sansContour?: number };
 async function publier(cle: string, contenu: Pick<VersionAEcrire, "objets" | "indicateurs" | "raster">, droits: DroitsVersion = DROITS, edition = "1", publieeLe = "2026-12-01T00:00:00Z") {
   const donnees = `essai-population/${cle}-${edition}.txt`, tableau = `essai-population/${cle}-${edition}.csv`;
   await archiver(donnees, cle);
@@ -59,9 +62,10 @@ async function publier(cle: string, contenu: Pick<VersionAEcrire, "objets" | "in
 
 function recensement(unites: Unite[]): Pick<VersionAEcrire, "objets" | "indicateurs"> {
   return {
-    objets: unites.map(({ code, nom, x: [a, b], population, region, province }) => ({
+    objets: unites.map(({ code, nom, x: [a, b], population, region, province, sansContour }) => ({
       geometrie: { type: "Polygon", coordinates: [[[a, 0], [b, 0], [b, 1], [a, 1], [a, 0]]] },
-      proprietes: { code, nom, pop: population, ...(region ? { region } : {}), ...(province ? { province } : {}) },
+      proprietes: { code, nom, pop: population, ...(region ? { region } : {}), ...(province ? { province } : {}),
+        ...(sansContour === undefined ? {} : { entites_sans_contour: sansContour }) },
     })),
     indicateurs: [{
       titre: "Population légale", unite: "personnes", periode: "RGPH 2024", denominateur: null, description: "", propriete: "pop",
@@ -143,6 +147,25 @@ describe("jeux de population (PLA-130)", () => {
     expect(r.body.jeux[3]).toMatchObject({ etat: "refuse", motif: "usage-non-autorise", usage: "calcul", source: null });
     expect(r.body.rapprochement).toEqual({ etat: "refuse", motif: "niveau-manquant" });
     expect((await a.get(`${API}/unites?q=fes`)).body.unites).toEqual([]);
+  });
+
+  it("dit les communes sans contour publié et montre celle du nom cherché, jamais une autre à sa place", async () => {
+    await publier(CLES.royaume, recensement([{ code: "R", nom: "Royaume témoin", x: [0, 4], population: 100 }]));
+    await publier(CLES.regions, recensement([{ code: "01", nom: "Région témoin", x: [0, 4], population: 100 }]));
+    await publier(CLES.provinces, recensement([{ code: "011", nom: "Province témoin", x: [0, 4], population: 100, region: "01", sansContour: 1 }]));
+    await publier(CLES.communes, recensement([{ code: "01101", nom: "Commune d'Essai Melloul", x: [0, 2], population: 60, region: "01", province: "011" }]));
+    await pool.query("INSERT INTO geodata_pays (code, nom) VALUES ('ZZ', 'Pays fictif')");
+    await pool.query("INSERT INTO geodata_niveaux_administratifs (pays, code, rang, singulier, pluriel) VALUES ('ZZ', 'province', 2, 'Province', 'Provinces'), ('ZZ', 'commune', 3, 'Commune', 'Communes')");
+    await pool.query(`INSERT INTO geodata_entites_administratives (pays, code, niveau, parent_code, nom, source) VALUES
+      ('ZZ', '011', 'province', null, 'Province témoin', 'essai'), ('ZZ', '01101', 'commune', '011', 'Commune d''Essai Melloul', 'essai'),
+      ('ZZ', '01102', 'commune', '011', 'Commune d''Essai', 'essai')`);
+    const a = await compte("population-couverture");
+    // Apostrophe typographique du téléphone : même recherche que l'apostrophe droite.
+    const u = await a.get(`${API}/unites?q=${encodeURIComponent("d’essai")}`);
+    expect(u.body.unites.map((x: { code: string }) => x.code)).toEqual(["01101"]);
+    expect(u.body.couverture).toEqual({ sansContour: 1, trouvees: [{ code: "01102", nom: "Commune d'Essai", parent: "Province témoin" }] });
+    expect((await a.get(`/studio06/api/etudes/population?q=${encodeURIComponent("d'essai")}`)).body.couverture).toEqual(u.body.couverture);
+    expect((await a.get(`${API}/point?lon=1&lat=0.5`)).body.couverture).toEqual({ sansContour: 1, trouvees: [] });
   });
 
   it("refuse un jeu dont le fichier archivé a été retiré", async () => {

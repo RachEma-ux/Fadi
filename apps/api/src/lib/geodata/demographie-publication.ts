@@ -8,7 +8,7 @@
  */
 import {
   lireDroits, verifierUsage, type EstimationPopulation, type JeuPopulation, type MotifRefusPopulation, type RapprochementPopulation,
-  type UnitePopulation, type Usage,
+  type UnitePopulation, type Usage, type CommuneSansContour, type CouvertureCommunes, type NiveauPopulation,
 } from "@parcours/geodata-model";
 import type { Executeur } from "./acces.js";
 import { DonneesIncoherentes } from "./demographie.js";
@@ -129,8 +129,8 @@ const UNITES_DEBUT = `
       OR (da.niveau = 'provinces' AND oa.code = o.proprietes->>'province'))
   ) p ON true
   WHERE ${admissible} AND ${populationLegale} AND i.periode IS NOT NULL`;
-/** Comparaison sans casse ni accent, des deux côtés. */
-const SANS_ACCENT = (x: "$2" | "o.nom") => `translate(lower(${x}), 'àâäéèêëîïôöùûüç', 'aaaeeeeiioouuuc')`;
+/** Comparaison sans casse ni accent, des deux côtés ; l'apostrophe typographique (’, ‘, ʼ) vaut l'apostrophe droite. */
+const SANS_ACCENT = (x: string) => `translate(lower(${x}), 'àâäéèêëîïôöùûüç’‘ʼ', 'aaaeeeeiioouuuc''''''')`;
 const UNITES_PAR_NOM = `${UNITES_DEBUT} AND position(${SANS_ACCENT("$2")} IN ${SANS_ACCENT("o.nom")}) > 0
   ORDER BY (${SANS_ACCENT("o.nom")} = ${SANS_ACCENT("$2")}) DESC, d.rang, o.nom, o.code LIMIT $3`;
 const UNITES_AU_POINT = `${UNITES_DEBUT} AND ST_Covers(o.geom, ST_SetSRID(ST_MakePoint($2, $3), 4326))
@@ -142,10 +142,35 @@ export const UNITES_MAX = 50;
 const cibles = (jeux: readonly JeuPopulation[]) => JSON.stringify(jeux.flatMap((j, rang) =>
   j.niveau && j.source ? [{ rang, niveau: j.niveau, cle: j.cle, version: j.source.id }] : []));
 
+/** Communes trouvées par leur nom dans le découpage en base, mais absentes du jeu publié des communes. */
+export const SANS_CONTOUR_MAX = 10;
+const COMMUNES_SANS_CONTOUR = `
+  SELECT e.code, e.nom, p.nom AS parent
+  FROM geodata_entites_administratives e
+  LEFT JOIN geodata_entites_administratives p ON p.pays = e.pays AND p.code = e.parent_code
+  WHERE e.niveau = 'commune' AND e.retire_le IS NULL AND position(${SANS_ACCENT("$2")} IN ${SANS_ACCENT("e.nom")}) > 0
+    AND NOT EXISTS (SELECT 1 FROM geodata_couches c JOIN geodata_objets o ON o.couche_id = c.id WHERE c.version_id = $1 AND o.code = e.code)
+  ORDER BY (${SANS_ACCENT("e.nom")} = ${SANS_ACCENT("$2")}) DESC, e.nom, e.code LIMIT $3`;
+/** Nombre de communes sans contour publié, tel que le jeu publié des provinces le déclare pour chacune (propriété du jeu). */
+const NOMBRE_SANS_CONTOUR = `
+  SELECT CASE WHEN count(*) > 0 AND bool_and(o.proprietes->>'entites_sans_contour' ~ '^[0-9]+$')
+    THEN sum((o.proprietes->>'entites_sans_contour')::int) END AS nombre
+  FROM geodata_couches c JOIN geodata_objets o ON o.couche_id = c.id WHERE c.version_id = $1`;
+
+/** Couverture du recensement par les communes publiées ; `texte` : recherche par nom (communes sans contour trouvées). */
+export async function couvertureCommunes(ex: Executeur, jeux: readonly JeuPopulation[], texte: string | null): Promise<CouvertureCommunes> {
+  const version = (n: NiveauPopulation) => jeux.find((j) => j.niveau === n && j.source)?.source?.id ?? null;
+  const provinces = version("provinces"), communes = version("communes");
+  const nombre = provinces ? (await ex.query<{ nombre: number | null }>(NOMBRE_SANS_CONTOUR, [provinces])).rows[0]?.nombre ?? null : null;
+  const trouvees = communes && texte
+    ? (await ex.query<CommuneSansContour>(COMMUNES_SANS_CONTOUR, [communes, texte, SANS_CONTOUR_MAX])).rows : [];
+  return { sansContour: nombre === null ? null : Number(nombre), trouvees };
+}
+
 /** Population légale des unités dont le nom contient le texte cherché, dans les seuls jeux publiés. */
 export async function chercherPopulation(ex: Executeur, jeux: readonly JeuPopulation[], texte: string) {
   const { rows } = await ex.query<UnitePopulation>(UNITES_PAR_NOM, [cibles(jeux), texte, UNITES_MAX + 1]);
-  return { unites: rows.slice(0, UNITES_MAX), tronque: rows.length > UNITES_MAX };
+  return { unites: rows.slice(0, UNITES_MAX), tronque: rows.length > UNITES_MAX, couverture: await couvertureCommunes(ex, jeux, texte) };
 }
 
 /**
@@ -153,9 +178,10 @@ export async function chercherPopulation(ex: Executeur, jeux: readonly JeuPopula
  * lectures restent distinctes : une estimation ne remplace ni ne complète une population légale.
  */
 export async function populationAuPoint(ex: Executeur, jeux: readonly JeuPopulation[], lon: number, lat: number):
-Promise<{ unites: UnitePopulation[]; estimation: EstimationPopulation }> {
+Promise<{ unites: UnitePopulation[]; estimation: EstimationPopulation; couverture: CouvertureCommunes }> {
   const { rows: unites } = await ex.query<UnitePopulation>(UNITES_AU_POINT, [cibles(jeux), lon, lat, UNITES_MAX]);
-  const refus = (motif: MotifRefusPopulation) => ({ unites, estimation: { etat: "refuse" as const, motif } });
+  const couverture = await couvertureCommunes(ex, jeux, null);
+  const refus = (motif: MotifRefusPopulation) => ({ unites, couverture, estimation: { etat: "refuse" as const, motif } });
   const grille = jeux.find((j) => j.cle === CLE_WORLDPOP);
   if (!grille?.source) return refus(grille?.motif ?? "source-absente");
   const { id } = grille.source;
@@ -163,7 +189,7 @@ Promise<{ unites: UnitePopulation[]; estimation: EstimationPopulation }> {
   if (lue === "donnees-incoherentes") return refus(lue);
   if (!lue) return refus("lecture-incomplete");
   return {
-    unites,
+    unites, couverture,
     estimation: { etat: "publie", valeur: lue.valeur, unite: lue.source.unite, pasDegres: lue.pasDegres, precision: lue.source.precision_donnees },
   };
 }

@@ -5,13 +5,14 @@
  */
 import { useEffect, useState } from "react";
 import {
-  libelleAbsence, libelleRefusPopulation, LIBELLES_USAGES, lireCoordonnees, NIVEAUX_POPULATION, nomJeuPopulation,
-  type EstimationPopulation, type JeuPopulation, type JeuxPopulationRecus, type NiveauPopulation, type RapprochementPopulation,
+  CONTOUR_NON_DISPONIBLE, libelleAbsence, libelleRefusPopulation, LIBELLES_USAGES, lireCoordonnees, lireCouverture, NIVEAUX_POPULATION,
+  nomJeuPopulation, phraseSansContour, type CouvertureCommunes, type EstimationPopulation, type JeuPopulation, type JeuxPopulationRecus, type NiveauPopulation, type RapprochementPopulation,
   type UnitePopulation,
 } from "@parcours/geodata-model";
 import { api } from "../client";
 
-const NOMBRE = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+// Effectifs et estimations sans décimale : le modèle d'une cellule n'a pas cette précision.
+const NOMBRE = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
 const NIVEAUX = Object.keys(NIVEAUX_POPULATION) as NiveauPopulation[];
 
 export function JeuxPopulation({ jeux }: { jeux: readonly JeuPopulation[] }) {
@@ -60,10 +61,24 @@ export function UnitesPopulation({ unites, tronque }: { unites: readonly UnitePo
         {u.ancetres[0] && <small translate="no">{` (${u.ancetres[0].nom})`}</small>}
         <br />
         {u.population === null ? <span>{libelleAbsence(u.motifAbsence ?? "non-evaluee")}</span>
-          : <><span>{NOMBRE.format(u.population)}</span>{" "}<span translate="no">{`${u.unite}, ${u.periode}`}</span></>}
+          : <><span>{NOMBRE.format(u.population)}</span>{" "}<span>{u.unite}</span><span translate="no">{`, ${u.periode}`}</span></>}
       </li>)}
     </ul>
     {tronque && <p>Liste incomplète : précisez le nom.</p>}
+  </>;
+}
+
+/** Communes du recensement sans contour publié : celles du nom cherché, puis leur nombre, sous les résultats. */
+export function CouverturePopulation({ c }: { c: CouvertureCommunes }) {
+  return <>
+    {c.trouvees.length > 0 && <ul className="gd-population-unites">
+      {c.trouvees.map((t) => <li key={t.code} data-gd-population-sans-contour={t.code}>
+        <strong translate="no">{t.nom}</strong>{" · "}<span>{NIVEAUX_POPULATION.communes}</span>
+        {t.parent && <small translate="no">{` (${t.parent})`}</small>}
+        <br /><span>{CONTOUR_NON_DISPONIBLE}</span>
+      </li>)}
+    </ul>}
+    {c.sansContour !== null && c.sansContour > 0 && <p data-gd-population-couverture={c.sansContour}>{phraseSansContour(c.sansContour)}</p>}
   </>;
 }
 
@@ -71,7 +86,7 @@ export function EstimationPoint({ e }: { e: EstimationPopulation }) {
   return <div data-gd-population-estimation={e.etat}>
     <h4>Estimation de la cellule</h4>
     {e.etat === "refuse" ? <p>{libelleRefusPopulation(e.motif)}</p> : <>
-      <p>{e.valeur === null ? <span>Aucune donnée dans cette cellule</span> : <><span>{NOMBRE.format(e.valeur)}</span>{" "}<span translate="no">{e.unite}</span></>}</p>
+      <p>{e.valeur === null ? <span>Aucune donnée dans cette cellule</span> : <><span>{NOMBRE.format(e.valeur)}</span>{" "}<span>{e.unite}</span></>}</p>
       <p>Estimation d’un modèle : elle ne remplace pas la population légale.</p>
       {e.precision && <p translate="no">{e.precision}</p>}
     </>}
@@ -79,7 +94,7 @@ export function EstimationPoint({ e }: { e: EstimationPopulation }) {
 }
 
 type Lecture = { etat: "chargement" } | { etat: "erreur" } | { etat: "pret"; r: JeuxPopulationRecus };
-type Resultat = { unites: readonly UnitePopulation[]; tronque: boolean; estimation: EstimationPopulation | null };
+type Resultat = { unites: readonly UnitePopulation[]; tronque: boolean; estimation: EstimationPopulation | null; couverture: CouvertureCommunes };
 
 export function PopulationSource() {
   const [lecture, setLecture] = useState<Lecture>({ etat: "chargement" });
@@ -103,8 +118,8 @@ export function PopulationSource() {
     setMotif(null);
     setResultat("chargement");
     const appel: Promise<Resultat> = lue.ok
-      ? api.populationAuPoint(lue.point.lon, lue.point.lat).then((r) => ({ unites: r.unites, tronque: false, estimation: r.estimation }))
-      : api.populationParNom(demande.texte).then((r) => ({ unites: r.unites, tronque: r.tronque, estimation: null }));
+      ? api.populationAuPoint(lue.point.lon, lue.point.lat).then((r) => ({ unites: r.unites, tronque: false, estimation: r.estimation, couverture: lireCouverture(r.couverture) }))
+      : api.populationParNom(demande.texte).then((r) => ({ unites: r.unites, tronque: r.tronque, estimation: null, couverture: lireCouverture(r.couverture) }));
     appel.then((r) => { if (vivant) setResultat(r); }).catch(() => { if (vivant) setResultat("erreur"); });
     return () => { vivant = false; };
   }, [demande]);
@@ -130,6 +145,7 @@ export function PopulationSource() {
     {resultat === "erreur" && <p role="alert">Impossible de lire la population. Réessayez.</p>}
     {resultat && typeof resultat === "object" && <>
       <UnitesPopulation unites={resultat.unites} tronque={resultat.tronque} />
+      <CouverturePopulation c={resultat.couverture} />
       {resultat.estimation && <EstimationPoint e={resultat.estimation} />}
     </>}
   </section>;

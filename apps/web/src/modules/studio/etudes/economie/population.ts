@@ -6,7 +6,7 @@
  * décrit une cellule, pas un territoire. Une valeur absente reste absente et ne se reprend pas.
  */
 import type { DiagnosticTerritorial, Indicateur, Territoire } from "@parcours/domain-model";
-import { NIVEAUX_POPULATION, type JeuPopulation, type NiveauPopulation, type RecherchePopulationRecue, type UnitePopulation } from "@parcours/geodata-model";
+import { lireCouverture, NIVEAUX_POPULATION, type JeuPopulation, type NiveauPopulation, type RecherchePopulationRecue, type UnitePopulation } from "@parcours/geodata-model";
 import { identifiantLibre } from "./estimation";
 import type { SourceVue } from "./donnees-etude";
 import { gabarit } from "./gabarit";
@@ -26,7 +26,7 @@ export function lireRecherche(x: unknown): RecherchePopulationRecue {
     const connue = typeof p === "number" && Number.isSafeInteger(p) && p >= 0;
     return [{ ...(u as unknown as UnitePopulation), population: connue ? p : null, motifAbsence: connue ? null : (u as unknown as UnitePopulation).motifAbsence ?? "non-evaluee" }];
   });
-  return { jeux: x["jeux"] as JeuPopulation[], unites, tronque: x["tronque"] === true };
+  return { jeux: x["jeux"] as JeuPopulation[], unites, tronque: x["tronque"] === true, couverture: lireCouverture(x["couverture"]) };
 }
 
 /** Source publiée qui porte cette unité ; null si son jeu n'est pas publié. */

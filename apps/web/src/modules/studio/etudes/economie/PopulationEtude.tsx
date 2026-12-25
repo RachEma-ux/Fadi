@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  libelleAbsence, libelleRefusPopulation, LIBELLES_USAGES, NIVEAUX_POPULATION, nomJeuPopulation, type JeuPopulation, type RecherchePopulationRecue,
+  CONTOUR_NON_DISPONIBLE, libelleAbsence, libelleRefusPopulation, LIBELLES_USAGES, NIVEAUX_POPULATION, nomJeuPopulation, phraseSansContour,
+  type JeuPopulation, type RecherchePopulationRecue,
   type UnitePopulation,
 } from "@parcours/geodata-model";
 import type { DiagnosticTerritorial } from "@parcours/domain-model";
@@ -33,7 +34,7 @@ export function ResultatPopulation({ r, diagnostic, reprendre, occupe }: {
                   <strong translate="no">{u.nom}</strong>
                   <small><span>{NIVEAUX_POPULATION[u.niveau]}</span>{u.ancetres[0] && <span translate="no">{`, ${u.ancetres[0].nom}`}</span>}</small>
                   <small>{u.population === null ? <span>{libelleAbsence(u.motifAbsence ?? "non-evaluee")}</span>
-                    : <><span>{NOMBRE.format(u.population)}</span>{" "}<span translate="no">{`${u.unite}, ${u.periode}`}</span></>}</small>
+                    : <><span>{NOMBRE.format(u.population)}</span>{" "}<span>{u.unite}</span><span translate="no">{`, ${u.periode}`}</span></>}</small>
                 </div>
                 <button type="button" disabled={occupe || deja || u.population === null || source === null}
                   onClick={() => source && reprendre(u, source)} data-studio-population-reprendre={u.code}>
@@ -45,6 +46,22 @@ export function ResultatPopulation({ r, diagnostic, reprendre, occupe }: {
         </ul>
       )}
       {r.tronque && <p>{M.tronque}</p>}
+      {r.couverture.trouvees.length > 0 && (
+        <ul className="studio-economie-retenues">
+          {r.couverture.trouvees.map((t) => (
+            <li key={t.code} data-studio-population-sans-contour={t.code}>
+              <div>
+                <strong translate="no">{t.nom}</strong>
+                <small><span>{NIVEAUX_POPULATION.communes}</span>{t.parent && <span translate="no">{`, ${t.parent}`}</span>}</small>
+                <small><span>{CONTOUR_NON_DISPONIBLE}</span></small>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {r.couverture.sansContour !== null && r.couverture.sansContour > 0 && (
+        <p data-studio-population-couverture={r.couverture.sansContour}>{phraseSansContour(r.couverture.sansContour)}</p>
+      )}
       {estimation && <p data-studio-population-estimation>{M.estimation}</p>}
       {refuses.length > 0 && (
         <>
