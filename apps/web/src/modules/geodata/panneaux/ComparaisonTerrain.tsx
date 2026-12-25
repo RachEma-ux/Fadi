@@ -14,16 +14,17 @@ type Emprise = readonly [number, number, number, number];
 type Lecture<T> = { cle: string } & ({ etat: "chargement" } | { etat: "erreur"; message: string } | { etat: "ok"; recu: T });
 const message = (e: unknown) => (e instanceof ErreurGeoData || e instanceof Error ? e.message : String(e));
 
-/** Lit `lire()` quand `cle` change (null : rien) ; une réponse d'une clé dépassée est ignorée, dès le rendu. */
-function useLecture<T>(cle: string | null, delai: number, lire: () => Promise<T>): Lecture<T> | null {
+/** Lit `lire()` quand `cle` change (null : rien) ; une lecture dépassée est arrêtée et sa réponse ignorée, dès le rendu. */
+function useLecture<T>(cle: string | null, delai: number, lire: (signal: AbortSignal) => Promise<T>): Lecture<T> | null {
   const [recue, setRecue] = useState<Lecture<T> | null>(null);
   useEffect(() => {
     if (cle === null) return;
     let actuelle = true;
+    const arret = new AbortController();
     const minuterie = setTimeout(() => {
-      lire().then((recu) => { if (actuelle) setRecue({ cle, etat: "ok", recu }); }, (e: unknown) => { if (actuelle) setRecue({ cle, etat: "erreur", message: message(e) }); });
+      lire(arret.signal).then((recu) => { if (actuelle) setRecue({ cle, etat: "ok", recu }); }, (e: unknown) => { if (actuelle) setRecue({ cle, etat: "erreur", message: message(e) }); });
     }, delai);
-    return () => { actuelle = false; clearTimeout(minuterie); };
+    return () => { actuelle = false; clearTimeout(minuterie); arret.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cle, delai]);
   if (cle === null) return null;
@@ -46,7 +47,7 @@ export function useComparaisonTerrain({ produit, jeu, vue, point }: { produit: P
   const refus = mnt && mns ? refusComparaison(mnt.referenceVerticale, mns.referenceVerticale) : null;
   const paire = active && mnt && mns && !refus ? { mnt, mns } : null;
   const ids = paire ? `${paire.mnt.versionId}/${paire.mns.versionId}` : null;
-  const bilan = useLecture<BilanHauteursRecu>(ouverte && ids && vue ? `${ids}/${vue.join()}` : null, 400, () => api.terrainHauteurs(paire!.mnt.versionId, paire!.mns.versionId, vue!));
+  const bilan = useLecture<BilanHauteursRecu>(ouverte && ids && vue ? `${ids}/${vue.join()}` : null, 400, (signal) => api.terrainHauteurs(paire!.mnt.versionId, paire!.mns.versionId, vue!, signal));
   const auPoint = useLecture<HauteurRecue>(ids && point ? `${ids}/${point.join()}` : null, 0, () => api.terrainHauteur(paire!.mnt.versionId, paire!.mns.versionId, point![0], point![1]));
   const tuiles = !!paire && [paire.mnt, paire.mns].every((x) => x.droits.tuiles === "autorise" && x.droits.calcul === "autorise");
   const zoomMinimal = paire ? Math.max(vue ? zoomMinimalHauteur((vue[1] + vue[3]) / 2, paire.mnt.pas.metres, paire.mns.pas.metres) : 0, paire.mnt.fondMondial?.zoomMinimal ?? 0, paire.mns.fondMondial?.zoomMinimal ?? 0) : 0;
@@ -87,7 +88,7 @@ function LegendeHauteur() {
     <div className="gd-terrain-legende" data-gd-terrain-legende="hauteur">
       <div className="gd-terrain-classes" aria-hidden="true">{PALETTE_HAUTEUR.map((c) => <span key={c} style={{ background: c }} />)}</div>
       <div className="gd-terrain-graduations gd-terrain-bornes">{CLASSES_HAUTEUR.map((b, i) => <span key={b}>{i === CLASSES_HAUTEUR.length - 1 ? `${b} m et plus` : `${b} m`}</span>)}</div>
-      <p className="gd-terrain-secteur-plat"><span aria-hidden="true" className="gd-terrain-teinte" style={{ background: COULEUR_SOUS_LE_SOL }} /><span>MNS sous le MNT : écart gardé, à vérifier</span></p>
+      <p className="gd-terrain-secteur-plat"><span aria-hidden="true" className="gd-terrain-teinte" style={{ background: COULEUR_SOUS_LE_SOL }} /><span>MNS sous le MNT, même de peu : écart gardé, à vérifier</span></p>
       <p className="gd-terrain-secteur-plat"><span aria-hidden="true" className="gd-terrain-teinte gd-terrain-hachure" /><span>Absent d'un des deux jeux : non évalué</span></p>
     </div>
   );
@@ -104,7 +105,7 @@ function BilanVue({ bilan, mnt, mns }: { bilan: EtatComparaison["bilan"]; mnt: J
     <table className="gd-terrain-comparaison" data-gd-comparaison-bilan>
       <caption>Dans la vue</caption>
       <tbody>
-        <tr><th scope="row">Plus grande hauteur</th><td data-gd-comparaison-max={b.max ?? ""}>{formaterHauteur(b.max, mnt, mns)}</td></tr>
+        <tr><th scope="row">Plus grande hauteur</th><td data-gd-comparaison-max={b.max ?? ""}>{b.max === null && b.comparees > 0 ? "aucune au-dessus du sol" : formaterHauteur(b.max, mnt, mns)}</td></tr>
         <tr><th scope="row">Zone comparée</th><td>{partFr(b.comparees, b.cellules)}</td></tr>
         <tr><th scope="row">Non évaluée</th><td>{partFr(b.cellules - b.comparees, b.cellules)}</td></tr>
         <tr><th scope="row">MNS sous le MNT</th><td>{b.comparees ? partFr(b.sousLeSol, b.cellules) : "non évaluée"}</td></tr>

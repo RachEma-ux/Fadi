@@ -6365,6 +6365,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const systemeVerticalTerrain = systemeVerticalPlanche(plancheDe(indexPlanches).altitudeQualite, annotationsDe(hist.present.modele.annotations).reglages?.pointDeBase) || null;
   const separateurTerrain = LANGUE_INTERFACE === "en" ? "." : ",";
   const motTerrain = (x: number, d = 2) => x.toFixed(d).replace(".", separateurTerrain);
+  // Le volet part des réglages du relief en place : « Charger » le relit tel quel (X-377). Une fois par relief, pour ne pas
+  // écraser une saisie en cours.
+  const reglagesLus = useRef<string | null>(null);
+  const cleTerrain = terrainCharge ? `${indexPlanches.courante}/${terrainCharge.occurrence}/${terrainCharge.info.charge}` : null;
+  useEffect(() => {
+    if (panneau !== "terrain-site" || !terrainCharge || reglagesLus.current === cleTerrain) return;
+    reglagesLus.current = cleTerrain;
+    const mot = (x: number) => (Number.isInteger(x * 100) ? motTerrain(x) : String(x).replace(".", separateurTerrain));
+    const i = terrainCharge.info;
+    setSaisieTerrain((s) => ({ ...s, largeur: mot(i.largeur), profondeur: mot(i.profondeur), pas: mot(i.pas), produit: i.produit, ...(i.pasCotes ? { pasCotes: mot(i.pasCotes) } : {}) }));
+  }, [panneau, cleTerrain]); // eslint-disable-line react-hooks/exhaustive-deps
   const messageErreurTerrain = (e: unknown): string => {
     // Un 409 (conflit, T12-6) n'arrive pas des services de terrain : lu comme avant, erreur du serveur.
     if (e instanceof ErreurTerrainGeoData) return t(e.code === "trop-grand" ? "planche.terrain.erreur.serveur-trop-grand" : e.code === "conflit" ? "planche.terrain.erreur.serveur" : `planche.terrain.erreur.${e.code}`);
