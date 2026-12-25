@@ -7579,7 +7579,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       // Cas 2, lot 5 (n° 5) : le ±0,00 NGF unique d'abord ; à défaut, l'altitude reçue avec l'emplacement.
       const { altitudeRef, altitudeQualite } = plancheDe(indexRef.current);
       const altitudeZero = altitudeRef ?? emplacement.altitude;
-      const qualite = altitudeRef !== null ? altitudeQualite : undefined;
+      const qualite = altitudeRef !== null ? altitudeQualite : emplacement.altitudeStatut ? { systemeVertical: "", statut: emplacement.altitudeStatut } : undefined;
       return {
         observations: {
           geographic: { longitude: emplacement.longitude, latitude: emplacement.latitude, source: SOURCE_EMPLACEMENT },
@@ -7665,7 +7665,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     poserEmplacement(g.emplacement, t("planche.emplacement.note.geodata", { lieu: g.emplacement.lieu ?? `${g.emplacement.latitude} ; ${g.emplacement.longitude}` }));
     // Cas 2, lot 5 (n° 5) : un seul ±0,00. L'altitude reçue avec l'emplacement le déclare s'il ne l'est pas encore ;
     // un ±0,00 déjà déclaré n'est jamais remplacé en silence ; non lu du compte, il n'est pas pris pour absent.
-    if (g.emplacement.altitude !== undefined && !zeroNonLuRef.current() && plancheDe(indexRef.current).altitudeRef == null) changerZero({ altitudeRef: g.emplacement.altitude }, { joindre: histRef.current.present !== pasAvant });
+    if (g.emplacement.altitude !== undefined && !zeroNonLuRef.current() && plancheDe(indexRef.current).altitudeRef == null) changerZero({ altitudeRef: g.emplacement.altitude, altitudeQualite: { systemeVertical: "", statut: g.emplacement.altitudeStatut ?? null } }, { joindre: histRef.current.present !== pasAvant });
   };
   const appliquerGeoDataRef = useRef(appliquerEmplacementGeoData);
   appliquerGeoDataRef.current = appliquerEmplacementGeoData;

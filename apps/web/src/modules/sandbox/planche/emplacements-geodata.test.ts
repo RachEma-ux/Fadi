@@ -11,6 +11,17 @@ describe("emplacement GeoData lu par la Planche", () => {
     expect(e.nord).toBe(0);
     expect(e).not.toHaveProperty("nordStatut");
   });
+  it("l'altitude garde sa source et son statut ; non précisés, ils restent absents", () => {
+    expect(lireEmplacementGeoData({ ...recu, altitude: 42, altitudeSource: "Levé d'essai", altitudeStatut: "estimee" })!.emplacement).toMatchObject({ altitude: 42, altitudeSource: "Levé d'essai", altitudeStatut: "estimee" });
+    const nue = lireEmplacementGeoData({ ...recu, altitude: 42, altitudeSource: null, altitudeStatut: null })!.emplacement;
+    expect(nue).not.toHaveProperty("altitudeSource");
+    expect(nue).not.toHaveProperty("altitudeStatut");
+  });
+  it("sans altitude, ni source ni statut", () => {
+    const e = lireEmplacementGeoData({ ...recu, altitudeSource: "Levé d'essai", altitudeStatut: "declaree" })!.emplacement;
+    expect(e).not.toHaveProperty("altitudeSource");
+    expect(e).not.toHaveProperty("altitudeStatut");
+  });
   it("un nord illisible est refusé", () => {
     expect(lireEmplacementGeoData({ ...recu, nord: "est" })).toBeNull();
   });

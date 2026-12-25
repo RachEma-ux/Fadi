@@ -17,6 +17,10 @@ export interface Emplacement {
   readonly longitude: number;
   /** Altitude déclarée (m), sans effet sur la géométrie. */
   readonly altitude?: number;
+  /** Source de l'altitude, telle qu'écrite par la personne ; absente = non précisée. Jamais sans altitude. */
+  readonly altitudeSource?: string;
+  /** Statut de l'altitude, choisi par la personne ; absent = non précisé, jamais supposé. Jamais sans altitude. */
+  readonly altitudeStatut?: StatutValeur;
   /** Nord vrai : angle en degrés depuis l'axe vert (+y), dans le sens horaire vu de dessus (0 à 360 exclu). */
   readonly nord: number;
   /** Statut du nord, choisi par la personne ; absent = non précisé. */
@@ -32,6 +36,9 @@ export interface Emplacement {
 
 /** Nom de fuseau de la base des fuseaux (forme seulement ; la liste vient du navigateur). */
 export const estNomFuseau = (v: unknown): v is string => typeof v === "string" && v.length <= 64 && /^[A-Za-z_]+(\/[A-Za-z0-9_+\-]+)*$/.test(v);
+
+/** Longueur maximale de la source d'une altitude (celle de GeoData). */
+export const SOURCE_ALTITUDE_EMPLACEMENT_MAX = 300;
 
 export type ChampEmplacement = "latitude" | "longitude" | "altitude" | "nord";
 const RAD = Math.PI / 180;
@@ -62,7 +69,13 @@ export function estEmplacement(v: unknown): v is Emplacement {
   if (typeof v !== "object" || v === null) return false;
   const e = v as Record<string, unknown>;
   const fini = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
-  return fini(e["latitude"]) && Math.abs(e["latitude"]) <= 90 && fini(e["longitude"]) && Math.abs(e["longitude"]) <= 180 && fini(e["nord"]) && e["nord"] >= 0 && e["nord"] < 360 && (e["nordStatut"] === undefined || estStatutValeur(e["nordStatut"])) && (e["altitude"] === undefined || fini(e["altitude"])) && (e["lieu"] === undefined || (typeof e["lieu"] === "string" && e["lieu"].length <= 120)) && (e["fuseau"] === undefined || estNomFuseau(e["fuseau"]));
+  return fini(e["latitude"]) && Math.abs(e["latitude"]) <= 90 && fini(e["longitude"]) && Math.abs(e["longitude"]) <= 180 && fini(e["nord"]) && e["nord"] >= 0 && e["nord"] < 360 && (e["nordStatut"] === undefined || estStatutValeur(e["nordStatut"])) && (e["altitude"] === undefined || fini(e["altitude"])) && (e["altitudeSource"] === undefined || (e["altitude"] !== undefined && typeof e["altitudeSource"] === "string" && e["altitudeSource"].length <= SOURCE_ALTITUDE_EMPLACEMENT_MAX)) && (e["altitudeStatut"] === undefined || (e["altitude"] !== undefined && estStatutValeur(e["altitudeStatut"]))) && (e["lieu"] === undefined || (typeof e["lieu"] === "string" && e["lieu"].length <= 120)) && (e["fuseau"] === undefined || estNomFuseau(e["fuseau"]));
+}
+
+/** Source et statut de l'altitude d'un emplacement, à garder tant que cette altitude ne change pas. */
+export function qualiteAltitudeGardee(avant: Emplacement | null | undefined, altitude: number | undefined): Pick<Emplacement, "altitudeSource" | "altitudeStatut"> {
+  if (!avant || altitude === undefined || avant.altitude !== altitude) return {};
+  return { ...(avant.altitudeSource ? { altitudeSource: avant.altitudeSource } : {}), ...(avant.altitudeStatut ? { altitudeStatut: avant.altitudeStatut } : {}) };
 }
 
 /** Direction horizontale du nord vrai dans le repère du dessin (unitaire). */

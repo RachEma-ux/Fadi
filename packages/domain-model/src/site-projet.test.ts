@@ -124,6 +124,13 @@ describe("Site de projet — modèle pur", () => {
     expect(emplacementDepuisSite(c.valeur, positionSite(c.valeur, null))).toEqual({ latitude: 33.5, longitude: -7.6, nord: 0, lieu: "Villa", nordEvalue: false });
   });
 
+  it("emplacement de la Planche : l'altitude du site garde sa source et son statut", () => {
+    const c = (statut?: string) => validerContenuSite({ fiche: { nom: "Villa" }, observations: { geographic: { longitude: -12, latitude: 30, source: "saisi" }, altitudeReference: { valeur: 42, source: "Levé d'essai", ...(statut ? { statut } : {}) } } });
+    const lu = (r: ReturnType<typeof c>) => { if (!r.ok) throw new Error("invalide"); return emplacementDepuisSite(r.valeur, positionSite(r.valeur, null)); };
+    expect(lu(c("estimee"))).toMatchObject({ altitude: 42, altitudeSource: "Levé d'essai", altitudeStatut: "estimee" });
+    expect(lu(c())).not.toHaveProperty("altitudeStatut");
+  });
+
   it("étape 01 → site : parcelle, observations et altimétrie reprises telles quelles", () => {
     const elevation = { points: [[-7, 33, 40]], range: 0, at: "2026-11-27T00:00:00Z" };
     const c = contenuDepuisEtape01("Projet P", { ...parcelle, vertices: [[0, 0], [1, 0], [1, 1]], vertexIds: [], officialArea: null, sourceFile: "" }, { ...DEFAULT_SITE_OBSERVATIONS, priority: "retreat", elevation });

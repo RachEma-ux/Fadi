@@ -4,7 +4,7 @@
  * (ouverture par l'adresse `/sandbox?emplacement-geodata=<id>`). Lecture seule, sur la session du compte ; aucun import
  * du module GeoData (les adresses sont écrites en toutes lettres) ; chaque réponse repasse `estEmplacement`.
  */
-import { estEmplacement, type Emplacement } from "@parcours/sandbox-planche-model";
+import { estEmplacement, estStatutValeur, type Emplacement } from "@parcours/sandbox-planche-model";
 
 export const ADRESSE_EMPLACEMENTS_GEODATA = "/geodata/api/emplacements";
 /** Paramètre d'adresse qui ouvre un emplacement de GeoData dans la Planche. */
@@ -25,6 +25,7 @@ export class ErreurEmplacementsGeoData extends Error {
 /**
  * Réponse de l'API relue au format de la Planche ; `null` si elle n'en est pas un. Un nord non précisé dans
  * GeoData laisse le dessin sur son axe, sans statut du nord : la Planche le dit « non précisé ».
+ * L'altitude garde la source et le statut écrits dans GeoData ; absents, ils restent non précisés, jamais supposés.
  */
 export function lireEmplacementGeoData(v: unknown): EmplacementGeoDataLu | null {
   if (typeof v !== "object" || v === null) return null;
@@ -32,7 +33,11 @@ export function lireEmplacementGeoData(v: unknown): EmplacementGeoDataLu | null 
   if (typeof r["id"] !== "string") return null;
   const e = {
     latitude: r["latitude"], longitude: r["longitude"], nord: r["nord"] ?? 0,
-    ...(typeof r["altitude"] === "number" ? { altitude: r["altitude"] } : {}),
+    ...(typeof r["altitude"] === "number" ? {
+      altitude: r["altitude"],
+      ...(typeof r["altitudeSource"] === "string" && r["altitudeSource"] ? { altitudeSource: r["altitudeSource"] } : {}),
+      ...(estStatutValeur(r["altitudeStatut"]) ? { altitudeStatut: r["altitudeStatut"] } : {}),
+    } : {}),
     ...(typeof r["lieu"] === "string" && r["lieu"] ? { lieu: r["lieu"] } : {}),
   };
   return estEmplacement(e) ? { id: r["id"], emplacement: e } : null;

@@ -380,7 +380,7 @@ export function lireFichierSite(v: unknown): Validation<ContenuSite> | { readonl
  * Emplacement de la Planche tiré d'un site : position calculée, altitude de référence déclarée, nord vrai, lieu (ou nom).
  * `nordEvalue` faux quand le site n'a pas de nord : la Planche garde alors 0° et doit le dire.
  */
-export function emplacementDepuisSite(c: Pick<ContenuSite, "fiche" | "observations">, position: PositionSite | null): { readonly latitude: number; readonly longitude: number; readonly nord: number; readonly nordStatut?: "declaree" | "estimee"; readonly altitude?: number; readonly lieu: string; readonly nordEvalue: boolean } | null {
+export function emplacementDepuisSite(c: Pick<ContenuSite, "fiche" | "observations">, position: PositionSite | null): { readonly latitude: number; readonly longitude: number; readonly nord: number; readonly nordStatut?: "declaree" | "estimee"; readonly altitude?: number; readonly altitudeSource?: string; readonly altitudeStatut?: "declaree" | "estimee"; readonly lieu: string; readonly nordEvalue: boolean } | null {
   if (!position) return null;
   const nord = c.observations.nord;
   const alt = c.observations.altitudeReference;
@@ -389,7 +389,7 @@ export function emplacementDepuisSite(c: Pick<ContenuSite, "fiche" | "observatio
     longitude: position.longitude,
     nord: nord ? normaliserAngle(nord.valeur) : 0,
     ...(nord?.statut ? { nordStatut: nord.statut } : {}),
-    ...(alt ? { altitude: alt.valeur } : {}),
+    ...(alt ? { altitude: alt.valeur, ...(alt.source ? { altitudeSource: alt.source.slice(0, 300) } : {}), ...(alt.statut ? { altitudeStatut: alt.statut } : {}) } : {}),
     lieu: (c.fiche.lieu || c.fiche.nom).slice(0, NOM_MAX),
     nordEvalue: nord !== null,
   };
