@@ -203,6 +203,10 @@
   text-align: left;
   margin-bottom: 4px;
 }
+/* Volets d'une fiche : côte à côte, comme des onglets. */
+.analyse-sites aside .as-volets button {
+  width: auto;
+}
 /* Territoire choisi sur le globe : dit en tête du panneau, repris dans Cadrer par un geste. */
 .as-globe-choix {
   margin-bottom: 14px;
@@ -457,6 +461,7 @@
 /* T12-5 · Contextes GeoData (onglet Données) : jeux pliés, une ligne par couche, icônes Tabler alignées. */
 .as-mobilite button svg,
 .as-globe-choix button svg,
+.as-globe aside button > svg,
 .as-territoire-repris svg,
 .as-renvoi a svg,
 .as-contextes-geodata h2 svg,

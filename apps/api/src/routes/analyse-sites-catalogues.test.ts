@@ -4,12 +4,15 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import request from "supertest";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { CHEMIN_CATALOGUE_GLOBE, chargerCatalogueGlobe } from "../lib/studio05-catalogues.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
+
+const importAuto = vi.hoisted(() => ({ etat: "desactive" }));
+vi.mock("../lib/geodata/import-auto.js", async (original) => ({ ...await original<object>(), etatImportAuto: () => ({ ...importAuto, debut: null, fin: null, message: null }) }));
 
 const app = createApp();
 const api = "/studio05/api/catalogues";
@@ -94,6 +97,40 @@ describe("catalogue de sources du globe (ASP-L16-1)", () => {
     expect(gardee.status).toBe(200);
     expect(gardee.body.reference.catalogue).toEqual({ id, revision: "1" });
     expect(gardee.body.retirees).toEqual([]);
+  });
+
+  it("dit une liste partielle tant que l'import livre ses sources, puis plus rien", async () => {
+    const [livree, attendue] = [await sourcePubliee("autorise"), "asp-l16-1-" + randomUUID()];
+    const id = "essai-" + randomUUID();
+    const client = await connecte();
+    const actif = async () => (await client.get(`${api}/actif`)).body as { catalogue: { notices: unknown[] } | null; chargement?: unknown; motif?: string };
+    try {
+      importAuto.etat = "en-cours";
+      await livrer(id, "1", [livree, attendue]);
+      expect((await actif()).chargement).toEqual({ chargees: 1, total: 2 });
+      await livrer(id, "2", [attendue]);
+      expect(await actif()).toEqual({ catalogue: null, motif: "en_cours" });
+      await livrer(id, "3", [livree]);
+      expect((await actif()).chargement).toBeUndefined();
+    } finally {
+      importAuto.etat = "termine";
+    }
+    await livrer(id, "4", [livree, attendue]);
+    const fini = await actif();
+    expect([fini.catalogue?.notices.length, fini.chargement]).toEqual([1, undefined]);
+  });
+
+  it("liste les versions gardées, la plus récente d'abord, à une session seulement", async () => {
+    expect((await request(app).get(api)).status).toBe(401);
+    const cle = await sourcePubliee("autorise");
+    const id = "essai-" + randomUUID();
+    const client = await connecte();
+    await livrer(id, "1", [cle]);
+    await livrer(id, "2", [cle, "asp-l16-1-" + randomUUID()]);
+    const { versions } = (await client.get(api)).body as { versions: { id: string }[] };
+    expect(versions.filter((v) => v.id === id)).toEqual([
+      { id, revision: "2", instantaneDu: "2026-01-01", sources: 2 }, { id, revision: "1", instantaneDu: "2026-01-01", sources: 1 },
+    ]);
   });
 
   it("une révision rangée ne change plus et ne s'efface pas", async () => {

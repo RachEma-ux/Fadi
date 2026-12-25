@@ -108,6 +108,44 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
         signal,
       ),
   });
+  const [viseur, setViseur] = useState<"" | "cherche" | "vide" | "echec">("");
+  const visee = useRef<AbortController | null>(null);
+  useEffect(() => () => visee.current?.abort(), []);
+  /**
+   * Entrée ou Espace : territoire placé au centre du globe, d'après les contours chargés. Un autre pays se choisit d'abord ;
+   * dans le pays choisi, c'est l'unité que montre la liste. La vue ne bouge pas.
+   */
+  async function choisirAuCentre() {
+    visee.current?.abort();
+    const { signal } = (visee.current = new AbortController());
+    setViseur("cherche");
+    try {
+      const { lon, lat } = vue;
+      const codes = (pays.data?.pays ?? []).map((p) => p.code).sort((a, b) => Number(b === code) - Number(a === code));
+      for (const lu of codes) {
+        const { unites } = await lireGeo<{ unites: { code: string }[] }>(`territoires/${encodeURIComponent(lu)}/point?lon=${lon}&lat=${lat}`, signal);
+        if (signal.aborted) return;
+        if (!unites.length) continue;
+        const montree = lu === code ? zones.data?.unites.find((z) => unites.some((u) => u.code === z.code)) : undefined;
+        modifier({ code: lu, marqueur: montree?.code ?? "" });
+        return setViseur("");
+      }
+      setViseur("vide");
+    } catch {
+      if (!signal.aborted) setViseur("echec");
+    }
+  }
+  const champRecherche = useRef<HTMLInputElement>(null);
+  const [remises, setRemises] = useState(0);
+  /** Vide le territoire, la source et leurs filtres ; la vue reste où elle est et la recherche reprend la main. */
+  function toutesLesSources() {
+    visee.current?.abort();
+    setViseur("");
+    setTexte("");
+    setRemises((n) => n + 1);
+    modifier({ code: "", marqueur: "", categorie: undefined, pays: "", notice: "", catalogue: null });
+    champRecherche.current?.focus();
+  }
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   function distance() {
     const [a, b] = [...pointers.current.values()];
@@ -118,6 +156,7 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
   const positions = useRef<{ x: number; y: number; zone: UniteTerritoriale }[]>(
     [],
   );
+  const [auClavier, setAuClavier] = useState(false);
   const [size, setSize] = useState({ w: 640, h: 560 });
   useEffect(() => {
     const el = canvas.current;
@@ -211,7 +250,18 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
         ctx.fill();
       }
     }
-  }, [vue, size, zones.data, marqueur, detail.data]);
+    // Conduit au clavier, le globe marque d'une croix le centre que vise Entrée.
+    if (auClavier) {
+      ctx.strokeStyle = "#f3e7dc";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(w / 2 - 11, h / 2);
+      ctx.lineTo(w / 2 + 11, h / 2);
+      ctx.moveTo(w / 2, h / 2 - 11);
+      ctx.lineTo(w / 2, h / 2 + 11);
+      ctx.stroke();
+    }
+  }, [vue, size, zones.data, marqueur, detail.data, auClavier]);
   const trouves = useQuery({
     queryKey: ["studio05", "recherche-territoire", cherche],
     enabled: cherche.length >= 2,
@@ -270,9 +320,18 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
             ref={canvas}
             tabIndex={0}
             hidden={sansCanvas}
-            aria-label="Globe interactif : flèches pour tourner, + et − pour zoomer, Origine pour recentrer"
+            aria-label="Globe interactif : flèches pour tourner, + et − pour zoomer, Origine pour recentrer, Entrée pour choisir le territoire au centre"
+            onFocus={(e) => setAuClavier(e.currentTarget.matches(":focus-visible"))}
+            onBlur={() => setAuClavier(false)}
             onKeyDown={(e) => {
+              setAuClavier(true);
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                if (!e.repeat) void choisirAuCentre();
+                return;
+              }
               const step = e.shiftKey ? 15 : 5;
+              setViseur("");
               if (
                 ![
                   "ArrowLeft",
@@ -377,9 +436,13 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
         </div>
         <aside>
           <h2>Territoires</h2>
+          <p role="status" hidden={!viseur}>{viseur && M.viseur[viseur]}</p>
+          <button type="button" data-globe-toutes="" onClick={toutesLesSources}>
+            <Icon name="map" size={16} />{M.toutesLesSources}
+          </button>
           {choisi && (
             <div className="as-globe-choix" data-globe-choix="">
-              <p>{M.territoireChoisi} <strong translate="no">{choisi}</strong></p>
+              <p role="status">{M.territoireChoisi} <strong translate="no">{choisi}</strong></p>
               {territoire !== choisi && territoire.trim() !== "" && (
                 <p>{M.remplacera} <span translate="no">{territoire}</span></p>
               )}
@@ -391,7 +454,7 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
           <div onKeyDown={clavierRecherche}>
             <label>
               Rechercher un pays, une ville ou un lieu
-              <input value={texte} onChange={(e) => setTexte(e.target.value)} />
+              <input ref={champRecherche} value={texte} onChange={(e) => setTexte(e.target.value)} />
             </label>
             {pays.isPending ? (
               <p>Chargement des territoires…</p>
@@ -441,7 +504,7 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
           )}
           {detail.data && <p>{detail.data.attribution}</p>}
           {detail.isError && <p>Contour indisponible.</p>}
-          <SourcesGlobe etat={etat} modifier={modifier} />
+          <SourcesGlobe key={remises} etat={etat} modifier={modifier} />
         </aside>
       </div>
     </>

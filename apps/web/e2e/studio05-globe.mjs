@@ -26,11 +26,12 @@ const contours = {
   "X-2": { type: "Polygon", coordinates: [carre([-40.01, 21.99, -39.99, 22.01])] },
 };
 const catalogue = {
-  reference: { catalogue: { id: "catalogue-essai", revision: "1" }, attribution: "Attribution d’essai" },
+  reference: { format: "studio.globe-catalogue-reference/1", catalogue: { id: "catalogue-essai", revision: "1" }, geometrieAffichage: null, dateInstantane: "2026-01-02", attribution: "Attribution d’essai" },
   pays: [{ id: "XX", nom: "Contrée d’essai" }], fournisseurs: [{ id: "f1", nom: "Producteur d’essai" }],
   notices: [{ id: "n1", paysId: "XX", fournisseurId: "f1", categories: ["geo"], anneeDeclaree: 2024, derive: false, licenceDeclaree: null, lien: null }],
 };
 
+const catalogueArchive = { ...catalogue, sha256Archive: "a".repeat(64) };
 /** Notices telles que GeoData les déclare : titre et thème, sans catégorie ; ce que la fiche ne dit pas reste absent. */
 const declare = {
   paysId: "XX", fournisseurId: "f1", categories: [], derive: null, anneeDeclaree: null, periodeDeclaree: null, licenceDeclaree: null, lien: null,
@@ -70,13 +71,18 @@ async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false, ac
   await servir("/notifications", { seenAt: null, items: [] });
   await servir("/geodata/api/territoires", { pays });
   await page.route(u => u.pathname === "/geodata/api/territoires/recherche", r => r.fulfill({ json: trouver(new URL(r.request().url()).searchParams.get("q")) }));
+  // Contours fictifs : le centre du globe est dans l'emprise d'une unité, ou nulle part.
+  for (const code of ["XX", "YY"]) await page.route(u => u.pathname === `/geodata/api/territoires/${code}/point`, r => {
+    const q = new URL(r.request().url()).searchParams, lon = Number(q.get("lon")), lat = Number(q.get("lat"));
+    return r.fulfill({ json: { unites: code === "XX" ? unites.filter(({ emprise: [o, b, e, h] }) => lon >= o && lon <= e && lat >= b && lat <= h) : [] } });
+  });
   await servir("/geodata/api/territoires/XX/unites", { unites });
   await servir("/geodata/api/territoires/YY/unites", { unites: [] });
   for (const u of unites) await servir(`/geodata/api/territoires/XX/unites/${u.code}`,
     contours[u.code] ? { attribution: "Contour d’essai", contour: contours[u.code] } : { error: "not_found" }, contours[u.code] ? 200 : 404);
   await servir("/studio05/api/catalogues/actif", actif);
   await servir("/geodata/api/categories", rangement);
-  await servir("/studio05/api/catalogues/catalogue-essai/versions/1", catalogue);
+  await servir("/studio05/api/catalogues/catalogue-essai/versions/1", catalogueArchive);
   await servir("/studio05/api/studies", { studies: [] });
   await page.goto(BASE + "/studio/analyse-sites");
   const studio = page.locator(".analyse-sites");
@@ -159,6 +165,103 @@ async function recherche(langue, largeur) {
   assert.deepEqual(s.ecritures, [], "chercher n'écrit rien");
   assert.deepEqual(s.erreurs, []);
   await s.contexte.close();
+}
+
+/** Clavier au centre du globe, « Toutes les sources », fiche par volet, import en cours, versions gardées et export. */
+async function choixEtCatalogue(langue, largeur) {
+  const attributs = { batiments: { usage: "declare", hauteur: "derive" } };
+  const inconnu = { ...catalogueDeclare, notices: [
+    { ...catalogueDeclare.notices[0], attributs }, ...catalogueDeclare.notices.slice(1), { ...declare, id: "s4", titre: "Thème absent du rangement", theme: "cle-technique" },
+  ] };
+  const s = await ouvrir({ largeur, langue, actif: { catalogue: inconnu, chargement: { chargees: 4, total: 64 } } });
+  const { page, studio, canvas, bouton, globe, t } = s;
+  const attendre = texte => studio.getByText(texte, { exact: true }).waitFor();
+  await bouton("Contrée d’essai", false).waitFor();
+  // STU-139 : le pays sous le centre, puis son unité ; la vue ne bouge pas. Hors de tout contour, c'est dit.
+  await canvas.focus();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await bouton("Province centrale", false).waitFor();
+  assert.ok(await presse(bouton("Contrée d’essai", false)));
+  assert.equal(await presse(bouton("Province centrale", false)), false, "le pays d'abord");
+  await page.keyboard.press("Space");
+  await studio.getByText("Contour d’essai").waitFor();
+  assert.ok(await presse(bouton("Province centrale", false)));
+  if (OUT) await page.screenshot({ path: `${OUT}/globe-clavier-${largeur}-${langue}.png` });
+  let g = await globe();
+  assert.deepEqual([g.code, g.marqueur, g.camera], ["XX", "X-1", { lon: -55, lat: 22, zoom: 1 }]);
+  await canvas.focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+ArrowUp");
+  await page.keyboard.press("Enter");
+  await attendre(t("Aucun territoire chargé au centre du globe."));
+  assert.equal((await globe()).marqueur, "X-1", "un centre vide ne change pas le choix");
+
+  // STU-141 : tout choix vidé, vue gardée, recherche prête.
+  const theme = studio.getByRole("combobox", { name: new RegExp("^" + t("Thème du catalogue")) });
+  await theme.selectOption({ label: t("Tourisme et patrimoine") });
+  const vue = (await globe()).camera;
+  assert.equal(vue.lat, 67);
+  await bouton("Toutes les sources").click();
+  assert.ok(await studio.getByLabel(t("Rechercher un pays, une ville ou un lieu")).evaluate(e => e === document.activeElement), "la recherche a la main");
+  assert.equal(await studio.locator("[data-globe-choix]").count(), 0);
+  g = await globe();
+  assert.deepEqual(g, { camera: vue, code: "", marqueur: "", pays: "", notice: "", catalogue: null });
+
+  // LIV-008 : liste partielle annoncée ; un thème absent du rangement ne montre pas sa clé.
+  await attendre(langue === "en" ? "Loading: 4 of 64 sources are here so far. The list fills in on its own." : "Chargement en cours : 4 sources sur 64 sont déjà là. La liste se complète d’elle-même.");
+  assert.equal((await studio.innerText()).includes("cle-technique"), false);
+  assert.deepEqual((await theme.locator("option").allInnerTexts()).slice(1).toSorted(), [t("Altitude et relief"), t("Tourisme et patrimoine")].toSorted());
+
+  // STU-143 : ce que la source écrit, calcule ou n'écrit pas ; les volets vides le disent.
+  await page.route(u => u.pathname === "/studio05/api/catalogues/catalogue-essai/versions/1", r => r.fulfill({ json: { ...inconnu, sha256Archive: "a".repeat(64), retirees: [] } }));
+  await studio.getByText("Relief d’essai").click();
+  const fiche = studio.locator("aside details[open]").filter({ hasText: "Relief d’essai" });
+  await fiche.getByRole("group", { name: t("Attributs déclarés par la source") }).waitFor();
+  const valeur = nom => fiche.locator("dt", { hasText: new RegExp("^" + t(nom) + "$") }).locator("+ dd").innerText();
+  assert.deepEqual([await valeur("Usage"), await valeur("Hauteur")], [t("Déclaré"), t("Dérivé")]);
+  assert.ok((await fiche.locator("dt", { hasText: new RegExp("^" + t("Non déclaré") + "$") }).locator("+ dd").innerText()).startsWith([t("Étages"), t("Année de construction")].join(", ")), "les absents sont nommés une seule fois");
+  await fiche.getByRole("group").scrollIntoViewIfNeeded();
+  if (OUT) await page.screenshot({ path: `${OUT}/globe-fiche-${largeur}-${langue}.png` });
+  await fiche.getByRole("button", { name: t("Voirie"), exact: true }).click();
+  await fiche.getByText(t("Aucun attribut déclaré par cette source dans ce volet.")).waitFor();
+  await studio.getByText("Musées d’essai").click();
+  await studio.locator("aside details[open]").filter({ hasText: "Musées d’essai" }).getByText(t("Aucun attribut de bâtiment, de parcelle ou de voirie déclaré par cette source.")).waitFor();
+
+  // STU-142 et F5-007 : versions gardées ; l'ancienne se relit, la version affichée s'exporte entière avec sa provenance.
+  const ancien = { ...catalogueArchive, reference: { ...catalogue.reference, catalogue: { id: "catalogue-essai", revision: "0" }, dateInstantane: "2025-11-30", geometrieAffichage: { id: "fond-essai", revision: "3" } }, retirees: ["n1"] };
+  await page.route(u => u.pathname === "/studio05/api/catalogues/catalogue-essai/versions/0", r => r.fulfill({ json: ancien }));
+  await page.route(u => u.pathname === "/studio05/api/catalogues", r => r.fulfill({ json: { versions: [
+    { id: "catalogue-essai", revision: "1", instantaneDu: "2026-01-02", sources: 4 }, { id: "catalogue-essai", revision: "0", instantaneDu: "2025-11-30", sources: 1 },
+  ] } }));
+  const version = studio.locator("[data-globe-version]");
+  await version.locator("summary").click();
+  const liste = version.getByRole("combobox");
+  await liste.selectOption({ index: 1 });
+  await version.filter({ hasText: "30.11.2025" }).waitFor();
+  await studio.getByText(langue === "en" ? "1 source withdrawn from the catalogue since this choice" : "1 source retirée du catalogue depuis ce choix", { exact: true }).waitFor();
+  assert.deepEqual((await globe()).catalogue, { id: "catalogue-essai", revision: "0" });
+  await version.locator("summary").click();
+  await version.getByText("fond-essai 3").waitFor();
+  await version.scrollIntoViewIfNeeded();
+  if (OUT) await page.screenshot({ path: `${OUT}/globe-version-${largeur}-${langue}.png` });
+  const [fichier] = await Promise.all([page.waitForEvent("download"), bouton("Exporter ce catalogue (JSON)").click()]);
+  assert.equal(fichier.suggestedFilename(), "catalogue-globe-0.json");
+  const { exporteLe, ...exporte } = JSON.parse(await readFile(await fichier.path(), "utf8"));
+  assert.ok(!Number.isNaN(Date.parse(exporteLe)));
+  assert.deepEqual(exporte, {
+    format: "studio05.catalogue-globe-export/1",
+    provenance: { catalogue: { id: "catalogue-essai", revision: "0" }, instantaneDu: "2025-11-30", attribution: "Attribution d’essai", geometrieAffichage: { id: "fond-essai", revision: "3" }, sha256Archive: "a".repeat(64) },
+    pays: catalogue.pays, fournisseurs: catalogue.fournisseurs, notices: catalogue.notices, retirees: ["n1"],
+  });
+  await liste.selectOption({ index: 0 });
+  await version.filter({ hasText: "02.01.2026" }).waitFor();
+  assert.equal((await globe()).catalogue, null, "la version actuelle n'est pas épinglée");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  assert.deepEqual(s.ecritures, []);
+  assert.deepEqual(s.erreurs, []);
+  await s.contexte.close();
+  console.log(`✓ ${largeur} ${langue} · clavier au centre, toutes les sources, fiche, import en cours, versions et export`);
 }
 
 async function souris() {
@@ -377,7 +480,7 @@ async function repli(largeur, langue) {
 async function sources(largeur, langue) {
   const s = await ouvrir({ largeur, langue, actif: { catalogue: catalogueDeclare } });
   const { page, studio, bouton, t } = s;
-  const titres = () => studio.locator("aside details > summary").allInnerTexts();
+  const titres = () => studio.locator("aside details:not([data-globe-version]) > summary").allInnerTexts();
   await studio.getByText(langue === "en" ? "1 country, 3 sources" : "1 pays, 3 sources", { exact: true }).waitFor();
   assert.equal(await studio.getByRole("group", { name: t("Catégories du catalogue") }).count(), 0, "aucune catégorie proposée quand aucune n'est déclarée");
   const theme = studio.getByRole("combobox", { name: new RegExp("^" + t("Thème du catalogue")) });
@@ -407,7 +510,7 @@ async function sources(largeur, langue) {
   await gardee.studio.getByRole("combobox", { name: new RegExp("^" + t("Pays du catalogue")) }).selectOption("XX");
   await gardee.studio.getByText(langue === "en" ? "1 source withdrawn from the catalogue since this choice" : "1 source retirée du catalogue depuis ce choix", { exact: true }).waitFor();
   await compte(2).waitFor();
-  const notices = await gardee.studio.locator("aside details > summary").allInnerTexts();
+  const notices = await gardee.studio.locator("aside details:not([data-globe-version]) > summary").allInnerTexts();
   assert.equal(notices.length, 3);
   assert.deepEqual(notices.filter(x => x.includes(t("Retirée du catalogue"))).map(x => x.split("\n")[0]), ["Relief d’essai"]);
   assert.deepEqual(gardee.erreurs, []);
@@ -479,6 +582,7 @@ async function vitesse(largeur, langue, budgetImage) {
 try {
   await Promise.all([souris(), doigt(), repli(390, "fr"), repli(1280, "en"), sources(1280, "fr"), sources(390, "en")]);
   await Promise.all([recherche("fr", 1280), recherche("en", 390)]);
+  await Promise.all([choixEtCatalogue("fr", 1280), choixEtCatalogue("en", 390)]);
   await vitesse(1280, "fr", 33);
   await vitesse(390, "en", 50);
   console.log("Studio 05 L16-2 et L16-3 : globe vérifié.");

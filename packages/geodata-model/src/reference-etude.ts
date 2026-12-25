@@ -94,6 +94,15 @@ export const ReferenceCatalogueGlobeSchema = z.strictObject({
   format: z.literal("studio.globe-catalogue-reference/1"), catalogue: revision,
   geometrieAffichage: revision.nullable(), dateInstantane: z.iso.date(), attribution: texte,
 });
+/** Attributs qu'une source du globe peut déclarer sur les bâtiments, les parcelles et la voirie. */
+export const ATTRIBUTS_GLOBE = {
+  batiments: ["usage", "etages", "annee-construction", "hauteur", "emprise", "logements", "cos", "ces"],
+  parcelles: ["identifiant", "surface", "categorie-fonciere", "zonage", "valeur", "transactions"],
+  voirie: ["surface-relevee", "largeur", "donnees-propres"],
+} as const;
+export type VoletGlobe = keyof typeof ATTRIBUTS_GLOBE;
+/** « declare » : écrit par la source ; « derive » : calculé. Un attribut absent n'est pas déclaré, jamais nul ni déduit. */
+const volet = <T extends readonly [string, ...string[]]>(noms: T) => z.partialRecord(z.enum(noms), z.enum(["declare", "derive"])).optional();
 const identifiantsUniques = (items: readonly { id: string }[]) => new Set(items.map(i => i.id)).size === items.length;
 /** Fichier de catalogue relu ; « null » se lit « non renseigné », une notice sans catégorie garde un tableau vide. */
 const contenuCatalogueGlobe = z.strictObject({
@@ -105,6 +114,9 @@ const contenuCatalogueGlobe = z.strictObject({
     titre: texte.optional(), theme: texte.optional(), periodeDeclaree: texte.nullable().optional(),
     lien: z.url({ protocol: /^https?$/ }).nullable(), anneeDeclaree: z.number().int().nullable(),
     derive: z.boolean().nullable(), licenceDeclaree: texte.nullable(),
+    attributs: z.strictObject({
+      batiments: volet(ATTRIBUTS_GLOBE.batiments), parcelles: volet(ATTRIBUTS_GLOBE.parcelles), voirie: volet(ATTRIBUTS_GLOBE.voirie),
+    }).optional(),
   })).refine(identifiantsUniques),
 });
 function referencesPresentes(catalogue: z.infer<typeof contenuCatalogueGlobe>, ctx: z.RefinementCtx) {
@@ -119,3 +131,5 @@ function referencesPresentes(catalogue: z.infer<typeof contenuCatalogueGlobe>, c
 export const ContenuCatalogueGlobeSchema = contenuCatalogueGlobe.superRefine(referencesPresentes);
 export const CatalogueGlobeSchema = contenuCatalogueGlobe.extend({ sha256Archive: z.string().regex(/^[a-f0-9]{64}$/) }).superRefine(referencesPresentes);
 export type CatalogueGlobe = z.infer<typeof CatalogueGlobeSchema>;
+/** Version gardée du catalogue, telle que listée. */
+export interface VersionCatalogueGlobe { readonly id: string; readonly revision: string; readonly instantaneDu: string; readonly sources: number }

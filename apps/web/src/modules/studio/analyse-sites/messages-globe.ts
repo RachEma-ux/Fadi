@@ -10,6 +10,12 @@ export const MESSAGES_GLOBE = {
   precisezNom: "D’autres noms correspondent : précisez la recherche.",
   aucunNom: "Aucun pays, ville ou lieu nommé «\u00a0{0}\u00a0» dans les données chargées.",
   paysCharges: "Pays chargés :",
+  toutesLesSources: "Toutes les sources",
+  viseur: {
+    cherche: "Recherche du territoire au centre du globe…",
+    vide: "Aucun territoire chargé au centre du globe.",
+    echec: "Le territoire au centre du globe n’a pas pu être lu.",
+  },
 } as const;
 
 /** Type d'un lieu, dit au singulier, d'après la fin de la clé de sa source. Une source sans type connu n'en affiche aucun. */

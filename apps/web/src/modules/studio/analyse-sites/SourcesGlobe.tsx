@@ -1,35 +1,14 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icon } from "../../../components/Icon";
 import { apiRequest, ApiError } from "../../../lib/api";
 import { LOCALE } from "../../../lib/i18n";
+import { adresseVersion, ABSENT, attributsDuVolet, libelleTheme, voletsDeclares, VOLETS_GLOBE, type Catalogue, type CatalogueActif, type NoticeGlobe } from "./catalogue-globe";
 import type { EtatGlobe } from "./etat-globe";
+import { VersionCatalogue } from "./VersionCatalogue";
 import "./section-pliee.css";
 
 const categories = { bld: "Buildings", geo: "Geography", env: "Environment" } as const;
-
-interface Notice {
-  id: string;
-  paysId: string;
-  fournisseurId: string;
-  categories: string[];
-  titre?: string;
-  theme?: string;
-  periodeDeclaree?: string | null;
-  lien: string | null;
-  anneeDeclaree: number | null;
-  derive: boolean | null;
-  licenceDeclaree: string | null;
-}
-
-interface Catalogue {
-  reference: { catalogue: { id: string; revision: string }; attribution: string };
-  pays: { id: string; nom: string }[];
-  fournisseurs: { id: string; nom: string }[];
-  notices: Notice[];
-  /** Révision relue par une étude : ses sources qui ne sont plus au catalogue. */
-  retirees?: string[];
-}
 
 /**
  * Une seule reprise, et seulement sur un échec passager : une réponse 4xx (route absente, droit refusé) est la réponse du
@@ -42,12 +21,13 @@ export function reprendreLectureCatalogue(echecs: number, erreur: unknown): bool
   return echecs < 1 && !definitive;
 }
 
-type CatalogueActif = { catalogue: Catalogue } | { catalogue: null; motif: "aucun_import" | "non_consultable" };
-
 const motifs = {
   aucun_import: "Aucune source n’a encore été chargée sur ce serveur.",
+  en_cours: "Les sources arrivent sur ce serveur : la liste s’affichera d’elle-même.",
   non_consultable: "Les sources du catalogue ne sont pas consultables pour le moment.",
 } as const;
+/** Pendant l'import du serveur, la liste se complète seule. */
+const RELECTURE_IMPORT = 10_000;
 
 const cleActif = ["studio05", "catalogue-actif"];
 
@@ -88,10 +68,12 @@ export function SourcesGlobe({ etat, modifier }: Choix) {
     },
     initialDataUpdatedAt: () => cache.getQueryState(cleActif)?.dataUpdatedAt,
     queryFn: ({ signal }): Promise<CatalogueActif> => epingle
-      ? apiRequest<Catalogue>(`/studio05/api/catalogues/${encodeURIComponent(epingle.id)}/versions/${encodeURIComponent(epingle.revision)}`, { signal })
+      ? apiRequest<Catalogue>(adresseVersion(epingle), { signal })
         .then(catalogue => ({ catalogue }))
       : apiRequest<CatalogueActif>("/studio05/api/catalogues/actif", { signal }),
     retry: reprendreLectureCatalogue,
+    refetchInterval: ({ state: { data } }) =>
+      data && (data.catalogue ? data.chargement : data.motif === "en_cours") ? RELECTURE_IMPORT : false,
   });
   if (epingle && lecture.error instanceof ApiError && lecture.error.status === 404) return <section>
     <h3>Sources du catalogue</h3>
@@ -106,12 +88,32 @@ export function SourcesGlobe({ etat, modifier }: Choix) {
     <p role="status">Aucun catalogue du globe disponible.</p>
     <p>{motifs[lecture.data.motif]}</p>
   </section>;
-  return <Notices catalogue={catalogue} etat={etat} modifier={modifier} />;
+  return <Notices catalogue={catalogue} chargement={lecture.data.chargement} etat={etat} modifier={modifier} />;
 }
 
 const nombre = (n: number, un: string, plusieurs: string) => `${n} ${n > 1 ? plusieurs : un}`;
 
-function Notices({ catalogue, etat, modifier }: Choix & { catalogue: Catalogue }) {
+/** Ce que la source déclare des bâtiments, des parcelles et de la voirie ; rien n'est déduit de ses autres champs. */
+function Attributs({ notice }: { notice: NoticeGlobe }) {
+  const declares = voletsDeclares(notice);
+  const [choisi, setChoisi] = useState(declares[0]);
+  if (!choisi) return <p>Aucun attribut de bâtiment, de parcelle ou de voirie déclaré par cette source.</p>;
+  const attributs = attributsDuVolet(notice, choisi), absents = attributs.filter(a => a.etat === ABSENT);
+  return <>
+    <div className="as-tools as-volets" role="group" aria-label="Attributs déclarés par la source">
+      {(Object.keys(VOLETS_GLOBE) as (keyof typeof VOLETS_GLOBE)[]).map(v =>
+        <button key={v} aria-pressed={choisi === v} onClick={() => setChoisi(v)}>{VOLETS_GLOBE[v]}</button>)}
+    </div>
+    {declares.includes(choisi)
+      ? <dl>
+        {attributs.filter(a => a.etat !== ABSENT).map(a => <Fragment key={a.nom}><dt>{a.nom}</dt><dd>{a.etat}</dd></Fragment>)}
+        {absents.length > 0 && <><dt>{ABSENT}</dt><dd>{absents.map((a, i) => <Fragment key={a.nom}>{i > 0 && ", "}<span>{a.nom}</span></Fragment>)}</dd></>}
+      </dl>
+      : <p>Aucun attribut déclaré par cette source dans ce volet.</p>}
+  </>;
+}
+
+function Notices({ catalogue, chargement, etat, modifier }: Choix & { catalogue: Catalogue; chargement?: { chargees: number; total: number } | undefined }) {
   const { categorie, pays } = etat;
   const [theme, setTheme] = useState("");
   const { id, revision } = catalogue.reference.catalogue;
@@ -126,16 +128,17 @@ function Notices({ catalogue, etat, modifier }: Choix & { catalogue: Catalogue }
     queryFn: ({ signal }) => apiRequest<{ categories: { libelle: string; themes: string[] }[] }>("/geodata/api/categories", { signal }),
   });
   // Rangement du catalogue GeoData, lu en base : le tourisme et le patrimoine y partagent un libellé.
-  const libelleTheme = (cle: string) => rangement.data?.categories.find(c => c.themes.includes(cle))?.libelle ?? cle;
-  const libelles = [...new Set(themes.map(libelleTheme))].sort((a, b) => a.localeCompare(b, LOCALE));
+  const libelleDe = (cle: string) => libelleTheme(rangement.data?.categories, cle);
+  const libelles = [...new Set(themes.flatMap(cle => libelleDe(cle) ?? []))].sort((a, b) => a.localeCompare(b, LOCALE));
   const themeChoisi = libelles.includes(theme) ? theme : "";
   const sansSource = Boolean(etat.code) && !pays && !catalogue.pays.some(p => p.id === etat.code);
   const notices = sansSource ? [] : catalogue.notices.filter(n => (!pays || n.paysId === pays)
     && (!categorie || n.categories.includes(categorie))
-    && (!themeChoisi || (n.theme !== undefined && libelleTheme(n.theme) === themeChoisi)));
+    && (!themeChoisi || (n.theme !== undefined && libelleDe(n.theme) === themeChoisi)));
   return <section>
     <h3>Sources du catalogue</h3>
     <p>{nombre(catalogue.pays.length, "pays", "pays")}, {nombre(catalogue.notices.length - retirees.size, "source", "sources")}</p>
+    {chargement && <p role="status">{`Chargement en cours : ${chargement.chargees} sources sur ${chargement.total} sont déjà là. La liste se complète d’elle-même.`}</p>}
     {retirees.size > 0 && <p>{nombre(retirees.size, "source retirée du catalogue depuis ce choix", "sources retirées du catalogue depuis ce choix")}</p>}
     <label>Pays du catalogue
       <select value={pays} onChange={event => choisir({ pays: event.target.value, notice: "" })}>
@@ -173,19 +176,22 @@ function Notices({ catalogue, etat, modifier }: Choix & { catalogue: Catalogue }
             <dt>Producteur</dt><dd translate="no">{producteur}</dd>
             <dt>Pays</dt><dd translate="no">{nomPays}</dd>
           </>}
-          {notice.theme && <><dt>Thème</dt><dd>{libelleTheme(notice.theme)}</dd></>}
+          {notice.theme && libelleDe(notice.theme) && <><dt>Thème</dt><dd>{libelleDe(notice.theme)}</dd></>}
           {notice.periodeDeclaree && notice.anneeDeclaree === null
             ? <><dt>Période déclarée</dt><dd translate="no">{notice.periodeDeclaree}</dd></>
             : <><dt>Année déclarée</dt><dd>{notice.anneeDeclaree ?? "Non déclaré"}</dd></>}
           <dt>Licence déclarée</dt><dd translate={notice.licenceDeclaree ? "no" : undefined}>{notice.licenceDeclaree ?? "Non déclaré"}</dd>
         </dl>
         <p>{notice.derive === null ? "Caractère dérivé non renseigné" : notice.derive ? "Dérivé" : "Référencé"}</p>
+        <Attributs notice={notice} />
         {notice.lien && /^https?:\/\//i.test(notice.lien)
           ? <a href={notice.lien} target="_blank" rel="noreferrer">Consulter la source</a>
           : <p>Lien non renseigné</p>}
         </div>
       </details>;
-    })}</div>
+    })}
+    <VersionCatalogue key={id + " " + revision} catalogue={catalogue} choisir={version => modifier({ catalogue: version, categorie: undefined, pays: "", notice: "" })} />
+    </div>
     <p>{catalogue.reference.attribution}</p>
   </section>;
 }
