@@ -5,7 +5,7 @@
  * les mêmes octets.
  */
 import { aireBaie, LIBELLES_CINTRE } from "../cintres.js";
-import { aire, aireNette, distance } from "../geometrie.js";
+import { aire, aireNette, longueurAxeMur } from "../geometrie.js";
 import { contoursArchitecture } from "../blocs-places.js";
 import { blocsDistincts, modeleAMetrer, type BlocNonEvalue, type ModeleAMetrer } from "../quantites-blocs.js";
 import { aireSection, designationSection } from "../ontologies/structure/sections.js";
@@ -107,9 +107,9 @@ function ouvertures({ modele: etat, blocs }: ModeleAMetrer, classe: "porte" | "f
   return lignes;
 }
 
-/** Surface d'une face de mur (longueur d'axe × hauteur) moins les ouvertures hébergées ; null sans hauteur. */
+/** Surface d'une face de mur (longueur d'axe, celle de l'arc pour un mur courbe, × hauteur) moins les ouvertures hébergées ; null sans hauteur. */
 function surfaceNette(etat: ModeleAtelier, m: Occurrence<"mur">): number | null {
-  const L = distance(m.params.a, m.params.b);
+  const L = longueurAxeMur(m.params);
   let H: number | null = m.params.hauteur?.value ?? null;
   if (H === null && m.params.niveauHautId && m.niveauId) {
     const bas = etat.niveaux[m.niveauId]?.elevation;
@@ -155,7 +155,7 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
       const { modele, blocs, nonEvalues } = modeleAMetrer(etat);
       for (const n of niveauxOrdonnes(etat)) {
         for (const m of objetsDeClasse(modele, "mur", n.id).sort(parId)) {
-          const l = distance(m.params.a, m.params.b);
+          const l = longueurAxeMur(m.params);
           L += l;
           lignes.push([n.nom, m.id, typeOuBloc(m, blocs) ?? "non typé", m.params.exterieur ? "oui" : "non", r3(l), r3(m.params.epaisseur.value), m.params.hauteur ? r3(m.params.hauteur.value) : m.params.niveauHautId ? `jusqu'à ${etat.niveaux[m.params.niveauHautId]?.nom ?? m.params.niveauHautId}` : null, surfaceNette(modele, m), m.phase ?? null]);
         }

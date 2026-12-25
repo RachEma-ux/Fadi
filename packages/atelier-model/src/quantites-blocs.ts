@@ -27,6 +27,9 @@ export interface ModeleAMetrer {
   nonEvalues: BlocNonEvalue[];
 }
 
+/** Contenu d'un bloc que les métrés ne comptent pas par nature (dessin), et murs, comptés à part. */
+const SANS_METRE: ReadonlySet<string> = new Set(["esquisse", "texte", "mur"]);
+
 /** Ce qu'une occurrence ne laisse pas compter : définition absente, imbrication refusée, ouverture sans mur, contour incomplet. */
 function lacunesBloc(etat: ModeleAtelier, definitionId: string | null): string[] {
   const motifs = new Set<string>();
@@ -36,12 +39,18 @@ function lacunesBloc(etat: ModeleAtelier, definitionId: string | null): string[]
     if (chemin.includes(defId)) return void motifs.add("bloc placé dans lui-même");
     if (chemin.length >= PROFONDEUR_BLOCS) return void motifs.add(`plus de ${PROFONDEUR_BLOCS} blocs imbriqués`);
     const contenu = (def.params["contenu"] as { classe: string; params: Record<string, unknown>; definitionId?: string | null; cle?: string }[] | undefined) ?? [];
-    const murs = new Set(contenu.filter((e) => e.classe === "mur" && e.cle).map((e) => e.cle));
+    const cles = contenu.filter((e) => e.classe === "mur" && e.cle).map((e) => e.cle);
+    const murs = new Set(cles);
+    if (murs.size < cles.length) motifs.add("deux murs ont le même identifiant");
     for (const e of contenu) {
       if (e.classe === "bloc-occurrence") descendre(e.definitionId ?? null, [...chemin, defId]);
       else if (e.classe === "porte" || e.classe === "fenetre" || e.classe === "ouverture") {
         if (!murs.has(String(e.params["murHoteId"]))) motifs.add("une ouverture n'a pas son mur");
-      } else if ((e.classe === "dalle" || e.classe === "poteau") && !contoursArchitecture(e.classe, e.params)) motifs.add(`${e.classe} sans contour`);
+      } else if (e.classe === "dalle" || e.classe === "poteau") {
+        if (!contoursArchitecture(e.classe, e.params)) motifs.add(`${e.classe} sans contour`);
+      } else if (e.classe === "solide") {
+        if (((e.params["contour"] as Vec[] | undefined)?.length ?? 0) < 3) motifs.add("solide sans contour");
+      } else if (!SANS_METRE.has(e.classe)) motifs.add(`élément « ${e.classe} » non compté`);
     }
   };
   descendre(definitionId, []);

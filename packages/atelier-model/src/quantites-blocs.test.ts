@@ -123,6 +123,31 @@ describe("métrés : contenu des blocs (X-073)", () => {
     expect(genererTableau(casse, "synthese").total![0]).toBe("Total partiel, 3 blocs non évalués");
   });
 
+  it("un mur nommé d'un nombre n'est pas remplacé par une ouverture de même rang", () => {
+    const e = lot(modeleVide(), [
+      { type: "niveau.creer", params: { id: "n", nom: "RdC", elevation: 0, hauteur: 3 } },
+      { type: "mur.tracer", params: { id: "w1", niveauId: "n", a: pt(0, 0), b: pt(4, 0), epaisseur: m(0.2), hauteur: m(3) } },
+      { type: "ouverture.poser", params: { id: "p", classe: "porte", murHoteId: "w1", position: 0.5, largeur: m(1), hauteur: m(2) } },
+      { type: "mur.tracer", params: { id: "2", niveauId: "n", a: pt(0, 5), b: pt(4, 5), epaisseur: m(0.2), hauteur: m(3) } },
+      { type: "mur.tracer", params: { id: "1", niveauId: "n", a: pt(0, 9), b: pt(4, 9), epaisseur: m(0.2), hauteur: m(3) } },
+      { type: "bloc.definir", params: { id: "b", nom: "B", cibles: ["w1", "2", "1"], pointDeBase: pt(0, 0), remplacer: true } },
+    ]);
+    expect(quantites(e).totaux).toMatchObject({ murs: 3, longueurMurs: 12, portes: 1 });
+  });
+
+  it("dit un contenu inattendu ou incomplet au lieu de le taire", () => {
+    const e = module_();
+    const avec = (contenu: unknown[]): string[] => {
+      const def = e.definitions["module"]!;
+      return modeleAMetrer({ ...e, definitions: { ...e.definitions, module: { ...def, params: { ...def.params, contenu } } } as ModeleAtelier["definitions"] }).nonEvalues.map((b) => b.motif);
+    };
+    expect(avec([{ classe: "escalier", params: {} }])).toEqual(["élément « escalier » non compté"]);
+    expect(avec([{ classe: "solide", params: {} }])).toEqual(["solide sans contour"]);
+    const mur = { classe: "mur", cle: "w", params: { a: pt(0, 0), b: pt(1, 0), epaisseur: m(0.2), hauteur: m(3) } };
+    expect(avec([mur, mur])).toEqual(["deux murs ont le même identifiant"]);
+    expect(avec([{ classe: "esquisse", params: { type: "ligne", points: [pt(0, 0), pt(1, 0)] } }])).toEqual([]);
+  });
+
   it("un bloc de dessin seul ne change ni les métrés ni le modèle", () => {
     let e = lot(modeleVide(), [
       { type: "niveau.creer", params: { id: "n", nom: "RdC", elevation: 0, hauteur: 3 } },
