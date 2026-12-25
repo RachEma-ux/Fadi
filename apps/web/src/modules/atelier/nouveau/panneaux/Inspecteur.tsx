@@ -23,6 +23,7 @@ import { FicheReseau, OutilConnexionReseau, OutilEquipementReseau, OutilRaccordR
 import { FicheBatimentP2, FicheSurfaceLibre, OutilCoque, OutilEchelle, OutilInstallationChantier, OutilMurRideau, OutilPlafond, OutilRampe, OutilReservation, OutilSurfaceLibre, OutilTerrain } from "./BatimentP2";
 import { FicheAnnotationFabrication, FicheCotationMecanique, FicheEtiquetteIntelligente, FicheNuageDePoints, OutilAnnotationFabrication, OutilNuageDePoints } from "./Documentation";
 import { LOCALE } from "../../../../lib/i18n";
+import { MiroirPlan } from "./MiroirPlan";
 import { NoyauAscenseur } from "./NoyauAscenseur";
 import { MODIFICATIONS } from "./modification";
 import { ModifierObjet, SaisiesEnAttente, type Envoyer, type RelireModele } from "./modification/ModifierObjet";
@@ -102,6 +103,8 @@ export function Inspecteur(props: PropsInspecteur) {
 
 function InspecteurCourant(props: PropsInspecteur) {
   const { etat, ui } = props;
+  // Miroir en 3D (X-071) : le panneau du plan de symétrie remplace la fiche ; en plan, l'outil garde ses deux points.
+  if (ui.mode === "3d" && ui.outil === "miroir") return <MiroirPlan etat={etat} ui={ui} readOnly={props.readOnly} onCommandes={props.onCommandes} />;
   const sel = ui.selection.map((id) => etat.objets[id]).filter((o): o is OccurrenceQuelconque => !!o);
   const noyau = sel.length === 1 && sel[0]?.classe === "noyau:ascenseur" ? sel[0] : undefined;
   if (noyau) return <NoyauAscenseur key={noyau.id} etat={etat} selection={noyau} readOnly={props.readOnly} onCommandes={props.onCommandes} />;

@@ -83,3 +83,15 @@
 .modif-proposition small { display: block; }
 .modifier-objet .modif-effet { margin-top: 8px; color: #7a5a1c; }
 .plan-marque { fill: none; stroke: var(--atelier-accent); stroke-width: 2.5; }
+/* Miroir par un plan (X-071). */
+.miroir-plan { padding: 0 0.7rem 10px; }
+.miroir-plan fieldset { margin: 8px 0; padding: 0; border: 0; }
+.miroir-plan legend { padding: 0; font-weight: 600; }
+.miroir-plan .modif-coche small { color: var(--atelier-doux); }
+.miroir-plan .modif-alerte { margin: 8px 0; }
+.miroir-plan .modif-boutons { position: sticky; bottom: 0; z-index: 2; padding: 8px 0; background: #fff; }
+@media (max-width: 760px) {
+  /* La barre d'actions flotte en bas à droite : le panneau défile assez pour que rien ne reste dessous. */
+  .miroir-plan { padding-bottom: 84px; }
+  .miroir-plan .modif-boutons { position: static; }
+}

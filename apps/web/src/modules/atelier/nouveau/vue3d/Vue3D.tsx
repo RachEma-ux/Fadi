@@ -5,12 +5,14 @@
  * (DA-04-07) émis comme une seule commande au relâchement.
  */
 import type { Vector3 } from "three";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { atelierIfcAncragesBcf, guidStable, type SourceBcfAtelier, planches as planchesDe, CLASSES, areteLaPlusProche, etendueDalle, etendueMur, importerBcf, lireZip, maillageObjet, normaleExterieure, pousserArete, vues3D, type Commande, type ModeleAtelier, type OccurrenceQuelconque, accord } from "@parcours/atelier-model";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { atelierIfcAncragesBcf, guidStable, type SourceBcfAtelier, planches as planchesDe, CLASSES, areteLaPlusProche, englobant, etendueDalle, etendueMur, importerBcf, lireZip, maillageObjet, normaleExterieure, pousserArete, vues3D, type Commande, type ModeleAtelier, type OccurrenceQuelconque, accord } from "@parcours/atelier-model";
 import { maillagesPlanche } from "@parcours/planche-model";
 import type { TuileTerrainMaillee } from "../../../../lib/moteur-3d/terrain-multiechelle";
 import { traduireTexteInterface } from "../../../../lib/i18n";
 import { etatUi, type EtatUi } from "../etat-ui";
+import { coinsDuPlan, lectureMiroir } from "../miroir-plan";
+import { ecrireNombre } from "../panneaux/modification/modele";
 import { type MaillagePlanche3D, Scene3D, type OptionsScene, type Presentation, type VueTechnique } from "./scene3d";
 import { IconeAtelier } from "../../icones/Icone";
 
@@ -369,6 +371,22 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
     if (pret) sceneRef.current?.majSelection(ui.selection);
   }, [ui.selection, pret, etat, options]);
 
+  // Miroir par un plan (X-071) : plan de symétrie et images des objets qui suivent, avant toute écriture.
+  const miroirActif = ui.outil === "miroir" && ui.selection.length > 0;
+  const saisieMiroir = useDeferredValue(ui.miroirPlan);
+  useEffect(() => {
+    const s = sceneRef.current;
+    if (!pret || !s || !miroirActif) return;
+    const lecture = lectureMiroir(etat, ui.selection, saisieMiroir);
+    const maillages = (objets: readonly (OccurrenceQuelconque | undefined)[]) => objets.flatMap((o) => { const m = o && maillageObjet(etat, o); return m ? [m] : []; });
+    const images = lecture.plan ? maillages(lecture.bilan.images) : [];
+    const b = lecture.plan ? englobant([...maillages(ui.selection.map((id) => etat.objets[id])), ...images]) : null;
+    const sommets = b ? [b.min, b.max].flatMap((p) => [b.min, b.max].flatMap((q) => [b.min, b.max].map((r) => [p[0], q[1], r[2]] as const))) : [];
+    s.majApercu(images);
+    s.majPlanSymetrie(lecture.plan ? coinsDuPlan(lecture.plan, sommets) : null, saisieMiroir.type === "points" ? saisieMiroir.points : []);
+    return () => { s.majApercu(null); s.majPlanSymetrie(null, []); };
+  }, [miroirActif, saisieMiroir, ui.selection, etat, pret, options]);
+
   const pousserActif = ui.outil === "pousser";
   // Manipulateur à poignées : outil Sélection, sélection modifiable (calques non verrouillés).
   const poigneesActives = pret > 0 && ui.outil === "selection" && !readOnly && ui.selection.length > 0 && ui.selection.every((id) => { const o = etat.objets[id]; return o && !(o.calqueId && etat.calques[o.calqueId]?.verrouille); });
@@ -556,6 +574,20 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
       const point = a.point.clone();
       setMesure((m) => (m.length >= 2 ? [point] : [...m, point]));
       etatUi.set({ aide: a.type === "sommet" ? "Point accroché à un sommet (Alt : point de la surface)." : a.type === "milieu" ? "Point accroché au milieu d'une arête (Alt : point de la surface)." : "Point pris sur la surface." });
+      return;
+    }
+    if (miroirActif && !readOnly) {
+      const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
+      if (ui.miroirPlan.type === "horizontal") {
+        const z = s.altitudeFace(p.x, p.y);
+        if (z === null) return void etatUi.set({ aide: "Miroir par un plan : cliquez une face horizontale, ou tapez l'altitude." });
+        etatUi.set((u) => ({ miroirPlan: { ...u.miroirPlan, altitude: ecrireNombre(r4(z)) }, aide: "" }));
+      } else {
+        const a = s.pointAccroche(p.x, p.y);
+        if (!a) return void etatUi.set({ aide: "Miroir par un plan : cliquez un point sur une surface visible." });
+        const point = [r4(a.point.x), r4(a.point.y), r4(a.point.z)] as const;
+        etatUi.set((u) => ({ miroirPlan: { ...u.miroirPlan, points: u.miroirPlan.points.length >= 3 ? [point] : [...u.miroirPlan.points, point] }, aide: "" }));
+      }
       return;
     }
     if (hit) {
