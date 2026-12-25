@@ -205,10 +205,9 @@ try {
   assert.doesNotMatch(html, /-2[78]\.99|-28\b|30\.00/);
   await section("destinataires");
   await module.getByRole("button", { name: "Proposer au Parcours", exact: true }).click();
-  // La liste relue se présente pliée ; son résumé dit l'état de la remise.
-  await module.locator('details[data-livrer-section="destinataires"]:not([open])').waitFor();
-  await section("destinataires");
+  // Après la relecture, la section où le geste a été fait reste ouverte et dit l'état de la remise (FB-020).
   await module.getByText("Proposée, en attente de l’administrateur", { exact: true }).waitFor();
+  assert.equal(await module.locator('details[data-livrer-section="destinataires"]').evaluate((d) => d.open), true, "la section Destinataires reste ouverte");
   await capture("5-livrer");
 
   // --- Rechargement : l'étude rouverte garde sa révision, son récit et sa publication.
