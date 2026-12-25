@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { REGLAGES_DEFAUT, type ReglagesPlanche } from "./annotations.js";
 import { appliquerDeltaPlanche, differencePlanche } from "./delta.js";
-import { ajouterRectangle, grouper, modeleVide, modifierAnnotations, type DonneesExtensions, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, eclater, grouper, modeleVide, modifierAnnotations, type DonneesExtensions, type Modele } from "./geometrie-libre.js";
 import type { Fond } from "./fonds.js";
 import { aContenuSite, CREDIT_A_DEMANDER, marquerSiteImporte, mentionsTerrainSite } from "./origine-objets.js";
 import { exporterIfcStructure } from "./ifc-structure.js";
@@ -227,6 +227,27 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
       expect(modelePartage(recu, null)).toBe(recu);
       expect(rendreReserve(recu, h, null)).toEqual(h);
       expect(mentionsTerrainSite(modelePartage(h, "emplacement"))).toEqual(["© Source témoin"]);
+    }
+  });
+
+  it("relief copié, groupé ou éclaté par un invité : l'hôte y retrouve ses crédits, jamais la phrase neutre", () => {
+    const m = dessinHote(), id = Object.keys(m.racine.occurrences)[0]!, o = m.racine.occurrences[id]!, credit = "© Source témoin";
+    const terrain = { "terrain-site": { sources: [{ attribution: credit }], lon: -7.61 } }, suivi = { "origine-objets": { objet: [{ site: true, credits: [credit] }] } };
+    for (const donnees of [terrain, suivi]) for (const masquee of [false, true]) {
+      const h: Modele = { ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [id]: { ...o, donnees, ...(masquee ? { masquee } : {}) } } } };
+      const recu = modelePartage(h, null), chez = recu.racine.occurrences[id]!;
+      const copie: Modele = { ...recu, racine: { ...recu.racine, occurrences: { ...recu.racine.occurrences, copie: { ...chez, id: "copie" } } } };
+      const { [id]: _o, ...sansOriginal } = copie.racine.occurrences;
+      const groupe = grouper(recu, [id], { nom: "Groupe", genre: "groupe" }).modele;
+      const eclate = eclater(recu, id).modele;
+      expect(eclate.racine.occurrences[id]).toBeUndefined();
+      for (const [geste, rendu] of Object.entries({ copie, deplace: { ...copie, racine: { ...copie.racine, occurrences: sansOriginal } }, groupe, eclate, "groupe éclaté": eclater(groupe, Object.keys(groupe.racine.occurrences)[0]!).modele })) {
+        const chezHote = rendreReserve(rendu, h, null), texte = JSON.stringify(chezHote);
+        expect(texte, geste).toContain(credit);
+        expect(texte, geste).not.toContain(CREDIT_A_DEMANDER);
+        expect(JSON.stringify(modelePartage(chezHote, null)), geste).not.toMatch(/témoin|7\.61/);
+        if (!masquee) expect(mentionsTerrainSite(chezHote), geste).toEqual([credit]);
+      }
     }
   });
 

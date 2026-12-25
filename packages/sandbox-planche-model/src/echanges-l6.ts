@@ -65,6 +65,8 @@ export interface RapportEchange {
   readonly nonLues: readonly { readonly classe: string; readonly objet: string }[];
   /** (LOD-V) Vides déclarés et non percés, objet par objet (import IFC) ; absent = aucun. */
   readonly vides?: readonly DecoupeNonFaiteIfc[];
+  /** Crédits du relief que l'import n'a pas repris ; absent = aucun. */
+  readonly creditsNonRepris?: number;
   /** Unité source et repère du résultat à l'import, unité et repère écrits à l'export. */
   readonly unite?: string;
   readonly repere?: string;
@@ -314,6 +316,7 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
     ],
     nonLues,
     ...(lu.decoupesNonFaites.length ? { vides: lu.decoupesNonFaites } : {}),
+    ...(lu.creditsNonRepris ? { creditsNonRepris: lu.creditsNonRepris } : {}),
   };
   return { modele: courant, rapport, arbre, occurrence };
 }

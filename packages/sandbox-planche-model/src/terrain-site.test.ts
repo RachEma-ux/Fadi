@@ -9,7 +9,7 @@ import { v3 } from "./vecteur.js";
 import { ecrireVisionneuse } from "./visionneuse.js";
 import { dxfVue } from "./dxf-feuilles.js";
 import { exporterIfcStructure, importerIfcStructure, lireIfcStructure, relireIfcStructure } from "./ifc-structure.js";
-import { creditsLus, mentionsTerrainSite, pireMotif } from "./origine-objets.js";
+import { creditsLus, creditsNonRepris, mentionsTerrainSite, pireMotif } from "./origine-objets.js";
 import { projeterPlan, svgPlan } from "./plan-vectoriel.js";
 import { texteCote, valeurCote } from "./cotes.js";
 import { exporterGltf } from "./echanges-gltf.js";
@@ -293,6 +293,20 @@ describe("crédits du relief hors de la Planche (F7R-004)", () => {
     expect(creditsLus([3, true, null, " ", " © A ", "© A"])).toEqual(["© A"]);
     expect(creditsLus(["x".repeat(200_000)])[0]).toHaveLength(1000);
     expect(creditsLus(Array.from({ length: 50 }, (_, i) => `© ${i}`))).toHaveLength(20);
+    // Au-delà de vingt sur un objet : comptés une fois, sauf si un autre objet les reprend.
+    const cinquante = Array.from({ length: 50 }, (_, i) => `© ${i}`);
+    expect([[], [cinquante.slice(0, 20)], [cinquante, cinquante], [cinquante, ["© 49", "© 48"]]].map(creditsNonRepris)).toEqual([0, 0, 30, 28]);
+  });
+
+  it("un IFC à plus de vingt crédits sur un objet : l'import dit combien ne sont pas repris", () => {
+    const base = avecRelief(MENTION), [id, o] = Object.entries(base.racine.occurrences)[0]!, credits = Array.from({ length: 24 }, (_, i) => `© Témoin ${i}`);
+    const m = { ...base, racine: { ...base.racine, occurrences: { [id]: { ...o, donnees: { ...o.donnees, "origine-objets": { objet: [{ credits }] } } } } } };
+    const x = exporterIfcStructure(m, { georef: false, nom: "Essai", maintenant: new Date("2026-12-22T20:00:00Z"), reference: null, schema: "IFC4" });
+    expect(lireIfcStructure(x.contenu).creditsNonRepris).toBe(5);
+    const simple = lireIfcComplet(exporterIfc(m).contenu);
+    expect(simple.creditsNonRepris).toBe(5);
+    expect(importerIfc(modeleVide(), simple, "recu.ifc", "25.12.2026").rapport.creditsNonRepris).toBe(5);
+    expect(lireIfcComplet(exporterIfc(base).contenu)).not.toHaveProperty("creditsNonRepris");
   });
 
   it("un IFC réimporté garde le crédit sur le relief seul, l'éclater et le réexporter aussi", () => {

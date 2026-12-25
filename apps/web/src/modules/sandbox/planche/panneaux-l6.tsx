@@ -30,7 +30,7 @@ import {
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_ECHANGE, type Disponibilite, type IdCommandeEchange } from "./commandes-objets";
-import { CreditsHorsFichier } from "./credits-hors-fichier";
+import { CreditsHorsFichier, noteCreditsNonRepris } from "./credits-hors-fichier";
 import { afficherRaccourci } from "./outils-planche";
 import { VidesNonPerces } from "./panneau-ifc";
 
@@ -94,6 +94,7 @@ export function PanneauImportEchange({
         </p>
       )}
       <VidesNonPerces liste={rapport.vides ?? []} />
+      {rapport.creditsNonRepris && <p className="planche-echange-avertissement" role="note" data-planche-credits-non-repris>{noteCreditsNonRepris(rapport.creditsNonRepris)}</p>}
       {arbre.length > 0 && (
         <>
           <h4>{t("planche.echange.rangement")}</h4>

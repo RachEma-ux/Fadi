@@ -17,7 +17,7 @@ import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartir
 import { add, cross, dot, len, normalize, scale, sub, v3, type Vec3 } from "./vecteur.js";
 import { ErreurImport } from "./echanges-import.js";
 import { JEU_CREDITS_RELIEF, origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
-import { creditsLus } from "./origine-objets.js";
+import { creditsLus, creditsNonRepris } from "./origine-objets.js";
 
 // ————————————————————————————————————————————————————————————— Lecture STEP (ISO 10303-21)
 
@@ -185,6 +185,8 @@ export interface LectureIfc {
   readonly ouverturesPercees: number;
   /** (LOD-V) Vides non percés, objet par objet et motif par motif. */
   readonly decoupesNonFaites: readonly DecoupeNonFaiteIfc[];
+  /** Crédits du relief au-delà de ceux qu'un objet garde, à dire ; absent = aucun. */
+  readonly creditsNonRepris?: number;
   /** Mètres par unité de longueur du fichier. */
   readonly echelle: number;
 }
@@ -779,6 +781,7 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
   };
   const percees = new Set<number>();
   const decoupesNonFaites: DecoupeNonFaiteIfc[] = [];
+  const creditsParObjet: (readonly unknown[])[] = [];
   for (const x of [...e.values()].sort((a, b) => a.id - b.id)) {
     // Un produit : GlobalId, placement local, définition de forme.
     const placement = L.get(x.args[5]);
@@ -805,6 +808,7 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
     const etage = s?.type === "IFCBUILDINGSTOREY" ? (typeof s.args[2] === "string" ? s.args[2] : `Étage #${s.id}`) : null;
     const { [JEU_CREDITS_RELIEF]: credits, ...jeux } = proprietes.get(x.id) ?? {}, { [JEU_CREDITS_RELIEF]: _types, ...typesJeux } = typesProprietes.get(x.id) ?? {};
     const creditsRelief = creditsLus(Object.values(credits ?? {}));
+    if (credits) creditsParObjet.push(Object.values(credits));
     objets.push({
       globalId,
       classe: classeIfc(x.type),
@@ -821,5 +825,6 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
       ...(nonFaites ? { decoupesNonFaites: nonFaites } : {}),
     });
   }
-  return { objets, etages: [...etages.values()], lues, ouvertures, ouverturesPercees: percees.size, decoupesNonFaites, echelle: L.echelle };
+  const nonRepris = creditsNonRepris(creditsParObjet);
+  return { objets, etages: [...etages.values()], lues, ouvertures, ouverturesPercees: percees.size, decoupesNonFaites, ...(nonRepris ? { creditsNonRepris: nonRepris } : {}), echelle: L.echelle };
 }

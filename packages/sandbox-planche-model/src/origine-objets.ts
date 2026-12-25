@@ -74,10 +74,51 @@ export function creditsDuGroupe(o: Pick<Occurrence, "donnees">): readonly string
   const { sources } = objetDe(o.donnees?.[CLE_TERRAIN_SITE]);
   return textesUniques((Array.isArray(sources) ? sources : []).map((s) => objetDe(s)["attribution"]));
 }
+/**
+ * Le dessin où chaque phrase neutre laisse la place à `credits`, sur les objets, les composants et les faces nues ; le même
+ * s'il n'y en a aucune. Une copie, un groupement ou un éclatement range la phrase ailleurs que là où elle a été posée.
+ */
+export function remplacerPhraseNeutre(m: Modele, credits: readonly string[]): Modele {
+  if (!credits.length) return m;
+  const une = (o: OrigineSuivie): OrigineSuivie => (o.credits?.includes(CREDIT_A_DEMANDER) ? { ...o, credits: textesUniques(o.credits.flatMap((c) => (c === CREDIT_A_DEMANDER ? credits : [c]))) } : o);
+  const donnees = (d: DonneesExtensions | undefined): DonneesExtensions | undefined => {
+    let r = d;
+    for (const cle of ["objet", "libre"] as const) {
+      const avant = liste(d, cle), apres = avant.map(une);
+      if (apres.some((o, i) => o !== avant[i])) r = avecOrigines(r, cle, unirOrigines(apres));
+    }
+    return r;
+  };
+  const table = <T extends { readonly donnees?: DonneesExtensions }>(t: Readonly<Record<Id, T>>, f: (x: T) => T): Readonly<Record<Id, T>> => {
+    const e = Object.entries(t).map(([id, x]) => [id, f(x)] as const);
+    return e.some(([id, x]) => x !== t[id]) ? Object.fromEntries(e) : t;
+  };
+  const porteur = <T extends { readonly donnees?: DonneesExtensions }>(x: T): T => { const d = donnees(x.donnees); return d === x.donnees ? x : { ...x, donnees: d! }; };
+  const contexte = <C extends { readonly occurrences: Readonly<Record<Id, Occurrence>> }>(c: C): C => { const occurrences = table(c.occurrences, porteur); return occurrences === c.occurrences ? c : { ...c, occurrences }; };
+  const racine = contexte(m.racine);
+  const definitions = table(m.definitions, (d) => { const a = porteur(d), contenu = contexte(a.contenu); return contenu === a.contenu ? a : { ...a, contenu }; });
+  const reglages = m.annotations?.reglages, projet = donnees(reglages?.donneesExtensions);
+  if (racine === m.racine && definitions === m.definitions && projet === reglages?.donneesExtensions) return m;
+  return { ...m, racine, definitions, ...(projet === reglages?.donneesExtensions ? {} : { annotations: { ...m.annotations!, reglages: { ...reglages!, donneesExtensions: projet! } } }) };
+}
+/** Tous les crédits nommés du dessin, objets masqués et composants non posés compris ; jamais la phrase neutre. */
+export function creditsNommes(m: Modele): readonly string[] {
+  const occurrences = [m.racine, ...Object.values(m.definitions).map((d) => d.contenu)].flatMap((c) => Object.values(c.occurrences));
+  const porteurs = [...occurrences, ...Object.values(m.definitions), { donnees: m.annotations?.reglages?.donneesExtensions }];
+  return textesUniques(porteurs.flatMap(({ donnees }) => (donnees ? [...creditsDuGroupe({ donnees }), ...[...liste(donnees, "objet"), ...liste(donnees, "libre")].flatMap((o) => (Array.isArray(o.credits) ? o.credits : []))] : [])))
+    .filter((c) => c !== CREDIT_A_DEMANDER);
+}
 const textesUniques = (l: readonly unknown[]): readonly string[] => [...new Set(l.flatMap((x) => (typeof x === "string" && x.trim() ? [x.trim()] : [])))];
 /** Crédits lus dans un fichier, donc modifiables à la main : textes seuls, vingt au plus, coupés à mille caractères. */
 export const creditsLus = (valeurs: readonly unknown[]): readonly string[] =>
-  textesUniques(valeurs).slice(0, 20).map((c) => (c.length > 1000 ? `${c.slice(0, 999)}…` : c));
+  textesUniques(valeurs).slice(0, CREDITS_LUS_MAX).map((c) => (c.length > 1000 ? `${c.slice(0, 999)}…` : c));
+const CREDITS_LUS_MAX = 20;
+/** Crédits différents d'un fichier qu'aucun objet ne reprend : ceux qui suivent le vingtième. `parObjet` : les textes lus sur chacun. */
+export function creditsNonRepris(parObjet: Iterable<readonly unknown[]>): number {
+  const repris = new Set<string>(), tous = new Set<string>();
+  for (const valeurs of parObjet) textesUniques(valeurs).forEach((c, i) => { tous.add(c); if (i < CREDITS_LUS_MAX) repris.add(c); });
+  return tous.size - repris.size;
+}
 /** Cote lue sur le terrain (grille ou altitude d'un point) : elle porte le zéro du terrain, copiée ou non. */
 export const estCoteDuTerrain = (c: Cote): boolean => c.genre === "niveau" && c.altitudeZero !== undefined;
 

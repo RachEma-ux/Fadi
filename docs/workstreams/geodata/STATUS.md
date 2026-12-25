@@ -16,7 +16,9 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
   l'objet qui le montre : un réimport le retrouve), le DXF, l'OBJ, le plan SVG et la visionneuse hors ligne. Le STL le met
   dans son en-tête s'il tient en 80 octets, sinon l'écran le montre et le rapport joint le contient. En session partagée,
   la mise en garde « vient du site » part toujours, le crédit avec l'emplacement seulement ;
-  sinon l'invité et ses exports portent « Crédit du relief : à demander à l'hôte de la session. ». Une
+  sinon l'invité et ses exports portent « Crédit du relief : à demander à l'hôte de la session. »,
+  dans la langue de l'interface. Un relief copié, groupé ou éclaté par l'invité retrouve les crédits de l'hôte à son retour ;
+  un import IFC dit combien de crédits au-delà de vingt par objet il ne reprend pas. Une
   Planche chargée avant ce lot garde le crédit court qu'elle avait enregistré. « Scénarios de site » compte, par motif, les
   éléments de la source qui ne sont pas des segments pris en charge. Recette `studio05-scenarios` jouée en navigateur ;
   DB-3 laissée à la CI.

@@ -3,7 +3,7 @@ import { REGLAGES_DEFAUT, type Annotations, type ReglagesPlanche } from "./annot
 import { serialisationStable, type DeltaAnnotations, type DeltaPlanche } from "./delta.js";
 import type { Fond } from "./fonds.js";
 import type { Contexte, Definition, DonneesExtensions, Id, JeuProprietesIfc, Modele, Occurrence } from "./geometrie-libre.js";
-import { CLE_ORIGINE_OBJETS, CREDIT_A_DEMANDER, creditsDuGroupe } from "./origine-objets.js";
+import { CLE_ORIGINE_OBJETS, CREDIT_A_DEMANDER, creditsDuGroupe, creditsNommes, remplacerPhraseNeutre } from "./origine-objets.js";
 import { CLE_TERRAIN_SITE } from "./terrain-site.js";
 import { jeuxProprietesDe } from "./proprietes-ifc.js";
 import type { ChampFiche, FicheProjet } from "./versions-l7.js";
@@ -325,8 +325,14 @@ export function poseHorsAnnonce(d: DeltaPlanche, p: PositionAnnoncee): boolean {
   return (r?.pointDeBase !== undefined && !avecPoint(p)) || (r?.emplacement !== undefined && !avecEmplacement(p));
 }
 
-/** Rend à un dessin reçu de la session ce que `local` garde pour lui ; un objet retiré par la session reste retiré. */
+/**
+ * Rend à un dessin reçu de la session ce que `local` garde pour lui ; un objet retiré par la session reste retiré. Un relief
+ * copié, groupé ou éclaté par un invité revient sous un autre objet, avec la phrase neutre : les crédits de l'hôte la remplacent.
+ */
 export function rendreReserve(recu: Modele, local: Modele, p: PositionAnnoncee): Modele {
+  return remplacerPhraseNeutre(rendreParObjet(recu, local, p), creditsNommes(local));
+}
+function rendreParObjet(recu: Modele, local: Modele, p: PositionAnnoncee): Modele {
   const rendre = <T extends Porteur>(x: T, y: T | undefined): T => {
     const s = y && separer(y.donnees, false, p);
     return s?.reserve ? { ...x, donnees: joindre(x.donnees, s.reserve) } : x;

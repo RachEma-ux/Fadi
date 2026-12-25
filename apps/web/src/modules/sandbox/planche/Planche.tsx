@@ -1184,6 +1184,7 @@ import { SectionHistoriqueObjet, dateHistorique } from "./section-historique-obj
 import { creerSuiviVersionsCompte, type SuiviVersionsCompte } from "./versions-compte";
 import { PanneauBalises, PanneauGabarit, SectionPlanCoupe, SectionScenesL4, type GabaritDisponible } from "./panneaux-l4";
 import { PanneauCollerTrace, PanneauExportEchange, PanneauImportEchange, PanneauNatifImage, type EcritExport, type PoserSur } from "./panneaux-l6";
+import { noteCreditsNonRepris, pourFichier } from "./credits-hors-fichier";
 import { barresRendues, basculerBarre, reinitialiserDisposition } from "./barres-outils-disposition";
 import { booleensPourIfc, chargerBooleens } from "./booleens-manifold";
 import { cheminVolumeOuvert, finaliserVolume, MOTIF_RETOUCHE_VOLUME, OUTILS_VOLUME_MODIFIABLE, ouvrirVolume, sourcesAffichees, volumeDe, lireListeOperationsVolume, preparerEditionSourceVolume, preparerRecalculVolume, preparerFermetureVolume, calculerRecalculVolume, poserRecalculVolume, type IssueRecalculVolume, type EditionSourceVolume, type OperationVolume } from "@parcours/sandbox-planche-model";
@@ -4945,7 +4946,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       partager: async () => {
         try {
           const nom = nomFichier();
-          const r = exporterIfc(histRef.current.present.modele, nomAffiche(courante()));
+          const r = exporterIfc(pourFichier(histRef.current.present.modele), nomAffiche(courante()));
           const fichier = new File([r.contenu], `${nom}.ifc`, { type: "application/x-step" });
           if (typeof navigator.canShare === "function" && navigator.canShare({ files: [fichier] })) {
             try {
@@ -8348,7 +8349,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const vueP = o.source === "courante" ? (cam ? { direction: { x: cam.cible.x - cam.position.x, y: cam.cible.y - cam.position.y, z: cam.cible.z - cam.position.z } } : DIRECTIONS.dessus) : DIRECTIONS[o.source];
     const plan = o.coupe === "aucune" ? null : o.coupe === null ? planDeCoupeActif(m) : (m.annotations?.plansDeCoupe[o.coupe] ?? planDeCoupeActif(m));
     const projete = projeterPlan(m, vueP, { plan });
-    const svg = svgPlan(projete, m, { echelle: o.echelle, traits: TRAITS_PLAN, cachees: o.cachees });
+    const svg = svgPlan(projete, pourFichier(m), { echelle: o.echelle, traits: TRAITS_PLAN, cachees: o.cachees });
     const classes = new Set(projete.traits.filter((x) => x.classe !== "cache" || o.cachees === "pointille").map((x) => x.classe)).size;
     const utilises = new Set(projete.poches.map((x) => (x.materiau ? m.annotations?.materiaux[x.materiau]?.motif : undefined)).filter((x) => x !== undefined)).size;
     return { svg, classes, motifs: utilises, vide: projete.traits.length === 0 };
@@ -8506,6 +8507,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (panneau !== "feuilles" || readOnly || habillageFeuilleId !== cleHabillage) setHabillageFeuilleId(null);
   }, [panneau, readOnly, cleHabillage, habillageFeuilleId]);
   const libellesFeuille = (): LibellesFeuille => ({
+    creditADemander: t("planche.credits.a-demander"),
     zero: zeroProjet,
     ficheObjet: {
       face: t("planche.feuilles.fiche.vue.face"), dessus: t("planche.feuilles.fiche.vue.dessus"),
@@ -8758,7 +8760,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (contenuDxf === "feuille") fichiers.push({ nom: `${base}.dxf`, texte: dxfFeuille(composerFeuille(m, f, libellesFeuille(), false, composantsEnBlocsDxf), opt) });
       else
         f.fenetres.forEach((w, i) => {
-          const texte = dxfVue(m, f, w.id, { ...opt, zero: zeroProjet, separateur: LANGUE_INTERFACE === "en" ? "." : "," });
+          const texte = dxfVue(pourFichier(m), f, w.id, { ...opt, zero: zeroProjet, separateur: LANGUE_INTERFACE === "en" ? "." : "," });
           if (texte === null) vides++;
           else fichiers.push({ nom: `${base}-v${i + 1}.dxf`, texte });
         });
@@ -11055,8 +11057,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             ? t("planche.export.coordonnees.projete", { systeme: [pb?.systeme, systemeVerticalZero].filter(Boolean).join(" / ") })
             : t("planche.export.coordonnees.modele");
     // F15, lot 4b : glTF binaire (octets) ; les autres formats sont du texte.
-    const g = formatExport === "glb" ? exporterGltf(p.modele, nom) : null;
-    const r = g ?? (formatExport === "ifc" ? exporterIfc(p.modele, nomCourant) : formatExport === "obj" ? exporterObj(p.modele, nom, choix === "modele" ? undefined : `unités : ${c.unite}, ${coordonnees}`) : exporterStl(p.modele, nom));
+    const aEcrire = pourFichier(p.modele);
+    const g = formatExport === "glb" ? exporterGltf(aEcrire, nom) : null;
+    const r = g ?? (formatExport === "ifc" ? exporterIfc(aEcrire, nomCourant) : formatExport === "obj" ? exporterObj(aEcrire, nom, choix === "modele" ? undefined : `unités : ${c.unite}, ${coordonnees}`) : exporterStl(aEcrire, nom));
     const contenu: string | Uint8Array = g ? g.octets : (r as { contenu: string }).contenu;
     const fabricant = COMMANDES_FABRICANT.find((x) => x.id === "import-fabricant");
     const commandeGltf = COMMANDES_ECHANGE.find((x) => x.id === "exporter-gltf");
@@ -13461,7 +13464,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const maintenant = new Date();
     let x: ReturnType<typeof exporterIfcStructure>;
     try {
-      x = exporterIfcStructure(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomAffiche(plancheDe(indexPlanches)) || "planche", maintenant, reference: referenceIfc, qualiteReference: altitudeIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
+      x = exporterIfcStructure(pourFichier(histRef.current.present.modele), { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomAffiche(plancheDe(indexPlanches)) || "planche", maintenant, reference: referenceIfc, qualiteReference: altitudeIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
     } catch (erreur) {
       const doublon = erreur instanceof Error && /^GlobalId IFC dupliqué : ([0-9A-Za-z_$]{22})$/.exec(erreur.message);
       if (!doublon) throw erreur;
@@ -13521,6 +13524,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       resultat = importerIfcStructure(m, l, choix, luIfc.nom);
       note = t("planche.ifc.import.note", { objets: String(resultat.objets), niveaux: String(resultat.niveaux), axes: String(resultat.axes), georef: resultat.pointDeBase ? t("planche.ifc.import.note-georef") : "" });
       if (l.decoupesNonFaites) note += ` ${t("planche.ifc.import.note-vides", { nombre: String(new Set(l.decoupesNonFaites.map((x) => x.globalId)).size) })}`;
+      const credits = noteCreditsNonRepris(l.creditsNonRepris);
+      if (credits) note += ` ${credits}`;
       if (resultat.pointDeBase && l.georef) {
         reprise = reprendreZeroIfc(resultat.modele, l.georef, zeroCourant(), sessionUiRef.current !== null);
         resultat = { ...resultat, modele: reprise.modele };
@@ -14556,7 +14561,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const resumeVis = useMemo(() => {
     if (panneau !== "visionneuse") return null;
     const m = hist.present.modele;
-    const r = ecrireVisionneuse(m, optionsVis(new Date()));
+    const r = ecrireVisionneuse(pourFichier(m), optionsVis(new Date()));
     const mo = r.octets / 1e6;
     return {
       triangles: t("planche.visionneuse.triangles", { nombre: trianglesVis.toLocaleString(NOMBRES) }),
@@ -14576,7 +14581,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     void (async () => {
       try {
         const maintenant = new Date();
-        const r = ecrireVisionneuse(histRef.current.present.modele, optionsVis(maintenant));
+        const r = ecrireVisionneuse(pourFichier(histRef.current.present.modele), optionsVis(maintenant));
         const jour = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(maintenant);
         const fichier = new File([r.html], `${nomFichierPlanche()}-visionneuse-${jour}.html`, { type: "text/html" });
         const valeurs = { fichier: fichier.name, triangles: r.triangles.toLocaleString(NOMBRES), vues: String(r.vues) };
@@ -14666,7 +14671,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (x.sortie === "ifc") {
         const bloquant = controlerIfc().find((c) => c.niveau === "bloquant");
         if (bloquant) return refuser(t("planche.lot.erreur.ifc", { motif: t(`planche.ifc.controle.${bloquant.cle}` as CleMessage, { nombre: String(bloquant.nombre ?? 0), noms: bloquant.noms ?? "" }) }));
-        const ifc = exporterIfcStructure(m, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomCourant || "planche", maintenant: date, reference: referenceIfc, qualiteReference: altitudeIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
+        const ifc = exporterIfcStructure(pourFichier(m), { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomCourant || "planche", maintenant: date, reference: referenceIfc, qualiteReference: altitudeIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
         if (!relireIfcStructure(ifc, schemaIfc, ifc.contenu).identique) return refuser(t("planche.lot.erreur.ifc-relecture"));
         fichiers.push({ sortie: "ifc", nom: x.nom, donnees: texte(ifc.contenu), details: `${schemaIfc}, ${ifc.georef ? "géoréférencé" : "non géoréférencé"}, ${ifc.objets} objets` });
       } else if (x.sortie === "dxf") {
