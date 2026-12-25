@@ -45,6 +45,10 @@ async function emettre(page) {
   await page.goto(base + "/geodata");
   await page.locator("[data-gd-moteur]").first().waitFor();
   await page.locator("body").press("Alt+q");
+  // « Lire un autre lieu » est une section pliée : ouverte avant la saisie.
+  const lieuPlie = page.locator('[data-gd-pli-bouton="lieu"]');
+  await lieuPlie.waitFor();
+  if ((await lieuPlie.getAttribute("aria-expanded")) === "false") await lieuPlie.click();
   await page.locator("[data-gd-site-lon]").fill(lon.toFixed(6));
   await page.locator("[data-gd-site-lat]").fill(lat.toFixed(6));
   await page.locator("[data-gd-site-coordonnees] button[type=submit]").click();
@@ -95,6 +99,8 @@ async function declarerSite(page) {
 async function poserRelief(page, chemin) {
   const panneau = page.locator("[data-terrain-a10]");
   if (!await panneau.isVisible()) await page.locator('[data-sandbox-planche] [data-planche-panneau-icone="affichage"]').click();
+  // Panneau plié par défaut.
+  if (await panneau.getAttribute("open") === null) await panneau.locator("summary").first().click();
   const choisir = page.waitForEvent("filechooser");
   await panneau.locator("button.terrain-a10-ouvrir").click();
   await (await choisir).setFiles(chemin);
@@ -154,8 +160,10 @@ async function ouvrirDecoupe(page) {
   assert.equal(await s.evaluate(d => d.open), true, "Section Découpe laser ouverte par la commande.");
   await page.waitForFunction(() => {
     const d = document.querySelector('[data-section-pliable="decoupe-laser"]');
-    let p = d.parentElement; while (p && p.scrollHeight <= p.clientHeight + 1) p = p.parentElement;
-    return !p || Math.abs(d.getBoundingClientRect().top - p.getBoundingClientRect().top) < 24;
+    // Le titre du panneau reste collé en haut : la section commence juste dessous.
+    const titre = d.closest(".planche-panneau").querySelector(":scope > .canevas-panneau-tete").getBoundingClientRect();
+    const haut = d.getBoundingClientRect().top;
+    return haut >= titre.bottom - 1 && haut - titre.bottom < 24;
   });
 }
 
