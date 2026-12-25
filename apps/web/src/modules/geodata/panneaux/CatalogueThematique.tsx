@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { canonique, NOMS_METHODES, NOMS_RUBRIQUES, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue, type ResultatAnalyse, type RubriqueAnalyse } from "@parcours/geodata-model";
+import { canonique, NOMS_METHODES, NOMS_RUBRIQUES, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue, type ResultatAnalyse } from "@parcours/geodata-model";
 import { lireCatalogueThematique } from "../client";
 import { IconeTabler } from "./IconeTabler";
 import { SommairePliable } from "./SommairePliable";
@@ -15,15 +15,14 @@ export interface OptionsCatalogue {
 
 const normaliser = (s: string) => s.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 
-/** Au plus deux décimales, sans jamais annoncer 100 % ni 0 % pour une couverture qui ne l'atteint pas. */
-const valeurLue = (r: RubriqueAnalyse) => {
-  if (r.etat !== "évalué") return null;
-  const v = r.valeur;
-  if (typeof v !== "number") return v;
-  const affichee = r.unite === "%" && v > 0 && v < 100 ? Math.min(99.99, Math.max(0.01, v)) : v;
-  return affichee.toLocaleString(document.documentElement.lang || "fr", { maximumFractionDigits: 2 }) + (r.unite === "°" ? "°" : r.unite ? "\u00a0" + r.unite : "");
-};
-
+// Nombre d'interface écrit à la française ; le traducteur le convertit en anglais.
+const nombres = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+/** Au plus deux décimales, sans jamais annoncer 100 % ni 0 % pour une part qui ne l'atteint pas. Un nom reste tel quel. */
+function Valeur({ v, unite }: { v: number | string; unite: string | null }) {
+  if (typeof v === "string") return <span translate="no">{v}</span>;
+  const affichee = unite === "%" && v > 0 && v < 100 ? Math.min(99.99, Math.max(0.01, v)) : v;
+  return <span>{nombres.format(affichee) + (unite === "°" ? "°" : unite ? "\u00a0" + unite : "")}</span>;
+}
 const jourSuisse = (iso: string) => new Date(iso).toLocaleDateString(document.documentElement.lang === "en" ? "en-GB" : "fr-CH",
   { timeZone: "Europe/Zurich", day: "numeric", month: "long", year: "numeric" });
 
@@ -37,7 +36,7 @@ function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: Res
     <dl>
       {analyse.rubriques.map(r => <Fragment key={r.id}>
         <dt>{NOMS_RUBRIQUES[r.id]}</dt>
-        {r.etat === "évalué" ? <dd className="gd-analyse-valeur" translate="no">{valeurLue(r)}</dd> : <dd><span>Non évalué</span><br/><small>{r.motif}</small></dd>}
+        {r.etat === "évalué" ? <dd className="gd-analyse-valeur"><Valeur v={r.valeur} unite={r.unite}/></dd> : <dd><span>Non évalué</span><br/><small>{r.motif}</small></dd>}
       </Fragment>)}
       <dt>Portée</dt><dd>{analyse.portee?.genre === "zone" ? "Contour exact de la zone" : null}</dd>
       <dt>Méthode</dt><dd>{analyse.methode && NOMS_METHODES[analyse.methode.id]}</dd>
