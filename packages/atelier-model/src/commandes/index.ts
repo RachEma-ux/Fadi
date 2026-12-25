@@ -54,6 +54,7 @@ import { definirAltimetrie } from "./altimetrie.js";
 import { convertirEsquisse } from "../esquisse/conversion.js";
 import { arrondirSommets } from "../esquisse/arrondir.js";
 import { affecterZone } from "./zones.js";
+import { miroirPlan } from "./miroir-plan.js";
 import { alignerSelection } from "./transformer.js";
 import { etirerFenetre } from "./etirer-fenetre.js";
 import { reducteursNoyauAscenseur } from "./noyaux-ascenseur.js";
@@ -257,6 +258,7 @@ export const REDUCTEURS: Record<string, Reducteur> = {
   "transformer.copier": reducteursTransformer.copier,
   "transformer.tourner": reducteursTransformer.tourner,
   "transformer.miroir": reducteursTransformer.miroir,
+  "transformer.miroirPlan": miroirPlan,
   "transformer.echelle": reducteursTransformer.echelle,
   "transformer.etirer": reducteursTransformer.etirer,
   "transformer.etirerFenetre": (etat, p, ctx) => etirerFenetre(etat, p, ctx),

@@ -338,6 +338,11 @@ const AJOUTS = {
   exports: new Set([
     // Accord des noms comptés dans les textes d'interface (`accord.test.ts`), sans effet sur le modèle.
     "accord",
+    // Miroir par un plan (X-071) et contour de dalle qui cache une trémie (PL2-013).
+    "analyserMiroirPlan",
+    "planDeSymetrie",
+    "defautContourDalle",
+    "sansSommetRepete",
     // Modifier un objet posé (O62) : béton déclaré, objet tel que lu avant l'envoi.
     "empreinteObjet", "estBetonDeclare",
     // Comparaison de révisions : genres comparés hors objets.

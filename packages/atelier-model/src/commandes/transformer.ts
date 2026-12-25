@@ -24,7 +24,7 @@ import { accord } from "../accord.js";
 
 type Brut = Record<string, unknown>;
 
-function cibles(etat: ModeleAtelier, p: Brut, cibl: string[]): OccurrenceQuelconque[] {
+export function cibles(etat: ModeleAtelier, p: Brut, cibl: string[]): OccurrenceQuelconque[] {
   const ids = Array.isArray(p["cibles"]) ? (p["cibles"] as string[]) : cibl;
   if (ids.length === 0) throw new ErreurCommande("invalide", "cibles", "sélection vide");
   const out: OccurrenceQuelconque[] = [];
