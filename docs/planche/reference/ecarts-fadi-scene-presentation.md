@@ -33,4 +33,10 @@ commande est propre à Fadi, hors catalogue (exclue nommément du contrôle du c
    triangles (test `scene-compression.test.ts`).
 4. **Calcul dans le fil principal.** La préparation tourne à la demande dans la page (pas de Web Worker) ; elle reste
    courte sous le budget, et sera déplacée si les modèles réels le demandent.
-5. **Textures.** Aucune : la Planche n'en porte pas encore (F12) ; KTX2 viendra avec elles.
+5. **Textures en JPEG ou PNG, pas en KTX2 (FAB-012).** Chaque matière opaque texturée porte son image : 2 048 px de côté
+   au plus dans la version complète, 1 024 px dans l'allégée, réécrite par le navigateur (coloris compris, métadonnées du
+   fichier d'origine non reprises) en JPEG, ou en PNG si l'image est translucide. Le motif garde sa taille réelle et son
+   calage. KTX2 demanderait un encodeur que Fadi n'a pas, et Blender ne le lit pas ; il allégerait la mémoire graphique,
+   pas le téléchargement. Une matière translucide reste sans image ; une image introuvable laisse la couleur, et le
+   panneau la compte. Une surface texturée n'est pas réduite dans la version allégée : elle est comptée avec les
+   maillages gardés.

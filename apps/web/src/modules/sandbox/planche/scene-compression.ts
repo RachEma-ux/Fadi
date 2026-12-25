@@ -32,6 +32,13 @@ export async function compresserScene(s: GltfDecompose): Promise<Uint8Array> {
     morceaux.push(code);
     longueur = aligne(longueur + code.byteLength);
   }
+  // Images des matières : déjà compressées, recopiées telles quelles.
+  for (const image of (json["images"] ?? []) as { bufferView: number }[]) {
+    const v = vues[image.bufferView]!;
+    morceaux.push(s.bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength));
+    v.byteOffset = longueur;
+    longueur = aligne(longueur + v.byteLength);
+  }
   const bin = new Uint8Array(longueur);
   let o = 0;
   for (const m of morceaux) {

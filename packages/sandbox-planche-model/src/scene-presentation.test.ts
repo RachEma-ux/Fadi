@@ -7,7 +7,9 @@ import { type Modele, ajouterRectangle, modeleVide, modifierAnnotations, peindre
 import { creerLocal } from "./locaux.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { accepterPlanDeVol, proposerPlanDeVol } from "./plan-de-vol.js";
-import { FORMAT_SCENE_PRESENTATION, decomposerGlb, echellesMaillages, glbDeScene, preparerScenePresentation } from "./scene-presentation.js";
+import { coordonneesCalees } from "./calage-texture.js";
+import { exporterGltf } from "./echanges-gltf.js";
+import { FORMAT_SCENE_PRESENTATION, type ImagesMatiere, decomposerGlb, echellesMaillages, glbDeScene, matieresTextureesDeLaScene, preparerScenePresentation } from "./scene-presentation.js";
 import { v3 } from "./vecteur.js";
 
 const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
@@ -139,5 +141,82 @@ describe("scène de présentation", () => {
   it("reproductible : même modèle, mêmes octets", () => {
     const m = maison();
     expect(glbDeScene(preparerScenePresentation(m).complete)).toEqual(glbDeScene(preparerScenePresentation(m).complete));
+  });
+
+  describe("matières texturées", () => {
+    const image = (n: number): ImagesMatiere => ({ complete: { octets: Uint8Array.of(0xff, 0xd8, n, 1, 2), type: "image/jpeg" }, allegee: { octets: Uint8Array.of(0xff, 0xd8, n), type: "image/jpeg" } });
+    const texture = (e: string) => ({ empreinte: e.repeat(64), largeur: 0.5, hauteur: 0.25, licence: "Essai", largeurPx: 8, hauteurPx: 4, type: "image/png" as const });
+    /** Deux carreaux de 1 m : l'un en bois (texturé), l'autre en verre texturé (translucide). */
+    const pavage = (relief = 0, n = 2) => {
+      let m = grille(n, relief);
+      const faces = Object.keys(m.racine.faces);
+      m = modifierAnnotations(m, (a) => {
+        a.materiaux["bois"] = { id: "bois", nom: "Bois", couleur: "#805030", texture: texture("a") };
+        a.materiaux["verre"] = { id: "verre", nom: "Verre", couleur: "#a0c0d0", opacite: 0.4, texture: texture("b") };
+        a.materiaux["inutile"] = { id: "inutile", nom: "Inutile", couleur: "#000000", texture: texture("c") };
+      }).modele;
+      return peindreFacesCote(peindreFacesCote(m, faces.slice(1), "recto", "bois").modele, faces.slice(0, 1), "recto", "verre").modele;
+    };
+    const lire = (s: ReturnType<typeof preparerScenePresentation>["complete"]) => {
+      const j = s.json, mat = (j["materials"] as { name: string; pbrMetallicRoughness: { baseColorFactor: number[]; baseColorTexture?: { index: number } }; extras?: unknown }[]).find((x) => x.name === "Bois")!;
+      const t = mat.pbrMetallicRoughness.baseColorTexture, v = t && j["bufferViews"][j["images"][j["textures"][t.index].source].bufferView];
+      return { mat, octets: v && [...s.bin.subarray(v.byteOffset, v.byteOffset + v.byteLength)] };
+    };
+
+    it("seules les matières opaques posées demandent leur image", () => {
+      expect(matieresTextureesDeLaScene(pavage())).toEqual(["bois"]);
+      expect(matieresTextureesDeLaScene(maison())).toEqual([]);
+    });
+
+    it("chaque version porte son image et les coordonnées du motif à sa taille réelle", () => {
+      const m = pavage();
+      const s = preparerScenePresentation(m, { images: new Map([["bois", image(7)]]) });
+      expect(s.rapport).toMatchObject({ textures: 1, texturesAbsentes: 0 });
+      expect(lire(s.complete).octets).toEqual([0xff, 0xd8, 7, 1, 2]);
+      expect(lire(s.allegee).octets).toEqual([0xff, 0xd8, 7]);
+      expect(lire(s.complete).mat.pbrMetallicRoughness.baseColorFactor).toEqual([1, 1, 1, 1]);
+      expect(lire(s.complete).mat.extras).toBeUndefined();
+      // Le motif va deux fois dans 1 m en largeur, quatre fois en hauteur.
+      const relue = decomposerGlb(glbDeScene(s.complete)), prim = (relue.json["meshes"] as { primitives: { attributes: Record<string, number> }[] }[]).flatMap((x) => x.primitives).find((p) => p.attributes["TEXCOORD_0"] !== undefined)!;
+      const a = relue.json["accessors"][prim.attributes["TEXCOORD_0"]!], v = relue.json["bufferViews"][a.bufferView];
+      const uv = new Float32Array(relue.bin.slice(v.byteOffset, v.byteOffset + v.byteLength).buffer);
+      expect([a.type, uv.length]).toEqual(["VEC2", a.count * 2]);
+      const etendue = (k: number) => { const x = [...uv.slice(0, 8)].filter((_, i) => i % 2 === k); return Math.max(...x) - Math.min(...x); };
+      expect([etendue(0), etendue(1)]).toEqual([2, 4]);
+    });
+
+    it("image introuvable : la matière garde sa couleur, comptée ; l'export glTF ordinaire ne change pas", () => {
+      const m = pavage(), s = preparerScenePresentation(m);
+      expect(s.rapport).toMatchObject({ textures: 0, texturesAbsentes: 1 });
+      expect(s.complete.json["images"]).toBeUndefined();
+      expect(lire(s.complete).mat.pbrMetallicRoughness.baseColorFactor.slice(0, 3)).not.toEqual([1, 1, 1]);
+      expect(JSON.stringify(decomposerGlb(exporterGltf(m).octets).json)).not.toContain("TEXCOORD_0");
+    });
+
+    it("calage d'une géométrie ramenée près de l'origine : même motif que dans la vue", () => {
+      // Au-delà de 1 000 m, l'export décale les sommets ; le calage reste écrit dans le contexte d'origine.
+      let m = ajouterRectangle(modeleVide(), v3(5000.3, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+      const f = Object.values(m.racine.faces)[0]!;
+      const calage = { projection: "plane" as const, origine: v3(5000, 0.1, 0), axeU: v3(1, 0, 0) };
+      m = modifierAnnotations(m, (a) => void (a.materiaux["bois"] = { id: "bois", nom: "Bois", couleur: "#805030", texture: texture("a") })).modele;
+      m = { ...m, racine: { ...m.racine, faces: { [f.id]: { ...f, materiauRecto: "bois", calage } } } };
+      const s = preparerScenePresentation(m, { images: new Map([["bois", image(1)]]) }).complete;
+      const pr = s.json["meshes"][0].primitives[0], a = s.json["accessors"][pr.attributes.TEXCOORD_0], v = s.json["bufferViews"][a.bufferView];
+      const uv = new Float32Array(s.bin.slice(v.byteOffset, v.byteOffset + v.byteLength).buffer);
+      const points = f.exterieur.map((id) => m.racine.sommets[id]!.position);
+      const vue = coordonneesCalees(points, f.normale, texture("a"), calage, points)!;
+      const ecart = (x: number) => Math.abs(x - Math.round(x));
+      points.forEach((_, i) => {
+        expect(ecart(uv[2 * i]! - vue[2 * i]!)).toBeLessThan(1e-4);
+        expect(ecart(uv[2 * i + 1]! + vue[2 * i + 1]!)).toBeLessThan(1e-4);
+      });
+    });
+
+    it("version allégée : une surface texturée garde ses sommets, et c'est compté", () => {
+      const s = preparerScenePresentation(pavage(0.1, 6), { budget: 10, ecartMax: 1, images: new Map([["bois", image(1)]]) });
+      const n = (x: typeof s.complete) => (x.json["accessors"] as { type: string; count: number }[]).filter((a) => a.type === "VEC2").map((a) => a.count);
+      expect(n(s.allegee)).toEqual(n(s.complete));
+      expect(s.rapport.maillagesGardes).toBeGreaterThan(0);
+    });
   });
 });

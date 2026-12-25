@@ -7,6 +7,7 @@
  * (`extras.situe`) et la scène dit qu'elle l'a fait (`extras.fadi.objetsSitues`). Une présentation publiée avant cette
  * marque n'est donc pas montrable : son auteur la publie de nouveau.
  *
+ * L'image d'une matière est réduite à ses pixels : ses métadonnées (un appareil photo y écrit la position) partent toutes.
  * Un son est réduit à son flux audio : ses étiquettes ne sont pas lues, elles partent toutes.
  *
  * Limite de confiance : la marque des objets situés et les bornes de chaque maillage sont écrites par le navigateur de
@@ -16,7 +17,7 @@
  * Les octets d'un objet retiré n'y sont plus. Les noms techniques, que le lecteur n'affiche pas, sont laissés, ainsi que
  * la direction du soleil, calculée depuis l'Emplacement (le lecteur montre alors un ciel neutre).
  */
-import { type CopieRefusee, ELOIGNEMENT_MAX, enBase64, enDegres, masquer, type ObjetSitue, texteSitue, tropImbrique } from "./copie-sans-position.js";
+import { type CopieRefusee, ELOIGNEMENT_MAX, enBase64, enDegres, masquer, octetsImageSansMetadonnees, type ObjetSitue, texteSitue, tropImbrique } from "./copie-sans-position.js";
 import { type SonPlan, TAILLE_SON_MAX } from "./presentation.js";
 import { sonSansMetadonnees } from "./son-sans-metadonnees.js";
 import { decoderBase64 } from "./formats-3d.js";
@@ -112,7 +113,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
       const a = objet(p["attributes"]);
       if (typeof a["POSITION"] !== "number" || typeof p["indices"] !== "number") lisible = false;
       return {
-        attributes: Object.fromEntries(["POSITION", "NORMAL"].filter((k) => typeof a[k] === "number").map((k) => [k, accesseur(a[k] as number)])),
+        attributes: Object.fromEntries(["POSITION", "NORMAL", "TEXCOORD_0"].filter((k) => typeof a[k] === "number").map((k) => [k, accesseur(a[k] as number)])),
         indices: accesseur(p["indices"] as number),
         ...garder(p, ["mode", "material"]),
       };
@@ -188,6 +189,31 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
   if (!lisible) return illisible;
   if (eloigne || (maillages.length && enDegres([min[0]!, min[2]!], [max[0]!, max[2]!]))) return { ok: false, motif: "geometrie-projetee" };
 
+  const imagesSource = liste(j["images"]), texturesSource = liste(j["textures"]);
+  const images: Json[] = [], textures: Json[] = [], textureGardee = new Map<number, number>();
+  /** Texture d'une matière : son image nettoyée. Fadi n'écrit que du PNG et du JPEG dans le fichier ; toute autre forme est refusée. */
+  const texture = (v: unknown): Json => {
+    const i = objet(v)["index"] as number, deja = textureGardee.get(i);
+    if (deja !== undefined) return { index: deja };
+    const image = imagesSource[texturesSource[i]?.["source"] as number], vue = image && vuesSource[image["bufferView"] as number];
+    const debut = Number(vue?.["byteOffset"] ?? 0), taille = Number(vue?.["byteLength"]);
+    if (!vue || (vue["buffer"] ?? 0) !== 0 || vue["extensions"] !== undefined || !(debut >= 0) || !(taille > 0) || debut + taille > source.bin.byteLength || textures.length >= texturesSource.length) throw new SceneRefusee();
+    const type = image["mimeType"] as string, net = octetsImageSansMetadonnees(type, source.bin.subarray(debut, debut + taille));
+    if (!net) throw new SceneRefusee();
+    vues.push({ buffer: 0, byteOffset: longueur, byteLength: net.length });
+    morceaux.push({ octets: net, debut: longueur });
+    longueur = aligne(longueur + net.length);
+    images.push({ bufferView: vues.length - 1, mimeType: type });
+    textures.push({ sampler: 0, source: images.length - 1 });
+    textureGardee.set(i, textures.length - 1);
+    return { index: textures.length - 1 };
+  };
+  // Seules les matières des maillages gardés emportent leur image : celle d'un objet retiré n'est plus dans le fichier.
+  const employees = new Set(maillages.flatMap((x) => liste(x["primitives"]).map((p) => p["material"])));
+  const matieres = matieresSource.map((m, i) => {
+    const pbr = objet(m["pbrMetallicRoughness"]);
+    return { ...garder(m, ["doubleSided", "alphaMode"]), pbrMetallicRoughness: { ...matiere(pbr), ...(pbr["baseColorTexture"] !== undefined && employees.has(i) ? { baseColorTexture: texture(pbr["baseColorTexture"]) } : {}) } };
+  });
   const bin = new Uint8Array(longueur);
   for (const m of morceaux) bin.set(m.octets, m.debut);
   const json: Json = {
@@ -196,7 +222,8 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
     scenes: [{ nodes: racines, extras: { fadi: { ...garder(fadi, ["format", "version", "nom", "champDeVision", "objetsSitues"]), plans } } }],
     nodes: noeuds,
     ...(maillages.length ? { meshes: maillages, accessors: accesseurs, bufferViews: vues } : {}),
-    ...(matieresSource.length ? { materials: matieresSource.map((m) => ({ ...garder(m, ["doubleSided", "alphaMode"]), pbrMetallicRoughness: matiere(objet(m["pbrMetallicRoughness"])) })) } : {}),
+    ...(matieres.length ? { materials: matieres } : {}),
+    ...(images.length ? { images, textures, samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }] } : {}),
     ...(j["cameras"] ? { cameras: liste(j["cameras"]).map((c) => garder(c, ["type", "perspective"])) } : {}),
     ...(longueur ? { buffers: [{ byteLength: longueur }, ...(repli ? [{ byteLength: repli, extensions: { [MESHOPT]: { fallback: true } } }] : [])] } : {}),
     ...(repli ? { extensionsUsed: [MESHOPT], extensionsRequired: [MESHOPT] } : {}),

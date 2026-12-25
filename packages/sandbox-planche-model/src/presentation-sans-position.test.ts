@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, modeleVide, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, modeleVide, modifierAnnotations, type Modele } from "./geometrie-libre.js";
 import { presentationSansPosition, type PresentationLue } from "./presentation-sans-position.js";
 import type { SonPlan } from "./presentation.js";
 import { ambiancePubliee } from "./publication-presentation.js";
-import { decomposerGlb, glbDeScene, preparerScenePresentation } from "./scene-presentation.js";
+import { type ImagesMatiere, decomposerGlb, glbDeScene, preparerScenePresentation } from "./scene-presentation.js";
 import { v3 } from "./vecteur.js";
 
 const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] as const;
@@ -109,5 +109,35 @@ describe("présentation publiée, sans position", () => {
 
   it("un nom d'objet technique ne sort pas et ne fait donc pas refuser", () => {
     expect(presentationSansPosition(publiee(modele("Borne 33.76543, -7.12345"))).ok).toBe(true);
+  });
+
+  it("image d'une matière : ses pixels restent, ses métadonnées et l'image d'un objet retiré partent", () => {
+    const segment = (m: number, ...o: number[]) => [0xff, m, 0, o.length + 2, ...o];
+    const secret = [..."GPS 46.5"].map((c) => c.charCodeAt(0));
+    const jpeg = (n: number) => Uint8Array.of(0xff, 0xd8, ...segment(0xe1, ...secret), ...segment(0xdb, n), ...segment(0xda, n), 5, 6, 0xff, 0xd9, ...secret);
+    const image = (n: number): ImagesMatiere => ({ complete: { octets: jpeg(n), type: "image/jpeg" }, allegee: { octets: jpeg(n), type: "image/jpeg" } });
+    const texture = { empreinte: "a".repeat(64), largeur: 1, hauteur: 1, licence: "Essai", largeurPx: 8, hauteurPx: 8, type: "image/jpeg" as const };
+    let m = modele();
+    m = modifierAnnotations(m, (a) => {
+      a.materiaux["brique"] = { id: "brique", nom: "Brique", couleur: "#803020", texture };
+      a.materiaux["ortho"] = { id: "ortho", nom: "Ortho", couleur: "#203080", texture: { ...texture, empreinte: "b".repeat(64) } };
+    }).modele;
+    const occ = m.racine.occurrences;
+    m = { ...m, racine: { ...m.racine, occurrences: { m: { ...occ["m"]!, materiau: "brique" }, t: { ...occ["t"]!, materiau: "ortho" } } } };
+    const s = preparerScenePresentation(m, { nom: "Villa", images: new Map([["brique", image(77)], ["ortho", image(99)]]) });
+    const p = publiee(m, { scenes: { complete: glbDeScene(s.complete), allegee: glbDeScene(s.allegee) } });
+    expect(decomposerGlb(p.scenes.complete).json["images"]).toHaveLength(2);
+    const r = presentationSansPosition(p);
+    if (!r.ok) throw new Error(r.motif);
+    const { json: j, bin } = decomposerGlb(r.scenes.complete);
+    expect(j["images"]).toHaveLength(1);
+    const v = j["bufferViews"][j["images"][0].bufferView];
+    expect([...bin.subarray(v.byteOffset, v.byteOffset + v.byteLength)]).toEqual([0xff, 0xd8, ...segment(0xdb, 77), ...segment(0xda, 77), 5, 6, 0xff, 0xd9]);
+    expect(new TextDecoder("latin1").decode(bin)).not.toContain("GPS");
+    expect(j["materials"].map((x: { pbrMetallicRoughness: { baseColorTexture?: { index: number } } }) => x.pbrMetallicRoughness.baseColorTexture?.index)).toEqual([0, undefined]);
+    // Une image que Fadi n'écrit pas dans une scène : refus, jamais recopiée telle quelle.
+    const refus = (f: (i: { mimeType: string; bufferView: number }) => void) => presentationSansPosition(modifier(p, (x) => (x as unknown as { images: { mimeType: string; bufferView: number }[] }).images.forEach(f)));
+    expect(refus((i) => { i.mimeType = "image/webp"; })).toEqual({ ok: false, motif: "illisible" });
+    expect(refus((i) => { i.bufferView = 900; })).toEqual({ ok: false, motif: "illisible" });
   });
 });

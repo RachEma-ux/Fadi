@@ -16,11 +16,13 @@
  * Deux versions : **complète** (ordinateur) et **allégée** (téléphone) : au-delà du budget de triangles, chaque maillage
  * est réduit (réduction de maillage du cas 4, `reduireMaillageIndexe`) dans la proportion du budget ; un maillage dont
  * l'écart réel dépasserait l'écart admis est gardé tel quel et compté : le budget non atteint est dit, jamais caché.
- * Textures : la Planche n'en porte pas (F12) ; la compression KTX2 viendra avec elles. La compression de la géométrie
+ * Textures (F12) : l'application remet l'image de chaque matière texturée, réduite pour chaque version, en PNG ou JPEG (lus
+ * par Blender) ; une matière dont l'image manque garde sa couleur et est comptée. La compression de la géométrie
  * (meshopt) se fait côté application, sur le résultat de `glbDeScene`.
  */
 import type { Id, Modele } from "./geometrie-libre.js";
-import { exporterGltf } from "./echanges-gltf.js";
+import { exporterGltf, matiereTexturee } from "./echanges-gltf.js";
+import type { TypeImageTexture } from "./textures.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
 import { niveauxTries } from "./niveaux.js";
 import { ecartMaillages, reduireMaillageIndexe } from "./maillage-reduction.js";
@@ -71,12 +73,35 @@ export interface EtiquetteScene {
   readonly niveau: string | null;
 }
 
+/** Image d'une matière, prête à être écrite dans la scène. */
+export interface ImageScene {
+  readonly octets: Uint8Array;
+  readonly type: TypeImageTexture;
+}
+/** Images d'une matière texturée : celle de chaque version (la même peut servir aux deux). */
+export interface ImagesMatiere {
+  readonly complete: ImageScene;
+  readonly allegee: ImageScene;
+}
+/** Plus grand côté des images écrites (px) : version complète et version allégée ; jamais d'agrandissement. */
+export const COTE_IMAGE_SCENE = { complete: 2048, allegee: 1024 } as const;
+
+/** Matières texturées portées par une face visible d'un objet posé : celles dont la scène demande l'image. */
+export function matieresTextureesDeLaScene(m: Modele): Id[] {
+  const toutes = new Set(Object.keys(m.annotations?.materiaux ?? {}).filter((id) => matiereTexturee(m, id)));
+  if (!toutes.size) return [];
+  const { json } = decomposerGlb(exporterGltf(m, "", toutes).octets);
+  return ((json["materials"] ?? []) as Json[]).flatMap((x) => (x["extras"]?.["fadi"]?.["matiere"] as Id | undefined) ?? []);
+}
+
 export interface RapportScene {
   readonly objets: number;
   readonly cameras: number;
   readonly etiquettes: number;
-  /** Textures écrites : toujours 0 tant que la Planche n'en porte pas. */
-  readonly textures: 0;
+  /** Matières dont l'image est écrite. */
+  readonly textures: number;
+  /** Matières texturées dont l'image manque : elles gardent leur couleur. */
+  readonly texturesAbsentes: number;
   readonly trianglesComplete: number;
   readonly trianglesAllegee: number;
   /** Écart réel maximal de la version allégée (m) ; 0 si rien n'est réduit. */
@@ -324,6 +349,11 @@ function alleger(json: Json, tableaux: Tableau[], budget: number, ecartMax: numb
       const pos = tableaux[ip] as Float32Array;
       const ind = tableaux[ii] as Uint32Array;
       const n = ind.length / 3;
+      // Une réduction change les sommets, donc la place du motif : la surface texturée est gardée telle quelle.
+      if ((pr["attributes"] as Json)["TEXCOORD_0"] !== undefined) {
+        gardes++;
+        continue;
+      }
       const cible = Math.max(1, Math.floor(n * part));
       if (cible >= n) continue;
       // Sommets soudés par position (l'export écrit des sommets par face, pour des normales nettes).
@@ -383,27 +413,64 @@ function alleger(json: Json, tableaux: Tableau[], budget: number, ecartMax: numb
   return { tableaux: sortie, triangles: trianglesPoses(json, sortie), ecart, gardes };
 }
 
+// ————————————————————————————————————————————————————————————— Textures
+
+/** Pose les images des matières repérées par l'export ; à appeler sur le résultat de `ecrireAccesseurs`, dont les vues sont celles de la géométrie. */
+function poserImages(s: GltfDecompose, images: ReadonlyMap<Id, ImageScene>): GltfDecompose {
+  const vues = (s.json["bufferViews"] ??= []) as Json[];
+  const sources: Json[] = [];
+  const textures: Json[] = [];
+  const parImage = new Map<Uint8Array, number>();
+  const morceaux: { octets: Uint8Array; debut: number }[] = [];
+  let longueur = Math.ceil(s.bin.byteLength / 4) * 4;
+  for (const mat of (s.json["materials"] ?? []) as Json[]) {
+    const id = mat["extras"]?.["fadi"]?.["matiere"] as Id | undefined;
+    if (id === undefined) continue;
+    delete mat["extras"];
+    const image = images.get(id)!;
+    let i = parImage.get(image.octets);
+    if (i === undefined) {
+      vues.push({ buffer: 0, byteOffset: longueur, byteLength: image.octets.byteLength });
+      morceaux.push({ octets: image.octets, debut: longueur });
+      longueur = Math.ceil((longueur + image.octets.byteLength) / 4) * 4;
+      sources.push({ bufferView: vues.length - 1, mimeType: image.type });
+      textures.push({ sampler: 0, source: sources.length - 1 });
+      parImage.set(image.octets, (i = textures.length - 1));
+    }
+    mat["pbrMetallicRoughness"]["baseColorTexture"] = { index: i };
+  }
+  if (!sources.length) return s;
+  const bin = new Uint8Array(longueur);
+  bin.set(s.bin);
+  for (const x of morceaux) bin.set(x.octets, x.debut);
+  // Motif répété, lissé et avec niveaux de détail.
+  Object.assign(s.json, { images: sources, samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }], textures, buffers: [{ byteLength: longueur }] });
+  return { json: s.json, bin };
+}
+
 // ————————————————————————————————————————————————————————————— Préparation
 
 /**
  * Prépare la scène de présentation de la Planche : versions complète et allégée, avec caméras, étiquettes et plan de vol.
- * Rien n'est écrit dans le modèle. Même modèle, mêmes octets.
+ * Rien n'est écrit dans le modèle. Même modèle et mêmes images, mêmes octets. `images` : par matière texturée.
  */
-export function preparerScenePresentation(m: Modele, o: { readonly nom?: string; readonly budget?: number; readonly ecartMax?: number } = {}): ScenePresentation {
+export function preparerScenePresentation(m: Modele, o: { readonly nom?: string; readonly budget?: number; readonly ecartMax?: number; readonly images?: ReadonlyMap<Id, ImagesMatiere> } = {}): ScenePresentation {
   const budget = o.budget ?? BUDGET_TRIANGLES_ALLEGEE;
   const ecartMax = o.ecartMax ?? ECART_ALLEGEE;
-  const e = exporterGltf(m, o.nom ?? "Planche");
+  const images = o.images ?? new Map<Id, ImagesMatiere>();
+  const demandees = matieresTextureesDeLaScene(m);
+  const e = exporterGltf(m, o.nom ?? "Planche", new Set(images.keys()));
   const base = decomposerGlb(e.octets);
   const { plans, etiquettes, champDeVision } = ajouterCamerasEtEtiquettes(m, base.json);
   const tableaux = lireAccesseurs(base);
   const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", objetsSitues: true, ...(champDeVision !== null ? { champDeVision } : {}), plans } });
   const jsonComplet = structuredClone(base.json);
   (jsonComplet["scenes"] as Json[])[0]!["extras"] = extras("complete");
-  const complete = ecrireAccesseurs(jsonComplet, tableaux);
+  const complete = poserImages(ecrireAccesseurs(jsonComplet, tableaux), new Map([...images].map(([id, x]) => [id, x.complete])));
   const jsonAllege = structuredClone(base.json);
   (jsonAllege["scenes"] as Json[])[0]!["extras"] = extras("allegee");
   const r = alleger(jsonAllege, tableaux, budget, ecartMax);
-  const allegee = ecrireAccesseurs(jsonAllege, r.tableaux);
+  const allegee = poserImages(ecrireAccesseurs(jsonAllege, r.tableaux), new Map([...images].map(([id, x]) => [id, x.allegee])));
   const trianglesComplete = trianglesPoses(jsonComplet, tableaux);
   return {
     complete,
@@ -412,7 +479,8 @@ export function preparerScenePresentation(m: Modele, o: { readonly nom?: string;
       objets: e.objets,
       cameras: plans.length,
       etiquettes,
-      textures: 0,
+      textures: demandees.filter((id) => images.has(id)).length,
+      texturesAbsentes: demandees.filter((id) => !images.has(id)).length,
       trianglesComplete,
       trianglesAllegee: r.triangles,
       ecartAllegee: r.ecart,

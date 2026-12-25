@@ -989,6 +989,7 @@ import { FORMAT_PUBLICATION, ambiancePubliee, controlerPublication, htmlPresenta
 import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
+import { imagesDeLaScene } from "./images-scene";
 import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
 import { AVERTISSEMENT_SCENES, type PlanDeVol, type PropositionPlanDeVol, accepterPlanDeVol, ajouterScenePlan, amortir, champSceneDifferent, deplacerPlan, lignesAjoutScenes, plansConcus, retirerPlan, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
 import { EmissionJalonC5 } from "./planche-c3-c5-emission";
@@ -14219,13 +14220,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const jetonSceneRef = useRef(0);
   const scenePresValide = scenePres && scenePres.modele === hist.present.modele ? scenePres : null;
   const disponibiliteCommandeScenePres = (id: IdCommandeScenePresentation) => disponibiliteScenePresentation(id, { vide: dessinVide, preparee: scenePresValide !== null && !calculScene });
+  /** Scène de la Planche, images des matières comprises ; celle déjà préparée si rien n'a changé. */
+  const scenePresentationDe = async (m: Modele) => (scenePresValide?.modele === m ? scenePresValide.scene : preparerScenePresentation(m, { nom: nomCourant || "Planche", images: await imagesDeLaScene(m) }));
   const preparerScene = async (compresser: boolean) => {
     const m = hist.present.modele;
     const jeton = ++jetonSceneRef.current;
     setCalculScene(true);
     setErreurScene(null);
     try {
-      const scene = preparerScenePresentation(m, { nom: nomCourant || "Planche" });
+      const scene = await scenePresentationDe(m);
       const taille = async (s: ScenePresentation["complete"]) => (compresser ? (await compresserSceneMeshopt(s)).byteLength : glbDeScene(s).byteLength);
       const tailles = { complete: await taille(scene.complete), allegee: await taille(scene.allegee) };
       if (jeton !== jetonSceneRef.current) return;
@@ -14263,8 +14266,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const executerLecteur = (profilInitial: ProfilRendu = "technique") => {
     if (!disponibiliteCommandeLecteur().disponible) return;
-    const scene = scenePresValide?.scene ?? preparerScenePresentation(hist.present.modele, { nom: nomCourant || "Planche" });
-    const charger = (v: "complete" | "allegee") => compresserSceneMeshopt(v === "allegee" ? scene.allegee : scene.complete);
+    const m = hist.present.modele;
+    let scene: Promise<ScenePresentation> | null = null;
+    const charger = async (v: "complete" | "allegee") => {
+      const s = await (scene ??= scenePresentationDe(m));
+      return compresserSceneMeshopt(v === "allegee" ? s.allegee : s.complete);
+    };
     const tactile = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
     const telephone = window.innerWidth < LARGEUR_TELEPHONE;
     const version = versionLecteur({ largeur: window.innerWidth, tactile });
@@ -14281,7 +14288,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       sons: Object.fromEntries(Object.entries(r.sons ?? {}).map(([k, x]) => [k, x.donnees])),
     };
     setLecteurPres({ charger, version, telephone, ambiance, profilInitial });
-    setMessage(t("planche.lecteur.message.ouvert", { n: String(scene.rapport.cameras), version: t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee") }));
+    setMessage(t("planche.lecteur.message.ouvert", { n: String(planDeVolDe(m)?.plans.length ?? 0), version: t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee") }));
     void document.documentElement.requestFullscreen?.().catch(() => undefined);
   };
   // Publier la présentation (étape 5, point 61) : copie figée (scènes compressées, ambiance, sons, soleil), lien réservé
@@ -14346,7 +14353,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Publication figée : les deux scènes compressées (meshopt), l'ambiance, les sons (si l'interrupteur Son est allumé), le soleil. */
   const construirePublication = async (): Promise<PublicationPresentation> => {
     const m = hist.present.modele;
-    const scene = scenePresValide?.scene ?? preparerScenePresentation(m, { nom: nomCourant || "Planche" });
+    const scene = await scenePresentationDe(m);
     const [complete, allegee] = await Promise.all([compresserSceneMeshopt(scene.complete), compresserSceneMeshopt(scene.allegee)]);
     const r = reglagesPresentationDe(m);
     const ambiance = ambiancePubliee(r.ambiance);
