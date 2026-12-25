@@ -150,14 +150,28 @@ for (passage of PASSAGES) {
     await page.waitForFunction(() => document.querySelector('[data-champ="section.hauteur"] input')?.value === "400");
     await page.locator('[data-action="retablir"]').click();
     await page.waitForFunction(() => document.querySelector('[data-champ="section.hauteur"] input')?.value === "450");
-    await commandes("Autre membre, pendant la coupure", [{ type: "poutre.modifier", params: { id: "zz-p1", params: { section: { forme: "rectangle", largeur: m(0.2), hauteur: m(0.55) } } } }]);
+    await commandes("Autre membre, pendant la coupure", [{ type: "poutre.modifier", params: { id: "zz-p1", params: { section: { forme: "rectangle", largeur: m(0.25), hauteur: m(0.55) } } } }]);
     await ctx.setOffline(false);
     await page.locator('.barre-sync[data-etat="conflit"]').waitFor({ timeout: 40000 });
     check("rétabli hors ligne puis réseau revenu : la valeur de l'autre reste, l'envoi attend une décision", (await lire()).modele.objets["zz-p1"].params.section.hauteur.value === 0.55);
     const conflit = page.locator("[data-conflict]");
     check("conflit : la ligne nomme l'objet", /ZZ Poutre/.test(await texte(conflit)), await texte(conflit));
-    await conflit.locator("button").first().click();
+    await page.locator("[data-reprendre-fiche]").click();
+    const deux = page.locator('[data-alerte="ailleurs"]');
+    await deux.waitFor();
+    check("conflit repris dans la fiche : ma valeur et celle du projet sont montrées, rien n'est écrit", /450 mm/.test(await texte(deux)) && /550 mm/.test(await texte(deux)) && (await lire()).modele.objets["zz-p1"].params.section.hauteur.value === 0.55, await texte(deux));
+    await page.waitForFunction(() => { const r = document.querySelector('[data-alerte="ailleurs"]').getBoundingClientRect(), c = document.querySelector(".atelier-n-droite").getBoundingClientRect(); return r.top >= c.top && r.bottom <= c.bottom; });
+    await ecran("reprise");
     await conflit.waitFor({ state: "detached" });
+    await page.locator("[data-garder-saisie]").click();
+    await appliquer.click();
+    v = await jusqua((o) => o["zz-p1"].params.section.hauteur.value === 0.45);
+    check("ma hauteur gardée, la largeur de l'autre membre aussi, sans ressaisie", v.modele.objets["zz-p1"].params.section.hauteur.value === 0.45 && v.modele.objets["zz-p1"].params.section.largeur.value === 0.25, JSON.stringify(v.modele.objets["zz-p1"].params.section));
+    await attente.waitFor({ state: "detached" });
+    await champ("section.hauteur").fill("550");
+    await champ("section.largeur").fill("200");
+    await appliquer.click();
+    await jusqua((o) => o["zz-p1"].params.section.hauteur.value === 0.55 && o["zz-p1"].params.section.largeur.value === 0.2);
   }
 
   // 7 bis. Un autre membre écrit entre la relecture et l'arrivée de l'envoi : le serveur refuse, l'envoi devient un conflit.
