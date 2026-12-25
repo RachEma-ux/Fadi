@@ -336,6 +336,7 @@
 "Aucune courbe de niveau ne traverse la zone.": "No contour crosses the area.",
 "Le relief de cette zone n’a pas de pente calculée.": "The terrain of this area has no computed slope.",
 "Le relief n’a aucune valeur dans cette zone.": "The terrain has no value in this area.",
+"La zone est plus petite que le pas du relief : aucune cellule n’a son centre dans la zone.": "The area is smaller than the terrain cell size: no cell centre falls inside the area.",
 "La zone est trop grande pour être mesurée à la demande.": "The area is too large to be measured on demand.",
 "Le relief publié n’a pas pu être relu.": "The published terrain could not be read again.",
 "Le résultat de cette analyse n’a pas pu être relu.": "The result of this analysis could not be read again.",
