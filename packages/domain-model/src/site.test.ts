@@ -28,7 +28,7 @@ const P118: SiteParcel = {
   officialArea: 1346,
   parcelNumber: "118",
   commune: "El Mansouria",
-  sourceFile: "118_officiel.kmz",
+  sourceFile: "118_exemple.kmz",
 };
 const PROFILE: HarmonieProfile = { key: "mixte", sourceType: "mixte", label: "Formation & bureaux", site: "SITE-MIXTE.", usage: "USAGE", decor: "DECOR" };
 
