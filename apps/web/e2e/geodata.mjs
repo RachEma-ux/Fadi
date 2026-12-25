@@ -280,7 +280,10 @@ check("mini-barre : « Fond de carte » liste les fonds de l'espace (et ceux du 
 await page.keyboard.press("Escape");
 check("mini-barre : Échap referme la liste des fonds", (await listeFonds.count()) === 0);
 await miniFond.click();
-const autreFond = await listeFonds.locator(`button:not(:disabled):not([aria-pressed='true'])`).first().getAttribute("data-gd-fond-choix").catch(() => null);
+// Un autre fond choisissable, s'il y en a un (PRJ-273 : lire l'attribut d'un bouton absent attendait 30 s son délai).
+await listeFonds.waitFor();
+const autresFonds = listeFonds.locator(`button:not(:disabled):not([aria-pressed='true'])`);
+const autreFond = (await autresFonds.count()) ? await autresFonds.first().getAttribute("data-gd-fond-choix") : null;
 if (autreFond) {
   await listeFonds.locator(`[data-gd-fond-choix='${autreFond}']`).click();
   check("mini-barre : un fond choisi dans la liste s'applique à la carte, et la liste se ferme", (await fondActif(page)) === autreFond && (await listeFonds.count()) === 0);
