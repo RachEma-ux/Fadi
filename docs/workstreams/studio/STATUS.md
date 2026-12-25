@@ -1,5 +1,10 @@
 # État — Studio
 
+## Réunion GeoData (première tête) · 2026-12-25 (heure suisse 22:10)
+
+- **Implémenté, en PR, non fusionné** : `6600743d1` sur main `fc211bfcc` ; côté Studio : sites d'étude (migration 0140), jeu de contexte borné par une zone (Studio 05), archive et manifeste des sites.
+- **Non vérifié localement** : suites DB-3, jouées par la CI seulement.
+
 ## Groupe C — Planche et recettes · 2026-12-22 (heure suisse 20:25)
 
 PR du groupe C (`claude/project-thread-1sgn9b-groupe-c6`), sur main `d9a40c72`.
