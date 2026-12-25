@@ -39,7 +39,7 @@ export interface PiecePlaceeBarre extends PieceBarre {
 
 export interface BarreDebitee {
   readonly pieces: readonly PiecePlaceeBarre[];
-  /** Longueur de barre moins les pièces et les traits entre elles (m). */
+  /** Longueur de barre moins les pièces et les traits entre elles (m) ; comprend le trait de la dernière coupe. */
   readonly chute: number;
 }
 
@@ -62,7 +62,7 @@ export interface DebitBarres {
   readonly barres: readonly BarreDebitee[];
   /** Pièces plus longues que la barre : à part, jamais placées ni coupées. */
   readonly tropLongues: readonly PieceBarre[];
-  /** Chute totale (m) et taux (0 à 1) des barres placées ; `null` si rien n'est évalué ou placé. */
+  /** Chute totale (m, traits des dernières coupes compris : `NOTE_CHUTE_BARRES`) et taux (0 à 1) des barres placées ; `null` si rien n'est évalué ou placé. */
   readonly chute: number | null;
   readonly tauxChute: number | null;
   readonly signalements: readonly SignalementBarres[];
@@ -105,6 +105,9 @@ export function texteMotifBarres(m: MotifBarresNonEvaluees): string {
 export function texteSignalementBarres(s: SignalementBarres): string {
   return s === "biais" ? "longueur à l'axe, surlongueur de biais non comptée" : "longueur à l'axe, coupe par un profil non comptée";
 }
+
+/** À écrire à côté de toute chute rendue par ce calcul (écran, tableau, PDF). */
+export const NOTE_CHUTE_BARRES = "la chute comprend le trait de la dernière coupe";
 
 const texte = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 

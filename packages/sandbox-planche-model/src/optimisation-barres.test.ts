@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { type LigneDebit, listeDebit } from "./debit.js";
 import { type Modele, ajouterSegment, grouper, mettreAEchelle, modeleVide, numeroterPieces, poserPiece, poserPiecesSurAretes } from "./geometrie-libre.js";
-import { type DebitBarres, PIECES_BARRES_MAX, cleGroupeBarres, optimiserBarres, texteMotifBarres, texteSignalementBarres } from "./optimisation-barres.js";
+import { type DebitBarres, NOTE_CHUTE_BARRES, PIECES_BARRES_MAX, cleGroupeBarres, optimiserBarres, texteMotifBarres, texteSignalementBarres } from "./optimisation-barres.js";
 import { PLACEMENT_DEFAUT, type SectionProfil, type SourceSection } from "./profiles.js";
 import { v3 } from "./vecteur.js";
 
@@ -56,6 +56,7 @@ describe("débit des barres de profilés (C03-081)", () => {
     expect(d!.barres[0]!.pieces.map((p) => p.position)).toEqual([0, expect.closeTo(3.505, 9)]);
     expect(d!.barres.map((b) => b.chute)).toEqual([expect.closeTo(0.095, 9), expect.closeTo(0.995, 9), expect.closeTo(5, 9)]);
     expect(d!.chute).toBeCloseTo(6.09, 9);
+    expect(NOTE_CHUTE_BARRES).toBe("la chute comprend le trait de la dernière coupe");
     expect(d!.tauxChute).toBeCloseTo(6.09 / 18, 9);
     verifierBarres(d!, 0.005);
   });
