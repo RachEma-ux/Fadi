@@ -39,28 +39,39 @@ export function motifSortieEmissionC5(v: unknown): string | null {
 }
 
 type IssueEmissionC5 = SortieEmissionC5 | { readonly ok: false; readonly motif: MotifCalculC5 };
-/** Régénérations en cours, par compte et par entrée exacte. */
-const enCours = new Map<string, Promise<IssueEmissionC5>>();
+/** Partages d'un même compte à la fois : celui qui se calcule et ceux qui attendent. */
+export const EMISSIONS_PAR_COMPTE = 4;
+/** Par compte, dans l'ordre d'arrivée : empreinte de l'entrée, et son calcul. */
+const parCompte = new Map<string, Map<string, Promise<IssueEmissionC5>>>();
 
 /**
- * Régénère le lot d'un jalon à part ; ne lève jamais. Le calcul attend son tour dans la file des lectures. Si ce compte y
- * a déjà une demande, ou si la file est pleine, il est refusé « emission_indisponible » (503) : le client peut reprendre.
+ * Régénère le lot d'un jalon à part ; ne lève jamais. Le calcul attend son tour dans la file des lectures.
  * Le même partage envoyé deux fois à la fois (double appui, envoi répété) ne se calcule qu'une fois : les deux demandes
- * reçoivent le même lot.
+ * reçoivent le même lot. Un autre partage du même compte passe après le précédent ; une lecture de fichier en cours de ce
+ * compte ne le refuse pas. Au-delà de `EMISSIONS_PAR_COMPTE`, ou si la file est pleine, il est refusé
+ * « emission_indisponible » (503) : le client peut reprendre.
  */
 export function preparerEmissionC5HorsFil(compte: string, entree: EntreeEmissionC5, o: { delaiMs?: number; cible?: URL } = {}): Promise<IssueEmissionC5> {
   const octets = Buffer.from(JSON.stringify(entree));
-  const cle = `${compte} ${createHash("sha256").update(octets).digest("hex")}`;
-  const deja = enCours.get(cle);
+  const empreinte = createHash("sha256").update(octets).digest("hex");
+  const siens = parCompte.get(compte) ?? new Map<string, Promise<IssueEmissionC5>>();
+  const deja = siens.get(empreinte);
   if (deja) return deja;
-  const calcul = regenerer(compte, octets, o).finally(() => { enCours.delete(cle); });
-  enCours.set(cle, calcul);
+  if (siens.size >= EMISSIONS_PAR_COMPTE) return Promise.resolve({ ok: false, motif: "emission_indisponible" });
+  const precedent = [...siens.values()].at(-1);
+  const calcul = (precedent ? precedent.then(() => regenerer(compte, octets, o), () => regenerer(compte, octets, o)) : regenerer(compte, octets, o))
+    .finally(() => {
+      siens.delete(empreinte);
+      if (!siens.size) parCompte.delete(compte);
+    });
+  siens.set(empreinte, calcul);
+  parCompte.set(compte, siens);
   return calcul;
 }
 
 async function regenerer(compte: string, octets: Buffer, o: { delaiMs?: number; cible?: URL }): Promise<IssueEmissionC5> {
   const indisponible = { ok: false, motif: "emission_indisponible" } as const;
-  const issue = await avecPlaceDeLecture(compte, (tour) => tour(() => executerAPart<unknown>({
+  const issue = await avecPlaceDeLecture(`emission ${compte}`, (tour) => tour(() => executerAPart<unknown>({
     developpement: o.cible ?? new URL("./planche-c5-emission.worker-dev.mjs", import.meta.url),
     production: o.cible ?? new URL("./planche-c5-emission.worker.js", import.meta.url),
     octets,
