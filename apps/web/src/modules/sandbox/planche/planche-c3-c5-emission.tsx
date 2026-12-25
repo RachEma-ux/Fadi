@@ -27,6 +27,8 @@ const motifs:Record<string,string>={
   droits:"Un droit du projet manque ou une réservation empêche la décision.",
   decision:"La décision précédente manque ou a été refusée.",
   conflit:"Cette étape a déjà fait l'objet d'une autre décision.",
+  emission_indisponible:"Le serveur est occupé. Rien n'a été partagé : réessayez dans un instant.",
+  emission_delai:"Ce jeu est trop long ou trop lourd à contrôler. Rien n'a été partagé : préparez un jeu plus léger.",
 };
 type Props={
   planche:string;jalons:readonly Jalon[];options:Omit<JeuJalonC5,"date"|"georef">;

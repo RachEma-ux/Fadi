@@ -416,6 +416,8 @@ await page.waitForFunction(() => /dessinée en trait fin/.test(document.querySel
 check("plan en document : la référence externe est dessinée en trait fin, avec sa révision publiée", /Référence externe « .* » dessinée en trait fin/.test((await page.locator(".docs-avertissements").textContent().catch(() => "")) ?? ""));
 // Calques masqués dans cette vue seulement (D-057).
 {
+  const reglages = page.locator('[data-detail="vue"] [data-section-docs="reglages"]');
+  if (!(await reglages.evaluate((d) => d.open))) await reglages.locator("> summary").click();
   const caseCalque = page.locator('[data-detail="vue"] [data-calque-vue]:enabled').first();
   const calqueId = await caseCalque.getAttribute("data-calque-vue").catch(() => null);
   if (calqueId) {

@@ -2,9 +2,17 @@
  * Murs depuis un plan scanné hors du fil principal (cas 4, lot C1, suite point 5b : D4-F23-036) : lecture de l'image du
  * fond en niveaux de gris (navigateur) et client du travailleur `murs-scan.worker.ts`. Un calcul à la fois ; au-delà de
  * `DELAI_SCAN_MS` le travailleur est arrêté et le calcul rendu « trop long » : la Planche ne reste jamais figée.
+ *
+ * Compute Engine, lot B3-b (ADR-COMPUTE-01, suite du pilote B3) : le cycle du travailleur (création, délai, annulation,
+ * erreur, exécution directe sans Worker) est celui de l'hôte commun `lib/calcul/hote-worker.ts`, comme pour la réduction
+ * du maillage. Un hôte par calcul, arrêté à l'issue : chaque calcul a son propre travailleur, rendu à la fin. Contrat
+ * inchangé pour la Planche (essais de caractérisation `hors-fil-b3b.test.ts`).
  */
 import { detecterMursScan, type ImageGrise, type PixelFond, type PropositionScan, type ReglagesScan } from "@parcours/sandbox-planche-model";
-import type { DemandeScan, ReponseScan } from "./murs-scan.worker";
+import { HoteWorker } from "../../../lib/calcul/hote-worker";
+import { executerDirectement } from "../../../lib/calcul/protocole-worker";
+import { NATURE_SCAN, TRAITEMENTS_SCAN, type DemandeScan, type ReponseScan } from "./murs-scan-traitements";
+import { issueDepuisErreur } from "./reduction-hors-fil";
 
 /** Même borne que les autres calculs hors du fil principal de la suite C1 (« au plus 5 s »). */
 export const DELAI_SCAN_MS = 5000;
@@ -46,28 +54,20 @@ export async function imageGriseDuFond(source: string, largeurPx: number, hauteu
 }
 
 export function calculerMursScan(image: ImageGrise, echelle: number, reglages: ReglagesScan): CalculScan {
-  if (typeof Worker === "undefined") {
-    const t0 = performance.now();
-    const resultat = detecterMursScan(image, echelle, reglages);
-    return { issue: Promise.resolve({ genre: "fini", resultat, ms: Math.round(performance.now() - t0) }), annuler: () => {} };
-  }
-  const w = new Worker(new URL("./murs-scan.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-murs-scan" });
-  let finir: (x: IssueScan | null) => void = () => {};
-  const issue = new Promise<IssueScan | null>((r) => (finir = r));
-  let fini = false;
-  const clore = (x: IssueScan | null) => {
-    if (fini) return;
-    fini = true;
-    clearTimeout(minuterie);
-    w.terminate();
-    finir(x);
-  };
-  const minuterie = setTimeout(() => clore({ genre: "trop-long" }), DELAI_SCAN_MS);
-  w.onmessage = (e: MessageEvent<ReponseScan>) => clore({ genre: "fini", resultat: e.data.resultat, ms: e.data.ms });
-  w.onerror = (e) => clore({ genre: "erreur", message: e instanceof ErrorEvent ? e.message : String(e) });
-  // L'image est copiée (elle reste lisible ici pour une nouvelle détection).
-  w.postMessage({ image, echelle, reglages } satisfies DemandeScan);
-  return { issue, annuler: () => clore(null) };
+  const hote = new HoteWorker({
+    creer: () => new Worker(new URL("./murs-scan.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-murs-scan" }),
+    delaiMs: DELAI_SCAN_MS,
+    // Sans Worker (essais, navigateur ancien) : la même détection, directement, comme avant. Avec Worker, jamais de repli
+    // silencieux sur le fil principal (revue de Dot sur #756) : un travailleur qui ne se construit pas rend une erreur.
+    ...(typeof Worker === "undefined" ? { direct: executerDirectement(TRAITEMENTS_SCAN) } : {}),
+  });
+  const arret = new AbortController();
+  // L'image est copiée (elle reste lisible ici pour une nouvelle détection) : l'hôte ne transfère jamais une charge.
+  const demande: DemandeScan = { image, echelle, reglages };
+  const issue = hote.demander<ReponseScan>(NATURE_SCAN, demande, { signal: arret.signal })
+    .then((r): IssueScan => ({ genre: "fini", resultat: r.resultat, ms: r.ms }), (e): IssueScan | null => issueDepuisErreur(e) as Exclude<IssueScan, { readonly genre: "fini" }> | null)
+    .finally(() => hote.arreter());
+  return { issue, annuler: () => arret.abort() };
 }
 
 export type { PixelFond, PropositionScan };

@@ -280,6 +280,8 @@ await mesurer("nouvelle vue en plan → aperçu généré", async () => {
 });
 const apercuPlan = await page.locator('[data-detail="vue"] .docs-svg').innerHTML();
 check("plan du niveau : murs coupés en poché, cote « à réparer » signalée dans le dessin, convention des portes non requise (aucune porte)", /fill="#404040"/.test(apercuPlan) && /à réparer/.test(apercuPlan));
+// Sections pliées à l'ouverture, avec leur résumé ; dépliées, elles le restent d'une vue à l'autre.
+for (const s of ["reglages", "annotations"]) await page.locator(`[data-section-docs="${s}"] > summary`).click();
 await page.locator('[data-detail="vue"] .docs-reglages select').first().selectOption("100");
 await page.locator('[data-detail="vue"] .docs-reglages button[type="submit"]').click();
 await enregistre();

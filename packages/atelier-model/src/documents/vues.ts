@@ -8,6 +8,7 @@
  * et même empreinte (reproductibilité). Rien n'est inventé : une hauteur absente ne produit aucun volume, un sens
  * d'ouverture de porte non renseigné est dessiné selon la convention de l'Atelier et signalé ; renseigné, il est suivi (D-037).
  */
+import { accord } from "../accord.js";
 import { pointsPolyligne, aireNette, centroide, facesMur, hoteOuverture, longueurAxeMur, normalise, perp, pointsArc, pointsEllipse, pointsSpline, sub, type Vec } from "../geometrie.js";
 import type { Definition, ModeleAtelier, Niveau, Occurrence, OccurrenceQuelconque } from "../modele.js";
 import { niveauxOrdonnes } from "../modele.js";
@@ -15,7 +16,6 @@ import { bandesDegrade, lignesHachure, motifHachure, pointsHachure } from "../ha
 import { architectureBloc, contenuPlace, contoursArchitecture } from "../blocs-places.js";
 import { etendueMur, geometrieToiture, maillageObjet, type Maillage } from "../projection/maillage.js";
 import { traitsMenuiseriePlan } from "../menuiserie.js";
-import { polygoneMurRaccorde } from "../raccords.js";
 import { battantPorte, symbolePorte } from "../ouvrants.js";
 import { separationsCouches } from "../compositions.js";
 import { espacesTraversant } from "../espaces-volume.js";
@@ -31,7 +31,7 @@ import { texteCotation, texteEtiquette, tracerAnnotation } from "../annotations-
 import { designationReseau } from "../ontologies/mep/sections.js";
 import { longueurSegment } from "../ontologies/mep/geometrie.js";
 import { coupeNuage } from "../echanges/nuage.js";
-import { accord } from "../accord.js";
+import { polygoneMurRaccorde } from "../raccords.js";
 
 export type TypeVue = "plan" | "coupe" | "facade" | "masse" | "detail" | "axonometrie" | "isometrique";
 export const TYPES_VUE: readonly TypeVue[] = ["plan", "coupe", "facade", "masse", "detail", "axonometrie", "isometrique"];

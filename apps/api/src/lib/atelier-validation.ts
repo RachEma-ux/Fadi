@@ -6,7 +6,7 @@
  */
 import { and, eq, gt, inArray, ne } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { etapesLot, clesReservation, CONTRAT_COMMANDES, ErreurCommande, identifiantsCibles, type Commande, type Effets, type Enveloppe, type ModeleAtelier } from "@parcours/atelier-model";
+import { etapesLot, clesReservation, CONTRAT_COMMANDES, ErreurCommande, identifiantsCibles, type Commande, type Effets, type Enveloppe, type ModeleAtelier, type ResultatLot } from "@parcours/atelier-model";
 import type { db } from "../db/client.js";
 import { atelierCommands, atelierLocks, projects, users, type JournalKind } from "../db/schema.js";
 import { EVENEMENT_COMMANDE_VALIDEE, enregistrerEvenement } from "./atelier-events.js";
@@ -78,8 +78,18 @@ export class EchecLot extends Error {
   }
 }
 
+/** Lot appliqué en mémoire avant de prendre le verrou, sur la révision de son enveloppe (`preparerLots`). */
+export interface LotPret {
+  readonly enveloppe: Enveloppe;
+  readonly avant: ModeleAtelier;
+  readonly resultat: ResultatLot;
+}
+
+/** Le projet a changé depuis la préparation des lots : ils sont à refaire sur sa révision courante. */
+export class RevisionDepassee extends EchecLot {}
+
 /** Valide un lot dans la transaction de l'appelant, qui a déjà verrouillé la ligne du projet. */
-export async function validerDansTransaction(tx: Tx, projectId: string, auteurId: string, enveloppe: Enveloppe, kind: JournalKind, inverseOf: string | null, label: string): Promise<ResultatValidation> {
+export async function validerDansTransaction(tx: Tx, projectId: string, auteurId: string, enveloppe: Enveloppe, kind: JournalKind, inverseOf: string | null, label: string, pret?: LotPret): Promise<ResultatValidation> {
   return orchestrerCommandesDansTransaction<ResultatValidation>(tx, { kind: "atelier", projectId }, {
     prepare: async (transaction) => { await lockProject(transaction, projectId); },
     replay: async (transaction) => {
@@ -90,17 +100,25 @@ export async function validerDansTransaction(tx: Tx, projectId: string, auteurId
       const refus = await controlerCheminEcriture(transaction, scope);
       if (refus) throw new EchecLot({ status: 409, revision: -1, reponse: { erreur: "chemin_ecriture", ...refus } });
     },
-    execute: (transaction) => appliquerAtelierDansTransaction(transaction, projectId, auteurId, enveloppe, kind, inverseOf, label),
+    execute: (transaction) => appliquerAtelierDansTransaction(transaction, projectId, auteurId, enveloppe, kind, inverseOf, label, pret),
   });
 }
 
 /** Seul un compte qui modifie le projet écrit dans l'Atelier : il a toujours l'export au moment de l'écriture. */
 const AVEC_EXPORT = { role: "editeur", canExport: true } as const;
+/** Refus d'une commande par son réducteur, dans la forme de la réponse. */
+const echecCommande = (err: ErreurCommande, baseRevision: number, revisionCourante: number) => new EchecLot({
+  status: err.code === "precondition" ? 409 : 400,
+  revision: revisionCourante,
+  reponse: err.code === "precondition" ? { erreur: "conflit", motif: "precondition", baseRevision, revisionCourante, conflits: [{ chemin: err.chemin, motif: err.message }] } : { erreur: "invalide", details: [{ chemin: err.chemin, message: err.message }] },
+});
 
 /** Handler Atelier historique : réducteurs, journal, outbox et réponses conservés. */
-async function appliquerAtelierDansTransaction(tx: Tx, projectId: string, auteurId: string, enveloppe: Enveloppe, kind: JournalKind, inverseOf: string | null, label: string): Promise<ResultatValidation> {
+async function appliquerAtelierDansTransaction(tx: Tx, projectId: string, auteurId: string, enveloppe: Enveloppe, kind: JournalKind, inverseOf: string | null, label: string, pret?: LotPret): Promise<ResultatValidation> {
   const courant = (await tx.select({ modelRevision: projects.modelRevision }).from(projects).where(eq(projects.id, projectId)).limit(1))[0]!;
-  const charge = (await chargerModele(tx, projectId)) ?? (await creerModeleVide(tx, projectId, `fadi-${projectId}`));
+  // Un lot préparé vaut pour sa révision seulement : une écriture survenue depuis le rend caduc.
+  if (pret && enveloppe.baseRevision !== courant.modelRevision) throw new RevisionDepassee({ reponse: { erreur: "conflit", motif: "revision", baseRevision: enveloppe.baseRevision, revisionCourante: courant.modelRevision, conflits: [], message: "Ce projet est modifié en ce moment par une autre écriture. Rien n'a été posé : relancez l'import dans un instant." }, status: 409, revision: courant.modelRevision });
+  const charge = pret ? { etat: pret.avant } : (await chargerModele(tx, projectId)) ?? (await creerModeleVide(tx, projectId, `fadi-${projectId}`));
   if (enveloppe.baseRevision !== courant.modelRevision) {
     const conflits = await conflitsDepuis(tx, projectId, enveloppe.baseRevision, identifiantsCibles(enveloppe), charge.etat);
     throw new EchecLot({ reponse: { erreur: "conflit", motif: "revision", baseRevision: enveloppe.baseRevision, revisionCourante: courant.modelRevision, conflits }, status: 409, revision: courant.modelRevision });
@@ -117,17 +135,11 @@ async function appliquerAtelierDansTransaction(tx: Tx, projectId: string, auteur
   }
   // Écran resté ouvert depuis que le droit d'export a été rendu : un texte encore masqué ne remplace pas la valeur rangée.
   if (kind === "commande") enveloppe = { ...enveloppe, commands: await garderCommandes(projectId, auteurId, AVEC_EXPORT, enveloppe.commands, charge.etat, "atelier-commands.ts", "modele") };
-  let resultat;
+  let resultat = pret?.resultat;
   try {
-    resultat = await parEtapes(etapesLot(charge.etat, enveloppe));
+    resultat ??= await parEtapes(etapesLot(charge.etat, enveloppe));
   } catch (err) {
-    if (err instanceof ErreurCommande) {
-      throw new EchecLot({
-        status: err.code === "precondition" ? 409 : 400,
-        revision: courant.modelRevision,
-        reponse: err.code === "precondition" ? { erreur: "conflit", motif: "precondition", baseRevision: enveloppe.baseRevision, revisionCourante: courant.modelRevision, conflits: [{ chemin: err.chemin, motif: err.message }] } : { erreur: "invalide", details: [{ chemin: err.chemin, message: err.message }] },
-      });
-    }
+    if (err instanceof ErreurCommande) throw echecCommande(err, enveloppe.baseRevision, courant.modelRevision);
     throw err;
   }
   // Verrous logiques fins (lot 7) : un objet ou un niveau réservé par un autre compte refuse le lot entier (423).
@@ -196,8 +208,40 @@ async function appliquerAtelierDansTransaction(tx: Tx, projectId: string, auteur
 export async function appliquerCommandesInternes(tx: Tx, projectId: string, auteurId: string, commandes: Commande[], label: string): Promise<ResultatValidation> {
   const courant = (await tx.select({ modelRevision: projects.modelRevision }).from(projects).where(eq(projects.id, projectId)).limit(1))[0];
   if (!courant) throw new Error(`projet introuvable : ${projectId}`);
-  const enveloppe: Enveloppe = { requestId: `serveur-${randomUUID()}`, baseRevision: courant.modelRevision, contract: CONTRAT_COMMANDES, label, commands: commandes };
+  const enveloppe = enveloppeInterne(courant.modelRevision, commandes, label);
   const r = await validerDansTransaction(tx, projectId, auteurId, enveloppe, "commande", null, label);
   if (r.status !== 200) throw new EchecLot(r);
   return r;
+}
+
+const enveloppeInterne = (baseRevision: number, commandes: Commande[], label: string): Enveloppe => ({ requestId: `serveur-${randomUUID()}`, baseRevision, contract: CONTRAT_COMMANDES, label, commands: commandes });
+
+/**
+ * Applique des lots en mémoire, l'un après l'autre, **sans verrou ni connexion** : le calcul d'un gros import peut durer
+ * sans retenir le projet. `ecrireLotsPrets` les enregistre ensuite, à condition que la révision n'ait pas bougé.
+ * `verifier` est appelé quand la main est rendue ; s'il lève, rien n'a été écrit.
+ */
+export async function preparerLots(etat: ModeleAtelier, revision: number, lots: readonly { readonly commands: Commande[]; readonly label: string }[], verifier?: () => void): Promise<LotPret[]> {
+  const prets: LotPret[] = [];
+  let avant = etat;
+  for (const [i, l] of lots.entries()) {
+    const enveloppe = enveloppeInterne(revision + i, l.commands, l.label);
+    try {
+      const resultat = await parEtapes(etapesLot(avant, enveloppe), undefined, verifier);
+      prets.push({ enveloppe, avant, resultat });
+      avant = resultat.etat;
+    } catch (err) {
+      if (err instanceof ErreurCommande) throw echecCommande(err, revision + i, revision + i);
+      throw err;
+    }
+  }
+  return prets;
+}
+
+/** Enregistre des lots préparés, dans la transaction de l'appelant (verrou du projet pris) : tous, ou aucun. */
+export async function ecrireLotsPrets(tx: Tx, projectId: string, auteurId: string, prets: readonly LotPret[]): Promise<ResultatValidation | null> {
+  await creerModeleVide(tx, projectId, `fadi-${projectId}`);
+  let dernier: ResultatValidation | null = null;
+  for (const p of prets) dernier = await validerDansTransaction(tx, projectId, auteurId, p.enveloppe, "commande", null, p.enveloppe.label, p);
+  return dernier;
 }

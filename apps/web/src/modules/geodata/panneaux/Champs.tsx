@@ -8,12 +8,13 @@
  * son repère est géographique (aucune conversion implicite) ; sinon la lecture au point se fait dans le repère de la couche.
  */
 import { capacitesRendu, type NiveauScientifique } from "@parcours/geodata-model";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiChamps, ErreurGeoData, type ChampRecu, type EchantillonRecu, type RecitRecu, type ResumeChampRecu, type ResumeRecitRecu } from "../client";
 import {
-  affichageChamp, animationPermise, indexPasPourInstant, bornesValeurs, etapeBornee, libelleEchantillon, LIBELLES_MOTIF_RECIT, LIBELLES_NIVEAU, lireCoordonnee, nombreAffiche, PORTEE_NIVEAU,
-  projetableSurCarte, type AffichageChamp,
+  animationPermise, indexPasPourInstant, bornesValeurs, etapeBornee, libelleEchantillon, LIBELLES_MOTIF_RECIT, LIBELLES_NIVEAU, lireCoordonnee, nombreAffiche, PORTEE_NIVEAU,
+  grilleTypeeDuPas, planAffichageChamp, projetableSurCarte, type AffichageChamp, type GrilleTypee,
 } from "../champs-ops";
+import { cleImageChamp, creerCalculImageChamp, MESSAGE_IMAGE_INDISPONIBLE, type CalculImageChamp } from "../champ-image-hors-fil";
 
 /** Libellé du bouton et du volet. */
 export const LIBELLE_CHAMPS = "Champs et récits";
@@ -52,6 +53,13 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
   /** Numéros des dernières demandes : une réponse tardive d'une sélection précédente est ignorée. */
   const demandeCouche = useRef(0);
   const demandeValeur = useRef(0);
+  /** Compute Engine, lot B8.1 : image du champ coloriée hors du fil principal (un travailleur par volet). */
+  const calculImage = useRef<CalculImageChamp | null>(null);
+  const [imageIndisponible, setImageIndisponible] = useState(false);
+  /** Bornes des valeurs de la couche ouverte (tous ses pas), calculées une fois par couche et non à chaque pas. */
+  const bornesCouche = useMemo(() => (ouvert ? bornesValeurs(ouvert.couche.pas) : null), [ouvert]);
+  /** Lot B8.1-c : grilles typées des pas de la couche ouverte, préparées une fois chacune, au premier affichage du pas. */
+  const grillesTypees = useMemo<(GrilleTypee | undefined)[]>(() => [], [ouvert]);
 
   useEffect(() => {
     Promise.all([apiChamps.champs(), apiChamps.recits()])
@@ -77,8 +85,22 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
 
   // Carte : la couche ouverte au pas choisi ; retirée à la fermeture du volet.
   // Un instant hors des pas n'affiche aucune grille (aucune interpolation d'image) ; la lecture au point l'interpole.
-  useEffect(() => { onAfficher(ouvert && instantHorsPas === null ? affichageChamp({ niveau: ouvert.niveau, crs: ouvert.crs, pas: ouvert.couche.pas }, pas) : null); }, [ouvert, pas, instantHorsPas, onAfficher]);
-  useEffect(() => () => onAfficher(null), [onAfficher]);
+  // L'image se calcule hors du fil principal ; la carte garde l'affichage précédent jusqu'à la nouvelle image (aucun clignement
+  // pendant l'animation). Une réponse pour un pas ou une couche déjà quittés n'est jamais affichée.
+  useEffect(() => {
+    const plan = ouvert && instantHorsPas === null ? planAffichageChamp({ niveau: ouvert.niveau, crs: ouvert.crs, pas: ouvert.couche.pas }, pas, bornesCouche) : null;
+    if (!ouvert || !plan || !plan.bornes) { setImageIndisponible(false); onAfficher(plan ? { coins: plan.coins, image: null } : null); return; }
+    calculImage.current ??= creerCalculImageChamp();
+    let actuelle = true;
+    const grille = (grillesTypees[pas] ??= grilleTypeeDuPas(plan.pas));
+    void calculImage.current.demander(cleImageChamp(ouvert, pas, plan.bornes), { grille, bornes: plan.bornes }).then((r) => {
+      if (!actuelle || r.genre === "ecartee") return;
+      setImageIndisponible(r.genre === "erreur");
+      onAfficher({ coins: plan.coins, image: r.genre === "image" ? r.image : null });
+    });
+    return () => { actuelle = false; };
+  }, [ouvert, pas, instantHorsPas, bornesCouche, grillesTypees, onAfficher]);
+  useEffect(() => () => { onAfficher(null); calculImage.current?.arreter(); calculImage.current = null; }, [onAfficher]);
 
   // Animation : E2 / E3 seulement, un pas par seconde.
   useEffect(() => {
@@ -115,7 +137,7 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
   if (champs === null || recits === null) return <p className="gd-discret" data-gd-champs-chargement>Lecture des champs…</p>;
 
   const capacites = ouvert ? capacitesRendu(ouvert.niveau) : null;
-  const bornes = ouvert && capacites?.legendeChiffree ? bornesValeurs(ouvert.couche.pas) : null;
+  const bornes = capacites?.legendeChiffree ? bornesCouche : null;
   const etapeCourante = recit?.recit.etapes[etape];
   const evaluationEtape = recit?.evaluation.etapes[etape];
 
@@ -136,6 +158,7 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
       <h3><span translate="no">{ouvert.id}</span> <span className="gd-discret">{`révision ${ouvert.revision}`}</span></h3>
       {!ouvert.courante && <p className="gd-discret" data-gd-champ-revision-remplacee>Révision remplacée depuis : affichée telle que citée par le récit, jamais remplacée par la révision courante.</p>}
       <p><Niveau niveau={ouvert.niveau} /> {PORTEE_NIVEAU[ouvert.niveau]}</p>
+      {imageIndisponible && <p className="gd-discret" role="status" data-gd-champ-image-indisponible>{MESSAGE_IMAGE_INDISPONIBLE}</p>}
       <dl className="gd-champ-preuve">
         <dt>Repère</dt><dd translate="no">{ouvert.crs}</dd>
         <dt>Unité</dt><dd translate="no">{ouvert.unite}</dd>

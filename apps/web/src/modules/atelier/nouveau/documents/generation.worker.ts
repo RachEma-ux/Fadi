@@ -1,22 +1,13 @@
 /// <reference lib="webworker" />
 /**
- * Génération des documents hors du fil principal : vues (plans, coupes, façades) et feuilles sont calculées ici par
- * le même code pur que sur le serveur, pour que l'interface reste réactive pendant une façade de grand modèle.
+ * Travailleur « Génération des documents » de l'Atelier : vues (plans, coupes, façades) et feuilles calculées hors du fil
+ * principal par le même code pur que sur le serveur, pour que l'interface reste réactive pendant une façade de grand
+ * modèle. Protocole commun des Workers (`lib/calcul`, ADR-COMPUTE-01 ; Compute Engine, lot B8.2c) : demande
+ * `{ id, nature, charge }`, une réponse valeur ou erreur.
  */
-import { composerFeuille, genererVue, type ModeleAtelier, type OptionsGeneration, type ParamsFeuille, type ParamsVue, type Projet } from "@parcours/atelier-model";
+import { brancher, type PorteeWorker } from "../../../../lib/calcul/protocole-worker";
+import { TRAITEMENTS_GENERATION } from "./generation-traitements";
 
-export type DemandeGeneration =
-  | { id: number; nature: "vue"; etat: ModeleAtelier; params: ParamsVue; definitionId: string; options: OptionsGeneration }
-  | { id: number; nature: "feuille"; etat: ModeleAtelier; params: ParamsFeuille; revision: number; projet: Projet; definitionId: string; options: OptionsGeneration };
+export type { DemandeFeuille, DemandeVue, ReponseFeuille, ReponseVue } from "./generation-traitements";
 
-const portee = self as unknown as DedicatedWorkerGlobalScope;
-
-portee.onmessage = (e: MessageEvent<DemandeGeneration>) => {
-  const d = e.data;
-  try {
-    const valeur = d.nature === "vue" ? genererVue(d.etat, d.params, d.definitionId, d.options) : composerFeuille(d.etat, d.params, d.revision, d.projet, d.definitionId, d.options);
-    portee.postMessage({ id: d.id, valeur });
-  } catch (err) {
-    portee.postMessage({ id: d.id, erreur: err instanceof Error ? err.message : String(err) });
-  }
-};
+brancher(self as unknown as PorteeWorker, TRAITEMENTS_GENERATION);

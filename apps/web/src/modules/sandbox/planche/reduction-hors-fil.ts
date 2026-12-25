@@ -9,6 +9,7 @@
  * Worker (essais) le calcul est direct ; un Worker qui ne se construit pas rend une erreur, comme avant B3.
  */
 import { facesRecalculVolume, type Contexte, type IssueRecalculVolume, type OptionsReduction, type ResultatApercuReduction, type TravailRecalculVolume } from "@parcours/sandbox-planche-model";
+import { messageCalcul } from "./message-calcul";
 import { ErreurHote, HoteWorker } from "../../../lib/calcul/hote-worker";
 import { executerDirectement } from "../../../lib/calcul/protocole-worker";
 import { NATURE_REDUCTION, TRAITEMENTS_REDUCTION, type DemandeReduction, type ReponseReduction } from "./reduction-traitements";
@@ -29,7 +30,7 @@ export interface CalculReduction {
 export function issueDepuisErreur(e: unknown): IssueReduction | null {
   if (e instanceof ErreurHote && (e.code === "annulee" || e.code === "remplacee")) return null;
   if (e instanceof ErreurHote && e.code === "delai") return { genre: "trop-long" };
-  return { genre: "erreur", message: e instanceof Error ? e.message : String(e) };
+  return { genre: "erreur", message: messageCalcul(e) };
 }
 
 /** Environnement du calcul (injecté par les essais) : Worker disponible, et sa fabrique. */
