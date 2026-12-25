@@ -52,7 +52,7 @@ function Valeur({ v, decimales }: { v: ValeurEvaluee; decimales: number | null }
 const CATEGORIE_DE_LIBELLE = new Map<string, string>([...Object.entries(LIBELLES_MILIEU), ...Object.entries(LIBELLES_SEXE)].map(([k, v]) => [v, k]));
 const COULEURS = ["var(--gd-serie-1)", "var(--gd-serie-2)", "var(--gd-serie-3)", "var(--gd-serie-4)", "var(--gd-serie-5)", "var(--gd-serie-6)"];
 
-export function GraphiqueSvg({ type, titre, colonnes, lignes, decimales, formaterValeur, largeurSvg = 560, libelleAbsent = "n. d.", libellesDonnees = false }: {
+export function GraphiqueSvg({ type, titre, colonnes, lignes, decimales, formaterValeur, largeurSvg = 560, libelleAbsent = "Non évaluée", libellesDonnees = false }: {
   type: Graphique;
   titre: string;
   colonnes: readonly string[];
@@ -117,6 +117,11 @@ export function GraphiqueSvg({ type, titre, colonnes, lignes, decimales, formate
   const y = (v: number) => mh + hauteur - (v / max) * hauteur;
   // Graduation du milieu : entière quand toutes les valeurs le sont (jamais « 224 342,5 » personnes).
   const entieres = presentes.every((v) => Number.isInteger(v));
+  // « Non évaluée » s'écrit debout quand la place de la barre est trop étroite : il ne recouvre jamais la barre voisine.
+  const absence = (cle: string, x: number, place: number) => {
+    const debout = (libelleAbsent.length + 3) * 6 > place, px = debout ? x + 4 : x, py = y(0) - 4;
+    return <text key={cle} x={px} y={py} textAnchor={debout ? "start" : "middle"} {...(debout ? { transform: `rotate(-90 ${px} ${py})` } : {})} className="gd-txt gd-txt-nd">{libelleAbsent}</text>;
+  };
   const graduations = [0, entieres ? Math.round(max / 2) : max / 2, max];
   return (
     <figure className="gd-graphique" data-gd-graphique={type}>
@@ -129,7 +134,7 @@ export function GraphiqueSvg({ type, titre, colonnes, lignes, decimales, formate
         {type === "barres" && lignes.map((li, i) => series.map((s, k) => {
           const v = li.valeurs[s] ?? null;
           const lb = (pas * 0.78) / series.length, x = ml + pas * i + pas * 0.11 + k * lb;
-          if (v === null) return <text key={`${i}-${s}`} x={x + lb / 2} y={y(0) - 4} textAnchor="middle" className="gd-txt gd-txt-nd">{libelleAbsent}</text>;
+          if (v === null) return absence(`${i}-${s}`, x + lb / 2, lb);
           return <rect key={`${i}-${s}`} x={x} y={y(v)} width={Math.max(1, lb - 2)} height={Math.max(0, y(0) - y(v))} fill={couleur(s, i)}><title {...texteDonnee}>{`${li.libelle} — ${colonnes[s]} : ${etiquette(v)}`}</title></rect>;
         }))}
         {type === "courbe" && (() => {
@@ -138,7 +143,7 @@ export function GraphiqueSvg({ type, titre, colonnes, lignes, decimales, formate
           pts.forEach((p, i) => { const q = pts[i - 1]; if (p.v !== null && q && q.v !== null) segments.push(`M${q.x},${y(q.v)}L${p.x},${y(p.v)}`); });
           return <g>
             <path d={segments.join("")} stroke={COULEURS[0]} strokeWidth={2} fill="none" />
-            {pts.map((p) => (p.v === null ? <text key={p.libelle} x={p.x} y={y(0) - 4} textAnchor="middle" className="gd-txt gd-txt-nd">{libelleAbsent}</text> : <circle key={p.libelle} cx={p.x} cy={y(p.v)} r={4} fill={COULEURS[0]}><title {...texteDonnee}>{`${p.libelle} — ${colonnes[0]} : ${etiquette(p.v)}`}</title></circle>))}
+            {pts.map((p) => (p.v === null ? absence(p.libelle, p.x, pas) : <circle key={p.libelle} cx={p.x} cy={y(p.v)} r={4} fill={COULEURS[0]}><title {...texteDonnee}>{`${p.libelle} — ${colonnes[0]} : ${etiquette(p.v)}`}</title></circle>))}
           </g>;
         })()}
         <line x1={ml} x2={l - 10} y1={y(0)} y2={y(0)} className="gd-axe" />

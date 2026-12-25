@@ -18,6 +18,8 @@ export function BlocSource({ choix, domainesMetier = [], filtres, modifier, pret
 }) {
   const [actif, setActif] = useState<AxeSource | null>(null);
   const [recherches, setRecherches] = useState<Record<AxeSource, string>>({ familles: "", natures: "", fournisseurs: "" });
+  // Une fois ouverte, la section des domaines métier le reste, même quand le dernier choix est retiré.
+  const [metierOuvert, setMetierOuvert] = useState(false);
   const boutons = useRef<Partial<Record<AxeSource, HTMLButtonElement | null>>>({});
   const options = actif ? choix[actif] : [];
   const recherche = actif ? normaliserRechercheSource(recherches[actif]) : "";
@@ -83,7 +85,7 @@ export function BlocSource({ choix, domainesMetier = [], filtres, modifier, pret
       {!trouve.length && !metierTrouve.length && <p>Aucun choix à afficher.</p>}
       {trouve.length > 0 && <ListeAxes axe={actif} choix={trouve} valeurs={filtres[actif]}
         indisponible={!pret && actif === "natures"} basculer={(code) => modifier(basculerFiltreSource(filtres, actif, code))} />}
-      {metierTrouve.length > 0 && <details open={recherche || metierActifs ? true : undefined} data-gd-source-domaines-metier>
+      {metierTrouve.length > 0 && <details open={recherche || metierActifs || metierOuvert ? true : undefined} onToggle={(e) => setMetierOuvert(e.currentTarget.open)} data-gd-source-domaines-metier>
         <SommairePliable titre="Domaines métier" resume={<span translate="no">{metierActifs ? `${metierActifs} / ${domainesMetier.length}` : domainesMetier.length}</span>} />
         <p className="gd-discret">Les choix s’ajoutent : une source est gardée si elle répond à l’un ou l’autre, famille ou domaine métier.</p>
         <ul>{metierTrouve.map((option) => <li key={option.code}><OptionAxe option={option} valeurs={filtres.familles} indisponible={false}

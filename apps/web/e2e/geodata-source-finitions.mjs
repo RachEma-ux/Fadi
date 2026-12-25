@@ -61,6 +61,10 @@ try {
         await new Promise((r) => { liberer = r; });
         return route.fulfill({ json: { revision: 5, retenues: [] } });
       }
+      if (chemin === "registre-sources" && url.search === "?sous-famille=B01.01") {
+        const { registre } = reponses["registre-sources"];
+        return route.fulfill({ json: { registre: { ...registre, sources: registre.sources.filter((s) => s.taxonomie.includes("B01.01")) } } });
+      }
       if (req.method() === "GET" && Object.hasOwn(reponses, cle)) return route.fulfill({ json: reponses[cle] });
       erreurs.push(`Appel inattendu ${req.method()} ${cle}`);
       return route.fulfill({ status: 404, json: {} });
@@ -112,6 +116,15 @@ try {
         const [liste, section] = await Promise.all([sections.first().locator("select").first(), sections.first()].map((l) => l.boundingBox()));
         assert.ok(liste.width >= section.width - 2, `Liste des sous-familles coupée : ${liste.width} px sur ${section.width}`);
       }
+      if (vue === "registre") {
+        // La sous-famille choisie vaut pour toutes les données montrées, puis s'efface avec la section.
+        const cellules = panneau.locator("[data-gd-dispo-sous-famille]"), avant = await cellules.count();
+        await sections.first().locator("select").first().selectOption("B01.01");
+        await page.waitForFunction(() => [...document.querySelectorAll("[data-gd-dispo-sous-famille]")].every((c) => c.dataset.gdDispoSousFamille === "B01.01"));
+        assert.ok(await cellules.count() <= 1, "La matrice garde d'autres sous-familles");
+        await sections.first().locator("select").first().selectOption("");
+        await page.waitForFunction((n) => document.querySelectorAll("[data-gd-dispo-sous-famille]").length === n, avant);
+      }
       if (vue === "registre") await capture("2-registre", panneau.locator('summary[data-gd-source-mode="registre"]'));
       await sansDebordement(vue);
     }
@@ -135,6 +148,13 @@ try {
     assert.equal(...await option("M01").evaluate((b) => [getComputedStyle(b.querySelector("small")).color, getComputedStyle(b).color]), "Détail illisible sur le choix pressé");
     await capture("3-domaines-metier", metier);
     await sansDebordement("Domaines métier");
+    // Retirer le dernier choix laisse la section ouverte, et le focus sur l'option.
+    await option("M01").focus(); await page.keyboard.press("Enter");
+    await compte(2);
+    assert.equal(await metier.evaluate((d) => d.open), true, "Domaines métier refermés au retrait du dernier choix");
+    assert.equal(await option("M01").evaluate((b) => b === document.activeElement), true, "Focus perdu au retrait");
+    await option("M01").click();
+    await compte(1);
     await option("A01.01").click();
     await compte(2);
     assert.deepEqual([...selections.at(-1)].sort(), ["A01.01", "M01"], "Les choix ne s'ajoutent pas");
@@ -158,6 +178,24 @@ try {
     if (m.avis) assert.ok((await avis.innerText()).startsWith(m.avis));
     await capture("5-relue", avis);
     await sansDebordement("Avis de relecture");
+    // 5. Valeur absente dans les graphiques du tableau de bord et de la fiche : « Non évaluée », sans recouvrir une barre.
+    await page.goto(base);
+    await page.addStyleTag({ content: ressource(".css") });
+    await page.addScriptTag({ content: ressource(".js") });
+    await page.evaluate(() => window.monterGraphiques());
+    await page.locator(".gd-pyramide svg").waitFor();
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+    const absences = await page.locator("svg .gd-txt-nd").evaluateAll((t) => t.map((x) => x.textContent));
+    assert.equal(absences.length, 9);
+    assert.ok(absences.every((x) => x === (lang === "fr" ? "Non évaluée" : "Not evaluated")), absences.join(" | "));
+    const recouvre = await page.locator("svg").evaluateAll((svgs) => svgs.flatMap((svg, i) => {
+      const boite = svg.getBoundingClientRect(), r = (e) => e.getBoundingClientRect();
+      const croise = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      const textes = [...svg.querySelectorAll(".gd-txt-nd")], autres = [...svg.querySelectorAll("rect, text")];
+      return textes.flatMap((t) => (r(t).left < boite.left - 1 || r(t).right > boite.right + 1 || autres.some((a) => a !== t && croise(r(t), r(a))) ? [`${i} : ${r(t).left},${r(t).top}`] : []));
+    }));
+    assert.deepEqual(recouvre, [], "« Non évaluée » recouvre une barre ou sort du graphique");
+    await page.screenshot({ path: join(sortie, `6-absences-${lang}-${largeur}.png`), animations: "disabled" });
     assert.deepEqual(erreurs, []);
     console.log(`OK finitions de Source, ${lang}, ${largeur} px`);
     await contexte.close();

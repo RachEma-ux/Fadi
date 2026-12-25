@@ -386,7 +386,7 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
     ...(natif?.familles ?? []).filter((f) => f.domaine === d.code).flatMap((f) => {
       const enfants = (natif?.sousFamilles ?? []).filter((x) => x.famille === f.code);
       return [
-        { code: f.code, libelle: f.code + " — " + f.nom, pastille: f.code + " " + f.nom, externe: true, profondeur: 1, detail: <>{enfants.length} <span>{enfants.length === 1 ? "sous-famille" : "sous-familles"}</span></> },
+        { code: f.code, libelle: f.code + " — " + f.nom, pastille: f.code + " " + f.nom, externe: true, profondeur: 1, detail: <span>{accord(enfants.length, "sous-famille", "sous-familles")}</span> },
         ...enfants.map((x) => ({ code: x.code, libelle: x.code + " — " + x.nom, pastille: x.code + " " + x.nom, externe: true, profondeur: 2 })),
       ];
     }),
@@ -394,7 +394,7 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
   // Domaines métier de la génération lue ; un domaine choisi vaut ses sous-familles rattachées.
   const domainesMetier = axesLus?.metier.regroupements ? axesLus.metier.domaines : [];
   const choixMetier: ChoixAxe[] = domainesMetier.map((d) => ({ code: d.code, libelle: d.nom + " (" + d.code + ")", pastille: d.nom, externe: true,
-    detail: <>{d.rattachements.length} <span>{d.rattachements.length === 1 ? "sous-famille" : "sous-familles"}</span></> }));
+    detail: <span>{accord(d.rattachements.length, "sous-famille", "sous-familles")}</span> }));
   const famillesDepliees = filtresAxes.familles.flatMap((code) => domainesMetier.find((d) => d.code === code)?.rattachements.map((r) => r.sousFamille) ?? [code]);
   const choixNatures: ChoixAxe[] = axesLus?.natures.regroupements ? axesLus.natures.natures.map((n) => ({
     code: n.code ?? "inconnue", libelle: n.libelle ?? "Nature inconnue",
@@ -503,7 +503,7 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
       {!courant && modeNatif && filtresAxes.natures.length > 0 && <p>Effacez le filtre de nature pour consulter le registre natif.</p>}
       {!courant && modeNatif && filtresAxes.familles.some((code) => /^M[0-9]{2}$/.test(code)) && <p>Retirez le filtre par domaine métier pour consulter le registre natif.</p>}
       {compteurs && <p role="status" className="gd-source-synthese-selection" data-gd-source-selection-compteurs>
-        {compteurs.references} <span>{compteurs.references === 1 ? "référence" : "références"}</span> · {compteurs.libellesProducteursDeclares} <span>{compteurs.libellesProducteursDeclares === 1 ? "fournisseur" : "fournisseurs"}</span> · {compteurs.sousFamilles} <span>{compteurs.sousFamilles === 1 ? "sous-famille" : "sous-familles"}</span> — <span>résultats non qualifiés</span>
+        <span>{accord(compteurs.references, "référence", "références")}</span> · <span>{accord(compteurs.libellesProducteursDeclares, "fournisseur", "fournisseurs")}</span> · <span>{accord(compteurs.sousFamilles, "sous-famille", "sous-familles")}</span> — <span>résultats non qualifiés</span>
       </p>}
       {courant?.selection.motifs.includes("opposabilite_non_attestee") && <p>Opposabilité non attestée.</p>}
       {courant?.selection.metier.statut === null && <p>Matrice métier non disponible. La taxonomie du registre reste consultable.</p>}
@@ -545,13 +545,13 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
           if (origine instanceof HTMLButtonElement) boutonOrigine.current = origine;
         }} />
       <Disponibilite lecture={lecture} onEmprises={onEmprises} visible
-        domaine={domaine} famille={famille} sous="" sources={sourcesFiltrees} restriction={restrictionAxes} rechercheTaxonomie={preuve ? "" : texte} projections={projections}
+        domaine={domaine} famille={famille} sous={sous} sources={sourcesFiltrees} restriction={restrictionAxes} rechercheTaxonomie={preuve ? "" : texte} projections={projections}
         relancerProjections={() => setTentativeProjections((n) => n + 1)}
         erreurProjections={projectionsRecues === "erreur"} regroupement={regroupement} nature={nature} onOuvrir={ouvrir} />
     </div>
     <div className="gd-source-vues" role="group" aria-label="Autres vues de la qualification">
     <SectionVue vue="registre" ouverte={mode} basculer={basculerVue} titre="Registre des sources"
-      resume={registre ? <>{registre.total} <span>{registre.total === 1 ? "Référence" : "Références"}</span></> : etat === "erreur" ? "Erreur de chargement" : "Non chargé"}>
+      resume={registre ? accord(registre.total, "référence", "références") : etat === "erreur" ? "Erreur de chargement" : "Non chargé"}>
       {registre && <div className="gd-source-filtres"><label>Sous-famille<select value={sous} onChange={(e) => setSous(e.target.value)}><option value="">Toutes les sous-familles</option>{sousFamilles.map((s) => <option key={s.code} value={s.code} translate="no">{s.code} — {s.nom}</option>)}</select></label></div>}
       {source && <button ref={boutonRetour} type="button" onClick={revenirAuxResultats}>Revenir aux résultats</button>}
       {source && !referenceCible && <p role="status">Chargement du registre…</p>}
@@ -566,7 +566,7 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
       </div>}
       {etat === "pret" && registre && <>
         {!source && attenteAxes && <p role="status">Chargement de la sélection…</p>}
-        {!source && !attenteAxes && <p role="status" data-gd-source-compte><strong>{sourcesRegistre.length} / {registre.total}</strong> <span>{registre.total === 1 ? "Référence" : "Références"}</span></p>}
+        {!source && !attenteAxes && <p role="status" data-gd-source-compte><strong>{sourcesRegistre.length} / {registre.total}</strong> <span>{registre.total > 1 ? "Références" : "Référence"}</span></p>}
         {!source && !attenteAxes && !sourcesRegistre.length && <p>{filtresActifs ? "Aucune source ne correspond aux filtres." : "Aucune source dans le registre."}</p>}
         {(source ? referenceCible?.source ? [referenceCible.source] : [] : attenteAxes ? [] : sourcesRegistre).map((s) => {
           const diag = diagnostics[cleDiagnostic(s.id)];
@@ -619,7 +619,7 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
       </>}
     </SectionVue>
     <SectionVue vue="publie" ouverte={mode} basculer={basculerVue} titre="Couches publiées"
-      resume={erreurCatalogue ? "Catalogue indisponible" : couches ? <>{couches.length} <span>{couches.length === 1 ? "couche" : "couches"}</span></> : "Chargement du catalogue…"}>
+      resume={erreurCatalogue ? "Catalogue indisponible" : couches ? accord(couches.length, "couche", "couches") : "Chargement du catalogue…"}>
       <div className="gd-source-filtres"><label>Rechercher une source<input type="search" value={qPublie} maxLength={120} onChange={(e) => setQPublie(e.target.value)} data-gd-source-recherche-publiees /></label></div>
       {publication && <button ref={boutonRetour} type="button" onClick={revenirAuxResultats}>Revenir aux résultats</button>}
       <label>Famille<select aria-label="Famille" value={famillePubliee} onChange={(e) => setFamillePubliee(e.target.value)}>

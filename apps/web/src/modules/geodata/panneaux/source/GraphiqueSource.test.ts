@@ -2,6 +2,7 @@ import type { TableauGraphiable } from "@parcours/geodata-model";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { GraphiqueSvg } from "../TableauDeBord";
 import { PyramideSvg, VentilationAvecGraphique } from "../GraphiqueFiche";
 
 function ventilationSvg(t: TableauGraphiable): string {
@@ -29,6 +30,19 @@ describe("SVG natifs de la fiche territoriale, hors panneau Source", () => {
     };
     expect(ventilationSvg(t)).toMatchSnapshot();
   });
+});
+
+it.each(["barres", "barres-horizontales", "courbe"] as const)("tableau de bord, %s : une valeur absente s'écrit « Non évaluée », jamais « n. d. » ni zéro", (type) => {
+  const rendu = renderToStaticMarkup(createElement(GraphiqueSvg, { type, titre: "Témoin", colonnes: ["A"], decimales: 0, lignes: [{ libelle: "Un", valeurs: [3] }, { libelle: "Deux", valeurs: [null] }] }));
+  expect(rendu.match(/class="gd-txt gd-txt-nd">Non évaluée</g)).toHaveLength(1);
+  expect(rendu).not.toContain("n. d.");
+});
+
+it("place étroite : « Non évaluée » s'écrit debout, à plat sinon", () => {
+  const rendre = (n: number) => renderToStaticMarkup(createElement(GraphiqueSvg, { type: "barres", titre: "Témoin", largeurSvg: 340, colonnes: Array.from({ length: n }, (_, i) => `S${i}`), decimales: 0,
+    lignes: [{ libelle: "Un", valeurs: Array.from({ length: n }, (_, i) => (i ? 3 : null)) }] }));
+  expect(rendre(4)).toMatch(/transform="rotate\(-90 [^"]+" class="gd-txt gd-txt-nd"/);
+  expect(rendre(2)).not.toContain("rotate(-90");
 });
 
 it("centre la pyramide native sur la largeur fournie par Source", () => {

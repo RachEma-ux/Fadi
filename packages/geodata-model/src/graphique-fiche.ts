@@ -5,7 +5,7 @@
  *
  * Interface ≠ base de données (D-GD-29) : aucune valeur ni aucun libellé de modalité n'est écrit ici ; la forme se lit
  * dans la structure du tableau (colonnes présentes, libellés des modalités reçus de la base). Une cellule absente reste
- * absente (« n. d. » dans le graphique), jamais zéro.
+ * absente (« Non évaluée » dans le graphique), jamais zéro.
  */
 import { MILIEUX, type Milieu, type Sexe } from "./dimensions.js";
 

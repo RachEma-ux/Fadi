@@ -1,4 +1,12 @@
 {
+"0 référence": "0 references",
+"1 référence": "1 reference",
+"0 sous-famille": "0 subfamilies",
+"1 sous-famille": "1 subfamily",
+"{0} sous-familles": "{0} subfamilies",
+"0 fournisseur": "0 suppliers",
+"1 fournisseur": "1 supplier",
+"{0} fournisseurs": "{0} suppliers",
 "{0} attributs non primitifs ou en surnombre ignorés.": "{0} non-primitive or excess attributes ignored.",
 "1 attribut non primitif ou en surnombre ignoré.": "1 non-primitive or excess attribute ignored.",
 "Requêtes de votre espace aujourd'hui : {0} (quota commun du fournisseur : {1} par jour, remis à zéro à minuit, heure suisse).": "Requests from your space today: {0} (shared provider quota: {1} per day, reset at midnight, Swiss time).",

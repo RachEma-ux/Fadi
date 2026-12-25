@@ -2,7 +2,7 @@
  * Vue graphique d'un tableau de ventilation de la fiche territoriale : pyramide des âges (tranches d'âge × Masculin /
  * Féminin) ou barres horizontales (sexe, état matrimonial…), avec un bouton « Tableau » pour revenir aux chiffres.
  * La forme est choisie par le modèle (`formeGraphiqueFiche`) d'après la structure du tableau reçu de la base ; une
- * valeur absente est écrite « n. d. », jamais tracée comme zéro.
+ * valeur absente est écrite « Non évaluée », jamais tracée comme zéro.
  */
 import { formaterNombre, formeGraphiqueFiche, LIBELLES_MILIEU, LIBELLES_SEXE, maximumColonnes, milieuxGraphique, type Milieu, type TableauGraphiable } from "@parcours/geodata-model";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -14,7 +14,7 @@ const texteValeur = (v: number) => formaterNombre(v) ?? "";
 const couleurCategorie = (c: string) => `var(--gd-cat-${c})`;
 
 /** Pyramide : hommes à gauche, femmes à droite, tranche la plus âgée en haut ; échelle commune aux deux côtés. */
-export function PyramideSvg({ titre, tranches, max, largeurSvg = 560, libelleAbsent = "n. d.", libellesDonnees = false, formaterValeur = texteValeur }: {
+export function PyramideSvg({ titre, tranches, max, largeurSvg = 560, libelleAbsent = "Non évaluée", libellesDonnees = false, formaterValeur = texteValeur }: {
   titre: string;
   tranches: readonly { libelle: string; masculin: number | null; feminin: number | null }[];
   max: number;
