@@ -71,7 +71,7 @@ try {
       r.fulfill({ json: { couches: [], suivant: null } }),
     );
     const catalogueRecette = {
-      reference: { catalogue: { id: "recette", revision: "1" }, attribution: "Attribution de recette" },
+      reference: { catalogue: { id: "recette", revision: "1" }, dateInstantane: "2024-01-01", geometrieAffichage: null, attribution: "Attribution de recette" },
       pays: [{ id: "XX", nom: "Pays de recette" }],
       fournisseurs: [{ id: "f1", nom: "Producteur de recette" }],
       notices: [{ id: "n1", paysId: "XX", fournisseurId: "f1", categories: ["bld", "geo"],

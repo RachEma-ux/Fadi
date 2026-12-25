@@ -21,7 +21,7 @@ const constats = [];
 const constater = (ou, quoi) => { constats.push(`${ou} · ${quoi}`); };
 
 const catalogue = {
-  reference: { catalogue: { id: "catalogue-essai", revision: "1" }, attribution: "Attribution d’essai" },
+  reference: { catalogue: { id: "catalogue-essai", revision: "1" }, dateInstantane: "2024-01-01", geometrieAffichage: null, attribution: "Attribution d’essai" },
   pays: [{ id: "XX", nom: "Contrée d’essai" }], fournisseurs: [{ id: "f1", nom: "Producteur d’essai" }],
   notices: [{ id: "n1", paysId: "XX", fournisseurId: "f1", categories: ["bld"], anneeDeclaree: 2024, derive: false, licenceDeclaree: null, lien: "https://example.invalid/notice" }],
 };
