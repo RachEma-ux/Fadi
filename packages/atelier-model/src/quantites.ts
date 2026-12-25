@@ -5,6 +5,8 @@
  * identifiant : deux appels sur le même état donnent la même sortie.
  */
 import { aire, aireNette, distance, intersectionSegments, longueurAxeMur, pointDansPolygone, projectionSurSegment, type Vec } from "./geometrie.js";
+import { modeleAMetrer, type BlocNonEvalue } from "./quantites-blocs.js";
+import { escalierEnVolume } from "./escaliers-volume.js";
 import type { ModeleAtelier } from "./modele.js";
 import { niveauxOrdonnes, objetsDeClasse } from "./modele.js";
 import { espacesTraversant, etendueEspace, niveauxTraverses, type EspaceTraversant } from "./espaces-volume.js";
@@ -37,6 +39,8 @@ export interface QuantitesNiveau {
   toitures: { nombre: number; aire: number };
   poteaux: number;
   escaliers: number;
+  /** Escaliers sans volume (référence de plan) : absents de la 3D, donc hors de `escaliers` (X-054) ; clé absente sans aucun. */
+  escaliersNonComptes?: number;
   solides: number;
   /** Solides exacts (P2-1) : nombre et volume annoncé par le noyau (m³, arrondi). */
   solidesExacts: { nombre: number; volume: number };
@@ -51,6 +55,8 @@ export interface QuantitesNiveau {
 
 export interface Quantites {
   niveaux: QuantitesNiveau[];
+  /** Blocs dont le contenu ne se compte pas, ou pas en entier : les totaux ne les contiennent pas ; clé absente sinon. */
+  blocsNonEvalues?: BlocNonEvalue[];
   totaux: { airePieces: number; murs: number; longueurMurs: number; portes: number; fenetres: number; ouvertures: number; dalles: number; aireDalles: number; poteaux: number; escaliers: number; pieces: number };
 }
 
@@ -167,7 +173,9 @@ function espacesDuNiveau(etat: ModeleAtelier, niveauId: string): Pick<QuantitesN
   return { ...(espaces.length ? { espaces } : {}), ...(traversants.length ? { traversants } : {}) };
 }
 
-export function quantites(etat: ModeleAtelier): Quantites {
+export function quantites(source: ModeleAtelier): Quantites {
+  // Murs, ouvertures, dalles, poteaux et solides placés par un bloc : un par occurrence, à son échelle (X-073).
+  const { modele: etat, nonEvalues } = modeleAMetrer(source);
   const niveaux: QuantitesNiveau[] = niveauxOrdonnes(etat).map((n) => {
     const pieces = objetsDeClasse(etat, "piece", n.id)
       .sort(parId)
@@ -198,6 +206,8 @@ export function quantites(etat: ModeleAtelier): Quantites {
     }
     const dalles = objetsDeClasse(etat, "dalle", n.id);
     const toitures = objetsDeClasse(etat, "toiture", n.id);
+    const escaliers = objetsDeClasse(etat, "escalier", n.id);
+    const construits = escaliers.filter(escalierEnVolume).length;
     return {
       niveauId: n.id,
       nom: n.nom,
@@ -232,7 +242,8 @@ export function quantites(etat: ModeleAtelier): Quantites {
       },
       toitures: { nombre: toitures.length, aire: arrondi(toitures.reduce((s, t) => s + aireNette(t.params.contour, t.params.trous), 0)) },
       poteaux: objetsDeClasse(etat, "poteau", n.id).length,
-      escaliers: objetsDeClasse(etat, "escalier", n.id).length,
+      escaliers: construits,
+      ...(construits < escaliers.length ? { escaliersNonComptes: escaliers.length - construits } : {}),
       solides: objetsDeClasse(etat, "solide", n.id).length,
       solidesExacts: (() => { const se = objetsDeClasse(etat, "solide-exact", n.id); return { nombre: se.length, volume: arrondi(se.reduce((s, o) => s + o.params.volume, 0)) }; })(),
       ...espacesDuNiveau(etat, n.id),
@@ -241,6 +252,7 @@ export function quantites(etat: ModeleAtelier): Quantites {
   const somme = (f: (q: QuantitesNiveau) => number) => arrondi(niveaux.reduce((s, q) => s + f(q), 0));
   return {
     niveaux,
+    ...(nonEvalues.length ? { blocsNonEvalues: nonEvalues } : {}),
     totaux: {
       airePieces: somme((q) => q.airePieces),
       murs: somme((q) => q.murs.nombre),

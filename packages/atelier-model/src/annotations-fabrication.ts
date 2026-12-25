@@ -6,6 +6,7 @@
  */
 import type { CaracteristiqueGeometrique, CordonSoudure, ModeleAtelier, Occurrence, OccurrenceQuelconque, ParamsAnnotationFabrication, ParamsCotation } from "./modele.js";
 import { designationSection } from "./ontologies/structure/sections.js";
+import { longueurAxeMur } from "./geometrie.js";
 import { longueurBarre, longueurPoutre } from "./ontologies/structure/geometrie.js";
 import { designationBois } from "./ontologies/timber/sections.js";
 import { longueurElementBois } from "./ontologies/timber/geometrie.js";
@@ -70,7 +71,8 @@ export function champObjet(etat: ModeleAtelier, o: OccurrenceQuelconque, champ: 
       if (o.classe === "element-bois") return `${r3(longueurElementBois(o.params))} m`;
       if (o.classe === "segment-reseau") return `${r3(longueurSegment(o.params))} m`;
       if (o.classe === "armature") return `${r3(longueurBarre(o.params))} m`;
-      if (o.classe === "mur" || o.classe === "rampe" || o.classe === "mur-rideau") return `${r3(Math.hypot(o.params.b.x - o.params.a.x, o.params.b.y - o.params.a.y))} m`;
+      if (o.classe === "mur") return `${r3(longueurAxeMur(o.params))} m`;
+      if (o.classe === "rampe" || o.classe === "mur-rideau") return `${r3(Math.hypot(o.params.b.x - o.params.a.x, o.params.b.y - o.params.a.y))} m`;
       return null;
     case "volume": return typeof p["volume"] === "number" ? `${r3(p["volume"] as number)} m³` : null;
     default: return null;

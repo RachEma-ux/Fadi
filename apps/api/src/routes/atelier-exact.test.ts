@@ -107,6 +107,12 @@ describe("Solides exacts (P2-1) : revalidation par le serveur, STEP, IFC", () =>
     const importe = Object.values(m3.objets as Record<string, { classe: string; params: { nom: string; volume: number; operation: { type: string } } }>).find((x) => x.classe === "solide-exact" && x.params.operation.type === "import-step")!;
     expect(importe.params.nom).toBe("piece");
     expect(importe.params.volume).toBeCloseTo(12, 6);
+    // Unité écrite par l'export et lue à l'import ; absente du fichier : refus avec motif, aucun objet créé (X-221).
+    expect(step.text).toContain("SI_UNIT(.MILLI.,.METRE.)");
+    expect((importe.params.operation as { unite?: string }).unite).toBe("mm");
+    const sansUnite = await client.post(`${base}/import-step?niveauId=rdc`).set("X-File-Name", "sans.step").set("Content-Type", "application/octet-stream").send(Buffer.from(step.text.replace("GLOBAL_UNIT_ASSIGNED_CONTEXT", "GLOBAL_UNIT_RETIRE")));
+    expect(sansUnite.status).toBe(400);
+    expect(JSON.stringify(sansUnite.body)).toMatch(/unité de longueur du STEP absente/);
     // Deux solides disjoints dans un seul STEP : deux objets, nommés par leur rang.
     const deux = M.executer({ type: "booleen", op: "union", a: { extrusion: { profil: carre(1, 0, 0), z0: 0, hauteur: 1 } }, b: { extrusion: { profil: carre(2, 5, 0), z0: 0, hauteur: 1 } } });
     const imp2 = await client.post(`${base}/import-step?niveauId=rdc`).set("X-File-Name", "deux.step").set("Content-Type", "application/octet-stream").send(Buffer.from(M.exporterStep(deux.brep)));

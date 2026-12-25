@@ -88,6 +88,19 @@ describe("A12 · navigation immersive pure", () => {
     expect(guiderVisite(coupe, dCoupe, "c")).toEqual({ ok: false, motif: "destination-inaccessible" });
   });
 
+  it("traverse un dégagement sans local, à la marche et en visite guidée", () => {
+    const base = monde();
+    const g: MondeImmersif = {
+      ...base,
+      locaux: base.locaux.filter((l) => l.id !== "b"),
+      degagements: base.locaux.filter((l) => l.id === "b"),
+      liaisons: base.liaisons.map((l) => (l.id === "porte" ? { ...l, genre: "libre" as const, hauteur: null } : l)),
+    };
+    const d = valeur(commencerVisite(g, "a", 1.6));
+    expect(valeur(avancerVisite(g, d, p(4))).appui).toBe("b");
+    expect(valeur(guiderVisite(g, d, "c")).arrivee.appui).toBe("c");
+  });
+
   it("refuse de réutiliser une position ou un guidage avec un graphe révisé", () => {
     const g = monde();
     const d = valeur(commencerVisite(g, "a", 1.6));

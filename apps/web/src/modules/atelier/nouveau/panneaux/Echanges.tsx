@@ -9,6 +9,7 @@ import { fermerMenus, sousMenuExclusif } from "./MenuPrincipal";
 import { commandesImportDxf, commandesProprietesCsv, modeleDepuisBibliotheque, planifierReprise, exporterIfc, ErreurCommande, type ModeleAtelier, type RapportEchange, type RapportImportDxf, type UniteDxf, accord } from "@parcours/atelier-model";
 import { api, ApiError } from "../../../../lib/api";
 import type { AtelierClient } from "../../bus/atelier-client";
+import { dimensionsSolide } from "./solide-exact-lecture";
 
 export type RapportAffiche = { titre: string; fichier: string | null; ifc?: RapportEchange; dxf?: RapportImportDxf };
 
@@ -79,9 +80,14 @@ export function MenuImport({ client, projectId, etat, niveauId, desactive, motif
     try {
       await synchroniser(client);
       onAide(`Lecture de ${f.name} par le noyau exact du serveur…`);
+      const avant = new Set(Object.keys(client.getSnapshot().etat.objets));
       const r = await api.importStep(projectId, niveauId, f);
       await client.relireServeur(r.revision);
-      onAide(`Solide exact importé de ${r.source} (révision ${r.revision}) : il apparaît sur le niveau, sélectionnez-le pour lire son volume.`);
+      const lus = Object.values(client.getSnapshot().etat.objets).flatMap((o) => (!avant.has(o.id) && o.classe === "solide-exact" && o.params.operation.type === "import-step" ? [o] : []));
+      const mesures = lus.slice(0, 3).map((o) => dimensionsSolide(o.params.maillage.positions)).filter(Boolean).join(" ; ");
+      onAide(mesures
+        ? `Solide importé de ${r.source} (révision ${r.revision}). Dimensions lues : ${mesures}${lus.length > 3 ? "…" : ""}. Contrôlez-les : l'unité est celle du fichier.`
+        : `Solide exact importé de ${r.source} (révision ${r.revision}) : il apparaît sur le niveau, sélectionnez-le pour lire son volume.`);
     } catch (err) {
       onErreur(err instanceof Error ? err.message : String(err));
     }
@@ -144,7 +150,7 @@ export function MenuImport({ client, projectId, etat, niveauId, desactive, motif
           <button type="button" data-import="proprietes" disabled={desactive} title={motif ?? "CSV : id ; propriete ; valeur ; unite"} onClick={(e) => { fermerMenu(e); entreeCsv.current?.click(); }}>
             Propriétés (CSV)…
           </button>
-          <button type="button" data-import="step" disabled={desactive || !niveauId} title={motif ?? (!niveauId ? "Créez d'abord un niveau" : "Solide exact (STEP AP242) calculé par le serveur")} onClick={(e) => { fermerMenu(e); entreeStep.current?.click(); }}>
+          <button type="button" data-import="step" disabled={desactive || !niveauId} title={motif ?? (!niveauId ? "Créez d'abord un niveau" : "Solide exact (STEP) calculé par le serveur, à l'unité lue dans le fichier")} onClick={(e) => { fermerMenu(e); entreeStep.current?.click(); }}>
             Solide exact (STEP)…
           </button>
           <button type="button" data-import="bibliotheque" disabled={desactive} title={motif ?? "Fichier .fadi-bibliotheque.json exporté d'un autre projet"} onClick={(e) => { fermerMenu(e); entreeBib.current?.click(); }}>

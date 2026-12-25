@@ -12,6 +12,7 @@
  * - `collisions` : contrôles d'architecture (ouverture hors mur, ouvertures qui se chevauchent, escalier traversé
  *   par la dalle du niveau d'arrivée). Le contrôle d'interférence des corps (D-124) est à la demande : `interferences`.
  */
+import { escalierEnVolume } from "./escaliers-volume.js";
 import { compositionMur } from "./compositions.js";
 import { interferences } from "./interferences.js";
 import { collisionsOntologies, controlesSpecification } from "./coordination.js";
@@ -273,7 +274,7 @@ export function collisions(etat: ModeleAtelier): Collision[] {
   }
   // Escaliers : la dalle du niveau d'arrivée ne doit pas traverser la volée (trémie absente).
   for (const o of objets) {
-    if (o.classe !== "escalier" || o.params.referencePlanSeulement) continue;
+    if (o.classe !== "escalier" || !escalierEnVolume(o)) continue;
     const depart = etat.niveaux[o.params.niveauDepartId];
     if (!depart) continue;
     const zArrivee = depart.elevation + o.params.decalageBase.value + o.params.hauteurAFranchir.value;

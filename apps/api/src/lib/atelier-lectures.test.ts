@@ -46,11 +46,14 @@ describe("lectures de l'Atelier à part", () => {
     expect(nuage.statut === 200 && nuage.lecture.points).toEqual([{ x: 1, y: 2, z: 3 }, { x: 4, y: 5, z: 6 }]);
     const step = await lireAPart<"step">(octets(await deuxCubes()), { genre: "step" });
     expect(step.statut === 200 && step.lecture.map((s) => Number(s.volume.toFixed(6)))).toEqual([1, 1]);
+    expect(step.statut === 200 && step.lecture.map((s) => s.unite)).toEqual(["mm", "mm"]);
   }, 30_000);
 
   it("un fichier illisible se refuse avec sa phrase", async () => {
     expect(await lireAPart<"nuage">(octets("rien"), { genre: "nuage", nom: "a.e57", plafond: 100 })).toMatchObject({ statut: 400, message: expect.stringContaining("E57") });
     expect(await lireAPart<"step">(octets("ISO-10303-21;\nrien"), { genre: "step" })).toMatchObject({ statut: 400, message: expect.stringMatching(/STEP/) });
+    const sansUnite = (await deuxCubes()).replace("GLOBAL_UNIT_ASSIGNED_CONTEXT", "GLOBAL_UNIT_RETIRE");
+    expect(await lireAPart<"step">(octets(sansUnite), { genre: "step" })).toEqual({ statut: 400, message: "Fichier STEP illisible : unité de longueur du STEP absente, ambiguë ou non reconnue" });
     expect(await lireAPart<"ifc">(octets("ISO-10303-21;\nrien"), { genre: "ifc" })).toMatchObject({ statut: 400, message: expect.stringMatching(/^Fichier IFC illisible/) });
   }, 30_000);
 
