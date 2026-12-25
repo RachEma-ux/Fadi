@@ -5,7 +5,7 @@
  * Appelé par la transition Studio `approuver` (route Studio et revue externe : `appliquerTransition`) et par l'aperçu
  * `controle-approbation`, sous la même règle.
  */
-import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import {
   projectEffectiveAccess, reviewAssignments, reviewPackages, studioPublicationEvents, studioPublications, studioRevisions, users,
 } from "../db/schema.js";
@@ -35,8 +35,8 @@ export async function autoControleAutorise(q: Querier, userId: string): Promise<
  */
 async function revisionsApprouvees(q: Querier, row: Pick<PublicationRow, "id" | "studyId" | "manifest" | "package">): Promise<Set<string>> {
   const contenu = contenuDe(row.manifest ?? row.package);
-  const pubs = (await q.select({ id: studioPublications.id, manifest: studioPublications.manifest, contenuPaquet: sql<string | null>`${studioPublications.package}->>'contenu'`, manifestHash: studioPublications.manifestHash, approvedManifestHash: studioPublications.approvedManifestHash, approvedRevisionId: studioPublications.approvedRevisionId })
-    .from(studioPublications).where(eq(studioPublications.studyId, row.studyId))).filter((p) => approuveRevision(contenuDe(p.manifest ?? (p.contenuPaquet ? { contenu: p.contenuPaquet } : null)), contenu));
+  const pubs = (await q.select({ id: studioPublications.id, manifest: studioPublications.manifest, paquet: studioPublications.package, manifestHash: studioPublications.manifestHash, approvedManifestHash: studioPublications.approvedManifestHash, approvedRevisionId: studioPublications.approvedRevisionId })
+    .from(studioPublications).where(eq(studioPublications.studyId, row.studyId))).filter((p) => approuveRevision(contenuDe(p.manifest ?? p.paquet), contenu));
   const out = new Set<string>();
   for (const p of pubs) {
     if (p.id === row.id) continue;
