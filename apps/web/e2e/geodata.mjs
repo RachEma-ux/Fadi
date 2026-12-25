@@ -1222,6 +1222,19 @@ await volet(page, "export");
 const echange = page.locator("[data-gd-echange-vectoriel]");
 check("X-200 · échange vectoriel : chaque couche visible dit si elle est transmissible, ou pourquoi elle ne l'est pas",
   await echange.locator("[data-gd-echange-couche]").count() === await page.locator("[data-gd-source-visible]").count() && !/Indisponible/.test(await echange.innerText()));
+{
+  // Fiches illisibles : la couche est « Non évalué », jamais refusée à tort (page à part, même carte).
+  const sansFiches = await page.context().newPage();
+  await sansFiches.route((u) => /^\/geodata\/api\/(catalogue|couches\/[^/]+)$/.test(u.pathname), (r) => r.abort());
+  await sansFiches.goto(page.url());
+  await sansFiches.locator("[data-gd-menu]").waitFor();
+  await volet(sansFiches, "export");
+  const lignes = sansFiches.locator("[data-gd-echange-couche]");
+  await lignes.first().waitFor();
+  const etats = await lignes.evaluateAll((l) => l.map((x) => x.getAttribute("data-gd-echange-etat")));
+  check("X-200 · fiche de couche illisible : « Non évalué », pas « Non transmissible »", etats.every((e) => e === "non-evalue"), etats.join(", "));
+  await sansFiches.close();
+}
 const telechargement = page.waitForEvent("download", { timeout: 30_000 });
 await page.locator("[data-gd-exporter]").click();
 const png = await telechargement;

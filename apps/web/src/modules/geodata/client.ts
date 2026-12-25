@@ -91,6 +91,8 @@ export interface CoucheRecue {
   raster: DescriptionRaster | null;
   /** Niveau administratif de la couche (D-GD-42), lu dans la table des niveaux en base ; null hors découpage. */
   niveauAdministratif?: NiveauCoucheRecu | null;
+  /** Source du registre des prix : reprendre ses objets exige aussi le droit d'exporter les prix. */
+  sourcePrix?: boolean;
 }
 /** Niveau d'une couche de limites : rang (1 = le plus global) et noms, lus en base. */
 export interface NiveauCoucheRecu { readonly pays: string; readonly code: string; readonly rang: number; readonly singulier: string; readonly pluriel: string }

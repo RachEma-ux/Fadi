@@ -91,13 +91,16 @@ export function lireCouche(r: Record<string, unknown>, indicateurs: unknown[]) {
     emprise: r["emprise"] ? JSON.parse(r["emprise"] as string) : null, indicateurs, version: lireVersion(r), raster: r["raster"] ?? null,
     // Niveau administratif de la couche (D-GD-42) : lu dans la table des niveaux en base (fiche de la couche), jamais du titre.
     niveauAdministratif: r["niveau_administratif"] ?? null,
+    // Source du registre des prix : la reprise de ses objets exige aussi `prix-exporter` (même test qu'`objets-emprise.ts`).
+    sourcePrix: r["source_prix"] === true,
   };
 }
 
 const COLONNES_COUCHE = `c.id AS couche_id, c.titre AS couche_titre, c.description AS couche_description, c.type_geometrie, c.niveau, c.proprietes_exposees,
   c.style_defaut, c.nombre_objets, ST_AsGeoJSON(c.emprise, 6) AS emprise, (SELECT ra.description FROM geodata_rasters ra WHERE ra.couche_id = c.id) AS raster,
   (SELECT json_build_object('pays', na.pays, 'code', na.code, 'rang', na.rang, 'singulier', na.singulier, 'pluriel', na.pluriel)
-     FROM geodata_niveaux_administratifs na WHERE na.fiche_cle = s.cle AND v.espace_id IS NULL ORDER BY na.pays LIMIT 1) AS niveau_administratif, ${COLONNES_VERSION}`;
+     FROM geodata_niveaux_administratifs na WHERE na.fiche_cle = s.cle AND v.espace_id IS NULL ORDER BY na.pays LIMIT 1) AS niveau_administratif,
+  EXISTS (SELECT 1 FROM geodata_prix_sources ps WHERE ps.fiche_geodata = s.cle AND s.espace_id IS NULL) AS source_prix, ${COLONNES_VERSION}`;
 
 /** Couche consultable par l'espace, sinon `null` (absente, privée d'un tiers, retirée : même réponse). */
 export async function coucheConsultable(espaceId: string, coucheId: string, ex?: Executeur) {
