@@ -720,6 +720,8 @@ await page.waitForTimeout(300);
   await seuil.press("Enter");
   const attendu = await refus.count();
   await section.locator("[data-gd-classes-annuler]").click();
+  // Le refus s'efface au rendu qui suit l'annulation : l'attendre, puis juger le champ.
+  for (let i = 0; i < 50 && !(await efface()); i++) await page.waitForTimeout(100);
   check("classes et couleurs : un seuil refusé s'efface du champ avec son message (palette, Annuler)", parPalette && attendu === 1 && (await efface()) && (await etat()) === "seuils-naturels:2:verts", `${parPalette} ${attendu} ${await seuil.inputValue()} ${await etat()}`);
   await seuil.fill("abc");
   await seuil.press("Enter");
