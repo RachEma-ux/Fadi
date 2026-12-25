@@ -4,6 +4,7 @@
  * segment), poteau, mur (hauteur renseignée), dalle. Paires contrôlées : un solide contre tout corps, un poteau contre
  * un poteau — les rencontres voulues par construction (murs entre eux et avec les dalles, poteau noyé dans un mur)
  * ne sont pas signalées. Volume commun = aire commune en plan × hauteur commune ; au-dessous de 1 dm³ il est ignoré.
+ * Un objet en pente n'est pas évalué : `objetsEnPenteNonEvalues` le nomme.
  * Un corps dont la hauteur n'est pas renseignée n'est pas évalué (jamais une hauteur supposée). Rien n'est corrigé.
  * Contrôle à la demande (bouton « Contrôler les interférences ») : des corps génériques se recouvrent souvent à dessein
  * (rampes en gradins, garde-corps posés), ce ne sont donc pas des collisions d'architecture permanentes.
@@ -41,16 +42,48 @@ function altitude(etat: ModeleAtelier, niveauId: string | null): number {
   return niveauId ? (etat.niveaux[niveauId]?.elevation ?? 0) : 0;
 }
 
+/** Étendue d'un solide dont les altitudes par sommet sont toutes égales (un palier) : c'est un prisme droit ; `null` sinon. */
+function etenduePlate(o: Extract<OccurrenceQuelconque, { classe: "solide" }>): { bas: number; haut: number } | null {
+  const a = altitudesSommets(o);
+  if (a === null || a === "non-evaluees") return null;
+  const plat = (zs: readonly number[]) => Math.max(...zs) - Math.min(...zs) < 1e-6;
+  return plat(a.bas) && plat(a.haut) ? { bas: a.bas[0]!, haut: a.haut[0]! } : null;
+}
+
+/** Objet en pente (faces ou base inclinées) : aucun prisme vertical ne le représente, le contrôle ne l'évalue donc pas. */
+function enPente(o: OccurrenceQuelconque): boolean {
+  switch (o.classe) {
+    case "solide": {
+      const p = o.params;
+      return !!p.hauteur?.value && ((altitudesSommets(o) !== null && !etenduePlate(o)) || (p.ferme && !!(p.depouille || p.inclinaison || p.profilVertical))); // PL2-014, D-148
+    }
+    case "dalle":
+      return !!o.params.pente; // D-140
+    case "poutre":
+      return Math.abs(o.params.za - o.params.zb) > 1e-9; // P2-3
+    case "toiture":
+      return !!o.params.pente?.value;
+    default:
+      return false;
+  }
+}
+
+/** Objets en pente que le contrôle laisse de côté, triés : à dire avec le résultat, une liste courte ne vaut pas « tout va bien ». */
+export function objetsEnPenteNonEvalues(etat: ModeleAtelier): string[] {
+  return (Object.values(etat.objets) as OccurrenceQuelconque[]).filter(enPente).map((o) => o.id).sort();
+}
+
 /** Corps prismatiques d'un objet (vide si l'objet n'a pas de volume évaluable). */
 export function corpsDe(etat: ModeleAtelier, o: OccurrenceQuelconque): Corps[] {
   const z = altitude(etat, o.niveauId);
+  if (enPente(o)) return [];
   const c = (contour: Vec[], trous: Vec[][], z0: number, z1: number): Corps => ({ objetId: o.id, classe: o.classe, niveauId: o.niveauId, contour, trous, z0, z1 });
   switch (o.classe) {
     case "solide": {
       const h = o.params.hauteur?.value;
       if (!h) return [];
-      if (altitudesSommets(o)) return []; // Faces inclinées : non évaluées ici.
-      if (o.params.ferme && (o.params.depouille || o.params.inclinaison || o.params.profilVertical)) return []; // D-148 : faces non verticales, non évaluées ici
+      const plat = etenduePlate(o);
+      if (plat) return [c(o.params.contour, [], z + plat.bas, z + plat.haut)];
       const z0 = z + o.params.decalageBase.value;
       if (o.params.ferme) return [c(o.params.contour, o.params.trous, z0, z0 + h)];
       const ep = o.params.epaisseur?.value;
@@ -80,7 +113,6 @@ export function corpsDe(etat: ModeleAtelier, o: OccurrenceQuelconque): Corps[] {
       return [c(poly, [], e[0], e[1])];
     }
     case "dalle": {
-      if (o.params.pente) return []; // dalle inclinée (D-140) : prisme non vertical, non évaluée ici
       // Sens de l'épaisseur et retombée de rive (D-144).
       const e = etendueDalle(o.params);
       const r = anneauRetombee(o.params);
@@ -98,8 +130,7 @@ export function corpsDe(etat: ModeleAtelier, o: OccurrenceQuelconque): Corps[] {
     case "plaque":
       return [c(o.params.contour, o.params.trous, z + o.params.z, z + o.params.z + o.params.epaisseur.value)];
     case "poutre": {
-      // Élément horizontal (P2-3) : boîte de son emprise en plan entre ses z extrêmes ; incliné : non évalué ici.
-      if (Math.abs(o.params.za - o.params.zb) > 1e-9) return [];
+      // Élément horizontal (P2-3) : boîte de son emprise en plan entre ses z extrêmes.
       const m = maillagePoutre(o.params);
       if (!m.indices.length) return [];
       let z0 = Infinity, z1 = -Infinity;

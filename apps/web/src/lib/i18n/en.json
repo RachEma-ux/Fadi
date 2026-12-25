@@ -4979,6 +4979,8 @@
 "Intentions reçues et utilisées": "Intentions received and used",
 "Interfaces entre typologies": "Interfaces between typologies",
 "Interférences entre corps": "Interferences between bodies",
+"{0} objet en pente n'est pas évalué": "{0} sloped object is not evaluated",
+"{0} objets en pente ne sont pas évalués": "{0} sloped objects are not evaluated",
 "Interroger les usagers sur la durée et la simultanéité des usages.": "Ask users about the duration and simultaneity of uses.",
 "Intersection": "Intersection",
 "Intersection des faces": "Intersect Faces",

@@ -6,7 +6,7 @@
  */
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { champsEnConflit, interferences, reprendreChamps, type Commande, type Enveloppe, type Interference, type ModeleAtelier, type TypeProbleme, accord } from "@parcours/atelier-model";
+import { champsEnConflit, interferences, objetsEnPenteNonEvalues, reprendreChamps, type Commande, type Enveloppe, type Interference, type ModeleAtelier, type TypeProbleme, accord } from "@parcours/atelier-model";
 import { api, type ProjectComment } from "../../../../lib/api";
 import { useProjectAccess } from "../../../../lib/access";
 import { declenche, propsRaccourci } from "../../../collaboration/commandes-collaboration";
@@ -240,16 +240,30 @@ function FilEntree({ projectId, revision, commentaires }: { projectId: string; r
  * même volume — un solide contre tout corps, deux poteaux. Le résultat vaut pour l'état contrôlé ; rien n'est corrigé.
  */
 function ControleInterferences({ etat, onAller }: { etat: ModeleAtelier; onAller: (objetId: string) => void }) {
-  const [resultat, setResultat] = useState<Interference[] | null>(null);
+  const [controle, setControle] = useState<{ liste: Interference[]; enPente: string[] } | null>(null);
+  const resultat = controle?.liste ?? null;
+  const enPente = controle?.enPente ?? [];
   const fmt = (v: number) => String(Math.round(v * 1000) / 1000).replace(".", ",");
   return (
     <details className="mod-problemes" data-interferences>
       <summary>
         Interférences entre corps {resultat && <span className="nav-detail">{resultat.length}</span>}
       </summary>
-      <button type="button" className="lien" data-interferences-controler onClick={() => setResultat(interferences(etat))}>
+      <button type="button" className="lien" data-interferences-controler onClick={() => setControle({ liste: interferences(etat), enPente: objetsEnPenteNonEvalues(etat) })}>
         {resultat ? "Contrôler à nouveau" : "Contrôler les interférences"}
       </button>
+      {enPente.length > 0 && (
+        <details data-interferences-en-pente>
+          <summary className="mod-alerte">{accord(enPente.length, "objet en pente n'est pas évalué", "objets en pente ne sont pas évalués")}</summary>
+          <ul>
+            {enPente.map((id) => {
+              const o = etat.objets[id];
+              const nom = o && "nom" in o.params && o.params.nom ? o.params.nom : id;
+              return <li key={id} translate="no">{o ? <button type="button" className="lien" onClick={() => onAller(id)}>{nom}</button> : nom}</li>;
+            })}
+          </ul>
+        </details>
+      )}
       {resultat && resultat.length === 0 && <p className="nav-detail" data-interferences-aucune>Aucun volume commun entre corps contrôlés.</p>}
       {resultat && resultat.length > 0 && (
         <ul>

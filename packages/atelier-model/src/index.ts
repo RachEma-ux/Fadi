@@ -133,7 +133,7 @@ export * from "./coins-jointifs.js";
 export * from "./hachures.js";
 export * from "./blocs-places.js";
 export * from "./reconnaissance.js";
-export { aireCommune, corpsDe, interferences, type Corps, type Interference } from "./interferences.js";
+export { aireCommune, corpsDe, interferences, objetsEnPenteNonEvalues, type Corps, type Interference } from "./interferences.js";
 export { areteLaPlusProche, normaleExterieure, pousserArete } from "./pousser-face.js";
 export { chaineFermee } from "./esquisse/chaines.js";
 export { longueurSaisie } from "./automatisation/longueur-saisie.js";

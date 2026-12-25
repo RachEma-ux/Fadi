@@ -2028,6 +2028,7 @@ await page.waitForSelector(".plan2d");
   const ay = murA.params.a.y;
   const r0 = await lot(pid, `inter-${Date.now()}`, (await modele(pid)).revision, [
     { type: "objet.creer", params: { id: "inter-sol", classe: "solide", niveauId: murA.niveauId, params: { contour: [P(ax - 240, ay - 240), P(ax - 238, ay - 240), P(ax - 238, ay - 238), P(ax - 240, ay - 238)], trous: [], ferme: true, hauteur: m(1) } } },
+    { type: "objet.creer", params: { id: "inter-pente", classe: "solide", niveauId: murA.niveauId, params: { contour: [P(ax - 240, ay - 240), P(ax - 238, ay - 240), P(ax - 238, ay - 238), P(ax - 240, ay - 238)], trous: [], ferme: true, hauteur: m(1), depouille: { value: 5, unit: "deg" } } } },
     { type: "poteau.creer", params: { id: "inter-pot", niveauId: murA.niveauId, point: P(ax - 238, ay - 239), formeId: "rectangle", largeur: m(0.4), profondeur: m(0.4), hauteur: m(3) } },
   ]);
   await ouvrir(pid);
@@ -2036,6 +2037,10 @@ await page.waitForSelector(".plan2d");
   const vu = await page.waitForSelector('[data-interference="inter-pot|inter-sol"]', { state: "attached", timeout: 10000 }).then(() => true, () => false);
   const texte = vu ? (await page.locator('[data-interference="inter-pot|inter-sol"]').textContent()) ?? "" : "";
   check("interférences : solide et poteau qui se recouvrent listés avec leur volume commun", r0.status === 200 && vu && /0,08 m³/.test(texte), `${r0.status} · ${vu} · ${texte}`);
+  // Un objet en pente n'est pas évalué : il est nommé en tête de la liste, jamais écarté en silence.
+  const pente = page.locator("[data-interferences-en-pente]");
+  const nomme = await pente.locator("li", { hasText: "inter-pente" }).count();
+  check("interférences : un objet en pente est nommé comme non évalué", nomme === 1 && /en pente/.test((await pente.locator("summary").textContent()) ?? ""), String(nomme));
 }
 
 // Pousser / tirer une face latérale en 3D (D-125) : face d'un poteau tournée vers la caméra, tirée de quelques dizaines de cm.
