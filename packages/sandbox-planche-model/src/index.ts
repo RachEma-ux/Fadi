@@ -161,6 +161,7 @@ export type { EtageAmbiguIfc } from "./etages-objets-ifc.js";
 export * from "./ifc-structure.js";
 export * from "./decoupes-ifc.js";
 export * from "./import-locaux-ifc.js";
+export * from "./reprise-ifc.js";
 export * from "./lecture-qualification-ifc.js";
 export { releverBaiesIfc, qualifierBaiesIfc, type BaieLueIfc, type BaiePoseeIfc, type PerteBaieIfc } from "./qualification-baies-ifc.js";
 export { qualifierMursIfc, type PreuveMurIfc, type MurQualifieIfc } from "./qualification-murs-ifc.js";

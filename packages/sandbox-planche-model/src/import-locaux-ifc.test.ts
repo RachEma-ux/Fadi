@@ -503,6 +503,24 @@ it.each(SCHEMAS_IFC)("R3 %s · les deux numéros concurrents restent réservés 
   }
 });
 
+it("un espace dont le repère n'est pas relié au plan est dit avec son étage et son aire déclarée, jamais posé", () => {
+  const avec = (valeur: string, aire = "") => {
+    const texte = source.replace("ENDSEC;\nEND-ISO", `#50=IFCPROPERTYSET('${guidIfc("piece")}',$,'Fadi_Piece',$,(#51${aire ? ",#53" : ""}));
+#51=IFCPROPERTYSINGLEVALUE('RepereRelieAuPlan',$,${valeur},$);
+#52=IFCRELDEFINESBYPROPERTIES('${guidIfc("rel-piece")}',$,$,$,(#12),#50);
+${aire ? `#53=IFCPROPERTYSINGLEVALUE('AireDeclaree',$,IFCAREAMEASURE(${aire}),$);\n` : ""}ENDSEC;
+END-ISO`);
+    const r = importerIfcLu(modeleVide(), { octets: new TextEncoder().encode(texte), texte, lecture: lireIfcStructure(texte) }, choix, "essai.ifc");
+    return { ...r.locaux!, locaux: locauxTries(r.modele).length };
+  };
+  expect(avec("IFCBOOLEAN(.F.)", "12.5")).toMatchObject({ locaux: 0, crees: 0, refuses: [], nonPoses: [{ etage: "N", nom: "A Salle", aire: 12.5 }] });
+  // Aire absente : non donnée, jamais zéro ni l'aire du contour.
+  expect(avec("IFCBOOLEAN(.F.)").nonPoses).toEqual([{ etage: "N", nom: "A Salle", aire: null }]);
+  // Une valeur illisible ne prouve pas que le repère est celui du plan.
+  expect(avec("IFCLABEL('non')")).toMatchObject({ locaux: 0, nonPoses: [{ nom: "A Salle" }] });
+  expect(avec("IFCBOOLEAN(.T.)")).toMatchObject({ locaux: 1, crees: 1, nonPoses: [] });
+});
+
 it("annonce avant l'import le sort des locaux, puis importe d'après la lecture déjà faite", () => {
   const lire = (texte: string) => ({ octets: new TextEncoder().encode(texte), texte, lecture: lireIfcStructure(texte) });
   const autre = (id: number, nom: string, points: string) => `#${id}=IFCSPACE('${guidIfc(nom)}',$,'${nom}',$,$,#9,#${id + 1},'Local ${nom}',.ELEMENT.,.SPACE.,$);
@@ -515,7 +533,8 @@ it("annonce avant l'import le sort des locaux, puis importe d'après la lecture 
 ${autre(50, "N1", "#16,#17,#60,#18,#19,#16")}${autre(70, "X1", "#16,#17,#16,#17,#16")}ENDSEC;
 END-ISO`));
   const vide = modeleVide();
-  const bilan = { crees: 2, dejaImportes: 0, nettoyes: ["N1 Local N1"], refuses: [{ nom: "X1 Local X1", motif: "sommet-repete" }], definitionsRepetees: 0 };
+  const bilan = { crees: 2, dejaImportes: 0, nettoyes: ["N1 Local N1"], refuses: [{ nom: "X1 Local X1", motif: "sommet-repete" }], definitionsRepetees: 0,
+    nonPoses: [], recouvrements: [{ etage: "N", noms: ["A Salle", "N1 Local N1"], aire: 8 }] };
   expect(apercuLocauxIfc(vide, trois, choix)).toEqual(bilan);
   const r = importerIfcLu(vide, trois, choix, "trois.ifc");
   expect(r.locaux).toEqual(bilan);
@@ -523,7 +542,7 @@ END-ISO`));
   const direct = importerIfcAvecLocaux(vide, trois.octets, choix, "trois.ifc");
   expect(r.modele).toEqual(direct.modele);
   // Second import : déjà importés, donc ni créés, ni comptés comme refusés.
-  expect(apercuLocauxIfc(r.modele, trois, choix)).toEqual({ ...bilan, crees: 0, dejaImportes: 2, nettoyes: [] });
+  expect(apercuLocauxIfc(r.modele, trois, choix)).toEqual({ ...bilan, crees: 0, dejaImportes: 2, nettoyes: [], recouvrements: [] });
   // Sans les niveaux : refusés, avec l'étage pour motif.
   expect(apercuLocauxIfc(vide, trois, { ...choix, niveaux: false })?.refuses.map((x) => x.motif)).toEqual(["niveau-non-cree", "niveau-non-cree", "niveau-non-cree"]);
   // Fin du fichier manquante : les objets s'importent, les locaux ne sont pas évalués.

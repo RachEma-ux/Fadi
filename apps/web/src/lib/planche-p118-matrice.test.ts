@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeAll, expect, it } from "vitest";
 import { exporterIfc, guidIfc, importerModeleNatif, polygoneMurRaccorde, type JeuNatif, type Occurrence } from "@parcours/atelier-model";
-import { exporterIfcStructure, importerIfcLu, lireIfcStructure, locauxTries, mesurerLocal, modeleVide, relireIfcStructure, SCHEMAS_IFC, type ObjetIfcStructure } from "@parcours/sandbox-planche-model";
+import { exporterIfcStructure, importerIfcLu, lireIfcStructure, locauxTries, mesurerLocal, modeleVide, relireIfcStructure, SCHEMAS_IFC, solDuLocal, type ObjetIfcStructure } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "../modules/sandbox/planche/booleens-manifold";
 
 /**
@@ -186,18 +186,38 @@ it.each(SCHEMAS_IFC)("P.118 %s : les 27 volées gardent leur place, leur largeur
   expect({ volees, renvois }).toEqual({ volees: 27, renvois: 5 });
 }, 120_000);
 
-it("P.118 : les 45 espaces déclarés arrivent en locaux, avec leur étage, leur nom et leur aire déclarée", () => {
-  const locaux = locauxTries(importe.modele);
-  let n45 = 0;
-  for (const n of niveaux) for (const e of n.rooms) {
-    n45++;
-    const l = locaux.find((x) => x.ifc?.globalId === gid(`${n.id}-espace-${e.code}`))!;
-    expect(l, `${n.id} ${e.code}`).toBeDefined();
-    expect(l.ifc).toMatchObject({ name: e.code, longName: e.name, aireDeclaree: e.area, etageGlobalId: gid(`niveau|${n.id}`) });
-    const mesure = mesurerLocal(importe.modele, l);
-    expect(mesure.niveau).toMatchObject({ nom: n.name, altitude: n.elevation });
-    // Aucune hauteur de local dans la source : ni hauteur ni volume.
-    expect(mesure).toMatchObject({ hauteur: null, volume: null });
+it("P.118 : les 45 espaces du programme sont dits sans être posés ; les pièces du plan gardent leur place exacte", () => {
+  const { locaux } = importe;
+  const posables = locauxTries(importe.modele);
+  const attendus = niveaux.flatMap((n) => n.rooms.map((e) => ({ etage: n.name, nom: `${e.code} ${e.name}`, aire: e.area })));
+  expect(attendus).toHaveLength(45);
+  const cle = (e: { etage: string | null; nom: string }) => `${e.etage}|${e.nom}`;
+  const trier = <T extends { etage: string | null; nom: string }>(l: readonly T[]) => [...l].sort((a, b) => (cle(a) < cle(b) ? -1 : 1));
+  expect(trier(locaux!.nonPoses)).toEqual(trier(attendus));
+  const cotes = locaux!.nonPoses.map((e) => niveaux.find((n) => n.name === e.etage)!.elevation);
+  expect(cotes).toEqual([...cotes].sort((a, b) => a - b));
+  for (const n of niveaux) for (const e of n.rooms) expect(posables.some((l) => l.ifc?.globalId === gid(`${n.id}-espace-${e.code}`))).toBe(false);
+  // Une seule pièce dessinée n'a pas de sol lisible : son trou est dégénéré dans la source.
+  expect({ crees: locaux!.crees, refuses: locaux!.refuses.length, recouvrements: locaux!.recouvrements }).toEqual({ crees: 73, refuses: 1, recouvrements: [] });
+  expect(posables).toHaveLength(73);
+  let sommets = 0;
+  for (const n of niveaux) for (const p of n.paths.filter((x) => x.role === "room")) {
+    const l = posables.find((x) => x.ifc?.globalId === gid(p.id));
+    if (!l) continue;
+    const sol = solDuLocal(importe.modele, l)!;
+    // Chaque sommet du sol est un sommet du tracé du plan, à la même place.
+    for (const v of sol.exterieur) { sommets++; expect(p.points.some(([x, y]) => Math.hypot(x - v.x, y - v.y) < 1e-6)).toBe(true); }
+    expect(mesurerLocal(importe.modele, l)).toMatchObject({ niveau: { nom: n.name, altitude: n.elevation }, hauteur: null, volume: null });
   }
-  expect(n45).toBe(45);
+  expect(sommets).toBeGreaterThan(73 * 3);
+});
+
+it("P.118 : un fichier qui ne dit rien du repère garde les 118 locaux, et signale ceux qui se recouvrent", () => {
+  const ancien = texte.replace(/^#\d+=IFCPROPERTYSINGLEVALUE\('RepereRelieAuPlan'.*$/gm, (ligne) => ligne.replace("RepereRelieAuPlan", "Autre"));
+  expect(ancien).not.toBe(texte);
+  const { locaux } = importerIfcLu(modeleVide(), { octets: new TextEncoder().encode(ancien), texte: ancien, lecture: lireIfcStructure(ancien) },
+    { niveaux: true, trame: false, georef: false }, "P118.ifc");
+  expect({ crees: locaux!.crees, refuses: locaux!.refuses.length, nonPoses: locaux!.nonPoses }).toEqual({ crees: 118, refuses: 1, nonPoses: [] });
+  expect(locaux!.recouvrements.length).toBeGreaterThan(0);
+  for (const r of locaux!.recouvrements) expect(r.aire).toBeGreaterThan(0);
 });

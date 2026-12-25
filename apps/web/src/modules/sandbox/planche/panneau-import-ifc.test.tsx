@@ -8,6 +8,7 @@ const rien = () => undefined;
 const lu: ResumeImportIfc = {
   nom: "exemple.ifc", schema: "IFC4", objets: 1420, etages: [{ nom: "Sous-sol", altitude: "−3,00" }, { nom: "Étage 1", altitude: "3,50" }],
   etagesNonEvalues: [], etagesAmbigus: [], ecartes: [], axes: ["A"], georef: null, georefNonEvalue: null, nonLus: {}, partiels: {}, vides: [], classes: { IfcWall: 1300, IfcColumn: 120 }, sansForme: { IfcRoof: 2 },
+  reprise: { toitures: { nonRepris: [], enPartie: [] }, escaliers: { nonRepris: [], enPartie: [] } },
   locaux: { nombre: 0, bilan: null, importes: false },
 };
 const html = (r: Partial<ResumeImportIfc>) => renderToStaticMarkup(<PanneauImportIfc {...({
@@ -15,7 +16,7 @@ const html = (r: Partial<ResumeImportIfc>) => renderToStaticMarkup(<PanneauImpor
   disponibilite: () => ({ disponible: true, motif: null }), onChoisirFichier: rien, erreur: null, note: null,
 } as ComponentProps<typeof PanneauImportIfc>)} />);
 const texte = (h: string) => h.replace(/<\/?span[^>]*>/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
-const bilan = (b: Partial<BilanLocauxIfc>): ResumeImportIfc["locaux"] => ({ nombre: 119, importes: false, bilan: { crees: 118, dejaImportes: 0, nettoyes: [], refuses: [], definitionsRepetees: 0, ...b } });
+const bilan = (b: Partial<BilanLocauxIfc>): ResumeImportIfc["locaux"] => ({ nombre: 119, importes: false, bilan: { crees: 118, dejaImportes: 0, nettoyes: [], refuses: [], definitionsRepetees: 0, nonPoses: [], recouvrements: [], ...b } });
 
 describe("Import IFC : ce qui est lu se comprend", () => {
   it("accorde les nombres, nomme les classes et explique le total", () => {
@@ -38,6 +39,37 @@ describe("Import IFC : ce qui est lu se comprend", () => {
     expect(x).toContain("Contours nettoyés (2)");
     expect(h).not.toMatch(/<details[^>]* open/);
     expect(texte(html({ locaux: { ...bilan({ crees: 1 }), importes: true } }))).toContain("Locaux : 1 créé");
+  });
+
+  it("un espace du programme est listé par étage avec son aire déclarée, jamais zéro ; les refus sont ceux des locaux dessinés", () => {
+    const h = html({ locaux: bilan({ crees: 73, refuses: [{ nom: "S02 Technique", motif: "trou-degenere" }], nonPoses: [
+      { etage: "Sous-sol", nom: "S02 Technique", aire: 180.493 }, { etage: "RDC", nom: "R01 Accueil", aire: null }, { etage: "Sous-sol", nom: "S01 Archives", aire: 12 },
+    ] }) }), x = texte(h).replace(/[\u00a0\u202f]/g, " ");
+    expect(x).toContain("Locaux : 73 à créer, 1 refusé, 3 non posés");
+    expect(x).toContain("Locaux dessinés, refusés (1)");
+    expect(x).toContain("Espaces du programme, non posés (3) Le fichier les donne dans un autre repère que le plan : leur place n’est pas évaluée.");
+    expect(x).toContain("Sous-sol (2) S02 Technique : 180,49 m² S01 Archives : 12,00 m² RDC (1) R01 Accueil : aire non donnée");
+    expect(texte(html({ locaux: bilan({}) }))).not.toMatch(/non posé|programme|Recouvrement/);
+  });
+
+  it("les recouvrements forts donnent la règle, les deux noms, l'étage et la surface commune", () => {
+    const x = texte(html({ locaux: bilan({ recouvrements: [{ etage: "RDC", noms: ["R03 Ateliers", "R01 Accueil"], aire: 63.4271 }] }) })).replace(/[\u00a0\u202f]/g, " ");
+    expect(x).toContain("Locaux : 118 à créer, 1 recouvrement");
+    expect(x).toContain("Recouvrements à vérifier (1) Plus de la moitié du plus petit local est commune. Aucun n’est écarté.");
+    expect(x).toContain("R03 Ateliers ; R01 Accueil RDC, 63,43 m² en commun");
+  });
+
+  it("une toiture ou un escalier non repris a sa ligne et sa raison ; rien à dire, rien d'affiché", () => {
+    const h = html({ reprise: {
+      toitures: { nonRepris: [{ nom: "Toiture sud", motifs: ["incomplet"] }, { nom: null, motifs: ["repetee"] }], enPartie: [{ nom: "Toiture nord", motifs: ["type"] }] },
+      escaliers: { nonRepris: [{ nom: "Escalier A", motifs: ["lien"] }], enPartie: [] },
+    } }), x = texte(h);
+    expect(x).toContain("Toitures : 2 non reprises, 1 reprise en partie");
+    expect(x).toContain("Toiture sud une de ses parties manque ou n’est pas lue");
+    expect(x).toContain("Toiture sans nom sa définition est écrite plusieurs fois dans le fichier");
+    expect(x).toContain("Toiture nord type non reconnu : il ne sera pas réécrit à l’export");
+    expect(x).toContain("Escaliers : 1 non réuni");
+    expect(html({})).not.toContain("data-planche-import-ifc-reprise");
   });
 
   it("un second import dit « déjà importés », jamais « refusés » ; sans lecture possible, rien n'est évalué", () => {

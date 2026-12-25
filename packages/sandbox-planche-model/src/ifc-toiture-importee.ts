@@ -34,6 +34,8 @@ interface PanLu {
 export interface ToituresLues {
   readonly pansToiture?: readonly PanScelle[];
   readonly pertesToitures?: readonly PerteToitureIfc[];
+  /** Noms donnés par le fichier aux toitures de `pertesToitures`, par GlobalId. */
+  readonly nomsToitures?: ReadonlyMap<string, string>;
 }
 
 const guidValide = (v: unknown): v is string => typeof v === "string" && /^[0-3][0-9A-Za-z_$]{21}$/.test(v);
@@ -233,7 +235,12 @@ export function lireToitures(_contenu: string, fichier: FichierStep, objets: rea
     if (!lien) pertes.push({ pan, toit: null, motif: "agregation-absente" });
     pansToiture.push(sceller({ pan, roof, lien }));
   }
-  return { ...(pansToiture.length ? { pansToiture } : {}), ...(pertes.length ? { pertesToitures: pertes } : {}) };
+  const nomsToitures = new Map<string, string>();
+  for (const e of toits) {
+    const id = guid(e), nom = texteDe(e.args[2])?.trim();
+    if (id && nom && pertes.some(p => p.toit === id)) nomsToitures.set(id, nom);
+  }
+  return { ...(pansToiture.length ? { pansToiture } : {}), ...(pertes.length ? { pertesToitures: pertes } : {}), ...(nomsToitures.size ? { nomsToitures } : {}) };
 }
 
 interface PanPose extends PanLu {

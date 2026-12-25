@@ -494,6 +494,8 @@ import {
   type FichierIfcLu,
   apercuLocauxIfc,
   type BilanLocauxIfc,
+  repriseIfc,
+  type RepriseIfc,
   exporterIfcStructure,
   ifczip,
   relireIfcStructure,
@@ -13165,6 +13167,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [noteIfc, setNoteIfc] = useState<string | null>(null);
   const [luIfc, setLuIfc] = useState<{ readonly nom: string; readonly fichier: File } & FichierIfcLu | null>(null);
   /** Sort des locaux du fichier lu : annoncé avant l'import, constaté après. */
+  /** Toitures et escaliers après l'import ; `null` avant : la lecture du fichier les donne. */
+  const [repriseImportIfc, setRepriseImportIfc] = useState<RepriseIfc | null>(null);
   const [locauxIfc, setLocauxIfc] = useState<{ readonly bilan: BilanLocauxIfc | null; readonly importes: boolean }>({ bilan: null, importes: false });
   const [choixImportIfc, setChoixImportIfc] = useState({ niveaux: true, trame: true, georef: false });
   const [erreurImportIfc, setErreurImportIfc] = useState<string | null>(null);
@@ -13250,8 +13254,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const generiques = x.generiques > 0 ? ` ${t("planche.ifc.relu.generiques", { nombre: String(x.generiques), pourcent: String(Math.round((100 * x.generiques) / ecrits)) })}` : "";
     setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "", proprietes: r.jeuxProprietes > 0 ? t("planche.ifc.relu.proprietes", { nombre: String(r.jeuxProprietes) }) : "", classifications: r.classifications > 0 ? t("planche.ifc.relu.classifications", { nombre: String(r.classifications) }) : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}${x.georef ? "" : ` ${georefIfcTexte.possible ? t("planche.ifc.note.sans-position") : georefIfcTexte.texte}`}`);
   };
-  const annoncerLocauxIfc = (lu: Omit<FichierIfcLu, "octets">, choix: ChoixImportIfc) =>
+  const annoncerLocauxIfc = (lu: Omit<FichierIfcLu, "octets">, choix: ChoixImportIfc) => {
+    setRepriseImportIfc(null);
     setLocauxIfc({ bilan: lu.lecture.espaces > 0 ? apercuLocauxIfc(histRef.current.present.modele, lu, choix) : null, importes: false });
+  };
   const choisirImportIfc = (choix: ChoixImportIfc) => {
     if (luIfc && choix.niveaux !== choixImportIfc.niveaux) annoncerLocauxIfc(luIfc, choix);
     setChoixImportIfc(choix);
@@ -13302,7 +13308,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       note = `${compteIfc("note.objets", resultat.objets)}, ${compteIfc("note.niveaux", resultat.niveaux)}, ${compteIfc("note.axes", resultat.axes)}${resultat.pointDeBase ? t("planche.ifc.import.note-georef") : ""}.`;
       if (l.espaces > 0) {
         const b = resultat.locaux;
-        note += ` ${b ? `${[...(b.crees || !b.dejaImportes ? [compteIfc("note.crees", b.crees)] : []), ...(b.dejaImportes ? [compteIfc(b.crees ? "deja" : "note.deja", b.dejaImportes)] : []), ...(b.refuses.length ? [compteIfc("refuses", b.refuses.length)] : []), ...(b.nettoyes.length ? [compteIfc("note.nettoyes", b.nettoyes.length)] : [])].join(", ")}.` : t("planche.ifc.import.locaux.non-lus")}`;
+        note += ` ${b ? `${[...(b.crees || !b.dejaImportes ? [compteIfc("note.crees", b.crees)] : []), ...(b.dejaImportes ? [compteIfc(b.crees ? "deja" : "note.deja", b.dejaImportes)] : []), ...(b.refuses.length ? [compteIfc("refuses", b.refuses.length)] : []), ...(b.nonPoses.length ? [compteIfc("note.non-poses", b.nonPoses.length)] : []), ...(b.nettoyes.length ? [compteIfc("note.nettoyes", b.nettoyes.length)] : [])].join(", ")}.` : t("planche.ifc.import.locaux.non-lus")}`;
       }
       if (l.decoupesNonFaites) note += ` ${compteIfc("note.vides", new Set(l.decoupesNonFaites.map((x) => x.globalId)).size)}`;
       if (l.etagesNonEvalues) note += ` ${compteIfc("note.etages", l.etagesNonEvalues.length)}`;
@@ -13321,10 +13327,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (fait) {
       setNoteImportIfc(note);
       setLocauxIfc({ bilan: fait.locaux, importes: true });
+      setRepriseImportIfc(repriseIfc(l, fait));
     }
     setErreurImportIfc(null);
   };
   const parClasse = (l: readonly { readonly classe: string }[]) => l.reduce<Record<string, number>>((acc, o) => ({ ...acc, [o.classe]: (acc[o.classe] ?? 0) + 1 }), {});
+  const repriseLueIfc = useMemo(() => (luIfc ? repriseIfc(luIfc.lecture) : null), [luIfc]);
   const resumeImportIfc = luIfc
     ? {
         nom: luIfc.nom,
@@ -13342,6 +13350,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         vides: luIfc.lecture.decoupesNonFaites ?? [],
         classes: parClasse(luIfc.lecture.objets),
         sansForme: parClasse(luIfc.lecture.sansForme),
+        reprise: repriseImportIfc ?? repriseLueIfc!,
         locaux: { nombre: luIfc.lecture.espaces, ...locauxIfc },
       }
     : null;

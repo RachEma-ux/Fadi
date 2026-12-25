@@ -4,7 +4,7 @@
  * - « IFC structuré » : schéma, classes écrites, géoréférencement, .ifc ou .ifczip, contrôle avant émission, export relu ;
  * - « Import IFC structuré » : fichier lu, étages en niveaux, trame en repères, géoréférencement en point de base.
  */
-import type { BilanLocauxIfc, ConstatIfc, DecoupeNonFaiteIfc, EtageAmbiguIfc, EtageNonEvalueIfc, ObjetEcarteIfc, MotifGeorefNonEvalue, SchemaIfc, UniteNonLueIfc } from "@parcours/sandbox-planche-model";
+import type { BilanLocauxIfc, BilanReprise, RepriseIfc, ConstatIfc, DecoupeNonFaiteIfc, EtageAmbiguIfc, EtageNonEvalueIfc, ObjetEcarteIfc, MotifGeorefNonEvalue, SchemaIfc, UniteNonLueIfc } from "@parcours/sandbox-planche-model";
 import { SCHEMAS_IFC } from "@parcours/sandbox-planche-model";
 import type { ReactNode } from "react";
 import { LOCALE } from "../../../lib/i18n";
@@ -196,6 +196,8 @@ export interface ResumeImportIfc {
   /** Objets du fichier sans forme propre (assemblages, éléments vides), par classe : non importés. */
   readonly sansForme: Readonly<Record<string, number>>;
   /** Locaux du fichier, et leur sort ; `bilan` `null` = non évalué. `importes` : le bilan est celui de l'import fait. */
+  /** Toitures et escaliers du fichier qui n'ont pas été réunis ; vide : rien à dire. */
+  readonly reprise: RepriseIfc;
   readonly locaux: { readonly nombre: number; readonly bilan: BilanLocauxIfc | null; readonly importes: boolean };
 }
 
@@ -323,26 +325,90 @@ export function motifRefusLocal(motif: string): string {
   return t(`planche.ifc.import.local-refus.${raison ?? "illisible"}`);
 }
 
+const texteAire = (m2: number) => m2.toLocaleString(FRANCAIS, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Toitures ou escaliers que le fichier décrit et qui n'ont pas été réunis, un par ligne avec la raison ; rien s'il n'y en a pas. */
+export function ElementsNonRepris({ quoi, bilan: { nonRepris, enPartie } }: { quoi: "toitures" | "escaliers"; bilan: BilanReprise }) {
+  if (nonRepris.length + enPartie.length === 0) return null;
+  const liste = [
+    ...(nonRepris.length ? [compteIfc(`${quoi}.non-repris`, nonRepris.length)] : []),
+    ...(enPartie.length ? [compteIfc(`${quoi}.en-partie`, enPartie.length)] : []),
+  ].join(", ");
+  const lignes = (elements: BilanReprise["nonRepris"]) => elements.slice(0, LIGNES_AVERTISSEMENT_MAX).map((e, i) => (
+    <li key={i}>
+      {e.nom === null ? <span>{t(`planche.ifc.import.${quoi}.sans-nom`)}</span> : <span translate="no">{e.nom}</span>}
+      <small>{e.motifs.map((m) => t(`planche.ifc.import.reprise.${m}`)).join(" ; ")}</small>
+    </li>
+  ));
+  return (
+    <div data-planche-import-ifc-reprise={quoi}>
+      <Repli titre={t(`planche.ifc.import.${quoi}`, { liste })}>
+        {nonRepris.length > 0 && (
+          <li>
+            <b>{t(`planche.ifc.import.${quoi}.non-repris`, { nombre: nonRepris.length.toLocaleString(FRANCAIS) })}</b>
+            <small>{t(`planche.ifc.import.${quoi}.non-repris.aide`)}</small>
+          </li>
+        )}
+        {lignes(nonRepris)}
+        <EnPlus total={nonRepris.length} />
+        {enPartie.length > 0 && <li><b>{t(`planche.ifc.import.${quoi}.en-partie`, { nombre: enPartie.length.toLocaleString(FRANCAIS) })}</b></li>}
+        {lignes(enPartie)}
+        <EnPlus total={enPartie.length} />
+      </Repli>
+    </div>
+  );
+}
+
 function LocauxIfc({ locaux: { nombre, bilan, importes } }: { locaux: ResumeImportIfc["locaux"] }) {
   if (nombre === 0) return null;
   if (!bilan) return <p className="inspecteur-aide" data-planche-import-ifc-locaux="non-evalue">{t("planche.ifc.import.locaux.non-lus")}</p>;
-  const { crees, dejaImportes, nettoyes, refuses, definitionsRepetees } = bilan;
+  const { crees, dejaImportes, nettoyes, refuses, definitionsRepetees, nonPoses, recouvrements } = bilan;
+  const etages = [...new Set(nonPoses.map((e) => e.etage))];
   const titre = t("planche.ifc.import.locaux", { liste: [
     ...(crees || !dejaImportes ? [importes ? compteIfc("crees", crees) : t("planche.ifc.import.locaux.a-creer", { nombre: crees.toLocaleString(FRANCAIS) })] : []),
     ...(dejaImportes ? [compteIfc("deja", dejaImportes)] : []),
     ...(refuses.length ? [compteIfc("refuses", refuses.length)] : []),
+    ...(nonPoses.length ? [compteIfc("non-poses", nonPoses.length)] : []),
+    ...(recouvrements.length ? [compteIfc("recouvrements", recouvrements.length)] : []),
   ].join(", ") });
   return (
-    <div data-planche-import-ifc-locaux={`${crees}/${dejaImportes}/${refuses.length}/${nettoyes.length}`}>
-      {refuses.length + nettoyes.length + definitionsRepetees === 0 ? <p className="inspecteur-aide">{titre}</p> : (
-        <Repli titre={titre} alerte={refuses.length + definitionsRepetees > 0}>
-          {refuses.length > 0 && <li><b>{t("planche.ifc.import.locaux.refuses", { nombre: String(refuses.length) })}</b></li>}
+    <div data-planche-import-ifc-locaux={`${crees}/${dejaImportes}/${refuses.length}/${nettoyes.length}`} data-planche-import-ifc-non-poses={nonPoses.length} data-planche-import-ifc-recouvrements={recouvrements.length}>
+      {refuses.length + nettoyes.length + definitionsRepetees + nonPoses.length + recouvrements.length === 0 ? <p className="inspecteur-aide">{titre}</p> : (
+        <Repli titre={titre} alerte={refuses.length + definitionsRepetees + nonPoses.length + recouvrements.length > 0}>
+          {refuses.length > 0 && <li><b>{t(nonPoses.length ? "planche.ifc.import.locaux.refuses-dessines" : "planche.ifc.import.locaux.refuses", { nombre: String(refuses.length) })}</b></li>}
           {refuses.map((r, i) => (
             <li key={i} data-planche-import-ifc-local-refus={r.motif}>
               <span translate="no">{r.nom}</span>
               <small>{motifRefusLocal(r.motif)}</small>
             </li>
           ))}
+          {nonPoses.length > 0 && (
+            <li>
+              <b>{t("planche.ifc.import.locaux.non-poses", { nombre: nonPoses.length.toLocaleString(FRANCAIS) })}</b>
+              <small>{t("planche.ifc.import.locaux.non-poses.aide")}</small>
+            </li>
+          )}
+          {etages.map((etage) => [etage, nonPoses.filter((e) => e.etage === etage)] as const).map(([etage, espaces]) => (
+            <li key={etage ?? ""} data-planche-import-ifc-non-poses-etage={espaces.length}>
+              <span translate="no">{etage ?? t("planche.ifc.import.etage-sans-nom")}</span> ({espaces.length.toLocaleString(FRANCAIS)})
+              {espaces.map((e, i) => (
+                <small key={i}><span translate="no">{e.nom}</span>{e.aire === null ? t("planche.ifc.import.locaux.aire-absente") : t("planche.ifc.import.locaux.aire", { aire: texteAire(e.aire) })}</small>
+              ))}
+            </li>
+          ))}
+          {recouvrements.length > 0 && (
+            <li>
+              <b>{t("planche.ifc.import.locaux.recouvrements", { nombre: recouvrements.length.toLocaleString(FRANCAIS) })}</b>
+              <small>{t("planche.ifc.import.locaux.recouvrements.aide")}</small>
+            </li>
+          )}
+          {recouvrements.slice(0, LIGNES_AVERTISSEMENT_MAX).map((r, i) => (
+            <li key={i} data-planche-import-ifc-recouvrement>
+              <span translate="no">{r.noms.join(" ; ")}</span>
+              <small><span translate="no">{r.etage ?? t("planche.ifc.import.etage-sans-nom")}</span>{t("planche.ifc.import.locaux.aire-commune", { aire: texteAire(r.aire) })}</small>
+            </li>
+          ))}
+          <EnPlus total={recouvrements.length} />
           {definitionsRepetees > 0 && <li><small>{compteIfc("repetees", definitionsRepetees)}</small></li>}
           {nettoyes.length > 0 && (
             <li>
@@ -477,6 +543,8 @@ export function PanneauImportIfc({
           <EtagesAmbigus liste={lu.etagesAmbigus} />
           <ObjetsEcartes liste={lu.ecartes} />
           <LocauxIfc locaux={lu.locaux} />
+          <ElementsNonRepris quoi="toitures" bilan={lu.reprise.toitures} />
+          <ElementsNonRepris quoi="escaliers" bilan={lu.reprise.escaliers} />
           <p className="inspecteur-aide">{t("planche.ifc.import.aide")}</p>
         </>
       )}

@@ -50,13 +50,15 @@ it("P.118 · suit chaque espace par identité, y compris les refus, du STEP Atel
   const locaux = locauxTries(resultat.modele);
   console.log("Refus IFC",resultat.lignes.filter(l => l.refus).map(l => [l.name,l.refus]));
   const admis = resultat.lignes.filter(l => l.localId);
-  expect(admis.filter(l => l.aireDeclaree !== null)).toHaveLength(45);
-  expect(admis.filter(l => l.aireNette !== null)).toHaveLength(118);
+  // Les 45 espaces du programme sont donnés dans un repère que la source ne relie pas au plan : dits, jamais posés.
+  expect(admis.filter(l => l.aireDeclaree !== null)).toHaveLength(0);
+  expect(admis.filter(l => l.aireNette !== null)).toHaveLength(73);
+  expect(resultat.lignes.filter(l => l.refus === "repere-non-relie")).toHaveLength(45);
   expect(resultat.lignes.filter(l => l.refus === "trou-degenere")).toHaveLength(1);
   // Sept contours portent deux sommets à un milliardième de mètre : réunis, et comptés.
   expect(resultat.lignes.filter(l => l.nettoye)).toHaveLength(7);
-  expect(resultat.lignes.filter(l => l.refus)).toHaveLength(1);
-  expect(locaux).toHaveLength(118);
+  expect(resultat.lignes.filter(l => l.refus)).toHaveLength(46);
+  expect(locaux).toHaveLength(73);
   expect(Object.keys(resultat.modele.racine.occurrences)).toHaveLength(resultat.objets + locaux.length);
   expect(resultat.source).toBe(sha256Hex(source));
   expect(lireModelePlanche(JSON.parse(JSON.stringify(resultat.modele)))).not.toBeNull();
@@ -86,8 +88,8 @@ it("P.118 · suit chaque espace par identité, y compris les refus, du STEP Atel
     expect(relu.etages).toHaveLength(resultat.niveaux);
     const entites = [...lireStep(retour.fichier.contenu).entites.values()];
     expect(entites.filter(e => e.type === "IFCFACEBOUND")).toHaveLength(2);
-    expect(entites.filter(e => e.type === "IFCQUANTITYAREA" && texteDe(e.args[0]) === "NetFloorArea")).toHaveLength(118);
-    expect(entites.filter(e => e.type === "IFCPROPERTYSINGLEVALUE" && texteDe(e.args[0]) === "AireDeclaree")).toHaveLength(45);
+    expect(entites.filter(e => e.type === "IFCQUANTITYAREA" && texteDe(e.args[0]) === "NetFloorArea")).toHaveLength(73);
+    expect(entites.filter(e => e.type === "IFCPROPERTYSINGLEVALUE" && texteDe(e.args[0]) === "AireDeclaree")).toHaveLength(0);
     const emis = entites.filter(e => e.type === "IFCSPACE");
     const liens = entites.filter(e => e.type === "IFCRELAGGREGATES");
     for (const e of espaces) {

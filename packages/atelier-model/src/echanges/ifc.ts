@@ -47,6 +47,7 @@ import { planches } from "../commandes/planches.js";
 import { maillagesPlanche } from "@parcours/planche-model";
 import { TOLERANCE_REDUCTEUR, type Point2 } from "../unites.js";
 import { RANG_NATIF } from "../import/natif.js";
+import { repereRelieAuPlan } from "../import/repere-espace.js";
 import { PREUVE_MUR_Q02, signatureMurQ02 } from "../import/qualification-murs.js";
 
 import { escaliersDeclares } from "./escaliers-declares.js";
@@ -1034,7 +1035,8 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
         const eq = s.ajouter(`IFCELEMENTQUANTITY(${gid(`qto|${o.id}`)},$,'Qto_SpaceBaseQuantities',$,$,${liste([q])})`);
         s.ajouter(`IFCRELDEFINESBYPROPERTIES(${gid(`rel-qto|${o.id}`)},$,$,$,${liste([id])},${ref(eq)})`);
         const declaree = o.params.aireDeclaree?.value;
-        pset(id, "Fadi_Piece", [declaree !== undefined ? `#${prop("AireDeclaree", `IFCAREAMEASURE(${reelStep(declaree)})`)}` : null, o.params.categorie ? `#${prop("Categorie", label(o.params.categorie))}` : null]);
+        pset(id, "Fadi_Piece", [declaree !== undefined ? `#${prop("AireDeclaree", `IFCAREAMEASURE(${reelStep(declaree)})`)}` : null, o.params.categorie ? `#${prop("Categorie", label(o.params.categorie))}` : null,
+          repereRelieAuPlan(o) === false ? `#${prop("RepereRelieAuPlan", "IFCBOOLEAN(.F.)")}` : null]);
         compter(o.classe, "IfcSpace", hauteur ? "SweptSolid + FootPrint" : "FootPrint", true, `${hauteur ? "" : "hauteur du niveau non renseignée : emprise seule ; "}aire calculée en Qto_SpaceBaseQuantities.NetFloorArea, aire déclarée en Fadi_Piece.AireDeclaree`);
         break;
       }

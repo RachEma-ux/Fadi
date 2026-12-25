@@ -7,13 +7,16 @@ import { dependDeDefinitionRepetee, type FichierStep, enumDe, lireStep, listeDe,
 import { exporterIfcStructure, importerIfcStructure, lireIfcStructure, texteIfcDe,
   type ChoixImportIfc, type ExportIfcStructure, type LectureIfcStructure, type ResultatImportIfcStructure, type OptionsExportIfcStructure } from "./ifc-structure.js";
 import { creerLecteurQualificationIfc, coordonneeIfcPlanche as arrondir, type ResultatAgregationEtageIfc } from "./lecture-qualification-ifc.js";
-import { empreinteSolIfc, solLocalIfc, locauxTries, mesurerLocal, NOM_LOCAL_MAX, NUMERO_LOCAL_MAX } from "./locaux.js";
+import { empreinteSolIfc, solDuLocal, solLocalIfc, locauxTries, mesurerLocal, NOM_LOCAL_MAX, NUMERO_LOCAL_MAX } from "./locaux.js";
+import { recouvrementsForts } from "./recouvrements-locaux.js";
 import { TOL, v3, type Vec3 } from "./vecteur.js";
 import { empreinteModele, texteCanonique } from "./versions-l7.js";
 
 /** Tolérance quand le fichier n'en déclare pas, et plafond (m) d'une tolérance déclarée : au-delà, un sommet est réel. */
 const PRECISION_DEFAUT = 1e-6;
 const PRECISION_MAX = 1e-3;
+/** Refus d'un espace dont le repère n'est pas relié à celui du plan : ses données sont dites, sa place n'est pas évaluée. */
+const REPERE_NON_RELIE = "repere-non-relie";
 const cle = (n: string) => n.trim().toLocaleLowerCase("fr");
 const guid = (s: string | null): s is string => !!s && /^[0-3][0-9A-Za-z_$]{21}$/.test(s);
 function ajouter<T>(m: Map<number, T[]>, id: number, valeur: T) {
@@ -129,6 +132,11 @@ function fiche(index: Index, espace: Entite) {
   const numero = champ("Pset_SpaceCommon", "Reference", "IFCPROPERTYSINGLEVALUE", texteDe)?.trim() || null;
   const aireDeclaree = champ("Fadi_Piece", "AireDeclaree", "IFCPROPERTYSINGLEVALUE", a =>
     a && typeof a === "object" && "type" in a && a.type === "IFCAREAMEASURE" ? aire(a.valeur) : null, index.aires);
+  // L'Atelier écrit `.F.` quand la source ne relie pas le repère de l'espace à celui du plan : sa place n'est pas évaluée.
+  const repereRelie = champ("Fadi_Piece", "RepereRelieAuPlan", "IFCPROPERTYSINGLEVALUE", a => {
+    const v = a && typeof a === "object" && "type" in a && a.type === "IFCBOOLEAN" ? enumDe(a.valeur) : null;
+    return v === "T" ? true : v === "F" ? false : null;
+  });
   const aireNette = champ("Qto_SpaceBaseQuantities", "NetFloorArea", "IFCQUANTITYAREA", aire, index.aires);
   const hauteur = champ("Qto_SpaceBaseQuantities", "Height", "IFCQUANTITYLENGTH", a => aire(a) || null, index.metres);
   for (const [k,v] of Object.entries({ name, nom: longName, code, numero, aireDeclaree, aireNette, hauteur })) {
@@ -136,7 +144,7 @@ function fiche(index: Index, espace: Entite) {
   }
   if (atelier && name && name === longName) motifs.push("code-indiscernable-du-nom");
   return { reference: espace.id, globalId: texteDe(espace.args[0]), name, longName, code,
-    numero, aireDeclaree, aireNette, hauteur, motifs };
+    numero, aireDeclaree, aireNette, hauteur, ...(repereRelie === null ? {} : { repereRelie }), motifs };
 }
 
 class Refus extends Error {}
@@ -398,6 +406,7 @@ function importer(m: Modele, donnees: string | Uint8Array, choix: ChoixImportIfc
       exiger(guid(globalId), "globalid-invalide");
       exiger(!existants.some(c => c.ifc?.globalId === globalId), "deja-importe");
       exiger(referenceEtage && referenceRelation && guid(etageGlobalId), "etage-absent");
+      exiger(l.repereRelie !== false && !l.motifs.includes("RepereRelieAuPlan-ambigu-ou-invalide"), REPERE_NON_RELIE);
       exiger(niveauId && coteImportee !== null, "niveau-non-cree");
       exiger(!l.motifs.includes("Reference-ambigu-ou-invalide"), "numero-ambigu");
       exiger(!numero || (!index.numerosIncertains.has(cle(numero))
@@ -431,7 +440,8 @@ function importer(m: Modele, donnees: string | Uint8Array, choix: ChoixImportIfc
     annotations: { ...modele.annotations, locaux: { ...modele.annotations.locaux, ...poses.locaux } } };
   modele = { ...modele, definitions: { ...stock.modele.definitions, ...modele.definitions },
     racine: { ...modele.racine, occurrences: { ...stock.modele.racine.occurrences, ...modele.racine.occurrences } } };
-  return { ...stock, modele, lignes, refusDefinitions, source };
+  const nomsEtages = new Map([...references.values()].map(id => [id, texteDe(entites.get(id)!.args[2])] as const));
+  return { ...stock, modele, lignes, refusDefinitions, nomsEtages, source };
 }
 
 export function importerIfcAvecLocaux(m: Modele, donnees: string | Uint8Array, choix: ChoixImportIfc, fichier: string) {
@@ -441,6 +451,19 @@ export function importerIfcAvecLocaux(m: Modele, donnees: string | Uint8Array, c
   return { ...r, empreinte, releve };
 }
 
+/** Espace donné dans un repère que le fichier ne relie pas au plan : non posé, ses valeurs déclarées sont dites. */
+export interface EspaceNonPoseIfc {
+  readonly etage: string | null;
+  readonly nom: string;
+  /** Aire déclarée (m²) ; `null` = non donnée. */
+  readonly aire: number | null;
+}
+/** Deux locaux créés dont plus de la moitié du plus petit est commune. */
+export interface RecouvrementLocauxIfc {
+  readonly etage: string | null;
+  readonly noms: readonly [string, string];
+  readonly aire: number;
+}
 /** Sort de chaque local d'un fichier reçu : ce qu'il faut dire avant et après l'import. */
 export interface BilanLocauxIfc {
   readonly crees: number;
@@ -450,12 +473,23 @@ export interface BilanLocauxIfc {
   readonly refuses: readonly { readonly nom: string; readonly motif: string }[];
   /** Numéros STEP écrits plusieurs fois : écartés sans savoir ce qu'ils décrivent, un local peut manquer. */
   readonly definitionsRepetees: number;
+  readonly nonPoses: readonly EspaceNonPoseIfc[];
+  readonly recouvrements: readonly RecouvrementLocauxIfc[];
 }
-function bilan({ lignes, refusDefinitions }: Pick<ReturnType<typeof importer>, "lignes" | "refusDefinitions">): BilanLocauxIfc {
+function bilan({ modele, lignes, refusDefinitions, nomsEtages }: Pick<ReturnType<typeof importer>, "modele" | "lignes" | "refusDefinitions" | "nomsEtages">): BilanLocauxIfc {
   const nom = (l: (typeof lignes)[number]) => [l.name, l.longName].map(x => x?.trim()).filter((x,i,t) => x && t.indexOf(x) === i).join(" ") || "#" + l.reference;
-  return { crees: lignes.filter(l => l.localId !== null).length, dejaImportes: lignes.filter(l => l.refus === "deja-importe").length,
+  const etage = (l: (typeof lignes)[number]) => (l.referenceEtage === null ? null : nomsEtages.get(l.referenceEtage) ?? null);
+  const sols = lignes.flatMap(l => {
+    const local = l.localId ? modele.annotations?.locaux?.[l.localId] : undefined, sol = local && solDuLocal(modele, local);
+    return sol && l.niveauId ? [{ niveau: l.niveauId, ...sol, ligne: l }] : [];
+  });
+  // Du bas vers le haut, puis dans l'ordre du fichier.
+  const nonPoses = lignes.filter(l => l.refus === REPERE_NON_RELIE).sort((a,b) => (a.coteSource ?? 0) - (b.coteSource ?? 0));
+  return { nonPoses: nonPoses.map(l => ({ etage: etage(l), nom: nom(l), aire: l.aireDeclaree })),
+    recouvrements: recouvrementsForts(sols).map(({ a, b, aire }) => ({ etage: etage(a.ligne), noms: [nom(a.ligne), nom(b.ligne)] as const, aire })),
+    crees: lignes.filter(l => l.localId !== null).length, dejaImportes: lignes.filter(l => l.refus === "deja-importe").length,
     nettoyes: lignes.filter(l => l.nettoye).map(nom), definitionsRepetees: refusDefinitions.length,
-    refuses: lignes.filter(l => l.refus !== null && l.refus !== "deja-importe").map(l => ({ nom: nom(l), motif: l.refus!.split(" ")[0]! })) };
+    refuses: lignes.filter(l => l.refus !== null && l.refus !== "deja-importe" && l.refus !== REPERE_NON_RELIE).map(l => ({ nom: nom(l), motif: l.refus!.split(" ")[0]! })) };
 }
 /**
  * Import d'un fichier déjà lu, locaux compris. Un fichier dont les locaux ne se laissent pas qualifier (fin manquante) garde

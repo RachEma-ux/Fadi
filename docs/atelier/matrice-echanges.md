@@ -68,7 +68,7 @@ Légende : **C** conservé · **T** transformé (dit au rapport) · **O** omis (
 | toiture | C `IfcRoof` agrégeant `IfcSlab` `ROOF` (plate : extrusion ; en pente : `Tessellation` ; bipente sans pente renseignée : écrite plate, signalé au rapport) | T : le pan importé ; `IfcRoof` sans corps O | T : contour, faîtage | — | C |
 | escalier | C `IfcStair` `Tessellation`, `Pset_StairCommon` ; volées de mêmes départ, groupe et arrivée déclarés, qui se suivent jusqu'à l'arrivée : un `IfcStair` sans corps agrégeant ses `IfcStairFlight` ; renvoi de plan : O, nommé au rapport | T : représentation importée ; escalier sans corps O | T : foulée, flèche | — | C |
 | poteau | C `IfcColumn` extrudé | T : représentation importée | T : poché | — | C |
-| pièce, espace | C `IfcSpace` agrégé à l'étage, `Qto_SpaceBaseQuantities`, `Fadi_Piece` | T : représentation importée `IfcSpace` (ni coupée ni occultante dans les vues) | T : contour, code, nom, aire | — | C |
+| pièce, espace | C `IfcSpace` agrégé à l'étage, `Qto_SpaceBaseQuantities`, `Fadi_Piece` ; repère que la source ne relie pas au plan : `Fadi_Piece.RepereRelieAuPlan` à faux | T : représentation importée `IfcSpace` (ni coupée ni occultante dans les vues) | T : contour, code, nom, aire | — | C |
 | zone | T `IfcZone` sans géométrie, membres par `IfcRelAssignsToGroup` | O (pas de géométrie) | T : contour | — | C |
 | solide | C `IfcBuildingElementProxy`, rôle en `ObjectType` et `Fadi_Solide.Role` (jamais reclassé) | T : représentation importée | T | — | C |
 | garde-corps | C `IfcRailing` `GUARDRAIL`, `Fadi_GardeCorps` | T : représentation importée | T | — | C |

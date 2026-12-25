@@ -427,6 +427,37 @@ if (retour) {
   check("aller-retour : mêmes locaux, identité, numéro, nom et aires", avantRetour.length === 2 && JSON.stringify(apresRetour) === JSON.stringify(avantRetour), JSON.stringify([avantRetour, apresRetour]));
 }
 
+// --- Ce qui n'est pas repris : espace du programme sans repère relié au plan, toiture sans étage ni pans ----------------------
+const locauxIfc = readFileSync(`${OUT}/locaux.ifc`, "utf8");
+const espaceL1 = locauxIfc.match(/^#(\d+)=IFCSPACE\('[^']+',\$,'L1'/m)[1];
+writeFileSync(`${OUT}/non-repris.ifc`, locauxIfc.replaceAll("'0E000", "'0G000").replace(/ENDSEC;\s*END-ISO/, `#900=IFCPROPERTYSET('0H000000000000000000a1',$,'Fadi_Piece',$,(#901,#902));
+#901=IFCPROPERTYSINGLEVALUE('RepereRelieAuPlan',$,IFCBOOLEAN(.F.),$);
+#902=IFCPROPERTYSINGLEVALUE('AireDeclaree',$,IFCAREAMEASURE(42.5),$);
+#903=IFCRELDEFINESBYPROPERTIES('0H000000000000000000a2',$,$,$,(#${espaceL1}),#900);
+#904=IFCROOF('0H000000000000000000a3',$,'Toiture temoin',$,$,$,$,$,.FLAT_ROOF.);
+ENDSEC;
+END-ISO`));
+await deuxTemps("o");
+await imp.waitFor();
+await page.locator("[data-planche-import-ifc-entree]").setInputFiles(`${OUT}/non-repris.ifc`);
+await page.waitForFunction(() => document.querySelector("[data-planche-import-ifc-locaux]")?.getAttribute("data-planche-import-ifc-non-poses") === "1");
+const nonRepris = ((await locauxDits.textContent()) ?? "").replace(/[\u00a0\u202f]/g, " ");
+check("un espace du programme est annoncé non posé, avec son étage, son nom et son aire déclarée", nonRepris.includes("1 non posé") && nonRepris.includes("Espaces du programme, non posés (1)") && nonRepris.includes("L1 Local L1 : 42,50 m²") && nonRepris.includes("Locaux dessinés, refusés (1)"), nonRepris);
+const toitDit = (await imp.locator("[data-planche-import-ifc-reprise='toitures']").textContent()) ?? "";
+check("la toiture non reprise est nommée avec sa raison ; aucune ligne d'escalier", toitDit.includes("Toitures : 1 non reprise") && toitDit.includes("Toiture temoin") && toitDit.includes("n’est pas établi dans le fichier") && (await imp.locator("[data-planche-import-ifc-reprise='escaliers']").count()) === 0, toitDit);
+await locauxDits.locator("summary").click();
+await imp.locator("[data-planche-import-ifc-reprise='toitures'] summary").click();
+await page.locator('[data-planche-panneau="import-ifc"]').screenshot({ path: `${OUT}/non-repris.png` });
+await page.setViewportSize({ width: 390, height: 844 });
+const importerIci = imp.locator("[data-planche-commande='importer-ifc']");
+await importerIci.scrollIntoViewIfNeeded();
+check("au téléphone, listes dépliées : le bouton Importer reste joignable", await importerIci.evaluate((b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }));
+await page.setViewportSize({ width: 1440, height: 900 });
+const avantNonPose = await compteLocaux();
+await importerIci.click();
+await page.waitForFunction(() => (document.querySelector("[data-planche-import-ifc-note]")?.textContent ?? "").includes("espace du programme non posé"));
+check("après l'import, l'espace du programme n'a créé aucun local ; l'autre local est créé", (await compteLocaux()) === avantNonPose + 1);
+
 // --- Fichier sans unité de longueur : demandée dans les trois imports, rien n'est supposé -----------------------------------
 const SANS_UNITE = IFC.replace("#1=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);", "#1=IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.);");
 writeFileSync(`${OUT}/sans-unite.ifc`, SANS_UNITE);
