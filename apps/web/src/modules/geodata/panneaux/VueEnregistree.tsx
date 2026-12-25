@@ -3,6 +3,7 @@ import type { Camera } from "@parcours/geodata-model";
 import { api, type ResumeCarte } from "../client";
 import { cadrageValide } from "../etat/vues-enregistrees";
 import { IconeTabler } from "./IconeTabler";
+import { accord } from "@parcours/geodata-model";
 
 export function VueEnregistree(p: {
   carte: ResumeCarte;
@@ -53,7 +54,7 @@ export function VueEnregistree(p: {
         <button type="button" translate="no" disabled={lecture || p.bloquee} onClick={() => void consulter(false)} data-gd-detail-vue>{c.nom}</button>
         <time className="gd-discret" dateTime={c.modifieLe}>{new Date(c.modifieLe).toLocaleString()}</time>
       </div>
-      <p className="gd-discret">{`${c.couches} couche(s) · révision ${c.revision}`}</p>
+      <p className="gd-discret">{`${accord(c.couches, "couche")} · révision ${c.revision}`}</p>
       {lecture && <p role="status">Lecture du cadrage…</p>}
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
       {camera === null && <p role="status">Cadrage non évalué</p>}

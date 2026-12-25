@@ -917,7 +917,7 @@ import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, Dialog
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, memeZero, operationAAnnuler, operationARetablir, retablir, suivreSiteHistorique, type EtatZero, type Historique, type Pas } from "./historique";
-import { chargerBrouillon, chargerSuiviServeur, dejaSurServeurSelonSuivi, ecrireEcritsOnglet, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, lireEcritsOnglet, serialiserBrouillon, suiviApresEnregistre, type SuiviServeur } from "./brouillon";
+import { chargerBrouillon, creerSuiviServeur, dejaSurServeurSelonSuivi, ecrireEcritsOnglet, enregistrerBrouillon, lireBrouillon, lireEcritsOnglet, serialiserBrouillon, suiviApresEnregistre } from "./brouillon";
 import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, positionExportable, retirerPlancheServeur, type PlancheServeur, type SortJalon } from "./planches-client";
 import { choixOuverture, PARAMETRE_PLANCHE, reunirPlanches, type ListePlanches } from "./planches-du-compte";
 import { empreinteDessin } from "./empreinte-dessin";
@@ -1340,6 +1340,12 @@ const dateDuJour = (): string => {
 const PICTO_EXTENSION_INSTALLEE: DescriptionPictogramme = { source: "tabler", nom: "puzzle", teinte: "objets" };
 /** Téléchargement d'un fichier produit dans la page (IFC de la Planche, PNG de la vue). */
 /** Cas 2, lot 6 : date et heure locales du rapport d'échange (« 27.11.2026 19:40 »). */
+/** Nombre saisi (virgule ou point) ; `null` si la case est vide ou illisible : `Number("")` rendrait 0, une valeur inventée. */
+function lireNombreOuVide(v: string): number | null {
+  const texte = v.trim().replace(",", "."), n = Number(texte);
+  return texte !== "" && Number.isFinite(n) ? n : null;
+}
+
 function horodatage(d = new Date()): string {
   const n = (x: number) => String(x).padStart(2, "0");
   return `${n(d.getDate())}.${n(d.getMonth() + 1)}.${d.getFullYear()} ${n(d.getHours())}:${n(d.getMinutes())}`;
@@ -1352,6 +1358,9 @@ function pieceEmise(m: Modele): { readonly projet: readonly (readonly [string, s
 
 /** (Cas 4, C4 étape 5) État des travaux affiché, pour le contexte d'outil ; « tout » n'en pose aucun. */
 export const etatTravauxOutil = (e: "tout" | "existant" | "projete" | undefined): { etatTravaux?: "existant" | "projete" } => (e && e !== "tout" ? { etatTravaux: e } : {});
+
+/** Attente de l'envoi en route d'une Planche avant de prendre sa version du serveur ; au-delà, la personne est prévenue. */
+const DELAI_ENVOI_OUVERTURE_MS = 10_000;
 
 function telechargerFichier(blob: Blob, nom: string): void {
   const url = URL.createObjectURL(blob);
@@ -1584,6 +1593,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const fermerDepliage = useCallback(()=>{setDepliage(null);setDepartDepliage(null);},[]);
 
   const [message, setMessage] = useState<string | null>(null);
+  /** Refus d'ouvrir une Planche : au téléphone, il se lit en entier à la place de la consigne. */
+  const [refusOuverture, setRefusOuverture] = useState<string | null>(null);
   // Cas 4, étape 7a : import hors du fil principal (progression, Annuler / Échap).
   const [importCours, setImportCours] = useState<(EtatImport & { readonly fichier: string; readonly octets: number }) | null>(null);
   const annulerImportRef = useRef<(() => void) | null>(null);
@@ -2082,14 +2093,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }
   const editionAgentsRef = useRef<EtatServeur>(etatServeur);
   editionAgentsRef.current = etatServeur;
-  const suiviRef = useRef<{ suivi: SuiviServeur | null; ecriture: Promise<void> }>({ suivi: null, ecriture: Promise.resolve() });
-  const lireSuivi = async (): Promise<SuiviServeur> => (suiviRef.current.suivi ??= await chargerSuiviServeur().catch(() => ({ versions: {}, envois: {} })));
-  const ecrireSuivi = async (change: (s: SuiviServeur) => SuiviServeur) => {
-    suiviRef.current.suivi = change(await lireSuivi());
-    const ecrit = suiviRef.current.suivi;
-    suiviRef.current.ecriture = suiviRef.current.ecriture.then(() => enregistrerSuiviServeur(ecrit)).catch(() => undefined);
-    await suiviRef.current.ecriture;
-  };
+  const [{ lire: lireSuivi, ecrire: ecrireSuivi }] = useState(() => creerSuiviServeur());
   /** Opérations d'extension par pas d'historique ; pas déjà acceptés par le serveur, par Planche. */
   const originesPas = useRef(new WeakMap<Pas, readonly OperationDeclaree[]>());
   const pasAcceptes = useRef(new WeakMap<Pas, Set<string>>());
@@ -4931,14 +4935,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (a.ok && b.ok) setArchiveImport(t("planche.echange.archive.ok", { empreinte: empreinteCourte(a.archive.empreinte) }));
       else setArchiveImport(t("planche.echange.archive.refus", { motif: t(`planche.pieces.motif.${(!a.ok ? a : b as { motif: string }).motif}` as "planche.pieces.motif.reseau") }));
     };
-    /** Écrit la Planche courante sans attendre l'enregistrement automatique. */
-    const ecrireCourante = async () => {
+    /** Écrit la Planche courante sans attendre l'enregistrement automatique ; `envoi` : elle part aussi vers le serveur. */
+    const ecrireCourante = async (envoi = true) => {
       sauvegarde.invalider();
       const id = indexRef.current.courante;
       // Consultation d'un jalon : c'est l'état courant mis de côté qui est écrit, jamais le jalon affiché.
       const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
       await enregistrerBrouillon(modele, id);
-      envoyerServeurRef.current(id, modele);
+      if (envoi) envoyerServeurRef.current(id, modele);
       await enregistrerJournal(id, journalRef.current).catch(() => undefined);
       await poserIndex(avecInfo(indexRef.current, id, { modifieA: new Date().toISOString() }));
       return modele;
@@ -4953,18 +4957,25 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       await poserIndex(idx);
       setChargeId((n) => n + 1);
     };
+    type VersionServeur = { readonly nom: string; readonly version: number; readonly modifieLe: string; readonly modele: Modele; readonly incarnation?: string };
+    /** Empreinte et état d'une version du serveur prise telle quelle. */
+    const noterAdoptee = async (id: string, s: VersionServeur, etat: EtatServeur) => {
+      const e = await empreinteDessin(s.modele, s.nom);
+      await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } }));
+      setEtatsServeur((x) => ({ ...x, [id]: etat }));
+    };
     /** (F19, lot 1) La version `s` du serveur devient la version connue de `id`, écrite ici avec son empreinte. */
-    const adopterServeur = async (id: string, s: { readonly nom: string; readonly version: number; readonly modifieLe: string; readonly modele: Modele; readonly incarnation?: string }) => {
+    const adopterServeur = async (id: string, s: VersionServeur) => {
       await enregistrerBrouillon(s.modele, id);
       const etat: EtatServeur = { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) };
       await synchro.resoudre(id, { genre: "adopter", version: s.version, repris: { nom: s.nom.slice(0, BORNES_PLANCHE_SERVEUR.nom), modele: s.modele, etat } });
-      const e = await empreinteDessin(s.modele, s.nom);
-      await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } }));
-      setEtatsServeur((x) => ({ ...x, [id]: { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) } }));
+      await noterAdoptee(id, s, etat);
     };
     const quand = (iso: string) => dateHeureServeur(iso) ?? { date: "—", heure: "—" };
     return {
       ouvrir: async (id) => {
+        // Dessin d'ici retenu le temps de la comparaison : il part si elle n'aboutit pas.
+        let retenu = false;
         try {
           // F19, lot 1 : le serveur a une version plus récente (enregistrée ailleurs) : prise si rien n'a changé ici,
           // sinon le conflit déjà validé s'ouvre. Rien n'est remplacé en silence. Vaut aussi pour la Planche déjà
@@ -4972,19 +4983,51 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const plusRecente = listeCompteRef.current?.locales.some((p) => p.info.id === id && p.plusRecente !== null) ?? false;
           const dejaOuverte = id === indexRef.current.courante;
           if (dejaOuverte && !plusRecente) return;
-          await ecrireCourante();
+          // Déjà ouverte et plus récente là-bas : son dessin d'ici est comparé avant de partir, jamais envoyé pendant la prise.
+          const comparerDAbord = dejaOuverte && plusRecente;
+          if (plusRecente && !(await synchro.repos(id, DELAI_ENVOI_OUVERTURE_MS))) {
+            const refus = t("planche.sb.ouvrir.envoi-en-cours");
+            setRefusOuverture(refus);
+            return setMessage(refus);
+          }
+          const modeleOuvert = await ecrireCourante(!comparerDAbord);
+          retenu = comparerDAbord;
+          // Un geste fait sur la Planche quittée pendant la lecture du serveur est écrit avant de changer de Planche.
+          const garderDernierGeste = async () => {
+            if (!consultationRef.current && histRef.current.present.modele !== modeleOuvert) await ecrireCourante();
+          };
           if (plusRecente) {
+            await empreinteEnCoursRef.current.get(id);
             const [s, local, suivi, connue] = await Promise.all([lirePlancheServeur(id), chargerBrouillon(id), lireSuivi(), synchro.version(id)]);
             if (s && local) {
               // Le nom compte aussi (revue Codex de #630) : un renommage non envoyé ouvre le conflit, il n'est jamais perdu.
               const nomLocal = nomAffiche(plancheDe(indexRef.current, id)).slice(0, BORNES_PLANCHE_SERVEUR.nom);
               const choix = choixOuverture({ versionConnue: connue, versionServeur: s.version, empreinteLocale: await empreinteDessin(local, nomLocal), empreinteEnvoyee: suivi.empreintes?.[id] ?? null });
+              // Planche déjà à l'écran : sa version est posée d'un seul coup, seulement si aucun geste n'est arrivé pendant la
+              // lecture. Sinon rien n'est remplacé : ce dessin part, le conflit s'ouvre et la personne choisit.
+              const surPlace = choix === "serveur" && comparerDAbord && !consultationRef.current;
+              const nomServeur = s.nom.slice(0, BORNES_PLANCHE_SERVEUR.nom);
+              const etat: EtatServeur = { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) };
+              if (surPlace && !(await synchro.adopterSi(id, s.version, () => {
+                if (indexRef.current.courante !== id || consultationRef.current || histRef.current.present.modele !== modeleOuvert) return false;
+                sauvegarde.invalider();
+                poserHistorique(historiqueInitial(s.modele), { envoyer: false });
+                poserDans(undefined, undefined, { restaurer: true });
+                setSelection([]);
+                indexRef.current = avecInfo(indexRef.current, id, { nom: s.nom });
+                return true;
+              }, { nom: nomServeur, modele: s.modele, etat }))) return;
+              // Conflit sur la Planche à l'écran : elle n'est pas relue, le dernier geste part avec son dessin.
+              if (choix === "conflit" && comparerDAbord && !consultationRef.current) return;
+              if (choix !== "locale") retenu = false;
+              if (choix !== "locale" && !dejaOuverte) await garderDernierGeste();
               if (choix === "serveur") {
-                await adopterServeur(id, s);
+                if (surPlace) await noterAdoptee(id, s, etat);
+                else await adopterServeur(id, s);
                 journalRef.current = ajouterEntree(await chargerJournal(id).catch(() => []), { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-serveur", { version: String(s.version) }) });
                 await enregistrerJournal(id, journalRef.current).catch(() => undefined);
                 const idx = avecInfo(avecCourante(indexRef.current, id), id, { nom: s.nom, modifieA: new Date().toISOString() });
-                await basculerVers(idx);
+                await (surPlace ? poserIndex(idx) : basculerVers(idx));
                 return setMessage(t("planche.sb.ouverte-serveur", { nom: nomAffiche(plancheDe(idx)), version: String(s.version), ...quand(s.modifieLe) }));
               }
               if (choix === "conflit") {
@@ -4997,11 +5040,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             }
           }
           if (dejaOuverte) return;
+          await garderDernierGeste();
           const idx = avecCourante(indexRef.current, id);
           await basculerVers(idx);
           setMessage(t("planche.sb.ouverte", { nom: nomAffiche(plancheDe(idx)) }));
         } catch (e) {
           echec(e);
+        } finally {
+          if (retenu && indexRef.current.courante === id) envoyerServeurRef.current(id, consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele);
         }
       },
       listerCompte: async () => {
@@ -15370,8 +15416,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setRecadrageNuage("boite");
   }, [contexteNuage]);
   const millimetres = (v: string): number | null => {
-    const n = Number(v.replace(/[\s\u00a0\u202f']/g, "").replace(",", "."));
-    return Number.isFinite(n) ? n / 1000 : null;
+    const n = lireNombreOuVide(v.replace(/[\s\u00a0\u202f']/g, ""));
+    return n === null ? null : n / 1000;
   };
   // Relecture des nuages absents : une fois par empreinte.
   const nuagesEnLecture = useRef(new Set<string>());
@@ -23045,7 +23091,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         </div>
       )}
       <AvisMursVerrouilles phrases={avisMurs} onFermer={() => setAvisMurs([])} />
-      <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (saisieRepondue && etatBarre) || refusFluides ? "" : undefined}>
+      <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (saisieRepondue && etatBarre) || (refusOuverture !== null && etatBarre === refusOuverture) || refusFluides ? "" : undefined}>
         {/* Pied façon SketchUp : aide, langue et périphérique à gauche, puis la consigne, puis Mesures à droite. */}
         {!etroit && <span className="planche-bas-aide">{aideBouton}</span>}
         {!etroit && canevasBas}
@@ -23872,7 +23918,8 @@ function DialogueTexte3D({ etat, onOk, onAnnuler }: { etat: EtatTexte3D; onOk: (
   const [extrusion, setExtrusion] = useState(virgule(etat.extrusion ?? EXTRUSION_TEXTE_3D));
   const champ = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => champ.current?.focus(), []);
-  const nombre = (v: string) => Number(v.replace(",", ".").trim());
+  // Une case vide n'est pas 0 : `configurerTexte3D` la refuse avec un message.
+  const nombre = (v: string) => lireNombreOuVide(v) ?? Number.NaN;
   return (
     <div className="planche-recherche-fond" onPointerDown={(e) => e.target === e.currentTarget && onAnnuler()}>
       <form

@@ -110,7 +110,9 @@ export function messageRefus(status: number, body: unknown, nommer: (id: string)
   if (status === 409 && b["error"] === "manifest_current") return "Le manifeste est déjà à jour : rien à actualiser.";
   if (status === 409 && b["error"] === "blocking_observation_open") {
     const n = Array.isArray(b["observations"]) ? (b["observations"] as unknown[]).length : 0;
-    return `Publication refusée : ${n} observation(s) bloquante(s) ni clôturée(s) ni dérogée(s). Clôturez-les ou faites décider une dérogation par le propriétaire, puis actualisez.`;
+    return n < 2
+      ? `Publication refusée : ${n} observation bloquante ni clôturée ni dérogée. Clôturez-la ou faites décider une dérogation par le propriétaire, puis actualisez.`
+      : `Publication refusée : ${n} observations bloquantes ni clôturées ni dérogées. Clôturez-les ou faites décider une dérogation par le propriétaire, puis actualisez.`;
   }
   if (status === 409 && b["error"] === "piece_refusee") return "Publication refusée : une pièce du dossier est présentée pour ce qu’elle n’est pas (planche présentée comme feuille, ou dessin 2D annoncé synchronisé sans maquette associée).";
   if (status === 409 && b["error"] === "revision_mismatch") return "Approbation refusée : l’ensemble examiné n’est pas celui de la publication.";

@@ -10,6 +10,7 @@
  * (mêmes désignations et mêmes distances sur la grille de rayons, mêmes triangles, mêmes aspects) et mesurée poste par
  * poste. Le rendu GPU n'est jamais rempli sous rendu logiciel : un temps GPU dans un rapport SwiftShader est refusé.
  */
+import { accord } from "../../accord.js";
 
 export const STUDIO_RAPPORT_OPTIMISATION_SCHEMA = "studio-rapport-optimisation-3d/1" as const;
 export const STUDIO_OPERATIONS_FIDELITE = Object.freeze(["selection", "orbite", "zoom", "pousser-tirer", "materiau"] as const);
@@ -79,9 +80,9 @@ export function studioJugerOptimisation(r: StudioRapportOptimisation | null | un
   for (const o of r.operations) {
     const f = o.fidelite;
     if (!(f.rayons > 0)) v.infideles.push({ operation: o.operation, motif: "aucun rayon lancé" });
-    if (f.divergences > 0) v.infideles.push({ operation: o.operation, motif: `${f.divergences} rayon(s) désignant un autre objet` });
+    if (f.divergences > 0) v.infideles.push({ operation: o.operation, motif: accord(f.divergences, "rayon désignant un autre objet", "rayons désignant un autre objet") });
     if (!(f.ecartDistanceMax <= STUDIO_TOLERANCE_FIDELITE_M)) v.infideles.push({ operation: o.operation, motif: `écart de distance ${f.ecartDistanceMax} m > ${STUDIO_TOLERANCE_FIDELITE_M} m` });
-    if (f.aspectsDivergents > 0) v.infideles.push({ operation: o.operation, motif: `${f.aspectsDivergents} rayon(s) d'aspect différent` });
+    if (f.aspectsDivergents > 0) v.infideles.push({ operation: o.operation, motif: accord(f.aspectsDivergents, "rayon d'aspect différent", "rayons d'aspect différent") });
     if (f.trianglesReference !== f.trianglesOptimise) v.infideles.push({ operation: o.operation, motif: `triangles ${f.trianglesOptimise} au lieu de ${f.trianglesReference}` });
     for (const chemin of ["reference", "optimise"] as const) {
       const m = o[chemin];

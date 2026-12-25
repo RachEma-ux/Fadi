@@ -408,7 +408,13 @@ if tw:
     for k in ("DATABASE_MIGRATION_URL", "SMTP_PASS", "MIGRATE_ONLY"):
         if k in env: err(f"{p} : {k} interdit")
     if str(tw.get("restart")) != "no": err(f"{p} : restart {tw.get('restart')!r} (attendu \"no\")")
-    if not (tw.get("healthcheck") or {}).get("disable"): err(f"{p} : sonde de santé désactivée exigée (aucun serveur HTTP ; celle de l'image vise l'API sur 3001)")
+    # Deux états admis, le temps du geste sur le serveur : sonde désactivée (compose actuel) ou sonde de vie propre (battement
+    # de la boucle --continu, commande exacte). Jamais celle de l'image, qui vise l'API sur 3001, ni une autre commande.
+    hc = tw.get("healthcheck") or {}
+    desactivee = hc.get("disable") is True and "test" not in hc
+    sonde_de_vie = not hc.get("disable") and hc.get("test") == ["CMD", "node", "apps/api/dist/terrain-sonde-vie.js"]
+    if not (desactivee or sonde_de_vie):
+        err(f"{p} : sonde de vie attendue (node apps/api/dist/terrain-sonde-vie.js) ou sonde désactivée ; celle de l'image vise l'API sur 3001")
 # TER-02 : terrain-import, seul à écrire dans le volume terrain et à sortir vers les adresses des fiches livrées.
 ti = svcs.get("terrain-import")
 if not ti: err("service terrain-import absent (profil terrain)")

@@ -10,6 +10,7 @@ import type { Definition, ModeleAtelier, Occurrence, OccurrenceQuelconque, Point
 import { effetsVides, ErreurCommande, fusionnerEffets, lire, nouveauProbleme, type ContexteCommande, type Reducteur, type ResultatCommande } from "../../commandes/base.js";
 import { creerOccurrence, modifierOccurrence, supprimerIds, supprimerOccurrence } from "../../commandes/objets.js";
 import { connexionDuPort, connexions, estReseau, etatConnexions, incompatibilites, portDe, portsDe, portsLibres, TOLERANCE_PORT, type PortAbsolu } from "./connectivite.js";
+import { accord } from "../../accord.js";
 
 type Brut = Record<string, unknown>;
 const brutsDe = (p: Brut): Brut => ((p["params"] as Brut | undefined) ?? p);
@@ -227,7 +228,7 @@ export const reducteursReseaux: Record<string, Reducteur> = {
     const d = etat.definitions[id];
     if (!d || d.classe !== "specification") throw new ErreurCommande("precondition", "id", `spécification inconnue : ${id}`);
     const usages = (Object.values(etat.objets) as OccurrenceQuelconque[]).filter((o) => estReseau(o) && o.classe !== "equipement-reseau" && (o.params as { specificationId?: string | null }).specificationId === id);
-    if (usages.length) throw new ErreurCommande("precondition", "id", `spécification ${d.nom} : ${usages.length} objet(s) la suivent encore`);
+    if (usages.length) throw new ErreurCommande("precondition", "id", `spécification ${d.nom} : ${accord(usages.length, "objet la suit encore", "objets la suivent encore")}`);
     const definitions = { ...etat.definitions };
     delete definitions[id];
     const effets = effetsVides();

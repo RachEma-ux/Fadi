@@ -77,6 +77,29 @@ export function declarerTextesAnglais(textes: Iterable<string>): void {
   for (const x of textes) if (x.trim()) TEXTES_ANGLAIS.add(x.trim());
 }
 
+function traducteurAnglais(): Promise<import("./traduire").Traducteur> {
+  anglais ??= Promise.all([import("./traduire"), import("./en.json")])
+    .then(([{ Traducteur }, { default: dictionnaire }]) => (pret = new Traducteur(dictionnaire, TEXTES_ANGLAIS)))
+    // Un chargement manqué n'est pas retenu : la demande suivante réessaie.
+    .catch((err: unknown) => { anglais = undefined; throw err; });
+  return anglais;
+}
+
+/**
+ * Traduit l'interface de Fadi affichée dans un autre document (le panneau Harmonie, dans l'outil Parcelle de l'étape 01) :
+ * la traduction de la page ne suit que son propre document. `racine` et ce qu'elle contient sont seuls traduits.
+ */
+export async function traduirePanneau(racine: Element, langue: Langue = LANGUE): Promise<() => void> {
+  if (langue !== "en") return () => undefined;
+  try {
+    const [t, { demarrerTraductionDom }] = await Promise.all([traducteurAnglais(), import("./dom")]);
+    return demarrerTraductionDom(t, racine, false);
+  } catch {
+    // Sans dictionnaire, le panneau reste lisible en français.
+    return () => undefined;
+  }
+}
+
 let suivi: ((n: Node) => void) | null = null;
 /** Posé par la traduction de l'affichage (`dom.ts`) à son démarrage ; `null` à son arrêt. */
 export function definirSuiviTraduction(f: ((n: Node) => void) | null): void {
@@ -94,12 +117,9 @@ export function suivreTraduction(n: Node): void {
 export async function traduireTexteInterface(texte: string, langue: Langue = LANGUE, catalogueAnglais = false): Promise<string> {
   if (langue !== "en") return texte;
   try {
-    anglais ??= Promise.all([import("./traduire"), import("./en.json")])
-      .then(([{ Traducteur }, { default: dictionnaire }]) => (pret = new Traducteur(dictionnaire, TEXTES_ANGLAIS)));
-    return (await anglais).traduire(texte, catalogueAnglais);
+    return (await traducteurAnglais()).traduire(texte, catalogueAnglais);
   } catch {
     // Une traduction indisponible ne doit pas masquer la réponse d’origine.
-    anglais = undefined;
     return texte;
   }
 }

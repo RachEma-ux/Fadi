@@ -205,7 +205,9 @@ try {
       await p.keyboard.press("Shift+Z");
     }
     const choisir = p.locator(`[data-studio-architecture-choisir="${rdcAtt.id}"]`);
-    if (!(await choisir.isVisible())) await p.locator("[data-studio-replier-panneaux], [data-studio-onglet-panneaux]").first().click().catch(() => undefined);
+    // Les panneaux ne s'ouvrent que s'ils sont repliés : la liste, elle, est pliée d'office, et son bouton caché ne dit rien d'eux.
+    const replies = p.locator('[data-studio-replier-panneaux][aria-expanded="false"]');
+    if (await replies.count()) await replies.click();
     await deplierObjet(choisir);
     await choisir.scrollIntoViewIfNeeded().catch(() => undefined);
     await choisir.click();

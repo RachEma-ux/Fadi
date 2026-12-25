@@ -6,7 +6,7 @@
  * n'est ajouté. La lecture (jusqu'à 5 Mo) est une tâche de fond de l'ordonnanceur, comme celle du DXF.
  */
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { studioSourceIfcLue, type StudioCommand, type StudioDocument, type StudioIfcResultat } from "@parcours/atelier-model";
+import { studioSourceIfcLue, type StudioCommand, type StudioDocument, type StudioIfcResultat, accord } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
 import { NOMBRES } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
@@ -126,8 +126,8 @@ export function RapportIfc({ nom, resultat, enCours = false }: { nom: string; re
       {r.unite.origine === "fichier"
         ? <p data-studio-import-ifc-unite>{`Unité du fichier : ${r.unite.nom} · 1 unité = ${metres(r.unite.facteur ?? 0, NOMBRES)} m`}</p>
         : <p role="status" data-studio-import-ifc-unite-inconnue>Unité de longueur non évaluée : le fichier n’en déclare pas (IfcUnitAssignment). Rien n’est importé ; elle n’est jamais supposée.</p>}
-      <p data-studio-import-ifc-decompte>{`${r.entites.total} objet(s) natif(s) à ajouter : ${r.entites.murs} mur(s), ${r.entites.ouvertures} ouverture(s) dont ${r.entites.portes} porte(s) et ${r.entites.fenetres} fenêtre(s), ${r.entites.dalles} dalle(s), ${r.entites.prismes} prisme(s) libre(s).`}</p>
-      <p>{`${r.niveaux} niveau(x) lu(s).`}</p>
+      <p data-studio-import-ifc-decompte>{`${accord(r.entites.total, "objet natif", "objets natifs")} à ajouter : ${accord(r.entites.murs, "mur")}, ${accord(r.entites.ouvertures, "ouverture")} dont ${accord(r.entites.portes, "porte")} et ${accord(r.entites.fenetres, "fenêtre")}, ${accord(r.entites.dalles, "dalle")}, ${accord(r.entites.prismes, "prisme libre", "prismes libres")}.`}</p>
+      <p>{accord(r.niveaux, "niveau lu.", "niveaux lus.")}</p>
       {r.transformation && <p data-studio-import-ifc-transformation>{`Transformation déclarée appliquée : translation (${metres(r.transformation.dx, NOMBRES)} ; ${metres(r.transformation.dy, NOMBRES)} ; ${metres(r.transformation.dz, NOMBRES)}) m, rotation ${metres((r.transformation.rotation * 180) / Math.PI, NOMBRES)}°.`}</p>}
       {r.bornes && <p>{`Étendue : X de ${metres(r.bornes.min.x, NOMBRES)} à ${metres(r.bornes.max.x, NOMBRES)} m, Y de ${metres(r.bornes.min.y, NOMBRES)} à ${metres(r.bornes.max.y, NOMBRES)} m (repère local).`}</p>}
       {r.nonNatifsTotal === 0
@@ -138,14 +138,14 @@ export function RapportIfc({ nom, resultat, enCours = false }: { nom: string; re
           ))}</ul></>}
       {pertes === 0
         ? <p>Aucune perte relevée.</p>
-        : <><p>{`Pertes : ${pertes} information(s) non reprise(s), par type.`}</p>
+        : <><p>{`Pertes : ${accord(pertes, "information non reprise", "informations non reprises")}, par type.`}</p>
           <ul className="studio-import-non-pris">{r.pertes.map((x) => (
             <li key={`${x.type}|${x.motif ?? ""}`} data-studio-import-ifc-perte={x.type} data-motif={x.motif ?? "aucun"} data-nombre={x.nombre}>
               <span translate="no">{x.type}</span> (<span>{LIBELLES_MOTIF_PERTE[x.motif ?? "aucun"]}</span>) : <span translate="no">{x.nombre}</span>
             </li>
           ))}</ul></>}
       {r.calques.length > 0 && <><p>Calques</p><ul className="studio-import-calques">{r.calques.map((c) => (
-        <li key={c.id ?? "implicite"} data-studio-import-calque={c.cible}>{c.nom === null ? <span>calque implicite</span> : <span translate="no">{c.nom}</span>} → <span>{CIBLES_CALQUE[c.cible]}</span>{` (${c.objets} objet(s))`}</li>
+        <li key={c.id ?? "implicite"} data-studio-import-calque={c.cible}>{c.nom === null ? <span>calque implicite</span> : <span translate="no">{c.nom}</span>} → <span>{CIBLES_CALQUE[c.cible]}</span>{` (${accord(c.objets, "objet")})`}</li>
       ))}</ul></>}
     </section>
   );

@@ -32,6 +32,7 @@ import { PORTS_PAR_RACCORD } from "../modele.js";
 import { sectionReseauDepuisCatalogue } from "../ontologies/mep/sections.js";
 
 import { lireParamsNoyauAscenseur } from "./noyaux-ascenseur.js";
+import { accord } from "../accord.js";
 
 type Brut = Record<string, unknown>;
 /** Faces subdivisées admises au plus pour une surface libre (triangles × 4ⁿ). */
@@ -44,7 +45,7 @@ function renflementsDe(p: Brut, forme: string, n: number, ferme: boolean): { ren
   if (v === undefined || v === null) return {};
   if (forme !== "polyligne") throw new ErreurCommande("invalide", "renflements", "segments en arc : polylignes seulement");
   const attendu = n - 1 + (ferme && n > 2 ? 1 : 0);
-  if (!Array.isArray(v) || v.length !== attendu || !v.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= 1 + 1e-12)) throw new ErreurCommande("invalide", "renflements", `renflements : ${attendu} nombre(s) entre −1 et 1 (un par segment)`);
+  if (!Array.isArray(v) || v.length !== attendu || !v.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= 1 + 1e-12)) throw new ErreurCommande("invalide", "renflements", `renflements : ${accord(attendu, "nombre")} entre −1 et 1 (un par segment)`);
   const r = (v as number[]).map((x) => (Math.abs(x) < 1e-12 ? 0 : Math.round(x * 1e12) / 1e12));
   return r.some((x) => x !== 0) ? { renflements: r } : {};
 }
@@ -314,7 +315,7 @@ export const VALIDATEURS: { [C in Classe]: (etat: ModeleAtelier, params: Brut) =
       const cles = [...champ.matchAll(/\{([a-z]+)\}/g)].map((m) => m[1]!);
       const inconnues = cles.filter((k) => !CHAMPS_ETIQUETTE.includes(k));
       if (!cles.length) throw new ErreurCommande("invalide", "champ", `gabarit sans champ : ${CHAMPS_ETIQUETTE.map((k) => `{${k}}`).join(", ")}`);
-      if (inconnues.length) throw new ErreurCommande("invalide", "champ", `champ(s) inconnu(s) : ${inconnues.join(", ")}`);
+      if (inconnues.length) throw new ErreurCommande("invalide", "champ", `${inconnues.length < 2 ? "champ inconnu" : "champs inconnus"} : ${inconnues.join(", ")}`);
     }
     return { position: lire.point(p, "position")!, texte: lire.chaineOuNull(p, "texte") ?? "", objetId, ...(champ ? { champ } : {}) };
   },
@@ -771,7 +772,7 @@ export const VALIDATEURS: { [C in Classe]: (etat: ModeleAtelier, params: Brut) =
     const systeme = lire.enumeration(p, "systeme", SYSTEMES_RESEAU);
     const sec = lireSectionReseau(etat, p, "section", systeme);
     const ports = lirePorts(etat, p, "ports", systeme);
-    if (ports.length !== PORTS_PAR_RACCORD[type]) throw new ErreurCommande("invalide", "ports", `un raccord « ${type} » porte ${PORTS_PAR_RACCORD[type]} port(s), ${ports.length} donné(s)`);
+    if (ports.length !== PORTS_PAR_RACCORD[type]) throw new ErreurCommande("invalide", "ports", `un raccord « ${type} » porte ${accord(PORTS_PAR_RACCORD[type], "port")}, ${accord(ports.length, "donné")}`);
     if (type === "reduction" && !ports.some((x) => x.section)) throw new ErreurCommande("invalide", "ports", "une réduction déclare la section propre d'au moins un port");
     const spec = lireSpecification(etat, p, systeme, sec);
     return { nom: lire.chaineOuNull(p, "nom"), type, systeme, position: lire.point(p, "position")!, z: lire.nombre(p, "z", { optionnel: true }) ?? 0, angle: lire.angle(p, "angle", { optionnel: true }) ?? { value: 0, unit: "deg" }, section: sec.section, ports, profil: sec.profil, fluide: lire.chaineOuNull(p, "fluide") ?? spec.fluide ?? sec.fluide, materiau: lire.chaineOuNull(p, "materiau") ?? spec.materiau ?? sec.materiau, specificationId: spec.id };
@@ -869,7 +870,7 @@ export const VALIDATEURS: { [C in Classe]: (etat: ModeleAtelier, params: Brut) =
     const niveaux = lire.nombre(p, "niveaux", { optionnel: true, entier: true, min: 0, max: 4 }) ?? 1;
     // Budget de subdivision (relecture Codex #99) : triangles × 4ⁿ bornés, sinon la surface lissée épuise la mémoire du navigateur et du serveur.
     const triangles = faces.reduce((s, f) => s + (f.length === 4 ? 2 : 1), 0);
-    if (triangles * 4 ** niveaux > BUDGET_SUBDIVISION) throw new ErreurCommande("invalide", "niveaux", `surface libre : ${triangles} triangle(s) × 4^${niveaux} = ${triangles * 4 ** niveaux} faces subdivisées, plus que ${BUDGET_SUBDIVISION} — réduisez le niveau de subdivision ou le maillage de contrôle`);
+    if (triangles * 4 ** niveaux > BUDGET_SUBDIVISION) throw new ErreurCommande("invalide", "niveaux", `surface libre : ${accord(triangles, "triangle")} × 4^${niveaux} = ${triangles * 4 ** niveaux} faces subdivisées, plus que ${BUDGET_SUBDIVISION} — réduisez le niveau de subdivision ou le maillage de contrôle`);
     const o = p["origine"];
     const origine = o && typeof o === "object" && typeof (o as { classe?: unknown }).classe === "string" && typeof (o as { id?: unknown }).id === "string" ? { classe: (o as { classe: string }).classe, id: (o as { id: string }).id } : null;
     return { nom: lire.chaineOuNull(p, "nom"), sommets, faces, niveaux, origine, ferme: lire.booleen(p, "ferme", false) };
@@ -1069,7 +1070,7 @@ function tangentesDe(p: Brut, forme: string, n: number): { tangentes?: ({ x: num
   const brut = p["tangentes"];
   if (brut === undefined || brut === null) return {};
   if (forme !== "spline") throw new ErreurCommande("invalide", "tangentes", "tangentes réservées aux courbes (spline)");
-  if (!Array.isArray(brut) || brut.length !== n) throw new ErreurCommande("invalide", "tangentes", `une tangente (ou null) par point : ${n} attendue(s)`);
+  if (!Array.isArray(brut) || brut.length !== n) throw new ErreurCommande("invalide", "tangentes", `une tangente (ou null) par point : ${accord(n, "attendue")}`);
   const t = brut.map((v, i) => {
     if (v === null) return null;
     const q = v as { x?: unknown; y?: unknown };

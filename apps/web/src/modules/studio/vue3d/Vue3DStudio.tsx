@@ -53,8 +53,7 @@ import {
   couperStudio, projectionsAInvalider, studioAssemblerMaillage, studioDocumentToutVisible, studioFiltrerMaillageScene, studioFusionnerMorceaux, studioMaillerObjets,
   studioLienSolide, studioNomFichierRendu, studioProvenanceRendu, studioScenes, studioValeurCoteFace, studioVersionProjection, studioVolumeSolide, type StudioSolid,
   type StudioCacheMaillage, type StudioCameraScene, type StudioCommand, type StudioCoupe, type StudioDocument, type StudioFinitionAffichage, type StudioInvalidation, type StudioMesh3d,
-  type StudioModeAffichage, type StudioMorceauMaillage, type StudioScene,
-} from "@parcours/atelier-model";
+  type StudioModeAffichage, type StudioMorceauMaillage, type StudioScene, accord } from "@parcours/atelier-model";
 import { decompte3d } from "./decompte-3d";
 import { empreinteDe } from "../taches/empreinte";
 import { useTache } from "../taches/useTache";
@@ -1339,10 +1338,10 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
         </ul>
         {choisiExact && <div data-studio-exact-choisi={choisiExact.id} aria-label="Solide exact sélectionné">
           {choisiExact.operation === "epaississement"
-            ? <p>{`Sélection : ${descriptionOperande(choisiExact)}, ${choisiExact.resultat.faces} face(s), surface conservée : ${descriptionSurface(choisiExact.surface, nombre)}`}</p>
+            ? <p>{`Sélection : ${descriptionOperande(choisiExact)}, ${accord(choisiExact.resultat.faces, "face")}, surface conservée : ${descriptionSurface(choisiExact.surface, nombre)}`}</p>
             : choisiExact.operation === "solidification"
-            ? <p>{`Sélection : ${descriptionOperande(choisiExact)}, ${choisiExact.resultat.faces} face(s), surface conservée : ${descriptionSubdivision(choisiExact.subdivision, nombre)}`}</p>
-            : <p>{`Sélection : ${descriptionOperande(choisiExact)}, ${choisiExact.resultat.faces} face(s), opérandes conservés : ${choisiExact.operandes.map((o) => descriptionOperande(o)).join(" ; ")}`}</p>}
+            ? <p>{`Sélection : ${descriptionOperande(choisiExact)}, ${accord(choisiExact.resultat.faces, "face")}, surface conservée : ${descriptionSubdivision(choisiExact.subdivision, nombre)}`}</p>
+            : <p>{`Sélection : ${descriptionOperande(choisiExact)}, ${accord(choisiExact.resultat.faces, "face")}, opérandes conservés : ${choisiExact.operandes.map((o) => descriptionOperande(o)).join(" ; ")}`}</p>}
           <p className="studio-hint">{choisiExact.operation === "epaississement" || choisiExact.operation === "solidification"
             ? "Solide exact : son brep est celui du noyau exact ; il ne se déplace ni ne se modifie par ses faces. Annulez l’épaississement pour retrouver la surface."
             : "Solide exact : son brep est celui du noyau exact ; il ne se déplace ni ne se modifie par ses faces. Annulez le booléen pour retrouver ses opérandes."}</p>
@@ -1508,13 +1507,13 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
         <h3><Icon name="studio-section-plane" size={18} /> Coupe horizontale</h3>
         <Champ nom="coupe-z" libelle="Cote de coupe z (m)" valeur={coteCoupe} surValeur={setCoteCoupe} />
         <p role="status">{resultatCoupe
-          ? `Coupe dérivée à z = ${nombre(resultatCoupe.source.plan.z)} m : ${resultatCoupe.segments.length} segment(s) issus de ${resultatCoupe.sources.length} solide(s), non modifiable.`
+          ? `Coupe dérivée à z = ${nombre(resultatCoupe.source.plan.z)} m : ${accord(resultatCoupe.segments.length, "segment issu", "segments issus")} de ${accord(resultatCoupe.sources.length, "solide")}, non modifiable.`
           : "Saisissez la cote du plan de coupe : aucune cote n’est proposée."}</p>
         {resultatCoupe && resultatCoupe.sources.length > 0 && <ul data-studio-coupe-provenance>
-          {resultatCoupe.sources.map((s) => <li key={s.id} data-studio-coupe-source={s.id}>{`Contour de ${s.segments} segment(s), provenance : solide ${s.id}`}</li>)}
+          {resultatCoupe.sources.map((s) => <li key={s.id} data-studio-coupe-source={s.id}>{`Contour de ${accord(s.segments, "segment")}, provenance : solide ${s.id}`}</li>)}
         </ul>}
         {resultatCoupe && resultatCoupe.exactsNonCoupes.length > 0 && <p role="note" data-studio-coupe-exacts-non-coupes={resultatCoupe.exactsNonCoupes.join(" ")}>
-          {`Section non dérivée pour ${resultatCoupe.exactsNonCoupes.length} solide(s) exact(s) dont une face horizontale est dans le plan de coupe : ${resultatCoupe.exactsNonCoupes.join(", ")}.`}</p>}
+          {`Section non dérivée pour ${accord(resultatCoupe.exactsNonCoupes.length, "solide exact", "solides exacts")} dont une face horizontale est dans le plan de coupe : ${resultatCoupe.exactsNonCoupes.join(", ")}.`}</p>}
       </div>}
       </>; return hotePanneaux ? createPortal(<div className="studio-vue3d-panneaux" data-studio-vue3d-panneaux>{panneaux}</div>, hotePanneaux) : panneaux; })()}
     </section>

@@ -123,9 +123,9 @@ check("chaîne administrative : grille raster synthétique (GeoTIFF) préparée 
 // (`prix/prix-sources.json`, 9 sources) puis relevé FeenWay de Casablanca (fiche livrée avec sa couche, son tableau
 // d'indicateurs et son annexe `prixPublies` : 66 lignes publiées, 16 rattachées à la commune, 50 quartiers commerciaux).
 const sortieRegistre = npmApi("geodata:import-reference", ["--prix-sources"]);
-check("chaîne administrative : registre des sources de prix chargé (9 sources), ou inchangé", /Registre des sources de prix : (inchangé \(9 source\(s\)\)|9 source\(s\), )/.test(sortieRegistre), sortieRegistre.split("\n").filter((l) => /Registre/.test(l)).join(" | "));
+check("chaîne administrative : registre des sources de prix chargé (9 sources), ou inchangé", /Registre des sources de prix : (inchangé \(9 sources\)|9 sources, )/.test(sortieRegistre), sortieRegistre.split("\n").filter((l) => /Registre/.test(l)).join(" | "));
 const sortieFeenway = npmApi("geodata:import-reference", ["--fiche", join(RACINE, "docs/geodata/sources/feenway-barometre-casablanca.json"), "--preparateur", gestionnaire, "--publier-par", gestionnaire]);
-const feenwayNeuf = /Version préparée : \S+ \(couche \S+, 1 objets/.test(sortieFeenway) && /Version \S+ publiée par /.test(sortieFeenway) && /Agrégats de prix publiés : 66 ligne\(s\), 16 rattachée\(s\), 50 non rattachée\(s\)\./.test(sortieFeenway);
+const feenwayNeuf = /Version préparée : \S+ \(couche \S+, 1 objets/.test(sortieFeenway) && /Version \S+ publiée par /.test(sortieFeenway) && /Agrégats de prix publiés : 66 lignes, 16 rattachées, 50 non rattachées\./.test(sortieFeenway);
 const feenwayDeja = /Version déjà présente \(même source, empreinte identique\) : \S+ \(publiee\)/.test(sortieFeenway);
 check("chaîne administrative : relevé réel FeenWay Casablanca préparé puis publié (66 lignes, 16 rattachées, 50 quartiers), ou déjà publié", feenwayNeuf || feenwayDeja, sortieFeenway.split("\n").filter((l) => /Version|Agrégats/.test(l)).join(" | "));
 await page.context().clearCookies();
@@ -600,7 +600,7 @@ await arbre.waitFor();
 const rechercheArbre = arbre.locator("[data-gd-arbre-recherche]");
 await rechercheArbre.fill("EFFECTIF synthetique");
 const familleTrouvee = arbre.locator("[data-gd-arbre-famille='Effectif synthétique']");
-check("rubrique Indicateurs : recherche sans accents ni casse, thème déplié, famille trouvée", (await familleTrouvee.isVisible()) && ((await arbre.locator("[data-gd-arbre-compte]").textContent()) ?? "").includes("1 famille(s) trouvée(s)"));
+check("rubrique Indicateurs : recherche sans accents ni casse, thème déplié, famille trouvée", (await familleTrouvee.isVisible()) && ((await arbre.locator("[data-gd-arbre-compte]").textContent()) ?? "").includes("1 famille trouvée"));
 await rechercheArbre.fill("introuvable");
 check("rubrique Indicateurs : recherche sans résultat annoncée", ((await arbre.locator("[data-gd-arbre-compte]").textContent()) ?? "").includes("Aucun indicateur ne correspond."));
 await rechercheArbre.press("Escape");
@@ -998,7 +998,7 @@ await page.locator("[data-gd-etudes] select").last().selectOption({ label: "Unit
 await zone.locator("[data-gd-analyser]").click();
 const analyse = page.locator("[data-gd-analyse]").first();
 await analyse.waitFor();
-check("analyse : superficie et unités intersectées, limites déclarées", /unité\(s\) intersectée\(s\)/.test((await analyse.textContent()) ?? "") && ((await analyse.textContent()) ?? "").includes("ni population"));
+check("analyse : superficie et unités intersectées, limites déclarées", /unités? intersectées?/.test((await analyse.textContent()) ?? "") && ((await analyse.textContent()) ?? "").includes("ni population"));
 // --- Zone d'étude qui filtre (D-GD-41) : bouton des Études, puce sur la carte, table restreinte, adresse, Alt+Z ---
 const boutonFiltreZone = zone.locator("[data-gd-filtrer-zone]");
 check("zone qui filtre : bouton « Filtrer par cette zone » (Alt+Z) sur la zone d'étude", ((await boutonFiltreZone.textContent()) ?? "").trim() === "Filtrer par cette zone" && (await boutonFiltreZone.getAttribute("aria-keyshortcuts")) === "Alt+Z" && (await boutonFiltreZone.getAttribute("aria-pressed")) === "false");

@@ -30,6 +30,7 @@ import {
   LIBELLE_STATUT_TACHE, LIBELLE_VUE, lireRefus, optionsLien, passeFiltreSuivi, suiviPar, type FiltreSuivi, type SourcesLien,
 } from "./suivi-ui";
 import "./observations.css";
+import { accord } from "@parcours/atelier-model";
 import { type NommeRevision, useNommeRevision } from "../variante/NomRevision";
 
 export interface PanneauObservationsProps {
@@ -107,7 +108,7 @@ export function PanneauObservations(props: PanneauObservationsProps) {
     try {
       const r = await apiObservations.rapprocher(projectId, studyId, variantId, props.revisionId);
       const disparus = r.resultats.filter((x) => x.suivi === "objet-disparu").length;
-      setRapprochement({ enCours: false, message: `${r.resultats.length} observation(s) rapprochée(s) avec la révision ${nommer(r.revisionId)} ; ${disparus} avec un objet disparu (aucune n’est close).` });
+      setRapprochement({ enCours: false, message: `${accord(r.resultats.length, "observation rapprochée", "observations rapprochées")} avec la révision ${nommer(r.revisionId)} ; ${disparus} avec un objet disparu (aucune n’est close).` });
       void client.invalidateQueries({ queryKey: [...cle, "rapprochements"] });
     } catch (err) { setRapprochement({ enCours: false, message: lireRefus(err, "Rapprochement refusé par le serveur.").message }); }
   }
@@ -120,7 +121,7 @@ export function PanneauObservations(props: PanneauObservationsProps) {
     try {
       const r = await apiObservations.importerBcf(projectId, studyId, variantId, enBase64(new Uint8Array(await f.arrayBuffer())));
       const inconnus = [...new Set(r.objetsInconnus.flatMap((x) => x.objets))];
-      setImportBcf({ enCours: false, message: `Import BCF : ${r.crees.length} observation(s) créée(s), ${r.reconnus.length} sujet(s) déjà importé(s) dans ce contexte, ${r.homonymes.length} identifiant(s) déjà connu(s) dans un autre contexte (observations distinctes), ${r.absents.length} sujet(s) absent(s) (aucune clôture).`, inconnus });
+      setImportBcf({ enCours: false, message: `Import BCF : ${accord(r.crees.length, "observation créée", "observations créées")}, ${accord(r.reconnus.length, "sujet déjà importé", "sujets déjà importés")} dans ce contexte, ${accord(r.homonymes.length, "identifiant déjà connu", "identifiants déjà connus")} dans un autre contexte (observations distinctes), ${accord(r.absents.length, "sujet absent", "sujets absents")} (aucune clôture).`, inconnus });
       ctx.relire();
     } catch (err) { setImportBcf({ enCours: false, message: lireRefus(err, "Import BCF refusé par le serveur.").message }); }
   }
@@ -253,7 +254,7 @@ function Ouverture({ ctx, surFermer }: { ctx: Ctx; surFermer: () => void }) {
     {gravite === "bloquante" && <p className="studio-info">Une observation bloquante empêche la publication tant qu’elle n’est ni clôturée ni dérogée par une décision du propriétaire.</p>}
     <label htmlFor="studio-suivi-pieces">Pièces justificatives (PDF, PNG ou JPEG ; 5 au plus, 2 Mo chacune)</label>
     <input id="studio-suivi-pieces" type="file" multiple accept="application/pdf,image/png,image/jpeg" onChange={(e) => void lirePieces(e.target.files)} data-studio-suivi-pieces />
-    {citables.length > 0 && <label className="studio-commentaires-ancre"><input type="checkbox" checked={citer} onChange={(e) => setCiter(e.target.checked)} /> {`Citer la sélection (${citables.length} objet(s))`}</label>}
+    {citables.length > 0 && <label className="studio-commentaires-ancre"><input type="checkbox" checked={citer} onChange={(e) => setCiter(e.target.checked)} /> {`Citer la sélection (${accord(citables.length, "objet")})`}</label>}
     <p className="studio-info">{`Vue citée : ${LIBELLE_VUE[ctx.vue]}`}</p>
     {ctx.equipe && <label className="studio-commentaires-ancre"><input type="checkbox" checked={lecteurs} onChange={(e) => setLecteurs(e.target.checked)} data-studio-audience {...propsRaccourci("visible-lecteurs")} /><IconeCollaboration commande="visible-lecteurs" /> Visible par les lecteurs <RaccourciCollaboration commande="visible-lecteurs" /></label>}
     <ChoixLien ctx={ctx} domaine={domaine} refLien={refLien} surDomaine={setDomaine} surRef={setRef} />

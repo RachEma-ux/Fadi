@@ -15,6 +15,7 @@ import type { ModeleAtelier, Niveau, OccurrenceQuelconque } from "../modele.js";
 import { niveauxOrdonnes } from "../modele.js";
 import { pt } from "../unites.js";
 import type { LigneRapportEchange, RapportEchange } from "./ifc.js";
+import { accord } from "../accord.js";
 
 export interface EtageIfcLu {
   globalId: string;
@@ -202,7 +203,7 @@ export function* etapesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, optio
     niveauDeEtage.set(e.globalId, n);
     commandes.push({ cmd: { type: "niveau.creer", params: { id: n.id, nom: n.nom, elevation: n.elevation, ordre: n.ordre } }, label: "niveaux" });
   }
-  if (nouveaux.length) remarques.push(`${nouveaux.length} niveau(x) créé(s) pour des étages sans équivalent d'altitude : ${nouveaux.map((n) => n.nom).join(", ")}.`);
+  if (nouveaux.length) remarques.push(`${accord(nouveaux.length, "niveau créé", "niveaux créés")} pour des étages sans équivalent d'altitude : ${nouveaux.map((n) => n.nom).join(", ")}.`);
   const tousNiveaux = [...niveaux, ...nouveaux].sort((a, b) => a.elevation - b.elevation);
   let niveauHorsEtage: Niveau | null = null;
   const accueilSansEtage = (zmin: number): Niveau => {
@@ -324,7 +325,7 @@ export function* etapesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, optio
       compter("IfcAnnotation", k > 0, k > 0 ? "textes et traits repris en textes et esquisses (cotes non associatives)" : "annotation sans texte ni trait lisible");
     }
   }
-  if (sansEtage) remarques.push(`${sansEtage} produit(s) sans étage dans le fichier : rattaché(s) au niveau dont l'altitude est immédiatement sous leur point le plus bas.`);
+  if (sansEtage) remarques.push(accord(sansEtage, "produit sans étage dans le fichier : rattaché au niveau dont l'altitude est immédiatement sous son point le plus bas.", "produits sans étage dans le fichier : rattachés au niveau dont l'altitude est immédiatement sous leur point le plus bas."));
   for (const i of lecture.ignores) {
     const l = lignes.get(i.classe) ?? { classe: i.classe, source: 0, cible: 0, ifc: i.classe, representation: "—", remarques: [] };
     l.source += i.nombre;

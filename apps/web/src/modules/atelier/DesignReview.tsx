@@ -22,6 +22,7 @@ import { HarmonieToast } from "../parcours/HarmoniePanel";
 import { TextConflictsTable } from "../programmation/TextConflicts";
 import { POSITION_MASQUEE, useProjectAccess } from "../../lib/access";
 import { LOCALE, NOMBRES } from "../../lib/i18n";
+import { accord } from "@parcours/atelier-model";
 
 type Tab = "synthesis" | "levels" | "rooms" | "assumptions" | "flow";
 const TABS: [Tab, string][] = [
@@ -85,8 +86,8 @@ function SatelliteTiles({ preview, onStatus }: { preview: SatellitePreview; onSt
     if (!counts.loaded && !counts.failed) return;
     onStatus(
       counts.failed
-        ? `Fond incomplet : ${counts.failed} tuile(s) indisponible(s). Aucune observation favorable déduite.`
-        : `${counts.loaded} / 9 tuiles reçues ; ${counts.failed} erreur(s). Une observation datée doit être consignée séparément.`,
+        ? `Fond incomplet : ${accord(counts.failed, "tuile indisponible", "tuiles indisponibles")}. Aucune observation favorable déduite.`
+        : `${counts.loaded} / 9 tuiles reçues ; ${accord(counts.failed, "erreur")}. Une observation datée doit être consignée séparément.`,
     );
   }, [counts, onStatus]);
   return (
@@ -460,7 +461,7 @@ function InlineReport({
               {view.review && (
                 <p className="h7-muted">
                   Revue archivée : {view.review.name} · {new Date(view.review.at).toLocaleString(LOCALE)} · modèle {view.review.modelSignature} · {view.review.counts.rooms} zones ·{" "}
-                  {view.history.length} revue(s) antérieure(s).
+                  {accord(view.history.length, "revue antérieure.", "revues antérieures.")}
                 </p>
               )}
               {view.conflicts.length > 0 && (

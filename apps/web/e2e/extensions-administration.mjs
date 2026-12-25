@@ -199,7 +199,7 @@ try {
   await remplir("commande-icone", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/></svg>');
   await editeur.locator("[data-editeur-commande-valider]").click();
   await editeur.locator("[data-editeur-code]").fill('planche.sur("commande.saluer", async () => {\n  await planche.message.afficher("Bonjour");\n});\n');
-  check("fiche, commande et code saisis : tous les contrôles au vert", (await editeur.locator('[data-editeur-controle][data-ok="non"]').count()) === 0 && /1 commande\(s\)/.test(await controle("commandes").textContent()) && !(await enregistrer.isDisabled()), await editeur.locator("[data-editeur-controles]").innerText());
+  check("fiche, commande et code saisis : tous les contrôles au vert", (await editeur.locator('[data-editeur-controle][data-ok="non"]').count()) === 0 && /1 commande,/.test(await controle("commandes").textContent()) && !(await enregistrer.isDisabled()), await editeur.locator("[data-editeur-controles]").innerText());
   await enregistrer.click();
   await ligne(ID_CREE).waitFor();
   check("créée : ligne « Créée ici », expérimentale, pas installée d'origine", (await ligne(ID_CREE).getAttribute("data-admin-source")) === "creee" && (await ligne(ID_CREE).locator("[data-admin-etat]").inputValue()) === "experimentale" && (await ligne(ID_CREE).locator("[data-admin-origine]").getAttribute("aria-checked")) === "false" && /1 commande · créée le/.test(await ligne(ID_CREE).innerText()), await ligne(ID_CREE).innerText());

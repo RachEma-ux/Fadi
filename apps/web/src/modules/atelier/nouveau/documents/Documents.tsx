@@ -41,8 +41,7 @@ import {
   type TypeVue,
   type TraitsExternes,
   type VueGeneree,
-  zoneUtile,
-} from "@parcours/atelier-model";
+  zoneUtile, accord } from "@parcours/atelier-model";
 import { api, type DocumentDescriptor } from "../../../../lib/api";
 import { cleExternes, compositionAJour } from "./composition-a-jour";
 import { composerFeuilleHorsFil, genererVueHorsFil } from "./generation-client";
@@ -303,7 +302,7 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
                 <li key={d.id}>
                   <button type="button" className="docs-item" aria-current={choix?.type === "feuille" && choix.id === d.id ? "true" : undefined} data-feuille={d.id} onClick={() => setChoix({ type: "feuille", id: d.id })}>
                     <span className="docs-item-titre">{p.numero} · {p.titre}</span>
-                    <span className="docs-item-meta">{p.format} {p.orientation}{p.jeu ? ` · jeu ${p.jeu}` : ""} · {p.vues.length} vue(s)</span>
+                    <span className="docs-item-meta">{p.format} {p.orientation}{p.jeu ? ` · jeu ${p.jeu}` : ""} · {accord(p.vues.length, "vue")}</span>
                     <span className={`docs-fraicheur fr-${f.etat}`}>{f.etat === "a-jour" ? "À jour" : f.etat === "perime" ? "Périmée" : f.etat === "modele" ? "À reproduire" : "Non produite"}</span>
                   </button>
                 </li>
@@ -382,7 +381,7 @@ function ComparaisonVue({ projectId, p, defId, vue, revision }: { projectId: str
       {cmp && (
         <>
           <p className="docs-meta" data-comparaison-resultat={`${cmp.retirees}:${cmp.ajoutees}`}>
-            {cmp.retirees || cmp.ajoutees ? `${cmp.retirees} trait(s) retiré(s) (rouge), ${cmp.ajoutees} ajouté(s) (vert) depuis cette version.` : "Dessin identique à celui de cette version."}
+            {cmp.retirees || cmp.ajoutees ? `${accord(cmp.retirees, "trait retiré", "traits retirés")} (rouge), ${accord(cmp.ajoutees, "ajouté")} (vert) depuis cette version.` : "Dessin identique à celui de cette version."}
           </p>
           <div className="docs-svg docs-svg-comparaison" aria-label="Comparaison de la vue" dangerouslySetInnerHTML={{ __html: cmp.svg }} />
         </>
@@ -457,7 +456,7 @@ function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, 
   };
   const surFeuilles = feuilles.filter((fe) => (fe.params as unknown as ParamsFeuille).vues.some((v) => v.vueId === def.id));
   const supprimer = () => {
-    if (surFeuilles.length && !window.confirm(`Cette vue est placée sur ${surFeuilles.length} feuille(s) : la retirer de ces feuilles et la supprimer ?`)) return;
+    if (surFeuilles.length && !window.confirm(surFeuilles.length < 2 ? "Cette vue est placée sur 1 feuille : la retirer de cette feuille et la supprimer ?" : `Cette vue est placée sur ${surFeuilles.length} feuilles : la retirer de ces feuilles et la supprimer ?`)) return;
     void onCommandes([{ type: "vue.supprimer", params: { id: def.id, retirerDesFeuilles: surFeuilles.length > 0 } }], `Vue supprimée : ${p.titre}`, null);
   };
   return (
@@ -466,7 +465,7 @@ function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, 
         <div>
           <h2>{p.titre}</h2>
           <p className={`docs-fraicheur-texte fr-${f.etat}`} data-fraicheur={f.etat}>{f.texte}</p>
-          <p className="docs-meta">Empreinte du dessin <code>{empreinte}</code> · révision du modèle {revision}{vue ? ` · ${vue.objets.length} objet(s) lus` : ""}</p>
+          <p className="docs-meta">Empreinte du dessin <code>{empreinte}</code> · révision du modèle {revision}{vue ? ` · ${accord(vue.objets.length, "objet lu", "objets lus")}` : ""}</p>
         </div>
         <Telechargements href={(fo) => `${base}/vues/${encodeURIComponent(def.id)}.${fo}`} formats={["pdf", "dxf", "svg"]} onProduit={(fo) => onProduit(`atelier-vue-${def.id}-${fo}`)} readOnly={readOnly} />
       </header>
@@ -690,7 +689,7 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
           {(p.tableaux ?? []).map((t) => (
             <li key={t.type} data-tableau-place={t.type}>
               <span>{TABLEAUX[t.type]}</span>
-              <span className="docs-meta">coin haut gauche {fmt(t.x)} ; {fmt(t.y)} mm{feuille?.tableaux.find((x) => x.type === t.type)?.omises ? ` · ${feuille.tableaux.find((x) => x.type === t.type)!.omises} ligne(s) hors feuille` : ""}</span>
+              <span className="docs-meta">coin haut gauche {fmt(t.x)} ; {fmt(t.y)} mm{feuille?.tableaux.find((x) => x.type === t.type)?.omises ? ` · ${accord(feuille.tableaux.find((x) => x.type === t.type)!.omises, "ligne hors feuille", "lignes hors feuille")}` : ""}</span>
               {!readOnly && <button type="button" onClick={() => void onCommandes([{ type: "feuille.retirerTableau", params: { id: def.id, type: t.type } }], `Tableau retiré de la feuille ${p.numero}`)}>Retirer</button>}
             </li>
           ))}
@@ -1051,7 +1050,7 @@ function TableauDetail({ type, etat, base, onProduit }: { type: TypeTableau; eta
       <header className="docs-entete">
         <div>
           <h2>{t.titre}</h2>
-          <p className="docs-meta">{t.lignes.length} ligne(s) · empreinte <code>{t.empreinte}</code> · une valeur absente du modèle est « non évaluée »</p>
+          <p className="docs-meta">{accord(t.lignes.length, "ligne")} · empreinte <code>{t.empreinte}</code> · une valeur absente du modèle est « non évaluée »</p>
           {sousSections.length > 0 && (
             <p className="docs-meta" data-empreinte-sous-sections>{sousSections.length === 1 ? "1 sous-section rendue" : `${sousSections.length} sous-sections rendues`}, empreinte avec sous-sections <code>{empreinteAvecSousSections(t)}</code></p>
           )}

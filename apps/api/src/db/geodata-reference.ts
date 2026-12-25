@@ -51,7 +51,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { basename, dirname, join } from "node:path";
 import { Client, Pool, type PoolClient } from "pg";
-import { validerDefinitionTableauDeBord, type DefinitionTableauDeBord, validerDeclarationTerritoire, bornesRobustes, estMotifAbsence, lireDroits, type MotifAbsence, MAX_PIXELS_RASTER, OBJETS_PAR_COUCHE, validerDeclarationRaster, validerGeoJSON, verifierUsage, validerQualification, lireQualification, qualificationAdmise, type Qualification, type ClasseRaster, type DescriptionRaster, type ObjetImporte, type PaletteRaster, type StyleCouche } from "@parcours/geodata-model";
+import { validerDefinitionTableauDeBord, type DefinitionTableauDeBord, validerDeclarationTerritoire, bornesRobustes, estMotifAbsence, lireDroits, type MotifAbsence, MAX_PIXELS_RASTER, OBJETS_PAR_COUCHE, validerDeclarationRaster, validerGeoJSON, verifierUsage, validerQualification, lireQualification, qualificationAdmise, type Qualification, type ClasseRaster, type DescriptionRaster, type ObjetImporte, type PaletteRaster, type StyleCouche, accord } from "@parcours/geodata-model";
 import { lireGeoTiff, type GrilleRaster } from "../lib/geodata/raster.js";
 import { lireGeoPackage } from "../lib/geodata/geopackage.js";
 import { empreinteAttendue, suiteAnnexes } from "../lib/geodata/empreinte-fiche.js";
@@ -141,7 +141,7 @@ async function assurerTerritoires(ex: Pool | PoolClient, fiche: FicheSource, emp
     await client.query("BEGIN");
     const b = await chargerTerritoires(client, v.id, d.declaration);
     await client.query("COMMIT");
-    console.log(`Découpage territorial ${b.pays} (rang ${b.rang}, ${b.niveau}) : ${b.unites} unité(s) ${b.deja ? "déjà chargée(s)" : "chargée(s)"}.`);
+    console.log(`Découpage territorial ${b.pays} (rang ${b.rang}, ${b.niveau}) : ${b.deja ? accord(b.unites, "unité déjà chargée", "unités déjà chargées") : accord(b.unites, "unité chargée", "unités chargées")}.`);
   } catch (e) {
     await client.query("ROLLBACK").catch(() => undefined);
     // Découpage pas encore importé (import unique, D-GD-42) : la couche reste publiée, ses unités attendent cet import.
@@ -521,10 +521,10 @@ async function executer() {
   const retraits = lireRetraits();
   const publierPar = argument("publier-par") ?? null;
   if (retraits.length && (publierPar || LIVRAISON)) await appliquerRetraits(retraits, publierPar);
-  else if (retraits.length) console.log(`${retraits.length} retrait(s) déclaré(s), non appliqué(s) sans --publier-par ni --livraison.`);
+  else if (retraits.length) console.log(`${accord(retraits.length, "retrait déclaré, non appliqué", "retraits déclarés, non appliqués")} sans --publier-par ni --livraison.`);
   // Champs (SU-6b) : après publication et retraits, la qualification des versions citées est à jour.
   await champs();
-  if (echecs.length) throw new Error(`\nÉchec pour ${echecs.length} fiche(s) : ${echecs.join(", ")}.`);
+  if (echecs.length) throw new Error(`\nÉchec pour ${accord(echecs.length, "fiche")} : ${echecs.join(", ")}.`);
   console.log("\nToutes les fiches livrées ont été traitées.");
 }
 
@@ -637,10 +637,10 @@ async function importer(chemin: string, preparateur: string | null) {
     if (!v.ok) throw new Error("Validation refusée : aucune version préparée.");
     if (doublons.length) throw new Error(`Codes en double (${doublons.slice(0, 5).join(", ")}) : aucune version préparée.`);
     if (prix) {
-      if (prix.lecture.erreurs.length) console.error(`Agrégats de prix publiés : ${prix.lecture.erreurs.length} erreur(s), ex. ${JSON.stringify(prix.lecture.erreurs.slice(0, 3))}`);
+      if (prix.lecture.erreurs.length) console.error(`Agrégats de prix publiés : ${accord(prix.lecture.erreurs.length, "erreur")}, ex. ${JSON.stringify(prix.lecture.erreurs.slice(0, 3))}`);
       // Rattachement des lignes de niveau ville à l'objet de la couche qui porte ce nom de ville (`ville_source`).
       lignesPrix = lignesPrixDeLaCouche(prix.lecture, objets, codesDesObjets(objets, fiche.couche.champCode).codes);
-      console.log(`Agrégats de prix publiés : ${lignesPrix.length} ligne(s), ${lignesPrix.filter((l) => l.etatRattachement === "exact").length} rattachée(s), ${lignesPrix.filter((l) => l.etatRattachement !== "exact").length} non rattachée(s).`);
+      console.log(`Agrégats de prix publiés : ${accord(lignesPrix.length, "ligne")}, ${accord(lignesPrix.filter((l) => l.etatRattachement === "exact").length, "rattachée")}, ${accord(lignesPrix.filter((l) => l.etatRattachement !== "exact").length, "non rattachée")}.`);
     }
   }
   if (archives) controles.archives = archives;
@@ -724,7 +724,7 @@ async function importer(chemin: string, preparateur: string | null) {
       versionId = ecrite.versionId;
       if (publicationDemandee()) refus = await publierOuGarder(versionId);
       await client.query("COMMIT");
-      console.log(`Version préparée : ${ecrite.versionId} (couche ${ecrite.coucheId}, ${ecrite.objets} objets, ${ecrite.reparees} géométrie(s) réparée(s), ${ecrite.indicateurs.length} indicateur(s)).`);
+      console.log(`Version préparée : ${ecrite.versionId} (couche ${ecrite.coucheId}, ${ecrite.objets} objets, ${accord(ecrite.reparees, "géométrie réparée", "géométries réparées")}, ${accord(ecrite.indicateurs.length, "indicateur")}).`);
     }
     if (refus) throw refus;
     if (publicationDemandee() && (!deja || deja.etat === "preparation")) console.log(`Version ${versionId} publiée par ${publierPar ?? "la livraison"}.`);

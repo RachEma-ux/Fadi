@@ -96,9 +96,9 @@ describe("Éléments du dessin : région vivante", () => {
   it("annonce la sélection et les changements du dessin, rien au premier rendu ni sans changement", () => {
     expect(annonce(null, { selection: 1, total: 3 })).toBeNull();
     expect(annonce({ selection: 0, total: 3 }, { selection: 0, total: 3 })).toBeNull();
-    expect(annonce({ selection: 0, total: 3 }, { selection: 2, total: 3 })).toBe("2 élément(s) sélectionné(s).");
-    expect(annonce({ selection: 2, total: 3 }, { selection: 0, total: 1 })).toBe("2 élément(s) retiré(s) du dessin ; Aucun élément sélectionné.");
-    expect(annonce({ selection: 0, total: 1 }, { selection: 0, total: 2 })).toBe("1 élément(s) ajouté(s) au dessin ; Aucun élément sélectionné.");
+    expect(annonce({ selection: 0, total: 3 }, { selection: 2, total: 3 })).toBe("2 éléments sélectionnés.");
+    expect(annonce({ selection: 2, total: 3 }, { selection: 0, total: 1 })).toBe("2 éléments retirés du dessin ; Aucun élément sélectionné.");
+    expect(annonce({ selection: 0, total: 1 }, { selection: 0, total: 2 })).toBe("1 élément ajouté au dessin ; Aucun élément sélectionné.");
   });
 });
 

@@ -130,7 +130,7 @@ describe("Mur à axe polyligne : onglets, angle et jonctions", () => {
 describe("Suppression : cascade explicite ou refus", () => {
   it("Supprimer (général) refuse un mur porteur d'ouvertures, la cascade explicite l'accepte", () => {
     const d = base();
-    expect(refus(() => avec(d, { toolId: "studio.dessin.supprimer", params: { ids: ["m1"] } }))).toMatch(/le mur m1 porte 1 ouverture\(s\) \(o1\) : supprimez-les d’abord, ou utilisez « Supprimer le mur et ses ouvertures »/);
+    expect(refus(() => avec(d, { toolId: "studio.dessin.supprimer", params: { ids: ["m1"] } }))).toMatch(/le mur m1 porte 1 ouverture \(o1\) : supprimez-la d’abord, ou utilisez « Supprimer le mur et ses ouvertures »/);
     expect(refus(() => avec(d, { toolId: "studio.architecture.supprimer", params: { ids: ["m1"], cascade: false } }))).toMatch(/le mur m1 porte 1 ouverture/);
     expect(avec(d, { toolId: "studio.architecture.supprimer", params: { ids: ["m1"], cascade: true } }).architecture).toBeUndefined();
     // Mur et ouverture choisis ensemble, ou ouverture d'abord : pas de cascade nécessaire.

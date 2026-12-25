@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { cheminOnglet, ongletDeChemin, ONGLETS_GEODATA, type OngletGeoData, type PaysTerritorial, type CleIndicateur, cleIndicateur, indicateurPourCle, unionIndicateurs, niveauxDeSelection, niveauxDuPoint, rangPourClics, ancetresDe, DELAI_CLICS_MS, combinerFiltres, COMPOSITION_INITIALE, couleurCategorie, filtresNiveaux, type CoucheNiveau, type EtapeNiveau, type Parents, type RangAdministratif, lireValeur, valeursEtiquettes, lireAdresseVue, ecrireAdresseVue, sansPosition, type Camera, type EtatAdresse, syntheseCouche, fondBascule, regrouperCatalogue, type Composition, type FiltreCouche, type StyleCouche, type ValeurIndicateur, type EntreeLegende, legendeLue, type LegendeLue, type ClassificationLue, assemblerLectureSite, constituerReferenceSite, type Reponse, contoursPerimetres, geojsonSite } from "@parcours/geodata-model";
+import { cheminOnglet, ongletDeChemin, ONGLETS_GEODATA, type OngletGeoData, type PaysTerritorial, type CleIndicateur, cleIndicateur, indicateurPourCle, unionIndicateurs, niveauxDeSelection, niveauxDuPoint, rangPourClics, ancetresDe, DELAI_CLICS_MS, combinerFiltres, COMPOSITION_INITIALE, couleurCategorie, filtresNiveaux, type CoucheNiveau, type EtapeNiveau, type Parents, type RangAdministratif, lireValeur, valeursEtiquettes, lireAdresseVue, ecrireAdresseVue, sansPosition, type Camera, type EtatAdresse, syntheseCouche, fondBascule, regrouperCatalogue, type Composition, type FiltreCouche, type StyleCouche, type ValeurIndicateur, type EntreeLegende, legendeLue, type LegendeLue, type ClassificationLue, assemblerLectureSite, constituerReferenceSite, type Reponse, contoursPerimetres, geojsonSite, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type DecoupageRecu, type IndicateurRecu, type CarteRecue, type RangementRecu, type Fond, type CoucheRecue, type EspaceRecu, type FicheRecue, type ResultatRecherche, type ExportRecu } from "./client";
 import { colorationIndicateur, basculerTheme, etatTheme, sansColorationThematique, ajouterCouche, basculerRegroupement, basculerTousRegroupements, regroupementsTousActifs, basculerEtiquettes, basculerToutesEtiquettes, basculerVisibilite, etiquettesToutesAffichees, definirFiltre, definirOpacite, definirStyle, deplacerCouche, etatDepuis, LIBELLES_ENREGISTREMENT, retirerCouche, type Categorie, type EtatEnregistrement } from "./composition-ops";
 import { webglDisponible, type EtatCouche, type MoteurCarte, type ObjetDesigne, type OutilCarte } from "./carte/moteur";
@@ -161,7 +161,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     onCarte: useCallback((c) => setCarte((x) => (x && x.id === c.id ? { ...c, composition: sansColorationThematique(c.composition) } : x)), []),
   });
   const colorgram = colorgramInjecte ?? colorgramHote;
-  const copieConflit = useUnSeulEnvoi();
+  const copieConflit = useUnSeulEnvoi("geodata.copie-conflit");
   const [etatForce, setEtatForce] = useState<EtatEnregistrement | null>(null);
   const [valeurs, setValeurs] = useState<Map<string, Map<string, ValeurIndicateur>>>(new Map());
   const [filtres, setFiltres] = useState<Map<string, string[]>>(new Map());
@@ -954,7 +954,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     });
     setCarte(null); setComposition(c); setEtatForce(null);
     placer();
-    setAnnonce(refusees ? `Vue ouverte depuis son adresse ; ${refusees} couche(s) inaccessible(s) écartée(s).` : "Vue ouverte depuis son adresse.");
+    setAnnonce(refusees ? `Vue ouverte depuis son adresse ; ${accord(refusees, "couche inaccessible écartée", "couches inaccessibles écartées")}.` : "Vue ouverte depuis son adresse.");
   }
 
   /** Enregistrer impossible (enregistrement en cours, ou rien à enregistrer) : même condition partout (barre, mini-barre, menu). */
@@ -1317,7 +1317,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     // Dernière référence constituée, lisible par la recette (aucune donnée envoyée).
     (window as unknown as { __referenceSite?: unknown }).__referenceSite = ref;
     try { await navigator.clipboard.writeText(JSON.stringify(ref, null, 2)); } catch { return "Copie refusée par le navigateur."; }
-    return `Référence du site copiée : ${ref.lectures.length} lecture(s), ${ref.exclusions.length} exclusion(s).`;
+    return `Référence du site copiée : ${accord(ref.lectures.length, "lecture")}, ${accord(ref.exclusions.length, "exclusion")}.`;
   };
   /** « Site de projet » (Alt+B, SU-3) : site de l'étude, import KML / KMZ privé, périmètres déclarés. */
   const basculerSitePrive = () => { if (volet === "site-prive") { setVolet(null); if (dessinSite) { moteur.current?.annulerTrace(); setDessinSite(false); setOutil("navigation"); } } else { setConsigneEcartee(true); afficherVolet("site-prive"); } };
@@ -1487,7 +1487,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     // déclaré) devient actif, pour que la carte montre ses valeurs (prix au m² sur chaque quartier, par exemple).
     const principal = avant !== "affiche" && !indicateurActif ? t.couches.flatMap((c) => c.indicateurs).find((i) => i.nature !== "calcule") : undefined;
     if (principal) { setIndicateurActif(cleIndicateur(principal)); setIndicateursMasques(new Set()); }
-    setAnnonce(avant === "affiche" ? `Thème « ${t.libelle} » masqué` : r.omises ? `Thème « ${t.libelle} » affiché ; ${r.omises} couche(s) non ajoutée(s) : 20 couches au plus par carte.` : `Thème « ${t.libelle} » affiché`);
+    setAnnonce(avant === "affiche" ? `Thème « ${t.libelle} » masqué` : r.omises ? `Thème « ${t.libelle} » affiché ; ${accord(r.omises, "couche non ajoutée", "couches non ajoutées")} : 20 couches au plus par carte.` : `Thème « ${t.libelle} » affiché`);
   };
   const basculerSynthese = () => setSyntheseOuverte((v) => { ecrireLocal("geodata.synthese", v ? null : "1"); setAnnonce(v ? "Synthèse de la vue fermée" : "Synthèse de la vue ouverte"); return !v; });
   const basculerRegroupements = () => {
@@ -1807,7 +1807,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           {zoneActive && <div className="gd-puce-zone" role="status" data-gd-puce-zone={zoneActive.id}>
             <span>Zone d'étude :</span> <span translate="no">{zoneActive.nom}</span>{zonePartielle && <span> (partiel)</span>}
             {zoneEnCalcul && <span data-gd-zone-calcul> (calcul…)</span>}
-            {zoneEchecs > 0 && <span className="gd-alerte" data-gd-zone-echec><span>— filtre impossible, objets masqués pour</span> <span>{zoneEchecs}</span> <span>couche(s)</span></span>}
+            {zoneEchecs > 0 && <span className="gd-alerte" data-gd-zone-echec><span>— filtre impossible, objets masqués pour</span> <span>{accord(zoneEchecs, "couche")}</span></span>}
             <button type="button" onClick={() => filtrerZone(null)} aria-label="Retirer le filtre de zone (Alt+Z)" title="Retirer le filtre de zone (Alt+Z)" aria-keyshortcuts="Alt+Z" data-gd-retirer-zone>×</button>
           </div>}
           {!erreurCarte && <LegendeOsm bornage={onglet === "disposition" ? legendeBornage : null} voirie={osm.voirie.active} bati={osm.bati.active} nonEvaluees={COUCHES_OSM.some((c) => osm[c].active && osm[c].lecture?.mailles.some((m) => m.etat === "non-evaluee"))}

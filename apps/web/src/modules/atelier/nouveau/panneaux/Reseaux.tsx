@@ -7,13 +7,13 @@ import { useState } from "react";
 import { connexionDuPort, designationReseau, incompatibilites, longueurSegment, portsDe, specifications, supportsDe, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2, type PortAbsolu } from "@parcours/atelier-model";
 import { type EtatUi } from "../etat-ui";
 import { NOMBRES } from "../../../../lib/i18n";
+import { lireNombre as nombre } from "../../../../lib/non-evalue";
 
 const fmt = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
 const nomDe = (o: OccurrenceQuelconque) => ((o.params as unknown as { nom?: string | null }).nom ?? null) || o.id;
 type OnCommandes = ((commandes: Commande[], label: string) => void) | undefined;
 const P = (x: number, y: number): Point2 => ({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, frame: "local", unit: "m" });
 const mm = (v: string): { value: number; unit: "m" } | null => { const n = Number(v.replace(",", ".")); return Number.isFinite(n) && n > 0 ? { value: n / 1000, unit: "m" } : null; };
-const nombre = (v: string): number | null => { const n = Number(v.replace(",", ".")); return Number.isFinite(n) ? n : null; };
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 export const SYSTEMES = [["tuyau", "Tuyau"], ["gaine", "Gaine"], ["chemin-de-cables", "Chemin de câbles"], ["conduit", "Conduit"]] as const;
 const TYPES_RACCORD = [["coude", "Coude"], ["te", "Té"], ["croix", "Croix"], ["reduction", "Réduction"], ["manchon", "Manchon"], ["bouchon", "Bouchon"]] as const;
@@ -97,10 +97,11 @@ export function OutilSegmentReseau({ etat, ui, readOnly, onCommandes }: { etat: 
   const [texte, setTexte] = useState(ligne ? "" : `${fmt(ui.vue.cx - 2)} ; ${fmt(ui.vue.cy)}\n${fmt(ui.vue.cx + 2)} ; ${fmt(ui.vue.cy)}`);
   const [coude, setCoude] = useState("");
   const sec = sectionReseauCommande(section);
-  const zz = nombre(z) ?? 0;
+  // Altitude commune vide : elle bloque seulement les sommets qui n'en donnent pas une.
+  const zz = nombre(z);
   const sommets = ligne
-    ? ligne.params.points.map((q) => ({ x: q.x, y: q.y, z: zz }))
-    : texte.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const c = l.split(/\s*;\s*/).map((v) => nombre(v)); return c.length >= 2 && c[0] !== null && c[1] !== null && (c.length < 3 || c[2] !== null) ? { x: c[0]!, y: c[1]!, z: c.length >= 3 ? c[2]! : zz } : null; });
+    ? ligne.params.points.map((q) => (zz === null ? null : { x: q.x, y: q.y, z: zz }))
+    : texte.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const c = l.split(/\s*;\s*/).map((v) => nombre(v)); return c.length >= 2 && c[0] !== null && c[1] !== null && (c.length < 3 ? zz : c[2]) !== null ? { x: c[0]!, y: c[1]!, z: c.length >= 3 ? c[2]! : zz! } : null; });
   const ok = sommets.every((s) => !!s) && sommets.length >= 2;
   const c = coude.trim() ? mm(coude) : null;
   const pret = !!sec && ok && (!coude.trim() || !!c);
@@ -156,10 +157,10 @@ export function OutilRaccordReseau({ etat, ui, readOnly, onCommandes }: { etat: 
   const [fluide, setFluide] = useState(""); const [materiau, setMateriau] = useState(""); const [spec, setSpec] = useState("");
   const sec = sectionReseauCommande(section), sec2 = type === "reduction" ? sectionReseauCommande(section2) : null;
   const L = mm(bras);
-  const pret = !!sec && !!L && nombre(x) !== null && nombre(y) !== null && (type !== "reduction" || !!sec2);
+  const pret = !!sec && !!L && nombre(x) !== null && nombre(y) !== null && nombre(z) !== null && nombre(angle) !== null && (type !== "reduction" || !!sec2);
   const creer = () => {
     if (!onCommandes || !ui.niveauId || !pret || !L) return;
-    onCommandes([{ type: "raccordReseau.creer", params: { niveauId: ui.niveauId, nom: nom.trim() || null, type, systeme, position: P(nombre(x)!, nombre(y)!), z: nombre(z) ?? 0, angle: { value: nombre(angle) ?? 0, unit: "deg" }, section: sec, ports: portsRaccord(type, L.value, sec2), ...champsCommuns(fluide, materiau, spec) } }], `Raccord ${libelle(TYPES_RACCORD, type)}`);
+    onCommandes([{ type: "raccordReseau.creer", params: { niveauId: ui.niveauId, nom: nom.trim() || null, type, systeme, position: P(nombre(x)!, nombre(y)!), z: nombre(z)!, angle: { value: nombre(angle)!, unit: "deg" }, section: sec, ports: portsRaccord(type, L.value, sec2), ...champsCommuns(fluide, materiau, spec) } }], `Raccord ${libelle(TYPES_RACCORD, type)}`);
   };
   return (
     <section className="outil-structure" aria-label="Raccord" data-outil-raccord-reseau>
@@ -190,10 +191,10 @@ export function OutilVanne({ etat, ui, readOnly, onCommandes }: { etat: ModeleAt
   const [x, setX] = useState(fmt(ui.vue.cx)); const [y, setY] = useState(fmt(ui.vue.cy)); const [z, setZ] = useState("2.5"); const [angle, setAngle] = useState("0");
   const [fluide, setFluide] = useState(""); const [materiau, setMateriau] = useState(""); const [spec, setSpec] = useState("");
   const sec = sectionReseauCommande(section), L = mm(longueur);
-  const pret = !!sec && !!L && nombre(x) !== null && nombre(y) !== null;
+  const pret = !!sec && !!L && nombre(x) !== null && nombre(y) !== null && nombre(z) !== null && nombre(angle) !== null;
   const creer = () => {
     if (!onCommandes || !ui.niveauId || !pret) return;
-    onCommandes([{ type: "vanne.creer", params: { niveauId: ui.niveauId, nom: nom.trim() || null, repere: repere.trim() || null, type, position: P(nombre(x)!, nombre(y)!), z: nombre(z) ?? 0, angle: { value: nombre(angle) ?? 0, unit: "deg" }, section: sec, longueur: L, ...champsCommuns(fluide, materiau, spec) } }], `Vanne ${nom.trim() || repere.trim() || libelle(TYPES_VANNE, type)}`);
+    onCommandes([{ type: "vanne.creer", params: { niveauId: ui.niveauId, nom: nom.trim() || null, repere: repere.trim() || null, type, position: P(nombre(x)!, nombre(y)!), z: nombre(z)!, angle: { value: nombre(angle)!, unit: "deg" }, section: sec, longueur: L, ...champsCommuns(fluide, materiau, spec) } }], `Vanne ${nom.trim() || repere.trim() || libelle(TYPES_VANNE, type)}`);
   };
   return (
     <section className="outil-structure" aria-label="Vanne" data-outil-vanne>
@@ -215,11 +216,12 @@ export function OutilVanne({ etat, ui, readOnly, onCommandes }: { etat: ModeleAt
 }
 
 type PortSaisi = { id: string; dx: string; dy: string; dz: string; sens: string; systeme: string; forme: "circulaire" | "rectangulaire"; d: string; l: string; h: string; fluide: string };
-const PORT_VIDE = (i: number): PortSaisi => ({ id: String(i), dx: "", dy: "", dz: "", sens: "indifferent", systeme: "tuyau", forme: "circulaire", d: "", l: "", h: "", fluide: "" });
+const PORT_VIDE = (i: number): PortSaisi => ({ id: String(i), dx: "0", dy: "0", dz: "0", sens: "indifferent", systeme: "tuyau", forme: "circulaire", d: "", l: "", h: "", fluide: "" });
 const portCommande = (p: PortSaisi) => {
   const section = p.forme === "circulaire" ? (mm(p.d) ? { forme: "circulaire", diametre: mm(p.d) } : null) : (mm(p.l) && mm(p.h) ? { forme: "rectangulaire", largeur: mm(p.l), hauteur: mm(p.h) } : null);
-  if (!section || !p.id.trim()) return null;
-  return { id: p.id.trim(), dx: nombre(p.dx) ?? 0, dy: nombre(p.dy) ?? 0, dz: nombre(p.dz) ?? 0, sens: p.sens, systeme: p.systeme, section, fluide: p.fluide.trim() || null };
+  const dx = nombre(p.dx), dy = nombre(p.dy), dz = nombre(p.dz);
+  if (!section || !p.id.trim() || dx === null || dy === null || dz === null) return null;
+  return { id: p.id.trim(), dx, dy, dz, sens: p.sens, systeme: p.systeme, section, fluide: p.fluide.trim() || null };
 };
 
 /** Outil Équipement (DA-12-10, 11) : boîte posée, type déclaré, catégorie IFC, ports un par un. */
@@ -229,11 +231,11 @@ export function OutilEquipementReseau({ ui, readOnly, onCommandes }: { etat: Mod
   const [L, setL] = useState(""); const [W, setW] = useState(""); const [H, setH] = useState("");
   const [ports, setPorts] = useState<PortSaisi[]>([PORT_VIDE(1)]);
   const cmdPorts = ports.map(portCommande);
-  const pret = !!nom.trim() && !!type.trim() && !!mm(L) && !!mm(W) && !!mm(H) && nombre(x) !== null && nombre(y) !== null && cmdPorts.length >= 1 && cmdPorts.every((p) => !!p) && new Set(cmdPorts.map((p) => p?.id)).size === cmdPorts.length;
+  const pret = !!nom.trim() && !!type.trim() && !!mm(L) && !!mm(W) && !!mm(H) && nombre(x) !== null && nombre(y) !== null && nombre(z) !== null && nombre(angle) !== null && cmdPorts.length >= 1 && cmdPorts.every((p) => !!p) && new Set(cmdPorts.map((p) => p?.id)).size === cmdPorts.length;
   const maj = (i: number, patch: Partial<PortSaisi>) => setPorts(ports.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   const creer = () => {
     if (!onCommandes || !ui.niveauId || !pret) return;
-    onCommandes([{ type: "equipementReseau.creer", params: { niveauId: ui.niveauId, nom: nom.trim(), repere: repere.trim() || null, type: type.trim(), categorie, position: P(nombre(x)!, nombre(y)!), z: nombre(z) ?? 0, angle: { value: nombre(angle) ?? 0, unit: "deg" }, longueur: mm(L), largeur: mm(W), hauteur: mm(H), ports: cmdPorts } }], `Équipement ${nom.trim()}`);
+    onCommandes([{ type: "equipementReseau.creer", params: { niveauId: ui.niveauId, nom: nom.trim(), repere: repere.trim() || null, type: type.trim(), categorie, position: P(nombre(x)!, nombre(y)!), z: nombre(z)!, angle: { value: nombre(angle)!, unit: "deg" }, longueur: mm(L), largeur: mm(W), hauteur: mm(H), ports: cmdPorts } }], `Équipement ${nom.trim()}`);
   };
   return (
     <section className="outil-structure" aria-label="Équipement de réseau" data-outil-equipement-reseau>

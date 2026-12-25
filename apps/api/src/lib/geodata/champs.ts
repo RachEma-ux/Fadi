@@ -19,8 +19,7 @@ import { join } from "node:path";
 import {
   lireDroits, niveauScientifique, validerCoucheChamp, verifierUsage,
   type ChampRegulier, type CoucheChamp, type EtapeRecit, type NiveauScientifique, type RecitAnalytique,
-  type ReferenceRecit, type ResultatAnalytique,
-} from "@parcours/geodata-model";
+  type ReferenceRecit, type ResultatAnalytique, accord } from "@parcours/geodata-model";
 import type { Executeur, SourceConnexions } from "./archive-fichiers.js";
 
 export const DOSSIER_CHAMPS = "champs";
@@ -233,9 +232,9 @@ export function lireFichiersChamps(dossier: string): FichierChampsLivre[] {
 }
 
 export const ligneBilanChamps = (b: BilanChamps): string =>
-  `Champs (SU-6b) : ${b.fichiers} fichier(s) ; couches ${b.couches.chargees} chargée(s), ${b.couches.inchangees} inchangée(s), ${b.couches.retirees} retirée(s), `
-  + `${b.couches.refusees.length} refusée(s)${b.couches.refusees.length ? ` (${b.couches.refusees.map((r) => `${r.id} — ${r.motifs.join(" ; ")}`).join(" | ")})` : ""} ; `
-  + `récits ${b.recits.charges} chargé(s), ${b.recits.inchanges} inchangé(s), ${b.recits.retires} retiré(s).`;
+  `Champs (SU-6b) : ${accord(b.fichiers, "fichier")} ; couches ${accord(b.couches.chargees, "chargée")}, ${accord(b.couches.inchangees, "inchangée")}, ${accord(b.couches.retirees, "retirée")}, `
+  + `${accord(b.couches.refusees.length, "refusée")}${b.couches.refusees.length ? ` (${b.couches.refusees.map((r) => `${r.id} — ${r.motifs.join(" ; ")}`).join(" | ")})` : ""} ; `
+  + `récits ${accord(b.recits.charges, "chargé")}, ${accord(b.recits.inchanges, "inchangé")}, ${accord(b.recits.retires, "retiré")}.`;
 
 async function archiver(ex: Executeur, chemin: string, contenu: Buffer) {
   const empreinte = createHash("sha256").update(contenu).digest("hex");

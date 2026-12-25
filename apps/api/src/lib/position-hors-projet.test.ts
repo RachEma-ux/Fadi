@@ -50,6 +50,7 @@ const ROUTES: Readonly<Record<string, string | Controle>> = {
   "GET /studio06/api/etudes/:id": controle("projet", "identiteDeProjet"),
   "GET /studio06/api/etudes/:id/versions/:revision": controle("projet", "identiteDeProjet"),
   "PUT /studio06/api/etudes/:id": "étude du compte",
+  "POST /studio06/api/etudes/:id/versions/:revision/repartir": "rend le numéro de l'étude et ses révisions",
   "POST /studio06/api/etudes/:id/archive": "étude du compte",
   "POST /studio06/api/etudes/:id/publications": "étude du compte",
   "GET /studio06/api/etudes/:id/publications": "étude du compte",
