@@ -3,12 +3,14 @@
  * (`maillagesPlanche`), en `IfcTriangulatedFaceSet`, mètres, Z vers le haut, sans dépendance. Géométrie seulement :
  * aucune classe IFC, aucun jeu de propriétés ni quantité n'est inventé (les objets sont « NOTDEFINED »). Texte
  * reproductible : même modèle et même date, mêmes octets. Pur : ni DOM, ni React. Seule exception, déclarée : un mur
- * d'un type de mur saisi devient un `IfcWall` typé (`IfcWallType`, couches en `IfcMaterialLayerSet`).
+ * d'un type de mur saisi devient un `IfcWall` typé (`IfcWallType`, couches en `IfcMaterialLayerSet`). Une matière peinte
+ * donne sa couleur (matieres-ifc.ts).
  */
 import type { Id, Modele } from "./geometrie-libre.js";
 import { mursDuModele } from "./murs.js";
 import { murConformeAuType } from "./types-murs.js";
 import { maillagesPlanche } from "./representation.js";
+import { peintreIfc, separerParMatiere } from "./matieres-ifc.js";
 import { nonEtanchesDe, nonMesurablesDe, omisExport, type ExportMaillage } from "./echanges.js";
 
 /** Chaîne STEP : apostrophes doublées, caractères hors ASCII en `\X2\…\X0\`. */
@@ -93,7 +95,7 @@ const reel = (x: number): string => {
 };
 
 export function exporterIfc(m: Modele, nom = "Planche", maintenant: Date = new Date()): ExportMaillage {
-  const maillages = maillagesPlanche(m).filter((x) => x.triangles.length > 0);
+  const maillages = maillagesPlanche(m, { matieres: true }).filter((x) => x.triangles.length > 0);
   const l: string[] = [];
   let n = 0;
   const e = (texte: string): number => {
@@ -136,13 +138,18 @@ export function exporterIfc(m: Modele, nom = "Planche", maintenant: Date = new D
   // couches réelles ne sont pas celles du type, il part comme un objet générique (rien n'est attribué à tort).
   for (const w of mursDuModele(m)) if (w.type && murConformeAuType(m, w) === true) typeDe.set(w.occurrence, w.type);
   const mursParType = new Map<Id, number[]>();
+  const peintre = peintreIfc(m, e, false);
   let triangles = 0;
   for (const mesh of maillages) {
-    const pts = e(`IFCCARTESIANPOINTLIST3D((${Array.from({ length: mesh.positions.length / 3 }, (_, i) => `(${reel(mesh.positions[i * 3]!)},${reel(mesh.positions[i * 3 + 1]!)},${reel(mesh.positions[i * 3 + 2]!)})`).join(",")}))`);
-    const idx = Array.from({ length: mesh.triangles.length / 3 }, (_, k) => `(${mesh.triangles[k * 3]! + 1},${mesh.triangles[k * 3 + 1]! + 1},${mesh.triangles[k * 3 + 2]! + 1})`).join(",");
     triangles += mesh.triangles.length / 3;
-    const faces = e(`IFCTRIANGULATEDFACESET(#${pts},$,$,(${idx}),$)`);
-    const repr = e(`IFCSHAPEREPRESENTATION(#${corps},'Body','Tessellation',(#${faces}))`);
+    const formes = separerParMatiere(mesh).map((x) => {
+      const pts = e(`IFCCARTESIANPOINTLIST3D((${Array.from({ length: x.positions.length / 3 }, (_, i) => `(${reel(x.positions[i * 3]!)},${reel(x.positions[i * 3 + 1]!)},${reel(x.positions[i * 3 + 2]!)})`).join(",")}))`);
+      const idx = Array.from({ length: x.triangles.length / 3 }, (_, k) => `(${x.triangles[k * 3]! + 1},${x.triangles[k * 3 + 1]! + 1},${x.triangles[k * 3 + 2]! + 1})`).join(",");
+      const faces = e(`IFCTRIANGULATEDFACESET(#${pts},$,$,(${idx}),$)`);
+      peintre.peindre(faces, x.materiau);
+      return `#${faces}`;
+    });
+    const repr = e(`IFCSHAPEREPRESENTATION(#${corps},'Body','Tessellation',(${formes.join(",")}))`);
     const defForme = e(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${repr}))`);
     const placement = e(`IFCLOCALPLACEMENT(#${placementSite},#${axes})`);
     const type = typeDe.get(mesh.id);

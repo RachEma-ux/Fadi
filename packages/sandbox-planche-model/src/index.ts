@@ -109,6 +109,7 @@ export * from "./impression-3d.js";
 export * from "./echanges.js";
 export * from "./echanges-gltf.js";
 export * from "./echanges-ifc.js";
+export { separerParMatiere, peintreIfc, type BilanMatieresIfc, type CorpsPeint } from "./matieres-ifc.js";
 export * from "./echanges-import.js";
 export * from "./echanges-ifc-lecture.js";
 export * from "./echanges-l6.js";

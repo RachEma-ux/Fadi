@@ -108,6 +108,11 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
   contrôle avant export. Les valeurs de foulée ne sont gardées que si le fichier les porte et que la volée n'a pas changé.
 - Nos escaliers décomposés : contremarches et marches déclarées, contrôlées sur le corps ; hauteur de marche et giron sur la
   foulée mesurés, écrits seulement s'ils sont les mêmes sur toute la volée (à un micromètre), sinon vides avec leur motif.
+- Matières peintes : le recto part en couleur (IfcStyledItem, IfcSurfaceStyle) avec le nom, la couleur et la transparence
+  enregistrés ; la matière d'une face prime sur celle de son objet. Une face sans matière part sans style. Un objet de
+  plusieurs matières a un corps par matière. Un verso d'une autre matière n'est pas écrit : ses faces sont comptées à la
+  relecture. La texture ne part pas, et un IFC reçu ne donne pas encore ses couleurs à la Planche.
+- Garde-corps et rampes : la relecture dit combien partent sans volume du métré.
 
 ## Raccourcis
 En deux temps après Ctrl+Maj+Espace : U (IFC structuré), Maj+U (exporter), Maj+K (contrôler), O (import IFC structuré),

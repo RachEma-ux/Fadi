@@ -32,7 +32,8 @@ import { classeIfc } from "./echanges-ifc-lecture.js";
 import { chaineIfc, globalIdNiveau, globalIdsNiveaux, guidIfc } from "./echanges-ifc.js";
 import { construireImport, exigerUniteIfc, poserImport, type MaillageLu, type UniteNonLueIfc } from "./echanges-import.js";
 import type { ContenuImporte } from "./geometrie-libre.js";
-import { maillagesPlanche } from "./representation.js";
+import { maillagesPlanche, type MaillagePlanche } from "./representation.js";
+import { peintreIfc, separerParMatiere, type BilanMatieresIfc } from "./matieres-ifc.js";
 import { SYSTEME_VERTICAL_MAX, type QualiteAltitude, type StatutValeur, desaccordVertical, systemeVerticalPlanche } from "./altitude-zero.js";
 import { axesQuadrillage, type PointDeBase, estFacteurProjection } from "./point-de-base.js";
 import { nonEtanchesDe } from "./echanges.js";
@@ -1086,6 +1087,8 @@ export interface ExportIfcStructure {
   readonly quantites: BilanQuantitesIfc;
   /** (FAB-466) Appareils et câbles électriques, sans corps : comptés à part des objets et des classes. */
   readonly electricite?: BilanElectriciteIfc;
+  /** (PL1-231) Matières peintes écrites en couleur ; absent si rien n'est peint. */
+  readonly matieres?: BilanMatieresIfc;
   /** (F16, lot 4) Codes de classification écrits (paires objet, IfcClassificationReference). */
   readonly classifications: number;
   /** (F17, lot 7) Limites des espaces écrites (IfcRelSpaceBoundary), seulement si la Planche a des zones thermiques. */
@@ -1552,7 +1555,7 @@ const reel = (x: number, decimales = 6): string => {
 
 function maillagesIfc(m: Modele) {
   const supports = new Set(locauxTries(m).flatMap(l => l.ifc?.support && solLocalIfc(m,l) && mesurerLocal(m,l).niveau ? [l.ifc.support.occurrence] : []));
-  return maillagesPlanche(m).filter(x => !supports.has(x.id));
+  return maillagesPlanche(m, { matieres: true }).filter(x => !supports.has(x.id));
 }
 
 export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure, espacesEmis?: Map<Id, string>): ExportIfcStructure {
@@ -1581,7 +1584,7 @@ export function exporterEscalierIfcDecompose(m: Modele, occurrence: Id,
     const occurrences = Object.fromEntries(hotes.map(d => [d.occurrence,m.racine.occurrences[d.occurrence]!]));
     const dalles = Object.fromEntries(hotes.map(d => [d.id,d]));
     const source = { ...vide, definitions: m.definitions, racine: { ...vide.racine, occurrences },
-      annotations: { ...annotationsDe(undefined), niveaux, dalles } };
+      annotations: { ...annotationsDe(undefined), niveaux, dalles, materiaux: m.annotations?.materiaux ?? {} } };
     const x = ecrireStructure(source,{ ...options, reference: null, georef: false },[a]);
     const lu = lireIfcStructure(x.contenu);
     const attendus = hotes.reduce((n,d) => n + d.tremies.length,0);
@@ -1757,8 +1760,18 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
       return e(`IFCTRIANGULATEDFACESET(#${pts},$,$,(${idx}),$)`);
     }
   }
-  function formeDe(pieces: readonly Maillage[]): number {
-    const items = pieces.map(t => "#" + corpsDe(t)).join(",");
+  // PL1-231 : un corps par matière peinte, avec son style.
+  const peintre = peintreIfc(m, e, ifc2x3);
+  let versoOmis = 0;
+  function formeDe(pieces: readonly (Maillage & Pick<MaillagePlanche, "matieres" | "versoOmis">)[]): number {
+    const items = pieces.flatMap((t) => {
+      versoOmis += t.versoOmis ?? 0;
+      return separerParMatiere(t).map((x) => {
+        const forme = corpsDe(x);
+        peintre.peindre(forme, x.materiau);
+        return `#${forme}`;
+      });
+    }).join(",");
     const repr = e(`IFCSHAPEREPRESENTATION(#${corps},'Body','${ifc2x3 ? "SurfaceModel" : "Tessellation"}',(${items}))`);
     return e(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${repr}))`);
   }
@@ -2162,6 +2175,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length,
     generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications,
     quantites: bilanQuantites(metre),
+    ...(peintre.matieres() + versoOmis ? { matieres: { matieres: peintre.matieres(), versoOmis } } : {}),
     ...(electricite.bilan.appareils + electricite.bilan.cables + electricite.bilan.ecartes ? { electricite: electricite.bilan } : {}),
     ...(limitesEspaces ? { limitesEspaces } : {}), ...(poteauxQualifies ? { poteauxQualifies } : {}),
   };

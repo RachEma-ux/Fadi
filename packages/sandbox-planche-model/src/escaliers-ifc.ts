@@ -8,13 +8,14 @@ import type { Id, Modele } from "./geometrie-libre.js";
 import { enumDe, lireStep, refDe, refsDe, texteDe } from "./ifc-step.js";
 import type { LectureIfcStructure } from "./ifc-structure.js";
 import { maillageDuSolide, type Maillage } from "./maillage.js";
+import { matieresDuSolide, type MaillagePlanche } from "./representation.js";
 
 interface Partie {
   readonly classe: "IfcStairFlight" | "IfcSlab" | "IfcMember";
   readonly globalId: string;
   readonly nom: string;
   readonly occurrences: readonly Id[];
-  readonly maillages: readonly Maillage[];
+  readonly maillages: readonly (Maillage & Pick<MaillagePlanche, "matieres" | "versoOmis">)[];
   /** Valeurs propres d'une volée, avec ce qui n'a pas pu être écrit ; absent pour les autres pièces. */
   readonly mesure?: MesureFouleeIfc;
 }
@@ -48,7 +49,12 @@ export function decomposerEscalier(m: Modele, occurrence: Id, options: { readonl
   const restants = new Set(solides);
   function partie(classe: Partie["classe"], cle: string, nom: string, occurrences: Id[]) {
     if (!occurrences.length || !occurrences.every(id => restants.delete(id))) return false;
-    const maillages = occurrences.map(id => maillageDuSolide(isole,id));
+    // Matière d'une pièce : celle de la face, sinon de la pièce, sinon de l'escalier.
+    const maillages = occurrences.map(id => {
+      const t = maillageDuSolide(isole,id);
+      const piece = isole.definitions[o.definition]!.contenu.occurrences[id];
+      return { ...t, ...matieresDuSolide(isole,id,t,piece?.materiau ?? o.materiau ?? null) };
+    });
     if (maillages.some(t => !t.triangles.length || !t.positions.every(Number.isFinite))) return false;
     parties.push({ classe, globalId: guidIfc(JSON.stringify([globalId,classe,cle])), nom, occurrences, maillages });
     return true;
