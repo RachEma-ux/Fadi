@@ -21,7 +21,7 @@ const labels = {
     aller: "Voir les contraintes du site", retour: "Revenir à Analyse économique",
     scenario: "Scénario", comparer: "Comparer", titreTableau: "Comparaison exploratoire : écart B moins A",
     cadre: "Cadres financiers différents ou incomplets.", ajouter: "Ajouter une période", retirer: "Retirer la dernière période",
-    limiteAbsente: "Aucune limite qualifiée disponible.",
+    limiteAbsente: "Aucune limite approuvée pour ce projet.",
     cadrer: "Cadrer", pas: "Pas temporel (facultatif)", horizon: "Horizon en périodes (facultatif)", ajouterScenario: "Ajouter un scénario",
     ajouterPoste: "Ajouter un poste", libelle: "Libellé", categorie: "Catégorie", mode: "Mode de valorisation", montant: "Montant",
     valeur: "Valeur", justification: "Justification", appliquer: "Appliquer au poste", periodeFlux: "Période", part: "Part (%)",
@@ -36,7 +36,7 @@ const labels = {
     flux: "Cash flow for period", effacer: "Clear scenario", nonEvaluee: "Not evaluated",
     outils: "Analysis tools", ouvrirEconomique: "View in Economic Analysis",
     aller: "View site constraints", retour: "Return to Economic Analysis",
-    scenario: "Scenario", comparer: "Compare", titreTableau: "Exploratory comparison: difference B minus A", limiteAbsente: "No qualified limit is available.",
+    scenario: "Scenario", comparer: "Compare", titreTableau: "Exploratory comparison: difference B minus A", limiteAbsente: "No approved limit for this project.",
     cadrer: "Scope", pas: "Time step (optional)", horizon: "Horizon in periods (optional)", ajouterScenario: "Add a scenario",
     ajouterPoste: "Add an item", libelle: "Label", categorie: "Category", mode: "Valuation mode", montant: "Amount",
     valeur: "Value", justification: "Justification", appliquer: "Apply to item", periodeFlux: "Period", part: "Share (%)",
@@ -114,6 +114,7 @@ async function intercepter(context, appels, verdicts) {
       if (pathname === racine) return json(fixtureProjet(projet));
       if (pathname === `${racine}/studio/studies`) return json({ studies: [] });
       if (pathname === `${racine}/programme`) return projet === projetA && !verdicts.programmeARefuse ? json(programmeA) : refuser(403);
+      if (pathname === `${racine}/limite-emprise`) return json({ etat: "aucune", limite: null });
       if (pathname === `${racine}/steps/1/site/site-projet`) return json({ site: projet === projetA ? siteA : null });
     }
     if (pathname === "/studio05/api/studies") return json({ studies: [] });

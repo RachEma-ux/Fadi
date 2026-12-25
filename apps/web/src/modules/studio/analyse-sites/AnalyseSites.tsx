@@ -51,6 +51,9 @@ import { ReferencesTechniques } from "./ReferencesTechniques";
 import { SectionPliee } from "./SectionPliee";
 import { ChampEnvironnement } from "./ChampEnvironnement";
 import { ContraintesSite } from "./ContraintesSite";
+import { LANGUE } from "../../../lib/i18n";
+import { LimiteEmprise } from "./LimiteEmprise";
+import { limiteAEnregistrer, type SaisieLimite } from "./limite-emprise";
 import { SituationEtude } from "./SituationEtude";
 import { RecitEtude } from "./RecitEtude";
 import { RecitDossier } from "./RecitDossier";
@@ -245,6 +248,10 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   const apercuVariantes = useApercuVariantes(versionLiee,
     lectureComparaison.etat === "scellee" && lectureComparaison.sceau.intention.variantes.length > 0);
   const [saisieCriteres, setSaisieCriteres] = useState<SaisieCriteres | null>(repris?.saisieCriteres ?? null);
+  const [saisieLimite, setSaisieLimite] = useState<SaisieLimite | null>(repris?.saisieLimite ?? null);
+  // La limite appartient à l'étude enregistrée où elle s'écrit : une autre étude n'en hérite pas.
+  const limiteModifiee = useMemo(() => saisieLimite && saisieLimite.etude === idEtude
+    ? { saisie: saisieLimite, limite: limiteAEnregistrer(saisieLimite, LANGUE) } : null, [saisieLimite, idEtude]);
   const { lecture: lectureSources, relire: relireSources } = useSourcesVariantes(onglet === "comparer" && idEtude !== undefined);
   const sourcesVariantes = lectureSources.etat === "prete" ? lectureSources.sources : null;
   const zoneEtude = useMemo(() => contexte.indisponible ? null : zoneEtudeDe(contexte.selection), [contexte]);
@@ -280,6 +287,12 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
     setSaisieAEnregistrer(null);
     if (saisieAEnregistrer === saisieCriteres) commandeEnregistrer.current?.();
   }, [saisieAEnregistrer, saisieCriteres]);
+  const [limiteEnvoyee, setLimiteEnvoyee] = useState<SaisieLimite | null>(null);
+  useEffect(() => {
+    if (!limiteEnvoyee) return;
+    setLimiteEnvoyee(null);
+    if (limiteEnvoyee === saisieLimite) commandeEnregistrer.current?.();
+  }, [limiteEnvoyee, saisieLimite]);
   const [exportEnCours, definirExportEnCours] = useState(false);
   const [erreurExport, setErreurExport] = useState("");
   const [impression, setImpression] = useState<Awaited<ReturnType<typeof lireRevisionExportable>> | null>(null);
@@ -334,7 +347,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   const setPalette = (session: PaletteEtude["session"]) => setPaletteRetenue({ etude: idEtude, session });
 
   useLayoutEffect(() => {
-    const autreContenu = enregistrement.fondModifie || criteresAEnregistrer !== null || paletteAAppliquer(palette, couleurs);
+    const autreContenu = enregistrement.fondModifie || criteresAEnregistrer !== null || limiteModifiee !== null || paletteAAppliquer(palette, couleurs);
     const cadrageModifie = !memeCadrage(form, formEnregistre);
     const aGarder = cadrageModifie || autreContenu || (versionLiee ? enregistrement.modifiee : !memeCadrage(cadre, initial));
     const travail = aGarder ? {
@@ -342,7 +355,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
       // Le Récit montre un temps le mode et la vue de ses cartes : ceux de l'étude sont gardés.
       mode: vueAvantRecit.current?.mode ?? mode, vue: vueAvantRecit.current?.vue ?? vue, vueAvantDiagramme: vueAvantDiagramme.current,
       liaisons, reprise, globe, referenceSite, jeuxRetenus, contexte, recit, diagramme, couleurs, palette: paletteRetenue,
-      versionLiee, saisieCriteres, importe: texteImporte.current, persistance: persistance.current, copie,
+      versionLiee, saisieCriteres, saisieLimite, importe: texteImporte.current, persistance: persistance.current, copie,
     } : null;
     garde.taper(travail);
     if (!copie) return;
@@ -439,6 +452,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   function appliquerImport(c: BrouillonEtude, sources?: RevisionEtude[], contexteIndisponible = false, nomsContexte?: Readonly<Record<string, string>>) {
     lectureImport.current++;
     setSaisieCriteres(null);
+    setSaisieLimite(null);
     const references = sources ? c.references : c.references.map(({ qualification: _qualification, ...ref }) => ref);
     const contexteLu = sources && c.schema === "studio05-brouillon/2" ? c.contexteSite ?? null : null;
     setContexte({
@@ -448,7 +462,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
     });
     // Le diagramme vit dans son propre état : retiré, il ne revient pas par la reprise.
     const {
-      comparaison: _comparaison, schemaBrouillon: _schemaBrouillon, diagramme: diagrammeLu, ...travail
+      comparaison: _comparaison, schemaBrouillon: _schemaBrouillon, limiteEmprise: _limite, diagramme: diagrammeLu, ...travail
     } = configurationTravailEtude(c) as BrouillonEtude & { comparaison?: unknown; schemaBrouillon?: unknown };
     setReprise({ ...travail, references });
     setDiagramme(diagrammeLu);
@@ -755,6 +769,10 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
                 />
               )}
               {famille === 10 && <ChampEnvironnement />}
+              {famille === 12 && (
+                <LimiteEmprise version={versionLiee} saisie={limiteModifiee?.saisie ?? null} modifier={setSaisieLimite}
+                  enregistrer={saisie => { setSaisieLimite(saisie); setLimiteEnvoyee(saisie); }} enregistrement={enregistrement} />
+              )}
               {(famille === 11 || famille === 12) && (
                 <ContraintesSite
                   key={famille}
@@ -907,6 +925,8 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
           mesures={mesures}
           signalerRefus={setRefusSignales}
           confirmerCriteres={enregistree => setSaisieCriteres(actuelle => actuelle === enregistree ? null : actuelle)}
+          limite={limiteModifiee}
+          confirmerLimite={enregistree => setSaisieLimite(actuelle => actuelle === enregistree ? null : actuelle)}
           signaler={setEnregistrement}
           repris={clePersistance === 0 ? repris?.persistance ?? null : null}
           etat={persistance}

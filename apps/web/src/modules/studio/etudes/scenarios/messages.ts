@@ -1,3 +1,8 @@
+import { LANGUE } from "../../../../lib/i18n";
+
+/** Espace insécable avant les deux-points en français seulement. */
+export const DEUX_POINTS = LANGUE === "fr" ? "\u00a0: " : ": ";
+
 export const MESSAGES_SCENARIOS = {
   outils: "Outils d’analyse",
   siteProjet: "Site du projet",
@@ -6,7 +11,20 @@ export const MESSAGES_SCENARIOS = {
   siteAbsent: "Aucun site de projet enregistré pour ce projet.",
   siteSource: "Source : site de projet enregistré",
   limite: "Limite d’emprise au sol",
-  limiteIndisponible: "Aucune limite qualifiée disponible.",
+  limiteAttestee: "Attestée",
+  limiteChargement: "Lecture de la limite...",
+  etude: "Étude",
+  publication: "Publication",
+  limitePrecedente: "Limite précédente",
+  limiteReprenable: "L’administrateur peut l’approuver de nouveau.",
+  limiteMotifs: {
+    aucune: "Aucune limite approuvée pour ce projet.",
+    declaree: "Une limite est déclarée, son approbation est attendue.",
+    retiree: "Aucune limite retenue : l’approbation de la dernière a été retirée.",
+    archivee: "Aucune limite retenue : l’étude qui portait la dernière est archivée.",
+    modifiee: "La limite ou son document a changé depuis l’approbation.",
+    indisponible: "La limite n’a pas pu être lue.",
+  },
   programme: "Programme du projet",
   programmeChargement: "Chargement du programme...",
   programmeIndisponible: "Programme indisponible ou accès refusé.",

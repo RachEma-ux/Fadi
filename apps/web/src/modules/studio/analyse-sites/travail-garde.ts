@@ -13,6 +13,7 @@ import type { EtatPersistance, VersionLiee } from "./PersistanceEtude";
 import { couleursInitialesPresentation, type CouleursPresentation, type PaletteEtude } from "./palette-presentation";
 import type { BrouillonEtude, ReferenceSiteEtude, ReferencesEtude } from "./references-etude";
 import type { SaisieCriteres } from "./saisie-criteres";
+import type { SaisieLimite } from "./limite-emprise";
 
 export interface ContexteEtude {
   selection: SelectionContexteStudio05 | null;
@@ -44,6 +45,7 @@ export interface TravailEtude {
   palette: PaletteEtude;
   versionLiee: VersionLiee | null;
   saisieCriteres: SaisieCriteres | null;
+  saisieLimite: SaisieLimite | null;
   /** Textes repris d'un fichier : son auteur peut être un autre compte, l'appareil n'en garde pas de copie. */
   importe: boolean;
   persistance: EtatPersistance | null;

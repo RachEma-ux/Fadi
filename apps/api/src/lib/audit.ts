@@ -110,6 +110,7 @@ export type AuditAction =
   | "studio05.measures.sent"
   | "studio05.transmission.proposed"
   | "studio05.transmission.decided"
+  | "studio05.limite.attested"
   // Organisations (phase 5, Issue #262) : cible = l'organisation ; métadonnées = identifiants (adhésion, groupe, gabarit,
   // mandat, projet), rôles et statuts avant / après — jamais d'adresse ni de nom de personne.
   | "organization.created"

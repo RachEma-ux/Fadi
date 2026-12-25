@@ -27,7 +27,15 @@ export interface DetailDecision extends LigneDecision {
   /** `null` : le compte ne lit pas le projet (règle D-2 / UM-4), ou l'étude est archivée. */
   readonly rapport: RapportLu | null;
   readonly references: EtatReferences;
+  /** Limite d'emprise au sol que porte la publication ; `null` : aucune. */
+  readonly limite: LimiteDemandee | null;
 }
+/** `masquee` : ce compte ne peut pas ouvrir le document ; son approbation n'atteste pas la limite. `reprenable` : remplacée
+ * par une limite qui ne tient plus, elle peut être approuvée de nouveau. */
+export type LimiteDemandee = { readonly etat: "masquee"; readonly attestee: boolean } | {
+  readonly etat: "document-present" | "document-change"; readonly attestee: boolean; readonly reprenable: boolean; readonly valeurM2: number; readonly documentNom: string;
+  readonly reference: string; readonly dateDocument: string | null; readonly fichier: { readonly id: string; readonly etape: number } | null;
+};
 
 const ETATS: readonly EtatDecision[] = ["non-validee", "approuvee", "retiree"];
 const objet = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -50,6 +58,20 @@ export function lireDecisions(v: unknown): { decisions: LigneDecision[]; suite: 
   return { decisions: v.decisions.map(lireLigne).filter((l) => l !== null), suite: identifiant(v.suite) ? v.suite : null };
 }
 
+/** Une limite illisible est dite masquée : l'écran n'annonce jamais une attestation qu'il ne peut pas montrer. */
+function lireLimite(v: unknown): LimiteDemandee | null {
+  if (v === null || v === undefined) return null;
+  if (!objet(v)) return { etat: "masquee", attestee: false };
+  const attestee = v.attestee === true, d = v.detail;
+  if ((v.etat !== "document-present" && v.etat !== "document-change") || !objet(d) || typeof d.valeurM2 !== "number" || !(d.valeurM2 > 0)
+    || !texte(d.documentNom) || !texte(d.reference)) return { etat: "masquee", attestee };
+  const f = objet(d.fichier) && texte(d.fichier.id) && typeof d.fichier.etape === "number" ? { id: d.fichier.id, etape: d.fichier.etape } : null;
+  return {
+    etat: v.etat === "document-present" && f ? "document-present" : "document-change", attestee, reprenable: v.reprenable === true && f !== null, valeurM2: d.valeurM2, documentNom: d.documentNom,
+    reference: d.reference, dateDocument: texte(d.dateDocument) ? d.dateDocument : null, fichier: f,
+  };
+}
+
 export function lireDecision(v: unknown): DetailDecision | null {
   const ligne = lireLigne(v);
   if (!ligne || !objet(v) || !texte(v.empreinte) || !Array.isArray(v.conclusions)) return null;
@@ -62,6 +84,7 @@ export function lireDecision(v: unknown): DetailDecision | null {
     etudeArchivee: v.etudeArchivee === true, propre: v.propre === true, conclusions: conclusions as DetailDecision["conclusions"],
     rapport: lireRapport(v.publicationFigee),
     references: r === "lisibles" || r === "source_reference_unavailable" || r === "recit_reference_unavailable" ? r : "inconnu",
+    limite: lireLimite(v.limite),
   };
 }
 

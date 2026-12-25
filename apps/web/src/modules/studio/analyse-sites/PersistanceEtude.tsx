@@ -4,6 +4,7 @@ import {
   RevisionEtudeSchema,
   type IntentionComparaison,
   selectionDuContexteStudio05,
+  type SaisieLimiteEmprise,
   type RevisionEtude,
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
@@ -17,6 +18,7 @@ import { MComparaison, MESSAGES_PERSISTANCE as M } from "./messages";
 import { ouvrirEtudes, statutEtudes } from "./etats-sections";
 import { configurationAEnregistrer, configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
 import type { SaisieCriteres } from "./saisie-criteres";
+import type { SaisieLimite } from "./limite-emprise";
 import { fondDe, FOND_VIERGE, signature } from "./travail-garde";
 import { ScenariosSite } from "./ScenariosSite";
 import type { RefusSignales } from "./demande-courante";
@@ -148,9 +150,12 @@ export interface CriteresAEnregistrer {
   intention: IntentionComparaison | null | undefined;
 }
 
+/** Limite d'emprise modifiée dans Analyser ; `limite` : `null` la retire, `undefined` dit qu'un champ est à corriger. */
+export interface LimiteAEnregistrer { saisie: SaisieLimite; limite: SaisieLimiteEmprise | null | undefined }
+
 export function PersistanceEtude({
-  configuration, sources, selectionContexte, contexteModifie, contexteIndisponible, criteres, mesures, signalerRefus,
-  lier, restaurer, confirmerContexte, confirmerCriteres, signaler, commande, visible, repris, etat,
+  configuration, sources, selectionContexte, contexteModifie, contexteIndisponible, criteres, limite, mesures, signalerRefus,
+  lier, restaurer, confirmerContexte, confirmerCriteres, confirmerLimite, signaler, commande, visible, repris, etat,
 }: {
   configuration: BrouillonEtude;
   sources: RevisionEtude[];
@@ -159,6 +164,8 @@ export function PersistanceEtude({
   contexteIndisponible: boolean;
   /** `null` : critères inchangés, le serveur reprend ceux de la révision précédente. */
   criteres: CriteresAEnregistrer | null;
+  /** `null` : limite inchangée, le serveur garde celle de la révision précédente. */
+  limite: LimiteAEnregistrer | null;
   /** Mesures à lancer sur la révision courante avant de créer celle qui les scelle. */
   mesures: readonly MesureDemandee[];
   /** Refus des mesures, rattachés à l'étude qui les a rendus (une étude quittée n'y passe jamais). */
@@ -168,6 +175,7 @@ export function PersistanceEtude({
   restaurer: (configuration: BrouillonEtude, sources: RevisionEtude[], contexteIndisponible: boolean, nomsContexte?: Readonly<Record<string, string>>) => void;
   confirmerContexte: (selection: SelectionContexteStudio05 | null) => void;
   confirmerCriteres: (enregistree: SaisieCriteres) => void;
+  confirmerLimite: (enregistree: SaisieLimite) => void;
   signaler: (etat: EnregistrementEtude) => void;
   /** « Enregistrer » de l'onglet Comparer : la même action que celle du panneau. */
   commande: RefObject<(() => void) | null>;
@@ -194,7 +202,7 @@ export function PersistanceEtude({
   const demande = useRef<DemandeEcriture | null>(repris?.demande.current ?? null);
   const empreinteEtude = signature({ configuration, sources, selectionContexte, contexteIndisponible });
   const fond = fondDe({ configuration, sources, selectionContexte, contexteIndisponible });
-  const empreinteBrouillon = criteres ? empreinteEtude + signature([criteres.saisie.lignes, criteres.saisie.variantes]) : empreinteEtude;
+  const empreinteBrouillon = empreinteEtude + (criteres ? signature([criteres.saisie.lignes, criteres.saisie.variantes]) : "") + (limite ? signature(limite.saisie) : "");
   const courant = useRef({ empreinteBrouillon, visible });
 
   const annulerLecture = useCallback(() => {
@@ -336,6 +344,10 @@ export function PersistanceEtude({
       setMessage(MComparaison.criteres.corrigerDansComparer);
       return;
     }
+    if (!copie && limite && limite.limite === undefined) {
+      setMessage(M.corrigerLimite);
+      return;
+    }
     const cible = copie ? null : etude;
     const origine = copie && !criteres ? etude : null;
     const precedente = etude ? configurationTravailEtude(etude.configuration) : null;
@@ -344,6 +356,7 @@ export function PersistanceEtude({
       sources,
       selectionContexte: copie ? selectionContexte ?? undefined : contexteModifie ? selectionContexte : undefined,
       ...(criteres ? { comparaison: criteres.intention } : {}),
+      ...(cible && limite ? { limiteEmprise: limite.limite } : {}),
     };
     const cibleId = cible?.id;
     const chemin = cibleId === undefined ? API_ETUDES : cheminEtude(cibleId);
@@ -386,6 +399,7 @@ export function PersistanceEtude({
       lier({ ...version, sources: contenu.sources }, contenu.configuration.formulaire ?? contenu.configuration.cadre, false);
       confirmerContexte(selectionContexte);
       if (criteres) confirmerCriteres(criteres.saisie);
+      if (cible && limite) confirmerLimite(limite.saisie);
       setApercu(null);
       retenirTete(version);
       setInstantane(avant);
@@ -408,7 +422,7 @@ export function PersistanceEtude({
         setGenerationListe(generation => generation + 1);
       } else if (erreur instanceof ApiError && erreur.status >= 400 && erreur.status < 500) {
         demande.current = null;
-        setMessage(M.refusEnregistrement);
+        setMessage(erreur.code === "limit_document_unavailable" ? M.limiteDocumentIndisponible : M.refusEnregistrement);
       } else {
         setMessage(M.erreurEnregistrement);
       }

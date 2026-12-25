@@ -26,6 +26,7 @@ import type { ReferenceEtudeStudio } from "./reference-etude-studio.js";
 import { texteContrat } from "./reference-modele.js";
 import type { ContexteSiteStudio05, ResultatEtude, RevisionEtude } from "./studio-etude.js";
 import { lireConfigurationStudio05 } from "./studio05-configuration.js";
+import { LimiteEmpriseSchema, type LimiteEmprise } from "./studio05-limite-emprise.js";
 import { CarteRecitSchema, cleReferenceRecit, lireRecit, recitCitable, type CarteRecit } from "./studio05-recit.js";
 import { mesureDuResultat, PROJECTION_RATIO_SPATIAL } from "./studio05-resultat.js";
 import { empreinteContratValide } from "./validation-contrat.js";
@@ -101,6 +102,8 @@ export interface RapportSite {
    * GeoData : un rapport publié avant reste identique.
    */
   readonly zoneEtude?: ZoneEtudeRapportSite;
+  /** Limite d'emprise au sol déclarée par l'étude (X-229) ; absente sans limite : un rapport publié avant reste identique. */
+  readonly limiteEmprise?: LimiteEmprise;
   readonly sources: readonly SourceRapportSite[];
   /** Cartes de récit citées, dans l'ordre de l'auteur, chacune relue avant le gel (ASP-L14b2). */
   readonly recit: readonly CarteRecit[];
@@ -330,6 +333,7 @@ export function composerRapportSite(revision: RevisionScelleeSite, redaction: Re
     referenceSite,
     contexteSite: contexteSansOrigine(configuration.schema === "studio05-brouillon/2" ? configuration.contexteSite ?? null : null),
     ...(revision.zoneEtude ? { zoneEtude: { nom: revision.zoneEtude.nom, surfaceM2: revision.zoneEtude.surfaceM2 } } : {}),
+    ...(configuration.limiteEmprise ? { limiteEmprise: configuration.limiteEmprise } : {}),
     sources: revision.sources.map((s) => ({ id: s.id, empreinte: s.revision, titre: titres.get(s.id) ?? null })),
     recit,
     ...(figes.length > 0 ? { resultats: figes } : {}),
@@ -382,6 +386,7 @@ function rapportBienForme(r: unknown): r is RapportSite {
     && x.statuts?.examen === "non-examine" && x.statuts?.diffusion === "non-diffuse"
     && Array.isArray(x.sources) && Array.isArray(x.limites?.obligatoires) && Array.isArray(x.limites?.declarees)
     && recitEnregistreValide(x.recit) && obligatoiresValides(x.limites.obligatoires, x.recit)
+    && (x.limiteEmprise === undefined || LimiteEmpriseSchema.safeParse(x.limiteEmprise).success)
     && (x.zoneEtude === undefined || zoneEtudeValide(x.zoneEtude)) && resultatsBienFormes(x.resultats, x.recit);
 }
 

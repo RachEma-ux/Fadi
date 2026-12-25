@@ -14,6 +14,8 @@ const L = {
     motif: "Motif (obligatoire pour refuser ou retirer)", manquant: "Écrivez le motif avant de refuser ou de retirer.", enregistree: "Décision enregistrée.",
     masque: "Non lisible par ce compte", soi: "Une transmission ne se tranche pas par la personne qui l’a proposée.",
     source: "Une source du rapport n’est plus autorisée à la consultation ou à l’export : la transmission ne peut pas être approuvée.",
+    limite: ["À attester", "450 m²", "Règlement fictif.pdf", "Article 7", "01.03.2026", "Approuver cette demande atteste aussi cette limite."],
+    limiteChangee: ["Non attestée", "450 m²", "Le document a changé depuis la publication : approuver n’attestera pas cette limite."],
     transition: "Cette décision ne peut plus passer à cet état.", aucune: "Aucune demande de transmission.", suite: "Afficher plus",
     approuvee: "Approuvée", refusee: "Refusée", retiree: "Retirée", incertaine: "Refusée ou retirée", supprime: "Projet supprimé", verifiee: "Empreinte vérifiée", copier: "Copier", copie: "Copié", proposee: "Proposée le 21.12.2026", conclusionMasquee: "Texte réservé aux comptes qui lisent le projet.",
   },
@@ -23,6 +25,8 @@ const L = {
     motif: "Reason (required to refuse or withdraw)", manquant: "Enter the reason before refusing or withdrawing.", enregistree: "Decision saved.",
     masque: "Not readable by this account", soi: "A transmission cannot be decided by the person who proposed it.",
     source: "A report source is no longer authorised for viewing or export: the transmission cannot be approved.",
+    limite: ["To be attested", "450 m²", "Règlement fictif.pdf", "Article 7", "01/03/2026", "Approving this request also attests this limit."],
+    limiteChangee: ["Not attested", "450 m²", "The document has changed since the publication: approving will not attest this limit."],
     transition: "This decision can no longer move to this state.", aucune: "No transmission request.", suite: "Show more",
     approuvee: "Approved", refusee: "Refused", retiree: "Withdrawn", incertaine: "Refused or withdrawn", supprime: "Deleted project", verifiee: "Fingerprint verified", copier: "Copy", copie: "Copied", proposee: "Proposed on 21/12/2026", conclusionMasquee: "Text reserved for accounts that can read the project.",
   },
@@ -53,12 +57,16 @@ const decision = (id, plus = {}) => ({
   projetNom: NOM, projetEtat: "present", dejaApprouvee: null, ...plus,
 });
 
+// Champs exacts de `limite` dans la lecture d'administration ; `detail` est absent quand ce compte ne peut pas lire.
+const limiteDemandee = (etat) => ({ etat, attestee: false, detail: {
+  valeurM2: 450, documentNom: "Règlement fictif.pdf", reference: "Article 7", dateDocument: "2026-03-01", fichier: etat === "document-present" ? { id: "fichier-recette", etape: 1 } : null } });
+
 function etatInitial() {
   return {
     mfa: true, concurrente: false,
     decisions: [
       decision(5, { conclusions: [{ id: "conclusion-15", source: {}, empreinte: "c".repeat(64) }] }),
-      decision(4, { rapport }), decision(3, { propre: true, projetNom: null, projetEtat: "supprime" }), decision(2, { references: "source_reference_unavailable" }),
+      decision(4, { rapport, limite: limiteDemandee("document-present") }), decision(3, { propre: true, projetNom: null, projetEtat: "supprime" }), decision(2, { references: "source_reference_unavailable", limite: limiteDemandee("document-change") }),
       decision(1, { etat: "approuvee", decideLe: "2026-12-21T10:00:00Z" }),
     ],
   };
@@ -84,7 +92,7 @@ async function intercepter(context, appels, etat) {
     if (!pathname.startsWith("/studio05/api/decisions")) return json({ error: "not_found" }, 404);
     if (etat.mfa) return json({ error: "mfa_required", message: "Double authentification requise." }, 403);
     // Champs exacts de `vueAdmin` ; les champs propres à la simulation ne sortent pas de la liste.
-    const vue = ({ rapport: _r, references: _f, conclusions: _c, ...d }) => d;
+    const vue = ({ rapport: _r, references: _f, conclusions: _c, limite: _l, ...d }) => d;
     if (pathname === "/studio05/api/decisions") {
       const filtre = u.searchParams.get("etat"), avant = u.searchParams.get("avant");
       const toutes = etat.decisions.filter((d) => (!filtre || d.etat === filtre) && (!avant || Number(d.id) < Number(avant)));
@@ -101,7 +109,7 @@ async function intercepter(context, appels, etat) {
       Object.assign(d, { etat: corps.etat, motif: corps.motif, decideLe: "2026-12-21T10:00:00Z", ...(corps.etat === "retiree" ? { dejaApprouvee: d.etat === "approuvee" } : {}) });
       return json({ id: d.id, decision: d.decision, etat: d.etat });
     }
-    return json({ ...vue(d), etudes: [], conclusions: d.conclusions, publicationFigee: d.rapport, referencesCourantes: d.references });
+    return json({ ...vue(d), etudes: [], conclusions: d.conclusions, publicationFigee: d.rapport, limite: d.limite ?? null, referencesCourantes: d.references });
   });
 }
 
@@ -191,7 +199,12 @@ async function verifier(page, appels, etat, langue) {
   await admin.locator('[data-admin-t05-ligne="5"]').waitFor({ state: "detached" });
 
   // Projet lisible : le rapport figé se lit, l'approbation n'exige pas de motif.
+  // Sa limite et son document sont sous les yeux avant d'approuver.
   await ouvrir(4);
+  const limite = async (n) => (await section(n, "limite").innerText()).replace(/\s+/g, " ");
+  const texteLimite = await limite(4);
+  for (const t of T.limite) assert.ok(texteLimite.includes(t), `${t} : ${texteLimite}`);
+  assert.match(await section(4, "limite").locator("[data-admin-t05-document]").getAttribute("href"), /fichier-recette/);
   await deplier(4, "rapport");
   await detail(4).getByText(QUESTION, { exact: true }).waitFor();
   await capturer(page, `t05-rapport-${langue}-${largeur}`);
@@ -215,6 +228,10 @@ async function verifier(page, appels, etat, langue) {
   assert.equal(await detail(2).locator("[data-admin-t05-blocage]").innerText(), T.source);
   assert.ok(await detail(2).locator("[data-admin-t05-approuver]").isDisabled());
   assert.ok(await detail(2).locator("[data-admin-t05-retirer]").isEnabled());
+
+  const texteChange = await limite(2);
+  for (const t of T.limiteChangee) assert.ok(texteChange.includes(t), `${t} : ${texteChange}`);
+  assert.equal(await section(2, "limite").locator("[data-admin-t05-document]").count(), 0);
 
   // Décision prise ailleurs entre-temps : le refus est dit, le détail relu montre l'état du serveur.
   etat.concurrente = true;

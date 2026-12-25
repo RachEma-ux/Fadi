@@ -161,3 +161,18 @@ une révision nouvelle. L'API l'importe à son démarrage ; un contenu changé s
 - Une copie par étude : écrire dans une autre étude, ou en ouvrir une autre, garde le texte de la première jusqu'à sa
   réouverture. Une étude devenue illisible garde aussi le sien, et l'écran le dit.
 - Recette : `apps/web/e2e/studio05-travail-garde.mjs`.
+
+## Limite d'emprise au sol (X-229, 25.12.2026)
+
+- L'auteur la déclare dans Analyser (famille « Règles et contraintes ») : surface, fichier des sources du projet, page ou
+  article, date facultative. Fadi ne propose aucune valeur. Déclarer et attester demandent le droit d'export sur le projet.
+- Le document se reconnaît à son empreinte SHA-256 : le même contenu, redéposé, est le même document.
+- L'approbation K5 atteste si le compte qui approuve peut lire la limite et son document dans la même demande ; la base garde
+  l'empreinte lue (`studio05_decisions_k5.limite_document_lue`, migration 0167). Une approbation antérieure n'atteste rien.
+- L'attestation tombe si la limite, le document ou l'approbation change. Elle se calcule à la lecture, avec sa raison.
+- Projet : la dernière limite attestée. Une étude plus récente sans limite ne l'efface pas. Si son approbation est retirée ou
+  son étude archivée, le projet n'en retient aucune : celle qu'elle avait remplacée est nommée, et ne revient que si
+  l'administrateur l'approuve de nouveau (`POST /studio05/api/decisions/:did/limite`, `limite_attestee_le`).
+- Une copie, un duplicata ou une étude neuve ne reprend pas la limite.
+- Preuves : `studio05-limite-emprise.test.ts` (règles), `studio05-limite-emprise.mjs` (vrai serveur). DB-3 :
+  `analyse-sites-publications.test.ts`, CI seulement.

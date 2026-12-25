@@ -178,6 +178,10 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     ],
     champs: mots("conclusions diagrammes familles k4 k5 parent peutEnregistrer qualifiee reserve sourceIndisponible surfaceM2 tete zoneEtude zoneRevision"),
   },
+  "limite-emprise.ts": {
+    routes: ["GET /projects/:projectId/limite-emprise"],
+    champs: mots("dateDocument documentNom etudeNom limite precedente publication publieLe reprenable valeurM2"),
+  },
   "project-planning.ts": {
     routes: [
       "GET /projects/:projectId/planning",

@@ -33,6 +33,17 @@ describe("Administration des transmissions Studio 05", () => {
     expect(de({ etat: "retiree" })).toBe("refusee-ou-retiree");
     expect(de({ etat: "retiree", dejaApprouvee: undefined })).toBe("refusee-ou-retiree");
   });
+  it("lit la limite d'emprise et son document, ou dit qu'ils ne se lisent pas", () => {
+    const de = (limite: unknown) => lireDecision({ ...detail, limite })!.limite;
+    const lue = { valeurM2: 450, documentNom: "Règlement fictif.pdf", reference: "Article 7", dateDocument: null, fichier: { id: "f-1", etape: 1 } };
+    expect(de(undefined)).toBeNull();
+    expect(de({ etat: "document-present", attestee: false, detail: lue })).toEqual({ etat: "document-present", attestee: false, reprenable: false, ...lue });
+    expect(de({ etat: "document-present", attestee: true, reprenable: true, detail: lue })).toMatchObject({ reprenable: true });
+    expect(de({ etat: "document-present", attestee: false, detail: { ...lue, fichier: null } })).toMatchObject({ etat: "document-change", fichier: null });
+    expect(de({ etat: "masquee", attestee: true, detail: null })).toEqual({ etat: "masquee", attestee: true });
+    expect(de({ etat: "document-present", attestee: false, detail: { ...lue, valeurM2: null } })).toEqual({ etat: "masquee", attestee: false });
+    expect(de("illisible")).toEqual({ etat: "masquee", attestee: false });
+  });
   it("dit pourquoi le nom du projet manque, sans montrer l'identifiant", () => {
     const de = (x: object) => { const d = lireDecision({ ...detail, ...x })!; return [d.projetNom, d.projetEtat]; };
     expect(de({})).toEqual(["Projet de recette", "present"]);

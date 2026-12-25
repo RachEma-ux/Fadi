@@ -8,14 +8,15 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../../components/Icon";
-import { ApiError, apiRequest } from "../../lib/api";
-import { LANGUE } from "../../lib/i18n";
+import { api, ApiError, apiRequest } from "../../lib/api";
+import { LANGUE, NOMBRES } from "../../lib/i18n";
 import { titreAffiche, type RapportLu } from "../../modules/studio/analyse-sites/livrer-client";
+import { dateAffichee } from "../../modules/studio/etudes/economie/cadre-etude";
 import { dateDuJour as dateDuJourLangue } from "../../modules/studio/etudes/economie/publication";
 import { AdminNav } from "./AdminNav";
 import { MfaRequired, MfaSessionRequired } from "./AdminUsersPage";
 import { useRetourClavier } from "./retour-clavier";
-import { blocageApprobation, corpsDecision, etatAffiche, lireDecision, lireDecisions, type DetailDecision, type EtatAffiche, type EtatDecision, type EtatProjet, type LigneDecision } from "./transmissions-studio05";
+import { blocageApprobation, corpsDecision, etatAffiche, lireDecision, lireDecisions, type DetailDecision, type EtatAffiche, type EtatDecision, type EtatProjet, type LigneDecision, type LimiteDemandee } from "./transmissions-studio05";
 import "../../components/comptes/comptes.css";
 import "./admin-transmissions-studio06.css";
 import "./admin-transmissions-studio05.css";
@@ -95,8 +96,8 @@ const M = {
 };
 /** Textes qui portent un numéro, une date ou un libellé ambigu : bilingues, hors traduction (comme Studio 06). */
 const T = {
-  fr: { demande: "Demande {0}", proposee: "Proposée le {0}", decidee: "Décidée le {0}", reference: "Étude {0}, publication {1}, révision {2}", retirer: "Retirer" },
-  en: { demande: "Request {0}", proposee: "Proposed on {0}", decidee: "Decided on {0}", reference: "Study {0}, publication {1}, revision {2}", retirer: "Withdraw" },
+  fr: { demande: "Demande {0}", proposee: "Proposée le {0}", decidee: "Décidée le {0}", reference: "Étude {0}, publication {1}, révision {2}", retirer: "Retirer", nonAttestee: "Non attestée" },
+  en: { demande: "Request {0}", proposee: "Proposed on {0}", decidee: "Decided on {0}", reference: "Study {0}, publication {1}, revision {2}", retirer: "Withdraw", nonAttestee: "Not attested" },
 }[LANGUE];
 // Une seule passe : une valeur contenant « {1} » ou « $& » reste telle quelle.
 const gabarit = (motif: string, ...v: (string | number)[]) => motif.replace(/\{(\d+)\}/g, (m, i: string) => (v[Number(i)] === undefined ? m : String(v[Number(i)])));
@@ -180,6 +181,51 @@ function Rapport({ r }: { r: RapportLu }) {
   );
 }
 
+const ML = {
+  titre: "Limite d’emprise au sol",
+  aAttester: "À attester", attestee: "Attestée", limite: "Limite", document: "Document", reference: "Page ou article",
+  date: "Date du document", ouvrir: "Ouvrir le document",
+  identique: "Le document est celui de la publication.",
+  approuver: "Approuver cette demande atteste aussi cette limite.",
+  change: "Le document a changé depuis la publication : approuver n’attestera pas cette limite.",
+  masquee: "Limite et document non lisibles par ce compte : approuver n’attestera pas cette limite, elle restera déclarée.",
+  changeApres: "Le document a été remplacé ou retiré des sources du projet : l’attestation est tombée.",
+  changeSans: "Le document a changé depuis la publication.",
+  masqueeApres: "Limite et document non lisibles par ce compte.",
+  nonRetenue: "Non retenue",
+  remplacee: "La limite qui avait remplacé celle-ci ne tient plus : le projet n’en retient aucune.",
+  reprendre: "Approuver de nouveau cette limite",
+  reprise: "Limite approuvée de nouveau.",
+};
+
+/** La limite et son document se lisent dans la même demande ; sans eux, approuver ne l'atteste pas. */
+function LimiteEmprise({ l, projet, attente, ferme, reprendre }: { l: LimiteDemandee; projet: string; attente: boolean; ferme: boolean; reprendre: () => void }) {
+  const attestee = l.attestee && l.etat !== "document-change";
+  const reprenable = l.etat === "document-present" && l.reprenable;
+  const resume = reprenable ? ML.nonRetenue : attestee ? ML.attestee : attente && l.etat === "document-present" ? ML.aAttester : <span translate="no">{T.nonAttestee}</span>;
+  return (
+    <Section nom="limite" titre={ML.titre} fixe={attente || reprenable} resume={resume}>
+      {l.etat === "masquee" ? <p className={attente ? "admin-t05-alerte" : undefined}>{attente ? ML.masquee : ML.masqueeApres}</p> : <>
+        <dl className="admin-t06-definitions">
+          <dt>{ML.limite}</dt><dd><strong>{`${new Intl.NumberFormat(NOMBRES).format(l.valeurM2)} m²`}</strong></dd>
+          <dt>{ML.document}</dt><dd className="admin-t05-valeur"><span translate="no">{l.documentNom}</span>
+            {l.fichier && <a className="button-secondary" href={api.stepFileUrl(projet, l.fichier.etape, l.fichier.id)} download={l.documentNom} data-admin-t05-document>
+              <Icon name="file" size={18} />{ML.ouvrir}</a>}</dd>
+          <dt>{ML.reference}</dt><dd translate="no">{l.reference}</dd>
+          {l.dateDocument && <><dt>{ML.date}</dt><dd translate="no">{dateAffichee(l.dateDocument, LANGUE)}</dd></>}
+        </dl>
+        {l.etat === "document-change" ? <p className="admin-t05-alerte">{attente ? ML.change : l.attestee ? ML.changeApres : ML.changeSans}</p>
+          : <p><span>{ML.identique}</span>{attente && <>{" "}<span>{ML.approuver}</span></>}</p>}
+        {reprenable && <>
+          <p className="admin-t05-alerte">{ML.remplacee}</p>
+          <div className="admin-t06-actions"><button type="button" className="button-primary" disabled={ferme} onClick={reprendre} data-admin-t05-reprendre-limite>
+            <Icon name="circle-check" size={18} />{ML.reprendre}</button></div>
+        </>}
+      </>}
+    </Section>
+  );
+}
+
 function Decision({ id, relire }: { id: string; relire: () => void }) {
   const [lecture, setLecture] = useState<Lecture<DetailDecision>>({ etat: "attente" });
   const [motif, setMotif] = useState("");
@@ -208,10 +254,14 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
       return;
     }
     setMotifManquant(false);
+    await envoyer("", corps, M.enregistree);
+  };
+  const envoyer = async (suite: "" | "/limite", corps: object, reussite: string) => {
+    setAvis(null);
     setOccupe(true);
     try {
-      await apiRequest(`${API}/${encodeURIComponent(id)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
-      setAvis({ ton: "info", texte: M.enregistree });
+      await apiRequest(`${API}/${encodeURIComponent(id)}${suite}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+      setAvis({ ton: "info", texte: reussite });
       setMotif("");
     } catch (e) {
       const code = e instanceof ApiError ? e.code ?? null : null;
@@ -254,6 +304,8 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
           <dt>{M.relecture}</dt><dd>{M.relectures[d.references]}</dd>
         </dl>
       </Section>
+      {d.limite && <LimiteEmprise l={d.limite} projet={d.projet} attente={d.etat === "non-validee"}
+        ferme={occupe || blocageApprobation(d) !== null} reprendre={() => void envoyer("/limite", {}, ML.reprise)} />}
       <Section nom="conclusion" titre={M.conclusion} resume={d.conclusions.length === 0 ? M.rien : M.conclusionJointe}>
         {d.conclusions.length === 0 ? <p>{M.sansConclusion}</p> : d.conclusions.map((c) => (
           <div key={c.id}>

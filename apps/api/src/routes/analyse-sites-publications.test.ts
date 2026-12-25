@@ -608,6 +608,121 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     expect(traces.rows).toEqual([{ actor_id: admin.id, apres: "approuvee" }, { actor_id: admin.id, apres: "retiree" }]);
   });
 
+  it("atteste la limite d'emprise quand l'approbateur peut lire son document, et la fait tomber si elle, lui ou l'approbation change", async () => {
+    const a = await compte("x229-auteur");
+    const pa = await projet(a.client, "P.229");
+    const deposer = async (nom: string, texte: string) => {
+      const r = await a.client.post(`/projects/${pa}/steps/1/files`).set("X-File-Name", encodeURIComponent(nom)).set("Content-Type", "application/octet-stream").send(Buffer.from(texte));
+      expect(r.status).toBe(201);
+      return String(r.body.file.id);
+    };
+    const id = await etude(a.client, "Étude avec limite");
+    const saisie = (fichier: string, valeurM2 = 450) => ({ valeurM2, fichier, reference: "Article 7", dateDocument: "2026-03-01" });
+    let revision = 1;
+    const enregistrer = async (corps: object, statut = 200) => {
+      const r = await a.client.put(`${etudes}/${id}`).send({ requestId: randomUUID(), expectedRevision: revision, configuration: configuration("Étude avec limite"), sources: [], ...corps });
+      expect(r.status, JSON.stringify(r.body)).toBe(statut);
+      if (statut === 200) revision = r.body.revision;
+      return r.body;
+    };
+    const lue = async () => (await a.client.get(`${etudes}/${id}/versions/${revision}/limite-emprise`)).body;
+    const duProjet = async (client = a.client) => (await client.get(`/projects/${pa}/limite-emprise`)).body;
+
+    // Sans projet, aucun document : refus, et aucune limite prise dans la configuration reçue.
+    const fichier = await deposer("Règlement fictif.pdf", "contenu fictif 1");
+    expect((await enregistrer({ limiteEmprise: saisie(fichier) }, 422)).error).toBe("limit_document_unavailable");
+    expect(await lue()).toMatchObject({ rattachee: false, etat: "vide" });
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    expect((await enregistrer({ limiteEmprise: saisie(randomUUID()) }, 422)).error).toBe("limit_document_unavailable");
+    const glissee = { ...configuration("Étude avec limite"), limiteEmprise: { format: "studio05.limite-emprise/1", valeurM2: 9, document: { nom: "x", empreinte: "a".repeat(64) }, reference: "x", dateDocument: null } };
+    await enregistrer({ configuration: glissee });
+    expect((await lue()).etat).toBe("vide");
+
+    await enregistrer({ limiteEmprise: saisie(fichier) });
+    expect(await lue()).toMatchObject({ lisible: true, etat: "declaree", motif: null, limite: { valeurM2: 450, fichier, documentNom: "Règlement fictif.pdf", reference: "Article 7", dateDocument: "2026-03-01" } });
+    // Un enregistrement qui n'en parle pas la garde ; le projet n'en sait rien tant qu'elle n'est pas proposée.
+    await enregistrer({});
+    expect((await lue()).limite.valeurM2).toBe(450);
+    expect(await duProjet()).toEqual({ etat: "aucune", limite: null, precedente: null });
+
+    const proposer = async () => {
+      const pub = await a.client.post(`${etudes}/${id}/publications`).send(demande(revision));
+      expect(pub.status).toBe(201);
+      const t = await a.client.post(`${etudes}/${id}/publications/${pub.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
+      expect(t.status).toBe(201);
+      return { publication: String(pub.body.id), demande: String(t.body.id) };
+    };
+    const admin = await administrateur("x229-admin");
+    const detail = async (d: string) => (await admin.session.get(`/studio05/api/decisions/${d}`)).body.limite;
+    const trancher = async (d: string, etat: string) =>
+      expect((await admin.session.post(`/studio05/api/decisions/${d}`).send({ etat, motif: etat === "retiree" ? "Motif de recette." : null })).status).toBe(200);
+
+    // Approbateur qui ne peut pas ouvrir le document : ni limite ni document servis, l'approbation passe sans attester.
+    const p1 = await proposer();
+    expect(await duProjet()).toEqual({ etat: "declaree", limite: null, precedente: null });
+    expect(await detail(p1.demande)).toEqual({ etat: "masquee", attestee: false, reprenable: false, detail: null });
+    await partagerEnBase(pa, admin.id, "lecteur", { canExport: false });
+    expect(await detail(p1.demande)).toEqual({ etat: "masquee", attestee: false, reprenable: false, detail: null });
+    await trancher(p1.demande, "approuvee");
+    expect([(await lue()).etat, (await duProjet()).etat]).toEqual(["declaree", "declaree"]);
+    // L'attestation ne s'ajoute pas après coup.
+    await expect(pool.query("UPDATE studio05_decisions_k5 SET limite_document_lue = $2 WHERE id = $1", [p1.demande, "a".repeat(64)])).rejects.toThrow();
+
+    // Limite et document lisibles dans la même demande : l'approbation atteste.
+    await exportAccordeEnBase(pa, admin.id, true);
+    const p2 = await proposer();
+    expect(await detail(p2.demande)).toMatchObject({ etat: "document-present", attestee: false, detail: { valeurM2: 450, documentNom: "Règlement fictif.pdf", reference: "Article 7", fichier: { id: fichier, etape: 1 } } });
+    await trancher(p2.demande, "approuvee");
+    expect((await detail(p2.demande)).attestee).toBe(true);
+    expect((await lue()).etat).toBe("attestee");
+    const retenue = { etat: "attestee", limite: { valeurM2: 450, documentNom: "Règlement fictif.pdf", reference: "Article 7", etudeNom: "Étude avec limite", publication: p2.publication } };
+    expect(await duProjet()).toMatchObject(retenue);
+    expect(await duProjet(admin.session)).toMatchObject(retenue);
+
+    // La limite change dans l'étude, puis revient.
+    await enregistrer({ limiteEmprise: saisie(fichier, 500) });
+    expect([await lue(), await duProjet()]).toMatchObject([{ etat: "tombee", motif: "limite" }, { etat: "modifiee", limite: null }]);
+    await enregistrer({ limiteEmprise: saisie(fichier) });
+    expect((await duProjet()).etat).toBe("attestee");
+
+    // Le document quitte le projet ; le même contenu, déposé de nouveau, est reconnu ; un autre contenu ne l'est pas.
+    expect((await a.client.delete(`/projects/${pa}/steps/1/files/${fichier}`)).status).toBe(204);
+    await deposer("Règlement fictif.pdf", "contenu fictif 2");
+    expect([await lue(), await duProjet()]).toMatchObject([{ etat: "tombee", motif: "document", limite: { fichier: null } }, { etat: "modifiee", limite: null }]);
+    await deposer("Même règlement.pdf", "contenu fictif 1");
+    expect([(await lue()).etat, (await duProjet()).etat]).toEqual(["attestee", "attestee"]);
+
+    // Une étude plus récente, approuvée sans limite, ne l'efface pas.
+    const sans = await etude(a.client, "Étude sans limite");
+    expect((await a.client.put(`${etudes}/${sans}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const pub = await a.client.post(`${etudes}/${sans}/publications`).send(demande(1));
+    const t = await a.client.post(`${etudes}/${sans}/publications/${pub.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
+    expect(await detail(String(t.body.id))).toBeNull();
+    await trancher(String(t.body.id), "approuvee");
+    expect(await duProjet()).toMatchObject(retenue);
+
+    // Une approbation plus récente la remplace. Retirée, elle ne laisse rien : la précédente est nommée, jamais reprise d'elle-même.
+    const p3 = await proposer();
+    await trancher(p3.demande, "approuvee");
+    expect((await duProjet()).limite.publication).toBe(p3.publication);
+    const reprendre = (d: string) => admin.session.post(`/studio05/api/decisions/${d}/limite`).send({});
+    expect((await reprendre(p2.demande)).body.error).toBe("limit_not_renewable");
+    await trancher(p3.demande, "retiree");
+    expect(await duProjet()).toMatchObject({ etat: "retiree", limite: null, precedente: { etudeNom: "Étude avec limite", publication: p2.publication, reprenable: true } });
+    expect((await detail(p2.demande)).reprenable).toBe(true);
+    // La date ne recule pas et ne se pose pas sans approbation ; le document lu ne change pas.
+    await expect(pool.query("UPDATE studio05_decisions_k5 SET limite_attestee_le = limite_attestee_le - interval '1 day' WHERE id = $1", [p2.demande])).rejects.toThrow();
+    expect((await reprendre(p3.demande)).status).toBe(409);
+    expect((await reprendre(p2.demande)).status).toBe(200);
+    expect(await duProjet()).toMatchObject(retenue);
+    expect((await reprendre(p2.demande)).status).toBe(409);
+
+    // L'approbation est retirée : l'attestation tombe, avec sa raison.
+    await trancher(p2.demande, "retiree");
+    await trancher(p1.demande, "retiree");
+    expect([await lue(), await duProjet()]).toMatchObject([{ etat: "tombee", motif: "approbation" }, { etat: "retiree", limite: null }]);
+  });
+
   it("exige la consultation et l'export de chaque source, version de l'espace personnel comprise, comme Studio 06", async () => {
     const a = await compte("asp-l14c-personnel");
     const source = await versionPersonnelle(a.id, { consultation: "inconnu", export: "autorise" });

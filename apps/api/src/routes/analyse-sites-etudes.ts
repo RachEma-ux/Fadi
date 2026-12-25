@@ -2,18 +2,23 @@ import { Router, type Response } from "express";
 import { z } from "zod";
 import {
   avecContextesGeoData,
+  avecLimiteEmprise,
   CONTRAINTES_MAX,
   CRITERES_MAX,
   IntentionComparaisonSchema,
+  etatLimiteEtude,
   lireConfigurationStudio05,
   RevisionEtudeSchema,
+  SaisieLimiteEmpriseSchema,
   selectionDuContexteStudio05,
   SelectionContexteStudio05Schema,
   SiteContextSchema,
   type ApercuVariantes,
   type ConfigurationStudio05,
   type IntentionComparaison,
+  type LimiteEmprise,
   type RevisionEtude,
+  type SaisieLimiteEmprise,
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { FORMAT_REFERENCE_SITE_ETUDE, lireDroits, lireReferenceSiteCompatible, verifierUsage, type Usage } from "@parcours/geodata-model";
@@ -29,6 +34,7 @@ import { lireApercuVariantes } from "../lib/studio05-apercu-variantes.js";
 import { conserverContours } from "../lib/studio05-contours.js";
 import { autoriteVariantesStudio05, zoneEtudeStudio05 } from "../lib/studio05-autorite-variantes.js";
 import { contexteSansOriginePrivee, motifContexteStudio05, nomsContexteStudio05, resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
+import { composerLimite, decisionsLimiteEtude, fichierDuDocument, limiteDe, projetPermis05 } from "../lib/studio05-limite-emprise.js";
 import { transmissionApprouvee05 } from "../lib/studio05-transmission-approuvee.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { scenariosEtudesStudio05 } from "./analyse-sites-scenarios.js";
@@ -72,6 +78,8 @@ const modification = z.strictObject({
   sources,
   selectionContexte,
   comparaison: intentionComparaison,
+  // X-229 : absente, la limite de la révision précédente est gardée ; `null`, elle est retirée.
+  limiteEmprise: SaisieLimiteEmpriseSchema.nullable().optional(),
 });
 const revisionChemin = z.string().regex(/^[1-9]\d{0,9}$/)
   .transform(Number).pipe(revisionPositive);
@@ -284,7 +292,7 @@ async function relireRequete(
 
 type ResultatEcriture =
   | { statut: 200 | 201; id: string; revision: number }
-  | { statut: 404 | 409 | 422; revision?: number };
+  | { statut: 404 | 409 | 422; revision?: number; code?: "limit_document_unavailable" };
 
 function sourceIndisponible(res: Response): void {
   erreur(res, 422, "source_reference_unavailable", "Une référence de source n’est pas qualifiée pour cet usage.");
@@ -296,6 +304,9 @@ function repondreEcriture(res: Response, resultat: ResultatEcriture): void {
     return;
   }
   if (resultat.statut === 404) return introuvable(res);
+  if (resultat.statut === 422 && resultat.code) {
+    return erreur(res, 422, resultat.code, "Le document de la limite n’est pas un fichier que ce compte peut lire dans le projet de l’étude.");
+  }
   if (resultat.statut === 422) return sourceIndisponible(res);
   erreur(res, 409, "revision_conflict", "La révision attendue ne correspond plus.",
     resultat.revision === undefined ? {} : { revision: resultat.revision });
@@ -317,7 +328,8 @@ studio05Router.post("/", async (req, res) => {
   const tropLongue = comparaisonTropLongue(entree.data.comparaison);
   if (tropLongue) return erreur(res, 422, "comparison_too_large", tropLongue);
   const utilisateur = req.user!.id;
-  const saisie = entree.data;
+  // Une étude nouvelle n'est rattachée à aucun projet : elle ne porte pas de limite.
+  const saisie = { ...entree.data, configuration: avecLimiteEmprise(entree.data.configuration, null) };
   const intention = saisie.comparaison ?? null;
   const resultat = await transaction<ResultatEcriture>(async ex => {
     if (!declarationsResolues(saisie) || !await verifierSources(ex, utilisateur, saisie.sources, "stockage")) {
@@ -367,6 +379,10 @@ async function jeuxLisibles(ex: Executeur, utilisateur: string, configuration: C
      WHERE j.id = ANY($1::uuid[]) AND e.proprietaire_id = $2 AND e.type = 'personnel'`, [ids, utilisateur], ex);
   return new Set(lignes.map(l => l.id));
 }
+
+/** Même limite que celle que la demande avait déjà enregistrée : le document peut avoir quitté le projet depuis. */
+const limiteRejouee = (enregistree: LimiteEmprise | null, s: SaisieLimiteEmprise): LimiteEmprise | null =>
+  enregistree && enregistree.valeurM2 === s.valeurM2 && enregistree.reference === s.reference && enregistree.dateDocument === s.dateDocument ? enregistree : null;
 
 /** Révision relue avec les droits courants du compte : contexte, sources et comparaison. `null` : la dernière. */
 async function lireRevision(
@@ -477,6 +493,38 @@ studio05Router.get("/:id/versions/:revision/apercu-variantes", async (req, res) 
   if (!apercu) return introuvable(res);
   res.json(apercu);
 });
+/**
+ * X-229 · limite d'emprise au sol d'une révision : ce qu'elle déclare, son état et les fichiers du projet qui peuvent la
+ * porter. Les fichiers ne sont nommés qu'à un compte qui peut les ouvrir (droit d'export du projet).
+ */
+studio05Router.get("/:id/versions/:revision/limite-emprise", async (req, res) => {
+  const { id } = req.params;
+  const revision = revisionChemin.safeParse(req.params.revision);
+  if (!idValide(id) || !revision.success) return introuvable(res);
+  const utilisateur = req.user!.id;
+  const [e] = await requete<{ projet_id: string | null; limite: unknown }>(`
+    SELECT e.projet_id, v.configuration->'limiteEmprise' AS limite
+      FROM studio05_etudes e JOIN studio05_etudes_versions v ON v.etude_id = e.id AND v.revision = $3
+     WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee`, [id, utilisateur, revision.data]);
+  if (!e) return introuvable(res);
+  const limite = limiteDe(e.limite);
+  const projet = e.projet_id;
+  if (projet === null || !await projetPermis05(projet, utilisateur, "export")) {
+    return res.json({ rattachee: projet !== null, lisible: false, fichiers: [], limite: null, etat: "vide", motif: null });
+  }
+  const fichiers = await requete<{ id: string; nom: string }>(
+    "SELECT id, name AS nom FROM step_files WHERE project_id = $1 ORDER BY step_number, added_at, id", [projet]);
+  const document = limite && await fichierDuDocument(projet, limite.document.empreinte);
+  const etat = etatLimiteEtude(limite, limite ? await decisionsLimiteEtude(id) : [], document !== null);
+  res.json({
+    rattachee: true, lisible: true, fichiers,
+    limite: limite && {
+      valeurM2: limite.valeurM2, fichier: document?.id ?? null, documentNom: limite.document.nom,
+      reference: limite.reference, dateDocument: limite.dateDocument,
+    },
+    etat: etat.etat, motif: "motif" in etat ? etat.motif : null,
+  });
+});
 studio05Router.get("/:id/versions/:revision/export", async (req, res) => {
   await lireEtude(res, req.user!.id, req.params.id, req.params.revision, "export");
 });
@@ -491,8 +539,8 @@ studio05Router.put("/:id", async (req, res) => {
   const utilisateur = req.user!.id;
   const saisie = entree.data;
   const resultat = await transaction<ResultatEcriture>(async ex => {
-    const [tete] = await requete<{ revision: number }>(
-      "SELECT revision FROM studio05_etudes WHERE id = $1 AND utilisateur_id = $2 AND NOT archivee FOR UPDATE",
+    const [tete] = await requete<{ revision: number; projet_id: string | null }>(
+      "SELECT revision, projet_id FROM studio05_etudes WHERE id = $1 AND utilisateur_id = $2 AND NOT archivee FOR UPDATE",
       [id, utilisateur], ex,
     );
     if (!tete) return { statut: 404 };
@@ -524,9 +572,22 @@ studio05Router.put("/:id", async (req, res) => {
       }
     }
 
+    // La limite n'est jamais prise dans la configuration reçue : seul le serveur nomme et reconnaît son document.
+    let limite: LimiteEmprise | null = null;
+    if (saisie.limiteEmprise !== null) {
+      const [lue] = await requete<{ limite: unknown }>(
+        "SELECT configuration->'limiteEmprise' AS limite FROM studio05_etudes_versions WHERE etude_id = $1 AND revision = $2",
+        [id, rejeu ? rejeu.revision : tete.revision], ex);
+      const enregistree = limiteDe(lue?.limite);
+      limite = saisie.limiteEmprise === undefined ? enregistree
+        : (rejeu ? limiteRejouee(enregistree, saisie.limiteEmprise) : null)
+          ?? await composerLimite(ex, utilisateur, tete.projet_id, saisie.limiteEmprise);
+      if (saisie.limiteEmprise && !limite) return { statut: 422, code: "limit_document_unavailable" };
+    }
+
     const usage = rejeu ? "consultation" : "stockage";
     const contenu = await contenuAvecContexte(
-      ex, utilisateur, saisie, selection, saisie.selectionContexte === null, usage,
+      ex, utilisateur, { ...saisie, configuration: avecLimiteEmprise(saisie.configuration, limite) }, selection, saisie.selectionContexte === null, usage,
     );
     if (!contenu) return { statut: 422 };
 

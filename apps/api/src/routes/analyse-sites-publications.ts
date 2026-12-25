@@ -66,7 +66,7 @@ import { audit, clientIp } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { resoudreContexteStudio05, zoneEtudePubliee } from "../lib/studio05-contexte.js";
 import { confirmerRecit05, diagrammesCitesLisibles, relireRecit05, resultatsCites05, type CarteIndisponible } from "../lib/studio05-recit-relecture.js";
-import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
+import { confirmerDocument, fichierDuDocument, limiteRetenueProjet, projetPermis05 } from "../lib/studio05-limite-emprise.js";
 import { identiteDeProjet, identitesDeProjets, NOM_MASQUE, publicationPour, type IdentiteDeProjet } from "../lib/position-projet.js";
 import { lireDecisionTransmission } from "../lib/decision-transmission.js";
 import { sourcesNonTransmissibles } from "../lib/studio06-sources.js";
@@ -76,11 +76,7 @@ import { declarationsResolues, lireConfigurationStockee, selectionDeConfiguratio
 
 const idValide = (id: string) => /^[1-9]\d{0,17}$/.test(id);
 
-/** Droit du compte sur le projet, relu dans la transaction de l'appelant quand `client` est fourni. */
-export async function projetPermis05(projet: string, utilisateur: string, besoin: ProjectNeed, client?: PoolClient): Promise<boolean> {
-  const acces = await loadProjectAccess(projet, utilisateur, client ? drizzle(client, { schema: schemaDb }) : undefined);
-  return acces !== null && accessAllows(acces, besoin);
-}
+export { projetPermis05 };
 
 /** Journal d'administration dans la transaction de l'appelant. */
 export async function tracer05(client: PoolClient, entree: Parameters<typeof audit>[1]): Promise<void> {
@@ -403,6 +399,8 @@ export type LigneDecision05 = {
   id: string; publication_id: string; projet_id: string; demandeur_id: string; etudes: ContenuK5["etudes"];
   conclusions: ContenuK5["conclusions"]; etat: DecisionK5["etat"]; decide_par: string | null; decide_le: string | null;
   motif: string | null; cree_le: string;
+  /** X-229 : empreinte du document que l'approbateur pouvait lire ; `null` : aucune limite attestée. */
+  limite_document_lue: string | null;
 };
 
 const decisionK5Id = decisionK5Studio05;
@@ -586,6 +584,25 @@ studio05DecisionsRouter.get("/", async (req, res) => {
   res.json({ suite, decisions: lignes.map((d) => vueAdmin(d, req.user!.id, identites.get(d.projet_id)!)) });
 });
 
+/**
+ * X-229 : la limite et son document se lisent dans la demande même. Sans pouvoir ouvrir le document (droit d'export du
+ * projet), l'administrateur n'en reçoit rien : son approbation n'atteste pas la limite.
+ */
+async function limiteDeLaDemande(d: LigneDecisionAdmin, p: PublicationSite, lisible: boolean) {
+  const limite = p.rapport.limiteEmprise;
+  if (!limite) return null;
+  const attestee = d.etat === "approuvee" && d.limite_document_lue === limite.document.empreinte;
+  if (!lisible) return { etat: "masquee" as const, attestee, reprenable: false, detail: null };
+  const projet = attestee ? await limiteRetenueProjet(d.projet_id) : null;
+  const fichier = await fichierDuDocument(d.projet_id, limite.document.empreinte);
+  const { valeurM2, document, reference, dateDocument } = limite;
+  return {
+    etat: fichier ? "document-present" as const : "document-change" as const, attestee,
+    reprenable: projet !== null && projet.reprenable && projet.precedente?.decision === String(d.id),
+    detail: { valeurM2, documentNom: document.nom, reference, dateDocument, fichier: fichier && { id: fichier.id, etape: fichier.etape } },
+  };
+}
+
 studio05DecisionsRouter.get("/:did", async (req, res) => {
   const { did } = req.params;
   if (!idValide(did)) return introuvable(res);
@@ -604,7 +621,8 @@ studio05DecisionsRouter.get("/:did", async (req, res) => {
   // (sources et diagrammes cités) ; le même contrôle refuse l'approbation.
   const refus = await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication, "transmettre");
   const identite = await identiteDeProjet(req.user!.id, { id: d.projet_id, code: d.projet_code, nom: d.projet_nom });
-  res.json({ ...vueAdmin(d, req.user!.id, identite), etudes: d.etudes, conclusions, publicationFigee: lisible?.publication ?? null, referencesCourantes: refus ?? "lisibles" });
+  const limite = await limiteDeLaDemande(d, lu.publication, lisible !== null && await projetPermis05(d.projet_id, req.user!.id, "export"));
+  res.json({ ...vueAdmin(d, req.user!.id, identite), etudes: d.etudes, conclusions, publicationFigee: lisible?.publication ?? null, limite, referencesCourantes: refus ?? "lisibles" });
 });
 
 const MESSAGES_DECISION = {
@@ -629,6 +647,7 @@ studio05DecisionsRouter.post("/:did", async (req, res) => {
     if (d.demandeur_id === admin) return { statut: 422 as const, code: "four_eyes" as const };
     const permise = (d.etat === "non-validee") || (d.etat === "approuvee" && entree.decision.etat === "retiree");
     if (!permise) return { statut: 409 as const, etat: d.etat };
+    let documentLu = d.limite_document_lue;
     if (entree.decision.etat === "approuvee") {
       // Étude verrouillée en partage : un archivage concurrent attend la fin de la décision (et la voit ensuite).
       const [e] = await requete<{ archivee: boolean }>("SELECT archivee FROM studio05_etudes WHERE id = $1 FOR SHARE", [d.etude_id], ex);
@@ -637,9 +656,12 @@ studio05DecisionsRouter.post("/:did", async (req, res) => {
       if (!lu) return { statut: 422 as const, code: "invalid_stored_publication" as const };
       const refus = await droitsCourantsPublication05(ex, lu.ligne.auteur_id, lu.publication, "transmettre");
       if (refus) return { statut: 422 as const, code: refus };
+      // X-229 : l'approbation atteste la limite si ce compte peut lire son document, encore présent dans le projet.
+      const cite = lu.publication.rapport.limiteEmprise?.document.empreinte;
+      if (cite && await projetPermis05(d.projet_id, admin, "export", ex) && await confirmerDocument(d.projet_id, cite, ex)) documentLu = cite;
     }
-    await ex.query("UPDATE studio05_decisions_k5 SET etat = $2, decide_par = $3, decide_le = now(), motif = $4 WHERE id = $1",
-      [did, entree.decision.etat, admin, entree.decision.motif]);
+    await ex.query("UPDATE studio05_decisions_k5 SET etat = $2, decide_par = $3, decide_le = now(), motif = $4, limite_document_lue = $5, limite_attestee_le = CASE WHEN $6 THEN now() ELSE limite_attestee_le END WHERE id = $1",
+      [did, entree.decision.etat, admin, entree.decision.motif, documentLu, documentLu !== d.limite_document_lue]);
     await tracer05(ex, {
       actorId: admin, action: "studio05.transmission.decided", target: { type: "project", id: d.projet_id },
       metadata: { etude: String(d.etude_id), publication: String(d.publication_id), decision: did, avant: d.etat, apres: entree.decision.etat },
@@ -651,4 +673,41 @@ studio05DecisionsRouter.post("/:did", async (req, res) => {
   if (r.statut === 409) return erreur(res, 409, "decision_transition", "Cette décision ne peut plus passer à cet état.", { etat: r.etat });
   if (r.statut === 422) return erreur(res, 422, r.code, MESSAGES_DECISION[r.code]);
   res.json({ id: did, decision: decisionK5Id(did), etat: entree.decision.etat });
+});
+
+/**
+ * X-229 : approuver de nouveau la limite d'une décision encore approuvée, quand celle qui l'avait remplacée ne tient plus.
+ * La décision elle-même ne change pas ; les conditions sont celles de l'approbation.
+ */
+studio05DecisionsRouter.post("/:did/limite", async (req, res) => {
+  const { did } = req.params;
+  if (!idValide(did)) return introuvable(res);
+  if (!z.object({}).strict().safeParse(req.body ?? {}).success) return erreur(res, 400, "invalid_input", "Demande invalide.");
+  const admin = req.user!.id;
+  const r = await transaction(async (ex) => {
+    const [d] = await requete<LigneDecision05 & { etude_id: string }>(
+      "SELECT d.*, p.etude_id FROM studio05_decisions_k5 d JOIN studio05_publications p ON p.id = d.publication_id WHERE d.id = $1 FOR UPDATE OF d", [did], ex);
+    if (!d) return { statut: 404 as const };
+    if (d.demandeur_id === admin) return { statut: 422 as const, code: "four_eyes" as const };
+    if (d.etat !== "approuvee" || d.limite_document_lue === null) return { statut: 409 as const };
+    const [e] = await requete<{ archivee: boolean }>("SELECT archivee FROM studio05_etudes WHERE id = $1 FOR SHARE", [d.etude_id], ex);
+    if (!e || e.archivee) return { statut: 422 as const, code: "study_archived" as const };
+    const lu = await lirePublication05(String(d.publication_id), ex);
+    if (!lu) return { statut: 422 as const, code: "invalid_stored_publication" as const };
+    const refus = await droitsCourantsPublication05(ex, lu.ligne.auteur_id, lu.publication, "transmettre");
+    if (refus) return { statut: 422 as const, code: refus };
+    if (!await projetPermis05(d.projet_id, admin, "export", ex) || !await confirmerDocument(d.projet_id, d.limite_document_lue, ex)) return { statut: 409 as const };
+    const { precedente, reprenable } = await limiteRetenueProjet(d.projet_id, ex);
+    if (!reprenable || precedente?.decision !== did) return { statut: 409 as const };
+    await ex.query("UPDATE studio05_decisions_k5 SET limite_attestee_le = now() WHERE id = $1", [did]);
+    await tracer05(ex, {
+      actorId: admin, action: "studio05.limite.attested", target: { type: "project", id: d.projet_id },
+      metadata: { etude: String(d.etude_id), publication: String(d.publication_id), decision: did }, ip: clientIp(req),
+    });
+    return { statut: 200 as const };
+  });
+  if (r.statut === 404) return introuvable(res);
+  if (r.statut === 409) return erreur(res, 409, "limit_not_renewable", "Cette limite ne peut pas être approuvée de nouveau.");
+  if (r.statut === 422) return erreur(res, 422, r.code, MESSAGES_DECISION[r.code]);
+  res.json({ id: did, decision: decisionK5Id(did) });
 });

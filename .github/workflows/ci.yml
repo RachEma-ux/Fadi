@@ -2785,6 +2785,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/studio05-vers-06-ecran node apps/web/e2e/studio05-vers-06-ecran.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Limite d'emprise au sol » (X-229) — vraie API et vraie base, limite déclarée avec son document et sa page, demande lue sans puis avec accès au document, approbation, page du projet qui nomme l'étude et la publication, document retiré puis rendu, approbation retirée, FR 1280 et EN 390 (apps/web/e2e/studio05-limite-emprise.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/studio05-limite-emprise node apps/web/e2e/studio05-limite-emprise.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Mesure dans le récit » (ASP-L15d) — étude enregistrée, calcul de l'emprise, enregistrer la mesure par ses seules entrées, ajouter au récit, doublon refusé, relecture dans l'étude, lecteur sans recalcul, mesure divergente, FR 1280 et EN 390 tactile (apps/web/e2e/studio05-mesure-recit.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
