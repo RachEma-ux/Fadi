@@ -20,10 +20,11 @@
  * par Blender) ; une matière dont l'image manque garde sa couleur et est comptée. La compression de la géométrie
  * (meshopt) se fait côté application, sur le résultat de `glbDeScene`.
  */
-import type { Id, Modele } from "./geometrie-libre.js";
+import { IDENTITE, type Id, type Modele } from "./geometrie-libre.js";
 import { exporterGltf, matiereTexturee } from "./echanges-gltf.js";
 import type { TypeImageTexture } from "./textures.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
+import { aireFaceMonde } from "./metres.js";
 import { niveauxTries } from "./niveaux.js";
 import { ecartMaillages, reduireMaillageIndexe } from "./maillage-reduction.js";
 import { type ObjetEtiquete, objetsDeLaScene } from "./etiquettes-objets.js";
@@ -116,6 +117,8 @@ export interface RapportScene {
   readonly versoOmis: number;
   /** Objets dont une face n'a pas de triangulation exacte : écrits tels quels, déclarés. */
   readonly nonMesurables: number;
+  /** Faces libres sans matière laissées sous un autre ouvrage du même plan : trop morcelées pour être découpées. */
+  readonly doublesLaissees: number;
 }
 
 export interface ScenePresentation {
@@ -250,7 +253,12 @@ function ajouterCamerasEtEtiquettes(m: Modele, json: Json, tableaux: readonly Ta
   if (p) {
     const plages = plagesDuPlan(p);
     const niveaux = niveauxTries(m).filter((n) => p.plans.some((x) => x.nature === "niveau" && x.ref === n.id));
-    const coupes = new Map(coupesDesEtages(json, tableaux, niveaux).map((c, i) => [niveaux[i]!.id, c]));
+    const surfaces = locauxTries(m).flatMap((l) => {
+      const f = m.racine.faces[l.face], z = f && m.racine.sommets[f.exterieur[0]!]?.position.z;
+      return f && z !== undefined ? [{ z, aire: aireFaceMonde(m.racine, f, IDENTITE) }] : [];
+    });
+    const surfaceDe = (n: { readonly altitude: number }) => surfaces.reduce((s, x) => (Math.abs(x.z - n.altitude) <= 0.1 ? s + x.aire : s), 0);
+    const coupes = new Map(coupesDesEtages(json, tableaux, niveaux.map((n) => ({ altitude: n.altitude, hauteur: n.hauteur, surface: surfaceDe(n) }))).map((c, i) => [niveaux[i]!.id, c]));
     p.plans.forEach((x, i) => {
       cameras.push({ type: "perspective", perspective: { yfov: (p.champDeVision * Math.PI) / 180, znear: 0.05, zfar: 2000 } });
       noeuds.push({ name: `Plan ${i + 1}`, camera: cameras.length - 1, matrix: matriceCamera(x.position, x.cible), extras: { fadi: { plan: i } } });
@@ -484,7 +492,7 @@ export function preparerScenePresentation(m: Modele, o: { readonly nom?: string;
   const demandees = matieresTextureesDeLaScene(m);
   const e = exporterGltf(m, o.nom ?? "Planche", new Set(images.keys()));
   const base = decomposerGlb(e.octets);
-  const { tableaux } = retirerSurfacesEnDouble(base.json, lireAccesseurs(base));
+  const { tableaux, laissees } = retirerSurfacesEnDouble(base.json, lireAccesseurs(base));
   materiauNeutre(base.json);
   const { plans, etiquettes, champDeVision } = ajouterCamerasEtEtiquettes(m, base.json, tableaux);
   const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", objetsSitues: true, ...(champDeVision !== null ? { champDeVision } : {}), plans } });
@@ -513,6 +521,7 @@ export function preparerScenePresentation(m: Modele, o: { readonly nom?: string;
       omis: e.omis.aretesLibres + e.omis.annotations,
       versoOmis: e.versoOmis,
       nonMesurables: e.nonMesurables,
+      doublesLaissees: laissees,
     },
   };
 }
