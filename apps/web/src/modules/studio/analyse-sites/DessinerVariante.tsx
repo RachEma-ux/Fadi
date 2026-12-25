@@ -5,6 +5,7 @@ import { LANGUE, NOMBRES } from "../../../lib/i18n";
 import { longueurEchelle } from "./apercu-variantes";
 import type { ZoneGeoData } from "./contexte-terrain";
 import { MComparaison } from "./messages";
+import { origineApres, provenanceDuDessin, type OrigineDessin } from "./provenance-dessin";
 import { lireNombre } from "./saisie-criteres";
 import { API_SOURCES_SCENARIOS } from "./ScenariosSite";
 import { aireSite, controlerContour, geometrieDuContour, versSite, zoneSite, type PointSite, type ZoneSite } from "./repere-site";
@@ -165,7 +166,8 @@ export function DessinerVariante({ zoneEtude, fermer, creee }: {
   const [depart, setDepart] = useState<"" | Producteur>("");
   const [saisis, setSaisis] = useState<readonly PointSaisi[]>([]);
   const [nom, setNom] = useState("");
-  const [provenance, setProvenance] = useState<string | null>(null);
+  const [origine, setOrigine] = useState<OrigineDessin | null>(null);
+  const [auDoigt] = useState(() => window.matchMedia("(pointer: coarse)").matches);
   const [envoi, setEnvoi] = useState<{ etat: "repos" | "creation" } | { etat: "refus"; motif: string | null }>({ etat: "repos" });
   const suivant = useRef(0);
   const demande = useRef<{ corps: string; cle: string } | null>(null);
@@ -174,7 +176,7 @@ export function DessinerVariante({ zoneEtude, fermer, creee }: {
   useEffect(() => { monte.current = true; titre.current?.focus(); return () => { monte.current = false; }; }, []);
 
   const saisir = ({ x, y }: PointSite): PointSaisi => ({ id: suivant.current++, x: ecrire(x), y: ecrire(y) });
-  const changer = (points: readonly PointSaisi[]) => { setSaisis(points); setEnvoi({ etat: "repos" }); };
+  const changer = (points: readonly PointSaisi[]) => { setSaisis(points); setOrigine(o => origineApres(o, points)); setEnvoi({ etat: "repos" }); };
   const points = saisis.map(lire);
   const lus = points.filter(p => p !== null);
   const motif = !zone ? null : lus.length < points.length ? "nombre" : controlerContour(lus, zone) ?? (nom.trim() ? null : "nom");
@@ -184,7 +186,7 @@ export function DessinerVariante({ zoneEtude, fermer, creee }: {
     if (!zone || motif || occupe) return;
     const corps = JSON.stringify({
       nature: "zone", nom: nom.trim(), geometrie: geometrieDuContour(lus, zone.repere),
-      provenance: "dessin", provenanceDetail: (provenance ?? "Studio 05, dessin dans le repère de la zone d’étude").slice(0, 200),
+      provenance: "dessin", provenanceDetail: provenanceDuDessin(origine, saisis),
     });
     // La même demande renvoyée après une coupure rend la zone déjà créée, sans double.
     if (demande.current?.corps !== corps) demande.current = { corps, cle: globalThis.crypto.randomUUID() };
@@ -201,18 +203,19 @@ export function DessinerVariante({ zoneEtude, fermer, creee }: {
   return <section className="as-dessin" data-testid="studio05-dessin-variante" aria-label={M.titre}>
     <h3 ref={titre} tabIndex={-1}>{M.titre}</h3>
     {!zone ? <p role="status">{M.indisponible}</p> : <>
-      <p>{M.aide}</p>
+      <p>{auDoigt ? M.aideAuDoigt : M.aide}</p>
       <div className="as-critere-champs">
         <label>{M.depart}
-          <select value={depart} disabled={occupe} onChange={e => { setDepart(e.target.value as "" | Producteur); setProvenance(null); }}>
+          <select value={depart} disabled={occupe} onChange={e => setDepart(e.target.value as "" | Producteur)}>
             <option value="">{M.libre}</option>
             <option value="00">{M.planche}</option>
             <option value="01">{M.studio}</option>
           </select>
         </label>
         {depart && <DepuisSource key={depart} producteur={depart} zone={zone} poser={(contour, detail, propose) => {
-          changer(contour.map(saisir));
-          setProvenance(detail);
+          const repris = contour.map(saisir);
+          changer(repris);
+          setOrigine({ detail, points: repris });
           if (!nom.trim()) setNom(propose.slice(0, NOM_MAX));
         }} />}
       </div>

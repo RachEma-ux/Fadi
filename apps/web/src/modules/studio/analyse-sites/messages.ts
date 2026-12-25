@@ -314,6 +314,7 @@ export const MComparaison = {
     ouvrir: "Dessiner une variante",
     titre: "Dessiner une variante",
     aide: "Cliquez dans la zone d’étude pour poser les points du contour, puis glissez-les. Les mesures partent du centre de la zone d’étude, vers l’est et vers le nord.",
+    aideAuDoigt: "Touchez dans la zone d’étude pour poser les points du contour, puis glissez-les. Les mesures partent du centre de la zone d’étude, vers l’est et vers le nord.",
     indisponible: "Cette zone d’étude ne se dessine pas ici : non évalué.",
     plan: "Plan de la zone d’étude, nord en haut",
     nord: "Nord",
@@ -583,7 +584,7 @@ export const MComparaison = {
       zone_etude_non_conservee: "Zone d’étude révisée depuis : son ancien contour n’est pas conservé.",
       trop_etendue: "Zone d’étude trop étendue pour une seule échelle."
     },
-    nord: "N",
+    nord: "Nord",
     titre: "Aperçu de {0}, nord en haut.",
     dimensions: "La variante mesure environ {0} d’ouest en est et {1} du sud au nord.",
     positions: {
