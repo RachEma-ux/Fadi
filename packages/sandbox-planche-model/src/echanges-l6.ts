@@ -226,6 +226,8 @@ export interface DonneesIfc {
   readonly types?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** (LOD-V) Vides déclarés et non percés : le volume de l'objet n'est pas évalué ; absent = aucun. */
   readonly decoupesNonFaites?: number;
+  /** Une partie de sa géométrie n'a pas été lue : le volume de l'objet n'est pas évalué ; absent = lue en entier. */
+  readonly enPartie?: true;
 }
 
 export const CLE_DONNEES_IFC = "ifc";
@@ -278,7 +280,7 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
     }
     total += tris.length;
     const r = ajouterTriangles(courant, tris);
-    const donnees: DonneesIfc = { globalId: o.globalId, classe: o.classe, ...(o.predefini ? { predefini: o.predefini } : {}), etage: o.etage, origine: o.origine, proprietes: o.proprietes, ...(Object.keys(o.typesProprietes).length > 0 ? { types: o.typesProprietes } : {}), ...(o.decoupesNonFaites ? { decoupesNonFaites: o.decoupesNonFaites } : {}) };
+    const donnees: DonneesIfc = { globalId: o.globalId, classe: o.classe, ...(o.predefini ? { predefini: o.predefini } : {}), etage: o.etage, origine: o.origine, proprietes: o.proprietes, ...(Object.keys(o.typesProprietes).length > 0 ? { types: o.typesProprietes } : {}), ...(o.decoupesNonFaites ? { decoupesNonFaites: o.decoupesNonFaites } : {}), ...(o.nonLues.length ? { enPartie: true as const } : {}) };
     const g = grouper(r.modele, r.rapport.crees, { nom: nomObjet, genre: "groupe", donnees: { [CLE_DONNEES_IFC]: { ...donnees } } });
     courant = g.modele;
     poses.push({ id: g.occurrence, o });

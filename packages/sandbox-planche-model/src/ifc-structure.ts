@@ -5,8 +5,8 @@
  * - Lecture : étages (IfcBuildingStorey), trame (IfcGrid, axes en polylignes), géoréférencement (IfcMapConversion et
  *   IfcProjectedCRS, ou les jeux ePset_MapConversion / ePset_ProjectedCRS d'IFC2X3), objets avec leur classe, leur
  *   GlobalId, leur étage et leur géométrie (IfcTriangulatedFaceSet, IfcPolygonalFaceSet, faces à IfcPolyLoop,
- *   IfcExtrudedAreaSolid d'un profil rectangle ou polyligne, trous compris, IfcMappedItem, premier opérande d'un
- *   IfcBooleanResult). (LOD-V) Les ouvertures (IfcRelVoidsElement) percent leur hôte ; un vide non percé est annoncé.
+ *   IfcExtrudedAreaSolid d'un profil rectangle ou polyligne, arcs et trous compris, IfcMappedItem, IfcBooleanResult
+ *   en différence). (LOD-V) Les ouvertures (IfcRelVoidsElement) percent leur hôte ; un vide non percé est annoncé.
  *   Les autres géométries ne sont pas lues : comptées, jamais ignorées en silence.
  * - Export par classes : un IfcBuildingStorey par niveau, IfcWall pour les murs, IfcSpace pour les locaux, la classe et
  *   le GlobalId gardés pour un objet importé, IfcBuildingElementProxy sinon ; schéma IFC2X3, IFC4 ou IFC4X3_ADD2 ;
@@ -25,7 +25,7 @@ import { decomposerEscalier, verifierDecomposition, type DecompositionEscalier }
 import type { Maillage } from "./maillage.js";
 import { ajouterNiveau, estGlobalIdIfc } from "./niveaux.js";
 import { annotationsDe, REGLAGES_DEFAUT } from "./annotations.js";
-import { modeleVide, appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, rattacherOccurrencesNiveau, videsNonPercesDe, type Definition, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
+import { modeleVide, appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, rattacherOccurrencesNiveau, importeEnPartieDe, videsNonPercesDe, type Definition, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
 import { type ArgStep, type EntiteIfcStep, type ObjetEcarteIfc, ErreurStep, enumDe, listeDe, lireStep, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
 import { ajouterParentIfc, etagesAtteintsIfc, type EtageAmbiguIfc } from "./etages-objets-ifc.js";
 import { classeIfc } from "./echanges-ifc-lecture.js";
@@ -51,7 +51,10 @@ import { dalleDeOccurrence, dalleIntacte, dallesDuModele } from "./dalles.js";
 import { toituresDuModele } from "./toitures.js";
 import { escaliersDuModele } from "./escaliers.js";
 import type { GenreBaie } from "./annotations.js";
-import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, SOMMETS_FACE_IFC, trianglesFaceIfc, VIDE_DEJA_PERCE, type DecoupeNonFaiteIfc, type FormeOuverture, type MotifDecoupeIfc, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
+import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, SOMMETS_FACE_IFC, trianglesFaceIfc, VIDE_DEJA_PERCE, type CorpsIfc, type DecoupeNonFaiteIfc, type FormeOuverture, type MotifDecoupeIfc, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
+import { decouperBooleenIfc, planDemiEspace, type DemiEspaceIfc } from "./booleens-ifc.js";
+import { sub, v3 } from "./vecteur.js";
+import { pointsCourbeIndexee, type SegmentIndexeIfc } from "./courbes-indexees-ifc.js";
 import { donneesZones, limitesEspacesIfc, paroisDesLocaux } from "./zones-thermiques.js";
 import { qualifierPoteauxIfc, type OptionsQualificationPoteaux, type PoteauIfcAQualifier, type PoteauIfcQualifie } from "./qualification-poteaux-ifc.js";
 
@@ -123,6 +126,8 @@ export interface TypeObjetIfc {
 }
 
 export interface ObjetIfcStructure {
+  /** Une partie de sa géométrie n'a pas été lue : le volume de l'objet n'est pas évalué ; absent = lue en entier. */
+  readonly enPartie?: true;
   /** (LOD-V) Nombre de vides déclarés et non percés : le volume de l'objet n'est pas évalué ; absent = aucun. */
   readonly decoupesNonFaites?: number;
   /** Volée, palier ou support d'un escalier décomposé, avec le lien à son IfcStair. */
@@ -347,7 +352,9 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     if (c?.type === "IFCPOLYLINE") return refsDe(c.args[0]).map((r) => point(r));
     if (c?.type === "IFCINDEXEDPOLYCURVE") {
       const liste = get(refDe(c.args[0]));
-      return listeDe(liste?.args[0]).map((p) => listeDe(p).map((x) => nombreDe(x) ?? 0)).map((p) => [p[0] ?? 0, p[1] ?? 0, p[2] ?? 0]);
+      const points = listeDe(liste?.args[0]).map((p) => listeDe(p).map((x) => nombreDe(x) ?? 0)).map((p) => v3(p[0] ?? 0, p[1] ?? 0, p[2] ?? 0));
+      const segments = Array.isArray(c.args[1]) ? listeDe(c.args[1]).map((s): SegmentIndexeIfc => (s !== null && typeof s === "object" && "type" in s ? { type: s.type, rangs: listeDe(s.valeur).map((x) => nombreDe(x) ?? 0) } : { type: "", rangs: [] })) : null;
+      return (pointsCourbeIndexee(points, segments, echelle)?.points ?? []).map((p) => [p.x, p.y, p.z]);
     }
     if (c?.type === "IFCCOMPOSITECURVE") {
       // Une courbe composée peut en contenir d'autres, voire elle-même : au-delà des bornes, contour non lu.
@@ -365,6 +372,12 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
       return r;
     }
     return [];
+  };
+  /** Contour fermé d'un plan (z = 0), sans son point de fermeture répété. */
+  const boucle2d = (id: number | null): number[][] => {
+    const c = polyligne(id).map((p) => [p[0]!, p[1]!, 0]);
+    if (c.length > 1 && Math.hypot(c[0]![0]! - c[c.length - 1]![0]!, c[0]![1]! - c[c.length - 1]![1]!) < 1e-9) c.pop();
+    return c;
   };
   /** Face dont les trous sont comptés, percés ou refusés. */
   const poserTrous = (poly: number[][], trous: number[][][], Mx: M) => {
@@ -424,6 +437,34 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     }
     return true;
   };
+  /** Second opérande d'une découpe, en mètres : demi-espace ou solide ; `null` s'il n'est pas lu en entier. Rien n'en reste dans l'objet. */
+  const secondOperande = (a: ArgStep | undefined, Mx: M, profondeur: number): CorpsIfc | DemiEspaceIfc | null => {
+    const e = get(refDe(a));
+    if (!e) return null;
+    const metres = (p: readonly number[]) => v3(p[0]! * echelle, p[1]! * echelle, p[2]! * echelle);
+    if (e.type === "IFCHALFSPACESOLID" || e.type === "IFCBOXEDHALFSPACE" || e.type === "IFCPOLYGONALBOUNDEDHALFSPACE") {
+      const plan = get(refDe(e.args[0])), position = refDe(plan?.args[0]), accord = enumDe(e.args[1]);
+      if (plan?.type !== "IFCPLANE" || !get(position) || (accord !== "T" && accord !== "F")) return null;
+      const P = mul(Mx, placementAxes(position));
+      const d = planDemiEspace(metres(appliquer(P, 0, 0, 0)), metres(appliquer(P, 1, 0, 0)), metres(appliquer(P, 0, 1, 0)), metres(appliquer(P, 0, 0, 1)), accord === "T");
+      if (!d || e.type !== "IFCPOLYGONALBOUNDEDHALFSPACE") return d;
+      const cadre = refDe(e.args[2]), contour = boucle2d(refDe(e.args[3]));
+      if (!get(cadre) || contour.length < 3) return null;
+      const C = mul(Mx, placementAxes(cadre));
+      return { ...d, borne: { contour: contour.map((p) => metres(appliquer(C, p[0]!, p[1]!, 0))), axe: sub(metres(appliquer(C, 0, 0, 1)), metres(appliquer(C, 0, 0, 0))) } };
+    }
+    const avant = { illisible, percees, refus, points: pts.length, triangles: tris.length };
+    illisible = false;
+    refus = new Map();
+    items([a!], Mx, profondeur + 1);
+    const lu = !illisible && !refus.size && tris.length > avant.triangles ? corpsDepuis(avant.points, avant.triangles) : null;
+    ({ illisible, percees, refus } = avant);
+    pts.length = avant.points;
+    tris.length = avant.triangles;
+    return lu;
+  };
+  /** Géométrie lue depuis ces rangs, en mètres. */
+  const corpsDepuis = (point0: number, triangle0: number): CorpsIfc => ({ positions: pts.slice(point0).map((v) => v * echelle), triangles: tris.slice(triangle0).map((i) => i - point0 / 3) });
   const item = (it: EntiteIfcStep, Mx: M, profondeur: number): void => {
     switch (it.type) {
       case "IFCTRIANGULATEDFACESET":
@@ -474,11 +515,6 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
         const h = nombreDe(it.args[3]) ?? 0;
         let contour: number[][] = [];
         let vides: number[][][] = [];
-        const boucle2d = (id: number | null): number[][] => {
-          const c = polyligne(id).map((p) => [p[0]!, p[1]!, 0]);
-          if (c.length > 1 && Math.hypot(c[0]![0]! - c[c.length - 1]![0]!, c[0]![1]! - c[c.length - 1]![1]!) < 1e-9) c.pop();
-          return c;
-        };
         if (profil?.type === "IFCRECTANGLEPROFILEDEF") {
           const Mpr = placementAxes(refDe(profil.args[2]));
           const dx = (nombreDe(profil.args[3]) ?? 0) / 2;
@@ -548,12 +584,22 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
         return;
       }
       case "IFCBOOLEANRESULT":
-      case "IFCBOOLEANCLIPPINGRESULT":
-        // Premier opérande seulement : la découpe n'est pas calculée, elle est annoncée (LOD-V).
-        if (enumDe(it.args[0]) !== "UNION") refuser("operation-non-calculee");
-        else illisible = true;
+      case "IFCBOOLEANCLIPPINGRESULT": {
+        const operation = enumDe(it.args[0]);
+        const [point0, triangle0] = [pts.length, tris.length];
         items([it.args[1]!], Mx, profondeur + 1);
+        // Une réunion n'est lue que par son premier opérande : l'objet est importé en partie.
+        if (operation === "UNION") illisible = true;
+        if (operation === "UNION" || tris.length === triangle0) return;
+        const r = decouperBooleenIfc(operation, corpsDepuis(point0, triangle0), secondOperande(it.args[2], Mx, profondeur), o.booleens, bornes);
+        if (r.motif) return refuser(r.motif);
+        percees++;
+        pts.length = point0;
+        tris.length = triangle0;
+        for (const v of r.corps.positions) pts.push(v / echelle);
+        for (const t of r.corps.triangles) tris.push(t + point0 / 3);
         return;
+      }
       default:
         illisible = true;
     }
@@ -689,7 +735,8 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
       continue;
     }
     // Lu en partie : l'objet est importé, la perte est comptée à part.
-    if (illisible) partiels[classe] = (partiels[classe] ?? 0) + 1;
+    const partiel = illisible;
+    if (partiel) partiels[classe] = (partiels[classe] ?? 0) + 1;
     const baie = baiesImportees.get(e.id);
     decoupesFaites += percees;
     const motifs = refus;
@@ -705,6 +752,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     objets.push({
       ...(baie ? { baie } : {}),
       ...(nonFaites ? { decoupesNonFaites: nonFaites } : {}),
+      ...(partiel ? { enPartie: true as const } : {}),
       globalId: texteDe(e.args[0]) ?? "",
       classe: SANS_STANDARD(classe),
       nom: texteDe(e.args[2]) ?? classe,
@@ -890,6 +938,11 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
   r.occurrences.forEach((id, i) => {
     const vides = paires[i]?.objet.decoupesNonFaites, d = definitions[modele.racine.occurrences[id]?.definition ?? ""];
     if (vides && d) definitions[d.id] = { ...d, donnees: { ...d.donnees, [CLE_DONNEES_IFC]: { ...d.donnees?.[CLE_DONNEES_IFC], decoupesNonFaites: vides } } };
+  });
+  // Géométrie lue en partie : dit sur le composant, comme les vides non percés.
+  r.occurrences.forEach((id, i) => {
+    const d = definitions[modele.racine.occurrences[id]?.definition ?? ""];
+    if (paires[i]?.objet.enPartie && d) definitions[d.id] = { ...d, donnees: { ...d.donnees, [CLE_DONNEES_IFC]: { ...d.donnees?.[CLE_DONNEES_IFC], enPartie: true } } };
   });
   modele = identifierOccurrencesIfc(scellerImportIfc(m, { ...modele, definitions }), identites).modele;
   let niveaux = 0;
@@ -1331,6 +1384,8 @@ export interface RubriqueBim {
   readonly globalId: string;
   /** (LOD-V) Vides déclarés par le fichier reçu et non percés ; 0 = aucun. */
   readonly videsNonPerces: number;
+  /** Une partie de sa géométrie n'a pas été lue à l'import ; absent = lue en entier. */
+  readonly enPartie?: true;
   /** Occurrences de la définition (la classe choisie vaut pour toutes). */
   readonly occurrences: number;
   /** (F16, lot 2) Jeux de propriétés de la définition, saisis ou lus à l'import, dans leur ordre. */
@@ -1362,6 +1417,7 @@ export function rubriqueBim(m: Modele, occurrence: Id): RubriqueBim | null {
     typeMur: typeMurId ? (m.annotations?.typesMurs?.[typeMurId]?.nom ?? null) : null,
     globalId: occ.ifc?.globalId ?? guidIfc(`objet|${occurrence}`),
     videsNonPerces: videsNonPercesDe(occ, m.definitions[occ.definition]),
+    ...(importeEnPartieDe(def) ? { enPartie: true as const } : {}),
     occurrences,
     proprietes,
     classifications: classificationsDe(m, occ.definition),
@@ -2118,7 +2174,7 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   return { identique: ecarts.length === 0, ecarts, etages: l.etages.length, objets: l.objets.length, baies: baiesLues.length, triangles: tri, jeuxProprietes: l.jeuxProprietes, classifications: l.classifications };
 }
 
-export type CleControleIfc = "vides-non-perces" | "georef-declare" | "georef-site" | "georef-absent" | EmpechementSiteIfc | "reference-absente" | "vertical-absent" | "vertical-desaccord" | "valeurs-estimees" | "statuts-non-precises" | "baies-modifiees" | "escaliers-modifies" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees" | "quantites-omises" | "exigences";
+export type CleControleIfc = "vides-non-perces" | "importes-en-partie" | "georef-declare" | "georef-site" | "georef-absent" | EmpechementSiteIfc | "reference-absente" | "vertical-absent" | "vertical-desaccord" | "valeurs-estimees" | "statuts-non-precises" | "baies-modifiees" | "escaliers-modifies" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees" | "quantites-omises" | "exigences";
 export interface ConstatIfc {
   readonly cle: CleControleIfc;
   readonly niveau: "ok" | "attention" | "bloquant";
@@ -2187,6 +2243,8 @@ export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: Schem
   // (LOD-V) Objets reçus dont un vide n'a pas été percé : leur corps est plein à tort, il part tel quel mais on le dit.
   const pleins = maillages.filter((x) => { const o = m.racine.occurrences[x.id]; return !!o && videsNonPercesDe(o, m.definitions[o.definition]) > 0; });
   if (pleins.length > 0) r.push({ cle: "vides-non-perces", niveau: "attention", nombre: pleins.length, noms: nomsCourts(pleins.map((x) => x.nom)) });
+  const partiels = maillages.filter((x) => importeEnPartieDe(m.definitions[m.racine.occurrences[x.id]?.definition ?? ""]));
+  if (partiels.length > 0) r.push({ cle: "importes-en-partie", niveau: "attention", nombre: partiels.length, noms: nomsCourts(partiels.map((x) => x.nom)) });
   if (generiques.length > 0) r.push({ cle: "generiques", niveau: "attention", nombre: generiques.length, noms: nomsCourts(generiques.map((x) => x.nom)) });
   // Baies d'un mur incliné ou déformé hors du plan : non écrites, nommées par leur repère.
   const horsPlan = baiesHorsPlanIfc(m, new Set(maillages.map((x) => x.id)));

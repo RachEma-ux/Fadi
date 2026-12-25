@@ -144,6 +144,50 @@ ${contour(100, "L1", "#40,#41,#43,#44,#40")}${contour(110, "L2", "#40,#41,#42,#4
 END-ISO-10303-21;
 `);
 
+// Troisième fichier : un mur coupé en rampant (demi-espace), une dalle au bout rond (arc) et un poteau dont une partie, une
+// sphère, n'est pas lue.
+const produit = (id, classe, nom, item, fin) => `#${id}=${classe}('0G00000000000000000${id}',$,'${nom}',$,$,#8,#${id + 1},$,${fin});
+#${id + 1}=IFCPRODUCTDEFINITIONSHAPE($,$,(#${id + 2}));
+#${id + 2}=IFCSHAPEREPRESENTATION(#5,'Body','Clipping',(${item}));
+`;
+writeFileSync(`${OUT}/decoupes.ifc`, `ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION((''),'2;1');
+FILE_NAME('decoupes.ifc','2026-12-25T15:00:00',(''),(''),'Recette','Recette','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCPROJECT('0P000000000000000000c1',$,'Decoupes',$,$,$,$,(#5),#2);
+#2=IFCUNITASSIGNMENT((#3));
+#3=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#5=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#6,$);
+#6=IFCAXIS2PLACEMENT3D(#7,$,$);
+#7=IFCCARTESIANPOINT((0.,0.,0.));
+#8=IFCLOCALPLACEMENT($,#6);
+#10=IFCDIRECTION((0.,0.,1.));
+#20=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,4.,0.2);
+#21=IFCEXTRUDEDAREASOLID(#20,#22,#10,3.);
+#22=IFCAXIS2PLACEMENT3D(#23,$,$);
+#23=IFCCARTESIANPOINT((2.,4.,0.));
+#24=IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#21,#25);
+#25=IFCHALFSPACESOLID(#26,.F.);
+#26=IFCPLANE(#27);
+#27=IFCAXIS2PLACEMENT3D(#28,#29,$);
+#28=IFCCARTESIANPOINT((0.,0.,3.));
+#29=IFCDIRECTION((1.,0.,2.));
+#40=IFCCARTESIANPOINTLIST2D(((0.,0.),(4.,0.),(5.,1.),(4.,2.),(0.,2.)));
+#41=IFCINDEXEDPOLYCURVE(#40,(IFCLINEINDEX((1,2)),IFCARCINDEX((2,3,4)),IFCLINEINDEX((4,5,1))),.F.);
+#42=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#41);
+#43=IFCEXTRUDEDAREASOLID(#42,#6,#10,0.2);
+#50=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,0.4,0.4);
+#51=IFCEXTRUDEDAREASOLID(#50,#52,#10,3.);
+#52=IFCAXIS2PLACEMENT3D(#53,$,$);
+#53=IFCCARTESIANPOINT((7.,1.,0.));
+#54=IFCSPHERE(#52,0.5);
+${produit(100, "IFCWALL", "Mur rampant", "#24", ".NOTDEFINED.")}${produit(110, "IFCSLAB", "Dalle ronde", "#43", ".FLOOR.")}${produit(120, "IFCCOLUMN", "Poteau partiel", "#51,#54", ".COLUMN.")}ENDSEC;
+END-ISO-10303-21;
+`);
+
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true });
 const page = await context.newPage();
@@ -427,6 +471,32 @@ if (retour) {
   check("aller-retour : mêmes locaux, identité, numéro, nom et aires", avantRetour.length === 2 && JSON.stringify(apresRetour) === JSON.stringify(avantRetour), JSON.stringify([avantRetour, apresRetour]));
 }
 
+// --- Découpes d'un autre logiciel, arc et objet importé en partie ---------------------------------------------------------
+await deuxTemps("o");
+await imp.waitFor();
+await page.locator("[data-planche-import-ifc-entree]").setInputFiles(`${OUT}/decoupes.ifc`);
+await page.waitForFunction(() => document.querySelector("[data-planche-import-ifc]")?.getAttribute("data-planche-import-ifc") === "3");
+const annonceDecoupes = (await imp.textContent()) ?? "";
+check("la découpe est calculée, le poteau est annoncé importé en partie", (await imp.locator("[data-planche-import-ifc-vides]").count()) === 0 && annonceDecoupes.includes("1 objet importé en partie"), annonceDecoupes.slice(0, 400));
+await imp.locator("[data-planche-commande='importer-ifc']").click();
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().racine.occurrences).some((o) => o.ifc?.globalId === "0G00000000000000000120"));
+const partiel = await page.evaluate(() => Object.values(window.fadiPlanche.modele().racine.occurrences).find((o) => o.ifc?.globalId === "0G00000000000000000120").id);
+await page.evaluate((id) => window.fadiPlanche.choisir([id]), partiel);
+await deuxTemps("Shift+I");
+await page.keyboard.press("c");
+const note = page.locator("[data-planche-info-bim-en-partie]");
+await note.waitFor();
+check("Info entité dit que l'objet est importé en partie, volume non évalué", ((await note.textContent()) ?? "").includes("n'a pas été lue : volume non évalué"));
+await note.scrollIntoViewIfNeeded();
+await page.screenshot({ path: `${OUT}/05-importe-en-partie.png` });
+await deuxTemps("u");
+await page.waitForFunction(() => document.querySelector("[data-planche-ifc-constats]") !== null || document.querySelector("[data-planche-ifc]") !== null);
+await deuxTemps("Shift+K");
+const constatPartiel = page.locator("[data-planche-ifc-constats]");
+await page.waitForFunction(() => (document.querySelector("[data-planche-ifc-constats]")?.textContent ?? "").includes("Importés en partie"));
+check("le contrôle avant l'export nomme l'objet importé en partie", ((await constatPartiel.textContent()) ?? "").includes("Poteau partiel"));
+await constatPartiel.scrollIntoViewIfNeeded();
+await page.screenshot({ path: `${OUT}/06-controle-en-partie.png` });
 // --- Ce qui n'est pas repris : espace du programme sans repère relié au plan, toiture sans étage ni pans ----------------------
 const locauxIfc = readFileSync(`${OUT}/locaux.ifc`, "utf8");
 const espaceL1 = locauxIfc.match(/^#(\d+)=IFCSPACE\('[^']+',\$,'L1'/m)[1];

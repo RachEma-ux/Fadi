@@ -4889,6 +4889,7 @@
 "Import IFC": "IFC import",
 "Import IFC refusé : {0}": "IFC import refused: {0}",
 "Import IFC {0} ({1}/{2})": "IFC import {0} ({1}/{2})",
+"une courbe aux segments illisibles n'est pas reprise": "a curve with unreadable segments is not imported",
 "Import IFC · annotations · {0}": "IFC import · annotations · {0}",
 "Import IFC · {0}": "IFC import · {0}",
 "Import créé dans un nouveau dossier": "Import created in a new file",

@@ -193,6 +193,9 @@ export function videsNonPercesDe(o: Pick<Occurrence, "ifc">, d: Pick<Definition,
   return o.ifc?.decoupesNonFaites ?? (typeof lu === "number" ? lu : 0);
 }
 
+/** Une partie de la géométrie de l'objet reçu n'a pas été lue : dit sur son composant, que ses copies partagent. */
+export const importeEnPartieDe = (d: Pick<Definition, "donnees"> | undefined): boolean => d?.donnees?.["ifc"]?.["enPartie"] === true;
+
 /** Identité IFC reçue (document, delta) : jamais crue sur parole. */
 export const estIdentiteIfc = (v: unknown): v is IdentiteIfc =>
   typeof v === "object" && v !== null && !Array.isArray(v) && typeof (v as Record<string, unknown>)["classe"] === "string" && /^Ifc[A-Za-z0-9]{1,60}$/.test((v as Record<string, string>)["classe"]!) && typeof (v as Record<string, unknown>)["globalId"] === "string" && /^[0-9A-Za-z_$]{22}$/.test((v as Record<string, string>)["globalId"]!)

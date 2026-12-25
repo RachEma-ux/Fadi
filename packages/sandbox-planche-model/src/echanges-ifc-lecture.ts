@@ -18,6 +18,8 @@ import { add, cross, dot, len, normalize, scale, sub, v3, type Vec3 } from "./ve
 import { ErreurImport, type UniteNonLueIfc } from "./echanges-import.js";
 import { ajouterParentIfc, etagesAtteintsIfc, type EtageAmbiguIfc } from "./etages-objets-ifc.js";
 import type { ObjetEcarteIfc } from "./ifc-step.js";
+import { decouperBooleenIfc, planDemiEspace, type DemiEspaceIfc } from "./booleens-ifc.js";
+import { pointsCourbeIndexee } from "./courbes-indexees-ifc.js";
 import { origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
 
 // ————————————————————————————————————————————————————————————— Lecture STEP (ISO 10303-21)
@@ -316,20 +318,9 @@ class Lecteur {
     if (c.type === "IFCINDEXEDPOLYCURVE") {
       const pts = this.listePoints(c.args[0]);
       if (!pts) return null;
-      // Segments déclarés (IfcLineIndex seulement) ; un arc (IfcArcIndex) est approché par sa corde.
-      const segs = Array.isArray(c.args[1]) ? (c.args[1] as ValeurStep[]) : null;
-      if (!segs) return { points: ferme(pts), approche: false };
-      const sortie: Vec3[] = [];
-      let approche = false;
-      for (const s of segs) {
-        if (!s || typeof s !== "object" || !("type" in s)) continue;
-        if (s.type === "IFCARCINDEX") approche = true;
-        for (const k of this.nombres(Array.isArray(s.valeur) ? s.valeur : [s.valeur])) {
-          const p = pts[k - 1];
-          if (p && !(sortie.length && egalPt(sortie[sortie.length - 1] as Vec3, p))) sortie.push(p);
-        }
-      }
-      return { points: ferme(sortie), approche };
+      const segments = Array.isArray(c.args[1]) ? (c.args[1] as ValeurStep[]).map((s) => (s && typeof s === "object" && "type" in s ? { type: s.type, rangs: this.nombres(s.valeur) } : { type: "", rangs: [] })) : null;
+      const lue = pointsCourbeIndexee(pts, segments);
+      return lue && { points: ferme(lue.points), approche: lue.arcs > 0 };
     }
     return null;
   }
@@ -397,6 +388,10 @@ function trianglesPolygone(exterieur: readonly Vec3[], bruts: readonly (readonly
 }
 
 const corpsDeTriangles = (t: readonly Triangle[]): CorpsIfc => ({ positions: t.flatMap((x) => x.flatMap((q) => [q.x, q.y, q.z])), triangles: t.flatMap((_, i) => [3 * i, 3 * i + 1, 3 * i + 2]) });
+const trianglesDuCorps = (c: CorpsIfc): Triangle[] => {
+  const q = (i: number) => v3(c.positions[3 * i]!, c.positions[3 * i + 1]!, c.positions[3 * i + 2]!);
+  return Array.from({ length: c.triangles.length / 3 }, (_, i): Triangle => [q(c.triangles[3 * i]!), q(c.triangles[3 * i + 1]!), q(c.triangles[3 * i + 2]!)]);
+};
 const tourner = (c: Vec3[], sens: 1 | -1): Vec3[] =>
   c.reduce((s, p, i) => { const q = c[(i + 1) % c.length]!; return s + p.x * q.y - q.x * p.y; }, 0) * sens < 0 ? [...c].reverse() : c;
 const triplets = (c: readonly Vec3[]) => c.map((q) => [q.x, q.y, q.z]);
@@ -409,6 +404,7 @@ const trousSuivis = (exterieur: readonly Vec3[], trous: readonly (readonly Vec3[
   !trous.length || (exterieur.length >= 3 && trous.every((t) => t.length >= 3) && trianglesFaceIfc(triplets(exterieur), trous.map(triplets)) !== null);
 
 interface Lu {
+  readonly booleens?: MoteurDecoupe;
   readonly bornes: BornesLectureIfc;
   /** (LOD-V) Vides de l'objet non suivis. */
   refus: RefusDecoupes;
@@ -550,6 +546,19 @@ function lireItem(L: Lecteur, item: EntiteStep, M: Matrice4, lu: Lu, profondeur:
       lu.lues.brep++;
       return;
     }
+    case "IFCBOOLEANRESULT":
+    case "IFCBOOLEANCLIPPINGRESULT": {
+      const operation = (a[0] as EnumStep | null)?.enum ?? null, debut = lu.triangles.length;
+      lireItems(L, [a[1] ?? null], M, lu, profondeur + 1);
+      // Une réunion n'est lue que par son premier opérande : l'objet est importé en partie.
+      if (operation === "UNION") return void lu.nonLues.push(classeIfc(item.type));
+      if (lu.triangles.length === debut) return;
+      const r = decouperBooleenIfc(operation, corpsDeTriangles(lu.triangles.slice(debut)), secondOperande(L, a[2], M, lu, profondeur), lu.booleens, lu.bornes);
+      if (r.motif) return noterRefus(lu.refus, r.motif);
+      lu.triangles.splice(debut);
+      for (const t of trianglesDuCorps(r.corps)) lu.triangles.push(t);
+      return;
+    }
     case "IFCMAPPEDITEM": {
       const source = L.get(a[0]);
       const cible = L.get(a[1]);
@@ -567,6 +576,28 @@ function lireItem(L: Lecteur, item: EntiteStep, M: Matrice4, lu: Lu, profondeur:
     default:
       lu.nonLues.push(classeIfc(item.type));
   }
+}
+
+/** Second opérande d'une découpe : demi-espace ou solide ; `null` s'il n'est pas lu en entier. */
+function secondOperande(L: Lecteur, v: ValeurStep | undefined, M: Matrice4, lu: Lu, profondeur: number): CorpsIfc | DemiEspaceIfc | null {
+  const e = L.get(v);
+  if (!e) return null;
+  if (e.type === "IFCHALFSPACESOLID" || e.type === "IFCBOXEDHALFSPACE" || e.type === "IFCPOLYGONALBOUNDEDHALFSPACE") {
+    const plan = L.get(e.args[0]), accord = (e.args[1] as EnumStep | null)?.enum;
+    if (plan?.type !== "IFCPLANE" || !L.get(plan.args[0]) || (accord !== "T" && accord !== "F")) return null;
+    const P = composer(M, L.placement(plan.args[0])), axe = (x: number, y: number, z: number) => appliquer(P, v3(x, y, z));
+    const d = planDemiEspace(axe(0, 0, 0), axe(1, 0, 0), axe(0, 1, 0), axe(0, 0, 1), accord === "T");
+    if (!d || e.type !== "IFCPOLYGONALBOUNDEDHALFSPACE") return d;
+    const contour = L.courbe(e.args[3])?.points ?? [];
+    if (!L.get(e.args[2]) || contour.length < 3) return null;
+    const C = composer(M, L.placement(e.args[2]));
+    return { ...d, borne: { contour: contour.map((p) => appliquer(C, v3(p.x, p.y, 0))), axe: sub(appliquer(C, v3(0, 0, 1)), appliquer(C, v3(0, 0, 0))) } };
+  }
+  // Un outil n'est pas une représentation posée : il ne compte pas parmi les lues.
+  const outil: Lu = { ...lu, triangles: [], nonLues: [], refus: new Map(), lues: { ...lu.lues } };
+  lireItems(L, [v!], M, outil, profondeur + 1);
+  if (outil.approche) lu.approche = true;
+  return outil.nonLues.length || outil.refus.size || !outil.triangles.length ? null : corpsDeTriangles(outil.triangles);
 }
 
 /**
@@ -778,7 +809,7 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
   const ref = (v: ValeurStep | undefined): number | null => (v && typeof v === "object" && "ref" in v ? v.ref : null);
   const corpsDe = (x: EntiteStep, forme: EntiteStep): Lu => {
     const M = L.placementLocal(x.args[5]);
-    const lu: Lu = { bornes, triangles: [], approche: false, nonLues: [], lues, refus: new Map() };
+    const lu: Lu = { ...(o.booleens ? { booleens: o.booleens } : {}), bornes, triangles: [], approche: false, nonLues: [], lues, refus: new Map() };
     const reps = (Array.isArray(forme.args[2]) ? (forme.args[2] as ValeurStep[]) : []).map((r) => L.get(r)).filter((r): r is EntiteStep => !!r);
     // Corps seulement (« Body ») quand il est déclaré : l'axe ou l'emprise ne sont pas des solides.
     const corps = reps.filter((r) => r.args[1] === "Body");
@@ -837,8 +868,7 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
     if (lu.triangles.length && vides.propres.length + vides.recues.length) {
       const r = percerHoteIfc(corpsDeTriangles(lu.triangles), vides, formeDe, o.booleens, lu.refus, bornes);
       if (r.percees.length) {
-        const q = (i: number) => v3(r.corps.positions[3 * i]!, r.corps.positions[3 * i + 1]!, r.corps.positions[3 * i + 2]!);
-        lu.triangles = Array.from({ length: r.corps.triangles.length / 3 }, (_, i): Triangle => [q(r.corps.triangles[3 * i]!), q(r.corps.triangles[3 * i + 1]!), q(r.corps.triangles[3 * i + 2]!)]);
+        lu.triangles = trianglesDuCorps(r.corps);
       }
       for (const id of [...r.percees, ...r.dejaPercees]) percees.add(id);
     }

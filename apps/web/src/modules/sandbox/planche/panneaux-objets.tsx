@@ -716,6 +716,7 @@ function InfoBim({ modele, occurrence, separateur, lecture, actions, nomExtensio
         <code translate="no" data-planche-info-bim-global-id>{r.globalId}</code>
       </dd>
       {r.videsNonPerces > 0 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-vides={r.videsNonPerces}>{t("planche.bim.vides", { nombre: String(r.videsNonPerces) })}</dd>}
+      {r.enPartie && <dd className="planche-info-large planche-info-note" data-planche-info-bim-en-partie>{t("planche.bim.en-partie")}</dd>}
       {r.modifiable && r.occurrences > 1 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-composant={r.occurrences}>{t("planche.bim.composant", { nombre: String(r.occurrences) })}</dd>}
       <dd className="planche-info-large">
         <ProprietesBim r={r} occurrence={occurrence} separateur={separateur} fige={lecture || !actions.proprieteIfc} actions={actions} />

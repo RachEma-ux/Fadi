@@ -135,7 +135,7 @@ const classeLue = (d: Pick<Definition, "donnees"> | undefined): string | null =>
   return classeSure(d?.donnees?.["ifc"]?.["classe"]);
 };
 /** Clés de `donnees.ifc` déclarées ; `proprietes` et `types` sont triés propriété par propriété. */
-const CLES_IFC = new Set(["globalId", "classe", "etage", "toiture", "refusToiture", "decoupesNonFaites"]);
+const CLES_IFC = new Set(["globalId", "classe", "etage", "toiture", "refusToiture", "decoupesNonFaites", "enPartie"]);
 const JEUX_LUS = new Set(["proprietes", "types"]);
 /**
  * Origine d'un objet importé (`origine-ifc.ts`, `origine-objets.ts`) : elle dit seulement si l'objet vient du site ou d'un

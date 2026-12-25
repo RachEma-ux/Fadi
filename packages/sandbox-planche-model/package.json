@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./courbes-indexees-ifc": "./src/courbes-indexees-ifc.ts"
   },
   "scripts": {
     "test": "vitest run",

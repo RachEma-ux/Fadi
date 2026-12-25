@@ -18,7 +18,7 @@
  * Le même parcours sert au menu Aire (Sélection, Balise, Matériau) : `aireMetree`.
  */
 import { definitionsNativesMurs } from "./provenance-mur.js";
-import { type Contexte, type Definition, type Face, type Id, type IdentiteIfc, type Matrice4, type Modele, IDENTITE, appliquer, composer, matriceChemin, newell, positionsFace, videsNonPercesDe } from "./geometrie-libre.js";
+import { type Contexte, type Definition, type Face, type Id, type IdentiteIfc, type Matrice4, type Modele, IDENTITE, appliquer, composer, matriceChemin, importeEnPartieDe, newell, positionsFace, videsNonPercesDe } from "./geometrie-libre.js";
 import { type Vec3, dot, len, sub, v3 } from "./vecteur.js";
 
 /** Profondeur d'imbrication parcourue au plus (garde, comme le débit). */
@@ -316,9 +316,9 @@ function mesurerContexte(m: Modele, c: Contexte, W: Matrice4, a: Accumulateur, p
     fusionner(a, sous);
   }
 }
-/** (LOD-V) Objet reçu d'un IFC avec un vide non percé : son corps est plein à tort, son volume n'est pas évalué. */
+/** (LOD-V) Objet reçu d'un IFC avec un vide non percé : son corps est plein à tort ; ou lu en partie seulement : son volume n'est pas évalué. */
 function taireVolume(o: { readonly ifc?: IdentiteIfc }, d: Pick<Definition, "donnees">, a: Accumulateur): void {
-  if (videsNonPercesDe(o, d)) a.volume = null;
+  if (videsNonPercesDe(o, d) || importeEnPartieDe(d)) a.volume = null;
 }
 function fusionner(a: Accumulateur, b: Accumulateur): void {
   a.aretes += b.aretes;

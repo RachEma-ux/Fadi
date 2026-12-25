@@ -11,6 +11,7 @@
  */
 import * as WebIFC from "web-ifc";
 import type { AnnotationIfcLue, EtageIfcLu, LectureIfc, ProduitIfcLu } from "@parcours/atelier-model";
+import { pointsCourbeIndexee, type SegmentIndexeIfc } from "@parcours/sandbox-planche-model/courbes-indexees-ifc";
 import { BORNES_IFC_SERVEUR, compteurGeometrie, controlerImbricationsIfc, LectureIfcRefusee, minuterieIfc, type BornesIfcServeur } from "./ifc-bornes.js";
 
 let instance: Promise<WebIFC.IfcAPI> | null = null;
@@ -40,6 +41,7 @@ const CASSE: Record<string, string> = Object.fromEntries(
 const casse = (majuscules: string) => CASSE[majuscules] ?? majuscules;
 
 type Ligne = Record<string, unknown>;
+const TYPES_SEGMENT = new Map<number, string>([[WebIFC.IFCLINEINDEX, "IFCLINEINDEX"], [WebIFC.IFCARCINDEX, "IFCARCINDEX"]]);
 const val = (x: unknown): unknown => (x && typeof x === "object" && "value" in (x as Ligne) ? (x as Ligne)["value"] : x);
 const texte = (x: unknown): string | null => {
   const v = val(x);
@@ -346,6 +348,12 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
     };
     const appliquer = (m: M4, p: { x: number; y: number; z: number }) => ({ x: m[0]! * p.x + m[1]! * p.y + m[2]! * p.z + m[3]!, y: m[4]! * p.x + m[5]! * p.y + m[6]! * p.z + m[7]!, z: m[8]! * p.x + m[9]! * p.y + m[10]! * p.z + m[11]! });
     const annotations: AnnotationIfcLue[] = [];
+    let courbesNonLues = 0;
+    /** Segments déclarés d'une courbe indexée : `GetLine` perd leur type (droite ou arc), la ligne brute le garde. */
+    const segmentsDe = (id: number): SegmentIndexeIfc[] | null => {
+      const brut = (api.GetRawLineData(modele, id) as { arguments?: unknown[] }).arguments?.[1];
+      return Array.isArray(brut) ? brut.map((s) => ({ type: TYPES_SEGMENT.get((s as { typecode?: number } | null)?.typecode ?? 0) ?? "", rangs: nombres(val(s)) })) : null;
+    };
     for (const id of ids(api, modele, WebIFC.IFCANNOTATION)) {
       const l = api.GetLine(modele, id) as Ligne;
       const M = placement(Number(val(l["ObjectPlacement"])));
@@ -372,7 +380,9 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
         } else if (t === "IfcIndexedPolyCurve") {
           const liste = ligne(Number(val(x["Points"])));
           const coords = liste && Array.isArray(liste["CoordList"]) ? (liste["CoordList"] as unknown[]).map((c) => nombres(c)) : [];
-          a.polylignes.push(coords.map((c) => appliquer(M, { x: (c[0] ?? 0) * unite, y: (c[1] ?? 0) * unite, z: (c[2] ?? 0) * unite })));
+          const lue = pointsCourbeIndexee(coords.map((c) => ({ x: (c[0] ?? 0) * unite, y: (c[1] ?? 0) * unite, z: (c[2] ?? 0) * unite })), segmentsDe(item));
+          if (lue) a.polylignes.push(lue.points.map((p) => appliquer(M, p)));
+          else courbesNonLues++;
         } else if (t === "IfcGeometricCurveSet" || t === "IfcGeometricSet") {
           for (const e of refs(x["Elements"])) visiter(e, profondeur + 1);
         }
@@ -380,6 +390,8 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
       for (const it of items) visiter(it, 0);
       annotations.push(a);
     }
+    // L'annotation est déjà comptée à l'import : seule la remarque s'ajoute.
+    if (courbesNonLues) ignores.push({ classe: "IfcAnnotation", nombre: 0, raison: "une courbe aux segments illisibles n'est pas reprise" });
 
     let conversion: LectureIfc["conversion"] = null;
     const mc = ids(api, modele, WebIFC.IFCMAPCONVERSION)[0];
