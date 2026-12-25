@@ -1,12 +1,15 @@
 /**
  * Fiches « topographie », « courbes de niveau » et « pentes » : elles relisent les dérivés déjà calculés d'un relief publié,
  * sur le contour exact de la zone. Rien n'est interpolé hors de la couverture ; la part couverte est toujours donnée.
+ * Sans relief haute résolution sur la zone, la topographie lit le terrain mondial déjà servi par Fadi (MNT publié, lu à la
+ * demande par le service terrain-distant) : la fiche le nomme, avec sa source et son pas, et reste partielle (la rubrique
+ * « relief haute résolution » n'est pas évaluée). Le terrain mondial n'a ni pente ni courbes comptées pour une zone.
  */
 import { stat } from "node:fs/promises";
-import { rubrique, type ResultatAnalyse, type SourceAnalyse } from "@parcours/geodata-model";
+import { rubrique, type DroitsVersion, type ResultatAnalyse, type SourceAnalyse } from "@parcours/geodata-model";
 import type { PoolClient } from "pg";
 import { empreinteDerive } from "../terrain/empreinte-derive.js";
-import { reliefProbant, ServiceRefuse, statistiquesTerrain, type Executeur, type SourceTerrain } from "../terrain/services.js";
+import { reliefProbant, ServiceRefuse, sourcesPubliees, statistiquesTerrain, type Executeur, type SourceTerrain } from "../terrain/services.js";
 import { empreinteFichier } from "../terrain/stockage.js";
 import { equidistanceExigeeVersion } from "../terrain/traitement.js";
 import { ferme, surLaZone, type Declaration, type Lecture, type Producteur } from "./contrat.js";
@@ -22,6 +25,11 @@ export const MOTIFS_TERRAIN = {
   petite: "La zone est plus petite que le pas du relief : aucune cellule n’a son centre dans la zone.",
   taille: "La zone est trop grande pour être mesurée à la demande.",
   lecture: "Le relief publié n’a pas pu être relu.",
+  mondial: "Seul le terrain mondial lu à la demande couvre cette zone : aucun relief haute résolution publié.",
+  mondialPente: "Seul le terrain mondial lu à la demande couvre cette zone : il n’a pas de pente calculée.",
+  mondialCourbes: "Seul le terrain mondial lu à la demande couvre cette zone : ses courbes ne sont pas comptées pour une zone.",
+  mondialMuet: "Le terrain mondial n’a pas répondu. Rouvrez la fiche dans un instant.",
+  mondialHors: "Le terrain mondial n’a aucune valeur dans cette zone.",
 } as const;
 
 const source = (s: SourceTerrain, empreinte: string): SourceAnalyse =>
@@ -76,10 +84,57 @@ async function avecMotif(p: Declaration, lire: () => Promise<ResultatAnalyse>): 
   }
 }
 
+/**
+ * Terrain mondial de repli : MNT publié, lu à la demande (version distante), avec les droits demandés et dont la couverture
+ * déclarée contient la zone. Le plus fin d'abord, puis la publication la plus récente.
+ */
+export async function reliefMondial(ex: Executeur, geo: string, usages: readonly (keyof DroitsVersion)[]): Promise<SourceTerrain | null> {
+  const { rows } = await ex.query<{ id: string }>(`SELECT c.terrain_version_id AS id FROM geodata_terrain_couvertures c,
+    (SELECT ST_SetSRID(ST_GeomFromGeoJSON($1), 4326) AS g) z WHERE c.geom && z.g AND ST_Covers(c.geom, z.g)`, [geo]);
+  const couvre = new Set(rows.map((r) => r.id));
+  return (await sourcesPubliees(ex, "MNT"))
+    .filter((s) => s.distant && couvre.has(s.id) && usages.every((u) => s.droits[u] === "autorise"))
+    .sort((a, b) => a.pas - b.pas || b.publieeLe.localeCompare(a.publieeLe))[0] ?? null;
+}
+
+/** Empreinte de la version distante (épinglée à l'import) : la preuve de ce qui a été lu. */
+async function empreinteVersion(ex: Executeur, id: string): Promise<string | null> {
+  const { rows } = await ex.query<{ empreinte: string | null }>("SELECT empreinte FROM geodata_terrain_versions WHERE id=$1", [id]);
+  return rows[0]?.empreinte ?? null;
+}
+
+/** Service distant injoignable, en chargement ou au bout de son budget : la fiche le dit, jamais une valeur. */
+const muet = (e: unknown) => e instanceof ServiceRefuse && ["chargement", "source_distante_indisponible", "budget_distant"].includes(e.code);
+
 const TOPOGRAPHIE = { analyse: "topographie", methode: { id: "terrain-altitude-zone", version: "1" }, droits: ["calcul"] } as const satisfies Declaration;
+
+/** Topographie sur le terrain mondial : altitudes lues, pas et source nommés ; « relief haute résolution » non évalué. */
+async function topographieMondiale(l: Lecture, s: SourceTerrain): Promise<ResultatAnalyse> {
+  const empreinte = await empreinteVersion(l.ex, s.id);
+  if (!empreinte) return ferme(TOPOGRAPHIE.analyse, MOTIFS_TERRAIN.lecture);
+  let r: Awaited<ReturnType<typeof statistiquesTerrain>>;
+  try { r = await statistiquesTerrain(l.ex, l.stockage, l.zone.anneaux, "MNT", s.id, { nature: "altitude", budget: CELLULES_FICHE }); }
+  catch (e) { if (muet(e)) return ferme(TOPOGRAPHIE.analyse, MOTIFS_TERRAIN.mondialMuet); throw e; }
+  if ("indisponible" in r || !r.statistiques.cellulesValides) return ferme(TOPOGRAPHIE.analyse, MOTIFS_TERRAIN.mondialHors);
+  const x = r.statistiques, sources = [source(s, empreinte)], v = MOTIFS_TERRAIN.mondialHors;
+  const lacunes = [...manques(s), ...(s.etiquette ? [s.etiquette] : [])];
+  return surLaZone(TOPOGRAPHIE, l.zone, [
+    rubrique("altitude-minimale", x.min, "m", sources, v, lacunes),
+    rubrique("altitude-maximale", x.max, "m", sources, v),
+    rubrique("altitude-moyenne", x.moyenne, "m", sources, v),
+    rubrique("part-couverte", pourCent(r.couvertureValide), "%", sources, v),
+    rubrique("pas-du-relief", s.pas, "m", sources, v),
+    ...(s.referenceVerticale.statut === "declaree" ? [rubrique("reference-verticale", s.referenceVerticale.libelle, null, sources, v)] : []),
+    rubrique("relief-haute-resolution", null, null, sources, MOTIFS_TERRAIN.mondial),
+  ]);
+}
+
 const lireTopographie = (l: Lecture) => avecMotif(TOPOGRAPHIE, async () => {
   const s = await reliefProbant(l.ex, l.zone.geo, TOPOGRAPHIE.droits);
-  if (!s) return ferme(TOPOGRAPHIE.analyse, MOTIFS_TERRAIN.relief);
+  if (!s) {
+    const m = await reliefMondial(l.ex, l.zone.geo, TOPOGRAPHIE.droits);
+    return m ? topographieMondiale(l, m) : ferme(TOPOGRAPHIE.analyse, MOTIFS_TERRAIN.relief);
+  }
   const { statistiques: x, couverte, sources } = await mesurer(l, s, "altitude");
   if (!x.cellulesValides) return ferme(TOPOGRAPHIE.analyse, x.cellulesZone ? MOTIFS_TERRAIN.valeur : MOTIFS_TERRAIN.petite);
   const lacunes = manques(s), v = MOTIFS_TERRAIN.valeur;
@@ -96,7 +151,7 @@ export const topographie: Producteur = { ...TOPOGRAPHIE, lire: lireTopographie }
 const PENTES = { analyse: "pentes", methode: { id: "terrain-pente-horn-zone", version: "1" }, droits: ["calcul"] } as const satisfies Declaration;
 const lirePentes = (l: Lecture) => avecMotif(PENTES, async () => {
   const s = await reliefProbant(l.ex, l.zone.geo, PENTES.droits);
-  if (!s) return ferme(PENTES.analyse, MOTIFS_TERRAIN.relief);
+  if (!s) return ferme(PENTES.analyse, await reliefMondial(l.ex, l.zone.geo, PENTES.droits) ? MOTIFS_TERRAIN.mondialPente : MOTIFS_TERRAIN.relief);
   if (!s.pente) return ferme(PENTES.analyse, MOTIFS_TERRAIN.pente);
   const { statistiques: x, couverte, sources } = await mesurer(l, s, "pente");
   if (!x.cellulesValides) return ferme(PENTES.analyse, x.cellulesZone ? MOTIFS_TERRAIN.valeur : MOTIFS_TERRAIN.petite);
@@ -113,7 +168,7 @@ export const pentes: Producteur = { ...PENTES, lire: lirePentes };
 const COURBES = { analyse: "courbes de niveau", methode: { id: "terrain-courbes-zone", version: "1" }, droits: ["tuiles"] } as const satisfies Declaration;
 const lireCourbes = (l: Lecture) => avecMotif(COURBES, async () => {
   const s = await reliefProbant(l.ex, l.zone.geo, COURBES.droits);
-  if (!s) return ferme(COURBES.analyse, MOTIFS_TERRAIN.relief);
+  if (!s) return ferme(COURBES.analyse, await reliefMondial(l.ex, l.zone.geo, COURBES.droits) ? MOTIFS_TERRAIN.mondialCourbes : MOTIFS_TERRAIN.relief);
   const minimale = await equidistanceExigeeVersion(l.ex as unknown as PoolClient, s.id);
   const { rows: [c] } = await l.ex.query<{ equidistance: number; empreinte: string; niveaux: number; basse: number | null; haute: number | null }>(`
     WITH zone AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($2), 4326) AS g),

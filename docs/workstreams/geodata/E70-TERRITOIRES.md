@@ -14,11 +14,14 @@ rubrique non évaluée n'a aucune valeur et dit son motif ; deux lectures succes
 
 ## Constats
 
-1. **Relief non évalué partout, montagne comprise.** Les fiches topographie, courbes et pentes ne lisent que les reliefs du
-   terrain haute résolution publiés (`geodata_terrain_versions`). Une base faite des fiches livrées n'en a aucun : les grilles
-   nationales Copernicus DEM à 0,01° (`copernicus-dem-mar-altitude`, `-pente`) sont publiées comme couches, pas comme relief.
-   Le fond mondial `copernicus-glo30-mondial` s'importe en quarantaine (NoData non déclaré) ; l'hôte de GEDTM30 n'est pas
-   joignable depuis ce conteneur. Écart à trancher par le coordinateur ; rien n'est changé dans ce lot.
+1. **Relief non évalué partout, montagne comprise, dans cette base.** Les fiches topographie, courbes et pentes lisaient
+   seulement le terrain haute résolution publié (`geodata_terrain_versions`) ; une base faite des fiches livrées n'en a aucun
+   (les grilles Copernicus DEM à 0,01° sont des couches, pas un relief). Tranché par le coordinateur et fait au commit
+   suivant : sans relief haute résolution, la topographie lit le terrain mondial déjà servi par Fadi (MNT lu à la demande,
+   GEDTM30 en préproduction), le nomme avec sa source et son pas, et reste « partielle » (« Relief haute résolution » non
+   évalué) ; pentes et courbes restent fermées avec un motif qui le dit ; source muette ou hors couverture : « non évalué ».
+   Ici, aucun terrain mondial n'est publié (GLO-30 en quarantaine, hôte de GEDTM30 non joignable du conteneur) : la recette
+   le constate et exige « partiel » en montagne dès qu'un terrain mondial est publié (à rejouer sur le serveur).
 2. **Population et densité lues sur les huit**, à la commune entière (RGPH 2024), y compris la commune saharienne.
 3. **Occupation du sol lue sur les huit**, part couverte 100 % : à 10 m (tuiles d'origine) pour les zones sous le plafond de
    cellules (Béni Mellal, Sidi Abdelkhaleq, Moulay Bousselham), sur la grille publiée d'environ 1,1 km pour les autres.

@@ -27,6 +27,8 @@ import { ecrireFixture, ficheSynthetique } from "../lib/geodata/terrain/fixtures
 import { pngTransparent } from "../lib/geodata/raster.js";
 import { newId } from "../lib/ids.js";
 import { inscrire } from "../test-helpers/inscription.js";
+import { analysesDeLaZone } from "../lib/geodata/producteurs/index.js";
+import { courbes, MOTIFS_TERRAIN, pentes, topographie } from "../lib/geodata/producteurs/relief.js";
 
 const app = createApp();
 const API = "/geodata/api/terrain";
@@ -227,5 +229,39 @@ describe("TER-09 : fond mondial à la demande", () => {
     expect(p1.body.source.versionId).toBe(local);
     const p2 = await a.get(`${API}/point?lon=8.5&lat=47.5&produit=MNT`);
     expect(p2.body.source.niveau).toBe("mondial");
+  });
+  it("fiches du catalogue : sans relief haute résolution, la topographie lit le terrain mondial et reste partielle", async () => {
+    const id = await mondial();
+    const zone = (o: number, sd: number, e: number, n: number) => {
+      const anneaux = [[[o, sd], [e, sd], [e, n], [o, n], [o, sd]] as [number, number][]];
+      return { id: "z", revision: 1, anneaux, geo: JSON.stringify({ type: "Polygon", coordinates: anneaux }) };
+    };
+    const lire = async (z: ReturnType<typeof zone>) => analysesDeLaZone({ ex: pool, stockage, zone: z }, [topographie, pentes, courbes]);
+    const [t, p, k] = await lire(zone(8.1, 47.1, 8.3, 47.3));
+    const r = (id: string) => t!.rubriques.find((x) => x.id === id)!;
+    // Plan z = 400 + colonne + 2 × ligne : colonnes 12 à 35, lignes 84 à 107 dans la zone.
+    expect(r("altitude-minimale")).toMatchObject({ etat: "évalué", unite: "m" });
+    expect(r("altitude-minimale").valeur).toBeCloseTo(400 + 12 + 2 * 84, 0);
+    expect(r("altitude-maximale").valeur).toBeCloseTo(400 + 35 + 2 * 107, 0);
+    expect(r("part-couverte").valeur).toBeGreaterThan(99);
+    expect(r("pas-du-relief")).toMatchObject({ etat: "évalué", unite: "m" });
+    expect(r("relief-haute-resolution")).toMatchObject({ etat: "non évalué", valeur: null, motif: MOTIFS_TERRAIN.mondial });
+    const evaluees = t!.rubriques.filter((x) => x.etat === "évalué");
+    expect(evaluees.every((x) => x.sources.length === 1 && x.sources[0]!.version === id && /^[0-9a-f]{64}$/.test(x.sources[0]!.empreinte))).toBe(true);
+    expect(t!.methode).toEqual({ id: "terrain-altitude-zone", version: "1" });
+    // Le terrain mondial n'a ni pente ni courbes comptées pour une zone : fiches fermées, avec le motif qui le dit.
+    expect(p!.rubriques.map((x) => x.motif)).toEqual([MOTIFS_TERRAIN.mondialPente]);
+    expect(k!.rubriques.map((x) => x.motif)).toEqual([MOTIFS_TERRAIN.mondialCourbes]);
+    // Dalle absente (océan) : aucune valeur, jamais zéro.
+    const [hors] = await lire(zone(-30.6, 33.4, -30.4, 33.6));
+    expect(hors!.rubriques).toMatchObject([{ etat: "non évalué", valeur: null, motif: MOTIFS_TERRAIN.mondialHors }]);
+    // Source distante en panne, cache vidé : la fiche dit que le terrain mondial n'a pas répondu.
+    origine.etat.mode = "panne";
+    invaliderCaches();
+    rmSync(join(racine, "cache-distant"), { recursive: true, force: true });
+    await arreterService();
+    await demarrerService();
+    const [panne] = await lire(zone(8.5, 47.5, 8.6, 47.6));
+    expect(panne!.rubriques).toMatchObject([{ etat: "non évalué", valeur: null, motif: MOTIFS_TERRAIN.mondialMuet }]);
   });
 });

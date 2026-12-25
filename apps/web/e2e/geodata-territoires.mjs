@@ -143,6 +143,13 @@ try {
     console.log(t.type.padEnd(30), nom.padEnd(36), "lu", n.filter(x => x.etat === "lu").length, "partiel", n.filter(x => x.etat === "partiel").length,
       "non évalué", n.filter(x => x.etat === "non évalué").length, a.ms + " / " + b.ms + " ms");
   }
+  // Terrain mondial publié (MNT lu à la demande) : la montagne a sa topographie, partielle, et la source la nomme.
+  const jeux = await appel("terrain/jeux?produit=MNT");
+  const mondial = jeux.statut === 200 && (jeux.corps.jeux ?? []).some(j => j.niveau === "mondial");
+  const montagne = releve.find(r => r.type === "territoire montagneux").fiches.topographie;
+  if (mondial) assert.equal(montagne.etat, "partiel", "terrain mondial publié : topographie partielle attendue en montagne");
+  else assert.equal(montagne.etat, "non évalué");
+  console.log("terrain mondial publié :", mondial ? "oui" : "non", "; topographie en montagne :", montagne.etat);
   // Les deux bouts du §55 : le territoire riche lit au moins autant de fiches que le pauvre.
   const lues = t => Object.values(releve.find(r => r.type === t).fiches).filter(f => f.etat !== "non évalué").length;
   assert.ok(lues("territoire riche en données") >= lues("territoire pauvre en données"));
