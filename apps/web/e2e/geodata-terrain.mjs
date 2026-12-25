@@ -21,6 +21,7 @@ import { chromium, devices } from "playwright";
 import { cameraGeoData, LIRE_CAMERA } from "./lib-camera-geodata.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendu } from "./lib-attente.mjs";
+import { parametresLus } from "./lib-lecture-position.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/geodata-terrain";
@@ -416,7 +417,7 @@ async function intercepter(ctx) {
       return json(reponse);
     }
     if (p === "/jeux" && attenteCatalogueG14) return json({ jeux: await attenteCatalogueG14 });
-    if (p === "/jeux" && u.searchParams.get("produit") !== "MNS" && retardMNT) await new Promise((r) => setTimeout(r, retardMNT));
+    if (p === "/jeux" && parametresLus(req).get("produit") !== "MNS" && retardMNT) await new Promise((r) => setTimeout(r, retardMNT));
     if (/^\/comparaison\/.*\/tuiles\//.test(p)) return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
     // Deux jeux du même produit : un écart, jamais une hauteur (GWS-421).
     if (/^\/comparaison\/ter-test-a\/ter-test-a2\/point$/.test(p)) return json({ comparable: true, mode: "ecart", lon: 7, lat: 47, depart: 512.3, compare: 511.1, ecart: -1.2 });
@@ -436,9 +437,9 @@ async function intercepter(ctx) {
     }
     if (/^\/exports\/.*\/fichier$/.test(p)) return route.fulfill({ status: 200, contentType: "image/tiff", body: Buffer.from("fichier synthétique") });
     if (p.startsWith("/comparaison/")) return json({ comparable: true, pas: 0.5, bilan: { cellules: 1000, comparees: 450, sousLeSol: 6, max: 16.04 } });
-    if (p === "/jeux") return json({ jeux: u.searchParams.get("produit") === "MNS" ? jeuxMns : modeMondial ? [JEU_M, JEU_L] : [JEU_B, ...(secondeVersion ? [{ ...JEU_V2, ...(referenceSeconde && { referenceVerticale: referenceSeconde }) }] : []), exportAutorise ? { ...JEU_A, droits: { ...JEU_A.droits, telechargement: "autorise" } } : JEU_A] });
+    if (p === "/jeux") return json({ jeux: parametresLus(req).get("produit") === "MNS" ? jeuxMns : modeMondial ? [JEU_M, JEU_L] : [JEU_B, ...(secondeVersion ? [{ ...JEU_V2, ...(referenceSeconde && { referenceVerticale: referenceSeconde }) }] : []), exportAutorise ? { ...JEU_A, droits: { ...JEU_A.droits, telechargement: "autorise" } } : JEU_A] });
     if (modeMondial && p === "/point") {
-      const lon = Number(u.searchParams.get("lon")), lat = Number(u.searchParams.get("lat"));
+      const lu = parametresLus(req), lon = Number(lu.get("lon")), lat = Number(lu.get("lat"));
       // Première réponse « chargement » (lecture distante plus longue que le délai) : l'interface redemande, jamais une valeur.
       if (pointsChargement > 0) { pointsChargement--; return json({ disponible: false, lon, lat, altitude: null, etat: "chargement", motif: "Altitude indisponible (jamais estimée) — Fond mondial synthétique : Lecture de la source distante en cours : réessayer dans un instant." }); }
       return json({ disponible: true, lon, lat, altitude: 221.37, echantillonnage: "bilineaire", source: { ...source("ter-test-mondial", "Fond mondial synthétique", 30.9), niveau: "mondial", acces: "a-la-demande", doi: "10.0000/test.seulement", qualite: { etat: "non-evaluee", rmsez: null, p95: null, n: 0 }, precisionDeclaree: null } });
@@ -446,7 +447,7 @@ async function intercepter(ctx) {
     if (modeMondial && tuilesMondialEnPanne && p.startsWith("/tuiles/ter-test-mondial/")) return route.fulfill({ status: 503, contentType: "application/json", headers: { "Retry-After": "3", "X-Terrain-Etat": "indisponible" }, body: JSON.stringify({ error: "source_distante_indisponible", message: "Source distante en erreur (HTTP 500)." }) });
     if (p === "/point") {
       if (attentePointG14) await attentePointG14;
-      const lon = Number(u.searchParams.get("lon")), lat = Number(u.searchParams.get("lat"));
+      const lu = parametresLus(req), lon = Number(lu.get("lon")), lat = Number(lu.get("lat"));
       if (lon < 6.99 || lon > 7.03 || lat < 46.99 || lat > 47.01) return json({ disponible: false, lon, lat, altitude: null, etat: "hors-couverture", absence: "hors-emprise", motif: "Hors de l'emprise : aucun relief publié ne s'étend jusqu'à ce point. Altitude indisponible, jamais estimée." });
       return json({ disponible: true, lon, lat, altitude: 512.3456, echantillonnage: "bilineaire", source: source("ter-test-a", "Jeu synthétique A", 0.5) });
     }
@@ -587,9 +588,9 @@ await page.screenshot({ path: join(OUT, "02-altitude-point.png") });
   const suivreArret = (r) => { if (motif(new URL(r.url()))) arretees.push(r.url()); };
   page.on("requestfailed", suivreArret);
   const lecture = async (route) => {
-    const u = new URL(route.request().url()), rang = demandes.push(u.href);
+    const lu = parametresLus(route.request()), rang = demandes.push(route.request().url());
     if (rang === 1) await retenue;
-    await route.fulfill({ json: { disponible: true, lon: Number(u.searchParams.get("lon")), lat: Number(u.searchParams.get("lat")), altitude: rang === 1 ? 599.9 : 501.2, echantillonnage: "bilineaire", source: source("ter-test-a", "Jeu synthétique A", 0.5) } }).catch(() => {});
+    await route.fulfill({ json: { disponible: true, lon: Number(lu.get("lon")), lat: Number(lu.get("lat")), altitude: rang === 1 ? 599.9 : 501.2, echantillonnage: "bilineaire", source: source("ter-test-a", "Jeu synthétique A", 0.5) } }).catch(() => {});
   };
   await page.route(motif, lecture);
   const attendreDemandes = async (n) => { for (let i = 0; i < 100 && demandes.length < n; i++) await page.waitForTimeout(50); };

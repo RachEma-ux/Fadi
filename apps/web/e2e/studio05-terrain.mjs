@@ -56,7 +56,7 @@ try {
   await page.route("**/geodata/api/zones", r => r.fulfill({ json: { zones: [zone] } }));
 
   const version = { versionId: "mnt-v1", empreinte: "a".repeat(64) };
-  await page.route("**/geodata/api/terrain/jeux?**", r => r.fulfill({ json: { jeux: [{ ...version, pas: { metres: 10 } }] } }));
+  await page.route("**/geodata/api/terrain/jeux", r => r.fulfill({ json: { jeux: [{ ...version, pas: { metres: 10 } }] } }));
   let refuserProfil = false;
   await page.route("**/geodata/api/terrain/profil", r => {
     assert.equal(r.request().method(), "POST");

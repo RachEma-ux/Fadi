@@ -56,7 +56,7 @@ export const MOTIFS_EXPORT = {
   precisionGlb: "Certaines faces ne peuvent pas être représentées à la précision du format GLB.",
 } as const;
 
-interface RefusCalque { coucheId: string | null; titre: string; motif: string }
+interface RefusCalque { coucheId: string | null; titre: string; titreInterface?: true; motif: string }
 type Verdict =
   | { etat: "indisponible" }
   | { etat: "preuve_alteree" }
@@ -156,7 +156,7 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, requet
   }
   for (const k of cibles) {
     const r = rows.find((x) => x.id === k.coucheId && x.version_id === k.versionId);
-    if (!r) { refus.push({ coucheId: k.coucheId, titre: k.coucheId, motif: "Couche indisponible." }); continue; }
+    if (!r) { refus.push({ coucheId: k.coucheId, titre: "Couche du diagramme", titreInterface: true, motif: "Couche supprimée : retirez-la de la carte avant d'exporter." }); continue; }
     if (k.style.mode === "raster") {
       refus.push({ coucheId: k.coucheId, titre: r.titre, motif: requete.format === "glb" ? MOTIFS_GEOMETRIE.surface : MOTIFS_EXPORT.matriciel });
       continue;

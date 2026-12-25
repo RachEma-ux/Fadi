@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
+import { parametresLus } from "./lib-lecture-position.mjs";
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sortie = resolve(process.env.OUT || "atelier-captures/geodata-source-profil");
@@ -118,7 +119,7 @@ try {
       if (url.pathname === "/geodata/source") return route.fulfill({ contentType: "text/html", body: `<!doctype html><html lang="${lang}"><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0}#app>main{height:100dvh}</style></head><body><div id="app"></div></body></html>` });
       const chemin = url.pathname.slice(slashApi.length);
-      if (chemin === "terrain/jeux") return route.fulfill({ json: { jeux: jeux.filter((j) => j.produit === url.searchParams.get("produit")) } });
+      if (chemin === "terrain/jeux") return route.fulfill({ json: { jeux: jeux.filter((j) => j.produit === parametresLus(req).get("produit")) } });
       if (chemin === "terrain/profil" && req.method() === "POST") {
         const corps = req.postDataJSON(); profils.push(corps);
         if (corps.empreinte !== versionServeur) return route.fulfill({ status: 409, json: { error: "empreinte_divergente", message: "L’empreinte demandée ne correspond pas au dérivé altitude." } });

@@ -2,7 +2,7 @@
  * Terrain du site (cas 4, lot C3, étape 1) : lecture des services de terrain publiés par GeoData, sur la session du compte,
  * sans import du module GeoData (adresses écrites en toutes lettres) et sans rien y modifier.
  * - `POST /geodata/api/terrain/profil` : un profil par rang de la grille (points WGS 84, altitude ou `null`, source) ;
- * - `GET /geodata/api/terrain/point` : altitude au point pointé hors du terrain chargé.
+ * - `POST /geodata/api/terrain/point` : altitude au point pointé hors du terrain chargé (la position ne part pas dans l'adresse).
  */
 import type { PointTerrainLu, ProduitTerrainSite, SourceTerrainLue } from "@parcours/sandbox-planche-model";
 
@@ -83,9 +83,8 @@ export async function lireProfil(controleProfil: ControleProfil, ligne: readonly
 export async function lireRangs(controleProfil: ControleProfil, lignes: readonly (readonly (readonly [number, number])[])[], pas: number, produit: ProduitTerrainSite, progression?: (n: number) => void, versionAffichee?: string): Promise<{ readonly rangs: (readonly PointTerrainLu[])[]; readonly sources: readonly SourceTerrainLue[] }> {
   const coins = lignes.flat();
   const x = coins.map(p => p[0]), y = coins.map(p => p[1]);
-  const zone = new URLSearchParams({ produit, ouest: String(Math.min(...x)), est: String(Math.max(...x)),
-    sud: String(Math.min(...y)), nord: String(Math.max(...y)) });
-  const { jeux } = await appel(`${ADRESSE_TERRAIN_GEODATA}/jeux?${zone}`, { cache: "no-store" }) as {
+  const zone = { produit, ouest: Math.min(...x), est: Math.max(...x), sud: Math.min(...y), nord: Math.max(...y) };
+  const { jeux } = await appel(`${ADRESSE_TERRAIN_GEODATA}/jeux`, { method: "POST", cache: "no-store", body: JSON.stringify(zone) }) as {
     jeux: { versionId: string; empreinte?: string | null; pas: { metres: number } }[] };
   const jeu = jeux.filter(j => j.empreinte && (!versionAffichee || j.versionId === versionAffichee)).sort((a,b) => a.pas.metres-b.pas.metres || a.versionId.localeCompare(b.versionId))[0];
   const version = jeu ? controleProfil.versionDuProfil(jeu) : null;
@@ -114,7 +113,7 @@ export async function lireRangs(controleProfil: ControleProfil, lignes: readonly
 
 /** Altitude de GeoData au point (WGS 84), avec sa source ; `altitude: null` hors couverture (jamais estimée). */
 export async function lireAltitudeGeoData(lon: number, lat: number, produit: ProduitTerrainSite): Promise<{ readonly altitude: number | null; readonly source: SourceTerrainLue | null; readonly motif: string | null }> {
-  const r = (await appel(`${ADRESSE_TERRAIN_GEODATA}/point?lon=${encodeURIComponent(String(lon))}&lat=${encodeURIComponent(String(lat))}&produit=${produit}`)) as Record<string, unknown>;
+  const r = (await appel(`${ADRESSE_TERRAIN_GEODATA}/point`, { method: "POST", cache: "no-store", body: JSON.stringify({ lon, lat, produit }) })) as Record<string, unknown>;
   const s = r["source"];
   return { altitude: nombre(r["altitude"]), source: typeof s === "object" && s !== null && typeof (s as { versionId?: unknown }).versionId === "string" ? (s as SourceTerrainLue) : null, motif: typeof r["motif"] === "string" ? r["motif"] : null };
 }

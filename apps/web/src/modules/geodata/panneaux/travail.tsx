@@ -547,7 +547,7 @@ export function Export(p: { composition: Composition; zone: ZoneRecue | null; co
       {resultat?.etat === "refuse" && (
         <div role="alert" className="gd-alerte" data-gd-export-refuse>
           <p className="gd-case"><IconeTabler nom="alert-triangle" />Export refusé :</p>
-          <ul>{resultat.refus.map((r, i) => <li key={i}><span translate="no">{r.titre}</span>{` — ${r.motif}`}</li>)}</ul>
+          <ul>{resultat.refus.map((r, i) => <li key={i}><span translate={r.titreInterface ? undefined : "no"}>{r.titre}</span>{" — "}<span>{r.motif}</span></li>)}</ul>
           <p>Retirez ou masquez la couche concernée (nouvelle révision de la carte), puis relancez l'export.</p>
         </div>
       )}

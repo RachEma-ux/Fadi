@@ -15,6 +15,7 @@ import { LIMITES_FOND_MONDIAL, lireDemandeSurface, motifEchecExport, PRODUITS_TE
 import { lireVisibilite } from "../../lib/geodata/visibilite.js";
 import { pool } from "../../db/client.js";
 import { capacites, erreur, espacePersonnel, journal, porteEncore, rolesDe } from "../../lib/geodata/acces.js";
+import { lectureAPosition, parametresLecture } from "../../lib/geodata/nombre-demande.js";
 import { capacitesPrixDe } from "../../lib/geodata/prix/droits.js";
 import { resoudreK1 } from "../../lib/geodata/terrain/raccord-k1.js";
 import { resoudreContoursK1 } from "../../lib/geodata/terrain/contours-k1.js";
@@ -75,9 +76,10 @@ const tuile = (req: Request) => {
 };
 
 /** Catalogue : versions publiées consultables qui recoupent l'emprise, avec couverture exacte, qualité, pas, datum. */
-terrainRouter.get("/terrain/jeux", service(async (req, res) => {
-  const produit = req.query["produit"] === undefined ? undefined : produitDe(req.query["produit"]);
-  const e = ["ouest", "sud", "est", "nord"].map((k) => (req.query[k] === undefined ? null : nombre(req.query[k], k, -180, 180)));
+lectureAPosition(terrainRouter, "/terrain/jeux", service(async (req, res) => {
+  const p = parametresLecture(req);
+  const produit = p["produit"] === undefined ? undefined : produitDe(p["produit"]);
+  const e = ["ouest", "sud", "est", "nord"].map((k) => (p[k] === undefined ? null : nombre(p[k], k, -180, 180)));
   const sources = await sourcesPubliees(pool, produit);
   const filtrees = e.every((v) => v !== null) ? sources.filter((s) => s.emprise[0] <= e[2]! && s.emprise[2] >= e[0]! && s.emprise[1] <= e[3]! && s.emprise[3] >= e[1]!) : sources;
   const couvertures = new Map((await pool.query<{ id: string; g: string }>("SELECT terrain_version_id AS id, ST_AsGeoJSON(geom, 7) AS g FROM geodata_terrain_couvertures WHERE terrain_version_id = ANY($1)", [filtrees.map((s) => s.id)])).rows.map((r) => [r.id, JSON.parse(r.g)]));
@@ -160,10 +162,10 @@ terrainRouter.get("/terrain/plage", service(async (req, res) => {
   res.json({ versionId: s.id, plage: await plageEmprise(pool, s.distant ? stockageSiConfigure() : stockage(), s, e), portee: "vue", lecture: "aperçu de la grille numérique, couleur seulement" });
 }));
 
-terrainRouter.get("/terrain/point", service(async (req, res) => {
-  const lon = nombre(req.query["lon"], "lon", -180, 180), lat = nombre(req.query["lat"], "lat", -90, 90);
+lectureAPosition(terrainRouter, "/terrain/point", service(async (req, res) => {
+  const p = parametresLecture(req), lon = nombre(p["lon"], "lon", -180, 180), lat = nombre(p["lat"], "lat", -90, 90);
   res.setHeader("Cache-Control", "private, no-store");
-  res.json(await altitudePoint(pool, stockageSiConfigure(), lon, lat, produitDe(req.query["produit"])));
+  res.json(await altitudePoint(pool, stockageSiConfigure(), lon, lat, produitDe(p["produit"])));
 }));
 
 /** Visibilité bornée par compte : chaque appel relit les pièces du relief et refait le calcul. */
@@ -310,9 +312,9 @@ terrainRouter.get("/terrain/comparaison/:mnt/:mns", calculsComparaison, service(
   const p = await paireTerrain(pool, String(req.params["mnt"]), String(req.params["mns"]), "calcul");
   res.json(await comparerZone(pool, stockageSiConfigure(), p, empriseDe(req)));
 }));
-terrainRouter.get("/terrain/comparaison/:mnt/:mns/point", calculsComparaison, service(async (req, res) => {
+lectureAPosition(terrainRouter, "/terrain/comparaison/:mnt/:mns/point", calculsComparaison, service(async (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
-  const lon = nombre(req.query["lon"], "lon", -180, 180), lat = nombre(req.query["lat"], "lat", -90, 90);
+  const lue = parametresLecture(req), lon = nombre(lue["lon"], "lon", -180, 180), lat = nombre(lue["lat"], "lat", -90, 90);
   const p = await paireTerrain(pool, String(req.params["mnt"]), String(req.params["mns"]), "calcul");
   res.json(await comparerPoint(pool, stockageSiConfigure(), p, lon, lat));
 }));

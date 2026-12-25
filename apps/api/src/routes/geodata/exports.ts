@@ -54,7 +54,8 @@ ${ana}
 }
 
 interface Paire { readonly coucheId: string; readonly versionId: string; readonly titre?: string }
-type Refus = { coucheId: string | null; titre: string; motif: string };
+/** `titreInterface` : le titre est un texte de Fadi (traduit), pas le nom d'une couche. */
+type Refus = { coucheId: string | null; titre: string; titreInterface?: true; motif: string };
 
 /** Fond d'un export : `null` s'il est exportable, sinon son refus (T11-4, D-GD-15). */
 async function fondPourExport(idFond: string) {
@@ -83,10 +84,19 @@ async function deciderExport(espaceId: string, userId: string, paires: readonly 
       WHERE c.id = ANY($2)`, [espaceId, [...new Set(paires.map((p) => p.coucheId))]]);
   // Même règle que `/prix/export` (choix documenté dans docs/geodata/README.md).
   const peutExporterPrix = lignes.some((l) => l["source_prix"]) ? capacitesPrixDe(await rolesDe(userId)).has("prix-exporter") : true;
-  for (const { coucheId, versionId, titre: prefixe } of paires) {
+  for (const [i, { coucheId, versionId, titre: prefixe }] of paires.entries()) {
     const l = lignes.find((x) => x["couche_id"] === coucheId && x["version_id"] === versionId);
-    const titre = [prefixe, (l?.["couche_titre"] as string) ?? coucheId].filter(Boolean).join(" : ");
-    if (!l || !l["consultable"]) { refus.push({ coucheId, titre, motif: "Couche indisponible (retirée ou inaccessible) : retirez-la de la carte avant d'exporter." }); continue; }
+    if (!l?.["consultable"]) {
+      // Ni identifiant interne ni titre d'une couche fermée au compte : l'état, et son rang tel que le panneau des couches
+      // le montre (la dernière de la composition en haut).
+      const existe = lignes.some((x) => x["couche_id"] === coucheId);
+      refus.push({ coucheId, titreInterface: true, ...(prefixe
+        ? { titre: prefixe, motif: existe ? "Couche de l'analyse non accessible : retirez cette analyse avant d'exporter." : "Couche de l'analyse supprimée : retirez cette analyse avant d'exporter." }
+        : { titre: `Couche visible n° ${paires.length - i} en partant du haut`,
+            motif: existe ? "Couche non accessible : retirez-la de la carte avant d'exporter." : "Couche supprimée : retirez-la de la carte avant d'exporter." }) });
+      continue;
+    }
+    const titre = [prefixe, l["couche_titre"] as string].filter(Boolean).join(" : ");
     if (l["source_prix"] && !peutExporterPrix) { refus.push({ coucheId, titre, motif: "Couche de prix immobiliers : export réservé aux rôles GeoData autorisés à exporter les prix." }); continue; }
     const d = verifierUsage(lireDroits(l["droits"]), "export");
     if (!d.ok) refus.push({ coucheId, titre, motif: d.motif });
@@ -129,8 +139,7 @@ exportsRouter.post("/exports", async (req, res) => {
   const analyses = ids.length ? await requete<Record<string, unknown> & { id: string; couche_id: string; version_id: string }>(
     `SELECT id, couche_id, version_id, methode, version_methode, zone_revision, resultat, cree_le FROM geodata_analyses WHERE espace_id = $1 AND id = ANY($2)`, [espaceId, ids]) : [];
   const analysesJointes = analyses.map((a) => ({ id: a.id, coucheId: a.couche_id, versionId: a.version_id }));
-  const refusAnalyses = (await deciderExport(espaceId, req.user!.id, analysesJointes.map((a) => ({ ...a, titre: "Analyse jointe" })))).refus
-    .map((r) => r.motif.startsWith("Couche indisponible") ? { ...r, motif: "Couche de l'analyse indisponible (retirée ou inaccessible) : retirez cette analyse avant d'exporter." } : r);
+  const refusAnalyses = (await deciderExport(espaceId, req.user!.id, analysesJointes.map((a) => ({ ...a, titre: "Analyse jointe" })))).refus;
   const refus: Refus[] = [...(refusFond ? [refusFond] : []), ...couches.refus, ...refusAnalyses];
   const id = newId("gdexp");
   let svg: string | null = null;

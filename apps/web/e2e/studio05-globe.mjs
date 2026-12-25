@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
+import { parametresLus } from "./lib-lecture-position.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "";
@@ -64,7 +65,8 @@ async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false, ac
   page.on("request", r => {
     if (r.resourceType() !== "fetch" && r.resourceType() !== "xhr") return;
     const chemin = new URL(r.url()).pathname;
-    (r.method() === "GET" ? lectures : ecritures).push(chemin);
+    // Une lecture à une position part en POST, pour que la position ne soit pas dans l’adresse.
+    (r.method() === "GET" || /\/territoires\/\w+\/point$/.test(chemin) ? lectures : ecritures).push(chemin);
   });
   const servir = (chemin, json, status = 200) => page.route(u => u.pathname === chemin, r => r.fulfill({ status, json }));
   await servir("/auth/me", { id: "essai-globe", email: "studio@example.invalid", displayName: "Studio", emailVerified: true });
@@ -76,7 +78,7 @@ async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false, ac
   // Contours fictifs : le centre du globe est dans l'emprise d'une unité, ou nulle part.
   });
   for (const code of ["XX", "YY"]) await page.route(u => u.pathname === `/geodata/api/territoires/${code}/point`, r => {
-    const q = new URL(r.request().url()).searchParams, lon = Number(q.get("lon")), lat = Number(q.get("lat"));
+    const q = parametresLus(r.request()), lon = Number(q.get("lon")), lat = Number(q.get("lat"));
     return r.fulfill({ json: { unites: code === "XX" ? unites.filter(({ emprise: [o, b, e, h] }) => lon >= o && lon <= e && lat >= b && lat <= h) : [] } });
   });
   await servir("/geodata/api/territoires/XX/unites", { unites });

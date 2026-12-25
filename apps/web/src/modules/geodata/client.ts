@@ -54,6 +54,8 @@ export async function appelerFichier(chemin: string): Promise<Blob> {
   return r.blob();
 }
 const envoyer = <T,>(chemin: string, methode: string, corps?: unknown) => appeler<T>(chemin, { method: methode, ...(corps === undefined ? {} : { body: JSON.stringify(corps) }) });
+/** Lecture à une position : elle part dans le corps, jamais dans l'adresse (journaux d'accès). */
+const lireAPosition = <T,>(chemin: string, corps: unknown, signal?: AbortSignal) => appeler<T>(chemin, { method: "POST", body: JSON.stringify(corps), ...(signal ? { signal } : {}) });
 /** Création : `cle` identifie la demande ; la même demande renvoyée rend l'objet déjà créé au lieu d'un second. */
 const creer = <T,>(chemin: string, corps: unknown, cle: string) => appeler<T>(chemin, { method: "POST", body: JSON.stringify(corps), headers: { "Idempotency-Key": cle } });
 
@@ -209,7 +211,7 @@ export interface DemandeContour {
 export type VerdictContour = ExportRecu & {
   planSvg: { contenu: string; nomFichier: string; mediaType: string } | null;
 };
-export interface ExportRecu { id: string; carteId: string; etat: "autorise" | "refuse"; carteRevision: number; refus: { coucheId: string | null; titre: string; motif: string }[]; attributions: string[]; sources: { titre: string; version: string; licence: string; attribution: string; periode: string | null }[]; fiche: string | null; expireLe: string }
+export interface ExportRecu { id: string; carteId: string; etat: "autorise" | "refuse"; carteRevision: number; refus: { coucheId: string | null; titre: string; titreInterface?: true; motif: string }[]; attributions: string[]; sources: { titre: string; version: string; licence: string; attribution: string; periode: string | null }[]; fiche: string | null; expireLe: string }
 
 export interface CategorieRecue { readonly id: string; readonly libelle: string; readonly ordre: number; readonly themes: readonly string[] }
 export interface RangementRecu { readonly categories: readonly CategorieRecue[]; readonly affectations: Readonly<Record<string, string>>; readonly modifiable: boolean }
@@ -484,7 +486,7 @@ export const api = {
   },
   /** Découpage territorial en base (lot H, D-GD-28) : pays chargés, unités d'un niveau, une unité. */
   contoursPays: () => appeler<{ pays: { code: string; geometrie: unknown; attributions: string[]; centre: [number, number] }[] }>("/territoires/contours-pays"),
-  paysAuPoint: (lon: number, lat: number) => appeler<{ pays: string | null }>(`/territoires/point?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}`),
+  paysAuPoint: (lon: number, lat: number) => envoyer<{ pays: string | null }>("/territoires/point", "POST", { lon, lat }),
   territoires: () => appeler<{ pays: PaysTerritorial[] }>("/territoires"),
   /** Niveaux et liens parent → enfant du découpage en base (D-GD-42) : aucune hiérarchie n'est écrite dans l'interface. */
   decoupage: (pays: string) => appeler<DecoupageRecu>(`/territoires/${encodeURIComponent(pays)}/decoupage`),
@@ -492,13 +494,13 @@ export const api = {
   uniteTerritoriale: (pays: string, code: string, rang?: number) => appeler<UniteTerritorialeRecue>(`/territoires/${encodeURIComponent(pays)}/unites/${encodeURIComponent(code)}${rang ? `?rang=${rang}` : ""}`),
   /** Unité retrouvée par la version de la couche d'une entité : le pays est celui de cette version, jamais le pays affiché. */
   /** Unités du pays courant contenant un point, de la plus élémentaire à la plus globale (clics sur carte vierge, D-GD-34). */
-  unitesAuPoint: (pays: string, lon: number, lat: number, signal?: AbortSignal) => appeler<{ unites: UniteAuPoint[] }>(`/territoires/${encodeURIComponent(pays)}/point?lon=${encodeURIComponent(lon.toFixed(6))}&lat=${encodeURIComponent(lat.toFixed(6))}`, signal ? { signal } : {}),
+  unitesAuPoint: (pays: string, lon: number, lat: number, signal?: AbortSignal) => lireAPosition<{ unites: UniteAuPoint[] }>(`/territoires/${encodeURIComponent(pays)}/point`, { lon: lon.toFixed(6), lat: lat.toFixed(6) }, signal),
   uniteTerritorialeDeVersion: (versionId: string, code: string, rang?: number) => appeler<UniteTerritorialeRecue>(`/territoires/version/${encodeURIComponent(versionId)}/unites/${encodeURIComponent(code)}${rang ? `?rang=${rang}` : ""}`),
   // Usage déclaré : les fonds dont l'adresse porte un jeton navigateur ne sont rendus qu'avec lui (revue de A, P1).
   espace: () => appeler<EspaceRecu>("/espace?usage=fond"),
   /** Population (PLA-130) : jeux publiés avec leur source, ou refusés avec leur motif. */
   population: () => appeler<JeuxPopulationRecus>("/demographie"),
-  populationAuPoint: (lon: number, lat: number) => appeler<PointPopulationRecu>(`/demographie/point?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}`),
+  populationAuPoint: (lon: number, lat: number) => lireAPosition<PointPopulationRecu>("/demographie/point", { lon, lat }),
   populationParNom: (nom: string) => appeler<RecherchePopulationRecue>(`/demographie/unites?q=${encodeURIComponent(nom)}`),
   tableauDeBord: (pays: string | null) => appeler<TableauDeBordRecu>(`/tableau-de-bord${pays ? `?pays=${encodeURIComponent(pays)}` : ""}`),
   concepts: (pays: string | null, langue: "fr" | "ar") => appeler<ConceptsRecus>(`/tableau-de-bord/concepts?langue=${langue}${pays ? `&pays=${encodeURIComponent(pays)}` : ""}`),
@@ -544,10 +546,8 @@ export const api = {
   fiche: (coucheId: string, code: string, signal?: AbortSignal) => appeler<FicheRecue>(`/couches/${encodeURIComponent(coucheId)}/objets/${encodeURIComponent(code)}`, { cache: "no-store", ...(signal ? { signal } : {}) }),
   /** Proximité d'un point libre (P12, analyse de site) : la coordonnée n'est jamais journalisée par le serveur. */
   proximitePoint: (lon: number, lat: number, rayon: number, couches: readonly string[], signal?: AbortSignal) =>
-    appeler<{ rayon: number; couches: ProximiteCouche[] }>(`/proximite?${new URLSearchParams({ lon: lon.toFixed(6), lat: lat.toFixed(6), rayon: String(rayon), couches: couches.join(",") })}`, signal ? { signal } : {}),
-  /** États de versions (P12) : publiée, retirée (motif) ou inconnue. */
-  etatsVersions: (ids: readonly string[]) => appeler<{ versions: ({ id: string; etat: "publiee"; versionPlusRecente: string | null } | { id: string; etat: "retiree"; motifRetrait: string } | { id: string; etat: "inconnue" })[] }>(`/versions/etats?ids=${ids.map(encodeURIComponent).join(",")}`),
-  valeurRaster: (coucheId: string, lon: number, lat: number, signal?: AbortSignal) => appeler<ValeurRasterRecue>(`/raster/${encodeURIComponent(coucheId)}/valeur?lon=${lon}&lat=${lat}`, signal ? { signal } : {}),
+    lireAPosition<{ rayon: number; couches: ProximiteCouche[] }>("/proximite", { lon: lon.toFixed(6), lat: lat.toFixed(6), rayon, couches: couches.join(",") }, signal),
+  valeurRaster: (coucheId: string, lon: number, lat: number, signal?: AbortSignal) => lireAPosition<ValeurRasterRecue>(`/raster/${encodeURIComponent(coucheId)}/valeur`, { lon, lat }, signal),
   categories: (coucheId: string) => appeler<{ categories: { code: string; nom: string | null; rang: number }[] }>(`/couches/${encodeURIComponent(coucheId)}/categories`),
   // Catégories du catalogue (D-GD-14) : lecture pour tous, gestion réservée au gestionnaire de données.
   rangement: () => appeler<RangementRecu>("/categories"),
@@ -626,10 +626,10 @@ export const api = {
     appeler<ComparaisonPrixRecue>(`/prix/comparaison?${new URLSearchParams({ code, type, transaction })}`, signal ? { signal } : {}),
   // Terrain haute résolution (TER-05) : catalogue par emprise, altitude au point, profil, statistiques (portée de légende).
   terrainJeux: (produit: ProduitTerrain, emprise: readonly [number, number, number, number] | null, signal?: AbortSignal) =>
-    appeler<{ jeux: JeuTerrainRecu[] }>(`/terrain/jeux?${new URLSearchParams({ produit, ...(emprise ? { ouest: emprise[0].toFixed(6), sud: emprise[1].toFixed(6), est: emprise[2].toFixed(6), nord: emprise[3].toFixed(6) } : {}) })}`, signal ? { signal } : {}),
-  /** B3 : la position part dans le corps, jamais dans l'adresse (journaux d'accès). */
-  contextePoint: (lon: number, lat: number, signal?: AbortSignal) => appeler<ContextePoint>("/contexte-point", { method: "POST", body: JSON.stringify({ lon: Number(lon.toFixed(6)), lat: Number(lat.toFixed(6)) }), ...(signal ? { signal } : {}) }),
-  terrainPoint: (lon: number, lat: number, produit: ProduitTerrain, signal?: AbortSignal) => appeler<AltitudeRecue>(`/terrain/point?${new URLSearchParams({ lon: lon.toFixed(7), lat: lat.toFixed(7), produit })}`, signal ? { signal } : {}),
+    lireAPosition<{ jeux: JeuTerrainRecu[] }>("/terrain/jeux", { produit, ...(emprise ? { ouest: emprise[0].toFixed(6), sud: emprise[1].toFixed(6), est: emprise[2].toFixed(6), nord: emprise[3].toFixed(6) } : {}) }, signal),
+  /** B3 : la position part dans le corps, jamais dans l'adresse (journaux d'accès). Vaut pour toute lecture à un point. */
+  contextePoint: (lon: number, lat: number, signal?: AbortSignal) => lireAPosition<ContextePoint>("/contexte-point", { lon: Number(lon.toFixed(6)), lat: Number(lat.toFixed(6)) }, signal),
+  terrainPoint: (lon: number, lat: number, produit: ProduitTerrain, signal?: AbortSignal) => lireAPosition<AltitudeRecue>("/terrain/point", { lon: lon.toFixed(7), lat: lat.toFixed(7), produit }, signal),
   terrainVisibilite: (reference: { lon: number; lat: number; versionId: string }, signal: AbortSignal) =>
     appeler<ReponseVisibilite>("/terrain/visibilite", { method: "POST", signal, body: JSON.stringify(reference) }),
   /** Profil d'une version imposée avec son empreinte : le reçu doit les confirmer. */
@@ -654,7 +654,7 @@ export const api = {
   },
   documentK1: (parametres: unknown) => envoyer<{ contrat: unknown }>("/terrain/k1", "POST", parametres),
   /** Plage d'altitude de la vue (légende adaptée à la vue, couleur seulement, lue sur un aperçu). */
-  terrainHauteur: (mnt: string, mns: string, lon: number, lat: number, signal?: AbortSignal) => appeler<HauteurRecue>(`/terrain/comparaison/${encodeURIComponent(mnt)}/${encodeURIComponent(mns)}/point?${new URLSearchParams({ lon: lon.toFixed(7), lat: lat.toFixed(7) })}`, signal ? { signal } : {}),
+  terrainHauteur: (mnt: string, mns: string, lon: number, lat: number, signal?: AbortSignal) => lireAPosition<HauteurRecue>(`/terrain/comparaison/${encodeURIComponent(mnt)}/${encodeURIComponent(mns)}/point`, { lon: lon.toFixed(7), lat: lat.toFixed(7) }, signal),
   terrainHauteurs: (mnt: string, mns: string, e: readonly [number, number, number, number], signal?: AbortSignal) =>
     appeler<BilanHauteursRecu>(`/terrain/comparaison/${encodeURIComponent(mnt)}/${encodeURIComponent(mns)}?${new URLSearchParams({ ouest: e[0].toFixed(7), sud: e[1].toFixed(7), est: e[2].toFixed(7), nord: e[3].toFixed(7) })}`, signal ? { signal } : {}),
   terrainExports: () => appeler<{ exports: ExportTerrainRecu[] }>("/terrain/exports"),
@@ -827,7 +827,7 @@ export const apiChamps = {
   champ: (id: string, revision?: string) => appeler<ChampRecu>(`/champs/${encodeURIComponent(id)}${revision ? `?revision=${encodeURIComponent(revision)}` : ""}`),
   /** x, y dans le repère de la couche (aucune conversion implicite). */
   echantillon: (id: string, revision: string, x: number, y: number, instant: string) =>
-    appeler<EchantillonRecu>(`/champs/${encodeURIComponent(id)}/echantillon?${new URLSearchParams({ revision, x: String(x), y: String(y), instant })}`),
+    envoyer<EchantillonRecu>(`/champs/${encodeURIComponent(id)}/echantillon`, "POST", { revision, x, y, instant }),
   recits: () => appeler<{ recits: ResumeRecitRecu[] }>("/recits"),
   recit: (id: string) => appeler<RecitRecu>(`/recits/${encodeURIComponent(id)}`),
 };
@@ -847,7 +847,8 @@ export const apiMesRecits = {
 };
 
 /** GDE-L05 : verdict d'export d'une révision enregistrée de diagramme (SVG, PDF, DXF). */
-export interface RefusExportDiagramme { coucheId: string | null; titre: string; motif: string }
+/** `titreInterface` : le titre est un texte de Fadi (traduit), pas le nom d'une couche. */
+export interface RefusExportDiagramme { coucheId: string | null; titre: string; titreInterface?: true; motif: string }
 export interface ExportDiagrammeRecu {
   id: string; etat: "autorise" | "refuse"; format: FormatExportDiagramme; calque: string | null; diagrammeId: string; revision: number;
   refus: RefusExportDiagramme[]; attributions: string[];

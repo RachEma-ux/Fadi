@@ -5,6 +5,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { REVISIONS_PAR_RECIT } from "@parcours/geodata-model";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../app.js";
@@ -301,6 +302,44 @@ describe("GWS-521 — récits enregistrés par compte (migration 0181)", () => {
     await a.put(`${MES}/${un.body.recit.id}`).send({ ...corps({ titre: "Récit repris" }), revisionAttendue: 1 });
     const reprise = await envoyer();
     expect([reprise.status, reprise.body.revision]).toEqual([200, 2]);
+  });
+
+  it("la même clé avec un autre contenu est dite (409), jamais répondue par le récit déjà créé, même révisé depuis", async () => {
+    await servir("r1");
+    const a = await compte();
+    const creer = (o: Record<string, unknown> = {}) => a.post(MES).set("Idempotency-Key", "demande-0001").send(corps(o));
+    const { recit } = (await creer()).body;
+    expect((await creer({ titre: "Autre" })).body).toMatchObject({ error: "request_conflict" });
+    await a.put(`${MES}/${recit.id}`).send({ ...corps({ titre: "Suite" }), revisionAttendue: 1 });
+    await servir("r2");
+    expect((await creer()).body).toMatchObject({ revision: 2, recit: { id: recit.id, titre: "Suite" } });
+    expect((await creer({ titre: "Suite" })).status).toBe(409);
+    expect((await a.get(MES)).body.recits).toHaveLength(1);
+  });
+
+  it("un enregistrement renvoyé après une réponse perdue rend la révision déjà faite", async () => {
+    await servir("r1");
+    const a = await compte();
+    const url = `${MES}/${(await a.post(MES).send(corps())).body.recit.id}`;
+    const reviser = () => a.put(url).send({ ...corps({ titre: "Suite" }), revisionAttendue: 1 });
+    expect((await reviser()).body.revision).toBe(2);
+    const renvoi = await reviser();
+    expect([renvoi.status, renvoi.body.revision]).toEqual([200, 2]);
+  });
+
+  it("taille totale bornée ; révisions bornées : la première et les plus récentes restent", async () => {
+    await servir("r1");
+    const a = await compte();
+    const long = (n: number) => corps({ etapes: Array.from({ length: 100 }, (_, i) => etape({ id: `e${i}`, texte: "a".repeat(n) })) });
+    const trop = await a.post(MES).send(long(2000));
+    expect(trop.body).toMatchObject({ error: "invalid_input", champs: ["etapes"], message: expect.stringContaining("200 ko au plus") });
+    expect((await a.post(MES).send(long(1800))).status).toBe(201);
+    const url = `${MES}/${(await a.post(MES).send(corps())).body.recit.id}`;
+    for (let r = 1; r < REVISIONS_PAR_RECIT + 2; r++) expect((await a.put(url).send({ ...corps({ titre: `Titre ${r}` }), revisionAttendue: r })).body.revision).toBe(r + 1);
+    const { rows } = await pool.query("SELECT revision FROM geodata_recits_compte_revisions WHERE recit_id = $1 ORDER BY revision", [url.slice(MES.length + 1)]);
+    expect(rows.map((l) => l.revision)).toEqual([1, ...Array.from({ length: REVISIONS_PAR_RECIT - 1 }, (_, i) => i + 4)]);
+    expect((await a.get(`${url}?revision=2`)).status).toBe(404);
+    expect((await a.get(`${url}?revision=1`)).body.recit.titre).toBe("Mon récit");
   });
 
   it("refuse ce qui n'est pas servi ; une révision déjà citée puis remplacée est gardée et signalée, jamais corrigée", async () => {

@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
+import { parametresLus } from "./lib-lecture-position.mjs";
 
 const ici = dirname(fileURLToPath(import.meta.url));
 const sortie = resolve(process.env.OUT || "atelier-captures/geodata-source-relief");
@@ -95,7 +96,7 @@ async function ouvrir(navigateur, langue, largeur, { sansGpu = false, relief = o
     if (url.origin === origine && url.pathname === "/") return route.fulfill({ contentType: "text/html", body: `<!doctype html><html lang="${langue}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="app"></div></html>` });
     if (url.origin === origine && url.pathname.startsWith(api)) {
       const cle = url.pathname.slice(api.length) + url.search;
-      if (cle.startsWith("terrain/jeux?")) return route.fulfill({ json: { jeux: relief.etat === "ouvert" && url.searchParams.get("produit") === "MNT" ? [jeu] : [] } });
+      if (cle === "terrain/jeux") return route.fulfill({ json: { jeux: relief.etat === "ouvert" && parametresLus(r).get("produit") === "MNT" ? [jeu] : [] } });
       const terrain = /^terrain\/(surface|contexte|profil)$/.exec(cle)?.[1];
       if (terrain && r.method() === "POST") {
         const corps = r.postDataJSON(); appels[terrain].push(corps);

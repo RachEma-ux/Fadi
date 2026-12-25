@@ -1,14 +1,15 @@
 /**
  * Récits enregistrés par compte (GWS-521, SU-6b #687), sous `/geodata/api/mes-recits`. Un récit appartient à l'espace de
  * l'identité vérifiée : pour un autre compte il est introuvable, son existence n'est jamais dite. Chaque enregistrement
- * ajoute une révision figée ; la révision attendue est obligatoire pour modifier (409 si périmée).
+ * ajoute une révision figée ; la révision attendue est obligatoire pour modifier (409 si périmée). La première révision et
+ * les plus récentes sont gardées (`REVISIONS_PAR_RECIT`) ; les autres partent avec l'enregistrement qui les dépasse.
  *
  * Un récit ne porte aucune valeur : ses étapes citent des couches de champ par identifiant et révision. Une couche
  * nouvellement citée doit être servie maintenant ; une référence déjà enregistrée et devenue périmée est gardée et
  * signalée à la lecture, jamais corrigée. Le journal ne garde ni titre, ni texte, ni vue.
  */
 import { Router, type Request } from "express";
-import { evaluerRecit, type CoucheChamp, type RecitAnalytique } from "@parcours/geodata-model";
+import { evaluerRecit, octetsRecit, RECIT_OCTETS_MAX, REVISIONS_PAR_RECIT, type CoucheChamp, type RecitAnalytique } from "@parcours/geodata-model";
 import type { PoolClient } from "pg";
 import { demandeReprise, erreur, espacePersonnel, introuvable, journal, requete, transaction } from "../../lib/geodata/acces.js";
 import { empreinteContenu, lireRecit } from "../../lib/geodata/champs.js";
@@ -45,6 +46,7 @@ function lireCorps(corps: unknown, id: string, revision: number, champs: readonl
   if (!r.ok) return { ok: false, champ: r.champ, message: `Récit invalide : ${r.detail}.` };
   // PostgreSQL n'enregistre pas le caractère nul : refusé ici plutôt qu'en erreur de la base.
   if ([r.valeur.titre, ...r.valeur.etapes.flatMap((e) => [e.id, e.titre, e.texte])].some((x) => x.includes("\0"))) return { ok: false, champ: "titre", message: "Le récit contient un caractère qui ne peut pas être enregistré." };
+  if (octetsRecit(r.valeur) > RECIT_OCTETS_MAX) return { ok: false, champ: "etapes", message: `Récit trop long : ${RECIT_OCTETS_MAX / 1000} ko au plus en tout. Raccourcissez des textes ou faites-en deux récits.` };
   const deja = new Set(precedent?.etapes.flatMap((e) => e.references.map(cleReference)) ?? []);
   const servies = new Set(champs.map((c) => cleReference({ sorte: "champ", id: c.id, revision: c.revision })));
   const evaluation = evaluer(r.valeur, champs);
@@ -87,8 +89,6 @@ recitsCompteRouter.post("/mes-recits", async (req, res) => {
   const demande = entete && CLE_DEMANDE.test(entete) ? entete : null;
   const champs = await couchesCourantes();
   const id = newUuidV7();
-  const lu = lireCorps(req.body, id, 1, champs, null);
-  if (!lu.ok) return erreur(res, 400, "invalid_input", lu.message, { champs: [lu.champ] });
   const r = await transaction(async (client) => {
     // Une création à la fois par espace : la limite et la demande renvoyée se jugent sur un état stable.
     await client.query("SELECT 1 FROM geodata_espaces WHERE id = $1 FOR UPDATE", [espaceId]);
@@ -97,18 +97,22 @@ recitsCompteRouter.post("/mes-recits", async (req, res) => {
       if (deja) {
         // Même demande, autre contenu : rien n'est créé et l'ancien récit n'est pas rendu à sa place. Seule la création se compare.
         const premiere = (await lire(deja.id, espaceId, 1, client))!;
-        if (empreinteContenu({ ...lu.recit, id: premiere.recit.id }) !== premiere.empreinte) return { statut: "reprise" as const };
+        const renvoi = lireCorps(req.body, deja.id, 1, champs, premiere.recit);
+        if (!renvoi.ok || empreinteContenu(renvoi.recit) !== premiere.empreinte) return { statut: "reprise" as const };
         return { statut: 200 as const, ligne: (await lire(deja.id, espaceId, undefined, client))! };
       }
     }
+    const lu = lireCorps(req.body, id, 1, champs, null);
+    if (!lu.ok) return { statut: 400 as const, lu };
     const [n] = await requete<{ n: number }>("SELECT count(*)::int AS n FROM geodata_recits_compte WHERE espace_id = $1", [espaceId], client);
-    if (n!.n >= RECITS_PAR_COMPTE) return { statut: 409 as const };
+    if (n!.n >= RECITS_PAR_COMPTE) return { statut: 409 as const, motif: "limite" as const };
     await client.query("INSERT INTO geodata_recits_compte (id, espace_id, demande) VALUES ($1, $2, $3)", [id, espaceId, demande]);
     await ajouterRevision(client, id, 1, lu.recit);
     await journal(req.user!.id, "recit.cree", id, "succes", {}, client);
     return { statut: 201 as const, ligne: (await lire(id, espaceId, undefined, client))! };
   });
   if (r.statut === "reprise") return demandeReprise(res);
+  if (r.statut === 400) return erreur(res, 400, "invalid_input", r.lu.message, { champs: [r.lu.champ] });
   if (r.statut === 409) return erreur(res, 409, "limite_atteinte", `${RECITS_PAR_COMPTE} récits au plus par compte : supprimez-en un avant d'en créer un autre.`);
   res.status(r.statut).json(vue(r.ligne, champs));
 });
@@ -123,15 +127,17 @@ recitsCompteRouter.put("/mes-recits/:id", async (req, res) => {
   const r = await transaction(async (client) => {
     const [verrou] = await requete<{ revision: number }>("SELECT revision FROM geodata_recits_compte WHERE id = $1 AND espace_id = $2 FOR UPDATE", [id, espaceId], client);
     if (!verrou) return { statut: 404 as const };
-    if (verrou.revision !== revisionAttendue) return { statut: 409 as const, courante: verrou.revision };
     const actuel = (await lire(id, espaceId, undefined, client))!;
     const suivante = verrou.revision + 1;
     const lu = lireCorps(req.body, id, suivante, champs, actuel.recit);
+    // Contenu identique : aucune révision de plus, même renvoyé avec la révision d'avant (réponse perdue en route).
+    if (lu.ok && empreinteContenu({ ...lu.recit, revision: actuel.recit.revision }) === actuel.empreinte) return { statut: 200 as const, ligne: actuel };
+    if (verrou.revision !== revisionAttendue) return { statut: 409 as const, courante: verrou.revision };
     if (!lu.ok) return { statut: 400 as const, lu };
-    // Contenu identique : aucune révision de plus.
-    if (empreinteContenu({ ...lu.recit, revision: actuel.recit.revision }) === actuel.empreinte) return { statut: 200 as const, ligne: actuel };
     await ajouterRevision(client, id, suivante, lu.recit);
     await client.query("UPDATE geodata_recits_compte SET revision = $2, modifie_le = now() WHERE id = $1", [id, suivante]);
+    // La première révision reste (elle répond de la demande de création), puis les plus récentes.
+    await client.query("DELETE FROM geodata_recits_compte_revisions WHERE recit_id = $1 AND revision > 1 AND revision <= $2", [id, suivante - (REVISIONS_PAR_RECIT - 1)]);
     await journal(req.user!.id, "recit.revise", id, "succes", { revision: suivante }, client);
     return { statut: 200 as const, ligne: (await lire(id, espaceId, undefined, client))! };
   });
@@ -144,8 +150,12 @@ recitsCompteRouter.put("/mes-recits/:id", async (req, res) => {
 /** Supprime le récit et toutes ses révisions. */
 recitsCompteRouter.delete("/mes-recits/:id", async (req, res) => {
   const espaceId = await espaceDe(req);
-  const lignes = UUID.test(req.params.id) ? await requete("DELETE FROM geodata_recits_compte WHERE id = $1 AND espace_id = $2 RETURNING id", [req.params.id, espaceId]) : [];
-  if (!lignes.length) return introuvable(res);
-  await journal(req.user!.id, "recit.supprime", req.params.id, "succes");
+  const { id } = req.params;
+  const supprime = UUID.test(id) && await transaction(async (client) => {
+    const lignes = await requete("DELETE FROM geodata_recits_compte WHERE id = $1 AND espace_id = $2 RETURNING id", [id, espaceId], client);
+    if (lignes.length) await journal(req.user!.id, "recit.supprime", id, "succes", {}, client);
+    return lignes.length > 0;
+  });
+  if (!supprime) return introuvable(res);
   res.status(204).end();
 });

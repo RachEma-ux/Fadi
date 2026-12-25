@@ -17,7 +17,7 @@
 import { Router } from "express";
 import type { LieuTrouve, RechercheTerritoriale, UniteTrouvee } from "@parcours/geodata-model";
 import { erreur, requete, transaction, VERSION_CONSULTABLE, VERSION_SOURCE_PRIX_AUTORISEE, type Executeur } from "../../lib/geodata/acces.js";
-import { nombreDemande } from "../../lib/geodata/nombre-demande.js";
+import { lectureAPosition, nombreDemande, parametresLecture } from "../../lib/geodata/nombre-demande.js";
 import { DERNIERE_VERSION } from "./consultation.js";
 
 export const territoiresRouter = Router();
@@ -58,9 +58,8 @@ territoiresRouter.get("/territoires/contours-pays", async (_req, res) => {
   res.json({ pays: pays.map((p) => ({ ...p, geometrie: JSON.parse(p.geometrie) as unknown })) });
 });
 
-territoiresRouter.get("/territoires/point", async (req, res) => {
-  const lon = nombreDemande(req.query["lon"]);
-  const lat = nombreDemande(req.query["lat"]);
+lectureAPosition(territoiresRouter, "/territoires/point", async (req, res) => {
+  const p = parametresLecture(req), lon = nombreDemande(p["lon"]), lat = nombreDemande(p["lat"]);
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) {
     return erreur(res, 400, "invalid_input", "Coordonnées lon / lat attendues (WGS 84).");
   }
@@ -193,9 +192,9 @@ territoiresRouter.get("/territoires/recherche", async (req, res) => {
  * Unités du pays contenant un point (D-GD-34), de la plus élémentaire (rang le plus grand) à la plus globale, avec la
  * couche de leur version (fiche d'objet). Un point hors du découpage du pays rend une liste vide : aucune sélection.
  */
-territoiresRouter.get("/territoires/:pays/point", async (req, res) => {
-  const pays = req.params.pays;
-  const lon = nombreDemande(req.query["lon"]), lat = nombreDemande(req.query["lat"]);
+lectureAPosition(territoiresRouter, "/territoires/:pays/point", async (req, res) => {
+  const pays = req.params["pays"]!, p = parametresLecture(req);
+  const lon = nombreDemande(p["lon"]), lat = nombreDemande(p["lat"]);
   if (!PAYS.test(pays)) return erreur(res, 400, "invalid_input", "Pays invalide.");
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) return erreur(res, 400, "invalid_input", "Coordonnées lon / lat attendues (WGS 84).");
   const unites = await requete<{ pays: string; code: string; nom: string; rang: number; versionId: string; coucheId: string }>(

@@ -106,11 +106,13 @@ it("limite le champ environnemental au contexte et à l’échantillon GeoData d
   expect(champ).toContain('from "../../../lib/api"');
   expect(champ).toContain('"/geodata/api/champs"');
   expect(champ).toContain('vue: "contexte"');
-  expect(champ).toContain('"/echantillon?"');
+  expect(champ).toContain('"/echantillon", { method: "POST"');
   expect(champ).toContain('cache: "no-store"');
   expect(champ).toContain("AbortController");
   expect(champ).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
-  expect(champ).not.toMatch(/\/projects|\/studio05\/api|\bprojectId\b|method: "(?:POST|PUT|PATCH|DELETE)"/);
+  // Un seul POST : la lecture au point, dont la position ne part pas dans l'adresse.
+  expect(champ.match(/method: "POST"/g)).toHaveLength(1);
+  expect(champ).not.toMatch(/\/projects|\/studio05\/api|\bprojectId\b|method: "(?:PUT|PATCH|DELETE)"/);
 });
 
 it("limite Eau et risques et Règles et contraintes à la lecture GeoData de la révision retenue", () => {

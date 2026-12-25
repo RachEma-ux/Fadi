@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { listeFamilles } from "./lib-sections-pliees.mjs";
+import { parametresLus } from "./lib-lecture-position.mjs";
 
 const OUT = process.env.OUT;
 if (OUT) mkdirSync(OUT, { recursive: true });
@@ -99,7 +100,7 @@ async function servicesDeRecette(page, appels) {
     if (url.pathname === api) return route.fulfill({ json: { champs: notices } });
 
     const [id, operation] = url.pathname.slice(api.length + 1).split("/");
-    const demande = Object.fromEntries(url.searchParams);
+    const demande = Object.fromEntries(parametresLus(route.request()));
     appels.champs.push({ id, operation, ...demande });
     const notice = notices.find((n) => n.id === id);
     if (!notice || demande.revision !== revision || (!operation && demande.vue !== "contexte")) {
@@ -149,7 +150,9 @@ async function servicesDeRecette(page, appels) {
   await page.route("**/*", (route) => {
     const requete = route.request();
     const url = new URL(requete.url());
-    if (!["GET", "HEAD", "OPTIONS"].includes(requete.method())) {
+    // Une lecture à un point passe en POST (la position reste hors de l'adresse) : ce n'est pas une écriture.
+    const lecturePosition = requete.method() === "POST" && url.pathname.startsWith(api + "/") && url.pathname.endsWith("/echantillon");
+    if (!lecturePosition && !["GET", "HEAD", "OPTIONS"].includes(requete.method())) {
       appels.ecritures.push(`${requete.method()} ${url.pathname}`);
       return route.fulfill({ status: 405, json: { error: "method_not_allowed" } });
     }

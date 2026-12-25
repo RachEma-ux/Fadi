@@ -207,7 +207,7 @@ export function ExportDiagramme({ reference, calques, fermer, actualiser, espace
       {recu?.etat === "refuse" && <div role="alert" className="gd-export-refus">
         <strong>Export refusé.</strong> <span>Aucun fichier n'est produit.</span>
         <ul>{recu.refus.map((r, i) => <li key={(r.coucheId ?? "") + i} data-gd-export-refus={r.coucheId ?? "diagramme"}>
-          <span translate="no">{r.titre}</span> : {r.motif}</li>)}</ul>
+          <span translate={r.titreInterface ? undefined : "no"}>{r.titre}</span> : {r.motif}</li>)}</ul>
       </div>}
       {remise && <p role="status" data-gd-export-remise>{remise}</p>}
     </div>

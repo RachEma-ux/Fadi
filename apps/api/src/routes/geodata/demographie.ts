@@ -8,6 +8,7 @@
 import { Router } from "express";
 import { erreur, transaction } from "../../lib/geodata/acces.js";
 import { chercherPopulation, jeuxPopulation, populationAuPoint, rapprochementPopulation } from "../../lib/geodata/demographie-publication.js";
+import { lectureAPosition, nombreDemande, parametresLecture } from "../../lib/geodata/nombre-demande.js";
 
 export const demographieRouter = Router();
 
@@ -27,9 +28,9 @@ demographieRouter.get("/demographie/unites", async (req, res) => {
   }, "lecture-coherente"));
 });
 
-demographieRouter.get("/demographie/point", async (req, res) => {
-  const lire = (x: unknown) => (typeof x === "string" && x.trim() ? Number(x) : NaN);
-  const lon = lire(req.query["lon"]), lat = lire(req.query["lat"]);
+lectureAPosition(demographieRouter, "/demographie/point", async (req, res) => {
+  const lu = parametresLecture(req);
+  const lon = nombreDemande(lu["lon"]), lat = nombreDemande(lu["lat"]);
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) {
     return erreur(res, 400, "invalid_input", "Coordonnées lon / lat attendues (WGS 84).");
   }

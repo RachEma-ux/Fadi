@@ -7,7 +7,7 @@
  * conversion implicite d'un repère projeté vers WGS 84 (repères tagués, jamais mélangés).
  */
 import {
-  arrondiLecture, capacitesRendu, echantillonnerChamp, estPaletteOrigine, PALETTES_RASTER, type EtapeRecit, type LangueNombres, type LegendeChamp, type MotifRecit, type NiveauScientifique,
+  arrondiLecture, capacitesRendu, echantillonnerChamp, estPaletteOrigine, octetsRecit, PALETTES_RASTER, RECIT_OCTETS_MAX, type EtapeRecit, type LangueNombres, type LegendeChamp, type MotifRecit, type NiveauScientifique,
   type PaletteRaster, type PaletteV1, type PeriodePas, type RecitAnalytique, type ReferenceRecit, type ResultatAnalytique,
 } from "@parcours/geodata-model";
 import type { ChampRecu, ContenuRecit, EchantillonRecu, GrilleServie, PasServi, ResumeChampRecu } from "./client";
@@ -370,7 +370,9 @@ export const contenuRecit = (b: BrouillonRecit): ContenuRecit => ({
 export function erreurBrouillon(b: BrouillonRecit): string | null {
   if (!b.titre.trim()) return "Donnez un titre au récit.";
   const i = b.etapes.findIndex((e) => !e.titre.trim());
-  return i < 0 ? null : `Donnez un titre à l'étape ${i + 1}.`;
+  if (i >= 0) return `Donnez un titre à l'étape ${i + 1}.`;
+  return octetsRecit(contenuRecit(b)) > RECIT_OCTETS_MAX
+    ? `Récit trop long : ${RECIT_OCTETS_MAX / 1000} ko au plus en tout. Raccourcissez des textes ou faites-en deux récits.` : null;
 }
 
 export function deplacerEtape<T>(etapes: readonly T[], i: number, sens: -1 | 1): T[] {
